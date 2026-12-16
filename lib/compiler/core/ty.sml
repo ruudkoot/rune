@@ -23,8 +23,9 @@
    and a forall (Forall), which binds its own generic variables: a field's
    (a dictionary's polymorphic method), and, Mid's types being of rank N
    (D37 (b) of docs/plans/language/haskell2010.md), a parameter's, a
-   binder's or a result's, on either side of an arrow; a type variable
-   never stands for one (Mid is predicative). A forall is the same type as
+   binder's or a result's, on either side of an arrow, and what a type
+   variable or a type name's parameter stands for (Mid is impredicative:
+   D1 of docs/plans/ir/mid-proposals.md). A forall is the same type as
    another that differs from it only in the names of the variables it
    binds, so that two foralls are equal where they are the same node or
    are so (equal), though only the same node is one.
@@ -708,6 +709,24 @@ struct
   val () = CompilerState.cellRoot ("Ty.nextBound", nextBound)
   fun freshBound () = (nextBound := !nextBound - 1; !nextBound - 1000000000)
 
+  (* Whether a forall in t binds one of vs: each node once, and none
+     without a forall in it *)
+  fun bindsOneOf (vs : int list, t : ty) : bool =
+    hasForall t andalso
+    let
+      val seen : unit IntTable.table = IntTable.table 16
+      fun go t =
+        hasForall t andalso not (isSome (IntTable.find (seen, id t)))
+        andalso (IntTable.insert (seen, id t, ());
+                 case view t of
+                   Forall (ws, b) => List.exists (fn w => List.exists (fn v => v = w) vs) ws orelse go b
+                 | Con (_, _, xs) => List.exists go xs
+                 | Tuple xs => List.exists go xs
+                 | Arrow (a, b) => go a orelse go b
+                 | App (h, xs) => go h orelse List.exists go xs
+                 | _ => false)
+    in go t end
+
   (* The generic variables of a scheme made the types an instance gives
      them: SOME the substitution where the instance is one, NONE where it is
      not. A pair of nodes is matched once. *)
@@ -825,13 +844,17 @@ struct
                 in IntTable.insert (done, id t, u); u end
       in go t end
   (* A forall's body with s made of its free variables, those it binds
-     made anew where a type s gives names one of them *)
+     made anew where a type s gives names one of them or has a forall that
+     binds one (Mid being impredicative, a type given may be a forall: the
+     mid-proposals roadmap's D1), so that no forall binds a variable of one
+     around it again (MidLint) *)
   and under (s : ty IntMap.map, vs : int list, b : ty) : ty =
     let
       val s = List.foldl (fn (v, s) => if IntMap.member (s, v) then IntMap.remove (s, v) else s) s vs
       val given = List.mapPartial (fn g => IntMap.find (s, g)) (gens b)
+      fun meets t = List.exists (fn g => List.exists (fn v => v = g) vs) (gens t) orelse bindsOneOf (vs, t)
     in
-      if List.exists (fn v => List.exists (fn t => List.exists (fn g => g = v) (gens t)) given) vs then
+      if List.exists meets given then
         let
           val ws = List.map (fn _ => freshBound ()) vs
           val s = ListPair.foldl (fn (v, w, s) => IntMap.insert (s, v, gen w)) s (vs, ws)

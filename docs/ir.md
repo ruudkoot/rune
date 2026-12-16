@@ -725,7 +725,9 @@ Haskell's `(forall a. a -> a) -> (Int, Bool)`), of a parameter, of a
 `Let`'s binder, of a join point's parameter and of a function's result,
 on either side of an arrow at any depth. A forall is the same type as one
 that differs from it only in the names it binds (`Ty.equal`), and a
-substitution renames them where it would capture one. A variable used, as
+substitution renames them where it would capture one, or where a forall it
+puts under them binds one of them (`Ty.under`), so that no forall binds a
+variable of one around it again. A variable used, as
 a field (a tuple's component, or the argument of a constructor of one
 field), as a `Let`'s step at a scheme of its own, or where a forall is
 wanted (an argument, a jump's, a result, a `Let`'s step of a forall's
@@ -738,18 +740,23 @@ polymorphic function is put in a dictionary and taken out of one, at a
 scheme, given as an argument, and used at the types it is used at; a pass
 that puts what a variable is bound to in its place -- a parameter's
 argument, a `Let`'s atom -- puts it at the types of each use
-(`Mid.instAtom`). **Mid is predicative** (Odersky and Läufer 1996, whose
-inference stays decidable "because we still admit only types and not type
-schemes in the range of substitutions"; Serrano et al. 2020's base system
-instantiates at monotypes alike): a type variable stands for a type with no forall in
-it, so no use is given one, nor a type name or a type variable applied, a
-field's included (no `((forall ['b] 'b -> 'b) * int) list`). So a tuple
-with a polymorphic field is taken apart where `Workers`, `flattenJoin`
-and the function of the top level `specialise` makes of a local function
-take a tuple apart, its field a parameter of the forall's type, and a
-function that captures a variable whose type is a forall is lifted as
-another (`Lift`); `Lower` takes an application as `RAny` and a forall as
-its body: no type is passed.
+(`Mid.instAtom`). **Mid is impredicative**, as System F and GHC's Core
+are (D1 of [plans/ir/mid-proposals.md](plans/ir/mid-proposals.md), M1,
+which lifted the haskell2010 roadmap's D37 (b), predicative after Odersky
+and Läufer 1996): a type variable may stand for a type with a forall in
+it, so a use may be given one, and so may a type name or a type variable
+applied, a field's included (`((forall ['b] 'b -> 'b) * int) list`, a
+`(forall ['e] 'e -> 'e) ref`, the identity at the identity's type). The
+reason the haskell2010 roadmap kept Mid predicative was the decidability
+of inference, and Mid's types are checked, never inferred. No pass relies
+on monotypes: a tuple with a polymorphic field is taken apart where
+`Workers`, `flattenJoin` and the function of the top level `specialise`
+makes of a local function take a tuple apart, its field a parameter of the
+forall's type, and a function that captures a variable whose type is a
+forall is lifted as another (`Lift`); a table keyed by a type's node
+(Simplify's specialisations) makes at worst one copy too many for two
+foralls that differ in their names alone; `Lower` takes an application as
+`RAny` and a forall as its body: no type is passed.
 
 ### What a `Mid` keeps
 
@@ -775,9 +782,10 @@ its body: no type is passed.
   at its head, and binds no variable in scope or twice; a variable whose
   type is a forall is used at the forall's types or at none, and one at a
   scheme at fewer types only where a polymorphic value may be (a field,
-  or where a forall is wanted); no type a use is given, nor one a type
-  name or a type variable applied is given, has a forall in it (Mid is
-  predicative); an application's head
+  or where a forall is wanted); a type a use is given, or one a type
+  name or a type variable applied is given, may be a forall or have one in
+  it (Mid is impredicative), checked as any forall is; an application's
+  head
   is a type variable, applied to as many types wherever it is; a type name
   is given no more arguments than its datatype has parameters, and as many
   where it is a value's type -- fewer only where a type is given a type
