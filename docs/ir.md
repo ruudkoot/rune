@@ -1346,19 +1346,27 @@ does.
   before it is simplified or after
   (`specialise` copies a function, not a join point: MLton's `peek` would
   allocate 1.28 GB, not 1,128 bytes), where its call is in a function
-  small enough to be put where it is called or in a definition of the top
-  level, and where its result is of a datatype a constructor of which has
+  small enough to be put where it is called (it may be put elsewhere as it
+  was, calling the loop, which would stay beside its copy) or in a
+  definition of the top level (code the JIT enters mid-way: `tests/perf`'s
+  `real_nbody` ran in 27% more instructions at tier 2 without this
+  guard), and where its result is of a datatype a constructor of which has
   an argument and its call is no tail call (`lower`'s results in globals
   return such a value from a call, not to a join point's parameter, which
-  is made). And for tier 2, whose code for the function a loop was put
-  in is the larger (`vliw`'s 16% more bytes): it stays a function where
-  it has no parameter of type `real` (MLton's `mandelbrot`, whose loops
-  carry reals, ran in 35% fewer instructions at tier 2; the loops without
-  one saved little there and cost `tensor`, `fft-realarray` and `mlyacc`
-  1.7 to 3.6% more), and where its parameters and its caller's that are
-  no real are more than four, tier 2's six general registers less two
-  (`vliw` 1.6% more, `barnes-hut` 0.96%). `--pass-stats=loopify` says
-  what was put where and what was left, by why.
+  is made). Two guards more are for tier 2, whose code for the function a
+  loop was put in is the larger (`vliw`'s 16% more bytes): it stays a
+  function where it has no parameter of type `real` (MLton's `mandelbrot`,
+  whose loops carry reals, ran in 35% fewer instructions at tier 2; the
+  loops without one saved at most 0.24% there and cost `tensor`,
+  `fft-realarray` and `mlyacc` 1.7 to 3.6% more), and where its parameters
+  and its caller's that are no real are more than four, tier 2's six
+  general registers less two (`vliw` 1.6% more, `barnes-hut` 0.96%).
+  Those two were set on the 41 MLton programs by which they were then
+  judged: of those, rule A changes only `mandelbrot`, `nucleic` and
+  `simple`, each to fewer instructions, and none of the compiler's own
+  loops passes them, so the compiler is made as it was before M5.
+  `--pass-stats=loopify` says what was put where and what was left, by
+  why.
 * **`specialise`** (in `simplify`, M10): a function of the top level of no
   more than 64 nodes that calls itself, each time passing some parameters
   of function type on unchanged, is copied for a call that gives those

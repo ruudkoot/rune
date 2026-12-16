@@ -839,8 +839,7 @@ struct
      to it, its returns, where the call is no tail call, given to what
      follows the call (retarget). It goes through the table of the
      functions called once, marked in loopFuns, on a whole program with
-     the inline part (program, below). RUNE_LOOPIFY=0, D5's switch for
-     M5's landing commit, makes the code made before M5. *)
+     the inline part (program, below). *)
   val loopFuns : unit IntTable.table ref = ref (IntTable.table 16)
   val () = CompilerState.refRoot ("Simplify.loopFuns", loopFuns, IntTable.copy)
   (* the function of the top level being simplified: a loop is not put
@@ -2336,20 +2335,8 @@ struct
     let
       val () = inlining := inline
       (* loops (rule A, above), where the whole program is here (mid-proposals
-         M5). RUNE_LOOPIFY: 0 none (D5's switch, for M5's landing commit), a
-         rule A without its guards for tier 2 (below); RUNE_LOOPIFY_SMALL and
-         RUNE_LOOPIFY_TOP 1 take what the guards on a call from a small
-         function and from a definition leave; RUNE_LOOPIFY_LIMIT N the first
-         N loops rule A takes, the others left (limit-left); and
-         RUNE_LOOPIFY_TRACE 1 names each loop taken (for M5's measures) *)
-      val loopEnv = OS.Process.getEnv "RUNE_LOOPIFY"
-      val loopifying = inline andalso !Pass.whole andalso loopEnv <> SOME "0"
-      val tierTwo = loopEnv <> SOME "a"
-      val smallToo = OS.Process.getEnv "RUNE_LOOPIFY_SMALL" = SOME "1"
-      val topToo = OS.Process.getEnv "RUNE_LOOPIFY_TOP" = SOME "1"
-      val limit = Option.mapPartial Int.fromString (OS.Process.getEnv "RUNE_LOOPIFY_LIMIT")
-      val trace = OS.Process.getEnv "RUNE_LOOPIFY_TRACE" = SOME "1"
-      val taken = ref 0
+         M5) *)
+      val loopifying = inline andalso !Pass.whole
       val () = (loopFuns := IntTable.table 64; loopCounts := StringMap.empty; currentFun := ~1)
       val uses = globalUses p
       fun calledOnce g = IntTable.find (uses, g) = SOME (1, 1)
@@ -2364,17 +2351,19 @@ struct
          call from a small function, which may be put elsewhere as it was,
          calling the loop, which then stays beside its copy (the compiler's
          code 2.96% larger); a call from a definition, which the JIT enters
-         mid-way; and a result of a datatype a constructor of which has an
-         argument, where the call is no tail call: its result would be
-         given to a join point's parameter, which is made, not returned in
-         globals (wc-input1 3,000,000 objects more) -- E3's measures. And
-         for tier 2, whose code for the caller is the larger (M5's fix
-         round, counted at tier 2): a loop with no real parameter (those
-         that gained carry reals, mandelbrot's 35% fewer instructions; those
-         without one saved little and cost tensor 3.6%, fft-realarray 2.8%,
-         mlyacc 1.7% more); and one whose general parameters and its
-         caller's are more than tier 2's six registers less two (vliw 1.6%,
-         barnes-hut 0.96% more) *)
+         mid-way (tests/perf's real_nbody 27% more instructions at tier 2
+         without this guard); and a result of a datatype a constructor of
+         which has an argument, where the call is no tail call: its result
+         would be given to a join point's parameter, which is made, not
+         returned in globals (wc-input1 3,000,000 objects more) -- E3's
+         measures. And for tier 2, whose code for the caller is the larger
+         (M5's fix round, counted at tier 2): a loop with no real parameter
+         (those that gained carry reals, mandelbrot's 35% fewer
+         instructions; those without one saved little and cost tensor 3.6%,
+         fft-realarray 2.8%, mlyacc 1.7% more); and one whose general
+         parameters and its caller's are more than tier 2's six registers
+         less two (vliw 1.6%, barnes-hut 0.96% more). These two were set on
+         the MLton programs they were judged by. *)
       (* the functions a guard has left, each counted once of the two tables *)
       val judged : unit IntTable.table = IntTable.table 64
       val defs : fundef IntTable.table = IntTable.table 1024
@@ -2387,7 +2376,6 @@ struct
              false)
           val host = case IntTable.find (owner, #name f) of SOME h => IntTable.find (defs, h) | NONE => NONE
           val general = generalParams f + (case host of SOME h => generalParams h | NONE => 0)
-          val hostSize = case host of SOME h => size (#body h) | NONE => 0
           val homes = 4
         in
           case selfTailCalls f of
@@ -2395,25 +2383,15 @@ struct
               if s > 0 andalso IntTable.find (uses, #name f) = SOME (s + 1, s + 1) then
                 if List.exists (fn (_, t) => isRefTy t) (#params f) then left "refs-left"
                 else if specialise andalso not (null (staticParams f)) then left "static-left"
-                else if not smallToo andalso (case IntTable.find (owner, #name f) of
-                                                SOME h => h >= 0 andalso isSome (IntTable.find (!inlinable, h))
-                                              | NONE => false)
+                else if (case IntTable.find (owner, #name f) of
+                           SOME h => h >= 0 andalso isSome (IntTable.find (!inlinable, h))
+                         | NONE => false)
                 then left "small-left"
-                else if not topToo andalso IntTable.find (owner, #name f) = SOME ~1 then left "top-left"
+                else if IntTable.find (owner, #name f) = SOME ~1 then left "top-left"
                 else if isSumTy (#result f) andalso not (isSome (IntTable.find (tail, #name f))) then left "sum-left"
-                else if tierTwo andalso not (List.exists (fn (_, t) => isRealTy t) (#params f)) then left "real-left"
-                else if tierTwo andalso general > homes then left "homes-left"
-                else if isSome limit andalso !taken >= valOf limit then left "limit-left"
-                else (taken := !taken + 1; IntTable.insert (!once, #name f, SOME f); IntTable.insert (!loopFuns, #name f, ());
-                      if trace then
-                        TextIO.output (TextIO.stdErr,
-                                       "loopify: take " ^ Int.toString (!taken) ^ " " ^ nameOf f ^ " in "
-                                       ^ (case host of SOME h => nameOf h | NONE => "-") ^ " params "
-                                       ^ Int.toString (length (#params f)) ^ " general " ^ Int.toString general
-                                       ^ " size " ^ Int.toString (size (#body f)) ^ " host " ^ Int.toString hostSize
-                                       ^ (if isSome (IntTable.find (tail, #name f)) then " tail" else " nontail") ^ "\n")
-                      else ();
-                      true)
+                else if not (List.exists (fn (_, t) => isRealTy t) (#params f)) then left "real-left"
+                else if general > homes then left "homes-left"
+                else (IntTable.insert (!once, #name f, SOME f); IntTable.insert (!loopFuns, #name f, ()); true)
               else false
           | NONE => false
         end
@@ -2528,9 +2506,8 @@ struct
           TextIO.output (TextIO.stdErr,
                          String.concatWith " "
                            ("loopify:" :: List.concat (List.map (fn w => [w, Int.toString (getOpt (StringMap.find (!loopCounts, w), 0))])
-                                                                (["A-tail", "A-nontail", "refs-left", "static-left", "small-left",
-                                                                  "top-left", "sum-left", "real-left", "homes-left"]
-                                                                 @ (if isSome limit then ["limit-left"] else []))))
+                                                                ["A-tail", "A-nontail", "refs-left", "static-left", "small-left",
+                                                                 "top-left", "sum-left", "real-left", "homes-left"]))
                          ^ "\n")
         else ()
     in
