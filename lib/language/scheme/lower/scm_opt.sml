@@ -46,10 +46,6 @@ struct
     results : int option
   }
 
-  (* The switch of mid-proposals M7's landing commit (D5): set, rscheme makes
-     the code it made before M7 *)
-  val midBaseline : bool = isSome (OS.Process.getEnv "RSCHEME_MID_BASELINE")
-
   type opt_result = {
     program : C.program,
     lamInfo : lam_info IntMap.map,
@@ -740,9 +736,6 @@ struct
         p = p' andalso c = c'
     | passesToCwv _ = false
 
-  (* Whether `call-with-values` is fused beyond a literal producer *)
-  fun fusesValues (opts : options) : bool = #fuseCallWithValues opts andalso not midBaseline
-
   (* `resolveValuesGlobals prog`: a call of a global set once, to a lambda
      whose clause for the call gives back its parameters (the libraries'
      `values`) or passes them to `call-with-values`, becomes that form, where
@@ -1089,7 +1082,7 @@ struct
       (* Pass D, before C, whose fusions of `call-with-values` it gives: how
          many values every return of each lambda of one fixed clause gives *)
       fun lamClauses id = Option.map #clauses (IntMap.find (!lamDefs, id))
-      val fuses = fusesValues opts
+      val fuses = #fuseCallWithValues opts
       val resultsMap : int IntMap.map =
         if fuses then resultsOf (lamClauses, IntMap.listKeys (!lamDefs), !varToLam)
         else IntMap.empty
@@ -1318,7 +1311,7 @@ struct
       val p2 = if #assignConv opts then ScmAssignConv.convertProgram p1 else p1
       val (p3, startStamp) = freshenProgram p2
       val nextStamp = ref startStamp
-      val p3 = if fusesValues opts then resolveValuesGlobals p3 else p3
+      val p3 = if #fuseCallWithValues opts then resolveValuesGlobals p3 else p3
 
       fun loop (roundsLeft : int, {globals, init} : C.program) : C.program =
         if roundsLeft <= 0 then {globals = globals, init = init}
@@ -1342,7 +1335,7 @@ struct
         progContFree = progCf,
         progTotal = progTot,
         evalReachable = evalReach,
-        fusesValues = fusesValues opts
+        fusesValues = #fuseCallWithValues opts
       }
     end
 

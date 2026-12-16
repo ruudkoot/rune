@@ -56,13 +56,6 @@ sig
                                      and a fused `call-with-values` reaches it, for its twin *)
   }
 
-  (* Set (`RSCHEME_MID_BASELINE`, read once), rscheme makes the code it made
-     before mid-proposals M7: no `Flo` fast path, the support library called
-     as closures (the error flag read through one), and `call-with-values`
-     fused only with a literal producer
-     (docs/plans/ir/mid-proposals.md, D5). *)
-  val midBaseline : bool
-
   (* Result of optimizing a `ScmCore.program`. *)
   type opt_result = {
     program : ScmCore.program,

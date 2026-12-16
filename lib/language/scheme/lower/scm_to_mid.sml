@@ -474,14 +474,13 @@ struct
     | NONE =>
         (case ScmSupportAbi.find (#support cx, name) of
            SOME s =>
-             let val st = registerImport (cx, #key s, [argTy], resTy, not O.midBaseline) in
+             let val st = registerImport (cx, #key s, [argTy], resTy, true) in
                #supportSyms cx := StringMap.insert (!(#supportSyms cx), name, st);
                st
              end
          | NONE => raise LowerError ("missing support symbol: " ^ name))
 
   fun rtInit (cx : ctx) = supportSym (cx, "ScmSupport.rt_init", Ty.unit, Ty.unit)
-  fun rtErrFlag (cx : ctx) = supportSym (cx, "ScmSupport.rt_err_flag", Ty.unit, Ty.bool)
   fun rtErrFlagRef (cx : ctx) = supportSym (cx, "ScmSupport.rt_err_flag_ref", Ty.unit, Ty.refTy Ty.bool)
   fun rtErrVal (cx : ctx) = supportSym (cx, "ScmSupport.rt_err_val", Ty.unit, #scmTy (#st cx))
   fun rtClearErr (cx : ctx) = supportSym (cx, "ScmSupport.rt_clear_err", Ty.unit, Ty.unit)
@@ -521,22 +520,19 @@ struct
   (* `emitErrFlag (cx, k)` polls the direct-style error flag: a read of the
      support layer's cell, which a global of the unit takes once *)
   fun emitErrFlag (cx : ctx, k : M.atom -> M.exp) : M.exp =
-    if O.midBaseline then
-      let1 (Ty.bool, M.App (aGlob (rtErrFlag cx), [M.Unit]), k)
-    else
-      let
-        val cellTy = Ty.refTy Ty.bool
-        val g =
-          case !(#errRef cx) of
-            SOME g => g
-          | NONE =>
-              let val g = addValDef (cx, cellTy, M.Return (M.App (aGlob (rtErrFlagRef cx), [M.Unit]))) in
-                #errRef cx := SOME g;
-                g
-              end
-      in
-        let1 (Ty.bool, prim1 ("ref_get", cellTy, Ty.bool, aGlob g), k)
-      end
+    let
+      val cellTy = Ty.refTy Ty.bool
+      val g =
+        case !(#errRef cx) of
+          SOME g => g
+        | NONE =>
+            let val g = addValDef (cx, cellTy, M.Return (M.App (aGlob (rtErrFlagRef cx), [M.Unit]))) in
+              #errRef cx := SOME g;
+              g
+            end
+    in
+      let1 (Ty.bool, prim1 ("ref_get", cellTy, Ty.bool, aGlob g), k)
+    end
 
   fun internSymAtom (cx : ctx, s : string) : M.atom =
     case StringMap.find (!(#symCache cx), s) of
@@ -909,7 +905,7 @@ struct
       (* The `Flo` fast path (mid-proposals M7): two flonums go to the real
          primitive of the fixnum one, inline; an `fx` operation takes fixnums
          only, and a mix of the two goes to the slow path *)
-      val floFast = not O.midBaseline andalso not (String.isPrefix "fx" nm)
+      val floFast = not (String.isPrefix "fx" nm)
 
       fun realOf (opName : string) : string =
         case opName of
