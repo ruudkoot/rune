@@ -571,16 +571,19 @@ struct
     | _ => bug "a call of no argument through a closure"
 
   (* a call of a function that returns in globals: its first field and
-     the others, read at once, each of the representation of its type *)
+     the others, read at once, each of the representation of its type --
+     from the return area, at each one's place, on the register target *)
   and slotParts (b, cx, g : int, n : int, xs : M.atom list, ts : Ty.ty list, taken : int list option) : L.var list =
     let
       val v0 = defAs (b, L.CallK (g, List.map (fn a => atom (b, cx, a)) xs), repOfTy (hd ts))
       val () = setTy (b, v0, hd ts)
-      fun slot (s, t) = let val v = defAs (b, L.Slot s, repOfTy t) in setTy (b, v, t); v end
+      fun slot (i, s, t) =
+        let val v = defAs (b, if !areaOn then L.Extra (slotPlace (n, i)) else L.Slot s, repOfTy t)
+        in setTy (b, v, t); v end
       fun read (i, s, t) =
         case taken of
-          SOME is => if List.exists (fn j => j = i) is then slot (s, t) else v0
-        | NONE => slot (s, t)
+          SOME is => if List.exists (fn j => j = i) is then slot (i, s, t) else v0
+        | NONE => slot (i, s, t)
     in
       v0 :: ListPair.map (fn ((i, s), t) => read (i, s, t))
                          (ListPair.zip (List.tabulate (n - 1, fn i => i + 1), slotsOf n), tl ts)
@@ -705,12 +708,15 @@ struct
       M.Let (x, scheme, r, body) =>
         (case (r, case r of M.App (M.Global (g, _), _) => IntMap.find (!sumFuns, g) | _ => NONE) of
            (M.App (M.Global (g, _), xs), SOME stamp) =>
-             (* its tag, and what each global holds, read at once *)
+             (* its tag, and what each global holds, read at once -- each
+                place of the return area, on the register target *)
              let
                val v0 = defAs (b, L.CallK (g, List.map (fn a => atom (b, cx, a)) xs), L.RCon0)
                val read = case IntTable.find (!sumRead, x) of SOME n => n | NONE => 0
                val vs = List.tabulate (List.length (sumsOf stamp),
-                                       fn i => if i < read then defAny (b, L.Slot (List.nth (sumsOf stamp, i))) else v0)
+                                       fn i => if i >= read then v0
+                                               else if !areaOn then defAny (b, L.Extra (i + 1))
+                                               else defAny (b, L.Slot (List.nth (sumsOf stamp, i))))
              in setVirtual (b, x, Sum (v0, vs)); exp (b, body, cx) end
          | (M.Decon (tag, t, a), _) =>
              (case virtualOf (b, a) of
@@ -905,23 +911,35 @@ struct
     end
 
   (* a return of a function that returns its datatype in globals: the
-     constructor's tag, its argument in the globals *)
+     constructor's tag, its argument in the globals -- on the register
+     target, of its fields as many as some call reads, with the tag, in the
+     return area (a call reads more of a constructor of more fields, which
+     it does not take apart) *)
   and returnSum (b, cx, r : M.rhs) =
     case (r, !currentSum, #ret cx) of
       (M.Con (tag, t, a), SOME stamp, FunRet) =>
         let
+          val m = if !areaOn then Int.min (sumPlacesOf stamp, case Rep.fields (t, tag) of NONE => 1 | SOME n => n)
+                  else ~1
           val parts =
+            if m = 0 then []
+            else
             case Rep.fields (t, tag) of
               NONE => [atom (b, cx, a)]
             | SOME n =>
-                (case virtualOf (b, a) of
-                   SOME (Parts vs) => vs
-                 | SOME (Fields (tag', _, v)) => List.tabulate (n, fn i => def (b, L.Field (tag', i, v)))
-                 | _ => let val v = atom (b, cx, a) in List.tabulate (n, fn i => def (b, L.Select (i, v))) end)
+                let val n = if m < 0 then n else m
+                in
+                  case virtualOf (b, a) of
+                    SOME (Parts vs) => if m < 0 then vs else List.take (vs, n)
+                  | SOME (Fields (tag', _, v)) => List.tabulate (n, fn i => def (b, L.Field (tag', i, v)))
+                  | _ => let val v = atom (b, cx, a) in List.tabulate (n, fn i => def (b, L.Select (i, v))) end
+                end
           val v0 = defAs (b, L.Con0 tag, L.RCon0)
         in
-          ListPair.app (fn (s, v) => ignore (def (b, L.SetGlobal (s, v)))) (sumsOf stamp, parts);
-          pops (b, #depth cx); finish (b, L.Return v0)
+          if !areaOn then (pops (b, #depth cx); finish (b, if null parts then L.Return v0 else L.ReturnN (v0 :: parts)))
+          else
+          (ListPair.app (fn (s, v) => ignore (def (b, L.SetGlobal (s, v)))) (sumsOf stamp, parts);
+           pops (b, #depth cx); finish (b, L.Return v0))
         end
     | (M.App (M.Global (g, _), xs), SOME stamp, FunRet) =>
         (* a call of one of the same datatype: its globals set by it *)
@@ -1000,6 +1018,15 @@ struct
   and returnTuple (b, cx, r : M.rhs) =
         (case (#ret cx, r, !currentSlots) of
            (FunRet, M.Tuple (x0 :: rest), SOME n) =>
+             if !areaOn then
+               (* the fields some call reads, in the return area, each at
+                  its place: their order *)
+               let
+                 val v0 = atom (b, cx, x0)
+                 val vs = List.mapPartial (fn (i, a) => if needed (n, i) then SOME (atom (b, cx, a)) else NONE)
+                                          (ListPair.zip (List.tabulate (n - 1, fn i => i + 1), rest))
+               in pops (b, #depth cx); finish (b, if null vs then L.Return v0 else L.ReturnN (v0 :: vs)) end
+             else
              let
                val v0 = atom (b, cx, x0)
                val vs = List.map (fn a => atom (b, cx, a)) rest
@@ -1010,7 +1037,8 @@ struct
              end
          | (FunRet, M.App (M.Global (g, _), xs), SOME n) =>
              (* a call of one that returns as this one does: its globals are
-                this one's, set by it *)
+                this one's, set by it (and in the return area, its places,
+                which a return of its first value passes on) *)
              if #depth cx = 0 then
                (case !(#head b) of
                   SOME l => if #self b = SOME g then finish (b, L.Goto (l, List.map (fn a => atom (b, cx, a)) xs))
@@ -1236,10 +1264,11 @@ struct
       IntMap.filteri (fn (g, ()) => IntMap.member (nary, g)) (!acc)
     end
 
-  fun program {results : bool} (p : M.program) : L.program =
+  fun program {results : bool, area : bool, bounded : bool} (p : M.program) : L.program =
     let
       val naryAsValues = naryValues p
       val () = resultsOn := (results andalso not (!debugInfo))
+      val () = (areaOn := (area andalso !resultsOn); Results.bounded := bounded)
       (* the types of the variables, kept where their shapes are checked *)
       val () = (keepTys := !shapesChecked (); lastTys := IntTable.table (if !keepTys then 256 else 1))
       val () = (useCounts := IntTable.table 4096; captures := IntMap.empty; selfRefs := IntMap.empty; funcs := [];
@@ -1274,9 +1303,10 @@ struct
       val () = if !keepTys then IntTable.insert (!lastTys, id, #tys b) else ()
       val param = newVar b
       val () = start (b, newLabel b, [])
-      (* the globals a datatype is returned in, set before any is read *)
+      (* the globals a datatype is returned in, set before any is read (the
+         return area's places are roots, unit when the VM begins) *)
       val () =
-        case IntMap.listItems (!sumGlobals) of
+        case if !areaOn then [] else IntMap.listItems (!sumGlobals) of
           [] => ()
         | gss => let val u = defAs (b, L.Unit, L.RUnit)
                  in List.app (fn gs => List.app (fn g => ignore (def (b, L.SetGlobal (g, u)))) gs) gss end

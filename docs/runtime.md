@@ -423,7 +423,8 @@ What it is and is not:
 ### The roots
 
 The roots are the value stack, the globals, the constants of the program,
-the closure of each frame, the built-in exception constructors and the
+the closure of each frame, the built-in exception constructors, the
+register VM's return area (`VM.rets`; [bytecode.md](bytecode.md), *Calls*) and the
 VM's boxes of zero, the infinities and NaN (`runtime/gc/gc.h` lists them
 once, for the collector and for an image whose heap moved). From those the
 whole live graph is copied, so anything unreachable disappears without

@@ -208,6 +208,54 @@ struct
      "for (uint32_t i = 1; i < fn->nlocals; i++) slot[i] = mk_unit();",
      "ENTER(slot, fn);"]
 
+  (* What RET does with the value in register r (a C expression of its
+     number), which RETN does after it has written its others: the
+     caller found as the frame's header says, and the value written into
+     the register of the RESULT the caller goes on at, which is passed
+     over. *)
+  fun returning (r : string) : string list =
+    ["Value v = R(" ^ r ^ ");",
+     "if (vm->callback_depth && vm_frame_id(vm) == vm->callback_frame) { vm->callback_result = v; SYNC(); return 3; }",
+     "CENSUS_CALL(4, v, CENSUS_REP(p, vm->func, " ^ r ^ "));",
+     "/* the caller, as the frame's header says (native-frames.md, M4):",
+     "   the interpreter's, whose info word names it, or compiled code,",
+     "   which takes the value at its landing where the loop runs code",
+     "   (RETURN_LANDING), and else says what its landing is of */",
+     "size_t at = vm->fp;",
+     "Value w = vm->stack[at - 1], info = vm->stack[at - 3];",
+     "/* the frame at the stack's watermark returns through its barrier,",
+     "   which lowers the watermark (native-frames.md, M5) */",
+     "if (w == vm->barrier_stub && at == vm->barrier_at) w = reg_barrier_pass(vm);",
+     "uint32_t cf, back;",
+     "size_t head = at - FRAME_HEADER, cb;",
+     "if (reg_interp_word(vm, w)) {",
+     "  cf = reg_info_func(info);",
+     "  back = reg_info_pc(info);",
+     "  int kind = reg_info_kind(info);",
+     "  /* the top level's: the program ends, the value above the frame's",
+     "     header, which stays whole for what walks the frames after the",
+     "     end (the census's last collection, vm_exit) */",
+     "  if (kind == REG_INFO_BOTTOM) { vm->sp = at; vm->pc = back; vm->instructions = count; vm_push(vm, v); return 0; }",
+     "  if (kind == REG_INFO_EXPLICIT) { head--; cb = (size_t)val_imm(vm->stack[head]); }",
+     "  else cb = head - p->funcs[cf].nlocals;",
+     "} else {",
+     "  RETURN_LANDING(w, v);",
+     "  if (!jit_landing_info(vm, w, &cf, &back)) FATAL(\"a frame returns to no code\");",
+     "  cb = head - p->funcs[cf].nlocals;",
+     "}",
+     "vm->fp = cb;",
+     "vm->func = cf;",
+     "reg_frames_lower(vm, cb);",
+     "base = vm->stack + cb;",
+     "sp = vm->stack + head;",
+     "/* the caller goes on at RESULT d, which takes the value: written",
+     "   into d here, and RESULT passed over; anything else takes it from",
+     "   the stack, as an image resumed at RESULT does */",
+     "if (code[back] == ROP_RESULT) { R(read_i32(code + back + 1)) = v; pc = back + 5; }",
+     "else { PUSH(v); pc = back; }",
+     "/* a caller whose function has code goes on in it where a run begins (M6) */",
+     "RESUME_NATIVE(cf, pc);"]
+
   val instructions : rinstruction list =
     [rinst ("HALT", [], Halt, "Stop execution.")
        ["SYNC();",
@@ -268,48 +316,7 @@ struct
               "vm->func = (uint32_t)fidx;"]
            @ enter
            @ ["HANDOVER((uint32_t)fidx);"])),
-     rinst ("RET", [("s", Reads Returned)], Return, "Return register s to the caller.")
-       ["Value v = R(a);",
-        "if (vm->callback_depth && vm_frame_id(vm) == vm->callback_frame) { vm->callback_result = v; SYNC(); return 3; }",
-        "CENSUS_CALL(4, v, CENSUS_REP(p, vm->func, a));",
-        "/* the caller, as the frame's header says (native-frames.md, M4):",
-        "   the interpreter's, whose info word names it, or compiled code,",
-        "   which takes the value at its landing where the loop runs code",
-        "   (RETURN_LANDING), and else says what its landing is of */",
-        "size_t at = vm->fp;",
-        "Value w = vm->stack[at - 1], info = vm->stack[at - 3];",
-        "/* the frame at the stack's watermark returns through its barrier,",
-        "   which lowers the watermark (native-frames.md, M5) */",
-        "if (w == vm->barrier_stub && at == vm->barrier_at) w = reg_barrier_pass(vm);",
-        "uint32_t cf, back;",
-        "size_t head = at - FRAME_HEADER, cb;",
-        "if (reg_interp_word(vm, w)) {",
-        "  cf = reg_info_func(info);",
-        "  back = reg_info_pc(info);",
-        "  int kind = reg_info_kind(info);",
-        "  /* the top level's: the program ends, the value above the frame's",
-        "     header, which stays whole for what walks the frames after the",
-        "     end (the census's last collection, vm_exit) */",
-        "  if (kind == REG_INFO_BOTTOM) { vm->sp = at; vm->pc = back; vm->instructions = count; vm_push(vm, v); return 0; }",
-        "  if (kind == REG_INFO_EXPLICIT) { head--; cb = (size_t)val_imm(vm->stack[head]); }",
-        "  else cb = head - p->funcs[cf].nlocals;",
-        "} else {",
-        "  RETURN_LANDING(w, v);",
-        "  if (!jit_landing_info(vm, w, &cf, &back)) FATAL(\"a frame returns to no code\");",
-        "  cb = head - p->funcs[cf].nlocals;",
-        "}",
-        "vm->fp = cb;",
-        "vm->func = cf;",
-        "reg_frames_lower(vm, cb);",
-        "base = vm->stack + cb;",
-        "sp = vm->stack + head;",
-        "/* the caller goes on at RESULT d, which takes the value: written",
-        "   into d here, and RESULT passed over; anything else takes it from",
-        "   the stack, as an image resumed at RESULT does */",
-        "if (code[back] == ROP_RESULT) { R(read_i32(code + back + 1)) = v; pc = back + 5; }",
-        "else { PUSH(v); pc = back; }",
-        "/* a caller whose function has code goes on in it where a run begins (M6) */",
-        "RESUME_NATIVE(cf, pc);"],
+     rinst ("RET", [("s", Reads Returned)], Return, "Return register s to the caller.") (returning "a"),
      (rraising o naming NotImages o implicitly [PushesArgs])
        (rinst ("PRIM", [("p", K Primitive), ("d", Writes (ResultOf "p")), ("args", PrimArgs 0)], Next,
                "Register d := primitive p applied to the registers of args.")
@@ -664,7 +671,26 @@ struct
            "if (!val_is(v, T_WORD)) FATAL(\"SWITCHWORD on non-word\");",
            "uint64_t i = val_word(v) - (uint64_t)(int64_t)c;",
            "if (i < (uint64_t)(uint32_t)b) pc = (uint32_t)read_i32(code + pc + 5 * (uint32_t)i + 1);",
-           "else pc += 5 * (uint32_t)b;"])]
+           "else pc += 5 * (uint32_t)b;"]),
+     (* Several values returned (mid-proposals M6, D6 E): what results in
+        globals returns of a known call beside its first value, a tuple's
+        fields or a constructor's, which went through globals. RETN writes
+        the values after the first into the VM's return area (VM.rets),
+        at 1 to n - 1, and returns the first as RET does; the RESULTXs
+        after the caller's RESULT read them. A place keeps its value until
+        a RETN writes it again, and the places are roots, so a RESULTX may
+        read one the RETN before did not write, which a constructor of
+        fewer fields than its datatype's widest leaves (docs/bytecode.md,
+        Calls). *)
+     rinst ("RETN", [("n", K Count), ("s", Registers (0, any))], Return,
+            "Return the first of the n registers of s to the caller, as RET does, and the others in the VM's return area, at 1 to n - 1, for the RESULTXs after the caller's RESULT.")
+       (["if (n < 2 || n > VM_RETS) FATAL(\"RETN of %u values\", n);",
+         "for (uint32_t i = 1; i < n; i++) vm->rets[i] = R(LIST(i));"]
+        @ returning "LIST(0)"),
+     rinst ("RESULTX", [("d", Writes any), ("i", K Field)], Next,
+            "Register d := place i of the VM's return area: the i-th value after the first that the last RETN returned.")
+       ["if (b < 1 || b >= VM_RETS) FATAL(\"RESULTX of place %d\", b);",
+        "R(a) = vm->rets[b];"]]
 
   (* ---- questions about the description ---- *)
 

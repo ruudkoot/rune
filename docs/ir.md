@@ -1433,7 +1433,22 @@ leaves implicit is explicit.
   returns the constructor's tag as a nullary constructor's, and the
   argument, or its fields, in the datatype's globals, which the program
   sets to () before anything runs, since a call reads them whatever the
-  constructor.
+  constructor. On the register target the values after the first go
+  through the VM's return area instead, and no global
+  ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md), D6 and M6;
+  [bytecode.md](bytecode.md), *Calls*): such a function returns them with
+  the first (`ReturnN`), and only those some call reads -- of a tuple,
+  the fields some call of a function of as many fields takes, at places
+  1 up in the order of the fields;
+  of a datatype, the first fields of the constructor's argument, as many
+  as the most any call of a function of the datatype takes -- and a call
+  reads place i at once (`Extra i`), as it reads a global. A return that
+  fills no place is a `Return`, and a call in tail position inside a
+  handler a call and a `Return` of its value, as with globals: the
+  places its callee filled are still there when the caller reads them.
+  A tuple of more than 16 fields, or a datatype of more than 15 globals,
+  is not returned so, on either target, so that the two choose the same
+  functions and a program allocates the same on both VMs.
 
 ### What a `Low` keeps
 
@@ -1445,7 +1460,14 @@ only other such reads and positions between; a function of n fields
 returns, in each block, what the block's last call gave, a call of
 another of n, or a value after which it has set, since that call, each
 global of its fields that some call reads; and it calls in tail position
-only another of n, never through a closure. It costs 0.1 to 0.6% of a
+only another of n, never through a closure. Where they go through the
+return area, a read of a place (`Extra i`) follows such a call, with
+only positions and reads of lower places between, and reads a place the
+callee fills; the function returns, in each block, every place it fills
+with its first value (`ReturnN`; of a datatype, at most as many), what
+the block's last call gave, or, where it fills none, one value; and a
+`Slot` or a `ReturnN` elsewhere is refused, as an `Extra` is where
+results go through globals. It costs 0.1 to 0.6% of a
 compile (plans/correctness/linting.md, E9).
 
 `LowLint` checks, after `lower` (what is defined on every way to a use by
@@ -1469,6 +1491,10 @@ plans/correctness/linting.md, M2):
   arguments as it has parameters; a closure is of a function of one
   parameter at least, and one of k is entered by a call of k arguments
   (`CallN`, D15 C).
+* **Several values:** a `ReturnN` returns 2 to 16 values, with no handler
+  pushed, and an `Extra i` reads place 1 to 15 right after a known call,
+  with only positions and reads of lower places between (mid-proposals
+  M6).
 * **Closures:** a closure is given a value for each its function captures,
   and the function reads each of them (`Env i`, `i` below their number).
   Each function numbers its variables from 0, so one of another function
