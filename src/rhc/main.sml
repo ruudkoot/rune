@@ -129,7 +129,7 @@ struct
   (* the bytecode of p, written to out: Core to Mid's text, read as Mid,
      the passes any front end may run (MidPipeline.standardPasses: Rune's,
      with no expand, which is SML's), Lower and the target *)
-  fun compile (opts : RhcOptions.options, p : Core.program, out : string) : int =
+  fun compile (opts : RhcOptions.options, files : string list, p : Core.program, out : string) : int =
     let
       val () = CoreToMid.checking := Pass.linting' 2
       val text =
@@ -147,7 +147,7 @@ struct
       val code = MidPipeline.targetStage low
     in Emit.writeFileAs (MidPipeline.fingerprint (), out, code); 0 end
     handle CoreToMid.Unsupported msg =>
-             (eprint (String.concatWith ", " (#readCore opts) ^ ": error: rhc cannot compile this yet: " ^ msg ^ "\n"); 1)
+             (eprint (String.concatWith ", " files ^ ": error: rhc cannot compile this yet: " ^ msg ^ "\n"); 1)
          | CoreToMid.Breach msg => (eprint ("rhc: lint after coretomid: internal compiler error: " ^ msg ^ "\n"); 1)
 
   (* Each file a unit, after rhc's runtime's, each checked and compiled
@@ -334,7 +334,7 @@ struct
           case lookup key (RhcStore.holds {level = RhcStoreConfig.level (), current = fn _ => "?"}) of
             SOME (UnitStore.Found ({sections, ...}, _)) => (said "taken"; write (out, #parts sections 0); 0)
           | _ =>
-              let val status = compile (opts, reached, out)
+              let val status = compile (opts, #readCore opts, reached, out)
               in
                 if status = 0 then (keep (key, [], {iface = "", parts = fn _ => bytesOf out, count = 1}); said "compiled") else ();
                 status
@@ -438,7 +438,7 @@ struct
         else
           case #output opts of
             SOME out =>
-              let val status = compile (opts, p, out)
+              let val status = compile (opts, [file], p, out)
               in
                 case memo of SOME m => if status = 0 then kept (m, bytesOf out) else status | NONE => status
               end
@@ -598,7 +598,7 @@ struct
                         raise Failed)
                 val status =
                   if #typecheckOnly opts then 0
-                  else case #output opts of SOME out => compile (opts, p, out) | NONE => interpret (opts, p)
+                  else case #output opts of SOME out => compile (opts, #readCore opts, p, out) | NONE => interpret (opts, p)
               in Pass.finish (); status end
     end
     end

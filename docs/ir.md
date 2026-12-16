@@ -756,7 +756,11 @@ forall's type, and a function that captures a variable whose type is a
 forall is lifted as another (`Lift`); a table keyed by a type's node
 (Simplify's specialisations) makes at worst one copy too many for two
 foralls that differ in their names alone; `Lower` takes an application as
-`RAny` and a forall as its body: no type is passed.
+`RAny` and a forall as its body: no type is passed. rhc gives a lazy slot
+a type with a forall in it (a suspension of a function of a polytype's
+argument), and calls the code of a polymorphic value that is no function
+under a `Let` at a scheme, which `Simplify` never puts in place, since a
+join point's parameter has no scheme (`inlineCall`'s `place`).
 
 ### What a `Mid` keeps
 

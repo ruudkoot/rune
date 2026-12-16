@@ -2437,13 +2437,19 @@ context, a lambda and a variable of the top level as such arguments, and a const
 applied and skolemised before its clauses' later patterns (`rankntypes.result`); polytypes through type synonyms
 (`rankntypes.synonym`) and records' polymorphic fields, their construction, selection, update, patterns and pattern
 bindings, and a newtype's (`rankntypes.field`), existential constructors with polymorphic fields, one hiding a
-type that only its field's `forall` names first (`rankntypes.existential`), each at GHC 9.4.7's output; rank 3,
-checked and refused by Core to Mid, a recorded limit (`rankntypes.rank3`, its `.typecheck-ok`); the refusals: the name off and ExplicitForAll
+type that only its field's `forall` names first (`rankntypes.existential`), each at GHC 9.4.7's output; rank 3, a
+lazy slot of a type with a `forall` in it (`rankntypes.rank3`, `rankntypes.lazyslot`: a rank-3 argument shared and
+never forced, a rank-3 field, a rank-2 method defined and left out), and a function whose result is a polymorphic
+value that is no function (`rankntypes.polyresult`), which Mid, impredicative, takes since the mid-proposals
+roadmap's M1; the refusals: the name off and ExplicitForAll
 alone (D11's hint), a list of polytypes, `id` at a polytype, a polytype's variable escaping, an argument not
 polymorphic enough, a context the polytype does not give, and a lambda's variable at two types with no annotation; and
 the tests of GHC's testsuite E12 chose for T5 (`rankntypes.T*`, `rankntypes.tc*`): 28 of its 31 should_compile
 accepted (DeepSubsumption08 and T14488 want names 2010's library lacks, T2595 an existential record, which GHC 9.4.7
-refuses too), and its 17 should_fail refused, T18455's `SPECIALISE instance` pragma by its nested `forall`.
+refuses too), and its 17 should_fail refused, T18455's `SPECIALISE instance` pragma by its nested `forall`. Of the 28,
+27 have a twin among the programs that run (`tests/hs/ext/lang`, of the same name), the test with a `main` that uses
+each of its values, and an instance where a class has none, so that every value is compiled and run (the mid-proposals
+roadmap's M1); `tc146` has none, refused at every level by a kind error of the desugarer's.
 
 ## rhc's Core
 
