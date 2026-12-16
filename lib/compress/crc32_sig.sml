@@ -51,4 +51,26 @@ sig
 
      Example: `combine (computeString "1234", computeString "56789", IntInf.fromInt 5) = computeString "123456789"` *)
   val combine : Word32.word * Word32.word * IntInf.int -> Word32.word
+
+  (* ---- RFC 3533 Ogg CRC-32 (poly 0x04C11DB7 MSB-first, init 0x00000000, no final XOR) ---- *)
+
+  (* Initial running Ogg CRC-32 state (`0wx00000000`). *)
+  val oggInit : Word32.word
+
+  (* `oggUpdateByte (crc, b)` advances running Ogg CRC-32 state `crc` by byte `b`. *)
+  val oggUpdateByte : Word32.word * Word8.word -> Word32.word
+
+  (* `oggUpdateSlice (crc, sl)` advances running Ogg CRC-32 state `crc` over `sl`. *)
+  val oggUpdateSlice : Word32.word * Word8VectorSlice.slice -> Word32.word
+
+  (* `oggUpdate (crc, v)` advances running Ogg CRC-32 state `crc` over `v`. *)
+  val oggUpdate : Word32.word * Word8Vector.vector -> Word32.word
+
+  (* `oggCompute v` computes the RFC 3533 Ogg CRC-32 checksum of `v`.
+
+     Example: `oggCompute (Byte.stringToBytes "123456789") = 0wx89A1897F` *)
+  val oggCompute : Word8Vector.vector -> Word32.word
+
+  (* `oggComputeSlice sl` computes the RFC 3533 Ogg CRC-32 checksum of slice `sl`. *)
+  val oggComputeSlice : Word8VectorSlice.slice -> Word32.word
 end

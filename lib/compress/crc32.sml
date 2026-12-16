@@ -147,4 +147,40 @@ struct
       in
         Word32.xorb (shifted, crc2)
       end
+
+  (* ---- RFC 3533 Ogg CRC-32 (poly 0x04C11DB7 MSB-first, init 0, no final XOR) ---- *)
+
+  val oggInit : Word32.word = 0w0
+
+  val oggTable : Word32.word vector =
+    Vector.tabulate (256, fn i =>
+      let
+        fun step (k, r) =
+          if k >= 8 then r
+          else
+            let val hi = Word32.andb (r, 0wx80000000)
+                val r1 = Word32.<< (r, 0w1)
+            in step (k + 1, if hi <> 0w0 then Word32.xorb (r1, 0wx04C11DB7) else r1) end
+      in step (0, Word32.<< (Word32.fromInt i, 0w24)) end)
+
+  fun oggUpdateByte (crc : Word32.word, b : Word8.word) : Word32.word =
+    let
+      val bw = Word32.fromInt (Word8.toInt b)
+      val idx = Word32.toInt (Word32.andb (Word32.xorb (Word32.>> (crc, 0w24), bw), 0wxFF))
+    in
+      Word32.xorb (Word32.<< (crc, 0w8), Vector.sub (oggTable, idx))
+    end
+
+  fun oggUpdateSlice (crc0 : Word32.word, sl : Word8VectorSlice.slice) : Word32.word =
+    let
+      val (v, start, len) = Word8VectorSlice.base sl
+      val stop = start + len
+      fun go (i, c) =
+        if i >= stop then c
+        else go (i + 1, oggUpdateByte (c, Word8Vector.sub (v, i)))
+    in go (start, crc0) end
+
+  fun oggUpdate (crc, v) = oggUpdateSlice (crc, Word8VectorSlice.full v)
+  fun oggCompute v = oggUpdate (oggInit, v)
+  fun oggComputeSlice sl = oggUpdateSlice (oggInit, sl)
 end

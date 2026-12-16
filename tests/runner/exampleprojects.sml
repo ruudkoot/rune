@@ -141,7 +141,12 @@ struct
      {build="examples/audio/synth_and_resample.build",libraries=["binary","riff","audio","wav"],sources=["examples/audio/synth_and_resample.sml"],gate=RuneOnly},
      {build="examples/audio/bwf_metadata_update.build",libraries=["binary","riff","audio","wav"],sources=["examples/audio/bwf_metadata_update.sml"],gate=RuneOnly},
      {build="examples/audio/midi_to_wav_synth.build",libraries=["binary","rational","riff","midi","audio","wav"],sources=["examples/audio/midi_to_wav_synth.sml"],gate=RuneOnly},
-     {build="examples/audio/waveform_spectrogram_svg_png.build",libraries=["binary","color","geom2d","image","png","font","draw","svg","audio","wav"],sources=["examples/audio/waveform_spectrogram_svg_png.sml"],gate=RuneOnly}]
+     {build="examples/audio/waveform_spectrogram_svg_png.build",libraries=["binary","color","geom2d","image","png","font","draw","svg","audio","wav"],sources=["examples/audio/waveform_spectrogram_svg_png.sml"],gate=RuneOnly},
+     {build="examples/flac/wav_flac_roundtrip.build",libraries=["binary","audio","wav","flac"],sources=["examples/flac/wav_flac_roundtrip.sml"],gate=RuneOnly},
+     {build="examples/flac/metadata_cover_art_edit.build",libraries=["binary","image","png","ogg","audio","flac"],sources=["examples/flac/metadata_cover_art_edit.sml"],gate=RuneOnly},
+     {build="examples/flac/ogg_flac_and_surround.build",libraries=["binary","ogg","audio","flac"],sources=["examples/flac/ogg_flac_and_surround.sml"],gate=RuneOnly},
+     {build="examples/flac/stream_and_seek.build",libraries=["binary","audio","flac"],sources=["examples/flac/stream_and_seek.sml"],gate=RuneOnly},
+     {build="examples/flac/midi_synth_to_flac.build",libraries=["binary","rational","riff","midi","ogg","audio","flac"],sources=["examples/flac/midi_synth_to_flac.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

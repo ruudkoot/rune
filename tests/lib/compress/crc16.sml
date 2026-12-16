@@ -20,7 +20,10 @@ struct
       check ("CCITT empty = 0", Crc16.ccittCompute (Byte.stringToBytes "") = 0w0);
       check ("CCITT 123456789 = 0x31C3", Crc16.ccittCompute v = 0wx31C3);
       check ("CCITT array slice", Crc16.ccittUpdateArraySlice (Crc16.ccittInit, Word8ArraySlice.full arr) = 0wx31C3);
-      check ("CCITT incremental", incCcitt = 0wx31C3)
+      check ("CCITT incremental", incCcitt = 0wx31C3);
+      check ("CRC-8/FLAC 123456789 = 0xF4", Crc8.compute v = 0wxF4);
+      check ("CRC-16/BUYPASS/FLAC 123456789 = 0xFEE8", Crc16.buypassCompute v = 0wxFEE8);
+      check ("CRC-32/Ogg 123456789 = 0x89A1897F", Crc32.oggCompute v = 0wx89A1897F)
     end
 
   val tests =

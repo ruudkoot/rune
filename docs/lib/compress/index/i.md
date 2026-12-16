@@ -16,7 +16,7 @@
 - `inflateInto` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-inflateinto), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-inflateinto), [GZIP](../sig/GZIP.md#val-inflateinto), [LZ4](../sig/LZ4.md#val-inflateinto), [LZH](../sig/LZH.md#val-inflateinto), [LZMA2](../sig/LZMA2.md#val-inflateinto), [XZ](../sig/XZ.md#val-inflateinto)
 - `inflater` (type): [ARJ_LZ](../sig/ARJ_LZ.md#type-inflater), [BROTLI](../sig/BROTLI.md#type-inflater), [BZIP2](../sig/BZIP2.md#type-inflater), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#type-inflater), [GZIP](../sig/GZIP.md#type-inflater), [LZ4](../sig/LZ4.md#type-inflater), [LZH](../sig/LZH.md#type-inflater), [LZMA](../sig/LZMA.md#type-inflater), [LZMA2](../sig/LZMA2.md#type-inflater), [PPMD](../sig/PPMD.md#type-inflater), [XZ](../sig/XZ.md#type-inflater), [ZLIB](../sig/ZLIB.md#type-inflater), [ZSTD](../sig/ZSTD.md#type-inflater)
 - `inflaterStats` (val): [ARJ_LZ](../sig/ARJ_LZ.md#val-inflaterstats), [DEFLATE_STREAM](../sig/DEFLATE_STREAM.md#val-inflaterstats), [GZIP](../sig/GZIP.md#val-inflaterstats), [LZ4](../sig/LZ4.md#val-inflaterstats), [LZH](../sig/LZH.md#val-inflaterstats), [LZMA2](../sig/LZMA2.md#val-inflaterstats), [XZ](../sig/XZ.md#val-inflaterstats)
-- `init` (val): [ADLER32](../sig/ADLER32.md#val-init), [CRC32](../sig/CRC32.md#val-init)
+- `init` (val): [ADLER32](../sig/ADLER32.md#val-init), [CRC32](../sig/CRC32.md#val-init), [CRC8](../sig/CRC8.md#val-init)
 - `inspectHeader` (val): [ZLIB](../sig/ZLIB.md#val-inspectheader), [ZSTD](../sig/ZSTD.md#val-inspectheader)
 - `isBzip2` (val): [BZIP2](../sig/BZIP2.md#val-isbzip2)
 - `isGzip` (val): [GZIP](../sig/GZIP.md#val-isgzip)

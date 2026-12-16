@@ -23,6 +23,7 @@ the signature names and no others.
 | [`Crc16`](str/Crc16.md) | :> | [`CRC16`](sig/CRC16.md) |  |  | [lib/compress/crc16.sml](../../../lib/compress/crc16.sml) |
 | [`Crc32`](str/Crc32.md) | : | [`CRC32`](sig/CRC32.md) |  |  | [lib/compress/crc32.sml](../../../lib/compress/crc32.sml) |
 | [`Crc64`](str/Crc64.md) | :> | [`CRC64`](sig/CRC64.md) |  |  | [lib/compress/crc64.sml](../../../lib/compress/crc64.sml) |
+| [`Crc8`](str/Crc8.md) | :> | [`CRC8`](sig/CRC8.md) |  |  | [lib/compress/crc8.sml](../../../lib/compress/crc8.sml) |
 | [`Deflate`](str/Deflate.md) | : | [`DEFLATE`](sig/DEFLATE.md) |  |  | [lib/compress/deflate.sml](../../../lib/compress/deflate.sml) |
 | [`DeflateStream`](str/DeflateStream.md) | :> | [`DEFLATE_STREAM`](sig/DEFLATE_STREAM.md) |  |  | [lib/compress/deflate\_stream.sml](../../../lib/compress/deflate_stream.sml) |
 | [`Gzip`](str/Gzip.md) | :> | [`GZIP`](sig/GZIP.md) |  |  | [lib/compress/gzip.sml](../../../lib/compress/gzip.sml) |

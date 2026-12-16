@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CRC16`](../sig/CRC16.md) |
 | Status | required |
-| Members | 13 |
+| Members | 19 |
 | Tests | not listed |
 | Source | [lib/compress/crc16.sml](../../../../lib/compress/crc16.sml) |
 
@@ -25,6 +25,12 @@ What each means is on [`CRC16`](../sig/CRC16.md); the types are this structure's
 
 |  | Member | Is |
 | --- | --- | --- |
+| val | [`buypassCompute`](../sig/CRC16.md#val-buypasscompute) | `Word8Vector.vector -> Word32.word` |
+| val | [`buypassComputeSlice`](../sig/CRC16.md#val-buypasscomputeslice) | `Word8VectorSlice.slice -> Word32.word` |
+| val | [`buypassInit`](../sig/CRC16.md#val-buypassinit) | `Word32.word` |
+| val | [`buypassUpdate`](../sig/CRC16.md#val-buypassupdate) | `Word32.word * Word8Vector.vector -> Word32.word` |
+| val | [`buypassUpdateByte`](../sig/CRC16.md#val-buypassupdatebyte) | `Word32.word * Word8.word -> Word32.word` |
+| val | [`buypassUpdateSlice`](../sig/CRC16.md#val-buypassupdateslice) | `Word32.word * Word8VectorSlice.slice -> Word32.word` |
 | val | [`ccittCompute`](../sig/CRC16.md#val-ccittcompute) | `Word8Vector.vector -> Word32.word` |
 | val | [`ccittInit`](../sig/CRC16.md#val-ccittinit) | `Word32.word` |
 | val | [`ccittUpdateArraySlice`](../sig/CRC16.md#val-ccittupdatearrayslice) | `Word32.word * Word8ArraySlice.slice -> Word32.word` |

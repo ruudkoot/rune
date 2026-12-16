@@ -52,6 +52,7 @@ TIFF Floating-Point (3), and PNG (10..15) filters.
 | [`CRC16`](sig/CRC16.md) | 16-bit cyclic redundancy checks: CRC-16-IBM / ARC (reflected polynomial 0xA001, init 0x0000, used by LHA / LHarc / LArc / PMarc) and CRC-16-CCITT (MSB-first polynomial 0x1021, XMODEM). |
 | [`CRC32`](sig/CRC32.md) | IEEE 802.3 CRC-32 checksum (RFC 1952, reflected polynomial 0xEDB88320). |
 | [`CRC64`](sig/CRC64.md) | 64-bit cyclic redundancy check: ECMA-182 CRC-64-XZ. |
+| [`CRC8`](sig/CRC8.md) | 8-bit cyclic redundancy check: CRC-8/SMBUS/FLAC (MSB-first polynomial 0x07, init 0x00, Check = 0xF4, used by RFC 9639 FLAC frame headers). |
 | [`DEFLATE`](sig/DEFLATE.md) | RFC 1951 raw DEFLATE compression and bounded decompression. |
 | [`DEFLATE_STREAM`](sig/DEFLATE_STREAM.md) | Constant-memory streaming RFC 1951 DEFLATE compression and decompression, with opt-in PKWARE Enhanced Deflate (Deflate64, ZIP Method 9) decompression. |
 | [`GZIP`](sig/GZIP.md) | RFC 1952 GZIP single-member and multi-member stream compression and decoding. |

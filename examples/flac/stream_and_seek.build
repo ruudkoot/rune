@@ -1,0 +1,4 @@
+libraries binary audio flac end
+files
+  stream_and_seek.sml
+end

@@ -1,0 +1,4 @@
+libraries binary audio wav flac end
+files
+  wav_flac_roundtrip.sml
+end

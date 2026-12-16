@@ -9,6 +9,12 @@
 - `Block4M` (con): [LZ4](../sig/LZ4.md#con-block4m)
 - `Block64K` (con): [LZ4](../sig/LZ4.md#con-block64k)
 - `block_max_size` (type): [LZ4](../sig/LZ4.md#type-block_max_size)
+- `buypassCompute` (val): [CRC16](../sig/CRC16.md#val-buypasscompute)
+- `buypassComputeSlice` (val): [CRC16](../sig/CRC16.md#val-buypasscomputeslice)
+- `buypassInit` (val): [CRC16](../sig/CRC16.md#val-buypassinit)
+- `buypassUpdate` (val): [CRC16](../sig/CRC16.md#val-buypassupdate)
+- `buypassUpdateByte` (val): [CRC16](../sig/CRC16.md#val-buypassupdatebyte)
+- `buypassUpdateSlice` (val): [CRC16](../sig/CRC16.md#val-buypassupdateslice)
 
 ---
 

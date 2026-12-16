@@ -493,6 +493,12 @@ examples/audio/*	audio
 lib/wav/*	wav
 tests/lib/wav/*	wav
 tests/runner/wav*	wav
+lib/ogg/*	ogg
+tests/lib/ogg/*	ogg
+lib/flac/*	flac
+tests/lib/flac/*	flac
+examples/flac/*	flac
+tests/runner/flac*	flac
 lib/toml/*	toml
 tests/lib/toml/*	toml
 examples/toml/*	toml

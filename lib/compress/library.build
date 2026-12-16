@@ -5,6 +5,7 @@
    form of lib/basis/library.build. *)
 requires binary collections digest end
 exports (structure Crc32, signature CRC32,
+         structure Crc8, signature CRC8,
          structure Crc16, signature CRC16,
          structure Crc64, signature CRC64,
          structure Adler32, signature ADLER32,
@@ -30,6 +31,8 @@ exports (structure Crc32, signature CRC32,
 annotate "demand" in
   crc32_sig.sml
   crc32.sml
+  crc8_sig.sml
+  crc8.sml
   crc16_sig.sml
   crc16.sml
   crc64_sig.sml

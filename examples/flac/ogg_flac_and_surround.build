@@ -1,0 +1,4 @@
+libraries binary ogg audio flac end
+files
+  ogg_flac_and_surround.sml
+end

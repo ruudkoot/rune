@@ -53,4 +53,26 @@ sig
 
      Example: `ccittCompute (Byte.stringToBytes "123456789") = 0wx31C3` *)
   val ccittCompute : Word8Vector.vector -> Word32.word
+
+  (* ---- CRC-16-BUYPASS / UMTS / FLAC (poly 0x8005 MSB-first, init 0x0000, Check = 0xFEE8) ---- *)
+
+  (* Initial running CRC-16-BUYPASS/FLAC state (`0wx0000`). *)
+  val buypassInit : Word32.word
+
+  (* `buypassUpdateByte (crc, b)` advances running CRC-16-BUYPASS/FLAC state `crc` by byte `b`. *)
+  val buypassUpdateByte : Word32.word * Word8.word -> Word32.word
+
+  (* `buypassUpdateSlice (crc, sl)` advances running CRC-16-BUYPASS/FLAC state `crc` over `sl`. *)
+  val buypassUpdateSlice : Word32.word * Word8VectorSlice.slice -> Word32.word
+
+  (* `buypassUpdate (crc, v)` advances running CRC-16-BUYPASS/FLAC state `crc` over `v`. *)
+  val buypassUpdate : Word32.word * Word8Vector.vector -> Word32.word
+
+  (* `buypassCompute v` computes the 16-bit CRC-16-BUYPASS/FLAC checksum of `v`.
+
+     Example: `buypassCompute (Byte.stringToBytes "123456789") = 0wxFEE8` *)
+  val buypassCompute : Word8Vector.vector -> Word32.word
+
+  (* `buypassComputeSlice sl` computes the 16-bit CRC-16-BUYPASS/FLAC checksum of slice `sl`. *)
+  val buypassComputeSlice : Word8VectorSlice.slice -> Word32.word
 end

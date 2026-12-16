@@ -3,10 +3,10 @@
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) **u** [x](x.md)
 
 - `unapply` (val): [PREDICTOR](../sig/PREDICTOR.md#val-unapply)
-- `update` (val): [ADLER32](../sig/ADLER32.md#val-update), [CRC32](../sig/CRC32.md#val-update)
+- `update` (val): [ADLER32](../sig/ADLER32.md#val-update), [CRC32](../sig/CRC32.md#val-update), [CRC8](../sig/CRC8.md#val-update)
 - `updateArraySlice` (val): [CRC32](../sig/CRC32.md#val-updatearrayslice)
-- `updateByte` (val): [CRC32](../sig/CRC32.md#val-updatebyte)
-- `updateSlice` (val): [ADLER32](../sig/ADLER32.md#val-updateslice), [CRC32](../sig/CRC32.md#val-updateslice)
+- `updateByte` (val): [CRC32](../sig/CRC32.md#val-updatebyte), [CRC8](../sig/CRC8.md#val-updatebyte)
+- `updateSlice` (val): [ADLER32](../sig/ADLER32.md#val-updateslice), [CRC32](../sig/CRC32.md#val-updateslice), [CRC8](../sig/CRC8.md#val-updateslice)
 
 ---
 

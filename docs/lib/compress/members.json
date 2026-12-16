@@ -641,6 +641,48 @@
      "spec": "val ccittCompute : Word8Vector.vector -> Word32.word",
      "doc": "`ccittCompute v` computes the 16-bit CRC-16-CCITT/XMODEM checksum of `v`.\n\n**Example** `ccittCompute (Byte.stringToBytes \"123456789\") = 0wx31C3`\n\n",
      "page": "sig/CRC16.md#val-ccittcompute"
+    },
+    {
+     "kind": "val",
+     "name": "buypassInit",
+     "spec": "val buypassInit : Word32.word",
+     "doc": "Initial running CRC-16-BUYPASS/FLAC state (`0wx0000`).\n\n",
+     "page": "sig/CRC16.md#val-buypassinit"
+    },
+    {
+     "kind": "val",
+     "name": "buypassUpdateByte",
+     "spec": "val buypassUpdateByte : Word32.word * Word8.word -> Word32.word",
+     "doc": "`buypassUpdateByte (crc, b)` advances running CRC-16-BUYPASS/FLAC state `crc` by byte `b`.\n\n",
+     "page": "sig/CRC16.md#val-buypassupdatebyte"
+    },
+    {
+     "kind": "val",
+     "name": "buypassUpdateSlice",
+     "spec": "val buypassUpdateSlice : Word32.word * Word8VectorSlice.slice -> Word32.word",
+     "doc": "`buypassUpdateSlice (crc, sl)` advances running CRC-16-BUYPASS/FLAC state `crc` over `sl`.\n\n",
+     "page": "sig/CRC16.md#val-buypassupdateslice"
+    },
+    {
+     "kind": "val",
+     "name": "buypassUpdate",
+     "spec": "val buypassUpdate : Word32.word * Word8Vector.vector -> Word32.word",
+     "doc": "`buypassUpdate (crc, v)` advances running CRC-16-BUYPASS/FLAC state `crc` over `v`.\n\n",
+     "page": "sig/CRC16.md#val-buypassupdate"
+    },
+    {
+     "kind": "val",
+     "name": "buypassCompute",
+     "spec": "val buypassCompute : Word8Vector.vector -> Word32.word",
+     "doc": "`buypassCompute v` computes the 16-bit CRC-16-BUYPASS/FLAC checksum of `v`.\n\n**Example** `buypassCompute (Byte.stringToBytes \"123456789\") = 0wxFEE8`\n\n",
+     "page": "sig/CRC16.md#val-buypasscompute"
+    },
+    {
+     "kind": "val",
+     "name": "buypassComputeSlice",
+     "spec": "val buypassComputeSlice : Word8VectorSlice.slice -> Word32.word",
+     "doc": "`buypassComputeSlice sl` computes the 16-bit CRC-16-BUYPASS/FLAC checksum of slice `sl`.\n\n",
+     "page": "sig/CRC16.md#val-buypasscomputeslice"
     }
    ]
   },
@@ -717,6 +759,48 @@
      "spec": "val combine : Word32.word * Word32.word * IntInf.int -> Word32.word",
      "doc": "`combine (crc1, crc2, len2)` is the CRC-32 of `v1 ^ v2` given `crc1 = compute v1`, `crc2 = compute v2`, and `len2 = length v2`.\n\nRuns in O(log len2) using GF(2) operator matrix squaring over arbitrary\nnon-negative `IntInf.int` lengths (supporting ZIP64 streams \\> 4 GiB).\n\n**Raises** `Domain` if `len2 < 0`.\n\n**Example** `combine (computeString \"1234\", computeString \"56789\", IntInf.fromInt 5) = computeString \"123456789\"`\n\n",
      "page": "sig/CRC32.md#val-combine"
+    },
+    {
+     "kind": "val",
+     "name": "oggInit",
+     "spec": "val oggInit : Word32.word",
+     "doc": "Initial running Ogg CRC-32 state (`0wx00000000`).\n\n",
+     "page": "sig/CRC32.md#val-ogginit"
+    },
+    {
+     "kind": "val",
+     "name": "oggUpdateByte",
+     "spec": "val oggUpdateByte : Word32.word * Word8.word -> Word32.word",
+     "doc": "`oggUpdateByte (crc, b)` advances running Ogg CRC-32 state `crc` by byte `b`.\n\n",
+     "page": "sig/CRC32.md#val-oggupdatebyte"
+    },
+    {
+     "kind": "val",
+     "name": "oggUpdateSlice",
+     "spec": "val oggUpdateSlice : Word32.word * Word8VectorSlice.slice -> Word32.word",
+     "doc": "`oggUpdateSlice (crc, sl)` advances running Ogg CRC-32 state `crc` over `sl`.\n\n",
+     "page": "sig/CRC32.md#val-oggupdateslice"
+    },
+    {
+     "kind": "val",
+     "name": "oggUpdate",
+     "spec": "val oggUpdate : Word32.word * Word8Vector.vector -> Word32.word",
+     "doc": "`oggUpdate (crc, v)` advances running Ogg CRC-32 state `crc` over `v`.\n\n",
+     "page": "sig/CRC32.md#val-oggupdate"
+    },
+    {
+     "kind": "val",
+     "name": "oggCompute",
+     "spec": "val oggCompute : Word8Vector.vector -> Word32.word",
+     "doc": "`oggCompute v` computes the RFC 3533 Ogg CRC-32 checksum of `v`.\n\n**Example** `oggCompute (Byte.stringToBytes \"123456789\") = 0wx89A1897F`\n\n",
+     "page": "sig/CRC32.md#val-oggcompute"
+    },
+    {
+     "kind": "val",
+     "name": "oggComputeSlice",
+     "spec": "val oggComputeSlice : Word8VectorSlice.slice -> Word32.word",
+     "doc": "`oggComputeSlice sl` computes the RFC 3533 Ogg CRC-32 checksum of slice `sl`.\n\n",
+     "page": "sig/CRC32.md#val-oggcomputeslice"
     }
    ]
   },
@@ -786,6 +870,54 @@
      "spec": "val xzComputeString : string -> Word64.word",
      "doc": "`xzComputeString s` computes the CRC-64-XZ checksum of raw bytes of `s`.\n\n**Example** `xzComputeString \"123456789\" = 0wx995DC9BBDF1939FA`\n\n",
      "page": "sig/CRC64.md#val-xzcomputestring"
+    }
+   ]
+  },
+  "CRC8": {
+   "doc": "8-bit cyclic redundancy check: CRC-8/SMBUS/FLAC (MSB-first polynomial\n0x07, init 0x00, Check = 0xF4, used by RFC 9639 FLAC frame headers).\n\n",
+   "page": "sig/CRC8.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : Word8.word",
+     "doc": "Initial running CRC-8 state (`0wx00`).\n\n",
+     "page": "sig/CRC8.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "updateByte",
+     "spec": "val updateByte : Word8.word * Word8.word -> Word8.word",
+     "doc": "`updateByte (crc, b)` advances running CRC-8 state `crc` by byte `b`.\n\n",
+     "page": "sig/CRC8.md#val-updatebyte"
+    },
+    {
+     "kind": "val",
+     "name": "updateSlice",
+     "spec": "val updateSlice : Word8.word * Word8VectorSlice.slice -> Word8.word",
+     "doc": "`updateSlice (crc, sl)` advances running CRC-8 state `crc` over `sl`.\n\n",
+     "page": "sig/CRC8.md#val-updateslice"
+    },
+    {
+     "kind": "val",
+     "name": "update",
+     "spec": "val update : Word8.word * Word8Vector.vector -> Word8.word",
+     "doc": "`update (crc, v)` advances running CRC-8 state `crc` over `v`.\n\n",
+     "page": "sig/CRC8.md#val-update"
+    },
+    {
+     "kind": "val",
+     "name": "compute",
+     "spec": "val compute : Word8Vector.vector -> Word8.word",
+     "doc": "`compute v` computes the 8-bit CRC-8/FLAC checksum of `v`.\n\n**Example** `Crc8.compute (Byte.stringToBytes \"123456789\") = 0wxF4`\n\n",
+     "page": "sig/CRC8.md#val-compute"
+    },
+    {
+     "kind": "val",
+     "name": "computeSlice",
+     "spec": "val computeSlice : Word8VectorSlice.slice -> Word8.word",
+     "doc": "`computeSlice sl` computes the 8-bit CRC-8/FLAC checksum of slice `sl`.\n\n",
+     "page": "sig/CRC8.md#val-computeslice"
     }
    ]
   },
@@ -2494,6 +2626,7 @@
   "Crc16": "CRC16",
   "Crc32": "CRC32",
   "Crc64": "CRC64",
+  "Crc8": "CRC8",
   "Deflate": "DEFLATE",
   "DeflateStream": "DEFLATE_STREAM",
   "Gzip": "GZIP",

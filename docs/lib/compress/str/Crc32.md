@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CRC32`](../sig/CRC32.md) |
 | Status | required |
-| Members | 10 |
+| Members | 16 |
 | Tests | not listed |
 | Source | [lib/compress/crc32.sml](../../../../lib/compress/crc32.sml) |
 
@@ -31,6 +31,12 @@ What each means is on [`CRC32`](../sig/CRC32.md); the types are this structure's
 | val | [`computeString`](../sig/CRC32.md#val-computestring) | `string -> Word32.word` |
 | val | [`finish`](../sig/CRC32.md#val-finish) | `Word32.word -> Word32.word` |
 | val | [`init`](../sig/CRC32.md#val-init) | `Word32.word` |
+| val | [`oggCompute`](../sig/CRC32.md#val-oggcompute) | `Word8Vector.vector -> Word32.word` |
+| val | [`oggComputeSlice`](../sig/CRC32.md#val-oggcomputeslice) | `Word8VectorSlice.slice -> Word32.word` |
+| val | [`oggInit`](../sig/CRC32.md#val-ogginit) | `Word32.word` |
+| val | [`oggUpdate`](../sig/CRC32.md#val-oggupdate) | `Word32.word * Word8Vector.vector -> Word32.word` |
+| val | [`oggUpdateByte`](../sig/CRC32.md#val-oggupdatebyte) | `Word32.word * Word8.word -> Word32.word` |
+| val | [`oggUpdateSlice`](../sig/CRC32.md#val-oggupdateslice) | `Word32.word * Word8VectorSlice.slice -> Word32.word` |
 | val | [`update`](../sig/CRC32.md#val-update) | `Word32.word * Word8Vector.vector -> Word32.word` |
 | val | [`updateArraySlice`](../sig/CRC32.md#val-updatearrayslice) | `Word32.word * Word8ArraySlice.slice -> Word32.word` |
 | val | [`updateByte`](../sig/CRC32.md#val-updatebyte) | `Word32.word * Word8.word -> Word32.word` |

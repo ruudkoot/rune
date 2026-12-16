@@ -25,8 +25,8 @@
 - `compressWith` (val): [ZSTD](../sig/ZSTD.md#val-compresswith)
 - `compressWithHeader` (val): [GZIP](../sig/GZIP.md#val-compresswithheader)
 - `compressZip` (val): [LZMA](../sig/LZMA.md#val-compresszip)
-- `compute` (val): [ADLER32](../sig/ADLER32.md#val-compute), [CRC32](../sig/CRC32.md#val-compute)
-- `computeSlice` (val): [CRC32](../sig/CRC32.md#val-computeslice)
+- `compute` (val): [ADLER32](../sig/ADLER32.md#val-compute), [CRC32](../sig/CRC32.md#val-compute), [CRC8](../sig/CRC8.md#val-compute)
+- `computeSlice` (val): [CRC32](../sig/CRC32.md#val-computeslice), [CRC8](../sig/CRC8.md#val-computeslice)
 - `computeString` (val): [ADLER32](../sig/ADLER32.md#val-computestring), [CRC32](../sig/CRC32.md#val-computestring)
 
 ---
