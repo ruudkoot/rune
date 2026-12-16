@@ -62,9 +62,9 @@ the owner took every decision as recommended (*Decisions*). haskell2010 merged i
 | M3. Representations for join points' parameters | D13 | done: merged `d79631e450`, 2026-12-16 |
 | M4. `JoinRec` in Mid and below | D3 | built; lands with M5 |
 | M5. Loopification | D4 | in progress |
-| M6. Results-in-globals' values in the return area | D6 | in progress |
-| M7. rscheme takes what Mid gives | D10, D7, D6 | in progress |
-| M8. rprolog takes what Mid gives | D10 | in progress |
+| M6. Results-in-globals' values in the return area | D6 | done: merged `1748711932`, 2026-12-16 |
+| M7. rscheme takes what Mid gives | D10, D7, D6 | M7a merged `35492c7c42`, 2026-12-16; M7b in progress |
+| M8. rprolog takes what Mid gives | D10 | M8a merged `961120b3b9`, 2026-12-16 (M8b not kept); M8c in progress |
 | M9. The close | D11, D8 | not started |
 
 **Conditions.** Two decisions hold on conditions that their milestones test. D4 lands if rule A alone keeps its tier-2
