@@ -1,0 +1,349 @@
+{
+ "signatures": {
+  "WAV": {
+   "doc": "Microsoft RIFF WAVE, WAVEFORMATEXTENSIBLE, EBU Tech 3306 RF64, and EBU Tech\n3285 Broadcast Wave (BWF) reader, O(1) header inspector, writer, metadata\ncodec, and surgical metadata updater over `lib/riff` and `lib/audio`.\n\nCounterpart to `PNG`. Supports linear PCM (8/12/16/20/24/32-bit), IEEE-754\nfloat (32/64-bit), ITU-T G.711 A-Law and u-Law, IMA/DVI ADPCM (mono and\nmulti-channel), Microsoft ADPCM (mono and stereo), `fact`, `LIST/INFO`,\n`bext` v0/v1/v2, `cue`\\+`LIST/adtl`, `smpl`, `inst`, `PEAK`, `iXML`, `aXML`,\n`_PMX` (XMP), `id3`, and preserved unknown chunks.\n\n**See also** `AUDIO`, `RIFF`, `WAV_STREAM`\n\n",
+   "page": "sig/WAV.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "container",
+     "spec": "datatype container =\n    RiffWave\n  | Rf64Wave",
+     "doc": "Top-level WAV container format.\n\n",
+     "page": "sig/WAV.md#type-container"
+    },
+    {
+     "kind": "datatype",
+     "name": "encoding",
+     "spec": "datatype encoding =\n    Pcm\n  | IeeeFloat\n  | ALaw\n  | MuLaw\n  | ImaAdpcm\n  | MsAdpcm",
+     "doc": "Audio sample encoding carried by the WAV `fmt` chunk.\n\n",
+     "page": "sig/WAV.md#type-encoding"
+    },
+    {
+     "kind": "datatype",
+     "name": "parse_mode",
+     "spec": "datatype parse_mode =\n    Strict\n  | Lenient",
+     "doc": "Parsing strictness policy for malformed chunks or truncated data.\n\n",
+     "page": "sig/WAV.md#type-parse_mode"
+    },
+    {
+     "kind": "type",
+     "name": "bext",
+     "spec": "type bext = {\n  description : string,\n  originator : string,\n  originatorReference : string,\n  originationDate : string,\n  originationTime : string,\n  timeReference : IntInf.int,\n  version : int,\n  umid : Word8Vector.vector,\n  loudnessValue : int option,\n  loudnessRange : int option,\n  maxTruePeakLevel : int option,\n  maxMomentaryLoudness : int option,\n  maxShortTermLoudness : int option,\n  codingHistory : string\n}",
+     "doc": "EBU Tech 3285 Broadcast Wave Format (`bext` v0/v1/v2) metadata record.\n\n",
+     "page": "sig/WAV.md#type-bext"
+    },
+    {
+     "kind": "type",
+     "name": "cue_point",
+     "spec": "type cue_point = {\n  id : int,\n  position : int,\n  dataChunkId : string,\n  chunkStart : int,\n  blockStart : int,\n  sampleOffset : int,\n  label : string option,\n  note : string option,\n  sampleLength : int option\n}",
+     "doc": "Cue marker / region point combining `cue` and `LIST/adtl` (`labl`, `note`, `ltxt`).\n\n",
+     "page": "sig/WAV.md#type-cue_point"
+    },
+    {
+     "kind": "datatype",
+     "name": "loop_type",
+     "spec": "datatype loop_type = LoopForward | LoopAlternating | LoopBackward | LoopOther of int",
+     "doc": "Loop playback direction inside a `smpl` sampler chunk.\n\n",
+     "page": "sig/WAV.md#type-loop_type"
+    },
+    {
+     "kind": "type",
+     "name": "sampler_loop",
+     "spec": "type sampler_loop = {\n  id : int,\n  loopType : loop_type,\n  startFrame : int,\n  endFrame : int,\n  fraction : int,\n  playCount : int\n}",
+     "doc": "One loop region inside a `smpl` sampler chunk.\n\n",
+     "page": "sig/WAV.md#type-sampler_loop"
+    },
+    {
+     "kind": "type",
+     "name": "sampler",
+     "spec": "type sampler = {\n  manufacturer : int,\n  product : int,\n  samplePeriodNs : int,\n  midiUnityNote : int,\n  midiPitchFraction : Word32.word,\n  smpteFormat : int,\n  smpteOffset : int,\n  loops : sampler_loop list\n}",
+     "doc": "WAV `smpl` MIDI sampler metadata chunk.\n\n",
+     "page": "sig/WAV.md#type-sampler"
+    },
+    {
+     "kind": "type",
+     "name": "instrument",
+     "spec": "type instrument = {\n  unshiftedNote : int,\n  fineTuneCents : int,\n  gainDb : int,\n  lowNote : int,\n  highNote : int,\n  lowVelocity : int,\n  highVelocity : int\n}",
+     "doc": "WAV `inst` MIDI instrument zone metadata chunk.\n\n",
+     "page": "sig/WAV.md#type-instrument"
+    },
+    {
+     "kind": "type",
+     "name": "peak_entry",
+     "spec": "type peak_entry = {value : real, position : int}",
+     "doc": "Per-channel peak amplitude and frame index inside a `PEAK` chunk.\n\n",
+     "page": "sig/WAV.md#type-peak_entry"
+    },
+    {
+     "kind": "type",
+     "name": "peak",
+     "spec": "type peak = {\n  version : int,\n  timestamp : Word32.word,\n  channels : peak_entry list\n}",
+     "doc": "WAV `PEAK` chunk record.\n\n",
+     "page": "sig/WAV.md#type-peak"
+    },
+    {
+     "kind": "type",
+     "name": "metadata",
+     "spec": "type metadata = {\n  info : Riff.info option,\n  bext : bext option,\n  cues : cue_point list,\n  sampler : sampler option,\n  instrument : instrument option,\n  peak : peak option,\n  ixml : string option,\n  axml : string option,\n  xmp : Word8Vector.vector option,\n  id3 : Word8Vector.vector option,\n  rawChunks : Riff.raw_chunk list\n}",
+     "doc": "Complete collection of parsed or writable WAV metadata chunks.\n\n",
+     "page": "sig/WAV.md#type-metadata"
+    },
+    {
+     "kind": "type",
+     "name": "header_info",
+     "spec": "type header_info = {\n  container : container,\n  encoding : encoding,\n  extensible : bool,\n  channels : int,\n  channelLayout : Audio.channel_layout,\n  channelMask : Word32.word,\n  sampleRate : int,\n  bitsPerSample : int,\n  validBitsPerSample : int,\n  blockAlign : int,\n  byteRate : int,\n  frameCount : IntInf.int,\n  dataBytes : IntInf.int\n}",
+     "doc": "Decoded WAV header fields returned in O(1) by `inspectHeader` and stored on `document`.\n\n",
+     "page": "sig/WAV.md#type-header_info"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  header : header_info,\n  audio : Audio.t,\n  metadata : metadata\n}",
+     "doc": "Full decoded WAV document combining header, audio clip, and all metadata.\n\n",
+     "page": "sig/WAV.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  mode : parse_mode,\n  maxChannels : int,\n  maxSampleRate : int,\n  maxFrames : int,\n  maxDataBytes : int,\n  maxMetadataBytes : int,\n  maxChunks : int\n}",
+     "doc": "Pre-allocation resource bounds enforced against untrusted WAV / RF64 inputs.\n\n",
+     "page": "sig/WAV.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "encode_options",
+     "spec": "type encode_options = {\n  container : container option,\n  encoding : encoding,\n  extensible : bool option,\n  blockAlign : int option,\n  emitPeak : bool,\n  metadata : metadata\n}",
+     "doc": "Complete encoder configuration for `encodeWith` and `encodeFileWith`.\n\n",
+     "page": "sig/WAV.md#type-encode_options"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidHeader\n  | MissingFmt\n  | MissingData\n  | InvalidFmt\n  | UnsupportedEncoding\n  | InvalidChunk\n  | TruncatedData\n  | LimitExceeded",
+     "doc": "Structured diagnostic categories carried by `WavError`.\n\n",
+     "page": "sig/WAV.md#type-error_code"
+    },
+    {
+     "kind": "exception",
+     "name": "WavError",
+     "spec": "exception WavError of {code : error_code, offset : int option, message : string}",
+     "doc": "Raised on malformed WAV/RF64 input, unsupported codecs, or security limit violations.\n\n",
+     "page": "sig/WAV.md#exn-waverror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default lenient limits (64 channels, 768 kHz, 134M frames, 256 MiB data, 16 MiB metadata, 4096 chunks).\n\n**Example** `#mode defaultLimits = Lenient andalso #maxChannels defaultLimits = 64`\n\n",
+     "page": "sig/WAV.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "strictLimits",
+     "spec": "val strictLimits : limits",
+     "doc": "Strict limits rejecting truncated `data`, missing alignment pad bytes, and invalid `fact` counts.\n\n**Example** `#mode strictLimits = Strict`\n\n",
+     "page": "sig/WAV.md#val-strictlimits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMetadata",
+     "spec": "val defaultMetadata : metadata",
+     "doc": "Empty metadata record with all optional fields `NONE` and empty cue/raw chunk lists.\n\n**Example** `null (#cues defaultMetadata) andalso null (#rawChunks defaultMetadata)`\n\n",
+     "page": "sig/WAV.md#val-defaultmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEncodeOptions",
+     "spec": "val defaultEncodeOptions : encode_options",
+     "doc": "Default encoding options (auto RIFF/RF64, `Pcm` or `IeeeFloat` matching `Audio.sampleFormat`, auto extensible, empty metadata).\n\n",
+     "page": "sig/WAV.md#val-defaultencodeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "inspectHeader",
+     "spec": "val inspectHeader : Word8Vector.vector -> header_info",
+     "doc": "`inspectHeader bytes` validates the RIFF/RF64 header, `fmt`, `fact`, and `data` bounds in O(1) without decoding samples.\n\n**Raises** `WavError` on invalid WAV structure or unsupported format tag.\n\n**Example** `let val a = Audio.silence {frames = 10, sampleRate = 48000, format = Audio.S16, layout = Audio.Stereo, packing = Audio.Interleaved} val h = inspectHeader (encode a) in #sampleRate h = 48000 andalso #channels h = 2 andalso #frameCount h = IntInf.fromInt 10 end`\n\n",
+     "page": "sig/WAV.md#val-inspectheader"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : Word8Vector.vector -> Audio.t",
+     "doc": "`decode bytes` decodes a WAV/RF64 byte vector into `Audio.t` using `defaultLimits`.\n\n**Raises** `WavError` on malformed input or limit violations.\n\n",
+     "page": "sig/WAV.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWithLimits",
+     "spec": "val decodeWithLimits : limits -> Word8Vector.vector -> Audio.t",
+     "doc": "`decodeWithLimits limits bytes` decodes a WAV/RF64 byte vector enforcing `limits` before allocating sample buffers.\n\n",
+     "page": "sig/WAV.md#val-decodewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocument",
+     "spec": "val decodeDocument : Word8Vector.vector -> document",
+     "doc": "`decodeDocument bytes` decodes header, audio, and all metadata chunks using `defaultLimits`.\n\n",
+     "page": "sig/WAV.md#val-decodedocument"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocumentWithLimits",
+     "spec": "val decodeDocumentWithLimits : limits -> Word8Vector.vector -> document",
+     "doc": "`decodeDocumentWithLimits limits bytes` decodes a full WAV/RF64 document enforcing `limits`.\n\n",
+     "page": "sig/WAV.md#val-decodedocumentwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "decodeFile",
+     "spec": "val decodeFile : string -> Audio.t",
+     "doc": "`decodeFile path` reads and decodes a WAV/RF64 file from disk using `defaultLimits`.\n\n",
+     "page": "sig/WAV.md#val-decodefile"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocumentFile",
+     "spec": "val decodeDocumentFile : string -> document",
+     "doc": "`decodeDocumentFile path` reads and decodes a full WAV/RF64 document from disk using `defaultLimits`.\n\n",
+     "page": "sig/WAV.md#val-decodedocumentfile"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : Audio.t -> Word8Vector.vector",
+     "doc": "`encode audio` encodes `audio` to a WAV byte vector matching `Audio.sampleFormat audio` (`Pcm` or `IeeeFloat`).\n\n**Example** `let val a = Audio.silence {frames = 4, sampleRate = 44100, format = Audio.S16, layout = Audio.Mono, packing = Audio.Interleaved} val b = decode (encode a) in Audio.frameCount b = 4 andalso Audio.sampleRate b = 44100 end`\n\n",
+     "page": "sig/WAV.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWith",
+     "spec": "val encodeWith : encode_options -> Audio.t -> Word8Vector.vector",
+     "doc": "`encodeWith opts audio` encodes `audio` with explicit container, encoding, extensible flag, ADPCM block alignment, peak emission, and metadata.\n\n",
+     "page": "sig/WAV.md#val-encodewith"
+    },
+    {
+     "kind": "val",
+     "name": "encodeFile",
+     "spec": "val encodeFile : string -> Audio.t -> unit",
+     "doc": "`encodeFile path audio` writes `encode audio` directly to `path`.\n\n",
+     "page": "sig/WAV.md#val-encodefile"
+    },
+    {
+     "kind": "val",
+     "name": "encodeFileWith",
+     "spec": "val encodeFileWith : encode_options -> string -> Audio.t -> unit",
+     "doc": "`encodeFileWith opts path audio` writes `encodeWith opts audio` directly to `path`.\n\n",
+     "page": "sig/WAV.md#val-encodefilewith"
+    },
+    {
+     "kind": "val",
+     "name": "updateMetadata",
+     "spec": "val updateMetadata : {bytes : Word8Vector.vector, metadata : metadata} -> Word8Vector.vector",
+     "doc": "`updateMetadata {bytes, metadata}` rewrites metadata chunks in a WAV/RF64 buffer.\n\nPreserves the `fmt` and raw `data` chunks byte-for-byte without decoding\nor re-encoding audio samples.\n\n",
+     "page": "sig/WAV.md#val-updatemetadata"
+    },
+    {
+     "kind": "val",
+     "name": "computePeak",
+     "spec": "val computePeak : Audio.t -> peak",
+     "doc": "`computePeak audio` computes a `PEAK` chunk record containing each channel's maximum absolute amplitude and frame index.\n\n",
+     "page": "sig/WAV.md#val-computepeak"
+    }
+   ]
+  },
+  "WAV_STREAM": {
+   "doc": "Constant-memory block-streaming WAVE and EBU Tech 3306 RF64 file reader and\nwriter (docs/plans/lib/audio.md, M8).\n\nStreams arbitrarily large PCM / IEEE Float WAV and RF64 files block-by-block\nin O(blockFrames) memory, reserving a 28-byte `JUNK` header on write and\npromoting it to `RF64` \\+ `ds64` automatically when requested or when the\npayload exceeds 4 GiB.\n\n**See also** `WAV`, `AUDIO`\n\n",
+   "page": "sig/WAV_STREAM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Streaming WAV/RF64 file reader positioned at the `data` chunk.\n\n",
+     "page": "sig/WAV_STREAM.md#type-reader"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Streaming WAV/RF64 file writer supporting incremental block writes.\n\n",
+     "page": "sig/WAV_STREAM.md#type-writer"
+    },
+    {
+     "kind": "val",
+     "name": "openReader",
+     "spec": "val openReader : Wav.limits -> string -> reader",
+     "doc": "`openReader limits path` opens a WAV/RF64 file, validates its header without loading `data`, and returns a streaming `reader`.\n\n**Raises** `Wav.WavError` on malformed headers, unsupported streaming encodings, or limit violations.\n\n",
+     "page": "sig/WAV_STREAM.md#val-openreader"
+    },
+    {
+     "kind": "val",
+     "name": "readerHeader",
+     "spec": "val readerHeader : reader -> Wav.header_info",
+     "doc": "`readerHeader r` returns the `Wav.header_info` parsed when `r` was opened.\n\n",
+     "page": "sig/WAV_STREAM.md#val-readerheader"
+    },
+    {
+     "kind": "val",
+     "name": "framesRemaining",
+     "spec": "val framesRemaining : reader -> IntInf.int",
+     "doc": "`framesRemaining r` returns the number of unread sample frames left in `r`.\n\n",
+     "page": "sig/WAV_STREAM.md#val-framesremaining"
+    },
+    {
+     "kind": "val",
+     "name": "readFrames",
+     "spec": "val readFrames : reader * int -> Audio.t",
+     "doc": "`readFrames (r, maxFrames)` reads up to `maxFrames` sample frames from `r` into a compact `Audio.t`.\n\nReturns a 0-frame `Audio.t` at end-of-data.\n\n",
+     "page": "sig/WAV_STREAM.md#val-readframes"
+    },
+    {
+     "kind": "val",
+     "name": "closeReader",
+     "spec": "val closeReader : reader -> unit",
+     "doc": "`closeReader r` closes the underlying binary file handle (idempotent).\n\n",
+     "page": "sig/WAV_STREAM.md#val-closereader"
+    },
+    {
+     "kind": "val",
+     "name": "foldFrames",
+     "spec": "val foldFrames : Wav.limits -> {path : string, blockFrames : int} -> (Audio.t * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldFrames limits {path, blockFrames} f init` folds `f (block, acc)` over every non-empty block of `path` and always closes the file.\n\n",
+     "page": "sig/WAV_STREAM.md#val-foldframes"
+    },
+    {
+     "kind": "val",
+     "name": "openWriter",
+     "spec": "val openWriter : {\n  path : string,\n  sampleRate : int,\n  format : Audio.sample_format,\n  layout : Audio.channel_layout,\n  rf64 : bool,\n  metadata : Wav.metadata\n} -> writer",
+     "doc": "`openWriter spec` opens `path` for streaming linear PCM or IEEE Float WAV/RF64 output.\n\nReserves a 28-byte `JUNK` chunk immediately after the `RIFF` header so `closeWriter` can patch either standard `RIFF` or EBU Tech 3306 `RF64` (`ds64`) in-place.\n\n",
+     "page": "sig/WAV_STREAM.md#val-openwriter"
+    },
+    {
+     "kind": "val",
+     "name": "writeFrames",
+     "spec": "val writeFrames : writer * Audio.t -> unit",
+     "doc": "`writeFrames (w, clip)` appends all frames of `clip` to `w` (converting format/packing automatically if needed).\n\n**Raises** `Wav.WavError` if `clip` has mismatched sample rate or channel count or if `w` is closed.\n\n",
+     "page": "sig/WAV_STREAM.md#val-writeframes"
+    },
+    {
+     "kind": "val",
+     "name": "framesWritten",
+     "spec": "val framesWritten : writer -> IntInf.int",
+     "doc": "`framesWritten w` returns the total frames written to `w` so far.\n\n",
+     "page": "sig/WAV_STREAM.md#val-frameswritten"
+    },
+    {
+     "kind": "val",
+     "name": "closeWriter",
+     "spec": "val closeWriter : writer -> unit",
+     "doc": "`closeWriter w` appends any 2-byte pad byte, backpatches the `RIFF`/`RF64` header sizes in-place, and closes `w`.\n\n",
+     "page": "sig/WAV_STREAM.md#val-closewriter"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Wav": "WAV",
+  "WavStream": "WAV_STREAM"
+ }
+}

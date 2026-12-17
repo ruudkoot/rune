@@ -911,22 +911,18 @@ struct
     end
 
   (* a store shared by compiles of one program at other levels of the
-     lint, optimisations and fixpoints of a cycle's exports, each through
-     one store and a twin of it whose hits are judged by every usage asked
-     (RHC_HIT=asked): each unit and the link taken or made alike, and the
-     program the build without a store's (build-cache-issues.md, issue
-     37's B: a digest of the units before is no hit at a level its entry
-     was not checked at) *)
+     lint and optimisations, each through one store and a twin of it
+     whose hits are judged by every usage asked (RHC_HIT=asked): each unit
+     and the link taken or made alike, and the program the build without a
+     store's (build-cache-issues.md, issue 37's B: a digest of the units
+     before is no hit at a level its entry was not checked at) *)
   fun configs () =
     let
       fun no why = say ("FAIL hs.units.configs: " ^ why ^ "\n")
       val d = out ^ "/configs"
       fun f x = d ^ "/" ^ x
       val () = (rmTree d; mkdirs d)
-      (* a cycle whose exports name each other's entities: a cycle that
-         exports itself by `module M` exports, at the greatest fixpoint,
-         every entity of the program, the library's two of some names
-         among them, and is refused (5.2) *)
+      (* a cycle whose exports name each other's entities *)
       val () = write (f "A.hs", "module A (a, b) where\n\nimport B\n\na :: Int\na = 1\n")
       val () = write (f "B.hs", "module B (b) where\n\nimport A\n\nb :: Int\nb = a + 1\n")
       val () = write (f "C.hs", "module C (c) where\n\nimport A\n\nc :: Int\nc = a + b\n")
@@ -941,8 +937,7 @@ struct
                                  | "rhc:" :: "link:" :: what :: _ => SOME ("link " ^ wordOf what)
                                  | _ => NONE)
           (lines (read (f (log ^ ".log"))))
-      val settings = [["--lint=0"], ["--lint=2"], ["--lint=0"], ["--lint=2", "-O2"], ["-O2"], ["--names=greatest"],
-                      ["--names=least"], ["--names=greatest", "--lint=2"], ["--lint=0"]]
+      val settings = [["--lint=0"], ["--lint=2"], ["--lint=0"], ["--lint=2", "-O2"], ["-O2"], ["--lint=0"]]
       fun one (i, opts) =
         let
           val n = Int.toString i
@@ -1049,6 +1044,48 @@ struct
         end
     end
 
+  (* Mains whose main's type has IO t as an instance (5), each compiled a
+     unit at a time into a store of the job's, again with Main taken from
+     it, and whole with no store, each program as GHC runs it: one whose
+     main has no signature and is `undefined`, of type forall a. a, and one
+     of type m (), each failing as `undefined` does, status 1, where the
+     desugarer gave every type variable of main's type (); and two with a
+     context, which the desugarer had no dictionary for: one whose class's
+     instance at IO prints, and one whose Num is defaulted; and one with no
+     signature whose monad main's type makes IO before Rule 2's defaulting
+     (D43, R160), and whose Num Rule 2 then defaults *)
+  fun mainPoly () =
+    let
+      fun no why = say ("FAIL hs.units.main-poly: " ^ why ^ "\n")
+      fun one (name, text, status, says) =
+        let
+          val d = out ^ "/main-poly/" ^ name
+          fun f x = d ^ "/" ^ x
+          val () = (rmTree d; mkdirs d; write (f "Main.hs", "module Main (main) where\n\n" ^ text))
+          fun run (label, args) =
+            let
+              val log = label ^ ".log"
+              val got = rhcIn (d, NONE, args @ ["Main.hs"], log)
+              val said = read (f log)
+            in
+              if got = status andalso String.isSubstring says said andalso not (String.isSubstring "a bug of rhc's" said) then ()
+              else no (name ^ ", " ^ label ^ ": status " ^ Int.toString got ^ ", where " ^ Int.toString status ^
+                       (if says = "" then "" else " and " ^ String.toString says) ^ " are wanted: " ^ firstLine (f log))
+            end
+        in
+          run ("units", ["--store", "st"]);
+          run ("taken", ["--store", "st"]);
+          run ("whole", ["--whole", "--no-store"])
+        end
+    in
+      one ("undefined", "main = undefined\n", 1, "Prelude.undefined");
+      one ("monad", "main :: m ()\nmain = undefined\n", 1, "Prelude.undefined");
+      one ("context", "class Hello m where\n  hello :: m ()\n\ninstance Hello IO where\n  hello = putStrLn \"hello\"\n\n"
+                      ^ "main :: (Monad m, Hello m) => m ()\nmain = hello >> hello\n", 0, "hello\nhello\n");
+      one ("defaulted", "main :: (Monad m, Num a) => m a\nmain = return 2\n", 0, "");
+      one ("unsigned", "main = return 1\n", 0, "")
+    end
+
   fun command args =
     case args of
       ["hs-units-drive"] => SOME drive
@@ -1071,13 +1108,10 @@ struct
     | ["hs-units-store"] => SOME store
     | ["hs-units-named"] => SOME named
     | ["hs-units-core", src] => SOME (fn () => coreOne src)
+    | ["hs-units-main-poly"] => SOME mainPoly
     | _ => NONE
 
-  val covers = ["covers:src/rhc/store.sml", "covers:src/rhc/units.sml", "covers:src/rhc/driver.sml", "covers:lib/compiler/driver/unitstore.sml",
-                "covers:src/rhc/storeconfig.sml", "covers:src/rhc/syntax.sml", "covers:lib/compiler/driver/storepolicy.sml",
-                "covers:lib/compiler/core/midtext.sml", "covers:lib/language/haskell/coretomid.sml",
-                "covers:tests/hs/units/*",
-                "covers:tests/runner/hsunits.sml"]
+  val components = ["component:rhc", "component:compiler"]
   fun tree () =
     let
       fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
@@ -1092,12 +1126,15 @@ struct
          Tools.job ("elsewhere", ["hs-units-elsewhere"], [], 600, 3600),
          Tools.job ("configs", ["hs-units-configs"], [], 900, 3600),
          Tools.job ("verify-scopes", ["hs-units-verify-scopes"], [], 300, 900),
-         Tools.job ("verify-order", ["hs-units-verify-order"], [], 300, 900)]
+         Tools.job ("verify-order", ["hs-units-verify-order"], [], 300, 900),
+         Tools.job ("main-poly", ["hs-units-main-poly"], [], 300, 900)]
         @ List.map (fn c => Tools.job ("holes/" ^ c, ["hs-units-hole", c], [], 600, 3600)) (holeCases ())
         @ List.map (fn s => Tools.job ("core/" ^ HsCore.nameOf s, ["hs-units-core", s], [], 500, 1200)) (coreTests ())
       val nightly = List.map (fn c => Tools.job ("random/" ^ c, ["hs-units-random", c], [], 900, 3600)) (holeCases ())
     in
-      tagged covers
-        (Test.describe "hs/units" (List.map (tagged ["check", "test-rhc"]) checks @ List.map (tagged ["nightly", "test-rhc"]) nightly))
+      (* rhc in units, beside the compiler and the VM (Test.needs) *)
+      tagged components
+        (Test.needs ["bin/rhc"]
+           (Test.describe "hs/units" (List.map (tagged ["check", "test-rhc"]) checks @ List.map (tagged ["nightly", "test-rhc"]) nightly)))
     end
 end

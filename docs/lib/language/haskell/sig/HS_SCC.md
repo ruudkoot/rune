@@ -1,6 +1,6 @@
 # signature HS_SCC
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_SCC**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_SCC**
 
 |  |  |
 | --- | --- |

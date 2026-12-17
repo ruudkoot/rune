@@ -1,0 +1,10 @@
+(Just (-0.0),Just (-0.0))
+-0.0 (-0.0) (-0.0) -0.0 (-0.0) (-0.0)
+(R {rd = -0.0, rf = -0.0},(-0.0) :*: (-0.0),Just ((-0.0) :*: (-0.0)))
+([-0.0],[-0.0],(-0.0,1),(-0.0,1))
+(Just 0.0,R {rd = 0.0, rf = 0.0},0.0 :*: 0.0)
+(Just True,Just True)
+[True,True,True]
+((True,True),(True,True),Just (True,True))
+([True],[True])
+((True,1),(True,1))

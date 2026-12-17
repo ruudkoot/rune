@@ -1,0 +1,13 @@
+a datagram socket: true
+nothing has come: true
+received: first
+from b: true
+cut to 10: a datagram
+the source is b: true
+it says the datagram was cut: true
+it says where it was sent: true
+sent in a batch: 3
+received in batches: one two three
+each from b: true
+from a connected socket: connected
+IPv6: 27 bytes, echoed

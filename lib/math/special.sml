@@ -527,6 +527,49 @@ struct
   fun besselJ0 x = besselJn (0, x)
   fun besselJ1 x = besselJn (1, x)
 
+  (* ---- Modified Bessel function of the first kind I_0(x) ---- *)
+
+  fun besselI0 (x : real) : real =
+    if Real.isNan x then nan
+    else
+      let val ax = Real.abs x
+      in
+        if not (Real.isFinite ax) then Real.posInf
+        else if ax < 20.0 then
+          let
+            val h = 0.25 * ax * ax
+            fun series (k, term, sum) =
+              if k > 80 then sum
+              else
+                let
+                  val rk = Real.fromInt k
+                  val term' = term * h / (rk * rk)
+                  val sum' = sum + term'
+                in
+                  if term' <= 1.0e~16 * sum' then sum'
+                  else series (k + 1, term', sum')
+                end
+          in series (1, 1.0, 1.0) end
+        else
+          (* Asymptotic expansion: I_0(x) ~ exp(x)/sqrt(2*pi*x) * sum_{k>=0} ((2k-1)!!)^2 / (k! * (8x)^k) *)
+          let
+            val inv8x = 1.0 / (8.0 * ax)
+            fun asymp (k, term, sum, prev) =
+              if k > 40 then sum
+              else
+                let
+                  val odd = Real.fromInt (2 * k - 1)
+                  val term' = term * odd * odd * inv8x / Real.fromInt k
+                  val sum' = sum + term'
+                in
+                  if term' <= 1.0e~16 * sum' then sum'
+                  else if k > 2 andalso term' > prev then sum
+                  else asymp (k + 1, term', sum', term')
+                end
+            val s = asymp (1, 1.0, 1.0, 1.0)
+          in (Math.exp ax / Math.sqrt (2.0 * Math.pi * ax)) * s end
+      end
+
   (* ---- Normalized cardinal sine sin(pi * x) / (pi * x) ---- *)
 
   fun sinc x =

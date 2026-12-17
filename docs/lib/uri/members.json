@@ -1,5 +1,67 @@
 {
  "signatures": {
+  "BCP47": {
+   "doc": "IETF BCP 47 (RFC 5646) language tag validation, parsing, canonicalization,\nand RFC 4647 Basic / Extended language-range filtering.\n\nShared by W3C RDF 1.1/1.2 (`rdf:langString`, `rdf:dirLangString`), SPARQL\n`LANGMATCHES`, SHACL `sh:languageIn`, CSS Selectors `:lang(...)`, and\nXSD `xs:language`.\n\n**See also** `URI`\n\n",
+   "page": "sig/BCP47.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "tag",
+     "spec": "type tag = {\n  raw : string,\n  language : string,\n  extlangs : string list,\n  script : string option,\n  region : string option,\n  variants : string list,\n  extensions : (char * string list) list,\n  privateUse : string list,\n  grandfathered : bool\n}",
+     "doc": "Structured components of a validated RFC 5646 language tag.\n\n",
+     "page": "sig/BCP47.md#type-tag"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> tag option",
+     "doc": "`parse s` parses and validates `s` against the RFC 5646 section 2.1 ABNF.\n\n**Example** `case Bcp47.parse \"zh-Hans-CN\" of SOME t => #script t = SOME \"Hans\" andalso #region t = SOME \"CN\" | NONE => false`\n\n",
+     "page": "sig/BCP47.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "isValid",
+     "spec": "val isValid : string -> bool",
+     "doc": "`isValid s` is `true` iff `s` is a well-formed RFC 5646 language tag.\n\n**Example** `Bcp47.isValid \"en-US\" andalso Bcp47.isValid \"x-default\" andalso not (Bcp47.isValid \"en-\")`\n\n",
+     "page": "sig/BCP47.md#val-isvalid"
+    },
+    {
+     "kind": "val",
+     "name": "isXsdLanguage",
+     "spec": "val isXsdLanguage : string -> bool",
+     "doc": "`isXsdLanguage s` checks the W3C XSD 1.1 `xs:language` lexical space\n(`[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*`).\n\n**Example** `Bcp47.isXsdLanguage \"en-US\" andalso not (Bcp47.isXsdLanguage \"123\")`\n\n",
+     "page": "sig/BCP47.md#val-isxsdlanguage"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalize",
+     "spec": "val canonicalize : string -> string option",
+     "doc": "`canonicalize s` formats a valid BCP 47 tag with RFC 5646 section 2.1.1\nrecommended casing (`ll-Ssss-RR`).\n\n**Example** `Bcp47.canonicalize \"ZH-hans-cn\" = SOME \"zh-Hans-CN\"`\n\n",
+     "page": "sig/BCP47.md#val-canonicalize"
+    },
+    {
+     "kind": "val",
+     "name": "toLower",
+     "spec": "val toLower : string -> string",
+     "doc": "`toLower s` converts ASCII letters in language tag `s` to lowercase.\n\n**Example** `Bcp47.toLower \"en-GB\" = \"en-gb\"`\n\n",
+     "page": "sig/BCP47.md#val-tolower"
+    },
+    {
+     "kind": "val",
+     "name": "matchBasic",
+     "spec": "val matchBasic : {tag : string, range : string} -> bool",
+     "doc": "`matchBasic {tag, range}` implements RFC 4647 section 3.3.1 Basic Filtering\n(normative for SPARQL 1.1/1.2 `LANGMATCHES` and SHACL `sh:languageIn`).\n\n**Example** `Bcp47.matchBasic {tag = \"en-US\", range = \"en\"} andalso Bcp47.matchBasic {tag = \"fr\", range = \"*\"} andalso not (Bcp47.matchBasic {tag = \"en-US\", range = \"de\"})`\n\n",
+     "page": "sig/BCP47.md#val-matchbasic"
+    },
+    {
+     "kind": "val",
+     "name": "matchExtended",
+     "spec": "val matchExtended : {tag : string, range : string} -> bool",
+     "doc": "`matchExtended {tag, range}` implements RFC 4647 section 3.3.2 Extended\nFiltering (normative for CSS Selectors Level 4 `:lang(...)`).\n\n**Example** `Bcp47.matchExtended {tag = \"de-Latn-DE-1996\", range = \"de-*-DE\"} andalso Bcp47.matchExtended {tag = \"zh-Hant-TW\", range = \"*-Hant\"}`\n\n",
+     "page": "sig/BCP47.md#val-matchextended"
+    }
+   ]
+  },
   "URI": {
    "doc": "Uniform Resource Identifiers (RFC 3986) and Internationalized Resource\nIdentifiers (RFC 3987): strict parsing, component inspection, relative\nreference resolution and IRI-to-URI mapping.\n\n`parse` validates the full generic grammar of RFC 3986 (ASCII URI\nreferences) or RFC 3987 (UTF-8 IRI references, admitting `ucschar` in\nauthority, path, query and fragment and `iprivate` in query only).\n`resolve` implements RFC 3986 section 5.2 relative reference resolution\nwith dot-segment removal, as required by XML Base (`xml:base`) and\nexternal entity `SYSTEM` identifier resolution.\n\n",
    "page": "sig/URI.md",
@@ -83,6 +145,13 @@
     },
     {
      "kind": "val",
+     "name": "relativize",
+     "spec": "val relativize : {base : t, target : t} -> t",
+     "doc": "`relativize {base, target}` computes a relative URI/IRI reference from\n`base` to `target` when scheme and authority match, else returns `target`.\n\n**Example** `toString (relativize {base = parse (Rfc3986, \"http://a/b/c/d\"), target = parse (Rfc3986, \"http://a/b/e/f\")}) = \"../e/f\"`\n\n",
+     "page": "sig/URI.md#val-relativize"
+    },
+    {
+     "kind": "val",
      "name": "iriToUri",
      "spec": "val iriToUri : t -> t",
      "doc": "`iriToUri u` converts an IRI reference to an RFC 3986 ASCII URI\nreference by percent-encoding every non-ASCII UTF-8 byte per RFC 3987\nsection 3.1.\n\n**Example** `toString (iriToUri (parse (Rfc3987, \"http://example.org/caf\\195\\169\"))) = \"http://example.org/caf%C3%A9\"`\n\n",
@@ -122,11 +191,61 @@
      "spec": "val escapeHtmlUri : string -> string",
      "doc": "`escapeHtmlUri s` implements F&amp;O 3.1 `fn:escape-html-uri` (keeps printable ASCII `0x20..0x7E`).\n\n**Example** `escapeHtmlUri \"a b\\195\\169\" = \"a b%C3%A9\"`\n\n",
      "page": "sig/URI.md#val-escapehtmluri"
+    },
+    {
+     "kind": "datatype",
+     "name": "host",
+     "spec": "datatype host =\n    RegName of string\n  | IPv4 of string\n  | IPv6 of string\n  | IPvFuture of string",
+     "doc": "Parsed RFC 3986 / RFC 3987 authority host kind.\n\n",
+     "page": "sig/URI.md#type-host"
+    },
+    {
+     "kind": "type",
+     "name": "authority_parts",
+     "spec": "type authority_parts = {\n  userinfo : string option,\n  host : host,\n  port : int option\n}",
+     "doc": "Structured RFC 3986 section 3.2 authority components.\n\n",
+     "page": "sig/URI.md#type-authority_parts"
+    },
+    {
+     "kind": "val",
+     "name": "parseAuthority",
+     "spec": "val parseAuthority : syntax * string -> authority_parts",
+     "doc": "`parseAuthority (syntax, s)` parses a validated authority string into\nits `userinfo`, `host`, and numeric `port` components.\n\n**Raises** `InvalidUri` if `s` violates the authority grammar of `syntax`\nor specifies a port outside `0..65535`.\n\n**Example** `#host (parseAuthority (Rfc3986, \"user@[::1]:8443\")) = IPv6 \"::1\"`\n\n",
+     "page": "sig/URI.md#val-parseauthority"
+    },
+    {
+     "kind": "val",
+     "name": "authority",
+     "spec": "val authority : t -> authority_parts option",
+     "doc": "`authority u` returns the parsed authority of `u`, or `NONE` if `u` has\nno authority component.\n\n**Raises** `InvalidUri` if the authority specifies a port outside `0..65535`.\n\n**Example** `Option.map #port (authority (parse (Rfc3986, \"https://example.org:8443/\"))) = SOME (SOME 8443)`\n\n",
+     "page": "sig/URI.md#val-authority"
+    },
+    {
+     "kind": "val",
+     "name": "iriToAsciiUri",
+     "spec": "val iriToAsciiUri : t -> t",
+     "doc": "`iriToAsciiUri u` converts `u` to an RFC 3986 ASCII URI with IDNA host\nconversion and RFC 3987 percent-encoding.\n\nA non-empty `RegName` host is percent-decoded (when valid UTF-8) and\nconverted via UTS \\#46 Nontransitional `Idna.toAscii`, IP literals and\nports are preserved, and non-ASCII bytes in userinfo, path, query, and\nfragment are percent-encoded per RFC 3987 sections 3.1 and 3.2.\n\n**Raises** `InvalidUri` if the `RegName` host is not a valid IDNA domain.\n\n**Example** `toString (iriToAsciiUri (parse (Rfc3987, \"https://B\\195\\188cher.de/caf\\195\\169\"))) = \"https://xn--bcher-kva.de/caf%C3%A9\"`\n\n",
+     "page": "sig/URI.md#val-iritoasciiuri"
+    },
+    {
+     "kind": "val",
+     "name": "uriToDisplayIri",
+     "spec": "val uriToDisplayIri : t -> t",
+     "doc": "`uriToDisplayIri u` converts a URI's `RegName` host from Punycode to\nsafe Unicode for display using UTS \\#39 homograph protection.\n\nSuspicious labels fall back to Punycode while IP literals and all other\ncomponents remain intact.\n\n**Example** `toString (uriToDisplayIri (parse (Rfc3986, \"https://xn--bcher-kva.de/\"))) = \"https://b\\195\\188cher.de/\"`\n\n",
+     "page": "sig/URI.md#val-uritodisplayiri"
+    },
+    {
+     "kind": "val",
+     "name": "normalizeHost",
+     "spec": "val normalizeHost : string -> string",
+     "doc": "`normalizeHost s` normalizes a URI or IRI host string to canonical ASCII.\n\nLowercases IPv6 and IPvFuture literals, preserves IPv4, and converts a\nnon-empty `RegName` via UTS \\#46 `Idna.toAscii`.\n\n**Raises** `InvalidUri` if `s` is not a valid host or IDNA domain.\n\n**Example** `normalizeHost \"B\\195\\188cher.de\" = \"xn--bcher-kva.de\" andalso normalizeHost \"[2001:DB8::1]\" = \"[2001:db8::1]\"`\n\n",
+     "page": "sig/URI.md#val-normalizehost"
     }
    ]
   }
  },
  "structures": {
+  "Bcp47": "BCP47",
   "Uri": "URI"
  }
 }

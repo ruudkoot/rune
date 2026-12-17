@@ -5,6 +5,7 @@
 - `MixedSpec` (con): [XML_DTD](../sig/XML_DTD.md#con-mixedspec)
 - `mode` (type): [XML_CONFIG](../sig/XML_CONFIG.md#type-mode)
 - `modeOf` (val): [XML_CONFIG](../sig/XML_CONFIG.md#val-modeof)
+- `modifyElement` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-modifyelement)
 
 ---
 

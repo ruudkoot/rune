@@ -1,0 +1,297 @@
+(* Sample-format conversion with deterministic dithering, ITU-R BS.775 channel
+   remixing, and amplitude/mixing utilities (docs/plans/lib/audio.md, M3).
+
+   Implements: AUDIO_CONVERT *)
+structure AudioConvert :> AUDIO_CONVERT =
+struct
+  structure P = AudioPack
+
+  datatype dither = Truncate | RoundNearest | Rpdf | Tpdf | TpdfHighPass
+  datatype scale_mode = datatype P.scale_mode
+  datatype fade_curve = Linear | EqualPower | Cosine
+
+  type options = {
+    format : Audio.sample_format,
+    packing : Audio.packing,
+    dither : dither,
+    scale : scale_mode,
+    seed : Word64.word option
+  }
+
+  val defaultDitherSeed : Word64.word = 0wxA0D10D17BE000001
+
+  fun toPackFmt Audio.U8 = P.U8
+    | toPackFmt Audio.S8 = P.S8
+    | toPackFmt Audio.S16 = P.S16
+    | toPackFmt Audio.S24 = P.S24
+    | toPackFmt Audio.S24In32 = P.S24In32
+    | toPackFmt Audio.S32 = P.S32
+    | toPackFmt Audio.F32 = P.F32
+    | toPackFmt Audio.F64 = P.F64
+
+  fun formatEq (a : Audio.sample_format, b : Audio.sample_format) : bool = (a = b)
+
+  fun convertWith ({format, packing, dither, scale, seed} : options) (a : Audio.t) : Audio.t =
+    if formatEq (Audio.sampleFormat a, format)
+       andalso Audio.packing a = packing
+       andalso (dither = RoundNearest orelse dither = Truncate orelse Audio.isFloatFormat format) then
+      a
+    else if formatEq (Audio.sampleFormat a, format)
+            andalso (dither = RoundNearest orelse dither = Truncate orelse Audio.isFloatFormat format) then
+      Audio.repack packing a
+    else
+      let
+        val fr = Audio.frameCount a
+        val ch = Audio.channelCount a
+        val sr = Audio.sampleRate a
+        val lay = Audio.channelLayout a
+        val bps = Audio.bytesPerSample format
+        val bpf = ch * bps
+        val planeLen = fr * bps
+        val out = Word8Array.array (fr * bpf, 0w0)
+        val rngRef = ref (Random.fromSeed (Option.getOpt (seed, defaultDitherSeed)))
+        val prevRand = Array.array (ch, 0.5)
+        val prevErr = Array.array (ch, 0.0)
+        val isTrunc = (dither = Truncate)
+        val isFloat = Audio.isFloatFormat format
+        val fullScale =
+          case (format, scale) of
+            (Audio.U8, AsymmetricFullScale) => 128.0
+          | (Audio.U8, Symmetric) => 127.0
+          | (Audio.S8, AsymmetricFullScale) => 128.0
+          | (Audio.S8, Symmetric) => 127.0
+          | (Audio.S16, AsymmetricFullScale) => 32768.0
+          | (Audio.S16, Symmetric) => 32767.0
+          | (Audio.S24, AsymmetricFullScale) => 8388608.0
+          | (Audio.S24, Symmetric) => 8388607.0
+          | (Audio.S24In32, AsymmetricFullScale) => 8388608.0
+          | (Audio.S24In32, Symmetric) => 8388607.0
+          | (Audio.S32, AsymmetricFullScale) => 2147483648.0
+          | (Audio.S32, Symmetric) => 2147483647.0
+          | _ => 1.0
+
+        fun nextReal () =
+          let val (r, g') = Random.real (!rngRef)
+          in rngRef := g'; r end
+
+        fun ditherOffset (c : int) : real =
+          if isFloat then 0.0
+          else
+            case dither of
+              Truncate => 0.0
+            | RoundNearest => 0.0
+            | Rpdf => nextReal () - 0.5
+            | Tpdf => (nextReal () + nextReal ()) - 1.0
+            | TpdfHighPass =>
+                let
+                  val u = nextReal ()
+                  val p = Array.sub (prevRand, c)
+                  val e = Array.sub (prevErr, c)
+                in
+                  Array.update (prevRand, c, u);
+                  (u - p) - 0.5 * e
+                end
+
+        fun writeAt (i : int, c : int) =
+          let
+            val x = Audio.getSampleF64 (a, i, c)
+            val dOff = ditherOffset c
+            val off =
+              case packing of
+                Audio.Interleaved => i * bpf + c * bps
+              | Audio.Planar => c * planeLen + i * bps
+            val pFmt = toPackFmt format
+            val () = P.writeSampleF64ArrWith (scale, pFmt, out, off, x, dOff, isTrunc)
+            val () =
+              if dither = TpdfHighPass andalso not isFloat then
+                let
+                  val qx = P.readSampleF64Arr (pFmt, out, off)
+                  val errLsb = (qx - P.clampReal (~1.0, 1.0, x)) * fullScale
+                in Array.update (prevErr, c, P.clampReal (~1.0, 1.0, errLsb)) end
+              else ()
+          in () end
+
+        fun lpF i =
+          if i >= fr then ()
+          else
+            let fun lpC c = if c >= ch then () else (writeAt (i, c); lpC (c + 1))
+            in lpC 0; lpF (i + 1) end
+        val () = lpF 0
+      in
+        Audio.fromBytes {
+          frames = fr, sampleRate = sr, format = format,
+          layout = lay, packing = packing, bytes = Word8Array.vector out
+        }
+      end
+
+  fun convertFormat fmt a =
+    convertWith {
+      format = fmt, packing = Audio.packing a, dither = RoundNearest,
+      scale = AsymmetricFullScale, seed = NONE
+    } a
+
+  (* ---- Channel Remixing ---- *)
+
+  val invSqrt2 = 1.0 / Math.sqrt 2.0
+
+  fun remixMatrix {layout, matrix} (a : Audio.t) : Audio.t =
+    let
+      val srcCh = Audio.channelCount a
+      val dstCh = Audio.layoutChannelCount layout
+      val () =
+        if length matrix <> dstCh orelse List.exists (fn row => length row <> srcCh) matrix then
+          raise Audio.AudioError {code = Audio.IncompatibleSpec, message = "remixMatrix dimensions do not match layouts"}
+        else ()
+      val matVec = Vector.fromList (List.map Vector.fromList matrix)
+    in
+      Audio.tabulate {
+        frames = Audio.frameCount a, sampleRate = Audio.sampleRate a,
+        format = Audio.sampleFormat a, layout = layout, packing = Audio.packing a
+      } (fn (fr, dc) =>
+        let
+          val row = Vector.sub (matVec, dc)
+          fun sum (sc, acc) =
+            if sc >= srcCh then acc
+            else sum (sc + 1, acc + Vector.sub (row, sc) * Audio.getSampleF64 (a, fr, sc))
+        in sum (0, 0.0) end)
+    end
+
+  fun remixChannels (target : Audio.channel_layout) (a : Audio.t) : Audio.t =
+    let
+      val srcLay = Audio.channelLayout a
+      val srcCh = Audio.channelCount a
+      val dstCh = Audio.layoutChannelCount target
+    in
+      if srcLay = target then a
+      else if srcCh = dstCh then Audio.retagChannelLayout target a
+      else
+        case (srcLay, target) of
+          (Audio.Mono, Audio.Stereo) =>
+            remixMatrix {layout = Audio.Stereo, matrix = [[1.0], [1.0]]} a
+        | (Audio.Stereo, Audio.Mono) =>
+            remixMatrix {layout = Audio.Mono, matrix = [[0.5, 0.5]]} a
+        | (Audio.Quad, Audio.Stereo) =>
+            remixMatrix {layout = Audio.Stereo, matrix = [[1.0, 0.0, invSqrt2, 0.0], [0.0, 1.0, 0.0, invSqrt2]]} a
+        | (Audio.Surround51, Audio.Stereo) =>
+            (* Normative ITU-R BS.775-3 5.1 -> Stereo: L' = L + 0.707*C + 0.707*Ls, R' = R + 0.707*C + 0.707*Rs *)
+            let val k = 1.0 / (1.0 + 2.0 * invSqrt2)
+            in remixMatrix {layout = Audio.Stereo, matrix = [
+              [k, 0.0, k * invSqrt2, 0.0, k * invSqrt2, 0.0],
+              [0.0, k, k * invSqrt2, 0.0, 0.0, k * invSqrt2]
+            ]} a end
+        | (Audio.Surround51Side, Audio.Stereo) =>
+            let val k = 1.0 / (1.0 + 2.0 * invSqrt2)
+            in remixMatrix {layout = Audio.Stereo, matrix = [
+              [k, 0.0, k * invSqrt2, 0.0, k * invSqrt2, 0.0],
+              [0.0, k, k * invSqrt2, 0.0, 0.0, k * invSqrt2]
+            ]} a end
+        | (Audio.Surround71, Audio.Surround51) =>
+            (* 7.1 (FL,FR,FC,LFE,BL,BR,SL,SR) -> 5.1 (FL,FR,FC,LFE,BL+SL,BR+SR) *)
+            remixMatrix {layout = Audio.Surround51, matrix = [
+              [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+              [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+              [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+              [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0],
+              [0.0, 0.0, 0.0, 0.0, invSqrt2, 0.0, invSqrt2, 0.0],
+              [0.0, 0.0, 0.0, 0.0, 0.0, invSqrt2, 0.0, invSqrt2]
+            ]} a
+        | (Audio.Surround71, Audio.Stereo) =>
+            remixChannels Audio.Stereo (remixChannels Audio.Surround51 a)
+        | (_, Audio.Mono) =>
+            let val w = 1.0 / Real.fromInt srcCh
+            in remixMatrix {layout = Audio.Mono, matrix = [List.tabulate (srcCh, fn _ => w)]} a end
+        | (Audio.Mono, _) =>
+            remixMatrix {layout = target, matrix = List.tabulate (dstCh, fn _ => [1.0])} a
+        | _ =>
+            (* Generic identity copy / zero-pad or uniform fold *)
+            let
+              val mat = List.tabulate (dstCh, fn dc =>
+                List.tabulate (srcCh, fn sc => if sc = dc then 1.0 else 0.0))
+            in remixMatrix {layout = target, matrix = mat} a end
+    end
+
+  fun toMono a = remixChannels Audio.Mono a
+  fun toStereo a = remixChannels Audio.Stereo a
+
+  (* ---- Stateless Amplitude, Mixing & Trimming Utilities ---- *)
+
+  fun applyGainLinear (gain : real) (a : Audio.t) : Audio.t =
+    Audio.mapSamples (fn (_, _, x) => x * gain) a
+
+  fun applyGainDb (db : real) (a : Audio.t) : Audio.t =
+    applyGainLinear (Math.pow (10.0, db / 20.0)) a
+
+  fun normalizePeak {targetDbfs} (a : Audio.t) : Audio.t =
+    let val pk = Audio.peakAmplitude a
+    in
+      if pk <= 0.0 then a
+      else applyGainLinear (Math.pow (10.0, targetDbfs / 20.0) / pk) a
+    end
+
+  fun removeDcOffset (a : Audio.t) : Audio.t =
+    let val dcs = Vector.tabulate (Audio.channelCount a, fn c => Audio.dcOffset (a, c))
+    in Audio.mapSamples (fn (_, c, x) => x - Vector.sub (dcs, c)) a end
+
+  fun evalCurve (curve : fade_curve, t : real) : real =
+    case curve of
+      Linear => t
+    | EqualPower => Math.sin (0.5 * Math.pi * t)
+    | Cosine => 0.5 * (1.0 - Math.cos (Math.pi * t))
+
+  fun fadeIn {frames = fLen, curve} (a : Audio.t) : Audio.t =
+    let val n = Int.min (Int.max (0, fLen), Audio.frameCount a)
+    in
+      if n <= 0 then a
+      else
+        let val denom = Real.fromInt n
+        in Audio.mapSamples (fn (fr, _, x) =>
+             if fr < n then x * evalCurve (curve, Real.fromInt fr / denom) else x) a end
+    end
+
+  fun fadeOut {frames = fLen, curve} (a : Audio.t) : Audio.t =
+    let
+      val tot = Audio.frameCount a
+      val n = Int.min (Int.max (0, fLen), tot)
+    in
+      if n <= 0 then a
+      else
+        let val startF = tot - n val denom = Real.fromInt n
+        in Audio.mapSamples (fn (fr, _, x) =>
+             if fr >= startF then x * evalCurve (curve, Real.fromInt (tot - 1 - fr) / denom) else x) a end
+    end
+
+  fun mix ([] : (real * Audio.t) list) : Audio.t =
+        raise Audio.AudioError {code = Audio.IncompatibleSpec, message = "mix requires at least one track"}
+    | mix (tracks as ((_, first) :: _)) =
+        let
+          val sr = Audio.sampleRate first
+          val ch = Audio.channelCount first
+          val lay = Audio.channelLayout first
+          val fmt = Audio.sampleFormat first
+          val pk = Audio.packing first
+          val () = List.app (fn (_, c) =>
+            if Audio.sampleRate c <> sr orelse Audio.channelCount c <> ch then
+              raise Audio.AudioError {code = Audio.IncompatibleSpec, message = "mix tracks must share sampleRate and channelCount"}
+            else ()) tracks
+          val maxFr = List.foldl (fn ((_, c), m) => Int.max (m, Audio.frameCount c)) 0 tracks
+          val buf = Audio.Buffer.create {frames = maxFr, sampleRate = sr, format = fmt, layout = lay, packing = pk}
+          val () = List.app (fn (g, c) => Audio.Buffer.mixInto {dst = buf, dstFrame = 0, gain = g, src = c}) tracks
+        in Audio.Buffer.freeze buf end
+
+  fun trimSilence {threshold} (a : Audio.t) : Audio.t =
+    let
+      val fr = Audio.frameCount a
+      val ch = Audio.channelCount a
+      fun frameLoud i =
+        let fun lp c = if c >= ch then false else if Real.abs (Audio.getSampleF64 (a, i, c)) > threshold then true else lp (c + 1)
+        in lp 0 end
+      fun findFirst i = if i >= fr then fr else if frameLoud i then i else findFirst (i + 1)
+      fun findLast i = if i < 0 then ~1 else if frameLoud i then i else findLast (i - 1)
+      val lo = findFirst 0
+    in
+      if lo >= fr then Audio.cropFrames (a, {start = 0, length = 0})
+      else
+        let val hi = findLast (fr - 1)
+        in Audio.cropFrames (a, {start = lo, length = hi - lo + 1}) end
+    end
+end

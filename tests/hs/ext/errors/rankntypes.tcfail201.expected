@@ -1,0 +1,1 @@
+an alternative's pattern: the type `a` does not match `HsDoc a` (in scope: `hsDoc`, of type `a`)

@@ -4,6 +4,8 @@
 
 - `SeqCp` (con): [XML_DTD](../sig/XML_DTD.md#con-seqcp)
 - `Serialization` (con): [XML_POS](../sig/XML_POS.md#con-serialization)
+- `setAttr` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-setattr)
+- `setNamespaces` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-setnamespaces)
 - `sourceNameOf` (val): [XML_CONFIG](../sig/XML_CONFIG.md#val-sourcenameof)
 - `span` (type): [XML_POS](../sig/XML_POS.md#type-span)
 - `splitQName` (val): [XML_NAME](../sig/XML_NAME.md#val-splitqname)

@@ -325,21 +325,21 @@ struct
       val tokens = [("keyword", "syn.keyword"), ("string", "syn.string"), ("number", "syn.number"),
                     ("comment", "syn.comment"), ("type.identifier", "syn.type"), ("operator", "syn.operator")]
       fun rules (colours, theme) =
-        Json.Array (List.mapPartial (fn (token, role) =>
+        JsonEmit.Arr (List.mapPartial (fn (token, role) =>
           let
             val {colour, bold, italic, underline, ...} = parts (colours, baseStyle (theme, role))
             val fontStyle = String.concatWith " " ((if bold then ["bold"] else []) @ (if italic then ["italic"] else [])
                                                    @ (if underline then ["underline"] else []))
-            val fields = [("token", Json.String token)]
-                         @ (case colour of SOME c => [("foreground", Json.String c)] | NONE => [])
-                         @ (if fontStyle = "" then [] else [("fontStyle", Json.String fontStyle)])
+            val fields = [("token", JsonEmit.Str token)]
+                         @ (case colour of SOME c => [("foreground", JsonEmit.Str c)] | NONE => [])
+                         @ (if fontStyle = "" then [] else [("fontStyle", JsonEmit.Str fontStyle)])
           in
-            SOME (Json.Object fields)
+            SOME (JsonEmit.Obj fields)
           end) tokens)
     in
-      Json.encodeIndented 2 (Json.Object [("dark", Json.Object [("base", Json.String "vs-dark"),
-                                                                ("rules", rules (darkColours, Dark))]),
-                                         ("light", Json.Object [("base", Json.String "vs"),
-                                                                ("rules", rules (lightColours, Light))])]) ^ "\n"
+      JsonEmit.encodeIndented 2 (JsonEmit.Obj [("dark", JsonEmit.Obj [("base", JsonEmit.Str "vs-dark"),
+                                                                      ("rules", rules (darkColours, Dark))]),
+                                               ("light", JsonEmit.Obj [("base", JsonEmit.Str "vs"),
+                                                                       ("rules", rules (lightColours, Light))])]) ^ "\n"
     end
 end

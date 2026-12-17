@@ -1,6 +1,6 @@
 # Index: P
 
-[Overview](../README.md) &middot; [a](a.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [o](o.md) **p** [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [o](o.md) **p** [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
 - `parse` (val): [OPENTYPE](../sig/OPENTYPE.md#val-parse)
 - `parseCollection` (val): [OPENTYPE](../sig/OPENTYPE.md#val-parsecollection)

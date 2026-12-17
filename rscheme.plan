@@ -119,26 +119,70 @@ library unicode lib/unicode
 end
 library digest lib/digest
   form header
+  export functor HkdfFn
   export functor HmacFn
+  export functor Pbkdf2Fn
+  export signature BLAKE2
   export signature CONSTANT_TIME
   export signature DIGEST
   export signature FNV1A
+  export signature HKDF
   export signature HMAC
   export signature MURMUR2
+  export signature PBKDF2
+  export signature XOF
+  export structure Blake2b
+  export structure Blake2b256
+  export structure Blake2b512
+  export structure Blake2s
+  export structure Blake2s256
   export structure ConstantTime
   export structure Fnv1a
+  export structure HkdfSha256
+  export structure HkdfSha384
+  export structure HkdfSha512
   export structure HmacMd5
+  export structure HmacSha1
+  export structure HmacSha224
   export structure HmacSha256
+  export structure HmacSha384
+  export structure HmacSha3_256
+  export structure HmacSha3_512
+  export structure HmacSha512
   export structure Md5
   export structure Murmur2
+  export structure Pbkdf2Sha1
+  export structure Pbkdf2Sha256
+  export structure Pbkdf2Sha384
+  export structure Pbkdf2Sha512
+  export structure Sha1
+  export structure Sha224
   export structure Sha256
+  export structure Sha384
+  export structure Sha3_224
+  export structure Sha3_256
+  export structure Sha3_384
+  export structure Sha3_512
+  export structure Sha512
+  export structure Shake128
+  export structure Shake256
   unit digest:digest_sig.sml lib/digest/digest_sig.sml ascii demand
+  unit digest:xof_sig.sml lib/digest/xof_sig.sml ascii demand
+  unit digest:blake2_sig.sml lib/digest/blake2_sig.sml ascii demand
   unit digest:constant_time_sig.sml lib/digest/constant_time_sig.sml ascii demand
   unit digest:constant_time.sml lib/digest/constant_time.sml ascii demand
+  unit digest:sha1.sml lib/digest/sha1.sml ascii demand
   unit digest:sha256.sml lib/digest/sha256.sml ascii demand
+  unit digest:sha512.sml lib/digest/sha512.sml ascii demand
+  unit digest:sha3.sml lib/digest/sha3.sml ascii demand
+  unit digest:blake2.sml lib/digest/blake2.sml ascii demand
   unit digest:md5.sml lib/digest/md5.sml ascii demand
   unit digest:hmac_sig.sml lib/digest/hmac_sig.sml ascii demand
   unit digest:hmac_fn.sml lib/digest/hmac_fn.sml ascii demand
+  unit digest:pbkdf2_sig.sml lib/digest/pbkdf2_sig.sml ascii demand
+  unit digest:pbkdf2_fn.sml lib/digest/pbkdf2_fn.sml ascii demand
+  unit digest:hkdf_sig.sml lib/digest/hkdf_sig.sml ascii demand
+  unit digest:hkdf_fn.sml lib/digest/hkdf_fn.sml ascii demand
   unit digest:fnv1a_sig.sml lib/digest/fnv1a_sig.sml ascii demand
   unit digest:fnv1a.sml lib/digest/fnv1a.sml ascii demand
   unit digest:murmur2_sig.sml lib/digest/murmur2_sig.sml ascii demand
@@ -312,14 +356,6 @@ library language/scheme lib/language/scheme
   unit language/scheme:library/scm_r6rs_lib.sml lib/language/scheme/library/scm_r6rs_lib.sml ascii demand
   unit language/scheme:library/scm_library.sml lib/language/scheme/library/scm_library.sml ascii demand
 end
-library json lib/json
-  form header
-  requires unicode
-  export signature JSON
-  export structure Json
-  unit json:json_sig.sml lib/json/json_sig.sml ascii demand
-  unit json:json.sml lib/json/json.sml ascii demand
-end
 library terminal lib/terminal
   form header
   requires collections
@@ -376,7 +412,6 @@ program
   requires collections
   requires binary
   requires digest
-  requires json
   requires terminal
   requires pretty
   unit src/rscheme/config.sml src/rscheme/config.sml ascii
@@ -392,6 +427,7 @@ program
       unit compiler:util/ident.sml lib/compiler/util/ident.sml ascii
       unit compiler:util/source.sml lib/compiler/util/source.sml ascii
       unit compiler:util/error.sml lib/compiler/util/error.sml ascii
+      unit compiler:util/jsonemit.sml lib/compiler/util/jsonemit.sml ascii
       unit compiler:util/color.sml lib/compiler/util/color.sml ascii
       unit compiler:util/diagnostic.sml lib/compiler/util/diagnostic.sml ascii
       unit compiler:util/pass.sml lib/compiler/util/pass.sml ascii
@@ -462,14 +498,14 @@ program
   unit src/main/rscheme-main.sml src/main/rscheme-main.sml ascii
 end
 provenance
-  input rscheme.build 1ba777242ecc798b4d1b134b53f50f4a755fba7f4aed958d51c6c318f2c366ae
+  input rscheme.build 29e89d057408f4e38b847d0d90ef8c86ecaece9eed5bf41728bf6ca3cd4a1101
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
-  input lib/compiler/util.build e98081b0ee19aba660c6f0fd98f0465c97b7d67a63a33f40830425f02e3b83d3
+  input lib/compiler/util.build 8e16c7714fe60569ae26f9cff7c702107c8a1bd883b1db8fba5e66f2ee201b1c
   input lib/language/scheme/lower/lower.build 3936f0fd8c82907817cd0aef85c9f83ab774c1dcf9444969e8d9844fa42b30a0
   input lib/collections/library.build a494abcab84a2405a3942c85cbbc99729b0159f846fce088b55b84982106d07c
   input lib/binary/library.build e87761eadd62af71d8bf84aff82dc59e5c6b97f1809b4eb04e4e9a11d0985989
-  input lib/unicode/library.build 448ee85ad415928c28983a3f6b0de9d5af757e544e325035ae98c4318ad819a6
-  input lib/digest/library.build 71ffb914bc78d6c5f20cd2980de01a0cc950684f78c23d4f2da19b2be3a2d44f
+  input lib/unicode/library.build 597631d855c1a46841d0147573ce25ab7dd960b4d685c80b423723e767c04637
+  input lib/digest/library.build c300dbbf072f946d1b2722ba011ff233b2f8b291bd03d17028ec3f53d941d8ed
   input lib/rational/library.build 678821a56e025375c702be22ee465802cd422c889365f6f57e61c13598b65b26
   input lib/math/library.build e98562aa1005c34667e0d33d65d85d7794b6b172031fe1e99872e610dd87308a
   input lib/random/library.build 92cf996dfaafe247bcedee5544bd0974211cfef6de8e4f7a0c015d2a52184307
@@ -478,7 +514,6 @@ provenance
   input lib/language/scheme/core/core.build a854e408653c2e85c9a74418cb7f9b32dce417b821f6e6a2a905592527527710
   input lib/language/scheme/expand/expand.build c82b6ba813fdf2c74a8101d9bf3f27e7634be3571c2dd9013b9b865d7ca1e81f
   input lib/language/scheme/runtime/runtime.build d0df58d5ec24fa1bb2c04520d68cd8f74428e73d97fd81e57fc0cac3bcbaebea
-  input lib/json/library.build 535eacfae52659f77ab2fc08720620f8810bced49f70b23e2e124b4d692d10ac
   input lib/terminal/library.build ffb70b3a672ae2f294e1d9a0c03e4c1e55328d1048eed20c0e59022623e32ac8
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
 end

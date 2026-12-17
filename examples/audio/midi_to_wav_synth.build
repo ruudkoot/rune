@@ -1,0 +1,4 @@
+libraries binary rational riff midi audio wav end
+files
+  midi_to_wav_synth.sml
+end

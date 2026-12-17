@@ -1,6 +1,6 @@
 # Index: W
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) **w** [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) **w** [x](x.md)
 
 - `WhatwgEncodingError` (exn): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#exn-whatwgencodingerror)
 - `Windows1250` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-windows1250)

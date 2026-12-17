@@ -7,11 +7,11 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`BASE64`](sig/BASE64.md) | 11 | 11 | 100% | 6 | 6 |
-| [`BINARY`](sig/BINARY.md) | 38 | 38 | 100% | 37 | 37 |
+| [`BINARY`](sig/BINARY.md) | 47 | 47 | 100% | 46 | 46 |
 | [`BINARY_FLOAT`](sig/BINARY_FLOAT.md) | 12 | 12 | 100% | 12 | 12 |
-| [`BYTE_BUF`](sig/BYTE_BUF.md) | 32 | 32 | 100% | 30 | 30 |
+| [`BYTE_BUF`](sig/BYTE_BUF.md) | 40 | 40 | 100% | 38 | 38 |
 | [`HEX`](sig/HEX.md) | 8 | 8 | 100% | 8 | 8 |
-| **all** | 101 | 101 | 100% | 93 | 93 |
+| **all** | 118 | 118 | 100% | 110 | 110 |
 
 ## Members a signature describes
 
@@ -20,12 +20,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-5 structures have a page, with 101 members, of which 101 (100%) are described by a signature.
+5 structures have a page, with 118 members, of which 118 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 11 of them, in [`BASE64`](sig/BASE64.md) (2), [`BINARY`](sig/BINARY.md) (2), [`BINARY_FLOAT`](sig/BINARY_FLOAT.md) (2), [`BYTE_BUF`](sig/BYTE_BUF.md) (1), [`HEX`](sig/HEX.md) (4).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 22 of them, in [`BASE64`](sig/BASE64.md) (2), [`BINARY`](sig/BINARY.md) (9), [`BINARY_FLOAT`](sig/BINARY_FLOAT.md) (2), [`BYTE_BUF`](sig/BYTE_BUF.md) (5), [`HEX`](sig/HEX.md) (4).
 
 ## Laws that are run
 

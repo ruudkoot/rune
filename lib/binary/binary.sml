@@ -122,6 +122,18 @@ struct
     (checkVec (v, i, 3);
      byteToInt (v, i) * 65536 + byteToInt (v, i + 1) * 256 + byteToInt (v, i + 2))
 
+  fun getU24LE (v, i) =
+    (checkVec (v, i, 3);
+     byteToInt (v, i) + byteToInt (v, i + 1) * 256 + byteToInt (v, i + 2) * 65536)
+
+  fun getI24BE (v, i) =
+    let val u = getU24BE (v, i)
+    in if u >= 8388608 then u - 16777216 else u end
+
+  fun getI24LE (v, i) =
+    let val u = getU24LE (v, i)
+    in if u >= 8388608 then u - 16777216 else u end
+
   fun getU32BE (v, i) =
     (checkVec (v, i, 4);
      Word32.orb (
@@ -217,6 +229,26 @@ struct
       Word8Array.update (a, i + 1, Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w8), 0wxFF))))
     end
 
+  fun setU24BE (a, i, n) =
+    let
+      val () = checkArr (a, i, 3)
+      val w = Word.fromInt n
+    in
+      Word8Array.update (a, i, Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w16), 0wxFF))));
+      Word8Array.update (a, i + 1, Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w8), 0wxFF))));
+      Word8Array.update (a, i + 2, Word8.fromInt (Word.toInt (Word.andb (w, 0wxFF))))
+    end
+
+  fun setU24LE (a, i, n) =
+    let
+      val () = checkArr (a, i, 3)
+      val w = Word.fromInt n
+    in
+      Word8Array.update (a, i, Word8.fromInt (Word.toInt (Word.andb (w, 0wxFF))));
+      Word8Array.update (a, i + 1, Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w8), 0wxFF))));
+      Word8Array.update (a, i + 2, Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w16), 0wxFF))))
+    end
+
   fun setU32BE (a, i, w) =
     (checkArr (a, i, 4);
      Word8Array.update (a, i, w32Byte (w, 0w24));
@@ -303,6 +335,28 @@ struct
         end
     end
 
+  fun swap24 (v : Word8Vector.vector) : Word8Vector.vector =
+    let
+      val n = Word8Vector.length v
+    in
+      if n mod 3 <> 0 then raise Size
+      else if n = 0 then v
+      else
+        let
+          val arr = Word8Array.array (n, 0w0)
+          fun go i =
+            if i >= n then Word8Array.vector arr
+            else (
+              Word8Array.update (arr, i, Word8Vector.sub (v, i + 2));
+              Word8Array.update (arr, i + 1, Word8Vector.sub (v, i + 1));
+              Word8Array.update (arr, i + 2, Word8Vector.sub (v, i));
+              go (i + 3)
+            )
+        in
+          go 0
+        end
+    end
+
   fun swap32 (v : Word8Vector.vector) : Word8Vector.vector =
     let
       val n = Word8Vector.length v
@@ -360,4 +414,49 @@ struct
           go 0
         end
     end
+
+  (* ---- Big-Endian Base-128 VLQ & FourCC Helpers ---- *)
+
+  val vlqZero = IntInf.fromInt 0
+  val vlqBase = IntInf.fromInt 128
+
+  fun vlqBELength (n : IntInf.int) : int =
+    if IntInf.< (n, vlqZero) then raise Domain
+    else
+      let
+        fun lp (k, cnt) =
+          let val q = IntInf.quot (k, vlqBase)
+          in if q = vlqZero then cnt else lp (q, cnt + 1) end
+      in lp (n, 1) end
+
+  fun getVlqBE {maxBytes : int, allowNonMinimal : bool} (v : Word8Vector.vector, i0 : int) : (IntInf.int * int) option =
+    let
+      val n = Word8Vector.length v
+    in
+      if i0 < 0 orelse i0 >= n orelse maxBytes <= 0 then NONE
+      else if (not allowNonMinimal) andalso Word8Vector.sub (v, i0) = 0wx80 then NONE
+      else
+        let
+          fun lp (j, acc, count) =
+            if j >= n orelse count >= maxBytes then NONE
+            else
+              let
+                val b = Word8Vector.sub (v, j)
+                val low = Word8.toInt (Word8.andb (b, 0wx7F))
+                val acc' = IntInf.+ (IntInf.* (acc, vlqBase), IntInf.fromInt low)
+              in
+                if Word8.andb (b, 0wx80) <> 0wx00 then lp (j + 1, acc', count + 1)
+                else SOME (acc', j + 1)
+              end
+        in lp (i0, vlqZero, 0) end
+    end
+
+  fun fourcc (v : Word8Vector.vector, i : int) : string =
+    (checkVec (v, i, 4);
+     String.implode [
+       Char.chr (byteToInt (v, i)),
+       Char.chr (byteToInt (v, i + 1)),
+       Char.chr (byteToInt (v, i + 2)),
+       Char.chr (byteToInt (v, i + 3))
+     ])
 end

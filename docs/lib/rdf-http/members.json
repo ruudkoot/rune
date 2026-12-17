@@ -1,0 +1,76 @@
+{
+ "signatures": {
+  "RDF_HTTP": {
+   "doc": "W3C SPARQL 1.1/1.2 Protocol client and `HttpRouter` server, Graph Store HTTP\nProtocol, allowlist-guarded JSON-LD remote `@context` loader, and federated\nSPARQL `SERVICE` executor over `lib/http` and `lib/rdf`.\n\n**See also** `RDF_SPARQL`, `RDF_FORMAT`, `HTTP_CLIENT`, `HTTP_ROUTER`\n\n",
+   "page": "sig/RDF_HTTP.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "queryRemote",
+     "spec": "val queryRemote : HttpClient.client * {\n  endpoint : string,\n  query : string,\n  accept : string option\n} -> RdfSparql.query_result",
+     "doc": "`queryRemote (cli, {endpoint, query, accept})` executes a SPARQL 1.1/1.2 query against remote HTTP endpoint `endpoint`.\n\n",
+     "page": "sig/RDF_HTTP.md#val-queryremote"
+    },
+    {
+     "kind": "val",
+     "name": "updateRemote",
+     "spec": "val updateRemote : HttpClient.client * {\n  endpoint : string,\n  update : string\n} -> unit",
+     "doc": "`updateRemote (cli, {endpoint, update})` executes a SPARQL 1.1/1.2 update against remote HTTP endpoint `endpoint`.\n\n",
+     "page": "sig/RDF_HTTP.md#val-updateremote"
+    },
+    {
+     "kind": "val",
+     "name": "graphStoreGet",
+     "spec": "val graphStoreGet : HttpClient.client * {\n  endpoint : string,\n  graphIri : string option,\n  format : RdfFormat.format\n} -> RdfGraph.graph",
+     "doc": "`graphStoreGet (cli, {endpoint, graphIri, format})` fetches a graph via W3C SPARQL 1.1 Graph Store HTTP Protocol (`?default` or `?graph=<iri>`).\n\n",
+     "page": "sig/RDF_HTTP.md#val-graphstoreget"
+    },
+    {
+     "kind": "val",
+     "name": "graphStorePut",
+     "spec": "val graphStorePut : HttpClient.client * {\n  endpoint : string,\n  graphIri : string option,\n  format : RdfFormat.format,\n  graph : RdfGraph.graph\n} -> unit",
+     "doc": "`graphStorePut (cli, {endpoint, graphIri, format, graph})` replaces a graph via Graph Store HTTP `PUT`.\n\n",
+     "page": "sig/RDF_HTTP.md#val-graphstoreput"
+    },
+    {
+     "kind": "val",
+     "name": "graphStorePost",
+     "spec": "val graphStorePost : HttpClient.client * {\n  endpoint : string,\n  graphIri : string option,\n  format : RdfFormat.format,\n  graph : RdfGraph.graph\n} -> unit",
+     "doc": "`graphStorePost (cli, {endpoint, graphIri, format, graph})` merges triples into a graph via Graph Store HTTP `POST`.\n\n",
+     "page": "sig/RDF_HTTP.md#val-graphstorepost"
+    },
+    {
+     "kind": "val",
+     "name": "graphStoreDelete",
+     "spec": "val graphStoreDelete : HttpClient.client * {\n  endpoint : string,\n  graphIri : string option\n} -> unit",
+     "doc": "`graphStoreDelete (cli, {endpoint, graphIri})` deletes a graph via Graph Store HTTP `DELETE`.\n\n",
+     "page": "sig/RDF_HTTP.md#val-graphstoredelete"
+    },
+    {
+     "kind": "val",
+     "name": "sparqlRouter",
+     "spec": "val sparqlRouter : {\n  dataset : RdfGraph.dataset ref,\n  allowUpdate : bool,\n  limits : RdfLimits.limits\n} -> HttpRouter.router",
+     "doc": "`sparqlRouter {dataset, allowUpdate, limits}` builds a unified `HttpRouter.router` for SPARQL Protocol and Graph Store HTTP Protocol.\n\nExposes `/sparql` (GET/POST query + optional POST update with MIME\nnegotiation) and `/graph-store` (GET/PUT/POST/DELETE).\n\n",
+     "page": "sig/RDF_HTTP.md#val-sparqlrouter"
+    },
+    {
+     "kind": "val",
+     "name": "httpDocumentLoader",
+     "spec": "val httpDocumentLoader : {\n  client : HttpClient.client,\n  allowedHosts : string list,\n  maxBytes : int\n} -> RdfJsonLd.document_loader",
+     "doc": "`httpDocumentLoader {client, allowedHosts, maxBytes}` creates an allowlist-guarded `RdfJsonLd.document_loader` for fetching remote JSON-LD `@context` documents.\n\n",
+     "page": "sig/RDF_HTTP.md#val-httpdocumentloader"
+    },
+    {
+     "kind": "val",
+     "name": "httpServiceExecutor",
+     "spec": "val httpServiceExecutor : HttpClient.client -> RdfSparql.service_executor",
+     "doc": "`httpServiceExecutor cli` creates a federated `RdfSparql.service_executor` executing `SERVICE <endpoint>` clauses over `cli`.\n\n",
+     "page": "sig/RDF_HTTP.md#val-httpserviceexecutor"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "RdfHttp": "RDF_HTTP"
+ }
+}

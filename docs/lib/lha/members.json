@@ -1,0 +1,1007 @@
+{
+ "signatures": {
+  "LHA": {
+   "doc": "Safe-by-default random-access LHA / LHarc / LArc / PMarc archive reader,\nvalidator, inspector, and one-shot creator (Levels 0-3, all standard and\nclassic codecs, Shift\\_JIS-safe filenames, SFX stubs, 64-bit sizes).\n\n",
+   "page": "sig/LHA.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "archive",
+     "spec": "type archive",
+     "doc": "An open random-access LHA archive backed by `ArchiveIo.source`.\n\n",
+     "page": "sig/LHA.md#type-archive"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_kind",
+     "spec": "datatype error_kind =\n    NotAnLha\n  | Truncated\n  | CorruptHeader\n  | CorruptExtendedHeader\n  | DuplicateEntry\n  | UnsafePath of LhaFormat.path_issue\n  | OutputLimitExceeded\n  | RatioLimitExceeded\n  | EntryLimitExceeded\n  | HeaderLimitExceeded\n  | ChecksumMismatch\n  | SizeMismatch\n  | UnsupportedMethod of string\n  | IoError",
+     "doc": "Structured failure categories raised by `Lha`, `LhaStream`, `LhaEditor`, and `LhaFs`.\n\n",
+     "page": "sig/LHA.md#type-error_kind"
+    },
+    {
+     "kind": "exception",
+     "name": "LhaError",
+     "spec": "exception LhaError of {\n  kind : error_kind,\n  entry : string option,\n  offset : IntInf.int option,\n  message : string\n}",
+     "doc": "Raised on malformed archives, security-limit violations, or I/O errors.\n\n",
+     "page": "sig/LHA.md#exn-lhaerror"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxEntries : int option,\n  maxEntryUncompressed : IntInf.int option,\n  maxTotalUncompressed : IntInf.int option,\n  maxCompressionRatio : int option,\n  ratioMinBytes : IntInf.int,\n  maxHeaderBytes : int,\n  maxExtendedHeaders : int,\n  maxScanBytes : IntInf.int,\n  allowPrefixBytes : bool,\n  allowTrailingBytes : bool,\n  allowDuplicateNames : bool\n}",
+     "doc": "Resource and security limits enforced during open, read, stream, and extraction.\n\n",
+     "page": "sig/LHA.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Safe general-purpose default limits (allows SFX scan \\<= 1 MiB, caps sizes/ratio/headers).\n\n",
+     "page": "sig/LHA.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "strictLimits",
+     "spec": "val strictLimits : limits",
+     "doc": "Strict limits (forbids SFX prefix, trailing bytes, and duplicate names).\n\n",
+     "page": "sig/LHA.md#val-strictlimits"
+    },
+    {
+     "kind": "val",
+     "name": "lenientLimits",
+     "spec": "val lenientLimits : limits",
+     "doc": "Lenient forensic/legacy recovery limits (larger SFX scan, allows trailing junk while keeping memory caps).\n\n",
+     "page": "sig/LHA.md#val-lenientlimits"
+    },
+    {
+     "kind": "type",
+     "name": "read_options",
+     "spec": "type read_options = {\n  limits : limits,\n  defaultEncoding : Encoding.scheme,\n  encodingOverride : Encoding.scheme option,\n  textErrorMode : Encoding.error_mode,\n  normalizeDosCase : bool\n}",
+     "doc": "Options for opening and reading an LHA archive.\n\n",
+     "page": "sig/LHA.md#type-read_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadOptions",
+     "spec": "val defaultReadOptions : read_options",
+     "doc": "Default read options: `defaultLimits`, `Encoding.ShiftJis` fallback (UTF-8 sniffed first), `Encoding.Strict`, case preserved.\n\n",
+     "page": "sig/LHA.md#val-defaultreadoptions"
+    },
+    {
+     "kind": "type",
+     "name": "entry",
+     "spec": "type entry = {\n  index : int,\n  headerOffset : IntInf.int,\n  dataOffset : IntInf.int,\n  header : LhaFormat.header,\n  name : string,\n  kind : LhaFormat.entry_kind,\n  method : LhaFormat.method,\n  level : LhaFormat.header_level,\n  hostOs : LhaFormat.host_os,\n  compressedSize : IntInf.int,\n  uncompressedSize : IntInf.int,\n  crc16 : Word32.word,\n  mtimeDos : DateTime.plain option,\n  mtimeUtc : DateTime.instant option,\n  atimeUtc : DateTime.instant option,\n  ctimeUtc : DateTime.instant option,\n  unixMode : Word32.word option,\n  uid : int option,\n  gid : int option,\n  userName : string option,\n  groupName : string option,\n  comment : string\n}",
+     "doc": "Metadata for one entry indexed in an LHA archive.\n\n",
+     "page": "sig/LHA.md#type-entry"
+    },
+    {
+     "kind": "datatype",
+     "name": "issue_severity",
+     "spec": "datatype issue_severity = SeverityError | SeverityWarning",
+     "doc": "Severity of an archive validation finding.\n\n",
+     "page": "sig/LHA.md#type-issue_severity"
+    },
+    {
+     "kind": "type",
+     "name": "validation_issue",
+     "spec": "type validation_issue = {\n  severity : issue_severity,\n  kind : error_kind,\n  entry : string option,\n  message : string\n}",
+     "doc": "One structured finding returned by `validate` or `verifyAll`.\n\n",
+     "page": "sig/LHA.md#type-validation_issue"
+    },
+    {
+     "kind": "type",
+     "name": "validation_report",
+     "spec": "type validation_report = {\n  valid : bool,\n  issues : validation_issue list\n}",
+     "doc": "Summary returned by `validate`.\n\n",
+     "page": "sig/LHA.md#type-validation_report"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  headerLevel : LhaFormat.header_level,\n  defaultMethod : LhaFormat.method,\n  fallbackToStore : bool,\n  hostOs : LhaFormat.host_os,\n  encoding : Encoding.scheme,\n  emitCodepage : bool,\n  emitWindowsTimestamps : bool,\n  emit64BitSizes : bool,\n  prefix : Word8Vector.vector,\n  reproducible : bool,\n  fixedTime : DateTime.instant option,\n  sortEntries : bool,\n  maxStreamBufferBytes : int\n}",
+     "doc": "Options for creating or writing an LHA archive.\n\n",
+     "page": "sig/LHA.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default write options: `Level2`, `Lh5`, `fallbackToStore = true`, `Unix`, `Utf8`.\n\n",
+     "page": "sig/LHA.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "reproducibleWriteOptions",
+     "spec": "val reproducibleWriteOptions : write_options",
+     "doc": "Deterministic reproducible write options: sorted entries, `Level2`, `Lh5`, pinned 1980-01-01 epoch, canonical Unix permissions.\n\n",
+     "page": "sig/LHA.md#val-reproduciblewriteoptions"
+    },
+    {
+     "kind": "type",
+     "name": "entry_header",
+     "spec": "type entry_header = {\n  name : string,\n  kind : LhaFormat.entry_kind,\n  method : LhaFormat.method option,\n  level : LhaFormat.header_level option,\n  mtime : DateTime.instant option,\n  atime : DateTime.instant option,\n  ctime : DateTime.instant option,\n  dosTime : DateTime.plain option,\n  unixMode : Word32.word option,\n  dosAttrs : Word8.word option,\n  uid : int option,\n  gid : int option,\n  userName : string option,\n  groupName : string option,\n  comment : string,\n  extraHeaders : LhaFormat.ext_header list\n}",
+     "doc": "Per-entry metadata for creation, streaming, and editing.\n\n",
+     "page": "sig/LHA.md#type-entry_header"
+    },
+    {
+     "kind": "val",
+     "name": "makeEntryHeader",
+     "spec": "val makeEntryHeader : string -> entry_header",
+     "doc": "`makeEntryHeader name` builds a default regular-file `entry_header` for `name`.\n\n**Example** `#name (makeEntryHeader \"docs/readme.txt\") = \"docs/readme.txt\"`\n\n",
+     "page": "sig/LHA.md#val-makeentryheader"
+    },
+    {
+     "kind": "type",
+     "name": "entry_spec",
+     "spec": "type entry_spec = {\n  header : entry_header,\n  data : Word8Vector.vector\n}",
+     "doc": "One entry specification for one-shot `createBytes` / `createFile`.\n\n",
+     "page": "sig/LHA.md#type-entry_spec"
+    },
+    {
+     "kind": "val",
+     "name": "openBytes",
+     "spec": "val openBytes : Word8Vector.vector -> archive",
+     "doc": "`openBytes data` opens an in-memory LHA archive under `defaultReadOptions`.\n\n**Example** `entryCount (openBytes (createBytes defaultWriteOptions [])) = 0`\n\n",
+     "page": "sig/LHA.md#val-openbytes"
+    },
+    {
+     "kind": "val",
+     "name": "openBytesWith",
+     "spec": "val openBytesWith : read_options -> Word8Vector.vector -> archive",
+     "doc": "`openBytesWith opts data` opens an in-memory LHA archive under `opts`.\n\n",
+     "page": "sig/LHA.md#val-openbyteswith"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> archive",
+     "doc": "`openFile path` opens an on-disk LHA archive under `defaultReadOptions`.\n\n",
+     "page": "sig/LHA.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "openFileWith",
+     "spec": "val openFileWith : read_options -> string -> archive",
+     "doc": "`openFileWith opts path` opens an on-disk LHA archive under `opts`.\n\n",
+     "page": "sig/LHA.md#val-openfilewith"
+    },
+    {
+     "kind": "val",
+     "name": "openSource",
+     "spec": "val openSource : read_options -> ArchiveIo.source -> archive",
+     "doc": "`openSource opts src` opens an LHA archive backed by `src` under `opts`.\n\n",
+     "page": "sig/LHA.md#val-opensource"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : archive -> unit",
+     "doc": "`close arch` closes the underlying `ArchiveIo.source` (idempotent).\n\n",
+     "page": "sig/LHA.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "withArchive",
+     "spec": "val withArchive : string -> (archive -> 'a) -> 'a",
+     "doc": "`withArchive path f` opens `path`, applies `f`, and closes it even if `f` raises.\n\n",
+     "page": "sig/LHA.md#val-witharchive"
+    },
+    {
+     "kind": "val",
+     "name": "withArchiveWith",
+     "spec": "val withArchiveWith : read_options -> string -> (archive -> 'a) -> 'a",
+     "doc": "`withArchiveWith opts path f` opens `path` under `opts`, applies `f`, and closes cleanly.\n\n",
+     "page": "sig/LHA.md#val-witharchivewith"
+    },
+    {
+     "kind": "val",
+     "name": "prefixLength",
+     "spec": "val prefixLength : archive -> IntInf.int",
+     "doc": "`prefixLength arch` returns the byte length of any prepended SFX stub before the first LHA header.\n\n",
+     "page": "sig/LHA.md#val-prefixlength"
+    },
+    {
+     "kind": "val",
+     "name": "prefixBytes",
+     "spec": "val prefixBytes : archive -> Word8Vector.vector",
+     "doc": "`prefixBytes arch` returns any prepended SFX stub bytes.\n\n",
+     "page": "sig/LHA.md#val-prefixbytes"
+    },
+    {
+     "kind": "val",
+     "name": "entryCount",
+     "spec": "val entryCount : archive -> int",
+     "doc": "`entryCount arch` returns the number of entries in `arch` in O(1).\n\n",
+     "page": "sig/LHA.md#val-entrycount"
+    },
+    {
+     "kind": "val",
+     "name": "entries",
+     "spec": "val entries : archive -> entry list",
+     "doc": "`entries arch` returns all entries of `arch` in archive order.\n\n",
+     "page": "sig/LHA.md#val-entries"
+    },
+    {
+     "kind": "val",
+     "name": "entryAt",
+     "spec": "val entryAt : archive * int -> entry",
+     "doc": "`entryAt (arch, i)` returns the `i`\\-th entry (0-based).\n\n**Raises** `Subscript` if `i < 0` or `i >= entryCount arch`.\n\n",
+     "page": "sig/LHA.md#val-entryat"
+    },
+    {
+     "kind": "val",
+     "name": "find",
+     "spec": "val find : archive * string -> entry option",
+     "doc": "`find (arch, name)` returns the last entry named `name`, or `NONE`.\n\n",
+     "page": "sig/LHA.md#val-find"
+    },
+    {
+     "kind": "val",
+     "name": "findAll",
+     "spec": "val findAll : archive * string -> entry list",
+     "doc": "`findAll (arch, name)` returns all entries named `name` in order.\n\n",
+     "page": "sig/LHA.md#val-findall"
+    },
+    {
+     "kind": "val",
+     "name": "effectiveUtcTime",
+     "spec": "val effectiveUtcTime : entry -> DateTime.instant",
+     "doc": "`effectiveUtcTime e` returns `#mtimeUtc e` if present, otherwise interprets `#mtimeDos e` as UTC (falling back to DOS epoch).\n\n",
+     "page": "sig/LHA.md#val-effectiveutctime"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : archive -> validation_report",
+     "doc": "`validate arch` performs a non-throwing structural and security audit of `arch`.\n\n",
+     "page": "sig/LHA.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "verifyAll",
+     "spec": "val verifyAll : archive -> validation_issue list",
+     "doc": "`verifyAll arch` streams and verifies CRC-16-IBM and sizes for every entry in `arch`.\n\n",
+     "page": "sig/LHA.md#val-verifyall"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : archive -> unit Pretty.doc",
+     "doc": "`toPretty arch` renders an `lha lv`\\-style inspection listing as a `unit Pretty.doc`.\n\n",
+     "page": "sig/LHA.md#val-topretty"
+    },
+    {
+     "kind": "val",
+     "name": "formatListing",
+     "spec": "val formatListing : archive -> string",
+     "doc": "`formatListing arch` renders `toPretty arch` to an 80-column string.\n\n",
+     "page": "sig/LHA.md#val-formatlisting"
+    },
+    {
+     "kind": "val",
+     "name": "readEntry",
+     "spec": "val readEntry : archive * entry -> Word8Vector.vector",
+     "doc": "`readEntry (arch, e)` decompresses, verifies CRC-16-IBM and size, and returns the payload of `e`.\n\n**Example** `let val a = openBytes (createBytes defaultWriteOptions [{header = makeEntryHeader \"a.txt\", data = Byte.stringToBytes \"hi\"}]) in Byte.bytesToString (readEntry (a, entryAt (a, 0))) end = \"hi\"`\n\n",
+     "page": "sig/LHA.md#val-readentry"
+    },
+    {
+     "kind": "val",
+     "name": "readEntryText",
+     "spec": "val readEntryText : archive * entry -> string",
+     "doc": "`readEntryText (arch, e)` reads `e` and decodes it as UTF-8 text.\n\n",
+     "page": "sig/LHA.md#val-readentrytext"
+    },
+    {
+     "kind": "val",
+     "name": "streamEntry",
+     "spec": "val streamEntry : archive * entry * (Word8VectorSlice.slice -> unit) -> unit",
+     "doc": "`streamEntry (arch, e, emit)` streams decompressed chunks of `e` to `emit` in constant memory, verifying CRC-16-IBM at completion.\n\n",
+     "page": "sig/LHA.md#val-streamentry"
+    },
+    {
+     "kind": "val",
+     "name": "readRawCompressed",
+     "spec": "val readRawCompressed : archive * entry -> Word8Vector.vector",
+     "doc": "`readRawCompressed (arch, e)` returns the raw compressed payload bytes of `e` without decompressing.\n\n",
+     "page": "sig/LHA.md#val-readrawcompressed"
+    },
+    {
+     "kind": "val",
+     "name": "streamRawCompressed",
+     "spec": "val streamRawCompressed : archive * entry * (Word8VectorSlice.slice -> unit) -> unit",
+     "doc": "`streamRawCompressed (arch, e, emit)` streams the raw compressed payload bytes of `e` in constant memory.\n\n",
+     "page": "sig/LHA.md#val-streamrawcompressed"
+    },
+    {
+     "kind": "val",
+     "name": "createBytes",
+     "spec": "val createBytes : write_options -> entry_spec list -> Word8Vector.vector",
+     "doc": "`createBytes opts specs` builds a complete LHA archive in memory.\n\n",
+     "page": "sig/LHA.md#val-createbytes"
+    },
+    {
+     "kind": "val",
+     "name": "createFile",
+     "spec": "val createFile : write_options -> string -> entry_spec list -> unit",
+     "doc": "`createFile opts path specs` writes a complete LHA archive directly to `path`.\n\n",
+     "page": "sig/LHA.md#val-createfile"
+    }
+   ]
+  },
+  "LHA_EDITOR": {
+   "doc": "Surgical lossless LHA archive updater.\n\nApplies transactional additions, replacements, updates, freshening,\ndeletions, renames, path stripping, metadata patches, header-level\nconversion (Levels 0-3), and SFX prefix edits while copying all untouched,\nrenamed, metadata-only, and level-converted entries raw with zero\ndecompression or recompression.\n\n",
+   "page": "sig/LHA_EDITOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "editor",
+     "spec": "type editor",
+     "doc": "Mutable transactional edit session over an existing LHA archive.\n\n",
+     "page": "sig/LHA_EDITOR.md#type-editor"
+    },
+    {
+     "kind": "datatype",
+     "name": "edit_action",
+     "spec": "datatype edit_action =\n    KeepRaw of string\n  | RenameRaw of {from : string, to : string}\n  | UpdateMetaRaw of string\n  | ConvertLevelRaw of {name : string, toLevel : LhaFormat.header_level}\n  | Recompress of string\n  | Replace of string\n  | Add of string\n  | Remove of string",
+     "doc": "Planned action for one entry in `plan`.\n\n",
+     "page": "sig/LHA_EDITOR.md#type-edit_action"
+    },
+    {
+     "kind": "type",
+     "name": "edit_plan",
+     "spec": "type edit_plan = {\n  actions : edit_action list,\n  rawCopied : int,\n  written : int,\n  removed : int,\n  prefixChanged : bool\n}",
+     "doc": "Summary of queued edits before committing.\n\n",
+     "page": "sig/LHA_EDITOR.md#type-edit_plan"
+    },
+    {
+     "kind": "type",
+     "name": "metadata_patch",
+     "spec": "type metadata_patch = {\n  mtime : DateTime.instant option,\n  atime : DateTime.instant option,\n  ctime : DateTime.instant option,\n  unixMode : Word32.word option,\n  comment : string option,\n  level : LhaFormat.header_level option,\n  extraHeaders : LhaFormat.ext_header list option,\n  method : LhaFormat.method option\n}",
+     "doc": "Metadata patch for `setMetadata`.\n\n",
+     "page": "sig/LHA_EDITOR.md#type-metadata_patch"
+    },
+    {
+     "kind": "val",
+     "name": "emptyMetadataPatch",
+     "spec": "val emptyMetadataPatch : metadata_patch",
+     "doc": "No-op metadata patch with all fields set to `NONE`.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-emptymetadatapatch"
+    },
+    {
+     "kind": "val",
+     "name": "openBytes",
+     "spec": "val openBytes : Word8Vector.vector -> editor",
+     "doc": "`openBytes data` opens an in-memory LHA archive for surgical editing under `Lha.defaultReadOptions`.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-openbytes"
+    },
+    {
+     "kind": "val",
+     "name": "openBytesWith",
+     "spec": "val openBytesWith : Lha.read_options -> Word8Vector.vector -> editor",
+     "doc": "`openBytesWith opts data` opens an in-memory LHA archive for editing under `opts`.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-openbyteswith"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> editor",
+     "doc": "`openFile path` opens an on-disk LHA archive for surgical editing under `Lha.defaultReadOptions`.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "openFileWith",
+     "spec": "val openFileWith : Lha.read_options -> string -> editor",
+     "doc": "`openFileWith opts path` opens an on-disk LHA archive for editing under `opts`.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-openfilewith"
+    },
+    {
+     "kind": "val",
+     "name": "openArchive",
+     "spec": "val openArchive : Lha.archive -> editor",
+     "doc": "`openArchive arch` creates an edit session borrowing an already-open `Lha.archive` (does not close `arch`).\n\n",
+     "page": "sig/LHA_EDITOR.md#val-openarchive"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : editor -> unit",
+     "doc": "`close ed` closes the underlying archive if owned by `ed` (idempotent).\n\n",
+     "page": "sig/LHA_EDITOR.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "addBytes",
+     "spec": "val addBytes : editor -> Lha.entry_header * Word8Vector.vector -> unit",
+     "doc": "`addBytes ed (hdr, data)` queues adding a new entry with bytes `data`.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-addbytes"
+    },
+    {
+     "kind": "val",
+     "name": "addFile",
+     "spec": "val addFile : editor -> Lha.entry_header * string -> unit",
+     "doc": "`addFile ed (hdr, diskPath)` queues adding a new entry streamed from `diskPath`.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-addfile"
+    },
+    {
+     "kind": "val",
+     "name": "addDirectory",
+     "spec": "val addDirectory : editor -> string -> unit",
+     "doc": "`addDirectory ed name` queues adding an `-lhd-` directory entry.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-adddirectory"
+    },
+    {
+     "kind": "val",
+     "name": "addSymlink",
+     "spec": "val addSymlink : editor -> {name : string, target : string, mtime : DateTime.instant option} -> unit",
+     "doc": "`addSymlink ed {name, target, mtime}` queues adding a Unix `-lhd-` symlink entry.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-addsymlink"
+    },
+    {
+     "kind": "val",
+     "name": "replaceBytes",
+     "spec": "val replaceBytes : editor -> string * Word8Vector.vector -> unit",
+     "doc": "`replaceBytes ed (name, data)` queues replacing an existing entry's payload while preserving metadata.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-replacebytes"
+    },
+    {
+     "kind": "val",
+     "name": "replaceFile",
+     "spec": "val replaceFile : editor -> string * string -> unit",
+     "doc": "`replaceFile ed (name, diskPath)` queues replacing an existing entry streamed from `diskPath`.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-replacefile"
+    },
+    {
+     "kind": "val",
+     "name": "updateBytes",
+     "spec": "val updateBytes : editor -> Lha.entry_header * Word8Vector.vector -> bool",
+     "doc": "`updateBytes ed (hdr, data)` adds `hdr` if absent or replaces it if newer or different in size/CRC-16 (mirroring `lha u`).\n\n",
+     "page": "sig/LHA_EDITOR.md#val-updatebytes"
+    },
+    {
+     "kind": "val",
+     "name": "freshenBytes",
+     "spec": "val freshenBytes : editor -> Lha.entry_header * Word8Vector.vector -> bool",
+     "doc": "`freshenBytes ed (hdr, data)` replaces an existing entry only if newer or different, never adding new entries (mirroring `lha f`).\n\n",
+     "page": "sig/LHA_EDITOR.md#val-freshenbytes"
+    },
+    {
+     "kind": "val",
+     "name": "remove",
+     "spec": "val remove : editor -> string -> bool",
+     "doc": "`remove ed name` queues removing all entries named `name`, returning `true` if any matched.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-remove"
+    },
+    {
+     "kind": "val",
+     "name": "removeByIndex",
+     "spec": "val removeByIndex : editor -> int -> unit",
+     "doc": "`removeByIndex ed idx` queues removing original entry `idx` (0-based).\n\n",
+     "page": "sig/LHA_EDITOR.md#val-removebyindex"
+    },
+    {
+     "kind": "val",
+     "name": "removeMatching",
+     "spec": "val removeMatching : editor -> (Lha.entry -> bool) -> int",
+     "doc": "`removeMatching ed pred` queues removing every original entry matching `pred`, returning count removed.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-removematching"
+    },
+    {
+     "kind": "val",
+     "name": "rename",
+     "spec": "val rename : editor -> {from : string, to : string} -> unit",
+     "doc": "`rename ed {from, to}` queues renaming `from` to `to` (zero-recompression raw copy).\n\n",
+     "page": "sig/LHA_EDITOR.md#val-rename"
+    },
+    {
+     "kind": "val",
+     "name": "stripPaths",
+     "spec": "val stripPaths : editor -> int",
+     "doc": "`stripPaths ed` strips directory prefixes from all entries (zero-recompression raw copy).\n\n",
+     "page": "sig/LHA_EDITOR.md#val-strippaths"
+    },
+    {
+     "kind": "val",
+     "name": "setMetadata",
+     "spec": "val setMetadata : editor -> string * metadata_patch -> unit",
+     "doc": "`setMetadata ed (name, patch)` queues updating metadata on `name` (raw copy when compression method is unchanged).\n\n",
+     "page": "sig/LHA_EDITOR.md#val-setmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "convertHeaderLevel",
+     "spec": "val convertHeaderLevel : editor -> LhaFormat.header_level -> unit",
+     "doc": "`convertHeaderLevel ed level` converts all kept entries to header `level` (`Level0`..`Level3`) without decompressing or recompressing payloads.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-convertheaderlevel"
+    },
+    {
+     "kind": "val",
+     "name": "setPrefix",
+     "spec": "val setPrefix : editor -> Word8Vector.vector -> unit",
+     "doc": "`setPrefix ed prefix` sets, replaces, or clears (`empty`) any prepended SFX stub bytes.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-setprefix"
+    },
+    {
+     "kind": "val",
+     "name": "plan",
+     "spec": "val plan : editor -> edit_plan",
+     "doc": "`plan ed` returns a non-mutating summary of all queued actions before committing.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-plan"
+    },
+    {
+     "kind": "val",
+     "name": "commitToBytes",
+     "spec": "val commitToBytes : Lha.write_options -> editor -> Word8Vector.vector",
+     "doc": "`commitToBytes opts ed` writes the updated LHA archive into a new byte vector.\n\n**Example** `let val a0 = Lha.createBytes Lha.defaultWriteOptions [{header = Lha.makeEntryHeader \"a.txt\", data = Byte.stringToBytes \"one\"}] val ed = openBytes a0 val () = addBytes ed (Lha.makeEntryHeader \"b.txt\", Byte.stringToBytes \"two\") val a1 = commitToBytes Lha.defaultWriteOptions ed in Lha.entryCount (Lha.openBytes a1) end = 2`\n\n",
+     "page": "sig/LHA_EDITOR.md#val-committobytes"
+    },
+    {
+     "kind": "val",
+     "name": "commitToFile",
+     "spec": "val commitToFile : Lha.write_options -> editor -> string -> unit",
+     "doc": "`commitToFile opts ed outPath` writes the updated archive to `outPath` (leaving the source intact).\n\n",
+     "page": "sig/LHA_EDITOR.md#val-committofile"
+    },
+    {
+     "kind": "val",
+     "name": "commitAtomic",
+     "spec": "val commitAtomic : Lha.write_options -> editor -> string -> unit",
+     "doc": "`commitAtomic opts ed targetPath` commits via `ArchiveIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`).\n\n",
+     "page": "sig/LHA_EDITOR.md#val-commitatomic"
+    },
+    {
+     "kind": "val",
+     "name": "appendToFile",
+     "spec": "val appendToFile : Lha.write_options -> string -> Lha.entry_spec list -> unit",
+     "doc": "`appendToFile opts path additions` appends `additions` in O(new\\_bytes) directly over the trailing `0x00` EOA byte.\n\nFalls back to `commitAtomic` if trailing junk exists after the end-of-archive marker.\n\n",
+     "page": "sig/LHA_EDITOR.md#val-appendtofile"
+    }
+   ]
+  },
+  "LHA_FORMAT": {
+   "doc": "LHA / LHarc / LArc / PMarc wire-format types, Header Levels 0-3 codecs,\nextended header sub-blocks (0x00..0xCC + ExtUnknown), Shift\\_JIS-safe path\ndecoding, Unix symlinks, and `ArchiveTime` / `ArchivePath` bridges.\n\n",
+   "page": "sig/LHA_FORMAT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "path_issue",
+     "spec": "datatype path_issue = datatype ArchivePath.path_issue",
+     "doc": "Path-safety types shared with `ArchivePath`.\n\n",
+     "page": "sig/LHA_FORMAT.md#type-path_issue"
+    },
+    {
+     "kind": "datatype",
+     "name": "path_check",
+     "spec": "datatype path_check = datatype ArchivePath.path_check",
+     "doc": "Result of validating and normalizing an archive member path.\n\n",
+     "page": "sig/LHA_FORMAT.md#type-path_check"
+    },
+    {
+     "kind": "datatype",
+     "name": "header_level",
+     "spec": "datatype header_level =\n    Level0\n  | Level1\n  | Level2\n  | Level3",
+     "doc": "LHA header format level (`header[20]`).\n\n",
+     "page": "sig/LHA_FORMAT.md#type-header_level"
+    },
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    Lh0\n  | Lh1\n  | Lh2\n  | Lh3\n  | Lh4\n  | Lh5\n  | Lh6\n  | Lh7\n  | Lhx\n  | Lk7\n  | Lhd\n  | Lzs\n  | Lz4\n  | Lz5\n  | Pm0\n  | Pm2\n  | UnknownMethod of string",
+     "doc": "LHA / LHarc / LArc / PMarc 5-byte compression method identifier.\n\n",
+     "page": "sig/LHA_FORMAT.md#type-method"
+    },
+    {
+     "kind": "datatype",
+     "name": "host_os",
+     "spec": "datatype host_os =\n    Generic\n  | MsDos\n  | Os2\n  | Os9\n  | Os68k\n  | Os386\n  | Human68k\n  | Unix\n  | Cpm\n  | Flex\n  | MacOs\n  | Runser\n  | Java\n  | Windows95\n  | WindowsNt\n  | Amiga\n  | Atari\n  | Lhark\n  | OtherOs of Word8.word",
+     "doc": "LHA operating system identifier byte.\n\n",
+     "page": "sig/LHA_FORMAT.md#type-host_os"
+    },
+    {
+     "kind": "datatype",
+     "name": "entry_kind",
+     "spec": "datatype entry_kind =\n    File\n  | Directory\n  | Symlink of string",
+     "doc": "Logical entry kind decoded from method ID and POSIX mode bits.\n\n",
+     "page": "sig/LHA_FORMAT.md#type-entry_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "ext_header",
+     "spec": "datatype ext_header =\n    ExtCommonCrc of {crc16 : Word32.word, extra : Word8Vector.vector}\n  | ExtFilename of Word8Vector.vector\n  | ExtDirectory of Word8Vector.vector\n  | ExtMultiDisc of Word8Vector.vector\n  | ExtComment of Word8Vector.vector\n  | ExtDosAttrs of Word32.word\n  | ExtWindowsTimestamps of {\n      ctime : DateTime.instant,\n      mtime : DateTime.instant,\n      atime : DateTime.instant\n    }\n  | ExtFileSizes64 of {\n      compressedSize : IntInf.int,\n      uncompressedSize : IntInf.int\n    }\n  | ExtCodepage of int\n  | ExtUnixPerms of Word32.word\n  | ExtUnixUidGid of {uid : int, gid : int}\n  | ExtUnixGroup of string\n  | ExtUnixUser of string\n  | ExtUnixMtime of DateTime.instant\n  | ExtOs9Perms of Word32.word\n  | ExtUnknown of {id : Word8.word, data : Word8Vector.vector}",
+     "doc": "Decoded LHA extended header sub-block (Levels 1, 2, and 3).\n\n",
+     "page": "sig/LHA_FORMAT.md#type-ext_header"
+    },
+    {
+     "kind": "type",
+     "name": "header",
+     "spec": "type header = {\n  level : header_level,\n  method : method,\n  hostOs : host_os,\n  kind : entry_kind,\n  name : string,\n  rawFilename : Word8Vector.vector,\n  rawDirectory : Word8Vector.vector,\n  comment : string,\n  compressedSize : IntInf.int,\n  uncompressedSize : IntInf.int,\n  crc16 : Word32.word,\n  commonCrc16 : Word32.word option,\n  dosAttrs : Word8.word,\n  mtimeDos : DateTime.plain option,\n  mtimeUtc : DateTime.instant option,\n  atimeUtc : DateTime.instant option,\n  ctimeUtc : DateTime.instant option,\n  unixMode : Word32.word option,\n  uid : int option,\n  gid : int option,\n  userName : string option,\n  groupName : string option,\n  codepage : int option,\n  extendedHeaders : ext_header list\n}",
+     "doc": "Parsed raw LHA member header across Levels 0-3.\n\n",
+     "page": "sig/LHA_FORMAT.md#type-header"
+    },
+    {
+     "kind": "val",
+     "name": "methodToTag",
+     "spec": "val methodToTag : method -> string",
+     "doc": "`methodToTag m` returns the 5-byte LHA method string (e.g. `\"-lh5-\"`).\n\n**Example** `methodToTag Lh5 = \"-lh5-\" andalso methodToTag Lhd = \"-lhd-\"`\n\n",
+     "page": "sig/LHA_FORMAT.md#val-methodtotag"
+    },
+    {
+     "kind": "val",
+     "name": "methodFromTag",
+     "spec": "val methodFromTag : string -> method",
+     "doc": "`methodFromTag s` parses a 5-byte LHA method string into `method`.\n\n**Example** `methodFromTag \"-lh7-\" = Lh7 andalso methodFromTag \"-lz5-\" = Lz5`\n\n",
+     "page": "sig/LHA_FORMAT.md#val-methodfromtag"
+    },
+    {
+     "kind": "val",
+     "name": "isKnownMethodTag",
+     "spec": "val isKnownMethodTag : string -> bool",
+     "doc": "`isKnownMethodTag s` is `true` iff `s` is a valid 5-byte `-???-` LHA method tag.\n\n",
+     "page": "sig/LHA_FORMAT.md#val-isknownmethodtag"
+    },
+    {
+     "kind": "val",
+     "name": "levelToInt",
+     "spec": "val levelToInt : header_level -> int",
+     "doc": "`levelToInt lvl` maps `header_level` to `0..3`.\n\n**Example** `levelToInt Level2 = 2`\n\n",
+     "page": "sig/LHA_FORMAT.md#val-leveltoint"
+    },
+    {
+     "kind": "val",
+     "name": "levelFromInt",
+     "spec": "val levelFromInt : int -> header_level option",
+     "doc": "`levelFromInt n` maps `0..3` to `SOME header_level` or `NONE`.\n\n",
+     "page": "sig/LHA_FORMAT.md#val-levelfromint"
+    },
+    {
+     "kind": "val",
+     "name": "hostOsToByte",
+     "spec": "val hostOsToByte : host_os -> Word8.word",
+     "doc": "`hostOsToByte os` returns the 1-byte LHA OS identifier.\n\n",
+     "page": "sig/LHA_FORMAT.md#val-hostostobyte"
+    },
+    {
+     "kind": "val",
+     "name": "hostOsFromByte",
+     "spec": "val hostOsFromByte : Word8.word -> host_os",
+     "doc": "`hostOsFromByte b` decodes a 1-byte LHA OS identifier.\n\n",
+     "page": "sig/LHA_FORMAT.md#val-hostosfrombyte"
+    },
+    {
+     "kind": "val",
+     "name": "hostOsName",
+     "spec": "val hostOsName : host_os -> string",
+     "doc": "`hostOsName os` returns a human-readable OS label matching `lha lv`.\n\n",
+     "page": "sig/LHA_FORMAT.md#val-hostosname"
+    },
+    {
+     "kind": "val",
+     "name": "codepageToEncoding",
+     "spec": "val codepageToEncoding : int -> Encoding.scheme option",
+     "doc": "`codepageToEncoding cp` maps a Windows/UNLHA32 `0x46` codepage integer to `Encoding.scheme option`.\n\n**Example** `codepageToEncoding 932 = SOME Encoding.ShiftJis andalso codepageToEncoding 65001 = SOME Encoding.Utf8`\n\n",
+     "page": "sig/LHA_FORMAT.md#val-codepagetoencoding"
+    },
+    {
+     "kind": "val",
+     "name": "encodeHeader",
+     "spec": "val encodeHeader : {header : header, encoding : Encoding.scheme} -> Word8Vector.vector",
+     "doc": "`encodeHeader {header, encoding}` serializes a complete Level 0/1/2/3 LHA header.\n\nComputes the 8-bit header sum (Levels 0/1) or `0x00` common CRC-16 (Levels 1-3)\nand writes all extended headers.\n\n",
+     "page": "sig/LHA_FORMAT.md#val-encodeheader"
+    },
+    {
+     "kind": "val",
+     "name": "parseRawHeader",
+     "spec": "val parseRawHeader : {\n  rawBytes : Word8Vector.vector,\n  defaultEncoding : Encoding.scheme,\n  encodingOverride : Encoding.scheme option,\n  textErrorMode : Encoding.error_mode,\n  normalizeDosCase : bool\n} -> header",
+     "doc": "`parseRawHeader {rawBytes, defaultEncoding, encodingOverride, textErrorMode, normalizeDosCase}` decodes a complete raw Level 0/1/2/3 header block.\n\n**Raises** `Fail` on invalid header checksum, `0x00` common CRC-16 mismatch, or malformed extended headers.\n\n",
+     "page": "sig/LHA_FORMAT.md#val-parserawheader"
+    },
+    {
+     "kind": "val",
+     "name": "endOfArchiveByte",
+     "spec": "val endOfArchiveByte : Word8Vector.vector",
+     "doc": "`endOfArchiveByte` is the 1-byte LHA End-Of-Archive terminator (`0wx00`).\n\n",
+     "page": "sig/LHA_FORMAT.md#val-endofarchivebyte"
+    },
+    {
+     "kind": "val",
+     "name": "validateSafePath",
+     "spec": "val validateSafePath : string -> path_check",
+     "doc": "`validateSafePath name` validates and normalizes an LHA member path via `ArchivePath.validateSafePath`.\n\n",
+     "page": "sig/LHA_FORMAT.md#val-validatesafepath"
+    },
+    {
+     "kind": "val",
+     "name": "isSafeRelativeSymlinkTarget",
+     "spec": "val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool",
+     "doc": "`isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies symlink containment via `ArchivePath`.\n\n",
+     "page": "sig/LHA_FORMAT.md#val-issaferelativesymlinktarget"
+    }
+   ]
+  },
+  "LHA_FS": {
+   "doc": "Safe filesystem extraction and deterministic directory packing for `lib/lha`\nbuilt over `ArchiveFs`.\n\nEnforces Zip-Slip containment (after Shift\\_JIS decoding and `0xFF` path\nsplitting), symlink-jail isolation on `-lhd-` `S_IFLNK` symlinks,\nsetuid/setgid stripping, overwrite policies, and `Lha.limits` quotas.\n\n",
+   "page": "sig/LHA_FS.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "overwrite_policy",
+     "spec": "datatype overwrite_policy = datatype ArchiveFs.overwrite_policy",
+     "doc": "Policy when an extraction target already exists on disk (shared with `ArchiveFs`).\n\n",
+     "page": "sig/LHA_FS.md#type-overwrite_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "symlink_extract_policy",
+     "spec": "datatype symlink_extract_policy = datatype ArchiveFs.symlink_extract_policy",
+     "doc": "Policy for symbolic links encountered during extraction (shared with `ArchiveFs`).\n\n",
+     "page": "sig/LHA_FS.md#type-symlink_extract_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "symlink_pack_policy",
+     "spec": "datatype symlink_pack_policy = datatype ArchiveFs.symlink_pack_policy",
+     "doc": "Policy for symbolic links encountered during directory packing (shared with `ArchiveFs`).\n\n",
+     "page": "sig/LHA_FS.md#type-symlink_pack_policy"
+    },
+    {
+     "kind": "type",
+     "name": "extract_report",
+     "spec": "type extract_report = ArchiveFs.extract_report",
+     "doc": "Summary returned by directory extraction routines (shared with `ArchiveFs`).\n\n",
+     "page": "sig/LHA_FS.md#type-extract_report"
+    },
+    {
+     "kind": "type",
+     "name": "extract_options",
+     "spec": "type extract_options = {\n  readOptions : Lha.read_options,\n  overwrite : overwrite_policy,\n  symlinks : symlink_extract_policy,\n  restoreTimestamps : bool,\n  restorePermissions : bool,\n  stripSpecialModeBits : bool,\n  filter : (Lha.entry -> bool) option\n}",
+     "doc": "Options for extracting an LHA archive to a directory.\n\n",
+     "page": "sig/LHA_FS.md#type-extract_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultExtractOptions",
+     "spec": "val defaultExtractOptions : extract_options",
+     "doc": "Safe default extraction options: `FailIfExists`, `SymlinkReject`, timestamps restored, special mode bits stripped.\n\n",
+     "page": "sig/LHA_FS.md#val-defaultextractoptions"
+    },
+    {
+     "kind": "type",
+     "name": "pack_options",
+     "spec": "type pack_options = {\n  writeOptions : Lha.write_options,\n  symlinks : symlink_pack_policy,\n  includeEmptyDirs : bool,\n  filter : (string -> bool) option\n}",
+     "doc": "Options for recursively packing a directory into an LHA archive.\n\n",
+     "page": "sig/LHA_FS.md#type-pack_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPackOptions",
+     "spec": "val defaultPackOptions : pack_options",
+     "doc": "Default pack options: `Lha.defaultWriteOptions`, `PackFollow`, empty dirs included.\n\n",
+     "page": "sig/LHA_FS.md#val-defaultpackoptions"
+    },
+    {
+     "kind": "val",
+     "name": "extractToDir",
+     "spec": "val extractToDir : extract_options -> {archive : Lha.archive, destDir : string} -> extract_report",
+     "doc": "`extractToDir opts {archive, destDir}` safely extracts `archive` into `destDir`.\n\n",
+     "page": "sig/LHA_FS.md#val-extracttodir"
+    },
+    {
+     "kind": "val",
+     "name": "extractFileToDir",
+     "spec": "val extractFileToDir : extract_options -> {lhaPath : string, destDir : string} -> extract_report",
+     "doc": "`extractFileToDir opts {lhaPath, destDir}` opens `lhaPath`, extracts safely to `destDir`, and closes it.\n\n",
+     "page": "sig/LHA_FS.md#val-extractfiletodir"
+    },
+    {
+     "kind": "val",
+     "name": "packDir",
+     "spec": "val packDir : pack_options -> {sourceDir : string, outLhaPath : string} -> unit",
+     "doc": "`packDir opts {sourceDir, outLhaPath}` deterministically packs `sourceDir` into `outLhaPath` in O(1) memory.\n\n",
+     "page": "sig/LHA_FS.md#val-packdir"
+    },
+    {
+     "kind": "val",
+     "name": "packPaths",
+     "spec": "val packPaths : pack_options -> {items : (string * string) list, outLhaPath : string} -> unit",
+     "doc": "`packPaths opts {items, outLhaPath}` packs explicit `(archiveName, diskPath)` pairs into `outLhaPath`.\n\n",
+     "page": "sig/LHA_FS.md#val-packpaths"
+    }
+   ]
+  },
+  "LHA_STREAM": {
+   "doc": "Constant-memory sequential LHA streaming writer (with seek-backpatching,\nbounded pipe buffering, and zero-recompression raw entry copying) and\n1-byte-chunk-invariant pull-based reader.\n\n",
+   "page": "sig/LHA_STREAM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Mutable streaming LHA archive writer.\n\n",
+     "page": "sig/LHA_STREAM.md#type-writer"
+    },
+    {
+     "kind": "type",
+     "name": "entry_writer",
+     "spec": "type entry_writer",
+     "doc": "Mutable streaming handle for writing one entry's chunks.\n\n",
+     "page": "sig/LHA_STREAM.md#type-entry_writer"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Mutable pull-based sequential LHA archive reader.\n\n",
+     "page": "sig/LHA_STREAM.md#type-reader"
+    },
+    {
+     "kind": "type",
+     "name": "stream_entry",
+     "spec": "type stream_entry",
+     "doc": "Handle for reading one streamed entry's chunks sequentially.\n\n",
+     "page": "sig/LHA_STREAM.md#type-stream_entry"
+    },
+    {
+     "kind": "type",
+     "name": "stream_summary",
+     "spec": "type stream_summary = {\n  entriesRead : int,\n  trailingBytes : IntInf.int\n}",
+     "doc": "Summary returned by `finishReader` after reaching the End-Of-Archive byte.\n\n",
+     "page": "sig/LHA_STREAM.md#type-stream_summary"
+    },
+    {
+     "kind": "val",
+     "name": "newWriter",
+     "spec": "val newWriter : Lha.write_options -> ArchiveIo.sink -> writer",
+     "doc": "`newWriter opts sink` creates a streaming LHA writer targeting `sink`.\n\nBackpatches headers on seekable sinks, or buffers one entry up to\n`maxStreamBufferBytes` on non-seekable pipes.\n\n",
+     "page": "sig/LHA_STREAM.md#val-newwriter"
+    },
+    {
+     "kind": "val",
+     "name": "writeToFile",
+     "spec": "val writeToFile : Lha.write_options -> string -> writer",
+     "doc": "`writeToFile opts path` opens `path` and returns a streaming LHA writer.\n\n",
+     "page": "sig/LHA_STREAM.md#val-writetofile"
+    },
+    {
+     "kind": "val",
+     "name": "writeToBytes",
+     "spec": "val writeToBytes : Lha.write_options -> writer * (unit -> Word8Vector.vector)",
+     "doc": "`writeToBytes opts` creates an in-memory streaming writer and a finalizer returning the LHA bytes.\n\n**Example** `let val (w, done) = writeToBytes Lha.defaultWriteOptions in addEntry w (Lha.makeEntryHeader \"x.txt\", Byte.stringToBytes \"ok\"); finishWriter w; Lha.entryCount (Lha.openBytes (done ())) end = 1`\n\n",
+     "page": "sig/LHA_STREAM.md#val-writetobytes"
+    },
+    {
+     "kind": "val",
+     "name": "addEntry",
+     "spec": "val addEntry : writer -> Lha.entry_header * Word8Vector.vector -> unit",
+     "doc": "`addEntry w (hdr, data)` writes one whole entry to `w`.\n\n",
+     "page": "sig/LHA_STREAM.md#val-addentry"
+    },
+    {
+     "kind": "val",
+     "name": "addDirectory",
+     "spec": "val addDirectory : writer -> string -> unit",
+     "doc": "`addDirectory w name` writes an `-lhd-` directory entry.\n\n",
+     "page": "sig/LHA_STREAM.md#val-adddirectory"
+    },
+    {
+     "kind": "val",
+     "name": "addSymlink",
+     "spec": "val addSymlink : writer -> {name : string, target : string, mtime : DateTime.instant option} -> unit",
+     "doc": "`addSymlink w {name, target, mtime}` writes a Unix `-lhd-` `S_IFLNK` `name|target` symlink entry.\n\n",
+     "page": "sig/LHA_STREAM.md#val-addsymlink"
+    },
+    {
+     "kind": "val",
+     "name": "beginEntry",
+     "spec": "val beginEntry : writer -> Lha.entry_header -> entry_writer",
+     "doc": "`beginEntry w hdr` begins streaming a new entry into `w`.\n\n",
+     "page": "sig/LHA_STREAM.md#val-beginentry"
+    },
+    {
+     "kind": "val",
+     "name": "writeChunk",
+     "spec": "val writeChunk : entry_writer * Word8VectorSlice.slice -> unit",
+     "doc": "`writeChunk (ew, sl)` compresses uncompressed slice `sl` into `ew`.\n\n",
+     "page": "sig/LHA_STREAM.md#val-writechunk"
+    },
+    {
+     "kind": "val",
+     "name": "endEntry",
+     "spec": "val endEntry : entry_writer -> unit",
+     "doc": "`endEntry ew` finalizes the entry's stream, writes/backpatches its header and CRC-16-IBM, and closes `ew`.\n\n",
+     "page": "sig/LHA_STREAM.md#val-endentry"
+    },
+    {
+     "kind": "val",
+     "name": "copyRawEntry",
+     "spec": "val copyRawEntry : writer -> Lha.archive * Lha.entry -> unit",
+     "doc": "`copyRawEntry w (arch, e)` copies compressed bytes of `e` directly from `arch` into `w` with zero decompression or recompression.\n\n",
+     "page": "sig/LHA_STREAM.md#val-copyrawentry"
+    },
+    {
+     "kind": "val",
+     "name": "copyRawEntryWith",
+     "spec": "val copyRawEntryWith :\n  writer -> Lha.archive * Lha.entry * {\n    name : string option,\n    level : LhaFormat.header_level option,\n    comment : string option,\n    mtime : DateTime.instant option,\n    unixMode : Word32.word option,\n    extraHeaders : LhaFormat.ext_header list option\n  } -> unit",
+     "doc": "`copyRawEntryWith w (arch, e, override)` copies compressed bytes raw while updating name, header level, comment, timestamps, mode, or extended headers.\n\n",
+     "page": "sig/LHA_STREAM.md#val-copyrawentrywith"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` writes the trailing `0x00` EOA byte, flushes, and closes the sink.\n\n",
+     "page": "sig/LHA_STREAM.md#val-finishwriter"
+    },
+    {
+     "kind": "val",
+     "name": "newReader",
+     "spec": "val newReader : Lha.read_options -> (unit -> Word8Vector.vector) -> reader",
+     "doc": "`newReader opts pullChunk` creates a sequential pull-based LHA reader over `pullChunk`.\n\n",
+     "page": "sig/LHA_STREAM.md#val-newreader"
+    },
+    {
+     "kind": "val",
+     "name": "readFromInstream",
+     "spec": "val readFromInstream : Lha.read_options -> BinIO.instream -> reader",
+     "doc": "`readFromInstream opts ins` creates a sequential pull-based LHA reader over `BinIO.instream`.\n\n",
+     "page": "sig/LHA_STREAM.md#val-readfrominstream"
+    },
+    {
+     "kind": "val",
+     "name": "readFromBytes",
+     "spec": "val readFromBytes : Lha.read_options -> Word8Vector.vector -> reader",
+     "doc": "`readFromBytes opts data` creates a sequential pull-based LHA reader over `data`.\n\n",
+     "page": "sig/LHA_STREAM.md#val-readfrombytes"
+    },
+    {
+     "kind": "val",
+     "name": "nextEntry",
+     "spec": "val nextEntry : reader -> stream_entry option",
+     "doc": "`nextEntry r` advances to the next member header in `r`, returning `NONE` at the `0x00` EOA byte.\n\n",
+     "page": "sig/LHA_STREAM.md#val-nextentry"
+    },
+    {
+     "kind": "val",
+     "name": "entryInfo",
+     "spec": "val entryInfo : stream_entry -> LhaFormat.header",
+     "doc": "`entryInfo se` returns the parsed `LhaFormat.header` of `se`.\n\n",
+     "page": "sig/LHA_STREAM.md#val-entryinfo"
+    },
+    {
+     "kind": "val",
+     "name": "readChunk",
+     "spec": "val readChunk : stream_entry * int -> Word8Vector.vector",
+     "doc": "`readChunk (se, maxBytes)` reads up to `maxBytes` decompressed bytes from `se` (empty vector at EOF, verifying CRC-16-IBM and size).\n\n",
+     "page": "sig/LHA_STREAM.md#val-readchunk"
+    },
+    {
+     "kind": "val",
+     "name": "readAll",
+     "spec": "val readAll : stream_entry -> Word8Vector.vector",
+     "doc": "`readAll se` drains and verifies all remaining bytes of `se`.\n\n",
+     "page": "sig/LHA_STREAM.md#val-readall"
+    },
+    {
+     "kind": "val",
+     "name": "skipEntry",
+     "spec": "val skipEntry : stream_entry -> unit",
+     "doc": "`skipEntry se` skips any unread compressed bytes of `se`.\n\n",
+     "page": "sig/LHA_STREAM.md#val-skipentry"
+    },
+    {
+     "kind": "val",
+     "name": "finishReader",
+     "spec": "val finishReader : reader -> stream_summary",
+     "doc": "`finishReader r` finishes reading to EOA and returns `stream_summary`.\n\n",
+     "page": "sig/LHA_STREAM.md#val-finishreader"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Lha": "LHA",
+  "LhaEditor": "LHA_EDITOR",
+  "LhaFormat": "LHA_FORMAT",
+  "LhaFs": "LHA_FS",
+  "LhaStream": "LHA_STREAM"
+ }
+}

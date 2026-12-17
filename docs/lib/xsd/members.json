@@ -187,9 +187,86 @@
      "page": "sig/XSD.md#val-substitutiongroupmembers"
     }
    ]
+  },
+  "XSD_DATATYPES": {
+   "doc": "Standalone W3C XML Schema 1.0 / 1.1 Part 2 built-in datatype validation,\nconstraining facet parameters, exact value-space equality, and ID-type\nclassification over `XsdSimple` and `XdmAtomic`.\n\nImplements the concrete built-in atomic XSD datatypes plus the three\nbuilt-in list types (`NMTOKENS`, `IDREFS`, `ENTITIES`), following the\nOASIS Guidelines for Using W3C XML Schema Datatypes with RELAX NG\n(conjunctive `pattern` parameters, per-type facet applicability, and\nrejecting `whiteSpace`/`enumeration` parameters).\n\n",
+   "page": "sig/XSD_DATATYPES.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "datatypesUri",
+     "spec": "val datatypesUri : string",
+     "doc": "The W3C XML Schema Part 2 datatype library URI\n(`\"http://www.w3.org/2001/XMLSchema-datatypes\"`).\n\n**Example** `datatypesUri = \"http://www.w3.org/2001/XMLSchema-datatypes\"`\n\n",
+     "page": "sig/XSD_DATATYPES.md#val-datatypesuri"
+    },
+    {
+     "kind": "datatype",
+     "name": "id_kind",
+     "spec": "datatype id_kind =\n    IdNone\n  | IdType\n  | IdRefType\n  | IdRefsType",
+     "doc": "DTD-Compatibility ID classification for an XSD Part 2 datatype.\n\n",
+     "page": "sig/XSD_DATATYPES.md#type-id_kind"
+    },
+    {
+     "kind": "type",
+     "name": "datatype_context",
+     "spec": "type datatype_context = {\n  namespaces : (string option * string) list,\n  unparsedEntities : string list,\n  notations : string list\n}",
+     "doc": "Evaluation context for context-sensitive XSD types (`QName`, `NOTATION`,\n`ENTITY`, `ENTITIES`).\n\n",
+     "page": "sig/XSD_DATATYPES.md#type-datatype_context"
+    },
+    {
+     "kind": "val",
+     "name": "emptyContext",
+     "spec": "val emptyContext : datatype_context",
+     "doc": "Empty datatype context with no namespaces, entities, or notations.\n\n**Example** `null (#namespaces emptyContext) andalso null (#unparsedEntities emptyContext)`\n\n",
+     "page": "sig/XSD_DATATYPES.md#val-emptycontext"
+    },
+    {
+     "kind": "val",
+     "name": "isKnownType",
+     "spec": "val isKnownType : string -> bool",
+     "doc": "`isKnownType name` is `true` iff `name` is a concrete built-in XSD\nPart 2 datatype.\n\nAccepts all built-in atomic types plus `NMTOKENS`, `IDREFS`, and\n`ENTITIES`, excluding `anySimpleType`, `anyAtomicType`, and\n`untypedAtomic`.\n\n**Example** `isKnownType \"integer\" andalso isKnownType \"NMTOKENS\" andalso not (isKnownType \"anySimpleType\")`\n\n",
+     "page": "sig/XSD_DATATYPES.md#val-isknowntype"
+    },
+    {
+     "kind": "val",
+     "name": "idKindOf",
+     "spec": "val idKindOf : string -> id_kind",
+     "doc": "`idKindOf name` returns `IdType` for `\"ID\"`, `IdRefType` for `\"IDREF\"`,\n`IdRefsType` for `\"IDREFS\"`, and `IdNone` otherwise.\n\n**Example** `idKindOf \"ID\" = IdType andalso idKindOf \"IDREFS\" = IdRefsType andalso idKindOf \"string\" = IdNone`\n\n",
+     "page": "sig/XSD_DATATYPES.md#val-idkindof"
+    },
+    {
+     "kind": "val",
+     "name": "isContextDependent",
+     "spec": "val isContextDependent : string -> bool",
+     "doc": "`isContextDependent name` is `true` for `\"QName\"`, `\"NOTATION\"`,\n`\"ENTITY\"`, and `\"ENTITIES\"`.\n\n**Example** `isContextDependent \"QName\" andalso isContextDependent \"ENTITY\" andalso not (isContextDependent \"integer\")`\n\n",
+     "page": "sig/XSD_DATATYPES.md#val-iscontextdependent"
+    },
+    {
+     "kind": "val",
+     "name": "checkParams",
+     "spec": "val checkParams : {\n  xsd1_0 : bool,\n  typeName : string,\n  params : (string * string) list\n} -> (unit, string) Xsd.result",
+     "doc": "`checkParams {xsd1_0, typeName, params}` validates constraining facet\nparameters for `typeName`.\n\nFollows W3C XML Schema Part 2 and the OASIS RELAX NG XSD Guidelines.\n\n**Example** `case checkParams {xsd1_0 = true, typeName = \"integer\", params = [(\"minInclusive\", \"0\"), (\"maxInclusive\", \"100\")]} of Xsd.Ok () => true | Xsd.Err _ => false`\n\n",
+     "page": "sig/XSD_DATATYPES.md#val-checkparams"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : {\n  xsd1_0 : bool,\n  typeName : string,\n  params : (string * string) list,\n  context : datatype_context\n} -> string -> (unit, string) Xsd.result",
+     "doc": "`validate {xsd1_0, typeName, params, context} lexical` checks whether\n`lexical` is valid for `typeName` restricted by `params` under `context`.\n\n**Example** `case validate {xsd1_0 = true, typeName = \"int\", params = [(\"minInclusive\", \"1\")], context = emptyContext} \"42\" of Xsd.Ok () => true | Xsd.Err _ => false`\n\n",
+     "page": "sig/XSD_DATATYPES.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "valueEqual",
+     "spec": "val valueEqual : {\n  xsd1_0 : bool,\n  typeName : string,\n  context1 : datatype_context,\n  value1 : string,\n  context2 : datatype_context,\n  value2 : string\n} -> bool",
+     "doc": "`valueEqual {xsd1_0, typeName, context1, value1, context2, value2}` tests\nexact W3C XSD Part 2 value-space equality between `value1` and `value2`.\n\n`decimal \"1.0\"` equals `\"01.00\"`, `QName` resolves prefixes via each\ncontext, and `float`/`double` equate `NaN` with `NaN` and `-0.0` with `0.0`.\n\n**Example** `valueEqual {xsd1_0 = true, typeName = \"decimal\", context1 = emptyContext, value1 = \"1.0\", context2 = emptyContext, value2 = \"01.00\"}`\n\n",
+     "page": "sig/XSD_DATATYPES.md#val-valueequal"
+    }
+   ]
   }
  },
  "structures": {
-  "Xsd": "XSD"
+  "Xsd": "XSD",
+  "XsdDatatypes": "XSD_DATATYPES"
  }
 }

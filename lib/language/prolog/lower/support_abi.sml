@@ -154,15 +154,24 @@ struct
   fun fileExists (p : string) : bool =
     OS.FileSys.access (p, []) handle OS.SysErr _ => false
 
+  (* A manifest names each unit by its path from the build tree's root
+     (`bin/rprolog.support.layer/registers/0000-initial.rbu`): that path from
+     the working directory, else the file's name in the layer's directory,
+     else the path joined to the layer's directory, as rscheme's twin does.
+     `OS.Path.joinDirFile` would raise `InvalidArc` on a path with a `/`. *)
   fun resolveUnitPath (dir : string, raw : string) : string =
     if fileExists raw then raw
     else
-      let val rel = OS.Path.joinDirFile {dir = dir, file = raw}
+      let
+        val base = OS.Path.joinDirFile {dir = dir, file = OS.Path.file raw}
       in
-        if fileExists rel then rel
+        if fileExists base then base
         else
-          let val base = OS.Path.joinDirFile {dir = dir, file = OS.Path.file raw}
-          in if fileExists base then base else rel end
+          let
+            val rel = if OS.Path.isAbsolute raw then raw else OS.Path.concat (dir, raw)
+          in
+            if fileExists rel then rel else base
+          end
       end
 
   fun loadDir (dir : string) : layer =

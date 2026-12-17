@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`LZW`](../sig/LZW.md) |
 | Status | required |
-| Members | 4 |
+| Members | 7 |
 | Tests | not listed |
 | Source | [lib/compress/lzw.sml](../../../../lib/compress/lzw.sml) |
 
@@ -26,8 +26,11 @@ What each means is on [`LZW`](../sig/LZW.md); the types are this structure's own
 | --- | --- | --- |
 | type | [`options`](../sig/LZW.md#type-options) | `{earlyChange : bool, maxOutput : int option}` |
 | val | [`compress`](../sig/LZW.md#val-compress) | `{earlyChange : bool} -> Word8Vector.vector -> Word8Vector.vector` |
+| val | [`compressUnix`](../sig/LZW.md#val-compressunix) | `{maxBits : int} -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompress`](../sig/LZW.md#val-decompress) | `options -> Word8Vector.vector -> Word8Vector.vector` |
+| val | [`decompressUnix`](../sig/LZW.md#val-decompressunix) | `{maxOutput : IntInf.int option} -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`defaultOptions`](../sig/LZW.md#val-defaultoptions) | `options` |
+| val | [`isUnixCompress`](../sig/LZW.md#val-isunixcompress) | `Word8Vector.vector -> bool` |
 
 ---
 

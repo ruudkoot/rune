@@ -1,0 +1,1833 @@
+{
+ "signatures": {
+  "ICMP": {
+   "doc": "Echoes of ICMP (RFC 792) and ICMPv6 (RFC 4443): whether a host answers,\nand how long it takes. Windows makes the echo itself (`IcmpSendEcho2`)\nand asks no privilege; Linux makes it with a datagram socket of ICMP\nwhere the group of the process may (the setting net.ipv4.ping\\_group\\_range), and\nwith a raw socket where the process may instead; where it may neither,\nan echo raises `NetError.Error` with `PermissionDenied`.\n\n**See also** `NET_DRIVER`\n\n",
+   "page": "sig/ICMP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "reply",
+     "spec": "type reply = {from : IpAddr.t, rtt : Time.time, hopLimit : int option, sequence : int}",
+     "doc": "An answer: who answered, the round trip, the hop limit of the answer\nwhere it is known, and the echo's sequence number.\n\n",
+     "page": "sig/ICMP.md#type-reply"
+    },
+    {
+     "kind": "val",
+     "name": "echo",
+     "spec": "val echo : {to : IpAddr.t, payload : Word8Vector.vector, deadline : NetDeadline.t} -> reply",
+     "doc": "`echo {to, payload, deadline}` sends one echo request with the payload\nand waits for its answer until the deadline.\n\n**Raises** `NetError.Error` with `TimedOut` where no answer comes,\n`HostUnreachable` or `NetworkUnreachable` where the network says so,\n`PermissionDenied` where the program may make no echo.\n\n",
+     "page": "sig/ICMP.md#val-echo"
+    },
+    {
+     "kind": "val",
+     "name": "ping",
+     "spec": "val ping : IpAddr.t -> Time.time",
+     "doc": "`ping a` is the round trip of one echo of 56 bytes, waiting at most 4\nseconds.\n\n",
+     "page": "sig/ICMP.md#val-ping"
+    },
+    {
+     "kind": "val",
+     "name": "checksum",
+     "spec": "val checksum : Word8Vector.vector -> word",
+     "doc": "`checksum v` is the Internet checksum of `v` (RFC 1071): the ones'\ncomplement of the ones' complement sum of its 16-bit words.\n\n**Example** `checksum (Word8Vector.fromList [0wx08, 0w0, 0w0, 0w0, 0w0, 0w1, 0w0, 0w1]) = 0wxf7fd`\n\n",
+     "page": "sig/ICMP.md#val-checksum"
+    }
+   ]
+  },
+  "NET_BUFFER": {
+   "doc": "Arrays of bytes kept for I/O and used again. The arrays of a pool are\nat least the length the collector never moves (`NetSys.stableBytes`), so\nthat a driver that hands a buffer to the system and returns before the\nsystem is done with it -- a completion of io\\_uring or of Windows' ports,\nlater -- can use them in place; and a pool is where such a driver\nregisters its buffers (docs/plans/lib/net.md, D4 and R6). On the current\nruntime a pool saves the collector the arrays a server would make for\nevery read.\n\n**See also** `NET_DRIVER`\n\n",
+   "page": "sig/NET_BUFFER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "pool",
+     "spec": "type pool",
+     "doc": "A pool of arrays of one length.\n\n",
+     "page": "sig/NET_BUFFER.md#type-pool"
+    },
+    {
+     "kind": "val",
+     "name": "stableSize",
+     "spec": "val stableSize : unit -> int",
+     "doc": "`stableSize ()` is the least length of an array the collector never\nmoves, or 0 where any may move.\n\n",
+     "page": "sig/NET_BUFFER.md#val-stablesize"
+    },
+    {
+     "kind": "val",
+     "name": "pool",
+     "spec": "val pool : {size : int, count : int} -> pool",
+     "doc": "`pool {size, count}` keeps up to `count` arrays of at least `size`\nbytes (and at least `stableSize ()`).\n\n**Raises** `Size` when `size` is negative.\n\n",
+     "page": "sig/NET_BUFFER.md#val-pool"
+    },
+    {
+     "kind": "val",
+     "name": "take",
+     "spec": "val take : pool -> Word8Array.array",
+     "doc": "`take p` is an array of the pool, or a new one where none is left.\n\n",
+     "page": "sig/NET_BUFFER.md#val-take"
+    },
+    {
+     "kind": "val",
+     "name": "give",
+     "spec": "val give : pool * Word8Array.array -> unit",
+     "doc": "`give (p, a)` gives `a` back to be used again; one of another length,\nor one more than `count`, is dropped.\n\n",
+     "page": "sig/NET_BUFFER.md#val-give"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : pool -> int",
+     "doc": "`size p` is the length of the pool's arrays.\n\n",
+     "page": "sig/NET_BUFFER.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "available",
+     "spec": "val available : pool -> int",
+     "doc": "`available p` is how many arrays wait in the pool.\n\n",
+     "page": "sig/NET_BUFFER.md#val-available"
+    }
+   ]
+  },
+  "NET_COMPAT": {
+   "doc": "The Basis's sockets as the library's, and the library's as the Basis's,\nand the listeners a program is given by systemd (sd\\_listen\\_fds(3)). A\nsocket of the Basis is a socket of the system, so these cost nothing;\nthey belong to the driver of the system (`NetDriver.sync`). The family\nand kind of a socket the library gives the Basis are the caller's word.\n\n**See also** `NET_CONN`, `UDP`, `SOCKET`\n\n",
+   "page": "sig/NET_COMPAT.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "fromSocket",
+     "spec": "val fromSocket : ('af, Socket.active Socket.stream) Socket.sock -> NetConn.conn",
+     "doc": "`fromSocket s` is the connection of a socket of the Basis, which it now\nowns: put in non-blocking mode, closed when the connection is.\n\n",
+     "page": "sig/NET_COMPAT.md#val-fromsocket"
+    },
+    {
+     "kind": "val",
+     "name": "toSocket",
+     "spec": "val toSocket : NetConn.conn -> ('af, Socket.active Socket.stream) Socket.sock",
+     "doc": "`toSocket c` is the Basis's socket of `c`, given up: in blocking mode\nagain, and `c` closed without closing it.\n\n",
+     "page": "sig/NET_COMPAT.md#val-tosocket"
+    },
+    {
+     "kind": "val",
+     "name": "listenerFromSocket",
+     "spec": "val listenerFromSocket : ('af, Socket.passive Socket.stream) Socket.sock -> NetConn.listener",
+     "doc": "`listenerFromSocket s` is the listener of a listening socket of the\nBasis.\n\n",
+     "page": "sig/NET_COMPAT.md#val-listenerfromsocket"
+    },
+    {
+     "kind": "val",
+     "name": "udpFromSocket",
+     "spec": "val udpFromSocket : ('af, Socket.dgram) Socket.sock -> Udp.socket",
+     "doc": "`udpFromSocket s` is the datagram socket of one of the Basis.\n\n",
+     "page": "sig/NET_COMPAT.md#val-udpfromsocket"
+    },
+    {
+     "kind": "val",
+     "name": "udpToSocket",
+     "spec": "val udpToSocket : Udp.socket -> ('af, Socket.dgram) Socket.sock",
+     "doc": "`udpToSocket s` is the Basis's socket of `s`, given up.\n\n",
+     "page": "sig/NET_COMPAT.md#val-udptosocket"
+    },
+    {
+     "kind": "val",
+     "name": "activated",
+     "spec": "val activated : unit -> NetConn.listener list",
+     "doc": "`activated ()` is the listeners systemd passed this process (LISTEN\\_PID\nand LISTEN\\_FDS, descriptors from 3 on); \\[\\] where it passed none.\n\n",
+     "page": "sig/NET_COMPAT.md#val-activated"
+    }
+   ]
+  },
+  "NET_CONN": {
+   "doc": "Connections of stream sockets -- TCP's (`Tcp`) and the file system's\n(`UnixSocket`) -- and the listeners that accept them: reading into a slice\nin place, writing some or all of what is given, half-closing, deadlines\nand options.\n\nEach operation waits, if it must, until it is done, its deadline passes\n(`NetDeadline`; `NetError.TimedOut`) or the connection fails, and then\nthe system no longer holds its buffer. A connection keeps its reading\nand its writing apart: one reader and one writer may use it at once;\n`close` ends both. A closed connection raises `NetError.Closed` and never\nreaches a descriptor the system has given to another socket since.\n\n**See also** `TCP`, `UNIX_SOCKET`, `NET_STREAM`, `NET_LOOP`\n\n",
+   "page": "sig/NET_CONN.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "conn",
+     "spec": "type conn",
+     "doc": "A connection.\n\n",
+     "page": "sig/NET_CONN.md#type-conn"
+    },
+    {
+     "kind": "type",
+     "name": "listener",
+     "spec": "type listener",
+     "doc": "A listener: one socket, or several that accept together (`Tcp.listenAny`).\n\n",
+     "page": "sig/NET_CONN.md#type-listener"
+    },
+    {
+     "kind": "val",
+     "name": "accept",
+     "spec": "val accept : listener -> conn",
+     "doc": "`accept l` is the next connection made to `l`, waiting for one.\n\n**Raises** `NetError.Error` with `TooManyOpen` where the program has no\ndescriptor left, and `Closed` once `l` is closed.\n\n",
+     "page": "sig/NET_CONN.md#val-accept"
+    },
+    {
+     "kind": "val",
+     "name": "accept'",
+     "spec": "val accept' : listener * NetDeadline.t -> conn",
+     "doc": "`accept' (l, deadline)` is `accept` that waits no later than `deadline`.\n\n",
+     "page": "sig/NET_CONN.md#val-accept-prime"
+    },
+    {
+     "kind": "val",
+     "name": "listenerAddresses",
+     "spec": "val listenerAddresses : listener -> SockAddr.t list",
+     "doc": "`listenerAddresses l` is the addresses `l` listens on.\n\n",
+     "page": "sig/NET_CONN.md#val-listeneraddresses"
+    },
+    {
+     "kind": "val",
+     "name": "closeListener",
+     "spec": "val closeListener : listener -> unit",
+     "doc": "`closeListener l` closes `l`; again, it does nothing.\n\n",
+     "page": "sig/NET_CONN.md#val-closelistener"
+    },
+    {
+     "kind": "val",
+     "name": "read",
+     "spec": "val read : conn * Word8ArraySlice.slice -> int",
+     "doc": "`read (c, slice)` reads at least one byte into `slice` in place: how\nmany, 0 at the end of the stream (and for an empty slice).\n\n",
+     "page": "sig/NET_CONN.md#val-read"
+    },
+    {
+     "kind": "val",
+     "name": "readVec",
+     "spec": "val readVec : conn * int -> Word8Vector.vector",
+     "doc": "`readVec (c, n)` is at most `n` bytes read; empty at the end.\n\n",
+     "page": "sig/NET_CONN.md#val-readvec"
+    },
+    {
+     "kind": "val",
+     "name": "readExactly",
+     "spec": "val readExactly : conn * Word8ArraySlice.slice -> unit",
+     "doc": "`readExactly (c, slice)` fills all of `slice`.\n\n**Raises** `NetError.Error` with `UnexpectedEnd` where the stream ends\nfirst.\n\n",
+     "page": "sig/NET_CONN.md#val-readexactly"
+    },
+    {
+     "kind": "val",
+     "name": "write",
+     "spec": "val write : conn * Word8VectorSlice.slice -> int",
+     "doc": "`write (c, slice)` writes some of `slice`: how many bytes went.\n\n",
+     "page": "sig/NET_CONN.md#val-write"
+    },
+    {
+     "kind": "val",
+     "name": "writeArr",
+     "spec": "val writeArr : conn * Word8ArraySlice.slice -> int",
+     "doc": "`writeArr (c, slice)` is `write` from an array's slice.\n\n",
+     "page": "sig/NET_CONN.md#val-writearr"
+    },
+    {
+     "kind": "val",
+     "name": "writeAll",
+     "spec": "val writeAll : conn * Word8VectorSlice.slice list -> unit",
+     "doc": "`writeAll (c, slices)` writes all of the slices, in order, gathered\ninto one call of the system where it can.\n\n**Raises** `NetError.Error`, whose `transferred` says how much went.\n\n",
+     "page": "sig/NET_CONN.md#val-writeall"
+    },
+    {
+     "kind": "val",
+     "name": "writeString",
+     "spec": "val writeString : conn * string -> unit",
+     "doc": "`writeString (c, text)` writes all of `text`.\n\n",
+     "page": "sig/NET_CONN.md#val-writestring"
+    },
+    {
+     "kind": "val",
+     "name": "sendFile",
+     "spec": "val sendFile : conn * {file : Posix.FileSys.file_desc, offset : Position.int, length : int} -> int",
+     "doc": "`sendFile (c, {file, offset, length})` sends `length` bytes of `file`\nfrom `offset`: how many went, fewer only at the file's end.\n\nThe system copies them itself where it can (Linux's sendfile); where it\ncannot, they are read and written.\n\n",
+     "page": "sig/NET_CONN.md#val-sendfile"
+    },
+    {
+     "kind": "val",
+     "name": "shutdownWrite",
+     "spec": "val shutdownWrite : conn -> unit",
+     "doc": "`shutdownWrite c` sends the end of the stream; reading goes on.\n\n",
+     "page": "sig/NET_CONN.md#val-shutdownwrite"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : conn -> unit",
+     "doc": "`close c` closes `c`; again, it does nothing.\n\n",
+     "page": "sig/NET_CONN.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "abort",
+     "spec": "val abort : conn -> unit",
+     "doc": "`abort c` resets the connection: no linger, then close.\n\n",
+     "page": "sig/NET_CONN.md#val-abort"
+    },
+    {
+     "kind": "val",
+     "name": "isClosed",
+     "spec": "val isClosed : conn -> bool",
+     "doc": "`isClosed c` is whether `c` has been closed.\n\n",
+     "page": "sig/NET_CONN.md#val-isclosed"
+    },
+    {
+     "kind": "val",
+     "name": "localAddr",
+     "spec": "val localAddr : conn -> SockAddr.t",
+     "doc": "`localAddr c` is the address of this end.\n\n",
+     "page": "sig/NET_CONN.md#val-localaddr"
+    },
+    {
+     "kind": "val",
+     "name": "peerAddr",
+     "spec": "val peerAddr : conn -> SockAddr.t",
+     "doc": "`peerAddr c` is the address of the other end.\n\n",
+     "page": "sig/NET_CONN.md#val-peeraddr"
+    },
+    {
+     "kind": "val",
+     "name": "getReadDeadline",
+     "spec": "val getReadDeadline : conn -> NetDeadline.t",
+     "doc": "`getReadDeadline c` is the current read deadline on `c`.\n\n",
+     "page": "sig/NET_CONN.md#val-getreaddeadline"
+    },
+    {
+     "kind": "val",
+     "name": "getWriteDeadline",
+     "spec": "val getWriteDeadline : conn -> NetDeadline.t",
+     "doc": "`getWriteDeadline c` is the current write deadline on `c`.\n\n",
+     "page": "sig/NET_CONN.md#val-getwritedeadline"
+    },
+    {
+     "kind": "val",
+     "name": "setReadDeadline",
+     "spec": "val setReadDeadline : conn * NetDeadline.t -> unit",
+     "doc": "`setReadDeadline (c, d)` sets the deadline of every read until it is\nset again.\n\n",
+     "page": "sig/NET_CONN.md#val-setreaddeadline"
+    },
+    {
+     "kind": "val",
+     "name": "setWriteDeadline",
+     "spec": "val setWriteDeadline : conn * NetDeadline.t -> unit",
+     "doc": "`setWriteDeadline (c, d)` sets the deadline of every write.\n\n",
+     "page": "sig/NET_CONN.md#val-setwritedeadline"
+    },
+    {
+     "kind": "val",
+     "name": "setDeadline",
+     "spec": "val setDeadline : conn * NetDeadline.t -> unit",
+     "doc": "`setDeadline (c, d)` sets both.\n\n",
+     "page": "sig/NET_CONN.md#val-setdeadline"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : conn * 'a SockOpt.key -> 'a",
+     "doc": "`get (c, k)` is the value of the option `k` on `c`.\n\n",
+     "page": "sig/NET_CONN.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "set",
+     "spec": "val set : conn * 'a SockOpt.key * 'a -> unit",
+     "doc": "`set (c, k, v)` sets it.\n\n",
+     "page": "sig/NET_CONN.md#val-set"
+    },
+    {
+     "kind": "val",
+     "name": "getListener",
+     "spec": "val getListener : listener * 'a SockOpt.key -> 'a",
+     "doc": "`getListener (l, k)` is the value of `k` on the first socket of `l`.\n\n",
+     "page": "sig/NET_CONN.md#val-getlistener"
+    },
+    {
+     "kind": "val",
+     "name": "toStream",
+     "spec": "val toStream : conn -> NetStream.stream",
+     "doc": "`toStream c` is `c` as a stream of bytes.\n\n",
+     "page": "sig/NET_CONN.md#val-tostream"
+    }
+   ]
+  },
+  "NET_DEADLINE": {
+   "doc": "Deadlines: instants on a clock that never goes back, by which an\noperation must be done, or never.\n\nThe clock is the current driver's (`NET_DRIVER`): the system's monotonic\nclock (`Runtime.clock`) for the sockets of the system, a virtual one in a\nsimulated network. A deadline is not a timeout: one set for a connection\nholds for every operation until it is set again, as Go's are, and an\noperation that would wait past it fails with `NetError.TimedOut`.\n\n**See also** `NET_CONN`, `NET_DRIVER`\n\n",
+   "page": "sig/NET_DEADLINE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "A deadline: an instant of the clock, or never.\n\n",
+     "page": "sig/NET_DEADLINE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "never",
+     "spec": "val never : t",
+     "doc": "No deadline at all.\n\n**Example** `expired never = false`\n\n",
+     "page": "sig/NET_DEADLINE.md#val-never"
+    },
+    {
+     "kind": "val",
+     "name": "now",
+     "spec": "val now : unit -> t",
+     "doc": "`now ()` is the present instant: a deadline that has passed.\n\n**Example** `expired (now ()) = true`\n\n",
+     "page": "sig/NET_DEADLINE.md#val-now"
+    },
+    {
+     "kind": "val",
+     "name": "after",
+     "spec": "val after : Time.time -> t",
+     "doc": "`after d` is the instant `d` from now. A negative `d` is now.\n\n**Example** `expired (after (Time.fromSeconds 3600)) = false`\n\n",
+     "page": "sig/NET_DEADLINE.md#val-after"
+    },
+    {
+     "kind": "val",
+     "name": "at",
+     "spec": "val at : Time.time -> t",
+     "doc": "`at i` is the instant `i` of the clock (`clock`).\n\n",
+     "page": "sig/NET_DEADLINE.md#val-at"
+    },
+    {
+     "kind": "val",
+     "name": "instant",
+     "spec": "val instant : t -> Time.time option",
+     "doc": "`instant d` is the instant of `d`, `NONE` for `never`.\n\n",
+     "page": "sig/NET_DEADLINE.md#val-instant"
+    },
+    {
+     "kind": "val",
+     "name": "earlier",
+     "spec": "val earlier : t * t -> t",
+     "doc": "`earlier (a, b)` is whichever comes first.\n\n**Example** `isSome (instant (earlier (never, now ())))`\n\n",
+     "page": "sig/NET_DEADLINE.md#val-earlier"
+    },
+    {
+     "kind": "val",
+     "name": "remaining",
+     "spec": "val remaining : t -> Time.time option",
+     "doc": "`remaining d` is the time left until `d` (zero once it has passed), or\n`NONE` for `never`.\n\n**Example** `remaining never = NONE`\n\n",
+     "page": "sig/NET_DEADLINE.md#val-remaining"
+    },
+    {
+     "kind": "val",
+     "name": "expired",
+     "spec": "val expired : t -> bool",
+     "doc": "`expired d` is whether `d` has passed.\n\n",
+     "page": "sig/NET_DEADLINE.md#val-expired"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : t * t -> order",
+     "doc": "`compare (a, b)` orders deadlines, `never` last.\n\n",
+     "page": "sig/NET_DEADLINE.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "clock",
+     "spec": "val clock : unit -> Time.time",
+     "doc": "`clock ()` is the present instant of the current driver's clock.\n\n",
+     "page": "sig/NET_DEADLINE.md#val-clock"
+    }
+   ]
+  },
+  "NET_DRIVER": {
+   "doc": "How the library waits: the one place that knows whether a wait stops the\nprogram (the driver of the system, `sync`, on the current runtime), a\ngreen thread (a driver of the concurrent runtime, later) or a simulated\nworld (lib/net/sim's). Every operation of lib/net goes through the driver\nof the socket it acts on, which is the driver that was current when the\nsocket was made (docs/plans/lib/net.md, D3, D4 and D13).\n\nA driver is a value: a record of operations. Each operation that may\nwait takes a deadline and waits for no longer; its `try` form never\nwaits and is `NONE` where it would have to. When an operation returns or\nraises, the system no longer holds the buffer it was given, and one that\nraises `TimedOut` moved nothing. Readiness belongs to the driver: a\nprogram never waits for a socket to be readable and then reads, it\nreads. `poller` is the exception, for `NetLoop` and for descriptors the\nlibrary did not make.\n\nThis signature is for those who write drivers; a program uses `Tcp`,\n`Udp`, `UnixSocket`, `NetConn` and `NetLoop`.\n\n**See also** `NET_CONN`, `NET_LOOP`, `NET_DEADLINE`\n\n",
+   "page": "sig/NET_DRIVER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "sock",
+     "spec": "type sock = int",
+     "doc": "A socket, as the driver numbers it.\n\n",
+     "page": "sig/NET_DRIVER.md#type-sock"
+    },
+    {
+     "kind": "datatype",
+     "name": "domain",
+     "spec": "datatype domain = Inet | Inet6 | Local",
+     "doc": "The domain of a socket: IPv4, IPv6, or the names of the file system.\n\n",
+     "page": "sig/NET_DRIVER.md#type-domain"
+    },
+    {
+     "kind": "datatype",
+     "name": "kind",
+     "spec": "datatype kind = Stream | Dgram | Raw",
+     "doc": "The kind of a socket.\n\n",
+     "page": "sig/NET_DRIVER.md#type-kind"
+    },
+    {
+     "kind": "type",
+     "name": "received",
+     "spec": "type received = {source : SockAddr.t, destination : IpAddr.t option, interface : int option,\n                 trafficClass : int option, hopLimit : int option, truncated : bool,\n                 segmentSize : int option}",
+     "doc": "What the system says of a datagram it gave, as the socket was asked\n(`SockOpt.receivePacketInfo` and the others).\n\nThat is its source, the address it was sent to and the interface it came\nin on, its traffic class with the ECN bits, its hop limit, whether it\nwas cut to the buffer, and the size of the segments the system joined\ninto it (GRO).\n\n",
+     "page": "sig/NET_DRIVER.md#type-received"
+    },
+    {
+     "kind": "type",
+     "name": "sending",
+     "spec": "type sending = {destination : SockAddr.t option, source : IpAddr.t option, interface : int option,\n                trafficClass : int option, segmentSize : int option}",
+     "doc": "What a datagram sent says of itself.\n\nThat is its destination (`NONE`: the socket's peer), the source address\nand the interface to send it from, its traffic class, and the size of\nthe segments the system cuts it into (GSO).\n\n",
+     "page": "sig/NET_DRIVER.md#type-sending"
+    },
+    {
+     "kind": "type",
+     "name": "interface",
+     "spec": "type interface = {name : string, index : int, up : bool, running : bool, loopback : bool,\n                  multicast : bool, pointToPoint : bool, broadcast : bool, mtu : int option,\n                  hardware : Word8Vector.vector, addresses : {addr : IpAddr.t, prefixLength : int} list}",
+     "doc": "An interface of the machine, as a driver sees it.\n\n",
+     "page": "sig/NET_DRIVER.md#type-interface"
+    },
+    {
+     "kind": "type",
+     "name": "poller",
+     "spec": "type poller = {update : sock * int * int -> unit,\n               wait : NetDeadline.t * int -> (int * int) list,\n               close : unit -> unit}",
+     "doc": "A set of sockets waited on together.\n\n`update (h, events, token)` watches `h` for the events (`readable`,\n`writable`; 0 forgets it) under a token; `wait (deadline, max)` waits\nuntil one is ready or the deadline passes and gives at most `max` pairs\nof a token and the events seen; `close` frees the set.\n\n",
+     "page": "sig/NET_DRIVER.md#type-poller"
+    },
+    {
+     "kind": "type",
+     "name": "echo",
+     "spec": "type echo = {rtt : Time.time, hopLimit : int option, from : IpAddr.t}",
+     "doc": "An echo of ICMP answered: the round trip, the hop limit of the answer\nwhere it is known, and who answered.\n\n",
+     "page": "sig/NET_DRIVER.md#type-echo"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t =\n  {name : string,\n   now : unit -> Time.time,\n   sleep : NetDeadline.t -> unit,\n   socket : domain * kind * int -> sock,\n   socketPair : unit -> sock * sock,\n   bind : sock * SockAddr.t -> unit,\n   listen : sock * int -> unit,\n   accept : sock * NetDeadline.t -> sock * SockAddr.t,\n   tryAccept : sock -> (sock * SockAddr.t) option,\n   connect : sock * SockAddr.t * NetDeadline.t -> unit,\n   startConnect : sock * SockAddr.t -> bool,\n   finishConnect : sock * SockAddr.t -> unit,\n   recv : sock * Word8ArraySlice.slice * NetDeadline.t -> int,\n   tryRecv : sock * Word8ArraySlice.slice -> int option,\n   send : sock * Word8VectorSlice.slice list * NetDeadline.t -> int,\n   trySend : sock * Word8VectorSlice.slice list -> int option,\n   sendArr : sock * Word8ArraySlice.slice * NetDeadline.t -> int,\n   recvFrom : sock * Word8ArraySlice.slice * NetDeadline.t -> int * SockAddr.t,\n   tryRecvFrom : sock * Word8ArraySlice.slice -> (int * SockAddr.t) option,\n   sendTo : sock * SockAddr.t * Word8VectorSlice.slice * NetDeadline.t -> int,\n   trySendTo : sock * SockAddr.t * Word8VectorSlice.slice -> int option,\n   recvMsg : sock * Word8ArraySlice.slice * NetDeadline.t -> int * received,\n   sendMsg : sock * sending * Word8VectorSlice.slice list * NetDeadline.t -> int,\n   recvBatch : sock * Word8ArraySlice.slice list * NetDeadline.t -> (int * SockAddr.t) list,\n   sendBatch : sock * (SockAddr.t * Word8VectorSlice.slice) list * NetDeadline.t -> int,\n   shutdown : sock * int -> unit,\n   close : sock -> unit,\n   localAddr : sock -> SockAddr.t,\n   peerAddr : sock -> SockAddr.t,\n   getOpt : sock * int -> int,\n   setOpt : sock * int * int -> unit,\n   setOptBytes : sock * int * string -> unit,\n   getOptBytes : sock * int * int -> Word8Vector.vector,\n   poller : unit -> poller,\n   resolve : {host : string, family : int, passive : bool} -> IpAddr.t list,\n   reverse : IpAddr.t -> string list,\n   interfaces : unit -> interface list,\n   interfaceIndex : string -> int option,\n   interfaceName : int -> string option,\n   sendFile : sock * int * Position.int * int * NetDeadline.t -> int,\n   icmpEcho : IpAddr.t * Word8Vector.vector * NetDeadline.t -> echo option}",
+     "doc": "A driver: its operations. They raise `NetError.Error`.\n\n",
+     "page": "sig/NET_DRIVER.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "readable",
+     "spec": "val readable : int",
+     "doc": "A poller's event: something to read, or the end of the stream.\n\n",
+     "page": "sig/NET_DRIVER.md#val-readable"
+    },
+    {
+     "kind": "val",
+     "name": "writable",
+     "spec": "val writable : int",
+     "doc": "A poller's event: room to write.\n\n",
+     "page": "sig/NET_DRIVER.md#val-writable"
+    },
+    {
+     "kind": "val",
+     "name": "hangup",
+     "spec": "val hangup : int",
+     "doc": "A poller's event seen: the other end has gone.\n\n",
+     "page": "sig/NET_DRIVER.md#val-hangup"
+    },
+    {
+     "kind": "val",
+     "name": "failed",
+     "spec": "val failed : int",
+     "doc": "A poller's event seen: an error waits on the socket.\n\n",
+     "page": "sig/NET_DRIVER.md#val-failed"
+    },
+    {
+     "kind": "val",
+     "name": "sync",
+     "spec": "val sync : t",
+     "doc": "The driver of the system's sockets on the current runtime.\n\nIts sockets are in non-blocking mode; each operation is tried and, where\nit would wait, the one socket is waited on (`NetSys.wait`), so that\nwaiting stops the program until the socket is ready or the deadline\npasses (D3). Name lookups block the program and keep no deadline.\n\n",
+     "page": "sig/NET_DRIVER.md#val-sync"
+    },
+    {
+     "kind": "val",
+     "name": "current",
+     "spec": "val current : unit -> t",
+     "doc": "`current ()` is the driver new sockets, loops and lookups are made\nwith: `sync`, unless `using` says otherwise.\n\n",
+     "page": "sig/NET_DRIVER.md#val-current"
+    },
+    {
+     "kind": "val",
+     "name": "using",
+     "spec": "val using : t * (unit -> 'a) -> 'a",
+     "doc": "`using (d, f)` is `f ()` with `d` current, and its clock the deadlines',\nput back when `f` returns or raises.\n\n",
+     "page": "sig/NET_DRIVER.md#val-using"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : string * int * SockAddr.t option -> 'a",
+     "doc": "`fail (operation, r, address)` raises the error of NetSys's negative\nresult `r` as `NetError.Error`.\n\n",
+     "page": "sig/NET_DRIVER.md#val-fail"
+    }
+   ]
+  },
+  "NET_ERROR": {
+   "doc": "What goes wrong on a network, as one exception with a kind that a\nprogram can act on: try the next address where one was refused, take a\nreset as the end of a peer, ask again where a lookup failed for now.\n\n**See also** `NET_CONN`, `NET_LOOP`\n\n",
+   "page": "sig/NET_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "kind",
+     "spec": "datatype kind =\n    Refused\n  | Reset\n  | Aborted\n  | TimedOut\n  | HostUnreachable\n  | NetworkUnreachable\n  | NetworkDown\n  | AddressInUse\n  | AddressNotAvailable\n  | NotConnected\n  | Closed\n  | Cancelled\n  | MessageTooLong\n  | PermissionDenied\n  | TooManyOpen\n  | NoBufferSpace\n  | Unsupported\n  | NameNotFound\n  | NameTemporary\n  | NameFailure\n  | UnexpectedEnd\n  | LimitExceeded\n  | Other of OS.syserror option",
+     "doc": "Why an operation failed.\n\n`TimedOut` is a deadline that passed (`NET_DEADLINE`) or the system's\nown time running out; `Closed` is a socket this program closed;\n`Cancelled` an operation of a loop that was cancelled; `UnexpectedEnd`\nthe end of a stream before the bytes asked for; `LimitExceeded` more\nthan a bounded reader allows. `NameNotFound`, `NameTemporary` and\n`NameFailure` are a resolver's: no such name, try again later, it\nfailed. `Other` keeps the system's error where no kind fits.\n\n",
+     "page": "sig/NET_ERROR.md#type-kind"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = {kind : kind, operation : string, address : SockAddr.t option, transferred : int}",
+     "doc": "A failure: its kind, the operation that failed (\"connect\", \"read\"),\nthe address it was about where there is one, and the bytes it moved.\n\n",
+     "page": "sig/NET_ERROR.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of error",
+     "doc": "What an operation of `lib/net` raises when it fails.\n\n",
+     "page": "sig/NET_ERROR.md#exn-error"
+    },
+    {
+     "kind": "datatype",
+     "name": "outcome",
+     "spec": "datatype 'a outcome = Done of 'a | Failed of error",
+     "doc": "The result an operation of a loop gives its function.\n\n",
+     "page": "sig/NET_ERROR.md#type-outcome"
+    },
+    {
+     "kind": "val",
+     "name": "fromSysError",
+     "spec": "val fromSysError : OS.syserror -> kind",
+     "doc": "`fromSysError e` is the kind of the system's error `e`, by its name.\n\n**Example** `(case OS.syserror \"connrefused\" of SOME e => fromSysError e = Refused | NONE => true) = true`\n\n",
+     "page": "sig/NET_ERROR.md#val-fromsyserror"
+    },
+    {
+     "kind": "val",
+     "name": "isTransient",
+     "spec": "val isTransient : kind -> bool",
+     "doc": "`isTransient k` is whether trying again may succeed: `TimedOut`,\n`NameTemporary`, `NoBufferSpace`, `TooManyOpen`.\n\n**Example** `isTransient Refused = false`\n\n",
+     "page": "sig/NET_ERROR.md#val-istransient"
+    },
+    {
+     "kind": "val",
+     "name": "kindToString",
+     "spec": "val kindToString : kind -> string",
+     "doc": "`kindToString k` is the kind's name, as in \"refused\" or \"timed out\".\n\n**Example** `kindToString TimedOut = \"timed out\"`\n\n",
+     "page": "sig/NET_ERROR.md#val-kindtostring"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : error -> string",
+     "doc": "`toString e` says what failed and why: \"connect 127.0.0.1:80: refused\".\n\n",
+     "page": "sig/NET_ERROR.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "raiseKind",
+     "spec": "val raiseKind : kind * string * SockAddr.t option -> 'a",
+     "doc": "`raiseKind (kind, operation, address)` raises `Error` with nothing moved.\n\n",
+     "page": "sig/NET_ERROR.md#val-raisekind"
+    }
+   ]
+  },
+  "NET_INTERFACE": {
+   "doc": "The interfaces of the machine: their names, indexes, flags, MTUs,\nhardware addresses and addresses with the lengths of their prefixes, as\nthe current driver sees them (getifaddrs; GetAdaptersAddresses on\nWindows, whose names are the ones Windows shows).\n\n**See also** `SOCK_ADDR`, `UDP`\n\n",
+   "page": "sig/NET_INTERFACE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {name : string, index : int, up : bool, running : bool, loopback : bool,\n          multicast : bool, pointToPoint : bool, broadcast : bool, mtu : int option,\n          hardware : MacAddr.t option, addresses : {addr : IpAddr.t, prefixLength : int} list}",
+     "doc": "An interface of the machine.\n\nThat is its name, its index, whether it is up and running, a loopback,\nable to multicast, point-to-point or able to broadcast, its MTU where\nknown, its hardware address, and its addresses with the lengths of their\nprefixes.\n\n",
+     "page": "sig/NET_INTERFACE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "list",
+     "spec": "val list : unit -> t list",
+     "doc": "`list ()` is the machine's interfaces.\n\n**Raises** `NetError.Error` where the system will not say.\n\n",
+     "page": "sig/NET_INTERFACE.md#val-list"
+    },
+    {
+     "kind": "val",
+     "name": "index",
+     "spec": "val index : string -> Word32.word option",
+     "doc": "`index name` is the index of the interface `name`, as a zone of\n`SockAddr.fromStringWith` wants it.\n\n",
+     "page": "sig/NET_INTERFACE.md#val-index"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : int -> string option",
+     "doc": "`name i` is the name of the interface of index `i`.\n\n",
+     "page": "sig/NET_INTERFACE.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "loopback",
+     "spec": "val loopback : unit -> t option",
+     "doc": "`loopback ()` is the first loopback interface, if any.\n\n",
+     "page": "sig/NET_INTERFACE.md#val-loopback"
+    }
+   ]
+  },
+  "NET_LOOP": {
+   "doc": "An event loop: operations begun now whose results come later, to a\nfunction, so that one program serves many sockets at once on a runtime\nthat has one thread of control (docs/plans/lib/net.md, D5).\n\nAn operation of a loop is begun at once and completes in `run`, where its\nfunction is called exactly once with its outcome: `Done` with what it\ngives, or `Failed`; a cancelled one with `Failed {kind = Cancelled, ...}`,\none that passed its socket's deadline with `TimedOut`, one whose socket\nwas closed with `Closed`. Functions are never called inside the call\nthat begins their operation. Operations on one socket in one direction\ncomplete in the order they were begun.\n\nHow the loop waits is its driver's: readiness of the system's sockets\n(epoll, poll, WSAPoll) for the driver of the system, a virtual clock in a\nsimulated network. A function that waits itself -- a call of `NetConn`\nrather than of the loop -- stops the whole loop while it waits. An\nexception a function raises leaves `run`, and the loop may be run again.\n\n**See also** `NET_CONN`, `UDP`, `NET_DRIVER`\n\n",
+   "page": "sig/NET_LOOP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "loop",
+     "spec": "type loop",
+     "doc": "A loop.\n\n",
+     "page": "sig/NET_LOOP.md#type-loop"
+    },
+    {
+     "kind": "type",
+     "name": "ticket",
+     "spec": "type ticket",
+     "doc": "An operation or a timer begun: what `cancel` takes.\n\n",
+     "page": "sig/NET_LOOP.md#type-ticket"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : unit -> loop",
+     "doc": "`create ()` is a loop of the current driver.\n\n",
+     "page": "sig/NET_LOOP.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "run",
+     "spec": "val run : loop -> unit",
+     "doc": "`run l` runs the loop until nothing is left to do -- no operation, no\ntimer, no deferred function -- or until `stop l`.\n\n",
+     "page": "sig/NET_LOOP.md#val-run"
+    },
+    {
+     "kind": "val",
+     "name": "runUntil",
+     "spec": "val runUntil : loop * NetDeadline.t -> unit",
+     "doc": "`runUntil (l, d)` runs the loop until nothing is left to do, `stop l`, or\nthe deadline `d`.\n\n",
+     "page": "sig/NET_LOOP.md#val-rununtil"
+    },
+    {
+     "kind": "val",
+     "name": "runOnce",
+     "spec": "val runOnce : loop * NetDeadline.t -> unit",
+     "doc": "`runOnce (l, d)` is one step of `run`: what is ready is called, the loop\nwaits once, at most until `d`, and what that made ready is called.\n\nIt is for a program or a simulation that runs the loop among other\nthings.\n\n",
+     "page": "sig/NET_LOOP.md#val-runonce"
+    },
+    {
+     "kind": "val",
+     "name": "stop",
+     "spec": "val stop : loop -> unit",
+     "doc": "`stop l` ends `run` once the function running returns.\n\n",
+     "page": "sig/NET_LOOP.md#val-stop"
+    },
+    {
+     "kind": "val",
+     "name": "pending",
+     "spec": "val pending : loop -> int",
+     "doc": "`pending l` is how many operations and timers wait.\n\n",
+     "page": "sig/NET_LOOP.md#val-pending"
+    },
+    {
+     "kind": "val",
+     "name": "defer",
+     "spec": "val defer : loop * (unit -> unit) -> unit",
+     "doc": "`defer (l, f)` calls `f` in `run`, after what is ready now.\n\n",
+     "page": "sig/NET_LOOP.md#val-defer"
+    },
+    {
+     "kind": "val",
+     "name": "after",
+     "spec": "val after : loop * Time.time * (unit -> unit) -> ticket",
+     "doc": "`after (l, d, f)` calls `f` once `d` has passed.\n\n",
+     "page": "sig/NET_LOOP.md#val-after"
+    },
+    {
+     "kind": "val",
+     "name": "every",
+     "spec": "val every : loop * Time.time * (unit -> unit) -> ticket",
+     "doc": "`every (l, d, f)` calls `f` every `d`, until cancelled.\n\n",
+     "page": "sig/NET_LOOP.md#val-every"
+    },
+    {
+     "kind": "val",
+     "name": "cancel",
+     "spec": "val cancel : ticket -> unit",
+     "doc": "`cancel t` cancels the operation or timer `t`: an operation's function\nis called with `Cancelled`, a timer's never. One that has completed is\nleft as it is.\n\n",
+     "page": "sig/NET_LOOP.md#val-cancel"
+    },
+    {
+     "kind": "val",
+     "name": "ticket",
+     "spec": "val ticket : (unit -> unit) -> ticket",
+     "doc": "`ticket onCancel` creates a `ticket` whose `cancel` invokes `onCancel` once, for higher-level protocols built on `NetLoop`.\n\n",
+     "page": "sig/NET_LOOP.md#val-ticket"
+    },
+    {
+     "kind": "val",
+     "name": "accept",
+     "spec": "val accept : loop * NetConn.listener * (NetConn.conn NetError.outcome -> unit) -> ticket",
+     "doc": "`accept (l, listener, k)` gives `k` the next connection made to the\nlistener.\n\n",
+     "page": "sig/NET_LOOP.md#val-accept"
+    },
+    {
+     "kind": "val",
+     "name": "acceptEach",
+     "spec": "val acceptEach : loop * NetConn.listener * (NetConn.conn NetError.outcome -> unit) -> ticket",
+     "doc": "`acceptEach (l, listener, k)` gives `k` every connection made to the\nlistener, until cancelled.\n\nWhere the program has no descriptor left, `k` is told (`TooManyOpen`)\nand the loop waits before it accepts again, from 1 millisecond to 1\nsecond.\n\n",
+     "page": "sig/NET_LOOP.md#val-accepteach"
+    },
+    {
+     "kind": "val",
+     "name": "connect",
+     "spec": "val connect : loop * {remote : SockAddr.t, deadline : NetDeadline.t, settings : SockOpt.setting list}\n              * (NetConn.conn NetError.outcome -> unit) -> ticket",
+     "doc": "`connect (l, {remote, deadline, settings}, k)` gives `k` a connection to\n`remote` of TCP or of the file system.\n\n",
+     "page": "sig/NET_LOOP.md#val-connect"
+    },
+    {
+     "kind": "val",
+     "name": "connectHost",
+     "spec": "val connectHost : loop * {host : string, port : int, resolver : NetResolver.resolver, deadline : NetDeadline.t}\n                  * (NetConn.conn NetError.outcome -> unit) -> ticket",
+     "doc": "`connectHost (l, {host, port, resolver, deadline}, k)` resolves `host`\nand races its addresses (RFC 8305) as `Tcp.connectHost` does.\n\nThe system's resolver answers before the call returns, waiting itself.\n\n",
+     "page": "sig/NET_LOOP.md#val-connecthost"
+    },
+    {
+     "kind": "val",
+     "name": "read",
+     "spec": "val read : loop * NetConn.conn * Word8ArraySlice.slice * (int NetError.outcome -> unit) -> ticket",
+     "doc": "`read (l, c, slice, k)` gives `k` how many bytes were read into `slice`,\n0 at the end of the stream, by the connection's read deadline.\n\n",
+     "page": "sig/NET_LOOP.md#val-read"
+    },
+    {
+     "kind": "val",
+     "name": "write",
+     "spec": "val write : loop * NetConn.conn * Word8VectorSlice.slice list * (unit NetError.outcome -> unit) -> ticket",
+     "doc": "`write (l, c, slices, k)` writes all of the slices, in order, by the\nconnection's write deadline, then calls `k`.\n\n",
+     "page": "sig/NET_LOOP.md#val-write"
+    },
+    {
+     "kind": "val",
+     "name": "recvFrom",
+     "spec": "val recvFrom : loop * Udp.socket * Word8ArraySlice.slice * ((int * SockAddr.t) NetError.outcome -> unit) -> ticket",
+     "doc": "`recvFrom (l, s, slice, k)` gives `k` the next datagram's length and\nsource.\n\n",
+     "page": "sig/NET_LOOP.md#val-recvfrom"
+    },
+    {
+     "kind": "val",
+     "name": "sendTo",
+     "spec": "val sendTo : loop * Udp.socket * SockAddr.t * Word8VectorSlice.slice * (unit NetError.outcome -> unit) -> ticket",
+     "doc": "`sendTo (l, s, addr, slice, k)` sends one datagram, whole.\n\n",
+     "page": "sig/NET_LOOP.md#val-sendto"
+    },
+    {
+     "kind": "val",
+     "name": "watch",
+     "spec": "val watch : loop * OS.IO.iodesc * {read : bool, write : bool} * (unit -> unit) -> ticket",
+     "doc": "`watch (l, d, {read, write}, f)` calls `f` each time the descriptor `d`\nis ready, until cancelled.\n\nThe descriptor is one the library did not make: standard input, a pipe,\na socket of the Basis. Windows watches sockets alone.\n\n**Raises** `NetError.Error` where the driver cannot watch `d`.\n\n",
+     "page": "sig/NET_LOOP.md#val-watch"
+    }
+   ]
+  },
+  "NET_RESOLVER": {
+   "doc": "Names to addresses. A resolver is a value: the system's (getaddrinfo),\none of a table for tests, or one a DNS client makes of its own functions\n(`custom`), so that what connects by name (`Tcp.connectHost`) can be given\nany of them (docs/plans/lib/net.md, D9).\n\nTwo rules hold before any resolver is asked: an address written as text\nis itself, and `localhost`, with any name under `.localhost`, is the\nloopback addresses (RFC 6761, 6.3) and goes to no resolver. Names are\nASCII: an internationalized name is made ASCII first (`toAscii` of the library idna).\n\n**See also** `TCP`, `NET_DRIVER`\n\n",
+   "page": "sig/NET_RESOLVER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "resolver",
+     "spec": "type resolver",
+     "doc": "A resolver.\n\n",
+     "page": "sig/NET_RESOLVER.md#type-resolver"
+    },
+    {
+     "kind": "datatype",
+     "name": "family",
+     "spec": "datatype family = AnyFamily | OnlyV4 | OnlyV6",
+     "doc": "The addresses a lookup asks for.\n\n",
+     "page": "sig/NET_RESOLVER.md#type-family"
+    },
+    {
+     "kind": "type",
+     "name": "query",
+     "spec": "type query = {host : string, family : family, deadline : NetDeadline.t}",
+     "doc": "A lookup: the name, the family, and the deadline a resolver that can\nkeep one keeps.\n\n",
+     "page": "sig/NET_RESOLVER.md#type-query"
+    },
+    {
+     "kind": "val",
+     "name": "system",
+     "spec": "val system : resolver",
+     "doc": "The system's resolver, getaddrinfo (GetAddrInfoW on Windows), through\nthe current driver.\n\nIt gives the addresses of the families the machine has (AI\\_ADDRCONFIG),\nor of every family where that leaves none, in the system's order (RFC\n6724\\). On the current runtime it blocks the program and cannot keep a\ndeadline.\n\n",
+     "page": "sig/NET_RESOLVER.md#val-system"
+    },
+    {
+     "kind": "val",
+     "name": "lookup",
+     "spec": "val lookup : resolver * query -> IpAddr.t list",
+     "doc": "`lookup (r, q)` is the addresses of `#host q`, in the resolver's order,\neach once.\n\n**Raises** `NetError.Error` with `NameNotFound` where there are none,\n`NameTemporary` where the answer may come later, `NameFailure`\notherwise.\n\n**Example** `lookup (system, {host = \"192.0.2.1\", family = AnyFamily, deadline = NetDeadline.never}) = [IpAddr.v4 (0w192, 0w0, 0w2, 0w1)]`\n\n",
+     "page": "sig/NET_RESOLVER.md#val-lookup"
+    },
+    {
+     "kind": "val",
+     "name": "lookupHost",
+     "spec": "val lookupHost : string -> IpAddr.t list",
+     "doc": "`lookupHost name` is `lookup` of the system's resolver for any family,\nwith no deadline.\n\n",
+     "page": "sig/NET_RESOLVER.md#val-lookuphost"
+    },
+    {
+     "kind": "val",
+     "name": "reverse",
+     "spec": "val reverse : resolver * IpAddr.t * NetDeadline.t -> string list",
+     "doc": "`reverse (r, a, deadline)` is the names of `a`; \\[\\] where it has none.\n\n",
+     "page": "sig/NET_RESOLVER.md#val-reverse"
+    },
+    {
+     "kind": "val",
+     "name": "custom",
+     "spec": "val custom : {name : string, lookup : query -> IpAddr.t list,\n              reverse : IpAddr.t * NetDeadline.t -> string list} -> resolver",
+     "doc": "`custom {name, lookup, reverse}` is a resolver of the functions: a DNS\nclient's, a cache's. The two rules above hold before `lookup` is asked.\n\n",
+     "page": "sig/NET_RESOLVER.md#val-custom"
+    },
+    {
+     "kind": "val",
+     "name": "static",
+     "spec": "val static : (string * IpAddr.t list) list -> resolver",
+     "doc": "`static table` answers from the table, names in any case; a name it\ndoes not have is `NameNotFound`.\n\n**Example** `lookup (static [(\"db.test\", [IpAddr.loopbackV4])], {host = \"DB.test\", family = AnyFamily, deadline = NetDeadline.never}) = [IpAddr.loopbackV4]`\n\n",
+     "page": "sig/NET_RESOLVER.md#val-static"
+    },
+    {
+     "kind": "val",
+     "name": "fallback",
+     "spec": "val fallback : resolver * resolver -> resolver",
+     "doc": "`fallback (a, b)` asks `a`, and `b` where `a` has no such name.\n\n",
+     "page": "sig/NET_RESOLVER.md#val-fallback"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : resolver -> string",
+     "doc": "`name r` is the resolver's name: \"system\", \"static\", or a custom one's.\n\n**Example** `name system = \"system\"`\n\n",
+     "page": "sig/NET_RESOLVER.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "isLocalhost",
+     "spec": "val isLocalhost : string -> bool",
+     "doc": "`isLocalhost name` is whether `name` is `localhost` or under\n`.localhost`, in any case, with or without a final dot.\n\n**Example** `isLocalhost \"api.LOCALHOST.\" = true`\n\n",
+     "page": "sig/NET_RESOLVER.md#val-islocalhost"
+    },
+    {
+     "kind": "val",
+     "name": "servicePort",
+     "spec": "val servicePort : string * {udp : bool} -> int option",
+     "doc": "`servicePort (service, {udp})` is the port of a service by name or\nnumber, from the services database.\n\n**Example** `servicePort (\"8080\", {udp = false}) = SOME 8080`\n\n",
+     "page": "sig/NET_RESOLVER.md#val-serviceport"
+    },
+    {
+     "kind": "val",
+     "name": "hostName",
+     "spec": "val hostName : unit -> string",
+     "doc": "`hostName ()` is the name of this machine.\n\n",
+     "page": "sig/NET_RESOLVER.md#val-hostname"
+    }
+   ]
+  },
+  "NET_STREAM": {
+   "doc": "Streams of bytes as values: a connection's two directions behind\nfunctions, so that what reads and writes bytes -- a protocol, a log, a\ncount -- is written once for TCP, a Unix socket, a future TLS session or\na test's script (docs/plans/lib/net.md, D11). A read waits until there is\na byte, the end of the stream (0) or the read deadline; a write moves\nsome of what it is given.\n\n`Reader` reads lines, delimited runs and counts with a limit on what it\nholds, which is how a protocol keeps a peer from making it hold too much.\n`toBinIO` and `toTextIO` make the Basis's streams of a stream.\n\n**See also** `NET_CONN`, `NET_ERROR`\n\n",
+   "page": "sig/NET_STREAM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "stream",
+     "spec": "type stream",
+     "doc": "A stream of bytes, both ways.\n\n",
+     "page": "sig/NET_STREAM.md#type-stream"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : {name : string,\n            read : Word8ArraySlice.slice -> int,\n            write : Word8VectorSlice.slice list -> int,\n            shutdownWrite : unit -> unit,\n            close : unit -> unit,\n            setReadDeadline : NetDeadline.t -> unit,\n            setWriteDeadline : NetDeadline.t -> unit} -> stream",
+     "doc": "`make {name, read, write, shutdownWrite, close, setReadDeadline, setWriteDeadline}` is the stream of the functions.\n\n`read` fills some of a slice (0 at the end), `write` sends some of the\nslices in order.\n\n",
+     "page": "sig/NET_STREAM.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : stream -> string",
+     "doc": "`name s` is the stream's name, for messages.\n\n",
+     "page": "sig/NET_STREAM.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "read",
+     "spec": "val read : stream * Word8ArraySlice.slice -> int",
+     "doc": "`read (s, slice)` reads at least one byte into `slice`, or 0 at the end;\nan empty slice reads nothing.\n\n",
+     "page": "sig/NET_STREAM.md#val-read"
+    },
+    {
+     "kind": "val",
+     "name": "readExactly",
+     "spec": "val readExactly : stream * Word8ArraySlice.slice -> unit",
+     "doc": "`readExactly (s, slice)` fills all of `slice`.\n\n**Raises** `NetError.Error` with `UnexpectedEnd` where the stream ends\nfirst.\n\n",
+     "page": "sig/NET_STREAM.md#val-readexactly"
+    },
+    {
+     "kind": "val",
+     "name": "readAll",
+     "spec": "val readAll : stream -> Word8Vector.vector",
+     "doc": "`readAll s` is everything until the end of the stream.\n\n",
+     "page": "sig/NET_STREAM.md#val-readall"
+    },
+    {
+     "kind": "val",
+     "name": "write",
+     "spec": "val write : stream * Word8VectorSlice.slice list -> int",
+     "doc": "`write (s, slices)` writes some of the slices, in order: how many bytes.\n\n",
+     "page": "sig/NET_STREAM.md#val-write"
+    },
+    {
+     "kind": "val",
+     "name": "writeAll",
+     "spec": "val writeAll : stream * Word8VectorSlice.slice list -> unit",
+     "doc": "`writeAll (s, slices)` writes all of them.\n\n",
+     "page": "sig/NET_STREAM.md#val-writeall"
+    },
+    {
+     "kind": "val",
+     "name": "writeString",
+     "spec": "val writeString : stream * string -> unit",
+     "doc": "`writeString (s, text)` writes all of `text`.\n\n",
+     "page": "sig/NET_STREAM.md#val-writestring"
+    },
+    {
+     "kind": "val",
+     "name": "shutdownWrite",
+     "spec": "val shutdownWrite : stream -> unit",
+     "doc": "`shutdownWrite s` ends what is written; reading goes on.\n\n",
+     "page": "sig/NET_STREAM.md#val-shutdownwrite"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : stream -> unit",
+     "doc": "`close s` closes both ways.\n\n",
+     "page": "sig/NET_STREAM.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "setReadDeadline",
+     "spec": "val setReadDeadline : stream * NetDeadline.t -> unit",
+     "doc": "`setReadDeadline (s, d)` sets the deadline of the reads.\n\n",
+     "page": "sig/NET_STREAM.md#val-setreaddeadline"
+    },
+    {
+     "kind": "val",
+     "name": "setWriteDeadline",
+     "spec": "val setWriteDeadline : stream * NetDeadline.t -> unit",
+     "doc": "`setWriteDeadline (s, d)` sets the deadline of the writes.\n\n",
+     "page": "sig/NET_STREAM.md#val-setwritedeadline"
+    },
+    {
+     "kind": "val",
+     "name": "limit",
+     "spec": "val limit : stream * Position.int -> stream",
+     "doc": "`limit (s, n)` is `s` read for at most `n` more bytes, then ended: a\nbody of a known length. Writes go to `s`.\n\n",
+     "page": "sig/NET_STREAM.md#val-limit"
+    },
+    {
+     "kind": "val",
+     "name": "copy",
+     "spec": "val copy : stream * stream -> Position.int",
+     "doc": "`copy (from, to)` copies what `from` gives until its end: how many\nbytes.\n\n",
+     "page": "sig/NET_STREAM.md#val-copy"
+    },
+    {
+     "kind": "val",
+     "name": "scripted",
+     "spec": "val scripted : Word8Vector.vector list -> stream * (unit -> Word8Vector.vector)",
+     "doc": "`scripted pieces` is a stream whose reads give the pieces, then the end,\nand the function that gives what was written to it: a peer for a test.\n\nA read gives at most one piece.\n\n**Example** `let val (s, written) = scripted [Byte.stringToBytes \"hi\"] in writeString (s, \"yo\"); Byte.bytesToString (readAll s) = \"hi\" andalso Byte.bytesToString (written ()) = \"yo\" end = true`\n\n",
+     "page": "sig/NET_STREAM.md#val-scripted"
+    },
+    {
+     "kind": "structure",
+     "name": "Reader",
+     "spec": "structure Reader : sig ... end",
+     "doc": "Reading with a buffer that holds what came beyond what was asked for.\n\n",
+     "page": "sig/NET_STREAM.md#str-reader"
+    },
+    {
+     "kind": "type",
+     "name": "Reader.reader",
+     "spec": "type reader",
+     "doc": "A reader of a stream.\n\n",
+     "page": "sig/NET_STREAM.md#type-reader.reader"
+    },
+    {
+     "kind": "val",
+     "name": "Reader.new",
+     "spec": "val new : stream * int -> reader",
+     "doc": "`new (s, size)` is a reader of `s` that reads `size` bytes at a time.\n\n",
+     "page": "sig/NET_STREAM.md#val-reader.new"
+    },
+    {
+     "kind": "val",
+     "name": "Reader.read",
+     "spec": "val read : reader * Word8ArraySlice.slice -> int",
+     "doc": "`read (r, slice)` reads as `NetStream.read` does, what is held first.\n\n",
+     "page": "sig/NET_STREAM.md#val-reader.read"
+    },
+    {
+     "kind": "val",
+     "name": "Reader.line",
+     "spec": "val line : reader * int -> string option",
+     "doc": "`line (r, max)` is the next line, without its LF or CRLF, or `NONE` at\nthe end; the last line need not end with LF.\n\n**Raises** `NetError.Error` with `LimitExceeded` where no LF comes in\n`max` bytes.\n\n**Example** `let val (s, _) = scripted [Byte.stringToBytes \"a\\r\\nb\"] val r = new (s, 8) in line (r, 80) = SOME \"a\" andalso line (r, 80) = SOME \"b\" andalso line (r, 80) = NONE end = true`\n\n",
+     "page": "sig/NET_STREAM.md#val-reader.line"
+    },
+    {
+     "kind": "val",
+     "name": "Reader.until",
+     "spec": "val until : reader * Word8Vector.vector * int -> Word8Vector.vector option",
+     "doc": "`until (r, delimiter, max)` is what comes before the next `delimiter`,\nwhich is read and dropped, or `NONE` at the end.\n\n**Raises** `NetError.Error` with `LimitExceeded` where it does not come\nin `max` bytes, and `UnexpectedEnd` where the stream ends after some\nbytes and before it.\n\n",
+     "page": "sig/NET_STREAM.md#val-reader.until"
+    },
+    {
+     "kind": "val",
+     "name": "Reader.exactly",
+     "spec": "val exactly : reader * int -> Word8Vector.vector",
+     "doc": "`exactly (r, n)` is the next `n` bytes.\n\n**Raises** `NetError.Error` with `UnexpectedEnd` where the stream ends\nfirst.\n\n",
+     "page": "sig/NET_STREAM.md#val-reader.exactly"
+    },
+    {
+     "kind": "val",
+     "name": "Reader.peek",
+     "spec": "val peek : reader * int -> Word8Vector.vector",
+     "doc": "`peek (r, n)` is up to `n` bytes that come next, read but not taken:\nfewer only at the end.\n\n",
+     "page": "sig/NET_STREAM.md#val-reader.peek"
+    },
+    {
+     "kind": "val",
+     "name": "Reader.buffered",
+     "spec": "val buffered : reader -> int",
+     "doc": "`buffered r` is how many bytes the reader holds.\n\n",
+     "page": "sig/NET_STREAM.md#val-reader.buffered"
+    },
+    {
+     "kind": "val",
+     "name": "Reader.rest",
+     "spec": "val rest : reader -> stream",
+     "doc": "`rest r` is the rest of the stream, the bytes held first.\n\n",
+     "page": "sig/NET_STREAM.md#val-reader.rest"
+    },
+    {
+     "kind": "structure",
+     "name": "Writer",
+     "spec": "structure Writer : sig ... end",
+     "doc": "Writing with a buffer, sent when full or flushed.\n\n",
+     "page": "sig/NET_STREAM.md#str-writer"
+    },
+    {
+     "kind": "type",
+     "name": "Writer.writer",
+     "spec": "type writer",
+     "doc": "A writer to a stream.\n\n",
+     "page": "sig/NET_STREAM.md#type-writer.writer"
+    },
+    {
+     "kind": "val",
+     "name": "Writer.new",
+     "spec": "val new : stream * int -> writer",
+     "doc": "`new (s, size)` buffers up to `size` bytes for `s`.\n\n",
+     "page": "sig/NET_STREAM.md#val-writer.new"
+    },
+    {
+     "kind": "val",
+     "name": "Writer.write",
+     "spec": "val write : writer * Word8VectorSlice.slice -> unit",
+     "doc": "`write (w, slice)` adds `slice` to what is sent.\n\n",
+     "page": "sig/NET_STREAM.md#val-writer.write"
+    },
+    {
+     "kind": "val",
+     "name": "Writer.writeString",
+     "spec": "val writeString : writer * string -> unit",
+     "doc": "`writeString (w, text)` adds `text`.\n\n",
+     "page": "sig/NET_STREAM.md#val-writer.writestring"
+    },
+    {
+     "kind": "val",
+     "name": "Writer.flush",
+     "spec": "val flush : writer -> unit",
+     "doc": "`flush w` sends what is buffered.\n\n",
+     "page": "sig/NET_STREAM.md#val-writer.flush"
+    },
+    {
+     "kind": "val",
+     "name": "Writer.buffered",
+     "spec": "val buffered : writer -> int",
+     "doc": "`buffered w` is how many bytes wait to be sent.\n\n",
+     "page": "sig/NET_STREAM.md#val-writer.buffered"
+    },
+    {
+     "kind": "val",
+     "name": "toBinIO",
+     "spec": "val toBinIO : stream -> BinIO.instream * BinIO.outstream",
+     "doc": "`toBinIO s` is a stream of `BinIO` for each direction of `s`.\n\nClosing the output ends what is written, closing the input closes `s`. A\nfailure arrives as `IO.Io` with `NetError.Error` as its cause.\n\n",
+     "page": "sig/NET_STREAM.md#val-tobinio"
+    },
+    {
+     "kind": "val",
+     "name": "toTextIO",
+     "spec": "val toTextIO : stream -> TextIO.instream * TextIO.outstream",
+     "doc": "`toTextIO s` is the same for `TextIO`: bytes as characters, with no\ntranslation of lines.\n\n",
+     "page": "sig/NET_STREAM.md#val-totextio"
+    }
+   ]
+  },
+  "SOCK_OPT": {
+   "doc": "The options of sockets as typed keys: `NetConn.get (c, SockOpt.noDelay)`\nis a `bool`, and a setting is a key with its value, given to a socket as\nit is made (`Tcp.connect'`) or set later (`NetConn.set`). A system that\nhas no such option raises `NetError.Error` with `Unsupported`.\n\n**See also** `NET_CONN`, `TCP`, `UDP`\n\n",
+   "page": "sig/SOCK_OPT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "key",
+     "spec": "type 'a key",
+     "doc": "An option whose value is an `'a`.\n\n",
+     "page": "sig/SOCK_OPT.md#type-key"
+    },
+    {
+     "kind": "type",
+     "name": "setting",
+     "spec": "type setting",
+     "doc": "An option with its value.\n\n",
+     "page": "sig/SOCK_OPT.md#type-setting"
+    },
+    {
+     "kind": "val",
+     "name": "set",
+     "spec": "val set : 'a key * 'a -> setting",
+     "doc": "`set (k, v)` is the setting of `k` to `v`.\n\n",
+     "page": "sig/SOCK_OPT.md#val-set"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : 'a key -> string",
+     "doc": "`name k` is the option's name, for messages.\n\n**Example** `name noDelay = \"noDelay\"`\n\n",
+     "page": "sig/SOCK_OPT.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "read",
+     "spec": "val read : 'a key * NetDriver.t * NetDriver.sock -> 'a",
+     "doc": "`read (k, d, h)` is the value of `k` on the socket `h` of the driver\n`d`: the way the library reads an option, for drivers and their tests.\n\n",
+     "page": "sig/SOCK_OPT.md#val-read"
+    },
+    {
+     "kind": "val",
+     "name": "apply",
+     "spec": "val apply : setting * NetDriver.t * NetDriver.sock -> unit",
+     "doc": "`apply (s, d, h)` sets `s` on the socket `h` of the driver `d`.\n\n",
+     "page": "sig/SOCK_OPT.md#val-apply"
+    },
+    {
+     "kind": "val",
+     "name": "reuseAddress",
+     "spec": "val reuseAddress : bool key",
+     "doc": "Bind an address that a closed connection still holds, as POSIX means\nit (SO\\_REUSEADDR; Windows' sockets do so already).\n\n",
+     "page": "sig/SOCK_OPT.md#val-reuseaddress"
+    },
+    {
+     "kind": "val",
+     "name": "reusePort",
+     "spec": "val reusePort : bool key",
+     "doc": "Several sockets bind one address and share what comes (Linux's\nSO\\_REUSEPORT).\n\n",
+     "page": "sig/SOCK_OPT.md#val-reuseport"
+    },
+    {
+     "kind": "val",
+     "name": "exclusiveAddress",
+     "spec": "val exclusiveAddress : bool key",
+     "doc": "No other socket may bind the address (Windows' SO\\_EXCLUSIVEADDRUSE).\n\n",
+     "page": "sig/SOCK_OPT.md#val-exclusiveaddress"
+    },
+    {
+     "kind": "val",
+     "name": "keepAlive",
+     "spec": "val keepAlive : bool key",
+     "doc": "Probe a connection that is idle.\n\n",
+     "page": "sig/SOCK_OPT.md#val-keepalive"
+    },
+    {
+     "kind": "val",
+     "name": "keepAliveIdle",
+     "spec": "val keepAliveIdle : Time.time key",
+     "doc": "How long a connection is idle before the first probe.\n\n",
+     "page": "sig/SOCK_OPT.md#val-keepaliveidle"
+    },
+    {
+     "kind": "val",
+     "name": "keepAliveInterval",
+     "spec": "val keepAliveInterval : Time.time key",
+     "doc": "The time between probes.\n\n",
+     "page": "sig/SOCK_OPT.md#val-keepaliveinterval"
+    },
+    {
+     "kind": "val",
+     "name": "keepAliveCount",
+     "spec": "val keepAliveCount : int key",
+     "doc": "The probes unanswered before the connection is dropped.\n\n",
+     "page": "sig/SOCK_OPT.md#val-keepalivecount"
+    },
+    {
+     "kind": "val",
+     "name": "sendBuffer",
+     "spec": "val sendBuffer : int key",
+     "doc": "The bytes the system buffers for sending.\n\n",
+     "page": "sig/SOCK_OPT.md#val-sendbuffer"
+    },
+    {
+     "kind": "val",
+     "name": "receiveBuffer",
+     "spec": "val receiveBuffer : int key",
+     "doc": "The bytes the system buffers for receiving.\n\n",
+     "page": "sig/SOCK_OPT.md#val-receivebuffer"
+    },
+    {
+     "kind": "val",
+     "name": "linger",
+     "spec": "val linger : Time.time option key",
+     "doc": "How long a close waits for what is not yet sent (`NONE`: it does not\nwait).\n\n",
+     "page": "sig/SOCK_OPT.md#val-linger"
+    },
+    {
+     "kind": "val",
+     "name": "broadcast",
+     "spec": "val broadcast : bool key",
+     "doc": "Send datagrams to a broadcast address.\n\n",
+     "page": "sig/SOCK_OPT.md#val-broadcast"
+    },
+    {
+     "kind": "val",
+     "name": "bindDevice",
+     "spec": "val bindDevice : string key",
+     "doc": "Send only from this device (Linux).\n\n",
+     "page": "sig/SOCK_OPT.md#val-binddevice"
+    },
+    {
+     "kind": "val",
+     "name": "noDelay",
+     "spec": "val noDelay : bool key",
+     "doc": "Send small writes at once (TCP\\_NODELAY).\n\n",
+     "page": "sig/SOCK_OPT.md#val-nodelay"
+    },
+    {
+     "kind": "val",
+     "name": "userTimeout",
+     "spec": "val userTimeout : Time.time key",
+     "doc": "How long sent data may go unacknowledged before the connection is\ndropped.\n\n",
+     "page": "sig/SOCK_OPT.md#val-usertimeout"
+    },
+    {
+     "kind": "val",
+     "name": "notSentLowWater",
+     "spec": "val notSentLowWater : int key",
+     "doc": "The bytes not yet sent below which the socket counts as writable\n(Linux).\n\n",
+     "page": "sig/SOCK_OPT.md#val-notsentlowwater"
+    },
+    {
+     "kind": "val",
+     "name": "cork",
+     "spec": "val cork : bool key",
+     "doc": "Hold back partial segments until this is off again (TCP\\_CORK).\n\n",
+     "page": "sig/SOCK_OPT.md#val-cork"
+    },
+    {
+     "kind": "val",
+     "name": "fastOpen",
+     "spec": "val fastOpen : int key",
+     "doc": "The connections a listener queues that bring data with their SYN (TCP\nFast Open, RFC 7413).\n\n",
+     "page": "sig/SOCK_OPT.md#val-fastopen"
+    },
+    {
+     "kind": "val",
+     "name": "v6Only",
+     "spec": "val v6Only : bool key",
+     "doc": "An IPv6 socket that does not take IPv4.\n\n",
+     "page": "sig/SOCK_OPT.md#val-v6only"
+    },
+    {
+     "kind": "val",
+     "name": "ttl",
+     "spec": "val ttl : int key",
+     "doc": "The hop limit of what is sent.\n\n",
+     "page": "sig/SOCK_OPT.md#val-ttl"
+    },
+    {
+     "kind": "val",
+     "name": "trafficClass",
+     "spec": "val trafficClass : int key",
+     "doc": "The traffic class of what is sent, with its ECN bits.\n\n",
+     "page": "sig/SOCK_OPT.md#val-trafficclass"
+    },
+    {
+     "kind": "val",
+     "name": "dontFragment",
+     "spec": "val dontFragment : bool key",
+     "doc": "Datagrams may not be fragmented.\n\n",
+     "page": "sig/SOCK_OPT.md#val-dontfragment"
+    },
+    {
+     "kind": "val",
+     "name": "pathMtu",
+     "spec": "val pathMtu : int key",
+     "doc": "The MTU of a connected socket's path (read only: setting it raises\n`Unsupported`).\n\n",
+     "page": "sig/SOCK_OPT.md#val-pathmtu"
+    },
+    {
+     "kind": "val",
+     "name": "multicastTtl",
+     "spec": "val multicastTtl : int key",
+     "doc": "The hop limit of multicast datagrams sent.\n\n",
+     "page": "sig/SOCK_OPT.md#val-multicastttl"
+    },
+    {
+     "kind": "val",
+     "name": "multicastLoop",
+     "spec": "val multicastLoop : bool key",
+     "doc": "Hear one's own multicast datagrams.\n\n",
+     "page": "sig/SOCK_OPT.md#val-multicastloop"
+    },
+    {
+     "kind": "val",
+     "name": "multicastInterface",
+     "spec": "val multicastInterface : int key",
+     "doc": "The interface multicast datagrams go out on, by index.\n\n",
+     "page": "sig/SOCK_OPT.md#val-multicastinterface"
+    },
+    {
+     "kind": "val",
+     "name": "receivePacketInfo",
+     "spec": "val receivePacketInfo : bool key",
+     "doc": "Say, of each datagram, where it was sent and the interface it came in\non (`Udp.recvMsg`).\n\n",
+     "page": "sig/SOCK_OPT.md#val-receivepacketinfo"
+    },
+    {
+     "kind": "val",
+     "name": "receiveTrafficClass",
+     "spec": "val receiveTrafficClass : bool key",
+     "doc": "Say each datagram's traffic class.\n\n",
+     "page": "sig/SOCK_OPT.md#val-receivetrafficclass"
+    },
+    {
+     "kind": "val",
+     "name": "receiveHopLimit",
+     "spec": "val receiveHopLimit : bool key",
+     "doc": "Say each datagram's hop limit.\n\n",
+     "page": "sig/SOCK_OPT.md#val-receivehoplimit"
+    },
+    {
+     "kind": "val",
+     "name": "udpSegment",
+     "spec": "val udpSegment : int key",
+     "doc": "The segments a datagram sent is cut into by the system (GSO, Linux).\n\n",
+     "page": "sig/SOCK_OPT.md#val-udpsegment"
+    },
+    {
+     "kind": "val",
+     "name": "udpGro",
+     "spec": "val udpGro : bool key",
+     "doc": "Let the system join datagrams that come together (GRO, Linux).\n\n",
+     "page": "sig/SOCK_OPT.md#val-udpgro"
+    },
+    {
+     "kind": "val",
+     "name": "pendingError",
+     "spec": "val pendingError : NetError.kind option key",
+     "doc": "The error waiting on the socket, read and cleared (read only).\n\n",
+     "page": "sig/SOCK_OPT.md#val-pendingerror"
+    }
+   ]
+  },
+  "TCP": {
+   "doc": "TCP: connections to an address or to a host by name, and listeners.\n\n`connectHost` resolves the name and races the families as Happy Eyeballs\nv2 (RFC 8305) says: an attempt to the first address, another to the next\naddress of the other family when the first has not answered within the\nattempt delay or has failed, and so on; the first connection made wins\nand the others are closed. A listener on `::` takes IPv4 as well\n(`IPV6_V6ONLY` off on every system), and reuses an address as POSIX does.\n\n**See also** `NET_CONN`, `NET_RESOLVER`, `SOCK_OPT`\n\n",
+   "page": "sig/TCP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "conn",
+     "spec": "type conn = NetConn.conn",
+     "doc": "A connection of TCP.\n\n",
+     "page": "sig/TCP.md#type-conn"
+    },
+    {
+     "kind": "type",
+     "name": "listener",
+     "spec": "type listener = NetConn.listener",
+     "doc": "A listener of TCP.\n\n",
+     "page": "sig/TCP.md#type-listener"
+    },
+    {
+     "kind": "val",
+     "name": "connect",
+     "spec": "val connect : SockAddr.t -> conn",
+     "doc": "`connect addr` is a connection to `addr`, waiting as long as the system\ndoes.\n\n",
+     "page": "sig/TCP.md#val-connect"
+    },
+    {
+     "kind": "val",
+     "name": "connect'",
+     "spec": "val connect' : {remote : SockAddr.t, source : SockAddr.t option, deadline : NetDeadline.t,\n                settings : SockOpt.setting list} -> conn",
+     "doc": "`connect' {remote, source, deadline, settings}` connects from `source`\nwhere given, with the settings applied before, by the deadline.\n\n**Raises** `NetError.Error` with `Refused`, `TimedOut`, ...\n\n",
+     "page": "sig/TCP.md#val-connect-prime"
+    },
+    {
+     "kind": "val",
+     "name": "connectHost",
+     "spec": "val connectHost : string * int -> conn",
+     "doc": "`connectHost (host, port)` connects to `host` by the system's resolver,\nracing its addresses (RFC 8305), with no deadline.\n\n",
+     "page": "sig/TCP.md#val-connecthost"
+    },
+    {
+     "kind": "val",
+     "name": "connectHost'",
+     "spec": "val connectHost' : {host : string, port : int, resolver : NetResolver.resolver,\n                    family : NetResolver.family, deadline : NetDeadline.t,\n                    attemptDelay : Time.time, settings : SockOpt.setting list} -> conn",
+     "doc": "`connectHost' {host, port, resolver, family, deadline, attemptDelay, settings}` is `connectHost` with each part given.\n\n`attemptDelay` is kept within 100 milliseconds and 2 seconds.\n\n**Raises** `NetError.Error`: the resolver's, `TimedOut` at the deadline,\nor the last attempt's failure.\n\n",
+     "page": "sig/TCP.md#val-connecthost-prime"
+    },
+    {
+     "kind": "val",
+     "name": "defaultAttemptDelay",
+     "spec": "val defaultAttemptDelay : Time.time",
+     "doc": "The attempt delay RFC 8305 recommends, 250 milliseconds.\n\n**Example** `defaultAttemptDelay = Time.fromMilliseconds 250`\n\n",
+     "page": "sig/TCP.md#val-defaultattemptdelay"
+    },
+    {
+     "kind": "val",
+     "name": "listen",
+     "spec": "val listen : SockAddr.t -> listener",
+     "doc": "`listen addr` listens on `addr`, a port of 0 being one the system\npicks: a backlog of 1024, the address reusable as POSIX means it.\n\n",
+     "page": "sig/TCP.md#val-listen"
+    },
+    {
+     "kind": "val",
+     "name": "listen'",
+     "spec": "val listen' : {addr : SockAddr.t, backlog : int, settings : SockOpt.setting list} -> listener",
+     "doc": "`listen' {addr, backlog, settings}` is `listen` with each part given.\n\n",
+     "page": "sig/TCP.md#val-listen-prime"
+    },
+    {
+     "kind": "val",
+     "name": "listenAny",
+     "spec": "val listenAny : int -> listener",
+     "doc": "`listenAny port` listens on every address of the machine.\n\nThat is one socket for both versions, or one for each where the system\nwill not have one for both, or IPv4 alone where it has no IPv6.\n\n",
+     "page": "sig/TCP.md#val-listenany"
+    },
+    {
+     "kind": "val",
+     "name": "info",
+     "spec": "val info : conn -> {rtt : Time.time, rttVariance : Time.time, congestionWindow : int,\n                    segmentSize : int, retransmits : int} option",
+     "doc": "`info c` is what the system says of the connection, `NONE` where it\nsays nothing.\n\nThat is the round trip and its variance, the congestion window and the\nsegment's size in bytes, and the segments sent again.\n\n",
+     "page": "sig/TCP.md#val-info"
+    }
+   ]
+  },
+  "UDP": {
+   "doc": "UDP: datagrams to and from addresses, each whole or not at all; what\nthe system can say of each (where it was sent, on which interface, with\nwhich traffic class and hop limit, whether it was cut); batches of them\nin one call where the system can; and multicast groups, any source or one\n(RFC 3678).\n\n**See also** `SOCK_OPT`, `NET_LOOP`\n\n",
+   "page": "sig/UDP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "socket",
+     "spec": "type socket",
+     "doc": "A datagram socket.\n\n",
+     "page": "sig/UDP.md#type-socket"
+    },
+    {
+     "kind": "type",
+     "name": "received",
+     "spec": "type received = NetDriver.received",
+     "doc": "What the system says of a datagram received.\n\n",
+     "page": "sig/UDP.md#type-received"
+    },
+    {
+     "kind": "type",
+     "name": "sending",
+     "spec": "type sending = NetDriver.sending",
+     "doc": "What a datagram sent says.\n\n",
+     "page": "sig/UDP.md#type-sending"
+    },
+    {
+     "kind": "val",
+     "name": "bind",
+     "spec": "val bind : SockAddr.t -> socket",
+     "doc": "`bind addr` is a socket bound to `addr`; a port of 0 is one the system\npicks.\n\n",
+     "page": "sig/UDP.md#val-bind"
+    },
+    {
+     "kind": "val",
+     "name": "bind'",
+     "spec": "val bind' : {addr : SockAddr.t, settings : SockOpt.setting list} -> socket",
+     "doc": "`bind' {addr, settings}` is `bind` with the settings applied first.\n\n",
+     "page": "sig/UDP.md#val-bind-prime"
+    },
+    {
+     "kind": "val",
+     "name": "unbound",
+     "spec": "val unbound : IpAddr.version -> socket",
+     "doc": "`unbound v` is a socket of the version `v` that the system binds when\nit first sends.\n\n",
+     "page": "sig/UDP.md#val-unbound"
+    },
+    {
+     "kind": "val",
+     "name": "connect",
+     "spec": "val connect : socket * SockAddr.t -> unit",
+     "doc": "`connect (s, addr)` makes `addr` the socket's peer: it sends there\n(`send`) and hears no other.\n\n",
+     "page": "sig/UDP.md#val-connect"
+    },
+    {
+     "kind": "val",
+     "name": "sendTo",
+     "spec": "val sendTo : socket * SockAddr.t * Word8VectorSlice.slice -> unit",
+     "doc": "`sendTo (s, addr, slice)` sends one datagram, whole.\n\n**Raises** `NetError.Error` with `MessageTooLong` where it does not fit.\n\n",
+     "page": "sig/UDP.md#val-sendto"
+    },
+    {
+     "kind": "val",
+     "name": "send",
+     "spec": "val send : socket * Word8VectorSlice.slice -> unit",
+     "doc": "`send (s, slice)` sends one datagram to the peer.\n\n",
+     "page": "sig/UDP.md#val-send"
+    },
+    {
+     "kind": "val",
+     "name": "recvFrom",
+     "spec": "val recvFrom : socket * Word8ArraySlice.slice -> int * SockAddr.t",
+     "doc": "`recvFrom (s, slice)` is the next datagram's length and source, waiting\nfor one; what does not fit the slice is lost (`recvMsg` says so).\n\n",
+     "page": "sig/UDP.md#val-recvfrom"
+    },
+    {
+     "kind": "val",
+     "name": "recv",
+     "spec": "val recv : socket * Word8ArraySlice.slice -> int",
+     "doc": "`recv (s, slice)` is the next datagram's length.\n\n",
+     "page": "sig/UDP.md#val-recv"
+    },
+    {
+     "kind": "val",
+     "name": "recvMsg",
+     "spec": "val recvMsg : socket * Word8ArraySlice.slice -> int * received",
+     "doc": "`recvMsg (s, slice)` is `recvFrom` with what the system says of the\ndatagram, as the socket was asked (`SockOpt.receivePacketInfo`, ...).\n\n",
+     "page": "sig/UDP.md#val-recvmsg"
+    },
+    {
+     "kind": "val",
+     "name": "sendMsg",
+     "spec": "val sendMsg : socket * sending * Word8VectorSlice.slice list -> unit",
+     "doc": "`sendMsg (s, sending, slices)` sends the slices as one datagram, from\nthe source and interface given.\n\n",
+     "page": "sig/UDP.md#val-sendmsg"
+    },
+    {
+     "kind": "val",
+     "name": "recvBatch",
+     "spec": "val recvBatch : socket * Word8ArraySlice.slice list -> (int * SockAddr.t) list",
+     "doc": "`recvBatch (s, slices)` receives up to one datagram into each slice,\nwaiting for the first: what came, in order.\n\nSlices of one array are received in one call where the system can.\n\n",
+     "page": "sig/UDP.md#val-recvbatch"
+    },
+    {
+     "kind": "val",
+     "name": "sendBatch",
+     "spec": "val sendBatch : socket * (SockAddr.t * Word8VectorSlice.slice) list -> int",
+     "doc": "`sendBatch (s, datagrams)` sends each slice to its address, in one call\nwhere the system can: how many went.\n\n",
+     "page": "sig/UDP.md#val-sendbatch"
+    },
+    {
+     "kind": "val",
+     "name": "join",
+     "spec": "val join : socket * {group : IpAddr.t, interface : int option, source : IpAddr.t option} -> unit",
+     "doc": "`join (s, {group, interface, source})` joins a multicast group on an\ninterface (`NONE`: the system's choice), for every source or only\n`source`.\n\n",
+     "page": "sig/UDP.md#val-join"
+    },
+    {
+     "kind": "val",
+     "name": "leave",
+     "spec": "val leave : socket * {group : IpAddr.t, interface : int option, source : IpAddr.t option} -> unit",
+     "doc": "`leave (s, membership)` leaves it.\n\n",
+     "page": "sig/UDP.md#val-leave"
+    },
+    {
+     "kind": "val",
+     "name": "localAddr",
+     "spec": "val localAddr : socket -> SockAddr.t",
+     "doc": "`localAddr s` is the socket's address.\n\n",
+     "page": "sig/UDP.md#val-localaddr"
+    },
+    {
+     "kind": "val",
+     "name": "getReadDeadline",
+     "spec": "val getReadDeadline : socket -> NetDeadline.t",
+     "doc": "`getReadDeadline s` is the current receive deadline on `s`.\n\n",
+     "page": "sig/UDP.md#val-getreaddeadline"
+    },
+    {
+     "kind": "val",
+     "name": "getWriteDeadline",
+     "spec": "val getWriteDeadline : socket -> NetDeadline.t",
+     "doc": "`getWriteDeadline s` is the current send deadline on `s`.\n\n",
+     "page": "sig/UDP.md#val-getwritedeadline"
+    },
+    {
+     "kind": "val",
+     "name": "setReadDeadline",
+     "spec": "val setReadDeadline : socket * NetDeadline.t -> unit",
+     "doc": "`setReadDeadline (s, d)` sets the deadline of every receive.\n\n",
+     "page": "sig/UDP.md#val-setreaddeadline"
+    },
+    {
+     "kind": "val",
+     "name": "setWriteDeadline",
+     "spec": "val setWriteDeadline : socket * NetDeadline.t -> unit",
+     "doc": "`setWriteDeadline (s, d)` sets the deadline of every send.\n\n",
+     "page": "sig/UDP.md#val-setwritedeadline"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : socket * 'a SockOpt.key -> 'a",
+     "doc": "`get (s, k)` is the value of the option `k`.\n\n",
+     "page": "sig/UDP.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "set",
+     "spec": "val set : socket * 'a SockOpt.key * 'a -> unit",
+     "doc": "`set (s, k, v)` sets it.\n\n",
+     "page": "sig/UDP.md#val-set"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : socket -> unit",
+     "doc": "`close s` closes `s`; again, it does nothing.\n\n",
+     "page": "sig/UDP.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "isClosed",
+     "spec": "val isClosed : socket -> bool",
+     "doc": "`isClosed s` is whether `s` has been closed.\n\n",
+     "page": "sig/UDP.md#val-isclosed"
+    }
+   ]
+  },
+  "UNIX_SOCKET": {
+   "doc": "Sockets of the file system (and of Linux's abstract names): streams,\nwhose connections are `NetConn`'s, a connected pair, the peer's\ncredentials, and datagrams. Windows 10 has the streams of paths alone.\n\n**See also** `NET_CONN`, `TCP`\n\n",
+   "page": "sig/UNIX_SOCKET.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "conn",
+     "spec": "type conn = NetConn.conn",
+     "doc": "A connection.\n\n",
+     "page": "sig/UNIX_SOCKET.md#type-conn"
+    },
+    {
+     "kind": "type",
+     "name": "listener",
+     "spec": "type listener = NetConn.listener",
+     "doc": "A listener.\n\n",
+     "page": "sig/UNIX_SOCKET.md#type-listener"
+    },
+    {
+     "kind": "type",
+     "name": "dgram",
+     "spec": "type dgram",
+     "doc": "A datagram socket of the file system.\n\n",
+     "page": "sig/UNIX_SOCKET.md#type-dgram"
+    },
+    {
+     "kind": "val",
+     "name": "connect",
+     "spec": "val connect : string -> conn",
+     "doc": "`connect path` is a connection to the socket at `path`.\n\n",
+     "page": "sig/UNIX_SOCKET.md#val-connect"
+    },
+    {
+     "kind": "val",
+     "name": "connectAbstract",
+     "spec": "val connectAbstract : string -> conn",
+     "doc": "`connectAbstract name` is a connection to a socket of Linux's abstract\nnamespace.\n\n",
+     "page": "sig/UNIX_SOCKET.md#val-connectabstract"
+    },
+    {
+     "kind": "val",
+     "name": "listen",
+     "spec": "val listen : string -> listener",
+     "doc": "`listen path` listens at `path`, which must not exist.\n\n",
+     "page": "sig/UNIX_SOCKET.md#val-listen"
+    },
+    {
+     "kind": "val",
+     "name": "listenAbstract",
+     "spec": "val listenAbstract : string -> listener",
+     "doc": "`listenAbstract name` listens at a name of the abstract namespace.\n\n",
+     "page": "sig/UNIX_SOCKET.md#val-listenabstract"
+    },
+    {
+     "kind": "val",
+     "name": "pair",
+     "spec": "val pair : unit -> conn * conn",
+     "doc": "`pair ()` is two connections joined to each other.\n\n",
+     "page": "sig/UNIX_SOCKET.md#val-pair"
+    },
+    {
+     "kind": "val",
+     "name": "peerCredentials",
+     "spec": "val peerCredentials : conn -> {pid : int, uid : int, gid : int} option",
+     "doc": "`peerCredentials c` is the peer's process, user and group, where the\nsystem says (Linux).\n\n",
+     "page": "sig/UNIX_SOCKET.md#val-peercredentials"
+    },
+    {
+     "kind": "val",
+     "name": "bindDgram",
+     "spec": "val bindDgram : string -> dgram",
+     "doc": "`bindDgram path` is a datagram socket at `path`.\n\n",
+     "page": "sig/UNIX_SOCKET.md#val-binddgram"
+    },
+    {
+     "kind": "val",
+     "name": "sendTo",
+     "spec": "val sendTo : dgram * string * Word8VectorSlice.slice -> unit",
+     "doc": "`sendTo (s, path, slice)` sends one datagram to the socket at `path`.\n\n",
+     "page": "sig/UNIX_SOCKET.md#val-sendto"
+    },
+    {
+     "kind": "val",
+     "name": "recvFrom",
+     "spec": "val recvFrom : dgram * Word8ArraySlice.slice -> int * string",
+     "doc": "`recvFrom (s, slice)` is the next datagram's length and the path of its\nsender (\"\" for none).\n\n",
+     "page": "sig/UNIX_SOCKET.md#val-recvfrom"
+    },
+    {
+     "kind": "val",
+     "name": "closeDgram",
+     "spec": "val closeDgram : dgram -> unit",
+     "doc": "`closeDgram s` closes `s`.\n\n",
+     "page": "sig/UNIX_SOCKET.md#val-closedgram"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Icmp": "ICMP",
+  "NetBuffer": "NET_BUFFER",
+  "NetCompat": "NET_COMPAT",
+  "NetConn": "NET_CONN",
+  "NetDeadline": "NET_DEADLINE",
+  "NetDriver": "NET_DRIVER",
+  "NetError": "NET_ERROR",
+  "NetInterface": "NET_INTERFACE",
+  "NetLoop": "NET_LOOP",
+  "NetResolver": "NET_RESOLVER",
+  "NetStream": "NET_STREAM",
+  "SockOpt": "SOCK_OPT",
+  "Tcp": "TCP",
+  "Udp": "UDP",
+  "UnixSocket": "UNIX_SOCKET"
+ }
+}

@@ -35,9 +35,10 @@ struct
       old = "| A.PLazy p => A.P (sp, A.PLazy (toPat false p))", new = "| A.PLazy p => toPat false p",
       count = 1, catches = "tok"},
      {name = "parser drops deriving", file = "parser.sml",
-      old = "val d = deriving ()", new = "val d = (ignore (deriving ()); NONE)", count = 2, catches = "tok"},
+      old = "val d = deriving ()", new = "val d = (ignore (deriving ()); [])", count = 2, catches = "tok"},
      {name = "lexer drops a block comment", file = "lexer.sml",
-      old = "loop 1; trivium (kind, a)", new = "loop 1; if kind = T.BlockComment then () else trivium (kind, a)",
+      old = "loop 1; trivium (if kind = T.Pragma then overlap () else kind, a)",
+      new = "loop 1; if kind = T.BlockComment then () else trivium (if kind = T.Pragma then overlap () else kind, a)",
       count = 1, catches = "exact"}]
 
   fun occurrences (text, s) =
@@ -96,7 +97,7 @@ struct
         let
           val () = write (lib ^ "/" ^ file, replaceAll (text, old, new))
           val () = write (out ^ "/driver.build",
-                          "libraries unicode end\nuse lib/syntax.build\nfiles " ^ fromRoot (dir ^ "/generate.sml") ^ " " ^
+                          "libraries unicode language/c language/cpp end\nuse lib/syntax.build\nfiles " ^ fromRoot (dir ^ "/generate.sml") ^ " " ^
                           fromRoot (dir ^ "/driver.sml") ^ " end\n")
           val built = exec {cmd = [fromRoot "bin/rune", "-O2", "--build", out ^ "/driver.build", "-o", out ^ "/driver.rbc"],
                             dir = NONE, stdin = "", stdout = out ^ "/build.out", stderr = out ^ "/build.err", timeout = 600}
@@ -321,27 +322,28 @@ struct
   (* ---- the tree ---- *)
 
   fun job (name, cmd, timeout) =
-    Test.it name
+    Test.needs ("bin/runevm" :: List.filter (String.isPrefix "bin/") (String.tokens Char.isSpace cmd)) (Test.it name
       {program = "/bin/sh", args = ["sh", "-c", "exec " ^ cmd],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds timeout, cap = 0, cpus = 1, memory = 500,
-       pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree
+       pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
 
-  val covers = ["covers:lib/language/haskell/*", "covers:tests/hs/syntax/*", "covers:tests/hs/roundtrip/*",
-                "covers:tests/runner/hssyntax.sml", "covers:lib/unicode/*", "covers:src/rhc/*"]
+  val components = ["component:rhc"]
 
   fun tree () =
     Test.describe "hs/syntax"
-      [tagged (["check", "hs", "test-hs-syntax"] @ covers)
+      [tagged (["check", "hs", "test-hs-syntax"] @ components)
          (Test.describe ""
             [tagged ["quick"] (job ("errors", "bin/rune-hs-syntax errors " ^ dir ^ "/errors", 300)),
              tagged ["quick"] (job ("expansions", "bin/rune-hs-syntax expansions tests/hs/roundtrip", 300)),
              tagged ["quick"] (job ("generated", "bin/rune-hs-syntax generate 1 2000 3 && bin/rune-hs-syntax generate 5000 500 4", 600)),
-             job ("mutants", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-mutants", 1800),
-             job ("budget", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-budget", 600)]),
-       Test.requires ["ghc"]
-         (tagged (["nightly", "hs"] @ covers) (job ("ghc", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-ghc", 7200)))]
+             (* the mutants' drivers, which bin/rune builds; the budget's
+                and ghc's of bin/rune-hs-syntax (Test.needs) *)
+             Test.needs ["bin/rune"] (job ("mutants", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-mutants", 1800)),
+             Test.needs ["bin/rune-hs-syntax"] (job ("budget", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-budget", 600))]),
+       (Test.requires ["ghc"] o Test.needs ["bin/rune-hs-syntax"])
+         (tagged (["nightly", "hs"] @ components) (job ("ghc", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-syntax-ghc", 7200)))]
 
   fun command args =
     case args of

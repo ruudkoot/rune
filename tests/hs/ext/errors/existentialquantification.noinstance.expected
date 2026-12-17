@@ -1,0 +1,1 @@
+no instance of `Show` for `x1`, which `show` needs in `f`: a type an existential constructor hides, of which nothing is known but the constructor's context, which does not give it (ExistentialQuantification)

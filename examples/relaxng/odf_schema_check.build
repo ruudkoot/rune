@@ -1,0 +1,4 @@
+libraries xml relaxng end
+files
+  odf_schema_check.sml
+end

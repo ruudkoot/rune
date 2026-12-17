@@ -37,7 +37,7 @@ D17): their `lib/test/unit` and `lib/test/property` suites under
 `tests/lib/{rational,bdd,simplex,fd}/` run in `make test-lib` on Rune alone,
 leaving `tests/runner/libhosts.sml` untouched.
 
-`make test-lib-hosts` runs the tier `test-lib-hosts`: twenty-four programs on
+`make test-lib-hosts` runs the tier `test-lib-hosts`: fifty-four programs on
 each of six native hosts (`lib-hosts/HOST/PROGRAM`), a shared C known-answer
 reference, and a stale-deviation check per host. Filter a single host with
 `bin/rune-test run 'lib-hosts/mlton/*'`, or a program with
@@ -45,12 +45,24 @@ reference, and a stale-deviation check per host. Filter a single host with
 from `RUNE_HOSTS` and the `MLTON`, `SMLNJ`, `SMLNJ32`, `SMLNJ_DEV`, `POLY`
 and `MLKIT` overrides, with `MLKIT_LIB` for its Basis. The doctor probes
 these executables separately from Rune's host builds. A program has 600
-seconds per build or run (`LIB_HOST_TIMEOUT`), 2 GiB per child and 64 MiB per output file; the
-scheduler budgets 2 GiB per job. Build directories are private, while
-programs run in the repository root to read their fixtures. The same
+seconds per build or run, the compiler's (`compiler.api`, `.syntax`,
+`.analysis`, `.state`) 1,200, since MLKit builds each in up to 530 s alone
+and past 600 s under load (`LIB_HOST_TIMEOUT` sets one limit for all), 2 GiB
+per child (3 GiB for `compiler.syntax` and `compiler.analysis`) and 64 MiB per output file; the
+scheduler budgets as much per job. Build directories are private, while
+programs run in the repository root to read their fixtures. The hosts
+have no build file: a program's list of libraries names each after the
+libraries its `library.build` requires or is written on, and
+`runner/host-adapter` (in `check` and `quick`) fails a list that does
+not; the FFI model's programs, its shims and its `-no_ri` controls
+share one list, `Hosts.ffiModel`. The same
 `tests/lib/deviations.txt` explains host failures and rejects stale lines.
-MLKit writes its cache beside the sources, so its builds share the
-`matrix` pool with the Basis matrix; other native hosts can run beside it.
+MLKit writes its cache beside the sources, so each build copies them
+into its own directory first, and MLKit's builds run side by side as the
+other hosts' do; in its default mode it only reads the cache of its own
+library that its release ships. The `-no_ri` builds, whose mode (GC) the
+release lacks and whose first build writes into MLKit's library, take
+turns in the pool `matrix` with the FFI model's.
 A child that leaves a process group behind is killed and fails, even if
 it printed `PASS` before it exited.
 Poly/ML uses a 2 GiB heap limit and 4 GiB of address space, since its
@@ -58,15 +70,20 @@ virtual-memory reservation prevents startup under the smaller bound.
 
 ## Running the tests
 
-`make check` is `make check-tools`, which builds every tool a test needs,
-and then `bin/rune-test run --tier check`. Every other target that runs a
-tier (`make quick`, `make test-stress`, `make test-windows`, ...) names as
-its prerequisites what that tier's tests run -- the runner's tools, the
-VMs, the builds of other machines -- so that it runs alone in a tree where
-nothing else was built: a tool it does not build makes a test fail with
-`not found` (exit 127 from a shell, 126 from a tool of the runner) where
-`make check` passes, or skips one whose capability's probe runs it
-(`bin/rune-windows directory`). `bin/rune-test` is the runner
+`make check` is `make` and then `bin/rune-test run --level milestone`;
+`make check-campaign` runs the level campaign the same way (*Levels*,
+below). The runner makes what each test needs before the test starts
+(*What a test needs made*, below), so that no target builds the tools
+first. The other targets that run a tier (`make quick`, `make test-stress`,
+`make test-windows`, ...) run the runner the same way, and the `make
+test-*` targets that ran a tier or a step of their own are aliases for one
+release that say the `bin/rune-test` command they run. `make check-tools`
+is one too: it still builds, in one make, what the tests of the tag `check`
+needed before they named their targets, for a tree that is to be tested
+without the runner's makes (CI's job `build`, which then makes what else
+the tests of the level campaign name, *CI*).
+`make` alone does not build the runner: run `make bin/rune-test` before
+`bin/rune-test` by hand. `bin/rune-test` is the runner
 (`lib/test/runner`, [lib/test/runner](lib/test/runner/README.md)),
 compiled by `bin/rune` from its inventory, `tests/runner/*.sml`, and run on
 `bin/runevm`. Its tests are trees of commands: each runs as a process in a
@@ -83,7 +100,9 @@ and the ones that failed last time before those; it fits them to the CPUs
 and memory of the machine (`-j`, `--mem`; by default its processors less
 its load, but at least half of them, and its available memory), keeps
 apart the jobs that name one pool, and starts a job only after those it
-waits for.
+waits for. A job that runs alone (`exclusive`: the timings) starts when
+nothing else runs, first or once the machine has drained, and holds back no
+other job while it waits.
 
 Every compile a test makes is linted at level 2, every pass
 ([ir.md](ir.md), *Levels*): `bin/rune-test` sets `RUNE_LINT=2` for itself
@@ -130,11 +149,29 @@ The Basis and the compiler library of `lib/cache` are compiled with
 `--lint` (`make basis-cache`).
 
 * `bin/rune-test list [FILTER]` lists the tests (`make/*`,
-  `tag:check & !runner/*`), and `explain FILTER` shows each one's command,
-  directory, CPUs, pools and edges;
-* `bin/rune-test run [FILTER] [--tier T]` runs them; `--failed` runs those
+  `tag:check & !runner/*`), with `--needs` what each needs made and
+  requires, and `explain FILTER` shows each one's command, directory, CPUs
+  and memory, pools, edges, the capabilities it requires, the targets it
+  needs made and its timeout;
+* `bin/rune-test run [FILTER] [--level L]` runs them; `--failed` runs those
   that failed last time and `--keep` keeps the directory of every test;
-* `bin/rune-test stats` lists the slowest and the flakiest tests.
+  `--no-build` makes nothing, and `--dry-run` makes and runs nothing but
+  says what the run would make and run;
+* `bin/rune-test stats [RUN]` says what a run cost, per suite, per
+  component and per tag, and its critical path, and `bin/rune-test slow
+  [RUN]` which of its tests break the limits on a test's CPU (*What a run
+  cost*, below);
+* `bin/rune-test components [FILTER]` says what the map of components
+  holds, and what is wrong with it (*Components and what changed*, below);
+* `bin/rune-test levels` says what each level holds and costs, and whether
+  the level milestone fits its budget (*Levels*, below).
+
+`bin/rune-test` alone runs nothing: it prints the usage on the standard
+error and ends with 2, a mistake in the command line, as is a word
+beginning `-` that is none of its options (`run -j8`, `run --bogus`);
+`--help` or `-h`, anywhere on the line, prints the usage and runs nothing
+(the test `runner/cli`). Every test runs only when said: `bin/rune-test
+run` with no filter and no level.
 
 The output depends on who reads it. On a terminal, one status line and a
 block for each failure as it happens; in a log or to an agent (recognised by
@@ -145,36 +182,328 @@ the output that say what failed, the directory the test's output is kept in
 (`tests/out/r/STAMP/failed/PATH`), the command, and the command that runs it
 again. The last line begins `RESULT:`. Every run writes its events as JSON
 lines (`events.jsonl`), a summary in Markdown (`summary.md`, and GitHub's
-page of the job) and every verdict as JUnit's XML (`junit.xml`) in its
-directory. The directories of tests that pass are
-removed as they end, and the last five completed runs are kept. Retention
+page of the job) and every verdict as JUnit's XML (`junit.xml`, a test's
+class its suite) in its directory. An event is a test that ended: its
+`path`, its `suite` and `tags` (its components among them, `component:NAME`),
+its `verdict` and `reason`, its `wall`,
+`user` and `system` time in seconds, its `peakResidentKB`, its
+`outputBytes`, and the directories `kept` of its output; the events of a
+run before 2026-12 (testing-time's M2) have no `suite` and no `tags`. The
+directories of tests that pass are removed as they end, and the last five
+completed runs are kept. Retention
 leaves active and interrupted runs alone, so concurrent invocations cannot
 delete each other's output. A `running` marker becomes `complete` only after
-the final reports are closed; interrupted runs need explicit cleanup. The wall time of each
+the final reports are closed; interrupted runs need explicit cleanup. A
+directory a test left without write permission (an install's staged tree) is
+made writable before it is removed, and an old run that still cannot be
+removed is kept and named on the standard error: the run goes on
+(`lib/runner-props`, its `Run.run/prunes-read-only-and-goes-on`). The wall time of each
 test goes into `build/test-history.tsv`, from which the next run orders its
-jobs.
+jobs, with its verdict: a line is the test's path, its last five wall
+times, its last verdict, how often its verdict changed (its flips, for
+`stats`), and its last five verdicts, newest first (a file of before
+2026-12-13 has no verdicts, and reads as the last verdict alone). The
+level quick and `--informed` add the tests that failed last time or whose
+verdict changed among those five runs (`History.shaky`): a flip older than
+that no longer adds a test to every run. In CI the file is kept between runs in the Actions cache, by
+workflow, job, shard or group, and branch (a branch's first run starts
+from master's), and saved when a test fails too; the workflows run at `-j
+2`, said rather than left to the runner, which would take the processors
+less the load it finds, and keep every job's `events.jsonl` and
+`summary.md` for 14 days, failed or not (*CI*).
+
+### What a test needs made
+
+A test names the targets of the Makefile it needs made (`Test.needs`,
+beside `Test.requires`; a group's add up as its tags do): the programs its
+command runs and those they run in turn, `bin/rune-heap-check` and the VMs
+of `heap/*`, `bin/rhc` of rhc's tests, a host's build `bin/rune-mlton` of
+the tests that require `mlton`, `build/basis-examples/.done` of the Basis
+Library's examples. A test that only needs what `make` builds names that
+too, so that a run in a tree of an older build makes it again. Before the
+first test starts, the run asks make which of the targets of the tests it
+will run (those whose capabilities the machine has) are missing or out of
+date (`make -n --debug=b`, each of the Makefile's forcing phony targets
+taken as old, so that a target is stale when it is older than what it is
+made from: `FORCE`, `gmp-force`, `foreign-select`, `foreign-win-select`,
+and the `gmp-dep-*` the distribution's VMs depend on, every phony target
+with a recipe that a file names), and makes them in one
+make, `-k` and on the run's processors: `MAKE`, which make sets for the
+targets that start the runner, else `make` (`rune-test: making N targets
+...`, its output in the run's `make.log`, each recipe's in one piece after
+why its target was made: `--output-sync=target --trace`). A target is made
+when make reached it, which `make.log.made` lists, not a line of make's
+output: beside MLKit, which writes `[reading source file: F`, `]` and the
+line's end apart, that line began in the middle of another, and a target
+made was taken as not (nightly 49151800718; the test `runner/make-report`). That make has the runner's
+environment without the programs a test gives the commands it runs
+(`RUNE`, `RUNEVM`, `RUNEVM_REGISTER`, `RUNEDOC`, `RUNEOPT`, `RUNE_HEAP`), so
+that a run inside a test (the matrix of `native/basis-stress` or
+`portability/matrix`, with `RUNE=bin/rune-stack`) makes its targets as
+the Makefile does, and the scripts the Makefile writes from them
+(`bin/rune-stack`) do not run what the test was given; a variable on
+make's command line stays (`MAKEFLAGS`). Makes are one at a time in a
+tree, among runs too (a lock on `build/rune-test-make.lock`). A target
+that make could not make turns the tests that need it into errors, each
+with the command that makes it (`make TARGET`), and the run prints make's
+errors, each after the output of the recipe that failed (at most 14 lines
+of it, from its `--trace` line), not the end of make's output, which under
+`-k -j` is whatever finished last; the other tests run. A filtered run makes only what its tests need:
+`bin/rune-test run 'heap/*'` makes `bin/rune-heap-check` and the VMs its
+tests run, not rhc (the test `runner/dry-run-needs`). What `make
+check-tools` built that no other test runs is a test of its own that it
+builds, `built/NAME` (the builder compiled by Rune, the server's contexts
+tool, the VMs `runevm-jit` and `runevm-opt`, the benchmarks' counter).
+Ctrl-C during the make ends the run.
+
+With `--no-build` the run makes nothing: a target that is missing or out
+of date is an error of the tests that need it, which prints `make TARGET`.
+Nor does a run inside one of its tests in the same tree (the matrix of
+`native/basis-stress` or `portability/matrix`): the tests have
+`RUNE_TEST_NO_BUILD` set to the tree's directory, and a run in that
+directory takes it as `--no-build` (a run in another tree, as a
+mutant's, still makes its own). So such a test needs what its run inside
+needs.
+`--dry-run` makes and runs nothing and prints, for the run the same words
+would start, each target needed (`make T  (up to date)` or `(missing or
+out of date)`), and each test, with the targets it needs, or why it would
+be skipped or an error. A make the runner starts can not see its own
+progress, and `bin/rune-test` started by make says so (`rune-test: make
+runs bin/rune-test ...`), the line to run it again without make.
+
+Some tests are known only once a target is made: the Basis Library's
+examples (`basis-examples/NAME`) are the programs that runedoc writes into
+`build/basis-examples`, and its laws (`laws-compile/NAME`, `laws/NAME@S`)
+those of `build/laws`. Until they are made, a test in their place
+(`basis-examples/@made`, `laws/@made`) needs them; a run that builds makes
+those first (`Run.makeFirst`; its output in `build/rune-test-first.log`)
+and reads the inventory again, and `list`, `explain` and a dry run show
+the placeholders.
+
+### Levels
+
+A level is a selection of the tests that the runner makes by rule, each
+holding the one before (the testing-time roadmap's D1, D4 and D5):
+
+| Level | When | What it holds | Budget |
+|---|---|---|---|
+| `quick` | while editing (`make quick`) | the tag `quick` (*Tiers, profiles and what changed*, below) | a smoke test |
+| `milestone` | after each milestone's commit (`make check`) | the base, the tests that caught a fault, and differential checks as the budget leaves (below) | 11,500 s of CPU, 15 minutes with this machine to itself |
+| `campaign` | at a campaign's close and for a pull request (`make check-campaign`) | every test of the tags `check` and `nightly` but the hosts' and `measure` | about 115,000 s of CPU, 2.7 h here |
+| `nightly` | every night | every test of the tags `check` and `nightly`, the hosts' among them | about an hour a job, in jobs at once in CI (*CI*) |
+
+`bin/rune-test run --level L` runs the level `L`; `--tier` and `--profile`
+are its old names, and select any tag as it does (`--tier test-rhc`).
+`--changed` and `--component` narrow a level to what a change touched:
+`bin/rune-test run --level milestone --changed` is the loop while working.
+`check`, the tier `make check` ran until the levels, is for a release the
+level campaign and the tag `check` together, so that an old `--tier check`
+runs more than it did, never less. A run of the level milestone, campaign
+or check fails a test of the tag `check` whose capability is missing; a
+test of the tag `nightly` alone is skipped with its hint, as in any run
+(*Requirements*).
+
+A host's test is one that needs a compiler other than Rune's: it requires a
+host (`mlton`, `smlnj-legacy`, ..., or a capability `host:NAME`), is tagged
+`host:NAME`, or waits for a host's test (the report of a selection of
+`bin/rune-matrix`, `matrix/report`, which waits for every configuration it
+selects). The level campaign holds none of them, nor does the tag `check`;
+the hosts' suites run at night and at a campaign's close (`make
+check-hosts`, *Hosts*).
+
+The level milestone is, of the campaign's tests that are of `check` too:
+
+- *the base*: the compiles of `tests/lang` and `tests/errors`
+  (`compile/*`, `errors/*`, `lang/typecheck/*`), `tests/lang` in its
+  default way (`lang/register/*`), and every other test that takes,
+  with the tests it waits for outside the base, less than the threshold
+  of CPU, 4 s, but `tests/lang`'s other ways and each program's
+  differential checks;
+- *the tests named*: every test of `check` that failed in a catalogued
+  fault (the testing-time roadmap's E1.3), the cheapest that killed each
+  mutant of E2 the rest does not, and E3's pairs of a program and a way,
+  which reach every line and branch of the runtime that `tests/lang`'s 27
+  ways reach (195 of its 196: the last, `rt.limit_heap` in a way of the
+  collector, is nightly, and the others reach what it did);
+- *the programs*, each with its differential checks (`levels/P`,
+  `units/P`, `units-stack/P`, `positions/P`, `register/P`,
+  `jit/tests_lang_P`, or `levels/P@compiles` where the whole is nightly)
+  and the stack's way (`lang/test/P`): those of E3's
+  order first, as many as the budget leaves, and in what still remains a
+  window of the others that moves with a seed, so that each comes round.
+  The seed is the number of commits `HEAD` has (`--seed N` to choose it),
+  so that each commit takes the next window; a run's level, filter, seed
+  and shard are the first line of its events, `{"run":{...}}`;
+
+and every test that one of these waits for (`after`: the setup of a
+suite, the compiler a comparison needs), whose CPU the budget pays too.
+
+The base's threshold is 4 s, not the roadmap's 10 s: under 10 s the base
+alone was 12,164 s of CPU on 2026-12-12, over the budget, once the suites
+of `lib` and `scale` had joined it. Under 4 s it is 8,065 s, and the
+budget leaves, after the tests named, E3's 14 programs and a window of 32
+of the 411 others (11,265 s in all, 2026-12-13). Its file,
+`tests/runner/levels.tsv`, holds the budget and threshold, the small tests
+that take the threshold or more (`slow`), every other test of 10 s or more
+(`cpu`), the tests named (`fault`, `catch`, `pair`, with why), the
+programs (`order`, `rotate`), and the CPU of record of each suite's other
+tests, from which the runner predicts what a level, or a shard, costs
+(`lib/test/runner/levels_sig.sml`). `bin/rune-test levels` prints each
+level's tests and predicted CPU, the milestone's parts and window, and a
+line `FAIL` for a test of the milestone not in the campaign, of the
+campaign not in the nightly or waiting for one not in it, a line of the file that names a test the
+level no longer has, and the milestone over its budget;
+`runner/levels` (tag `check`) fails on any. `bin/rune-test levels --write
+[RUN...]` makes the file anew from the events of runs, a full run of the
+level campaign best: their CPU, the slow tests by the threshold, and the
+programs new since; it keeps the tests and programs named. What the
+milestone finds of what the campaign's tests of `check` find, held to a
+baseline each night, is the coverage guard's (*The coverage guard*): a
+change to the rule or the
+file that lowers it needs the owner's word.
+
+`bin/rune-test run --shard I/N` runs the I-th of N shards of what it
+selects (`lib/test/runner/shards_sig.sml`), which is how CI runs a level
+in N jobs at once (*CI*): a test goes with the tests it waits for, and
+with every test joined to it so, into one shard; the shards are balanced
+by the CPU `tests/runner/levels.tsv` predicts, which is the same in every
+job, as a job's history is not; and the canaries are in all.
+`bin/rune-test shards [FILTER] [--count N]` prints the shards of a
+selection, 8 by default, each one's tests and predicted CPU, and a line
+`FAIL` for a test not in exactly one and for a shard more than 10 % over
+the mean; `runner/shards` (tag `check`) holds the level campaign's 8 to
+that.
 
 ### Tiers, profiles and what changed
 
-A tier or a profile is a tag (`--tier T`, `--profile P`):
+A tier or a profile is a tag (`--tier T`, `--profile P`, the old names of
+`--level`):
 
 | Tag | What it selects |
 |---|---|
-| `quick` | `tests/lang` and `tests/errors` compiled by `bin/rune-stack` and run on `bin/runevm-stack`, the libraries' suites, the documentation generator's, the canaries, and every test that failed last time or whose verdict has changed between runs (the history; `--informed` adds those to any selection): under a minute (`make quick`) |
-| `check` | all of `make check` |
+| `quick` | a smoke test of under a minute (*The tier quick* below; `make quick`): `tests/lang` and `tests/errors` compiled by `bin/rune-stack` and run on `bin/runevm-stack`, each library's cheapest suite, a sample of rhc's programs, the documentation generator's tests, the canaries, and every test that failed last time or whose verdict changed among its last five runs (the history; `--informed` adds those to any selection) |
+| `check` | all that `make check` ran until the levels; with `--level`, `--tier` or `--profile`, the level campaign besides (*Levels*) |
 | `test`, `test-heap`, `test-gc`, `test-all`, `test-native`, `test-register`, `test-register-jit` | the ways of `tests/lang` of that make target |
 | `vm` | `make test-register-asan`, `test-stress`, `test-windows` and `test-portability`, for a change to `runtime/register` or the VMs |
 | `layout` | `tests/lang` in `test-heap`'s ways, `make test-heap-steps` and `check-layouts`, for the heap, the headers and the emitters |
-| `library` | `make matrix-quick` and `test-lib-hosts`, for a library |
+| `library` | the Basis Library suite on Rune and on Rune's library compiled by each host (`make matrix-quick`) and the libraries on the hosts (`make test-lib-hosts`): but for Rune's configuration of the matrix (`matrix/rune/*`), the hosts' suites (*Hosts*), which need the hosts (`make hosts HOSTS=all`); after a change to a library, `--level milestone --changed` runs its suites |
 | `windows`, `portability` | `make test-windows`, `test-portability` |
 | `docs` | `make check-docs` and `test-doc` |
-| `nightly` | what `make check` does not run: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress and the sanitizers; once a day in CI (`.github/workflows/nightly.yml`) |
+| `nightly` | what the tag `check` does not hold: the profiles' extras, the VMs of other machines, every configuration of the matrix, native code under stress, the sanitizers, and the host suites, which compare with other systems (`host:NAME`; *Hosts*); once a day in CI, in the level nightly (*CI*); with `--level`, `--tier` or `--profile`, the level nightly, `check` besides |
+| `campaign-only` | a `nightly` test that left the tag `check` for its CPU (below), most the whole of a test whose cheap part `check` runs: the level campaign runs it, the milestone does not (*Levels*) |
+| `measure` | the harnesses that measure rather than judge, which neither `check` nor `nightly` holds: the census and perf runs of rhc's simplifier over the corpus and the lazy ports (`hs/simplify-figures/*`, *rhc's tests* below) and `make test-lsp-scale-times`; once a day in CI in a job of its own, alone on its machine and reported apart from the nightly's (`.github/workflows/nightly.yml`, `measure`) |
 | `hs` | rhc's tests (*rhc's tests* below): its programs, round trips and conformance table, and the runner's own checks of that machinery |
 | `test-rprolog` | rprolog's tests (*rprolog's tests* below): unit suites, interactive REPL and debugger suites, support-layer ABI, ISO 13211-1..4 conformance, SWI-parity extensions, and conformance-table audit |
 | `test-rscheme` | rscheme's tests (*rscheme's tests* below): unit suites, support-layer ABI, interactive REPL and debugger suites, five-standard conformance suites, opt-in 18-SRFI suite, differential oracle runs, and conformance-table audit |
 
-The profiles `vm` and `library` hold what `make check` does not run; the
-others are parts of it, to run alone while iterating.
+The profiles `vm`, `windows` and `portability` hold, almost all of them,
+tests the tag `check` does not, which the level campaign runs; `library`
+holds none of `check`'s, and most of it is the hosts' (*Levels*: a host's
+test); `layout` and `docs` are parts of `check`, to run alone while
+iterating.
+
+#### The tier quick
+
+`quick` is for while editing, any time: a smoke test that promises
+nothing more, under a minute of wall on a quiet machine of 16 processors,
+about 900 s of CPU in all (the testing-time roadmap's D1 and D10). So a
+test of `quick` takes under 5 s of CPU (`bin/rune-test slow` reports one
+that takes more), and every test of `quick` is in `check`, which runs
+everything `quick` leaves out. It holds:
+
+* `tests/lang` and `tests/errors` compiled by `bin/rune-stack` and run on
+  `bin/runevm-stack` (`compile/stack/*`, `errors/stack/*`, `lang/test/*`),
+  but `lang/test/rt.size_escape`, 9 s (`tests/runner/lang.sml`,
+  `notQuick`);
+* each library's smoke test, the cheapest of its suites, named in
+  `tests/lib/quick.txt` with its CPU (`expectations/lib-quick` checks
+  that each line names a test of `lib`, and no second of one library); a
+  library whose cheapest suite took 5 s or more has none, and its suites,
+  `@check`, `@examples`, bounds and example projects are `check`'s;
+* rhc's programs in the sample of the lead's ruling 47 (one in
+  `HsLang.sampleOneIn`, the same as `check`'s samples): their register
+  way and compile and the refused ones (*rhc's tests* below; their round
+  trips are `check`'s), and the runner's own checks of rhc's machinery
+  under 5 s;
+* the documentation generator's tests but `doc/figures-lifecycle` (210 s),
+  the conformance tables' audits, the canaries and the runner's fault
+  checks under 5 s (`runner/cli` and `runner/levels`, 3.8 to 5.8 s by the
+  load on 2026-12-13, are `check`'s).
+
+Nor does a test of `quick` need a host's build (*What a test needs made*;
+`bin/rune-test list --level quick --needs` names what it makes; no test
+of the levels does, *Hosts*). What a test of `quick` waits for is `quick`'s
+too, since a run of the level runs it: `lang/test/X`'s compile
+`compile/stack/X` and rhc's `hs/compile/register/X` (`Levels.tag` tags
+them; `levels` counts them and `slow` holds them to the 5 s).
+`bin/rune-test levels` predicts the level quick at 1,296 tests and 684 s
+of CPU (2026-12-13: the 851 tests the inventory tags, 330 s, and the 445
+compiles they wait for); a run of it at `-j 6` with no history took 484 s
+of CPU and 85 s of wall (load 3 to 7), 220 s of them the 851 and 264 s
+the compiles, and in another tree at `-j 8` (load 8 to 12) 751 s.
+
+In `make quick` of 2026-12-12 at `-j 12`, the tier was 3,663 tests,
+9,714 s of CPU and 1,195 s of wall before the rules above (load 13 to
+30), and 1,297 tests, 807 s of CPU and 136 s of wall with them (load 11
+to 22, a history of passing tests): `tests/lang`'s compiles 351 s, rhc's
+tests 162 s, the libraries' 165 s, `tests/errors` 44 s and the
+documentation's 38 s. A library's smoke test compiles the library, 3 to
+7 s of CPU by the load, and `slow` lists those of 5 s or more.
+
+The history adds the tests that failed last time, and those whose verdict
+changed among their last five runs, with what they wait for; `levels`
+cannot count them. In that other tree's run they were 4 tests and 227 s of
+CPU, 221 s of it `make/check-docs-generated`, whose verdict had changed
+twice at some time, which the history did not say before 2026-12-13: a
+flip older than five runs now adds nothing.
+
+A test of the tag `check` takes at most a minute of CPU, and one over ten
+seconds has a reason to; a test of more runs at night
+([plans/testing/testing-time.md](plans/testing/testing-time.md), D10;
+`bin/rune-test slow` holds the level milestone to those limits, *What a
+run cost*). So a
+test that took more is cheaper now, or split: its cheap part in `check`, the
+whole in `nightly` with the tag `campaign-only` too, which marks what the
+level campaign holds and the milestone does not (*Levels*). Split so are the
+language server's oracle on the compiler's own build, whose walk is eight
+parts (`lsp-oracle/walk/*`, `tests/lsp/README.md`) and whose focus and
+store runs are nightly; the compiler compiling itself under the JIT
+(`jit/@boot-*`: `all`, `baseline` and `opt` in `check`, each held to `all`
+by `@boot-compare-jit`, and interpreted, `odd` and `deopt` nightly, every
+mode held to the interpreter by `@boot-compare`); the random edits of
+`incremental/@mutate` and `@mutate-verify`, four and one of their 30 and 12
+steps in `check` (`@mutate-short`, `@mutate-verify-short`); the generated
+programs of `functors/@generated` and `hs/roundtrip/rhc/@generated`
+(`-short`, four of sixteen and eight of 64); the programs of `tests/lang`
+that `tests/lang/gc-nightly.txt` names, which allocate hundreds of MB on
+purpose, in the twelve ways that verify the heap at every collection or
+collect every 101 allocations (`tests/runner/lang.sml`, `gcWays`); and the
+programs that `tests/lang/levels-nightly.txt` names in `levels`, `units`
+and `units-stack`, whose runs are a third or more of the check: in `check`
+their compiles and the comparisons of those (`NAME@compiles`).
+`expectations/gc-nightly` and `expectations/levels-nightly` hold each list
+to programs there are.
+
+Of the libraries' tests (`lib/*`), seven that took over a minute under load
+are nightly (`tests/runner/tools.sml`, `libNightly`): the three largest
+example projects (`lib/examples/realinf/cas_numerical_engine` and
+`special_functions_and_complex_plane`,
+`lib/examples/sqlite/query_plan_and_storage_viz`: whole programs of 10 to
+13 MB of bytecode and their runs, 40 to 340 s by the load),
+`lib/xslt/@stream-bound`, `lib/markdown/gfm_figures`, `lib/sqlite/rtree`
+and `lib/sqlite/@bomb-bound`. The documentation's examples of `svg`, `pdf`,
+`sgml`, `finance` and `font` (60 to 95 s) run in two to four parts at once
+(`lib/LIB/@examples/KofN`, `examplesParts`). The others of 30 s or more,
+whole programs compiled with the library and those it uses, stay whole in
+the tag `check`. Of rscheme's suites, *rscheme's tests* below says which.
+A test of the level campaign keeps within its own limit here as well: the
+random edits at length on the small projects, one test until 2026-12-13
+whose 2,750 s of CPU here a driver's 1,800 s did not hold, are a part for
+each project, two for `virtual`'s, the costliest, and one of a few steps of
+the four through one cache (`cache-random/projects/*`, *The checks of the
+cache*); and rscheme's `scm/unit/store`, whose run of 794 s of CPU of record
+took 1,085 s under load, past its 1,080, is a part for each of its five cases
+(*rscheme's tests*).
 
 `runner/check-requirements` guards the portable tier against native Windows
 requirements, retains the Windows installer's platform selections, and
@@ -182,13 +511,60 @@ keeps the independent notebook peers in `check`. A private Python fixture
 also verifies that `doctor` rejects missing notebook modules before a suite
 starts.
 
-`--affected` keeps the tests that cover what changed since `HEAD`
-(`--since REV`, `--changed FILE`): each group of tests names the paths it
-covers (`covers:GLOB`, in `tests/runner/*.sml`). Compiler, runtime, Basis,
-runner-library, Makefile, build/generation-tool and script changes select every
-test in the requested tier. These broad inputs remain broad even where another
-group also names a narrower path. An unclassified path also keeps every test;
-documentation and individual fixture changes use their explicit coverage.
+### Components and what changed
+
+Each path git tracks is in one component, by `tests/runner/components.tsv`
+(the testing-time roadmap's D2, a map kept by hand). A line is a glob, a
+tab and a component (`lib/json/*`, `json`); in a glob `*` matches any
+characters, `/` among them, and `?` one, and a glob without either names
+one path. A path's component is that of the line whose glob matches it
+with the longest part before its first wildcard: `lib/json/*` over
+`lib/*`, `tests/runner/hs*` over `tests/runner/*`. Two such lines of one
+length are a mistake, as are a tracked path no line matches and a line no
+tracked path matches. The components are:
+
+| Component | What it holds |
+|---|---|
+| `build` | the build's own files: the Makefile, `scripts/`, `.github/`, `tools/builder`, `tools/generate`, `tools/migrate`, and the runner's registries in `tests/runner` |
+| `compiler` | `lib/compiler`, `src/driver`, `src/front`, `rune.build` and its tests (`tests/compiler`, `tests/incremental`, `tests/units`, ...) |
+| `lang` | the programs of `tests/lang` and `tests/errors` and their files of expectations |
+| `basis`, `runtime`, `runtime/gc`, `runtime/register`, `runtime/jit`, `runtime/stack` | the Basis and its tests; the VM and its parts |
+| `opt-native`, `isa` | runeopt and native code; the description of the instruction sets |
+| `rhc`, `rprolog`, `rscheme` | each language: `src/NAME`, `lib/language/...`, `share/NAME`, its build file and its tests |
+| `lsp`, `doc`, `repl`, `ffi`, `perf`, `dist`, `hosts`, `windows` | the language server, runedoc and the documents, the REPL and its protocols, the foreign functions, the measurements, the distribution, the other compilers, Windows |
+| `test`, `runner` | `lib/test/unit` and `lib/test/property`; `lib/test/runner` |
+| each library | `lib/NAME` with a `library.build`, its tests and examples, by its name (`json`, `xml`, `terminal`, ...) |
+
+A test names the components it tests with tags `component:NAME`, given
+in `tests/runner/*.sml` (`Components.tag ["rhc"]`; the make targets of
+`make/*` are `build`'s besides their own); it may name several.
+`bin/rune-test components` prints the paths and tests of each component
+and a line `FAIL` for each path no line or two lines match, each line no
+path matches, each test that names no component and each that names one
+the map does not have; `runner/components` (tier `check`) fails on any.
+
+`--component NAME[,NAME]` keeps the tests of those components
+(`bin/rune-test list --component rhc`). `--changed [REV]` keeps the tests a
+change touched: since `REV` (default `HEAD`), in the work tree and not yet
+known to git, or the paths a file lists one to a line (`--changed FILE`).
+It keeps the tests of the components of the changed paths, and of every
+component whose build file reaches one: a build file whose plan (`bin/rune
+--plan`) lists the path as a unit's source or as a build file it reads, or
+lists the library the path is in. A change to `lib/json/` keeps json's
+tests and those of the libraries and tools that use json (yaml's, the
+language server's, runedoc's, runeffi's ...); a change to `src/isa` the
+compiler's, whose plan lists `src/isa/isa.sml`. The plans of the build
+files git tracks outside `tests` are made once a run, eight at a time
+(15 s on a busy machine); a build file that cannot be planned without a
+path variable (`ffi/sdl/native.build`) reaches nothing. A change to the
+build's own files (`build`) keeps the build's tests (`make/*`,
+`scenarios/*`) and the level milestone. A changed path the map does not place
+keeps every test, and says which. `--affected` is `--changed HEAD`, and
+`--since REV` is `--changed REV`; `--component` and `--changed` narrow a
+level or a filter (`--level milestone --changed`). `--set FILE` keeps the
+tests whose paths `FILE` lists one to a line (`#` begins a comment), for a
+set of thousands that filters would name slowly (each filter word costs
+about a microsecond a test: 2,000 words, two minutes).
 
 
 The programs of `tests/lang` and `tests/errors` are the runner's own tests
@@ -229,12 +605,13 @@ invoke SML tools. Jobs declare shared resources and producer dependencies
 to the same scheduler. Five
 canaries, tests that fail on purpose (an exit with 1, a run past its time,
 a crash, a flood of output and a leaked process), pass only when the
-runner sees each fault for what it is; they run in every `make check`,
-since the runner is built by the compiler it tests.
+runner sees each fault for what it is; they run in every run of the
+runner, whatever it selects (the tag `always`), since the runner is built
+by the compiler it tests.
 
 The completed script migration is recorded by
 [the part-two roadmap](plans/unit-testing-part2.md) and
-`tests/runner/migration.tsv`: 282 retired files and nineteen retained
+`tests/runner/migration.tsv`: 283 retired files and twenty-eight retained
 bootstrap/setup, installer and independent-oracle/peer exceptions.
 `runner/migration-inventory` rejects unassigned
 shell/Python/AWK files and invalid retirements; `runner/migration-faults`
@@ -288,6 +665,156 @@ of `tests/errors` compiled by SML/NJ's build (348 s) and the laws of
 8.2 minutes, a full rebuild, since a new commit's version is compiled into
 the tools; the run before was on a build already made.
 
+### What a run cost
+
+`bin/rune-test stats [RUN]` reads a run's events, by default those of the
+last run under `tests/out/r` that has ended (`--out DIR` for another
+directory of runs; `RUN` is a run's directory, its `events.jsonl`, or its
+name under `--out`). It prints the run's CPU (user and system) and the
+sum of its tests' walls per suite, per component and per tag (a test counts
+under each of its components and tags), with their shares and totals,
+its critical path -- the longest chain of tests that wait for one
+another (`after`), by their walls, which no number of processors makes the
+run shorter than -- beside the run's CPU over its processors, and then
+the flakiest tests of the history (*Flaky tests*). `--tsv` prints the
+tables as tab-separated values with a header, for scripts.
+
+A test's suite is its path's first part (`lang`, `hs`, `cross`), unless
+the inventory gives it a tag `suite:NAME`. Since a run before 2026-12
+wrote no suite and no tags, `stats` and `slow` take them from today's
+inventory for such a run, and say for how many tests; a test the inventory
+no longer has keeps the suite of its path, and its tags are unknown. The
+edges of the critical path are always today's inventory's.
+
+`bin/rune-test slow [RUN]` holds the run's tests to the limits of
+[the testing-time roadmap](plans/testing/testing-time.md)'s D10, on a
+test's CPU (user and system):
+
+| Limit | Breached by |
+|---|---|
+| 10 s in `milestone` | a test of the level `milestone` of 10 s or more that does not say why |
+| 60 s in `milestone` | a test of the level `milestone` of 60 s or more, whatever its reason |
+| 5 s in `quick` | a test of the level `quick` of 5 s or more (*The tier quick*, below) |
+| 300 s outside the nightly | a test of 300 s or more in `milestone` or `quick` |
+
+Each test that breaks one is listed once, under the gravest, with its CPU,
+wall and tiers and the reason it gives, and a test whose tags are unknown
+under a list of its own from 10 s on. A test says why it is slow with a tag
+`slow:REASON`, a phrase without a comma (`Test.tag "slow:it compiles every
+program of tests/lang"`), shown by `list`, `explain` and the report. `slow
+--over S` lists every test of `S` seconds or more instead, whatever its
+tier, and `--tsv` prints either as tab-separated values. The limits are
+reported and fail nothing: a test's CPU depends on the machine and its
+load. A test of a catalogued fault is in the level milestone whatever it
+costs (*Levels*), and may break the second.
+
+### CI
+
+Two workflows run the tests on GitHub's runners, each built once and run
+in jobs at once (the testing-time roadmap's D8). Every job first sets the
+files and directories of its checkout to one old time. A job `build` then
+makes what the tests need (`make check-tools`, then what else the tests of
+the level campaign that can run there name, as `bin/rune-test run --level
+campaign --dry-run` lists them, *What a test needs made*; a second dry run
+fails the build if one is still missing or out of date) and hands the test
+jobs, as one tar, what is newer at its end than at its start: what it made
+or changed, files and directories, each with its mode and time, which an
+artefact would not keep (but the runs, `tests/out`, and GMP's build tree).
+A test job unpacks it over its own checkout, so that make finds what the
+job `build` left, every target up to date, fetches the Rune release
+the build chose to build stage 0 (`scripts/boot-host.sh`) before a test's
+make would, and takes the stats of the frozen layer `lib/cache` again
+(`make basis-cache-stats`): its memo holds the build's machine's, with which
+no file of the job's agrees, so that every compile would read and hash the
+libraries' sources again, which the instruction budgets of `tests/perf`
+count ([units.md](units.md), *The stat memo*). The jobs of Rune's tests run with `--no-build`: they make
+nothing (nor do the runs inside their tests, *What a test needs made*),
+and a target the build did not leave up to date is an error of
+the tests that need it (`make TARGET`), not a build on every runner. Each
+test job runs at `-j 2` with a history of its own (*Running the tests*)
+and keeps its events and summary for 14 days.
+
+| Workflow, job | What | Jobs | Predicted |
+|---|---|---|---|
+| `check.yml` (each pull request and push to master), `build` | the Rune release (`make hosts`, no other host), `make gmp-dep doctor check-tools` with the pinned GMP (`GMP=yes`), `make portability GMP=auto` (the VMs of other machines without their GMPs, as the nightly builds them), and what else the campaign's tests need | 1 | 15 min |
+| `check.yml`, `test` | the level campaign, `bin/rune-test run --no-build --level campaign --shard I/8`, without the hosts, the VMs of other machines under qemu | 8 | 28-30 min each, 3 of them set-up |
+| `check.yml`, `ffi-disabled` | the build without the FFI (`make FFI=no all`), of its own, with the pinned GMP (`make gmp-dep`) | 1 | |
+| `check.yml`, `check` | the shards' summaries in one table, and a failure if a job failed: what a pull request waits for | 1 | |
+| `nightly.yml` (every night), `build` | the Rune release, `make check-tools portability`, and what else the campaign's tests need | 1 | 11 min |
+| `nightly.yml`, `archives` | beside `build`, the archives of the hosts' releases (`scripts/fetch-hosts.sh --archives all`) in a cache keyed by the pins alone, which `hosts` and `cross` restore where their own caches miss; a fetch that fails fails no job, and nothing is saved | 1 | under 1 min; 2-3 where it fetches |
+| `nightly.yml`, `rune` | the level campaign, a group of components to a job: `rhc` in two shards, `compiler`, `lang` (the language, the runtime, native code), `tools` (rscheme, rprolog and the servers), `rest` | 6 | 23-51 min |
+| `nightly.yml`, `hosts` | a host's suite (`tag:host:NAME`, *Hosts*) with what it waits for, strict, a job for each SML host: the host and the Rune release (`rune-X.Y`, which every make runs) from a cache of their own (`make hosts HOSTS="rune NAME"`; where it has none, from `cross`'s, or built from `archives`'), its builds, which this job makes (MLton's one at a time, before the run), and its matrix's report (`report-NAME.md`) | 6 | MLKit 55 min, MLton 35, SML/NJ 2026.2 26, SML/NJ 110.99.9 15 (both), Poly/ML 12 |
+| `nightly.yml`, `cross` | `cross/*` (`tag:host:cross`), strict, with every host and the release from one cache (`make hosts HOSTS=all`) and their twelve builds, which it makes (MLton's one at a time); beside the jobs `hosts`, not after them (the testing-time roadmap's D6), as nothing passes between them, so as not to add to MLKit's time | 1 | 30 min |
+| `nightly.yml`, `oracles` | the hosts' tests of no SML host and not `cross/*`: the outside oracles (the other Prologs and Schemes, Pillow, LittleCMS, ImageMagick, Matplotlib, fontTools, Batik, librsvg, xmllint), whose packages only this job installs, strict, `--no-build`, with the release fetched as the jobs `rune` fetch it | 1 | 10 min |
+| `nightly.yml`, `compiler-mutants` | `make test-compiler-mutants`, a fourth of the mutants each (`COMPILER_MUTANTS_SHARD`, *Mutants of the compiler*) | 4 | 45-60 min |
+| `nightly.yml`, `sdl` | the pinned SDL3 and its make targets | 1 | 5 min |
+| `nightly.yml`, `measure` | the tag `measure`, alone on its runner | 1 | 85 min |
+| `nightly.yml`, `guard` | the coverage guard on `build`'s tree (*The coverage guard*): `make guard-vms guard`, and on Sundays and after a day that changed the compiler `make guard-weekly` (the coverage of the campaign's tests not of `check` on Sundays alone) | 1 | 15-29 min (about 3 by the ratio of record); the weekly part about 50 min more, and on Sundays 22-43 min more |
+| `nightly.yml`, `report` | the jobs' summaries; a failure if a job of Rune's failed (`rune`, `compiler-mutants`, `sdl`), the hosts' (`hosts`, `cross`, `oracles`) and `measure` apart | 1 | |
+
+So a pull request waits about 47 minutes, and the night takes about 1.6 h,
+set by `measure` (each test job's time is its set-up and the runner's
+schedule as the testing-time roadmap's E7 simulates it, on the CPU of
+record of `tests/runner/levels.tsv`, a CI thread doing in 1 s what
+takes 4.9 s here: check.yml's run 197 took 13,315 s of CPU at `-j 2` for
+tests that take 65,714 s here). The hosts' jobs are predicted from their
+tests' walls in the nightly run 49101801575 (at `-j 2`, two jobs of all
+the hosts' tests then), halved, with their builds and set-up: MLKit's
+5,727 s of tests, its matrix and `lib-hosts/mlkit` no longer one at a time
+(*Hosts*), MLton's 3,270, SML/NJ 2026.2's 2,405, `cross/*` 1,593. The
+outputs kept (*Hosts*) take most of that off a night whose hosts and
+tests have not changed, about 90 % of the time of the tests they cover:
+about 38 minutes off MLKit's job, 22 off MLton's, 15 off SML/NJ 2026.2's,
+6 to 7 off each of SML/NJ 110.99.9's and 3 off Poly/ML's. The testing-time
+roadmap's E4.4 found 75.6 % of those outputs unchanged from one night to
+the next over 66 nights, and 55.2 % on the nights whose master had
+changed. A run
+that finds the hosts' caches empty (the first after a change of
+`scripts/fetch-hosts.sh`, whose hash keys them) installs the hosts first:
+SML/NJ 2026.2 builds its LLVM, 35 minutes here, in its job and in `cross`,
+whose limit is 3 h as the jobs `hosts`' is. It builds them from the
+archives of the releases, which the job `archives` keeps in a cache of
+their own keyed by the pins alone (the lines `VARIABLE=${VARIABLE:-VALUE}`
+of the script) and which those jobs restore where theirs miss: a change
+to the script fetches nothing, and SML/NJ's server, one machine under two
+names (smlnj.cs.uchicago.edu and smlnj.org, not mirrors) that GitHub's
+runners have not always reached, is needed only on a night that changed
+one of SML/NJ's pins or followed an eviction of that cache. Those caches
+are saved as soon as `make hosts` has installed the hosts, not at the
+job's end: a host whose tests fail is kept, one whose fetch or build
+failed is not (the next night tries again), and the archives only when
+every one was fetched. `scripts/fetch-hosts.sh` tries SML/NJ's other name
+where one fails, which helps where a name fails and not where the machine
+does, and gives a machine up for the rest of its run after four failed
+connects in a row (each 30 s where it times out): a night on which
+SML/NJ's server does not answer and its archives are not cached costs
+each job that fetches them about two minutes before its `make hosts`
+fails, not the eight minutes for each archive of the nightly run
+49166936118. A host's
+failure fails none of Rune's jobs (*Flaky tests*); `hosts`, `cross`,
+`oracles`, `measure` and `guard` are listed apart in `report`. The jobs
+`hosts`, `cross` and `oracles` keep, beside `summary.md`, `events.jsonl`
+and `failed/`, the run's `make.log` (`make-question.log` under
+`--no-build`) and, under `explain/`, the files that a failing test's
+reason names, a library suite's `.out` say: the run's directory is too
+big to keep whole.
+
+The shards of `check.yml` are `--shard` of one selection (*Levels*): each
+job computes the same eight from `tests/runner/levels.tsv`, so a change of
+the file moves tests between shards, and `runner/shards` holds the eight
+within 10 % of each other by its prediction. The groups of `nightly.yml`
+are its matrix: each the tests of its components (`--component`) and of
+none of the groups above it (`'!tag:component:NAME'`), and `rest` the tests
+of no group's components, so that each test of the campaign runs once a
+night (and a test that tests of two groups wait for, in both). A group
+that grows past an hour is split in shards, as `rhc` is. The hosts' tests
+run at a campaign's close as `hosts`, `cross` and `oracles` run them
+between them, with the hosts: `make check-hosts` (*Hosts*), `bin/rune-test
+run --level nightly --strict '!tag:campaign & !tag:measure'`. `oracles`
+selects what the others do not (`'!tag:campaign & !tag:measure &
+!tag:host:mlton & ... & !tag:host:cross'`), so that an oracle added to a
+host suite runs there.
+
 ## Requirements
 
 The `ffi-runtime` capability reflects `RuneForeign.available()` in the
@@ -303,16 +830,211 @@ runtime's disabled branch remains in `check` and verifies unavailability.
 Strict missing-capability policy stays unchanged.
 
 A test names the capabilities it needs of the machine (`Test.requires`):
-`pty`, `python3`, `cc`, `qemu`, `windows`, and each host
-(`mlton`, `smlnj-legacy`, `smlnj32`, `smlnj-dev`, `polyml`, `mlkit`), each
-a probe and an install hint in `tests/runner/main.sml`, the hints
-`scripts/doctor.sh` gives. `bin/rune-test doctor [FILTER]` probes what the
+`pty`, `python3`, `cc`, `qemu`, `windows`, `netns` (unprivileged user and
+network namespaces with iproute2, for the tests of `lib/net` that set the
+network up: ICMP, many addresses of a name, multicast, `tc netem`), `strace`,
+each host
+(`mlton`, `smlnj-legacy`, `smlnj32`, `smlnj-dev`, `polyml`, `mlkit`; the
+hint `make hosts HOSTS=NAME`) and each outside oracle (`swipl`, `guile`,
+`pillow`, `fonttools`, `batik`, ...), each
+a probe and an install hint in `tests/runner/main.sml` (the Prologs' and
+Schemes' in `plchecks.sml` and `scmchecks.sml`), the hints
+`scripts/doctor.sh` gives. A probe asks the machine, not what make builds,
+since the probes run before the run's make: a host is its compiler (the
+host's build of Rune, `bin/rune-mlton`, is a target the test needs made),
+`pty` a PTY the runner's VM opens (`bin/rune-test pty-probe`), and
+`windows` the Windows directory the runner finds (`bin/rune-test
+windows-directory`). The tests of `lib/net` that need `netns` or `strace`
+(`lib-net/*`) are tagged `library` and `nightly` (never `check`), so they
+run where those capabilities exist and skip cleanly where a runner forbids
+unprivileged namespaces. `bin/rune-test doctor [FILTER]` probes what the
 selected tests need and says how to get what is missing. A run skips a test
-whose capability is missing, with its hint; the tier `check` (and
-`--strict`) fails it instead, since `make check` must be complete.
+whose capability is missing, with its hint; a run of the level milestone,
+campaign or check fails a test of the tag `check` instead (and
+`--strict` any): those levels must run every test of `check`, and none of
+them needs a host or an outside oracle (*Hosts*), so what one lacks is the
+machine's to fix (`make doctor`), not a test to leave out.
+A test that compares with a program of another system, one that neither
+`make hosts` nor CI's `check.yml` installs, is of a host's suite (D6;
+*Hosts*, below): tagged `nightly` and `host:NAME` for each system it needs,
+never `check`: it runs each night (`.github/workflows/nightly.yml`'s jobs
+`hosts`, `cross` and `oracles` install those systems) and at a campaign's
+close (`make check-hosts`), and no level but nightly holds it (*Levels*). They are
+rprolog's and rscheme's differential suites (*rprolog's tests*, *rscheme's
+tests*) and the libraries' oracles
+`lib/image/diff_oracles` (`pillow`, `lcms2`), `lib/jpeg/diff_oracles`
+(`pillow`, `imagemagick`), `lib/plot/diff_matplotlib` (`matplotlib`),
+`lib/opentype/diff_oracles` (`fonttools`: fontTools and FreeType, on the
+fonts the machine has) and `lib/svg/diff_oracles` (`batik`: Batik on Java
+19 or later as `/usr/bin/java`, since before 19 the JDK's bounds of a curve
+took in its control points, JDK-8176501; `librsvg`, `xmllint`).
+A part of one that needs no other system stays in `check` under a name of
+its own: `lib/image/color-lib-parity` is `lib/image/diff_oracles`'s
+`--filter color-lib-parity`.
 `RUNE_TEST_WITHOUT=pty,qemu` takes those as missing, to see what a machine
 without them gets. `scripts/doctor.sh` keeps its scopes for what must be
 there before anything is built.
+
+### Hosts
+
+Rune builds and tests itself with no system but the Rune release its stage
+0 starts from (`make hosts`; `make` fetches it where it is missing): `make`,
+`make check`, `make check-campaign` and `make doctor` need nothing else
+(the testing-time roadmap's D6). Every test that needs another system, a
+host SML compiler or an oracle that other people wrote, is of a *host's
+suite*: it requires the system and is tagged `host:NAME` for it, and
+`nightly`, never `check`, so that no level but nightly holds it.
+`runner/check-requirements` fails a test of `check` that needs a host, and
+a test outside the hosts' suites that has a host's build made.
+
+`make check-hosts` runs them, with `--strict`, so that a missing host is an
+error and not a skip: by default (or `HOSTS=all`) every host's test, the
+level nightly less the campaign and `measure` (`--level nightly
+'!tag:campaign & !tag:measure'`, which the nightly's jobs `hosts`, `cross`
+and `oracles` run between them, *CI*), which is every suite's tests; or the
+tests of the suites `HOSTS` names, `tag:host:NAME` for each, with what they
+wait for (`make check-hosts HOSTS="mlton cross"`). A host's matrix of the
+Basis has its own report, `matrix/report/HOST` of the host's suite
+(`tests/out/matrix/report-HOST.md`): it waits for the host's two
+configurations (`native:HOST`, `xc1:HOST`) and for Rune's, which says what
+the host did not run, and explains the host's alone; the reports take turns
+(the pool `matrix-report`), as each rewrites the matrix's `timings.tsv`. A
+selection of `bin/rune-matrix` (`make matrix`) has one report of every
+configuration it selects, `tests/out/matrix/report.md`
+([basis-compat.md](basis-compat.md)). The runner makes what they need, the
+hosts' builds among it (`bin/rune-mlton`, `bin/runeopt-mlton`, ...; MLton's
+take about 10 GB, so on a machine of less than about 32 GB make them first,
+one at a time: `make -j1 host-builds bin/runeisa-mlton`). Every commit
+remakes them, since `build/config.sml`, which they compile, names it. With
+every host, at `-j 8` here, `make check-hosts` took 5.4 h of wall and
+50,300 s of CPU (2026-12-13), its last 2.4 h one test at a time: MLKit's
+486 jobs of the matrix and 56 of `lib-hosts/mlkit` then took the pool
+`matrix`, about 15,400 s in series. They no longer do: each compiles in a
+directory of its own (*Writing a test*), the matrix's with copies of the
+test's sources and the library of `xc1:mlkit` that its prepare compiled,
+which the collects only read; MLKit's builds of the matrix, 16 tests in
+both its configurations at `-j 4`, made the same records in 546 s as in
+894 s one at a time, and wrote nothing outside their own directories
+(2026-12-13). The longest test of a host is then SML/NJ 2026.2's longest
+collect, 788 s. They run each night in CI (`.github/workflows/nightly.yml`:
+a job for each host, which installs it and the release with `make hosts
+HOSTS="rune NAME"`, one for `cross/*`, with every host, and one for the
+outside oracles, with their packages) and at a campaign's close. The suites (tests of the level
+nightly, 2026-12-13):
+
+| Suite | Tests | What |
+|---|---|---|
+| `host:mlton`, `host:smlnj-legacy`, `host:smlnj32`, `host:smlnj-dev`, `host:polyml`, `host:mlkit` | 2,070 to 2,074 each | the host's build of the compiler (`compiler/HOST`) compiling `tests/lang` and `tests/errors` (`compile/HOST/*`, `errors/HOST/*`) and running `tests/lang` (`lang/host-HOST/*`); the Basis Library suite on the host (`matrix/...`, 972) and the libraries (`lib-hosts/*`); the FFI model's, generator's and shims' host builds; for `mlton` and `smlnj-legacy`, their builds installed (`scenarios/install/HOST`); for `mlton`, `runeisa` as it builds it (`isa/mlton`) |
+| `host:cross` | 698 | `cross/*`: the seven builds of the compiler (Rune's and the six hosts'), of `runedoc` and of `runeopt` compile every program, example and suite to the same bytes, and the builds of `runeopt` print and translate the same; it needs all six hosts |
+| `host:swipl`, `host:gprolog` | 7, 1 | rprolog's comparisons (*rprolog's tests*), and `pl/repl/transcript_differential` |
+| `host:guile`, `host:chezscheme`, `host:plt-r5rs`, `host:plt-r6rs`, `host:chibi-scheme` | 8, 10, 2, 9, 3 | rscheme's comparisons (*rscheme's tests*), and `scm/unit/expand_differential`, `scm/unit/library_r6rs_differential` and `scm/r6rs/num_bv_uni_differential` |
+| `host:pillow`, `host:lcms2`, `host:imagemagick`, `host:matplotlib` | 2, 1, 1, 1 | the oracles of `lib/image`, `lib/jpeg` and `lib/plot` |
+| `host:fonttools` | 1 | `lib/opentype/diff_oracles`: every font under `/usr/share/fonts` read by Rune and by fontTools and FreeType, so that what it reads is the machine's; of a font of bitmaps alone (`NotoColorEmoji.ttf`: `CBDT`/`CBLC`, neither `glyf` nor CFF) it expects `OpenTypeOutline.glyphOutline` to raise `MissingRequiredTable`, as fontTools has no glyph set of it, and FreeType renders its first size in colour |
+| `host:batik`, `host:librsvg`, `host:xmllint` | 1 | `lib/svg/diff_oracles`: Batik, librsvg with Cairo, and xmllint on what `lib/svg` writes |
+
+A test that compared with a host where one was installed and passed in
+silence where none was is split in two: its checks of Rune alone keep its
+name and level, and its comparison is a test of the host's suite named
+`NAME_differential`, each a part of the unit suite (`--filter
+!differential`, `--filter differential`): `pl/repl/transcript`,
+`scm/unit/expand`, `scm/unit/library_r6rs` and `scm/r6rs/num_bv_uni`.
+The tools the tests run are Rune's builds: `runeopt` of the native tests,
+`runeisa` of `isa/rune` and `make isa`, and the compiler that
+`runner/matrix-cache-faults` compiles with; MLton's builds are the host
+suites' (`cross/*`, `isa/mlton`).
+
+Some tests of a host are not nightly and so not in `make check-hosts`:
+the benchmarks on the hosts (`benchmark-checks/*/native-HOST` and
+`benchmark-controller/extra/*/native-HOST`, the tiers `benchmark-checks`
+and `benchmark-extra-checks`), the hosts' laws (`host-laws/HOST/*`, `make
+test-laws-hosts`) and the FFI projects of SDL and Win32 built by every host
+(`ffi/sdl/host-projects`, `ffi/win32-hosts/*`; `make test-sdl-hosts`,
+`test-win32-hosts`).
+
+The nightly's jobs `hosts` keep each host's outputs from night to night
+(the testing-time roadmap's M5, its D3 A). Where `RUNE_HOST_OUTPUTS` names
+a directory (`build/host-outputs` there, from CI's cache: an entry for
+each host and runner image, with the pins' hash in its key), each collect
+of a host's configuration of the matrix and each test of `lib-hosts/HOST`
+keeps what the host produced, the record of its run or its build's
+status, output and messages, under a key of what that depends on
+(`tests/runner/hostoutputs.sml`):
+
+* the host: its program and where it is installed, the version it says,
+  its pin in `scripts/fetch-hosts.sh`;
+* the test's sources, and what a library test may read: every file of its
+  own directory, every file below each path of the tree that a string of
+  its source names (`tests/lib/unicode/`, `examples/virtual/table`; a path
+  of two names or more), and the reads of `LibHosts.reads`, what it reads
+  by a path it makes as it runs;
+* the suite's shared files: `tests/basis` but its programs,
+  `deviations.txt` and the laws' and `xc2`'s files;
+* the harness that runs the host: `bin/rune-matrix`'s sources
+  (`MATRIX_DEPS` of the Makefile) or `Hosts`' and `libhosts.sml`, and
+  `lib/test/runner`;
+* the limits;
+* for `xc1`, Rune's Basis as the host loads it: the files of its prelude
+  and those the prepare took, by their bytes, with the tables it made.
+
+A run whose key is unchanged takes the kept output instead of running the
+host, and judges it as it would a new one. A pass is never kept, only what
+the host printed, so that a change of `deviations.txt` or of an expected
+file is judged the same night. Only an output whose judgement passed or
+was explained is kept. None is kept that a line `HOST-FLAKY` explains, nor
+one that ran out of its time, nor the second run of a collect whose first
+did not explain all (*Flaky tests*). A kept output that today's judgement
+fails is refused, and the host runs again, as on a miss.
+
+Rune's own suites keep nothing. Nor do these parts of the hosts' suites:
+
+* the hosts' builds of the compiler (`compile/HOST`, `errors/HOST`,
+  `lang/host-HOST`), whose outputs change with the compiler on nearly
+  every commit;
+* the prepares;
+* the laws;
+* the benchmarks;
+* the outside oracles.
+
+What a test reads was found by tracing each test's run on Poly/ML (`strace
+-f -e trace=%file`, 2026-12-13), the matrix's Basis tests that read and
+write files among them. The Basis tests read no file of the tree that their
+key leaves out: each writes and reads its files in its own directory under
+`tests/out`. Of the library tests, two read by paths they make, which no
+string names. Both are `compiler.api` and `compiler.analysis`, whose
+compiler sessions on `lib` find libraries by their names in `lib`, each
+`library.build` below it, and `library.build` at the root.
+`compiler.analysis` reads the Basis's files in `lib/basis` as well. They
+read `lib/cache` too, which no key names: a record there is believed only
+where every file it was made of is as it was ([build.md](build.md), *A
+library's index*). `runner/host-adapter` holds each test's key to what the
+trace found and to every path its source names.
+
+A run notes what it did under `RUN/host-outputs/`, a file a test in
+`reused`, `ran`, `kept`, `refused` and `unkept` (one that ran and was not
+kept, its file saying why), and the report of a host's matrix counts it.
+
+Poly/ML's suite here at `-j 4` (2026-12-13):
+
+| Run | CPU-s, all | CPU-s, the suite's own tests | Outputs |
+|---|---:|---:|---|
+| first, with no entry | 1,973 | 1,360 | kept 518: 53 of `lib-hosts`, 242 native records, 223 of xc1 (its 19 others run no host) |
+| second, nothing changed | 921 | 297 | reused all 518, with the same verdicts |
+| third, the pin changed | | | reused none |
+
+The second run reused 78 % of the suite's own CPU. The entry was 7.4 MB, or
+0.6 MB compressed.
+
+In CI the outputs kept are a share of each job's tests' time (the nightly
+run 49101801575):
+
+| Job | Share of its tests' time |
+|---|---:|
+| MLKit | 88 % |
+| MLton | 90 % |
+| SML/NJ 2026.2 | 85 % |
+| SML/NJ 110.99.9, 32-bit | 72 % |
+| SML/NJ 110.99.9 | 69 % |
+| Poly/ML | 60 % |
 
 ## Flaky tests
 
@@ -323,16 +1045,39 @@ runner gives three ways to find one and two to live with it:
   `--until-fail` until a run fails (at most N times, 100 by default);
   `--under-load` keeps every processor busy beside the runs, which is what
   makes a test that races fail;
-* `bin/rune-test stats` lists the tests whose verdict changed most often
-  between runs (the history's flips);
-* a test known to be flaky is tagged `flaky` in the inventory: when it
-  fails it runs once more, and a pass then is `FLAKY`, reported and no
-  failure;
+* `bin/rune-test stats` ends with the tests whose verdict changed most
+  often between runs (the history's flips);
+* a test of the tag `flaky`, which the runner gives the hosts' tests and
+  no other (below), runs once more when it fails, and a pass then is
+  `FLAKY`, reported and no failure;
 * a failing test can be quarantined until a date in
   `tests/runner/quarantine.txt` (`rune-test | PATH | QUARANTINE | until
   YYYY-MM-DD: why`): its failure is `QUARANTINED`, reported and no failure,
   until the date, and fails again after it, so that a quarantine is never
   forgotten.
+
+The hosts' tests (*Levels*: a host's test) are `flaky`, all of them, as
+the runner tags them (`Levels.tag`), and nothing else is: the nine faults
+of a host in the testing-time roadmap's catalogue were all SML/NJ's,
+which fails now and then on a commit it passed (its D7), so a host's test
+runs once more when it fails; Rune's own tests never do, since a flake of
+theirs is load or a fault to find. A host's failure that is known and not
+yet mended goes into `tests/runner/quarantine.txt`, always with its end
+date and who looks; no line `HOST-FLAKY` is added to a file of
+expectations after a night fails, as one was before. In CI the hosts'
+tests run in jobs of their own, whose failure fails none of Rune's
+(*CI*).
+
+The Basis matrix judges a host's run in two tests: `matrix/CONFIG/collect/TEST`
+runs the test and records what it printed, and `matrix/CONFIG/compare/TEST`
+judges the record (and the host's report reads every record). Run again,
+the compare would read the same record, so a host's collect whose record
+has a failure that no deviation explains runs the test once more itself
+and keeps the second record, with what the first did not explain in
+`TEST.again` beside it; the compare is then `FLAKY` when the second
+explains all, and fails as before when it does not (the testing-time
+roadmap's defect 47: SML/NJ 110.99.9 loses a real in a collection now and
+then).
 
 ## Expectations
 
@@ -349,7 +1094,7 @@ A category means one of four things:
 |---|---|---|
 | strict | `RUNE-DEV`, `HOST-BUG`, `WIDTH`, `SPEC-AMBIGUOUS`, `WINDOWS`, `EMULATED`, `FAILS` | the test must fail there; a pass fails, and a line that matches no failure in a way that ran is stale |
 | lenient | `HOST-FLAKY`, `FLAKY` | the test may pass or fail |
-| skip | `HOST-ABSENT`, `XC1-NA`, `XC2-NA`, `UNTESTED`, `UNSUPPORTED` | the test is not run, and is reported as skipped with the reason; a line that names no test is stale |
+| skip | `HOST-ABSENT`, `HOST-HANG`, `XC1-NA`, `XC2-NA`, `UNTESTED`, `UNSUPPORTED` | the test is not run, and is reported as skipped with the reason; a line that names no test is stale |
 | quarantine | `QUARANTINE`, with `until YYYY-MM-DD:` | the test runs, and its failure fails nothing until the date; after it the line is stale |
 
 The files stay where they are: `tests/opt-skip.txt`, `tests/windows-skip.txt`,
@@ -367,17 +1112,36 @@ compiles, its bytes must be the others' as any build's. Only `HOST-FLAKY`
 lines are deviations there, and a line that names no build or no check
 fails `expectations/cross-deviations`; `runner/cross-deviations` holds the
 rules to planted lines.
+`HOST-HANG` is a known hang: a host's run that never ends, for a bug of
+the host's own, which would otherwise wait for its time and then pass as an
+expected failure (a timeout is never a pass). Its line names the host's
+version, and the run is not made there: `lib-hosts/HOST/LABEL` is skipped
+with its line as the reason (`tests/lib/deviations.txt`, `native:polyml@5.9.2`
+for `zmtp.zmtp`), and in the matrix the sections of a test that hold the
+checks it names are left out of the run, their checks reported `SKIP`
+(`tests/basis/deviations.txt`; a check that hangs is put in a section of its
+own for it, `tests/basis/README.md`). A hang that stops is noticed in two
+ways: a host of another version (`scripts/fetch-hosts.sh`) runs the test
+again, where a hang that remains fails as a timeout or an unexplained check,
+and `lib-hosts/HOST/@stale` fails while a line names a version that is not
+installed; and `RUNE_HOST_HANGS=run bin/rune-test run 'lib-hosts/polyml/*'
+'matrix/*-polyml/*'` runs the known hangs all the same: a run of
+`lib-hosts` that still hangs is explained by its line and one that ends
+fails; in the matrix the line explains a check that still fails, a check
+that still hangs runs its test out of its time (`@load/TEST`), and one that
+passes leaves the line stale.
 `tests/basis/deviations.txt` is read by the engine for the Basis suite in
-Rune's configurations (`tests/runner/basis.sml`, with run-matrix.sh's rule
-that any line explains a failure and a line that explains none is stale),
-and by `bin/rune-matrix` for the hosts; `tests/basis/law-skips.txt` (lines of
+Rune's configurations (`tests/runner/basis.sml`, with the rule of the
+retired `tests/basis/run-matrix.sh`: any line explains a failure, and a
+line that explains none is stale), and by `bin/rune-matrix` for the hosts; `tests/basis/law-skips.txt` (lines of
 three fields, of every way) by the engine for the laws
 (`tests/runner/laws.sml`).
 
 ## rhc's oracles and corpus
 
-rhc, the Haskell 98 compiler of `docs/plans/language/haskell98.md`, is judged against oracles and a corpus that
-stay outside the tree (M3, D52). The corpus's licences, its manifests and its compat layer are
+rhc's Haskell 98 mode is judged against oracles and a corpus that stay outside the tree (the haskell98 roadmap's M3,
+D52; Haskell 2010's are below, *rhc's Haskell 2010 oracles and corpus*). The corpus's licences, its manifests and its
+compat layer are
 `tests/hs/corpus/` (README.md there): the programs are read through `RUNE_HS_CORPUS`, a directory holding the trees
 that `tests/hs/corpus/trees.tsv` pins, but for the 188 of D56's set, vendored in `tests/hs/corpus/vendored/` under
 a notice each, the nearest `LICENSE` or `PROVENANCE` above them: 45 with their trees' licence files (GHC's
@@ -396,7 +1160,7 @@ the shims, which the run builds). The family is `tests/runner/hssource.sml`, `hs
   with the outcome first in its reason (`hugs | conformance98/layout/do::conformance | HOST-BUG | reject: R56:
   ...`); `@stale` fails a line that explains no failure of a job that ran. A disagreement on a conformance test
   cites its reading of the Report (`tests/hs/readings.md` from R55). `hs-oracles/rhc/conformance` and its
-  `@stale`, needing `rhc` and `hs-corpus`, judge rhc on the same 82 the same way (a module but Main checked with
+  `@stale`, needing `bin/rhc` made and requiring `hs-corpus`, judge rhc on the same 82 the same way (a module but Main checked with
   `--typecheck-only`, a program compiled and run on the register VM), its lines of way `rhc` (G2's line
   "conformance98 green, or each failure a recorded reading").
 - `hs-corpus/data`, `source` and `faults`, in `check`: the data is whole and agrees with itself and with
@@ -407,19 +1171,19 @@ A job is also a command: `bin/rune-test hs-oracle conformance hugs`, `hs-oracle 
 `hs-oracle run nhc98 jhc`, `hs-oracle stale ghc`, `hs-oracle ghc-shim`; `RUNE_HS_OUT` moves their output from the
 run's directory.
 
-rhc goes through the same corpus (`tests/runner/hsrhccorpus.sml`, `hslazyports.sml`), in the tier `nightly`:
+rhc goes through the same corpus (`tests/runner/hsrhccorpus.sml`, `hslazyports.sml`) as Haskell 98, the
+`RHC_LANGUAGE` of `bin/rune-test` (*rhc's tests*), in the tier `nightly`:
 
-- `hs-rhc-corpus/m13-SET` and `rest-SET`, needing `rhc` and `hs-corpus`: each program of
+- `hs-rhc-corpus/m13-SET` and `rest-SET`, needing `bin/rhc` made and requiring `hs-corpus`: each program of
   `tests/hs/corpus/accept.tsv`, prepared in the variants the oracles judge it in and last under D35's
-  `--dotted-names`, through `bin/rhc --typecheck-only`, which stops after names and fixity until M13 lands and then
-  checks types.
+  `--dotted-names`, through `bin/rhc --typecheck-only`, which checks its names, fixity and types.
   `m13-SET` are the rows of M13's done-when, both judges accepting and nothing needed (815 in all, in `h98`);
   `rest-SET` the others. A program both judges accept and rhc refuses is a finding: it fails its job unless a
   line of `tests/hs/rhc-corpus.txt` names its cause, in the format of *Expectations* with the outcome first
   (`rhc | ghc/should_compile/x::check | RUNE-DEV | reject: ...`); what rhc says of a program the judges do not
   both accept is kept in the job's results and judged by nothing. `@stale` fails a line that explains no
   refusal of a job that ran.
-- `hs-lazy-ports/PORT`, needing `rhc` and `rhc-compiles` (which compiles and runs hello, so held until rhc
+- `hs-lazy-ports/PORT`, needing `bin/rhc` made and requiring `rhc-compiles` (which compiles and runs hello, so held until rhc
   compiles): the Haskell beside each `-lazy` port of `examples/benchmarks` that `tests/hs/lazy-ports.tsv` marks
   `ready` (GHC prints nofib's fixture in fast mode, and its imports reach the Report), prepared as the corpus is
   (or in the variant the manifest records, sphere-lazy's `harness`, its hash over `Integer` as the compat layer's,
@@ -431,7 +1195,7 @@ rhc goes through the same corpus (`tests/runner/hsrhccorpus.sml`, `hslazyports.s
   rewritten, then under `--dotted-names`, D35's flag for the corpus), and run in D56's three ways, its output E8's
   expected one (the same, the same words, or numbers equal to about five digits) and its status 0; all 188 vendored
   and in `check`, but those `tests/hs/corpus-nightly.txt` names, whose run is over D56's second in a way of `check`
-  (the lead's ruling 47), `nightly`; held while the row `prog.main.value` is Planned. Each step's wall time is kept
+  (the lead's ruling 47), `nightly`. Each step's wall time is kept
   beside the logs (`LOG.times`). A program both judges ran right (GHC's and Hugs's outputs E8's) that rhc refuses
   (`compile`), ends otherwise (`exit`) or prints otherwise (`diff`) is a finding, and fails its job unless a line of
   `tests/hs/rhc-corpus.txt` gives its cause (`rhc | ID::run | CATEGORY | OUTCOME: ...`); what it does where the
@@ -453,6 +1217,63 @@ rhc goes through the same corpus (`tests/runner/hsrhccorpus.sml`, `hslazyports.s
 - `hs-corpus/faults` holds the first to a fake rhc. Commands: `bin/rune-test hs-rhc-corpus m13 ghc-legacy`,
   `hs-rhc-corpus stale`, `hs-lazy-ports calendar-lazy`; `RUNE_HS_RHC`, `RUNE_HS_RUNEVM`, `RUNE_HS_RHC_TXT` and
   `RUNE_HS_LAZY_PORTS` stand in other tools and files.
+
+### rhc's Haskell 2010 oracles and corpus
+
+The judges of rhc's 2010 mode and their corpus (the haskell2010 roadmap's M2, D39, D40): GHC 9.4.7 over a shim of the
+2010 Report's library (g10), GHC's own Haskell2010 over base (gbase), GHC's default language with each file's
+pragmas (gext), MicroHs, Hugs and nhc98, as E8 asked them, on E8's 3,217 candidates in seven sets
+(`tests/hs/oracles/README.md`, *The 2010 oracles*; `tests/hs2010/corpus/README.md`). The candidates are read through
+`RUNE_HS_CORPUS` (the 98 corpus's trees, with GHC's nofib submodule and MicroHs's tree) and `RUNE_HS_HACKAGE` (the
+unpacked packages of `tests/hs2010/corpus/hackage.tsv`), and pass the untrusted-code filter before any compiler sees
+them (`tests/runner/hsfilter.sml`: Template Haskell, quasi-quotes, CPP, `capi` and options that name a
+preprocessor, a plugin or an option file keep a candidate out; ANN, INCLUDE and OPTIONS pragmas are blanked in every
+copy; by D40's B the CPP rule is a switch, `HsFilter.cppAdmitted`, which is on, admitting CPP without `#include`).
+The family is `tests/runner/hsfilter.sml` and `hsoracles2010.sml`:
+
+- `hs-oracles2010/ORACLE/judge-SET`, `probes`, `run` and `@stale`, with `@ghc2010-shim` and `@mhs2010-cache` first,
+  in the tier `nightly`, each needing its oracle's capability and its set's trees (`hs2010-corpus`, `hs-corpus`,
+  `hs-hackage`): they reproduce E8's verdict of each candidate in each oracle it asked (label `h10`, gext's `h10ext`),
+  the 23 probes of g10's limits held to the Report (`h10probe`), and the run tier held to E8's record (`h10run`). A
+  difference is a failure unless a line of `tests/hs/oracles.txt` explains it, its reason beginning with the outcome
+  (`g10 | limits/L04_show_record::h10probe | HOST-BUG | output: ...`); `@stale` fails a line that explains no failure
+  of a job that ran. Their output is under `RUNE_HS2010_OUT` (the run's `hs-oracles2010/` if unset).
+  With D40's switch on, `judge-SET` asks g10, gbase and gext of the 91 candidates it admits among the set's,
+  with `-XCPP` under rhc's macros, held to `tests/hs2010/corpus/cpp-admitted.tsv`, and asks the other oracles of
+  none of them; `hs-oracle2010 judge-cpp ORACLE` asks of the 91 alone, the switch on whatever the filter's is.
+- `hs2010-corpus/data` (in `check` and `quick`): the data is whole and agrees with itself, the run tier's licences are
+  surveyed and only its 25 new 2010 programs are vendored, under their trees' `LICENSE` files, nothing else lands
+  under `tests/hs2010/corpus/`, and the 2010 lines of `tests/hs/oracles.txt` agree with the record, every departure E8
+  recorded on a probe among them. `hs2010-corpus/faults` (in `check`): the filter on planted text, the switch's two
+  ways and a Hackage component's cabal flags as Cabal resolves them on the host (its own section, the common stanzas
+  it imports, conditionals, braces, the old flat form), and the filter before a fake GHC, which must see no Template
+  Haskell, no `#include` and no ANN pragma, and with the switch on sees a candidate CPP admits under `-XCPP` and rhc's
+  macros and none whose text would have its cpp read a file. Nightly, `hs2010-corpus/filter` runs the filter over the
+  trees and holds it to E8's 167 and `cpp-admitted.tsv` to the candidates the switch admits, `hs2010-corpus/vendored`
+  holds the vendored programs to the trees' bytes, and `hs2010-corpus/cpp-samples` holds rhc's CPP to `ghc -cpp -E`
+  line by line on E3's sixteen samples, but at the lines `tests/hs2010/corpus/cpp-samples.tsv` names.
+- `hs-rhc-corpus2010/KIND-SET/K` and `@stale` (`tests/runner/hsrhccorpus2010.sml`; the roadmap's G2, *The
+  corpus*), in the tier `nightly`, each needing `bin/rhc` made and its set's trees: each row of `accept.tsv`,
+  Hackage's 355 components g10 accepts among them, compiled by `bin/rhc --language=haskell2010` and never run, and
+  each row of `reject.tsv` put through the same compile and held to be refused. A candidate is copied as g10's is,
+  after the filter, its pragmas blanked; each main whose module is `Main` is compiled to a program of its own and the
+  others (a library's exposed modules) are imported by one `Main` of `main = return ()` the harness writes, against
+  one store in the copy; a main the filter's scan takes for `Main` and rhc reads as another module (a no-break space
+  after `module`, white space to 2010's lexer) is copied to that module's path and imported by a `Main` of its own.
+  An accept row rhc does not compile (`ID::compile`), or a reject row it does not refuse (`ID::refuse`), fails its
+  job unless a line of `tests/hs/rhc-corpus2010.txt`, in the form of `oracles.txt`, gives its cause, the outcome
+  first (`rhc | ID::compile | RUNE-DEV | reject: ...`); `@stale` fails a line that explains no finding of a job that
+  ran. A set's rows are in shards, a row to the shard of its place in the set modulo their count
+  (`HsRhcCorpus2010.shards`), and `hs-rhc-corpus2010/data` (in `check`) holds the file to its form, every set of the
+  tables to its shards, and the harness to a fake rhc on planted rows (a refusal in a library's module, the filter
+  before rhc, a crash, a main that is another module, a reject row compiled, a line of another outcome, a stale
+  line). Their output is under `RUNE_HS2010_RHC_OUT` (the run's `hs-rhc-corpus2010/` if unset).
+
+A job is also a command: `bin/rune-test hs-oracle2010 judge g10 ghc-h2010`, `hs-oracle2010 probes hugs`,
+`hs-oracle2010 run gbase`, `hs-oracle2010 stale g10`, `hs-oracle2010 ghc-shim`, `hs-oracle2010 mhs-cache`,
+`hs-rhc-corpus2010 accept hackage 3`, `hs-rhc-corpus2010 stale`; and
+`hs-oracle2010 judge-cpp g10` is a command alone;
+`RUNE_HS_ONLY` narrows a job to the candidates its glob names.
 
 ## Generated functor programs
 
@@ -498,8 +1319,9 @@ equalities. A program is a plan of choices made well typed by construction
 (an argument that does not match a parameter falls back to a literal that
 does), so a failure the property finds is shrunk to a small program.
 
-`functors/@generated` runs 16 programs from seed 1, a minute or two;
-`functors/@regressions` runs each program of `tests/functors` (in the form
+`functors/@generated` runs 16 programs from seed 1, a minute or two, in the
+tier `nightly`; `functors/@generated-short`, four of the seed's, in the
+tag `check`; `functors/@regressions` runs each program of `tests/functors` (in the form
 `bin/rune-functor-gen show` prints: each unit after a line `(* unit FILE
 *)`, and a last line of the modes' options) in every mode.
 `tests/functors/known.txt` lists the failures found and not yet fixed, a
@@ -514,7 +1336,9 @@ in `tests/runner/quarantine.txt` until fixed.
 By hand, longer: `bin/rune-functor-gen check --seed S --seeds K --count N
 --known tests/functors/known.txt --rune bin/rune-mlton --out DIR` runs K
 runs of N programs from the seeds S on (`bin/rune-mlton`, MLton's build of
-the compiler, makes the same bytes about three times as fast). Each failure
+the compiler, makes the same bytes about three times as fast, where MLton
+is installed: `make hosts HOSTS=mlton`; the default, `bin/rune`, needs no
+host). Each failure
 is shrunk and kept in `DIR/failures/seedS-caseN`: its units, `program.sml`
 (which `bin/rune-functor-gen run FILE` runs again) and `modes.txt`, what
 each mode compiled with and printed; the run goes on with the next seed.
@@ -523,8 +1347,8 @@ failure's replay token `HEX:N`, as it was drawn.
 
 ## rhc's tests
 
-rhc, the Haskell 98 compiler of [plans/language/haskell98.md](plans/language/haskell98.md),
-has its programs under `tests/hs`, run by the machinery that runs
+rhc has its programs under `tests/hs`, and those of Haskell 2010 alone under
+`tests/hs2010` (*Haskell 2010's table and suites*), run by the machinery that runs
 `tests/lang` (`tests/runner/lang.sml`): a suite there is a value of the
 record `Lang.suite`, which says where its programs are and what their files
 end with, who compiles and runs them, and its tags, and `Lang.tree` makes its
@@ -537,6 +1361,25 @@ in `tests/hs` and every compile of a test's is made from its sources. A job
 that tests the store names one of its own, `--store DIR` in its own
 directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
 `RHC_STORE` there (`hs/units/default`, `hs/units/concurrent`).
+
+The jobs' rhc is Haskell 98's: `bin/rune-test` sets `RHC_LANGUAGE` to
+`haskell98` for itself and its jobs too ([rhc.md](rhc.md); the
+haskell2010 roadmap's D3), so that a command of `bin/rhc` this file names
+without a language, and a job's that names none, is of Haskell 98 whatever
+rhc's default is (Haskell 2010's, so that such a command typed outside
+the runner, its variable unset, is of 2010 unless it says
+`--language=haskell98`). So do the wrappers of the runner's other
+entries, which run its jobs with their caller's environment (the Makefile's `RHC_PIN`):
+`bin/rune-scenarios`, whose `scenarios/dist/rhc` compiles Haskell 98 with
+the installed rhc, `bin/rune-windows` and `bin/rune-terminal`, which run
+that scenario, `bin/rune-matrix`, `bin/rune-suite`, `bin/rune-bench-check`,
+`bin/rune-laws-hosts` and `bin/rune-doc-check`. A job of Haskell 2010
+names it: `--language=haskell2010` (the 2010 suites and `hs/ffi/*`,
+*Haskell 2010's table and suites*),
+`-XHaskell2010`, the 2010 language over 98's library
+(`hs2010/guards/*`), or a case's `cmd` (`hs/language/*`).
+`hs/language/environment` holds rhc to the variable (*A module's
+language*).
 
 * **Programs.** A program is a file `NAME.hs` or `NAME.lhs`, or a directory
   `NAME` with a `Main.hs` or `Main.lhs` in it, whose other modules rhc finds
@@ -563,9 +1406,16 @@ directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
   --target=stack` (`stack`) and `bin/rhc` (`register`);
   `hs/errors/register/NAME`; `hs/lang/WAY/NAME` in the three ways of the
   roadmap's D56, `test` (`bin/runevm-stack`), `register` (`bin/runevm`) and
-  `register-opt` (tier 2); `hs/lang/typecheck/NAME`,
-  `hs/errors/typecheck/NAME` and `hs/accept/NAME`. They need the capability
-  `rhc` (`bin/rhc`); where there is no program there is no job. With
+  `register-opt` (tier 2), and nightly under gc-stress on both bytecodes
+  (the haskell2010 roadmap's G2), `gc-stress` (`bin/runevm --jit=all
+  --jit-tier=2 --gc-stress 3`) and `stack-gc-stress` (`bin/runevm-stack
+  --gc-stress 3`), as `hs/core/vm45/NAME` runs Core's programs but without
+  its `--gc-verify`, whose walk of the heap at each collection takes a
+  program of 0.3 s past two minutes; `hs/lang/typecheck/NAME`,
+  `hs/errors/typecheck/NAME` and `hs/accept/NAME`. The suites of 2010
+  (`hs2010/...`, `hs2010/shared/...`) have the same ways; the extensions'
+  (`hs/ext/...`) D56's three. They need `bin/rhc`
+  made (`Test.needs`); where there is no program there is no job. With
   `--accept`, the way `register` writes `.expected`. A compile writes
   `NAME/prog.rbc` in the run's directory (`Lang.suite`'s `binary`), so that
   `getProgName`, the bytecode file's base name (the lead's ruling 33), is
@@ -578,10 +1428,20 @@ directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
   and its check, unless `tests/hs/lang-nightly.txt` names it (a program
   over D56's second in any of the three ways, or whose run on Core's
   interpreter, as `hs/desugar/orders` makes it, is past a minute, with its
-  measured time), when all its jobs are `nightly`, in every family;
+  measured time), when all its jobs are `nightly`, in every family; a
+  program of `tests/hs2010/lang`, whose tiers are these, is nightly too
+  where the list names it (a new 2010 program no row needs in `check`,
+  while the 2010 clause tier is near D41's budget);
   `hs/errors/register/NAME` is `check` and `hs/errors/typecheck/NAME`
-  `nightly`; `hs/accept/NAME` is `check`. The register way and the refused
-  programs are also `quick`. The families that repeat a program
+  `nightly`; `hs/accept/NAME` is `check`. A program's stack compile
+  (`hs/compile/stack/NAME`) and its way `test` are `check` for one program
+  in `HsLang.stackOneIn` (8), by the hash of the sample below, and for
+  a program whose stack job a line of `tests/runner/levels.tsv` names (a
+  catalogued fault's catcher, a mutant's cheapest, a pair of E3's), and
+  `nightly` and `campaign-only` for the others: the stack VM is the
+  register VM's differential oracle, and the level campaign runs them all.
+  2010's suites and the extensions' have these tiers too. The register way and the refused
+  programs of the sample below (ruling 47's) are also `quick`. The families that repeat a program
   (`hs/desugar/orders`, `hs/meta`'s relations, `hs/roundtrip/rhc`,
   `hs/interp-vm`, and the shards of `hs/snapshot` and `hs/hslint`) run in
   `check` a fixed sample, one program in `HsLang.sampleOneIn` (16), those
@@ -591,10 +1451,13 @@ directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
   each a program of its own, are never sampled (the lead's ruling 52):
   `hs/compile`, `hs/lang`'s ways and checks, `hs/accept`, `hs/errors` and
   the corpus's runs, whose tiers are *rhc's oracles and corpus*'s.
-* **What they cover.** `covers:` tags for `tests/hs`, `lib/language/haskell`,
-  `src/rhc`, `share/rhc` and `rhc.build`, so that `--affected` runs rhc's
-  tests alone for a change there, and everything for a change to the
-  compiler, as for any test.
+* **What they cover.** The component `rhc` (`tests/hs`,
+  `lib/language/haskell`, `src/rhc`, `share/rhc`, `rhc.build`, and rhc's
+  harnesses in `tests/runner`): its tests are tagged `component:rhc`, so that
+  `--changed` runs rhc's tests alone for a change there, and
+  `--component rhc` lists them (*Components and what changed*);
+  `scenarios/dist/rhc`, which packs rhc and its snapshot and compiles and
+  runs a program with the installed rhc, is `rhc`'s as well as `dist`'s.
 * **The runner's own suite.** The same machinery is held to its work without
   rhc: `hs/runner/...` is a suite of the same kind over `tests/hs/runner`,
   whose compiler and VM are a stub, commands of `bin/rune-test`
@@ -629,8 +1492,8 @@ directory (`hs/units/*`, `hs/hslint/faults`'s units), or unsets
 **Round trips** (the roadmap's D28; `tests/runner/hsroundtrip.sml`). On every
 file of `tests/hs/lang`, `tests/hs/accept` and `tests/hs/roundtrip`
 (`hs/roundtrip/rhc/PATH`, from `tests/hs`, with the explicit print's two tests,
-`nightly`, and in `check` (and `quick`) the sample of ruling 47 by the file's
-base name; `hs/roundtrip/rhc-printers/PATH` with the implicit and exact
+`nightly`, and in `check` the sample of ruling 47 by the file's base
+name; `hs/roundtrip/rhc-printers/PATH` with the implicit and exact
 prints', `nightly`):
 
 * the **tree test:** the file printed with explicit braces parses to the
@@ -645,7 +1508,8 @@ prints', `nightly`):
 * the **exact test:** the exact print of the file is the file, byte for byte;
 * and, where the tool has a generator, the **generated trees:** from a fixed
   seed, each printed tree parses to the tree it was printed from, and goes
-  round as a file does (`hs/roundtrip/rhc/@generated`).
+  round as a file does (`hs/roundtrip/rhc/@generated`, the seed's 64 trees,
+  nightly; `@generated-short`, its first eight, in the tag `check`).
 
 A tool is the commands that do these, each given a file and printing to
 its standard output: `print`, `implicit`, `exact`, `tokens` (one token a
@@ -709,18 +1573,20 @@ rows it covers (a production's rows, a definition's), the readings it pins
 
 With those, the table's form: its header and the errata list's, no row or id
 twice, the classes, tests, statuses and sources of E9's columns, readings R1
-to R54 or headed in `tests/hs/readings.md`, every row accounted for (3,901
-and what the errata add), and every row whose text names an erratum listed
+to R54 or headed in `tests/hs/readings.md`, every row accounted for (3,901,
+what the errata add, and `mod.exp.module.cycle`, which R161 adds and
+carries), and every row whose text names an erratum listed
 by one, and back. A program's first line ends at Haskell's first newline, a
 return, a line feed or a form feed.
 `hs/conformance/faults` plants each breach in a private tree and wants it
 refused, and a tree that keeps every rule, with a row of each class
 supported and a deviation pinned, accepted. A row leaves `Planned` when its
-program exists and the judges have seen it (roadmap, M19); the roadmap's
-G2 is the state in which none is `Planned`. Until then the program's jobs,
-and its round trips, are listed and held (`SKIP`, not run: a program whose
-every row is `Planned`), so that a program can land with its clause before
-rhc passes it, and a row's leaving `Planned` is what turns them on.
+program exists and the judges have seen it (the haskell98 roadmap's M19),
+and that roadmap's G2, no row `Planned`, holds: every row is `Supported`.
+A program whose every row is `Planned`, in either table, has its jobs and
+its round trips listed and held (`SKIP`, not run), so that a program can
+land with its clause before rhc passes it, and a row's leaving `Planned`
+is what turns them on.
 
 A clause program cites its clause in a comment at its head (`-- Report
 2.4: ...`), after its first line if that names rows, and is a whole program,
@@ -761,16 +1627,16 @@ differences in `tests/hs/syntax/ghc-dump.tsv`.
 [tests/hs/names/README.md](../tests/hs/names/README.md)). `--typecheck-only`,
 which judges an accept program, and a compile, which judges an error program,
 check as far as rhc goes: the program's modules, found from the file given and
-in `share/rhc/haskell98` (the wrapper `bin/rhc` passes `--share`), their
+in `share/rhc/haskell98` and `share/rhc/runtime` (the wrapper `bin/rhc` passes `--share`), their
 exports and scopes, every name, fixity, and (M13) kinds, types and classes. `tests/runner/hsnames.sml`'s jobs
 `hs/names/*` compare `bin/rhc --dump-names` of each fixture of
 `tests/hs/names` with its expected files: the Report's 20 modules whole,
-against E16's export pairs, fixities and instances; E16's fixtures under both
-fixpoints (`--names=least|greatest`); a program's own `Char`; fixity by
-entity; a cycle of three signed modules; a dotted module name. And
-`hs/names/mutants` (nightly) builds the dump with one edit at a time, each of which a
-fixture must catch: the greatest fixpoint for the least, a hidden module
-importable, fixity read before names.
+against E16's export pairs, fixities and instances; E16's fixtures at the
+least fixpoint, rhc's one (R161); a cycle that imports from outside it; a
+program's own `Char`; fixity by entity; a cycle of three signed modules; a
+dotted module name. And `hs/names/mutants` (nightly) builds the dump with one
+edit at a time, each of which a fixture must catch: the least fixpoint
+started above nothing, a hidden module importable, fixity read before names.
 
 **Kinds, types and classes** (`lib/language/haskell`'s `types.build`, the
 roadmap's M13 and M14; [tests/hs/types/README.md](../tests/hs/types/README.md)).
@@ -797,16 +1663,26 @@ configurations of the rhc that made it alone. `bin/rhc --whole` reads and
 checks the library too, the reference, as does any option that changes the
 library's reading. The jobs `hs/snapshot/*` hold the two to printing alike:
 `layer` that `bin/rhc.layer` holds the units of this rhc and no other's,
-newer than every file of `share/rhc`; `accept/K-of-4`, `errors/K-of-4` and
+newer than every file of `share/rhc`; `languages` that it holds every
+language's library (the roadmap's D1 and M6): of each, a `Main` of its
+language importing every module it lists (`--library-modules`), checked
+with no store, takes every unit of its library from the snapshot and names
+no other library's (`--show-units`), and a program of both languages,
+compiled under 98, 2010, 98 and 2010 with a store of its own, takes its
+library's units each time and every unit and the link the second time
+round, each language's configuration kept beside the other's (E13);
+`accept/K-of-4`, `errors/K-of-4` and
 `lang/K-of-8` every program of the directory checked both ways at
 `--lint=2`, with its `.cargs`, to the same standard output, standard error
 and status, so that HsLint replays each way the records of the modules the
 program reaches, and each program of `tests/hs/lang` run both ways on
-Core's interpreter, every eighth with its Core compared too in its
+Core's interpreter (but one marked `-- interp: slow:`, which it cannot run
+in time; a run that times out fails, since two timeouts agree on nothing),
+every eighth with its Core compared too in its
 canonical form (`--dump-after=desugar --canonical-core`: what `main`
 reaches, each declaration by name, since the units are joined in another
 order than a whole desugaring's and a whole one may keep a value nothing
-reaches); the shards nightly, and in make check `accept/sample`,
+reaches); the shards nightly, and, of the tag `check`, `accept/sample`,
 `errors/sample` and `lang/sample`, the sample of ruling 47 (*Tiers*), every
 fourth program of the last with its Core compared; `bin/rune-test
 hs-snapshot-one KIND NAME` judges one. A mutant's tree (`hs-mutants`) has
@@ -891,7 +1767,13 @@ superclass is right. `faults` holds each rule to refusing its fault, as
 with its records, its Core and its own expected dump, is accepted, and with
 `RHC_HSLINT_FAULT=RULE`, which reads the first claim, record or Core type
 RULE checks corrupted, refused with `[RULE]`, against the snapshot, with
-`--whole` and in units with a store (`--units`, one of its own each time).
+`--whole` and in units with a store (`--units`, one of its own each time);
+and `tests/hs/hslint/mptc.hs` and `flexdict.hs` the same with the faults
+of the rules whose paths of classes of several parameters and of instances
+found by matching they reach first, `dict super` and `super`, and `dict
+inst` (the haskell2010 roadmap's M22), and `reuse.hs` with `dict inst` of
+a dictionary reused whole, GND's and DerivingVia's, and `dict tuple` of a
+default's own context (M21b).
 Against the snapshot, and in units, each unit made at level 2 is checked
 after the parts of the units before it, HsLint inferring the unit's own
 modules alone and replaying only their records; the library's parts come
@@ -927,23 +1809,83 @@ holds of (ruling 57), caught by `ExitZeroCaught` and uncaught by
 (ruling 62), on both; and `bottomwrite`, `BottomWrite.hs` writing `"abc"` and
 then a bottom by `writeFile`, `appendFile` and `hPutStr` under each buffering
 mode: it ends with the bottom's error, and the file holds exactly `"abc"`
-(after what `appendFile`'s held), on both.
+(after what `appendFile`'s held), on both; and `unresolved` (the haskell2010
+roadmap's M12c), `Unresolved.hs`, over `List`, against a copy of
+`share/rhc` that rhc reads itself: as it is it checks, and with
+`haskell98/Maybe.hs` gone, or a variable nothing defines added to it, a
+check and a compile stop with status 1, naming the library, its directories,
+the module at fault and its line (`docs/rhc.md`, *Diagnostics*).
+
+**rhc's library of Haskell 2010** (`share/rhc/haskell2010`, the haskell2010
+roadmap's M12, M13 and M14: the code the 2010 Report prints, the Prelude's
+four modules and Data.Array, Data.Complex, Data.Maybe and Data.Ratio, as its
+sources give it in `pristine/`, with rhc's overlay applied; D23, D24, D38).
+The same file's jobs `hs2010/library/*` hold it as `hs/library/*` hold
+98's, the hierarchy's directories (`Data/Array.hs`) included: `overlay`,
+each module against `pristine/`, every line where they differ an applied
+entry of `overlay.tsv`, every module the Report prints no code for a row of
+`provenance.tsv` (where its code comes from: 98's library, `base` 4.3 or
+rhc), whose rows name modules of the directory with a known licence, and
+every correction a ground of `overlay.tsv` names a row of `corrections.tsv`
+(the corrections in the Report's sources after its publication, four of
+which the owner had the text read with, and 98's errata), each applied one
+naming its entry; and `pristine`,
+the transcription byte for byte as `pristine/MANIFEST.tsv` records it. And
+what a program of `--language=haskell2010` reads of it, from
+`tests/hs2010/library`: `exports`, the exports of the Prelude and the
+eighteen modules a program may import, by `bin/rhc --dump-names` of
+`All2010.hs`, which imports each, are the Report's (`exports.tsv`, 650
+pairs from the pristine's export lists and T10's synopses), Data.String's,
+which is base 4.3's (2 pairs, M22's OverloadedStrings), and Data.Kind's,
+rhc's own (1 pair, M19's name of the kind of types), but for those a row
+marks with a later milestone (none since M14); `compile`,
+`All2010` on Core's interpreter and on the VM, its output and its status;
+`chars`, Data.Char's predicates over every code point against their
+definitions over `generalCategory`, and `isSpace` against Unicode's
+White_Space, so true of U+0085, U+2028 and U+2029 (D26), and `toTitle`
+against `toUpper` where they differ, on the VM alone at `-O2`, about a
+minute and so in `check` but not `quick`, as Core's interpreter takes too
+long over 1,114,112 code points; and `ix`,
+Ix at a 15-tuple: each read by the driver in units with no store, the
+library's units taken from the snapshot (the roadmap's M6);
+`hidden`, `PreludeList`, `PreludeText` and `PreludeIO` refused as 98's are;
+and `hello`, G1's check: its program,
+a pattern guard, on Core's interpreter with every unit of the library taken
+from the snapshot, compiled at `RUNE_LINT=2` on `bin/runevm` and
+`bin/runevm-stack`, and refused under `--language=haskell98` at the
+guard's `<-`.
 
 **rhc's mutants** (D55; `tests/runner/hsmutants.sml`, the list in
 `tests/runner/hsmutantlist.sml`). The machinery of the compiler's mutants
 with rhc in Rune's place: a mutant is exact edits of a file of `rhc.plan`,
-built by the good Rune from that plan's files
-(`CompilerMutants.buildFrom`) into an rhc of its own, with no stage two, as
-rhc never compiles itself. Each names the jobs that must fail on it, jobs
+built by the good Rune as make builds `bin/rhc.rbc`, from `rhc.build`
+(`HsMutants.buildRhc`: in a tree of links to the root's files, the edited
+files copies, with no store), so that the build file's annotations hold,
+which a list of the plan's files does not carry (`src/rhc/address.sml`'s
+`allowAddress`), into an rhc of its own, with no stage two, as rhc never
+compiles itself. Each names the jobs that must fail on it, jobs
 that run (rows out of `Planned`). Its job builds it, says how many of rhc's
 outputs (tokens, tree, check) on an even sample of `tests/hs`'s programs
-differ from the good rhc's, and runs the jobs it names in a tree of links to
-the root in which `bin/rhc.rbc` is the mutant's and there is no
-`bin/rhc.layer`, so that the mutant makes the library's units itself rather
-than take the good rhc's snapshot: `CAUGHT` by the first that
-fails, else `UNCAUGHT`, or `UNEXERCISED` where no output differs, or
-`STILLBORN`, each but the first a failure, as is a named job that does not
-run. A mutant that names no job is `EQUIVALENT` once it builds, its note
+differ from the good rhc's, the checks run with `--share` against the
+library and with a store each side's own, which a one-line `Main`'s check
+fills first, so that each side compiles the library once (a mutant has the
+good rhc's Config, which keys a store, so the two never share one). Where
+that `Main` fails, the library does not compile under that rhc and no
+file's check is run: under the good rhc, `hs-mutants/good` is `ERROR`, with
+no baseline, as is any mutant judged against none (`hs-mutants/baseline`
+checks that); under a mutant, its verdict says "library does not compile
+under the mutant (the good rhc's does): 160 checks not run", comparing the
+tokens and trees alone, and that is the corpus catching it, never a count
+of lines that were not run. The job then runs the jobs it names in a tree of links to
+the root in which `bin/rhc.rbc` is the mutant's and `bin/rhc.layer` an empty
+file, so that the mutant makes the library's units itself rather
+than take the good rhc's snapshot. That run makes nothing (`--no-build`): a make in a
+tree of links would write through them into the root and make `bin/rhc.rbc`
+again from the sources unedited. `CAUGHT` by the first that
+fails, or else by the corpus where the library does not compile under it, else `UNCAUGHT`, or `UNEXERCISED` where no output differs, or
+`STILLBORN`, or `ERROR` where the run made a target or lacked one, or there is no baseline, each but
+the first a failure, as is a named job that does not
+run; `hs-mutants/tree` checks the tree itself. A mutant that names no job is `EQUIVALENT` once it builds, its note
 arguing, after `equivalent:`, that no program tells it from rhc. `make check` holds the list to the sources (`hs-mutants/prepare`, and
 the first mutant's `built-ID`, a canary); `make test-rhc-mutants`, nightly,
 builds the others and judges them
@@ -952,9 +1894,15 @@ mutant's tree for a job to be run against it by hand). The first fourteen
 seed rhc's lexer, its literate reader, its layout and its parser, CoreLint,
 Core's interpreter and Core's text reader, these last seen by `hs/core`'s
 jobs; HK01 to HK05 the checker, seen by `hs/hslint`'s; HD01 to HD03
-deriving; HM01 to HM03 desugaring, seen by `hs/desugar`'s; HU01 to HU29
+deriving; HM01 to HM03 desugaring, seen by `hs/desugar`'s; HM04 to HM09 a
+pattern guard's tests in Sestoft's trees and its fall-through, seen by
+`hs2010/guards`'s (*Pattern guards in the trees*, below); HU01 to HU29
+(HU21 and HU25 gone with `--names`, the haskell2010 roadmap's M30)
 the holes of rhc's units, seen by `hs/units/holes` (*rhc in units*); HW01 and
-HW02 strictness, its workers and wrappers, seen at -O2. F's parser
+HW02 strictness, its workers and wrappers, seen at -O2; HG01 to HG03 a
+module's language, its header read past the 98 rule, a unit's key
+without its members' languages, and a module's text after CPP hashed by
+its file's stat, seen by `hs/language`'s (*A module's language*). F's parser
 mutants (`tests/runner/hssyntax.sml`) are the in-process kind.
 
 **rhc's metamorphic relations** (D55; `tests/runner/hsmeta.sml`). Pairs of
@@ -1017,7 +1965,12 @@ where the program has no `.cargs`, compiled once by the lead's ruling 52; `bin/r
 one file interpreted as a copy named `prog.hs`, so that `getProgName` is `prog`
 both ways: the VM prints what the interpreter printed and ends as it did, every
 bottom one bottom. A program the interpreter alone can run says so on a line
-`-- vm: no: REASON`, as `hs/core`'s `; vm: no:` does. Held while the
+`-- vm: no: REASON`, as `hs/core`'s `; vm: no:` does; one whose output is the
+VM's runtime's (a handle's buffering, which the interpreter does not have) on
+a line `-- interp: no: REASON`, and one the interpreter cannot run in its
+600 s on a line `-- interp: slow: REASON`: either is the VM's alone and
+passes with its reason. A run that times out fails, and nothing is compared:
+a timeout is neither a value nor a bottom. Held while the
 program's rows are `Planned`; M15's done-when and G1 rest on it.
 
 **rhc's desugaring** (`tests/runner/hsdesugar.sml`, `hs/desugar/*`; the
@@ -1039,7 +1992,9 @@ the interfaces of those before it, and the units joined (`rhc
 Over the run programs of `tests/hs/lang` the two orders agree on what they
 print and on a value or a bottom (`hs/desugar/orders/NAME`: nightly, and
 the sample of ruling 47 in `check`), held while the program's rows are
-`Planned`. The programs avoid what M14's deriving and the runtime's arrays
+`Planned`; a run that times out fails, and a program marked `-- interp:
+slow:` (*rhc's interpreter against its VM*) is not run on the
+interpreter. The programs avoid what M14's deriving and the runtime's arrays
 are still to give, and their expected output is GHC's.
 The seeds for desugaring (clause order reversed, `~` made strict, a
 `newtype`'s pattern forcing) are mutants of `lib/language/haskell/match.sml`
@@ -1105,7 +2060,13 @@ alike (`hs/simplify/lang/NAME`), and so it does over the 188 vendored
 programs of the corpus and the ready lazy ports, prepared as
 `hs-corpus-run` and `hs-lazy-ports` prepare them
 (`tests/runner/hssimplifyfigures.sml`, `hs/simplify/corpus/ID` and
-`hs/simplify/lazy/PORT`, nightly). `bin/rune-test hs-simplify-figures SET
+`hs/simplify/lazy/PORT`, nightly), each judged from its two `runevm
+--count` runs alone. The same programs measured, the census and perf runs
+too, are `hs/simplify-figures/corpus/ID` and `hs/simplify-figures/lazy/PORT`
+(the tag `measure`, *Tiers, profiles and what changed*), which judge alike
+and leave each program's lines of figures in the run's directory
+(`hs-simplify-figures/SET-ID.tsv`; a judge's, apart, in
+`hs-simplify-judges/`). `bin/rune-test hs-simplify-figures SET
 ID OUT [WAY...]` measures one program of those sets for *Decisions on the
 numbers* (with `RUNE_HS_RHC`, another build's rhc), every way's bytecode
 at one path, since `getProgName`'s cost grows with it: each way's output, and the
@@ -1144,7 +2105,7 @@ clause programs, held as the rest.
 seed, with Int, Bool and `[Int]` values, top-level functions, `let`, `case`,
 lambdas, the list functions and `const e undefined`, each with the output its
 own evaluator gives. `hs/generated/@parse` puts 32 through rhc's parser in
-`make check` now; `hs/generated/@run` (16 from seed 1, `check`) and
+the tag `check` now; `hs/generated/@run` (16 from seed 1, `check`) and
 `hs/generated/@nightly` (400, `nightly`) compile and run them with
 `--match=report`, held until the rows they need are out of `Planned`;
 `hs/generated/@orders` (the same 400, `nightly`) compiles them with
@@ -1154,13 +2115,349 @@ held to the meaning of the Report's top-to-bottom rules (`tr.case.obligation`).
 `hs-generated FIRST COUNT` runs a range, and `hs-generated-orders FIRST
 COUNT` the same with Sestoft's trees.
 
+### 98 mode held
+
+The haskell2010 roadmap's standing check (its M3, *Holding 98 mode
+byte-identical*; `tests/runner/hsstanding.sml`): one rhc against another,
+both in Haskell 98 mode, on the same inputs. The suites above hold what a
+98 program prints; this holds what rhc makes of it too, its bytecode, its
+messages and its views, so that a change that moves 98 mode's code is seen
+where no output moves. It is each change's, not `make check`'s:
+
+    make check-hs98 OLD=TREE-OR-COMMIT [NEW=TREE-OR-COMMIT] [EXPECT=FILE] [JOBS=3]
+
+runs the tier `check-hs98` (`bin/rune-test run --tier check-hs98` with
+`RUNE_HS_OLD`, `RUNE_HS_NEW` and `RUNE_HS_EXPECT` set). A side is a tree, a
+directory whose `bin/rhc.rbc`, `bin/runevm` and `share/rhc` are taken as
+they stand (so make `bin/rhc` there first), or else a commit, anything git
+names one by (`HEAD~1`, `haskell2010`, a hash), whose rhc this tree's
+`bin/rune` builds from the commit's own sources as make builds
+`bin/rhc.rbc`, to run on this tree's VM; it is kept in
+`build/hs-standing/COMMIT` for the next check. NEW is this tree where it is
+not given, and `RUNE_HS_VM` puts both sides on one VM. So a change in the
+working tree is held to the commit it is made on by `make check-hs98
+OLD=HEAD`, a commit to its parent by `OLD=HEAD~1`, and a merge to the branch
+it was made from by `OLD=haskell2010`.
+
+`hs-standing/@prepare` copies each side, its VM, `rhc.rbc` and library,
+into `OUT/old` and `OUT/new` (`OUT` is `RUNE_HS_STANDING_OUT`, or
+`hs-standing` in the run's directory), and makes each its snapshot there as
+make makes Haskell 98's half of `bin/rhc.layer` (the check is 98's: the 2010
+library's half is not compared), from the modules its rhc lists (`--library-modules`), or, for an rhc before the
+roadmap's M4, its own Makefile names. Each
+side's rhc then runs as `bin/rhc` runs it, cold (`RHC_STORE` empty), as
+Haskell 98 by `bin/rune-test`'s `RHC_LANGUAGE` (an rhc from before the
+haskell2010 roadmap's M28a reads no such variable, and is 98's by
+default), at `RUNE_LINT=2`, from this tree's root, on this tree's
+programs. An item is
+one run of rhc on both sides, and it differs by the parts that do:
+`status`, `stdout`, `stderr` (each side's own directory read as one),
+`bytes`, or `fingerprint` where two bytecode files differ in the
+instruction set's fingerprint alone ([bytecode.md](bytecode.md)). The sets,
+each a family of jobs:
+
+| Set | Jobs | Items |
+|---|---|---|
+| `lang` | `hs-standing/lang/K-of-24` | each program of `tests/hs/lang` compiled as `hs/compile` compiles it, to register and stack bytecode, at `-O1` (the default) and `-O2`: `lang/NAME/TARGET-LEVEL` |
+| `run-set` | `hs-standing/run-set/K-of-8` | the 188 of D56's run set through their own harness (`HsCorpusRun.runWith`: its preparation, its tries, its targets), compiled and run in no way: each bytecode it makes, `run-set/ID/TARGET`, and its compiles' logs, `run-set/ID/logs` (`status` where the tries made differ) |
+| `errors`, `accept` | `hs-standing/errors/K-of-4`, `accept/K-of-2` | each program of `tests/hs/errors` compiled as `hs/errors` compiles it, and of `tests/hs/accept` checked as `hs/accept` checks it: `errors/NAME`, `accept/NAME` |
+| `views` | `hs-standing/views/K-of-6` | `--dump-ast`, `--print`, `--print-layout` and `--print-exact` of each file of `tests/hs/lang` and `tests/hs/accept`: `views/DIR/FILE/VIEW` |
+| `snapshot` | `hs-standing/snapshot` | the snapshots' configurations, paired by their settings but rhc's identity and the fingerprint, entry by entry, key and bytes (`entries`), their settings (`settings`, or `fingerprint`), and one on one side alone (`config`); not `units/`, a memo of the sources' times |
+| `pragmas` | `hs-standing/pragmas` | each vendored file of the corpus whose `LANGUAGE` or `OPTIONS` pragmas the corpus's copy blanks (`HsSource.blankPragmas`; 11 files), in a program of the run set that holds it, prepared as the harness prepares it but with its pragmas as written (`HsCorpus.keepPragmas`), in each try the harness makes: the file checked and its program compiled to both targets, old against new (`pragmas/FILE/TRY/KIND`), and on each side against the copy with them blanked (`.../blanked-SIDE`), which D6's rule holds it to: a 98 module reads no name of a pragma but an edition's |
+
+A difference fails its job unless a line of the file `EXPECT`
+(`RUNE_HS_EXPECT`) explains it. A line is
+
+    DECISION | ITEM-GLOB | PARTS | reason
+
+DECISION one of the roadmap's decided exceptions (`D6`, `D8`, `D11`,
+`D13a`, `D21`, `D22`, `D26`, `D29`, `D42`, `D43`, `D44`, `D45`, `D46`,
+`D47`, `M18` for the two checker defects of the owner's answer 2,
+`M31a` for the merge of master that moved rhc's bytecode, `R162` for the
+owner's word on real literals Mid did not read, `R163` for the owner's
+word on `floatToDigits`' estimate, and `R88` for the owner's word on a
+negative zero's parentheses), ITEM-GLOB a glob of *Expectations*
+over the items, and PARTS those the line lets move, by commas, or `*`.
+Each decision may move only its own parts at all: D11
+`stderr` alone, its hint line, never a verdict or a byte; D6 `stdout`
+alone, the printed pragmas; D22 and D29 the `fingerprint` alone, their
+primitives; D42 `bytes` and `entries`, rhc's code and its library's
+snapshot, by its parts (a) to (c) and (e), a `Bool` case of a default
+alone made its alternative once; D43 `status`, `stderr` and `bytes`, main's
+type before Rule 2; D44 `status`, `stderr` and `bytes`, a cast through a
+boxed newtype, whose programs 98's lint refused before; D45 `bytes` and
+`entries`, the shared runtime layer's move; D46 `status`, `stderr` and
+`bytes`, a record update of a type whose parameter no updated field has,
+whose programs Core's check refused before; D47 `status`, `stderr` and
+`bytes`, a data type's parameter whose kind a later declaration of its
+group or its context fixes, whose programs Core's check refused before;
+R162 `status`, `stderr` and `bytes`, a real literal out of `Float`'s range
+or of over 64 characters, on which rhc stopped before (the owner,
+2026-12-15); R163 `bytes` and `entries`, `floatToDigits`' estimate of the
+exponent base's, Numeric's code, and with it a program's that shows a
+`Float` or a `Double` and the snapshot's (the owner, 2026-12-15); R88
+`bytes` and `entries`, a negative zero parenthesised above precedence 6
+by base's test, PreludeText's code, and with it a program's that reaches
+`Show Float`'s or `Show Double`'s `showsPrec` and the snapshot's (the
+owner, 2026-12-15); a line that asks more is refused, and a decision
+not in the list is refused too, since a move no decision names is the
+owner's. So the D11 change of M5
+runs with a file of one line,
+
+    D11 | errors/* | stderr | the hint line in 98's refusals
+
+`hs-standing/@summary` counts each set's items, the same, moved as decided
+and moved otherwise (`OUT/summary.tsv`), and fails a line that explained no
+difference. Each job writes `OUT/results/JOB.tsv`, an item a line with the
+parts that differ, its verdict and the line that explained it; what differs
+is kept in `OUT/items/{old,new}/ITEM.*` (the run set's in
+`OUT/{old,new}/run-set`), and what is the same is not. A job is also a
+command, against sides already prepared: `bin/rune-test hs-standing
+prepare`, `hs-standing SET K N`, `hs-standing snapshot`, `pragmas` and
+`summary`. Without `RUNE_HS_OLD` the jobs are listed and pending.
+
+The check is held to its work by `hs-standing/@faults` (nightly, and the
+tier `check-hs98-faults`): it builds rhc from this tree's sources with a 98
+change planted, as `hs-mutants` builds one, and wants each caught by the
+items that meet it: `foreign` reserved (Haskell 2010's 8.3), by
+`accept/lex.reserved.notspecial` and its tree; an n+k pattern refused, by
+the three programs of `tests/hs/lang` E3 found using one; a `LANGUAGE` or
+`OPTIONS` pragma refused in a 98 module (E4's prototype's, which D6
+forbids), by the pragmas of two vendored files. rhc built so from the
+sources unedited must move none of those items.
+
+**The manifest** (nightly; the roadmap's M3, its standing part). `tests/hs/manifest.tsv` holds a line an item of
+what this tree's rhc says in 98 mode: each program of `tests/hs/lang` and `accept`'s canonical Core
+(`--desugar-only --dump-after=desugar --canonical-core`, `core/DIR/NAME`; of a module of `accept` that is no
+Main, six of them, its refusal), each refusal of `tests/hs/errors`
+(`errors/NAME`) and each of the four views of each file of `lang` and `accept` (`views/DIR/FILE/VIEW`), by its
+status and the hashes of its standard output and error (SHA-256, 16 hex digits, the tree's root read as `<root>`).
+The texts themselves, 180 MB of Core alone, are not kept (the lead's ruling of 2026-11-25). Core is rhc's own, so
+a change to Rune moves none of it [inferred]. `hs-standing/manifest/K-of-8` fails an item whose line is no longer
+the manifest's, naming the parts that moved and the commit that last wrote the manifest, so that `make check-hs98
+OLD=THAT` shows the texts; `hs-standing/manifest/@stale` fails a line that names no item. A commit that moves an
+item by a decision writes the manifest again, `make hs-manifest` (the shards, then `bin/rune-test hs-standing
+manifest-write`, which joins their lines), and names the decision. `hs-standing/manifest/@faults` holds the job to
+its work: rhc built with the mutant HM01 (a match's clauses tried last first) moves items of Core, and this tree's
+rhc none.
+
+### Haskell 2010's table and suites
+
+The haskell2010 roadmap's second table (its M1 and D38; `tests/runner/hsconformance.sml`, `tests/runner/hslang.sml`):
+`tests/hs2010/conformance.tsv` has a row for each clause of the Haskell 2010 Report, read with the four corrections
+of its sources that were never published, and is held to rhc's programs by the five rules of 98's table, each
+program by its own table. Its rows are E1's 5,259 (98's columns, and two more: `map98`, the rows of 98's a row comes
+from, and `delta`, `same`, `changed`, `new` or `removed-in-2010`), every one `Planned` as it lands, with these
+corrections: `lay.parseerror.doif` and `lay.parseerror.thensamecol` become `changed`, since DoAndIfThenElse accepts
+them (W8); `lex.qual.modname` is `removed-in-2010`, since 2010's modid is dotted; the four rows E1 made `changed` for
+an erratum of 98's alone are 98's again (`same`), since 98's errata are read onto 2010's identical text, the reading
+N18 on the 13 rows they touch; `dec.gen.sig.identical` has no test, since no function binding reaches 4.5.2's rule
+under relaxed groups; and the five rows of 98's chapter 23 leave the table (N21), each named in
+`HsConformance.edition2010`, so that it held 5,254, and R161 adds `mod.exp.module.cycle` to both tables (the
+haskell2010 roadmap's M30), 5,255. Its errata are none, and its readings R1 to R54 and 98's later
+ones on the rows whose text 2010 keeps, and N1 to N25 of `tests/hs2010/readings.md`: E1's N1 to N21 and the
+sources' corrections N22 to N25. `tests/hs2010/deviations.tsv` holds 98's six deviations on rows 2010 keeps (98's
+two others, R1's and R9's, are 2010's text) and IEEE's `0 ** (-1)` against the corrected 6.4.3, pinned by
+`tests/hs2010/lang/std.pow.undefined.h2010_ieee`. A fourth status, `Removed`, is the 2010 table's alone: a row has
+it exactly when its delta is `removed-in-2010` (the lead's ruling on G2's audit), such a row being no clause of 2010,
+so that rules 1 and 4 ask nothing of it and no program of `tests/hs2010` may name it (rule 2); 98's table takes no
+`Removed` row.
+Seventeen of its rows are `Planned` by D28's A, which leaves `foreign export` and HsFFI.h's C side out of the
+roadmap: `gaps` in `tests/runner/hsconformance.sml` lists them, the declared gaps at G2 (8.4.4's and 8.7's thirteen
+and the four of `foreign export`'s syntax). Each must be a `Planned` row (`hs2010/conformance/table`), and G2's "no
+row of the 2010 table `Planned`" holds only when the `Planned` rows are exactly those, `Removed` apart, which the
+table's job says at the end of its line; a `how` that calls a row a declared gap does not make it one.
+
+The table also holds each row against 98's (`hs2010/conformance/table`): its delta is one of the four, a row is
+`Removed` where its delta is `removed-in-2010` and nowhere else, each of
+its 98 rows is one of 98's, a `same` row is the 98 row of its id, and every row of 98's is some row's `map98` or
+one of a row that left. Its programs are those of `tests/hs2010/{lang,accept,errors}`, paths `lang/NAME`, and the
+programs of `tests/hs/{lang,accept,errors}` it shares, paths `hs/lang/NAME`: a program of `tests/hs` serves the
+2010 table when every row it names is a row of 2010's that its text keeps (not `removed-in-2010`), it imports no
+module of 98's library that 2010's renames or drops (all but Numeric: D38's (e)), an import read at a line's start
+and after any `{` or `;` of it, where a module written without layout puts one, and `tests/hs2010/unshared.tsv`
+does not name it; a line there says why a program stays 98's (one that 2010 refuses elsewhere, or no longer reaches
+its clause), and fails where its program would not be shared anyway. So E3's 21 programs that 2010 flips are all 98's: 19 name a row 2010 changes or removes, and two
+are named there, beside `errors/dec.gen.sig.identical`, which 2010 refuses for another clause. `hs2010/conformance/faults` plants each of the five rules' breaches in a private tree as 98's
+faults do, and those of a table beside 98's: a delta of no kind, a row from no row of 98's, a 98 row unmapped, a
+`same` row from another, a row that left back in it, a `removed-in-2010` row not `Removed` and a kept row
+`Removed`, a program of its own of a `Removed` row, a declared gap `Supported` (and G2's count holds of rows whose
+`Planned` are the gaps alone, not of one more nor of a gap `Supported`), a shared program of a row of another
+class, a program of
+`tests/hs` that imports 98's `Char` after `where { ;`, not shared, and stale and missing lines of `unshared.tsv`;
+98's faults plant a `Removed` row in 98's table.
+
+The suites: `hs2010/...` compiles, runs and checks the programs of `tests/hs2010` with `bin/rhc
+--language=haskell2010` in the tiers of 98's, with the stack's sample (*Tiers*), its library's units taken from the
+snapshot as 98's are (a compile about 2.5 s of CPU a program, a check 0.5 s). `hs2010/shared/...` runs the programs
+of `tests/hs` the table shares, under the same flag, to the same siblings, their checks (`--typecheck-only`) and
+accepted programs the level milestone's for one program in `HsLang.sharedOneIn` (4), by the hash of ruling 47's
+sample, and their compiles and runs nightly, since the milestone checks every one of them in 98 mode with the same
+checker (D41): so a change to rhc is likely to fail the milestone quickly, and the level campaign runs every job of
+both (the owner, 2026-12-14). Every job of both is listed and pending until `bin/rhc --language=haskell2010
+--typecheck-only` accepts a Main of `main` alone (the probe's answer is kept in `tests/out/hs2010-probe` while
+`bin/rhc.rbc` and `share/rhc/haskell2010` are as they were), and a program's while every row it names is `Planned`.
+Its new programs of `tests/hs2010/lang` are named apart from 98's (`NAME_h2010`, or a 2010 row's id), and
+`tests/hs/lang-nightly.txt` lists them, nightly by the lead's word on the budget: the 2010 clause families stood near
+D41's 2,259 s in `make check`.
+
+Of the table's 5,255 rows, 4,976 are `Supported`, 262 `Removed` and 17 `Planned`, the declared gaps above. Three rows
+that say a program is refused, `dec.note.patbind.npk.h2010`, `exp.parse.letnonassoc.h2010` and
+`lay.parseerror.fixity.h2010`, test `reject`, as 2010 has no deviation for the last two (98's R1 and R9 are its text).
+The table reads N7 onto `lib.r.datachar.isspace` and `lib.datachar.isspace.def` and N15 onto
+`lib.r.dataratio.approx.interval`, which E1 gave no reading. The 262 rows whose delta is `removed-in-2010` are
+`Removed`: E1's 254, six that the lead's rulings on G2's audit gave it, 98's `system` and `bracket`, which E1
+mapped onto 2010's System.Environment and System.IO as renames though no 2010 module has them, and
+`dec.note.funbind.star`, whose `(n + 1) * y = ...` is an n+k pattern, which 2010 refuses, and whose note is not in
+2010's text; and two of `floatToDigits` that 2010's 38.1 does not state, `lib.r.numeric.floattodigits.d1.h2010`, 98's
+`d1 /= 0` (the lead's word of 2026-12-15, R163), and `lib.r.numeric.floattodigits.zero.h2010`, 98's code's `([],0)` at
+0, where 38.1's `n >= 1` and base give `([0],0)`, which 2010's Numeric takes (the owner's word of 2026-12-15, R163). Five rows of buffering that no 2010 program can see (2010 has no `system`, and 41.3.4 gives a file open
+for writing one handle) have no test, and are met by reading, as are 48 rows of ruling 49 and three whose `how` says
+why. 2010's copies of 13 programs of `tests/hs` that name 98's ids, use n+k patterns or import 98's modules serve 212
+rows, and copies of seven that cannot pin N18, with two programs of its own that pin it, serve that reading's ten
+rows, the seven then named in `unshared.tsv`; programs of the table serve the flat `pat`, rules (t) to (v) of pattern
+guards and the LANGUAGE pragma's cases (`tests/hs/language`'s, copied), N11's three rows as rhc reads the defects,
+`dec.gen.sig.identical` (a pattern binding of two signed variables of unequal contexts, which 4.5.5 refuses before
+4.5.2) and `mod.preludemods.98` (an import of PreludeIO refused, pinning N23). `mod.exp.trailing` is not shared, its
+import after `{ ;` seen, and has a 2010 copy; `unshared.tsv` names four more whose rows' other programs pass, and
+`lex.names.infix` and `ty.form.infix.none_use`, whose operator in a type 2010 refuses at the same place with D11's
+message (TypeOperators would allow it) where 98 reads the end of the module: their 2010 copies (`NAME_h2010` in
+`tests/hs2010/errors`) hold 2010's message.
+
+**Pattern guards in the trees** (`tests/runner/hsguards.sml`, `hs2010/guards/*`; the roadmap's D14). At `-O2` a
+clause's pattern guard `p <- v` of a variable of its patterns is a test of Sestoft's tree (`HsMatch.guarded`), and
+`bin/rhc --guards=opaque` keeps A's translation, each guard in its clause's right-hand side, as the trees' oracle.
+Each job compiles a program at `-O2` both ways and wants the two bytecodes to print the same and end the same, a
+value or a bottom: `hs2010/guards/NAME` the programs of `tests/hs2010/guards`, under `-XHaskell2010` over 98's
+library, to GHC 9.4.7's output, each changed by the trees but one with a sharing budget of `hs/perf`'s form, which
+each way's bytecode keeps; `hs2010/guards/table` the run programs of `tests/hs2010/lang` that have a pattern guard
+(an `SBind` of a `Guard` in `--dump-ast`); and `hs2010/guards/corpus`, nightly, the 2010 corpus's run tier, run, and
+its accept tier, compiled (Hackage's packages only with `RUNE_HS_HACKAGE`). The last two take
+`--language=haskell2010` and are pending until it checks a program. HM04 to HM08 of rhc's mutants (a clause's arms
+after its first dropped, an arm's test of the wrong variable, a clause with a `where` taken as arms, a run of guards
+tried last first, a clause the tree does not take apart taken as arms) are each caught by `hs2010/guards/arms` or
+`hs2010/guards/where`, and HM09, a guard's fall-through evaluated where the guard holds too (rule (c)'s `y` bound
+strictly), by `hs2010/guards/fallthrough`'s budget.
+
+**The generator** (`tools/generate/hs2010.sml`; `bin/rune-generate hs2010-programs --out DIR [--root ROOT]`). A 98
+program that imports a module of 98's library, or names a row that 2010 keeps under a renamed module (812 of the
+table's 905 changed rows: List's under Data.List and the like), is written again for `tests/hs2010`. Its imports
+are rewritten by the table's import map, the notes `rename A -> B` of its `how` column: `import A (xs)` becomes
+`import B as A (xs)`, so that the program's names, qualified or not, stay what they were; IO and System, which two
+notes each split, become an import of each of their 2010 modules, a list or a hiding list parted by what each
+exports by the table's rows `module M exports x`, side by side on the declaration's line, so that no later line of
+the program moves; CPUTime, Directory, Locale, Random and Time, which 2010 drops, leave the program out. Its rows
+become 2010's: the row of the same id where 2010 keeps it, else the renamed row that comes from it; a reading it
+pins stays where a row it names carries it, and `deviation` goes. Its siblings are copied with its path made the
+one it would have. A program that names a row 2010 removes, or changes beyond a rename, is left out, for its 2010
+program is written by hand, and so is one that names a row of no test, which no program may name (rule 2: the five
+rows of buffering that G2's follow-up gives no test); `DIR/skipped.tsv` says why of each, and `DIR/generated.tsv`
+what was written. Over this tree it writes 235 programs and leaves out 73. What it wrote once the 2010 library had
+the modules (the roadmap's M12 and M13) is in `tests/hs2010` (M13b), but for two programs whose code uses a name
+2010 drops, `lang/lib.systemio.stdin_types` (`bracket`, `bracket_`) and `lang/lib.r.systemio.encoding_utf8`
+(`system`), where no row they name is removed; each row of the library chapters that one of the 73 or the two
+names says so in its `how`, and its 2010 program is written by hand. `hs2010/generate/tree` holds what
+it writes over this tree to the 2010 table's rules where it would land, with no import left of a module 2010
+renames or drops, and `hs2010/generate/faults` holds it to planted programs: a multi-line import list, a
+qualified import with an alias, a literate module, a split import with a list, with a hiding list and qualified, a
+dropped module, a removed row, a row changed beyond a rename, a row of no test, a row renamed that 2010 removes, a
+name no 2010 module exports, and a program that needs nothing of 2010.
+
+### The extensions' programs
+
+`tests/hs/ext/{lang,errors,accept}` (the haskell2010 roadmap's track X; `HsLang.rhcExt`, the family `hs/ext/...`,
+in 98's tiers, with the stack's sample: *Tiers*) are programs of rhc's names of GHC's, in the forms of `tests/hs` (*rhc's tests*): each
+compiled to both targets and run at both levels, or refused with its `.expected` text, by `bin/rhc` with the flags
+of its `.cargs` (`-XNAME`), in 98 mode, the runner's, over 98's library, a module's header read only where it names
+`Haskell2010` (D6). No row of a table names them;
+each says in its header what it pins and that GHC 9.4.7 prints the same, or refuses it too. Those of the deriving
+names (`derive.*`): DeriveAnyClass's instances and their contexts, DeriveFunctor's `fmap` over each shape of field
+and its refusals, DerivingStrategies' several clauses and each strategy, StandaloneDeriving's declarations with
+their contexts as written, and each name off; GeneralizedNewtypeDeriving's (`derive.gnd.*`) and DerivingVia's
+(`derive.via.*`) instances, a newtype's field's or a written type's dictionary cast whole (D37), over a newtype
+its unit would box, made transparent, and their refusals; a class of several parameters given its types before
+the data type in a clause (`derive.*.mptc`, GHC's tcrun031 among them, and `derive.kinded.mptc` with the class's
+parameters bound at their kinds, KindSignatures), its refusals and the clause without MultiParamTypeClasses
+(`derive.mptc.*`); and DefaultSignatures' (`defaultsignatures.*`) defaults at their own
+contexts, an instance that takes one and DeriveAnyClass's, and their refusals. EmptyDataDeriving's
+(`derive.empty.*`) derive for a data type of no constructor, which EmptyDataDecls reads, and
+refuse it without the name. Those of the record names (`recordwildcards.*`, `duplicaterecordfields.*`,
+`disambiguaterecordfields.*`, `nofieldselectors.*`, `fieldselectors.*`): `..` in each place a pattern or a
+construction stands, over records of other modules by what is in scope, and its refusals; fields of one name in
+several types, through exports and re-exports, an update told by its fields, and the ambiguities; a field named by
+its constructor's type; a field without its selector, beside a value of its name, and NoFieldSelectors' probe, the
+Report's selector (`fieldselectors.on`) against GHC's refusal (`nofieldselectors.selector`); and from the extension
+corpus GHC's rn065 and T24381. Those of the names of strictness (`bangpatterns.*`, `strict.*`, `strictdata.*`):
+bangs in each place a pattern stands, strict bindings of `let` and `where`, and the operator `!` beside them, also
+in Sestoft's trees (`bangpatterns.tree`, `--match=sestoft`); Strict's bangs and StrictData's strict fields, each
+undone by `~`; their refusals, a strict binding of the top level or an instance, a bang in an expression, and a
+field's `~` without StrictData, with a space after it, and on a newtype's field; and from the extension corpus GHC's
+read042. Those of the names of patterns (`viewpatterns.*`, `orpatterns.*`): views in each place a pattern stands,
+naming the arguments and the variables to their left, nested, of sections and of a class's method, and or-patterns
+of constructors and literals, nested and on lines of their own, matching anything first and with no backtracking
+past a guard, both also in Sestoft's trees (`*.tree`, `--match=sestoft`), the or-patterns' judged from GHC 9.12's
+guide; their refusals, each name off, a view naming a variable to its right or of its own group, and an or-pattern
+that binds; and from the extension corpus GHC's T3342. Those of the type-level names: TypeOperators'
+(`typeoperators*`) operators of a constructor's symbol, a variable's and in backquotes, at the fixities declared,
+across modules, in heads, contexts and instances of a class operator, and their refusals, `type` in an import or
+export list among them (C4); StandaloneKindSignatures' (`standalonekindsignatures*`) kinds of an unused parameter
+and of a synonym, and their refusals, several types in one signature and a class's; and LiberalTypeSynonyms'
+(`liberaltypesynonyms*`) synonyms given fewer arguments as another's argument, and their refusals, a `forall`
+heading a synonym without RankNTypes.
+The lexer's and layout's names (`binaryliterals.*`, `hexfloatliterals.*`, `numericunderscores.*`,
+`negativeliterals.*`, `lexicalnegation.*`, `multilinestrings.*`, `unicodesyntax.*`, `numdecimals.*` and
+`nondecreasingindentation.*`) each have D36's probe both ways, the Report's reading of a valid program off and the
+name's on (`*.off`, `*.on`), and GHC's own tests of the name where it has them (`*.ghc`: BinaryLiterals1,
+HexFloatLiterals, NumericUnderscores0, LexNegLit; `multilinestrings` GHC 9.14.1's MultilineStrings, judged from its
+source, as 9.4.7 has no MultilineStrings); the extension corpus's Unicode.hs of haskell-src-exts, accepted
+(`unicodesyntax.hse`), and its UnicodeSyntax.hs, accepted with ExplicitForAll and refused at its `∀` without
+(`unicodesyntax.hsesyntax`, `unicodesyntax.hse`); `∀` as `forall` (`unicodesyntax.forall`); a negative literal of
+zero (`negativeliterals.zero`), NumDecimals' typing and its bounds, and the lexer's refusals: `∀` without
+ExplicitForAll and `⊸`, an unterminated multiline string and a tab inside one.
+NoImplicitPrelude's (`noimplicitprelude*`): a module that imports no Prelude,
+its own names of the Prelude's, and the syntax the Report gives by the Prelude's classes still the Prelude's; X1's
+probe refused, each name not in scope with the hint of ImplicitPrelude; and the same names ambiguous without it.
+Those of the expression names: EmptyCase's (`emptycase.*`) absurd of a type of no
+constructors, its scrutinee forced and its match failing, and its refusals, `\cases` among them; MultiWayIf's
+(`multiwayif.*`) layout and guards, GHC's ParserMultiWayIf, T10807 and DsMultiWayIf, braces without semicolons, and a
+pattern guard refused in 98 mode without PatternGuards; QualifiedDo's (`qualifieddo.*`) blocks of a logger of no Monad
+instance and of a module of no `fail`, GHC's qdorun004, `fail` named for a constructor's pattern, `M.do` as a block
+argument, and its probe (`qualifieddo.probe.off` against `qualifieddo.probe.on`).
+Those of ExistentialQuantification (`existentialquantification.*`): constructors
+that hide types, taken apart by `case`, clauses, a lambda, `do`, a comprehension, a pattern guard and `K {}`, a
+hidden variable that shadows a parameter, one no field has, and contexts of several classes, and under a bang
+pattern and as a view's result, a view naming a variable of a hidden type (`existentialquantification.patterns`);
+refused, an escape from each of a clause, a lambda, `do` and a comprehension, a want of a hidden type its context
+does not give, a pattern binding, a lazy pattern and one over a view (`lazyview`), an or-pattern's alternative
+(`orpattern`), deriving, a newtype, a context on a parameter (T4b), a hidden type of a kind other than `*`, a
+record and the name off.
+RankNTypes' (`rankntypes*`): a function's argument of a polytype used at several types, with and without a
+context, a lambda and a variable of the top level as such arguments, and a constructor's field of a polytype
+(`rankntypes`, E12's rank2.hs's programs); a `forall` in a function's result, instantiated where the function is
+applied and skolemised before its clauses' later patterns (`rankntypes.result`); polytypes through type synonyms
+(`rankntypes.synonym`) and records' polymorphic fields, their construction, selection, update, patterns and pattern
+bindings, and a newtype's (`rankntypes.field`), existential constructors with polymorphic fields, one hiding a
+type that only its field's `forall` names first (`rankntypes.existential`), each at GHC 9.4.7's output; rank 3, a
+lazy slot of a type with a `forall` in it (`rankntypes.rank3`, `rankntypes.lazyslot`: a rank-3 argument shared and
+never forced, a rank-3 field, a rank-2 method defined and left out), and a function whose result is a polymorphic
+value that is no function (`rankntypes.polyresult`), which Mid, impredicative, takes since the mid-proposals
+roadmap's M1; the refusals: the name off and ExplicitForAll
+alone (D11's hint), a list of polytypes, `id` at a polytype, a polytype's variable escaping, an argument not
+polymorphic enough, a context the polytype does not give, and a lambda's variable at two types with no annotation; and
+the tests of GHC's testsuite E12 chose for T5 (`rankntypes.T*`, `rankntypes.tc*`): 28 of its 31 should_compile
+accepted (DeepSubsumption08 and T14488 want names 2010's library lacks, T2595 an existential record, which GHC 9.4.7
+refuses too), and its 17 should_fail refused, T18455's `SPECIALISE instance` pragma by its nested `forall`. Of the 28,
+27 have a twin among the programs that run (`tests/hs/ext/lang`, of the same name), the test with a `main` that uses
+each of its values, and an instance where a class has none, so that every value is compiled and run (the mid-proposals
+roadmap's M1); `tc146` has none, refused at every level by a kind error of the desugarer's.
+
 ## rhc's Core
 
-rhc, the Haskell 98 compiler of the haskell98 roadmap
-([plans/language/haskell98.md](plans/language/haskell98.md), M8), has its
+rhc's Core (the haskell98 roadmap's M8,
+[plans/language/haskell98.md](plans/language/haskell98.md)) has its
 tests under `tests/hs/core`, in `tests/ir`'s form, run by the family
-`hs/core/*` (`tests/runner/hscore.sml`; tier `test-rhc`, part of `make
-check`; `make test-rhc`), beside the families of `tests/hs` (*rhc's tests*,
+`hs/core/*` (`tests/runner/hscore.sml`; tier `test-rhc`, of the tag
+`check`; `make test-rhc`), beside the families of `tests/hs` (*rhc's tests*,
 above), which may take them in. A test is a file of Core text whose first line says
 what to do with it: `; run: FLAGS`, run by `bin/rhc --lint=3 FLAGS
 --read-core FILE` on Core's interpreter, its standard output held to
@@ -1231,7 +2528,7 @@ prints what Core's interpreter printed and ends as it did, every bottom one
 bottom, a status other than 0. E1's programs, each with a line `; ways: E1`,
 also run nightly in E1's forty-five ways, twelve modes of the register VM and
 three of the stack VM at each level (`hs/core/vm45/NAME`; the roadmap's D56
-puts three ways of a run in `make check` and the rest nightly), and
+puts three ways of a run in the tag `check` and the rest nightly), and
 `hs/core/@generated` compiles each of its programs too, which must print on
 the VM what the interpreter printed and end in a bottom where it did. A test whose answer is the interpreter's alone
 says why on a line `; vm: no: REASON`, and is the interpreter's only: one
@@ -1252,7 +2549,7 @@ Report's, which a lost share, growing exponentially, breaks (D6).
 
 rhc's separate compilation (the haskell98 roadmap's M21) has its tests under
 `tests/hs/units`, run by the family `hs/units/*` (`tests/runner/hsunits.sml`;
-tier `test-rhc`, part of `make check`). `hs/units/store` compiles
+tier `test-rhc`, of the tag `check`). `hs/units/store` compiles
 `tests/hs/units/store.sml` with Pickle, `UnitStore` and rhc's `RhcStore` and
 nothing of a compiler, as `tests/lib/compiler/store.sml` tests Rune's store,
 and runs it: an entry is found by its key and stands by its usages judged
@@ -1281,7 +2578,14 @@ the other takes compiles that other, which takes it from there; and without
 it again the other's first entry is taken. `hs/units/abi` holds an
 interface's ABI facts (H9): a newtype its unit makes a box, which a unit
 that gives it all its arguments takes as a box too, and a value of one unit
-named as a constructor of another, taken as the value. `hs/units/warm-whole`
+named as a constructor of another, taken as the value. `hs/units/main-poly`
+compiles Mains whose main's type has `IO t` as an instance (5), a unit at
+a time into a store of its own, again with Main taken from it, and whole,
+each program as GHC runs it: main `undefined` with no signature, of type
+`forall a. a`, and of type `m ()`, each failing as `undefined` does; and
+main with a context, a class's instance at IO that prints, and a `Num`
+defaulted; and `main = return 1` with no signature, at IO by main's type
+before Rule 2 defaults its `Num` (D43, R160). `hs/units/warm-whole`
 is `hs/units/warm` with `--link=whole`, the roadmap's C (*rhc's units* in
 [units.md](units.md)): each unit is checked or taken, its Core kept, and the
 link joins the units' Core, keeps what `main` reaches and compiles it whole
@@ -1349,8 +2653,7 @@ Prelude's names of `hs/iface/usages`, `HU11` a unit fingerprinted module by
 module; `HU18` to `HU20`, `HU22` and `HU24` the wrong hits A and B would
 make, caught by these cases and `hs/units/configs`), caught by its case;
 `HU10`, a unit taken keeping its fingerprints unasked, `HU17`, A's digest
-without each export's parent and sort, `HU21` and `HU25`, A and B under
-the greatest fixpoint of a cycle's exports as under the least, and `HU23`,
+without each export's parent and sort, and `HU23`,
 B's digest without the entries' sums, are `EQUIVALENT`, each with its
 argument; `HU26` to `HU28`, what a unit gives with its type variables
 as the checker numbered them or its source wrote them, are caught by
@@ -1391,8 +2694,7 @@ another path: it takes every unit and the link, to the same program, and
 `--verify-store` holds every entry, the snapshot's library among them, to
 what it makes of its copy (issue 31). `hs/units/configs` compiles one
 program, a cycle among its units, through one store at levels 0 and 2 of
-the lint, -O2 and both fixpoints of a cycle's exports, coming back to
-each, and through a twin store whose hits ask every usage: each unit and
+the lint and -O2, coming back to each, and through a twin store whose hits ask every usage: each unit and
 the link taken or made alike, and each program the bytes a compile without
 a store gives (issue 37). `hs/units/verify-scopes` grows an import by
 an entity its client does not name: the client stands by its usages, its
@@ -1413,6 +2715,254 @@ import no unit defines, a type two units declare apart and an import at
 another type than its definition's, each refused; an import printed and
 read back, in a unit checked alone (`--typecheck-only`).
 
+## A module's language
+
+rhc's record of each module's edition and features (the haskell2010
+roadmap's M4; [rhc.md](rhc.md), *A module's language*) has the family
+`hs/language/*` (`tests/runner/hslanguage.sml`, tier `check`).
+`hs/language/cases/NAME` runs each case of `tests/hs/language/cases`, a
+directory with the program and `cmd`, the arguments of `bin/rhc`, a unit at
+a time into a store of its own and `--whole`, at level 2: what it prints,
+standard output, then standard error, then `status N`, is the case's
+`expected` (written again with `--accept`), and the two ways print the
+same. The cases are E4's per-module ones with the features in modules of
+Haskell 2010, since a module of 98 reads only the editions its header
+names: n+k patterns by the edition, by pragma and by `-X`; 4.5.1's example
+refused in 98 and accepted under 2010 or `-XRelaxedPolyRec`; a 98 program
+with a module of 2010; one cycle whose modules differ on RelaxedPolyRec,
+only the 98 module's bindings refused; a literate file's pragma, and one in
+its commentary; an unknown name in a module of 2010, at the name, and in
+one of 98, unread; the header's shapes; dotted imports by edition and
+by `--dotted-names`; a module of each edition in a program of the other,
+run over the program's library, and its import of a module only the other
+edition's library has, refused by name (`library-*`, the roadmap's M6);
+the names of GHC's of the haskell2010 roadmap's
+M19 (`ext-*`): each on by a pragma in a module of 2010 and unread in one
+of 98, each on by `-X` and off by the header after it, one on and off by
+`-X`, NoTraditionalRecordSyntax, NoDatatypeContexts and NoImplicitPrelude
+by pragma, and TraditionalRecordSyntax and ImplicitPrelude off and on again
+by `-X`; M22's extensions of
+classes, each with a program it accepts, at GHC's output, and one refused
+without it: a class of two parameters used from another module through
+the store, instances at any types, an instance at a synonym, overlapping
+instances by pragma and by `-XOverlappingInstances`, a use two instances
+match refused, a context past the Paterson conditions and a method's
+context on its class's variable; and M23's functional dependencies: mtl's
+classes, MonadRWS and the lifting instances among them, and E12's
+Collection, at GHC's output, a class with dependencies used from another
+module through the store, an instance's context with a variable its
+dependencies determine, and each condition refused by name (the name off,
+coverage, GHC's `Mul`, a dependency not full, overlap, consistency,
+improvement from a given, and `cls.inst.ctx.vars`'s program); and M20's
+CPP (`cpp-*`): E5's P13a and P13b, a pragma under `#if 1` read and under
+`#if 0` not; P13c, `#if` before `LANGUAGE CPP` a parse error, and under
+`-XCPP` read; `LANGUAGE CPP` unread in a module of 98; an `#include` beside
+the module and another in the file it includes, a diagnostic after an
+`#include` at its own line, and a planted `#include` of a file outside the
+program's directory refused; a literate module whose `#` lines stand
+against its program lines, and one asking for CPP beside a name refused,
+the refusal said (C10); `#warning`, `#error`, no `__GLASGOW_HASKELL__` and
+`MIN_VERSION_` false; and `--print` of CPP's text.
+M24's cases are X1's `forall.hs`, `forall` a type variable as the Report
+reads it and refused under ExplicitForAll, and its `stv.hs`, whose meaning
+changes only under ScopedTypeVariables; `forall` in a binding's, a local's
+and an expression's signature, and a variable it leaves unbound refused;
+a signature's, a pattern's and a class's variables in scope, over a
+default at a default signature too, whose variables take its method's
+order (`stv-defaultsig`), and a default signature's own `forall`'s over
+its default, named otherwise than its method's (`stv-defaultsig-forall`,
+M24b); type arguments in a signature's order, and from another module through the
+store, refused for a value of a module of 98, one without a signature,
+one whose type has no variable and without the name; a method that does
+not mention its class's variable, refused without AllowAmbiguousTypes;
+and an instance's signatures, one more general than the method's type
+refused, and without the name. M24b adds D11's hint at each name's
+refusal, in a module of 98 (`hint98-forall`, `hint98-patsig`) and of 2010
+(`hint2010-forall`, `hint2010-patbind`, `hint2010-tyapp`,
+`ambiguous-sig-off`, and the `-off` cases above).
+M25's are X1's `forall.hs` under ExistentialQuantification, refused as
+under ExplicitForAll, which it implies (`exist-forall`); the name by a
+pragma in a module of 2010 (`exist-on`) and unread in one of 98
+(`exist-98`); existential constructors used from another module
+through the store (`exist-units`); type arguments to them, the hidden
+types in the `forall`'s order, as GHC 9.4.7's (`exist-tyapp`); and
+`hint2010-exist`'s hint now says how to turn the name on.
+`hs/language/edits/PROGRAM` is E13's edit test:
+twelve programs edited step by step, a pragma added, dropped or changed, an
+edition by pragma, an ordinary edit, a file CPP includes edited (an import
+it makes among it), the command line changed, each step
+compiled against a store kept from step to step and with `--no-store`, at
+level 2: the same bytecode, or the same refusal; the program's units the
+warm compile makes are those the step names, the edited module's and no
+importer whose reads give what they gave; and the library's units are
+taken from the snapshot at every step. Two spellings of one set share a
+unit, and a feature turned on against a store made with it off is refused
+as without the store. A kind written with Data.Kind's `Type` in place of
+`*` gives the step before's bytecode, interface and Core (`p12`, M19g).
+`hs/language/names` gives each of GHC 9.14.1's 148
+names of `tests/hs/language/names.tsv`, and the `No` form of each
+extension, as `-X` to `bin/rhc --dump-ast` of a module of 2010: what is
+supported or inert is taken, with its canonical name on (a supported `No`
+form's off), what is not supported is refused so, and a name of no row as
+unknown. `hs/language/resolution` compiles HsLanguage alone with
+`tests/hs/language/resolution.sml` on lib/test/unit and holds its
+resolution, GHC's replay of names over an edition's, to E13's 18 captures
+of GHC 9.4.7's `:show language` (the modifiers a command line shows against
+the edition it names, implications and a later `No` among them), and to E5's
+76 probes of resolution alone, each a file of `tests/hs/language/probes`
+whose header HsHeader reads after the probe's flags: the edition and the
+names of E13's 25 that GHC turned on. The cases
+`hint98-*` and `hint2010-*` hold D11's hints, a line after the refusal,
+naming `-X` or the edition in a module of 98. `hs/language/prints/NAME` compiles each module of
+`tests/hs/language/prints`, whose language its pragmas give, and its
+`--print` and `--print-layout`, to the same bytes, at level 2: the
+printers keep the header's pragmas (D6). `hs/language/environment` runs
+`bin/rhc` with `RHC_LANGUAGE` unset, empty, `haskell98`, `haskell2010` and
+`haskell2011` (D3, the roadmap's M28a): each value gives its edition
+(`--dump-language`) and its library (`--library-modules`), `--language`
+wins over it either way, an empty one is an unset one, another value is
+refused with status 1, and `bin/rune-test` itself sets it to `haskell98`,
+as each wrapper of the runner's entries does by the Makefile's `RHC_PIN`.
+
+## The foreign function interface
+
+rhc's foreign imports (the haskell2010 roadmap's M15; [rhc.md](rhc.md),
+*Foreign imports*) have the family `hs/ffi/*` (`tests/runner/hsffi.sml`,
+tier `check`, where `rhc` and `ffi-runtime` are; pending, as the 2010
+suites' programs are, until `bin/rhc` checks a 2010 Main). Each program is compiled
+with `--language=haskell2010` over a farm of `share/rhc` with
+`tests/hs/ffi/share` laid over it: the programs import the library's
+Foreign.* (M16), and the tests' one module of their own, `FfiProbe`,
+gives the number of the foreign layer's live identities, which no module
+of the library gives, so that a program sees `alloca`'s blocks and
+wrappers released (E10's prototype's sliver of Foreign.*, `FfiSliver`,
+is gone). `hs/ffi/programs/NAME` compiles each program of
+`tests/hs/ffi/programs`, a directory with its `Main.hs` and modules, in
+each of its ways, the lines of its `ways` or `-O0`, `-O1`, `-O2`, `-O1
+--target=stack`, `units -O1` (a unit at a time into a store of its own)
+and `interp` (checked and run on Core's interpreter), the words after
+`units` and `interp` rhc's options, at level 2, and runs
+each compiled program twice: every run prints the program's `expected`,
+its standard output, its standard error's lines marked `stderr: `, then
+`status N` (written again with `--accept`). They are E10's matrix programs
+(`results/E10`): the four kinds of import, a pure import's strictness,
+`<<loop>>` from a callback, nested calls and callbacks, a callback's
+exception raised after the call and caught around it, 70 of them and in
+another unit (`TwoUnits`), Opt's evaluation order in its seven
+configurations, the gaps Rune's G02, G06 and G07 closed, and the callbacks
+after a call that Rune refuses; the basic types E10 had not, `Bool`,
+`Float` and `Char`; a symbol of a library `--foreign-library` names
+(zlib's `crc32`, `Libraries`); `Int64` and `Word64` passed whole, and the
+63-bit `Int` and `Word` through memory by the lead's ruling, with a
+callback's 64-bit and pointer arguments and results (`Wide`); `Gaps`'
+pointers as addresses, their order, difference and alignment, and one
+read from memory (`environ`); a peek a gigabyte past `getenv`'s
+string, a segmentation fault, status 139 (`FarPeek`); chapter 8's
+examples, `strlen` with its `CSize` and `sin` over `CDouble`, imported as
+the chapter writes them (`Report8`); `Foreign.C.Error`'s guards over
+errno set through glibc's `__errno_location`, `EINTR` and `EAGAIN` among
+them, so that their retries are taken (`Errno`); `Foreign.Marshal`'s
+modules over C, an array of `withArrayLen` sorted by `qsort`, `frexp`'s
+exponent through `with` under `unsafeLocalState`, `memcpy` and `memmove`
+under `copyArray` and `moveArray`, and the identities `alloca` takes all
+released (`ForeignMarshal`); and M16d's
+`Foreign.ForeignPtr` and `Foreign.StablePtr`: finalizers, C's `puts` and
+`fputs` at their addresses and a wrapper's, at `finalizeForeignPtr` and
+at the end of the program after `main` returns (`Finalizers`), at
+`exitWith` (`FinalizersExit`) and after an exception no handler takes
+(`FinalizersRaise`), each after what the program wrote; and a `StablePtr`
+through C as an argument and a result, as `bsearch`'s key to a wrapper's
+comparator, and through memory (`Stable`); and `Foreign.C.String`'s
+`lengthArray0` under `peekCString` and a loop of the program's own,
+strict in its counter, whose `-O2` returns an evaluated value under IO's
+cast (`StrictIO`). A program's `requires`, if
+it has one, names the capabilities it runs only where the host has, as
+`Test.requires` does: `Errno`'s is `linux`, since `__errno_location` is
+the name of Linux's C libraries alone (`doctor` probes it, `uname -s`).
+`hs/ffi/ending/NAME` holds each program of `tests/hs/ffi/ending` to the
+criterion of the end's run (rhc.md, *Pointers and memory*), its file
+`ending` saying whether its modules include `Foreign.ForeignPtr`: its
+Core by units and `--whole` names `rtMain` exactly then, its bytecode by
+units with `--no-store`, into a store and from that store, the link
+taken, is the same bytes, and it runs to its `expected`, from the store
+and `--whole` (`Used`, `Imported`, which names nothing of the module,
+and `Without`).
+`hs/ffi/refused/NAME` compiles each program of
+`tests/hs/ffi/refused` a unit at a time and `--whole`: both print its
+`expected`, a refusal (8.4.2's types and visibility across units, 8.5.1's
+entities and shapes, 8.4.3's uniqueness, `stdcall`, `foreign export`, an
+unknown convention, and 98's parse error). `hs/ffi/cost` holds a pure
+import's call at `-O2`, over Haskell's own `abs`, to E10's marginal
+figures under `bin/runevm --count`: 146.6 instructions, 344 bytes and 19
+objects a call. `hs/ffi/profiles/*` holds `--ffi-profile` (M16b;
+[rhc.md](rhc.md), *C types and profiles*): `profiles/sizes/P` runs
+`tests/hs/ffi/profiles/Sizes` on Core's interpreter under each profile P,
+each C type's size, alignment, signedness and bounds and `Storable`'s
+that differ between targets, `StablePtr`'s among them, held to `ffi/targets`'s facts of P's layout
+and to the layout's `LAYOUT.expected`, `native`'s layout found by the
+runner from the host's facts and `ffi/targets` (where none is, rhc must
+refuse by name: a path no host of the runner's takes, since every one is a
+layout's, so that it is untested); `profiles/snapshot` compiles `Plain`, of no Foreign.*,
+with no store under no profile named, `native`, `linux32` and `ppc64`,
+every unit of the library taken from the snapshot and the bytes the same
+each time, and `--ffi-profile=sparc` refused; `profiles/store` compiles
+`Sizes` into one store under `native`, `linux32` and `windows64` in turn,
+twice, each compile's bytes its profile's with no store, every unit taken
+the second time round, and two layouts' bytes different. Chapter 8's rows have programs of their own in
+`tests/hs2010` (`ffi.*`), over the Prelude's types, `Foreign.Ptr`'s and
+`Data.Int`'s and `Data.Word`'s, `Int64` and `Word64` among them
+(`ffi.type.basic_intn`), and 10.5's
+`foreign` productions a tour (`accept/syn10.fdecl.1_tour`) and two pins of
+the optional conventions rhc refuses (`errors/syn10.callconv.2_refused`,
+`.3_refused`); the rows of `foreign export` and HsFFI.h stay `Planned` by
+D28, which their `how` says. M16a's library rows, `Foreign.Ptr`'s,
+`Foreign.Storable`'s and `Foreign.Marshal.Alloc`'s, have three programs
+of `tests/hs2010/lang` (`lib.foreignptr.plusptr_addresses`,
+`lib.foreignstorable.peek_instances`,
+`lib.foreignmarshalalloc.malloc_blocks`) and one of `accept` for their
+exports (`lib.foreignptr.export.ptr_imported`); M16b's, `Foreign.C.Types`'s
+301 and its types' 23 `Storable` and 19 `Bits` rows, have two
+(`lib.foreignctypes.inst.integralcint_every` and
+`lib.foreignctypes.inst.realfloatcdouble_numeric`), whose lines hold under
+every profile, and the 23 rows of its newtypes' declarations, met by
+reading N27 (exported with their constructors, as 8.4.2 says), a pin,
+`lib.foreignctypes.data.cint_constructor`, foreign imports of another
+module at their constructors. `Foreign.C.String`'s 58 rows have one,
+`lib.foreigncstring.newcstring_latin1`, its strings read back by C's
+`strlen`, `strchr` and `wcslen`, whose lines hold under every profile, three
+of them not GHC 9.4.7's, whose base has left 2010's Latin-1 for the
+locale's encoding (docs/rhc.md, *C strings and errno*); and
+`Foreign.C.Error`'s 149 one, `lib.foreigncerror.geterrno_guards`, which
+runs wherever the suite does, the Windows builds' too, and has no pointer
+to errno of its own: errno as C's own `fopen` of no file (`ENOENT`) and
+`strtol` of a number too large (`ERANGE`) leave it, and as `resetErrno`
+leaves it before calls that set none, the guards over `fopen`'s failure,
+their paths and successes, and their retries, which `ENOENT` does not
+take, so that its lines are any system's, and GHC's. The retries taken,
+over `EINTR` and `EAGAIN`, which no portable call of C gives, are
+`hs/ffi/programs/Errno`'s, on Linux. M16c1's, those of `Foreign.Marshal`
+and its `Array`, `Error` and `Utils`, have four
+(`lib.foreignmarshalarray.peekarray_lists`,
+`lib.foreignmarshalerror.throwifneg_results`,
+`lib.foreignmarshalutils.with_values`,
+`lib.foreignmarshal.unsafelocalstate_pure`) and one of `accept`
+(`lib.foreignmarshalarray.export.mallocarray_imported`). M16d's,
+`Foreign.ForeignPtr`'s and `Foreign.StablePtr`'s, with `Storable
+(StablePtr a)` and 8.4.2's `StablePtr a` (`ffi.type.basic`), have two
+(`lib.foreignforeignptr.finalizeforeignptr_order`, a finalizer left to the
+end of the program among them, and
+`lib.foreignstableptr.newstableptr_roundtrip`), whose output is GHC
+9.4.7's, and one of `accept`
+(`lib.foreignforeignptr.export.foreignptr_imported`). M16e's, `Foreign`'s
+(24) and 8.6's `ffi.marshal.modules`, have `lib.foreign.reexport_every`, a
+name of each of its eight modules used through `Foreign` alone, Foreign.C's
+`CInt` and base's `unsafePerformIO` defined in the program and used
+unqualified, so that neither is `Foreign`'s, and `strlen` over
+`Foreign.C` beside it, whose output is GHC 9.4.7's (with
+`unsafeLocalState` imported from base's `Foreign.Marshal.Unsafe`); and
+5's `mod.libraries.required` has `accept/mod.libraries.required`, an
+import of each of Part II's 30 modules.
+
 ## rprolog's tests
 
 rprolog, the ISO Prolog compiler and interactive top-level with SWI-Prolog
@@ -1420,7 +2970,7 @@ extensions ([rprolog.md](rprolog.md); [plans/language/prolog.md](plans/language/
 [plans/language/prolog-repl.md](plans/language/prolog-repl.md)),
 has its suites under `tests/pl`, its Rune-only solver-library suites under
 `tests/lib/{rational,bdd,simplex,fd}`, and its shared terminal-library suites
-under `tests/lib/terminal/`, run by `make test-rprolog` (part of `make check`),
+under `tests/lib/terminal/`, run by `make test-rprolog` (of the tag `check` but the host suites),
 `make test-lib`, and `make test-lib-hosts`:
 
 * **Standalone Rune-only solver libraries (`make test-lib`):**
@@ -1459,7 +3009,9 @@ under `tests/lib/terminal/`, run by `make test-rprolog` (part of `make check`),
   attributed-variable / WFS answer rendering, `consult`/`[user]`/`make`/
   `listing`/`use_module`/`module`/`protocol`, Byrd 6-port debugger commands,
   `break`/`abort`, `time`/`statistics`/`format`/`help`/`apropos`, `:commands`,
-  and `--strict-iso` gating) alongside live `swipl 9.0.4` differential checks;
+  and `--strict-iso` gating) alongside live `swipl 9.0.4` differential checks,
+  which are `pl/repl/transcript_differential`, of the host suite `swipl`
+  (*Hosts*), the rest `pl/repl/transcript`;
   `repl_pty.sml` (gated on the `pty` capability) exercises real PTY raw-mode
   editing, single-key prompts, and `Ctrl-C` (`SIGINT`) interrupting a running
   query into the interrupt action menu and returning cleanly to `?- `.
@@ -1474,13 +3026,17 @@ under `tests/lib/terminal/`, run by `make test-rprolog` (part of `make check`),
   (`part3_dcg.pl`), negative rejection cases (`reject/`), standalone `runeopt`
   native verification (`bench_native.pl`), and differential runs (`diff_core.pl`,
   `diff_swi.pl`) comparing `WamInterp`, compiled `runevm` Tier 2,
-  `runevm-stack`, `swipl 9.0.4`, and `gprolog 1.4.5`.
+  `runevm-stack`, `swipl 9.0.4`, and `gprolog 1.4.5`. Since it needs
+  `swipl` and `gprolog`, `pl/iso/conformance` is a host suite (tags `nightly`,
+  `host:swipl`, `host:gprolog`): it runs each night and at a campaign's close,
+  not in `make check`.
 * **SWI-Prolog parity extensions (`tests/pl/ext/`):** Suites for Quintus
   modules and SWI-7 strings/dicts/rationals (`ext_quintus_swi7.sml`),
   delimited continuations and attributed variables (`ext_delimited_attvar.sml`),
   CHR $\omega_r$ (`ext_chr.sml`), CLP(B/Q/R/FD) (`ext_clp.sml`), and SLG
   tabling (`ext_tabling.sml`: variant, answer subsumption, Well-Founded
-  Semantics, incremental IDG), differentially verified against `swipl 9.0.4`.
+  Semantics, incremental IDG), differentially verified against `swipl 9.0.4`:
+  host suites as `pl/iso/conformance` is (`nightly`, `host:swipl`).
 * **Conformance table, readings, and deviations:** `tests/pl/conformance.tsv`
   tracks all 382 normative ISO 13211-1..4 and extension rows;
   `tests/pl/deviations.tsv` records any literal-standard departure (empty under
@@ -1497,7 +3053,7 @@ rscheme, the multi-standard Scheme compiler and interactive REPL/debugger
 ([rscheme.md](rscheme.md); [plans/language/scheme.md](plans/language/scheme.md)),
 has its suites under `tests/scm` (`tests/runner/scmchecks.sml`) and its reusable
 library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme`
-(part of `make check`), `make test-lib`, and `make test-lib-hosts`:
+(the tag `check`, and nightly its heaviest and its host suites, below), `make test-lib`, and `make test-lib-hosts`:
 
 * **Host-portable `lib/unicode` `CaseFold` (`make test-lib`, `make test-lib-hosts`):**
   `tests/lib/unicode/case_fold.sml` verifies `CaseFolding.txt` (`C+S+F`),
@@ -1523,7 +3079,15 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   cross-boundary `call/cc`), `library_r7rs.sml` and `library_r6rs.sml`
   (R7RS `define-library` and R6RS `(library ...)` / phase resolution), and
   `store.sml` (`ScmStore`, `--verify-store`, cache mutation, and `--whole` vs.
-  `bin/rscheme.layer` byte-identity).
+  `bin/rscheme.layer` byte-identity). `store`, five cases of 50 to 270 s of
+  CPU, runs in the tier `nightly`, a part for each (`scm/unit/store/CASE`,
+  each compiling `store.sml` again, a second); so do `driver`, two of whose
+  cases, the
+  libraries' autoload and the challenger's regressions, take 200 and 140 s,
+  `eval_layer`, whose static eval's reachability takes 30, and
+  `library_r6rs`, whose phased imports take 120, and the tag `check` holds
+  their other cases (`scm/unit/driver@short`, `eval_layer@short`,
+  `library_r6rs@short`).
 * **Support-layer ABI verifier (`tests/scm/abi/support_abi.sml`):** Constructs
   `ScmVal.scm_val` values in SML and round-trips them across `Link.unitCode`
   into compiled Scheme `Mid` code on both `bin/runevm` and `bin/runevm-stack`.
@@ -1542,6 +3106,36 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   `--deopt-stress`), `runevm-stack`, `runeopt`, `-O0` vs. `-O2`, and `--whole`
   vs. `bin/rscheme.layer`, plus live differential checks against `chezscheme`,
   `plt-r5rs`, `plt-r6rs`, `guile`, and optional `chibi-scheme` (`Test.requires`).
+  Those checks are host suites, tagged `nightly` and `host:NAME` for each Scheme
+  they need, which run each night and at a campaign's close, not in `make
+  check`: `scm/{r5rs,r7rs,r6rs,srfi}/differential*`, `scm/r6rs/rejections`,
+  `scm/oracles/smoke/*`, the comparisons of `scm/unit/expand`,
+  `scm/unit/library_r6rs` and `scm/r6rs/num_bv_uni`
+  (`scm/unit/expand_differential`, ...; their other cases keep the names),
+  and the differential test of the suites of
+  `tests/scm/r6rs/{core,io,data}` (`scm/r6rs/core_differential`, ...), whose
+  other tests are `scm/r6rs/core`, of the tag `check` (the level campaign),
+  and `scm/r6rs/io` and `scm/r6rs/data`, nightly, with their `@short` of the
+  tag `check` (below).
+  The four largest, the PLT/Larceny R6RS suite, Chibi's `r7rs_tests.scm` and
+  the two SRFI suites, hold the engines to that agreement in the tier
+  `nightly` (`scm/r6rs/plt_larceny_r6rs`, `scm/r7rs/r7rs_tests`,
+  `scm/srfi/r7rs`, `scm/srfi/r6rs`: four compiles of the suite, `runeopt` and
+  up to ten runs, 350 to 910 s of CPU each); the tag `check` holds each
+  one's interpreter alone (`NAME@interp`), the suite's own checks. So are the nine
+  suites of IEEE, R4RS and R5RS whose compiles and engines took a minute or
+  more, 60 to 155 s (`tests/runner/scmchecks.sml`, `legacyHeavy`); the others
+  took 43 to 60 s. `scm/r7rs/libs`, six cases of 30 to 100 s, is nightly too,
+  and the tag `check` holds its exports and isolation (`scm/r7rs/libs@short`); so
+  are `scm/r6rs/num_bv_uni`, whose `@short` runs its exports, Unicode and
+  fixnums, without the edge cases of bytevectors and flonums and the
+  comparison with Chez Scheme and PLT, `scm/r6rs/io`, whose `@short` runs its
+  ports, without the completeness of its exports (100 of its 130 s), and
+  `scm/r6rs/data` (180 s), whose `@short` runs its call/cc and hashtables,
+  without the same,
+  `scm/r7rs/rejections` (150 s), whose `@short` leaves out the ten exit
+  statuses, and `scm/srfi/gating` (270 s, 76 runs of rscheme), whose `@short`
+  takes the leaks and each SRFI by itself for SRFIs 1 and 13 alone.
 * **Conformance table, readings, and external runner (`tests/scm/`, `bin/rune-external scmconf`):**
   `scm/conformance-audit` validates `tests/scm/conformance.tsv`,
   `tests/scm/deviations.tsv`, and `tests/scm/readings.md` (`R1`–`R10`+);
@@ -1562,7 +3156,7 @@ grows a list of 300,000 cells, which 1 MiB of heap does not hold,
 `rt.stack_limit` a recursion a million deep, which 1 MiB of stack does
 not. This is the ordinary test. Each program is compiled
 once by each compiler and run in every way (a VM and its options) that
-`make check` has, each run in a directory of its own; `bin/rune-test run
+the tag `check` has, each run in a directory of its own; `bin/rune-test run
 --accept FILTER` writes what the selected tests printed into their
 `.expected`, `.cwarn` and error files, to be read line by line.
 
@@ -1741,7 +3335,7 @@ JIT tier (the premise of the oracle `jit` of `tests/runner/oracles.sml`).
 ## Programs on a terminal
 
 What a program shows on a terminal -- the REPL, a line editor -- is tested
-by `tests/terminal` (`make test-terminal`, in `make check`; see
+by `tests/terminal` (`make test-terminal`, in the tag `check`; see
 [plans/repl.md](plans/repl.md), D23). The scripts run through bin/rune-terminal on the runtime's
 Pty interface. The SML interpreter supplies input, key and paste bytes, watches
 Emulator frames, resizes the terminal and checks child status. Each scenario
@@ -1773,7 +3367,7 @@ Two C harnesses measure what a design costs on the machine rather than
 what a program prints: `tests/layouts`, the heap-layout roadmap's layouts
 (`make check-layouts`), and `tests/gcbench`, the collector roadmap's unit
 costs (`make check-gcbench`; [plans/garbage-collector-v2.md](plans/garbage-collector-v2.md),
-*The harness*). `make check` runs both but times neither: it holds them to
+*The harness*). The tag `check` has both, but times neither: it holds them to
 oracles that do not depend on the machine's speed. Every kernel of the
 layout harness must give the same checksum under every layout and heap
 size (`tests/runner/heapchecks.sml`); every experiment of gcbench runs at tiny
@@ -1822,25 +3416,35 @@ an N log N one 4.73, a quadratic one 7 to 16. A stage of less than a
 million instructions and bytes at 8,000 is not held.
 
 rhc's shapes (`hs-fn`, `hs-case`, `hs-record` and `hs-eq`: E5's `fn`,
-`case`, `record` and `decl` deriving `Eq`, from `bin/rune-generate adt
-SHAPE N live --lang haskell`) are held on the stages rhc shares with rune,
-from Mid on ([plans/performance/big-adts.md](plans/performance/big-adts.md),
-M11): rhc's front end, which the haskell2010 campaign owns, gives the
-program's Mid (`rhc --dump-after=coretomid`), and `rune --read-mid
---pass-stats=count` compiles it with the same passes at the same level,
-on the paths `O1` and `O2`, at 500 and 2,000, since rhc's front end takes
-minutes at 8,000 on -O1; `hs-fn` and `hs-case` on `O2` at 5,000 and
-20,000, where rhc's own Core simplifier stops inlining past its cap
-(`maxInlines`, `lib/language/haskell/coresimplify_simp.sml`) and the
-shared Simplify grows by 9.6, listed until the haskell2010 campaign takes
-the cap's term out. Their smoke compiles each at 50 and holds rune's
-bytecode of the Mid to printing what rhc's own bytecode prints.
+`case`, `record` and `decl` deriving `Eq`; and `hs-ofint`, `hs-pair`,
+`hs-list`, and `decl` deriving `Ix`, `Read` and `Show` as `hs-ix`,
+`hs-read` and `hs-show`; from `bin/rune-generate adt SHAPE N live --lang
+haskell`) are compiled by rhc, with its library's snapshot, and counted
+by its own `--pass-stats=count` ([rhc.md](rhc.md)), on the paths `O1` and
+`O2`, at 500 and 2,000; `hs-fn` and `hs-case` on `O2` at 5,000 and 20,000
+([plans/performance/big-adts.md](plans/performance/big-adts.md), M11, and
+the haskell2010 roadmap's M31). Every stage is held, rhc's front end's
+from the first (`startup`, which reads, checks and derives; `desugar`;
+CoreLint's check; on `O2` the Core passes and their checks; `coretomid`)
+and those it shares with rune from Mid on. On `O2` the Core simplifier
+merges the cases a match leaves from the innermost out, each told what the
+one below it holds, and floats the lets nested in a let's expression one
+by one, Sestoft's order passes over the clauses whose first column the
+tree has refuted at once, and `core-cheap` finds a constructor's strict
+fields in a map made once (M31).
+On `O2`, `hs-fn` and
+`hs-case` at 20,000 are past the 400 inlinings rhc's own Core simplifier
+allowed a declaration before the haskell2010 roadmap's D42, which made a
+declaration's budget grow with its size (`budget`,
+`lib/language/haskell/coresimplify_simp.sml`): the shared Simplify, which
+grew by 9.8 across the cap, grows by 3.7. Their smoke compiles each at 50,
+and runs it.
 
 `tests/scale/expected.tsv` lists each stage still quadratic -- its shape,
 path, stage and the milestone of the roadmap that fixes it -- and, as the
 stage `fails`, a path whose compile at 8,000 stops on a budget (given 900
 seconds, past which it counts as stopped). A shape
-and path none of whose stages is listed is in `make check`, its whole
+and path none of whose stages is listed is in the tag `check`, its whole
 count held too; the rest are in the tier `nightly`, which holds their
 other stages and fails where a listed stage no longer grows, so that a
 milestone takes out the lines of what it fixed. A job prints each stage's
@@ -1848,15 +3452,24 @@ counts at 8,000 and its ratios. The nightly also compiles every shape at
 100,000 -- 65,536 where every constructor carries an argument, as many as
 the bytecode's tags hold -- with a stack of 64 MiB (`--stack-size`), and
 runs it; a shape listed as `SHAPE big all MILESTONE` is expected to fail
-there until then, and is not run. `make check` also compiles every shape
-at 50 on every path, and runs what it makes, which holds the guard's
+there until then, and is not run. The tag `check` also has every shape
+compiled at 50 on every path, and what it makes run, which holds the guard's
 machinery to working (`scale/SHAPE/smoke`), and `scale/tags` compiles `fn`
 and `args` at 70,001 at `-O0`: `fn`, whose nullary constructors' tags pass
 65,535, compiles and runs, and `args`, of more constructors with an
 argument than an object's header tells apart, is refused once, where its
 datatype is declared, where the loaders would refuse the program
 ([plans/performance/big-adts.md](plans/performance/big-adts.md), defect 1
-and D10).
+and D10); and rhc's `args` at 65,537 (`--lang haskell`), whose
+constructor at position 65,536 has a field, more than rhc's tags of 16
+bits tell apart, is refused by rhc once, at that constructor (the
+haskell2010 roadmap's D42). `scale/hs-bools` holds rhc's bytecode linear
+in the `Bool`s a program evaluates and asks nothing of, each such case of
+which Core to Mid once made an `if` with the rest in both arms, nested
+k deep 2^k (D42 too): `rune-generate adt`'s `strict`, a constructor of k
+strict `Bool` fields built, and `seq`, a function that seqs k `Bool`
+arguments, compiled at 12 and 16 on `-O1` and `-O2` and run, may grow
+from 12 to 16 by 16/12 at most.
 
 A change that must leave what the compiler makes as it was -- each fix of
 the roadmap's milestones but those that change it on purpose -- holds it so
@@ -2225,8 +3838,8 @@ is 30 seconds and the sample count is 20 per file.
 
 `make test-compiler-mutants` (tier `test-compiler-mutants`,
 `tests/runner/compilermutants.sml`) takes about an hour and a quarter at eight
-jobs, 7.6 hours of CPU, so it runs as a job of its own in the nightly
-workflow and not in `make check`. It asks which check
+jobs, 7.6 hours of CPU, so it runs in four jobs of its own in the nightly
+workflow (*CI*) and not in `make check`. It asks which check
 catches which bug seeded in the compiler (plans/correctness/linting.md, E3
 and M4). Each of its 68 mutants (`tests/runner/compilermutantlist.sml`) is
 one or more exact edits of the compiler's sources -- a type substitution
@@ -2253,13 +3866,179 @@ A controller that breaks is a FAIL, never a verdict; the good compiler's
 lint refusing an item it compiles is one too, and so are a mutant that no
 longer compiles, which seeds nothing, and a mutant of `lintCaught`, the 54 a
 lint catches, that a lint no longer does (add one a lint comes to catch). `COMPILER_MUTANTS=E01,M02`
-runs those mutants alone, and `COMPILER_MUTANTS_QUICK=N` keeps the first N
-items of each part of the corpus, to try the harness.
+runs those mutants alone; `COMPILER_MUTANTS_SHARD=I/N` keeps every N-th
+mutant from the I-th, of the compiler and of the cache, each shard with
+its own `prepare`, good parts and summaries, so that the nightly's N jobs
+run them all between them (*CI*); and `COMPILER_MUTANTS_QUICK=N` keeps the
+first N items of each part of the corpus, to try the harness.
 
 `make check` holds the mutants to the sources between those runs, as they
 went stale unseen when nothing did: `compiler-mutants/prepare` applies every
 mutant's edits, and `compiler-mutants/built-ID` builds each one, about 7
 minutes of CPU in all. It says nothing of what catches them.
+
+### The coverage guard
+
+The level milestone, which `make check` runs, is a part of the level
+campaign (*Levels*; the testing-time roadmap's D2 and M4); the coverage
+guard (its D11 and M11) says whether that part still finds what the whole
+finds, and fails when it finds less. It measures the level milestone
+against the level campaign's tests of the tag `check`, the tests the
+milestone is drawn from, with `bin/rune-test guard`
+(`tests/runner/guard.sml`), of the milestone the tests it holds in every
+window of the programs that rotate (its lists at the seeds 0 and 1, whose
+windows do not meet, both), so that a figure does not move with the commit
+that picks the window. The campaign's other tests, of the tag `nightly`
+alone, the milestone can never hold: what only they reach would be a gap
+by construction, which the milestone could not close and the guard would
+never fail on, so their coverage is measured apart, weekly, as a figure of
+the campaign alone (D11 as ruled on 2026-12-13):
+
+* **coverage** (`guard coverage`): the C runtime's lines and branch arcs
+  that the runs of `tests/lang`'s programs reach, each on a build of its
+  way's VM with gcov's counters, and the compiler's positions, the entries
+  of `bin/rune.rbc`'s line table (file, line and column) whose instructions
+  the compiles run, on a VM that marks each instruction it runs
+  (`RUNE_PCCOV`). Of `tests/lang`'s family (`compile/*`, `errors/*`,
+  `lang/*` but the ways of the hosts' compilers, of native code, of other
+  machines and of the sanitizer's VM, which run neither): the milestone
+  set's tests, then the campaign level's others of `check`, so that the
+  campaign's figure is the union; what that reaches goes to
+  `build/guard/out/reached.txt`. The differential checks are left out, for
+  their cost: the mutants below hold them. `make guard-vms` builds the VMs
+  (`build/guard/VARIANT/runevm`, and `build/guard/pccov/runevm`); an exit
+  by `_exit` keeps the counters (`-DRUNE_COV`, `runtime/sys/sys_posix.c`).
+* **the campaign's other tests** (`guard coverage-nightly`, the weekly
+  part's): the same measure of the campaign level's tests of the family
+  that are not of `check` (the programs of `tests/lang/gc-nightly.txt` in
+  the collector's twelve ways, `tests/lang` in the six stress ways), and
+  what they reach beyond what its tests of `check` reached (by
+  `reached.txt`), into `coverage-nightly.tsv` and `nightly-only.txt`: a
+  figure of the campaign alone, which `guard check` reports and never
+  judges.
+* **mutants** (`guard mutants`): each mutant of the compiler (*Mutants of
+  the compiler* above) that the campaign level kills, built as
+  `compiler-mutants/built-ID` builds it, and run through the milestone
+  set's own tests and judges: first the test that killed it last (the
+  baseline's) and those the level names as its catchers
+  (`tests/runner/levels.tsv`, `catch`), then the compiles, the default
+  way, the other ways and the differential checks (`levels/*`, `units/*`,
+  `units-stack/*`, `positions/*`), in batches, until a test fails that
+  passes with the good compiler.
+* **faults** (`guard faults`): each fault of `tests/guard/faults.tsv`, the
+  faults of Rune a test found (the roadmap's E1 catalogue, with the tests
+  that failed then by today's names), is caught by a set that holds one of
+  its tests (of the campaign, its tests of `check`; a fault only its other
+  tests catch is said); with `--replay`, a fault with a patch under
+  `tests/guard/faults/` (its fix reverted on today's compiler: G31's
+  reverts cleanly, C17's is ported by hand) is built and run as a mutant,
+  its own tests first.
+
+Each runs the tests through the runner in a tree of its own under
+`build/guard/trees` (links to this tree's files, its own `bin/` and
+`tests/out`; `--work DIR` puts the trees, the runs and the compilers
+elsewhere: two guard commands at once each need their own). The runs make
+nothing (`--no-build`): a make in a tree of links would write through
+them, with the tree's compiler, a mutant's among them. So the guard first
+makes, in the tree it starts from, what the tests need (*What a test needs
+made*), as the nightly's build does: a dry run, a make of what it says is
+missing or out of date, and a dry run without building that must say
+nothing is; and each file it puts in a tree of its own takes the time of
+the file it stands for, so that make finds that tree as up to date as the
+first. The figures go to `build/guard/out`, and `guard check` holds them
+to the baseline,
+`tests/guard/baseline.tsv` (kind, name, the milestone set's figure, the
+campaign's, a tolerance, and the test that killed or caught it). It
+fails where the milestone set kills a mutant or catches a fault no longer,
+or reaches more of what the campaign's tests of `check` reach unreached
+than the baseline says, beyond the tolerance (coverage moves with the code,
+so the gap is held, not the count); a mutant that no longer builds is
+reported, not measured (`compiler-mutants/built-ID` fails on it in the
+tag `check`). A figure `-` in the baseline is to be measured: `guard check` says
+so and does not judge it until `guard check --write` sets it.
+
+The schedule (`.github/workflows/nightly.yml`, job `guard`, on the job
+`build`'s tree and the VMs of `make guard-vms`, made there; *CI*): `make
+guard` each night (coverage, the catalogue counted, the check), and `make
+guard-weekly` (the mutants and the replays; the coverage of the campaign's
+other tests, which CI leaves out, `GUARD_COVERAGE_NIGHTLY=no`, but on
+Sundays and by hand; the check) on Sundays, on a night after the
+compiler's sources changed, and when the workflow is started by hand; its
+result is reported apart, as `measure`'s. A new fault
+in the catalogue gets its line in `tests/guard/faults.tsv`, and a patch
+where its fix reverts: the nightly count holds it from the next night, the
+weekly replay from the next week.
+
+The baseline (measured 2026-12-13, the level milestone in every window
+against the campaign's tests of `check`): the milestone reaches all
+12,849 runtime lines they reach (of 17,528 in the objects that ran),
+11,812 of their 11,865 branch arcs (of 24,666; the 53 others are
+`runtime/value.h`'s, 46, `runtime/prims.c`'s,
+`runtime/register/jit/emit.c`'s and `runtime/register/fastprim.h`'s:
+`build/guard/out/unreached.txt`) and all their 25,254 compiler positions
+(of 39,943). The campaign's other tests
+reach 14 lines and 25 arcs more, of its 12,863 and 11,890, and no position
+(the rows `nightly`, `nightly-only.txt`): the collector's (`runtime/gc`:
+`copy.c`, `chunk.c`, `segfit.c`, `compact.c`, `minor.c`; 3 arcs of
+`value.h` and 1 of `sys_posix.c`), which the programs of
+`tests/lang/gc-nightly.txt` reach in the collector's ways. Against the
+whole campaign, before the ruling, the milestone's figures were the same,
+its gap those 14 lines and 77 arcs. The tolerance of 5 lines and 5 arcs is
+for another machine. It kills all
+61 mutants the campaign kills (K01 and K02 by the catchers
+`tests/runner/levels.tsv` names, `levels/pat.const_literals` and
+`levels/rt.equality_work-limit`; S01 and S02 in the other ways), and by
+their tests catches 37 of the 44 catalogued faults, as the campaign's tests
+of `check` do: C16, G42, G44 and C22 only tests of the tag `nightly`
+caught, the campaign's other tests (the whole campaign catches 41); T01
+has no test of today, and C17's and G40's tests are in no level (of the
+tags `test-win32-sdl-contract` and `test-rhc-mutants` alone). Replayed,
+their fixes reverted, C17 fails
+`lang/typecheck/mod.functor.functions_where` and G31
+`compile/stack/exp.case_known_in_closure`. The first baseline, the same
+day, held E2's set C3t to `make check`'s tests: 12,715 of 12,860 lines and
+11,727 of 11,870 arcs (its gap `runtime/sys/sys_posix.c`, `runtime/prims.c`
+and `runtime/value.h`'s arcs), the same positions and kills, 36 of 37
+faults. The guard fails when the milestone loses a test that alone kills or
+catches: in C3t without `lang/register/rt.tailcall_ref-given-on`, M14 lived
+(`FAIL guard: mutant M14: the milestone set 0, the baseline 1`); in the
+level without `make/check-docs-generated`, T02 and G02 are missed (`FAIL
+guard: fault T02: the milestone set 0, the baseline 1`).
+
+What it costs, at `-j 6` on a 16-processor machine (2026-12-13, under a
+load of 5 to 14 beside other jobs): the nightly part 3,522 CPU-s (808 s;
+the milestone's 2,526 runs 1,520 CPU-s in 301 s, the campaign's 11,151
+other runs of `check` 1,467 in 321 s, the rest the makes before them,
+gcov's reading and the catalogue counted); the coverage of the campaign's
+other tests, on Sundays, 5,193 CPU-s (908 s; their 2,538 runs, the
+programs of `gc-nightly.txt` in 12 ways and `tests/lang`'s in the 6 stress
+ways, and the 818 compiles they wait for: 3,361 runs, 5,108 CPU-s in 890
+s). Against the whole campaign, before the ruling, the nightly part was
+11,115 CPU-s (2,006 s, under a load of 8 to 17). The weekly part 2,872
+CPU-s (2,871 s):
+the mutants 2,772 (2,777 s, one after another, most at 15 to 35 s, their
+build and the test that killed them last; M14 964 s), the replays 100 (94
+s). A search that finds nothing, through every stage, took 3,111 CPU-s
+(1,230 s). A 4-processor runner, at a CPU-second each and its processors
+kept busy, takes the CPU-seconds over 4, and twice that for a slower
+processor: the nightly part 15 to 29 minutes, under D11's 2 hours (by the
+ratio of record, *CI*, about 3), and the weekly part, whose mutants are
+built one at a time, about as long as here, and 22 to 43 minutes more on
+Sundays, under D11's 6 hours; the job
+`build` and `make guard-vms` not counted. A mutant whose program loops
+costs the test's whole time (M14: 900 s).
+
+The sets: `--milestone SET` (`GUARD_MILESTONE`, `level:milestone`) and
+`--campaign SET` (`GUARD_CAMPAIGN`, `level:campaign`) are each `level:NAME`,
+`tier:NAME` or `set:FILE`, a test's path a line (as `bin/rune-test --set
+FILE` reads them), with the tests they wait for; of the campaign's, those
+of the tag `check` are its part the nightly holds the milestone against,
+and the others are `coverage-nightly`'s (`guard sets` counts each). A
+change to the level
+milestone (its rule, or `tests/runner/levels.tsv`) that lowers a figure of
+the baseline says so in its commit and needs the owner's word: `guard
+check --write` writes the baseline from what was measured, keeping the
+tolerances, and the commit that lowers it names the figures.
 
 ### The checks of the cache
 
@@ -2270,7 +4049,7 @@ through every pass and table, and the key, kept by hand, are two pieces of code
 that nothing ties together but tests. A scenario says what its author thought
 of; when anyone looked, real holes appeared (build-system roadmap, E18). So each
 premise has a check of its own, independent of the scenarios, in `make
-test-incremental` and so in `make check`, as a scenario of
+test-incremental` and so in the tag `check`, as a scenario of
 `bin/rune-incremental`:
 
 | Check | What fails it | Where |
@@ -2279,7 +4058,7 @@ test-incremental` and so in `make check`, as a scenario of
 | Fact edits, `fact-*` | an edit that flips one fact a fingerprint or the configuration holds, the value's name and type kept, compiling other units than the row says, or differing from a build without the cache | `tests/runner/cachefacts.sml` |
 | Root blanking, `blank-*` | a root of `CompilerState` that changes what a compile makes when it goes back to its baseline, and that `tests/incremental/roots.tsv` does not say what covers | `tests/runner/cachechecks.sml`, `src/driver/cachecheck.sml` |
 | Verification of all hits, `across-*`, S98 | `--verify-cache` finding that an entry taken across a unit that changed is not what compiling the unit gives | the same |
-| Random edits, `@mutate`, `@mutate-verify` | a warm build that disagrees with `--no-cache`, or that `--verify-cache` refuses; a build that fails whose plan `--verify-cache` refuses. Among the edits, a fixity directive changed, added, removed, made `nonfix` or put in a `local` that keeps it or drops it, so that the files after it parse another way, or not at all (`tests/incremental/fixity`) | `tests/runner/mutationchecks.sml`, `tests/runner/mutationproject.sml` |
+| Random edits, `@mutate-short`, `@mutate-verify-short` (4 steps and 1; `@mutate` and `@mutate-verify`, 30 and 12, nightly) | a warm build that disagrees with `--no-cache`, or that `--verify-cache` refuses; a build that fails whose plan `--verify-cache` refuses. Among the edits, a fixity directive changed, added, removed, made `nonfix` or put in a `local` that keeps it or drops it, so that the files after it parse another way, or not at all (`tests/incremental/fixity`) | `tests/runner/mutationchecks.sml`, `tests/runner/mutationproject.sml` |
 | The model, `model` | the model of a hit saying otherwise than `tests/incremental/model.expected` | `tests/incremental/model.sml` |
 | The fingerprint oracle, `fp-oracle` | a field of a binding, or a fact of the tables a fingerprint reads by hand, changed alone, moving a fingerprint in other layers than the description of the codecs marks it in (`tools/codecs/compiler.sml`), or a sameness not saying what the description has it compare; or a kind of field or fact the program does not change | `tests/runner/cachechecks.sml`, `UnitBasis.fpOracle` ([units.md](units.md), *The fingerprint oracle*) |
 | Unit by unit, and the mask, `warm-unit-*` | a unit compiled alone, while every other is taken from the cache without its basis, that is not what its entry holds: under its view, what its text names loaded by need, or under the mask of its entry's usages, each structure cut to the paths they name and only the units their binders reach loaded | `tests/runner/warmchecks.sml` |
@@ -2313,8 +4092,14 @@ of the build-system roadmap, since a basis written again is the same bytes.
 They are 99 tests of `make test-incremental`: 500 s of CPU, of which the
 flags oracle's 66 are 167 s (2026-11-03). `make test-cache-random`
 is the random edits at length, 150 steps of each small project with every warm
-build verified and 12 of the compiler's own sources, in the nightly tier; a
-change to a key runs it. `RUNE_CACHE_SEED=N` draws other edits.
+build verified, a test each with its own cache (`cache-random/projects/NAME`;
+`virtual`'s, whose steps cost three times the others', two of 75 steps, from
+the seed and the next); ten steps of each of the four through one cache, from
+one generator, each project's edits after the one before's, so that entries
+of different projects sit side by side and their keys must not collide
+(`cache-random/projects/shared`, from the seed plus two); and 12 of the
+compiler's own sources, in the nightly tier; a change to a key runs it.
+`RUNE_CACHE_SEED=N` draws other edits.
 
 A unit compiled under the mask, `RUNE_VERIFY_UNIT=NAME` with `RUNE_VERIFY_MASK`
 set (NAME its file or its logical name), sees only what its entry's usages
@@ -2495,7 +4280,7 @@ The measurement and analysis controllers use `bin/rune-measure`; the modes and
 instrumentation contracts are listed in [tools/measure/README.md](../tools/measure/README.md).
 P2.14 retires 43 shell, Python and AWK controllers. `make bench`, `bench-count`
 and `bench-stats` use the public SML tool. Timing selections are explicitly
-exclusive (`bin/rune-test --tier measurement-runs`) and stay outside `make check`.
+exclusive (`bin/rune-test run 'tag:measurement-runs'`) and stay outside every level.
 Independent MMU scan vectors and measurement fault assertions remain ordinary
 checks. Captured reports keep their historical measurement command labels;
 current CLI examples use the SML modes. Generator and build/package ports
@@ -2523,7 +4308,11 @@ functors-units M1), each compiled at `--int-bits=64`. Final global
 acceptance is recorded by P2.17 of the continuation roadmap.
 
 The final recipe audit exposes C fixture execution under `low-level/*`.
-`low-level/basic` preserves VM refusals and the original heap test;
+`low-level/basic` preserves VM refusals and the original heap test, and
+`low-level/basic/environ` checks that a VM reads its environment whole: a
+child given 20 KiB and a marker after them sees both in
+`Posix.ProcEnv.environ`, and so does the child it starts with
+`Children.exec`, as the runner starts its tests;
 `low-level/heap-hooks` preserves the default, GC-bit and card variants.
 `low-level/jit` checks encoder independence, executable memory, the C
 encoder and macro-assembler subjects (and `divconst`, the steps of a division

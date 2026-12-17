@@ -54,7 +54,9 @@ end may run, from `shake` on; Rune's list, `Pipeline.midPasses`, is
 (`tests/compiler/mid-client.sml`, which takes Mid's text to bytecode
 through each kind of edit, and `pipeline-client.sml`, which edits Rune's).
 `Simplify` and `Lower` are told what they do besides by their caller
-(`MidPipeline.simplifyOptions`, `lowerOptions`). The list is a seam, not a
+(`MidPipeline.simplifyOptions`, `lowerOptions`), which reads the settings
+of the optional optimisations for them (*The optional optimisations'
+settings*, below). The list is a seam, not a
 proof that a pass needs nothing else: the passes still read `Pass`'s
 settings and `Target.intBits` (*What a front end gives Mid*, below), and a
 list in another order is a compiler no test has seen.
@@ -65,6 +67,7 @@ list in another order is a compiler no test has seen.
 |---|---|
 | `-O0`, `-O1`, `-O2` | the level; `-O1` when none is given; `-O2` adds `equality` (see *The optimisations of Mid*) |
 | `--passes=P,...` | run these optional passes, whatever the level (none, given none); a name that is not an optional pass's, of the pass list or a stage's part (`Pipeline.optionalNames`), is refused |
+| `--loopify=MODE` | where `simplify` puts a function that calls itself only in tail position, called once, at its call as a loop (rule A): `auto` (the default) where its guards say it pays, `on` wherever its shape allows, `off` nowhere; a setting of the optional optimisations, which every front end takes (*The optional optimisations' settings*, below) |
 | `--dump-before=P`, `--dump-after=P` | print what the pass `P` is given or makes (`all`: every pass); `--dump-lambda` and `--dump-code` are `--dump-after=translate` and `--dump-after=registers` (`stack` with `--target=stack`); a name that is no stage's is refused |
 | `--lint`, `--lint=LEVEL` | check what the passes make, at the level given (*Levels*, below; a bare `--lint` is 2, every pass), and stop with `Error.Bug`, which names the check, at the first breach; `RUNE_LINT=LEVEL` does the same where no flag reaches (the REPL, the compiler library), and every test sets `RUNE_LINT=2` ([testing.md](testing.md), *Running the tests*). A check changes nothing of what the compiler makes, the same bytes at every level, units and their bases too (`make check-levels`), and moves none of its counters of names -- stamps, type names, functions, labels -- which `Pass.checkAt` holds every check to, since one that took fresh names hid a bug it should have caught |
 | `--fuel=N` | make no more than `N` rewrites: a pass that rewrites asks `Pass.spend` before each |
@@ -72,11 +75,46 @@ list in another order is a compiler no test has seen.
 | `--pass-stats=elab` | `--pass-stats`, and a line for each top-level declaration elaborated: where its processor time went, by context and operation, and what the elaborator counted (*The elaborator's counters* below) |
 | `--pass-stats=expand` | `--pass-stats`, and after the expansion a line `expand: N applications expanded, M left calls (B past the budget), P copies not all definitions; at most S nodes copied for a top-level application` (*Functors compiled once* below) |
 | `--pass-stats=count` | `--pass-stats`, and on each stage's line the instructions it ran and the bytes it allocated, `pass NAME: N nodes, T s, I instructions, B bytes` (`startup`'s: the process's until then), and on each check's the bytes after its instructions, where the runtime counts them, as Rune's own build does: what the scaling guard holds each stage to (*Tests* below) |
+| `--pass-stats=loopify` | `--pass-stats`, and after `simplify` a line `loopify: A-tail N A-nontail N refs-left N static-left N small-left N top-left N sum-left N real-left N homes-left N`: the loops put where they are called, in tail position and not, and the loops each guard left functions (`inline`, *The optimisations of Mid*) |
 | `--pass-stats=hash` | `--pass-stats`, and at the end what the compile hashed: a line `hash PHASE:SITE: B bytes, N hashes` for each part of a compile in units (`usages`, `find`, `export`, `load`, `cache`) and place that hashed, and `memo PHASE: H hits, M misses` for the memo of fingerprints (*What a compile in units hashes* below) |
 | `--units` | run the pipeline on one unit, a file, at a time, and link them ([units.md](units.md)): the passes see a unit, with `Pass.whole` false, and `--pass-stats` names each unit before its passes |
 | `--read-mid FILE` | read a Mid program in the text a dump prints, and make and check it as the pass `mid` would; with `-o`, make its code too, as a whole program's: the passes on Mid, `Lower` and the target, as from `Lambda` |
 | `--mid-roundtrip` | check that Mid printed with its positions, read and printed again is the same, after `mid` (the check `mid-roundtrip`); what it reads is numbered by counters of its own, so that a unit's basis is what it is without it |
 | `--functor-budget=N` | the Mid nodes `expand` may copy for a top-level application and those in its copies (1000000 by default; 0 copies none) |
+
+### The optional optimisations' settings
+
+What a front end may say of the optimisations from Mid down, besides the
+level and `--passes`, is one record, `MidOptions`
+(`lib/compiler/settings.sml`), the same for every front end that compiles
+to Mid: Rune, `rhc`, `rscheme` and `rprolog`. Its value,
+`MidOptions.current`, starts at `MidOptions.default`. Each front end's
+parser hands an argument it does not know to `MidOptions.option`, which
+sets the field the flag names, refuses a value it does not know with the
+text the front end prints (`--loopify requires off, auto or on, not
+always`), or says the argument is not its; each front end's `--help` takes
+the flags' lines from `MidOptions.help`, set out from its own column; and
+every store key holds `MidOptions.settings ()` (Rune's
+`UnitCache.settings`, `RhcStoreConfig.settings`, and `rscheme`'s and
+`rprolog`'s `codeSettings`): the fields that are not their defaults, so a
+store filled at the defaults is the store it was. The passes read none of
+it: `MidPipeline` gives each what it needs through its own options
+(`simplifyOptions`; a field for `Lower` would go through `lowerOptions`).
+
+A new optional optimisation's setting goes in this record: a field, its
+default, its parser and its printer, its flag in `option`, its lines in
+`flags`, and its key in `settings`. `flag-all`
+(`tests/runner/cacheflags.sml`) reads the flags out of `settings.sml` and
+wants a row for each.
+
+| Field | Flag | Where it takes effect |
+|---|---|---|
+| `loopify` | `--loopify=off\|auto\|on`, `auto` by default | `simplify`'s rule A (`inline`, *The optimisations of Mid*), where `inline` runs (from `-O1`) on a whole program. `off`: no loop is put at its call. `auto`: where all seven guards let it, rule A as it landed (mid-proposals M5). `on`: wherever its shape allows -- a function of the top level, called once from outside itself, each of whose uses of itself is a saturated call in tail position at no handler's depth -- keeping one guard, a static parameter of function type (`static-left`), which is no measure of what pays but leaves the loop to `specialise`: without it MLton's `peek` would allocate 1.28 GB, not 1,128 bytes. `on` drops `refs-left`, `small-left`, `top-left`, `sum-left`, `real-left` and `homes-left`; it is a setting to measure by. `--pass-stats=loopify` counts at `auto` and `on` as before (at `on` only `static-left` of the guards), and prints nothing at `off` |
+
+A setting that acts on a whole program acts where a front end compiles
+one: Rune without `--units`, `rhc`'s link, and `rprolog --standalone`;
+`rscheme` compiles a program a unit at a time, so `--loopify` changes
+none of its code today, though its key holds it.
 
 ### Levels
 
@@ -353,9 +391,18 @@ records for it only at 2.
     `exception E of 'a` in a function is checked at `'a` in the function
     and at the types of each copy made of it;
   - a cast the compiler makes is of its origin's kind (below): a
-    `functor_cast` or a `dynamic_cast` is to `unit` or from it, an
-    `open_cast` to or from a flat type (`unit`, a tuple of units,
-    `Ty.flat n`); the program's own `unsafe_cast` is anything.
+    `functor_cast` or a `dynamic_cast` is to `any` or from it (*The erased
+    type*, below), an `open_cast` to or from a flat type (`unit`, a tuple
+    of units, `Ty.flat n`); the program's own `unsafe_cast` is anything;
+  - a value of type `any` is made only by a cast and used only by one: a
+    primitive that is no cast gives one only as what it takes out of what
+    holds it (a `ref`, an array, a vector, a suspension: its description's
+    result a type variable that a parameter has inside a type), and is
+    given one only as what it puts in such a holder or in the suspension it
+    updates (`thunk_self_update`), never one it compares (`poly_eq`) or
+    makes of its own, nor where its description names a type
+    (`IrRules.anyUse`);
+  - `unreachable` takes no argument and gives any type.
 
 A breach is a bug of the compiler, never of the program.
 
@@ -379,6 +426,22 @@ compiler shows as a node whose parts do not fit. The types are `Ty.ty`
   themselves (`Ty.extrasOf`): those its constructors name, and those of the
   datatypes they name. An instance of the function -- inlined, specialised
   -- then gives its constructors' arguments the instance's types.
+* **The erased type, `any`** (`Ty.any`, `Types.anyTycon`; D12 of
+  [plans/ir/mid-proposals.md](plans/ir/mid-proposals.md)): a type name of no
+  constructors and no arguments, which a value is cast to where its type is
+  not known and cast back from at its use -- a slot of a structure's record
+  (`functor_cast`, below), a dynamic module's (`dynamic_cast`), the field
+  of a hidden type of one of rhc's existential constructors
+  (`unsafe_cast`), the placeholder a cell of rhc's `letrec` holds until it
+  is set (`()` cast to `any`, then to the cell's type). It is equal to itself alone, never a wildcard; Lower
+  gives it no representation of its own (`RAny`), as a type name with no
+  datatype, and makes an `unsafe_cast` to it no instruction, as one into a
+  suspension (*Suspensions*, below): the value under another name, of its
+  own representation, which every representation is held as where `any`
+  is (Low's order, `x <= any`), so that the erased type costs nothing;
+  Mid's text writes it `any`; and no program of SML names it.
+  Before it, these casts were to `unit`, which a representation that gives
+  `unit` no storage would lose.
 * **Shared:** a type is hash-consed ([plans/performance.md](plans/performance.md),
   M4): each node is made once, through a table, and has a number of its
   own (`Ty.id`), so that two types are equal where their numbers are
@@ -447,14 +510,14 @@ gone rather than kept as no-ops, since no release had them: a compile that
 gives one is refused as for any option it does not know.
 
 * **A structure's record.** A structure that reaches a functor is a value
-  at run time: a tuple of its slots, each cast to `unit` by `functor_cast`
+  at run time: a tuple of its slots, each cast to `any` by `functor_cast`
   (a polymorphic value at `unit` for its type variables, which changes
   nothing of it; an `unsafe_cast` that only a record's slots are given,
   which Lower makes one, the expansion folds and MidLint checks: a value
-  cast to `unit` is cast back at its own type) -- its values, its exceptions (their constructors), and the
+  cast to `any` is cast back at its own type) -- its values, its exceptions (their constructors), and the
   constructors, exceptions and primitives a value specification gave as
   values, by name; then each substructure's record, a record of its own, by
-  name; at least two slots. A constructor has no slot: tags are the
+  name; at least two slots, a record of fewer padded with units. A constructor has no slot: tags are the
   datatype's, the same in every instance. A parameter's record holds a
   descriptor after its values for each open constructor (below).
 * **The function** (`Elaborate.functorCode`, named `functor F`) takes the
@@ -635,6 +698,11 @@ top level a list of definitions (decision D1 of the plan).
   with its parameters: a rule of a match, with its variables, or the rest
   of a match where a rule fails, with none; the rest of an expression that
   branches, where more follows it, is one whose parameter is the value.
+* **Loops:** `JoinRec (j, params, body, scope)` is a join point whose
+  body may jump to it too, a loop ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md),
+  D3, M4): its label is in scope in its body and its scope, and every
+  jump to it, from either, is in tail position. No pass makes one yet;
+  Mid's text writes it `(joinrec jN ((x : t) ...) body scope)`.
 * **`Handle`** is a region: its body and handler are in tail position of
   it, and a jump out of the body leaves it. A call in tail position of the
   body is no tail call.
@@ -683,7 +751,8 @@ would have left.
 
 **Types.** Mid is System F (plans/correctness/linting.md, D17, M5): every
 binder says its type, and a polymorphic one the type variables it
-abstracts over; every use of a variable gives the types it is used at, one
+abstracts over, or a forall (*Types another front end makes*, below);
+every use of a variable gives the types it is used at, one
 for each; and every type variable a type names is bound by a binder around
 it -- a `Let`'s scheme over its type and its step, a function's over its
 parameters, result and body, a global's over its definition. A binder
@@ -716,21 +785,50 @@ parameters), and for the lazy arrow `(~>)` (ruling 65), which given both is
 `a susp -> b`, so that a front end whose function types take a suspension
 (rhc's Core) gives it where Haskell's `(->)` is given (`Ty.lazyArrowName`); a
 type variable applied matches a function type at `(~>)` where its argument
-is a suspension, at `(->)` otherwise; and `Forall`, the polymorphic
-type of a field (a dictionary's method; in the text `(forall ['b] 'b ->
-'b)`), which binds its own variables. A forall is the same type as one that
-differs from it only in the names it binds (`Ty.equal`), and a
-substitution renames them where it would capture one. A variable used, as
+is a suspension, at `(->)` otherwise; and `Forall`, a polymorphic type (in
+the text `(forall ['b] 'b -> 'b)`), which binds its own variables: the
+type of a field (a dictionary's method) and, Mid's types being of rank N
+(D37 (b) of [plans/language/haskell2010.md](plans/language/haskell2010.md):
+Haskell's `(forall a. a -> a) -> (Int, Bool)`), of a parameter, of a
+`Let`'s binder, of a join point's parameter and of a function's result,
+on either side of an arrow at any depth. A forall is the same type as one
+that differs from it only in the names it binds (`Ty.equal`), and a
+substitution renames them where it would capture one, or where a forall it
+puts under them binds one of them (`Ty.under`), so that no forall binds a
+variable of one around it again. A variable used, as
 a field (a tuple's component, or the argument of a constructor of one
-field) or as a `Let`'s step at a scheme of its own, at fewer types than
-its binder abstracts over is its binder at its scheme, the first variables
-given: a forall of the rest (at no types, of all; a function `Lift` takes
-out of another is given that one's variables first). So a polymorphic
-function is put in a dictionary and taken out of one, at a scheme, and
-used at the types it is used at. A tuple with a
-polymorphic field stays whole where `Workers`, `flattenJoin` and a lifted
-function would take it apart, since a parameter's type is no forall;
-`Lower` takes an application as `RAny` and a forall as its body.
+field), as a `Let`'s step at a scheme of its own, or where a forall is
+wanted (an argument, a jump's, a result, a `Let`'s step of a forall's
+type), at fewer types than its binder abstracts over is its binder at its
+scheme, the first variables given: a forall of the rest (at no types, of
+all; a function `Lift` takes out of another is given that one's variables
+first). A variable whose type is a forall is used at the forall's types,
+its body at them, or at none, as the polymorphic value it is. So a
+polymorphic function is put in a dictionary and taken out of one, at a
+scheme, given as an argument, and used at the types it is used at; a pass
+that puts what a variable is bound to in its place -- a parameter's
+argument, a `Let`'s atom -- puts it at the types of each use
+(`Mid.instAtom`). **Mid is impredicative**, as System F and GHC's Core
+are (D1 of [plans/ir/mid-proposals.md](plans/ir/mid-proposals.md), M1,
+which lifted the haskell2010 roadmap's D37 (b), predicative after Odersky
+and Läufer 1996): a type variable may stand for a type with a forall in
+it, so a use may be given one, and so may a type name or a type variable
+applied, a field's included (`((forall ['b] 'b -> 'b) * int) list`, a
+`(forall ['e] 'e -> 'e) ref`, the identity at the identity's type). The
+reason the haskell2010 roadmap kept Mid predicative was the decidability
+of inference, and Mid's types are checked, never inferred. No pass relies
+on monotypes: a tuple with a polymorphic field is taken apart where
+`Workers`, `flattenJoin` and the function of the top level `specialise`
+makes of a local function take a tuple apart, its field a parameter of the
+forall's type, and a function that captures a variable whose type is a
+forall is lifted as another (`Lift`); a table keyed by a type's node
+(Simplify's specialisations) makes at worst one copy too many for two
+foralls that differ in their names alone; `Lower` takes an application as
+`RAny` and a forall as its body: no type is passed. rhc gives a lazy slot
+a type with a forall in it (a suspension of a function of a polytype's
+argument), and calls the code of a polymorphic value that is no function
+under a `Let` at a scheme, which `Simplify` never puts in place, since a
+join point's parameter has no scheme (`inlineCall`'s `place`).
 
 ### What a `Mid` keeps
 
@@ -740,7 +838,8 @@ function would take it apart, since a parameter's type is no forall;
   global used is defined, once, by a definition of the top level.
 * **Unique stamps:** every binder's stamp is bound once in the program.
 * **Join points:** a jump is to a join point in scope, never to one of a
-  function around the jump's own, and with an argument for each parameter.
+  function around the jump's own, and with an argument for each parameter;
+  a `JoinRec`'s label is in scope in its body as well as in its scope.
 * **Types:** each expression is checked against the type its context wants
   -- the function's result, the global's type, `unit` for a `Do` -- and each
   step's type is found from its atoms, so nothing is inferred. A use of a
@@ -749,9 +848,17 @@ function would take it apart, since a parameter's type is no forall;
 * **Type variables in scope** (Mid is System F, above): a type names only
   the type variables of the binders around it, and no binder binds one
   again where it is in scope.
-* **The forms of another front end** (above): a forall is a field's type
-  alone, never a binder's, a parameter's or a step's but a `Let`'s at a
-  scheme, and binds no variable in scope or twice; an application's head
+* **The forms of another front end** (above): a forall is the type of a
+  binder -- a `Let`'s, a parameter's, a join point's -- of a function's
+  result, of a field and of either side of an arrow, never of a global (a
+  polymorphic one is at a scheme), a constructor, a primitive or a payload
+  at its head, and binds no variable in scope or twice; a variable whose
+  type is a forall is used at the forall's types or at none, and one at a
+  scheme at fewer types only where a polymorphic value may be (a field,
+  or where a forall is wanted); a type a use is given, or one a type
+  name or a type variable applied is given, may be a forall or have one in
+  it (Mid is impredicative), checked as any forall is; an application's
+  head
   is a type variable, applied to as many types wherever it is; a type name
   is given no more arguments than its datatype has parameters, and as many
   where it is a value's type -- fewer only where a type is given a type
@@ -781,7 +888,7 @@ function would take it apart, since a parameter's type is no forall;
   handler's alone. A global a function sets is the exception: a dynamic
   module's slots are set by the function the runtime is given, at the load
   and at each reload (`Translate`, `RuneDynamic.take`; a `dynamic_cast` of
-  each slot from `unit`), which `Lift` may take out of the `Do`.
+  each slot from `any`), which `Lift` may take out of the `Do`.
 * **Suspensions:** no cast gives what is no suspension of a suspension, and
   where the program has a primitive of suspensions, a function `thunk_make`
   is given is named by nothing else, and `thunk_blackhole` and
@@ -803,10 +910,28 @@ function would take it apart, since a parameter's type is no forall;
   no global; read before the definition that gives it its value, a global
   is a fatal at `-O0` that a pass from `-O1` may hide, so that the levels
   disagree.
-* **Casts** (D3): no value cast to `unit` is
-  cast back to another ground type. A record's slot is cast to `unit` and
+* **Casts** (D3): no value cast to `any` is
+  cast back to another ground type. A record's slot is cast to `any` and
   back; where the expansion knows the slot's value, a cast left between two
-  ground types that differ is a bug of the expansion.
+  ground types that differ is a bug of the expansion. `any` is given no
+  argument.
+* **The value restriction** (D9 B of
+  [plans/ir/mid-proposals.md](plans/ir/mid-proposals.md)), on what the
+  front ends hand over alone -- after `mid` and after `expand`
+  (`MidLint.checkHandedOver`, `MidPipeline.handedOver`), not after the
+  other passes, which may make a sound scheme over what is no value: a
+  `Let` or a `Val` whose scheme abstracts over a variable binds a value
+  (an atom, a tuple, a field, a constructor's value or its argument, a tag,
+  an exception's value, constructor or payload; a `Val`'s expression of
+  such steps and functions, returning one, with no test, join point or
+  raise), or one of the forms the rule sanctions, each known by its form:
+  a `functor_cast` (a record's slot); a call of an open datatype's
+  constructor (`Translate.openFuns`), a function, local or global, every
+  result of which is an `open_cast`'s, which only those functions make and
+  the expansion's copies keep; rhc's `thunk_make`, and its `unsafe_cast` to
+  a suspension; and a call, at the `Let`'s own variables, of the local
+  function of `unit` defined just before it (rhc's polymorphic results,
+  `CoreToMid.polyResult` and `polyValue`).
 
 It keeps its tables in hash tables, and what is in scope in one table,
 entered and left as it walks: stamps' being unique, which it checks, makes
@@ -857,7 +982,7 @@ that differ.
 
 ### Suspensions
 
-A lazy front end -- rhc, the Haskell 98 compiler of
+A lazy front end -- rhc, the Haskell compiler of
 [plans/language/haskell98.md](plans/language/haskell98.md) (D3, D11, D13) -- hands Mid
 its lazy positions as suspensions, and Mid stays strict: a suspension is a value of a type of
 its own, and forcing one is one step.
@@ -886,7 +1011,7 @@ its own, and forcing one is one step.
   a closure captures, is forced as it is: `FORCE` jumps where it is evaluated, and
   `RegVerify` takes its way on for a test that the value is a pointer, which `ENTER`
   reads. `rune --check-casts` makes each other cast `any_check`, which stops the
-  program where the value is a suspension; without it the code is what it is with none.
+  program where the value is a suspension, but one to `any`, which may hold one; without it the code is what it is with none.
 * **The rules `MidLint` adds** where a program has a primitive of suspensions: a
   function `thunk_make` is given is named by nothing else, so that no copy of it, and
   no call of it, runs a suspension's code twice; and `thunk_blackhole` and
@@ -1037,9 +1162,10 @@ names the elaborator does not compile (`compiler/mid-client` of
 compiler's library (`lib/compiler/library.build`) and lists a `Config` of
 its own first, which `Link` names.
 
-**What a front end hands over** is a `Mid.program` that `MidLint.check`
-accepts; the lints are the contract's checker, and what they do not see is
-said here.
+**What a front end hands over** is a `Mid.program` that
+`MidLint.checkHandedOver` accepts: `MidLint.check`, and the value
+restriction (*What a `Mid` keeps*, above); the lints are the contract's
+checker, and what they do not see is said here.
 
 | What | Rule | Checked by |
 |---|---|---|
@@ -1050,7 +1176,8 @@ said here.
 | Recursion | only functions are recursive | `MidLint`, and the datatype's shape |
 | Strictness | `Let` is strict and in order, and a variable of a datatype's type is evaluated: `ConTag` and `Decon` read it as it is, a step nothing uses may go (`Prims.removable`), and tier 2 trusts its representation | nothing: the types alone, by `Lower.repOfTy`, so a value not yet evaluated must have a type that is no datatype |
 | `Decon` | under a test of its tag, of the only constructor, or of the rest | `LowShapes`, after `Lower` |
-| Primitives | a name of `src/isa/prims.sml` at an instance of its type; not the casts and markers of Rune's functors (`functor_cast`, `dynamic_cast`, `open_cast`, `functor_marker`, `open_boxed`, `open_layout`) | `IrRules` |
+| Primitives | a name of `src/isa/prims.sml` at an instance of its type; not the casts and markers of Rune's functors (`functor_cast`, `dynamic_cast`, `open_cast`, `functor_marker`, `open_boxed`, `open_layout`); `unreachable` (`PrimIsa.compilerOwn`), of no argument and of any result, for a branch the front end knows cannot happen, which Lower makes the raise of `Match` a failed match is, and no pass drops (`PrimIsa.compilerOwnRaises`) | `IrRules` |
+| The erased type | a value whose type is not known where it is is cast to `any` and back (*The erased type*, above), never to `unit` | `IrRules.anyUse` |
 | Constants | a `Literal.const` (`lib/compiler/util/literal.sml`, which Lambda, Mid and Low share) of its type's kind, as `Ty.constAt` makes it for the 64-bit kinds, and in range | `IrRules.const` |
 | Labels | `fundef`'s `label`, the name the function table and a trace show; none is `fn`. A label that begins `functor ` is a functor's function to `Simplify` and `Expand`, which treat it so | none |
 | Marks | a `Mark`'s place and frames, for traces; optional | none |
@@ -1086,7 +1213,8 @@ CoreLint at every level, and its text read back at level 3) and
 `coretomid` (Mid's text), names `--dump-after` takes as it takes Mid's
 passes'. What rhc's Mid has that SML's does not -- suspensions, `Case`
 from every match, a type variable applied and the arrows as type names, a
-forall in a dictionary's field -- is in *Mid* and *Suspensions* above.
+forall in a dictionary's field and, for rank-N types, in a parameter's type
+-- is in *Mid* and *Suspensions* above.
 
 ## Matches
 
@@ -1173,7 +1301,8 @@ does.
   top level. What the group captured it is given instead, as parameters
   before its own, and every call passes it on; what a function of another
   lifted group is given counts as captured. What it is given must abstract
-  over no type variables; the lifted functions abstract over the type
+  over no type variables, though its type may be a forall, which the
+  parameter it is given as then has; the lifted functions abstract over the type
   variables of the functions around them that they name free -- not those
   a scheme or a function inside them binds -- and those of a lifted
   function they call, and every call gives them as themselves. No closure
@@ -1211,7 +1340,10 @@ does.
   and `=` of strings `string_eq`, which compares lengths and bytes and
   walks nothing else ([plans/performance.md](plans/performance.md), M5); a join point nothing
   jumps to goes, and one jumped to once is put where the jump is, unless
-  the jump is in a handler's region the join point is not; a function
+  the jump is in a handler's region the join point is not; a `JoinRec`
+  its scope never jumps to goes, and one its body never jumps to is a
+  `Join`, but no other rewrite takes one: its body is put at no jump and
+  its parameters are not flattened ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md), M4); a function
   nothing uses goes, and one called once, where it is made and not from a
   function inside it, is put where the call is -- its returns jumps to a
   join point for what followed the call; a function that only calls
@@ -1295,7 +1427,42 @@ does.
   put where it is called, the functions it makes are known there. A local
   function
   small enough is put where it is called too, in the scope of its `Fun`,
-  where what it names is in scope (M12).
+  where what it names is in scope (M12). On a whole program (`Pass.whole`),
+  a function of the top level that calls itself only in tail position, at
+  no handler's depth, with an argument for each parameter and at its own
+  types, and is called once from outside itself, is put at that call as a
+  loop: a `JoinRec` whose calls of itself are jumps to it, entered with
+  the call's arguments, its returns, where the call's value goes on, given
+  to a join point for what follows
+  ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md), M5, rule A). It
+  stays a function where it has a `ref` parameter (`refs` gives a
+  function's copy the values), a static parameter of function type, there
+  before it is simplified or after
+  (`specialise` copies a function, not a join point: MLton's `peek` would
+  allocate 1.28 GB, not 1,128 bytes), where its call is in a function
+  small enough to be put where it is called (it may be put elsewhere as it
+  was, calling the loop, which would stay beside its copy) or in a
+  definition of the top level (code the JIT enters mid-way: `tests/perf`'s
+  `real_nbody` ran in 27% more instructions at tier 2 without this
+  guard), and where its result is of a datatype a constructor of which has
+  an argument and its call is no tail call (`lower`'s results in globals
+  return such a value from a call, not to a join point's parameter, which
+  is made). Two guards more are for tier 2, whose code for the function a
+  loop was put in is the larger (`vliw`'s 16% more bytes): it stays a
+  function where it has no parameter of type `real` (MLton's `mandelbrot`,
+  whose loops carry reals, ran in 35% fewer instructions at tier 2; the
+  loops without one saved at most 0.24% there and cost `tensor`,
+  `fft-realarray` and `mlyacc` 1.7 to 3.6% more), and where its parameters
+  and its caller's that are no real are more than four, tier 2's six
+  general registers less two (`vliw` 1.6% more, `barnes-hut` 0.96%).
+  Those two were set on the 41 MLton programs by which they were then
+  judged: of those, rule A changes only `mandelbrot`, `nucleic` and
+  `simple`, each to fewer instructions, and none of the compiler's own
+  loops passes them, so the compiler is made as it was before M5.
+  `--pass-stats=loopify` says what was put where and what was left, by
+  why. These are rule A's guards at `--loopify=auto`, the default; `on`
+  keeps only that of a static parameter of function type, and `off` puts
+  no loop anywhere (*The optional optimisations' settings*, above).
 * **`specialise`** (in `simplify`, M10): a function of the top level of no
   more than 64 nodes that calls itself, each time passing some parameters
   of function type on unchanged, is copied for a call that gives those
@@ -1354,8 +1521,10 @@ leaves implicit is explicit.
   function that captures it is given it whole, made where its closure is,
   and takes it apart.
 * **Blocks:** a join point of Mid is a block whose parameters are the join
-  point's; an `If` two blocks; a `Case` an `IfTag` for each arm, each in
-  the else of the one before, but that three arms or more -- from the
+  point's, each of its type's representation, as a loop head's are
+  ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md), M3); an `If`
+  two blocks; a `Case` an `IfTag` for each arm, each in the else of the
+  one before, but that three arms or more -- from the
   first, or from one after it -- are one `Switch` where the highest of
   their tags is no more than about four times their number; from 32 arms,
   one where it is no more than about eight times (its holes the
@@ -1369,10 +1538,21 @@ leaves implicit is explicit.
   `SwitchWord`) where three values or more span less than about four times
   their number from the lowest, from -2^30 (a char's and a word's from 0)
   to 2^30 - 1, else a test of each value in turn (`imm_eq`).
-  Every edge goes forward in the order of the blocks, but one: a function
-  that calls itself in tail position, where no handler is pushed, is a
-  loop -- its entry jumps to a head block whose parameters are the
-  function's, and each such call jumps back to the head.
+  Every edge goes forward in the order of the blocks, but the jumps back
+  to a loop's head: a function that calls itself in tail position, where
+  no handler is pushed, is a loop -- its entry jumps to a head block whose
+  parameters are the function's, and each such call jumps back to the
+  head; and a `JoinRec` is a loop whose head is a block after its scope's
+  blocks and before its body's ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md),
+  M4). The head's parameters are the `JoinRec`'s, each of its type's
+  representation, and then what its body reads of the variables the
+  function binds before it -- a variable, or what stands for a value not
+  made (*Constructors*, above; *Results in globals*, below): a tuple's
+  parts, the constructed value whose fields are taken, a call's tag and
+  globals read -- each of the representation of what it carries, so that
+  only the head's parameters live across a jump back; a jump to it,
+  forward or back, passes those too. A captured value, a global and the
+  function itself are read again where they are used.
 * **Handlers:** a `Handle` is a `Push` of the handler's block, the blocks of
   its region, and that block, whose one parameter is the exception; a jump
   or a return out of a region pops what it leaves, and a call in tail
@@ -1405,7 +1585,22 @@ leaves implicit is explicit.
   returns the constructor's tag as a nullary constructor's, and the
   argument, or its fields, in the datatype's globals, which the program
   sets to () before anything runs, since a call reads them whatever the
-  constructor.
+  constructor. On the register target the values after the first go
+  through the VM's return area instead, and no global
+  ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md), D6 and M6;
+  [bytecode.md](bytecode.md), *Calls*): such a function returns them with
+  the first (`ReturnN`), and only those some call reads -- of a tuple,
+  the fields some call of a function of as many fields takes, at places
+  1 up in the order of the fields;
+  of a datatype, the first fields of the constructor's argument, as many
+  as the most any call of a function of the datatype takes -- and a call
+  reads place i at once (`Extra i`), as it reads a global. A return that
+  fills no place is a `Return`, and a call in tail position inside a
+  handler a call and a `Return` of its value, as with globals: the
+  places its callee filled are still there when the caller reads them.
+  A tuple of more than 16 fields, or a datatype of more than 15 globals,
+  is not returned so, on either target, so that the two choose the same
+  functions and a program allocates the same on both VMs.
 
 ### What a `Low` keeps
 
@@ -1417,7 +1612,14 @@ only other such reads and positions between; a function of n fields
 returns, in each block, what the block's last call gave, a call of
 another of n, or a value after which it has set, since that call, each
 global of its fields that some call reads; and it calls in tail position
-only another of n, never through a closure. It costs 0.1 to 0.6% of a
+only another of n, never through a closure. Where they go through the
+return area, a read of a place (`Extra i`) follows such a call, with
+only positions and reads of lower places between, and reads a place the
+callee fills; the function returns, in each block, every place it fills
+with its first value (`ReturnN`; of a datatype, at most as many), what
+the block's last call gave, or, where it fills none, one value; and a
+`Slot` or a `ReturnN` elsewhere is refused, as an `Extra` is where
+results go through globals. It costs 0.1 to 0.6% of a
 compile (plans/correctness/linting.md, E9).
 
 `LowLint` checks, after `lower` (what is defined on every way to a use by
@@ -1441,6 +1643,10 @@ plans/correctness/linting.md, M2):
   arguments as it has parameters; a closure is of a function of one
   parameter at least, and one of k is entered by a call of k arguments
   (`CallN`, D15 C).
+* **Several values:** a `ReturnN` returns 2 to 16 values, with no handler
+  pushed, and an `Extra i` reads place 1 to 15 right after a known call,
+  with only positions and reads of lower places between (mid-proposals
+  M6).
 * **Closures:** a closure is given a value for each its function captures,
   and the function reads each of them (`Env i`, `i` below their number).
   Each function numbers its variables from 0, so one of another function
@@ -1488,7 +1694,10 @@ makes it says:
   compared with a constant or with another's `ConTag`), or that
   constructor made it, or every jump to the block's parameter it is passes
   such a value -- the ways into a handler's block being those to where it
-  was pushed; a datatype whose layout a functor's argument gives is left
+  was pushed, and those into a loop's head that is no function's entry
+  those from before it, where every jump back passes on the parameter as
+  it is (a `JoinRec`'s; [plans/ir/mid-proposals.md](plans/ir/mid-proposals.md),
+  M4); a datatype whose layout a functor's argument gives is left
   out.
 
 What it knows of the tags a value may have is a set -- of tags below 30,
@@ -1507,7 +1716,10 @@ Low carries no types, but what each variable holds, as a representation
 (`Low.rep`, from Mid's types in `Lower.repOfTy`; plans/jit.md, M8): an
 int, a word, a real, a char, a nullary constructor, a value in the heap,
 either, unit, or anything (a polymorphic variable, or one nothing is said
-of). The dump lists them after a function's header (`reps v3:int ...`),
+of). A function's parameters, a loop head's and a join point's have their
+types', so that a value passed to one may share its register, which the
+register target shares only within one representation (*The register
+target*). The dump lists them after a function's header (`reps v3:int ...`),
 the variables of representation anything left out.
 
 ### The stack target

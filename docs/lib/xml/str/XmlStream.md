@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`XML_STREAM`](../sig/XML_STREAM.md) |
 | Status | required |
-| Members | 25 |
+| Members | 26 |
 | Tests | not listed |
 | Source | [lib/xml/xml\_stream.sml](../../../../lib/xml/xml_stream.sml) |
 
@@ -45,6 +45,7 @@ What each means is on [`XML_STREAM`](../sig/XML_STREAM.md); the types are this s
 | val | [`pushDecoder`](../sig/XML_STREAM.md#val-pushdecoder) | `XmlConfig.config -> push_decoder` |
 | val | [`writeEvent`](../sig/XML_STREAM.md#val-writeevent) | `writer * event -> unit` |
 | val | [`writerToBinStream`](../sig/XML_STREAM.md#val-writertobinstream) | `write_options -> BinIO.outstream -> writer` |
+| val | [`writerToByteSink`](../sig/XML_STREAM.md#val-writertobytesink) | `write_options -> (Word8VectorSlice.slice -> unit) -> writer` |
 | val | [`writerToSink`](../sig/XML_STREAM.md#val-writertosink) | `write_options -> (string -> unit) -> writer` |
 | val | [`writerToTextStream`](../sig/XML_STREAM.md#val-writertotextstream) | `write_options -> TextIO.outstream -> writer` |
 

@@ -1,6 +1,6 @@
 # Index: F
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) **f** [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) **f** [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md) [x](x.md)
 
 - `Fatal` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-fatal)
 - `finishDecode` (val): [ENCODING](../sig/ENCODING.md#val-finishdecode), [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#val-finishdecode)

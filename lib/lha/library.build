@@ -1,0 +1,25 @@
+(* Pure Standard ML LHA / LHarc / LArc / PMarc archive library
+   (docs/plans/lib/lha.md): Header Levels 0-3, -lh0-..-lh7-/-lhx-/-lk7-/
+   -lh1-/-lzs-/-lz4-/-lz5-/-pm0-/-pm2-/-lhd-, 15 structured extended headers,
+   Shift_JIS & CP437/UTF-8 path decoding, Unix symlinks, SFX stubs, constant-
+   memory streaming, surgical lossless updating & header-level conversion, and
+   Zip-Slip / symlink-jail defenses over lib/compress, lib/encoding,
+   lib/calendar, and lib/archive. *)
+requires binary collections unicode encoding calendar compress pretty archive end
+exports (signature LHA_FORMAT, structure LhaFormat,
+         signature LHA, structure Lha,
+         signature LHA_STREAM, structure LhaStream,
+         signature LHA_EDITOR, structure LhaEditor,
+         signature LHA_FS, structure LhaFs)
+annotate "demand" in
+  lha_format_sig.sml
+  lha_format.sml
+  lha_sig.sml
+  lha.sml
+  lha_stream_sig.sml
+  lha_stream.sml
+  lha_editor_sig.sml
+  lha_editor.sml
+  lha_fs_sig.sml
+  lha_fs.sml
+end

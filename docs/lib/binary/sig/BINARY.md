@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 38 of 38 entries documented |
+| Documentation | 47 of 47 entries documented |
 | Tests | not listed |
 | Source | [lib/binary/binary\_sig.sml](../../../../lib/binary/binary_sig.sml) |
 
@@ -23,6 +23,10 @@ structure Binary :> BINARY
 
 Portable big-endian and little-endian binary integer codecs, byte swaps, and bit reversal.
 
+## Contents
+
+[Big-Endian Base-128 VLQ &amp; FourCC Helpers](#big-endian-base-128-vlq--fourcc-helpers)
+
 ## Interface
 
 <pre>
@@ -36,6 +40,9 @@ sig
   val <a href="#val-geti16be">getI16BE</a> : Word8Vector.vector * int -&gt; int
   val <a href="#val-geti16le">getI16LE</a> : Word8Vector.vector * int -&gt; int
   val <a href="#val-getu24be">getU24BE</a> : Word8Vector.vector * int -&gt; int
+  val <a href="#val-getu24le">getU24LE</a> : Word8Vector.vector * int -&gt; int
+  val <a href="#val-geti24be">getI24BE</a> : Word8Vector.vector * int -&gt; int
+  val <a href="#val-geti24le">getI24LE</a> : Word8Vector.vector * int -&gt; int
   val <a href="#val-getu32be">getU32BE</a> : Word8Vector.vector * int -&gt; Word32.word
   val <a href="#val-getu32le">getU32LE</a> : Word8Vector.vector * int -&gt; Word32.word
   val <a href="#val-geti32be">getI32BE</a> : Word8Vector.vector * int -&gt; Int32.int
@@ -51,6 +58,8 @@ sig
   val <a href="#val-getu64">getU64</a> : order -&gt; Word8Vector.vector * int -&gt; IntInf.int
   val <a href="#val-setu16be">setU16BE</a> : Word8Array.array * int * int -&gt; unit
   val <a href="#val-setu16le">setU16LE</a> : Word8Array.array * int * int -&gt; unit
+  val <a href="#val-setu24be">setU24BE</a> : Word8Array.array * int * int -&gt; unit
+  val <a href="#val-setu24le">setU24LE</a> : Word8Array.array * int * int -&gt; unit
   val <a href="#val-setu32be">setU32BE</a> : Word8Array.array * int * Word32.word -&gt; unit
   val <a href="#val-setu32le">setU32LE</a> : Word8Array.array * int * Word32.word -&gt; unit
   val <a href="#val-setu64be">setU64BE</a> : Word8Array.array * int * IntInf.int -&gt; unit
@@ -63,9 +72,13 @@ sig
   val <a href="#val-int32toword32">int32ToWord32</a> : Int32.int -&gt; Word32.word
   val <a href="#val-word32toreal">word32ToReal</a> : Word32.word -&gt; real
   val <a href="#val-swap16">swap16</a> : Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-swap24">swap24</a> : Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-swap32">swap32</a> : Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-reversebitsbyte">reverseBitsByte</a> : Word8.word -&gt; Word8.word
   val <a href="#val-reversebitsvec">reverseBitsVec</a> : Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-vlqbelength">vlqBELength</a> : IntInf.int -&gt; int
+  val <a href="#val-getvlqbe">getVlqBE</a> : {<a href="#fld-getvlqbe.maxbytes">maxBytes</a> : int, <a href="#fld-getvlqbe.allownonminimal">allowNonMinimal</a> : bool} -&gt; Word8Vector.vector * int -&gt; (IntInf.int * int) option
+  val <a href="#val-fourcc">fourcc</a> : Word8Vector.vector * int -&gt; string
 end
 </pre>
 
@@ -141,6 +154,36 @@ val getU24BE : Word8Vector.vector * int -> int
 ```
 
 `getU24BE (v, i)` reads unsigned 24-bit big-endian integer at offset `i`.
+
+### <a name="val-getu24le"></a>`getU24LE`
+
+```sml
+val getU24LE : Word8Vector.vector * int -> int
+```
+
+`getU24LE (v, i)` reads unsigned 24-bit little-endian integer at offset `i`.
+
+**Example** `Binary.getU24LE (Word8Vector.fromList [0wx56, 0wx34, 0wx12], 0) = 0x123456`
+
+### <a name="val-geti24be"></a>`getI24BE`
+
+```sml
+val getI24BE : Word8Vector.vector * int -> int
+```
+
+`getI24BE (v, i)` reads signed 24-bit big-endian integer (`~8388608..8388607`) at offset `i`.
+
+**Example** `Binary.getI24BE (Word8Vector.fromList [0wxFF, 0wxFF, 0wxFF], 0) = ~1`
+
+### <a name="val-geti24le"></a>`getI24LE`
+
+```sml
+val getI24LE : Word8Vector.vector * int -> int
+```
+
+`getI24LE (v, i)` reads signed 24-bit little-endian integer (`~8388608..8388607`) at offset `i`.
+
+**Example** `Binary.getI24LE (Word8Vector.fromList [0wx00, 0wx00, 0wx80], 0) = ~8388608`
 
 ### <a name="val-getu32be"></a>`getU32BE`
 
@@ -262,6 +305,22 @@ val setU16LE : Word8Array.array * int * int -> unit
 
 `setU16LE (a, i, n)` writes low 16 bits of `n` in little-endian order at `a[i..i+1]`.
 
+### <a name="val-setu24be"></a>`setU24BE`
+
+```sml
+val setU24BE : Word8Array.array * int * int -> unit
+```
+
+`setU24BE (a, i, n)` writes low 24 bits of `n` in big-endian order at `a[i..i+2]`.
+
+### <a name="val-setu24le"></a>`setU24LE`
+
+```sml
+val setU24LE : Word8Array.array * int * int -> unit
+```
+
+`setU24LE (a, i, n)` writes low 24 bits of `n` in little-endian order at `a[i..i+2]`.
+
 ### <a name="val-setu32be"></a>`setU32BE`
 
 ```sml
@@ -360,6 +419,18 @@ val swap16 : Word8Vector.vector -> Word8Vector.vector
 
 **Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `Word8Vector.length v` is odd.
 
+### <a name="val-swap24"></a>`swap24`
+
+```sml
+val swap24 : Word8Vector.vector -> Word8Vector.vector
+```
+
+`swap24 v` reverses byte order of every 3-byte group in `v`.
+
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `Word8Vector.length v` is not a multiple of 3.
+
+**Example** `Binary.swap24 (Word8Vector.fromList [0wx01, 0wx02, 0wx03]) = Word8Vector.fromList [0wx03, 0wx02, 0wx01]`
+
 ### <a name="val-swap32"></a>`swap32`
 
 ```sml
@@ -387,6 +458,50 @@ val reverseBitsVec : Word8Vector.vector -> Word8Vector.vector
 ```
 
 `reverseBitsVec v` reverses the 8 bits of every byte in `v`.
+
+## Big-Endian Base-128 VLQ &amp; FourCC Helpers
+
+### <a name="val-vlqbelength"></a>`vlqBELength`
+
+```sml
+val vlqBELength : IntInf.int -> int
+```
+
+`vlqBELength n` returns the canonical encoded byte count of non-negative `n` in big-endian base-128 VLQ (`0x80` continuation bit).
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0`.
+
+**Example** `Binary.vlqBELength (IntInf.fromInt 0) = 1 andalso Binary.vlqBELength (IntInf.fromInt 128) = 2`
+
+### <a name="val-getvlqbe"></a>`getVlqBE`
+
+```sml
+val getVlqBE : {maxBytes : int, allowNonMinimal : bool} -> Word8Vector.vector * int -> (IntInf.int * int) option
+```
+
+`getVlqBE {maxBytes, allowNonMinimal} (v, i)` decodes a big-endian base-128 VLQ at offset `i`.
+
+Returns `SOME (value, nextOffset)`, or `NONE` on truncation, exceeding
+`maxBytes`, or leading `0x80` when `allowNonMinimal` is `false`.
+
+**Example** `Binary.getVlqBE {maxBytes = 4, allowNonMinimal = false} (Word8Vector.fromList [0wx81, 0wx00], 0) = SOME (IntInf.fromInt 128, 2)`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-getvlqbe.maxbytes"></a>`maxBytes` | `int` |  |
+| <a name="fld-getvlqbe.allownonminimal"></a>`allowNonMinimal` | `bool` |  |
+
+### <a name="val-fourcc"></a>`fourcc`
+
+```sml
+val fourcc : Word8Vector.vector * int -> string
+```
+
+`fourcc (v, i)` reads a 4-byte ASCII FourCC tag (`MThd`, `MTrk`, `RIFF`, etc.) starting at offset `i`.
+
+**Raises** [`Subscript`](../../basis/sig/GENERAL.md#exn-subscript) if fewer than 4 bytes remain.
+
+**Example** `Binary.fourcc (Byte.stringToBytes "MThd", 0) = "MThd"`
 
 ---
 

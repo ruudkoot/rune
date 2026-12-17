@@ -1,7 +1,9 @@
 # Index: R
 
-[Overview](../README.md) &middot; [c](c.md) [e](e.md) [h](h.md) [i](i.md) [p](p.md) **r** [s](s.md) [t](t.md)
+[Overview](../README.md) &middot; [a](a.md) [c](c.md) [e](e.md) [h](h.md) [i](i.md) [m](m.md) [n](n.md) [p](p.md) **r** [s](s.md) [t](t.md) [u](u.md)
 
+- `RegName` (con): [URI](../sig/URI.md#con-regname)
+- `relativize` (val): [URI](../sig/URI.md#val-relativize)
 - `resolve` (val): [URI](../sig/URI.md#val-resolve)
 - `Rfc3986` (con): [URI](../sig/URI.md#con-rfc3986)
 - `Rfc3987` (con): [URI](../sig/URI.md#con-rfc3987)

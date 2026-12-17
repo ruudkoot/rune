@@ -255,6 +255,11 @@ struct
            ("prim.sml", "val ok = _prim \"rt_version\" : unit -> string"),
            ("prim.build", "prim.sml main.sml"),
            ("prim-allowed.build", "annotate \"allowPrim\" in prim.sml end a.sml b.sml main.sml"),
+           (* the raw-address family, which allowPrim does not let through and
+              allowAddress does (docs/ffi/addresses.md) *)
+           ("address.sml", "val peek = _prim \"address_peek_int\" : int * _prim \"word64\" -> int"),
+           ("address.build", "annotate \"allowPrim\" in address.sml end a.sml b.sml main.sml"),
+           ("address-allowed.build", "annotate \"allowPrim\" \"allowAddress\" in address.sml end a.sml b.sml main.sml"),
            ("vars.build", "$(VENDOR)/a.sml $(VENDOR)/b.sml main.sml"),
            ("bad.build", "annotate \"always\" in a.sml"), ("self.build", "use self.build"),
            (* a plan's text: a word a version 1 plan does not have *)
@@ -636,6 +641,14 @@ struct
     | "use-twice" => builds c which "use-twice" [] "once\n1\n"
     | "prim" => buildRefused c which "_prim"
     | "prim-allowed" => builds c which "prim-allowed" [] "42\n"
+    | "address" => buildRefused c which "takes a raw address"
+    | "address-allowed" => builds c which "address-allowed" [] "42\n"
+    | "address-cache" =>
+        (* the annotation is in the unit's key: the unit compiled with it is
+           not taken for one without it *)
+        (rmTree (#directory c ^ "/address-cache");
+         success (compiler c (which ^ "-allowed") "" ["--build", "address-allowed.build", "--cache-dir", "address-cache", "-o", "address-cache.rbc"]);
+         refused (compiler c which "" ["--build", "address.build", "--cache-dir", "address-cache", "-o", "address-cache.rbc"]) "takes a raw address")
     | "path-variable" => builds c which "vars" ["--path", "VENDOR=vendor"] "42\n"
     | "missing-variable" => buildRefused c "vars" "no path variable VENDOR"
     | "config-missing" =>
@@ -669,11 +682,21 @@ struct
     | "build-list-closure" =>
         let val r = compiler c which "" ["--build-list", "libs.build"]
             val () = success r
-        in case List.rev (lines (#output r)) of
-             (* json is written on unicode, which comes before it *)
-             main :: b :: a :: json :: json_sig :: unicode :: _ =>
-               need (String.isSuffix "lib/json/json_sig.sml" json_sig andalso String.isSuffix "lib/json/json.sml" json
-                     andalso String.isSubstring "lib/unicode/" unicode
+            val files = lines (#output r)
+            fun at p = let fun go (i, f :: fs) = if p f then SOME i else go (i + 1, fs) | go (_, []) = NONE in go (0, files) end
+            fun last p = let fun go (i, f :: fs, found) = go (i + 1, fs, if p f then SOME i else found) | go (_, [], found) = found
+                         in go (0, files, NONE) end
+            val inJson = String.isSubstring "lib/json/"
+            fun inLibrary l = String.isSubstring ("lib/" ^ l ^ "/")
+            val required = List.map (fn l => last (inLibrary l)) ["collections", "unicode", "pretty", "regex"]
+        in case (List.rev files, at (String.isSuffix "lib/json/json_sig.sml"), at (String.isSuffix "lib/json/json.sml"),
+                 at inJson, last inJson) of
+             (* json is written on collections, unicode, pretty and regex,
+                which come before it, and the build's own files come after
+                the libraries' *)
+             (main :: b :: a :: _, SOME jsonSig, SOME json, SOME firstJson, SOME lastJson) =>
+               need (jsonSig < json andalso List.all (fn SOME i => i < firstJson | NONE => false) required
+                     andalso lastJson < length files - 3
                      andalso [a, b, main] = ["a.sml", "b.sml", "main.sml"], "the closure's files are not those of the build: " ^ #output r)
            | _ => raise Failed ("the closure of a build differs: " ^ #output r)
         end
@@ -999,7 +1022,7 @@ struct
     | "self" => buildRefused c "self" "uses itself"
     | _ => generated c which
   val buildCases = ["list", "boundary", "boundary-hidden", "no-group", "no-local", "no-cache", "no-program-boundary", "library-outside-boundary", "host-only",
-                    "use-twice", "prim", "prim-allowed",
+                    "use-twice", "prim", "prim-allowed", "address", "address-allowed", "address-cache",
                     "path-variable", "missing-variable", "config-missing", "path-variable-nested", "build-list", "include-with-build",
                     "plan-command-line",
                     "plan-refused", "build-list-closure", "unknown-annotation",

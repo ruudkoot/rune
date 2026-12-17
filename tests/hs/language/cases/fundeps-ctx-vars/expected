@@ -1,0 +1,2 @@
+Main.hs:8:1: error: the instance's context names `b`, which its head does not, nor do the context's functional dependencies determine it from the head's: an ambiguous context (4.3.2)
+status 1

@@ -1,0 +1,2953 @@
+{
+ "signatures": {
+  "TLS": {
+   "doc": "Direct-style TLS 1.3 and TLS 1.2 client and server connections and listeners\nintegrating seamlessly with `lib/net` (`NetStream`, `NetConn`, `Tcp`,\n`NetDeadline`, `NetResolver`, `SockOpt`).\n\n`clientStream`/`serverStream` layer TLS over any `NetStream.stream` (TCP,\nUnix sockets, HTTP `CONNECT` tunnels, STARTTLS, `NetStream.scripted`,\n`SimNet`), and `toStream` projects any TLS connection back to a\n`NetStream.stream` so higher-level protocols (`lib/http`) are written once\nover `NetStream.stream` (docs/plans/lib/net.md, D11).\n\n**See also** `TLS_CONFIG`, `TLS_LOOP`, `TLS_ENGINE`, `NET_STREAM`, `TCP`\n\n",
+   "page": "sig/TLS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "conn",
+     "spec": "type conn",
+     "doc": "A direct-style TLS client or server connection.\n\n",
+     "page": "sig/TLS.md#type-conn"
+    },
+    {
+     "kind": "type",
+     "name": "listener",
+     "spec": "type listener",
+     "doc": "A TLS server listener accepting and upgrading incoming TCP connections.\n\n",
+     "page": "sig/TLS.md#type-listener"
+    },
+    {
+     "kind": "val",
+     "name": "clientStream",
+     "spec": "val clientStream : TlsConfig.client_config * {host : string option, stream : NetStream.stream} -> conn",
+     "doc": "`clientStream (cfg, {host, stream})` wraps `stream` as a TLS client connection (handshake runs on `handshake` or first I/O).\n\n",
+     "page": "sig/TLS.md#val-clientstream"
+    },
+    {
+     "kind": "val",
+     "name": "serverStream",
+     "spec": "val serverStream : TlsConfig.server_config * NetStream.stream -> conn",
+     "doc": "`serverStream (cfg, stream)` wraps `stream` as a TLS server connection.\n\n",
+     "page": "sig/TLS.md#val-serverstream"
+    },
+    {
+     "kind": "val",
+     "name": "clientConn",
+     "spec": "val clientConn : TlsConfig.client_config * {host : string option, conn : NetConn.conn} -> conn",
+     "doc": "`clientConn (cfg, {host, conn})` wraps an existing `NetConn.conn` as a TLS client connection.\n\n",
+     "page": "sig/TLS.md#val-clientconn"
+    },
+    {
+     "kind": "val",
+     "name": "serverConn",
+     "spec": "val serverConn : TlsConfig.server_config * NetConn.conn -> conn",
+     "doc": "`serverConn (cfg, conn)` wraps an existing `NetConn.conn` as a TLS server connection.\n\n",
+     "page": "sig/TLS.md#val-serverconn"
+    },
+    {
+     "kind": "val",
+     "name": "toStream",
+     "spec": "val toStream : conn -> NetStream.stream",
+     "doc": "`toStream c` projects `c` as a `NetStream.stream` for `NetStream.Reader`/`Writer`, `BinIO`/`TextIO`, and `lib/http`.\n\n",
+     "page": "sig/TLS.md#val-tostream"
+    },
+    {
+     "kind": "val",
+     "name": "connect",
+     "spec": "val connect : TlsConfig.client_config * {\n  host : string option,\n  remote : SockAddr.t,\n  deadline : NetDeadline.t\n} -> conn",
+     "doc": "`connect (cfg, {host, remote, deadline})` connects TCP to `remote` (with `TCP_NODELAY`) and completes the TLS handshake by `deadline`.\n\n",
+     "page": "sig/TLS.md#val-connect"
+    },
+    {
+     "kind": "val",
+     "name": "connectHost",
+     "spec": "val connectHost : TlsConfig.client_config * {host : string, port : int} -> conn",
+     "doc": "`connectHost (cfg, {host, port})` dials `host:port` via RFC 8305 Happy Eyeballs v2 and completes the TLS handshake verifying `host`.\n\n",
+     "page": "sig/TLS.md#val-connecthost"
+    },
+    {
+     "kind": "val",
+     "name": "connectHost'",
+     "spec": "val connectHost' : TlsConfig.client_config * {\n  host : string,\n  port : int,\n  resolver : NetResolver.resolver,\n  family : NetResolver.family,\n  deadline : NetDeadline.t,\n  attemptDelay : Time.time,\n  settings : SockOpt.setting list\n} -> conn",
+     "doc": "`connectHost' (cfg, spec)` is `connectHost` with explicit resolver, address family, deadline, attempt delay, and socket options.\n\n",
+     "page": "sig/TLS.md#val-connecthost-prime"
+    },
+    {
+     "kind": "val",
+     "name": "listen",
+     "spec": "val listen : TlsConfig.server_config * SockAddr.t -> listener",
+     "doc": "`listen (cfg, addr)` creates a TLS TCP listener on `addr`.\n\n",
+     "page": "sig/TLS.md#val-listen"
+    },
+    {
+     "kind": "val",
+     "name": "listen'",
+     "spec": "val listen' : TlsConfig.server_config * {\n  addr : SockAddr.t,\n  backlog : int,\n  settings : SockOpt.setting list\n} -> listener",
+     "doc": "`listen' (cfg, {addr, backlog, settings})` creates a TLS TCP listener with explicit backlog and socket options.\n\n",
+     "page": "sig/TLS.md#val-listen-prime"
+    },
+    {
+     "kind": "val",
+     "name": "listenAny",
+     "spec": "val listenAny : TlsConfig.server_config * int -> listener",
+     "doc": "`listenAny (cfg, port)` listens on all addresses of the machine on `port`.\n\n",
+     "page": "sig/TLS.md#val-listenany"
+    },
+    {
+     "kind": "val",
+     "name": "wrapListener",
+     "spec": "val wrapListener : TlsConfig.server_config * NetConn.listener -> listener",
+     "doc": "`wrapListener (cfg, tcpListener)` wraps an existing `NetConn.listener` with TLS server configuration `cfg`.\n\n",
+     "page": "sig/TLS.md#val-wraplistener"
+    },
+    {
+     "kind": "val",
+     "name": "accept",
+     "spec": "val accept : listener -> conn",
+     "doc": "`accept l` accepts the next TCP connection on `l` and completes the TLS handshake.\n\n",
+     "page": "sig/TLS.md#val-accept"
+    },
+    {
+     "kind": "val",
+     "name": "accept'",
+     "spec": "val accept' : listener * NetDeadline.t -> conn",
+     "doc": "`accept' (l, deadline)` accepts and completes the TLS handshake no later than `deadline`.\n\n",
+     "page": "sig/TLS.md#val-accept-prime"
+    },
+    {
+     "kind": "val",
+     "name": "listenerAddresses",
+     "spec": "val listenerAddresses : listener -> SockAddr.t list",
+     "doc": "`listenerAddresses l` returns the socket addresses `l` listens on.\n\n",
+     "page": "sig/TLS.md#val-listeneraddresses"
+    },
+    {
+     "kind": "val",
+     "name": "closeListener",
+     "spec": "val closeListener : listener -> unit",
+     "doc": "`closeListener l` closes `l` (idempotent).\n\n",
+     "page": "sig/TLS.md#val-closelistener"
+    },
+    {
+     "kind": "val",
+     "name": "handshake",
+     "spec": "val handshake : conn -> unit",
+     "doc": "`handshake c` completes the TLS handshake if not yet established, using `c`'s current deadlines.\n\n",
+     "page": "sig/TLS.md#val-handshake"
+    },
+    {
+     "kind": "val",
+     "name": "handshake'",
+     "spec": "val handshake' : conn * NetDeadline.t -> unit",
+     "doc": "`handshake' (c, deadline)` completes the TLS handshake by `deadline`, restoring `c`'s prior deadlines afterward.\n\n",
+     "page": "sig/TLS.md#val-handshake-prime"
+    },
+    {
+     "kind": "val",
+     "name": "read",
+     "spec": "val read : conn * Word8ArraySlice.slice -> int",
+     "doc": "`read (c, slice)` reads at least one decrypted byte into `slice`, or `0` at clean end-of-stream.\n\n",
+     "page": "sig/TLS.md#val-read"
+    },
+    {
+     "kind": "val",
+     "name": "readVec",
+     "spec": "val readVec : conn * int -> Word8Vector.vector",
+     "doc": "`readVec (c, n)` reads up to `n` decrypted bytes (empty vector at end-of-stream).\n\n",
+     "page": "sig/TLS.md#val-readvec"
+    },
+    {
+     "kind": "val",
+     "name": "readExactly",
+     "spec": "val readExactly : conn * Word8ArraySlice.slice -> unit",
+     "doc": "`readExactly (c, slice)` fills all of `slice` with decrypted bytes, raising `NetError.UnexpectedEnd` on early EOF.\n\n",
+     "page": "sig/TLS.md#val-readexactly"
+    },
+    {
+     "kind": "val",
+     "name": "write",
+     "spec": "val write : conn * Word8VectorSlice.slice -> int",
+     "doc": "`write (c, slice)` encrypts and sends `slice`, returning the number of plaintext bytes written.\n\n",
+     "page": "sig/TLS.md#val-write"
+    },
+    {
+     "kind": "val",
+     "name": "writeAll",
+     "spec": "val writeAll : conn * Word8VectorSlice.slice list -> unit",
+     "doc": "`writeAll (c, slices)` encrypts and sends all slices in order.\n\n",
+     "page": "sig/TLS.md#val-writeall"
+    },
+    {
+     "kind": "val",
+     "name": "writeString",
+     "spec": "val writeString : conn * string -> unit",
+     "doc": "`writeString (c, text)` encrypts and sends all bytes of `text`.\n\n",
+     "page": "sig/TLS.md#val-writestring"
+    },
+    {
+     "kind": "val",
+     "name": "writeEarlyData",
+     "spec": "val writeEarlyData : conn * Word8VectorSlice.slice -> int",
+     "doc": "`writeEarlyData (c, slice)` sends opt-in TLS 1.3 0-RTT early data prior to completing the handshake.\n\n",
+     "page": "sig/TLS.md#val-writeearlydata"
+    },
+    {
+     "kind": "val",
+     "name": "readEarlyData",
+     "spec": "val readEarlyData : conn * int -> Word8Vector.vector",
+     "doc": "`readEarlyData (c, maxBytes)` reads server-side decrypted 0-RTT early data received during handshake.\n\n",
+     "page": "sig/TLS.md#val-readearlydata"
+    },
+    {
+     "kind": "val",
+     "name": "shutdownWrite",
+     "spec": "val shutdownWrite : conn -> unit",
+     "doc": "`shutdownWrite c` sends a TLS `close_notify` alert and half-closes writing while keeping reads open.\n\n",
+     "page": "sig/TLS.md#val-shutdownwrite"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : conn -> unit",
+     "doc": "`close c` sends `close_notify` (best-effort) and closes the underlying stream (idempotent).\n\n",
+     "page": "sig/TLS.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "isClosed",
+     "spec": "val isClosed : conn -> bool",
+     "doc": "`isClosed c` is `true` once `c` has been closed.\n\n",
+     "page": "sig/TLS.md#val-isclosed"
+    },
+    {
+     "kind": "val",
+     "name": "peerSentCloseNotify",
+     "spec": "val peerSentCloseNotify : conn -> bool",
+     "doc": "`peerSentCloseNotify c` is `true` iff the peer delivered a TLS `close_notify` alert.\n\n",
+     "page": "sig/TLS.md#val-peersentclosenotify"
+    },
+    {
+     "kind": "val",
+     "name": "setReadDeadline",
+     "spec": "val setReadDeadline : conn * NetDeadline.t -> unit",
+     "doc": "`setReadDeadline (c, d)` sets the read deadline on `c` and its underlying stream.\n\n",
+     "page": "sig/TLS.md#val-setreaddeadline"
+    },
+    {
+     "kind": "val",
+     "name": "setWriteDeadline",
+     "spec": "val setWriteDeadline : conn * NetDeadline.t -> unit",
+     "doc": "`setWriteDeadline (c, d)` sets the write deadline on `c` and its underlying stream.\n\n",
+     "page": "sig/TLS.md#val-setwritedeadline"
+    },
+    {
+     "kind": "val",
+     "name": "setDeadline",
+     "spec": "val setDeadline : conn * NetDeadline.t -> unit",
+     "doc": "`setDeadline (c, d)` sets both read and write deadlines on `c`.\n\n",
+     "page": "sig/TLS.md#val-setdeadline"
+    },
+    {
+     "kind": "val",
+     "name": "getReadDeadline",
+     "spec": "val getReadDeadline : conn -> NetDeadline.t",
+     "doc": "`getReadDeadline c` returns the current read deadline on `c`.\n\n",
+     "page": "sig/TLS.md#val-getreaddeadline"
+    },
+    {
+     "kind": "val",
+     "name": "getWriteDeadline",
+     "spec": "val getWriteDeadline : conn -> NetDeadline.t",
+     "doc": "`getWriteDeadline c` returns the current write deadline on `c`.\n\n",
+     "page": "sig/TLS.md#val-getwritedeadline"
+    },
+    {
+     "kind": "val",
+     "name": "localAddr",
+     "spec": "val localAddr : conn -> SockAddr.t option",
+     "doc": "`localAddr c` returns the local socket address if backed by a `NetConn.conn`.\n\n",
+     "page": "sig/TLS.md#val-localaddr"
+    },
+    {
+     "kind": "val",
+     "name": "peerAddr",
+     "spec": "val peerAddr : conn -> SockAddr.t option",
+     "doc": "`peerAddr c` returns the peer socket address if backed by a `NetConn.conn`.\n\n",
+     "page": "sig/TLS.md#val-peeraddr"
+    },
+    {
+     "kind": "val",
+     "name": "connectionInfo",
+     "spec": "val connectionInfo : conn -> TlsTypes.connection_info",
+     "doc": "`connectionInfo c` returns negotiated TLS parameters and peer certificates (completing handshake first if needed).\n\n",
+     "page": "sig/TLS.md#val-connectioninfo"
+    },
+    {
+     "kind": "val",
+     "name": "keyUpdate",
+     "spec": "val keyUpdate : conn * {requestPeerUpdate : bool} -> unit",
+     "doc": "`keyUpdate (c, {requestPeerUpdate})` triggers an RFC 8446 section 4.6.3 TLS 1.3 `KeyUpdate` and flushes it.\n\n",
+     "page": "sig/TLS.md#val-keyupdate"
+    },
+    {
+     "kind": "val",
+     "name": "requestPostHandshakeAuth",
+     "spec": "val requestPostHandshakeAuth : conn -> unit",
+     "doc": "`requestPostHandshakeAuth c` sends a server-side RFC 8446 section 4.6.2 post-handshake `CertificateRequest`.\n\n",
+     "page": "sig/TLS.md#val-requestposthandshakeauth"
+    },
+    {
+     "kind": "val",
+     "name": "exportKeyingMaterial",
+     "spec": "val exportKeyingMaterial : conn * {label : string, context : Word8Vector.vector option, length : int} -> Word8Vector.vector",
+     "doc": "`exportKeyingMaterial (c, {label, context, length})` derives RFC 8446 / RFC 5705 exporter keying material.\n\n",
+     "page": "sig/TLS.md#val-exportkeyingmaterial"
+    }
+   ]
+  },
+  "TLS_CONFIG": {
+   "doc": "Client and server TLS 1.3 / TLS 1.2 configuration builders, DoS limits,\ndynamic SNI/ALPN identity selection, mTLS policies, and opt-in NSS\n`SSLKEYLOGFILE` diagnostic hooks.\n\n**See also** `TLS_TYPES`, `TLS_SESSION`, `TLS_ENGINE`, `TLS`, `TLS_LOOP`\n\n",
+   "page": "sig/TLS_CONFIG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxHandshakeBytes : int,\n  maxCertChainBytes : int,\n  maxCertChainLen : int,\n  maxFragmentLen : int,\n  maxEmptyRecords : int,\n  maxSessionTickets : int,\n  maxKeyUpdates : int,\n  maxEarlyDataBytes : int,\n  pkiLimits : PkiConfig.limits\n}",
+     "doc": "Adversarial memory and protocol control-plane bounds enforced by `TlsEngine`.\n\n",
+     "page": "sig/TLS_CONFIG.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "verify_context",
+     "spec": "type verify_context = {\n  chain : X509.certificate list,\n  serverName : string option,\n  verifyTime : DateTime.instant,\n  ocspResponse : Word8Vector.vector option,\n  sctList : Word8Vector.vector option,\n  trustStore : PkiTrustStore.store\n}",
+     "doc": "Context supplied to custom certificate verification hooks.\n\n",
+     "page": "sig/TLS_CONFIG.md#type-verify_context"
+    },
+    {
+     "kind": "type",
+     "name": "client_cert_request",
+     "spec": "type client_cert_request = {\n  certificateAuthorities : PkiName.name list,\n  signatureSchemes : TlsTypes.sig_scheme list\n}",
+     "doc": "Server `CertificateRequest` hints passed to a client's dynamic mTLS identity selector.\n\n",
+     "page": "sig/TLS_CONFIG.md#type-client_cert_request"
+    },
+    {
+     "kind": "type",
+     "name": "server_identity",
+     "spec": "type server_identity = {\n  identity : Pki.tls_identity,\n  ocspStaple : Word8Vector.vector option,\n  sctList : Word8Vector.vector option\n}",
+     "doc": "Server identity bundle (private key, certificate chain, and optional stapled OCSP/SCTs).\n\n",
+     "page": "sig/TLS_CONFIG.md#type-server_identity"
+    },
+    {
+     "kind": "type",
+     "name": "client_hello_info",
+     "spec": "type client_hello_info = {\n  serverName : string option,\n  alpnProtocols : string list,\n  supportedVersions : TlsTypes.version list,\n  cipherSuites : Word16.word list,\n  namedGroups : Word16.word list,\n  signatureSchemes : Word16.word list\n}",
+     "doc": "Parsed `ClientHello` summary handed to server SNI/ALPN identity selectors.\n\n",
+     "page": "sig/TLS_CONFIG.md#type-client_hello_info"
+    },
+    {
+     "kind": "datatype",
+     "name": "client_auth_mode",
+     "spec": "datatype client_auth_mode =\n    NoClientAuth\n  | RequestClientCert\n  | RequireAnyClientCert\n  | VerifyClientCertIfGiven\n  | RequireAndVerifyClientCert",
+     "doc": "Server mutual TLS (mTLS) client certificate enforcement policy.\n\n",
+     "page": "sig/TLS_CONFIG.md#type-client_auth_mode"
+    },
+    {
+     "kind": "type",
+     "name": "client_view",
+     "spec": "type client_view = {\n  minVersion : TlsTypes.version,\n  maxVersion : TlsTypes.version,\n  cipherSuites : TlsTypes.cipher_suite list,\n  namedGroups : TlsTypes.named_group list,\n  signatureSchemes : TlsTypes.sig_scheme list,\n  alpnProtocols : string list,\n  serverName : string option,\n  trustStore : PkiTrustStore.store,\n  selectClientIdentity : client_cert_request -> Pki.tls_identity option,\n  sessionCache : TlsSession.client_cache option,\n  enableEarlyData : bool,\n  requestOcspStaple : bool,\n  requestSct : bool,\n  ctLogs : PkiCt.ct_log list,\n  requireCtScts : int,\n  spkiPinsSha256 : Word8Vector.vector list,\n  revocationMode : PkiVerify.revocation_mode,\n  crls : X509Crl.crl list,\n  allowCommonNameFallback : bool,\n  minRsaBits : int,\n  requireExtendedMasterSecret : bool,\n  requireCloseNotify : bool,\n  verifyCertificate : (verify_context -> PkiVerify.verify_result) option,\n  insecureSkipVerify : bool,\n  recordSizeLimit : int option,\n  middleboxCompat : bool,\n  rng : CryptoRandom.source,\n  clock : unit -> DateTime.instant,\n  keyLog : (string -> unit) option,\n  limits : limits\n}",
+     "doc": "Read-only view of all client configuration fields (for protocol engines and inspection).\n\n",
+     "page": "sig/TLS_CONFIG.md#type-client_view"
+    },
+    {
+     "kind": "type",
+     "name": "server_view",
+     "spec": "type server_view = {\n  minVersion : TlsTypes.version,\n  maxVersion : TlsTypes.version,\n  cipherSuites : TlsTypes.cipher_suite list,\n  namedGroups : TlsTypes.named_group list,\n  signatureSchemes : TlsTypes.sig_scheme list,\n  selectIdentity : client_hello_info -> server_identity option,\n  alpnProtocols : string list,\n  selectAlpn : ({serverName : string option, offered : string list} -> string option) option,\n  requireAlpn : bool,\n  clientAuth : client_auth_mode,\n  clientTrustStore : PkiTrustStore.store,\n  clientCaNames : PkiName.name list option,\n  verifyClientCertificate : (verify_context -> PkiVerify.verify_result) option,\n  ticketKeyRing : TlsSession.ticket_key_ring option,\n  sessionTicketsPerConn : int,\n  sessionCache : TlsSession.server_session_cache option,\n  maxEarlyDataBytes : int,\n  antiReplay : TlsSession.anti_replay option,\n  preferServerCipherOrder : bool,\n  requireExtendedMasterSecret : bool,\n  requireCloseNotify : bool,\n  recordSizeLimit : int option,\n  middleboxCompat : bool,\n  rng : CryptoRandom.source,\n  clock : unit -> DateTime.instant,\n  keyLog : (string -> unit) option,\n  limits : limits\n}",
+     "doc": "Read-only view of all server configuration fields (for protocol engines and inspection).\n\n",
+     "page": "sig/TLS_CONFIG.md#type-server_view"
+    },
+    {
+     "kind": "type",
+     "name": "client_config",
+     "spec": "type client_config",
+     "doc": "Opaque client TLS configuration.\n\n",
+     "page": "sig/TLS_CONFIG.md#type-client_config"
+    },
+    {
+     "kind": "type",
+     "name": "server_config",
+     "spec": "type server_config",
+     "doc": "Opaque server TLS configuration.\n\n",
+     "page": "sig/TLS_CONFIG.md#type-server_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default safe adversarial DoS limits (64 KiB handshake/cert chain, 16 KiB fragments, 32 empty records, 8 tickets, 32 key updates).\n\n**Example** `#maxFragmentLen TlsConfig.defaultLimits = 16384`\n\n",
+     "page": "sig/TLS_CONFIG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "client",
+     "spec": "val client : {trustStore : PkiTrustStore.store} -> client_config",
+     "doc": "`client {trustStore}` creates a secure default client configuration (TLS 1.2..1.3, WebPKI verification, OCSP stapling requested).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-client"
+    },
+    {
+     "kind": "val",
+     "name": "clientSystem",
+     "spec": "val clientSystem : unit -> client_config",
+     "doc": "`clientSystem ()` creates a client configuration using the host operating system's trusted root CAs (`PkiTrustStore.loadSystem ()`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-clientsystem"
+    },
+    {
+     "kind": "val",
+     "name": "withClientVersions",
+     "spec": "val withClientVersions : TlsTypes.version * TlsTypes.version -> client_config -> client_config",
+     "doc": "`withClientVersions (minV, maxV) cfg` restricts the client's supported protocol version range.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientversions"
+    },
+    {
+     "kind": "val",
+     "name": "withClientTls13Only",
+     "spec": "val withClientTls13Only : client_config -> client_config",
+     "doc": "`withClientTls13Only cfg` restricts the client strictly to TLS 1.3.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclienttls13only"
+    },
+    {
+     "kind": "val",
+     "name": "withClientSuites",
+     "spec": "val withClientSuites : TlsTypes.cipher_suite list -> client_config -> client_config",
+     "doc": "`withClientSuites suites cfg` sets the client's offered cipher suite list.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientsuites"
+    },
+    {
+     "kind": "val",
+     "name": "withClientGroups",
+     "spec": "val withClientGroups : TlsTypes.named_group list -> client_config -> client_config",
+     "doc": "`withClientGroups groups cfg` sets the client's offered `NamedGroup` preference order.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientgroups"
+    },
+    {
+     "kind": "val",
+     "name": "withClientSigSchemes",
+     "spec": "val withClientSigSchemes : TlsTypes.sig_scheme list -> client_config -> client_config",
+     "doc": "`withClientSigSchemes schemes cfg` sets the client's offered `SignatureScheme` preference order.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientsigschemes"
+    },
+    {
+     "kind": "val",
+     "name": "withClientAlpn",
+     "spec": "val withClientAlpn : string list -> client_config -> client_config",
+     "doc": "`withClientAlpn protos cfg` sets the client's ALPN protocol list (e.g. `[\"h2\", \"http/1.1\"]`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientalpn"
+    },
+    {
+     "kind": "val",
+     "name": "withClientServerName",
+     "spec": "val withClientServerName : string option -> client_config -> client_config",
+     "doc": "`withClientServerName sniOpt cfg` sets or clears an explicit SNI / verification server name override.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientservername"
+    },
+    {
+     "kind": "val",
+     "name": "withClientIdentity",
+     "spec": "val withClientIdentity : Pki.tls_identity -> client_config -> client_config",
+     "doc": "`withClientIdentity id cfg` configures a static mTLS client certificate and private key.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientidentity"
+    },
+    {
+     "kind": "val",
+     "name": "withClientIdentitySelector",
+     "spec": "val withClientIdentitySelector : (client_cert_request -> Pki.tls_identity option) -> client_config -> client_config",
+     "doc": "`withClientIdentitySelector f cfg` configures a dynamic mTLS client certificate selector invoked on `CertificateRequest`.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientidentityselector"
+    },
+    {
+     "kind": "val",
+     "name": "withClientSessionCache",
+     "spec": "val withClientSessionCache : TlsSession.client_cache option -> client_config -> client_config",
+     "doc": "`withClientSessionCache cacheOpt cfg` attaches or removes a resumable session ticket cache.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientsessioncache"
+    },
+    {
+     "kind": "val",
+     "name": "withClientEarlyData",
+     "spec": "val withClientEarlyData : bool -> client_config -> client_config",
+     "doc": "`withClientEarlyData enable cfg` enables or disables opt-in TLS 1.3 0-RTT early data (default `false`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientearlydata"
+    },
+    {
+     "kind": "val",
+     "name": "withClientOcspStapling",
+     "spec": "val withClientOcspStapling : bool -> client_config -> client_config",
+     "doc": "`withClientOcspStapling req cfg` sets whether the client sends `status_request` (default `true`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientocspstapling"
+    },
+    {
+     "kind": "val",
+     "name": "withClientCt",
+     "spec": "val withClientCt : {logs : PkiCt.ct_log list, requireScts : int} -> client_config -> client_config",
+     "doc": "`withClientCt {logs, requireScts} cfg` configures Certificate Transparency log keys and minimum distinct valid SCT count.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientct"
+    },
+    {
+     "kind": "val",
+     "name": "withClientSpkiPins",
+     "spec": "val withClientSpkiPins : Word8Vector.vector list -> client_config -> client_config",
+     "doc": "`withClientSpkiPins pins cfg` configures required SPKI SHA-256 certificate pins.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientspkipins"
+    },
+    {
+     "kind": "val",
+     "name": "withClientRevocation",
+     "spec": "val withClientRevocation : {mode : PkiVerify.revocation_mode, crls : X509Crl.crl list} -> client_config -> client_config",
+     "doc": "`withClientRevocation {mode, crls} cfg` sets client revocation mode (`NoRevocation`, `StapledOcspOnly`, `SoftFail`, `HardFail`) and CRLs.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientrevocation"
+    },
+    {
+     "kind": "val",
+     "name": "withClientRequireEms",
+     "spec": "val withClientRequireEms : bool -> client_config -> client_config",
+     "doc": "`withClientRequireEms req cfg` sets whether TLS 1.2 Extended Master Secret (RFC 7627) is mandatory (default `true`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientrequireems"
+    },
+    {
+     "kind": "val",
+     "name": "withClientRequireCloseNotify",
+     "spec": "val withClientRequireCloseNotify : bool -> client_config -> client_config",
+     "doc": "`withClientRequireCloseNotify req cfg` sets whether peer EOF without `close_notify` raises `UnexpectedEof` (default `false`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientrequireclosenotify"
+    },
+    {
+     "kind": "val",
+     "name": "withClientVerifier",
+     "spec": "val withClientVerifier : (verify_context -> PkiVerify.verify_result) option -> client_config -> client_config",
+     "doc": "`withClientVerifier fOpt cfg` sets a custom server certificate verification callback overriding default `PkiVerify`.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientverifier"
+    },
+    {
+     "kind": "val",
+     "name": "withClientInsecureSkipVerify",
+     "spec": "val withClientInsecureSkipVerify : bool -> client_config -> client_config",
+     "doc": "`withClientInsecureSkipVerify skip cfg` disables server certificate verification (development and testing only; default `false`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientinsecureskipverify"
+    },
+    {
+     "kind": "val",
+     "name": "withClientRecordSizeLimit",
+     "spec": "val withClientRecordSizeLimit : int option -> client_config -> client_config",
+     "doc": "`withClientRecordSizeLimit limOpt cfg` configures RFC 8449 `record_size_limit` (`64..16384`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientrecordsizelimit"
+    },
+    {
+     "kind": "val",
+     "name": "withClientMiddleboxCompat",
+     "spec": "val withClientMiddleboxCompat : bool -> client_config -> client_config",
+     "doc": "`withClientMiddleboxCompat compat cfg` enables or disables RFC 8446 Appendix D.4 middlebox compatibility (default `true`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientmiddleboxcompat"
+    },
+    {
+     "kind": "val",
+     "name": "withClientRng",
+     "spec": "val withClientRng : CryptoRandom.source -> client_config -> client_config",
+     "doc": "`withClientRng rng cfg` sets the client's cryptographic randomness source (`OsRandom` or deterministic `Drbg`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientrng"
+    },
+    {
+     "kind": "val",
+     "name": "withClientClock",
+     "spec": "val withClientClock : (unit -> DateTime.instant) -> client_config -> client_config",
+     "doc": "`withClientClock clk cfg` sets the client's explicit UTC wall-clock source for certificate/OCSP/ticket validity.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientclock"
+    },
+    {
+     "kind": "val",
+     "name": "withClientKeyLog",
+     "spec": "val withClientKeyLog : (string -> unit) option -> client_config -> client_config",
+     "doc": "`withClientKeyLog logOpt cfg` attaches an opt-in NSS `SSLKEYLOGFILE` diagnostic callback.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientkeylog"
+    },
+    {
+     "kind": "val",
+     "name": "withClientLimits",
+     "spec": "val withClientLimits : limits -> client_config -> client_config",
+     "doc": "`withClientLimits lim cfg` overrides the client's adversarial DoS bounds.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withclientlimits"
+    },
+    {
+     "kind": "val",
+     "name": "inspectClient",
+     "spec": "val inspectClient : client_config -> client_view",
+     "doc": "`inspectClient cfg` returns the read-only `client_view` of `cfg`.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-inspectclient"
+    },
+    {
+     "kind": "val",
+     "name": "validateClient",
+     "spec": "val validateClient : client_config -> unit",
+     "doc": "`validateClient cfg` checks `cfg` for invalid version ranges, empty suites/groups, or invalid limits.\n\n**Raises** `TlsError.Error` (`InvalidConfig`) on configuration errors.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-validateclient"
+    },
+    {
+     "kind": "val",
+     "name": "staticIdentity",
+     "spec": "val staticIdentity : Pki.tls_identity -> server_identity",
+     "doc": "`staticIdentity id` wraps a `Pki.tls_identity` into a `server_identity` with no stapled OCSP or SCTs.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-staticidentity"
+    },
+    {
+     "kind": "val",
+     "name": "sniMap",
+     "spec": "val sniMap : {default : server_identity option, hosts : (string * server_identity) list} -> (client_hello_info -> server_identity option)",
+     "doc": "`sniMap {default, hosts}` builds an SNI selector mapping lowercase/IDN hostnames (and optional wildcard keys) to `server_identity` values.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-snimap"
+    },
+    {
+     "kind": "val",
+     "name": "server",
+     "spec": "val server : {identity : Pki.tls_identity} -> server_config",
+     "doc": "`server {identity}` creates a secure default server configuration serving a single static `Pki.tls_identity`.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-server"
+    },
+    {
+     "kind": "val",
+     "name": "serverDynamic",
+     "spec": "val serverDynamic : {selectIdentity : client_hello_info -> server_identity option} -> server_config",
+     "doc": "`serverDynamic {selectIdentity}` creates a server configuration selecting identities dynamically per `ClientHello` (SNI/ALPN/ACME).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-serverdynamic"
+    },
+    {
+     "kind": "val",
+     "name": "withServerIdentity",
+     "spec": "val withServerIdentity : server_identity -> server_config -> server_config",
+     "doc": "`withServerIdentity id cfg` replaces the server's identity selector with a single `server_identity` (including optional OCSP staple / SCTs).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserveridentity"
+    },
+    {
+     "kind": "val",
+     "name": "withServerVersions",
+     "spec": "val withServerVersions : TlsTypes.version * TlsTypes.version -> server_config -> server_config",
+     "doc": "`withServerVersions (minV, maxV) cfg` restricts the server's supported protocol version range.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserverversions"
+    },
+    {
+     "kind": "val",
+     "name": "withServerTls13Only",
+     "spec": "val withServerTls13Only : server_config -> server_config",
+     "doc": "`withServerTls13Only cfg` restricts the server strictly to TLS 1.3.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withservertls13only"
+    },
+    {
+     "kind": "val",
+     "name": "withServerSuites",
+     "spec": "val withServerSuites : TlsTypes.cipher_suite list -> server_config -> server_config",
+     "doc": "`withServerSuites suites cfg` sets the server's supported cipher suite preference order.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserversuites"
+    },
+    {
+     "kind": "val",
+     "name": "withServerGroups",
+     "spec": "val withServerGroups : TlsTypes.named_group list -> server_config -> server_config",
+     "doc": "`withServerGroups groups cfg` sets the server's supported key-exchange groups.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withservergroups"
+    },
+    {
+     "kind": "val",
+     "name": "withServerSigSchemes",
+     "spec": "val withServerSigSchemes : TlsTypes.sig_scheme list -> server_config -> server_config",
+     "doc": "`withServerSigSchemes schemes cfg` sets the server's supported signature schemes.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserversigschemes"
+    },
+    {
+     "kind": "val",
+     "name": "withServerAlpn",
+     "spec": "val withServerAlpn : string list -> server_config -> server_config",
+     "doc": "`withServerAlpn protos cfg` sets the server's ordered ALPN protocol list (e.g. `[\"h2\", \"http/1.1\"]`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserveralpn"
+    },
+    {
+     "kind": "val",
+     "name": "withServerAlpnSelector",
+     "spec": "val withServerAlpnSelector : ({serverName : string option, offered : string list} -> string option) option -> server_config -> server_config",
+     "doc": "`withServerAlpnSelector fOpt cfg` installs a dynamic ALPN selection callback.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserveralpnselector"
+    },
+    {
+     "kind": "val",
+     "name": "withServerRequireAlpn",
+     "spec": "val withServerRequireAlpn : bool -> server_config -> server_config",
+     "doc": "`withServerRequireAlpn req cfg` causes the server to abort with `no_application_protocol` (120) when no ALPN matches.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserverrequirealpn"
+    },
+    {
+     "kind": "val",
+     "name": "withServerClientAuth",
+     "spec": "val withServerClientAuth : {\n  mode : client_auth_mode,\n  trustStore : PkiTrustStore.store,\n  caNames : PkiName.name list option\n} -> server_config -> server_config",
+     "doc": "`withServerClientAuth {mode, trustStore, caNames} cfg` configures mTLS client certificate authentication.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserverclientauth"
+    },
+    {
+     "kind": "val",
+     "name": "withServerClientVerifier",
+     "spec": "val withServerClientVerifier : (verify_context -> PkiVerify.verify_result) option -> server_config -> server_config",
+     "doc": "`withServerClientVerifier fOpt cfg` overrides default mTLS client certificate verification.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserverclientverifier"
+    },
+    {
+     "kind": "val",
+     "name": "withServerTicketKeyRing",
+     "spec": "val withServerTicketKeyRing : TlsSession.ticket_key_ring option -> server_config -> server_config",
+     "doc": "`withServerTicketKeyRing ringOpt cfg` configures the server's rotating stateless session ticket key ring.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserverticketkeyring"
+    },
+    {
+     "kind": "val",
+     "name": "withServerSessionTickets",
+     "spec": "val withServerSessionTickets : int -> server_config -> server_config",
+     "doc": "`withServerSessionTickets n cfg` sets how many TLS 1.3 `NewSessionTicket` messages the server sends after handshake (`0..8`, default `2`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserversessiontickets"
+    },
+    {
+     "kind": "val",
+     "name": "withServerSessionCache",
+     "spec": "val withServerSessionCache : TlsSession.server_session_cache option -> server_config -> server_config",
+     "doc": "`withServerSessionCache cacheOpt cfg` attaches a server-side TLS 1.2 `session_id` cache.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserversessioncache"
+    },
+    {
+     "kind": "val",
+     "name": "withServerEarlyData",
+     "spec": "val withServerEarlyData : {maxBytes : int, antiReplay : TlsSession.anti_replay option} -> server_config -> server_config",
+     "doc": "`withServerEarlyData {maxBytes, antiReplay} cfg` enables opt-in server TLS 1.3 0-RTT early data with anti-replay protection.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserverearlydata"
+    },
+    {
+     "kind": "val",
+     "name": "withServerPreferCipherOrder",
+     "spec": "val withServerPreferCipherOrder : bool -> server_config -> server_config",
+     "doc": "`withServerPreferCipherOrder pref cfg` sets whether the server prefers its own cipher order over the client's (default `true`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserverprefercipherorder"
+    },
+    {
+     "kind": "val",
+     "name": "withServerRequireEms",
+     "spec": "val withServerRequireEms : bool -> server_config -> server_config",
+     "doc": "`withServerRequireEms req cfg` sets whether TLS 1.2 Extended Master Secret is mandatory (default `true`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserverrequireems"
+    },
+    {
+     "kind": "val",
+     "name": "withServerRequireCloseNotify",
+     "spec": "val withServerRequireCloseNotify : bool -> server_config -> server_config",
+     "doc": "`withServerRequireCloseNotify req cfg` sets whether peer EOF without `close_notify` raises `UnexpectedEof` (default `false`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserverrequireclosenotify"
+    },
+    {
+     "kind": "val",
+     "name": "withServerRecordSizeLimit",
+     "spec": "val withServerRecordSizeLimit : int option -> server_config -> server_config",
+     "doc": "`withServerRecordSizeLimit limOpt cfg` configures RFC 8449 `record_size_limit` (`64..16384`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserverrecordsizelimit"
+    },
+    {
+     "kind": "val",
+     "name": "withServerMiddleboxCompat",
+     "spec": "val withServerMiddleboxCompat : bool -> server_config -> server_config",
+     "doc": "`withServerMiddleboxCompat compat cfg` enables or disables RFC 8446 Appendix D.4 dummy CCS emission (default `true`).\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withservermiddleboxcompat"
+    },
+    {
+     "kind": "val",
+     "name": "withServerRng",
+     "spec": "val withServerRng : CryptoRandom.source -> server_config -> server_config",
+     "doc": "`withServerRng rng cfg` sets the server's cryptographic randomness source.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserverrng"
+    },
+    {
+     "kind": "val",
+     "name": "withServerClock",
+     "spec": "val withServerClock : (unit -> DateTime.instant) -> server_config -> server_config",
+     "doc": "`withServerClock clk cfg` sets the server's explicit UTC wall-clock source.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserverclock"
+    },
+    {
+     "kind": "val",
+     "name": "withServerKeyLog",
+     "spec": "val withServerKeyLog : (string -> unit) option -> server_config -> server_config",
+     "doc": "`withServerKeyLog logOpt cfg` attaches an opt-in NSS `SSLKEYLOGFILE` diagnostic callback.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserverkeylog"
+    },
+    {
+     "kind": "val",
+     "name": "withServerLimits",
+     "spec": "val withServerLimits : limits -> server_config -> server_config",
+     "doc": "`withServerLimits lim cfg` overrides the server's adversarial DoS bounds.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-withserverlimits"
+    },
+    {
+     "kind": "val",
+     "name": "inspectServer",
+     "spec": "val inspectServer : server_config -> server_view",
+     "doc": "`inspectServer cfg` returns the read-only `server_view` of `cfg`.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-inspectserver"
+    },
+    {
+     "kind": "val",
+     "name": "validateServer",
+     "spec": "val validateServer : server_config -> unit",
+     "doc": "`validateServer cfg` checks `cfg` for invalid version ranges, empty suites/groups, or invalid limits.\n\n**Raises** `TlsError.Error` (`InvalidConfig`) on configuration errors.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-validateserver"
+    },
+    {
+     "kind": "val",
+     "name": "keyLogToFile",
+     "spec": "val keyLogToFile : string -> (string -> unit)",
+     "doc": "`keyLogToFile path` returns a key-log callback appending NSS `SSLKEYLOGFILE` lines to `path`.\n\n",
+     "page": "sig/TLS_CONFIG.md#val-keylogtofile"
+    }
+   ]
+  },
+  "TLS_ENGINE": {
+   "doc": "Pure sans-I/O TLS 1.3 (RFC 8446) and TLS 1.2 PFS+AEAD (RFC 5246) protocol\nstate machine with zero socket or system-call dependencies\n(docs/plans/lib/net.md, D12; docs/plans/lib/tls.md, D2).\n\nDrives direct-style `Tls`, non-blocking `TlsLoop`, and deterministic\n`SimNet` or scripted tests through one unified state machine.\n\n**See also** `TLS_CONFIG`, `TLS`, `TLS_LOOP`, `TLS_QUIC`\n\n",
+   "page": "sig/TLS_ENGINE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "engine",
+     "spec": "type engine",
+     "doc": "Mutable sans-I/O TLS client or server protocol engine.\n\n",
+     "page": "sig/TLS_ENGINE.md#type-engine"
+    },
+    {
+     "kind": "val",
+     "name": "newClient",
+     "spec": "val newClient : TlsConfig.client_config * {host : string option} -> engine",
+     "doc": "`newClient (cfg, {host})` creates a client TLS engine and immediately queues the initial `ClientHello` for `takeWire`.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-newclient"
+    },
+    {
+     "kind": "val",
+     "name": "newServer",
+     "spec": "val newServer : TlsConfig.server_config -> engine",
+     "doc": "`newServer cfg` creates a server TLS engine awaiting the peer's `ClientHello`.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-newserver"
+    },
+    {
+     "kind": "val",
+     "name": "feedWire",
+     "spec": "val feedWire : engine * Word8VectorSlice.slice -> unit",
+     "doc": "`feedWire (e, slice)` feeds encrypted/plaintext TLS record bytes received from the transport, advancing the handshake or decrypting application data.\n\n**Raises** `TlsError.Error` after queuing any fatal outgoing alert into `takeWire`.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-feedwire"
+    },
+    {
+     "kind": "val",
+     "name": "takeWire",
+     "spec": "val takeWire : engine -> Word8Vector.vector",
+     "doc": "`takeWire e` drains all pending outbound TLS record bytes (handshake flights, alerts, encrypted application data) ready to send on the transport.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-takewire"
+    },
+    {
+     "kind": "val",
+     "name": "hasWireOut",
+     "spec": "val hasWireOut : engine -> bool",
+     "doc": "`hasWireOut e` is `true` iff `takeWire e` has unsent outbound bytes queued.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-haswireout"
+    },
+    {
+     "kind": "val",
+     "name": "wantWireRead",
+     "spec": "val wantWireRead : engine -> bool",
+     "doc": "`wantWireRead e` is `true` iff `e` needs additional peer bytes to advance the handshake or deliver application data.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-wantwireread"
+    },
+    {
+     "kind": "val",
+     "name": "writeApp",
+     "spec": "val writeApp : engine * Word8VectorSlice.slice -> int",
+     "doc": "`writeApp (e, slice)` encrypts `slice` into bounded TLS records (respecting `record_size_limit` and auto-rotating keys before AEAD limits), returning bytes accepted.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-writeapp"
+    },
+    {
+     "kind": "val",
+     "name": "writeEarlyData",
+     "spec": "val writeEarlyData : engine * Word8VectorSlice.slice -> int",
+     "doc": "`writeEarlyData (e, slice)` encrypts opt-in TLS 1.3 0-RTT early data on a resuming client before `ServerHello` arrives.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-writeearlydata"
+    },
+    {
+     "kind": "val",
+     "name": "takeApp",
+     "spec": "val takeApp : engine * int -> Word8Vector.vector",
+     "doc": "`takeApp (e, maxBytes)` drains up to `maxBytes` of decrypted application plaintext.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-takeapp"
+    },
+    {
+     "kind": "val",
+     "name": "takeEarlyData",
+     "spec": "val takeEarlyData : engine * int -> Word8Vector.vector",
+     "doc": "`takeEarlyData (e, maxBytes)` drains up to `maxBytes` of decrypted server-side 0-RTT early data (kept distinct from 1-RTT `takeApp`).\n\n",
+     "page": "sig/TLS_ENGINE.md#val-takeearlydata"
+    },
+    {
+     "kind": "val",
+     "name": "availableApp",
+     "spec": "val availableApp : engine -> int",
+     "doc": "`availableApp e` returns the number of decrypted 1-RTT application bytes currently buffered.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-availableapp"
+    },
+    {
+     "kind": "val",
+     "name": "isHandshaking",
+     "spec": "val isHandshaking : engine -> bool",
+     "doc": "`isHandshaking e` is `true` while the initial TLS handshake has not yet completed and `e` is not closed/failed.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-ishandshaking"
+    },
+    {
+     "kind": "val",
+     "name": "isEstablished",
+     "spec": "val isEstablished : engine -> bool",
+     "doc": "`isEstablished e` is `true` once the TLS handshake has completed and verified the peer.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-isestablished"
+    },
+    {
+     "kind": "val",
+     "name": "isClosed",
+     "spec": "val isClosed : engine -> bool",
+     "doc": "`isClosed e` is `true` once `sendCloseNotify` was sent and peer `close_notify` received, or a fatal error/alert terminated `e`.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-isclosed"
+    },
+    {
+     "kind": "val",
+     "name": "peerSentCloseNotify",
+     "spec": "val peerSentCloseNotify : engine -> bool",
+     "doc": "`peerSentCloseNotify e` is `true` iff the peer delivered a clean TLS `close_notify` alert.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-peersentclosenotify"
+    },
+    {
+     "kind": "val",
+     "name": "connectionInfo",
+     "spec": "val connectionInfo : engine -> TlsTypes.connection_info option",
+     "doc": "`connectionInfo e` returns `SOME info` once established, or `NONE` during handshake.\n\n",
+     "page": "sig/TLS_ENGINE.md#val-connectioninfo"
+    },
+    {
+     "kind": "val",
+     "name": "sendCloseNotify",
+     "spec": "val sendCloseNotify : engine -> unit",
+     "doc": "`sendCloseNotify e` queues a TLS `close_notify` warning alert (idempotent).\n\n",
+     "page": "sig/TLS_ENGINE.md#val-sendclosenotify"
+    },
+    {
+     "kind": "val",
+     "name": "requestKeyUpdate",
+     "spec": "val requestKeyUpdate : engine * {requestPeerUpdate : bool} -> unit",
+     "doc": "`requestKeyUpdate (e, {requestPeerUpdate})` initiates an RFC 8446 section 4.6.3 TLS 1.3 `KeyUpdate` (rotating write keys immediately).\n\n",
+     "page": "sig/TLS_ENGINE.md#val-requestkeyupdate"
+    },
+    {
+     "kind": "val",
+     "name": "requestPostHandshakeAuth",
+     "spec": "val requestPostHandshakeAuth : engine -> unit",
+     "doc": "`requestPostHandshakeAuth e` sends a server-side RFC 8446 section 4.6.2 post-handshake `CertificateRequest` (forbidden when ALPN is `\"h2\"`).\n\n",
+     "page": "sig/TLS_ENGINE.md#val-requestposthandshakeauth"
+    },
+    {
+     "kind": "val",
+     "name": "exportKeyingMaterial",
+     "spec": "val exportKeyingMaterial : engine * {label : string, context : Word8Vector.vector option, length : int} -> Word8Vector.vector",
+     "doc": "`exportKeyingMaterial (e, {label, context, length})` derives `length` bytes of RFC 8446 / RFC 5705 keying material (e.g. RFC 9266 `tls-exporter`).\n\n",
+     "page": "sig/TLS_ENGINE.md#val-exportkeyingmaterial"
+    }
+   ]
+  },
+  "TLS_ERROR": {
+   "doc": "TLS alert descriptions (RFC 8446 section 6 &amp; IANA TLS Alert Registry),\nstructured TLS/PKI error reporting, and PKI-to-alert mappings.\n\n**See also** `TLS_TYPES`, `TLS_ENGINE`, `TLS`\n\n",
+   "page": "sig/TLS_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "alert_level",
+     "spec": "datatype alert_level = Warning | Fatal",
+     "doc": "TLS alert severity level on the wire (`1` \\= warning, `2` \\= fatal).\n\n",
+     "page": "sig/TLS_ERROR.md#type-alert_level"
+    },
+    {
+     "kind": "datatype",
+     "name": "alert_description",
+     "spec": "datatype alert_description =\n    CloseNotify\n  | UnexpectedMessage\n  | BadRecordMac\n  | RecordOverflow\n  | HandshakeFailure\n  | BadCertificate\n  | UnsupportedCertificate\n  | CertificateRevoked\n  | CertificateExpired\n  | CertificateUnknown\n  | IllegalParameter\n  | UnknownCa\n  | AccessDenied\n  | DecodeError\n  | DecryptError\n  | ProtocolVersion\n  | InsufficientSecurity\n  | InternalError\n  | InappropriateFallback\n  | UserCanceled\n  | NoRenegotiation\n  | MissingExtension\n  | UnsupportedExtension\n  | UnrecognizedName\n  | BadCertificateStatusResponse\n  | UnknownPskIdentity\n  | CertificateRequired\n  | NoApplicationProtocol\n  | UnknownAlert of Word8.word",
+     "doc": "IANA TLS alert descriptions for TLS 1.3 and TLS 1.2.\n\n",
+     "page": "sig/TLS_ERROR.md#type-alert_description"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_kind",
+     "spec": "datatype error_kind =\n    LocalAlert of alert_description\n  | RemoteAlert of alert_description\n  | CertificateError of PkiVerify.verify_result\n  | HandshakeFailed of string\n  | ProtocolError of string\n  | InvalidConfig of string\n  | LimitExceeded of string\n  | UnexpectedEof\n  | Closed\n  | Unsupported of string",
+     "doc": "Structured category of a TLS protocol, alert, verification, or configuration failure.\n\n",
+     "page": "sig/TLS_ERROR.md#type-error_kind"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = {\n  kind : error_kind,\n  code : string,\n  message : string\n}",
+     "doc": "Full TLS failure diagnostic payload.\n\n",
+     "page": "sig/TLS_ERROR.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of error",
+     "doc": "Raised on TLS protocol errors, fatal alerts, certificate verification failures, or limit breaches.\n\n",
+     "page": "sig/TLS_ERROR.md#exn-error"
+    },
+    {
+     "kind": "val",
+     "name": "alertToByte",
+     "spec": "val alertToByte : alert_description -> Word8.word",
+     "doc": "`alertToByte d` encodes `d` to its single-byte IANA wire code.\n\n**Example** `TlsError.alertToByte TlsError.CloseNotify = 0w0 andalso TlsError.alertToByte TlsError.NoApplicationProtocol = 0w120`\n\n",
+     "page": "sig/TLS_ERROR.md#val-alerttobyte"
+    },
+    {
+     "kind": "val",
+     "name": "alertFromByte",
+     "spec": "val alertFromByte : Word8.word -> alert_description",
+     "doc": "`alertFromByte b` decodes a wire alert byte into `alert_description`.\n\n**Example** `TlsError.alertFromByte 0w20 = TlsError.BadRecordMac`\n\n",
+     "page": "sig/TLS_ERROR.md#val-alertfrombyte"
+    },
+    {
+     "kind": "val",
+     "name": "alertToString",
+     "spec": "val alertToString : alert_description -> string",
+     "doc": "`alertToString d` returns a concise human-readable name for `d`.\n\n**Example** `TlsError.alertToString TlsError.UnknownCa = \"unknown_ca\"`\n\n",
+     "page": "sig/TLS_ERROR.md#val-alerttostring"
+    },
+    {
+     "kind": "val",
+     "name": "pkiErrorToAlert",
+     "spec": "val pkiErrorToAlert : PkiConfig.error_kind -> alert_description",
+     "doc": "`pkiErrorToAlert k` maps a `lib/pki` verification failure kind to its RFC 8446 section 6.2 TLS alert.\n\n**Example** `TlsError.pkiErrorToAlert PkiConfig.Expired = TlsError.CertificateExpired`\n\n",
+     "page": "sig/TLS_ERROR.md#val-pkierrortoalert"
+    },
+    {
+     "kind": "val",
+     "name": "kindToString",
+     "spec": "val kindToString : error_kind -> string",
+     "doc": "`kindToString k` returns a concise human-readable label for `k`.\n\n",
+     "page": "sig/TLS_ERROR.md#val-kindtostring"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : error -> string",
+     "doc": "`toString e` formats `e` as a single human-readable diagnostic string.\n\n",
+     "page": "sig/TLS_ERROR.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : error -> unit Pretty.doc",
+     "doc": "`toPretty e` formats `e` as a `lib/pretty` document.\n\n",
+     "page": "sig/TLS_ERROR.md#val-topretty"
+    },
+    {
+     "kind": "val",
+     "name": "raiseError",
+     "spec": "val raiseError : error_kind * string * string -> 'a",
+     "doc": "`raiseError (kind, code, message)` raises `Error {kind, code, message}`.\n\n",
+     "page": "sig/TLS_ERROR.md#val-raiseerror"
+    }
+   ]
+  },
+  "TLS_KEY_SCHEDULE": {
+   "doc": "Pure TLS 1.3 (RFC 8446 section 7) and TLS 1.2 (RFC 5246 section 5, RFC 7627\nExtended Master Secret, RFC 5705 Keying Material Exporter) key schedules and\nimmutable streaming handshake transcripts.\n\n**See also** `TLS_TYPES`, `TLS_RECORD`, `TLS_ENGINE`, `TLS_QUIC`\n\n",
+   "page": "sig/TLS_KEY_SCHEDULE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "transcript",
+     "spec": "type transcript",
+     "doc": "Immutable running handshake transcript tracking both SHA-256 and SHA-384 in \\$O(1)\\$ space.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#type-transcript"
+    },
+    {
+     "kind": "val",
+     "name": "emptyTranscript",
+     "spec": "val emptyTranscript : transcript",
+     "doc": "Empty initial handshake transcript.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-emptytranscript"
+    },
+    {
+     "kind": "val",
+     "name": "updateTranscript",
+     "spec": "val updateTranscript : transcript * Word8Vector.vector -> transcript",
+     "doc": "`updateTranscript (tr, msgBytes)` appends a framed handshake message into `tr`.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-updatetranscript"
+    },
+    {
+     "kind": "val",
+     "name": "transcriptHash",
+     "spec": "val transcriptHash : transcript * Kdf.kdf_hash -> Word8Vector.vector",
+     "doc": "`transcriptHash (tr, hash)` computes the current transcript digest under `hash` (`KdfSha256` or `KdfSha384`).\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-transcripthash"
+    },
+    {
+     "kind": "val",
+     "name": "replaceWithMessageHash",
+     "spec": "val replaceWithMessageHash : transcript * Kdf.kdf_hash -> transcript",
+     "doc": "`replaceWithMessageHash (tr, hash)` applies RFC 8446 section 4.4.1 `HelloRetryRequest` `message_hash` compression.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-replacewithmessagehash"
+    },
+    {
+     "kind": "val",
+     "name": "emptyHash",
+     "spec": "val emptyHash : Kdf.kdf_hash -> Word8Vector.vector",
+     "doc": "`emptyHash hash` returns `Hash(\"\")` for `hash`.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-emptyhash"
+    },
+    {
+     "kind": "val",
+     "name": "earlySecret",
+     "spec": "val earlySecret : {hash : Kdf.kdf_hash, psk : Word8Vector.vector option} -> Word8Vector.vector",
+     "doc": "`earlySecret {hash, psk}` computes `HKDF-Extract(0, psk or 0)`.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-earlysecret"
+    },
+    {
+     "kind": "val",
+     "name": "binderKey",
+     "spec": "val binderKey : {hash : Kdf.kdf_hash, earlySecret : Word8Vector.vector, external : bool} -> Word8Vector.vector",
+     "doc": "`binderKey {hash, earlySecret, external}` computes `Derive-Secret(earlySecret, \"ext binder\" | \"res binder\", \"\")`.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-binderkey"
+    },
+    {
+     "kind": "val",
+     "name": "clientEarlyTrafficSecret",
+     "spec": "val clientEarlyTrafficSecret : {hash : Kdf.kdf_hash, earlySecret : Word8Vector.vector, chHash : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`clientEarlyTrafficSecret {hash, earlySecret, chHash}` computes `Derive-Secret(earlySecret, \"c e traffic\", chHash)`.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-clientearlytrafficsecret"
+    },
+    {
+     "kind": "val",
+     "name": "earlyExporterMasterSecret",
+     "spec": "val earlyExporterMasterSecret : {hash : Kdf.kdf_hash, earlySecret : Word8Vector.vector, chHash : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`earlyExporterMasterSecret {hash, earlySecret, chHash}` computes `Derive-Secret(earlySecret, \"e exp master\", chHash)`.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-earlyexportermastersecret"
+    },
+    {
+     "kind": "val",
+     "name": "handshakeSecret",
+     "spec": "val handshakeSecret : {hash : Kdf.kdf_hash, earlySecret : Word8Vector.vector, sharedSecret : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`handshakeSecret {hash, earlySecret, sharedSecret}` computes `HKDF-Extract(Derive-Secret(earlySecret, \"derived\", \"\"), sharedSecret)`.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-handshakesecret"
+    },
+    {
+     "kind": "val",
+     "name": "handshakeTrafficSecrets",
+     "spec": "val handshakeTrafficSecrets : {\n  hash : Kdf.kdf_hash,\n  handshakeSecret : Word8Vector.vector,\n  chToShHash : Word8Vector.vector\n} -> {client : Word8Vector.vector, server : Word8Vector.vector}",
+     "doc": "`handshakeTrafficSecrets {hash, handshakeSecret, chToShHash}` returns `{client, server}` handshake traffic secrets.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-handshaketrafficsecrets"
+    },
+    {
+     "kind": "val",
+     "name": "masterSecret",
+     "spec": "val masterSecret : {hash : Kdf.kdf_hash, handshakeSecret : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`masterSecret {hash, handshakeSecret}` computes `HKDF-Extract(Derive-Secret(handshakeSecret, \"derived\", \"\"), 0)`.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-mastersecret"
+    },
+    {
+     "kind": "val",
+     "name": "appTrafficSecrets",
+     "spec": "val appTrafficSecrets : {\n  hash : Kdf.kdf_hash,\n  masterSecret : Word8Vector.vector,\n  chToSfHash : Word8Vector.vector\n} -> {client : Word8Vector.vector, server : Word8Vector.vector, exporter : Word8Vector.vector}",
+     "doc": "`appTrafficSecrets {hash, masterSecret, chToSfHash}` returns `{client, server, exporter}` application secrets.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-apptrafficsecrets"
+    },
+    {
+     "kind": "val",
+     "name": "resumptionMasterSecret",
+     "spec": "val resumptionMasterSecret : {hash : Kdf.kdf_hash, masterSecret : Word8Vector.vector, chToCfHash : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`resumptionMasterSecret {hash, masterSecret, chToCfHash}` computes `Derive-Secret(masterSecret, \"res master\", chToCfHash)`.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-resumptionmastersecret"
+    },
+    {
+     "kind": "val",
+     "name": "resumptionPsk",
+     "spec": "val resumptionPsk : {hash : Kdf.kdf_hash, resumptionMaster : Word8Vector.vector, ticketNonce : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`resumptionPsk {hash, resumptionMaster, ticketNonce}` computes the per-ticket PSK (`\"resumption\"`).\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-resumptionpsk"
+    },
+    {
+     "kind": "val",
+     "name": "trafficKeyIv",
+     "spec": "val trafficKeyIv : {suite : TlsTypes.cipher_suite, secret : Word8Vector.vector} -> {key : Word8Vector.vector, iv : Word8Vector.vector}",
+     "doc": "`trafficKeyIv {suite, secret}` expands TLS 1.3 AEAD `{key, iv}` (`\"key\"`, `\"iv\"`).\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-traffickeyiv"
+    },
+    {
+     "kind": "val",
+     "name": "nextTrafficSecret",
+     "spec": "val nextTrafficSecret : {hash : Kdf.kdf_hash, secret : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`nextTrafficSecret {hash, secret}` rotates a TLS 1.3 application traffic secret (`\"traffic upd\"`).\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-nexttrafficsecret"
+    },
+    {
+     "kind": "val",
+     "name": "finishedKey",
+     "spec": "val finishedKey : {hash : Kdf.kdf_hash, baseKey : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`finishedKey {hash, baseKey}` computes `HKDF-Expand-Label(baseKey, \"finished\", \"\", Hash.length)`.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-finishedkey"
+    },
+    {
+     "kind": "val",
+     "name": "finishedVerifyData",
+     "spec": "val finishedVerifyData : {hash : Kdf.kdf_hash, finishedKey : Word8Vector.vector, transcriptHash : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`finishedVerifyData {hash, finishedKey, transcriptHash}` computes `HMAC(finishedKey, transcriptHash)`.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-finishedverifydata"
+    },
+    {
+     "kind": "val",
+     "name": "certVerifyInput",
+     "spec": "val certVerifyInput : {isServer : bool, transcriptHash : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`certVerifyInput {isServer, transcriptHash}` constructs the exact RFC 8446 section 4.4.3 `CertificateVerify` signing input.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-certverifyinput"
+    },
+    {
+     "kind": "val",
+     "name": "exportKeyingMaterial13",
+     "spec": "val exportKeyingMaterial13 : {\n  hash : Kdf.kdf_hash,\n  exporterMaster : Word8Vector.vector,\n  label : string,\n  context : Word8Vector.vector,\n  length : int\n} -> Word8Vector.vector",
+     "doc": "`exportKeyingMaterial13 spec` derives `length` bytes per RFC 8446 section 7.5 (`\"exporter\"`).\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-exportkeyingmaterial13"
+    },
+    {
+     "kind": "val",
+     "name": "tls12MasterSecret",
+     "spec": "val tls12MasterSecret : {\n  hash : Kdf.kdf_hash,\n  preMaster : Word8Vector.vector,\n  clientRandom : Word8Vector.vector,\n  serverRandom : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`tls12MasterSecret spec` derives the 48-byte TLS 1.2 master secret (`\"master secret\"`).\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-tls12mastersecret"
+    },
+    {
+     "kind": "val",
+     "name": "tls12ExtendedMasterSecret",
+     "spec": "val tls12ExtendedMasterSecret : {\n  hash : Kdf.kdf_hash,\n  preMaster : Word8Vector.vector,\n  sessionHash : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`tls12ExtendedMasterSecret spec` derives the 48-byte RFC 7627 Extended Master Secret (`\"extended master secret\"`).\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-tls12extendedmastersecret"
+    },
+    {
+     "kind": "val",
+     "name": "tls12KeyBlock",
+     "spec": "val tls12KeyBlock : {\n  suite : TlsTypes.cipher_suite,\n  masterSecret : Word8Vector.vector,\n  clientRandom : Word8Vector.vector,\n  serverRandom : Word8Vector.vector\n} -> {\n  clientKey : Word8Vector.vector,\n  serverKey : Word8Vector.vector,\n  clientIv : Word8Vector.vector,\n  serverIv : Word8Vector.vector\n}",
+     "doc": "`tls12KeyBlock spec` expands client/server AEAD keys and implicit IVs/salts (`\"key expansion\"`).\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-tls12keyblock"
+    },
+    {
+     "kind": "val",
+     "name": "tls12VerifyData",
+     "spec": "val tls12VerifyData : {\n  hash : Kdf.kdf_hash,\n  masterSecret : Word8Vector.vector,\n  isClient : bool,\n  transcriptHash : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`tls12VerifyData spec` derives the 12-byte TLS 1.2 `Finished` `verify_data`.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-tls12verifydata"
+    },
+    {
+     "kind": "val",
+     "name": "exportKeyingMaterial12",
+     "spec": "val exportKeyingMaterial12 : {\n  hash : Kdf.kdf_hash,\n  masterSecret : Word8Vector.vector,\n  clientRandom : Word8Vector.vector,\n  serverRandom : Word8Vector.vector,\n  label : string,\n  context : Word8Vector.vector option,\n  length : int\n} -> Word8Vector.vector",
+     "doc": "`exportKeyingMaterial12 spec` derives `length` bytes per RFC 5705.\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-exportkeyingmaterial12"
+    },
+    {
+     "kind": "val",
+     "name": "formatKeyLogLine",
+     "spec": "val formatKeyLogLine : {\n  label : string,\n  clientRandom : Word8Vector.vector,\n  secret : Word8Vector.vector\n} -> string",
+     "doc": "`formatKeyLogLine {label, clientRandom, secret}` formats one NSS `SSLKEYLOGFILE` line.\n\n**Example** `String.isPrefix \"CLIENT_RANDOM \" (TlsKeySchedule.formatKeyLogLine {label = \"CLIENT_RANDOM\", clientRandom = Word8Vector.fromList [0w1], secret = Word8Vector.fromList [0w2]})`\n\n",
+     "page": "sig/TLS_KEY_SCHEDULE.md#val-formatkeylogline"
+    }
+   ]
+  },
+  "TLS_LOOP": {
+   "doc": "Non-blocking concurrent TLS 1.3 and TLS 1.2 client and server driver built\nover `NetLoop` and `TlsEngine` (docs/plans/lib/net.md, D12;\ndocs/plans/lib/tls.md, M9).\n\nEnables high-concurrency single-threaded HTTPS/1.1 and HTTP/2 servers and\nmulti-peer clients today, and runs deterministically inside `lib/net/sim`\n(`SimNet`).\n\n**See also** `TLS`, `TLS_ENGINE`, `NET_LOOP`, `SIM_NET`\n\n",
+   "page": "sig/TLS_LOOP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "conn",
+     "spec": "type conn",
+     "doc": "A non-blocking TLS connection driven by a `NetLoop.loop`.\n\n",
+     "page": "sig/TLS_LOOP.md#type-conn"
+    },
+    {
+     "kind": "datatype",
+     "name": "outcome",
+     "spec": "datatype 'a outcome =\n    Done of 'a\n  | NetFailed of NetError.error\n  | TlsFailed of TlsError.error",
+     "doc": "Completion result preserving both transport (`NetError.error`) and TLS/PKI (`TlsError.error`) diagnostics.\n\n",
+     "page": "sig/TLS_LOOP.md#type-outcome"
+    },
+    {
+     "kind": "val",
+     "name": "upgradeClient",
+     "spec": "val upgradeClient : NetLoop.loop * TlsConfig.client_config * {\n  host : string option,\n  conn : NetConn.conn,\n  deadline : NetDeadline.t\n} * (conn outcome -> unit) -> NetLoop.ticket",
+     "doc": "`upgradeClient (loop, cfg, {host, conn, deadline}, k)` runs a non-blocking client TLS handshake over an existing `NetConn.conn`.\n\n",
+     "page": "sig/TLS_LOOP.md#val-upgradeclient"
+    },
+    {
+     "kind": "val",
+     "name": "upgradeServer",
+     "spec": "val upgradeServer : NetLoop.loop * TlsConfig.server_config * {\n  conn : NetConn.conn,\n  deadline : NetDeadline.t\n} * (conn outcome -> unit) -> NetLoop.ticket",
+     "doc": "`upgradeServer (loop, cfg, {conn, deadline}, k)` runs a non-blocking server TLS handshake over an accepted `NetConn.conn`.\n\n",
+     "page": "sig/TLS_LOOP.md#val-upgradeserver"
+    },
+    {
+     "kind": "val",
+     "name": "accept",
+     "spec": "val accept : NetLoop.loop * TlsConfig.server_config * NetConn.listener * {\n  handshakeDeadline : NetDeadline.t\n} * (conn outcome -> unit) -> NetLoop.ticket",
+     "doc": "`accept (loop, cfg, listener, {handshakeDeadline}, k)` accepts one TCP connection on `listener` and completes its TLS handshake asynchronously.\n\n",
+     "page": "sig/TLS_LOOP.md#val-accept"
+    },
+    {
+     "kind": "val",
+     "name": "acceptEach",
+     "spec": "val acceptEach : NetLoop.loop * TlsConfig.server_config * NetConn.listener * {\n  handshakeTimeout : Time.time\n} * (conn outcome -> unit) -> NetLoop.ticket",
+     "doc": "`acceptEach (loop, cfg, listener, {handshakeTimeout}, k)` accepts incoming TCP connections and runs concurrent TLS handshakes until cancelled.\n\n",
+     "page": "sig/TLS_LOOP.md#val-accepteach"
+    },
+    {
+     "kind": "val",
+     "name": "connect",
+     "spec": "val connect : NetLoop.loop * TlsConfig.client_config * {\n  host : string option,\n  remote : SockAddr.t,\n  deadline : NetDeadline.t,\n  settings : SockOpt.setting list\n} * (conn outcome -> unit) -> NetLoop.ticket",
+     "doc": "`connect (loop, cfg, {host, remote, deadline, settings}, k)` connects TCP to `remote` and completes the TLS handshake asynchronously.\n\n",
+     "page": "sig/TLS_LOOP.md#val-connect"
+    },
+    {
+     "kind": "val",
+     "name": "connectHost",
+     "spec": "val connectHost : NetLoop.loop * TlsConfig.client_config * {\n  host : string,\n  port : int,\n  resolver : NetResolver.resolver,\n  deadline : NetDeadline.t\n} * (conn outcome -> unit) -> NetLoop.ticket",
+     "doc": "`connectHost (loop, cfg, {host, port, resolver, deadline}, k)` resolves `host`, races addresses, and completes the TLS handshake verifying `host`.\n\n",
+     "page": "sig/TLS_LOOP.md#val-connecthost"
+    },
+    {
+     "kind": "val",
+     "name": "read",
+     "spec": "val read : NetLoop.loop * conn * Word8ArraySlice.slice * (int outcome -> unit) -> NetLoop.ticket",
+     "doc": "`read (loop, c, slice, k)` reads decrypted application bytes into `slice`, calling `k` with `Done n` (`0` at clean EOF), `NetFailed`, or `TlsFailed`.\n\n",
+     "page": "sig/TLS_LOOP.md#val-read"
+    },
+    {
+     "kind": "val",
+     "name": "write",
+     "spec": "val write : NetLoop.loop * conn * Word8VectorSlice.slice list * (unit outcome -> unit) -> NetLoop.ticket",
+     "doc": "`write (loop, c, slices, k)` encrypts and writes all slices in order, calling `k` when flushed to the transport.\n\n",
+     "page": "sig/TLS_LOOP.md#val-write"
+    },
+    {
+     "kind": "val",
+     "name": "shutdownWrite",
+     "spec": "val shutdownWrite : NetLoop.loop * conn * (unit outcome -> unit) -> NetLoop.ticket",
+     "doc": "`shutdownWrite (loop, c, k)` flushes a TLS `close_notify` alert and half-closes writing on the underlying socket.\n\n",
+     "page": "sig/TLS_LOOP.md#val-shutdownwrite"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : conn -> unit",
+     "doc": "`close c` immediately fails pending operations with `Closed` and closes the underlying TCP connection (idempotent).\n\n",
+     "page": "sig/TLS_LOOP.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "abort",
+     "spec": "val abort : conn -> unit",
+     "doc": "`abort c` resets the underlying TCP connection without waiting for `close_notify`.\n\n",
+     "page": "sig/TLS_LOOP.md#val-abort"
+    },
+    {
+     "kind": "val",
+     "name": "isClosed",
+     "spec": "val isClosed : conn -> bool",
+     "doc": "`isClosed c` is `true` once `c` has been closed.\n\n",
+     "page": "sig/TLS_LOOP.md#val-isclosed"
+    },
+    {
+     "kind": "val",
+     "name": "peerSentCloseNotify",
+     "spec": "val peerSentCloseNotify : conn -> bool",
+     "doc": "`peerSentCloseNotify c` is `true` iff the peer delivered a TLS `close_notify` alert.\n\n",
+     "page": "sig/TLS_LOOP.md#val-peersentclosenotify"
+    },
+    {
+     "kind": "val",
+     "name": "setReadDeadline",
+     "spec": "val setReadDeadline : conn * NetDeadline.t -> unit",
+     "doc": "`setReadDeadline (c, d)` sets the read deadline on `c`'s underlying socket.\n\n",
+     "page": "sig/TLS_LOOP.md#val-setreaddeadline"
+    },
+    {
+     "kind": "val",
+     "name": "setWriteDeadline",
+     "spec": "val setWriteDeadline : conn * NetDeadline.t -> unit",
+     "doc": "`setWriteDeadline (c, d)` sets the write deadline on `c`'s underlying socket.\n\n",
+     "page": "sig/TLS_LOOP.md#val-setwritedeadline"
+    },
+    {
+     "kind": "val",
+     "name": "setDeadline",
+     "spec": "val setDeadline : conn * NetDeadline.t -> unit",
+     "doc": "`setDeadline (c, d)` sets both read and write deadlines on `c`.\n\n",
+     "page": "sig/TLS_LOOP.md#val-setdeadline"
+    },
+    {
+     "kind": "val",
+     "name": "localAddr",
+     "spec": "val localAddr : conn -> SockAddr.t",
+     "doc": "`localAddr c` returns the local socket address of `c`.\n\n",
+     "page": "sig/TLS_LOOP.md#val-localaddr"
+    },
+    {
+     "kind": "val",
+     "name": "peerAddr",
+     "spec": "val peerAddr : conn -> SockAddr.t",
+     "doc": "`peerAddr c` returns the peer socket address of `c`.\n\n",
+     "page": "sig/TLS_LOOP.md#val-peeraddr"
+    },
+    {
+     "kind": "val",
+     "name": "connectionInfo",
+     "spec": "val connectionInfo : conn -> TlsTypes.connection_info",
+     "doc": "`connectionInfo c` returns the negotiated TLS parameters and peer certificates.\n\n",
+     "page": "sig/TLS_LOOP.md#val-connectioninfo"
+    },
+    {
+     "kind": "val",
+     "name": "keyUpdate",
+     "spec": "val keyUpdate : NetLoop.loop * conn * {requestPeerUpdate : bool} * (unit outcome -> unit) -> NetLoop.ticket",
+     "doc": "`keyUpdate (loop, c, {requestPeerUpdate}, k)` initiates a TLS 1.3 `KeyUpdate` and flushes it asynchronously.\n\n",
+     "page": "sig/TLS_LOOP.md#val-keyupdate"
+    },
+    {
+     "kind": "val",
+     "name": "exportKeyingMaterial",
+     "spec": "val exportKeyingMaterial : conn * {label : string, context : Word8Vector.vector option, length : int} -> Word8Vector.vector",
+     "doc": "`exportKeyingMaterial (c, {label, context, length})` derives RFC 8446 / RFC 5705 exporter keying material.\n\n",
+     "page": "sig/TLS_LOOP.md#val-exportkeyingmaterial"
+    }
+   ]
+  },
+  "TLS_QUIC": {
+   "doc": "RFC 9001 (QUIC-TLS v1) and RFC 9369 (QUIC v2) TLS 1.3 handshake engine over\nQUIC `CRYPTO` frames, plus Initial secret, packet key/IV, and AES/ChaCha20\nheader-protection mask derivation for future HTTP/3 and QUIC stacks.\n\n**See also** `TLS_ENGINE`, `TLS_KEY_SCHEDULE`, `TLS_CONFIG`\n\n",
+   "page": "sig/TLS_QUIC.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "enc_level",
+     "spec": "datatype enc_level = Initial | EarlyData | Handshake | Application",
+     "doc": "QUIC packet number space / encryption level (RFC 9001 section 2.1).\n\n",
+     "page": "sig/TLS_QUIC.md#type-enc_level"
+    },
+    {
+     "kind": "datatype",
+     "name": "quic_event",
+     "spec": "datatype quic_event =\n    CryptoData of enc_level * Word8Vector.vector\n  | WriteSecret of enc_level * TlsTypes.cipher_suite * Word8Vector.vector\n  | ReadSecret of enc_level * TlsTypes.cipher_suite * Word8Vector.vector\n  | HandshakeComplete of TlsTypes.connection_info\n  | Alert of TlsError.alert_description",
+     "doc": "Events produced by the sans-I/O QUIC-TLS handshake engine.\n\n",
+     "page": "sig/TLS_QUIC.md#type-quic_event"
+    },
+    {
+     "kind": "type",
+     "name": "quic_engine",
+     "spec": "type quic_engine",
+     "doc": "Mutable sans-I/O RFC 9001 QUIC-TLS handshake engine.\n\n",
+     "page": "sig/TLS_QUIC.md#type-quic_engine"
+    },
+    {
+     "kind": "val",
+     "name": "quicVersion1",
+     "spec": "val quicVersion1 : Word32.word",
+     "doc": "QUIC version 1 wire identifier (`0x00000001`, RFC 9000 / RFC 9001).\n\n",
+     "page": "sig/TLS_QUIC.md#val-quicversion1"
+    },
+    {
+     "kind": "val",
+     "name": "quicVersion2",
+     "spec": "val quicVersion2 : Word32.word",
+     "doc": "QUIC version 2 wire identifier (`0x6b3343cf`, RFC 9369).\n\n",
+     "page": "sig/TLS_QUIC.md#val-quicversion2"
+    },
+    {
+     "kind": "val",
+     "name": "newClient",
+     "spec": "val newClient : TlsConfig.client_config * {host : string option, transportParams : Word8Vector.vector} -> quic_engine",
+     "doc": "`newClient (cfg, {host, transportParams})` creates a QUIC-TLS client engine carrying `quic_transport_parameters` (`0x0039`).\n\n",
+     "page": "sig/TLS_QUIC.md#val-newclient"
+    },
+    {
+     "kind": "val",
+     "name": "newServer",
+     "spec": "val newServer : TlsConfig.server_config * {transportParams : Word8Vector.vector} -> quic_engine",
+     "doc": "`newServer (cfg, {transportParams})` creates a QUIC-TLS server engine carrying `quic_transport_parameters` (`0x0039`).\n\n",
+     "page": "sig/TLS_QUIC.md#val-newserver"
+    },
+    {
+     "kind": "val",
+     "name": "feedCrypto",
+     "spec": "val feedCrypto : quic_engine * enc_level * Word8VectorSlice.slice -> unit",
+     "doc": "`feedCrypto (q, level, slice)` feeds incoming QUIC `CRYPTO` frame bytes at encryption level `level`.\n\n",
+     "page": "sig/TLS_QUIC.md#val-feedcrypto"
+    },
+    {
+     "kind": "val",
+     "name": "pollEvents",
+     "spec": "val pollEvents : quic_engine -> quic_event list",
+     "doc": "`pollEvents q` drains all queued `quic_event` values produced since the last poll.\n\n",
+     "page": "sig/TLS_QUIC.md#val-pollevents"
+    },
+    {
+     "kind": "val",
+     "name": "peerTransportParams",
+     "spec": "val peerTransportParams : quic_engine -> Word8Vector.vector option",
+     "doc": "`peerTransportParams q` returns the peer's raw `quic_transport_parameters` extension bytes once received.\n\n",
+     "page": "sig/TLS_QUIC.md#val-peertransportparams"
+    },
+    {
+     "kind": "val",
+     "name": "connectionInfo",
+     "spec": "val connectionInfo : quic_engine -> TlsTypes.connection_info option",
+     "doc": "`connectionInfo q` returns `SOME info` once the QUIC-TLS handshake completes.\n\n",
+     "page": "sig/TLS_QUIC.md#val-connectioninfo"
+    },
+    {
+     "kind": "val",
+     "name": "exportKeyingMaterial",
+     "spec": "val exportKeyingMaterial : quic_engine * {label : string, context : Word8Vector.vector option, length : int} -> Word8Vector.vector",
+     "doc": "`exportKeyingMaterial (q, spec)` derives RFC 8446 section 7.5 exporter keying material once established.\n\n",
+     "page": "sig/TLS_QUIC.md#val-exportkeyingmaterial"
+    },
+    {
+     "kind": "val",
+     "name": "deriveInitialSecrets",
+     "spec": "val deriveInitialSecrets : {version : Word32.word, dcid : Word8Vector.vector} -> {\n  clientInitialSecret : Word8Vector.vector,\n  serverInitialSecret : Word8Vector.vector\n}",
+     "doc": "`deriveInitialSecrets {version, dcid}` derives `{clientInitialSecret, serverInitialSecret}` from destination connection ID `dcid` for QUIC v1 or v2.\n\n",
+     "page": "sig/TLS_QUIC.md#val-deriveinitialsecrets"
+    },
+    {
+     "kind": "val",
+     "name": "derivePacketKeys",
+     "spec": "val derivePacketKeys : {\n  version : Word32.word,\n  suite : TlsTypes.cipher_suite,\n  secret : Word8Vector.vector\n} -> {\n  key : Word8Vector.vector,\n  iv : Word8Vector.vector,\n  hp : Word8Vector.vector\n}",
+     "doc": "`derivePacketKeys {version, suite, secret}` derives QUIC packet `{key, iv, hp}` (`\"quic key\"`/`\"quic iv\"`/`\"quic hp\"`, or `\"quicv2 ...\"` for v2).\n\n",
+     "page": "sig/TLS_QUIC.md#val-derivepacketkeys"
+    },
+    {
+     "kind": "type",
+     "name": "packet_cipher",
+     "spec": "type packet_cipher",
+     "doc": "Pre-expanded QUIC per-encryption-level packet protection context (AEAD + header protection).\n\n",
+     "page": "sig/TLS_QUIC.md#type-packet_cipher"
+    },
+    {
+     "kind": "val",
+     "name": "headerProtectMask",
+     "spec": "val headerProtectMask : {\n  suite : TlsTypes.cipher_suite,\n  hpKey : Word8Vector.vector,\n  sample16 : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`headerProtectMask {suite, hpKey, sample16}` computes the 5-byte QUIC header-protection mask over 16-byte `sample16` using `Aes.encryptBlock` or `ChaCha20.block`.\n\n",
+     "page": "sig/TLS_QUIC.md#val-headerprotectmask"
+    },
+    {
+     "kind": "val",
+     "name": "nextPacketSecret",
+     "spec": "val nextPacketSecret : {\n  version : Word32.word,\n  suite : TlsTypes.cipher_suite,\n  secret : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`nextPacketSecret {version, suite, secret}` derives the next 1-RTT QUIC key-update secret (`\"quic ku\"` for v1, `\"quicv2 ku\"` for v2, RFC 9001 section 6.1).\n\n",
+     "page": "sig/TLS_QUIC.md#val-nextpacketsecret"
+    },
+    {
+     "kind": "val",
+     "name": "retryIntegrityTag",
+     "spec": "val retryIntegrityTag : {\n  version : Word32.word,\n  origDcid : Word8Vector.vector,\n  retryPacketWithoutTag : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`retryIntegrityTag {version, origDcid, retryPacketWithoutTag}` computes the 16-byte RFC 9001 section 5.8 / RFC 9369 section 3.3.3 Retry Integrity Tag.\n\n",
+     "page": "sig/TLS_QUIC.md#val-retryintegritytag"
+    },
+    {
+     "kind": "val",
+     "name": "preparePacketCipher",
+     "spec": "val preparePacketCipher : {\n  version : Word32.word,\n  suite : TlsTypes.cipher_suite,\n  secret : Word8Vector.vector\n} -> packet_cipher",
+     "doc": "`preparePacketCipher {version, suite, secret}` pre-expands packet AEAD (`CryptoAead.ctx`) and header-protection key schedules once per key phase.\n\n",
+     "page": "sig/TLS_QUIC.md#val-preparepacketcipher"
+    },
+    {
+     "kind": "val",
+     "name": "sealPacket",
+     "spec": "val sealPacket : packet_cipher * {\n  packetNumber : Word64.word,\n  header : Word8Vector.vector,\n  plaintext : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`sealPacket (c, {packetNumber, header, plaintext})` encrypts and authenticates a QUIC packet payload returning `ciphertext || tag`.\n\n",
+     "page": "sig/TLS_QUIC.md#val-sealpacket"
+    },
+    {
+     "kind": "val",
+     "name": "openPacket",
+     "spec": "val openPacket : packet_cipher * {\n  packetNumber : Word64.word,\n  header : Word8Vector.vector,\n  ciphertextAndTag : Word8Vector.vector\n} -> Word8Vector.vector option",
+     "doc": "`openPacket (c, {packetNumber, header, ciphertextAndTag})` verifies the AEAD tag and decrypts a QUIC packet payload, returning `NONE` on failure.\n\n",
+     "page": "sig/TLS_QUIC.md#val-openpacket"
+    },
+    {
+     "kind": "val",
+     "name": "packetHpMask",
+     "spec": "val packetHpMask : packet_cipher * Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`packetHpMask (c, sample16)` computes the 5-byte QUIC header-protection mask using pre-expanded key schedules on `c`.\n\n",
+     "page": "sig/TLS_QUIC.md#val-packethpmask"
+    }
+   ]
+  },
+  "TLS_RECORD": {
+   "doc": "TLS 1.3 (RFC 8446 section 5) and TLS 1.2 AEAD (RFC 5246/5288/7905) record\nlayer protection, pre-expanded `CryptoAead.ctx` cipher state, automatic\nrecord-limit tracking, and bounded 1-byte streaming record deframing.\n\n**See also** `TLS_WIRE`, `TLS_KEY_SCHEDULE`, `TLS_ENGINE`\n\n",
+   "page": "sig/TLS_RECORD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cipher_state",
+     "spec": "type cipher_state",
+     "doc": "Per-direction record protection state (plaintext or pre-expanded TLS 1.3 / TLS 1.2 AEAD keys + 64-bit sequence counter).\n\n",
+     "page": "sig/TLS_RECORD.md#type-cipher_state"
+    },
+    {
+     "kind": "type",
+     "name": "deframer",
+     "spec": "type deframer",
+     "doc": "Incremental streaming TLS record deframer accepting arbitrary 1-byte or multi-record wire slices.\n\n",
+     "page": "sig/TLS_RECORD.md#type-deframer"
+    },
+    {
+     "kind": "type",
+     "name": "record",
+     "spec": "type record = {\n  contentType : TlsWire.content_type,\n  legacyVersion : Word16.word,\n  fragment : Word8Vector.vector\n}",
+     "doc": "Decrypted or plaintext TLS record returned by `openRecord`.\n\n",
+     "page": "sig/TLS_RECORD.md#type-record"
+    },
+    {
+     "kind": "val",
+     "name": "maxPlaintextLen",
+     "spec": "val maxPlaintextLen : int",
+     "doc": "Maximum TLS plaintext fragment length (`16384` bytes, RFC 8446 section 5.1).\n\n**Example** `TlsRecord.maxPlaintextLen = 16384`\n\n",
+     "page": "sig/TLS_RECORD.md#val-maxplaintextlen"
+    },
+    {
+     "kind": "val",
+     "name": "maxTls13CiphertextLen",
+     "spec": "val maxTls13CiphertextLen : int",
+     "doc": "Maximum TLS 1.3 `TLSCiphertext` payload length (`16384 + 256 = 16640`, RFC 8446 section 5.2).\n\n",
+     "page": "sig/TLS_RECORD.md#val-maxtls13ciphertextlen"
+    },
+    {
+     "kind": "val",
+     "name": "plaintextState",
+     "spec": "val plaintextState : unit -> cipher_state",
+     "doc": "`plaintextState ()` creates an unprotected initial record cipher state.\n\n",
+     "page": "sig/TLS_RECORD.md#val-plaintextstate"
+    },
+    {
+     "kind": "val",
+     "name": "tls13State",
+     "spec": "val tls13State : {aead : CryptoAead.alg, key : Word8Vector.vector, iv : Word8Vector.vector} -> cipher_state",
+     "doc": "`tls13State {aead, key, iv}` creates a pre-expanded TLS 1.3 AEAD traffic key state with sequence counter `0`.\n\n",
+     "page": "sig/TLS_RECORD.md#val-tls13state"
+    },
+    {
+     "kind": "val",
+     "name": "tls12AeadState",
+     "spec": "val tls12AeadState : {\n  aead : CryptoAead.alg,\n  key : Word8Vector.vector,\n  implicitIv : Word8Vector.vector,\n  explicitNonceStart : Word64.word\n} -> cipher_state",
+     "doc": "`tls12AeadState {aead, key, implicitIv, explicitNonceStart}` creates a pre-expanded TLS 1.2 AEAD (AES-GCM or ChaCha20-Poly1305) state with sequence counter `0`.\n\n",
+     "page": "sig/TLS_RECORD.md#val-tls12aeadstate"
+    },
+    {
+     "kind": "val",
+     "name": "isEncrypted",
+     "spec": "val isEncrypted : cipher_state -> bool",
+     "doc": "`isEncrypted st` is `true` iff `st` has active AEAD traffic keys installed.\n\n",
+     "page": "sig/TLS_RECORD.md#val-isencrypted"
+    },
+    {
+     "kind": "val",
+     "name": "seqNum",
+     "spec": "val seqNum : cipher_state -> Word64.word",
+     "doc": "`seqNum st` returns the current 64-bit record sequence number on `st`.\n\n",
+     "page": "sig/TLS_RECORD.md#val-seqnum"
+    },
+    {
+     "kind": "val",
+     "name": "needsKeyUpdate",
+     "spec": "val needsKeyUpdate : cipher_state -> bool",
+     "doc": "`needsKeyUpdate st` is `true` when `st` is approaching the AEAD safe confidentiality/integrity record limit (triggering TLS 1.3 `KeyUpdate`).\n\n",
+     "page": "sig/TLS_RECORD.md#val-needskeyupdate"
+    },
+    {
+     "kind": "val",
+     "name": "sealRecord",
+     "spec": "val sealRecord : {\n  state : cipher_state,\n  contentType : TlsWire.content_type,\n  legacyVersion : Word16.word,\n  plaintext : Word8Vector.vector,\n  padLen : int\n} -> Word8Vector.vector",
+     "doc": "`sealRecord spec` protects `plaintext` into a 5-byte-header TLS record and advances `state`'s sequence counter.\n\n",
+     "page": "sig/TLS_RECORD.md#val-sealrecord"
+    },
+    {
+     "kind": "val",
+     "name": "openRecord",
+     "spec": "val openRecord : {\n  state : cipher_state,\n  maxFragmentLen : int,\n  rawRecord : record\n} -> record",
+     "doc": "`openRecord spec` authenticates and decrypts one record, stripping TLS 1.3 inner padding and advancing sequence numbers.\n\n**Raises** `TlsError.Error` (`BadRecordMac`, `RecordOverflow`, `UnexpectedMessage`, `DecodeError`).\n\n",
+     "page": "sig/TLS_RECORD.md#val-openrecord"
+    },
+    {
+     "kind": "val",
+     "name": "newDeframer",
+     "spec": "val newDeframer : {maxCiphertextLen : int} -> deframer",
+     "doc": "`newDeframer {maxCiphertextLen}` creates a bounded streaming TLS record deframer.\n\n",
+     "page": "sig/TLS_RECORD.md#val-newdeframer"
+    },
+    {
+     "kind": "val",
+     "name": "setMaxCiphertextLen",
+     "spec": "val setMaxCiphertextLen : deframer * int -> unit",
+     "doc": "`setMaxCiphertextLen (df, n)` updates the deframer's ciphertext overflow limit (e.g. tightening to `16640` once TLS 1.3 is negotiated).\n\n",
+     "page": "sig/TLS_RECORD.md#val-setmaxciphertextlen"
+    },
+    {
+     "kind": "val",
+     "name": "feedDeframer",
+     "spec": "val feedDeframer : deframer * Word8VectorSlice.slice -> unit",
+     "doc": "`feedDeframer (df, slice)` appends wire bytes into `df` without unbounded allocation.\n\n",
+     "page": "sig/TLS_RECORD.md#val-feeddeframer"
+    },
+    {
+     "kind": "val",
+     "name": "nextRecord",
+     "spec": "val nextRecord : deframer -> record option",
+     "doc": "`nextRecord df` extracts the next complete 5-byte-framed record if available, or `NONE` if more bytes are needed.\n\n**Raises** `TlsError.Error` (`RecordOverflow`, `UnexpectedMessage`, `ProtocolVersion`) on invalid record headers.\n\n",
+     "page": "sig/TLS_RECORD.md#val-nextrecord"
+    },
+    {
+     "kind": "val",
+     "name": "bufferedBytes",
+     "spec": "val bufferedBytes : deframer -> int",
+     "doc": "`bufferedBytes df` returns the number of unconsumed wire bytes currently buffered in `df`.\n\n",
+     "page": "sig/TLS_RECORD.md#val-bufferedbytes"
+    }
+   ]
+  },
+  "TLS_SESSION": {
+   "doc": "TLS 1.3 and TLS 1.2 session resumption caches, stateless AES-256-GCM\nrotating ticket key rings, and bounded 0-RTT anti-replay strike registers.\n\n**See also** `TLS_CONFIG`, `TLS_ENGINE`, `TLS`\n\n",
+   "page": "sig/TLS_SESSION.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "client_ticket",
+     "spec": "type client_ticket = {\n  version : TlsTypes.version,\n  cipherSuite : TlsTypes.cipher_suite,\n  ticket : Word8Vector.vector,\n  sessionId : Word8Vector.vector,\n  secret : Word8Vector.vector,\n  ageAdd : Word32.word,\n  lifetimeSecs : int,\n  issuedMonotonic : Time.time,\n  issuedWall : DateTime.instant,\n  maxEarlyData : int,\n  alpnProtocol : string option,\n  serverName : string option,\n  extendedMasterSecret : bool,\n  peerCertificates : X509.certificate list\n}",
+     "doc": "Client-side resumable session ticket (TLS 1.3 PSK or TLS 1.2 ticket/session ID).\n\n",
+     "page": "sig/TLS_SESSION.md#type-client_ticket"
+    },
+    {
+     "kind": "type",
+     "name": "ticket_state",
+     "spec": "type ticket_state = {\n  version : TlsTypes.version,\n  cipherSuite : TlsTypes.cipher_suite,\n  secret : Word8Vector.vector,\n  issuedEpochSecs : IntInf.int,\n  lifetimeSecs : int,\n  ageAdd : Word32.word,\n  maxEarlyData : int,\n  alpnProtocol : string option,\n  serverName : string option,\n  extendedMasterSecret : bool,\n  clientCertDer : Word8Vector.vector option\n}",
+     "doc": "Server-side decrypted session payload encoded inside stateless tickets or session cache entries.\n\n",
+     "page": "sig/TLS_SESSION.md#type-ticket_state"
+    },
+    {
+     "kind": "type",
+     "name": "client_cache",
+     "spec": "type client_cache = {\n  get : string -> client_ticket option,\n  put : string * client_ticket -> unit,\n  remove : string -> unit\n}",
+     "doc": "Pluggable client session cache (`get` consumes TLS 1.3 tickets single-use to reduce linkability).\n\n",
+     "page": "sig/TLS_SESSION.md#type-client_cache"
+    },
+    {
+     "kind": "type",
+     "name": "ticket_key_ring",
+     "spec": "type ticket_key_ring",
+     "doc": "Rotating AES-256-GCM key ring for stateless server session tickets (RFC 8446 / RFC 5077).\n\n",
+     "page": "sig/TLS_SESSION.md#type-ticket_key_ring"
+    },
+    {
+     "kind": "type",
+     "name": "anti_replay",
+     "spec": "type anti_replay",
+     "doc": "Bounded sliding-window anti-replay strike register for opt-in TLS 1.3 0-RTT early data.\n\n",
+     "page": "sig/TLS_SESSION.md#type-anti_replay"
+    },
+    {
+     "kind": "type",
+     "name": "server_session_cache",
+     "spec": "type server_session_cache",
+     "doc": "Bounded server-side in-memory cache for TLS 1.2 `session_id` resumption.\n\n",
+     "page": "sig/TLS_SESSION.md#type-server_session_cache"
+    },
+    {
+     "kind": "val",
+     "name": "inMemoryClientCache",
+     "spec": "val inMemoryClientCache : {maxEntries : int} -> client_cache",
+     "doc": "`inMemoryClientCache {maxEntries}` creates a bounded LRU client ticket cache consuming TLS 1.3 tickets once per `get`.\n\n",
+     "page": "sig/TLS_SESSION.md#val-inmemoryclientcache"
+    },
+    {
+     "kind": "val",
+     "name": "newTicketKeyRing",
+     "spec": "val newTicketKeyRing : CryptoRandom.source -> ticket_key_ring",
+     "doc": "`newTicketKeyRing rng` generates a fresh random 32-byte AES-256-GCM ticket sealing key ring.\n\n",
+     "page": "sig/TLS_SESSION.md#val-newticketkeyring"
+    },
+    {
+     "kind": "val",
+     "name": "fromTicketKeys",
+     "spec": "val fromTicketKeys : {current : Word8Vector.vector, previous : Word8Vector.vector list} -> ticket_key_ring",
+     "doc": "`fromTicketKeys {current, previous}` constructs a ticket key ring from explicit 32-byte AES-256 keys (e.g. shared across servers).\n\n**Raises** `TlsError.Error` (`InvalidConfig`) if any key is not 32 bytes.\n\n",
+     "page": "sig/TLS_SESSION.md#val-fromticketkeys"
+    },
+    {
+     "kind": "val",
+     "name": "rotateTicketKey",
+     "spec": "val rotateTicketKey : CryptoRandom.source * ticket_key_ring -> ticket_key_ring",
+     "doc": "`rotateTicketKey (rng, ring)` promotes a fresh random sealing key while keeping prior keys for decryption.\n\n",
+     "page": "sig/TLS_SESSION.md#val-rotateticketkey"
+    },
+    {
+     "kind": "val",
+     "name": "sealTicket",
+     "spec": "val sealTicket : CryptoRandom.source * ticket_key_ring * ticket_state -> Word8Vector.vector",
+     "doc": "`sealTicket (rng, ring, st)` encrypts and authenticates `st` into an opaque stateless wire ticket.\n\n",
+     "page": "sig/TLS_SESSION.md#val-sealticket"
+    },
+    {
+     "kind": "val",
+     "name": "openTicket",
+     "spec": "val openTicket : ticket_key_ring * Word8Vector.vector * IntInf.int -> ticket_state option",
+     "doc": "`openTicket (ring, raw, nowEpochSecs)` decrypts, authenticates, and checks wall-clock expiry of `raw`, returning `NONE` if invalid or expired.\n\n",
+     "page": "sig/TLS_SESSION.md#val-openticket"
+    },
+    {
+     "kind": "val",
+     "name": "newAntiReplay",
+     "spec": "val newAntiReplay : {windowSecs : int, maxEntries : int} -> anti_replay",
+     "doc": "`newAntiReplay {windowSecs, maxEntries}` creates a bounded sliding-window 0-RTT anti-replay filter.\n\n",
+     "page": "sig/TLS_SESSION.md#val-newantireplay"
+    },
+    {
+     "kind": "val",
+     "name": "checkAndRecordReplay",
+     "spec": "val checkAndRecordReplay : anti_replay * Word8Vector.vector * Time.time -> bool",
+     "doc": "`checkAndRecordReplay (ar, key, nowMonotonic)` returns `true` if `key` is fresh (recording it), or `false` if already seen within the window.\n\n",
+     "page": "sig/TLS_SESSION.md#val-checkandrecordreplay"
+    },
+    {
+     "kind": "val",
+     "name": "inMemoryServerSessionCache",
+     "spec": "val inMemoryServerSessionCache : {maxEntries : int, ttlSecs : int} -> server_session_cache",
+     "doc": "`inMemoryServerSessionCache {maxEntries, ttlSecs}` creates a bounded server-side TLS 1.2 session ID cache.\n\n",
+     "page": "sig/TLS_SESSION.md#val-inmemoryserversessioncache"
+    },
+    {
+     "kind": "val",
+     "name": "serverCachePut",
+     "spec": "val serverCachePut : server_session_cache * Word8Vector.vector * ticket_state -> unit",
+     "doc": "`serverCachePut (cache, sessionId, st)` stores `st` under `sessionId`.\n\n",
+     "page": "sig/TLS_SESSION.md#val-servercacheput"
+    },
+    {
+     "kind": "val",
+     "name": "serverCacheGet",
+     "spec": "val serverCacheGet : server_session_cache * Word8Vector.vector * IntInf.int -> ticket_state option",
+     "doc": "`serverCacheGet (cache, sessionId, nowEpochSecs)` looks up a non-expired session by `sessionId`.\n\n",
+     "page": "sig/TLS_SESSION.md#val-servercacheget"
+    },
+    {
+     "kind": "val",
+     "name": "serverCacheRemove",
+     "spec": "val serverCacheRemove : server_session_cache * Word8Vector.vector -> unit",
+     "doc": "`serverCacheRemove (cache, sessionId)` deletes any entry for `sessionId`.\n\n",
+     "page": "sig/TLS_SESSION.md#val-servercacheremove"
+    }
+   ]
+  },
+  "TLS_TYPES": {
+   "doc": "TLS protocol versions, cipher suites, named key-exchange groups, signature\nschemes, and established connection metadata for TLS 1.3 and TLS 1.2.\n\n**See also** `TLS_ERROR`, `TLS_CONFIG`, `TLS_ENGINE`, `TLS`\n\n",
+   "page": "sig/TLS_TYPES.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "version",
+     "spec": "datatype version = Tls12 | Tls13",
+     "doc": "Negotiated TLS protocol version (`TLS 1.2` or `TLS 1.3`).\n\n",
+     "page": "sig/TLS_TYPES.md#type-version"
+    },
+    {
+     "kind": "datatype",
+     "name": "cipher_suite",
+     "spec": "datatype cipher_suite =\n    Tls13Aes128GcmSha256\n  | Tls13Aes256GcmSha384\n  | Tls13ChaCha20Poly1305Sha256\n  | Tls13Aes128CcmSha256\n  | Tls13Aes128Ccm8Sha256\n  | Tls12EcdheEcdsaAes128GcmSha256\n  | Tls12EcdheRsaAes128GcmSha256\n  | Tls12EcdheEcdsaAes256GcmSha384\n  | Tls12EcdheRsaAes256GcmSha384\n  | Tls12EcdheEcdsaChaCha20Poly1305Sha256\n  | Tls12EcdheRsaChaCha20Poly1305Sha256",
+     "doc": "Supported TLS 1.3 (RFC 8446) and TLS 1.2 PFS+AEAD (RFC 5289/7905/9113) cipher suites.\n\n",
+     "page": "sig/TLS_TYPES.md#type-cipher_suite"
+    },
+    {
+     "kind": "datatype",
+     "name": "named_group",
+     "spec": "datatype named_group =\n    X25519\n  | Secp256r1\n  | Secp384r1\n  | Secp521r1\n  | X448\n  | Ffdhe2048\n  | Ffdhe3072\n  | Ffdhe4096",
+     "doc": "Supported RFC 8446 / RFC 7919 key-exchange `NamedGroup` values.\n\n",
+     "page": "sig/TLS_TYPES.md#type-named_group"
+    },
+    {
+     "kind": "type",
+     "name": "sig_scheme",
+     "spec": "type sig_scheme = PkiAlg.tls_sig_scheme",
+     "doc": "TLS 1.3 and TLS 1.2 `SignatureScheme` (reusing `PkiAlg.tls_sig_scheme`).\n\n",
+     "page": "sig/TLS_TYPES.md#type-sig_scheme"
+    },
+    {
+     "kind": "datatype",
+     "name": "auth_type",
+     "spec": "datatype auth_type = AuthAny | AuthEcdsa | AuthRsa",
+     "doc": "TLS 1.2 server authentication key type bound to a cipher suite.\n\n",
+     "page": "sig/TLS_TYPES.md#type-auth_type"
+    },
+    {
+     "kind": "type",
+     "name": "connection_info",
+     "spec": "type connection_info = {\n  version : version,\n  cipherSuite : cipher_suite,\n  namedGroup : named_group option,\n  alpnProtocol : string option,\n  serverName : string option,\n  peerCertificates : X509.certificate list,\n  verifiedChain : X509.certificate list,\n  ocspResponse : Word8Vector.vector option,\n  ocspStatus : X509Ocsp.cert_status option,\n  sctList : Word8Vector.vector option,\n  validScts : int,\n  resumed : bool,\n  earlyDataAccepted : bool,\n  extendedMasterSecret : bool,\n  keyUpdates : int\n}",
+     "doc": "Negotiated parameters and verified peer identity for an established TLS session.\n\n",
+     "page": "sig/TLS_TYPES.md#type-connection_info"
+    },
+    {
+     "kind": "val",
+     "name": "defaultTls13Suites",
+     "spec": "val defaultTls13Suites : cipher_suite list",
+     "doc": "Default ordered TLS 1.3 cipher suites (`AES_128_GCM_SHA256`, `AES_256_GCM_SHA384`, `CHACHA20_POLY1305_SHA256`).\n\n",
+     "page": "sig/TLS_TYPES.md#val-defaulttls13suites"
+    },
+    {
+     "kind": "val",
+     "name": "defaultTls12Suites",
+     "spec": "val defaultTls12Suites : cipher_suite list",
+     "doc": "Default ordered TLS 1.2 PFS+AEAD cipher suites (all 6 HTTP/2-safe ECDHE-AEAD suites).\n\n",
+     "page": "sig/TLS_TYPES.md#val-defaulttls12suites"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSuites",
+     "spec": "val defaultSuites : cipher_suite list",
+     "doc": "Default combined ordered cipher suites (`defaultTls13Suites @ defaultTls12Suites`).\n\n",
+     "page": "sig/TLS_TYPES.md#val-defaultsuites"
+    },
+    {
+     "kind": "val",
+     "name": "defaultGroups",
+     "spec": "val defaultGroups : named_group list",
+     "doc": "Default ordered key-exchange groups (`X25519`, `Secp256r1`, `Secp384r1`, `Secp521r1`, `X448`).\n\n",
+     "page": "sig/TLS_TYPES.md#val-defaultgroups"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSigSchemes",
+     "spec": "val defaultSigSchemes : sig_scheme list",
+     "doc": "Default ordered signature schemes (modern EdDSA, ECDSA, RSA-PSS, plus RSA-PKCS1v15 for TLS 1.2 / certs).\n\n",
+     "page": "sig/TLS_TYPES.md#val-defaultsigschemes"
+    },
+    {
+     "kind": "val",
+     "name": "versionCode",
+     "spec": "val versionCode : version -> Word16.word",
+     "doc": "`versionCode v` returns the 16-bit wire version (`0x0303` for TLS 1.2, `0x0304` for TLS 1.3).\n\n**Example** `TlsTypes.versionCode TlsTypes.Tls13 = 0wx0304`\n\n",
+     "page": "sig/TLS_TYPES.md#val-versioncode"
+    },
+    {
+     "kind": "val",
+     "name": "versionFromCode",
+     "spec": "val versionFromCode : Word16.word -> version option",
+     "doc": "`versionFromCode w` decodes a 16-bit wire version code.\n\n",
+     "page": "sig/TLS_TYPES.md#val-versionfromcode"
+    },
+    {
+     "kind": "val",
+     "name": "versionToString",
+     "spec": "val versionToString : version -> string",
+     "doc": "`versionToString v` returns `\"TLS 1.2\"` or `\"TLS 1.3\"`.\n\n",
+     "page": "sig/TLS_TYPES.md#val-versiontostring"
+    },
+    {
+     "kind": "val",
+     "name": "versionOrder",
+     "spec": "val versionOrder : version * version -> order",
+     "doc": "`versionOrder (a, b)` orders `Tls12 < Tls13`.\n\n",
+     "page": "sig/TLS_TYPES.md#val-versionorder"
+    },
+    {
+     "kind": "val",
+     "name": "suiteCode",
+     "spec": "val suiteCode : cipher_suite -> Word16.word",
+     "doc": "`suiteCode s` returns the 16-bit IANA cipher suite code (e.g. `0x1301`).\n\n**Example** `TlsTypes.suiteCode TlsTypes.Tls13Aes128GcmSha256 = 0wx1301`\n\n",
+     "page": "sig/TLS_TYPES.md#val-suitecode"
+    },
+    {
+     "kind": "val",
+     "name": "suiteFromCode",
+     "spec": "val suiteFromCode : Word16.word -> cipher_suite option",
+     "doc": "`suiteFromCode w` decodes a 16-bit IANA cipher suite code if supported.\n\n",
+     "page": "sig/TLS_TYPES.md#val-suitefromcode"
+    },
+    {
+     "kind": "val",
+     "name": "suiteVersion",
+     "spec": "val suiteVersion : cipher_suite -> version",
+     "doc": "`suiteVersion s` returns `Tls13` for TLS 1.3 suites and `Tls12` for TLS 1.2 suites.\n\n",
+     "page": "sig/TLS_TYPES.md#val-suiteversion"
+    },
+    {
+     "kind": "val",
+     "name": "suiteHash",
+     "spec": "val suiteHash : cipher_suite -> Kdf.kdf_hash",
+     "doc": "`suiteHash s` returns the transcript/PRF/HKDF digest algorithm for `s` (`KdfSha256` or `KdfSha384`).\n\n",
+     "page": "sig/TLS_TYPES.md#val-suitehash"
+    },
+    {
+     "kind": "val",
+     "name": "suiteHashLen",
+     "spec": "val suiteHashLen : cipher_suite -> int",
+     "doc": "`suiteHashLen s` returns the digest length in bytes (`32` or `48`).\n\n",
+     "page": "sig/TLS_TYPES.md#val-suitehashlen"
+    },
+    {
+     "kind": "val",
+     "name": "suiteAead",
+     "spec": "val suiteAead : cipher_suite -> CryptoAead.alg",
+     "doc": "`suiteAead s` returns the `CryptoAead.alg` used by `s`.\n\n",
+     "page": "sig/TLS_TYPES.md#val-suiteaead"
+    },
+    {
+     "kind": "val",
+     "name": "suiteAuth",
+     "spec": "val suiteAuth : cipher_suite -> auth_type",
+     "doc": "`suiteAuth s` returns `AuthAny` for TLS 1.3 suites, or `AuthEcdsa`/`AuthRsa` for TLS 1.2 suites.\n\n",
+     "page": "sig/TLS_TYPES.md#val-suiteauth"
+    },
+    {
+     "kind": "val",
+     "name": "suiteToString",
+     "spec": "val suiteToString : cipher_suite -> string",
+     "doc": "`suiteToString s` returns the standard IANA cipher suite name (e.g. `\"TLS_AES_128_GCM_SHA256\"`).\n\n",
+     "page": "sig/TLS_TYPES.md#val-suitetostring"
+    },
+    {
+     "kind": "val",
+     "name": "groupCode",
+     "spec": "val groupCode : named_group -> Word16.word",
+     "doc": "`groupCode g` returns the 16-bit IANA `NamedGroup` wire code (e.g. `0x001D` for `X25519`).\n\n**Example** `TlsTypes.groupCode TlsTypes.X25519 = 0wx001D`\n\n",
+     "page": "sig/TLS_TYPES.md#val-groupcode"
+    },
+    {
+     "kind": "val",
+     "name": "groupFromCode",
+     "spec": "val groupFromCode : Word16.word -> named_group option",
+     "doc": "`groupFromCode w` decodes a 16-bit `NamedGroup` wire code if supported.\n\n",
+     "page": "sig/TLS_TYPES.md#val-groupfromcode"
+    },
+    {
+     "kind": "val",
+     "name": "groupToString",
+     "spec": "val groupToString : named_group -> string",
+     "doc": "`groupToString g` returns the standard IANA name for `g` (e.g. `\"x25519\"`).\n\n",
+     "page": "sig/TLS_TYPES.md#val-grouptostring"
+    },
+    {
+     "kind": "val",
+     "name": "isFfdheGroup",
+     "spec": "val isFfdheGroup : named_group -> bool",
+     "doc": "`isFfdheGroup g` is `true` iff `g` is an RFC 7919 finite-field Diffie-Hellman group.\n\n",
+     "page": "sig/TLS_TYPES.md#val-isffdhegroup"
+    },
+    {
+     "kind": "val",
+     "name": "connectionInfoToPretty",
+     "spec": "val connectionInfoToPretty : connection_info -> unit Pretty.doc",
+     "doc": "`connectionInfoToPretty info` renders a human-readable `lib/pretty` summary of `info`.\n\n",
+     "page": "sig/TLS_TYPES.md#val-connectioninfotopretty"
+    }
+   ]
+  },
+  "TLS_WIRE": {
+   "doc": "Strict binary wire codecs for TLS 1.3 (RFC 8446) and TLS 1.2 (RFC 5246)\nrecords, handshake messages, and all 21 supported extensions.\n\n**See also** `TLS_RECORD`, `TLS_KEY_SCHEDULE`, `TLS_ENGINE`\n\n",
+   "page": "sig/TLS_WIRE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "content_type",
+     "spec": "datatype content_type =\n    CtChangeCipherSpec\n  | CtAlert\n  | CtHandshake\n  | CtApplicationData",
+     "doc": "TLS record content type byte (`20..23`).\n\n",
+     "page": "sig/TLS_WIRE.md#type-content_type"
+    },
+    {
+     "kind": "type",
+     "name": "raw_ext",
+     "spec": "type raw_ext = {\n  extType : Word16.word,\n  data : Word8Vector.vector\n}",
+     "doc": "Raw `(typeCode, payload)` TLS extension entry.\n\n",
+     "page": "sig/TLS_WIRE.md#type-raw_ext"
+    },
+    {
+     "kind": "type",
+     "name": "key_share_entry",
+     "spec": "type key_share_entry = {\n  group : Word16.word,\n  keyExchange : Word8Vector.vector\n}",
+     "doc": "Single `KeyShareEntry` (`group`, `keyExchange`).\n\n",
+     "page": "sig/TLS_WIRE.md#type-key_share_entry"
+    },
+    {
+     "kind": "type",
+     "name": "psk_identity",
+     "spec": "type psk_identity = {\n  identity : Word8Vector.vector,\n  obfuscatedTicketAge : Word32.word\n}",
+     "doc": "Single `PskIdentity` (`identity`, `obfuscatedTicketAge`).\n\n",
+     "page": "sig/TLS_WIRE.md#type-psk_identity"
+    },
+    {
+     "kind": "type",
+     "name": "client_hello",
+     "spec": "type client_hello = {\n  legacyVersion : Word16.word,\n  random : Word8Vector.vector,\n  legacySessionId : Word8Vector.vector,\n  cipherSuites : Word16.word list,\n  compressionMethods : Word8.word list,\n  extensions : raw_ext list,\n  pskBindersBytes : int option\n}",
+     "doc": "Parsed TLS `ClientHello` body.\n\n",
+     "page": "sig/TLS_WIRE.md#type-client_hello"
+    },
+    {
+     "kind": "type",
+     "name": "server_hello",
+     "spec": "type server_hello = {\n  legacyVersion : Word16.word,\n  random : Word8Vector.vector,\n  legacySessionIdEcho : Word8Vector.vector,\n  cipherSuite : Word16.word,\n  compressionMethod : Word8.word,\n  extensions : raw_ext list\n}",
+     "doc": "Parsed TLS `ServerHello` / `HelloRetryRequest` body.\n\n",
+     "page": "sig/TLS_WIRE.md#type-server_hello"
+    },
+    {
+     "kind": "type",
+     "name": "cert_entry13",
+     "spec": "type cert_entry13 = {\n  certDer : Word8Vector.vector,\n  extensions : raw_ext list\n}",
+     "doc": "Single TLS 1.3 `CertificateEntry` (`certDer`, per-entry `extensions`).\n\n",
+     "page": "sig/TLS_WIRE.md#type-cert_entry13"
+    },
+    {
+     "kind": "type",
+     "name": "new_session_ticket13",
+     "spec": "type new_session_ticket13 = {\n  lifetimeSecs : Word32.word,\n  ageAdd : Word32.word,\n  nonce : Word8Vector.vector,\n  ticket : Word8Vector.vector,\n  extensions : raw_ext list\n}",
+     "doc": "Parsed TLS 1.3 `NewSessionTicket` body.\n\n",
+     "page": "sig/TLS_WIRE.md#type-new_session_ticket13"
+    },
+    {
+     "kind": "type",
+     "name": "new_session_ticket12",
+     "spec": "type new_session_ticket12 = {\n  lifetimeHint : Word32.word,\n  ticket : Word8Vector.vector\n}",
+     "doc": "Parsed TLS 1.2 RFC 5077 `NewSessionTicket` body.\n\n",
+     "page": "sig/TLS_WIRE.md#type-new_session_ticket12"
+    },
+    {
+     "kind": "type",
+     "name": "server_key_exchange_ecdhe",
+     "spec": "type server_key_exchange_ecdhe = {\n  namedCurve : Word16.word,\n  publicPoint : Word8Vector.vector,\n  paramsBytes : Word8Vector.vector,\n  sigScheme : Word16.word,\n  sigBytes : Word8Vector.vector\n}",
+     "doc": "Parsed TLS 1.2 ECDHE `ServerKeyExchange` body.\n\n",
+     "page": "sig/TLS_WIRE.md#type-server_key_exchange_ecdhe"
+    },
+    {
+     "kind": "type",
+     "name": "cert_request12",
+     "spec": "type cert_request12 = {\n  certTypes : Word8.word list,\n  sigSchemes : Word16.word list,\n  authorities : Word8Vector.vector list\n}",
+     "doc": "Parsed TLS 1.2 `CertificateRequest` body.\n\n",
+     "page": "sig/TLS_WIRE.md#type-cert_request12"
+    },
+    {
+     "kind": "type",
+     "name": "cert_request13",
+     "spec": "type cert_request13 = {\n  context : Word8Vector.vector,\n  extensions : raw_ext list\n}",
+     "doc": "Parsed TLS 1.3 `CertificateRequest` body.\n\n",
+     "page": "sig/TLS_WIRE.md#type-cert_request13"
+    },
+    {
+     "kind": "val",
+     "name": "hrrMagic",
+     "spec": "val hrrMagic : Word8Vector.vector",
+     "doc": "32-byte RFC 8446 section 4.1.3 `HelloRetryRequest` sentinel random.\n\n",
+     "page": "sig/TLS_WIRE.md#val-hrrmagic"
+    },
+    {
+     "kind": "val",
+     "name": "downgrade12Sentinel",
+     "spec": "val downgrade12Sentinel : Word8Vector.vector",
+     "doc": "8-byte RFC 8446 section 4.1.3 TLS 1.2 downgrade sentinel (`DOWNGRD\\x01`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-downgrade12sentinel"
+    },
+    {
+     "kind": "val",
+     "name": "downgrade11Sentinel",
+     "spec": "val downgrade11Sentinel : Word8Vector.vector",
+     "doc": "8-byte RFC 8446 section 4.1.3 TLS 1.1-or-lower downgrade sentinel (`DOWNGRD\\x00`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-downgrade11sentinel"
+    },
+    {
+     "kind": "val",
+     "name": "emptyRenegInfoScsv",
+     "spec": "val emptyRenegInfoScsv : Word16.word",
+     "doc": "`TLS_EMPTY_RENEGOTIATION_INFO_SCSV` (`0x00FF`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-emptyreneginfoscsv"
+    },
+    {
+     "kind": "val",
+     "name": "fallbackScsv",
+     "spec": "val fallbackScsv : Word16.word",
+     "doc": "`TLS_FALLBACK_SCSV` (`0x5600`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-fallbackscsv"
+    },
+    {
+     "kind": "val",
+     "name": "extServerName",
+     "spec": "val extServerName : Word16.word",
+     "doc": "IANA extension code `0` (`server_name`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extservername"
+    },
+    {
+     "kind": "val",
+     "name": "extStatusRequest",
+     "spec": "val extStatusRequest : Word16.word",
+     "doc": "IANA extension code `5` (`status_request`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extstatusrequest"
+    },
+    {
+     "kind": "val",
+     "name": "extSupportedGroups",
+     "spec": "val extSupportedGroups : Word16.word",
+     "doc": "IANA extension code `10` (`supported_groups`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extsupportedgroups"
+    },
+    {
+     "kind": "val",
+     "name": "extEcPointFormats",
+     "spec": "val extEcPointFormats : Word16.word",
+     "doc": "IANA extension code `11` (`ec_point_formats`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extecpointformats"
+    },
+    {
+     "kind": "val",
+     "name": "extSignatureAlgorithms",
+     "spec": "val extSignatureAlgorithms : Word16.word",
+     "doc": "IANA extension code `13` (`signature_algorithms`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extsignaturealgorithms"
+    },
+    {
+     "kind": "val",
+     "name": "extAlpn",
+     "spec": "val extAlpn : Word16.word",
+     "doc": "IANA extension code `16` (`application_layer_protocol_negotiation`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extalpn"
+    },
+    {
+     "kind": "val",
+     "name": "extSct",
+     "spec": "val extSct : Word16.word",
+     "doc": "IANA extension code `18` (`signed_certificate_timestamp`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extsct"
+    },
+    {
+     "kind": "val",
+     "name": "extExtendedMasterSecret",
+     "spec": "val extExtendedMasterSecret : Word16.word",
+     "doc": "IANA extension code `23` (`extended_master_secret`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extextendedmastersecret"
+    },
+    {
+     "kind": "val",
+     "name": "extRecordSizeLimit",
+     "spec": "val extRecordSizeLimit : Word16.word",
+     "doc": "IANA extension code `28` (`record_size_limit`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extrecordsizelimit"
+    },
+    {
+     "kind": "val",
+     "name": "extSessionTicket",
+     "spec": "val extSessionTicket : Word16.word",
+     "doc": "IANA extension code `35` (`session_ticket`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extsessionticket"
+    },
+    {
+     "kind": "val",
+     "name": "extPreSharedKey",
+     "spec": "val extPreSharedKey : Word16.word",
+     "doc": "IANA extension code `41` (`pre_shared_key`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extpresharedkey"
+    },
+    {
+     "kind": "val",
+     "name": "extEarlyData",
+     "spec": "val extEarlyData : Word16.word",
+     "doc": "IANA extension code `42` (`early_data`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extearlydata"
+    },
+    {
+     "kind": "val",
+     "name": "extSupportedVersions",
+     "spec": "val extSupportedVersions : Word16.word",
+     "doc": "IANA extension code `43` (`supported_versions`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extsupportedversions"
+    },
+    {
+     "kind": "val",
+     "name": "extCookie",
+     "spec": "val extCookie : Word16.word",
+     "doc": "IANA extension code `44` (`cookie`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extcookie"
+    },
+    {
+     "kind": "val",
+     "name": "extPskKeyExchangeModes",
+     "spec": "val extPskKeyExchangeModes : Word16.word",
+     "doc": "IANA extension code `45` (`psk_key_exchange_modes`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extpskkeyexchangemodes"
+    },
+    {
+     "kind": "val",
+     "name": "extCertificateAuthorities",
+     "spec": "val extCertificateAuthorities : Word16.word",
+     "doc": "IANA extension code `47` (`certificate_authorities`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extcertificateauthorities"
+    },
+    {
+     "kind": "val",
+     "name": "extPostHandshakeAuth",
+     "spec": "val extPostHandshakeAuth : Word16.word",
+     "doc": "IANA extension code `49` (`post_handshake_auth`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extposthandshakeauth"
+    },
+    {
+     "kind": "val",
+     "name": "extSignatureAlgorithmsCert",
+     "spec": "val extSignatureAlgorithmsCert : Word16.word",
+     "doc": "IANA extension code `50` (`signature_algorithms_cert`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extsignaturealgorithmscert"
+    },
+    {
+     "kind": "val",
+     "name": "extKeyShare",
+     "spec": "val extKeyShare : Word16.word",
+     "doc": "IANA extension code `51` (`key_share`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extkeyshare"
+    },
+    {
+     "kind": "val",
+     "name": "extQuicTransportParams",
+     "spec": "val extQuicTransportParams : Word16.word",
+     "doc": "IANA extension code `57` (`quic_transport_parameters`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extquictransportparams"
+    },
+    {
+     "kind": "val",
+     "name": "extRenegotiationInfo",
+     "spec": "val extRenegotiationInfo : Word16.word",
+     "doc": "IANA extension code `0xFF01` (`renegotiation_info`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-extrenegotiationinfo"
+    },
+    {
+     "kind": "val",
+     "name": "hsClientHello",
+     "spec": "val hsClientHello : Word8.word",
+     "doc": "Handshake message type `1` (`client_hello`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-hsclienthello"
+    },
+    {
+     "kind": "val",
+     "name": "hsServerHello",
+     "spec": "val hsServerHello : Word8.word",
+     "doc": "Handshake message type `2` (`server_hello`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-hsserverhello"
+    },
+    {
+     "kind": "val",
+     "name": "hsNewSessionTicket",
+     "spec": "val hsNewSessionTicket : Word8.word",
+     "doc": "Handshake message type `4` (`new_session_ticket`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-hsnewsessionticket"
+    },
+    {
+     "kind": "val",
+     "name": "hsEndOfEarlyData",
+     "spec": "val hsEndOfEarlyData : Word8.word",
+     "doc": "Handshake message type `5` (`end_of_early_data`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-hsendofearlydata"
+    },
+    {
+     "kind": "val",
+     "name": "hsEncryptedExtensions",
+     "spec": "val hsEncryptedExtensions : Word8.word",
+     "doc": "Handshake message type `8` (`encrypted_extensions`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-hsencryptedextensions"
+    },
+    {
+     "kind": "val",
+     "name": "hsCertificate",
+     "spec": "val hsCertificate : Word8.word",
+     "doc": "Handshake message type `11` (`certificate`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-hscertificate"
+    },
+    {
+     "kind": "val",
+     "name": "hsServerKeyExchange",
+     "spec": "val hsServerKeyExchange : Word8.word",
+     "doc": "Handshake message type `12` (`server_key_exchange`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-hsserverkeyexchange"
+    },
+    {
+     "kind": "val",
+     "name": "hsCertificateRequest",
+     "spec": "val hsCertificateRequest : Word8.word",
+     "doc": "Handshake message type `13` (`certificate_request`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-hscertificaterequest"
+    },
+    {
+     "kind": "val",
+     "name": "hsServerHelloDone",
+     "spec": "val hsServerHelloDone : Word8.word",
+     "doc": "Handshake message type `14` (`server_hello_done`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-hsserverhellodone"
+    },
+    {
+     "kind": "val",
+     "name": "hsCertificateVerify",
+     "spec": "val hsCertificateVerify : Word8.word",
+     "doc": "Handshake message type `15` (`certificate_verify`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-hscertificateverify"
+    },
+    {
+     "kind": "val",
+     "name": "hsClientKeyExchange",
+     "spec": "val hsClientKeyExchange : Word8.word",
+     "doc": "Handshake message type `16` (`client_key_exchange`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-hsclientkeyexchange"
+    },
+    {
+     "kind": "val",
+     "name": "hsFinished",
+     "spec": "val hsFinished : Word8.word",
+     "doc": "Handshake message type `20` (`finished`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-hsfinished"
+    },
+    {
+     "kind": "val",
+     "name": "hsCertificateStatus",
+     "spec": "val hsCertificateStatus : Word8.word",
+     "doc": "Handshake message type `22` (`certificate_status`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-hscertificatestatus"
+    },
+    {
+     "kind": "val",
+     "name": "hsKeyUpdate",
+     "spec": "val hsKeyUpdate : Word8.word",
+     "doc": "Handshake message type `24` (`key_update`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-hskeyupdate"
+    },
+    {
+     "kind": "val",
+     "name": "contentTypeToByte",
+     "spec": "val contentTypeToByte : content_type -> Word8.word",
+     "doc": "`contentTypeToByte ct` encodes `ct` to its wire byte (`20..23`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-contenttypetobyte"
+    },
+    {
+     "kind": "val",
+     "name": "contentTypeFromByte",
+     "spec": "val contentTypeFromByte : Word8.word -> content_type option",
+     "doc": "`contentTypeFromByte b` decodes a wire record content type byte.\n\n",
+     "page": "sig/TLS_WIRE.md#val-contenttypefrombyte"
+    },
+    {
+     "kind": "val",
+     "name": "encodeAlert",
+     "spec": "val encodeAlert : TlsError.alert_level * TlsError.alert_description -> Word8Vector.vector",
+     "doc": "`encodeAlert (level, desc)` encodes a 2-byte TLS Alert record payload.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodealert"
+    },
+    {
+     "kind": "val",
+     "name": "decodeAlert",
+     "spec": "val decodeAlert : Word8Vector.vector -> (TlsError.alert_level * TlsError.alert_description) option",
+     "doc": "`decodeAlert payload` decodes a 2-byte TLS Alert record payload.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodealert"
+    },
+    {
+     "kind": "val",
+     "name": "frameHandshake",
+     "spec": "val frameHandshake : Word8.word * Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`frameHandshake (msgType, body)` wraps `body` with the 4-byte TLS handshake header (`type(1) || len(3)`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-framehandshake"
+    },
+    {
+     "kind": "val",
+     "name": "findExt",
+     "spec": "val findExt : raw_ext list * Word16.word -> Word8Vector.vector option",
+     "doc": "`findExt (exts, code)` returns the first extension matching `code`.\n\n",
+     "page": "sig/TLS_WIRE.md#val-findext"
+    },
+    {
+     "kind": "val",
+     "name": "checkNoDuplicateExts",
+     "spec": "val checkNoDuplicateExts : raw_ext list -> unit",
+     "doc": "`checkNoDuplicateExts exts` raises `LocalAlert IllegalParameter` if any extension type appears twice.\n\n",
+     "page": "sig/TLS_WIRE.md#val-checknoduplicateexts"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSniClient",
+     "spec": "val encodeSniClient : string -> Word8Vector.vector",
+     "doc": "`encodeSniClient host` encodes an RFC 6066 `server_name` client extension payload.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodesniclient"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSniClient",
+     "spec": "val decodeSniClient : Word8Vector.vector -> string option",
+     "doc": "`decodeSniClient data` decodes the host\\_name from a client `server_name` extension.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodesniclient"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSupportedVersionsClient",
+     "spec": "val encodeSupportedVersionsClient : Word16.word list -> Word8Vector.vector",
+     "doc": "`encodeSupportedVersionsClient vs` encodes `supported_versions` for `ClientHello`.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodesupportedversionsclient"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSupportedVersionsClient",
+     "spec": "val decodeSupportedVersionsClient : Word8Vector.vector -> Word16.word list",
+     "doc": "`decodeSupportedVersionsClient data` decodes `ClientHello` `supported_versions`.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodesupportedversionsclient"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSupportedVersionsServer",
+     "spec": "val encodeSupportedVersionsServer : Word16.word -> Word8Vector.vector",
+     "doc": "`encodeSupportedVersionsServer v` encodes the 2-byte `ServerHello` `supported_versions`.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodesupportedversionsserver"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSupportedVersionsServer",
+     "spec": "val decodeSupportedVersionsServer : Word8Vector.vector -> Word16.word",
+     "doc": "`decodeSupportedVersionsServer data` decodes the 2-byte `ServerHello` `supported_versions`.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodesupportedversionsserver"
+    },
+    {
+     "kind": "val",
+     "name": "encodeU16List",
+     "spec": "val encodeU16List : Word16.word list -> Word8Vector.vector",
+     "doc": "`encodeU16List xs` encodes a 2-byte length-prefixed list of 16-bit codes (`supported_groups`, `signature_algorithms`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodeu16list"
+    },
+    {
+     "kind": "val",
+     "name": "decodeU16List",
+     "spec": "val decodeU16List : Word8Vector.vector -> Word16.word list",
+     "doc": "`decodeU16List data` decodes a 2-byte length-prefixed list of 16-bit codes.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodeu16list"
+    },
+    {
+     "kind": "val",
+     "name": "encodeAlpn",
+     "spec": "val encodeAlpn : string list -> Word8Vector.vector",
+     "doc": "`encodeAlpn protos` encodes an RFC 7306 ALPN protocol list extension payload.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodealpn"
+    },
+    {
+     "kind": "val",
+     "name": "decodeAlpn",
+     "spec": "val decodeAlpn : Word8Vector.vector -> string list",
+     "doc": "`decodeAlpn data` decodes an RFC 7306 ALPN protocol list (rejecting empty protocol names).\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodealpn"
+    },
+    {
+     "kind": "val",
+     "name": "encodeKeyShareClient",
+     "spec": "val encodeKeyShareClient : key_share_entry list -> Word8Vector.vector",
+     "doc": "`encodeKeyShareClient entries` encodes a `ClientHello` `key_share` extension payload.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodekeyshareclient"
+    },
+    {
+     "kind": "val",
+     "name": "decodeKeyShareClient",
+     "spec": "val decodeKeyShareClient : Word8Vector.vector -> key_share_entry list",
+     "doc": "`decodeKeyShareClient data` decodes a `ClientHello` `key_share` extension payload.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodekeyshareclient"
+    },
+    {
+     "kind": "val",
+     "name": "encodeKeyShareServer",
+     "spec": "val encodeKeyShareServer : key_share_entry -> Word8Vector.vector",
+     "doc": "`encodeKeyShareServer entry` encodes a `ServerHello` `key_share` entry.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodekeyshareserver"
+    },
+    {
+     "kind": "val",
+     "name": "decodeKeyShareServer",
+     "spec": "val decodeKeyShareServer : Word8Vector.vector -> key_share_entry",
+     "doc": "`decodeKeyShareServer data` decodes a `ServerHello` `key_share` entry.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodekeyshareserver"
+    },
+    {
+     "kind": "val",
+     "name": "encodeKeyShareHrr",
+     "spec": "val encodeKeyShareHrr : Word16.word -> Word8Vector.vector",
+     "doc": "`encodeKeyShareHrr group` encodes a 2-byte `HelloRetryRequest` `key_share` group.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodekeysharehrr"
+    },
+    {
+     "kind": "val",
+     "name": "decodeKeyShareHrr",
+     "spec": "val decodeKeyShareHrr : Word8Vector.vector -> Word16.word",
+     "doc": "`decodeKeyShareHrr data` decodes a 2-byte `HelloRetryRequest` `key_share` group.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodekeysharehrr"
+    },
+    {
+     "kind": "val",
+     "name": "encodePskModes",
+     "spec": "val encodePskModes : Word8.word list -> Word8Vector.vector",
+     "doc": "`encodePskModes modes` encodes `psk_key_exchange_modes` (`[0w1]` for `psk_dhe_ke`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodepskmodes"
+    },
+    {
+     "kind": "val",
+     "name": "decodePskModes",
+     "spec": "val decodePskModes : Word8Vector.vector -> Word8.word list",
+     "doc": "`decodePskModes data` decodes `psk_key_exchange_modes`.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodepskmodes"
+    },
+    {
+     "kind": "val",
+     "name": "encodePskClient",
+     "spec": "val encodePskClient : {identities : psk_identity list, binders : Word8Vector.vector list} -> Word8Vector.vector",
+     "doc": "`encodePskClient {identities, binders}` encodes a `ClientHello` `pre_shared_key` extension payload.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodepskclient"
+    },
+    {
+     "kind": "val",
+     "name": "decodePskClient",
+     "spec": "val decodePskClient : Word8Vector.vector -> {identities : psk_identity list, binders : Word8Vector.vector list, bindersTotalBytes : int}",
+     "doc": "`decodePskClient data` decodes a `ClientHello` `pre_shared_key` extension payload and returns its binder section byte width.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodepskclient"
+    },
+    {
+     "kind": "val",
+     "name": "encodePskServer",
+     "spec": "val encodePskServer : int -> Word8Vector.vector",
+     "doc": "`encodePskServer idx` encodes a 2-byte `ServerHello` `pre_shared_key` selected identity index.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodepskserver"
+    },
+    {
+     "kind": "val",
+     "name": "decodePskServer",
+     "spec": "val decodePskServer : Word8Vector.vector -> int",
+     "doc": "`decodePskServer data` decodes a 2-byte `ServerHello` `pre_shared_key` selected identity index.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodepskserver"
+    },
+    {
+     "kind": "val",
+     "name": "encodeStatusRequestClient",
+     "spec": "val encodeStatusRequestClient : unit -> Word8Vector.vector",
+     "doc": "`encodeStatusRequestClient ()` encodes an RFC 6066 empty OCSP `status_request` extension payload.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodestatusrequestclient"
+    },
+    {
+     "kind": "val",
+     "name": "encodeStatusRequestOcsp",
+     "spec": "val encodeStatusRequestOcsp : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`encodeStatusRequestOcsp der` encodes an RFC 6066 / RFC 8446 `CertificateStatus` OCSP extension payload.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodestatusrequestocsp"
+    },
+    {
+     "kind": "val",
+     "name": "decodeStatusRequestOcsp",
+     "spec": "val decodeStatusRequestOcsp : Word8Vector.vector -> Word8Vector.vector option",
+     "doc": "`decodeStatusRequestOcsp data` decodes an OCSP response from a `status_request` extension payload.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodestatusrequestocsp"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCookie",
+     "spec": "val encodeCookie : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`encodeCookie bytes` encodes an RFC 8446 `cookie` extension payload.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodecookie"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCookie",
+     "spec": "val decodeCookie : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decodeCookie data` decodes an RFC 8446 `cookie` extension payload.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodecookie"
+    },
+    {
+     "kind": "val",
+     "name": "encodeRecordSizeLimit",
+     "spec": "val encodeRecordSizeLimit : int -> Word8Vector.vector",
+     "doc": "`encodeRecordSizeLimit lim` encodes a 2-byte RFC 8449 `record_size_limit` payload.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encoderecordsizelimit"
+    },
+    {
+     "kind": "val",
+     "name": "decodeRecordSizeLimit",
+     "spec": "val decodeRecordSizeLimit : Word8Vector.vector -> int",
+     "doc": "`decodeRecordSizeLimit data` decodes a 2-byte RFC 8449 `record_size_limit` payload.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decoderecordsizelimit"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCertAuthorities",
+     "spec": "val encodeCertAuthorities : Word8Vector.vector list -> Word8Vector.vector",
+     "doc": "`encodeCertAuthorities derNames` encodes an RFC 8446 `certificate_authorities` extension payload.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodecertauthorities"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCertAuthorities",
+     "spec": "val decodeCertAuthorities : Word8Vector.vector -> Word8Vector.vector list",
+     "doc": "`decodeCertAuthorities data` decodes DER Distinguished Names from `certificate_authorities`.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodecertauthorities"
+    },
+    {
+     "kind": "val",
+     "name": "encodeEarlyDataNst",
+     "spec": "val encodeEarlyDataNst : int -> Word8Vector.vector",
+     "doc": "`encodeEarlyDataNst maxBytes` encodes the 4-byte `max_early_data_size` payload inside `NewSessionTicket`.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodeearlydatanst"
+    },
+    {
+     "kind": "val",
+     "name": "decodeEarlyDataNst",
+     "spec": "val decodeEarlyDataNst : Word8Vector.vector -> int",
+     "doc": "`decodeEarlyDataNst data` decodes the 4-byte `max_early_data_size` payload inside `NewSessionTicket`.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodeearlydatanst"
+    },
+    {
+     "kind": "val",
+     "name": "encodeRenegInfo",
+     "spec": "val encodeRenegInfo : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`encodeRenegInfo bytes` encodes RFC 5746 `renegotiation_info` (`[0w0]` for initial handshake).\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodereneginfo"
+    },
+    {
+     "kind": "val",
+     "name": "decodeRenegInfo",
+     "spec": "val decodeRenegInfo : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decodeRenegInfo data` decodes RFC 5746 `renegotiation_info`.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodereneginfo"
+    },
+    {
+     "kind": "val",
+     "name": "encodeEcPointFormats",
+     "spec": "val encodeEcPointFormats : unit -> Word8Vector.vector",
+     "doc": "`encodeEcPointFormats ()` encodes RFC 8422 `ec_point_formats` (`[uncompressed]`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodeecpointformats"
+    },
+    {
+     "kind": "val",
+     "name": "encodeClientHello",
+     "spec": "val encodeClientHello : client_hello -> Word8Vector.vector",
+     "doc": "`encodeClientHello ch` encodes a framed `ClientHello` handshake message (with 4-byte header).\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodeclienthello"
+    },
+    {
+     "kind": "val",
+     "name": "encodeClientHelloWithPsk",
+     "spec": "val encodeClientHelloWithPsk : {\n  base : client_hello,\n  identities : psk_identity list,\n  binderLens : int list,\n  computeBinders : Word8Vector.vector -> Word8Vector.vector list\n} -> Word8Vector.vector",
+     "doc": "`encodeClientHelloWithPsk spec` encodes a framed `ClientHello` with `pre_shared_key` last and computed PSK binders.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodeclienthellowithpsk"
+    },
+    {
+     "kind": "val",
+     "name": "decodeClientHello",
+     "spec": "val decodeClientHello : Word8Vector.vector -> client_hello",
+     "doc": "`decodeClientHello body` strictly parses a `ClientHello` body (without 4-byte header).\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodeclienthello"
+    },
+    {
+     "kind": "val",
+     "name": "encodeServerHello",
+     "spec": "val encodeServerHello : server_hello -> Word8Vector.vector",
+     "doc": "`encodeServerHello sh` encodes a framed `ServerHello` / `HelloRetryRequest` handshake message.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodeserverhello"
+    },
+    {
+     "kind": "val",
+     "name": "decodeServerHello",
+     "spec": "val decodeServerHello : Word8Vector.vector -> server_hello",
+     "doc": "`decodeServerHello body` strictly parses a `ServerHello` / `HelloRetryRequest` body.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodeserverhello"
+    },
+    {
+     "kind": "val",
+     "name": "encodeEncryptedExtensions",
+     "spec": "val encodeEncryptedExtensions : raw_ext list -> Word8Vector.vector",
+     "doc": "`encodeEncryptedExtensions exts` encodes a framed TLS 1.3 `EncryptedExtensions` message.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodeencryptedextensions"
+    },
+    {
+     "kind": "val",
+     "name": "decodeEncryptedExtensions",
+     "spec": "val decodeEncryptedExtensions : Word8Vector.vector -> raw_ext list",
+     "doc": "`decodeEncryptedExtensions body` strictly parses a TLS 1.3 `EncryptedExtensions` body.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodeencryptedextensions"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCertificate13",
+     "spec": "val encodeCertificate13 : {context : Word8Vector.vector, entries : cert_entry13 list} -> Word8Vector.vector",
+     "doc": "`encodeCertificate13 {context, entries}` encodes a framed TLS 1.3 `Certificate` message.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodecertificate13"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCertificate13",
+     "spec": "val decodeCertificate13 : {maxChainBytes : int, maxChainLen : int} -> Word8Vector.vector -> {context : Word8Vector.vector, entries : cert_entry13 list}",
+     "doc": "`decodeCertificate13 {maxChainBytes, maxChainLen} body` parses a TLS 1.3 `Certificate` body enforcing chain bounds.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodecertificate13"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCertificate12",
+     "spec": "val encodeCertificate12 : Word8Vector.vector list -> Word8Vector.vector",
+     "doc": "`encodeCertificate12 certs` encodes a framed TLS 1.2 `Certificate` message.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodecertificate12"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCertificate12",
+     "spec": "val decodeCertificate12 : {maxChainBytes : int, maxChainLen : int} -> Word8Vector.vector -> Word8Vector.vector list",
+     "doc": "`decodeCertificate12 {maxChainBytes, maxChainLen} body` parses a TLS 1.2 `Certificate` body enforcing chain bounds.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodecertificate12"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCertificateVerify",
+     "spec": "val encodeCertificateVerify : {sigScheme : Word16.word, sigBytes : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`encodeCertificateVerify {sigScheme, sigBytes}` encodes a framed `CertificateVerify` message.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodecertificateverify"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCertificateVerify",
+     "spec": "val decodeCertificateVerify : Word8Vector.vector -> {sigScheme : Word16.word, sigBytes : Word8Vector.vector}",
+     "doc": "`decodeCertificateVerify body` strictly parses a `CertificateVerify` body.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodecertificateverify"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCertificateRequest13",
+     "spec": "val encodeCertificateRequest13 : cert_request13 -> Word8Vector.vector",
+     "doc": "`encodeCertificateRequest13 cr` encodes a framed TLS 1.3 `CertificateRequest` message.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodecertificaterequest13"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCertificateRequest13",
+     "spec": "val decodeCertificateRequest13 : Word8Vector.vector -> cert_request13",
+     "doc": "`decodeCertificateRequest13 body` strictly parses a TLS 1.3 `CertificateRequest` body.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodecertificaterequest13"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCertificateRequest12",
+     "spec": "val encodeCertificateRequest12 : cert_request12 -> Word8Vector.vector",
+     "doc": "`encodeCertificateRequest12 cr` encodes a framed TLS 1.2 `CertificateRequest` message.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodecertificaterequest12"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCertificateRequest12",
+     "spec": "val decodeCertificateRequest12 : Word8Vector.vector -> cert_request12",
+     "doc": "`decodeCertificateRequest12 body` strictly parses a TLS 1.2 `CertificateRequest` body.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodecertificaterequest12"
+    },
+    {
+     "kind": "val",
+     "name": "encodeServerKeyExchangeEcdhe",
+     "spec": "val encodeServerKeyExchangeEcdhe : {namedCurve : Word16.word, publicPoint : Word8Vector.vector, sigScheme : Word16.word, sigBytes : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`encodeServerKeyExchangeEcdhe ske` encodes a framed TLS 1.2 ECDHE `ServerKeyExchange` message.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodeserverkeyexchangeecdhe"
+    },
+    {
+     "kind": "val",
+     "name": "decodeServerKeyExchangeEcdhe",
+     "spec": "val decodeServerKeyExchangeEcdhe : Word8Vector.vector -> server_key_exchange_ecdhe",
+     "doc": "`decodeServerKeyExchangeEcdhe body` strictly parses a TLS 1.2 ECDHE `ServerKeyExchange` body.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodeserverkeyexchangeecdhe"
+    },
+    {
+     "kind": "val",
+     "name": "encodeClientKeyExchangeEcdhe",
+     "spec": "val encodeClientKeyExchangeEcdhe : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`encodeClientKeyExchangeEcdhe point` encodes a framed TLS 1.2 ECDHE `ClientKeyExchange` message.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodeclientkeyexchangeecdhe"
+    },
+    {
+     "kind": "val",
+     "name": "decodeClientKeyExchangeEcdhe",
+     "spec": "val decodeClientKeyExchangeEcdhe : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decodeClientKeyExchangeEcdhe body` parses a TLS 1.2 ECDHE `ClientKeyExchange` body.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodeclientkeyexchangeecdhe"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCertificateStatus12",
+     "spec": "val encodeCertificateStatus12 : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`encodeCertificateStatus12 ocspDer` encodes a framed TLS 1.2 `CertificateStatus` OCSP message.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodecertificatestatus12"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCertificateStatus12",
+     "spec": "val decodeCertificateStatus12 : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decodeCertificateStatus12 body` parses a TLS 1.2 `CertificateStatus` body.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodecertificatestatus12"
+    },
+    {
+     "kind": "val",
+     "name": "encodeNewSessionTicket13",
+     "spec": "val encodeNewSessionTicket13 : new_session_ticket13 -> Word8Vector.vector",
+     "doc": "`encodeNewSessionTicket13 nst` encodes a framed TLS 1.3 `NewSessionTicket` message.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodenewsessionticket13"
+    },
+    {
+     "kind": "val",
+     "name": "decodeNewSessionTicket13",
+     "spec": "val decodeNewSessionTicket13 : Word8Vector.vector -> new_session_ticket13",
+     "doc": "`decodeNewSessionTicket13 body` strictly parses a TLS 1.3 `NewSessionTicket` body.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodenewsessionticket13"
+    },
+    {
+     "kind": "val",
+     "name": "encodeNewSessionTicket12",
+     "spec": "val encodeNewSessionTicket12 : new_session_ticket12 -> Word8Vector.vector",
+     "doc": "`encodeNewSessionTicket12 nst` encodes a framed TLS 1.2 RFC 5077 `NewSessionTicket` message.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodenewsessionticket12"
+    },
+    {
+     "kind": "val",
+     "name": "decodeNewSessionTicket12",
+     "spec": "val decodeNewSessionTicket12 : Word8Vector.vector -> new_session_ticket12",
+     "doc": "`decodeNewSessionTicket12 body` strictly parses a TLS 1.2 RFC 5077 `NewSessionTicket` body.\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodenewsessionticket12"
+    },
+    {
+     "kind": "val",
+     "name": "encodeFinished",
+     "spec": "val encodeFinished : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`encodeFinished verifyData` encodes a framed `Finished` handshake message.\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodefinished"
+    },
+    {
+     "kind": "val",
+     "name": "encodeKeyUpdate",
+     "spec": "val encodeKeyUpdate : bool -> Word8Vector.vector",
+     "doc": "`encodeKeyUpdate requestPeerUpdate` encodes a framed TLS 1.3 `KeyUpdate` message (`0` or `1`).\n\n",
+     "page": "sig/TLS_WIRE.md#val-encodekeyupdate"
+    },
+    {
+     "kind": "val",
+     "name": "decodeKeyUpdate",
+     "spec": "val decodeKeyUpdate : Word8Vector.vector -> bool",
+     "doc": "`decodeKeyUpdate body` strictly parses a 1-byte `KeyUpdate` body (`false` \\= 0, `true` \\= 1).\n\n",
+     "page": "sig/TLS_WIRE.md#val-decodekeyupdate"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Tls": "TLS",
+  "TlsConfig": "TLS_CONFIG",
+  "TlsEngine": "TLS_ENGINE",
+  "TlsError": "TLS_ERROR",
+  "TlsKeySchedule": "TLS_KEY_SCHEDULE",
+  "TlsLoop": "TLS_LOOP",
+  "TlsQuic": "TLS_QUIC",
+  "TlsRecord": "TLS_RECORD",
+  "TlsSession": "TLS_SESSION",
+  "TlsTypes": "TLS_TYPES",
+  "TlsWire": "TLS_WIRE"
+ }
+}

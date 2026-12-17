@@ -37,6 +37,7 @@ struct
     | main ("rewrite-smlnj"::args)=rewrite "smlnj" args
     | main ("basis-signatures"::args)=GenerateSignatures.main args
     | main ("unicode"::args)=GenerateUnicode.main args
+    | main ("idna"::args)=GenerateUnicodeIdna.main args
     | main ("mlb-flatten"::args)=GenerateMLB.main args
     | main ("top-structures"::args)=GenerateFlatten.top args
     | main ("trim-lib"::args)=GenerateFlatten.trimLib args
@@ -49,7 +50,8 @@ struct
     | main ("xml-entities"::args)=GenerateFixtures.xmlEntities args
     | main ("regex-unicode"::args)=GenerateFixtures.regexUnicode args
     | main ("digest-vectors"::args)=GenerateFixtures.digest args
-    | main _=raise MeasureCommon.Usage "rune-generate perf|adt|fxp|entities|xml-entities|regex-unicode|digest-vectors [ARGS]"
+    | main ("hs2010-programs"::args)=GenerateHs2010.main args
+    | main _=raise MeasureCommon.Usage "rune-generate perf|adt|fxp|entities|xml-entities|regex-unicode|digest-vectors|hs2010-programs [ARGS]"
 end
 val ()=let val status=GenerateMain.main (CommandLine.arguments ())
        in if status=0 then () else Posix.Process.exit (Word8.fromInt status) end

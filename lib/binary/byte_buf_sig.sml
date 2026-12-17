@@ -52,6 +52,16 @@ sig
   (* `pushU24BE (b, n)` appends low 24 bits of `n` in big-endian order. *)
   val pushU24BE : t * int -> unit
 
+  (* `pushU24LE (b, n)` appends low 24 bits of `n` in little-endian order. *)
+  val pushU24LE : t * int -> unit
+
+  (* `pushVlqBE (b, n)` appends non-negative `n` in canonical big-endian base-128 VLQ (`0x80` continuation bit).
+
+     Raises: `Domain` if `n < 0`; `CapacityExceeded` on cap overflow.
+
+     Example: `let val b = ByteBuf.new 4 in ByteBuf.pushVlqBE (b, IntInf.fromInt 16384); Word8Vector.length (ByteBuf.toVector b) = 3 end` *)
+  val pushVlqBE : t * IntInf.int -> unit
+
   (* `pushU32BE (b, w)` appends 32-bit word `w` in big-endian order. *)
   val pushU32BE : t * Word32.word -> unit
 
@@ -72,6 +82,22 @@ sig
 
   (* `pushU64 ord (b, n)` appends 64-bit integer in byte order `ord`. *)
   val pushU64 : Binary.order -> t * IntInf.int -> unit
+
+  (* `pushF32BE (b, x)` appends 4-byte IEEE-754 big-endian float `x`. *)
+  val pushF32BE : t * real -> unit
+
+  (* `pushF32LE (b, x)` appends 4-byte IEEE-754 little-endian float `x`.
+
+     Example: `let val b = ByteBuf.new 4 in ByteBuf.pushF32LE (b, 1.5); Real.== (BinaryFloat.getF32LE (ByteBuf.toVector b, 0), 1.5) end` *)
+  val pushF32LE : t * real -> unit
+
+  (* `pushF64BE (b, x)` appends 8-byte IEEE-754 big-endian double `x`. *)
+  val pushF64BE : t * real -> unit
+
+  (* `pushF64LE (b, x)` appends 8-byte IEEE-754 little-endian double `x`.
+
+     Example: `let val b = ByteBuf.new 8 in ByteBuf.pushF64LE (b, ~0.25); Real.== (BinaryFloat.getF64LE (ByteBuf.toVector b, 0), ~0.25) end` *)
+  val pushF64LE : t * real -> unit
 
   (* `pushBytes (b, v)` appends all bytes of `v` to `b`. *)
   val pushBytes : t * Word8Vector.vector -> unit
@@ -101,6 +127,14 @@ sig
 
   (* `setU32LE (b, i, w)` patches 4 bytes at offset `i` in little-endian order. *)
   val setU32LE : t * int * Word32.word -> unit
+
+  (* `setU64BE (b, i, n)` patches 8 bytes at offset `i` in big-endian order. *)
+  val setU64BE : t * int * IntInf.int -> unit
+
+  (* `setU64LE (b, i, n)` patches 8 bytes at offset `i` in little-endian order.
+
+     Example: `let val b = ByteBuf.new 8 in ByteBuf.pushZeros (b, 8); ByteBuf.setU64LE (b, 0, IntInf.fromInt 123456); Binary.getU64LE (ByteBuf.toVector b, 0) = IntInf.fromInt 123456 end` *)
+  val setU64LE : t * int * IntInf.int -> unit
 
   (* `copySelf (b, dist, len)` appends `len` bytes copied from `length b - dist` (supporting overlap for LZ77).
 

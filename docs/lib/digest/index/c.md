@@ -1,8 +1,8 @@
 # Index: C
 
-[Overview](../README.md) &middot; [b](b.md) **c** [d](d.md) [e](e.md) [f](f.md) [h](h.md) [i](i.md) [m](m.md) [n](n.md) [s](s.md) [u](u.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) **c** [d](d.md) [e](e.md) [f](f.md) [h](h.md) [i](i.md) [l](l.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md)
 
-- `context` (type): [DIGEST](../sig/DIGEST.md#type-context)
+- `context` (type): [BLAKE2](../sig/BLAKE2.md#type-context), [DIGEST](../sig/DIGEST.md#type-context), [XOF](../sig/XOF.md#type-context)
 
 ---
 

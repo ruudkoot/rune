@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SCM_SUPPORT`](../sig/SCM_SUPPORT.md) |
 | Status | required |
-| Members | 61 |
+| Members | 62 |
 | Tests | not listed |
 | Source | [lib/language/scheme/runtime/scm\_support.sml](../../../../../lib/language/scheme/runtime/scm_support.sml) |
 
@@ -38,6 +38,7 @@ What each means is on [`SCM_SUPPORT`](../sig/SCM_SUPPORT.md); the types are this
 | val | [`rt_equal`](../sig/SCM_SUPPORT.md#val-rt_equal) | `ScmVal.scm_val vector -> bool` |
 | val | [`rt_eqv`](../sig/SCM_SUPPORT.md#val-rt_eqv) | `ScmVal.scm_val vector -> bool` |
 | val | [`rt_err_flag`](../sig/SCM_SUPPORT.md#val-rt_err_flag) | `unit -> bool` |
+| val | [`rt_err_flag_ref`](../sig/SCM_SUPPORT.md#val-rt_err_flag_ref) | `unit -> bool ref` |
 | val | [`rt_err_val`](../sig/SCM_SUPPORT.md#val-rt_err_val) | `interaction_env_hook` |
 | val | [`rt_eval_cps`](../sig/SCM_SUPPORT.md#val-rt_eval_cps) | `eval_cps_hook` |
 | val | [`rt_exit`](../sig/SCM_SUPPORT.md#val-rt_exit) | `ScmVal.scm_val -> unit` |

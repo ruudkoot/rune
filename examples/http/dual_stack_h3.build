@@ -1,0 +1,4 @@
+libraries binary collections unicode encoding idna uri digest calendar pretty json compress crypto pki net/addr net net/sim tls quic http end
+files
+  dual_stack_h3.sml
+end

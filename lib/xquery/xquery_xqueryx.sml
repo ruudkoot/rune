@@ -737,8 +737,7 @@ struct
 
   (* ---- XQueryX 3.1 XML -> AST ---- *)
 
-  fun elemChildren (el : Xml.element) : Xml.element list =
-    List.mapPartial (fn Xml.Element ch => SOME ch | _ => NONE) (#children el)
+  val elemChildren = Xml.childElements
 
   fun textContent (el : Xml.element) : string =
     String.concat (List.mapPartial (fn Xml.Text s => SOME s | _ => NONE) (#children el))

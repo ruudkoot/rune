@@ -1,0 +1,8 @@
+; fail: [cast] in val widthInt: a cast from (Size Int) to (Width Int) unfolds no newtype at its head, nor is it a dictionary's to its class at a type of its representation
+; CoreLint, cast: a whole dictionary is cast only to its own class (D37):
+; Size's dictionary is not Width's, though the two have one shape
+(data Size (a) (%dict:Size (-> a Int)))
+(data Width (a) (%dict:Width (-> a Int)))
+(val sizeInt (Size Int)
+  (let (f (-> Int Int) (\ ((n Int)) n)) (con %dict:Size @Int f)))
+(val widthInt (Width Int) (cast sizeInt (Width Int)))

@@ -1,0 +1,4 @@
+libraries binary calendar xml zip xmldsig relaxng odf end
+files
+  inspect_validate_and_sign.sml
+end

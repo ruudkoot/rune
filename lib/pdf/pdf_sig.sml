@@ -219,8 +219,20 @@ sig
      Example: `#title (parseXmpPacket (buildXmpPacket {title = SOME "Rune PDF", authors = ["Alice"], subject = NONE, keywords = ["pdf"], creatorTool = NONE, producer = NONE, createDate = NONE, modifyDate = NONE, pdfaPart = SOME (4, "")})) = SOME "Rune PDF"` *)
   val buildXmpPacket : xmp_info -> Word8Vector.vector
 
-  (* `parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an `xmp_info` record using `lib/xml`.
+  (* `parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an `xmp_info` record via `lib/rdf`.
 
-     Raises: `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML. *)
+     Raises: `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML or RDF/XML. *)
   val parseXmpPacket : Word8Vector.vector -> xmp_info
+
+  (* `parseXmpRdfGraph bytes` parses an ISO 16684-1 XMP packet into a full `RdfGraph.graph` supporting arbitrary custom XMP schemas. *)
+  val parseXmpRdfGraph : Word8Vector.vector -> RdfGraph.graph
+
+  (* `buildXmpRdfPacket g` serializes an `RdfGraph.graph` into an ISO 16684-1 UTF-8 XMP packet wrapped in `<?xpacket ...?>`. *)
+  val buildXmpRdfPacket : RdfGraph.graph -> Word8Vector.vector
+
+  (* `xmpRdfGraph doc` reads and parses the catalog `/Metadata` XMP stream of `doc` as an `RdfGraph.graph`, or returns `NONE` if absent. *)
+  val xmpRdfGraph : document -> RdfGraph.graph option
+
+  (* `withXmpRdfGraph g doc` attaches an uncompressed UTF-8 XMP `/Metadata` stream serialized from `RdfGraph.graph` `g` to `doc`. *)
+  val withXmpRdfGraph : RdfGraph.graph -> document -> document
 end

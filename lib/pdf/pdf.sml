@@ -78,12 +78,16 @@ sig
 
   val xmpMetadata : document -> xmp_info option
   val withXmpMetadata : xmp_info -> document -> document
+  val xmpRdfGraph : document -> RdfGraph.graph option
+  val withXmpRdfGraph : RdfGraph.graph -> document -> document
   val withOutputIntents : output_intent list -> document -> document
   val withOutlines : outline_item list -> document -> document
   val withStructTree : struct_elem -> document -> document
   val extractPageText : document * int -> string
   val buildXmpPacket : xmp_info -> Word8Vector.vector
   val parseXmpPacket : Word8Vector.vector -> xmp_info
+  val parseXmpRdfGraph : Word8Vector.vector -> RdfGraph.graph
+  val buildXmpRdfPacket : RdfGraph.graph -> Word8Vector.vector
 
   (* Internal helpers for PdfEdit and PdfValidate *)
   val finalize : document -> PdfCos.store
@@ -1226,12 +1230,14 @@ struct
       }
     end
 
-  (* ---- XMP Metadata ---- *)
+  (* ---- XMP Metadata (ISO 16684-1 over lib/rdf) ---- *)
 
   val buildXmpPacket = PdfXmp.buildXmpPacket
   val parseXmpPacket = PdfXmp.parseXmpPacket
+  val parseXmpRdfGraph = PdfXmp.parseXmpRdfGraph
+  val buildXmpRdfPacket = PdfXmp.buildXmpRdfPacket
 
-  fun xmpMetadata (doc : document) : xmp_info option =
+  fun xmpRawBytes (doc : document) : Word8Vector.vector option =
     let
       val st = #st doc
       val catDict = getCatalogDict (st, #catRef doc)
@@ -1241,19 +1247,20 @@ struct
       | SOME mObj =>
           (case PdfCos.resolve (st, mObj) of
              PdfCos.Stream {dict, rawData} =>
-               let
-                 val bytes = PdfFilter.decodeStream (filterLimitsOf (#lim doc)) (st, dict, rawData)
-               in
-                 SOME (PdfXmp.parseXmpPacket bytes)
-               end
+               SOME (PdfFilter.decodeStream (filterLimitsOf (#lim doc)) (st, dict, rawData))
            | _ => NONE)
     end
 
-  fun withXmpMetadata (xmp : xmp_info) (doc : document) : document =
+  fun xmpMetadata (doc : document) : xmp_info option =
+    Option.map PdfXmp.parseXmpPacket (xmpRawBytes doc)
+
+  fun xmpRdfGraph (doc : document) : RdfGraph.graph option =
+    Option.map PdfXmp.parseXmpRdfGraph (xmpRawBytes doc)
+
+  fun attachXmpBytes (xmpBytes : Word8Vector.vector) (doc : document) : document =
     let
       val st0 = #st doc
       val catDict = getCatalogDict (st0, #catRef doc)
-      val xmpBytes = PdfXmp.buildXmpPacket xmp
       (* ISO 32000-2 section 14.3.2 & PDF/A-4: /Metadata stream MUST remain uncompressed *)
       val stm = PdfCos.Stream {
         dict = [
@@ -1281,6 +1288,12 @@ struct
         lim = #lim doc
       }
     end
+
+  fun withXmpMetadata (xmp : xmp_info) (doc : document) : document =
+    attachXmpBytes (PdfXmp.buildXmpPacket xmp) doc
+
+  fun withXmpRdfGraph (g : RdfGraph.graph) (doc : document) : document =
+    attachXmpBytes (PdfXmp.buildXmpRdfPacket g) doc
 
   (* ---- OutputIntents (ISO 32000-2 section 14.11.5 / PDF/A-4) ---- *)
 
@@ -1969,10 +1982,14 @@ struct
 
   val xmpMetadata = PdfDocInternal.xmpMetadata
   val withXmpMetadata = PdfDocInternal.withXmpMetadata
+  val xmpRdfGraph = PdfDocInternal.xmpRdfGraph
+  val withXmpRdfGraph = PdfDocInternal.withXmpRdfGraph
   val withOutputIntents = PdfDocInternal.withOutputIntents
   val withOutlines = PdfDocInternal.withOutlines
   val withStructTree = PdfDocInternal.withStructTree
   val extractPageText = PdfDocInternal.extractPageText
   val buildXmpPacket = PdfDocInternal.buildXmpPacket
   val parseXmpPacket = PdfDocInternal.parseXmpPacket
+  val parseXmpRdfGraph = PdfDocInternal.parseXmpRdfGraph
+  val buildXmpRdfPacket = PdfDocInternal.buildXmpRdfPacket
 end

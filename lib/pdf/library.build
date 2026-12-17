@@ -1,6 +1,6 @@
 (* PDF 1.7 and PDF 2.0 (ISO 32000-2:2020) reader, author, structural editor,
    and PDF/A-4 validator (docs/plans/lib/pdf.md, M6-M10). *)
-requires binary collections unicode encoding digest compress pretty xml color geom2d icc image png jpeg tiff opentype font draw end
+requires binary collections unicode encoding digest compress pretty xml color geom2d icc image png jpeg tiff opentype font draw rdf end
 exports (structure PdfCos, signature PDF_COS,
          structure PdfFilter, signature PDF_FILTER,
          structure PdfContent, signature PDF_CONTENT,

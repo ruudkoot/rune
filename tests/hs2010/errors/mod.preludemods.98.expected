@@ -1,0 +1,1 @@
+the module `PreludeIO` cannot be imported: it is a part of rhc's library that a program does not see (the Report's chapter 9)

@@ -62,11 +62,23 @@ struct
   fun isType (d : decl) : bool = case d of Data _ => true | Newtype _ => true | _ => false
 
   fun member (x : string, xs : string list) = List.exists (fn y => y = x) xs
+  (* each name once, in the order of its first, by a set of those seen *)
   fun distinct (xs : string list) : string list =
-    List.rev (List.foldl (fn (x, acc) => if member (x, acc) then acc else x :: acc) [] xs)
-  fun insertSorted (x : string, []) = [x]
-    | insertSorted (x, y :: ys) = if x <= y then x :: y :: ys else y :: insertSorted (x, ys)
-  fun sort (xs : string list) : string list = List.foldl insertSorted [] xs
+    List.rev (#2 (List.foldl (fn (x, (seen, acc)) => if CoreMap.member (seen, x) then (seen, acc)
+                                                     else (CoreMap.insert (seen, x, ()), x :: acc))
+                             (CoreMap.empty, []) xs))
+  (* names in order, by merging *)
+  fun sort ([] : string list) : string list = []
+    | sort [x] = [x]
+    | sort xs =
+        let
+          fun merge ([], ys) = ys
+            | merge (xs, []) = xs
+            | merge (x :: xs, y :: ys) = if x <= y then x :: merge (xs, y :: ys) else y :: merge (x :: xs, ys)
+          val half = length xs div 2
+        in
+          merge (sort (List.take (xs, half)), sort (List.drop (xs, half)))
+        end
 
   fun interface (p : program, exports : string list) : program =
     let
@@ -177,6 +189,7 @@ struct
       and alt bound a =
         case a of
           AltCon (c, xs, rhs) => (cons := c :: !cons; exp (List.foldl (fn (x, m) => bind (m, x)) bound xs) rhs)
+        | AltConEx (c, _, xs, rhs) => (cons := c :: !cons; exp (List.foldl (fn (x, m) => bind (m, x)) bound xs) rhs)
         | AltLit (_, rhs) => exp bound rhs
         | AltUTuple (xs, rhs) => exp (List.foldl (fn (x, m) => bind (m, x)) bound xs) rhs
         | AltDefault rhs => exp bound rhs

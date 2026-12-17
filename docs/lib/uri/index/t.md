@@ -1,8 +1,10 @@
 # Index: T
 
-[Overview](../README.md) &middot; [c](c.md) [e](e.md) [h](h.md) [i](i.md) [p](p.md) [r](r.md) [s](s.md) **t**
+[Overview](../README.md) &middot; [a](a.md) [c](c.md) [e](e.md) [h](h.md) [i](i.md) [m](m.md) [n](n.md) [p](p.md) [r](r.md) [s](s.md) **t** [u](u.md)
 
 - `t` (type): [URI](../sig/URI.md#type-t)
+- `tag` (type): [BCP47](../sig/BCP47.md#type-tag)
+- `toLower` (val): [BCP47](../sig/BCP47.md#val-tolower)
 - `toString` (val): [URI](../sig/URI.md#val-tostring)
 
 ---

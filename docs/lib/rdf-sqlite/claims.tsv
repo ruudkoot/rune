@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+RDF_SQLITE	signature			required	declared	lib/rdf/sqlite/rdf_sqlite_sig.sml
+RdfSqlite	structure	RDF_SQLITE		required	claimed	lib/rdf/sqlite/rdf_sqlite.sml

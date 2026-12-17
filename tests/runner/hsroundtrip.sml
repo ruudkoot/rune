@@ -282,7 +282,9 @@ struct
       NONE => []
     | SOME command =>
         let
-          val dir = scratchOf (tool, "@generated")
+          (* by its count too: two counts of a seed are two tests, which may
+             run at once *)
+          val dir = scratchOf (tool, "@generated-" ^ count)
           val out = dir ^ "/files"
           val () = (rmTree dir; mkdirs out)
           val made = runOn (how, command, [seed, count, out], dir ^ "/generate")
@@ -369,47 +371,53 @@ struct
                           (sort (entries dir)))
   fun rhcInputs () = List.concat (List.map filesUnder ["tests/hs/lang", "tests/hs/accept", "tests/hs/roundtrip"])
   fun job (path, args, timeout) =
-    Test.it path
+    Test.needs ["bin/rune-hs-syntax", "bin/runevm"] (Test.it path
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds timeout, cap = 0, cpus = 1, memory = 500,
-       pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree
+       pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
   (* a file's job, under its path from tests/hs *)
   fun relPath file = if String.isPrefix "tests/hs/" file then String.extract (file, size "tests/hs/", NONE) else file
   fun fileJob (tool : tool) file = job (relPath file, ["hs-roundtrip-one", #name tool, file], 600)
   fun fileJobOf (command, tool : tool) file = job (relPath file, [command, #name tool, file], 600)
-  val rhcCovers = ["covers:tests/hs/lang/*", "covers:tests/hs/accept/*", "covers:tests/hs/roundtrip/*",
-                   "covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:tests/runner/hsroundtrip.sml"]
-  val stubCovers = ["covers:tests/hs/runner/*", "covers:tests/runner/hsroundtrip.sml"]
+  val rhcComponents = ["component:rhc"]
+  val stubComponents = ["component:rhc"]
   (* rhc's files: the explicit print's two tests in make check for the
      sample of ruling 47 (HsLang.sampled, by the file's base name, never a
-     program of lang-nightly.txt; those also quick) and nightly for every
-     file; the implicit and exact prints' nightly *)
+     program of lang-nightly.txt; not quick, 55 tests of about 2 s: docs/testing.md,
+     The tier quick) and nightly for every file; the implicit and exact
+     prints' nightly *)
   fun held file t = case HsConformance.pendingFile file of SOME why => Test.pending why t | NONE => t
   fun tree () =
    let val rhcInputs = rhcInputs () in
     Test.describe "hs/roundtrip"
-      [Test.requires ["rhc"]
-         (tagged (["hs"] @ rhcCovers)
+      [Test.needs ["bin/rhc"]
+         (tagged (["hs"] @ rhcComponents)
             (Test.describe "rhc"
                (List.map (fn file =>
                             let val base = OS.Path.base (OS.Path.file file)
-                                val tags = if HsLang.sampled base then ["check", "nightly", "quick"] else ["nightly"]
+                                val tags = if HsLang.sampled base then ["check", "nightly"] else ["nightly"]
                             in HsLang.tagAll tags (held file (fileJobOf ("hs-roundtrip-explicit", rhc) file)) end)
                          rhcInputs
                 @ (case #generate rhc of
-                     SOME _ => [tagged ["check", "quick"] (job ("@generated", ["hs-roundtrip-generated", "rhc", "1", "64"], 1800))]
+                     (* eight trees of the seed in make check, and the 64
+                      (123 to 179 s of CPU, the testing-time roadmap's E6)
+                      nightly; neither in quick (its M7) *)
+                     SOME _ => [tagged ["check"] (job ("@generated-short", ["hs-roundtrip-generated", "rhc", "1", "8"], 1800)),
+                                tagged ["nightly", "campaign-only"] (job ("@generated", ["hs-roundtrip-generated", "rhc", "1", "64"], 1800))]
                    | NONE => [])))),
-       Test.requires ["rhc"]
-         (tagged (["nightly", "hs"] @ rhcCovers)
+       Test.needs ["bin/rhc"]
+         (tagged (["nightly", "hs"] @ rhcComponents)
             (Test.describe "rhc-printers"
                (List.map (fn file => held file (fileJobOf ("hs-roundtrip-printers", rhc) file)) rhcInputs))),
-       tagged (["check", "hs", "quick"] @ stubCovers)
+       tagged (["check", "hs"] @ stubComponents)
          (Test.describe ""
-            [Test.describe "stub"
-               (List.map (fileJob stub) stubInputs @ [job ("@generated", ["hs-roundtrip-generated", "stub", "1", "16"], 600)]),
-             job ("@faults", ["hs-roundtrip-faults"], 600),
-             job ("@normalise", ["hs-roundtrip-normalise"], 60)])]
+            [(* the stub's files, 7 to 8 s of CPU each, are not quick's
+                (docs/testing.md, The tier quick) *)
+             Test.describe "stub"
+               (List.map (fileJob stub) stubInputs @ [Test.tag "quick" (job ("@generated", ["hs-roundtrip-generated", "stub", "1", "16"], 600))]),
+             Test.tag "quick" (job ("@faults", ["hs-roundtrip-faults"], 600)),
+             Test.tag "quick" (job ("@normalise", ["hs-roundtrip-normalise"], 60))])]
    end
 end

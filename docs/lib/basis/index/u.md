@@ -2,6 +2,9 @@
 
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) **u** [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
+- `Opt.udpGro` (val): [NET_SYS](../sig/NET_SYS.md#val-opt.udpgro)
+- `Opt.udpSegment` (val): [NET_SYS](../sig/NET_SYS.md#val-opt.udpsegment)
+- `Opt.userTimeout` (val): [NET_SYS](../sig/NET_SYS.md#val-opt.usertimeout)
 - `Passwd.uid` (val): [POSIX_SYS_DB](../sig/POSIX_SYS_DB.md#val-passwd.uid)
 - `Reg.users` (val): [WINDOWS](../sig/WINDOWS.md#val-reg.users)
 - `ST.uid` (val): [POSIX_FILE_SYS](../sig/POSIX_FILE_SYS.md#val-st.uid)
@@ -14,6 +17,7 @@
 - `UnequalLengths` (exn): [LIST_PAIR](../sig/LIST_PAIR.md#exn-unequallengths)
 - `unit` (type): [GENERAL](../sig/GENERAL.md#type-unit)
 - `unix` (type): [UNIX_SOCK](../sig/UNIX_SOCK.md#type-unix)
+- `unix` (val): [NET_SYS](../sig/NET_SYS.md#val-unix)
 - `unixAF` (val): [UNIX_SOCK](../sig/UNIX_SOCK.md#val-unixaf)
 - `unlimited` (val): [SUBPROCESS](../sig/SUBPROCESS.md#val-unlimited)
 - `unlink` (val): [POSIX_FILE_SYS](../sig/POSIX_FILE_SYS.md#val-unlink)

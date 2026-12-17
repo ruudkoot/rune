@@ -59,6 +59,7 @@ struct
 
   fun classes () = HsInfer.classes (#infer (prog ()))
   fun valueScheme k = HsInfer.valueScheme (#infer (prog ()), k)
+  fun tyconKind k = HsInfer.tyconKind (#infer (prog ()), k)
 
   fun prelude (space, name) =
     case #prelude (prog ()) (space, name) of
@@ -121,6 +122,15 @@ struct
 
   (* ---- Types ---- *)
 
+  (* a polytype's own variable in Core: its name and its number, apart
+     from the checker's rigid variables', `a_12` *)
+  fun boundName (id, name) = name ^ "_f" ^ Int.toString (~ id)
+
+  fun kindOf k =
+    case T.defaultKind k of
+      T.KFun (a, b) => Core.Arrow (kindOf a, kindOf b)
+    | _ => Core.Star
+
   fun conv (env : env, gens : Core.ty list) t =
     let
       val (h, args) = T.spine t
@@ -134,8 +144,9 @@ struct
                [a, b] => Core.TFun (a, b)
              | _ => Core.apply (Core.TCon "->", cargs))
           else applied (Core.TCon (tyconName k))
-      | T.TRigid {name, ...} =>
-          if M.member (#tyvars env, name) then applied (Core.TVar name)
+      | T.TRigid {id, name} =>
+          if id < 0 then applied (Core.TVar (boundName (id, name)))
+          else if M.member (#tyvars env, name) then applied (Core.TVar name)
           else if null cargs then C.unitTy
           else applied (Core.TVar name)
       | T.TGen i =>
@@ -143,12 +154,25 @@ struct
           else raise Fail "HsDsEnv: a scheme's variable out of range"
       | T.TMeta _ => C.unitTy
       | T.TAp _ => raise Fail "HsDsEnv: a type's spine"
+      (* a polytype (M26): Core's forall over its variables, its context's
+         dictionaries its first parameters, as a scheme's are *)
+      | T.TForall (vs, ps, b) =>
+          let
+            val names = List.map (fn ({id, name}, k) => (boundName (id, name), kindOf k)) vs
+            val env' = bindTypes (env, names)
+            val dts = List.map (fn {cls, tys} => List.foldl (fn (t, f) => Core.TApp (f, t)) (Core.TCon (tyconName cls))
+                                                   (List.map (conv (env', gens)) tys)) ps
+          in
+            applied (List.foldr (fn ((a, k), r) => Core.TForall (a, k, r)) (List.foldr Core.TFun (conv (env', gens) b) dts) names)
+          end
     end
 
   fun ty env t = conv (env, []) t
   fun tyGen (env, gens) t = conv (env, gens) t
 
-  fun predTy env ({cls, ty = t} : T.pred) = Core.TApp (Core.TCon (tyconName cls), ty env t)
+  fun dictTy (cls, tys) = List.foldl (fn (t, f) => Core.TApp (f, t)) (Core.TCon (tyconName cls)) tys
+
+  fun predTy env ({cls, tys} : T.pred) = dictTy (cls, List.map (ty env) tys)
 
   fun foralls (ks, t) = List.foldr (fn ((a, k), r) => Core.TForall (a, k, r)) t ks
 
@@ -166,7 +190,7 @@ struct
     let
       val names = List.tabulate (vars, fn i => "g" ^ Int.toString (i + 1))
       val gens = List.map Core.TVar names
-      val dts = List.map (fn {cls, ty = u} => Core.TApp (Core.TCon (tyconName cls), tyGen (empty, gens) u)) ctx
+      val dts = List.map (fn {cls, tys} => dictTy (cls, List.map (tyGen (empty, gens)) tys)) ctx
       val body = tyGen (empty, gens) t
       val ks = C.inferKinds (names, fn _ => NONE, dts @ [body])
     in
@@ -191,6 +215,18 @@ struct
       SOME (E.Overloaded {ty = t, dicts}) => (t, dicts)
     | _ => raise Fail ("HsDsEnv: no record " ^ E.node (kind, span))
 
+  (* a string literal's record under OverloadedStrings (M22c), where its
+     type is not String: at String it is the string itself, as GHC's is
+     (its shortCutLit and tidyNPat) *)
+  fun overloadedString (kind, span) =
+    case List.find (fn E.Overloaded _ => true | _ => false) (records (kind, span)) of
+      SOME (E.Overloaded {ty = t, dicts}) =>
+        (case t of
+           T.TAp (T.TCon l, T.TCon c) =>
+             if l = T.listCon andalso SOME c = #prelude (prog ()) ("t", "Char") then NONE else SOME (t, dicts)
+         | _ => SOME (t, dicts))
+    | _ => NONE
+
   (* ---- Expressions ---- *)
 
   fun declared name =
@@ -200,11 +236,17 @@ struct
 
   fun global key = declared (coreName key)
 
-  (* the type a dictionary is of, its class's applied to it *)
-  fun dictArg t =
-    case Core.stripEval t of
-      Core.TApp (_, a) => a
-    | t' => raise Fail ("HsDsEnv: " ^ CoreText.showTy t' ^ " is no dictionary's type")
+  (* the types a dictionary is of, its class's applied to them *)
+  fun dictArgs t =
+    let
+      fun go (Core.TApp (f, a), acc) = go (f, a :: acc)
+        | go (Core.TCon _, acc) = acc
+        | go (_, _) = raise Fail ("HsDsEnv: " ^ CoreText.showTy t ^ " is no dictionary's type")
+    in
+      case Core.stripEval t of
+        t' as Core.TApp _ => go (t', [])
+      | t' => raise Fail ("HsDsEnv: " ^ CoreText.showTy t' ^ " is no dictionary's type")
+    end
 
   fun dict env d =
     case d of
@@ -216,7 +258,7 @@ struct
         C.appAtoms (C.app (declared (dfunName inst), List.map (Core.TyArg o ty env) tys), List.map (dict env) args)
     | E.DSuper {dict = d', cls, super} =>
         let val x = dict env d'
-        in C.appAtoms (C.app (declared (superName (cls, super)), [Core.TyArg (dictArg (#2 x))]), [x]) end
+        in C.appAtoms (C.app (declared (superName (cls, super)), List.map Core.TyArg (dictArgs (#2 x))), [x]) end
 
   fun instantiate env (f, tys, dicts) =
     C.appAtoms (C.app (f, List.map (Core.TyArg o ty env) tys), List.map (dict env) dicts)
@@ -263,36 +305,96 @@ struct
   (* the value of a floating literal's text, n / d in lowest terms *)
   fun rational text =
     let
-      val s = String.map Char.toLower text
-      val (mant, ex) =
-        case CharVector.findi (fn (_, c) => c = #"e") s of
-          SOME (i, _) => (String.substring (s, 0, i), String.extract (s, i + 1, NONE))
-        | NONE => (s, "0")
-      val (whole, frac) =
-        case CharVector.findi (fn (_, c) => c = #".") mant of
-          SOME (i, _) => (String.substring (mant, 0, i), String.extract (mant, i + 1, NONE))
-        | NONE => (mant, "")
+      val {negative, mantissa, exponent, binary} = HsToken.floating text
       val zero = IntInf.fromInt 0
-      val ten = IntInf.fromInt 10
-      fun digits str = List.foldl (fn (c, acc) => IntInf.+ (IntInf.* (acc, ten), IntInf.fromInt (Char.ord c - 48))) zero (explode str)
-      val e = case ex of
-                "" => 0
-              | _ => (case String.sub (ex, 0) of
-                        #"-" => ~ (IntInf.toInt (digits (String.extract (ex, 1, NONE))))
-                      | #"+" => IntInf.toInt (digits (String.extract (ex, 1, NONE)))
-                      | _ => IntInf.toInt (digits ex))
-      val n0 = digits (whole ^ frac)
-      val e' = e - size frac
-      val (n, d) = if e' >= 0 then (IntInf.* (n0, IntInf.pow (ten, e')), IntInf.fromInt 1) else (n0, IntInf.pow (ten, ~e'))
+      val one = IntInf.fromInt 1
+      val base = IntInf.fromInt (if binary then 2 else 10)
+      val (n, d) =
+        if IntInf.>= (exponent, zero) then (IntInf.* (mantissa, IntInf.pow (base, IntInf.toInt exponent)), one)
+        else (mantissa, IntInf.pow (base, IntInf.toInt (IntInf.~ exponent)))
       fun gcd (a, b) = if b = zero then a else gcd (b, IntInf.rem (a, b))
       val g = gcd (n, d)
     in
-      if g = zero then (zero, IntInf.fromInt 1) else (IntInf.quot (n, g), IntInf.quot (d, g))
+      if g = zero then (zero, one)
+      else (if negative then IntInf.~ (IntInf.quot (n, g)) else IntInf.quot (n, g), IntInf.quot (d, g))
     end
 
+  (* The value nearest m * 2 ^ e (m >= 0) of a binary floating type of
+     `bits` significant bits, the least exponent `least` (its subnormals')
+     and the bound 2 ^ `top`, ties to even, as `a * 10 ^ x` of `digits`
+     significant digits at most, which read back to it: `NONE` at or past
+     the bound. *)
+  fun nearest {bits, least, top, digits} (m, e) =
+    let
+      val zero = IntInf.fromInt 0
+      val two = IntInf.fromInt 2
+      fun pow2 n = IntInf.pow (two, n)
+      val width = if m = zero then 0 else IntInf.log2 m + 1
+      val magnitude = IntInf.+ (IntInf.fromInt width, e)
+    in
+      if m = zero orelse IntInf.< (magnitude, IntInf.fromInt (least - 1)) then SOME (zero, 0)
+      else if IntInf.> (magnitude, IntInf.fromInt (top + 1)) then NONE
+      else
+        let
+          val e = IntInf.toInt e
+          val q = Int.max (width + e - bits, least)
+          val mm =
+            if e >= q then IntInf.* (m, pow2 (e - q))
+            else
+              let
+                val (quo, r) = IntInf.divMod (m, pow2 (q - e))
+                val half = pow2 (q - e - 1)
+              in
+                if IntInf.> (r, half) orelse (r = half andalso IntInf.rem (quo, two) <> zero)
+                then IntInf.+ (quo, IntInf.fromInt 1) else quo
+              end
+        in
+          if mm <> zero andalso IntInf.log2 mm + 1 + q > top then NONE
+          else
+            let
+              val (a, x) = if q >= 0 then (IntInf.* (mm, pow2 q), 0) else (IntInf.* (mm, IntInf.pow (IntInf.fromInt 5, ~q)), q)
+              val n = size (IntInf.toString a)
+            in
+              if n <= digits then SOME (a, x)
+              else
+                let
+                  val p = IntInf.pow (IntInf.fromInt 10, n - digits)
+                  val (quo, r) = IntInf.divMod (a, p)
+                in
+                  SOME (if IntInf.>= (IntInf.* (r, two), p) then IntInf.+ (quo, IntInf.fromInt 1) else quo, x + n - digits)
+                end
+            end
+        end
+    end
+
+  (* A floating literal's text as Core's literal of a Double (`double`) or
+     a Float holds it: the Report's own as written; one with a sign
+     (NegativeLiterals) or underscores (NumericUnderscores) as `m e x`,
+     `m * 10 ^ x` exactly; and a hexadecimal one (HexFloatLiterals) as the
+     type's value nearest it, in the digits that read back to it, `1e400`
+     or `1e50` past the type's bound, an infinity. *)
+  fun coreText (double, text) =
+    if not (String.isPrefix "-" text) andalso not (CharVector.exists (fn c => c = #"_" orelse c = #"x" orelse c = #"X") text)
+    then text
+    else
+      let
+        val {negative, mantissa, exponent, binary} = HsToken.floating text
+        fun signed (neg, v) = (if neg then "-" else "") ^ IntInf.toString v
+        fun written (m, x) = signed (negative, m) ^ "e" ^ signed (IntInf.< (x, IntInf.fromInt 0), IntInf.abs x)
+        val format =
+          if double then {bits = 53, least = ~1074, top = 1024, digits = 17}
+          else {bits = 24, least = ~149, top = 128, digits = 9}
+      in
+        if not binary then written (mantissa, exponent)
+        else
+          case nearest format (mantissa, exponent) of
+            SOME (a, x) => written (a, IntInf.fromInt x)
+          | NONE => (if negative then "-" else "") ^ (if double then "1e400" else "1e50")
+      end
+
   fun rationalLit env (text, t, frac) =
-    if isPrelude (frac, "Double") then litAtom (Core.LDouble text)
-    else if isPrelude (frac, "Float") then litAtom (Core.LFloat text)
+    if isPrelude (frac, "Double") then litAtom (Core.LDouble (coreText (true, text)))
+    else if isPrelude (frac, "Float") then litAtom (Core.LFloat (coreText (false, text)))
     else
       let
         val (n, d) = rational text
@@ -301,6 +403,17 @@ struct
       in
         C.appAtoms (method env (prelude ("v", "fromRational"), [ty env t], [dict env frac]), [r])
       end
+
+  fun negativeZero l =
+    case l of
+      HsAst.LInt (i, s) =>
+        if i = IntInf.fromInt 0 andalso String.isPrefix "-" s then SOME (HsAst.LInt (i, String.extract (s, 1, NONE)))
+        else NONE
+    | HsAst.LFloat s =>
+        if String.isPrefix "-" s andalso #mantissa (HsToken.floating s) = IntInf.fromInt 0 then
+          SOME (HsAst.LFloat (String.extract (s, 1, NONE)))
+        else NONE
+    | _ => NONE
 
   (* a code point in UTF-8 *)
   fun utf8 c =
@@ -318,6 +431,10 @@ struct
   fun stringLit [] = C.con ("[]", [Core.TCon "Char"], [])
     | stringLit cs =
         C.appAtoms (declared "primUnpackString", [litAtom (Core.LStr (String.concat (List.map utf8 cs)))])
+
+  fun fromStringLit env (cs, t, isString) =
+    C.appAtoms (method env (libraryEntity ("v", "Data.String", "fromString"), [ty env t], [dict env isString]),
+                [stringLit cs])
 
   (* ---- Core's own types as Haskell sees them ---- *)
 

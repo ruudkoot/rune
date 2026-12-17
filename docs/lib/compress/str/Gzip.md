@@ -6,14 +6,14 @@
 | --- | --- |
 | Signature | [`GZIP`](../sig/GZIP.md) |
 | Status | required |
-| Members | 8 |
+| Members | 21 |
 | Tests | not listed |
 | Source | [lib/compress/gzip.sml](../../../../lib/compress/gzip.sml) |
 
 ## Synopsis
 
 ```sml
-structure Gzip : GZIP
+structure Gzip :> GZIP
 ```
 
 RFC 1952 GZIP single-member and multi-member compression and decompression.
@@ -24,14 +24,27 @@ What each means is on [`GZIP`](../sig/GZIP.md); the types are this structure's o
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`deflater`](../sig/GZIP.md#type-deflater) | *a type of its own* |
 | type | [`header`](../sig/GZIP.md#type-header) | `{comment : string option, extra : Word8Vector.vector option, filename : string option, mtime : Word32.word, os : Word8.word}` |
+| type | [`inflater`](../sig/GZIP.md#type-inflater) | *a type of its own* |
+| type | [`stats`](../sig/GZIP.md#type-stats) | `{finished : bool, totalIn : IntInf.int, totalOut : IntInf.int}` |
 | val | [`compress`](../sig/GZIP.md#val-compress) | `Deflate.level -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`compressWithHeader`](../sig/GZIP.md#val-compresswithheader) | `Deflate.level * header -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompress`](../sig/GZIP.md#val-decompress) | `Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompressWithHeader`](../sig/GZIP.md#val-decompresswithheader) | `int option -> Word8Vector.vector -> {data : Word8Vector.vector, header : header}` |
 | val | [`decompressWithLimit`](../sig/GZIP.md#val-decompresswithlimit) | `int option -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`defaultHeader`](../sig/GZIP.md#val-defaultheader) | `header` |
+| val | [`deflateChunk`](../sig/GZIP.md#val-deflatechunk) | `deflater * Word8VectorSlice.slice -> Word8Vector.vector` |
+| val | [`deflaterStats`](../sig/GZIP.md#val-deflaterstats) | `deflater -> stats` |
+| val | [`finishDeflate`](../sig/GZIP.md#val-finishdeflate) | `deflater -> Word8Vector.vector` |
+| val | [`finishInflate`](../sig/GZIP.md#val-finishinflate) | `inflater -> unit` |
+| val | [`inflateChunk`](../sig/GZIP.md#val-inflatechunk) | `inflater * Word8VectorSlice.slice -> {consumed : int, finished : bool, out : Word8Vector.vector}` |
+| val | [`inflateInto`](../sig/GZIP.md#val-inflateinto) | `inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}` |
+| val | [`inflaterStats`](../sig/GZIP.md#val-inflaterstats) | `inflater -> stats` |
 | val | [`isGzip`](../sig/GZIP.md#val-isgzip) | `Word8Vector.vector -> bool` |
+| val | [`newDeflater`](../sig/GZIP.md#val-newdeflater) | `Deflate.level -> deflater` |
+| val | [`newDeflaterWithHeader`](../sig/GZIP.md#val-newdeflaterwithheader) | `Deflate.level * header -> deflater` |
+| val | [`newInflater`](../sig/GZIP.md#val-newinflater) | `{maxOutput : IntInf.int option} -> inflater` |
 
 ---
 

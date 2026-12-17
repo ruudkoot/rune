@@ -84,7 +84,16 @@ void census_static(const Program *p, const char *path, FILE *out);
 #else
 
 #define CENSUS_FLUSH() ((void)0)
+#ifdef RUNE_PCCOV
+/* The coverage guard's VM (tests/runner/guard.sml, make guard-vms): where
+   RUNE_PCCOV names a directory, a byte for each byte of the program's code,
+   set where an instruction that ran starts, for the compiler's positions
+   (pccov_start, pccov_flush: runtime/sys/sys_posix.c) */
+extern unsigned char *pccov_map;
+#define CENSUS_NEXT(pc) do { if (pccov_map) pccov_map[(pc)] = 1; } while (0)
+#else
 #define CENSUS_NEXT(pc) ((void)0)
+#endif
 #define CENSUS_SITE(at, f) ((void)0)
 #define CENSUS_PRIM(at, f, prim) ((void)0)
 #define CENSUS_ALLOC(vm, o, size) ((void)0)

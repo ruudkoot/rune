@@ -1,6 +1,6 @@
 # Index: D
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) **d** [e](e.md) [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) **d** [e](e.md) [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md) [x](x.md)
 
 - `decodeBytes` (val): [ENCODING](../sig/ENCODING.md#val-decodebytes), [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#val-decodebytes)
 - `decodeBytesWith` (val): [ENCODING](../sig/ENCODING.md#val-decodebyteswith), [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#val-decodebyteswith)

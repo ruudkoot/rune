@@ -1,0 +1,1 @@
+an argument of `id` has the type `(forall a. a -> a) -> Int`, where the function, of type `a -> a`, takes another in `main`

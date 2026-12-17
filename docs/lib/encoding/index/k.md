@@ -1,6 +1,6 @@
 # Index: K
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) **k** [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) **k** [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md) [x](x.md)
 
 - `Koi8R` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-koi8r)
 - `Koi8U` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-koi8u)

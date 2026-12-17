@@ -1,0 +1,71 @@
+(* The ASN.1 library (docs/plans/lib/asn1.md): ITU-T X.680-X.683 schema
+   compiler and validator, ITU-T X.690 (DER default, BER, CER), RFC 7468 PEM,
+   X.680 Value Notation, ITU-T X.693 XER/CXER (lib/xml), ITU-T X.697 JER
+   (lib/json), ITU-T X.696 OER/COER, ITU-T X.691 PER (UPER/APER), constant-
+   memory streaming, lossless binary/PEM and .asn schema CST minimal-diff
+   updaters, and pure Huet zipper cursors. *)
+requires binary collections unicode encoding pretty json xml calendar end
+exports (structure Asn1Pos, signature ASN1_POS,
+         structure Asn1Config, signature ASN1_CONFIG,
+         structure Asn1Tag, signature ASN1_TAG,
+         structure Asn1Oid, signature ASN1_OID,
+         structure Asn1Time, signature ASN1_TIME,
+         structure Asn1Stream, signature ASN1_STREAM,
+         structure Asn1, signature ASN1,
+         structure Asn1Build, signature ASN1_BUILD,
+         structure Asn1Schema, signature ASN1_SCHEMA,
+         structure Asn1Codec, signature ASN1_CODEC,
+         structure Asn1Path, signature ASN1_PATH,
+         structure Asn1Doc, signature ASN1_DOC,
+         structure Asn1Cursor, signature ASN1_CURSOR,
+         structure Asn1SchemaDoc, signature ASN1_SCHEMA_DOC,
+         structure Asn1SchemaCursor, signature ASN1_SCHEMA_CURSOR)
+annotate "demand" in
+  asn1_pos_sig.sml
+  asn1_pos.sml
+  asn1_config_sig.sml
+  asn1_config.sml
+  asn1_tag_sig.sml
+  asn1_tag.sml
+  asn1_oid_sig.sml
+  asn1_oid.sml
+  asn1_time_sig.sml
+  asn1_time.sml
+  asn1_util.sml
+  asn1_stream_sig.sml
+  asn1_stream.sml
+  asn1_real.sml
+  asn1_strings.sml
+  asn1_pem.sml
+  asn1_valnot.sml
+  asn1_sig.sml
+  asn1.sml
+  asn1_build_sig.sml
+  asn1_build.sml
+  asn1_schema_lex.sml
+  asn1_schema_parse.sml
+  asn1_schema_resolve.sml
+  asn1_schema_sig.sml
+  asn1_schema.sml
+  asn1_codec_types.sml
+  asn1_codec_x690.sml
+  asn1_codec_xer.sml
+  asn1_codec_jer.sml
+  asn1_codec_oer.sml
+  asn1_bitbuf.sml
+  asn1_codec_per.sml
+  asn1_codec_sig.sml
+  asn1_codec.sml
+  asn1_path_sig.sml
+  asn1_path.sml
+  asn1_cst.sml
+  asn1_doc_sig.sml
+  asn1_doc.sml
+  asn1_cursor_sig.sml
+  asn1_cursor.sml
+  asn1_schema_cst.sml
+  asn1_schema_doc_sig.sml
+  asn1_schema_doc.sml
+  asn1_schema_cursor_sig.sml
+  asn1_schema_cursor.sml
+end

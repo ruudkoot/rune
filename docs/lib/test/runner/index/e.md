@@ -1,12 +1,14 @@
 # Index: E
 
-[Overview](../README.md) &middot; [a](a.md) [c](c.md) [d](d.md) **e** [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) **e** [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md)
 
-- `empty` (val): [HISTORY](../sig/HISTORY.md#val-empty)
+- `empty` (val): [HISTORY](../sig/HISTORY.md#val-empty), [LEVELS](../sig/LEVELS.md#val-empty)
 - `ended` (type): [REPORT](../sig/REPORT.md#type-ended)
 - `ended` (val): [SCHEDULER](../sig/SCHEDULER.md#val-ended)
 - `entries` (val): [HISTORY](../sig/HISTORY.md#val-entries)
 - `entry` (type): [HISTORY](../sig/HISTORY.md#type-entry)
+- `event` (type): [COSTS](../sig/COSTS.md#type-event)
+- `event` (val): [COSTS](../sig/COSTS.md#val-event)
 - `Exited` (con): [SUPERVISOR](../sig/SUPERVISOR.md#con-exited)
 - `exitZero` (val): [RUN](../sig/RUN.md#val-exitzero)
 - `Expected` (con): [EXPECTATIONS](../sig/EXPECTATIONS.md#con-expected)

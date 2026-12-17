@@ -7,7 +7,10 @@ struct
   fun require (ok, message) = if ok then () else raise Check message
   val base = if env ("RUNE_TEST_RUN", "") = "" then root ^ "/tests/out/native" else run ^ "/native"
   val opt = env ("RUNEOPT", "bin/runeopt")
-  fun nativeOpt () = env ("RUNEOPT", if exists "bin/runeopt-mlton" then "bin/runeopt-mlton" else opt)
+  (* Rune's build of runeopt, as every native test's (D6 of
+     docs/plans/testing/testing-time.md): its output is MLton's build's byte
+     for byte, which the host suite cross compares *)
+  fun nativeOpt () = opt
   val rune = env ("RUNE_TEST_STACK_COMPILER", "bin/rune-stack")
   val vm = env ("RUNE_TEST_STACK_VM", "bin/runevm-stack")
   fun safe s = String.translate (fn #"/" => "_" | c => str c) s
@@ -140,7 +143,8 @@ struct
   fun primitives () =
     let val dir = directory "primitives"
         val rbc = dir ^ "/prims.rbc"
-        val () = require (call dir "compile" [rune, "tests/opt/prims.sml", "-o", rbc] = 0, "cannot compile primitives")
+        val () = require (call dir "compile" ([rune] @ words "tests/opt/prims.cargs" @ ["tests/opt/prims.sml", "-o", rbc]) = 0,
+                          "cannot compile primitives")
         val () = require (call dir "disasm" [opt, "--disasm", rbc] = 0, "cannot disassemble primitives")
         val () = require (call dir "inlined" [opt, "--inlined"] = 0, "cannot list inlined primitives")
         val used = List.mapPartial (fn line => case String.tokens Char.isSpace line of

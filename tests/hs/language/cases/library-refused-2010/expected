@@ -1,0 +1,2 @@
+./New.hs:4:1: error: no module `Data.List` in this program's library, Haskell 98's (--language=haskell98): `Data.List` is Haskell 2010's, and this module's edition, Haskell2010, sets its rules and never its library
+status 1

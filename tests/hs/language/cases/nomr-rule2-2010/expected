@@ -1,0 +1,3 @@
+Main.hs:3:5: error: the type of `show` here is ambiguous: the type variable of `Show a`, of the classes `Show`, is ambiguous, left open by the monomorphism restriction to the end of its module (4.5.5, R20) (in `s`), and no default resolves it (4.3.4: a numeric class among its classes, all of them standard, and a type of the default list an instance of each)
+hint: `NoMonomorphismRestriction` would allow it: {-# LANGUAGE NoMonomorphismRestriction #-} or -XNoMonomorphismRestriction
+status 1

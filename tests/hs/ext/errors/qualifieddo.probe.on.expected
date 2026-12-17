@@ -1,0 +1,1 @@
+the binding of `f` to `id`: the type `Int -> Maybe Int` does not match `Int -> Int`

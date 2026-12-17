@@ -1,6 +1,6 @@
 # signature HS_MOD_IFACE
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_MOD_IFACE**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_MOD_IFACE**
 
 |  |  |
 | --- | --- |

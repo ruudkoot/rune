@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BYTE_BUF`](../sig/BYTE_BUF.md) |
 | Status | required |
-| Members | 32 |
+| Members | 40 |
 | Tests | not listed |
 | Source | [lib/binary/byte\_buf.sml](../../../../lib/binary/byte_buf.sml) |
 
@@ -35,6 +35,10 @@ What each means is on [`BYTE_BUF`](../sig/BYTE_BUF.md); the types are this struc
 | val | [`padAlign`](../sig/BYTE_BUF.md#val-padalign) | `t * int -> unit` |
 | val | [`pushByte`](../sig/BYTE_BUF.md#val-pushbyte) | `t * Word8.word -> unit` |
 | val | [`pushBytes`](../sig/BYTE_BUF.md#val-pushbytes) | `t * Word8Vector.vector -> unit` |
+| val | [`pushF32BE`](../sig/BYTE_BUF.md#val-pushf32be) | `t * real -> unit` |
+| val | [`pushF32LE`](../sig/BYTE_BUF.md#val-pushf32le) | `t * real -> unit` |
+| val | [`pushF64BE`](../sig/BYTE_BUF.md#val-pushf64be) | `t * real -> unit` |
+| val | [`pushF64LE`](../sig/BYTE_BUF.md#val-pushf64le) | `t * real -> unit` |
 | val | [`pushIntByte`](../sig/BYTE_BUF.md#val-pushintbyte) | `t * int -> unit` |
 | val | [`pushSlice`](../sig/BYTE_BUF.md#val-pushslice) | `t * Word8VectorSlice.slice -> unit` |
 | val | [`pushString`](../sig/BYTE_BUF.md#val-pushstring) | `t * string -> unit` |
@@ -42,18 +46,22 @@ What each means is on [`BYTE_BUF`](../sig/BYTE_BUF.md); the types are this struc
 | val | [`pushU16BE`](../sig/BYTE_BUF.md#val-pushu16be) | `t * int -> unit` |
 | val | [`pushU16LE`](../sig/BYTE_BUF.md#val-pushu16le) | `t * int -> unit` |
 | val | [`pushU24BE`](../sig/BYTE_BUF.md#val-pushu24be) | `t * int -> unit` |
+| val | [`pushU24LE`](../sig/BYTE_BUF.md#val-pushu24le) | `t * int -> unit` |
 | val | [`pushU32`](../sig/BYTE_BUF.md#val-pushu32) | `Binary.order -> t * Word32.word -> unit` |
 | val | [`pushU32BE`](../sig/BYTE_BUF.md#val-pushu32be) | `t * Word32.word -> unit` |
 | val | [`pushU32LE`](../sig/BYTE_BUF.md#val-pushu32le) | `t * Word32.word -> unit` |
 | val | [`pushU64`](../sig/BYTE_BUF.md#val-pushu64) | `Binary.order -> t * IntInf.int -> unit` |
 | val | [`pushU64BE`](../sig/BYTE_BUF.md#val-pushu64be) | `t * IntInf.int -> unit` |
 | val | [`pushU64LE`](../sig/BYTE_BUF.md#val-pushu64le) | `t * IntInf.int -> unit` |
+| val | [`pushVlqBE`](../sig/BYTE_BUF.md#val-pushvlqbe) | `t * IntInf.int -> unit` |
 | val | [`pushZeros`](../sig/BYTE_BUF.md#val-pushzeros) | `t * int -> unit` |
 | val | [`reserve`](../sig/BYTE_BUF.md#val-reserve) | `t * int -> unit` |
 | val | [`setU16BE`](../sig/BYTE_BUF.md#val-setu16be) | `t * int * int -> unit` |
 | val | [`setU16LE`](../sig/BYTE_BUF.md#val-setu16le) | `t * int * int -> unit` |
 | val | [`setU32BE`](../sig/BYTE_BUF.md#val-setu32be) | `t * int * Word32.word -> unit` |
 | val | [`setU32LE`](../sig/BYTE_BUF.md#val-setu32le) | `t * int * Word32.word -> unit` |
+| val | [`setU64BE`](../sig/BYTE_BUF.md#val-setu64be) | `t * int * IntInf.int -> unit` |
+| val | [`setU64LE`](../sig/BYTE_BUF.md#val-setu64le) | `t * int * IntInf.int -> unit` |
 | val | [`sub`](../sig/BYTE_BUF.md#val-sub) | `t * int -> Word8.word` |
 | val | [`toVector`](../sig/BYTE_BUF.md#val-tovector) | `t -> Word8Vector.vector` |
 | val | [`update`](../sig/BYTE_BUF.md#val-update) | `t * int * Word8.word -> unit` |

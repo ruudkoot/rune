@@ -229,14 +229,153 @@ struct
       else ()
     end
 
+  (* The figures of a site (runedoc --render, docs/doc-comments.md): made
+     from tests/doc/figures.lib, checked, kept when their manifest says they
+     are made already, refused when a figure, its source or the site has
+     changed, pruned when it is no longer made, and refused by the static
+     safety verifier when unsafe *)
   fun docFiguresLifecycle () =
     let
-      val log = docOut ^ "/figures-lifecycle.log"
-      val () = mkdirs docOut
-      val code = exec {cmd = ["sh", "tests/doc/run-render-test.sh"], dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 0}
+      exception Bad of string
+      val work = run ^ "/doc/figures-lifecycle"
+      val () = (rmTree work; mkdirs work)
+      val runedoc = env ("RUNEDOC", "bin/runedoc")
+      val step = ref 0
+      fun need (ok, why) = if ok then () else raise Bad why
+      (* a program's status and the files of its output and its errors *)
+      fun tool (program, args) =
+        let val () = step := !step + 1
+            val base = work ^ "/" ^ Int.toString (!step)
+            val status = exec {cmd = program :: args, dir = NONE, stdin = "", stdout = base ^ ".out", stderr = base ^ ".err",
+                               timeout = 300}
+        in (status, base ^ ".err") end
+      fun doc args = tool (runedoc, ["--lib", "lib"] @ args)
+      fun succeeds (what, (status, err)) = need (status = 0, what ^ " failed: " ^ firstNonEmpty err)
+      fun refused (what, (status, err), says) =
+        (need (status <> 0, "--check accepted " ^ what);
+         need (String.isSubstring says (read err), what ^ ": expected " ^ says ^ ", got: " ^ read err))
+      fun copy (from, to) = succeeds ("cp -R " ^ from, tool ("cp", ["-R", from, to]))
+      (* sed 's/FROM/TO/': the first FROM of each line *)
+      fun substitute (from, to) text =
+        String.concatWith "\n" (List.map (fn l =>
+          let val (pre, post) = Substring.position from (Substring.full l)
+          in if Substring.isEmpty post then l
+             else Substring.string pre ^ to ^ Substring.string (Substring.triml (size from) post) end)
+          (String.fields (fn c => c = #"\n") text))
+      fun site (library, out) = ["--library", library, "--out", out, "--title", "figures"]
+      val figures = "./tests/doc/figures.lib"
+      val out = work ^ "/site"
+      val svgs = ["FIGURES_DOC-overview-overview.svg", "FIGURES_DOC-val-makebox.svg", "str-FiguresDoc.svg"]
+      fun nonEmpty f = exists f andalso size (read f) > 0
+      fun check () =
+        let
+          (* 1. --render on tests/doc/figures.lib *)
+          val () = succeeds ("--render", doc (site (figures, out) @ ["--render"]))
+          val () = List.app (fn f => need (nonEmpty (out ^ "/" ^ f), "missing or empty " ^ f))
+                            ("artifacts.tsv" :: List.map (fn s => "fig/" ^ s) svgs)
+          val () = need (String.isSubstring "id\tkind\tpage\tanchor\tsource_hash\tpath\tcontent_hash\tbytes"
+                                            (firstLine (out ^ "/artifacts.tsv")), "bad artifacts.tsv header")
+          fun shows (page, text, what) = need (String.isSubstring text (read (out ^ "/" ^ page)), "missing " ^ what ^ " in " ^ page)
+          val () = shows ("sig/FIGURES_DOC.md", "![Minimal empty canvas with explicit FontBook.default () and white background.]"
+                                                ^ "(../fig/FIGURES_DOC-overview-overview.svg)", "overview image")
+          val () = shows ("sig/FIGURES_DOC.md", "![Deterministic seeded rectangle figure.](../fig/FIGURES_DOC-val-makebox.svg)",
+                          "val-makebox image")
+          val () = shows ("sig/FIGURES_DOC.md", "<details><summary>Code</summary>", "<details>")
+          val () = shows ("str/FiguresDoc.md", "![Structure-level figure using makeBox.](../fig/str-FiguresDoc.svg)",
+                          "str-FiguresDoc image")
+          val () = copy (out ^ "/fig", work ^ "/fig.orig")
+          val () = copy (out ^ "/artifacts.tsv", work ^ "/artifacts.tsv.orig")
+          fun unchanged what =
+            (List.app (fn f => need (same (work ^ "/fig.orig/" ^ f, out ^ "/fig/" ^ f), f ^ " changed " ^ what)) svgs;
+             need (same (work ^ "/artifacts.tsv.orig", out ^ "/artifacts.tsv"), "artifacts.tsv changed " ^ what))
+          (* 2. --check passes with --artifacts-dir and without *)
+          val () = succeeds ("--check --artifacts-dir", doc (site (figures, out) @ ["--artifacts-dir", out, "--check"]))
+          val () = succeeds ("--check", doc (site (figures, out) @ ["--check"]))
+          (* 3. a run with the manifest of what is made runs neither rune nor runevm *)
+          val manifest = ["--existing-manifest", out ^ "/artifacts.tsv"]
+          val () = succeeds ("--render --existing-manifest",
+                             doc (site (figures, out) @ ["--render"] @ manifest @ ["--rune", "/nonexistent/rune", "--runevm", "/nonexistent/runevm"]))
+          val () = unchanged "after a cached run"
+          (* 4. --artifacts-program writes nothing when every figure is made *)
+          val program = work ^ "/prog/render.sml"
+          val () = succeeds ("--artifacts-program", doc (["--library", figures, "--artifacts-program", program] @ manifest))
+          val () = need (not (exists program) andalso not (exists (work ^ "/prog/render.build")),
+                         "--artifacts-program emitted files despite matching --existing-manifest")
+          (* 5. a figure changed in its size, or in its bytes alone, is refused; --render restores it *)
+          val str = out ^ "/fig/str-FiguresDoc.svg"
+          val () = write (str, "<svg/>")
+          val () = refused ("a size-tampered SVG", doc (site (figures, out) @ ["--check"]), "byte count mismatch")
+          val () = write (str, substitute ("data-rune-background=\"true\"", "data-rune-background=\"TRUE\"")
+                                          (read (work ^ "/fig.orig/str-FiguresDoc.svg")))
+          val () = refused ("a content_hash-tampered SVG", doc (site (figures, out) @ ["--check"]), "content_hash mismatch")
+          val () = succeeds ("--render --existing-manifest", doc (site (figures, out) @ ["--render"] @ manifest))
+          val () = unchanged "after the restore"
+          (* 6. an edit of a figure's source comment is refused *)
+          val edited = work ^ "/lib_edit"
+          val () = copy ("tests/doc/figures.lib", edited)
+          val () = succeeds ("--render of a copy", doc (site (edited, work ^ "/site_edit") @ ["--render"]))
+          val () = succeeds ("--check of a copy", doc (site (edited, work ^ "/site_edit") @ ["--check"]))
+          val () = write (edited ^ "/figures.sml", substitute ("widthPt = 40.0", "widthPt = 44.0") (read (edited ^ "/figures.sml")))
+          val () = refused ("an edited figure source comment", doc (site (edited, work ^ "/site_edit") @ ["--check"]), "source_hash")
+          (* 7. a figure left over is refused, and pruned on a write; with no figure left, a write removes
+             artifacts.tsv and fig/ *)
+          val orphan = work ^ "/site_orphan"
+          val () = copy (out, orphan)
+          val () = write (orphan ^ "/fig/stale.svg",
+                          "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\" viewBox=\"0 0 10 10\"/>\n")
+          val () = refused ("orphan fig/stale.svg", doc (site (figures, orphan) @ ["--check"]), "fig/stale.svg is no longer generated")
+          val () = succeeds ("--render over an orphan", doc (site (figures, orphan) @ ["--render"]))
+          val () = need (not (exists (orphan ^ "/fig/stale.svg")), "DocSite.write did not prune orphan fig/stale.svg")
+          val nofig = work ^ "/lib_nofig"
+          val () = copy ("tests/doc/figures.lib", nofig)
+          val () = write (nofig ^ "/figures.sml", String.concat
+            ["(* A small library with no figures left.\n\n   Area: Graphics *)\nsignature FIGURES_DOC =\nsig\n",
+             "  (* Box dimensions in points. *)\n  type box = {w : real, h : real}\n\n",
+             "  (* `makeBox (w, h)` creates a box of dimensions `(w, h)`. *)\n  val makeBox : real * real -> box\nend\n\n",
+             "(* Implementation of `FIGURES_DOC`.\n\n   Implements: FIGURES_DOC *)\nstructure FiguresDoc : FIGURES_DOC =\nstruct\n",
+             "  type box = {w : real, h : real}\n  fun makeBox (w, h) = {w = w, h = h}\nend\n"])
+          val () = refused ("leftover artifacts.tsv/fig after all figures removed", doc (site (nofig, orphan) @ ["--check"]),
+                            "is no longer generated")
+          val () = succeeds ("a write with no figures", doc (site (nofig, orphan)))
+          val () = need (not (exists (orphan ^ "/artifacts.tsv")) andalso not (exists (orphan ^ "/fig")),
+                         "DocSite.write left artifacts.tsv or empty fig/ directory behind")
+          (* 8. the static safety verifier refuses every unsafe, oversized or invalid SVG, given a manifest that
+             matches it (tests/doc/render/manifest.sml) *)
+          val manifestProgram = work ^ "/manifest.rbc"
+          val () = succeeds ("tests/doc/render/manifest.sml",
+                             tool (env ("RUNE", "bin/rune"), ["tests/doc/render/manifest.sml", "-o", manifestProgram]))
+          fun unsafe (name, says, svg) =
+            let val d = work ^ "/unsafe_" ^ name
+                val () = copy (out, d)
+                val () = write (d ^ "/fig/str-FiguresDoc.svg", svg)
+                val () = succeeds ("the manifest of " ^ name,
+                                   tool (env ("RUNEVM", "bin/runevm"), [manifestProgram, d ^ "/fig/str-FiguresDoc.svg",
+                                                                        work ^ "/artifacts.tsv.orig", d ^ "/artifacts.tsv"]))
+            in refused ("the unsafe SVG " ^ name, doc (site (figures, d) @ ["--check"]), says) end
+          val svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" "
+          val box = " viewBox=\"0 0 60 40\""
+          val white = "<rect x=\"0\" y=\"0\" width=\"60\" height=\"40\" fill=\"#ffffff\" data-rune-background=\"true\"/>"
+        in
+          List.app unsafe
+            [("oversized", "exceeds maxSvgBytes",
+              svg ^ "width=\"60\" height=\"40\"" ^ box ^ ">" ^ white ^ "<!-- " ^ CharVector.tabulate (132000, fn _ => #"a") ^ " --></svg>"),
+             ("over_4096pt", "<= 4096.0",
+              svg ^ "width=\"5000\" height=\"40\" viewBox=\"0 0 5000 40\"><rect x=\"0\" y=\"0\" width=\"5000\" height=\"40\" "
+              ^ "fill=\"#ffffff\" data-rune-background=\"true\"/></svg>"),
+             ("script", "<script>", svg ^ "width=\"60\" height=\"40\"" ^ box ^ ">" ^ white ^ "<script>alert(1)</script></svg>"),
+             ("onload", "onload=", svg ^ "width=\"60\" height=\"40\"" ^ box ^ " onload=\"alert(1)\">" ^ white ^ "</svg>"),
+             ("foreignObject", "<foreignObject>",
+              svg ^ "width=\"60\" height=\"40\"" ^ box ^ ">" ^ white ^ "<foreignObject width=\"10\" height=\"10\"/></svg>"),
+             ("https_uri", "forbidden URI",
+              svg ^ "width=\"60\" height=\"40\"" ^ box ^ ">" ^ white ^ "<image width=\"10\" height=\"10\" href=\"https://example.com/x.png\"/></svg>"),
+             ("missing_viewBox", "viewBox", svg ^ "width=\"60\" height=\"40\">" ^ white ^ "</svg>"),
+             ("transparent_bg", "background",
+              svg ^ "width=\"60\" height=\"40\"" ^ box ^ "><rect x=\"0\" y=\"0\" width=\"60\" height=\"40\" fill=\"none\" "
+              ^ "data-rune-background=\"true\"/></svg>"),
+             ("no_bg", "background", svg ^ "width=\"60\" height=\"40\"" ^ box ^ "><path d=\"M0 0L10 10\" stroke=\"#000\"/></svg>")]
+        end
     in
-      if code = 0 then ()
-      else fail ("doc: figures-lifecycle: " ^ firstLine log ^ " (see " ^ log ^ ")")
+      (check (); rmTree work) handle Bad why => fail ("doc: figures-lifecycle: " ^ why ^ " (see " ^ work ^ ")")
     end
 
   (* ---- tests/lib *)
@@ -244,7 +383,8 @@ struct
 
   (* compile FILE with the libraries, and run it from the root: the check on
      its output, or a FAIL line *)
-  fun libProgram (n, flags, src) =
+  (* ARGS are the program's: a suite's `--filter EXPR` *)
+  fun libProgramWith (n, flags, src, args) =
     let
       val () = mkdirs libOut
       fun f ext = libOut ^ "/" ^ n ^ ext
@@ -253,12 +393,15 @@ struct
       if exec {cmd = ["bin/rune"] @ flags @ [src, "-o", f ".rbc"], dir = NONE, stdin = "", stdout = f ".cerr", stderr = f ".cerr",
                timeout = 0} <> 0
       then (fail ("lib." ^ n ^ ": does not compile: " ^ firstLine (f ".cerr")); NONE)
-      else (ignore (exec {cmd = ["bin/runevm", f ".rbc"], dir = NONE, stdin = "", stdout = f ".out", stderr = f ".out", timeout = 0});
+      else (ignore (exec {cmd = ["bin/runevm", f ".rbc"] @ args, dir = NONE, stdin = "", stdout = f ".out", stderr = f ".out",
+                          timeout = 0});
             SOME (f ".out"))
     end
 
-  fun libCheck (kind, n, flags, src) =
-    case libProgram (n, flags, src) of
+  fun libProgram (n, flags, src) = libProgramWith (n, flags, src, [])
+
+  fun libCheckWith (kind, n, flags, src, args) =
+    case libProgramWith (n, flags, src, args) of
       NONE => ()
     | SOME out =>
         let
@@ -276,6 +419,8 @@ struct
             | "mutants" => noFail out andalso not (hasLine (out, "SURVIVED"))
             | _ => false
         in if ok then () else fail ("lib." ^ n ^ ": " ^ kind ^ " (see " ^ out ^ ")") end
+
+  fun libCheck (kind, n, flags, src) = libCheckWith (kind, n, flags, src, [])
 
   (* toy and toy2, libraries of a library root of their own: their use, a
      program listed by hand, --basis-deps, --basis-check, _prim, a library
@@ -349,17 +494,23 @@ struct
 
   (* the examples of a library's documentation: each signature's program
      must print PASS and no FAIL; with GUARDED, a library may have none *)
-  fun libExamples (lib, guarded, others) =
+  (* with SOME (k, n), the k-th of n parts: the files whose place in the
+     list is k modulo n, in a directory of its own *)
+  fun libExamplesPart (lib, guarded, part, others) =
     let
       val tag = String.translate (fn #"/" => "-" | c => str c) lib
-      val ex = libOut ^ "/" ^ tag ^ "-examples"
+      val ex = libOut ^ "/" ^ tag ^ "-examples" ^ (case part of SOME (k, n) => "-" ^ Int.toString k ^ "of" ^ Int.toString n | NONE => "")
       val () = (rmTree ex; mkdirs ex)
+      fun ours fs = case part of
+                      NONE => fs
+                    | SOME (k, n) => List.mapPartial (fn (i, f) => if i mod n = k mod n then SOME f else NONE)
+                                                     (ListPair.zip (List.tabulate (length fs, fn i => i + 1), fs))
     in
       if exec {cmd = ["bin/runedoc", "--lib", "lib", "--library", lib, "--examples", ex], dir = NONE, stdin = "",
                stdout = ex ^ "/runedoc.log", stderr = ex ^ "/runedoc.log", timeout = 0} <> 0
       then fail ("lib." ^ lib ^ ": runedoc --examples failed: " ^ firstLine (ex ^ "/runedoc.log"))
       else
-        case glob (ex, ".sml") of
+        case ours (glob (ex, ".sml")) of
           [] => if guarded then () else fail ("lib." ^ lib ^ ": its documentation has no examples")
         | fs =>
             List.app (fn src =>
@@ -375,6 +526,7 @@ struct
                         end)
                      fs
     end
+  fun libExamples (lib, guarded, others) = libExamplesPart (lib, guarded, NONE, others)
 
   (* Check.laws, and RUNE_PROPERTY_ONLY *)
   fun libLaws () =
@@ -393,14 +545,133 @@ struct
         end
 
   (* a test of a library of docs/plans/repl.md, run from the root *)
-  fun libSuite (lib, src) =
+  (* a library's suite, or with PART only the tests that `--filter PART` selects (a part
+     that needs no other system, of a suite that does: hostLibSuites) *)
+  fun libSuitePart (lib, src, part) =
     let
       val first = case String.fields (fn c => c = #"\n") (read src) of l :: _ => l | [] => ""
       val extras = if String.isPrefix "(* libraries: " first andalso String.isSuffix " *)" first
                    then List.concat (List.map (fn l => ["--library", l])
                                               (String.tokens Char.isSpace (String.substring (first, 14, size first - 17))))
                    else []
-    in libCheck ("passes", lib ^ "-" ^ basename src, ["--library", lib] @ extras, src) end
+      val flags = ["--library", lib] @ extras
+    in
+      case part of
+        NONE => libCheck ("passes", lib ^ "-" ^ basename src, flags, src)
+      | SOME p => libCheckWith ("passes", lib ^ "-" ^ basename src ^ "-" ^ p, flags, src, ["--filter", p])
+    end
+
+  fun libSuite (lib, src) = libSuitePart (lib, src, NONE)
+
+  (* the tests of lib/net that set the network up, in a user and network
+     namespace of their own, so that they need no privilege
+     (docs/plans/lib/net.md, M11, M12 and F6): tests/lib/net/netns/netns.sml
+     -- ICMP by a raw socket (no ping_group_range), then by a datagram socket
+     of ICMP (the range set); a hundred addresses of one name (a bind mount
+     over /etc/hosts); multicast on the loopback interface -- and netem.sml,
+     tc netem on the loopback interface: delay (IPv4 100 ms each way, IPv6
+     all lost), then loss (IPv4 5 ms and 30 %) *)
+  fun libNetNamespace () =
+    let
+      val dir = libOut ^ "/net-netns"
+      val log = libOut ^ "/net-netns.txt"
+      val () = mkdirs dir
+      fun compile t =
+        exec {cmd = [fromRoot "bin/rune", "--library", "test/unit", "--library", "net/addr", "--library", "net",
+                     fromRoot ("tests/lib/net/netns/" ^ t ^ ".sml"), "-o", dir ^ "/" ^ t ^ ".rbc"],
+              dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 0} = 0
+      val hosts = dir ^ "/hosts"
+      val () = write (hosts, "127.0.0.1 localhost\n::1 localhost\n"
+                             ^ String.concat (List.tabulate (100, fn k =>
+                                 let val i = k + 1
+                                 in "10.9." ^ Int.toString (i div 250) ^ "." ^ Int.toString (i mod 250 + 1) ^ " many.test\n" end)))
+      val vm = fromRoot "bin/runevm"
+      (* the namespace's own script: every step must succeed *)
+      val () = write (dir ^ "/inside.sh", String.concat (List.map (fn l => l ^ "\n")
+        ["set -eu",
+         "ip link set lo up",
+         "ip link set lo multicast on",
+         "ip route add 224.0.0.0/4 dev lo",
+         "mount --bind " ^ quote hosts ^ " /etc/hosts",
+         "RUNE_NETNS_PING=raw " ^ quote vm ^ " " ^ quote (dir ^ "/netns.rbc"),
+         "echo '0 0' > /proc/sys/net/ipv4/ping_group_range",
+         "RUNE_NETNS_PING=dgram " ^ quote vm ^ " " ^ quote (dir ^ "/netns.rbc") ^ " --filter 'net/netns/icmp'",
+         "tc qdisc add dev lo root handle 1: prio",
+         "tc qdisc add dev lo parent 1:1 handle 10: netem delay 100ms",
+         "tc qdisc add dev lo parent 1:2 handle 20: netem loss 100%",
+         "tc filter add dev lo parent 1: protocol ip prio 1 u32 match u32 0 0 flowid 1:1",
+         "tc filter add dev lo parent 1: protocol ipv6 prio 2 u32 match u32 0 0 flowid 1:2",
+         quote vm ^ " " ^ quote (dir ^ "/netem.rbc") ^ " --filter 'net/netem/delay/*'",
+         "tc qdisc change dev lo parent 1:1 handle 10: netem delay 5ms loss 30%",
+         quote vm ^ " " ^ quote (dir ^ "/netem.rbc") ^ " --filter 'net/netem/loss/*'"]))
+    in
+      if not (compile "netns" andalso compile "netem")
+      then fail ("lib.net: the namespace's tests did not compile (see " ^ log ^ ")")
+      else if exec {cmd = ["unshare", "-rnm", "sh", dir ^ "/inside.sh"], dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 0} = 0
+              andalso not (List.exists (String.isPrefix "FAIL") (lines (read log)))
+              andalso List.length (List.filter (String.isPrefix "SUMMARY") (lines (read log))) = 4
+      then () else fail ("lib.net: the namespace's tests (see " ^ log ^ ")")
+    end
+
+  (* E1 of docs/plans/lib/net.md: a send or a receive of ready data, by
+     NetSys and by the Basis's Socket on it, is one system call
+     (tests/perf/net_echo.sml, whose budget holds its instructions and
+     allocation): strace counts them, and no fcntl or poll among them *)
+  fun libNetSyscalls () =
+    let
+      val dir = libOut ^ "/net-syscalls"
+      val rbc = dir ^ "/net_echo.rbc"
+      val counts = dir ^ "/strace.txt"
+      val log = dir ^ "/log.txt"
+      val trips = 1000
+      val () = mkdirs dir
+      fun calls name =
+        case List.find (fn l => List.exists (fn w => w = name) (String.tokens Char.isSpace l)) (lines (read counts)) of
+          (* % time, seconds, usecs/call, calls, [errors,] syscall *)
+          SOME l => (case String.tokens Char.isSpace l of
+                       _ :: _ :: _ :: n :: _ => getOpt (Int.fromString n, ~1)
+                     | _ => ~1)
+        | NONE => 0
+    in
+      if exec {cmd = [fromRoot "bin/rune", fromRoot "tests/perf/net_echo.sml", "-o", rbc], dir = NONE, stdin = "",
+               stdout = log, stderr = log, timeout = 0} <> 0
+      then fail ("lib.net: net_echo did not compile (see " ^ log ^ ")")
+      else if exec {cmd = ["strace", "-f", "-c", "-o", counts, "-e", "trace=sendto,recvfrom,sendmsg,recvmsg,fcntl,poll,ppoll,epoll_wait",
+                           fromRoot "bin/runevm", rbc, Int.toString trips], dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 0} <> 0
+      then fail ("lib.net: net_echo under strace (see " ^ log ^ ")")
+      else if calls "sendto" = 4 * trips andalso calls "recvfrom" = 4 * trips
+              andalso List.all (fn c => calls c = 0) ["sendmsg", "recvmsg", "fcntl", "poll", "ppoll", "epoll_wait"]
+      then ()
+      else fail ("lib.net: a send or a receive is not one system call (see " ^ counts ^ ")")
+    end
+
+  (* M8's gate: a simulation is the same run, event for event, at -O0 and
+     -O2, on the stack VM, the register VM and its JIT's second tier *)
+  fun libNetSimDeterminism () =
+    let
+      val dir = libOut ^ "/net-sim-determinism"
+      val () = mkdirs dir
+      val log = dir ^ "/log.txt"
+      val libs = ["--library", "net/addr", "--library", "net", "--library", "net/sim", "--library", "random"]
+      val build = ["--build", fromRoot "examples/net/simulated_network.build"]
+      fun compile (name, extra) =
+        exec {cmd = [fromRoot "bin/rune"] @ libs @ extra @ build @ ["-o", dir ^ "/" ^ name ^ ".rbc"],
+              dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 0} = 0
+      fun run (name, vm, args) =
+        let val out = dir ^ "/" ^ name ^ ".out"
+        in if exec {cmd = [fromRoot vm] @ args @ [dir ^ "/" ^ name ^ ".rbc"], dir = NONE, stdin = "", stdout = out,
+                    stderr = out, timeout = 0} = 0 then SOME (read out) else NONE end
+    in
+      if not (List.all compile [("O0", ["-O0"]), ("O2", ["-O2"]), ("stack", ["--target=stack"])])
+      then fail ("lib.net/sim: the simulation did not compile (see " ^ log ^ ")")
+      else
+        case List.map run [("O0", "bin/runevm", []), ("O2", "bin/runevm", []), ("O2", "bin/runevm", ["--jit=all", "--jit-tier=2"]),
+                           ("stack", "bin/runevm-stack", [])] of
+          (first as SOME text) :: rest =>
+            if String.isSubstring "the trace:" text andalso List.all (fn r => r = first) rest then ()
+            else fail ("lib.net/sim: the runs differ (see " ^ dir ^ ")")
+        | _ => fail ("lib.net/sim: a run failed (see " ^ dir ^ ")")
+    end
 
   fun libInterop lib =
     let val log = libOut ^ "/" ^ lib ^ "-interop.txt"
@@ -654,6 +925,650 @@ struct
               andalso String.isPrefix "PASS " (firstLine out)
       then ()
       else fail ("lib.realinf: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libYamlBombBound () =
+    let
+      val rbc = libOut ^ "/yaml-bomb-bound.rbc"
+      val cerr = libOut ^ "/yaml-bomb-bound.cerr"
+      val out = libOut ^ "/yaml-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "yaml",
+                      fromRoot "tests/runner/yaml-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.yaml: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.yaml: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libYamlStreamBound () =
+    let
+      val rbc = libOut ^ "/yaml-stream-bound.rbc"
+      val cerr = libOut ^ "/yaml-stream-bound.cerr"
+      val out = libOut ^ "/yaml-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "yaml",
+                      fromRoot "tests/runner/yaml-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.yaml: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.yaml: bounded-memory streaming check failed: " ^ firstLine out)
+    end
+
+  fun libTomlBombBound () =
+    let
+      val rbc = libOut ^ "/toml-bomb-bound.rbc"
+      val cerr = libOut ^ "/toml-bomb-bound.cerr"
+      val out = libOut ^ "/toml-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "toml",
+                      fromRoot "tests/runner/toml-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.toml: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.toml: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libTomlStreamBound () =
+    let
+      val rbc = libOut ^ "/toml-stream-bound.rbc"
+      val cerr = libOut ^ "/toml-stream-bound.cerr"
+      val out = libOut ^ "/toml-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "toml",
+                      fromRoot "tests/runner/toml-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.toml: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.toml: bounded-memory streaming check failed: " ^ firstLine out)
+    end
+
+  fun libMdBombBound () =
+    let
+      val rbc = libOut ^ "/md-bomb-bound.rbc"
+      val cerr = libOut ^ "/md-bomb-bound.cerr"
+      val out = libOut ^ "/md-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "markdown",
+                      fromRoot "tests/runner/md-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.markdown: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.markdown: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libMdStreamBound () =
+    let
+      val rbc = libOut ^ "/md-stream-bound.rbc"
+      val cerr = libOut ^ "/md-stream-bound.cerr"
+      val out = libOut ^ "/md-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "markdown",
+                      fromRoot "tests/runner/md-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.markdown: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.markdown: bounded-memory streaming check failed: " ^ firstLine out)
+    end
+
+  fun libJsonBombBound () =
+    let
+      val rbc = libOut ^ "/json-bomb-bound.rbc"
+      val cerr = libOut ^ "/json-bomb-bound.cerr"
+      val out = libOut ^ "/json-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "json",
+                      fromRoot "tests/runner/json-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.json: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.json: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libJsonStreamBound () =
+    let
+      val rbc = libOut ^ "/json-stream-bound.rbc"
+      val cerr = libOut ^ "/json-stream-bound.cerr"
+      val out = libOut ^ "/json-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "json",
+                      fromRoot "tests/runner/json-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.json: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.json: bounded-memory streaming check failed: " ^ firstLine out)
+    end
+
+  fun libAsn1BombBound () =
+    let
+      val rbc = libOut ^ "/asn1-bomb-bound.rbc"
+      val cerr = libOut ^ "/asn1-bomb-bound.cerr"
+      val out = libOut ^ "/asn1-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "asn1",
+                      fromRoot "tests/runner/asn1-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.asn1: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.asn1: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libAsn1StreamBound () =
+    let
+      val rbc = libOut ^ "/asn1-stream-bound.rbc"
+      val cerr = libOut ^ "/asn1-stream-bound.cerr"
+      val out = libOut ^ "/asn1-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "asn1",
+                      fromRoot "tests/runner/asn1-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.asn1: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.asn1: bounded-memory streaming check failed: " ^ firstLine out)
+    end
+
+  fun libIniBombBound () =
+    let
+      val rbc = libOut ^ "/ini-bomb-bound.rbc"
+      val cerr = libOut ^ "/ini-bomb-bound.cerr"
+      val out = libOut ^ "/ini-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "ini",
+                      fromRoot "tests/runner/ini-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.ini: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.ini: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libIniStreamBound () =
+    let
+      val rbc = libOut ^ "/ini-stream-bound.rbc"
+      val cerr = libOut ^ "/ini-stream-bound.cerr"
+      val out = libOut ^ "/ini-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "ini",
+                      fromRoot "tests/runner/ini-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.ini: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.ini: bounded-memory streaming check failed: " ^ firstLine out)
+    end
+
+  fun libSgmlBombBound () =
+    let
+      val rbc = libOut ^ "/sgml-bomb-bound.rbc"
+      val cerr = libOut ^ "/sgml-bomb-bound.cerr"
+      val out = libOut ^ "/sgml-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "sgml",
+                      fromRoot "tests/runner/sgml-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.sgml: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.sgml: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libSgmlStreamBound () =
+    let
+      val rbc = libOut ^ "/sgml-stream-bound.rbc"
+      val cerr = libOut ^ "/sgml-stream-bound.cerr"
+      val out = libOut ^ "/sgml-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "sgml",
+                      fromRoot "tests/runner/sgml-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.sgml: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.sgml: bounded-memory streaming check failed: " ^ firstLine out)
+    end
+
+  fun libIdnaBombBound () =
+    let
+      val rbc = libOut ^ "/idna-bomb-bound.rbc"
+      val cerr = libOut ^ "/idna-bomb-bound.cerr"
+      val out = libOut ^ "/idna-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "unicode", "--library", "idna",
+                      fromRoot "tests/runner/idna-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.idna: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.idna: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libZipBombBound () =
+    let
+      val rbc = libOut ^ "/zip-bomb-bound.rbc"
+      val cerr = libOut ^ "/zip-bomb-bound.cerr"
+      val out = libOut ^ "/zip-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "encoding",
+                      "--library", "compress", "--library", "archive", "--library", "zip",
+                      fromRoot "tests/runner/zip-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.zip: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.zip: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libArjBombBound () =
+    let
+      val rbc = libOut ^ "/arj-bomb-bound.rbc"
+      val cerr = libOut ^ "/arj-bomb-bound.cerr"
+      val out = libOut ^ "/arj-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "encoding",
+                      "--library", "compress", "--library", "archive", "--library", "arj",
+                      fromRoot "tests/runner/arj-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.arj: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.arj: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libLhaBombBound () =
+    let
+      val rbc = libOut ^ "/lha-bomb-bound.rbc"
+      val cerr = libOut ^ "/lha-bomb-bound.cerr"
+      val out = libOut ^ "/lha-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "encoding",
+                      "--library", "compress", "--library", "archive", "--library", "lha",
+                      fromRoot "tests/runner/lha-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.lha: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.lha: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun lib7zBombBound () =
+    let
+      val rbc = libOut ^ "/7z-bomb-bound.rbc"
+      val cerr = libOut ^ "/7z-bomb-bound.cerr"
+      val out = libOut ^ "/7z-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "encoding",
+                      "--library", "compress", "--library", "archive", "--library", "crypto", "--library", "7z",
+                      fromRoot "tests/runner/7z-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.7z: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.7z: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libTarBombBound () =
+    let
+      val rbc = libOut ^ "/tar-bomb-bound.rbc"
+      val cerr = libOut ^ "/tar-bomb-bound.cerr"
+      val out = libOut ^ "/tar-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "calendar",
+                      "--library", "compress", "--library", "archive", "--library", "tar",
+                      fromRoot "tests/runner/tar-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.tar: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.tar: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libOoxmlBombBound () =
+    let
+      val rbc = libOut ^ "/ooxml-bomb-bound.rbc"
+      val cerr = libOut ^ "/ooxml-bomb-bound.cerr"
+      val out = libOut ^ "/ooxml-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "xml", "--library", "calendar",
+                      "--library", "zip", "--library", "opc", "--library", "ooxml",
+                      fromRoot "tests/runner/ooxml-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.ooxml: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.ooxml: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libRelaxNgStreamBound () =
+    let
+      val rbc = libOut ^ "/relaxng-stream-bound.rbc"
+      val cerr = libOut ^ "/relaxng-stream-bound.cerr"
+      val out = libOut ^ "/relaxng-stream-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "xml", "--library", "relaxng",
+                      fromRoot "tests/runner/relaxng-stream-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.relaxng: stream-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc, "32"],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.relaxng: bounded-memory streaming/bomb check failed: " ^ firstLine out)
+    end
+
+  fun libOdfBombBound () =
+    let
+      val rbc = libOut ^ "/odf-bomb-bound.rbc"
+      val cerr = libOut ^ "/odf-bomb-bound.cerr"
+      val out = libOut ^ "/odf-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "xml", "--library", "zip", "--library", "xmldsig", "--library", "odf",
+                      fromRoot "tests/runner/odf-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.odf: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.odf: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libPkiBombBound () =
+    let
+      val rbc = libOut ^ "/pki-bomb-bound.rbc"
+      val cerr = libOut ^ "/pki-bomb-bound.cerr"
+      val out = libOut ^ "/pki-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "calendar", "--library", "asn1",
+                      "--library", "crypto", "--library", "pki",
+                      fromRoot "tests/runner/pki-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.pki: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.pki: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libTlsBombBound () =
+    let
+      val rbc = libOut ^ "/tls-bomb-bound.rbc"
+      val cerr = libOut ^ "/tls-bomb-bound.cerr"
+      val out = libOut ^ "/tls-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "digest", "--library", "calendar",
+                      "--library", "crypto", "--library", "pki", "--library", "net/addr",
+                      "--library", "net", "--library", "tls",
+                      fromRoot "tests/runner/tls-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.tls: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.tls: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libQuicBombBound () =
+    let
+      val rbc = libOut ^ "/quic-bomb-bound.rbc"
+      val cerr = libOut ^ "/quic-bomb-bound.cerr"
+      val out = libOut ^ "/quic-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "collections", "--library", "unicode",
+                      "--library", "digest", "--library", "calendar", "--library", "pretty",
+                      "--library", "crypto", "--library", "pki", "--library", "net/addr",
+                      "--library", "net", "--library", "tls", "--library", "quic",
+                      fromRoot "tests/runner/quic-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.quic: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.quic: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libHttpBombBound () =
+    let
+      val rbc = libOut ^ "/http-bomb-bound.rbc"
+      val cerr = libOut ^ "/http-bomb-bound.cerr"
+      val out = libOut ^ "/http-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "collections", "--library", "unicode",
+                      "--library", "encoding", "--library", "idna", "--library", "uri",
+                      "--library", "digest", "--library", "calendar", "--library", "pretty",
+                      "--library", "json", "--library", "compress", "--library", "crypto",
+                      "--library", "pki", "--library", "net/addr", "--library", "net",
+                      "--library", "tls", "--library", "quic", "--library", "http",
+                      fromRoot "tests/runner/http-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.http: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.http: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libMathmlBombBound () =
+    let
+      val rbc = libOut ^ "/mathml-bomb-bound.rbc"
+      val cerr = libOut ^ "/mathml-bomb-bound.cerr"
+      val out = libOut ^ "/mathml-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "collections", "--library", "unicode",
+                      "--library", "encoding", "--library", "uri", "--library", "entities",
+                      "--library", "pretty", "--library", "xml", "--library", "relaxng",
+                      "--library", "color", "--library", "geom2d", "--library", "css",
+                      "--library", "opentype", "--library", "image", "--library", "font",
+                      "--library", "draw", "--library", "svg", "--library", "rational",
+                      "--library", "math", "--library", "realinf", "--library", "logic",
+                      "--library", "mathml",
+                      fromRoot "tests/runner/mathml-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.mathml: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.mathml: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libRdfBombBound () =
+    let
+      val rbc = libOut ^ "/rdf-bomb-bound.rbc"
+      val cerr = libOut ^ "/rdf-bomb-bound.cerr"
+      val out = libOut ^ "/rdf-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "collections", "--library", "unicode",
+                      "--library", "encoding", "--library", "uri", "--library", "entities",
+                      "--library", "pretty", "--library", "xml", "--library", "xdm",
+                      "--library", "xsd", "--library", "regex", "--library", "json",
+                      "--library", "digest", "--library", "random", "--library", "calendar",
+                      "--library", "rdf",
+                      fromRoot "tests/runner/rdf-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.rdf: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.rdf: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libMidiBombBound () =
+    let
+      val rbc = libOut ^ "/midi-bomb-bound.rbc"
+      val cerr = libOut ^ "/midi-bomb-bound.cerr"
+      val out = libOut ^ "/midi-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "collections", "--library", "unicode",
+                      "--library", "encoding", "--library", "pretty", "--library", "json",
+                      "--library", "xml", "--library", "rational", "--library", "midi",
+                      fromRoot "tests/runner/midi-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.midi: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.midi: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libWavBombBound () =
+    let
+      val rbc = libOut ^ "/wav-bomb-bound.rbc"
+      val cerr = libOut ^ "/wav-bomb-bound.cerr"
+      val out = libOut ^ "/wav-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "collections", "--library", "unicode",
+                      "--library", "encoding", "--library", "random", "--library", "rational",
+                      "--library", "riff", "--library", "audio", "--library", "wav",
+                      fromRoot "tests/runner/wav-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.wav: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.wav: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libFlacBombBound () =
+    let
+      val rbc = libOut ^ "/flac-bomb-bound.rbc"
+      val cerr = libOut ^ "/flac-bomb-bound.cerr"
+      val out = libOut ^ "/flac-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "collections", "--library", "unicode",
+                      "--library", "encoding", "--library", "digest", "--library", "compress",
+                      "--library", "random", "--library", "rational", "--library", "ogg",
+                      "--library", "audio", "--library", "flac",
+                      fromRoot "tests/runner/flac-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.flac: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.flac: bounded-memory bomb check failed: " ^ firstLine out)
     end
 
   fun libRuneOnlyExample build =
@@ -1314,27 +2229,27 @@ struct
          ("jump-out", "that is not in tail position of its scope"), ("con", "has no constructor"),
          ("select", "of a tuple of"), ("const-type", "a constant 1 of type string"), ("const-kind", "a constant 0w"),
          ("const-range", range), ("mkexn", payload), ("prim-name", word),
-         ("functor-cast", "a functor_cast from string to int, neither unit"), ("open-cast", "neither unit nor flat"),
+         ("functor-cast", "a functor_cast from string to int, neither any"), ("open-cast", "neither unit nor flat"),
          ("inst", "a use at exn of what has type"),
          ("letrec", "binds what is no function"), ("global", "has no type")]
-      @ at ("translate", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither unit")]
+      @ at ("translate", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither any")]
       @ at ("mid", "faults")
           [("scope", notInScope), ("twice", "is bound twice"), ("jump", "arguments"),
            ("jump-out", "join point j999999937 is not in scope"), ("type", "where string is wanted"),
            poly, rebind, ("tyargs", "abstracts over"), ("select", "of a tuple of"),
            ("con", "has no constructor"), ("mkexn", payload), ("prim-name", word), ("const-kind", "a constant 0w"),
            ("const-range", range), ("do-drop", "is not defined"), ("do-unset", unset),
-           ("functor-cast", "neither unit"), ("open-cast", "neither unit nor flat")]
-      @ at ("mid", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither unit")]
+           ("functor-cast", "neither any"), ("open-cast", "neither unit nor flat")]
+      @ at ("mid", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither any")]
       @ at ("midcanon", "faults")
           [("scope", "renamed to"), ("twice", "is the new name of"), ("jump", "a list of another length"),
            ("type", "renamed two ways"), ("select", "a field changed"), ("con", "a tag changed"),
            ("mkexn", "an atom of another kind"), ("prim-name", "a primitive changed"), ("const-kind", "a constant changed"),
            ("do-unset", "a right-hand side of another kind"), ("functor-cast", "renamed two ways")]
       @ at ("expand", "faults")
-          [("scope", notInScope), ("mkexn-copy", payload), ("functor-cast", "neither unit"),
+          [("scope", notInScope), ("mkexn-copy", payload), ("functor-cast", "neither any"),
            ("open-cast", "neither unit nor flat"), poly, ("do-unset", unset)]
-      @ at ("expand", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither unit")]
+      @ at ("expand", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither any")]
       @ at ("shake", "faults") [("scope", notInScope), poly]
       @ at ("lift", "faults") [("scope", notInScope), ("mkexn-copy", payload), ("nary", "used as a value")]
       @ at ("workers", "faults") [("nary", "used as a value"), ("tyargs", "abstracts over")]
@@ -1918,9 +2833,10 @@ struct
       val () = if planted then write (fault,
         "structure Color = struct\n  open Color\n"
         ^ "  val table = map (fn (\"error\", _, d, l) => (\"error\", \"30\", d, l) | row => row) table\nend\n") else ()
-      val sources = ["lib/compiler/util/color.sml"] @ (if planted then [fault] else []) @ ["tests/color/contrast.sml"]
+      val sources = ["lib/compiler/util/jsonemit.sml", "lib/compiler/util/color.sml"] @ (if planted then [fault] else [])
+                    @ ["tests/color/contrast.sml"]
     in
-      if exec {cmd = ["bin/rune", "--library", "json"] @ sources @ ["-o", dir ^ "/contrast.rbc"],
+      if exec {cmd = ["bin/rune", "--library", "unicode"] @ sources @ ["-o", dir ^ "/contrast.rbc"],
                dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 120} <> 0
       then fail ("colour: does not compile: " ^ firstLine log)
       else
@@ -1987,12 +2903,43 @@ struct
     end
 
   (* ---- the tree *)
+  (* the targets of make that a subcommand runs (Test.needs): those its
+     arguments name, and those its code names *)
+  fun made args =
+    let
+      val named = List.filter (String.isPrefix "bin/") args
+      val code =
+        case args of
+          ["ir-one", src] => if String.isSuffix ".mid" src then ["bin/rune-stack", "bin/rune", "bin/runevm", "bin/runevm-stack"]
+                             else ["bin/rune-stack"]
+        | "doc-one" :: _ => ["bin/runedoc"]
+        | "doc-lib" :: _ => ["bin/runedoc"]
+        | ["doc-overview"] => ["bin/runedoc"]
+        | ["doc-figures-lifecycle"] => ["bin/runedoc"]
+        | ["lib-toy"] => ["bin/rune", "bin/runevm", "bin/runedoc"]
+        | "lib-examples" :: _ => ["bin/rune", "bin/runevm", "bin/runedoc"]
+        | "lib-examples-part" :: _ => ["bin/rune", "bin/runevm", "bin/runedoc"]
+        | ["lib-interop", _] => ["bin/rune", "bin/runevm", "bin/rune-protocol-check"]
+        | ["flexrec-repl", _] => ["bin/rune-repl"]
+        | ["overloading-repl", _, _, _] => ["bin/rune-repl"]
+        | ["equality", "stack"] => ["bin/rune-stack", "bin/runevm-stack"]
+        | ["tags", "stack"] => ["bin/rune-stack", "bin/runevm-stack"]
+        | ["tags", "native"] => ["bin/rune-stack", "bin/runevm-native"]
+        | ["compiler", _] => ["bin/runevm"]
+        | ["lib-net-sim-determinism"] => ["bin/rune", "bin/runevm", "bin/runevm-stack"]
+        | ["build-generators"] => []
+        | ["build-generators", _] => []
+        | _ => ["bin/rune", "bin/runevm"]
+    in
+      code @ List.filter (fn t => not (List.exists (fn c => c = t) code)) named
+    end
+
   fun job (path, args, after, memory, timeout) =
-    Test.it path
+    Test.needs (made args) (Test.it path
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds timeout, cap = 0, cpus = 1, memory = memory,
-       pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree
+       pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree)
 
   fun command args =
     case args of
@@ -2016,9 +2963,17 @@ struct
                                  "tests/ffi/win32/mock-contract-main.sml"))
     | ["lib-basis-check", lib] => SOME (fn () => libBasisCheck lib)
     | "lib-examples" :: lib :: guarded :: others => SOME (fn () => libExamples (lib, guarded = "guarded", others))
+    | "lib-examples-part" :: lib :: guarded :: k :: n :: others =>
+        (case (Int.fromString k, Int.fromString n) of
+           (SOME k, SOME n) => if n > 0 then SOME (fn () => libExamplesPart (lib, guarded = "guarded", SOME (k, n), others)) else NONE
+         | _ => NONE)
     | ["lib-laws"] => SOME libLaws
     | ["lib-suite", lib, src] => SOME (fn () => libSuite (lib, src))
+    | ["lib-suite-part", lib, src, part] => SOME (fn () => libSuitePart (lib, src, SOME part))
     | ["lib-interop", lib] => SOME (fn () => libInterop lib)
+    | ["lib-net-netns"] => SOME libNetNamespace
+    | ["lib-net-syscalls"] => SOME libNetSyscalls
+    | ["lib-net-sim-determinism"] => SOME libNetSimDeterminism
     | ["lib-xml-stream-bound"] => SOME libXmlStreamBound
     | ["lib-xslt-stream-bound"] => SOME libXsltStreamBound
     | ["lib-html-stream-bound"] => SOME libHtmlStreamBound
@@ -2032,6 +2987,38 @@ struct
     | ["lib-logic-bomb-bound"] => SOME libLogicBombBound
     | ["lib-sqlite-bomb-bound"] => SOME libSqliteBombBound
     | ["lib-realinf-bomb-bound"] => SOME libRealinfBombBound
+    | ["lib-yaml-bomb-bound"] => SOME libYamlBombBound
+    | ["lib-yaml-stream-bound"] => SOME libYamlStreamBound
+    | ["lib-toml-bomb-bound"] => SOME libTomlBombBound
+    | ["lib-toml-stream-bound"] => SOME libTomlStreamBound
+    | ["lib-md-bomb-bound"] => SOME libMdBombBound
+    | ["lib-md-stream-bound"] => SOME libMdStreamBound
+    | ["lib-json-bomb-bound"] => SOME libJsonBombBound
+    | ["lib-json-stream-bound"] => SOME libJsonStreamBound
+    | ["lib-asn1-bomb-bound"] => SOME libAsn1BombBound
+    | ["lib-asn1-stream-bound"] => SOME libAsn1StreamBound
+    | ["lib-ini-bomb-bound"] => SOME libIniBombBound
+    | ["lib-ini-stream-bound"] => SOME libIniStreamBound
+    | ["lib-sgml-bomb-bound"] => SOME libSgmlBombBound
+    | ["lib-sgml-stream-bound"] => SOME libSgmlStreamBound
+    | ["lib-idna-bomb-bound"] => SOME libIdnaBombBound
+    | ["lib-zip-bomb-bound"] => SOME libZipBombBound
+    | ["lib-arj-bomb-bound"] => SOME libArjBombBound
+    | ["lib-lha-bomb-bound"] => SOME libLhaBombBound
+    | ["lib-7z-bomb-bound"] => SOME lib7zBombBound
+    | ["lib-tar-bomb-bound"] => SOME libTarBombBound
+    | ["lib-ooxml-bomb-bound"] => SOME libOoxmlBombBound
+    | ["lib-relaxng-stream-bound"] => SOME libRelaxNgStreamBound
+    | ["lib-odf-bomb-bound"] => SOME libOdfBombBound
+    | ["lib-pki-bomb-bound"] => SOME libPkiBombBound
+    | ["lib-tls-bomb-bound"] => SOME libTlsBombBound
+    | ["lib-quic-bomb-bound"] => SOME libQuicBombBound
+    | ["lib-http-bomb-bound"] => SOME libHttpBombBound
+    | ["lib-mathml-bomb-bound"] => SOME libMathmlBombBound
+    | ["lib-rdf-bomb-bound"] => SOME libRdfBombBound
+    | ["lib-midi-bomb-bound"] => SOME libMidiBombBound
+    | ["lib-wav-bomb-bound"] => SOME libWavBombBound
+    | ["lib-flac-bomb-bound"] => SOME libFlacBombBound
     | ["lib-rune-only-example", build] => SOME (fn () => libRuneOnlyExample build)
     | ["flexrec-one", mode, p, how] => SOME (fn () => flexrecOne (mode, p, how))
     | ["flexrec-repl", p] => SOME (fn () => flexrecRepl p)
@@ -2062,12 +3049,23 @@ struct
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
 
+  (* the libraries whose documentation's examples took a minute of CPU or
+     more under make check's load (60 to 95 s, 2026-12-12), in N parts that
+     run at once, part K the examples of the files K, K + N, K + 2N, ... in
+     order, so that no test of make check takes over a minute (the
+     testing-time roadmap's D10): the examples are whole programs with the
+     library and those it uses, 2 to 45 s each to compile and run under that
+     load. In two parts, sgml's, svg's and pdf's heaviest files fell in one,
+     61 to 68 s *)
+  val examplesParts = [("svg", 3), ("pdf", 4), ("sgml", 3), ("finance", 2), ("font", 2)]
+
   (* what of the libraries it requires a library's examples use, which a
      header does not show a client: the client names them (docs/build.md, A
      library's header) *)
   fun exampleLibraries lib =
     case lib of
       "terminal" => ["collections", "unicode"]
+    | "json" => ["collections", "unicode", "pretty", "regex"]
     | "jsonrpc" => ["json"]
     | "dap" => ["json"]
     | "lsp" => ["json"]
@@ -2077,9 +3075,10 @@ struct
     | "xdm" => ["collections", "binary", "unicode", "regex", "encoding", "uri", "entities", "json", "pretty", "xml"]
     | "xpath" => ["collections", "unicode", "regex", "digest", "random", "uri", "encoding", "json", "xml", "xdm"]
     | "xsd" => ["collections", "unicode", "regex", "uri", "encoding", "xml", "xdm", "xpath"]
+    | "relaxng" => ["collections", "binary", "unicode", "regex", "encoding", "uri", "pretty", "xml", "xdm", "xpath", "xsd"]
     | "xquery" => ["collections", "unicode", "regex", "digest", "random", "uri", "encoding", "json", "xml", "xdm", "xpath", "xsd"]
     | "xslt" => ["collections", "unicode", "regex", "uri", "encoding", "json", "xml", "xdm", "xpath", "xsd"]
-    | "xproc" => ["collections", "unicode", "regex", "binary", "digest", "encoding", "uri", "json", "xml", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt"]
+    | "xproc" => ["collections", "unicode", "regex", "binary", "digest", "encoding", "uri", "json", "xml", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt"]
     | "color" => ["collections", "unicode"]
     | "geom3d" => ["geom2d"]
     | "math" => ["collections", "unicode"]
@@ -2093,7 +3092,7 @@ struct
     | "opentype" => ["binary", "collections", "encoding", "unicode", "compress", "geom2d"]
     | "font" => ["collections", "unicode", "color", "geom2d", "opentype", "icc", "image"]
     | "draw" => ["collections", "unicode", "color", "geom2d", "geom3d", "opentype", "font", "icc", "image"]
-    | "pdf" => ["binary", "collections", "unicode", "encoding", "digest", "compress", "pretty", "xml", "color", "geom2d", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw"]
+    | "pdf" => ["binary", "collections", "unicode", "encoding", "digest", "compress", "pretty", "xml", "color", "geom2d", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "rdf"]
     | "calendar" => ["collections", "binary", "rational", "unicode"]
     | "plot" => ["collections", "random", "unicode", "color", "geom2d", "geom3d", "math", "opentype", "font", "icc", "image", "draw", "calendar"]
     | "finance" => ["collections", "unicode", "random", "binary", "digest", "math", "calendar"]
@@ -2105,66 +3104,167 @@ struct
     | "language/prolog" => ["collections", "binary", "unicode", "digest", "rational", "bdd", "simplex", "fd"]
     | "language/scheme" => ["collections", "binary", "unicode", "digest", "rational", "math", "random"]
     | "language/c" => ["collections"]
+    | "language/cpp" => ["collections", "language/c"]
     | "ffi/model" => ["collections", "json", "language/c"]
     | "ffi/marshal" => ["unicode", "binary"]
     | "zmtp" => ["binary"]
-    | "compress" => ["binary", "collections"]
+    | "compress" => ["binary", "collections", "digest"]
     | "exif" => ["binary", "collections"]
-    | "markdown" => ["collections", "pretty", "unicode", "entities"]
+    | "markdown" => ["collections", "pretty", "unicode", "entities", "uri", "json", "yaml", "toml"]
     | "regex" => ["collections", "unicode"]
     | "sqlite" => ["pretty"]
     | "realinf" => ["rational"]
+    | "yaml" => ["collections", "binary", "unicode", "encoding", "json", "pretty", "calendar"]
+    | "toml" => ["collections", "unicode", "json", "pretty", "calendar"]
+    | "ini" => ["collections", "unicode", "encoding", "pretty", "json"]
+    | "asn1" => ["binary", "collections", "unicode", "encoding", "pretty", "json", "xml", "calendar"]
+    | "sgml" => ["collections", "unicode", "encoding", "uri", "entities", "pretty", "xml"]
+    | "idna" => ["unicode"]
+    | "uri" => ["unicode", "idna"]
+    | "crypto" => ["binary", "collections", "unicode", "digest", "random"]
+    | "pki" => ["binary", "collections", "unicode", "encoding", "uri", "idna", "digest", "calendar", "pretty", "asn1", "crypto", "net/addr"]
+    | "tls" => ["binary", "collections", "unicode", "idna", "digest", "calendar", "pretty", "crypto", "pki", "net/addr", "net"]
+    | "quic" => ["binary", "collections", "unicode", "digest", "calendar", "pretty", "crypto", "pki", "net/addr", "net", "tls"]
+    | "http" => ["binary", "collections", "unicode", "encoding", "idna", "uri", "digest", "calendar", "pretty", "json", "compress", "crypto", "pki", "net/addr", "net", "tls", "quic"]
+    | "archive" => ["binary", "collections", "unicode", "calendar"]
+    | "zip" => ["binary", "collections", "unicode", "encoding", "digest", "random", "calendar", "compress", "pretty", "archive", "crypto"]
+    | "arj" => ["binary", "collections", "unicode", "encoding", "calendar", "compress", "pretty", "archive"]
+    | "lha" => ["binary", "collections", "unicode", "encoding", "calendar", "compress", "pretty", "archive"]
+    | "7z" => ["binary", "collections", "unicode", "encoding", "digest", "random", "calendar", "compress", "pretty", "archive", "crypto"]
+    | "tar" => ["binary", "collections", "unicode", "calendar", "compress", "pretty", "archive"]
+    | "xmldsig" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "calendar", "xml", "asn1", "crypto", "pki"]
+    | "opc" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "random", "calendar", "compress", "pretty", "archive", "crypto", "zip", "xml", "asn1", "xmldsig"]
+    | "ooxml" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "calendar", "pretty", "xml", "xdm", "xpath", "xsd", "color", "geom2d", "geom3d", "image", "png", "jpeg", "tiff", "math", "finance", "font", "archive", "zip", "xmldsig", "opc", "mathml"]
+    | "odf" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "random", "calendar", "compress", "pretty", "xml", "xlink", "svg", "css", "color", "geom2d", "geom3d", "image", "png", "jpeg", "tiff", "math", "finance", "font", "archive", "crypto", "zip", "asn1", "xmldsig", "relaxng", "mathml", "rdf"]
+    | "mathml" => ["binary", "collections", "unicode", "encoding", "uri", "entities", "pretty", "xml", "relaxng", "color", "geom2d", "css", "opentype", "image", "font", "draw", "svg", "rational", "math", "realinf", "logic"]
+    | "rdf" => ["binary", "collections", "unicode", "encoding", "uri", "entities", "pretty", "xml", "xdm", "xsd", "regex", "json", "digest", "random", "calendar"]
+    | "rdf/http" => ["binary", "collections", "unicode", "uri", "json", "xml", "http", "rdf"]
+    | "rdf/sqlite" => ["collections", "binary", "unicode", "sqlite", "rdf"]
+    | "riff" => ["binary", "collections", "unicode", "encoding"]
+    | "ogg" => ["binary", "collections", "unicode", "compress"]
+    | "midi" => ["binary", "collections", "unicode", "encoding", "pretty", "json", "xml", "rational", "riff"]
+    | "midi/net" => ["binary", "collections", "unicode", "net/addr", "net", "midi"]
+    | "audio" => ["binary", "collections", "random", "rational"]
+    | "wav" => ["binary", "collections", "unicode", "encoding", "rational", "riff", "audio"]
+    | "flac" => ["binary", "collections", "unicode", "encoding", "digest", "compress", "rational", "ogg", "audio"]
+    | "net" => ["net/addr"]
+    | "net/sim" => ["net/addr", "net", "random"]
     | "html" => ["unicode", "entities", "encoding", "xml", "css", "pretty", "uri"]
     | _ => []
-  val replLibs = ["collections", "binary", "unicode", "encoding", "uri", "entities", "json", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "html"]
-  val native = case OS.Process.getEnv "NATIVE_HOST" of SOME v => v = "yes" | NONE => exists "bin/runevm-native"
+  (* the libraries' tests that took over a minute of CPU under make check's
+     load (2026-12-12) and are not in parts: nightly, and the campaign's
+     (the testing-time roadmap's D10): three example projects, whole
+     programs of 10 to 13 MB of bytecode and their runs, 40 to 340 s by the
+     load; the bounded streaming of XSLT, a compile at -O2 of five libraries
+     and a run in 16 MB, 97 s; the figures of GFM, 71 s; and SQLite's R-tree
+     and its bombs in 16 MB, 67 and 62 s *)
+  val libNightly = ["examples/realinf/cas_numerical_engine", "examples/realinf/special_functions_and_complex_plane",
+                    "examples/sqlite/query_plan_and_storage_viz", "xslt/@stream-bound", "markdown/gfm_figures",
+                    "sqlite/rtree", "sqlite/@bomb-bound"]
+  (* each library's one smoke test in the tier quick, tests/lib/quick.txt
+     (docs/testing.md, The tier quick): a path under lib, the first word
+     of a line *)
+  val libQuick =
+    List.mapPartial (fn l => case String.tokens Char.isSpace l of n :: _ => if String.isPrefix "#" n then NONE else SOME n | [] => NONE)
+      (lines (read (fromRoot "tests/lib/quick.txt")))
+    handle _ => []
+  fun libTiers ts =
+    let fun named ns t = List.exists (fn {path, ...} => List.exists (fn n => n = path) ns) (Test.leaves t)
+    in List.map (fn t => tagged ("check" :: (if named libQuick t then ["quick"] else [])) t) (List.filter (not o named libNightly) ts)
+       @ List.map (tagged ["nightly", "campaign-only"]) (List.filter (named libNightly) ts) end
+  fun examplesJobs lib =
+    case List.find (fn (l, _) => l = lib) examplesParts of
+      NONE => job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)
+    | SOME (_, n) =>
+        Test.describe (lib ^ "/@examples")
+          (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
+                                     in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
+  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "opc", "ooxml", "odf", "mathml", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html"]
+  val native = Lang.native
+
+  (* the libraries' suites that compare with programs of other systems, which
+     CI's check does not have: host suites (nightly, host:NAME, D6; the
+     capabilities are tests/runner/main.sml's). PART, when given, is a part
+     of the suite that needs none of them, which stays in check under that
+     name (lib-suite-part: the suite's --filter PART) *)
+  val hostLibSuites =
+    [{suite = "image/diff_oracles", hosts = ["pillow", "lcms2"], part = SOME "color-lib-parity"},
+     {suite = "jpeg/diff_oracles", hosts = ["pillow", "imagemagick"], part = NONE},
+     {suite = "plot/diff_matplotlib", hosts = ["matplotlib"], part = NONE},
+     (* the machine's fonts, read by Rune and by fontTools and FreeType *)
+     {suite = "opentype/diff_oracles", hosts = ["fonttools"], part = NONE},
+     {suite = "svg/diff_oracles", hosts = ["batik", "librsvg", "xmllint"], part = NONE}]
+  fun isHostLibSuite name = List.exists (fn {suite, ...} => suite = name) hostLibSuites
+  fun libOfSuite suite = OS.Path.dir suite
+
+  (* the component of the library in lib/LIB (tests/runner/components.tsv) *)
+  fun libComponent lib =
+    if String.isPrefix "test/runner" lib then "runner"
+    else if String.isPrefix "test/" lib then "test"
+    else if String.isPrefix "ffi/" lib orelse lib = "language/c" then "ffi"
+    else if lib = "language/haskell" orelse lib = "language/cpp" then "rhc"
+    else if lib = "language/prolog" then "rprolog"
+    else if lib = "language/scheme" then "rscheme"
+    else lib
 
   val tree =
     Test.describe ""
-      [tagged ["check", "quick"]
+      [tagged ["check", "component:compiler"]
          (Test.resources {cpus = 2, memory = 256} (job ("compiler/build-generators", ["build-generators"], [], 256, 120))),
        tagged ["test-external", "html5lib"]
-         (job ("html5lib", ["html5lib"], [], 1000, 1800)),
-       tagged ["check", "test-diagnostics", "covers:tests/color/*"]
+         (Components.tag ["html"] (job ("html5lib", ["html5lib"], [], 1000, 1800))),
+       tagged ["check", "test-diagnostics", "component:compiler"]
          (Test.describe "colour" [job ("contrast", ["colour-contrast"], [], 300, 300),
                                   job ("planted-fault", ["colour-contrast-fault"], [], 300, 300)]),
-       tagged ["check", "test-ir", "covers:tests/ir/*"]
+       tagged ["check", "test-ir", "component:compiler"]
          (Test.describe "ir" (List.map (fn s => job (basename s, ["ir-one", s], [], 300, 600))
                                        (glob ("tests/ir", ".sml") @ glob ("tests/ir", ".mid")))),
-       tagged ["check", "test-doc", "quick", "docs", "covers:tests/doc/*"]
+       tagged ["check", "test-doc", "docs", "component:doc"]
          (Test.describe "doc"
-            (job ("overview", ["doc-overview"], [], 300, 600)
-             :: job ("figures-lifecycle", ["doc-figures-lifecycle"], [], 500, 600)
-             :: List.map (fn s => job (basename s, ["doc-one", basename s], [], 300, 600)) (glob ("tests/doc", ".sml"))
-             @ List.map (fn d => let val n = String.substring (d, 0, size d - 4)
-                                 in job (d, ["doc-lib", n], [], 300, 600) end)
-                        (List.filter (fn d => String.isSuffix ".lib" d andalso isDir ("tests/doc/" ^ d)) (sort (entries "tests/doc"))))),
-       tagged ["check", "test-lib", "quick", "covers:tests/lib/*", "covers:lib/random/*", "covers:lib/test/property/*"]
+            (List.map (Test.tag "quick")
+               (job ("overview", ["doc-overview"], [], 300, 600)
+                :: List.map (fn s => job (basename s, ["doc-one", basename s], [], 300, 600)) (glob ("tests/doc", ".sml"))
+                @ List.map (fn d => let val n = String.substring (d, 0, size d - 4)
+                                    in job (d, ["doc-lib", n], [], 300, 600) end)
+                           (List.filter (fn d => String.isSuffix ".lib" d andalso isDir ("tests/doc/" ^ d)) (sort (entries "tests/doc"))))
+             (* a figure's whole life, every figure rebuilt: 210 s of CPU,
+                not quick's (docs/testing.md, The tier quick) *)
+             @ [job ("figures-lifecycle", ["doc-figures-lifecycle"], [], 500, 600)])),
+       tagged ["test-lib"]
          (Test.describe "lib"
-            ([job ("toy", ["lib-toy"], [], 300, 600),
-              Test.requires ["cc"] (job ("random-kat", ["lib-random-kat"], [], 300, 600)),
-              job ("random-props", ["lib-check", "nofail", "random-props", "test/unit random", "tests/lib/random/props.sml"], [], 300, 600),
-              job ("random-check", ["lib-basis-check", "random"], [], 300, 600),
-              job ("random-examples", ["lib-examples", "random", "unguarded"], [], 300, 600),
-              job ("property-core", ["lib-check", "fingerprint", "property-core", "test/property/basis test/property random", "tests/lib/property/core.sml"], [], 300, 600),
-              job ("property-shrink", ["lib-check", "passes", "property-shrink", "test/property/basis test/property", "tests/lib/property/shrink.sml"], [], 300, 600),
-              job ("property-instances", ["lib-check", "frozen", "property-instances", "test/property/basis test/property random", "tests/lib/property/instances.sml"], [], 300, 600),
-              job ("property-mutants", ["lib-check", "mutants", "property-mutants", "test/property/basis test/property", "tests/lib/property/mutants.sml"], [], 300, 600),
-              job ("property-laws", ["lib-laws"], [], 300, 600),
-              job ("unit-core", ["lib-check", "passes", "unit-core", "test/unit test/property", "tests/lib/unit/core.sml"], [], 300, 600),
-              job ("runner-props", ["lib-check", "passes", "runner-props", "test/runner test/property test/unit", "tests/lib/runner/props.sml"], [], 300, 600)]
-             @ [job ("compiler/api", ["lib-suite", "compiler", "tests/lib/compiler/api.sml"], [], 500, 600),
-                job ("compiler/@check", ["lib-basis-check", "compiler"], [], 500, 600),
-                job ("ffi/win32/mock/contract", ["lib-win32-contract"], [], 500, 600),
-                job ("compiler/@examples", ["lib-examples", "compiler", "guarded"], [], 500, 600)]
+            (libTiers
+            ([Components.tag ["test"] (job ("toy", ["lib-toy"], [], 300, 600)),
+              Components.tag ["random"] (Test.requires ["cc"] (job ("random-kat", ["lib-random-kat"], [], 300, 600))),
+              Components.tag ["random"] (job ("random-props", ["lib-check", "nofail", "random-props", "test/unit random", "tests/lib/random/props.sml"], [], 300, 600)),
+              Components.tag ["random"] (job ("random-check", ["lib-basis-check", "random"], [], 300, 600)),
+              Components.tag ["random"] (job ("random-examples", ["lib-examples", "random", "unguarded"], [], 300, 600)),
+              Components.tag ["test"] (job ("property-core", ["lib-check", "fingerprint", "property-core", "test/property/basis test/property random", "tests/lib/property/core.sml"], [], 300, 600)),
+              Components.tag ["test"] (job ("property-shrink", ["lib-check", "passes", "property-shrink", "test/property/basis test/property", "tests/lib/property/shrink.sml"], [], 300, 600)),
+              Components.tag ["test"] (job ("property-instances", ["lib-check", "frozen", "property-instances", "test/property/basis test/property random", "tests/lib/property/instances.sml"], [], 300, 600)),
+              Components.tag ["test"] (job ("property-mutants", ["lib-check", "mutants", "property-mutants", "test/property/basis test/property", "tests/lib/property/mutants.sml"], [], 300, 600)),
+              Components.tag ["test"] (job ("property-laws", ["lib-laws"], [], 300, 600)),
+              Components.tag ["test"] (job ("unit-core", ["lib-check", "passes", "unit-core", "test/unit test/property", "tests/lib/unit/core.sml"], [], 300, 600)),
+              Components.tag ["runner"] (job ("runner-props", ["lib-check", "passes", "runner-props", "test/runner test/property test/unit", "tests/lib/runner/props.sml"], [], 300, 600))]
+             @ [Components.tag ["compiler"] (job ("compiler/api", ["lib-suite", "compiler", "tests/lib/compiler/api.sml"], [], 500, 600)),
+                Components.tag ["compiler"] (job ("compiler/@check", ["lib-basis-check", "compiler"], [], 500, 600)),
+                Components.tag ["ffi"] (job ("ffi/win32/mock/contract", ["lib-win32-contract"], [], 500, 600)),
+                Components.tag ["compiler"] (job ("compiler/@examples", ["lib-examples", "compiler", "guarded"], [], 500, 600))]
              @ List.concat (List.map (fn lib => let val t = String.translate (fn #"/" => "-" | c => str c) lib
-                                                in [job (t ^ "-check", ["lib-basis-check", lib], [], 300, 600),
-                                                    job (t ^ "-examples", ["lib-examples", lib, "guarded"], [], 300, 600)] end)
+                                                in List.map (Components.tag [libComponent lib])
+                                                     [job (t ^ "-check", ["lib-basis-check", lib], [], 300, 600),
+                                                      job (t ^ "-examples", ["lib-examples", lib, "guarded"], [], 300, 600)] end)
                                      ["test/property", "test/property/basis", "test/unit", "test/runner"])
-             @ List.concat (List.map (fn lib =>
+             @ List.concat (List.map (fn lib => List.map (Components.tag [libComponent lib]) (
                                         List.map (fn s => job (lib ^ "/" ^ basename s, ["lib-suite", lib, s], [], 500, 600))
-                                                 (glob ("tests/lib/" ^ lib, ".sml"))
-                                        @ (if lib="zmtp" orelse lib="jupyter"
+                                                 (List.filter (fn s => not (isHostLibSuite (lib ^ "/" ^ basename s)))
+                                                              (glob ("tests/lib/" ^ lib, ".sml")))
+                                        @ List.mapPartial (fn {suite, part = SOME p, ...} =>
+                                                                if libOfSuite suite = lib
+                                                                then SOME (job (lib ^ "/" ^ p, ["lib-suite-part", lib, "tests/lib/" ^ suite ^ ".sml", p],
+                                                                                [], 500, 600))
+                                                                else NONE
+                                                            | _ => NONE) hostLibSuites
+                                        @ (if lib="zmtp" orelse lib="jupyter" orelse lib="net"
                                            then [Test.requires ["python3"] (job (lib ^ "/@interop", ["lib-interop", lib], [], 500, 600))]
                                            else [])
                                         @ (if lib="xml"
@@ -2191,15 +3291,88 @@ struct
                                            then [job ("sqlite/@bomb-bound", ["lib-sqlite-bomb-bound"], [], 300, 600)]
                                            else if lib="realinf"
                                            then [job ("realinf/@bomb-bound", ["lib-realinf-bomb-bound"], [], 300, 600)]
+                                           else if lib="yaml"
+                                           then [job ("yaml/@bomb-bound", ["lib-yaml-bomb-bound"], [], 300, 600),
+                                                 job ("yaml/@stream-bound", ["lib-yaml-stream-bound"], [], 300, 600)]
+                                           else if lib="toml"
+                                           then [job ("toml/@bomb-bound", ["lib-toml-bomb-bound"], [], 300, 600),
+                                                 job ("toml/@stream-bound", ["lib-toml-stream-bound"], [], 300, 600)]
+                                           else if lib="markdown"
+                                           then [job ("markdown/@bomb-bound", ["lib-md-bomb-bound"], [], 300, 600),
+                                                 job ("markdown/@stream-bound", ["lib-md-stream-bound"], [], 300, 600)]
+                                           else if lib="json"
+                                           then [job ("json/@bomb-bound", ["lib-json-bomb-bound"], [], 300, 600),
+                                                 job ("json/@stream-bound", ["lib-json-stream-bound"], [], 300, 600)]
+                                           else if lib="asn1"
+                                           then [job ("asn1/@bomb-bound", ["lib-asn1-bomb-bound"], [], 300, 600),
+                                                 job ("asn1/@stream-bound", ["lib-asn1-stream-bound"], [], 300, 600)]
+                                           else if lib="ini"
+                                           then [job ("ini/@bomb-bound", ["lib-ini-bomb-bound"], [], 300, 600),
+                                                 job ("ini/@stream-bound", ["lib-ini-stream-bound"], [], 300, 600)]
+                                           else if lib="sgml"
+                                           then [job ("sgml/@bomb-bound", ["lib-sgml-bomb-bound"], [], 300, 600),
+                                                 job ("sgml/@stream-bound", ["lib-sgml-stream-bound"], [], 300, 600)]
+                                           else if lib="idna"
+                                           then [job ("idna/@bomb-bound", ["lib-idna-bomb-bound"], [], 300, 600)]
+                                           else if lib="zip"
+                                           then [job ("zip/@bomb-bound", ["lib-zip-bomb-bound"], [], 300, 600)]
+                                           else if lib="arj"
+                                           then [job ("arj/@bomb-bound", ["lib-arj-bomb-bound"], [], 300, 600)]
+                                           else if lib="lha"
+                                           then [job ("lha/@bomb-bound", ["lib-lha-bomb-bound"], [], 300, 600)]
+                                           else if lib="7z"
+                                           then [job ("7z/@bomb-bound", ["lib-7z-bomb-bound"], [], 300, 600)]
+                                           else if lib="tar"
+                                           then [job ("tar/@bomb-bound", ["lib-tar-bomb-bound"], [], 300, 600)]
+                                           else if lib="ooxml"
+                                           then [job ("ooxml/@bomb-bound", ["lib-ooxml-bomb-bound"], [], 300, 600)]
+                                           else if lib="relaxng"
+                                           then [job ("relaxng/@stream-bound", ["lib-relaxng-stream-bound"], [], 300, 600)]
+                                           else if lib="odf"
+                                           then [job ("odf/@bomb-bound", ["lib-odf-bomb-bound"], [], 300, 600)]
+                                           else if lib="pki"
+                                           then [job ("pki/@bomb-bound", ["lib-pki-bomb-bound"], [], 300, 600)]
+                                           else if lib="tls"
+                                           then [job ("tls/@bomb-bound", ["lib-tls-bomb-bound"], [], 300, 600)]
+                                           else if lib="quic"
+                                           then [job ("quic/@bomb-bound", ["lib-quic-bomb-bound"], [], 300, 600)]
+                                           else if lib="http"
+                                           then [job ("http/@bomb-bound", ["lib-http-bomb-bound"], [], 300, 600)]
+                                           else if lib="mathml"
+                                           then [job ("mathml/@bomb-bound", ["lib-mathml-bomb-bound"], [], 300, 600)]
+                                           else if lib="rdf"
+                                           then [job ("rdf/@bomb-bound", ["lib-rdf-bomb-bound"], [], 300, 600)]
+                                           else if lib="midi"
+                                           then [job ("midi/@bomb-bound", ["lib-midi-bomb-bound"], [], 300, 600)]
+                                           else if lib="wav"
+                                           then [job ("wav/@bomb-bound", ["lib-wav-bomb-bound"], [], 300, 600)]
+                                           else if lib="flac"
+                                           then [job ("flac/@bomb-bound", ["lib-flac-bomb-bound"], [], 300, 600)]
+                                           else if lib="net/sim"
+                                           then [job ("net/sim/@determinism", ["lib-net-sim-determinism"], [], 500, 600)]
                                            else [])
                                         @ [job (lib ^ "/@check", ["lib-basis-check", lib], [], 300, 600),
-                                           job (lib ^ "/@examples", ["lib-examples", lib, "guarded"] @ exampleLibraries lib, [], 300, 600)])
+                                           examplesJobs lib]))
                                      replLibs)
              @ List.map (fn p : ExampleProjects.project =>
-                           job (ExampleProjects.name (#build p),
-                                ["lib-rune-only-example", #build p], [], 500, 600))
-                        (List.filter (fn p => #gate p = ExampleProjects.RuneOnly) ExampleProjects.projects))),
-       tagged ["check", "test-incremental", "covers:tests/flexrec/*"]
+                           Components.tag (List.map libComponent (#libraries p))
+                             (job (ExampleProjects.name (#build p),
+                                   ["lib-rune-only-example", #build p], [], 500, 600)))
+                        (List.filter (fn p => #gate p = ExampleProjects.RuneOnly) ExampleProjects.projects)))),
+       tagged ["nightly", "test-lib"]
+         (Test.describe "lib"
+            (List.map (fn {suite, hosts, ...} =>
+                         Components.tag [libComponent (libOfSuite suite)]
+                           (Test.requires hosts
+                              (tagged (List.map (fn h => "host:" ^ h) hosts)
+                                 (job (suite, ["lib-suite", libOfSuite suite, "tests/lib/" ^ suite ^ ".sml"], [], 500, 600)))))
+                      hostLibSuites)),
+       (* not in the levels but nightly: a machine may forbid user namespaces *)
+       tagged ["library", "nightly", "component:net"]
+         (Test.describe "lib-net"
+            [Test.requires ["netns"] (job ("netns", ["lib-net-netns"], [], 500, 900)),
+             Test.requires ["strace"] (job ("syscalls", ["lib-net-syscalls"], [], 300, 600))]),
+       tagged ["check", "test-incremental", "component:compiler"]
          (Test.describe "flexrec"
             (List.concat (List.map (fn (mode, _) =>
                                       List.concat (List.map (fn p => List.map (fn how => job (mode ^ "." ^ p ^ "." ^ how,
@@ -2208,7 +3381,7 @@ struct
                                                             flexPrograms))
                                    flexModes)
              @ List.map (fn p => job ("repl." ^ p, ["flexrec-repl", p], [], 500, 600)) ["next_dec", "two_types", "after_semicolon"])),
-       tagged ["check", "test-incremental", "covers:tests/overloading/*"]
+       tagged ["check", "test-incremental", "component:compiler"]
          (Test.describe "overloading"
             (List.concat (List.map (fn (option, programs, modes) =>
                                       List.concat (List.map (fn (mode, _) =>
@@ -2222,46 +3395,49 @@ struct
                         [("overloading", "topdec", "o_next_dec"), ("free-tyvars", "later", "f_ref_next_dec"),
                          ("free-tyvars", "later", "f_ref_after_semicolon"), ("free-tyvars", "monotype", "f_ref_alone")]
              @ [job ("cache", ["overloading-cache"], [], 500, 600)])),
-       tagged ["check", "test-ir", "covers:tests/compiler/*"]
+       tagged ["check", "test-ir", "component:compiler"]
          (Test.describe "faults" (List.map (fn (spec, _, _) => job (spec, ["fault-one", spec], [], 600, 600)) faults)),
-       tagged ["check", "covers:tests/compiler/*"]
+       tagged ["check", "component:compiler"]
          (Test.describe "compiler"
             (tagged ["test"] (job ("stack", ["compiler", "bin/rune-stack"], [], 300, 600))
              :: tagged ["test"] (job ("lint-rules", ["compiler-lint-rules"], [], 800, 900))
              :: tagged ["test"] (job ("pass-names", ["compiler-pass-names"], [], 500, 600))
              :: tagged ["test"] (job ("mid-client", ["compiler-mid-client"], [], 800, 900))
              :: tagged ["test"] (job ("mid-readback", ["compiler-mid-readback"], [], 1500, 900))
-             :: tagged ["test"] (job ("astlint-faults", ["compiler-astlint-faults"], [], 500, 600))
-             :: List.map (fn h => Test.requires [h] (tagged ["test-all"] (job (h, ["compiler", "bin/rune-" ^ h], [], 500, 600))))
-                         ["mlton", "smlnj-legacy", "smlnj32", "smlnj-dev", "polyml", "mlkit"])),
-       tagged ["check", "covers:tests/runtime/*"]
+             :: [tagged ["test"] (job ("astlint-faults", ["compiler-astlint-faults"], [], 500, 600))])),
+       (* each host's build of the compiler, in its host suite (Lang.hostTags) *)
+       tagged ["component:compiler"]
+         (Test.describe "compiler"
+            (List.map (fn h => Test.requires [h] (tagged ("test-all" :: Lang.hostTags h) (job (h, ["compiler", "bin/rune-" ^ h], [], 500, 600))))
+                      Lang.hosts)),
+       tagged ["check", "component:runtime"]
          (Test.describe "limits"
             ([tagged ["test"] (job ("stack", ["limits", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["limits", "bin/rune", "bin/runevm"], [], 300, 600))]
              @ (if native then [tagged ["test-native"] (job ("native", ["limits", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
                 else []))),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:compiler", "component:runtime"]
          (Test.describe "equality"
             [tagged ["test"] (job ("stack", ["equality", "stack"], [], 1200, 900)),
              tagged ["test-register-jit"] (job ("register", ["equality", "register"], [], 1200, 1800))]),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:runtime"]
          (Test.describe "tags"
             ([tagged ["test"] (job ("stack", ["tags", "stack"], [], 1200, 900)),
               tagged ["test-register-jit"] (job ("register", ["tags", "register"], [], 1200, 1800))]
              @ (if native then [tagged ["test-native"] (job ("native", ["tags", "native"], [], 1200, 900))] else []))),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:runtime/stack"]
          (Test.describe "heap-stack"
             ([tagged ["test"] (job ("stack", ["heap-stack", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["heap-stack", "bin/rune", "bin/runevm"], [], 300, 600))]
              @ (if native then [tagged ["test-native"] (job ("native", ["heap-stack", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
                 else []))),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:runtime"]
          (Test.describe "sizes"
             ([tagged ["test"] (job ("stack", ["sizes", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["sizes", "bin/rune", "bin/runevm"], [], 300, 600))]
              @ (if native then [tagged ["test-native"] (job ("native", ["sizes", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
                 else []))),
-       tagged ["check", "covers:tests/runtime/*"]
+       tagged ["check", "component:runtime/gc"]
          (Test.describe "gc-log"
             ([tagged ["test"] (job ("stack", ["gc-log", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["gc-log", "bin/rune", "bin/runevm"], [], 300, 600))]

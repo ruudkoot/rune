@@ -8,6 +8,15 @@
    - `hs/snapshot/layer`: bin/rhc.layer holds the units of this rhc
      (`bin/rhc --identity`) and of no other, and is newer than every file
      of share/rhc, which `make bin/rhc` holds it to.
+   - `hs/snapshot/languages`: the one snapshot holds every language's
+     library (the haskell2010 roadmap's D1 and M6): of each, a Main of its
+     language importing every module it lists (`bin/rhc --language=L
+     --library-modules`), checked with no store, takes every unit of the
+     library from it, and names no other library's (`--show-units`); and a
+     program of both languages, compiled under 98, 2010, 98 and 2010 with a
+     store of its own, takes its library's units each time and every unit
+     and the link the second time round, each language's configuration
+     kept beside the other's (E13).
    - `hs/snapshot/accept/K-of-N`, `hs/snapshot/errors/K-of-N`,
      `hs/snapshot/lang/K-of-N`: every program of the directory checked
      both ways, `bin/rhc --typecheck-only --lint=2` with its `.cargs`,
@@ -19,7 +28,9 @@
      send both ways whole. A program of tests/hs/lang is also run both
      ways on Core's interpreter, its `.stdin` its standard input, as deep
      as its `.vmargs` let the VM go (HsLang.depthOf), in a directory of its
-     own, to the same output and status, and every
+     own, to the same output and status (a program the interpreter cannot
+     run in time, `-- interp: slow: REASON`, HsInterpVm, is not run, and a
+     run out of its time fails: nothing is compared), and every
      eighth of a shard has its Core compared too (`--desugar-only
      --dump-after=desugar --canonical-core`): what main reaches of the
      units, the library's taken from the snapshot, is what main reaches of
@@ -94,7 +105,11 @@ struct
       val (s2, o2, e2) = one ("whole", ["--whole", lint])
       val what = family ^ "/" ^ kind ^ "/" ^ #name p ^ (if stage = "check" then "" else " (" ^ stage ^ ")")
     in
-      if s1 <> s2 then
+      (* two runs out of their time agree on nothing: 124 is the timeout's
+         status (Sh.exec), not the program's *)
+      if s1 = 124 orelse s2 = 124 then
+        fail (what ^ ": rhc ran out of its 600 s " ^ (if s1 = 124 then way else "whole") ^ ", so nothing is compared")
+      else if s1 <> s2 then
         fail (what ^ ": status " ^ Int.toString s1 ^ " " ^ way ^ ", " ^ Int.toString s2 ^ " whole")
       else if o1 <> o2 then fail (what ^ ": standard output: " ^ firstDifferenceBy way (o1, o2))
       else if e1 <> e2 then fail (what ^ ": standard error: " ^ firstDifferenceBy way (e1, e2))
@@ -115,11 +130,13 @@ struct
 
   (* a run program of tests/hs/lang run both ways, on Core's interpreter,
      its `.stdin` file its standard input, as deep as its `.vmargs` let the
-     VM go; with `core`, its Core too *)
+     VM go, but one the interpreter cannot run in time (`-- interp: slow:
+     REASON`, tests/runner/hsinterp.sml); with `core`, its Core too *)
   fun compareRun way core (kind, p : Lang.program) =
     let val stdin = if exists (#base p ^ ".stdin") then #base p ^ ".stdin" else ""
     in
-      compareStage way ("run", HsLang.depthOf p, stdin) (kind, p);
+      if isSome (HsInterpVm.tooSlow (fromRoot (#src p))) then ()
+      else compareStage way ("run", HsLang.depthOf p, stdin) (kind, p);
       if core then compareCore way (kind, p) else ()
     end
 
@@ -198,6 +215,100 @@ struct
       | f :: _ => fail ("hs/snapshot/layer: bin/rhc.layer is stale, " ^ f ^ ": make bin/rhc")
     end
 
+  (* the languages (the haskell2010 roadmap's D1 and M6): the one snapshot
+     holds every language's library, each in configurations of its own *)
+  val languageNames = ["haskell98", "haskell2010"]
+
+  fun languages () =
+    let
+      val job = "hs/snapshot/languages: "
+      val out = run ^ "/hs-snapshot/languages"
+      val () = (rmTree out; mkdirs out)
+      fun f x = out ^ "/" ^ x
+      (* each unit --show-units names, with how it was had, and the link *)
+      fun units file =
+        let
+          fun how (l, prefix) = String.tokens (fn c => c = #" " orelse c = #",") (String.extract (l, size prefix, NONE))
+        in
+          List.mapPartial
+            (fn l =>
+               if String.isPrefix "rhc: unit " l then
+                 case how (l, "rhc: unit ") of
+                   n :: h :: _ => SOME (String.substring (n, 0, size n - 1), h)
+                 | _ => NONE
+               else if String.isPrefix "rhc: link: " l then
+                 case how (l, "rhc: link: ") of
+                   h :: _ => SOME ("the link", h)
+                 | _ => NONE
+               else NONE)
+            (lines (read file))
+        end
+      (* bin/rhc under `language` with --show-units, in `dir`: the units *)
+      fun rhcUnder (language, dir, args, tag) =
+        let
+          val st = exec {cmd = [rhc (), "--language=" ^ language, "--show-units"] @ args, dir = SOME dir, stdin = "",
+                         stdout = f (tag ^ ".out"), stderr = f (tag ^ ".err"), timeout = 600}
+        in
+          if st = 0 then SOME (units (f (tag ^ ".err")))
+          else (fail (job ^ tag ^ ": status " ^ Int.toString st ^ ", not 0: " ^ firstLine (f (tag ^ ".err"))); NONE)
+        end
+      fun ofLibrary l (n : string) = String.isPrefix (l ^ ":") n
+      (* every unit of the library of `language` taken, and none of
+         another's named *)
+      fun libraryTaken (tag, language, us) =
+        let val (lib, rest) = List.partition (fn (n, _) => ofLibrary language n) us
+        in
+          if null lib then fail (job ^ tag ^ ": --show-units names no unit of the " ^ language ^ " library (" ^ f (tag ^ ".err") ^ ")")
+          else List.app (fn (n, h) => if h = "taken" then ()
+                                      else fail (job ^ tag ^ ": the library's unit " ^ n ^ " is " ^ h ^ ", not taken from the snapshot"))
+                 lib;
+          List.app (fn (n, _) => if List.exists (fn l => ofLibrary l n) languageNames
+                                 then fail (job ^ tag ^ ": a unit of another language's library, " ^ n) else ())
+            rest
+        end
+      (* a Main of `language` that imports every module its library
+         lists, checked with no store: every unit of its library taken *)
+      fun library language =
+        let
+          val dir = f language
+          val () = mkdirs dir
+          val said = f (language ^ "-modules.out")
+          val st = exec {cmd = [rhc (), "--language=" ^ language, "--library-modules"], dir = SOME dir, stdin = "",
+                         stdout = said, stderr = said, timeout = 300}
+          val ms = lines (read said)
+        in
+          if st <> 0 orelse null ms then fail (job ^ language ^ ": --library-modules: status " ^ Int.toString st ^ ": " ^ firstLine said)
+          else
+            (write (dir ^ "/Main.hs", String.concat (List.map (fn m => "import " ^ m ^ "\n") ms) ^ "main :: IO ()\nmain = return ()\n");
+             case rhcUnder (language, dir, ["--no-store", "--typecheck-only", dir ^ "/Main.hs"], language ^ "-library") of
+               SOME us => libraryTaken (language ^ "-library", language, us)
+             | NONE => ())
+        end
+      (* E13: a program of both languages compiled under each in turn,
+         twice, with a store of its own: its library's units taken each
+         time, and the second time round every unit and the link, each
+         language's configuration kept beside the other's *)
+      val both = f "both"
+      val () = mkdirs both
+      val () = write (both ^ "/Main.hs", "module Main (main) where\n\nmain :: IO ()\nmain = print (sum [1 .. 10 :: Int])\n")
+      fun switch (round, language) =
+        let val tag = "both-" ^ Int.toString round ^ "-" ^ language
+        in
+          case rhcUnder (language, both, ["--store", both ^ "/store", both ^ "/Main.hs", "-o", f (tag ^ ".rbc")], tag) of
+            NONE => ()
+          | SOME us =>
+              (libraryTaken (tag, language, us);
+               if round = 1 then ()
+               else
+                 List.app (fn (n, h) => if h = "taken" then ()
+                                        else fail (job ^ tag ^ ": " ^ n ^ " is " ^ h ^ ", not taken from the store or the snapshot"))
+                   us)
+        end
+    in
+      List.app library languageNames;
+      List.app switch [(1, "haskell98"), (1, "haskell2010"), (2, "haskell98"), (2, "haskell2010")]
+    end
+
   (* ---- the tree ---- *)
 
   fun job (name, cmd, timeout) =
@@ -208,9 +319,7 @@ struct
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
 
-  val covers = ["covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:share/rhc/*", "covers:tests/hs/accept/*",
-                "covers:tests/hs/lang/*", "covers:tests/hs/errors/*", "covers:tests/runner/hssnapshot.sml",
-                "covers:rhc.build", "covers:rhc.plan"]
+  val components = ["component:rhc"]
 
   fun tree () =
     let
@@ -224,16 +333,18 @@ struct
                                     in Test.tag "nightly" (job (kind ^ "/" ^ k, cmd ^ "hs-snapshot-shard " ^ kind ^ " " ^ k, 3600)) end)
     in
       Test.describe "hs/snapshot"
-        [tagged (["hs"] @ covers)
-           (Test.requires ["rhc"]
+        [tagged (["hs"] @ components)
+           (Test.needs ["bin/rhc"]
               (Test.describe ""
                  (Test.tag "check" (job ("layer", cmd ^ "hs-snapshot-layer", 300))
+                  :: Test.tag "check" (job ("languages", cmd ^ "hs-snapshot-languages", 600))
                   :: List.concat (List.map shardJobs kinds))))]
     end
 
   fun command args =
     case args of
       ["hs-snapshot-layer"] => SOME layer
+    | ["hs-snapshot-languages"] => SOME languages
     | ["hs-snapshot-one", kind, name] => SOME (fn () => compareNamed (kind, name))
     | ["hs-snapshot-shard", kind, "sample"] => SOME (fn () => compareSample kind)
     | ["hs-snapshot-shard", kind, kn] =>

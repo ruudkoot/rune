@@ -1,8 +1,8 @@
 (* The names of rhc's programs (tests/hs/names/README.md; the haskell98
    roadmap's M12): for each fixture of tests/hs/names, a directory whose
    All.hs imports the rest, what `bin/rhc --dump-names` prints of it under
-   each mode its expected files name, `least.names`, `greatest.names` or
-   `dotted.names` (`--names=least` with `--dotted-names`); the mutants of
+   each mode its expected files name, `least.names` (the least fixpoint,
+   rhc's one) or `dotted.names` (with `--dotted-names`); the mutants of
    names and fixity, each caught by some fixture; and for each fixture of
    tests/hs/types (M13), what `bin/rhc --dump-types` says of it under each
    setting of `--cycle-default`. Each is a job of bin/rune-test that prints
@@ -16,13 +16,12 @@ struct
 
   val dir = "tests/hs/names"
 
-  val modes = ["least", "greatest", "dotted"]
+  val modes = ["least", "dotted"]
 
   fun flags mode =
     case mode of
-      "greatest" => ["--names=greatest"]
-    | "dotted" => ["--names=least", "--dotted-names"]
-    | _ => ["--names=least"]
+      "dotted" => ["--dotted-names"]
+    | _ => []
 
   (* the fixtures, and the modes each has an expected file of *)
   fun fixtures () =
@@ -115,11 +114,14 @@ struct
   type mutant = {name : string, file : string, old : string, new : string, count : int}
 
   val mutants : mutant list =
-    [{name = "greatest for least fixpoint", file = "lib/modules.sml",
-      old = "        case fixpoint of\n          Least =>", new = "        case (ignore fixpoint; Greatest) of\n          Least =>",
+    [{name = "the least fixpoint started above nothing", file = "lib/modules.sml",
+      old = "M.insert (s, #id u, M.empty)) M.empty group",
+      new = "M.insert (s, #id u, setOf (List.concat (List.map (fn (_, i) => if M.member (inGroup, i) then [] " ^
+            "else exportsOf i) (#imports u))))) M.empty group",
       count = 1},
      {name = "a hidden module importable", file = "src/library.sml",
-      old = "fun isHidden m = List.exists (fn h => h = m) hidden", new = "fun isHidden (_ : string) = false", count = 1},
+      old = "fun isHidden m = List.exists (fn h => h = m) (#hidden (!current))", new = "fun isHidden (_ : string) = false",
+      count = 1},
      {name = "fixity read before names", file = "src/names.sml",
       old = "HsFixity.resolve {fixityOf = fixityOf} (#module r)",
       new = "HsFixity.resolve {fixityOf = fn {name, ...} : A.qname => Option.map #2 (List.find (fn (k, _) => " ^
@@ -171,7 +173,7 @@ struct
         let
           val () = write (target, replaceAll (text, old, new))
           val () = write (out ^ "/driver.build",
-                          "libraries unicode end\nuse lib/syntax.build\nuse lib/names.build\nuse lib/types.build\nfiles " ^
+                          "libraries unicode language/c language/cpp end\nuse lib/syntax.build\nuse lib/names.build\nuse lib/types.build\nfiles " ^
                           String.concatWith " " (List.map (fn f => "src/" ^ f) rhcFiles) ^ " " ^
                           fromRoot (dir ^ "/driver.sml") ^ " end\n")
           val built = exec {cmd = [fromRoot "bin/rune", "--build", out ^ "/driver.build", "-o", out ^ "/driver.rbc"],
@@ -248,14 +250,14 @@ struct
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
 
-  val covers = ["covers:lib/language/haskell/*", "covers:src/rhc/*", "covers:share/rhc/*", "covers:tests/hs/names/*",
-                "covers:tests/hs/types/*",
-                "covers:tests/runner/hsnames.sml", "covers:rhc.build", "covers:rhc.plan"]
+  val components = ["component:rhc"]
 
+  (* rhc's names and types (bin/rhc --dump-names, --dump-types), and the
+     mutants' drivers, which bin/rune builds (Test.needs) *)
   fun tree () =
-    Test.describe ""
+    Test.needs ["bin/rhc", "bin/runevm"] (Test.describe ""
       [Test.describe "hs/names"
-         [tagged (["hs"] @ covers)
+         [tagged (["hs"] @ components)
             (Test.describe ""
                (List.concat
                   (List.map (fn (f, ms) =>
@@ -264,16 +266,16 @@ struct
                                  ms)
                      (fixtures ()))
                 (* the mutants nightly (the roadmap's D56, the lead's ruling 45) *)
-                @ [Test.tag "nightly" (job ("mutants", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-names-mutants", 3600))]))],
+                @ [Test.tag "nightly" (Test.needs ["bin/rune"] (job ("mutants", "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-names-mutants", 3600)))]))],
        Test.describe "hs/types"
-         [tagged (["check", "hs"] @ covers)
+         [tagged (["check", "hs"] @ components)
             (Test.describe ""
                (List.concat
                   (List.map (fn (f, ms) =>
                                List.map (fn m => tagged ["quick"]
                                                    (job (f ^ "/" ^ m, "\"$RUNE_TEST_ROOT\"/bin/rune-test hs-types " ^ f ^ " " ^ m, 600)))
                                  ms)
-                     (typeFixtures ()))))]]
+                     (typeFixtures ()))))]])
 
   fun command args =
     case args of

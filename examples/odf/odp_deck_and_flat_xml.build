@@ -1,0 +1,4 @@
+libraries xml zip odf end
+files
+  odp_deck_and_flat_xml.sml
+end

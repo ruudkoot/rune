@@ -40,6 +40,10 @@ struct
   (* the question asked before each rewrite (Pass.spend, so that --fuel
      can stop the rewriting) *)
   val spendRef : (unit -> bool) ref = ref (fn () => true)
+  (* the names of the program's library, which setup sets, and the key of
+     its entity `name` of the module of a role *)
+  val library : HsLibraryNames.t ref = ref HsLibraryNames.haskell98
+  fun libraryEntity (role : HsLibraryNames.t -> string, name : string) = HsLibraryNames.entity (!library, role, name)
 
   (* each kind of rewrite with how many were made *)
   val counts : (string * int ref) list ref = ref []
@@ -139,6 +143,7 @@ struct
     in go (e, 0) end
 
   and altRhs (AltCon (_, _, e)) = e
+    | altRhs (AltConEx (_, _, _, e)) = e
     | altRhs (AltLit (_, e)) = e
     | altRhs (AltUTuple (_, e)) = e
     | altRhs (AltDefault e) = e
@@ -183,7 +188,7 @@ struct
   fun isBottom (e : exp) : bool =
     case e of
       Prim (p, _, _) => p = "raise" orelse p = "raise_io"
-    | App (Atom (Var f), _) => String.isPrefix "%raise:" f orelse f = "primError" orelse f = "haskell98:Prelude.error"
+    | App (Atom (Var f), _) => String.isPrefix "%raise:" f orelse f = "primError" orelse f = libraryEntity (#prelude, "error")
     | Let (_, _, _, b) => isBottom b
     | Case (_, _, [AltDefault b]) => isBottom b
     | _ => false
@@ -232,6 +237,7 @@ struct
         | Case (s, b, alts) =>
             (exp d s; bind (b, d);
              List.app (fn AltCon (_, xs, r) => (List.app (fn x => bind (x, d)) xs; exp d r)
+                        | AltConEx (_, _, xs, r) => (List.app (fn x => bind (x, d)) xs; exp d r)
                         | AltUTuple (xs, r) => (List.app (fn x => bind (x, d)) xs; exp d r)
                         | AltLit (_, r) => exp d r
                         | AltDefault r => exp d r) alts)
@@ -303,6 +309,7 @@ struct
                 let val (ys, ren) = List.foldl (fn (x, (acc, ren)) => let val (y, ren) = name (ren, x) in (y :: acc, ren) end) ([], ren) xs
                 in (List.rev ys, ren) end
               fun alt (AltCon (c, xs, r)) = let val (ys, ren'') = names (xs, ren') in AltCon (c, ys, exp (ren'', tren) r) end
+                | alt (AltConEx (c, ts, xs, r)) = let val (ys, ren'') = names (xs, ren') in AltConEx (c, ts, ys, exp (ren'', tren) r) end
                 | alt (AltUTuple (xs, r)) = let val (ys, ren'') = names (xs, ren') in AltUTuple (ys, exp (ren'', tren) r) end
                 | alt (AltLit (l, r)) = AltLit (l, exp (ren', tren) r)
                 | alt (AltDefault r) = AltDefault (exp (ren', tren) r)

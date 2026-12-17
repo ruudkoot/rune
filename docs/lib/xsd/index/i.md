@@ -2,7 +2,15 @@
 
 [Overview](../README.md) &middot; [c](c.md) [d](d.md) [e](e.md) [h](h.md) **i** [l](l.md) [n](n.md) [o](o.md) [r](r.md) [s](s.md) [v](v.md) [w](w.md)
 
+- `id_kind` (type): [XSD_DATATYPES](../sig/XSD_DATATYPES.md#type-id_kind)
+- `idKindOf` (val): [XSD_DATATYPES](../sig/XSD_DATATYPES.md#val-idkindof)
+- `IdNone` (con): [XSD_DATATYPES](../sig/XSD_DATATYPES.md#con-idnone)
+- `IdRefsType` (con): [XSD_DATATYPES](../sig/XSD_DATATYPES.md#con-idrefstype)
+- `IdRefType` (con): [XSD_DATATYPES](../sig/XSD_DATATYPES.md#con-idreftype)
+- `IdType` (con): [XSD_DATATYPES](../sig/XSD_DATATYPES.md#con-idtype)
 - `Invalid` (con): [XSD](../sig/XSD.md#con-invalid)
+- `isContextDependent` (val): [XSD_DATATYPES](../sig/XSD_DATATYPES.md#val-iscontextdependent)
+- `isKnownType` (val): [XSD_DATATYPES](../sig/XSD_DATATYPES.md#val-isknowntype)
 - `isSubtype` (val): [XSD](../sig/XSD.md#val-issubtype)
 
 ---

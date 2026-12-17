@@ -14,6 +14,7 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`Bcp47`](str/Bcp47.md) | :> | [`BCP47`](sig/BCP47.md) |  |  | [lib/uri/bcp47.sml](../../../lib/uri/bcp47.sml) |
 | [`Uri`](str/Uri.md) | :> | [`URI`](sig/URI.md) |  |  | [lib/uri/uri.sml](../../../lib/uri/uri.sml) |
 
 ---

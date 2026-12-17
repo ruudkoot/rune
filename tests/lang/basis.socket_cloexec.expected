@@ -1,0 +1,5 @@
+a stream socket: true
+an accepted socket: true
+a datagram socket: true
+the two ends of a pair: true
+and the other: true

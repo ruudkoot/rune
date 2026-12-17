@@ -15,6 +15,7 @@
 - `parseToUnicodeCMap` (val): [PDF_FONT](../sig/PDF_FONT.md#val-parsetounicodecmap)
 - `parseWithLimits` (val): [PDF](../sig/PDF.md#val-parsewithlimits)
 - `parseXmpPacket` (val): [PDF](../sig/PDF.md#val-parsexmppacket)
+- `parseXmpRdfGraph` (val): [PDF](../sig/PDF.md#val-parsexmprdfgraph)
 - `Pdf1_7` (con): [PDF](../sig/PDF.md#con-pdf1_7)
 - `Pdf2_0` (con): [PDF](../sig/PDF.md#con-pdf2_0)
 - `PdfError` (exn): [PDF_COS](../sig/PDF_COS.md#exn-pdferror)

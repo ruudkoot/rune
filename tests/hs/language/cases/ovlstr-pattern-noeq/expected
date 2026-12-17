@@ -1,0 +1,2 @@
+Main.hs:9:3: error: no instance of `Eq` for `N`, which a literal pattern needs in `f`
+status 1

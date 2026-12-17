@@ -1,0 +1,4 @@
+libraries opc ooxml end
+files
+  pptx_deck_and_template_merge.sml
+end

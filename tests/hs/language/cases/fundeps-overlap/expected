@@ -1,0 +1,2 @@
+Main.hs:10:1: error: an instance of `C`, a class with functional dependencies, that may overlap another is not supported by rhc: the conditions under which its improvement is sound and ends exclude overlap (Sulzmann et al. 2007, Def. 5 and 11; the haskell2010 roadmap's D35)
+status 1

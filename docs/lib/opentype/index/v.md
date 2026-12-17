@@ -1,10 +1,11 @@
 # Index: V
 
-[Overview](../README.md) &middot; [a](a.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) **v** [w](w.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) **v** [w](w.md)
 
 - `variation_axis` (type): [OPENTYPE_LAYOUT](../sig/OPENTYPE_LAYOUT.md#type-variation_axis)
 - `variationAxes` (val): [OPENTYPE_LAYOUT](../sig/OPENTYPE_LAYOUT.md#val-variationaxes)
 - `verifyChecksums` (val): [OPENTYPE](../sig/OPENTYPE.md#val-verifychecksums)
+- `verticalConstruction` (val): [OPENTYPE_MATH](../sig/OPENTYPE_MATH.md#val-verticalconstruction)
 - `verticalMetric` (val): [OPENTYPE](../sig/OPENTYPE.md#val-verticalmetric)
 - `vmetric` (type): [OPENTYPE](../sig/OPENTYPE.md#type-vmetric)
 

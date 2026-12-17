@@ -299,6 +299,152 @@
     }
    ]
   },
+  "OPENTYPE_MATH": {
+   "doc": "ISO/IEC 14496-22 section 6.3.6 OpenType `MATH` table reader and binary\nbuilder: all 56 `MathConstants`, `MathItalicsCorrectionInfo`,\n`MathTopAccentAttachment`, `ExtendedShapeCoverage`, 4-corner `MathKernInfo`,\nand vertical/horizontal `MathVariants` glyph variants &amp; multi-part\nassemblies.\n\n**See also** `OPENTYPE`, `OPENTYPE_LAYOUT`\n\n",
+   "page": "sig/OPENTYPE_MATH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "math_constants",
+     "spec": "type math_constants = {\n  scriptPercentScaleDown : int,\n  scriptScriptPercentScaleDown : int,\n  delimitedSubFormulaMinHeight : int,\n  displayOperatorMinHeight : int,\n  mathLeading : int,\n  axisHeight : int,\n  accentBaseHeight : int,\n  flattenedAccentBaseHeight : int,\n  subscriptShiftDown : int,\n  subscriptTopMax : int,\n  subscriptBaselineDropMin : int,\n  superscriptShiftUp : int,\n  superscriptShiftUpCramped : int,\n  superscriptBottomMin : int,\n  superscriptBaselineDropMax : int,\n  subSuperscriptGapMin : int,\n  superscriptBottomMaxWithSubscript : int,\n  spaceAfterScript : int,\n  upperLimitGapMin : int,\n  upperLimitBaselineRiseMin : int,\n  lowerLimitGapMin : int,\n  lowerLimitBaselineDropMin : int,\n  stackTopShiftUp : int,\n  stackTopDisplayStyleShiftUp : int,\n  stackBottomShiftDown : int,\n  stackBottomDisplayStyleShiftDown : int,\n  stackGapMin : int,\n  stackDisplayStyleGapMin : int,\n  stretchStackTopShiftUp : int,\n  stretchStackBottomShiftDown : int,\n  stretchStackGapAboveMin : int,\n  stretchStackGapBelowMin : int,\n  fractionNumeratorShiftUp : int,\n  fractionNumeratorDisplayStyleShiftUp : int,\n  fractionDenominatorShiftDown : int,\n  fractionDenominatorDisplayStyleShiftDown : int,\n  fractionNumeratorGapMin : int,\n  fractionNumDisplayStyleGapMin : int,\n  fractionRuleThickness : int,\n  fractionDenominatorGapMin : int,\n  fractionDenomDisplayStyleGapMin : int,\n  skewedFractionHorizontalGap : int,\n  skewedFractionVerticalGap : int,\n  overbarVerticalGap : int,\n  overbarRuleThickness : int,\n  overbarExtraAscender : int,\n  underbarVerticalGap : int,\n  underbarRuleThickness : int,\n  underbarExtraDescender : int,\n  radicalVerticalGap : int,\n  radicalDisplayStyleVerticalGap : int,\n  radicalRuleThickness : int,\n  radicalExtraAscender : int,\n  radicalKernBeforeDegree : int,\n  radicalKernAfterDegree : int,\n  radicalDegreeBottomRaisePercent : int\n}",
+     "doc": "All 56 ISO/IEC 14496-22 section 6.3.6 `MathConstants` design metrics in font units (or percentages).\n\n",
+     "page": "sig/OPENTYPE_MATH.md#type-math_constants"
+    },
+    {
+     "kind": "type",
+     "name": "glyph_variant",
+     "spec": "type glyph_variant = {variantGlyph : int, advanceMeasurement : int}",
+     "doc": "Single discrete size variant entry from `MathGlyphConstruction`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#type-glyph_variant"
+    },
+    {
+     "kind": "type",
+     "name": "glyph_part",
+     "spec": "type glyph_part = {\n  glyph : int,\n  startConnectorLength : int,\n  endConnectorLength : int,\n  fullAdvance : int,\n  isExtender : bool\n}",
+     "doc": "Single component glyph inside a multi-part `GlyphAssembly`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#type-glyph_part"
+    },
+    {
+     "kind": "type",
+     "name": "glyph_assembly",
+     "spec": "type glyph_assembly = {\n  italicsCorrection : int,\n  parts : glyph_part list\n}",
+     "doc": "Multi-part extensible glyph assembly recipe (`GlyphAssembly`).\n\n",
+     "page": "sig/OPENTYPE_MATH.md#type-glyph_assembly"
+    },
+    {
+     "kind": "type",
+     "name": "glyph_construction",
+     "spec": "type glyph_construction = {\n  assembly : glyph_assembly option,\n  variants : glyph_variant list\n}",
+     "doc": "Combined discrete variants and optional multi-part assembly for a glyph.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#type-glyph_construction"
+    },
+    {
+     "kind": "datatype",
+     "name": "math_kern_corner",
+     "spec": "datatype math_kern_corner =\n    KernTopRight\n  | KernTopLeft\n  | KernBottomRight\n  | KernBottomLeft",
+     "doc": "Cut-in kerning corner selector for `MathKernInfo`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#type-math_kern_corner"
+    },
+    {
+     "kind": "type",
+     "name": "math_table",
+     "spec": "type math_table = {\n  raw : Word8Vector.vector option,\n  constants : math_constants,\n  glyphInfoOff : int,\n  variantsOff : int,\n  minConnectorOverlap : int\n}",
+     "doc": "Parsed OpenType `MATH` table (with Knuth TeXbook Appendix G fallbacks when absent).\n\n",
+     "page": "sig/OPENTYPE_MATH.md#type-math_table"
+    },
+    {
+     "kind": "val",
+     "name": "fallbackConstants",
+     "spec": "val fallbackConstants : int -> math_constants",
+     "doc": "`fallbackConstants unitsPerEm` synthesizes Knuth TeXbook Appendix G fallback `math_constants` scaled to `unitsPerEm`.\n\n**Example** `#scriptPercentScaleDown (OpenTypeMath.fallbackConstants 1000) = 70`\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-fallbackconstants"
+    },
+    {
+     "kind": "val",
+     "name": "readMathTable",
+     "spec": "val readMathTable : OpenType.font -> math_table",
+     "doc": "`readMathTable font` parses the OpenType `MATH` table of `font`, falling back cleanly to `fallbackConstants` when absent.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-readmathtable"
+    },
+    {
+     "kind": "val",
+     "name": "hasMathTable",
+     "spec": "val hasMathTable : OpenType.font -> bool",
+     "doc": "`hasMathTable font` returns `true` iff `font` contains an OpenType `MATH` table.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-hasmathtable"
+    },
+    {
+     "kind": "val",
+     "name": "constants",
+     "spec": "val constants : math_table -> math_constants",
+     "doc": "`constants mt` returns the 56 `math_constants` of `mt`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-constants"
+    },
+    {
+     "kind": "val",
+     "name": "minConnectorOverlap",
+     "spec": "val minConnectorOverlap : math_table -> int",
+     "doc": "`minConnectorOverlap mt` returns the `minConnectorOverlap` value in font units from `MathVariants`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-minconnectoroverlap"
+    },
+    {
+     "kind": "val",
+     "name": "italicCorrection",
+     "spec": "val italicCorrection : math_table * int -> int option",
+     "doc": "`italicCorrection (mt, gid)` returns the `MathItalicsCorrectionInfo` value for glyph `gid`, if present.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-italiccorrection"
+    },
+    {
+     "kind": "val",
+     "name": "topAccentAttachment",
+     "spec": "val topAccentAttachment : math_table * int -> int option",
+     "doc": "`topAccentAttachment (mt, gid)` returns the `MathTopAccentAttachment` horizontal anchor for `gid`, if present.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-topaccentattachment"
+    },
+    {
+     "kind": "val",
+     "name": "isExtendedShape",
+     "spec": "val isExtendedShape : math_table * int -> bool",
+     "doc": "`isExtendedShape (mt, gid)` returns `true` iff `gid` appears in `ExtendedShapeCoverage`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-isextendedshape"
+    },
+    {
+     "kind": "val",
+     "name": "kern",
+     "spec": "val kern : math_table * int * math_kern_corner * int -> int",
+     "doc": "`kern (mt, gid, corner, height)` evaluates the `MathKernInfo` cut-in staircase kerning for `gid` at `corner` and `height`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-kern"
+    },
+    {
+     "kind": "val",
+     "name": "construction",
+     "spec": "val construction : math_table * bool * int -> glyph_construction option",
+     "doc": "`construction (mt, isVertical, gid)` returns the vertical (`true`) or horizontal (`false`) `glyph_construction` for `gid`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-construction"
+    },
+    {
+     "kind": "val",
+     "name": "verticalConstruction",
+     "spec": "val verticalConstruction : math_table * int -> glyph_construction option",
+     "doc": "`verticalConstruction (mt, gid)` returns the vertical `glyph_construction` for `gid`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-verticalconstruction"
+    },
+    {
+     "kind": "val",
+     "name": "horizontalConstruction",
+     "spec": "val horizontalConstruction : math_table * int -> glyph_construction option",
+     "doc": "`horizontalConstruction (mt, gid)` returns the horizontal `glyph_construction` for `gid`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-horizontalconstruction"
+    },
+    {
+     "kind": "val",
+     "name": "buildMathTable",
+     "spec": "val buildMathTable : {\n  constants : math_constants,\n  italicsCorrections : (int * int) list,\n  topAccents : (int * int) list,\n  vertVariants : (int * (int * int) list * (int * int * int * int * bool) list) list,\n  minConnectorOverlap : int\n} -> Word8Vector.vector",
+     "doc": "`buildMathTable spec` encodes a valid ISO/IEC 14496-22 `MATH` binary table from constants, italics corrections, top accents, and vertical constructions.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-buildmathtable"
+    }
+   ]
+  },
   "OPENTYPE_OUTLINE": {
    "doc": "Vector glyph outline extraction for TrueType and OpenType CFF/CFF2 fonts,\nplus from-scratch TrueType and CFF font authoring.\n\n",
    "page": "sig/OPENTYPE_OUTLINE.md",
@@ -328,7 +474,7 @@
      "kind": "val",
      "name": "glyphOutline",
      "spec": "val glyphOutline : OpenType.font * int -> glyph_outline",
-     "doc": "`glyphOutline (font, gid)` extracts the closed vector contours and tight bounding box of glyph `gid`.\n\nSupports TrueType `glyf`/`loca` (simple and recursive `F2Dot14` composites up to depth 32)\nand OpenType `CFF`/`CFF2` Type 2 charstrings (subroutine depth up to 64).\n\n**Raises** `OpenType.OpenTypeError` if `gid` is out of range, outline tables are corrupt, or a recursion limit is exceeded.\n\n",
+     "doc": "`glyphOutline (font, gid)` extracts the closed vector contours and tight bounding box of glyph `gid`.\n\nSupports TrueType `glyf`/`loca` (simple and recursive `F2Dot14` composites up to depth 32)\nand OpenType `CFF`/`CFF2` Type 2 charstrings (subroutine depth up to 64).\n\nA font with bitmaps alone, such as a colour font with `CBDT`/`CBLC` and neither `glyf` nor `CFF`/`CFF2`,\nhas no vector outline (OpenType's bitmaps come \"in addition to outlines\"; fontTools likewise refuses its glyph set).\n\n**Raises** `OpenType.OpenTypeError` if `gid` is out of range, the font has no outline table of its flavour\n(`MissingRequiredTable`), outline tables are corrupt, or a recursion limit is exceeded.\n\n",
      "page": "sig/OPENTYPE_OUTLINE.md#val-glyphoutline"
     },
     {
@@ -399,6 +545,7 @@
  "structures": {
   "OpenType": "OPENTYPE",
   "OpenTypeLayout": "OPENTYPE_LAYOUT",
+  "OpenTypeMath": "OPENTYPE_MATH",
   "OpenTypeOutline": "OPENTYPE_OUTLINE",
   "OpenTypeSubset": "OPENTYPE_SUBSET"
  }

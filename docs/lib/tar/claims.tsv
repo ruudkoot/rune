@@ -1,0 +1,13 @@
+name	kind	signature	realisations	status	origin	source
+TAR	signature			required	declared	lib/tar/tar_sig.sml
+TAR_CODEC	signature			required	declared	lib/tar/tar_codec_sig.sml
+TAR_EDITOR	signature			required	declared	lib/tar/tar_editor_sig.sml
+TAR_FORMAT	signature			required	declared	lib/tar/tar_format_sig.sml
+TAR_FS	signature			required	declared	lib/tar/tar_fs_sig.sml
+TAR_STREAM	signature			required	declared	lib/tar/tar_stream_sig.sml
+Tar	structure	TAR		required	claimed	lib/tar/tar.sml
+TarCodec	structure	TAR_CODEC		required	claimed	lib/tar/tar_codec.sml
+TarEditor	structure	TAR_EDITOR		required	claimed	lib/tar/tar_editor.sml
+TarFormat	structure	TAR_FORMAT		required	claimed	lib/tar/tar_format.sml
+TarFs	structure	TAR_FS		required	claimed	lib/tar/tar_fs.sml
+TarStream	structure	TAR_STREAM		required	claimed	lib/tar/tar_stream.sml

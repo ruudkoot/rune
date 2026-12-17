@@ -1,0 +1,4 @@
+libraries xml odf pdf rdf end
+files
+  odf_and_pdf_xmp_bridge.sml
+end

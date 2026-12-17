@@ -1,0 +1,2260 @@
+{
+ "signatures": {
+  "SGML": {
+   "doc": "Grove-ready ISO 8879 SGML ADT, normalized emission, Wadler-Lindig Pretty\nlayout, OpenSP ESIS, ISO/IEC 13673 RAST, and bidirectional `lib/xml` bridge.\n\nRetains every SGML Property Set field needed by future DSSSL, HyTime, and\nSDIF roadmaps while staying pure, immutable, and cycle-free.\n\n",
+   "page": "sig/SGML.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "attribute",
+     "spec": "type attribute = SgmlStream.attr_value",
+     "doc": "An element attribute value with type and specification metadata.\n\n",
+     "page": "sig/SGML.md#type-attribute"
+    },
+    {
+     "kind": "type",
+     "name": "element_data",
+     "spec": "type 'node element_data = {\n  gi : string,\n  attributes : attribute list,\n  linkAttributes : (string * attribute list) list,\n  children : 'node list,\n  omittedStart : bool,\n  omittedEnd : bool,\n  included : bool\n}",
+     "doc": "Element record parameterized by its child node type (SML '97 avoids\n`withtype` inside signatures).\n\n",
+     "page": "sig/SGML.md#type-element_data"
+    },
+    {
+     "kind": "type",
+     "name": "entity_record",
+     "spec": "type entity_record = {\n  name : string,\n  kind : SgmlConfig.entity_kind,\n  publicId : string option,\n  systemId : string option,\n  encoding : Encoding.scheme option,\n  notation : string option,\n  dataAttrs : (string * string) list\n}",
+     "doc": "An accessed entity recorded for future SDIF (ISO 9069) &amp; FSI packaging.\n\n",
+     "page": "sig/SGML.md#type-entity_record"
+    },
+    {
+     "kind": "datatype",
+     "name": "prolog_item",
+     "spec": "datatype prolog_item =\n    PrologComment of string\n  | PrologPI of string",
+     "doc": "A comment or processing instruction in the prolog or epilog.\n\n",
+     "page": "sig/SGML.md#type-prolog_item"
+    },
+    {
+     "kind": "datatype",
+     "name": "node",
+     "spec": "datatype node =\n    Element of node element_data\n  | Text of string\n  | Sdata of {entityName : string, text : string}\n  | ExternalData of string\n  | Subdoc of {entityName : string, doc : document_rec}\n  | Comment of string\n  | PI of string",
+     "doc": "A node in SGML element content, mutually recursive with `SUBDOC` documents.\n\n",
+     "page": "sig/SGML.md#type-node"
+    },
+    {
+     "kind": "datatype",
+     "name": "document_rec",
+     "spec": "datatype document_rec = DocumentRec of {\n  decl : SgmlDecl.decl,\n  encoding : Encoding.scheme option,\n  baseUri : string option,\n  prolog : prolog_item list,\n  doctypeName : string option,\n  publicId : string option,\n  systemId : string option,\n  dtd : SgmlDtd.dtd,\n  root : node element_data,\n  concur : (string * node element_data) list,\n  epilog : prolog_item list,\n  entityInventory : entity_record list\n}",
+     "doc": "A complete SGML document (or subdocument).\n\n",
+     "page": "sig/SGML.md#type-document_rec"
+    },
+    {
+     "kind": "type",
+     "name": "element",
+     "spec": "type element = node element_data",
+     "doc": "An SGML element node payload.\n\n",
+     "page": "sig/SGML.md#type-element"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = document_rec",
+     "doc": "A parsed or constructed SGML document.\n\n",
+     "page": "sig/SGML.md#type-document"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> document",
+     "doc": "`parse s` parses UTF-8 SGML document `s` using `SgmlConfig.default`.\n\n**Example** `#gi (Sgml.rootOf (Sgml.parse \"<!DOCTYPE a [<!ELEMENT a - - (#PCDATA)>]><a>hi</a>\")) = \"A\"`\n\n",
+     "page": "sig/SGML.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : SgmlConfig.config -> string -> document",
+     "doc": "`parseWith cfg s` parses UTF-8 SGML document `s` using `cfg`.\n\n",
+     "page": "sig/SGML.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : SgmlConfig.config -> Word8Vector.vector -> document",
+     "doc": "`parseBytes cfg bv` parses raw bytes `bv` using `cfg`.\n\n",
+     "page": "sig/SGML.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseBinStream",
+     "spec": "val parseBinStream : SgmlConfig.config -> BinIO.instream -> document",
+     "doc": "`parseBinStream cfg ins` parses an SGML document from binary stream `ins`.\n\n",
+     "page": "sig/SGML.md#val-parsebinstream"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : SgmlConfig.config -> string -> document",
+     "doc": "`parseFile cfg path` reads and parses the SGML file at `path`.\n\n",
+     "page": "sig/SGML.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "declOf",
+     "spec": "val declOf : document -> SgmlDecl.decl",
+     "doc": "`declOf d` returns the active `SgmlDecl.decl` of `d`.\n\n",
+     "page": "sig/SGML.md#val-declof"
+    },
+    {
+     "kind": "val",
+     "name": "dtdOf",
+     "spec": "val dtdOf : document -> SgmlDtd.dtd",
+     "doc": "`dtdOf d` returns the compiled governing `SgmlDtd.dtd` of `d`.\n\n",
+     "page": "sig/SGML.md#val-dtdof"
+    },
+    {
+     "kind": "val",
+     "name": "rootOf",
+     "spec": "val rootOf : document -> element",
+     "doc": "`rootOf d` returns the governing root element of `d`.\n\n",
+     "page": "sig/SGML.md#val-rootof"
+    },
+    {
+     "kind": "val",
+     "name": "concurOf",
+     "spec": "val concurOf : document -> (string * element) list",
+     "doc": "`concurOf d` returns any concurrent (`CONCUR`) document instances.\n\n",
+     "page": "sig/SGML.md#val-concurof"
+    },
+    {
+     "kind": "val",
+     "name": "entityInventoryOf",
+     "spec": "val entityInventoryOf : document -> entity_record list",
+     "doc": "`entityInventoryOf d` returns all entities accessed while parsing `d`.\n\n",
+     "page": "sig/SGML.md#val-entityinventoryof"
+    },
+    {
+     "kind": "val",
+     "name": "attrOf",
+     "spec": "val attrOf : element * string -> string option",
+     "doc": "`attrOf (e, name)` looks up attribute `name` on element `e`.\n\n",
+     "page": "sig/SGML.md#val-attrof"
+    },
+    {
+     "kind": "val",
+     "name": "textContent",
+     "spec": "val textContent : element -> string",
+     "doc": "`textContent e` concatenates all descendant `Text` and `Sdata` strings.\n\n",
+     "page": "sig/SGML.md#val-textcontent"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : document * document -> bool",
+     "doc": "`equal (d1, d2)` tests structural ESIS-level equality of `d1` and `d2`.\n\n",
+     "page": "sig/SGML.md#val-equal"
+    },
+    {
+     "kind": "datatype",
+     "name": "tag_style",
+     "spec": "datatype tag_style = FullTags | MinimalSafe",
+     "doc": "Tag-emission policy for normalized SGML output.\n\n",
+     "page": "sig/SGML.md#type-tag_style"
+    },
+    {
+     "kind": "type",
+     "name": "write_config",
+     "spec": "type write_config = {\n  writeDecl : bool,\n  writeDoctype : bool,\n  tagStyle : tag_style,\n  quoteAttrsAlways : bool,\n  lineEnding : string\n}",
+     "doc": "Configuration for `write`, `toBytes`, and `writeFile`.\n\n",
+     "page": "sig/SGML.md#type-write_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteConfig",
+     "spec": "val defaultWriteConfig : write_config",
+     "doc": "Default normalized write configuration (`FullTags`, quoted attributes, LF).\n\n",
+     "page": "sig/SGML.md#val-defaultwriteconfig"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : document -> string",
+     "doc": "`toString d` serializes `d` as normalized SGML using `defaultWriteConfig`.\n\n",
+     "page": "sig/SGML.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "write",
+     "spec": "val write : write_config -> document -> string",
+     "doc": "`write wcfg d` serializes `d` according to `wcfg`.\n\n",
+     "page": "sig/SGML.md#val-write"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : write_config -> Encoding.scheme -> document -> Word8Vector.vector",
+     "doc": "`toBytes wcfg enc d` serializes `d` and encodes it with `lib/encoding`.\n\n",
+     "page": "sig/SGML.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : write_config -> string -> document -> unit",
+     "doc": "`writeFile wcfg path d` atomically persists `d` to `path` via temp file,\n`Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "page": "sig/SGML.md#val-writefile"
+    },
+    {
+     "kind": "datatype",
+     "name": "role",
+     "spec": "datatype role =\n    TagRole | AttrNameRole | AttrValueRole | CommentRole\n  | PIRole | DeclRole | EntityRole | SdataRole",
+     "doc": "Semantic syntax-highlighting roles emitted by `toDoc`.\n\n",
+     "page": "sig/SGML.md#type-role"
+    },
+    {
+     "kind": "type",
+     "name": "pretty_config",
+     "spec": "type pretty_config = {\n  indent : int,\n  writeDecl : bool,\n  writeDoctype : bool\n}",
+     "doc": "Options for mixed-content-safe SGML pretty printing.\n\n",
+     "page": "sig/SGML.md#type-pretty_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPrettyConfig",
+     "spec": "val defaultPrettyConfig : pretty_config",
+     "doc": "Default pretty-print options (2-space indent, omit `<!SGML>`).\n\n",
+     "page": "sig/SGML.md#val-defaultprettyconfig"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : pretty_config -> document -> role Pretty.doc",
+     "doc": "`toDoc pcfg d` renders `d` as a mixed-content-safe `role Pretty.doc`.\n\n",
+     "page": "sig/SGML.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "pretty",
+     "spec": "val pretty : int -> document -> string",
+     "doc": "`pretty width d` pretty-prints `d` to line width `width`.\n\n",
+     "page": "sig/SGML.md#val-pretty"
+    },
+    {
+     "kind": "val",
+     "name": "prettyWith",
+     "spec": "val prettyWith : pretty_config -> int -> document -> string",
+     "doc": "`prettyWith pcfg width d` pretty-prints `d` using `pcfg` and `width`.\n\n",
+     "page": "sig/SGML.md#val-prettywith"
+    },
+    {
+     "kind": "val",
+     "name": "toEsis",
+     "spec": "val toEsis : document -> string",
+     "doc": "`toEsis d` formats `d` in exact OpenSP `onsgmls` ESIS line format.\n\n",
+     "page": "sig/SGML.md#val-toesis"
+    },
+    {
+     "kind": "val",
+     "name": "parseEsis",
+     "spec": "val parseEsis : string -> document",
+     "doc": "`parseEsis s` parses an OpenSP ESIS transcript `s` into an `Sgml.document`.\n\n",
+     "page": "sig/SGML.md#val-parseesis"
+    },
+    {
+     "kind": "val",
+     "name": "toRast",
+     "spec": "val toRast : document -> string",
+     "doc": "`toRast d` formats `d` in exact ISO/IEC 13673 RAST format (`onsgmls -t`).\n\n",
+     "page": "sig/SGML.md#val-torast"
+    },
+    {
+     "kind": "type",
+     "name": "xml_bridge_config",
+     "spec": "type xml_bridge_config = {\n  lowercaseNames : bool,\n  mapSdataViaEntities : bool,\n  sdataFallbackPI : bool\n}",
+     "doc": "Options controlling SGML-to-XML conversion.\n\n",
+     "page": "sig/SGML.md#type-xml_bridge_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultXmlBridgeConfig",
+     "spec": "val defaultXmlBridgeConfig : xml_bridge_config",
+     "doc": "Default XML bridge options: lowercase uppercase-folded GIs, map ISO SDATA\nvia `lib/entities`, and emit `<?sdata ...?>` PI for unmapped SDATA.\n\n",
+     "page": "sig/SGML.md#val-defaultxmlbridgeconfig"
+    },
+    {
+     "kind": "val",
+     "name": "toXml",
+     "spec": "val toXml : xml_bridge_config -> document -> Xml.document",
+     "doc": "`toXml cfg d` converts `d` into a well-formed `Xml.document`.\n\n",
+     "page": "sig/SGML.md#val-toxml"
+    },
+    {
+     "kind": "val",
+     "name": "fromXml",
+     "spec": "val fromXml : Xml.document -> document",
+     "doc": "`fromXml xdoc` converts `Xml.document` into an `Sgml.document` under\n`SgmlDecl.xml10`.\n\n",
+     "page": "sig/SGML.md#val-fromxml"
+    }
+   ]
+  },
+  "SGML_BUILD": {
+   "doc": "Validating SML '97 combinators for authoring ISO 8879 SGML documents,\nelements, and fragments.\n\n",
+   "page": "sig/SGML_BUILD.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "attr",
+     "spec": "val attr : string * string -> Sgml.attribute",
+     "doc": "`attr (name, value)` builds a specified `CDATA` attribute.\n\n**Example** `#name (SgmlBuild.attr (\"id\", \"x1\")) = \"id\"`\n\n",
+     "page": "sig/SGML_BUILD.md#val-attr"
+    },
+    {
+     "kind": "val",
+     "name": "tokenAttr",
+     "spec": "val tokenAttr : string * string -> Sgml.attribute",
+     "doc": "`tokenAttr (name, value)` builds a specified `NMTOKEN` attribute.\n\n",
+     "page": "sig/SGML_BUILD.md#val-tokenattr"
+    },
+    {
+     "kind": "val",
+     "name": "idAttr",
+     "spec": "val idAttr : string * string -> Sgml.attribute",
+     "doc": "`idAttr (name, id)` builds a validated `ID` attribute.\n\n",
+     "page": "sig/SGML_BUILD.md#val-idattr"
+    },
+    {
+     "kind": "val",
+     "name": "boolAttr",
+     "spec": "val boolAttr : string -> Sgml.attribute",
+     "doc": "`boolAttr token` builds a minimized name-token attribute (e.g. `NOWRAP`).\n\n",
+     "page": "sig/SGML_BUILD.md#val-boolattr"
+    },
+    {
+     "kind": "val",
+     "name": "el",
+     "spec": "val el : string -> Sgml.attribute list -> Sgml.node list -> Sgml.element",
+     "doc": "`el gi attrs children` builds a validated `Sgml.element`.\n\n**Example** `#gi (SgmlBuild.el \"P\" [] [SgmlBuild.txt \"hi\"]) = \"P\"`\n\n",
+     "page": "sig/SGML_BUILD.md#val-el"
+    },
+    {
+     "kind": "val",
+     "name": "emptyEl",
+     "spec": "val emptyEl : string -> Sgml.attribute list -> Sgml.element",
+     "doc": "`emptyEl gi attrs` builds an empty `Sgml.element`.\n\n",
+     "page": "sig/SGML_BUILD.md#val-emptyel"
+    },
+    {
+     "kind": "val",
+     "name": "node",
+     "spec": "val node : Sgml.element -> Sgml.node",
+     "doc": "`node e` wraps element `e` as `Sgml.Element e`.\n\n",
+     "page": "sig/SGML_BUILD.md#val-node"
+    },
+    {
+     "kind": "val",
+     "name": "txt",
+     "spec": "val txt : string -> Sgml.node",
+     "doc": "`txt s` builds a `Sgml.Text s` node.\n\n",
+     "page": "sig/SGML_BUILD.md#val-txt"
+    },
+    {
+     "kind": "val",
+     "name": "sdata",
+     "spec": "val sdata : string * string -> Sgml.node",
+     "doc": "`sdata (entityName, text)` builds a `Sgml.Sdata` node.\n\n",
+     "page": "sig/SGML_BUILD.md#val-sdata"
+    },
+    {
+     "kind": "val",
+     "name": "externalData",
+     "spec": "val externalData : string -> Sgml.node",
+     "doc": "`externalData entityName` builds a `Sgml.ExternalData` reference node.\n\n",
+     "page": "sig/SGML_BUILD.md#val-externaldata"
+    },
+    {
+     "kind": "val",
+     "name": "comment",
+     "spec": "val comment : string -> Sgml.node",
+     "doc": "`comment s` builds a validated `Sgml.Comment s` node (rejecting `\"--\"`).\n\n",
+     "page": "sig/SGML_BUILD.md#val-comment"
+    },
+    {
+     "kind": "val",
+     "name": "pi",
+     "spec": "val pi : string -> Sgml.node",
+     "doc": "`pi data` builds a validated `Sgml.PI data` node.\n\n",
+     "page": "sig/SGML_BUILD.md#val-pi"
+    },
+    {
+     "kind": "val",
+     "name": "frag",
+     "spec": "val frag : Sgml.node list -> Sgml.node list",
+     "doc": "`frag nodes` coalesces adjacent `Text` nodes and drops empty `Text \"\"`.\n\n",
+     "page": "sig/SGML_BUILD.md#val-frag"
+    },
+    {
+     "kind": "val",
+     "name": "doc",
+     "spec": "val doc : Sgml.element -> Sgml.document",
+     "doc": "`doc root` wraps `root` in a default `Sgml.document`.\n\n",
+     "page": "sig/SGML_BUILD.md#val-doc"
+    },
+    {
+     "kind": "val",
+     "name": "docWith",
+     "spec": "val docWith : {\n  decl : SgmlDecl.decl,\n  doctypeName : string option,\n  publicId : string option,\n  systemId : string option,\n  dtd : SgmlDtd.dtd,\n  prolog : Sgml.prolog_item list,\n  epilog : Sgml.prolog_item list\n} -> Sgml.element -> Sgml.document",
+     "doc": "`docWith opts root` wraps `root` with explicit declaration, DOCTYPE, DTD,\nprolog, and epilog.\n\n",
+     "page": "sig/SGML_BUILD.md#val-docwith"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : Sgml.document -> Sgml.document",
+     "doc": "`validate d` validates `d` against its attached `SgmlDecl.decl` and\n`SgmlDtd.dtd`, returning `d` or raising `SgmlPos.SgmlError`.\n\n",
+     "page": "sig/SGML_BUILD.md#val-validate"
+    }
+   ]
+  },
+  "SGML_CATALOG": {
+   "doc": "OASIS TR 9401:1997 (SGML Open Catalog) parser and resolver, ISO 8879\nClause 10.2.2 Formal Public Identifier (FPI) parser/validator, and offline\nISO 8879 entity-set bridge over `lib/entities`.\n\n",
+   "page": "sig/SGML_CATALOG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "owner_kind",
+     "spec": "datatype owner_kind = IsoOwner | RegisteredOwner | UnregisteredOwner",
+     "doc": "Owner identifier class of a Formal Public Identifier (ISO 8879 10.2.2).\n\n",
+     "page": "sig/SGML_CATALOG.md#type-owner_kind"
+    },
+    {
+     "kind": "type",
+     "name": "fpi",
+     "spec": "type fpi = {\n  ownerKind : owner_kind,\n  ownerId : string,\n  textClass : string,\n  unavailable : bool,\n  description : string,\n  language : string,\n  displayVersion : string option\n}",
+     "doc": "Parsed Formal Public Identifier components.\n\n",
+     "page": "sig/SGML_CATALOG.md#type-fpi"
+    },
+    {
+     "kind": "val",
+     "name": "parseFpi",
+     "spec": "val parseFpi : string -> fpi option",
+     "doc": "`parseFpi s` validates and splits `s` per ISO 8879 Clause 10.2.2, or\nreturns `NONE` if `s` is not a valid Formal Public Identifier.\n\n**Example** `isSome (SgmlCatalog.parseFpi \"-//W3C//DTD HTML 4.01//EN\")`\n\n",
+     "page": "sig/SGML_CATALOG.md#val-parsefpi"
+    },
+    {
+     "kind": "val",
+     "name": "normalizePublicId",
+     "spec": "val normalizePublicId : string -> string",
+     "doc": "`normalizePublicId s` collapses ASCII whitespace runs and trims `s` per\nOASIS TR 9401 Clause 5.1.\n\n**Example** `SgmlCatalog.normalizePublicId \"  -//W3C//DTD\\n  HTML  4.01//EN \" = \"-//W3C//DTD HTML 4.01//EN\"`\n\n",
+     "page": "sig/SGML_CATALOG.md#val-normalizepublicid"
+    },
+    {
+     "kind": "val",
+     "name": "formatFpi",
+     "spec": "val formatFpi : fpi -> string",
+     "doc": "`formatFpi f` formats `f` back into canonical FPI string form.\n\n",
+     "page": "sig/SGML_CATALOG.md#val-formatfpi"
+    },
+    {
+     "kind": "datatype",
+     "name": "entry",
+     "spec": "datatype entry =\n    Public of string * string\n  | System of string * string\n  | Entity of string * string\n  | Doctype of string * string\n  | Linktype of string * string\n  | Notation of string * string\n  | SgmlDecl of string\n  | DtdDecl of string * string\n  | Document of string\n  | Catalog of string\n  | Delegate of string * string\n  | Base of string\n  | Override of bool",
+     "doc": "A single OASIS TR 9401:1997 catalog entry.\n\n",
+     "page": "sig/SGML_CATALOG.md#type-entry"
+    },
+    {
+     "kind": "type",
+     "name": "catalog",
+     "spec": "type catalog",
+     "doc": "An immutable parsed SGML Open Catalog.\n\n",
+     "page": "sig/SGML_CATALOG.md#type-catalog"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : catalog",
+     "doc": "The empty catalog with no entries.\n\n",
+     "page": "sig/SGML_CATALOG.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : {baseUri : string option} -> string -> catalog",
+     "doc": "`parse {baseUri} text` parses an OASIS TR 9401 catalog from `text`.\n\n",
+     "page": "sig/SGML_CATALOG.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : string -> catalog",
+     "doc": "`parseFile path` reads and parses an OASIS TR 9401 catalog file (following\nnested `CATALOG` entries safely up to cycle/depth bounds).\n\n",
+     "page": "sig/SGML_CATALOG.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "merge",
+     "spec": "val merge : catalog list -> catalog",
+     "doc": "`merge cats` combines `cats` in search priority order.\n\n",
+     "page": "sig/SGML_CATALOG.md#val-merge"
+    },
+    {
+     "kind": "val",
+     "name": "entries",
+     "spec": "val entries : catalog -> entry list",
+     "doc": "`entries cat` lists the parsed entries of `cat` in document order.\n\n",
+     "page": "sig/SGML_CATALOG.md#val-entries"
+    },
+    {
+     "kind": "datatype",
+     "name": "lookup_kind",
+     "spec": "datatype lookup_kind =\n    LookupPublic of string\n  | LookupSystem of string\n  | LookupEntity of string\n  | LookupDoctype of string\n  | LookupLinktype of string\n  | LookupNotation of string\n  | LookupSgmlDecl\n  | LookupDtdDecl of string\n  | LookupDocument",
+     "doc": "Kind of catalog query.\n\n",
+     "page": "sig/SGML_CATALOG.md#type-lookup_kind"
+    },
+    {
+     "kind": "val",
+     "name": "resolve",
+     "spec": "val resolve : catalog -> {\n  publicId : string option,\n  systemId : string option,\n  kind : lookup_kind\n} -> string option",
+     "doc": "`resolve cat q` resolves `q` according to OASIS TR 9401 precedence,\n`OVERRIDE`, `BASE`, and `DELEGATE` rules.\n\n",
+     "page": "sig/SGML_CATALOG.md#val-resolve"
+    },
+    {
+     "kind": "val",
+     "name": "resolveIsoEntities",
+     "spec": "val resolveIsoEntities : string -> Entities.set option",
+     "doc": "`resolveIsoEntities pubId` matches an ISO 8879 / W3C character entity\npublic identifier to an offline `lib/entities` set.\n\n**Example** `SgmlCatalog.resolveIsoEntities \"ISO 8879:1986//ENTITIES Added Latin 1//EN\" = SOME Entities.IsoLat1`\n\n",
+     "page": "sig/SGML_CATALOG.md#val-resolveisoentities"
+    }
+   ]
+  },
+  "SGML_CONFIG": {
+   "doc": "Abstract parser, validator, and entity-resolution configuration for `lib/sgml`.\n\nBy default, external entity fetching is disabled (`Deny`) for XXE safety and\nconfigurable DoS limits guard entity expansion, nesting, and DFA compilation.\n\n",
+   "page": "sig/SGML_CONFIG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "entity_kind",
+     "spec": "datatype entity_kind =\n    DocumentEntity\n  | DtdEntity\n  | LpdEntity\n  | GeneralEntity\n  | ParameterEntity\n  | SubdocEntity\n  | DataEntity",
+     "doc": "Role of an entity being requested or recorded in an entity inventory.\n\n",
+     "page": "sig/SGML_CONFIG.md#type-entity_kind"
+    },
+    {
+     "kind": "type",
+     "name": "external_request",
+     "spec": "type external_request = {\n  kind : entity_kind,\n  name : string option,\n  publicId : string option,\n  systemId : string option,\n  baseUri : string option\n}",
+     "doc": "FSI-ready external entity request (ISO 8879 + future ISO/IEC 10744 A.6).\n\n",
+     "page": "sig/SGML_CONFIG.md#type-external_request"
+    },
+    {
+     "kind": "datatype",
+     "name": "external_input",
+     "spec": "datatype external_input =\n    Bytes of {\n      bytes : Word8Vector.vector,\n      encoding : Encoding.scheme option,\n      systemId : string option\n    }\n  | Text of {\n      text : string,\n      systemId : string option\n    }\n  | Stream of {\n      stream : BinIO.instream,\n      close : bool,\n      encoding : Encoding.scheme option,\n      systemId : string option\n    }",
+     "doc": "Input payload returned by an external entity resolver.\n\n",
+     "page": "sig/SGML_CONFIG.md#type-external_input"
+    },
+    {
+     "kind": "datatype",
+     "name": "resolver",
+     "spec": "datatype resolver =\n    Deny\n  | Catalog of {\n      catalog : SgmlCatalog.catalog,\n      allowFilesystem : bool,\n      offlineIsoEntities : bool\n    }\n  | InMemory of {\n      byPublic : (string * string) list,\n      bySystem : (string * string) list,\n      byEntity : (string * string) list\n    }\n  | Custom of external_request -> external_input option",
+     "doc": "External entity resolution policy. `Deny` is the XXE-safe default;\n`InMemory` directly supports isolated tests and future SDIF unpacking.\n\n",
+     "page": "sig/SGML_CONFIG.md#type-resolver"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxElementDepth : int option,\n  maxEntityDepth : int option,\n  maxEntityExpansions : int option,\n  maxExpandedBytes : int option,\n  maxAttributes : int option,\n  maxTokenBytes : int option,\n  maxDtdStates : int option,\n  maxSubdocDepth : int option,\n  maxConcurInstances : int option,\n  maxCatalogDepth : int option\n}",
+     "doc": "Resource caps preventing entity/AND-model/recursion DoS attacks.\n\n",
+     "page": "sig/SGML_CONFIG.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config",
+     "doc": "Immutable parser and validator configuration.\n\n",
+     "page": "sig/SGML_CONFIG.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : config",
+     "doc": "Default configuration (`openspImplied` declaration, `Deny` resolver,\n`defaultLimits`).\n\n**Example** `SgmlDecl.isoVersionOf (SgmlConfig.declOf SgmlConfig.default) = \"ISO 8879:1986\"`\n\n",
+     "page": "sig/SGML_CONFIG.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strictIso8879",
+     "spec": "val strictIso8879 : config",
+     "doc": "Strict ISO 8879:1986 Reference Concrete Syntax preset with `CAPACITY`/\n`QUANTITY` checking enabled.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-strictiso8879"
+    },
+    {
+     "kind": "val",
+     "name": "webSgml",
+     "spec": "val webSgml : config",
+     "doc": "ISO 8879 TC2 Annex K WebSGML preset (`IMPLYDEF` enabled).\n\n",
+     "page": "sig/SGML_CONFIG.md#val-websgml"
+    },
+    {
+     "kind": "val",
+     "name": "html4",
+     "spec": "val html4 : config",
+     "doc": "W3C HTML 4.01 SGML preset (`SgmlDecl.html4`).\n\n",
+     "page": "sig/SGML_CONFIG.md#val-html4"
+    },
+    {
+     "kind": "val",
+     "name": "docbook4",
+     "spec": "val docbook4 : config",
+     "doc": "OASIS DocBook 4.5 SGML preset (`SgmlDecl.docbook4`).\n\n",
+     "page": "sig/SGML_CONFIG.md#val-docbook4"
+    },
+    {
+     "kind": "val",
+     "name": "iso15445",
+     "spec": "val iso15445 : config",
+     "doc": "ISO/IEC 15445:2000 (ISO-HTML) SGML preset (`SgmlDecl.iso15445`).\n\n",
+     "page": "sig/SGML_CONFIG.md#val-iso15445"
+    },
+    {
+     "kind": "val",
+     "name": "xml10",
+     "spec": "val xml10 : config",
+     "doc": "XML 1.0 as a WebSGML profile (`SgmlDecl.xml10`).\n\n",
+     "page": "sig/SGML_CONFIG.md#val-xml10"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default bounded resource caps.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : limits",
+     "doc": "All resource caps disabled (`NONE`), for trusted inputs only.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "withDecl",
+     "spec": "val withDecl : SgmlDecl.decl -> config -> config",
+     "doc": "`withDecl d cfg` sets the implied SGML declaration to `d`.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withdecl"
+    },
+    {
+     "kind": "val",
+     "name": "withAllowInlineDecl",
+     "spec": "val withAllowInlineDecl : bool -> config -> config",
+     "doc": "`withAllowInlineDecl b cfg` allows or forbids an inline `<!SGML ...>`\ndeclaration at the start of the document entity (default `true`).\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withallowinlinedecl"
+    },
+    {
+     "kind": "val",
+     "name": "withResolver",
+     "spec": "val withResolver : resolver -> config -> config",
+     "doc": "`withResolver r cfg` sets the external entity resolver to `r`.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withresolver"
+    },
+    {
+     "kind": "val",
+     "name": "withCatalog",
+     "spec": "val withCatalog : SgmlCatalog.catalog -> config -> config",
+     "doc": "`withCatalog cat cfg` enables filesystem + offline ISO entity resolution\nthrough OASIS TR 9401 catalog `cat`.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withcatalog"
+    },
+    {
+     "kind": "val",
+     "name": "withBaseUri",
+     "spec": "val withBaseUri : string option -> config -> config",
+     "doc": "`withBaseUri u cfg` sets the initial base URI for relative `SYSTEM` IDs.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withbaseuri"
+    },
+    {
+     "kind": "val",
+     "name": "withSourceName",
+     "spec": "val withSourceName : string option -> config -> config",
+     "doc": "`withSourceName s cfg` sets the diagnostic label for the document entity.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withsourcename"
+    },
+    {
+     "kind": "val",
+     "name": "withEncoding",
+     "spec": "val withEncoding : Encoding.scheme option -> config -> config",
+     "doc": "`withEncoding e cfg` overrides input byte-stream encoding detection.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withencoding"
+    },
+    {
+     "kind": "val",
+     "name": "withActiveDoctypes",
+     "spec": "val withActiveDoctypes : string list -> config -> config",
+     "doc": "`withActiveDoctypes names cfg` activates concurrent DTDs (`CONCUR`,\nmirroring `onsgmls -a`).\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withactivedoctypes"
+    },
+    {
+     "kind": "val",
+     "name": "withActiveLinktypes",
+     "spec": "val withActiveLinktypes : string list -> config -> config",
+     "doc": "`withActiveLinktypes names cfg` activates Link Process Definitions\n(`LINK`, mirroring `onsgmls -a`).\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withactivelinktypes"
+    },
+    {
+     "kind": "val",
+     "name": "withIncludeEntities",
+     "spec": "val withIncludeEntities : string list -> config -> config",
+     "doc": "`withIncludeEntities names cfg` predeclares parameter entities as\n`\"INCLUDE\"` (mirroring `onsgmls -i`).\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withincludeentities"
+    },
+    {
+     "kind": "val",
+     "name": "withCheckCapacity",
+     "spec": "val withCheckCapacity : bool -> config -> config",
+     "doc": "`withCheckCapacity b cfg` enables strict Clause 13.2 `CAPACITY` checking.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withcheckcapacity"
+    },
+    {
+     "kind": "val",
+     "name": "withCheckQuantity",
+     "spec": "val withCheckQuantity : bool -> config -> config",
+     "doc": "`withCheckQuantity b cfg` enables strict `QUANTITY` enforcement.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withcheckquantity"
+    },
+    {
+     "kind": "val",
+     "name": "withReportComments",
+     "spec": "val withReportComments : bool -> config -> config",
+     "doc": "`withReportComments b cfg` controls comment event emission (default `true`).\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withreportcomments"
+    },
+    {
+     "kind": "val",
+     "name": "withReportPIs",
+     "spec": "val withReportPIs : bool -> config -> config",
+     "doc": "`withReportPIs b cfg` controls PI event emission (default `true`).\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withreportpis"
+    },
+    {
+     "kind": "val",
+     "name": "withReportLexical",
+     "spec": "val withReportLexical : bool -> config -> config",
+     "doc": "`withReportLexical b cfg` emits `EntityRefStart`/`End` and\n`MarkedSectionStart`/`End` events (default `false`).\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withreportlexical"
+    },
+    {
+     "kind": "val",
+     "name": "withCoalesceText",
+     "spec": "val withCoalesceText : bool -> config -> config",
+     "doc": "`withCoalesceText b cfg` coalesces adjacent character runs in `SgmlStream`.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withcoalescetext"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : limits -> config -> config",
+     "doc": "`withLimits l cfg` sets DoS resource limits `l`.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "declOf",
+     "spec": "val declOf : config -> SgmlDecl.decl",
+     "doc": "`declOf cfg` returns the implied SGML declaration of `cfg`.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-declof"
+    },
+    {
+     "kind": "val",
+     "name": "allowInlineDeclOf",
+     "spec": "val allowInlineDeclOf : config -> bool",
+     "doc": "`allowInlineDeclOf cfg` returns whether inline `<!SGML>` is permitted.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-allowinlinedeclof"
+    },
+    {
+     "kind": "val",
+     "name": "resolverOf",
+     "spec": "val resolverOf : config -> resolver",
+     "doc": "`resolverOf cfg` returns the external entity resolver of `cfg`.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-resolverof"
+    },
+    {
+     "kind": "val",
+     "name": "baseUriOf",
+     "spec": "val baseUriOf : config -> string option",
+     "doc": "`baseUriOf cfg` returns the configured initial base URI, if any.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-baseuriof"
+    },
+    {
+     "kind": "val",
+     "name": "sourceNameOf",
+     "spec": "val sourceNameOf : config -> string option",
+     "doc": "`sourceNameOf cfg` returns the configured diagnostic source label.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-sourcenameof"
+    },
+    {
+     "kind": "val",
+     "name": "encodingOf",
+     "spec": "val encodingOf : config -> Encoding.scheme option",
+     "doc": "`encodingOf cfg` returns any forced transport encoding.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-encodingof"
+    },
+    {
+     "kind": "val",
+     "name": "activeDoctypesOf",
+     "spec": "val activeDoctypesOf : config -> string list",
+     "doc": "`activeDoctypesOf cfg` returns active `CONCUR` doctype names.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-activedoctypesof"
+    },
+    {
+     "kind": "val",
+     "name": "activeLinktypesOf",
+     "spec": "val activeLinktypesOf : config -> string list",
+     "doc": "`activeLinktypesOf cfg` returns active `LINK` linktype names.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-activelinktypesof"
+    },
+    {
+     "kind": "val",
+     "name": "includeEntitiesOf",
+     "spec": "val includeEntitiesOf : config -> string list",
+     "doc": "`includeEntitiesOf cfg` returns predeclared `\"INCLUDE\"` parameter entities.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-includeentitiesof"
+    },
+    {
+     "kind": "val",
+     "name": "checkCapacityOf",
+     "spec": "val checkCapacityOf : config -> bool",
+     "doc": "`checkCapacityOf cfg` returns whether strict `CAPACITY` checking is active.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-checkcapacityof"
+    },
+    {
+     "kind": "val",
+     "name": "checkQuantityOf",
+     "spec": "val checkQuantityOf : config -> bool",
+     "doc": "`checkQuantityOf cfg` returns whether strict `QUANTITY` checking is active.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-checkquantityof"
+    },
+    {
+     "kind": "val",
+     "name": "reportCommentsOf",
+     "spec": "val reportCommentsOf : config -> bool",
+     "doc": "`reportCommentsOf cfg` returns whether comments are emitted in streams.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-reportcommentsof"
+    },
+    {
+     "kind": "val",
+     "name": "reportPIsOf",
+     "spec": "val reportPIsOf : config -> bool",
+     "doc": "`reportPIsOf cfg` returns whether PIs are emitted in streams.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-reportpisof"
+    },
+    {
+     "kind": "val",
+     "name": "reportLexicalOf",
+     "spec": "val reportLexicalOf : config -> bool",
+     "doc": "`reportLexicalOf cfg` returns whether entity/marked-section boundaries are emitted.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-reportlexicalof"
+    },
+    {
+     "kind": "val",
+     "name": "coalesceTextOf",
+     "spec": "val coalesceTextOf : config -> bool",
+     "doc": "`coalesceTextOf cfg` returns whether `SgmlStream` coalesces adjacent text.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-coalescetextof"
+    },
+    {
+     "kind": "val",
+     "name": "limitsOf",
+     "spec": "val limitsOf : config -> limits",
+     "doc": "`limitsOf cfg` returns the active resource limits of `cfg`.\n\n",
+     "page": "sig/SGML_CONFIG.md#val-limitsof"
+    }
+   ]
+  },
+  "SGML_CURSOR": {
+   "doc": "Pure functional Huet zipper over `SgmlDoc.doc` (supporting local surgical\nlossless CST edits) and `Sgml.document` (read-only grove-ready navigation).\n\nProvides O(1) parent, child, and sibling movement, document-order axes,\nID and `treeloc` addressing, and inherited SGML context without mutable\nparent pointers, mirroring `XmlCursor`, `YamlCursor`, `TomlCursor`,\n`JsonCursor`, `MarkdownCursor`, `Asn1Cursor`, and `IniCursor`.\n\n",
+   "page": "sig/SGML_CURSOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor",
+     "doc": "A pure cursor focused on a node in an SGML tree or CST document.\n\n",
+     "page": "sig/SGML_CURSOR.md#type-cursor"
+    },
+    {
+     "kind": "val",
+     "name": "fromDoc",
+     "spec": "val fromDoc : SgmlDoc.doc -> cursor",
+     "doc": "`fromDoc d` focuses on the governing root element of lossless CST `d`.\n\n**Example** `Option.map #gi (SgmlCursor.currentElement (SgmlCursor.fromDoc (SgmlDoc.parse \"<!DOCTYPE a [<!ELEMENT a - - (#PCDATA)>]><a>hi</a>\"))) = SOME \"A\"`\n\n",
+     "page": "sig/SGML_CURSOR.md#val-fromdoc"
+    },
+    {
+     "kind": "val",
+     "name": "fromDocument",
+     "spec": "val fromDocument : Sgml.document -> cursor",
+     "doc": "`fromDocument d` focuses on the governing root element of `Sgml.document`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-fromdocument"
+    },
+    {
+     "kind": "val",
+     "name": "current",
+     "spec": "val current : cursor -> Sgml.node",
+     "doc": "`current c` returns the `Sgml.node` focused by `c`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-current"
+    },
+    {
+     "kind": "val",
+     "name": "currentElement",
+     "spec": "val currentElement : cursor -> Sgml.element option",
+     "doc": "`currentElement c` returns `SOME e` when `current c` is `Sgml.Element e`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-currentelement"
+    },
+    {
+     "kind": "val",
+     "name": "parent",
+     "spec": "val parent : cursor -> cursor option",
+     "doc": "`parent c` moves to the enclosing element, or `NONE` at the root.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-parent"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : cursor -> cursor",
+     "doc": "`root c` moves back to the root element.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "firstChild",
+     "spec": "val firstChild : cursor -> cursor option",
+     "doc": "`firstChild c` moves to the first child of `c`, or `NONE`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-firstchild"
+    },
+    {
+     "kind": "val",
+     "name": "lastChild",
+     "spec": "val lastChild : cursor -> cursor option",
+     "doc": "`lastChild c` moves to the last child of `c`, or `NONE`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-lastchild"
+    },
+    {
+     "kind": "val",
+     "name": "nextSibling",
+     "spec": "val nextSibling : cursor -> cursor option",
+     "doc": "`nextSibling c` moves to the immediately following sibling, or `NONE`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-nextsibling"
+    },
+    {
+     "kind": "val",
+     "name": "prevSibling",
+     "spec": "val prevSibling : cursor -> cursor option",
+     "doc": "`prevSibling c` moves to the immediately preceding sibling, or `NONE`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-prevsibling"
+    },
+    {
+     "kind": "val",
+     "name": "children",
+     "spec": "val children : cursor -> cursor list",
+     "doc": "`children c` lists cursors for every direct child of `c`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-children"
+    },
+    {
+     "kind": "val",
+     "name": "childElements",
+     "spec": "val childElements : cursor -> cursor list",
+     "doc": "`childElements c` lists cursors for direct `Sgml.Element` children of `c`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-childelements"
+    },
+    {
+     "kind": "val",
+     "name": "ancestors",
+     "spec": "val ancestors : cursor -> cursor list",
+     "doc": "`ancestors c` lists cursors for every ancestor of `c`, nearest parent first.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-ancestors"
+    },
+    {
+     "kind": "val",
+     "name": "descendants",
+     "spec": "val descendants : cursor -> cursor list",
+     "doc": "`descendants c` lists cursors for every strict descendant in preorder.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-descendants"
+    },
+    {
+     "kind": "val",
+     "name": "precedingSiblings",
+     "spec": "val precedingSiblings : cursor -> cursor list",
+     "doc": "`precedingSiblings c` lists preceding siblings in document order.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-precedingsiblings"
+    },
+    {
+     "kind": "val",
+     "name": "followingSiblings",
+     "spec": "val followingSiblings : cursor -> cursor list",
+     "doc": "`followingSiblings c` lists following siblings in document order.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-followingsiblings"
+    },
+    {
+     "kind": "val",
+     "name": "findById",
+     "spec": "val findById : cursor * string -> cursor option",
+     "doc": "`findById (c, id)` locates the first element carrying `ID` equal to `id`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-findbyid"
+    },
+    {
+     "kind": "val",
+     "name": "treeLocOf",
+     "spec": "val treeLocOf : cursor -> int list",
+     "doc": "`treeLocOf c` returns the 1-based element child-index path from root to `c`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-treelocof"
+    },
+    {
+     "kind": "val",
+     "name": "activeUseMap",
+     "spec": "val activeUseMap : cursor -> string option",
+     "doc": "`activeUseMap c` returns the active `SHORTREF` map name in scope at `c`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-activeusemap"
+    },
+    {
+     "kind": "val",
+     "name": "inScopeInclusions",
+     "spec": "val inScopeInclusions : cursor -> string list",
+     "doc": "`inScopeInclusions c` returns inherited `+(...)` included element GIs.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-inscopeinclusions"
+    },
+    {
+     "kind": "val",
+     "name": "inScopeExclusions",
+     "spec": "val inScopeExclusions : cursor -> string list",
+     "doc": "`inScopeExclusions c` returns inherited `-(...)` excluded element GIs.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-inscopeexclusions"
+    },
+    {
+     "kind": "val",
+     "name": "setAttr",
+     "spec": "val setAttr : string * string -> cursor -> cursor",
+     "doc": "`setAttr (name, value) c` updates attribute `name` on the focused element.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-setattr"
+    },
+    {
+     "kind": "val",
+     "name": "removeAttr",
+     "spec": "val removeAttr : string -> cursor -> cursor",
+     "doc": "`removeAttr name c` removes attribute `name` from the focused element.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-removeattr"
+    },
+    {
+     "kind": "val",
+     "name": "setText",
+     "spec": "val setText : string -> cursor -> cursor",
+     "doc": "`setText text c` replaces direct text content of the focused element.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-settext"
+    },
+    {
+     "kind": "val",
+     "name": "replace",
+     "spec": "val replace : Sgml.node -> cursor -> cursor",
+     "doc": "`replace n c` replaces the focused node with `n`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-replace"
+    },
+    {
+     "kind": "val",
+     "name": "insertBefore",
+     "spec": "val insertBefore : Sgml.node -> cursor -> cursor",
+     "doc": "`insertBefore n c` inserts `n` immediately before the focused node.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-insertbefore"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfter",
+     "spec": "val insertAfter : Sgml.node -> cursor -> cursor",
+     "doc": "`insertAfter n c` inserts `n` immediately after the focused node.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-insertafter"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : cursor -> cursor option",
+     "doc": "`delete c` removes the focused node and moves focus to its parent.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : cursor -> SgmlDoc.doc option",
+     "doc": "`toDoc c` zips back to root and returns `SOME doc` when `c` originated\nfrom `fromDoc` (or `NONE` for a read-only `fromDocument` cursor).\n\n",
+     "page": "sig/SGML_CURSOR.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "toDocument",
+     "spec": "val toDocument : cursor -> Sgml.document",
+     "doc": "`toDocument c` zips back to root and returns the logical `Sgml.document`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-todocument"
+    }
+   ]
+  },
+  "SGML_DECL": {
+   "doc": "Complete ISO 8879:1986 + Amendment 1 + TC1 (Annex J) + TC2 (Annex K WebSGML)\nSGML Declaration representation, parser, serializer, and curated built-in\ndeclarations.\n\n",
+   "page": "sig/SGML_DECL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "desc_target",
+     "spec": "datatype desc_target =\n    BaseChar of int\n  | Unused\n  | LiteralDesc of string",
+     "doc": "Mapping target of a character range in a `CHARSET` or `SYNTAX` `DESCSET`.\n\n",
+     "page": "sig/SGML_DECL.md#type-desc_target"
+    },
+    {
+     "kind": "type",
+     "name": "desc_range",
+     "spec": "type desc_range = {\n  first : int,\n  count : int,\n  target : desc_target\n}",
+     "doc": "A contiguous character-number range inside `DESCSET`.\n\n",
+     "page": "sig/SGML_DECL.md#type-desc_range"
+    },
+    {
+     "kind": "type",
+     "name": "baseset_block",
+     "spec": "type baseset_block = {\n  publicId : string,\n  ranges : desc_range list\n}",
+     "doc": "A `BASESET` public identifier paired with its `DESCSET` character ranges.\n\n",
+     "page": "sig/SGML_DECL.md#type-baseset_block"
+    },
+    {
+     "kind": "type",
+     "name": "charset",
+     "spec": "type charset = baseset_block list",
+     "doc": "A complete `CHARSET` character-set description.\n\n",
+     "page": "sig/SGML_DECL.md#type-charset"
+    },
+    {
+     "kind": "datatype",
+     "name": "capacity",
+     "spec": "datatype capacity =\n    CapacityNone\n  | CapacityPublic of string\n  | CapacityTable of (string * int) list",
+     "doc": "`CAPACITY` specification (classic `SGMLREF`/`PUBLIC` or TC2 `NONE`).\n\n",
+     "page": "sig/SGML_DECL.md#type-capacity"
+    },
+    {
+     "kind": "datatype",
+     "name": "scope",
+     "spec": "datatype scope = ScopeDocument | ScopeInstance",
+     "doc": "`SCOPE` of the declared concrete syntax (`DOCUMENT` or `INSTANCE`).\n\n",
+     "page": "sig/SGML_DECL.md#type-scope"
+    },
+    {
+     "kind": "datatype",
+     "name": "shunchar",
+     "spec": "datatype shunchar =\n    ShuncharNone\n  | ShuncharSpec of {controls : bool, chars : int list}",
+     "doc": "`SHUNCHAR` specification.\n\n",
+     "page": "sig/SGML_DECL.md#type-shunchar"
+    },
+    {
+     "kind": "datatype",
+     "name": "function_class",
+     "spec": "datatype function_class =\n    FunChar | MsiChar | MsoChar | MssChar | SepChar",
+     "doc": "Function-character classes declared in `SYNTAX FUNCTION`.\n\n",
+     "page": "sig/SGML_DECL.md#type-function_class"
+    },
+    {
+     "kind": "type",
+     "name": "function_set",
+     "spec": "type function_set = {\n  re : int,\n  rs : int,\n  space : int,\n  extras : (string * function_class * int) list\n}",
+     "doc": "`SYNTAX FUNCTION` bindings (`RE`, `RS`, `SPACE`, plus custom classes).\n\n",
+     "page": "sig/SGML_DECL.md#type-function_set"
+    },
+    {
+     "kind": "type",
+     "name": "code_range",
+     "spec": "type code_range = int * int",
+     "doc": "Inclusive character-number code range `(lo, hi)`.\n\n",
+     "page": "sig/SGML_DECL.md#type-code_range"
+    },
+    {
+     "kind": "type",
+     "name": "naming",
+     "spec": "type naming = {\n  lcnmstrt : int list,\n  ucnmstrt : int list,\n  lcnmchar : int list,\n  ucnmchar : int list,\n  namestrtRanges : code_range list,\n  namecharRanges : code_range list,\n  generalCaseFold : bool,\n  entityCaseFold : bool\n}",
+     "doc": "`SYNTAX NAMING` including TC1 Annex J Extended Naming Rules (`NAMESTRT`/\n`NAMECHAR` ranges) and `NAMECASE` folding policies.\n\n",
+     "page": "sig/SGML_DECL.md#type-naming"
+    },
+    {
+     "kind": "datatype",
+     "name": "delim_role",
+     "spec": "datatype delim_role =\n    AND | COM | CRO | DSC | DSO | DTGC | DTGO | ERO | ETAGO\n  | GRPC | GRPO | HCRO | LIT | LITA | MDC | MDO | MINUS | MSC\n  | NESTC | NET | OPT | OR | PERO | PIC | PIO | PLUS | REFC\n  | REP | RNI | SEQ | STAGO | TAGC | VI",
+     "doc": "All ISO 8879 + TC2 general delimiter roles.\n\n",
+     "page": "sig/SGML_DECL.md#type-delim_role"
+    },
+    {
+     "kind": "type",
+     "name": "delim_set",
+     "spec": "type delim_set = {\n  general : (delim_role * string) list,\n  shortrefNone : bool,\n  shortrefAdd : string list\n}",
+     "doc": "`SYNTAX DELIM` general and short-reference delimiter table.\n\n",
+     "page": "sig/SGML_DECL.md#type-delim_set"
+    },
+    {
+     "kind": "datatype",
+     "name": "quantity",
+     "spec": "datatype quantity =\n    QuantityNone\n  | QuantityTable of (string * int) list",
+     "doc": "`SYNTAX QUANTITY` limits (classic table or TC2 `NONE`).\n\n",
+     "page": "sig/SGML_DECL.md#type-quantity"
+    },
+    {
+     "kind": "type",
+     "name": "syntax",
+     "spec": "type syntax = {\n  publicId : string option,\n  shunchar : shunchar,\n  charset : charset,\n  functions : function_set,\n  naming : naming,\n  delims : delim_set,\n  reservedNames : (string * string) list,\n  quantity : quantity,\n  switches : (int * int) list,\n  syntaxEntities : (string * int) list\n}",
+     "doc": "Complete concrete `SYNTAX` specification.\n\n",
+     "page": "sig/SGML_DECL.md#type-syntax"
+    },
+    {
+     "kind": "datatype",
+     "name": "netenabl",
+     "spec": "datatype netenabl = NetNone | NetImmed | NetAll",
+     "doc": "TC2 Annex K `SHORTTAG STARTTAG NETENABL` setting.\n\n",
+     "page": "sig/SGML_DECL.md#type-netenabl"
+    },
+    {
+     "kind": "datatype",
+     "name": "imply_element",
+     "spec": "datatype imply_element = ImplyElemNo | ImplyElemYes | ImplyElemAnyOther",
+     "doc": "TC2 Annex K `IMPLYDEF ELEMENT` setting.\n\n",
+     "page": "sig/SGML_DECL.md#type-imply_element"
+    },
+    {
+     "kind": "datatype",
+     "name": "validity_mode",
+     "spec": "datatype validity_mode = ValidityType | ValidityNoAssert",
+     "doc": "TC2 Annex K `OTHER VALIDITY` setting.\n\n",
+     "page": "sig/SGML_DECL.md#type-validity_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "ent_ref_mode",
+     "spec": "datatype ent_ref_mode = EntRefAny | EntRefInternal | EntRefNone",
+     "doc": "TC2 Annex K `OTHER ENTITIES REF` setting.\n\n",
+     "page": "sig/SGML_DECL.md#type-ent_ref_mode"
+    },
+    {
+     "kind": "type",
+     "name": "shorttag_spec",
+     "spec": "type shorttag_spec = {\n  startEmpty : bool,\n  startUnclosed : bool,\n  startNetenabl : netenabl,\n  endEmpty : bool,\n  endUnclosed : bool,\n  attrDefault : bool,\n  attrOmitName : bool,\n  attrValue : bool\n}",
+     "doc": "Granular `SHORTTAG` feature flags (subsuming classic `SHORTTAG YES|NO`).\n\n",
+     "page": "sig/SGML_DECL.md#type-shorttag_spec"
+    },
+    {
+     "kind": "type",
+     "name": "implydef_spec",
+     "spec": "type implydef_spec = {\n  attlist : bool,\n  doctype : bool,\n  element : imply_element,\n  entity : bool,\n  notation : bool\n}",
+     "doc": "TC2 Annex K `IMPLYDEF` flags for DTD-less / partial-DTD WebSGML.\n\n",
+     "page": "sig/SGML_DECL.md#type-implydef_spec"
+    },
+    {
+     "kind": "type",
+     "name": "features",
+     "spec": "type features = {\n  datatag : bool,\n  omittag : bool,\n  rank : bool,\n  shorttag : shorttag_spec,\n  emptynrm : bool,\n  implydef : implydef_spec,\n  linkSimple : int option,\n  linkImplicit : bool,\n  linkExplicit : int option,\n  concur : int option,\n  subdoc : int option,\n  formal : bool,\n  urn : bool,\n  keepRsRe : bool,\n  validity : validity_mode,\n  entitiesRef : ent_ref_mode,\n  entitiesIntegral : bool\n}",
+     "doc": "Complete `FEATURES` specification covering ISO 8879 + Amd 1 + TC2.\n\n",
+     "page": "sig/SGML_DECL.md#type-features"
+    },
+    {
+     "kind": "type",
+     "name": "decl",
+     "spec": "type decl",
+     "doc": "An immutable SGML Declaration (`<!SGML ...>`).\n\n",
+     "page": "sig/SGML_DECL.md#type-decl"
+    },
+    {
+     "kind": "val",
+     "name": "reference",
+     "spec": "val reference : decl",
+     "doc": "ISO 8879 Reference Concrete Syntax declaration (minimal features off).\n\n**Example** `SgmlDecl.isoVersionOf SgmlDecl.reference = \"ISO 8879:1986\"`\n\n",
+     "page": "sig/SGML_DECL.md#val-reference"
+    },
+    {
+     "kind": "val",
+     "name": "basic",
+     "spec": "val basic : decl",
+     "doc": "Basic SGML document declaration (`OMITTAG YES`, `SHORTTAG YES`).\n\n",
+     "page": "sig/SGML_DECL.md#val-basic"
+    },
+    {
+     "kind": "val",
+     "name": "openspImplied",
+     "spec": "val openspImplied : decl",
+     "doc": "OpenSP implied SGML declaration (relaxed quantities, full Unicode data).\n\n",
+     "page": "sig/SGML_DECL.md#val-openspimplied"
+    },
+    {
+     "kind": "val",
+     "name": "html4",
+     "spec": "val html4 : decl",
+     "doc": "W3C HTML 4.01 SGML declaration.\n\n",
+     "page": "sig/SGML_DECL.md#val-html4"
+    },
+    {
+     "kind": "val",
+     "name": "docbook4",
+     "spec": "val docbook4 : decl",
+     "doc": "OASIS DocBook 4.5 SGML declaration.\n\n",
+     "page": "sig/SGML_DECL.md#val-docbook4"
+    },
+    {
+     "kind": "val",
+     "name": "iso15445",
+     "spec": "val iso15445 : decl",
+     "doc": "ISO/IEC 15445:2000 (ISO-HTML) SGML declaration.\n\n",
+     "page": "sig/SGML_DECL.md#val-iso15445"
+    },
+    {
+     "kind": "val",
+     "name": "webSgml",
+     "spec": "val webSgml : decl",
+     "doc": "ISO 8879 TC2 Annex K WebSGML declaration with `IMPLYDEF` enabled.\n\n",
+     "page": "sig/SGML_DECL.md#val-websgml"
+    },
+    {
+     "kind": "val",
+     "name": "xml10",
+     "spec": "val xml10 : decl",
+     "doc": "ISO 8879 TC2 Annex L.2 SGML declaration for XML 1.0.\n\n",
+     "page": "sig/SGML_DECL.md#val-xml10"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> decl",
+     "doc": "`parse s` parses an SGML declaration `<!SGML ...>` from `s`.\n\n**Example** `SgmlDecl.isoVersionOf (SgmlDecl.parse (SgmlDecl.toString SgmlDecl.basic)) = \"ISO 8879:1986\"`\n\n",
+     "page": "sig/SGML_DECL.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : decl -> string",
+     "doc": "`toString d` serializes `d` as a conformant `<!SGML ...>` declaration.\n\n",
+     "page": "sig/SGML_DECL.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "isoVersionOf",
+     "spec": "val isoVersionOf : decl -> string",
+     "doc": "`isoVersionOf d` returns the minimum literal version (e.g. `\"ISO 8879:1986\"`).\n\n",
+     "page": "sig/SGML_DECL.md#val-isoversionof"
+    },
+    {
+     "kind": "val",
+     "name": "charsetOf",
+     "spec": "val charsetOf : decl -> charset",
+     "doc": "`charsetOf d` returns the document `CHARSET` of `d`.\n\n",
+     "page": "sig/SGML_DECL.md#val-charsetof"
+    },
+    {
+     "kind": "val",
+     "name": "capacityOf",
+     "spec": "val capacityOf : decl -> capacity",
+     "doc": "`capacityOf d` returns the `CAPACITY` set of `d`.\n\n",
+     "page": "sig/SGML_DECL.md#val-capacityof"
+    },
+    {
+     "kind": "val",
+     "name": "scopeOf",
+     "spec": "val scopeOf : decl -> scope",
+     "doc": "`scopeOf d` returns the `SCOPE` (`ScopeDocument` or `ScopeInstance`).\n\n",
+     "page": "sig/SGML_DECL.md#val-scopeof"
+    },
+    {
+     "kind": "val",
+     "name": "syntaxOf",
+     "spec": "val syntaxOf : decl -> syntax",
+     "doc": "`syntaxOf d` returns the declared concrete `SYNTAX` of `d`.\n\n",
+     "page": "sig/SGML_DECL.md#val-syntaxof"
+    },
+    {
+     "kind": "val",
+     "name": "featuresOf",
+     "spec": "val featuresOf : decl -> features",
+     "doc": "`featuresOf d` returns the enabled `FEATURES` of `d`.\n\n",
+     "page": "sig/SGML_DECL.md#val-featuresof"
+    },
+    {
+     "kind": "val",
+     "name": "appinfoOf",
+     "spec": "val appinfoOf : decl -> string option",
+     "doc": "`appinfoOf d` returns the `APPINFO` string, or `NONE` for `APPINFO NONE`.\n\n",
+     "page": "sig/SGML_DECL.md#val-appinfoof"
+    },
+    {
+     "kind": "val",
+     "name": "seeAlsoOf",
+     "spec": "val seeAlsoOf : decl -> string list",
+     "doc": "`seeAlsoOf d` returns any TC2 `SEEALSO` public identifiers.\n\n",
+     "page": "sig/SGML_DECL.md#val-seealsoof"
+    },
+    {
+     "kind": "val",
+     "name": "withFeatures",
+     "spec": "val withFeatures : features -> decl -> decl",
+     "doc": "`withFeatures f d` returns `d` with features replaced by `f`.\n\n",
+     "page": "sig/SGML_DECL.md#val-withfeatures"
+    },
+    {
+     "kind": "val",
+     "name": "withSyntax",
+     "spec": "val withSyntax : syntax -> decl -> decl",
+     "doc": "`withSyntax s d` returns `d` with concrete syntax replaced by `s`.\n\n",
+     "page": "sig/SGML_DECL.md#val-withsyntax"
+    },
+    {
+     "kind": "val",
+     "name": "withScope",
+     "spec": "val withScope : scope -> decl -> decl",
+     "doc": "`withScope sc d` returns `d` with scope replaced by `sc`.\n\n",
+     "page": "sig/SGML_DECL.md#val-withscope"
+    },
+    {
+     "kind": "val",
+     "name": "withAppinfo",
+     "spec": "val withAppinfo : string option -> decl -> decl",
+     "doc": "`withAppinfo a d` returns `d` with `APPINFO` replaced by `a`.\n\n",
+     "page": "sig/SGML_DECL.md#val-withappinfo"
+    },
+    {
+     "kind": "val",
+     "name": "delimOf",
+     "spec": "val delimOf : syntax * delim_role -> string option",
+     "doc": "`delimOf (syn, role)` returns the concrete delimiter string for `role`.\n\n**Example** `SgmlDecl.delimOf (SgmlDecl.syntaxOf SgmlDecl.reference, SgmlDecl.STAGO) = SOME \"<\"`\n\n",
+     "page": "sig/SGML_DECL.md#val-delimof"
+    },
+    {
+     "kind": "val",
+     "name": "foldGeneralName",
+     "spec": "val foldGeneralName : syntax -> string -> string",
+     "doc": "`foldGeneralName syn s` applies `NAMECASE GENERAL` folding to `s`.\n\n**Example** `SgmlDecl.foldGeneralName (SgmlDecl.syntaxOf SgmlDecl.reference) \"div\" = \"DIV\"`\n\n",
+     "page": "sig/SGML_DECL.md#val-foldgeneralname"
+    },
+    {
+     "kind": "val",
+     "name": "foldEntityName",
+     "spec": "val foldEntityName : syntax -> string -> string",
+     "doc": "`foldEntityName syn s` applies `NAMECASE ENTITY` folding to `s`.\n\n**Example** `SgmlDecl.foldEntityName (SgmlDecl.syntaxOf SgmlDecl.reference) \"eacute\" = \"eacute\"`\n\n",
+     "page": "sig/SGML_DECL.md#val-foldentityname"
+    },
+    {
+     "kind": "val",
+     "name": "isNameStart",
+     "spec": "val isNameStart : syntax * int -> bool",
+     "doc": "`isNameStart (syn, cp)` tests whether code point `cp` is a name start char.\n\n**Example** `SgmlDecl.isNameStart (SgmlDecl.syntaxOf SgmlDecl.reference, Char.ord #\"a\")`\n\n",
+     "page": "sig/SGML_DECL.md#val-isnamestart"
+    },
+    {
+     "kind": "val",
+     "name": "isNameChar",
+     "spec": "val isNameChar : syntax * int -> bool",
+     "doc": "`isNameChar (syn, cp)` tests whether code point `cp` is a name char.\n\n**Example** `SgmlDecl.isNameChar (SgmlDecl.syntaxOf SgmlDecl.reference, Char.ord #\"-\")`\n\n",
+     "page": "sig/SGML_DECL.md#val-isnamechar"
+    }
+   ]
+  },
+  "SGML_DOC": {
+   "doc": "Lossless span-preserving Concrete Syntax Tree (CST) for surgical minimal-diff\nupdating of SGML files.\n\nPreserves verbatim bytes for BOM, character encoding, CRLF/LF, `<!SGML>`\ndeclaration, `<!DOCTYPE ... [ ... ]>` internal subset, comments, PIs, marked\nsections, unexpanded entity references, SHORTREF shorthands, omitted tags,\nSHORTTAG forms, attribute quote style, and original casing. Zero-edit\nround-trips satisfy `toString (parseWith cfg s) = s` and\n`toBytes (parseBytes cfg b) = b` byte-for-byte.\n\n",
+   "page": "sig/SGML_DOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "doc",
+     "spec": "type doc",
+     "doc": "An immutable lossless SGML Concrete Syntax Tree document.\n\n",
+     "page": "sig/SGML_DOC.md#type-doc"
+    },
+    {
+     "kind": "type",
+     "name": "edit_options",
+     "spec": "type edit_options = {\n  expandEntityOnEdit : bool,\n  materializeOmittedTags : bool,\n  preserveQuoteStyle : bool\n}",
+     "doc": "Policy flags controlling surgical edits across entity and OMITTAG edges.\n\n",
+     "page": "sig/SGML_DOC.md#type-edit_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEditOptions",
+     "spec": "val defaultEditOptions : edit_options",
+     "doc": "Default edit options: protect entity boundaries (`expandEntityOnEdit = false`), materialize omitted tags only when required, preserve quotes.\n\n",
+     "page": "sig/SGML_DOC.md#val-defaulteditoptions"
+    },
+    {
+     "kind": "type",
+     "name": "diff_stats",
+     "spec": "type diff_stats = {\n  originalBytes : int,\n  updatedBytes : int,\n  preservedBytes : int,\n  changedSpans : int\n}",
+     "doc": "Exact byte-preservation statistics comparing rendered output to input.\n\n",
+     "page": "sig/SGML_DOC.md#type-diff_stats"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> doc",
+     "doc": "`parse s` parses UTF-8 SGML `s` into a lossless CST with `SgmlConfig.default`.\n\n**Example** `let val s = \"<!DOCTYPE a [<!ELEMENT a - - (#PCDATA)>]><!-- keep --><a>hi</a>\" in SgmlDoc.toString (SgmlDoc.parse s) = s end`\n\n",
+     "page": "sig/SGML_DOC.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : SgmlConfig.config -> string -> doc",
+     "doc": "`parseWith cfg s` parses UTF-8 SGML `s` into a lossless CST under `cfg`.\n\n",
+     "page": "sig/SGML_DOC.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : SgmlConfig.config -> Word8Vector.vector -> doc",
+     "doc": "`parseBytes cfg bv` parses raw bytes `bv`, recording BOM &amp; encoding.\n\n",
+     "page": "sig/SGML_DOC.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : SgmlConfig.config -> string -> doc",
+     "doc": "`parseFile cfg path` reads and parses `path` into a lossless CST.\n\n",
+     "page": "sig/SGML_DOC.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : doc -> string",
+     "doc": "`toString d` renders `d` as UTF-8, copying every untouched byte verbatim.\n\n",
+     "page": "sig/SGML_DOC.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : doc -> Word8Vector.vector",
+     "doc": "`toBytes d` renders `d` in its preserved `Encoding.scheme` and BOM.\n\n",
+     "page": "sig/SGML_DOC.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "toSgml",
+     "spec": "val toSgml : doc -> Sgml.document",
+     "doc": "`toSgml d` projects `d` to its current logical `Sgml.document`.\n\n",
+     "page": "sig/SGML_DOC.md#val-tosgml"
+    },
+    {
+     "kind": "val",
+     "name": "diffStats",
+     "spec": "val diffStats : doc -> diff_stats",
+     "doc": "`diffStats d` computes preserved-vs-changed byte metrics for `d`.\n\n",
+     "page": "sig/SGML_DOC.md#val-diffstats"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : doc -> doc",
+     "doc": "`validate d` re-validates the rendered CST against its declaration &amp; DTD.\n\n",
+     "page": "sig/SGML_DOC.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "setAttr",
+     "spec": "val setAttr : SgmlPath.path -> string -> string -> doc -> doc",
+     "doc": "`setAttr p name value d` updates or inserts attribute `name` on the\nelement at `p`, preserving quote style, case, and sibling attributes.\n\n",
+     "page": "sig/SGML_DOC.md#val-setattr"
+    },
+    {
+     "kind": "val",
+     "name": "setAttrWith",
+     "spec": "val setAttrWith : edit_options -> SgmlPath.path -> string -> string -> doc -> doc",
+     "doc": "`setAttrWith opts p name value d` updates attribute `name` under `opts`.\n\n",
+     "page": "sig/SGML_DOC.md#val-setattrwith"
+    },
+    {
+     "kind": "val",
+     "name": "setBoolAttr",
+     "spec": "val setBoolAttr : SgmlPath.path -> string -> bool -> doc -> doc",
+     "doc": "`setBoolAttr p token present d` toggles a minimized boolean attribute.\n\n",
+     "page": "sig/SGML_DOC.md#val-setboolattr"
+    },
+    {
+     "kind": "val",
+     "name": "removeAttr",
+     "spec": "val removeAttr : SgmlPath.path -> string -> doc -> doc",
+     "doc": "`removeAttr p name d` removes attribute `name` from the element at `p`.\n\n",
+     "page": "sig/SGML_DOC.md#val-removeattr"
+    },
+    {
+     "kind": "val",
+     "name": "setText",
+     "spec": "val setText : SgmlPath.path -> string -> doc -> doc",
+     "doc": "`setText p text d` replaces the direct text content of the element at `p`.\n\n",
+     "page": "sig/SGML_DOC.md#val-settext"
+    },
+    {
+     "kind": "val",
+     "name": "appendChild",
+     "spec": "val appendChild : SgmlPath.path -> Sgml.node -> doc -> doc",
+     "doc": "`appendChild p n d` appends child node `n` inside the element at `p`.\n\n",
+     "page": "sig/SGML_DOC.md#val-appendchild"
+    },
+    {
+     "kind": "val",
+     "name": "prependChild",
+     "spec": "val prependChild : SgmlPath.path -> Sgml.node -> doc -> doc",
+     "doc": "`prependChild p n d` prepends child node `n` inside the element at `p`.\n\n",
+     "page": "sig/SGML_DOC.md#val-prependchild"
+    },
+    {
+     "kind": "val",
+     "name": "insertBefore",
+     "spec": "val insertBefore : SgmlPath.path -> Sgml.node -> doc -> doc",
+     "doc": "`insertBefore p n d` inserts sibling `n` immediately before `p`.\n\n",
+     "page": "sig/SGML_DOC.md#val-insertbefore"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfter",
+     "spec": "val insertAfter : SgmlPath.path -> Sgml.node -> doc -> doc",
+     "doc": "`insertAfter p n d` inserts sibling `n` immediately after `p`.\n\n",
+     "page": "sig/SGML_DOC.md#val-insertafter"
+    },
+    {
+     "kind": "val",
+     "name": "replaceNode",
+     "spec": "val replaceNode : SgmlPath.path -> Sgml.node -> doc -> doc",
+     "doc": "`replaceNode p n d` replaces the node at `p` with `n`.\n\n",
+     "page": "sig/SGML_DOC.md#val-replacenode"
+    },
+    {
+     "kind": "val",
+     "name": "deleteNode",
+     "spec": "val deleteNode : SgmlPath.path -> doc -> doc",
+     "doc": "`deleteNode p d` deletes the node at `p` cleanly.\n\n",
+     "page": "sig/SGML_DOC.md#val-deletenode"
+    },
+    {
+     "kind": "val",
+     "name": "renameElement",
+     "spec": "val renameElement : SgmlPath.path -> string -> doc -> doc",
+     "doc": "`renameElement p newGi d` renames the element at `p`, keeping tags valid.\n\n",
+     "page": "sig/SGML_DOC.md#val-renameelement"
+    },
+    {
+     "kind": "val",
+     "name": "setComment",
+     "spec": "val setComment : int -> string -> doc -> doc",
+     "doc": "`setComment idx text d` updates the `idx`\\-th comment (0-based) in place.\n\n",
+     "page": "sig/SGML_DOC.md#val-setcomment"
+    },
+    {
+     "kind": "val",
+     "name": "setPI",
+     "spec": "val setPI : int -> string -> doc -> doc",
+     "doc": "`setPI idx data d` updates the `idx`\\-th processing instruction (0-based) in place.\n\n",
+     "page": "sig/SGML_DOC.md#val-setpi"
+    },
+    {
+     "kind": "val",
+     "name": "setMarkedSectionStatus",
+     "spec": "val setMarkedSectionStatus : int -> SgmlStream.marked_section_status -> doc -> doc",
+     "doc": "`setMarkedSectionStatus idx status d` flips the status keyword of the\n`idx`\\-th marked section (0-based, e.g. `MsIgnore` \\<-\\> `MsInclude`) in place.\n\n",
+     "page": "sig/SGML_DOC.md#val-setmarkedsectionstatus"
+    },
+    {
+     "kind": "val",
+     "name": "setInternalEntity",
+     "spec": "val setInternalEntity : string -> string -> doc -> doc",
+     "doc": "`setInternalEntity name value d` updates internal `<!ENTITY name \"...\">`\nin the internal DTD subset in place while preserving quotes &amp; comments.\n\n",
+     "page": "sig/SGML_DOC.md#val-setinternalentity"
+    },
+    {
+     "kind": "val",
+     "name": "addInternalEntity",
+     "spec": "val addInternalEntity : string -> string -> doc -> doc",
+     "doc": "`addInternalEntity name value d` inserts `<!ENTITY name \"...\">` into the\ninternal DTD subset (creating `[ ... ]` cleanly if absent).\n\n",
+     "page": "sig/SGML_DOC.md#val-addinternalentity"
+    },
+    {
+     "kind": "val",
+     "name": "deleteInternalEntity",
+     "spec": "val deleteInternalEntity : string -> doc -> doc",
+     "doc": "`deleteInternalEntity name d` removes `<!ENTITY name ...>` from the\ninternal DTD subset.\n\n",
+     "page": "sig/SGML_DOC.md#val-deleteinternalentity"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> doc -> unit",
+     "doc": "`writeFile path d` atomically writes `toBytes d` to `path` via sibling\ntemp file, `Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "page": "sig/SGML_DOC.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "updateFile",
+     "spec": "val updateFile : SgmlConfig.config -> string -> (doc -> doc) -> diff_stats",
+     "doc": "`updateFile cfg path f` parses `path`, applies `f`, and atomically writes\nback only when modified, returning `diffStats`.\n\n",
+     "page": "sig/SGML_DOC.md#val-updatefile"
+    }
+   ]
+  },
+  "SGML_DTD": {
+   "doc": "Full ISO 8879 DTD &amp; LPD representation: element content models (including\nAND `&`, inclusions `+(...)`, exclusions `-(...)`, RANK, DATATAG), all 15\nattribute types &amp; 6 defaults (`#CURRENT`, `#CONREF`, `DATA`, `#NOTATION`),\nall entity kinds, notations, SHORTREF/USEMAP, and LINKTYPEs.\n\n",
+   "page": "sig/SGML_DTD.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "attr_type",
+     "spec": "datatype attr_type =\n    CData\n  | Entity\n  | Entities\n  | Id\n  | IdRef\n  | IdRefs\n  | Name\n  | Names\n  | Nmtoken\n  | Nmtokens\n  | Number\n  | Numbers\n  | Nutoken\n  | Nutokens\n  | NotationAttr of string list\n  | NameTokenGroup of string list\n  | DataNotation of string",
+     "doc": "All 15 ISO 8879 attribute declared values plus TC2 `DATA notation`.\n\n",
+     "page": "sig/SGML_DTD.md#type-attr_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "default_decl",
+     "spec": "datatype default_decl =\n    Required\n  | Implied\n  | Current\n  | ConRef\n  | Default of string\n  | Fixed of string",
+     "doc": "All 6 ISO 8879 attribute default-value specifications.\n\n",
+     "page": "sig/SGML_DTD.md#type-default_decl"
+    },
+    {
+     "kind": "type",
+     "name": "attr_decl",
+     "spec": "type attr_decl = {\n  name : string,\n  attrType : attr_type,\n  default : default_decl\n}",
+     "doc": "A single attribute definition inside `<!ATTLIST ...>`.\n\n",
+     "page": "sig/SGML_DTD.md#type-attr_decl"
+    },
+    {
+     "kind": "datatype",
+     "name": "tag_min",
+     "spec": "datatype tag_min = RequiredTag | OmissibleTag",
+     "doc": "Start-tag or end-tag omission minimization flag (`-` vs `O`).\n\n",
+     "page": "sig/SGML_DTD.md#type-tag_min"
+    },
+    {
+     "kind": "datatype",
+     "name": "content_particle",
+     "spec": "datatype content_particle =\n    PcDataCp\n  | NameCp of string\n  | DataTagCp of {gi : string, templates : string list}\n  | SeqCp of content_particle list\n  | ChoiceCp of content_particle list\n  | AndCp of content_particle list\n  | OptCp of content_particle\n  | StarCp of content_particle\n  | PlusCp of content_particle",
+     "doc": "A content-model particle, including SGML `&` (`AndCp`) and `DATATAG`.\n\n",
+     "page": "sig/SGML_DTD.md#type-content_particle"
+    },
+    {
+     "kind": "datatype",
+     "name": "content_spec",
+     "spec": "datatype content_spec =\n    EmptySpec\n  | AnySpec\n  | CDataSpec\n  | RCDataSpec\n  | ModelSpec of {\n      model : content_particle,\n      inclusions : string list,\n      exclusions : string list\n    }",
+     "doc": "Declared content or content model with inclusions &amp; exclusions.\n\n",
+     "page": "sig/SGML_DTD.md#type-content_spec"
+    },
+    {
+     "kind": "type",
+     "name": "element_decl",
+     "spec": "type element_decl = {\n  gi : string,\n  rankStem : string option,\n  rankSuffix : string option,\n  startMin : tag_min,\n  endMin : tag_min,\n  content : content_spec\n}",
+     "doc": "An `<!ELEMENT ...>` declaration (including optional `RANK` stem/suffix).\n\n",
+     "page": "sig/SGML_DTD.md#type-element_decl"
+    },
+    {
+     "kind": "datatype",
+     "name": "internal_entity_kind",
+     "spec": "datatype internal_entity_kind =\n    GeneralText\n  | CDataEntity\n  | SDataEntity\n  | PIEntity\n  | StartTagEntity\n  | EndTagEntity\n  | MSEntity\n  | MDEntity",
+     "doc": "Kind of an internal general or parameter entity.\n\n",
+     "page": "sig/SGML_DTD.md#type-internal_entity_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "external_entity_kind",
+     "spec": "datatype external_entity_kind =\n    ParsedExternal\n  | NDataExternal of string\n  | CDataExternal of string\n  | SDataExternal of string\n  | SubdocExternal",
+     "doc": "Kind of an external entity.\n\n",
+     "page": "sig/SGML_DTD.md#type-external_entity_kind"
+    },
+    {
+     "kind": "type",
+     "name": "external_id",
+     "spec": "type external_id = {\n  publicId : string option,\n  systemId : string option\n}",
+     "doc": "External identifier (`PUBLIC` and/or `SYSTEM`).\n\n",
+     "page": "sig/SGML_DTD.md#type-external_id"
+    },
+    {
+     "kind": "datatype",
+     "name": "entity_value",
+     "spec": "datatype entity_value =\n    InternalEntity of {kind : internal_entity_kind, text : string}\n  | ExternalEntity of {\n      extId : external_id,\n      kind : external_entity_kind,\n      dataAttrs : (string * string) list\n    }",
+     "doc": "Replacement value or external reference of an entity declaration.\n\n",
+     "page": "sig/SGML_DTD.md#type-entity_value"
+    },
+    {
+     "kind": "type",
+     "name": "entity_decl",
+     "spec": "type entity_decl = {\n  name : string,\n  isParameter : bool,\n  isDefault : bool,\n  value : entity_value\n}",
+     "doc": "An `<!ENTITY ...>` declaration (including `#DEFAULT`).\n\n",
+     "page": "sig/SGML_DTD.md#type-entity_decl"
+    },
+    {
+     "kind": "type",
+     "name": "notation_decl",
+     "spec": "type notation_decl = {\n  name : string,\n  publicId : string option,\n  systemId : string option,\n  dataAttrDecls : attr_decl list\n}",
+     "doc": "A `<!NOTATION ...>` declaration together with any `#NOTATION` data attrs.\n\n",
+     "page": "sig/SGML_DTD.md#type-notation_decl"
+    },
+    {
+     "kind": "type",
+     "name": "shortref_map",
+     "spec": "type shortref_map = {\n  name : string,\n  mappings : (string * string) list\n}",
+     "doc": "A `<!SHORTREF ...>` delimiter-to-entity mapping table.\n\n",
+     "page": "sig/SGML_DTD.md#type-shortref_map"
+    },
+    {
+     "kind": "datatype",
+     "name": "link_kind",
+     "spec": "datatype link_kind =\n    SimpleLink\n  | ImplicitLink of {sourceDoctype : string}\n  | ExplicitLink of {sourceDoctype : string, resultDoctype : string}",
+     "doc": "Link process kind (`SIMPLE`, `IMPLICIT`, or `EXPLICIT`).\n\n",
+     "page": "sig/SGML_DTD.md#type-link_kind"
+    },
+    {
+     "kind": "type",
+     "name": "link_rule",
+     "spec": "type link_rule = {\n  sourceGi : string,\n  resultGi : string option,\n  linkAttrs : (string * string) list,\n  postLinkSet : string option\n}",
+     "doc": "A `<!LINK ...>` or `<!IDLINK ...>` rule.\n\n",
+     "page": "sig/SGML_DTD.md#type-link_rule"
+    },
+    {
+     "kind": "type",
+     "name": "linktype_decl",
+     "spec": "type linktype_decl = {\n  name : string,\n  kind : link_kind,\n  linkSets : (string * link_rule list) list,\n  idLinks : (string * link_rule list) list,\n  attlists : (string * attr_decl list) list\n}",
+     "doc": "A `<!LINKTYPE ...>` Link Process Definition (LPD).\n\n",
+     "page": "sig/SGML_DTD.md#type-linktype_decl"
+    },
+    {
+     "kind": "type",
+     "name": "dtd",
+     "spec": "type dtd",
+     "doc": "Opaque compiled DTD holding Glushkov+AND DFAs, OMITTAG tables, entities,\nnotations, shortref maps, and LPDs.\n\n",
+     "page": "sig/SGML_DTD.md#type-dtd"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : dtd",
+     "doc": "The empty DTD containing no declarations.\n\n**Example** `null (SgmlDtd.elements SgmlDtd.empty)`\n\n",
+     "page": "sig/SGML_DTD.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "parseDtd",
+     "spec": "val parseDtd : SgmlConfig.config -> string -> dtd",
+     "doc": "`parseDtd cfg text` parses and compiles a standalone DTD subset from `text`.\n\n**Example** `isSome (SgmlDtd.lookupElement (SgmlDtd.parseDtd SgmlConfig.default \"<!ELEMENT p - O (#PCDATA)>\", \"P\"))`\n\n",
+     "page": "sig/SGML_DTD.md#val-parsedtd"
+    },
+    {
+     "kind": "val",
+     "name": "doctypeName",
+     "spec": "val doctypeName : dtd -> string option",
+     "doc": "`doctypeName d` returns the declared document type name, if any.\n\n",
+     "page": "sig/SGML_DTD.md#val-doctypename"
+    },
+    {
+     "kind": "val",
+     "name": "elements",
+     "spec": "val elements : dtd -> element_decl list",
+     "doc": "`elements d` lists every element declaration in `d`, ordered by GI.\n\n",
+     "page": "sig/SGML_DTD.md#val-elements"
+    },
+    {
+     "kind": "val",
+     "name": "lookupElement",
+     "spec": "val lookupElement : dtd * string -> element_decl option",
+     "doc": "`lookupElement (d, gi)` looks up element declaration `gi` in `d`.\n\n",
+     "page": "sig/SGML_DTD.md#val-lookupelement"
+    },
+    {
+     "kind": "val",
+     "name": "attlistOf",
+     "spec": "val attlistOf : dtd * string -> attr_decl list",
+     "doc": "`attlistOf (d, gi)` returns the merged attribute declarations for `gi`\n(including `#ALL` and `#IMPLICIT` defaults where applicable).\n\n",
+     "page": "sig/SGML_DTD.md#val-attlistof"
+    },
+    {
+     "kind": "val",
+     "name": "generalEntities",
+     "spec": "val generalEntities : dtd -> entity_decl list",
+     "doc": "`generalEntities d` lists all general entities declared in `d`.\n\n",
+     "page": "sig/SGML_DTD.md#val-generalentities"
+    },
+    {
+     "kind": "val",
+     "name": "parameterEntities",
+     "spec": "val parameterEntities : dtd -> entity_decl list",
+     "doc": "`parameterEntities d` lists all parameter entities declared in `d`.\n\n",
+     "page": "sig/SGML_DTD.md#val-parameterentities"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEntity",
+     "spec": "val defaultEntity : dtd -> entity_decl option",
+     "doc": "`defaultEntity d` returns the `#DEFAULT` entity declaration, if declared.\n\n",
+     "page": "sig/SGML_DTD.md#val-defaultentity"
+    },
+    {
+     "kind": "val",
+     "name": "notations",
+     "spec": "val notations : dtd -> notation_decl list",
+     "doc": "`notations d` lists all notations declared in `d`.\n\n",
+     "page": "sig/SGML_DTD.md#val-notations"
+    },
+    {
+     "kind": "val",
+     "name": "shortrefMaps",
+     "spec": "val shortrefMaps : dtd -> shortref_map list",
+     "doc": "`shortrefMaps d` lists all `SHORTREF` maps declared in `d`.\n\n",
+     "page": "sig/SGML_DTD.md#val-shortrefmaps"
+    },
+    {
+     "kind": "val",
+     "name": "useMapOf",
+     "spec": "val useMapOf : dtd * string -> string option",
+     "doc": "`useMapOf (d, gi)` returns the DTD-bound `USEMAP` name for element `gi`.\n\n",
+     "page": "sig/SGML_DTD.md#val-usemapof"
+    },
+    {
+     "kind": "val",
+     "name": "linktypes",
+     "spec": "val linktypes : dtd -> linktype_decl list",
+     "doc": "`linktypes d` lists all `LINKTYPE` LPDs compiled with `d`.\n\n",
+     "page": "sig/SGML_DTD.md#val-linktypes"
+    },
+    {
+     "kind": "val",
+     "name": "capacityTotals",
+     "spec": "val capacityTotals : dtd -> (string * int) list",
+     "doc": "`capacityTotals d` returns ISO 8879 Clause 13.2 capacity point totals.\n\n",
+     "page": "sig/SGML_DTD.md#val-capacitytotals"
+    }
+   ]
+  },
+  "SGML_PATH": {
+   "doc": "Structural addressing over SGML trees and lossless CST documents: `#id`\n(`nameloc`), `/gi[n]/@attr`, concurrent instance `^(dtd)/...`, and 1-based\ninteger `treeloc` coordinates for future HyTime/DSSSL alignment.\n\n",
+   "page": "sig/SGML_PATH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "step",
+     "spec": "datatype step =\n    ById of string\n  | ChildGi of string * int option\n  | ChildIndex of int\n  | Attr of string\n  | TextNode of int\n  | CommentNode of int\n  | PINode of int\n  | Concur of string",
+     "doc": "A single addressing step in an SGML structural path.\n\n",
+     "page": "sig/SGML_PATH.md#type-step"
+    },
+    {
+     "kind": "type",
+     "name": "path",
+     "spec": "type path = step list",
+     "doc": "A sequence of addressing steps from document root or `#id` anchor.\n\n",
+     "page": "sig/SGML_PATH.md#type-path"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> path",
+     "doc": "`parse s` parses a structural path string (e.g. `\"/book/chapter[2]/title\"`\nor `\"#intro/para[1]/@id\"`).\n\n**Example** `SgmlPath.toString (SgmlPath.parse \"/book/chapter[2]/title\") = \"/book/chapter[2]/title\"`\n\n",
+     "page": "sig/SGML_PATH.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : path -> string",
+     "doc": "`toString p` formats `p` in canonical path syntax.\n\n",
+     "page": "sig/SGML_PATH.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "treeLoc",
+     "spec": "val treeLoc : int list -> path",
+     "doc": "`treeLoc coords` builds a HyTime-compatible 1-based child-index path.\n\n**Example** `SgmlPath.treeLoc [1, 2] = [SgmlPath.ChildIndex 1, SgmlPath.ChildIndex 2]`\n\n",
+     "page": "sig/SGML_PATH.md#val-treeloc"
+    },
+    {
+     "kind": "val",
+     "name": "findElements",
+     "spec": "val findElements : path -> Sgml.document -> Sgml.element list",
+     "doc": "`findElements p doc` returns all elements matching `p` in document order.\n\n",
+     "page": "sig/SGML_PATH.md#val-findelements"
+    },
+    {
+     "kind": "val",
+     "name": "findFirst",
+     "spec": "val findFirst : path -> Sgml.document -> Sgml.element option",
+     "doc": "`findFirst p doc` returns the first element matching `p`, or `NONE`.\n\n",
+     "page": "sig/SGML_PATH.md#val-findfirst"
+    },
+    {
+     "kind": "val",
+     "name": "findAttr",
+     "spec": "val findAttr : path -> Sgml.document -> string option",
+     "doc": "`findAttr p doc` returns the attribute value selected by an `@attr` path.\n\n",
+     "page": "sig/SGML_PATH.md#val-findattr"
+    }
+   ]
+  },
+  "SGML_POS": {
+   "doc": "Source positions, spans, and structured diagnostics for ISO 8879 SGML.\n\nByte offsets use Rune's 63-bit `int` so streaming multi-gigabyte SGML\ndocuments works without overflow or heap allocation. Line and column\nnumbers are 1-based, with columns counted in Unicode scalar values.\n\n",
+   "page": "sig/SGML_POS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "pos",
+     "spec": "type pos = {byteOffset : int, line : int, column : int}",
+     "doc": "A point in an SGML input stream: 0-based byte offset and 1-based line\nand column.\n\n",
+     "page": "sig/SGML_POS.md#type-pos"
+    },
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = {source : string option, startPos : pos, endPos : pos}",
+     "doc": "A source range between `startPos` and `endPos`, optionally tagged with\nan entity or file name.\n\n",
+     "page": "sig/SGML_POS.md#type-span"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_category",
+     "spec": "datatype error_category =\n    Lexical\n  | Syntax\n  | Declaration\n  | Dtd\n  | Validity\n  | Entity\n  | Catalog\n  | Link\n  | Concur\n  | Encoding\n  | Limit\n  | EntityBoundary\n  | Serialization",
+     "doc": "Classification of an SGML error.\n\n",
+     "page": "sig/SGML_POS.md#type-error_category"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  entityStack : string list\n}",
+     "doc": "A structured SGML diagnostic carrying category, machine code, human\nmessage, source span, and active entity expansion stack.\n\n",
+     "page": "sig/SGML_POS.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "SgmlError",
+     "spec": "exception SgmlError of error",
+     "doc": "Raised by SGML parsers, validators, builders, CST updaters, and writers.\n\n",
+     "page": "sig/SGML_POS.md#exn-sgmlerror"
+    },
+    {
+     "kind": "val",
+     "name": "start",
+     "spec": "val start : pos",
+     "doc": "The initial position at byte offset 0, line 1, column 1.\n\n**Example** `#byteOffset SgmlPos.start = 0 andalso #line SgmlPos.start = 1 andalso #column SgmlPos.start = 1`\n\n",
+     "page": "sig/SGML_POS.md#val-start"
+    },
+    {
+     "kind": "val",
+     "name": "spanAt",
+     "spec": "val spanAt : string option * pos -> span",
+     "doc": "`spanAt (source, p)` builds a zero-width span at `p`.\n\n",
+     "page": "sig/SGML_POS.md#val-spanat"
+    },
+    {
+     "kind": "val",
+     "name": "spanBetween",
+     "spec": "val spanBetween : span * span -> span",
+     "doc": "`spanBetween (s1, s2)` builds the span from `#startPos s1` to `#endPos s2`.\n\n",
+     "page": "sig/SGML_POS.md#val-spanbetween"
+    },
+    {
+     "kind": "val",
+     "name": "formatPos",
+     "spec": "val formatPos : pos -> string",
+     "doc": "`formatPos p` formats `p` as `\"line:column\"`.\n\n**Example** `SgmlPos.formatPos SgmlPos.start = \"1:1\"`\n\n",
+     "page": "sig/SGML_POS.md#val-formatpos"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : error -> string",
+     "doc": "`formatError e` formats `e` as a concise single-line diagnostic.\n\n**Example** `SgmlPos.formatError {category = SgmlPos.Syntax, code = \"SYN\", message = \"bad\", span = SgmlPos.spanAt (SOME \"a.sgm\", SgmlPos.start), entityStack = []} = \"a.sgm:1:1: [Syntax/SYN] bad\"`\n\n",
+     "page": "sig/SGML_POS.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "formatErrorWithSource",
+     "spec": "val formatErrorWithSource : string -> error -> string",
+     "doc": "`formatErrorWithSource src e` formats `e` with a caret snippet from `src`.\n\n",
+     "page": "sig/SGML_POS.md#val-formaterrorwithsource"
+    }
+   ]
+  },
+  "SGML_STREAM": {
+   "doc": "Bounded-memory streaming ISO 8879 SGML pull reader, pure 1-byte-chunk-\ninvariant push decoder, and syntax-aware streaming writer.\n\n",
+   "page": "sig/SGML_STREAM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "attr_value",
+     "spec": "type attr_value = {\n  name : string,\n  value : string,\n  attrType : SgmlDtd.attr_type,\n  specified : bool\n}",
+     "doc": "An attribute value reported on `StartElement`.\n\n",
+     "page": "sig/SGML_STREAM.md#type-attr_value"
+    },
+    {
+     "kind": "datatype",
+     "name": "marked_section_status",
+     "spec": "datatype marked_section_status =\n    MsInclude | MsIgnore | MsCData | MsRCData | MsTemp",
+     "doc": "Active status of an SGML marked section `<![ status [ ... ]]>`.\n\n",
+     "page": "sig/SGML_STREAM.md#type-marked_section_status"
+    },
+    {
+     "kind": "datatype",
+     "name": "event",
+     "spec": "datatype event =\n    SgmlDeclEvent of SgmlDecl.decl\n  | Doctype of {\n      name : string,\n      publicId : string option,\n      systemId : string option,\n      dtd : SgmlDtd.dtd\n    }\n  | Linktype of SgmlDtd.linktype_decl\n  | StartElement of {\n      gi : string,\n      concurDoctype : string option,\n      attributes : attr_value list,\n      linkAttributes : (string * attr_value list) list,\n      omitted : bool,\n      included : bool,\n      empty : bool\n    }\n  | EndElement of {\n      gi : string,\n      concurDoctype : string option,\n      omitted : bool\n    }\n  | Characters of {text : string, ignorable : bool}\n  | Sdata of {entityName : string, text : string}\n  | ExternalDataEntity of string\n  | SubdocStart of string\n  | SubdocEnd of string\n  | PI of string\n  | Comment of string\n  | EntityRefStart of string\n  | EntityRefEnd of string\n  | MarkedSectionStart of marked_section_status\n  | MarkedSectionEnd\n  | UseMap of string option\n  | UseLink of {linkSet : string option, linkType : string}",
+     "doc": "An SGML event emitted in depth-first document order.\n\n",
+     "page": "sig/SGML_STREAM.md#type-event"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Stateful bounded-memory pull reader over an SGML input source.\n\n",
+     "page": "sig/SGML_STREAM.md#type-reader"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : SgmlConfig.config -> string -> reader",
+     "doc": "`fromString cfg s` opens a pull reader over UTF-8 string `s`.\n\n**Example** `length (SgmlStream.toList (SgmlStream.fromString SgmlConfig.webSgml \"<a>hi</a>\")) >= 3`\n\n",
+     "page": "sig/SGML_STREAM.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromSubstring",
+     "spec": "val fromSubstring : SgmlConfig.config -> Substring.substring -> reader",
+     "doc": "`fromSubstring cfg ss` opens a pull reader over UTF-8 substring `ss`.\n\n",
+     "page": "sig/SGML_STREAM.md#val-fromsubstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : SgmlConfig.config -> Word8Vector.vector -> reader",
+     "doc": "`fromBytes cfg bv` opens a pull reader over raw bytes `bv`.\n\n",
+     "page": "sig/SGML_STREAM.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromBinStream",
+     "spec": "val fromBinStream : SgmlConfig.config -> BinIO.instream -> reader",
+     "doc": "`fromBinStream cfg ins` opens a bounded-memory pull reader over `ins`.\n\n",
+     "page": "sig/SGML_STREAM.md#val-frombinstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromTextStream",
+     "spec": "val fromTextStream : SgmlConfig.config -> TextIO.instream -> reader",
+     "doc": "`fromTextStream cfg ins` opens a bounded-memory pull reader over `ins`.\n\n",
+     "page": "sig/SGML_STREAM.md#val-fromtextstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromChunks",
+     "spec": "val fromChunks : SgmlConfig.config -> (unit -> Word8VectorSlice.slice option) -> reader",
+     "doc": "`fromChunks cfg refill` opens a pull reader pulling byte slices from `refill`.\n\n",
+     "page": "sig/SGML_STREAM.md#val-fromchunks"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : reader -> (event * SgmlPos.span) option",
+     "doc": "`next r` returns the next `(event, span)` from `r`, or `NONE` at EOF.\n\n",
+     "page": "sig/SGML_STREAM.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : (event * SgmlPos.span * 'a -> 'a) -> 'a -> reader -> 'a",
+     "doc": "`fold f init r` folds `f (ev, span, acc)` over every event of `r`.\n\n",
+     "page": "sig/SGML_STREAM.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "app",
+     "spec": "val app : (event * SgmlPos.span -> unit) -> reader -> unit",
+     "doc": "`app f r` applies `f (ev, span)` to every event of `r` in document order.\n\n",
+     "page": "sig/SGML_STREAM.md#val-app"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : reader -> (event * SgmlPos.span) list",
+     "doc": "`toList r` materializes every remaining `(event, span)` of `r`.\n\n",
+     "page": "sig/SGML_STREAM.md#val-tolist"
+    },
+    {
+     "kind": "type",
+     "name": "push_decoder",
+     "spec": "type push_decoder",
+     "doc": "Pure immutable 1-byte-chunk-invariant incremental push decoder.\n\n",
+     "page": "sig/SGML_STREAM.md#type-push_decoder"
+    },
+    {
+     "kind": "val",
+     "name": "pushDecoder",
+     "spec": "val pushDecoder : SgmlConfig.config -> push_decoder",
+     "doc": "`pushDecoder cfg` creates an initial incremental push decoder.\n\n",
+     "page": "sig/SGML_STREAM.md#val-pushdecoder"
+    },
+    {
+     "kind": "val",
+     "name": "feed",
+     "spec": "val feed : push_decoder * Word8VectorSlice.slice -> (event * SgmlPos.span) list * push_decoder",
+     "doc": "`feed (d, chunk)` advances `d` by raw byte slice `chunk`, returning all\ncomplete `(event, span)` pairs produced so far and the updated decoder.\n\n",
+     "page": "sig/SGML_STREAM.md#val-feed"
+    },
+    {
+     "kind": "val",
+     "name": "finishPush",
+     "spec": "val finishPush : push_decoder -> (event * SgmlPos.span) list",
+     "doc": "`finishPush d` signals end of input and flushes any remaining events.\n\n",
+     "page": "sig/SGML_STREAM.md#val-finishpush"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Stateful streaming SGML writer honoring active concrete syntax delimiters.\n\n",
+     "page": "sig/SGML_STREAM.md#type-writer"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  decl : SgmlDecl.decl,\n  writeDecl : bool,\n  encoding : Encoding.scheme\n}",
+     "doc": "Options controlling `SgmlStream.writer` output.\n\n",
+     "page": "sig/SGML_STREAM.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default writer options (`SgmlDecl.basic`, UTF-8, omit `<!SGML>`).\n\n",
+     "page": "sig/SGML_STREAM.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "writerToSink",
+     "spec": "val writerToSink : write_options -> (string -> unit) -> writer",
+     "doc": "`writerToSink opts emit` creates a streaming writer emitting UTF-8 chunks.\n\n",
+     "page": "sig/SGML_STREAM.md#val-writertosink"
+    },
+    {
+     "kind": "val",
+     "name": "writerToTextStream",
+     "spec": "val writerToTextStream : write_options -> TextIO.outstream -> writer",
+     "doc": "`writerToTextStream opts outs` creates a streaming writer to `outs`.\n\n",
+     "page": "sig/SGML_STREAM.md#val-writertotextstream"
+    },
+    {
+     "kind": "val",
+     "name": "writerToBinStream",
+     "spec": "val writerToBinStream : write_options -> BinIO.outstream -> writer",
+     "doc": "`writerToBinStream opts outs` creates a streaming writer encoding bytes to `outs`.\n\n",
+     "page": "sig/SGML_STREAM.md#val-writertobinstream"
+    },
+    {
+     "kind": "val",
+     "name": "writeEvent",
+     "spec": "val writeEvent : writer * event -> unit",
+     "doc": "`writeEvent (w, ev)` validates and emits `ev` to `w`.\n\n",
+     "page": "sig/SGML_STREAM.md#val-writeevent"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` flushes buffered output and verifies balanced tags.\n\n",
+     "page": "sig/SGML_STREAM.md#val-finishwriter"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Sgml": "SGML",
+  "SgmlBuild": "SGML_BUILD",
+  "SgmlCatalog": "SGML_CATALOG",
+  "SgmlConfig": "SGML_CONFIG",
+  "SgmlCursor": "SGML_CURSOR",
+  "SgmlDecl": "SGML_DECL",
+  "SgmlDoc": "SGML_DOC",
+  "SgmlDtd": "SGML_DTD",
+  "SgmlPath": "SGML_PATH",
+  "SgmlPos": "SGML_POS",
+  "SgmlStream": "SGML_STREAM"
+ }
+}

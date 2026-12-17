@@ -6,48 +6,54 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`CORE`](sig/CORE.md) | 21 | 21 | 100% | 9 | 9 |
+| [`CORE`](sig/CORE.md) | 22 | 22 | 100% | 10 | 10 |
 | [`CORE_GEN`](sig/CORE_GEN.md) | 1 | 1 | 100% | 1 | 1 |
 | [`CORE_INTERP`](sig/CORE_INTERP.md) | 3 | 3 | 100% | 1 | 1 |
 | [`CORE_LINT`](sig/CORE_LINT.md) | 3 | 3 | 100% | 1 | 1 |
-| [`CORE_PRIM`](sig/CORE_PRIM.md) | 6 | 6 | 100% | 2 | 2 |
+| [`CORE_PRIM`](sig/CORE_PRIM.md) | 8 | 8 | 100% | 4 | 4 |
 | [`CORE_PRIM_FAMILY`](sig/CORE_PRIM_FAMILY.md) | 4 | 4 | 100% | 0 | 0 |
 | [`CORE_RUNTIME`](sig/CORE_RUNTIME.md) | 6 | 6 | 100% | 4 | 4 |
 | [`CORE_SIMPLIFY`](sig/CORE_SIMPLIFY.md) | 9 | 9 | 100% | 7 | 7 |
 | [`CORE_STRICT`](sig/CORE_STRICT.md) | 6 | 6 | 100% | 4 | 4 |
 | [`CORE_TEXT`](sig/CORE_TEXT.md) | 9 | 9 | 100% | 8 | 8 |
-| [`CORE_TO_MID`](sig/CORE_TO_MID.md) | 9 | 9 | 100% | 2 | 2 |
+| [`CORE_TO_MID`](sig/CORE_TO_MID.md) | 10 | 10 | 100% | 2 | 2 |
 | [`CORE_UNITS`](sig/CORE_UNITS.md) | 10 | 10 | 100% | 8 | 8 |
-| [`HS_AST`](sig/HS_AST.md) | 44 | 44 | 100% | 8 | 8 |
+| [`HS_AST`](sig/HS_AST.md) | 54 | 54 | 100% | 10 | 10 |
 | [`HS_CHAR`](sig/HS_CHAR.md) | 4 | 4 | 100% | 3 | 3 |
-| [`HS_CLASSES`](sig/HS_CLASSES.md) | 18 | 18 | 100% | 14 | 14 |
-| [`HS_DERIVE`](sig/HS_DERIVE.md) | 2 | 2 | 100% | 1 | 1 |
+| [`HS_CLASSES`](sig/HS_CLASSES.md) | 26 | 26 | 100% | 21 | 21 |
+| [`HS_CPP`](sig/HS_CPP.md) | 3 | 3 | 100% | 3 | 3 |
+| [`HS_DERIVE`](sig/HS_DERIVE.md) | 3 | 3 | 100% | 1 | 1 |
 | [`HS_DESUGAR`](sig/HS_DESUGAR.md) | 15 | 15 | 100% | 9 | 9 |
-| [`HS_DS_CORE`](sig/HS_DS_CORE.md) | 50 | 50 | 100% | 45 | 45 |
-| [`HS_DS_ENV`](sig/HS_DS_ENV.md) | 59 | 59 | 100% | 54 | 54 |
+| [`HS_DS_CORE`](sig/HS_DS_CORE.md) | 53 | 53 | 100% | 48 | 48 |
+| [`HS_DS_ENV`](sig/HS_DS_ENV.md) | 64 | 64 | 100% | 59 | 59 |
+| [`HS_DS_FOREIGN`](sig/HS_DS_FOREIGN.md) | 3 | 3 | 100% | 1 | 1 |
 | [`HS_DUMP`](sig/HS_DUMP.md) | 2 | 2 | 100% | 2 | 2 |
 | [`HS_EVIDENCE`](sig/HS_EVIDENCE.md) | 11 | 11 | 100% | 7 | 7 |
 | [`HS_FIXITY`](sig/HS_FIXITY.md) | 4 | 4 | 100% | 2 | 2 |
+| [`HS_FOREIGN`](sig/HS_FOREIGN.md) | 11 | 11 | 100% | 6 | 6 |
+| [`HS_HEADER`](sig/HS_HEADER.md) | 6 | 6 | 100% | 4 | 4 |
 | [`HS_IFACE`](sig/HS_IFACE.md) | 6 | 6 | 100% | 4 | 4 |
-| [`HS_INFER`](sig/HS_INFER.md) | 13 | 13 | 100% | 9 | 9 |
-| [`HS_KINDS`](sig/HS_KINDS.md) | 10 | 10 | 100% | 8 | 8 |
-| [`HS_LAYOUT`](sig/HS_LAYOUT.md) | 13 | 13 | 100% | 11 | 11 |
+| [`HS_INFER`](sig/HS_INFER.md) | 16 | 16 | 100% | 11 | 11 |
+| [`HS_KINDS`](sig/HS_KINDS.md) | 12 | 12 | 100% | 10 | 10 |
+| [`HS_LANGUAGE`](sig/HS_LANGUAGE.md) | 29 | 29 | 100% | 20 | 20 |
+| [`HS_LAYOUT`](sig/HS_LAYOUT.md) | 16 | 16 | 100% | 14 | 14 |
 | [`HS_LEXER`](sig/HS_LEXER.md) | 3 | 3 | 100% | 1 | 1 |
+| [`HS_LIBRARY_NAMES`](sig/HS_LIBRARY_NAMES.md) | 5 | 5 | 100% | 3 | 3 |
 | [`HS_LINT`](sig/HS_LINT.md) | 26 | 26 | 100% | 11 | 11 |
-| [`HS_LITERATE`](sig/HS_LITERATE.md) | 2 | 2 | 100% | 2 | 2 |
-| [`HS_MATCH`](sig/HS_MATCH.md) | 15 | 15 | 100% | 11 | 11 |
-| [`HS_MODULES`](sig/HS_MODULES.md) | 14 | 14 | 100% | 6 | 6 |
+| [`HS_LITERATE`](sig/HS_LITERATE.md) | 4 | 4 | 100% | 3 | 3 |
+| [`HS_MATCH`](sig/HS_MATCH.md) | 21 | 21 | 100% | 13 | 13 |
+| [`HS_MODULES`](sig/HS_MODULES.md) | 16 | 16 | 100% | 9 | 9 |
 | [`HS_MOD_IFACE`](sig/HS_MOD_IFACE.md) | 4 | 4 | 100% | 3 | 3 |
 | [`HS_PARSER`](sig/HS_PARSER.md) | 6 | 6 | 100% | 3 | 3 |
 | [`HS_PRINT`](sig/HS_PRINT.md) | 7 | 7 | 100% | 7 | 7 |
 | [`HS_RENAME`](sig/HS_RENAME.md) | 4 | 4 | 100% | 2 | 2 |
 | [`HS_SCC`](sig/HS_SCC.md) | 1 | 1 | 100% | 1 | 1 |
-| [`HS_SOURCE`](sig/HS_SOURCE.md) | 10 | 10 | 100% | 6 | 6 |
+| [`HS_SOURCE`](sig/HS_SOURCE.md) | 11 | 11 | 100% | 7 | 7 |
 | [`HS_STRING_MAP`](sig/HS_STRING_MAP.md) | 9 | 9 | 100% | 7 | 7 |
-| [`HS_TOKEN`](sig/HS_TOKEN.md) | 9 | 9 | 100% | 5 | 5 |
-| [`HS_TYPES`](sig/HS_TYPES.md) | 43 | 43 | 100% | 29 | 29 |
+| [`HS_TOKEN`](sig/HS_TOKEN.md) | 10 | 10 | 100% | 6 | 6 |
+| [`HS_TYPES`](sig/HS_TYPES.md) | 53 | 53 | 100% | 39 | 39 |
 | [`HS_USAGE`](sig/HS_USAGE.md) | 5 | 5 | 100% | 4 | 4 |
-| **all** | 496 | 496 | 100% | 322 | 322 |
+| **all** | 614 | 614 | 100% | 404 | 404 |
 
 ## Members a signature describes
 
@@ -56,7 +62,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-41 structures have a page, with 496 members, of which 496 (100%) are described by a signature.
+47 structures have a page, with 614 members, of which 614 (100%) are described by a signature.
 
 ## Examples that are run
 

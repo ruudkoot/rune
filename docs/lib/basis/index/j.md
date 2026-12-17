@@ -8,6 +8,7 @@
 - `joinDirFile` (val): [OS_PATH](../sig/OS_PATH.md#val-joindirfile)
 - `Jul` (con): [DATE](../sig/DATE.md#con-jul)
 - `Jun` (con): [DATE](../sig/DATE.md#con-jun)
+- `Opt.join` (val): [NET_SYS](../sig/NET_SYS.md#val-opt.join)
 
 ---
 

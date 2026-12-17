@@ -467,16 +467,26 @@ struct
                                                           (#effects p))) prims
                  val names = List.map #name rs
                  val n = List.length names
-                 val m = List.length PrimIsa.compilerOwn
+                 val own = List.filter (fn p => not (List.exists (fn r => r = p) PrimIsa.compilerOwnRaises)) PrimIsa.compilerOwn
+                 val m = List.length own
                  fun quoted (s, last) = "    \"" ^ s ^ "\"" ^ (if last then "" else ",")
                in
                  List.tabulate (n, fn k => quoted (List.nth (names, k), k = n - 1 andalso m = 0))
                  @ (if m = 0 then []
                     else "    (* the compiler's own (PrimIsa.compilerOwn), which Lower makes others of *)"
-                         :: List.tabulate (m, fn k => quoted (List.nth (PrimIsa.compilerOwn, k), k = m - 1)))
+                         :: List.tabulate (m, fn k => quoted (List.nth (own, k), k = m - 1)))
                end)
             @ ["  ])",
                "  fun removable name = StringMap.member (removables, name)",
+               "  (* the raw-address family (PrimIsa.addressGroup; docs/ffi/addresses.md),",
+               "     which the elaborator refuses to every SML program *)",
+               "  val addresses = StringMap.fromList (List.map (fn n => (n, ())) ["]
+            @ (let
+                 val names = List.map #name (List.filter (fn (p : primitive) => #group p = PrimIsa.addressGroup) prims)
+                 val n = List.length names
+               in List.tabulate (n, fn k => "    \"" ^ List.nth (names, k) ^ "\"" ^ (if k = n - 1 then "" else ",")) end)
+            @ ["  ])",
+               "  fun address name = StringMap.member (addresses, name)",
                "  (* what each primitive takes and gives, from the type of its",
                "     description (PrimTys): Low.rep's codes (docs/bytecode.md, The",
                "     representations), 0 where the type says nothing; by its number",

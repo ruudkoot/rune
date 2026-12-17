@@ -1,12 +1,17 @@
 # Index: I
 
-[Overview](../README.md) &middot; [c](c.md) [e](e.md) [h](h.md) **i** [p](p.md) [r](r.md) [s](s.md) [t](t.md)
+[Overview](../README.md) &middot; [a](a.md) [c](c.md) [e](e.md) [h](h.md) **i** [m](m.md) [n](n.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md)
 
 - `InvalidUri` (exn): [URI](../sig/URI.md#exn-invaliduri)
+- `IPv4` (con): [URI](../sig/URI.md#con-ipv4)
+- `IPv6` (con): [URI](../sig/URI.md#con-ipv6)
+- `IPvFuture` (con): [URI](../sig/URI.md#con-ipvfuture)
+- `iriToAsciiUri` (val): [URI](../sig/URI.md#val-iritoasciiuri)
 - `iriToUri` (val): [URI](../sig/URI.md#val-iritouri)
 - `isAbsolute` (val): [URI](../sig/URI.md#val-isabsolute)
 - `isUnreserved` (val): [URI](../sig/URI.md#val-isunreserved)
-- `isValid` (val): [URI](../sig/URI.md#val-isvalid)
+- `isValid` (val): [BCP47](../sig/BCP47.md#val-isvalid), [URI](../sig/URI.md#val-isvalid)
+- `isXsdLanguage` (val): [BCP47](../sig/BCP47.md#val-isxsdlanguage)
 
 ---
 

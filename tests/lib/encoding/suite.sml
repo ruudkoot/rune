@@ -31,14 +31,19 @@ struct
                            andalso Encoding.fromName "csMacintosh" = SOME Encoding.MacRoman
                            andalso Encoding.fromName "x-mac-roman" = SOME Encoding.MacRoman
                            andalso Encoding.fromName "MacRoman" = SOME Encoding.MacRoman
-                           andalso Encoding.fromName "mac-roman" = SOME Encoding.MacRoman);
+                           andalso Encoding.fromName "mac-roman" = SOME Encoding.MacRoman
+                           andalso Encoding.fromName "IBM437" = SOME Encoding.Cp437
+                           andalso Encoding.fromName "cp437" = SOME Encoding.Cp437
+                           andalso Encoding.fromName "437" = SOME Encoding.Cp437
+                           andalso Encoding.fromName "csPC8CodePage437" = SOME Encoding.Cp437
+                           andalso Encoding.fromName "dos-437" = SOME Encoding.Cp437);
      check ("unknown", Encoding.fromName "ebcdic-cp-us" = NONE andalso Encoding.fromName "" = NONE);
      check ("canonical names round-trip",
             List.all (fn s => Encoding.fromName (Encoding.name s) = SOME s)
               [Encoding.Utf8, Encoding.Utf16, Encoding.Utf16BE, Encoding.Utf16LE,
                Encoding.Utf32, Encoding.Utf32BE, Encoding.Utf32LE,
                Encoding.Ascii, Encoding.Iso8859_1, Encoding.Iso8859_15,
-               Encoding.Windows1252, Encoding.MacRoman]))
+               Encoding.Windows1252, Encoding.MacRoman, Encoding.Cp437]))
 
   fun bomSniffing () =
     (check ("utf-8 bom", Encoding.sniffBom (Word8VectorSlice.full (bytes [0xEF, 0xBB, 0xBF, 0x3C])) = SOME (Encoding.BomUtf8, 3));
@@ -172,6 +177,50 @@ struct
         fn () => Encoding.encodeString (Encoding.MacRoman, Utf8.encode 0x1F600))
     end
 
+  fun cp437Cases () =
+    let
+      val expectedHi = [
+        0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x00E0, 0x00E5, 0x00E7,
+        0x00EA, 0x00EB, 0x00E8, 0x00EF, 0x00EE, 0x00EC, 0x00C4, 0x00C5,
+        0x00C9, 0x00E6, 0x00C6, 0x00F4, 0x00F6, 0x00F2, 0x00FB, 0x00F9,
+        0x00FF, 0x00D6, 0x00DC, 0x00A2, 0x00A3, 0x00A5, 0x20A7, 0x0192,
+        0x00E1, 0x00ED, 0x00F3, 0x00FA, 0x00F1, 0x00D1, 0x00AA, 0x00BA,
+        0x00BF, 0x2310, 0x00AC, 0x00BD, 0x00BC, 0x00A1, 0x00AB, 0x00BB,
+        0x2591, 0x2592, 0x2593, 0x2502, 0x2524, 0x2561, 0x2562, 0x2556,
+        0x2555, 0x2563, 0x2551, 0x2557, 0x255D, 0x255C, 0x255B, 0x2510,
+        0x2514, 0x2534, 0x252C, 0x251C, 0x2500, 0x253C, 0x255E, 0x255F,
+        0x255A, 0x2554, 0x2569, 0x2566, 0x2560, 0x2550, 0x256C, 0x2567,
+        0x2568, 0x2564, 0x2565, 0x2559, 0x2558, 0x2552, 0x2553, 0x256B,
+        0x256A, 0x2518, 0x250C, 0x2588, 0x2584, 0x258C, 0x2590, 0x2580,
+        0x03B1, 0x00DF, 0x0393, 0x03C0, 0x03A3, 0x03C3, 0x00B5, 0x03C4,
+        0x03A6, 0x0398, 0x03A9, 0x03B4, 0x221E, 0x03C6, 0x03B5, 0x2229,
+        0x2261, 0x00B1, 0x2265, 0x2264, 0x2320, 0x2321, 0x00F7, 0x2248,
+        0x00B0, 0x2219, 0x00B7, 0x221A, 0x207F, 0x00B2, 0x25A0, 0x00A0
+      ]
+      val allAscii = Word8Vector.tabulate (128, Word8.fromInt)
+      val allHi = Word8Vector.tabulate (128, fn i => Word8.fromInt (0x80 + i))
+      val all256 = Word8Vector.tabulate (256, Word8.fromInt)
+      val decAscii = Encoding.decodeBytes (Encoding.Cp437, allAscii)
+      val decHi = Encoding.decodeBytes (Encoding.Cp437, allHi)
+      val decAll = Encoding.decodeBytes (Encoding.Cp437, all256)
+      val decAllRep = Encoding.decodeBytesWith (Encoding.Cp437, Encoding.Replace, all256)
+    in
+      check ("Cp437 0x00..0x7F identity",
+             Utf8.explode decAscii = List.tabulate (128, fn i => i));
+      check ("Cp437 all 128 high bytes match Unicode CP437.TXT",
+             Utf8.explode decHi = expectedHi);
+      check ("Cp437 0x82 is e-acute and 0xE1 is sharp-s",
+             Encoding.decodeBytes (Encoding.Cp437, bytes [0x82, 0xE1])
+             = Utf8.implode [0x00E9, 0x00DF]);
+      check ("Cp437 256-byte round-trip",
+             Encoding.encodeString (Encoding.Cp437, decAll) = all256);
+      check ("Cp437 Strict and Replace match on all 256 bytes", decAll = decAllRep);
+      raisesEncoding ("Cp437 encode rejects Euro U+20AC",
+        fn () => Encoding.encodeString (Encoding.Cp437, Utf8.encode 0x20AC));
+      raisesEncoding ("Cp437 encode rejects emoji U+1F600",
+        fn () => Encoding.encodeString (Encoding.Cp437, Utf8.encode 0x1F600))
+    end
+
   fun replaceModes () =
     let
       val r = "\239\191\189" (* U+FFFD *)
@@ -241,7 +290,47 @@ struct
                     [0x41, 0x80, 0xFF, 0x42], "A" ^ r ^ r ^ "B");
       checkReplace ("cp1252 undefined bytes", Encoding.Windows1252,
                     [0x41, 0x81, 0x8D, 0x8F, 0x90, 0x9D, 0x42],
-                    "A" ^ r ^ r ^ r ^ r ^ r ^ "B")
+                    "A" ^ r ^ r ^ r ^ r ^ r ^ "B");
+      checkReplace ("shift_jis truncated lead + ASCII", Encoding.ShiftJis,
+                    [0x81, 0x20, 0x41], r ^ " A");
+      checkReplace ("shift_jis trailing lone lead", Encoding.ShiftJis,
+                    [0x41, 0x95], "A" ^ r)
+    end
+
+  fun shiftJisCases () =
+    let
+      (* Trail-byte 0x5C kanji: U+8868 (0x95 0x5C), U+7533 (0x90 0x5C), U+80FD (0x94 0x5C), U+5341 (0x8F 0x5C) *)
+      val trail5cBytes = bytes [0x95, 0x5C, 0x90, 0x5C, 0x94, 0x5C, 0x8F, 0x5C, 0x2E, 0x74, 0x78, 0x74]
+      val trail5cExp = Utf8.implode [0x8868, 0x7533, 0x80FD, 0x5341, 0x2E, 0x74, 0x78, 0x74]
+      val halfKanaBytes = bytes [0xB1, 0xB2, 0xB3] (* U+FF71..U+FF73 *)
+      val halfKanaExp = Utf8.implode [0xFF71, 0xFF72, 0xFF73]
+      val dec5c = Encoding.decodeBytes (Encoding.ShiftJis, trail5cBytes)
+      val decKana = Encoding.decodeBytes (Encoding.ShiftJis, halfKanaBytes)
+      (* 1-byte chunk streaming across lead/trail boundary *)
+      fun stream1 raw =
+        let
+          val n = Word8Vector.length raw
+          fun go (i, d, acc) =
+            if i >= n then String.concat (List.rev (Encoding.finishDecode d :: acc))
+            else
+              let val (c, d') = Encoding.decodeChunk (d, Word8VectorSlice.slice (raw, i, SOME 1))
+              in go (i + 1, d', c :: acc) end
+        in go (0, Encoding.decoder Encoding.ShiftJis, []) end
+    in
+      check ("ShiftJis IANA lookup",
+             Encoding.fromName "shift_jis" = SOME Encoding.ShiftJis andalso
+             Encoding.fromName "CP932" = SOME Encoding.ShiftJis andalso
+             Encoding.fromName "sjis" = SOME Encoding.ShiftJis andalso
+             Encoding.name Encoding.ShiftJis = "Shift_JIS");
+      check ("ShiftJis 0x5C trail-byte kanji decode", dec5c = trail5cExp);
+      check ("ShiftJis 0x5C trail-byte kanji 1-byte stream", stream1 trail5cBytes = trail5cExp);
+      check ("ShiftJis 0x5C trail-byte kanji round-trip encode",
+             Encoding.encodeString (Encoding.ShiftJis, trail5cExp) = trail5cBytes);
+      check ("ShiftJis half-width katakana decode", decKana = halfKanaExp);
+      check ("ShiftJis half-width katakana encode",
+             Encoding.encodeString (Encoding.ShiftJis, halfKanaExp) = halfKanaBytes);
+      raisesEncoding ("ShiftJis encode rejects emoji U+1F600",
+        fn () => Encoding.encodeString (Encoding.ShiftJis, Utf8.encode 0x1F600))
     end
 
   val tests =
@@ -252,6 +341,8 @@ struct
        Test.it "utf16-and-utf32" utf16And32,
        Test.it "single-byte" singleByteEncodings,
        Test.it "mac-roman" macRomanCases,
+       Test.it "cp437" cp437Cases,
+       Test.it "shift-jis" shiftJisCases,
        Test.it "replace-modes" replaceModes,
        Test.it "one-byte-streaming" oneByteStreaming]
 end

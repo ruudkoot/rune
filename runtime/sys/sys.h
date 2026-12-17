@@ -28,6 +28,13 @@ int sys_error_of_name(const char *name); /* the number, or -1 */
    embedded NUL. Windows paths/text use the layer's WTF-8 conversions.
    Native call errors are captured separately before cleanup or conversion. */
 void *sys_library_open(const char *path, size_t length);
+/* The running program's own namespace, as a library sys_library_symbol and
+   sys_library_close take: on POSIX dlopen(NULL), the executable and the
+   libraries of global scope, which those sys_library_open opened are not;
+   on Windows the executable and then every module loaded when a name is
+   resolved, those included, none of them held; ENOSYS where there is no
+   dynamic loader. */
+void *sys_library_program(void);
 void *sys_library_symbol(void *library, const char *name, size_t length);
 int sys_library_close(void *library);
 void sys_library_error(int *number, uint32_t *native, char *message, size_t capacity);
@@ -112,7 +119,9 @@ int sys_desc_kind(int fd);
 /* Wait until one of n descriptors is ready, for at most `microseconds` (a
    negative time waits without a limit). fds[] holds the descriptors and
    events[] their events, as bits: 1 read, 2 write, 4 urgent. On return
-   events[] holds what happened. The number of ready descriptors, or -1. */
+   events[] holds what happened. The number of ready descriptors, or -1:
+   EINTR where the user's interrupt, caught, ended the wait; a wait another
+   signal ends goes on with the time that is left. */
 int sys_poll(const int *fds, int *events, int n, int64_t microseconds);
 
 /* The named constants of POSIX: errno values, signals, the flags of open,
@@ -174,6 +183,14 @@ int sys_pause(void);
 /* End the process at once with the status, flushing nothing and running
    nothing registered to run at exit (Posix.Process.exit). */
 void sys_exit_now(int status);
+#ifdef RUNE_PCCOV
+/* The coverage guard's VM (runtime/census/census.h): the map of a program
+   of code_len bytes, and its positions, a line "pc\tfile\tline\tcol" for
+   each entry of its line table; at exit, the map ORed into RUNE_PCCOV/map
+   under a lock and the positions written into RUNE_PCCOV/positions, once */
+void pccov_start(size_t code_len, char *positions, size_t positions_len);
+void pccov_flush(void);
+#endif
 int64_t sys_getpid(void);
 int64_t sys_getppid(void);
 int64_t sys_getuid(void);
@@ -267,14 +284,15 @@ const char *sys_inet_parts(const char *addr, int n, int *port);
 const char *sys_inet6_parts(const char *addr, int n, int *port);
 const char *sys_unix_path(const char *addr, int n);
 /* The databases: the entries come back as strings one after another, as for
-   uname, and NULL when there is none. */
-const char *sys_host_byname(const char *name);
-const char *sys_host_byaddr(const char *dotted);
-const char *sys_hostname(void);
-const char *sys_proto_byname(const char *name);
-const char *sys_proto_bynumber(int number);
-const char *sys_serv_byname(const char *name, const char *protocol);
-const char *sys_serv_byport(int port, const char *protocol);
+   uname, malloc'd for the caller to free (no buffer of the layer's holds
+   one, and nothing is cut short), and NULL when there is none. */
+char *sys_host_byname(const char *name);
+char *sys_host_byaddr(const char *dotted);
+char *sys_hostname(void);
+char *sys_proto_byname(const char *name);
+char *sys_proto_bynumber(int number);
+char *sys_serv_byname(const char *name, const char *protocol);
+char *sys_serv_byport(int port, const char *protocol);
 
 /* The structure Windows (lib/basis/windows.sml): Windows' own, which every
    other system fails with ENOSYS. A key of the registry is a number, the
@@ -419,5 +437,112 @@ int sys_shm_load32(int token, int64_t offset, uint32_t *out);
 int sys_shm_store32(int token, int64_t offset, uint32_t val);
 void sys_shm_fence(void);
 void sys_shm_cleanup_all(void);
+
+/* Networking for NetSys (docs/plans/lib/net.md, Part A). A call returns
+   r >= 0, or -e where e is the error as sys_errno numbers it (EWOULDBLOCK
+   given as EAGAIN), so that a result carries its own error: none of these
+   reads or sets sys_errno, sys_last_addr or another buffer of the layer's.
+   Handles are those of the sockets above: a descriptor on POSIX, a number
+   of the socket table on Windows.
+
+   An address is the layer's encoding of it (D2 of the roadmap), the same
+   on every system: a family byte -- 0 none, 4 IPv4, 6 IPv6, 1 a Unix path,
+   2 a Linux abstract name -- then big-endian fields: for IPv4 the port (2)
+   and the address (4); for IPv6 the port (2), the flow information (4), the
+   scope id (4) and the address (16); for Unix the length (2) and the bytes
+   of the name. A call that writes one is given a buffer of cap bytes, of
+   which NET_ADDR_MAX are enough, and gives its length.
+
+   The blocking calls -- the waits, the name lookups and getifaddrs -- hold
+   no pointer into the VM's heap: a caller copies what they read first. */
+#define NET_ADDR_MAX 112
+/* domains, kinds and the bits of a call's flags, as NetSys numbers them */
+enum { NET_INET = 0, NET_INET6 = 1, NET_UNIX = 2 };
+enum { NET_STREAM = 0, NET_DGRAM = 1, NET_RAW = 2, NET_SEQPACKET = 3 };
+enum { NET_MSG_PEEK = 1, NET_MSG_OOB = 2, NET_MSG_DONTROUTE = 4, NET_MSG_WAITALL = 8, NET_MSG_DONTWAIT = 16 };
+/* the events of a wait and a poller: asked for (the first three) and seen */
+enum { NET_EV_READ = 1, NET_EV_WRITE = 2, NET_EV_PRI = 4, NET_EV_HUP = 8, NET_EV_ERR = 16 };
+/* the options, by NetSys's numbers (lib/basis/netsys_sig.sml, NetSys.Opt) */
+enum {
+    NET_OPT_REUSEADDR = 1, NET_OPT_REUSEPORT, NET_OPT_KEEPALIVE, NET_OPT_KEEPIDLE, NET_OPT_KEEPINTVL,
+    NET_OPT_KEEPCNT, NET_OPT_SNDBUF, NET_OPT_RCVBUF, NET_OPT_BROADCAST, NET_OPT_LINGER, NET_OPT_ERROR,
+    NET_OPT_TYPE, NET_OPT_BINDTODEVICE, NET_OPT_NODELAY, NET_OPT_USER_TIMEOUT, NET_OPT_NOTSENT_LOWAT,
+    NET_OPT_CORK, NET_OPT_FASTOPEN, NET_OPT_V6ONLY, NET_OPT_TTL, NET_OPT_TCLASS, NET_OPT_DONTFRAG,
+    NET_OPT_MTU, NET_OPT_MCAST_TTL, NET_OPT_MCAST_LOOP, NET_OPT_MCAST_IF, NET_OPT_JOIN, NET_OPT_LEAVE,
+    NET_OPT_RECV_PKTINFO, NET_OPT_RECV_TCLASS, NET_OPT_RECV_HOPLIMIT, NET_OPT_UDP_SEGMENT,
+    NET_OPT_UDP_GRO, NET_OPT_TCP_INFO, NET_OPT_RCVLOWAT, NET_OPT_OOBINLINE, NET_OPT_DONTROUTE,
+    NET_OPT_DEBUG, NET_OPT_NREAD, NET_OPT_ATMARK, NET_OPT_DOMAIN, NET_OPT_EXCLUSIVEADDRUSE,
+    NET_OPT_PEERCRED, NET_OPT_ACCEPTCONN
+};
+/* flags: 1 non-blocking; close-on-exec (not inherited) always */
+int sys_net_socket(int domain, int kind, int protocol, int flags);
+int sys_net_socketpair(int domain, int kind, int flags, int out[2]);
+/* 1 or 0: put a socket in non-blocking mode or take it out; -1: ask. The
+   mode before, or -e. */
+int sys_net_nonblocking(int h, int on);
+int sys_net_bind(int h, const char *addr, int n);
+int sys_net_listen(int h, int backlog);
+/* -EINPROGRESS: begun; sys_net_connect_result says how it ended */
+int sys_net_connect(int h, const char *addr, int n);
+int sys_net_connect_result(int h);
+/* the socket accepted (flags as for sys_net_socket); the peer's address at addr */
+int sys_net_accept(int h, int flags, char *addr, int cap);
+int64_t sys_net_recv(int h, char *buf, int64_t n, int flags);                 /* 0: the end */
+int64_t sys_net_send(int h, const char *buf, int64_t n, int flags);
+int64_t sys_net_sendv(int h, const char *const *bufs, const int64_t *lens, int count, int flags);
+/* the source's address at addr, its length in *alen */
+int64_t sys_net_recvfrom(int h, char *buf, int64_t n, int flags, char *addr, int cap, int *alen);
+int64_t sys_net_sendto(int h, const char *buf, int64_t n, int flags, const char *addr, int an);
+/* meta: the source address, then control records (a type, a length, the
+   value; docs/bytecode.md, net_recvmsg), of *mlen bytes in all */
+int64_t sys_net_recvmsg(int h, char *buf, int64_t n, int flags, char *meta, int cap, int *mlen);
+/* meta: the destination address (or none), then control records */
+int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int count, int flags,
+                        const char *meta, int mn);
+/* up to count datagrams into buf at offs[i], at most lens[i] bytes each;
+   meta gets, for each one received, its length (4), whether it was cut (1)
+   and its source address. How many came, or -e. */
+int sys_net_recvmmsg(int h, char *buf, const int64_t *offs, const int64_t *lens, int count, int flags,
+                     char *meta, int cap);
+/* count datagrams, each to its address: how many went, or -e */
+int sys_net_sendmmsg(int h, const char *const *bufs, const int64_t *lens, int count, int flags,
+                     const char *const *addrs, const int *alens);
+int sys_net_shutdown(int h, int how);                                        /* 0 read, 1 write, 2 both */
+int sys_net_close(int h);
+int sys_net_local(int h, char *addr, int cap);
+int sys_net_peer(int h, char *addr, int cap);
+int64_t sys_net_getopt(int h, int opt);
+int sys_net_setopt(int h, int opt, int64_t value);
+int sys_net_setopt_bytes(int h, int opt, const char *value, int n);
+int sys_net_getopt_bytes(int h, int opt, char *out, int cap);
+/* the events seen, 0 when the time is up (microseconds < 0: no limit);
+   -EINTR when the user's interrupt, caught, ended the wait */
+int sys_net_wait(int h, int events, int64_t microseconds);
+/* A poller: a set of sockets waited on together (epoll on Linux, poll
+   elsewhere, WSAPoll on Windows; portable: poll and WSAPoll). Its records
+   are 8 bytes each, the token then the events, big-endian. A poller made
+   before a fork is the parent's: the child's calls give -EBADF. */
+int sys_net_poller_new(int portable);
+int sys_net_poller_ctl(int p, int h, int events, int token);                  /* events 0: forget h */
+int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds);     /* how many records */
+int sys_net_poller_close(int p);
+int sys_net_poller_backend(int p);                                            /* 0 epoll, 1 poll, 2 WSAPoll */
+/* The name lookups: malloc'd answers of *n bytes, which begin with a
+   status (4 bytes, signed): 0, a code of the resolver's (1 no such name,
+   2 try again, 3 failure, 4 family, 5 service, 6 memory, 7 flags, 8 kind,
+   9 other), or -e. NULL where there is no memory. */
+char *sys_net_resolve(const char *host, const char *service, int family, int kind, int flags, int *n);
+char *sys_net_nameinfo(const char *addr, int an, int flags, int *n);
+char *sys_net_interfaces(int *n);
+int sys_net_if_index(const char *name);                                      /* 0: none */
+char *sys_net_if_name(int index);                                            /* malloc'd; NULL: none */
+/* up to n bytes of the file fd from offset, by the system's copy: how many
+   went, or -e (ENOSYS where there is no such copy) */
+int64_t sys_net_sendfile(int h, int fd, int64_t offset, int64_t n);
+/* An echo of ICMP where a program cannot make the socket (Windows: IcmpSendEcho2):
+   out gets the round trip in microseconds (4), the hop limit (1) and the
+   address that answered; its length, or -e (ENOSYS: use a socket) */
+int sys_net_icmp_echo(const char *addr, int an, const char *payload, int pn, int64_t microseconds,
+                      char *out, int cap);
 
 #endif

@@ -1,0 +1,6 @@
+Cons 1 (Cons 2 Nil)
+(True,GT,True)
+P {first = 'x', second = [Red,Green,Blue]}
+P {first = 1, second = True}
+(Pair False Red,Pair True Blue)
+(Green,[Red,Green,Blue])

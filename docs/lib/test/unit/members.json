@@ -170,8 +170,8 @@
     {
      "kind": "type",
      "name": "meta",
-     "spec": "type meta = {tags : string list, timeout : Time.time option, requires : string list,\n             cpus : int option, memory : int option, pending : string option}",
-     "doc": "What a test says about itself, inherited from the groups above it.\n\nIts tags; the time it may take; the capabilities it needs (programs\nand systems outside Rune, which a doctor can look for); the CPUs and the\nmegabytes of memory it takes; and, for a test that is not run, why. A\ngroup's tags add to its tests', and for the rest the nearest says.\n\n",
+     "spec": "type meta = {tags : string list, timeout : Time.time option, requires : string list, needs : string list,\n             cpus : int option, memory : int option, pending : string option}",
+     "doc": "What a test says about itself, inherited from the groups above it.\n\nIts tags; the time it may take; the capabilities it needs (programs\nand systems outside Rune, which a doctor can look for); the targets of\nthe tree's make it needs built (programs of the tree, which a runner\nmakes); the CPUs and the megabytes of memory it takes; and, for a test\nthat is not run, why. A group's tags, capabilities and targets add to\nits tests', and for the rest the nearest says.\n\n",
      "page": "sig/TEST.md#type-meta"
     },
     {
@@ -215,6 +215,13 @@
      "spec": "val requires : string list -> 'a tree -> 'a tree",
      "doc": "`requires cs tree` says that the tests of `tree` need the capabilities\n`cs`, as `\"tmux\"` or `\"mlton\"`.\n\n",
      "page": "sig/TEST.md#val-requires"
+    },
+    {
+     "kind": "val",
+     "name": "needs",
+     "spec": "val needs : string list -> 'a tree -> 'a tree",
+     "doc": "`needs targets tree` says that the tests of `tree` need the targets\n`targets` of the Makefile made, as `\"bin/runevm-gcbits\"`.\n\nA runner makes them, when they are missing or out of date, before the\nfirst test that needs them starts.\n\n**Example** `List.map (#needs o #meta) (leaves (needs [\"bin/rune-repl\"] (it \"x\" ()))) = [[\"bin/rune-repl\"]]`\n\n",
+     "page": "sig/TEST.md#val-needs"
     },
     {
      "kind": "val",

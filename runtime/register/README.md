@@ -197,7 +197,14 @@ scan, to the frame that runs again, and, since the caller goes on at a
 over the `RESULT` (one instruction fewer per call in `--count`); where the
 instruction at `ret_pc` is not a `RESULT` -- a program resumed from an
 image stops at one with its value on the stack -- the value is pushed and
-`RESULT` takes it. A raise (`vm_raise`) resets the frame, the stack and
+`RESULT` takes it. `RETN n s...` is a `RET` of its first register that
+first writes the others into the VM's return area (`VM.rets`, places 1
+to `n-1`), which the caller's `RESULTX d i` after its `RESULT` read, each
+an instruction of its own, counted, in the loop and in compiled code
+(where the area is `OFF(rets)` from the VM's register: a store and a
+load). The area is the collector's roots, `unit` at the start and after
+an image is loaded (docs/bytecode.md, *Calls*; mid-proposals M6). A
+raise (`vm_raise`) resets the frame, the stack and
 the handlers to the innermost handler's, pushes the exception and enters
 the handler's code, which begins with `CATCH d`.
 
@@ -260,7 +267,8 @@ elsewhere, and with `-DRUNE_SWITCH`, a `switch`.
 `PRIM p d a...` first asks `prim_fast` (`runtime/register/fastprim.h`) to do the
 primitive from the registers: the common case of the primitives `runeopt`
 does in line -- the arithmetic and comparisons of ints, words, reals and
-chars, `=` on values not in the heap, `!` and `:=`, the length and elements
+chars (an int's arithmetic modulo its bits and its bit operations, Haskell's
+`Int`, among them), `=` on values not in the heap, `!` and `:=`, the length and elements
 of strings, vectors and arrays. It gives the result `runtime/prims.c` gives or
 declines (an overflow, a divisor of zero or of `~1`, an index out of
 bounds, an argument of the wrong kind), and then the arguments are pushed,
@@ -1198,8 +1206,9 @@ the instructions callgrind saw by role (the cost of a call is the
 difference of two runs, per call); the same directory holds perf's
 jitdump of the code, so that `perf record -k mono`, `perf inject --jit`
 and `perf annotate` read it. `make test-register-jit` holds the dump to
-its format (`tests/register/jit-dump.py`).
-`make test-register-jit` (part of `make check`) runs `tests/lang` and the Basis
+its format (`tests/runner/jitdumpcheck.sml`).
+`make test-register-jit` (`bin/rune-test run 'tag:test-register-jit'`; in
+the level campaign, a part of it in the milestone) runs `tests/lang` and the Basis
 Library suite with every function given to the JIT (`--jit=all`), holds
 every program of `tests/lang` and `tests/perf` and the primitives' edge
 cases to the same output and `--count` in both modes and every
@@ -1207,7 +1216,8 @@ instruction to occurring in them (the oracle `jit` of `tests/runner/oracles.sml`
 `--jit-check`, and a recursion 200,000 deep under a machine stack of 1
 MB; `make test-stress`, `make test-register-asan` and `make test-windows` run
 the suites under the JIT as well.
-`make test-register` (part of `make check`) runs `tests/lang` on it, holds every
+`make test-register` (`bin/rune-test run 'tag:test-register'`; in the
+level campaign, most of it in the milestone) runs `tests/lang` on it, holds every
 program's allocation and the compiler's own output to `runevm-stack`'s and the
 primitives of `fastprim.h` to their edge cases (the oracle `register` of `tests/runner/oracles.sml`),
 and runs the Basis Library suite; `make test-register-asan` and `make

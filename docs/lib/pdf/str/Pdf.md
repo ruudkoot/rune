@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`PDF`](../sig/PDF.md) |
 | Status | required |
-| Members | 39 |
+| Members | 43 |
 | Tests | not listed |
 | Source | [lib/pdf/pdf.sml](../../../../lib/pdf/pdf.sml) |
 
@@ -37,6 +37,7 @@ What each means is on [`PDF`](../sig/PDF.md); the types are this structure's own
 | val | [`addJpeg`](../sig/PDF.md#val-addjpeg) | `document * string * Word8Vector.vector -> document * string` |
 | val | [`addTiffG4`](../sig/PDF.md#val-addtiffg4) | `document * string * Word8Vector.vector -> document * string` |
 | val | [`buildXmpPacket`](../sig/PDF.md#val-buildxmppacket) | `xmp_info -> Word8Vector.vector` |
+| val | [`buildXmpRdfPacket`](../sig/PDF.md#val-buildxmprdfpacket) | `RdfGraph.graph -> Word8Vector.vector` |
 | val | [`catalogRef`](../sig/PDF.md#val-catalogref) | `document -> {gen : int, objNum : int}` |
 | val | [`defaultLimits`](../sig/PDF.md#val-defaultlimits) | `limits` |
 | val | [`defaultWriteOptions`](../sig/PDF.md#val-defaultwriteoptions) | `write_options` |
@@ -49,6 +50,7 @@ What each means is on [`PDF`](../sig/PDF.md); the types are this structure's own
 | val | [`parse`](../sig/PDF.md#val-parse) | `Word8Vector.vector -> document` |
 | val | [`parseWithLimits`](../sig/PDF.md#val-parsewithlimits) | `limits -> Word8Vector.vector -> document` |
 | val | [`parseXmpPacket`](../sig/PDF.md#val-parsexmppacket) | `Word8Vector.vector -> xmp_info` |
+| val | [`parseXmpRdfGraph`](../sig/PDF.md#val-parsexmprdfgraph) | `Word8Vector.vector -> RdfGraph.graph` |
 | val | [`store`](../sig/PDF.md#val-store) | `document -> PdfCos.store` |
 | val | [`updatePage`](../sig/PDF.md#val-updatepage) | `document * int * (PdfPage.page -> PdfPage.page) -> document` |
 | val | [`version`](../sig/PDF.md#val-version) | `document -> version` |
@@ -57,10 +59,12 @@ What each means is on [`PDF`](../sig/PDF.md); the types are this structure's own
 | val | [`withStore`](../sig/PDF.md#val-withstore) | `PdfCos.store -> document -> document` |
 | val | [`withStructTree`](../sig/PDF.md#val-withstructtree) | `struct_elem -> document -> document` |
 | val | [`withXmpMetadata`](../sig/PDF.md#val-withxmpmetadata) | `xmp_info -> document -> document` |
+| val | [`withXmpRdfGraph`](../sig/PDF.md#val-withxmprdfgraph) | `RdfGraph.graph -> document -> document` |
 | val | [`write`](../sig/PDF.md#val-write) | `document -> Word8Vector.vector` |
 | val | [`writeIncremental`](../sig/PDF.md#val-writeincremental) | `{modified : document, original : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`writeWith`](../sig/PDF.md#val-writewith) | `write_options -> document -> Word8Vector.vector` |
 | val | [`xmpMetadata`](../sig/PDF.md#val-xmpmetadata) | `document -> xmp_info option` |
+| val | [`xmpRdfGraph`](../sig/PDF.md#val-xmprdfgraph) | `document -> RdfGraph.graph option` |
 
 ---
 

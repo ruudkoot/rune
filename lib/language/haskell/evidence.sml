@@ -17,6 +17,8 @@ struct
     | Binding of {scheme : scheme, params : string list}
     | Mono of T.ty
     | Instance of {inst : string, vars : string list, params : string list, supers : dict list}
+    | Via of {ty : T.ty, dict : dict}
+    | DefaultMethod of {method : string, vars : string list, params : string list, dicts : dict list}
     | Class of {param : string}
     | Defaulted of {var : string, preds : T.pred list, candidates : T.ty list, module_ : string, choice : T.ty}
 
@@ -53,6 +55,10 @@ struct
     | Instance {inst, vars, params, supers} =>
         "instance " ^ HsClasses.showInstance inst ^ " vars " ^ String.concatWith " " vars ^ " params " ^ String.concatWith " " params ^
         " supers" ^ String.concat (List.map (fn d => " " ^ showDict d) supers)
+    | Via {ty, dict} => "via " ^ T.show ty ^ " " ^ showDict dict
+    | DefaultMethod {method, vars, params, dicts} =>
+        "default " ^ method ^ " vars " ^ String.concatWith " " vars ^ " params " ^ String.concatWith " " params ^ " dicts" ^
+        String.concat (List.map (fn d => " " ^ showDict d) dicts)
     | Class {param} => "class param " ^ param
     | Defaulted {var, preds, candidates, module_, choice} =>
         "defaulted " ^ var ^ " (" ^ String.concatWith ", " (List.map T.showPred preds) ^ ") from " ^ module_ ^ " [" ^

@@ -1,12 +1,12 @@
 # structure HsLayout
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsLayout**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsLayout**
 
 |  |  |
 | --- | --- |
 | Signature | [`HS_LAYOUT`](../sig/HS_LAYOUT.md) |
 | Status | required |
-| Members | 13 |
+| Members | 16 |
 | Tests | not listed |
 | Source | [lib/language/haskell/layout.sml](../../../../../lib/language/haskell/layout.sml) |
 
@@ -24,16 +24,19 @@ What each means is on [`HS_LAYOUT`](../sig/HS_LAYOUT.md); the types are this str
 | --- | --- | --- |
 | type | [`mark`](../sig/HS_LAYOUT.md#type-mark) | *a type of its own* |
 | val | [`advance`](../sig/HS_LAYOUT.md#val-advance) | `unit -> unit` |
+| val | [`closeIf`](../sig/HS_LAYOUT.md#val-closeif) | `unit -> bool` |
 | val | [`closeImplicit`](../sig/HS_LAYOUT.md#val-closeimplicit) | `unit -> bool` |
 | val | [`current`](../sig/HS_LAYOUT.md#val-current) | `HsToken.token ref` |
 | val | [`currentStart`](../sig/HS_LAYOUT.md#val-currentstart) | `unit -> int` |
 | val | [`fail`](../sig/HS_LAYOUT.md#val-fail) | `string -> 'a` |
 | val | [`here`](../sig/HS_LAYOUT.md#val-here) | `unit -> {file : string, start : int, stop : int}` |
 | val | [`lastStop`](../sig/HS_LAYOUT.md#val-laststop) | `unit -> int` |
+| val | [`nextTight`](../sig/HS_LAYOUT.md#val-nexttight) | `unit -> bool` |
+| val | [`openIf`](../sig/HS_LAYOUT.md#val-openif) | `unit -> unit` |
 | val | [`peek`](../sig/HS_LAYOUT.md#val-peek) | `int -> HsToken.token` |
 | val | [`restore`](../sig/HS_LAYOUT.md#val-restore) | `mark -> unit` |
 | val | [`save`](../sig/HS_LAYOUT.md#val-save) | `unit -> mark` |
-| val | [`start`](../sig/HS_LAYOUT.md#val-start) | `string * {column : int, first : bool, line : int, start : int, stop : int, token : HsToken.token, trivia : {kind : HsToken.trivia, start : int, stop : int} list} vector -> unit` |
+| val | [`start`](../sig/HS_LAYOUT.md#val-start) | `string * {column : int, first : bool, line : int, start : int, stop : int, token : HsToken.token, trivia : {kind : HsToken.trivia, start : int, stop : int} list} vector * HsLanguage.t -> unit` |
 | val | [`trivia`](../sig/HS_LAYOUT.md#val-trivia) | `unit -> {kind : HsToken.trivia, start : int, stop : int} list` |
 
 ---

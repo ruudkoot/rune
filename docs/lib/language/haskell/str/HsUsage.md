@@ -1,6 +1,6 @@
 # structure HsUsage
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsUsage**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsUsage**
 
 |  |  |
 | --- | --- |

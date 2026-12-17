@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CSS_CASCADE`](../sig/CSS_CASCADE.md) |
 | Status | required |
-| Members | 14 |
+| Members | 16 |
 | Tests | not listed |
 | Source | [lib/css/css\_cascade.sml](../../../../lib/css/css_cascade.sml) |
 
@@ -27,11 +27,13 @@ What each means is on [`CSS_CASCADE`](../sig/CSS_CASCADE.md); the types are this
 | type | [`property_spec`](../sig/CSS_CASCADE.md#type-property_spec) | `{inherited : bool, initial : string, name : string}` |
 | type | [`registry`](../sig/CSS_CASCADE.md#type-registry) | *a type of its own* |
 | val | [`cascadeDocument`](../sig/CSS_CASCADE.md#val-cascadedocument) | `config -> {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version} -> computed_style vector` |
+| val | [`defaultMathmlConfig`](../sig/CSS_CASCADE.md#val-defaultmathmlconfig) | `config` |
 | val | [`defaultSvgConfig`](../sig/CSS_CASCADE.md#val-defaultsvgconfig) | `config` |
 | val | [`emptyRegistry`](../sig/CSS_CASCADE.md#val-emptyregistry) | `registry` |
 | val | [`get`](../sig/CSS_CASCADE.md#val-get) | `computed_style * string -> string option` |
 | val | [`getCustom`](../sig/CSS_CASCADE.md#val-getcustom) | `computed_style * string -> string option` |
 | val | [`lookupProperty`](../sig/CSS_CASCADE.md#val-lookupproperty) | `registry * string -> property_spec option` |
+| val | [`mathmlRegistry`](../sig/CSS_CASCADE.md#val-mathmlregistry) | `registry` |
 | val | [`register`](../sig/CSS_CASCADE.md#val-register) | `property_spec -> registry -> registry` |
 | val | [`resolveVars`](../sig/CSS_CASCADE.md#val-resolvevars) | `(string * string) list * CssSyntax.component_value list -> CssSyntax.component_value list option` |
 | val | [`svgRegistry`](../sig/CSS_CASCADE.md#val-svgregistry) | `registry` |

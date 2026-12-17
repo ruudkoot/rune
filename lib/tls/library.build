@@ -1,0 +1,43 @@
+(* Pure Standard ML '97 Transport Layer Security library (docs/plans/lib/tls.md):
+   TLS 1.3 (RFC 8446), TLS 1.2 PFS+AEAD (RFC 5246/5746/7507/7627/5077), and
+   QUIC-TLS (RFC 9001/9369) with a sans-I/O protocol core (TlsEngine) driving
+   direct-style NetStream/Tcp (Tls), non-blocking NetLoop (TlsLoop), and QUIC
+   CRYPTO frames (TlsQuic). Rune-only (AGENTS.md). *)
+requires binary collections unicode idna digest calendar pretty crypto pki net/addr net end
+exports (signature TLS_ERROR, structure TlsError,
+         signature TLS_TYPES, structure TlsTypes,
+         signature TLS_SESSION, structure TlsSession,
+         signature TLS_CONFIG, structure TlsConfig,
+         signature TLS_WIRE, structure TlsWire,
+         signature TLS_RECORD, structure TlsRecord,
+         signature TLS_KEY_SCHEDULE, structure TlsKeySchedule,
+         signature TLS_ENGINE, structure TlsEngine,
+         signature TLS_QUIC, structure TlsQuic,
+         signature TLS, structure Tls,
+         signature TLS_LOOP, structure TlsLoop)
+annotate "demand" in
+  tls_error_sig.sml
+  tls_error.sml
+  tls_types_sig.sml
+  tls_types.sml
+  tls_session_sig.sml
+  tls_session.sml
+  tls_config_sig.sml
+  tls_config.sml
+  tls_wire_sig.sml
+  tls_wire.sml
+  tls_record_sig.sml
+  tls_record.sml
+  tls_key_schedule_sig.sml
+  tls_key_schedule.sml
+  tls_hs13.sml
+  tls_hs12.sml
+  tls_engine_sig.sml
+  tls_engine.sml
+  tls_quic_sig.sml
+  tls_quic.sml
+  tls_sig.sml
+  tls.sml
+  tls_loop_sig.sml
+  tls_loop.sml
+end

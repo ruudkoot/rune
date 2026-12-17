@@ -1,0 +1,1966 @@
+{
+ "signatures": {
+  "INI": {
+   "doc": "High-level multi-dialect INI data model, parsing, dialect-aware lookups,\ninterpolation, typed getters, `lib/pretty` layout, `lib/json` bridge,\ndiff/merge, and atomic file persistence.\n\nPreserves section order and multi-valued key order while supporting\ndialect-specific case folding, `[section \"subsection\"]`, Freedesktop\nlocalized keys `Key[locale]`, systemd empty-reset, Git typed values, and\nPython `BasicInterpolation` / `ExtendedInterpolation`.\n\n",
+   "page": "sig/INI.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "section_key",
+     "spec": "datatype section_key =\n    Root\n  | Section of {name : string, subsection : string option}",
+     "doc": "A logical section identifier (`Root` for entries before the first `[section]`,\nor `Section` with optional Git-style `subsection`). Pure `eqtype`.\n\n",
+     "page": "sig/INI.md#type-section_key"
+    },
+    {
+     "kind": "type",
+     "name": "entry",
+     "spec": "type entry = {\n  key : string,\n  arrayKey : IniStream.array_key option,\n  value : string option,\n  rawValue : string option\n}",
+     "doc": "A single key-value entry in an INI section. Pure `eqtype`.\n\nPreserves original key spelling, optional PHP array key suffix, raw value,\nand decoded value (`NONE` for valueless keys under `ValuelessAsNone`).\n\n",
+     "page": "sig/INI.md#type-entry"
+    },
+    {
+     "kind": "type",
+     "name": "section",
+     "spec": "type section = {\n  header : section_key,\n  entries : entry list\n}",
+     "doc": "A section paired with its ordered entries. Pure `eqtype`.\n\n",
+     "page": "sig/INI.md#type-section"
+    },
+    {
+     "kind": "datatype",
+     "name": "json_multi_policy",
+     "spec": "datatype json_multi_policy =\n    JsonLastValue\n  | JsonArrayOnMulti\n  | JsonAlwaysArray",
+     "doc": "Policy mapping an INI document into `Json.value`.\n\n",
+     "page": "sig/INI.md#type-json_multi_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "role",
+     "spec": "datatype role =\n    SectionRole\n  | SubsectionRole\n  | KeyRole\n  | DelimiterRole\n  | ValueRole\n  | CommentRole\n  | PunctRole",
+     "doc": "Semantic syntax roles for `lib/pretty`\\-annotated INI rendering.\n\n",
+     "page": "sig/INI.md#type-role"
+    },
+    {
+     "kind": "datatype",
+     "name": "diff_entry",
+     "spec": "datatype diff_entry =\n    AddedSection of section_key\n  | RemovedSection of section_key\n  | AddedKey of section_key * string * string list\n  | RemovedKey of section_key * string * string list\n  | ChangedKey of section_key * string * string list * string list",
+     "doc": "Structural differences produced by `Ini.diff`. Pure `eqtype`.\n\n",
+     "page": "sig/INI.md#type-diff_entry"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document",
+     "doc": "A parsed INI document retaining its active `IniConfig.config` semantics,\nordered sections, and ordered entries.\n\n",
+     "page": "sig/INI.md#type-document"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : IniConfig.config -> document",
+     "doc": "`empty cfg` creates an empty INI document governed by `cfg`.\n\n",
+     "page": "sig/INI.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> document",
+     "doc": "`parse s` parses a UTF-8 INI document from `s` under `IniConfig.default`.\n\n**Raises** `IniPos.IniError` on lexical, syntax, UTF-8, duplicate, or limit errors.\n\n**Example** `Ini.get (Ini.parse \"[db]\\nhost = localhost\\n\", Ini.sec \"db\", \"host\") = SOME \"localhost\"`\n\n",
+     "page": "sig/INI.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : IniConfig.config -> string -> document",
+     "doc": "`parseWith cfg s` parses an INI document from `s` under `cfg`.\n\n",
+     "page": "sig/INI.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : IniConfig.config -> Word8Vector.vector -> document",
+     "doc": "`parseBytes cfg bytes` parses an INI document from encoded `bytes`\n(auto-detecting UTF-8/UTF-16/UTF-32 BOM or using `cfg`'s encoding).\n\n",
+     "page": "sig/INI.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : IniConfig.config -> string -> document",
+     "doc": "`parseFile cfg path` reads and parses an INI document from `path`.\n\n",
+     "page": "sig/INI.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "configOf",
+     "spec": "val configOf : document -> IniConfig.config",
+     "doc": "`configOf d` returns the `IniConfig.config` governing `d`.\n\n",
+     "page": "sig/INI.md#val-configof"
+    },
+    {
+     "kind": "val",
+     "name": "sec",
+     "spec": "val sec : string -> section_key",
+     "doc": "`sec name` constructs `Section {name = name, subsection = NONE}`.\n\n",
+     "page": "sig/INI.md#val-sec"
+    },
+    {
+     "kind": "val",
+     "name": "subsec",
+     "spec": "val subsec : string * string -> section_key",
+     "doc": "`subsec (name, sub)` constructs `Section {name = name, subsection = SOME sub}`.\n\n",
+     "page": "sig/INI.md#val-subsec"
+    },
+    {
+     "kind": "val",
+     "name": "sections",
+     "spec": "val sections : document -> section_key list",
+     "doc": "`sections d` returns all section keys in document order.\n\n",
+     "page": "sig/INI.md#val-sections"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : document -> section list",
+     "doc": "`toList d` returns every section and its ordered entries.\n\n",
+     "page": "sig/INI.md#val-tolist"
+    },
+    {
+     "kind": "val",
+     "name": "hasSection",
+     "spec": "val hasSection : document * section_key -> bool",
+     "doc": "`hasSection (d, s)` is `true` iff section `s` exists in `d` (honoring `d`'s case rules).\n\n",
+     "page": "sig/INI.md#val-hassection"
+    },
+    {
+     "kind": "val",
+     "name": "entries",
+     "spec": "val entries : document * section_key -> entry list",
+     "doc": "`entries (d, s)` returns the ordered entries of section `s` (or `[]` if absent).\n\n",
+     "page": "sig/INI.md#val-entries"
+    },
+    {
+     "kind": "val",
+     "name": "keys",
+     "spec": "val keys : document * section_key -> string list",
+     "doc": "`keys (d, s)` returns the distinct key names in section `s` in first-seen order.\n\n",
+     "page": "sig/INI.md#val-keys"
+    },
+    {
+     "kind": "val",
+     "name": "hasKey",
+     "spec": "val hasKey : document * section_key * string -> bool",
+     "doc": "`hasKey (d, s, k)` is `true` iff key `k` exists in section `s` (or `[DEFAULT]` if enabled).\n\n",
+     "page": "sig/INI.md#val-haskey"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : document * section_key * string -> string option",
+     "doc": "`get (d, s, k)` returns the effective string value of `(s, k)`, or `NONE`.\n\nUses the last occurrence for multi-valued keys, consults `[DEFAULT]` when\nenabled, and applies `IniInterp` when interpolation is enabled in `d`.\n\n**Raises** `IniPos.IniError` on interpolation cycle/syntax/missing errors.\n\n",
+     "page": "sig/INI.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "getRaw",
+     "spec": "val getRaw : document * section_key * string -> string option option",
+     "doc": "`getRaw (d, s, k)` returns the raw uninterpolated entry value (`SOME NONE`\nfor a valueless key, `SOME (SOME v)` for a valued key, `NONE` if absent).\n\n",
+     "page": "sig/INI.md#val-getraw"
+    },
+    {
+     "kind": "val",
+     "name": "getAll",
+     "spec": "val getAll : document * section_key * string -> string list",
+     "doc": "`getAll (d, s, k)` returns every value bound to `(s, k)` in document order.\n\n",
+     "page": "sig/INI.md#val-getall"
+    },
+    {
+     "kind": "val",
+     "name": "getOr",
+     "spec": "val getOr : document * section_key * string * string -> string",
+     "doc": "`getOr (d, s, k, fallback)` returns `v` if `get (d, s, k) = SOME v`, else `fallback`.\n\n",
+     "page": "sig/INI.md#val-getor"
+    },
+    {
+     "kind": "val",
+     "name": "resolveWith",
+     "spec": "val resolveWith : IniInterp.options -> document -> document",
+     "doc": "`resolveWith opts d` returns a new document with every entry interpolated\neagerly under `opts` (useful for freezing Python `Basic`/`Extended` configs).\n\n",
+     "page": "sig/INI.md#val-resolvewith"
+    },
+    {
+     "kind": "val",
+     "name": "getBool",
+     "spec": "val getBool : document * section_key * string -> bool option",
+     "doc": "`getBool (d, s, k)` parses a dialect-aware boolean at `(s, k)`.\n\nIn `Freedesktop` mode accepts strictly `\"true\"` / `\"false\"`. In other\ndialects accepts case-insensitive `\"true\"`/`\"yes\"`/`\"on\"`/`\"1\"` and\n`\"false\"`/`\"no\"`/`\"off\"`/`\"0\"` (plus PHP `\"none\"` and Git empty = `false`).\n\n**Raises** `IniPos.IniError` (`TypeMismatch`) if present but not a valid boolean.\n\n",
+     "page": "sig/INI.md#val-getbool"
+    },
+    {
+     "kind": "val",
+     "name": "getInt",
+     "spec": "val getInt : document * section_key * string -> int option",
+     "doc": "`getInt (d, s, k)` parses a signed decimal/hex/octal `int` at `(s, k)`.\n\n**Raises** `IniPos.IniError` (`TypeMismatch`) if present but unparseable or out of range.\n\n",
+     "page": "sig/INI.md#val-getint"
+    },
+    {
+     "kind": "val",
+     "name": "getIntInf",
+     "spec": "val getIntInf : document * section_key * string -> IntInf.int option",
+     "doc": "`getIntInf (d, s, k)` parses an arbitrary-precision signed `IntInf.int`.\n\n",
+     "page": "sig/INI.md#val-getintinf"
+    },
+    {
+     "kind": "val",
+     "name": "getGitInt",
+     "spec": "val getGitInt : document * section_key * string -> IntInf.int option",
+     "doc": "`getGitInt (d, s, k)` parses a Git integer with optional `k`/`m`/`g`\n(1024^1 / 1024^2 / 1024^3) unit suffix as `IntInf.int`.\n\n",
+     "page": "sig/INI.md#val-getgitint"
+    },
+    {
+     "kind": "val",
+     "name": "getReal",
+     "spec": "val getReal : document * section_key * string -> real option",
+     "doc": "`getReal (d, s, k)` parses an IEEE-754 floating-point number at `(s, k)`.\n\n",
+     "page": "sig/INI.md#val-getreal"
+    },
+    {
+     "kind": "val",
+     "name": "getList",
+     "spec": "val getList : char -> document * section_key * string -> string list option",
+     "doc": "`getList sep (d, s, k)` splits the value at `(s, k)` by separator `sep`\n(honoring `\\<sep>` escape in `Freedesktop` mode and trimming items).\n\n",
+     "page": "sig/INI.md#val-getlist"
+    },
+    {
+     "kind": "val",
+     "name": "getLocalized",
+     "spec": "val getLocalized : document * section_key * string * string -> string option",
+     "doc": "`getLocalized (d, s, k, locale)` looks up a localized Freedesktop key.\n\nFollows Desktop Entry section 5 fallback order (`lang_COUNTRY@MOD` \\-\\>\n`lang_COUNTRY` \\-\\> `lang@MOD` \\-\\> `lang` \\-\\> unlocalized `k`), stripping any\n`.ENCODING` suffix.\n\n",
+     "page": "sig/INI.md#val-getlocalized"
+    },
+    {
+     "kind": "val",
+     "name": "set",
+     "spec": "val set : document * section_key * string * string -> document",
+     "doc": "`set (d, s, k, v)` sets `(s, k)` to `SOME v` (replacing existing entries for `k`).\n\n",
+     "page": "sig/INI.md#val-set"
+    },
+    {
+     "kind": "val",
+     "name": "setAll",
+     "spec": "val setAll : document * section_key * string * string list -> document",
+     "doc": "`setAll (d, s, k, vs)` replaces all entries for `(s, k)` with multi-values `vs`.\n\n",
+     "page": "sig/INI.md#val-setall"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : document * section_key * string * string -> document",
+     "doc": "`add (d, s, k, v)` appends an entry `(k, SOME v)` to section `s`.\n\n",
+     "page": "sig/INI.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "remove",
+     "spec": "val remove : document * section_key * string -> document",
+     "doc": "`remove (d, s, k)` removes every entry for key `k` in section `s`.\n\n",
+     "page": "sig/INI.md#val-remove"
+    },
+    {
+     "kind": "val",
+     "name": "removeSection",
+     "spec": "val removeSection : document * section_key -> document",
+     "doc": "`removeSection (d, s)` removes section `s` entirely.\n\n",
+     "page": "sig/INI.md#val-removesection"
+    },
+    {
+     "kind": "val",
+     "name": "merge",
+     "spec": "val merge : document * document -> document",
+     "doc": "`merge (base, overlay)` merges `overlay` onto `base` (overlay sections and\nkeys override or append according to `base`'s config).\n\n",
+     "page": "sig/INI.md#val-merge"
+    },
+    {
+     "kind": "val",
+     "name": "diff",
+     "spec": "val diff : document * document -> diff_entry list",
+     "doc": "`diff (oldDoc, newDoc)` lists structural differences between two documents.\n\n",
+     "page": "sig/INI.md#val-diff"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : document -> string",
+     "doc": "`toString d` encodes `d` using `IniConfig.emitFor (IniConfig.dialectOf (configOf d))`.\n\n",
+     "page": "sig/INI.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toStringWith",
+     "spec": "val toStringWith : IniConfig.emit_config -> document -> string",
+     "doc": "`toStringWith opts d` encodes `d` under explicit emission options `opts`.\n\n",
+     "page": "sig/INI.md#val-tostringwith"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : IniConfig.emit_config -> document -> Word8Vector.vector",
+     "doc": "`toBytes opts d` encodes `d` into bytes under `#encoding opts` (with optional BOM).\n\n",
+     "page": "sig/INI.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : IniConfig.emit_config -> string -> document -> unit",
+     "doc": "`writeFile opts path d` atomically writes `d` to `path` via sibling temp\nfile, `Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "page": "sig/INI.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : IniConfig.emit_config -> document -> role Pretty.doc",
+     "doc": "`toDoc opts d` constructs a syntax-annotated `Pretty.doc` for `d`.\n\n",
+     "page": "sig/INI.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "pretty",
+     "spec": "val pretty : int -> document -> string",
+     "doc": "`pretty width d` renders `d` laid out at column width `width`.\n\n",
+     "page": "sig/INI.md#val-pretty"
+    },
+    {
+     "kind": "val",
+     "name": "prettyWith",
+     "spec": "val prettyWith : IniConfig.emit_config -> int -> document -> string",
+     "doc": "`prettyWith opts width d` renders `d` under `opts` at width `width`.\n\n",
+     "page": "sig/INI.md#val-prettywith"
+    },
+    {
+     "kind": "val",
+     "name": "toJson",
+     "spec": "val toJson : json_multi_policy -> document -> Json.value",
+     "doc": "`toJson policy d` converts `d` into a two-level `Json.value` object.\n\nMaps section names (using `\"section.subsection\"` for Git subsections and\n`\"\"` for root entries) to key-value objects under `policy`.\n\n",
+     "page": "sig/INI.md#val-tojson"
+    },
+    {
+     "kind": "val",
+     "name": "fromJson",
+     "spec": "val fromJson : IniConfig.config -> Json.value -> document",
+     "doc": "`fromJson cfg j` constructs an `Ini.document` governed by `cfg` from a\ntwo-level `Json.Object` (section -\\> key -\\> scalar or array of scalars).\n\n**Raises** `IniPos.IniError` (`Serialization`) if `j` is not a valid INI shape.\n\n",
+     "page": "sig/INI.md#val-fromjson"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : document * document -> bool",
+     "doc": "`equal (a, b)` tests semantic document equality honoring `a`'s case rules.\n\n",
+     "page": "sig/INI.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : document * document -> order",
+     "doc": "`compare (a, b)` defines a deterministic total order over INI documents.\n\n",
+     "page": "sig/INI.md#val-compare"
+    }
+   ]
+  },
+  "INI_BUILD": {
+   "doc": "Validating SML '97 combinators for constructing INI documents guaranteed to\nserialize cleanly under a chosen dialect.\n\nEvery combinator validates UTF-8 strings, dialect section/key naming rules,\nand duplicate policies eagerly.\n\n",
+   "page": "sig/INI_BUILD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "item",
+     "spec": "type item",
+     "doc": "An entry item fragment inside a section or root block.\n\n",
+     "page": "sig/INI_BUILD.md#type-item"
+    },
+    {
+     "kind": "type",
+     "name": "block",
+     "spec": "type block",
+     "doc": "A top-level section or root block fragment.\n\n",
+     "page": "sig/INI_BUILD.md#type-block"
+    },
+    {
+     "kind": "val",
+     "name": "entry",
+     "spec": "val entry : string * string -> item",
+     "doc": "`entry (k, v)` creates a valued entry `k = v`.\n\n",
+     "page": "sig/INI_BUILD.md#val-entry"
+    },
+    {
+     "kind": "val",
+     "name": "optEntry",
+     "spec": "val optEntry : string * string option -> item list",
+     "doc": "`optEntry (k, vo)` creates `[entry (k, v)]` when `vo = SOME v`, or `[]` on `NONE`.\n\n",
+     "page": "sig/INI_BUILD.md#val-optentry"
+    },
+    {
+     "kind": "val",
+     "name": "flag",
+     "spec": "val flag : string -> item",
+     "doc": "`flag k` creates a valueless bare key `k` (or `k = true` in Git mode).\n\n",
+     "page": "sig/INI_BUILD.md#val-flag"
+    },
+    {
+     "kind": "val",
+     "name": "boolEntry",
+     "spec": "val boolEntry : string * bool -> item",
+     "doc": "`boolEntry (k, b)` formats `b` as `\"true\"` / `\"false\"`.\n\n",
+     "page": "sig/INI_BUILD.md#val-boolentry"
+    },
+    {
+     "kind": "val",
+     "name": "intEntry",
+     "spec": "val intEntry : string * int -> item",
+     "doc": "`intEntry (k, n)` formats `n` in ASCII decimal (never SML `~`).\n\n",
+     "page": "sig/INI_BUILD.md#val-intentry"
+    },
+    {
+     "kind": "val",
+     "name": "intInfEntry",
+     "spec": "val intInfEntry : string * IntInf.int -> item",
+     "doc": "`intInfEntry (k, n)` formats `n` in ASCII decimal.\n\n",
+     "page": "sig/INI_BUILD.md#val-intinfentry"
+    },
+    {
+     "kind": "val",
+     "name": "realEntry",
+     "spec": "val realEntry : string * real -> item",
+     "doc": "`realEntry (k, x)` formats finite `x` in ASCII decimal (never SML `~`).\n\n",
+     "page": "sig/INI_BUILD.md#val-realentry"
+    },
+    {
+     "kind": "val",
+     "name": "listEntry",
+     "spec": "val listEntry : char -> string * string list -> item",
+     "doc": "`listEntry sep (k, xs)` joins `xs` with separator `sep` (escaping `sep`\nin Freedesktop mode).\n\n",
+     "page": "sig/INI_BUILD.md#val-listentry"
+    },
+    {
+     "kind": "val",
+     "name": "localizedEntry",
+     "spec": "val localizedEntry : string * string * string -> item",
+     "doc": "`localizedEntry (k, locale, v)` builds a Freedesktop localized key `k[locale] = v`.\n\n",
+     "page": "sig/INI_BUILD.md#val-localizedentry"
+    },
+    {
+     "kind": "val",
+     "name": "arrayPushEntry",
+     "spec": "val arrayPushEntry : string * string -> item",
+     "doc": "`arrayPushEntry (k, v)` builds a PHP `k[] = v` entry.\n\n",
+     "page": "sig/INI_BUILD.md#val-arraypushentry"
+    },
+    {
+     "kind": "val",
+     "name": "arrayAssocEntry",
+     "spec": "val arrayAssocEntry : string * string * string -> item",
+     "doc": "`arrayAssocEntry (k, sub, v)` builds a PHP `k[sub] = v` entry.\n\n",
+     "page": "sig/INI_BUILD.md#val-arrayassocentry"
+    },
+    {
+     "kind": "val",
+     "name": "comment",
+     "spec": "val comment : string -> item",
+     "doc": "`comment text` attaches a standalone comment line (preserved by `render`).\n\n",
+     "page": "sig/INI_BUILD.md#val-comment"
+    },
+    {
+     "kind": "val",
+     "name": "blank",
+     "spec": "val blank : item",
+     "doc": "`blank` inserts a blank separator line (preserved by `render`).\n\n",
+     "page": "sig/INI_BUILD.md#val-blank"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : item list -> block",
+     "doc": "`root items` constructs root-level entries appearing before any `[section]`.\n\n",
+     "page": "sig/INI_BUILD.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "section",
+     "spec": "val section : string * item list -> block",
+     "doc": "`section (name, items)` constructs a `[name]` section block.\n\n",
+     "page": "sig/INI_BUILD.md#val-section"
+    },
+    {
+     "kind": "val",
+     "name": "subsection",
+     "spec": "val subsection : string * string * item list -> block",
+     "doc": "`subsection (name, sub, items)` constructs a Git `[name \"sub\"]` section block.\n\n",
+     "page": "sig/INI_BUILD.md#val-subsection"
+    },
+    {
+     "kind": "val",
+     "name": "sectionComment",
+     "spec": "val sectionComment : string -> block",
+     "doc": "`sectionComment text` inserts a standalone top-level comment block.\n\n",
+     "page": "sig/INI_BUILD.md#val-sectioncomment"
+    },
+    {
+     "kind": "val",
+     "name": "build",
+     "spec": "val build : IniConfig.config -> block list -> Ini.document",
+     "doc": "`build cfg blocks` validates and compiles `blocks` into an `Ini.document`\nunder `cfg`.\n\n**Raises** `IniPos.IniError` on invalid section/key names, UTF-8 errors, or\npolicy violations under `cfg`.\n\n**Example** `Ini.get (IniBuild.build IniConfig.default [IniBuild.section (\"app\", [IniBuild.entry (\"name\", \"rune\"), IniBuild.intEntry (\"port\", 8080)])], Ini.sec \"app\", \"port\") = SOME \"8080\"`\n\n",
+     "page": "sig/INI_BUILD.md#val-build"
+    },
+    {
+     "kind": "val",
+     "name": "render",
+     "spec": "val render : IniConfig.emit_config -> block list -> string",
+     "doc": "`render opts blocks` validates and renders `blocks` directly as an INI\nstring preserving `comment` and `blank` items.\n\n",
+     "page": "sig/INI_BUILD.md#val-render"
+    }
+   ]
+  },
+  "INI_CONFIG": {
+   "doc": "Forward-compatible dialect configuration, emission options, and resource\nbounds for multi-dialect INI parsing, streaming, interpolation, and\nserialization.\n\n`config` is abstract so future dialect options can be added without\nbreaking SML '97 callers.\n\n",
+   "page": "sig/INI_CONFIG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "dialect",
+     "spec": "datatype dialect =\n    Standard\n  | Strict\n  | Python\n  | Git\n  | Freedesktop\n  | Systemd\n  | Php\n  | Windows\n  | EditorConfig",
+     "doc": "Named dialect presets covering major real-world INI specifications.\n\n",
+     "page": "sig/INI_CONFIG.md#type-dialect"
+    },
+    {
+     "kind": "datatype",
+     "name": "case_mode",
+     "spec": "datatype case_mode =\n    CaseSensitive\n  | AsciiCaseInsensitive\n  | UnicodeCaseFold",
+     "doc": "Case-comparison policy for section names, subsections, and keys.\n\n",
+     "page": "sig/INI_CONFIG.md#type-case_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "section_syntax",
+     "spec": "datatype section_syntax =\n    SimpleSection\n  | GitSubsection\n  | EditorConfigGlob\n  | FreedesktopGroup",
+     "doc": "Section header grammar variant.\n\n",
+     "page": "sig/INI_CONFIG.md#type-section_syntax"
+    },
+    {
+     "kind": "datatype",
+     "name": "inline_comment_mode",
+     "spec": "datatype inline_comment_mode =\n    NoInlineComments\n  | InlineAfterSpace\n  | InlineUnquoted",
+     "doc": "Inline comment recognition inside key-value lines.\n\n",
+     "page": "sig/INI_CONFIG.md#type-inline_comment_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "multiline_mode",
+     "spec": "datatype multiline_mode =\n    NoMultiline\n  | IndentContinuation of {allowEmptyLines : bool}\n  | BackslashContinuation of {joinWith : string, skipComments : bool}\n  | QuotedMultiline",
+     "doc": "Multi-line value continuation grammar.\n\n",
+     "page": "sig/INI_CONFIG.md#type-multiline_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "quote_mode",
+     "spec": "datatype quote_mode =\n    RawValue\n  | StripOuterQuotes\n  | StandardQuoted\n  | GitQuoted\n  | FreedesktopEscape",
+     "doc": "Value quoting and escape decoding rules.\n\n",
+     "page": "sig/INI_CONFIG.md#type-quote_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "section_dup_policy",
+     "spec": "datatype section_dup_policy =\n    MergeSections\n  | ErrorDuplicateSection\n  | KeepLastSection\n  | KeepFirstSection",
+     "doc": "Policy when the same logical section header appears more than once.\n\n",
+     "page": "sig/INI_CONFIG.md#type-section_dup_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "key_dup_policy",
+     "spec": "datatype key_dup_policy =\n    KeepAll\n  | KeepLast\n  | KeepFirst\n  | ErrorDuplicateKey\n  | SystemdResetOnEmpty",
+     "doc": "Policy when the same logical key appears more than once in a section.\n\n",
+     "page": "sig/INI_CONFIG.md#type-key_dup_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "valueless_policy",
+     "spec": "datatype valueless_policy =\n    RejectValueless\n  | ValuelessAsNone\n  | ValuelessAsTrue\n  | ValuelessAsEmpty",
+     "doc": "Policy for keys appearing without a delimiter (`flag` instead of `flag = true`).\n\n",
+     "page": "sig/INI_CONFIG.md#type-valueless_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "interpolation_mode",
+     "spec": "datatype interpolation_mode =\n    NoInterpolation\n  | BasicInterpolation\n  | ExtendedInterpolation",
+     "doc": "Variable interpolation syntax mode.\n\n",
+     "page": "sig/INI_CONFIG.md#type-interpolation_mode"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxInputBytes : int option,\n  maxLineBytes : int option,\n  maxValueBytes : int option,\n  maxContinuationLines : int option,\n  maxSections : int option,\n  maxEntries : int option,\n  maxInterpolationDepth : int option,\n  maxExpandedBytes : int option\n}",
+     "doc": "Configurable DoS and memory-safety resource bounds.\n\n",
+     "page": "sig/INI_CONFIG.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "emit_config",
+     "spec": "type emit_config = {\n  dialect : dialect,\n  delimiter : char,\n  spaceAroundDelimiter : bool,\n  indent : string,\n  commentPrefix : char,\n  blankLineBetweenSections : bool,\n  sortSections : bool,\n  sortKeys : bool,\n  quoteValues : bool,\n  lineEnding : string,\n  encoding : Encoding.scheme,\n  emitBom : bool\n}",
+     "doc": "Formatting options for INI emission and serialization.\n\n",
+     "page": "sig/INI_CONFIG.md#type-emit_config"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config",
+     "doc": "Abstract parser, streaming, and CST configuration.\n\n",
+     "page": "sig/INI_CONFIG.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : config",
+     "doc": "Default clean portable INI configuration (`standard`).\n\n",
+     "page": "sig/INI_CONFIG.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "standard",
+     "spec": "val standard : config",
+     "doc": "Portable UTF-8 INI preset (`default`).\n\n",
+     "page": "sig/INI_CONFIG.md#val-standard"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : config",
+     "doc": "Strict UTF-8 INI preset rejecting duplicates, bare keys, and BOMs.\n\n",
+     "page": "sig/INI_CONFIG.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "python",
+     "spec": "val python : config",
+     "doc": "Python 3 stdlib `configparser` preset (`=`, `:`, `#`/`;`, indented\ncontinuations, `[DEFAULT]`, ASCII-CI keys, strict duplicates, `BasicInterpolation`).\n\n",
+     "page": "sig/INI_CONFIG.md#val-python"
+    },
+    {
+     "kind": "val",
+     "name": "git",
+     "spec": "val git : config",
+     "doc": "Git `git-config(1)` preset (`[sec \"sub\"]`, quote-aware `#`/`;` inline\ncomments, `\\` continuations, partial quoting, bare-key true, multi-values).\n\n",
+     "page": "sig/INI_CONFIG.md#val-git"
+    },
+    {
+     "kind": "val",
+     "name": "freedesktop",
+     "spec": "val freedesktop : config",
+     "doc": "Freedesktop.org Desktop Entry / GLib `GKeyFile` preset (`#`\\-only comments,\nstrict groups, no root keys, no duplicate groups, `\\s\\n\\t\\r\\\\` escapes).\n\n",
+     "page": "sig/INI_CONFIG.md#val-freedesktop"
+    },
+    {
+     "kind": "val",
+     "name": "systemd",
+     "spec": "val systemd : config",
+     "doc": "`systemd.syntax(7)` preset (`#`/`;` full-line comments, `\\` continuations\nwith interleaved comments, multi-values, empty `Key=` reset).\n\n",
+     "page": "sig/INI_CONFIG.md#val-systemd"
+    },
+    {
+     "kind": "val",
+     "name": "php",
+     "spec": "val php : config",
+     "doc": "PHP `parse_ini_string` preset (`;` comments, multi-line double quotes,\n`key[]` and `key[sub]` array syntax).\n\n",
+     "page": "sig/INI_CONFIG.md#val-php"
+    },
+    {
+     "kind": "val",
+     "name": "windows",
+     "spec": "val windows : config",
+     "doc": "Windows Win32 legacy `.ini` preset (`;` comments, ASCII-CI sections/keys,\nouter quote stripping, auto-BOM/Windows-1252 decoding, CRLF emission).\n\n",
+     "page": "sig/INI_CONFIG.md#val-windows"
+    },
+    {
+     "kind": "val",
+     "name": "editorconfig",
+     "spec": "val editorconfig : config",
+     "doc": "EditorConfig `.editorconfig` preset (`#`/`;` full-line comments, last-`]`\nglob headers, root preamble, UTF-8 BOM allowed, ASCII-CI keys).\n\n",
+     "page": "sig/INI_CONFIG.md#val-editorconfig"
+    },
+    {
+     "kind": "val",
+     "name": "preset",
+     "spec": "val preset : dialect -> config",
+     "doc": "`preset d` returns the canonical configuration for dialect `d`.\n\n**Example** `IniConfig.dialectOf (IniConfig.preset IniConfig.Git) = IniConfig.Git`\n\n",
+     "page": "sig/INI_CONFIG.md#val-preset"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Safe default resource bounds preventing flood and interpolation DoS.\n\n",
+     "page": "sig/INI_CONFIG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : limits",
+     "doc": "Unbounded limits for trusted large streaming inputs (`IniStream`).\n\n",
+     "page": "sig/INI_CONFIG.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEmit",
+     "spec": "val defaultEmit : emit_config",
+     "doc": "Default emission configuration (`=`, spaces around `=`, LF, UTF-8).\n\n",
+     "page": "sig/INI_CONFIG.md#val-defaultemit"
+    },
+    {
+     "kind": "val",
+     "name": "emitFor",
+     "spec": "val emitFor : dialect -> emit_config",
+     "doc": "`emitFor d` returns idiomatic emission options for dialect `d`.\n\n",
+     "page": "sig/INI_CONFIG.md#val-emitfor"
+    },
+    {
+     "kind": "val",
+     "name": "withCommentPrefixes",
+     "spec": "val withCommentPrefixes : char list -> config -> config",
+     "doc": "`withCommentPrefixes cs cfg` sets full-line comment starter characters.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withcommentprefixes"
+    },
+    {
+     "kind": "val",
+     "name": "withInlineCommentPrefixes",
+     "spec": "val withInlineCommentPrefixes : char list -> config -> config",
+     "doc": "`withInlineCommentPrefixes cs cfg` sets inline comment starter characters.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withinlinecommentprefixes"
+    },
+    {
+     "kind": "val",
+     "name": "withInlineCommentMode",
+     "spec": "val withInlineCommentMode : inline_comment_mode -> config -> config",
+     "doc": "`withInlineCommentMode m cfg` sets the inline comment stripping rule.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withinlinecommentmode"
+    },
+    {
+     "kind": "val",
+     "name": "withDelimiters",
+     "spec": "val withDelimiters : char list -> config -> config",
+     "doc": "`withDelimiters cs cfg` sets key-value delimiter characters (e.g. `[#\"=\", #\":\"]`).\n\n",
+     "page": "sig/INI_CONFIG.md#val-withdelimiters"
+    },
+    {
+     "kind": "val",
+     "name": "withSectionSyntax",
+     "spec": "val withSectionSyntax : section_syntax -> config -> config",
+     "doc": "`withSectionSyntax s cfg` selects section header grammar `s`.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withsectionsyntax"
+    },
+    {
+     "kind": "val",
+     "name": "withSectionCase",
+     "spec": "val withSectionCase : case_mode -> config -> config",
+     "doc": "`withSectionCase m cfg` sets section name case-folding policy `m`.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withsectioncase"
+    },
+    {
+     "kind": "val",
+     "name": "withSubsectionCase",
+     "spec": "val withSubsectionCase : case_mode -> config -> config",
+     "doc": "`withSubsectionCase m cfg` sets subsection name case-folding policy `m`.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withsubsectioncase"
+    },
+    {
+     "kind": "val",
+     "name": "withKeyCase",
+     "spec": "val withKeyCase : case_mode -> config -> config",
+     "doc": "`withKeyCase m cfg` sets key name case-folding policy `m`.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withkeycase"
+    },
+    {
+     "kind": "val",
+     "name": "withSectionDupPolicy",
+     "spec": "val withSectionDupPolicy : section_dup_policy -> config -> config",
+     "doc": "`withSectionDupPolicy p cfg` sets duplicate section handling `p`.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withsectionduppolicy"
+    },
+    {
+     "kind": "val",
+     "name": "withKeyDupPolicy",
+     "spec": "val withKeyDupPolicy : key_dup_policy -> config -> config",
+     "doc": "`withKeyDupPolicy p cfg` sets duplicate key handling `p`.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withkeyduppolicy"
+    },
+    {
+     "kind": "val",
+     "name": "withAllowRootKeys",
+     "spec": "val withAllowRootKeys : bool -> config -> config",
+     "doc": "`withAllowRootKeys b cfg` permits or forbids entries before the first `[section]`.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withallowrootkeys"
+    },
+    {
+     "kind": "val",
+     "name": "withValuelessPolicy",
+     "spec": "val withValuelessPolicy : valueless_policy -> config -> config",
+     "doc": "`withValuelessPolicy p cfg` configures keys written without a delimiter.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withvaluelesspolicy"
+    },
+    {
+     "kind": "val",
+     "name": "withQuoteMode",
+     "spec": "val withQuoteMode : quote_mode -> config -> config",
+     "doc": "`withQuoteMode m cfg` configures value quoting and escape interpretation.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withquotemode"
+    },
+    {
+     "kind": "val",
+     "name": "withMultilineMode",
+     "spec": "val withMultilineMode : multiline_mode -> config -> config",
+     "doc": "`withMultilineMode m cfg` configures multi-line value continuation syntax.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withmultilinemode"
+    },
+    {
+     "kind": "val",
+     "name": "withInterpolation",
+     "spec": "val withInterpolation : interpolation_mode -> config -> config",
+     "doc": "`withInterpolation m cfg` selects `NoInterpolation`, `BasicInterpolation`,\nor `ExtendedInterpolation`.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withinterpolation"
+    },
+    {
+     "kind": "val",
+     "name": "withDefaultSection",
+     "spec": "val withDefaultSection : string option -> config -> config",
+     "doc": "`withDefaultSection opt cfg` sets or disables the `[DEFAULT]` fallback\nsection name (e.g. `SOME \"DEFAULT\"` in `python`).\n\n",
+     "page": "sig/INI_CONFIG.md#val-withdefaultsection"
+    },
+    {
+     "kind": "val",
+     "name": "withArrayKeys",
+     "spec": "val withArrayKeys : bool -> config -> config",
+     "doc": "`withArrayKeys b cfg` enables or disables PHP `key[]` / `key[sub]` syntax.\n\n",
+     "page": "sig/INI_CONFIG.md#val-witharraykeys"
+    },
+    {
+     "kind": "val",
+     "name": "withEncoding",
+     "spec": "val withEncoding : Encoding.scheme option -> config -> config",
+     "doc": "`withEncoding opt cfg` fixes the input `Encoding.scheme` (`NONE` \\= auto-sniff\nBOM, defaulting to UTF-8 or dialect fallback).\n\n",
+     "page": "sig/INI_CONFIG.md#val-withencoding"
+    },
+    {
+     "kind": "val",
+     "name": "withAllowBom",
+     "spec": "val withAllowBom : bool -> config -> config",
+     "doc": "`withAllowBom b cfg` allows or rejects a leading Unicode BOM.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withallowbom"
+    },
+    {
+     "kind": "val",
+     "name": "withReportComments",
+     "spec": "val withReportComments : bool -> config -> config",
+     "doc": "`withReportComments b cfg` controls whether `IniStream` emits `Comment`\nand `BlankLine` events.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withreportcomments"
+    },
+    {
+     "kind": "val",
+     "name": "withSourceName",
+     "spec": "val withSourceName : string option -> config -> config",
+     "doc": "`withSourceName name cfg` attaches a file or stream label to all spans.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withsourcename"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : limits -> config -> config",
+     "doc": "`withLimits lim cfg` sets scanner, parser, and interpolation resource bounds.\n\n",
+     "page": "sig/INI_CONFIG.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "dialectOf",
+     "spec": "val dialectOf : config -> dialect",
+     "doc": "`dialectOf cfg` returns the base dialect preset of `cfg`.\n\n",
+     "page": "sig/INI_CONFIG.md#val-dialectof"
+    },
+    {
+     "kind": "val",
+     "name": "commentPrefixesOf",
+     "spec": "val commentPrefixesOf : config -> char list",
+     "doc": "`commentPrefixesOf cfg` returns active full-line comment prefixes.\n\n",
+     "page": "sig/INI_CONFIG.md#val-commentprefixesof"
+    },
+    {
+     "kind": "val",
+     "name": "inlineCommentPrefixesOf",
+     "spec": "val inlineCommentPrefixesOf : config -> char list",
+     "doc": "`inlineCommentPrefixesOf cfg` returns active inline comment prefixes.\n\n",
+     "page": "sig/INI_CONFIG.md#val-inlinecommentprefixesof"
+    },
+    {
+     "kind": "val",
+     "name": "inlineCommentModeOf",
+     "spec": "val inlineCommentModeOf : config -> inline_comment_mode",
+     "doc": "`inlineCommentModeOf cfg` returns the active inline comment rule.\n\n",
+     "page": "sig/INI_CONFIG.md#val-inlinecommentmodeof"
+    },
+    {
+     "kind": "val",
+     "name": "delimitersOf",
+     "spec": "val delimitersOf : config -> char list",
+     "doc": "`delimitersOf cfg` returns active key-value delimiter characters.\n\n",
+     "page": "sig/INI_CONFIG.md#val-delimitersof"
+    },
+    {
+     "kind": "val",
+     "name": "sectionSyntaxOf",
+     "spec": "val sectionSyntaxOf : config -> section_syntax",
+     "doc": "`sectionSyntaxOf cfg` returns the active section header grammar.\n\n",
+     "page": "sig/INI_CONFIG.md#val-sectionsyntaxof"
+    },
+    {
+     "kind": "val",
+     "name": "sectionCaseOf",
+     "spec": "val sectionCaseOf : config -> case_mode",
+     "doc": "`sectionCaseOf cfg` returns the section name case-folding policy.\n\n",
+     "page": "sig/INI_CONFIG.md#val-sectioncaseof"
+    },
+    {
+     "kind": "val",
+     "name": "subsectionCaseOf",
+     "spec": "val subsectionCaseOf : config -> case_mode",
+     "doc": "`subsectionCaseOf cfg` returns the subsection name case-folding policy.\n\n",
+     "page": "sig/INI_CONFIG.md#val-subsectioncaseof"
+    },
+    {
+     "kind": "val",
+     "name": "keyCaseOf",
+     "spec": "val keyCaseOf : config -> case_mode",
+     "doc": "`keyCaseOf cfg` returns the key name case-folding policy.\n\n",
+     "page": "sig/INI_CONFIG.md#val-keycaseof"
+    },
+    {
+     "kind": "val",
+     "name": "sectionDupPolicyOf",
+     "spec": "val sectionDupPolicyOf : config -> section_dup_policy",
+     "doc": "`sectionDupPolicyOf cfg` returns the duplicate section policy.\n\n",
+     "page": "sig/INI_CONFIG.md#val-sectionduppolicyof"
+    },
+    {
+     "kind": "val",
+     "name": "keyDupPolicyOf",
+     "spec": "val keyDupPolicyOf : config -> key_dup_policy",
+     "doc": "`keyDupPolicyOf cfg` returns the duplicate key policy.\n\n",
+     "page": "sig/INI_CONFIG.md#val-keyduppolicyof"
+    },
+    {
+     "kind": "val",
+     "name": "allowRootKeysOf",
+     "spec": "val allowRootKeysOf : config -> bool",
+     "doc": "`allowRootKeysOf cfg` is `true` iff entries before the first section are allowed.\n\n",
+     "page": "sig/INI_CONFIG.md#val-allowrootkeysof"
+    },
+    {
+     "kind": "val",
+     "name": "valuelessPolicyOf",
+     "spec": "val valuelessPolicyOf : config -> valueless_policy",
+     "doc": "`valuelessPolicyOf cfg` returns the bare valueless-key policy.\n\n",
+     "page": "sig/INI_CONFIG.md#val-valuelesspolicyof"
+    },
+    {
+     "kind": "val",
+     "name": "quoteModeOf",
+     "spec": "val quoteModeOf : config -> quote_mode",
+     "doc": "`quoteModeOf cfg` returns the active value quoting/escape mode.\n\n",
+     "page": "sig/INI_CONFIG.md#val-quotemodeof"
+    },
+    {
+     "kind": "val",
+     "name": "multilineModeOf",
+     "spec": "val multilineModeOf : config -> multiline_mode",
+     "doc": "`multilineModeOf cfg` returns the active multi-line continuation mode.\n\n",
+     "page": "sig/INI_CONFIG.md#val-multilinemodeof"
+    },
+    {
+     "kind": "val",
+     "name": "interpolationOf",
+     "spec": "val interpolationOf : config -> interpolation_mode",
+     "doc": "`interpolationOf cfg` returns the active variable interpolation mode.\n\n",
+     "page": "sig/INI_CONFIG.md#val-interpolationof"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSectionOf",
+     "spec": "val defaultSectionOf : config -> string option",
+     "doc": "`defaultSectionOf cfg` returns the fallback `[DEFAULT]` section name, if enabled.\n\n",
+     "page": "sig/INI_CONFIG.md#val-defaultsectionof"
+    },
+    {
+     "kind": "val",
+     "name": "arrayKeysOf",
+     "spec": "val arrayKeysOf : config -> bool",
+     "doc": "`arrayKeysOf cfg` is `true` iff PHP `key[]` / `key[sub]` syntax is enabled.\n\n",
+     "page": "sig/INI_CONFIG.md#val-arraykeysof"
+    },
+    {
+     "kind": "val",
+     "name": "encodingOf",
+     "spec": "val encodingOf : config -> Encoding.scheme option",
+     "doc": "`encodingOf cfg` returns the explicit input encoding override, if set.\n\n",
+     "page": "sig/INI_CONFIG.md#val-encodingof"
+    },
+    {
+     "kind": "val",
+     "name": "allowBomOf",
+     "spec": "val allowBomOf : config -> bool",
+     "doc": "`allowBomOf cfg` is `true` iff leading BOMs are accepted.\n\n",
+     "page": "sig/INI_CONFIG.md#val-allowbomof"
+    },
+    {
+     "kind": "val",
+     "name": "reportCommentsOf",
+     "spec": "val reportCommentsOf : config -> bool",
+     "doc": "`reportCommentsOf cfg` is `true` iff `IniStream` emits `Comment`/`BlankLine`.\n\n",
+     "page": "sig/INI_CONFIG.md#val-reportcommentsof"
+    },
+    {
+     "kind": "val",
+     "name": "sourceNameOf",
+     "spec": "val sourceNameOf : config -> string option",
+     "doc": "`sourceNameOf cfg` returns the source label attached to spans, if any.\n\n",
+     "page": "sig/INI_CONFIG.md#val-sourcenameof"
+    },
+    {
+     "kind": "val",
+     "name": "limitsOf",
+     "spec": "val limitsOf : config -> limits",
+     "doc": "`limitsOf cfg` returns the active resource bounds of `cfg`.\n\n",
+     "page": "sig/INI_CONFIG.md#val-limitsof"
+    }
+   ]
+  },
+  "INI_CURSOR": {
+   "doc": "Pure functional Huet zipper over `IniDoc.doc`.\n\nProvides O(1) parent, child, and sibling navigation across root, sections,\nand entries together with local lossless CST edits without mutable pointers,\nmirroring `XmlCursor`, `YamlCursor`, `TomlCursor`, `JsonCursor`,\n`MarkdownCursor`, and `Asn1Cursor`.\n\n",
+   "page": "sig/INI_CURSOR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "focus",
+     "spec": "datatype focus =\n    FocusDoc\n  | FocusSection of Ini.section_key\n  | FocusEntry of {\n      section : Ini.section_key,\n      key : string,\n      occurrence : int,\n      value : string option\n    }",
+     "doc": "What syntactic node a cursor is currently focused on. Pure `eqtype`.\n\n",
+     "page": "sig/INI_CURSOR.md#type-focus"
+    },
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor",
+     "doc": "A pure cursor focused on the document, a section, or an entry in `IniDoc.doc`.\n\n",
+     "page": "sig/INI_CURSOR.md#type-cursor"
+    },
+    {
+     "kind": "val",
+     "name": "fromDoc",
+     "spec": "val fromDoc : IniDoc.doc -> cursor",
+     "doc": "`fromDoc d` focuses on the document root of `d`.\n\n**Example** `IniCursor.currentFocus (IniCursor.fromDoc (IniDoc.parse \"[a]\\nk=1\\n\")) = IniCursor.FocusDoc`\n\n",
+     "page": "sig/INI_CURSOR.md#val-fromdoc"
+    },
+    {
+     "kind": "val",
+     "name": "currentFocus",
+     "spec": "val currentFocus : cursor -> focus",
+     "doc": "`currentFocus c` describes the focused document, section, or entry.\n\n",
+     "page": "sig/INI_CURSOR.md#val-currentfocus"
+    },
+    {
+     "kind": "val",
+     "name": "currentSection",
+     "spec": "val currentSection : cursor -> Ini.section_key option",
+     "doc": "`currentSection c` returns `SOME s` when focused on section `s` or an entry in `s`.\n\n",
+     "page": "sig/INI_CURSOR.md#val-currentsection"
+    },
+    {
+     "kind": "val",
+     "name": "currentKey",
+     "spec": "val currentKey : cursor -> string option",
+     "doc": "`currentKey c` returns `SOME k` when focused on an entry with key `k`.\n\n",
+     "page": "sig/INI_CURSOR.md#val-currentkey"
+    },
+    {
+     "kind": "val",
+     "name": "currentValue",
+     "spec": "val currentValue : cursor -> string option",
+     "doc": "`currentValue c` returns `SOME v` when focused on a valued entry.\n\n",
+     "page": "sig/INI_CURSOR.md#val-currentvalue"
+    },
+    {
+     "kind": "val",
+     "name": "path",
+     "spec": "val path : cursor -> IniPath.path",
+     "doc": "`path c` returns the concrete `IniPath.path` from root to `c`.\n\n",
+     "page": "sig/INI_CURSOR.md#val-path"
+    },
+    {
+     "kind": "val",
+     "name": "parent",
+     "spec": "val parent : cursor -> cursor option",
+     "doc": "`parent c` moves up from entry -\\> section -\\> document, or `NONE` at root.\n\n",
+     "page": "sig/INI_CURSOR.md#val-parent"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : cursor -> cursor",
+     "doc": "`root c` moves back to the document root.\n\n",
+     "page": "sig/INI_CURSOR.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "downSection",
+     "spec": "val downSection : cursor * Ini.section_key -> cursor option",
+     "doc": "`downSection (c, s)` moves from document root to section `s`.\n\n",
+     "page": "sig/INI_CURSOR.md#val-downsection"
+    },
+    {
+     "kind": "val",
+     "name": "downKey",
+     "spec": "val downKey : cursor * string -> cursor option",
+     "doc": "`downKey (c, k)` moves from a section to the first occurrence of key `k`.\n\n",
+     "page": "sig/INI_CURSOR.md#val-downkey"
+    },
+    {
+     "kind": "val",
+     "name": "downKeyAt",
+     "spec": "val downKeyAt : cursor * string * int -> cursor option",
+     "doc": "`downKeyAt (c, k, idx)` moves from a section to occurrence `idx` of key `k`.\n\n",
+     "page": "sig/INI_CURSOR.md#val-downkeyat"
+    },
+    {
+     "kind": "val",
+     "name": "firstChild",
+     "spec": "val firstChild : cursor -> cursor option",
+     "doc": "`firstChild c` moves to the first section (from doc) or first entry (from section).\n\n",
+     "page": "sig/INI_CURSOR.md#val-firstchild"
+    },
+    {
+     "kind": "val",
+     "name": "lastChild",
+     "spec": "val lastChild : cursor -> cursor option",
+     "doc": "`lastChild c` moves to the last section (from doc) or last entry (from section).\n\n",
+     "page": "sig/INI_CURSOR.md#val-lastchild"
+    },
+    {
+     "kind": "val",
+     "name": "nextSibling",
+     "spec": "val nextSibling : cursor -> cursor option",
+     "doc": "`nextSibling c` moves to the immediately following sibling section or entry.\n\n",
+     "page": "sig/INI_CURSOR.md#val-nextsibling"
+    },
+    {
+     "kind": "val",
+     "name": "prevSibling",
+     "spec": "val prevSibling : cursor -> cursor option",
+     "doc": "`prevSibling c` moves to the immediately preceding sibling section or entry.\n\n",
+     "page": "sig/INI_CURSOR.md#val-prevsibling"
+    },
+    {
+     "kind": "val",
+     "name": "children",
+     "spec": "val children : cursor -> cursor list",
+     "doc": "`children c` lists cursors for every direct child of `c` in document order.\n\n",
+     "page": "sig/INI_CURSOR.md#val-children"
+    },
+    {
+     "kind": "val",
+     "name": "replaceValue",
+     "spec": "val replaceValue : string -> cursor -> cursor",
+     "doc": "`replaceValue v c` updates the focused entry's value to `v` in place,\npreserving delimiter, alignment, and inline comment.\n\n",
+     "page": "sig/INI_CURSOR.md#val-replacevalue"
+    },
+    {
+     "kind": "val",
+     "name": "modifyValue",
+     "spec": "val modifyValue : (string -> string) -> cursor -> cursor",
+     "doc": "`modifyValue f c` applies `f` to the focused entry's string value.\n\n",
+     "page": "sig/INI_CURSOR.md#val-modifyvalue"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : cursor -> cursor option",
+     "doc": "`delete c` removes the focused entry or section and focuses on its parent\n(or `NONE` if deleting the document root).\n\n",
+     "page": "sig/INI_CURSOR.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfterEntry",
+     "spec": "val insertAfterEntry : string * string -> cursor -> cursor",
+     "doc": "`insertAfterEntry (k, v) c` inserts `k = v` immediately after the focused entry.\n\n",
+     "page": "sig/INI_CURSOR.md#val-insertafterentry"
+    },
+    {
+     "kind": "val",
+     "name": "insertBeforeEntry",
+     "spec": "val insertBeforeEntry : string * string -> cursor -> cursor",
+     "doc": "`insertBeforeEntry (k, v) c` inserts `k = v` immediately before the focused entry.\n\n",
+     "page": "sig/INI_CURSOR.md#val-insertbeforeentry"
+    },
+    {
+     "kind": "val",
+     "name": "commentOut",
+     "spec": "val commentOut : cursor -> cursor",
+     "doc": "`commentOut c` comments out the focused entry in place.\n\n",
+     "page": "sig/INI_CURSOR.md#val-commentout"
+    },
+    {
+     "kind": "val",
+     "name": "setHeaderComment",
+     "spec": "val setHeaderComment : string option -> cursor -> cursor",
+     "doc": "`setHeaderComment opt c` sets or removes the header comment above `c`.\n\n",
+     "page": "sig/INI_CURSOR.md#val-setheadercomment"
+    },
+    {
+     "kind": "val",
+     "name": "setInlineComment",
+     "spec": "val setInlineComment : string option -> cursor -> cursor",
+     "doc": "`setInlineComment opt c` sets or removes the inline comment on `c`.\n\n",
+     "page": "sig/INI_CURSOR.md#val-setinlinecomment"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : cursor -> IniDoc.doc",
+     "doc": "`toDoc c` zips `c` back to the root and returns the updated lossless `IniDoc.doc`.\n\n",
+     "page": "sig/INI_CURSOR.md#val-todoc"
+    }
+   ]
+  },
+  "INI_DOC": {
+   "doc": "Lossless dual physical/logical span-preserving Concrete Syntax Tree (CST) for\nminimal-diff updates of real-world INI files across all supported dialects.\n\nUntouched sections, entries, comments (file banner, section header, inline,\nfooter, and disabled `# key = val` / `; key = val` lines), blank lines,\nindentation, `=` vs `:` delimiters, column alignment, quote styles,\nmulti-line continuations, split sections, BOMs, character encodings, and\nCRLF/LF line endings re-emit byte-for-byte verbatim:\n`IniDoc.toString (IniDoc.parse s) = s` and\n`IniDoc.toBytes (IniDoc.parseBytes cfg b) = b`.\n\n",
+   "page": "sig/INI_DOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "doc",
+     "spec": "type doc",
+     "doc": "An immutable lossless CST for an INI document.\n\n",
+     "page": "sig/INI_DOC.md#type-doc"
+    },
+    {
+     "kind": "type",
+     "name": "diff_stats",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenItems : int,\n  insertedItems : int,\n  deletedItems : int\n}",
+     "doc": "Diff summary reporting how much of the original source stayed verbatim.\n\n",
+     "page": "sig/INI_DOC.md#type-diff_stats"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> doc",
+     "doc": "`parse s` parses a lossless CST from UTF-8 string `s` under `IniConfig.default`.\n\nSatisfies the exact round-trip identity `toString (parse s) = s` on zero edits.\n\n**Raises** `IniPos.IniError` on lexical, syntax, UTF-8, duplicate, or limit errors.\n\n**Example** `let val s = \"; header\\n[db]\\nhost = localhost  ; local\\n\" in IniDoc.toString (IniDoc.parse s) = s end`\n\n",
+     "page": "sig/INI_DOC.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : IniConfig.config -> string -> doc",
+     "doc": "`parseWith cfg s` parses a lossless CST from `s` under `cfg`.\n\n",
+     "page": "sig/INI_DOC.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : IniConfig.config -> Word8Vector.vector -> doc",
+     "doc": "`parseBytes cfg bytes` parses a lossless CST from encoded `bytes`,\nrecording the detected `Encoding.scheme` and BOM for lossless `toBytes`.\n\n",
+     "page": "sig/INI_DOC.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : IniConfig.config -> string -> doc",
+     "doc": "`parseFile cfg path` reads and parses a lossless CST from `path`.\n\n",
+     "page": "sig/INI_DOC.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "fromDocument",
+     "spec": "val fromDocument : IniConfig.emit_config -> Ini.document -> doc",
+     "doc": "`fromDocument opts d` constructs a fresh `doc` formatted according to `opts`.\n\n",
+     "page": "sig/INI_DOC.md#val-fromdocument"
+    },
+    {
+     "kind": "val",
+     "name": "toDocument",
+     "spec": "val toDocument : doc -> Ini.document",
+     "doc": "`toDocument d` projects `d` into a resolved `Ini.document`.\n\n",
+     "page": "sig/INI_DOC.md#val-todocument"
+    },
+    {
+     "kind": "val",
+     "name": "configOf",
+     "spec": "val configOf : doc -> IniConfig.config",
+     "doc": "`configOf d` returns the active `IniConfig.config` of `d`.\n\n",
+     "page": "sig/INI_DOC.md#val-configof"
+    },
+    {
+     "kind": "val",
+     "name": "encodingOf",
+     "spec": "val encodingOf : doc -> {scheme : Encoding.scheme, hasBom : bool}",
+     "doc": "`encodingOf d` returns the preserved `(scheme, hasBom)` metadata of `d`.\n\n",
+     "page": "sig/INI_DOC.md#val-encodingof"
+    },
+    {
+     "kind": "val",
+     "name": "lineEndingOf",
+     "spec": "val lineEndingOf : doc -> string",
+     "doc": "`lineEndingOf d` returns the detected dominant line ending (`\"\\n\"` or `\"\\r\\n\"`).\n\n",
+     "page": "sig/INI_DOC.md#val-lineendingof"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : doc * IniPath.path -> string option",
+     "doc": "`get (d, p)` returns the resolved string value at `p`, or `NONE`.\n\n",
+     "page": "sig/INI_DOC.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "getAll",
+     "spec": "val getAll : doc * IniPath.path -> string list",
+     "doc": "`getAll (d, p)` returns all values matched by `p` in document order.\n\n",
+     "page": "sig/INI_DOC.md#val-getall"
+    },
+    {
+     "kind": "val",
+     "name": "exists",
+     "spec": "val exists : doc * IniPath.path -> bool",
+     "doc": "`exists (d, p)` is `true` iff `p` resolves to an existing section/key/index in `d`.\n\n",
+     "page": "sig/INI_DOC.md#val-exists"
+    },
+    {
+     "kind": "val",
+     "name": "sections",
+     "spec": "val sections : doc -> Ini.section_key list",
+     "doc": "`sections d` returns logical section keys in first-seen physical order.\n\n",
+     "page": "sig/INI_DOC.md#val-sections"
+    },
+    {
+     "kind": "val",
+     "name": "keys",
+     "spec": "val keys : doc * Ini.section_key -> string list",
+     "doc": "`keys (d, s)` returns key names in section `s` in physical order.\n\n",
+     "page": "sig/INI_DOC.md#val-keys"
+    },
+    {
+     "kind": "val",
+     "name": "set",
+     "spec": "val set : doc * Ini.section_key * string * string -> doc",
+     "doc": "`set (d, s, k, v)` updates key `k` in section `s` to `v` in place.\n\nPreserves key casing, delimiter, alignment spacing, compatible quoting,\nand inline comment, or inserts `k` (and section `s` if absent) matching\nlocal formatting style.\n\n",
+     "page": "sig/INI_DOC.md#val-set"
+    },
+    {
+     "kind": "val",
+     "name": "setRaw",
+     "spec": "val setRaw : doc * Ini.section_key * string * string -> doc",
+     "doc": "`setRaw (d, s, k, rawVal)` updates `(s, k)` with verbatim raw value text\n`rawVal` without re-quoting or re-escaping.\n\n",
+     "page": "sig/INI_DOC.md#val-setraw"
+    },
+    {
+     "kind": "val",
+     "name": "setAt",
+     "spec": "val setAt : doc * IniPath.path * string -> doc",
+     "doc": "`setAt (d, p, v)` updates the key or specific multi-valued occurrence at `p`.\n\n",
+     "page": "sig/INI_DOC.md#val-setat"
+    },
+    {
+     "kind": "val",
+     "name": "modify",
+     "spec": "val modify : doc * Ini.section_key * string * (string -> string) -> doc",
+     "doc": "`modify (d, s, k, f)` replaces the existing value `v` of `(s, k)` with `f v`.\n\n",
+     "page": "sig/INI_DOC.md#val-modify"
+    },
+    {
+     "kind": "val",
+     "name": "setAll",
+     "spec": "val setAll : doc * Ini.section_key * string * string list -> doc",
+     "doc": "`setAll (d, s, k, vs)` sets multi-valued key `(s, k)` to `vs`, updating\nexisting occurrences in place, appending extras, or removing surplus ones.\n\n",
+     "page": "sig/INI_DOC.md#val-setall"
+    },
+    {
+     "kind": "val",
+     "name": "addEntry",
+     "spec": "val addEntry : doc * Ini.section_key * string * string -> doc",
+     "doc": "`addEntry (d, s, k, v)` appends a new `k = v` entry to section `s`\n(ideal for Git multi-values and systemd directives).\n\n",
+     "page": "sig/INI_DOC.md#val-addentry"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : doc * IniPath.path -> doc",
+     "doc": "`delete (d, p)` deletes the targeted entry occurrence, key, or section at `p`.\n\n",
+     "page": "sig/INI_DOC.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "deleteAll",
+     "spec": "val deleteAll : doc * Ini.section_key * string -> doc",
+     "doc": "`deleteAll (d, s, k)` deletes every occurrence of key `k` in section `s`.\n\n",
+     "page": "sig/INI_DOC.md#val-deleteall"
+    },
+    {
+     "kind": "val",
+     "name": "insertBefore",
+     "spec": "val insertBefore : doc * Ini.section_key * string * string * string -> doc",
+     "doc": "`insertBefore (d, s, existingKey, newKey, v)` inserts `newKey = v` directly\nbefore `existingKey` inside section `s`.\n\n",
+     "page": "sig/INI_DOC.md#val-insertbefore"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfter",
+     "spec": "val insertAfter : doc * Ini.section_key * string * string * string -> doc",
+     "doc": "`insertAfter (d, s, existingKey, newKey, v)` inserts `newKey = v` directly\nafter `existingKey` inside section `s`.\n\n",
+     "page": "sig/INI_DOC.md#val-insertafter"
+    },
+    {
+     "kind": "val",
+     "name": "renameKey",
+     "spec": "val renameKey : doc * Ini.section_key * string * string -> doc",
+     "doc": "`renameKey (d, s, oldKey, newKey)` renames `oldKey` to `newKey` in place\nwithout disturbing its delimiter, spacing, value, or comments.\n\n",
+     "page": "sig/INI_DOC.md#val-renamekey"
+    },
+    {
+     "kind": "val",
+     "name": "ensureSection",
+     "spec": "val ensureSection : doc * Ini.section_key -> doc",
+     "doc": "`ensureSection (d, s)` ensures section `s` exists, appending it cleanly at\nEOF if absent.\n\n",
+     "page": "sig/INI_DOC.md#val-ensuresection"
+    },
+    {
+     "kind": "val",
+     "name": "deleteSection",
+     "spec": "val deleteSection : doc * Ini.section_key -> doc",
+     "doc": "`deleteSection (d, s)` deletes all physical blocks of section `s`.\n\n",
+     "page": "sig/INI_DOC.md#val-deletesection"
+    },
+    {
+     "kind": "val",
+     "name": "renameSection",
+     "spec": "val renameSection : doc * Ini.section_key * Ini.section_key -> doc",
+     "doc": "`renameSection (d, oldSec, newSec)` renames section header `oldSec` to\n`newSec` in place while keeping its body and comments verbatim.\n\n",
+     "page": "sig/INI_DOC.md#val-renamesection"
+    },
+    {
+     "kind": "val",
+     "name": "headerComment",
+     "spec": "val headerComment : doc * IniPath.path -> string option",
+     "doc": "`headerComment (d, p)` returns the comment block immediately preceding `p`.\n\n",
+     "page": "sig/INI_DOC.md#val-headercomment"
+    },
+    {
+     "kind": "val",
+     "name": "setHeaderComment",
+     "spec": "val setHeaderComment : doc * IniPath.path * string option -> doc",
+     "doc": "`setHeaderComment (d, p, c)` sets or removes the comment block above `p`.\n\n",
+     "page": "sig/INI_DOC.md#val-setheadercomment"
+    },
+    {
+     "kind": "val",
+     "name": "inlineComment",
+     "spec": "val inlineComment : doc * IniPath.path -> string option",
+     "doc": "`inlineComment (d, p)` returns the trailing inline comment on `p`'s line.\n\n",
+     "page": "sig/INI_DOC.md#val-inlinecomment"
+    },
+    {
+     "kind": "val",
+     "name": "setInlineComment",
+     "spec": "val setInlineComment : doc * IniPath.path * string option -> doc",
+     "doc": "`setInlineComment (d, p, c)` sets or removes the trailing inline comment on `p`.\n\n",
+     "page": "sig/INI_DOC.md#val-setinlinecomment"
+    },
+    {
+     "kind": "val",
+     "name": "footerComment",
+     "spec": "val footerComment : doc -> string option",
+     "doc": "`footerComment d` returns the trailing file-footer comment block of `d`.\n\n",
+     "page": "sig/INI_DOC.md#val-footercomment"
+    },
+    {
+     "kind": "val",
+     "name": "setFooterComment",
+     "spec": "val setFooterComment : doc * string option -> doc",
+     "doc": "`setFooterComment (d, c)` sets or removes the trailing file-footer comment.\n\n",
+     "page": "sig/INI_DOC.md#val-setfootercomment"
+    },
+    {
+     "kind": "val",
+     "name": "commentOutKey",
+     "spec": "val commentOutKey : doc * Ini.section_key * string -> doc",
+     "doc": "`commentOutKey (d, s, k)` comments out active key `k` in section `s` in\nplace using the dialect's comment prefix, preserving value and alignment.\n\n",
+     "page": "sig/INI_DOC.md#val-commentoutkey"
+    },
+    {
+     "kind": "val",
+     "name": "uncommentKey",
+     "spec": "val uncommentKey : doc * Ini.section_key * string * string option -> doc",
+     "doc": "`uncommentKey (d, s, k, newValOpt)` uncomments a disabled entry for `k`\nin section `s` in place, optionally updating its value to `newValOpt`.\n\nLocates a commented-out entry such as `; memory_limit = 128M` and restores\nit in place. Raises `IniPos.IniError` (`Patch`) if neither active nor\ncommented `k` exists.\n\n",
+     "page": "sig/INI_DOC.md#val-uncommentkey"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : doc -> string",
+     "doc": "`toString d` renders `d` as UTF-8 text, copying untouched spans verbatim.\n\n",
+     "page": "sig/INI_DOC.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : doc -> Word8Vector.vector",
+     "doc": "`toBytes d` renders `d` in its preserved `Encoding.scheme` and BOM setting.\n\n",
+     "page": "sig/INI_DOC.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "diffStats",
+     "spec": "val diffStats : doc -> diff_stats",
+     "doc": "`diffStats d` reports preserved-vs-rewritten byte and item counts for `d`.\n\n",
+     "page": "sig/INI_DOC.md#val-diffstats"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> doc -> unit",
+     "doc": "`writeFile path d` atomically writes `toBytes d` to `path` via sibling\ntemp file, `Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "page": "sig/INI_DOC.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "updateFile",
+     "spec": "val updateFile : IniConfig.config -> string -> (doc -> doc) -> diff_stats",
+     "doc": "`updateFile cfg path f` reads `path` via `parseFile cfg`, applies pure\nedit `f`, and atomically writes back only if modified.\n\n",
+     "page": "sig/INI_DOC.md#val-updatefile"
+    }
+   ]
+  },
+  "INI_INTERP": {
+   "doc": "Cycle-safe, depth- and byte-bounded variable interpolation for INI values.\n\nSupports Python `configparser` `BasicInterpolation` (`%(key)s`, `%%` escape)\nand `ExtendedInterpolation` (`${section:key}` / `${key}`, `$$` escape),\nwith optional `[DEFAULT]` fallback and custom variable/environment hooks.\n\n",
+   "page": "sig/INI_INTERP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "lookup",
+     "spec": "type lookup = string option * string -> string option",
+     "doc": "A lookup callback resolving `(sectionOpt, key)` to a raw string value.\n\n`sectionOpt = NONE` refers to the active section; `SOME s` refers to an\nexplicitly named section in `ExtendedInterpolation`.\n\n",
+     "page": "sig/INI_INTERP.md#type-lookup"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  mode : IniConfig.interpolation_mode,\n  maxDepth : int,\n  maxExpandedBytes : int,\n  fallback : lookup option\n}",
+     "doc": "Interpolation options governing syntax mode and resource bounds.\n\n",
+     "page": "sig/INI_INTERP.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "basicOptions",
+     "spec": "val basicOptions : options",
+     "doc": "Default `BasicInterpolation` options (`maxDepth = 10`, `maxExpandedBytes = 1048576`).\n\n",
+     "page": "sig/INI_INTERP.md#val-basicoptions"
+    },
+    {
+     "kind": "val",
+     "name": "extendedOptions",
+     "spec": "val extendedOptions : options",
+     "doc": "Default `ExtendedInterpolation` options (`maxDepth = 10`, `maxExpandedBytes = 1048576`).\n\n",
+     "page": "sig/INI_INTERP.md#val-extendedoptions"
+    },
+    {
+     "kind": "val",
+     "name": "optionsFromConfig",
+     "spec": "val optionsFromConfig : IniConfig.config -> options",
+     "doc": "`optionsFromConfig cfg` derives interpolation options from `cfg`.\n\n",
+     "page": "sig/INI_INTERP.md#val-optionsfromconfig"
+    },
+    {
+     "kind": "val",
+     "name": "expand",
+     "spec": "val expand : options -> lookup -> {section : string, key : string, raw : string} -> string",
+     "doc": "`expand opts lookup {section, key, raw}` expands interpolation expressions\nin `raw` within context `(section, key)`.\n\nTracks active recursion cycles and enforces `maxDepth` and\n`maxExpandedBytes`.\n\n**Raises** `IniPos.IniError` (`InterpolationCycle`, `InterpolationSyntax`,\n`InterpolationMissing`, or `Limit`).\n\n**Example** `IniInterp.expand IniInterp.basicOptions (fn (_, \"dir\") => SOME \"/opt\" | _ => NONE) {section = \"app\", key = \"bin\", raw = \"%(dir)s/rune\"} = \"/opt/rune\"`\n\n",
+     "page": "sig/INI_INTERP.md#val-expand"
+    },
+    {
+     "kind": "val",
+     "name": "escapeBasic",
+     "spec": "val escapeBasic : string -> string",
+     "doc": "`escapeBasic s` doubles every `%` in `s` so it survives `BasicInterpolation` literally.\n\n**Example** `IniInterp.escapeBasic \"100% ok\" = \"100%% ok\"`\n\n",
+     "page": "sig/INI_INTERP.md#val-escapebasic"
+    },
+    {
+     "kind": "val",
+     "name": "escapeExtended",
+     "spec": "val escapeExtended : string -> string",
+     "doc": "`escapeExtended s` doubles every `$` in `s` so it survives `ExtendedInterpolation` literally.\n\n**Example** `IniInterp.escapeExtended \"$HOME/bin\" = \"$$HOME/bin\"`\n\n",
+     "page": "sig/INI_INTERP.md#val-escapeextended"
+    }
+   ]
+  },
+  "INI_PATH": {
+   "doc": "Structured path expressions for addressing root keys, sections, Git\nsubsections, keys, and multi-valued entry occurrences in INI documents,\nwith RFC 6901 JSON Pointer interoperability.\n\n",
+   "page": "sig/INI_PATH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "target",
+     "spec": "datatype target =\n    DocRoot\n  | SectionTarget of Ini.section_key\n  | KeyTarget of Ini.section_key * string\n  | IndexTarget of Ini.section_key * string * int",
+     "doc": "A concrete or indexed target inside an INI document. Pure `eqtype`.\n\n",
+     "page": "sig/INI_PATH.md#type-target"
+    },
+    {
+     "kind": "type",
+     "name": "path",
+     "spec": "type path",
+     "doc": "A compiled INI path. Pure `eqtype`.\n\n",
+     "page": "sig/INI_PATH.md#type-path"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : path",
+     "doc": "The document root path (`\"\"`).\n\n",
+     "page": "sig/INI_PATH.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "section",
+     "spec": "val section : Ini.section_key -> path",
+     "doc": "`section s` targets section `s`.\n\n",
+     "page": "sig/INI_PATH.md#val-section"
+    },
+    {
+     "kind": "val",
+     "name": "key",
+     "spec": "val key : Ini.section_key * string -> path",
+     "doc": "`key (s, k)` targets key `k` in section `s`.\n\n",
+     "page": "sig/INI_PATH.md#val-key"
+    },
+    {
+     "kind": "val",
+     "name": "index",
+     "spec": "val index : Ini.section_key * string * int -> path",
+     "doc": "`index (s, k, i)` targets occurrence `i` (0-based, or negative from end)\nof multi-valued key `k` in section `s`.\n\n",
+     "page": "sig/INI_PATH.md#val-index"
+    },
+    {
+     "kind": "val",
+     "name": "targetOf",
+     "spec": "val targetOf : path -> target",
+     "doc": "`targetOf p` exposes the structured `target` of `p`.\n\n",
+     "page": "sig/INI_PATH.md#val-targetof"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : path * path -> bool",
+     "doc": "`equal (a, b)` tests structural path equality.\n\n",
+     "page": "sig/INI_PATH.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> path",
+     "doc": "`parse s` parses a native INI path string into a compiled `path`.\n\nAccepts `\"\"` (`DocRoot`), `\"[db]\"` / `\"db\"` (section),\n`\"[remote \\\"origin\\\"]\"` (Git subsection), `\".root_key\"` (root key),\n`\"db.host\"` (section key), and `\"remote.\\\"origin\\\".fetch[0]\"` (indexed\nmulti-value).\n\n**Raises** `IniPos.IniError` (`Path`) on malformed path syntax.\n\n**Example** `IniPath.toString (IniPath.parse \"db.host\") = \"db.host\"`\n\n",
+     "page": "sig/INI_PATH.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : path -> string",
+     "doc": "`toString p` renders `p` in canonical INI path syntax.\n\n",
+     "page": "sig/INI_PATH.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "parseJsonPointer",
+     "spec": "val parseJsonPointer : string -> path",
+     "doc": "`parseJsonPointer s` parses an RFC 6901 JSON Pointer (`\"\"`, `\"/db\"`,\n`\"/db/host\"`, `\"/remote.origin/fetch/0\"`, `\"//root_key\"`).\n\n**Raises** `IniPos.IniError` (`Path`) on malformed JSON Pointer.\n\n",
+     "page": "sig/INI_PATH.md#val-parsejsonpointer"
+    },
+    {
+     "kind": "val",
+     "name": "toJsonPointer",
+     "spec": "val toJsonPointer : path -> string",
+     "doc": "`toJsonPointer p` renders `p` as an RFC 6901 JSON Pointer.\n\n",
+     "page": "sig/INI_PATH.md#val-tojsonpointer"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : path * Ini.document -> string option",
+     "doc": "`get (p, d)` evaluates `p` against `d`, returning the targeted string value\n(or `NONE` if `p` points to a section/root or is absent).\n\n",
+     "page": "sig/INI_PATH.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "getAll",
+     "spec": "val getAll : path * Ini.document -> string list",
+     "doc": "`getAll (p, d)` returns all string values matched by `p` in `d`.\n\n",
+     "page": "sig/INI_PATH.md#val-getall"
+    },
+    {
+     "kind": "val",
+     "name": "exists",
+     "spec": "val exists : path * Ini.document -> bool",
+     "doc": "`exists (p, d)` is `true` iff `p` resolves to an existing section, key, or\noccurrence in `d`.\n\n",
+     "page": "sig/INI_PATH.md#val-exists"
+    }
+   ]
+  },
+  "INI_POS": {
+   "doc": "Source positions, spans, and structured diagnostics for INI lexing,\nparsing, encoding conversion, interpolation, path lookup, lossless editing,\nand emission.\n\nByte offsets use Rune's 63-bit `int` so streaming multi-gigabyte INI inputs\nworks without overflow or heap allocation. Line and column numbers are\n1-based, with columns counted in Unicode scalar values.\n\n",
+   "page": "sig/INI_POS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "pos",
+     "spec": "type pos = {byteOffset : int, line : int, column : int}",
+     "doc": "A point in an INI input stream: 0-based byte offset and 1-based line\nand column.\n\n",
+     "page": "sig/INI_POS.md#type-pos"
+    },
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = {source : string option, startPos : pos, endPos : pos}",
+     "doc": "A source range between `startPos` and `endPos`, optionally tagged with\na file or stream name.\n\n",
+     "page": "sig/INI_POS.md#type-span"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_category",
+     "spec": "datatype error_category =\n    Lexical\n  | Syntax\n  | Utf8\n  | Encoding\n  | DuplicateSection\n  | DuplicateKey\n  | MissingSectionHeader\n  | InvalidSectionName\n  | InvalidKeyName\n  | InterpolationCycle\n  | InterpolationSyntax\n  | InterpolationMissing\n  | TypeMismatch\n  | Limit\n  | Path\n  | Patch\n  | Serialization\n  | Io",
+     "doc": "Classification of an INI error.\n\n",
+     "page": "sig/INI_POS.md#type-error_category"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  context : string option\n}",
+     "doc": "A structured INI error carrying category, short machine code, human\nmessage, source span, and optional context note.\n\n",
+     "page": "sig/INI_POS.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "IniError",
+     "spec": "exception IniError of error",
+     "doc": "Raised by INI parsers, interpolators, editors, combinators, and emitters.\n\n",
+     "page": "sig/INI_POS.md#exn-inierror"
+    },
+    {
+     "kind": "val",
+     "name": "start",
+     "spec": "val start : pos",
+     "doc": "The initial position at byte offset 0, line 1, column 1.\n\n**Example** `#line IniPos.start = 1 andalso #column IniPos.start = 1`\n\n",
+     "page": "sig/INI_POS.md#val-start"
+    },
+    {
+     "kind": "val",
+     "name": "emptySpan",
+     "spec": "val emptySpan : span",
+     "doc": "A synthetic empty span at `start` with no source name.\n\n",
+     "page": "sig/INI_POS.md#val-emptyspan"
+    },
+    {
+     "kind": "val",
+     "name": "formatPos",
+     "spec": "val formatPos : pos -> string",
+     "doc": "`formatPos p` formats `p` as `\"line:column\"`.\n\n**Example** `IniPos.formatPos IniPos.start = \"1:1\"`\n\n",
+     "page": "sig/INI_POS.md#val-formatpos"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : error -> string",
+     "doc": "`formatError e` formats `e` as a single human-readable diagnostic line.\n\n**Example** `IniPos.formatError {category = IniPos.Syntax, code = \"E001\", message = \"unclosed section header\", span = {source = SOME \"app.ini\", startPos = IniPos.start, endPos = IniPos.start}, context = NONE} = \"app.ini:1:1: [Syntax/E001] unclosed section header\"`\n\n",
+     "page": "sig/INI_POS.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "formatErrorWithSource",
+     "spec": "val formatErrorWithSource : string * error -> string",
+     "doc": "`formatErrorWithSource (src, e)` formats `e` followed by the offending\nsource line and a caret underline pointing at `span`.\n\n",
+     "page": "sig/INI_POS.md#val-formaterrorwithsource"
+    }
+   ]
+  },
+  "INI_STREAM": {
+   "doc": "Bounded-memory multi-dialect INI streaming event parser, pure 1-byte-chunk-\ninvariant push decoder, and symmetric streaming event writer.\n\nStreams run in O(line) live heap over multi-hundred-megabyte INI files,\ntransparently decoding UTF-8, UTF-16LE/BE, UTF-32, ISO-8859-1, and\nWindows-1252 via `lib/encoding`.\n\n",
+   "page": "sig/INI_STREAM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "array_key",
+     "spec": "datatype array_key =\n    ArrayPush\n  | ArrayAssoc of string",
+     "doc": "Optional PHP-style array key suffix parsed from `key[]` or `key[sub]`.\n\n",
+     "page": "sig/INI_STREAM.md#type-array_key"
+    },
+    {
+     "kind": "datatype",
+     "name": "event",
+     "spec": "datatype event =\n    StartDocument of {encoding : Encoding.scheme, hasBom : bool}\n  | SectionHeader of {\n      name : string,\n      subsection : string option,\n      rawHeader : string\n    }\n  | Entry of {\n      key : string,\n      arrayKey : array_key option,\n      delimiter : char option,\n      value : string option,\n      rawValue : string option\n    }\n  | Comment of {prefix : char, text : string, inline : bool}\n  | BlankLine\n  | EndDocument",
+     "doc": "A streaming INI event (pure `eqtype`).\n\n",
+     "page": "sig/INI_STREAM.md#type-event"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "A stateful pull reader yielding INI events one at a time.\n\n",
+     "page": "sig/INI_STREAM.md#type-reader"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : IniConfig.config -> string -> reader",
+     "doc": "`fromString cfg s` constructs a pull reader over UTF-8 string `s`.\n\n",
+     "page": "sig/INI_STREAM.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromSubstring",
+     "spec": "val fromSubstring : IniConfig.config -> Substring.substring -> reader",
+     "doc": "`fromSubstring cfg ss` constructs a pull reader over substring `ss`.\n\n",
+     "page": "sig/INI_STREAM.md#val-fromsubstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : IniConfig.config -> Word8Vector.vector -> reader",
+     "doc": "`fromBytes cfg bytes` constructs a pull reader over encoded `bytes`.\n\n",
+     "page": "sig/INI_STREAM.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromBinStream",
+     "spec": "val fromBinStream : IniConfig.config -> BinIO.instream -> reader",
+     "doc": "`fromBinStream cfg ins` constructs a pull reader streaming chunks from `ins`.\n\n",
+     "page": "sig/INI_STREAM.md#val-frombinstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromTextStream",
+     "spec": "val fromTextStream : IniConfig.config -> TextIO.instream -> reader",
+     "doc": "`fromTextStream cfg ins` constructs a pull reader streaming chunks from `ins`.\n\n",
+     "page": "sig/INI_STREAM.md#val-fromtextstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromChunks",
+     "spec": "val fromChunks : IniConfig.config -> (unit -> Word8VectorSlice.slice option) -> reader",
+     "doc": "`fromChunks cfg refill` constructs a pull reader pulling raw byte slices\nfrom `refill ()` until `NONE`.\n\n",
+     "page": "sig/INI_STREAM.md#val-fromchunks"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : reader -> (event * IniPos.span) option",
+     "doc": "`next r` returns the next `(event, span)` from `r`, or `NONE` after `EndDocument`.\n\n**Raises** `IniPos.IniError` on lexical, syntax, encoding, or limit errors.\n\n**Example** `let val r = IniStream.fromString IniConfig.default \"[a]\\nk=1\\n\" in List.length (IniStream.toList r) = 4 end`\n\n",
+     "page": "sig/INI_STREAM.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : (event * IniPos.span * 'a -> 'a) -> 'a -> reader -> 'a",
+     "doc": "`fold f init r` folds `f` left-to-right over every `(event, span)` in `r`.\n\n",
+     "page": "sig/INI_STREAM.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "app",
+     "spec": "val app : (event * IniPos.span -> unit) -> reader -> unit",
+     "doc": "`app f r` applies `f` to every `(event, span)` in `r`.\n\n",
+     "page": "sig/INI_STREAM.md#val-app"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : reader -> (event * IniPos.span) list",
+     "doc": "`toList r` drains all remaining events from `r` into a list.\n\n",
+     "page": "sig/INI_STREAM.md#val-tolist"
+    },
+    {
+     "kind": "type",
+     "name": "push_decoder",
+     "spec": "type push_decoder",
+     "doc": "An immutable incremental INI event decoder.\n\n",
+     "page": "sig/INI_STREAM.md#type-push_decoder"
+    },
+    {
+     "kind": "val",
+     "name": "pushDecoder",
+     "spec": "val pushDecoder : IniConfig.config -> push_decoder",
+     "doc": "`pushDecoder cfg` creates a fresh incremental decoder under `cfg`.\n\n",
+     "page": "sig/INI_STREAM.md#val-pushdecoder"
+    },
+    {
+     "kind": "val",
+     "name": "feed",
+     "spec": "val feed : push_decoder * Word8VectorSlice.slice -> (event * IniPos.span) list * push_decoder",
+     "doc": "`feed (dec, slice)` processes `slice`, returning completed events and the\nupdated decoder state.\n\nInvariant: splitting any valid input at 1-byte boundaries yields the exact\nsame event and span sequence as whole-buffer parsing.\n\n**Raises** `IniPos.IniError` on malformed input or limit violations.\n\n",
+     "page": "sig/INI_STREAM.md#val-feed"
+    },
+    {
+     "kind": "val",
+     "name": "finishPush",
+     "spec": "val finishPush : push_decoder -> (event * IniPos.span) list",
+     "doc": "`finishPush dec` flushes any final unterminated line and `EndDocument`.\n\n**Raises** `IniPos.IniError` on truncated quoted strings or encoding errors.\n\n",
+     "page": "sig/INI_STREAM.md#val-finishpush"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "A streaming INI event emitter.\n\n",
+     "page": "sig/INI_STREAM.md#type-writer"
+    },
+    {
+     "kind": "val",
+     "name": "writerToSink",
+     "spec": "val writerToSink : IniConfig.emit_config -> (string -> unit) -> writer",
+     "doc": "`writerToSink opts sink` creates a streaming emitter writing text chunks to `sink`.\n\n",
+     "page": "sig/INI_STREAM.md#val-writertosink"
+    },
+    {
+     "kind": "val",
+     "name": "writerToTextStream",
+     "spec": "val writerToTextStream : IniConfig.emit_config -> TextIO.outstream -> writer",
+     "doc": "`writerToTextStream opts outs` creates a streaming emitter writing to `outs`.\n\n",
+     "page": "sig/INI_STREAM.md#val-writertotextstream"
+    },
+    {
+     "kind": "val",
+     "name": "writerToBinStream",
+     "spec": "val writerToBinStream : IniConfig.emit_config -> BinIO.outstream -> writer",
+     "doc": "`writerToBinStream opts outs` creates a streaming emitter encoding bytes\nunder `#encoding opts` (with optional BOM) to `outs`.\n\n",
+     "page": "sig/INI_STREAM.md#val-writertobinstream"
+    },
+    {
+     "kind": "val",
+     "name": "writeEvent",
+     "spec": "val writeEvent : writer * event -> unit",
+     "doc": "`writeEvent (w, ev)` emits `ev` to `w`.\n\n**Raises** `IniPos.IniError` (`Serialization`) if `ev` violates INI grammar\nfor `#dialect opts`.\n\n",
+     "page": "sig/INI_STREAM.md#val-writeevent"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` validates completion and flushes `w`.\n\n",
+     "page": "sig/INI_STREAM.md#val-finishwriter"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Ini": "INI",
+  "IniBuild": "INI_BUILD",
+  "IniConfig": "INI_CONFIG",
+  "IniCursor": "INI_CURSOR",
+  "IniDoc": "INI_DOC",
+  "IniInterp": "INI_INTERP",
+  "IniPath": "INI_PATH",
+  "IniPos": "INI_POS",
+  "IniStream": "INI_STREAM"
+ }
+}

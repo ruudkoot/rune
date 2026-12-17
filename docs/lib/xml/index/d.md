@@ -10,6 +10,7 @@
 - `defaultPrettyConfig` (val): [XML](../sig/XML.md#val-defaultprettyconfig)
 - `defaultWriteConfig` (val): [XML](../sig/XML.md#val-defaultwriteconfig)
 - `defaultWriteOptions` (val): [XML_STREAM](../sig/XML_STREAM.md#val-defaultwriteoptions)
+- `delete` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-delete)
 - `Deny` (con): [XML_CONFIG](../sig/XML_CONFIG.md#con-deny)
 - `descendants` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-descendants)
 - `descendantsOrSelf` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-descendantsorself)

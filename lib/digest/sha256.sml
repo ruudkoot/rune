@@ -1,14 +1,7 @@
-(* Sha256: SHA-256 of FIPS 180-4, on Word32.
+(* Sha256 and Sha224: SHA-256 and SHA-224 of FIPS 180-4, on Word32. *)
 
-   Implements: DIGEST *)
-structure Sha256 :> DIGEST =
+structure Sha256Core =
 struct
-  val name = "SHA-256"
-  val size = 32
-  val blockSize = 64
-
-  (* the eight words of the hash, the bytes not yet a block, and how many
-     bytes have been read *)
   type context = {h : Word32.word vector, pending : Word8Vector.vector, length : IntInf.int}
 
   val emptyBytes : Word8Vector.vector = Word8Vector.fromList []
@@ -26,13 +19,6 @@ struct
     0wx19a4c116, 0wx1e376c08, 0wx2748774c, 0wx34b0bcb5, 0wx391c0cb3, 0wx4ed8aa4a, 0wx5b9cca4f, 0wx682e6ff3,
     0wx748f82ee, 0wx78a5636f, 0wx84c87814, 0wx8cc70208, 0wx90befffa, 0wxa4506ceb, 0wxbef9a3f7, 0wxc67178f2]
 
-  val empty : context =
-    {h = Vector.fromList [0wx6a09e667, 0wxbb67ae85, 0wx3c6ef372, 0wxa54ff53a,
-                          0wx510e527f, 0wx9b05688c, 0wx1f83d9ab, 0wx5be0cd19],
-     pending = emptyBytes,
-     length = IntInf.fromInt 0}
-
-  (* the sum of words, modulo 2^32 *)
   infix 6 ++
   fun a ++ b = Word32.+ (a, b)
   val andb = Word32.andb
@@ -216,7 +202,6 @@ struct
       collect (8, bits, [])
     end
 
-  (* the padding: 0x80, zeros, and the length in bits as 64 big-endian bits *)
   fun finishWords (c as {length, ...} : context) : Word32.word vector =
     let
       val rem = IntInf.toInt (IntInf.mod (length, i64))
@@ -232,11 +217,11 @@ struct
       h
     end
 
-  fun finishBytes (c : context) : Word8Vector.vector =
+  fun finishBytesN (outLen : int) (c : context) : Word8Vector.vector =
     let
       val h = finishWords c
     in
-      Word8Vector.tabulate (32, fn i =>
+      Word8Vector.tabulate (outLen, fn i =>
         let
           val w = Vector.sub (h, i div 4)
           val sh = Word.fromInt ((3 - (i mod 4)) * 8)
@@ -245,11 +230,11 @@ struct
         end)
     end
 
-  fun finish (c : context) : string =
+  fun finishStrN (outLen : int) (c : context) : string =
     let
       val h = finishWords c
     in
-      CharVector.tabulate (32, fn i =>
+      CharVector.tabulate (outLen, fn i =>
         let
           val w = Vector.sub (h, i div 4)
           val sh = Word.fromInt ((3 - (i mod 4)) * 8)
@@ -257,7 +242,50 @@ struct
           Char.chr (Word32.toInt (andb (Word32.>> (w, sh), 0wxFF)))
         end)
     end
+end
 
+(* Sha256: SHA-256 of FIPS 180-4, on Word32.
+
+   Implements: DIGEST *)
+structure Sha256 :> DIGEST =
+struct
+  val name = "SHA-256"
+  val size = 32
+  val blockSize = 64
+  type context = Sha256Core.context
+  val empty : context =
+    {h = Vector.fromList [0wx6a09e667, 0wxbb67ae85, 0wx3c6ef372, 0wxa54ff53a,
+                          0wx510e527f, 0wx9b05688c, 0wx1f83d9ab, 0wx5be0cd19],
+     pending = Sha256Core.emptyBytes,
+     length = IntInf.fromInt 0}
+  val update = Sha256Core.update
+  val updateBytes = Sha256Core.updateBytes
+  val updateSlice = Sha256Core.updateSlice
+  val finish = Sha256Core.finishStrN 32
+  val finishBytes = Sha256Core.finishBytesN 32
+  fun digest s = finish (update (empty, s))
+  fun digestBytes v = finishBytes (updateBytes (empty, v))
+end
+
+(* Sha224: SHA-224 of FIPS 180-4, on Word32.
+
+   Implements: DIGEST *)
+structure Sha224 :> DIGEST =
+struct
+  val name = "SHA-224"
+  val size = 28
+  val blockSize = 64
+  type context = Sha256Core.context
+  val empty : context =
+    {h = Vector.fromList [0wxc1059ed8, 0wx367cd507, 0wx3070dd17, 0wxf70e5939,
+                          0wxffc00b31, 0wx68581511, 0wx64f98fa7, 0wxbefa4fa4],
+     pending = Sha256Core.emptyBytes,
+     length = IntInf.fromInt 0}
+  val update = Sha256Core.update
+  val updateBytes = Sha256Core.updateBytes
+  val updateSlice = Sha256Core.updateSlice
+  val finish = Sha256Core.finishStrN 28
+  val finishBytes = Sha256Core.finishBytesN 28
   fun digest s = finish (update (empty, s))
   fun digestBytes v = finishBytes (updateBytes (empty, v))
 end

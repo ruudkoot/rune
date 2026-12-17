@@ -60,6 +60,7 @@
 - `rt_equal` (val): [SCM_SUPPORT](../sig/SCM_SUPPORT.md#val-rt_equal)
 - `rt_eqv` (val): [SCM_SUPPORT](../sig/SCM_SUPPORT.md#val-rt_eqv)
 - `rt_err_flag` (val): [SCM_SUPPORT](../sig/SCM_SUPPORT.md#val-rt_err_flag)
+- `rt_err_flag_ref` (val): [SCM_SUPPORT](../sig/SCM_SUPPORT.md#val-rt_err_flag_ref)
 - `rt_err_val` (val): [SCM_SUPPORT](../sig/SCM_SUPPORT.md#val-rt_err_val)
 - `rt_eval_cps` (val): [SCM_SUPPORT](../sig/SCM_SUPPORT.md#val-rt_eval_cps)
 - `rt_exit` (val): [SCM_SUPPORT](../sig/SCM_SUPPORT.md#val-rt_exit)

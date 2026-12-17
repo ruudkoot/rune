@@ -1,0 +1,27 @@
+(* Pure Standard ML ZIP archive library (docs/plans/lib/zip.md):
+   PKWARE APPNOTE.TXT 6.3.10, ZIP64, ISO/IEC 21320-1:2015, Store / Deflate /
+   Deflate64 / BZip2 / LZMA / Zstd, Info-ZIP & NTFS extra fields, Traditional
+   ZipCrypto & WinZip AE-1/AE-2 encryption, constant-memory streaming, surgical
+   lossless updating, and Zip-Slip / overlap-bomb defenses over lib/compress,
+   lib/encoding, and lib/calendar. *)
+requires binary collections unicode encoding digest random calendar compress pretty archive crypto end
+exports (signature ZIP_FORMAT, structure ZipFormat,
+         signature ZIP_CRYPTO, structure ZipCrypto,
+         signature ZIP, structure Zip,
+         signature ZIP_STREAM, structure ZipStream,
+         signature ZIP_EDITOR, structure ZipEditor,
+         signature ZIP_FS, structure ZipFs)
+annotate "demand" in
+  zip_format_sig.sml
+  zip_format.sml
+  zip_crypto_sig.sml
+  zip_crypto.sml
+  zip_sig.sml
+  zip.sml
+  zip_stream_sig.sml
+  zip_stream.sml
+  zip_editor_sig.sml
+  zip_editor.sml
+  zip_fs_sig.sml
+  zip_fs.sml
+end

@@ -1,6 +1,6 @@
 # Index: E
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) **e** [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) **e** [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [r](r.md) [s](s.md) [u](u.md) [w](w.md) [x](x.md)
 
 - `encode_error_mode` (type): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#type-encode_error_mode)
 - `EncodeFatal` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-encodefatal)

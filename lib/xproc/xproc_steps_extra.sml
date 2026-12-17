@@ -502,6 +502,99 @@ struct
       | _ => fail ("XC0155", "p:validate-with-dtd validation failed")
     end
 
+  (* ---- p:validate-with-relax-ng ---- *)
+
+  fun stepValidateRelaxNg (ctx : step_ctx) =
+    let
+      val doc = reqSingleDoc ("p:validate-with-relax-ng", #inputs ctx, "source")
+      val rootN = requireXmlNode ("p:validate-with-relax-ng", doc)
+      val schemaDoc = reqSingleDoc ("p:validate-with-relax-ng", #inputs ctx, "schema")
+      val assertValid = optBool (#options ctx, "assert-valid", true)
+      val dtdAttrVals = optBool (#options ctx, "dtd-attribute-values", false)
+      val dtdIdIdref = optBool (#options ctx, "dtd-id-idref-warnings", false)
+
+      val rngCfg0 =
+        RngConfig.withCheckIdIdref dtdIdIdref
+          (RngConfig.withApplyDefaultValues dtdAttrVals RngConfig.default)
+      val rngCfg1 =
+        case getPropString (#properties schemaDoc, "base-uri") of
+          SOME bu => RngConfig.withBaseUri (SOME bu) rngCfg0
+        | NONE => rngCfg0
+      val rngCfg =
+        case #importResolver (#config ctx) of
+          SOME f =>
+            RngConfig.withSchemaResolver (fn uStr =>
+              (let val u = Uri.parse (Uri.Rfc3987, uStr)
+               in Option.map RngConfig.ResolvedXml (f u) end)
+              handle Uri.InvalidUri _ => NONE) rngCfg1
+        | NONE =>
+            (case #resolver (#config ctx) of
+               SOME r =>
+                 RngConfig.withSchemaResolver (fn uStr =>
+                   (let val u = Uri.parse (Uri.Rfc3987, uStr)
+                    in
+                      case #loadDoc r u of
+                        SOME nd => SOME (RngConfig.ResolvedXml (Xdm.toXmlDocument (ensureDocNode nd)))
+                      | NONE =>
+                          (case #loadText r (u, NONE) of
+                             SOME txt => SOME (RngConfig.ResolvedCompact {source = txt, baseUri = SOME uStr})
+                           | NONE => NONE)
+                    end)
+                   handle Uri.InvalidUri _ => NONE) rngCfg1
+             | NONE => rngCfg1)
+
+      val schema =
+        (case #payload schemaDoc of
+           XmlPayload sn =>
+             let
+               val xdoc =
+                 Xdm.toXmlDocument (ensureDocNode sn)
+                 handle Domain => fail ("XC0152", "RELAX NG schema document has no document element")
+             in
+               RelaxNg.compileXmlDocument rngCfg xdoc
+             end
+         | TextPayload txt => RelaxNg.compileCompactString rngCfg txt
+         | BinaryPayload bv =>
+             let
+               val txt = Byte.bytesToString bv
+               val ct = toLowerAscii (trim (#contentType schemaDoc))
+             in
+               if String.isSubstring "xml" ct then RelaxNg.compileXmlString rngCfg txt
+               else RelaxNg.compileCompactString rngCfg txt
+             end
+         | _ => fail ("XC0152", "p:validate-with-relax-ng requires an XML (.rng) or text (.rnc) schema document"))
+        handle RelaxNg.SchemaError {code, message, span} =>
+          raise XProcError {
+            code = errQName "XC0152",
+            message = "RELAX NG schema error [" ^ code ^ "]: " ^ message,
+            span = span
+          }
+
+      val xdoc =
+        Xdm.toXmlDocument (ensureDocNode rootN)
+        handle Domain => fail ("XC0030", "p:validate-with-relax-ng requires XML document source")
+      val vr = RelaxNg.validateDocument schema xdoc
+      val errs = List.map (fn e => {code = #code e, message = #message e, path = #path e}) (#errors vr)
+      val reportDoc = makeXvrlReport (#valid vr, errs)
+      val outNode =
+        case #augmented vr of
+          SOME augDoc => Xdm.fromDocument augDoc
+        | NONE => rootN
+    in
+      if (not (#valid vr)) andalso assertValid then
+        let
+          val firstMsg =
+            case #errors vr of
+              e :: _ => RelaxNg.formatError e
+            | [] => "RELAX NG validation failed"
+        in
+          fail ("XC0155", "p:validate-with-relax-ng validation failed: " ^ firstMsg)
+        end
+      else
+        [("result", [xmlDocWith (#contentType doc, #properties doc, outNode)]),
+         ("report", [reportDoc])]
+    end
+
   (* ---- p:json-join and p:json-merge ---- *)
 
   fun stepJsonJoin (ctx : step_ctx) =
@@ -1262,6 +1355,7 @@ struct
     | "xquery" => SOME (stepXQuery ctx)
     | "validate-with-xml-schema" => SOME (stepValidateXmlSchema ctx)
     | "validate-with-dtd" => SOME (stepValidateDtd ctx)
+    | "validate-with-relax-ng" => SOME (stepValidateRelaxNg ctx)
     | "json-join" => SOME (stepJsonJoin ctx)
     | "json-merge" => SOME (stepJsonMerge ctx)
     | "cast-content-type" => SOME (stepCastContentType ctx)

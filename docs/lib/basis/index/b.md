@@ -24,7 +24,7 @@
 - `before` (val): [GENERAL](../sig/GENERAL.md#val-before)
 - `BIN` (con): [STRING_CVT](../sig/STRING_CVT.md#con-bin)
 - `Bind` (exn): [GENERAL](../sig/GENERAL.md#exn-bind)
-- `bind` (val): [SOCKET](../sig/SOCKET.md#val-bind)
+- `bind` (val): [NET_SYS](../sig/NET_SYS.md#val-bind), [SOCKET](../sig/SOCKET.md#val-bind)
 - `binInstreamOf` (val): [UNIX](../sig/UNIX.md#val-bininstreamof), [WINDOWS](../sig/WINDOWS.md#val-bininstreamof)
 - `binOutstreamOf` (val): [UNIX](../sig/UNIX.md#val-binoutstreamof), [WINDOWS](../sig/WINDOWS.md#val-binoutstreamof)
 - `BLOCK_BUF` (con): [IO](../sig/IO.md#con-block_buf)
@@ -38,6 +38,9 @@
 - `bytesToString` (val): [BYTE](../sig/BYTE.md#val-bytestostring)
 - `byteToChar` (val): [BYTE](../sig/BYTE.md#val-bytetochar)
 - `I.brkint` (val): [POSIX_TTY](../sig/POSIX_TTY.md#val-i.brkint)
+- `Opt.bindToDevice` (val): [NET_SYS](../sig/NET_SYS.md#val-opt.bindtodevice)
+- `Opt.broadcast` (val): [NET_SYS](../sig/NET_SYS.md#val-opt.broadcast)
+- `Poller.backend` (val): [NET_SYS](../sig/NET_SYS.md#val-poller.backend)
 - `Reg.BINARY` (con): [WINDOWS](../sig/WINDOWS.md#con-reg.binary)
 - `Status.breakpoint` (val): [WINDOWS](../sig/WINDOWS.md#val-status.breakpoint)
 

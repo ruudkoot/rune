@@ -2,12 +2,8 @@
 structure RuneNetHostDB =
 struct
   local
-    val byname = _prim "netdb_host_byname" : string -> string list
-    val byaddr = _prim "netdb_host_byaddr" : string -> string list
+    structure N = RuneNetSys
     val hostname = _prim "netdb_hostname" : unit -> string
-    val inetAddr = _prim "socket_inet_addr" : string * int -> string
-    val inetParts = _prim "socket_inet_parts" : string -> string list
-    val const = _prim "posix_const" : string -> int
   in
     (* An address is the dotted text, which is what the system takes; both
        types are abstract, and `RuneNet` is where they are declared. *)
@@ -113,16 +109,37 @@ struct
       end
     fun fromString s = StringCvt.scanString scan s
 
-    fun entryOf l =
-      case l of
-        name :: address :: others =>
-          SOME ({name = name, aliases = others,
-                 addrType = RuneNet.familyFromInt (case const "AF_INET" of ~1 => 0 | v => v),
-                 addrs = map RuneNet.ofText (String.tokens (fn c => c = #" ") address)} : entry)
-      | _ => NONE
+    (* The entries come from the resolver of the system (getaddrinfo and
+       getnameinfo, by `RuneNetSys`), which keeps no aliases: a name that is
+       not the host's official one is its alias. An entry has each IPv4
+       address once, in the resolver's order. *)
+    val inet = RuneNet.familyFromInt N.inet
+    fun dotted a = String.concatWith "." (List.tabulate (4, fn i => Int.toString (N.byteOf (a, 3 + i))))
+    fun once [] = []
+      | once (x :: rest) = x :: once (List.filter (fn y => y <> x) rest)
 
-    fun getByName name = entryOf (byname name)
-    fun getByAddr (a : in_addr) = entryOf (byaddr (RuneNet.toText a))
+    fun getByName name =
+      let
+        val {canonical, results} = N.resolve {host = name, service = "", family = 1, kind = 1, flags = 16}
+        val official = getOpt (canonical, name)
+        val addrs = once (List.mapPartial (fn {address, ...} =>
+                                              if N.byteOf (address, 0) = 4 then SOME (RuneNet.ofText (dotted address)) else NONE)
+                                           results)
+      in
+        case addrs of
+          [] => NONE
+        | _ => SOME ({name = official, aliases = if official = name then [] else [name], addrType = inet, addrs = addrs} : entry)
+      end
+      handle N.Resolver _ => NONE | RuneError.SysErr _ => NONE
+
+    (* the name the resolver must find, flag 4 of getnameinfo *)
+    fun getByAddr (a : in_addr) =
+      let
+        val quad = String.implode (List.map (fn n => Char.chr (valOf (Int.fromString n)))
+                                            (String.fields (fn c => c = #".") (RuneNet.toText a)))
+        val (host, _) = N.nameInfo (String.str (Char.chr 4) ^ N.be16 0 ^ quad, 4)
+      in SOME ({name = host, aliases = [], addrType = inet, addrs = [a]} : entry) end
+      handle N.Resolver _ => NONE | RuneError.SysErr _ => NONE
     fun getHostName () = hostname ()
   end
 end

@@ -1,0 +1,148 @@
+# signature MIDI_RIFF
+
+[Musical Instrument Digital Interface](../README.md) &rsaquo; Data formats &rsaquo; **MIDI_RIFF**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 7 of 7 entries documented |
+| Tests | not listed |
+| Source | [lib/midi/midi\_riff\_sig.sml](../../../../lib/midi/midi_riff_sig.sml) |
+
+## Synopsis
+
+```sml
+signature MIDI_RIFF
+structure MidiRiff :> MIDI_RIFF
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`MidiRiff`](../str/MidiRiff.md) | Microsoft RIFF-RMID (.rmi) container codec delegated onto lib/riff (docs/plans/lib/midi.md, M4; docs/plans/lib/audio.md, M1). | [lib/midi/midi\_riff.sml](../../../../lib/midi/midi_riff.sml) |
+
+Microsoft RIFF-RMID (`.rmi`) container reader and writer with [`LIST`](../../basis/sig/LIST.md)/`INFO`
+metadata tags, lossless extra chunk preservation, and unified SMF/RMID
+auto-detection.
+
+## Interface
+
+<pre>
+signature MIDI_RIFF =
+sig
+  type <a href="#type-riff_info">riff_info</a> = {
+    <a href="#fld-riff_info.name">name</a> : string option,
+    <a href="#fld-riff_info.artist">artist</a> : string option,
+    <a href="#fld-riff_info.copyright">copyright</a> : string option,
+    <a href="#fld-riff_info.comment">comment</a> : string option,
+    <a href="#fld-riff_info.software">software</a> : string option,
+    <a href="#fld-riff_info.created">created</a> : string option,
+    <a href="#fld-riff_info.genre">genre</a> : string option,
+    <a href="#fld-riff_info.extrainfo">extraInfo</a> : (string * string) list
+  }
+  type <a href="#type-rmid">rmid</a> = {
+    <a href="#fld-rmid.smf">smf</a> : MidiSmf.smf,
+    <a href="#fld-rmid.info">info</a> : riff_info,
+    <a href="#fld-rmid.extrachunks">extraChunks</a> : MidiSmf.raw_chunk list
+  }
+  val <a href="#val-emptyinfo">emptyInfo</a> : riff_info
+  val <a href="#val-isrmid">isRmid</a> : Word8Vector.vector -&gt; bool
+  val <a href="#val-parsermid">parseRmid</a> : MidiSmf.parse_options -&gt; Word8Vector.vector -&gt; rmid
+  val <a href="#val-encodermid">encodeRmid</a> : MidiSmf.write_options -&gt; rmid -&gt; Word8Vector.vector
+  val <a href="#val-parseany">parseAny</a> : MidiSmf.parse_options -&gt; Word8Vector.vector -&gt; MidiSmf.smf
+end
+</pre>
+
+### <a name="type-riff_info"></a>`riff_info`
+
+```sml
+type riff_info = {
+  name : string option,
+  artist : string option,
+  copyright : string option,
+  comment : string option,
+  software : string option,
+  created : string option,
+  genre : string option,
+  extraInfo : (string * string) list
+}
+```
+
+RIFF [`LIST`](../../basis/sig/LIST.md)/`INFO` metadata fields carried by `.rmi` files.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-riff_info.name"></a>`name` | `string option` | INAM |
+| <a name="fld-riff_info.artist"></a>`artist` | `string option` | IART |
+| <a name="fld-riff_info.copyright"></a>`copyright` | `string option` | ICOP |
+| <a name="fld-riff_info.comment"></a>`comment` | `string option` | ICMT |
+| <a name="fld-riff_info.software"></a>`software` | `string option` | ISFT |
+| <a name="fld-riff_info.created"></a>`created` | `string option` | ICRD |
+| <a name="fld-riff_info.genre"></a>`genre` | `string option` | IGNR |
+| <a name="fld-riff_info.extrainfo"></a>`extraInfo` | `(string * string) list` |  |
+
+### <a name="type-rmid"></a>`rmid`
+
+```sml
+type rmid = {
+  smf : MidiSmf.smf,
+  info : riff_info,
+  extraChunks : MidiSmf.raw_chunk list
+}
+```
+
+Complete RIFF-RMID document wrapping an [`MidiSmf.smf`](../sig/MIDI_SMF.md#type-smf) plus `INFO` and extra chunks.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-rmid.smf"></a>`smf` | `MidiSmf.smf` |  |
+| <a name="fld-rmid.info"></a>`info` | `riff_info` |  |
+| <a name="fld-rmid.extrachunks"></a>`extraChunks` | `MidiSmf.raw_chunk list` |  |
+
+### <a name="val-emptyinfo"></a>`emptyInfo`
+
+```sml
+val emptyInfo : riff_info
+```
+
+Empty [`riff_info`](#type-riff_info) record.
+
+### <a name="val-isrmid"></a>`isRmid`
+
+```sml
+val isRmid : Word8Vector.vector -> bool
+```
+
+`isRmid bytes` returns `true` iff `bytes` starts with a `RIFF....RMID` header.
+
+### <a name="val-parsermid"></a>`parseRmid`
+
+```sml
+val parseRmid : MidiSmf.parse_options -> Word8Vector.vector -> rmid
+```
+
+`parseRmid opts bytes` parses a RIFF-RMID container into [`rmid`](#type-rmid).
+
+### <a name="val-encodermid"></a>`encodeRmid`
+
+```sml
+val encodeRmid : MidiSmf.write_options -> rmid -> Word8Vector.vector
+```
+
+`encodeRmid opts doc` serializes `doc` into a compliant [`RIFF`](../../riff/sig/RIFF.md)/`RMID` binary buffer.
+
+### <a name="val-parseany"></a>`parseAny`
+
+```sml
+val parseAny : MidiSmf.parse_options -> Word8Vector.vector -> MidiSmf.smf
+```
+
+`parseAny opts bytes` auto-detects and parses either a raw `.mid` SMF or a `.rmi` RIFF-RMID file into [`MidiSmf.smf`](../sig/MIDI_SMF.md#type-smf).
+
+## See also
+
+[`MIDI_SMF`](../sig/MIDI_SMF.md), [`MIDI_EDIT`](../sig/MIDI_EDIT.md)
+
+---
+
+<sub>Generated by runedoc from lib/midi/midi\_riff\_sig.sml; do not edit.</sub>

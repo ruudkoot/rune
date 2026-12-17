@@ -47,6 +47,40 @@ struct
   fun peel (Core.TForall (a, k, b)) = let val (ks, body) = peel b in ((a, k) :: ks, body) end
     | peel t = ([], t)
 
+  (* RankNTypes (the haskell2010 roadmap's M26): binders that end in a
+     type's, eta-expanded by one parameter where the body is a function,
+     since Core to Mid lowers a type lambda inside a function only before
+     a value's lambda *)
+  fun etaTyped (binders, body as (_, bt) : C.texp) =
+    case (List.rev binders, Core.stripEval bt) of
+      (Core.TyBinder _ :: _, Core.TFun (p, _)) =>
+        let val y = C.fresh "eta"
+        in
+          (binders @ [Core.ValBinder (y, C.lazyTy p)],
+           C.atom (body, fn (f, ft) => C.app ((Core.Atom f, ft), [Core.ValArg (Core.Var y)])))
+        end
+    | _ => (binders, body)
+
+  (* M26: a value of a polytype that a match makes, a field's or a pattern
+     binding's variable: the binders of a lambda that makes it, a type
+     lambda over the polytype's variables with the parameter etaTyped
+     gives; the type of what the match then gives; and its leaf, the value
+     applied to them. Core to Mid lowers a polymorphic value only where it
+     is a type lambda. NONE where the type has no forall at its top. *)
+  fun polyShape (t : Core.ty) =
+    case Core.stripEval t of
+      t' as Core.TForall _ =>
+        let
+          val (ks, inst) = peel t'
+          val eta = case Core.stripEval inst of Core.TFun (p, r) => SOME (C.fresh "eta", C.lazyTy p, r) | _ => NONE
+          val args = List.map (Core.TyArg o Core.TVar o #1) ks @ (case eta of SOME (y, _, _) => [Core.ValArg (Core.Var y)] | NONE => [])
+        in
+          SOME {binders = List.map Core.TyBinder ks @ (case eta of SOME (y, p, _) => [Core.ValBinder (y, p)] | NONE => []),
+                result = case eta of SOME (_, _, r) => r | NONE => inst,
+                leaf = fn (e : C.texp) => C.atom (e, fn (f, ft) => C.app ((Core.Atom f, ft), args))}
+        end
+    | _ => NONE
+
   (* ---- Bindings as the checker groups them ---- *)
 
   datatype binding =
@@ -68,7 +102,9 @@ struct
 
   fun collect ds =
     let
-      fun go ([], acc) = List.rev acc
+      (* a function's clauses kept last first, and put in order at the end *)
+      fun go ([], acc) =
+            List.rev (List.map (fn FunB {name, clauses} => FunB {name = name, clauses = List.rev clauses} | b => b) acc)
         | go (A.D (_, x) :: rest, acc) =
             case x of
               A.DFun (f, r) =>
@@ -76,7 +112,7 @@ struct
                 in
                   case acc of
                     FunB {name, clauses} :: more =>
-                      if V.valueKey name = V.valueKey n then go (rest, FunB {name = name, clauses = clauses @ [(f, r)]} :: more)
+                      if V.valueKey name = V.valueKey n then go (rest, FunB {name = name, clauses = (f, r) :: clauses} :: more)
                       else go (rest, FunB {name = n, clauses = [(f, r)]} :: acc)
                   | _ => go (rest, FunB {name = n, clauses = [(f, r)]} :: acc)
                 end
@@ -88,8 +124,15 @@ struct
 
   fun bindingNames b = case b of FunB {name, ...} => [name] | PatB {vars, ...} => vars
 
+  (* the variable of a simple pattern binding: `x = e`, and a strict one,
+     `!x = e` (BangPatterns), forced by its group (localBindings) *)
   fun simpleVar (A.P (_, A.PVar v)) = SOME v
+    | simpleVar (A.P (_, A.PBang (A.P (_, A.PVar v)))) = SOME v
     | simpleVar _ = NONE
+
+  (* a strict binding, `!p = e`, its `!` maybe in parentheses (GHC's
+     isBangedLPat) *)
+  fun banged (A.P (_, x)) = case x of A.PBang _ => true | A.PParen p => banged p | _ => false
 
   (* the variable a right-hand side is, `= y` with no guard and no `where` *)
   fun plainVariable (A.Rhs (_, A.Plain (e, NONE))) =
@@ -110,10 +153,10 @@ struct
           A.EVar v => n v
         | A.EApp (f, a) => (e f; e a)
         | A.ESeq items => List.app (fn A.EA x => e x | A.EO (A.VarOp v) => n v | _ => ()) items
-        | A.ELam (_, b) => e b
+        | A.ELam (ps, b) => (List.app pt ps; e b)
         | A.ELet (ds, b) => (List.app d ds; e b)
         | A.EIf (a, b, c) => (e a; e b; e c)
-        | A.ECase (x, alts) => (e x; List.app (fn A.Alt (_, _, r) => rh r) alts)
+        | A.ECase (x, alts) => (e x; List.app (fn A.Alt (_, q, r) => (pt q; rh r)) alts)
         | A.EDo ss => List.app st ss
         | A.ETuple es => List.app e es
         | A.EParen x => e x
@@ -125,15 +168,36 @@ struct
         | A.ERecCon (_, fs) => List.app (fn (_, x) => e x) fs
         | A.ERecUpd (x, fs) => (e x; List.app (fn (_, y) => e y) fs)
         | A.ESig (x, _, _) => e x
+        | A.ETyApp (x, _) => e x
         | _ => ()
-      and st (A.S (_, s)) = case s of A.SBind (_, x) => e x | A.SLet ds => List.app d ds | A.SExp x => e x
+      and st (A.S (_, s)) = case s of A.SBind (q, x) => (pt q; e x) | A.SLet ds => List.app d ds | A.SExp x => e x
       and rh (A.Rhs (_, x)) =
         case x of
           A.Plain (x, w) => (e x; Option.app (List.app d) w)
-        | A.Guarded (gs, w) => (List.app (fn A.Guard (_, g, x) => (e g; e x)) gs; Option.app (List.app d) w)
-      and d (A.D (_, x)) = case x of A.DFun (_, r) => rh r | A.DPat (_, r) => rh r | _ => ()
+        | A.Guarded (gs, w) => (List.app (fn A.Guard (_, qs, x) => (List.app st qs; e x)) gs; Option.app (List.app d) w)
+      and d (A.D (_, x)) =
+        case x of A.DFun (f, r) => (List.app pt (funArgs f); rh r) | A.DPat (q, r) => (pt q; rh r) | _ => ()
+      (* a pattern's views' expressions (ViewPatterns) *)
+      and pt (A.P (_, x)) =
+        case x of
+          A.PView (v, q) => (e v; pt q)
+        | A.PCon (_, ps) => List.app pt ps
+        | A.PRec (_, fs) => List.app (fn (_, q) => pt q) fs
+        | A.PTuple ps => List.app pt ps
+        | A.PList ps => List.app pt ps
+        | A.PParen q => pt q
+        | A.PAs (_, q) => pt q
+        | A.PLazy q => pt q
+        | A.PBang q => pt q
+        | A.PSig (q, _) => pt q
+        | A.PSeq items => List.app (fn A.PA q => pt q | _ => ()) items
+        | A.PJux ps => List.app pt ps
+        | A.POr ps => List.app pt ps
+        | _ => ()
     in
-      (case b of FunB {clauses, ...} => List.app (fn (_, r) => rh r) clauses | PatB {rhs = r, ...} => rh r);
+      (case b of
+         FunB {clauses, ...} => List.app (fn (f, r) => (List.app pt (funArgs f); rh r)) clauses
+       | PatB {pat = q, rhs = r, ...} => (pt q; rh r));
       !out
     end
 
@@ -254,17 +318,97 @@ struct
     | A.PTuple ps => Core.apply (Core.TCon (T.tupleCon (length ps)), List.map (patType env) ps)
     | A.PList (p :: _) => listTy (patType env p)
     | A.PLit (A.Lit (_, A.LChar _)) => Core.TCon "Char"
-    | A.PLit (A.Lit (_, A.LString _)) => listTy (Core.TCon "Char")
+    | A.PLit (A.Lit ({span = ls, ...}, A.LString _)) =>
+        (case V.overloadedString ("patlit", ls) of SOME (t, _) => V.ty env t | NONE => listTy (Core.TCon "Char"))
     | A.PLit (A.Lit ({span = ls, ...}, _)) => V.ty env (#1 (V.overloadedOf ("patlit", ls)))
     | A.PNegLit _ => V.ty env (#1 (V.overloadedOf ("patlit", span)))
     | A.PLazy p => patType env p
+    | A.PBang p => patType env p
     | A.PParen p => patType env p
+    | A.PView _ => V.ty env (#1 (V.overloadedOf ("view", span)))
+    | A.POr (p :: _) => patType env p
+    | A.PSig (p, _) => patType env p
     | A.PSeq [A.PA _, A.PO (A.ConOp c), A.PA _] => conType (env, c)
     | _ => raise Untyped ("a pattern at " ^ #file span ^ ":" ^ Int.toString (#start span))
 
+  (* a primitive as a function of Core: its type lambda and parameters,
+     applied *)
+  fun primFunction (name, ty) =
+    let
+      val (ks, body) = peel ty
+      fun params (Core.TFun (p, r)) = let val (ps, res) = params r in (p :: ps, res) end
+        | params t = ([], t)
+      val (ps, res) = params body
+      val xs = List.map (fn _ => C.fresh "x") ps
+      val call = (Core.Prim (name, List.map (Core.TVar o #1) ks, List.map Core.Var xs), res)
+    in
+      if null ks andalso null ps then call
+      else C.lam (List.map Core.TyBinder ks @ ListPair.map Core.ValBinder (xs, ps), call)
+    end
+
+  (* con_tag and tag_con, PreludeRuntime's primitives of a data type's tags
+     (D42): where they are used, the primitive itself, so that Core has it
+     at the type of the use, whose table Core to Mid makes *)
+  fun tagPrimitive key =
+    let val n = V.nameOf key
+    in
+      if (n = "con_tag" orelse n = "tag_con") andalso key = V.libraryEntity ("v", "PreludeRuntime", n) then
+        Option.map (fn {ty, ...} => V.toHaskell (primFunction (n, ty), #2 (V.global key))) (CorePrim.find n)
+      else NONE
+    end
+
+  (* M25: the variables an existential constructor's scheme `s` binds
+     beyond its type's `nparams` parameters, in Core's order
+     (Core.existentials): as they first occur in its context and then its
+     fields, one that neither has left out *)
+  fun hiddenInCore (s : T.scheme, nparams) =
+    let
+      (* a polytype's context and body too (M26), as Core.freeTyVars has them *)
+      fun leaves t =
+        case T.repr t of
+          T.TAp (a, b) => leaves a @ leaves b
+        | T.TForall (_, ps, b) => List.concat (List.map leaves (List.concat (List.map #tys ps))) @ leaves b
+        | t' => [t']
+      fun fields t =
+        case T.spine t of
+          (T.TCon c, [a, b]) => if c = T.arrowCon then a :: fields b else []
+        | _ => []
+    in
+      List.foldl (fn (t, acc) =>
+                    case t of
+                      T.TGen i => if i < nparams orelse List.exists (fn j => j = i) acc then acc else acc @ [i]
+                    | _ => acc)
+        [] (List.concat (List.map leaves (List.concat (List.map #tys (#ctx s)) @ fields (#ty s))))
+    end
+
+  (* M25: the types `tys` the checker gives the constructor of the key
+     `key` (Core's `cname`) at a use, in Core's order: an existential
+     constructor's hidden types the checker has in its `forall`'s order *)
+  fun coreTys (key, cname, tys) =
+    case (V.valueScheme key, C.conInfo cname) of
+      (SOME s, SOME {params, ...}) =>
+        if #vars s > length params then
+          List.take (tys, length params) @ List.map (fn i => List.nth (tys, i)) (hiddenInCore (s, length params))
+        else tys
+    | _ => tys
+
   (* ---- Expressions ---- *)
 
-  fun exp (env, want) (e as A.E ({span, ...}, x)) : C.texp =
+  (* an expression the checker checked against a polytype (RankNTypes,
+     the haskell2010 roadmap's M26), "gen" at it: System F's type lambda
+     over the polytype's variables and its context's dictionaries *)
+  fun exp (env, want) (e as A.E ({span, ...}, _)) : C.texp =
+    let
+      fun inner (env, want) =
+        if null (V.records ("inst", span)) then exp0 (env, want) e else instantiated (env, e, exp0 (env, NONE) e)
+      (* nested, outermost first, as the checker recorded them *)
+      fun gens (env, want, r :: rest) = #2 (withSchemeBy (true, env, SOME r, fn (env', mono) => gens (env', SOME mono, rest)))
+        | gens (env, want, []) = inner (env, want)
+    in
+      gens (env, want, List.filter (fn E.Binding _ => true | _ => false) (V.records ("gen", span)))
+    end
+
+  and exp0 (env, want) (e as A.E ({span, ...}, x)) : C.texp =
     case x of
       A.EVar n => variable (env, n)
     | A.ECon n => constructor (env, n)
@@ -288,7 +432,7 @@ struct
          | NONE => lambda (env, List.map (patType env) ps, NONE, ps, b))
     | A.ELet (ds, b) => localBindings (env, ds, fn env' => exp (env', want) b)
     | A.EIf (c, t, f) => C.ifBool (exp (env, SOME boolTy) c, exp (env, want) t, exp (env, want) f)
-    | A.ECase (s, alts) => caseOf (env, want, s, alts)
+    | A.ECase (s, alts) => caseOf (env, want, span, s, alts)
     | A.EDo ss => doBlock (env, want, span, ss)
     | A.ETuple es =>
         let
@@ -301,6 +445,8 @@ struct
           C.con (T.tupleCon (length es), List.map (C.lazyTy o #2) xs, xs)
         end
     | A.EParen a => exp (env, want) a
+    (* `e @t`: the types are the variable's record's (TypeApplications) *)
+    | A.ETyApp (a, _) => exp (env, want) a
     | A.EList es =>
         let
           val elemWant = case want of SOME t => (SOME (elemOf t) handle Untyped _ => NONE) | NONE => NONE
@@ -348,7 +494,7 @@ struct
               in C.lam ([Core.ValBinder (y, yt)], C.appAtoms ((Core.Atom fa, ft), [C.var (y, yt), (Core.Atom va, vt)])) end)
           end)
     | A.ERecCon (c, fs) => recordCon (env, c, fs)
-    | A.ERecUpd (a, fs) => recordUpdate (env, a, fs)
+    | A.ERecUpd (a, fs) => recordUpdate (env, span, a, fs)
     | A.ESig (a, _, _) =>
         let
           val {tys, dicts} = V.useOf span
@@ -364,6 +510,7 @@ struct
               end
           | _ => bug "an expression's signature with no record"
         end
+    | _ => bug "an extension's form, which the renamer rewrites (HsRename)"
 
   and variable (env, n as A.Name ({span, ...}, {qual, name})) =
     let val {tys, dicts} = V.useOf span
@@ -376,7 +523,10 @@ struct
         let val key = V.valueKey n
         in
           if M.member (!leafKeys, key) then leaf (env, key, tys)
-          else V.instantiate env (V.global key, tys, dicts)
+          else
+            case tagPrimitive key of
+              SOME f => V.instantiate env (f, tys, dicts)
+            | NONE => V.instantiate env (V.global key, tys, dicts)
         end
     end
 
@@ -398,12 +548,16 @@ struct
     let
       val key = V.valueKey n
       val {tys, ...} = V.useOf (nameSpan n)
-      val ctys = List.map (V.ty env) tys
       val cname = V.conName key
+      val ctys = List.map (V.ty env) (coreTys (key, cname, tys))
     in
       case C.conInfo cname of
         SOME {fields = [], ...} => C.con (cname, ctys, [])
-      | SOME _ => C.app (V.global key, List.map Core.TyArg ctys)
+      | SOME _ =>
+          if null (C.existentialsOf cname) then C.app (V.global key, List.map Core.TyArg ctys)
+          else
+            (* M25: an existential constructor's context's dictionaries *)
+            C.appAtoms (C.app (V.global key, List.map Core.TyArg ctys), List.map (V.dict env) (#dicts (V.useOf (nameSpan n))))
       | NONE => bug ("the constructor " ^ cname ^ " is not declared")
     end
 
@@ -412,12 +566,38 @@ struct
       A.VarOp n => variable (env, n)
     | A.ConOp n => constructor (env, n)
 
+  (* `negate e` at `t`, of which `num` is the Num dictionary: a negative
+     literal of the value zero's (HsDsEnv.negativeZero) *)
+  and negated (env, t, num, e) =
+    C.appAtoms (V.method env (V.prelude ("v", "negate"), [V.ty env t], [V.dict env num]), [e])
+
   and literal (env, A.Lit ({span, ...}, l)) =
     case l of
-      A.LInt (i, _) => let val (t, ds) = V.overloadedOf ("lit", span) in V.integerLit env (i, t, #2 (hd ds)) end
-    | A.LFloat text => let val (t, ds) = V.overloadedOf ("lit", span) in V.rationalLit env (text, t, #2 (hd ds)) end
+      A.LInt (i, _) =>
+        let
+          val (t, ds) = V.overloadedOf ("lit", span)
+          val num = #2 (hd ds)
+        in
+          case V.negativeZero l of
+            SOME _ => negated (env, t, num, V.integerLit env (i, t, num))
+          | NONE => V.integerLit env (i, t, num)
+        end
+    | A.LFloat text =>
+        let
+          val (t, ds) = V.overloadedOf ("lit", span)
+          val frac = #2 (hd ds)
+        in
+          case V.negativeZero l of
+            SOME (A.LFloat unsigned) =>
+              negated (env, t, V.superDict env (frac, V.prelude ("t", "Fractional"), V.prelude ("t", "Num")),
+                       V.rationalLit env (unsigned, t, frac))
+          | _ => V.rationalLit env (text, t, frac)
+        end
     | A.LChar (c, _) => (Core.Atom (Core.Lit (Core.LChar c)), Core.TEval (Core.TCon "Char"))
-    | A.LString (cs, _) => V.stringLit cs
+    | A.LString (cs, _) =>
+        (case V.overloadedString ("lit", span) of
+           SOME (t, [(_, d)]) => V.fromStringLit env (cs, t, d)
+         | _ => V.stringLit cs)
 
   (* a function applied: its parameters' types are wanted of its arguments *)
   and applyTo (env, f, args) =
@@ -426,9 +606,17 @@ struct
 
   and application (env, want, e) =
     let
-      fun spine (A.E (_, A.EApp (f, a)), args) = spine (f, a :: args)
-        | spine (A.E (_, A.EParen f), args) = spine (f, args)
-        | spine (f, args) = (f, args)
+      (* a part whose type the checker instantiated, a polytype that an
+         application of a function of higher rank gave (M26), heads what
+         is applied to it *)
+      fun spine (f as A.E ({span, ...}, x), args) =
+        if not (null args) andalso not (null (V.records ("inst", span))) then (f, args)
+        else
+          case x of
+            A.EApp (g, a) => spine (g, a :: args)
+          | A.EParen g => spine (g, args)
+          | A.ETyApp (g, _) => spine (g, args)
+          | _ => (f, args)
       val (head, args) = spine (e, [])
     in
       case head of
@@ -446,6 +634,12 @@ struct
       | _ => applyTo (env, exp (env, NONE) head, args)
     end
 
+  (* an expression's polytype instantiated where the checker recorded it,
+     a `forall` at a time (M26) *)
+  and instantiated (env, e, f) =
+    List.foldl (fn (E.Use {tys, dicts}, f) => V.instantiate env (f, tys, dicts) | (_, f) => f) f
+      (V.records ("inst", A.spanOfExp e))
+
   (* a constructor applied: saturated and with no strict field, the
      constructor itself; a newtype's, a cast; otherwise its function *)
   and conApp (env, c, args) =
@@ -453,7 +647,7 @@ struct
       val key = V.valueKey c
       val cname = V.conName key
       val {tys, ...} = V.useOf (nameSpan c)
-      val ctys = List.map (V.ty env) tys
+      val ctys = List.map (V.ty env) (coreTys (key, cname, tys))
     in
       case C.conInfo cname of
         SOME {fields, tycon, ...} =>
@@ -481,29 +675,127 @@ struct
       C.lam (ListPair.map Core.ValBinder (names, ptys), m)
     end
 
-  and caseOf (env, want, s, alts) =
-    let
-      val scrut =
-        exp (env, NONE) s
-        handle Untyped _ =>
-          (case List.mapPartial (fn A.Alt (_, p, _) => (SOME (patType env p) handle Untyped _ => NONE)) alts of
-             t :: _ => exp (env, SOME t) s
-           | [] => raise Untyped ("a case's scrutinee at " ^ #file (A.spanOfExp s) ^ ":" ^ Int.toString (#start (A.spanOfExp s))))
-    in
-      C.atom (scrut, fn (a, t) =>
-        Mt.clauses (env, [(a, C.lazyTy t)], List.map (fn A.Alt (_, p, r) => ([p], fn (env', fl) => rhs (env', want, r, fl))) alts,
-                    fn t => C.fail ("exn_pattern", "no match in a case", t)))
-    end
+  (* A `case` of no alternatives (EmptyCase): its scrutinee forced, through
+     every newtype at its head, then a match that fails, at the type the
+     checker gave the `case` where nothing wants one *)
+  and caseOf (env, want, span, s, []) =
+      let
+        val t =
+          case (want, V.records ("case", span)) of
+            (SOME t, _) => t
+          | (NONE, E.Mono ty :: _) => V.ty env ty
+          | (NONE, _) => bug "a case of no alternatives and no type"
+      in
+        C.forceRep (exp (env, NONE) s, fn () => C.fail ("exn_pattern", "no match in a case", t))
+      end
+    | caseOf (env, want, _, s, alts) =
+      let
+        val scrut =
+          exp (env, NONE) s
+          handle Untyped _ =>
+            (case List.mapPartial (fn A.Alt (_, p, _) => (SOME (patType env p) handle Untyped _ => NONE)) alts of
+               t :: _ => exp (env, SOME t) s
+             | [] => raise Untyped ("a case's scrutinee at " ^ #file (A.spanOfExp s) ^ ":" ^ Int.toString (#start (A.spanOfExp s))))
+      in
+        C.atom (scrut, fn (a, t) =>
+          Mt.guarded (env, [(a, C.lazyTy t)],
+                      List.map (fn A.Alt (_, p, r) => (([p], fn (env', fl) => rhs (env', want, r, fl)), arms (want, [p], r))) alts,
+                      fn t => C.fail ("exn_pattern", "no match in a case", t)))
+      end
 
   and rhs (env, want, A.Rhs (_, x), fl) =
     case x of
       A.Plain (e, w) => withWhere (env, w, fn env' => exp (env', want) e)
     | A.Guarded (gs, w) => withWhere (env, w, fn env' => guards (env', want, gs, fl))
 
+  (* The arms of a clause's guards, as Sestoft's tree takes them at -O2
+     (the haskell2010 roadmap's D14, C; `HsMatch.guarded`): a guard whose
+     first qualifiers are `p <- v`, `v` a variable of the clause's
+     patterns `ps` or of such a `p` before it and `p` a pattern the tree
+     takes apart, an arm of those tests and the rest of the guard; the
+     guards between such guards an arm of no test, as `rhs` makes them.
+     NONE where no guard is such a guard, or where the clause has a
+     `where`: its bindings are made once for all its guards, and an arm
+     would make them again, each arm its own, so that what one guard
+     forced the next would make again *)
+  and arms (want, ps, A.Rhs (_, x)) =
+    case x of
+      A.Guarded (gs, w) =>
+        if isSome w then NONE
+        else
+          let
+            fun varOf (A.E (_, A.EVar n)) = SOME n
+              | varOf (A.E (_, A.EParen e)) = varOf e
+              | varOf _ = NONE
+            (* a guard's tests and its other qualifiers, `known` the variables
+               a test may take *)
+            fun tests (known, qs) =
+              case qs of
+                A.S (_, A.SBind (p, x)) :: rest =>
+                  (case varOf x of
+                     SOME v =>
+                       if List.exists (fn k => k = nameText v) known andalso Mt.takes p then
+                         let val (ts, qs') = tests (List.map nameText (Mt.variables p) @ known, rest)
+                         in ((v, p) :: ts, qs') end
+                       else ([], qs)
+                   | NONE => ([], qs))
+              | _ => ([], qs)
+            val known = List.map nameText (List.concat (List.map Mt.variables ps))
+            fun arm (ts, gs) = (ts, fn (env', fl) => withWhere (env', w, fn env'' => guards (env'', want, gs, fl)))
+            fun plain [] = []
+              | plain run = [arm ([], List.rev run)]
+            fun go (run, gs) =
+              case gs of
+                [] => plain run
+              | (g as A.Guard (ann, qs, e)) :: more =>
+                  case tests (known, qs) of
+                    ([], _) => go (g :: run, more)
+                  | (ts, qs') => plain run @ arm (ts, [A.Guard (ann, qs', e)]) :: go ([], more)
+            val result = go ([], gs)
+          in
+            if List.exists (fn (ts, _) => not (null ts)) result then SOME result else NONE
+          end
+    | _ => NONE
+
+  (* A guarded right-hand side, its guards in order, the last falling to
+     `fl`, what the clause falls to (an atom where a match made it). A
+     guard of one boolean, Haskell 98's only guard, is an `if`, as before.
+     Haskell 2010's guard of qualifiers (3.13) is 3.17.3's rules (s) to (v)
+     after Erwig and Peyton Jones: its qualifiers left to right, each that
+     can fail falling to what the guard falls to, which is bound once, a
+     lazy `let` (rule (c)'s `y`), so that none is copied: the guards after
+     it, or the clause's own failure *)
   and guards (env, want, gs, fl) =
     case gs of
       [] => fl
-    | A.Guard (_, g, e) :: rest => C.ifBool (exp (env, SOME boolTy) g, exp (env, want) e, guards (env, want, rest, fl))
+    | A.Guard (_, [A.S (_, A.SExp g)], e) :: rest =>
+        C.ifBool (exp (env, SOME boolTy) g, exp (env, want) e, guards (env, want, rest, fl))
+    | A.Guard (_, qs, e) :: rest =>
+        let val body = fn env' => exp (env', want) e
+        in
+          case (rest, fl) of
+            ([], (Core.Atom _, _)) => quals (env, qs, body, fl)
+          | _ =>
+              let
+                val f = C.fresh "fail"
+                val (b, t) = quals (env, qs, body, (Core.Atom (Core.Var f), C.unitTy))
+              in
+                if C.mentions (f, b) then C.let_ (f, t, guards (env, want, rest, fl), (b, t)) else (b, t)
+              end
+        end
+
+  (* a guard's qualifiers, each in the scope of those before it, then `k`;
+     `fl` where one fails: a boolean false, a pattern that does not match
+     its value (matched in the Report's way, whatever the order of a
+     function's clauses), and `let` never *)
+  and quals (env, qs, k, fl) =
+    case qs of
+      [] => k env
+    | A.S (_, A.SExp g) :: rest => C.ifBool (exp (env, SOME boolTy) g, quals (env, rest, k, fl), fl)
+    | A.S (_, A.SLet ds) :: rest => localBindings (env, ds, fn env' => quals (env', rest, k, fl))
+    | A.S (_, A.SBind (p, x)) :: rest =>
+        let val xe = exp (env, NONE) x handle Untyped _ => exp (env, SOME (patType env p)) x
+        in C.atom (xe, fn (a, t) => Mt.pattern (env, (a, C.lazyTy t), p, fn env' => quals (env', rest, k, fl), fl)) end
 
   and withWhere (env, NONE, k) = k env
     | withWhere (env, SOME ds, k) = localBindings (env, ds, k)
@@ -592,7 +884,7 @@ struct
       val key = V.valueKey c
       val cname = V.conName key
       val {tys, ...} = V.useOf (nameSpan c)
-      val ctys = List.map (V.ty env) tys
+      val ctys = List.map (V.ty env) (coreTys (key, cname, tys))
       val fts = C.fieldsAt (cname, ctys)
       val fieldKeys = V.fieldsOf key
       val values =
@@ -611,11 +903,20 @@ struct
           else C.con (cname, ctys, values)
     end
 
-  (* 3.15.3: e {bs} *)
-  and recordUpdate (env, a, fs) =
+  (* 3.15.3: e {bs}, of the type the checker gave it, so that a parameter no
+     updated field has is the checker's, kept or changed (the haskell2010
+     roadmap's D46); where it gave none, of the fields' new values *)
+  and recordUpdate (env, span, a, fs) =
     let
       val x = exp (env, NONE) a
       val (tycon, tin) = case C.dataArgs (#2 x) of SOME r => r | NONE => bug "an update of no record"
+      val given =
+        case V.records ("update", span) of
+          E.Mono ty :: _ =>
+            (case C.dataArgs (V.ty env ty) of
+               SOME (c, ts) => if c = tycon then SOME ts else NONE
+             | NONE => NONE)
+        | _ => NONE
     in
       case (C.unfold (#2 x), fs) of
         (* a newtype's field updated: the new value cast, since matching the
@@ -628,17 +929,20 @@ struct
             val names = List.map #1 params
             val inField = Core.freeTyVars (hd fields)
             val tout =
-              case V.matchType (hd fields, names, C.lazyTy (#2 v)) of
-                SOME ts => ListPair.map (fn ((n, u), w) => if List.exists (fn m => m = n) inField then u else w)
-                                        (ListPair.zip (names, ts), tin)
-              | NONE => tin
+              case given of
+                SOME ts => ts
+              | NONE =>
+                  case V.matchType (hd fields, names, C.lazyTy (#2 v)) of
+                    SOME ts => ListPair.map (fn ((n, u), w) => if List.exists (fn m => m = n) inField then u else w)
+                                            (ListPair.zip (names, ts), tin)
+                  | NONE => tin
           in
             C.cast (v, Core.apply (Core.TCon tycon, tout))
           end
-      | _ => recordUpdateData (env, x, tycon, tin, fs)
+      | _ => recordUpdateData (env, x, tycon, tin, given, fs)
     end
 
-  and recordUpdateData (env, x, tycon, tin, fs) =
+  and recordUpdateData (env, x, tycon, tin, given, fs) =
     let
       val updated = List.map (fn (f, _) => V.valueKey f) fs
       val values = List.map (fn (_, e) => exp (env, NONE) e) fs
@@ -674,7 +978,9 @@ struct
                  | NONE => NONE)
           NONE (ListPair.zip (updated, values))
       val tout =
-        ListPair.map (fn (p, t) => if List.exists (fn q => q = p) kept then t else getOpt (fromUpdates p, t)) (pnames, tin)
+        case given of
+          SOME ts => ts
+        | NONE => ListPair.map (fn (p, t) => if List.exists (fn q => q = p) kept then t else getOpt (fromUpdates p, t)) (pnames, tin)
       val resultTy = Core.apply (Core.TCon tycon, tout)
     in
       C.atom (x, fn (xa, xt) =>
@@ -697,7 +1003,11 @@ struct
 
   (* a binding's value: a type lambda over its scheme's variables and a
      lambda over its dictionaries, the body made at its monotype *)
-  and withScheme (env, r, mk : V.env * Core.ty -> C.texp) : Core.ty * C.texp =
+  and withScheme (env, r, mk : V.env * Core.ty -> C.texp) : Core.ty * C.texp = withSchemeBy (false, env, r, mk)
+
+  (* the same, its lambda eta-expanded by etaTyped where `eta` (M26: an
+     expression checked against a polytype) *)
+  and withSchemeBy (eta, env, r, mk : V.env * Core.ty -> C.texp) : Core.ty * C.texp =
     case r of
       SOME (E.Binding {scheme, params}) =>
         let
@@ -708,24 +1018,66 @@ struct
           val env2 = ListPair.foldl (fn (p, dt, e) => V.bind (e, p, Core.Var p, dt)) env1 (params, dts)
           val mono = V.ty env1 (#ty scheme)
           val body = mk (env2, mono)
+          val binders = List.map Core.TyBinder ks @ ListPair.map Core.ValBinder (params, dts)
         in
-          (t, C.lam (List.map Core.TyBinder ks @ ListPair.map Core.ValBinder (params, dts), body))
+          (t, C.lam (if eta then etaTyped (binders, body) else (binders, body)))
         end
     | SOME (E.Mono t) => let val ct = V.ty env t in (ct, mk (env, ct)) end
     | _ => bug "a binder with no record"
 
-  (* a function's clauses: one lambda, its parameters matched (4.4.3.1) *)
-  and functionBody (env, fty, clauses, what) =
+  (* a function's clauses: one lambda, its parameters matched (4.4.3.1);
+     a `forall` among its parameters' types (M26) a type lambda over the
+     variables the checker made rigid there, for all the clauses, and a
+     lambda over its context's dictionaries, as `gens` records them in
+     order ("genat") *)
+  and functionBody (env, fty, clauses, what, gens) =
     let
       val k = length (funArgs (#1 (hd clauses)))
-      val (ptys, rty) = C.params (fty, k)
-      val ptys = List.map C.lazyTy ptys
-      val names = List.map (fn _ => C.fresh "a") ptys
-      val occs = ListPair.map (fn (n, t) => (Core.Var n, t)) (names, ptys)
-      val rows = List.map (fn (lhs, r) => (funArgs lhs, fn (env', fl) => rhs (env', SOME rty, r, fl))) clauses
-      val m = Mt.clauses (env, occs, rows, fn t => C.fail ("exn_pattern", "no match in " ^ what, t))
+      fun walk (env, t, n, gens, acc) =
+            let
+              (* the polytype "genat" records here: its variables and its
+                 dictionaries bound *)
+              fun polytype (scheme, params, rest) =
+                let
+                  val (_, ks) = V.scheme env scheme
+                  val env1 = V.bindTypes (env, ks)
+                  val dts = List.map (V.predTy env1) (#ctx scheme)
+                  val () = if length dts = length params then () else bug "a polytype's dictionaries and its context differ"
+                  val env2 = ListPair.foldl (fn (p, dt, e) => V.bind (e, p, Core.Var p, dt)) env1 (params, dts)
+                in
+                  walk (env2, V.ty env1 (#ty scheme), n, rest,
+                        List.revAppend (List.map (fn kb => (NONE, Core.TyBinder kb)) ks
+                                        @ ListPair.map (fn (p, dt) => (NONE, Core.ValBinder (p, dt))) (params, dts), acc))
+                end
+              fun parameter () =
+                if n = 0 then (env, List.rev acc, t)
+                else
+                let
+                  val (p, r) = case C.params (t, 1) of ([p], r) => (C.lazyTy p, r) | _ => bug "a parameter"
+                  val x = C.fresh "a"
+                in
+                  walk (env, r, n - 1, gens, (SOME (x, p), Core.ValBinder (x, p)) :: acc)
+                end
+            in
+              case (Core.stripEval t, gens) of
+                (Core.TForall _, E.Binding {scheme, params} :: rest) => polytype (scheme, params, rest)
+                (* a context with no `forall` of its own (T3692's `Bar a =>
+                   a`): Core's function of its dictionaries *)
+              | (Core.TFun (d, _), E.Binding {scheme, params} :: rest) =>
+                  (case (#2 (V.scheme env scheme), #ctx scheme) of
+                     ([], q :: _) => if Core.equalTy (Core.stripEval d, V.predTy env q) then polytype (scheme, params, rest)
+                                     else parameter ()
+                   | _ => parameter ())
+              | _ => parameter ()
+            end
+      val (env, binders, rty) = walk (env, fty, k, List.filter (fn E.Binding _ => true | _ => false) gens, [])
+      val occs = List.mapPartial (fn (SOME (x, p), _) => SOME (Core.Var x, p) | _ => NONE) binders
+      val rows =
+        List.map (fn (lhs, r) => ((funArgs lhs, fn (env', fl) => rhs (env', SOME rty, r, fl)), arms (SOME rty, funArgs lhs, r)))
+          clauses
+      val m = Mt.guarded (env, occs, rows, fn t => C.fail ("exn_pattern", "no match in " ^ what, t))
     in
-      C.lam (ListPair.map Core.ValBinder (names, ptys), m)
+      C.lam (etaTyped (List.map #2 binders, m))
     end
 
   (* the definitions of a binding: each name of Core it binds, its type,
@@ -743,7 +1095,8 @@ struct
           val t = recordType (env, r)
           val x = coreOf name
         in
-          ([(x, SOME t, fn env' => #2 (withScheme (env', r, fn (env'', mono) => functionBody (env'', mono, clauses, nameText name))))],
+          ([(x, SOME t, fn env' => #2 (withScheme (env', r, fn (env'', mono) => functionBody (env'', mono, clauses, nameText name,
+                                                                                                 V.records ("genat", nameSpan name)))))],
            [(name, x, t)])
         end
     | PatB {pat, rhs = r, ...} =>
@@ -759,25 +1112,42 @@ struct
                                                               C.fail ("exn_pattern", "unmatched pattern", mono)))))],
                [(v, x, t)])
             end
-        | NONE => patternBinding (env, pat, r, coreOf)
+        | NONE => patternBinding (env, pat, r, coreOf, banged pat)
 
   (* a pattern binding that is not simple: the value once, and each
      variable a lazy match of the pattern against it (3.12, rule (d)); the
      variables the checker generalised, by a type lambda over the
-     variables of all of them. The value's type is its right-hand side's,
-     since a wildcard of the pattern says nothing of it, and is known once
-     the value is made, before its variables are. One of two variables or
+     variables of all of them, and under NoMonomorphismRestriction a lambda
+     over the group's dictionaries, one context for all its variables
+     (R21; the haskell2010 roadmap's M27). The value's type is its
+     right-hand side's, since a wildcard of the pattern says nothing of it,
+     and is known once the value is made, before its variables are. One of
+     two variables or
      more and no type variable takes the tuple form instead (the roadmap's
      D17, C): its value the tuple of the variables' components, made once,
      and each variable its selector, marked for the collector, which gives
-     a selector's field once the tuple is evaluated (Wadler 1987) *)
-  and patternBinding (env, pat, r, coreOf) =
+     a selector's field once the tuple is evaluated (Wadler 1987). A strict
+     one, `!p = e` (BangPatterns), takes rule (d)'s form alone, its value
+     first: its group matches that value against p before its body
+     (localBindings) *)
+  and patternBinding (env, pat, r, coreOf, strict) =
     let
       val vars = Mt.variables pat
       val records = List.map (fn v => V.bindOf (nameSpan v)) vars
+      (* a variable of a polymorphic field (M26): no tuple holds it, nor a
+         field's selector, rule (d) *)
+      val polytyped =
+        List.exists (fn SOME (E.Binding {scheme = {ty, ...}, ...}) => T.hasForall ty
+                      | SOME (E.Mono t) => T.hasForall t
+                      | _ => false) records
       val gvars =
         List.foldl (fn (E.Binding {scheme = {vars, ...}, ...}, acc) => acc @ List.filter (fn a => not (List.exists (fn b => b = a) acc)) vars
                      | (_, acc) => acc) [] (List.mapPartial (fn x => x) records)
+      (* M27: the group's context and dictionaries, every variable's *)
+      val (dctx, dparams) =
+        case List.find (fn SOME (E.Binding {params = _ :: _, ...}) => true | _ => false) records of
+          SOME (SOME (E.Binding {scheme = {ctx, ...}, params})) => (ctx, params)
+        | _ => ([], [])
       (* the value's name, after its first variable's: so that one of the
          top level is named the same whatever was made before it *)
       val tname = case vars of v :: _ => "%pat:" ^ coreOf v | [] => C.fresh "pat"
@@ -790,17 +1160,20 @@ struct
       and makeValue env' =
         let
           val envG = V.bindTypes (env', List.map (fn a => (a, Core.Star)) gvars)
-          val want = SOME (patType envG pat) handle Untyped _ => NONE
+          val dts = List.map (V.predTy envG) dctx
+          val envD = ListPair.foldl (fn (p, dt, e) => V.bind (e, p, Core.Var p, dt)) envG (dparams, dts)
+          val want = SOME (patType envD pat) handle Untyped _ => NONE
           val f = C.fresh "fail"
-          val (body, bt) = rhs (envG, want, r, (Core.Atom (Core.Var f), C.unitTy))
+          val (body, bt) = rhs (envD, want, r, (Core.Atom (Core.Var f), C.unitTy))
           val pt = C.lazyTy bt
           val value =
             if C.mentions (f, body) then C.let_ (f, pt, C.fail ("exn_pattern", "unmatched pattern", pt), (body, bt))
             else (body, bt)
           val ks = C.inferKinds (gvars, fn _ => NONE, [pt])
+          val binders = List.map Core.TyBinder ks @ ListPair.map Core.ValBinder (dparams, dts)
         in
-          made := SOME (List.foldr (fn ((a, k), t) => Core.TForall (a, k, t)) pt ks);
-          C.lam (List.map Core.TyBinder ks, value)
+          made := SOME (Core.lamTy (binders, pt));
+          C.lam (binders, value)
         end
       fun varDef (v, rec_) =
         let
@@ -814,15 +1187,24 @@ struct
                            SOME tt => tt
                          | NONE => (ignore (valueDef env'); valOf (!made))
                 val inst = List.map (fn a => V.ty env'' (T.TRigid {id = 0, name = a})) gvars
-                val value = C.app (C.var (tname, tt), List.map Core.TyArg inst)
+                (* M27: its own dictionaries, the group's *)
+                val dicts = case rec_ of SOME (E.Binding {params, ...}) => params | _ => []
+                val value = C.app (C.var (tname, tt), List.map Core.TyArg inst @ List.map (Core.ValArg o Core.Var) dicts)
+                (* M26: a variable of a polymorphic field, a type lambda
+                   whose match gives the field at its types *)
+                val shape = polyShape mono
+                val leaf = case shape of SOME {leaf, ...} => leaf | NONE => (fn e => e)
+                val failTy = case shape of SOME {result, ...} => result | NONE => mono
+                val made =
+                  C.atom (value, fn occ =>
+                    C.atom (C.fail ("exn_pattern", "irrefutable pattern failed", failTy), fn (fa, ft) =>
+                      Mt.pattern (env'', occ, pat,
+                                  fn env3 => (case V.lookup (env3, nameText v) of
+                                                SOME (a, at) => leaf (Core.Atom a, at)
+                                              | NONE => bug "a pattern binding's variable"),
+                                  (Core.Atom fa, ft))))
               in
-                C.atom (value, fn occ =>
-                  C.atom (C.fail ("exn_pattern", "irrefutable pattern failed", mono), fn (fa, ft) =>
-                    Mt.pattern (env'', occ, pat,
-                                fn env3 => (case V.lookup (env3, nameText v) of
-                                              SOME (a, at) => (Core.Atom a, at)
-                                            | NONE => bug "a pattern binding's variable"),
-                                (Core.Atom fa, ft))))
+                case shape of SOME {binders, ...} => C.lam (binders, made) | NONE => made
               end))
         in
           ((x, SOME t, mk), (v, x, t))
@@ -858,6 +1240,7 @@ struct
          collector (D17's C for one variable); y's monomorphic type the
          field's data type *)
       fun fieldOfVariable () =
+        if polytyped then NONE else
         case (vars, records, gvars, Mt.oneField pat, plainVariable r) of
           ([v], [rec_], [], SOME (k, i), SOME y) =>
             (case V.lookup (env, nameText y) of
@@ -947,9 +1330,10 @@ struct
             end
         end
     in
-      if Mt.tupleForm (length vars) andalso null gvars then tupleBinding ()
+      if strict then ((tname, NONE, valueDef) :: List.map #1 vs, List.map #2 vs)
+      else if Mt.tupleForm (length vars) andalso null gvars andalso not polytyped then tupleBinding ()
       else
-        case (if Mt.tupleForm (length vars) andalso !localGroup andalso !generalisedSelectors then generalisedTuple ()
+        case (if Mt.tupleForm (length vars) andalso !localGroup andalso !generalisedSelectors andalso not polytyped then generalisedTuple ()
               else NONE) of
           SOME made => made
         | NONE =>
@@ -958,12 +1342,47 @@ struct
             | NONE => ((tname, NONE, valueDef) :: List.map #1 vs, List.map #2 vs)
     end
 
+  (* a strict binding's value, the Core name x of type t (BangPatterns'
+     `!p = e`, SPLIT-STRICT of GHC's guide), matched against p before body:
+     one the checker generalised at `()` for each of its types (a type
+     argument of another kind, and it is left unforced) *)
+  and strictly (env, pat, (x, t), (body, bt)) =
+    let
+      fun peel (Core.TForall (_, Core.Star, b), n) = peel (b, n + 1)
+        | peel (Core.TForall _, _) = NONE
+        | peel (_, n) = SOME n
+    in
+      case peel (C.lazyTy t, 0) of
+        NONE => (body, bt)
+      | SOME n =>
+          let val value = C.var (x, C.lazyTy t)
+              val value = if n = 0 then value else C.app (value, List.tabulate (n, fn _ => Core.TyArg C.unitTy))
+          in
+            C.atom (value, fn occ =>
+              C.atom (C.fail ("exn_pattern", "irrefutable pattern failed", C.lazyTy bt), fn (fa, ft) =>
+                Mt.pattern (env, occ, pat, fn _ => (body, bt), (Core.Atom fa, ft))))
+          end
+    end
+
   (* a group of local declarations (3.12, 4.5.1): by dependency, a `let`
      for each binding that names none of its group, a `letrec` for each
-     group that does *)
+     group that does; a strict binding (BangPatterns' `!p = e`) matched
+     before what its group scopes over, and one that binds no variable,
+     which no other names, after all of them *)
   and localBindings (env, ds, k) =
     let
-      val bs = List.filter (fn b => not (null (bindingNames b))) (collect ds)
+      val all = collect ds
+      val bs = List.filter (fn b => not (null (bindingNames b))) all
+      val nameless = List.filter (fn b as PatB {pat, ...} => null (bindingNames b) andalso banged pat | _ => false) all
+      fun strictOf (PatB {pat, ...}, (defs, _)) = if banged pat then SOME (pat, #1 (hd defs)) else NONE
+        | strictOf _ = NONE
+      (* each strict binding's value matched before body, the first outermost *)
+      fun forced (env, strict, values, body) =
+        List.foldr (fn ((pat, x), b) =>
+                      case List.find (fn (y, _, _) => y = x) values of
+                        SOME (_, t, _) => strictly (env, pat, (x, t), b)
+                      | NONE => bug "a strict binding's value")
+                   body strict
       val byKey = List.foldl (fn (b, m) => List.foldl (fn (n, m) => M.insert (m, V.valueKey n, b)) m (bindingNames b)) M.empty bs
       fun first b = V.valueKey (hd (bindingNames b))
       val keys = List.map first bs
@@ -997,15 +1416,30 @@ struct
                         orelse (recursive andalso List.exists (fn (_, _, (e, _)) => C.mentions (x, e)) values)
           val body = List.foldl (fn ((a, tt, fs), b) => Mt.markFields (a, tt, List.filter (fn (_, x, _) => named x) fs, b))
                                 scope marking
+          val body = forced (envB, List.mapPartial strictOf (ListPair.zip (members, parts)), values, body)
         in
           if recursive then C.letrec (values, body)
           else List.foldr (fn ((x, t, e), b) => C.let_ (x, t, e, b)) body values
         end
-      fun go ([], env) = k env
+      (* the strict bindings of no variable, each its value and its match *)
+      fun unnamed (env, body) =
+        List.foldr (fn (b, body) =>
+                      let
+                        val (defs, _) = definitions (env, b, nameText)
+                        val values = List.map (fn (x, t, mk) => let val e = mk env in (x, getOpt (t, C.lazyTy (#2 e)), e) end) defs
+                        val body = forced (env, List.mapPartial strictOf [(b, (defs, []))], values, body)
+                      in
+                        List.foldr (fn ((x, t, e), b) => C.let_ (x, t, e, b)) body values
+                      end)
+                   body nameless
+      fun go ([], env) = if null nameless then k env else unnamed (env, k env)
         | go (g :: gs, env) = bindGroup (env, g, fn env' => go (gs, env'))
     in
       go (groups, env)
     end
+
+  (* a view pattern's expression, HsMatch's (ViewPatterns) *)
+  val () = Mt.viewExp := (fn (env, e) => exp (env, NONE) e)
 
   (* ---- The program ---- *)
 
@@ -1020,32 +1454,18 @@ struct
   (* a constructor's parts: its name, its fields' strictness and names *)
   fun constrParts (A.C (_, x)) =
     case x of
-      A.CPlain (n, args) => (n, List.map #1 args, List.map (fn _ => "") args)
-    | A.CInfix ((s1, _), n, (s2, _)) => (n, [s1, s2], ["", ""])
+      A.CPlain (n, args) => (n, List.map (fn (m, _) => m = A.Strict) args, List.map (fn _ => "") args)
+    | A.CInfix ((s1, _), n, (s2, _)) => (n, [s1 = A.Strict, s2 = A.Strict], ["", ""])
     | A.CRec (n, fs) =>
-        let val each = List.concat (List.map (fn A.Field (_, vs, s, _) => List.map (fn v => (s, V.valueKey v)) vs) fs)
+        let val each = List.concat (List.map (fn A.Field (_, vs, s, _) => List.map (fn v => (s = A.Strict, V.valueKey v)) vs) fs)
         in (n, List.map #1 each, List.map #2 each) end
+    | A.CEx (_, _, k) => constrParts k   (* M25 *)
 
   (* the arguments of a function's type, and its result *)
   fun arrows t =
     case T.spine t of
       (T.TCon c, [a, b]) => if c = T.arrowCon then let val (args, r) = arrows b in (a :: args, r) end else ([], t)
     | _ => ([], t)
-
-  (* a primitive as a function of Core: its type lambda and parameters,
-     applied *)
-  fun primFunction (name, ty) =
-    let
-      val (ks, body) = peel ty
-      fun params (Core.TFun (p, r)) = let val (ps, res) = params r in (p :: ps, res) end
-        | params t = ([], t)
-      val (ps, res) = params body
-      val xs = List.map (fn _ => C.fresh "x") ps
-      val call = (Core.Prim (name, List.map (Core.TVar o #1) ks, List.map Core.Var xs), res)
-    in
-      if null ks andalso null ps then call
-      else C.lam (List.map Core.TyBinder ks @ ListPair.map Core.ValBinder (xs, ps), call)
-    end
 
   (* a value of the type `want`, a primitive's of Core or of the runtime
      named `name`, made a function of Haskell's types; one that Core has
@@ -1091,6 +1511,7 @@ struct
     | Core.LetRec (bs, b) => List.foldl (fn ((_, t, r), acc) => t :: typesOf (r, acc)) (typesOf (b, acc)) bs
     | Core.Case (s, _, alts) =>
         List.foldl (fn (Core.AltCon (_, _, b), acc) => typesOf (b, acc)
+                     | (Core.AltConEx (_, _, _, b), acc) => typesOf (b, acc)
                      | (Core.AltLit (_, b), acc) => typesOf (b, acc)
                      | (Core.AltUTuple (_, b), acc) => typesOf (b, acc)
                      | (Core.AltDefault b, acc) => typesOf (b, acc)) (typesOf (s, acc)) alts
@@ -1169,9 +1590,9 @@ struct
                           Core.Con (x, List.map Core.TVar ps, List.map Core.Var xs)))
     end
 
-  (* what is reached from main: the values, by name, each made when it is
-     first reached, in the order of `vals` *)
-  fun reachable (vals : (string * Core.ty option * (unit -> C.texp)) list) =
+  (* what is reached from main and the names `roots`: the values, by name,
+     each made when it is first reached, in the order of `vals` *)
+  fun reachable (vals : (string * Core.ty option * (unit -> C.texp)) list, roots : string list) =
     let
       val table = List.foldl (fn ((x, t, mk), m) => M.insert (m, x, (t, mk))) M.empty vals
       val made : Core.decl M.map ref = ref M.empty
@@ -1193,7 +1614,7 @@ struct
                  SOME n => (made := M.insert (!made, x, tupleFunction (x, n)); tuples := x :: !tuples)
                | NONE => ())
     in
-      visit "main";
+      List.app visit ("main" :: roots);
       List.mapPartial (fn (x, _, _) => M.find (!made, x)) vals @ List.mapPartial (fn x => M.find (!made, x)) (List.rev (!tuples))
     end
 
@@ -1205,10 +1626,14 @@ struct
       A.TCon n => SOME (K.keyOf n)
     | A.TApp (f, _) => headKey f
     | A.TParen t => headKey t
+    | A.TSig (t, _) => headKey t
     | A.TList _ => SOME T.listCon
     | A.TTuple ts => SOME (T.tupleCon (length ts))
     | A.TFun _ => SOME T.arrowCon
     | A.TVar _ => NONE
+    | A.TForall _ => NONE
+    (* HsFixity resolved type operators before (TypeOperators) *)
+    | A.TSeq _ => NONE
 
   fun foralls (ks, t) = List.foldr (fn ((a, k), r) => Core.TForall (a, k, r)) t ks
 
@@ -1216,6 +1641,13 @@ struct
     case T.defaultKind k of
       T.KFun (a, b) => Core.Arrow (coreKind a, coreKind b)
     | _ => Core.Star
+
+  (* the kind a parameter's signature writes (KindSignatures) *)
+  fun astKind (A.K (_, A.KStar)) = Core.Star
+    | astKind (A.K (_, A.KFun (a, b))) = Core.Arrow (astKind a, astKind b)
+    | astKind (A.K (_, A.KParen k)) = astKind k
+    (* Data.Kind's `Type`, which the renamer made `*` before *)
+    | astKind (A.K (_, A.KCon _)) = Core.Star
 
   (* the declarations of a part of the program, the library's (`first`, with
      Core's own types and the leaves') or a program's, after the library's:
@@ -1285,9 +1717,14 @@ struct
         end
       val () = if first then builtins () else ()
 
-      (* the program's data types and newtypes, their kinds worked out
-         together: each type, its parameters, its constructors (key, Core
-         name, fields) and whether it is a newtype *)
+      (* the program's data types and newtypes: each type, its parameters,
+         its constructors (key, Core name, fields) and whether it is a
+         newtype. A parameter's kind is the checker's, which 4.6 gives by
+         dependency group, from every declaration of the group and from
+         contexts (the haskell2010 roadmap's D47); where the checker gives
+         none, its signature's, or worked out with the others' from the
+         fields *)
+      fun paramKinds k = case T.defaultKind k of T.KFun (a, b) => coreKind a :: paramKinds b | _ => []
       val dataDecls =
         List.mapPartial
           (fn (_, _, A.D (_, x)) =>
@@ -1305,19 +1742,32 @@ struct
                    else
                      let
                        val tname = V.tyconName (K.keyOf name)
-                       val params = List.map nameText vs
-                       val gens = List.map Core.TVar params
+                       val given = case V.tyconKind (K.keyOf name) of SOME k => paramKinds k | NONE => []
+                       val params =
+                         if length given = length vs then
+                           ListPair.map (fn (b, k) => (nameText (A.binderName b), SOME k)) (vs, given)
+                         else List.map (fn b => (nameText (A.binderName b), Option.map astKind (A.binderKind b))) vs
+                       val gens = List.map (Core.TVar o #1) params
                        fun one c =
                          let
                            val (n, stricts, fields) = constrParts c
                            val key = V.valueKey n
-                           val fts =
+                           (* M25: an existential constructor's hidden types follow the
+                              type's parameters, and its context's dictionaries are its first fields *)
+                           val (dts, fts) =
                              case V.valueScheme key of
-                               SOME {ty, ...} => List.map (V.tyGen (V.empty, gens)) (#1 (arrows ty))
+                               SOME {vars, ty, ctx} =>
+                                 if vars > length params then
+                                   let val gens' = gens @ List.tabulate (vars - length params, fn i => Core.TVar ("x%" ^ Int.toString (i + 1)))
+                                   in
+                                     (List.map (fn {cls, tys} => V.dictTy (cls, List.map (V.tyGen (V.empty, gens')) tys)) ctx,
+                                      List.map (V.tyGen (V.empty, gens')) (#1 (arrows ty)))
+                                   end
+                                 else ([], List.map (V.tyGen (V.empty, gens)) (#1 (arrows ty)))
                              | NONE => bug ("the constructor " ^ V.coreName key ^ " has no type")
                          in
-                           V.setFields (key, fields);
-                           (key, V.conName key, ListPair.map (fn (s, t) => if s then Core.TEval t else t) (stricts, fts))
+                           V.setFields (key, List.map (fn _ => "") dts @ fields);
+                           (key, V.conName key, dts @ ListPair.map (fn (s, t) => if s then Core.TEval t else t) (stricts, fts))
                          end
                        val cons = List.map one cs
                      in
@@ -1332,12 +1782,13 @@ struct
             [(_, c, [f])] => Core.Newtype (tname, ks, c, C.lazyTy f)
           | _ => bug ("the newtype " ^ tname)
         else Core.Data (tname, ks, List.map (fn (_, c, fs) => (c, fs)) cons)
-      val () = List.app (fn (t, ps, cs, n) => C.declare (dataDecl (t, cs, n, List.map (fn p => (p, Core.Star)) ps))) dataDecls
+      val () = List.app (fn (t, ps, cs, n) => C.declare (dataDecl (t, cs, n, List.map (fn (p, k) => (p, getOpt (k, Core.Star))) ps)))
+                 dataDecls
       fun kindRound () =
         List.foldl
           (fn ((t, ps, cs, n), changed) =>
              let
-               val ks = C.inferKinds (ps, fn _ => NONE, List.concat (List.map (fn (_, _, fs) => List.map C.lazyTy fs) cs))
+               val ks = C.inferKindsOf (ps, fn _ => NONE, List.concat (List.map (fn (_, _, fs) => List.map C.lazyTy fs) cs))
                val old = case C.tycon t of SOME (p, _) => p | NONE => []
              in
                if old = ks then changed else (C.declare (dataDecl (t, cs, n, ks)); true)
@@ -1379,38 +1830,45 @@ struct
                               Option.map (fn i => (K.keyOf c, i)) (HsClasses.findClass (V.classes (), K.keyOf c))
                           | _ => NONE)
           decls
+      (* a class's parameters in its dictionaries' type: `c` for one, as
+         Haskell 98's, or `c1` to `cn` *)
+      fun classParams (kinds : T.kind list) =
+        case kinds of
+          [k] => [("c", coreKind k)]
+        | ks => ListPair.map (fn (i, k) => ("c" ^ Int.toString i, coreKind k)) (List.tabulate (length ks, fn i => i + 1), ks)
       val () =
-        List.app (fn (k, {kind, ...} : HsClasses.class) => C.declare (Core.Data (V.tyconName k, [("c", coreKind kind)], [])))
+        List.app (fn (k, {kinds, ...} : HsClasses.class) => C.declare (Core.Data (V.tyconName k, classParams kinds, [])))
           classInfo
       (* a method's type in its class's dictionary: its own scheme, the
-         class's variable `c` *)
-      fun methodField (classKind, m) =
+         class's parameters `cps` *)
+      fun methodField (cps, m) =
         case V.valueScheme m of
           SOME {vars, ctx, ty} =>
             let
-              val own = List.tabulate (vars - 1, fn i => "m" ^ Int.toString (i + 1))
-              val gens = List.map Core.TVar ("c" :: own)
-              val dts = List.map (fn {cls, ty} => Core.TApp (Core.TCon (V.tyconName cls), V.tyGen (V.empty, gens) ty))
-                          (List.drop (ctx, 1))
+              val own = List.tabulate (vars - length cps, fn i => "m" ^ Int.toString (i + 1))
+              val gens = List.map Core.TVar (List.map #1 cps @ own)
+              val dts = List.map (fn {cls, tys} => V.dictTy (cls, List.map (V.tyGen (V.empty, gens)) tys)) (List.drop (ctx, 1))
               val body = V.tyGen (V.empty, gens) ty
-              val ks = C.inferKinds (own, fn a => if a = "c" then SOME classKind else NONE, dts @ [body])
+              val ks = C.inferKinds (own, fn a => Option.map #2 (List.find (fn (c, _) => c = a) cps), dts @ [body])
             in
               foralls (ks, List.foldr Core.TFun body dts)
             end
         | NONE => bug ("the method " ^ V.coreName m ^ " has no type")
       val () =
-        List.app (fn (k, {kind, supers, methods, ...} : HsClasses.class) =>
+        List.app (fn (k, {kinds, supers, methods, ...} : HsClasses.class) =>
                     let
-                      val ck = coreKind kind
-                      val fields = List.map (fn s => Core.TApp (Core.TCon (V.tyconName s), Core.TVar "c")) supers
-                                   @ List.map (fn m => methodField (ck, m)) methods
+                      val cps = classParams kinds
+                      val cvs = List.map (Core.TVar o #1) cps
+                      val fields = List.map (fn {cls, tys} => V.dictTy (cls, List.map (V.tyGen (V.empty, cvs)) tys)) supers
+                                   @ List.map (fn m => methodField (cps, m)) methods
                     in
-                      emitType (Core.Data (V.tyconName k, [("c", ck)], [(V.dictCon k, fields)]))
+                      emitType (Core.Data (V.tyconName k, cps, [(V.dictCon k, fields)]))
                     end)
           classInfo
-      (* a selector: the field `index` of a dictionary of `k`, at the type
-         `ty`, given the types and dictionaries of the field's own scheme *)
-      fun selector (k, name, ty, index, ownDicts) =
+      (* a selector: the field `index` of a dictionary of `k`, a class of
+         `n` parameters, at the type `ty`, given the types and dictionaries
+         of the field's own scheme *)
+      fun selector (k, n, name, ty, index, ownDicts) =
         let
           val (ks, body) = peel ty
           val (ps, _) = C.params (body, 1 + ownDicts)
@@ -1421,7 +1879,7 @@ struct
                               [(V.dictCon k, fn fields =>
                                                let val (f, ft) = List.nth (fields, index)
                                                in
-                                                 C.appAtoms (C.app (C.var (f, ft), List.map (Core.TyArg o Core.TVar o #1) (tl ks)),
+                                                 C.appAtoms (C.app (C.var (f, ft), List.map (Core.TyArg o Core.TVar o #1) (List.drop (ks, n))),
                                                              List.map C.var (tl (ListPair.zip (xs, ps))))
                                                end)],
                               NONE))
@@ -1430,18 +1888,21 @@ struct
         end
       val () =
         List.app
-          (fn (k, {supers, methods, kind, ...} : HsClasses.class) =>
-             let val dictTy = fn a => Core.TApp (Core.TCon (V.tyconName k), a)
+          (fn (k, c as {supers, methods, kinds, ...} : HsClasses.class) =>
+             let
+               val n = length kinds
+               val gs = List.tabulate (n, fn i => "g" ^ Int.toString (i + 1))
+               val gvs = List.map Core.TVar gs
              in
-               List.app (fn (i, s) =>
-                           selector (k, V.superName (k, s),
-                                     Core.TForall ("g1", coreKind kind,
-                                                   Core.TFun (dictTy (Core.TVar "g1"), Core.TApp (Core.TCon (V.tyconName s), Core.TVar "g1"))),
+               List.app (fn (i, sp as {cls = s, tys}) =>
+                           selector (k, n, V.superName (k, HsClasses.superTag (c, (i, sp))),
+                                     foralls (ListPair.zip (gs, List.map coreKind kinds),
+                                              Core.TFun (V.dictTy (k, gvs), V.dictTy (s, List.map (V.tyGen (V.empty, gvs)) tys))),
                                      i, 0))
                  (ListPair.zip (List.tabulate (length supers, fn i => i), supers));
                List.app (fn (i, m) =>
                            let val s = valOf (V.valueScheme m)
-                           in selector (k, V.coreName m, V.genScheme s, length supers + i, length (#ctx s) - 1) end)
+                           in selector (k, n, V.coreName m, V.genScheme s, length supers + i, length (#ctx s) - 1) end)
                  (ListPair.zip (List.tabulate (length methods, fn i => i), methods))
              end)
           classInfo
@@ -1487,6 +1948,24 @@ struct
                                    end) vs
                    | _ => ())
           decls
+      (* a foreign import: its value over CorePrimFfi, and the values of the
+         top level it makes, its call's identity (HsDsForeign) *)
+      val () =
+        List.app (fn (_, _, A.D (_, A.DForeign {export = false, callconv, entity, var = v, ...})) =>
+                       (case HsForeign.ofDecl {export = false, callconv = callconv, entity = entity, var = v} of
+                          HsForeign.Import (c, e) =>
+                            let
+                              val t = recordType (V.empty, V.bindOf (nameSpan v))
+                              val {exp, values = made} =
+                                HsDsForeign.import {name = topName v, var = nameText v, convention = c, entity = e, ty = t}
+                                handle HsDsForeign.Refused m => bug m
+                            in
+                              List.app (fn (x, xt, xe) => value (x, xt, fn () => (xe, xt))) made;
+                              value (topName v, t, fn () => (exp, t))
+                            end
+                        | HsForeign.Refused m => bug m)
+                   | _ => ())
+          decls
       (* the leaves' values, of their own types as Haskell sees them *)
       val () =
         List.app (fn (id, names) =>
@@ -1517,11 +1996,18 @@ struct
                     let
                       fun withClass r =
                         case r of
-                          SOME (E.Binding {scheme = {vars = cv :: own, ctx, ty}, params}) =>
+                          SOME (E.Binding {scheme = {vars = vars as _ :: _, ctx, ty}, params}) =>
                             if length params = length ctx + 1 then
-                              SOME (E.Binding {scheme = {vars = cv :: own, ctx = {cls = cls, ty = T.TRigid {id = 0, name = cv}} :: ctx,
-                                                         ty = ty},
-                                               params = params})
+                              let
+                                (* the class's variables, first: one, or (M22) several *)
+                                val n = case HsClasses.findClass (V.classes (), cls) of SOME {kinds, ...} => length kinds | NONE => 1
+                                val cvs = List.take (vars, Int.min (n, length vars))
+                              in
+                                SOME (E.Binding {scheme = {vars = vars,
+                                                           ctx = {cls = cls, tys = List.map (fn v => T.TRigid {id = 0, name = v}) cvs} :: ctx,
+                                                           ty = ty},
+                                                 params = params})
+                              end
                             else r
                         | _ => r
                     in
@@ -1537,10 +2023,12 @@ struct
         List.app
           (fn k =>
              case C.conInfo k of
-               SOME {tycon, params, fields = fields as _ :: _} =>
+               SOME {tycon, params = univ, fields = fields as _ :: _} =>
                  let
                    val ft = List.map C.lazyTy fields
-                   val result = Core.apply (Core.TCon tycon, List.map (Core.TVar o #1) params)
+                   val result = Core.apply (Core.TCon tycon, List.map (Core.TVar o #1) univ)
+                   (* M25: and the types an existential constructor hides *)
+                   val params = univ @ C.existentialsOf k
                    val ty = foralls (params, List.foldr Core.TFun result ft)
                    val xs = List.map (fn _ => C.fresh "x") ft
                    fun body () =
@@ -1583,16 +2071,25 @@ struct
                    val tycon = case C.dataArgs (hd ps) of SOME (t, _) => t | NONE => bug "a field of no data type"
                    val holders = List.filter (fn k => List.exists (fn f => f = fk) (V.fieldsOf k)) (getOpt (M.find (!tyconCons, tycon), []))
                    fun index k = #2 (valOf (List.find (fn (f, _) => f = fk) (ListPair.zip (V.fieldsOf k, List.tabulate (length (V.fieldsOf k), fn i => i)))))
+                   (* M26: a field of a polytype, a type lambda after the
+                      record's parameter, each alternative the field at its
+                      types *)
+                   val shape = polyShape (C.lazyTy (#2 (C.params (body, 1))))
+                   val leaf = case shape of SOME {leaf, ...} => leaf | NONE => (fn e => e)
                    fun mk () =
-                     C.lam (List.map Core.TyBinder ks @ [Core.ValBinder (r, hd ps)],
+                     C.lam (List.map Core.TyBinder ks @ [Core.ValBinder (r, hd ps)]
+                            @ (case shape of SOME {binders, ...} => binders | NONE => []),
                             case C.unfold (hd ps) of
                               (* a newtype's field: a cast, which forces nothing *)
-                              SOME rep => C.cast (C.var (r, hd ps), rep)
+                              SOME rep => leaf (C.cast (C.var (r, hd ps), rep))
                             | NONE =>
                             C.caseCon (Core.Var r, hd ps,
-                                       List.map (fn k => (V.conName k, fn fields => let val (f, t) = List.nth (fields, index k) in C.var (f, t) end))
+                                       List.map (fn k => (V.conName k, fn fields => let val (f, t) = List.nth (fields, index k) in leaf (C.var (f, t)) end))
                                          holders,
-                                       SOME (C.fail ("exn_pattern", "no match in the field " ^ V.nameOf fk, C.lazyTy (#2 (C.params (body, 1)))))))
+                                       SOME (C.fail ("exn_pattern", "no match in the field " ^ HsModules.label (V.nameOf fk),
+                                                     case shape of
+                                                       SOME {result, ...} => result
+                                                     | NONE => C.lazyTy (#2 (C.params (body, 1)))))))
                  in
                    value (V.coreName fk, ty, mk)
                  end
@@ -1611,13 +2108,17 @@ struct
         case (tycon = T.arrowCon, args) of
           (true, [a, b]) => Core.TFun (a, b)
         | _ => Core.apply (Core.TCon (V.tyconName tycon), args)
+      (* an instance's head as its dictionary's types, at its variables
+         `args` *)
+      fun headTypes (i : HsClasses.instance, args) =
+        if #tycon i <> "" then [headType (#tycon i, args)] else List.map (V.tyGen (V.empty, args)) (#head i)
       fun dfunType (i : HsClasses.instance) =
         let
           val names = List.tabulate (#vars i, fn j => "a" ^ Int.toString (j + 1))
           val gens = List.map Core.TVar names
-          val head = headType (#tycon i, gens)
-          val dts = List.map (fn {cls, ty} => Core.TApp (Core.TCon (V.tyconName cls), V.tyGen (V.empty, gens) ty)) (#ctx i)
-          val result = Core.TApp (Core.TCon (V.tyconName (#cls i)), head)
+          val head = headTypes (i, gens)
+          val dts = List.map (fn {cls, tys} => V.dictTy (cls, List.map (V.tyGen (V.empty, gens)) tys)) (#ctx i)
+          val result = V.dictTy (#cls i, head)
           val ks = C.inferKinds (names, fn _ => NONE, dts @ [result])
         in
           foralls (ks, List.foldr Core.TFun result dts)
@@ -1627,26 +2128,44 @@ struct
          of its body *)
       fun instanceSource (i : HsClasses.instance) =
         let
-          fun written (id, _, A.D ({span, ...}, A.DInstance (_, c, t, body))) =
-                if id = #home i andalso K.keyOf c = #cls i andalso headKey t = SOME (#tycon i) then
+          fun written (id, _, A.D ({span, ...}, A.DInstance (_, _, c, ts, body))) =
+                if id = #home i andalso K.keyOf c = #cls i andalso
+                   (* a head of 98's shape by its constructor; else (M22: one not
+                      of 98's shape, or at a synonym) the instance the checker
+                      recorded at the declaration *)
+                   ((case (#tycon i, ts) of (tc, [t]) => headKey t = SOME tc | _ => false) orelse
+                    List.exists (fn E.Instance {inst, ...} => inst = #id i | _ => false) (V.records ("instance", span))) then
                   SOME (V.records ("instance", span), true, collect (getOpt (body, [])))
                 else NONE
             | written (id, _, A.D (_, x)) =
                 let
+                  (* a data type's deriving clauses, and a deriving declaration
+                     (StandaloneDeriving): the type they derive for, and the classes *)
+                  fun classesOf ds = List.concat (List.map (fn A.Deriv (_, _, _, cs) => List.map #1 cs) ds)
                   val derived =
                     case x of
-                      A.DData (_, name, _, _, SOME (A.Deriv (_, _, cs))) => SOME (name, cs)
-                    | A.DNewtype (_, name, _, _, SOME (A.Deriv (_, _, cs))) => SOME (name, cs)
+                      A.DData (_, name, _, _, ds as _ :: _) => SOME (K.keyOf name, classesOf ds)
+                    | A.DNewtype (_, name, _, _, ds as _ :: _) => SOME (K.keyOf name, classesOf ds)
+                    | A.DDeriving (_, _, c, _, t) => Option.map (fn k => (k, [c])) (headKey t)
                     | _ => NONE
+                  (* the data type an instance is derived for: its head's,
+                     or with the class's other types (MultiParamTypeClasses)
+                     its head's last's, a class then known by the instance
+                     the checker recorded at it *)
+                  val flex = #tycon i = ""
+                  val tycon = if not flex then #tycon i
+                              else case T.spine (List.last (#head i)) of (T.TCon k, _) => k | _ => ""
+                  fun recorded c = List.exists (fn E.Instance {inst, ...} => inst = #id i | _ => false)
+                                     (V.records ("instance", nameSpan c))
                 in
                   case derived of
-                    SOME (name, cs) =>
-                      if id = #home i andalso K.keyOf name = #tycon i then
+                    SOME (tc, cs) =>
+                      if id = #home i andalso tc = tycon then
                         Option.map (fn c => case List.find (fn (_, inst, _) => inst = #id i) derivedMethods of
                                               (* the methods deriving made, desugared as a written instance's *)
                                               SOME (_, _, ds) => (V.records ("instance", nameSpan c), true, collect ds)
                                             | NONE => (V.records ("instance", nameSpan c), false, []))
-                          (List.find (fn c => K.keyOf c = #cls i) cs)
+                          (List.find (fn c => K.keyOf c = #cls i andalso (not flex orelse recorded c)) cs)
                       else NONE
                   | NONE => NONE
                 end
@@ -1654,9 +2173,9 @@ struct
           (* a written one first: deriving's, made as written, beside the
              clause that asks for it *)
           case (List.filter #2 (List.mapPartial written decls), List.mapPartial written decls) of
-            ((rs, w, bs) :: _, _) => (List.find (fn E.Instance _ => true | _ => false) rs, w, bs)
-          | ([], (rs, w, bs) :: _) => (List.find (fn E.Instance _ => true | _ => false) rs, w, bs)
-          | ([], []) => (NONE, false, [])
+            ((rs, w, bs) :: _, _) => (List.find (fn E.Instance _ => true | _ => false) rs, rs, w, bs)
+          | ([], (rs, w, bs) :: _) => (List.find (fn E.Instance _ => true | _ => false) rs, rs, w, bs)
+          | ([], []) => (NONE, [], false, [])
         end
       val () =
         List.app
@@ -1668,7 +2187,10 @@ struct
                  let
                    val (ks, body) = peel ty
                    val (dts0, _) = C.params (body, length (#ctx i))
-                   val (record, isWritten, bindings) = instanceSource i
+                   val (record, records, isWritten, bindings) = instanceSource i
+                   (* GND's and DerivingVia's: the dictionary the instance's
+                      is, cast whole (D37) *)
+                   val via = List.find (fn E.Via _ => true | _ => false) records
                    val (vars, params, supers) =
                      case record of
                        SOME (E.Instance {vars, params, supers, ...}) => (vars, params, SOME supers)
@@ -1678,13 +2200,13 @@ struct
                    val dts = List.map (fn t => Core.substTy (subst, t)) dts0
                    val env1 = V.bindTypes (V.empty, tks)
                    val env2 = ListPair.foldl (fn (p, t, e) => V.bind (e, p, Core.Var p, t)) env1 (params, dts)
-                   val headTy = headType (#tycon i, List.map (Core.TVar o #1) tks)
-                   val dictTy = Core.TApp (Core.TCon (V.tyconName (#cls i)), headTy)
+                   val headTys = headTypes (i, List.map (Core.TVar o #1) tks)
+                   val dictTy = V.dictTy (#cls i, headTys)
                    val {supers = superClasses, methods, ...} =
                      case HsClasses.findClass (V.classes (), #cls i) of
                        SOME c => c
                      | NONE => bug ("the class of " ^ name)
-                   val fields = C.fieldsAt (V.dictCon (#cls i), [headTy])
+                   val fields = C.fieldsAt (V.dictCon (#cls i), headTys)
                    val selfName = C.fresh "self"
                    val self = C.var (selfName, dictTy)
                    val selfValue = C.appAtoms (C.app (C.var (name, ty), List.map (Core.TyArg o Core.TVar o #1) tks),
@@ -1706,6 +2228,25 @@ struct
                            val ownCount = length (#ctx (valOf (V.valueScheme m))) - 1
                            val (ownPs, _) = C.params (obody, ownCount)
                          in
+                           case List.find (fn E.DefaultMethod {method, ...} => method = m | _ => false) records of
+                             SOME (E.DefaultMethod {vars = dvs, params = dps, dicts, ...}) =>
+                               (* DefaultSignatures: the default at this instance,
+                                  given its own context's dictionaries *)
+                               let
+                                 val dm = V.defaultName m
+                                 val dmTy = valOf (C.valueType dm)
+                                 val tks' = ListPair.map (fn (v, (_, k)) => (v, k)) (dvs, oks)
+                                 val sub = ListPair.map (fn ((a, _), v) => (a, Core.TVar v)) (oks, dvs)
+                                 val ps' = List.map (fn t => Core.substTy (sub, t)) ownPs
+                                 val env3 = ListPair.foldl (fn (p, t, e) => V.bind (e, p, Core.Var p, t))
+                                                           (V.bindTypes (env2, tks')) (dps, ps')
+                               in
+                                 C.lam (List.map Core.TyBinder tks' @ ListPair.map Core.ValBinder (dps, ps'),
+                                        C.appAtoms (C.app (C.var (dm, dmTy),
+                                                           List.map Core.TyArg (headTys @ List.map (Core.TVar o #1) tks')),
+                                                    self :: List.map (V.dict env3) dicts))
+                               end
+                           | _ =>
                            if M.member (!defaults, m) andalso isSome record andalso isWritten then
                              (* the class's default, at this instance (4.3.2) *)
                              let
@@ -1714,7 +2255,7 @@ struct
                                val ys = List.map (fn _ => C.fresh "d") ownPs
                              in
                                C.lam (List.map Core.TyBinder oks @ ListPair.map Core.ValBinder (ys, ownPs),
-                                      C.appAtoms (C.app (C.var (dm, dmTy), List.map Core.TyArg (headTy :: List.map (Core.TVar o #1) oks)),
+                                      C.appAtoms (C.app (C.var (dm, dmTy), List.map Core.TyArg (headTys @ List.map (Core.TVar o #1) oks)),
                                                   self :: List.map C.var (ListPair.zip (ys, ownPs))))
                              end
                            else
@@ -1725,7 +2266,11 @@ struct
                          end
                    val methodValues =
                      ListPair.map methodValue (methods, List.drop (fields, length superClasses))
-                   val dict = C.con (V.dictCon (#cls i), [headTy], superValues @ methodValues)
+                   val dict =
+                     case via of
+                       (* D37: the representation's dictionary, cast whole *)
+                       SOME (E.Via {dict = d, ...}) => C.cast (V.dict env2 d, dictTy)
+                     | _ => C.con (V.dictCon (#cls i), headTys, superValues @ methodValues)
                  in
                    C.lam (List.map Core.TyBinder tks @ ListPair.map Core.ValBinder (params, dts),
                           if C.mentions (selfName, #1 dict) then C.let_ (selfName, dictTy, selfValue, dict) else dict)
@@ -1737,6 +2282,11 @@ struct
 
       (* ---- main ---- *)
 
+      (* main at its type IO t (5): with a context, at the types and
+         dictionaries of its use the checker recorded at the node "main";
+         without one, a type variable of main's own type that stands for
+         the whole, as `undefined`'s does, at IO (), one that stands for
+         IO, `m ()`, at IO, and every other at () *)
       fun mainOf main =
         let val mainName = V.coreName main
         in
@@ -1744,15 +2294,37 @@ struct
             SOME mt =>
               let
                 val (ks, mbody) = peel mt
-                val inst = List.map (fn _ => C.unitTy) ks
-                val io = C.instantiate (mt, inst)
+                val vars = List.map #1 ks
+                val units = List.map (fn v => (v, C.unitTy)) vars
+                val target =
+                  case Core.stripEval mbody of
+                    Core.TApp (_, a) => Core.TApp (Core.TCon "IO", Core.substTy (units, a))
+                  | _ => Core.TApp (Core.TCon "IO", C.unitTy)
+                val (tys, dicts) =
+                  case List.find (fn E.Use _ => true | _ => false) (V.records ("main", HsSource.noSpan)) of
+                    SOME (E.Use {tys, dicts}) => (SOME tys, dicts)
+                  | _ => (NONE, [])
+                val inst =
+                  case tys of
+                    SOME tys => List.map (V.ty V.empty) tys
+                  | NONE =>
+                      case V.matchType (mbody, vars, target) of
+                        SOME inst => inst
+                      | NONE => List.map (fn _ => C.unitTy) ks
+                (* the type past the dictionaries' arrows *)
+                fun past (t, []) = t
+                  | past (t, _ :: ds) = case Core.stripEval t of Core.TFun (_, r) => past (r, ds) | t' => t'
+                val io = past (C.instantiate (mt, inst), dicts)
                 val t = case io of Core.TApp (Core.TCon "IO", t) => t | _ => bug ("main is of type " ^ CoreText.showTy mbody)
                 val rep = Core.TFun (world, Core.TUTuple [world, t])
                 val w = C.fresh "w"
               in
                 value ("main", rep,
                        fn () => C.lam ([Core.ValBinder (w, world)],
-                                       C.app (C.cast (C.app (C.var (mainName, mt), List.map Core.TyArg inst), rep),
+                                       C.app (C.cast (case tys of
+                                                        SOME tys => V.instantiate V.empty (C.var (mainName, mt), tys, dicts)
+                                                      | NONE => C.app (C.var (mainName, mt), List.map Core.TyArg inst),
+                                                      rep),
                                               [Core.ValArg (Core.Var w)])))
               end
           | NONE => bug "the program has no main"
@@ -1864,10 +2436,10 @@ struct
       go (first, groups, [])
     end
 
-  (* the program the units make: what main reaches of their values, and
-     the types those name *)
-  fun linked (units : made list) =
-    let val vals = reachable (List.concat (List.map #values units))
+  (* the program the units make: what main and `roots` reach of their
+     values, and the types those name *)
+  fun linked (units : made list, roots : string list) =
+    let val vals = reachable (List.concat (List.map #values units), roots)
     in reachableTypes (List.concat (List.map #types units), vals) @ vals end
 
   (* the units' groups that are the library's, and the program's *)
@@ -1875,13 +2447,14 @@ struct
     let val ids = idsOf (List.filter (fn m => isLibrary m = library) modules)
     in List.filter (fn g => List.exists (fn id => M.member (ids, id)) g) groups end
 
-  fun program {modules : module_ list, groups, infer, evidence, derived, prelude, entity, runtime, leaves, main} =
+  fun program {modules : module_ list, groups, infer, evidence, derived, prelude, entity, runtime, leaves, main, roots} =
     let
       val () = begin {modules = modules, infer = infer, evidence = evidence, prelude = prelude, entity = entity,
                       runtime = runtime}
     in
       linked (unitsOf {first = true, groups = groups, modules = modules, derived = derived, leaves = leaves,
-                       entity = entity, main = SOME main})
+                       entity = entity, main = SOME main},
+              roots)
     end
 
   (* ---- The library's units, once, and a program's ---- *)
@@ -1910,7 +2483,7 @@ struct
       val units = unitsOf {first = false, groups = groupsOf (modules, groups, false), modules = modules, derived = derived,
                            leaves = [], entity = entity, main = SOME main}
     in
-      linked (#units lib @ units)
+      linked (#units lib @ units, [])
     end
 
   (* ---- A unit made whole, for a unit file (B's driver) ---- *)

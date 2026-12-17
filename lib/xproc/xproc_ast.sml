@@ -320,6 +320,8 @@ struct
     mkStep ("validate-with-xml-schema", [stdSrc1, mkIn ("schema", false, true, false)],
                                         [stdRes1, mkOut ("report", false, true)], []),
     mkStep ("validate-with-dtd", [stdSrc1], [stdRes1, mkOut ("report", false, true)], []),
+    mkStep ("validate-with-relax-ng", [stdSrc1, mkIn ("schema", false, false, false)],
+                                      [stdRes1, mkOut ("report", false, true)], []),
     mkStep ("json-join", [stdSrcSeq], [stdRes1], []),
     mkStep ("json-merge", [stdSrcSeq], [stdRes1], []),
     mkStep ("cast-content-type", [stdSrc1], [stdRes1], ["content-type"]),

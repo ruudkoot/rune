@@ -12,6 +12,7 @@
 - `withStore` (val): [PDF](../sig/PDF.md#val-withstore)
 - `withStructTree` (val): [PDF](../sig/PDF.md#val-withstructtree)
 - `withXmpMetadata` (val): [PDF](../sig/PDF.md#val-withxmpmetadata)
+- `withXmpRdfGraph` (val): [PDF](../sig/PDF.md#val-withxmprdfgraph)
 - `write` (val): [PDF](../sig/PDF.md#val-write)
 - `write_options` (type): [PDF](../sig/PDF.md#type-write_options)
 - `writeIncremental` (val): [PDF](../sig/PDF.md#val-writeincremental)

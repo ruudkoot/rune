@@ -845,16 +845,7 @@ struct
         end
 
   fun matchLangRange (langTag : string, range : string) : bool =
-    let
-      val l = asciiLower langTag
-      val r = asciiLower range
-    in
-      if r = "*" then l <> ""
-      else if String.isPrefix "*-" r then
-        let val suffix = String.extract (r, 1, NONE)
-        in String.isSuffix suffix l orelse containsSubstring (suffix ^ "-", l) end
-      else l = r orelse String.isPrefix (r ^ "-") l
-    end
+    Bcp47.matchExtended {tag = langTag, range = range}
 
   fun hasActiveState (env : match_env, st : string) : bool =
     List.exists (fn s => asciiLower s = st) (#activeStates env)

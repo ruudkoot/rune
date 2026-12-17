@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+FLAC	signature			required	declared	lib/flac/flac_sig.sml
+FLAC_STREAM	signature			required	declared	lib/flac/flac_stream_sig.sml
+Flac	structure	FLAC		required	claimed	lib/flac/flac.sml
+FlacStream	structure	FLAC_STREAM		required	claimed	lib/flac/flac_stream.sml

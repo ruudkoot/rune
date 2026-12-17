@@ -1,0 +1,4 @@
+libraries binary rational midi end
+files
+  read_inspect_and_update.sml
+end

@@ -1,3 +1,5 @@
 name	kind	signature	realisations	status	origin	source
+BCP47	signature			required	declared	lib/uri/bcp47_sig.sml
 URI	signature			required	declared	lib/uri/uri_sig.sml
+Bcp47	structure	BCP47		required	claimed	lib/uri/bcp47.sml
 Uri	structure	URI		required	claimed	lib/uri/uri.sml

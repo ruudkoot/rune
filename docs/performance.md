@@ -37,7 +37,7 @@ commands, failures, and executable hashes are in
 | `xc1:HOST` | the program on Rune's Basis Library (`lib/basis`), compiled by the host ([basis-compat.md](basis-compat.md)) |
 
 The hosts are MLton 20241230, SML/NJ 110.99.9 (64 and 32 bits), SML/NJ
-2026.2, Poly/ML 5.9.2 and MLKit 4.7.25 (`make hosts`). For the compiler
+2026.2, Poly/ML 5.9.2 and MLKit 4.7.25 (`make hosts HOSTS=all`). For the compiler
 itself, `mlton`, `polyml` and the rest are the host's build of it
 (`bin/rune-HOST`, `make host-builds`); the Poly/ML builds start with a heap
 of 1 GB (`POLYML_HEAP`).
@@ -175,6 +175,12 @@ differed across hosts. Each configuration completed 14 proofs.
 
 Across 38 paired workloads the geometric mean cycle ratio to MLton
 was 3.74, with a median of 3.33.
+
+The table predates the loops of the Mid roadmap's M5
+([ir.md](ir.md), `inline`): since then `mandelbrot` runs in 35% fewer
+instructions at tier 2 (`perf stat -e instructions:u`, 174.94G to
+113.74G), `simple` in 0.3% fewer and `nucleic` in 0.02% fewer; the
+others make the same code. Its cycles were not measured again.
 Across 36 paired workloads the geometric mean cycle ratio to Poly/ML
 was 1.51, with a median of 1.39.
 
@@ -584,7 +590,7 @@ their five runs.
 Run from the repository root after a fresh `make boot vm runedoc repl`.
 Build `bin/rune.stack.rbc`, `bin/runedoc.stack.rbc`, `bin/rune-measure`,
 `runeopt` and `bin/runevm-native` for the engine comparisons. Use
-`make hosts host-builds` to prepare the pinned host toolchains and builds.
+`make hosts host-builds HOSTS=all` to prepare the pinned host toolchains and builds.
 
 | Table | Command |
 |---|---|

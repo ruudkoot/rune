@@ -1,8 +1,17 @@
 # Index: L
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) **l** [m](m.md) [o](o.md) [p](p.md) [s](s.md) [t](t.md) [u](u.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) **l** [m](m.md) [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [x](x.md)
 
 - `level` (type): [DEFLATE](../sig/DEFLATE.md#type-level)
+- `Lh1` (con): [LZH](../sig/LZH.md#con-lh1)
+- `Lh4` (con): [LZH](../sig/LZH.md#con-lh4)
+- `Lh5` (con): [LZH](../sig/LZH.md#con-lh5)
+- `Lh6` (con): [LZH](../sig/LZH.md#con-lh6)
+- `Lh7` (con): [LZH](../sig/LZH.md#con-lh7)
+- `Lhx` (con): [LZH](../sig/LZH.md#con-lhx)
+- `Lk7` (con): [LZH](../sig/LZH.md#con-lk7)
+- `Lz5` (con): [LZH](../sig/LZH.md#con-lz5)
+- `Lzs` (con): [LZH](../sig/LZH.md#con-lzs)
 
 ---
 

@@ -5,6 +5,7 @@ requires unicode end
 exports (structure Encoding, signature ENCODING, structure WhatwgEncoding, signature WHATWG_ENCODING)
 annotate "demand" in
   encoding_sig.sml
+  shift_jis_data.sml
   encoding.sml
   whatwg_single_byte_data.sml
   whatwg_cjk_data.sml

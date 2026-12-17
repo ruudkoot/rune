@@ -24,7 +24,7 @@ source/configuration epoch actually checked. Keep those claims separate.
    receive a concrete disposition and reconsideration condition.
 6. Run make bench-coverage, metadata rejection checks and affected semantic
    checks. Validate smoke/normal on Rune O0/O2 and applicable engines/hosts.
-   Obtain hosts through make hosts; record unavailable configurations, failed
+   Obtain hosts through make hosts HOSTS=all; record unavailable configurations, failed
    compiles, wrong results, runtime failures and resource limits separately.
 7. Run normal allocation comparisons under the established process-tree guard.
    Run serial timing adapters with fixed streams, names, directories and

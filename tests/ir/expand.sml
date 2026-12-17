@@ -3,7 +3,7 @@
    application I is its body copied as definitions of the top level, at int --
    the datatype tree an instance of its own (tree/2), sum a global function
    that adds ints and calls itself, the parameter's slots the argument's
-   globals, and the casts through unit gone; n calls the copy's sum. *)
+   globals, and the casts through any gone; n calls the copy's sum. *)
 signature S = sig type t val add : t * t -> t val zero : t end
 functor Sum (X : S) = struct
   datatype tree = Leaf | Node of tree * X.t * tree

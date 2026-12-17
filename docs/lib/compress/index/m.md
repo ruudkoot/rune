@@ -1,7 +1,12 @@
 # Index: M
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) **m** [o](o.md) [p](p.md) [s](s.md) [t](t.md) [u](u.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) **m** [n](n.md) [o](o.md) [p](p.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [x](x.md)
 
+- `method` (type): [ARJ_LZ](../sig/ARJ_LZ.md#type-method), [LZH](../sig/LZH.md#type-method)
+- `Method1` (con): [ARJ_LZ](../sig/ARJ_LZ.md#con-method1)
+- `Method2` (con): [ARJ_LZ](../sig/ARJ_LZ.md#con-method2)
+- `Method3` (con): [ARJ_LZ](../sig/ARJ_LZ.md#con-method3)
+- `Method4` (con): [ARJ_LZ](../sig/ARJ_LZ.md#con-method4)
 - `mode` (type): [CCITT](../sig/CCITT.md#type-mode)
 - `ModifiedHuffman1D` (con): [CCITT](../sig/CCITT.md#con-modifiedhuffman1d)
 

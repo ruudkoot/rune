@@ -1,7 +1,76 @@
 {
  "signatures": {
+  "BLAKE2": {
+   "doc": "RFC 7693 BLAKE2 cryptographic hash and keyed MAC (`Blake2b` and `Blake2s`).\n\n",
+   "page": "sig/BLAKE2.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "maxOutLen",
+     "spec": "val maxOutLen : int",
+     "doc": "Maximum output digest size in bytes (`64` for BLAKE2b, `32` for BLAKE2s).\n\n",
+     "page": "sig/BLAKE2.md#val-maxoutlen"
+    },
+    {
+     "kind": "val",
+     "name": "maxKeyLen",
+     "spec": "val maxKeyLen : int",
+     "doc": "Maximum key length in bytes (`64` for BLAKE2b, `32` for BLAKE2s).\n\n",
+     "page": "sig/BLAKE2.md#val-maxkeylen"
+    },
+    {
+     "kind": "val",
+     "name": "blockSize",
+     "spec": "val blockSize : int",
+     "doc": "Compression block size in bytes (`128` for BLAKE2b, `64` for BLAKE2s).\n\n",
+     "page": "sig/BLAKE2.md#val-blocksize"
+    },
+    {
+     "kind": "type",
+     "name": "context",
+     "spec": "type context",
+     "doc": "Immutable running BLAKE2 hash context.\n\n",
+     "page": "sig/BLAKE2.md#type-context"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : {outLen : int, key : Word8Vector.vector} -> context",
+     "doc": "`init {outLen, key}` initializes a BLAKE2 context producing `outLen` bytes (`1..maxOutLen`) with optional `key` (`0..maxKeyLen`).\n\n**Raises** `Size` if `outLen` or `key` length is out of range.\n\n",
+     "page": "sig/BLAKE2.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "updateBytes",
+     "spec": "val updateBytes : context * Word8Vector.vector -> context",
+     "doc": "`updateBytes (c, v)` feeds `Word8Vector.vector` `v` into `c`.\n\n",
+     "page": "sig/BLAKE2.md#val-updatebytes"
+    },
+    {
+     "kind": "val",
+     "name": "updateSlice",
+     "spec": "val updateSlice : context * Word8VectorSlice.slice -> context",
+     "doc": "`updateSlice (c, sl)` feeds `Word8VectorSlice.slice` `sl` into `c`.\n\n",
+     "page": "sig/BLAKE2.md#val-updateslice"
+    },
+    {
+     "kind": "val",
+     "name": "finishBytes",
+     "spec": "val finishBytes : context -> Word8Vector.vector",
+     "doc": "`finishBytes c` finalizes `c` and returns the digest vector of length `outLen`.\n\n",
+     "page": "sig/BLAKE2.md#val-finishbytes"
+    },
+    {
+     "kind": "val",
+     "name": "hash",
+     "spec": "val hash : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`hash {outLen, key, data}` computes the BLAKE2 digest or keyed MAC of `data` in one shot.\n\n**Example** `Word8Vector.length (Blake2b.hash {outLen = 32, key = Word8Vector.fromList [], data = Word8Vector.fromList []}) = 32`\n\n",
+     "page": "sig/BLAKE2.md#val-hash"
+    }
+   ]
+  },
   "CONSTANT_TIME": {
-   "doc": "Constant-time byte-sequence comparison avoiding early-exit timing leaks.\n\n",
+   "doc": "Constant-time byte-sequence comparison and branchless selection primitives\navoiding early-exit and secret-dependent branch timing leaks.\n\n",
    "page": "sig/CONSTANT_TIME.md",
    "members": [
     {
@@ -17,6 +86,55 @@
      "spec": "val equalBytes : Word8Vector.vector * Word8Vector.vector -> bool",
      "doc": "`equalBytes (a, b)` tests `Word8Vector.vector` equality inspecting every byte when lengths match.\n\n",
      "page": "sig/CONSTANT_TIME.md#val-equalbytes"
+    },
+    {
+     "kind": "val",
+     "name": "isZeroByte",
+     "spec": "val isZeroByte : Word8.word -> Word8.word",
+     "doc": "`isZeroByte b` returns `0w1` if `b = 0w0`, else `0w0`, without secret-dependent branches.\n\n**Example** `ConstantTime.isZeroByte 0w0 = 0w1 andalso ConstantTime.isZeroByte 0w7 = 0w0`\n\n",
+     "page": "sig/CONSTANT_TIME.md#val-iszerobyte"
+    },
+    {
+     "kind": "val",
+     "name": "isZeroInt",
+     "spec": "val isZeroInt : int -> int",
+     "doc": "`isZeroInt n` returns `1` if `n = 0`, else `0` (for non-negative 31-bit safe values).\n\n**Example** `ConstantTime.isZeroInt 0 = 1 andalso ConstantTime.isZeroInt 5 = 0`\n\n",
+     "page": "sig/CONSTANT_TIME.md#val-iszeroint"
+    },
+    {
+     "kind": "val",
+     "name": "isNonZeroInt",
+     "spec": "val isNonZeroInt : int -> int",
+     "doc": "`isNonZeroInt n` returns `1` if `n <> 0`, else `0`.\n\n**Example** `ConstantTime.isNonZeroInt 0 = 0 andalso ConstantTime.isNonZeroInt 3 = 1`\n\n",
+     "page": "sig/CONSTANT_TIME.md#val-isnonzeroint"
+    },
+    {
+     "kind": "val",
+     "name": "selectByte",
+     "spec": "val selectByte : Word8.word * Word8.word * Word8.word -> Word8.word",
+     "doc": "`selectByte (cond, a, b)` returns `a` when `cond = 0w1` and `b` when `cond = 0w0`.\n\n**Example** `ConstantTime.selectByte (0w1, 0wxAA, 0wx55) = 0wxAA andalso ConstantTime.selectByte (0w0, 0wxAA, 0wx55) = 0wx55`\n\n",
+     "page": "sig/CONSTANT_TIME.md#val-selectbyte"
+    },
+    {
+     "kind": "val",
+     "name": "selectWord32",
+     "spec": "val selectWord32 : Word32.word * Word32.word * Word32.word -> Word32.word",
+     "doc": "`selectWord32 (cond, a, b)` returns `a` when `cond = 0w1` and `b` when `cond = 0w0`.\n\n**Example** `ConstantTime.selectWord32 (0w1, 0w10, 0w20) = 0w10`\n\n",
+     "page": "sig/CONSTANT_TIME.md#val-selectword32"
+    },
+    {
+     "kind": "val",
+     "name": "selectWord64",
+     "spec": "val selectWord64 : Word64.word * Word64.word * Word64.word -> Word64.word",
+     "doc": "`selectWord64 (cond, a, b)` returns `a` when `cond = 0w1` and `b` when `cond = 0w0`.\n\n**Example** `ConstantTime.selectWord64 (0w0, 0w10, 0w20) = 0w20`\n\n",
+     "page": "sig/CONSTANT_TIME.md#val-selectword64"
+    },
+    {
+     "kind": "val",
+     "name": "lessThanU32",
+     "spec": "val lessThanU32 : Word32.word * Word32.word -> Word32.word",
+     "doc": "`lessThanU32 (a, b)` returns `0w1` if unsigned `a < b`, else `0w0`.\n\n**Example** `ConstantTime.lessThanU32 (0w3, 0w5) = 0w1 andalso ConstantTime.lessThanU32 (0w5, 0w5) = 0w0`\n\n",
+     "page": "sig/CONSTANT_TIME.md#val-lessthanu32"
     }
    ]
   },
@@ -207,6 +325,40 @@
     }
    ]
   },
+  "HKDF": {
+   "doc": "RFC 5869 HMAC-based Extract-and-Expand Key Derivation Function (HKDF).\n\n",
+   "page": "sig/HKDF.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "hashLen",
+     "spec": "val hashLen : int",
+     "doc": "Underlying HMAC output length in bytes (`HashLen`).\n\n",
+     "page": "sig/HKDF.md#val-hashlen"
+    },
+    {
+     "kind": "val",
+     "name": "extract",
+     "spec": "val extract : {salt : Word8Vector.vector, ikm : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`extract {salt, ikm}` computes `PRK = HMAC-Hash(salt, ikm)` (using `hashLen` zero bytes when `salt` is empty).\n\n",
+     "page": "sig/HKDF.md#val-extract"
+    },
+    {
+     "kind": "val",
+     "name": "expand",
+     "spec": "val expand : {prk : Word8Vector.vector, info : Word8Vector.vector, length : int} -> Word8Vector.vector",
+     "doc": "`expand {prk, info, length}` derives `length` bytes (`0 <= length <= 255 * hashLen`) from pseudorandom key `prk` and context `info`.\n\n**Raises** `Size` if `length < 0` or `length > 255 * hashLen`.\n\n",
+     "page": "sig/HKDF.md#val-expand"
+    },
+    {
+     "kind": "val",
+     "name": "derive",
+     "spec": "val derive : {salt : Word8Vector.vector, ikm : Word8Vector.vector, info : Word8Vector.vector, length : int} -> Word8Vector.vector",
+     "doc": "`derive {salt, ikm, info, length}` performs `extract` followed by `expand`.\n\n**Example** `Word8Vector.length (HkdfSha256.derive {salt = Word8Vector.fromList [], ikm = Byte.stringToBytes \"ikm\", info = Word8Vector.fromList [], length = 42}) = 42`\n\n",
+     "page": "sig/HKDF.md#val-derive"
+    }
+   ]
+  },
   "HMAC": {
    "doc": "HMAC (RFC 2104): a message authenticated by a key, over a hash\nfunction, and the comparison of two of them in a time that does not\ndepend on where they differ.\n\n",
    "page": "sig/HMAC.md",
@@ -253,16 +405,128 @@
      "page": "sig/MURMUR2.md#val-hash"
     }
    ]
+  },
+  "PBKDF2": {
+   "doc": "Password-Based Key Derivation Function 2 (PBKDF2, RFC 2898 / RFC 8018).\n\n",
+   "page": "sig/PBKDF2.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "derive",
+     "spec": "val derive : {\n  password : Word8Vector.vector,\n  salt : Word8Vector.vector,\n  iterations : int,\n  dkLen : int\n} -> Word8Vector.vector",
+     "doc": "`derive {password, salt, iterations, dkLen}` derives a `dkLen`\\-byte key.\n\n**Raises** `Fail` if `iterations <= 0` or `dkLen < 0`.\n\n**Example** `Word8Vector.length (Pbkdf2Sha256.derive {password = Byte.stringToBytes \"password\", salt = Byte.stringToBytes \"salt\", iterations = 1, dkLen = 20}) = 20`\n\n",
+     "page": "sig/PBKDF2.md#val-derive"
+    }
+   ]
+  },
+  "XOF": {
+   "doc": "Extendable-Output Function (XOF) signature for FIPS 202 `SHAKE128` and `SHAKE256`.\n\n",
+   "page": "sig/XOF.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : string",
+     "doc": "The algorithm's standard name (`\"SHAKE128\"` or `\"SHAKE256\"`).\n\n",
+     "page": "sig/XOF.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "rate",
+     "spec": "val rate : int",
+     "doc": "The sponge absorption rate in bytes (168 for SHAKE128, 136 for SHAKE256).\n\n",
+     "page": "sig/XOF.md#val-rate"
+    },
+    {
+     "kind": "type",
+     "name": "context",
+     "spec": "type context",
+     "doc": "Immutable absorbing XOF state.\n\n",
+     "page": "sig/XOF.md#type-context"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : context",
+     "doc": "Fresh initial context before absorbing input bytes.\n\n",
+     "page": "sig/XOF.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "absorb",
+     "spec": "val absorb : context * string -> context",
+     "doc": "`absorb (c, s)` absorbs raw byte string `s` into `c`.\n\n",
+     "page": "sig/XOF.md#val-absorb"
+    },
+    {
+     "kind": "val",
+     "name": "absorbBytes",
+     "spec": "val absorbBytes : context * Word8Vector.vector -> context",
+     "doc": "`absorbBytes (c, v)` absorbs `Word8Vector.vector` `v` into `c`.\n\n",
+     "page": "sig/XOF.md#val-absorbbytes"
+    },
+    {
+     "kind": "val",
+     "name": "absorbSlice",
+     "spec": "val absorbSlice : context * Word8VectorSlice.slice -> context",
+     "doc": "`absorbSlice (c, sl)` absorbs `Word8VectorSlice.slice` `sl` into `c`.\n\n",
+     "page": "sig/XOF.md#val-absorbslice"
+    },
+    {
+     "kind": "val",
+     "name": "squeeze",
+     "spec": "val squeeze : context * int -> Word8Vector.vector",
+     "doc": "`squeeze (c, outLen)` finalizes domain separation and squeezes `outLen` output bytes.\n\n**Raises** `Size` if `outLen < 0`.\n\n**Example** `Word8Vector.length (Shake256.squeeze (Shake256.empty, 64)) = 64`\n\n",
+     "page": "sig/XOF.md#val-squeeze"
+    },
+    {
+     "kind": "val",
+     "name": "hashBytes",
+     "spec": "val hashBytes : Word8Vector.vector * int -> Word8Vector.vector",
+     "doc": "`hashBytes (v, outLen)` absorbs `v` and squeezes `outLen` bytes in one shot.\n\n**Example** `Word8Vector.length (Shake128.hashBytes (Word8Vector.fromList [], 32)) = 32`\n\n",
+     "page": "sig/XOF.md#val-hashbytes"
+    }
+   ]
   }
  },
  "structures": {
+  "Blake2b": "BLAKE2",
+  "Blake2b256": "DIGEST",
+  "Blake2b512": "DIGEST",
+  "Blake2s": "BLAKE2",
+  "Blake2s256": "DIGEST",
   "ConstantTime": "CONSTANT_TIME",
   "Fnv1a": "FNV1A",
+  "HkdfFn": "HKDF",
+  "HkdfSha256": "HKDF",
+  "HkdfSha384": "HKDF",
+  "HkdfSha512": "HKDF",
   "HmacFn": "HMAC",
   "HmacMd5": "HMAC",
+  "HmacSha1": "HMAC",
+  "HmacSha224": "HMAC",
   "HmacSha256": "HMAC",
+  "HmacSha384": "HMAC",
+  "HmacSha3_256": "HMAC",
+  "HmacSha3_512": "HMAC",
+  "HmacSha512": "HMAC",
   "Md5": "DIGEST",
   "Murmur2": "MURMUR2",
-  "Sha256": "DIGEST"
+  "Pbkdf2Fn": "PBKDF2",
+  "Pbkdf2Sha1": "PBKDF2",
+  "Pbkdf2Sha256": "PBKDF2",
+  "Pbkdf2Sha384": "PBKDF2",
+  "Pbkdf2Sha512": "PBKDF2",
+  "Sha1": "DIGEST",
+  "Sha224": "DIGEST",
+  "Sha256": "DIGEST",
+  "Sha384": "DIGEST",
+  "Sha3_224": "DIGEST",
+  "Sha3_256": "DIGEST",
+  "Sha3_384": "DIGEST",
+  "Sha3_512": "DIGEST",
+  "Sha512": "DIGEST",
+  "Shake128": "XOF",
+  "Shake256": "XOF"
  }
 }

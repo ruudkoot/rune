@@ -1,12 +1,12 @@
 # structure HsKinds
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsKinds**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsKinds**
 
 |  |  |
 | --- | --- |
 | Signature | [`HS_KINDS`](../sig/HS_KINDS.md) |
 | Status | required |
-| Members | 10 |
+| Members | 12 |
 | Tests | not listed |
 | Source | [lib/language/haskell/kinds.sml](../../../../../lib/language/haskell/kinds.sml) |
 
@@ -24,14 +24,16 @@ What each means is on [`HS_KINDS`](../sig/HS_KINDS.md); the types are this struc
 | --- | --- | --- |
 | type | [`env`](../sig/HS_KINDS.md#type-env) | `tycon HsStringMap.map` |
 | type | [`tycon`](../sig/HS_KINDS.md#type-tycon) | `{cons : string list, key : string, kind : HsTypes.kind, newtype : bool, params : int, synonym : HsTypes.ty option}` |
-| val | [`checkContext`](../sig/HS_KINDS.md#val-checkcontext) | `{classKind : string -> HsTypes.kind option, env : env, vars : HsTypes.kind HsStringMap.map ref} -> HsAst.ty option -> unit` |
-| val | [`checkType`](../sig/HS_KINDS.md#val-checktype) | `{classKind : string -> HsTypes.kind option, env : env, vars : HsTypes.kind HsStringMap.map ref} -> HsAst.ty * HsTypes.kind -> unit` |
-| val | [`contextPreds`](../sig/HS_KINDS.md#val-contextpreds) | `env * (string -> HsTypes.ty) -> HsAst.ty option -> {cls : string, ty : HsTypes.ty} list` |
+| val | [`checkContext`](../sig/HS_KINDS.md#val-checkcontext) | `{classKind : string -> HsTypes.kind list option, env : env, vars : HsTypes.kind HsStringMap.map ref} -> HsAst.ty option -> unit` |
+| val | [`checkType`](../sig/HS_KINDS.md#val-checktype) | `{classKind : string -> HsTypes.kind list option, env : env, vars : HsTypes.kind HsStringMap.map ref} -> HsAst.ty * HsTypes.kind -> unit` |
+| val | [`contextPreds`](../sig/HS_KINDS.md#val-contextpreds) | `env * (string -> HsTypes.ty) -> HsAst.ty option -> {cls : string, tys : HsTypes.ty list} list` |
 | val | [`convert`](../sig/HS_KINDS.md#val-convert) | `env * (string -> HsTypes.ty) -> HsAst.ty -> HsTypes.ty` |
 | val | [`find`](../sig/HS_KINDS.md#val-find) | `env * string -> tycon option` |
-| val | [`infer`](../sig/HS_KINDS.md#val-infer) | `{classKind : string -> HsTypes.kind option, decls : (string * HsAst.decl) list, env : env} -> {classKinds : (string * HsTypes.kind) list, env : env, errors : ({file : string, start : int, stop : int} * string) list}` |
+| val | [`infer`](../sig/HS_KINDS.md#val-infer) | `{classKind : string -> HsTypes.kind list option, decls : (string * HsAst.decl) list, env : env} -> {classKinds : (string * HsTypes.kind list) list, env : env, errors : ({file : string, start : int, stop : int} * string) list}` |
 | val | [`keyOf`](../sig/HS_KINDS.md#val-keyof) | `HsAst.name -> string` |
+| val | [`setLanguages`](../sig/HS_KINDS.md#val-setlanguages) | `(string -> HsLanguage.t option) -> unit` |
 | val | [`tyVars`](../sig/HS_KINDS.md#val-tyvars) | `HsAst.ty -> string list` |
+| val | [`typeAsClass`](../sig/HS_KINDS.md#val-typeasclass) | `HsAst.name * tycon * string -> string` |
 
 ---
 

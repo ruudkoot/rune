@@ -582,14 +582,14 @@ struct
     List.foldl (fn (t, tree) => Test.tag t tree) (job (name, args, [], 600, 500)) tags
 
   fun tree () =
-    Test.tag "covers:tests/hs/*" (Test.tag "covers:tests/runner/hs*.sml"
+    Components.tag ["rhc"]
       (Test.describe ""
         [Test.tag "nightly" (Test.describe "hs-oracles"
            (Test.requires ["hs-ghc"] (job ("@ghc-shim", ["hs-oracle", "ghc-shim"], [], 3600, 3000))
             :: List.map oracleTree oracles
             (* rhc on E7's conformance tests, as the oracles are judged, its
                failures explained by lines of way rhc (G2) *)
-            @ [Test.requires ["rhc", "hs-corpus"]
+            @ [(Test.requires ["hs-corpus"] o Test.needs ["bin/rhc"])
                  (Test.describe "rhc"
                     [job ("conformance", ["hs-oracle", "conformance", "rhc"], [], 3600, 2000),
                      job ("@stale", ["hs-oracle", "stale", "rhc"], ["hs-oracles/rhc/conformance"], 300, 100)])])),
@@ -597,7 +597,7 @@ struct
            [inProcess ("data", ["hs-corpus-data"], ["check", "quick"]),
             inProcess ("source", ["hs-source"], ["check", "quick"]),
             inProcess ("faults", ["hs-faults"], ["check"]),
-            Test.requires ["hs-corpus"] (inProcess ("vendored", ["hs-corpus-vendored"], ["nightly"]))]]))
+            Test.requires ["hs-corpus"] (inProcess ("vendored", ["hs-corpus-vendored"], ["nightly"]))]])
 
   val capabilities =
     [{name = "hs-ghc",

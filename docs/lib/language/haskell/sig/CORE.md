@@ -1,12 +1,12 @@
 # signature CORE
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **CORE**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **CORE**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 21 of 21 entries documented |
+| Documentation | 22 of 22 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/core\_sig.sml](../../../../../lib/language/haskell/core_sig.sml) |
 
@@ -88,6 +88,7 @@ sig
     | <a href="#con-cast">Cast</a> of exp * ty
   and <a href="#type-alt">alt</a> =
       <a href="#con-altcon">AltCon</a> of string * string list * exp
+    | <a href="#con-altconex">AltConEx</a> of string * string list * string list * exp
     | <a href="#con-altlit">AltLit</a> of lit * exp
     | <a href="#con-altutuple">AltUTuple</a> of string list * exp
     | <a href="#con-altdefault">AltDefault</a> of exp
@@ -104,6 +105,7 @@ sig
   val <a href="#val-spine">spine</a> : ty -&gt; ty * ty list
   val <a href="#val-apply">apply</a> : ty * ty list -&gt; ty
   val <a href="#val-freetyvars">freeTyVars</a> : ty -&gt; string list
+  val <a href="#val-existentials">existentials</a> : (string * kind) list * ty list -&gt; (string * kind) list
   val <a href="#val-substty">substTy</a> : (string * ty) list * ty -&gt; ty
   val <a href="#val-equalty">equalTy</a> : ty * ty -&gt; bool
   val <a href="#val-litty">litTy</a> : lit -&gt; ty
@@ -255,6 +257,7 @@ An expression. A binder named `_` binds nothing.
 ```sml
 datatype alt =
     AltCon of string * string list * exp
+  | AltConEx of string * string list * string list * exp
   | AltLit of lit * exp
   | AltUTuple of string list * exp
   | AltDefault of exp
@@ -265,6 +268,7 @@ An alternative of a `case`.
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-altcon"></a>`AltCon` | `string * string list * exp` | a constructor and the binders of its fields |
+| <a name="con-altconex"></a>`AltConEx` | `string * string list * string list * exp` | M25: an existential constructor, the type variables its fields hide (Core.existentials), bound for the alternative, and its fields |
 | <a name="con-altlit"></a>`AltLit` | `lit * exp` | an `Int`, `Integer` or `Char` |
 | <a name="con-altutuple"></a>`AltUTuple` | `string list * exp` | the components of an unboxed tuple |
 | <a name="con-altdefault"></a>`AltDefault` | `exp` | anything else; last |
@@ -306,9 +310,11 @@ A program: what it declares, in order. `main`, of type
 val builtinTypes : (string * kind) list
 ```
 
-[`builtinTypes`](#val-builtintypes) is each type constructor built in with its kind: [`Int`](../../../basis/str/Int.md),
-`Integer`, [`Char`](../../../basis/str/Char.md), `Double`, `Float`, `Str`, `Exn`, [`Bool`](../../../basis/str/Bool.md), `World`,
-`Ref`, `Arr` and `->`.
+[`builtinTypes`](#val-builtintypes) is each type constructor built in, with its kind.
+
+They are [`Int`](../../../basis/str/Int.md), `Integer`, [`Char`](../../../basis/str/Char.md), `Double`, `Float`, `Str`, [`Word`](../../../basis/str/Word.md) and
+[`Word64`](../../../basis/str/Word64.md) (the haskell2010 roadmap's D22), `Exn`, [`Bool`](../../../basis/str/Bool.md), `World`, `Ref`,
+`Arr` and `->`.
 
 `->` is the function type's constructor, which a type holds given
 fewer than two arguments (Haskell's `(->)` in an instance's head, 4.3.2);
@@ -365,6 +371,18 @@ val freeTyVars : ty -> string list
 ```
 
 `freeTyVars t` is the type variables free in `t`, each once.
+
+### <a name="val-existentials"></a>`existentials`
+
+```sml
+val existentials : (string * kind) list * ty list -> (string * kind) list
+```
+
+`existentials (params, fields)` is an existential constructor's hidden
+type variables (M25), each of kind `*`.
+
+They are those its fields have free that its type's parameters are
+not, in the order they first occur.
 
 ### <a name="val-substty"></a>`substTy`
 

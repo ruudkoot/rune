@@ -7,7 +7,7 @@
     {
      "kind": "datatype",
      "name": "scheme",
-     "spec": "datatype scheme =\n    Utf8\n  | Utf16\n  | Utf16BE\n  | Utf16LE\n  | Utf32\n  | Utf32BE\n  | Utf32LE\n  | Ascii\n  | Iso8859_1\n  | Iso8859_15\n  | Windows1252\n  | MacRoman",
+     "spec": "datatype scheme =\n    Utf8\n  | Utf16\n  | Utf16BE\n  | Utf16LE\n  | Utf32\n  | Utf32BE\n  | Utf32LE\n  | Ascii\n  | Iso8859_1\n  | Iso8859_15\n  | Windows1252\n  | MacRoman\n  | Cp437\n  | ShiftJis",
      "doc": "A character encoding scheme.\n\n`Utf16` and `Utf32` strip a leading BOM if present and default to\nbig-endian otherwise (RFC 2781); the explicit `BE` and `LE` variants\nnever strip a BOM.\n\n",
      "page": "sig/ENCODING.md#type-scheme"
     },

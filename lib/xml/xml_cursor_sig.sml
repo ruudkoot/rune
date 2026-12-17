@@ -122,7 +122,46 @@ sig
   (* `replace n c` returns a new cursor with `current` replaced by `n`. *)
   val replace : Xml.node -> cursor -> cursor
 
+  (* `insertBefore n c` inserts sibling `n` immediately before `current c`,
+     keeping focus on `current c`. Raises `XmlPos.XmlError` at the root. *)
+  val insertBefore : Xml.node -> cursor -> cursor
+
+  (* `insertAfter n c` inserts sibling `n` immediately after `current c`,
+     keeping focus on `current c`. Raises `XmlPos.XmlError` at the root. *)
+  val insertAfter : Xml.node -> cursor -> cursor
+
+  (* `prependChild n c` prepends `n` to the children of the focused element
+     (keeping focus on the element). Raises `XmlPos.XmlError` if focus is not an element. *)
+  val prependChild : Xml.node -> cursor -> cursor
+
+  (* `appendChild n c` appends `n` to the children of the focused element
+     (keeping focus on the element). Raises `XmlPos.XmlError` if focus is not an element. *)
+  val appendChild : Xml.node -> cursor -> cursor
+
+  (* `delete c` removes the focused node and returns a cursor focused on its
+     next sibling, previous sibling, or parent (or `NONE` if `c` is at the root). *)
+  val delete : cursor -> cursor option
+
+  (* `modifyElement f c` applies `f` to the focused element, raising
+     `XmlPos.XmlError` if focus is not an `Xml.Element`. *)
+  val modifyElement : (Xml.element -> Xml.element) -> cursor -> cursor
+
+  (* `setAttr (q, v) c` sets or replaces attribute `q` to value `v` on the
+     focused element (matching by expanded name `(uri, localName)`). *)
+  val setAttr : XmlName.qname * string -> cursor -> cursor
+
+  (* `removeAttr q c` removes any attribute matching expanded name `q` from the
+     focused element. *)
+  val removeAttr : XmlName.qname -> cursor -> cursor
+
+  (* `setNamespaces ns c` replaces the namespace declarations on the focused element. *)
+  val setNamespaces : XmlStream.ns_decl list -> cursor -> cursor
+
   (* `toElement c` zips back to the root and returns the reconstructed root
      `Xml.element`. *)
   val toElement : cursor -> Xml.element
+
+  (* `toDocument (origDoc, c)` zips `c` back to the root and updates `#root origDoc`,
+     preserving version, encoding, standalone, baseUri, prolog, doctype, and epilog. *)
+  val toDocument : Xml.document * cursor -> Xml.document
 end

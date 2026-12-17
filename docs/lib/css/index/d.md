@@ -8,6 +8,7 @@
 - `declaration` (type): [CSS_SYNTAX](../sig/CSS_SYNTAX.md#type-declaration)
 - `defaultEnv` (val): [CSS_MEDIA](../sig/CSS_MEDIA.md#val-defaultenv), [CSS_VALUE](../sig/CSS_VALUE.md#val-defaultenv)
 - `defaultMatchEnv` (val): [CSS_SELECT](../sig/CSS_SELECT.md#val-defaultmatchenv)
+- `defaultMathmlConfig` (val): [CSS_CASCADE](../sig/CSS_CASCADE.md#val-defaultmathmlconfig)
 - `DefaultNs` (con): [CSS_SELECT](../sig/CSS_SELECT.md#con-defaultns)
 - `defaultSvgConfig` (val): [CSS_CASCADE](../sig/CSS_CASCADE.md#val-defaultsvgconfig)
 - `Deg` (con): [CSS_VALUE](../sig/CSS_VALUE.md#con-deg)

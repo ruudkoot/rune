@@ -8,16 +8,19 @@ struct
       val tags = if nativeCalls andalso not (RuneForeign.available ())
                  then List.filter (fn tag => tag <> "check") tags else tags
       val execution =
+        Test.needs (["bin/" ^ program, "bin/rune", "bin/runevm", "bin/runevm-stack", "bin/runeopt"]
+                    @ (if String.isPrefix "windows" args orelse String.isPrefix "runtime windows" args
+                       then ["bin/runevm.exe", "bin/runevm32.exe", "bin/runevm-stack.exe", "bin/runevm-stack32.exe"] else []))
         (Test.it name {program = "/bin/sh", args = ["sh", "-c", "exec bin/" ^ program ^ " " ^ args],
         env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 1800, cap = 0,
         cpus = 1, memory = 1000, pools = if program="rune-ffi-shim-check" andalso args="host mlkit" then ["matrix"] else [], exclusive = false, after = if args = "runtime asan" orelse (program="rune-ffi-shim-check" andalso args="asan") then ["native/prepare/asan"] else [], judge = Sh.failLines} : Run.command Test.tree)
       val execution = if nativeCalls then Test.requires ["ffi-runtime"] execution else execution
     in List.foldl (fn (tag, tree) => Test.tag tag tree) execution
-      (tags @ ["covers:ffi/*", "covers:tests/ffi/*", "covers:tests/runner/ffijobs.sml"])
+      (tags @ ["component:ffi"])
     end
   fun job name args tags = jobWith "rune-ffi-check" name args tags
   fun frontendJob name args tags = jobWith "rune-c-check" name args
-    (tags @ ["covers:lib/language/c/*", "covers:tools/cfrontend/*", "covers:tests/lib/language/c/*"])
+    (tags @ ["component:ffi"])
   val tree = Test.describe "ffi"
     [jobWith "rune-ffi-deps-check" "dependency-model" "" ["check", "test-ffi-deps"],
      job "sources" "sources" ["check", "test-ffi-contracts"],
@@ -37,10 +40,13 @@ struct
           (jobWith "rune-ffi-shim-check" target target (if target="native" then ["check","test-ffi-shims"] else ["test-ffi-shims"])))
          ["native","linux32","windows32","windows64","aarch64","ppc64"] @
         [jobWith "rune-ffi-shim-check" "asan" "asan" ["test-ffi-shims-asan","vm","nightly"]] @
-        [Test.describe "hosts"(List.map(fn host=>Test.requires["host:" ^ host]
+        [Test.describe "hosts"(List.map(fn host=>HostSuites.suite host
           (jobWith "rune-ffi-shim-check" host ("host " ^ host)["test-ffi-shims-hosts","library","nightly"]))Hosts.names)]),
      Test.describe "sdl"
-       [Test.requires ExampleProjects.requiredHosts (jobWith "rune-sdl-check" "host-projects" "host-projects" ["test-sdl-hosts"]),
+       [(* of every host's suite, as it builds with every host; its own
+           tier, not nightly *)
+        HostSuites.suites (List.map (fn h => "host:" ^ h) ExampleProjects.requiredHosts)
+          (Test.requires ExampleProjects.requiredHosts (jobWith "rune-sdl-check" "host-projects" "host-projects" ["test-sdl-hosts"])),
         Test.requires["cc","libffi","sdl3"](jobWith "rune-sdl-check" "win32-contract" "win32-contract" ["test-win32-sdl-contract"]),
         Test.requires["cc","libffi","sdl3"](jobWith "rune-sdl-check" "win32-contract-gui" "win32-contract-gui" ["test-win32-sdl-contract-gui"]),
         Test.requires["cc","libffi","sdl3"](jobWith "rune-sdl-check" "win32-app" "win32-app" ["test-win32-app-sdl"]),
@@ -53,8 +59,9 @@ struct
         Test.requires["cc","libffi","sdl3"](jobWith "rune-sdl-check" "asan" "asan" ["test-sdl-asan"]),
         Test.requires["windows","windows-sdk","sdl3-windows32"](jobWith "rune-sdl-check" "windows32" "windows32" ["test-sdl-windows"]),
         Test.requires["windows","windows-sdk","sdl3-windows64"](jobWith "rune-sdl-check" "windows64" "windows64" ["test-sdl-windows"])],
-     Test.requires ("windows-sdk" :: ExampleProjects.requiredHosts) (Test.describe "win32-hosts"
-       [jobWith "rune-win32-check" "host-projects" "host-projects" ["test-win32-hosts"]]),
+     HostSuites.suites (List.map (fn h => "host:" ^ h) ExampleProjects.requiredHosts)
+       (Test.requires ("windows-sdk" :: ExampleProjects.requiredHosts) (Test.describe "win32-hosts"
+         [jobWith "rune-win32-check" "host-projects" "host-projects" ["test-win32-hosts"]])),
      Test.requires ["windows", "windows-sdk", "clang"] (Test.describe "win32-native"
        (List.concat(List.map(fn bits=>
          [jobWith "rune-win32-check" ("contract" ^ bits) ("contract " ^ bits) ["test-win32-native","test-windows","nightly"],

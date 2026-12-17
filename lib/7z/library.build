@@ -1,0 +1,29 @@
+(* Pure Standard ML 7z archive library (docs/plans/lib/7zip.md):
+   SignatureHeader, REAL_UINT64, general Folder Coder DAG (LZMA2, LZMA1,
+   PPMd7, BZip2, Deflate, Deflate64, Zstd, Copy, 11 BCJ/Delta/Swap filters,
+   4-stream BCJ2), 7zAES encrypted payloads & headers, solid & non-solid
+   blocks, .7z.001 multi-volume archives, SFX stubs, constant-memory
+   streaming, surgical zero-recompression updating, and Zip-Slip / POSIX
+   symlink-jail / anti-item defenses over lib/compress, lib/encoding,
+   lib/digest, lib/random, lib/calendar, and lib/archive. *)
+requires binary collections unicode encoding digest random calendar compress pretty archive crypto end
+exports (signature SEVEN_ZIP_FORMAT, structure SevenZipFormat,
+         signature SEVEN_ZIP_CRYPTO, structure SevenZipCrypto,
+         signature SEVEN_ZIP, structure SevenZip,
+         signature SEVEN_ZIP_STREAM, structure SevenZipStream,
+         signature SEVEN_ZIP_EDITOR, structure SevenZipEditor,
+         signature SEVEN_ZIP_FS, structure SevenZipFs)
+annotate "demand" in
+  seven_zip_format_sig.sml
+  seven_zip_format.sml
+  seven_zip_crypto_sig.sml
+  seven_zip_crypto.sml
+  seven_zip_sig.sml
+  seven_zip.sml
+  seven_zip_stream_sig.sml
+  seven_zip_stream.sml
+  seven_zip_editor_sig.sml
+  seven_zip_editor.sml
+  seven_zip_fs_sig.sml
+  seven_zip_fs.sml
+end

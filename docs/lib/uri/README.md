@@ -5,12 +5,13 @@ Resource Identifiers (IRIs): strict syntax parsing, component extraction,
 RFC 3986 §5.2 relative reference resolution with dot-segment removal, and
 IRI-to-URI percent-encoding conversion.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [c](index/c.md) [e](index/e.md) [h](index/h.md) [i](index/i.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [c](index/c.md) [e](index/e.md) [h](index/h.md) [i](index/i.md) [m](index/m.md) [n](index/n.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md)
 
 ## Protocols
 
 | Signature |  |
 | --- | --- |
+| [`BCP47`](sig/BCP47.md) | IETF BCP 47 (RFC 5646) language tag validation, parsing, canonicalization, and RFC 4647 Basic / Extended language-range filtering. |
 | [`URI`](sig/URI.md) | Uniform Resource Identifiers (RFC 3986) and Internationalized Resource Identifiers (RFC 3987): strict parsing, component inspection, relative reference resolution and IRI-to-URI mapping. |
 
 ---

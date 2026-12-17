@@ -14,6 +14,18 @@ struct
     fragment : string option
   }
 
+  datatype host =
+      RegName of string
+    | IPv4 of string
+    | IPv6 of string
+    | IPvFuture of string
+
+  type authority_parts = {
+    userinfo : string option,
+    host : host,
+    port : int option
+  }
+
   type t = {
     raw : string,
     scheme : string option,
@@ -490,6 +502,49 @@ struct
                      query = tQuery, fragment = #fragment reference}
         end
 
+  fun relativize {base : t, target : t} : t =
+    if #scheme base <> #scheme target orelse #authority base <> #authority target orelse not (Option.isSome (#scheme base)) then
+      target
+    else
+      let
+        val bp = #path base
+        val tp = #path target
+      in
+        if bp = tp then
+          if #query base = #query target then
+            case #fragment target of
+              SOME f => recompose {scheme = NONE, authority = NONE, path = "", query = NONE, fragment = SOME f}
+            | NONE => recompose {scheme = NONE, authority = NONE, path = "", query = NONE, fragment = NONE}
+          else
+            recompose {scheme = NONE, authority = NONE, path = "", query = #query target, fragment = #fragment target}
+        else if String.size bp > 0 andalso String.sub (bp, 0) = #"/"
+                andalso String.size tp > 0 andalso String.sub (tp, 0) = #"/" then
+          let
+            fun splitDir p =
+              let
+                val segs = String.fields (fn c => c = #"/") (String.extract (p, 1, NONE))
+                fun init [] = [] | init [_] = [] | init (x :: xs) = x :: init xs
+                fun last [] = "" | last [x] = x | last (_ :: xs) = last xs
+              in (init segs, last segs) end
+            val (bDirs, _) = splitDir bp
+            val (tDirs, tFile) = splitDir tp
+            fun stripCommon (b :: bs, t :: ts) = if b = t then stripCommon (bs, ts) else (b :: bs, t :: ts)
+              | stripCommon pair = pair
+            val (remB, remT) = stripCommon (bDirs, tDirs)
+            val ups = List.tabulate (length remB, fn _ => "..")
+            val relSegs = ups @ remT @ [tFile]
+            val relPath0 = String.concatWith "/" relSegs
+            val relPath =
+              if relPath0 = "" then "./"
+              else if not (String.isPrefix "." relPath0) andalso CharVector.exists (fn c => c = #":") (case relSegs of s :: _ => s | [] => "") then
+                "./" ^ relPath0
+              else relPath0
+          in
+            recompose {scheme = NONE, authority = NONE, path = relPath, query = #query target, fragment = #fragment target}
+          end
+        else target
+      end
+
   val hexDigits = "0123456789ABCDEF"
 
   fun percentEncode keep s =
@@ -579,4 +634,195 @@ struct
      path = pctEncodeNonAscii path,
      query = Option.map pctEncodeNonAscii query,
      fragment = Option.map pctEncodeNonAscii fragment}
+
+  (* ---- Authority parsing and IDNA host conversions ---- *)
+
+  val uriIdnaCfg = Idna.withAllowTrailingDot true Idna.default
+
+  fun splitAuthorityRaw (syntax, s) : {userinfo : string option, host : host, portRaw : string option} =
+    let
+      val stop = String.size s
+      val () = validateAuthority (syntax, s, 0, stop)
+
+      fun findAt i =
+        if i >= stop then NONE
+        else if String.sub (s, i) = #"@" then SOME i
+        else findAt (i + 1)
+
+      val (userinfoOpt, hostStart) =
+        case findAt 0 of
+          NONE => (NONE, 0)
+        | SOME atIdx => (SOME (String.substring (s, 0, atIdx)), atIdx + 1)
+    in
+      if hostStart < stop andalso String.sub (s, hostStart) = #"[" then
+        let
+          fun findClose i =
+            if String.sub (s, i) = #"]" then i else findClose (i + 1)
+          val closeIdx = findClose (hostStart + 1)
+          val inner = String.substring (s, hostStart + 1, closeIdx - (hostStart + 1))
+          val h =
+            if size inner > 0 andalso (String.sub (inner, 0) = #"v" orelse String.sub (inner, 0) = #"V") then
+              IPvFuture inner
+            else
+              IPv6 inner
+          val portRaw =
+            if closeIdx + 1 < stop andalso String.sub (s, closeIdx + 1) = #":" then
+              SOME (String.substring (s, closeIdx + 2, stop - (closeIdx + 2)))
+            else NONE
+        in
+          {userinfo = userinfoOpt, host = h, portRaw = portRaw}
+        end
+      else
+        let
+          fun findColon i =
+            if i >= stop then NONE
+            else if String.sub (s, i) = #":" then SOME i
+            else findColon (i + 1)
+          val (hostStop, portRaw) =
+            case findColon hostStart of
+              NONE => (stop, NONE)
+            | SOME cIdx => (cIdx, SOME (String.substring (s, cIdx + 1, stop - (cIdx + 1))))
+          val hostStr = String.substring (s, hostStart, hostStop - hostStart)
+          val h =
+            if validateIPv4 (s, hostStart, hostStop) then IPv4 hostStr
+            else RegName hostStr
+        in
+          {userinfo = userinfoOpt, host = h, portRaw = portRaw}
+        end
+    end
+
+  fun parsePortOpt (portRaw : string option) : int option =
+    case portRaw of
+      NONE => NONE
+    | SOME "" => NONE
+    | SOME p =>
+        let
+          fun loop (i, acc) =
+            if i >= size p then acc
+            else
+              let val d = Char.ord (String.sub (p, i)) - Char.ord #"0"
+              in
+                if acc > 65535 then fail (0, "URI port number out of range")
+                else loop (i + 1, acc * 10 + d)
+              end
+          val v = loop (0, 0)
+        in
+          if v > 65535 then fail (0, "URI port number out of range")
+          else SOME v
+        end
+
+  fun parseAuthority (syntax, s) : authority_parts =
+    let
+      val {userinfo, host, portRaw} = splitAuthorityRaw (syntax, s)
+    in
+      {userinfo = userinfo, host = host, port = parsePortOpt portRaw}
+    end
+
+  fun authority (u : t) : authority_parts option =
+    case #authority u of
+      NONE => NONE
+    | SOME a => SOME (parseAuthority (Rfc3987, a))
+
+  fun regNameToAscii (h : string) : string =
+    if h = "" then ""
+    else
+      let
+        val decoded =
+          case percentDecode h of
+            SOME d => if Utf8.isValid d then d else h
+          | NONE => h
+      in
+        Idna.toAsciiWith uriIdnaCfg decoded
+        handle Idna.InvalidDomain (e :: _) => fail (0, "invalid IDNA host: " ^ Idna.formatError e)
+             | Idna.InvalidDomain [] => fail (0, "invalid IDNA host")
+      end
+
+  fun formatHost (h : host) : string =
+    case h of
+      RegName s => s
+    | IPv4 s => s
+    | IPv6 s => "[" ^ s ^ "]"
+    | IPvFuture s => "[" ^ s ^ "]"
+
+  fun rebuildAuthority (userinfoOpt, hostStr, portRaw) : string =
+    let
+      val uPart = case userinfoOpt of NONE => "" | SOME ui => ui ^ "@"
+      val pPart = case portRaw of NONE => "" | SOME p => ":" ^ p
+    in
+      uPart ^ hostStr ^ pPart
+    end
+
+  fun iriToAsciiUri ({scheme, authority, path, query, fragment, ...} : t) : t =
+    let
+      val newAuth =
+        case authority of
+          NONE => NONE
+        | SOME a =>
+            let
+              val {userinfo, host, portRaw} = splitAuthorityRaw (Rfc3987, a)
+              val hostStr =
+                case host of
+                  RegName h => regNameToAscii h
+                | IPv4 ip => ip
+                | IPv6 ip => "[" ^ Ascii.toLower ip ^ "]"
+                | IPvFuture ip => "[" ^ Ascii.toLower ip ^ "]"
+            in
+              SOME (rebuildAuthority (Option.map pctEncodeNonAscii userinfo, hostStr, portRaw))
+            end
+    in
+      recompose {
+        scheme = scheme,
+        authority = newAuth,
+        path = pctEncodeNonAscii path,
+        query = Option.map pctEncodeNonAscii query,
+        fragment = Option.map pctEncodeNonAscii fragment
+      }
+    end
+
+  fun uriToDisplayIri ({scheme, authority, path, query, fragment, ...} : t) : t =
+    case authority of
+      NONE => recompose {scheme = scheme, authority = NONE, path = path, query = query, fragment = fragment}
+    | SOME a =>
+        let
+          val {userinfo, host, portRaw} = splitAuthorityRaw (Rfc3987, a)
+          val hostStr =
+            case host of
+              RegName "" => ""
+            | RegName h => IdnaSecurity.safeDisplayDefault h
+            | other => formatHost other
+        in
+          recompose {
+            scheme = scheme,
+            authority = SOME (rebuildAuthority (userinfo, hostStr, portRaw)),
+            path = path,
+            query = query,
+            fragment = fragment
+          }
+        end
+
+  fun normalizeHost (s : string) : string =
+    let
+      val n = String.size s
+    in
+      if n = 0 then ""
+      else if String.sub (s, 0) = #"[" then
+        if n >= 2 andalso String.sub (s, n - 1) = #"]" then
+          let
+            val inner = String.substring (s, 1, n - 2)
+            val ok =
+              if size inner > 0 andalso (String.sub (inner, 0) = #"v" orelse String.sub (inner, 0) = #"V") then
+                validateIPvFuture (s, 1, n - 1)
+              else
+                validateIPv6 (s, 1, n - 1)
+          in
+            if ok then "[" ^ Ascii.toLower inner ^ "]"
+            else fail (0, "invalid IP-literal host")
+          end
+        else
+          fail (0, "unclosed IP-literal host")
+      else if validateIPv4 (s, 0, n) then
+        s
+      else
+        regNameToAscii s
+    end
 end

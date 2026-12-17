@@ -6,7 +6,7 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`PDF`](sig/PDF.md) | 39 | 39 | 100% | 27 | 27 |
+| [`PDF`](sig/PDF.md) | 43 | 43 | 100% | 31 | 31 |
 | [`PDF_CONTENT`](sig/PDF_CONTENT.md) | 7 | 7 | 100% | 5 | 5 |
 | [`PDF_COS`](sig/PDF_COS.md) | 28 | 28 | 100% | 22 | 22 |
 | [`PDF_DRAW`](sig/PDF_DRAW.md) | 4 | 4 | 100% | 2 | 2 |
@@ -16,7 +16,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`PDF_IMAGE`](sig/PDF_IMAGE.md) | 4 | 4 | 100% | 4 | 4 |
 | [`PDF_PAGE`](sig/PDF_PAGE.md) | 20 | 20 | 100% | 13 | 13 |
 | [`PDF_VALIDATE`](sig/PDF_VALIDATE.md) | 5 | 5 | 100% | 2 | 2 |
-| **all** | 134 | 134 | 100% | 97 | 97 |
+| **all** | 138 | 138 | 100% | 101 | 101 |
 
 ## Members a signature describes
 
@@ -25,7 +25,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-10 structures have a page, with 134 members, of which 134 (100%) are described by a signature.
+10 structures have a page, with 138 members, of which 138 (100%) are described by a signature.
 
 ## Examples that are run
 

@@ -145,6 +145,27 @@
     },
     {
      "kind": "val",
+     "name": "getU24LE",
+     "spec": "val getU24LE : Word8Vector.vector * int -> int",
+     "doc": "`getU24LE (v, i)` reads unsigned 24-bit little-endian integer at offset `i`.\n\n**Example** `Binary.getU24LE (Word8Vector.fromList [0wx56, 0wx34, 0wx12], 0) = 0x123456`\n\n",
+     "page": "sig/BINARY.md#val-getu24le"
+    },
+    {
+     "kind": "val",
+     "name": "getI24BE",
+     "spec": "val getI24BE : Word8Vector.vector * int -> int",
+     "doc": "`getI24BE (v, i)` reads signed 24-bit big-endian integer (`~8388608..8388607`) at offset `i`.\n\n**Example** `Binary.getI24BE (Word8Vector.fromList [0wxFF, 0wxFF, 0wxFF], 0) = ~1`\n\n",
+     "page": "sig/BINARY.md#val-geti24be"
+    },
+    {
+     "kind": "val",
+     "name": "getI24LE",
+     "spec": "val getI24LE : Word8Vector.vector * int -> int",
+     "doc": "`getI24LE (v, i)` reads signed 24-bit little-endian integer (`~8388608..8388607`) at offset `i`.\n\n**Example** `Binary.getI24LE (Word8Vector.fromList [0wx00, 0wx00, 0wx80], 0) = ~8388608`\n\n",
+     "page": "sig/BINARY.md#val-geti24le"
+    },
+    {
+     "kind": "val",
      "name": "getU32BE",
      "spec": "val getU32BE : Word8Vector.vector * int -> Word32.word",
      "doc": "`getU32BE (v, i)` reads unsigned 32-bit big-endian word at offset `i`.\n\n",
@@ -250,6 +271,20 @@
     },
     {
      "kind": "val",
+     "name": "setU24BE",
+     "spec": "val setU24BE : Word8Array.array * int * int -> unit",
+     "doc": "`setU24BE (a, i, n)` writes low 24 bits of `n` in big-endian order at `a[i..i+2]`.\n\n",
+     "page": "sig/BINARY.md#val-setu24be"
+    },
+    {
+     "kind": "val",
+     "name": "setU24LE",
+     "spec": "val setU24LE : Word8Array.array * int * int -> unit",
+     "doc": "`setU24LE (a, i, n)` writes low 24 bits of `n` in little-endian order at `a[i..i+2]`.\n\n",
+     "page": "sig/BINARY.md#val-setu24le"
+    },
+    {
+     "kind": "val",
      "name": "setU32BE",
      "spec": "val setU32BE : Word8Array.array * int * Word32.word -> unit",
      "doc": "`setU32BE (a, i, w)` writes 32-bit word `w` in big-endian order at `a[i..i+3]`.\n\n",
@@ -334,6 +369,13 @@
     },
     {
      "kind": "val",
+     "name": "swap24",
+     "spec": "val swap24 : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`swap24 v` reverses byte order of every 3-byte group in `v`.\n\n**Raises** `Size` if `Word8Vector.length v` is not a multiple of 3.\n\n**Example** `Binary.swap24 (Word8Vector.fromList [0wx01, 0wx02, 0wx03]) = Word8Vector.fromList [0wx03, 0wx02, 0wx01]`\n\n",
+     "page": "sig/BINARY.md#val-swap24"
+    },
+    {
+     "kind": "val",
      "name": "swap32",
      "spec": "val swap32 : Word8Vector.vector -> Word8Vector.vector",
      "doc": "`swap32 v` reverses byte order of every 4-byte group in `v`.\n\n**Raises** `Size` if `Word8Vector.length v` is not a multiple of 4.\n\n",
@@ -352,6 +394,27 @@
      "spec": "val reverseBitsVec : Word8Vector.vector -> Word8Vector.vector",
      "doc": "`reverseBitsVec v` reverses the 8 bits of every byte in `v`.\n\n",
      "page": "sig/BINARY.md#val-reversebitsvec"
+    },
+    {
+     "kind": "val",
+     "name": "vlqBELength",
+     "spec": "val vlqBELength : IntInf.int -> int",
+     "doc": "`vlqBELength n` returns the canonical encoded byte count of non-negative `n` in big-endian base-128 VLQ (`0x80` continuation bit).\n\n**Raises** `Domain` if `n < 0`.\n\n**Example** `Binary.vlqBELength (IntInf.fromInt 0) = 1 andalso Binary.vlqBELength (IntInf.fromInt 128) = 2`\n\n",
+     "page": "sig/BINARY.md#val-vlqbelength"
+    },
+    {
+     "kind": "val",
+     "name": "getVlqBE",
+     "spec": "val getVlqBE : {maxBytes : int, allowNonMinimal : bool} -> Word8Vector.vector * int -> (IntInf.int * int) option",
+     "doc": "`getVlqBE {maxBytes, allowNonMinimal} (v, i)` decodes a big-endian base-128 VLQ at offset `i`.\n\nReturns `SOME (value, nextOffset)`, or `NONE` on truncation, exceeding\n`maxBytes`, or leading `0x80` when `allowNonMinimal` is `false`.\n\n**Example** `Binary.getVlqBE {maxBytes = 4, allowNonMinimal = false} (Word8Vector.fromList [0wx81, 0wx00], 0) = SOME (IntInf.fromInt 128, 2)`\n\n",
+     "page": "sig/BINARY.md#val-getvlqbe"
+    },
+    {
+     "kind": "val",
+     "name": "fourcc",
+     "spec": "val fourcc : Word8Vector.vector * int -> string",
+     "doc": "`fourcc (v, i)` reads a 4-byte ASCII FourCC tag (`MThd`, `MTrk`, `RIFF`, etc.) starting at offset `i`.\n\n**Raises** `Subscript` if fewer than 4 bytes remain.\n\n**Example** `Binary.fourcc (Byte.stringToBytes \"MThd\", 0) = \"MThd\"`\n\n",
+     "page": "sig/BINARY.md#val-fourcc"
     }
    ]
   },
@@ -542,6 +605,20 @@
     },
     {
      "kind": "val",
+     "name": "pushU24LE",
+     "spec": "val pushU24LE : t * int -> unit",
+     "doc": "`pushU24LE (b, n)` appends low 24 bits of `n` in little-endian order.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushu24le"
+    },
+    {
+     "kind": "val",
+     "name": "pushVlqBE",
+     "spec": "val pushVlqBE : t * IntInf.int -> unit",
+     "doc": "`pushVlqBE (b, n)` appends non-negative `n` in canonical big-endian base-128 VLQ (`0x80` continuation bit).\n\n**Raises** `Domain` if `n < 0`; `CapacityExceeded` on cap overflow.\n\n**Example** `let val b = ByteBuf.new 4 in ByteBuf.pushVlqBE (b, IntInf.fromInt 16384); Word8Vector.length (ByteBuf.toVector b) = 3 end`\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushvlqbe"
+    },
+    {
+     "kind": "val",
      "name": "pushU32BE",
      "spec": "val pushU32BE : t * Word32.word -> unit",
      "doc": "`pushU32BE (b, w)` appends 32-bit word `w` in big-endian order.\n\n",
@@ -588,6 +665,34 @@
      "spec": "val pushU64 : Binary.order -> t * IntInf.int -> unit",
      "doc": "`pushU64 ord (b, n)` appends 64-bit integer in byte order `ord`.\n\n",
      "page": "sig/BYTE_BUF.md#val-pushu64"
+    },
+    {
+     "kind": "val",
+     "name": "pushF32BE",
+     "spec": "val pushF32BE : t * real -> unit",
+     "doc": "`pushF32BE (b, x)` appends 4-byte IEEE-754 big-endian float `x`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushf32be"
+    },
+    {
+     "kind": "val",
+     "name": "pushF32LE",
+     "spec": "val pushF32LE : t * real -> unit",
+     "doc": "`pushF32LE (b, x)` appends 4-byte IEEE-754 little-endian float `x`.\n\n**Example** `let val b = ByteBuf.new 4 in ByteBuf.pushF32LE (b, 1.5); Real.== (BinaryFloat.getF32LE (ByteBuf.toVector b, 0), 1.5) end`\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushf32le"
+    },
+    {
+     "kind": "val",
+     "name": "pushF64BE",
+     "spec": "val pushF64BE : t * real -> unit",
+     "doc": "`pushF64BE (b, x)` appends 8-byte IEEE-754 big-endian double `x`.\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushf64be"
+    },
+    {
+     "kind": "val",
+     "name": "pushF64LE",
+     "spec": "val pushF64LE : t * real -> unit",
+     "doc": "`pushF64LE (b, x)` appends 8-byte IEEE-754 little-endian double `x`.\n\n**Example** `let val b = ByteBuf.new 8 in ByteBuf.pushF64LE (b, ~0.25); Real.== (BinaryFloat.getF64LE (ByteBuf.toVector b, 0), ~0.25) end`\n\n",
+     "page": "sig/BYTE_BUF.md#val-pushf64le"
     },
     {
      "kind": "val",
@@ -651,6 +756,20 @@
      "spec": "val setU32LE : t * int * Word32.word -> unit",
      "doc": "`setU32LE (b, i, w)` patches 4 bytes at offset `i` in little-endian order.\n\n",
      "page": "sig/BYTE_BUF.md#val-setu32le"
+    },
+    {
+     "kind": "val",
+     "name": "setU64BE",
+     "spec": "val setU64BE : t * int * IntInf.int -> unit",
+     "doc": "`setU64BE (b, i, n)` patches 8 bytes at offset `i` in big-endian order.\n\n",
+     "page": "sig/BYTE_BUF.md#val-setu64be"
+    },
+    {
+     "kind": "val",
+     "name": "setU64LE",
+     "spec": "val setU64LE : t * int * IntInf.int -> unit",
+     "doc": "`setU64LE (b, i, n)` patches 8 bytes at offset `i` in little-endian order.\n\n**Example** `let val b = ByteBuf.new 8 in ByteBuf.pushZeros (b, 8); ByteBuf.setU64LE (b, 0, IntInf.fromInt 123456); Binary.getU64LE (ByteBuf.toVector b, 0) = IntInf.fromInt 123456 end`\n\n",
+     "page": "sig/BYTE_BUF.md#val-setu64le"
     },
     {
      "kind": "val",

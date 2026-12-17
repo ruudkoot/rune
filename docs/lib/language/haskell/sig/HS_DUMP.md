@@ -1,6 +1,6 @@
 # signature HS_DUMP
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_DUMP**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_DUMP**
 
 |  |  |
 | --- | --- |

@@ -40,10 +40,14 @@
    `adt SHAPE N [live] --lang haskell [--deriving CLASSES] [--ghc]` writes
    the shape as a Haskell 98 module Main, as rhc reads it (`--ghc` imports
    what GHC needs instead); beside the shapes above but sig and sigopen, it
-   has `case` (toString as one case expression) and `record` (one field
-   shared by every constructor, a selector and an update). `--deriving`
-   names classes of Eq, Ord, Enum, Bounded, Show, Read and Ix, with the
-   superclasses the Report needs, and main uses each class named once. *)
+   has `case` (toString as one case expression), `record` (one field
+   shared by every constructor, a selector and an update), and two of a
+   Bool evaluated N times with nothing asked of it: `strict` (one
+   constructor of N strict Bool fields, built, its first field taken) and
+   `seq` (a function that seqs its N Bool arguments). `--deriving` names
+   classes of Eq, Ord, Enum, Bounded, Show, Read and Ix, with the
+   superclasses the Report needs, and main uses each class named once;
+   strict and seq take none. *)
 structure GenerateAdt =
 struct
   open MeasureCommon
@@ -247,6 +251,10 @@ struct
     let
       val last = n2s (n - 1)
       val () = List.app (fn c => if member (c, classes) then () else raise Usage ("adt: --deriving takes " ^ join "," classes)) deriving
+      val () = if member (shape, ["strict", "seq"]) andalso not (null deriving) then raise Usage ("adt: " ^ shape ^ " takes no --deriving")
+               else ()
+      (* strict's and seq's N Bools, each b *)
+      fun bools b = String.concat (List.map (fn _ => " " ^ b) (range (0, n)))
       val named = if member (shape, ["eq", "eqargs"]) andalso not (member ("Eq", deriving)) then deriving @ ["Eq"] else deriving
       val wanted = named @ List.concat (List.map superclasses named)
       val derived = List.filter (fn c => member (c, wanted)) classes
@@ -293,6 +301,8 @@ struct
         | "sparse" => SOME ("C" ^ n2s (sparseLast n), "C0", "show (pick x + pick x)")
         | "mixed" => SOME ("C" ^ last ^ " 1", "C0", "show (get x + get x)")
         | "record" => SOME ("C" ^ last ^ " { f = 1 }", "C0 { f = 0 }", "show (get (set x) + get x)")
+        | "strict" => SOME ("True", "False", "show (get (C" ^ bools "x" ^ "))")
+        | "seq" => SOME ("True", "False", "show (f" ^ bools "x" ^ " 0)")
         | _ => NONE
       fun hmain expr =
         case (live, lives) of
@@ -349,6 +359,14 @@ struct
             hdecl (join " | " (List.map (fn i => "C" ^ n2s i ^ " { f :: Int }") (range (0, n))))
             ^ "get :: T -> Int\nget = f\n\nset :: T -> T\nset x = x { f = 2 }\n\n"
             ^ hmain ("show (get (set (C" ^ last ^ " { f = 1 })))")
+        | "strict" =>
+            hdecl ("C" ^ bools "!Bool") ^ "get :: T -> Bool\nget (C x" ^ String.concat (List.map (fn _ => " _") (range (1, n)))
+            ^ ") = x\n\n" ^ hmain ("show (get (C" ^ bools "True" ^ "))")
+        | "seq" =>
+            "f :: " ^ String.concat (List.map (fn _ => "Bool -> ") (range (0, n))) ^ "Int -> Int\nf"
+            ^ String.concat (List.map (fn i => " b" ^ n2s i) (range (0, n))) ^ " k = "
+            ^ String.concat (List.map (fn i => "b" ^ n2s i ^ " `seq` ") (range (0, n))) ^ "k + 1\n\n"
+            ^ hmain ("show (f" ^ bools "True" ^ " 0)")
         | _ => raise Usage ("adt: unknown shape " ^ shape ^ " for haskell")
     in
       "module Main (main) where\n\n"

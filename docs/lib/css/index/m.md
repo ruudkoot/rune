@@ -4,6 +4,7 @@
 
 - `match_env` (type): [CSS_SELECT](../sig/CSS_SELECT.md#type-match_env)
 - `matches` (val): [CSS_SELECT](../sig/CSS_SELECT.md#val-matches)
+- `mathmlRegistry` (val): [CSS_CASCADE](../sig/CSS_CASCADE.md#val-mathmlregistry)
 - `media_type` (type): [CSS_MEDIA](../sig/CSS_MEDIA.md#type-media_type)
 - `MediaAll` (con): [CSS_MEDIA](../sig/CSS_MEDIA.md#con-mediaall)
 - `MediaOther` (con): [CSS_MEDIA](../sig/CSS_MEDIA.md#con-mediaother)

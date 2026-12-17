@@ -1,0 +1,4 @@
+libraries binary riff audio wav end
+files
+  wav_inspect_convert.sml
+end

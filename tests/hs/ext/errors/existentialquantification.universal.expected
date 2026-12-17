@@ -1,0 +1,1 @@
+the context of the constructor `MkR` constrains `a`, a parameter of `R`, with Show: a constructor's context on its type's own variable is a GADT's local given, which rhc does not support (ExistentialQuantification's context is on the variables its `forall` binds)

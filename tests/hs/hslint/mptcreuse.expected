@@ -1,0 +1,11 @@
+KIND	Main	Age :: *
+KIND	Main	C :: * -> * -> Constraint
+KIND	Main	Convert :: * -> * -> Constraint
+KIND	Main	Describe :: * -> * -> Constraint
+KIND	Main	T :: *
+KIND	Main	Wrap :: * -> *
+DERIVED	Main	C [a] T
+DERIVED	Main	Convert Bool Age
+DERIVED	Main	Show a => Describe Bool (Wrap a)
+DERIVED	Main	Show a => Show (Wrap a)
+SIGNED	Main	main :: IO ()

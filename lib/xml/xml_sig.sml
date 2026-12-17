@@ -83,6 +83,10 @@ sig
   (* `parseBinStream cfg ins` parses an XML document from binary stream `ins`. *)
   val parseBinStream : XmlConfig.config -> BinIO.instream -> document
 
+  (* `parseChunks cfg refill` parses an XML document directly from byte-slice
+     producer `refill ()` until it returns `NONE`. *)
+  val parseChunks : XmlConfig.config -> (unit -> Word8VectorSlice.slice option) -> document
+
   (* `parseFile cfg path` opens and parses the XML file at `path`. *)
   val parseFile : XmlConfig.config -> string -> document
 
@@ -120,6 +124,40 @@ sig
   (* `writeTo (wcfg, outs, doc)` writes lossless serialization of `doc` to
      text output stream `outs`. *)
   val writeTo : write_config * TextIO.outstream * document -> unit
+
+  (* `writeBytes (wcfg, enc) doc` serializes `doc` losslessly and encodes the
+     output bytes using `enc` (emitting a BOM for UTF-16/UTF-32 schemes). *)
+  val writeBytes : write_config * Encoding.scheme -> document -> Word8Vector.vector
+
+  (* ---- Namespace-aware element query helpers ---- *)
+
+  (* `attrVal (elem, localName)` returns the value of the first unnamespaced
+     attribute named `localName` on `elem`, or `NONE`.
+
+     Example: `attrVal (#root (parse "<a k=\"v\"/>"), "k") = SOME "v"` *)
+  val attrVal : element * string -> string option
+
+  (* `attrValQ (elem, {uri, localName})` returns the value of the first
+     attribute matching expanded name `(uri, localName)` on `elem`, or `NONE`. *)
+  val attrValQ : element * {uri : string option, localName : string} -> string option
+
+  (* `childElements elem` returns the direct `Element` children of `elem` in
+     document order. *)
+  val childElements : element -> element list
+
+  (* `findChild (elem, {uri, localName})` returns the first direct child
+     element matching expanded name `(uri, localName)`, or `NONE`. *)
+  val findChild : element * {uri : string option, localName : string} -> element option
+
+  (* `findChildren (elem, {uri, localName})` returns all direct child elements
+     matching expanded name `(uri, localName)` in document order. *)
+  val findChildren : element * {uri : string option, localName : string} -> element list
+
+  (* `textContent elem` returns the concatenation of all descendant `Text`
+     nodes of `elem` in document order.
+
+     Example: `textContent (#root (parse "<p>a<b>b</b>c</p>")) = "abc"` *)
+  val textContent : element -> string
 
   (* ---- Pretty printing over lib/pretty ---- *)
 
@@ -166,9 +204,32 @@ sig
       JamesClarkXmlTest
     | W3cC14n1_0 of {withComments : bool}
     | W3cC14n1_1 of {withComments : bool}
+    | W3cExcC14n1_0 of {withComments : bool, inclusivePrefixes : string list}
 
   (* `canonical form doc` serializes `doc` in canonical form `form`.
 
      Example: `canonical JamesClarkXmlTest (parse "<a b=\"2\" a=\"1\"/>") = "<a a=\"1\" b=\"2\"></a>"` *)
   val canonical : canonical_form -> document -> string
+
+  (* `canonicalElement (form, inheritedNs) elem` canonicalizes element subtree
+     `elem` given ancestor in-scope namespace bindings `inheritedNs`.
+
+     Used by W3C XML Signature (`xml-exc-c14n#` / `c14n`) to canonicalize
+     embedded `<ds:SignedInfo>` and `<ds:Object>` subtrees. *)
+  val canonicalElement : canonical_form * (string option * string) list -> element -> string
+
+  (* `canonicalNodes (form, inheritedNs) nodes` canonicalizes node sequence
+     `nodes` given ancestor in-scope namespace bindings `inheritedNs`.
+
+     Used by W3C RDF 1.1/1.2 `rdf:XMLLiteral` (`rdf:parseType="Literal"`) to
+     apply Exclusive XML C14N 1.0 without comments to a property element's
+     children.
+
+     Example: `canonicalNodes (W3cExcC14n1_0 {withComments = false, inclusivePrefixes = []}, [(SOME "ex", "http://example.org/")]) (#children (#root (parse "<p xmlns:ex=\"http://example.org/\"><ex:a b=\"2\" a=\"1\"/></p>"))) = "<ex:a xmlns:ex=\"http://example.org/\" a=\"1\" b=\"2\"></ex:a>"` *)
+  val canonicalNodes : canonical_form * (string option * string) list -> node list -> string
+
+  (* `inScopeNamespaces (inheritedNs, elem)` computes the updated in-scope
+     namespace bindings active inside `elem` after applying `#namespaces elem`
+     to `inheritedNs`. *)
+  val inScopeNamespaces : (string option * string) list * element -> (string option * string) list
 end

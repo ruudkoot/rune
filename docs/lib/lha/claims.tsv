@@ -1,0 +1,11 @@
+name	kind	signature	realisations	status	origin	source
+LHA	signature			required	declared	lib/lha/lha_sig.sml
+LHA_EDITOR	signature			required	declared	lib/lha/lha_editor_sig.sml
+LHA_FORMAT	signature			required	declared	lib/lha/lha_format_sig.sml
+LHA_FS	signature			required	declared	lib/lha/lha_fs_sig.sml
+LHA_STREAM	signature			required	declared	lib/lha/lha_stream_sig.sml
+Lha	structure	LHA		required	claimed	lib/lha/lha.sml
+LhaEditor	structure	LHA_EDITOR		required	claimed	lib/lha/lha_editor.sml
+LhaFormat	structure	LHA_FORMAT		required	claimed	lib/lha/lha_format.sml
+LhaFs	structure	LHA_FS		required	claimed	lib/lha/lha_fs.sml
+LhaStream	structure	LHA_STREAM		required	claimed	lib/lha/lha_stream.sml

@@ -1,0 +1,2 @@
+./New.hs:6:1: error: no module `Foreign.Storable` in this program's library, Haskell 98's (--language=haskell98): `Foreign.Storable` is Haskell 2010's, and this module's edition, Haskell2010, sets its rules and never its library
+status 1

@@ -30,8 +30,9 @@ pools (mutexes: two jobs that name one never overlap), may be exclusive
 (it runs alone), and may wait for other jobs. Its priority is the critical
 path: the longest chain of costs from it to the end of the run, so that
 among jobs with no edges the longest starts first (Graham's LPT). A job
-that failed last time starts before any other. An exclusive job that is
-next lets the running jobs drain, and nothing starts in front of it.
+that failed last time starts before any other. An exclusive job starts
+when nothing runs: first, when it is first, or when the machine has
+drained; while it waits, the jobs behind it start (testing-time M2).
 
 A run's state is kept as it goes, so that a run of thousands of jobs costs
 little at each start and end: the jobs each waits for are counted down,
@@ -141,7 +142,9 @@ from then on.
 A job may start once every job it waits for has ended well, when it
 fits what the running jobs leave free, and when no running job holds a
 pool of its. A job that takes more than the machine has starts alone
-when nothing runs, so that no job waits forever.
+when nothing runs, so that no job waits forever. An exclusive job
+starts alone when nothing runs, and holds back no other while it
+waits.
 
 | Field | Type | Description |
 | --- | --- | --- |

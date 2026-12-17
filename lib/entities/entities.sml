@@ -172,6 +172,10 @@ struct
     | "-//W3C//ENTITIES Added Math Symbols: Relations//EN//XML" => SOME IsoAmsR
     | "-//W3C//ENTITIES MathML Extra//EN//XML" => SOME MmlExtra
     | "-//W3C//ENTITIES MathML Aliases//EN//XML" => SOME MmlAlias
+    | "-//W3C//DTD MathML 2.0//EN" => SOME HtmlMathMl
+    | "-//W3C//DTD MathML 3.0//EN" => SOME HtmlMathMl
+    | "-//W3C//DTD XHTML 1.1 plus MathML 2.0//EN" => SOME HtmlMathMl
+    | "-//W3C//DTD XHTML 1.1 plus MathML 2.0 plus SVG 1.1//EN" => SOME HtmlMathMl
     | _ => NONE
 
   fun basename s =
@@ -216,6 +220,11 @@ struct
     | "isoamsr.ent" => SOME IsoAmsR
     | "mmlextra.ent" => SOME MmlExtra
     | "mmlalias.ent" => SOME MmlAlias
+    | "mathml2.dtd" => SOME HtmlMathMl
+    | "mathml3.dtd" => SOME HtmlMathMl
+    | "xhtml-math11-f.dtd" => SOME HtmlMathMl
+    | "xhtml-math-svg.dtd" => SOME HtmlMathMl
+    | "xhtml-math-svg-flat.dtd" => SOME HtmlMathMl
     | _ => NONE
 
   fun resolveCatalog {publicId, systemId} =

@@ -1,0 +1,3 @@
+Main.hs:6:11: error: expected `,` or `)` in a pattern in parentheses, found `->`
+hint: `ViewPatterns` would allow it: {-# LANGUAGE ViewPatterns #-} or -XViewPatterns
+status 1

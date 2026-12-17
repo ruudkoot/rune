@@ -3418,4 +3418,121 @@ struct
     in
       loop (p0 + 1, 0, false, 0, 0, 0, 0)
     end
+
+  (* ---- RFC 9110 section 5.6.7 HTTP-Date Codecs ---- *)
+
+  val httpDays = Vector.fromList ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+  val httpMonths = Vector.fromList ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+  fun httpPad2 n = if n < 10 then "0" ^ Int.toString n else Int.toString n
+  fun httpPad4 n =
+    if n < 10 then "000" ^ Int.toString n
+    else if n < 100 then "00" ^ Int.toString n
+    else if n < 1000 then "0" ^ Int.toString n
+    else Int.toString n
+
+  fun httpDayName wd =
+    case wd of
+      CivilDate.Mon => "Mon" | CivilDate.Tue => "Tue" | CivilDate.Wed => "Wed"
+    | CivilDate.Thu => "Thu" | CivilDate.Fri => "Fri" | CivilDate.Sat => "Sat"
+    | CivilDate.Sun => "Sun"
+
+  fun toHttpDate (inst : DateTime.instant) : string =
+    let
+      val p = DateTime.instantToUtcPlain inst
+      val d = DateTime.plainDate p
+      val t = DateTime.plainTime p
+      val {year, month, day} = CivilDate.toYmd d
+      val {hour, minute, second, ...} = TimeOfDay.toHmsNano t
+      val wd = #weekday (CivilDate.toIsoWeek d)
+    in
+      httpDayName wd ^ ", "
+      ^ httpPad2 day ^ " "
+      ^ Vector.sub (httpMonths, month - 1) ^ " "
+      ^ httpPad4 year ^ " "
+      ^ httpPad2 hour ^ ":" ^ httpPad2 minute ^ ":" ^ httpPad2 second ^ " GMT"
+    end
+
+  fun parseHttpMonth s =
+    case s of
+      "Jan" => SOME 1 | "Feb" => SOME 2 | "Mar" => SOME 3 | "Apr" => SOME 4
+    | "May" => SOME 5 | "Jun" => SOME 6 | "Jul" => SOME 7 | "Aug" => SOME 8
+    | "Sep" => SOME 9 | "Oct" => SOME 10 | "Nov" => SOME 11 | "Dec" => SOME 12
+    | _ => NONE
+
+  fun parseExactDigits (s : string, exactLen : int) : int option =
+    if String.size s <> exactLen then NONE
+    else if not (CharVector.all Char.isDigit s) then NONE
+    else Int.fromString s
+
+  fun parseHmsStrict (s : string) : (int * int * int) option =
+    if String.size s <> 8 orelse String.sub (s, 2) <> #":" orelse String.sub (s, 5) <> #":" then NONE
+    else
+      case (parseExactDigits (String.substring (s, 0, 2), 2),
+            parseExactDigits (String.substring (s, 3, 2), 2),
+            parseExactDigits (String.substring (s, 6, 2), 2)) of
+        (SOME h, SOME m, SOME sec) =>
+          if h >= 0 andalso h <= 23 andalso m >= 0 andalso m <= 59 andalso sec >= 0 andalso sec <= 59 then SOME (h, m, sec)
+          else NONE
+      | _ => NONE
+
+  fun buildHttpInstant (y, m, d, hh, mm, ss) : DateTime.instant option =
+    (let
+       val cd = CivilDate.fromYmd {year = y, month = m, day = d}
+       val tod = TimeOfDay.fromHms {hour = hh, minute = mm, second = ss}
+     in SOME (DateTime.instantFromUtcPlain (DateTime.makePlain (cd, tod))) end)
+    handle _ => NONE
+
+  fun trimHttpWs (s : string) : string =
+    let
+      val n = String.size s
+      fun isWs c = c = #" " orelse c = #"\t"
+      fun lo i = if i < n andalso isWs (String.sub (s, i)) then lo (i + 1) else i
+      fun hi i = if i > 0 andalso isWs (String.sub (s, i - 1)) then hi (i - 1) else i
+      val a = lo 0
+      val b = hi n
+    in if a >= b then "" else String.substring (s, a, b - a) end
+
+  fun fromHttpDate (raw : string) : DateTime.instant option =
+    let
+      val s = trimHttpWs raw
+      val n = String.size s
+      fun isDay3 x = List.exists (fn d => d = x) ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+      fun isDayFull x = List.exists (fn d => d = x) ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    in
+      (* 1. IMF-fixdate: "Sun, 06 Nov 1994 08:49:37 GMT" (exact 29 chars) *)
+      if n = 29 andalso String.sub (s, 3) = #"," andalso String.sub (s, 4) = #" "
+         andalso String.sub (s, 7) = #" " andalso String.sub (s, 11) = #" "
+         andalso String.sub (s, 16) = #" " andalso String.extract (s, 25, NONE) = " GMT"
+         andalso isDay3 (String.substring (s, 0, 3)) then
+        (case (parseExactDigits (String.substring (s, 5, 2), 2),
+               parseHttpMonth (String.substring (s, 8, 3)),
+               parseExactDigits (String.substring (s, 12, 4), 4),
+               parseHmsStrict (String.substring (s, 17, 8))) of
+           (SOME dd, SOME mm, SOME yy, SOME (h, mi, sec)) => buildHttpInstant (yy, mm, dd, h, mi, sec)
+         | _ => NONE)
+      else
+        (* 2. Obsolete RFC 850: "Sunday, 06-Nov-94 08:49:37 GMT" *)
+        case String.tokens (fn c => c = #" ") s of
+          [dayComma, dmy, hms, "GMT"] =>
+            if String.size dayComma >= 2 andalso String.sub (dayComma, String.size dayComma - 1) = #","
+               andalso isDayFull (String.substring (dayComma, 0, String.size dayComma - 1)) then
+              (case String.fields (fn c => c = #"-") dmy of
+                 [ddS, monS, yyS] =>
+                   (case (parseExactDigits (ddS, 2), parseHttpMonth monS, parseExactDigits (yyS, 2), parseHmsStrict hms) of
+                      (SOME dd, SOME mm, SOME yy2, SOME (h, mi, sec)) =>
+                        let val yFull = if yy2 >= 70 then 1900 + yy2 else 2000 + yy2
+                        in buildHttpInstant (yFull, mm, dd, h, mi, sec) end
+                    | _ => NONE)
+               | _ => NONE)
+            else NONE
+        (* 3. ANSI C asctime(): "Sun Nov  6 08:49:37 1994" *)
+        | [day3, monS, ddS, hms, yyS] =>
+            if isDay3 day3 andalso (String.size ddS = 1 orelse String.size ddS = 2) andalso CharVector.all Char.isDigit ddS then
+              (case (parseHttpMonth monS, Int.fromString ddS, parseHmsStrict hms, parseExactDigits (yyS, 4)) of
+                 (SOME mm, SOME dd, SOME (h, mi, sec), SOME yy) => buildHttpInstant (yy, mm, dd, h, mi, sec)
+               | _ => NONE)
+            else NONE
+        | _ => NONE
+    end
 end

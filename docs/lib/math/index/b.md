@@ -2,6 +2,7 @@
 
 [Overview](../README.md) &middot; [a](a.md) **b** [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [p](p.md) [q](q.md) [r](r.md) [s](s.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [z](z.md)
 
+- `besselI0` (val): [SPECIAL](../sig/SPECIAL.md#val-besseli0)
 - `besselJ0` (val): [SPECIAL](../sig/SPECIAL.md#val-besselj0)
 - `besselJ1` (val): [SPECIAL](../sig/SPECIAL.md#val-besselj1)
 - `besselJn` (val): [SPECIAL](../sig/SPECIAL.md#val-besseljn)

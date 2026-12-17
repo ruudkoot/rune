@@ -43,7 +43,11 @@ sig
      Supports TrueType `glyf`/`loca` (simple and recursive `F2Dot14` composites up to depth 32)
      and OpenType `CFF `/`CFF2` Type 2 charstrings (subroutine depth up to 64).
 
-     Raises: `OpenType.OpenTypeError` if `gid` is out of range, outline tables are corrupt, or a recursion limit is exceeded. *)
+     A font with bitmaps alone, such as a colour font with `CBDT`/`CBLC` and neither `glyf` nor `CFF `/`CFF2`,
+     has no vector outline (OpenType's bitmaps come "in addition to outlines"; fontTools likewise refuses its glyph set).
+
+     Raises: `OpenType.OpenTypeError` if `gid` is out of range, the font has no outline table of its flavour
+     (`MissingRequiredTable`), outline tables are corrupt, or a recursion limit is exceeded. *)
   val glyphOutline : OpenType.font * int -> glyph_outline
 
   (* `createTrueType spec` authors a valid TrueType sfnt font (`0x00010000`) from `spec`.

@@ -60,6 +60,11 @@ sig
   (* `besselJn (n, x)` evaluates the Bessel function of the first kind of integer order `n`, `J_n(x)`. *)
   val besselJn : int * real -> real
 
+  (* `besselI0 x` evaluates the modified Bessel function of the first kind of order zero `I_0(x)`.
+
+     Example: `Real.abs (besselI0 0.0 - 1.0) < 1.0e~15 andalso Real.abs (besselI0 1.0 - 1.2660658777520084) < 1.0e~14` *)
+  val besselI0 : real -> real
+
   (* `sinc x` evaluates the normalized cardinal sine `sin(pi * x) / (pi * x)` with `sinc 0.0 = 1.0`.
 
      Example: `Real.== (sinc 0.0, 1.0) andalso Real.abs (sinc 0.5 - 2.0 / Math.pi) < 1.0e~15` *)

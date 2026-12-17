@@ -6,8 +6,8 @@
 | --- | --- |
 | Signature | [`RUNTIME`](../sig/RUNTIME.md) |
 | Status | extension |
-| Members | 22 |
-| Tests | 53 checks |
+| Members | 23 |
+| Tests | 56 checks |
 | Source | [lib/basis/runtime.sml](../../../../lib/basis/runtime.sml) |
 
 ## Synopsis
@@ -42,6 +42,7 @@ What each means is on [`RUNTIME`](../sig/RUNTIME.md); the types are this structu
 | val | [`printTrace`](../sig/RUNTIME.md#val-printtrace) | `TextIO.outstream -> unit` |
 | val | [`processors`](../sig/RUNTIME.md#val-processors) | `unit -> int` |
 | val | [`profile`](../sig/RUNTIME.md#val-profile) | `(unit -> 'a) -> 'a * stats` |
+| val | [`randomBytes`](../sig/RUNTIME.md#val-randombytes) | `int -> string` |
 | val | [`restore`](../sig/RUNTIME.md#val-restore) | `string -> 'a` |
 | val | [`same`](../sig/RUNTIME.md#val-same) | `'a * 'a -> bool` |
 | val | [`save`](../sig/RUNTIME.md#val-save) | `string -> world` |

@@ -1,0 +1,26 @@
+(* Pure Standard ML '97 QUIC transport library (docs/plans/lib/http.md, M2-M3):
+   RFC 9000 (QUIC v1), RFC 9001 (QUIC-TLS), RFC 9002 (Loss Detection & NewReno
+   Congestion Control), RFC 9369 (QUIC v2), and RFC 9221 (Unreliable Datagrams)
+   with a sans-I/O protocol core (QuicConn) driving Udp and NetLoop (Quic).
+   Rune-only (AGENTS.md). *)
+requires binary collections unicode digest calendar pretty crypto pki net/addr net tls end
+exports (signature QUIC_TYPES, structure QuicTypes,
+         signature QUIC_FRAME, structure QuicFrame,
+         signature QUIC_PACKET, structure QuicPacket,
+         signature QUIC_RECOVERY, structure QuicRecovery,
+         signature QUIC_CONN, structure QuicConn,
+         signature QUIC, structure Quic)
+annotate "demand" in
+  quic_types_sig.sml
+  quic_types.sml
+  quic_frame_sig.sml
+  quic_frame.sml
+  quic_packet_sig.sml
+  quic_packet.sml
+  quic_recovery_sig.sml
+  quic_recovery.sml
+  quic_conn_sig.sml
+  quic_conn.sml
+  quic_sig.sml
+  quic.sml
+end

@@ -76,12 +76,16 @@ struct
       fun integer i = SOME (lit (LInteger i))
       fun ccompare (c : int * int -> bool) (a, b) = SOME (bool (c (a, b)))
       fun after prefix = if String.isPrefix prefix p then SOME (String.extract (p, size prefix, NONE)) else NONE
+      (* Int modulo 2^63 and its bits (the haskell2010 roadmap's D21 and D22):
+         a division by 0 raises, and is left to the program *)
+      fun wrapped (f : unit -> int) = SOME (lit (LInt (Int.toLarge (f ())))) handle Div => NONE
     in
       case (p, atoms) of
         ("int_neg", [Lit (LInt a)]) => int (IntInf.~ a)
       | ("integer_neg", [Lit (LInteger a)]) => integer (IntInf.~ a)
       | ("integer_from_int", [Lit (LInt a)]) => integer a
       | ("integer_to_int", [Lit (LInteger a)]) => int a
+      | ("integer_to_int_wrap", [Lit (LInteger a)]) => SOME (lit (LInt (Int.toLarge (CorePrim.wrap a))))
       | ("char_ord", [Lit (LChar c)]) => SOME (lit (LInt (IntInf.fromInt c)))
       | ("char_chr", [Lit (LInt i)]) =>
           if IntInf.>= (i, zero) andalso IntInf.<= (i, IntInf.fromInt 1114111) then SOME (lit (LChar (IntInf.toInt i))) else NONE
@@ -97,6 +101,10 @@ struct
       | ("str_eq", [Lit (LStr a), Lit (LStr b)]) => SOME (bool (a = b))
       | ("str_concat", [Lit (LStr a), Lit (LStr b)]) => SOME (lit (LStr (a ^ b)))
       | _ =>
+          case (CorePrim.intWrapping p, atoms) of
+            (SOME f, [Lit (LInt a)]) => wrapped (fn () => f (Int.fromLarge a, 0))
+          | (SOME f, [Lit (LInt a), Lit (LInt b)]) => wrapped (fn () => f (Int.fromLarge a, Int.fromLarge b))
+          | _ =>
           case after "int_" of
             SOME op' => arith' (op', int, ints)
           | NONE =>
@@ -142,11 +150,12 @@ struct
 
   (* ---- fromInteger and fromRational at the Prelude's instances ---- *)
 
-  val prelude = "haskell98:Prelude."
+  (* the program's library's Prelude, as its entities' keys begin *)
+  fun prelude () = CoreSimplifyBase.libraryEntity (#prelude, "")
 
   (* the Prelude's instance of class cls at the Prelude's type t, as
      desugaring names it (HsDsEnv.dfunName) *)
-  fun instanceOf (cls, t) = "%inst:" ^ prelude ^ cls ^ "@" ^ prelude ^ t
+  fun instanceOf (cls, t) = "%inst:" ^ prelude () ^ cls ^ "@" ^ prelude () ^ t
 
   (* `literal (f, ty, dict, arg)` is the literal `f @ty dict arg` gives,
      where f is the Prelude's fromInteger or fromRational, dict the Prelude's
@@ -154,14 +163,14 @@ struct
      two, known as `ratio` gives it *)
   fun literal (f : string, dict : string, arg : atom, ratio : string -> (IntInf.int * IntInf.int) option) : exp option =
     let
-      val double = f = prelude ^ "fromInteger" andalso dict = instanceOf ("Num", "Double")
-                   orelse f = prelude ^ "fromRational" andalso dict = instanceOf ("Fractional", "Double")
-      val float = f = prelude ^ "fromInteger" andalso dict = instanceOf ("Num", "Float")
-                  orelse f = prelude ^ "fromRational" andalso dict = instanceOf ("Fractional", "Float")
+      val double = f = prelude () ^ "fromInteger" andalso dict = instanceOf ("Num", "Double")
+                   orelse f = prelude () ^ "fromRational" andalso dict = instanceOf ("Fractional", "Double")
+      val float = f = prelude () ^ "fromInteger" andalso dict = instanceOf ("Num", "Float")
+                  orelse f = prelude () ^ "fromRational" andalso dict = instanceOf ("Fractional", "Float")
       val value =
         if not (double orelse float) then NONE
         else
-          case (f = prelude ^ "fromInteger", arg) of
+          case (f = prelude () ^ "fromInteger", arg) of
             (true, Lit (LInteger n)) => if bits n <= (if double then 53 else 24) then SOME (decimal n ^ ".0") else NONE
           | (false, Var r) => (case ratio r of SOME (n, d) => exactText (n, d) | NONE => NONE)
           | _ => NONE

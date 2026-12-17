@@ -382,6 +382,33 @@ struct
         not (Regex.isMatch (rMemoBackref, b200)))
     end
 
+  (* 10. RFC 9485 I-Regexp (IRegexp & IRegexpSearch) *)
+  fun testIRegexp () =
+    let
+      fun ireg pat = Regex.compile {dialect = Regex.IRegexp, flags = Regex.defaultFlags, maxSteps = NONE} pat
+      fun isearch pat = Regex.compile {dialect = Regex.IRegexpSearch, flags = Regex.defaultFlags, maxSteps = NONE} pat
+    in
+      check ("IRegexp full-string match", Regex.isMatch (ireg "a.c", "abc") andalso not (Regex.isMatch (ireg "a.c", "xabcy")));
+      check ("IRegexpSearch substring match", Regex.isMatch (isearch "a.c", "xabcy") andalso not (Regex.isMatch (isearch "a.c", "a\nc")));
+      check ("IRegexp dot excludes LF and CR", not (Regex.isMatch (ireg ".", "\n")) andalso not (Regex.isMatch (ireg ".", "\r")) andalso Regex.isMatch (ireg ".", "\t"));
+      check ("IRegexp caret and dollar are literal", Regex.isMatch (ireg "^a$", "^a$") andalso not (Regex.isMatch (ireg "^a$", "a")));
+      check ("IRegexp Unicode category \\p{Lu}", Regex.isMatch (ireg "\\p{Lu}+", "ABC") andalso not (Regex.isMatch (ireg "\\p{Lu}+", "Abc")));
+      check ("IRegexp leading/trailing dash in class", Regex.isMatch (ireg "[-a]+", "-a-") andalso Regex.isMatch (ireg "[a-]+", "a-a"));
+      check ("IRegexp ReDoS linear time", not (Regex.isMatch (ireg "(a+)+b", repeatStr ("a", 400) ^ "!")));
+      expectCode ("IRegexp rejects \\d", "IREGEXP", fn () => ireg "\\d");
+      expectCode ("IRegexp rejects \\s", "IREGEXP", fn () => ireg "\\s");
+      expectCode ("IRegexp rejects \\w", "IREGEXP", fn () => ireg "\\w");
+      expectCode ("IRegexp rejects \\i", "IREGEXP", fn () => ireg "\\i");
+      expectCode ("IRegexp rejects \\p{IsBasicLatin}", "IREGEXP", fn () => ireg "\\p{IsBasicLatin}");
+      expectCode ("IRegexp rejects \\p{Cs}", "IREGEXP", fn () => ireg "\\p{Cs}");
+      expectCode ("IRegexp rejects char class subtraction", "IREGEXP", fn () => ireg "[a-z-[aeiou]]");
+      expectCode ("IRegexp rejects reluctant quantifier", "IREGEXP", fn () => ireg "a+?");
+      expectCode ("IRegexp rejects non-capturing group", "IREGEXP", fn () => ireg "(?:a)");
+      expectCode ("IRegexp rejects backreference", "IREGEXP", fn () => ireg "(a)\\1");
+      expectCode ("IRegexp rejects flags", "FORX0001", fn () =>
+        Regex.compile {dialect = Regex.IRegexp, flags = mkFlags {s = true, m = false, i = false, x = false, q = false}, maxSteps = NONE} "a")
+    end
+
   val tests =
     Test.describe "regex"
       [Test.it "xsd11-anchoring-and-literals" testXsdAnchoringAndLiterals,
@@ -392,7 +419,8 @@ struct
        Test.it "xpath31-quantifiers-captures-and-utf8" testQuantifiersCapturesAndUtf8,
        Test.it "xpath31-backreferences" testBackreferences,
        Test.it "xpath31-replace-tokenize-analyze" testReplaceTokenizeAnalyze,
-       Test.it "redos-linear-time-stress" testReDoSStress]
+       Test.it "redos-linear-time-stress" testReDoSStress,
+       Test.it "rfc9485-iregexp" testIRegexp]
 end
 
 structure RegexSuiteTestsMain = Main (struct val name = "regex/suite" val tests = RegexSuiteTests.tests end)

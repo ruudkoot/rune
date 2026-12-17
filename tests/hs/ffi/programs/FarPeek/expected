@@ -1,0 +1,2 @@
+a peek just past getenv's string: read, no bounds
+status 139

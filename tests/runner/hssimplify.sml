@@ -405,10 +405,9 @@ struct
           | _ => fail ("hs-simplify: no program " ^ name ^ " for " ^ kind))
     | _ => NONE
 
-  val covers = ["covers:tests/runner/hssimplify.sml", "covers:tests/hs/simplify/*", "covers:lib/language/haskell/*",
-                "covers:src/rhc/*"]
+  val components = ["component:rhc"]
 
-  fun job (kind, name) = Test.requires ["rhc"] (Oracles.job (name, ["hs-simplify", kind, name], [], 1, 600, 1800))
+  fun job (kind, name) = Test.needs ["bin/rhc"] (Oracles.job (name, ["hs-simplify", kind, name], [], 1, 600, 1800))
 
   fun tree () =
     let
@@ -429,6 +428,6 @@ struct
            [family ("run", own), family ("fuel", marking "fuel"), family ("budget", marking "budget"),
             family ("dump", marking "dump"), family ("objects", marking "objects"), family ("sestoft", marking "sestoft"),
             family ("eta", probes), lang]))
-        covers
+        components
     end
 end

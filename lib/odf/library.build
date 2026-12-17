@@ -1,0 +1,63 @@
+(* OASIS OpenDocument Format 1.2/1.3/1.4 (ISO/IEC 26300) library
+   (docs/plans/lib/odf.md): Packages (ZIP offset-30 mimetype, Flat XML,
+   Blowfish-CFB / AES-256-CBC / ODF 1.4 AES-256-GCM + Argon2id, XMLDSig/XAdES),
+   Schema (Styles, Data Styles, MathML, Charts, Drawings, ODT, ODS, O(1)
+   OdfOdsStream, ODP/ODG), Part 4 OpenFormula, lossless surgical editing, and
+   three-tier validation over lib/relaxng. *)
+requires binary collections unicode encoding uri digest random calendar compress pretty xml xlink svg css color geom2d geom3d image png jpeg tiff math finance font archive crypto zip asn1 xmldsig relaxng mathml rdf end
+exports (signature ODF_NS, structure OdfNs,
+         signature ODF_UNIT, structure OdfUnit,
+         signature ODF_META, structure OdfMeta,
+         signature ODF_CRYPTO, structure OdfCrypto,
+         signature ODF_SIG, structure OdfSig,
+         signature ODF_PACKAGE, structure OdfPackage,
+         signature ODF_STYLE, structure OdfStyle,
+         signature ODF_DATA_STYLE, structure OdfDataStyle,
+         signature ODF_MATH, structure OdfMath,
+         signature ODF_CHART, structure OdfChart,
+         signature ODF_DRAW, structure OdfDraw,
+         signature ODF_FORMULA, structure OdfFormula,
+         signature ODF_ODT, structure OdfOdt,
+         signature ODF_ODS, structure OdfOds,
+         signature ODF_ODS_STREAM, structure OdfOdsStream,
+         signature ODF_ODP, structure OdfOdp,
+         signature ODF_VALIDATE, structure OdfValidate,
+         signature ODF, structure Odf)
+annotate "demand" in
+  odf_ns_sig.sml
+  odf_ns.sml
+  odf_unit_sig.sml
+  odf_unit.sml
+  odf_meta_sig.sml
+  odf_meta.sml
+  odf_crypto_sig.sml
+  odf_crypto.sml
+  odf_sig_sig.sml
+  odf_sig.sml
+  odf_package_sig.sml
+  odf_package.sml
+  odf_style_sig.sml
+  odf_style.sml
+  odf_data_style_sig.sml
+  odf_data_style.sml
+  odf_math_sig.sml
+  odf_math.sml
+  odf_chart_sig.sml
+  odf_chart.sml
+  odf_draw_sig.sml
+  odf_draw.sml
+  odf_formula_sig.sml
+  odf_formula.sml
+  odf_odt_sig.sml
+  odf_odt.sml
+  odf_ods_sig.sml
+  odf_ods.sml
+  odf_ods_stream_sig.sml
+  odf_ods_stream.sml
+  odf_odp_sig.sml
+  odf_odp.sml
+  odf_validate_sig.sml
+  odf_validate.sml
+  odf_facade_sig.sml
+  odf_facade.sml
+end

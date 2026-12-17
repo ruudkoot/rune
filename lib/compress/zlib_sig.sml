@@ -41,4 +41,32 @@ sig
 
      Example: `inspectHeader (compress Deflate.Default (Byte.stringToBytes "hi")) = SOME {windowBits = 15, flevel = 2, hasDict = false}` *)
   val inspectHeader : Word8Vector.vector -> header option
+
+  (* ---- Constant-Memory Streaming ZLIB ---- *)
+
+  (* Mutable constant-memory streaming ZLIB decoder (validates CMF/FLG and trailing Adler-32). *)
+  type inflater
+
+  (* Mutable constant-memory streaming ZLIB encoder. *)
+  type deflater
+
+  (* `newInflater {maxOutput}` allocates a constant-memory streaming ZLIB decoder capped at `maxOutput` bytes. *)
+  val newInflater : {maxOutput : IntInf.int option} -> inflater
+
+  (* `inflateChunk (inf, sl)` decodes compressed slice `sl`, returning emitted output, bytes consumed, and completion flag. *)
+  val inflateChunk : inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}
+
+  (* `finishInflate inf` asserts that `inf` ended cleanly on a verified Adler-32 trailer. *)
+  val finishInflate : inflater -> unit
+
+  (* `newDeflater level` allocates a streaming ZLIB encoder at compression effort `level`. *)
+  val newDeflater : Deflate.level -> deflater
+
+  (* `deflateChunk (def, sl)` feeds uncompressed bytes `sl` into `def` and returns emitted ZLIB bytes. *)
+  val deflateChunk : deflater * Word8VectorSlice.slice -> Word8Vector.vector
+
+  (* `finishDeflate def` flushes DEFLATE, writes the 4-byte Adler-32 trailer, and seals `def`.
+
+     Example: `let val d = newDeflater Deflate.Default val a = deflateChunk (d, Word8VectorSlice.full (Byte.stringToBytes "stream zlib")) val b = finishDeflate d in decompress (Word8Vector.concat [a, b]) = Byte.stringToBytes "stream zlib" end` *)
+  val finishDeflate : deflater -> Word8Vector.vector
 end

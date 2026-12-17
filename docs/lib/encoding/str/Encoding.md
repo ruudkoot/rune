@@ -25,7 +25,7 @@ What each means is on [`ENCODING`](../sig/ENCODING.md); the types are this struc
 | datatype | [`bom`](../sig/ENCODING.md#type-bom) | `BomUtf8` &#124; `BomUtf16BE` &#124; `BomUtf16LE` &#124; `BomUtf32BE` &#124; `BomUtf32LE` |
 | type | [`decoder`](../sig/ENCODING.md#type-decoder) | *a type of its own* |
 | datatype | [`error_mode`](../sig/ENCODING.md#type-error_mode) | `Strict` &#124; `Replace` |
-| datatype | [`scheme`](../sig/ENCODING.md#type-scheme) | `Utf8` &#124; `Utf16` &#124; `Utf16BE` &#124; `Utf16LE` &#124; `Utf32` &#124; `Utf32BE` &#124; `Utf32LE` &#124; `Ascii` &#124; `Iso8859_1` &#124; `Iso8859_15` &#124; `Windows1252` &#124; `MacRoman` |
+| datatype | [`scheme`](../sig/ENCODING.md#type-scheme) | `Utf8` &#124; `Utf16` &#124; `Utf16BE` &#124; `Utf16LE` &#124; `Utf32` &#124; `Utf32BE` &#124; `Utf32LE` &#124; `Ascii` &#124; `Iso8859_1` &#124; `Iso8859_15` &#124; `Windows1252` &#124; `MacRoman` &#124; `Cp437` &#124; `ShiftJis` |
 | exception | [`EncodingError`](../sig/ENCODING.md#exn-encodingerror) | `of {message : string, offset : int, scheme : scheme}` |
 | val | [`decodeBytes`](../sig/ENCODING.md#val-decodebytes) | `scheme * Word8Vector.vector -> string` |
 | val | [`decodeBytesWith`](../sig/ENCODING.md#val-decodebyteswith) | `scheme * error_mode * Word8Vector.vector -> string` |

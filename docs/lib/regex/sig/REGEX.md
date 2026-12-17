@@ -21,8 +21,8 @@ structure Regex :> REGEX
 | --- | --- | --- |
 | [`Regex`](../str/Regex.md) |  | [lib/regex/regex.sml](../../../../lib/regex/regex.sml) |
 
-Unicode regular expressions for XML Schema 1.1 Appendix G and XPath/XQuery
-Functions and Operators 3.1 section 7.6.
+Unicode regular expressions for XML Schema 1.1 Appendix G, XPath/XQuery
+Functions and Operators 3.1 section 7.6, and RFC 9485 I-Regexp.
 
 [`Xsd1_1`](#con-xsd1_1) patterns are implicitly anchored to the entire input string, treat
 [`^`](../../basis/sig/STRING.md#val-op-caret) and `$` as ordinary characters outside character classes, support nested
@@ -32,6 +32,8 @@ Unicode general categories (`\p{L}`, `\p{Lu}`..`\p{Cn}`) and Unicode blocks
 backreferences. [`XPath3_1`](#con-xpath3_1) patterns are unanchored and add [`^`](../../basis/sig/STRING.md#val-op-caret)/`$` anchors,
 flags (`s`, `m`, `i`, `x`, `q`), reluctant quantifiers, non-capturing groups
 `(?:...)`, capturing groups `(...)` and backreferences `\1`..`\99`.
+[`IRegexp`](#con-iregexp) (implicitly anchored) and [`IRegexpSearch`](#con-iregexpsearch) (unanchored) implement
+RFC 9485 I-Regexp for RFC 9535 JSONPath `match()` and `search()`.
 
 Backreference-free patterns run on a linear-time Thompson/Pike NFA immune to
 catastrophic backtracking; patterns with backreferences run on a step-bounded
@@ -45,6 +47,8 @@ sig
   datatype <a href="#type-dialect">dialect</a> =
       <a href="#con-xsd1_1">Xsd1_1</a>
     | <a href="#con-xpath3_1">XPath3_1</a>
+    | <a href="#con-iregexp">IRegexp</a>
+    | <a href="#con-iregexpsearch">IRegexpSearch</a>
   type <a href="#type-flags">flags</a> = {
     <a href="#fld-flags.dotall">dotAll</a> : bool,
     <a href="#fld-flags.multiline">multiLine</a> : bool,
@@ -84,6 +88,8 @@ end
 datatype dialect =
     Xsd1_1
   | XPath3_1
+  | IRegexp
+  | IRegexpSearch
 ```
 
 The regular expression dialect selecting syntax and anchoring rules.
@@ -92,6 +98,8 @@ The regular expression dialect selecting syntax and anchoring rules.
 | --- | --- | --- |
 | <a name="con-xsd1_1"></a>`Xsd1_1` |  | Implicit full-string anchor; no ^/\$, no reluctant, no backrefs |
 | <a name="con-xpath3_1"></a>`XPath3_1` |  | Unanchored; ^/\$, reluctant quantifiers, captures, backrefs \\1..\\99 |
+| <a name="con-iregexp"></a>`IRegexp` |  | RFC 9485 I-Regexp, implicitly anchored (RFC 9535 `match`) |
+| <a name="con-iregexpsearch"></a>`IRegexpSearch` |  | RFC 9485 I-Regexp, unanchored substring (RFC 9535 `search`) |
 
 ### <a name="type-flags"></a>`flags`
 
@@ -138,8 +146,9 @@ exception RegexError of {
 Raised on invalid flags, syntax errors, zero-length guards, invalid
 replacements, or step-budget exhaustion.
 
-`code` carries W3C error codes (`FORX0001`, `FORX0002`, `FORX0003`,
-`FORX0004`, or `XSD-REGEX`) and `offset` is the 0-based UTF-8 byte offset.
+`code` carries W3C or RFC error codes (`FORX0001`, `FORX0002`, `FORX0003`,
+`FORX0004`, `XSD-REGEX`, or `IREGEXP`) and `offset` is the 0-based UTF-8
+byte offset.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -201,8 +210,9 @@ val compile : {dialect : dialect, flags : flags, maxSteps : int option} -> strin
 execute in linear time on the NFA fast path.
 
 **Raises** [`RegexError`](#exn-regexerror) with `FORX0001` for unsupported flags or non-positive
-`maxSteps`, `XSD-REGEX` for invalid [`Xsd1_1`](#con-xsd1_1) syntax, or `FORX0002` for
-invalid [`XPath3_1`](#con-xpath3_1) syntax.
+`maxSteps`, `XSD-REGEX` for invalid [`Xsd1_1`](#con-xsd1_1) syntax, `IREGEXP` for invalid
+[`IRegexp`](#con-iregexp) or [`IRegexpSearch`](#con-iregexpsearch) syntax, or `FORX0002` for invalid [`XPath3_1`](#con-xpath3_1)
+syntax.
 
 **Example** `isMatch (compile {dialect = Xsd1_1, flags = defaultFlags, maxSteps = NONE} "[a-z-[aeiou]]+", "bcdfg")`
 
@@ -230,8 +240,9 @@ val isMatch : regex * string -> bool
 
 `isMatch (re, input)` reports whether `re` matches `input`.
 
-In [`Xsd1_1`](#con-xsd1_1) the entire `input` must match; in [`XPath3_1`](#con-xpath3_1) any substring of
-`input` suffices unless anchored with [`^`](../../basis/sig/STRING.md#val-op-caret) or `$`.
+In [`Xsd1_1`](#con-xsd1_1) and [`IRegexp`](#con-iregexp) the entire `input` must match; in [`XPath3_1`](#con-xpath3_1) and
+[`IRegexpSearch`](#con-iregexpsearch) any substring of `input` suffices unless anchored with [`^`](../../basis/sig/STRING.md#val-op-caret)
+or `$` (in [`XPath3_1`](#con-xpath3_1)).
 
 **Raises** [`RegexError`](#exn-regexerror) if a backreference pattern exceeds its step limit.
 

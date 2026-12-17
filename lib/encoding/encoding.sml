@@ -17,6 +17,8 @@ struct
     | Iso8859_15
     | Windows1252
     | MacRoman
+    | Cp437
+    | ShiftJis
 
   datatype error_mode = Strict | Replace
 
@@ -85,6 +87,20 @@ struct
     | "x-mac-roman" => SOME MacRoman
     | "macroman" => SOME MacRoman
     | "mac-roman" => SOME MacRoman
+    | "ibm437" => SOME Cp437
+    | "cp437" => SOME Cp437
+    | "437" => SOME Cp437
+    | "cspc8codepage437" => SOME Cp437
+    | "dos-437" => SOME Cp437
+    | "shift_jis" => SOME ShiftJis
+    | "shift-jis" => SOME ShiftJis
+    | "sjis" => SOME ShiftJis
+    | "x-sjis" => SOME ShiftJis
+    | "csshiftjis" => SOME ShiftJis
+    | "ms_kanji" => SOME ShiftJis
+    | "ms932" => SOME ShiftJis
+    | "cp932" => SOME ShiftJis
+    | "windows-31j" => SOME ShiftJis
     | _ => NONE
 
   fun name s =
@@ -101,6 +117,8 @@ struct
     | Iso8859_15 => "ISO-8859-15"
     | Windows1252 => "windows-1252"
     | MacRoman => "macintosh"
+    | Cp437 => "IBM437"
+    | ShiftJis => "Shift_JIS"
 
   fun byteAt (sl, i) = Word8.toInt (Word8VectorSlice.sub (sl, i))
 
@@ -150,6 +168,26 @@ struct
     0x00CB, 0x00C8, 0x00CD, 0x00CE, 0x00CF, 0x00CC, 0x00D3, 0x00D4,
     0xF8FF, 0x00D2, 0x00DA, 0x00DB, 0x00D9, 0x0131, 0x02C6, 0x02DC,
     0x00AF, 0x02D8, 0x02D9, 0x02DA, 0x00B8, 0x02DD, 0x02DB, 0x02C7
+  ]
+
+  (* Official Unicode Consortium IBM PC Code Page 437 (CP437.TXT) mapping for 0x80..0xFF. *)
+  val cp437Table : int vector = Vector.fromList [
+    0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x00E0, 0x00E5, 0x00E7,
+    0x00EA, 0x00EB, 0x00E8, 0x00EF, 0x00EE, 0x00EC, 0x00C4, 0x00C5,
+    0x00C9, 0x00E6, 0x00C6, 0x00F4, 0x00F6, 0x00F2, 0x00FB, 0x00F9,
+    0x00FF, 0x00D6, 0x00DC, 0x00A2, 0x00A3, 0x00A5, 0x20A7, 0x0192,
+    0x00E1, 0x00ED, 0x00F3, 0x00FA, 0x00F1, 0x00D1, 0x00AA, 0x00BA,
+    0x00BF, 0x2310, 0x00AC, 0x00BD, 0x00BC, 0x00A1, 0x00AB, 0x00BB,
+    0x2591, 0x2592, 0x2593, 0x2502, 0x2524, 0x2561, 0x2562, 0x2556,
+    0x2555, 0x2563, 0x2551, 0x2557, 0x255D, 0x255C, 0x255B, 0x2510,
+    0x2514, 0x2534, 0x252C, 0x251C, 0x2500, 0x253C, 0x255E, 0x255F,
+    0x255A, 0x2554, 0x2569, 0x2566, 0x2560, 0x2550, 0x256C, 0x2567,
+    0x2568, 0x2564, 0x2565, 0x2559, 0x2558, 0x2552, 0x2553, 0x256B,
+    0x256A, 0x2518, 0x250C, 0x2588, 0x2584, 0x258C, 0x2590, 0x2580,
+    0x03B1, 0x00DF, 0x0393, 0x03C0, 0x03A3, 0x03C3, 0x00B5, 0x03C4,
+    0x03A6, 0x0398, 0x03A9, 0x03B4, 0x221E, 0x03C6, 0x03B5, 0x2229,
+    0x2261, 0x00B1, 0x2265, 0x2264, 0x2320, 0x2321, 0x00F7, 0x2248,
+    0x00B0, 0x2219, 0x00B7, 0x221A, 0x207F, 0x00B2, 0x25A0, 0x00A0
   ]
 
   fun decodeIso8859_15Byte b =
@@ -207,11 +245,24 @@ struct
         scan 0
       end
 
+  fun encodeCp437Cp cp =
+    if cp >= 0 andalso cp <= 0x7F then SOME cp
+    else
+      let
+        fun scan i =
+          if i >= 128 then NONE
+          else if Vector.sub (cp437Table, i) = cp then SOME (0x80 + i)
+          else scan (i + 1)
+      in
+        scan 0
+      end
+
   datatype state =
       StUtf8 of int list
     | StUtf16 of {be : bool option, pending : int list, high : int option}
     | StUtf32 of {be : bool option, pending : int list}
     | StSingle
+    | StShiftJis of int option
 
   type decoder = {scheme : scheme, mode : error_mode, offset : int, state : state}
 
@@ -231,6 +282,8 @@ struct
         | Iso8859_15 => StSingle
         | Windows1252 => StSingle
         | MacRoman => StSingle
+        | Cp437 => StSingle
+        | ShiftJis => StShiftJis NONE
     in
       {scheme = s, mode = mode, offset = 0, state = st}
     end
@@ -398,6 +451,7 @@ struct
                         end
                       else b
                   | MacRoman => Vector.sub (macRomanTable, b - 0x80)
+                  | Cp437 => Vector.sub (cp437Table, b - 0x80)
                   | _ => b
                 val acc = if i > runStart then sliceStr (runStart, i) :: acc else acc
               in
@@ -553,6 +607,59 @@ struct
               state = StUtf32 {be = nextBe, pending = nextPending}})
     end
 
+  fun decodeShiftJisChunk (mode, offset, leadOpt0, sl) =
+    let
+      val n = Word8VectorSlice.length sl
+      fun loop (i, leadOpt, acc) =
+        if i >= n then
+          (String.concat (List.rev acc),
+           {scheme = ShiftJis, mode = mode, offset = offset + n, state = StShiftJis leadOpt})
+        else
+          let val b = byteAt (sl, i)
+          in
+            case leadOpt of
+              SOME lead =>
+                let
+                  val validTrail = (b >= 0x40 andalso b <= 0x7E) orelse (b >= 0x80 andalso b <= 0xFC)
+                in
+                  if validTrail then
+                    let
+                      val trailOff = if b < 0x7F then 0x40 else 0x41
+                      val leadOff = if lead < 0xA0 then 0x81 else 0xC1
+                      val ptr = (lead - leadOff) * 188 + (b - trailOff)
+                    in
+                      case ShiftJisData.decodePointer ptr of
+                        SOME cp => loop (i + 1, NONE, Utf8.encode cp :: acc)
+                      | NONE =>
+                          (case mode of
+                             Strict => fail (offset + i - 1, ShiftJis, "unmapped Shift_JIS 2-byte sequence")
+                           | Replace =>
+                               if b <= 0x7F then loop (i, NONE, fffd :: acc)
+                               else loop (i + 1, NONE, fffd :: acc))
+                    end
+                  else
+                    case mode of
+                      Strict => fail (offset + i - 1, ShiftJis, "invalid Shift_JIS trail byte")
+                    | Replace =>
+                        if b <= 0x7F then loop (i, NONE, fffd :: acc)
+                        else loop (i + 1, NONE, fffd :: acc)
+                end
+            | NONE =>
+                if b <= 0x7F then
+                  loop (i + 1, NONE, String.str (Char.chr b) :: acc)
+                else if b >= 0xA1 andalso b <= 0xDF then
+                  loop (i + 1, NONE, Utf8.encode (0xFF61 - 0xA1 + b) :: acc)
+                else if (b >= 0x81 andalso b <= 0x9F) orelse (b >= 0xE0 andalso b <= 0xFC) then
+                  loop (i + 1, SOME b, acc)
+                else
+                  case mode of
+                    Strict => fail (offset + i, ShiftJis, "invalid Shift_JIS lead byte")
+                  | Replace => loop (i + 1, NONE, fffd :: acc)
+          end
+    in
+      loop (0, leadOpt0, [])
+    end
+
   fun decodeChunk ({scheme, mode, offset, state}, sl) =
     if Word8VectorSlice.length sl = 0 then
       ("", {scheme = scheme, mode = mode, offset = offset, state = state})
@@ -562,6 +669,7 @@ struct
       | StUtf16 {be, pending, high} => decodeUtf16Chunk (scheme, mode, offset, be, pending, high, sl)
       | StUtf32 {be, pending} => decodeUtf32Chunk (scheme, mode, offset, be, pending, sl)
       | StSingle => decodeSingleChunk (scheme, mode, offset, sl)
+      | StShiftJis leadOpt => decodeShiftJisChunk (mode, offset, leadOpt, sl)
 
   fun finishDecode ({scheme, mode, offset, state} : decoder) =
     case state of
@@ -589,6 +697,11 @@ struct
            Strict => fail (offset, scheme, "truncated UTF-32 code unit at end of stream")
          | Replace => fffd)
     | StSingle => ""
+    | StShiftJis NONE => ""
+    | StShiftJis (SOME _) =>
+        (case mode of
+           Strict => fail (offset, scheme, "truncated Shift_JIS 2-byte sequence at end of stream")
+         | Replace => fffd)
 
   fun decodeBytesWith (s, mode, bytes) =
     let
@@ -685,6 +798,17 @@ struct
                             (case encodeMacRomanCp cp of
                                SOME b => w b :: acc
                              | NONE => fail (i, MacRoman, "code point cannot be encoded in MacRoman"))
+                        | Cp437 =>
+                            (case encodeCp437Cp cp of
+                               SOME b => w b :: acc
+                             | NONE => fail (i, Cp437, "code point cannot be encoded in CP437"))
+                        | ShiftJis =>
+                            if cp <= 0x7F then w cp :: acc
+                            else if cp >= 0xFF61 andalso cp <= 0xFF9F then w (cp - 0xFF61 + 0xA1) :: acc
+                            else
+                              (case ShiftJisData.encodeCp cp of
+                                 SOME (b0, b1) => w b1 :: w b0 :: acc
+                               | NONE => fail (i, ShiftJis, "code point cannot be encoded in Shift_JIS"))
                         | Utf8 => acc
                     in
                       loop (i + len, acc')

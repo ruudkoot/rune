@@ -1,6 +1,6 @@
 # Index: N
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) **n** [r](r.md) [s](s.md) [u](u.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) **n** [r](r.md) [s](s.md) [u](u.md) [w](w.md) [x](x.md)
 
 - `name` (val): [ENCODING](../sig/ENCODING.md#val-name), [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#val-name)
 

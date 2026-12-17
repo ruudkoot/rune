@@ -1,0 +1,4 @@
+libraries xml zip odf end
+files
+  ods_stream_and_formula_eval.sml
+end

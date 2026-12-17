@@ -1,0 +1,237 @@
+{
+ "signatures": {
+  "RIFF": {
+   "doc": "Microsoft RIFF (little-endian), RIFX (big-endian), and EBU Tech 3306 RF64\n(`ds64`) chunked binary container codec, recursive `LIST` helpers, and\n`LIST/INFO` metadata over `lib/binary` and `lib/encoding`.\n\nShared identically by `lib/wav` (`WAVE`) and `lib/midi` (`MidiRiff` `RMID`).\n\n**See also** `BINARY`, `BYTE_BUF`, `ENCODING`\n\n",
+   "page": "sig/RIFF.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "container_kind",
+     "spec": "datatype container_kind =\n    Riff32\n  | Rifx32\n  | Rf64",
+     "doc": "Top-level RIFF container flavor and byte order.\n\n",
+     "page": "sig/RIFF.md#type-container_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "parse_mode",
+     "spec": "datatype parse_mode =\n    Strict\n  | Lenient",
+     "doc": "Parsing strictness for malformed chunk lengths or missing alignment pad bytes.\n\n",
+     "page": "sig/RIFF.md#type-parse_mode"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  mode : parse_mode,\n  maxFileBytes : int,\n  maxChunkBytes : int,\n  maxChunks : int,\n  maxDepth : int\n}",
+     "doc": "Pre-allocation resource bounds enforced while scanning or parsing RIFF streams.\n\n",
+     "page": "sig/RIFF.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "chunk_view",
+     "spec": "type chunk_view = {\n  fourcc : string,\n  offset : int,\n  length : int,\n  size64 : IntInf.int\n}",
+     "doc": "Zero-copy view of one RIFF chunk inside a backing byte vector.\n\n",
+     "page": "sig/RIFF.md#type-chunk_view"
+    },
+    {
+     "kind": "type",
+     "name": "raw_chunk",
+     "spec": "type raw_chunk = {\n  fourcc : string,\n  data : Word8Vector.vector\n}",
+     "doc": "Materialized RIFF chunk with its 4-byte ASCII tag and raw payload bytes.\n\n",
+     "page": "sig/RIFF.md#type-raw_chunk"
+    },
+    {
+     "kind": "type",
+     "name": "ds64",
+     "spec": "type ds64 = {\n  riffSize : IntInf.int,\n  dataSize : IntInf.int,\n  sampleCount : IntInf.int,\n  table : (string * IntInf.int) list\n}",
+     "doc": "EBU Tech 3306 `ds64` 64-bit chunk size override table for `RF64`/`BW64`.\n\n",
+     "page": "sig/RIFF.md#type-ds64"
+    },
+    {
+     "kind": "type",
+     "name": "header_info",
+     "spec": "type header_info = {\n  kind : container_kind,\n  formType : string,\n  declaredSize : IntInf.int,\n  ds64 : ds64 option\n}",
+     "doc": "Decoded top-level RIFF header metadata returned by `inspectHeader` and `scanChunks`.\n\n",
+     "page": "sig/RIFF.md#type-header_info"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  kind : container_kind,\n  formType : string,\n  ds64 : ds64 option,\n  chunks : raw_chunk list\n}",
+     "doc": "Complete materialized RIFF document.\n\n",
+     "page": "sig/RIFF.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {\n  name : string option,\n  artist : string option,\n  product : string option,\n  created : string option,\n  comment : string option,\n  genre : string option,\n  software : string option,\n  copyright : string option,\n  engineer : string option,\n  technician : string option,\n  source : string option,\n  subject : string option,\n  keywords : string option,\n  medium : string option,\n  track : string option,\n  commissioned : string option,\n  extra : (string * string) list\n}",
+     "doc": "Canonical RIFF `LIST/INFO` textual metadata fields.\n\n",
+     "page": "sig/RIFF.md#type-info"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidHeader\n  | InvalidChunk\n  | InvalidDs64\n  | InvalidFourcc\n  | TruncatedData\n  | LimitExceeded",
+     "doc": "Structured diagnostic categories carried by `RiffError`.\n\n",
+     "page": "sig/RIFF.md#type-error_code"
+    },
+    {
+     "kind": "exception",
+     "name": "RiffError",
+     "spec": "exception RiffError of {code : error_code, offset : int option, message : string}",
+     "doc": "Raised on malformed RIFF/RF64 input, invalid FourCCs, or security limit violations.\n\n",
+     "page": "sig/RIFF.md#exn-rifferror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default lenient pre-allocation limits (256 MiB file/chunk, 4096 chunks, depth 16).\n\n**Example** `#mode defaultLimits = Lenient andalso #maxChunks defaultLimits = 4096`\n\n",
+     "page": "sig/RIFF.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "strictLimits",
+     "spec": "val strictLimits : limits",
+     "doc": "Strict pre-allocation limits rejecting truncation and missing 2-byte pad bytes.\n\n**Example** `#mode strictLimits = Strict`\n\n",
+     "page": "sig/RIFF.md#val-strictlimits"
+    },
+    {
+     "kind": "val",
+     "name": "emptyInfo",
+     "spec": "val emptyInfo : info",
+     "doc": "Empty `info` metadata record with all fields set to `NONE` and empty `extra`.\n\n**Example** `not (Option.isSome (#name emptyInfo)) andalso null (#extra emptyInfo)`\n\n",
+     "page": "sig/RIFF.md#val-emptyinfo"
+    },
+    {
+     "kind": "val",
+     "name": "byteOrder",
+     "spec": "val byteOrder : container_kind -> Binary.order",
+     "doc": "`byteOrder kind` returns `Binary.BigEndian` for `Rifx32` and `Binary.LittleEndian` otherwise.\n\n**Example** `byteOrder Riff32 = Binary.LittleEndian andalso byteOrder Rifx32 = Binary.BigEndian`\n\n",
+     "page": "sig/RIFF.md#val-byteorder"
+    },
+    {
+     "kind": "val",
+     "name": "inspectHeader",
+     "spec": "val inspectHeader : Word8Vector.vector -> header_info",
+     "doc": "`inspectHeader bytes` validates the RIFF/RIFX/RF64 12-byte header (and `ds64` if `RF64`) in O(1).\n\n**Raises** `RiffError` on invalid signature, truncation, or malformed `ds64`.\n\n**Example** `let val raw = encode {kind = Riff32, formType = \"WAVE\", ds64 = NONE, chunks = []} val h = inspectHeader raw in #kind h = Riff32 andalso #formType h = \"WAVE\" end`\n\n",
+     "page": "sig/RIFF.md#val-inspectheader"
+    },
+    {
+     "kind": "val",
+     "name": "scanChunks",
+     "spec": "val scanChunks : limits -> Word8Vector.vector -> header_info * chunk_view list",
+     "doc": "`scanChunks limits bytes` validates the container header and returns zero-copy `chunk_view` descriptors for every top-level chunk.\n\nApplies `ds64` 64-bit size overrides automatically when `kind = Rf64` without copying chunk payloads.\n\n**Raises** `RiffError` on malformed framing or limit violations.\n\n",
+     "page": "sig/RIFF.md#val-scanchunks"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : limits -> Word8Vector.vector -> document",
+     "doc": "`parse limits bytes` parses a RIFF/RIFX/RF64 buffer into a materialized `document`.\n\n**Raises** `RiffError` on malformed framing or limit violations.\n\n",
+     "page": "sig/RIFF.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "pushChunk",
+     "spec": "val pushChunk : Binary.order -> ByteBuf.t * raw_chunk -> unit",
+     "doc": "`pushChunk ord (buf, chunk)` appends one FourCC + 32-bit length + payload + optional 2-byte pad byte to `buf`.\n\n**Raises** `RiffError` (`InvalidFourcc`) if `String.size (#fourcc chunk) <> 4`.\n\n",
+     "page": "sig/RIFF.md#val-pushchunk"
+    },
+    {
+     "kind": "val",
+     "name": "encodeChunk",
+     "spec": "val encodeChunk : Binary.order -> raw_chunk -> Word8Vector.vector",
+     "doc": "`encodeChunk ord chunk` encodes one standalone RIFF chunk with its 8-byte header and alignment pad byte.\n\n",
+     "page": "sig/RIFF.md#val-encodechunk"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : document -> Word8Vector.vector",
+     "doc": "`encode doc` serializes `doc` into a compliant `RIFF`, `RIFX`, or `RF64` byte vector.\n\nAutomatically emits the `ds64` chunk first when `kind = Rf64`.\n\n**Raises** `RiffError` (`InvalidFourcc`) if `formType` or any chunk tag is not 4 bytes.\n\n**Example** `let val b = encode {kind = Riff32, formType = \"TEST\", ds64 = NONE, chunks = [{fourcc = \"data\", data = Byte.stringToBytes \"abc\"}]} val d = parse strictLimits b in #formType d = \"TEST\" andalso length (#chunks d) = 1 end`\n\n",
+     "page": "sig/RIFF.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "parseDs64",
+     "spec": "val parseDs64 : Word8Vector.vector -> ds64",
+     "doc": "`parseDs64 payload` decodes a `ds64` chunk payload (`>= 28` bytes).\n\n**Raises** `RiffError` (`InvalidDs64`) on truncation or invalid table length.\n\n",
+     "page": "sig/RIFF.md#val-parseds64"
+    },
+    {
+     "kind": "val",
+     "name": "encodeDs64",
+     "spec": "val encodeDs64 : ds64 -> raw_chunk",
+     "doc": "`encodeDs64 d` encodes a `ds64` record as a `{fourcc = \"ds64\", data}` chunk.\n\n",
+     "page": "sig/RIFF.md#val-encodeds64"
+    },
+    {
+     "kind": "val",
+     "name": "parseListChunks",
+     "spec": "val parseListChunks : limits -> Binary.order -> Word8Vector.vector -> string * raw_chunk list",
+     "doc": "`parseListChunks limits ord listPayload` decodes a `LIST` chunk payload into `(listType, subChunks)`.\n\n",
+     "page": "sig/RIFF.md#val-parselistchunks"
+    },
+    {
+     "kind": "val",
+     "name": "encodeListChunk",
+     "spec": "val encodeListChunk : Binary.order -> string * raw_chunk list -> raw_chunk",
+     "doc": "`encodeListChunk ord (listType, subChunks)` builds a `LIST` chunk wrapping `listType` and `subChunks`.\n\n",
+     "page": "sig/RIFF.md#val-encodelistchunk"
+    },
+    {
+     "kind": "val",
+     "name": "parseInfo",
+     "spec": "val parseInfo : Word8Vector.vector -> info",
+     "doc": "`parseInfo listPayload` decodes a `LIST/INFO` payload (starting with `\"INFO\"`) into `info` using `lib/encoding`.\n\n",
+     "page": "sig/RIFF.md#val-parseinfo"
+    },
+    {
+     "kind": "val",
+     "name": "encodeInfo",
+     "spec": "val encodeInfo : info -> raw_chunk option",
+     "doc": "`encodeInfo info` encodes non-empty `info` fields as `SOME {fourcc = \"LIST\", ...}`, or `NONE` if all fields are empty.\n\n**Example** `let val i = {name = SOME \"Song\", artist = SOME \"Rune\", product = NONE, created = NONE, comment = NONE, genre = NONE, software = NONE, copyright = NONE, engineer = NONE, technician = NONE, source = NONE, subject = NONE, keywords = NONE, medium = NONE, track = NONE, commissioned = NONE, extra = []} val c = Option.valOf (encodeInfo i) val i2 = parseInfo (#data c) in #name i2 = SOME \"Song\" andalso #artist i2 = SOME \"Rune\" end`\n\n",
+     "page": "sig/RIFF.md#val-encodeinfo"
+    },
+    {
+     "kind": "val",
+     "name": "findChunk",
+     "spec": "val findChunk : string * raw_chunk list -> raw_chunk option",
+     "doc": "`findChunk (tag, chunks)` returns the first chunk matching `tag`, if any.\n\n",
+     "page": "sig/RIFF.md#val-findchunk"
+    },
+    {
+     "kind": "val",
+     "name": "findChunks",
+     "spec": "val findChunks : string * raw_chunk list -> raw_chunk list",
+     "doc": "`findChunks (tag, chunks)` returns all chunks matching `tag` in stream order.\n\n",
+     "page": "sig/RIFF.md#val-findchunks"
+    },
+    {
+     "kind": "val",
+     "name": "replaceChunk",
+     "spec": "val replaceChunk : raw_chunk * raw_chunk list -> raw_chunk list",
+     "doc": "`replaceChunk (chunk, chunks)` replaces the first chunk with matching `fourcc`, or appends `chunk` if absent.\n\n",
+     "page": "sig/RIFF.md#val-replacechunk"
+    },
+    {
+     "kind": "val",
+     "name": "removeChunks",
+     "spec": "val removeChunks : string * raw_chunk list -> raw_chunk list",
+     "doc": "`removeChunks (tag, chunks)` removes every chunk whose `fourcc` equals `tag`.\n\n",
+     "page": "sig/RIFF.md#val-removechunks"
+    },
+    {
+     "kind": "val",
+     "name": "appendChunk",
+     "spec": "val appendChunk : raw_chunk * raw_chunk list -> raw_chunk list",
+     "doc": "`appendChunk (chunk, chunks)` appends `chunk` to the end of `chunks`.\n\n",
+     "page": "sig/RIFF.md#val-appendchunk"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Riff": "RIFF"
+ }
+}

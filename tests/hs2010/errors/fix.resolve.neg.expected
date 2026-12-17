@@ -1,0 +1,1 @@
+a negation cannot be the right operand of `<+>` (infixl 6), which binds at least as tightly as negation (precedence 6): put the negation in parentheses

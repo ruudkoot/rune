@@ -24,7 +24,7 @@ void *__wrap_realloc(void *pointer, size_t size) {
 static ForeignId prepare(Foreign *f,ForeignId lib,const char *name,ForeignType result,ForeignType argument){ForeignId s=foreign_symbol(f,lib,name,strlen(name));return s?foreign_prepare(f,s,0,result,&argument,1):0;}
 int main(int argc,char **argv){
     if(argc!=2)return 2;
-    ForeignSystem system={sys_library_open,sys_library_symbol,sys_library_close,sys_library_error,sys_foreign_capture};
+    ForeignSystem system={sys_library_open,sys_library_symbol,sys_library_close,sys_library_error,sys_foreign_capture,sys_library_program};
     Foreign *f=foreign_create(&system);
     CHECK(f!=NULL);
     CHECK(foreign_live(f)==0);
@@ -131,6 +131,85 @@ int main(int argc,char **argv){
     remaining=0;
     CHECK(foreign_call(f,error_call,&argument,1,&result,&captured)==-1);
     remaining=-1;
+    CHECK(foreign_live(f)==before);
+    /* The program's own namespace (G02): the C library, not the subject,
+       which sys_library_open opened with local scope. */
+    ForeignId program=foreign_program(f);
+    CHECK(program!=0);
+    ForeignId abs_symbol=foreign_symbol(f,program,"abs",3);
+    CHECK(abs_symbol!=0);
+    CHECK(foreign_symbol(f,program,"rf_global",9)==0);
+    ForeignId abs_call=foreign_prepare(f,abs_symbol,0,FOREIGN_I32,&i32,1);
+    argument.type=FOREIGN_I32;argument.value.integer=-42;
+    CHECK(abs_call!=0&&foreign_call(f,abs_call,&argument,1,&result,&captured)==0&&result.value.integer==42);
+    CHECK(foreign_release(f,program)==-1);
+    CHECK(foreign_release(f,abs_call)==0&&foreign_release(f,abs_symbol)==0&&foreign_release(f,program)==0);
+    /* A C variable through its symbol (G06): storage of no known extent. */
+    ForeignId global=foreign_symbol(f,lib,"rf_global",9);
+    int32_t value=0;
+    CHECK(global!=0&&foreign_read(f,global,0,&value,4)==0&&value==41);
+    value=99;
+    CHECK(foreign_write(f,global,0,&value,4)==0);
+    ForeignId bump_symbol=foreign_symbol(f,lib,"rf_global_bump",14);
+    ForeignId bump=bump_symbol?foreign_prepare(f,bump_symbol,0,FOREIGN_I32,NULL,0):0;
+    CHECK(bump!=0&&foreign_call(f,bump,NULL,0,&result,&captured)==0&&result.value.integer==100);
+    ForeignId global_view=foreign_view(f,global,0,4);
+    CHECK(global_view!=0&&foreign_read(f,global_view,0,&value,4)==0&&value==100);
+    CHECK(foreign_read(f,global_view,0,&value,8)==-1);
+    CHECK(foreign_release(f,global)==-1);
+    CHECK(foreign_release(f,global_view)==0&&foreign_release(f,global)==0);
+    CHECK(foreign_release(f,bump)==0&&foreign_release(f,bump_symbol)==0);
+    /* A function pointer native code returned is a function (G07), which the
+       call prepared on it retains. */
+    ForeignId negation_symbol=foreign_symbol(f,lib,"rf_negation",11);
+    ForeignId negation=negation_symbol?foreign_prepare(f,negation_symbol,0,FOREIGN_POINTER,NULL,0):0;
+    CHECK(negation!=0&&foreign_call(f,negation,NULL,0,&result,&captured)==0&&result.value.pointer!=0);
+    ForeignId function=result.value.pointer;
+    ForeignId negate=foreign_prepare(f,function,0,FOREIGN_I32,&i32,1);
+    argument.value.integer=5;
+    CHECK(negate!=0&&foreign_call(f,negate,&argument,1,&result,&captured)==0&&result.value.integer==-5);
+    CHECK(foreign_release(f,function)==-1);
+    CHECK(foreign_prepare(f,fresh,0,FOREIGN_I32,&i32,1)==0);
+    CHECK(foreign_release(f,negate)==0&&foreign_release(f,function)==0);
+    CHECK(foreign_release(f,negation)==0&&foreign_release(f,negation_symbol)==0);
+    CHECK(foreign_live(f)==before);
+    /* The address family (D29): a resource's address, a pointer resource of
+       an address, and calls whose pointers are addresses, which lease and
+       make no resource. */
+    uint64_t at=0,elsewhere=0;
+    CHECK(foreign_address(f,fresh,&at)==0&&at!=0);
+    CHECK(foreign_address(f,memory,&elsewhere)==-1);
+    CHECK(foreign_address(f,error_call,&elsewhere)==-1&&foreign_error(f)->error_number==EINVAL);
+    ForeignId offset_symbol=foreign_symbol(f,lib,"rf_offset",9);
+    ForeignType offset_types[2]={FOREIGN_POINTER,sizeof(size_t)==8?FOREIGN_U64:FOREIGN_U32};
+    ForeignId offset=offset_symbol?foreign_prepare(f,offset_symbol,0,FOREIGN_POINTER,offset_types,2):0;
+    ForeignValue offset_values[2];
+    memset(offset_values,0,sizeof offset_values);
+    offset_values[0].type=FOREIGN_POINTER;offset_values[0].value.word=at;
+    offset_values[1].type=offset_types[1];offset_values[1].value.word=1;
+    size_t live=foreign_live(f);
+    CHECK(offset!=0&&foreign_call_addresses(f,offset,offset_values,2,&result,&captured)==0&&result.value.word==at+1);
+    CHECK(foreign_live(f)==live);
+    offset_values[0].value.word=0;
+    CHECK(foreign_call_addresses(f,offset,offset_values,2,&result,&captured)==0&&result.value.word==1);
+    /* an address is no identity */
+    offset_values[0].value.word=at;
+    CHECK(foreign_call(f,offset,offset_values,2,&result,&captured)==-1);
+    ForeignId inside=foreign_adopt(f,at+1);
+    CHECK(inside!=0&&foreign_release(f,fresh)==-1);
+    CHECK(foreign_read(f,inside,0,bytes,1)==0&&foreign_read(f,inside,0,bytes,2)==-1);
+    CHECK(foreign_address(f,inside,&elsewhere)==0&&elsewhere==at+1);
+    CHECK(foreign_release(f,inside)==0);
+    CHECK(foreign_adopt(f,0)==0&&foreign_error(f)->error_number==EINVAL);
+    ForeignId abs_again=foreign_symbol(f,lib,"rf_i32",6);
+    CHECK(abs_again!=0&&foreign_address(f,abs_again,&elsewhere)==0);
+    ForeignId adopted=foreign_adopt(f,elsewhere);
+    ForeignId echo=adopted?foreign_prepare(f,adopted,0,FOREIGN_I32,&i32,1):0;
+    argument.type=FOREIGN_I32;argument.value.integer=-9;
+    CHECK(echo!=0&&foreign_call_addresses(f,echo,&argument,1,&result,&captured)==0&&result.value.integer==-9);
+    CHECK(foreign_release(f,adopted)==-1);
+    CHECK(foreign_release(f,echo)==0&&foreign_release(f,adopted)==0&&foreign_release(f,abs_again)==0);
+    CHECK(foreign_release(f,offset)==0&&foreign_release(f,offset_symbol)==0);
     CHECK(foreign_live(f)==before);
     foreign_destroy(f);
     printf("PASS generic foreign runtime: %u checks\n",checks);

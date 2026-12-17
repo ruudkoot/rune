@@ -36,6 +36,15 @@ sig
      Example: `case lookupProperty (svgRegistry, "fill") of SOME s => #inherited s andalso #initial s = "black" | NONE => false` *)
   val svgRegistry : registry
 
+  (* Built-in property registry covering W3C MathML Core and core CSS
+     presentation properties.
+
+     Covers `math-style`, `math-depth`, `math-shift`, `direction`, `color`,
+     `background-color`, `font-*`, `display`, and related presentation hints.
+
+     Example: `case lookupProperty (mathmlRegistry, "math-style") of SOME s => #inherited s andalso #initial s = "compact" | NONE => false` *)
+  val mathmlRegistry : registry
+
   (* `register spec reg` returns `reg` updated with `spec` (keyed by lowercase
      `#name spec`).
 
@@ -73,6 +82,14 @@ sig
 
      Example: `not (Option.isSome (#importResolver defaultSvgConfig))` *)
   val defaultSvgConfig : config
+
+  (* Default MathML Core cascade configuration with `mathmlRegistry` and `Deny` imports.
+
+     Uses `CssMedia.defaultEnv`, `CssSelect.defaultMatchEnv`, no external
+     sheets, `importResolver = NONE`, and MathML Core presentation attribute filtering.
+
+     Example: `not (Option.isSome (#importResolver defaultMathmlConfig))` *)
+  val defaultMathmlConfig : config
 
   (* ---- Computed styles and variable substitution ---- *)
 

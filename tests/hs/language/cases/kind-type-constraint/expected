@@ -1,0 +1,2 @@
+Main.hs:6:19: error: an import list names `Constraint`, which the module Data.Kind does not export
+status 1

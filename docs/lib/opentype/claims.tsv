@@ -1,9 +1,11 @@
 name	kind	signature	realisations	status	origin	source
 OPENTYPE	signature			required	declared	lib/opentype/opentype_sig.sml
 OPENTYPE_LAYOUT	signature			required	declared	lib/opentype/opentype_layout_sig.sml
+OPENTYPE_MATH	signature			required	declared	lib/opentype/opentype_math_sig.sml
 OPENTYPE_OUTLINE	signature			required	declared	lib/opentype/opentype_outline_sig.sml
 OPENTYPE_SUBSET	signature			required	declared	lib/opentype/opentype_subset_sig.sml
 OpenType	structure	OPENTYPE		required	claimed	lib/opentype/opentype.sml
 OpenTypeLayout	structure	OPENTYPE_LAYOUT		required	claimed	lib/opentype/opentype_layout.sml
+OpenTypeMath	structure	OPENTYPE_MATH		required	claimed	lib/opentype/opentype_math.sml
 OpenTypeOutline	structure	OPENTYPE_OUTLINE		required	claimed	lib/opentype/opentype_outline.sml
 OpenTypeSubset	structure	OPENTYPE_SUBSET		required	claimed	lib/opentype/opentype_subset.sml

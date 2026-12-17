@@ -31,8 +31,11 @@
    each mutant after them, which says what saw it; and a summary, in
    tests/out/compiler-mutants, which fails where a mutant in lintCaught is
    caught by no lint any more. COMPILER_MUTANTS=E01,M02 runs those alone;
-   COMPILER_MUTANTS_QUICK=N keeps the first N items of each part, to try
-   the harness. A broken controller is a FAIL, never a verdict.
+   COMPILER_MUTANTS_SHARD=I/N keeps every N-th mutant from the I-th, of
+   both kinds, so that N jobs run them all between them (the nightly's,
+   docs/testing.md, CI); COMPILER_MUTANTS_QUICK=N keeps the first N items
+   of each part, to try the harness. A broken controller is a FAIL, never
+   a verdict.
 
    make check holds the mutants to the sources, as nothing else does between
    full runs: prepare, and a job for each mutant that builds it (built-ID).
@@ -60,6 +63,17 @@ struct
 
   val cap = 160
   fun quick () = getOpt (Int.fromString (env ("COMPILER_MUTANTS_QUICK", "0")), 0)
+  (* the I-th of N shards of the mutants: every N-th from the I-th *)
+  fun shard xs =
+    case env ("COMPILER_MUTANTS_SHARD", "") of
+      "" => xs
+    | s => let
+             val {index, count} = Shards.parse s
+           in
+             #2 (List.foldr (fn (x, (i, acc)) => (i - 1, if (i - 1) mod count = index - 1 then x :: acc else acc))
+                            (length xs, []) xs)
+           end
+  fun cacheSelected () = shard CacheMutantList.mutants
   fun evenSample (xs, n) =
     if length xs <= n then xs else List.tabulate (n, fn i => List.nth (xs, (i * length xs) div n))
   fun programs dir = List.map basename (glob (dir, ".sml"))
@@ -317,8 +331,9 @@ struct
   (* ---- a mutant *)
   (* a compiler with a mutant's edits, compiled by the good Rune from srcs,
      in order, into dir/out, with a copy in dir/src of each file the mutant
-     edits: Rune itself from its bootstrap's sources (build), and rhc from
-     rhc.plan's (HsMutants) *)
+     edits: Rune itself from its bootstrap's sources (build). Not rhc, whose
+     build file annotates a unit (allowAddress), which a list of files does
+     not carry: HsMutants.buildRhc builds it from rhc.build *)
   fun buildFrom {id, edits : CompilerMutantList.edit list, srcs, dir = d, out} : string option * string =
     let
       val () = (rmTree d; mkdirs (d ^ "/src"))
@@ -636,7 +651,7 @@ struct
   fun cacheControl () =
     let
       val checks = List.foldl (fn (x, acc) => if List.exists (fn y => y = x) acc then acc else acc @ [x]) []
-                     (List.concat (List.map (fn c => List.map #check (#catches c)) CacheMutantList.mutants))
+                     (List.concat (List.map (fn c => List.map #check (#catches c)) (cacheSelected ())))
       val rune = stage ("cache-control", good)
       val failed = List.filter (fn check => not (#1 (runCheck ("cache-control", rune, check)))) checks
     in
@@ -646,7 +661,7 @@ struct
 
   fun cacheFinal () =
     let
-      val vs = List.map (fn c => read (dirOf "verdicts/cache-" ^ #id (#mutant c : CompilerMutantList.mutant))) CacheMutantList.mutants
+      val vs = List.map (fn c => read (dirOf "verdicts/cache-" ^ #id (#mutant c : CompilerMutantList.mutant))) (cacheSelected ())
       fun count w = length (List.filter (String.isPrefix (w ^ " ")) vs)
       val public = fromRoot "tests/out/compiler-mutants"
       val summary = Int.toString (length vs) ^ " mutants of the cache: " ^ Int.toString (count "CAUGHT") ^ " caught by the checks that must, "
@@ -686,10 +701,10 @@ struct
     end
 
   and selected () =
-    case env ("COMPILER_MUTANTS", "") of
-      "" => CompilerMutantList.mutants
-    | s => let val ids = String.tokens (fn c => c = #",") s
-           in List.filter (fn (m : mutant) => List.exists (fn i => i = #id m) ids) CompilerMutantList.mutants end
+    shard (case env ("COMPILER_MUTANTS", "") of
+             "" => CompilerMutantList.mutants
+           | s => let val ids = String.tokens (fn c => c = #",") s
+                  in List.filter (fn (m : mutant) => List.exists (fn i => i = #id m) ids) CompilerMutantList.mutants end)
 
   fun protect f () = f () handle Failed why => say ("FAIL compiler-mutants: " ^ why ^ "\n")
   fun command args =
@@ -704,21 +719,24 @@ struct
     | ["cache-mutants-final"] => SOME (protect cacheFinal)
     | _ => NONE
 
-  fun job (name, args, after, memory) =
-    Test.it name
+  (* a job of a command of this file's, its verdict by judge (job's by its
+     FAIL lines) *)
+  fun judgedJob judge (name, args, after, memory) =
+    Test.needs ["bin/rune", "bin/runevm", "bin/runevm-stack", "bin/rune.rbc", "bin/rune-incremental", "bin/rune-repl",
+                "bin/rune-repl.load.rbc"] (Test.it name
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 21600, cap = 0, cpus = 1, memory = memory,
-       pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree
+       pools = [], exclusive = false, after = after, judge = judge} : Run.command Test.tree)
+  fun job x = judgedJob failLines x
   fun tree () =
     let
       val goods = List.map (fn p => "compiler-mutants/good-" ^ p) parts
       val ms = List.map #id (selected ())
-      val cms = List.map (fn c => #id (#mutant c : CompilerMutantList.mutant)) CacheMutantList.mutants
+      val cms = List.map (fn c => #id (#mutant c : CompilerMutantList.mutant)) (cacheSelected ())
       val cacheTier = Test.tag "test-cache-mutants" o Test.tag "test-compiler-mutants"
     in
-      Test.tag "covers:tests/runner/compilermutant*"
-        (Test.tag "covers:tests/runner/cachemutantlist.sml"
+      Test.tag "component:compiler"
         (Test.describe "compiler-mutants"
            (Test.tag "check" (cacheTier (job ("prepare", ["compiler-mutants-prepare"], [], 300)))
             :: List.map (fn i => Test.tag "check" (job ("built-" ^ i, ["compiler-mutant-built", i], ["compiler-mutants/prepare"], 1500))) ms
@@ -729,6 +747,6 @@ struct
             @ List.map cacheTier
                 (job ("cache-control", ["cache-mutants-control"], ["compiler-mutants/prepare"], 2000)
                  :: List.map (fn i => job ("cache-" ^ i, ["cache-mutant", i], ["compiler-mutants/cache-control"], 2500)) cms
-                 @ [job ("cache-final", ["cache-mutants-final"], List.map (fn i => "compiler-mutants/cache-" ^ i) cms, 300)]))))
+                 @ [job ("cache-final", ["cache-mutants-final"], List.map (fn i => "compiler-mutants/cache-" ^ i) cms, 300)])))
     end
 end

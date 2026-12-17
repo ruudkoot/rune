@@ -1,0 +1,1 @@
+conflicting definitions of `c_labs`: the variable a foreign import defines has no other declaration of the top level (8.4.3)

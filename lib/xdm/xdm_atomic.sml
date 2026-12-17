@@ -311,20 +311,7 @@ struct
       loop (0, false, false, [])
     end
 
-  fun isValidLanguage (s : string) : bool =
-    let
-      val parts = String.fields (fn c => c = #"-") s
-      fun checkSub (isFirst, p) =
-        let val len = size p
-        in
-          len >= 1 andalso len <= 8 andalso
-          CharVector.all (if isFirst then isAsciiAlpha else isAsciiAlphaNum) p
-        end
-    in
-      case parts of
-        [] => false
-      | first :: rest => checkSub (true, first) andalso List.all (fn p => checkSub (false, p)) rest
-    end
+  fun isValidLanguage (s : string) : bool = Bcp47.isXsdLanguage s
 
   fun validateStringSubtype (t : builtin_type, s : string) : string =
     case t of

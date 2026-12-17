@@ -1,9 +1,9 @@
 # Index: S
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [r](r.md) **s** [u](u.md) [w](w.md) [x](x.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [c](c.md) [d](d.md) [e](e.md) [f](f.md) [g](g.md) [i](i.md) [k](k.md) [m](m.md) [n](n.md) [r](r.md) **s** [u](u.md) [w](w.md) [x](x.md)
 
 - `scheme` (type): [ENCODING](../sig/ENCODING.md#type-scheme)
-- `ShiftJis` (con): [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-shiftjis)
+- `ShiftJis` (con): [ENCODING](../sig/ENCODING.md#con-shiftjis), [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#con-shiftjis)
 - `sniffBom` (val): [ENCODING](../sig/ENCODING.md#val-sniffbom), [WHATWG_ENCODING](../sig/WHATWG_ENCODING.md#val-sniffbom)
 - `Strict` (con): [ENCODING](../sig/ENCODING.md#con-strict)
 

@@ -1,0 +1,965 @@
+{
+ "signatures": {
+  "QUIC": {
+   "doc": "Direct-style (`Udp`) and event-loop (`NetLoop`) QUIC client and server\ndrivers built over the sans-I/O `QuicConn` core, compatible with both OS UDP\nsockets and deterministic `SimNet`.\n\n**See also** `QUIC_CONN`, `UDP`, `NET_LOOP`\n\n",
+   "page": "sig/QUIC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "client",
+     "spec": "type client",
+     "doc": "Direct-style blocking QUIC client over a connected `Udp.socket`.\n\n",
+     "page": "sig/QUIC.md#type-client"
+    },
+    {
+     "kind": "type",
+     "name": "loop_conn",
+     "spec": "type loop_conn",
+     "doc": "Event-loop-driven QUIC client or accepted server connection on a `NetLoop.loop`.\n\n",
+     "page": "sig/QUIC.md#type-loop_conn"
+    },
+    {
+     "kind": "type",
+     "name": "server",
+     "spec": "type server",
+     "doc": "Multi-connection UDP QUIC server running on a `NetLoop.loop`.\n\n",
+     "page": "sig/QUIC.md#type-server"
+    },
+    {
+     "kind": "val",
+     "name": "connect",
+     "spec": "val connect : {\n  remote : SockAddr.t,\n  host : string option,\n  tls : TlsConfig.client_config,\n  version : Word32.word,\n  transportParams : QuicTypes.transport_params,\n  deadline : NetDeadline.t\n} -> client",
+     "doc": "`connect spec` binds a UDP socket to `remote`, completes the QUIC-TLS 1.3 handshake by `deadline`, and returns the established `client`.\n\n**Raises** `QuicTypes.QuicError` or `NetError.Error` on handshake failure or timeout.\n\n",
+     "page": "sig/QUIC.md#val-connect"
+    },
+    {
+     "kind": "val",
+     "name": "connectHost",
+     "spec": "val connectHost : {\n  host : string,\n  port : int,\n  resolver : NetResolver.resolver,\n  tls : TlsConfig.client_config,\n  version : Word32.word,\n  transportParams : QuicTypes.transport_params,\n  deadline : NetDeadline.t\n} -> client",
+     "doc": "`connectHost spec` resolves `host` via `resolver` and connects over QUIC to `port` by `deadline`.\n\n",
+     "page": "sig/QUIC.md#val-connecthost"
+    },
+    {
+     "kind": "val",
+     "name": "clientConn",
+     "spec": "val clientConn : client -> QuicConn.conn",
+     "doc": "`clientConn cli` exposes the underlying `QuicConn.conn` for stream and datagram operations.\n\n",
+     "page": "sig/QUIC.md#val-clientconn"
+    },
+    {
+     "kind": "val",
+     "name": "clientLocalAddr",
+     "spec": "val clientLocalAddr : client -> SockAddr.t",
+     "doc": "`clientLocalAddr cli` returns the local UDP socket address bound by `cli`.\n\n",
+     "page": "sig/QUIC.md#val-clientlocaladdr"
+    },
+    {
+     "kind": "val",
+     "name": "flush",
+     "spec": "val flush : client -> unit",
+     "doc": "`flush cli` transmits all queued outbound QUIC datagrams from `cli`.\n\n",
+     "page": "sig/QUIC.md#val-flush"
+    },
+    {
+     "kind": "val",
+     "name": "step",
+     "spec": "val step : client * NetDeadline.t -> QuicConn.event list",
+     "doc": "`step (cli, deadline)` flushes outbound packets, handles the next incoming datagram or RFC 9002 timer up to `deadline`, and returns connection events.\n\n",
+     "page": "sig/QUIC.md#val-step"
+    },
+    {
+     "kind": "val",
+     "name": "readStreamAll",
+     "spec": "val readStreamAll : client * QuicTypes.stream_id * {maxBytes : int, deadline : NetDeadline.t} -> Word8Vector.vector",
+     "doc": "`readStreamAll (cli, sid, {maxBytes, deadline})` drives `cli` until stream `sid` finishes (`FIN`) or exceeds `maxBytes`.\n\n",
+     "page": "sig/QUIC.md#val-readstreamall"
+    },
+    {
+     "kind": "val",
+     "name": "closeClient",
+     "spec": "val closeClient : client * {isApp : bool, errorCode : IntInf.int, reason : string} -> unit",
+     "doc": "`closeClient (cli, spec)` queues and transmits `CONNECTION_CLOSE` and closes the UDP socket.\n\n",
+     "page": "sig/QUIC.md#val-closeclient"
+    },
+    {
+     "kind": "val",
+     "name": "loopConn",
+     "spec": "val loopConn : loop_conn -> QuicConn.conn",
+     "doc": "`loopConn lc` exposes the underlying sans-I/O `QuicConn.conn` of `lc`.\n\n",
+     "page": "sig/QUIC.md#val-loopconn"
+    },
+    {
+     "kind": "val",
+     "name": "loopPeer",
+     "spec": "val loopPeer : loop_conn -> SockAddr.t",
+     "doc": "`loopPeer lc` returns the current peer UDP address of `lc` (updated on active connection migration).\n\n",
+     "page": "sig/QUIC.md#val-looppeer"
+    },
+    {
+     "kind": "val",
+     "name": "loopFlush",
+     "spec": "val loopFlush : loop_conn -> unit",
+     "doc": "`loopFlush lc` schedules immediate transmission of pending outbound datagrams and re-arms the RFC 9002 timer for `lc`.\n\n",
+     "page": "sig/QUIC.md#val-loopflush"
+    },
+    {
+     "kind": "val",
+     "name": "loopClose",
+     "spec": "val loopClose : loop_conn * {isApp : bool, errorCode : IntInf.int, reason : string} -> unit",
+     "doc": "`loopClose (lc, spec)` sends `CONNECTION_CLOSE` on `lc` and cancels its loop timer.\n\n",
+     "page": "sig/QUIC.md#val-loopclose"
+    },
+    {
+     "kind": "val",
+     "name": "loopConnect",
+     "spec": "val loopConnect : NetLoop.loop * {\n  remote : SockAddr.t,\n  host : string option,\n  tls : TlsConfig.client_config,\n  version : Word32.word,\n  transportParams : QuicTypes.transport_params,\n  onEvent : loop_conn * QuicConn.event -> unit\n} -> loop_conn",
+     "doc": "`loopConnect (lp, spec)` initiates a non-blocking QUIC client connection on `lp`, invoking `onEvent` as handshake, stream, and datagram events arrive.\n\n",
+     "page": "sig/QUIC.md#val-loopconnect"
+    },
+    {
+     "kind": "val",
+     "name": "listen",
+     "spec": "val listen : NetLoop.loop * {\n  addr : SockAddr.t,\n  tls : TlsConfig.server_config,\n  versions : Word32.word list,\n  transportParams : QuicTypes.transport_params,\n  requireRetry : bool,\n  onConn : loop_conn -> (loop_conn * QuicConn.event -> unit)\n} -> server",
+     "doc": "`listen (lp, spec)` binds a UDP QUIC server on `addr`, demultiplexing connections by DCID with optional stateless Retry validation and active connection migration.\n\n",
+     "page": "sig/QUIC.md#val-listen"
+    },
+    {
+     "kind": "val",
+     "name": "serverAddr",
+     "spec": "val serverAddr : server -> SockAddr.t",
+     "doc": "`serverAddr srv` returns the local UDP address bound by `srv`.\n\n",
+     "page": "sig/QUIC.md#val-serveraddr"
+    },
+    {
+     "kind": "val",
+     "name": "closeServer",
+     "spec": "val closeServer : server -> unit",
+     "doc": "`closeServer srv` stops receiving datagrams, cancels active timers, and closes the server's UDP socket.\n\n",
+     "page": "sig/QUIC.md#val-closeserver"
+    }
+   ]
+  },
+  "QUIC_CONN": {
+   "doc": "Pure sans-I/O RFC 9000 / 9001 / 9002 / 9369 / 9221 QUIC connection state\nmachine (zero sockets, explicit monotonic clock instants, explicit\n`CryptoRandom.source`, bounded buffers).\n\n**See also** `QUIC`, `QUIC_TYPES`, `QUIC_FRAME`, `QUIC_PACKET`, `QUIC_RECOVERY`\n\n",
+   "page": "sig/QUIC_CONN.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "conn",
+     "spec": "type conn",
+     "doc": "Mutable sans-I/O QUIC client or server connection state.\n\n",
+     "page": "sig/QUIC_CONN.md#type-conn"
+    },
+    {
+     "kind": "datatype",
+     "name": "event",
+     "spec": "datatype event =\n    HandshakeComplete of TlsTypes.connection_info\n  | StreamReadable of QuicTypes.stream_id\n  | StreamFinished of QuicTypes.stream_id\n  | StreamReset of QuicTypes.stream_id * IntInf.int\n  | StopSending of QuicTypes.stream_id * IntInf.int\n  | DatagramReceived of Word8Vector.vector\n  | Closed of {isApp : bool, errorCode : IntInf.int, reason : string}",
+     "doc": "Connection lifecycle events drained via `pollEvents`.\n\n",
+     "page": "sig/QUIC_CONN.md#type-event"
+    },
+    {
+     "kind": "type",
+     "name": "client_config",
+     "spec": "type client_config = {\n  tls : TlsConfig.client_config,\n  host : string option,\n  version : Word32.word,\n  transportParams : QuicTypes.transport_params,\n  rng : CryptoRandom.source\n}",
+     "doc": "Client connection configuration for `newClient`.\n\n",
+     "page": "sig/QUIC_CONN.md#type-client_config"
+    },
+    {
+     "kind": "type",
+     "name": "server_config",
+     "spec": "type server_config = {\n  tls : TlsConfig.server_config,\n  version : Word32.word,\n  transportParams : QuicTypes.transport_params,\n  rng : CryptoRandom.source,\n  addrValidated : bool\n}",
+     "doc": "Server connection configuration for `newServer`.\n\n",
+     "page": "sig/QUIC_CONN.md#type-server_config"
+    },
+    {
+     "kind": "val",
+     "name": "newClient",
+     "spec": "val newClient : client_config -> conn",
+     "doc": "`newClient cfg` initializes a client QUIC connection and queues the Initial `ClientHello`.\n\n",
+     "page": "sig/QUIC_CONN.md#val-newclient"
+    },
+    {
+     "kind": "val",
+     "name": "newServer",
+     "spec": "val newServer : server_config * {clientDcid : Word8Vector.vector, clientScid : Word8Vector.vector} -> conn",
+     "doc": "`newServer (cfg, {clientDcid, clientScid})` initializes a server QUIC connection from the client's first Initial header.\n\n",
+     "page": "sig/QUIC_CONN.md#val-newserver"
+    },
+    {
+     "kind": "val",
+     "name": "localCid",
+     "spec": "val localCid : conn -> Word8Vector.vector",
+     "doc": "`localCid c` returns this endpoint's active Source Connection ID.\n\n",
+     "page": "sig/QUIC_CONN.md#val-localcid"
+    },
+    {
+     "kind": "val",
+     "name": "remoteCid",
+     "spec": "val remoteCid : conn -> Word8Vector.vector",
+     "doc": "`remoteCid c` returns the peer's active Destination Connection ID.\n\n",
+     "page": "sig/QUIC_CONN.md#val-remotecid"
+    },
+    {
+     "kind": "val",
+     "name": "version",
+     "spec": "val version : conn -> Word32.word",
+     "doc": "`version c` returns the active QUIC wire version (`quicVersion1` or `quicVersion2`).\n\n",
+     "page": "sig/QUIC_CONN.md#val-version"
+    },
+    {
+     "kind": "val",
+     "name": "feedDatagram",
+     "spec": "val feedDatagram : conn * Word8Vector.vector * Time.time -> unit",
+     "doc": "`feedDatagram (c, datagram, now)` decrypts and processes all coalesced QUIC packets inside `datagram` at monotonic instant `now`.\n\n",
+     "page": "sig/QUIC_CONN.md#val-feeddatagram"
+    },
+    {
+     "kind": "val",
+     "name": "pollDatagrams",
+     "spec": "val pollDatagrams : conn * Time.time -> Word8Vector.vector list",
+     "doc": "`pollDatagrams (c, now)` produces all outgoing UDP datagrams ready to transmit at monotonic instant `now`, obeying cwnd and 3x anti-amplification limits.\n\n",
+     "page": "sig/QUIC_CONN.md#val-polldatagrams"
+    },
+    {
+     "kind": "val",
+     "name": "nextTimeout",
+     "spec": "val nextTimeout : conn -> Time.time option",
+     "doc": "`nextTimeout c` returns the earliest monotonic deadline (RFC 9002 loss/PTO or idle timeout) requiring `onTimeout`.\n\n",
+     "page": "sig/QUIC_CONN.md#val-nexttimeout"
+    },
+    {
+     "kind": "val",
+     "name": "onTimeout",
+     "spec": "val onTimeout : conn * Time.time -> unit",
+     "doc": "`onTimeout (c, now)` handles expired RFC 9002 loss/PTO or idle timers at monotonic instant `now`.\n\n",
+     "page": "sig/QUIC_CONN.md#val-ontimeout"
+    },
+    {
+     "kind": "val",
+     "name": "openBidiStream",
+     "spec": "val openBidiStream : conn -> QuicTypes.stream_id",
+     "doc": "`openBidiStream c` allocates the next locally-initiated bidirectional stream ID.\n\n**Raises** `QuicTypes.QuicError` (`STREAM_LIMIT_ERROR`) if the peer's bidirectional stream limit is exhausted.\n\n",
+     "page": "sig/QUIC_CONN.md#val-openbidistream"
+    },
+    {
+     "kind": "val",
+     "name": "openUniStream",
+     "spec": "val openUniStream : conn -> QuicTypes.stream_id",
+     "doc": "`openUniStream c` allocates the next locally-initiated unidirectional stream ID.\n\n**Raises** `QuicTypes.QuicError` (`STREAM_LIMIT_ERROR`) if the peer's unidirectional stream limit is exhausted.\n\n",
+     "page": "sig/QUIC_CONN.md#val-openunistream"
+    },
+    {
+     "kind": "val",
+     "name": "writeStream",
+     "spec": "val writeStream : conn * QuicTypes.stream_id * Word8Vector.vector * bool -> unit",
+     "doc": "`writeStream (c, sid, data, fin)` appends `data` (and optional `FIN`) to stream `sid`'s outbound buffer.\n\n",
+     "page": "sig/QUIC_CONN.md#val-writestream"
+    },
+    {
+     "kind": "val",
+     "name": "readStream",
+     "spec": "val readStream : conn * QuicTypes.stream_id * int -> Word8Vector.vector * bool",
+     "doc": "`readStream (c, sid, maxBytes)` reads up to `maxBytes` contiguous received bytes from stream `sid`, returning `(bytes, finished)`.\n\n",
+     "page": "sig/QUIC_CONN.md#val-readstream"
+    },
+    {
+     "kind": "val",
+     "name": "resetStream",
+     "spec": "val resetStream : conn * QuicTypes.stream_id * IntInf.int -> unit",
+     "doc": "`resetStream (c, sid, appErrorCode)` abruptly terminates sending on stream `sid` via `RESET_STREAM`.\n\n",
+     "page": "sig/QUIC_CONN.md#val-resetstream"
+    },
+    {
+     "kind": "val",
+     "name": "stopSending",
+     "spec": "val stopSending : conn * QuicTypes.stream_id * IntInf.int -> unit",
+     "doc": "`stopSending (c, sid, appErrorCode)` requests the peer stop transmitting on stream `sid` via `STOP_SENDING`.\n\n",
+     "page": "sig/QUIC_CONN.md#val-stopsending"
+    },
+    {
+     "kind": "val",
+     "name": "sendDatagram",
+     "spec": "val sendDatagram : conn * Word8Vector.vector -> unit",
+     "doc": "`sendDatagram (c, data)` queues an unreliable RFC 9221 `DATAGRAM` frame for transmission.\n\n",
+     "page": "sig/QUIC_CONN.md#val-senddatagram"
+    },
+    {
+     "kind": "val",
+     "name": "recvDatagram",
+     "spec": "val recvDatagram : conn -> Word8Vector.vector option",
+     "doc": "`recvDatagram c` pops the next received RFC 9221 datagram, if any.\n\n",
+     "page": "sig/QUIC_CONN.md#val-recvdatagram"
+    },
+    {
+     "kind": "val",
+     "name": "sendPathChallenge",
+     "spec": "val sendPathChallenge : conn * Word8Vector.vector -> unit",
+     "doc": "`sendPathChallenge (c, data8)` queues an 8-byte RFC 9000 `PATH_CHALLENGE` frame (for path validation / connection migration).\n\n",
+     "page": "sig/QUIC_CONN.md#val-sendpathchallenge"
+    },
+    {
+     "kind": "val",
+     "name": "initiateKeyUpdate",
+     "spec": "val initiateKeyUpdate : conn -> unit",
+     "doc": "`initiateKeyUpdate c` initiates an RFC 9001 section 6 1-RTT key phase update.\n\n",
+     "page": "sig/QUIC_CONN.md#val-initiatekeyupdate"
+    },
+    {
+     "kind": "val",
+     "name": "pollEvents",
+     "spec": "val pollEvents : conn -> event list",
+     "doc": "`pollEvents c` drains all queued connection events in FIFO order.\n\n",
+     "page": "sig/QUIC_CONN.md#val-pollevents"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : conn * {isApp : bool, errorCode : IntInf.int, reason : string} -> unit",
+     "doc": "`close (c, {isApp, errorCode, reason})` transitions the connection to closing state and queues a `CONNECTION_CLOSE` frame.\n\n",
+     "page": "sig/QUIC_CONN.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "isClosed",
+     "spec": "val isClosed : conn -> bool",
+     "doc": "`isClosed c` returns `true` once the connection is closing or closed.\n\n",
+     "page": "sig/QUIC_CONN.md#val-isclosed"
+    },
+    {
+     "kind": "val",
+     "name": "isEstablished",
+     "spec": "val isEstablished : conn -> bool",
+     "doc": "`isEstablished c` returns `true` once the TLS 1.3 QUIC handshake is complete.\n\n",
+     "page": "sig/QUIC_CONN.md#val-isestablished"
+    },
+    {
+     "kind": "val",
+     "name": "connectionInfo",
+     "spec": "val connectionInfo : conn -> TlsTypes.connection_info option",
+     "doc": "`connectionInfo c` returns `SOME info` once the QUIC-TLS handshake completes.\n\n",
+     "page": "sig/QUIC_CONN.md#val-connectioninfo"
+    },
+    {
+     "kind": "val",
+     "name": "peerTransportParams",
+     "spec": "val peerTransportParams : conn -> QuicTypes.transport_params option",
+     "doc": "`peerTransportParams c` returns the peer's decoded transport parameters once received.\n\n",
+     "page": "sig/QUIC_CONN.md#val-peertransportparams"
+    },
+    {
+     "kind": "val",
+     "name": "bytesSentUnvalidated",
+     "spec": "val bytesSentUnvalidated : conn -> int",
+     "doc": "`bytesSentUnvalidated c` returns total bytes sent while peer address validation was incomplete (for 3x anti-amplification testing).\n\n",
+     "page": "sig/QUIC_CONN.md#val-bytessentunvalidated"
+    }
+   ]
+  },
+  "QUIC_FRAME": {
+   "doc": "RFC 9000 section 19 and RFC 9221 QUIC frame codecs and packet-number-space\nlegality checks.\n\n**See also** `QUIC_TYPES`, `QUIC_PACKET`, `QUIC_CONN`\n\n",
+   "page": "sig/QUIC_FRAME.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "pn_space",
+     "spec": "datatype pn_space = InitialSpace | HandshakeSpace | AppSpace",
+     "doc": "QUIC packet number space (RFC 9000 section 12.3).\n\n",
+     "page": "sig/QUIC_FRAME.md#type-pn_space"
+    },
+    {
+     "kind": "datatype",
+     "name": "ack_range",
+     "spec": "datatype ack_range = AckRange of {gap : IntInf.int, length : IntInf.int}",
+     "doc": "Additional ACK gap/range entry in an RFC 9000 `ACK` frame.\n\n",
+     "page": "sig/QUIC_FRAME.md#type-ack_range"
+    },
+    {
+     "kind": "datatype",
+     "name": "ecn_counts",
+     "spec": "datatype ecn_counts = EcnCounts of {ect0 : IntInf.int, ect1 : IntInf.int, ce : IntInf.int}",
+     "doc": "ECN counters carried by `ACK_ECN` (`0x03`) frames.\n\n",
+     "page": "sig/QUIC_FRAME.md#type-ecn_counts"
+    },
+    {
+     "kind": "datatype",
+     "name": "frame",
+     "spec": "datatype frame =\n    Padding of int\n  | Ping\n  | Ack of {\n      largest : IntInf.int,\n      delay : IntInf.int,\n      firstRange : IntInf.int,\n      ranges : ack_range list,\n      ecn : ecn_counts option\n    }\n  | ResetStream of {streamId : IntInf.int, appErrorCode : IntInf.int, finalSize : IntInf.int}\n  | StopSending of {streamId : IntInf.int, appErrorCode : IntInf.int}\n  | Crypto of {offset : IntInf.int, data : Word8Vector.vector}\n  | NewToken of Word8Vector.vector\n  | Stream of {streamId : IntInf.int, offset : IntInf.int, fin : bool, data : Word8Vector.vector}\n  | MaxData of IntInf.int\n  | MaxStreamData of {streamId : IntInf.int, maxData : IntInf.int}\n  | MaxStreams of {bidi : bool, maxStreams : IntInf.int}\n  | DataBlocked of IntInf.int\n  | StreamDataBlocked of {streamId : IntInf.int, limit : IntInf.int}\n  | StreamsBlocked of {bidi : bool, limit : IntInf.int}\n  | NewConnectionId of {\n      seqNum : IntInf.int,\n      retirePriorTo : IntInf.int,\n      cid : Word8Vector.vector,\n      resetToken : Word8Vector.vector\n    }\n  | RetireConnectionId of IntInf.int\n  | PathChallenge of Word8Vector.vector\n  | PathResponse of Word8Vector.vector\n  | ConnectionClose of {\n      isApp : bool,\n      errorCode : IntInf.int,\n      frameType : IntInf.int option,\n      reason : string\n    }\n  | HandshakeDone\n  | Datagram of Word8Vector.vector",
+     "doc": "All 21 RFC 9000 and RFC 9221 QUIC frames.\n\n",
+     "page": "sig/QUIC_FRAME.md#type-frame"
+    },
+    {
+     "kind": "val",
+     "name": "frameTypeId",
+     "spec": "val frameTypeId : frame -> IntInf.int",
+     "doc": "`frameTypeId f` returns the RFC 9000 wire frame type identifier of `f`.\n\n",
+     "page": "sig/QUIC_FRAME.md#val-frametypeid"
+    },
+    {
+     "kind": "val",
+     "name": "allowedInSpace",
+     "spec": "val allowedInSpace : pn_space * frame -> bool",
+     "doc": "`allowedInSpace (space, f)` returns `true` iff `f` is permitted in packet number space `space` per RFC 9000 Table 3.\n\n",
+     "page": "sig/QUIC_FRAME.md#val-allowedinspace"
+    },
+    {
+     "kind": "val",
+     "name": "isAckEliciting",
+     "spec": "val isAckEliciting : frame -> bool",
+     "doc": "`isAckEliciting f` returns `true` iff `f` elicits an `ACK` (all frames except `Padding`, `Ack`, and `ConnectionClose`, RFC 9002 section 2).\n\n",
+     "page": "sig/QUIC_FRAME.md#val-isackeliciting"
+    },
+    {
+     "kind": "val",
+     "name": "pushFrame",
+     "spec": "val pushFrame : ByteBuf.t * frame -> unit",
+     "doc": "`pushFrame (buf, f)` appends the wire encoding of `f` to `buf`.\n\n",
+     "page": "sig/QUIC_FRAME.md#val-pushframe"
+    },
+    {
+     "kind": "val",
+     "name": "encodeFrame",
+     "spec": "val encodeFrame : frame -> Word8Vector.vector",
+     "doc": "`encodeFrame f` encodes a single frame `f` to bytes.\n\n",
+     "page": "sig/QUIC_FRAME.md#val-encodeframe"
+    },
+    {
+     "kind": "val",
+     "name": "encodeFrames",
+     "spec": "val encodeFrames : frame list -> Word8Vector.vector",
+     "doc": "`encodeFrames fs` encodes a list of frames `fs` contiguously.\n\n",
+     "page": "sig/QUIC_FRAME.md#val-encodeframes"
+    },
+    {
+     "kind": "val",
+     "name": "decodeFrame",
+     "spec": "val decodeFrame : Word8Vector.vector * int -> frame * int",
+     "doc": "`decodeFrame (v, off)` decodes one frame starting at byte offset `off`, returning `(frame, nextOffset)`.\n\n**Raises** `QuicTypes.QuicError` (`FRAME_ENCODING_ERROR`) on malformed or unknown frame types.\n\n",
+     "page": "sig/QUIC_FRAME.md#val-decodeframe"
+    },
+    {
+     "kind": "val",
+     "name": "decodeAllFrames",
+     "spec": "val decodeAllFrames : pn_space * Word8Vector.vector -> frame list",
+     "doc": "`decodeAllFrames (space, payload)` decodes all frames in a packet payload and enforces RFC 9000 Table 3 legality for `space`.\n\n**Raises** `QuicTypes.QuicError` (`PROTOCOL_VIOLATION` or `FRAME_ENCODING_ERROR`) on illegal, empty, or malformed payloads.\n\n",
+     "page": "sig/QUIC_FRAME.md#val-decodeallframes"
+    }
+   ]
+  },
+  "QUIC_PACKET": {
+   "doc": "RFC 9000, RFC 9001, and RFC 9369 QUIC v1/v2 packet headers, packet number\nencoding/reconstruction, AEAD + header protection sealing/opening, coalesced\ndatagram splitting, Version Negotiation, and Retry Integrity Tags.\n\n**See also** `QUIC_TYPES`, `QUIC_FRAME`, `TLS_QUIC`\n\n",
+   "page": "sig/QUIC_PACKET.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "packet_type",
+     "spec": "datatype packet_type = Initial | ZeroRtt | Handshake | Retry | VersionNegotiation | Short",
+     "doc": "QUIC packet kind (RFC 9000 section 17 &amp; RFC 9369 section 3.2).\n\n",
+     "page": "sig/QUIC_PACKET.md#type-packet_type"
+    },
+    {
+     "kind": "type",
+     "name": "header_peek",
+     "spec": "type header_peek = {\n  pktType : packet_type,\n  version : Word32.word option,\n  dcid : Word8Vector.vector,\n  scid : Word8Vector.vector option,\n  token : Word8Vector.vector option,\n  pnOffset : int,\n  payloadEnd : int\n}",
+     "doc": "Unprotected header metadata peeked from a raw QUIC packet prior to decryption.\n\n",
+     "page": "sig/QUIC_PACKET.md#type-header_peek"
+    },
+    {
+     "kind": "type",
+     "name": "opened_packet",
+     "spec": "type opened_packet = {\n  pktType : packet_type,\n  version : Word32.word option,\n  dcid : Word8Vector.vector,\n  scid : Word8Vector.vector option,\n  token : Word8Vector.vector option,\n  packetNumber : IntInf.int,\n  keyPhase : bool,\n  spinBit : bool,\n  payload : Word8Vector.vector\n}",
+     "doc": "Decrypted and header-unprotected QUIC packet.\n\n",
+     "page": "sig/QUIC_PACKET.md#type-opened_packet"
+    },
+    {
+     "kind": "val",
+     "name": "encodePacketNumber",
+     "spec": "val encodePacketNumber : {pn : IntInf.int, largestAcked : IntInf.int option} -> Word32.word * int",
+     "doc": "`encodePacketNumber {pn, largestAcked}` computes minimal RFC 9000 Appendix A.2 `(truncatedPn, pnLen)` in `1..4` bytes.\n\n",
+     "page": "sig/QUIC_PACKET.md#val-encodepacketnumber"
+    },
+    {
+     "kind": "val",
+     "name": "reconstructPacketNumber",
+     "spec": "val reconstructPacketNumber : {largestPn : IntInf.int, truncatedPn : Word32.word, pnLen : int} -> IntInf.int",
+     "doc": "`reconstructPacketNumber {largestPn, truncatedPn, pnLen}` implements RFC 9000 Appendix A.3 packet number reconstruction.\n\n**Example** `QuicPacket.reconstructPacketNumber {largestPn = IntInf.fromInt 0xa82f30ea, truncatedPn = 0wx9b32, pnLen = 2} = IntInf.fromInt 0xa82f9b32`\n\n",
+     "page": "sig/QUIC_PACKET.md#val-reconstructpacketnumber"
+    },
+    {
+     "kind": "val",
+     "name": "peekHeader",
+     "spec": "val peekHeader : {bytes : Word8Vector.vector, shortDcidLen : int} -> header_peek option",
+     "doc": "`peekHeader {bytes, shortDcidLen}` inspects the unprotected prefix of a QUIC packet to identify its type, version, DCID/SCID, and packet boundaries.\n\n",
+     "page": "sig/QUIC_PACKET.md#val-peekheader"
+    },
+    {
+     "kind": "val",
+     "name": "splitCoalescedDatagram",
+     "spec": "val splitCoalescedDatagram : {datagram : Word8Vector.vector, shortDcidLen : int} -> Word8Vector.vector list",
+     "doc": "`splitCoalescedDatagram {datagram, shortDcidLen}` splits a UDP datagram containing one or more coalesced QUIC packets (RFC 9000 section 12.2).\n\n",
+     "page": "sig/QUIC_PACKET.md#val-splitcoalesceddatagram"
+    },
+    {
+     "kind": "val",
+     "name": "sealProtectedPacket",
+     "spec": "val sealProtectedPacket : {\n  cipher : TlsQuic.packet_cipher,\n  pktType : packet_type,\n  version : Word32.word,\n  dcid : Word8Vector.vector,\n  scid : Word8Vector.vector,\n  token : Word8Vector.vector,\n  packetNumber : IntInf.int,\n  largestAcked : IntInf.int option,\n  keyPhase : bool,\n  spinBit : bool,\n  payload : Word8Vector.vector,\n  minTotalSize : int option\n} -> Word8Vector.vector",
+     "doc": "`sealProtectedPacket spec` constructs, AEAD-seals, and header-protects a QUIC v1 or v2 packet using pre-expanded `TlsQuic.packet_cipher`.\n\n",
+     "page": "sig/QUIC_PACKET.md#val-sealprotectedpacket"
+    },
+    {
+     "kind": "val",
+     "name": "openProtectedPacket",
+     "spec": "val openProtectedPacket : {\n  cipher : TlsQuic.packet_cipher,\n  bytes : Word8Vector.vector,\n  shortDcidLen : int,\n  largestPn : IntInf.int option\n} -> opened_packet option",
+     "doc": "`openProtectedPacket spec` removes RFC 9001 header protection, reconstructs the packet number, checks reserved bits, and AEAD-decrypts the payload.\n\n",
+     "page": "sig/QUIC_PACKET.md#val-openprotectedpacket"
+    },
+    {
+     "kind": "val",
+     "name": "encodeVersionNegotiation",
+     "spec": "val encodeVersionNegotiation : {\n  dcid : Word8Vector.vector,\n  scid : Word8Vector.vector,\n  versions : Word32.word list\n} -> Word8Vector.vector",
+     "doc": "`encodeVersionNegotiation {dcid, scid, versions}` encodes an RFC 9000 section 17.2.1 Version Negotiation packet.\n\n",
+     "page": "sig/QUIC_PACKET.md#val-encodeversionnegotiation"
+    },
+    {
+     "kind": "val",
+     "name": "decodeVersionNegotiation",
+     "spec": "val decodeVersionNegotiation : Word8Vector.vector -> {\n  dcid : Word8Vector.vector,\n  scid : Word8Vector.vector,\n  versions : Word32.word list\n} option",
+     "doc": "`decodeVersionNegotiation bytes` decodes a Version Negotiation packet returning `{dcid, scid, versions}` or `NONE`.\n\n",
+     "page": "sig/QUIC_PACKET.md#val-decodeversionnegotiation"
+    },
+    {
+     "kind": "val",
+     "name": "encodeRetry",
+     "spec": "val encodeRetry : {\n  version : Word32.word,\n  dcid : Word8Vector.vector,\n  scid : Word8Vector.vector,\n  origDcid : Word8Vector.vector,\n  token : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`encodeRetry {version, dcid, scid, origDcid, token}` encodes a QUIC v1 or v2 Retry packet with its RFC 9001 / RFC 9369 Retry Integrity Tag.\n\n",
+     "page": "sig/QUIC_PACKET.md#val-encoderetry"
+    },
+    {
+     "kind": "val",
+     "name": "verifyRetry",
+     "spec": "val verifyRetry : {\n  bytes : Word8Vector.vector,\n  origDcid : Word8Vector.vector\n} -> {\n  version : Word32.word,\n  dcid : Word8Vector.vector,\n  scid : Word8Vector.vector,\n  token : Word8Vector.vector\n} option",
+     "doc": "`verifyRetry {bytes, origDcid}` parses a Retry packet and verifies its 16-byte Retry Integrity Tag in constant time.\n\n",
+     "page": "sig/QUIC_PACKET.md#val-verifyretry"
+    }
+   ]
+  },
+  "QUIC_RECOVERY": {
+   "doc": "RFC 9002 QUIC RTT estimation, packet- and time-threshold loss detection,\nProbe Timeout (PTO) scheduling, and NewReno congestion control.\n\n**See also** `QUIC_FRAME`, `QUIC_CONN`\n\n",
+   "page": "sig/QUIC_RECOVERY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "sent_packet",
+     "spec": "type sent_packet = {\n  pn : IntInf.int,\n  space : QuicFrame.pn_space,\n  timeSent : Time.time,\n  bytes : int,\n  ackEliciting : bool,\n  inFlight : bool,\n  frames : QuicFrame.frame list\n}",
+     "doc": "Metadata recorded for each in-flight QUIC packet awaiting acknowledgement.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#type-sent_packet"
+    },
+    {
+     "kind": "datatype",
+     "name": "timeout_action",
+     "spec": "datatype timeout_action =\n    LossDetected of sent_packet list\n  | Pto of QuicFrame.pn_space\n  | NoAction",
+     "doc": "Action produced when the RFC 9002 loss detection timer fires.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#type-timeout_action"
+    },
+    {
+     "kind": "type",
+     "name": "state",
+     "spec": "type state",
+     "doc": "Mutable RFC 9002 loss recovery and NewReno congestion control state.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#type-state"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : {\n  initialRtt : Time.time,\n  maxDatagramSize : int,\n  maxAckDelay : Time.time\n} -> state",
+     "doc": "`new {initialRtt, maxDatagramSize, maxAckDelay}` initializes recovery state (RFC 9002 defaults: `333 ms`, `1200` bytes, `25 ms`).\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "onPacketSent",
+     "spec": "val onPacketSent : state * sent_packet -> unit",
+     "doc": "`onPacketSent (st, pkt)` records a transmitted packet in its packet number space and updates `bytesInFlight`.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-onpacketsent"
+    },
+    {
+     "kind": "val",
+     "name": "onAckReceived",
+     "spec": "val onAckReceived : state * {\n  space : QuicFrame.pn_space,\n  largest : IntInf.int,\n  delay : IntInf.int,\n  firstRange : IntInf.int,\n  ranges : QuicFrame.ack_range list,\n  now : Time.time,\n  ackDelayExponent : int\n} -> {newlyAcked : sent_packet list, lost : sent_packet list}",
+     "doc": "`onAckReceived (st, {space, ack, now, ackDelayExponent})` processes an incoming `ACK` frame, updates RTT/NewReno cwnd, and returns `{newlyAcked, lost}`.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-onackreceived"
+    },
+    {
+     "kind": "val",
+     "name": "detectLostPackets",
+     "spec": "val detectLostPackets : state * QuicFrame.pn_space * Time.time -> sent_packet list",
+     "doc": "`detectLostPackets (st, space, now)` scans `space` for packets exceeding packet or time loss thresholds.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-detectlostpackets"
+    },
+    {
+     "kind": "val",
+     "name": "discardSpace",
+     "spec": "val discardSpace : state * QuicFrame.pn_space -> unit",
+     "doc": "`discardSpace (st, space)` discards in-flight accounting for `space` when Initial or Handshake keys are dropped (RFC 9002 section 6.2.2).\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-discardspace"
+    },
+    {
+     "kind": "val",
+     "name": "onHandshakeConfirmed",
+     "spec": "val onHandshakeConfirmed : state -> unit",
+     "doc": "`onHandshakeConfirmed st` marks handshake confirmation for RFC 9002 PTO and ACK-delay accounting.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-onhandshakeconfirmed"
+    },
+    {
+     "kind": "val",
+     "name": "setMaxAckDelay",
+     "spec": "val setMaxAckDelay : state * Time.time -> unit",
+     "doc": "`setMaxAckDelay (st, d)` updates the peer's advertised `max_ack_delay` once transport parameters arrive.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-setmaxackdelay"
+    },
+    {
+     "kind": "val",
+     "name": "lossDetectionTimer",
+     "spec": "val lossDetectionTimer : state * {peerCompletedAddrValidation : bool} -> Time.time option",
+     "doc": "`lossDetectionTimer (st, {peerCompletedAddrValidation})` computes the next RFC 9002 loss or PTO timer deadline, if any.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-lossdetectiontimer"
+    },
+    {
+     "kind": "val",
+     "name": "onLossDetectionTimeout",
+     "spec": "val onLossDetectionTimeout : state * {now : Time.time, peerCompletedAddrValidation : bool} -> timeout_action",
+     "doc": "`onLossDetectionTimeout (st, {now, peerCompletedAddrValidation})` executes the expired RFC 9002 timer and returns lost packets or the space requiring a PTO probe.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-onlossdetectiontimeout"
+    },
+    {
+     "kind": "val",
+     "name": "largestAcked",
+     "spec": "val largestAcked : state * QuicFrame.pn_space -> IntInf.int option",
+     "doc": "`largestAcked (st, space)` returns the highest packet number acknowledged by the peer in `space`.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-largestacked"
+    },
+    {
+     "kind": "val",
+     "name": "canSend",
+     "spec": "val canSend : state * int -> bool",
+     "doc": "`canSend (st, bytes)` returns `true` iff `bytesInFlight + bytes <= cwnd` (or `bytesInFlight = 0`).\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-cansend"
+    },
+    {
+     "kind": "val",
+     "name": "availableCwnd",
+     "spec": "val availableCwnd : state -> int",
+     "doc": "`availableCwnd st` returns `max(0, cwnd - bytesInFlight)`.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-availablecwnd"
+    },
+    {
+     "kind": "val",
+     "name": "cwnd",
+     "spec": "val cwnd : state -> int",
+     "doc": "`cwnd st` returns the current NewReno congestion window in bytes.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-cwnd"
+    },
+    {
+     "kind": "val",
+     "name": "bytesInFlight",
+     "spec": "val bytesInFlight : state -> int",
+     "doc": "`bytesInFlight st` returns the total unacknowledged in-flight bytes across all active spaces.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-bytesinflight"
+    },
+    {
+     "kind": "val",
+     "name": "smoothedRtt",
+     "spec": "val smoothedRtt : state -> Time.time",
+     "doc": "`smoothedRtt st` returns the current smoothed RTT estimate.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-smoothedrtt"
+    },
+    {
+     "kind": "val",
+     "name": "minRtt",
+     "spec": "val minRtt : state -> Time.time",
+     "doc": "`minRtt st` returns the minimum observed RTT sample.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-minrtt"
+    },
+    {
+     "kind": "val",
+     "name": "ptoDuration",
+     "spec": "val ptoDuration : state * bool -> Time.time",
+     "doc": "`ptoDuration (st, includeMaxAckDelay)` returns the current base Probe Timeout duration (`srtt + max(4 * rttvar, 1ms)` plus optional `maxAckDelay`).\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-ptoduration"
+    },
+    {
+     "kind": "val",
+     "name": "ptoCount",
+     "spec": "val ptoCount : state -> int",
+     "doc": "`ptoCount st` returns the consecutive PTO backoff exponent.\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-ptocount"
+    },
+    {
+     "kind": "val",
+     "name": "inFlightFrames",
+     "spec": "val inFlightFrames : state * QuicFrame.pn_space -> QuicFrame.frame list",
+     "doc": "`inFlightFrames (st, space)` returns the frames of all currently unacknowledged packets in `space` (for PTO probing).\n\n",
+     "page": "sig/QUIC_RECOVERY.md#val-inflightframes"
+    }
+   ]
+  },
+  "QUIC_TYPES": {
+   "doc": "RFC 9000 core QUIC primitives: 62-bit variable-length integers, stream ID\nclassification, transport error codes, and transport parameters (`0x0039`).\n\n**See also** `QUIC_FRAME`, `QUIC_PACKET`, `QUIC_CONN`\n\n",
+   "page": "sig/QUIC_TYPES.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "QuicError",
+     "spec": "exception QuicError of {code : IntInf.int, frameType : IntInf.int option, message : string}",
+     "doc": "QUIC transport or protocol failure carrying the RFC 9000 wire error code, optional offending frame type, and human-readable diagnostic message.\n\n",
+     "page": "sig/QUIC_TYPES.md#exn-quicerror"
+    },
+    {
+     "kind": "type",
+     "name": "stream_id",
+     "spec": "type stream_id = IntInf.int",
+     "doc": "QUIC 62-bit stream identifier (RFC 9000 section 2.1).\n\n",
+     "page": "sig/QUIC_TYPES.md#type-stream_id"
+    },
+    {
+     "kind": "val",
+     "name": "maxVarInt",
+     "spec": "val maxVarInt : IntInf.int",
+     "doc": "Maximum representable QUIC variable-length integer (`2^62 - 1`).\n\n",
+     "page": "sig/QUIC_TYPES.md#val-maxvarint"
+    },
+    {
+     "kind": "val",
+     "name": "maxCidLen",
+     "spec": "val maxCidLen : int",
+     "doc": "Maximum QUIC connection ID length in bytes (`20`, RFC 9000 section 17.2).\n\n",
+     "page": "sig/QUIC_TYPES.md#val-maxcidlen"
+    },
+    {
+     "kind": "val",
+     "name": "noError",
+     "spec": "val noError : IntInf.int",
+     "doc": "`NO_ERROR` (`0x00`): clean connection closure.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-noerror"
+    },
+    {
+     "kind": "val",
+     "name": "internalError",
+     "spec": "val internalError : IntInf.int",
+     "doc": "`INTERNAL_ERROR` (`0x01`): implementation error.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-internalerror"
+    },
+    {
+     "kind": "val",
+     "name": "connectionRefused",
+     "spec": "val connectionRefused : IntInf.int",
+     "doc": "`CONNECTION_REFUSED` (`0x02`): server refused connection.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-connectionrefused"
+    },
+    {
+     "kind": "val",
+     "name": "flowControlError",
+     "spec": "val flowControlError : IntInf.int",
+     "doc": "`FLOW_CONTROL_ERROR` (`0x03`): peer exceeded connection or stream flow-control limit.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-flowcontrolerror"
+    },
+    {
+     "kind": "val",
+     "name": "streamLimitError",
+     "spec": "val streamLimitError : IntInf.int",
+     "doc": "`STREAM_LIMIT_ERROR` (`0x04`): peer exceeded advertised stream count limit.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-streamlimiterror"
+    },
+    {
+     "kind": "val",
+     "name": "streamStateError",
+     "spec": "val streamStateError : IntInf.int",
+     "doc": "`STREAM_STATE_ERROR` (`0x05`): frame illegal for the stream's current state or direction.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-streamstateerror"
+    },
+    {
+     "kind": "val",
+     "name": "finalSizeError",
+     "spec": "val finalSizeError : IntInf.int",
+     "doc": "`FINAL_SIZE_ERROR` (`0x06`): conflicting or exceeded stream final size.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-finalsizeerror"
+    },
+    {
+     "kind": "val",
+     "name": "frameEncodingError",
+     "spec": "val frameEncodingError : IntInf.int",
+     "doc": "`FRAME_ENCODING_ERROR` (`0x07`): malformed QUIC frame encoding.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-frameencodingerror"
+    },
+    {
+     "kind": "val",
+     "name": "transportParameterError",
+     "spec": "val transportParameterError : IntInf.int",
+     "doc": "`TRANSPORT_PARAMETER_ERROR` (`0x08`): invalid or malformed QUIC transport parameter.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-transportparametererror"
+    },
+    {
+     "kind": "val",
+     "name": "connectionIdLimitError",
+     "spec": "val connectionIdLimitError : IntInf.int",
+     "doc": "`CONNECTION_ID_LIMIT_ERROR` (`0x09`): peer exceeded `active_connection_id_limit`.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-connectionidlimiterror"
+    },
+    {
+     "kind": "val",
+     "name": "protocolViolation",
+     "spec": "val protocolViolation : IntInf.int",
+     "doc": "`PROTOCOL_VIOLATION` (`0x0a`): generic QUIC protocol violation.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-protocolviolation"
+    },
+    {
+     "kind": "val",
+     "name": "invalidToken",
+     "spec": "val invalidToken : IntInf.int",
+     "doc": "`INVALID_TOKEN` (`0x0b`): invalid Retry or `NEW_TOKEN` token.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-invalidtoken"
+    },
+    {
+     "kind": "val",
+     "name": "applicationError",
+     "spec": "val applicationError : IntInf.int",
+     "doc": "`APPLICATION_ERROR` (`0x0c`): application-layer error signaled via transport close.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-applicationerror"
+    },
+    {
+     "kind": "val",
+     "name": "cryptoBufferExceeded",
+     "spec": "val cryptoBufferExceeded : IntInf.int",
+     "doc": "`CRYPTO_BUFFER_EXCEEDED` (`0x0d`): incoming `CRYPTO` reassembly buffer cap exceeded.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-cryptobufferexceeded"
+    },
+    {
+     "kind": "val",
+     "name": "keyUpdateError",
+     "spec": "val keyUpdateError : IntInf.int",
+     "doc": "`KEY_UPDATE_ERROR` (`0x0e`): invalid key phase update.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-keyupdateerror"
+    },
+    {
+     "kind": "val",
+     "name": "aeadLimitReached",
+     "spec": "val aeadLimitReached : IntInf.int",
+     "doc": "`AEAD_LIMIT_REACHED` (`0x0f`): packet AEAD confidentiality or integrity limit reached.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-aeadlimitreached"
+    },
+    {
+     "kind": "val",
+     "name": "noViablePath",
+     "spec": "val noViablePath : IntInf.int",
+     "doc": "`NO_VIABLE_PATH` (`0x10`): no viable network path remains.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-noviablepath"
+    },
+    {
+     "kind": "val",
+     "name": "cryptoError",
+     "spec": "val cryptoError : Word8.word -> IntInf.int",
+     "doc": "`cryptoError alertByte` constructs the RFC 9001 `CRYPTO_ERROR` transport error code (`0x0100 + alertByte`).\n\n",
+     "page": "sig/QUIC_TYPES.md#val-cryptoerror"
+    },
+    {
+     "kind": "val",
+     "name": "varIntSize",
+     "spec": "val varIntSize : IntInf.int -> int",
+     "doc": "`varIntSize n` returns the encoded byte length (`1`, `2`, `4`, or `8`) for `n` in `[0, maxVarInt]`.\n\n**Raises** `QuicError` (`INTERNAL_ERROR`) if `n < 0` or `n > maxVarInt`.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-varintsize"
+    },
+    {
+     "kind": "val",
+     "name": "pushVarInt",
+     "spec": "val pushVarInt : ByteBuf.t * IntInf.int -> unit",
+     "doc": "`pushVarInt (buf, n)` appends the RFC 9000 variable-length encoding of `n` to `buf`.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-pushvarint"
+    },
+    {
+     "kind": "val",
+     "name": "encodeVarInt",
+     "spec": "val encodeVarInt : IntInf.int -> Word8Vector.vector",
+     "doc": "`encodeVarInt n` encodes `n` as a 1-, 2-, 4-, or 8-byte RFC 9000 variable-length integer.\n\n**Example** `QuicTypes.encodeVarInt (IntInf.fromInt 15293) = Word8Vector.fromList [0wx7b, 0wxbd]`\n\n",
+     "page": "sig/QUIC_TYPES.md#val-encodevarint"
+    },
+    {
+     "kind": "val",
+     "name": "decodeVarInt",
+     "spec": "val decodeVarInt : Word8Vector.vector * int -> IntInf.int * int",
+     "doc": "`decodeVarInt (v, off)` decodes an RFC 9000 variable-length integer starting at byte offset `off`, returning `(value, nextOffset)`.\n\n**Raises** `QuicError` (`FRAME_ENCODING_ERROR`) if truncated.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-decodevarint"
+    },
+    {
+     "kind": "val",
+     "name": "isClientInitiated",
+     "spec": "val isClientInitiated : stream_id -> bool",
+     "doc": "`isClientInitiated sid` is `true` iff bit 0 of `sid` is 0 (client-initiated stream).\n\n**Example** `QuicTypes.isClientInitiated (IntInf.fromInt 0) = true`\n\n",
+     "page": "sig/QUIC_TYPES.md#val-isclientinitiated"
+    },
+    {
+     "kind": "val",
+     "name": "isServerInitiated",
+     "spec": "val isServerInitiated : stream_id -> bool",
+     "doc": "`isServerInitiated sid` is `true` iff bit 0 of `sid` is 1 (server-initiated stream).\n\n**Example** `QuicTypes.isServerInitiated (IntInf.fromInt 1) = true`\n\n",
+     "page": "sig/QUIC_TYPES.md#val-isserverinitiated"
+    },
+    {
+     "kind": "val",
+     "name": "isBidi",
+     "spec": "val isBidi : stream_id -> bool",
+     "doc": "`isBidi sid` is `true` iff bit 1 of `sid` is 0 (bidirectional stream).\n\n**Example** `QuicTypes.isBidi (IntInf.fromInt 4) = true`\n\n",
+     "page": "sig/QUIC_TYPES.md#val-isbidi"
+    },
+    {
+     "kind": "val",
+     "name": "isUni",
+     "spec": "val isUni : stream_id -> bool",
+     "doc": "`isUni sid` is `true` iff bit 1 of `sid` is 1 (unidirectional stream).\n\n**Example** `QuicTypes.isUni (IntInf.fromInt 2) = true`\n\n",
+     "page": "sig/QUIC_TYPES.md#val-isuni"
+    },
+    {
+     "kind": "val",
+     "name": "makeStreamId",
+     "spec": "val makeStreamId : {client : bool, bidi : bool, seq : IntInf.int} -> stream_id",
+     "doc": "`makeStreamId {client, bidi, seq}` builds the RFC 9000 stream ID for 0-based sequence number `seq`.\n\n**Example** `QuicTypes.makeStreamId {client = true, bidi = false, seq = IntInf.fromInt 1} = IntInf.fromInt 6`\n\n",
+     "page": "sig/QUIC_TYPES.md#val-makestreamid"
+    },
+    {
+     "kind": "type",
+     "name": "transport_params",
+     "spec": "type transport_params = {\n  originalDcid : Word8Vector.vector option,\n  maxIdleTimeoutMs : IntInf.int,\n  statelessResetToken : Word8Vector.vector option,\n  maxUdpPayloadSize : int,\n  initialMaxData : IntInf.int,\n  initialMaxStreamDataBidiLocal : IntInf.int,\n  initialMaxStreamDataBidiRemote : IntInf.int,\n  initialMaxStreamDataUni : IntInf.int,\n  initialMaxStreamsBidi : IntInf.int,\n  initialMaxStreamsUni : IntInf.int,\n  ackDelayExponent : int,\n  maxAckDelayMs : int,\n  disableActiveMigration : bool,\n  activeConnectionIdLimit : int,\n  initialSourceCid : Word8Vector.vector option,\n  retrySourceCid : Word8Vector.vector option,\n  maxDatagramFrameSize : IntInf.int option\n}",
+     "doc": "Decoded or configured QUIC transport parameters carried in TLS extension `0x0039`.\n\n",
+     "page": "sig/QUIC_TYPES.md#type-transport_params"
+    },
+    {
+     "kind": "val",
+     "name": "defaultTransportParams",
+     "spec": "val defaultTransportParams : transport_params",
+     "doc": "Safe default QUIC transport parameters (30 s idle timeout, 1 MiB connection window, 256 KiB stream window, 100 streams, datagrams enabled).\n\n",
+     "page": "sig/QUIC_TYPES.md#val-defaulttransportparams"
+    },
+    {
+     "kind": "val",
+     "name": "encodeTransportParams",
+     "spec": "val encodeTransportParams : transport_params -> Word8Vector.vector",
+     "doc": "`encodeTransportParams tp` encodes `tp` into raw RFC 9000 section 18 wire bytes for TLS extension `0x0039`.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-encodetransportparams"
+    },
+    {
+     "kind": "val",
+     "name": "decodeTransportParams",
+     "spec": "val decodeTransportParams : {isServerParams : bool, bytes : Word8Vector.vector} -> transport_params",
+     "doc": "`decodeTransportParams {isServerParams, bytes}` decodes and validates RFC 9000 transport parameters.\n\nRejects duplicate IDs, client-forbidden server-only parameters, and out-of-range values.\n\n**Raises** `QuicError` (`TRANSPORT_PARAMETER_ERROR`) on malformed or illegal parameters.\n\n",
+     "page": "sig/QUIC_TYPES.md#val-decodetransportparams"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Quic": "QUIC",
+  "QuicConn": "QUIC_CONN",
+  "QuicFrame": "QUIC_FRAME",
+  "QuicPacket": "QUIC_PACKET",
+  "QuicRecovery": "QUIC_RECOVERY",
+  "QuicTypes": "QUIC_TYPES"
+ }
+}

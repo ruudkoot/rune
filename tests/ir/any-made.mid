@@ -1,0 +1,6 @@
+(* fail: makes a value of type any, which only a cast does *)
+(* A value of type any is made only by a cast (D12 of the mid-proposals
+   roadmap): int_from_string, whose description's result names a type the
+   compiler does not build in (option), which stands for any type, makes none. *)
+(val g1 : any
+  (return (prim int_from_string "1" : string -> any)))

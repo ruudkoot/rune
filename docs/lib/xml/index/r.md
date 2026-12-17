@@ -4,6 +4,7 @@
 
 - `raw_attr` (type): [XML_STREAM](../sig/XML_STREAM.md#type-raw_attr)
 - `reader` (type): [XML_STREAM](../sig/XML_STREAM.md#type-reader)
+- `removeAttr` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-removeattr)
 - `replace` (val): [XML_CURSOR](../sig/XML_CURSOR.md#val-replace)
 - `reportCommentsOf` (val): [XML_CONFIG](../sig/XML_CONFIG.md#val-reportcommentsof)
 - `reportDtdOf` (val): [XML_CONFIG](../sig/XML_CONFIG.md#val-reportdtdof)

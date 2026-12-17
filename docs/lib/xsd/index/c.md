@@ -2,6 +2,7 @@
 
 [Overview](../README.md) &middot; **c** [d](d.md) [e](e.md) [h](h.md) [i](i.md) [l](l.md) [n](n.md) [o](o.md) [r](r.md) [s](s.md) [v](v.md) [w](w.md)
 
+- `checkParams` (val): [XSD_DATATYPES](../sig/XSD_DATATYPES.md#val-checkparams)
 - `compileDocument` (val): [XSD](../sig/XSD.md#val-compiledocument)
 - `compileDocuments` (val): [XSD](../sig/XSD.md#val-compiledocuments)
 - `config` (type): [XSD](../sig/XSD.md#type-config)

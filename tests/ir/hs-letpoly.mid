@@ -8,7 +8,12 @@
        print (fst (pairUp 3)); putStrLn (fst (pairUp "s"))
        print (length (1 : e)); print (length ("a" : e))
        print (length (1 : empty)); print (length ("a" : empty))
-       print count  *)
+       print count
+   A polymorphic thunk is made by gdelay, this model's thunk_make, under a
+   scheme the value restriction (D9 B of the mid-proposals roadmap) holds to
+   a value or a form it sanctions: so gdelay is called in a function of unit
+   over the scheme's variables, defined just before the Let that calls it at
+   them (its M1's encoding, as rhc's polymorphic results), once. *)
 (datatype pair ('a 'b) (0 "Pair" : 'a susp * 'b susp))
 (val gcount : int ref (return (prim ref_new 0 : int -> int ref)))
 (funs
@@ -18,7 +23,11 @@
     (let (veS : unit) (prim ref_set gcount veN1 : (int ref * int) -> unit)
     (return (con0 0 : 'a hlist)))))))
 (val gempty : ['a] 'a hlist susp
-  (return (app gdelay['a hlist] gemptyC['a])))
+  (fun
+    (fn vemD ['b] ((vemU : unit)) : 'b hlist susp
+      (return (app gdelay['b hlist] gemptyC['b])))
+    (let (vemV : ['c] 'c hlist susp) (app vemD['c] ())
+    (return vemV['a]))))
 (funs
   (fn glength ['a] ((vlX : 'a hlist susp)) : int
     (let (vlV : 'a hlist) (app gforce['a hlist] vlX)
@@ -55,7 +64,10 @@
     (fun
       (fn veCode ['d] ((veCU : unit)) : 'd hlist
         (return (con0 0 : 'd hlist)))
-      (let (ve : ['e] 'e hlist susp) (app gdelay['e hlist] veCode['e])
+    (fun
+      (fn veD ['f] ((veDU : unit)) : 'f hlist susp
+        (return (app gdelay['f hlist] veCode['f])))
+      (let (ve : ['e] 'e hlist susp) (app veD['e] ())
       (let (vl1 : int hlist susp) (app gconsS[int] vthree ve[int])
       (let (vn1 : int) (app glength[int] vl1)
       (let (vu3 : unit) (app gputInt vn1)
@@ -69,4 +81,4 @@
       (let (vn4 : int) (app glength[string] vl4)
       (let (vu6 : unit) (app gputInt vn4)
       (let (vc : int) (prim ref_get gcount : int ref -> int)
-      (return (app gputInt vc)))))))))))))))))))))))))))))))
+      (return (app gputInt vc))))))))))))))))))))))))))))))))

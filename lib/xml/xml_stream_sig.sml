@@ -136,6 +136,10 @@ sig
      with `#encoding opts` and writing bytes to `outs`. *)
   val writerToBinStream : write_options -> BinIO.outstream -> writer
 
+  (* `writerToByteSink opts emitBytes` creates a streaming writer encoding
+     output with `#encoding opts` and passing byte slices to `emitBytes`. *)
+  val writerToByteSink : write_options -> (Word8VectorSlice.slice -> unit) -> writer
+
   (* `writeEvent (w, ev)` emits `ev` to `w`, validating well-formedness and
      escaping character data and attribute values losslessly.
 

@@ -1,0 +1,6 @@
+(1,'c')
+True[1,2]
+('q',False)
+(Just 1,Just 'z')
+('n',7)
+('q',7,"box")
