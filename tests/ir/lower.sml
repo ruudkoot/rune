@@ -6,7 +6,8 @@
    position, so it is a loop: its entry jumps to its head (b1), whose
    parameter is the argument, and its call of itself jumps back there; a match on a constructor one iftag; the handle a
    push, its region, and the handler's block, whose parameter is the
-   exception; the value of the if the parameter of the block after it. *)
+   exception; the value of the if the parameter of the block after it, of
+   its type's representation (a closure's, ptr; mid-proposals M3). *)
 fun adder y = fn x => x + y
 fun count (n, acc) = if n = 0 then acc else count (n - 1, acc + 1)
 fun first [] = 0

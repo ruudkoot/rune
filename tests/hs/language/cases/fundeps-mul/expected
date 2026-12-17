@@ -1,0 +1,2 @@
+Main.hs:14:1: error: an instance that breaks the Coverage Condition of the functional dependency at `a [b] -> [c]` of `Mul` where its determined argument `[c]` is not a variable is not supported by rhc: the Terminating Weak Coverage Condition (Sulzmann et al. 2007, Def. 14), without which improvement may not end (D35)
+status 1

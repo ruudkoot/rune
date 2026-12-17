@@ -1,12 +1,12 @@
 # signature HS_KINDS
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_KINDS**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_KINDS**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 10 of 10 entries documented |
+| Documentation | 12 of 12 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/kinds\_sig.sml](../../../../../lib/language/haskell/kinds_sig.sml) |
 
@@ -39,11 +39,13 @@ sig
   type <a href="#type-env">env</a> = tycon HsStringMap.map
   val <a href="#val-find">find</a> : env * string -&gt; tycon option
   val <a href="#val-keyof">keyOf</a> : HsAst.name -&gt; string
-  val <a href="#val-infer">infer</a> : {<a href="#fld-infer.env">env</a> : env, <a href="#fld-infer.classkind">classKind</a> : string -&gt; HsTypes.kind option, <a href="#fld-infer.decls">decls</a> : (string * HsAst.decl) list}
-              -&gt; {env : env, classKinds : (string * HsTypes.kind) list, errors : (HsSource.span * string) list}
-  val <a href="#val-checktype">checkType</a> : {<a href="#fld-checktype.env">env</a> : env, <a href="#fld-checktype.classkind">classKind</a> : string -&gt; HsTypes.kind option, <a href="#fld-checktype.vars">vars</a> : HsTypes.kind HsStringMap.map ref}
+  val <a href="#val-typeasclass">typeAsClass</a> : HsAst.name * tycon * string -&gt; string
+  val <a href="#val-infer">infer</a> : {<a href="#fld-infer.env">env</a> : env, <a href="#fld-infer.classkind">classKind</a> : string -&gt; HsTypes.kind list option, <a href="#fld-infer.decls">decls</a> : (string * HsAst.decl) list}
+              -&gt; {env : env, classKinds : (string * HsTypes.kind list) list, errors : (HsSource.span * string) list}
+  val <a href="#val-setlanguages">setLanguages</a> : (string -&gt; HsLanguage.t option) -&gt; unit
+  val <a href="#val-checktype">checkType</a> : {<a href="#fld-checktype.env">env</a> : env, <a href="#fld-checktype.classkind">classKind</a> : string -&gt; HsTypes.kind list option, <a href="#fld-checktype.vars">vars</a> : HsTypes.kind HsStringMap.map ref}
                   -&gt; HsAst.ty * HsTypes.kind -&gt; unit
-  val <a href="#val-checkcontext">checkContext</a> : {<a href="#fld-checkcontext.env">env</a> : env, <a href="#fld-checkcontext.classkind">classKind</a> : string -&gt; HsTypes.kind option, <a href="#fld-checkcontext.vars">vars</a> : HsTypes.kind HsStringMap.map ref}
+  val <a href="#val-checkcontext">checkContext</a> : {<a href="#fld-checkcontext.env">env</a> : env, <a href="#fld-checkcontext.classkind">classKind</a> : string -&gt; HsTypes.kind list option, <a href="#fld-checkcontext.vars">vars</a> : HsTypes.kind HsStringMap.map ref}
                      -&gt; HsAst.ty option -&gt; unit
   val <a href="#val-convert">convert</a> : env * (string -&gt; HsTypes.ty) -&gt; HsAst.ty -&gt; HsTypes.ty
   val <a href="#val-contextpreds">contextPreds</a> : env * (string -&gt; HsTypes.ty) -&gt; HsAst.ty option -&gt; HsTypes.pred list
@@ -100,30 +102,62 @@ val keyOf : HsAst.name -> string
 `keyOf n` is the key of the type constructor or class the name `n`
 of the renamed tree stands for.
 
+### <a name="val-typeasclass"></a>`typeAsClass`
+
+```sml
+val typeAsClass : HsAst.name * tycon * string -> string
+```
+
+`typeAsClass (n, tc, section)` is the message that refuses `n`, the
+type constructor `tc`'s name, where a class is wanted.
+
+It cites `section`, the section of the Report that wants a class. A
+class's name where a type is wanted, [`checkType`](#val-checktype) and [`checkContext`](#val-checkcontext)
+refuse.
+
 ### <a name="val-infer"></a>`infer`
 
 ```sml
-val infer : {env : env, classKind : string -> HsTypes.kind option, decls : (string * HsAst.decl) list}
-            -> {env : env, classKinds : (string * HsTypes.kind) list, errors : (HsSource.span * string) list}
+val infer : {env : env, classKind : string -> HsTypes.kind list option, decls : (string * HsAst.decl) list}
+            -> {env : env, classKinds : (string * HsTypes.kind list) list, errors : (HsSource.span * string) list}
 ```
 
 `infer {env, classKind, decls}` infers the kinds of `decls`, the
 type-level declarations of a unit, each with its module's identity.
 
+A type's standalone kind signature (StandaloneKindSignatures) gives
+its parameters' kinds, and a synonym's the kind of its right-hand
+side; a class's is refused.
+
 It gives the environment with their type constructors, the kinds of
-the unit's classes' variables, by the class's key, and the errors.
-`classKind` gives the kind of a class of an earlier unit.
+the unit's classes' parameters, by the class's key, and the errors.
+`classKind` gives the kinds of a class of an earlier unit.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-infer.env"></a>`env` | `env` |  |
-| <a name="fld-infer.classkind"></a>`classKind` | `string -> HsTypes.kind option` |  |
+| <a name="fld-infer.classkind"></a>`classKind` | `string -> HsTypes.kind list option` |  |
 | <a name="fld-infer.decls"></a>`decls` | `(string * HsAst.decl) list` |  |
+
+### <a name="val-setlanguages"></a>`setLanguages`
+
+```sml
+val setLanguages : (string -> HsLanguage.t option) -> unit
+```
+
+`setLanguages f` makes `f file` the language of the module of
+`file`, which the checker sets before [`infer`](#val-infer).
+
+Under LiberalTypeSynonyms a synonym of such a module's types is
+checked to be applied to all its parameters after the synonyms are
+expanded, so a synonym given fewer may be the argument of another
+that applies it to all; without it, the refusal hints at it. Until it
+is set, no module has it.
 
 ### <a name="val-checktype"></a>`checkType`
 
 ```sml
-val checkType : {env : env, classKind : string -> HsTypes.kind option, vars : HsTypes.kind HsStringMap.map ref}
+val checkType : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind HsStringMap.map ref}
                 -> HsAst.ty * HsTypes.kind -> unit
 ```
 
@@ -137,13 +171,13 @@ Its variables' kinds are in `vars`, which it extends.
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-checktype.env"></a>`env` | `env` |  |
-| <a name="fld-checktype.classkind"></a>`classKind` | `string -> HsTypes.kind option` |  |
+| <a name="fld-checktype.classkind"></a>`classKind` | `string -> HsTypes.kind list option` |  |
 | <a name="fld-checktype.vars"></a>`vars` | `HsTypes.kind HsStringMap.map ref` |  |
 
 ### <a name="val-checkcontext"></a>`checkContext`
 
 ```sml
-val checkContext : {env : env, classKind : string -> HsTypes.kind option, vars : HsTypes.kind HsStringMap.map ref}
+val checkContext : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind HsStringMap.map ref}
                    -> HsAst.ty option -> unit
 ```
 
@@ -153,7 +187,7 @@ assertion of the context `ctx`.
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-checkcontext.env"></a>`env` | `env` |  |
-| <a name="fld-checkcontext.classkind"></a>`classKind` | `string -> HsTypes.kind option` |  |
+| <a name="fld-checkcontext.classkind"></a>`classKind` | `string -> HsTypes.kind list option` |  |
 | <a name="fld-checkcontext.vars"></a>`vars` | `HsTypes.kind HsStringMap.map ref` |  |
 
 ### <a name="val-convert"></a>`convert`
@@ -168,7 +202,7 @@ variables by `var`.
 Its synonyms are expanded.
 
 **Raises** [`HsSource.Error`](../sig/HS_SOURCE.md#exn-error) for a synonym not applied to all its
-parameters.
+parameters, under LiberalTypeSynonyms after the expansion.
 
 ### <a name="val-contextpreds"></a>`contextPreds`
 

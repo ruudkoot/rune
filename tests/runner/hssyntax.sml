@@ -35,9 +35,10 @@ struct
       old = "| A.PLazy p => A.P (sp, A.PLazy (toPat false p))", new = "| A.PLazy p => toPat false p",
       count = 1, catches = "tok"},
      {name = "parser drops deriving", file = "parser.sml",
-      old = "val d = deriving ()", new = "val d = (ignore (deriving ()); NONE)", count = 2, catches = "tok"},
+      old = "val d = deriving ()", new = "val d = (ignore (deriving ()); [])", count = 2, catches = "tok"},
      {name = "lexer drops a block comment", file = "lexer.sml",
-      old = "loop 1; trivium (kind, a)", new = "loop 1; if kind = T.BlockComment then () else trivium (kind, a)",
+      old = "loop 1; trivium (if kind = T.Pragma then overlap () else kind, a)",
+      new = "loop 1; if kind = T.BlockComment then () else trivium (if kind = T.Pragma then overlap () else kind, a)",
       count = 1, catches = "exact"}]
 
   fun occurrences (text, s) =
@@ -96,7 +97,7 @@ struct
         let
           val () = write (lib ^ "/" ^ file, replaceAll (text, old, new))
           val () = write (out ^ "/driver.build",
-                          "libraries unicode end\nuse lib/syntax.build\nfiles " ^ fromRoot (dir ^ "/generate.sml") ^ " " ^
+                          "libraries unicode language/c language/cpp end\nuse lib/syntax.build\nfiles " ^ fromRoot (dir ^ "/generate.sml") ^ " " ^
                           fromRoot (dir ^ "/driver.sml") ^ " end\n")
           val built = exec {cmd = [fromRoot "bin/rune", "-O2", "--build", out ^ "/driver.build", "-o", out ^ "/driver.rbc"],
                             dir = NONE, stdin = "", stdout = out ^ "/build.out", stderr = out ^ "/build.err", timeout = 600}

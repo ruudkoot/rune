@@ -106,10 +106,20 @@ struct
      has no value of it but through the primitives. *)
   val suspTycon = mk ("susp", 17, 1, false)
 
+  (* Mid's erased type (docs/ir.md, The erased type; D12 of the
+     mid-proposals roadmap): what a value is cast to where its type is not
+     known, a record's slot of a functor compiled once or of a dynamic
+     module, and an existential's hidden field of rhc's. No datatype and no
+     value of its own, so that Lower gives it no representation (RAny); made
+     and taken apart only by a cast, and equal to itself alone, never a
+     wildcard. No program of SML names it. Stamps 18 and 19 are Mid's arrows
+     as type names (Ty.arrowStamp). *)
+  val anyTycon = mk ("any", 20, 0, false)
+
   val builtinTycons =
     [intTycon, wordTycon, realTycon, charTycon, stringTycon, boolTycon, listTycon, refTycon,
      exnTycon, arrayTycon, vectorTycon, int64Tycon, word64Tycon, bytearrayTycon, realarrayTycon,
-     intinfTycon, suspTycon]
+     intinfTycon, suspTycon, anyTycon]
 
   val intTy = TCon (intTycon, [])
   val wordTy = TCon (wordTycon, [])
@@ -121,6 +131,7 @@ struct
   val boolTy = TCon (boolTycon, [])
   val exnTy = TCon (exnTycon, [])
   val unitTy = TRecord []
+  val anyTy = TCon (anyTycon, [])
   fun listTy t = TCon (listTycon, [t])
   fun refTy t = TCon (refTycon, [t])
   fun arrayTy t = TCon (arrayTycon, [t])

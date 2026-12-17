@@ -1,0 +1,1 @@
+the kind signature of `Box`, * -> *, gives a parameter another kind than the one its declaration writes

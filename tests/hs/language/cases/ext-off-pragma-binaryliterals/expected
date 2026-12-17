@@ -1,0 +1,2 @@
+Main.hs:7:16: error: the variable `b101` is not in scope
+status 1

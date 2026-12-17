@@ -1,6 +1,6 @@
 # signature HS_PRINT
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_PRINT**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_PRINT**
 
 |  |  |
 | --- | --- |

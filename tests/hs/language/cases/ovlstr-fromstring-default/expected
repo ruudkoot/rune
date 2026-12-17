@@ -1,0 +1,2 @@
+Main.hs:7:15: error: the type of `print` and `fromString` here is ambiguous: the type variable of `(IsString a, Show a)`, of the classes `IsString` and `Show`, is ambiguous (in `main`), and no default resolves it (4.3.4: a numeric class among its classes, all of them standard, and a type of the default list an instance of each)
+status 1

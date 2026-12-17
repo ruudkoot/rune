@@ -205,7 +205,7 @@ FFI_INPUTS := $(if $(and $(filter 1,$(FFI_ENABLED)),$(FFI_PREFIX)),$(wildcard $(
 build/librune/foreign.o bin/runevm bin/runevm-stack bin/runevm-asan bin/runevm-stack-asan: $(FFI_INPUTS)
 RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c
 VM_SRCS := runtime/main.c runtime/stack/interp.c $(RT_SRCS) runtime/sys/sys_$(SYS).c
-VM_HDRS := runtime/callback.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/sys/sys.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
+VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/sys/sys.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
 # The headers of what compiles no more than a part of the runtime: VM_HDRS
 # but the version, which scripts/gen-version.sh writes at every commit and
 # only runtime/main.c and runtime/prims.c include, so that a new commit
@@ -349,7 +349,7 @@ RUNE_HEAP ?= 67108864
 # bin/rune-repl (docs/repl.md), with ARGS
 RUNE_I = [ "$$1" = -i ] && shift && exec "$$d/rune-repl" "$$@"\n
 
-.PHONY: check-docs-generated test-mutants test-compiler-mutants guard guard-vms guard-weekly test-cache-mutants test-rhc-mutants test-cache-random isa check-isa codecs check-codecs test-ir check-levels check-units test-incremental test-layers test-deps test-dynamic test-build test-install test-dist check-reproducible test-serve basis-cache repl test-repl test-terminal test-diagnostics test-repl-protocol kernel test-kernel dap test-dap test-register test-register-jit test-register-asan vm-census test-census test-gc heapsim check-heapsim check-gcsim check-layouts gcbench check-gcbench templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check check-tools quick check-units-steps test-steps test-heap-steps test-native-steps test-register-jit-steps clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall dist test-int64 test-laws-hosts
+.PHONY: check-docs-generated test-mutants test-compiler-mutants guard guard-vms guard-weekly test-cache-mutants test-rhc-mutants test-cache-random isa check-isa codecs check-codecs test-ir check-levels check-units test-incremental test-layers test-deps test-dynamic test-build test-install test-dist check-reproducible test-serve basis-cache repl test-repl test-terminal test-diagnostics test-repl-protocol kernel test-kernel dap test-dap test-register test-register-jit test-register-asan vm-census test-census test-gc heapsim check-heapsim check-gcsim check-layouts gcbench check-gcbench templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check check-tools quick check-units-steps test-steps test-heap-steps test-native-steps test-register-jit-steps clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall dist test-int64 test-laws-hosts check-hs98 hs-manifest
 
 all: vm boot runedoc runeopt runeffi basis-cache
 
@@ -916,13 +916,27 @@ bin/rhc.rbc: $(RUNE) rhc.build $(SOURCES_RHC) src/main/rhc-main.sml
 # and after each make holds the configurations of the rhc that made it
 # alone (--prune-store drops the others, file by file as the store's trim
 # drops what it drops).
+# One snapshot holds every language's library (the haskell2010 roadmap's
+# D1 and M6): a Main for each, of its language, imports the modules its
+# library's descriptor lists (src/rhc/library.sml, `rhc --language=L
+# --library-modules`; that roadmap's M4), and the library is in a unit's
+# configuration, so that each language's units are configurations of
+# their own, both kept, and bin/rhc names the one snapshot whatever
+# --language says. Each line of rhc here names its language, or is of
+# none (--prune-store), so that neither RHC_LANGUAGE nor rhc's default
+# reaches the snapshot (the haskell2010 roadmap's D3 and M28).
 RHC_SHARE := $(shell find share/rhc \( -name '.*' -o -name MLB -o -name __pycache__ -o -name node_modules \) -prune -o -type f -print 2>/dev/null)
-RHC_LIBRARY_MODULES := Array Char Complex CPUTime Directory IO Ix List Locale Maybe Monad Numeric Random Ratio System Time
+RHC_LANGUAGES := haskell98 haskell2010
 bin/rhc.layer: bin/rhc.rbc bin/runevm $(RHC_SHARE)
-	mkdir -p build/rhc-layer
-	{ for m in $(RHC_LIBRARY_MODULES); do echo "import $$m"; done; printf 'main :: IO ()\nmain = return ()\n'; } > build/rhc-layer/Main.hs
-	RUNE_LINT=2 bin/runevm bin/rhc.rbc --share "$(CURDIR)/bin/../share/rhc" --store $@ --match=report build/rhc-layer/Main.hs -o build/rhc-layer/main.rbc < /dev/null
-	RUNE_LINT=2 bin/runevm bin/rhc.rbc --share "$(CURDIR)/bin/../share/rhc" --store $@ --match=sestoft build/rhc-layer/Main.hs -o build/rhc-layer/main.rbc < /dev/null
+	for l in $(RHC_LANGUAGES); do \
+	  mkdir -p build/rhc-layer/$$l && \
+	  ms=$$(bin/runevm bin/rhc.rbc --language=$$l --library-modules) && \
+	  { for m in $$ms; do echo "import $$m"; done; printf 'main :: IO ()\nmain = return ()\n'; } > build/rhc-layer/$$l/Main.hs || exit 1; \
+	  for o in report sestoft; do \
+	    RUNE_LINT=2 bin/runevm bin/rhc.rbc --share "$(CURDIR)/bin/../share/rhc" --language=$$l --store $@ --match=$$o \
+	      build/rhc-layer/$$l/Main.hs -o build/rhc-layer/$$l/main.rbc < /dev/null || exit 1; \
+	  done; \
+	done
 	bin/runevm bin/rhc.rbc --prune-store $@
 	touch $@
 bin/rhc: bin/rhc.rbc bin/rhc.layer bin/runevm Makefile
@@ -1907,7 +1921,7 @@ check-docs: check-docs-generated bin/rune-test bin/rune-doc-check
 
 check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNE_STACK) --basis-check
-	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml lib/rdf/http/*.sml lib/rdf/sqlite/*.sml lib/midi/net/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
+	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/cpp/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml lib/rdf/http/*.sml lib/rdf/sqlite/*.sml lib/midi/net/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
 	$(RUNEDOC) $(DOCS_BASIS) --check
 	$(RUNEDOC) $(DOCS_RANDOM) --check
 	$(RUNEDOC) $(DOCS_RATIONAL) --check
@@ -1919,6 +1933,7 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_UNIT) --check
 	$(RUNEDOC) $(DOCS_RUNNER) --check
 	$(RUNEDOC) $(DOCS_C) --check
+	$(RUNEDOC) $(DOCS_CPP) --check
 	$(RUNEDOC) $(DOCS_HASKELL) --check
 	$(RUNEDOC) $(DOCS_PROLOG) --check
 	$(RUNEDOC) $(DOCS_SCHEME) --check
@@ -2011,8 +2026,13 @@ DOCS_FFI_MODEL := --lib lib --library ffi/model --out docs/lib/ffi/model --basis
                   --conventions ../../conventions.md
 DOCS_C := --lib lib --library language/c --out docs/lib/language/c --basis-docs ../../basis \
           --library-docs collections ../../collections --conventions ../../conventions.md
+# traditional C preprocessing of another language's text (the haskell2010
+# roadmap's M20)
+DOCS_CPP := --lib lib --library language/cpp --out docs/lib/language/cpp --basis-docs ../../basis \
+            --library-docs language/c ../c --conventions ../../conventions.md
 # rhc's front end and Core (docs/plans/language/haskell98.md, M8)
 DOCS_HASKELL := --lib lib --library language/haskell --out docs/lib/language/haskell --basis-docs ../../basis \
+                --library-docs language/cpp ../cpp \
                 --conventions ../../conventions.md
 # rprolog's solver libraries and front end (docs/plans/language/prolog.md)
 DOCS_RATIONAL := --lib lib --library rational --out docs/lib/rational --basis-docs ../basis \
@@ -2221,6 +2241,7 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page fd \
 	--library-page simplex \
 	--library-page language/c \
+	--library-page language/cpp \
 	--library-page language/haskell \
 	--library-page language/prolog \
 	--library-page language/scheme \
@@ -2246,6 +2267,7 @@ docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_UNIT)
 	$(RUNEDOC) $(DOCS_RUNNER)
 	$(RUNEDOC) $(DOCS_C)
+	$(RUNEDOC) $(DOCS_CPP)
 	$(RUNEDOC) $(DOCS_HASKELL)
 	$(RUNEDOC) $(DOCS_PROLOG)
 	$(RUNEDOC) $(DOCS_SCHEME)
@@ -2681,7 +2703,8 @@ RUNNER_SRCS := tests/runner/canary.sml tests/runner/langchecks.sml tests/runner/
                tests/runner/hsconformance.sml tests/runner/hslang.sml tests/runner/hsroundtrip.sml \
                tests/runner/hssyntax.sml tests/runner/hsnames.sml tests/runner/hslibrary.sml tests/runner/hsmutantlist.sml tests/runner/hsmutants.sml \
                tests/runner/hsmeta.sml tests/runner/hsgen.sml tests/runner/hsreduce.sml tests/runner/hsinterp.sml tests/runner/hsdesugar.sml tests/runner/hssimplify.sml tests/runner/hsperf.sml tests/runner/hslint.sml tests/runner/hssource.sml tests/runner/hscorpus.sml \
-               tests/runner/hsoracles.sml tests/runner/hsrhccorpus.sml tests/runner/hslazyports.sml tests/runner/hscorpusrun.sml tests/runner/hssimplifyfigures.sml tests/runner/hssnapshot.sml tests/runner/hsiface.sml tests/runner/hschecks.sml tests/runner/hsunits.sml \
+               tests/runner/hsoracles.sml tests/runner/hsfilter.sml tests/runner/hsoracles2010.sml tests/runner/hsrhccorpus.sml tests/runner/hslazyports.sml tests/runner/hscorpusrun.sml tests/runner/hsrhccorpus2010.sml tests/runner/hssimplifyfigures.sml tests/runner/hssnapshot.sml tests/runner/hsiface.sml tests/runner/hschecks.sml tests/runner/hsunits.sml tests/runner/hsstanding.sml \
+               tests/runner/hslanguage.sml tests/runner/hsguards.sml tests/runner/hsffi.sml \
                tests/runner/plchecks.sml tests/runner/scmchecks.sml \
                tests/runner/scale.sml tests/runner/gate.sml tests/runner/main.sml
 bin/rune-test.rbc: $(RUNE) $(RUNNER_SRCS) FORCE \
@@ -2691,8 +2714,18 @@ bin/rune-test.rbc: $(RUNE) $(RUNNER_SRCS) FORCE \
 # no store (RHC_STORE empty, the haskell98 roadmap's D58), so that none
 # writes a .rhc beside a test's program; a job that tests the store names
 # one of its own (--store) or unsets RHC_STORE in a directory of its own.
+# They run bin/rhc under Haskell 98 unless they name a language
+# (RHC_PIN, the haskell2010 roadmap's D3): a 2010 job passes
+# --language=haskell2010, so that the default's flip (G3) moves no job.
+# The wrappers of the runner's other entries set it too, since each execs
+# bin/rune-test.rbc with its caller's environment: bin/rune-scenarios
+# (scenarios/dist/rhc compiles Haskell 98 with the installed rhc),
+# bin/rune-windows and bin/rune-terminal (which run that scenario),
+# bin/rune-matrix, bin/rune-suite, bin/rune-bench-check, bin/rune-laws-hosts
+# and bin/rune-doc-check (its mutants); hs/language/environment holds them to it.
+RHC_PIN := RHC_LANGUAGE=haskell98\nexport RHC_LANGUAGE\n
 bin/rune-test: bin/rune-test.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\n: "$${RUNE_LINT=2}"\nexport RUNE_LINT\nRHC_STORE=\nexport RHC_STORE\nRPROLOG_STORE=\nexport RPROLOG_STORE\nRSCHEME_STORE=\nexport RSCHEME_STORE\nexec "$$d/runevm" "$$d/rune-test.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\n: "$${RUNE_LINT=2}"\nexport RUNE_LINT\nRHC_STORE=\nexport RHC_STORE\nRPROLOG_STORE=\nexport RPROLOG_STORE\nRSCHEME_STORE=\nexport RSCHEME_STORE\n$(RHC_PIN)exec "$$d/runevm" "$$d/rune-test.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 # The syntax of Haskell 98 in lib/language/haskell (the haskell98 roadmap's
@@ -2737,7 +2770,7 @@ HOST_LAWS_SRCS := tests/runner/sh.sml tests/runner/hosts.sml tests/runner/hostsu
 bin/rune-laws-hosts.rbc: $(RUNE) $(HOST_LAWS_SRCS) tests/runner/hostlaws-main.sml FORCE
 	$(RUNE) --library test/runner --library test/unit $(HOST_LAWS_SRCS) tests/runner/hostlaws-main.sml -o $@
 bin/rune-laws-hosts: bin/rune-laws-hosts.rbc bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-laws-hosts.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\n$(RHC_PIN)exec "$$d/runevm" "$$d/rune-laws-hosts.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 DOC_CHECK_SRCS := $(HOST_LAWS_SRCS) tests/runner/bytecode.sml tests/runner/docchecks.sml \
@@ -2745,7 +2778,7 @@ DOC_CHECK_SRCS := $(HOST_LAWS_SRCS) tests/runner/bytecode.sml tests/runner/docch
 bin/rune-doc-check.rbc: $(RUNE) $(DOC_CHECK_SRCS) FORCE
 	$(RUNE) --library test/runner --library test/unit $(DOC_CHECK_SRCS) -o $@
 bin/rune-doc-check: bin/rune-doc-check.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-doc-check.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\n$(RHC_PIN)exec "$$d/runevm" "$$d/rune-doc-check.rbc" "$$@"\n' > $@
 	chmod +x $@
 test-mutants: $(RUNEDOC) vm FORCE bin/rune-test bin/rune-doc-check
 	bin/rune-doc-check mutants $(if $(filter command line environment,$(origin JOBS)),-j $(JOBS))
@@ -2824,6 +2857,22 @@ guard-weekly: guard-vms bin/rune-test
 test-rhc-mutants: $(RUNE) vm bin/rune-test bin/rhc
 	$(RUNE_TEST) --tier test-rhc-mutants
 
+# 98 mode held (the haskell2010 roadmap's M3; tests/runner/hsstanding.sml;
+# docs/testing.md, 98 mode held): this tree's rhc, or NEW's, against OLD's, each a
+# tree or a commit, on tests/hs/lang, errors and accept, their views, D56's run set,
+# the snapshot and the vendored files with pragmas; EXPECT names the moves the
+# decided exceptions make. Not part of make check.
+check-hs98: $(RUNE) vm bin/rune-test bin/rhc
+	@test -n "$(OLD)" || { echo "usage: make check-hs98 OLD=TREE-OR-COMMIT [NEW=TREE-OR-COMMIT] [EXPECT=FILE]" >&2; exit 2; }
+	RUNE_HS_OLD='$(OLD)' $(if $(NEW),RUNE_HS_NEW='$(NEW)') $(if $(EXPECT),RUNE_HS_EXPECT='$(EXPECT)') $(RUNE_TEST) --tier check-hs98
+
+# 98 mode's manifest (tests/hs/manifest.tsv; docs/testing.md, 98 mode held): what this
+# tree's rhc says of each item, its hashes, written again for a commit that moves one by a
+# decision: the nightly shards, whose failures say what moved, then the join of their lines.
+hs-manifest: bin/rune-test bin/rhc
+	-RUNE_HS_STANDING_OUT=$(CURDIR)/tests/out/hs-manifest $(RUNE_TEST) 'hs-standing/manifest/*-of-*'
+	RUNE_HS_STANDING_OUT=$(CURDIR)/tests/out/hs-manifest bin/rune-test hs-standing manifest-write
+
 # Those of the cache alone (tests/runner/cachemutantlist.sml; docs/testing.md, The
 # checks of the cache), each against the checks that must see it: minutes
 test-cache-mutants: $(RUNE) vm basis-cache bin/rune-test bin/rune-incremental bin/rune-repl
@@ -2837,7 +2886,7 @@ bin/rune-matrix.rbc: $(RUNE) $(MATRIX_DEPS) FORCE
 # bin/rune-measure's wrapper depends on this one: the .rbc after |, as
 # bin/rune-generate's wrapper takes its own (below).
 bin/rune-matrix: $(RUNE) $(MATRIX_DEPS) bin/runevm Makefile bin/rune-generate bin/rune-inventory | bin/rune-matrix.rbc
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-matrix.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\n$(RHC_PIN)exec "$$d/runevm" "$$d/rune-matrix.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 # Everything the tests of the tag check need: an alias, for one release, of what
@@ -3095,7 +3144,7 @@ SCENARIO_SRCS := tests/runner/sh.sml tests/runner/hosts.sml tests/runner/childre
 bin/rune-scenarios.rbc: $(RUNE) $(SCENARIO_SRCS) FORCE
 	$(RUNE) --library test/runner --library json --library test/unit $(SCENARIO_SRCS) -o $@
 bin/rune-budget bin/rune-bench-check bin/rune-scenarios: bin/%: bin/%.rbc bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/$(notdir $@).rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\n$(RHC_PIN)exec "$$d/runevm" "$$d/$(notdir $@).rbc" "$$@"\n' > $@
 	chmod +x $@
 
 # Incremental edits, cache corruption and externally provisioned corpora.
@@ -3246,10 +3295,10 @@ bin/rune-windows.rbc: $(RUNE) $(WINDOWS_SRCS) FORCE
 bin/rune-suite.rbc: $(RUNE) tests/runner/sh.sml tests/runner/suite-main.sml FORCE
 	$(RUNE) --library test/runner tests/runner/sh.sml tests/runner/suite-main.sml -o $@
 bin/rune-windows: bin/rune-windows.rbc bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-windows.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\n$(RHC_PIN)exec "$$d/runevm" "$$d/rune-windows.rbc" "$$@"\n' > $@
 	chmod +x $@
 bin/rune-suite: bin/rune-suite.rbc bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-suite.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\n$(RHC_PIN)exec "$$d/runevm" "$$d/rune-suite.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 PROTOCOL_SRCS := tests/runner/sh.sml tests/runner/hosts.sml tests/runner/children.sml tests/runner/windowsdir.sml \
@@ -3270,7 +3319,7 @@ bin/rune-terminal.rbc: $(RUNE) $(TERMINAL_SRCS) FORCE
 	$(RUNE) --library terminal --library unicode --library 'test/runner (structure History as RunnerHistory, signature HISTORY as RUNNER_HISTORY)' \
 	  $(TERMINAL_SRCS) -o $@
 bin/rune-terminal: bin/rune-terminal.rbc bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-terminal.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\n$(RHC_PIN)exec "$$d/runevm" "$$d/rune-terminal.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 # Development measurements and captured-report readers (P2.14).
@@ -3311,7 +3360,7 @@ GENERATE_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/comm
                  tools/generate/xc2-nj.sml tools/generate/structures.sml tools/generate/inventory-base.sml \
                  tools/generate/inventory-discover.sml tools/generate/inventory-classify.sml \
                  tools/generate/inventory-credits.sml tools/generate/inventory-build.sml tools/generate/inventory.sml \
-                 tools/generate/main.sml
+                 tools/generate/hs2010.sml tools/generate/main.sml
 GENERATE_DEPS := $(GENERATE_SRCS) $(wildcard tools/generate/data/*)
 bin/rune-generate.rbc: $(RUNE) $(GENERATE_DEPS) FORCE
 	$(RUNE) --library test/runner --library json --library binary --library digest --library unicode $(GENERATE_SRCS) -o $@

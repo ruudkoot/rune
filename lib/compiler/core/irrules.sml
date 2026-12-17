@@ -16,12 +16,22 @@
      the elaborator's, or a copy's that the pass which made it registered
      at the copy's types, or one's a pass put where it was at other types);
    * a cast the compiler makes is of its origin's kind: functor_cast, a
-     record slot's, to or from unit; dynamic_cast, a dynamic module's slot,
-     to or from unit; open_cast, an open constructor's, to or from unit, a
-     tuple of units (Ty.flatArg) or a flat datatype (Ty.flat); the
-     program's own unsafe_cast is anything but a cast of a suspension to
-     what is none, which is a force forgotten (docs/ir.md, Suspensions;
-     the haskell98 roadmap's D4). *)
+     record slot's, to or from any (the erased type, Ty.any: D12 of the
+     mid-proposals roadmap); dynamic_cast, a dynamic module's slot, to or
+     from any; open_cast, an open constructor's, to or from unit, a tuple of
+     units (Ty.flatArg) or a flat datatype (Ty.flat); the program's own
+     unsafe_cast is anything but a cast of a suspension to what is none,
+     which is a force forgotten (docs/ir.md, Suspensions; the haskell98
+     roadmap's D4);
+   * a value of the erased type is made only by a cast and used only by
+     one (anyUse): a primitive that is no cast gives one only as what it
+     takes out of what holds it (a ref, an array, a vector, a suspension:
+     its description's result a variable that a parameter has inside a
+     type), and is given one only as what it puts in such a holder, or in
+     the suspension it updates (thunk_self_update) -- never one it compares
+     or makes of its own, nor where its description names a type;
+   * unreachable, the compiler's primitive of a branch that cannot happen,
+     takes no argument and gives any type. *)
 structure IrRules =
 struct
   fun pow2 n = IntInf.pow (IntInf.fromInt 2, n)
@@ -59,7 +69,8 @@ struct
 
   (* the compiler's own primitives, whose rules are their own *)
   val casts = ["functor_cast", "dynamic_cast", "open_cast"]
-  fun own (name : string) = List.exists (fn p => p = name) ("functor_marker" :: "open_boxed" :: "open_layout" :: casts)
+  fun own (name : string) =
+    List.exists (fn p => p = name) ("functor_marker" :: "open_boxed" :: "open_layout" :: "unreachable" :: casts)
 
   (* the built-in type a description's name is, by its stamp: NONE for one
      that stands for any type *)
@@ -121,6 +132,7 @@ struct
   (* a cast the compiler makes, by its primitive, from d to c: what is
      wrong *)
   fun isUnit t = Ty.equal (t, Ty.unit)
+  val isAny = Ty.isAny
   fun isFlat t =
     case Ty.view t of
       Ty.Con (s, _, []) => isSome (Ty.flatOf s)
@@ -135,12 +147,67 @@ struct
           fun need ok what = if ok then NONE else SOME ("a " ^ name ^ " from " ^ Ty.toString d ^ " to " ^ Ty.toString c ^ ", " ^ what)
         in
           case name of
-            "functor_cast" => need (isUnit d orelse isUnit c) "neither unit"
-          | "dynamic_cast" => need (isUnit d orelse isUnit c) "neither unit"
+            "functor_cast" => need (isAny d orelse isAny c) "neither any"
+          | "dynamic_cast" => need (isAny d orelse isAny c) "neither any"
           | "open_cast" => need (isFlat d orelse isFlat c) "neither unit nor flat"
           | _ => NONE
         end
     | _ => SOME ("a " ^ name ^ " of type " ^ Ty.toString t)
+
+  (* unreachable at type t: of no argument, so of unit, and of any result *)
+  fun unreachable (name : string, t : Ty.ty) : string option =
+    if name <> "unreachable" then NONE
+    else
+      case Ty.view t of
+        Ty.Arrow (d, _) => if isUnit d then NONE else SOME ("an unreachable of type " ^ Ty.toString t ^ ", given an argument")
+      | _ => SOME ("an unreachable of type " ^ Ty.toString t)
+
+  (* a primitive's use at type t, where it gives or is given a value of
+     the erased type: what is wrong (the header's rule). A cast and
+     unreachable may; another, as its description says *)
+  fun anyUse (name : string, t : Ty.ty) : string option =
+    if name = "unsafe_cast" orelse name = "unreachable" orelse List.exists (fn c => c = name) casts then NONE
+    else
+      case Ty.view t of
+        Ty.Arrow (d, c) =>
+          let
+            val (params, result) = case PrimTys.find name of SOME desc => desc | NONE => ([], PrimTys.Tuple [])
+            val args = case (params, Ty.view d) of
+                         ([_], _) => [d]
+                       | (_, Ty.Tuple ds) => ds
+                       | _ => [d]
+            fun occurs (i, u) =
+              case u of
+                PrimTys.Var j => i = j
+              | PrimTys.Con (_, us) => List.exists (fn u => occurs (i, u)) us
+              | PrimTys.Tuple us => List.exists (fn u => occurs (i, u)) us
+              | PrimTys.Arrow (a, b) => occurs (i, a) orelse occurs (i, b)
+            (* variable i of the description inside a type of u: what u holds *)
+            fun inside (i, u) = case u of PrimTys.Var _ => false | _ => occurs (i, u)
+            (* its result, a variable a parameter holds: taken out *)
+            val takesOut = case result of PrimTys.Var i => List.exists (fn p => inside (i, p)) params | _ => false
+            (* its kth parameter, a variable its result or another parameter
+               holds: put in *)
+            fun putsIn k =
+              name = "thunk_self_update"
+              orelse k < List.length params
+                     andalso (case List.nth (params, k) of
+                                PrimTys.Var i =>
+                                  inside (i, result)
+                                  orelse List.exists (fn (j, p) => j <> k andalso inside (i, p))
+                                                     (ListPair.zip (List.tabulate (List.length params, fn j => j), params))
+                              | _ => false)
+            fun given ([], _) = NONE
+              | given (a :: rest, k) =
+                  if isAny a andalso not (putsIn k)
+                  then SOME ("primitive " ^ name ^ " at " ^ Ty.toString t ^ " is given a value of type any, which only a cast is")
+                  else given (rest, k + 1)
+          in
+            if isAny c andalso not takesOut
+            then SOME ("primitive " ^ name ^ " at " ^ Ty.toString t ^ " makes a value of type any, which only a cast does")
+            else given (args, 0)
+          end
+      | _ => NONE
 
   (* the program's cast at type t, which gives no suspension what is none *)
   fun isSusp t = case Ty.view t of Ty.Con (s, _, _) => s = #stamp Types.suspTycon | _ => false
@@ -155,8 +222,9 @@ struct
       | _ => NONE
 
   (* a primitive's use at type t: what is wrong with it, by its description
-     (prim), for a cast the compiler makes by its origin's rule (cast), and
-     for the program's by leavesSusp.
+     (prim), for a cast the compiler makes by its origin's rule (cast), for
+     the program's by leavesSusp, for unreachable by its own rule, and for
+     every one by the erased type's (anyUse).
      What was found right once is not looked at again: a primitive is used
      at few types, again and again, and a type is one node (Ty is
      hash-consed), whose id keys the uses found right *)
@@ -167,7 +235,7 @@ struct
     in
       if List.exists (fn n => n = name) seen then NONE
       else
-        case (case prim (name, t) of NONE => (case cast (name, t) of NONE => leavesSusp (name, t) | wrong => wrong) | wrong => wrong) of
+        case List.foldl (fn (rule, NONE) => rule (name, t) | (_, wrong) => wrong) NONE [prim, cast, leavesSusp, unreachable, anyUse] of
           NONE => (IntTable.insert (checked, Ty.id t, name :: seen); NONE)
         | wrong => wrong
     end

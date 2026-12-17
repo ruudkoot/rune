@@ -2199,27 +2199,27 @@ struct
          ("jump-out", "that is not in tail position of its scope"), ("con", "has no constructor"),
          ("select", "of a tuple of"), ("const-type", "a constant 1 of type string"), ("const-kind", "a constant 0w"),
          ("const-range", range), ("mkexn", payload), ("prim-name", word),
-         ("functor-cast", "a functor_cast from string to int, neither unit"), ("open-cast", "neither unit nor flat"),
+         ("functor-cast", "a functor_cast from string to int, neither any"), ("open-cast", "neither unit nor flat"),
          ("inst", "a use at exn of what has type"),
          ("letrec", "binds what is no function"), ("global", "has no type")]
-      @ at ("translate", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither unit")]
+      @ at ("translate", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither any")]
       @ at ("mid", "faults")
           [("scope", notInScope), ("twice", "is bound twice"), ("jump", "arguments"),
            ("jump-out", "join point j999999937 is not in scope"), ("type", "where string is wanted"),
            poly, rebind, ("tyargs", "abstracts over"), ("select", "of a tuple of"),
            ("con", "has no constructor"), ("mkexn", payload), ("prim-name", word), ("const-kind", "a constant 0w"),
            ("const-range", range), ("do-drop", "is not defined"), ("do-unset", unset),
-           ("functor-cast", "neither unit"), ("open-cast", "neither unit nor flat")]
-      @ at ("mid", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither unit")]
+           ("functor-cast", "neither any"), ("open-cast", "neither unit nor flat")]
+      @ at ("mid", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither any")]
       @ at ("midcanon", "faults")
           [("scope", "renamed to"), ("twice", "is the new name of"), ("jump", "a list of another length"),
            ("type", "renamed two ways"), ("select", "a field changed"), ("con", "a tag changed"),
            ("mkexn", "an atom of another kind"), ("prim-name", "a primitive changed"), ("const-kind", "a constant changed"),
            ("do-unset", "a right-hand side of another kind"), ("functor-cast", "renamed two ways")]
       @ at ("expand", "faults")
-          [("scope", notInScope), ("mkexn-copy", payload), ("functor-cast", "neither unit"),
+          [("scope", notInScope), ("mkexn-copy", payload), ("functor-cast", "neither any"),
            ("open-cast", "neither unit nor flat"), poly, ("do-unset", unset)]
-      @ at ("expand", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither unit")]
+      @ at ("expand", "dynamic") [("dynamic-cast", "a dynamic_cast from string to int, neither any")]
       @ at ("shake", "faults") [("scope", notInScope), poly]
       @ at ("lift", "faults") [("scope", notInScope), ("mkexn-copy", payload), ("nary", "used as a value")]
       @ at ("workers", "faults") [("nary", "used as a value"), ("tyargs", "abstracts over")]
@@ -3072,6 +3072,7 @@ struct
     | "language/prolog" => ["collections", "binary", "unicode", "digest", "rational", "bdd", "simplex", "fd"]
     | "language/scheme" => ["collections", "binary", "unicode", "digest", "rational", "math", "random"]
     | "language/c" => ["collections"]
+    | "language/cpp" => ["collections", "language/c"]
     | "ffi/model" => ["collections", "json", "language/c"]
     | "ffi/marshal" => ["unicode", "binary"]
     | "zmtp" => ["binary"]
@@ -3145,7 +3146,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "opc", "ooxml", "odf", "mathml", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim"]
+  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "opc", "ooxml", "odf", "mathml", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which
@@ -3168,7 +3169,7 @@ struct
     if String.isPrefix "test/runner" lib then "runner"
     else if String.isPrefix "test/" lib then "test"
     else if String.isPrefix "ffi/" lib orelse lib = "language/c" then "ffi"
-    else if lib = "language/haskell" then "rhc"
+    else if lib = "language/haskell" orelse lib = "language/cpp" then "rhc"
     else if lib = "language/prolog" then "rprolog"
     else if lib = "language/scheme" then "rscheme"
     else lib

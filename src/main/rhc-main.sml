@@ -2,6 +2,7 @@
    after the sources of rhc.build. Rune alone builds it (D42). A status
    other than 0 and 1 is a program's own, from `exit`, given as it is. *)
 val () = Pass.instructions := (fn () => #instructions (Runtime.stats ()))
+val () = Pass.allocated := (fn () => #bytes (Runtime.stats ()))
 (* a file's stat, for the memos of a compile in units (UnitStore.stat), and
    what trim asks of a file of a store (UnitStore.lstat), as rune's are *)
 val () = UnitStore.stat := (fn p =>

@@ -1,0 +1,11 @@
+11 'a'
+3
+empty
+"b"
+'c' Just () untagged
+(7,True)
+[1,2]
+none
+long 10
+long 'q'
+nothing

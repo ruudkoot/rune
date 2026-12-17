@@ -1,0 +1,1 @@
+REFUSED tests/hs/hslint/givenoverlap.hs:15:1: an ambiguous type variable, constrained by E [t1], which no default resolves (def.ambig, def.cond, def.pick.none)

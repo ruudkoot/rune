@@ -175,6 +175,12 @@ differed across hosts. Each configuration completed 14 proofs.
 
 Across 38 paired workloads the geometric mean cycle ratio to MLton
 was 3.74, with a median of 3.33.
+
+The table predates the loops of the Mid roadmap's M5
+([ir.md](ir.md), `inline`): since then `mandelbrot` runs in 35% fewer
+instructions at tier 2 (`perf stat -e instructions:u`, 174.94G to
+113.74G), `simple` in 0.3% fewer and `nucleic` in 0.02% fewer; the
+others make the same code. Its cycles were not measured again.
 Across 36 paired workloads the geometric mean cycle ratio to Poly/ML
 was 1.51, with a median of 1.39.
 

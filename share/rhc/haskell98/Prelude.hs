@@ -532,8 +532,9 @@ data  Ordering  =  LT | EQ | GT
 -- far too large.
 
 
--- Int is rhc's primitive, Mid's int, on the checked primitives: an
--- arithmetic past its range is an error (D22), and its Enum is bounded (R40)
+-- Int is rhc's primitive, Mid's int, 63 bits: its arithmetic is modulo
+-- 2^63, as chapter 18 of the 2010 Report says of every Int (the haskell2010
+-- roadmap's D21), a division by 0 an error, and its Enum bounded (R40)
 data  Int
 
 instance  Eq       Int  where
@@ -551,32 +552,36 @@ instance  Ord      Int  where
       | otherwise    =  GT
 
 instance  Num      Int  where
-    (+)              =  int_add
-    (-)              =  int_sub
-    (*)              =  int_mul
-    negate           =  int_neg
-    abs x            =  if int_lt x 0 then int_neg x else x
+    (+)              =  int_add_wrap
+    (-)              =  int_sub_wrap
+    (*)              =  int_mul_wrap
+    negate           =  int_neg_wrap
+    abs              =  int_abs_wrap
     signum x
       | int_gt x 0   =  1
       | int_lt x 0   =  -1
       | otherwise    =  0
-    fromInteger      =  integer_to_int
+    fromInteger      =  integer_to_int_wrap
 
 instance  Real     Int  where
     toRational x     =  toRational (toInteger x)
 
 instance  Integral Int  where
-    quot             =  int_quot
+    quot             =  int_quot_wrap
     rem              =  int_rem
-    div              =  int_div
+    div              =  int_div_wrap
     mod              =  int_mod
-    quotRem x y      =  (int_quot x y, int_rem x y)
-    divMod x y       =  (int_div x y, int_mod x y)
+    quotRem x y      =  (int_quot_wrap x y, int_rem x y)
+    divMod x y       =  (int_div_wrap x y, int_mod x y)
     toInteger        =  integer_from_int
 
 instance  Enum     Int  where
-    succ x           =  x + 1
-    pred x           =  x - 1
+    succ x
+      | x == maxBound =  error "Prelude.Enum.Int.succ: bad argument"
+      | otherwise     =  x + 1
+    pred x
+      | x == minBound =  error "Prelude.Enum.Int.pred: bad argument"
+      | otherwise     =  x - 1
     toEnum x         =  x
     fromEnum x       =  x
     enumFrom x       =  enumFromTo x maxBound
@@ -636,7 +641,7 @@ instance  Enum     Integer  where
     succ x           =  x + 1
     pred x           =  x - 1
     toEnum           =  integer_from_int
-    fromEnum         =  integer_to_int
+    fromEnum         =  integer_to_int_wrap
     enumFrom x       =  x `seq` (x : enumFrom (x + 1))
     enumFromThen x y =  x `seq` y `seq` (x : enumFromThen y (y + y - x))
     enumFromTo x y   =  if x > y then [] else x : enumFromTo (x + 1) y

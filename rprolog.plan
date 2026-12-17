@@ -497,7 +497,7 @@ provenance
   input lib/language/prolog/lower/lower.build 982ac429849f7cce78bbce5f568476818a316012ca58738117359159342027a3
   input lib/collections/library.build a494abcab84a2405a3942c85cbbc99729b0159f846fce088b55b84982106d07c
   input lib/binary/library.build e87761eadd62af71d8bf84aff82dc59e5c6b97f1809b4eb04e4e9a11d0985989
-  input lib/unicode/library.build 448ee85ad415928c28983a3f6b0de9d5af757e544e325035ae98c4318ad819a6
+  input lib/unicode/library.build 597631d855c1a46841d0147573ce25ab7dd960b4d685c80b423723e767c04637
   input lib/digest/library.build c300dbbf072f946d1b2722ba011ff233b2f8b291bd03d17028ec3f53d941d8ed
   input lib/rational/library.build 678821a56e025375c702be22ee465802cd422c889365f6f57e61c13598b65b26
   input lib/bdd/library.build 47f18a06aac7bb899a54c7333388fd3882009367df3147b1dd8a2d5b080cf212

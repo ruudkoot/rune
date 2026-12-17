@@ -12,6 +12,13 @@
    `NonTermination`. The stack lives in the heap, so a deep recursion is a
    bound of the interpreter's and not the host's.
 
+   A foreign call (Haskell 2010's chapter 8, CorePrimFfi) is made through
+   rhc's door to the VM's own primitives (src/rhc/address.sml, D29), and
+   a callback C makes during it runs its Haskell function in a machine of
+   its own above the call's, sharing the heap, the steps and the bound of
+   the depth: what it raises the call raises once C has returned, as the
+   compiled program's trampoline does (D31).
+
    Area: Languages *)
 signature CORE_INTERP =
 sig

@@ -1,0 +1,3 @@
+rhc: -XGHC2024: the edition `GHC2024`, in -X, which rhc does not support (it needs rank-N types, kinds and type families: the haskell2010 roadmap's D5): a command line that asks for it is refused (12.3)
+rhc --help says what rhc takes
+status 1

@@ -4,8 +4,10 @@
 
 - `make` (val): [HS_MOD_IFACE](../sig/HS_MOD_IFACE.md#val-make)
 - `map` (type): [HS_STRING_MAP](../sig/HS_STRING_MAP.md#type-map)
+- `mapPred` (val): [HS_TYPES](../sig/HS_TYPES.md#val-mappred)
 - `mark` (type): [HS_LAYOUT](../sig/HS_LAYOUT.md#type-mark)
 - `mark` (val): [HS_DS_ENV](../sig/HS_DS_ENV.md#val-mark)
+- `Marker` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-marker)
 - `markFields` (val): [HS_MATCH](../sig/HS_MATCH.md#val-markfields)
 - `markForced` (val): [HS_DS_CORE](../sig/HS_DS_CORE.md#val-markforced)
 - `marks` (val): [HS_MATCH](../sig/HS_MATCH.md#val-marks)
@@ -30,6 +32,11 @@
 - `module_` (type): [HS_DESUGAR](../sig/HS_DESUGAR.md#type-module_), [HS_INFER](../sig/HS_INFER.md#type-module_)
 - `moduleName` (val): [HS_MODULES](../sig/HS_MODULES.md#val-modulename)
 - `Mono` (con): [HS_EVIDENCE](../sig/HS_EVIDENCE.md#con-mono)
+- `MonoLocalBinds` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-monolocalbinds)
+- `MonomorphismRestriction` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-monomorphismrestriction)
+- `MultilineStrings` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-multilinestrings)
+- `MultiParamTypeClasses` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-multiparamtypeclasses)
+- `MultiWayIf` (con): [HS_LANGUAGE](../sig/HS_LANGUAGE.md#con-multiwayif)
 
 ---
 

@@ -1,0 +1,38 @@
+(* run: alone *)
+(* any, Mid's erased type (D12 of the mid-proposals roadmap): a type name of no
+   constructors, which a value is cast to where its type is not known -- a slot
+   of a functor's record compiled once (functor_cast), a dynamic module's, an
+   existential's hidden field (unsafe_cast) -- and cast back from at its use;
+   Lower gives it no representation of its own (RAny), and a cast to it is no
+   instruction (any-free.mid). Here a record of four slots, an int, a string,
+   a function and a real, and a suspension of one, forced where it is any
+   (thunk_force takes out what it holds). *)
+(val grec : any * any * any * any
+  (fun
+    (fn vinc ((vx : int)) : int (return (prim int_add vx 1 : (int * int) -> int)))
+    (let (vr1 : any) (prim functor_cast 41 : int -> any)
+    (let (vr2 : any) (prim unsafe_cast "slot" : string -> any)
+    (let (vr3 : any) (prim unsafe_cast vinc : (int -> int) -> any)
+    (let (vr4 : any) (prim unsafe_cast 2.5 : real -> any)
+    (return (tuple vr1 vr2 vr3 vr4))))))))
+(val g1 : unit
+  (let (v1 : any) (select 0 grec)
+  (let (v2 : int) (prim functor_cast v1 : any -> int)
+  (let (v3 : any) (select 2 grec)
+  (let (v4 : int -> int) (prim unsafe_cast v3 : any -> int -> int)
+  (let (v5 : int) (app v4 v2)
+  (let (v6 : string) (prim int_to_string v5 : int -> string)
+  (let (v7 : unit) (prim print v6 : string -> unit)
+  (let (v8 : any) (select 1 grec)
+  (let (v9 : any susp) (prim unsafe_cast v8 : any -> any susp)
+  (let (v10 : any) (prim thunk_force v9 : any susp -> any)
+  (let (v11 : string) (prim unsafe_cast v10 : any -> string)
+  (let (v12 : unit) (prim print " " : string -> unit)
+  (let (v13 : unit) (prim print v11 : string -> unit)
+  (let (v14 : any) (select 3 grec)
+  (let (v15 : real) (prim unsafe_cast v14 : any -> real)
+  (let (v16 : real) (prim real_add v15 v15 : (real * real) -> real)
+  (let (v17 : string) (prim real_to_string v16 : real -> string)
+  (let (v18 : unit) (prim print " " : string -> unit)
+  (let (v19 : unit) (prim print v17 : string -> unit)
+  (return (prim print "\n" : string -> unit))))))))))))))))))))))

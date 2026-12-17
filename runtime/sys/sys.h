@@ -28,6 +28,13 @@ int sys_error_of_name(const char *name); /* the number, or -1 */
    embedded NUL. Windows paths/text use the layer's WTF-8 conversions.
    Native call errors are captured separately before cleanup or conversion. */
 void *sys_library_open(const char *path, size_t length);
+/* The running program's own namespace, as a library sys_library_symbol and
+   sys_library_close take: on POSIX dlopen(NULL), the executable and the
+   libraries of global scope, which those sys_library_open opened are not;
+   on Windows the executable and then every module loaded when a name is
+   resolved, those included, none of them held; ENOSYS where there is no
+   dynamic loader. */
+void *sys_library_program(void);
 void *sys_library_symbol(void *library, const char *name, size_t length);
 int sys_library_close(void *library);
 void sys_library_error(int *number, uint32_t *native, char *message, size_t capacity);

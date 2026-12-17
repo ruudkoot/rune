@@ -321,3 +321,16 @@ case ROP_SWITCHWORD: {
     emit_SWITCHWORD(j, pc, a, b, c);
     break;
 }
+case ROP_RETN: {
+    int32_t a = read_i32(code + pc + 1);
+    const uint8_t *L = code + pc + 5;
+    uint32_t n = (uint32_t)a;
+    emit_RETN(j, pc, a, L, n);
+    break;
+}
+case ROP_RESULTX: {
+    int32_t a = read_i32(code + pc + 1);
+    int32_t b = read_i32(code + pc + 5);
+    emit_RESULTX(j, pc, a, b);
+    break;
+}

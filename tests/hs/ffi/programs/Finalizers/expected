@@ -1,0 +1,19 @@
+finalizeForeignPtr a:
+a: added last, run first
+a: added second
+a: added first, run last
+finalizeForeignPtr a again, nothing:
+finalizeForeignPtr (castForeignPtr b), then b, nothing:
+b: puts of b's own address, at finalizeForeignPtr of castForeignPtr b
+mallocForeignPtr holds 7
+finalizeForeignPtr m:
+m: the wrapper's finalizer, of 7, before free
+[0,1,4,9]
+(True,False,True,True,True,True)
+main returns
+f: a wrapper's Haskell finalizer, at the end, the first that writes
+e: newForeignPtrEnv's, at the end
+d: puts, at the end
+c: its second finalizer, before its first
+c: the oldest ForeignPtr's at the end, its first finalizer, last
+status 0

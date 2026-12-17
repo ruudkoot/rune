@@ -34,6 +34,56 @@ fun int2 (x, y) =
 val () = List.app (fn x => List.app (fn y => int2 (x, y)) ints) ints
 val () = List.app (fn x => show ("~ " ^ Int.toString x) (fn () => Int.toString (~ x))) ints
 
+(* ---- an int modulo its bits, and its bits: Haskell's Int (the haskell2010
+   roadmap's D21 and D22), which no library of SML binds, so this program is
+   compiled with --allow-prim (prims.cargs): int_add_wrap int_sub_wrap
+   int_mul_wrap int_neg_wrap int_quot_wrap int_div_wrap int_andb int_orb
+   int_xorb int_notb int_lsl int_lsr int_asr, and int_abs_wrap and
+   intinf_to_int_wrap, which runeopt leaves to C. A shift's count of the
+   width or more, 64 or more, and a negative one. *)
+val addW = _prim "int_add_wrap" : int * int -> int
+val subW = _prim "int_sub_wrap" : int * int -> int
+val mulW = _prim "int_mul_wrap" : int * int -> int
+val negW = _prim "int_neg_wrap" : int -> int
+val absW = _prim "int_abs_wrap" : int -> int
+val quotW = _prim "int_quot_wrap" : int * int -> int
+val divW = _prim "int_div_wrap" : int * int -> int
+val toIntW = _prim "intinf_to_int_wrap" : IntInf.int -> int
+val andI = _prim "int_andb" : int * int -> int
+val orI = _prim "int_orb" : int * int -> int
+val xorI = _prim "int_xorb" : int * int -> int
+val notI = _prim "int_notb" : int -> int
+val lslI = _prim "int_lsl" : int * int -> int
+val lsrI = _prim "int_lsr" : int * int -> int
+val asrI = _prim "int_asr" : int * int -> int
+fun wrap2 (x, y) =
+  let val p = Int.toString x ^ " " ^ Int.toString y
+  in
+    show ("+w " ^ p) (fn () => Int.toString (addW (x, y)));
+    show ("-w " ^ p) (fn () => Int.toString (subW (x, y)));
+    show ("*w " ^ p) (fn () => Int.toString (mulW (x, y)));
+    show ("quotw " ^ p) (fn () => Int.toString (quotW (x, y)));
+    show ("divw " ^ p) (fn () => Int.toString (divW (x, y)));
+    show ("ibits " ^ p) (fn () => Int.toString (andI (x, y)) ^ " " ^ Int.toString (orI (x, y)) ^ " " ^ Int.toString (xorI (x, y)))
+  end
+val () = List.app (fn x => List.app (fn y => wrap2 (x, y)) ints) ints
+val () = List.app (fn x => show ("~w " ^ Int.toString x)
+                                (fn () => Int.toString (negW x) ^ " " ^ Int.toString (absW x) ^ " " ^ Int.toString (notI x))) ints
+val counts = [0, 1, 2, 31, 61, 62, 63, 64, 65, 127, ~1, ~63, ~64, maxInt, minInt]
+val () = List.app (fn x => List.app (fn n =>
+           show ("ishift " ^ Int.toString x ^ " " ^ Int.toString n)
+                (fn () => Int.toString (lslI (x, n)) ^ " " ^ Int.toString (lsrI (x, n)) ^ " " ^ Int.toString (asrI (x, n))))
+           counts) ints
+val two = IntInf.fromInt 2
+val intinfs = [IntInf.fromInt 0, IntInf.fromInt 1, IntInf.fromInt ~1, IntInf.fromInt maxInt, IntInf.fromInt minInt,
+               IntInf.pow (two, 62), IntInf.~ (IntInf.pow (two, 62)) - 1, IntInf.pow (two, 63) - 1, IntInf.pow (two, 63),
+               IntInf.~ (IntInf.pow (two, 63)), IntInf.pow (two, 64) + 5, IntInf.~ (IntInf.pow (two, 64)) - 5,
+               IntInf.pow (two, 100) + IntInf.fromInt 12345, IntInf.~ (IntInf.pow (two, 100) + IntInf.pow (two, 62))]
+val () = List.app (fn i => show ("intinfw " ^ IntInf.toString i) (fn () => Int.toString (toIntW i))) intinfs
+(* in a loop, whose ints tier 2 keeps in its homes: a hash that wraps *)
+fun hashW (i, h) = if i > 1000 then h else hashW (i + 1, subW (addW (mulW (h, 31), i), lslI (i, 59)))
+val () = show "hashw" (fn () => Int.toString (hashW (0, 7)))
+
 (* ---- word: word_add word_sub word_mul word_div word_mod word_lt word_le word_gt word_ge word_order word_andb word_orb word_xorb word_notb word_lsl word_lsr *)
 val words = [0w0, 0w1, 0w2, 0w3, 0w7, 0w63, 0w64, 0w65, Word.fromInt ~1, Word.fromInt minInt, 0wx4000000000000001]
 fun word2 (x, y) =

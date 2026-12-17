@@ -20,7 +20,7 @@
      binding, each group of functions, the value a join point gives the
      rest; what does not fit stays one definition of the record;
    * a slot read from a record whose value is known is that value, and a
-     cast of it back through unit is the value cast from (at an instance of
+     cast of it back through any is the value cast from (at an instance of
      its scheme, for a polymorphic one): the casts the substitution made
      trivial go, in the copy and in what reads the application's result.
    The copies' applications are expanded in turn, all of them within
@@ -161,6 +161,7 @@ struct
           Let (x, s, r, b) => Let (x, s, r, go b)
         | Fun (fs, b) => Fun (fs, go b)
         | Join (j, ps, body, sc) => Join (j, ps, go body, go sc)
+        | JoinRec (j, ps, body, sc) => JoinRec (j, ps, go body, go sc)
         | If (c, t, f) => If (c, go t, go f)
         | Handle (a, x, h) => Handle (go a, x, go h)
         | Mark ((sp, frames), a) => Mark ((sp, frames @ frame :: outer), go a)
@@ -265,7 +266,7 @@ struct
      globalized : unit IntTable.table,
      (* what a variable dropped is, at the types it is used at *)
      alias : (Ty.ty list -> atom) IntTable.table,
-     (* a global known to be a tuple of these, or a cast to unit of this
+     (* a global known to be a tuple of these, or a cast to any of this
         atom of this type *)
      tuples : atom vector IntTable.table,
      casts : (atom * Ty.ty) IntTable.table,
@@ -508,6 +509,12 @@ struct
               val b' = exp b
               val j' = label j
             in Join (j', ps', b', exp sc) end
+        | JoinRec (j, ps, b, sc) =>
+            let
+              val ps' = List.map (fn (x, t) => (rename x, ty t)) ps
+              val j' = label j
+              val b' = exp b
+            in JoinRec (j', ps', b', exp sc) end
         | Jump (j, xs) =>
             (case IntTable.find (labels, j) of
                SOME j' => Jump (j', List.map atom xs)
@@ -589,8 +596,8 @@ struct
     end
 
   (* A step made simpler by what is known, and whether it was: a field of a
-     known tuple; a cast to the same type; a cast back through unit of what
-     was cast to unit from the type wanted, or from a polymorphic global's
+     known tuple; a cast to the same type; a cast back through any of what
+     was cast to any from the type wanted, or from a polymorphic global's
      instance at it, or of a nullary constructor at another instance *)
   fun fold (st : state) (r : rhs) : rhs * bool =
     case r of
@@ -602,7 +609,7 @@ struct
         (case Ty.view t of
            Ty.Arrow (d, c) =>
              if Ty.equal (d, c) then (Atom a, true)
-             else if not (Ty.equal (d, Ty.unit)) then (r, false)
+             else if not (Ty.isAny d) then (r, false)
              else
                (case a of
                   Global (g, _) =>
@@ -659,6 +666,7 @@ struct
           Let (_, _, _, b) => outside b
         | Fun (fs, b) => (List.app inFun fs; outside b)
         | Join (_, _, b, sc) => (outside b; outside sc)
+        | JoinRec (_, _, b, sc) => (outside b; outside sc)
         | Jump _ => ()
         | If (_, t, f) => (outside t; outside f)
         | Handle (a, _, h) => (outside a; outside h)
@@ -722,7 +730,7 @@ struct
        Tuple xs => IntTable.insert (#tuples st, g, Vector.fromList xs)
      | Prim ("functor_cast", t, [a]) =>
          (case Ty.view t of
-            Ty.Arrow (d, c) => if Ty.equal (c, Ty.unit) andalso not (Ty.equal (d, Ty.unit))
+            Ty.Arrow (d, c) => if Ty.isAny c andalso not (Ty.isAny d)
                                then IntTable.insert (#casts st, g, (a, d)) else ()
           | _ => ())
      | _ => ())
@@ -795,6 +803,7 @@ struct
                  | NONE => Let (x, s, r', exp b))
         | Fun (fs, b) => Fun (List.map fundef fs, exp b)
         | Join (j, ps, b, sc) => Join (j, ps, exp b, exp sc)
+        | JoinRec (j, ps, b, sc) => JoinRec (j, ps, exp b, exp sc)
         | Jump (j, xs) => Jump (j, List.map atom xs)
         | If (a, t, f) => If (atom a, exp t, exp f)
         | Handle (b, x, h) => Handle (exp b, x, exp h)
@@ -819,6 +828,7 @@ struct
     | Fun (_, b) => returns b
     | Mark (_, b) => returns b
     | Join (_, _, b, sc) => returns b orelse returns sc
+    | JoinRec (_, _, b, sc) => returns b orelse returns sc
     | If (_, t, f) => returns t orelse returns f
     | Handle (a, _, h) => returns a orelse returns h
     | Jump _ => false
@@ -833,6 +843,7 @@ struct
           Let (x, s, r, b) => Let (x, s, r, go b)
         | Fun (fs, b) => Fun (fs, go b)
         | Join (j', ps, b, sc) => Join (j', ps, go b, go sc)
+        | JoinRec (j', ps, b, sc) => JoinRec (j', ps, go b, go sc)
         | Jump (j', xs) => if j' = j then k xs else e
         | If (a, t, f) => If (a, go t, go f)
         | Handle (b, x, h) => Handle (go b, x, go h)
@@ -844,7 +855,7 @@ struct
 
   (* The type variables a binder's type names and it does not abstract
      over: ToMid lets a local be of such a type, a type of its own (of a
-     lambda a typed pattern binds, or a slot cast from unit), which a
+     lambda a typed pattern binds, or a slot cast from any), which a
      polymorphic variable is then bound to *)
   fun freeGens ((tvs, t) : scheme) : int list =
     List.filter (fn g => not (List.exists (fn v => v = g) tvs)) (Ty.gens t)
@@ -964,6 +975,7 @@ struct
             else if returns sc andalso not (returns b) andalso small b then
               go (mark, jumpsTo (j, fn xs => copyExp (st, IntMap.empty, ListPair.zip (List.map #1 ps, xs), b)) sc)
             else rest (mark, e)
+        | JoinRec _ => rest (mark, e)
         | If (a, t, f) =>
             if returns t andalso not (returns f) then
               (emit (Do ([], place (mark, If (rwAtom st a, Return (Atom Unit), rewrite st f)))); go (mark, t))
@@ -1046,6 +1058,7 @@ struct
               Let (x, s, r, b) => Let (x, s, rhs r, exp b)
             | Fun (fs, b) => Fun (List.map fundef fs, exp b)
             | Join (j, ps, b, sc) => Join (j, ps, exp b, exp sc)
+            | JoinRec (j, ps, b, sc) => JoinRec (j, ps, exp b, exp sc)
             | Jump (j, xs) => Jump (j, List.map atom xs)
             | If (a, t, f) => If (atom a, exp t, exp f)
             | Handle (b, x, h) => Handle (exp b, x, exp h)
@@ -1084,6 +1097,7 @@ struct
           Let (x, s, r, b) => Let (x, s, rhs r, exp b)
         | Fun (fs, b) => Fun (List.map fundef fs, exp b)
         | Join (j, ps, b, sc) => Join (j, ps, exp b, exp sc)
+        | JoinRec (j, ps, b, sc) => JoinRec (j, ps, exp b, exp sc)
         | Jump (j, xs) => Jump (j, List.map fa xs)
         | If (a, t, f) => If (fa a, exp t, exp f)
         | Handle (b, x, h) => Handle (exp b, x, exp h)

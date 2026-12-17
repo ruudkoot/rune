@@ -1,0 +1,4 @@
+"first\n  second"
+pattern
+"A\SOH\SOH\1234A ok\ntabbed\n\955 \8594 \8704"
+7

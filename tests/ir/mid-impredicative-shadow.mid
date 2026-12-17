@@ -1,0 +1,23 @@
+(* run: alone *)
+(* A forall given as a type argument where the scheme's type has a forall
+   that binds a variable of the same name (Mid is impredicative, D1 of the
+   mid-proposals roadmap): gk at forall 'c. 'c -> 'c is of type
+   forall 'c. 'c -> (forall 'c. 'c -> 'c), which Ty.under makes with the
+   outer forall's variable renamed, so that what a pass makes of it binds
+   no variable twice. *)
+(funs
+  (fn gid ['a] ((v1 : 'a)) : 'a
+    (return v1)))
+(funs
+  (fn gputs ((vs : string)) : unit
+    (let (vt : string) (prim string_concat vs "\n" : (string * string) -> string)
+    (return (prim print vt : string -> unit)))))
+(funs
+  (fn gk ['x] ((v2 : 'x)) : (forall ['c] 'c -> 'x)
+    (fun (fn v9 ['y] ((v3 : 'y)) : 'x (return v2))
+    (return v9))))
+(val gmain : unit
+  (let (vk : (forall ['d] 'd -> (forall ['c] 'c -> 'c))) (app gk[(forall ['c] 'c -> 'c)] gid)
+  (let (vf : (forall ['c] 'c -> 'c)) (app vk[int] 5)
+  (let (vs2 : string) (app vf[string] "shadow")
+  (return (app gputs vs2))))))

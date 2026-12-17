@@ -1,0 +1,35 @@
+(* after simplify *)
+(datatype found () (0 "Found" : int * int) (1 "Missing"))
+(funs
+  (fn g1 ((v1 : int) (v2 : int) (v3 : int)) : found "search"
+    (let (v4 : bool) (prim int_gt v1 v2 : (int * int) -> bool)
+    (if v4
+      (return (con0 1 : found))
+      (let (v5 : int) (prim int_mul v1 v1 : (int * int) -> int)
+      (let (v6 : bool) (prim imm_eq v5 v3 : (int * int) -> bool)
+      (if v6
+        (let (v7 : int * int) (tuple v1 v2)
+        (return (con 0 v7 : found)))
+        (let (v8 : int) (prim int_add v1 1 : (int * int) -> int)
+        (return (app g1 v8 v2 v3))))))))))
+(funs
+  (fn g2 ((v9 : int) (v10 : int)) : int "look"
+    (let (v11 : int) (prim int_mul v9 2 : (int * int) -> int)
+    (let (v12 : int) (prim int_add v11 v10 : (int * int) -> int)
+    (let (v13 : int) (prim int_mul v10 3 : (int * int) -> int)
+    (let (v14 : int) (prim int_sub v13 v9 : (int * int) -> int)
+    (let (v15 : int) (prim int_mul v9 v10 : (int * int) -> int)
+    (let (v16 : found) (app g1 v12 v14 v15)
+    (case v16
+      (0
+        (let (v17 : int * int) (decon 0 v16 : found)
+        (let (v18 : int) (select 0 v17)
+        (let (v19 : int) (select 1 v17)
+        (let (v20 : int) (prim int_mul v19 v12 : (int * int) -> int)
+        (return (prim int_add v18 v20 : (int * int) -> int)))))))
+      (else
+        (return (prim int_sub v14 v12 : (int * int) -> int))))))))))))
+(val g3 : int * int
+  (let (v21 : int) (app g2 2 9)
+  (let (v22 : int) (app g2 1 4)
+  (return (tuple v21 v22)))))

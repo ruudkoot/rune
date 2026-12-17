@@ -1,0 +1,6 @@
+KIND	Main	Box :: * -> *
+KIND	Main	Named :: *
+SIGNED	Main	firstOr :: a -> [a] -> a
+SIGNED	Main	main :: IO ()
+SIGNED	Main	rev :: [a] -> [a]
+SIGNED	Main	swap :: (b, a) -> (a, b)

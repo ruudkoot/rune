@@ -1,6 +1,6 @@
 # structure CorePrimFamily
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **CorePrimFamily**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **CorePrimFamily**
 
 |  |  |
 | --- | --- |
@@ -27,7 +27,7 @@ What each means is on [`CORE_PRIM_FAMILY`](../sig/CORE_PRIM_FAMILY.md); the type
 | --- | --- | --- |
 | type | [`family`](../sig/CORE_PRIM_FAMILY.md#type-family) | `{midText : string, name : string, prims : prim list}` |
 | type | [`prim`](../sig/CORE_PRIM_FAMILY.md#type-prim) | `{doc : string, mid : string, name : string, run : value list -> value, ty : string}` |
-| datatype | [`value`](../sig/CORE_PRIM_FAMILY.md#type-value) | `Int` &#124; `Str` &#124; `Bool` &#124; `Unit` |
+| datatype | [`value`](../sig/CORE_PRIM_FAMILY.md#type-value) | `Int` &#124; `Str` &#124; `Bool` &#124; `Unit` &#124; `Real` &#124; `Word` &#124; `Fun` |
 | exception | [`IOError`](../sig/CORE_PRIM_FAMILY.md#exn-ioerror) | `of int * string * string * int` |
 
 ---

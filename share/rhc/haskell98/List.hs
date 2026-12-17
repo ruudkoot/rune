@@ -182,7 +182,7 @@ minimumBy cmp xs        =  foldl1 min xs
                                         GT -> y
                                         _  -> x
 
-genericLength           :: (Integral a) => [b] -> a
+genericLength           :: (Num a) => [b] -> a
 genericLength []        =  0
 genericLength (x:xs)    =  1 + genericLength xs
 

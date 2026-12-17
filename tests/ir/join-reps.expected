@@ -1,0 +1,107 @@
+(* after lower *)
+function f0 <toplevel> (v1, 0 captured)
+  b0:
+    v2 = closure f1 
+    v3 = setglobal g1 v2
+    v4 = closure f2 
+    v5 = setglobal g2 v4
+    v6 = ()
+    return v6
+function f1 pick (v1, 0 captured)
+  b0:
+    v2 = select 0 v1
+    v3 = select 1 v1
+    v4 = select 2 v1
+    v5 = select 3 v1
+    v6 = select 4 v1
+    v7 = select 5 v1
+    if v2 b2 b3
+  b2:
+    v8 = const 1
+    v9 = prim int_add v3 v8
+    goto b1 v9
+  b3:
+    v10 = const 1
+    v11 = prim int_sub v3 v10
+    goto b1 v11
+  b1(v12):
+    if v2 b5 b6
+  b5:
+    v13 = const 2.0
+    v14 = prim real_mul v4 v13
+    goto b4 v14
+  b6:
+    goto b4 v4
+  b4(v15):
+    if v2 b8 b9
+  b8:
+    goto b7 v5
+  b9:
+    v16 = const #"a"
+    goto b7 v16
+  b7(v17):
+    if v2 b11 b12
+  b11:
+    goto b10 v6
+  b12:
+    v18 = const 0w1
+    goto b10 v18
+  b10(v19):
+    if v2 b14 b15
+  b14:
+    v20 = ()
+    goto b13 v20
+  b15:
+    v21 = ()
+    goto b13 v21
+  b13(v22):
+    if v2 b17 b18
+  b17:
+    v23 = con0 1
+    goto b16 v23
+  b18:
+    v24 = con0 0
+    goto b16 v24
+  b16(v25):
+    if v2 b20 b21
+  b20:
+    v26 = con0 0
+    goto b19 v26
+  b21:
+    v27 = con 1 v12
+    goto b19 v27
+  b19(v28):
+    if v2 b23 b24
+  b23:
+    v29 = tuple v12 v15
+    goto b22 v29
+  b24:
+    v30 = const 0
+    v31 = const 0.0
+    v32 = tuple v30 v31
+    goto b22 v32
+  b22(v33):
+    if v2 b26 b27
+  b26:
+    goto b25 v7
+  b27:
+    v34 = const "z"
+    goto b25 v34
+  b25(v35):
+    v36 = tuple v12 v15 v17 v19 v22 v25 v28 v33 v35
+    return v36
+  reps v1:ptr v2:con0 v3:int v4:real v5:char v6:word v7:ptr v8:int v9:int v10:int v11:int v12:int v13:real v14:real v15:real v16:char v17:char v18:word v19:word v20:unit v21:unit v22:unit v23:con0 v24:con0 v25:con0 v26:con v27:con v28:con v30:int v31:real v33:ptr v34:ptr v35:ptr v36:ptr
+function f2 choose (v1, 0 captured)
+  b0:
+    v2 = select 0 v1
+    v3 = select 1 v1
+    v4 = select 2 v1
+    if v2 b2 b3
+  b2:
+    goto b1 v3
+  b3:
+    goto b1 v4
+  b1(v5):
+    v6 = tuple v5 v5
+    return v6
+  reps v1:ptr v2:con0 v6:ptr

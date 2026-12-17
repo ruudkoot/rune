@@ -215,6 +215,7 @@ struct
                   else M.Let (x, s, rhs r, exp b)
               | M.Fun (fs, b) => M.Fun (List.map fundef fs, exp b)
               | M.Join (j, ps, body, scope) => M.Join (j, ps, exp body, exp scope)
+              | M.JoinRec (j, ps, body, scope) => M.JoinRec (j, ps, exp body, exp scope)
               | M.Jump (j, xs) =>
                   if kind = "jump" andalso hit "a jump given one argument more" then M.Jump (j, xs @ [M.Unit])
                   else if kind = "jump-out" andalso hit "a jump made one to no join point in scope" then M.Jump (bogus, xs)
@@ -246,6 +247,7 @@ struct
               | M.Let (x, s, r, b) => M.Let (x, s, r, unset b)
               | M.Fun (fs, b) => M.Fun (fs, unset b)
               | M.Join (j, ps, body, scope) => let val body = unset body in M.Join (j, ps, body, unset scope) end
+              | M.JoinRec (j, ps, body, scope) => let val body = unset body in M.JoinRec (j, ps, body, unset scope) end
               | M.If (c, t, f) => let val t = unset t in M.If (c, t, unset f) end
               | M.Handle (a, x, h) => let val a = unset a in M.Handle (a, x, unset h) end
               | M.Mark (pos, a) => M.Mark (pos, unset a)

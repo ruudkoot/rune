@@ -1,0 +1,1 @@
+a `newtype` whose constructor hides types (`forall` or a context), which a newtype's constructor cannot (ExistentialQuantification)

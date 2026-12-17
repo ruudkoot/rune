@@ -1,0 +1,14 @@
+KIND	Main	Box :: * -> *
+KIND	Main	Collection :: * -> * -> Constraint
+KIND	Main	MonadState :: * -> (* -> *) -> Constraint
+KIND	Main	Named :: *
+KIND	Main	ReaderT :: * -> (* -> *) -> * -> *
+KIND	Main	State :: * -> * -> *
+TYPE	Main	chars :: [Char]
+SIGNED	Main	fromList :: Collection a b => [b] -> a
+SIGNED	Main	main :: IO ()
+TYPE	Main	pair :: Collection a b => b -> b -> a
+SIGNED	Main	runReaderT :: ReaderT a b c -> a -> b c
+SIGNED	Main	runState :: State a b -> a -> (b, a)
+TYPE	Main	swap :: MonadState a b => (a -> a) -> b (a, a)
+SIGNED	Main	tick :: State Int Int

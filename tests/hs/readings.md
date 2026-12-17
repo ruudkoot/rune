@@ -221,9 +221,12 @@ Rows: `std.enum.strict.int`, `std.enum.strict.integer`.
 
 ### R81. `fromEnum` beyond `Int`
 A user type wider than `Int` meets the default `enumFrom` through `fromEnum`. **Ruling.** 6.4's exceptional condition on
-a fixed-precision type, by D22's checked primitives: `fromInteger` out of `Int`'s range is an error, so `fromEnum` and
-the default `enumFrom` of such a value are bottom, ending the program as `error` does. Implementation-defined.
-Rows: `std.enum.bounded.fromenum`, `pre.r.default.enumfrom`.
+a fixed-precision type, by the haskell2010 roadmap's D21 (which supersedes the haskell98 roadmap's D22 A in both
+modes): `Int` is modulo 2^63, so `fromInteger` out of `Int`'s range gives the `Int` of its low bits, and `fromEnum` and
+the default `enumFrom` of such a value wrap: `fromEnum` of `2^70` is 0. Implementation-defined. GHC and MicroHs, whose
+`fromInteger` to `Int` wraps at 64 bits, agree where the low 63 bits do, and nhc98 on `fromEnum`, though its default
+`enumFrom` keeps the `Integer`; Hugs's `fromInteger` to `Int` is checked, an arithmetic overflow past `Int`. Rows:
+`std.enum.bounded.fromenum`, `pre.r.default.enumfrom`.
 
 ### R82. `lex` is the code, with the erratum of February 2003
 **Ruling.** R43's seed: the Prelude's `lex`, with `isIdInit`, decides what `read` accepts: `lex "_a"` is
@@ -264,6 +267,10 @@ Rows: `der.show.record.chars`, `.form`, `.prec`, `.neg`, `.opfield`, `.opcon`, `
 ### R88. Negative floats in derived Show and Read
 **Ruling.** R42's seed, 10.4's text over chapter 8's code: a negative `Float` or `Double` is parenthesised above
 precedence 6, as `showSigned showFloat`, and derived Read takes the parenthesised form, so `read . show` holds.
+A negative zero is parenthesised too, by the owner's word of 2026-12-15 ("fix the Just (-0.0) one in both modes"):
+the test is `x < 0 || isNegativeZero x`, base 4.3's `showSignedFloat`'s (`GHC/Float.lhs:999-1002`), so `Just (-0.0)`
+as GHC 9.4.7 prints it, where `showSigned`'s `x < 0` gives `Just -0.0`, as Hugs prints it
+(`lang/der.show.neg.float_zero`).
 Rows: `der.show.neg.float`, `der.show.readable`, `der.read.neg`.
 
 ### R89. Comments in read's input
@@ -285,10 +292,11 @@ Rows: `der.cond.noexplicit.module`.
 `factorial 0 = 1`, testing the pragma only. `lit.example.factorial` stays the owner's. Rows: `der.tree.fixity`,
 `prag.inline`.
 
-### R93. `default (Int, Double)` shows Int by its overflow
-**Ruling.** `2^70` at the first type of `default (Int, Double)` is an error by D22's checked `Int` (R81), which shows
-that Int was picked, where Integer would print the value. Implementation-defined; the oracles' wrapping is recorded.
-Rows: `def.pick.first`.
+### R93. `default (Int, Double)` shows Int by its wrapping
+**Ruling.** `2^70` at the first type of `default (Int, Double)` is 0 by D21's `Int` modulo 2^63 (R81), which shows
+that Int was picked, where Integer would print the value. Implementation-defined. GHC, Hugs and nhc98, whose `Int`
+multiplication wraps at 64 bits, print 0 too; MicroHs, whose `Int` arithmetic is checked, ends with an arithmetic
+overflow. Rows: `def.pick.first`.
 
 ### R94. Recursive modules have no oracle
 **Ruling.** A program whose modules import each other is written by hand, its output from the text alone (D52): none
@@ -340,6 +348,27 @@ is read with that `k`. Not a deviation: the prose is followed. Rows: `pat.m.npk.
 `readLine`, and the factorial example is tested with `getLine`, its likely meaning (`lang/lit.example.factorial`, the
 example as the HTML Report prints it, its blank lines kept, run on the input 5). R92 applies the same to the other
 misprints. Rows: `lit.example.factorial`.
+
+## 98 mode aligned with the 2010 text (the haskell2010 roadmap, D13a, 2026-11-24)
+
+Where 98's own text is ambiguous or contradicts itself, and 2010's settles it, 98 mode may follow 2010, each case for
+the owner's review (`docs/plans/language/haskell2010.md`, *Haskell 98 mode and the 2010 text*). The owner took one.
+
+### R48. `genericLength`'s type: 4.5.5's `Num a`, not chapter 17's `Integral a`
+> genericLength is a standard function (in library List) whose type is given by genericLength :: Num a => [b] -> a (4.5.5)
+> Here, type inference finds that len1 has the monomorphic type (Num a => a); and the type variable a is resolved to Rational when performing type inference on len2. (4.5.5)
+> genericLength :: Integral a => [b] -> a (17.7)
+
+**The owner's call (D13a).** 98 contradicts itself: 4.5.5 types `genericLength` `Num a => [b] -> a`, and its example
+`len2 = (2*len1) :: Rational` needs that type, while chapter 17's list of signatures, its prose (17.7) and its code
+(17.9) give `Integral a`. 2010's Data.List settles it, `genericLength :: Num i => [b] -> i`, its 4.5.5 unchanged. In
+98 mode List's `genericLength` is `(Num a) => [b] -> a`, an applied reading of `share/rhc/haskell98/overlay.tsv`
+(`ov.list.genericlength`) over the printed code, which `pristine/` keeps; its definition, `1 + genericLength xs`, needs
+only `Num`. It is used at Integer and Int as before (`lang/lib.r.list.generic.length_text`), at Rational, Double and
+Float (`lang/lib.r.list.generic.length_num`), in 4.5.5's own example (`accept/mr.rule2.laterdecl_list`), and `len` at
+two types is still refused, by Rule 1 alone (`errors/mr.ex.len.twotypes`). **GHC**'s is `Num i => [a] -> i`, which
+rhc's GHC shim re-exports as List's. R48's other half, the erratum of September 2008 on `genericTake`, `genericDrop`
+and `genericSplitAt`, is applied (`ov.list.generic`). Rows: `lib.r.list.generic.length`, `lib.list.genericlength`.
 
 ## rhc's choices on E9's readings, for the rows of test `none` (ruling 49)
 
@@ -569,3 +598,129 @@ discards what a file's handle has read ahead (its bytes and any character `hLook
 under NoBuffering such a handle reads a byte at a time, so that nothing is ahead; the runtime's buffer of the
 standard input, which `getChar` and `getContents` share, is the runtime's and not discarded. On the owner's list
 (15). Rows: `lib.r.io.hsetbuffering.discard` (`lang/lib.r.io.hsetbuffering.discard_lost`).
+
+## The owner's reading of 2026-11-24 (the haskell2010 roadmap, D26)
+
+### R159. `uniWhite` is Unicode's White_Space; `isSpace` stays Latin-1's
+> uniWhite -> any Unicode character defined as whitespace (2.2)
+> The isSpace function recognizes only white characters in the Latin-1 range. (19)
+
+**The owner's call.** "Defined as whitespace" names no general category, and Unicode's own definition of white space
+is its property White_Space (PropList.txt): `uniWhite` is a character of it above ASCII, as `lib/unicode` gives it at
+Rune's version, 18.0.0 (`CodePoint.isWhiteSpace`). That is the space separators (Zs), which rhc read as `uniWhite`
+before, and next line, U+0085, the line separator, U+2028, and the paragraph separator, U+2029, which it refused
+outside a comment or a literal until then. None of the three is a `newline`, which 2.2 makes a return, a line feed or
+a form feed: each moves the column by one and ends no line for layout (9.3). A string gap's white characters are the
+lexer's, so the three close a gap too; in a comment or a literal any character is read, as before (R5). `isSpace`
+keeps 19's sentence, the seven white characters of Latin-1, so the lexer and `isSpace` part where the text parts
+them: `isSpace` of each of the three is False. The 2010 Report keeps 2.2's text, and rhc's lexer reads it so in both
+editions. **GHC** reads `uniWhite` as the space separators and refuses the three ("lexical error at character
+'\133'"); **Hugs** refuses every white character above ASCII, U+3000 too ("Unrecognised character"). Rows:
+`lex.white.uniwhite` (`accept/lex.white.uniwhite_separators`, `lang/lex.white.uniwhite_isspace`).
+
+## The owner's reading of 2026-12-07 (the haskell2010 roadmap, D43)
+
+### R160. `main`'s type `IO t` is taken before Rule 2's defaulting
+> The value of the program is the value of the identifier main in module Main, which must be a computation of type IO τ for some type τ (5)
+> Rule 2: Any monomorphic type variables that remain when type inference for an entire module is complete, are considered ambiguous, and are resolved to particular types using the defaulting rules (Section 4.3.4). (4.5.5)
+
+**What the text says.** Each clause constrains Main's types, and neither says which applies first: the text is
+ambiguous (D38's ground). `main = return ()` with no signature is a simple pattern binding that Rule 1 restricts, at
+`m ()` under `Monad m` with `m` monomorphic. If Rule 2 applies first, `m` remains when the inference of Main is
+complete, no default resolves a constraint without a numeric class (4.3.4), and the program is refused before
+chapter 5's type is asked; if chapter 5's type applies first, `m` is IO, `Monad IO` holds, and nothing remains for
+Rule 2. `main = 1` parts the orders the other way: Rule 2 first defaults the literal to Integer and then refuses main
+for its type, where main's type first asks for an instance `Num (IO t)`, which there is none of.
+**GHC** 9.4.7 takes main's type first, under `-XHaskell98` and `-XHaskell2010` alike: `main = return ()`,
+`main = return 1` and `main = mapM_ return []` run, and `main = 1` is refused for want of `Num (IO t0)`. **Hugs**
+`+98` takes Rule 2 first ("Unresolved top-level overloading ... Outstanding context : Monad b"; for `main = 1`, main
+of type Integer). **nhc98** refuses all four, as it refuses a main of any type but `IO ()`.
+**The owner's call (D43).** GHC's order, "take ghc's order and record it as an ambiguity in the haskell report",
+re-deciding the answer of 2026-11-24 that had kept Rule 2 first. rhc's checker unifies main's type with `IO t` while
+it checks Main, before Rule 2's defaulting, and HsLint does the same at the same point by its own reading; a main with
+a context is used at that type as a variable is, its context solved after Rule 2. A program rhc accepted before keeps
+its meaning: where Rule 2 first accepts, main's type is already IO there, or a variable no class constrains, which
+main's type then makes IO, so taking it first fixes nothing differently. More is accepted, and `main = 1` is refused
+for the missing instance, not for main's type. The 2010 Report keeps both clauses as 98 has them, and rhc reads them
+so in both editions. Rows: `prog.main.type` (`errors/prog.main.type_before_rule2`; and
+`lang/prog.main.type.any_unsigned_unit`, `lang/prog.main.type.any_unsigned_num`,
+`lang/prog.main.type.any_unsigned_mapm`, which run).
+
+## The owner's reading of 2026-12-06 (the haskell2010 roadmap, D8)
+
+### R161. A cycle's exports are the least solution of chapter 5's equations
+> Modules may be mutually recursive. (5)
+> The form "module M" names the set of all entities that are in scope with both an unqualified name "e" and a
+> qualified name "M.e". (5.2)
+
+**What the text says.** In a cycle of modules what each exports and what is in scope in each are defined by each
+other, and chapter 5 does not say which solution of those equations it means. Where A exports `module B` and B
+exports `module A`, an entity can be exported by both for no reason but that each exports it: a larger solution keeps
+it, the least does not. **rhc's choice** (the owner, 2026-12-06: "record our reading as the least fixpoint"): the
+least solution, as Diatchki, Jones and Hallgren 2002 define it, the Prelude not importing itself (the haskell98
+roadmap's D29 A, rhc's default since 2026-11-09), iterated from nothing, so that a cycle exports only what its modules
+define or import from outside it. The greatest, `--names=greatest`, started from every entity of the program and let
+an export justify itself, which leaked names into libraries; the owner removed it, and `--names` with it, in both
+modes, as unsound (D8, re-decided; M30). No oracle compiles a cycle as written (R94). Rows: `mod.recursive`
+(`accept/mod.recursive_least`: A and B export each other's module, and at the least A exports B's `b` as well as its
+own `a`), `mod.exp.module.cycle` (`errors/mod.exp.module.cycle`: the same A and B, and a C that neither imports, whose
+`c` Main uses through A, as `hs/names/cyc` has them export it at the greatest, 7 pairs to the least's 5).
+
+## The owner's ruling of 2026-12-15 (rhc stops on no literal)
+
+### R162. A floating literal at Float or Double is the type's nearest value, an infinity past its range
+> The floating point literal f is equivalent to fromRational (n Ratio.% d), where fromRational is a method in class Fractional and Ratio.% constructs a rational from two integers, as defined in the Ratio library. The integers n and d are chosen so that n/d = f. (3.2)
+> Float is implementation-defined; it is desirable that this type be at least equal in range and precision to the IEEE single-precision type. Similarly, Double should cover IEEE double-precision. The results of exceptional conditions (such as overflow or underflow) on the fixed-precision numeric types are undefined; an implementation may choose error (⊥, semantically), a truncated value, or a special value such as infinity, indefinite, etc. (6.4)
+
+**What the text says.** A literal is its exact rational, of any number of digits, and `fromRational` at Float or
+Double makes a number of the type of it; 6.4 leaves the types' range and rounding to the implementation, and the
+results of overflow and underflow undefined, for it to choose ⊥, a truncated value or a special value. So the text
+does not say what `1e50 :: Float` is, past single precision's largest finite value, or `1e-50 :: Float`, below its
+least subnormal: it is underspecified (D38's ground).
+**GHC** 9.4.7 gives IEEE's nearest value, under `-XHaskell98` and `-XHaskell2010` alike: `1e50 :: Float` is
+`Infinity` and `negate 1e50 :: Float` `-Infinity`; `3.4028236e38 :: Float`, past the midpoint of the largest Float and
+2^128, is `Infinity`; `1e-50 :: Float` and `1e-400 :: Double` are `0.0`, and `1e400 :: Double` `Infinity`; a literal of
+70 digits is the Double nearest it (`0.12345678901234568`); and under `HexFloatLiterals` and `NegativeLiterals` a
+literal past the range is an infinity of its sign. A literal pattern matches by that value: `1e60` matches
+`1e50 :: Float`.
+**The owner's call (2026-12-15).** "1e50 :: Float should not crash rhc." rhc gives GHC's values: Float and Double are
+IEEE binary32 and binary64 (`std.float.ieee`), and a literal is rounded once from its exact value, to the nearest,
+past the largest finite value to an infinity and below the least subnormal to a zero, with the literal's sign. Core's
+interpreter gave these values before, but a compile of `1e50 :: Float` stopped rhc ("Mid's reader refuses what Core
+to Mid wrote": Core to Mid wrote the infinity as `inf`, which Mid's text reads as no number), and a Double literal of
+more than 64 characters compiled to bytecode that both VMs refused ("bad real constant"). Core to Mid now writes an
+infinity as `1E400`, past every double, and a literal longer than its value's 17 digits as those digits, which read
+back to it. The 2010 Report keeps 3.2's and 6.4's text, and rhc reads them so in both editions. Rows: `tr.lit.float`,
+`std.float.ieee` (`lang/tr.lit.float_range`, in both suites; and `ext/lang/hexfloatliterals.range`).
+
+## The owner's word of 2026-12-15 (floatToDigits' estimate)
+
+### R163. `floatToDigits`' first digit is not 0: base's estimate of the exponent
+> d1 /= 0 (when n > 0) (14.1)
+> -- logBase 10 2 is slightly bigger than 3/10 so the following will err on the low side. (14.4, Numeric, floatToDigits)
+> (p - 1 + e0) * 3 `div` 10 (14.4, Numeric, floatToDigits)
+
+**What the text says.** 14.1 says the digits `floatToDigits` returns begin with one that is not 0, and 14.4's code
+estimates the exponent in base 10 as ``(p - 1 + e0) * 3 `div` 10``, which its comment says errs on the low side, so that
+`fixup`, which only raises the estimate, finds the exponent. Where `p - 1 + e0` is negative the comment is wrong: 3/10
+is less than logBase 10 2, so the estimate is the larger, and below about 1e-294 (`p - 1 + e0` below about -970) it
+can pass the exponent, which `fixup` keeps, and the first digit is 0. Of 2,550 Doubles and Floats swept (every power
+of two, values just above the powers of two at the estimate's bands, and controls), 23 Doubles take it: `2^-1070` to
+`2^-980` by steps of `2^10`, and 13 values just above `2^-1020` to `2^-980`. So `floatToDigits 10` of `2^-1070` is
+`([0,8],-321)` and its `show` is `0.8e-322`. The code contradicts the text (D38's ground).
+**GHC** 9.4.7 and **MicroHs** take base's estimate, ``(lx * 8651) `quot` 28738`` with `lx = p - 1 + e0`, one more
+where `lx` is not negative (base-4.3.1.0:GHC/Float.lhs:635-637, whose comment names the cases: "With the approximation
+3/10, this happened for 0.5^1030, 0.5^1040, ..., 0.5^1070 and values close above", and bounds the estimate below the
+exponent for IEEE's types): `([8],-322)` and `8.0e-323`, and GHC's digits at all 23. **Hugs** has the printed code,
+`([0,8],-321)` at all 23 (its `show` is C's `%.15g`, R55); nhc98's Numeric has the printed line too [inferred, from
+its source; its build here did not run the program]. MicroHs's `read` misses two of the 23 by an ulp.
+**The owner's call (2026-12-15).** "fix floatToDigits B": rhc follows 14.1, with base's estimate in place of the
+printed one in both editions (`share/rhc/haskell98/overlay.tsv`'s `ov.numeric.floattodigits.k0`; 2010's
+`provenance.tsv`). `fixup` gives the least exponent at or above where it starts and base's estimate never passes the
+exponent, so the result is the printed code's wherever that has no leading zero: of the sweep, the 23 alone move.
+R157's `mDn = b` stands, so a power of two from `2^p` up keeps the code's digits. 2010's 38.1 gives `n >= 1`,
+`x = 0.d1d2...dn * (base**e)` and `0 <= di <= base-1`, and no `d1 /= 0` (T10:16006-16017); its Numeric is 98's code,
+as `provenance.tsv` says, with base 4.3's estimate, the code of the library whose documentation 38 is, and base's
+`([0],0)` at 0, where 98's code, which 98 mode keeps, gives `([],0)` (the owner's word of 2026-12-15; 2010's R163).
+Rows: `lib.r.numeric.floattodigits.d1`, `lib.r.numeric.floattodigits.shortest`, `lib.numeric.floattodigits`
+(`lang/lib.r.numeric.floattodigits.d1_estimate`, the 23 against GHC's digits).

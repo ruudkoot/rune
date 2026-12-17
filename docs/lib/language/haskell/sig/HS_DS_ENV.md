@@ -1,12 +1,12 @@
 # signature HS_DS_ENV
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_DS_ENV**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_DS_ENV**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 59 of 59 entries documented |
+| Documentation | 64 of 64 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/desugar\_env\_sig.sml](../../../../../lib/language/haskell/desugar_env_sig.sml) |
 
@@ -75,6 +75,7 @@ sig
   val <a href="#val-addedsince">addedSince</a> : saved -&gt; known
   val <a href="#val-classes">classes</a> : unit -&gt; HsClasses.env
   val <a href="#val-valuescheme">valueScheme</a> : string -&gt; HsTypes.scheme option
+  val <a href="#val-tyconkind">tyconKind</a> : string -&gt; HsTypes.kind option
   val <a href="#val-prelude">prelude</a> : string * string -&gt; string
   val <a href="#val-islibrary">isLibrary</a> : string -&gt; bool
   val <a href="#val-libraryentity">libraryEntity</a> : string * string * string -&gt; string
@@ -102,6 +103,7 @@ sig
   val <a href="#val-ty">ty</a> : env -&gt; HsTypes.ty -&gt; Core.ty
   val <a href="#val-tygen">tyGen</a> : env * Core.ty list -&gt; HsTypes.ty -&gt; Core.ty
   val <a href="#val-predty">predTy</a> : env -&gt; HsTypes.pred -&gt; Core.ty
+  val <a href="#val-dictty">dictTy</a> : string * Core.ty list -&gt; Core.ty
   val <a href="#val-scheme">scheme</a> : env -&gt; HsEvidence.scheme -&gt; Core.ty * (string * Core.kind) list
   val <a href="#val-genscheme">genScheme</a> : HsTypes.scheme -&gt; Core.ty
   val <a href="#val-ioty">ioTy</a> : Core.ty -&gt; Core.ty
@@ -109,6 +111,7 @@ sig
   val <a href="#val-useof">useOf</a> : HsSource.span -&gt; {<a href="#fld-useof.tys">tys</a> : HsTypes.ty list, <a href="#fld-useof.dicts">dicts</a> : HsEvidence.dict list}
   val <a href="#val-bindof">bindOf</a> : HsSource.span -&gt; HsEvidence.record option
   val <a href="#val-overloadedof">overloadedOf</a> : string * HsSource.span -&gt; HsTypes.ty * (string * HsEvidence.dict) list
+  val <a href="#val-overloadedstring">overloadedString</a> : string * HsSource.span -&gt; (HsTypes.ty * (string * HsEvidence.dict) list) option
   val <a href="#val-dict">dict</a> : env -&gt; HsEvidence.dict -&gt; HsDsCore.texp
   val <a href="#val-instantiate">instantiate</a> : env -&gt; HsDsCore.texp * HsTypes.ty list * HsEvidence.dict list -&gt; HsDsCore.texp
   val <a href="#val-global">global</a> : string -&gt; HsDsCore.texp
@@ -116,7 +119,9 @@ sig
   val <a href="#val-superdict">superDict</a> : env -&gt; HsEvidence.dict * string * string -&gt; HsEvidence.dict
   val <a href="#val-integerlit">integerLit</a> : env -&gt; IntInf.int * HsTypes.ty * HsEvidence.dict -&gt; HsDsCore.texp
   val <a href="#val-rationallit">rationalLit</a> : env -&gt; string * HsTypes.ty * HsEvidence.dict -&gt; HsDsCore.texp
+  val <a href="#val-negativezero">negativeZero</a> : HsAst.lit_ -&gt; HsAst.lit_ option
   val <a href="#val-stringlit">stringLit</a> : int list -&gt; HsDsCore.texp
+  val <a href="#val-fromstringlit">fromStringLit</a> : env -&gt; int list * HsTypes.ty * HsEvidence.dict -&gt; HsDsCore.texp
   val <a href="#val-tohaskell">toHaskell</a> : HsDsCore.texp * Core.ty -&gt; HsDsCore.texp
   val <a href="#val-matchtype">matchType</a> : Core.ty * string list * Core.ty -&gt; Core.ty list option
   val <a href="#val-haskellform">haskellForm</a> : Core.ty -&gt; Core.ty
@@ -270,6 +275,15 @@ val valueScheme : string -> HsTypes.scheme option
 ```
 
 `valueScheme key` is the type the checker gave the value `key`.
+
+### <a name="val-tyconkind"></a>`tyconKind`
+
+```sml
+val tyconKind : string -> HsTypes.kind option
+```
+
+`tyconKind key` is the kind the checker gave the type constructor
+`key` (4.6).
 
 ### <a name="val-prelude"></a>`prelude`
 
@@ -512,6 +526,15 @@ val predTy : env -> HsTypes.pred -> Core.ty
 
 `predTy env p` is the type of the dictionaries of the predicate `p`.
 
+### <a name="val-dictty"></a>`dictTy`
+
+```sml
+val dictTy : string * Core.ty list -> Core.ty
+```
+
+`dictTy (cls, tys)` is the type of the dictionaries of the class
+`cls` at the Core types `tys`, one for each of its parameters.
+
 ### <a name="val-scheme"></a>`scheme`
 
 ```sml
@@ -581,6 +604,17 @@ val overloadedOf : string * HsSource.span -> HsTypes.ty * (string * HsEvidence.d
 
 `overloadedOf (kind, span)` is the type and the dictionaries by class
 of a construct the Report translates through a class.
+
+### <a name="val-overloadedstring"></a>`overloadedString`
+
+```sml
+val overloadedString : string * HsSource.span -> (HsTypes.ty * (string * HsEvidence.dict) list) option
+```
+
+`overloadedString (kind, span)` is [`overloadedOf`](#val-overloadedof)'s of an overloaded
+string literal (M22c) whose type is not String.
+
+NONE at String, or where the literal is not OverloadedStrings'.
 
 ## Expressions
 
@@ -656,6 +690,20 @@ It is `fromRational` of Ratio's `n :% d`, `n/d` its value in lowest
 terms (3.2), but a `Double` or a `Float` itself where `fractional` is
 the Prelude's instance at that type.
 
+### <a name="val-negativezero"></a>`negativeZero`
+
+```sml
+val negativeZero : HsAst.lit_ -> HsAst.lit_ option
+```
+
+`negativeZero l` is the literal `l` without its sign where `l` is a
+negative literal of the value zero (NegativeLiterals,
+LexicalNegation).
+
+Such a literal is the negation of the one without its sign, as GHC
+has it (`GHC/Rename/Pat.hs`, Note \[Negative zero\]): so `-0.0` is a
+negative zero at Double, and `-0` at Double too.
+
 ### <a name="val-stringlit"></a>`stringLit`
 
 ```sml
@@ -666,6 +714,18 @@ val stringLit : int list -> HsDsCore.texp
 
 Its bytes in UTF-8 are unpacked lazily by the runtime's
 `primUnpackString` (D24's A).
+
+### <a name="val-fromstringlit"></a>`fromStringLit`
+
+```sml
+val fromStringLit : env -> int list * HsTypes.ty * HsEvidence.dict -> HsDsCore.texp
+```
+
+`fromStringLit env (chars, t, isString)` is `fromString` at `t` of
+the string of the code points `chars`.
+
+OverloadedStrings' literal (M22c), `isString` the dictionary of
+IsString at `t`.
 
 ### <a name="val-tohaskell"></a>`toHaskell`
 

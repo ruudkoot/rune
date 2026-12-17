@@ -100,6 +100,26 @@ struct
          frames := tl (!frames))
     | _ => f ()
 
+  (* Is the declaration of the annotation `a`, in the exact print, one of
+     GADT syntax (GADTSyntax)? Its own tokens hold `where`, which the
+     Report's has not. *)
+  fun gadtWritten (a : A.ann) =
+    !mode = Exact andalso hasSpan a andalso
+    List.exists (fn {start, stop, ...} : A.tok => stop - start = 5 andalso String.substring (!src, start, 5) = "where")
+      (#toks a)
+
+  (* In the exact print, a declaration as the source has it: one of GADT
+     syntax, whose tree holds the Report's constructors, their tokens in
+     another order than the text's and its result's dropped. *)
+  fun verbatim (a : A.ann) =
+    (case #toks a of
+       t :: _ => printTrivia (#trivia t)
+     | [] => ();
+     slice (#start (#span a), #stop (#span a));
+     case !frames of
+       Frame {queue, ...} :: _ => queue := []
+     | [] => ())
+
   (* a token that the node being printed stands for *)
   fun tk (s, k) =
     case !mode of
@@ -211,20 +231,53 @@ struct
 
   fun lit (A.Lit (a, l)) = leaf (a, [(litText l, Word)])
 
+  (* The parts of a head, each where it starts and its print: in the
+     exact print in the order of the source, where an operator stands
+     between its operands, `a :+: b` (TypeOperators); in the others as
+     given, the operator first, `(:+:) a b`. *)
+  fun inOrder (parts : (int * (unit -> unit)) list) =
+    case !mode of
+      Exact =>
+        let
+          fun insert (x, []) = [x]
+            | insert (x, y :: ys) = if #1 x < #1 y then x :: y :: ys else y :: insert (x, ys)
+        in
+          List.app (fn (_, f) => f ()) (List.foldl insert [] parts)
+        end
+    | _ => List.app (fn (_, f) => f ()) parts
+  fun startOf ({span = {start, ...}, ...} : A.ann) = start
+  fun nameStart (A.Name (a, _)) = startOf a
+
   (* ---- types ---- *)
+
+  (* a kind (KindSignatures, StandaloneKindSignatures) *)
+  fun kind (A.K (a, x)) =
+    node a (fn () =>
+      case x of
+        A.KStar => kw "*"
+      | A.KFun (k1, k2) => (kind k1; kw "->"; kind k2)
+      | A.KParen k => (tk ("(", Open); kind k; tk (")", Close))
+      | A.KCon n => plain n)
 
   fun ty (A.T (a, x)) =
     node a (fn () =>
       case x of
         A.TVar v => plain v
-      | A.TCon c => plain c
+      (* a type operator prefix in parentheses, `(+)` (TypeOperators) *)
+      | A.TCon c => var c
       | A.TApp (f, b) => (ty f; ty b)
       | A.TFun (f, b) => (ty f; kw "->"; ty b)
       | A.TList t => (tk ("[", Open); ty t; tk ("]", Close))
       | A.TTuple ts => (tk ("(", Open); commas ty ts; tk (")", Close))
-      | A.TParen t => (tk ("(", Open); ty t; tk (")", Close)))
+      | A.TParen t => (tk ("(", Open); ty t; tk (")", Close))
+      | A.TSig (t, k) => (tk ("(", Open); ty t; kw "::"; kind k; tk (")", Close))
+      (* a context inside a type with no `forall` of its own (RankNTypes,
+         the haskell2010 roadmap's M26) is `TForall ([], SOME c, t)` *)
+      | A.TForall ([], c, t) => (context c; ty t)
+      | A.TForall (bs, c, t) => (kw "forall"; List.app plain bs; tk (".", Close); context c; ty t)
+      | A.TSeq items => List.app (fn A.TA t => ty t | A.TO q => qop q) items)
 
-  fun context NONE = ()
+  and context NONE = ()
     | context (SOME c) = (ty c; kw "=>")
 
   (* ---- patterns ---- *)
@@ -238,19 +291,27 @@ struct
       | A.PNegLit l => (kw "-"; lit l)
       | A.PCon (c, ps) => (var c; List.app pat ps)
       | A.PRec (c, fs) =>
-          (var c; kw "{"; commas (fn (f, p) => (var f; kw "="; pat p)) fs; kw "}")
+          (var c; kw "{";
+           commas (fn (f, A.P (_, A.PPun)) => var f | (_, p as A.P (_, A.PRecWild)) => pat p | (f, p) => (var f; kw "="; pat p)) fs;
+           kw "}")
       | A.PTuple ps => (tk ("(", Open); commas pat ps; tk (")", Close))
       | A.PList ps => (tk ("[", Open); commas pat ps; tk ("]", Close))
       | A.PParen p => (tk ("(", Open); pat p; tk (")", Close))
       | A.PAs (v, p) => (var v; tk ("@", Tight); pat p)
       | A.PLazy p => (tk ("~", Prefix); pat p)
+      | A.PBang p => (tk ("!", Prefix); pat p)
       | A.PNPlusK (v, k) => (var v; kw "+"; lit k)
       | A.PSeq items => List.app (fn A.PA p => pat p | A.PO q => qop q) items
-      | A.PJux ps => List.app pat ps)
+      | A.PJux ps => List.app pat ps
+      | A.PPun => ()
+      | A.PRecWild => kw ".."
+      | A.PSig (p, t) => (pat p; kw "::"; ty t)
+      | A.PView (e, p) => (exp e; kw "->"; pat p)
+      | A.POr ps => (tk ("(", Open); sepBy (pat, fn () => tk (";", Close)) ps; tk (")", Close)))
 
   (* ---- expressions and declarations ---- *)
 
-  fun exp (A.E (a, x)) =
+  and exp (A.E (a, x)) =
     node a (fn () =>
       case x of
         A.EVar v => var v
@@ -277,9 +338,30 @@ struct
       | A.ERightSec (q, e) => (tk ("(", Open); qop q; exp e; tk (")", Close))
       | A.ERecCon (c, fs) => (var c; fields fs)
       | A.ERecUpd (e, fs) => (exp e; fields fs)
-      | A.ESig (e, c, t) => (exp e; kw "::"; context c; ty t))
+      | A.ESig (e, c, t) => (exp e; kw "::"; context c; ty t)
+      | A.ELamCase alts => (tk ("\\", Prefix); kw "case"; block (alts, alt))
+      | A.ELamCases alts => (tk ("\\", Prefix); kw "cases"; block (alts, alt))
+      | A.ETupleSec cs =>
+          (tk ("(", Open); sepBy (fn SOME e => exp e | NONE => (), fn () => tk (",", Close)) cs; tk (")", Close))
+      | A.EParComp (e, bs) => (tk ("[", Open); exp e; List.app (fn qs => (kw "|"; commas stmt qs)) bs; tk ("]", Close))
+      | A.EPostfixSec (e, q) => (tk ("(", Open); exp e; qop q; tk (")", Close))
+      (* no space after the `-`, which would make it an operator *)
+      | A.EPrefixNeg e => (tk ("-", Prefix); exp e)
+      | A.EPun => ()
+      | A.ERecWild => kw ".."
+      | A.ETyApp (e, t) => (exp e; tk ("@", Prefix); case t of SOME t => ty t | NONE => kw "_")
+      (* in braces in every print but the exact one, which has the
+         source's tokens, so that an inner one's guards end where its
+         braces do (MultiWayIf) *)
+      | A.EMultiIf gs =>
+          (kw "if"; kw "{";
+           List.app (fn A.Guard (ga, qs, e) => node ga (fn () => (kw "|"; commas stmt qs; kw "->"; exp e))) gs;
+           kw "}")
+      | A.EQualDo (q, ss) => (kw (q ^ ".do"); block (ss, stmt)))
 
-  and fields fs = (kw "{"; commas (fn (f, e) => (var f; kw "="; exp e)) fs; kw "}")
+  and fields fs =
+    (kw "{"; commas (fn (f, A.E (_, A.EPun)) => var f | (_, e as A.E (_, A.ERecWild)) => exp e | (f, e) => (var f; kw "="; exp e)) fs;
+     kw "}")
 
   and stmt (A.S (a, x)) =
     node a (fn () =>
@@ -295,7 +377,7 @@ struct
       case x of
         A.Plain (e, w) => (kw sep; exp e; wheres w)
       | A.Guarded (gs, w) =>
-          (List.app (fn A.Guard (ga, g, e) => node ga (fn () => (kw "|"; exp g; kw sep; exp e))) gs;
+          (List.app (fn A.Guard (ga, qs, e) => node ga (fn () => (kw "|"; commas stmt qs; kw sep; exp e))) gs;
            wheres w))
 
   and wheres NONE = ()
@@ -308,7 +390,8 @@ struct
       | A.FInfix (l, q, r) => (pat l; qop q; pat r)
       | A.FParen (l, ps) => (tk ("(", Open); funlhs l; tk (")", Close); List.app pat ps))
 
-  and strict (b, t) = (if b then tk ("!", Prefix) else (); ty t)
+  and strict (m, t) =
+    ((case m of A.Strict => tk ("!", Prefix) | A.Lazy => tk ("~", Prefix) | A.Unmarked => ()); ty t)
 
   and constr (A.C (a, x)) =
     node a (fn () =>
@@ -318,15 +401,49 @@ struct
       | A.CRec (c, fs) =>
           (var c; kw "{";
            commas (fn A.Field (fa, vs, b, t) => node fa (fn () => (commas var vs; kw "::"; strict (b, t)))) fs;
-           kw "}"))
+           kw "}")
+      | A.CEx (vs, cx, k) =>
+          ((if null vs then () else (kw "forall"; List.app plain vs; tk (".", Close))); context cx; constr k))
 
-  and deriving NONE = ()
-    | deriving (SOME (A.Deriv (a, paren, cs))) =
-        node a (fn () =>
-          (kw "deriving";
-           if paren then (tk ("(", Open); commas plain cs; tk (")", Close)) else commas plain cs))
+  and strategy NONE = ()
+    | strategy (SOME A.Stock) = tk ("stock", Word)
+    | strategy (SOME A.Anyclass) = tk ("anyclass", Word)
+    | strategy (SOME A.Newtype) = kw "newtype"
+    | strategy (SOME (A.Via t)) = (tk ("via", Word); ty t)
 
-  and simple (c, vs) = (plain c; List.app plain vs)
+  (* a clause's `via t` follows its classes; another strategy precedes them *)
+  and deriving ds =
+    List.app (fn A.Deriv (a, st, paren, cs) =>
+                node a (fn () =>
+                  (kw "deriving";
+                   (case st of SOME (A.Via _) => () | _ => strategy st);
+                   if paren then (tk ("(", Open); commas derived cs; tk (")", Close)) else commas derived cs;
+                   (case st of SOME (A.Via _) => strategy st | _ => ())))) ds
+
+  (* a clause's class, with the types it is given before the data type *)
+  and derived (c, us) = (plain c; List.app ty us)
+
+  (* a head, a type operator's prefix in parentheses, `(+) a b`, but in
+     the exact print *)
+  and simple (c, vs) =
+    inOrder ((nameStart c, fn () => var c) ::
+             List.map (fn b => (case b of A.Bare v => nameStart v | A.Kinded (a, _, _) => startOf a, fn () => binder b)) vs)
+
+  (* an instance's class and types, as a head's: a class operator's
+     operand an application, `Maybe a`, in parentheses in the explicit and
+     implicit prints *)
+  and instHead (c, ts) =
+    inOrder ((nameStart c, fn () => var c) ::
+             List.map (fn t as A.T (a, x) =>
+                         (startOf a,
+                          fn () => case (x, !mode) of
+                                     (A.TApp _, Exact) => ty t
+                                   | (A.TApp _, _) => (tk ("(", Open); ty t; tk (")", Close))
+                                   | _ => ty t)) ts)
+
+  (* a binder of a declaration's head: bare, or `(a :: k)` (KindSignatures) *)
+  and binder (A.Bare v) = plain v
+    | binder (A.Kinded (a, v, k)) = node a (fn () => (tk ("(", Open); plain v; kw "::"; kind k; tk (")", Close)))
 
   and body what NONE = ()
     | body what (SOME ds) = (kw "where"; block (ds, decl))
@@ -335,6 +452,7 @@ struct
     node a (fn () =>
       case x of
         A.DSig (vs, c, t) => (commas var vs; kw "::"; context c; ty t)
+      | A.DDefaultSig (vs, c, t) => (kw "default"; commas var vs; kw "::"; context c; ty t)
       | A.DFixity (f, p, ops) =>
           (kw (case f of A.Infix => "infix" | A.Infixl => "infixl" | A.Infixr => "infixr");
            (case p of SOME n => lit n | NONE => ());
@@ -342,13 +460,37 @@ struct
       | A.DFun (l, r) => (funlhs l; rhs "=" r)
       | A.DPat (p, r) => (pat p; rhs "=" r)
       | A.DType (c, vs, t) => (kw "type"; simple (c, vs); kw "="; ty t)
+      | A.DKindSig (cs, k) => (kw "type"; commas var cs; kw "::"; kind k)
       | A.DData (cx, c, vs, cs, d) =>
-          (kw "data"; context cx; simple (c, vs); kw "="; sepBy (constr, fn () => kw "|") cs; deriving d)
+          if gadtWritten a then verbatim a
+          else
+          (kw "data"; context cx; simple (c, vs);
+           (* an empty data declaration (2010's 4.2.1) has no `=` *)
+           if null cs then () else kw "="; sepBy (constr, fn () => kw "|") cs; deriving d)
       | A.DNewtype (cx, c, vs, k, d) =>
-          (kw "newtype"; context cx; simple (c, vs); kw "="; constr k; deriving d)
-      | A.DClass (cx, c, v, b) => (kw "class"; context cx; plain c; plain v; body "class" b)
-      | A.DInstance (cx, c, t, b) => (kw "instance"; context cx; plain c; ty t; body "instance" b)
-      | A.DDefault ts => (kw "default"; tk ("(", Open); commas ty ts; tk (")", Close)))
+          if gadtWritten a then verbatim a
+          else (kw "newtype"; context cx; simple (c, vs); kw "="; constr k; deriving d)
+      | A.DClass (cx, c, (vs, fds), b) =>
+          (kw "class"; context cx; simple (c, vs);
+           (case fds of
+              [] => ()
+            | _ => (kw "|"; commas (fn A.FunDep (l, r) => (List.app plain l; kw "->"; List.app plain r)) fds));
+           body "class" b)
+      | A.DInstance (ov, cx, c, ts, b) =>
+          (kw "instance";
+           (* the exact print has the pragma among the trivia of the token after `instance` *)
+           (case ov of
+              SOME A.Overlappable => kw "{-# OVERLAPPABLE #-}"
+            | SOME A.Overlapping => kw "{-# OVERLAPPING #-}"
+            | SOME A.Overlaps => kw "{-# OVERLAPS #-}"
+            | SOME A.Incoherent => kw "{-# INCOHERENT #-}"
+            | NONE => ());
+           context cx; instHead (c, ts); body "instance" b)
+      | A.DDeriving (st, cx, c, us, t) => (kw "deriving"; strategy st; kw "instance"; context cx; plain c; List.app ty us; ty t)
+      | A.DDefault ts => (kw "default"; tk ("(", Open); commas ty ts; tk (")", Close))
+      | A.DForeign {export, callconv, safety, entity, var = v, ty = t} =>
+          (kw "foreign"; kw (if export then "export" else "import"); plain callconv; Option.app plain safety;
+           Option.app lit entity; var v; kw "::"; ty t))
 
   (* ---- modules ---- *)
 
@@ -360,7 +502,7 @@ struct
     node a (fn () =>
       case x of
         A.EntVar v => var v
-      | A.EntType (c, s) => (plain c; sub s)
+      | A.EntType (c, s) => (var c; sub s)
       | A.EntModule m => (kw "module"; plain m))
 
   fun import (A.Import (a, {qualified, module = m, as_, hiding, spec})) =

@@ -234,6 +234,15 @@ static void op_int_sub(const int64_t *p) { (void)p; ms_int_arith(&M, MS_SUB, &sl
 static void op_int_mul(const int64_t *p) { (void)p; ms_int_arith(&M, MS_MUL, &slow_label); }
 static void op_int_neg(const int64_t *p) { (void)p; ms_int_neg(&M, &slow_label); }
 static void op_int_to_char(const int64_t *p) { (void)p; ms_int_to_char(&M, &slow_label); }
+/* an int modulo its bits, and its bits (the haskell2010 roadmap's D21 and D22) */
+static void op_int_wrap_add(const int64_t *p) { (void)p; ms_int_wrap_arith(&M, MS_ADD); }
+static void op_int_wrap_sub(const int64_t *p) { (void)p; ms_int_wrap_arith(&M, MS_SUB); }
+static void op_int_wrap_mul(const int64_t *p) { (void)p; ms_int_wrap_arith(&M, MS_MUL); }
+static void op_int_wrap_neg(const int64_t *p) { (void)p; ms_int_wrap_neg(&M); }
+static void op_int_and(const int64_t *p) { (void)p; ms_int_wrap_arith(&M, MS_AND); }
+static void op_int_or(const int64_t *p) { (void)p; ms_int_wrap_arith(&M, MS_OR); }
+static void op_int_xor(const int64_t *p) { (void)p; ms_int_wrap_arith(&M, MS_XOR); }
+static void op_int_not(const int64_t *p) { (void)p; ms_int_not(&M); }
 static void op_word_add(const int64_t *p) { (void)p; ms_word_arith(&M, MS_ADD, &slow_label); }
 static void op_word_sub(const int64_t *p) { (void)p; ms_word_arith(&M, MS_SUB, &slow_label); }
 static void op_word_mul(const int64_t *p) { (void)p; ms_word_arith(&M, MS_MUL, &slow_label); }
@@ -297,6 +306,14 @@ static const Op ops[] = {
     { "intMul line slow", op_int_mul, {{0,0}}, 0, 1 },
     { "intNeg line slow", op_int_neg, {{0,0}}, 0, 1 },
     { "intToChar line slow", op_int_to_char, {{0,0}}, 0, 1 },
+    { "intWrapAdd line slow", op_int_wrap_add, {{0,0}}, 0, 1 },
+    { "intWrapSub line slow", op_int_wrap_sub, {{0,0}}, 0, 1 },
+    { "intWrapMul line slow", op_int_wrap_mul, {{0,0}}, 0, 1 },
+    { "intWrapNeg line slow", op_int_wrap_neg, {{0,0}}, 0, 1 },
+    { "intAnd line slow", op_int_and, {{0,0}}, 0, 1 },
+    { "intOr line slow", op_int_or, {{0,0}}, 0, 1 },
+    { "intXor line slow", op_int_xor, {{0,0}}, 0, 1 },
+    { "intNot line slow", op_int_not, {{0,0}}, 0, 1 },
     { "wordAdd line slow", op_word_add, {{0,0}}, 0, 1 },
     { "wordSub line slow", op_word_sub, {{0,0}}, 0, 1 },
     { "wordMul line slow", op_word_mul, {{0,0}}, 0, 1 },

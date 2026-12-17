@@ -15,6 +15,14 @@
    fixity declaration only for what its group defines; an instance's method
    one of its class's.
 
+   GHC's names of records (the haskell2010 roadmap's M19) are read here
+   too: a field of a construction or a pattern is one of its constructor's
+   type (DisambiguateRecordFields), a name of an update's that stands for
+   several types' fields the one of the type that has a field of each name
+   it gives (DuplicateRecordFields), a record's `..` the constructor's
+   fields (RecordWildCards), and a field without its selector names no
+   value (NoFieldSelectors).
+
    Area: Languages *)
 signature HS_RENAME =
 sig
@@ -27,12 +35,19 @@ sig
   type renamed = {module : HsAst.module, localFixities : fixity HsStringMap.map,
                   errors : (HsSource.span * string) list}
 
-  (* `rename {id, scope, defOf} m` renames the module `m` of identity
-     `id`, whose scope is `scope`.
+  (* `rename {id, scope, defOf, language, fieldsOf, withheld} m` renames
+     the module `m` of identity `id`, whose scope is `scope`, read under
+     `language`.
 
      `defOf` gives the definition of every entity of the program by
-     `HsModules.key`. *)
-  val rename : {id : string, scope : HsModules.scope, defOf : string -> HsModules.def option}
+     `HsModules.key`, and `fieldsOf` the fields' names of a constructor
+     declared with fields, in order, by its key (HsModules.recordFields),
+     NONE for any other. `withheld` is what the Prelude exports where the
+     module's language leaves out its implicit import (NoImplicitPrelude),
+     else nothing: the error of a name not in scope that is one of these
+     gives the hint of ImplicitPrelude (the haskell2010 roadmap's D11). *)
+  val rename : {id : string, scope : HsModules.scope, defOf : string -> HsModules.def option, language : HsLanguage.t,
+                fieldsOf : string -> string list option, withheld : HsModules.entity list}
                -> HsAst.module -> renamed
 
   (* `topFixities (id, m)` is the fixities that the module `m` of identity

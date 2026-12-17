@@ -1,6 +1,6 @@
 # structure HsDesugar
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsDesugar**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsDesugar**
 
 |  |  |
 | --- | --- |
@@ -32,7 +32,7 @@ What each means is on [`HS_DESUGAR`](../sig/HS_DESUGAR.md); the types are this s
 | val | [`library`](../sig/HS_DESUGAR.md#val-library) | `{derived : (string * string * HsAst.decl list) list, entity : string * string * string -> string, evidence : HsEvidence.table, groups : string list list, infer : HsInfer.env, leaves : (string * string list) list, modules : module_ list, prelude : string * string -> string option, runtime : Core.decl list} -> library` |
 | val | [`missingPrimitives`](../sig/HS_DESUGAR.md#val-missingprimitives) | `unit -> string list` |
 | val | [`prepare`](../sig/HS_DESUGAR.md#val-prepare) | `library -> unit` |
-| val | [`program`](../sig/HS_DESUGAR.md#val-program) | `{derived : (string * string * HsAst.decl list) list, entity : string * string * string -> string, evidence : HsEvidence.table, groups : string list list, infer : HsInfer.env, leaves : (string * string list) list, main : string, modules : module_ list, prelude : string * string -> string option, runtime : Core.decl list} -> Core.decl list` |
+| val | [`program`](../sig/HS_DESUGAR.md#val-program) | `{derived : (string * string * HsAst.decl list) list, entity : string * string * string -> string, evidence : HsEvidence.table, groups : string list list, infer : HsInfer.env, leaves : (string * string list) list, main : string, modules : module_ list, prelude : string * string -> string option, roots : string list, runtime : Core.decl list} -> Core.decl list` |
 | val | [`programOn`](../sig/HS_DESUGAR.md#val-programon) | `library * {derived : (string * string * HsAst.decl list) list, entity : string * string * string -> string, evidence : HsEvidence.table, groups : string list list, infer : HsInfer.env, main : string, modules : module_ list, prelude : string * string -> string option} -> Core.decl list` |
 | val | [`translationNames`](../sig/HS_DESUGAR.md#val-translationnames) | `(string * string * string) list` |
 | val | [`unit`](../sig/HS_DESUGAR.md#val-unit) | `{derived : (string * string * HsAst.decl list) list, entity : string * string * string -> string, evidence : HsEvidence.table, infer : HsInfer.env, interfaces : interface list, leaves : (string * string list) list, main : string option, modules : module_ list, prelude : string * string -> string option, runtime : Core.decl list} -> Core.decl list * interface` |

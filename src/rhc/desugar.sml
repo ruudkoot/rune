@@ -24,8 +24,10 @@ struct
       (* what the Prelude exports, which the translations name *)
       fun prelude (space, name) =
         Option.map Mo.key (List.find (fn (e : Mo.entity) => #space e = spaceOf space andalso #name e = name)
-                             (exportsOf (RhcLibrary.identity "Prelude")))
-      fun entity (space, m, name) = Mo.key {space = spaceOf space, home = RhcLibrary.identity m, name = name}
+                             (exportsOf (RhcLibrary.identity (RhcLibrary.roleModule "Prelude"))))
+      (* an entity of the library, by the role of its module *)
+      fun entity (space, m, name) =
+        Mo.key {space = spaceOf space, home = RhcLibrary.identity (RhcLibrary.roleModule m), name = name}
     in
       {modules = List.map (fn (n : RhcGraph.node, m) => {id = #id n, ast = m, library = #library n}) (#modules r),
        infer = infer, evidence = #evidence r, derived = #derived r, prelude = prelude, entity = entity}
@@ -35,7 +37,7 @@ struct
      order *)
   fun groupsOf (g : RhcGraph.graph) = List.map (List.map (fn (n : RhcGraph.node) => #id n)) (#groups g)
 
-  fun leaves () = List.map (fn (l, names) => (RhcLibrary.identity l, names)) RhcLibrary.leaves
+  fun leaves () = List.map (fn (l, names) => (RhcLibrary.identity l, names)) (RhcLibrary.leaves ())
 
   (* the key of the program's main: what Main exports by the name, wherever
      it is defined (5: Main may import it and export it again) *)
@@ -53,6 +55,52 @@ struct
      units goes (M21f), for its tests *)
   val byUnits = ref false
 
+  (* ---- the end of a program with finalizers (the haskell2010 roadmap's
+     D30, M16) ----
+
+     A program whose modules include the library's Foreign.ForeignPtr
+     ends by running what was registered to run at its end, its
+     ForeignPtrs' finalizers: Core's `main`, the wrapper of the program's
+     main the desugarer makes (HsDesugar), runs the program's main under
+     PreludeRuntime2010's rtMain, which runs them (rtExit) after main
+     returns or raises; exitWith runs them before it ends the program.
+     The criterion is the program's set of modules, the units a link
+     takes: a link by units, whole, with --no-store or from the store,
+     each the same; never what Core reaches, before or after the
+     simplifier. Any other program's `main` is the wrapper as it was.
+     `atExit ids` is whether a program of the modules `ids` has it, and
+     `rtMain ()` the Core name of rtMain, which its link reaches too: a
+     root of the driver's link by units, and of HsDesugar.program's the
+     whole way (`whole`). *)
+  fun atExit (ids : string list) = List.exists (fn id => id = RhcLibrary.identity "Foreign.ForeignPtr") ids
+
+  fun rtMain () = RhcLibrary.identity "PreludeRuntime2010" ^ ".rtMain"
+
+  (* `withExit p`: p, its `main` the wrapper `\w -> (cast m rep) w` with
+     the program's main `m`, of IO t, run as `rtMain @t m` *)
+  fun withExit (p : Core.program) : Core.program =
+    let
+      val rt = rtMain ()
+      val m = "%main"
+      fun hooked (Core.Val ("main", rep as Core.TFun (_, Core.TUTuple [_, t]),
+                            Core.Lam (bs, Core.App (Core.Cast (inner, rep'), args)))) =
+            Core.Val ("main", rep,
+                      Core.Lam (bs, Core.App (Core.Cast (Core.Let (m, Core.TApp (Core.TCon "IO", t), inner,
+                                                                   Core.App (Core.Atom (Core.Var rt),
+                                                                             [Core.TyArg t, Core.ValArg (Core.Var m)])),
+                                                         rep'),
+                                              args)))
+        | hooked (Core.Val ("main", _, _)) = raise Fail "the program's main is not the desugarer's wrapper"
+        | hooked d = d
+    in
+      if List.exists (fn Core.Val (x, _, _) => x = rt | _ => false) p then List.map hooked p
+      else raise Fail ("a program of Foreign.ForeignPtr without " ^ rt)
+    end
+
+  (* `program`'s, whole or by units: the graph's modules *)
+  fun ending (g : RhcGraph.graph) (p : Core.program) =
+    if atExit (List.concat (groupsOf g)) then withExit p else p
+
   (* `program (g, r, strings)` is the Core program of the program of the
      graph `g`, checked as `r`, its string literals unpacked as `strings`
      says (D24) *)
@@ -64,7 +112,7 @@ struct
         (HsDesugar.program
            {modules = modules, groups = groupsOf g, infer = infer, evidence = evidence, derived = derived,
             prelude = prelude, entity = entity, runtime = CoreRuntime.program strings, leaves = leaves (),
-            main = mainOf (g, r)})
+            main = mainOf (g, r), roots = if atExit (List.concat (groupsOf g)) then [rtMain ()] else []})
     end
 
   (* `unit (interfaces, group, g, r)` is the Core of the unit of the modules
@@ -139,5 +187,5 @@ struct
       CoreRuntime.link strings (CoreUnits.join (go (groupsOf g, [], [])))
     end
 
-  fun program (g, r, strings) = if !byUnits then byUnit (g, r, strings) else whole (g, r, strings)
+  fun program (g, r, strings) = ending g (if !byUnits then byUnit (g, r, strings) else whole (g, r, strings))
 end

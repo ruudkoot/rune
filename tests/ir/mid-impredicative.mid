@@ -1,0 +1,47 @@
+(* run: alone *)
+(* Mid is impredicative (D1 of the mid-proposals roadmap): a type variable,
+   and a type name's parameter, may stand for a type with a forall in it,
+   as in System F and GHC's Core. The identity used at the identity's type
+   and given itself, which predicative Mid refused; a list of pairs of the
+   identity and an int, whose elements' type has a forall in a field; and
+   a cell holding the polymorphic identity, read and used at two types. Each
+   a forall where a type variable or a type name's parameter stands. *)
+(funs
+  (fn gid ['a] ((v1 : 'a)) : 'a
+    (return v1)))
+(funs
+  (fn gputs ((vs : string)) : unit
+    (let (vt : string) (prim string_concat vs "\n" : (string * string) -> string)
+    (return (prim print vt : string -> unit)))))
+(funs
+  (fn gshow ((vi : int)) : unit
+    (let (vis : string) (prim int_to_string vi : int -> string)
+    (return (app gputs vis)))))
+(funs
+  (fn gcell ((vz : unit)) : unit
+    (let (vr : (forall ['e] 'e -> 'e) ref) (prim ref_new gid : (forall ['e] 'e -> 'e) -> (forall ['e] 'e -> 'e) ref)
+    (let (vg : (forall ['e] 'e -> 'e)) (prim ref_get vr : (forall ['e] 'e -> 'e) ref -> (forall ['e] 'e -> 'e))
+    (let (vcs : string) (app vg[string] "cell")
+    (let (vu4 : unit) (app gputs vcs)
+    (let (vci : int) (app vg[int] 9)
+    (return (app gshow vci)))))))))
+(val gmain : unit
+  (let (v2 : (forall ['b] 'b -> 'b)) (app gid[(forall ['b] 'b -> 'b)] gid)
+  (let (v3 : int) (app v2[int] 5)
+  (let (vu1 : unit) (app gshow v3)
+  (let (vp : (forall ['c] 'c -> 'c) * int) (tuple gid 7)
+  (let (vnil : ((forall ['c] 'c -> 'c) * int) list) (con0 0 : ((forall ['c] 'c -> 'c) * int) list)
+  (let (vcell : ((forall ['c] 'c -> 'c) * int) * ((forall ['c] 'c -> 'c) * int) list) (tuple vp vnil)
+  (let (vl : ((forall ['c] 'c -> 'c) * int) list) (con 1 vcell : ((forall ['c] 'c -> 'c) * int) list)
+  (case vl
+    (1
+      (let (vht : ((forall ['c] 'c -> 'c) * int) * ((forall ['c] 'c -> 'c) * int) list) (decon 1 vl : ((forall ['c] 'c -> 'c) * int) list)
+      (let (vh : (forall ['c] 'c -> 'c) * int) (select 0 vht)
+      (let (vhf : ['d] 'd -> 'd) (select 0 vh)
+      (let (vhn : int) (select 1 vh)
+      (let (vls : string) (app vhf[string] "list")
+      (let (vu2 : unit) (app gputs vls)
+      (let (vn : int) (app vhf[int] vhn)
+      (let (vu3 : unit) (app gshow vn)
+      (return (app gcell ())))))))))))
+    (else (return ())))))))))))

@@ -1,0 +1,9 @@
+[(0,'a',False),(0,'a',True),(0,'b',False),(0,'b',True),(1,'a',False),(1,'a',True),(1,'b',False),(1,'b',True)]
+(10,48)
+False
+([Space,LineSeparator,ParagraphSeparator,Control],26,False)
+([ReadMode,WriteMode,AppendMode,ReadWriteMode],2,False)
+([AbsoluteSeek,RelativeSeek,SeekFromEnd],1,2)
+([One,Other],1,0)
+('y',(One,Other))
+(1.5 :+ (-2.0),1.5,-2.0)

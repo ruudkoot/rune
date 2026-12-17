@@ -1,11 +1,11 @@
-# Haskell 98 front end
+# Haskell front end
 
 Area: Languages
 
 This library is the front end and the intermediate language of rhc, the
-Haskell 98 compiler of the haskell98 roadmap. Rune alone builds it (the
-roadmap's D42): the other SML systems may compile it, and nothing holds
-them to it.
+compiler of Haskell 2010 and Haskell 98 of the haskell98 and haskell2010
+roadmaps. Rune alone builds it (the haskell98 roadmap's D42): the other SML
+systems may compile it, and nothing holds them to it.
 
 `Core` is rhc's typed lazy intermediate language (D2): System F with type
 constructors applied to types, a lazy `let` and `letrec`, and a `case` that
@@ -38,7 +38,11 @@ function it is lowered to: `CorePrimIo` gives the IO library's positions of
 files and errors of the system's, over `CoreFiles`, the interpreter's files;
 `CorePrimSys` the operating system's file system, process, environment,
 clock, time zone and randomness, which Directory, System, Time, CPUTime and
-Random read (the roadmap's M18), each over a primitive of Mid's.
+Random read (the roadmap's M18), each over a primitive of Mid's;
+`CorePrimFfi` Haskell 2010's foreign function interface (the haskell2010
+roadmap's M15): C's functions and objects looked up, prepared and called,
+callbacks, and storage, over Rune's `foreign` and `foreign_callback`, and on
+the interpreter over RuneForeign, a callback a machine of its own.
 
 `CoreSimplify` is rhc's optimiser (`simplify.build`, the roadmap's M23;
 D47-D49), on Core at -O2: a simplifier that inlines, reduces cases of what
@@ -51,8 +55,9 @@ expression is a value already (D48's pedantic rule), with GHC's default as an
 option for measurement. Its `unfoldings` are what a unit's interface gives
 its clients to inline (D44).
 
-The syntax (`syntax.build`, the roadmap's M11) reads a file of Haskell 98 to
-a tree that keeps all of it. `HsLiterate` gives a literate file's program
+The syntax (`syntax.build`, the roadmap's M11) reads a file of Haskell 98 or
+Haskell 2010, with the forms of the GHC names its language has, to a tree
+that keeps all of it. `HsLiterate` gives a literate file's program
 text, the length of the file; `HsLexer` makes it tokens, each with the
 comments, pragmas and white space before it; `HsLayout` is the Report's
 layout algorithm, run a token at a time as `HsParser` pulls it, so that a
@@ -63,6 +68,18 @@ block in braces, by layout, or exactly as its file was (D28), and `HsDump`
 as text. `HsSource` holds spans and the front end's errors, `HsChar` the
 Report's classes of characters.
 
+A module is read and checked under its language (the haskell2010
+roadmap's D4 to D10): `HsLanguage` is its edition, Haskell 98 or
+Haskell 2010, and the set of rhc's features it has, resolved once from the
+command line's setting and the module's header as GHC resolves them, which
+every stage asks of the module it is working on, never of the run, and a
+unit's key holds in a canonical form. `HsHeader` reads the header's
+LANGUAGE pragmas from a module's text before it is lexed, each name with
+its place; in a module of Haskell 98 only the editions are read.
+`HsLibraryNames` are the names of the program's library that the stages
+name: the prefix of its modules' identities and the module of each role,
+the Prelude's, Ratio's and the rest.
+
 Desugaring (`desugar.build`, the roadmap's M15) makes a checked program
 the Core it means: `HsDesugar` applies the Report's translations of
 chapters 3 and 4 literally (D34's A), each class a data type of
@@ -71,5 +88,11 @@ the checker's evidence records give them (D31). `HsMatch` matches patterns
 in the Report's order, or as decision trees in Sestoft's order, rhc's at
 `-O2` (D34); `HsDsEnv` is what desugaring knows of the program, its names,
 types and records in Core, and `HsDsCore` builds Core with its types.
+`HsDsForeign` makes a foreign import's Core over `CorePrimFfi`'s primitives
+(the haskell2010 roadmap's M15, D32), its arguments forced and encoded, an
+IO import's call threading the state token; `HsForeign` is what the
+renamer, the checker, HsLint and the desugarer read of a foreign
+declaration alike: the conventions rhc compiles, the entity of 8.5.1, and
+the basic foreign types of 8.4.2.
 
-The roadmap is `docs/plans/language/haskell98.md`.
+The roadmaps are `docs/plans/language/haskell98.md` and `docs/plans/language/haskell2010.md`.

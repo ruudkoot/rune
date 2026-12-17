@@ -362,7 +362,12 @@ Compiled Prolog programs combine two prebuilt layers:
    recording exported `{unit, number}` link keys, `Mid` schemes, and `Low.rep`
    signatures. `WamToMid` imports these symbols through `SupportAbi`, and
    Rune's `Link` validates every cross-unit call and global read against
-   `Code.expects` and `Code.meta`. Passing `--standalone` omits the support
+   `Code.expects` and `Code.meta`. The `units` list in each target directory
+   names a unit by its path from the build tree's root
+   (`bin/rprolog.support.layer/registers/0000-initial.rbu`); `SupportAbi.loadDir`
+   takes that path from the working directory when a file is there, and
+   otherwise the file of that name in the layer's directory, so `bin/rprolog`
+   compiles from any directory. Passing `--standalone` omits the support
    layer for self-contained pure structural WAM kernels (which also compile
    quickly to native x86-64 via `bin/runeopt`).
 2. **Precompiled Prolog library snapshot (`bin/rprolog.layer`):** Built once by
@@ -497,6 +502,7 @@ Prolog source libraries live under `share/rprolog/` (never under `lib/` or
 | `--lint[=LEVEL]` | check level: `off` or `0`..`3` (bare `--lint` is `2`; honors `RUNE_LINT`; level 3 round-trips `WamText` and `MidText`) |
 | `--fuel=N` | bound middle-end optimization rewrites to `N` |
 | `-O0`, `-O1`, `-O2` | Mid optimization level (default `-O1`) |
+| `--loopify=MODE` | where Mid's `simplify` puts a self-tail-recursive function called once at its call as a loop: `auto` (default) where it pays, `on` wherever it may be, `off` nowhere; a setting of Mid's optional optimisations shared by every front end ([ir.md](ir.md), *The optional optimisations' settings*), in the code configuration where it is not `auto`. It acts on a whole program only: with `--standalone`, which compiles one; a program linked with the support layer is compiled a unit at a time |
 | `--target=registers\|stack` | target bytecode (`registers` default, or `stack` for `runevm-stack` / `runeopt`) |
 
 **Libraries, support layer, store, and identity.**

@@ -492,6 +492,32 @@ enum Prim {
   PRIM_net_sendfile = 486,
   PRIM_net_icmp_echo = 487,
   PRIM_net_stable_bytes = 488,
+  PRIM_int_add_wrap = 489,
+  PRIM_int_sub_wrap = 490,
+  PRIM_int_mul_wrap = 491,
+  PRIM_int_neg_wrap = 492,
+  PRIM_int_abs_wrap = 493,
+  PRIM_int_quot_wrap = 494,
+  PRIM_int_div_wrap = 495,
+  PRIM_intinf_to_int_wrap = 496,
+  PRIM_int_andb = 497,
+  PRIM_int_orb = 498,
+  PRIM_int_xorb = 499,
+  PRIM_int_notb = 500,
+  PRIM_int_lsl = 501,
+  PRIM_int_lsr = 502,
+  PRIM_int_asr = 503,
+  PRIM_address_peek_int = 504,
+  PRIM_address_peek_word64 = 505,
+  PRIM_address_peek_real = 506,
+  PRIM_address_poke_int = 507,
+  PRIM_address_poke_word64 = 508,
+  PRIM_address_poke_real = 509,
+  PRIM_address_peek_bytes = 510,
+  PRIM_address_poke_bytes = 511,
+  PRIM_address_of = 512,
+  PRIM_address_adopt = 513,
+  PRIM_address_call = 514,
   PRIM__COUNT
 };
 
@@ -985,6 +1011,32 @@ static const char *const prim_names[] = {
   "net_sendfile",
   "net_icmp_echo",
   "net_stable_bytes",
+  "int_add_wrap",
+  "int_sub_wrap",
+  "int_mul_wrap",
+  "int_neg_wrap",
+  "int_abs_wrap",
+  "int_quot_wrap",
+  "int_div_wrap",
+  "intinf_to_int_wrap",
+  "int_andb",
+  "int_orb",
+  "int_xorb",
+  "int_notb",
+  "int_lsl",
+  "int_lsr",
+  "int_asr",
+  "address_peek_int",
+  "address_peek_word64",
+  "address_peek_real",
+  "address_poke_int",
+  "address_poke_word64",
+  "address_poke_real",
+  "address_peek_bytes",
+  "address_poke_bytes",
+  "address_of",
+  "address_adopt",
+  "address_call",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1477,6 +1529,32 @@ static const unsigned char prim_arity[] = {
   4,
   4,
   1,
+  2,
+  2,
+  2,
+  1,
+  1,
+  2,
+  2,
+  1,
+  2,
+  2,
+  2,
+  1,
+  2,
+  2,
+  2,
+  2,
+  2,
+  2,
+  3,
+  3,
+  3,
+  2,
+  2,
+  1,
+  1,
+  2,
 };
 
 /* what each primitive's result is (the representations of
@@ -1972,6 +2050,32 @@ static const unsigned char prim_result[] = {
   1,
   1,
   1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  10,
+  3,
+  8,
+  8,
+  8,
+  6,
+  8,
+  10,
+  10,
+  0,
 };
 
 #define RUNE_PRIM_LIST(X) \
@@ -2463,6 +2567,32 @@ static const unsigned char prim_result[] = {
   X(net_if_name) \
   X(net_sendfile) \
   X(net_icmp_echo) \
-  X(net_stable_bytes)
+  X(net_stable_bytes) \
+  X(int_add_wrap) \
+  X(int_sub_wrap) \
+  X(int_mul_wrap) \
+  X(int_neg_wrap) \
+  X(int_abs_wrap) \
+  X(int_quot_wrap) \
+  X(int_div_wrap) \
+  X(intinf_to_int_wrap) \
+  X(int_andb) \
+  X(int_orb) \
+  X(int_xorb) \
+  X(int_notb) \
+  X(int_lsl) \
+  X(int_lsr) \
+  X(int_asr) \
+  X(address_peek_int) \
+  X(address_peek_word64) \
+  X(address_peek_real) \
+  X(address_poke_int) \
+  X(address_poke_word64) \
+  X(address_poke_real) \
+  X(address_peek_bytes) \
+  X(address_poke_bytes) \
+  X(address_of) \
+  X(address_adopt) \
+  X(address_call)
 
 #endif

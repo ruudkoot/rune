@@ -1,0 +1,2 @@
+Main.hs:11:1: error: the context's `C Int b` and the instance `C Int Bool` would determine a type of the signature through the functional dependency of `C`: improvement from a given, which rhc refuses, as GHC does (D34)
+status 1

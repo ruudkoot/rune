@@ -259,6 +259,84 @@ struct
                              not (#contFree inf) andalso not (#canDirect inf))
         | NONE => Expect.fail "missing calls_cc lamInfo"
 
+      (* 6. A procedure every return of which gives two values, and a loop
+         that ends in `values`, feed consumers of two through their twins;
+         `values` called through a global set once to the libraries'
+         definition becomes the core form (mid-proposals M7) *)
+      val dm = nv () val lp = nv () val q = nv () val r = nv ()
+      val i = nv () val s1 = nv () val s2 = nv ()
+      fun consumer2 () = let val c1 = nv () val c2 = nv () in lam ([c1, c2], prim ("*", [C.Var c1, C.Var c2])) end
+      val resProg : C.program = {
+        globals = [],
+        init =
+          C.LetrecStar ([
+            (dm, C.Lam {id = nl (), name = SOME "dm",
+                        clauses = [(C.Fixed 2, [q, r], C.Values [prim ("+", [C.Var q, C.Var r]),
+                                                                 prim ("-", [C.Var q, C.Var r])])],
+                        span = sp}),
+            (lp, C.Lam {id = nl (), name = SOME "lp",
+                        clauses = [(C.Fixed 3, [i, s1, s2],
+                          C.If (prim ("<", [C.Var i, litInt 1]),
+                            C.Values [C.Var s1, C.Var s2],
+                            app (C.Var lp, [prim ("-", [C.Var i, litInt 1]),
+                                            prim ("+", [C.Var s1, C.Var i]),
+                                            prim ("+", [C.Var s2, litInt 1])])))],
+                        span = sp})
+          ],
+            prim ("+", [
+              C.CallWithValues (lam ([], app (C.Var dm, [litInt 7, litInt 3])), consumer2 (), sp),
+              C.CallWithValues (lam ([], app (C.Var dm, [litInt 5, litInt 1])), consumer2 (), sp),
+              C.CallWithValues (lam ([], app (C.Var lp, [litInt 10, litInt 0, litInt 0])), consumer2 (), sp)
+            ]))
+      }
+      val resRes = O.optimize (O.defaultOptions, resProg)
+      val () = L.check (#program resRes)
+      (* lambdas are renumbered: found by name *)
+      fun resultsOfLam (res : O.opt_result, nm : string) =
+        Option.mapPartial #results
+          (List.find (fn (inf : O.lam_info) => #name inf = SOME nm) (IntMap.listItems (#lamInfo res)))
+      val () = check ("procedure of two values has results 2", resultsOfLam (resRes, "dm") = SOME 2)
+      val () = check ("loop ending in values has results 2", resultsOfLam (resRes, "lp") = SOME 2)
+      val () = check ("fused call-with-values leaves the program contFree", #progContFree resRes)
+      val () = check ("procedure-fed call-with-values kept for its twin",
+                      String.isSubstring "call-with-values" (ScmCoreText.show (#program resRes)))
+      val () =
+        case I.runProgram (#program resRes, I.defaultConfig) of
+          I.Done (I.VInt k) => check ("twin-fed cwv = 40 + 24 + 550", k = zi 614)
+        | _ => Expect.fail "resProg expected 614"
+      val noFuse = O.optimize ({fixLetrec = true, assignConv = true, foldConstants = true,
+                                fuseCallWithValues = false, specializePrims = true, betaReduce = true,
+                                analyzeContFree = true, knownGlobals = []}, resProg)
+      val () = check ("no fusion without fuseCallWithValues",
+                      resultsOfLam (noFuse, "dm") = NONE
+                      andalso not (#fusesValues noFuse)
+                      andalso not (#progContFree noFuse))
+
+      val valuesLib = {libPath = ["scheme", "base"], name = "values"}
+      val va = nv () val vb = nv () val vr = nv ()
+      val vx = nv () val vy = nv ()
+      val valuesProg : C.program = {
+        globals = [(valuesLib, 0, "values")],
+        init =
+          C.Begin [
+            setGlob (valuesLib, 0, caseLam (SOME "values", [
+              (C.Fixed 1, [va], C.Var va),
+              (C.Fixed 2, [va, vb], C.Values [C.Var va, C.Var vb]),
+              (C.AtLeast 0, [vr], prim ("apply", [glob (valuesLib, 0), C.Var vr]))
+            ])),
+            C.CallWithValues (lam ([], app (glob (valuesLib, 0), [litInt 6, litInt 7])),
+                              lam ([vx, vy], prim ("*", [C.Var vx, C.Var vy])), sp)
+          ]
+      }
+      val valuesRes = O.optimize (O.defaultOptions, valuesProg)
+      val () = L.check (#program valuesRes)
+      val () =
+        case I.runProgram (#program valuesRes, I.defaultConfig) of
+          I.Done (I.VInt k) => check ("values through its global fused = 42", k = zi 42)
+        | _ => Expect.fail "valuesProg expected 42"
+      val () = check ("values through its global becomes the core form",
+                      not (String.isSubstring "call-with-values" (ScmCoreText.show (#program valuesRes))))
+
       (* 5. isEvalReachable detection *)
       val evalRefProg : C.program = {
         globals = [({libPath = ["scheme", "eval"], name = "eval"}, 0, "eval")],
@@ -655,6 +733,113 @@ struct
       }
     end
 
+  (* 9d. Flonum arithmetic and comparisons, two flonums inline, a fixnum and a
+     flonum through the slow path, NaN and -0.0 (mid-proposals M7) *)
+  fun progFlo () : C.program =
+    let
+      val fsum = nv () val i = nv () val acc = nv ()
+      val x = nv () val nan = nv () val nz = nv ()
+      fun flo r = C.Lit (C.CFlo r)
+      fun via e = app (C.Var fsum, [litInt 0, e])
+    in
+      {
+        globals = [],
+        init =
+          C.LetrecStar ([
+            (fsum, namedLam ("fsum", [i, acc],
+              C.If (prim ("<", [C.Var i, litInt 1]),
+                C.Var acc,
+                app (C.Var fsum, [prim ("-", [C.Var i, litInt 1]), prim ("+", [C.Var acc, flo 0.5])]))))
+          ],
+            C.Let ([
+              (x, app (C.Var fsum, [litInt 10, flo 0.0])),
+              (nan, prim ("-", [via (flo Real.posInf), via (flo Real.posInf)])),
+              (nz, prim ("*", [via (flo ~1.0), via (flo 0.0)]))
+            ],
+              prim ("list", [
+                prim ("=", [C.Var x, flo 5.0]),
+                prim ("=", [prim ("*", [C.Var x, flo 2.5]), flo 12.5]),
+                prim ("=", [prim ("-", [C.Var x, flo 7.25]), flo ~2.25]),
+                prim ("<", [C.Var x, flo 6.0]),
+                prim (">", [C.Var x, flo 6.0]),
+                prim ("<=", [C.Var x, flo 5.0]),
+                prim (">=", [C.Var x, flo 5.5]),
+                prim ("=", [C.Var nan, C.Var nan]),
+                prim ("<", [C.Var nan, flo 1.0]),
+                prim (">=", [C.Var nan, flo 1.0]),
+                prim ("=", [C.Var nz, flo 0.0]),
+                prim ("<", [C.Var nz, flo 0.0]),
+                prim ("=", [prim ("+", [C.Var x, litInt 1]), flo 6.0]),
+                prim ("<", [litInt 1, C.Var x]),
+                prim ("=", [litInt 5, C.Var x]),
+                prim ("+", [via (litInt 1), litInt 2]),
+                prim ("fx+", [via (litInt 3), litInt 4])
+              ])))
+      }
+    end
+
+  (* 9e. call-with-values fed by procedures every return of which gives the
+     consumer's n values: a known procedure, a loop that ends in `values`, a
+     thunk bound to a variable, an error in the producer caught by a handler,
+     and a consumer known only at run time; and a procedure that makes a
+     lambda, which gets no twin (mid-proposals M7) *)
+  fun progValuesTwins () : C.program =
+    let
+      val dm = nv () val q = nv () val r = nv ()
+      val lp = nv () val i = nv () val s1 = nv () val s2 = nv ()
+      val bad = nv () val p = nv ()
+      val th = nv () val f = nv () val k = nv () val e = nv ()
+      val mk = nv () val x = nv () val g = nv () val y = nv ()
+      val r1 = nv () val r2 = nv () val r3 = nv () val r4 = nv () val r5 = nv () val r6 = nv () val r7 = nv ()
+      fun two (mk : C.core_exp * C.core_exp -> C.core_exp) =
+        let val a = nv () val b = nv () in lam ([a, b], mk (C.Var a, C.Var b)) end
+    in
+      {
+        globals = [],
+        init =
+          C.LetrecStar ([
+            (dm, namedLam ("dm", [q, r], C.Values [prim ("+", [C.Var q, C.Var r]), prim ("-", [C.Var q, C.Var r])])),
+            (lp, namedLam ("lp", [i, s1, s2],
+              C.If (prim ("<", [C.Var i, litInt 1]),
+                C.Values [C.Var s1, C.Var s2],
+                app (C.Var lp, [prim ("-", [C.Var i, litInt 1]),
+                                prim ("+", [C.Var s1, C.Var i]),
+                                prim ("+", [C.Var s2, litInt 1])])))),
+            (bad, namedLam ("bad", [p], C.Values [prim ("car", [C.Var p]), litInt 1])),
+            (th, namedLam ("th", [], app (C.Var dm, [litInt 5, litInt 1]))),
+            (mk, namedLam ("mk", [x],
+              C.Let ([(g, lam ([y], prim ("+", [C.Var x, C.Var y])))],
+                C.Values [app (C.Var g, [litInt 1]), app (C.Var g, [litInt 2])])))
+          ],
+            C.Let ([
+              (r1, C.CallWithValues (lam ([], app (C.Var dm, [litInt 7, litInt 3])),
+                                     two (fn (a, b) => prim ("list", [a, b])), sp)),
+              (r2, C.CallWithValues (lam ([], app (C.Var lp, [litInt 100000, litInt 0, litInt 0])),
+                                     two (fn (a, b) => prim ("+", [a, b])), sp)),
+              (r3, C.CallWithValues (C.Var th, two (fn (a, b) => prim ("-", [a, b])), sp)),
+              (r4, C.CallCC (lam ([k],
+                     C.WithExnHandler (
+                       lam ([e], app (C.Var k, [litInt 999])),
+                       lam ([], C.CallWithValues (lam ([], app (C.Var bad, [litInt 5])),
+                                                  two (fn (a, b) => prim ("+", [a, b])), sp)),
+                       sp)), sp)),
+              (r5, C.CallWithValues (lam ([], app (C.Var bad, [prim ("cons", [litInt 8, litNull])])),
+                                     two (fn (a, b) => prim ("+", [a, b])), sp))
+            ],
+              C.Let ([
+                (f, C.If (prim ("pair?", [C.Var r1]),
+                          two (fn (a, b) => prim ("*", [a, b])),
+                          two (fn (a, _) => a)))
+              ],
+                C.Let ([
+                  (r6, C.CallWithValues (lam ([], app (C.Var dm, [litInt 7, litInt 3])), C.Var f, sp)),
+                (r7, C.CallWithValues (lam ([], app (C.Var mk, [litInt 10])),
+                                       two (fn (a, b) => prim ("list", [a, b])), sp))
+                ],
+                  prim ("list", [C.Var r1, C.Var r2, C.Var r3, C.Var r4, C.Var r5, C.Var r6, C.Var r7])))))
+      }
+    end
+
   (* Format an ScmInterp value in Scheme write syntax matching ScmSupport.rt_write_val *)
   fun interpValToStr (v : I.value) : string =
     case v of
@@ -1000,6 +1185,16 @@ structure ScmLowerTestMain = Main (struct
       handle e => (ScmLowerTest.cleanupTempDirs (); raise e)),
     Test.it "case-lambda-atleast0" (fn () =>
       (ScmLowerTest.verifyAcrossAllBackends ("case_atleast0", ScmLowerTest.progCaseLamAtLeast0 (), SOME "(100 101 34 103 105 0 15 2)");
+       ScmLowerTest.cleanupTempDirs ())
+      handle e => (ScmLowerTest.cleanupTempDirs (); raise e)),
+    Test.it "flonum-fast-path" (fn () =>
+      (ScmLowerTest.verifyAcrossAllBackends ("flo", ScmLowerTest.progFlo (),
+         SOME "(#t #t #t #t #f #t #f #f #f #f #t #f #t #t #t 3 7)");
+       ScmLowerTest.cleanupTempDirs ())
+      handle e => (ScmLowerTest.cleanupTempDirs (); raise e)),
+    Test.it "values-twins" (fn () =>
+      (ScmLowerTest.verifyAcrossAllBackends ("values_twins", ScmLowerTest.progValuesTwins (),
+         SOME "((10 4) 5000150000 2 999 9 40 (11 12))");
        ScmLowerTest.cleanupTempDirs ())
       handle e => (ScmLowerTest.cleanupTempDirs (); raise e)),
     Test.it "o0-aliasing" (fn () =>

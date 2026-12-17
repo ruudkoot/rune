@@ -23,6 +23,12 @@
    - a negative literal as the left operand of an operator tighter than
      negation, in a pattern: `-1 :* x` (the grammar's `lpat`).
 
+   A type's sequence of operators (TypeOperators, `HsAst.TSeq`) is made
+   each operator applied to its operands, a constructor's `TCon` or a
+   type variable's `TVar` in backquotes, by the same rules: no stage after
+   this sees one. A type operator shares its fixity with the constructor
+   of its name; a type variable's is `infixl 9`.
+
    Area: Languages *)
 signature HS_FIXITY =
 sig
@@ -39,7 +45,7 @@ sig
      of operators resolved, and the errors of resolution in source order.
 
      `fixityOf q` is the fixity of the operator named `q` in the renamed
-     tree, `NONE` for the default. *)
+     tree, a value's or a type's, `NONE` for the default. *)
   val resolve : {fixityOf : HsAst.qname -> fixity option} -> HsAst.module
                 -> HsAst.module * (HsSource.span * string) list
 end

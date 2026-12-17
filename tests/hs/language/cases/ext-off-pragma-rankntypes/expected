@@ -1,0 +1,3 @@
+Main.hs:6:10: error: `forall` inside a type, where only a signature's type may begin with it: a type of higher rank
+hint: `RankNTypes` would allow it: {-# LANGUAGE RankNTypes #-} or -XRankNTypes
+status 1

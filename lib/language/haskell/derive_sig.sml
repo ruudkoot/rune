@@ -14,13 +14,22 @@
    Area: Languages *)
 signature HS_DERIVE =
 sig
+  (* How a field's type holds the type's last parameter, for a derived
+     Functor (DeriveFunctor).
+
+     Not at all (`Other`), as itself (`Last`), as the last argument of a
+     type that `fmap` maps (`Apply`), in a tuple's components (`Tuple`),
+     or in a function's result (`Result`). *)
+  datatype shape = Other | Last | Apply of shape | Tuple of shape list | Result of shape
+
   (* A constructor of the data type, as deriving reads it.
 
      Its name, as the renamed tree has it, the number of its fields,
      their names for a record, whether it is declared infix
-     (`isInfix`), and its fixity. *)
+     (`isInfix`), its fixity, and, for Functor, how each field holds the
+     last parameter. *)
   type constr = {name : HsAst.name, arity : int, fields : HsAst.name list, isInfix : bool,
-                 fixity : HsAst.fixity * int}
+                 fixity : HsAst.fixity * int, shapes : shape list}
 
   (* `methods {cls, constrs, entity, file}` is the method bindings of the
      derived instance of the class `cls`, a key, at the data type of

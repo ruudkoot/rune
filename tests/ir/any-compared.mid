@@ -1,0 +1,6 @@
+(* fail: is given a value of type any, which only a cast is *)
+(* A value of type any is used only by a cast (D12 of the mid-proposals
+   roadmap): poly_eq compares what it is given, and is given none. *)
+(val g1 : bool
+  (let (v1 : any) (prim unsafe_cast 1 : int -> any)
+  (return (prim poly_eq v1 v1 : (any * any) -> bool))))

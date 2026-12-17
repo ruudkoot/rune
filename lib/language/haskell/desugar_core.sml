@@ -7,7 +7,9 @@ struct
 
   datatype shape = DataS of (string * Core.ty list) list | NewS of string * Core.ty | PrimS
 
-  type tyconInfo = {params : (string * Core.kind) list, shape : shape, kind : Core.kind}
+  (* a type constructor; a data type's constructors also as a set, and
+     their number, for `caseCon` *)
+  type tyconInfo = {params : (string * Core.kind) list, shape : shape, kind : Core.kind, names : unit M.map, count : int}
   type conInfo_ = {tycon : string, params : (string * Core.kind) list, fields : Core.ty list}
 
   val counter = ref 0
@@ -74,6 +76,7 @@ struct
       and alt m a =
         case a of
           Core.AltCon (c, xs, b) => let val (m', ys) = binds (m, xs) in Core.AltCon (c, ys, exp m' b) end
+        | Core.AltConEx (c, ts, xs, b) => let val (m', ys) = binds (m, xs) in Core.AltConEx (c, ts, ys, exp m' b) end
         | Core.AltLit (l, b) => Core.AltLit (l, exp m b)
         | Core.AltUTuple (xs, b) => let val (m', ys) = binds (m, xs) in Core.AltUTuple (ys, exp m' b) end
         | Core.AltDefault b => Core.AltDefault (exp m b)
@@ -136,10 +139,15 @@ struct
   fun declare d =
     case d of
       Core.Data (t, ps, cs) =>
-        (tycons := M.insert (!tycons, t, {params = ps, shape = DataS cs, kind = kindOfParams ps});
-         List.app (fn (c, fs) => cons := M.insert (!cons, c, {tycon = t, params = ps, fields = fs})) cs)
+        let val names = List.foldl (fn ((c, _), s) => M.insert (s, c, ())) M.empty cs
+        in
+          tycons := M.insert (!tycons, t, {params = ps, shape = DataS cs, kind = kindOfParams ps, names = names,
+                                           count = M.size names});
+          List.app (fn (c, fs) => cons := M.insert (!cons, c, {tycon = t, params = ps, fields = fs})) cs
+        end
     | Core.Newtype (t, ps, c, f) =>
-        (tycons := M.insert (!tycons, t, {params = ps, shape = NewS (c, f), kind = kindOfParams ps});
+        (tycons := M.insert (!tycons, t, {params = ps, shape = NewS (c, f), kind = kindOfParams ps, names = M.empty,
+                                          count = 0});
          cons := M.insert (!cons, c, {tycon = t, params = ps, fields = [f]}))
     | Core.Val (x, t, _) => values := M.insert (!values, x, t)
     | Core.Import (x, t) => values := M.insert (!values, x, t)
@@ -195,7 +203,7 @@ struct
                    (* Core's built-in types: Ref's parameter, the others none *)
                    val ps = case k of Core.Arrow (Core.Star, Core.Star) => [("a", Core.Star)] | _ => []
                  in
-                   tycons := M.insert (!tycons, c, {params = ps, shape = PrimS, kind = k})
+                   tycons := M.insert (!tycons, c, {params = ps, shape = PrimS, kind = k, names = M.empty, count = 0})
                  end)
        Core.builtinTypes;
      List.app declare Core.builtinData;
@@ -208,9 +216,19 @@ struct
   fun fieldsAt (k, args) =
     case conInfo k of
       SOME {params, fields, ...} =>
+        (* M25: an existential constructor at its hidden types too *)
+        let val params = if length args > length params then params @ Core.existentials (params, fields) else params
+        in
         if length params <> length args then raise Fail ("HsDsCore: " ^ k ^ " at " ^ Int.toString (length args) ^ " types")
         else List.map (fn f => Core.substTy (ListPair.map (fn ((a, _), t) => (a, t)) (params, args), f)) fields
+        end
     | NONE => raise Fail ("HsDsCore: the constructor " ^ k ^ " is not declared")
+
+  (* M25: the types an existential constructor hides *)
+  fun existentialsOf k =
+    case conInfo k of
+      SOME {params, fields, ...} => Core.existentials (params, fields)
+    | NONE => []
 
   (* a tuple's constructor as a function is of the type a declared one
      would be, made where it is reached (HsDesugar) *)
@@ -301,12 +319,13 @@ struct
 
   fun kindOf (vars, t) = toKind (ikindOf (List.foldl (fn ((a, k), m) => M.insert (m, a, fromKind k)) M.empty vars) t)
 
-  fun inferKinds (names, known, tys) =
+  fun inferKindsOf (sigs, known, tys) =
     let
+      val names = List.map #1 sigs
       fun freeVars t = Core.freeTyVars t
       val others = List.foldl (fn (t, acc) => acc @ List.filter (fn a => not (List.exists (fn b => b = a) (names @ acc)))
                                                          (freeVars t)) [] tys
-      val ks = List.map (fn n => (n, newK ())) names
+      val ks = List.map (fn (n, s) => (n, case s of SOME k => fromKind k | NONE => newK ())) sigs
       val vars =
         List.foldl (fn (a, m) => M.insert (m, a, case known a of SOME k => fromKind k | NONE => IStar))
           (List.foldl (fn ((n, k), m) => M.insert (m, n, k)) M.empty ks) others
@@ -314,6 +333,8 @@ struct
     in
       List.map (fn (n, k) => (n, toKind k)) ks
     end
+
+  fun inferKinds (names, known, tys) = inferKindsOf (List.map (fn n => (n, NONE)) names, known, tys)
 
   (* ---- Types ---- *)
 
@@ -381,6 +402,7 @@ struct
         | Core.LetRec (bs, b) => Core.LetRec (List.map (fn (x, t, r) => (x, ty t, go r)) bs, go b)
         | Core.Case (sc, b, alts) =>
             Core.Case (go sc, b, List.map (fn Core.AltCon (k, xs, r) => Core.AltCon (k, xs, go r)
+                                            | Core.AltConEx (k, ts, xs, r) => Core.AltConEx (k, ts, xs, go r)
                                             | Core.AltLit (l, r) => Core.AltLit (l, go r)
                                             | Core.AltUTuple (xs, r) => Core.AltUTuple (xs, go r)
                                             | Core.AltDefault r => Core.AltDefault (go r)) alts)
@@ -485,23 +507,34 @@ struct
     let val keys = List.foldl (fn (k, m) => if M.member (#forced s, k) then m else M.insert (m, k, ())) M.empty (!forcedSet)
     in List.rev (M.foldl (fn (k, (), acc) => case M.find (!forcedMap, k) of SOME v => (k, v) :: acc | NONE => acc) [] keys) end
 
-  fun caseCon (x, ty, alts, default) =
+  fun caseCon (x, ty, alts, default) = caseConEx (x, ty, List.map (fn (k, mk) => (k, [], mk)) alts, default)
+
+  (* as caseCon, an alternative of an existential constructor binding the
+     types it hides by the names `ts`, the checker's skolems (M25) *)
+  and caseConEx (x, ty, alts, default) =
     case dataArgs ty of
       NONE => raise Fail ("HsDsCore: a case on " ^ CoreText.showTy ty ^ ", which is no data type")
     | SOME (c, args) =>
         let
-          val all = case tycon c of SOME (_, DataS cs) => List.map #1 cs | _ => raise Fail ("HsDsCore: " ^ c ^ " is no data type")
+          (* the type's constructors, a set kept when it was declared *)
+          val (ofType, count) =
+            case findTycon c of
+              SOME {shape = DataS _, names, count, ...} => (names, count)
+            | _ => raise Fail ("HsDsCore: " ^ c ^ " is no data type")
           val made =
-            List.map (fn (k, mk) =>
+            List.map (fn (k, ts, mk) =>
                         let
-                          val fs = fieldsAt (k, args)
+                          val fs = fieldsAt (k, args @ List.map Core.TVar ts)
                           val names = List.map (fn _ => fresh "f") fs
                           val (body, t) = mk (ListPair.zip (names, fs))
                         in
-                          (Core.AltCon (k, names, body), t)
+                          (if null ts then Core.AltCon (k, names, body) else Core.AltConEx (k, ts, names, body), t)
                         end)
               alts
-          val covered = List.all (fn k => List.exists (fn (k', _) => k' = k) alts) all
+          (* every constructor of the type an alternative's *)
+          val covered = M.size (List.foldl (fn ((k, _, _), s) => if M.member (ofType, k) then M.insert (s, k, ()) else s)
+                                           M.empty alts)
+                        = count
           val dflt =
             case (covered, default) of
               (true, _) => []
@@ -519,10 +552,10 @@ struct
   fun con (k, tys, xs) =
     case conInfo k of
       NONE => raise Fail ("HsDsCore: the constructor " ^ k ^ " is not declared")
-    | SOME {tycon, ...} =>
+    | SOME {tycon, params, ...} =>
         let
           val fs = fieldsAt (k, tys)
-          val result = Core.apply (Core.TCon tycon, tys)
+          val result = Core.apply (Core.TCon tycon, List.take (tys, length params))
         in
           atoms (xs, fn avs =>
                        let
@@ -562,6 +595,7 @@ struct
         | Core.Case (s, _, alts) =>
             (go s;
              List.app (fn Core.AltCon (k, _, b) => (f k; go b)
+                        | Core.AltConEx (k, _, _, b) => (f k; go b)
                         | Core.AltLit (_, b) => go b
                         | Core.AltUTuple (_, b) => go b
                         | Core.AltDefault b => go b) alts)

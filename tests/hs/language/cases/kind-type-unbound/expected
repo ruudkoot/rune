@@ -1,0 +1,2 @@
+Main.hs:5:16: error: the type or class `Type` is not in scope
+status 1

@@ -37,6 +37,7 @@ struct
     | Update of cell * exp * env      (* a cell under evaluation, and what it was *)
     | Alts of string * alt list * env (* a case waiting for its scrutinee *)
     | Catch of cell * cell            (* a handler, and the state token it is given *)
+    | Stop                            (* the bottom of a callback's stack: what its function gives, or raises, ends it *)
 
   datatype control =
       Eval of exp * env
@@ -44,8 +45,19 @@ struct
     | Return of value
     | Throw of value
     | Halt of int
+    | Finish of outcome               (* the end of the program, which a callback reached *)
 
   fun stuck msg = raise Stuck msg
+
+  (* A callback of a foreign call (CorePrimFfi) runs its function in a
+     machine of its own, Stop at the bottom of its stack, which ends it:
+     with its value or its exception and the steps taken so far. Its
+     exception passes through C to the call, which raises it (`Thrown`,
+     CorePrimFfi's invoke); the program's end in it passes too (`Ended`). *)
+  exception Stopped of value * int
+  exception StoppedRaise of value * int
+  exception Thrown of value
+  exception Ended of {outcome : outcome, steps : int}
 
   (* ---- Exceptions ---- *)
 
@@ -147,22 +159,54 @@ struct
 
   (* a primitive of a family (CorePrimFamily): its arguments, the state
      token left out, given to its run, and its result given as its type
-     says, with the token where it is an action *)
-  fun family (p, run, args) =
+     says, with the token where it is an action. A function argument runs,
+     given its arguments, in a machine of its own (`enter`), and what it
+     raises is raised by the primitive *)
+  fun family (p, run, args, enter : value * cell list -> value) =
     let
       val ty = case CorePrim.find p of SOME {ty, ...} => ty | NONE => stuck ("no primitive " ^ p)
       fun params (TFun (q, r)) = let val (qs, res) = params r in (q :: qs, res) end
         | params t = ([], t)
       fun isWorld t = case stripEval t of TCon "World" => true | _ => false
       val (ps, res) = params ty
+      fun back v =
+        case v of
+          F.Int i => VInt i | F.Str s => VStr s | F.Bool b => bool b | F.Unit => world | F.Real r => VDouble r
+        | F.Word w => VInteger (Word64.toLargeInt w)
+        | F.Fun _ => stuck (p ^ " gives a function")
+      fun given v =
+        case v of
+          VInt i => F.Int i
+        | VStr s => F.Str s
+        | VCon (t, _) => F.Bool (t = 1)
+        | VDouble r => F.Real r
+        | VWorld => F.Unit
+        | VInteger i => F.Word (Word64.fromLargeInt i)   (* a Word64's, in [0, 2^64) *)
+        | _ => stuck (p ^ " is given what is no Int, Str, Bool, Double or Word64")
+      fun function (f, q) =
+        let
+          val (qs, r) = params (stripEval q)
+          fun cells ([], []) = []
+            | cells (q :: qs, vs) =
+                if isWorld q then cell world :: cells (qs, vs)
+                else (case vs of v :: rest => cell (back v) :: cells (qs, rest) | [] => stuck (p ^ "'s function is given too few"))
+            | cells ([], _ :: _) = stuck (p ^ "'s function is given too many")
+          fun result v =
+            case (stripEval r, v) of
+              (TUTuple ts, VUTuple cs) =>
+                (case List.filter (fn (t, _) => not (isWorld t)) (ListPair.zip (ts, Vector.foldr op :: [] cs)) of
+                   [] => F.Unit
+                 | [(_, c)] => given (value c)
+                 | _ => stuck (p ^ "'s function gives more than one"))
+            | _ => given v
+        in
+          F.Fun (fn vs => result (enter (f, cells (qs, vs))))
+        end
       fun arg (c, q) =
         if isWorld q then NONE
-        else SOME (case value c of
-                     VInt i => F.Int i
-                   | VStr s => F.Str s
-                   | VCon (t, _) => F.Bool (t = 1)
-                   | _ => stuck (p ^ " is given what is no Int, Str or Bool"))
-      fun back v = case v of F.Int i => VInt i | F.Str s => VStr s | F.Bool b => bool b | F.Unit => world
+        else SOME (case (stripEval q, value c) of
+                     (TFun _, f as VFun _) => function (f, q)
+                   | (_, v) => given v)
       val given = List.mapPartial arg (ListPair.zip (args, ps))
     in
       (case stripEval res of
@@ -170,10 +214,11 @@ struct
        | TUTuple [_, _] => Return (VUTuple (Vector.fromList [cell world, cell (back (run given))]))
        | _ => Return (back (run given)))
       handle F.IOError (code, text, file, h) => Throw (VExn (kindNumber "IOError", text, (code, file, h)))
+           | Thrown e => Throw e
     end
 
   (* p's result on its argument cells, and the frames it pushes *)
-  fun prim (p, args, out, err) : control * frame list =
+  fun prim (p, args, out, err, enter) : control * frame list =
     let
       fun only c = (c, [])
       fun under (prefix, rest) = String.isPrefix prefix p andalso (rest := String.extract (p, size prefix, NONE); true)
@@ -186,6 +231,56 @@ struct
       val floatOps = List.map (fn (n, f) => (n, single o f)) doubleOps
       val cmp = ["eq", "ne", "lt", "le", "gt", "ge"]
       fun one args = case args of [a] => a | _ => stuck (p ^ " takes one argument")
+      (* Word and Word64 (the haskell2010 roadmap's D22): an Integer of the
+         bits, from 0, as Mid's word and Word64.word do them; int64's the 64
+         bits read signed, as Mid's int64 primitives of word64_to_int64's *)
+      fun words (rel, args) =
+        let
+          val big = IntInf.fromInt
+          val bits = if String.isPrefix "word_" p then getOpt (Int.precision, 63) else 64
+          val m = IntInf.pow (big 2, bits)
+          fun norm i = VInteger (IntInf.mod (i, m))
+          fun signed i = if IntInf.>= (i, IntInf.div (m, big 2)) then IntInf.- (i, m) else i
+          fun w c = case value c of VInteger i => i | _ => stuck "a primitive is given what is not a Word"
+          fun toInt i = VInt (Int.fromLarge i)
+          fun count c = let val n = w c in if IntInf.>= (n, big bits) then NONE else SOME (Word.fromLargeInt n) end
+          val s = String.isPrefix "int64_" p
+          fun get c = if s then signed (w c) else w c
+        in
+          case (rel, args) of
+            ("from_int", [a]) => Return (norm (Int.toLarge (int a)))
+          | ("to_int_x", [a]) => Return (toInt (signed (w a)))
+          | ("to_int", [a]) => Return (toInt (w a))
+          | ("neg", [a]) => Return (norm (IntInf.~ (w a)))
+          | ("notb", [a]) => Return (norm (IntInf.- (IntInf.- (m, big 1), w a)))
+          | ("lsl", [a, n]) => Return (case count n of SOME k => norm (IntInf.<< (w a, k)) | NONE => norm (big 0))
+          | ("lsr", [a, n]) => Return (case count n of SOME k => norm (IntInf.~>> (w a, k)) | NONE => norm (big 0))
+          | ("asr", [a, n]) => Return (norm (IntInf.~>> (signed (w a), case count n of SOME k => k | NONE => Word.fromInt (bits - 1))))
+          | _ =>
+              if List.exists (fn c => c = rel) cmp then compare (get, IntInf.<, op =) (rel, args)
+              else
+                case args of
+                  [a, b] =>
+                    let
+                      val (x, y) = (get a, get b)
+                      val r = case rel of
+                                "add" => IntInf.+ (x, y)
+                              | "sub" => IntInf.- (x, y)
+                              | "mul" => IntInf.* (x, y)
+                              | "div" => if s then IntInf.div (x, y) else IntInf.quot (x, y)
+                              | "mod" => if s then IntInf.mod (x, y) else IntInf.rem (x, y)
+                              | "quot" => IntInf.quot (x, y)
+                              | "rem" => IntInf.rem (x, y)
+                              | "andb" => IntInf.andb (x, y)
+                              | "orb" => IntInf.orb (x, y)
+                              | "xorb" => IntInf.xorb (x, y)
+                              | _ => stuck ("no primitive " ^ p)
+                    in
+                      (* int64's quotient of the least by -1 is past the range *)
+                      if s andalso IntInf.>= (r, IntInf.div (m, big 2)) then raise Overflow else Return (norm r)
+                    end
+                | _ => stuck (p ^ " takes two arguments")
+        end
       fun result () =
         case (p, args) of
           ("int_neg", _) => Return (VInt (Int.~ (int (one args))))
@@ -193,6 +288,7 @@ struct
         | ("double_neg", _) => Return (VDouble (Real.~ (double (one args))))
         | ("integer_from_int", _) => Return (VInteger (Int.toLarge (int (one args))))
         | ("integer_to_int", _) => Return (VInt (Int.fromLarge (integer (one args))))
+        | ("integer_to_int_wrap", _) => Return (VInt (CorePrim.wrap (integer (one args))))
         | ("char_ord", _) => Return (VInt (char (one args)))
         | ("char_chr", _) =>
             let val c = int (one args) in if c < 0 orelse c > 1114111 then Throw (exn ("Chr", "chr")) else Return (VChar c) end
@@ -224,6 +320,8 @@ struct
         | ("arr_set", [a, i, x, _]) => (Array.update (arrOf a, int i, x); Return world)
         | ("arr_read", [a, i, _]) => Return (VUTuple (Vector.fromList [cell world, Array.sub (arrOf a, int i)]))
         | ("arr_size", [a]) => Return (VInt (Array.length (arrOf a)))
+        | ("con_tag", [x]) => (case value x of VCon (t, _) => Return (VInt t) | _ => stuck "con_tag of what is no constructor's")
+        | ("stable_cast", [x]) => Return (value x)
 
         | ("exn_pattern", _) => Return (exn ("PatternMatchFail", str (one args)))
         | ("exn_kind", _) => (case exnOf (one args) of VExn (k, _, _) => Return (VInt k) | _ => stuck "exn_kind")
@@ -261,7 +359,8 @@ struct
               Return (VUTuple (Vector.fromList [cell world, ref (Thunk (run, env))]))
             end
         | _ =>
-            if under ("int_", rest) then
+            if under ("word_", rest) orelse under ("word64_", rest) orelse under ("int64_", rest) then words (!rest, args)
+            else if under ("int_", rest) then
               if List.exists (fn c => c = !rest) cmp then compare (int, Int.<, op =) (!rest, args)
               else arith (!rest, int, VInt, intOps) args
             else if under ("integer_", rest) then
@@ -299,13 +398,19 @@ struct
               end
             else
               case CorePrim.familyOf p of
-                SOME (_, {run, ...}) => family (p, run, args)
+                SOME (_, {run, ...}) => family (p, run, args, enter)
               | NONE => stuck ("no primitive " ^ p ^ " of " ^ Int.toString (length args) ^ " arguments")
     in
       case (p, args) of
         ("catch", [action, handler, w]) => (Force action, [Apply [w], Catch (handler, w)])
       | ("arr_get", [a, i]) => (Force (Array.sub (arrOf a, int i)), [])
-      | _ => only (result ())
+      | _ =>
+          (* Int modulo 2^63 and its bits (the haskell2010 roadmap's D21 and
+             D22), as Mid's primitives do them *)
+          case (CorePrim.intWrapping p, args) of
+            (SOME f, [a]) => only (Return (VInt (f (int a, 0))))
+          | (SOME f, [a, b]) => only (Return (VInt (f (int a, int b))))
+          | _ => only (result ())
     end
     handle Overflow => (Throw (exn ("Overflow", "arithmetic overflow")), [])
          | Div => (Throw (exn ("Div", "divide by zero")), [])
@@ -329,6 +434,10 @@ struct
                      | (_, m) => m)
                    CoreMap.empty (builtinData @ program)
       fun tagOf c = case CoreMap.find (tags, c) of SOME t => t | NONE => stuck ("no constructor " ^ c)
+      (* each data type's number of constructors, by name: tag_con's table *)
+      val counts =
+        List.foldl (fn (Data (t, _, cons), m) => CoreMap.insert (m, t, length cons) | (_, m) => m)
+                   CoreMap.empty (builtinData @ program)
       fun lookup (env, x) = case CoreMap.find (env, x) of SOME c => c | NONE => stuck ("the variable " ^ x ^ " is not bound")
       fun litValue l =
         case l of
@@ -368,6 +477,10 @@ struct
                     if tagOf c = tag then
                       Eval (rhs, ListPair.foldl (fn (x, f, env) => bind (env, x, f)) env (xs, Vector.foldr op :: [] fields))
                     else go rest
+                | (AltConEx (c, _, xs, rhs), VCon (tag, fields)) =>
+                    if tagOf c = tag then
+                      Eval (rhs, ListPair.foldl (fn (x, f, env) => bind (env, x, f)) env (xs, Vector.foldr op :: [] fields))
+                    else go rest
                 | (AltLit (LInt i, rhs), VInt j) => if Int.toLarge j = i then Eval (rhs, env) else go rest
                 | (AltLit (LChar i, rhs), VChar j) => if i = j then Eval (rhs, env) else go rest
                 | (AltLit (LInteger i, rhs), VInteger j) => if i = j then Eval (rhs, env) else go rest
@@ -400,6 +513,7 @@ struct
           in
             case control of
               Halt n => {outcome = Exit n, steps = steps}
+            | Finish outcome => {outcome = outcome, steps = steps}
             | Eval (e, env) =>
                 (case e of
                    Atom (Var x) => loop (Force (lookup (env, x)), stack, depth, steps)
@@ -422,9 +536,23 @@ struct
                  | Case (scrut, b, alts) => loop (Eval (scrut, env), Alts (b, alts, env) :: stack, depth + 1, steps)
                  | Con (c, _, atoms) =>
                      loop (Return (VCon (tagOf c, Vector.fromList (List.map (atomCell env) atoms))), stack, depth, steps)
+                 | Prim ("tag_con", [t], [a]) =>
+                     let
+                       val n = int (atomCell env a)
+                       val count = case spine t of (TCon c, _) => CoreMap.find (counts, c) | _ => NONE
+                     in
+                       case count of
+                         SOME k =>
+                           if n >= 0 andalso n < k then loop (Return (VCon (n, Vector.fromList [])), stack, depth, steps)
+                           else stuck ("tag_con of " ^ Int.toString n ^ ", no tag of " ^ CoreText.showTy t)
+                       | NONE => stuck ("tag_con at " ^ CoreText.showTy t ^ ", which is no data type")
+                     end
                  | Prim (p, _, atoms) =>
-                     let val (c, frames) = prim (p, List.map (atomCell env) atoms, out, err)
-                     in loop (c, frames @ stack, depth + length frames, steps) end
+                     let
+                       val used = ref steps
+                       val (c, frames) = prim (p, List.map (atomCell env) atoms, out, err, enter (used, depth))
+                                         handle Ended {outcome, steps = n} => (used := n; (Finish outcome, []))
+                     in loop (c, frames @ stack, depth + length frames, !used) end
                  | UTuple atoms => loop (Return (VUTuple (Vector.fromList (List.map (atomCell env) atoms))), stack, depth, steps)
                  | Cast (e, _) => loop (Eval (e, env), stack, depth, steps))
             | Force c =>
@@ -440,7 +568,8 @@ struct
                      let val (control, stack, depth) = applyFun (v, args, rest, depth - 1)
                      in loop (control, stack, depth, steps) end
                  | Alts (b, alts, env) :: rest => loop (matchAlt (v, alts, bind (env, b, cell v)), rest, depth - 1, steps)
-                 | Catch _ :: rest => loop (Return v, rest, depth - 1, steps))
+                 | Catch _ :: rest => loop (Return v, rest, depth - 1, steps)
+                 | Stop :: _ => raise Stopped (v, steps))
             | Throw e =>
                 (case stack of
                    [] => {outcome = case e of VExn (k, m, (code, _, _)) => Raised (List.nth (CorePrim.exnKinds, k), endText (k, m, code))
@@ -448,10 +577,21 @@ struct
                           steps = steps}
                  | Update (c, e', env) :: rest => (c := Thunk (e', env); loop (Throw e, rest, depth - 1, steps))
                  | Catch (handler, w) :: rest => loop (Force handler, Apply [cell e, w] :: rest, depth, steps)
+                 | Stop :: _ => raise StoppedRaise (e, steps)
                  | _ :: rest => loop (Throw e, rest, depth - 1, steps))
           end
+
+      (* a callback's function f given its argument cells, run to its value
+         in a machine of its own above the call's (CorePrimFfi); its steps
+         the program's *)
+      and enter (used, depth) (f, args) =
+        (case loop (Return f, [Apply args, Stop], depth + 2, !used) of
+           ending => raise Ended ending)
+        handle Stopped (v, n) => (used := n; v)
+             | StoppedRaise (e, n) => (used := n; raise Thrown e)
     in
       CoreFiles.reset ();
+      CorePrimFfi.reset ();
       loop (Force main, [Apply [cell world]], 1, 0)
     end
 end

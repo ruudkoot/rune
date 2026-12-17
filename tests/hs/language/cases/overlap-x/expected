@@ -1,0 +1,6 @@
+something
+a Bool
+a list of 2
+the string abc
+rhc: warning: -XOverlappingInstances: `OverlappingInstances`, which GHC deprecates
+status 0

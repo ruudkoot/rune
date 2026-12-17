@@ -3,11 +3,11 @@
 (datatype tree () (0 "Leaf") (1 "Node" : tree * t * tree))
 (datatype tree/2 () (0 "Leaf") (1 "Node" : tree/2 * int * tree/2))
 (funs
-  (fn g1 ((v1 : unit * unit)) : unit * unit "functor Sum"
-    (let (v2 : unit) (select 1 v1)
-    (let (v3 : t) (prim functor_cast v2 : unit -> t)
-    (let (v4 : unit) (select 0 v1)
-    (let (v5 : (t * t) -> t) (prim functor_cast v4 : unit -> (t * t) -> t)
+  (fn g1 ((v1 : any * any)) : any * unit "functor Sum"
+    (let (v2 : any) (select 1 v1)
+    (let (v3 : t) (prim functor_cast v2 : any -> t)
+    (let (v4 : any) (select 0 v1)
+    (let (v5 : (t * t) -> t) (prim functor_cast v4 : any -> (t * t) -> t)
     (fun
       (fn v6 ((v7 : tree)) : t "Sum.sum"
         (join j1 ()
@@ -37,7 +37,7 @@
             (return v3))
           (else
             (jump j1)))))
-    (let (v22 : unit) (prim functor_cast v6 : (tree -> t) -> unit)
+    (let (v22 : any) (prim functor_cast v6 : (tree -> t) -> any)
     (return (tuple v22 ()))))))))))
 (funs
   (fn g2 ((v23 : int * int)) : int "I.add"
@@ -48,11 +48,11 @@
     (return (prim int_add v25 v27 : (int * int) -> int))))))))
 (val g3 : int
   (return 0))
-(val g4 : unit
-  (return (prim functor_cast g2 : ((int * int) -> int) -> unit)))
-(val g5 : unit
-  (return (prim functor_cast 0 : int -> unit)))
-(val g6 : unit * unit
+(val g4 : any
+  (return (prim functor_cast g2 : ((int * int) -> int) -> any)))
+(val g5 : any
+  (return (prim functor_cast 0 : int -> any)))
+(val g6 : any * any
   (return (tuple g4 g5)))
 (funs
   (fn g7 ((v28 : tree/2)) : int "Sum.sum"
@@ -83,9 +83,9 @@
         (return 0))
       (else
         (jump j3))))))
-(val g8 : unit
-  (return (prim functor_cast g7 : (tree/2 -> int) -> unit)))
-(val g9 : unit * unit
+(val g8 : any
+  (return (prim functor_cast g7 : (tree/2 -> int) -> any)))
+(val g9 : any * unit
   (return (tuple g8 ())))
 (val g10 : int
   (let (v43 : tree/2 * int * tree/2) (tuple (con0 0 : tree/2) 3 (con0 0 : tree/2))

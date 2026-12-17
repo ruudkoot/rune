@@ -68,6 +68,9 @@ struct
     [(* in the configuration *)
      key ("O0", "-O0", ["-O0"]), free ("O1", "-O1", ["-O1"]), key ("O2", "-O2", ["-O2"]),
      key ("passes", "--passes", ["--passes=simplify"]),
+     (* Mid's optional optimisations (MidOptions): a setting not its default *)
+     key ("loopify-off", "--loopify", ["--loopify=off"]), key ("loopify-on", "--loopify", ["--loopify=on"]),
+     free ("loopify-auto", "--loopify", ["--loopify=auto"]),
      key ("int-bits-64", "--int-bits", ["--int-bits=64"]), free ("int-bits-63", "--int-bits", ["--int-bits=63"]),
      key ("flex-records", "--flex-records", ["--flex-records=program"]),
      key ("overloading", "--overloading", ["--overloading=topdec"]),
@@ -221,7 +224,10 @@ struct
   (* Every option and variable has a row; every row names one that is there *)
   fun everyOption (s : state) =
     let
-      val options = distinct (optionsOf (read (fromRoot "src/driver/options.sml")) @ optionsOf (read (fromRoot "src/driver/serve.sml")))
+      (* and the flags of Mid's optional optimisations, which every front
+         end's parser hands to MidOptions.option *)
+      val options = distinct (optionsOf (read (fromRoot "src/driver/options.sml")) @ optionsOf (read (fromRoot "src/driver/serve.sml"))
+                              @ optionsOf (read (fromRoot "lib/compiler/settings.sml")))
       val sources = List.concat (List.map (sourcesUnder o fromRoot) ["src/driver", "src/main", "lib/compiler"])
       val variables = distinct (List.concat (List.map (List.concat o List.map variablesIn o lines o read) sources))
       val found = options @ variables

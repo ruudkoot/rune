@@ -1,0 +1,1 @@
+no instance of `Show` for `a`, which `show` needs in `main`, and the context in scope does not give it: a signature's context must say it
