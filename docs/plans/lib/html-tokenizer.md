@@ -25,7 +25,7 @@ html5lib and `html5lib-tests` handle these cases.
 | F4 | Foreign content: SVG/MathML adjustment tables, attribute namespaces, `</script>` and `<font>` in foreign content, integration points | F3 | complete |
 | F5 | Changing the encoding while parsing: a late `<meta>` restarts the parse (§13.2.3.4) | F3 | complete |
 | F6 | Customizable `<select>`: transcribe the current rules, parse `select` content with "in body", `selectedcontent` cloning, and the DOM-level consumers (validator, sanitizer, combinators) | F3 | complete |
-| F7 | Tests: regressions, fixtures, fuzz alphabets, the delta table, a re-parse oracle surface, and the external `html5lib-tests` corpus | F4, F5, F6 | complete but for the external corpus (see Outcome) |
+| F7 | Tests: regressions, fixtures, fuzz alphabets, the delta table, a re-parse oracle surface, and the external `html5lib-tests` corpus | F4, F5, F6 | complete; the corpus passes but for processing instructions (see Outcome) |
 | F8 | Docs and verification gates | F7 | complete in the sandbox (see Outcome) |
 
 ## The problem
@@ -345,13 +345,44 @@ Updated 11 December 2026".
   `xlink:href` (minidom splits the qualified name); it now prints the qualified name.
   `--oracle-check` and the 19 fuzz seeds at `--fuzz 800` pass with no foreign-content
   delta.
-- **Not done.** The external `html5lib-tests` corpus was not run: it is not in the tree
-  and fetching it needs the owner's go-ahead. The re-parse surface compares encodings,
-  not trees. `make check-docs`, `make test-lib-hosts` and `make check` need the host
-  compilers, which this worktree's sandbox does not have; their parts that run without
-  them (`runedoc --check`, `rune-doc-check docs-claims`/`docs-notes`, the
-  `docs-consistency` tier but for its `docs/figures` plot artifacts, which fail in
-  this sandbox before and after this work) pass.
+- **External corpus (html5lib-tests, commit `c5495c5`, 2026-11-05; run 2026-12-17).**
+  `bin/rune-external html5lib --dir /tmp/html5lib-tests`: 7,172 cases (tokenizer, encoding
+  and serializer suites; the corpus no longer holds tree-construction tests, which moved
+  to web-platform-tests `html/syntax/parsing`). First run 7,091 pass; now every case passes
+  except 28 processing-instruction cases (below), with the serializer suite skipped. Real
+  bugs it found and this work fixed:
+  - DOCTYPE name and identifiers: NULL was kept (now U+FFFD) and every non-ASCII character
+    became NUL.
+  - Named references: a legacy reference followed by a letter, digit or `=` in an attribute,
+    and an unknown `&name;` that starts with a legacy name; the characters after a prefix
+    match were dropped at `;`.
+  - Numeric references: an unbounded accumulator raised `Overflow`; `&#x ` lost its `x`/`X`.
+  - Comments: `<!-` in a comment lost the dash; NUL and non-ASCII characters in the script
+    data escaped and double-escaped states.
+  - The `<meta>` prescan was an approximation: it trimmed `http-equiv`, ended a non-`meta`
+    tag at the first `>` even inside a quoted value, used a `<meta` that ran off the end of
+    the input, accepted an unmatched quote in `content`, and lacked the XML-declaration
+    fallback and the UTF-16 declaration check. It now follows 13.2.3.2 step by step
+    (`HtmlEncoding.prescanBytes`), and a BOM beats a transport encoding.
+  The corpus assumes a windows-1252 default and the whole parse (late `<meta>` restart), so
+  the runner uses those for it, and skips `encoding/scripted` (needs `document.write`, E7).
+  The serializer suite tests html5lib's own serializer (181 of 230 cases set
+  `omit_optional_tags`; others quote only when needed, inject `<meta charset>`, strip
+  whitespace), not the 13.3 algorithm, so it does not apply.
+- **Open: processing instructions.** The standard as of 17 December 2026 (13.2.5.72 to
+  13.2.5.76, and "insert a processing instruction") tokenizes `<?target data?>` into a
+  processing instruction token and inserts a `ProcessingInstruction` node in each insertion
+  mode (a `xml` or `xml-stylesheet` target, or an invalid one, is a bogus comment; end of
+  input inside one drops it). lib/html still has the old bogus-comment rule, so the 28
+  corpus cases that expect the new tokens fail (test2.test 32 to 34; test3.test `<?...`).
+  Implementing it adds a node type to `Html.node`, a token to `HtmlStream.token` and
+  serializer, cursor, XML-bridge and consumer changes; it needs the owner's decision.
+- **Not done.** The re-parse surface compares encodings, not trees. `make check-docs`,
+  `make test-lib-hosts` and `make check` need the host compilers, which this worktree's
+  sandbox does not have; their parts that run without them (`runedoc --check`,
+  `rune-doc-check docs-claims`/`docs-notes`, the `docs-consistency` tier but for its
+  `docs/figures` plot artifacts, which fail in this sandbox before and after this work)
+  pass.
 
 ## Risks
 

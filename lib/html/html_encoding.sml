@@ -32,201 +32,278 @@ struct
       else String.substring (s, start, fin - start)
     end
 
-  fun extractCharsetFromContent content =
+  (* The algorithm for extracting a character encoding from a meta element
+     (WHATWG HTML 2.5.3): the label of the encoding `charset=` in `content`
+     names, if it names a known encoding. *)
+  fun extractCharsetFromContent (content : string) : string option =
     let
-      val s = toLowerStr content
-      val n = size s
-      val needle = "charset"
-      val nNeedle = size needle
-
-      fun findNeedle i =
-        if i + nNeedle > n then NONE
-        else if String.substring (s, i, nNeedle) = needle then SOME (i + nNeedle)
-        else findNeedle (i + 1)
-    in
-      case findNeedle 0 of
-          NONE => NONE
-        | SOME afterNeedle =>
-            let
-              fun skipEq i =
-                if i >= n then NONE
-                else
-                  let val c = String.sub (s, i) in
-                    if isSpace c then skipEq (i + 1)
-                    else if c = #"=" then SOME (i + 1)
-                    else NONE
-                  end
-            in
-              case skipEq afterNeedle of
-                  NONE => NONE
-                | SOME afterEq =>
-                    let
-                      fun skipQuote i =
-                        if i >= n then (NONE, i)
-                        else
-                          let val c = String.sub (s, i) in
-                            if isSpace c then skipQuote (i + 1)
-                            else if c = #"\"" orelse c = #"'" then (SOME c, i + 1)
-                            else (NONE, i)
-                          end
-                      val (quoteOpt, startIdx) = skipQuote afterEq
-
-                      fun scanEnd i =
-                        if i >= n then i
-                        else
-                          let val c = String.sub (s, i) in
-                            case quoteOpt of
-                                SOME q => if c = q then i else scanEnd (i + 1)
-                              | NONE => if isSpace c orelse c = #";" then i else scanEnd (i + 1)
-                          end
-                      val endIdx = scanEnd startIdx
-                    in
-                      if endIdx > startIdx then
-                        SOME (trimSpaces (String.substring (content, startIdx, endIdx - startIdx)))
-                      else NONE
-                    end
-            end
-    end
-
-  (* Prescan attributes within a <meta ...> tag *)
-  fun scanMetaAttributes (raw : string, start : int, limit : int) : (string * string) list =
-    let
-      fun isAttrChar c =
-        not (isSpace c orelse c = #"/" orelse c = #">" orelse c = #"=")
-
-      fun loop (i, attrs) =
-        if i >= limit then List.rev attrs
-        else
-          let val c = String.sub (raw, i) in
-            if isSpace c orelse c = #"/" then loop (i + 1, attrs)
-            else if c = #">" then List.rev attrs
-            else
-              let
-                fun scanName j =
-                  if j >= limit then j
-                  else if isAttrChar (String.sub (raw, j)) then scanName (j + 1)
-                  else j
-                val nameEnd = scanName i
-                val attrName = toLowerStr (String.substring (raw, i, nameEnd - i))
-
-                fun skipNameEq j =
-                  if j >= limit then (false, j)
+      val n = size content
+      val lower = toLowerStr content
+      fun skipWs i = if i < n andalso isSpace (String.sub (content, i)) then skipWs (i + 1) else i
+      fun labelOf s = case WhatwgEncoding.fromLabel s of SOME _ => SOME s | NONE => NONE
+      (* index of a later occurrence of `q` at or after `i` *)
+      fun findChar (q, i) =
+        if i >= n then NONE
+        else if String.sub (content, i) = q then SOME i
+        else findChar (q, i + 1)
+      fun loop pos =
+        let
+          fun find i =
+            if i + 7 > n then NONE
+            else if String.substring (lower, i, 7) = "charset" then SOME i
+            else find (i + 1)
+        in
+          case find pos of
+              NONE => NONE
+            | SOME i =>
+                let
+                  val j = skipWs (i + 7)
+                in
+                  if j >= n orelse String.sub (content, j) <> #"=" then
+                    (* position moves to just before that next character *)
+                    loop j
                   else
-                    let val ch = String.sub (raw, j) in
-                      if isSpace ch then skipNameEq (j + 1)
-                      else if ch = #"=" then (true, j + 1)
-                      else (false, j)
+                    let
+                      val k = skipWs (j + 1)
+                    in
+                      if k >= n then NONE
+                      else
+                        let val c = String.sub (content, k) in
+                          if c = #"\"" orelse c = #"'" then
+                            (case findChar (c, k + 1) of
+                                 SOME e => labelOf (String.substring (content, k + 1, e - k - 1))
+                               | NONE => NONE)
+                          else
+                            let
+                              fun stop e =
+                                if e >= n then e
+                                else
+                                  let val d = String.sub (content, e) in
+                                    if isSpace d orelse d = #";" then e else stop (e + 1)
+                                  end
+                              val e = stop k
+                            in
+                              labelOf (String.substring (content, k, e - k))
+                            end
+                        end
                     end
-                val (hasEq, valStartCandidate) = skipNameEq nameEnd
-              in
-                if not hasEq then
-                  loop (valStartCandidate, (attrName, "") :: attrs)
-                else
-                  let
-                    fun skipValSpace j =
-                      if j >= limit then (NONE, j)
-                      else
-                        let val ch = String.sub (raw, j) in
-                          if isSpace ch then skipValSpace (j + 1)
-                          else if ch = #"\"" orelse ch = #"'" then (SOME ch, j + 1)
-                          else (NONE, j)
-                        end
-                    val (quoteOpt, actualValStart) = skipValSpace valStartCandidate
-
-                    fun scanVal j =
-                      if j >= limit then j
-                      else
-                        let val ch = String.sub (raw, j) in
-                          case quoteOpt of
-                              SOME q => if ch = q then j else scanVal (j + 1)
-                            | NONE => if isSpace ch orelse ch = #">" then j else scanVal (j + 1)
-                        end
-                    val valEnd = scanVal actualValStart
-                    val attrVal = String.substring (raw, actualValStart, valEnd - actualValStart)
-                    val nextIdx = case quoteOpt of SOME _ => valEnd + 1 | NONE => valEnd
-                  in
-                    loop (nextIdx, (attrName, attrVal) :: attrs)
-                  end
-              end
-          end
+                end
+        end
     in
-      loop (start, [])
+      loop 0
     end
 
-  (* Prescan algorithm on the first 1024 bytes *)
+  exception OutOfBytes
+
+  (* "Get an XML encoding" (13.2.3.2): the `encoding` of a leading `<?xml`
+     declaration, used when the prescan found no <meta>. *)
+  fun getXmlEncoding (raw : string) : WhatwgEncoding.encoding option =
+    let
+      val n = size raw
+      fun at i = if i < n then SOME (String.sub (raw, i)) else NONE
+      fun findFrom (needle, i, limit) =
+        let val m = size needle in
+          if i + m > limit then NONE
+          else if String.substring (raw, i, m) = needle then SOME i
+          else findFrom (needle, i + 1, limit)
+        end
+      fun skipLow i = if i < n andalso Char.ord (String.sub (raw, i)) <= 0x20 then skipLow (i + 1) else i
+    in
+      if n < 5 orelse String.substring (raw, 0, 5) <> "<?xml" then NONE
+      else
+        case findFrom (">", 0, n) of
+            NONE => NONE
+          | SOME declEnd =>
+              case findFrom ("encoding", 0, declEnd) of
+                  NONE => NONE
+                | SOME e =>
+                    let val p = skipLow (e + 8) in
+                      if at p <> SOME #"=" then NONE
+                      else
+                        let
+                          val q = skipLow (p + 1)
+                        in
+                          case at q of
+                              SOME m =>
+                                if m <> #"\"" andalso m <> #"'" then NONE
+                                else
+                                  (case findFrom (str m, q + 1, n) of
+                                       NONE => NONE
+                                     | SOME endQ =>
+                                         let val pot = String.substring (raw, q + 1, endQ - q - 1) in
+                                           if CharVector.exists (fn c => Char.ord c <= 0x20) pot then NONE
+                                           else
+                                             (case WhatwgEncoding.fromLabel pot of
+                                                  SOME WhatwgEncoding.Utf16BE => SOME WhatwgEncoding.Utf8
+                                                | SOME WhatwgEncoding.Utf16LE => SOME WhatwgEncoding.Utf8
+                                                | other => other)
+                                         end)
+                            | NONE => NONE
+                        end
+                    end
+    end
+
+  (* "Prescan a byte stream to determine its encoding" (13.2.3.2) over the
+     first 1,024 bytes; running out of bytes aborts it, and the result is then
+     the XML declaration's encoding, if any. *)
   fun prescanBytes (bytes : Word8Vector.vector) : WhatwgEncoding.encoding option =
     let
       val totalLen = Word8Vector.length bytes
       val scanLimit = if totalLen < 1024 then totalLen else 1024
       val raw = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, 0, SOME scanLimit)))
       val n = size raw
+      fun byteAt i = if i < n then Char.ord (String.sub (raw, i)) else raise OutOfBytes
+      fun charAt i = if i < n then String.sub (raw, i) else raise OutOfBytes
+      fun lowerAscii c = if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c
+      fun isWs c = c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\f"
+      fun isAlphaC c = (c >= #"a" andalso c <= #"z") orelse (c >= #"A" andalso c <= #"Z")
 
-      fun skipComment i =
-        if i + 2 < n andalso String.substring (raw, i, 3) = "-->" then i + 3
-        else if i >= n then n
-        else skipComment (i + 1)
+      (* the first '>' at or after `i` *)
+      fun gtFrom i = if charAt i = #">" then i else gtFrom (i + 1)
 
-      fun scan (i) : WhatwgEncoding.encoding option =
-        if i >= n then NONE
-        else if i + 3 < n andalso String.substring (raw, i, 4) = "<!--" then
-          scan (skipComment (i + 4))
-        else if i + 4 < n andalso toLowerStr (String.substring (raw, i, 5)) = "<meta" then
-          let
-            val afterMeta = i + 5
-            val validFollow =
-              if afterMeta < n then
-                let val c = String.sub (raw, afterMeta) in
-                  isSpace c orelse c = #"/" orelse c = #">"
+      (* "Get an attribute": the attribute (name, value), or NONE, and the
+         position after it *)
+      fun getAttribute (i0 : int) : (string * string) option * int =
+        let
+          fun skip i = let val c = charAt i in if isWs c orelse c = #"/" then skip (i + 1) else i end
+          val i = skip i0
+        in
+          if charAt i = #">" then (NONE, i)
+          else
+            let
+              fun name (i, acc) =
+                let val c = charAt i in
+                  if c = #"=" andalso acc <> "" then value (i + 1, acc)
+                  else if isWs c then spaces (i, acc)
+                  else if c = #"/" orelse c = #">" then (SOME (acc, ""), i)
+                  else name (i + 1, acc ^ str (lowerAscii c))
                 end
-              else false
-          in
-            if validFollow then
-              let
-                val attrs = scanMetaAttributes (raw, afterMeta, n)
-                val charsetAttr = List.find (fn (k, _) => k = "charset") attrs
-                val httpEquivAttr = List.find (fn (k, _) => k = "http-equiv") attrs
-                val contentAttr = List.find (fn (k, _) => k = "content") attrs
+              and spaces (i, acc) =
+                let val c = charAt i in
+                  if isWs c then spaces (i + 1, acc)
+                  else if c <> #"=" then (SOME (acc, ""), i)
+                  else value (i + 1, acc)
+                end
+              and value (i, acc) =
+                let val c = charAt i in
+                  if isWs c then value (i + 1, acc)
+                  else if c = #"\"" orelse c = #"'" then quoted (c, i + 1, acc, "")
+                  else if c = #">" then (SOME (acc, ""), i)
+                  else unquoted (i, acc, "")
+                end
+              and quoted (q, i, acc, v) =
+                let val c = charAt i in
+                  if c = q then (SOME (acc, v), i + 1)
+                  else quoted (q, i + 1, acc, v ^ str (lowerAscii c))
+                end
+              and unquoted (i, acc, v) =
+                let val c = charAt i in
+                  if isWs c orelse c = #">" then (SOME (acc, v), i)
+                  else unquoted (i + 1, acc, v ^ str (lowerAscii c))
+                end
+            in
+              name (i, "")
+            end
+        end
 
-                val candidateLabel =
-                  case charsetAttr of
-                      SOME (_, v) => SOME v
-                    | NONE =>
-                        case (httpEquivAttr, contentAttr) of
-                            (SOME (_, eqVal), SOME (_, cVal)) =>
-                              if toLowerStr (trimSpaces eqVal) = "content-type" then
-                                extractCharsetFromContent cVal
-                              else NONE
-                          | _ => NONE
-              in
-                case candidateLabel of
-                    SOME lbl =>
-                      (case WhatwgEncoding.fromLabel lbl of
-                           SOME WhatwgEncoding.Utf16BE => SOME WhatwgEncoding.Utf8
-                         | SOME WhatwgEncoding.Utf16LE => SOME WhatwgEncoding.Utf8
-                         | SOME enc => SOME enc
-                         | NONE => scan (afterMeta + 1))
-                  | NONE => scan (afterMeta + 1)
-              end
-            else
-              scan (i + 1)
+      (* the attributes of a meta tag from `i`: the encoding it declares, and
+         the position after its attributes *)
+      fun metaAttributes (i0 : int) : WhatwgEncoding.encoding option * int =
+        let
+          fun go (i, seen, gotPragma, needPragma, charset) =
+            case getAttribute i of
+                (NONE, i') => (i', gotPragma, needPragma, charset)
+              | (SOME (name, v), i') =>
+                  if List.exists (fn x => x = name) seen then go (i', seen, gotPragma, needPragma, charset)
+                  else
+                    let val seen' = name :: seen in
+                      if name = "http-equiv" then
+                        go (i', seen', gotPragma orelse v = "content-type", needPragma, charset)
+                      else if name = "content" then
+                        (case extractCharsetFromContent v of
+                             SOME lbl =>
+                               (case charset of
+                                    NONE => go (i', seen', gotPragma, SOME true, SOME (WhatwgEncoding.fromLabel lbl))
+                                  | SOME _ => go (i', seen', gotPragma, needPragma, charset))
+                           | NONE => go (i', seen', gotPragma, needPragma, charset))
+                      else if name = "charset" then
+                        go (i', seen', gotPragma, SOME false, SOME (WhatwgEncoding.fromLabel v))
+                      else go (i', seen', gotPragma, needPragma, charset)
+                    end
+          val (pos, gotPragma, needPragma, charset) = go (i0, [], false, NONE, NONE)
+          val result =
+            case needPragma of
+                NONE => NONE
+              | SOME true => if not gotPragma then NONE else (case charset of SOME (SOME e) => SOME e | _ => NONE)
+              | SOME false => (case charset of SOME (SOME e) => SOME e | _ => NONE)
+          val mapped =
+            case result of
+                SOME WhatwgEncoding.Utf16BE => SOME WhatwgEncoding.Utf8
+              | SOME WhatwgEncoding.Utf16LE => SOME WhatwgEncoding.Utf8
+              | SOME WhatwgEncoding.XUserDefined => SOME WhatwgEncoding.Windows1252
+              | other => other
+        in
+          (mapped, pos)
+        end
+
+      fun lowerSub (i, len) =
+        if i + len <= n then String.map lowerAscii (String.substring (raw, i, len)) else ""
+
+      fun loop (i : int) : WhatwgEncoding.encoding option =
+        if i >= n then raise OutOfBytes
+        else if charAt i <> #"<" then loop (i + 1)
+        else if lowerSub (i, 4) = "<!--" then
+          (* the first '>' preceded by two '-', after the '<'; the dashes may
+             be those of the opening *)
+          let
+            fun findEnd j =
+              if charAt j = #">" andalso j - 2 >= i + 2 andalso charAt (j - 1) = #"-" andalso charAt (j - 2) = #"-"
+              then j else findEnd (j + 1)
+          in
+            loop (findEnd (i + 4) + 1)
           end
-        else
-          scan (i + 1)
+        else if lowerSub (i, 5) = "<meta" andalso i + 5 < n
+                andalso (let val c = String.sub (raw, i + 5) in isWs c orelse c = #"/" end) then
+          (case metaAttributes (i + 5) of
+               (SOME e, _) => SOME e
+             | (NONE, j) => loop (j + 1))
+        else if i + 1 < n andalso (isAlphaC (String.sub (raw, i + 1))
+                orelse (String.sub (raw, i + 1) = #"/" andalso i + 2 < n andalso isAlphaC (String.sub (raw, i + 2)))) then
+          let
+            fun toDelim j =
+              let val c = charAt j in if isWs c orelse c = #">" then j else toDelim (j + 1) end
+            fun attrs j = case getAttribute j of (NONE, j') => j' | (SOME _, j') => attrs j'
+          in
+            loop (attrs (toDelim (i + 1)) + 1)
+          end
+        else if i + 1 < n andalso (let val c = String.sub (raw, i + 1) in c = #"!" orelse c = #"/" orelse c = #"?" end) then
+          loop (gtFrom (i + 1) + 1)
+        else loop (i + 1)
+
+      fun utf16Xml () =
+        if n >= 6 andalso String.substring (raw, 0, 6) = "<\000?\000x\000" then SOME WhatwgEncoding.Utf16LE
+        else if n >= 6 andalso String.substring (raw, 0, 6) = "\000<\000?\000x" then SOME WhatwgEncoding.Utf16BE
+        else NONE
     in
-      scan 0
+      case utf16Xml () of
+          SOME e => SOME e
+        | NONE =>
+            (loop 0 handle OutOfBytes => getXmlEncoding raw)
     end
 
   fun sniff (cfg : HtmlConfig.config, initialBytes : Word8Vector.vector) : sniff_result =
-    case HtmlConfig.encodingOf cfg of
-        SOME explicitEnc =>
-          {encoding = explicitEnc, confidence = Certain, skipBytes = 0}
-      | NONE =>
-          let
-            val slice = Word8VectorSlice.full initialBytes
-          in
-            case WhatwgEncoding.sniffBom slice of
-                SOME (bomEnc, skip) =>
-                  {encoding = bomEnc, confidence = Certain, skipBytes = skip}
+    let
+      val slice = Word8VectorSlice.full initialBytes
+    in
+      (* WHATWG 13.2.3.2: a BOM first, then the transport encoding, then the
+         prescan, then the fallback *)
+      case WhatwgEncoding.sniffBom slice of
+          SOME (bomEnc, skip) =>
+            {encoding = bomEnc, confidence = Certain, skipBytes = skip}
+        | NONE =>
+            case HtmlConfig.encodingOf cfg of
+                SOME explicitEnc =>
+                  {encoding = explicitEnc, confidence = Certain, skipBytes = 0}
               | NONE =>
                   case prescanBytes initialBytes of
                       SOME prescanEnc =>
@@ -235,5 +312,5 @@ struct
                         {encoding = HtmlConfig.fallbackEncodingOf cfg,
                          confidence = Tentative,
                          skipBytes = 0}
-          end
+    end
 end

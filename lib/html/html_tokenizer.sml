@@ -427,6 +427,25 @@ struct
         SOME lTag => toLowerStr (!(#curTagName dec)) = toLowerStr lTag
       | NONE => false
 
+  (* Appends code point `cp` as script data text: NULL becomes U+FFFD with an
+     `unexpected-null-character` error (WHATWG 13.2.5.20 to 13.2.5.28). *)
+  fun appendScriptCp (dec : push_decoder, cp : int) : unit =
+    if cp = 0 then
+      (addError (dec, "unexpected-null-character", "null character");
+       appendString (dec, "\239\191\189"))
+    else if cp < 128 then appendChar (dec, chr cp)
+    else appendString (dec, Utf8.encode cp)
+
+  (* The text a DOCTYPE name or identifier gets for code point `cp`: U+FFFD
+     with an `unexpected-null-character` error for NULL (WHATWG 13.2.5.54 to
+     13.2.5.67), else the character in UTF-8. *)
+  fun dtChar (dec : push_decoder, cp : int) : string =
+    if cp = 0 then
+      (addError (dec, "unexpected-null-character", "null character in doctype");
+       "\239\191\189")
+    else if cp < 128 then str (chr cp)
+    else Utf8.encode cp
+
   (* Step the state machine on a single Unicode code point.
      Returns reconsumeFlag. *)
   fun step (dec : push_decoder, cp : int) : bool =
@@ -678,7 +697,7 @@ struct
             else if ch = #"<" then
               (#state dec := S_ScriptDataEscapedLessThanSign; false)
             else
-              (appendChar (dec, ch); #state dec := S_ScriptDataEscaped; false)
+              (appendScriptCp (dec, cp); #state dec := S_ScriptDataEscaped; false)
 
         | S_ScriptDataEscapedDashDash =>
             if isEof then
@@ -691,7 +710,7 @@ struct
             else if ch = #">" then
               (appendChar (dec, #">"); #state dec := S_ScriptData; false)
             else
-              (appendChar (dec, ch); #state dec := S_ScriptDataEscaped; false)
+              (appendScriptCp (dec, cp); #state dec := S_ScriptDataEscaped; false)
 
         | S_ScriptDataEscapedLessThanSign =>
             if ch = #"/" then
@@ -743,7 +762,7 @@ struct
             else if ch = #"<" then
               (appendChar (dec, #"<"); #state dec := S_ScriptDataDoubleEscapedLessThanSign; false)
             else
-              (if cp < 128 then appendChar (dec, ch) else appendString (dec, Utf8.encode cp); false)
+              (appendScriptCp (dec, cp); false)
 
         | S_ScriptDataDoubleEscapedDash =>
             if isEof then
@@ -754,7 +773,7 @@ struct
             else if ch = #"<" then
               (appendChar (dec, #"<"); #state dec := S_ScriptDataDoubleEscapedLessThanSign; false)
             else
-              (appendChar (dec, ch); #state dec := S_ScriptDataDoubleEscaped; false)
+              (appendScriptCp (dec, cp); #state dec := S_ScriptDataDoubleEscaped; false)
 
         | S_ScriptDataDoubleEscapedDashDash =>
             if isEof then
@@ -767,7 +786,7 @@ struct
             else if ch = #">" then
               (appendChar (dec, #">"); #state dec := S_ScriptData; false)
             else
-              (appendChar (dec, ch); #state dec := S_ScriptDataDoubleEscaped; false)
+              (appendScriptCp (dec, cp); #state dec := S_ScriptDataDoubleEscaped; false)
 
         | S_ScriptDataDoubleEscapedLessThanSign =>
             if ch = #"/" then
@@ -1021,7 +1040,7 @@ struct
             if ch = #"-" then
               (#state dec := S_CommentLessThanSignBangDashDash; false)
             else
-              (#state dec := S_Comment; true)
+              (#state dec := S_CommentEndDash; true)
 
         | S_CommentLessThanSignBangDashDash =>
             if ch = #">" orelse isEof then
@@ -1105,7 +1124,7 @@ struct
                emitToken (dec, Eof); false)
             else
               (#state dec := S_DoctypeName;
-               #curDoctypeName dec := SOME (str ch);
+               #curDoctypeName dec := SOME (dtChar (dec, cp));
                #curPublicId dec := NONE;
                #curSystemId dec := NONE;
                #curForceQuirks dec := false; false)
@@ -1127,7 +1146,7 @@ struct
                emitToken (dec, Eof); false)
             else
               (let val cur = case !(#curDoctypeName dec) of SOME n => n | NONE => ""
-               in #curDoctypeName dec := SOME (cur ^ str ch); false end)
+               in #curDoctypeName dec := SOME (cur ^ dtChar (dec, cp)); false end)
 
         | S_AfterDoctypeName =>
             if isWhitespace ch then
@@ -1219,7 +1238,7 @@ struct
                emitToken (dec, Eof); false)
             else
               (let val cur = case !(#curPublicId dec) of SOME s => s | NONE => ""
-               in #curPublicId dec := SOME (cur ^ str ch); false end)
+               in #curPublicId dec := SOME (cur ^ dtChar (dec, cp)); false end)
 
         | S_DoctypePublicIdSingleQuoted =>
             if ch = #"'" then
@@ -1234,7 +1253,7 @@ struct
                emitToken (dec, Eof); false)
             else
               (let val cur = case !(#curPublicId dec) of SOME s => s | NONE => ""
-               in #curPublicId dec := SOME (cur ^ str ch); false end)
+               in #curPublicId dec := SOME (cur ^ dtChar (dec, cp)); false end)
 
         | S_AfterDoctypePublicId =>
             if isWhitespace ch then
@@ -1337,7 +1356,7 @@ struct
                emitToken (dec, Eof); false)
             else
               (let val cur = case !(#curSystemId dec) of SOME s => s | NONE => ""
-               in #curSystemId dec := SOME (cur ^ str ch); false end)
+               in #curSystemId dec := SOME (cur ^ dtChar (dec, cp)); false end)
 
         | S_DoctypeSystemIdSingleQuoted =>
             if ch = #"'" then
@@ -1352,7 +1371,7 @@ struct
                emitToken (dec, Eof); false)
             else
               (let val cur = case !(#curSystemId dec) of SOME s => s | NONE => ""
-               in #curSystemId dec := SOME (cur ^ str ch); false end)
+               in #curSystemId dec := SOME (cur ^ dtChar (dec, cp)); false end)
 
         | S_AfterDoctypeSystemId =>
             if isWhitespace ch then
@@ -1447,7 +1466,21 @@ struct
                   | NONE =>
                       (case Entities.matchHtmlPrefix (currentBuf ^ ";", 0) of
                            SOME m =>
-                             (appendTarget (#value m); #state dec := targetState; #tempBuffer dec := ""; false)
+                             let
+                               val full = currentBuf ^ ";"
+                               val rest = String.extract (full, #consumed m, NONE)
+                               (* 13.2.5.73: the character after the match, here
+                                  alphanumeric or the ';' *)
+                               val next = String.sub (full, #consumed m)
+                             in
+                               if #terminated m then appendTarget (#value m ^ rest)
+                               else if inAttr andalso (next = #"=" orelse isAlpha next orelse isDigit next) then
+                                 appendTarget ("&" ^ full)
+                               else
+                                 (addError (dec, "missing-semicolon-after-character-reference", "missing ;");
+                                  appendTarget (#value m ^ rest));
+                               #state dec := targetState; #tempBuffer dec := ""; false
+                             end
                          | NONE =>
                              (case Entities.lookupHtmlLegacy currentBuf of
                                   SOME repl =>
@@ -1461,7 +1494,11 @@ struct
               else
                 case Entities.matchHtmlPrefix (currentBuf, 0) of
                     SOME m =>
-                      if inAttr andalso (ch = #"=" orelse isAlpha ch orelse isDigit ch) then
+                      let
+                        (* 13.2.5.73: the character after the match *)
+                        val next = if #consumed m < size currentBuf then String.sub (currentBuf, #consumed m) else ch
+                      in
+                      if inAttr andalso not (#terminated m) andalso (next = #"=" orelse isAlpha next orelse isDigit next) then
                         (appendTarget ("&" ^ currentBuf);
                          #state dec := targetState; #tempBuffer dec := ""; true)
                       else
@@ -1475,6 +1512,7 @@ struct
                           appendTarget (matchedVal ^ remainder);
                           #state dec := targetState; #tempBuffer dec := ""; true
                         end
+                      end
                   | NONE =>
                       case Entities.lookupHtmlLegacy currentBuf of
                           SOME repl =>
@@ -1515,13 +1553,13 @@ struct
 
         | S_NumericCharacterReference =>
             if ch = #"x" orelse ch = #"X" then
-              (#state dec := S_HexCharacterReferenceStart; #numRefCode dec := 0; false)
+              (#state dec := S_HexCharacterReferenceStart; #numRefCode dec := 0; #tempBuffer dec := str ch; false)
             else
               (#state dec := S_DecCharacterReferenceStart; #numRefCode dec := 0; true)
 
         | S_HexCharacterReferenceStart =>
             if isHexDigit ch then
-              (#state dec := S_HexCharacterReference; true)
+              (#tempBuffer dec := ""; #state dec := S_HexCharacterReference; true)
             else
               let
                 val targetState = !(#returnState dec)
@@ -1533,7 +1571,8 @@ struct
                     | _ => appendString (dec, s)
               in
                 addError (dec, "absence-of-digits-in-numeric-character-reference", "missing hex digits");
-                appendTarget "&#x";
+                appendTarget ("&#" ^ !(#tempBuffer dec));
+                #tempBuffer dec := "";
                 #state dec := targetState; true
               end
 
@@ -1557,7 +1596,9 @@ struct
 
         | S_HexCharacterReference =>
             if isHexDigit ch then
-              (#numRefCode dec := !(#numRefCode dec) * 16 + hexVal ch; false)
+              (* past U+10FFFF the value only has to stay out of range *)
+              ((if !(#numRefCode dec) > 0x10FFFF then ()
+                else #numRefCode dec := !(#numRefCode dec) * 16 + hexVal ch); false)
             else if ch = #";" then
               (#state dec := S_NumericCharacterReferenceEnd; false)
             else
@@ -1566,7 +1607,8 @@ struct
 
         | S_DecCharacterReference =>
             if isDigit ch then
-              (#numRefCode dec := !(#numRefCode dec) * 10 + (ord ch - ord #"0"); false)
+              ((if !(#numRefCode dec) > 0x10FFFF then ()
+                else #numRefCode dec := !(#numRefCode dec) * 10 + (ord ch - ord #"0")); false)
             else if ch = #";" then
               (#state dec := S_NumericCharacterReferenceEnd; false)
             else

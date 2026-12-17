@@ -200,12 +200,51 @@ struct
       ()
     end
 
+  (* Cases of the html5lib-tests encoding suite (encoding/tests1.dat,
+     tests2.dat) that the prescan once got wrong (WHATWG 13.2.3.2). *)
+  fun testPrescanDetails () =
+    let
+      val cfg = HtmlConfig.withFallbackEncoding WhatwgEncoding.Windows1252 HtmlConfig.default
+      fun encOf str = #encoding (Html.parseBytes cfg (Byte.stringToBytes str))
+      val w1252 = WhatwgEncoding.Windows1252
+      val l2 = WhatwgEncoding.fromLabel "iso-8859-2"
+    in
+      check ("http-equiv value must be exactly content-type",
+             encOf "<!DOCTYPE HTML>\n<meta http-equiv=\"Content-Type \" content=\"text/html; charset=iso8859-2\">\n" = w1252);
+      check ("a '>' inside a quoted attribute of another tag does not end it",
+             encOf "<!DOCTYPE HTML>\n<head></head><p title=\"x>\n<meta test=x\" charset=iso8859-2>\n<p>\"</p>\n" = w1252);
+      check ("an unquoted '>' inside another tag's attribute",
+             encOf "<!DOCTYPE HTML>\n<head></head><p title=\"x>\n<meta test=x charset=iso8859-2>\n<p>\"</p>\n" = w1252);
+      check ("a <meta> that runs off the end of the input is not used",
+             encOf "<meta charset=euc-jp\n" = w1252);
+      check ("an unmatched quote in content gives nothing",
+             encOf "<meta http-equiv=\"Content-Type\" content=\"text/html; charset='utf-8\">\n" = w1252);
+      check ("a quote that swallows the next tag gives nothing",
+             encOf "<meta http-equiv=\"Content-Type<meta charset=\"utf-8\">\n" = w1252);
+      check ("<!--> is a complete comment",
+             Option.valOf l2 = encOf "<!--><meta charset=iso8859-2>");
+      check ("an XML declaration names the encoding",
+             Option.valOf l2 = encOf "<?xml version=\"1.0\" encoding=\"iso-8859-2\"?><p>");
+      check ("an XML declaration's UTF-16 means UTF-8",
+             WhatwgEncoding.Utf8 = encOf "<?xml version=\"1.0\" encoding=\"utf-16\"?><p>");
+      check ("a <meta> wins over an XML declaration",
+             Option.valOf l2 = encOf "<?xml version=\"1.0\" encoding=\"koi8-r\"?><meta charset=iso8859-2>");
+      check ("UTF-16LE XML declaration bytes",
+             WhatwgEncoding.Utf16LE =
+               #encoding (Html.parseBytes cfg (Word8Vector.fromList [0wx3C, 0wx0, 0wx3F, 0wx0, 0wx78, 0wx0, 0wx6D, 0wx0])));
+      check ("a BOM beats a transport encoding",
+             WhatwgEncoding.Utf8 =
+               #encoding (Html.parseBytes (HtmlConfig.withEncoding (SOME w1252) cfg)
+                            (Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF, 0wx61])))
+    end
+
   val tests =
     Test.describe "html/encoding_sniff"
       [Test.it "bom-sniffing" testBomSniffing,
        Test.it "meta-prescan" testMetaPrescan,
        Test.it "fallback-and-override" testFallbackAndConfigOverride,
-       Test.it "late-meta-reparse" testLateMetaReparse]
+       Test.it "late-meta-reparse" testLateMetaReparse,
+       Test.it "prescan-details" testPrescanDetails]
 end
 
 structure HtmlEncodingSniffTestsMain = Main (struct val name = "html/encoding_sniff" val tests = HtmlEncodingSniffTests.tests end)

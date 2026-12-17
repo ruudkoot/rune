@@ -221,6 +221,61 @@ struct
       ()
     end
 
+  (* Cases of the html5lib-tests tokenizer suite (tokenizer/test1, test3,
+     entities, test4, domjs) that the tokenizer once got wrong. *)
+  fun rawTokens (state, lastTag, input) =
+    collectTokens (HtmlStream.fromStringWith HtmlConfig.default
+      (HtmlStream.RawSpec {initialState = state, lastStartTag = lastTag, allowCdata = false}) input)
+
+  fun testHtml5libRegressions () =
+    let
+      val data = HtmlStream.DataState
+      fun chars s = [HtmlStream.Characters s, HtmlStream.Eof]
+      fun dt (n, p, sy, fq) = HtmlStream.Doctype {name = n, publicId = p, systemId = sy, forceQuirks = fq}
+      fun attrOf (input, name) =
+        case rawTokens (data, NONE, input) of
+            HtmlStream.StartTag {attributes, ...} :: _ =>
+              Option.map #value (List.find (fn (a : HtmlStream.raw_attr) => #name a = name) attributes)
+          | _ => NONE
+    in
+      check ("NULL in a DOCTYPE name is U+FFFD",
+             rawTokens (data, NONE, "<!DOCTYPE a\000") = [dt (SOME "a\239\191\189", NONE, NONE, true), HtmlStream.Eof]);
+      check ("NULL in a public identifier is U+FFFD",
+             rawTokens (data, NONE, "<!DOCTYPE a PUBLIC\"\000") = [dt (SOME "a", SOME "\239\191\189", NONE, true), HtmlStream.Eof]);
+      check ("NULL in a system identifier is U+FFFD",
+             rawTokens (data, NONE, "<!DOCTYPE a SYSTEM'\000") = [dt (SOME "a", NONE, SOME "\239\191\189", true), HtmlStream.Eof]);
+      check ("non-ASCII characters in a DOCTYPE name are kept",
+             rawTokens (data, NONE, "<!DOCTYPE a\244\128\128\128") = [dt (SOME "a\244\128\128\128", NONE, NONE, true), HtmlStream.Eof]);
+      check ("non-ASCII characters in a public identifier are kept",
+             rawTokens (data, NONE, "<!DOCTYPE a PUBLIC\"\244\128\128\128") = [dt (SOME "a", SOME "\244\128\128\128", NONE, true), HtmlStream.Eof]);
+      check ("an unknown entity ending in a semicolon stays in a quoted attribute",
+             attrOf ("<h a=\"&noti;\">", "a") = SOME "&noti;");
+      check ("an unknown entity ending in a semicolon stays in an unquoted attribute",
+             attrOf ("<h a=&noti;>", "a") = SOME "&noti;");
+      check ("a legacy entity followed by a letter stays in an attribute",
+             attrOf ("<h a='&notx'>", "a") = SOME "&notx");
+      check ("a legacy entity followed by a digit stays in an attribute",
+             attrOf ("<h a='&not1'>", "a") = SOME "&not1");
+      check ("a legacy entity before a semicolon-ending name in text is decoded",
+             rawTokens (data, NONE, "&noti;") = chars "\194\172i;");
+      check ("empty hex and decimal references are text",
+             rawTokens (data, NONE, "&#x &#X ") = chars "&#x &#X ");
+      check ("a huge numeric reference is U+FFFD",
+             rawTokens (data, NONE, "&#xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF;") = chars "\239\191\189");
+      check ("a huge decimal reference is U+FFFD",
+             rawTokens (data, NONE, "&#99999999999999999999999999;") = chars "\239\191\189");
+      check ("a hex reference leaves no state for a following comment",
+             rawTokens (data, NONE, "&#x20AC;<!-- a -->") = [HtmlStream.Characters "\226\130\172", HtmlStream.Comment " a ", HtmlStream.Eof]);
+      check ("<!- inside a comment keeps its dash",
+             rawTokens (data, NONE, "<!-- <!-test-->") = [HtmlStream.Comment " <!-test", HtmlStream.Eof]);
+      check ("NULL in escaped script data is U+FFFD",
+             rawTokens (HtmlStream.ScriptDataState, SOME "script", "<!--test\000--><!--test-\000--><!--test--\000-->")
+             = chars "<!--test\239\191\189--><!--test-\239\191\189--><!--test--\239\191\189-->");
+      check ("NULL in double-escaped script data is U+FFFD",
+             rawTokens (HtmlStream.ScriptDataState, SOME "script", "<!--<script>\000--><!--<script>-\000--><!--<script>--\000-->")
+             = chars "<!--<script>\239\191\189--><!--<script>-\239\191\189--><!--<script>--\239\191\189-->")
+    end
+
   val tests =
     Test.describe "html/tokenizer"
       [Test.it "doctypes" testDoctypes,
@@ -228,7 +283,8 @@ struct
        Test.it "character-references" testCharacterReferences,
        Test.it "raw-and-script-states" testRawAndScriptStates,
        Test.it "chunk-equivalence" testChunkEquivalence,
-       Test.it "writer" testWriter]
+       Test.it "writer" testWriter,
+       Test.it "html5lib-regressions" testHtml5libRegressions]
 end
 
 structure HtmlTokenizerTestsMain = Main (struct val name = "html/tokenizer" val tests = HtmlTokenizerTests.tests end)

@@ -628,11 +628,19 @@ struct
       collect (allLines, 1, [])
     end
 
-  fun runEncodingTest (t : encoding_test) : bool * string option =
+  fun runEncodingTest (t : encoding_test, isExternal : bool) : bool * string option =
     let
       (* The encoding tests hold the encoding sniffing algorithm (13.2.3.2),
-         so a late <meta> must not re-parse (13.2.3.4) here. *)
-      val cfg = HtmlConfig.withAllowMetaEncodingChange false HtmlConfig.default
+         so a late <meta> must not re-parse (13.2.3.4) here, in the in-tree
+         fixtures, which use Rune's UTF-8 default. The external corpus assumes
+         a windows-1252 default ("you may have to set your defaults
+         appropriately", encoding/tests1.dat). *)
+      val cfg =
+        if isExternal then
+          (* the corpus's expectations are the encoding after the whole parse,
+             including the restart on a late <meta> (13.2.3.4) *)
+          HtmlConfig.withFallbackEncoding WhatwgEncoding.Windows1252 HtmlConfig.default
+        else HtmlConfig.withAllowMetaEncodingChange false HtmlConfig.default
       val res = Html.parseBytes cfg (#data t)
       val actualEnc = #encoding res
       val actualName = String.map Char.toLower (WhatwgEncoding.name actualEnc)
@@ -1738,7 +1746,11 @@ struct
       fun runEncodingDir (encDir : string, isExternal : bool) =
         if isDir encDir then
           let
-            val datFiles = sortStrings (listFilesRec (encDir, ".dat"))
+            (* encoding/scripted needs script execution (document.write),
+               which is out of scope (docs/plans/lib/html-tokenizer.md, E7) *)
+            val datFiles =
+              List.filter (fn f => not (String.isSubstring "/scripted/" f))
+                          (sortStrings (listFilesRec (encDir, ".dat")))
             val filteredFiles =
               case !filterRef of
                   NONE => datFiles
@@ -1752,7 +1764,7 @@ struct
                     | SOME flt => List.filter (fn t => String.isSubstring flt (#file t)) tests
               in
                 List.app (fn t =>
-                  case runEncodingTest t of
+                  case runEncodingTest (t, isExternal) of
                       (true, _) => totalPass := !totalPass + 1
                     | (false, SOME msg) =>
                         (totalFail := !totalFail + 1;
@@ -1768,7 +1780,15 @@ struct
         else ()
 
       fun runSerializerDir (serDir : string, isExternal : bool) =
-        if isDir serDir then
+        if isDir serDir andalso isExternal then
+          (* The html5lib-tests serializer suite tests html5lib's own
+             serializer, which is not the WHATWG 13.3 algorithm: it omits
+             optional tags, quotes attribute values only when needed, injects
+             a <meta charset> and strips whitespace, as its options say (181 of
+             its 230 cases set `omit_optional_tags`). lib/html follows 13.3, so
+             the cases do not apply. The in-tree fixtures stay. *)
+          print ("INFO html5lib: external serializer suite skipped (tests html5lib's own serializer options, not WHATWG 13.3)\n")
+        else if isDir serDir then
           let
             val testFiles = sortStrings (listFilesRec (serDir, ".test"))
             val filteredFiles =
