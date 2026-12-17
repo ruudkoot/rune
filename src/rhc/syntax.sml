@@ -448,6 +448,14 @@ struct
                       | NONE => raise RhcOptions.Usage "--lint= takes a level"
                     end
                   else false)
+            (* a setting of Mid's optional optimisations (MidOptions), set
+               here, before the units and the link's store key are taken, as
+               the compile's own options set it again *)
+            fun midOption a =
+              case MidOptions.option a of
+                MidOptions.Set => true
+              | MidOptions.Refused why => raise RhcOptions.Usage why
+              | MidOptions.Other => false
             fun known a =
               isSource a orelse isSome (modeOf a) orelse a = "--no-spans" orelse a = "--typecheck-only"
               orelse String.isPrefix "--target=" a orelse String.isPrefix "-O" a
@@ -462,6 +470,7 @@ struct
               orelse String.isPrefix "--eta=" a orelse String.isPrefix "--strictness=" a orelse a = "--simplify-stats"
               orelse a = "--no-cheap-eagerness" orelse String.isPrefix "--fuel=" a orelse a = "--show-units"
               orelse a = "--unfoldings"
+              orelse midOption a
               orelse option a
             fun check [] = ()
               | check ("-o" :: _ :: rest) = check rest

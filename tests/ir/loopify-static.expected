@@ -1,0 +1,43 @@
+(* after simplify *)
+(funs
+  (fn g1 ((v1 : int -> int) (v2 : int) (v3 : real)) : real "walk"
+    (let (v4 : bool) (prim imm_eq v2 0 : (int * int) -> bool)
+    (if v4
+      (return v3)
+      (let (v5 : int) (prim int_sub v2 1 : (int * int) -> int)
+      (let (v6 : int) (app v1 v2)
+      (let (v7 : bool) (prim int_gt v6 3 : (int * int) -> bool)
+      (join j1 ((v8 : real))
+        (return (app g1 v1 v5 v8))
+      (if v7
+        (let (v9 : real) (prim real_mul v3 0.5 : (real * real) -> real)
+        (jump j1 v9))
+        (let (v10 : real) (prim real_add v3 1.0 : (real * real) -> real)
+        (jump j1 v10)))))))))))
+(funs
+  (fn g2 ((v11 : int -> int) (v12 : int)) : int "apply"
+    (let (v13 : int) (prim int_mul v12 3 : (int * int) -> int)
+    (let (v14 : int) (prim int_add v12 7 : (int * int) -> int)
+    (let (v15 : int) (prim int_mul v13 v14 : (int * int) -> int)
+    (let (v16 : int) (prim int_sub v15 v12 : (int * int) -> int)
+    (let (v17 : real) (app g1 v11 v13 0.25)
+    (let (v18 : bool) (prim real_gt v17 1.0 : (real * real) -> bool)
+    (if v18
+      (let (v19 : int) (prim int_sub v13 v14 : (int * int) -> int)
+      (let (v20 : int) (prim int_mul v12 v12 : (int * int) -> int)
+      (let (v21 : int) (prim int_add v19 v20 : (int * int) -> int)
+      (let (v22 : int) (prim int_sub v21 v16 : (int * int) -> int)
+      (let (v23 : int) (prim int_mul v13 v16 : (int * int) -> int)
+      (return (prim int_add v22 v23 : (int * int) -> int)))))))
+      (let (v24 : int) (prim int_mul v14 v16 : (int * int) -> int)
+      (return (prim int_sub v24 v13 : (int * int) -> int))))))))))))
+(funs
+  (fn g3 ((v25 : int)) : int
+    (return (prim int_add v25 1 : (int * int) -> int))))
+(funs
+  (fn g4 ((v26 : int)) : int
+    (return (prim int_mul v26 2 : (int * int) -> int))))
+(val g5 : int * int
+  (let (v27 : int) (app g2 g3 4)
+  (let (v28 : int) (app g2 g4 5)
+  (return (tuple v27 v28)))))

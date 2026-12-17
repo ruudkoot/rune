@@ -1,0 +1,44 @@
+(* run: alone *)
+(* unreachable (D12 of the mid-proposals roadmap): the compiler's primitive of
+   no argument and of any result -- int, string and unit here -- for a branch a
+   front end knows cannot happen. Lower makes it what a failed match does,
+   Match raised, which the handler here sees where the branch is taken after
+   all. A step of it whose value nothing uses (gquiet's) is kept, since it
+   raises (PrimIsa.compilerOwnRaises), and what follows it never runs. *)
+(funs
+  (fn gpick ((vb1 : bool)) : int
+    (if vb1 (return 7) (return (prim unreachable : unit -> int))))
+  (fn gname ((vb2 : bool)) : string
+    (if vb2
+      (return "named")
+      (let (vs : string) (prim unreachable : unit -> string)
+      (return vs))))
+  (fn gquiet ((vb3 : bool)) : string
+    (if vb3
+      (return "quiet")
+      (let (vu : unit) (prim unreachable : unit -> unit)
+      (return "past unreachable"))))
+  (fn gint ((vb4 : bool)) : string
+    (let (vi1 : int) (app gpick vb4)
+    (return (prim int_to_string vi1 : int -> string))))
+  (fn gshow ((vstr : string)) : unit
+    (let (vs1 : unit) (prim print vstr : string -> unit)
+    (return (prim print "\n" : string -> unit))))
+  (fn gtry ((vf : bool -> string)) : unit
+    (handle vx
+      (let (vt1 : string) (app vf (con0 0 : bool))
+      (return (app gshow vt1)))
+      (let (vt2 : exncon) (exncon vx)
+      (let (vt3 : exncon) (builtinexn 0)
+      (let (vt4 : bool) (prim ptr_eq vt2 vt3 : (exncon * exncon) -> bool)
+      (if vt4 (return (app gshow "Match")) (return (app gshow "another")))))))))
+(val g1 : unit
+  (let (v1 : string) (app gint (con0 1 : bool))
+  (let (v2 : unit) (app gshow v1)
+  (let (v3 : string) (app gname (con0 1 : bool))
+  (let (v4 : unit) (app gshow v3)
+  (let (v5 : string) (app gquiet (con0 1 : bool))
+  (let (v6 : unit) (app gshow v5)
+  (let (v7 : unit) (app gtry gint)
+  (let (v8 : unit) (app gtry gname)
+  (return (app gtry gquiet)))))))))))

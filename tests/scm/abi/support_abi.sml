@@ -627,6 +627,7 @@ struct
       val required = [
         "ScmSupport.rt_init",
         "ScmSupport.rt_err_flag",
+        "ScmSupport.rt_err_flag_ref",
         "ScmSupport.rt_err_val",
         "ScmSupport.rt_set_err",
         "ScmSupport.rt_clear_err",

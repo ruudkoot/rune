@@ -224,6 +224,7 @@ of them is a bug of rhc's.
 | Option | What it does |
 |---|---|
 | `-O0`, `-O1`, `-O2` | the level of Mid's optional passes (default 1); at `-O2` the Core simplifier's too (below) |
+| `--loopify=MODE` | where Mid's `simplify` puts a function that calls itself only in tail position, called once, at its call as a loop: `auto` (the default) where it pays, `on` wherever it may be, `off` nowhere; one of the settings of Mid's optional optimisations every front end takes ([ir.md](ir.md), *The optional optimisations' settings*), in the link's configuration in the store where it is not `auto` |
 | `--eta=E` | the Core simplifier's eta-expansion (D48): `pedantic`, the default, the Report's, or `ghc`, GHC's default, which departs from the Report (below) |
 | `--simplify-stats` | the Core simplifier's rewrites, by kind, on standard error |
 | `--no-cheap-eagerness` | at `-O2`, leave a let of a cheap and total expression a suspension, which the Core simplifier's `core-cheap` makes a case (D51) |
@@ -656,8 +657,9 @@ its fields' free type variables beyond its type's parameters, its
 context's dictionaries its first fields, and a `case` binds them by an
 AltConEx alternative, which the simplifier does not reduce against a known
 constructor; the matcher takes the clauses of such a pattern in the
-Report's order. In Mid a hidden type is unit, the fields
-of that type cast at construction (`unsafe_cast`). HsLint checks the same
+Report's order. In Mid a hidden type is `any`, Mid's erased type (D12 of
+plans/ir/mid-proposals.md), the fields of that type cast at construction
+(`unsafe_cast`). HsLint checks the same
 by its own rules, Laeufer 1996's CONS and PAT with the escape check.
 
 RankNTypes, off in both editions, with
@@ -686,17 +688,24 @@ never a type variable's instance: a type constructor's argument with a
 such an `f`, which GHC's Quick Look takes), and a lambda's variable used
 at two types with no annotation are refused (ImpredicativeTypes, which rhc
 does not support). Core and Mid carry polytypes as type and dictionary
-lambdas and their applications, with no box. Two forms are checked
-and run on Core's interpreter, and Core to Mid refuses them ("rhc cannot
-compile this yet"): a function whose result is a polymorphic value that
-is no function (`forall a. Maybe a`), and a suspension of a function of a
-polymorphic argument, a lazy argument of rank 3 (`((forall a. a -> a) ->
-Int) -> Int`'s), since Mid, predicative, suspends no type with a `forall`
-in it; the simplifier at `-O2` may remove the suspension. The second is a
-recorded limit of the haskell2010 roadmap (no Mid change in it): lifting
-it would
-exempt `susp` from Mid's predicativity or give such an argument another
-slot. A module with ExplicitForAll reads GHC's
+lambdas and their applications, with no box, a newtype of a polytype too,
+which is erased as any other is. Mid is impredicative (the mid-proposals
+roadmap's D1 and M1, `docs/plans/ir/mid-proposals.md`), so a lazy slot
+whose type has a `forall` in it is a suspension of that type: a lazy
+argument of rank 3 (`((forall a. a -> a) -> Int) -> Int`'s), and a rank-2
+class method, which its dictionary holds lazily. A function whose result
+is a polymorphic value that is no function (`Int -> forall a. Maybe a`)
+is a function whose code makes a local function of unit over the
+`forall`'s variables, called under a `let` at a scheme (D2); a variable of
+a polytype is given whole where a polytype is wanted, an erased newtype's
+constructor's field or its selector's result, forced at each type where
+it is lazy. Two limits that the haskell2010 roadmap recorded are so
+lifted; of GHC's 28 rank-N tests made programs, with every value
+compiled, all but `tc146` (a kind error of the desugarer's) run at every
+level. A refusal of Core to Mid names the file and the value of the top
+level it met it in (`Main.hs: error: rhc cannot compile this yet: in val
+Main.f: ...`), not yet its line: Core's declarations carry no position. A
+module with ExplicitForAll reads GHC's
 `SPECIALISE instance` pragma as far as GHC's refusal of a nested `forall`
 or context in its type (T18455), and no further: rhc specialises no
 instance. HsLint checks polytypes by its own rules, after Serrano et al.

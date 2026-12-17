@@ -253,7 +253,10 @@ fingerprinted (`rune-codecs --test`, `--toy`). MidCodec and UnitMid write one
 encoding of Mid by one codec, each with its own hooks for names. A `Case`'s
 keys are signed, written as an int is (zigzag): a datatype's tags are from 0,
 but an int's value it tests may be below 0 (big-adts F3, `UnitBasis.version`
-25; until then they were naturals).
+25; until then they were naturals). A `JoinRec`, a loop, has a tag of its own
+([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md), M4; `UnitBasis.version` 26, `UnitMid.version` 6): a
+basis keeps its functors' bodies and the functions it inlines by MidCodec, and
+a unit's cache entry its Mid by UnitMid, so both rose with it.
 
 What stays by hand, and why: a type of the elaborator (`ty`, `keyedTy`, `rty`,
 `fpTy`, `sameType`), whose parts are written once by a key of their structure
@@ -521,7 +524,9 @@ than compiling it again where nothing it depends on changed (`UnitCache`,
   (`-O`, `--passes`, `--int-bits`, `--fuel`, `--flex-records`,
   `--overloading`, `--free-tyvars`, and the limits `--functor-budget`,
   `--type-work` and `--match-work`, which change what a compile gives;
-  S84). A compiler built from other
+  S84; and the settings of Mid's optional optimisations that are not their
+  defaults, `--loopify`: [ir.md](ir.md), *The optional optimisations'
+  settings*). A compiler built from other
   sources, or another level, finds none of another's entries, and two
   configurations live side by side;
 * in that, a directory per *key*, the hash of the unit's name, its source

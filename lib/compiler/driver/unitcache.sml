@@ -173,6 +173,9 @@ struct
     (* and the functions (functors-units M10) *)
     @ (if not (StringMap.isEmpty (!Elaborate.inlineValues))
        then [("inline-val", String.concatWith "," (StringMap.listKeys (!Elaborate.inlineValues)))] else [])
+    (* the settings of the optional optimisations from Mid down, each where
+       it is not its default (MidOptions) *)
+    @ MidOptions.settings ()
 
   (* The hash of the configuration of this compile *)
   fun configuration () : string = S.configuration (UnitBasis.hashAt, settings ())

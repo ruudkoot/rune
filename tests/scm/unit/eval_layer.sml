@@ -197,8 +197,12 @@ struct
         in
           check (tgt ^ " support.layer non-empty", not (null supIds));
           check (tgt ^ " eval.layer non-empty", not (null evalIds));
-          check (tgt ^ " eval.layer has <= 45 delta units (got " ^ Int.toString (List.length evalIds) ^ ")",
-                 List.length evalIds <= 45 andalso List.length evalIds < List.length supIds);
+          (* 46: the 45 of rscheme's M29, and the basis's seal of CharArray
+             (lib/basis/seal_chararray.sml, the networking roadmap's), which
+             the eval layer takes as it takes the other seals the support
+             layer does not *)
+          check (tgt ^ " eval.layer has <= 46 delta units (got " ^ Int.toString (List.length evalIds) ^ ")",
+                 List.length evalIds <= 46 andalso List.length evalIds < List.length supIds);
           check (tgt ^ " eval.layer has zero duplicate identities within self", not (hasDup evalIds));
           check (tgt ^ " eval.layer has zero overlapping identities with support.layer", null overlap);
           check (tgt ^ " eval.layer excludes shared runtime/basis/epilogue units", null badUnits);

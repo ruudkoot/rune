@@ -5,6 +5,9 @@
    * LambdaLint's, MidLint's, LowLint's and the renaming's (M4), with
      what is near each taken: constants at each end of their range, the
      casts by origin, an exception's payload and a copy's, a Do's globals;
+   * a loop of Mid (JoinRec; mid-proposals M4): its label in scope in its
+     body and its scope only, every jump to it a tail jump with an argument
+     of each parameter's type, through Mid's text and its codec;
    * a check moves none of the compiler's counters of names (Pass.checkAt),
      and runs from its level up (M3);
    * a part of a program checked in its context (MidLint.checkIn, inside
@@ -21,7 +24,9 @@
      and f2 (globals 101 and 102) return 3 fields, fields 1 and 2 in
      globals 501 and 502, which some call reads; f3 (global 103) returns
      its datatype in globals 601 and 602; f4 (global 104) returns as any
-     function does. *)
+     function does. And the same where the values go through the return
+     area (mid-proposals M6): f1 and f2 fill 2 places of it, and f3 2;
+     with LowLint's own rules of Extra and ReturnN. *)
 structure LintRulesTest =
 struct
   open Low
@@ -31,7 +36,11 @@ struct
      fields = fn g => if g = 101 orelse g = 102 then SOME 3 else NONE,
      slots = fn n => if n = 3 then [501, 502] else [],
      needed = fn (n, i) => n = 3 andalso (i = 1 orelse i = 2),
-     sum = fn g => if g = 103 then SOME [601, 602] else NONE}
+     sum = fn g => if g = 103 then SOME [601, 602] else NONE,
+     area = false, places = fn _ => 0}
+  val areaFacts : LowLint.results =
+    {global = #global facts, fields = #fields facts, slots = #slots facts, needed = #needed facts, sum = #sum facts,
+     area = true, places = fn g => if g >= 101 andalso g <= 103 then 2 else 0}
 
   fun func (id, blocks) : func =
     {id = id, name = "f" ^ Int.toString id, params = [0], ncaptured = 0, nvars = 10, blocks = blocks, pos = NONE,
@@ -407,7 +416,10 @@ struct
       (* the casts, by their origin *)
       lam ("an open_cast to a flat datatype", L.Prim ("open_cast", SOME (Ty.arrow (Ty.int, Ty.flat 2)), [i1]), "");
       lam ("an open_cast to a tuple of units", L.Prim ("open_cast", SOME (Ty.arrow (Ty.int, Ty.flatArg 2)), [i1]), "");
-      lam ("a dynamic_cast from unit", L.Prim ("dynamic_cast", SOME (Ty.arrow (Ty.unit, Ty.int)), [L.Unit]), "");
+      lam ("a dynamic_cast from any",
+           L.Prim ("dynamic_cast", SOME (Ty.arrow (Ty.any, Ty.int)), [L.Prim ("dynamic_cast", SOME (Ty.arrow (Ty.int, Ty.any)), [i1])]), "");
+      lam ("a dynamic_cast from unit, which is not any", L.Prim ("dynamic_cast", SOME (Ty.arrow (Ty.unit, Ty.int)), [L.Unit]),
+           "a dynamic_cast from unit to int, neither any");
       lam ("a functor_cast of a type that is no arrow", L.Prim ("functor_cast", SOME Ty.int, [i1]), "a functor_cast of type int");
       lam ("the program's unsafe_cast from string to int", L.Prim ("unsafe_cast", SOME (Ty.arrow (Ty.string, Ty.int)), [s1]), "");
       (* an exception's payload, and a copy's (Ty.copyExn) *)
@@ -451,8 +463,8 @@ struct
         {name = f, label = NONE, tyvars = [], params = [(f + 1, Ty.int)], result = Ty.int,
          body = M.Return (M.Prim ("int_add", pairToInt, [M.Var (f + 1, []), one]))}
       fun castBack t =
-        [M.Val (46, ([], t), M.Let (47, ([], Ty.unit), M.Prim ("functor_cast", Ty.arrow (Ty.int, Ty.unit), [one]),
-                                    M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.unit, t), [M.Var (47, [])]))))]
+        [M.Val (46, ([], t), M.Let (47, ([], Ty.any), M.Prim ("functor_cast", Ty.arrow (Ty.int, Ty.any), [one]),
+                                    M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.any, t), [M.Var (47, [])]))))]
     in
       midP ("a global defined twice", [valR (41, Ty.int, M.Atom one), valR (41, Ty.int, M.Atom one)], "is defined twice");
       midP ("a function of no parameter", [M.Funs [{name = 42, label = NONE, tyvars = [], params = [], result = Ty.int, body = M.Return (M.Atom one)}]],
@@ -559,6 +571,106 @@ struct
       midP ("a force of a suspension", [made, valR (77, Ty.int, M.Prim ("thunk_force", Ty.arrow (susp, Ty.int), [M.Global (70, [])]))], "");
       midP ("a force of what is no suspension", [valR (77, Ty.int, M.Prim ("thunk_force", Ty.arrow (Ty.int, Ty.int), [one]))],
             "which is no instance of its description")
+    end
+
+  (* ---- the mid-proposals roadmap's M2: any, the erased type, made and
+     used only by a cast and given no argument (D12 B); unreachable, of no
+     argument, at two result types; and the value restriction on what the
+     front ends hand over (MidLint.checkHandedOver; D9 B): each form it
+     sanctions taken, a scheme over a ref's allocation, over a call of a
+     function it does not sanction and over a test refused *)
+  fun handed (what, q, wanted) = checked ("value restriction: " ^ what, fn () => MidLint.checkHandedOver q, wanted)
+  fun erased () =
+    let
+      val toAny = M.Prim ("functor_cast", Ty.arrow (Ty.int, Ty.any), [one])
+      fun anyThen (x, k) = M.Let (x, ([], Ty.any), toAny, k)
+      val anySusp = Ty.con (#stamp Types.suspTycon, "susp", [Ty.any])
+      fun unreachable t = M.Prim ("unreachable", Ty.arrow (Ty.unit, t), [])
+    in
+      midP ("any made by a cast and cast back",
+            [M.Val (46, ([], Ty.int), anyThen (47, M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.any, Ty.int), [M.Var (47, [])]))))], "");
+      midP ("any made by a primitive that is no cast",
+            [valR (46, Ty.any, M.Prim ("int_from_string", Ty.arrow (Ty.string, Ty.any), [M.Const (Literal.CString "1", Ty.string)]))],
+            "makes a value of type any, which only a cast does");
+      midP ("any taken out of a suspension that holds it",
+            [M.Val (46, ([], Ty.any), anyThen (47, M.Let (48, ([], anySusp), M.Prim ("unsafe_cast", Ty.arrow (Ty.any, anySusp), [M.Var (47, [])]),
+                                                          M.Return (M.Prim ("thunk_force", Ty.arrow (anySusp, Ty.any), [M.Var (48, [])])))))],
+            "");
+      midP ("any compared",
+            [M.Val (46, ([], Ty.bool), anyThen (47, M.Return (M.Prim ("poly_eq", Ty.arrow (Ty.tuple [Ty.any, Ty.any], Ty.bool),
+                                                                      [M.Var (47, []), M.Var (47, [])]))))],
+            "is given a value of type any, which only a cast is");
+      midP ("any put in a ref",
+            [M.Val (46, ([], Ty.refTy Ty.any), anyThen (47, M.Return (M.Prim ("ref_new", Ty.arrow (Ty.any, Ty.refTy Ty.any), [M.Var (47, [])]))))],
+            "");
+      midP ("unit where any is wanted", [valR (46, Ty.any, M.Atom M.Unit)], "has type unit where any is wanted");
+      midP ("any given an argument", [valR (46, Ty.con (#stamp Types.anyTycon, "any", [Ty.int]), toAny)],
+            "gives type name any 1 arguments, of its 0");
+      midP ("a functor_cast from int to string, neither any",
+            [valR (46, Ty.string, M.Prim ("functor_cast", Ty.arrow (Ty.int, Ty.string), [one]))], "neither any");
+      midP ("unreachable at int", [valR (46, Ty.int, unreachable Ty.int)], "");
+      midP ("unreachable at string", [valR (46, Ty.string, unreachable Ty.string)], "");
+      midP ("unreachable given an argument", [valR (46, Ty.int, M.Prim ("unreachable", Ty.arrow (Ty.int, Ty.int), [one]))],
+            "given an argument");
+      valueRestriction ()
+    end
+  and valueRestriction () =
+    let
+      val gb = Ty.gen 79
+      val listB = Ty.list gb
+      val nilB = M.Con0 (Types.nilTag (), listB)
+      val susp = Ty.con (#stamp Types.suspTycon, "susp", [listB])
+      fun unitTo (f, result, body) : M.fundef =
+        {name = f, label = NONE, tyvars = [80], params = [(f + 1, Ty.unit)], result = result, body = body}
+      (* code: fn ['c] (_ : unit) : 'c list = nil, a function of unit over
+         a variable of its own *)
+      val code = unitTo (60, Ty.list (Ty.gen 80), M.Return (M.Atom (M.Con0 (Types.nilTag (), Ty.list (Ty.gen 80)))))
+      (* a Let at the scheme ['b] of type t over r, in a global of unit *)
+      fun schemed (t, r) = M.Let (62, ([79], t), r, M.Return (M.Atom M.Unit))
+      fun inVal e = [M.Val (70, ([], Ty.unit), e)]
+      (* an open constructor's function (Translate.openFuns), each result an
+         open_cast's, and one that returns its argument *)
+      fun conFun (f, opened) : M.fundef =
+        {name = f, label = NONE, tyvars = [81], params = [(f + 1, Ty.list (Ty.gen 81))], result = Ty.unit,
+         body = if opened then M.Return (M.Prim ("open_cast", Ty.arrow (Ty.list (Ty.gen 81), Ty.unit), [M.Var (f + 1, [])]))
+                else M.Let (f + 2, ([], Ty.unit), M.Prim ("print", Ty.arrow (Ty.string, Ty.unit), [M.Const (Literal.CString "", Ty.string)]),
+                            M.Return (M.Atom M.Unit))}
+      val callB = M.App (M.Var (64, [gb]), [nilB])
+      val refNew = M.Prim ("ref_new", Ty.arrow (listB, Ty.refTy listB), [nilB])
+    in
+      handed ("a functor_cast at a scheme",
+              [M.Val (46, ([], Ty.any), M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.list Ty.int, Ty.any), [M.Con0 (Types.nilTag (), Ty.list Ty.int)]))),
+               M.Val (47, ([79], listB), M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.any, listB), [M.Global (46, [])])))], "");
+      handed ("a call of an open constructor's function at a scheme",
+              inVal (M.Fun ([conFun (64, true)], schemed (Ty.unit, callB))), "");
+      handed ("a call of an open constructor's global function at a scheme",
+              [M.Funs [conFun (64, true)], M.Val (70, ([], Ty.unit), schemed (Ty.unit, M.App (M.Global (64, [gb]), [nilB])))], "");
+      handed ("a thunk_make at a scheme",
+              inVal (M.Fun ([code], schemed (susp, M.Prim ("thunk_make", Ty.arrow (Ty.arrow (Ty.unit, listB), susp), [M.Var (60, [gb])])))), "");
+      handed ("an unsafe_cast to a suspension at a scheme",
+              inVal (schemed (susp, M.Prim ("unsafe_cast", Ty.arrow (listB, susp), [nilB]))), "");
+      handed ("a call of the function of unit just before it, at its variables (M1's encoding)",
+              inVal (M.Fun ([code], schemed (listB, M.App (M.Var (60, [gb]), [M.Unit])))), "");
+      handed ("a value at a scheme", inVal (schemed (listB, M.Atom nilB)), "");
+      handed ("a Val of a value at a scheme", [M.Val (47, ([79], listB), M.Return (M.Atom nilB))], "");
+      (* refused: what no rule sanctions *)
+      handed ("a ref's allocation at a scheme", inVal (schemed (Ty.refTy listB, refNew)),
+              "v62, at a scheme of 1 variables, is bound to primitive ref_new, which is no value");
+      handed ("a Val of a ref's allocation at a scheme", [M.Val (47, ([79], Ty.refTy listB), M.Return refNew)],
+              "g47, at a scheme of 1 variables, is bound to primitive ref_new");
+      handed ("a call of a function that is no open constructor's at a scheme",
+              inVal (M.Fun ([conFun (64, false)], schemed (Ty.unit, callB))), "is bound to a call of v64, which is no value");
+      handed ("a call of the function of unit, not just before it",
+              inVal (M.Fun ([code], M.Let (63, ([], Ty.int), M.Atom one, schemed (listB, M.App (M.Var (60, [gb]), [M.Unit]))))),
+              "is bound to a call of v60, which is no value");
+      handed ("an unsafe_cast to what is no suspension at a scheme",
+              inVal (schemed (Ty.list listB, M.Prim ("unsafe_cast", Ty.arrow (listB, Ty.list listB), [nilB]))),
+              "is bound to primitive unsafe_cast");
+      handed ("a Val of a test at a scheme",
+              [M.Val (47, ([79], listB), M.If (M.Con0 (1, Ty.bool), M.Return (M.Atom nilB), M.Return (M.Atom nilB)))],
+              "g47, at a scheme of 1 variables, is bound to a test");
+      (* the rule is the boundary's alone: after another pass, not checked *)
+      midP ("a ref's allocation at a scheme, after a pass", inVal (schemed (Ty.refTy listB, refNew)), "")
     end
 
   (* ---- the forms of Ty another front end makes (haskell98 M28, D4): a
@@ -682,14 +794,21 @@ struct
                                                  M.App (M.Global (63, [Ty.arrowName [Ty.int], Ty.int]), [M.Global (51, [Ty.int])]))], "");
       (* rank-N types (D37 (b) of the haskell2010 roadmap): a parameter of
          the identity's type, used at int, and given the identity at no
-         types; a type with a forall where a use or a type name is given
-         one is refused (Mid is predicative), and so is a use of the
-         parameter at another number of types *)
+         types; a use of the parameter at another number of types is
+         refused. Mid is impredicative (D1 of the mid-proposals roadmap): a
+         use may be given a type with a forall in it, and so may a type
+         name; a forall nested in one that binds the same variable is
+         refused, and a substitution under a forall renames its variables
+         where a forall it puts there binds one (Ty.under) *)
       let
         fun both (body : M.exp) : M.fundef =
           {name = 88, label = NONE, tyvars = [], params = [(89, idTy)], result = Ty.int, body = body}
         val atInt = M.Return (M.App (M.Var (89, [Ty.int]), [one]))
         fun call g = valR (90, Ty.int, M.App (M.Global (88, []), [g]))
+        (* forall 'b. 'b -> (forall 'b. 'b -> 'b), by hand and by a
+           substitution of the identity's type for 'a in forall 'b. 'b -> 'a *)
+        val again = Ty.forall ([79], Ty.arrow (gb, idTy))
+        val substituted = Ty.subst (IntMap.insert (IntMap.empty, 77, idTy)) (Ty.forall ([79], Ty.arrow (gb, ga)))
       in
         midP ("a parameter of a forall's type, used at its types and given a function at no types",
               [M.Funs [ident 51], M.Funs [both atInt], call (M.Global (51, []))], "");
@@ -699,11 +818,24 @@ struct
         midP ("a parameter of a forall's type used at two types where it binds one",
               [M.Funs [both (M.Return (M.App (M.Var (89, [Ty.int, Ty.int]), [one])))]],
               "abstracts over 1 variables and is given 2 types");
-        midP ("a use given a type with a forall in it",
-              [M.Funs [ident 51], M.Funs [both atInt], call (M.Global (51, [idTy]))], "Mid is predicative");
+        midP ("a use given a type with a forall in it: the identity at the identity's type",
+              [M.Funs [ident 51],
+               M.Val (94, ([], Ty.int), M.Let (95, ([], idTy), M.App (M.Global (51, [idTy]), [M.Global (51, [])]),
+                                               M.Return (M.App (M.Var (95, [Ty.int]), [one]))))], "");
         midP ("a type name given a type with a forall in a field of it",
               [valR (93, Ty.list (Ty.tuple [idTy, Ty.int]), M.Atom (M.Con0 (Types.nilTag (), Ty.list (Ty.tuple [idTy, Ty.int]))))],
-              "Mid is predicative")
+              "");
+        checked ("forms: a type name given a type with a forall in it through Mid's text",
+                 fn () => MidText.roundTrip [valR (93, Ty.list (Ty.tuple [idTy, Ty.int]),
+                                                   M.Atom (M.Con0 (Types.nilTag (), Ty.list (Ty.tuple [idTy, Ty.int]))))], "");
+        midP ("a forall nested in one that binds the same variable", [M.Funs [fn1 (96, [], [(97, again)], again)]],
+              "binds 'a79 again");
+        report ("forms: a substitution under a forall renames a variable a forall it puts there binds",
+                Ty.equal (substituted, Ty.forall ([81], Ty.arrow (Ty.gen 81, idTy)))
+                andalso (case Ty.view substituted of Ty.Forall ([v], _) => v <> 79 | _ => false),
+                Ty.toString substituted);
+        midP ("a parameter and a result of a forall a substitution put under one that binds its variable",
+              [M.Funs [fn1 (98, [], [(99, substituted)], substituted)]], "")
       end
     end
 
@@ -1004,6 +1136,156 @@ struct
       case' ("siblings: another list under the stamp, not checked below lint 2", false, fn () => put [("A", false), ("C", true)], "")
     end
 
+  fun acceptedIn (what, p) =
+    (LowLint.results areaFacts p; report ("area: " ^ what, true, ""))
+    handle Error.Bug m => report ("area: " ^ what, false, "refused: " ^ m)
+  fun refusedIn (what, p, wanted) =
+    (LowLint.results areaFacts p; report ("area: " ^ what, false, "accepted"))
+    handle Error.Bug m => report ("area: " ^ what, String.isSubstring wanted m, "refused otherwise: " ^ m)
+  (* in the area, f1 fills its places, and the top level reads f1's and
+     f3's at once *)
+  val f1A = func (1, [block (0, [Def (1, Unit)], ReturnN [1, 1, 1])])
+  val topA = func (0, [block (0, [Def (1, Unit), Def (2, CallK (1, [1])), At here, Def (3, Extra 1), Def (4, Extra 2),
+                                  Def (5, CallK (3, [1])), Def (6, Extra 1)], Return 1)])
+  fun f3A transfer = func (3, [block (0, [Def (1, Unit)], transfer)])
+  fun area () =
+    (acceptedIn ("what Lower makes", [topA, f1A]);
+     acceptedIn ("a tail call of another of 3 fields", [f2 ([], TailCallK (1, [1]))]);
+     acceptedIn ("a return of what a call of another of 3 fields gave", [f2 ([Def (2, CallK (1, [1])), Pop], Return 2)]);
+     acceptedIn ("a datatype's constructor of one field", [f3A (ReturnN [1, 1])]);
+     acceptedIn ("a datatype's nullary constructor", [f3A (Return 1)]);
+     acceptedIn ("a function that returns as any does", [func (4, [block (0, [Def (1, Unit)], Return 1)])]);
+     (* a read follows a call of a function that fills the place *)
+     refusedIn ("a read where no call is", [func (0, [block (0, [Def (1, Unit), Def (2, Extra 1)], Return 1)])],
+                "read where no call");
+     refusedIn ("a read past the places a call fills",
+                [func (0, [block (0, [Def (1, Unit), Def (2, CallK (1, [1])), Def (3, Extra 3)], Return 1)])],
+                "which fills 2");
+     refusedIn ("a read after a call of a function of no results",
+                [func (0, [block (0, [Def (1, Unit), Def (2, CallK (4, [1])), Def (3, Extra 1)], Return 1)])],
+                "read where no call");
+     refusedIn ("a read with something between it and the call",
+                [func (0, [block (0, [Def (1, Unit), Def (2, CallK (1, [1])), Def (3, Unit), Def (4, Extra 1)], Return 1)])],
+                "read where no call");
+     refusedIn ("a global read for results",
+                [func (0, [block (0, [Def (1, Unit), Def (2, CallK (1, [1])), Def (3, Slot 501)], Return 1)])],
+                "read where results go through the return area");
+     (* a return fills every place, or passes on what a call filled *)
+     refusedIn ("a return of one field of the two read", [f2 ([], ReturnN [1, 1])], "which fills 2 places");
+     refusedIn ("a return of its first field alone", [f2 ([], Return 1)], "fills none of the 2 places");
+     refusedIn ("a return of what a call of another kind gave", [f2 ([Def (2, CallK (4, [1]))], Return 2)], "fills none");
+     refusedIn ("a return of an earlier call's result",
+                [f2 ([Def (2, CallK (1, [1])), Def (3, CallK (4, [1]))], Return 2)], "fills none");
+     refusedIn ("a datatype's return of more than its places", [f3A (ReturnN [1, 1, 1, 1])], "that fills 2 places");
+     refusedIn ("several values from a function of no results", [func (4, [block (0, [Def (1, Unit)], ReturnN [1, 1])])],
+                "from a function that returns one");
+     refusedIn ("a tail call of a function of no results", [f2 ([], TailCallK (4, [1]))], "returns no 3 fields");
+     (* and none of it where the values go through globals *)
+     refused ("a place read where results go through globals",
+              [func (0, [block (0, [Def (1, Unit), Def (2, CallK (1, [1])), Def (3, Extra 1)], Return 1)])],
+              "read where results go through globals");
+     refused ("several values returned where results go through globals", [f2 ([], ReturnN [1, 1, 1])],
+              "where results go through globals");
+     (* LowLint's own: a ReturnN of 2 to 16 values, with no handler pushed,
+        and an Extra right after a known call, or an Extra of a lower place *)
+     low ("several values, read right after a known call",
+          [block (0, [Def (1, Unit), Def (2, CallK (0, [1])), At here, Def (3, Extra 1), Def (4, Extra 2)], ReturnN [1, 3, 4])], "");
+     low ("an extra where no known call comes just before", [block (0, [Def (1, Unit), Def (2, Extra 1)], Return 1)],
+          "where no known call comes just before");
+     low ("an extra after something else than a known call",
+          [block (0, [Def (1, Unit), Def (2, CallK (0, [1])), Def (3, Unit), Def (4, Extra 1)], Return 1)],
+          "where no known call comes just before");
+     low ("extras out of order", [block (0, [Def (1, Unit), Def (2, CallK (0, [1])), Def (3, Extra 2), Def (4, Extra 1)], Return 1)],
+          "extra 1 after extra 2");
+     low ("an extra of place 0", [block (0, [Def (1, Unit), Def (2, CallK (0, [1])), Def (3, Extra 0)], Return 1)],
+          "extra 0 after extra 0");
+     low ("an extra of place 16", [block (0, [Def (1, Unit), Def (2, CallK (0, [1])), Def (3, Extra 16)], Return 1)],
+          "extra 16 after extra 0");
+     low ("a ReturnN of 16 values", [block (0, [Def (1, Unit)], ReturnN (List.tabulate (16, fn _ => 1)))], "");
+     low ("a ReturnN of one value", [block (0, [Def (1, Unit)], ReturnN [1])], "a ReturnN of 1 value,");
+     low ("a ReturnN of 17 values", [block (0, [Def (1, Unit)], ReturnN (List.tabulate (17, fn _ => 1)))], "a ReturnN of 17 values");
+     low ("a ReturnN with a handler pushed", [block (0, [Def (1, Unit), Push 1], ReturnN [1, 1]), blockP (1, [2], [], Return 2)],
+          "a return with a handler pushed"))
+
+  (* ---- JoinRec, a loop (mid-proposals M4): its label in scope in its
+     body and its scope and nowhere else -- not where neither is, and not in
+     a function made in its body, the one place in Mid where a jump would
+     be no tail of the code around it -- each jump to it with an argument of
+     each parameter's type; through Mid's text and its codec; and a Do
+     sets its global on every way out of a loop in it *)
+  fun midLoops () =
+    let
+      val zero = M.Const (Literal.CInt (IntInf.fromInt 0), Ty.int)
+      fun v x = M.Var (x, [])
+      val yes = M.Con0 (1, Ty.bool)
+      (* fn (n : int) : int, a loop j100 of one parameter v96 *)
+      fun counting (body : M.exp, scope : M.exp) : M.fundef =
+        {name = 94, label = NONE, tyvars = [], params = [(95, Ty.int)], result = Ty.int,
+         body = M.JoinRec (100, [(96, Ty.int)], body, scope)}
+      (* the loop's body: its parameter at 0, else a jump back with it less one *)
+      val down =
+        M.Let (97, ([], Ty.bool), M.Prim ("int_gt", Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.bool), [v 96, zero]),
+               M.If (v 97, M.Let (98, ([], Ty.int), M.Prim ("int_sub", pairToInt, [v 96, one]), M.Jump (100, [v 98])),
+                     M.Return (M.Atom (v 96))))
+      val loop = counting (down, M.Jump (100, [v 95]))
+      (* a loop in a loop, whose body jumps to the outer one *)
+      val nested =
+        counting (M.JoinRec (101, [(102, Ty.int)],
+                             M.If (yes, M.Jump (100, [v 102]), M.Jump (101, [v 96])),
+                             M.Jump (101, [v 96])),
+                  M.Jump (100, [v 95]))
+      (* a loop whose body is under a handler, its jump back leaving it *)
+      val handled = counting (M.Handle (down, 105, M.Return (M.Atom zero)), M.Jump (100, [v 95]))
+      (* a loop whose body never jumps back *)
+      val once = counting (M.Return (M.Atom (v 96)), M.Jump (100, [v 95]))
+      fun codec (f : M.fundef) : M.fundef =
+        let
+          val w = Pickle.writer ()
+          fun n x = Pickle.nat (w, x)
+          val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), position = fn _ => ()}) f
+          val r = Pickle.reader (Pickle.contents w)
+          fun rn () = Pickle.rnat r
+        in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", local' = fn i => 1000 + i}) end
+      fun sameThrough (what, f) =
+        report ("loops: " ^ what ^ " through the codec", MidText.show [M.Funs [codec f]] = MidText.show [M.Funs [f]],
+                MidText.show [M.Funs [codec f]])
+      val unitRet = M.Return (M.Atom M.Unit)
+      fun setting x = M.Let (x, ([], Ty.unit), M.SetGlobal (48, one), unitRet)
+      val g48 = [(48, ([], Ty.int))]
+    in
+      midP ("a loop, its label in scope in its body and its scope", [M.Funs [loop]], "");
+      midP ("a loop in a loop, the inner one's body jumping to both", [M.Funs [nested]], "");
+      midP ("a loop whose body is under a handler", [M.Funs [handled]], "");
+      midP ("a loop whose body never jumps back", [M.Funs [once]], "");
+      checked ("loops: each through Mid's text",
+               fn () => MidText.roundTrip [M.Funs [loop], M.Funs [nested], M.Funs [handled], M.Funs [once]], "");
+      sameThrough ("a loop", loop);
+      sameThrough ("a loop in a loop", nested);
+      sameThrough ("a loop under a handler", handled);
+      sameThrough ("a loop that never jumps back", once);
+      midP ("a jump to a loop from outside its scope",
+            [M.Funs [{name = 94, label = NONE, tyvars = [], params = [(95, Ty.int)], result = Ty.int,
+                      body = M.If (yes, M.JoinRec (100, [(96, Ty.int)], down, M.Jump (100, [v 95])), M.Jump (100, [v 95]))}]],
+            "join point j100 is not in scope");
+      midP ("a jump to a loop from a function made in its body",
+            [M.Funs [counting (M.Fun ([{name = 103, label = NONE, tyvars = [], params = [(104, Ty.int)], result = Ty.int,
+                                         body = M.Jump (100, [v 104])}],
+                                      M.Return (M.App (M.Var (103, []), [v 96]))),
+                               M.Jump (100, [v 95]))]],
+            "join point j100 is not in scope");
+      midP ("a jump back given two arguments for one", [M.Funs [counting (M.Jump (100, [v 96, v 96]), M.Jump (100, [v 95]))]],
+            "join point j100 given 2 arguments");
+      midP ("a jump back with an argument of another type", [M.Funs [counting (M.Jump (100, [M.Unit]), M.Jump (100, [v 95]))]],
+            "an argument of join point j100 has type unit where int is wanted");
+      midP ("a loop's parameter used in its scope", [M.Funs [counting (down, M.Return (M.Atom (v 96)))]],
+            "variable v96 is not in scope");
+      (* a way out of the loop sets the global, a way round sets nothing *)
+      midP ("a Do whose loop sets its global on its way out",
+            [M.Do (g48, M.JoinRec (100, [], M.If (yes, M.Jump (100, []), setting 53), M.Jump (100, [])))], "");
+      midP ("a Do whose loop has a way out that does not set its global",
+            [M.Do (g48, M.JoinRec (100, [], M.If (yes, M.Jump (100, []), unitRet), M.Jump (100, [])))], "does not set")
+    end
+
   fun main () =
     (parts ();
      siblingsSharing ();
@@ -1011,8 +1293,10 @@ struct
      lambdaRules ();
      midRules ();
      midForms ();
+     erased ();
      textRules ();
      midCases ();
+     midLoops ();
      lowRules ();
      codes ();
      bases ();
@@ -1055,6 +1339,7 @@ struct
      refused ("a tail call of a function of no results", [f2 ([], TailCallK (4, [1]))], "returns no 3 fields");
      refused ("a tail call of a function of its datatype", [f2 ([], TailCallK (3, [1]))], "returns no 3 fields");
      refused ("a tail call through a closure", [f2 ([], TailCall (1, 1))], "through a closure");
+     area ();
      if !failed = 0 then () else OS.Process.exit OS.Process.failure)
 end
 val () = LintRulesTest.main ()

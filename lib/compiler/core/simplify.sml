@@ -74,6 +74,7 @@ struct
           Let (_, _, r, b) => (rhs r; exp b)
         | Fun (fs, b) => (List.app (fn f => exp (#body f)) fs; exp b)
         | Join (_, _, body, s) => (exp body; exp s)
+        | JoinRec (_, _, body, s) => (exp body; exp s)
         | Jump (j, xs) => (List.app atom xs; bump (labels, j))
         | If (a, t, f) => (atom a; exp t; exp f)
         | Handle (a, _, h) => (exp a; exp h)
@@ -570,6 +571,7 @@ struct
           Let (x, (tvs, t), r, b) => Let (x, (tvs, ty t), rhs r, exp b)
         | Fun (fs, b) => Fun (List.map fundef fs, exp b)
         | Join (j, ps, body, sc) => Join (j, List.map (fn (x, t) => (x, ty t)) ps, exp body, exp sc)
+        | JoinRec (j, ps, body, sc) => JoinRec (j, List.map (fn (x, t) => (x, ty t)) ps, exp body, exp sc)
         | Jump (j, xs) => Jump (j, List.map f xs)
         | If (c, t, e) => If (f c, exp t, exp e)
         | Handle (a, x, h) => Handle (exp a, x, exp h)
@@ -590,6 +592,7 @@ struct
                              {name = name, label = label, tyvars = tyvars, params = params, result = result, body = go body}) fs,
                  go b)
         | Join (j, ps, jb, sc) => Join (j, ps, go jb, go sc)
+        | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, go jb, go sc)
         | Jump _ => e
         | If (a, t, e) => If (a, go t, go e)
         | Handle (a, x, h) => Handle (go a, x, go h)
@@ -630,6 +633,7 @@ struct
           | Let (_, _, _, b) => go b
           | Fun (fs, b) => (List.app (fn (f : fundef) => go (#body f)) fs; go b)
           | Join (_, _, b, sc) => (go b; go sc)
+          | JoinRec (_, _, b, sc) => (go b; go sc)
           | Jump _ => ()
           | If (_, t, f) => (go t; go f)
           | Handle (a, _, h) => (go a; go h)
@@ -693,6 +697,9 @@ struct
         | Join (j, ps, body, sc) =>
             let val j' = fresh j val ps' = params ps
             in Join (j', ps', exp body, exp sc) end
+        | JoinRec (j, ps, body, sc) =>
+            let val j' = fresh j val ps' = params ps
+            in JoinRec (j', ps', exp body, exp sc) end
         | Jump (j, xs) => Jump (name j, List.map atom xs)
         | If (c, th, el) => If (atom c, exp th, exp el)
         | Handle (a, x, h) => let val y = fresh x in Handle (exp a, y, exp h) end
@@ -712,6 +719,7 @@ struct
           Let (x, s, r, b) => Let (x, s, r, go b)
         | Fun (fs, b) => Fun (fs, go b)
         | Join (j, ps, body, sc) => Join (j, ps, go body, go sc)
+        | JoinRec (j, ps, body, sc) => JoinRec (j, ps, go body, go sc)
         | Jump _ => e
         | If (c, t, f) => If (c, go t, go f)
         | Handle (a, x, h) => Handle (go a, x, go h)
@@ -732,6 +740,7 @@ struct
           Let (x, s, r, b) => Let (x, s, r, go b)
         | Fun (fs, b) => Fun (fs, go b)
         | Join (j, ps, jb, sc) => Join (j, ps, go jb, go sc)
+        | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, go jb, go sc)
         | Jump _ => e
         | If (c, t, f) => If (c, go t, go f)
         | Handle (a, x, h) => Handle (a, x, go h)
@@ -767,6 +776,7 @@ struct
             Let (_, _, _, b) => go (b, k + 1)
           | Fun (fs, b) => List.foldl (fn (f, k) => go (#body f, k)) (go (b, k + 1)) fs
           | Join (_, _, b, s) => go (s, go (b, k + 1))
+          | JoinRec (_, _, b, s) => go (s, go (b, k + 1))
           | If (_, t, f) => go (f, go (t, k + 1))
           | Handle (a, _, h) => go (h, go (a, k + 1))
           | Mark (_, a) => go (a, k)
@@ -807,6 +817,7 @@ struct
       Let (_, _, _, b) => raises b
     | Fun (_, b) => raises b
     | Join (_, _, body, s) => raises body andalso raises s
+    | JoinRec (_, _, body, s) => raises body andalso raises s
     | If (_, t, f) => raises t andalso raises f
     | Handle (a, _, h) => raises a andalso raises h
     | Raise _ => true
@@ -818,6 +829,54 @@ struct
   val once : fundef option IntTable.table ref = ref (IntTable.table 16)     (* NONE: put in place already *)
   val () = CompilerState.refRoot ("Simplify.once", once, IntTable.copy)
   fun onceOf g = case IntTable.find (!once, g) of SOME (SOME f) => SOME f | _ => NONE
+
+  (* ---- loops (mid-proposals M5; D4 B, rule A) ---- *)
+
+  (* A function of the top level called once from outside itself, each of
+     whose uses of itself is a call of itself in tail position at no
+     handler's depth, saturated and at its own types, is put at that call
+     as a loop: a recursive join point (JoinRec), its calls of itself jumps
+     to it, its returns, where the call is no tail call, given to what
+     follows the call (retarget). It goes through the table of the
+     functions called once, marked in loopFuns, on a whole program with
+     the inline part (program, below), where --loopify (MidOptions) is
+     not off: at auto where the guards in program let it, at on wherever
+     this shape is but for a static parameter of function type. *)
+  val loopFuns : unit IntTable.table ref = ref (IntTable.table 16)
+  val () = CompilerState.refRoot ("Simplify.loopFuns", loopFuns, IntTable.copy)
+  (* the function of the top level being simplified: a loop is not put
+     into itself *)
+  val currentFun = ref ~1
+  val () = CompilerState.cellRoot ("Simplify.currentFun", currentFun)
+  (* --pass-stats=loopify: a line, after Simplify, of the loops put in
+     place and what each guard left, by these names *)
+  val loopStats = ref false
+  val () = CompilerState.cellRoot ("Simplify.loopStats", loopStats)
+  val loopCounts : int StringMap.map ref = ref StringMap.empty
+  val () = CompilerState.cellRoot ("Simplify.loopCounts", loopCounts)
+  fun loopCount (what : string) : unit =
+    loopCounts := StringMap.insert (!loopCounts, what, 1 + getOpt (StringMap.find (!loopCounts, what), 0))
+
+  (* e with each call of g in tail position at no handler's depth a jump
+     to l: a loop's body, whose uses of itself are all such calls
+     (selfTailCalls) *)
+  fun selfJumps (g : var, l : label) (e : exp) : exp =
+    let
+      fun go e =
+        case e of
+          Let (x, s, r, b) => Let (x, s, r, go b)
+        | Fun (fs, b) => Fun (fs, go b)
+        | Join (j, ps, jb, sc) => Join (j, ps, go jb, go sc)
+        | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, go jb, go sc)
+        | If (a, t, f) => If (a, go t, go f)
+        | Handle (a, x, h) => Handle (a, x, go h)
+        | Return (App (Global (h, _), xs)) => if h = g then Jump (l, xs) else e
+        | Mark (sp, a) => Mark (sp, go a)
+        | Case (a, arms, d) => let val (arms, d) = mapCase go (arms, d) in Case (a, arms, d) end
+        | Jump _ => e
+        | Raise _ => e
+        | Return _ => e
+    in go e end
   val budget = ref 0
   val () = CompilerState.cellRoot ("Simplify.budget", budget)
   val here : pos ref = ref (Source.noSpan, [])
@@ -840,9 +899,10 @@ struct
         let
           val f as {tyvars, params, body, ...} = case onceF of SOME f => f | NONE => valOf smallF
           val n = size body
+          val loop = isSome onceF andalso isSome (IntTable.find (!loopFuns, g))
         in
           if List.length params <> List.length args orelse List.length tyvars <> List.length ts
-             orelse (not (isSome onceF) andalso !budget < n) orelse not (spend ())
+             orelse (not (isSome onceF) andalso !budget < n) orelse (loop andalso g = !currentFun) orelse not (spend ())
           then NONE
           else
             let
@@ -853,9 +913,23 @@ struct
               (* the parameters, renamed like the rest of the copy *)
               val ps = List.map (fn (x, t) => (x, freshStamp (), Ty.subst inst t)) params
               val renamed = List.foldl (fn ((x, y, _), m) => IntMap.insert (m, x, y)) IntMap.empty ps
-              val body = framed (nameOf f, !here, !inHandler > 0, not (isSome k)) (copyAt (renamed, Ty.subst inst, substTypes inst body))
-              val body = ListPair.foldr (fn ((_, y, t), a, e) => Let (y, ([], t), Atom a, e)) (retarget (k, body)) (ps, args)
-            in SOME body end
+            in
+              if loop then
+                (* a loop (rule A): a join point of its parameters, entered
+                   with the arguments, its calls of itself jumps to it *)
+                let
+                  val l = freshStamp ()
+                  val body = framed (nameOf f, !here, !inHandler > 0, not (isSome k))
+                                    (selfJumps (g, l) (copyAt (renamed, Ty.subst inst, substTypes inst body)))
+                in
+                  loopCount (if isSome k then "A-nontail" else "A-tail");
+                  SOME (JoinRec (l, List.map (fn (_, y, t) => (y, t)) ps, retarget (k, body), Jump (l, args)))
+                end
+              else
+                let
+                  val body = framed (nameOf f, !here, !inHandler > 0, not (isSome k)) (copyAt (renamed, Ty.subst inst, substTypes inst body))
+                in SOME (ListPair.foldr (fn ((_, y, t), a, e) => Let (y, ([], t), Atom a, e)) (retarget (k, body)) (ps, args)) end
+            end
         end
 
   (* body's results given to k, where there is one *)
@@ -869,6 +943,7 @@ struct
               Let (x, s, r, b) => Let (x, s, r, go b)
             | Fun (fs, b) => Fun (fs, go b)
             | Join (j, ps, jb, s) => Join (j, ps, go jb, go s)
+            | JoinRec (j, ps, jb, s) => JoinRec (j, ps, go jb, go s)
             | If (a, t, e) => If (a, go t, go e)
             | Handle (a, x, h) => Handle (go a, x, go h)
             | Return r => k r
@@ -984,6 +1059,7 @@ struct
                                                      exp (#body f))) fs;
                                   exp b)
                 | Join (_, ps, jb, sc) => (List.app (fn (y, u) => bind (y, ([], u))) ps; exp jb; exp sc)
+                | JoinRec (_, ps, jb, sc) => (List.app (fn (y, u) => bind (y, ([], u))) ps; exp jb; exp sc)
                 | Jump _ => ()
                 | If (_, a, b) => (exp a; exp b)
                 | Handle (a, y, h) => (exp a; bind (y, ([], Ty.exn)); exp h)
@@ -1067,6 +1143,7 @@ struct
         | Fun (fs, b) => (List.app (fn g => bind (#name g)) fs;
                           List.app (fn g => (List.app (fn (x, _) => bind x) (#params g); exp (#body g))) fs; exp b)
         | Join (_, ps, jb, sc) => (List.app (fn (x, _) => bind x) ps; exp jb; exp sc)
+        | JoinRec (_, ps, jb, sc) => (List.app (fn (x, _) => bind x) ps; exp jb; exp sc)
         | Jump (_, xs) => List.app atom xs
         | If (a, t, e) => (atom a; exp t; exp e)
         | Handle (a, x, h) => (exp a; bind x; exp h)
@@ -1113,6 +1190,7 @@ struct
           Let (_, _, r, b) => rhs r andalso exp b
         | Fun (fs, b) => List.all (fn g => exp (#body g)) fs andalso exp b
         | Join (_, _, jb, sc) => exp jb andalso exp sc
+        | JoinRec (_, _, jb, sc) => exp jb andalso exp sc
         | Jump (_, xs) => List.all no xs
         | If (a, t, e) => no a andalso exp t andalso exp e
         | Handle (a, _, h) => exp a andalso exp h
@@ -1135,6 +1213,7 @@ struct
           Let (_, _, r, b) => rhs r andalso exp b
         | Fun (fs, b) => List.all (fn g => exp (#body g)) fs andalso exp b
         | Join (_, _, jb, sc) => exp jb andalso exp sc
+        | JoinRec (_, _, jb, sc) => exp jb andalso exp sc
         | Jump (_, xs) => List.all no xs
         | If (a, t, e) => no a andalso exp t andalso exp e
         | Handle (a, _, h) => exp a andalso exp h
@@ -1237,6 +1316,7 @@ struct
                              {name = name, label = label, tyvars = tyvars, params = params, result = result, body = exp body}) fs,
                  exp b)
         | Join (j, ps, jb, sc) => Join (j, ps, exp jb, exp sc)
+        | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, exp jb, exp sc)
         | If (a, t, e) => If (a, exp t, exp e)
         | Handle (a, x, h) => Handle (exp a, x, exp h)
         | Return r => call (r, Return)
@@ -1433,6 +1513,7 @@ struct
                                | Let (y, s, r, b) => Let (y, s, r, redirect b)
                                | Fun (fs, b) => Fun (fs, redirect b)
                                | Join (k, qs, kb, sc) => Join (k, qs, redirect kb, redirect sc)
+                               | JoinRec (k, qs, kb, sc) => JoinRec (k, qs, redirect kb, redirect sc)
                                | If (a, t, f) => If (a, redirect t, redirect f)
                                | Handle (a, y, h) => Handle (redirect a, y, redirect h)
                                | Mark (sp, a) => Mark (sp, redirect a)
@@ -1443,6 +1524,15 @@ struct
                            in simp (c, env, redirect scope) end
                          else simpJoin (c, env, j, ps, jbody, scope)
                      | _ => simpJoin (c, env, j, ps, jbody, scope))
+    (* a loop (mid-proposals M4), conservatively: one its scope never
+       jumps to goes, one its body never jumps to is a join point, and else
+       its body and scope are simplified as they are -- its body is put at
+       no jump, its parameters are not flattened, and simpJoin, which puts
+       a join point jumped to once where the jump is, never takes it *)
+    | JoinRec (j, ps, jbody, scope) =>
+        if not (jumpsTo (j, scope)) andalso spend () then simp (c, env, scope)
+        else if not (jumpsTo (j, jbody)) andalso spend () then simp (c, env, Join (j, ps, jbody, scope))
+        else JoinRec (j, ps, simp (c, env, jbody), simp (c, env, scope))
     | Jump (j, xs) => Jump (j, List.map (fn a => substAtom (env, a)) xs)
     | If (cond, t, f) =>
         (case substAtom (env, cond) of
@@ -1681,6 +1771,7 @@ struct
         | Let (_, _, r, b) => (appAtomsOfRhs check r; go b)
         | Fun (_, b) => go b
         | Join (_, _, body, s) => go body orelse go s
+        | JoinRec (_, _, body, s) => go body orelse go s
         | If (a, t, e) => (check a; go t orelse go e)
         | Handle (a, _, h) => go a orelse go h
         | Return (r as App (Var (g, _), [_])) => g = f orelse (appAtomsOfRhs check r; false)
@@ -1710,6 +1801,7 @@ struct
           Let (x, s, r, b) => Let (x, s, r, returnsTo (b, k))
         | Fun (fs, b) => Fun (fs, returnsTo (b, k))
         | Join (j, ps, jb, s) => Join (j, ps, returnsTo (jb, k), returnsTo (s, k))
+        | JoinRec (j, ps, jb, s) => JoinRec (j, ps, returnsTo (jb, k), returnsTo (s, k))
         | If (a, t, e) => If (a, returnsTo (t, k), returnsTo (e, k))
         | Handle (a, x, h) => Handle (returnsTo (a, k), x, returnsTo (h, k))
         | Return r => k r
@@ -1721,7 +1813,11 @@ struct
          not: f's body there, in a frame of f (framed) *)
       fun place (e : exp, p : pos, region : bool) : exp option =
         case e of
-          Let (x, s as (_, t), App (Var (g, ts), [arg]), rest) =>
+          (* a call bound at a scheme (rhc's code of a polymorphic value
+             that is no function, D2 of the mid-proposals roadmap) is not
+             put in place: a join point's parameter has no scheme, so the
+             scheme's variables would be bound by nothing *)
+          Let (x, s as ([], t), App (Var (g, ts), [arg]), rest) =>
             if g = #name f then
               if not (spend ()) then NONE
               else
@@ -1748,6 +1844,10 @@ struct
             (case place (jb, p, region) of
                SOME jb' => SOME (Join (j, ps, jb', s))
              | NONE => Option.map (fn s' => Join (j, ps, jb, s')) (place (s, p, region)))
+        | JoinRec (j, ps, jb, s) =>
+            (case place (jb, p, region) of
+               SOME jb' => SOME (JoinRec (j, ps, jb', s))
+             | NONE => Option.map (fn s' => JoinRec (j, ps, jb, s')) (place (s, p, region)))
         | If (a, t, e) =>
             (case place (t, p, region) of
                SOME t' => SOME (If (a, t', e))
@@ -1793,6 +1893,7 @@ struct
               | Let (y, s, r, b) => Let (y, s, r, redirect b)
               | Fun (fs, b) => Fun (fs, redirect b)
               | Join (k, qs, kb, s) => Join (k, qs, redirect kb, redirect s)
+              | JoinRec (k, qs, kb, s) => JoinRec (k, qs, redirect kb, redirect s)
               | If (a, t, f) => If (a, redirect t, redirect f)
               | Handle (a, y, h) => Handle (redirect a, y, redirect h)
               | Mark (sp, a) => Mark (sp, redirect a)
@@ -1827,6 +1928,7 @@ struct
               | Let (y, s, r, b) => Let (y, s, r, redirect b)
               | Fun (fs, b) => Fun (fs, redirect b)
               | Join (k, qs, kb, s) => Join (k, qs, redirect kb, redirect s)
+              | JoinRec (k, qs, kb, s) => JoinRec (k, qs, redirect kb, redirect s)
               | If (a, t, f) => If (a, redirect t, redirect f)
               | Handle (a, y, h) => Handle (a, y, redirect h)
               | Mark (sp, a) => Mark (sp, redirect a)
@@ -1872,6 +1974,7 @@ struct
         | Let (_, _, _, b) => collect b
         | Fun (_, b) => collect b
         | Join (_, _, jb, sc) => (collect jb; collect sc)
+        | JoinRec (_, _, jb, sc) => (collect jb; collect sc)
         | If (_, t, f) => (collect t; collect f)
         | Handle (a, _, h) => (collect a; collect h)
         | Mark (_, a) => collect a
@@ -1928,6 +2031,7 @@ struct
             | Let (y, s, r, b) => Let (y, s, r, redirect b)
             | Fun (fs, b) => Fun (fs, redirect b)
             | Join (k, qs, kb, sc) => Join (k, qs, redirect kb, redirect sc)
+            | JoinRec (k, qs, kb, sc) => JoinRec (k, qs, redirect kb, redirect sc)
             | If (a, t, f) => If (a, redirect t, redirect f)
             | Handle (a, y, h) => Handle (redirect a, y, redirect h)
             | Mark (sp, a) => Mark (sp, redirect a)
@@ -1954,6 +2058,7 @@ struct
           Let (_, _, r, b) => rhs r andalso go b
         | Fun (fs, b) => List.all (fn f => go (#body f)) fs andalso go b
         | Join (_, _, jb, sc) => go jb andalso go sc
+        | JoinRec (_, _, jb, sc) => go jb andalso go sc
         | Jump (_, xs) => List.all atom xs
         | If (a, t, f) => atom a andalso go t andalso go f
         | Handle (a, _, h) => go a andalso go h
@@ -1963,6 +2068,10 @@ struct
         | Case (a, arms, d) => atom a andalso List.all go (caseExps (arms, d))
     in go e end
 
+  (* Whether e jumps to j (a function made in it cannot) *)
+  and jumpsTo (j : label, e : exp) : bool =
+    Mid.fold {rhs = fn (_, b) => b, atom = fn (_, b) => b, jump = fn (j', b) => b orelse j' = j, fundef = fn (_, b) => b} false e
+
   (* Whether a jump in e, not in a handler's region, gives j a nullary
      constructor. *)
   and constantOutside (j : label, e : exp) : bool =
@@ -1971,6 +2080,7 @@ struct
     | Let (_, _, _, b) => constantOutside (j, b)
     | Fun (_, b) => constantOutside (j, b)
     | Join (_, _, kb, s) => constantOutside (j, kb) orelse constantOutside (j, s)
+    | JoinRec (_, _, kb, s) => constantOutside (j, kb) orelse constantOutside (j, s)
     | If (_, t, f) => constantOutside (j, t) orelse constantOutside (j, f)
     | Handle (_, _, h) => constantOutside (j, h)
     | Mark (_, a) => constantOutside (j, a)
@@ -1986,6 +2096,7 @@ struct
     | Let (_, _, _, b) => jumpsWith (j, b)
     | Fun (_, b) => jumpsWith (j, b)
     | Join (_, _, kb, s) => jumpsWith (j, kb) orelse jumpsWith (j, s)
+    | JoinRec (_, _, kb, s) => jumpsWith (j, kb) orelse jumpsWith (j, s)
     | If (_, t, f) => jumpsWith (j, t) orelse jumpsWith (j, f)
     | Handle (a, _, h) => jumpsWith (j, a) orelse jumpsWith (j, h)
     | Mark (_, a) => jumpsWith (j, a)
@@ -2003,6 +2114,7 @@ struct
     | Let (_, _, _, b) => raisesHere b
     | Fun (_, b) => raisesHere b
     | Join (_, _, jb, s) => raisesHere jb orelse raisesHere s
+    | JoinRec (_, _, jb, s) => raisesHere jb orelse raisesHere s
     | If (_, t, f) => raisesHere t orelse raisesHere f
     | Handle (_, _, h) => raisesHere h
     | Mark (_, a) => raisesHere a
@@ -2017,6 +2129,7 @@ struct
     | Let (x, s, r, b) => Let (x, s, r, raisesTo jh b)
     | Fun (fs, b) => Fun (fs, raisesTo jh b)
     | Join (j, ps, jb, s) => Join (j, ps, raisesTo jh jb, raisesTo jh s)
+    | JoinRec (j, ps, jb, s) => JoinRec (j, ps, raisesTo jh jb, raisesTo jh s)
     | If (a, t, f) => If (a, raisesTo jh t, raisesTo jh f)
     | Handle (a, x, h) => Handle (a, x, raisesTo jh h)
     | Mark (sp, a) => Mark (sp, raisesTo jh a)
@@ -2041,6 +2154,10 @@ struct
             (case go jb of
                SOME jb' => SOME (Join (j', ps', jb', s))
              | NONE => Option.map (fn s' => Join (j', ps', jb, s')) (go s))
+        | JoinRec (j', ps', jb, s) =>
+            (case go jb of
+               SOME jb' => SOME (JoinRec (j', ps', jb', s))
+             | NONE => Option.map (fn s' => JoinRec (j', ps', jb, s')) (go s))
         | If (a, t, f) =>
             (case go t of
                SOME t' => SOME (If (a, t', f))
@@ -2086,6 +2203,7 @@ struct
           Let (_, _, r, b) => rhs r orelse go b
         | Fun (fs, b) => List.exists (fn f => go (#body f)) fs orelse go b
         | Join (_, _, body, s) => go body orelse go s
+        | JoinRec (_, _, body, s) => go body orelse go s
         | Jump (_, xs) => List.exists atom xs
         | If (c, t, f) => atom c orelse go t orelse go f
         | Handle (a, _, h) => go a orelse go h
@@ -2114,6 +2232,7 @@ struct
           Let (_, _, r, b) => (rhs r; exp b)
         | Fun (fs, b) => (List.app (fn f => exp (#body f)) fs; exp b)
         | Join (_, _, body, s) => (exp body; exp s)
+        | JoinRec (_, _, body, s) => (exp body; exp s)
         | Jump (_, xs) => List.app atom xs
         | If (a, t, f) => (atom a; exp t; exp f)
         | Handle (a, _, h) => (exp a; exp h)
@@ -2126,6 +2245,87 @@ struct
       t
     end
 
+  (* The calls f makes of itself, where each of its uses of itself is a
+     call in tail position of its body at no handler's depth, of as many
+     arguments as it has parameters, at its own types: NONE where one is
+     not (rule A, above) *)
+  fun selfTailCalls (f : fundef) : int option =
+    let
+      val g = #name f
+      val n = List.length (#params f)
+      val own = List.map Ty.gen (#tyvars f)
+      exception No
+      val count = ref 0
+      fun check a = case a of Global (h, _) => if h = g then raise No else () | _ => ()
+      fun rhs r = ((case r of SetGlobal (h, _) => if h = g then raise No else () | _ => ()); appAtomsOfRhs check r)
+      fun go (e, top) =
+        case e of
+          Let (_, _, r, b) => (rhs r; go (b, top))
+        | Fun (fs, b) => (List.app (fn h => if names (g, #body h) then raise No else ()) fs; go (b, top))
+        | Join (_, _, jb, sc) => (go (jb, top); go (sc, top))
+        | JoinRec (_, _, jb, sc) => (go (jb, top); go (sc, top))
+        | Jump (_, xs) => List.app check xs
+        | If (a, t, e) => (check a; go (t, top); go (e, top))
+        | Handle (a, _, h) => (go (a, false); go (h, top))
+        | Raise a => check a
+        | Return (App (Global (h, ts), xs)) =>
+            if h = g then
+              if top andalso List.length xs = n andalso ListPair.allEq Ty.equal (ts, own)
+              then (List.app check xs; count := !count + 1)
+              else raise No
+            else List.app check xs
+        | Return r => rhs r
+        | Mark (_, a) => go (a, top)
+        | Case (a, arms, d) => (check a; List.app (fn e => go (e, top)) (caseExps (arms, d)))
+    in
+      (go (#body f, true); SOME (!count)) handle No => NONE
+    end
+
+  fun isRefTy (t : Ty.ty) : bool =
+    case Ty.view t of Ty.Con (s, _, [_]) => s = #stamp Types.refTycon | _ => false
+  (* a datatype a constructor of which has an argument: what results
+     returns in globals from a call (Results), which a loop put where it is
+     called would give to a join point's parameter, which is made *)
+  fun isSumTy (t : Ty.ty) : bool =
+    case Ty.view t of
+      Ty.Con (s, _, _) => (case Ty.datatypeOf s of SOME {withArg, ...} => withArg | NONE => false)
+    | _ => false
+  (* the parameters of f tier 2 would keep in its general registers, of
+     which it has six (runtime/register/README.md, Tier 2): those that are
+     no real, which has registers of its own *)
+  fun isRealTy (t : Ty.ty) : bool =
+    case Ty.view t of Ty.Con (s, _, []) => s = #stamp Types.realTycon | _ => false
+  fun generalParams (f : fundef) : int =
+    List.length (List.filter (fn (_, t) => not (isRealTy t)) (#params f))
+
+  (* Where p calls each global from outside itself (the last such call): the
+     function of the top level it is in, or ~1 for a definition; and the
+     globals it calls in a tail of a function of the top level, not in a
+     handler's region nor in a function made there *)
+  fun callSites (p : program) : int IntTable.table * unit IntTable.table =
+    let
+      val owner : int IntTable.table = IntTable.table 256
+      val tail : unit IntTable.table = IntTable.table 64
+      fun walk (o', e) = appRhs (fn App (Global (g, _), _) => if g = o' then () else IntTable.insert (owner, g, o') | _ => ()) e
+      fun tails o' e =
+        case e of
+          Let (_, _, _, b) => tails o' b
+        | Fun (_, b) => tails o' b
+        | Join (_, _, jb, sc) => (tails o' jb; tails o' sc)
+        | JoinRec (_, _, jb, sc) => (tails o' jb; tails o' sc)
+        | If (_, t, f) => (tails o' t; tails o' f)
+        | Handle (_, _, h) => tails o' h
+        | Return (App (Global (g, _), _)) => if g = o' then () else IntTable.insert (tail, g, ())
+        | Mark (_, b) => tails o' b
+        | Case (_, arms, d) => List.app (tails o') (caseExps (arms, d))
+        | _ => ()
+    in
+      List.app (fn Funs fs => List.app (fn f => (walk (#name f, #body f); tails (#name f) (#body f))) fs
+                 | Val (_, _, e) => walk (~1, e)
+                 | Do (_, e) => walk (~1, e)) p;
+      (owner, tail)
+    end
+
   (* a functor's function (Translate.functorFun
      names it so), which is not put where it is called: that is the
      expansion's (functors-units.md, M6), with its budget, and M5's
@@ -2134,16 +2334,81 @@ struct
     case label of SOME n => String.isPrefix "functor " n | NONE => false
 
   (* What simplify does besides shrinking, which its caller says
-     (MidPipeline.simplifyOptions): each is woven into its rounds. *)
-  type options = {inline : bool, specialise : bool, equality : bool}
+     (MidPipeline.simplifyOptions): each is woven into its rounds. loopify
+     is rule A's mode (MidOptions, docs/ir.md): Off takes no loop, Auto
+     those its guards let by, On every one its shape allows. *)
+  type options = {inline : bool, specialise : bool, equality : bool, loopify : MidOptions.loopify}
 
-  fun program ({inline, specialise, equality} : options) (p : program) : program =
+  fun program ({inline, specialise, equality, loopify} : options) (p : program) : program =
     let
       val () = inlining := inline
+      (* loops (rule A, above), where the whole program is here (mid-proposals
+         M5), unless --loopify=off *)
+      val loopifying = inline andalso !Pass.whole andalso loopify <> MidOptions.Off
+      (* the guards of what pays, below: all of them at auto; at on only
+         static-left, which is no measure of what pays but keeps
+         specialisation's copy (MLton's peek, 1.28 GB without it) *)
+      val guarded = loopify = MidOptions.Auto
+      val () = (loopFuns := IntTable.table 64; loopCounts := StringMap.empty; currentFun := ~1)
       val uses = globalUses p
       fun calledOnce g = IntTable.find (uses, g) = SOME (1, 1)
       val () = inlinable := IntTable.table 1024
       val () = once := IntTable.table 256
+      (* rule A's choice of f, by the uses of p and where its calls are: a
+         loop called once from outside itself, put in once and loopFuns, or
+         left a function by a guard (above): a ref parameter is left to
+         Refs, which gives a function's copy its values; a static parameter
+         of function type to specialisation, which copies a function, not a
+         join point (MLton's peek allocated 1.28 GB, not 1,128 bytes); a
+         call from a small function, which may be put elsewhere as it was,
+         calling the loop, which then stays beside its copy (the compiler's
+         code 2.96% larger); a call from a definition, which the JIT enters
+         mid-way (tests/perf's real_nbody 27% more instructions at tier 2
+         without this guard); and a result of a datatype a constructor of
+         which has an argument, where the call is no tail call: its result
+         would be given to a join point's parameter, which is made, not
+         returned in globals (wc-input1 3,000,000 objects more) -- E3's
+         measures. And for tier 2, whose code for the caller is the larger
+         (M5's fix round, counted at tier 2): a loop with no real parameter
+         (those that gained carry reals, mandelbrot's 35% fewer
+         instructions; those without one saved little and cost tensor 3.6%,
+         fft-realarray 2.8%, mlyacc 1.7% more); and one whose general
+         parameters and its caller's are more than tier 2's six registers
+         less two (vliw 1.6%, barnes-hut 0.96% more). These two were set on
+         the MLton programs they were judged by. *)
+      (* the functions a guard has left, each counted once of the two tables *)
+      val judged : unit IntTable.table = IntTable.table 64
+      val defs : fundef IntTable.table = IntTable.table 1024
+      val () = if loopifying then List.app (fn Funs fs => List.app (fn f => IntTable.insert (defs, #name f, f)) fs | _ => ()) p
+               else ()
+      fun loopCandidate (uses, (owner, tail) : int IntTable.table * unit IntTable.table) (f : fundef) : bool =
+        let
+          fun left what =
+            (if isSome (IntTable.find (judged, #name f)) then () else (IntTable.insert (judged, #name f, ()); loopCount what);
+             false)
+          val host = case IntTable.find (owner, #name f) of SOME h => IntTable.find (defs, h) | NONE => NONE
+          val general = generalParams f + (case host of SOME h => generalParams h | NONE => 0)
+          val homes = 4
+        in
+          case selfTailCalls f of
+            SOME s =>
+              if s > 0 andalso IntTable.find (uses, #name f) = SOME (s + 1, s + 1) then
+                if guarded andalso List.exists (fn (_, t) => isRefTy t) (#params f) then left "refs-left"
+                else if specialise andalso not (null (staticParams f)) then left "static-left"
+                else if guarded andalso
+                        (case IntTable.find (owner, #name f) of
+                           SOME h => h >= 0 andalso isSome (IntTable.find (!inlinable, h))
+                         | NONE => false)
+                then left "small-left"
+                else if guarded andalso IntTable.find (owner, #name f) = SOME ~1 then left "top-left"
+                else if guarded andalso isSumTy (#result f) andalso not (isSome (IntTable.find (tail, #name f)))
+                then left "sum-left"
+                else if guarded andalso not (List.exists (fn (_, t) => isRealTy t) (#params f)) then left "real-left"
+                else if guarded andalso general > homes then left "homes-left"
+                else (IntTable.insert (!once, #name f, SOME f); IntTable.insert (!loopFuns, #name f, ()); true)
+              else false
+          | NONE => false
+        end
       val () =
         if not inline then ()
         else
@@ -2158,10 +2423,15 @@ struct
       val () =
         if not inline orelse not (!Pass.whole) then ()
         else
-          List.app (fn Funs [f] =>
-                         if calledOnce (#name f) andalso not (names (#name f, #body f)) andalso not (functorFun f)
-                         then IntTable.insert (!once, #name f, SOME f) else ()
-                     | _ => ()) p
+          let val sites = if loopifying then callSites p else (IntTable.table 1, IntTable.table 1)
+          in
+            List.app (fn Funs [f] =>
+                           if calledOnce (#name f) andalso not (names (#name f, #body f)) andalso not (functorFun f)
+                           then IntTable.insert (!once, #name f, SOME f)
+                           else if loopifying andalso not (functorFun f) then ignore (loopCandidate (uses, sites) f)
+                           else ()
+                       | _ => ()) p
+          end
       val () = equalities := equality
       val () = eqFuns := StringMap.empty
       val () = pendingEqs := []
@@ -2187,10 +2457,19 @@ struct
         let
           val () = roundParams := params
           val () = currentDepth := (case IntTable.find (!closureDepth, name) of SOME d => d | NONE => 0)
+          val () = currentFun := name
           val f' = {name = name, label = label, tyvars = tyvars, params = params, result = result, body = simplify body}
+          val () = currentFun := ~1
           val () = currentDepth := 0
         in
-          if isSome (onceOf name) then IntTable.insert (!once, name, SOME f') else ();
+          (* a static parameter of function type that simplifying shows
+             (its call of itself gives it on through a tuple, say): the
+             guard above again, the loop left to specialisation *)
+          if isSome (IntTable.find (!loopFuns, name)) andalso isSome (onceOf name) andalso specialise
+             andalso not (null (staticParams f'))
+          then (IntTable.removeRange (!loopFuns, name, name + 1); IntTable.removeRange (!once, name, name + 1);
+                if isSome (IntTable.find (judged, name)) then () else (IntTable.insert (judged, name, ()); loopCount "static-left"))
+          else if isSome (onceOf name) then IntTable.insert (!once, name, SOME f') else ();
           (* small once simplified, whatever it was before (performance
              M8: a worker's body shrinks by the copies of its parameters;
              the measure of three sizes for the functions that call something
@@ -2230,11 +2509,22 @@ struct
         in
           check group; group
         end
+      fun simplified d =
+        withCopies (case d of
+                      Val (g, s, e) => Val (g, s, simplifyDef e)
+                    | Funs fs => Funs (List.map fundef fs)
+                    | Do (gs, e) => Do (gs, simplifyDef e))
+      val p' = List.concat (List.map simplified p)
+      val () =
+        if loopifying andalso !loopStats then
+          TextIO.output (TextIO.stdErr,
+                         String.concatWith " "
+                           ("loopify:" :: List.concat (List.map (fn w => [w, Int.toString (getOpt (StringMap.find (!loopCounts, w), 0))])
+                                                                ["A-tail", "A-nontail", "refs-left", "static-left", "small-left",
+                                                                 "top-left", "sum-left", "real-left", "homes-left"]))
+                         ^ "\n")
+        else ()
     in
-      List.concat
-        (List.map (fn d => withCopies (case d of
-                                         Val (g, s, e) => Val (g, s, simplifyDef e)
-                                       | Funs fs => Funs (List.map fundef fs)
-                                       | Do (gs, e) => Do (gs, simplifyDef e))) p)
+      p'
     end
 end

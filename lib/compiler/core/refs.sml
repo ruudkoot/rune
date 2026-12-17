@@ -41,6 +41,7 @@ struct
           Let (_, _, r, b) => (killAll r; killExp b)
         | Fun (fs, b) => (List.app (fn g => killExp (#body g)) fs; killExp b)
         | Join (_, _, jb, sc) => (killExp jb; killExp sc)
+        | JoinRec (_, _, jb, sc) => (killExp jb; killExp sc)
         | Jump (_, xs) => List.app kill xs
         | If (a, t, e) => (kill a; killExp t; killExp e)
         | Handle (a, _, h) => (killExp a; killExp h)
@@ -71,6 +72,7 @@ struct
           Let (_, _, r, b) => (rhs (r, false); exp b)
         | Fun (fs, b) => (List.app (fn g => killExp (#body g)) fs; exp b)
         | Join (_, _, jb, sc) => (exp jb; exp sc)
+        | JoinRec (_, _, jb, sc) => (exp jb; exp sc)
         | Jump (_, xs) => List.app kill xs
         | If (a, t, e) => (kill a; exp t; exp e)
         | Handle (a, _, h) => (killExp a; killExp h)
@@ -110,6 +112,7 @@ struct
               Let (_, _, r, b) => rhs r orelse go b
             | Fun (_, b) => go b
             | Join (_, _, jb, sc) => go jb orelse go sc
+            | JoinRec (_, _, jb, sc) => go jb orelse go sc
             | Jump (j, _) => isSome (IntTable.find (extended, j))
             | If (_, t, f) => go t orelse go f
             | Handle (a, _, h) => go a orelse go h
@@ -136,6 +139,16 @@ struct
                 val () = IntTable.insert (extended, j, ())
                 val cur' = ListPair.foldl (fn (r, (c, _), m) => IntMap.insert (m, r, Var (c, []))) cur (refs, cs)
               in Join (j, qs @ cs, go (jb, cur'), go (sc, cur)) end
+        (* a loop: its body is given the values at each jump to it, from
+           inside too *)
+        | JoinRec (j, qs, jb, sc) =>
+            if not (asks jb) then JoinRec (j, qs, go (jb, cur), go (sc, cur))
+            else
+              let
+                val cs = ListPair.map (fn (_, t) => (freshStamp (), t)) (refs, elemTy)
+                val () = IntTable.insert (extended, j, ())
+                val cur' = ListPair.foldl (fn (r, (c, _), m) => IntMap.insert (m, r, Var (c, []))) cur (refs, cs)
+              in JoinRec (j, qs @ cs, go (jb, cur'), go (sc, cur)) end
         | Jump (j, xs) => if isSome (IntTable.find (extended, j)) then Jump (j, xs @ values cur) else e
         | If (a, t, f) => If (a, go (t, cur), go (f, cur))
         | Handle (a, x, h) => Handle (go (a, cur), x, go (h, cur))
@@ -212,6 +225,7 @@ struct
               Let (_, _, r, b) => (appAtomsOfRhs atom r; go b)
             | Fun (fs, b) => (List.app (fn f => go (#body f)) fs; go b)
             | Join (_, _, jb, sc) => (go jb; go sc)
+            | JoinRec (_, _, jb, sc) => (go jb; go sc)
             | Jump (_, xs) => List.app atom xs
             | If (a, t, f) => (atom a; go t; go f)
             | Handle (a, _, h) => (go a; go h)
@@ -269,6 +283,7 @@ struct
                                  {name = name, label = label, tyvars = tyvars, params = params, result = result, body = rewrite body}) fs,
                      go b)
             | Join (j, ps, jb, sc) => Join (j, ps, go jb, go sc)
+            | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, go jb, go sc)
             | If (a, t, f) => If (a, go t, go f)
             | Handle (a, x, h) => Handle (go a, x, go h)
             | Return r => Return (call r)

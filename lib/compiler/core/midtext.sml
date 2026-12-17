@@ -19,6 +19,7 @@
                                              STRING: its label (Mid.fundef)
      exp     := (let (VAR : SCHEME) RHS EXP) | (fun FUNDEF FUNDEF ... EXP)
               | (join LABEL ((VAR : TYPE) ...) EXP EXP) | (jump LABEL ATOM ...)
+              | (joinrec LABEL ((VAR : TYPE) ...) EXP EXP)
               | (if ATOM EXP EXP) | (handle VAR EXP EXP) | (raise ATOM)
               | (return RHS) | (at STRING INT INT FRAME ... EXP)
               | (case ATOM (TAG EXP) ... [(else EXP)])
@@ -156,6 +157,7 @@ struct
           Let (_, (_, t), r, b) => (collect t; collectRhs r; collectExp b)
         | Fun (fs, b) => (List.app collectFun fs; collectExp b)
         | Join (_, ps, body, s) => (List.app (collect o #2) ps; collectExp body; collectExp s)
+        | JoinRec (_, ps, body, s) => (List.app (collect o #2) ps; collectExp body; collectExp s)
         | Jump (_, xs) => List.app collectAtom xs
         | If (c, t, f) => (collectAtom c; collectExp t; collectExp f)
         | Handle (a, _, h) => (collectExp a; collectExp h)
@@ -223,6 +225,8 @@ struct
         | Fun (fs, b) => (nl n; emit "(fun"; List.app (fn f => fundef (n + 2, f)) fs; exp (n, b); emit ")")
         | Join (l, ps, body, s) =>
             let val l = j l in nl n; emit ("(join " ^ l ^ " " ^ params ps); exp (n + 2, body); exp (n, s); emit ")" end
+        | JoinRec (l, ps, body, s) =>
+            let val l = j l in nl n; emit ("(joinrec " ^ l ^ " " ^ params ps); exp (n + 2, body); exp (n, s); emit ")" end
         | Jump (l, xs) => let val l = j l in nl n; emit ("(jump " ^ l ^ atoms xs ^ ")") end
         | If (c, t, f) => (nl n; emit ("(if " ^ atom c); exp (n + 2, t); exp (n + 2, f); emit ")")
         | Handle (a, x, h) => let val x = v x in nl n; emit ("(handle " ^ x); exp (n + 2, a); exp (n + 2, h); emit ")" end
@@ -703,6 +707,7 @@ struct
                     if peek2 () = SOME (ID "fn") then more (fundef () :: acc) else Fun (List.rev acc, exp ())
                 in more [] end
             | "join" => let val l = var "j" () val ps = binders () val b = exp () in Join (l, ps, b, exp ()) end
+            | "joinrec" => let val l = var "j" () val ps = binders () val b = exp () in JoinRec (l, ps, b, exp ()) end
             | "jump" => let val l = var "j" () in Jump (l, atomsUntil RP) end
             | "if" => let val c = atom () val t = exp () in If (c, t, exp ()) end
             | "case" =>

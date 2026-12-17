@@ -180,7 +180,8 @@ struct
      ("libdirs", "-")]
 
   (* Back-end bytecode configuration including ISA fingerprint, target, -O level,
-     passes, and support/eval-support layer manifest digests. *)
+     passes, support/eval-support layer manifest digests, and the settings of
+     Mid's optional optimisations that are not their defaults (MidOptions). *)
   fun codeSettings (opts : O.options, supportDigest : string, evalDigest : string)
       : (string * string) list =
     unitSettings opts
@@ -192,6 +193,7 @@ struct
        ("intbits", Int.toString (!Target.intBits)),
        ("support", supportDigest),
        ("evalsupport", evalDigest)]
+    @ MidOptions.settings ()
 
   fun unitConfiguration (opts : O.options) : string =
     S.configuration (hash, unitSettings opts)

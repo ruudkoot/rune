@@ -5,7 +5,7 @@
    * unique stamps: every binder's stamp is bound once in the program;
    * join points: a jump is to a join point in scope, which is never one of
      a function around the function the jump is in, with an argument for
-     each parameter;
+     each parameter; a recursive one's (JoinRec) is in scope in its body;
    * types: every expression is checked against the type its context wants
      -- a function's result, the join point's, the global's -- and every
      step's type is found from its atoms; a use of a variable gives a type
@@ -20,9 +20,11 @@
      type of a binder -- a Let's, a parameter's, a join point's -- of a
      function's result, of either side of an arrow and of a tuple's
      component, and a variable bound at one is used at its types or at
-     none, as the polymorphic value it is; Mid is predicative, so no type a
-     use is given, and no type a type name or a type variable is given,
-     has a forall in it (Odersky and Laufer 1996).
+     none, as the polymorphic value it is; Mid is impredicative, as System
+     F and GHC's Core are (D1 of the mid-proposals roadmap), so a type a
+     use is given, and a type a type name or a type variable is given, may
+     be or have a forall, checked as a forall elsewhere is (no forall in
+     it binds a variable in scope or one of a forall around it).
    * calls: a function of other than one parameter (a worker, M8) is
      called with an argument for each; one of two or more is a value only
      as the closure a call of as many arguments enters, of the curried
@@ -42,12 +44,22 @@
      SML's;
    * casts (functors-units.md, D3) of a
      record's slots (functor_cast, which only Translate's records make: a
-     program's own unsafe_cast is not checked): each is to unit or from
-     unit, and none cast back from unit gives another ground type than the
-     variable bound to the cast to unit was cast from -- what a slot is
-     where its value is known, after the expansion (Expand). It sees a
-     cast through a variable bound to it, not through an alias or a join
-     point's parameter, and a type variable on either side passes.
+     program's own unsafe_cast is not checked): each is to any or from
+     any (the erased type, D12 of the mid-proposals roadmap), and none
+     cast back from any gives another ground type than the variable bound
+     to the cast to any was cast from -- what a slot is where its value is
+     known, after the expansion (Expand). It sees a cast through a
+     variable bound to it, not through an alias or a join point's
+     parameter, and a type variable on either side passes. A value of type
+     any is made and used only by a cast (IrRules.anyUse), and any is
+     given no argument.
+   * the value restriction (D9 B of the mid-proposals roadmap), on what the
+     front ends hand over only (checkHandedOver: after the stage that makes
+     Mid and after the expansion; a pass may make a sound scheme over what
+     is no value): a Let or a Val whose scheme abstracts over a variable
+     binds a value -- an atom, a tuple, a field, a constructor's value or
+     its argument, a tag, an exception's value, constructor or payload --
+     or one of the forms the rule sanctions (restricted).
    A breach is a bug of the compiler, raised as Error.Bug. *)
 structure MidLint =
 struct
@@ -190,14 +202,17 @@ struct
          application's head is a type variable, applied to as many types
          wherever it is; a type name is given no more arguments than its
          datatype has parameters, and as many where it is a value's type; and
-         what a type name, a type variable applied or a use is given has no
-         forall in it (argTy: Mid is predicative, D37 (b) of the haskell2010
-         roadmap). Each node once as a value's type and once as an argument,
-         so that a type of 2^n nodes as a tree is n here. *)
+         what a type name, a type variable applied or a use is given may be a
+         forall, checked as one (argTy: Mid is impredicative, D1 of the
+         mid-proposals roadmap). Each node once as a value's type and once as
+         an argument, so that a type of 2^n nodes as a tree is n here. *)
       val formed : unit IntTable.table = IntTable.table 256
       val formedArg : unit IntTable.table = IntTable.table 64
       val arities : int IntTable.table = IntTable.table 16
-      fun params s = if s = Ty.arrowStamp orelse s = Ty.lazyArrowStamp then SOME 2 else Option.map (List.length o #params) (Ty.datatypeOf s)
+      fun params s =
+        if s = Ty.arrowStamp orelse s = Ty.lazyArrowStamp then SOME 2
+        else if s = #stamp Types.anyTycon then SOME 0
+        else Option.map (List.length o #params) (Ty.datatypeOf s)
       fun given (what, t, s, name, args, exact) =
         case params s of
           SOME n =>
@@ -253,21 +268,17 @@ struct
         | _ => valueTy (what, t)
       (* a type given a type name or a type variable, or at which a use is:
          of a higher kind where it is a type name given fewer arguments, and
-         with no forall in it, since a type variable stands for a type of
-         no forall (Mid is predicative: D37 (b) of the haskell2010 roadmap,
-         after Odersky and Laufer 1996, whose substitutions range over types
-         and not type schemes) *)
+         a forall where it is one, since a type variable may stand for a
+         polymorphic type (Mid is impredicative, as System F and GHC's Core
+         are: D1 of the mid-proposals roadmap) *)
       and argTy (what, t) =
         if isSome (IntTable.find (formedArg, Ty.id t)) then ()
         else
           (IntTable.insert (formedArg, Ty.id t, ());
-           if Ty.hasForall t then
-             bug (what () ^ " gives " ^ Ty.toString t ^ ", a type with a forall in it, where a type variable or a type name's "
-                  ^ "parameter stands for a type: Mid is predicative")
-           else
            case Ty.view t of
              Ty.Con (s, n, args) => (given (what, t, s, n, args, false); List.app (fn a => argTy (what, a)) args)
            | Ty.Gen _ => ()
+           | Ty.Forall _ => forallTy (what, t)
            | _ => valueTy (what, t))
 
       (* the functions, global and local, of other than one parameter: the
@@ -330,8 +341,8 @@ struct
       fun enter (x, s) = IntTable.insert (scope, x, s)
       fun leave x = IntTable.removeRange (scope, x, x + 1)
 
-      (* the variables whose value is a cast to unit, of the type cast from *)
-      val toUnit : Ty.ty IntTable.table = IntTable.table 64
+      (* the variables whose value is a cast to any, of the type cast from *)
+      val toAny : Ty.ty IntTable.table = IntTable.table 64
       fun ground t =
         case Ty.view t of
           Ty.Gen _ => false
@@ -346,8 +357,8 @@ struct
         case r of
           Prim ("functor_cast", t, [_]) =>
             (case Ty.view t of
-               Ty.Arrow (d, c) => if Ty.equal (c, Ty.unit) andalso not (Ty.equal (d, Ty.unit))
-                                  then IntTable.insert (toUnit, x, d) else ()
+               Ty.Arrow (d, c) => if Ty.isAny c andalso not (Ty.isAny d)
+                                  then IntTable.insert (toAny, x, d) else ()
              | _ => ())
         | _ => ()
       fun castBack (t, a) =
@@ -356,12 +367,12 @@ struct
         | (Ty.Arrow (d, c), Global (x, _)) => castFrom (d, c, x)
         | _ => ()
       and castFrom (d, c, x) =
-        if not (Ty.equal (d, Ty.unit)) then ()
+        if not (Ty.isAny d) then ()
         else
-          case IntTable.find (toUnit, x) of
+          case IntTable.find (toAny, x) of
             SOME from =>
               if ground from andalso ground c andalso not (Ty.equal (from, c)) then
-                bug ("v" ^ Int.toString x ^ ", cast to unit from " ^ Ty.toString from ^ ", is cast back to " ^ Ty.toString c)
+                bug ("v" ^ Int.toString x ^ ", cast to any from " ^ Ty.toString from ^ ", is cast back to " ^ Ty.toString c)
               else ()
           | NONE => ()
 
@@ -471,7 +482,7 @@ struct
              scoped (fn () => "primitive " ^ p, t); valueTy (fn () => "primitive " ^ p, t);
              (case (p, args) of ("functor_cast", [a]) => castBack (t, a) | _ => ());
              (* its description's, and a cast's origin's rule (IrRules.use):
-                a record's slot is unit, a functor_cast to it or from it *)
+                a record's slot is any, a functor_cast to it or from it *)
              Option.app bug (IrRules.use (p, t));
              (* open_layout's descriptor is a CInt given its datatype *)
              let
@@ -578,6 +589,20 @@ struct
              exp (labels, body, want);
              List.app (fn (x, _) => leave x) params;
              exp (IntMap.insert (labels, j, List.map #2 params), sc, want))
+        (* a loop (mid-proposals M4): its label in scope in its body too, which
+           is in tail position as its scope is; its parameters' types are
+           what every jump to it gives, from inside or out *)
+        | JoinRec (j, params, body, sc) =>
+            (bind j;
+             List.app (fn (x, t) => (bind x; scoped (fn () => "the type of v" ^ Int.toString x, t);
+                                     polyTy (fn () => "the type of v" ^ Int.toString x, t))) params;
+             List.app (fn (x, t) => enter (x, ([], t))) params;
+             let val labels' = IntMap.insert (labels, j, List.map #2 params)
+             in
+               exp (labels', body, want);
+               List.app (fn (x, _) => leave x) params;
+               exp (labels', sc, want)
+             end)
         | Jump (j, args) =>
             (case IntMap.find (labels, j) of
                SOME ts =>
@@ -692,6 +717,9 @@ struct
             Let (_, _, r, b) => step (r, sets (joins, b))
           | Fun (_, b) => sets (joins, b)
           | Join (j, _, body, sc) => sets (IntMap.insert (joins, j, sets (joins, body)), sc)
+          (* a way round the loop and out sets what a way out of the body
+             does, and more: the body's own ways out are what it sets *)
+          | JoinRec (j, _, body, sc) => sets (IntMap.insert (joins, j, sets (IntMap.insert (joins, j, NONE), body)), sc)
           | Jump (j, _) => (case IntMap.find (joins, j) of SOME k => k | NONE => SOME IntMap.empty)
           | If (_, t, f) => meet (sets (joins, t), sets (joins, f))
           | Handle (a, _, h) => meet (sets (joins, a), sets (joins, h))
@@ -782,6 +810,7 @@ struct
               Let (_, _, r, b) => (rhs r; exp b)
             | Fun (_, b) => exp b
             | Join (_, _, b, sc) => (exp b; exp sc)
+            | JoinRec (_, _, b, sc) => (exp b; exp sc)
             | Jump (_, args) => List.app atom args
             | If (a, t, f) => (atom a; exp t; exp f)
             | Handle (a, _, h) => (exp a; exp h)
@@ -802,11 +831,150 @@ struct
       if !suspended then suspensions p else ()
     end
 
+  (* The value restriction (D9 B of the mid-proposals roadmap; the
+     header's): a Let or a Val whose scheme abstracts over a variable binds
+     a value, or a step the rule sanctions, each known by its form, not
+     trusted:
+     * functor_cast, a record's slot (Translate);
+     * a call of an open datatype's constructor (Translate.openFuns): a
+       function, local or global, every way of whose body that returns
+       gives an open_cast's value, which only those functions make -- the
+       mark Translate leaves, which the expansion's copies keep;
+     * thunk_make, and an unsafe_cast to a suspension (rhc's lazy values);
+     * the call of the local function of unit defined just before it, at
+       the Let's variables (rhc's polymorphic results: polyResult and
+       polyValue of CoreToMid, M1 of the roadmap).
+     A Val's expression is a value where each of its steps is, a function
+     made in it aside, and it returns one; no test, join point or raise. *)
+  fun restricted (p : program) : unit =
+    let
+      fun bug msg = Error.bug msg
+      (* the open constructors' functions, local (opens) and global
+         (openGlobals): every result an open_cast's, and one at least *)
+      val opens : unit IntTable.table = IntTable.table 16
+      val openGlobals : unit IntTable.table = IntTable.table 16
+      fun openShaped (e : exp) : bool =
+        let
+          fun go e =
+            case e of
+              Let (_, _, _, b) => go b
+            | Fun (_, b) => go b
+            | Join (_, _, body, sc) => go body andalso go sc
+            | JoinRec (_, _, body, sc) => go body andalso go sc
+            | Jump _ => true
+            | If (_, t, f) => go t andalso go f
+            | Handle (a, _, h) => go a andalso go h
+            | Raise _ => true
+            | Return (Prim ("open_cast", _, _)) => true
+            | Return _ => false
+            | Mark (_, a) => go a
+            | Case (_, arms, d) => List.all go (caseExps (arms, d))
+          fun some e =
+            case e of
+              Let (_, _, _, b) => some b
+            | Fun (_, b) => some b
+            | Join (_, _, body, sc) => some body orelse some sc
+            | JoinRec (_, _, body, sc) => some body orelse some sc
+            | If (_, t, f) => some t orelse some f
+            | Handle (a, _, h) => some a orelse some h
+            | Return (Prim ("open_cast", _, _)) => true
+            | Mark (_, a) => some a
+            | Case (_, arms, d) => List.exists some (caseExps (arms, d))
+            | _ => false
+        in go e andalso some e end
+      fun noteOpen (t : unit IntTable.table) (f : fundef) = if openShaped (#body f) then IntTable.insert (t, #name f, ()) else ()
+      val () = List.app (fn Funs fs => List.app (noteOpen openGlobals) fs | _ => ()) p
+      fun isValue (r : rhs) =
+        case r of
+          Atom _ => true | Tuple _ => true | Select _ => true | Con _ => true | Decon _ => true | ConTag _ => true
+        | MkExn _ => true | ExnCon _ => true | ExnArg _ => true | BuiltinExn _ => true
+        | App _ => false | Prim _ => false | NewExn _ => false | SetGlobal _ => false
+      fun isSusp t = case Ty.view t of Ty.Con (s, _, _) => s = #stamp Types.suspTycon | _ => false
+      (* r, bound at a scheme of tvs, where the function defined just
+         before it is prior (M1's encoding) *)
+      fun sanctioned (prior : fundef option, tvs : int list, r : rhs) : bool =
+        isValue r
+        orelse
+        (case r of
+           Prim ("functor_cast", _, _) => true
+         | Prim ("thunk_make", _, _) => true
+         | Prim ("unsafe_cast", t, _) => (case Ty.view t of Ty.Arrow (_, c) => isSusp c | _ => false)
+         | App (Var (f, targs), args) =>
+             isSome (IntTable.find (opens, f))
+             orelse
+             (case (prior, args) of
+                (SOME {name, tyvars, params = [(_, pt)], ...}, [Unit]) =>
+                  name = f andalso not (null tvs) andalso Ty.equal (pt, Ty.unit) andalso List.length tyvars = List.length tvs
+                  andalso List.length targs = List.length tvs
+                  andalso ListPair.all (fn (t, v) => case Ty.view t of Ty.Gen a => a = v | _ => false) (targs, tvs)
+              | _ => false)
+         | App (Global (f, _), _) => isSome (IntTable.find (openGlobals, f))
+         | _ => false)
+      fun what (r : rhs) =
+        case r of
+          App (Var (f, _), _) => "a call of v" ^ Int.toString f
+        | App (Global (f, _), _) => "a call of g" ^ Int.toString f
+        | App _ => "a call"
+        | Prim (n, _, _) => "primitive " ^ n
+        | NewExn _ => "a new exception"
+        | SetGlobal _ => "a global set"
+        | _ => "a value"
+      fun refuse (x : string, tvs : int list, msg : string) =
+        bug (x ^ ", at a scheme of " ^ Int.toString (List.length tvs) ^ " variables, is bound to " ^ msg
+             ^ ", which is no value (the value restriction)")
+      (* the Lets of e, prior the function defined just before it where e
+         follows a Fun of one *)
+      fun exp (prior : fundef option, e : exp) : unit =
+        case e of
+          Let (x, (tvs, _), r, b) =>
+            (if null tvs orelse sanctioned (prior, tvs, r) then () else refuse ("v" ^ Int.toString x, tvs, what r);
+             exp (NONE, b))
+        | Fun (fs, b) =>
+            (List.app (noteOpen opens) fs; List.app (fn f => exp (NONE, #body f)) fs;
+             exp (case fs of [f] => SOME f | _ => NONE, b))
+        | Join (_, _, body, sc) => (exp (NONE, body); exp (NONE, sc))
+        | JoinRec (_, _, body, sc) => (exp (NONE, body); exp (NONE, sc))
+        | Jump _ => ()
+        | If (_, t, f) => (exp (NONE, t); exp (NONE, f))
+        | Handle (a, _, h) => (exp (NONE, a); exp (NONE, h))
+        | Raise _ => ()
+        | Return _ => ()
+        | Mark (_, a) => exp (NONE, a)
+        | Case (_, arms, d) => List.app (fn e => exp (NONE, e)) (caseExps (arms, d))
+      (* a Val's expression at a scheme of tvs: NONE where it is a value,
+         else what is not; a Let's step at its own scheme *)
+      fun valueExp (prior : fundef option, tvs, e : exp) : string option =
+        case e of
+          Let (_, (ltvs, _), r, b) => if sanctioned (prior, ltvs, r) then valueExp (NONE, tvs, b) else SOME (what r)
+        | Fun (fs, b) => valueExp (case fs of [f] => SOME f | _ => NONE, tvs, b)
+        | Mark (_, a) => valueExp (prior, tvs, a)
+        | Return r => if sanctioned (prior, tvs, r) then NONE else SOME (what r)
+        | Join _ => SOME "a join point"
+        | JoinRec _ => SOME "a join point"
+        | Jump _ => SOME "a jump"
+        | If _ => SOME "a test"
+        | Handle _ => SOME "a handler"
+        | Raise _ => SOME "a raise"
+        | Case _ => SOME "a case"
+    in
+      List.app (fn Val (g, (tvs, _), e) =>
+                     (exp (NONE, e);
+                      if null tvs then ()
+                      else Option.app (fn m => refuse ("g" ^ Int.toString g, tvs, m)) (valueExp (NONE, tvs, e)))
+                 | Funs fs => List.app (fn f => exp (NONE, #body f)) fs
+                 | Do (_, e) => exp (NONE, e)) p
+    end
+
   (* A whole program, or a unit's, whose globals of units before it are
      ToMid's to say (importedScheme) *)
   fun check (p : program) : unit =
     checkWith {global = fn g => if !Pass.whole then NONE else !importedScheme g, nary = fn _ => NONE, sets = false,
                setter = fn _ => false} p
+
+  (* What a front end hands over, after the stage that makes Mid and after
+     the expansion (MidPipeline): checked, and held to the value
+     restriction (restricted), which a pass after them need not keep *)
+  fun checkHandedOver (p : program) : unit = (check p; restricted p)
 
   (* A part of a program checked in what is around it (Simplify's
      definitions, each as it is made: the linting roadmap, E9): the schemes

@@ -374,29 +374,10 @@ struct
          arguments than its parameters; one of another unit is as that unit
          made it, a fact of its interface (M21), and one it did not box is
          never given fewer here *)
-      (* a newtype whose field has a forall (RankNTypes, M26): a box, its
-         field a slot of a forall as a constructor's is, since erased it
-         would put the forall where a type's parameter stands, and Mid is
-         predicative *)
-      fun forallNewtype t =
-        let
-          fun has ty =
-            case ty of
-              TForall _ => true
-            | TApp (a, b) => has a orelse has b
-            | TFun (a, b) => has a orelse has b
-            | TEval a => has a
-            | TUTuple ts => List.exists has ts
-            | _ => false
-        in
-          case List.find (fn (m, _) => m = t) newtypeFields of
-            SOME (_, f) => has f
-          | NONE => false
-        end
       fun boxedNewtype t =
         case List.find (fn (n, _) => n = t) newtypes of
           SOME (_, l) => l <> Bare
-        | NONE => recursiveNewtype t orelse member (t, partialNewtypes) orelse forallNewtype t
+        | NONE => recursiveNewtype t orelse member (t, partialNewtypes)
       val () =
         List.app (fn (t, Bare) => if member (t, partialNewtypes)
                                    then raise Unsupported ("the newtype " ^ t ^ " of another unit, which that unit does not box, "
@@ -511,6 +492,11 @@ struct
 
       (* ---- Types ---- *)
 
+      (* SOME the number of the next variable of a forall, where the type
+         being written names those in the order they are met: a text the
+         same for two types that differ in those names alone (sameTy) *)
+      val canonical : int option ref = ref NONE
+
       (* the Mid type of a value of t *)
       fun valTy (env : env) (t : ty) : string =
         case stripEval t of
@@ -565,11 +551,16 @@ struct
 
       (* the variables a forall binds, named for Mid after their names in Core
          so that a type's text is one text, the environment that binds them,
-         and the type under them *)
+         and the type under them; while canonical is SOME n, named in the
+         order they are met instead, from n (sameTy) *)
       and forallOf (env : env, t : ty) : string * env * ty =
         let
+          fun name a =
+            case !canonical of
+              SOME n => (canonical := SOME (n + 1); "'q#" ^ Int.toString n)
+            | NONE => "'q" ^ String.translate (fn ch => if Char.isAlphaNum ch orelse ch = #"_" then String.str ch else "_") a
           fun go (TForall (a, _, b), env, ms) =
-                let val m = "'q" ^ String.translate (fn ch => if Char.isAlphaNum ch orelse ch = #"_" then String.str ch else "_") a
+                let val m = name a
                 in go (b, {vals = #vals env, tyvars = CoreMap.insert (#tyvars env, a, m)}, m :: ms) end
             | go (b, env, ms) = (String.concatWith " " (List.rev ms), env, b)
         in go (stripEval t, env, []) end
@@ -583,15 +574,21 @@ struct
         | TForall _ => let val (ms, env', body) = forallOf (env, t) in "(forall [" ^ ms ^ "] " ^ slotTy env' body ^ ")" end
         | _ => if isUnlifted t then valTy env t else suspTy (valTy env t)
 
-      (* the type of a suspension of a value of Mid type V: none where V has
-         a forall in it, a function of a polytype's argument (RankNTypes of
-         rank 3 or more), lazy, since Mid is predicative and susp is given no
-         such type (M26) *)
-      and suspTy V =
-        if String.isSubstring "(forall [" V
-        then unlowered ("a suspension of " ^ V ^ ", a function of a polymorphic argument (rank 3 or more), where Mid, "
-                        ^ "predicative, suspends no type with a forall in it")
-        else "(" ^ V ^ " susp)"
+      (* the type of a suspension of a value of Mid type V, which may have a
+         forall in it: a function of a polytype's argument held lazily, a
+         rank-2 method in its dictionary among them (Mid is impredicative,
+         D1 of the mid-proposals roadmap) *)
+      and suspTy V = "(" ^ V ^ " susp)"
+
+      (* whether a and b are of the same Mid type, written by write: the
+         same text, or texts that differ in the names of their foralls'
+         variables alone, which Mid takes as the same type (Ty.equal) *)
+      fun sameTy (write : env -> ty -> string) (env : env, a : ty, b : ty) : bool =
+        write env a = write env b
+        orelse let
+                 fun canon t = (canonical := SOME 0; write env t before canonical := NONE)
+                               handle e => (canonical := NONE; raise e)
+               in canon a = canon b end
 
       (* the type a let gives what a slot of t holds: a forall's a scheme,
          the variables it binds the let's own *)
@@ -722,12 +719,12 @@ struct
                       val fs = instFields (params, args, fields)
                     in typeOf (ListPair.foldl (fn (x, f, env) => bindVal (env, x, {rep = Erased, ty = f, arity = 0})) env' (xs, fs)) rhs end
                 | altTy (AltConEx (c, ts, xs, rhs)) =
-                    (* M25: the hidden types bound, Mid's unit *)
+                    (* M25: the hidden types bound, Mid's any (the erased type) *)
                     let
                       val {params, fields, ...} = conInfo c
                       val args = #2 (spine st)
                       val fs = instFields (params @ existentials (params, fields), args @ List.map TVar ts, fields)
-                      val envT = List.foldl (fn (a, env) => bindTyvar (env, a, "unit")) env' ts
+                      val envT = List.foldl (fn (a, env) => bindTyvar (env, a, "any")) env' ts
                     in typeOf (ListPair.foldl (fn (x, f, env) => bindVal (env, x, {rep = Erased, ty = f, arity = 0})) envT (xs, fs)) rhs end
                 | altTy (AltUTuple (xs, rhs)) =
                     (case st of
@@ -839,7 +836,7 @@ struct
       fun deliver (env : env, c : cont, a : string, from : ty) : text =
         let val to = #want c
         in
-          if valTy env from = valTy env to then #k c a
+          if sameTy valTy (env, from, to) then #k c a
           else
             case (stripEval from, stripEval to) of
               (TUTuple fs, TUTuple ts) =>
@@ -847,7 +844,7 @@ struct
                   val pairs = List.filter (fn (f, _) => not (isWorld f)) (ListPair.zip (fs, ts))
                   fun comp (i, (f, t), k) =
                     let
-                      fun conv x = if slotTy env f = slotTy env t then k x
+                      fun conv x = if sameTy slotTy (env, f, t) then k x
                                    else letv (slotTy env t, valueToSusp (valTy env t, x), k)
                     in
                       if length pairs = 1 then conv a
@@ -872,6 +869,42 @@ struct
                         Str ") ", #k c w, Str ")"]
                 end
             | _ => raise Fail ("CoreToMid: a value of " ^ valTy env from ^ " where " ^ valTy env to ^ " is wanted")
+        end
+
+      (* the polymorphic x, of a forall's type, used whole where the
+         continuation wants a forall of as many variables: an erased
+         newtype's constructor given its field, or its selector (Mid is
+         impredicative, D1 of the mid-proposals roadmap). Its value where x
+         is one; where x is lazy, a suspension at every type, as
+         polyResult's: the code of a local function of unit that abstracts
+         the forall's variables and forces x at them, called under a Let at
+         a scheme of variables of its own, whose variable is the value.
+         NONE where x is held otherwise. *)
+      fun polyValue (env : env, x : string, c : cont) : text option =
+        let
+          val {rep, ty, ...} = lookup (env, x)
+          fun peel (TForall (a, _, w), env, tvs) = let val m = freshTyvar () in peel (stripEval w, bindTyvar (env, a, m), m :: tvs) end
+            | peel (w, env, tvs) = (env, w, List.rev tvs)
+          fun scheme tvs = "[" ^ String.concatWith " " tvs ^ "]"
+        in
+          case rep of
+            Value v => SOME (deliver (env, c, v, ty))
+          | Lazy s =>
+              let
+                val (envC, wantC, tvsC) = peel (stripEval ty, env, [])
+                val (envL, wantL, tvsL) = peel (stripEval ty, env, [])
+                val V = valTy envC wantC
+                val code = freshVar ()
+                val v = freshVar ()
+              in
+                SOME (Join [Str ("(fun (fn " ^ code ^ " " ^ scheme tvsC ^ " ((" ^ freshVar () ^ " : unit)) : " ^ V ^ " "
+                                 ^ quote x ^ " "),
+                            letv (V, forceSusp (V, s ^ typeArgs (s, tvsC)), fn a => Str ("(return " ^ a ^ ")")),
+                            Str (") (let (" ^ v ^ " : " ^ scheme tvsL ^ " " ^ valTy envL wantL ^ ") (app " ^ code
+                                 ^ typeArgs (code, tvsL) ^ " ()) "),
+                            deliver (env, c, v, ty), Str "))"])
+              end
+          | _ => NONE
         end
 
       (* f, given a continuation it may copy into each branch *)
@@ -1052,7 +1085,17 @@ struct
 
       fun exp (env : env, e : exp, c : cont) : text =
         case e of
-          Atom a => atomValue (env, a, fn (v, t) => deliver (env, c, v, t))
+          Atom (a as Var x) =>
+            let
+              fun foralls (TForall (_, _, b)) = 1 + foralls (stripEval b) | foralls _ = 0
+              val arity = #arity (lookup (env, x))
+              val whole = if arity > 0 andalso arity = foralls (stripEval (#want c)) then polyValue (env, x, c) else NONE
+            in
+              case whole of
+                SOME t => t
+              | NONE => atomValue (env, a, fn (v, t) => deliver (env, c, v, t))
+            end
+        | Atom a => atomValue (env, a, fn (v, t) => deliver (env, c, v, t))
         | App (f, args) => app (env, f, args, c)
         | Lam (bs, body) =>
             let val (def, name) = fundef (env, NONE, "fn", bs, body, #want c)
@@ -1259,8 +1302,14 @@ struct
                      val code =
                        case rest of
                          [] => exp (env'', body, returning r)
-                       | _ => let val (def, inner) = fundef (env'', NONE, label, rest, body, r)
-                              in Join [Str "(fun ", def, Str (" (return " ^ inner ^ "))")] end
+                       | _ =>
+                           if List.all (fn TyBinder _ => true | _ => false) rest
+                              andalso not (case body of Lam (bs', _) => List.exists (fn ValBinder _ => true | _ => false) bs'
+                                                      | _ => false)
+                           then polyResult (env'', label, rest, body, r)
+                           else
+                             let val (def, inner) = fundef (env'', NONE, label, rest, body, r)
+                             in Join [Str "(fun ", def, Str (" (return " ^ inner ^ "))")] end
                    in
                      (Join [Str ("(fn " ^ name ^ tyvars ^ " ((" ^ p ^ " : " ^ slotTy env'' t ^ ")) : " ^ valTy env'' r ^ " "
                                  ^ quote label ^ " "),
@@ -1270,6 +1319,35 @@ struct
                | _ => raise Fail "CoreToMid: a value binder where no function is wanted")
           | TyBinder _ :: _ => unlowered "a lambda that binds a type after a value"
           | [] => unlowered "a function whose result is a polymorphic value that is no function"
+        end
+
+      (* a function's result that is a polymorphic value and no function
+         (RankNTypes; D2 of the mid-proposals roadmap): the type binders tbs
+         and body of `\x -> /\a -> e`, e no function, made the code of a
+         local function of unit that abstracts the forall's variables,
+         called under a Let at a scheme of variables of its own, whose
+         variable is returned at no types, as a polymorphic value is.
+         Simplify never puts such a call in place (`place`), which would
+         lose the scheme *)
+      and polyResult (env : env, label : string, tbs : binder list, body : exp, want : ty) : text =
+        let
+          fun peel (TyBinder (a, _) :: rest, env, want, tvs) =
+                (case stripEval want of
+                   TForall (b, _, w) =>
+                     let val m = freshTyvar () in peel (rest, bindTyvar (env, a, m), substTy ([(b, TVar a)], w), m :: tvs) end
+                 | _ => raise Fail "CoreToMid: a type binder where no forall is wanted")
+            | peel (_, env, want, tvs) = (env, want, List.rev tvs)
+          fun scheme tvs = "[" ^ String.concatWith " " tvs ^ "]"
+          val (envC, wantC, tvsC) = peel (tbs, env, want, [])
+          val (envL, wantL, tvsL) = peel (tbs, env, want, [])
+          val code = freshVar ()
+          val v = freshVar ()
+        in
+          Join [Str ("(fun (fn " ^ code ^ " " ^ scheme tvsC ^ " ((" ^ freshVar () ^ " : unit)) : " ^ valTy envC wantC ^ " "
+                     ^ quote label ^ " "),
+                exp (envC, body, returning wantC),
+                Str (") (let (" ^ v ^ " : " ^ scheme tvsL ^ " " ^ valTy envL wantL ^ ") (app " ^ code ^ typeArgs (code, tvsL)
+                     ^ " ()) (return " ^ v ^ ")))")]
         end
 
       (* let x : t = rhs, then k in the environment with x *)
@@ -1444,14 +1522,17 @@ struct
           else
             let
               val () = List.app (fn (x, t, _) => case t of TForall _ => unlowered ("the polymorphic " ^ x ^ " of a letrec") | _ => ()) vals
-              (* a cell for each value, holding a placeholder until it is set *)
+              (* a cell for each value, holding a placeholder until it is
+                 set: a value of the erased type (any), cast to the cell's
+                 (D12 of the mid-proposals roadmap) *)
               fun cells ([], env, acc) = finish (env, List.rev acc)
                 | cells ((x, t, rhs) :: rest, env, acc) =
                     let val S = slotTy env t
                     in
-                      letv (S, "(prim unsafe_cast () : unit -> " ^ S ^ ")", fn p =>
-                        letv ("(" ^ S ^ " ref)", "(prim ref_new " ^ p ^ " : " ^ S ^ " -> (" ^ S ^ " ref))", fn c =>
-                          cells (rest, bindVal (env, x, {rep = Cell c, ty = t, arity = 0}), (x, t, rhs, c) :: acc)))
+                      letv ("any", "(prim unsafe_cast () : unit -> any)", fn a =>
+                        letv (S, "(prim unsafe_cast " ^ a ^ " : any -> " ^ S ^ ")", fn p =>
+                          letv ("(" ^ S ^ " ref)", "(prim ref_new " ^ p ^ " : " ^ S ^ " -> (" ^ S ^ " ref))", fn c =>
+                            cells (rest, bindVal (env, x, {rep = Cell c, ty = t, arity = 0}), (x, t, rhs, c) :: acc))))
                     end
               and finish (cellEnv, made) =
                 let
@@ -1560,9 +1641,9 @@ struct
                          fun conBranch (env, k, ts, xs, rhs, c) =
                            let
                              val {tag, fields, ...} = conInfo k
-                             (* M25: an existential constructor's hidden types are Mid's unit here *)
+                             (* M25: an existential constructor's hidden types are Mid's any here *)
                              val exs = existentials (params, fields)
-                             val env = List.foldl (fn (a, env) => bindTyvar (env, a, "unit")) env ts
+                             val env = List.foldl (fn (a, env) => bindTyvar (env, a, "any")) env ts
                              val fs = instFields (params @ exs, args @ List.map TVar ts, fields)
                              val n = length fs
                              fun withArg body =
@@ -1647,7 +1728,8 @@ struct
         end
 
       (* M25: an existential constructor's value: its fields of hidden
-         types cast to Mid's unit, as the datatype declares them *)
+         types cast to Mid's any, the erased type, as the datatype declares
+         them (D12 of the mid-proposals roadmap) *)
       and conEx (env, k, tys, atoms, kk : string * ty -> text) : text =
         let
           val {tycon, tag, params, fields, ...} = conInfo k
@@ -1656,7 +1738,7 @@ struct
           val t = apply (TCon tycon, univ)
           val T = valTy env t
           val fsActual = instFields (params @ exs, tys, fields)
-          val envE = List.foldl (fn ((a, _), env) => bindTyvar (env, a, "unit")) env exs
+          val envE = List.foldl (fn ((a, _), env) => bindTyvar (env, a, "any")) env exs
           val fsErased = instFields (params, univ, fields)
           fun hides f = List.exists (fn (a, _) => List.exists (fn b => b = a) (freeTyVars f)) exs
           fun casts ([], [], [], acc) = (fn k => k (List.rev acc))
@@ -2119,7 +2201,7 @@ struct
           val env = ListPair.foldl (fn ((a, _), m, env) => bindTyvar (env, a, m)) empty (ps, tvs)
           val name = #name (valOf (tyconInfo t))
           fun conText (i, (c, fields)) =
-            let val env = List.foldl (fn ((a, _), env) => bindTyvar (env, a, "unit")) env (existentials (ps, fields))   (* M25 *)
+            let val env = List.foldl (fn ((a, _), env) => bindTyvar (env, a, "any")) env (existentials (ps, fields))   (* M25 *)
             in
             "(" ^ Int.toString i ^ " " ^ quote c
             ^ (case fields of
@@ -2148,7 +2230,8 @@ struct
       (* the functions of the top level, one group *)
       val functions =
         List.mapPartial (fn (x, t, e as Lam (bs, body), g) =>
-                              if isFunction e then (current := (e, NONE); SOME (#1 (fundef (genv, SOME g, x, bs, body, t))))
+                              if isFunction e then (current := (e, NONE); SOME (#1 (fundef (genv, SOME g, x, bs, body, t)))
+                                                                           handle Unsupported m => raise Unsupported ("in val " ^ x ^ ": " ^ m))
                               else NONE
                           | _ => NONE)
                         globals
@@ -2231,7 +2314,8 @@ struct
                     in SOME (Join [Str ("(val " ^ g ^ " : " ^ scheme ^ " (fun "), def, Str (" (return " ^ makeSusp (V, code) ^ ")))\n")]) end
               end
 
-      val cafs = List.mapPartial cafText globals
+      val cafs = List.mapPartial (fn v as (x, _, _, _) => cafText v handle Unsupported m => raise Unsupported ("in val " ^ x ^ ": " ^ m))
+                                 globals
 
       (* main, run under a handler that says what no handler took and ends
          with status 1, as Core's interpreter does *)

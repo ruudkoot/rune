@@ -1,0 +1,10 @@
+(* fail: has a forall that binds *)
+(* Mid is impredicative (D1 of the mid-proposals roadmap), but a forall
+   still binds no variable that a forall around it binds: a parameter of
+   type forall 'b. 'b -> (forall 'b. 'b -> 'b) is refused, though it be
+   the same type as one whose inner forall binds another name. A
+   substitution never makes one (Ty.under renames where a forall it puts
+   under another binds that one's variable; tests/compiler/lint-rules.sml). *)
+(funs
+  (fn g1 ((v1 : (forall ['b] 'b -> (forall ['b] 'b -> 'b)))) : int
+    (return 0)))

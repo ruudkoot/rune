@@ -2450,6 +2450,25 @@ void emit_RET(Jit *j, uint32_t pc, int32_t a) {
     else as_jmp_ret(A, BASER, HEADER_AT(0, 1));
     ms_role(M, MR_BODY);
 }
+/* RETN (mid-proposals M6): the values after the first into the VM's
+   return area, at 1 to n - 1, where the caller's RESULTXs read them, and
+   the first returned as RET returns it. Each word is made first, where a
+   raw home's needs a box, which may collect (and clobbers rax). */
+void emit_RETN(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n) {
+    (void)a;
+    if (n < 2 || n > VM_RETS) { jit_unsupported(j); return; }
+    ms_role(M, MR_RET);
+    for (uint32_t i = 0; i < n; i++) ms_need_word(M, read_i32(L + 4 * i));
+    for (uint32_t i = 1; i < n; i++) ms_store_value(M, VMR, OFF(rets) + (int32_t)(sizeof(Value) * i), read_i32(L + 4 * i));
+    emit_RET(j, pc, read_i32(L));
+}
+/* RESULTX: place b of the return area into register a, as GLOBAL loads a
+   global */
+void emit_RESULTX(Jit *j, uint32_t pc, int32_t a, int32_t b) {
+    (void)pc;
+    if (b < 1 || b >= VM_RETS) { jit_unsupported(j); return; }
+    ms_load_value(M, a, VMR, OFF(rets) + (int32_t)(sizeof(Value) * (uint32_t)b));
+}
 void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n) {
     (void)pc; (void)n;
     AsmLabel done; as_label_init(&done);

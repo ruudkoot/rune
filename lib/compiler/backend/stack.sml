@@ -253,6 +253,7 @@ struct
         | L.Con0 t => op' (Opcodes.CON0, [t])
         | L.Global g => op' (Opcodes.GLOBAL, [C.globalIdx g])
         | L.Slot g => op' (Opcodes.GLOBAL, [C.globalIdx g])
+        | L.Extra _ => bug "a place of the return area, which the stack target has not: results keep their globals here"
         | L.SetGlobal (g, v) => (load v; op' (Opcodes.SETGLOBAL, [C.globalIdx g]))
         | L.Env i => op' (Opcodes.ENV, [i])
         | L.Self => op' (Opcodes.SELF, [])
@@ -410,6 +411,7 @@ struct
           | L.SwitchInt (v, cases, d) => valueSwitch (i, Opcodes.SWITCHINT, v, cases, d)
           | L.SwitchWord (v, cases, d) => valueSwitch (i, Opcodes.SWITCHWORD, v, cases, d)
           | L.Return v => (load v; op' (Opcodes.RET, []))
+          | L.ReturnN _ => bug "several values returned, which the stack target does not: results keep their globals here"
           | L.TailCall (fv, a) => (load fv; load a; op' (Opcodes.TAILCALL, []))
           | L.TailCallN (fv, xs) => (load fv; List.app load xs; op' (Opcodes.TAILCALLN, [1 + List.length xs]))
           | L.TailCallK (fid, vs) => (List.app load vs; op' (Opcodes.TAILCALLK, [fid, List.length vs]))

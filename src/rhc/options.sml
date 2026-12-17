@@ -152,7 +152,9 @@ struct
     \  -O0, -O1, -O2         the level of Mid's optional passes (default: 1); at -O2 the\n\
     \                        Core simplifier too: core-simplify, core-specialise,\n\
     \                        core-eta, core-strict, core-cheap, core-simplify-2 (M23, M24, D51),\n\
-    \                        and a match by Sestoft's trees (--match=sestoft, D34)\n\
+    \                        and a match by Sestoft's trees (--match=sestoft, D34)\n" ^
+    MidOptions.help 24 ^
+    "\
     \  --eta=E               the Core simplifier's eta-expansion (D48): pedantic, the default,\n\
     \                        the Report's, only where the expression is a value already; or\n\
     \                        ghc, GHC's default, through a case and IO, which departs from the\n\
@@ -277,7 +279,12 @@ struct
                (NONE, NONE, NONE, NONE, NONE) =>
                  (case after ("--fuel=", arg) of
                     SOME n => Pass.fuel := SOME (count ("--fuel", 0, n))
-                  | NONE => raise Usage ("unknown option or argument: " ^ arg))
+                  | NONE =>
+                      (* the settings of Mid's optional optimisations (MidOptions) *)
+                      case MidOptions.option arg of
+                        MidOptions.Set => ()
+                      | MidOptions.Refused why => raise Usage why
+                      | MidOptions.Other => raise Usage ("unknown option or argument: " ^ arg))
              | (SOME l, _, _, _, _) =>
                  (case Pass.levelOf l of
                     SOME n => if l = "off" orelse CharVector.all Char.isDigit l andalso n >= 0 andalso n <= 3

@@ -860,6 +860,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     vm->limit_exn[LIMIT_STACK] = get_obj(&s);
     vm->limit_exn[LIMIT_HEAP] = get_obj(&s);
     vm->loop_exn = NULL;   /* (vm.h) made again at the next loop */
+    for (int i = 0; i < VM_RETS; i++) vm->rets[i] = mk_unit();   /* (vm.h) no RESULTX waits across an image */
     for (int i = 0; i < NUM_BUILTIN_EXNS; i++) vm->builtin_packets[i] = NULL;   /* (vm.h) made again once the heap is whole */
 
     uint64_t sp = get_u64(&s);

@@ -56,5 +56,7 @@ void emit_CALLN(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uin
 void emit_TAILCALLN(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uint32_t n);
 void emit_SWITCHINT(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c);
 void emit_SWITCHWORD(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c);
+void emit_RETN(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n);
+void emit_RESULTX(Jit *j, uint32_t pc, int32_t a, int32_t b);
 
 #endif

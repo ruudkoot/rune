@@ -52,7 +52,11 @@ sig
 
   (* `loadDir dir` reads the `units` manifest written by
      `rune --units --emit-units` inside `dir`, loads every listed `.rbu` file in
-     order, and indexes their exported functions.
+     order, and indexes their exported functions. A listed path is taken from
+     the working directory if a file is there, else by its file's name in
+     `dir`, else joined to `dir`: the manifest's paths are the build tree's
+     (`bin/rprolog.support.layer/registers/...`), and the layer is found from
+     any directory.
 
      Raises: `SupportError` if `dir/units` is missing, empty, or any unit fails
      to load. *)

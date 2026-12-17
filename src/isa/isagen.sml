@@ -467,13 +467,14 @@ struct
                                                           (#effects p))) prims
                  val names = List.map #name rs
                  val n = List.length names
-                 val m = List.length PrimIsa.compilerOwn
+                 val own = List.filter (fn p => not (List.exists (fn r => r = p) PrimIsa.compilerOwnRaises)) PrimIsa.compilerOwn
+                 val m = List.length own
                  fun quoted (s, last) = "    \"" ^ s ^ "\"" ^ (if last then "" else ",")
                in
                  List.tabulate (n, fn k => quoted (List.nth (names, k), k = n - 1 andalso m = 0))
                  @ (if m = 0 then []
                     else "    (* the compiler's own (PrimIsa.compilerOwn), which Lower makes others of *)"
-                         :: List.tabulate (m, fn k => quoted (List.nth (PrimIsa.compilerOwn, k), k = m - 1)))
+                         :: List.tabulate (m, fn k => quoted (List.nth (own, k), k = m - 1)))
                end)
             @ ["  ])",
                "  fun removable name = StringMap.member (removables, name)",

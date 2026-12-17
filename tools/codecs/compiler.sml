@@ -241,7 +241,9 @@ struct
              (big-adts M9): its keys signed, as an int's may be below 0
              (F3), a tag's zigzagged too *)
           args ("Mid.Case", [field ("a", Type "atom"), field ("arms", List (Tuple [Leaf "int", Type "exp"])),
-                             field ("d", Option (Type "exp"))])])
+                             field ("d", Option (Type "exp"))]),
+          (* a recursive join point, a loop (mid-proposals M4) *)
+          args ("Mid.JoinRec", [field ("j", Leaf "binder"), field ("ps", params), field ("b", Type "exp"), field ("sc", Type "exp")])])
 
   (* label: the name a person knows the function by (Mid.fundef) *)
   val fundef =

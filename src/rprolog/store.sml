@@ -128,7 +128,8 @@ struct
      ("standalone", if #standalone opts then "1" else "0")]
 
   (* Back-end bytecode configuration including ISA fingerprint, target, -O level,
-     occurs_check mode, and support-layer manifest digest. *)
+     occurs_check mode, support-layer manifest digest, and the settings of
+     Mid's optional optimisations that are not their defaults (MidOptions). *)
   fun codeSettings (opts : RprologOptions.options, supportDigest : string) : (string * string) list =
     unitSettings opts
     @ [("unitfile", Int.toString UnitFile.version),
@@ -139,6 +140,7 @@ struct
        ("intbits", Int.toString (!Target.intBits)),
        ("occurs", RprologOptions.occursCheckString (#occursCheck opts)),
        ("support", supportDigest)]
+    @ MidOptions.settings ()
 
   fun unitConfiguration (opts : RprologOptions.options) : string =
     S.configuration (hash, unitSettings opts)

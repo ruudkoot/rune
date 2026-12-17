@@ -968,7 +968,10 @@ struct
   withtype reach = {var : int, global : bool, path : (int * int) list}
 
   fun slotsOf (Record {vals, descs, strs, ...}) : int = List.length vals + List.length descs + List.length strs
-  fun recordTyOf (n : int) : ty = tupleTy (List.tabulate (Int.max (n, 2), fn _ => unitTy))
+  (* a record of n slots: each slot of the erased type (anyTy), what the
+     slot's value is cast to, then units to make two, which the record's
+     tuple pads with *)
+  fun recordTyOf (n : int) : ty = tupleTy (List.tabulate (Int.max (n, 2), fn i => if i < n then anyTy else unitTy))
   fun recordTy (r : record) : ty = recordTyOf (slotsOf r)
 
   (* the values of an environment that are slots: all but the
@@ -2655,8 +2658,7 @@ struct
             in (Env {vals = vals', tys = tys, strs = strs',origins=origins}, DynRecord (List.rev (!slots), List.map (#2 o #2) subs)) end
           val (e, slots) = restamp inst
           val temp = freshStamp ()
-          val () = Ty.bindVar (temp, tupleTy (List.tabulate (case slots of DynRecord (vs, ss) => Int.max (length vs + length ss, 2),
-                                                              fn _ => unitTy)))
+          val () = Ty.bindVar (temp, case slots of DynRecord (vs, ss) => recordTyOf (length vs + length ss))
           (* a module may be loaded again (Dynamic.reload) where the
              signature has no abstract type: a value the program holds of
              one could be of another representation in the new module *)
