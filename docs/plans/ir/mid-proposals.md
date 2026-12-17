@@ -67,6 +67,9 @@ the owner took every decision as recommended (*Decisions*). haskell2010 merged i
 | M8. rprolog takes what Mid gives | D10 | done: merged `961120b3b9`, 2026-12-16; the runtime's loops as `JoinRec`s not kept: no program gains |
 | M9. The close | D11, D8 | done, 2026-12-16 (*At the close*) |
 
+After the close, 2026-12-17: `scm/unit/eval_layer` fixed, and the settings of the optional optimisations with
+`--loopify=off|auto|on` added (*After the close*).
+
 **Conditions.** Two decisions hold on conditions that their milestones test. D4 lands if rule A alone keeps its tier-2
 times on a quiet machine. D6 lands if the transport costs the bootstrap nothing at tier 2; concurrent-runtime's D42,
 which shares its question, is not decided.
@@ -3471,6 +3474,34 @@ The campaign's tiers ran once, on `060077813f` (`impl/checks/m45.log`) [counted]
   Prolog's mode analysis before any cross-unit return.
 - **To rhc's list:** reading its Mid back from text (38-43% of a compile, E7); `tc146`'s kind error; the library gaps
   that refuse 6 of 29 nofib programs.
+
+### After the close
+
+Asked by the owner on 2026-12-17, and done on this branch after M9:
+
+- **`scm/unit/eval_layer`** (`d1e8261a6e`). The eval layer's 46th unit is the basis's seal of `CharArray`
+  (`lib/basis/seal_chararray.sml`), which the networking roadmap added on 2026-12-14; the eval layer takes it as it
+  takes the basis's other seals that the support layer does not. The bound is 46; both of its tests pass [counted].
+- **The settings of the optional optimisations, and `--loopify`** (`fbaab5b626`). One record, `MidOptions`
+  (`lib/compiler/settings.sml`), holds what a front end may say of the optimisations from Mid down besides the level and
+  `--passes`. Rune, `rhc`, `rscheme` and `rprolog` hand it the arguments they do not know, take its lines for their
+  `--help`, and put its fields that are not their defaults in their store keys. Its first field is rule A's mode,
+  `--loopify=off|auto|on` (`docs/ir.md`, *The optional optimisations' settings*):
+  - `auto`, the default, is rule A as it landed: the 66 programs of M5's tables and MLton's 41 benchmarks compile to the
+    bytes they had at `d1e8261a6e` [counted];
+  - `off` puts no loop: it differs from `auto` on `mandelbrot`, `nucleic` and `simple` alone, by the bytes that M4 and
+    M5 differed by (+74, +37, +55) [counted];
+  - `on` drops every guard of what pays and keeps the one of a static parameter of function type, without which `peek`
+    would allocate 1.28 GB. MLton's 41 benchmarks print and exit as at `off`; a compiler built with `on` compiles
+    `@boot` to the default compiler's bytes [counted]. It takes more loops than M5's rule A as built, which kept
+    every guard but the two for tier 2, and it has neither the recount nor the refresh: a setting to measure by.
+
+  Rule A needs a whole program, so the flag changes Rune's code without `--units`, `rhc`'s link and
+  `rprolog --standalone`; `rscheme`, and `rprolog` with its support layer, compile a unit at a time and take the flag
+  without effect.
+
+  The merge's gate (`impl/checks/o.log`) [counted]: `make check` 12,976 pass, none fail; `check-levels` 444 of 444;
+  `make test-rhc` 314 of 314; `make test-rscheme` 93 of 93; `make test-rprolog` 24 of 24.
 
 ## References
 
