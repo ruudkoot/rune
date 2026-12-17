@@ -76,11 +76,16 @@ struct
     case List.find (fn (_, n, _) => n = name) parts of
       SOME (_, _, from) => Pass.enabled (name, from)
     | NONE => Error.bug ("no part " ^ name)
-  (* what Simplify and Lower are told to do besides *)
+  (* what Simplify and Lower are told to do besides: the parts the levels
+     and --passes enable, and the settings of the optional optimisations
+     (MidOptions, lib/compiler/settings.sml), which this reads for them so
+     that no pass reads a global of a front end's *)
   fun simplifyOptions () : Simplify.options =
-    {inline = partEnabled "inline", specialise = partEnabled "specialise", equality = partEnabled "equality"}
+    {inline = partEnabled "inline", specialise = partEnabled "specialise", equality = partEnabled "equality",
+     loopify = #loopify (!MidOptions.current)}
   (* results' values go through the VM's return area on the register
-     target (Results.areaOn; mid-proposals M6) *)
+     target (Results.areaOn; mid-proposals M6); a setting of MidOptions for
+     Lower would come in here *)
   fun lowerOptions () : {results : bool, area : bool} =
     {results = partEnabled "results" andalso !Pass.whole, area = !CompilerSettings.target = "registers"}
 

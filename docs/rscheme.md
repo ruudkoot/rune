@@ -384,6 +384,7 @@ Scheme standard and SRFI library sources live under `share/rscheme/`:
 | `--lint[=LEVEL]` | check level: `off` or `0`..`3` (bare `--lint` is `2`; honors `RUNE_LINT`) |
 | `--fuel=N` | limit middle-end optimization rewrites to `N` |
 | `-O0`, `-O1`, `-O2` | optimization level (`-O1` default; `-O0` disables `ScmOpt` folding/fusion/specialization and `Mid` optional passes) |
+| `--loopify=MODE` | where Mid's `simplify` puts a self-tail-recursive function called once at its call as a loop: `auto` (default) where it pays, `on` wherever it may be, `off` nowhere; a setting of Mid's optional optimisations shared by every front end ([ir.md](ir.md), *The optional optimisations' settings*), in the code configuration where it is not `auto`. It acts on a whole program only, and rscheme compiles a program a unit at a time, so today it changes no code |
 | `--target=registers\|stack` | target VM bytecode (`registers` default, or `stack` for `runevm-stack` / `runeopt`) |
 
 **Libraries, support layer, store, and identity.**

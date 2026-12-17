@@ -54,7 +54,9 @@ end may run, from `shake` on; Rune's list, `Pipeline.midPasses`, is
 (`tests/compiler/mid-client.sml`, which takes Mid's text to bytecode
 through each kind of edit, and `pipeline-client.sml`, which edits Rune's).
 `Simplify` and `Lower` are told what they do besides by their caller
-(`MidPipeline.simplifyOptions`, `lowerOptions`). The list is a seam, not a
+(`MidPipeline.simplifyOptions`, `lowerOptions`), which reads the settings
+of the optional optimisations for them (*The optional optimisations'
+settings*, below). The list is a seam, not a
 proof that a pass needs nothing else: the passes still read `Pass`'s
 settings and `Target.intBits` (*What a front end gives Mid*, below), and a
 list in another order is a compiler no test has seen.
@@ -65,6 +67,7 @@ list in another order is a compiler no test has seen.
 |---|---|
 | `-O0`, `-O1`, `-O2` | the level; `-O1` when none is given; `-O2` adds `equality` (see *The optimisations of Mid*) |
 | `--passes=P,...` | run these optional passes, whatever the level (none, given none); a name that is not an optional pass's, of the pass list or a stage's part (`Pipeline.optionalNames`), is refused |
+| `--loopify=MODE` | where `simplify` puts a function that calls itself only in tail position, called once, at its call as a loop (rule A): `auto` (the default) where its guards say it pays, `on` wherever its shape allows, `off` nowhere; a setting of the optional optimisations, which every front end takes (*The optional optimisations' settings*, below) |
 | `--dump-before=P`, `--dump-after=P` | print what the pass `P` is given or makes (`all`: every pass); `--dump-lambda` and `--dump-code` are `--dump-after=translate` and `--dump-after=registers` (`stack` with `--target=stack`); a name that is no stage's is refused |
 | `--lint`, `--lint=LEVEL` | check what the passes make, at the level given (*Levels*, below; a bare `--lint` is 2, every pass), and stop with `Error.Bug`, which names the check, at the first breach; `RUNE_LINT=LEVEL` does the same where no flag reaches (the REPL, the compiler library), and every test sets `RUNE_LINT=2` ([testing.md](testing.md), *Running the tests*). A check changes nothing of what the compiler makes, the same bytes at every level, units and their bases too (`make check-levels`), and moves none of its counters of names -- stamps, type names, functions, labels -- which `Pass.checkAt` holds every check to, since one that took fresh names hid a bug it should have caught |
 | `--fuel=N` | make no more than `N` rewrites: a pass that rewrites asks `Pass.spend` before each |
@@ -78,6 +81,40 @@ list in another order is a compiler no test has seen.
 | `--read-mid FILE` | read a Mid program in the text a dump prints, and make and check it as the pass `mid` would; with `-o`, make its code too, as a whole program's: the passes on Mid, `Lower` and the target, as from `Lambda` |
 | `--mid-roundtrip` | check that Mid printed with its positions, read and printed again is the same, after `mid` (the check `mid-roundtrip`); what it reads is numbered by counters of its own, so that a unit's basis is what it is without it |
 | `--functor-budget=N` | the Mid nodes `expand` may copy for a top-level application and those in its copies (1000000 by default; 0 copies none) |
+
+### The optional optimisations' settings
+
+What a front end may say of the optimisations from Mid down, besides the
+level and `--passes`, is one record, `MidOptions`
+(`lib/compiler/settings.sml`), the same for every front end that compiles
+to Mid: Rune, `rhc`, `rscheme` and `rprolog`. Its value,
+`MidOptions.current`, starts at `MidOptions.default`. Each front end's
+parser hands an argument it does not know to `MidOptions.option`, which
+sets the field the flag names, refuses a value it does not know with the
+text the front end prints (`--loopify requires off, auto or on, not
+always`), or says the argument is not its; each front end's `--help` takes
+the flags' lines from `MidOptions.help`, set out from its own column; and
+every store key holds `MidOptions.settings ()` (Rune's
+`UnitCache.settings`, `RhcStoreConfig.settings`, and `rscheme`'s and
+`rprolog`'s `codeSettings`): the fields that are not their defaults, so a
+store filled at the defaults is the store it was. The passes read none of
+it: `MidPipeline` gives each what it needs through its own options
+(`simplifyOptions`; a field for `Lower` would go through `lowerOptions`).
+
+A new optional optimisation's setting goes in this record: a field, its
+default, its parser and its printer, its flag in `option`, its lines in
+`flags`, and its key in `settings`. `flag-all`
+(`tests/runner/cacheflags.sml`) reads the flags out of `settings.sml` and
+wants a row for each.
+
+| Field | Flag | Where it takes effect |
+|---|---|---|
+| `loopify` | `--loopify=off\|auto\|on`, `auto` by default | `simplify`'s rule A (`inline`, *The optimisations of Mid*), where `inline` runs (from `-O1`) on a whole program. `off`: no loop is put at its call. `auto`: where all seven guards let it, rule A as it landed (mid-proposals M5). `on`: wherever its shape allows -- a function of the top level, called once from outside itself, each of whose uses of itself is a saturated call in tail position at no handler's depth -- keeping one guard, a static parameter of function type (`static-left`), which is no measure of what pays but leaves the loop to `specialise`: without it MLton's `peek` would allocate 1.28 GB, not 1,128 bytes. `on` drops `refs-left`, `small-left`, `top-left`, `sum-left`, `real-left` and `homes-left`; it is a setting to measure by. `--pass-stats=loopify` counts at `auto` and `on` as before (at `on` only `static-left` of the guards), and prints nothing at `off` |
+
+A setting that acts on a whole program acts where a front end compiles
+one: Rune without `--units`, `rhc`'s link, and `rprolog --standalone`;
+`rscheme` compiles a program a unit at a time, so `--loopify` changes
+none of its code today, though its key holds it.
 
 ### Levels
 
@@ -1423,7 +1460,9 @@ does.
   `simple`, each to fewer instructions, and none of the compiler's own
   loops passes them, so the compiler is made as it was before M5.
   `--pass-stats=loopify` says what was put where and what was left, by
-  why.
+  why. These are rule A's guards at `--loopify=auto`, the default; `on`
+  keeps only that of a static parameter of function type, and `off` puts
+  no loop anywhere (*The optional optimisations' settings*, above).
 * **`specialise`** (in `simplify`, M10): a function of the top level of no
   more than 64 nodes that calls itself, each time passing some parameters
   of function type on unchanged, is copied for a call that gives those

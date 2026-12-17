@@ -839,7 +839,9 @@ struct
      to it, its returns, where the call is no tail call, given to what
      follows the call (retarget). It goes through the table of the
      functions called once, marked in loopFuns, on a whole program with
-     the inline part (program, below). *)
+     the inline part (program, below), where --loopify (MidOptions) is
+     not off: at auto where the guards in program let it, at on wherever
+     this shape is but for a static parameter of function type. *)
   val loopFuns : unit IntTable.table ref = ref (IntTable.table 16)
   val () = CompilerState.refRoot ("Simplify.loopFuns", loopFuns, IntTable.copy)
   (* the function of the top level being simplified: a loop is not put
@@ -2332,15 +2334,21 @@ struct
     case label of SOME n => String.isPrefix "functor " n | NONE => false
 
   (* What simplify does besides shrinking, which its caller says
-     (MidPipeline.simplifyOptions): each is woven into its rounds. *)
-  type options = {inline : bool, specialise : bool, equality : bool}
+     (MidPipeline.simplifyOptions): each is woven into its rounds. loopify
+     is rule A's mode (MidOptions, docs/ir.md): Off takes no loop, Auto
+     those its guards let by, On every one its shape allows. *)
+  type options = {inline : bool, specialise : bool, equality : bool, loopify : MidOptions.loopify}
 
-  fun program ({inline, specialise, equality} : options) (p : program) : program =
+  fun program ({inline, specialise, equality, loopify} : options) (p : program) : program =
     let
       val () = inlining := inline
       (* loops (rule A, above), where the whole program is here (mid-proposals
-         M5) *)
-      val loopifying = inline andalso !Pass.whole
+         M5), unless --loopify=off *)
+      val loopifying = inline andalso !Pass.whole andalso loopify <> MidOptions.Off
+      (* the guards of what pays, below: all of them at auto; at on only
+         static-left, which is no measure of what pays but keeps
+         specialisation's copy (MLton's peek, 1.28 GB without it) *)
+      val guarded = loopify = MidOptions.Auto
       val () = (loopFuns := IntTable.table 64; loopCounts := StringMap.empty; currentFun := ~1)
       val uses = globalUses p
       fun calledOnce g = IntTable.find (uses, g) = SOME (1, 1)
@@ -2385,16 +2393,18 @@ struct
           case selfTailCalls f of
             SOME s =>
               if s > 0 andalso IntTable.find (uses, #name f) = SOME (s + 1, s + 1) then
-                if List.exists (fn (_, t) => isRefTy t) (#params f) then left "refs-left"
+                if guarded andalso List.exists (fn (_, t) => isRefTy t) (#params f) then left "refs-left"
                 else if specialise andalso not (null (staticParams f)) then left "static-left"
-                else if (case IntTable.find (owner, #name f) of
+                else if guarded andalso
+                        (case IntTable.find (owner, #name f) of
                            SOME h => h >= 0 andalso isSome (IntTable.find (!inlinable, h))
                          | NONE => false)
                 then left "small-left"
-                else if IntTable.find (owner, #name f) = SOME ~1 then left "top-left"
-                else if isSumTy (#result f) andalso not (isSome (IntTable.find (tail, #name f))) then left "sum-left"
-                else if not (List.exists (fn (_, t) => isRealTy t) (#params f)) then left "real-left"
-                else if general > homes then left "homes-left"
+                else if guarded andalso IntTable.find (owner, #name f) = SOME ~1 then left "top-left"
+                else if guarded andalso isSumTy (#result f) andalso not (isSome (IntTable.find (tail, #name f)))
+                then left "sum-left"
+                else if guarded andalso not (List.exists (fn (_, t) => isRealTy t) (#params f)) then left "real-left"
+                else if guarded andalso general > homes then left "homes-left"
                 else (IntTable.insert (!once, #name f, SOME f); IntTable.insert (!loopFuns, #name f, ()); true)
               else false
           | NONE => false

@@ -524,7 +524,9 @@ than compiling it again where nothing it depends on changed (`UnitCache`,
   (`-O`, `--passes`, `--int-bits`, `--fuel`, `--flex-records`,
   `--overloading`, `--free-tyvars`, and the limits `--functor-budget`,
   `--type-work` and `--match-work`, which change what a compile gives;
-  S84). A compiler built from other
+  S84; and the settings of Mid's optional optimisations that are not their
+  defaults, `--loopify`: [ir.md](ir.md), *The optional optimisations'
+  settings*). A compiler built from other
   sources, or another level, finds none of another's entries, and two
   configurations live side by side;
 * in that, a directory per *key*, the hash of the unit's name, its source
