@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HTML`](../sig/HTML.md) |
 | Status | required |
-| Members | 58 |
+| Members | 59 |
 | Tests | not listed |
 | Source | [lib/html/html.sml](../../../../lib/html/html.sml) |
 
@@ -28,18 +28,19 @@ What each means is on [`HTML`](../sig/HTML.md); the types are this structure's o
 | --- | --- | --- |
 | datatype | [`attr_ns`](../sig/HTML.md#type-attr_ns) | `NoNs` &#124; `XmlNs` &#124; `XmlnsNs` &#124; `XlinkNs` |
 | type | [`attribute`](../sig/HTML.md#type-attribute) | `{localName : string, ns : attr_ns, prefix : string option, value : string}` |
-| datatype | [`doc_node`](../sig/HTML.md#type-doc_node) | `DocDoctype` &#124; `DocComment` &#124; `DocElement` |
+| datatype | [`doc_node`](../sig/HTML.md#type-doc_node) | `DocDoctype` &#124; `DocComment` &#124; `DocProcessingInstruction` &#124; `DocElement` |
 | type | [`doctype`](../sig/HTML.md#type-doctype) | `{name : string option, publicId : string option, systemId : string option}` |
 | type | [`document`](../sig/HTML.md#type-document) | `{baseUri : string option, encoding : WhatwgEncoding.encoding, nodes : doc_node list, quirks : quirks_mode}` |
 | type | [`element`](../sig/HTML.md#type-element) | `{attributes : attribute list, children : node list, ns : namespace, tag : string, templateContent : node list option}` |
 | type | [`element_data`](../sig/HTML.md#type-element_data) | `{attributes : attribute list, children : 'a list, ns : namespace, tag : string, templateContent : 'a list option}` |
 | type | [`fragment_result`](../sig/HTML.md#type-fragment_result) | `{errors : {category : HtmlPos.error_category, code : string, message : string, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}} list, nodes : node list}` |
 | datatype | [`namespace`](../sig/HTML.md#type-namespace) | `HtmlNs` &#124; `SvgNs` &#124; `MathMlNs` |
-| datatype | [`node`](../sig/HTML.md#type-node) | `Element` &#124; `Text` &#124; `Comment` |
+| datatype | [`node`](../sig/HTML.md#type-node) | `Element` &#124; `Text` &#124; `Comment` &#124; `ProcessingInstruction` |
 | type | [`parse_result`](../sig/HTML.md#type-parse_result) | `{document : document, errors : {category : HtmlPos.error_category, code : string, message : string, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}} list}` |
 | type | [`pretty_config`](../sig/HTML.md#type-pretty_config) | `{escapeNbsp : bool, indent : int, minimizeBooleanAttrs : bool, trimIgnorableWhitespace : bool}` |
+| type | [`processing_instruction`](../sig/HTML.md#type-processing_instruction) | `{data : string, target : string}` |
 | datatype | [`quirks_mode`](../sig/HTML.md#type-quirks_mode) | `NoQuirks` &#124; `LimitedQuirks` &#124; `Quirks` |
-| datatype | [`role`](../sig/HTML.md#type-role) | `TagRole` &#124; `AttrNameRole` &#124; `AttrValueRole` &#124; `CommentRole` &#124; `DoctypeRole` &#124; `RawTextRole` |
+| datatype | [`role`](../sig/HTML.md#type-role) | `TagRole` &#124; `AttrNameRole` &#124; `AttrValueRole` &#124; `CommentRole` &#124; `ProcessingInstructionRole` &#124; `DoctypeRole` &#124; `RawTextRole` |
 | type | [`write_config`](../sig/HTML.md#type-write_config) | `{escapeNbsp : bool, escapeNonAscii : bool, minimizeBooleanAttrs : bool, preservePreNewline : bool, scripting : bool}` |
 | val | [`bodyElement`](../sig/HTML.md#val-bodyelement) | `document -> element option` |
 | val | [`classes`](../sig/HTML.md#val-classes) | `element -> string list` |

@@ -23,6 +23,7 @@ struct
       }
     | AE_Text of string ref
     | AE_Comment of string
+    | AE_ProcessingInstruction of processing_instruction
     | AE_Doctype of doctype
 
   datatype insertion_mode =
@@ -337,6 +338,25 @@ struct
   fun insertCommentToDoc (tb : tree_builder, s : string) =
     let
       val cid = allocNode (tb, AE_Comment s)
+    in
+      appendChild (tb, #docId tb, cid)
+    end
+
+  (* "Insert a processing instruction" (WHATWG 13.2.6.1) at the adjusted
+     insertion location, as a comment is. *)
+  fun insertPi (tb : tree_builder, pi : processing_instruction) =
+    let
+      val cid = allocNode (tb, AE_ProcessingInstruction pi)
+    in
+      if !(#fosterParenting tb) then
+        fosterInsertNode (tb, cid)
+      else
+        appendChild (tb, currentElement tb, cid)
+    end
+
+  fun insertPiToDoc (tb : tree_builder, pi : processing_instruction) =
+    let
+      val cid = allocNode (tb, AE_ProcessingInstruction pi)
     in
       appendChild (tb, #docId tb, cid)
     end
@@ -1533,6 +1553,7 @@ struct
           let val s' = replaceNulls (tb, s)
           in insertText (tb, s'); if isAllWhitespace s' then () else #framesetOk tb := false end
       | Tok.Comment s => insertComment (tb, s)
+      | Tok.ProcessingInstruction pi => insertPi (tb, pi)
       | Tok.Doctype _ => addError (tb, "unexpected-doctype", "DOCTYPE in foreign content")
       | Tok.StartTag {name, attributes, selfClosing} =>
           if isForeignBreakout (name, attributes) then
@@ -1589,6 +1610,7 @@ struct
                processToken (tb, Tok.Characters rest))
           end
       | Tok.Comment s => insertCommentToDoc (tb, s)
+      | Tok.ProcessingInstruction pi => insertPiToDoc (tb, pi)
       | Tok.Doctype {name, publicId, systemId, forceQuirks} =>
           let
             val did = allocNode (tb, AE_Doctype {name = name, publicId = publicId, systemId = systemId})
@@ -1613,6 +1635,7 @@ struct
       case tok of
           Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
         | Tok.Comment s => insertCommentToDoc (tb, s)
+        | Tok.ProcessingInstruction pi => insertPiToDoc (tb, pi)
         | Tok.Characters s =>
             let val (_, rest) = splitWs s
             in if rest = "" then () else anythingElse (Tok.Characters rest) end
@@ -1635,6 +1658,7 @@ struct
             let val (_, rest) = splitWs s
             in if rest = "" then () else anythingElse (Tok.Characters rest) end
         | Tok.Comment s => insertComment (tb, s)
+        | Tok.ProcessingInstruction pi => insertPi (tb, pi)
         | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
         | Tok.StartTag {name = "html", ...} => inBody (tb, tok)
         | Tok.StartTag {name = "head", attributes, ...} =>
@@ -1656,6 +1680,7 @@ struct
             let val (ws, rest) = splitWs s
             in insertText (tb, ws); if rest = "" then () else anythingElse (Tok.Characters rest) end
         | Tok.Comment s => insertComment (tb, s)
+        | Tok.ProcessingInstruction pi => insertPi (tb, pi)
         | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
         | Tok.StartTag {name, attributes, ...} =>
             (case name of
@@ -1705,6 +1730,7 @@ struct
             let val (ws, rest) = splitWs s
             in inHead (tb, Tok.Characters ws); if rest = "" then () else anythingElse (Tok.Characters rest) end
         | Tok.Comment _ => inHead (tb, tok)
+        | Tok.ProcessingInstruction _ => inHead (tb, tok)
         | Tok.StartTag {name, ...} =>
             if List.exists (fn s => s = name) ["basefont", "bgsound", "link", "meta", "noframes", "style"] then inHead (tb, tok)
             else if name = "head" orelse name = "noscript" then addError (tb, "unexpected-start-tag", "unexpected <" ^ name ^ ">")
@@ -1724,6 +1750,7 @@ struct
             let val (ws, rest) = splitWs s
             in insertText (tb, ws); if rest = "" then () else anythingElse (Tok.Characters rest) end
         | Tok.Comment s => insertComment (tb, s)
+        | Tok.ProcessingInstruction pi => insertPi (tb, pi)
         | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
         | Tok.StartTag {name, attributes, ...} =>
             if name = "html" then inBody (tb, tok)
@@ -1761,6 +1788,7 @@ struct
                if isAllWhitespace s then () else #framesetOk tb := false)
           end
       | Tok.Comment s => insertComment (tb, s)
+      | Tok.ProcessingInstruction pi => insertPi (tb, pi)
       | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
       | Tok.Eof =>
           if not (List.null (!(#templateModes tb))) then inTemplate (tb, tok) else ()
@@ -2029,6 +2057,7 @@ struct
                processToken (tb, tok))
             else anythingElse ()
         | Tok.Comment s => insertComment (tb, s)
+        | Tok.ProcessingInstruction pi => insertPi (tb, pi)
         | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
         | Tok.StartTag {name, attributes, ...} =>
             (case name of
@@ -2143,6 +2172,7 @@ struct
             let val (ws, rest) = splitWs s
             in insertText (tb, ws); if rest = "" then () else anythingElse (Tok.Characters rest) end
         | Tok.Comment s => insertComment (tb, s)
+        | Tok.ProcessingInstruction pi => insertPi (tb, pi)
         | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
         | Tok.StartTag {name = "html", ...} => inBody (tb, tok)
         | Tok.StartTag {name = "col", attributes, ...} =>
@@ -2275,6 +2305,7 @@ struct
       case tok of
           Tok.Characters _ => inBody (tb, tok)
         | Tok.Comment _ => inBody (tb, tok)
+        | Tok.ProcessingInstruction _ => inBody (tb, tok)
         | Tok.Doctype _ => inBody (tb, tok)
         | Tok.StartTag {name, ...} =>
             if List.exists (fn s => s = name)
@@ -2315,6 +2346,13 @@ struct
             in
               appendChild (tb, root, cid)
             end
+        | Tok.ProcessingInstruction pi =>
+            let
+              val cid = allocNode (tb, AE_ProcessingInstruction pi)
+              val root = List.last (!(#openStack tb)) handle List.Empty => #docId tb
+            in
+              appendChild (tb, root, cid)
+            end
         | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
         | Tok.StartTag {name = "html", ...} => inBody (tb, tok)
         | Tok.EndTag {name = "html", ...} =>
@@ -2328,6 +2366,7 @@ struct
     case tok of
         Tok.Characters s => insertText (tb, onlyWs s)
       | Tok.Comment s => insertComment (tb, s)
+      | Tok.ProcessingInstruction pi => insertPi (tb, pi)
       | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
       | Tok.StartTag {name = "html", ...} => inBody (tb, tok)
       | Tok.StartTag {name = "frameset", attributes, ...} => ignore (insertElement (tb, HtmlNs, "frameset", attributes))
@@ -2347,6 +2386,7 @@ struct
     case tok of
         Tok.Characters s => insertText (tb, onlyWs s)
       | Tok.Comment s => insertComment (tb, s)
+      | Tok.ProcessingInstruction pi => insertPi (tb, pi)
       | Tok.Doctype _ => addError (tb, "unexpected-doctype", "unexpected DOCTYPE")
       | Tok.StartTag {name = "html", ...} => inBody (tb, tok)
       | Tok.EndTag {name = "html", ...} => #mode tb := AfterAfterFrameset
@@ -2357,6 +2397,7 @@ struct
   and afterAfterBody (tb : tree_builder, tok : Tok.token) : unit =
     case tok of
         Tok.Comment s => insertCommentToDoc (tb, s)
+      | Tok.ProcessingInstruction pi => insertPiToDoc (tb, pi)
       | Tok.Doctype _ => inBody (tb, tok)
       | Tok.StartTag {name = "html", ...} => inBody (tb, tok)
       | Tok.Eof => ()
@@ -2373,6 +2414,7 @@ struct
   and afterAfterFrameset (tb : tree_builder, tok : Tok.token) : unit =
     case tok of
         Tok.Comment s => insertCommentToDoc (tb, s)
+      | Tok.ProcessingInstruction pi => insertPiToDoc (tb, pi)
       | Tok.Doctype _ => inBody (tb, tok)
       | Tok.StartTag {name = "html", ...} => inBody (tb, tok)
       | Tok.Characters s => let val ws = onlyWs s in if ws = "" then () else inBody (tb, Tok.Characters ws) end
@@ -2426,6 +2468,7 @@ struct
           end
       | AE_Text r => allocNode (tb, AE_Text (ref (!r)))
       | AE_Comment s => allocNode (tb, AE_Comment s)
+      | AE_ProcessingInstruction pi => allocNode (tb, AE_ProcessingInstruction pi)
       | other => allocNode (tb, other)
 
   (* The selectedcontent elements (WHATWG 4.10.17, as of 11 December 2026),
@@ -2529,6 +2572,7 @@ struct
         AE_Doc _ => NONE
       | AE_Doctype _ => NONE
       | AE_Comment s => SOME (Comment s)
+      | AE_ProcessingInstruction pi => SOME (ProcessingInstruction pi)
       | AE_Text strRef => SOME (Text (!strRef))
       | AE_Element {ns, tag, attributes, children, templateContent} =>
           let
@@ -2552,6 +2596,7 @@ struct
     case getNode (tb, id) of
         AE_Doctype dt => SOME (DocDoctype dt)
       | AE_Comment s => SOME (DocComment s)
+      | AE_ProcessingInstruction pi => SOME (DocProcessingInstruction pi)
       | AE_Element {ns, tag, attributes, children, templateContent} =>
           let
             val frozenChildren = coalesceTexts (List.mapPartial (fn cid => freezeNode (tb, cid)) (!children))

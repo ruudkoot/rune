@@ -29,6 +29,7 @@
 - `DocComment` (con): [HTML](../sig/HTML.md#con-doccomment)
 - `DocDoctype` (con): [HTML](../sig/HTML.md#con-docdoctype)
 - `DocElement` (con): [HTML](../sig/HTML.md#con-docelement)
+- `DocProcessingInstruction` (con): [HTML](../sig/HTML.md#con-docprocessinginstruction)
 - `Doctype` (con): [HTML_STREAM](../sig/HTML_STREAM.md#con-doctype)
 - `doctype` (type): [HTML](../sig/HTML.md#type-doctype)
 - `doctypeOf` (val): [HTML](../sig/HTML.md#val-doctypeof)

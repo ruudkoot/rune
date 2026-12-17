@@ -332,6 +332,13 @@ struct
       end)
       (Gen.resize 3 (Gen.list (Gen.elements commentAtoms)))
 
+  (* Processing instructions the parser accepts, so that they round-trip. *)
+  val piTargets = Vector.fromList ["php", "a", "note-1", "x_y", "Target"]
+  val piData = Vector.fromList ["", "data", "a b", "x?y", "echo 1;", "k=\"v\""]
+  val genSafePi : Html.node Gen.gen =
+    Gen.bind (Gen.elements piTargets) (fn t =>
+    Gen.map (fn d => HtmlBuild.processingInstruction t d) (Gen.elements piData))
+
   val standardAttrs = Vector.fromList [
     ("id", false),
     ("class", false),
@@ -368,6 +375,7 @@ struct
       Gen.oneOf [
         Gen.map HtmlBuild.txt genSafeText,
         Gen.map HtmlBuild.comment genSafeComment,
+        genSafePi,
         Gen.return (HtmlBuild.br []),
         Gen.return (HtmlBuild.wbr [])
       ]
@@ -389,6 +397,7 @@ struct
         (1, Gen.bind (Gen.resize 2 (Gen.list (genPhrasing (depth - 1)))) (fn cs =>
              Gen.return (HtmlBuild.a [HtmlBuild.href "http://example.com"] (HtmlBuild.frag cs)))),
         (1, Gen.map HtmlBuild.comment genSafeComment),
+        (1, genSafePi),
         (1, Gen.return (HtmlBuild.br [])),
         (1, Gen.return (HtmlBuild.wbr []))
       ]
@@ -455,7 +464,8 @@ struct
         (1, Gen.return (HtmlBuild.voidEl "input" [HtmlBuild.attr ("type", "text"), HtmlBuild.disabled])),
         (1, Gen.bind (Gen.resize 2 (Gen.list (genPhrasing (depth - 1)))) (fn cs =>
              Gen.return (HtmlBuild.template [] (HtmlBuild.frag cs)))),
-        (1, Gen.map HtmlBuild.comment genSafeComment)
+        (1, Gen.map HtmlBuild.comment genSafeComment),
+        (1, genSafePi)
       ]
 
   val genTitleText : string Gen.gen =
@@ -606,6 +616,7 @@ struct
 
   fun checkSafeNode (Html.Text _) = true
     | checkSafeNode (Html.Comment _) = true
+    | checkSafeNode (Html.ProcessingInstruction _) = false
     | checkSafeNode (Html.Element el) =
         let
           val tagLower = String.map Char.toLower (#tag el)

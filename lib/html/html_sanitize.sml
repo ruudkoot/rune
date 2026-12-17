@@ -486,6 +486,7 @@ struct
             if String.isSubstring "-->" c orelse String.isSubstring "--!>" c then []
             else [Html.Comment c]
           else []
+      | Html.ProcessingInstruction _ => []
       | Html.Element el => sanitizeElement policy el
 
   and sanitizeNodes (policy : policy) (nodes : Html.node list) : Html.node list =
@@ -504,6 +505,7 @@ struct
                 if String.isSubstring "-->" c orelse String.isSubstring "--!>" c then []
                 else [Html.DocComment c]
               else []
+          | Html.DocProcessingInstruction _ => []
           | Html.DocElement el =>
               let
                 val nodes = sanitizeElement policy el
@@ -514,6 +516,7 @@ struct
                                        if String.isSubstring "-->" c orelse String.isSubstring "--!>" c then NONE
                                        else SOME (Html.DocComment c)
                                      else NONE
+                                 | Html.ProcessingInstruction _ => NONE
                                  | Html.Text _ => NONE) nodes
               end
 

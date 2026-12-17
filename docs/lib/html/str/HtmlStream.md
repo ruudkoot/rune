@@ -26,9 +26,9 @@ What each means is on [`HTML_STREAM`](../sig/HTML_STREAM.md); the types are this
 | type | [`push_decoder`](../sig/HTML_STREAM.md#type-push_decoder) | *a type of its own* |
 | type | [`raw_attr`](../sig/HTML_STREAM.md#type-raw_attr) | `{name : string, value : string}` |
 | type | [`reader`](../sig/HTML_STREAM.md#type-reader) | *a type of its own* |
-| datatype | [`token`](../sig/HTML_STREAM.md#type-token) | `Doctype` &#124; `StartTag` &#124; `EndTag` &#124; `Comment` &#124; `Characters` &#124; `Eof` |
+| datatype | [`token`](../sig/HTML_STREAM.md#type-token) | `Doctype` &#124; `StartTag` &#124; `EndTag` &#124; `Comment` &#124; `ProcessingInstruction` &#124; `Characters` &#124; `Eof` |
 | datatype | [`token_mode`](../sig/HTML_STREAM.md#type-token_mode) | `TrackContext` &#124; `RawSpec` |
-| datatype | [`write_event`](../sig/HTML_STREAM.md#type-write_event) | `WriteDoctype` &#124; `WriteStartTag` &#124; `WriteVoidTag` &#124; `WriteEndTag` &#124; `WriteText` &#124; `WriteRawText` &#124; `WriteComment` |
+| datatype | [`write_event`](../sig/HTML_STREAM.md#type-write_event) | `WriteDoctype` &#124; `WriteStartTag` &#124; `WriteVoidTag` &#124; `WriteEndTag` &#124; `WriteText` &#124; `WriteRawText` &#124; `WriteComment` &#124; `WriteProcessingInstruction` |
 | type | [`write_options`](../sig/HTML_STREAM.md#type-write_options) | `{encoding : WhatwgEncoding.encoding, escapeNbsp : bool, escapeNonAscii : bool, minimizeBooleanAttrs : bool, validateBalance : bool}` |
 | type | [`writer`](../sig/HTML_STREAM.md#type-writer) | *a type of its own* |
 | val | [`app`](../sig/HTML_STREAM.md#val-app) | `(token * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} -> unit) -> reader -> unit` |

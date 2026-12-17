@@ -478,6 +478,9 @@ struct
                         | (HtmlStream.Comment data,
                            Json.Array [Json.String "Comment", Json.String expData]) =>
                             data = expData
+                        | (HtmlStream.ProcessingInstruction {target, data},
+                           Json.Array [Json.String "ProcessingInstruction", Json.String expTarget, Json.String expData]) =>
+                            target = expTarget andalso data = expData
                         | (HtmlStream.Characters data,
                            Json.Array [Json.String "Character", Json.String expData]) =>
                             data = expData
@@ -699,6 +702,8 @@ struct
                   else loop (rest, inRaw, HtmlStream.WriteText s :: accRev)
               | Json.Array [Json.String "Comment", Json.String s] =>
                   loop (rest, inRaw, HtmlStream.WriteComment s :: accRev)
+              | Json.Array [Json.String "ProcessingInstruction", Json.String t, Json.String d] =>
+                  loop (rest, inRaw, HtmlStream.WriteProcessingInstruction {target = t, data = d} :: accRev)
               | _ => loop (rest, inRaw, accRev)
     in
       loop (tokens, false, [])
@@ -1331,6 +1336,9 @@ struct
      - <select>: the current standard removed the "in select" and "in select
        in table" insertion modes and parses select content with the "in body"
        rules (customizable select); html5lib 1.1 implements the old modes.
+     - <?target data?>: the standard of 2026 tokenizes a processing
+       instruction (13.2.5.72 to 13.2.5.76) and inserts a node for it;
+       html5lib 1.1 has the bogus comment of earlier standards.
      - <textarea> while formatting elements are open: html5lib 1.1 keeps the
        "in body" mode and reconstructs the formatting elements inside the
        textarea; WHATWG §13.2.6.4.7 switches to the "text" mode. *)
@@ -1345,7 +1353,8 @@ struct
     end
 
   fun otherDelta (input : string) : string option =
-    if String.isSubstring "<select" input then SOME "select (customizable select parsing)"
+    if String.isSubstring "<?" input then SOME "processing instruction"
+    else if String.isSubstring "<select" input then SOME "select (customizable select parsing)"
     else if String.isSubstring "<textarea" input andalso formattingBefore ("<textarea", input) then
       SOME "textarea with open formatting elements"
     else NONE
@@ -1376,7 +1385,8 @@ struct
           else if Word8Vector.length bytes > 1024 andalso String.isSubstring "utf-16" (Byte.bytesToString bytes)
           then SOME "late UTF-16 meta"
           else NONE
-      | CaseTok _ => NONE
+      | CaseTok {input, ...} =>
+          if String.isSubstring "<?" input then SOME "processing instruction" else NONE
 
   fun runDifferentialOracle (oracleCheck : bool, noOracle : bool, fuzzN : int, seedWord : Word.word) : int * int * string list =
     if noOracle then
@@ -1603,6 +1613,9 @@ struct
                                  | (HtmlStream.Comment data,
                                     Json.Array [Json.String "Comment", Json.String expData]) =>
                                      data = expData
+                                 | (HtmlStream.ProcessingInstruction {target, data},
+                                    Json.Array [Json.String "ProcessingInstruction", Json.String expTarget, Json.String expData]) =>
+                                     target = expTarget andalso data = expData
                                  | (HtmlStream.Characters data,
                                     Json.Array [Json.String "Character", Json.String expData]) =>
                                      data = expData

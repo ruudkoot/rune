@@ -171,6 +171,12 @@ struct
                               Json.String "Comment",
                               Json.String s
                             ]
+                        | HtmlStream.ProcessingInstruction {target, data} =>
+                            Json.Array [
+                              Json.String "ProcessingInstruction",
+                              Json.String target,
+                              Json.String data
+                            ]
                         | _ => Json.Null
                   in
                     loop (rest, [], jTok :: accRev')
@@ -357,6 +363,9 @@ struct
        it in the fragment case.
      - <textarea> with open formatting elements: html5lib 1.1 stays "in body"
        and reconstructs them inside the textarea.
+     - <?target data?>: since the standard of 2026 a processing instruction
+       token and node (13.2.5.72 to 13.2.5.76); html5lib 1.1 has the bogus
+       comment of earlier standards.
      - a late <meta> naming UTF-16 (sniff surface, `lateUtf16Meta`): html5lib
        1.1's changeEncoding maps it to UTF-8 and then neither restarts nor
        marks the encoding certain; WHATWG 13.2.3.4 changes to UTF-8. *)
@@ -382,7 +391,8 @@ struct
              "<s ", "<s>", "<small", "<strike", "<strong", "<tt", "<u ", "<u>"]
         end
     in
-      if String.isSubstring "<select" input then SOME "select"
+      if String.isSubstring "<?" input then SOME "processing instruction"
+      else if String.isSubstring "<select" input then SOME "select"
       else if String.isSubstring "<template" input then SOME "template"
       else if String.isSubstring "<textarea" input andalso formattingBefore "<textarea" then SOME "textarea"
       else

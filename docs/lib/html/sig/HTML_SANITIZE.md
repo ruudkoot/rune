@@ -211,6 +211,8 @@ val allowComments : bool -> policy -> policy
 
 `allowComments allow policy` configures whether HTML comments are preserved.
 
+Processing instructions (`<?target data?>`) are never preserved.
+
 **Example** HtmlSanitize.sanitizeHtml (HtmlSanitize.allowComments false HtmlSanitize.defaultPolicy) "\<!-- c --\>hi" = "hi"
 
 ### <a name="val-withrelforlinks"></a>`withRelForLinks`

@@ -25,7 +25,7 @@ html5lib and `html5lib-tests` handle these cases.
 | F4 | Foreign content: SVG/MathML adjustment tables, attribute namespaces, `</script>` and `<font>` in foreign content, integration points | F3 | complete |
 | F5 | Changing the encoding while parsing: a late `<meta>` restarts the parse (§13.2.3.4) | F3 | complete |
 | F6 | Customizable `<select>`: transcribe the current rules, parse `select` content with "in body", `selectedcontent` cloning, and the DOM-level consumers (validator, sanitizer, combinators) | F3 | complete |
-| F7 | Tests: regressions, fixtures, fuzz alphabets, the delta table, a re-parse oracle surface, and the external `html5lib-tests` corpus | F4, F5, F6 | complete; the corpus passes but for processing instructions (see Outcome) |
+| F7 | Tests: regressions, fixtures, fuzz alphabets, the delta table, a re-parse oracle surface, and the external `html5lib-tests` corpus | F4, F5, F6 | complete (see Outcome) |
 | F8 | Docs and verification gates | F7 | complete in the sandbox (see Outcome) |
 
 ## The problem
@@ -369,14 +369,25 @@ Updated 11 December 2026".
   The serializer suite tests html5lib's own serializer (181 of 230 cases set
   `omit_optional_tags`; others quote only when needed, inject `<meta charset>`, strip
   whitespace), not the 13.3 algorithm, so it does not apply.
-- **Open: processing instructions.** The standard as of 17 December 2026 (13.2.5.72 to
-  13.2.5.76, and "insert a processing instruction") tokenizes `<?target data?>` into a
-  processing instruction token and inserts a `ProcessingInstruction` node in each insertion
-  mode (a `xml` or `xml-stylesheet` target, or an invalid one, is a bogus comment; end of
-  input inside one drops it). lib/html still has the old bogus-comment rule, so the 28
-  corpus cases that expect the new tokens fail (test2.test 32 to 34; test3.test `<?...`).
-  Implementing it adds a node type to `Html.node`, a token to `HtmlStream.token` and
-  serializer, cursor, XML-bridge and consumer changes; it needs the owner's decision.
+- **Processing instructions (implemented 2026-12-17).** The standard as of 17 December
+  2026 tokenizes `<?target data?>` into a processing instruction token (13.2.5.72 to
+  13.2.5.76) and inserts a node for it wherever it inserts a comment (13.2.6, "insert a
+  processing instruction"; the same modes, in the same places, which `html_tree.sml` now
+  mirrors). Done: `HtmlStream.ProcessingInstruction` token and
+  `WriteProcessingInstruction` event; `Html.ProcessingInstruction` and
+  `Html.DocProcessingInstruction` nodes with `type processing_instruction`;
+  `ProcessingInstructionRole` for the pretty printer; serialization `<?target data?>`
+  (13.3); the html5lib dump line `| <?target data>`; `textContent` ignores them;
+  `HtmlXml` maps them to XML processing instructions (strictly validated by `toXml`,
+  repaired or dropped by `toXmlCoerce`); the sanitizer always drops them;
+  `HtmlBuild.processingInstruction`. A target that is `xml` or `xml-stylesheet`, or not a
+  name, makes the bogus comment `?...`; the instruction of an input that ends inside it is
+  dropped. One deviation: the data state says "append the current input character", but the
+  web-platform-tests case `processing-instruction-parsing.html` (and the input stream rule
+  that NULL becomes U+FFFD "for security reasons") has NULL in the data become U+FFFD, which
+  the tokenizer does. Python html5lib 1.1 has the old bogus comment, so inputs with `<?`
+  are a documented oracle delta. With it the html5lib-tests corpus passes entirely
+  (7,172 of 7,172, the serializer suite apart).
 - **Not done.** The re-parse surface compares encodings, not trees. `make check-docs`,
   `make test-lib-hosts` and `make check` need the host compilers, which this worktree's
   sandbox does not have; their parts that run without them (`runedoc --check`,

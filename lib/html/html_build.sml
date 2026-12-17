@@ -178,6 +178,34 @@ struct
     else
       Html.Comment text
 
+  fun processingInstruction target data =
+    let
+      fun isStart c = Char.isAlpha c orelse c = #"_"
+      fun isRest c = Char.isAlphaNum c orelse c = #"-" orelse c = #"_"
+      val lowered = HtmlTables.lowerStr target
+      val validTarget =
+        String.size target > 0 andalso isStart (String.sub (target, 0))
+        andalso CharVector.all isRest target
+        andalso lowered <> "xml" andalso lowered <> "xml-stylesheet"
+    in
+      if not validTarget then
+        raise HtmlPos.HtmlError {
+          category = HtmlPos.Validation,
+          code = "invalid-pi-target",
+          message = "Not a valid HTML processing instruction target: " ^ target,
+          span = {source = NONE, startPos = HtmlPos.start, endPos = HtmlPos.start}
+        }
+      else if String.isSubstring ">" data then
+        raise HtmlPos.HtmlError {
+          category = HtmlPos.Validation,
+          code = "combinator-breakout",
+          message = "HTML processing instruction data cannot contain '>'",
+          span = {source = NONE, startPos = HtmlPos.start, endPos = HtmlPos.start}
+        }
+      else
+        Html.ProcessingInstruction {target = target, data = data}
+    end
+
   fun scriptText text =
     if String.isSubstring "</script" (HtmlTables.lowerStr text) then
       raise HtmlPos.HtmlError {

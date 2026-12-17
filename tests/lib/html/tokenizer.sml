@@ -276,6 +276,52 @@ struct
              = chars "<!--<script>\239\191\189--><!--<script>-\239\191\189--><!--<script>--\239\191\189-->")
     end
 
+  (* Processing instructions (WHATWG 13.2.5.72 to 13.2.5.76). *)
+  fun testProcessingInstructions () =
+    let
+      val data = HtmlStream.DataState
+      fun pi (t, d) = HtmlStream.ProcessingInstruction {target = t, data = d}
+      fun toks input = rawTokens (data, NONE, input)
+    in
+      check ("a target with no data", toks "<?namespace>" = [pi ("namespace", ""), HtmlStream.Eof]);
+      check ("data ends at ?>", toks "<?foo bar?>" = [pi ("foo", "bar"), HtmlStream.Eof]);
+      check ("data ends at > too", toks "<?foo bar>" = [pi ("foo", "bar"), HtmlStream.Eof]);
+      check ("a ? before ?> belongs to the data", toks "<?foo bar??>" = [pi ("foo", "bar?"), HtmlStream.Eof]);
+      check ("a lone ? inside the data", toks "<?foo b?c>" = [pi ("foo", "b?c"), HtmlStream.Eof]);
+      check ("white space after the target is skipped", toks "<?a \t\n b?>" = [pi ("a", "b"), HtmlStream.Eof]);
+      check ("the target ends at ?", toks "<?foo?>" = [pi ("foo", ""), HtmlStream.Eof]);
+      check ("the target ends at >", toks "<?foo>" = [pi ("foo", ""), HtmlStream.Eof]);
+      check ("an underscore starts a target", toks "<?_a-1 x?>" = [pi ("_a-1", "x"), HtmlStream.Eof]);
+      check ("text around a processing instruction",
+             toks "a<?t d?>b" = [HtmlStream.Characters "a", pi ("t", "d"), HtmlStream.Characters "b", HtmlStream.Eof]);
+      check ("end of input inside the target drops it", toks "<?a" = [HtmlStream.Eof]);
+      check ("end of input after <? drops it", toks "<?" = [HtmlStream.Eof]);
+      check ("end of input inside the data drops it", toks "<?a b" = [HtmlStream.Eof]);
+      check ("end of input after a ? drops it", toks "<?a b?" = [HtmlStream.Eof]);
+      check ("xml is a bogus comment", toks "<?xml version=\"1.0\"?>" = [HtmlStream.Comment "?xml version=\"1.0\"?", HtmlStream.Eof]);
+      check ("xml-stylesheet in any case is a bogus comment",
+             toks "<?XML-Stylesheet href=a?>" = [HtmlStream.Comment "?XML-Stylesheet href=a?", HtmlStream.Eof]);
+      check ("xmlfoo is a target", toks "<?xmlfoo a?>" = [pi ("xmlfoo", "a"), HtmlStream.Eof]);
+      check ("a digit cannot start a target", toks "<?1a b?>" = [HtmlStream.Comment "?1a b?", HtmlStream.Eof]);
+      check ("a space cannot start a target", toks "<? a?>" = [HtmlStream.Comment "? a?", HtmlStream.Eof]);
+      check ("a character that cannot be in a target makes a comment", toks "<?a/b>" = [HtmlStream.Comment "?a/b", HtmlStream.Eof]);
+      check ("NULL after <? is U+FFFD in the comment", toks "<?\000>" = [HtmlStream.Comment "?\239\191\189", HtmlStream.Eof]);
+      check ("non-ASCII data is kept", toks "<?a \195\169?>" = [pi ("a", "\195\169"), HtmlStream.Eof]);
+      check ("NULL in the data is U+FFFD", toks "<?foo a\000b?>" = [pi ("foo", "a\239\191\189b"), HtmlStream.Eof]);
+      check ("CR, LF and CRLF after the target are one skipped break",
+             List.all (fn src => toks src = [pi ("foo", "bar"), HtmlStream.Eof])
+                      ["<?foo\rbar?>", "<?foo\r\nbar?>", "<?foo\nbar?>"]);
+      check ("a CR in the data is a line feed", toks "<?foo bar\rbaz?>" = [pi ("foo", "bar\nbaz"), HtmlStream.Eof]);
+      let
+        val cfg = HtmlConfig.default
+        val doc = "a<?foo a?b??>x<?bar>y<?xml v?>z<?c\r\nd?>e<?"
+        val pull = List.map #1 (List.rev (HtmlStream.fold (fn (t, sp, acc) => (t, sp) :: acc) [] (HtmlStream.fromString cfg doc)))
+        fun same sz = pull = List.map #1 (feedInChunks cfg (doc, sz))
+      in
+        List.app (fn sz => check ("chunks of " ^ Int.toString sz ^ " give the same tokens", same sz)) [1, 2, 3, 5, 7]
+      end
+    end
+
   val tests =
     Test.describe "html/tokenizer"
       [Test.it "doctypes" testDoctypes,
@@ -284,7 +330,8 @@ struct
        Test.it "raw-and-script-states" testRawAndScriptStates,
        Test.it "chunk-equivalence" testChunkEquivalence,
        Test.it "writer" testWriter,
-       Test.it "html5lib-regressions" testHtml5libRegressions]
+       Test.it "html5lib-regressions" testHtml5libRegressions,
+       Test.it "processing-instructions" testProcessingInstructions]
 end
 
 structure HtmlTokenizerTestsMain = Main (struct val name = "html/tokenizer" val tests = HtmlTokenizerTests.tests end)

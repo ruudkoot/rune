@@ -242,13 +242,40 @@ struct
       ()
     end
 
+  fun testProcessingInstruction () =
+    let
+      val pi = HtmlBuild.processingInstruction "php" "echo 1;"
+      val () = check ("node", pi = Html.ProcessingInstruction {target = "php", data = "echo 1;"})
+      val () = check ("serialized", Html.writeNode Html.defaultWriteConfig pi = "<?php echo 1;?>")
+      val () = check ("round trip",
+                      (case Html.parseFragment HtmlConfig.default {contextNs = Html.HtmlNs, contextTag = "div"}
+                              (Html.writeNode Html.defaultWriteConfig pi) of
+                           [n] => n = pi
+                         | _ => false))
+      val () = expectValidation ("invalid-pi-target", "xml target",
+                 fn () => HtmlBuild.processingInstruction "xml" "x")
+      val () = expectValidation ("invalid-pi-target", "xml-stylesheet target in any case",
+                 fn () => HtmlBuild.processingInstruction "XML-Stylesheet" "x")
+      val () = expectValidation ("invalid-pi-target", "digit first",
+                 fn () => HtmlBuild.processingInstruction "1a" "x")
+      val () = expectValidation ("invalid-pi-target", "empty target",
+                 fn () => HtmlBuild.processingInstruction "" "x")
+      val () = expectValidation ("invalid-pi-target", "space in target",
+                 fn () => HtmlBuild.processingInstruction "a b" "x")
+      val () = expectValidation ("combinator-breakout", "> in data",
+                 fn () => HtmlBuild.processingInstruction "a" "x>y")
+    in
+      ()
+    end
+
   val tests =
     Test.describe "html/combinators"
       [Test.it "attributes" testAttributes,
        Test.it "generic-combinators" testGenericCombinators,
        Test.it "validation-and-breakout" testValidationAndBreakout,
        Test.it "document-and-page" testDocumentAndPage,
-       Test.it "named-elements" testNamedElements]
+       Test.it "named-elements" testNamedElements,
+       Test.it "processing-instruction" testProcessingInstruction]
 end
 
 structure HtmlCombinatorsTestsMain = Main (struct val name = "html/combinators" val tests = HtmlCombinatorsTests.tests end)

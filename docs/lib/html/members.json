@@ -47,9 +47,16 @@
      "page": "sig/HTML.md#type-element_data"
     },
     {
+     "kind": "type",
+     "name": "processing_instruction",
+     "spec": "type processing_instruction = {target : string, data : string}",
+     "doc": "A processing instruction, `<?target data?>`.\n\nThe parser makes one of `<?` followed by a target of ASCII letters,\ndigits, `-` and `_` (the first not a digit or `-`), other than `xml` and\n`xml-stylesheet` (WHATWG 13.2.5.72 to 13.2.5.76).\n\n",
+     "page": "sig/HTML.md#type-processing_instruction"
+    },
+    {
      "kind": "datatype",
      "name": "node",
-     "spec": "datatype node =\n    Element of node element_data\n  | Text of string\n  | Comment of string",
+     "spec": "datatype node =\n    Element of node element_data\n  | Text of string\n  | Comment of string\n  | ProcessingInstruction of processing_instruction",
      "doc": "A node inside an HTML element's content or document fragment.\n\n",
      "page": "sig/HTML.md#type-node"
     },
@@ -63,7 +70,7 @@
     {
      "kind": "datatype",
      "name": "doc_node",
-     "spec": "datatype doc_node =\n    DocDoctype of doctype\n  | DocComment of string\n  | DocElement of element",
+     "spec": "datatype doc_node =\n    DocDoctype of doctype\n  | DocComment of string\n  | DocProcessingInstruction of processing_instruction\n  | DocElement of element",
      "doc": "A top-level node in an HTML document.\n\n",
      "page": "sig/HTML.md#type-doc_node"
     },
@@ -336,7 +343,7 @@
     {
      "kind": "datatype",
      "name": "role",
-     "spec": "datatype role =\n    TagRole\n  | AttrNameRole\n  | AttrValueRole\n  | CommentRole\n  | DoctypeRole\n  | RawTextRole",
+     "spec": "datatype role =\n    TagRole\n  | AttrNameRole\n  | AttrValueRole\n  | CommentRole\n  | ProcessingInstructionRole\n  | DoctypeRole\n  | RawTextRole",
      "doc": "Syntactic roles for syntax highlighting in pretty-printed HTML.\n\n",
      "page": "sig/HTML.md#type-role"
     },
@@ -393,21 +400,21 @@
      "kind": "val",
      "name": "toXml",
      "spec": "val toXml : document -> Xml.document",
-     "doc": "`toXml doc` strictly converts `doc` into an `Xml.document`. Raises `HtmlPos.HtmlError` if names or text are invalid XML.\n\n",
+     "doc": "`toXml doc` strictly converts `doc` into an `Xml.document`. Raises `HtmlPos.HtmlError` if names or text are invalid XML.\n\nA processing instruction becomes an XML one; its target must be an XML\nname other than `xml` in any case, and its data must not contain `?>`\n(error codes `invalid-xml-pi-target` and `invalid-xml-pi-data`).\n\n",
      "page": "sig/HTML.md#val-toxml"
     },
     {
      "kind": "val",
      "name": "toXmlCoerce",
      "spec": "val toXmlCoerce : document -> Xml.document",
-     "doc": "`toXmlCoerce doc` converts `doc` into an `Xml.document`, safely coercing invalid names and characters.\n\n",
+     "doc": "`toXmlCoerce doc` converts `doc` into an `Xml.document`, safely coercing invalid names and characters.\n\nA processing instruction whose target is not an XML name is dropped, and\n`?>` in the data of one becomes `? >`.\n\n",
      "page": "sig/HTML.md#val-toxmlcoerce"
     },
     {
      "kind": "val",
      "name": "fromXml",
      "spec": "val fromXml : Xml.document -> document",
-     "doc": "`fromXml xmlDoc` converts an `Xml.document` into an `Html.document`.\n\n",
+     "doc": "`fromXml xmlDoc` converts an `Xml.document` into an `Html.document`. XML processing instructions become `ProcessingInstruction` nodes.\n\n",
      "page": "sig/HTML.md#val-fromxml"
     }
    ]
@@ -807,6 +814,13 @@
      "spec": "val comment : string -> Html.node",
      "doc": "`comment text` constructs an HTML comment node.\n\nRaises `HtmlPos.HtmlError` if `text` contains `-->` or `--!>`.\n\n",
      "page": "sig/HTML_BUILD.md#val-comment"
+    },
+    {
+     "kind": "val",
+     "name": "processingInstruction",
+     "spec": "val processingInstruction : string -> string -> Html.node",
+     "doc": "`processingInstruction target data` constructs a processing instruction\nnode, serialized as `<?target data?>`.\n\n`target` must be what the parser accepts as a target: ASCII letters,\ndigits, `-` and `_`, not starting with a digit or `-`, and not `xml` or\n`xml-stylesheet` in any case. Raises `HtmlPos.HtmlError` with code\n`invalid-pi-target` for any other, and with code `combinator-breakout` if\n`data` contains `>`, which would end the instruction.\n\n**Example** `Html.writeNode Html.defaultWriteConfig (HtmlBuild.processingInstruction \"php\" \"echo 1;\") = \"<?php echo 1;?>\"`\n\n",
+     "page": "sig/HTML_BUILD.md#val-processinginstruction"
     },
     {
      "kind": "val",
@@ -2082,7 +2096,7 @@
      "kind": "val",
      "name": "allowComments",
      "spec": "val allowComments : bool -> policy -> policy",
-     "doc": "`allowComments allow policy` configures whether HTML comments are preserved.\n\n**Example** HtmlSanitize.sanitizeHtml (HtmlSanitize.allowComments false HtmlSanitize.defaultPolicy) \"\\<!-- c --\\>hi\" = \"hi\"\n\n",
+     "doc": "`allowComments allow policy` configures whether HTML comments are preserved.\n\nProcessing instructions (`<?target data?>`) are never preserved.\n\n**Example** HtmlSanitize.sanitizeHtml (HtmlSanitize.allowComments false HtmlSanitize.defaultPolicy) \"\\<!-- c --\\>hi\" = \"hi\"\n\n",
      "page": "sig/HTML_SANITIZE.md#val-allowcomments"
     },
     {
@@ -2254,8 +2268,8 @@
     {
      "kind": "datatype",
      "name": "token",
-     "spec": "datatype token =\n    Doctype of {\n      name : string option,\n      publicId : string option,\n      systemId : string option,\n      forceQuirks : bool\n    }\n  | StartTag of {\n      name : string,\n      attributes : raw_attr list,\n      selfClosing : bool\n    }\n  | EndTag of {\n      name : string,\n      attributes : raw_attr list,\n      selfClosing : bool\n    }\n  | Comment of string\n  | Characters of string\n  | Eof",
-     "doc": "Tokens emitted by the WHATWG §13.2.5 tokenizer.\n\n",
+     "spec": "datatype token =\n    Doctype of {\n      name : string option,\n      publicId : string option,\n      systemId : string option,\n      forceQuirks : bool\n    }\n  | StartTag of {\n      name : string,\n      attributes : raw_attr list,\n      selfClosing : bool\n    }\n  | EndTag of {\n      name : string,\n      attributes : raw_attr list,\n      selfClosing : bool\n    }\n  | Comment of string\n  | ProcessingInstruction of {target : string, data : string}\n  | Characters of string\n  | Eof",
+     "doc": "Tokens emitted by the WHATWG §13.2.5 tokenizer.\n\n`ProcessingInstruction {target, data}` is `<?target data?>` (13.2.5.72 to\n13\\.2.5.76): the target is ASCII letters, digits, `-` and `_`, not\nstarting with a digit or `-`, and not `xml` or `xml-stylesheet` (those and\nany other `<?` are bogus comments); one cut off by the end of the input is\nnot emitted.\n\n",
      "page": "sig/HTML_STREAM.md#type-token"
     },
     {
@@ -2380,8 +2394,8 @@
     {
      "kind": "datatype",
      "name": "write_event",
-     "spec": "datatype write_event =\n    WriteDoctype of {name : string option, publicId : string option, systemId : string option}\n  | WriteStartTag of {name : string, attributes : (string * string) list}\n  | WriteVoidTag of {name : string, attributes : (string * string) list}\n  | WriteEndTag of string\n  | WriteText of string\n  | WriteRawText of string\n  | WriteComment of string",
-     "doc": "Structured events written to an HTML output stream.\n\n",
+     "spec": "datatype write_event =\n    WriteDoctype of {name : string option, publicId : string option, systemId : string option}\n  | WriteStartTag of {name : string, attributes : (string * string) list}\n  | WriteVoidTag of {name : string, attributes : (string * string) list}\n  | WriteEndTag of string\n  | WriteText of string\n  | WriteRawText of string\n  | WriteComment of string\n  | WriteProcessingInstruction of {target : string, data : string}",
+     "doc": "Structured events written to an HTML output stream. A\n`WriteProcessingInstruction` is written as `<?target data?>`.\n\n",
      "page": "sig/HTML_STREAM.md#type-write_event"
     },
     {

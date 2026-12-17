@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 147 of 147 entries documented |
+| Documentation | 148 of 148 entries documented |
 | Tests | not listed |
 | Source | [lib/html/html\_build\_sig.sml](../../../../lib/html/html_build_sig.sml) |
 
@@ -93,6 +93,7 @@ sig
   val <a href="#val-text">text</a> : string -&gt; Html.node
   val <a href="#val-inttext">intText</a> : int -&gt; Html.node
   val <a href="#val-comment">comment</a> : string -&gt; Html.node
+  val <a href="#val-processinginstruction">processingInstruction</a> : string -&gt; string -&gt; Html.node
   val <a href="#val-scripttext">scriptText</a> : string -&gt; Html.node
   val <a href="#val-styletext">styleText</a> : string -&gt; Html.node
   val <a href="#val-rawhtml">rawHtml</a> : string -&gt; Html.node list
@@ -659,6 +660,23 @@ val comment : string -> Html.node
 `comment text` constructs an HTML comment node.
 
 Raises [`HtmlPos.HtmlError`](../sig/HTML_POS.md#exn-htmlerror) if `text` contains `-->` or `--!>`.
+
+### <a name="val-processinginstruction"></a>`processingInstruction`
+
+```sml
+val processingInstruction : string -> string -> Html.node
+```
+
+`processingInstruction target data` constructs a processing instruction
+node, serialized as `<?target data?>`.
+
+`target` must be what the parser accepts as a target: ASCII letters,
+digits, `-` and `_`, not starting with a digit or `-`, and not `xml` or
+`xml-stylesheet` in any case. Raises [`HtmlPos.HtmlError`](../sig/HTML_POS.md#exn-htmlerror) with code
+`invalid-pi-target` for any other, and with code `combinator-breakout` if
+`data` contains `>`, which would end the instruction.
+
+**Example** `Html.writeNode Html.defaultWriteConfig (HtmlBuild.processingInstruction "php" "echo 1;") = "<?php echo 1;?>"`
 
 ### <a name="val-scripttext"></a>`scriptText`
 

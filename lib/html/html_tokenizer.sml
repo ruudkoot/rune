@@ -41,6 +41,7 @@ struct
         selfClosing : bool
       }
     | Comment of string
+    | ProcessingInstruction of {target : string, data : string}
     | Characters of string
     | Eof
 
@@ -86,6 +87,11 @@ struct
     | S_AfterAttributeValueQuoted
     | S_SelfClosingStartTag
     | S_BogusComment
+    | S_ProcessingInstructionOpen
+    | S_ProcessingInstructionTarget
+    | S_AfterProcessingInstructionTarget
+    | S_ProcessingInstructionData
+    | S_ProcessingInstructionQuestionable
     | S_MarkupDeclarationOpen
     | S_CommentStart
     | S_CommentStartDash
@@ -446,6 +452,17 @@ struct
     else if cp < 128 then str (chr cp)
     else Utf8.encode cp
 
+  (* Emits the processing instruction token of the target in `curTagName` and
+     the data in `curComment`. *)
+  fun emitProcessingInstruction (dec : push_decoder) : unit =
+    let
+      val tok = ProcessingInstruction {target = !(#curTagName dec), data = !(#curComment dec)}
+    in
+      #curTagName dec := "";
+      #curComment dec := "";
+      emitToken (dec, tok)
+    end
+
   (* Step the state machine on a single Unicode code point.
      Returns reconsumeFlag. *)
   fun step (dec : push_decoder, cp : int) : bool =
@@ -529,9 +546,8 @@ struct
                #curAttrVal dec := "";
                #curSelfClosing dec := false; false)
             else if ch = #"?" then
-              (addError (dec, "unexpected-question-mark-instead-of-tag-name", "bogus comment");
-               #state dec := S_BogusComment;
-               #curComment dec := ""; true)
+              (#tempBuffer dec := "";
+               #state dec := S_ProcessingInstructionOpen; false)
             else
               (addError (dec, "invalid-first-character-of-tag-name", "invalid first char of tag name");
                appendChar (dec, #"<");
@@ -942,6 +958,81 @@ struct
                #curComment dec := !(#curComment dec) ^ "\239\191\189"; false)
             else
               (#curComment dec := !(#curComment dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+
+        (* 13.2.5.72 to 13.2.5.76. The target is kept in `curTagName` and the
+           data in `curComment`, which no other state uses meanwhile. *)
+        | S_ProcessingInstructionOpen =>
+            if isAlpha ch orelse ch = #"_" then
+              (#state dec := S_ProcessingInstructionTarget; true)
+            else if isEof then
+              (addError (dec, "eof-in-processing-instruction", "EOF in processing instruction");
+               emitToken (dec, Eof); false)
+            else
+              (addError (dec, "invalid-first-character-of-processing-instruction-target", "invalid first character of processing instruction target");
+               #curComment dec := "?" ^ !(#tempBuffer dec);
+               #tempBuffer dec := "";
+               #state dec := S_BogusComment; true)
+
+        | S_ProcessingInstructionTarget =>
+            if isEof then
+              (addError (dec, "eof-in-processing-instruction", "EOF in processing instruction");
+               emitToken (dec, Eof); false)
+            else if isAlpha ch orelse isDigit ch orelse ch = #"-" orelse ch = #"_" then
+              (#tempBuffer dec := !(#tempBuffer dec) ^ str ch; false)
+            else if isWhitespace ch orelse ch = #"?" orelse ch = #">" then
+              let
+                val target = !(#tempBuffer dec)
+                val lowered = toLowerStr target
+              in
+                #tempBuffer dec := "";
+                if lowered = "xml" orelse lowered = "xml-stylesheet" then
+                  (addError (dec, "disallowed-processing-instruction-target", "disallowed processing instruction target");
+                   #curComment dec := "?" ^ target;
+                   #state dec := S_BogusComment; true)
+                else
+                  (#curTagName dec := target;
+                   #curComment dec := "";
+                   #state dec := S_AfterProcessingInstructionTarget; true)
+              end
+            else
+              (addError (dec, "invalid-processing-instruction-target", "invalid processing instruction target");
+               #curComment dec := "?" ^ !(#tempBuffer dec);
+               #tempBuffer dec := "";
+               #state dec := S_BogusComment; true)
+
+        | S_AfterProcessingInstructionTarget =>
+            if isWhitespace ch then false
+            else (#state dec := S_ProcessingInstructionData; true)
+
+        | S_ProcessingInstructionData =>
+            if isEof then
+              (addError (dec, "eof-in-processing-instruction", "EOF in processing instruction");
+               #curTagName dec := ""; #curComment dec := "";
+               emitToken (dec, Eof); false)
+            else if ch = #"?" then
+              (#state dec := S_ProcessingInstructionQuestionable; false)
+            else if ch = #">" then
+              (emitProcessingInstruction dec; #state dec := S_Data; false)
+            else if cp = 0 then
+              (* The data state of the standard appends the character as it
+                 is; the web-platform-tests case processing-instruction-parsing
+                 and the input stream rules (NULL is replaced "for security
+                 reasons") give U+FFFD. *)
+              (addError (dec, "unexpected-null-character", "null character in processing instruction");
+               #curComment dec := !(#curComment dec) ^ "\239\191\189"; false)
+            else
+              (#curComment dec := !(#curComment dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+
+        | S_ProcessingInstructionQuestionable =>
+            if isEof then
+              (addError (dec, "eof-in-processing-instruction", "EOF in processing instruction");
+               #curTagName dec := ""; #curComment dec := "";
+               emitToken (dec, Eof); false)
+            else if ch = #">" then
+              (emitProcessingInstruction dec; #state dec := S_Data; false)
+            else
+              (#curComment dec := !(#curComment dec) ^ "?";
+               #state dec := S_ProcessingInstructionData; true)
 
         | S_MarkupDeclarationOpen =>
             (* The spec looks ahead without consuming: `--`, `DOCTYPE` (ASCII

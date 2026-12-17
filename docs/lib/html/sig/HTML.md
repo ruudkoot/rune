@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 58 of 58 entries documented |
+| Documentation | 59 of 59 entries documented |
 | Tests | not listed |
 | Source | [lib/html/html\_sig.sml](../../../../lib/html/html_sig.sml) |
 
@@ -70,14 +70,17 @@ sig
     <a href="#fld-element_data.children">children</a> : 'node list,
     <a href="#fld-element_data.templatecontent">templateContent</a> : 'node list option
   }
+  type <a href="#type-processing_instruction">processing_instruction</a> = {<a href="#fld-processing_instruction.target">target</a> : string, <a href="#fld-processing_instruction.data">data</a> : string}
   datatype <a href="#type-node">node</a> =
       <a href="#con-element">Element</a> of node element_data
     | <a href="#con-text">Text</a> of string
     | <a href="#con-comment">Comment</a> of string
+    | <a href="#con-processinginstruction">ProcessingInstruction</a> of processing_instruction
   type <a href="#type-element">element</a> = node element_data
   datatype <a href="#type-doc_node">doc_node</a> =
       <a href="#con-docdoctype">DocDoctype</a> of doctype
     | <a href="#con-doccomment">DocComment</a> of string
+    | <a href="#con-docprocessinginstruction">DocProcessingInstruction</a> of processing_instruction
     | <a href="#con-docelement">DocElement</a> of element
   type <a href="#type-document">document</a> = {
     <a href="#fld-document.quirks">quirks</a> : quirks_mode,
@@ -139,6 +142,7 @@ sig
     | <a href="#con-attrnamerole">AttrNameRole</a>
     | <a href="#con-attrvaluerole">AttrValueRole</a>
     | <a href="#con-commentrole">CommentRole</a>
+    | <a href="#con-processinginstructionrole">ProcessingInstructionRole</a>
     | <a href="#con-doctyperole">DoctypeRole</a>
     | <a href="#con-rawtextrole">RawTextRole</a>
   type <a href="#type-pretty_config">pretty_config</a> = {
@@ -272,6 +276,23 @@ Generic element data parameterized over its child node type.
 | <a name="fld-element_data.children"></a>`children` | `'node list` |  |
 | <a name="fld-element_data.templatecontent"></a>`templateContent` | `'node list option` |  |
 
+### <a name="type-processing_instruction"></a>`processing_instruction`
+
+```sml
+type processing_instruction = {target : string, data : string}
+```
+
+A processing instruction, `<?target data?>`.
+
+The parser makes one of `<?` followed by a target of ASCII letters,
+digits, `-` and `_` (the first not a digit or `-`), other than `xml` and
+`xml-stylesheet` (WHATWG 13.2.5.72 to 13.2.5.76).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-processing_instruction.target"></a>`target` | `string` |  |
+| <a name="fld-processing_instruction.data"></a>`data` | `string` |  |
+
 ### <a name="type-node"></a>`node`
 
 ```sml
@@ -279,6 +300,7 @@ datatype node =
     Element of node element_data
   | Text of string
   | Comment of string
+  | ProcessingInstruction of processing_instruction
 ```
 
 A node inside an HTML element's content or document fragment.
@@ -288,6 +310,7 @@ A node inside an HTML element's content or document fragment.
 | <a name="con-element"></a>`Element` | `node element_data` |  |
 | <a name="con-text"></a>`Text` | `string` |  |
 | <a name="con-comment"></a>`Comment` | `string` |  |
+| <a name="con-processinginstruction"></a>`ProcessingInstruction` | `processing_instruction` |  |
 
 ### <a name="type-element"></a>`element`
 
@@ -303,6 +326,7 @@ An HTML element node.
 datatype doc_node =
     DocDoctype of doctype
   | DocComment of string
+  | DocProcessingInstruction of processing_instruction
   | DocElement of element
 ```
 
@@ -312,6 +336,7 @@ A top-level node in an HTML document.
 | --- | --- | --- |
 | <a name="con-docdoctype"></a>`DocDoctype` | `doctype` |  |
 | <a name="con-doccomment"></a>`DocComment` | `string` |  |
+| <a name="con-docprocessinginstruction"></a>`DocProcessingInstruction` | `processing_instruction` |  |
 | <a name="con-docelement"></a>`DocElement` | `element` |  |
 
 ### <a name="type-document"></a>`document`
@@ -693,6 +718,7 @@ datatype role =
   | AttrNameRole
   | AttrValueRole
   | CommentRole
+  | ProcessingInstructionRole
   | DoctypeRole
   | RawTextRole
 ```
@@ -705,6 +731,7 @@ Syntactic roles for syntax highlighting in pretty-printed HTML.
 | <a name="con-attrnamerole"></a>`AttrNameRole` |  |  |
 | <a name="con-attrvaluerole"></a>`AttrValueRole` |  |  |
 | <a name="con-commentrole"></a>`CommentRole` |  |  |
+| <a name="con-processinginstructionrole"></a>`ProcessingInstructionRole` |  |  |
 | <a name="con-doctyperole"></a>`DoctypeRole` |  |  |
 | <a name="con-rawtextrole"></a>`RawTextRole` |  |  |
 
@@ -788,6 +815,10 @@ val toXml : document -> Xml.document
 
 `toXml doc` strictly converts `doc` into an [`Xml.document`](../../xml/sig/XML.md#type-document). Raises [`HtmlPos.HtmlError`](../sig/HTML_POS.md#exn-htmlerror) if names or text are invalid XML.
 
+A processing instruction becomes an XML one; its target must be an XML
+name other than `xml` in any case, and its data must not contain `?>`
+(error codes `invalid-xml-pi-target` and `invalid-xml-pi-data`).
+
 ### <a name="val-toxmlcoerce"></a>`toXmlCoerce`
 
 ```sml
@@ -796,13 +827,16 @@ val toXmlCoerce : document -> Xml.document
 
 `toXmlCoerce doc` converts `doc` into an [`Xml.document`](../../xml/sig/XML.md#type-document), safely coercing invalid names and characters.
 
+A processing instruction whose target is not an XML name is dropped, and
+`?>` in the data of one becomes `? >`.
+
 ### <a name="val-fromxml"></a>`fromXml`
 
 ```sml
 val fromXml : Xml.document -> document
 ```
 
-`fromXml xmlDoc` converts an [`Xml.document`](../../xml/sig/XML.md#type-document) into an [`Html.document`](#type-document).
+`fromXml xmlDoc` converts an [`Xml.document`](../../xml/sig/XML.md#type-document) into an [`Html.document`](#type-document). XML processing instructions become [`ProcessingInstruction`](#con-processinginstruction) nodes.
 
 ---
 

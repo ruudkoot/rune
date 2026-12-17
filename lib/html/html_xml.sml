@@ -110,6 +110,59 @@ struct
       loop (0, [])
     end
 
+  (* A processing instruction target of XML (2.6): a name of ASCII letters,
+     digits, '-', '_' and '.', not starting with a digit, '-' or '.', and not
+     "xml" in any case. *)
+  fun isXmlPiTarget (t : string) : bool =
+    let
+      fun isNameStart c = Char.isAlpha c orelse c = #"_"
+      fun isNameChar c = Char.isAlphaNum c orelse c = #"-" orelse c = #"_" orelse c = #"."
+    in
+      String.size t > 0 andalso isNameStart (String.sub (t, 0))
+      andalso CharVector.all isNameChar t
+      andalso String.map Char.toLower t <> "xml"
+    end
+
+  fun validateXmlPi ({target, data} : processing_instruction) : unit =
+    let
+      val () =
+        if isXmlPiTarget target then ()
+        else
+          raise HtmlPos.HtmlError {
+            category = HtmlPos.Validation,
+            code = "invalid-xml-pi-target",
+            message = "Not a valid XML processing instruction target: " ^ target,
+            span = dummySpan
+          }
+      val () = validateXmlText data
+    in
+      if String.isSubstring "?>" data then
+        raise HtmlPos.HtmlError {
+          category = HtmlPos.Validation,
+          code = "invalid-xml-pi-data",
+          message = "XML processing instruction data contains '?>': " ^ data,
+          span = dummySpan
+        }
+      else ()
+    end
+
+  (* The processing instruction repaired for XML, or NONE when its target
+     cannot be one. *)
+  fun coercePi ({target, data} : processing_instruction) : processing_instruction option =
+    if not (isXmlPiTarget target) then NONE
+    else
+      let
+        val d = coerceText data
+        val n = String.size d
+        fun fix (i, acc) =
+          if i >= n then String.concat (List.rev acc)
+          else if i + 1 < n andalso String.sub (d, i) = #"?" andalso String.sub (d, i + 1) = #">" then
+            fix (i + 2, "? >" :: acc)
+          else fix (i + 1, str (String.sub (d, i)) :: acc)
+      in
+        SOME {target = target, data = fix (0, [])}
+      end
+
   fun sanitizeCommentText (s : string) : string =
     let
       val s' = coerceText s
@@ -238,6 +291,8 @@ struct
           (validateXmlText s; SOME (Xml.Text s))
       | Comment s =>
           (validateXmlComment s; SOME (Xml.Comment s))
+      | ProcessingInstruction pi =>
+          (validateXmlPi pi; SOME (Xml.PI pi))
       | Element el =>
           SOME (Xml.Element (convertElementStrict false el))
 
@@ -297,6 +352,8 @@ struct
           SOME (Xml.Text (coerceText s))
       | Comment s =>
           SOME (Xml.Comment (sanitizeCommentText s))
+      | ProcessingInstruction pi =>
+          Option.map Xml.PI (coercePi pi)
       | Element el =>
           SOME (Xml.Element (convertElementCoerce false el))
 
@@ -309,6 +366,10 @@ struct
             walk (rest, dopt, Xml.PrologComment s :: prolog, NONE, epilog)
         | walk (DocComment s :: rest, dopt, prolog, SOME r, epilog) =
             walk (rest, dopt, prolog, SOME r, Xml.PrologComment s :: epilog)
+        | walk (DocProcessingInstruction pi :: rest, dopt, prolog, NONE, epilog) =
+            walk (rest, dopt, Xml.PrologPI pi :: prolog, NONE, epilog)
+        | walk (DocProcessingInstruction pi :: rest, dopt, prolog, SOME r, epilog) =
+            walk (rest, dopt, prolog, SOME r, Xml.PrologPI pi :: epilog)
         | walk (DocElement el :: rest, dopt, prolog, NONE, epilog) =
             walk (rest, dopt, prolog, SOME el, epilog)
         | walk (DocElement _ :: rest, dopt, prolog, SOME r, epilog) =
@@ -320,8 +381,10 @@ struct
   fun toXml (doc : document) : Xml.document =
     let
       val (dtOpt, prolog, rootOpt, epilog) = partitionDocNodes (#nodes doc)
-      val () = List.app (fn Xml.PrologComment s => validateXmlComment s | _ => ()) prolog
-      val () = List.app (fn Xml.PrologComment s => validateXmlComment s | _ => ()) epilog
+      fun validateProlog (Xml.PrologComment s) = validateXmlComment s
+        | validateProlog (Xml.PrologPI pi) = validateXmlPi pi
+      val () = List.app validateProlog prolog
+      val () = List.app validateProlog epilog
       val rootEl =
         case rootOpt of
             SOME el => convertElementStrict true el
@@ -359,8 +422,10 @@ struct
   fun toXmlCoerce (doc : document) : Xml.document =
     let
       val (dtOpt, prolog, rootOpt, epilog) = partitionDocNodes (#nodes doc)
-      val coercedProlog = List.map (fn Xml.PrologComment s => Xml.PrologComment (sanitizeCommentText s) | pi => pi) prolog
-      val coercedEpilog = List.map (fn Xml.PrologComment s => Xml.PrologComment (sanitizeCommentText s) | pi => pi) epilog
+      fun coerceProlog (Xml.PrologComment s) = SOME (Xml.PrologComment (sanitizeCommentText s))
+        | coerceProlog (Xml.PrologPI pi) = Option.map Xml.PrologPI (coercePi pi)
+      val coercedProlog = List.mapPartial coerceProlog prolog
+      val coercedEpilog = List.mapPartial coerceProlog epilog
       val rootEl =
         case rootOpt of
             SOME el => convertElementCoerce true el
@@ -427,6 +492,7 @@ struct
       fun convChild (Xml.Element cel) = SOME (Element (fromXmlElement cel))
         | convChild (Xml.Text s) = SOME (Text s)
         | convChild (Xml.Comment s) = SOME (Comment s)
+        | convChild (Xml.PI pi) = SOME (ProcessingInstruction pi)
         | convChild _ = NONE
       val hchildren = List.mapPartial convChild (#children el)
     in
@@ -451,11 +517,11 @@ struct
               }]
           | NONE => []
       fun convProlog (Xml.PrologComment s) = SOME (DocComment s)
-        | convProlog _ = NONE
+        | convProlog (Xml.PrologPI pi) = SOME (DocProcessingInstruction pi)
       val prologNodes = List.mapPartial convProlog (#prolog xmlDoc)
       val rootNode = [DocElement (fromXmlElement (#root xmlDoc))]
       fun convEpilog (Xml.PrologComment s) = SOME (DocComment s)
-        | convEpilog _ = NONE
+        | convEpilog (Xml.PrologPI pi) = SOME (DocProcessingInstruction pi)
       val epilogNodes = List.mapPartial convEpilog (#epilog xmlDoc)
     in
       {

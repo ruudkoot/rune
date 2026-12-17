@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HTML_BUILD`](../sig/HTML_BUILD.md) |
 | Status | required |
-| Members | 147 |
+| Members | 148 |
 | Tests | not listed |
 | Source | [lib/html/html\_build.sml](../../../../lib/html/html_build.sml) |
 
@@ -120,6 +120,7 @@ What each means is on [`HTML_BUILD`](../sig/HTML_BUILD.md); the types are this s
 | val | [`picture`](../sig/HTML_BUILD.md#val-picture) | `{localName : string, ns : Html.attr_ns, prefix : string option, value : string} list -> Html.node list -> Html.node` |
 | val | [`placeholder`](../sig/HTML_BUILD.md#val-placeholder) | `string -> {localName : string, ns : Html.attr_ns, prefix : string option, value : string}` |
 | val | [`pre`](../sig/HTML_BUILD.md#val-pre) | `{localName : string, ns : Html.attr_ns, prefix : string option, value : string} list -> Html.node list -> Html.node` |
+| val | [`processingInstruction`](../sig/HTML_BUILD.md#val-processinginstruction) | `string -> string -> Html.node` |
 | val | [`rawHtml`](../sig/HTML_BUILD.md#val-rawhtml) | `string -> Html.node list` |
 | val | [`readonly`](../sig/HTML_BUILD.md#val-readonly) | `{localName : string, ns : Html.attr_ns, prefix : string option, value : string}` |
 | val | [`rel`](../sig/HTML_BUILD.md#val-rel) | `string -> {localName : string, ns : Html.attr_ns, prefix : string option, value : string}` |

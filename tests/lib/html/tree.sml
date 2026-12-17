@@ -353,6 +353,88 @@ struct
              = Html.Quirks)
     end
 
+  (* Processing instructions (WHATWG 13.2.6, "insert a processing
+     instruction"): inserted wherever a comment is. *)
+  fun testProcessingInstructions () =
+    let
+      fun t (name, src, tree) = check (name, dumpDoc (false, src) = lines tree)
+      val body = ["| <html>", "|   <head>", "|   <body>"]
+    in
+      t ("before the root element", "<?php echo 1;?><p>x",
+         ["| <?php echo 1;>"] @ body @ ["|     <p>", "|       \"x\""]);
+      t ("in every part of a document",
+         "<!DOCTYPE html><?a b?><html><?c d?><head><?e f?></head><body><?g h?>x<?i j?></body><?k l?></html><?m n?>",
+         ["| <!DOCTYPE html>", "| <?a b>", "| <html>", "|   <?c d>", "|   <head>", "|     <?e f>", "|   <body>",
+          "|     <?g h>", "|     \"x\"", "|     <?i j>", "|   <?k l>", "| <?m n>"]);
+      t ("data keeps a ? before the end", "<p><?foo bar??>x",
+         body @ ["|     <p>", "|       <?foo bar?>", "|       \"x\""]);
+      t ("a target with no data", "<p><?foo?>x", body @ ["|     <p>", "|       <?foo >", "|       \"x\""]);
+      t ("xml makes a comment", "<?xml version=\"1.0\"?><p>",
+         ["| <!-- ?xml version=\"1.0\"? -->"] @ body @ ["|     <p>"]);
+      t ("an invalid target makes a comment", "<?1a b?>", ["| <!-- ?1a b? -->"] @ body);
+      t ("a cut-off instruction is dropped", "<p><?a b", body @ ["|     <p>"]);
+      t ("in a table it stays in the table", "<table><?t d?><tr><td>x</table>",
+         body @ ["|     <table>", "|       <?t d>", "|       <tbody>", "|         <tr>", "|           <td>", "|             \"x\""]);
+      t ("in foreign content", "<svg><?s d?></svg>", body @ ["|     <svg svg>", "|       <?s d>"]);
+      t ("in a select", "<select><?s d?><option>a</select>",
+         body @ ["|     <select>", "|       <?s d>", "|       <option>", "|         \"a\""]);
+      t ("after the body it goes in the html element", "<body></body><?a b?>",
+         ["| <html>", "|   <head>", "|   <body>", "|   <?a b>"]);
+      t ("in a frameset", "<frameset><?a b?></frameset><?c d?>",
+         ["| <html>", "|   <head>", "|   <frameset>", "|     <?a b>", "|   <?c d>"]);
+      t ("in template contents", "<template><?a b?></template>",
+         ["| <html>", "|   <head>", "|     <template>", "|       content", "|         <?a b>", "|   <body>"]);
+      check ("fragments keep them",
+             dumpFrag ("div", "<?a b?>x<?c ?>") = lines ["| <?a b>", "| \"x\"", "| <?c >"]);
+      check ("a processing instruction serializes as <?target data?>",
+             Html.toString (Html.parse "<p><?foo bar?>x") = "<html><head></head><body><p><?foo bar?>x</p></body></html>");
+      check ("what is serialized parses to the same nodes",
+             let val d = Html.parse "<?a b??><p><?c ?>x<?d e?></p>"
+             in Html.parse (Html.toString d) = d end);
+      let
+        fun first src =
+          case Html.parseFragment HtmlConfig.default {contextNs = Html.HtmlNs, contextTag = "div"} src of
+              Html.ProcessingInstruction {target, data} :: _ => "pi:" ^ target ^ ":" ^ data
+            | Html.Comment c :: _ => "comment:" ^ c
+            | Html.Text t :: _ => "text:" ^ t
+            | _ => "none"
+        (* web-platform-tests html/syntax/parsing/processing-instruction-parsing.html *)
+        val cases = [
+          ("<?foo bar?>", "pi:foo:bar"), ("<?foo  bar ?>", "pi:foo:bar "), ("<?foo?>", "pi:foo:"),
+          ("<?foo bar>", "pi:foo:bar"), ("<?foo>", "pi:foo:"), ("<?foo??>", "pi:foo:?"),
+          ("<?foo a??>", "pi:foo:a?"), ("<?FOO?>", "pi:FOO:"), ("<?_foo?>", "pi:_foo:"),
+          ("<?foo-2_x y?>", "pi:foo-2_x:y"), ("<?foo\nbar?>", "pi:foo:bar"),
+          ("<?foo bar\nbaz?>", "pi:foo:bar\nbaz"), ("<?foo a\000b?>", "pi:foo:a\239\191\189b"),
+          ("<?xmlfoo?>", "pi:xmlfoo:"),
+          ("<?xml version=\"1.0\"?>", "comment:?xml version=\"1.0\"?"), ("<?XML?>", "comment:?XML?"),
+          ("<?xml-stylesheet x?>", "comment:?xml-stylesheet x?"), ("<?Xml-StyleSheet?>", "comment:?Xml-StyleSheet?"),
+          ("<? foo?>", "comment:? foo?"), ("<?-foo?>", "comment:?-foo?"), ("<?f=oo?>", "comment:?f=oo?"),
+          ("<??>", "comment:??"),
+          ("<?foo\rbar?>", "pi:foo:bar"), ("<?foo\r\nbar?>", "pi:foo:bar"),
+          ("<?foo bar\rbaz?>", "pi:foo:bar\nbaz"), ("<?foo bar\r\nbaz?>", "pi:foo:bar\nbaz"),
+          ("<?foo ?\rbar?>", "pi:foo:?\nbar")
+        ]
+        fun body src = Html.elementText (Option.valOf (Html.bodyElement (Html.parse src)))
+      in
+        List.app (fn (src, expected) => check ("upstream case " ^ String.toString src, first src = expected)) cases;
+        List.app (fn src =>
+                    check ("truncated at the end of input: " ^ String.toString src,
+                           Html.parseFragment HtmlConfig.default {contextNs = Html.HtmlNs, contextTag = "div"} src = [Html.Text "x"]))
+                 ["x<?", "x<?f", "x<?foo", "x<?foo ", "x<?foo bar", "x<?foo bar?"];
+        check ("a bare > terminator serializes as ?>",
+               Html.writeFragment Html.defaultWriteConfig
+                 (Html.parseFragment HtmlConfig.default {contextNs = Html.HtmlNs, contextTag = "div"} "<?foo bar>") = "<?foo bar?>");
+        check ("a document that is only a processing instruction",
+               #nodes (Html.parse "<?start name=\"p\"?>") =
+                 [Html.DocProcessingInstruction {target = "start", data = "name=\"p\""}]
+                 orelse (case #nodes (Html.parse "<?start name=\"p\"?>") of
+                             Html.DocProcessingInstruction {target = "start", data = "name=\"p\""} :: _ => true
+                           | _ => false))
+      end;
+      check ("a processing instruction adds no text",
+             Html.elementText (Option.valOf (Html.bodyElement (Html.parse "<p>a<?x y?>b"))) = "ab")
+    end
+
   val tests =
     Test.describe "html/tree"
       [Test.it "simple-document" testSimpleDocument,
@@ -366,7 +448,8 @@ struct
        Test.it "fragment-regressions" testFragmentRegressions,
        Test.it "foreign-content-rules" testForeignContentRules,
        Test.it "customizable-select" testCustomizableSelect,
-       Test.it "doctypes-and-declarations" testDoctypesAndDeclarations]
+       Test.it "doctypes-and-declarations" testDoctypesAndDeclarations,
+       Test.it "processing-instructions" testProcessingInstructions]
 end
 
 structure HtmlTreeTestsMain = Main (struct val name = "html/tree" val tests = HtmlTreeTests.tests end)

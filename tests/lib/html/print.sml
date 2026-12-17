@@ -185,6 +185,60 @@ struct
       ()
     end
 
+  (* Processing instructions in serialization, pretty printing, the html5lib
+     tree dump, the streaming writer and the XML bridge. *)
+  fun testProcessingInstructions () =
+    let
+      val doc = Html.parse "<?a b?><p>x<?c d?></p></html><?e f?>"
+      val () = check ("serialization",
+                      Html.toString doc = "<?a b?><html><head></head><body><p>x<?c d?></p></body></html><?e f?>");
+      val () = check ("a processing instruction as a fragment node",
+                      Html.writeNode Html.defaultWriteConfig (HtmlBuild.processingInstruction "t" "d e") = "<?t d e?>");
+      val () = check ("pretty printing keeps it",
+                      String.isSubstring "<?c d?>" (Html.pretty 80 doc) andalso String.isSubstring "<?a b?>" (Html.pretty 80 doc));
+      val () = check ("html5lib tree dump",
+                      Html.html5libTreeFormat (Html.parse "<?a b?>") = "| <?a b>\n| <html>\n|   <head>\n|   <body>\n");
+      val () = check ("the streaming writer",
+                      let
+                        val buf = ref ""
+                        val w = HtmlStream.writerToSink HtmlStream.defaultWriteOptions (fn s => buf := !buf ^ s)
+                        val () = HtmlStream.writeEvent (w, HtmlStream.WriteProcessingInstruction {target = "t", data = "d"})
+                        val () = HtmlStream.finishWriter w
+                      in !buf = "<?t d?>" end);
+      (* XML bridge *)
+      val xdoc = Html.toXml (Html.parse "<?a b?><p>x<?c d?></p></html><?e f?>")
+      val () = check ("the prolog and epilog carry processing instructions",
+                      #prolog xdoc = [Xml.PrologPI {target = "a", data = "b"}]
+                      andalso #epilog xdoc = [Xml.PrologPI {target = "e", data = "f"}]);
+      val () = check ("an element child becomes an XML processing instruction",
+                      Xml.toString xdoc <> "" andalso String.isSubstring "<?c d?>" (Xml.toString xdoc));
+      val back = Html.fromXml (Xml.parse "<?a b?><r><?c d?></r><?e f?>")
+      val () = check ("XML processing instructions come back",
+                      (case #nodes back of
+                           [Html.DocProcessingInstruction {target = "a", data = "b"}, Html.DocElement el, Html.DocProcessingInstruction {target = "e", data = "f"}] =>
+                             #children el = [Html.ProcessingInstruction {target = "c", data = "d"}]
+                         | _ => false));
+      val () = check ("toXml accepts what the parser produces",
+                      (Html.toXml (Html.parse "<p><?a b?></p>"); true));
+      val odd = [Html.DocElement {ns = Html.HtmlNs, tag = "p", attributes = [],
+                                   children = [Html.ProcessingInstruction {target = "xml", data = "x?>y"}],
+                                   templateContent = NONE}]
+      val oddDoc = {quirks = Html.NoQuirks, encoding = WhatwgEncoding.Utf8, baseUri = NONE, nodes = odd}
+      val () = check ("toXml rejects an xml target",
+                      (Html.toXml oddDoc; false) handle HtmlPos.HtmlError e => #code e = "invalid-xml-pi-target");
+      val () = check ("toXmlCoerce drops an xml target",
+                      #children (#root (Html.toXmlCoerce oddDoc)) = [])
+      val () = check ("toXmlCoerce repairs ?> in the data",
+                      let
+                        val d = {quirks = Html.NoQuirks, encoding = WhatwgEncoding.Utf8, baseUri = NONE,
+                                 nodes = [Html.DocElement {ns = Html.HtmlNs, tag = "p", attributes = [],
+                                                           children = [Html.ProcessingInstruction {target = "t", data = "x?>y"}],
+                                                           templateContent = NONE}]}
+                      in #children (#root (Html.toXmlCoerce d)) = [Xml.PI {target = "t", data = "x? >y"}] end)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "html/print"
       [Test.it "serialization-basic" testSerializationBasic,
@@ -195,7 +249,8 @@ struct
        Test.it "xml-interop" testXmlInterop,
        Test.it "whitespace-sensitive-elements" testWhitespaceSensitiveElements,
        Test.it "inline-phrasing-whitespace" testInlinePhrasingWhitespace,
-       Test.it "xml-comment-and-attr-sanitization" testXmlCommentAndAttrSanitization]
+       Test.it "xml-comment-and-attr-sanitization" testXmlCommentAndAttrSanitization,
+       Test.it "processing-instructions" testProcessingInstructions]
 end
 
 structure HtmlPrintTestsMain = Main (struct val name = "html/print" val tests = HtmlPrintTests.tests end)

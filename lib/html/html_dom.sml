@@ -46,11 +46,19 @@ struct
     templateContent : 'node list option
   }
 
+  (* A processing instruction, `<?target data?>`.
+
+     The parser makes one of `<?` followed by a target of ASCII letters,
+     digits, `-` and `_` (the first not a digit or `-`), other than `xml` and
+     `xml-stylesheet` (WHATWG 13.2.5.72 to 13.2.5.76). *)
+  type processing_instruction = {target : string, data : string}
+
   (* A node inside an HTML element's content or document fragment. *)
   datatype node =
       Element of node element_data
     | Text of string
     | Comment of string
+    | ProcessingInstruction of processing_instruction
 
   (* An HTML element node. *)
   type element = node element_data
@@ -59,6 +67,7 @@ struct
   datatype doc_node =
       DocDoctype of doctype
     | DocComment of string
+    | DocProcessingInstruction of processing_instruction
     | DocElement of element
 
   (* A complete parsed HTML document. *)
@@ -142,6 +151,7 @@ struct
 
   fun textContent (Text s) = s
     | textContent (Comment _) = ""
+    | textContent (ProcessingInstruction _) = ""
     | textContent (Element {children, ...}) =
         String.concat (List.map textContent children)
 

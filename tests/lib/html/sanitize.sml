@@ -402,6 +402,21 @@ struct
       ()
     end
 
+  (* Processing instructions are always dropped. *)
+  fun testProcessingInstructions () =
+    let
+      val p = HtmlSanitize.allowComments true HtmlSanitize.defaultPolicy
+    in
+      check ("dropped from a fragment",
+             HtmlSanitize.sanitizeHtml p "<p>a<?php echo 1;?>b</p>" = "<p>ab</p>");
+      check ("dropped from a document's prolog and epilog",
+             not (String.isSubstring "<?" (Html.toString (HtmlSanitize.sanitizeDocument p (Html.parse "<?a b?><p>x</p><?c d?>")))));
+      check ("an xml declaration is a comment and follows allowComments",
+             HtmlSanitize.sanitizeHtml HtmlSanitize.defaultPolicy "<?xml version=\"1.0\"?><p>x</p>" = "<p>x</p>");
+      check ("nothing survives a re-parse as a processing instruction",
+             not (String.isSubstring "<?" (HtmlSanitize.sanitizeHtml p "<?a b?><b><?c d?>x</b>")))
+    end
+
   val tests =
     Test.describe "html/sanitize"
       [Test.it "script-stripping" testScriptStripping,
@@ -417,7 +432,8 @@ struct
        Test.it "mxss-corpus" testMxssCorpus,
        Test.it "document-and-fragment-sanitization" testDocumentAndFragmentSanitization,
        Test.it "sanitizer-idempotency" testSanitizerIdempotency,
-       Test.it "selectedcontent" testSelectedcontent]
+       Test.it "selectedcontent" testSelectedcontent,
+       Test.it "processing-instructions" testProcessingInstructions]
 end
 
 structure HtmlSanitizeTestsMain = Main (struct val name = "html/sanitize" val tests = HtmlSanitizeTests.tests end)

@@ -83,6 +83,8 @@ struct
                       HtmlStream.writeEvent (writer, HtmlStream.WriteEndTag name)
                   | HtmlStream.Comment s =>
                       HtmlStream.writeEvent (writer, HtmlStream.WriteComment s)
+                  | HtmlStream.ProcessingInstruction pi =>
+                      HtmlStream.writeEvent (writer, HtmlStream.WriteProcessingInstruction pi)
                   | HtmlStream.Characters s =>
                       HtmlStream.writeEvent (writer, HtmlStream.WriteText s)
                   | HtmlStream.Eof => ()

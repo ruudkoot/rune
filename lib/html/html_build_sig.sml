@@ -185,6 +185,18 @@ sig
      Raises `HtmlPos.HtmlError` if `text` contains `-->` or `--!>`. *)
   val comment : string -> Html.node
 
+  (* `processingInstruction target data` constructs a processing instruction
+     node, serialized as `<?target data?>`.
+
+     `target` must be what the parser accepts as a target: ASCII letters,
+     digits, `-` and `_`, not starting with a digit or `-`, and not `xml` or
+     `xml-stylesheet` in any case. Raises `HtmlPos.HtmlError` with code
+     `invalid-pi-target` for any other, and with code `combinator-breakout` if
+     `data` contains `>`, which would end the instruction.
+
+     Example: `Html.writeNode Html.defaultWriteConfig (HtmlBuild.processingInstruction "php" "echo 1;") = "<?php echo 1;?>"` *)
+  val processingInstruction : string -> string -> Html.node
+
   (* `scriptText text` constructs text for a `<script>` element.
 
      Validates that `text` contains no `</script` (case-insensitive) breakout

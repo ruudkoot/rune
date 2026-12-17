@@ -179,6 +179,7 @@ struct
           Html.Element el => "<" ^ #tag el ^ ">"
         | Html.Text t => "\"" ^ (if size t > 10 then String.substring (t, 0, 10) ^ "..." else t) ^ "\""
         | Html.Comment _ => "<!-- comment -->"
+        | Html.ProcessingInstruction _ => "<?pi?>"
     in
       nodeStr ^ " at [" ^ pathStr ^ "]"
     end

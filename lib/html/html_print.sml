@@ -80,6 +80,10 @@ struct
         " " ^ name ^ "=\"" ^ escapeAttrValue cfg v ^ "\""
     end
 
+  (* A processing instruction serializes as `<?target data?>` (WHATWG 13.3). *)
+  fun serializePi ({target, data} : processing_instruction) : string =
+    "<?" ^ target ^ " " ^ data ^ "?>"
+
   fun serializeElement (cfg : write_config) (el : element) : string =
     let
       val tag = #tag el
@@ -100,6 +104,7 @@ struct
               #children el
           fun serChild (Text s) = if rawContent then s else escapeText cfg s
             | serChild (Comment s) = "<!--" ^ s ^ "-->"
+            | serChild (ProcessingInstruction pi) = serializePi pi
             | serChild (Element cel) = serializeElement cfg cel
           val body = String.concat (List.map serChild childrenToSerialize)
         in
@@ -111,6 +116,7 @@ struct
     case n of
         Text s => escapeText cfg s
       | Comment s => "<!--" ^ s ^ "-->"
+      | ProcessingInstruction pi => serializePi pi
       | Element el => serializeElement cfg el
 
   fun serializeDoctype (dt : doctype) : string =
@@ -130,6 +136,7 @@ struct
     case dn of
         DocDoctype dt => serializeDoctype dt
       | DocComment s => "<!--" ^ s ^ "-->"
+      | DocProcessingInstruction pi => serializePi pi
       | DocElement el => serializeElement cfg el
 
   fun write (cfg : write_config) (doc : document) : string =
@@ -157,6 +164,7 @@ struct
     | AttrNameRole
     | AttrValueRole
     | CommentRole
+    | ProcessingInstructionRole
     | DoctypeRole
     | RawTextRole
 
@@ -377,6 +385,8 @@ struct
                 Pretty.text (escapeText wcfg s)
           | Comment s =>
               Pretty.annotate (CommentRole, Pretty.text ("<!--" ^ s ^ "-->"))
+          | ProcessingInstruction pi =>
+              Pretty.annotate (ProcessingInstructionRole, Pretty.text (serializePi pi))
           | Element el =>
               docElement (preserve, el)
 
@@ -386,6 +396,8 @@ struct
               Pretty.annotate (DoctypeRole, Pretty.text (serializeDoctype dt))
           | DocComment s =>
               Pretty.annotate (CommentRole, Pretty.text ("<!--" ^ s ^ "-->"))
+          | DocProcessingInstruction pi =>
+              Pretty.annotate (ProcessingInstructionRole, Pretty.text (serializePi pi))
           | DocElement el =>
               docElement (false, el)
 
@@ -431,6 +443,8 @@ struct
           [indentPrefix depth ^ "\"" ^ s ^ "\"\n"]
       | Comment s =>
           [indentPrefix depth ^ "<!-- " ^ s ^ " -->\n"]
+      | ProcessingInstruction {target, data} =>
+          [indentPrefix depth ^ "<?" ^ target ^ " " ^ data ^ ">\n"]
       | Element el =>
           dumpElement depth el
 
@@ -495,6 +509,8 @@ struct
           end
       | DocComment s =>
           [indentPrefix depth ^ "<!-- " ^ s ^ " -->\n"]
+      | DocProcessingInstruction {target, data} =>
+          [indentPrefix depth ^ "<?" ^ target ^ " " ^ data ^ ">\n"]
       | DocElement el =>
           dumpElement depth el
 

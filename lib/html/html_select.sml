@@ -264,7 +264,8 @@ struct
       case n of
         Html.Element _ => true
       | Html.Text s => String.size s > 0
-      | Html.Comment _ => false) (#children elem))
+      | Html.Comment _ => false
+      | Html.ProcessingInstruction _ => false) (#children elem))
 
   fun isActuallyDisabled (cur : HtmlCursor.cursor, elem : Html.element) : bool =
     Html.hasAttr (elem, "disabled")

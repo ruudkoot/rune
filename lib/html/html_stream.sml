@@ -17,6 +17,7 @@ struct
     | WriteText of string
     | WriteRawText of string
     | WriteComment of string
+    | WriteProcessingInstruction of {target : string, data : string}
 
   type write_options = {
     encoding : WhatwgEncoding.encoding,
@@ -162,6 +163,8 @@ struct
             emit s
         | WriteComment s =>
             emit ("<!--" ^ s ^ "-->")
+        | WriteProcessingInstruction {target, data} =>
+            emit ("<?" ^ target ^ " " ^ data ^ "?>")
     end
 
   fun finishWriter (w : writer) : unit =

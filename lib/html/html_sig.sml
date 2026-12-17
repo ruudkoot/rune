@@ -48,11 +48,19 @@ sig
     templateContent : 'node list option
   }
 
+  (* A processing instruction, `<?target data?>`.
+
+     The parser makes one of `<?` followed by a target of ASCII letters,
+     digits, `-` and `_` (the first not a digit or `-`), other than `xml` and
+     `xml-stylesheet` (WHATWG 13.2.5.72 to 13.2.5.76). *)
+  type processing_instruction = {target : string, data : string}
+
   (* A node inside an HTML element's content or document fragment. *)
   datatype node =
       Element of node element_data
     | Text of string
     | Comment of string
+    | ProcessingInstruction of processing_instruction
 
   (* An HTML element node. *)
   type element = node element_data
@@ -61,6 +69,7 @@ sig
   datatype doc_node =
       DocDoctype of doctype
     | DocComment of string
+    | DocProcessingInstruction of processing_instruction
     | DocElement of element
 
   (* A complete parsed HTML document. *)
@@ -216,6 +225,7 @@ sig
     | AttrNameRole
     | AttrValueRole
     | CommentRole
+    | ProcessingInstructionRole
     | DoctypeRole
     | RawTextRole
 
@@ -249,12 +259,19 @@ sig
 
   (* ---- XML Interop ---- *)
 
-  (* `toXml doc` strictly converts `doc` into an `Xml.document`. Raises `HtmlPos.HtmlError` if names or text are invalid XML. *)
+  (* `toXml doc` strictly converts `doc` into an `Xml.document`. Raises `HtmlPos.HtmlError` if names or text are invalid XML.
+
+     A processing instruction becomes an XML one; its target must be an XML
+     name other than `xml` in any case, and its data must not contain `?>`
+     (error codes `invalid-xml-pi-target` and `invalid-xml-pi-data`). *)
   val toXml : document -> Xml.document
 
-  (* `toXmlCoerce doc` converts `doc` into an `Xml.document`, safely coercing invalid names and characters. *)
+  (* `toXmlCoerce doc` converts `doc` into an `Xml.document`, safely coercing invalid names and characters.
+
+     A processing instruction whose target is not an XML name is dropped, and
+     `?>` in the data of one becomes `? >`. *)
   val toXmlCoerce : document -> Xml.document
 
-  (* `fromXml xmlDoc` converts an `Xml.document` into an `Html.document`. *)
+  (* `fromXml xmlDoc` converts an `Xml.document` into an `Html.document`. XML processing instructions become `ProcessingInstruction` nodes. *)
   val fromXml : Xml.document -> document
 end

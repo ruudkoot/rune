@@ -535,6 +535,7 @@ struct
         CharVector.all (fn c => c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r") s
       fun stripNode (Html.Text s) = Html.Text s
         | stripNode (Html.Comment s) = Html.Comment s
+        | stripNode (Html.ProcessingInstruction pi) = Html.ProcessingInstruction pi
         | stripNode (Html.Element el) = Html.Element (stripElem el)
       and stripElem (el : Html.element) : Html.element =
         let
@@ -641,6 +642,7 @@ struct
                     if isRaw then HtmlStream.writeEvent (w, HtmlStream.WriteRawText s)
                     else HtmlStream.writeEvent (w, HtmlStream.WriteText s)
                 | emitChild (Html.Comment s) = HtmlStream.writeEvent (w, HtmlStream.WriteComment s)
+                | emitChild (Html.ProcessingInstruction pi) = HtmlStream.writeEvent (w, HtmlStream.WriteProcessingInstruction pi)
                 | emitChild (Html.Element cel) = emitElement cel
               val () = List.app emitChild children
               val () = HtmlStream.writeEvent (w, HtmlStream.WriteEndTag tag)
@@ -657,6 +659,8 @@ struct
             })
         | emitDocNode (Html.DocComment s) =
             HtmlStream.writeEvent (w, HtmlStream.WriteComment s)
+        | emitDocNode (Html.DocProcessingInstruction pi) =
+            HtmlStream.writeEvent (w, HtmlStream.WriteProcessingInstruction pi)
         | emitDocNode (Html.DocElement el) =
             emitElement el
     in

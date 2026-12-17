@@ -27,6 +27,7 @@
 - `writeEvent` (val): [HTML_STREAM](../sig/HTML_STREAM.md#val-writeevent)
 - `writeFragment` (val): [HTML](../sig/HTML.md#val-writefragment)
 - `writeNode` (val): [HTML](../sig/HTML.md#val-writenode)
+- `WriteProcessingInstruction` (con): [HTML_STREAM](../sig/HTML_STREAM.md#con-writeprocessinginstruction)
 - `writer` (type): [HTML_STREAM](../sig/HTML_STREAM.md#type-writer)
 - `WriteRawText` (con): [HTML_STREAM](../sig/HTML_STREAM.md#con-writerawtext)
 - `writerToBinStream` (val): [HTML_STREAM](../sig/HTML_STREAM.md#val-writertobinstream)

@@ -69,6 +69,7 @@ sig
         <a href="#fld-endtag.selfclosing">selfClosing</a> : bool
       }
     | <a href="#con-comment">Comment</a> of string
+    | <a href="#con-processinginstruction">ProcessingInstruction</a> of {<a href="#fld-processinginstruction.target">target</a> : string, <a href="#fld-processinginstruction.data">data</a> : string}
     | <a href="#con-characters">Characters</a> of string
     | <a href="#con-eof">Eof</a>
   type <a href="#type-reader">reader</a>
@@ -96,6 +97,7 @@ sig
     | <a href="#con-writetext">WriteText</a> of string
     | <a href="#con-writerawtext">WriteRawText</a> of string
     | <a href="#con-writecomment">WriteComment</a> of string
+    | <a href="#con-writeprocessinginstruction">WriteProcessingInstruction</a> of {<a href="#fld-writeprocessinginstruction.target">target</a> : string, <a href="#fld-writeprocessinginstruction.data">data</a> : string}
   type <a href="#type-write_options">write_options</a> = {
     <a href="#fld-write_options.encoding">encoding</a> : WhatwgEncoding.encoding,
     <a href="#fld-write_options.escapenbsp">escapeNbsp</a> : bool,
@@ -203,11 +205,18 @@ datatype token =
       selfClosing : bool
     }
   | Comment of string
+  | ProcessingInstruction of {target : string, data : string}
   | Characters of string
   | Eof
 ```
 
 Tokens emitted by the WHATWG §13.2.5 tokenizer.
+
+`ProcessingInstruction {target, data}` is `<?target data?>` (13.2.5.72 to
+13\.2.5.76): the target is ASCII letters, digits, `-` and `_`, not
+starting with a digit or `-`, and not `xml` or `xml-stylesheet` (those and
+any other `<?` are bogus comments); one cut off by the end of the input is
+not emitted.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -225,6 +234,9 @@ Tokens emitted by the WHATWG §13.2.5 tokenizer.
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-endtag.attributes"></a>`attributes` | `raw_attr list` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-endtag.selfclosing"></a>`selfClosing` | `bool` |  |
 | <a name="con-comment"></a>`Comment` | `string` |  |
+| <a name="con-processinginstruction"></a>`ProcessingInstruction` | `{target : string, data : string}` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-processinginstruction.target"></a>`target` | `string` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-processinginstruction.data"></a>`data` | `string` |  |
 | <a name="con-characters"></a>`Characters` | `string` |  |
 | <a name="con-eof"></a>`Eof` |  |  |
 
@@ -381,9 +393,11 @@ datatype write_event =
   | WriteText of string
   | WriteRawText of string
   | WriteComment of string
+  | WriteProcessingInstruction of {target : string, data : string}
 ```
 
-Structured events written to an HTML output stream.
+Structured events written to an HTML output stream. A
+[`WriteProcessingInstruction`](#con-writeprocessinginstruction) is written as `<?target data?>`.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -401,6 +415,9 @@ Structured events written to an HTML output stream.
 | <a name="con-writetext"></a>`WriteText` | `string` |  |
 | <a name="con-writerawtext"></a>`WriteRawText` | `string` |  |
 | <a name="con-writecomment"></a>`WriteComment` | `string` |  |
+| <a name="con-writeprocessinginstruction"></a>`WriteProcessingInstruction` | `{target : string, data : string}` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-writeprocessinginstruction.target"></a>`target` | `string` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-writeprocessinginstruction.data"></a>`data` | `string` |  |
 
 ### <a name="type-write_options"></a>`write_options`
 

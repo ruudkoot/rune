@@ -218,3 +218,49 @@ svg path
 |         selected=""
 |         <b>
 |           "B"
+
+#data
+<?php echo 1;?><p>x<?c d?>
+#errors
+#document
+| <?php echo 1;>
+| <html>
+|   <head>
+|   <body>
+|     <p>
+|       "x"
+|       <?c d>
+
+#data
+<?xml version="1.0"?><p>
+#errors
+#document
+| <!-- ?xml version="1.0"? -->
+| <html>
+|   <head>
+|   <body>
+|     <p>
+
+#data
+<table><?t d?><tr><td>x</table>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <table>
+|       <?t d>
+|       <tbody>
+|         <tr>
+|           <td>
+|             "x"
+
+#data
+<?a b?>x<?c ?>
+#errors
+#document-fragment
+div
+#document
+| <?a b>
+| "x"
+| <?c >

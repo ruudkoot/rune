@@ -660,7 +660,8 @@ struct
               case node of
                   Html.Element _ => true
                 | Html.Text s => not (isAllWhitespace s)
-                | Html.Comment _ => false) children
+                | Html.Comment _ => false
+                | Html.ProcessingInstruction _ => false) children
           in
             if hasBadChild then
               emit (Error, ContentModel, "void-element-children",
@@ -693,6 +694,7 @@ struct
                                   "<" ^ name ^ "> cannot contain non-whitespace text");
                        go (atStart, rest))
                   | Html.Comment _ => go (atStart, rest)
+                  | Html.ProcessingInstruction _ => go (atStart, rest)
         in
           go (true, children)
         end

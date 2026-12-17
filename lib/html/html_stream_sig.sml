@@ -37,7 +37,13 @@ sig
   (* An unescaped HTML element attribute name-value pair. *)
   type raw_attr = {name : string, value : string}
 
-  (* Tokens emitted by the WHATWG §13.2.5 tokenizer. *)
+  (* Tokens emitted by the WHATWG §13.2.5 tokenizer.
+
+     `ProcessingInstruction {target, data}` is `<?target data?>` (13.2.5.72 to
+     13.2.5.76): the target is ASCII letters, digits, `-` and `_`, not
+     starting with a digit or `-`, and not `xml` or `xml-stylesheet` (those and
+     any other `<?` are bogus comments); one cut off by the end of the input is
+     not emitted. *)
   datatype token =
       Doctype of {
         name : string option,
@@ -56,6 +62,7 @@ sig
         selfClosing : bool
       }
     | Comment of string
+    | ProcessingInstruction of {target : string, data : string}
     | Characters of string
     | Eof
 
@@ -116,7 +123,8 @@ sig
 
   (* ---- Streaming HTML Writer ---- *)
 
-  (* Structured events written to an HTML output stream. *)
+  (* Structured events written to an HTML output stream. A
+     `WriteProcessingInstruction` is written as `<?target data?>`. *)
   datatype write_event =
       WriteDoctype of {name : string option, publicId : string option, systemId : string option}
     | WriteStartTag of {name : string, attributes : (string * string) list}
@@ -125,6 +133,7 @@ sig
     | WriteText of string
     | WriteRawText of string
     | WriteComment of string
+    | WriteProcessingInstruction of {target : string, data : string}
 
   (* Serialization options for the streaming writer. *)
   type write_options = {
