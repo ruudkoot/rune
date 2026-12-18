@@ -71,6 +71,16 @@ struct
     orelse nm = "READ"
     orelse nm = "READ-FROM-STRING"
     orelse nm = "READ-PRESERVING-WHITESPACE"
+    orelse nm = "READ-DELIMITED-LIST"
+    orelse nm = "COPY-READTABLE"
+    orelse nm = "READTABLE-CASE"
+    orelse nm = "SET-MACRO-CHARACTER"
+    orelse nm = "GET-MACRO-CHARACTER"
+    orelse nm = "MAKE-DISPATCH-MACRO-CHARACTER"
+    orelse nm = "SET-DISPATCH-MACRO-CHARACTER"
+    orelse nm = "GET-DISPATCH-MACRO-CHARACTER"
+    orelse nm = "SET-SYNTAX-FROM-CHAR"
+    orelse nm = "MACRO-FUNCTION"
 
   fun isEvalSymRef ({pkg, name} : C.sym_ref) : bool =
     isClPkg pkg andalso isEvalSymName name
@@ -85,6 +95,16 @@ struct
     orelse nm = "read"
     orelse nm = "read-from-string"
     orelse nm = "read-preserving-whitespace"
+    orelse nm = "read-delimited-list"
+    orelse nm = "copy-readtable"
+    orelse nm = "readtable-case"
+    orelse nm = "set-macro-character"
+    orelse nm = "get-macro-character"
+    orelse nm = "make-dispatch-macro-character"
+    orelse nm = "set-dispatch-macro-character"
+    orelse nm = "get-dispatch-macro-character"
+    orelse nm = "set-syntax-from-char"
+    orelse nm = "macro-function"
     orelse nm = "%eval-eval"
     orelse nm = "%eval-load"
     orelse nm = "%eval-compile"
@@ -390,6 +410,7 @@ struct
     andalso nm <> "intern"
     andalso nm <> "find-symbol"
     andalso nm <> "subtypep"
+    andalso nm <> "%prim-subtypep"
     andalso nm <> "eval"
     andalso nm <> "%eval-eval"
     andalso nm <> "%eval-compile"
@@ -401,9 +422,12 @@ struct
     andalso nm <> "read"
     andalso nm <> "read-from-string"
     andalso nm <> "read-preserving-whitespace"
+    andalso nm <> "get-macro-character"
+    andalso nm <> "get-dispatch-macro-character"
     andalso nm <> "parse-namestring"
     andalso nm <> "ensure-directories-exist"
     andalso nm <> "rename-file"
+    andalso nm <> "array-displacement"
     andalso nm <> "apply"
     andalso nm <> "$apply"
     andalso nm <> "funcall"
@@ -570,9 +594,8 @@ struct
     | ("code-char", [C.Lit (C.CFix z)]) =>
         (let val c = IntInf.toInt z in
            if isValidScalar c then SOME (C.Lit (C.CChar c))
-           else if c >= 0 andalso c <= 0x10FFFF then SOME (C.Lit (C.CChar c))
            else SOME (C.Lit C.CNil)
-         end handle Overflow => NONE)
+         end handle Overflow => SOME (C.Lit C.CNil))
     | ("char=", _ :: _) =>
         (case extractChars args of SOME cs => SOME (boolLit (cmpChain (op=, cs))) | NONE => NONE)
     | ("char<", _ :: _) =>

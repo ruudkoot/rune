@@ -1449,6 +1449,63 @@ are memoized under `codeConfiguration` (which adds target, ISA fingerprint,
 and `--verify-store` recompiles every unit and link fresh to enforce
 byte-for-byte agreement.
 
+## rlisp's units
+
+rlisp, the ANSI Common Lisp compiler ([plans/language/lisp.md](plans/language/lisp.md),
+M9, M26; [rlisp.md](rlisp.md)), stores per-file compilation units and `.rlf`
+FASL metadata in Rune's `UnitStore` as a client of its own (`src/rlisp/store.sml`,
+`ClStore`, magic `"RLC"` version `1`) and links compiled Common Lisp programs
+against frozen SML runtime and stdlib layers through Rune's `Link.unitCode`.
+
+**Interfaces and usages (`ClIface`).** Each Common Lisp compilation unit has an
+interface encoded deterministically by `ClIface` (`src/rlisp/iface.sml`, `Pickle`
+header `"CLI1"` with source spans stripped so fingerprints are
+path-independent): unit identity, dialect (`ansi`/`modern`) and sorted
+`--ext=...` flags, `defpackage` / package-mutation patches, global
+declarations, exported function `Link.key`s and arities, span-stripped
+`ClCoreText` macro transformers (`defmacro`, compiler macros, symbol macros),
+dependency fingerprints, and `evalReachable`. Each unit's entry in `ClStore`
+holds:
+
+* **Key:** hash of the unit name and its source file hashes (read through
+  `UnitStore.hashBy` stat memoization). `unitSettings` separates `--language`,
+  canonical sorted `--ext` flags, feature list (`*features*`), and
+  canonicalized `-L` search paths so cached units never cross-contaminate
+  across dialects, extensions, or search orders.
+* **Head:** dependency usages (`dep UNIT` paired with `ClIface.fingerprint`),
+  export digest, lint level, and rolling `prior` digest (`ClStore.priorOf`). An
+  entry stands when its lint level suffices and either `prior` matches or every
+  usage holds (`ClStore.holdsBy`).
+* **Sections:** `iface` (`ClIface` bytes), `corePart` (target-independent
+  span-stripped `ClCoreText` IR), `metaPart` (optional unit metadata), and
+  `codePart` (optional `UnitFile` or linked `.rbc` bytes).
+
+**Four frozen layers (`rlisp.{support,eval,stdlib,}.layer`).** `make rlisp`
+builds and pre-links four read-only layers packaged beside `bin/rlisp` and
+installed under `lib/rlisp/`:
+
+1. `bin/rlisp.support.layer`: precompiled `lib/language/lisp/runtime/support_entry.sml`
+   (`registers/` and `stack/`).
+2. `bin/rlisp.eval.layer`: precompiled `eval_runtime.build` (compiler/runtime
+   eval and `compile`/`load` helpers), delta-filtered against
+   `bin/rlisp.support.layer` so zero duplicate `.rbu` units exist; linked via
+   `ClSupportAbi` and `Link.unitCode` only when runtime `eval`/`compile`/`load`
+   or `*features*` runtime evaluation is reachable.
+3. `bin/rlisp.stdlib.layer`: precompiled ANSI stdlib units (`ifaces/*.cli`,
+   `registers/*.rbu`, `stack/*.rbu`, `base.rbl`/`base_eval.rbl`, and
+   `stdlib.manifest`) covering `share/rlisp/ansi/*`.
+4. `bin/rlisp.layer`: frozen `ClStore` snapshot covering `share/rlisp/` across
+   standard and extension configurations, pruned to the current
+   `Config.identity`.
+
+User compilations read from their writable overlay store (`.rlisp` beside the
+root file, or `--store DIR` / `RLISP_STORE`; `--no-store` disables it), then
+`--layer DIR`, then `--snapshot DIR`. At `-o`, linked `.rbc` outputs are
+memoized under `codeConfiguration` (adding target, ISA fingerprint, `-O` level,
+passes, and layer manifest digests) and the canonical `ClCore` hash; `--whole`
+bypasses all stores and layers as the reference, and `--verify-store`
+recompiles fresh to enforce byte-for-byte agreement.
+
 ## The graph
 
 `rune --deps FILE...` puts files in an order where each comes after the

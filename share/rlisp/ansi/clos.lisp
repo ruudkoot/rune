@@ -371,6 +371,7 @@
 ;;; ---- Extension / Generic-Function Hooks (upgraded by M18/M19) ----
 
 (defvar *%gf-dispatch-hook* nil)
+(defvar *%make-instance-hook* nil)
 (defvar *%allocate-instance-hook* nil)
 (defvar *%initialize-instance-hook* nil)
 (defvar *%shared-initialize-hook* nil)
@@ -416,7 +417,11 @@
   (defun %err (msg &optional datum)
     (if datum
         (error (concatenate 'string msg ": " (prin1-to-string datum)))
-        (error msg))))
+        (error msg)))
+
+  (defun %prog-err (msg &optional datum)
+    (declare (ignore msg datum))
+    (error 'program-error)))
 
 ;;; ---- Metaobject Slot Layouts & Fast Bootstrap Accessors ----
 
@@ -464,7 +469,8 @@
     defgeneric-methods
     declarations
     documentation
-    pic4))
+    pic4
+    has-eql-p))
 
 (defvar *%method-slot-names*
   '(generic-function
@@ -530,6 +536,7 @@
 (defvar *%built-in-class* nil)
 (defvar *%structure-class* nil)
 (defvar *%standard-class* nil)
+(defvar *%condition-class* nil)
 (defvar *%funcallable-standard-object-class* nil)
 (defvar *%funcallable-standard-class* nil)
 (defvar *%slot-definition-class* nil)
@@ -848,8 +855,34 @@
       (when *%redef-migration-hook*
         (funcall *%redef-migration-hook* inst (nreverse added) discarded plist)))))
 
+(defvar *%forward-ref-table* (make-hash-table :test #'eq))
+
+(defun %forward-ref-p (cls)
+  (if (gethash cls *%forward-ref-table*) t nil))
+
+(defun %has-forward-ref-super-p (cls)
+  (or (%forward-ref-p cls)
+      (let ((found nil))
+        (dolist (sup (%cls-direct-supers cls))
+          (when (%has-forward-ref-super-p sup)
+            (setq found t)
+            (return)))
+        found)))
+
+(defun %ensure-forward-ref-class (name)
+  (or (cl:find-class name nil)
+      (let ((cls (%bootstrap-make-raw-class *%standard-class* name nil)))
+        (setf (gethash cls *%forward-ref-table*) t)
+        (when name
+          (setf (gethash name *%class-table*) cls))
+        cls)))
+
 (defun finalize-inheritance (class)
+  (when (%forward-ref-p class)
+    (%err "Cannot finalize forward-referenced class" (%cls-name class)))
   (dolist (sup (%cls-direct-supers class))
+    (when (%forward-ref-p sup)
+      (%err "Cannot finalize class with forward-referenced superclass" (%cls-name sup)))
     (unless (%cls-finalized-p sup)
       (finalize-inheritance sup)))
   (let* ((old-w (%cls-wrapper class))
@@ -931,6 +964,9 @@
   (setq *%funcallable-standard-class* (%bootstrap-make-raw-class *%standard-class* 'funcallable-standard-class nil))
   (%set-cls-wrapper *%funcallable-standard-class*
                     (%rt-make-wrapper *%funcallable-standard-class* 'funcallable-standard-class *%class-slot-names* nil))
+  (setq *%condition-class* (%bootstrap-make-raw-class *%standard-class* 'condition-class nil))
+  (%set-cls-wrapper *%condition-class*
+                    (%rt-make-wrapper *%condition-class* 'condition-class *%class-slot-names* nil))
 
   ;; Step 3: Core class & metaobject hierarchy.
   (setq *%t-class* (%bootstrap-make-raw-class *%built-in-class* 't nil))
@@ -946,9 +982,11 @@
   (%set-cls-direct-supers *%structure-class* (list *%class-class*))
   (%set-cls-direct-supers *%standard-class* (list *%class-class*))
   (%set-cls-direct-supers *%funcallable-standard-class* (list *%class-class*))
+  (%set-cls-direct-supers *%condition-class* (list *%class-class*))
   (%set-cls-direct-subs *%class-class*
                         (list *%built-in-class* *%structure-class*
-                              *%standard-class* *%funcallable-standard-class*))
+                              *%standard-class* *%funcallable-standard-class*
+                              *%condition-class*))
 
   ;; Slot-definition metaobject classes.
   (setq *%slot-definition-class*
@@ -1079,6 +1117,7 @@
                    *%structure-class*
                    *%standard-class*
                    *%funcallable-standard-class*
+                   *%condition-class*
                    *%slot-definition-class*
                    *%direct-slot-definition-class*
                    *%effective-slot-definition-class*
@@ -1104,6 +1143,7 @@
                       (eq c *%built-in-class*)
                       (eq c *%structure-class*)
                       (eq c *%funcallable-standard-class*)
+                      (eq c *%condition-class*)
                       (eq c *%standard-direct-slot-definition-class*)
                       (eq c *%standard-effective-slot-definition-class*))
             (%set-cls-wrapper c (%rt-make-wrapper c (%cls-name c) esd-names nil)))))
@@ -1161,25 +1201,34 @@
     (t (%err "(setf find-class): expected class or nil" new-value))))
 
 (defun cl:class-name (class)
-  (unless (class-p class)
-    (%err "class-name: expected class" class))
-  (%cls-name class))
+  (if *%clos-gf-ready*
+      (%dispatch-gf (gethash 'cl:class-name *%gf-table*) (list class))
+      (progn
+        (unless (class-p class)
+          (%err "class-name: expected class" class))
+        (%cls-name class))))
 
 (defun (setf cl:class-name) (new-value class)
-  (unless (class-p class)
-    (%err "(setf class-name): expected class" class))
-  (%set-cls-name class new-value))
+  (if *%clos-gf-ready*
+      (%dispatch-gf (gethash '(setf cl:class-name) *%gf-table*) (list new-value class))
+      (progn
+        (unless (class-p class)
+          (%err "(setf class-name): expected class" class))
+        (%set-cls-name class new-value))))
 
 (defun %stream-class-name (x)
-  (cond
-    ((and (fboundp 'cl::synonym-stream-p) (funcall (fdefinition 'cl::synonym-stream-p) x)) 'synonym-stream)
-    ((and (fboundp 'cl::broadcast-stream-p) (funcall (fdefinition 'cl::broadcast-stream-p) x)) 'broadcast-stream)
-    ((and (fboundp 'cl::concatenated-stream-p) (funcall (fdefinition 'cl::concatenated-stream-p) x)) 'concatenated-stream)
-    ((and (fboundp 'cl::two-way-stream-p) (funcall (fdefinition 'cl::two-way-stream-p) x)) 'two-way-stream)
-    ((and (fboundp 'cl::echo-stream-p) (funcall (fdefinition 'cl::echo-stream-p) x)) 'echo-stream)
-    ((and (fboundp 'cl::string-stream-p) (funcall (fdefinition 'cl::string-stream-p) x)) 'string-stream)
-    ((and (fboundp 'cl::file-stream-p) (funcall (fdefinition 'cl::file-stream-p) x)) 'file-stream)
-    (t 'stream)))
+  (let ((tag (if *%clos-native-ok*
+                 (cl::$stream-class-tag x)
+                 nil)))
+    (case tag
+      (:synonym-stream 'synonym-stream)
+      (:broadcast-stream 'broadcast-stream)
+      (:concatenated-stream 'concatenated-stream)
+      (:two-way-stream 'two-way-stream)
+      (:echo-stream 'echo-stream)
+      (:string-stream 'string-stream)
+      (:file-stream 'file-stream)
+      (otherwise 'stream))))
 
 (defun cl:class-of (x)
   (cond
@@ -1211,6 +1260,8 @@
      (gethash (%stream-class-name x) *%class-table*))
     ((and (fboundp 'random-state-p) (funcall (fdefinition 'random-state-p) x))
      (gethash 'random-state *%class-table*))
+    ((and (fboundp 'readtablep) (funcall (fdefinition 'readtablep) x))
+     (gethash 'readtable *%class-table*))
     ((vectorp x) (gethash 'vector *%class-table*))
     ((arrayp x) (gethash 'array *%class-table*))
     ((functionp x) (gethash 'function *%class-table*))
@@ -1317,11 +1368,11 @@
     (if (eq alloc ':class)
         (let ((v (cdr loc)))
           (if (eq v *%unbound-sentinel*)
-              (cl:slot-unbound class instance (%sd-name slotd))
+              (values (cl:slot-unbound class instance (%sd-name slotd)))
               v))
         (let ((v (%rt-slot-ref-or instance loc *%unbound-sentinel*)))
           (if (eq v *%unbound-sentinel*)
-              (cl:slot-unbound class instance (%sd-name slotd))
+              (values (cl:slot-unbound class instance (%sd-name slotd)))
               v)))))
 
 (defun (setf slot-value-using-class) (new-value class instance slotd)
@@ -1382,45 +1433,89 @@
        (if (%find-esd cls slot-name) t nil)))
     (t nil)))
 
+(defun %struct-slot-index-of (object slot-name)
+  (let ((desc (cl::%ds-find-desc (cl::%struct-type object))))
+    (when desc
+      (let ((found nil))
+        (dolist (sd (cl::%ds-desc-slots desc))
+          (when (eq (cl::%ds-slot-name sd) slot-name)
+            (setq found (cl::%ds-slot-index sd))
+            (return)))
+        found))))
+
 (defun cl:slot-value (object slot-name)
-  (unless (%rt-instance-p object)
-    (let ((cls (cl:class-of object)))
-      (return-from cl:slot-value (cl:slot-missing cls object slot-name 'cl:slot-value))))
-  (let* ((cls (%rt-instance-class object))
-         (esd (%find-esd cls slot-name)))
-    (if esd
-        (slot-value-using-class cls object esd)
-        (cl:slot-missing cls object slot-name 'cl:slot-value))))
+  (cond
+    ((cl::%struct-instance-p object)
+     (let ((idx (%struct-slot-index-of object slot-name)))
+       (if idx
+           (svref (cl::%struct-slots object) idx)
+           (values (cl:slot-missing (cl:class-of object) object slot-name 'cl:slot-value)))))
+    ((not (%rt-instance-p object))
+     (values (cl:slot-missing (cl:class-of object) object slot-name 'cl:slot-value)))
+    (t
+     (let* ((cls (%rt-instance-class object))
+            (esd (%find-esd cls slot-name)))
+       (if esd
+           (slot-value-using-class cls object esd)
+           (values (cl:slot-missing cls object slot-name 'cl:slot-value)))))))
 
 (defun (setf cl:slot-value) (new-value object slot-name)
-  (unless (%rt-instance-p object)
-    (let ((cls (cl:class-of object)))
-      (return-from cl:slot-value (cl:slot-missing cls object slot-name 'setf new-value))))
-  (let* ((cls (%rt-instance-class object))
-         (esd (%find-esd cls slot-name)))
-    (if esd
-        (funcall #'(setf slot-value-using-class) new-value cls object esd)
-        (cl:slot-missing cls object slot-name 'setf new-value))))
+  (cond
+    ((cl::%struct-instance-p object)
+     (let ((idx (%struct-slot-index-of object slot-name)))
+       (if idx
+           (setf (svref (cl::%struct-slots object) idx) new-value)
+           (progn
+             (cl:slot-missing (cl:class-of object) object slot-name 'setf new-value)
+             new-value))))
+    ((not (%rt-instance-p object))
+     (cl:slot-missing (cl:class-of object) object slot-name 'setf new-value)
+     new-value)
+    (t
+     (let* ((cls (%rt-instance-class object))
+            (esd (%find-esd cls slot-name)))
+       (if esd
+           (funcall #'(setf slot-value-using-class) new-value cls object esd)
+           (progn
+             (cl:slot-missing cls object slot-name 'setf new-value)
+             new-value))))))
 
 (defun cl:slot-boundp (object slot-name)
-  (unless (%rt-instance-p object)
-    (let ((cls (cl:class-of object)))
-      (return-from cl:slot-boundp (cl:slot-missing cls object slot-name 'cl:slot-boundp))))
-  (let* ((cls (%rt-instance-class object))
-         (esd (%find-esd cls slot-name)))
-    (if esd
-        (slot-boundp-using-class cls object esd)
-        (cl:slot-missing cls object slot-name 'cl:slot-boundp))))
+  (cond
+    ((cl::%struct-instance-p object)
+     (let ((idx (%struct-slot-index-of object slot-name)))
+       (if idx
+           t
+           (if (cl:slot-missing (cl:class-of object) object slot-name 'cl:slot-boundp) t nil))))
+    ((not (%rt-instance-p object))
+     (if (cl:slot-missing (cl:class-of object) object slot-name 'cl:slot-boundp) t nil))
+    (t
+     (let* ((cls (%rt-instance-class object))
+            (esd (%find-esd cls slot-name)))
+       (if esd
+           (slot-boundp-using-class cls object esd)
+           (if (cl:slot-missing cls object slot-name 'cl:slot-boundp) t nil))))))
 
 (defun cl:slot-makunbound (object slot-name)
-  (unless (%rt-instance-p object)
-    (let ((cls (cl:class-of object)))
-      (return-from cl:slot-makunbound (cl:slot-missing cls object slot-name 'cl:slot-makunbound))))
-  (let* ((cls (%rt-instance-class object))
-         (esd (%find-esd cls slot-name)))
-    (if esd
-        (slot-makunbound-using-class cls object esd)
-        (cl:slot-missing cls object slot-name 'cl:slot-makunbound))))
+  (cond
+    ((cl::%struct-instance-p object)
+     (let ((idx (%struct-slot-index-of object slot-name)))
+       (if idx
+           (progn (setf (svref (cl::%struct-slots object) idx) nil) object)
+           (progn
+             (cl:slot-missing (cl:class-of object) object slot-name 'cl:slot-makunbound)
+             object))))
+    ((not (%rt-instance-p object))
+     (cl:slot-missing (cl:class-of object) object slot-name 'cl:slot-makunbound)
+     object)
+    (t
+     (let* ((cls (%rt-instance-class object))
+            (esd (%find-esd cls slot-name)))
+       (if esd
+           (slot-makunbound-using-class cls object esd)
+           (progn
+             (cl:slot-missing cls object slot-name 'cl:slot-makunbound)
+             object))))))
 
 ;;; ---- Reader / Writer Dispatch (Multi-class + M18 GF Hookable) ----
 
@@ -1508,7 +1603,7 @@
      lp
        (when (consp cur)
          (unless (consp (cdr cur))
-           (%err "Odd number of initargs in property list" plist))
+           (%prog-err "Odd number of initargs in property list" plist))
          (if (eq (car cur) key)
              (setq found (cons t (cadr cur)))
              (progn (setq cur (cddr cur)) (go lp)))))
@@ -1520,7 +1615,9 @@
      lp
        (when (consp cur)
          (unless (consp (cdr cur))
-           (%err "Odd number of initargs" plist))
+           (%prog-err "Odd number of initargs" plist))
+         (unless (symbolp (car cur))
+           (%prog-err "Initarg key must be a symbol" (car cur)))
          (setq cur (cddr cur))
          (go lp)))))
 
@@ -1555,7 +1652,7 @@
          (when (consp cur)
            (let ((k (car cur)))
              (unless (%memq k valid-keys)
-               (%err "Invalid initialization argument" k)))
+               (%prog-err "Invalid initialization argument" k)))
            (setq cur (cddr cur))
            (go lp))))))
 
@@ -1604,7 +1701,7 @@
 
 (defvar *%valid-initargs-hook* nil)
 
-(defun cl:make-instance (class &rest initargs)
+(defun %base-make-instance (class &rest initargs)
   (when (symbolp class)
     (setq class (cl:find-class class)))
   (unless (class-p class)
@@ -1625,6 +1722,12 @@
       (apply #'cl:initialize-instance inst merged)
       inst)))
 
+(defun cl:make-instance (class &rest initargs)
+  (when *%make-instance-hook*
+    (return-from cl:make-instance
+      (apply *%make-instance-hook* class initargs)))
+  (apply #'%base-make-instance class initargs))
+
 ;;; ---- ENSURE-CLASS / VALIDATE-SUPERCLASS / DEFCLASS ----
 
 (defun validate-superclass (class superclass)
@@ -1639,6 +1742,10 @@
        (or (eq msc *%standard-class*) (eq msc *%funcallable-standard-class*)))
       ((eq mc *%funcallable-standard-class*)
        (or (eq msc *%standard-class*) (eq msc *%funcallable-standard-class*)))
+      ((eq mc *%condition-class*)
+       (or (eq msc *%condition-class*) (eq superclass *%t-class*)))
+      ((eq msc *%condition-class*)
+       (eq mc *%condition-class*))
       (t t))))
 
 (defun %unlink-from-superclasses (cls)
@@ -1660,27 +1767,45 @@
                      ((class-p metaclass) metaclass)
                      (t (%err "ensure-class: invalid metaclass" metaclass))))
          (raw-supers (if (null direct-superclasses)
-                         (if (subclassp meta *%funcallable-standard-class*)
-                             (list *%funcallable-standard-object-class*)
-                             (list *%standard-object-class*))
+                         (cond
+                           ((subclassp meta *%funcallable-standard-class*)
+                            (list *%funcallable-standard-object-class*))
+                           ((subclassp meta *%condition-class*)
+                            (list (cl:find-class 'cl:condition)))
+                           (t (list *%standard-object-class*)))
                          direct-superclasses))
          (supers (mapcar (lambda (s)
                            (cond ((class-p s) s)
-                                 ((symbolp s) (cl:find-class s))
+                                 ((symbolp s)
+                                  (or (cl:find-class s nil)
+                                      (%ensure-forward-ref-class s)))
                                  (t (%err "ensure-class: invalid superclass" s))))
                          raw-supers))
          (dsds (mapcar #'%make-direct-slot-def direct-slots)))
     (when (eq meta *%built-in-class*)
       (%err "Cannot redefine or define built-in-class via ensure-class" name))
-    (let ((target
-           (cond
-             ((null class)
-              (%bootstrap-make-raw-class meta name nil :doc documentation))
-             ((not (eq (cl:class-of class) meta))
-              (%err "Cannot change metaclass of existing class" name))
-             (t class))))
+    (let* ((was-fwd (and class (%forward-ref-p class)))
+           (target
+            (cond
+              ((null class)
+               (%bootstrap-make-raw-class meta name nil :doc documentation))
+              (was-fwd
+               (remhash class *%forward-ref-table*)
+               (unless (eq (cl:class-of class) meta)
+                 (let* ((w (%cls-wrapper meta))
+                        (n (length (%rt-wrapper-slot-names w)))
+                        (pairs nil))
+                   (dotimes (i n)
+                     (let ((v (%rt-slot-ref-or class i *%unbound-sentinel*)))
+                       (unless (eq v *%unbound-sentinel*)
+                         (push (cons i v) pairs))))
+                   (%rt-reset-slots class w n (nreverse pairs))))
+               class)
+              ((not (eq (cl:class-of class) meta))
+               (%err "Cannot change metaclass of existing class" name))
+              (t class))))
       (dolist (sup supers)
-        (unless (validate-superclass target sup)
+        (unless (or (%forward-ref-p sup) (validate-superclass target sup))
           (%err (concatenate 'string "Class "
                              (prin1-to-string name)
                              " cannot inherit from superclass "
@@ -1695,7 +1820,9 @@
       (%set-cls-doc target documentation)
       (when name
         (setf (gethash name *%class-table*) target))
-      (finalize-inheritance target)
+      (if (%has-forward-ref-super-p target)
+          (%set-cls-finalized-p target nil)
+          (finalize-inheritance target))
       ;; Register reader & writer dispatch entries for each direct slot
       (dolist (dsd dsds)
         (let ((sname (%sd-name dsd)))
@@ -1708,7 +1835,9 @@
       target)))
 
 (defun ensure-class (name &rest args)
-  (let ((existing (if name (cl:find-class name nil) nil)))
+  (let* ((found (if name (cl:find-class name nil) nil))
+         ;; CLHS DEFCLASS: only redefine an existing class if it is properly named by NAME.
+         (existing (if (and found (eq (%cls-name found) name)) found nil)))
     (apply #'ensure-class-using-class existing name args)))
 
 ;;; ---- DEFCLASS Macro ----
@@ -1718,7 +1847,7 @@
     (cond
       ((symbolp spec)
        (when (or (null spec) (eq spec t) (keywordp spec))
-         (%err "defclass: invalid slot name" spec))
+         (%prog-err "defclass: invalid slot name" spec))
        (list ':name spec ':has-initform nil ':initform nil
              ':initargs nil ':readers nil ':writers nil
              ':allocation ':instance ':has-alloc nil
@@ -1732,52 +1861,52 @@
              (ty t) (has-type nil)
              (doc nil) (has-doc nil))
          (unless (and (symbolp nm) (not (null nm)) (not (eq nm t)) (not (keywordp nm)))
-           (%err "defclass: invalid slot name" nm))
+           (%prog-err "defclass: invalid slot name" nm))
          (let ((cur opts))
            (tagbody
             lp
               (when (consp cur)
                 (unless (consp (cdr cur))
-                  (%err "defclass: odd slot option list" spec))
+                  (%prog-err "defclass: odd slot option list" spec))
                 (let ((k (car cur))
                       (v (cadr cur)))
                   (case k
                     (:reader
-                     (unless (symbolp v) (%err "defclass: :reader must be symbol" v))
+                     (unless (symbolp v) (%prog-err "defclass: :reader must be symbol" v))
                      (push v readers))
                     (:writer
                      (unless (or (symbolp v)
                                  (and (consp v) (eq (car v) 'setf) (consp (cdr v))
                                       (symbolp (cadr v)) (null (cddr v))))
-                       (%err "defclass: invalid :writer name" v))
+                       (%prog-err "defclass: invalid :writer name" v))
                      (push v writers))
                     (:accessor
-                     (unless (symbolp v) (%err "defclass: :accessor must be symbol" v))
+                     (unless (symbolp v) (%prog-err "defclass: :accessor must be symbol" v))
                      (push v readers)
                      (push (list 'setf v) writers))
                     (:initarg
-                     (unless (symbolp v) (%err "defclass: :initarg must be symbol" v))
+                     (unless (symbolp v) (%prog-err "defclass: :initarg must be symbol" v))
                      (push v initargs))
                     (:initform
-                     (when has-initform (%err "defclass: duplicate :initform in slot" nm))
+                     (when has-initform (%prog-err "defclass: duplicate :initform in slot" nm))
                      (setq has-initform t)
                      (setq initform v))
                     (:allocation
-                     (when has-alloc (%err "defclass: duplicate :allocation in slot" nm))
+                     (when has-alloc (%prog-err "defclass: duplicate :allocation in slot" nm))
                      (unless (or (eq v ':instance) (eq v ':class))
-                       (%err "defclass: invalid :allocation" v))
+                       (%prog-err "defclass: invalid :allocation" v))
                      (setq has-alloc t)
                      (setq alloc v))
                     (:type
-                     (when has-type (%err "defclass: duplicate :type in slot" nm))
+                     (when has-type (%prog-err "defclass: duplicate :type in slot" nm))
                      (setq has-type t)
                      (setq ty v))
                     (:documentation
-                     (when has-doc (%err "defclass: duplicate :documentation in slot" nm))
-                     (unless (stringp v) (%err "defclass: :documentation must be string" v))
+                     (when has-doc (%prog-err "defclass: duplicate :documentation in slot" nm))
+                     (unless (stringp v) (%prog-err "defclass: :documentation must be string" v))
                      (setq has-doc t)
                      (setq doc v))
-                    (otherwise (%err "defclass: unknown slot option" k))))
+                    (otherwise (%prog-err "defclass: unknown slot option" k))))
                 (setq cur (cddr cur))
                 (go lp))))
          (list ':name nm
@@ -1788,7 +1917,7 @@
                ':allocation alloc ':has-alloc has-alloc
                ':type ty ':has-type has-type
                ':doc doc ':has-doc has-doc)))
-      (t (%err "defclass: invalid slot specifier" spec))))
+      (t (%prog-err "defclass: invalid slot specifier" spec))))
 
   (defun %parse-class-options (options)
     (let ((has-doc nil) (doc nil)
@@ -1796,41 +1925,46 @@
           (has-dinit nil) (dinit nil))
       (dolist (opt options)
         (unless (consp opt)
-          (%err "defclass: invalid class option" opt))
+          (%prog-err "defclass: invalid class option" opt))
         (case (car opt)
           (:documentation
-           (when has-doc (%err "defclass: duplicate :documentation option"))
+           (when has-doc (%prog-err "defclass: duplicate :documentation option"))
            (unless (and (consp (cdr opt)) (null (cddr opt)) (stringp (cadr opt)))
-             (%err "defclass: invalid :documentation option" opt))
+             (%prog-err "defclass: invalid :documentation option" opt))
            (setq has-doc t)
            (setq doc (cadr opt)))
           (:metaclass
-           (when has-meta (%err "defclass: duplicate :metaclass option"))
+           (when has-meta (%prog-err "defclass: duplicate :metaclass option"))
            (unless (and (consp (cdr opt)) (null (cddr opt)) (symbolp (cadr opt)))
-             (%err "defclass: invalid :metaclass option" opt))
+             (%prog-err "defclass: invalid :metaclass option" opt))
            (setq has-meta t)
            (setq meta (cadr opt)))
           (:default-initargs
-           (when has-dinit (%err "defclass: duplicate :default-initargs option"))
+           (when has-dinit (%prog-err "defclass: duplicate :default-initargs option"))
            (setq has-dinit t)
            (let ((cur (cdr opt))
+                 (seen-keys nil)
                  (pairs nil))
              (tagbody
               lp
                 (when (consp cur)
                   (unless (and (consp (cdr cur)) (symbolp (car cur)))
-                    (%err "defclass: malformed :default-initargs" opt))
+                    (%prog-err "defclass: malformed :default-initargs" opt))
+                  (when (%memq (car cur) seen-keys)
+                    (%prog-err "defclass: duplicate key in :default-initargs" (car cur)))
+                  (push (car cur) seen-keys)
                   (push (list (car cur) (cadr cur)) pairs)
                   (setq cur (cddr cur))
                   (go lp)))
+             (when cur (%prog-err "defclass: improper :default-initargs" opt))
              (setq dinit (nreverse pairs))))
           (otherwise
-           (%err "defclass: unknown class option" (car opt)))))
+           (%prog-err "defclass: unknown class option" (car opt)))))
       (list has-doc doc has-meta meta has-dinit dinit))))
 
 (defmacro cl:defclass (name direct-superclasses direct-slots &rest options)
   (unless (symbolp name)
-    (%err "defclass: class name must be a symbol" name))
+    (%prog-err "defclass: class name must be a symbol" name))
   (let* ((parsed-slots (mapcar #'%parse-slot-spec direct-slots))
          (parsed-opts (%parse-class-options options))
          (has-doc (car parsed-opts))
@@ -1839,9 +1973,14 @@
          (meta (cadddr parsed-opts))
          (has-dinit (car (cddddr parsed-opts)))
          (dinit (cadr (cddddr parsed-opts)))
+         (seen-slot-names nil)
          (all-readers nil)
          (all-writers nil))
     (dolist (ps parsed-slots)
+      (let ((snm (getf ps ':name)))
+        (when (%memq snm seen-slot-names)
+          (%prog-err "defclass: duplicate slot name" snm))
+        (push snm seen-slot-names))
       (dolist (r (getf ps ':readers))
         (unless (%memq r all-readers) (push r all-readers)))
       (dolist (w (getf ps ':writers))
@@ -1867,27 +2006,32 @@
                                 `(':documentation ,(getf ps ':doc)))))
                    parsed-slots))
           (reader-defs
-           (mapcar (lambda (r)
-                     `(progn
-                        (declaim (notinline ,r))
-                        (defun ,r (object)
-                          (%dispatch-reader ',r object))
-                        (cl::%set-fdef-entry ',r (function ,r))))
-                   all-readers))
+           (unless *%clos-gf-ready*
+             (mapcar (lambda (r)
+                       `(progn
+                          (declaim (notinline ,r))
+                          (defun ,r (object)
+                            (%dispatch-reader ',r object))
+                          (cl::%set-fdef-entry ',r (function ,r))))
+                     all-readers)))
           (writer-defs
-           (mapcar (lambda (w)
-                     (if (symbolp w)
-                         `(progn
-                            (declaim (notinline ,w))
-                            (defun ,w (new-value object)
-                              (%dispatch-writer ',w new-value object))
-                            (cl::%set-fdef-entry ',w (function ,w)))
-                         `(progn
-                            (defun ,w (new-value object)
-                              (%dispatch-writer ',w new-value object))
-                            (cl::%set-fdef-entry ',w (function ,w)))))
-                   all-writers)))
+           (unless *%clos-gf-ready*
+             (mapcar (lambda (w)
+                       (if (symbolp w)
+                           `(progn
+                              (declaim (notinline ,w))
+                              (defun ,w (new-value object)
+                                (%dispatch-writer ',w new-value object))
+                              (cl::%set-fdef-entry ',w (function ,w)))
+                           `(progn
+                              (defun ,w (new-value object)
+                                (%dispatch-writer ',w new-value object))
+                              (cl::%set-fdef-entry ',w (function ,w)))))
+                     all-writers))))
       `(progn
+         (eval-when (:compile-toplevel)
+           (when (cl:fboundp 'rlisp-clos::%ensure-forward-ref-class)
+             (rlisp-clos::%ensure-forward-ref-class ',name)))
          ,@reader-defs
          ,@writer-defs
          (ensure-class ',name
@@ -1952,7 +2096,7 @@
     (when (and cls
                (not (eq (cl:class-of cls) *%built-in-class*))
                (not (eq (cl:class-of cls) *%structure-class*)))
-      (let ((supers (mapcar #'cl:class-name (%cls-direct-supers cls))))
+      (let ((supers (mapcar #'%cls-name (%cls-direct-supers cls))))
         (cons ':standard (or supers (list 'standard-object)))))))
 
 (defun %clos-typep-ext-hook (object type-spec env)
@@ -2125,6 +2269,8 @@
 (defun %set-gf-doc (gf v) (%rt-slot-set-at gf 14 v))
 (defun %gf-pic4 (gf) (%rt-slot-ref-or gf 15 nil))
 (defun %set-gf-pic4 (gf v) (%rt-slot-set-at gf 15 v))
+(defun %gf-has-eql-p (gf) (%rt-slot-ref-or gf 16 nil))
+(defun %set-gf-has-eql-p (gf v) (%rt-slot-set-at gf 16 v))
 
 (defun %m-gf (m) (%rt-slot-ref-or m 0 nil))
 (defun %set-m-gf (m v) (%rt-slot-set-at m 0 v))
@@ -2186,12 +2332,15 @@
 (defun generic-function-declarations (gf) (%gf-decls (%resolve-gf gf)))
 
 (defun method-generic-function (m) (%m-gf m))
-(defun cl:method-qualifiers (m) (%m-qualifiers m))
+(defun %method-qualifiers-impl (m) (%m-qualifiers m))
+(defun cl:method-qualifiers (m) (%method-qualifiers-impl m))
 (defun method-lambda-list (m) (%m-lambda-list m))
 (defun method-specializers (m) (%m-specializers m))
 (defun method-function (m) (%m-function m))
-(defun cl:function-keywords (m)
+(defun %function-keywords-impl (m)
   (values (%m-keywords m) (if (%m-allow-other-p m) t nil)))
+(defun cl:function-keywords (m)
+  (%function-keywords-impl m))
 
 (defun find-generic-function (name &optional (errorp t))
   (let ((gf (gethash name *%gf-table*)))
@@ -2244,24 +2393,24 @@
              (setq cur (cdr cur))
              (cond
                ((eq item '&optional)
-                (unless (eq sec ':req) (%err "Misplaced &optional in method lambda list" sll))
+                (unless (eq sec ':req) (%prog-err "Misplaced &optional in method lambda list" sll))
                 (setq sec ':opt))
                ((eq item '&rest)
                 (unless (or (eq sec ':req) (eq sec ':opt))
-                  (%err "Misplaced &rest in method lambda list" sll))
+                  (%prog-err "Misplaced &rest in method lambda list" sll))
                 (unless (and (consp cur) (symbolp (car cur)) (not (%ll-keyword-p (car cur))))
-                  (%err "Missing variable after &rest" sll))
+                  (%prog-err "Missing variable after &rest" sll))
                 (setq rest-var (car cur))
                 (setq cur (cdr cur))
                 (setq sec ':after-rest))
                ((eq item '&key)
                 (unless (or (eq sec ':req) (eq sec ':opt) (eq sec ':after-rest))
-                  (%err "Misplaced &key in method lambda list" sll))
+                  (%prog-err "Misplaced &key in method lambda list" sll))
                 (setq has-key t)
                 (setq sec ':key))
                ((eq item '&allow-other-keys)
                 (unless (eq sec ':key)
-                  (%err "Misplaced &allow-other-keys in method lambda list" sll))
+                  (%prog-err "Misplaced &allow-other-keys in method lambda list" sll))
                 (setq allow-other t)
                 (setq sec ':after-allow))
                ((eq item '&aux)
@@ -2276,7 +2425,7 @@
                      ((and (consp item) (consp (cdr item)) (null (cddr item)) (symbolp (car item)))
                       (push (car item) req-vars)
                       (push (cadr item) req-specs))
-                     (t (%err "Invalid specialized parameter" item))))
+                     (t (%prog-err "Invalid specialized parameter" item))))
                   (:opt (push item opt-items))
                   (:key
                    (push item key-items)
@@ -2286,12 +2435,12 @@
                                 (caar item))
                                ((and (consp item) (symbolp (car item)))
                                 (intern (symbol-name (car item)) "KEYWORD"))
-                               (t (%err "Invalid &key parameter" item)))))
+                               (t (%prog-err "Invalid &key parameter" item)))))
                      (push kw key-names)))
                   (:aux (push item aux-items))
-                  (otherwise (%err "Unexpected parameter in lambda list" item))))))
+                  (otherwise (%prog-err "Unexpected parameter in lambda list" item))))))
            (go lp)))
-      (when cur (%err "Improper lambda list" sll))
+      (when cur (%prog-err "Improper lambda list" sll))
       (setq req-vars (nreverse req-vars))
       (setq req-specs (nreverse req-specs))
       (setq opt-items (nreverse opt-items))
@@ -2351,36 +2500,36 @@
              (setq cur (cdr cur))
              (cond
                ((eq item '&optional)
-                (unless (eq sec ':req) (%err "defgeneric: misplaced &optional" ll))
+                (unless (eq sec ':req) (%prog-err "defgeneric: misplaced &optional" ll))
                 (setq sec ':opt))
                ((eq item '&rest)
                 (unless (or (eq sec ':req) (eq sec ':opt))
-                  (%err "defgeneric: misplaced &rest" ll))
+                  (%prog-err "defgeneric: misplaced &rest" ll))
                 (unless (and (consp cur) (symbolp (car cur)) (not (%ll-keyword-p (car cur))))
-                  (%err "defgeneric: invalid &rest" ll))
+                  (%prog-err "defgeneric: invalid &rest" ll))
                 (setq rest-var (car cur))
                 (setq cur (cdr cur))
                 (setq sec ':after-rest))
                ((eq item '&key)
                 (unless (or (eq sec ':req) (eq sec ':opt) (eq sec ':after-rest))
-                  (%err "defgeneric: misplaced &key" ll))
+                  (%prog-err "defgeneric: misplaced &key" ll))
                 (setq has-key t)
                 (setq sec ':key))
                ((eq item '&allow-other-keys)
-                (unless (eq sec ':key) (%err "defgeneric: misplaced &allow-other-keys" ll))
+                (unless (eq sec ':key) (%prog-err "defgeneric: misplaced &allow-other-keys" ll))
                 (setq allow-other t)
                 (setq sec ':after-allow))
                ((eq item '&aux)
-                (%err "defgeneric: &aux not allowed in generic function lambda list" ll))
+                (%prog-err "defgeneric: &aux not allowed in generic function lambda list" ll))
                (t
                 (case sec
                   (:req
                    (unless (symbolp item)
-                     (%err "defgeneric: required parameter must be symbol" item))
+                     (%prog-err "defgeneric: required parameter must be symbol" item))
                    (push item req-vars))
                   (:opt
                    (unless (or (symbolp item) (and (consp item) (null (cdr item)) (symbolp (car item))))
-                     (%err "defgeneric: optional parameter cannot have initform" item))
+                     (%prog-err "defgeneric: optional parameter cannot have initform" item))
                    (push (if (consp item) (car item) item) opt-vars))
                   (:key
                    (push item key-items)
@@ -2393,10 +2542,10 @@
                            (consp (cdar item)) (null (cddar item))
                            (symbolp (caar item)) (symbolp (cadar item)))
                       (push (caar item) key-names))
-                     (t (%err "defgeneric: invalid &key parameter" item))))
-                  (otherwise (%err "defgeneric: unexpected parameter" item))))))
+                     (t (%prog-err "defgeneric: invalid &key parameter" item))))
+                  (otherwise (%prog-err "defgeneric: unexpected parameter" item))))))
            (go lp)))
-      (when cur (%err "defgeneric: improper lambda list" ll))
+      (when cur (%prog-err "defgeneric: improper lambda list" ll))
       (list ':req-vars (nreverse req-vars)
             ':opt-count (length opt-vars)
             ':rest-p (if rest-var t nil)
@@ -2439,14 +2588,14 @@
         (nreverse res))
       (progn
         (unless (= (length apo) (length req-vars))
-          (%err ":argument-precedence-order length mismatch" apo))
+          (%prog-err ":argument-precedence-order length mismatch" apo))
         (let ((indices nil))
           (dolist (sym apo)
             (let ((pos (%pos-eq sym req-vars)))
               (unless pos
-                (%err ":argument-precedence-order unknown parameter" sym))
+                (%prog-err ":argument-precedence-order unknown parameter" sym))
               (when (%memq pos indices)
-                (%err ":argument-precedence-order duplicate parameter" sym))
+                (%prog-err ":argument-precedence-order duplicate parameter" sym))
               (push pos indices)))
           (nreverse indices)))))
 
@@ -2586,12 +2735,12 @@
           (values nil nil)
           (values (%sort-methods (nreverse applicable) req-classes (%gf-apo gf)) t)))))
 
-(defun cl:compute-applicable-methods (gf args)
+(defun %compute-applicable-methods-impl (gf args)
   (let* ((gf (%resolve-gf gf))
          (req (%gf-req-count gf)))
     (unless gf (%err "compute-applicable-methods: expected generic-function" gf))
     (when (< (length args) req)
-      (%err "Too few arguments to generic function" (%gf-name gf)))
+      (error 'program-error))
     (let ((req-args (subseq args 0 req))
           (arg-classes nil)
           (applicable nil))
@@ -2636,11 +2785,15 @@
              (if (null cnm-args)
                  orig-args
                  (progn
-                   (unless (= (length cnm-args) (length orig-args))
-                     (%err "call-next-method: argument count mismatch" (%gf-name gf)))
+                   (when (< (length cnm-args) (%gf-req-count gf))
+                     (%err "call-next-method: too few arguments" (%gf-name gf)))
+                   (when (and (not (%gf-rest-p gf))
+                              (not (%gf-key-p gf))
+                              (> (length cnm-args) (+ (%gf-req-count gf) (%gf-opt-count gf))))
+                     (%err "call-next-method: too many arguments" (%gf-name gf)))
                    ;; CLHS §7.6.6: ordered applicable methods must match unless classes unchanged
-                   (let ((orig-meths (cl:compute-applicable-methods gf orig-args))
-                         (new-meths (cl:compute-applicable-methods gf cnm-args)))
+                   (let ((orig-meths (%compute-applicable-methods-impl gf orig-args))
+                         (new-meths (%compute-applicable-methods-impl gf cnm-args)))
                      (unless (equal orig-meths new-meths)
                        (%err "call-next-method: new arguments change applicable methods" (%gf-name gf))))
                    cnm-args))))
@@ -2719,6 +2872,9 @@
            (lambda (%g %m %a %nm)
              (declare (ignore %g %m %nm))
              (%eval-em-form (car args) env %g %a))))
+         (%with-mc-args
+          (let ((new-env (%eval-mc-args-bindings (car args) (cadr args) all-args env gf)))
+            (%eval-em-form (caddr args) new-env gf all-args)))
          (progn (%eval-em-progn args env gf all-args))
          (prog1
           (if (null args)
@@ -2910,7 +3066,7 @@
   (dolist (spec '((progn progn t)
                   (and and t)
                   (or or t)
-                  (list list t)
+                  (list list nil)
                   (append append t)
                   (nconc nconc t)
                   (+ + t)
@@ -3016,7 +3172,108 @@
                (go lp))))
         (nreverse res)))))
 
-(defmacro cl:define-method-combination (name &rest args)
+  (defun %mc-arg-ll-kw-p (sym)
+    (member sym '(&whole &optional &rest &body &key &allow-other-keys &aux) :test #'eq))
+
+  (defun %mc-arg-placeholders (arg-ll)
+    (let ((sec ':req)
+          (alist nil))
+      (labels ((add-var (v)
+                 (when (and (symbolp v) (not (assoc v alist :test #'eq)))
+                   (push (cons v (gensym "MC-ARG")) alist))))
+        (dolist (item arg-ll)
+          (cond
+            ((%mc-arg-ll-kw-p item)
+             (setq sec item))
+            ((member sec '(:req &whole &rest &body) :test #'eq)
+             (add-var item)
+             (when (eq sec '&whole) (setq sec ':req)))
+            ((member sec '(&optional &aux) :test #'eq)
+             (if (consp item)
+                 (progn
+                   (add-var (car item))
+                   (when (consp (cddr item))
+                     (add-var (caddr item))))
+                 (add-var item)))
+            ((eq sec '&key)
+             (if (consp item)
+                 (let ((vpart (car item)))
+                   (add-var (if (consp vpart) (cadr vpart) vpart))
+                   (when (consp (cddr item))
+                     (add-var (caddr item))))
+                 (add-var item))))))
+      (nreverse alist)))
+
+  (defun %eval-mc-args-bindings (arg-ll alist all-args env gf)
+    (let ((cur all-args)
+          (sec ':req)
+          (new-env env)
+          (ll arg-ll))
+      (labels ((bind-var (v val)
+                 (let ((cell (assoc v alist :test #'eq)))
+                   (when cell
+                     (push (cons (cdr cell) val) new-env)))))
+        (when (and (consp ll) (eq (car ll) '&whole) (consp (cdr ll)))
+          (bind-var (cadr ll) all-args)
+          (setq ll (cddr ll)))
+        (dolist (item ll)
+          (cond
+            ((%mc-arg-ll-kw-p item)
+             (setq sec item))
+            ((eq sec ':req)
+             (let ((val (if (consp cur)
+                            (prog1 (car cur) (setq cur (cdr cur)))
+                            nil)))
+               (bind-var item val)))
+            ((eq sec '&optional)
+             (let* ((v (if (consp item) (car item) item))
+                    (init (if (and (consp item) (consp (cdr item))) (cadr item) nil))
+                    (supp (if (and (consp item) (consp (cddr item))) (caddr item) nil)))
+               (if (consp cur)
+                   (progn
+                     (bind-var v (car cur))
+                     (when supp (bind-var supp t))
+                     (setq cur (cdr cur)))
+                   (progn
+                     (bind-var v (if init (%eval-em-form init new-env gf all-args) nil))
+                     (when supp (bind-var supp nil))))))
+            ((member sec '(&rest &body) :test #'eq)
+             (bind-var item cur))
+            ((eq sec '&key)
+             (let* ((spec (if (consp item) (car item) item))
+                    (kw (if (consp spec)
+                            (car spec)
+                            (intern (symbol-name spec) "KEYWORD")))
+                    (v (if (consp spec) (cadr spec) spec))
+                    (init (if (and (consp item) (consp (cdr item))) (cadr item) nil))
+                    (supp (if (and (consp item) (consp (cddr item))) (caddr item) nil))
+                    (found nil)
+                    (found-val nil)
+                    (tail cur))
+               (tagbody
+                lp-k
+                  (when (and (consp tail) (consp (cdr tail)))
+                    (if (eq (car tail) kw)
+                        (progn
+                          (setq found t)
+                          (setq found-val (cadr tail)))
+                        (progn
+                          (setq tail (cddr tail))
+                          (go lp-k)))))
+               (if found
+                   (progn
+                     (bind-var v found-val)
+                     (when supp (bind-var supp t)))
+                   (progn
+                     (bind-var v (if init (%eval-em-form init new-env gf all-args) nil))
+                     (when supp (bind-var supp nil))))))
+            ((eq sec '&aux)
+             (let* ((v (if (consp item) (car item) item))
+                    (init (if (and (consp item) (consp (cdr item))) (cadr item) nil)))
+               (bind-var v (if init (%eval-em-form init new-env gf all-args) nil)))))))
+      new-env))
+
+  (defmacro cl:define-method-combination (name &rest args)
   (unless (symbolp name)
     (%err "define-method-combination: name must be a symbol" name))
   (if (or (null args) (keywordp (car args)))
@@ -3070,14 +3327,10 @@
                (methods-sym (gensym "MC-METHODS"))
                (opts-sym (gensym "MC-OPTS"))
                (buckets-sym (gensym "MC-BUCKETS"))
+               (arg-alist (when has-arg-ll (%mc-arg-placeholders arg-ll)))
                (arg-bindings
                 (when has-arg-ll
-                  (let ((idx 0) (ab nil))
-                    (dolist (a arg-ll)
-                      (unless (%ll-keyword-p a)
-                        (push (list a `',(intern (concatenate 'string "%MC-ARG-" (prin1-to-string idx)) "RLISP-CLOS")) ab)
-                        (setq idx (1+ idx))))
-                    (nreverse ab))))
+                  (mapcar (lambda (p) (list (car p) `',(cdr p))) arg-alist)))
                (group-bindings
                 (let ((idx 0) (gb nil))
                   (dolist (pg parsed-groups)
@@ -3098,7 +3351,9 @@
                               ,@group-bindings
                               ,@arg-bindings)
                          ,@decls
-                         ,@forms))))
+                         ,(if has-arg-ll
+                              `(list '%with-mc-args ',arg-ll ',arg-alist (progn ,@forms))
+                              `(progn ,@forms))))))
              ',name)))))
 
 ;;; ---- Generic Function Dispatch & Caching ----
@@ -3121,7 +3376,7 @@
            lp-even
              (when (consp cur)
                (unless (consp (cdr cur))
-                 (%err "Odd number of keyword arguments to generic function" (%gf-name gf)))
+                 (%prog-err "Odd number of keyword arguments to generic function" (%gf-name gf)))
                (setq cur (cddr cur))
                (go lp-even))))
         ;; If any applicable method has &allow-other-keys, or (&rest without &key), or call has :allow-other-keys truthy -> ok
@@ -3158,22 +3413,34 @@
                  lp-chk
                    (when (consp cur)
                      (unless (%memq (car cur) valid)
-                       (%err "Invalid keyword argument to generic function" (car cur)))
+                       (%prog-err "Invalid keyword argument to generic function" (car cur)))
                      (setq cur (cddr cur))
                      (go lp-chk)))))))))))
 
 (defun %resolve-effective-runner (gf args)
-  (let ((applicable (cl:compute-applicable-methods gf args)))
+  (let ((applicable (%compute-applicable-methods-impl gf args)))
     (if (null applicable)
         (lambda (&rest call-args)
           (apply #'cl:no-applicable-method gf call-args))
-        (let ((em-form (compute-effective-method gf (%gf-mc gf) applicable)))
-          (if (null em-form)
+        (if (and (equal (%gf-mc gf) '(standard))
+                 (not (%gf-key-p gf))
+                 (let ((all-prim t))
+                   (dolist (m applicable all-prim)
+                     (when (or (%m-qualifiers m) (%m-keywords m) (%m-allow-other-p m))
+                       (setq all-prim nil)
+                       (return nil)))))
+            (let* ((m (car applicable))
+                   (mfn (%m-function m))
+                   (rest-ms (cdr applicable)))
               (lambda (&rest call-args)
-                (apply #'cl:no-applicable-method gf call-args))
-              (lambda (&rest call-args)
-                (%validate-gf-call-keywords gf applicable call-args)
-                (%eval-em-form em-form nil gf call-args)))))))
+                (funcall mfn gf m call-args rest-ms)))
+            (let ((em-form (compute-effective-method gf (%gf-mc gf) applicable)))
+              (if (null em-form)
+                  (lambda (&rest call-args)
+                    (apply #'cl:no-applicable-method gf call-args))
+                  (lambda (&rest call-args)
+                    (%validate-gf-call-keywords gf applicable call-args)
+                    (%eval-em-form em-form nil gf call-args))))))))
 
 (defun %gf-has-eql-specializers-p (gf)
   (let ((found nil))
@@ -3190,10 +3457,10 @@
         (opt (%gf-opt-count gf))
         (rest-or-key (or (%gf-rest-p gf) (%gf-key-p gf))))
     (when (< (length args) req)
-      (%err "Too few arguments to generic function" (%gf-name gf)))
+      (error 'program-error))
     (when (and (not rest-or-key) (> (length args) (+ req opt)))
-      (%err "Too many arguments to generic function" (%gf-name gf)))
-    (if (or (= req 0) (%gf-has-eql-specializers-p gf))
+      (error 'program-error))
+    (if (or (= req 0) (%gf-has-eql-p gf))
         (apply (%resolve-effective-runner gf args) args)
         (let ((pic (%gf-pic4 gf)))
           (if (and pic (or (not *%clos-native-ok*) (<= (length args) 8)))
@@ -3212,7 +3479,7 @@
 
 ;;; ---- ADD-METHOD / REMOVE-METHOD / FIND-METHOD / ENSURE-GENERIC-FUNCTION ----
 
-(defun cl:add-method (gf method)
+(defun %add-method-impl (gf method)
   (let ((gf (%resolve-gf gf)))
     (unless gf (%err "add-method: expected generic-function" gf))
     (unless (%method-p method) (%err "add-method: expected method" method))
@@ -3220,6 +3487,8 @@
       (%err "add-method: method already belongs to another generic function" method))
     (unless (= (length (%m-specializers method)) (%gf-req-count gf))
       (%err "add-method: method specializer count mismatch" (%gf-name gf)))
+    (when (%m-lambda-list method)
+      (%check-lambda-list-congruence gf (%parse-specialized-lambda-list (%m-lambda-list method))))
     (let ((quals (%m-qualifiers method))
           (specs (%m-specializers method))
           (filtered nil))
@@ -3229,11 +3498,14 @@
           (push existing filtered)))
       (%set-gf-methods gf (cons method (nreverse filtered))))
     (%set-m-gf method gf)
+    (%set-gf-has-eql-p gf (%gf-has-eql-specializers-p gf))
     (when (%gf-pic4 gf)
       (%rt-invalidate-pic4 (%gf-pic4 gf)))
     gf))
 
-(defun cl:remove-method (gf method)
+(defun cl:add-method (gf method) (%add-method-impl gf method))
+
+(defun %remove-method-impl (gf method)
   (let ((gf (%resolve-gf gf)))
     (unless gf (%err "remove-method: expected generic-function" gf))
     (unless (%method-p method) (%err "remove-method: expected method" method))
@@ -3241,15 +3513,27 @@
     (%set-gf-defgeneric-methods gf (remove method (%gf-defgeneric-methods gf) :test #'eq))
     (when (eq (%m-gf method) gf)
       (%set-m-gf method nil))
+    (%set-gf-has-eql-p gf (%gf-has-eql-specializers-p gf))
     (when (%gf-pic4 gf)
       (%rt-invalidate-pic4 (%gf-pic4 gf)))
     gf))
 
-(defun cl:find-method (gf qualifiers specializers &optional (errorp t))
+(defun cl:remove-method (gf method) (%remove-method-impl gf method))
+
+(defun %find-method-impl (gf qualifiers specializers &optional (errorp t))
   (let ((gf (%resolve-gf gf)))
     (unless gf (%err "find-method: expected generic-function" gf))
+    (unless (= (length specializers) (%gf-req-count gf))
+      (%err "find-method: wrong number of specializers" (%gf-name gf)))
     (let ((resolved-specs
-           (mapcar (lambda (s) (if (symbolp s) (cl:find-class s) s)) specializers))
+           (mapcar (lambda (s)
+                     (cond
+                       ((symbolp s) (cl:find-class s))
+                       ((and (consp s) (eq (car s) 'eql)
+                             (consp (cdr s)) (null (cddr s)))
+                        (intern-eql-specializer (cadr s)))
+                       (t s)))
+                   specializers))
           (found nil))
       (dolist (m (%gf-methods gf))
         (when (and (equal (%m-qualifiers m) qualifiers)
@@ -3262,13 +3546,25 @@
               (%err "No method matching qualifiers and specializers" (%gf-name gf))
               nil)))))
 
+(defun cl:find-method (gf qualifiers specializers &optional (errorp t))
+  (%find-method-impl gf qualifiers specializers errorp))
+
 (defun %install-gf-fdef (name gf)
   (cl::%clear-fmakunbound name)
-  (if *%clos-native-ok*
-      (cl::%set-fdef-entry name gf)
-      (let ((w (lambda (&rest args) (%dispatch-gf gf args))))
-        (%register-gf-fn w name)
-        (cl::%set-fdef-entry name w))))
+  (let ((already-wrapped
+         (and (cl:fboundp name)
+              (let ((cur (cl:fdefinition name)))
+                (and (not (eq cur gf))
+                     (eq (%resolve-gf cur) gf))))))
+    (unless already-wrapped
+      (if *%clos-native-ok*
+          (progn
+            (cl::%set-fdef-entry name gf)
+            (cl::$set-fdefinition name gf))
+          (let ((w (lambda (&rest args) (%dispatch-gf gf args))))
+            (%register-gf-fn w name)
+            (cl::%set-fdef-entry name w)
+            (cl::$set-fdefinition name w))))))
 
 (defun ensure-generic-function-using-class (gf function-name
                                             &key (lambda-list nil ll-p)
@@ -3277,7 +3573,12 @@
                                                  (generic-function-class *%standard-generic-function-class*)
                                                  (method-class *%standard-method-class*)
                                                  (declarations nil decls-p)
-                                                 (documentation nil doc-p))
+                                                 (declare nil decl-p)
+                                                 (documentation nil doc-p)
+                                                 (environment nil))
+  (declare (ignore environment))
+  (when (and decl-p (not decls-p))
+    (setq declarations declare decls-p t))
   (let* ((gf-cls (if (symbolp generic-function-class)
                      (cl:find-class generic-function-class)
                      generic-function-class))
@@ -3343,10 +3644,30 @@
       (%install-gf-fdef function-name target))
     target))
 
+(defvar *%clos-macro-p-hook* nil)
+
+(defun %symbol-is-macro-p (sym)
+  (and (symbolp sym)
+       (or (and *%clos-macro-p-hook* (funcall *%clos-macro-p-hook* sym))
+           (and (cl:fboundp 'cl::%symbol-macro-p)
+                (funcall (cl:fdefinition 'cl::%symbol-macro-p) sym)))))
+
 (defun cl:ensure-generic-function (function-name &rest args)
   (unless (%valid-fn-name-p function-name)
-    (%err "ensure-generic-function: invalid function name" function-name))
-  (let ((existing (gethash function-name *%gf-table*)))
+    (%prog-err "ensure-generic-function: invalid function name" function-name))
+  (let* ((bound (cl:fboundp function-name))
+         (existing (when bound (gethash function-name *%gf-table*))))
+    (when (and bound
+               (symbolp function-name)
+               (or (cl:special-operator-p function-name)
+                   (%symbol-is-macro-p function-name)))
+      (%prog-err "Function name names a macro or special operator" function-name))
+    (when (and bound
+               (or (null existing)
+                   (let ((cur-fn (cl:fdefinition function-name)))
+                     (and (not (eq cur-fn existing))
+                          (not (eq (%resolve-gf cur-fn) existing))))))
+      (%prog-err "Function name already names a non-generic function" function-name))
     (apply #'ensure-generic-function-using-class existing function-name args)))
 
 ;;; ---- DEFGENERIC & DEFMETHOD Macros ----
@@ -3367,16 +3688,27 @@
     m))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun %expand-method-lambda (sll body)
+  (defun %forms-mention-cnm-p (form)
+    (cond
+      ((eq form 'cl:call-next-method) t)
+      ((eq form 'cl:next-method-p) t)
+      ((consp form)
+       (or (%forms-mention-cnm-p (car form))
+           (%forms-mention-cnm-p (cdr form))))
+      (t nil)))
+
+  (defun %expand-method-lambda (sll body &optional block-name)
     (let* ((parsed (%parse-specialized-lambda-list sll))
            (split (%split-method-body body))
            (doc (car split))
            (decls (cadr split))
            (forms (caddr split))
+           (wrapped-forms (if block-name `((block ,block-name ,@forms)) forms))
            (gf-var (gensym "M-GF"))
            (m-var (gensym "M-SELF"))
            (args-var (gensym "M-ARGS"))
            (nm-var (gensym "M-NEXT"))
+           (uses-cnm (%forms-mention-cnm-p forms))
            (spec-exprs
             (mapcar (lambda (sp)
                       (cond
@@ -3388,14 +3720,21 @@
                         (t (%err "defmethod: invalid specializer" sp))))
                     (getf parsed ':req-specs)))
            (runner-expr
-            `(lambda (,gf-var ,m-var ,args-var ,nm-var)
-               (flet ((cl:next-method-p () (not (null ,nm-var)))
-                      (cl:call-next-method (&rest %cnm-args)
-                        (%invoke-next-method ,gf-var ,m-var ,args-var %cnm-args ,nm-var)))
-                 (apply (lambda ,(getf parsed ':inner-ll)
-                          ,@decls
-                          ,@forms)
-                        ,args-var)))))
+            (if uses-cnm
+                `(lambda (,gf-var ,m-var ,args-var ,nm-var)
+                   (flet ((cl:next-method-p () (not (null ,nm-var)))
+                          (cl:call-next-method (&rest %cnm-args)
+                            (%invoke-next-method ,gf-var ,m-var ,args-var %cnm-args ,nm-var)))
+                     (apply (lambda ,(getf parsed ':inner-ll)
+                              ,@decls
+                              ,@wrapped-forms)
+                            ,args-var)))
+                `(lambda (,gf-var ,m-var ,args-var ,nm-var)
+                   (declare (ignore ,gf-var ,m-var ,nm-var))
+                   (apply (lambda ,(getf parsed ':inner-ll)
+                            ,@decls
+                            ,@wrapped-forms)
+                          ,args-var)))))
       (list parsed doc spec-exprs runner-expr)))
 
   (defun %make-gf-static-defun (name)
@@ -3413,7 +3752,7 @@
 
 (defmacro cl:defgeneric (function-name lambda-list &rest options)
   (unless (%valid-fn-name-p function-name)
-    (%err "defgeneric: invalid function name" function-name))
+    (%prog-err "defgeneric: invalid function name" function-name))
   (%parse-gf-lambda-list lambda-list)
   (let ((apo nil) (has-apo nil)
         (mc nil) (has-mc nil)
@@ -3423,26 +3762,26 @@
         (decls nil) (has-decls nil)
         (method-clauses nil))
     (dolist (opt options)
-      (unless (consp opt) (%err "defgeneric: invalid option" opt))
+      (unless (consp opt) (%prog-err "defgeneric: invalid option" opt))
       (case (car opt)
         (:argument-precedence-order
-         (when has-apo (%err "defgeneric: duplicate :argument-precedence-order"))
+         (when has-apo (%prog-err "defgeneric: duplicate :argument-precedence-order"))
          (setq has-apo t)
          (setq apo (cdr opt)))
         (:method-combination
-         (when has-mc (%err "defgeneric: duplicate :method-combination"))
+         (when has-mc (%prog-err "defgeneric: duplicate :method-combination"))
          (setq has-mc t)
          (setq mc (cdr opt)))
         (:generic-function-class
-         (when has-gf-cls (%err "defgeneric: duplicate :generic-function-class"))
+         (when has-gf-cls (%prog-err "defgeneric: duplicate :generic-function-class"))
          (setq has-gf-cls t)
          (setq gf-cls (cadr opt)))
         (:method-class
-         (when has-m-cls (%err "defgeneric: duplicate :method-class"))
+         (when has-m-cls (%prog-err "defgeneric: duplicate :method-class"))
          (setq has-m-cls t)
          (setq m-cls (cadr opt)))
         (:documentation
-         (when has-doc (%err "defgeneric: duplicate :documentation"))
+         (when has-doc (%prog-err "defgeneric: duplicate :documentation"))
          (setq has-doc t)
          (setq doc (cadr opt)))
         (declare
@@ -3454,9 +3793,10 @@
         (:method
          (push (cdr opt) method-clauses))
         (otherwise
-         (%err "defgeneric: unknown option" (car opt)))))
+         (%prog-err "defgeneric: unknown option" (car opt)))))
     (setq method-clauses (nreverse method-clauses))
     (let* ((gf-var (gensym "DG-GF"))
+           (blk-name (if (consp function-name) (cadr function-name) function-name))
            (method-forms
            (mapcar (lambda (mc-clause)
                      (let ((quals nil)
@@ -3467,10 +3807,10 @@
                             (push (car cur) quals)
                             (setq cur (cdr cur))
                             (go lp)))
-                       (unless (consp cur) (%err "defgeneric :method missing lambda list" mc-clause))
+                       (unless (consp cur) (%prog-err "defgeneric :method missing lambda list" mc-clause))
                        (let* ((sll (car cur))
                               (mbody (cdr cur))
-                              (exp (%expand-method-lambda sll mbody))
+                              (exp (%expand-method-lambda sll mbody blk-name))
                               (parsed (car exp))
                               (mdoc (cadr exp))
                               (spec-exprs (caddr exp))
@@ -3489,9 +3829,15 @@
                             (%set-gf-defgeneric-methods ,gf-var
                                                         (cons ,mvar (%gf-defgeneric-methods ,gf-var)))))))
                    method-clauses)))
-      `(progn
-         ,(%make-gf-static-defun function-name)
-         (let ((,gf-var (cl:ensure-generic-function
+      `(let ((,gf-var (progn
+                        ;; Remove previous :method-clause methods BEFORE lambda-list update
+                        (let ((prev-gf (and (cl:fboundp ',function-name)
+                                            (gethash ',function-name *%gf-table*))))
+                          (when prev-gf
+                            (dolist (old-m (%gf-defgeneric-methods prev-gf))
+                              (cl:remove-method prev-gf old-m))
+                            (%set-gf-defgeneric-methods prev-gf nil)))
+                        (cl:ensure-generic-function
                          ',function-name
                          :lambda-list ',lambda-list
                          ,@(when has-apo `(:argument-precedence-order ',apo))
@@ -3499,17 +3845,13 @@
                          ,@(when has-gf-cls `(:generic-function-class ',gf-cls))
                          ,@(when has-m-cls `(:method-class ',m-cls))
                          ,@(when has-decls `(:declarations ',decls))
-                         ,@(when has-doc `(:documentation ,doc)))))
-           ;; Remove previous :method-clause methods on redefinition
-           (dolist (old-m (%gf-defgeneric-methods ,gf-var))
-             (cl:remove-method ,gf-var old-m))
-           (%set-gf-defgeneric-methods ,gf-var nil)
-           ,@method-forms
-           ,gf-var)))))
+                         ,@(when has-doc `(:documentation ,doc))))))
+         ,@method-forms
+         ,gf-var))))
 
 (defmacro cl:defmethod (function-name &rest args)
   (unless (%valid-fn-name-p function-name)
-    (%err "defmethod: invalid function name" function-name))
+    (%prog-err "defmethod: invalid function name" function-name))
   (let ((quals nil)
         (cur args))
     (tagbody
@@ -3519,34 +3861,42 @@
          (setq cur (cdr cur))
          (go lp)))
     (unless (consp cur)
-      (%err "defmethod: missing specialized lambda list" args))
+      (%prog-err "defmethod: missing specialized lambda list" args))
     (setq quals (nreverse quals))
     (let* ((sll (car cur))
            (body (cdr cur))
-           (exp (%expand-method-lambda sll body))
+           (blk-name (if (consp function-name) (cadr function-name) function-name))
+           (exp (%expand-method-lambda sll body blk-name))
            (parsed (car exp))
            (doc (cadr exp))
            (spec-exprs (caddr exp))
            (runner-expr (cadddr exp))
            (gf-var (gensym "DM-GF"))
            (m-var (gensym "DM-M")))
-      `(progn
-         ,(%make-gf-static-defun function-name)
-         (let ((,gf-var (or (gethash ',function-name *%gf-table*)
+      `(let ((,gf-var (let ((ex (and (cl:fboundp ',function-name)
+                                     (gethash ',function-name *%gf-table*))))
+                        (if (and ex
+                                 (not (and (symbolp ',function-name)
+                                           (or (cl:special-operator-p ',function-name)
+                                               (%symbol-is-macro-p ',function-name))))
+                                 (let ((cur-fn (cl:fdefinition ',function-name)))
+                                   (or (eq cur-fn ex)
+                                       (eq (%resolve-gf cur-fn) ex))))
+                            ex
                             (cl:ensure-generic-function
                              ',function-name
-                             :lambda-list ',(getf parsed ':gf-ll)))))
-           (%check-lambda-list-congruence ,gf-var ',parsed)
-           (let ((,m-var (%build-standard-method
-                          ',function-name ',quals
-                          ',(getf parsed ':ordinary-ll)
-                          (list ,@spec-exprs)
-                          ',(getf parsed ':key-names)
-                          ',(getf parsed ':allow-other-keys-p)
-                          ',doc
-                          ,runner-expr)))
-             (cl:add-method ,gf-var ,m-var)
-             ,m-var))))))
+                             :lambda-list ',(getf parsed ':gf-ll))))))
+         (%check-lambda-list-congruence ,gf-var ',parsed)
+         (let ((,m-var (%build-standard-method
+                        ',function-name ',quals
+                        ',(getf parsed ':ordinary-ll)
+                        (list ,@spec-exprs)
+                        ',(getf parsed ':key-names)
+                        ',(getf parsed ':allow-other-keys-p)
+                        ',doc
+                        ,runner-expr)))
+           (cl:add-method ,gf-var ,m-var)
+           ,m-var)))))
 
 (defun cl:call-next-method (&rest args)
   (declare (ignore args))
@@ -3558,12 +3908,12 @@
 ;;; ---- Standard Protocol Generic Functions & Dynamic Class Changes ----
 
 (defun %bootstrap-def-protocol-gf (name ll doc)
-  (cl:ensure-generic-function name :lambda-list ll :documentation doc))
+  (ensure-generic-function-using-class (gethash name *%gf-table*) name :lambda-list ll :documentation doc))
 
 (defun %bootstrap-add-protocol-method (gf-name quals ord-ll spec-classes keywords aok-p runner-fn)
   (let ((gf (gethash gf-name *%gf-table*))
         (m (%build-standard-method gf-name quals ord-ll spec-classes keywords aok-p nil runner-fn)))
-    (cl:add-method gf m)
+    (%add-method-impl gf m)
     m))
 
 (defun %gf-slot-initargs-from-methods (gf first-arg-cls)
@@ -3604,7 +3954,7 @@
            (when (consp cur)
              (let ((k (car cur)))
                (unless (%memq k valid-keys)
-                 (%err "Invalid initialization argument" k)))
+                 (%prog-err "Invalid initialization argument" k)))
              (setq cur (cddr cur))
              (go lp)))))))
 
@@ -3673,6 +4023,15 @@
                             (%err "Funcallable instance function has not been set" (%cls-name class)))))
          (%rt-make-instance w n default-fn)))))
   (%bootstrap-add-protocol-method
+   'cl:allocate-instance nil '(class &rest initargs) (list *%condition-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (let ((class (car %a)))
+       (unless (%cls-finalized-p class) (finalize-inheritance class))
+       (let* ((w (%cls-wrapper class))
+              (n (length (%rt-wrapper-slot-names w))))
+         (%rt-make-instance w n nil)))))
+  (%bootstrap-add-protocol-method
    'cl:allocate-instance nil '(class &rest initargs) (list *%built-in-class*) nil nil
    (lambda (%g %m %a %nm)
      (declare (ignore %g %m %nm))
@@ -3681,7 +4040,14 @@
    'cl:allocate-instance nil '(class &rest initargs) (list *%structure-class*) nil nil
    (lambda (%g %m %a %nm)
      (declare (ignore %g %m %nm))
-     (%err "Cannot allocate-instance of structure-class" (%cls-name (car %a)))))
+     (let* ((class (car %a))
+            (cname (%cls-name class))
+            (desc (cl::%ds-find-desc cname)))
+       (unless desc
+         (%err "Cannot allocate-instance of structure-class" cname))
+       (cl::%make-struct-instance
+        cname
+        (make-array (cl::%ds-desc-total-slots desc) :initial-element nil)))))
 
   (%bootstrap-def-protocol-gf 'cl:shared-initialize '(instance slot-names &rest initargs)
                               "Initialize or reinitialize slots of INSTANCE")
@@ -3754,7 +4120,7 @@
                       lp
                         (when (consp cur)
                           (unless (%memq (car cur) valid)
-                            (%err "Invalid initialization argument" (car cur)))
+                            (%prog-err "Invalid initialization argument" (car cur)))
                           (setq cur (cddr cur))
                           (go lp))))))))))
        (apply #'cl:shared-initialize instance nil initargs))))
@@ -3857,6 +4223,29 @@
            (%err "change-class: cannot change class to built-in or structure class" (%cls-name new-cls))))
        (unless (%cls-finalized-p new-cls)
          (finalize-inheritance new-cls))
+       (%validate-initargs-plist initargs)
+       (unless (subclassp new-cls *%metaobject-class*)
+         (let ((aok (%find-initarg-value ':allow-other-keys initargs)))
+           (unless (and aok (cdr aok))
+             (let ((valid (list ':allow-other-keys))
+                   (allow-any nil))
+               (dolist (esd (class-slots new-cls))
+                 (dolist (ia (%sd-initargs esd)) (push ia valid)))
+               (dolist (gf-p (list (gethash 'cl:update-instance-for-different-class *%gf-table*)
+                                   (gethash 'cl:shared-initialize *%gf-table*)))
+                 (when gf-p
+                   (let ((res (%gf-slot-initargs-from-methods gf-p new-cls)))
+                     (when (car res) (setq allow-any t))
+                     (dolist (kw (cdr res)) (push kw valid)))))
+               (unless allow-any
+                 (let ((cur initargs))
+                   (tagbody
+                    lp
+                      (when (consp cur)
+                        (unless (%memq (car cur) valid)
+                          (%prog-err "Invalid initialization argument to change-class" (car cur)))
+                        (setq cur (cddr cur))
+                        (go lp)))))))))
        (%rt-ensure-current instance)
        (let* ((old-cls (%rt-instance-class instance))
               (old-w (%cls-wrapper old-cls))
@@ -3948,7 +4337,170 @@
            (terpri stream)))
        (values))))
 
+  ;; 6b. CLASS-NAME / (SETF CLASS-NAME)
+  (%bootstrap-def-protocol-gf 'cl:class-name '(class)
+                              "Return the name of CLASS")
+  (%bootstrap-add-protocol-method
+   'cl:class-name nil '(class) (list *%class-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (%cls-name (car %a))))
+  (%bootstrap-def-protocol-gf '(setf cl:class-name) '(new-value class)
+                              "Set the name of CLASS")
+  (%bootstrap-add-protocol-method
+   '(setf cl:class-name) nil '(new-value class) (list *%t-class* *%class-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (%set-cls-name (cadr %a) (car %a))))
+
+  ;; 6c. MAKE-INSTANCE
+  (%bootstrap-def-protocol-gf 'cl:make-instance '(class &rest initargs)
+                              "Create and initialize an instance of CLASS")
+  (%bootstrap-add-protocol-method
+   'cl:make-instance nil '(class &rest initargs) (list (gethash 'symbol *%class-table*)) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (apply #'cl:make-instance (cl:find-class (car %a)) (cdr %a))))
+  (%bootstrap-add-protocol-method
+   'cl:make-instance nil '(class &rest initargs) (list *%standard-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (let ((class (car %a))
+           (initargs (cdr %a)))
+       (%validate-initargs-plist initargs)
+       (unless (%cls-finalized-p class)
+         (finalize-inheritance class))
+       (let ((merged (%merge-default-initargs class initargs)))
+         (if *%valid-initargs-hook*
+             (funcall *%valid-initargs-hook* class merged)
+             (%check-valid-initargs class merged))
+         (let ((inst (apply #'cl:allocate-instance class merged)))
+           (apply #'cl:initialize-instance inst merged)
+           inst)))))
+  (%bootstrap-add-protocol-method
+   'cl:make-instance nil '(class &rest initargs) (list *%funcallable-standard-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (let ((class (car %a))
+           (initargs (cdr %a)))
+       (%validate-initargs-plist initargs)
+       (unless (%cls-finalized-p class)
+         (finalize-inheritance class))
+       (let ((merged (%merge-default-initargs class initargs)))
+         (if *%valid-initargs-hook*
+             (funcall *%valid-initargs-hook* class merged)
+             (%check-valid-initargs class merged))
+         (let ((inst (apply #'cl:allocate-instance class merged)))
+           (apply #'cl:initialize-instance inst merged)
+           inst)))))
+  (%bootstrap-add-protocol-method
+   'cl:make-instance nil '(class &rest initargs) (list *%condition-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (let ((class (car %a))
+           (initargs (cdr %a)))
+       (%validate-initargs-plist initargs)
+       (unless (%cls-finalized-p class)
+         (finalize-inheritance class))
+       (let ((merged (%merge-default-initargs class initargs)))
+         (if *%valid-initargs-hook*
+             (funcall *%valid-initargs-hook* class merged)
+             (%check-valid-initargs class merged))
+         (let ((inst (apply #'cl:allocate-instance class merged)))
+           (apply #'cl:initialize-instance inst merged)
+           inst)))))
+  (%bootstrap-add-protocol-method
+   'cl:make-instance nil '(class &rest initargs) (list *%built-in-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (%err "Cannot make-instance of built-in-class" (%cls-name (car %a)))))
+  (%bootstrap-add-protocol-method
+   'cl:make-instance nil '(class &rest initargs) (list *%structure-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (%err "Cannot make-instance of structure-class" (%cls-name (car %a)))))
+  (%bootstrap-add-protocol-method
+   'cl:make-instance nil '(class &rest initargs) (list *%t-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (%err "make-instance: expected class or class name" (car %a))))
+
+  ;; 6d. Standard CL MOP generic functions (ADD-METHOD, REMOVE-METHOD, FIND-METHOD,
+  ;;     COMPUTE-APPLICABLE-METHODS, METHOD-QUALIFIERS, FUNCTION-KEYWORDS, MAKE-INSTANCES-OBSOLETE)
+  (%bootstrap-def-protocol-gf 'cl:add-method '(generic-function method)
+                              "Add METHOD to GENERIC-FUNCTION")
+  (%bootstrap-add-protocol-method
+   'cl:add-method nil '(generic-function method)
+   (list *%standard-generic-function-class* *%method-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (%add-method-impl (car %a) (cadr %a))))
+
+  (%bootstrap-def-protocol-gf 'cl:remove-method '(generic-function method)
+                              "Remove METHOD from GENERIC-FUNCTION")
+  (%bootstrap-add-protocol-method
+   'cl:remove-method nil '(generic-function method)
+   (list *%standard-generic-function-class* *%method-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (%remove-method-impl (car %a) (cadr %a))))
+
+  (%bootstrap-def-protocol-gf 'cl:find-method '(generic-function method-qualifiers specializers &optional errorp)
+                              "Find a method on GENERIC-FUNCTION")
+  (%bootstrap-add-protocol-method
+   'cl:find-method nil '(generic-function method-qualifiers specializers &optional errorp)
+   (list *%standard-generic-function-class* *%t-class* *%t-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (apply #'%find-method-impl %a)))
+
+  (%bootstrap-def-protocol-gf 'cl:compute-applicable-methods '(generic-function arguments)
+                              "Compute applicable methods for GENERIC-FUNCTION")
+  (%bootstrap-add-protocol-method
+   'cl:compute-applicable-methods nil '(generic-function arguments)
+   (list *%standard-generic-function-class* *%t-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (%compute-applicable-methods-impl (car %a) (cadr %a))))
+
+  (%bootstrap-def-protocol-gf 'cl:method-qualifiers '(method)
+                              "Return the qualifiers of METHOD")
+  (%bootstrap-add-protocol-method
+   'cl:method-qualifiers nil '(method)
+   (list *%standard-method-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (%method-qualifiers-impl (car %a))))
+
+  (%bootstrap-def-protocol-gf 'cl:function-keywords '(method)
+                              "Return the keyword arguments of METHOD")
+  (%bootstrap-add-protocol-method
+   'cl:function-keywords nil '(method)
+   (list *%standard-method-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (%function-keywords-impl (car %a))))
+
+  (%bootstrap-def-protocol-gf 'cl:make-instances-obsolete '(class)
+                              "Mark instances of CLASS obsolete")
+  (%bootstrap-add-protocol-method
+   'cl:make-instances-obsolete nil '(class)
+   (list *%standard-class*) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (%make-instances-obsolete-impl (car %a))))
+  (%bootstrap-add-protocol-method
+   'cl:make-instances-obsolete nil '(class)
+   (list (gethash 'symbol *%class-table*)) nil nil
+   (lambda (%g %m %a %nm)
+     (declare (ignore %g %m %nm))
+     (%make-instances-obsolete-impl (car %a))))
+
   ;; Wire protocol hooks now that all protocol GFs & methods exist
+  (setq *%make-instance-hook*
+        (lambda (class &rest initargs)
+          (%dispatch-gf (gethash 'cl:make-instance *%gf-table*) (cons class initargs))))
+  (%register-gf-fn (function cl:make-instance) 'cl:make-instance)
   (setq *%allocate-instance-hook*
         (lambda (class &rest initargs)
           (when (symbolp class) (setq class (cl:find-class class)))
@@ -4009,7 +4561,7 @@
 (defun cl:describe-object (object stream)
   (%dispatch-gf (gethash 'cl:describe-object *%gf-table*) (list object stream)))
 
-(defun cl:make-instances-obsolete (class)
+(defun %make-instances-obsolete-impl (class)
   (let ((cls (if (symbolp class) (cl:find-class class) class)))
     (unless (class-p cls)
       (%err "make-instances-obsolete: expected class or class name" class))
@@ -4024,6 +4576,12 @@
       (%rt-mark-obsolete old-w)
       (%invalidate-all-gfs)
       cls)))
+
+(defun cl:make-instances-obsolete (class)
+  (%dispatch-gf (gethash 'cl:make-instances-obsolete *%gf-table*) (list class)))
+
+(defun cl:compute-applicable-methods (gf args)
+  (%dispatch-gf (gethash 'cl:compute-applicable-methods *%gf-table*) (list gf args)))
 
 ;;; ---- Print Integration for CLOS Instances (PRINT-OBJECT) ----
 
@@ -4069,6 +4627,32 @@
       (%clos-print-to-string object)
       (apply *%prev-write-to-string-fn* object keys)))
 
+(cl:defun cl:make-load-form-saving-slots (object &key (slot-names nil slot-names-p) environment)
+  (cl:declare (cl:ignore environment))
+  (cl:let* ((cls (cl:class-of object))
+            (cname (cl:class-name cls))
+            (esds (class-slots cls))
+            (names (cl:if slot-names-p
+                       slot-names
+                       (cl:mapcar #'slot-definition-name esds)))
+            (set-forms nil))
+    (cl:dolist (sn names)
+      (cl:when (cl:slot-boundp object sn)
+        (cl:push `(cl:setf (cl:slot-value ',object ',sn) ',(cl:slot-value object sn)) set-forms)))
+    (cl:values `(cl:allocate-instance (cl:find-class ',cname))
+               (cl:if set-forms `(cl:progn ,@(cl:nreverse set-forms)) nil))))
+
+(cl:defgeneric cl:make-load-form (object &optional environment)
+  (:method ((object cl:standard-object) &optional environment)
+    (cl:declare (cl:ignore environment))
+    (cl:error "No MAKE-LOAD-FORM method for standard-object ~S" object))
+  (:method ((object cl:structure-object) &optional environment)
+    (cl:declare (cl:ignore environment))
+    (cl:error "No MAKE-LOAD-FORM method for structure-object ~S" object))
+  (:method ((object cl:condition) &optional environment)
+    (cl:declare (cl:ignore environment))
+    (cl:error "No MAKE-LOAD-FORM method for condition ~S" object)))
+
 (%install-protocol-generic-functions)
 
 ;;; ---- Register M18 CL Functions in Function Table ----
@@ -4076,24 +4660,11 @@
 (progn
   (dolist (pair
            (list (cons 'cl:ensure-generic-function #'cl:ensure-generic-function)
-                 (cons 'cl:add-method #'cl:add-method)
-                 (cons 'cl:remove-method #'cl:remove-method)
-                 (cons 'cl:find-method #'cl:find-method)
-                 (cons 'cl:method-qualifiers #'cl:method-qualifiers)
-                 (cons 'cl:function-keywords #'cl:function-keywords)
-                 (cons 'cl:compute-applicable-methods #'cl:compute-applicable-methods)
+                 (cons 'cl:make-load-form-saving-slots #'cl:make-load-form-saving-slots)
                  (cons 'cl:call-next-method #'cl:call-next-method)
                  (cons 'cl:next-method-p #'cl:next-method-p)
                  (cons 'cl:invalid-method-error #'cl:invalid-method-error)
                  (cons 'cl:method-combination-error #'cl:method-combination-error)
-                 (cons 'cl:no-applicable-method #'cl:no-applicable-method)
-                 (cons 'cl:no-next-method #'cl:no-next-method)
-                 (cons 'cl:change-class #'cl:change-class)
-                 (cons 'cl:update-instance-for-different-class #'cl:update-instance-for-different-class)
-                 (cons 'cl:update-instance-for-redefined-class #'cl:update-instance-for-redefined-class)
-                 (cons 'cl:make-instances-obsolete #'cl:make-instances-obsolete)
-                 (cons 'cl:print-object #'cl:print-object)
-                 (cons 'cl:describe-object #'cl:describe-object)
                  (cons 'cl:prin1 #'cl:prin1)
                  (cons 'cl:princ #'cl:princ)
                  (cons 'cl:print #'cl:print)

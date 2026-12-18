@@ -7,7 +7,7 @@ struct
   structure V = ClVal
   structure N = ClNum
 
-  val fastDepthLimit = 64
+  val fastStepBudget = 8192
   val hashMask : word = 0wx0FFFFFFF
 
   fun eqlFloat (x : real, y : real) : bool =
@@ -29,6 +29,11 @@ struct
         (V.Nil, V.Nil) => true
       | (V.Unbound, V.Unbound) => true
       | (V.Fixnum x, V.Fixnum y) => x = y
+      | (V.Bignum x, V.Bignum y) => IntInf.compare (x, y) = EQUAL
+      | (V.Rat x, V.Rat y) => x = y
+      | (V.SFloat x, V.SFloat y) => eqlFloat (x, y)
+      | (V.DFloat x, V.DFloat y) => eqlFloat (x, y)
+      | (V.Complex (r1, i1), V.Complex (r2, i2)) => eqlRealPart (r1, r2) andalso eqlRealPart (i1, i2)
       | (V.Char x, V.Char y) => x = y
       | (V.Sym c1, V.Sym c2) => ClSym.equal (ClSym.cellSym c1, ClSym.cellSym c2)
       | (V.Pkg p1, V.Pkg p2) => ClPackage.packageEqual (p1, p2)
@@ -88,7 +93,8 @@ struct
       SOME t => arrRawReadBoxed (t, !(#displacedOffset a) + idx)
     | NONE =>
         (case !(#data a) of
-           V.DataBit _ => V.Fixnum (arrRawReadBit (V.ClArray a, idx))
+           V.DataNil _ => V.Nil
+         | V.DataBit _ => V.Fixnum (arrRawReadBit (V.ClArray a, idx))
          | V.DataU8 arr => V.Fixnum (Word8.toInt (Word8Array.sub (arr, idx)))
          | V.DataChar arr => V.Char (Array.sub (arr, idx))
          | V.DataDFloat arr => V.DFloat (RealArray.sub (arr, idx))
@@ -139,47 +145,103 @@ struct
     andalso pathCompEq (#ptype p1, #ptype p2)
     andalso #version p1 = #version p2
 
-  fun fastEqual (a : V.cl_val, b : V.cl_val, depth : int) : bool option =
+  fun newPairSet () : (int * int) -> bool =
+    let
+      val buckets = ref (Array.array (64, [] : (int * int) list))
+      val count = ref 0
+      fun hashPair (id1 : int, id2 : int) : word =
+        Word.xorb (Word.* (Word.fromInt id1, 0w2654435761),
+                   Word.* (Word.fromInt id2, 0w2246822519))
+      fun rehash () =
+        let
+          val old = !buckets
+          val newCap = Array.length old * 2
+          val nw = Array.array (newCap, [] : (int * int) list)
+          val mask = Word.fromInt (newCap - 1)
+          fun insOld i =
+            if i >= Array.length old then ()
+            else (
+              List.app (fn (p as (a, b)) =>
+                let val idx = Word.toInt (Word.andb (hashPair (a, b), mask)) in
+                  Array.update (nw, idx, p :: Array.sub (nw, idx))
+                end) (Array.sub (old, i));
+              insOld (i + 1)
+            )
+        in
+          insOld 0;
+          buckets := nw
+        end
+      fun seenOrInsert (id1 : int, id2 : int) : bool =
+        let
+          val arr = !buckets
+          val cap = Array.length arr
+          val idx = Word.toInt (Word.andb (hashPair (id1, id2), Word.fromInt (cap - 1)))
+          val b = Array.sub (arr, idx)
+          fun exists [] = false
+            | exists ((x, y) :: r) = (x = id1 andalso y = id2) orelse exists r
+        in
+          if exists b then true
+          else (
+            Array.update (arr, idx, (id1, id2) :: b);
+            count := !count + 1;
+            if !count * 4 >= cap * 3 then rehash () else ();
+            false
+          )
+        end
+    in
+      seenOrInsert
+    end
+
+  fun fastEqual (a : V.cl_val, b : V.cl_val, budget : int ref) : bool option =
     if eql (a, b) then SOME true
-    else if depth <= 0 then NONE
     else
       case (a, b) of
         (V.Cons (ca1, cd1), V.Cons (ca2, cd2)) =>
-          (case fastEqual (!ca1, !ca2, depth - 1) of
-             SOME true => fastEqual (!cd1, !cd2, depth - 1)
-           | res => res)
+          if !budget <= 0 then NONE
+          else (
+            budget := !budget - 1;
+            case fastEqual (!ca1, !ca2, budget) of
+              SOME true => fastEqual (!cd1, !cd2, budget)
+            | res => res
+          )
       | (V.Arr (a1 as V.ClArray r1), V.Arr (a2 as V.ClArray r2)) =>
           (case (#elemType r1, #elemType r2) of
              (V.ElemChar, V.ElemChar) =>
                if isSimpleRank1 a1 andalso isSimpleRank1 a2 then SOME (strEq (a1, a2)) else SOME false
+           | (V.ElemChar, V.ElemNil) =>
+               SOME (isSimpleRank1 a1 andalso isSimpleRank1 a2 andalso arrActiveLen a1 = 0 andalso arrActiveLen a2 = 0)
+           | (V.ElemNil, V.ElemChar) =>
+               SOME (isSimpleRank1 a1 andalso isSimpleRank1 a2 andalso arrActiveLen a1 = 0 andalso arrActiveLen a2 = 0)
+           | (V.ElemNil, V.ElemNil) =>
+               SOME (isSimpleRank1 a1 andalso isSimpleRank1 a2 andalso arrActiveLen a1 = arrActiveLen a2)
            | (V.ElemBit, V.ElemBit) =>
                if isSimpleRank1 a1 andalso isSimpleRank1 a2 then SOME (bitVecEq (a1, a2)) else SOME false
            | _ => SOME false)
       | (V.Pathname p1, V.Pathname p2) => SOME (pathnameEq (p1, p2))
+      | (V.HashTab _, V.HashTab _) => NONE
       | _ => SOME false
 
   fun slowEqual (a0 : V.cl_val, b0 : V.cl_val) : bool =
     let
-      val visited : (int * int) list ref = ref []
-      fun seenPair (id1, id2) =
-        List.exists (fn (x, y) => x = id1 andalso y = id2) (!visited)
+      val seenOrInsert = newPairSet ()
       fun work [] = true
         | work ((a, b) :: rest) =
             if eql (a, b) then work rest
             else
               case (a, b) of
                 (V.Cons (ca1, cd1), V.Cons (ca2, cd2)) =>
-                  let val k = (V.objId a, V.objId b) in
-                    if seenPair k then work rest
-                    else (
-                      visited := k :: !visited;
-                      work ((!ca1, !ca2) :: (!cd1, !cd2) :: rest)
-                    )
-                  end
+                  if seenOrInsert (V.objId a, V.objId b) then work rest
+                  else work ((!ca1, !ca2) :: (!cd1, !cd2) :: rest)
               | (V.Arr (a1 as V.ClArray r1), V.Arr (a2 as V.ClArray r2)) =>
                   (case (#elemType r1, #elemType r2) of
                      (V.ElemChar, V.ElemChar) =>
                        isSimpleRank1 a1 andalso isSimpleRank1 a2 andalso strEq (a1, a2) andalso work rest
+                   | (V.ElemChar, V.ElemNil) =>
+                       isSimpleRank1 a1 andalso isSimpleRank1 a2 andalso arrActiveLen a1 = 0 andalso arrActiveLen a2 = 0 andalso work rest
+                   | (V.ElemNil, V.ElemChar) =>
+                       isSimpleRank1 a1 andalso isSimpleRank1 a2 andalso arrActiveLen a1 = 0 andalso arrActiveLen a2 = 0 andalso work rest
+                   | (V.ElemNil, V.ElemNil) =>
+                       isSimpleRank1 a1 andalso isSimpleRank1 a2 andalso arrActiveLen a1 = arrActiveLen a2 andalso work rest
                    | (V.ElemBit, V.ElemBit) =>
                        isSimpleRank1 a1 andalso isSimpleRank1 a2 andalso bitVecEq (a1, a2) andalso work rest
                    | _ => false)
@@ -191,7 +253,7 @@ struct
     end
 
   fun equal (a : V.cl_val, b : V.cl_val) : bool =
-    case fastEqual (a, b, fastDepthLimit) of
+    case fastEqual (a, b, ref fastStepBudget) of
       SOME res => res
     | NONE => slowEqual (a, b)
 
@@ -200,11 +262,70 @@ struct
       SOME fp => [fp]
     | NONE => !(#dims a)
 
-  fun equalp (a0 : V.cl_val, b0 : V.cl_val) : bool =
+  fun fastEqualp (a : V.cl_val, b : V.cl_val, budget : int ref) : bool option =
+    if eql (a, b) then SOME true
+    else if N.isNumber a andalso N.isNumber b then
+      SOME (case N.numEq [a, b] of N.NumOk res => res | N.NumErr _ => false)
+    else
+      case (a, b) of
+        (V.Char c1, V.Char c2) =>
+          SOME (CaseFold.foldCodePoint c1 = CaseFold.foldCodePoint c2)
+      | (V.Cons (ca1, cd1), V.Cons (ca2, cd2)) =>
+          if !budget <= 0 then NONE
+          else (
+            budget := !budget - 1;
+            case fastEqualp (!ca1, !ca2, budget) of
+              SOME true => fastEqualp (!cd1, !cd2, budget)
+            | res => res
+          )
+      | (V.Arr a1, V.Arr a2) =>
+          if activeDims a1 <> activeDims a2 then SOME false
+          else if !budget <= 0 then NONE
+          else (
+            budget := !budget - 1;
+            let
+              val n = arrActiveLen a1
+              fun lp i =
+                if i >= n then SOME true
+                else
+                  case fastEqualp (arrRawReadBoxed (a1, i), arrRawReadBoxed (a2, i), budget) of
+                    SOME true => lp (i + 1)
+                  | res => res
+            in
+              lp 0
+            end
+          )
+      | (V.Struct (V.ClStruct s1), V.Struct (V.ClStruct s2)) =>
+          let
+            val V.ClStructDesc d1 = #desc s1
+            val V.ClStructDesc d2 = #desc s2
+            val sl1 = #slots s1
+            val sl2 = #slots s2
+            val n = Array.length sl1
+          in
+            if #id d1 <> #id d2 orelse n <> Array.length sl2 then SOME false
+            else if !budget <= 0 then NONE
+            else (
+              budget := !budget - 1;
+              let
+                fun lp i =
+                  if i >= n then SOME true
+                  else
+                    case fastEqualp (Array.sub (sl1, i), Array.sub (sl2, i), budget) of
+                      SOME true => lp (i + 1)
+                    | res => res
+              in
+                lp 0
+              end
+            )
+          end
+      | (V.Pathname p1, V.Pathname p2) => SOME (pathnameEq (p1, p2))
+      | (V.HashTab _, V.HashTab _) => NONE
+      | _ => SOME false
+
+  fun slowEqualp (a0 : V.cl_val, b0 : V.cl_val) : bool =
     let
-      val visited : (int * int) list ref = ref []
-      fun seenPair (id1, id2) =
-        List.exists (fn (x, y) => x = id1 andalso y = id2) (!visited)
+      val seenOrInsert = newPairSet ()
       fun eqp (a : V.cl_val, b : V.cl_val) : bool =
         if eql (a, b) then true
         else if N.isNumber a andalso N.isNumber b then
@@ -216,34 +337,23 @@ struct
             (V.Char c1, V.Char c2) =>
               CaseFold.foldCodePoint c1 = CaseFold.foldCodePoint c2
           | (V.Cons (ca1, cd1), V.Cons (ca2, cd2)) =>
-              let val k = (V.objId a, V.objId b) in
-                if seenPair k then true
-                else (
-                  visited := k :: !visited;
-                  eqp (!ca1, !ca2) andalso eqp (!cd1, !cd2)
-                )
-              end
+              if seenOrInsert (V.objId a, V.objId b) then true
+              else eqp (!ca1, !ca2) andalso eqp (!cd1, !cd2)
           | (V.Arr a1, V.Arr a2) =>
               let
                 val d1 = activeDims a1
                 val d2 = activeDims a2
               in
                 d1 = d2 andalso
-                let
-                  val k = (V.objId a, V.objId b)
-                in
-                  if seenPair k then true
-                  else (
-                    visited := k :: !visited;
-                    let
-                      val n = arrActiveLen a1
-                      fun lp i =
-                        i >= n orelse (eqp (arrRawReadBoxed (a1, i), arrRawReadBoxed (a2, i)) andalso lp (i + 1))
-                    in
-                      lp 0
-                    end
-                  )
-                end
+                (if seenOrInsert (V.objId a, V.objId b) then true
+                 else
+                   let
+                     val n = arrActiveLen a1
+                     fun lp i =
+                       i >= n orelse (eqp (arrRawReadBoxed (a1, i), arrRawReadBoxed (a2, i)) andalso lp (i + 1))
+                   in
+                     lp 0
+                   end)
               end
           | (V.Struct (V.ClStruct s1), V.Struct (V.ClStruct s2)) =>
               let
@@ -252,27 +362,75 @@ struct
               in
                 #id d1 = #id d2 andalso
                 Array.length (#slots s1) = Array.length (#slots s2) andalso
-                let val k = (V.objId a, V.objId b) in
-                  if seenPair k then true
-                  else (
-                    visited := k :: !visited;
-                    let
-                      val sl1 = #slots s1
-                      val sl2 = #slots s2
-                      val n = Array.length sl1
-                      fun lp i =
-                        i >= n orelse (eqp (Array.sub (sl1, i), Array.sub (sl2, i)) andalso lp (i + 1))
-                    in
-                      lp 0
-                    end
-                  )
-                end
+                (if seenOrInsert (V.objId a, V.objId b) then true
+                 else
+                   let
+                     val sl1 = #slots s1
+                     val sl2 = #slots s2
+                     val n = Array.length sl1
+                     fun lp i =
+                       i >= n orelse (eqp (Array.sub (sl1, i), Array.sub (sl2, i)) andalso lp (i + 1))
+                   in
+                     lp 0
+                   end)
               end
           | (V.Pathname p1, V.Pathname p2) => pathnameEq (p1, p2)
+          | (V.HashTab (V.ClHashTab h1), V.HashTab (V.ClHashTab h2)) =>
+              #test h1 = #test h2 andalso
+              !(#count h1) = !(#count h2) andalso
+              (if seenOrInsert (V.objId a, V.objId b) then true
+               else
+                 let
+                   fun keyMatch (k1, k2) =
+                     case #test h1 of
+                       V.HtEq => eq (k1, k2)
+                     | V.HtEql => eql (k1, k2)
+                     | V.HtEqual => equal (k1, k2)
+                     | V.HtEqualp => eqp (k1, k2)
+                   val b2 = !(#buckets h2)
+                   val n2 = Array.length b2
+                   fun findInH2 k1 =
+                     let
+                       fun scanBucket i =
+                         if i >= n2 then NONE
+                         else
+                           let
+                             fun scanList [] = scanBucket (i + 1)
+                               | scanList ((k2, v2) :: rest) =
+                                   if keyMatch (k1, k2) then SOME v2
+                                   else scanList rest
+                           in
+                             scanList (Array.sub (b2, i))
+                           end
+                     in
+                       scanBucket 0
+                     end
+                   val b1 = !(#buckets h1)
+                   val n1 = Array.length b1
+                   fun checkAll i =
+                     if i >= n1 then true
+                     else
+                       let
+                         fun checkList [] = checkAll (i + 1)
+                           | checkList ((k1, v1) :: rest) =
+                               (case findInH2 k1 of
+                                  SOME v2 => eqp (v1, v2) andalso checkList rest
+                                | NONE => false)
+                       in
+                         checkList (Array.sub (b1, i))
+                       end
+                 in
+                   checkAll 0
+                 end)
           | _ => false
     in
       eqp (a0, b0)
     end
+
+  fun equalp (a0 : V.cl_val, b0 : V.cl_val) : bool =
+    case fastEqualp (a0, b0, ref fastStepBudget) of
+      SOME res => res
+    | NONE => slowEqualp (a0, b0)
 
   (* ---- Hashing ---- *)
 
@@ -296,8 +454,7 @@ struct
     Word.andb (Word.fromLargeInt (IntInf.andb (z, IntInf.fromInt 0x3FFFFFFF)), hashMask)
 
   fun hashFloat (r : real) : word =
-    if Real.== (r, 0.0) then
-      if Real.signBit r then 0w1 else 0w0
+    if Real.== (r, 0.0) then 0w0
     else
       hashBytes (BinaryFloat.encodeF64 (Binary.LittleEndian, r))
 
@@ -368,7 +525,10 @@ struct
           mixW (sxhashW (!ca, depth - 1), sxhashW (!cd, depth - 1))
       | V.Arr (a as V.ClArray r) =>
           (case #elemType r of
-             V.ElemChar =>
+             V.ElemNil =>
+               if isSimpleRank1 a then Word.fromInt (arrActiveLen a)
+               else Word.fromInt (V.objId v)
+           | V.ElemChar =>
                if isSimpleRank1 a then
                  let
                    val n = arrActiveLen a
@@ -392,6 +552,17 @@ struct
                else Word.fromInt (V.objId v)
            | _ => Word.fromInt (V.objId v))
       | V.Pathname p => hashPathname p
+      | V.HashTab (V.ClHashTab h) =>
+          let
+            val tTag =
+              case #test h of
+                V.HtEq => 0w101
+              | V.HtEql => 0w102
+              | V.HtEqual => 0w103
+              | V.HtEqualp => 0w104
+          in
+            mixW (tTag, Word.fromInt (!(#count h)))
+          end
       | _ => eqlHashW v
 
   fun sxhash (v : V.cl_val) : int =
@@ -409,8 +580,9 @@ struct
           val hr = hashNumericEqualp (V.realToVal re)
           val hi = hashNumericEqualp (V.realToVal im)
         in
-          if N.zerop (V.realToVal im) = N.NumOk true then hr
-          else mixW (hr, hi)
+          case N.zerop (V.realToVal im) of
+            N.NumOk true => hr
+          | _ => mixW (hr, hi)
         end
     | _ => 0w0
 
@@ -442,6 +614,17 @@ struct
             lp (0, Word.fromInt (#id d))
           end
       | V.Pathname p => hashPathname p
+      | V.HashTab (V.ClHashTab h) =>
+          let
+            val tTag =
+              case #test h of
+                V.HtEq => 0w101
+              | V.HtEql => 0w102
+              | V.HtEqual => 0w103
+              | V.HtEqualp => 0w104
+          in
+            mixW (tTag, Word.fromInt (!(#count h)))
+          end
       | _ => eqlHashW v
 
   fun equalpHash (v : V.cl_val) : int =

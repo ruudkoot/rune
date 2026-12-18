@@ -279,7 +279,8 @@ struct
           | _ => false
         end
 
-  val condSubtypeHook : (V.cl_val * V.cl_val -> bool) ref = ref defaultCondSubtype
+  type cond_subtype_hook = V.cl_val * V.cl_val -> bool
+  val condSubtypeHook : cond_subtype_hook ref = ref defaultCondSubtype
 
   fun defaultMakeCond (ty : V.cl_val, args : V.cl_val list) : V.cl_val =
     let
@@ -297,7 +298,9 @@ struct
         case args of
           [] => (tyName, [])
         | [V.Arr a] =>
-            (case a of V.ClArray r => if #elemType r = V.ElemChar then (V.strToUtf8 a, []) else (tyName, []))
+            (case a of V.ClArray r =>
+               if #elemType r = V.ElemChar orelse #elemType r = V.ElemNil then (V.strToUtf8 a, [])
+               else (tyName, []))
         | (k :: _) =>
             (case V.resolveSym k of
                SOME s =>
@@ -307,7 +310,9 @@ struct
                      val msgStr =
                        case List.find (fn (nm, _) => nm = "FORMAT-CONTROL") ss of
                          SOME (_, V.Arr a) =>
-                           (case a of V.ClArray r => if #elemType r = V.ElemChar then V.strToUtf8 a else tyName)
+                           (case a of V.ClArray r =>
+                              if #elemType r = V.ElemChar orelse #elemType r = V.ElemNil then V.strToUtf8 a
+                              else tyName)
                        | _ => tyName
                    in
                      (msgStr, ss)
@@ -318,8 +323,10 @@ struct
       makeSimpleCondition (tyName, msg, slots)
     end
 
-  val makeConditionHook : (V.cl_val * V.cl_val list -> V.cl_val) ref = ref defaultMakeCond
-  val debuggerHook : (V.cl_val * V.cl_restart list -> V.cl_val) option ref = ref NONE
+  type make_condition_hook = V.cl_val * V.cl_val list -> V.cl_val
+  type debugger_hook = V.cl_val * V.cl_restart list -> V.cl_val
+  val makeConditionHook : make_condition_hook ref = ref defaultMakeCond
+  val debuggerHook : debugger_hook option ref = ref NONE
 
   type eval_hook = V.cl_val -> V.cl_val
   type load_hook = V.cl_val vector -> V.cl_val
@@ -352,7 +359,28 @@ struct
         (case !(#funcallable inst) of
            SOME f => f
          | NONE => raise (failCond ("Object is not a function", "TYPE-ERROR", [("DATUM", v), ("EXPECTED-TYPE", V.internCl "FUNCTION")])))
-    | _ => raise (failCond ("Object is not a function", "TYPE-ERROR", [("DATUM", v), ("EXPECTED-TYPE", V.internCl "FUNCTION")]))
+    | _ =>
+        (case V.resolveSym v of
+           SOME s =>
+             if ClSym.isMacro s orelse ClSym.isSpecialOp s then
+               raise (failCond ("Undefined function: " ^ ClSym.name s, "UNDEFINED-FUNCTION", [("NAME", v)]))
+             else
+               let
+                 val fnVal =
+                   ClSym.symbolFunction (V.symRegistry, s)
+                   handle ClSym.UndefinedFunction _ =>
+                     raise (failCond ("Undefined function: " ^ ClSym.name s, "UNDEFINED-FUNCTION", [("NAME", v)]))
+               in
+                 case fnVal of
+                   V.Fun f => f
+                 | V.Clos (V.ClClosInstance inst) =>
+                     (case !(#funcallable inst) of
+                        SOME f => f
+                      | NONE => raise (failCond ("Object is not a function", "TYPE-ERROR", [("DATUM", fnVal), ("EXPECTED-TYPE", V.internCl "FUNCTION")])))
+                 | _ => raise (failCond ("Object is not a function", "TYPE-ERROR", [("DATUM", fnVal), ("EXPECTED-TYPE", V.internCl "FUNCTION")]))
+               end
+         | NONE =>
+             raise (failCond ("Object is not a function", "TYPE-ERROR", [("DATUM", v), ("EXPECTED-TYPE", V.internCl "FUNCTION")])))
 
   and callFun0 (f : V.cl_fun) : V.cl_val =
     case unwrapFun f of

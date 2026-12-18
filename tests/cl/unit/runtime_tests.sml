@@ -25,9 +25,21 @@ struct
       N.NumOk x => x
     | N.NumErr (_, msg) => raise Fail (label ^ ": unexpected NumErr: " ^ msg)
 
+  fun numErrEq (a : N.num_err, b : N.num_err) : bool =
+    case (a, b) of
+      (N.ErrType, N.ErrType) => true
+    | (N.ErrTypeOf _, N.ErrType) => true
+    | (N.ErrType, N.ErrTypeOf _) => true
+    | (N.ErrTypeOf (_, t1), N.ErrTypeOf (_, t2)) => t1 = t2
+    | (N.ErrDivZero, N.ErrDivZero) => true
+    | (N.ErrDomain, N.ErrDomain) => true
+    | (N.ErrOverflow, N.ErrOverflow) => true
+    | (N.ErrProgram, N.ErrProgram) => true
+    | _ => false
+
   fun assertNumErr (label : string, expectedErr : N.num_err, r : 'a N.num_res) : unit =
     case r of
-      N.NumErr (e, _) => check (label ^ " expected NumErr", e = expectedErr)
+      N.NumErr (e, _) => check (label ^ " expected NumErr", numErrEq (e, expectedErr))
     | N.NumOk _ => Expect.fail (label ^ ": expected NumErr, got NumOk")
 
   fun nearReal (a : real, b : real, tol : real) : bool =
@@ -165,8 +177,14 @@ struct
              | _ => false)
         | _ => false)
       val ac2 = assertNumOk ("acos 2.0d0", N.acos (V.DFloat 2.0))
-      val () = check ("acos(2.0d0) is Complex with imag < 0",
+      val () = check ("acos(2.0d0) is Complex with imag > 0",
         case ac2 of
+          V.Complex (_, im) =>
+            (case V.realToVal im of V.DFloat xi => xi > 0.0 | _ => false)
+        | _ => false)
+      val as2 = assertNumOk ("asin 2.0d0", N.asin (V.DFloat 2.0))
+      val () = check ("asin(2.0d0) is Complex with imag < 0",
+        case as2 of
           V.Complex (_, im) =>
             (case V.realToVal im of V.DFloat xi => xi < 0.0 | _ => false)
         | _ => false)
@@ -363,7 +381,7 @@ struct
       val () = check ("displaced DFloat sees update", E.eql (A.aref (disp, [1]), V.DFloat 9.5))
 
       (* GC-safe hash tables in all 4 modes *)
-      val ht = H.makeHashTable {test = V.HtEqual, size = 4, rehashSize = 2.0, rehashThreshold = 0.75}
+      val ht = H.makeHashTable {test = V.HtEqual, size = 4, rehashSize = 2.0, rehashSizeVal = NONE, rehashThreshold = 0.75}
       val keys = List.tabulate (25, fn i => V.cons (V.makeString ("k" ^ Int.toString i), V.Fixnum i))
       val () = List.app (fn (i, k) => ignore (H.puthash (ht, k, V.Fixnum (i * 10))))
                  (List.tabulate (25, fn i => (i, List.nth (keys, i))))
@@ -420,6 +438,17 @@ struct
       val () = check ("PIC4 second call hits cache", !resolveCount = 1)
       val () = List.app (fn inst => ignore (Clos.dispatchPic41 (pic, V.Clos inst))) ws
       val () = check ("PIC4 resolves all 5 distinct wrappers", !resolveCount >= 5)
+
+      (* Cross-arity PIC4 eviction: 1-arg calls must not leave stale keysN *)
+      val pic2 = Clos.makePic4 (2, fn args =>
+        if Vector.length args = 1 then V.Fun1 (fn a => a)
+        else V.Fun2 (fn (a, _) => a))
+      val _ = List.app (fn inst => ignore (Clos.dispatchPic41 (pic2, V.Clos inst))) ws
+      val got2 = Clos.dispatchPic42 (pic2, V.Fixnum 123, V.Fixnum 456)
+      val got2c = Clos.dispatchPic42 (pic2, V.Clos (List.nth (ws, 0)), V.Clos (List.nth (ws, 1)))
+      val () = check ("PIC4 cross-arity after eviction returns expected arg",
+        E.eql (got2, V.Fixnum 123) andalso
+        (case got2c of V.Clos _ => true | _ => false))
     in
       ()
     end

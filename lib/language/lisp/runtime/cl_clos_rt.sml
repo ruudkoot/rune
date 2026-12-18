@@ -225,7 +225,10 @@ struct
   fun funcallableFnOpt (V.ClClosInstance r) : V.cl_fun option =
     !(#funcallable r)
 
-  (* ---- 4-entry polymorphic inline cache (`PIC4`) ---- *)
+  (* ---- 64-entry 2-way hashed polymorphic inline cache (`PIC4`) ---- *)
+
+  val picSize = 64
+  val picMask : word = 0w63
 
   datatype pic4 = Pic4 of {
     arity : int,
@@ -240,10 +243,10 @@ struct
   fun makePic4 (arity : int, resolve : V.cl_val vector -> V.cl_fun) : pic4 =
     Pic4 {
       arity = arity,
-      k0 = Array.array (4, ~1),
-      k1 = Array.array (4, ~1),
-      keysN = Array.array (4, Vector.fromList []),
-      fns = Array.array (4, NONE),
+      k0 = Array.array (picSize, ~1),
+      k1 = Array.array (picSize, ~1),
+      keysN = Array.array (picSize, Vector.fromList []),
+      fns = Array.array (picSize, NONE),
       nextSlot = ref 0,
       resolve = resolve
     }
@@ -251,7 +254,7 @@ struct
   fun invalidatePic4 (Pic4 p) : unit =
     let
       fun clr i =
-        if i >= 4 then ()
+        if i >= picSize then ()
         else (
           Array.update (#k0 p, i, ~1);
           Array.update (#k1 p, i, ~1);
@@ -270,15 +273,32 @@ struct
     case v of
       V.Clos inst => wrapperId (ensureCurrent inst)
     | V.Arr (V.ClArray a) =>
-        (case #elemType a of
-           V.ElemChar => ~10
-         | V.ElemBit => ~11
-         | _ =>
-             (case !(#dims a) of
-                [_] => uncacheableKey
-              | _ => ~12))
-    | V.Struct _ => uncacheableKey
-    | V.Stream _ => uncacheableKey
+        (case !(#dims a) of
+           [_] =>
+             (case #elemType a of
+                V.ElemChar => ~10
+              | V.ElemNil => ~10
+              | V.ElemBit => ~11
+              | _ => ~13)
+         | _ => ~12)
+    | V.Struct (V.ClStruct {desc = V.ClStructDesc {id, ...}, ...}) => ~(2000 + id)
+    | V.Stream (V.ClStream {backing, ...}) =>
+        (case backing of
+           V.StreamStdIn => ~20
+         | V.StreamStdOut => ~20
+         | V.StreamStdErr => ~20
+         | V.StreamTextFileIn _ => ~20
+         | V.StreamTextFileOut _ => ~20
+         | V.StreamBinFileIn _ => ~20
+         | V.StreamBinFileOut _ => ~20
+         | V.StreamStringIn _ => ~21
+         | V.StreamStringOut _ => ~21
+         | V.StreamSynonym _ => ~22
+         | V.StreamBroadcast _ => ~23
+         | V.StreamConcatenated _ => ~24
+         | V.StreamTwoWay _ => ~25
+         | V.StreamEcho _ => ~26
+         | V.StreamGray _ => ~27)
     | _ => V.valTag v - 100
 
   fun dispatchPic41 (Pic4 p, a0 : V.cl_val) : V.cl_val =
@@ -289,25 +309,31 @@ struct
         let
           val k0 = #k0 p
           val fns = #fns p
+          val h0 = Word.toInt (Word.andb (Word.fromInt c0, picMask))
+          val h1 = Word.toInt (Word.andb (Word.fromInt (h0 + 1), picMask))
           fun miss () =
             let
               val fnVal = #resolve p (Vector.fromList [a0])
-              val slot = !(#nextSlot p)
+              val slot =
+                if not (Option.isSome (Array.sub (fns, h0))) then h0
+                else if not (Option.isSome (Array.sub (fns, h1))) then h1
+                else
+                  let val toggle = !(#nextSlot p) in
+                    #nextSlot p := (toggle + 1) mod 2;
+                    if toggle = 0 then h0 else h1
+                  end
             in
               Array.update (k0, slot, c0);
+              Array.update (#k1 p, slot, ~1);
+              Array.update (#keysN p, slot, Vector.fromList []);
               Array.update (fns, slot, SOME fnVal);
-              #nextSlot p := (slot + 1) mod 4;
               C.callFun1 (fnVal, a0)
             end
         in
-          if Array.sub (k0, 0) = c0 then
-            case Array.sub (fns, 0) of SOME f => C.callFun1 (f, a0) | NONE => miss ()
-          else if Array.sub (k0, 1) = c0 then
-            case Array.sub (fns, 1) of SOME f => C.callFun1 (f, a0) | NONE => miss ()
-          else if Array.sub (k0, 2) = c0 then
-            case Array.sub (fns, 2) of SOME f => C.callFun1 (f, a0) | NONE => miss ()
-          else if Array.sub (k0, 3) = c0 then
-            case Array.sub (fns, 3) of SOME f => C.callFun1 (f, a0) | NONE => miss ()
+          if Array.sub (k0, h0) = c0 then
+            case Array.sub (fns, h0) of SOME f => C.callFun1 (f, a0) | NONE => miss ()
+          else if Array.sub (k0, h1) = c0 then
+            case Array.sub (fns, h1) of SOME f => C.callFun1 (f, a0) | NONE => miss ()
           else
             miss ()
         end
@@ -325,26 +351,31 @@ struct
           val k0 = #k0 p
           val k1 = #k1 p
           val fns = #fns p
+          val h0 = Word.toInt (Word.andb (Word.fromInt (c0 * 31 + c1), picMask))
+          val h1 = Word.toInt (Word.andb (Word.fromInt (h0 + 1), picMask))
           fun miss () =
             let
               val fnVal = #resolve p (Vector.fromList [a0, a1])
-              val slot = !(#nextSlot p)
+              val slot =
+                if not (Option.isSome (Array.sub (fns, h0))) then h0
+                else if not (Option.isSome (Array.sub (fns, h1))) then h1
+                else
+                  let val toggle = !(#nextSlot p) in
+                    #nextSlot p := (toggle + 1) mod 2;
+                    if toggle = 0 then h0 else h1
+                  end
             in
               Array.update (k0, slot, c0);
               Array.update (k1, slot, c1);
+              Array.update (#keysN p, slot, Vector.fromList []);
               Array.update (fns, slot, SOME fnVal);
-              #nextSlot p := (slot + 1) mod 4;
               C.callFun2 (fnVal, a0, a1)
             end
         in
-          if Array.sub (k0, 0) = c0 andalso Array.sub (k1, 0) = c1 then
-            case Array.sub (fns, 0) of SOME f => C.callFun2 (f, a0, a1) | NONE => miss ()
-          else if Array.sub (k0, 1) = c0 andalso Array.sub (k1, 1) = c1 then
-            case Array.sub (fns, 1) of SOME f => C.callFun2 (f, a0, a1) | NONE => miss ()
-          else if Array.sub (k0, 2) = c0 andalso Array.sub (k1, 2) = c1 then
-            case Array.sub (fns, 2) of SOME f => C.callFun2 (f, a0, a1) | NONE => miss ()
-          else if Array.sub (k0, 3) = c0 andalso Array.sub (k1, 3) = c1 then
-            case Array.sub (fns, 3) of SOME f => C.callFun2 (f, a0, a1) | NONE => miss ()
+          if Array.sub (k0, h0) = c0 andalso Array.sub (k1, h0) = c1 then
+            case Array.sub (fns, h0) of SOME f => C.callFun2 (f, a0, a1) | NONE => miss ()
+          else if Array.sub (k0, h1) = c0 andalso Array.sub (k1, h1) = c1 then
+            case Array.sub (fns, h1) of SOME f => C.callFun2 (f, a0, a1) | NONE => miss ()
           else
             miss ()
         end
@@ -385,24 +416,34 @@ struct
             let
               val keysN = #keysN p
               val fns = #fns p
-              fun scan i =
-                if i >= 4 then NONE
-                else if vecIntEq (Array.sub (keysN, i), ks) andalso Option.isSome (Array.sub (fns, i)) then
-                  Array.sub (fns, i)
-                else scan (i + 1)
+              val hv = Vector.foldl (fn (k, acc) => acc * 31 + k) 17 ks
+              val h0 = Word.toInt (Word.andb (Word.fromInt hv, picMask))
+              val h1 = Word.toInt (Word.andb (Word.fromInt (h0 + 1), picMask))
+              fun miss () =
+                let
+                  val fnVal = #resolve p args
+                  val slot =
+                    if not (Option.isSome (Array.sub (fns, h0))) then h0
+                    else if not (Option.isSome (Array.sub (fns, h1))) then h1
+                    else
+                      let val toggle = !(#nextSlot p) in
+                        #nextSlot p := (toggle + 1) mod 2;
+                        if toggle = 0 then h0 else h1
+                      end
+                in
+                  Array.update (#k0 p, slot, ~1);
+                  Array.update (#k1 p, slot, ~1);
+                  Array.update (keysN, slot, ks);
+                  Array.update (fns, slot, SOME fnVal);
+                  C.callFunN (fnVal, args)
+                end
             in
-              case scan 0 of
-                SOME f => C.callFunN (f, args)
-              | NONE =>
-                  let
-                    val fnVal = #resolve p args
-                    val slot = !(#nextSlot p)
-                  in
-                    Array.update (keysN, slot, ks);
-                    Array.update (fns, slot, SOME fnVal);
-                    #nextSlot p := (slot + 1) mod 4;
-                    C.callFunN (fnVal, args)
-                  end
+              if vecIntEq (Array.sub (keysN, h0), ks) then
+                case Array.sub (fns, h0) of SOME f => C.callFunN (f, args) | NONE => miss ()
+              else if vecIntEq (Array.sub (keysN, h1), ks) then
+                case Array.sub (fns, h1) of SOME f => C.callFunN (f, args) | NONE => miss ()
+              else
+                miss ()
             end
         end
     end

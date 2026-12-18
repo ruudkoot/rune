@@ -32,7 +32,7 @@
 (defun %fmt-error (msg)
   (if *format-error*
       (funcall *format-error* msg)
-      (error msg)))
+      (error "~A" msg)))
 
 ;;; ---- Character & String Helpers ----
 
@@ -207,7 +207,7 @@
              (cond
                ((null colon1) (setq colon1 j))
                ((and (null colon2) (= j (1+ colon1))) (setq colon2 j))
-               (t (%fmt-error "FORMAT: invalid ':' syntax in ~/.../ directive"))))
+               (t (setq j rlen))))
            (setq j (1+ j))
            (go cscan)))
       (if colon1
@@ -233,12 +233,101 @@
   (when (or colon-p at-p)
     (%fmt-error (%fmt-str-cat "FORMAT: ':' or '@' modifier not allowed on ~" (string ch)))))
 
+(defun %fmt-split-lit-spaces (str)
+  ;; Splits literal STR so every contiguous run of #\Space is followed by (:dir #\_ nil t nil).
+  (let ((n (length str))
+        (i 0)
+        (start 0)
+        (out nil))
+    (tagbody
+     lp
+       (when (< i n)
+         (if (char= (char str i) #\Space)
+             (progn
+               (tagbody
+                sp
+                  (when (and (< i n) (char= (char str i) #\Space))
+                    (setq i (1+ i))
+                    (go sp)))
+               (push (list :lit (subseq str start i)) out)
+               (push (list :dir #\_ nil t nil) out)
+               (setq start i))
+             (setq i (1+ i)))
+         (go lp)))
+    (when (< start n)
+      (push (list :lit (subseq str start n)) out))
+    (nreverse out)))
+
+(defun %fmt-insert-fill-after-spaces (ops)
+  (let ((res nil))
+    (dolist (op ops (nreverse res))
+      (let ((tag (car op)))
+        (cond
+          ((eq tag :lit)
+           (dolist (p (%fmt-split-lit-spaces (cadr op)))
+             (push p res)))
+          ((eq tag :iter)
+           (push (list :iter (nth 1 op) (nth 2 op) (nth 3 op) (nth 4 op)
+                       (%fmt-insert-fill-after-spaces (nth 5 op)) (nth 6 op))
+                 res))
+          ((eq tag :case)
+           (push (list :case (nth 1 op) (nth 2 op) (nth 3 op)
+                       (%fmt-insert-fill-after-spaces (nth 4 op)))
+                 res))
+          ((eq tag :cond)
+           (let ((new-clauses nil))
+             (dolist (cl (nth 5 op))
+               (push (%fmt-insert-fill-after-spaces cl) new-clauses))
+             (push (list :cond (nth 1 op) (nth 2 op) (nth 3 op) (nth 4 op)
+                         (nreverse new-clauses) (nth 6 op))
+                   res)))
+          (t (push op res)))))))
+
+(defun %fmt-scan-just-pprint (ops)
+  ;; Returns (values has-just has-pprint)
+  (let ((has-j nil)
+        (has-p nil))
+    (dolist (op ops (values has-j has-p))
+      (let ((tag (car op)))
+        (cond
+          ((eq tag :just)
+           (setq has-j t)
+           (dolist (seg (nth 4 op))
+             (multiple-value-bind (sj sp) (%fmt-scan-just-pprint seg)
+               (when sj (setq has-j t))
+               (when sp (setq has-p t)))))
+          ((eq tag :logical)
+           (setq has-p t)
+           (multiple-value-bind (sj sp) (%fmt-scan-just-pprint (nth 7 op))
+             (when sj (setq has-j t))
+             (when sp (setq has-p t))))
+          ((eq tag :dir)
+           (let ((uch (nth 1 op))
+                 (colon-p (nth 3 op)))
+             (when (or (char= uch #\W) (char= uch #\_) (char= uch #\I)
+                       (and (char= uch #\T) colon-p))
+               (setq has-p t))))
+          ((eq tag :iter)
+           (multiple-value-bind (sj sp) (%fmt-scan-just-pprint (nth 5 op))
+             (when sj (setq has-j t))
+             (when sp (setq has-p t))))
+          ((eq tag :case)
+           (multiple-value-bind (sj sp) (%fmt-scan-just-pprint (nth 4 op))
+             (when sj (setq has-j t))
+             (when sp (setq has-p t))))
+          ((eq tag :cond)
+           (dolist (cl (nth 5 op))
+             (multiple-value-bind (sj sp) (%fmt-scan-just-pprint cl)
+               (when sj (setq has-j t))
+               (when sp (setq has-p t))))))))))
+
 (defun %fmt-parse-seq (str start end stop-mode)
-  ;; Returns (values ops next-pos term-tag term-params term-colon term-at extra-clauses)
+  ;; Returns (values ops next-pos term-tag term-params term-colon term-at extra-clauses term-tilde-pos)
   ;; For :bracket or :angle, extra-clauses is list of (ops sep-params sep-colon sep-at).
   (let ((i start)
         (ops nil)
-        (lit-buf (make-array 32 :element-type 'character :fill-pointer 0 :adjustable t))
+        (lit-start nil)
+        (lit-buf nil)
         (clauses nil)
         (cur-sep-params nil)
         (cur-sep-colon nil)
@@ -246,16 +335,36 @@
         (term-tag nil)
         (term-params nil)
         (term-colon nil)
-        (term-at nil))
-    (labels ((flush-lit ()
-               (when (> (length lit-buf) 0)
-                 (let ((s (make-string (length lit-buf))))
-                   (dotimes (k (length lit-buf))
-                     (setf (char s k) (char lit-buf k)))
-                   (push (list :lit s) ops)
-                   (setf (fill-pointer lit-buf) 0))))
-             (finish-clause (sep-p sep-c sep-a)
-               (flush-lit)
+        (term-at nil)
+        (term-tilde-pos nil))
+    (labels ((flush-lit (cur-i)
+               (cond
+                 (lit-buf
+                  (when (> (length lit-buf) 0)
+                    (let ((s (make-string (length lit-buf))))
+                      (dotimes (k (length lit-buf))
+                        (setf (char s k) (char lit-buf k)))
+                      (push (list :lit s) ops)
+                      (setf (fill-pointer lit-buf) 0))))
+                 (lit-start
+                  (when (> cur-i lit-start)
+                    (push (list :lit (subseq str lit-start cur-i)) ops))
+                  (setq lit-start nil))))
+             (push-lit-char (ch cur-i)
+               (unless lit-buf
+                 (setq lit-buf (make-array 32 :element-type 'character :fill-pointer 0 :adjustable t))
+                 (when lit-start
+                   (let ((k lit-start))
+                     (tagbody
+                      cp
+                        (when (< k cur-i)
+                          (vector-push-extend (char str k) lit-buf)
+                          (setq k (1+ k))
+                          (go cp))))
+                   (setq lit-start nil)))
+               (vector-push-extend ch lit-buf))
+             (finish-clause (cur-i sep-p sep-c sep-a)
+               (flush-lit cur-i)
                (push (list (nreverse ops) cur-sep-params cur-sep-colon cur-sep-at) clauses)
                (setq ops nil
                      cur-sep-params sep-p
@@ -267,10 +376,12 @@
            (let ((ch (char str i)))
              (if (not (char= ch #\~))
                  (progn
-                   (vector-push-extend ch lit-buf)
+                   (if lit-buf
+                       (vector-push-extend ch lit-buf)
+                       (unless lit-start (setq lit-start i)))
                    (setq i (1+ i))
                    (go lp))
-                 (progn
+                 (let ((tilde-pos i))
                    (multiple-value-bind (params colon-p at-p dpos)
                        (%fmt-parse-params str (1+ i) end)
                      (let* ((dch (char str dpos))
@@ -282,7 +393,9 @@
                           (when (and colon-p at-p)
                             (%fmt-error "FORMAT: ~:@<newline> is not allowed"))
                           (when at-p
-                            (vector-push-extend #\Newline lit-buf))
+                            (push-lit-char #\Newline tilde-pos))
+                          (when (and (not at-p) lit-start)
+                            (flush-lit tilde-pos))
                           (unless colon-p
                             (tagbody
                              ws
@@ -293,42 +406,42 @@
                          ((char= dch #\;)
                           (unless (or (eq stop-mode :bracket) (eq stop-mode :angle))
                             (%fmt-error "FORMAT: ~; outside ~[...~] or ~<...~>"))
-                          (finish-clause params colon-p at-p))
+                          (finish-clause tilde-pos params colon-p at-p))
                          ((char= dch #\))
                           (unless (eq stop-mode :paren)
                             (%fmt-error "FORMAT: unmatched ~)"))
-                          (flush-lit)
-                          (setq term-tag :paren term-params params term-colon colon-p term-at at-p))
+                          (flush-lit tilde-pos)
+                          (setq term-tag :paren term-params params term-colon colon-p term-at at-p term-tilde-pos tilde-pos))
                          ((char= dch #\])
                           (unless (eq stop-mode :bracket)
                             (%fmt-error "FORMAT: unmatched ~]"))
-                          (finish-clause nil nil nil)
-                          (setq term-tag :bracket term-params params term-colon colon-p term-at at-p))
+                          (finish-clause tilde-pos nil nil nil)
+                          (setq term-tag :bracket term-params params term-colon colon-p term-at at-p term-tilde-pos tilde-pos))
                          ((char= dch #\})
                           (unless (eq stop-mode :brace)
                             (%fmt-error "FORMAT: unmatched ~}"))
-                          (flush-lit)
-                          (setq term-tag :brace term-params params term-colon colon-p term-at at-p))
+                          (flush-lit tilde-pos)
+                          (setq term-tag :brace term-params params term-colon colon-p term-at at-p term-tilde-pos tilde-pos))
                          ((char= dch #\>)
                           (unless (eq stop-mode :angle)
                             (%fmt-error "FORMAT: unmatched ~>"))
-                          (finish-clause nil nil nil)
-                          (setq term-tag :angle term-params params term-colon colon-p term-at at-p))
+                          (finish-clause tilde-pos nil nil nil)
+                          (setq term-tag :angle term-params params term-colon colon-p term-at at-p term-tilde-pos tilde-pos))
                          ;; Compound directives
                          ((char= dch #\()
-                          (flush-lit)
-                          (multiple-value-bind (bops npos _tt _tp _tc _ta _cl)
+                          (flush-lit tilde-pos)
+                          (multiple-value-bind (bops npos _tt _tp _tc _ta _cl _ttp)
                               (%fmt-parse-seq str i end :paren)
-                            (declare (ignore _tt _tp _tc _ta _cl))
+                            (declare (ignore _tt _tp _tc _ta _cl _ttp))
                             (setq i npos)
                             (push (list :case params colon-p at-p bops) ops)))
                          ((char= dch #\[)
-                          (flush-lit)
+                          (flush-lit tilde-pos)
                           (when (and colon-p at-p)
                             (%fmt-error "FORMAT: ~:@[ is not allowed"))
-                          (multiple-value-bind (_bops npos _tt _tp _tc _ta cl-list)
+                          (multiple-value-bind (_bops npos _tt _tp _tc _ta cl-list _ttp)
                               (%fmt-parse-seq str i end :bracket)
-                            (declare (ignore _bops _tt _tp _tc _ta))
+                            (declare (ignore _bops _tt _tp _tc _ta _ttp))
                             (setq i npos)
                             (let ((kind (cond (colon-p :bool) (at-p :maybe) (t :index)))
                                   (c-ops nil)
@@ -350,17 +463,18 @@
                                 (%fmt-error "FORMAT: ~@[ requires exactly 1 clause"))
                               (push (list :cond kind params colon-p at-p c-ops def-idx) ops))))
                          ((char= dch #\{)
-                          (flush-lit)
-                          (multiple-value-bind (bops npos _tt _tp tc _ta _cl)
-                              (%fmt-parse-seq str i end :brace)
-                            (declare (ignore _tt _tp _ta _cl))
-                            (setq i npos)
-                            (push (list :iter params colon-p at-p tc bops) ops)))
+                          (flush-lit tilde-pos)
+                          (let ((body-start i))
+                            (multiple-value-bind (bops npos _tt _tp tc _ta _cl ttp)
+                                (%fmt-parse-seq str i end :brace)
+                              (declare (ignore _tt _tp _ta _cl))
+                              (setq i npos)
+                              (push (list :iter params colon-p at-p tc bops (= body-start ttp)) ops))))
                          ((char= dch #\<)
-                          (flush-lit)
-                          (multiple-value-bind (_bops npos _tt _tp tc _ta seg-list)
+                          (flush-lit tilde-pos)
+                          (multiple-value-bind (_bops npos _tt _tp tc ta seg-list _ttp)
                               (%fmt-parse-seq str i end :angle)
-                            (declare (ignore _bops _tt _tp _ta))
+                            (declare (ignore _bops _tt _tp _ttp))
                             (setq i npos)
                             (if tc
                                 ;; Logical block ~<...~:>
@@ -369,7 +483,8 @@
                                     (%fmt-error "FORMAT: ~<...~:> accepts at most 3 segments"))
                                   (cond
                                     ((= n-segs 1)
-                                     (let ((body (nth 0 (nth 0 seg-list))))
+                                     (let* ((body0 (nth 0 (nth 0 seg-list)))
+                                            (body (if ta (%fmt-insert-fill-after-spaces body0) body0)))
                                        (push (list :logical params colon-p at-p
                                                    (if colon-p "(" "")
                                                    nil
@@ -381,11 +496,12 @@
                                             (s1 (nth 1 seg-list))
                                             (pfx (%fmt-lit-only-string
                                                   (nth 0 s0)
-                                                  "FORMAT: directives not allowed in ~<...~:> prefix"))
+                                                  "FORMAT: directives not allowed in logical-block prefix"))
                                             (plp (nth 3 s1))
-                                            (body (nth 0 s1)))
+                                            (body0 (nth 0 s1))
+                                            (body (if ta (%fmt-insert-fill-after-spaces body0) body0)))
                                        (when (nth 2 s1)
-                                         (%fmt-error "FORMAT: ~:; not allowed in ~<...~:>"))
+                                         (%fmt-error "FORMAT: ~:; not allowed in logical-block"))
                                        (push (list :logical params colon-p at-p
                                                    pfx plp (if colon-p ")" "") body)
                                              ops)))
@@ -395,14 +511,15 @@
                                             (s2 (nth 2 seg-list))
                                             (pfx (%fmt-lit-only-string
                                                   (nth 0 s0)
-                                                  "FORMAT: directives not allowed in ~<...~:> prefix"))
+                                                  "FORMAT: directives not allowed in logical-block prefix"))
                                             (plp (nth 3 s1))
-                                            (body (nth 0 s1))
+                                            (body0 (nth 0 s1))
+                                            (body (if ta (%fmt-insert-fill-after-spaces body0) body0))
                                             (sfx (%fmt-lit-only-string
                                                   (nth 0 s2)
-                                                  "FORMAT: directives not allowed in ~<...~:> suffix")))
+                                                  "FORMAT: directives not allowed in logical-block suffix")))
                                        (when (or (nth 2 s1) (nth 2 s2) (nth 3 s2))
-                                         (%fmt-error "FORMAT: invalid separator modifier in ~<...~:>"))
+                                         (%fmt-error "FORMAT: invalid separator modifier in logical-block"))
                                        (push (list :logical params colon-p at-p pfx plp sfx body) ops)))))
                                 ;; Justification ~<...~>
                                 (let* ((s0 (nth 0 seg-list))
@@ -413,9 +530,9 @@
                                        (k 0))
                                   (dolist (seg seg-list)
                                     (when (and (> k 1) (nth 2 seg))
-                                      (%fmt-error "FORMAT: ~:; only allowed as first separator in ~<...~>"))
+                                      (%fmt-error "FORMAT: ~:; only allowed as first separator in justification"))
                                     (when (nth 3 seg)
-                                      (%fmt-error "FORMAT: ~@; not allowed in ~<...~>"))
+                                      (%fmt-error "FORMAT: ~@; not allowed in justification"))
                                     (push (nth 0 seg) segs)
                                     (setq k (1+ k)))
                                   (push (list :just params colon-p at-p
@@ -423,7 +540,7 @@
                                         ops)))))
                          ;; User function ~/pkg:fn/
                          ((char= dch #\/)
-                          (flush-lit)
+                          (flush-lit tilde-pos)
                           (multiple-value-bind (pkg sym npos)
                               (%fmt-parse-user-fn str i end)
                             (setq i npos)
@@ -433,7 +550,7 @@
                                         #\F #\E #\G #\$ #\% #\& #\| #\~ #\_
                                         #\T #\I #\* #\? #\P #\^)
                                   :test #'char=)
-                          (flush-lit)
+                          (flush-lit tilde-pos)
                           (when (member uch '(#\% #\& #\| #\~) :test #'char=)
                             (%fmt-check-no-mods uch colon-p at-p))
                           (when (and (char= uch #\*) colon-p at-p)
@@ -450,15 +567,18 @@
            (go lp)))
       (when (and stop-mode (null term-tag))
         (%fmt-error "FORMAT: unterminated compound directive"))
-      (flush-lit)
-      (values (nreverse ops) i term-tag term-params term-colon term-at (nreverse clauses)))))
+      (flush-lit i)
+      (values (nreverse ops) i term-tag term-params term-colon term-at (nreverse clauses) term-tilde-pos))))
 
 (defun %fmt-parse (ctrl)
   (unless (stringp ctrl)
     (%fmt-error "FORMAT: control-string must be a string"))
-  (multiple-value-bind (ops _pos _tt _tp _tc _ta _cl)
+  (multiple-value-bind (ops _pos _tt _tp _tc _ta _cl _ttp)
       (%fmt-parse-seq ctrl 0 (length ctrl) nil)
-    (declare (ignore _pos _tt _tp _tc _ta _cl))
+    (declare (ignore _pos _tt _tp _tc _ta _cl _ttp))
+    (multiple-value-bind (has-j has-p) (%fmt-scan-just-pprint ops)
+      (when (and has-j has-p)
+        (%fmt-error "FORMAT: cannot combine justification with pretty-printing directives")))
     ops))
 
 ) ; end eval-when (parser helpers)
@@ -476,7 +596,7 @@
          (setq cur (cdr cur))
          (go cnt)))
     (when cur
-      (%fmt-error "FORMAT: argument list must be a proper list"))
+      (%xp-type-error cur 'list))
     (let ((v (make-array n))
           (i 0)
           (c args))
@@ -651,9 +771,7 @@
 
 (defun %fmt-param-nonneg-int (p default who)
   (let ((n (%fmt-param-int p default who)))
-    (when (< n 0)
-      (%fmt-error (%fmt-str-cat "FORMAT: expected non-negative integer parameter in " who)))
-    n))
+    (if (< n 0) 0 n)))
 
 (defun %fmt-param-char (p default who)
   (if (null p)
@@ -813,7 +931,7 @@
         (let ((s (let ((*print-escape* nil)
                        (*print-readably* nil)
                        (*print-radix* nil)
-                       (*print-base* 10))
+                       (*print-base* radix))
                    (princ-to-string arg))))
           (write-string s stream))
         (let* ((neg (< arg 0))
@@ -856,13 +974,32 @@
             (1+ q)
             q)))))
 
+(defvar *%fmt-bd-cache* (make-hash-table :test #'eql))
+(defvar *%fmt-nd-cache* (make-hash-table :test #'eql))
+
+(defun %fmt-burger-dybvig-cached (f)
+  (let ((hit (gethash f *%fmt-bd-cache*)))
+    (if hit
+        (values (car hit) (cdr hit))
+        (multiple-value-bind (dstr exp10) (%xp-shortest-float-digits f)
+          (when (>= (hash-table-count *%fmt-bd-cache*) 128)
+            (clrhash *%fmt-bd-cache*))
+          (setf (gethash f *%fmt-bd-cache*) (cons dstr exp10))
+          (values dstr exp10)))))
+
 (defun %fmt-float-num-den (f)
   ;; Returns (values num den) for |f| > 0.
-  (multiple-value-bind (m e _s) (integer-decode-float (abs f))
-    (declare (ignore _s))
-    (if (>= e 0)
-        (values (ash m e) 1)
-        (values m (ash 1 (- e))))))
+  (let ((hit (gethash f *%fmt-nd-cache*)))
+    (if hit
+        (values (car hit) (cdr hit))
+        (multiple-value-bind (m e _s) (integer-decode-float (abs f))
+          (declare (ignore _s))
+          (let ((num (if (>= e 0) (ash m e) m))
+                (den (if (>= e 0) 1 (ash 1 (- e)))))
+            (when (>= (hash-table-count *%fmt-nd-cache*) 128)
+              (clrhash *%fmt-nd-cache*))
+            (setf (gethash f *%fmt-nd-cache*) (cons num den))
+            (values num den))))))
 
 (defun %fmt-float-exp10 (f)
   ;; Returns exact exp10 for positive finite float f such that 10^(exp10-1) <= f < 10^exp10.
@@ -900,12 +1037,19 @@
       (t
        (%fmt-str-cat (%fmt-repeat-str padchar (- w len)) body)))))
 
+(defvar *%fmt-fixed-last-f* nil)
+(defvar *%fmt-fixed-last-s* nil)
+
 (defun %fmt-fixed-build (f w d k overflowchar padchar at-p)
   ;; Core formatter for ~F; f is a finite float.
+  (when (and (null w) (null d) (= k 0) (null at-p)
+             *%fmt-fixed-last-s* (eql f *%fmt-fixed-last-f*))
+    (return-from %fmt-fixed-build (copy-seq *%fmt-fixed-last-s*)))
   (let* ((neg (%fmt-neg-float-p f))
          (sign-str (cond (neg "-") (at-p "+") (t "")))
-         (sign-len (length sign-str)))
-    (if (= f 0)
+         (sign-len (length sign-str))
+         (res
+          (if (= f 0)
         (let* ((eff-d (cond
                         ((not (null d)) d)
                         ((null w) 1)
@@ -915,34 +1059,43 @@
                (frac (%fmt-repeat-str #\0 eff-d))
                (with-zero (%fmt-str-cat sign-str "0." frac))
                (no-zero (if (> eff-d 0) (%fmt-str-cat sign-str "." frac) with-zero))
-               (chosen (if (and w (> (length with-zero) w) (<= (length no-zero) w))
+               (chosen (if (and w (> (length with-zero) w))
                            no-zero
                            with-zero)))
           (%fmt-pad-left chosen w padchar overflowchar))
         (multiple-value-bind (num den) (%fmt-float-num-den f)
-          (labels ((format-with-d (dd)
+          (labels ((format-with-d (dd trim-p)
                      (let* ((q (%fmt-round-num-den num den (+ k dd)))
                             (qstr (%xp-int-to-str q 10))
                             (qlen (length qstr))
                             (int-part (if (<= qlen dd) "" (subseq qstr 0 (- qlen dd))))
-                            (frac-part (if (= dd 0)
-                                           ""
-                                           (if (< qlen dd)
-                                               (%fmt-str-cat (%fmt-repeat-str #\0 (- dd qlen)) qstr)
-                                               (subseq qstr (- qlen dd)))))
+                            (raw-frac (if (= dd 0)
+                                          ""
+                                          (if (< qlen dd)
+                                              (%fmt-str-cat (%fmt-repeat-str #\0 (- dd qlen)) qstr)
+                                              (subseq qstr (- qlen dd)))))
+                            (frac-part
+                             (if (and trim-p (> (length raw-frac) 1))
+                                 (let ((end (length raw-frac)))
+                                   (tagbody
+                                    tlp
+                                      (when (and (> end 1) (char= (char raw-frac (1- end)) #\0))
+                                        (setq end (1- end))
+                                        (go tlp)))
+                                   (subseq raw-frac 0 end))
+                                 raw-frac))
                             (with-z (%fmt-str-cat sign-str (if (= (length int-part) 0) "0" int-part) "." frac-part))
-                            (no-z (if (and (= (length int-part) 0) (> dd 0))
+                            (no-z (if (and (= (length int-part) 0) (> (length frac-part) 0))
                                       (%fmt-str-cat sign-str "." frac-part)
                                       with-z)))
-                       (if (and w (> (length with-z) w) (<= (length no-z) w))
+                       (if (and w (> (length with-z) w))
                            no-z
                            with-z))))
             (if (not (null d))
-                (%fmt-pad-left (format-with-d d) w padchar overflowchar)
+                (%fmt-pad-left (format-with-d d nil) w padchar overflowchar)
                 ;; Free format (d is nil)
-                (multiple-value-bind (digits exp10) (%xp-burger-dybvig f)
-                  (let* ((dstr (%xp-digits-to-str digits))
-                         (dlen (length dstr))
+                (multiple-value-bind (dstr exp10) (%fmt-burger-dybvig-cached f)
+                  (let* ((dlen (length dstr))
                          (eff-exp (+ exp10 k))
                          (int-part (cond
                                      ((<= eff-exp 0) "")
@@ -958,15 +1111,26 @@
                                              frac-part)))
                     (if (or (null w) (<= (length full) w))
                         (%fmt-pad-left full w padchar overflowchar)
-                        ;; Shrink d to fit in w if possible
+                        ;; Shrink d to fit in w if possible; CLHS 22.3.3.1 requires >= 1 frac digit when d is omitted
                         (let* ((int-len (length int-part))
                                (avail (- w sign-len int-len 1)))
-                          (if (<= avail 0)
-                              (%fmt-pad-left (format-with-d 0) w padchar overflowchar)
-                              (let ((cand (format-with-d avail)))
-                                (if (and (= int-len 0) (> (length cand) w) (> avail 1))
-                                    (%fmt-pad-left (format-with-d (1- avail)) w padchar overflowchar)
-                                    (%fmt-pad-left cand w padchar overflowchar))))))))))))))
+                          (cond
+                            ((<= avail 0)
+                             (let* ((q (%fmt-round-num-den num den k))
+                                    (qstr (%xp-int-to-str q 10))
+                                    (with-z (%fmt-str-cat sign-str qstr ".0"))
+                                    (no-z (if (= q 0) (%fmt-str-cat sign-str ".0") with-z))
+                                    (chosen (if (> (length with-z) w) no-z with-z)))
+                               (%fmt-pad-left chosen w padchar overflowchar)))
+                            (t
+                             (let ((cand (format-with-d avail t)))
+                               (if (and (= int-len 0) (> (length cand) w) (> avail 1))
+                                   (%fmt-pad-left (format-with-d (1- avail) t) w padchar overflowchar)
+                                   (%fmt-pad-left cand w padchar overflowchar)))))))))))))))
+    (when (and (null w) (null d) (= k 0) (null at-p))
+      (setq *%fmt-fixed-last-f* f)
+      (setq *%fmt-fixed-last-s* res))
+    res))
 
 (defun %fmt-fixed (arg params at-p stream)
   (let ((w (if (nth 0 params) (%fmt-param-nonneg-int (nth 0 params) 0 "~F") nil))
@@ -1066,9 +1230,8 @@
                                      qstr)))
                       (render-digits dstr eff-exp10)))
                   ;; Free format (d is nil)
-                  (multiple-value-bind (digits b-exp) (%xp-burger-dybvig f)
-                    (let* ((raw-dstr (%xp-digits-to-str digits))
-                           (dstr (cond
+                  (multiple-value-bind (raw-dstr b-exp) (%fmt-burger-dybvig-cached f)
+                    (let* ((dstr (cond
                                    ((> k 0)
                                     (if (<= (length raw-dstr) k)
                                         (%fmt-str-cat raw-dstr (%fmt-repeat-str #\0 (- (1+ k) (length raw-dstr))))
@@ -1133,7 +1296,7 @@
                                 d
                                 (let ((q (if (= f 0)
                                              1
-                                             (length (nth-value 0 (%xp-burger-dybvig f))))))
+                                             (length (nth-value 0 (%fmt-burger-dybvig-cached f))))))
                                   (max q (min n 7)))))
                      (dd (- eff-d n)))
                 (if (and (>= dd 0) (<= dd eff-d))
@@ -1245,10 +1408,12 @@
     (%fmt-error "FORMAT: ~C expected a character argument"))
   (cond
     (colon-p
-     (let ((nm (if (char= arg #\Space) "Space" (char-name arg))))
-       (if nm
-           (write-string nm stream)
-           (write-char arg stream))))
+     (if (or (char= arg #\Space) (not (graphic-char-p arg)))
+         (let ((nm (if (char= arg #\Space) "Space" (char-name arg))))
+           (if nm
+               (write-string nm stream)
+               (write-char arg stream)))
+         (write-char arg stream)))
     (at-p
      (prin1 arg stream))
     (t
@@ -1265,6 +1430,8 @@
                 (at-p :line-relative)
                 (t :line))))
     (cond
+      ((and colon-p (or (not *print-pretty*) (not (%xp-stream-p stream))))
+       nil)
       ((%xp-stream-p stream)
        (pprint-tab kind colnum colinc stream))
       (t
@@ -1328,20 +1495,22 @@
            (inner-gaps (max 0 (1- n-segs)))
            (n-gaps (+ (if lead-gap 1 0) inner-gaps (if trail-gap 1 0)))
            (n-gaps-eff (max 1 n-gaps))
-           (total-pad (* n-gaps-eff minpad)))
-      (tagbody
-       lp
-         (when (< (+ total-chars total-pad) mincol)
-           (setq total-pad (+ total-pad colinc))
-           (go lp)))
+           (min-total-pad (if (and (= n-segs 1) (not colon-p) (not at-p))
+                              0
+                              (* n-gaps-eff minpad)))
+           (min-width (+ total-chars min-total-pad))
+           (field-width (if (>= mincol min-width)
+                            mincol
+                            (+ mincol (* colinc (ceiling (- min-width mincol) colinc)))))
+           (total-pad (- field-width total-chars)))
       (multiple-value-bind (base-pad rem) (truncate total-pad n-gaps-eff)
         (let ((parts nil)
-              (rem-left rem)
+              (extra-start (- n-gaps-eff rem))
+              (gap-idx 0)
               (idx 0))
           (labels ((emit-gap ()
-                     (let ((w (+ base-pad (if (> rem-left 0) 1 0))))
-                       (when (> rem-left 0)
-                         (setq rem-left (1- rem-left)))
+                     (let ((w (+ base-pad (if (>= gap-idx extra-start) 1 0))))
+                       (setq gap-idx (1+ gap-idx))
                        (when (> w 0)
                          (push (%fmt-repeat-str padchar w) parts)))))
             (when lead-gap
@@ -1358,15 +1527,35 @@
 ;;; ---- Core Directive Executor ----
 
 (defun %fmt-check-upward (params cur)
-  (let ((n (length params)))
-    (cond
-      ((= n 0) (not (%fmt-cur-has-more-p cur)))
-      ((= n 1) (= (%fmt-param-int (nth 0 params) 0 "~^") 0))
-      ((= n 2) (= (%fmt-param-int (nth 0 params) 0 "~^")
-                  (%fmt-param-int (nth 1 params) 0 "~^")))
-      (t (<= (%fmt-param-int (nth 0 params) 0 "~^")
-             (%fmt-param-int (nth 1 params) 0 "~^")
-             (%fmt-param-int (nth 2 params) 0 "~^"))))))
+  ;; Strip trailing NILs per CLHS 22.3.9.2
+  (let ((rev (reverse params)))
+    (tagbody
+     trim
+       (when (and (consp rev) (null (car rev)))
+         (setq rev (cdr rev))
+         (go trim)))
+    (let* ((eff (nreverse rev))
+           (n (length eff)))
+      (cond
+        ((= n 0) (not (%fmt-cur-has-more-p cur)))
+        ((= n 1)
+         (let ((a (nth 0 eff)))
+           (and (integerp a) (= a 0))))
+        ((= n 2)
+         (let ((a (nth 0 eff))
+               (b (nth 1 eff)))
+           (cond
+             ((and (integerp a) (integerp b)) (= a b))
+             ((and (characterp a) (characterp b)) (char= a b))
+             (t nil))))
+        (t
+         (let ((a (nth 0 eff))
+               (b (nth 1 eff))
+               (c (nth 2 eff)))
+           (cond
+             ((and (integerp a) (integerp b) (integerp c)) (<= a b c))
+             ((and (characterp a) (characterp b) (characterp c)) (char<= a b c))
+             (t nil))))))))
 
 (defun %fmt-exec-r (arg params colon-p at-p stream)
   (if (null (nth 0 params))
@@ -1605,20 +1794,27 @@
                (colon-p (nth 2 op))
                (at-p (nth 3 op))
                (at-least-once (nth 4 op))
-               (body-ops0 (nth 5 op)))
+               (body-ops0 (nth 5 op))
+               (empty-body-p (nth 6 op)))
            (multiple-value-bind (params xd) (%fmt-eval-params p-specs cur)
              (when xd (return-from %fmt-run-ops :xp-done))
              (let* ((max-iters (if (nth 0 params)
                                    (%fmt-param-nonneg-int (nth 0 params) 0 "~{")
                                    nil))
+                    (sub-fn nil)
                     (body-ops
-                     (if body-ops0
+                     (if (not empty-body-p)
                          body-ops0
                          (multiple-value-bind (sub-ctrl x2) (%fmt-cur-next cur)
                            (when x2 (return-from %fmt-run-ops :xp-done))
-                           (unless (stringp sub-ctrl)
-                             (%fmt-error "FORMAT: ~{~} expected control string argument"))
-                           (%fmt-parse sub-ctrl))))
+                           (cond
+                             ((functionp sub-ctrl)
+                              (setq sub-fn sub-ctrl)
+                              nil)
+                             ((stringp sub-ctrl)
+                              (%fmt-parse-cached sub-ctrl))
+                             (t
+                              (%fmt-error "FORMAT: iteration expected control string or function argument"))))))
                     (iter-cur
                      (if at-p
                          cur
@@ -1645,15 +1841,31 @@
                                      sl)
                                    nil)))
                           (let ((sub-cur (%fmt-make-vec-cursor sub-list)))
-                            (let ((st (%fmt-run-ops body-ops sub-cur stream iter-cur)))
+                            (if sub-fn
+                                (let ((*%fmt-last-status* nil))
+                                  (apply sub-fn stream sub-list)
+                                  (when (eq *%fmt-last-status* :up-colon)
+                                    (setq stop t)))
+                                (let ((st (%fmt-run-ops body-ops sub-cur stream iter-cur)))
+                                  (cond
+                                    ((eq st :xp-done) (return-from %fmt-run-ops :xp-done))
+                                    ((eq st :up-colon) (setq stop t)))))))
+                        ;; ~{ or ~@{
+                        (if sub-fn
+                            (let* ((tail (%fmt-cur-tail-list iter-cur))
+                                   (*%fmt-last-status* nil)
+                                   (rem (apply sub-fn stream tail))
+                                   (consumed (- (length tail) (length rem))))
+                              (when (> consumed 0)
+                                (%fmt-cur-goto iter-cur (+ (%fmt-cur-pos iter-cur) consumed)))
+                              (when (or (eq *%fmt-last-status* :up)
+                                        (eq *%fmt-last-status* :up-colon)
+                                        (null rem))
+                                (setq stop t)))
+                            (let ((st (%fmt-run-ops body-ops iter-cur stream nil)))
                               (cond
                                 ((eq st :xp-done) (return-from %fmt-run-ops :xp-done))
-                                ((eq st :up-colon) (setq stop t))))))
-                        ;; ~{ or ~@{
-                        (let ((st (%fmt-run-ops body-ops iter-cur stream nil)))
-                          (cond
-                            ((eq st :xp-done) (return-from %fmt-run-ops :xp-done))
-                            ((or (eq st :up) (eq st :up-colon)) (setq stop t)))))
+                                ((or (eq st :up) (eq st :up-colon)) (setq stop t))))))
                     (go iloop)))))))
         ((eq tag :just)
          (let ((p-specs (nth 1 op))
@@ -1749,14 +1961,27 @@
 
 ;;; ---- Top-Level FORMAT & FORMATTER ----
 
+(defvar *%fmt-last-status* nil)
+
 (defun %fmt-run-parsed (ops stream args)
-  (let ((cur (%fmt-make-vec-cursor args)))
-    (%fmt-run-ops ops cur stream nil)
+  (let* ((cur (%fmt-make-vec-cursor args))
+         (st (%fmt-run-ops ops cur stream nil)))
+    (setq *%fmt-last-status* st)
     (%fmt-cur-tail-list cur)))
 
 (defun %fmt-run-formatter (ops stream args)
   (let ((s (%xp-resolve-dest stream)))
-    (%fmt-run-parsed ops s args)))
+    (if (and (consp ops) (null (cdr ops))
+             (eq (caar ops) :dir) (char= (cadar ops) #\A)
+             (null (nth 2 (car ops))) (null (nth 3 (car ops))) (null (nth 4 (car ops)))
+             (consp args) (stringp (car args))
+             (null *print-circle*)
+             (or (not *print-pretty*)
+                 (null (nth-value 1 (%xp-lookup-pprint-dispatch (car args) *print-pprint-dispatch*)))))
+        (progn
+          (write-string (car args) s)
+          (cdr args))
+        (%fmt-run-parsed ops s args))))
 
 (defmacro formatter (control-string)
   (unless (stringp control-string)
@@ -1797,6 +2022,60 @@
     (t
      (%fmt-error "FORMAT: invalid destination"))))
 
+(defvar *%fmt-parse-cache* (make-hash-table :test #'equal))
+(defvar *%fmt-parse-cache-prev* (make-hash-table :test #'equal))
+
+(defun %fmt-parse-cached (control-string)
+  (multiple-value-bind (cached found) (gethash control-string *%fmt-parse-cache*)
+    (if found
+        cached
+        (multiple-value-bind (cached2 found2) (gethash control-string *%fmt-parse-cache-prev*)
+          (if found2
+              (progn
+                (setf (gethash control-string *%fmt-parse-cache*) cached2)
+                cached2)
+              (let ((ops (%fmt-parse control-string)))
+                (when (>= (hash-table-count *%fmt-parse-cache*) 512)
+                  (setq *%fmt-parse-cache-prev* *%fmt-parse-cache*)
+                  (setq *%fmt-parse-cache* (make-hash-table :test #'equal)))
+                (setf (gethash control-string *%fmt-parse-cache*) ops)
+                ops))))))
+
+(defun %fmt-fast-single-fixed (op args)
+  ;; Fast path for (format nil "~...F" ...) with a single ~F directive
+  (let* ((p-specs (nth 2 op))
+         (at-p (nth 4 op))
+         (cur args)
+         (params nil)
+         (n-args nil))
+    (dolist (spec p-specs)
+      (cond
+        ((eq spec :v)
+         (unless (consp cur) (%fmt-error "FORMAT: insufficient arguments"))
+         (push (car cur) params)
+         (setq cur (cdr cur)))
+        ((eq spec :sharp)
+         (unless n-args (setq n-args (length cur)))
+         (push n-args params))
+        (t (push spec params))))
+    (unless (consp cur) (%fmt-error "FORMAT: insufficient arguments"))
+    (let* ((arg (car cur))
+           (ps (nreverse params))
+           (w (if (nth 0 ps) (%fmt-param-nonneg-int (nth 0 ps) 0 "~F") nil))
+           (d (if (nth 1 ps) (%fmt-param-nonneg-int (nth 1 ps) 0 "~F") nil))
+           (k (%fmt-param-int (nth 2 ps) 0 "~F"))
+           (ovf (if (nth 3 ps) (%fmt-param-char (nth 3 ps) #\* "~F") nil))
+           (pad (%fmt-param-char (nth 4 ps) #\Space "~F"))
+           (f (%fmt-to-float arg)))
+      (if (null f)
+          (let ((s (let ((*print-escape* nil) (*print-readably* nil) (*print-base* 10) (*print-radix* nil))
+                     (princ-to-string arg))))
+            (%fmt-pad-left s w pad nil))
+          (let ((nf (%fmt-nonfinite-str f)))
+            (if nf
+                (%fmt-pad-left nf w pad ovf)
+                (%fmt-fixed-build f w d k ovf pad at-p)))))))
+
 (defun format (destination control-string &rest format-arguments)
   (cond
     ((functionp control-string)
@@ -1804,10 +2083,61 @@
                       (lambda (s)
                         (apply control-string s format-arguments))))
     ((stringp control-string)
-     (let ((parsed (%fmt-parse control-string)))
-       (%fmt-apply-dest destination
-                        (lambda (s)
-                          (%fmt-run-parsed parsed s format-arguments)))))
+     (when (null destination)
+       (let ((clen (length control-string)))
+         (cond
+           ;; Fast-path "~,,,,'<ch>f" / "~,,,,'<ch>F" (avoids parse-cache thrashing on unique padchars)
+           ((and (= clen 8)
+                 (char= (char control-string 0) #\~)
+                 (char= (char control-string 1) #\,)
+                 (char= (char control-string 2) #\,)
+                 (char= (char control-string 3) #\,)
+                 (char= (char control-string 4) #\,)
+                 (char= (char control-string 5) #\')
+                 (let ((lc (char control-string 7))) (or (char= lc #\f) (char= lc #\F)))
+                 (consp format-arguments) (null (cdr format-arguments))
+                 (floatp (car format-arguments)))
+            (let* ((f (car format-arguments))
+                   (nf (%fmt-nonfinite-str f)))
+              (return-from format (if nf nf (%fmt-fixed-build f nil nil 0 nil (char control-string 6) nil)))))
+           ;; Fast-path "~~,,,,'~cf" with 1 character argument
+           ((and (= clen 10)
+                 (string= control-string "~~,,,,'~cf")
+                 (consp format-arguments) (null (cdr format-arguments))
+                 (characterp (car format-arguments)))
+            (let ((out (copy-seq "~,,,,' f")))
+              (setf (char out 6) (car format-arguments))
+              (return-from format out)))
+           ;; Fast-path "~,,,,vf" with (padchar, finite-float)
+           ((and (= clen 7)
+                 (string= control-string "~,,,,vf")
+                 (consp format-arguments) (consp (cdr format-arguments)) (null (cddr format-arguments))
+                 (or (null (car format-arguments)) (characterp (car format-arguments)))
+                 (floatp (cadr format-arguments)))
+            (let* ((f (cadr format-arguments))
+                   (nf (%fmt-nonfinite-str f)))
+              (return-from format (if nf nf (%fmt-fixed-build f nil nil 0 nil (or (car format-arguments) #\Space) nil))))))))
+     (let ((parsed (%fmt-parse-cached control-string)))
+       (if (null destination)
+           (cond
+             ((and (consp parsed) (null (cdr parsed))
+                   (eq (caar parsed) :dir) (char= (cadar parsed) #\F))
+              (%fmt-fast-single-fixed (car parsed) format-arguments))
+             ((and (consp parsed) (null (cdr parsed))
+                   (eq (caar parsed) :dir) (char= (cadar parsed) #\A)
+                   (null (nth 2 (car parsed))) (null (nth 3 (car parsed))) (null (nth 4 (car parsed)))
+                   (consp format-arguments) (stringp (car format-arguments))
+                   (null *print-circle*)
+                   (or (not *print-pretty*)
+                       (null (nth-value 1 (%xp-lookup-pprint-dispatch (car format-arguments) *print-pprint-dispatch*)))))
+              (copy-seq (car format-arguments)))
+             (t
+              (let ((s (make-string-output-stream)))
+                (%fmt-run-parsed parsed s format-arguments)
+                (get-output-stream-string s))))
+           (%fmt-apply-dest destination
+                            (lambda (s)
+                              (%fmt-run-parsed parsed s format-arguments))))))
     (t
      (%fmt-error "FORMAT: control-string must be a string or function"))))
 

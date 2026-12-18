@@ -69,6 +69,12 @@ sig
   (* `parseLogicalNamestring (raw, hostOpt)` parses `raw` strictly using CLHS §19.3.1 logical pathname syntax. *)
   val parseLogicalNamestring : string * string option -> ClVal.cl_pathname
 
+  (* `parseLogicalNamestringOpt (raw, hostOpt)` parses `raw` using CLHS §19.3.1
+     logical pathname syntax, returning `NONE` on invalid syntax.
+
+     Unlike `parseLogicalNamestring`, invalid input does not signal `PARSE-ERROR`. *)
+  val parseLogicalNamestringOpt : string * string option -> ClVal.cl_pathname option
+
   (* ---- Component accessors and namestring formatting ---- *)
 
   (* `isLogical p` returns `true` iff `p` is a logical pathname. *)

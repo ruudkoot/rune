@@ -210,7 +210,7 @@ struct
                     Array.app (fn x => scan (stack', x)) elems
                   end
             end
-        | I.VArray {data, ...} =>
+        | I.VArray {dims, data, fillPtr, ...} =>
             let val k = ArrPtr data in
               case findPtr k of
                 SOME id =>
@@ -226,8 +226,17 @@ struct
                     val () = seen := (k, id) :: !seen
                     val () = refCounts := IntMap.insert (!refCounts, id, 1)
                     val stack' = IntSet.add (stack, id)
+                    val len =
+                      if List.length dims = 1 then
+                        case !fillPtr of
+                          SOME n => Int.max (0, Int.min (n, Array.length data))
+                        | NONE => Array.length data
+                      else 0
+                    fun scanSlice i =
+                      if i >= len then ()
+                      else (scan (stack', Array.sub (data, i)); scanSlice (i + 1))
                   in
-                    Array.app (fn x => scan (stack', x)) data
+                    if #array pCfg then scanSlice 0 else ()
                   end
             end
         | _ => ()
@@ -246,6 +255,21 @@ struct
 
       fun overLimit (SOME lim, k) = k >= lim
         | overLimit (NONE, _) = false
+
+      fun emitLabeled (id : int, emitBody : unit -> string Pretty.doc) : string Pretty.doc =
+        if isLabeled id then
+          case IntMap.find (!emitted, id) of
+            SOME lbl => ann "syn.tyvar" ("#" ^ Int.toString lbl ^ "#")
+          | NONE =>
+              let val lbl = !nextLbl in
+                nextLbl := lbl + 1;
+                emitted := IntMap.insert (!emitted, id, lbl);
+                Pretty.concat [
+                  ann "syn.tyvar" ("#" ^ Int.toString lbl ^ "="),
+                  emitBody ()
+                ]
+              end
+        else emitBody ()
 
       fun docOf (depth : int, v : I.value) : string Pretty.doc =
         case v of
@@ -299,21 +323,7 @@ struct
             if not (#array pCfg) then
               ann "repl.type" ("#<(SIMPLE-VECTOR " ^ Int.toString (Array.length elems) ^ ")>")
             else
-              let val id = Option.valOf (findPtr (VecPtr elems)) in
-                if isLabeled id then
-                  case IntMap.find (!emitted, id) of
-                    SOME lbl => ann "syn.tyvar" ("#" ^ Int.toString lbl ^ "#")
-                  | NONE =>
-                      let val lbl = !nextLbl in
-                        nextLbl := lbl + 1;
-                        emitted := IntMap.insert (!emitted, id, lbl);
-                        Pretty.concat [
-                          ann "syn.tyvar" ("#" ^ Int.toString lbl ^ "="),
-                          emitVec (depth, elems)
-                        ]
-                      end
-                else emitVec (depth, elems)
-              end
+              emitLabeled (Option.valOf (findPtr (VecPtr elems)), fn () => emitVec (depth, elems))
         | I.VArray {dims, data, fillPtr, ...} =>
             if not (#array pCfg) then
               ann "repl.type" "#<ARRAY>"
@@ -322,7 +332,7 @@ struct
                 val len = case !fillPtr of SOME n => n | NONE => Array.length data
                 val sub = Array.tabulate (len, fn i => Array.sub (data, i))
               in
-                emitVec (depth, sub)
+                emitLabeled (Option.valOf (findPtr (ArrPtr data)), fn () => emitVec (depth, sub))
               end
             else
               ann "repl.type" ("#<ARRAY (" ^ String.concatWith " " (List.map Int.toString dims) ^ ")>")

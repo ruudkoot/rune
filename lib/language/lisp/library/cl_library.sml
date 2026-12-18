@@ -264,7 +264,7 @@ struct
               if fileReadable absP then
                 SOME {id = "ext/" ^ extName e, relPath = rel, absPath = absP, ext = SOME e}
               else
-                NONE
+                raise LibraryError ("missing extension module: " ^ absP)
             end
           else NONE) allExts
     in

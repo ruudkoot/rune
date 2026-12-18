@@ -236,7 +236,7 @@ struct
                 in
                   if not ok then
                     fail ("&WHOLE forbidden in " ^ LL.kindName expectedKind ^ " lambda list")
-                  else checkBindable w
+                  else checkPat (true, w)
                 end
           val () =
             case #env r of

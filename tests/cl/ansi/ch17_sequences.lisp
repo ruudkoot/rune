@@ -230,3 +230,12 @@
             (notevery #'evenp '(2 5 6))
             (notany #'evenp '(1 3 5))
             (notany #'evenp '(1 4 5))))
+
+;;; 11. DELETE-IF, DELETE-IF-NOT, NSUBSTITUTE, NSUBSTITUTE-IF, NSUBSTITUTE-IF-NOT
+(show "delete-nsubstitute-if"
+      (list (delete-if #'evenp (list 1 2 3 4 5 6))
+            (delete-if-not #'oddp (list 1 2 3 4 5 6))
+            (seq->list (delete-if #'minusp (vector 1 -2 3 -4 5)))
+            (nsubstitute 99 2 (list 1 2 3 2 4) :count 1 :from-end t)
+            (nsubstitute-if 0 #'evenp (list 1 2 3 4 5))
+            (nsubstitute-if-not 0 #'oddp (list 1 2 3 4 5))))

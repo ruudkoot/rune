@@ -232,3 +232,42 @@
   (let ((g (gensym "TW")))
     `(let ((,g ,form)) (+ ,g ,g))))
 (show "defmacro-1" (m11-twice 21))
+
+;;; 8. Limits, LAMBDA-LIST-KEYWORDS, MULTIPLE-VALUE-CALL, MULTIPLE-VALUE-PROG1,
+;;;    PROGV, PSETQ, PROCLAIM, FUNCTION-LAMBDA-EXPRESSION
+(show "control-limits"
+      (list (>= call-arguments-limit 50)
+            (>= lambda-parameters-limit 50)
+            (>= multiple-values-limit 20)
+            (not (null (member '&optional lambda-list-keywords)))
+            (not (null (member '&rest lambda-list-keywords)))
+            (not (null (member '&key lambda-list-keywords)))
+            (not (null (member '&aux lambda-list-keywords)))))
+
+(show "mv-call-prog1"
+      (list (multiple-value-call #'list 1 (values 2 3) (values) 4)
+            (let ((side nil))
+              (list (multiple-value-list
+                     (multiple-value-prog1 (values 'a 'b 'c)
+                       (setq side :ran)
+                       (values 1 2)))
+                    side))))
+
+(defvar *ch05-progv-a* 1)
+(show "progv-psetq"
+      (let ((res-progv (progv '(*ch05-progv-a* *ch05-progv-b*) '(100)
+                         (list *ch05-progv-a* (boundp '*ch05-progv-b*))))
+            (x 10)
+            (y 20))
+        (psetq x y y (+ x 1))
+        (list res-progv *ch05-progv-a* (boundp '*ch05-progv-b*) x y)))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (proclaim '(special *ch05-proclaimed-sp*)))
+(defun ch05-read-sp () *ch05-proclaimed-sp*)
+(show "proclaim-and-lambda-expr"
+      (list (let ((*ch05-proclaimed-sp* 77))
+              (ch05-read-sp))
+            (multiple-value-bind (lam clos-p nm) (function-lambda-expression #'car)
+              (declare (ignore lam nm))
+              (typep clos-p 'boolean))))

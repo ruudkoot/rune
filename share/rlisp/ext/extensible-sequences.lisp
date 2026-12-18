@@ -130,6 +130,7 @@
     (progn
       (rlisp-clos:ensure-class
        'rlisp-sequence:protocol-unimplemented
+       :metaclass (class-of (find-class 'cl:type-error))
        :direct-superclasses '(cl:type-error)
        :direct-slots
        (list (list ':name 'operation

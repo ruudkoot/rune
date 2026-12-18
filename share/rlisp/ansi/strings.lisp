@@ -3,8 +3,6 @@
 
 (in-package "COMMON-LISP")
 
-(declaim (notinline string= string-equal string-upcase string-downcase))
-
 (defun stringp (object) (stringp object))
 
 (defun simple-string-p (object)
@@ -19,13 +17,10 @@
 (defun char (string index) (char string index))
 (defun schar (string index) (schar string index))
 
-(defun make-string (size &key (initial-element #\Space) (element-type 'character))
-  (declare (ignore element-type))
-  (unless (and (integerp size) (>= size 0))
-    (error "make-string: size must be a non-negative integer"))
-  (unless (characterp initial-element)
-    (error "make-string: :initial-element must be a character"))
-  (make-string size initial-element))
+(defun make-string (size &key (initial-element #\Space ie-p) (element-type 'character))
+  (if ie-p
+      (make-string size :initial-element initial-element :element-type element-type)
+      (make-string size :element-type element-type)))
 
 (defun %str-cl-p (x)
   (or (stringp x)
@@ -33,7 +28,7 @@
            (= (length x) 8)
            (eq (svref x 0) '%cl-array)
            (= (length (svref x 2)) 1)
-           (eq (svref x 3) 'character))))
+           (or (eq (svref x 3) 'character) (null (svref x 3))))))
 
 (defun %str-cl-len (str)
   (if (stringp str)
@@ -49,17 +44,21 @@
 (defun string (x)
   (cond ((%str-cl-p x) x)
         ((symbolp x) (symbol-name x))
-        ((characterp x) (make-string 1 x))
-        (t (error "string: cannot coerce to string"))))
+        ((characterp x) (make-string 1 :initial-element x))
+        (t (error 'type-error :datum x :expected-type '(or string symbol character)))))
 
 ;;; ---- Substring Bounds Validation ----
 
 (defun %string-bounds (str start end)
-  (let* ((len (%str-cl-len str))
-         (e (if end end len)))
-    (when (or (< start 0) (> e len) (> start e))
-      (error "string: invalid :start/:end bounds"))
-    (values start e len)))
+  (let ((len (%str-cl-len str)))
+    (unless (and (integerp start) (>= start 0))
+      (error 'type-error :datum start :expected-type '(integer 0 *)))
+    (when (and end (not (integerp end)))
+      (error 'type-error :datum end :expected-type '(or null (integer 0 *))))
+    (let ((e (if end end len)))
+      (when (or (> e len) (> start e))
+        (error "string: invalid :start/:end bounds"))
+      (values start e len))))
 
 ;;; ---- Case Conversion (STRING-UPCASE, STRING-DOWNCASE, STRING-CAPITALIZE & destructive) ----
 
@@ -77,7 +76,7 @@
 
 (defun nstring-upcase (string &key (start 0) end)
   (unless (%str-cl-p string)
-    (error "nstring-upcase: expected string"))
+    (error 'type-error :datum string :expected-type 'string))
   (multiple-value-bind (s e len) (%string-bounds string start end)
     (declare (ignore len))
     (let ((i s))
@@ -90,12 +89,11 @@
   string)
 
 (defun string-upcase (string &key (start 0) end)
-  (let ((copy (%copy-string (string string))))
-    (nstring-upcase copy :start start :end end)))
+  (string-upcase string :start start :end end))
 
 (defun nstring-downcase (string &key (start 0) end)
   (unless (%str-cl-p string)
-    (error "nstring-downcase: expected string"))
+    (error 'type-error :datum string :expected-type 'string))
   (multiple-value-bind (s e len) (%string-bounds string start end)
     (declare (ignore len))
     (let ((i s))
@@ -108,12 +106,11 @@
   string)
 
 (defun string-downcase (string &key (start 0) end)
-  (let ((copy (%copy-string (string string))))
-    (nstring-downcase copy :start start :end end)))
+  (string-downcase string :start start :end end))
 
 (defun nstring-capitalize (string &key (start 0) end)
   (unless (%str-cl-p string)
-    (error "nstring-capitalize: expected string"))
+    (error 'type-error :datum string :expected-type 'string))
   (multiple-value-bind (s e len) (%string-bounds string start end)
     (declare (ignore len))
     (let ((i s)
@@ -164,11 +161,11 @@
        (tagbody
         lp
           (when (and (not found) (< i n))
-            (if (char= ch (svref bag i))
+            (if (char= ch (aref bag i))
                 (setq found t)
                 (progn (setq i (1+ i)) (go lp)))))
        found))
-    (t (error "string-trim: character-bag must be a sequence"))))
+    (t (error 'type-error :datum bag :expected-type 'sequence))))
 
 (defun %slice-string (str s e)
   (let* ((n (- e s))
@@ -257,10 +254,7 @@
           (values i1 ord))))))
 
 (defun string= (string1 string2 &key (start1 0) end1 (start2 0) end2)
-  (multiple-value-bind (_idx ord)
-      (%string-compare-core string1 string2 start1 end1 start2 end2 nil)
-    (declare (ignore _idx))
-    (= ord 0)))
+  (string= string1 string2 :start1 start1 :end1 end1 :start2 start2 :end2 end2))
 
 (defun string/= (string1 string2 &key (start1 0) end1 (start2 0) end2)
   (multiple-value-bind (idx ord)
@@ -288,10 +282,7 @@
     (if (>= ord 0) idx nil)))
 
 (defun string-equal (string1 string2 &key (start1 0) end1 (start2 0) end2)
-  (multiple-value-bind (_idx ord)
-      (%string-compare-core string1 string2 start1 end1 start2 end2 t)
-    (declare (ignore _idx))
-    (= ord 0)))
+  (string-equal string1 string2 :start1 start1 :end1 end1 :start2 start2 :end2 end2))
 
 (defun string-not-equal (string1 string2 &key (start1 0) end1 (start2 0) end2)
   (multiple-value-bind (idx ord)

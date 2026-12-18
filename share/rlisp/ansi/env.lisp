@@ -212,12 +212,9 @@
     t))
 
 (defun %env-fboundp (name)
-  (and (not (%fmakunbound-p name))
-       (fboundp name)))
+  (fboundp name))
 
 (defun %env-fdefinition (name)
-  (when (%fmakunbound-p name)
-    (error (concatenate 'string "Undefined function " (prin1-to-string name))))
   (fdefinition name))
 
 (defun %env-set-fdefinition (name fn)
@@ -236,7 +233,7 @@
     (*%env-load-hook*
      (funcall *%env-load-hook* path))
     (*%env-native-ok*
-     (%eval-load (vector path)))
+     (%env-load-impl path))
     (t
      (let ((load-sym (intern (concatenate 'string "LO" "AD") "COMMON-LISP")))
        (if (%env-fboundp load-sym)
@@ -279,21 +276,49 @@
                                      (if-does-not-exist :error)
                                      (external-format :default))
   (declare (ignore external-format))
-  (let* ((pn (merge-pathnames (pathname filespec)))
-         (true (probe-file pn)))
-    (cond
-      ((null true)
-       (if if-does-not-exist
-           (%env-file-error pn (concatenate 'string "load: file does not exist: " (namestring pn)))
-           nil))
-      (*%env-native-ok*
-       (let ((*load-verbose* verbose)
+  (if (streamp filespec)
+      (let* ((file-pn (ignore-errors (pathname filespec)))
+             (file-true (when file-pn (ignore-errors (truename filespec))))
+             (*load-verbose* verbose)
              (*load-print* print)
-             (*load-pathname* pn)
-             (*load-truename* true))
-         (%eval-load (vector pn verbose print))))
-      (t
-       (error "load: requires %EVAL-LOAD primitive / eval support layer (bin/rlisp.eval.layer)")))))
+             (*load-pathname* file-pn)
+             (*load-truename* file-true)
+             (*package* *package*)
+             (*readtable* *readtable*)
+             (eof (cons nil nil)))
+        (when verbose
+          (fresh-line *standard-output*)
+          (write-string "; Loading " *standard-output*)
+          (prin1 (or file-pn filespec) *standard-output*)
+          (terpri *standard-output*))
+        (loop
+          (let ((form (read filespec nil eof)))
+            (when (eq form eof) (return t))
+            (let ((val (eval form)))
+              (when print
+                (fresh-line *standard-output*)
+                (prin1 val *standard-output*)
+                (terpri *standard-output*))))))
+      (let* ((pn (merge-pathnames (pathname filespec)))
+             (true (probe-file pn)))
+        (cond
+          ((null true)
+           (if if-does-not-exist
+               (%env-file-error pn (concatenate 'string "load: file does not exist: " (namestring pn)))
+               nil))
+          (*%env-native-ok*
+           (let ((*load-verbose* verbose)
+                 (*load-print* print)
+                 (*load-pathname* pn)
+                 (*load-truename* true))
+             (when verbose
+               (fresh-line *standard-output*)
+               (write-string "; Loading " *standard-output*)
+               (prin1 true *standard-output*)
+               (terpri *standard-output*))
+             (%eval-load (vector true verbose print))))
+          (t
+           (error "load: requires %EVAL-LOAD primitive / eval support layer (bin/rlisp.eval.layer)"))))))
 
 (defun %env-compile-impl (name &optional definition)
   (if *%env-native-ok*
@@ -316,16 +341,37 @@
   (let* ((in-pn (merge-pathnames (pathname input-file)))
          (true (probe-file in-pn))
          (out-pn (if (and output-file-p output-file)
-                     (compile-file-pathname in-pn :output-file output-file)
-                     (compile-file-pathname in-pn))))
+                     (compile-file-pathname in-pn :output-file (pathname output-file))
+                     (compile-file-pathname in-pn)))
+         (out-phys (if (typep out-pn 'logical-pathname)
+                       (translate-logical-pathname out-pn)
+                       out-pn)))
     (unless true
       (%env-file-error in-pn (concatenate 'string "compile-file: file does not exist: " (namestring in-pn))))
     (if *%env-native-ok*
         (let ((*compile-verbose* verbose)
               (*compile-print* print)
               (*compile-file-pathname* in-pn)
-              (*compile-file-truename* true))
-          (%eval-compile-file (vector in-pn out-pn verbose print)))
+              (*compile-file-truename* true)
+              (warnings-p nil)
+              (failure-p nil))
+          (when verbose
+            (fresh-line *standard-output*)
+            (write-string "; Compiling " *standard-output*)
+            (prin1 true *standard-output*)
+            (terpri *standard-output*))
+          (handler-bind
+              ((style-warning (lambda (c)
+                                (declare (ignore c))
+                                (setq warnings-p t)
+                                nil))
+               (warning (lambda (c)
+                          (setq warnings-p t)
+                          (unless (typep c 'style-warning)
+                            (setq failure-p t))
+                          nil)))
+            (%eval-compile-file (vector true out-phys)))
+          (values (or (probe-file out-phys) out-phys) warnings-p failure-p))
         (error "compile-file: requires %EVAL-COMPILE-FILE primitive / eval support layer"))))
 
 (when (or (not (%env-compiled-runtime-p)) *%env-native-ok*)
@@ -596,10 +642,8 @@
          (cond
            ((functionp fn) fn)
            ((or (symbolp fn)
-                (and (consp fn) (eq (car fn) 'setf) (consp (cdr fn)) (null (cddr fn))))
-            (if (%env-fboundp fn)
-                (%env-fdefinition fn)
-                (error (concatenate 'string "disassemble: undefined function " (prin1-to-string fn)))))
+                (and (consp fn) (eq (car fn) 'setf) (consp (cdr fn)) (symbolp (cadr fn)) (null (cddr fn))))
+            (%env-fdefinition fn))
            ((and (consp fn) (eq (car fn) 'lambda))
             (let ((comp-sym (intern (concatenate 'string "COM" "PILE") "COMMON-LISP")))
               (if (%env-fboundp comp-sym)
@@ -690,7 +734,7 @@
                            (list p))
                          (funcall (fdefinition 'list-all-packages)))))
            (dolist (p pkgs)
-             (dolist (sym (%env-package-symbols p (if package t nil)))
+             (dolist (sym (%env-package-symbols p nil))
                (when (%env-ci-substring-p needle-up nlen (symbol-name sym))
                  (record-match sym))))))
         (t
@@ -829,13 +873,19 @@
              (cons (cons doc-type new-value) alist)))))
   new-value)
 
-(defun documentation (x doc-type)
+(defun %env-documentation-impl (x doc-type)
   (cond
     ((or (symbolp x)
          (and (consp x) (eq (car x) 'setf) (consp (cdr x)) (null (cddr x))))
      (or (gethash (cons x doc-type) *%doc-sym-table*)
-         (when (and (eq doc-type 'function) (%env-fboundp x))
-           (%env-doc-obj-get (%env-fdefinition x) 'function))))
+         (when (eq doc-type 'function)
+           (let ((fn (cond
+                       ((and (symbolp x) (fboundp 'macro-function) (macro-function x))
+                        (macro-function x))
+                       ((and (symbolp x) (special-operator-p x)) nil)
+                       ((%env-fboundp x) (%env-fdefinition x))
+                       (t nil))))
+             (when fn (%env-doc-obj-get fn 'function))))))
     ((functionp x)
      (or (%env-doc-obj-get x doc-type)
          (when (eq doc-type t) (%env-doc-obj-get x 'function))
@@ -845,7 +895,7 @@
          (when (and (eq doc-type t) (not (eq doc-type 'type)))
            (%env-doc-obj-get x 'type))))))
 
-(defun (setf documentation) (new-value x doc-type)
+(defun %env-set-documentation-impl (new-value x doc-type)
   (unless (or (null new-value) (stringp new-value))
     (%env-type-error new-value '(or string null)))
   (cond
@@ -854,10 +904,16 @@
      (if (null new-value)
          (remhash (cons x doc-type) *%doc-sym-table*)
          (setf (gethash (cons x doc-type) *%doc-sym-table*) new-value))
-     (when (and (eq doc-type 'function) (%env-fboundp x))
-       (let ((fn (%env-fdefinition x)))
-         (%env-doc-obj-set fn 'function new-value)
-         (%env-doc-obj-set fn t new-value))))
+     (when (eq doc-type 'function)
+       (let ((fn (cond
+                   ((and (symbolp x) (fboundp 'macro-function) (macro-function x))
+                    (macro-function x))
+                   ((and (symbolp x) (special-operator-p x)) nil)
+                   ((%env-fboundp x) (%env-fdefinition x))
+                   (t nil))))
+         (when fn
+           (%env-doc-obj-set fn 'function new-value)
+           (%env-doc-obj-set fn t new-value)))))
     ((functionp x)
      (%env-doc-obj-set x doc-type new-value)
      (when (eq doc-type 'function)
@@ -867,6 +923,16 @@
     (t
      (%env-doc-obj-set x doc-type new-value)))
   new-value)
+
+(fmakunbound 'documentation)
+(defgeneric documentation (x doc-type)
+  (:method (x doc-type)
+    (%env-documentation-impl x doc-type)))
+
+(fmakunbound '(setf documentation))
+(defgeneric (setf documentation) (new-value x doc-type)
+  (:method (new-value x doc-type)
+    (%env-set-documentation-impl new-value x doc-type)))
 
 ;;; ---- Chapter 25: System Identification ----
 
@@ -993,6 +1059,8 @@
                                             (function ,nm))))
                               (push (cons ',nm orig) *%traced-functions*)
                               (let ((wrapped (%env-make-trace-wrapper ',nm orig)))
+                                (when (typep orig 'generic-function)
+                                  (rlisp-clos::%register-gf-fn wrapped ',nm))
                                 (setf (fdefinition ',nm) wrapped))))))
                    function-names)
          (mapcar #'car *%traced-functions*))))
@@ -1042,8 +1110,6 @@
              (cons 'apropos-list #'apropos-list)
              (cons 'describe #'describe)
              (cons 'inspect #'inspect)
-             (cons 'documentation #'documentation)
-             (cons '(setf documentation) #'(setf documentation))
              (cons 'lisp-implementation-type #'lisp-implementation-type)
              (cons 'lisp-implementation-version #'lisp-implementation-version)
              (cons 'machine-type #'machine-type)
@@ -1065,5 +1131,19 @@
                (cons 'compile #'compile)
                (cons 'compile-file #'compile-file)
                *%fdef-alist*)))
+
+(let ((prev-coerce *%coerce-ext-hook*))
+  (setq *%coerce-ext-hook*
+        (lambda (object result-type)
+          (cond
+            ((and (or (eq result-type 'function) (eq result-type 'compiled-function))
+                  (consp object)
+                  (eq (car object) 'lambda))
+             (compile nil object))
+            (prev-coerce (funcall prev-coerce object result-type))
+            (t nil)))))
+
+(setq rlisp-clos::*%clos-macro-p-hook*
+      (lambda (sym) (if (fboundp 'macro-function) (macro-function sym) nil)))
 
 (in-package "COMMON-LISP-USER")

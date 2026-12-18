@@ -36,7 +36,7 @@ struct
         val tail=1024+(10240-(!total+1024) mod 10240) mod 10240
         val ()=output stream (String.implode (List.tabulate (tail,fn _ => #"\000"))) val ()=BinIO.closeOut stream
         fun compress ()=
-          let val result=execute root (pending ^ "/compress") 180.0 ["gzip","-9","--no-name","--stdout",raw] (Posix.ProcEnv.environ ())
+          let val result=execute root (pending ^ "/compress") 600.0 ["gzip","-9","--no-name","--stdout",raw] (Posix.ProcEnv.environ ())
               val ()=need (#status result=0,"gzip failed: " ^ #errors result)
               val target=pending ^ "/payload.tar.gz" val ()=write (target,#output result)
           in OS.FileSys.rename {old=target,new=path} end

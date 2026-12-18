@@ -296,23 +296,32 @@ struct
     CodePoint.toUpper cp <> cp orelse
     CodePoint.toLower cp <> cp
 
-  fun applyPrintCase (pc : print_case, cps : int list) : string =
+  fun applyPrintCase (rtCase : Rt.readtable_case, pc : print_case, cps : int list) : string =
     let
       val buf = CharBuf.new (List.length cps)
       fun emit cp = CharBuf.pushString (buf, Utf8.encode cp)
+      fun isUpper cp = CodePoint.toLower cp <> cp
+      fun isLower cp = CodePoint.toUpper cp <> cp
+      fun eligible cp =
+        case rtCase of
+          Rt.Upcase => isUpper cp
+        | Rt.Downcase => isLower cp
+        | _ => false
       fun walk ([], _) = ()
         | walk (cp :: rest, inWord) =
-            case pc of
-              CaseUpcase => (emit cp; walk (rest, true))
-            | CaseDowncase => (emit (CodePoint.toLower cp); walk (rest, true))
-            | CaseCapitalize =>
-                let
-                  val al = isAlnum cp
-                  val outCp = if inWord then CodePoint.toLower cp else CodePoint.toUpper cp
-                in
-                  emit outCp;
-                  walk (rest, al)
-                end
+            let
+              val al = isAlnum cp
+              val outCp =
+                if not (eligible cp) then cp
+                else
+                  case pc of
+                    CaseUpcase => CodePoint.toUpper cp
+                  | CaseDowncase => CodePoint.toLower cp
+                  | CaseCapitalize => if inWord then CodePoint.toLower cp else CodePoint.toUpper cp
+            in
+              emit outCp;
+              walk (rest, al)
+            end
     in
       walk (cps, false);
       CharBuf.contents buf
@@ -353,7 +362,7 @@ struct
   fun needsBarEscape (cfg : config, s : string) : bool =
     let
       val cps = Utf8.explode s
-      val rtCase = #readtableCase cfg
+      val rtCase = if #readably cfg then Rt.Upcase else #readtableCase cfg
       fun badChar (idx, cp) =
         Rt.isInvalidConstituent cp orelse
         cp = 9 orelse cp = 10 orelse cp = 12 orelse cp = 13 orelse cp = 32 orelse
@@ -384,10 +393,11 @@ struct
   fun formatSymbolName (cfg : config, name : string) : string =
     let
       val esc = #escape cfg orelse #readably cfg
+      val rtCase = if #readably cfg then Rt.Upcase else #readtableCase cfg
       val cps = Utf8.explode name
     in
       if not esc then
-        case #readtableCase cfg of
+        case rtCase of
           Rt.Preserve => name
         | Rt.Invert =>
             let
@@ -400,7 +410,7 @@ struct
                 Utf8.implode (List.map CodePoint.toUpper cps)
               else name
             end
-        | _ => applyPrintCase (#printCase cfg, cps)
+        | _ => applyPrintCase (rtCase, #printCase cfg, cps)
       else if needsBarEscape (cfg, name) then
         let
           val buf = CharBuf.new (String.size name + 2)
@@ -417,7 +427,7 @@ struct
           CharBuf.contents buf
         end
       else
-        case #readtableCase cfg of
+        case rtCase of
           Rt.Preserve => name
         | Rt.Invert =>
             let
@@ -430,7 +440,7 @@ struct
                 Utf8.implode (List.map CodePoint.toUpper cps)
               else name
             end
-        | _ => applyPrintCase (#printCase cfg, cps)
+        | _ => applyPrintCase (rtCase, #printCase cfg, cps)
     end
 
   fun findPackageById (reg : P.registry, pid : int) : P.package option =
@@ -530,7 +540,7 @@ struct
       | 10 => "#\\Newline"
       | 12 => "#\\Page"
       | 13 => "#\\Return"
-      | 32 => "#\\Space"
+      | 32 => "#\\ "
       | 127 => "#\\Rubout"
       | _ =>
           if needsCharHex cp then

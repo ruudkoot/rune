@@ -5,59 +5,48 @@
 
 (defconstant char-code-limit #x110000)
 
-(declaim (notinline char= char< char> char<= char>= char-upcase char-downcase))
-
 (defun char-code (character) (char-code character))
 (defun code-char (code) (code-char code))
 
 (defun char-int (character)
   (char-code character))
 
+(defun character (character)
+  (cond
+    ((characterp character) character)
+    ((and (stringp character) (= (length character) 1))
+     (char character 0))
+    ((and (symbolp character) (= (length (symbol-name character)) 1))
+     (char (symbol-name character) 0))
+    (t (error 'type-error
+              :datum character
+              :expected-type '(or character (string 1) symbol)))))
+
 ;;; ---- Character Classification Predicates ----
 
 (defun standard-char-p (character)
-  (unless (characterp character)
-    (error "standard-char-p: expected character"))
-  (let ((c (char-code character)))
-    (or (= c 10) (and (>= c 32) (<= c 126)))))
+  (standard-char-p character))
 
 (defun graphic-char-p (character)
-  (unless (characterp character)
-    (error "graphic-char-p: expected character"))
-  (let ((c (char-code character)))
-    (or (and (>= c 32) (<= c 126))
-        (>= c 160))))
+  (graphic-char-p character))
 
 (defun upper-case-p (character)
-  (unless (characterp character)
-    (error "upper-case-p: expected character"))
-  (let ((c (char-code character)))
-    (or (and (>= c 65) (<= c 90))
-        (and (>= c #xC0) (<= c #xDE) (/= c #xD7)))))
+  (upper-case-p character))
 
 (defun lower-case-p (character)
-  (unless (characterp character)
-    (error "lower-case-p: expected character"))
-  (let ((c (char-code character)))
-    (or (and (>= c 97) (<= c 122))
-        (and (>= c #xE0) (<= c #xFE) (/= c #xF7)))))
+  (lower-case-p character))
 
 (defun both-case-p (character)
-  (or (upper-case-p character) (lower-case-p character)))
+  (both-case-p character))
 
 (defun alpha-char-p (character)
-  (unless (characterp character)
-    (error "alpha-char-p: expected character"))
-  (let ((c (char-code character)))
-    (or (and (>= c 65) (<= c 90))
-        (and (>= c 97) (<= c 122))
-        (and (>= c #xC0) (<= c #x2AF) (/= c #xD7) (/= c #xF7)))))
+  (alpha-char-p character))
 
 (defun digit-char-p (char &optional (radix 10))
   (unless (characterp char)
-    (error "digit-char-p: expected character"))
+    (error 'type-error :datum char :expected-type 'character))
   (unless (and (integerp radix) (>= radix 2) (<= radix 36))
-    (error "digit-char-p: radix must be an integer between 2 and 36"))
+    (error 'type-error :datum radix :expected-type '(integer 2 36)))
   (let* ((c (char-code char))
          (d (cond ((and (>= c 48) (<= c 57)) (- c 48))
                   ((and (>= c 65) (<= c 90)) (+ 10 (- c 65)))
@@ -66,39 +55,36 @@
     (if (and d (< d radix)) d nil)))
 
 (defun digit-char (weight &optional (radix 10))
-  (unless (and (integerp weight) (integerp radix) (>= radix 2) (<= radix 36))
-    (error "digit-char: invalid weight or radix"))
-  (if (and (>= weight 0) (< weight radix))
+  (unless (and (integerp weight) (>= weight 0))
+    (error 'type-error :datum weight :expected-type '(integer 0 *)))
+  (unless (and (integerp radix) (>= radix 2) (<= radix 36))
+    (error 'type-error :datum radix :expected-type '(integer 2 36)))
+  (if (< weight radix)
       (code-char (if (< weight 10) (+ 48 weight) (+ 65 (- weight 10))))
       nil))
 
 (defun alphanumericp (character)
-  (or (alpha-char-p character)
-      (not (null (digit-char-p character 10)))))
+  (alphanumericp character))
 
 ;;; ---- Character Case Conversion ----
 
 (defun char-upcase (character)
-  (unless (characterp character)
-    (error "char-upcase: expected character"))
-  (let ((c (char-code character)))
-    (cond
-      ((and (>= c 97) (<= c 122)) (code-char (- c 32)))
-      ((and (>= c #xE0) (<= c #xFE) (/= c #xF7)) (code-char (- c 32)))
-      (t character))))
+  (char-upcase character))
 
 (defun char-downcase (character)
-  (unless (characterp character)
-    (error "char-downcase: expected character"))
-  (let ((c (char-code character)))
-    (cond
-      ((and (>= c 65) (<= c 90)) (code-char (+ c 32)))
-      ((and (>= c #xC0) (<= c #xDE) (/= c #xD7)) (code-char (+ c 32)))
-      (t character))))
+  (char-downcase character))
 
 ;;; ---- Character Comparisons (Case-Sensitive & Case-Insensitive) ----
 
+(defun %require-char-list (xs)
+  (dolist (x xs)
+    (unless (characterp x)
+      (error 'type-error :datum x :expected-type 'character))))
+
 (defun char= (character &rest more-characters)
+  (unless (characterp character)
+    (error 'type-error :datum character :expected-type 'character))
+  (%require-char-list more-characters)
   (let ((c0 (char-code character)))
     (labels ((lp (xs)
                (if (null xs)
@@ -108,6 +94,7 @@
 
 (defun char/= (character &rest more-characters)
   (let ((all (cons character more-characters)))
+    (%require-char-list all)
     (labels ((no-dup (c rest)
                (if (null rest)
                    t
@@ -120,6 +107,9 @@
       (lp all))))
 
 (defun char< (character &rest more-characters)
+  (unless (characterp character)
+    (error 'type-error :datum character :expected-type 'character))
+  (%require-char-list more-characters)
   (labels ((lp (prev xs)
              (if (null xs)
                  t
@@ -128,6 +118,9 @@
     (lp (char-code character) more-characters)))
 
 (defun char> (character &rest more-characters)
+  (unless (characterp character)
+    (error 'type-error :datum character :expected-type 'character))
+  (%require-char-list more-characters)
   (labels ((lp (prev xs)
              (if (null xs)
                  t
@@ -136,6 +129,9 @@
     (lp (char-code character) more-characters)))
 
 (defun char<= (character &rest more-characters)
+  (unless (characterp character)
+    (error 'type-error :datum character :expected-type 'character))
+  (%require-char-list more-characters)
   (labels ((lp (prev xs)
              (if (null xs)
                  t
@@ -144,6 +140,9 @@
     (lp (char-code character) more-characters)))
 
 (defun char>= (character &rest more-characters)
+  (unless (characterp character)
+    (error 'type-error :datum character :expected-type 'character))
+  (%require-char-list more-characters)
   (labels ((lp (prev xs)
              (if (null xs)
                  t
@@ -155,6 +154,9 @@
   (char-code (char-upcase ch)))
 
 (defun char-equal (character &rest more-characters)
+  (unless (characterp character)
+    (error 'type-error :datum character :expected-type 'character))
+  (%require-char-list more-characters)
   (let ((c0 (%char-fold-code character)))
     (labels ((lp (xs)
                (if (null xs)
@@ -164,6 +166,7 @@
 
 (defun char-not-equal (character &rest more-characters)
   (let ((all (cons character more-characters)))
+    (%require-char-list all)
     (labels ((no-dup (c rest)
                (if (null rest)
                    t
@@ -176,6 +179,9 @@
       (lp all))))
 
 (defun char-lessp (character &rest more-characters)
+  (unless (characterp character)
+    (error 'type-error :datum character :expected-type 'character))
+  (%require-char-list more-characters)
   (labels ((lp (prev xs)
              (if (null xs)
                  t
@@ -184,6 +190,9 @@
     (lp (%char-fold-code character) more-characters)))
 
 (defun char-greaterp (character &rest more-characters)
+  (unless (characterp character)
+    (error 'type-error :datum character :expected-type 'character))
+  (%require-char-list more-characters)
   (labels ((lp (prev xs)
              (if (null xs)
                  t
@@ -192,6 +201,9 @@
     (lp (%char-fold-code character) more-characters)))
 
 (defun char-not-greaterp (character &rest more-characters)
+  (unless (characterp character)
+    (error 'type-error :datum character :expected-type 'character))
+  (%require-char-list more-characters)
   (labels ((lp (prev xs)
              (if (null xs)
                  t
@@ -200,6 +212,9 @@
     (lp (%char-fold-code character) more-characters)))
 
 (defun char-not-lessp (character &rest more-characters)
+  (unless (characterp character)
+    (error 'type-error :datum character :expected-type 'character))
+  (%require-char-list more-characters)
   (labels ((lp (prev xs)
              (if (null xs)
                  t
@@ -261,7 +276,7 @@
 
 (defun char-name (character)
   (unless (characterp character)
-    (error "char-name: expected character"))
+    (error 'type-error :datum character :expected-type 'character))
   (let ((c (char-code character))
         (cur *%char-name-table*)
         (hit nil))
@@ -280,7 +295,7 @@
     (return-from name-char name))
   (let ((s (cond ((stringp name) name)
                  ((symbolp name) (symbol-name name))
-                 (t (error "name-char: expected string designator")))))
+                 (t (error 'type-error :datum name :expected-type '(or string symbol character))))))
     (let ((n (length s)))
       (when (= n 1)
         (return-from name-char (char s 0)))
@@ -317,7 +332,9 @@
 
 ;;; Register Chapter 13 functions in *%fdef-alist*
 (setq *%fdef-alist*
-      (list* (cons 'char-code #'char-code)
+      (list* (cons 'character #'character)
+             (cons 'characterp (lambda (x) (characterp x)))
+             (cons 'char-code #'char-code)
              (cons 'code-char #'code-char)
              (cons 'char-int #'char-int)
              (cons 'char-name #'char-name)
@@ -346,5 +363,6 @@
              (cons 'char-not-greaterp #'char-not-greaterp)
              (cons 'char-not-lessp #'char-not-lessp)
              *%fdef-alist*))
+(cl::$set-fdefinition 'characterp (lambda (x) (characterp x)))
 
 (in-package "COMMON-LISP-USER")

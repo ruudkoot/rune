@@ -9,11 +9,12 @@ signature CL_NUM =
 sig
   (* Error classification for numeric operations. *)
   datatype num_err =
-      ErrType      (* argument is not of the expected numeric subtype *)
-    | ErrDivZero   (* division by zero *)
-    | ErrDomain    (* mathematical domain error *)
-    | ErrOverflow  (* floating-point or range overflow *)
-    | ErrProgram   (* wrong argument count or invalid specifier *)
+      ErrType                             (* argument is not of the expected numeric subtype *)
+    | ErrTypeOf of ClVal.cl_val * string  (* offending datum and expected CL type specifier *)
+    | ErrDivZero                          (* division by zero *)
+    | ErrDomain                           (* mathematical domain error *)
+    | ErrOverflow                         (* floating-point or range overflow *)
+    | ErrProgram                          (* wrong argument count or invalid specifier *)
 
   (* Result of a fallible numeric operation. *)
   datatype 'a num_res =
@@ -344,4 +345,11 @@ sig
 
   (* `formatReal (isSingle, r)` formats IEEE float `r` in readable CL notation. *)
   val formatReal : bool * real -> string
+
+  (* `floatShortestDigits (isSingle, r)` computes the shortest round-trip
+     decimal digits and exponent `(digits, exp10)` for positive finite float `r`.
+
+     Uses Burger-Dybvig (1996) so that `0.<digits> * 10^exp10` rounds back to
+     `r` in IEEE binary32 (`isSingle = true`) or binary64 (`false`). *)
+  val floatShortestDigits : bool * real -> string * int
 end

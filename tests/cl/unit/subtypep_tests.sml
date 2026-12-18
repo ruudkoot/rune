@@ -313,7 +313,7 @@ struct
       })
       val s = V.makeString "hi"
       val cond = C.makeSimpleCondition ("SIMPLE-ERROR", "boom", [])
-      val ht = V.HashTab (H.makeHashTable {test = V.HtEql, size = 4, rehashSize = 2.0, rehashThreshold = 0.75})
+      val ht = V.HashTab (H.makeHashTable {test = V.HtEql, size = 4, rehashSize = 2.0, rehashSizeVal = NONE, rehashThreshold = 0.75})
       val pn = V.Pathname (P.parseNamestring "/tmp/a.txt")
       val st = V.Stream (Strm.makeStringOutputStream ())
       val f = V.Fun (V.Fun1 (fn x => x))

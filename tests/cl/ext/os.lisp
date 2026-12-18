@@ -252,8 +252,12 @@
   ;; Working directory + stat + mkdir/rmdir + delete-file-if-exists
   (let* ((orig-dir (getcwd))
          (orig-pn (current-directory))
-         (tmp-dir "/tmp/rlisp_os_test_dir_m27")
-         (tmp-file "/tmp/rlisp_os_test_dir_m27/sample.txt"))
+         (uniq (concatenate 'string
+                            (princ-to-string (get-internal-real-time))
+                            "_"
+                            (princ-to-string (random 1000000 (make-random-state t)))))
+         (tmp-dir (concatenate 'string "/tmp/rlisp_os_test_dir_m27_" uniq))
+         (tmp-file (concatenate 'string tmp-dir "/sample.txt")))
     (assert-true "getcwd returns non-empty string"
                  (and (stringp orig-dir) (> (length orig-dir) 0)))
     (assert-true "current-directory returns pathname" (pathnamep orig-pn))

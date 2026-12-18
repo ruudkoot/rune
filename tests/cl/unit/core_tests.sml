@@ -864,6 +864,120 @@ struct
       val () = runExpectMV ("M14 char & string primops + VStr eq",
         m14StrProg,
         ["(T T T #\\z T T \"ABC\" \"abc\")"])
+
+      (* ClInterp symbol function designators in applyVal (funcall/apply) *)
+      val symFuncallProg = progOf (C.Progn [
+        prim ("$defun", [symLit (usr "CI-SYM-ADD"),
+          lamSimple (201, [1, 2], prim ("+", [C.LexRef 1, C.LexRef 2]))]),
+        prim ("list", [
+          prim ("funcall", [symLit (usr "CI-SYM-ADD"), fixLit 19, fixLit 23]),
+          prim ("apply", [symLit (usr "CI-SYM-ADD"), prim ("list", [fixLit 10, fixLit 32])])
+        ])
+      ])
+      val () = runExpectMV ("ClInterp funcall/apply symbol designator", symFuncallProg, ["(42 42)"])
+
+      val undefFuncallProg = progOf (prim ("funcall", [symLit (usr "CI-MISSING-FN"), fixLit 1]))
+      val undefRes =
+        case I.runProgram (undefFuncallProg, I.defaultConfig) of
+          I.Uncaught (I.VCondition {condType, ...}) => #name condType = "UNDEFINED-FUNCTION"
+        | _ => false
+      val () = check ("ClInterp funcall unbound symbol signals UNDEFINED-FUNCTION", undefRes)
+
+      (* ClInterp %eval-load without eval raises FILE-ERROR with non-NIL PATHNAME *)
+      val noEvalLoadProg = progOf (prim ("%eval-load", [C.PrimOp ("vector", [C.Lit (C.CPath "/tmp/nope.lisp"), C.Lit C.CNil, C.Lit C.CNil], sp0)]))
+      val noEvalLoadErr =
+        case I.runProgram (noEvalLoadProg, I.defaultConfig) of
+          I.Uncaught (I.VCondition {condType, slots, ...}) =>
+            #name condType = "FILE-ERROR" andalso
+            (case List.find (fn (k, _) => k = "PATHNAME") slots of
+               SOME (_, I.VPath "/tmp/nope.lisp") => true
+             | _ => false)
+        | _ => false
+      val () = check ("ClInterp %eval-load without eval preserves PATHNAME on FILE-ERROR", noEvalLoadErr)
+
+      (* ClInterp %eval-load WITH eval loads forms and restores *PACKAGE* *)
+      val tmpLoadPath = "/tmp/cl_core_test_load_" ^ (SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ())) handle _ => "0") ^ ".lisp"
+      val () =
+        let
+          val os = TextIO.openOut tmpLoadPath
+          val () = TextIO.output (os, "(in-package \"KEYWORD\")\n:FIRST\n42\n")
+          val () = TextIO.closeOut os
+        in
+          ()
+        end
+      val seenForms : I.value list ref = ref []
+      val evalHookCfg : I.config = {
+        steps = NONE,
+        debug = I.defaultDebugHooks,
+        extraPrims = [("eval", fn [v] => (seenForms := v :: !seenForms; I.PrimMV [I.VFix (z 99)])
+                              | _ => I.PrimMV [I.VNil])],
+        applyOpaque = NONE
+      }
+      val loadWithEvalProg = progOf (
+        C.SpecBind ([(cl "*PACKAGE*", C.Lit (C.CStr "COMMON-LISP-USER"))],
+          prim ("list", [
+            prim ("%eval-load", [C.PrimOp ("vector", [C.Lit (C.CPath tmpLoadPath), C.Lit C.CNil, C.Lit C.CNil], sp0)]),
+            C.SpecRef (cl "*PACKAGE*")
+          ])))
+      val loadWithEvalOk =
+        (case I.runProgram (loadWithEvalProg, evalHookCfg) of
+           I.Done [I.VCons {car = ref loadRet, cdr = ref (I.VCons {car = ref pkgAfter, ...}), ...}] =>
+             I.valueToString loadRet = "T" andalso
+             I.valueToString pkgAfter = "\"COMMON-LISP-USER\"" andalso
+             List.length (!seenForms) = 3
+         | _ => false)
+        handle _ => false
+      val () = (OS.FileSys.remove tmpLoadPath handle _ => ())
+      val () = check ("ClInterp %eval-load with eval evaluates 3 forms & restores *PACKAGE*", loadWithEvalOk)
+
+      (* Nested runWithContext (evalExp/evalWithEnv/loadProgram) unwinds outer active BLOCK instead of turning into CONTROL-ERROR *)
+      val unwindVmRef : I.vm option ref = ref NONE
+      val unwindProg = progOf (C.Block {
+        id = 777, name = usr "OUTER-BLK", escapes = true, span = sp0,
+        body = prim ("unwind-inner", [lamSimple (301, [], C.ReturnFrom {id = 777, value = fixLit 42, span = sp0})])
+      })
+      val unwindCfg : I.config = {
+        steps = NONE,
+        debug = I.defaultDebugHooks,
+        extraPrims = [("unwind-inner", fn [fnV] =>
+          (case !unwindVmRef of
+             SOME v =>
+               (case I.evalWithEnv (v, [(900, fnV)], C.App (C.LexRef 900, [], sp0)) of
+                  I.Done vs => I.PrimMV vs
+                | I.Uncaught c => I.PrimSignal c
+                | I.StepLimit => I.PrimMV [I.VNil])
+           | NONE => I.PrimMV [I.VNil])
+          | _ => I.PrimMV [I.VNil])],
+        applyOpaque = NONE
+      }
+      val unwindVm = I.create (unwindProg, unwindCfg)
+      val () = unwindVmRef := SOME unwindVm
+      val unwindOk =
+        case I.run unwindVm of
+          I.Done [I.VFix k] => k = z 42
+        | _ => false
+      val () = check ("ClInterp nested evalExp unwinds outer BLOCK cleanly", unwindOk)
+
+      (* ClInterp read-from-string deep cycle preserves #1= self-reference EQ *)
+      val prefixStr = String.concat (List.tabulate (75, fn i => Int.toString i ^ " "))
+      val deepCycleSrc = "(" ^ prefixStr ^ ". #1=(A B C . #1#))"
+      val deepProg = progOf (
+        C.Let ([(401, prim ("read-from-string", [C.Lit (C.CStr deepCycleSrc)]))],
+          let
+            fun nthCdr 0 e = e
+              | nthCdr k e = prim ("cdr", [nthCdr (k - 1) e])
+            val n75 = nthCdr 75 (C.LexRef 401)
+            val n78 = nthCdr 78 (C.LexRef 401)
+          in
+            prim ("list", [
+              prim ("eq", [n75, n78]),
+              prim ("car", [n75]),
+              prim ("car", [prim ("cdr", [n75])]),
+              prim ("car", [prim ("cdr", [prim ("cdr", [n75])])])
+            ])
+          end))
+      val () = runExpectMV ("ClInterp read-from-string deep #1= cycle EQ",
+        deepProg, ["(T COMMON-LISP-USER::A COMMON-LISP-USER::B COMMON-LISP-USER::C)"])
     in
       ()
     end

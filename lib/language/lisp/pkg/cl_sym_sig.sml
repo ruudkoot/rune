@@ -262,8 +262,9 @@ sig
      returning `true` iff an entry was removed. *)
   val remProp : 'v registry * sym * sym -> bool
 
-  (* `copySymbolCell (reg, s, copyProps)` creates a fresh uninterned symbol with
-     the same name as `s`, copying value, function, `setf` function, and plist
-     in `reg` when `copyProps` is `true`. *)
+  (* `copySymbolCell (reg, s, copyProps)` creates an uninterned symbol like `s`.
+
+     When `copyProps` is `true`, copies value, function, `setf` function, and
+     property list entries in `reg`. *)
   val copySymbolCell : 'v registry * sym * bool -> sym
 end

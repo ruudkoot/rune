@@ -2694,6 +2694,7 @@ struct
     | "simplex" => ["collections", "rational"]
     | "language/prolog" => ["collections", "binary", "unicode", "digest", "rational", "bdd", "simplex", "fd"]
     | "language/scheme" => ["collections", "binary", "unicode", "digest", "rational", "math", "random"]
+    | "language/lisp" => ["collections", "binary", "unicode", "digest", "rational", "math", "random", "bdd"]
     | "language/c" => ["collections"]
     | "ffi/model" => ["collections", "json", "language/c"]
     | "ffi/marshal" => ["unicode", "binary"]
@@ -2742,7 +2743,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim"]
+  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "xquery", "xslt", "xproc", "compress", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which
@@ -2768,6 +2769,7 @@ struct
     else if lib = "language/haskell" then "rhc"
     else if lib = "language/prolog" then "rprolog"
     else if lib = "language/scheme" then "rscheme"
+    else if lib = "language/lisp" then "rlisp"
     else lib
 
   val tree =

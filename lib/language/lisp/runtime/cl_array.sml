@@ -15,6 +15,19 @@ struct
   fun failType (msg : string, datum : V.cl_val, expType : string) : 'a =
     C.error (C.makeSimpleCondition ("TYPE-ERROR", msg, [("DATUM", datum), ("EXPECTED-TYPE", V.internCl expType)]))
 
+  fun failTypeVal (msg : string, datum : V.cl_val, expTypeVal : V.cl_val) : 'a =
+    C.error (C.makeSimpleCondition ("TYPE-ERROR", msg, [("DATUM", datum), ("EXPECTED-TYPE", expTypeVal)]))
+
+  fun fpExpectedType () : V.cl_val =
+    V.smlToList [
+      V.internCl "AND",
+      V.internCl "VECTOR",
+      V.smlToList [V.internCl "SATISFIES", V.internCl "ARRAY-HAS-FILL-POINTER-P"]
+    ]
+
+  fun bitArrayExpectedType () : V.cl_val =
+    V.smlToList [V.internCl "ARRAY", V.internCl "BIT"]
+
   fun failErr (msg : string) : 'a =
     C.error (C.makeSimpleCondition ("SIMPLE-ERROR", msg, []))
 
@@ -32,8 +45,8 @@ struct
 
   fun toU8Word (V.Fixnum n) =
         if n >= 0 andalso n <= 255 then Word8.fromInt n
-        else failType ("Expected (UNSIGNED-BYTE 8)", V.Fixnum n, "UNSIGNED-BYTE")
-    | toU8Word v = failType ("Expected (UNSIGNED-BYTE 8)", v, "UNSIGNED-BYTE")
+        else failTypeVal ("Expected (UNSIGNED-BYTE 8)", V.Fixnum n, V.smlToList [V.internCl "UNSIGNED-BYTE", V.Fixnum 8])
+    | toU8Word v = failTypeVal ("Expected (UNSIGNED-BYTE 8)", v, V.smlToList [V.internCl "UNSIGNED-BYTE", V.Fixnum 8])
 
   fun toCharCode (V.Char c) = c
     | toCharCode v = failType ("Expected CHARACTER", v, "CHARACTER")
@@ -68,7 +81,11 @@ struct
 
   fun allocData (elemType : V.cl_array_elem_type, total : int, initOpt : V.cl_val option) : V.cl_array_data =
     case elemType of
-      V.ElemBit =>
+      V.ElemNil =>
+        (case initOpt of
+           SOME v => failTypeVal ("Cannot supply :initial-element for (ARRAY NIL)", v, V.Nil)
+         | NONE => V.DataNil total)
+    | V.ElemBit =>
         let
           val fillBit = case initOpt of SOME v => toBitInt v | NONE => 0
           val fillByte : Word8.word = if fillBit = 0 then 0w0 else 0wxFF
@@ -102,7 +119,8 @@ struct
 
   fun readDirect (d : V.cl_array_data, idx : int) : V.cl_val =
     case d of
-      V.DataBit a => V.Fixnum (readBitRaw (a, idx))
+      V.DataNil _ => failTypeVal ("Cannot access element of (ARRAY NIL)", V.Fixnum idx, V.Nil)
+    | V.DataBit a => V.Fixnum (readBitRaw (a, idx))
     | V.DataU8 a => V.Fixnum (Word8.toInt (Word8Array.sub (a, idx)))
     | V.DataChar a => V.Char (Array.sub (a, idx))
     | V.DataDFloat a => V.DFloat (RealArray.sub (a, idx))
@@ -110,7 +128,8 @@ struct
 
   fun writeDirect (d : V.cl_array_data, idx : int, v : V.cl_val) : unit =
     case d of
-      V.DataBit a => writeBitRaw (a, idx, toBitInt v)
+      V.DataNil _ => failTypeVal ("Cannot store element in (ARRAY NIL)", v, V.Nil)
+    | V.DataBit a => writeBitRaw (a, idx, toBitInt v)
     | V.DataU8 a => Word8Array.update (a, idx, toU8Word v)
     | V.DataChar a => Array.update (a, idx, toCharCode v)
     | V.DataDFloat a => RealArray.update (a, idx, toDoubleReal v)
@@ -306,7 +325,8 @@ struct
     andalso not (Option.isSome (!(#displacedTo a)))
 
   fun isString (V.ClArray a) : bool =
-    #elemType a = V.ElemChar andalso List.length (!(#dims a)) = 1
+    (#elemType a = V.ElemChar orelse #elemType a = V.ElemNil)
+    andalso List.length (!(#dims a)) = 1
 
   fun isBitVector (V.ClArray a) : bool =
     #elemType a = V.ElemBit andalso List.length (!(#dims a)) = 1
@@ -337,11 +357,11 @@ struct
   fun fillPointer (V.ClArray a) : int =
     case !(#fillPtr a) of
       SOME fp => fp
-    | NONE => failType ("fill-pointer: array has no fill pointer", V.Arr (V.ClArray a), "ARRAY")
+    | NONE => failTypeVal ("fill-pointer: array has no fill pointer", V.Arr (V.ClArray a), fpExpectedType ())
 
   fun setFillPointer (V.ClArray a, fp : int) : int =
     case !(#fillPtr a) of
-      NONE => failType ("(setf fill-pointer): array has no fill pointer", V.Arr (V.ClArray a), "ARRAY")
+      NONE => failTypeVal ("(setf fill-pointer): array has no fill pointer", V.Arr (V.ClArray a), fpExpectedType ())
     | SOME _ =>
         if fp < 0 orelse fp > !(#totalSize a) then
           failErr ("(setf fill-pointer): " ^ Int.toString fp ^ " out of bounds")
@@ -377,7 +397,7 @@ struct
 
   fun vectorPush (v : V.cl_val, a as V.ClArray r) : int option =
     case !(#fillPtr r) of
-      NONE => failType ("vector-push: array has no fill pointer", V.Arr a, "VECTOR")
+      NONE => failTypeVal ("vector-push: array has no fill pointer", V.Arr a, fpExpectedType ())
     | SOME fp =>
         if fp >= !(#totalSize r) then NONE
         else (
@@ -407,7 +427,7 @@ struct
 
   fun vectorPushExtend (v : V.cl_val, a as V.ClArray r, extOpt : int option) : int =
     case !(#fillPtr r) of
-      NONE => failType ("vector-push-extend: array has no fill pointer", V.Arr a, "VECTOR")
+      NONE => failTypeVal ("vector-push-extend: array has no fill pointer", V.Arr a, fpExpectedType ())
     | SOME fp =>
         let
           val curCap = !(#totalSize r)
@@ -432,7 +452,7 @@ struct
 
   fun vectorPop (a as V.ClArray r) : V.cl_val =
     case !(#fillPtr r) of
-      NONE => failType ("vector-pop: array has no fill pointer", V.Arr a, "VECTOR")
+      NONE => failTypeVal ("vector-pop: array has no fill pointer", V.Arr a, fpExpectedType ())
     | SOME fp =>
         if fp <= 0 then failErr "vector-pop: fill pointer is 0"
         else
@@ -447,7 +467,11 @@ struct
       val newFp =
         case fillPtr of
           NONE => !(#fillPtr r)
-        | SOME fpOpt => fpOpt
+        | SOME NONE => !(#fillPtr r)
+        | SOME (SOME fp) =>
+            (case !(#fillPtr r) of
+               NONE => failErr "adjust-array: array does not have a fill-pointer"
+             | SOME _ => SOME fp)
       val () =
         case newFp of
           NONE => ()
@@ -475,7 +499,9 @@ struct
     in
       case displacedTo of
         SOME (disp as V.ClArray dr) =>
-          (if #elemType dr <> #elemType r then
+          (if List.length (!(#dims r)) <> List.length dims then
+             failErr "adjust-array: rank mismatch"
+           else if #elemType dr <> #elemType r then
              failErr "adjust-array: displaced target element-type mismatch"
            else if displacedOffset < 0 orelse displacedOffset + newTotal > !(#totalSize dr) then
              failErr "adjust-array: displaced bounds exceed target array"
@@ -565,7 +591,7 @@ struct
     | BitInto dst =>
         let val V.ClArray dr = dst in
           if #elemType dr <> V.ElemBit then
-            failType ("bit op target must be bit-array", V.Arr dst, "BIT-VECTOR")
+            failTypeVal ("bit op target must be bit-array", V.Arr dst, bitArrayExpectedType ())
           else if !(#dims dr) <> !(#dims r1) then
             failErr "bit op target dimensions do not match input dimensions"
           else dst
@@ -597,8 +623,10 @@ struct
     | _ => 0
 
   fun bitOp (opCode : int, a1 as V.ClArray r1, a2 as V.ClArray r2, target : bit_target) : V.cl_array =
-    if #elemType r1 <> V.ElemBit orelse #elemType r2 <> V.ElemBit then
-      failErr "bit op requires bit arrays"
+    if #elemType r1 <> V.ElemBit then
+      failTypeVal ("bit op requires bit array", V.Arr a1, bitArrayExpectedType ())
+    else if #elemType r2 <> V.ElemBit then
+      failTypeVal ("bit op requires bit array", V.Arr a2, bitArrayExpectedType ())
     else if !(#dims r1) <> !(#dims r2) then
       failErr "bit op: array dimensions do not match"
     else
@@ -618,7 +646,7 @@ struct
 
   fun bitNot (a as V.ClArray r, target : bit_target) : V.cl_array =
     if #elemType r <> V.ElemBit then
-      failType ("bit-not: expected bit array", V.Arr a, "BIT-VECTOR")
+      failTypeVal ("bit-not: expected bit array", V.Arr a, bitArrayExpectedType ())
     else
       let
         val dst = resolveBitTarget (a, target)

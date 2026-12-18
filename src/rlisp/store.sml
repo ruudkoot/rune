@@ -278,6 +278,26 @@ struct
       inLayers (layers, "")
     end
 
+  fun findVerify ({overlay, layers, config, key = k, holds = h}
+                  : {overlay : string option, layers : string list, config : string, key : string, holds : head -> S.verdict})
+                 : (head, sections) S.found =
+    let
+      fun checkOne (d : string) : (head, sections) S.found =
+        case S.findAt (format, h) {overlay = false} (d, config, k) of
+          S.Found (e, sum) => if intact e then S.Found (e, sum) else S.Missed ("a damaged entry in " ^ d)
+        | S.FoundBehind (e, sum) => if intact e then S.FoundBehind (e, sum) else S.Missed ("a damaged entry in " ^ d)
+        | S.Missed why => S.Missed why
+      fun walk ([], why) = S.Missed why
+        | walk (d :: ds, why) =
+            case checkOne d of
+              S.Missed "no entry" => walk (ds, why)
+            | res as S.Missed _ => res
+            | found => found
+      val dirs = (case overlay of SOME d => [d] | NONE => []) @ layers
+    in
+      walk (dirs, "no entry")
+    end
+
   fun store ({dir, settings, config, key = k, entry}
              : {dir : string, settings : (string * string) list, config : string, key : string, entry : entry})
             : string =

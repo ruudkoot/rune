@@ -2,11 +2,50 @@
 ;;;; Differential suite across rlisp (ClInterp, runevm -O0, runevm -O2,
 ;;;; runevm-stack), SBCL, and CLISP (-ansi).
 
-(defun show (label val)
+(defun check (label expected actual)
   (write-string label)
   (write-string ": ")
-  (prin1 val)
-  (terpri))
+  (prin1 actual)
+  (terpri)
+  (unless (equal actual expected)
+    (error "FAIL: ~A expected ~S, got ~S" label expected actual))
+  actual)
+
+(defun check-rlisp (label expected compat-pred actual)
+  (write-string label)
+  (write-string ": ")
+  (prin1 actual)
+  (terpri)
+  (if (member :rlisp *features*)
+      (unless (equal actual expected)
+        (error "FAIL: ~A expected ~S, got ~S" label expected actual))
+      (unless (funcall compat-pred actual)
+        (error "FAIL: ~A failed compat predicate on ~S" label actual)))
+  actual)
+
+(defun claim-ch21-tmp-dir ()
+  (ensure-directories-exist "/tmp/rlisp_ch21_test_dir_pool/")
+  (let ((rs (make-random-state t)))
+    (do ((i 0 (1+ i)))
+        ((>= i 1000) (error "ch21_streams: unable to claim unique temp dir"))
+      (let* ((tag (format nil "r~D_~D_~D"
+                          (get-universal-time)
+                          (mod (abs (get-internal-real-time)) 1000000)
+                          (+ i (random 100000000 rs))))
+             (lock (concatenate 'string "/tmp/rlisp_ch21_test_dir_pool/" tag ".lock"))
+             (dir (concatenate 'string "/tmp/rlisp_ch21_test_dir_pool/" tag "/"))
+             (lock-won (and (not (probe-file lock))
+                            (ignore-errors
+                              (with-open-file (s lock
+                                                 :direction :output
+                                                 :if-exists :error
+                                                 :if-does-not-exist :create)
+                                (write-char #\1 s)
+                                t)))))
+        (when lock-won
+          (if (nth-value 1 (ensure-directories-exist dir))
+              (return (cons dir lock))
+              (ignore-errors (delete-file lock))))))))
 
 (defmacro catch-cond (cond-type &body body)
   (if (macro-function 'handler-case)
@@ -42,56 +81,60 @@
 (defvar *ch21-syn-var* nil)
 
 ;;; 1. Standard stream special variables & stream designators
-(show "std-vars-streamp"
-      (list (streamp *standard-input*)
-            (input-stream-p *standard-input*)
-            (streamp *standard-output*)
-            (output-stream-p *standard-output*)
-            (streamp *error-output*)
-            (output-stream-p *error-output*)
-            (streamp *trace-output*)
-            (output-stream-p *trace-output*)
-            (streamp *terminal-io*)
-            (input-stream-p *terminal-io*)
-            (output-stream-p *terminal-io*)
-            (streamp *debug-io*)
-            (streamp *query-io*)))
+(check "std-vars-streamp" '(t t t t t t t t t t t t t)
+       (list (streamp *standard-input*)
+             (input-stream-p *standard-input*)
+             (streamp *standard-output*)
+             (output-stream-p *standard-output*)
+             (streamp *error-output*)
+             (output-stream-p *error-output*)
+             (streamp *trace-output*)
+             (output-stream-p *trace-output*)
+             (streamp *terminal-io*)
+             (input-stream-p *terminal-io*)
+             (output-stream-p *terminal-io*)
+             (streamp *debug-io*)
+             (streamp *query-io*)))
 
 ;;; 2. No Gray-stream symbol leakage in ANSI CL package
-(show "no-gray-leak"
-      (list (not (fboundp 'fundamental-stream-p))
-            (not (fboundp 'stream-read-char))
-            (not (fboundp 'stream-write-char))))
+(check-rlisp "no-gray-leak" '(t t t)
+             (lambda (v) (eq (first v) t))
+             (list (not (fboundp 'fundamental-stream-p))
+                   (not (fboundp 'stream-read-char))
+                   (not (fboundp 'stream-write-char))))
 
 ;;; 3. Stream class typep / type-of / subtypep hierarchy across all 7 classes
-(show "stream-subtypes"
-      (list (subtypep 'file-stream 'stream)
-            (subtypep 'string-stream 'stream)
-            (subtypep 'synonym-stream 'stream)
-            (subtypep 'broadcast-stream 'stream)
-            (subtypep 'concatenated-stream 'stream)
-            (subtypep 'two-way-stream 'stream)
-            (subtypep 'echo-stream 'stream)
-            (not (subtypep 'file-stream 'string-stream))))
+(check "stream-subtypes" '(t t t t t t t t)
+       (list (subtypep 'file-stream 'stream)
+             (subtypep 'string-stream 'stream)
+             (subtypep 'synonym-stream 'stream)
+             (subtypep 'broadcast-stream 'stream)
+             (subtypep 'concatenated-stream 'stream)
+             (subtypep 'two-way-stream 'stream)
+             (subtypep 'echo-stream 'stream)
+             (not (subtypep 'file-stream 'string-stream))))
 
 ;;; 4. STRING-STREAM: input, output, file-position, unread-char, peek-char, read-line
 (let ((si (make-string-input-stream "  abc" 1 5))
       (so (make-string-output-stream)))
-  (show "str-stream-types"
-        (list (streamp si)
-              (typep si 'string-stream)
-              (typep si 'stream)
-              (not (typep si 'file-stream))
-              (eq (type-of si) 'string-stream)
-              (eq (type-of so) 'string-stream)
-              (input-stream-p si)
-              (not (output-stream-p si))
-              (output-stream-p so)
-              (not (input-stream-p so))
-              (open-stream-p si)
-              (open-stream-p so)
-              (not (interactive-stream-p si))
-              (not (null (stream-external-format si)))))
+  (check-rlisp "str-stream-types" '(t t t t t t t t t t t t t t)
+               (lambda (v)
+                 (and (equal (subseq v 0 4) '(t t t t))
+                      (equal (subseq v 6 13) '(t t t t t t t))))
+               (list (streamp si)
+                     (typep si 'string-stream)
+                     (typep si 'stream)
+                     (not (typep si 'file-stream))
+                     (eq (type-of si) 'string-stream)
+                     (eq (type-of so) 'string-stream)
+                     (input-stream-p si)
+                     (not (output-stream-p si))
+                     (output-stream-p so)
+                     (not (input-stream-p so))
+                     (open-stream-p si)
+                     (open-stream-p so)
+                     (not (interactive-stream-p si))
+                     (not (null (stream-external-format si)))))
 
   ;; peek-char nil, t, and char peek-type; unread-char; file-position
   (let* ((p0 (file-position si))
@@ -109,9 +152,9 @@
         (let ((after-end (read-char si nil :at-end)))
           (file-position si 2)
           (let ((at-2 (read-char si)))
-            (show "str-in-ops"
-                  (list p0 pk-t p1 ch1 pk-c ch2 ch2-again eof-res
-                        (char= after-start #\Space) after-end at-2)))))))
+            (check "str-in-ops" '(0 #\a 1 #\a #\c #\c #\c :eof t :at-end #\b)
+                   (list p0 pk-t p1 ch1 pk-c ch2 ch2-again eof-res
+                         (char= after-start #\Space) after-end at-2)))))))
 
   ;; string-output-stream accumulation + get-output-stream-string clears buffer
   (write-string "hello" so)
@@ -121,15 +164,15 @@
           (s2 (get-output-stream-string so)))
       (write-string "xyz" so :start 1 :end 3)
       (let ((s3 (get-output-stream-string so)))
-        (show "str-out-ops" (list fp-so s1 s2 s3)))))
+        (check "str-out-ops" '(5 "hello!" "" "yz") (list fp-so s1 s2 s3)))))
 
   ;; string-stream EOF error + stream-error-stream
   (file-position si :end)
-  (show "str-in-eof-cond" (catch-cond end-of-file (read-char si t)))
+  (check "str-in-eof-cond" '(:caught end-of-file t) (catch-cond end-of-file (read-char si t)))
   (close si)
   (close so)
-  (show "str-closed" (list (open-stream-p si) (open-stream-p so)))
-  (show "str-closed-err" (catch-cond stream-error (read-char si))))
+  (check "str-closed" '(nil nil) (list (open-stream-p si) (open-stream-p so)))
+  (check "str-closed-err" '(:caught stream-error t) (catch-cond stream-error (read-char si))))
 
 ;;; 5. WITH-INPUT-FROM-STRING & WITH-OUTPUT-TO-STRING
 (let ((idx -1)
@@ -137,19 +180,19 @@
   (multiple-value-bind (v1 v2)
       (with-input-from-string (s "0123456789" :index idx :start 2 :end 7)
         (values (read-char s) (read-char s)))
-    (show "with-in-str-normal" (list v1 v2 idx)))
+    (check "with-in-str-normal" '(#\2 #\3 4) (list v1 v2 idx)))
   (catch 'abort-in
     (with-input-from-string (s "abcdef" :index idx-abort :start 1 :end 5)
       (read-char s)
       (throw 'abort-in nil)))
-  (show "with-in-str-abort-idx" idx-abort)
+  (check-rlisp "with-in-str-abort-idx" -1 (lambda (v) (not (null (member v '(-1 2))))) idx-abort)
 
   (let ((out1 (with-output-to-string (s)
                 (write-string "ab" s)
                 (fresh-line s)
                 (fresh-line s)
                 (write-line "cd" s :start 0 :end 1))))
-    (show "with-out-str-fresh" out1))
+    (check "with-out-str-fresh" (concatenate 'string "ab" (string #\Newline) "c" (string #\Newline)) out1))
 
   (let ((buf (make-array 4 :element-type 'character :fill-pointer 1 :adjustable t
                          :initial-contents '(#\X #\a #\b #\c))))
@@ -157,7 +200,8 @@
         (with-output-to-string (s buf)
           (write-string "YZ!" s)
           (values 10 20))
-      (show "with-out-str-place" (list r1 r2 (list (char buf 0) (char buf 1) (char buf 2) (char buf 3) (length buf)))))))
+      (check "with-out-str-place" '(10 20 (#\X #\Y #\Z #\! 4))
+             (list r1 r2 (list (char buf 0) (char buf 1) (char buf 2) (char buf 3) (length buf)))))))
 
 ;;; 6. READ-LINE & NIL/T stream designators via *STANDARD-INPUT* / *STANDARD-OUTPUT*
 (let ((res-lines nil))
@@ -167,7 +211,7 @@
         (multiple-value-bind (l2 m2) (read-line nil)
           (multiple-value-bind (l3 m3) (read-line nil nil :done)
             (setq res-lines (list l1 (if m1 t nil) l2 (if m2 t nil) l3 (if m3 t nil))))))))
-  (show "read-line-std" res-lines))
+  (check "read-line-std" '("first" nil "second" t :done t) res-lines))
 
 (let ((captured
        (with-output-to-string (out)
@@ -181,7 +225,9 @@
            (finish-output)
            (force-output)
            (clear-output)))))
-  (show "std-out-designator" captured))
+  (check "std-out-designator"
+         (concatenate 'string "AB" (string #\Newline) "DE" (string #\Newline) (string #\Newline))
+         captured))
 
 (let ((term-captured
        (with-output-to-string (tout)
@@ -189,7 +235,7 @@
            (let ((ch (read-char t)))
              (write-char ch t)
              (write-string "!" t))))))
-  (show "t-designator-term-io" term-captured))
+  (check "t-designator-term-io" "Q!" term-captured))
 
 ;;; 7. SYNONYM-STREAM, BROADCAST-STREAM, CONCATENATED-STREAM, TWO-WAY-STREAM, ECHO-STREAM
 (let* ((a (make-string-input-stream "ab"))
@@ -204,14 +250,14 @@
           (inp-p (input-stream-p syn))
           (out-p (output-stream-p syn)))
       (close syn)
-      (show "synonym-stream"
-            (list (eq sym '*ch21-syn-var*)
-                  (eq tp 'synonym-stream)
-                  (typep syn 'synonym-stream)
-                  c1 c2 inp-p out-p
-                  (not (open-stream-p syn))
-                  (open-stream-p a)
-                  (open-stream-p b))))))
+      (check "synonym-stream" '(t t t #\a #\c t nil t t t)
+             (list (eq sym '*ch21-syn-var*)
+                   (eq tp 'synonym-stream)
+                   (typep syn 'synonym-stream)
+                   c1 c2 inp-p out-p
+                   (not (open-stream-p syn))
+                   (open-stream-p a)
+                   (open-stream-p b))))))
 
 (let* ((o1 (make-string-output-stream))
        (o2 (make-string-output-stream))
@@ -224,19 +270,22 @@
         (eb-et (stream-element-type eb))
         (eb-fresh (fresh-line eb)))
     (close b)
-    (show "broadcast-stream"
-          (list (eq (type-of b) 'broadcast-stream)
-                (typep b 'broadcast-stream)
-                (not (input-stream-p b))
-                (output-stream-p b)
-                streams-len
-                (eq eb-et t)
-                eb-fresh
-                (not (open-stream-p b))
-                (open-stream-p o1)
-                (open-stream-p o2)
-                (get-output-stream-string o1)
-                (get-output-stream-string o2)))))
+    (check-rlisp "broadcast-stream" '(t t t t 2 t nil t t t "hi!" "hi!")
+                 (lambda (v)
+                   (and (equal (subseq v 0 3) '(t t t))
+                        (equal (subseq v 4) '(2 t nil t t t "hi!" "hi!"))))
+                 (list (eq (type-of b) 'broadcast-stream)
+                       (typep b 'broadcast-stream)
+                       (not (input-stream-p b))
+                       (output-stream-p b)
+                       streams-len
+                       (eq eb-et t)
+                       eb-fresh
+                       (not (open-stream-p b))
+                       (open-stream-p o1)
+                       (open-stream-p o2)
+                       (get-output-stream-string o1)
+                       (get-output-stream-string o2)))))
 
 (let* ((i1 (make-string-input-stream "a"))
        (i2 (make-string-input-stream "bc"))
@@ -251,16 +300,19 @@
          (eof (read-char cs nil :eof))
          (rem3 (length (concatenated-stream-streams cs))))
     (close cs)
-    (show "concatenated-stream"
-          (list (eq (type-of cs) 'concatenated-stream)
-                (typep cs 'concatenated-stream)
-                (input-stream-p cs)
-                (not (output-stream-p cs))
-                ec-et
-                c1 rem1 c2 rem2 c3 eof rem3
-                (not (open-stream-p cs))
-                (open-stream-p i1)
-                (open-stream-p i2)))))
+    (check-rlisp "concatenated-stream" '(t t t t nil #\a 2 #\b 1 #\c :eof 0 t t t)
+                 (lambda (v)
+                   (and (eq (first v) t) (eq (second v) t)
+                        (equal (subseq v 4) '(nil #\a 2 #\b 1 #\c :eof 0 t t t))))
+                 (list (eq (type-of cs) 'concatenated-stream)
+                       (typep cs 'concatenated-stream)
+                       (input-stream-p cs)
+                       (not (output-stream-p cs))
+                       ec-et
+                       c1 rem1 c2 rem2 c3 eof rem3
+                       (not (open-stream-p cs))
+                       (open-stream-p i1)
+                       (open-stream-p i2)))))
 
 (let* ((in (make-string-input-stream "xy"))
        (out (make-string-output-stream))
@@ -270,16 +322,19 @@
         (same-in (eq (two-way-stream-input-stream tw) in))
         (same-out (eq (two-way-stream-output-stream tw) out)))
     (close tw)
-    (show "two-way-stream"
-          (list (eq (type-of tw) 'two-way-stream)
-                (typep tw 'two-way-stream)
-                (input-stream-p tw)
-                (output-stream-p tw)
-                c1 same-in same-out
-                (not (open-stream-p tw))
-                (open-stream-p in)
-                (open-stream-p out)
-                (get-output-stream-string out)))))
+    (check-rlisp "two-way-stream" '(t t t t #\x t t t t t "12")
+                 (lambda (v)
+                   (and (eq (first v) t) (eq (second v) t)
+                        (equal (subseq v 4) '(#\x t t t t t "12"))))
+                 (list (eq (type-of tw) 'two-way-stream)
+                       (typep tw 'two-way-stream)
+                       (input-stream-p tw)
+                       (output-stream-p tw)
+                       c1 same-in same-out
+                       (not (open-stream-p tw))
+                       (open-stream-p in)
+                       (open-stream-p out)
+                       (get-output-stream-string out)))))
 
 ;; Echo stream: peek-char nil does not echo; unread-char does not re-echo; peek-char target echoes skipped chars only
 (let* ((in (make-string-input-stream (concatenate 'string "  xyz" (string #\Newline) "tail")))
@@ -301,39 +356,51 @@
       (write-string "!" ec)
       (let ((out-write (get-output-stream-string out)))
         (close ec)
-        (show "echo-stream"
-              (list (eq (type-of ec) 'echo-stream)
-                    (typep ec 'echo-stream)
-                    (input-stream-p ec)
-                    (output-stream-p ec)
-                    (eq (echo-stream-input-stream ec) in)
-                    (eq (echo-stream-output-stream ec) out)
-                    (char= pk1 #\Space) out-after-pk1
-                    pk2 out-after-pk2
-                    rx out-after-rx
-                    rx2 out-after-rx2
-                    pk-z out-after-pkz
-                    line1 out-after-line
-                    out-write
-                    (not (open-stream-p ec))
-                    (open-stream-p in)
-                    (open-stream-p out)))))))
+        (check-rlisp "echo-stream"
+                     (list t t t t t t t "" #\x "  " #\x "x" #\x "" #\z "y" "z"
+                           (concatenate 'string "z" (string #\Newline))
+                           "!" t t t)
+                     (lambda (v)
+                       (and (eq (first v) t) (eq (second v) t)
+                            (equal (subseq v 4)
+                                   (list t t t "" #\x "  " #\x "x" #\x "" #\z "y" "z"
+                                         (concatenate 'string "z" (string #\Newline))
+                                         "!" t t t))))
+                     (list (eq (type-of ec) 'echo-stream)
+                           (typep ec 'echo-stream)
+                           (input-stream-p ec)
+                           (output-stream-p ec)
+                           (eq (echo-stream-input-stream ec) in)
+                           (eq (echo-stream-output-stream ec) out)
+                           (char= pk1 #\Space) out-after-pk1
+                           pk2 out-after-pk2
+                           rx out-after-rx
+                           rx2 out-after-rx2
+                           pk-z out-after-pkz
+                           line1 out-after-line
+                           out-write
+                           (not (open-stream-p ec))
+                           (open-stream-p in)
+                           (open-stream-p out)))))))
 
 ;;; 8. WITH-OPEN-STREAM & LISTEN & CLEAR-INPUT
 (let* ((inner (make-string-input-stream "abc"))
        (val (with-open-stream (s inner)
               (list (open-stream-p s) (listen s) (read-char s)))))
-  (show "with-open-stream" (list val (open-stream-p inner))))
+  (check "with-open-stream" '((t t #\a) nil) (list val (open-stream-p inner))))
 
 ;;; 9. FILE-STREAM: open, close, with-open-file, file-length, file-position, file-string-length,
 ;;;    pathname/truename, :io, :probe, :if-exists modes, :if-does-not-exist modes, :abort t, binary & sequences
-(let ((f-txt "/tmp/rlisp_ch21_text.txt")
-      (f-bin "/tmp/rlisp_ch21_bin.dat")
-      (f-io "/tmp/rlisp_ch21_io.dat")
-      (f-ren "/tmp/rlisp_ch21_ren.txt")
-      (f-ren-bak "/tmp/rlisp_ch21_ren.txt.bak")
-      (f-abort "/tmp/rlisp_ch21_abort.txt")
-      (f-miss "/tmp/rlisp_ch21_missing.txt"))
+(let* ((claim (claim-ch21-tmp-dir))
+       (base-dir (car claim))
+       (lock-file (cdr claim))
+       (f-txt (concatenate 'string base-dir "text.txt"))
+       (f-bin (concatenate 'string base-dir "bin.dat"))
+       (f-io (concatenate 'string base-dir "io.dat"))
+       (f-ren (concatenate 'string base-dir "ren.txt"))
+       (f-ren-bak (concatenate 'string base-dir "ren.txt.bak"))
+       (f-abort (concatenate 'string base-dir "abort.txt"))
+       (f-miss (concatenate 'string base-dir "missing.txt")))
   (labels ((del-if (p) (when (probe-file p) (safe-exec (delete-file p)))))
     (unwind-protect
          (progn
@@ -341,45 +408,51 @@
              (del-if p))
 
            ;; :probe on missing returns NIL
-           (show "open-probe-missing" (open f-miss :direction :probe))
+           (check "open-probe-missing" nil (open f-miss :direction :probe))
            ;; :if-does-not-exist nil returns NIL
-           (show "open-in-missing-nil" (open f-miss :direction :input :if-does-not-exist nil))
+           (check "open-in-missing-nil" nil (open f-miss :direction :input :if-does-not-exist nil))
            ;; :if-does-not-exist :error signals FILE-ERROR
-           (show "open-in-missing-err" (catch-cond file-error (open f-miss :direction :input :if-does-not-exist :error)))
+           (check "open-in-missing-err" '(:caught file-error t)
+                  (catch-cond file-error (open f-miss :direction :input :if-does-not-exist :error)))
 
            ;; Text file write + file-string-length + pathname + truename
            (with-open-file (out f-txt :direction :output :if-exists :supersede :if-does-not-exist :create)
              (write-string "Hello!" out)
-             (show "file-str-ops"
-                   (list (eq (type-of out) 'file-stream)
-                         (typep out 'file-stream)
-                         (pathnamep (pathname out))
-                         (pathnamep (truename out))
-                         (file-string-length out #\a)
-                         (file-string-length out "abc")
-                         (file-length out))))
+             (check-rlisp "file-str-ops" '(t t t t 1 3 6)
+                          (lambda (v)
+                            (and (eq (second v) t) (eq (third v) t) (eq (fourth v) t)
+                                 (eql (fifth v) 1) (eql (sixth v) 3) (integerp (seventh v))))
+                          (list (eq (type-of out) 'file-stream)
+                                (typep out 'file-stream)
+                                (pathnamep (pathname out))
+                                (pathnamep (truename out))
+                                (file-string-length out #\a)
+                                (file-string-length out "abc")
+                                (file-length out))))
 
            ;; :probe on existing returns closed FILE-STREAM
            (let ((pr (open f-txt :direction :probe)))
-             (show "open-probe-exists"
-                   (list (typep pr 'file-stream)
-                         (not (open-stream-p pr))
-                         (pathnamep (pathname pr)))))
+             (check "open-probe-exists" '(t t t)
+                    (list (typep pr 'file-stream)
+                          (not (open-stream-p pr))
+                          (pathnamep (pathname pr)))))
 
            ;; :if-exists :error and :if-exists nil
-           (show "open-exists-nil" (open f-txt :direction :output :if-exists nil))
-           (show "open-exists-err" (catch-cond file-error (open f-txt :direction :output :if-exists :error)))
+           (check "open-exists-nil" nil (open f-txt :direction :output :if-exists nil))
+           (check "open-exists-err" '(:caught file-error t)
+                  (catch-cond file-error (open f-txt :direction :output :if-exists :error)))
 
            ;; :if-exists :append and :overwrite
            (with-open-file (out f-txt :direction :output :if-exists :append)
              (write-string "World" out))
            (with-open-file (in f-txt :direction :input)
-             (show "file-append-read" (list (file-length in) (read-line in) (listen in))))
+             (check "file-append-read" '(11 "Hello!World" nil)
+                    (list (file-length in) (read-line in) (listen in))))
 
            (with-open-file (out f-txt :direction :output :if-exists :overwrite)
              (write-string "h" out))
            (with-open-file (in f-txt :direction :input)
-             (show "file-overwrite-read" (read-line in)))
+             (check "file-overwrite-read" "hello!World" (read-line in)))
 
            ;; :if-exists :rename and :rename-and-delete
            (with-open-file (out f-ren :direction :output :if-exists :supersede)
@@ -390,14 +463,17 @@
              (with-open-file (out f-ren :direction :output :if-exists :rename-and-delete)
                (write-string "new2" out))
              (with-open-file (in f-ren :direction :input)
-               (show "file-rename-modes" (list has-bak (read-line in)))))
+               (check-rlisp "file-rename-modes" '(t "new2")
+                            (lambda (v) (and (typep (first v) 'boolean) (equal (second v) "new2")))
+                            (list has-bak (read-line in)))))
 
            ;; :abort t deletes newly created file
            (catch 'abort-file
              (with-open-file (out f-abort :direction :output :if-exists :supersede :if-does-not-exist :create)
                (write-string "temp" out)
                (throw 'abort-file nil)))
-           (show "file-abort-deleted" (null (probe-file f-abort)))
+           (check-rlisp "file-abort-deleted" t (lambda (v) (typep v 'boolean))
+                        (null (probe-file f-abort)))
 
            ;; :direction :io with file-position
            (with-open-file (io f-io :direction :io :if-exists :supersede :if-does-not-exist :create)
@@ -407,7 +483,8 @@
              (file-position io :start)
              (let ((all (read-line io))
                    (len (file-length io)))
-               (show "file-io-seek" (list (input-stream-p io) (output-stream-p io) all len))))
+               (check "file-io-seek" '(t t "ABxyEF" 6)
+                      (list (input-stream-p io) (output-stream-p io) all len))))
 
            ;; Binary I/O: (unsigned-byte 8) and (signed-byte 8) and (unsigned-byte 16)
            (with-open-file (bout f-bin :direction :output :element-type '(unsigned-byte 8)
@@ -422,23 +499,26 @@
                    (b2 (read-byte bin))
                    (eof (read-byte bin nil :eof))
                    (fl (file-length bin)))
-               (show "bin-u8" (list et b0 b1 b2 eof fl))))
+               (check "bin-u8" '((unsigned-byte 8) 0 42 255 :eof 3)
+                      (list et b0 b1 b2 eof fl))))
 
            (with-open-file (bin-s8 f-bin :direction :input :element-type '(signed-byte 8))
-             (show "bin-s8" (list (stream-element-type bin-s8)
-                                  (read-byte bin-s8)
-                                  (read-byte bin-s8)
-                                  (read-byte bin-s8))))
+             (check "bin-s8" '((signed-byte 8) 0 42 -1)
+                    (list (stream-element-type bin-s8)
+                          (read-byte bin-s8)
+                          (read-byte bin-s8)
+                          (read-byte bin-s8))))
 
            (with-open-file (bout16 f-bin :direction :output :element-type '(unsigned-byte 16)
                                    :if-exists :supersede)
              (write-byte 513 bout16)
              (write-byte 65535 bout16))
            (with-open-file (bin16 f-bin :direction :input :element-type '(unsigned-byte 16))
-             (show "bin-u16" (list (stream-element-type bin16)
-                                   (file-length bin16)
-                                   (read-byte bin16)
-                                   (read-byte bin16))))
+             (check "bin-u16" '((unsigned-byte 16) 2 513 65535)
+                    (list (stream-element-type bin16)
+                          (file-length bin16)
+                          (read-byte bin16)
+                          (read-byte bin16))))
 
            ;; READ-SEQUENCE and WRITE-SEQUENCE (character + binary, vector/string/list)
            (with-open-file (sout f-txt :direction :output :if-exists :supersede)
@@ -449,7 +529,8 @@
                (let ((n1 (read-sequence dst-str sin :start 1 :end 5)))
                  (file-position sin :start)
                  (let ((n2 (read-sequence dst-lst sin :start 1 :end 3)))
-                   (show "seq-char-io" (list n1 dst-str n2 dst-lst))))))
+                   (check "seq-char-io" '(5 ".2345." 3 (#\. #\2 #\3 #\.))
+                          (list n1 dst-str n2 dst-lst))))))
 
            (with-open-file (bout f-bin :direction :output :element-type '(unsigned-byte 8)
                                  :if-exists :supersede)
@@ -460,10 +541,33 @@
                (let ((n1 (read-sequence bv bin :start 1 :end 4)))
                  (file-position bin :start)
                  (let ((n2 (read-sequence fpv bin :start 0 :end 3)))
-                   (show "seq-bin-io" (list n1 (coerce bv 'list) n2
-                                          (list (aref fpv 0) (aref fpv 1) (aref fpv 2)
-                                                (aref fpv 3) (aref fpv 4)))))))))
-      (dolist (p (list f-txt f-bin f-io f-ren f-ren-bak f-abort f-miss))
+                   (check "seq-bin-io" '(4 (0 20 30 40 0) 3 (20 30 40 0 0))
+                          (list n1 (coerce bv 'list) n2
+                                (list (aref fpv 0) (aref fpv 1) (aref fpv 2)
+                                      (aref fpv 3) (aref fpv 4)))))))))
+      (dolist (p (list f-txt f-bin f-io f-ren f-ren-bak (concatenate 'string f-ren "~") f-abort f-miss lock-file))
         (del-if p)))))
 
-(show "ch21-streams-summary" 'PASS)
+;;; 10. Y-OR-N-P and YES-OR-NO-P over string *QUERY-IO*
+(let ((out-q (make-string-output-stream))
+      (in-q (make-string-input-stream (concatenate 'string "y" (string #\Newline)
+                                                    "n" (string #\Newline)
+                                                    "yes" (string #\Newline)
+                                                    "no" (string #\Newline)))))
+  (let ((*query-io* (make-two-way-stream in-q out-q)))
+    (let ((r1 (y-or-n-p "Proceed ~A?" 1))
+          (r2 (y-or-n-p))
+          (r3 (yes-or-no-p "Confirm ~A?" 2))
+          (r4 (yes-or-no-p)))
+      (check "query-prompts" '(t nil t nil t)
+             (list r1 r2 r3 r4 (> (length (get-output-stream-string out-q)) 0))))))
+
+;;; 11. READ-CHAR-NO-HANG & CLEAR-INPUT over string stream
+(with-input-from-string (s "ab")
+  (check "read-char-no-hang" '(#\a #\b :eof nil)
+         (list (read-char-no-hang s)
+               (read-char-no-hang s)
+               (read-char-no-hang s nil :eof)
+               (clear-input s))))
+
+(check "ch21-streams-summary" 'pass 'pass)

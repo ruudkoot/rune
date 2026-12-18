@@ -36,7 +36,8 @@ sig
 
   (* Specialized element type of a Common Lisp array. *)
   datatype cl_array_elem_type =
-      ElemBit     (* `BIT` `(0/1)` packed array *)
+      ElemNil     (* `NIL` empty-element array *)
+    | ElemBit     (* `BIT` `(0/1)` packed array *)
     | ElemU8      (* `(UNSIGNED-BYTE 8)` packed octet array *)
     | ElemChar    (* `CHARACTER` Unicode scalar array *)
     | ElemDFloat  (* `DOUBLE-FLOAT` packed binary64 array *)
@@ -129,7 +130,8 @@ sig
 
   (* Backing storage of a specialized or general array. *)
   and cl_array_data =
-      DataBit of Word8Array.array    (* bit-packed storage *)
+      DataNil of int                 (* empty-element array backing length *)
+    | DataBit of Word8Array.array    (* bit-packed storage *)
     | DataU8 of Word8Array.array     (* byte-packed storage *)
     | DataChar of int array          (* Unicode codepoint storage *)
     | DataDFloat of RealArray.array  (* unboxed binary64 storage *)
@@ -156,6 +158,7 @@ sig
     buckets : (cl_val * cl_val) list array ref,
     count : int ref,
     rehashSize : real,
+    rehashSizeVal : cl_val,
     rehashThreshold : real
   }
 
@@ -264,7 +267,7 @@ sig
   (* Canonical `CL:T` runtime value. *)
   val tVal : cl_val
 
-  (* Canonical boolean conversion: `Nil` is false, every other value is true. *)
+  (* `isTruthy v` returns `false` iff `v` is `Nil`. *)
   val isTruthy : cl_val -> bool
 
   (* `boolVal b` returns `tVal` when `b` is `true`, else `Nil`. *)

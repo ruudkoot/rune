@@ -718,6 +718,193 @@ struct
          | Subscript => raise Bad "truncated interface list"
          | Overflow => raise Bad "corrupt integer in interface list"
 
+  (* ---- Deterministic alpha-canonicalization of ClCore IDs ---- *)
+
+  local
+    fun lookupOr (m : int IntMap.map, k : int) : int =
+      case IntMap.find (m, k) of SOME v => v | NONE => k
+  in
+    fun canonCoreWith (nextVar : int ref, nextLam : int ref, nextBlock : int ref,
+                       nextTag : int ref, nextSeg : int ref, nextLtv : int ref) =
+      let
+        fun fresh r = let val n = !r in r := n + 1; n end
+        val ltvMap : int IntMap.map ref = ref IntMap.empty
+        fun mapLtv id =
+          case IntMap.find (!ltvMap, id) of
+            SOME v => v
+          | NONE => let val v = fresh nextLtv in ltvMap := IntMap.insert (!ltvMap, id, v); v end
+
+        fun goLam (vars : int IntMap.map, blocks : int IntMap.map, tags : int IntMap.map, segs : int IntMap.map)
+                  ({id, name, spec, body, span} : C.cl_lam) : C.cl_lam =
+          let
+            val id' = fresh nextLam
+            fun bindOne (v, vs) =
+              let val v' = fresh nextVar in (v', IntMap.insert (vs, v, v')) end
+            fun mapReq ([], vs, acc) = (List.rev acc, vs)
+              | mapReq (v :: rest, vs, acc) =
+                  let val (v', vs') = bindOne (v, vs) in mapReq (rest, vs', v' :: acc) end
+            val (req', vs1) = mapReq (#req spec, vars, [])
+            fun mapOpt ([], vs, acc) = (List.rev acc, vs)
+              | mapOpt ({var, init, suppliedP} :: rest, vs, acc) =
+                  let
+                    val init' = goExp (vs, blocks, tags, segs) init
+                    val (var', vs1') = bindOne (var, vs)
+                    val (sp', vs2') =
+                      case suppliedP of
+                        NONE => (NONE, vs1')
+                      | SOME spv => let val (s', vs') = bindOne (spv, vs1') in (SOME s', vs') end
+                  in
+                    mapOpt (rest, vs2', {var = var', init = init', suppliedP = sp'} :: acc)
+                  end
+            val (opt', vs2) = mapOpt (#opt spec, vs1, [])
+            val (rest', vs3) =
+              case #rest spec of
+                NONE => (NONE, vs2)
+              | SOME rv => let val (r', vs') = bindOne (rv, vs2) in (SOME r', vs') end
+            fun mapKey ([], vs, acc) = (List.rev acc, vs)
+              | mapKey ({key, var, init, suppliedP} :: rest, vs, acc) =
+                  let
+                    val init' = goExp (vs, blocks, tags, segs) init
+                    val (var', vs1') = bindOne (var, vs)
+                    val (sp', vs2') =
+                      case suppliedP of
+                        NONE => (NONE, vs1')
+                      | SOME spv => let val (s', vs') = bindOne (spv, vs1') in (SOME s', vs') end
+                  in
+                    mapKey (rest, vs2', {key = key, var = var', init = init', suppliedP = sp'} :: acc)
+                  end
+            val (key', vs4) = mapKey (#key spec, vs3, [])
+            fun mapAux ([], vs, acc) = (List.rev acc, vs)
+              | mapAux ({var, init} :: rest, vs, acc) =
+                  let
+                    val init' = goExp (vs, blocks, tags, segs) init
+                    val (var', vs') = bindOne (var, vs)
+                  in
+                    mapAux (rest, vs', {var = var', init = init'} :: acc)
+                  end
+            val (aux', vs5) = mapAux (#aux spec, vs4, [])
+            val body' = goExp (vs5, blocks, tags, segs) body
+          in
+            {id = id',
+             name = name,
+             spec = {req = req', opt = opt', rest = rest', key = key',
+                     allowOtherKeys = #allowOtherKeys spec, aux = aux'},
+             body = body',
+             span = span}
+          end
+
+        and goExp (vars : int IntMap.map, blocks : int IntMap.map, tags : int IntMap.map, segs : int IntMap.map)
+                  (e : C.cl_exp) : C.cl_exp =
+          let val recE = goExp (vars, blocks, tags, segs) in
+            case e of
+              C.Lit _ => e
+            | C.LexRef i => C.LexRef (lookupOr (vars, i))
+            | C.LexSet (i, v) => C.LexSet (lookupOr (vars, i), recE v)
+            | C.SpecRef _ => e
+            | C.SpecSet (sr, v) => C.SpecSet (sr, recE v)
+            | C.SpecBind (bs, b) =>
+                C.SpecBind (List.map (fn (sr, v) => (sr, recE v)) bs, recE b)
+            | C.Progv (s, v, b) => C.Progv (recE s, recE v, recE b)
+            | C.FunRef _ => e
+            | C.Lam l => C.Lam (goLam (vars, blocks, tags, segs) l)
+            | C.App (f, args, sp) => C.App (recE f, List.map recE args, sp)
+            | C.MVCall (f, args, sp) => C.MVCall (recE f, List.map recE args, sp)
+            | C.MVProg1 (fst, rst) => C.MVProg1 (recE fst, List.map recE rst)
+            | C.Values es => C.Values (List.map recE es)
+            | C.If (c, t, f) => C.If (recE c, recE t, recE f)
+            | C.Progn es => C.Progn (List.map recE es)
+            | C.Let (bs, b) =>
+                let
+                  val rhsVals = List.map (fn (i, v) => (i, recE v)) bs
+                  val (bs', vars') =
+                    List.foldl (fn ((i, v'), (acc, vs)) =>
+                      let val i' = fresh nextVar in
+                        ((i', v') :: acc, IntMap.insert (vs, i, i'))
+                      end) ([], vars) rhsVals
+                in
+                  C.Let (List.rev bs', goExp (vars', blocks, tags, segs) b)
+                end
+            | C.Labels (bs, b) =>
+                let
+                  val (pairs, vars') =
+                    List.foldl (fn ((i, l), (acc, vs)) =>
+                      let val i' = fresh nextVar in
+                        ((i', l) :: acc, IntMap.insert (vs, i, i'))
+                      end) ([], vars) bs
+                  val bs' =
+                    List.map (fn (i', l) => (i', goLam (vars', blocks, tags, segs) l)) (List.rev pairs)
+                in
+                  C.Labels (bs', goExp (vars', blocks, tags, segs) b)
+                end
+            | C.Block {id, name, escapes, body, span} =>
+                let
+                  val id' = fresh nextBlock
+                  val name' =
+                    case #pkg name of
+                      NONE => {pkg = NONE, name = "B" ^ Int.toString id'}
+                    | SOME _ => name
+                  val blocks' = IntMap.insert (blocks, id, id')
+                in
+                  C.Block {id = id', name = name', escapes = escapes,
+                           body = goExp (vars, blocks', tags, segs) body, span = span}
+                end
+            | C.ReturnFrom {id, value, span} =>
+                C.ReturnFrom {id = lookupOr (blocks, id), value = recE value, span = span}
+            | C.Tagbody {id, escapes, entry, segments, span} =>
+                let
+                  val id' = fresh nextTag
+                  val tags' = IntMap.insert (tags, id, id')
+                  val (segPairs, segs') =
+                    List.foldl (fn ((sid, lbl, sb), (acc, sm)) =>
+                      let val sid' = fresh nextSeg in
+                        ((sid', lbl, sb) :: acc, IntMap.insert (sm, sid, sid'))
+                      end) ([], segs) segments
+                  val entry' = goExp (vars, blocks, tags', segs') entry
+                  val segments' =
+                    List.map (fn (sid', lbl, sb) =>
+                      let
+                        val lbl' =
+                          case lbl of
+                            C.TagSym {pkg = NONE, ...} =>
+                              C.TagSym {pkg = NONE, name = "T" ^ Int.toString sid'}
+                          | _ => lbl
+                      in
+                        (sid', lbl', goExp (vars, blocks, tags', segs') sb)
+                      end) (List.rev segPairs)
+                in
+                  C.Tagbody {id = id', escapes = escapes, entry = entry',
+                             segments = segments', span = span}
+                end
+            | C.Go {tagbodyId, segId, span} =>
+                C.Go {tagbodyId = lookupOr (tags, tagbodyId),
+                      segId = lookupOr (segs, segId), span = span}
+            | C.Catch (t, b, sp) => C.Catch (recE t, recE b, sp)
+            | C.Throw (t, v, sp) => C.Throw (recE t, recE v, sp)
+            | C.UnwindProtect (p, c, sp) => C.UnwindProtect (recE p, recE c, sp)
+            | C.LoadTimeValue {id, form, readOnly, span} =>
+                C.LoadTimeValue {id = mapLtv id, form = recE form, readOnly = readOnly, span = span}
+            | C.PrimOp (nm, args, sp) => C.PrimOp (nm, List.map recE args, sp)
+          end
+      in
+        {goLam = goLam (IntMap.empty, IntMap.empty, IntMap.empty, IntMap.empty),
+         goExp = goExp (IntMap.empty, IntMap.empty, IntMap.empty, IntMap.empty)}
+      end
+
+    fun canonCore ({package, decls, init} : C.program) : C.program =
+      let
+        val {goExp, ...} = canonCoreWith (ref 1, ref 1, ref 1, ref 1, ref 1, ref 1)
+      in
+        {package = package, decls = decls, init = goExp init}
+      end
+
+    fun canonLam (lam : C.cl_lam) : C.cl_lam =
+      let
+        val {goLam, ...} = canonCoreWith (ref 1, ref 1, ref 1, ref 1, ref 1, ref 1)
+      in
+        goLam lam
+      end
+  end
+
   fun fingerprint (iface : t) : string =
     P.hash (encode iface)
 

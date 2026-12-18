@@ -7,6 +7,7 @@ struct
 
   datatype num_err =
       ErrType
+    | ErrTypeOf of V.cl_val * string
     | ErrDivZero
     | ErrDomain
     | ErrOverflow
@@ -23,8 +24,12 @@ struct
   val nanVal = Real.posInf - Real.posInf
 
   fun errType msg = NumErr (ErrType, msg)
+  fun errTypeOf (datum : V.cl_val, expType : string, msg : string) = NumErr (ErrTypeOf (datum, expType), msg)
+  fun firstBad (pred : V.cl_val -> bool, xs : V.cl_val list) : V.cl_val =
+    case List.find (fn x => not (pred x)) xs of SOME v => v | NONE => V.Nil
   fun errDiv msg = NumErr (ErrDivZero, msg)
   fun errDom msg = NumErr (ErrDomain, msg)
+  fun errOverflow msg = NumErr (ErrOverflow, msg)
   fun errProg msg = NumErr (ErrProgram, msg)
 
   (* ---- Predicates ---- *)
@@ -82,11 +87,72 @@ struct
     | V.SingleFloat f => f
     | V.DoubleFloat f => f
 
+  fun ratToSingleFloat (q : Rational.t) : real =
+    let
+      val n0 = Rational.num q
+      val d = Rational.den q
+    in
+      if IntInf.compare (n0, z0) = EQUAL then 0.0
+      else
+        let
+          val neg = IntInf.< (n0, z0)
+          val n = if neg then IntInf.~ n0 else n0
+          val ln = IntInf.log2 n
+          val ld = IntInf.log2 d
+          (* Initial estimate of floor(log2(n/d)): either ln - ld or ln - ld - 1 *)
+          val k0 = ln - ld
+          val cmpK0 =
+            if k0 >= 0 then IntInf.compare (n, IntInf.<< (d, Word.fromInt k0))
+            else IntInf.compare (IntInf.<< (n, Word.fromInt (~k0)), d)
+          val k = if cmpK0 = LESS then k0 - 1 else k0
+        in
+          if k > 127 then
+            if neg then Real.negInf else Real.posInf
+          else if k < ~150 then
+            if neg then ~0.0 else 0.0
+          else
+            let
+              (* Binary32 precision: 24 bits for normals (k >= -126), fewer for subnormals *)
+              val expMin = ~149
+              val shift =
+                if k >= ~126 then 23 - k
+                else 149
+              val (numS, denS) =
+                if shift >= 0 then (IntInf.<< (n, Word.fromInt shift), d)
+                else (n, IntInf.<< (d, Word.fromInt (~shift)))
+              val (qInt, rem) = IntInf.quotRem (numS, denS)
+              val twiceRem = IntInf.<< (rem, 0w1)
+              val roundUp =
+                case IntInf.compare (twiceRem, denS) of
+                  GREATER => true
+                | LESS => false
+                | EQUAL => IntInf.compare (IntInf.andb (qInt, z1), z1) = EQUAL
+              val mInt = if roundUp then IntInf.+ (qInt, z1) else qInt
+              val (mFinal, eFinal) =
+                if shift = 149 then (mInt, expMin)
+                else if IntInf.>= (mInt, IntInf.<< (z1, 0w24)) then
+                  (IntInf.~>> (mInt, 0w1), 24 - shift)
+                else (mInt, ~shift)
+              val mag =
+                if eFinal > 127 - 23 then Real.posInf
+                else
+                  let
+                    val mReal = Real.fromLargeInt mFinal
+                    val raw = Real.fromManExp {man = mReal, exp = eFinal}
+                  in
+                    V.realToSingle raw
+                  end
+            in
+              if neg then Real.~ mag else mag
+            end
+        end
+    end
+
   fun realToSingleFloat (rn : V.cl_real) : real =
     case rn of
       V.Fix n => Real32.toLarge (Real32.fromLargeInt (IntInf.fromInt n))
     | V.Big z => Real32.toLarge (Real32.fromLargeInt z)
-    | V.Ratio q => V.realToSingle (Rational.toReal q)
+    | V.Ratio q => ratToSingleFloat q
     | V.SingleFloat f => V.realToSingle f
     | V.DoubleFloat f => V.realToSingle f
 
@@ -195,7 +261,7 @@ struct
   fun zerop v =
     case valToComp v of
       SOME (re, im) => NumOk (isZeroReal re andalso isZeroReal im)
-    | NONE => errType "zerop: expected number"
+    | NONE => errTypeOf (v, "NUMBER", "zerop: expected number")
 
   fun plusp v =
     case V.valToReal v of
@@ -204,7 +270,7 @@ struct
     | SOME (V.Ratio q) => NumOk (Rational.sign q > 0)
     | SOME (V.SingleFloat f) => NumOk (Real.> (f, 0.0))
     | SOME (V.DoubleFloat f) => NumOk (Real.> (f, 0.0))
-    | NONE => errType "plusp: expected real number"
+    | NONE => errTypeOf (v, "REAL", "plusp: expected real number")
 
   fun minusp v =
     case V.valToReal v of
@@ -213,17 +279,17 @@ struct
     | SOME (V.Ratio q) => NumOk (Rational.sign q < 0)
     | SOME (V.SingleFloat f) => NumOk (Real.< (f, 0.0))
     | SOME (V.DoubleFloat f) => NumOk (Real.< (f, 0.0))
-    | NONE => errType "minusp: expected real number"
+    | NONE => errTypeOf (v, "REAL", "minusp: expected real number")
 
   fun evenp v =
     case V.valToIntInf v of
       SOME z => NumOk (IntInf.compare (IntInf.rem (z, z2), z0) = EQUAL)
-    | NONE => errType "evenp: expected integer"
+    | NONE => errTypeOf (v, "INTEGER", "evenp: expected integer")
 
   fun oddp v =
     case V.valToIntInf v of
       SOME z => NumOk (IntInf.compare (IntInf.rem (z, z2), z0) <> EQUAL)
-    | NONE => errType "oddp: expected integer"
+    | NONE => errTypeOf (v, "INTEGER", "oddp: expected integer")
 
   (* ---- Arithmetic ---- *)
 
@@ -231,13 +297,15 @@ struct
     case (valToComp a, valToComp b) of
       (SOME (ar, ai), SOME (br, bi)) =>
         NumOk (V.makeComplex (addRN (ar, br), addRN (ai, bi)))
-    | _ => errType "+: expected number"
+    | (NONE, _) => errTypeOf (a, "NUMBER", "+: expected number")
+    | (_, NONE) => errTypeOf (b, "NUMBER", "+: expected number")
 
   fun subBin (a : V.cl_val, b : V.cl_val) : V.cl_val num_res =
     case (valToComp a, valToComp b) of
       (SOME (ar, ai), SOME (br, bi)) =>
         NumOk (V.makeComplex (subRN (ar, br), subRN (ai, bi)))
-    | _ => errType "-: expected number"
+    | (NONE, _) => errTypeOf (a, "NUMBER", "-: expected number")
+    | (_, NONE) => errTypeOf (b, "NUMBER", "-: expected number")
 
   fun mulBin (a : V.cl_val, b : V.cl_val) : V.cl_val num_res =
     case (valToComp a, valToComp b) of
@@ -251,7 +319,8 @@ struct
           in
             NumOk (V.makeComplex (re, im))
           end
-    | _ => errType "*: expected number"
+    | (NONE, _) => errTypeOf (a, "NUMBER", "*: expected number")
+    | (_, NONE) => errTypeOf (b, "NUMBER", "*: expected number")
 
   fun promoteRealFloat (r : V.cl_real, isDF : bool, isSF : bool) : V.cl_real =
     if isDF then V.DoubleFloat (realToDouble r)
@@ -309,7 +378,8 @@ struct
                 | (_, NumErr e) => NumErr e
               end
           end
-    | _ => errType "/: expected number"
+    | (NONE, _) => errTypeOf (a, "NUMBER", "/: expected number")
+    | (_, NONE) => errTypeOf (b, "NUMBER", "/: expected number")
 
   fun foldBin (init : V.cl_val, f : V.cl_val * V.cl_val -> V.cl_val num_res, xs : V.cl_val list) =
     let
@@ -330,10 +400,10 @@ struct
            SOME (re, im) =>
              if isExactZeroReal im then NumOk (V.realToVal (negRN re))
              else NumOk (V.makeComplex (negRN re, negRN im))
-         | NONE => errType "-: expected number")
+         | NONE => errTypeOf (x, "NUMBER", "-: expected number"))
     | sub (x :: xs) =
         if isNumber x then foldBin (x, subBin, xs)
-        else errType "-: expected number"
+        else errTypeOf (x, "NUMBER", "-: expected number")
 
   fun mul xs = foldBin (V.Fixnum 1, mulBin, xs)
 
@@ -341,7 +411,7 @@ struct
     | divNums [x] = divBin (V.Fixnum 1, x)
     | divNums (x :: xs) =
         if isNumber x then foldBin (x, divBin, xs)
-        else errType "/: expected number"
+        else errTypeOf (x, "NUMBER", "/: expected number")
 
   fun abs v =
     case v of
@@ -359,7 +429,7 @@ struct
           | (_, V.DoubleFloat _) => NumOk (V.DFloat m)
           | _ => NumOk (V.SFloat (V.realToSingle m))
         end
-    | _ => errType "abs: expected number"
+    | _ => errTypeOf (v, "NUMBER", "abs: expected number")
 
   fun signum v =
     case v of
@@ -386,12 +456,12 @@ struct
           (case abs v of
              NumOk m => divBin (v, m)
            | NumErr e => NumErr e)
-    | _ => errType "signum: expected number"
+    | _ => errTypeOf (v, "NUMBER", "signum: expected number")
 
   fun conjugate v =
     case v of
       V.Complex (re, im) => NumOk (V.makeComplex (re, negRN im))
-    | _ => if isReal v then NumOk v else errType "conjugate: expected number"
+    | _ => if isReal v then NumOk v else errTypeOf (v, "NUMBER", "conjugate: expected number")
 
   fun phase v =
     case valToComp v of
@@ -407,7 +477,7 @@ struct
           if isDF then NumOk (V.DFloat th)
           else NumOk (V.SFloat (V.realToSingle th))
         end
-    | NONE => errType "phase: expected number"
+    | NONE => errTypeOf (v, "NUMBER", "phase: expected number")
 
   fun cis v =
     case V.valToReal v of
@@ -421,7 +491,7 @@ struct
             V.DoubleFloat _ => NumOk (V.makeComplex (V.DoubleFloat c, V.DoubleFloat s))
           | _ => NumOk (V.makeComplex (V.SingleFloat (V.realToSingle c), V.SingleFloat (V.realToSingle s)))
         end
-    | NONE => errType "cis: expected real number"
+    | NONE => errTypeOf (v, "REAL", "cis: expected real number")
 
   (* ---- Comparisons ---- *)
 
@@ -464,25 +534,20 @@ struct
       [] => errProg (name ^ ": requires at least 1 argument")
     | x :: rest =>
         let
-          fun loop (best, hasDF, hasSF, []) =
-                NumOk (floatContagionPromote (best, hasDF, hasSF))
-            | loop (best, hasDF, hasSF, y :: ys) =
+          fun loop (best, []) = NumOk best
+            | loop (best, y :: ys) =
                 case (V.valToReal best, V.valToReal y) of
                   (SOME rb, SOME ry) =>
-                    let
-                      val hasDF' = hasDF orelse realToDFloat best orelse realToDFloat y
-                      val hasSF' = (not hasDF') andalso (hasSF orelse isSingleFloat best orelse isSingleFloat y)
-                    in
-                      case compareReal (ry, rb) of
-                        NONE => errDom (name ^ ": NaN in comparison")
-                      | SOME ord =>
-                          loop (if chooseBetter ord then y else best, hasDF', hasSF', ys)
-                    end
-                | _ => errType (name ^ ": expected real number")
+                    (case compareReal (ry, rb) of
+                       NONE => errDom (name ^ ": NaN in comparison")
+                     | SOME ord =>
+                         loop (if chooseBetter ord then y else best, ys))
+                | (NONE, _) => errTypeOf (best, "REAL", name ^ ": expected real number")
+                | (_, NONE) => errTypeOf (y, "REAL", name ^ ": expected real number")
         in
           case V.valToReal x of
-            SOME _ => loop (x, isDoubleFloat x, isSingleFloat x, rest)
-          | NONE => errType (name ^ ": expected real number")
+            SOME _ => loop (x, rest)
+          | NONE => errTypeOf (x, "REAL", name ^ ": expected real number")
         end
 
   fun min xs = minMax (fn ord => ord = LESS, "min", xs)
@@ -495,26 +560,26 @@ struct
     | _ => NONE
 
   fun numEq [] = errProg "=: requires at least 1 argument"
-    | numEq [x] = if isNumber x then NumOk true else errType "=: expected number"
+    | numEq [x] = if isNumber x then NumOk true else errTypeOf (x, "NUMBER", "=: expected number")
     | numEq (a :: rest) =
-        if not (isNumber a) then errType "=: expected number"
+        if not (isNumber a) then errTypeOf (a, "NUMBER", "=: expected number")
         else
           let
             fun loop [] = NumOk true
               | loop (b :: bs) =
                   case pairNumEq (a, b) of
-                    NONE => errType "=: expected number"
+                    NONE => errTypeOf (b, "NUMBER", "=: expected number")
                   | SOME true => loop bs
                   | SOME false =>
                       if List.all isNumber bs then NumOk false
-                      else errType "=: expected number"
+                      else errTypeOf (firstBad (isNumber, bs), "NUMBER", "=: expected number")
           in
             loop rest
           end
 
   fun numNeq [] = errProg "/=: requires at least 1 argument"
     | numNeq xs =
-        if not (List.all isNumber xs) then errType "/=: expected number"
+        if not (List.all isNumber xs) then errTypeOf (firstBad (isNumber, xs), "NUMBER", "/=: expected number")
         else
           let
             fun loop [] = NumOk true
@@ -528,7 +593,7 @@ struct
   fun cmpChain (okOrd : order -> bool, name : string, xs : V.cl_val list) : bool num_res =
     case xs of
       [] => errProg (name ^ ": requires at least 1 argument")
-    | [x] => if isReal x then NumOk true else errType (name ^ ": expected real number")
+    | [x] => if isReal x then NumOk true else errTypeOf (x, "REAL", name ^ ": expected real number")
     | _ =>
         let
           fun loop [] = NumOk true
@@ -540,11 +605,12 @@ struct
                        SOME ord =>
                          if okOrd ord then loop rest
                          else if List.all isReal rest then NumOk false
-                         else errType (name ^ ": expected real number")
+                         else errTypeOf (firstBad (isReal, rest), "REAL", name ^ ": expected real number")
                      | NONE =>
                          if List.all isReal rest then NumOk false
-                         else errType (name ^ ": expected real number"))
-                | _ => errType (name ^ ": expected real number")
+                         else errTypeOf (firstBad (isReal, rest), "REAL", name ^ ": expected real number"))
+                | (NONE, _) => errTypeOf (a, "REAL", name ^ ": expected real number")
+                | (_, NONE) => errTypeOf (b, "REAL", name ^ ": expected real number")
         in
           loop xs
         end
@@ -589,7 +655,8 @@ struct
                  NumOk (quotVal, remVal)
                end
            | _ => errDom (name ^ ": non-finite float"))
-    | _ => errType (name ^ ": expected real numbers")
+    | (NONE, _) => errTypeOf (a, "REAL", name ^ ": expected real numbers")
+    | (_, NONE) => errTypeOf (b, "REAL", name ^ ": expected real numbers")
 
   fun floor (a, b) = divRoundCore (RFloor, false, "floor", a, b)
   fun ceiling (a, b) = divRoundCore (RCeil, false, "ceiling", a, b)
@@ -631,7 +698,7 @@ struct
         | loop (g, y :: ys) =
             case V.valToIntInf y of
               SOME zy => loop (gcdIntInf (g, zy), ys)
-            | NONE => errType "gcd: expected integer"
+            | NONE => errTypeOf (y, "INTEGER", "gcd: expected integer")
     in
       loop (z0, xs)
     end
@@ -642,7 +709,7 @@ struct
         | loop (l, y :: ys) =
             case V.valToIntInf y of
               SOME zy => loop (lcmIntInf (l, zy), ys)
-            | NONE => errType "lcm: expected integer"
+            | NONE => errTypeOf (y, "INTEGER", "lcm: expected integer")
     in
       loop (z1, xs)
     end
@@ -664,9 +731,9 @@ struct
   fun isqrt v =
     case V.valToIntInf v of
       SOME n =>
-        if IntInf.< (n, z0) then errDom "isqrt: expected non-negative integer"
+        if IntInf.< (n, z0) then errTypeOf (v, "UNSIGNED-BYTE", "isqrt: expected non-negative integer")
         else NumOk (V.intInfToVal (isqrtIntInf n))
-    | NONE => errType "isqrt: expected non-negative integer"
+    | NONE => errTypeOf (v, "UNSIGNED-BYTE", "isqrt: expected non-negative integer")
 
   fun numerator v =
     case V.valToIntInf v of
@@ -674,7 +741,7 @@ struct
     | NONE =>
         case v of
           V.Rat q => NumOk (V.intInfToVal (Rational.num q))
-        | _ => errType "numerator: expected rational"
+        | _ => errTypeOf (v, "RATIONAL", "numerator: expected rational")
 
   fun denominator v =
     case V.valToIntInf v of
@@ -682,7 +749,7 @@ struct
     | NONE =>
         case v of
           V.Rat q => NumOk (V.intInfToVal (Rational.den q))
-        | _ => errType "denominator: expected rational"
+        | _ => errTypeOf (v, "RATIONAL", "denominator: expected rational")
 
   fun rational v =
     case V.valToReal v of
@@ -690,75 +757,97 @@ struct
         (case realToRat rn of
            SOME q => NumOk (V.ratToVal q)
          | NONE => errDom "rational: non-finite float")
-    | NONE => errType "rational: expected real"
+    | NONE => errTypeOf (v, "REAL", "rational: expected real")
+
+  fun simplestOpenPos (a : Rational.t, b : Rational.t) : Rational.t =
+    let
+      fun floorRat r = IntInf.div (Rational.num r, Rational.den r)
+      val k = floorRat a
+      val kRat = Rational.fromIntInf k
+      val kp1 = Rational.+ (kRat, Rational.one)
+    in
+      if Rational.< (kp1, b) then kp1
+      else
+        let
+          val a' = Rational.- (a, kRat)
+          val b' = Rational.- (b, kRat)
+        in
+          if Rational.isZero a' then
+            let val m = IntInf.+ (floorRat (Rational.inv b'), z1) in
+              Rational.+ (kRat, Rational.make (z1, m))
+            end
+          else
+            Rational.+ (kRat, Rational.inv (simplestOpenPos (Rational.inv b', Rational.inv a')))
+        end
+    end
+
+  fun simplestOpen (a : Rational.t, b : Rational.t) : Rational.t =
+    if Rational.< (a, Rational.zero) andalso Rational.> (b, Rational.zero) then
+      Rational.zero
+    else if Rational.>= (a, Rational.zero) then
+      simplestOpenPos (a, b)
+    else
+      Rational.~ (simplestOpenPos (Rational.~ b, Rational.~ a))
+
+  fun rationalizeFloat (f : real, isSingle : bool) : V.cl_val num_res =
+    if Real.== (f, 0.0) then NumOk (V.Fixnum 0)
+    else
+      case Rational.fromRealExact f of
+        NONE => errDom "rationalize: non-finite float"
+      | SOME q =>
+          let
+            val (lo, hi) =
+              if isSingle then
+                (Real32.toLarge (Real32.nextAfter (Real32.fromLarge IEEEReal.TO_NEAREST f, Real32.negInf)),
+                 Real32.toLarge (Real32.nextAfter (Real32.fromLarge IEEEReal.TO_NEAREST f, Real32.posInf)))
+              else
+                (Real.nextAfter (f, Real.negInf), Real.nextAfter (f, Real.posInf))
+            fun roundBack (r : Rational.t) : real =
+              if isSingle then
+                if Rational.isInt r then
+                  Real32.toLarge (Real32.fromLargeInt (Rational.num r))
+                else ratToSingleFloat r
+              else Rational.toReal r
+          in
+            case (Rational.fromRealExact lo, Rational.fromRealExact hi) of
+              (SOME qlo, SOME qhi) =>
+                let
+                  val half = Rational.make (z1, z2)
+                  val d1 = Rational.abs (Rational.- (q, qlo))
+                  val d2 = Rational.abs (Rational.- (qhi, q))
+                  val loMid = Rational.- (q, Rational.* (d1, half))
+                  val hiMid = Rational.+ (q, Rational.* (d2, half))
+                  val r = simplestOpen (loMid, hiMid)
+                in
+                  if Real.== (roundBack r, f) then NumOk (V.ratToVal r)
+                  else NumOk (V.ratToVal q)
+                end
+            | _ => NumOk (V.ratToVal q)
+          end
 
   fun rationalize v =
     case V.valToReal v of
       SOME (V.Fix _) => NumOk v
     | SOME (V.Big _) => NumOk v
     | SOME (V.Ratio _) => NumOk v
-    | SOME (V.SingleFloat f) =>
-        (case Rational.fromRealExact f of
-           NONE => errDom "rationalize: non-finite float"
-         | SOME q =>
-             let
-               val lo = Real32.toLarge (Real32.nextAfter (Real32.fromLarge IEEEReal.TO_NEAREST f, Real32.negInf))
-               val hi = Real32.toLarge (Real32.nextAfter (Real32.fromLarge IEEEReal.TO_NEAREST f, Real32.posInf))
-               val eps =
-                 case (Rational.fromRealExact lo, Rational.fromRealExact hi) of
-                   (SOME qlo, SOME qhi) =>
-                     let
-                       val d1 = Rational.abs (Rational.- (q, qlo))
-                       val d2 = Rational.abs (Rational.- (qhi, q))
-                       val half = Rational.make (z1, z2)
-                     in
-                       Rational.* (Rational.min (d1, d2), half)
-                     end
-                 | _ => Rational.zero
-             in
-               case Rational.rationalizeExact (q, eps) of
-                 SOME r => NumOk (V.ratToVal r)
-               | NONE => NumOk (V.ratToVal q)
-             end)
-    | SOME (V.DoubleFloat f) =>
-        (case Rational.fromRealExact f of
-           NONE => errDom "rationalize: non-finite float"
-         | SOME q =>
-             let
-               val lo = Real.nextAfter (f, Real.negInf)
-               val hi = Real.nextAfter (f, Real.posInf)
-               val eps =
-                 case (Rational.fromRealExact lo, Rational.fromRealExact hi) of
-                   (SOME qlo, SOME qhi) =>
-                     let
-                       val d1 = Rational.abs (Rational.- (q, qlo))
-                       val d2 = Rational.abs (Rational.- (qhi, q))
-                       val half = Rational.make (z1, z2)
-                     in
-                       Rational.* (Rational.min (d1, d2), half)
-                     end
-                 | _ => Rational.zero
-             in
-               case Rational.rationalizeExact (q, eps) of
-                 SOME r => NumOk (V.ratToVal r)
-               | NONE => NumOk (V.ratToVal q)
-             end)
-    | NONE => errType "rationalize: expected real"
+    | SOME (V.SingleFloat f) => rationalizeFloat (f, true)
+    | SOME (V.DoubleFloat f) => rationalizeFloat (f, false)
+    | NONE => errTypeOf (v, "REAL", "rationalize: expected real")
 
   fun realpart v =
     case valToComp v of
       SOME (re, _) => NumOk (V.realToVal re)
-    | NONE => errType "realpart: expected number"
+    | NONE => errTypeOf (v, "NUMBER", "realpart: expected number")
 
   fun imagpart v =
     case valToComp v of
       SOME (_, im) =>
         (case (v, im) of
            (V.Complex _, _) => NumOk (V.realToVal im)
-         | (V.SFloat _, _) => NumOk (V.SFloat 0.0)
-         | (V.DFloat _, _) => NumOk (V.DFloat 0.0)
+         | (V.SFloat f, _) => NumOk (V.SFloat (Real.copySign (0.0, f)))
+         | (V.DFloat f, _) => NumOk (V.DFloat (Real.copySign (0.0, f)))
          | _ => NumOk (V.Fixnum 0))
-    | NONE => errType "imagpart: expected number"
+    | NONE => errTypeOf (v, "NUMBER", "imagpart: expected number")
 
   fun complex (reVal, imOpt) =
     let
@@ -766,12 +855,13 @@ struct
     in
       case (V.valToReal reVal, V.valToReal imVal) of
         (SOME re, SOME im) => NumOk (V.makeComplex (re, im))
-      | _ => errType "complex: expected real numbers"
+      | (NONE, _) => errTypeOf (reVal, "REAL", "complex: expected real numbers")
+      | (_, NONE) => errTypeOf (imVal, "REAL", "complex: expected real numbers")
     end
 
   fun floatConv (xVal, protoOpt) =
     case V.valToReal xVal of
-      NONE => errType "float: expected real number"
+      NONE => errTypeOf (xVal, "REAL", "float: expected real number")
     | SOME rx =>
         case protoOpt of
           NONE =>
@@ -780,7 +870,7 @@ struct
              | _ => NumOk (V.SFloat (realToSingleFloat rx)))
         | SOME (V.SFloat _) => NumOk (V.SFloat (realToSingleFloat rx))
         | SOME (V.DFloat _) => NumOk (V.DFloat (realToDouble rx))
-        | SOME _ => errType "float: prototype must be a float"
+        | SOME proto => errTypeOf (proto, "FLOAT", "float: prototype must be a float")
 
   (* ---- Complex elementary functions with CLHS §12.1.5.3 branch cuts ---- *)
 
@@ -850,7 +940,11 @@ struct
       let
         val w = Complex.asin z
         val imMag = Real.abs (#im w)
-        val imSigned = if Real.signBit y then ~imMag else imMag
+        val imSigned =
+          if Real.== (y, 0.0) then
+            if x > 1.0 then ~imMag else imMag
+          else if y < 0.0 then ~imMag
+          else imMag
       in
         {re = #re w, im = imSigned}
       end
@@ -863,7 +957,11 @@ struct
       let
         val w = Complex.acos z
         val imMag = Real.abs (#im w)
-        val imSigned = if Real.signBit y then imMag else ~imMag
+        val imSigned =
+          if Real.== (y, 0.0) then
+            if x > 1.0 then imMag else ~imMag
+          else if y < 0.0 then imMag
+          else ~imMag
       in
         {re = #re w, im = imSigned}
       end
@@ -950,15 +1048,27 @@ struct
         else V.Complex (V.SingleFloat sre, V.SingleFloat sim)
       end
 
+  fun checkFloatResult (name : string, res : V.cl_val) : V.cl_val num_res =
+    case res of
+      V.DFloat r => if Real.isFinite r then NumOk res else errOverflow (name ^ ": floating-point overflow")
+    | V.SFloat r => if Real.isFinite r then NumOk res else errOverflow (name ^ ": floating-point overflow")
+    | V.Complex (V.DoubleFloat r, V.DoubleFloat i) =>
+        if Real.isFinite r andalso Real.isFinite i then NumOk res
+        else errOverflow (name ^ ": floating-point overflow")
+    | V.Complex (V.SingleFloat r, V.SingleFloat i) =>
+        if Real.isFinite r andalso Real.isFinite i then NumOk res
+        else errOverflow (name ^ ": floating-point overflow")
+    | _ => NumOk res
+
   fun applyTranscendental (name : string, f : Complex.t -> Complex.t, v : V.cl_val) : V.cl_val num_res =
     case valToComp v of
-      NONE => errType (name ^ ": expected number")
+      NONE => errTypeOf (v, "NUMBER", name ^ ": expected number")
     | SOME (re, im) =>
         let
           val isDF = isDoubleNum v
           val z = f {re = realToDouble re, im = realToDouble im}
         in
-          NumOk (toFloatResult (#re z, #im z, isComplex v, isDF))
+          checkFloatResult (name, toFloatResult (#re z, #im z, isComplex v, isDF))
         end
 
   fun exp v = applyTranscendental ("exp", cexp, v)
@@ -985,11 +1095,12 @@ struct
           if isDF then NumOk (V.DFloat r)
           else NumOk (V.SFloat (V.realToSingle r))
         end
-    | _ => errType "atan: expected real numbers"
+    | (NONE, _) => errTypeOf (yVal, "REAL", "atan: expected real numbers")
+    | (_, NONE) => errTypeOf (xVal, "REAL", "atan: expected real numbers")
 
   fun ln1 (v : V.cl_val) : V.cl_val num_res =
     case valToComp v of
-      NONE => errType "log: expected number"
+      NONE => errTypeOf (v, "NUMBER", "log: expected number")
     | SOME (re, im) =>
         if isZeroReal re andalso isZeroReal im then errDiv "log: logarithm of zero"
         else
@@ -1022,7 +1133,7 @@ struct
              SOME s => NumOk (V.intInfToVal s)
            | NONE => NumOk (V.SFloat (V.realToSingle (Math.sqrt (Real.fromInt n)))))
         else
-          let val r = Math.sqrt (Real.fromInt (~n)) in
+          let val r = Math.sqrt (~(Real.fromInt n)) in
             NumOk (V.Complex (V.SingleFloat 0.0, V.SingleFloat (V.realToSingle r)))
           end
     | V.Bignum z =>
@@ -1058,7 +1169,7 @@ struct
         in
           NumOk (toFloatResult (#re z, #im z, true, isDF))
         end
-    | _ => errType "sqrt: expected number"
+    | _ => errTypeOf (v, "NUMBER", "sqrt: expected number")
 
   fun powCompExact (re : V.cl_real, im : V.cl_real, n : IntInf.int) : V.cl_val num_res =
     let
@@ -1133,14 +1244,18 @@ struct
               val forceC = isComplex a orelse isComplex b orelse not (Real.== (#im w, 0.0))
             in
               if isExactZeroReal i1 andalso isExactZeroReal i2 andalso Real.>= (#re z1c, 0.0) then
-                let val p = Math.pow (#re z1c, #re z2c) in
-                  if isDF then NumOk (V.DFloat p) else NumOk (V.SFloat (V.realToSingle p))
+                let
+                  val p = Math.pow (#re z1c, #re z2c)
+                  val res = if isDF then V.DFloat p else V.SFloat (V.realToSingle p)
+                in
+                  checkFloatResult ("expt", res)
                 end
               else
-                NumOk (toFloatResult (#re w, #im w, forceC, isDF))
+                checkFloatResult ("expt", toFloatResult (#re w, #im w, forceC, isDF))
             end
         end
-    | _ => errType "expt: expected numbers"
+    | (NONE, _) => errTypeOf (a, "NUMBER", "expt: expected numbers")
+    | (_, NONE) => errTypeOf (b, "NUMBER", "expt: expected numbers")
 
   (* ---- Bitwise & byte-specifier operations ---- *)
 
@@ -1170,7 +1285,8 @@ struct
         in
           NumOk (V.intInfToVal res)
         end handle Domain => errDom "boole: invalid op code (expected 0..15)")
-    | _ => errType "boole: expected integers"
+    | (NONE, _) => errTypeOf (a, "INTEGER", "boole: expected integers")
+    | (_, NONE) => errTypeOf (b, "INTEGER", "boole: expected integers")
 
   fun ash (nVal, cntVal) =
     case (V.valToIntInf nVal, V.valToIntInf cntVal) of
@@ -1187,7 +1303,8 @@ struct
                NumOk (V.Fixnum (if IntInf.< (n, z0) then ~1 else 0))
              else
                errDom "ash: shift count overflow")
-    | _ => errType "ash: expected integers"
+    | (NONE, _) => errTypeOf (nVal, "INTEGER", "ash: expected integers")
+    | (_, NONE) => errTypeOf (cntVal, "INTEGER", "ash: expected integers")
 
   fun foldBitwise (init : IntInf.int, f : IntInf.int * IntInf.int -> IntInf.int, name : string, xs : V.cl_val list) =
     let
@@ -1195,7 +1312,7 @@ struct
         | loop (acc, x :: rest) =
             case V.valToIntInf x of
               SOME z => loop (f (acc, z), rest)
-            | NONE => errType (name ^ ": expected integer")
+            | NONE => errTypeOf (x, "INTEGER", name ^ ": expected integer")
     in
       loop (init, xs)
     end
@@ -1208,7 +1325,8 @@ struct
   fun binBit (f : IntInf.int * IntInf.int -> IntInf.int, name : string, a : V.cl_val, b : V.cl_val) =
     case (V.valToIntInf a, V.valToIntInf b) of
       (SOME za, SOME zb) => NumOk (V.intInfToVal (f (za, zb)))
-    | _ => errType (name ^ ": expected integers")
+    | (NONE, _) => errTypeOf (a, "INTEGER", name ^ ": expected integers")
+    | (_, NONE) => errTypeOf (b, "INTEGER", name ^ ": expected integers")
 
   fun lognand (a, b) = binBit (fn (x, y) => IntInf.notb (IntInf.andb (x, y)), "lognand", a, b)
   fun lognor (a, b) = binBit (fn (x, y) => IntInf.notb (IntInf.orb (x, y)), "lognor", a, b)
@@ -1220,22 +1338,29 @@ struct
   fun lognot v =
     case V.valToIntInf v of
       SOME z => NumOk (V.intInfToVal (IntInf.notb z))
-    | NONE => errType "lognot: expected integer"
+    | NONE => errTypeOf (v, "INTEGER", "lognot: expected integer")
 
   fun logtest (a, b) =
     case (V.valToIntInf a, V.valToIntInf b) of
       (SOME za, SOME zb) => NumOk (IntInf.compare (IntInf.andb (za, zb), z0) <> EQUAL)
-    | _ => errType "logtest: expected integers"
+    | (NONE, _) => errTypeOf (a, "INTEGER", "logtest: expected integers")
+    | (_, NONE) => errTypeOf (b, "INTEGER", "logtest: expected integers")
 
   fun logbitp (idxVal, nVal) =
     case (V.valToIntInf idxVal, V.valToIntInf nVal) of
       (SOME idx, SOME n) =>
-        if IntInf.< (idx, z0) then errDom "logbitp: negative bit index"
+        if IntInf.< (idx, z0) then errTypeOf (idxVal, "UNSIGNED-BYTE", "logbitp: negative bit index")
         else
-          (let val i = IntInf.toInt idx in
-             NumOk (IntInf.compare (IntInf.andb (IntInf.~>> (n, Word.fromInt i), z1), z0) <> EQUAL)
+          (let
+             val i = IntInf.toInt idx
+             val an = IntInf.abs n
+             val maxBit = if IntInf.compare (an, z0) = EQUAL then 0 else IntInf.log2 an + 2
+           in
+             if i > maxBit then NumOk (IntInf.< (n, z0))
+             else NumOk (IntInf.compare (IntInf.andb (IntInf.~>> (n, Word.fromInt i), z1), z0) <> EQUAL)
            end handle Overflow => NumOk (IntInf.< (n, z0)))
-    | _ => errType "logbitp: expected integers"
+    | (NONE, _) => errTypeOf (idxVal, "UNSIGNED-BYTE", "logbitp: expected non-negative integer index")
+    | (_, NONE) => errTypeOf (nVal, "INTEGER", "logbitp: expected integer")
 
   fun popCountPos (z : IntInf.int) : int =
     let
@@ -1252,7 +1377,7 @@ struct
         let val norm = if IntInf.< (z, z0) then IntInf.notb z else z in
           NumOk (V.Fixnum (popCountPos norm))
         end
-    | NONE => errType "logcount: expected integer"
+    | NONE => errTypeOf (v, "INTEGER", "logcount: expected integer")
 
   fun integerLength v =
     case V.valToIntInf v of
@@ -1265,7 +1390,7 @@ struct
         in
           NumOk (V.Fixnum len)
         end
-    | NONE => errType "integer-length: expected integer"
+    | NONE => errTypeOf (v, "INTEGER", "integer-length: expected integer")
 
   fun byteMask (size : int) : IntInf.int =
     if size <= 0 then z0
@@ -1281,7 +1406,7 @@ struct
           in
             NumOk (V.intInfToVal (IntInf.andb (shifted, byteMask size)))
           end
-      | NONE => errType "ldb: expected integer"
+      | NONE => errTypeOf (nVal, "INTEGER", "ldb: expected integer")
 
   fun ldbTest (size, pos, nVal) =
     case ldb (size, pos, nVal) of
@@ -1299,7 +1424,7 @@ struct
           in
             NumOk (V.intInfToVal (IntInf.andb (n, mask)))
           end
-      | NONE => errType "mask-field: expected integer"
+      | NONE => errTypeOf (nVal, "INTEGER", "mask-field: expected integer")
 
   fun dpb (newByteVal, size, pos, nVal) =
     if size < 0 orelse pos < 0 then errDom "dpb: negative byte size or position"
@@ -1313,7 +1438,8 @@ struct
           in
             NumOk (V.intInfToVal (IntInf.orb (IntInf.andb (n, IntInf.notb fieldMask), fieldVal)))
           end
-      | _ => errType "dpb: expected integers"
+      | (NONE, _) => errTypeOf (newByteVal, "INTEGER", "dpb: expected integers")
+      | (_, NONE) => errTypeOf (nVal, "INTEGER", "dpb: expected integers")
 
   fun depositField (newByteVal, size, pos, nVal) =
     if size < 0 orelse pos < 0 then errDom "deposit-field: negative byte size or position"
@@ -1325,7 +1451,8 @@ struct
           in
             NumOk (V.intInfToVal (IntInf.orb (IntInf.andb (n, IntInf.notb fieldMask), IntInf.andb (nb, fieldMask))))
           end
-      | _ => errType "deposit-field: expected integers"
+      | (NONE, _) => errTypeOf (newByteVal, "INTEGER", "deposit-field: expected integers")
+      | (_, NONE) => errTypeOf (nVal, "INTEGER", "deposit-field: expected integers")
 
   (* ---- Float inspection ---- *)
 
@@ -1348,7 +1475,7 @@ struct
       case v of
         V.SFloat f => decode (f, V.SFloat)
       | V.DFloat f => decode (f, V.DFloat)
-      | _ => errType "decode-float: expected float"
+      | _ => errTypeOf (v, "FLOAT", "decode-float: expected float")
     end
 
   fun integerDecodeFloat (v : V.cl_val) =
@@ -1374,23 +1501,23 @@ struct
       case v of
         V.SFloat f => decode (f, 24)
       | V.DFloat f => decode (f, 53)
-      | _ => errType "integer-decode-float: expected float"
+      | _ => errTypeOf (v, "FLOAT", "integer-decode-float: expected float")
     end
 
   fun scaleFloat (fVal, kVal) =
     case V.valToIntInf kVal of
-      NONE => errType "scale-float: expected integer exponent"
+      NONE => errTypeOf (kVal, "INTEGER", "scale-float: expected integer exponent")
     | SOME kz =>
         let val k = IntInf.toInt kz handle Overflow => if IntInf.< (kz, z0) then ~10000 else 10000 in
           case fVal of
             V.SFloat f => NumOk (V.SFloat (V.realToSingle (Real.fromManExp {man = f, exp = k})))
           | V.DFloat f => NumOk (V.DFloat (Real.fromManExp {man = f, exp = k}))
-          | _ => errType "scale-float: expected float"
+          | _ => errTypeOf (fVal, "FLOAT", "scale-float: expected float")
         end
 
   fun floatRadix v =
     if isFloat v then NumOk (V.Fixnum 2)
-    else errType "float-radix: expected float"
+    else errTypeOf (v, "FLOAT", "float-radix: expected float")
 
   fun floatSign (f1, f2Opt) =
     let
@@ -1399,7 +1526,7 @@ struct
         | signOf _ = NONE
     in
       case signOf f1 of
-        NONE => errType "float-sign: expected float"
+        NONE => errTypeOf (f1, "FLOAT", "float-sign: expected float")
       | SOME (neg1, isSF1) =>
           case f2Opt of
             NONE =>
@@ -1410,12 +1537,12 @@ struct
               case f2 of
                 V.SFloat x2 => NumOk (V.SFloat (Real.copySign (x2, if neg1 then ~1.0 else 1.0)))
               | V.DFloat x2 => NumOk (V.DFloat (Real.copySign (x2, if neg1 then ~1.0 else 1.0)))
-              | _ => errType "float-sign: expected float second argument"
+              | _ => errTypeOf (f2, "FLOAT", "float-sign: expected float second argument")
     end
 
   fun floatDigits (V.SFloat _) = NumOk (V.Fixnum 24)
     | floatDigits (V.DFloat _) = NumOk (V.Fixnum 53)
-    | floatDigits _ = errType "float-digits: expected float"
+    | floatDigits v = errTypeOf (v, "FLOAT", "float-digits: expected float")
 
   fun floatPrecision v =
     case v of
@@ -1435,7 +1562,7 @@ struct
           let val {exp, ...} = Real.toManExp (Real.abs f) in
             NumOk (V.Fixnum (Int.max (1, 53 + (exp + 1021))))
           end
-    | _ => errType "float-precision: expected float"
+    | _ => errTypeOf (v, "FLOAT", "float-precision: expected float")
 
   (* ---- Random state & random ---- *)
 
@@ -1457,7 +1584,9 @@ struct
            (case V.resolveSym v of SOME s => ClSym.isT s | NONE => false) then
           NumOk (V.RandomState (ref (Random.fromEntropy ())))
         else
-          errType "make-random-state: expected NIL, T, or random-state"
+          errTypeOf (v, "(OR (MEMBER NIL T) RANDOM-STATE)", "make-random-state: expected NIL, T, or random-state")
+
+  exception BadRandState of V.cl_val
 
   fun random (limitVal, stateOpt) =
     let
@@ -1468,18 +1597,18 @@ struct
                V.RandomState r => r
              | _ => raise Fail "defaultRandomState")
         | SOME (V.RandomState r) => r
-        | SOME _ => raise Domain
+        | SOME badSt => raise BadRandState badSt
     in
       case limitVal of
         V.Fixnum n =>
-          if n <= 0 then errDom "random: limit must be positive"
+          if n <= 0 then errTypeOf (limitVal, "(OR (INTEGER 1 *) (FLOAT (0.0) *))", "random: limit must be positive")
           else
             let val (w, g') = Random.below (Word64.fromInt n) (!stateRef) in
               stateRef := g';
               NumOk (V.Fixnum (Word64.toInt w))
             end
       | V.Bignum z =>
-          if IntInf.<= (z, z0) then errDom "random: limit must be positive"
+          if IntInf.<= (z, z0) then errTypeOf (limitVal, "(OR (INTEGER 1 *) (FLOAT (0.0) *))", "random: limit must be positive")
           else
             let
               val bits = IntInf.log2 z + 64
@@ -1498,26 +1627,131 @@ struct
               NumOk (V.intInfToVal (IntInf.rem (raw, z)))
             end
       | V.SFloat f =>
-          if not (Real.isFinite f) orelse f <= 0.0 then errDom "random: limit must be positive"
+          if not (Real.isFinite f) orelse f <= 0.0 then
+            errTypeOf (limitVal, "(OR (INTEGER 1 *) (FLOAT (0.0) *))", "random: limit must be positive")
           else
-            let val (u, g') = Random.real (!stateRef) in
+            let
+              val (u, g') = Random.real (!stateRef)
+              val r = V.realToSingle (u * f)
+            in
               stateRef := g';
-              NumOk (V.SFloat (V.realToSingle (u * f)))
+              NumOk (V.SFloat (if r >= f then 0.0 else r))
             end
       | V.DFloat f =>
-          if not (Real.isFinite f) orelse f <= 0.0 then errDom "random: limit must be positive"
+          if not (Real.isFinite f) orelse f <= 0.0 then
+            errTypeOf (limitVal, "(OR (INTEGER 1 *) (FLOAT (0.0) *))", "random: limit must be positive")
           else
-            let val (u, g') = Random.real (!stateRef) in
+            let
+              val (u, g') = Random.real (!stateRef)
+              val r = u * f
+            in
               stateRef := g';
-              NumOk (V.DFloat (u * f))
+              NumOk (V.DFloat (if r >= f then 0.0 else r))
             end
-      | _ => errType "random: expected positive integer or float"
-    end handle Domain => errType "random: expected random-state"
+      | _ => errTypeOf (limitVal, "(OR (INTEGER 1 *) (FLOAT (0.0) *))", "random: expected positive integer or float")
+    end handle BadRandState badSt => errTypeOf (badSt, "RANDOM-STATE", "random: expected random-state")
 
   (* ---- Float formatting ---- *)
 
   fun fmtInt (n : int) : string =
     if n < 0 then "-" ^ IntInf.toString (IntInf.~ (IntInf.fromInt n)) else Int.toString n
+
+  val pow10Small : IntInf.int vector =
+    Vector.tabulate (23, fn i => IntInf.pow (IntInf.fromInt 10, i))
+
+  fun pow10 (k : int) : IntInf.int =
+    if k <= 0 then z1
+    else if k < Vector.length pow10Small then Vector.sub (pow10Small, k)
+    else IntInf.pow (IntInf.fromInt 10, k)
+
+  fun floatShortestDigits (isSingle : bool, f0 : real) : string * int =
+    let
+      val f = Real.abs f0
+    in
+      if Real.== (f, 0.0) orelse not (Real.isFinite f) then ("0", 0)
+      else
+        let
+          val p = if isSingle then 24 else 53
+          val minExp = if isSingle then ~149 else ~1074
+          val bMin = IntInf.<< (z1, Word.fromInt (p - 1))
+          val {man, exp} = Real.toManExp f
+          val scaled = Real.fromManExp {man = man, exp = p}
+          val mRaw = Real.toLargeInt IEEEReal.TO_NEAREST scaled
+          val eRaw = exp - p
+          (* For subnormal single-floats stored in Real64, shift to exact minExp *)
+          val (m, e) =
+            if eRaw < minExp then
+              let val d = minExp - eRaw in
+                (IntInf.~>> (mRaw, Word.fromInt d), minExp)
+              end
+            else (mRaw, eRaw)
+          val lowOk = IntInf.compare (IntInf.andb (m, z1), z0) = EQUAL
+          val highOk = lowOk
+          val (r0, s0, mp0, mm0) =
+            if e >= 0 then
+              let val be = IntInf.<< (z1, Word.fromInt e) in
+                if IntInf.compare (m, bMin) <> EQUAL then
+                  (IntInf.<< (IntInf.* (m, be), 0w1), z2, be, be)
+                else
+                  (IntInf.<< (IntInf.* (m, be), 0w2), IntInf.fromInt 4, IntInf.<< (be, 0w1), be)
+              end
+            else
+              if e = minExp orelse IntInf.compare (m, bMin) <> EQUAL then
+                (IntInf.<< (m, 0w1), IntInf.<< (z1, Word.fromInt (1 - e)), z1, z1)
+              else
+                (IntInf.<< (m, 0w2), IntInf.<< (z1, Word.fromInt (2 - e)), z2, z1)
+          val z10 = IntInf.fromInt 10
+          val kEst = Real.trunc (Real.fromInt (e + IntInf.log2 m) * 0.3010299956639812)
+          val (r1, s1, mp1, mm1) =
+            if kEst > 0 then
+              (r0, IntInf.* (s0, pow10 kEst), mp0, mm0)
+            else if kEst < 0 then
+              let val sc = pow10 (~kEst) in
+                (IntInf.* (r0, sc), s0, IntInf.* (mp0, sc), IntInf.* (mm0, sc))
+              end
+            else (r0, s0, mp0, mm0)
+          fun highCond (r, mp, s) =
+            if highOk then IntInf.>= (IntInf.+ (r, mp), s)
+            else IntInf.> (IntInf.+ (r, mp), s)
+          fun lowCond (r, mm) =
+            if lowOk then IntInf.<= (r, mm) else IntInf.< (r, mm)
+          fun scaleDown (k, r, s, mp, mm) =
+            let val r10 = IntInf.* (r, z10) val mp10 = IntInf.* (mp, z10) in
+              if not (highCond (r10, mp10, s)) then
+                scaleDown (k - 1, r10, s, mp10, IntInf.* (mm, z10))
+              else (k, r, s, mp, mm)
+            end
+          fun scaleUp (k, r, s, mp, mm) =
+            if highCond (r, mp, s) then
+              scaleUp (k + 1, r, IntInf.* (s, z10), mp, mm)
+            else (k, r, s, mp, mm)
+          val (k2, r2, s2, mp2, mm2) = scaleDown (kEst, r1, s1, mp1, mm1)
+          val (k3, r3, s3, mp3, mm3) = scaleUp (k2, r2, s2, mp2, mm2)
+          fun gen (r, mp, mm, acc) =
+            let
+              val r' = IntInf.* (r, z10)
+              val mp' = IntInf.* (mp, z10)
+              val mm' = IntInf.* (mm, z10)
+              val (dq, rem) = IntInf.quotRem (r', s3)
+              val d = IntInf.toInt dq
+              val tc1 = lowCond (rem, mm')
+              val tc2 = highCond (rem, mp', s3)
+            in
+              if not tc1 andalso not tc2 then
+                gen (rem, mp', mm', Char.chr (48 + d) :: acc)
+              else if tc1 andalso not tc2 then
+                String.implode (List.rev (Char.chr (48 + d) :: acc))
+              else if not tc1 andalso tc2 then
+                String.implode (List.rev (Char.chr (48 + d + 1) :: acc))
+              else
+                let val df = if IntInf.< (IntInf.<< (rem, 0w1), s3) then d else d + 1 in
+                  String.implode (List.rev (Char.chr (48 + df) :: acc))
+                end
+            end
+        in
+          (gen (r3, mp3, mm3, []), k3)
+        end
+    end
 
   fun formatReal (isSingle : bool, r : real) : string =
     if Real.isNan r then
@@ -1530,27 +1764,21 @@ struct
       end
     else
       let
-        val {digits, exp, sign, ...} =
-          if isSingle then Real32.toDecimal (Real32.fromLarge IEEEReal.TO_NEAREST r)
-          else Real.toDecimal r
-        val sgn = if sign then "-" else ""
+        val (dstr, exp) = floatShortestDigits (isSingle, r)
+        val sgn = if Real.signBit r then "-" else ""
         fun zeros k = if k <= 0 then "" else String.implode (List.tabulate (k, fn _ => #"0"))
-        fun dsStr ds = String.implode (List.map (fn d => Char.chr (48 + d)) ds)
+        val len = String.size dstr
         val body =
-          case digits of
-            [] => sgn ^ "0.0"
-          | d0 :: rest =>
-              let val len = List.length digits in
-                if exp >= 1 andalso exp <= 7 then
-                  if len <= exp then sgn ^ dsStr digits ^ zeros (exp - len) ^ ".0"
-                  else sgn ^ dsStr (List.take (digits, exp)) ^ "." ^ dsStr (List.drop (digits, exp))
-                else if exp >= ~2 andalso exp <= 0 then
-                  sgn ^ "0." ^ zeros (~exp) ^ dsStr digits
-                else
-                  sgn ^ String.str (Char.chr (48 + d0)) ^ "."
-                  ^ (if List.null rest then "0" else dsStr rest)
-                  ^ (if isSingle then "e" else "d") ^ fmtInt (exp - 1)
-              end
+          if len = 0 then sgn ^ "0.0"
+          else if exp >= 1 andalso exp <= 7 then
+            if len <= exp then sgn ^ dstr ^ zeros (exp - len) ^ ".0"
+            else sgn ^ String.substring (dstr, 0, exp) ^ "." ^ String.extract (dstr, exp, NONE)
+          else if exp >= ~2 andalso exp <= 0 then
+            sgn ^ "0." ^ zeros (~exp) ^ dstr
+          else
+            sgn ^ String.substring (dstr, 0, 1) ^ "."
+            ^ (if len = 1 then "0" else String.extract (dstr, 1, NONE))
+            ^ (if isSingle then "e" else "d") ^ fmtInt (exp - 1)
       in
         if isSingle then body
         else if CharVector.exists (fn c => c = #"d" orelse c = #"D") body then body

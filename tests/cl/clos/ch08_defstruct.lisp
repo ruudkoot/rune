@@ -300,3 +300,7 @@
          (list (if (funcall pred pt) t nil)
                (funcall acc pt)
                (funcall acc pt2))))
+
+(check "structure-symbol"
+       (list (symbolp 'structure)
+             (eq (find-symbol "STRUCTURE" "COMMON-LISP") 'structure)))

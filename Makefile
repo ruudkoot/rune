@@ -772,7 +772,7 @@ bin/runeisa.rbc: bin/rune bin/rune.rbc build/config.sml $(SOURCES_ISA) src/main/
 # description has it, whose writer, reader, sameness and fingerprint read it.
 CODECS_SRCS := tools/codecs/codec.sml tools/codecs/emit.sml tools/codecs/compiler.sml tools/codecs/main.sml
 
-bin/rune-codecs.rbc: $(CODECS_SRCS) | $(RUNE)
+bin/rune-codecs.rbc: $(CODECS_SRCS) $(RUNE)
 	$(RUNE) $(CODECS_SRCS) -o $@
 
 bin/rune-codecs: bin/rune-codecs.rbc bin/runevm Makefile
@@ -1935,12 +1935,12 @@ test-build: $(RUNE) vm bin/rune-test bin/rune-scenarios bin/rune-migrate
 # compiler's, and that of a host build of each kind, a program and a heap,
 # where the host is installed (the hosts' suites; the runner makes their
 # builds)
-test-install: all repl dap kernel rscheme bin/rune-scenarios bin/rune-test
+test-install: all repl dap kernel rscheme rlisp bin/rune-scenarios bin/rune-test
 	RUNE_HEAP=$(RUNE_HEAP) SMLNJ=$(SMLNJ) $(RUNE_TEST) --tier test-install
 
 # the distribution archives, with stand-in binaries (bin/rune-scenarios dist),
 # and one with the compiler and its frozen layer, installed and compiling
-test-dist: $(RUNE) vm basis-cache bin/rhc bin/rprolog bin/rscheme bin/rune-scenarios bin/rune-windows bin/rune-test
+test-dist: $(RUNE) vm basis-cache bin/rhc bin/rprolog bin/rscheme bin/rlisp bin/rune-scenarios bin/rune-windows bin/rune-test
 	$(RUNE_TEST) --tier test-dist
 
 # the compiler as a service, a prototype (src/driver/serve.sml)
@@ -1971,7 +1971,7 @@ check-docs: check-docs-generated bin/rune-test bin/rune-doc-check
 
 check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNE_STACK) --basis-check
-	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
+	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/language/lisp/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
 	$(RUNEDOC) $(DOCS_BASIS) --check
 	$(RUNEDOC) $(DOCS_RANDOM) --check
 	$(RUNEDOC) $(DOCS_RATIONAL) --check
@@ -1986,6 +1986,7 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_HASKELL) --check
 	$(RUNEDOC) $(DOCS_PROLOG) --check
 	$(RUNEDOC) $(DOCS_SCHEME) --check
+	$(RUNEDOC) $(DOCS_LISP) --check
 	$(RUNEDOC) $(DOCS_FFI_MODEL) --check
 	$(RUNEDOC) $(DOCS_FFI_MARSHAL) --check
 	$(RUNEDOC) $(DOCS_FFI_RUNTIME) --check
@@ -2086,6 +2087,12 @@ DOCS_SCHEME := --lib lib --library language/scheme --out docs/lib/language/schem
                --library-docs unicode ../../unicode --library-docs digest ../../digest --library-docs rational ../../rational \
                --library-docs math ../../math --library-docs random ../../random \
                --conventions ../../conventions.md
+# rlisp's front end, expander, Core IR, and runtime (docs/plans/language/lisp.md)
+DOCS_LISP := --lib lib --library language/lisp --out docs/lib/language/lisp --basis-docs ../../basis \
+             --library-docs collections ../../collections --library-docs binary ../../binary \
+             --library-docs unicode ../../unicode --library-docs digest ../../digest --library-docs rational ../../rational \
+             --library-docs math ../../math --library-docs bdd ../../bdd --library-docs random ../../random \
+             --conventions ../../conventions.md
 # the libraries of docs/plans/repl.md (The libraries), each in
 # docs/lib/NAME (DOC_LIBS). The heading of the library's
 # README.md is its name, on its pages and in the overview below.
@@ -2225,6 +2232,7 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page language/haskell \
 	--library-page language/prolog \
 	--library-page language/scheme \
+	--library-page language/lisp \
 	--library-page ffi/model \
 	--library-page ffi/marshal \
 	--library-page ffi/runtime \
@@ -2250,6 +2258,7 @@ docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_HASKELL)
 	$(RUNEDOC) $(DOCS_PROLOG)
 	$(RUNEDOC) $(DOCS_SCHEME)
+	$(RUNEDOC) $(DOCS_LISP)
 	$(RUNEDOC) $(DOCS_FFI_MODEL)
 	$(RUNEDOC) $(DOCS_FFI_MARSHAL)
 	$(RUNEDOC) $(DOCS_FFI_RUNTIME)
@@ -2690,7 +2699,7 @@ bin/rune-test.rbc: $(RUNE) $(RUNNER_SRCS) FORCE \
 # writes a .rhc beside a test's program; a job that tests the store names
 # one of its own (--store) or unsets RHC_STORE in a directory of its own.
 bin/rune-test: bin/rune-test.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\n: "$${RUNE_LINT=2}"\nexport RUNE_LINT\nRHC_STORE=\nexport RHC_STORE\nRPROLOG_STORE=\nexport RPROLOG_STORE\nRSCHEME_STORE=\nexport RSCHEME_STORE\nexec "$$d/runevm" "$$d/rune-test.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\n: "$${RUNE_LINT=2}"\nexport RUNE_LINT\nRHC_STORE=\nexport RHC_STORE\nRPROLOG_STORE=\nexport RPROLOG_STORE\nRSCHEME_STORE=\nexport RSCHEME_STORE\nRLISP_STORE=\nexport RLISP_STORE\nexec "$$d/runevm" "$$d/rune-test.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 # The syntax of Haskell 98 in lib/language/haskell (the haskell98 roadmap's
@@ -2917,7 +2926,7 @@ uninstall:
 # Distribution archives (docs/building.md, Distribution). The version is
 # git's, the one runtime/version.h already carries. Phony: the archives
 # land in the dist/ directory, whose stamp is not the archives'.
-dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.img bin/runeffi.rbc bin/rhc.rbc bin/rhc.layer bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.layer bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.layer/.done basis-cache \
+dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.img bin/runeffi.rbc bin/rhc.rbc bin/rhc.layer bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.layer bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.layer/.done bin/rlisp.rbc bin/rlisp.support.layer/.done bin/rlisp.eval.layer/.done bin/rlisp.stdlib.layer/.done bin/rlisp.layer/.done basis-cache \
       bin/dist/runevm bin/dist/runevm32 bin/dist/runevm-aarch64 bin/dist/runevm-ppc64 \
       bin/dist/runevm.exe bin/dist/runevm32.exe
 	@mkdir -p dist
@@ -2928,6 +2937,7 @@ dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.im
 	  --rhc bin/rhc.rbc --rhc-share share/rhc --rhc-snapshot bin/rhc.layer \
 	  --rprolog bin/rprolog.rbc --rprolog-share share/rprolog --rprolog-support bin/rprolog.support.layer --rprolog-snapshot bin/rprolog.layer \
 	  --rscheme bin/rscheme.rbc --rscheme-share share/rscheme --rscheme-support bin/rscheme.support.layer --rscheme-eval-support bin/rscheme.eval.layer --rscheme-snapshot bin/rscheme.layer \
+	  --rlisp bin/rlisp.rbc --rlisp-share share/rlisp --rlisp-support bin/rlisp.support.layer --rlisp-eval-support bin/rlisp.eval.layer --rlisp-stdlib bin/rlisp.stdlib.layer --rlisp-snapshot bin/rlisp.layer \
 	  --cache lib/cache \
 	  --linux x86_64=bin/dist/runevm --linux i686=bin/dist/runevm32 \
 	  --linux aarch64=bin/dist/runevm-aarch64 --linux ppc64=bin/dist/runevm-ppc64 \
@@ -3108,7 +3118,7 @@ bin/rune-incremental.rbc: $(RUNE) $(INCREMENTAL_SRCS) tests/runner/incremental-e
 bin/rune-incremental: bin/rune-incremental.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-incremental.rbc" "$$@"\n' > $@
 	chmod +x $@
-EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/svgconf.sml tests/runner/pngconf.sml tests/runner/jpegconf.sml tests/runner/iccconf.sml tests/runner/tiffconf.sml tests/runner/otfconf.sml tests/runner/pdfconf.sml tests/runner/fontconf.sml tests/runner/drawconf.sml tests/runner/plotconf.sml tests/runner/calendarconf.sml tests/runner/financeconf.sml tests/runner/logicconf.sml tests/runner/realinfconf.sml tests/runner/plconf.sml tests/runner/sqliteconf.sml tests/runner/scmconf.sml tests/runner/yamlconf.sml tests/runner/tomlconf.sml tests/runner/mdconf.sml tests/runner/jsonconf.sml tests/runner/asn1conf.sml tests/runner/iniconf.sml tests/runner/sgmlconf.sml tests/runner/idnaconf.sml tests/runner/external-main.sml
+EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/svgconf.sml tests/runner/pngconf.sml tests/runner/jpegconf.sml tests/runner/iccconf.sml tests/runner/tiffconf.sml tests/runner/otfconf.sml tests/runner/pdfconf.sml tests/runner/fontconf.sml tests/runner/drawconf.sml tests/runner/plotconf.sml tests/runner/calendarconf.sml tests/runner/financeconf.sml tests/runner/logicconf.sml tests/runner/realinfconf.sml tests/runner/plconf.sml tests/runner/sqliteconf.sml tests/runner/scmconf.sml tests/runner/clconf.sml tests/runner/yamlconf.sml tests/runner/tomlconf.sml tests/runner/mdconf.sml tests/runner/jsonconf.sml tests/runner/asn1conf.sml tests/runner/iniconf.sml tests/runner/sgmlconf.sml tests/runner/idnaconf.sml tests/runner/external-main.sml
 bin/rune-external.rbc: $(RUNE) $(EXTERNAL_SRCS) FORCE
 	$(RUNE) --library test/runner --library json --library test/unit --library collections --library binary --library unicode --library random --library digest --library encoding --library idna --library uri --library entities --library pretty --library xml --library regex --library xinclude --library xdm --library xpath --library xsd --library xquery --library xslt --library xproc --library compress --library color --library geom2d --library geom3d --library math --library css --library icc --library exif --library image --library png --library jpeg --library tiff --library opentype --library font --library draw --library svg --library pdf --library calendar --library plot --library finance --library rational --library bdd --library logic --library realinf --library sqlite --library yaml --library toml --library markdown --library asn1 --library ini --library sgml $(EXTERNAL_SRCS) -o $@
 bin/rune-external: bin/rune-external.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory

@@ -300,7 +300,7 @@ struct
         let
           val () = ReplSession.syncReaderAndExpander sess
           val forms = R.readAll (ReplSession.readerConfig sess, "<repl>", trimmed)
-          val res = Ex.expand (!(#expEnv sess), forms)
+          val res = Ex.expandCompileFile (!(#expEnv sess), forms)
         in
           ReplFront.out (CT.toString (#program res) ^ "\n");
           CmdOk

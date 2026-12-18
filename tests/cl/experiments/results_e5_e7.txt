@@ -1,0 +1,97 @@
+========================================================================
+EXPERIMENT E5: Three-Layer Footprint, Eval Gating & Startup Audit
+========================================================================
+Host: Linux 6.18.33.2-microsoft-standard-WSL2 x86_64, VM heap cap: 536870912 bytes
+Disk sizes:
+  bin/rlisp.rbc           = 8320093 B
+  bin/rlisp.support.layer = 21529622 B (registers=12840922 B / 229 units, stack=8688700 B / 229 units)
+  bin/rlisp.stdlib.layer  = 128523733 B (ifaces=2658041 B, registers=80420333 B [base.rbl=24551378 B, base_eval.rbl=27328081 B], stack=45444211 B [base.rbl=14012841 B, base_eval.rbl=15880974 B], 20 ANSI / 25 total units)
+  bin/rlisp.eval.layer    = 3842169 B (registers=2340715 B / 37 units, stack=1501454 B / 37 units)
+  bin/rlisp.layer         = 279559889 B
+
+GATE OK: e5_noeval (support.layer only) linked cleanly without eval.layer
+GATE OK: e5_eval (bare) properly detected missing eval.layer
+
+E5 | e5_noeval_bare (--no-stdlib --language=ansi)
+   registers: rbc=3137588 B | compile=2027.66ms (385314029 ins, 139832KiB) | startup T2=58.94ms (14672KiB) | T0=53.40ms | 839459 instructions, 1403056 bytes, 37063 objects
+   stack:     rbc=1929322 B | compile=1986.12ms (309824928 ins, 118312KiB) | startup=106.20ms (14300KiB) | 
+   runeopt:   size=19510784B wall=84.40ms rss=18344KiB
+E5 | e5_eval_bare (--no-stdlib --language=ansi)
+   registers: rbc=5353921 B | compile=3077.25ms (663074401 ins, 216892KiB) | startup T2=97.60ms (22948KiB) | T0=106.16ms | 3320084 instructions, 5466104 bytes, 160247 objects
+   stack:     rbc=3356738 B | compile=2084.92ms (546111860 ins, 182960KiB) | startup=248.70ms (23240KiB) | 
+   runeopt:   size=32988784B wall=144.03ms rss=27792KiB
+E5 | e5_noeval_ansi (--stdlib /home/ruud/.gemini/antigravity/worktrees/rune/scheme_language_roadmap/bin/rlisp.stdlib.layer --snapshot /home/ruud/.gemini/antigravity/worktrees/rune/scheme_language_roadmap/bin/rlisp.layer --language=ansi)
+   registers: rbc=25002211 B | compile=11885.30ms (7164598444 ins, 204172KiB) | startup T2=3315.61ms (87848KiB) | T0=13062.75ms | 1037165620 instructions, 2141285064 bytes, 63067924 objects
+   stack:     rbc=14122434 B | compile=11798.49ms (6858523502 ins, 180476KiB) | startup=14229.48ms (96100KiB) | 
+   runeopt:   size=193381864B wall=6547.07ms rss=127020KiB
+E5 | e5_eval_ansi (--stdlib /home/ruud/.gemini/antigravity/worktrees/rune/scheme_language_roadmap/bin/rlisp.stdlib.layer --snapshot /home/ruud/.gemini/antigravity/worktrees/rune/scheme_language_roadmap/bin/rlisp.layer --language=ansi)
+   registers: rbc=25003264 B | compile=12212.88ms (7164768943 ins, 204412KiB) | startup T2=2792.99ms (87784KiB) | T0=12868.98ms | 1037172093 instructions, 2141298408 bytes, 63068453 objects
+   stack:     rbc=14122990 B | compile=12677.20ms (6858683448 ins, 180572KiB) | startup=16351.99ms (96108KiB) | 
+   runeopt:   size=193390056B wall=3541.08ms rss=147752KiB
+E5 | e5_modern (--stdlib /home/ruud/.gemini/antigravity/worktrees/rune/scheme_language_roadmap/bin/rlisp.stdlib.layer --snapshot /home/ruud/.gemini/antigravity/worktrees/rune/scheme_language_roadmap/bin/rlisp.layer --extensions=modern)
+   registers: rbc=33395340 B | compile=32458.98ms (19468448032 ins, 430788KiB) | startup T2=7734.00ms (115172KiB) | T0=30837.60ms | 1854024519 instructions, 3768671904 bytes, 111539831 objects
+   stack:     rbc=18598088 B | compile=23471.18ms (18823895124 ins, 347752KiB) | startup=35778.64ms (126544KiB) | 
+   runeopt:   N/A
+
+
+========================================================================
+EXPERIMENT E7: Per-Unit .rbu Stdlib, Separate Compilation & < 300 MiB RSS
+========================================================================
+--- E7A-ANSI (--language=ansi) ---
+E7 | E7A-ANSI | --whole              | wall=45109.13ms | rss=864796KiB | ins=14999506594 | compiled=21 cached=0 | rbc=25179349B
+E7 | E7A-ANSI | cold (no stdlib/snap)| wall=47901.78ms | rss=935420KiB | ins=16242998679 | compiled=21 cached=0
+E7 | E7A-ANSI | stdlib+snap+cold     | wall=17530.46ms | rss=219088KiB | ins=7823550318 | compiled=1 cached=20
+E7 | E7A-ANSI | RSS bound (<300MiB)  | PASS (219088 KiB < 307200 KiB)
+E7 | E7A-ANSI | warm (all cached)    | wall=4744.09ms | rss=202724KiB | ins=1606455119 | compiled=0 cached=22
+E7 | E7A-ANSI | byte-identity        | PASS (--whole == cold == stdlib+snap == warm, 25179349 B)
+E7 | E7A-ANSI | incr body edit       | wall=16269.79ms | rss=217396KiB | ins=7823772794 | compiled=1 cached=20
+     rlisp: main: expanded
+     rlisp: link: compiled
+E7 | E7A-ANSI | incr byte-identity   | PASS (incr == --whole)
+E7 | E7A-ANSI | output before->after | e7_proj=1296 -> e7_proj=1426
+E7 | E7A-ANSI | --check-only         | whole=16351.77ms (7238935371 ins) | snap+cold=12515.71ms (5936503324 ins) | warm=15377.88ms (5936503324 ins)
+
+--- E7B-MODERN (--extensions=modern) ---
+E7 | E7B-MODERN | --whole              | wall=109736.60ms | rss=1180460KiB | ins=30645701494 | compiled=26 cached=0 | rbc=33422275B
+E7 | E7B-MODERN | cold (no stdlib/snap)| wall=84069.94ms | rss=1215432KiB | ins=32368742143 | compiled=26 cached=0
+E7 | E7B-MODERN | stdlib+snap+cold     | wall=40012.39ms | rss=455108KiB | ins=20215088239 | compiled=1 cached=25
+E7 | E7B-MODERN | RSS (all 5 ext tail) | INFO (455108 KiB; loads 5 ext_*.rbu/.cli beyond ANSI base.rbl)
+E7 | E7B-MODERN | warm (all cached)    | wall=5461.54ms | rss=297788KiB | ins=1826320983 | compiled=0 cached=27
+E7 | E7B-MODERN | byte-identity        | PASS (--whole == cold == stdlib+snap == warm, 33422275 B)
+E7 | E7B-MODERN | incr body edit       | wall=43967.61ms | rss=455112KiB | ins=20215349433 | compiled=1 cached=25
+     rlisp: main: expanded
+     rlisp: link: compiled
+E7 | E7B-MODERN | incr byte-identity   | PASS (incr == --whole)
+E7 | E7B-MODERN | output before->after | e7_modern=1304 -> e7_modern=2544
+E7 | E7B-MODERN | --check-only         | whole=35648.38ms (18737746920 ins) | snap+cold=30456.62ms (16994676563 ins) | warm=32245.74ms (16994676563 ins)
+
+
+========================================================================
+EXPERIMENT E6: Gabriel Common Lisp Benchmarks (20 ANSI CL Kernels)
+========================================================================
+Host: Linux 6.18.33.2-microsoft-standard-WSL2 x86_64, VM heap cap: 536870912 bytes, median of 3 (Tier2/runeopt/hosts) & 1 (Interp/T1/T0/Stack)
+sbcl: SBCL 2.2.9.debian
+clisp: GNU CLISP 2.49.93+ (2018-02-18) (built on lcy02-amd64-009.buildd [127.0.1.1])
+ecl: ECL 21.2.1
+
+GABRIEL | boyer | boyer=947 | Interp=98928.46ms | Tier2=2402.24ms | Tier1=3545.52ms | Tier0=10595.05ms | Stack=11687.00ms | runeopt=4589.28ms | sbcl=40.42ms | clisp=388.25ms | ecl=337.19ms | 1660405906 instructions, 3429121984 bytes, 101361832 objects
+GABRIEL | browse | browse=960 | Interp=11362.24ms | Tier2=2360.15ms | Tier1=3241.77ms | Tier0=9877.18ms | Stack=11099.05ms | runeopt=4556.44ms | sbcl=35.36ms | clisp=95.43ms | ecl=124.85ms | 1589756814 instructions, 3293633592 bytes, 97018926 objects
+GABRIEL | clos_dispatch | clos_dispatch=25375 | Interp=17522.64ms | Tier2=2327.24ms | Tier1=3004.22ms | Tier0=9676.22ms | Stack=11554.89ms | runeopt=4781.07ms | sbcl=55.96ms | clisp=97.42ms | ecl=103.49ms | 1593707240 instructions, 3296379664 bytes, 96999353 objects
+GABRIEL | ctak | ctak=35 | Interp=9630.19ms | Tier2=1719.77ms | Tier1=2110.99ms | Tier0=7286.84ms | Stack=7591.44ms | runeopt=3024.46ms | sbcl=18.18ms | clisp=229.97ms | ecl=253.98ms | 1110420381 instructions, 2269705728 bytes, 67788429 objects
+GABRIEL | dderiv | dderiv=86000 | Interp=10400.37ms | Tier2=1792.30ms | Tier1=2565.37ms | Tier0=7730.34ms | Stack=9238.53ms | runeopt=3293.43ms | sbcl=26.88ms | clisp=107.35ms | ecl=133.09ms | 1192056315 instructions, 2478794704 bytes, 72966320 objects
+GABRIEL | deriv | deriv=86000 | Interp=10737.80ms | Tier2=1689.64ms | Tier1=2399.98ms | Tier0=8608.18ms | Stack=8233.43ms | runeopt=3143.01ms | sbcl=21.28ms | clisp=102.74ms | ecl=130.72ms | 1190491503 instructions, 2476782296 bytes, 72883668 objects
+GABRIEL | destructive | destructive=980 | Interp=9027.77ms | Tier2=1644.35ms | Tier1=2027.41ms | Tier0=6892.13ms | Stack=7629.61ms | runeopt=2945.09ms | sbcl=51.18ms | clisp=152.16ms | ecl=113.27ms | 1091644633 instructions, 2236350968 bytes, 66406782 objects
+GABRIEL | div2 | div2=200000 | Interp=9636.67ms | Tier2=1587.04ms | Tier1=2033.93ms | Tier0=7080.05ms | Stack=7698.08ms | runeopt=3008.40ms | sbcl=22.48ms | clisp=180.06ms | ecl=137.27ms | 1088316237 instructions, 2219990760 bytes, 65873783 objects
+GABRIEL | fft | fft=4609 | Interp=14841.98ms | Tier2=3500.88ms | Tier1=4856.53ms | Tier0=17288.91ms | Stack=18033.88ms | runeopt=7103.63ms | sbcl=93.49ms | clisp=63.66ms | ecl=103.51ms | 2652917108 instructions, 5504423792 bytes, 162614148 objects
+GABRIEL | format_bench | format_bench=1430 | Interp=13135.82ms | Tier2=2642.30ms | Tier1=3593.57ms | Tier0=11721.80ms | Stack=12943.02ms | runeopt=4803.51ms | sbcl=20.30ms | clisp=47.72ms | ecl=96.52ms | 1907852397 instructions, 3880348008 bytes, 114839958 objects
+GABRIEL | fprint | fprint=1 | Interp=13143.35ms | Tier2=2630.19ms | Tier1=3647.51ms | Tier0=12053.34ms | Stack=13234.85ms | runeopt=5012.58ms | sbcl=18.82ms | clisp=57.65ms | ecl=105.04ms | 1930860367 instructions, 3935482568 bytes, 116334132 objects
+GABRIEL | fread | fread=1194 | Interp=30508.07ms | Tier2=7840.45ms | Tier1=12034.69ms | Tier0=41213.17ms | Stack=49584.03ms | runeopt=16554.18ms | sbcl=19.52ms | clisp=58.40ms | ecl=101.17ms | 6828450971 instructions, 13703141536 bytes, 411673861 objects
+GABRIEL | frpoly | frpoly=286 | Interp=8852.24ms | Tier2=1595.17ms | Tier1=2357.71ms | Tier0=6676.13ms | Stack=7439.42ms | runeopt=2966.80ms | sbcl=30.54ms | clisp=82.00ms | ecl=111.84ms | 1062095343 instructions, 2187258480 bytes, 64552273 objects
+GABRIEL | puzzle | puzzle=57 | Interp=10527.30ms | Tier2=2309.61ms | Tier1=3214.15ms | Tier0=10602.14ms | Stack=14249.55ms | runeopt=4531.59ms | sbcl=35.16ms | clisp=57.64ms | ecl=122.34ms | 1817942156 instructions, 3765560336 bytes, 110956477 objects
+GABRIEL | stak | stak=70 | Interp=11042.34ms | Tier2=1914.90ms | Tier1=2518.36ms | Tier0=8866.59ms | Stack=9947.49ms | runeopt=3959.43ms | sbcl=21.69ms | clisp=365.38ms | ecl=189.25ms | 1439765003 instructions, 2720075296 bytes, 81782970 objects
+GABRIEL | tak | tak=140 | Interp=10766.34ms | Tier2=1635.58ms | Tier1=2317.82ms | Tier0=7915.68ms | Stack=9584.22ms | runeopt=3149.65ms | sbcl=21.94ms | clisp=556.25ms | ecl=579.15ms | 1227119360 instructions, 2445217184 bytes, 73034679 objects
+GABRIEL | takl | takl=35 | Interp=12112.16ms | Tier2=1735.64ms | Tier1=2401.72ms | Tier0=8452.06ms | Stack=9524.40ms | runeopt=3571.69ms | sbcl=30.81ms | clisp=1315.24ms | ecl=737.77ms | 1408932409 instructions, 2727235728 bytes, 81962127 objects
+GABRIEL | takr | takr=70 | Interp=16707.55ms | Tier2=1823.38ms | Tier1=2490.29ms | Tier0=7293.13ms | Stack=8114.53ms | runeopt=3160.23ms | sbcl=142.21ms | clisp=438.29ms | ecl=343.99ms | 1133092143 instructions, 2295306744 bytes, 68111648 objects
+GABRIEL | traverse | traverse=80 | Interp=9914.72ms | Tier2=2203.73ms | Tier1=3027.37ms | Tier0=10021.02ms | Stack=10932.51ms | runeopt=4206.18ms | sbcl=77.57ms | clisp=57.72ms | ecl=99.59ms | 1594683468 instructions, 3290702664 bytes, 96883617 objects
+GABRIEL | triang | triang=270 | Interp=10330.63ms | Tier2=2381.31ms | Tier1=3524.56ms | Tier0=11375.15ms | Stack=12972.04ms | runeopt=5130.41ms | sbcl=50.44ms | clisp=75.38ms | ecl=144.94ms | 1845265397 instructions, 3822493032 bytes, 112616008 objects
+

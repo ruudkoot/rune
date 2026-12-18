@@ -71,6 +71,8 @@ struct
       FunLex of int
     | FunMacro of I.value
 
+  datatype cross_path_step = StepCar | StepCdr | StepVec of int
+
   datatype ctx = Ctx of {
     pkgReg : P.registry,
     readerCfg : R.config option,
@@ -98,6 +100,7 @@ struct
     customDecls : StringSet.set ref,
     globalOptimize : optimize_settings ref,
     preserveUninternedQuote : bool ref,
+    sharedLabelVars : int IntMap.map ref,
     warnings : string list ref
   }
 
@@ -133,6 +136,103 @@ struct
 
   fun unCtx (Ctx r) = r
   fun unEnv (Env r) = r
+
+  val externalMacroHook : (ClSym.sym -> I.value option) ref = ref (fn _ => NONE)
+  val externalInlineHook : (C.fun_name -> inline_status option) ref = ref (fn _ => NONE)
+  val externalOpaqueStrHook : (ClSym.sym -> string option) ref = ref (fn _ => NONE)
+  val externalOpaqueValHook : (ClSym.sym -> I.value option) ref = ref (fn _ => NONE)
+  val externalEvalHooks : {
+    evalExp : C.cl_exp -> I.outcome,
+    apply : I.value * I.value list -> I.outcome,
+    getMacroexpandHook : unit -> I.value option,
+    getFun : C.fun_name -> I.value option,
+    opaqueToSpanned : exn * S.span -> R.spanned option,
+    resolveUninternedSym : int -> ClSym.sym option
+  } option ref = ref NONE
+
+  fun lookupUninternedSymById (e : env, sid : int) : (int * ClSym.sym) option =
+    let val r = unCtx (#ctx (unEnv e)) in
+      case IntMap.find (!(#uninternedBySymId r), sid) of
+        SOME vid =>
+          (case IntMap.find (!(#symByValId r), vid) of
+             SOME s => SOME (vid, s)
+           | NONE => NONE)
+      | NONE => NONE
+    end
+
+  fun extractMacroEnv (v : I.value) : env option =
+    case v of
+      I.VOpaque (EMacroEnv e) => SOME e
+    | _ => NONE
+
+  fun wrapMacroEnv (e : env) : I.value =
+    I.VOpaque (EMacroEnv e)
+
+  fun setExternalMacroHook (f : ClSym.sym -> I.value option) : unit =
+    externalMacroHook := f
+
+  fun setExternalInlineHook (f : C.fun_name -> inline_status option) : unit =
+    externalInlineHook := f
+
+  fun setExternalOpaqueStrHook (f : ClSym.sym -> string option) : unit =
+    externalOpaqueStrHook := f
+
+  fun setExternalOpaqueValHook (f : ClSym.sym -> I.value option) : unit =
+    externalOpaqueValHook := f
+
+  fun datumStrOpt (form : R.spanned) : string option =
+    case R.nodeOf form of
+      R.SStr s => SOME s
+    | R.SAtom (R.ASym sym) => (!externalOpaqueStrHook) sym
+    | _ => NONE
+
+  fun setGlobalInlineKey (e : env, fnKey : string, status : inline_status) : unit =
+    let val c = unCtx (#ctx (unEnv e)) in
+      #globalInlines c := StringMap.insert (!(#globalInlines c), fnKey, status)
+    end
+
+  fun setExternalEvalHooks h =
+    externalEvalHooks := h
+
+  fun vmEvalExp (c : ctx, exp : C.cl_exp) : I.outcome =
+    case !externalEvalHooks of
+      SOME {evalExp, ...} => evalExp exp
+    | NONE => I.evalExp (#vm (unCtx c), exp)
+
+  fun vmApply (c : ctx, fnVal : I.value, args : I.value list) : I.outcome =
+    case !externalEvalHooks of
+      SOME {apply, ...} => apply (fnVal, args)
+    | NONE => I.apply (#vm (unCtx c), fnVal, args)
+
+  fun vmGetFun (c : ctx, fnm : C.fun_name) : I.value option =
+    case !externalEvalHooks of
+      SOME {getFun, ...} =>
+        (case getFun fnm of
+           SOME v => SOME v
+         | NONE => I.getFun (#vm (unCtx c), fnm))
+    | NONE => I.getFun (#vm (unCtx c), fnm)
+
+  fun isCoreBuiltinClMacro (sym : ClSym.sym) : bool =
+    ClSym.homePkgId sym = SOME ClSym.clPkgId andalso
+    (case ClSym.name sym of
+       "LAMBDA" => true
+     | "DEFUN" => true
+     | "DEFMACRO" => true
+     | "DEFINE-SYMBOL-MACRO" => true
+     | "DEFINE-COMPILER-MACRO" => true
+     | "DECLAIM" => true
+     | "DEFVAR" => true
+     | "DEFPARAMETER" => true
+     | "DEFCONSTANT" => true
+     | "IN-PACKAGE" => true
+     | "DEFPACKAGE" => true
+     | "PSETQ" => true
+     | _ => false)
+
+  fun globalMacroFn (c : ctx, sym : ClSym.sym) : I.value option =
+    case IntMap.find (!(#globalMacros (unCtx c)), ClSym.id sym) of
+      SOME v => SOME v
+    | NONE => (!externalMacroHook) sym
 
   fun freshFrom (r : int ref) : int =
     let val v = !r in
@@ -254,7 +354,7 @@ struct
             [h, arg] =>
               (case (datumSymOpt h, datumSymOpt arg) of
                  (SOME hs, SOME target) =>
-                   if isClSym (hs, "SETF") andalso not (ClSym.isNil target) andalso not (ClSym.isT target) then
+                   if isClSym (hs, "SETF") then
                      (C.FunSetf (symToRef (reg, target)), target, sp)
                    else
                      fail (sp, "Invalid function name; expected symbol or (SETF symbol)")
@@ -268,8 +368,6 @@ struct
   fun checkBindableVar (sp : S.span, s : ClSym.sym) : unit =
     if ClSym.isNil s orelse ClSym.isT s orelse ClSym.isKeyword s orelse ClSym.isConstant s then
       fail (sp, "Cannot bind or assign constant symbol " ^ ClSym.name s)
-    else if LL.isLambdaListKeyword s then
-      fail (sp, "Cannot bind lambda-list keyword " ^ ClSym.name s)
     else ()
 
   fun checkNotSpecialOp (sp : S.span, s : ClSym.sym, what : string) : unit =
@@ -299,7 +397,22 @@ struct
         in
           lp 0
         end
+    | R.SArray {elems, ...} => Vector.exists hasLabels elems
+    | R.SStruct {slots, ...} => List.exists (fn (_, f) => hasLabels f) slots
     | _ => false
+
+  fun usesSharedLabel (sharedVars : int IntMap.map, R.Spanned (n, _)) : bool =
+    not (IntMap.isEmpty sharedVars) andalso
+    (case n of
+       R.SLabelDef (id, b) =>
+         Option.isSome (IntMap.find (sharedVars, id)) orelse usesSharedLabel (sharedVars, b)
+     | R.SLabelRef id =>
+         Option.isSome (IntMap.find (sharedVars, id))
+     | R.SCons (a, d) => usesSharedLabel (sharedVars, a) orelse usesSharedLabel (sharedVars, d)
+     | R.SVec v => Vector.exists (fn el => usesSharedLabel (sharedVars, el)) v
+     | R.SArray {elems, ...} => Vector.exists (fn el => usesSharedLabel (sharedVars, el)) elems
+     | R.SStruct {slots, ...} => List.exists (fn (_, f) => usesSharedLabel (sharedVars, f)) slots
+     | _ => false)
 
   fun spannedToConst (reg : P.registry, sp : S.span, form : R.spanned) : C.const_datum =
     let
@@ -422,7 +535,15 @@ struct
             (case IntMap.find (!(#symByValId r), id) of
                SOME s => s
              | NONE =>
-                 let val s = ClSym.makeSymbol name in
+                 let
+                   val s =
+                     case !externalEvalHooks of
+                       SOME {resolveUninternedSym, ...} =>
+                         (case resolveUninternedSym id of
+                            SOME existing => existing
+                          | NONE => ClSym.makeSymbol name)
+                     | NONE => ClSym.makeSymbol name
+                 in
                    #symByValId r := IntMap.insert (!(#symByValId r), id, s);
                    #uninternedBySymId r := IntMap.insert (!(#uninternedBySymId r), ClSym.id s, id);
                    s
@@ -444,7 +565,10 @@ struct
         case n of
           R.SAtom R.ANil => I.VNil
         | R.SAtom R.AT => I.VT
-        | R.SAtom (R.ASym s) => symToValue (c, s)
+        | R.SAtom (R.ASym s) =>
+            (case (!externalOpaqueValHook) s of
+               SOME v => v
+             | NONE => symToValue (c, s))
         | R.SAtom (R.AChar cp) => I.VChar cp
         | R.SAtom (R.ANum (R.NumInt z)) => I.VFix z
         | R.SAtom (R.ANum (R.NumRat (p, q))) => I.VRat (Rational.make (p, q))
@@ -534,9 +658,9 @@ struct
                       }
                     end
             in
-              case I.getFun (#vm (unCtx c), sReaderRef) of
+              case vmGetFun (c, sReaderRef) of
                 SOME fnVal =>
-                  (case I.apply (#vm (unCtx c), fnVal, [symToValue (c, typeName), buildPlist slots]) of
+                  (case vmApply (c, fnVal, [symToValue (c, typeName), buildPlist slots]) of
                      I.Done (v :: _) => v
                    | I.Done [] => I.VNil
                    | _ => fail (sp, "Failed to construct #S(...) value for compile-time macro"))
@@ -638,6 +762,13 @@ struct
                      node
                  end)
         | I.VPath s => mkSp (sp, R.SPath s)
+        | I.VOpaque ex =>
+            (case !externalEvalHooks of
+               SOME {opaqueToSpanned, ...} =>
+                 (case opaqueToSpanned (ex, sp) of
+                    SOME res => res
+                  | NONE => fail (sp, "Macro returned non-datum value: " ^ I.valueToString v))
+             | NONE => fail (sp, "Macro returned non-datum value: " ^ I.valueToString v))
         | _ => fail (sp, "Macro returned non-datum value: " ^ I.valueToString v)
     in
       build root
@@ -650,7 +781,8 @@ struct
       R.SCons (head, tail) =>
         (case R.nodeOf head of
            R.SAtom (R.ASym s) =>
-             if ClSym.equal (s, sym) then
+             if ClSym.equal (s, sym) orelse
+                (not (Option.isSome (ClSym.homePkgId s)) andalso ClSym.name s = ClSym.name sym) then
                case unpackProperList (R.spanOf form, ClSym.name sym, tail) of
                  [arg] => SOME arg
                | _ => fail (R.spanOf form, "Malformed " ^ ClSym.name sym ^ " form")
@@ -677,7 +809,10 @@ struct
     | R.SAtom R.AT => true
     | R.SAtom (R.AChar _) => true
     | R.SAtom (R.ANum _) => true
-    | R.SAtom (R.ASym s) => ClSym.isNil s orelse ClSym.isT s orelse ClSym.isKeyword s
+    | R.SAtom (R.ASym s) =>
+        ClSym.isNil s orelse ClSym.isT s orelse ClSym.isKeyword s
+        orelse String.isPrefix "$BRIDGE-OPAQUE-" (ClSym.name s)
+        orelse String.isPrefix "$CF-OBJ-" (ClSym.name s)
     | R.SStr _ => true
     | R.SBitVec _ => true
     | _ => false
@@ -908,10 +1043,6 @@ struct
         [] => fail (sp, "Empty declaration specifier")
       | head :: rest =>
           let
-            val hSym =
-              case datumSymOpt head of
-                SOME s => s
-              | NONE => fail (R.spanOf head, "Declaration identifier must be a symbol")
             fun symList () =
               List.map (fn x =>
                 case datumSymOpt x of
@@ -920,7 +1051,22 @@ struct
             fun funList () =
               List.map (fn x =>
                 let val (fnNm, _, fsp) = parseFunName (reg, x) in (fnNm, fsp) end) rest
+            fun compoundTypeDeclOpt () =
+              case R.nodeOf head of
+                R.SCons (tHead, _) =>
+                  (case datumSymOpt tHead of
+                     SOME _ => SOME [DeclType (head, symList ())]
+                   | NONE => NONE)
+              | _ => NONE
           in
+            case datumSymOpt head of
+              NONE =>
+                (case compoundTypeDeclOpt () of
+                   SOME ds => ds
+                 | NONE => fail (R.spanOf head, "Declaration identifier must be a symbol"))
+            | SOME hSym =>
+                let
+                in
             if isClSym (hSym, "SPECIAL") then
               [DeclSpecial (symList ())]
             else if isClSym (hSym, "INLINE") then
@@ -996,7 +1142,13 @@ struct
             else if StringSet.member (!(#customDecls (unCtx (#ctx (unEnv e)))), ClSym.name hSym) then
               []
             else
-              fail (sp, "Unknown declaration specifier " ^ ClSym.name hSym)
+              let
+                val w = #warnings (unCtx (#ctx (unEnv e)))
+              in
+                w := ("Unknown declaration specifier " ^ ClSym.name hSym) :: !w;
+                []
+              end
+                end
           end
     end
 
@@ -1037,9 +1189,9 @@ struct
                 loop (fs, docOpt, List.rev parsed @ accDecls)
               end
             else if allowDoc andalso not (Option.isSome docOpt) andalso not (null fs) then
-              case R.nodeOf f of
-                R.SStr s => loop (fs, SOME s, accDecls)
-              | _ => {decls = List.rev accDecls, doc = docOpt, body = f :: fs}
+              case datumStrOpt f of
+                SOME s => loop (fs, SOME s, accDecls)
+              | NONE => {decls = List.rev accDecls, doc = docOpt, body = f :: fs}
             else
               {decls = List.rev accDecls, doc = docOpt, body = f :: fs}
       val {decls, doc, body} = loop (forms, NONE, [])
@@ -1228,11 +1380,38 @@ struct
     end
   fun interpVm (e : env) = #vm (unCtx (#ctx (unEnv e)))
 
+  fun syncReaderConfig (e : env, srcCfg : R.config) : unit =
+    let val c = unCtx (#ctx (unEnv e)) in
+      #curPkg c := !(#package srcCfg);
+      case #readerCfg c of
+        NONE => ()
+      | SOME dstCfg =>
+          (#readtable dstCfg := !(#readtable srcCfg);
+           #package dstCfg := !(#package srcCfg);
+           #readBase dstCfg := !(#readBase srcCfg);
+           #readSuppress dstCfg := !(#readSuppress srcCfg);
+           #defaultFloatFormat dstCfg := !(#defaultFloatFormat srcCfg);
+           #readEval dstCfg := !(#readEval srcCfg))
+    end
+
+  fun undefGlobalMacro (e : env, sym : ClSym.sym) : unit =
+    let val c = unCtx (#ctx (unEnv e)) in
+      #globalMacros c := IntMap.remove (!(#globalMacros c), ClSym.id sym)
+    end
+
   fun getMacroexpandHook (e : env) : I.value =
-    let val vm = interpVm e in
-      case I.getSpecial (vm, clSymRef "*MACROEXPAND-HOOK*") of
+    let
+      val extOpt =
+        case !externalEvalHooks of
+          SOME {getMacroexpandHook = f, ...} => f ()
+        | NONE => NONE
+    in
+      case extOpt of
         SOME f => f
-      | NONE => I.VFun (I.FPrim "funcall")
+      | NONE =>
+          (case I.getSpecial (interpVm e, clSymRef "*MACROEXPAND-HOOK*") of
+             SOME f => f
+           | NONE => I.VFun (I.FPrim "funcall"))
     end
 
   fun setMacroexpandHook (e : env, fnVal : I.value) : unit =
@@ -1252,7 +1431,10 @@ struct
       | NONE =>
           case StringMap.find (!(#globalInlines (unCtx (#ctx (unEnv e)))), k) of
             SOME st => st
-          | NONE => InlineDefault
+          | NONE =>
+              case (!externalInlineHook) fnName of
+                SOME st => st
+              | NONE => InlineDefault
     end
 
   fun varTypeDecl (e : env, sym : ClSym.sym) : R.spanned option =
@@ -1316,7 +1498,7 @@ struct
       case StringMap.find (#funs (unEnv e), k) of
         SOME (FunMacro fnVal) => SOME fnVal
       | SOME (FunLex _) => NONE
-      | NONE => IntMap.find (!(#globalMacros (unCtx (#ctx (unEnv e)))), ClSym.id sym)
+      | NONE => globalMacroFn (#ctx (unEnv e), sym)
     end
 
   fun compilerMacroFunction (e : env, fnName : C.fun_name) : I.value option =
@@ -1329,12 +1511,11 @@ struct
   fun invokeHook (e : env, sp : S.span, macroFn : I.value, formVal : I.value) : I.value =
     let
       val c = #ctx (unEnv e)
-      val vm = #vm (unCtx c)
       val hookFn = getMacroexpandHook e
       val envVal = I.VOpaque (EMacroEnv e)
       val () = #activeEnvRef (unCtx c) := SOME e
     in
-      case I.apply (vm, hookFn, [macroFn, formVal, envVal]) of
+      case vmApply (c, hookFn, [macroFn, formVal, envVal]) of
         I.Done (res :: _) => res
       | I.Done [] => I.VNil
       | I.Uncaught cond =>
@@ -1437,10 +1618,15 @@ struct
                                      [nmForm] =>
                                        (case (datumSymOpt nmForm, R.nodeOf nmForm) of
                                           (SOME nm, _) => tryInvoke (C.FunSym (symToRef (reg, nm)))
-                                        | (NONE, R.SCons _) =>
-                                            let val (fnNm, _, _) = parseFunName (reg, nmForm) in
-                                              tryInvoke fnNm
-                                            end
+                                        | (NONE, R.SCons (lh, _)) =>
+                                            (case datumSymOpt lh of
+                                               SOME ls =>
+                                                 if isClSym (ls, "SETF") then
+                                                   let val (fnNm, _, _) = parseFunName (reg, nmForm) in
+                                                     tryInvoke fnNm
+                                                   end
+                                                 else (form, false)
+                                             | NONE => (form, false))
                                         | _ => (form, false))
                                    | _ => (form, false))
                                 else (form, false)
@@ -1464,7 +1650,10 @@ struct
     | R.SAtom (R.ASym s) =>
         (case IntMap.find (#vars (unEnv e), ClSym.id s) of
            SOME (VarSymMacro _) => false
-         | _ => ClSym.isNil s orelse ClSym.isT s orelse ClSym.isKeyword s orelse ClSym.isConstant s)
+         | _ =>
+             ClSym.isNil s orelse ClSym.isT s orelse ClSym.isKeyword s orelse ClSym.isConstant s
+             orelse String.isPrefix "$BRIDGE-OPAQUE-" (ClSym.name s)
+             orelse String.isPrefix "$CF-OBJ-" (ClSym.name s))
     | R.SStr _ => true
     | R.SVec _ => true
     | R.SBitVec _ => true
@@ -1495,6 +1684,7 @@ struct
       ("BIT-VECTOR-P", "bit-vector-p"), ("ARRAYP", "arrayp"),
       ("FUNCTIONP", "functionp"), ("HASH-TABLE-P", "hash-table-p"),
       ("PACKAGEP", "packagep"), ("STREAMP", "streamp"), ("PATHNAMEP", "pathnamep"),
+      ("READTABLEP", "readtablep"),
       ("COMPILED-FUNCTION-P", "compiled-function-p"),
       ("EQ", "eq"), ("EQL", "eql"), ("EQUAL", "equal"), ("EQUALP", "equalp"),
       ("NOT", "not"), ("IDENTITY", "identity"),
@@ -1519,6 +1709,10 @@ struct
       ("FLOAT", "float"), ("RATIONAL", "rational"), ("RATIONALIZE", "rationalize"),
       ("SQRT", "sqrt"), ("EXPT", "expt"), ("EXP", "exp"), ("LOG", "log"),
       ("SIN", "sin"), ("COS", "cos"), ("TAN", "tan"),
+      ("ASIN", "asin"), ("ACOS", "acos"), ("ATAN", "atan"),
+      ("SINH", "sinh"), ("COSH", "cosh"), ("TANH", "tanh"),
+      ("ASINH", "asinh"), ("ACOSH", "acosh"), ("ATANH", "atanh"),
+      ("RANDOM", "random"), ("MAKE-RANDOM-STATE", "make-random-state"), ("RANDOM-STATE-P", "random-state-p"),
       ("CHAR-CODE", "char-code"), ("CODE-CHAR", "code-char"),
       ("CHAR=", "char="), ("CHAR<", "char<"), ("CHAR>", "char>"),
       ("CHAR<=", "char<="), ("CHAR>=", "char>="),
@@ -1534,12 +1728,36 @@ struct
       ("MAKE-ARRAY", "make-array"),
       ("ARRAY-DIMENSION", "array-dimension"), ("ARRAY-DIMENSIONS", "array-dimensions"),
       ("ARRAY-RANK", "array-rank"), ("ARRAY-TOTAL-SIZE", "array-total-size"),
+      ("ARRAY-ELEMENT-TYPE", "array-element-type"),
+      ("UPGRADED-ARRAY-ELEMENT-TYPE", "upgraded-array-element-type"),
+      ("ADJUSTABLE-ARRAY-P", "adjustable-array-p"),
+      ("ARRAY-HAS-FILL-POINTER-P", "array-has-fill-pointer-p"),
+      ("ARRAY-DISPLACEMENT", "array-displacement"),
+      ("ARRAY-IN-BOUNDS-P", "array-in-bounds-p"),
+      ("ARRAY-ROW-MAJOR-INDEX", "array-row-major-index"),
+      ("ROW-MAJOR-AREF", "row-major-aref"),
+      ("SIMPLE-VECTOR-P", "simple-vector-p"),
+      ("SIMPLE-BIT-VECTOR-P", "simple-bit-vector-p"),
+      ("SIMPLE-STRING-P", "simple-string-p"),
+      ("%BIT-OP", "%bit-op"), ("%BIT-NOT", "%bit-not"),
+      ("%ADJUST-ARRAY", "%adjust-array"),
+      ("%SET-AREF", "set-aref"), ("%SET-SVREF", "set-svref"),
+      ("%SET-CHAR", "set-char"), ("%SET-BIT", "set-bit"),
+      ("%SET-FILL-POINTER", "set-fill-pointer"),
+      ("%SET-ROW-MAJOR-AREF", "set-row-major-aref"),
+      ("%SET-GETHASH", "set-gethash"),
+      ("$STRUCT-INSTANCE-P", "$struct-instance-p"),
+      ("$CL-INTERP-TAGGED-ARRAY-P", "$cl-interp-tagged-array-p"),
+      ("$RAW-SVREF", "$raw-svref"),
       ("FILL-POINTER", "fill-pointer"), ("VECTOR-PUSH", "vector-push"),
       ("VECTOR-PUSH-EXTEND", "vector-push-extend"), ("VECTOR-POP", "vector-pop"),
       ("BIT", "bit"), ("SBIT", "sbit"),
       ("MAKE-HASH-TABLE", "make-hash-table"), ("GETHASH", "gethash"),
       ("REMHASH", "remhash"), ("CLRHASH", "clrhash"),
-      ("HASH-TABLE-COUNT", "hash-table-count"), ("SXHASH", "sxhash"),
+      ("HASH-TABLE-COUNT", "hash-table-count"), ("HASH-TABLE-TEST", "hash-table-test"),
+      ("HASH-TABLE-SIZE", "hash-table-size"), ("HASH-TABLE-REHASH-SIZE", "hash-table-rehash-size"),
+      ("HASH-TABLE-REHASH-THRESHOLD", "hash-table-rehash-threshold"),
+      ("%HT-ENTRIES", "%ht-entries"), ("SXHASH", "sxhash"),
       ("LOGICAL-PATHNAME-P", "logical-pathname-p"),
       ("PATHNAME", "pathname"),
       ("MAKE-PATHNAME", "make-pathname"),
@@ -1642,16 +1860,25 @@ struct
       ("$HANDLER-BIND", "$handler-bind"),
       ("$SET-COND-HOOKS", "$set-cond-hooks"),
       ("BOUNDP", "boundp"), ("SYMBOL-VALUE", "symbol-value"), ("CONSTANTP", "constantp"),
+      ("SPECIAL-OPERATOR-P", "special-operator-p"), ("GENTEMP", "gentemp"),
       ("FIND-PACKAGE", "find-package"), ("LIST-ALL-PACKAGES", "list-all-packages"),
       ("PACKAGE-NAME", "package-name"), ("PACKAGE-NICKNAMES", "package-nicknames"),
       ("PACKAGE-USE-LIST", "package-use-list"), ("PACKAGE-USED-BY-LIST", "package-used-by-list"),
-      ("MAKE-PACKAGE", "make-package"), ("DELETE-PACKAGE", "delete-package"),
-      ("FIND-SYMBOL", "find-symbol"), ("UNINTERN", "unintern"),
+      ("PACKAGE-SHADOWING-SYMBOLS", "package-shadowing-symbols"),
+      ("MAKE-PACKAGE", "make-package"), ("RENAME-PACKAGE", "rename-package"),
+      ("DELETE-PACKAGE", "delete-package"),
+      ("FIND-SYMBOL", "find-symbol"), ("FIND-ALL-SYMBOLS", "find-all-symbols"),
+      ("UNINTERN", "unintern"),
       ("EXPORT", "export"), ("UNEXPORT", "unexport"), ("IMPORT", "import"),
       ("SHADOW", "shadow"), ("SHADOWING-IMPORT", "shadowing-import"),
       ("USE-PACKAGE", "use-package"), ("UNUSE-PACKAGE", "unuse-package"),
       ("$DEFPACKAGE", "$defpackage"), ("$IN-PACKAGE", "$in-package"),
-      ("$FBOUNDP", "$fboundp"), ("$FDEFINITION", "$fdefinition"), ("$SET-FDEFINITION", "$set-fdefinition"),
+      ("$FBOUNDP", "$fboundp"), ("$FDEFINITION", "$fdefinition"), ("$SET-FDEFINITION", "$set-fdefinition"), ("$FMAKUNBOUND", "$fmakunbound"),
+      ("$PROCLAIM-SPECIAL", "$proclaim-special"), ("$PROCLAIM-CONSTANT", "$proclaim-constant"),
+      ("$PROCLAIM-INLINE", "$proclaim-inline"), ("$PROCLAIM-NOTINLINE", "$proclaim-notinline"),
+      ("$BOUNDP", "$boundp"), ("$MAKUNBOUND", "$makunbound"),
+      ("$SYMBOL-VALUE", "$symbol-value"), ("$SET-SYMBOL-VALUE", "$set-symbol-value"),
+      ("$SET-SYMBOL-PLIST", "set-symbol-plist"),
       ("%CLOS-MAKE-WRAPPER", "%clos-make-wrapper"),
       ("%CLOS-WRAPPER-ID", "%clos-wrapper-id"),
       ("%CLOS-WRAPPER-OBSOLETE-P", "%clos-wrapper-obsolete-p"),
@@ -1721,7 +1948,8 @@ struct
       ("%OS-GETCWD", "%os-getcwd"), ("%OS-CHDIR", "%os-chdir"),
       ("%OS-STAT", "%os-stat"), ("%OS-MKDIR", "%os-mkdir"),
       ("%OS-RMDIR", "%os-rmdir"), ("%OS-WAITPID", "%os-waitpid"),
-      ("%OS-KILL", "%os-kill"), ("%OS-RUN-PROGRAM", "%os-run-program")
+      ("%OS-KILL", "%os-kill"), ("%OS-RUN-PROGRAM", "%os-run-program"),
+      ("%FLOAT-SHORTEST-DIGITS", "%float-shortest-digits")
     ]
 
   (* ---- Core expression expansion ---- *)
@@ -1872,6 +2100,57 @@ struct
     | [x] => x
     | xs => C.Progn xs
 
+  fun isUserUninternedSym (s : ClSym.sym) : bool =
+    not (Option.isSome (ClSym.homePkgId s))
+    andalso not (String.isPrefix "$BRIDGE-OPAQUE-" (ClSym.name s))
+    andalso not (String.isPrefix "$CF-OBJ-" (ClSym.name s))
+
+  fun emitSymExpr (c : ctx, reg : P.registry, s : ClSym.sym, csp : C.span) : C.cl_exp =
+    if Option.isSome (!externalEvalHooks) andalso isUserUninternedSym s then (
+      ignore (symToValue (c, s));
+      C.PrimOp ("$expand-uninterned-sym", [C.Lit (C.CFix (IntInf.fromInt (ClSym.id s)))], csp)
+    ) else
+      C.Lit (C.CSym (symToRef (reg, s)))
+
+  fun emitFunNameExpr (c : ctx, reg : P.registry, fnName : C.fun_name, blkSym : ClSym.sym, csp : C.span) : C.cl_exp =
+    case fnName of
+      C.FunSym _ => emitSymExpr (c, reg, blkSym, csp)
+    | C.FunSetf sr =>
+        if Option.isSome (!externalEvalHooks) andalso isUserUninternedSym blkSym then
+          C.PrimOp ("list", [C.Lit (C.CSym (clSymRef "SETF")), emitSymExpr (c, reg, blkSym, csp)], csp)
+        else
+          C.Lit (C.CCons (C.CSym (clSymRef "SETF"), C.CCons (C.CSym sr, C.CNil)))
+
+  fun emitFunRefExpr (c : ctx, reg : P.registry, fnName : C.fun_name, sym : ClSym.sym, csp : C.span) : C.cl_exp =
+    if Option.isSome (!externalEvalHooks) andalso isUserUninternedSym sym then
+      C.PrimOp ("$fdefinition", [emitFunNameExpr (c, reg, fnName, sym, csp)], csp)
+    else
+      C.FunRef fnName
+
+  fun emitSpecRefExpr (c : ctx, reg : P.registry, s : ClSym.sym, csp : C.span) : C.cl_exp =
+    if Option.isSome (!externalEvalHooks) andalso isUserUninternedSym s then
+      C.PrimOp ("$symbol-value", [emitSymExpr (c, reg, s, csp)], csp)
+    else
+      C.SpecRef (symToRef (reg, s))
+
+  fun emitSpecSetExpr (c : ctx, reg : P.registry, s : ClSym.sym, rhs : C.cl_exp, csp : C.span) : C.cl_exp =
+    if Option.isSome (!externalEvalHooks) andalso isUserUninternedSym s then
+      C.PrimOp ("$set-symbol-value", [emitSymExpr (c, reg, s, csp), rhs], csp)
+    else
+      C.SpecSet (symToRef (reg, s), rhs)
+
+  fun wrapSpecBindings (c : ctx, reg : P.registry, binds : (ClSym.sym * C.cl_exp) list, body : C.cl_exp, csp : C.span) : C.cl_exp =
+    if null binds then body
+    else if Option.isSome (!externalEvalHooks) andalso List.exists (fn (s, _) => isUserUninternedSym s) binds then
+      C.Progv (
+        C.PrimOp ("list", List.map (fn (s, _) => emitSymExpr (c, reg, s, csp)) binds, csp),
+        C.PrimOp ("list", List.map #2 binds, csp),
+        body)
+    else
+      C.SpecBind (List.map (fn (s, rhs) => (symToRef (reg, s), rhs)) binds, body)
+
+  val markEscapesLamHook : (C.cl_lam -> C.cl_lam) ref = ref (fn l => l)
+
   fun compileLambda (e : env,
                      llKind : LL.kind,
                      nameOpt : C.fun_name option,
@@ -1890,8 +2169,6 @@ struct
 
       fun isSymSpecial (s : ClSym.sym) : bool =
         IntSet.member (specialBoundSet, ClSym.id s) orelse ClSym.isSpecial s
-
-      val envAfterFreeDecls = applyFreeDecls (e, boundIds, decls)
 
       fun symOfPat (LL.PatVar (s, _)) = s
         | symOfPat (LL.PatTree _) = fail (sp, "Unexpected nested pattern in non-destructuring lambda")
@@ -1925,7 +2202,7 @@ struct
           val reqStamps = List.map (fn {pat, ...} => (symOfPat pat, freshStamp c)) (#req pRec)
           val env1 = List.foldl (fn ((s, st), acc) =>
             if isSymSpecial s then bindSpecVar (acc, s) else bindLexVar (acc, s, st))
-            envAfterFreeDecls reqStamps
+            e reqStamps
 
           val (env2, optSpecs) =
             List.foldl (fn (opP as {pat, suppliedP, ...}, (accEnv, accList)) =>
@@ -1986,10 +2263,10 @@ struct
                 (accEnv', accList @ [{var = vSt, init = initExp}])
               end) (env4, []) (#aux pRec)
 
-          val specBinds : (C.sym_ref * C.cl_exp) list =
+          val specBinds : (ClSym.sym * C.cl_exp) list =
             let
               fun addIfSpec (s, st, acc) =
-                if isSymSpecial s then (symToRef (reg, s), C.LexRef st) :: acc else acc
+                if isSymSpecial s then (s, C.LexRef st) :: acc else acc
               val a0 = List.foldl (fn ((s, st), acc) => addIfSpec (s, st, acc)) [] reqStamps
               val a1 = ListPair.foldl (fn ({pat, suppliedP, ...}, {var, suppliedP = spStOpt, ...}, acc) =>
                 let val acc' = addIfSpec (symOfPat pat, var, acc) in
@@ -2010,12 +2287,10 @@ struct
               List.rev a4
             end
 
-          val (bodyEnv, wrapBlk) = envWithBlock env5
+          val (bodyEnv, wrapBlk) = envWithBlock (applyFreeDecls (env5, boundIds, decls))
           val bodyExp0 = wrapProgn (List.map (fn f => expandExp (bodyEnv, f)) body)
           val bodyExp1 = wrapBlk bodyExp0
-          val bodyExp =
-            if null specBinds then bodyExp1
-            else C.SpecBind (specBinds, bodyExp1)
+          val bodyExp = wrapSpecBindings (c, reg, specBinds, bodyExp1, S.toCoreSpan sp)
         in
           {
             id = freshLamId c,
@@ -2024,7 +2299,13 @@ struct
               req = List.map #2 reqStamps,
               opt = optSpecs,
               rest = restStOpt,
-              key = keySpecs,
+              key =
+                if #hasKey pRec andalso List.null keySpecs andalso not (#allowOtherKeys pRec) then
+                  [{key = {pkg = SOME "KEYWORD", name = "ALLOW-OTHER-KEYS"},
+                    var = freshStamp c,
+                    init = C.Lit C.CNil,
+                    suppliedP = NONE}]
+                else keySpecs,
               allowOtherKeys = #allowOtherKeys pRec,
               aux = auxSpecs
             },
@@ -2039,9 +2320,9 @@ struct
           val reqStamps = List.map (fn {pat, ...} => (symOfPat pat, freshStamp c)) (#req pRec)
           val env1 = List.foldl (fn ((s, st), acc) =>
             if isSymSpecial s then bindSpecVar (acc, s) else bindLexVar (acc, s, st))
-            envAfterFreeDecls reqStamps
+            e reqStamps
           val reqSpecBinds = List.mapPartial (fn (s, st) =>
-            if isSymSpecial s then SOME (symToRef (reg, s), C.LexRef st) else NONE) reqStamps
+            if isSymSpecial s then SOME (s, C.LexRef st) else NONE) reqStamps
           val restArgSt = freshStamp c
           val tailParsed = LL.Parsed {
             kind = #kind pRec,
@@ -2073,11 +2354,12 @@ struct
               hooks,
               tailParsed,
               {wholeExp = C.Lit C.CNil, argsExp = C.LexRef restArgSt, envExp = NONE},
-              fn finalEnv => wrapBlk (wrapProgn (List.map (fn f => expandExp (finalEnv, f)) body)),
+              fn finalEnv =>
+                let val bEnv = applyFreeDecls (finalEnv, boundIds, decls) in
+                  wrapBlk (wrapProgn (List.map (fn f => expandExp (bEnv, f)) body))
+                end,
               bodyEnvBase)
-          val bodyExp =
-            if null reqSpecBinds then bodyExp0
-            else C.SpecBind (reqSpecBinds, bodyExp0)
+          val bodyExp = wrapSpecBindings (c, reg, reqSpecBinds, bodyExp0, S.toCoreSpan sp)
         in
           {
             id = freshLamId c,
@@ -2102,19 +2384,23 @@ struct
                           llForm : R.spanned,
                           bodyForms : R.spanned list,
                           isCompilerMacro : bool,
-                          sp : S.span) : C.cl_lam =
+                          captureLex : bool,
+                          sp : S.span) : C.cl_lam * string option =
     let
       val c = #ctx (unEnv e)
       val reg = #pkgReg (unCtx c)
       val parsed = LL.parse (llKind, reg, llForm)
       val parsedVars = LL.boundVars parsed
       val boundIds = List.foldl (fn ((s, _), acc) => IntSet.add (acc, ClSym.id s)) IntSet.empty parsedVars
-      val {decls, specialBoundSet, body, ...} = parseBody (e, true, bodyForms)
+      val {decls, specialBoundSet, doc, body} = parseBody (e, true, bodyForms)
 
       fun isSymSpecial (s : ClSym.sym) : bool =
         IntSet.member (specialBoundSet, ClSym.id s) orelse ClSym.isSpecial s
 
-      val baseEnv = applyFreeDecls (macroDefLexEnv e, boundIds, decls)
+      (* Per CLHS §3.3.4 / §3.4.4, free SPECIAL declarations apply only to the body,
+         not to &optional/&key lambda-list initforms; DEFMACRO/DEFINE-COMPILER-MACRO
+         capture the enclosing lexical environment whereas MACROLET does not. *)
+      val baseEnv = if captureLex then e else macroDefLexEnv e
       val formStamp = freshStamp c
       val envStamp = freshStamp c
       val bid = freshBlockId c
@@ -2147,13 +2433,15 @@ struct
         else
           C.PrimOp ("cdr", [C.LexRef formStamp], S.toCoreSpan sp)
 
+      val savedShared = !(#sharedLabelVars (unCtx c))
+      val () = #sharedLabelVars (unCtx c) := IntMap.empty
       val compiledBody =
-        LL.compileDestructure (
+        (LL.compileDestructure (
           hooks,
           parsed,
           {wholeExp = C.LexRef formStamp, argsExp = argsExp, envExp = SOME (C.LexRef envStamp)},
           fn finalEnv =>
-            let val bEnv = bindBlock (finalEnv, macroSym, bid) in
+            let val bEnv = bindBlock (applyFreeDecls (finalEnv, boundIds, decls), macroSym, bid) in
               C.Block {
                 id = bid,
                 name = symToRef (reg, macroSym),
@@ -2163,14 +2451,17 @@ struct
               }
             end,
           baseEnv)
+         before (#sharedLabelVars (unCtx c) := savedShared))
+        handle ex => (#sharedLabelVars (unCtx c) := savedShared; raise ex)
     in
-      {
-        id = freshLamId c,
-        name = SOME (C.FunSym (symToRef (reg, macroSym))),
-        spec = C.simpleLambdaSpec [formStamp, envStamp],
-        body = compiledBody,
-        span = S.toCoreSpan sp
-      }
+      ((!markEscapesLamHook) {
+         id = freshLamId c,
+         name = SOME (C.FunSym (symToRef (reg, macroSym))),
+         spec = C.simpleLambdaSpec [formStamp, envStamp],
+         body = compiledBody,
+         span = S.toCoreSpan sp
+       },
+       doc)
     end
 
   and expandSetfFallback (e : env, place : R.spanned, valForm : R.spanned, sp : S.span) : C.cl_exp =
@@ -2240,7 +2531,7 @@ struct
                            val fnExp =
                              case StringMap.find (#funs (unEnv e), funNameKey setfFn) of
                                SOME (FunLex st) => C.LexRef st
-                             | _ => C.FunRef setfFn
+                             | _ => emitFunRefExpr (c, reg, setfFn, hs, S.toCoreSpan sp)
                            val vSt = freshStamp c
                            val argExps = List.map (fn a => expandExp (e, a)) args
                          in
@@ -2254,50 +2545,54 @@ struct
 
   and expandExp (e : env, form : R.spanned) : C.cl_exp =
     let
-      val c = #ctx (unEnv e)
-      val reg = #pkgReg (unCtx c)
-      val sp = R.spanOf form
-      val csp = S.toCoreSpan sp
-    in
-      (* Backquote reader marker expansion *)
-      case isReaderMarker (form, R.quasiquoteSym) of
-        SOME _ => expandExp (e, expandBackquote (reg, form))
-      | NONE =>
-      case isReaderMarker (form, R.unquoteSym) of
-        SOME _ => fail (sp, "Unquote , outside of backquote")
-      | NONE =>
-      case isReaderMarker (form, R.unquoteSplicingSym) of
-        SOME _ => fail (sp, "Splicing unquote ,@ outside of backquote")
-      | NONE =>
-      case isReaderMarker (form, R.unquoteNsplicingSym) of
-        SOME _ => fail (sp, "Destructive splicing unquote ,. outside of backquote")
-      | NONE =>
-      case R.nodeOf form of
-        R.SAtom R.ANil => C.Lit C.CNil
-      | R.SAtom R.AT => C.Lit C.CT
-      | R.SAtom (R.AChar cp) => C.Lit (C.CChar cp)
-      | R.SAtom (R.ANum nl) => C.Lit (numLitToConst nl)
-      | R.SStr s => C.Lit (C.CStr s)
-      | R.SBitVec bv => C.Lit (C.CBitVec bv)
-      | R.SVec v => expandQuotedForm (e, sp, form)
-      | R.SArray _ => expandQuotedForm (e, sp, form)
-      | R.SPath s => C.Lit (C.CPath s)
-      | R.SStruct _ => expandQuotedForm (e, sp, form)
-      | R.SLabelDef _ => fail (sp, "Unexpected #= datum label in expression position")
-      | R.SLabelRef _ => fail (sp, "Unexpected ## datum label in expression position")
-      | R.SAtom (R.ASym sym) =>
+      val (crossBinds, restoreCross) = prepareCrossQuoteLabels (e, form)
+      fun runBody () =
+        let
+          val c = #ctx (unEnv e)
+          val reg = #pkgReg (unCtx c)
+          val sp = R.spanOf form
+          val csp = S.toCoreSpan sp
+        in
+          (* Backquote reader marker expansion *)
+          case isReaderMarker (form, R.quasiquoteSym) of
+            SOME _ => expandExp (e, expandBackquote (reg, form))
+          | NONE =>
+          case isReaderMarker (form, R.unquoteSym) of
+            SOME _ => fail (sp, "Unquote , outside of backquote")
+          | NONE =>
+          case isReaderMarker (form, R.unquoteSplicingSym) of
+            SOME _ => fail (sp, "Splicing unquote ,@ outside of backquote")
+          | NONE =>
+          case isReaderMarker (form, R.unquoteNsplicingSym) of
+            SOME _ => fail (sp, "Destructive splicing unquote ,. outside of backquote")
+          | NONE =>
+          case R.nodeOf form of
+            R.SAtom R.ANil => C.Lit C.CNil
+          | R.SAtom R.AT => C.Lit C.CT
+          | R.SAtom (R.AChar cp) => C.Lit (C.CChar cp)
+          | R.SAtom (R.ANum nl) => C.Lit (numLitToConst nl)
+          | R.SStr s => C.Lit (C.CStr s)
+          | R.SBitVec bv => C.Lit (C.CBitVec bv)
+          | R.SVec v => expandQuotedForm (e, sp, form)
+          | R.SArray _ => expandQuotedForm (e, sp, form)
+          | R.SPath s => C.Lit (C.CPath s)
+          | R.SStruct _ => expandQuotedForm (e, sp, form)
+          | R.SLabelDef _ => fail (sp, "Unexpected #= datum label in expression position")
+          | R.SLabelRef _ => fail (sp, "Unexpected ## datum label in expression position")
+          | R.SAtom (R.ASym sym) =>
           if ClSym.isNil sym then C.Lit C.CNil
           else if ClSym.isT sym then C.Lit C.CT
-          else if ClSym.isKeyword sym then C.Lit (C.CSym (symToRef (reg, sym)))
+          else if ClSym.isKeyword sym orelse String.isPrefix "$CF-OBJ-" (ClSym.name sym) then
+            C.Lit (C.CSym (symToRef (reg, sym)))
           else
             (case IntMap.find (#vars (unEnv e), ClSym.id sym) of
                SOME (VarLex st) => C.LexRef st
-             | SOME VarSpecial => C.SpecRef (symToRef (reg, sym))
+             | SOME VarSpecial => emitSpecRefExpr (c, reg, sym, csp)
              | SOME (VarSymMacro expForm) => expandExp (incMacroDepth (sp, e), expForm)
              | NONE =>
                  (case IntMap.find (!(#globalSymMacros (unCtx c)), ClSym.id sym) of
                     SOME expForm => expandExp (incMacroDepth (sp, e), expForm)
-                  | NONE => C.SpecRef (symToRef (reg, sym))))
+                  | NONE => emitSpecRefExpr (c, reg, sym, csp)))
       | R.SCons (head, tail) =>
           let val args = unpackProperList (sp, "compound form", tail) in
             case datumSymOpt head of
@@ -2338,9 +2633,9 @@ struct
                       if specialOperatorP hs then
                         expandSpecialOp (e, hs, args, sp)
                       (* 3. Global macro *)
-                      else if Option.isSome (IntMap.find (!(#globalMacros (unCtx c)), ClSym.id hs)) then
+                      else if not (isCoreBuiltinClMacro hs) andalso Option.isSome (globalMacroFn (c, hs)) then
                         let
-                          val macroFn = Option.valOf (IntMap.find (!(#globalMacros (unCtx c)), ClSym.id hs))
+                          val macroFn = Option.valOf (globalMacroFn (c, hs))
                           val formVal = spannedToValue (c, form)
                           val resVal = invokeHook (e, sp, macroFn, formVal)
                         in
@@ -2375,7 +2670,7 @@ struct
                           else if isClSym (hs, "IN-PACKAGE") then
                             expandInPackage (e, args, sp)
                           else if isClSym (hs, "DEFPACKAGE") then
-                            expandDefpackage (e, args, sp)
+                            expandDefpackage (e, false, args, sp)
                           else if isClSym (hs, "DESTRUCTURING-BIND") then
                             expandDestructuringBind (e, args, sp)
                           else if isClSym (hs, "RETURN") then
@@ -2436,21 +2731,28 @@ struct
                             in
                               case directOpt of
                                 SOME pnm => C.PrimOp (pnm, argExps, csp)
-                              | NONE => C.App (C.FunRef (C.FunSym symRef), argExps, csp)
+                              | NONE => C.App (emitFunRefExpr (c, reg, C.FunSym symRef, hs, csp), argExps, csp)
                             end
                         end
                 end
           end
+        end
+      val ce =
+        (runBody () before restoreCross ())
+        handle ex => (restoreCross (); raise ex)
+    in
+      wrapCrossLabelBinds (crossBinds, ce)
     end
 
   and needsRuntimeQuote (preserveUninterned : bool, form : R.spanned) : bool =
     case R.nodeOf form of
       R.SStruct _ => true
-    | R.SAtom (R.ASym s) => preserveUninterned andalso not (Option.isSome (ClSym.homePkgId s))
+    | R.SAtom (R.ASym s) => preserveUninterned andalso isUserUninternedSym s
     | R.SCons (a, d) =>
         needsRuntimeQuote (preserveUninterned, a) orelse needsRuntimeQuote (preserveUninterned, d)
     | R.SVec v => Vector.exists (fn el => needsRuntimeQuote (preserveUninterned, el)) v
-    | R.SArray {elems, ...} => Vector.exists (fn el => needsRuntimeQuote (preserveUninterned, el)) elems
+    | R.SArray {rank, elems, ...} =>
+        rank <> 1 orelse Vector.exists (fn el => needsRuntimeQuote (preserveUninterned, el)) elems
     | R.SLabelDef (_, b) => needsRuntimeQuote (preserveUninterned, b)
     | _ => false
 
@@ -2459,17 +2761,69 @@ struct
       val c = #ctx (unEnv e)
       val reg = #pkgReg (unCtx c)
       val csp = S.toCoreSpan sp
-      val preserveUninterned = !(#preserveUninternedQuote (unCtx c))
+      val preserveUninterned =
+        !(#preserveUninternedQuote (unCtx c)) orelse Option.isSome (!externalEvalHooks)
+      val sharedVars = !(#sharedLabelVars (unCtx c))
+      (* Collect labels defined directly on an uninterned symbol atom so
+         `#1=#:foo ... #1#` inside a quoted datum preserves exact identity
+         without falling back to `C.CGraph` or recursing on cyclic graphs. *)
+      val atomicUninternedDefs : ClSym.sym IntMap.map ref = ref IntMap.empty
+      val hasComplexLabel = ref false
+      fun scanLabels (R.Spanned (n, _)) : unit =
+        case n of
+          R.SLabelDef (id, body) =>
+            (case R.nodeOf body of
+               R.SAtom (R.ASym s) =>
+                 if preserveUninterned andalso isUserUninternedSym s then
+                   atomicUninternedDefs := IntMap.insert (!atomicUninternedDefs, id, s)
+                 else
+                   hasComplexLabel := true
+             | _ => (hasComplexLabel := true; scanLabels body))
+        | R.SLabelRef id =>
+            if Option.isSome (IntMap.find (!atomicUninternedDefs, id)) then ()
+            else hasComplexLabel := true
+        | R.SCons (a, d) => (scanLabels a; scanLabels d)
+        | R.SVec v => Vector.app scanLabels v
+        | R.SArray {elems, ...} => Vector.app scanLabels elems
+        | R.SStruct {slots, ...} => List.app (fn (_, f) => scanLabels f) slots
+        | _ => ()
+      val () = if hasLabels arg then scanLabels arg else ()
+      val localAtomLabels = !atomicUninternedDefs
+      fun emitUninternedSym (s : ClSym.sym, fcsp : C.span) : C.cl_exp = (
+        ignore (symToValue (c, s));
+        C.PrimOp ("$expand-uninterned-sym", [C.Lit (C.CFix (IntInf.fromInt (ClSym.id s)))], fcsp)
+      )
       fun build (form : R.spanned) : C.cl_exp =
         let
           val fsp = R.spanOf form
           val fcsp = S.toCoreSpan fsp
         in
-          if not (needsRuntimeQuote (preserveUninterned, form)) andalso not (hasLabels form) then
+          if not (needsRuntimeQuote (preserveUninterned, form))
+             andalso not (hasLabels form)
+             andalso not (usesSharedLabel (sharedVars, form)) then
             C.Lit (spannedToConst (reg, fsp, form))
           else
             case R.nodeOf form of
-              R.SStruct {typeName, slots} =>
+              R.SLabelDef (id, b) =>
+                (case IntMap.find (sharedVars, id) of
+                   SOME stamp => C.LexRef stamp
+                 | NONE =>
+                     (case IntMap.find (localAtomLabels, id) of
+                        SOME s => emitUninternedSym (s, fcsp)
+                      | NONE =>
+                          if not (needsRuntimeQuote (preserveUninterned, form))
+                             andalso not (usesSharedLabel (sharedVars, b)) then
+                            C.Lit (spannedToConst (reg, fsp, form))
+                          else
+                            build b))
+            | R.SLabelRef id =>
+                (case IntMap.find (sharedVars, id) of
+                   SOME stamp => C.LexRef stamp
+                 | NONE =>
+                     (case IntMap.find (localAtomLabels, id) of
+                        SOME s => emitUninternedSym (s, fcsp)
+                      | NONE => C.Lit (spannedToConst (reg, fsp, form))))
+            | R.SStruct {typeName, slots} =>
                 let
                   val sReaderSym =
                     case P.findPackage (reg, "COMMON-LISP") of
@@ -2485,10 +2839,9 @@ struct
                          fcsp)
                 end
             | R.SAtom (R.ASym s) =>
-                if preserveUninterned andalso not (Option.isSome (ClSym.homePkgId s)) then (
-                  ignore (symToValue (c, s));
-                  C.PrimOp ("$expand-uninterned-sym", [C.Lit (C.CFix (IntInf.fromInt (ClSym.id s)))], fcsp)
-                ) else
+                if preserveUninterned andalso isUserUninternedSym s then
+                  emitUninternedSym (s, fcsp)
+                else
                   C.Lit (spannedToConst (reg, fsp, form))
             | R.SCons (a, d) =>
                 C.PrimOp ("cons", [build a, build d], fcsp)
@@ -2496,16 +2849,175 @@ struct
                 C.PrimOp ("vector", Vector.foldr (fn (el, acc) => build el :: acc) [] v, fcsp)
             | R.SArray {rank = 1, elems, ...} =>
                 C.PrimOp ("vector", Vector.foldr (fn (el, acc) => build el :: acc) [] elems, fcsp)
+            | R.SArray {dims, elems, ...} =>
+                let
+                  fun mkListExp exps =
+                    List.foldr (fn (x, acc) => C.PrimOp ("cons", [x, acc], fcsp)) (C.Lit C.CNil) exps
+                  fun buildNested ([], idx) =
+                        if idx < Vector.length elems then (build (Vector.sub (elems, idx)), idx + 1)
+                        else (C.Lit C.CNil, idx)
+                    | buildNested (d :: ds, idx) =
+                        let
+                          fun loop (0, curIdx, acc) = (mkListExp (List.rev acc), curIdx)
+                            | loop (k, curIdx, acc) =
+                                let val (subExp, nextIdx) = buildNested (ds, curIdx) in
+                                  loop (k - 1, nextIdx, subExp :: acc)
+                                end
+                        in
+                          loop (d, idx, [])
+                        end
+                  val dimsExp = mkListExp (List.map (fn d => C.Lit (C.CFix (IntInf.fromInt d))) dims)
+                  val (contentsExp, _) = buildNested (dims, 0)
+                  val makeArrSym =
+                    case P.findPackage (reg, "COMMON-LISP") of
+                      SOME p => #1 (P.intern (reg, "MAKE-ARRAY", p))
+                    | NONE => ClSym.makeSymbol "MAKE-ARRAY"
+                  val kwInitContents =
+                    case P.findPackage (reg, "KEYWORD") of
+                      SOME p => #1 (P.intern (reg, "INITIAL-CONTENTS", p))
+                    | NONE => ClSym.makeSymbol "INITIAL-CONTENTS"
+                in
+                  C.App (C.FunRef (C.FunSym (symToRef (reg, makeArrSym))),
+                         [dimsExp, C.Lit (C.CSym (symToRef (reg, kwInitContents))), contentsExp],
+                         fcsp)
+                end
             | _ => C.Lit (spannedToConst (reg, fsp, form))
         end
     in
-      if not (needsRuntimeQuote (preserveUninterned, arg)) then
-        C.Lit (spannedToConst (reg, sp, arg))
-      else if hasLabels arg then
+      if not (usesSharedLabel (sharedVars, arg))
+         andalso (not (needsRuntimeQuote (preserveUninterned, arg)) orelse !hasComplexLabel) then
         C.Lit (spannedToConst (reg, sp, arg))
       else
         build arg
     end
+
+  and wrapCrossLabelBinds (binds : (int * C.cl_exp) list, body : C.cl_exp) : C.cl_exp =
+    List.foldr (fn (b, acc) => C.Let ([b], acc)) body binds
+
+  and prepareCrossQuoteLabels (e : env, form : R.spanned) : (int * C.cl_exp) list * (unit -> unit) =
+    if not (hasLabels form) then
+      ([], fn () => ())
+    else
+      let
+        val c = #ctx (unEnv e)
+        val sharedRef = #sharedLabelVars (unCtx c)
+        val nextQ = ref 1
+        val defs : (int * R.spanned * (int * cross_path_step list) list) IntMap.map ref = ref IntMap.empty
+        val defOrder : int list ref = ref []
+        val refs : (int * int) list ref = ref []
+
+        fun isQuoteForm (R.Spanned (R.SCons (head, tail), _)) : R.spanned option =
+              (case datumSymOpt head of
+                 SOME hs =>
+                   if isClSym (hs, "QUOTE") then
+                     (case R.nodeOf tail of
+                        R.SCons (arg, rest) =>
+                          (case R.nodeOf rest of
+                             R.SAtom R.ANil => SOME arg
+                           | _ => NONE)
+                      | _ => NONE)
+                   else NONE
+               | NONE => NONE)
+          | isQuoteForm _ = NONE
+
+        fun scan (curQ : int, ancList : (int * cross_path_step list) list, node : R.spanned) : unit =
+          if curQ = 0 then
+            (case isQuoteForm node of
+               SOME arg =>
+                 let val q = !nextQ in
+                   nextQ := q + 1;
+                   scan (q, [], arg)
+                 end
+             | NONE =>
+                 case R.nodeOf node of
+                   R.SCons (a, d) => (scan (0, [], a); scan (0, [], d))
+                 | R.SVec _ =>
+                     let val q = !nextQ in
+                       nextQ := q + 1;
+                       scan (q, [], node)
+                     end
+                 | R.SArray _ =>
+                     let val q = !nextQ in
+                       nextQ := q + 1;
+                       scan (q, [], node)
+                     end
+                 | R.SStruct _ =>
+                     let val q = !nextQ in
+                       nextQ := q + 1;
+                       scan (q, [], node)
+                     end
+                 | R.SLabelDef (id, body) =>
+                     (if Option.isSome (IntMap.find (!defs, id)) then ()
+                      else (defs := IntMap.insert (!defs, id, (0, node, []));
+                            defOrder := id :: !defOrder);
+                      scan (0, [], body))
+                 | R.SLabelRef id => refs := (id, 0) :: !refs
+                 | _ => ())
+          else
+            case R.nodeOf node of
+              R.SLabelDef (id, body) =>
+                (if Option.isSome (IntMap.find (!defs, id)) then ()
+                 else (defs := IntMap.insert (!defs, id, (curQ, node, ancList));
+                       defOrder := id :: !defOrder);
+                 scan (curQ, (id, []) :: ancList, body))
+            | R.SLabelRef id => refs := (id, curQ) :: !refs
+            | R.SCons (a, d) =>
+                (scan (curQ, List.map (fn (aid, p) => (aid, StepCar :: p)) ancList, a);
+                 scan (curQ, List.map (fn (aid, p) => (aid, StepCdr :: p)) ancList, d))
+            | R.SVec v =>
+                Vector.appi (fn (i, el) =>
+                  scan (curQ, List.map (fn (aid, p) => (aid, StepVec i :: p)) ancList, el)) v
+            | R.SArray {elems, ...} =>
+                Vector.app (fn el => scan (curQ, [], el)) elems
+            | R.SStruct {slots, ...} =>
+                List.app (fn (_, el) => scan (curQ, [], el)) slots
+            | _ => ()
+
+        val () = scan (0, [], form)
+        val crossSet =
+          List.foldl (fn ((id, refQ), acc) =>
+            if Option.isSome (IntMap.find (!sharedRef, id)) then acc
+            else
+              case IntMap.find (!defs, id) of
+                SOME (defQ, _, _) =>
+                  if defQ > 0 andalso refQ <> defQ then IntSet.add (acc, id) else acc
+              | NONE => acc) IntSet.empty (!refs)
+      in
+        if IntSet.isEmpty crossSet then
+          ([], fn () => ())
+        else
+          let
+            val savedShared = !sharedRef
+            fun applyPath (baseExp, steps) =
+              List.foldl (fn (st, acc) =>
+                case st of
+                  StepCar => C.PrimOp ("car", [acc], C.noSpan)
+                | StepCdr => C.PrimOp ("cdr", [acc], C.noSpan)
+                | StepVec i => C.PrimOp ("svref", [acc, C.Lit (C.CFix (IntInf.fromInt i))], C.noSpan))
+                baseExp steps
+            val bindsRev =
+              List.foldl (fn (id, acc) =>
+                if not (IntSet.member (crossSet, id)) then acc
+                else
+                  let
+                    val (_, defNode, ancList) = IntMap.lookup (!defs, id)
+                    val stamp = freshStamp c
+                    val valExp =
+                      case List.find (fn (aid, _) => Option.isSome (IntMap.find (!sharedRef, aid))) ancList of
+                        SOME (aid, revPath) =>
+                          let val aStamp = IntMap.lookup (!sharedRef, aid) in
+                            applyPath (C.LexRef aStamp, List.rev revPath)
+                          end
+                      | NONE => expandQuotedForm (e, R.spanOf defNode, defNode)
+                    val () = sharedRef := IntMap.insert (!sharedRef, id, stamp)
+                  in
+                    (stamp, valExp) :: acc
+                  end) [] (List.rev (!defOrder))
+              handle ex => (sharedRef := savedShared; raise ex)
+          in
+            (List.rev bindsRev, fn () => sharedRef := savedShared)
+          end
+      end
 
   and expandSpecialOp (e : env, hs : ClSym.sym, args : R.spanned list, sp : S.span) : C.cl_exp =
     let
@@ -2559,10 +3071,10 @@ struct
                     | NONE =>
                         if specialOperatorP s then
                           fail (sp, "Cannot take FUNCTION of special operator " ^ ClSym.name s)
-                        else if Option.isSome (IntMap.find (!(#globalMacros (unCtx c)), ClSym.id s)) then
+                        else if Option.isSome (globalMacroFn (c, s)) then
                           fail (sp, "Cannot take FUNCTION of macro " ^ ClSym.name s)
                         else
-                          C.FunRef fnSym
+                          emitFunRefExpr (c, reg, fnSym, s, csp)
                   end
               | NONE =>
                   case R.nodeOf target of
@@ -2575,12 +3087,12 @@ struct
                              | [] => fail (R.spanOf target, "Malformed LAMBDA in FUNCTION")
                            else if isClSym (ls, "SETF") then
                              let
-                               val (fnNm, _, _) = parseFunName (reg, target)
+                               val (fnNm, targetSym, _) = parseFunName (reg, target)
                                val k = funNameKey fnNm
                              in
                                case StringMap.find (#funs (unEnv e), k) of
                                  SOME (FunLex st) => C.LexRef st
-                               | _ => C.FunRef fnNm
+                               | _ => emitFunRefExpr (c, reg, fnNm, targetSym, csp)
                              end
                            else fail (R.spanOf target, "Invalid argument to FUNCTION")
                        | NONE => fail (R.spanOf target, "Invalid argument to FUNCTION"))
@@ -2704,8 +3216,14 @@ struct
                   | "LOAD-TOPLEVEL" => lt := true
                   | "EXECUTE" => ex := true
                   | kw => fail (isp, "Invalid EVAL-WHEN situation :" ^ kw)
+                else if isClSym (s, "COMPILE") then
+                  ct := true
+                else if isClSym (s, "LOAD") then
+                  lt := true
+                else if isClSym (s, "EVAL") then
+                  ex := true
                 else
-                  fail (isp, "EVAL-WHEN situation must be :COMPILE-TOPLEVEL, :LOAD-TOPLEVEL, or :EXECUTE")
+                  fail (isp, "EVAL-WHEN situation must be :COMPILE-TOPLEVEL, :LOAD-TOPLEVEL, :EXECUTE, COMPILE, LOAD, or EVAL")
             | NONE => fail (isp, "EVAL-WHEN situation must be a keyword")
           end) items
     in
@@ -2778,23 +3296,22 @@ struct
       val lexBinds = List.mapPartial (fn (_, st, rhs, isSpec) =>
         if isSpec then NONE else SOME (st, rhs)) compiled
       val specBinds = List.mapPartial (fn (s, _, rhs, isSpec) =>
-        if isSpec then SOME (symToRef (reg, s), rhs) else NONE) compiled
+        if isSpec then SOME (s, rhs) else NONE) compiled
 
+      val csp = S.toCoreSpan sp
       val bodyExp = wrapProgn (List.map (fn f => expandExp (bodyEnv, f)) body)
-      val withSpec =
-        if null specBinds then bodyExp
-        else C.SpecBind (specBinds, bodyExp)
+      val withSpec = wrapSpecBindings (c, reg, specBinds, bodyExp, csp)
     in
       if null lexBinds then withSpec
       else if null specBinds then C.Let (lexBinds, bodyExp)
       else
         (* Evaluate all init-forms before SpecBind/Let take effect *)
         let
-          val specTmps = List.map (fn (sr, rhs) => (sr, freshStamp c, rhs)) specBinds
+          val specTmps = List.map (fn (s, rhs) => (s, freshStamp c, rhs)) specBinds
           val allLetBinds = lexBinds @ List.map (fn (_, st, rhs) => (st, rhs)) specTmps
-          val specBindPairs = List.map (fn (sr, st, _) => (sr, C.LexRef st)) specTmps
+          val specBindPairs = List.map (fn (s, st, _) => (s, C.LexRef st)) specTmps
         in
-          C.Let (allLetBinds, C.SpecBind (specBindPairs, bodyExp))
+          C.Let (allLetBinds, wrapSpecBindings (c, reg, specBindPairs, bodyExp, csp))
         end
     end
 
@@ -2837,7 +3354,7 @@ struct
               val isSpec = IntSet.member (specialBoundSet, ClSym.id s) orelse ClSym.isSpecial s
             in
               if isSpec then
-                C.SpecBind ([(symToRef (reg, s), rhs)], build (rest, bindSpecVar (curEnv, s)))
+                wrapSpecBindings (c, reg, [(s, rhs)], build (rest, bindSpecVar (curEnv, s)), S.toCoreSpan sp)
               else
                 let val st = freshStamp c in
                   C.Let ([(st, rhs)], build (rest, bindLexVar (curEnv, s, st)))
@@ -2862,7 +3379,7 @@ struct
             fnF :: llF :: fBody =>
               let
                 val (fnName, blkSym, fsp) = parseFunName (reg, fnF)
-                val () = checkNotSpecialOp (fsp, blkSym, "bind with FLET")
+                val () = case fnName of C.FunSym _ => checkNotSpecialOp (fsp, blkSym, "bind with FLET") | C.FunSetf _ => ()
                 val lam = compileLambda (e, LL.Ordinary, SOME fnName, SOME blkSym, llF, fBody, true, isp)
                 val st = freshStamp c
               in
@@ -2895,7 +3412,7 @@ struct
             fnF :: llF :: fBody =>
               let
                 val (fnName, blkSym, fsp) = parseFunName (reg, fnF)
-                val () = checkNotSpecialOp (fsp, blkSym, "bind with LABELS")
+                val () = case fnName of C.FunSym _ => checkNotSpecialOp (fsp, blkSym, "bind with LABELS") | C.FunSetf _ => ()
                 val st = freshStamp c
               in
                 (fnName, blkSym, st, llF, fBody, isp)
@@ -2935,12 +3452,12 @@ struct
                   | NONE => fail (R.spanOf nmF, "MACROLET name must be a symbol")
                 val savedPres = !(#preserveUninternedQuote (unCtx c))
                 val () = #preserveUninternedQuote (unCtx c) := true
-                val macLam =
-                  (compileMacroLambda (e, LL.Macro, mSym, llF, mBody, false, isp)
+                val (macLam, _) =
+                  (compileMacroLambda (e, LL.Macro, mSym, llF, mBody, false, false, isp)
                    before (#preserveUninternedQuote (unCtx c) := savedPres))
                   handle ex => (#preserveUninternedQuote (unCtx c) := savedPres; raise ex)
                 val fnVal =
-                  case I.evalExp (vm, C.Lam macLam) of
+                  case vmEvalExp (c, C.Lam macLam) of
                     I.Done [v] => v
                   | I.Uncaught cond => fail (isp, "Error compiling MACROLET " ^ ClSym.name mSym ^ ": " ^ I.valueToString cond)
                   | _ => fail (isp, "Failed to evaluate MACROLET transformer " ^ ClSym.name mSym)
@@ -3010,13 +3527,13 @@ struct
                     expandExp (incMacroDepth (sp, e),
                       mkList (sp, [mkSym (sp, clIntern (reg, "SETF")), expForm, valF]))
                 | SOME (VarLex st) => C.LexSet (st, expandExp (e, valF))
-                | SOME VarSpecial => C.SpecSet (symToRef (reg, s), expandExp (e, valF))
+                | SOME VarSpecial => emitSpecSetExpr (#ctx (unEnv e), reg, s, expandExp (e, valF), csp)
                 | NONE =>
                     case IntMap.find (!(#globalSymMacros (unCtx (#ctx (unEnv e)))), ClSym.id s) of
                       SOME expForm =>
                         expandExp (incMacroDepth (sp, e),
                           mkList (sp, [mkSym (sp, clIntern (reg, "SETF")), expForm, valF]))
-                    | NONE => C.SpecSet (symToRef (reg, s), expandExp (e, valF))
+                    | NONE => emitSpecSetExpr (#ctx (unEnv e), reg, s, expandExp (e, valF), csp)
               end
         end
     in
@@ -3096,12 +3613,10 @@ struct
       val (fnName, blkSym, fsp) = parseFunName (reg, fnF)
       val () = checkNotSpecialOp (fsp, blkSym, "redefine with DEFUN")
       val lam = compileLambda (e, LL.Ordinary, SOME fnName, SOME blkSym, llF, bodyForms, true, sp)
-      val nameLit =
-        case fnName of
-          C.FunSym sr => C.Lit (C.CSym sr)
-        | C.FunSetf sr => C.Lit (C.CCons (C.CSym (clSymRef "SETF"), C.CCons (C.CSym sr, C.CNil)))
+      val csp = S.toCoreSpan sp
+      val nameLit = emitFunNameExpr (c, reg, fnName, blkSym, csp)
     in
-      C.PrimOp ("$defun", [nameLit, C.Lam lam], S.toCoreSpan sp)
+      C.PrimOp ("$defun", [nameLit, C.Lam lam], csp)
     end
 
   and expandDefmacro (e : env, args : R.spanned list, sp : S.span) : C.cl_exp =
@@ -3117,18 +3632,45 @@ struct
         case datumSymOpt nmF of
           SOME s => (checkNotSpecialOp (R.spanOf nmF, s, "redefine with DEFMACRO"); s)
         | NONE => fail (R.spanOf nmF, "DEFMACRO name must be a symbol")
-      val macLam = compileMacroLambda (e, LL.Macro, mSym, llF, bodyForms, false, sp)
-      val fnVal =
-        case I.evalExp (vm, C.Lam macLam) of
-          I.Done [v] => v
-        | I.Uncaught cond => fail (sp, "Error compiling DEFMACRO " ^ ClSym.name mSym ^ ": " ^ I.valueToString cond)
-        | _ => fail (sp, "Failed to evaluate DEFMACRO transformer " ^ ClSym.name mSym)
+      val hasLexBindings =
+        IntMap.foldl (fn (VarLex _, _) => true | (_, acc) => acc) false (#vars (unEnv e))
+        orelse StringMap.foldl (fn (FunLex _, _) => true | (_, acc) => acc) false (#funs (unEnv e))
+      val savedPres = !(#preserveUninternedQuote (unCtx c))
+      val () = #preserveUninternedQuote (unCtx c) := false
+      val (macLam, docOpt) =
+        (compileMacroLambda (e, LL.Macro, mSym, llF, bodyForms, false, true, sp)
+         before (#preserveUninternedQuote (unCtx c) := savedPres))
+        handle ex => (#preserveUninternedQuote (unCtx c) := savedPres; raise ex)
+      val () =
+        if hasLexBindings then
+          #globalMacros (unCtx c) := IntMap.remove (!(#globalMacros (unCtx c)), ClSym.id mSym)
+        else
+          let
+            val fnVal =
+              case vmEvalExp (c, C.Lam macLam) of
+                I.Done [v] => v
+              | I.Uncaught cond => fail (sp, "Error compiling DEFMACRO " ^ ClSym.name mSym ^ ": " ^ I.valueToString cond)
+              | _ => fail (sp, "Failed to evaluate DEFMACRO transformer " ^ ClSym.name mSym)
+          in
+            #globalMacros (unCtx c) := IntMap.insert (!(#globalMacros (unCtx c)), ClSym.id mSym, fnVal)
+          end
       val mRef = symToRef (reg, mSym)
+      val csp = S.toCoreSpan sp
+      val symExp = emitSymExpr (c, reg, mSym, csp)
+      val regExp = C.PrimOp ("$register-macro", [symExp, C.Lam macLam], csp)
     in
       ClSym.setMacro (mSym, true);
-      #globalMacros (unCtx c) := IntMap.insert (!(#globalMacros (unCtx c)), ClSym.id mSym, fnVal);
-      #exportedMacros (unCtx c) := {name = mRef, core = macLam} :: !(#exportedMacros (unCtx c));
-      C.Lit (C.CSym mRef)
+      if not hasLexBindings then
+        #exportedMacros (unCtx c) := {name = mRef, core = macLam} :: !(#exportedMacros (unCtx c))
+      else ();
+      case docOpt of
+        SOME d =>
+          C.Progn [
+            regExp,
+            C.PrimOp ("$set-doc", [symExp, C.Lit (C.CSym (clSymRef "FUNCTION")), C.Lit (C.CStr d)], csp),
+            symExp
+          ]
+      | NONE => regExp
     end
 
   and expandDefineSymbolMacro (e : env, args : R.spanned list, sp : S.span) : C.cl_exp =
@@ -3155,77 +3697,111 @@ struct
   and expandDefineCompilerMacro (e : env, args : R.spanned list, sp : S.span) : C.cl_exp =
     let
       val c = #ctx (unEnv e)
-      val vm = #vm (unCtx c)
       val reg = #pkgReg (unCtx c)
+      val csp = S.toCoreSpan sp
       val (fnF, llF, bodyForms) =
         case args of
           fnF :: llF :: body => (fnF, llF, body)
         | _ => fail (sp, "DEFINE-COMPILER-MACRO requires name and lambda-list")
       val (fnName, blkSym, fsp) = parseFunName (reg, fnF)
-      val () = checkNotSpecialOp (fsp, blkSym, "define compiler macro on")
-      val macLam = compileMacroLambda (e, LL.Macro, blkSym, llF, bodyForms, true, sp)
-      val fnVal =
-        case I.evalExp (vm, C.Lam macLam) of
-          I.Done [v] => v
-        | I.Uncaught cond => fail (sp, "Error compiling DEFINE-COMPILER-MACRO: " ^ I.valueToString cond)
-        | _ => fail (sp, "Failed to evaluate DEFINE-COMPILER-MACRO transformer")
-      val retLit =
+      val () = case fnName of C.FunSym _ => checkNotSpecialOp (fsp, blkSym, "define compiler macro on") | C.FunSetf _ => ()
+      val hasLexBindings =
+        IntMap.foldl (fn (VarLex _, _) => true | (_, acc) => acc) false (#vars (unEnv e))
+        orelse StringMap.foldl (fn (FunLex _, _) => true | (_, acc) => acc) false (#funs (unEnv e))
+      val (macLam, docOpt) = compileMacroLambda (e, LL.Macro, blkSym, llF, bodyForms, true, true, sp)
+      val () =
+        if hasLexBindings then ()
+        else
+          let
+            val fnVal =
+              case vmEvalExp (c, C.Lam macLam) of
+                I.Done [v] => v
+              | I.Uncaught cond => fail (sp, "Error compiling DEFINE-COMPILER-MACRO: " ^ I.valueToString cond)
+              | _ => fail (sp, "Failed to evaluate DEFINE-COMPILER-MACRO transformer")
+          in
+            #globalCompilerMacros (unCtx c) := StringMap.insert (!(#globalCompilerMacros (unCtx c)), funNameKey fnName, fnVal)
+          end
+      val blkSymExp = emitSymExpr (c, reg, blkSym, csp)
+      val fnNameExp =
         case fnName of
-          C.FunSym sr => C.Lit (C.CSym sr)
-        | C.FunSetf sr => C.Lit (C.CCons (C.CSym (clSymRef "SETF"), C.CCons (C.CSym sr, C.CNil)))
+          C.FunSym _ => blkSymExp
+        | C.FunSetf _ => C.PrimOp ("list", [C.Lit (C.CSym (clSymRef "SETF")), blkSymExp], csp)
+      val nmSt = freshStamp c
+      val regExp = C.PrimOp ("$register-compiler-macro", [C.LexRef nmSt, C.Lam macLam], csp)
+      val docExps =
+        case docOpt of
+          SOME d => [C.PrimOp ("$set-doc", [C.LexRef nmSt, C.Lit (C.CSym (clSymRef "COMPILER-MACRO")), C.Lit (C.CStr d)], csp)]
+        | NONE => []
     in
-      #globalCompilerMacros (unCtx c) := StringMap.insert (!(#globalCompilerMacros (unCtx c)), funNameKey fnName, fnVal);
-      retLit
+      C.Let ([(nmSt, fnNameExp)], C.Progn (regExp :: docExps @ [C.LexRef nmSt]))
     end
 
   and expandDeclaim (e : env, args : R.spanned list, sp : S.span) : C.cl_exp =
     let
       val reg = pkgRegistry e
+      val csp = S.toCoreSpan sp
       val decls = List.concat (List.map (fn s => parseDeclSpec (e, true, s)) args)
       val specSyms = List.concat (List.map (fn d => applyGlobalDecl (e, d)) decls)
       val specExps = List.map (fn s =>
-        C.PrimOp ("$proclaim-special", [C.Lit (C.CSym (symToRef (reg, s)))], S.toCoreSpan sp)) specSyms
+        C.PrimOp ("$proclaim-special", [C.Lit (C.CSym (symToRef (reg, s)))], csp)) specSyms
+      fun fnNameLit (C.FunSym sr) = C.Lit (C.CSym sr)
+        | fnNameLit (C.FunSetf sr) =
+            C.Lit (C.CCons (C.CSym (clSymRef "SETF"), C.CCons (C.CSym sr, C.CNil)))
+      val inlineExps =
+        List.concat (List.map (fn d =>
+          case d of
+            DeclInline (InlineYes, fns) =>
+              List.map (fn (fnNm, _) => C.PrimOp ("$proclaim-inline", [fnNameLit fnNm], csp)) fns
+          | DeclInline (InlineNo, fns) =>
+              List.map (fn (fnNm, _) => C.PrimOp ("$proclaim-notinline", [fnNameLit fnNm], csp)) fns
+          | _ => []) decls)
     in
-      wrapProgn specExps
+      wrapProgn (specExps @ inlineExps @ [C.Lit C.CNil])
     end
 
   and expandDefvar (e : env, args : R.spanned list, forceSet : bool, sp : S.span) : C.cl_exp =
     let
       val reg = pkgRegistry e
       val csp = S.toCoreSpan sp
-      val (nmF, initOpt) =
+      val (nmF, initOpt, docOpt) =
         case args of
           [nmF] =>
             if forceSet then fail (sp, "DEFPARAMETER requires an initial value")
-            else (nmF, NONE)
-        | [nmF, initF] => (nmF, SOME initF)
+            else (nmF, NONE, NONE)
+        | [nmF, initF] => (nmF, SOME initF, NONE)
         | [nmF, initF, docF] =>
-            (case R.nodeOf docF of
-               R.SStr _ => (nmF, SOME initF)
-             | _ => fail (R.spanOf docF, "DEFVAR/DEFPARAMETER documentation must be a string"))
+            (case datumStrOpt docF of
+               SOME d => (nmF, SOME initF, SOME d)
+             | NONE => fail (R.spanOf docF, "DEFVAR/DEFPARAMETER documentation must be a string"))
         | _ => fail (sp, "Malformed DEFVAR/DEFPARAMETER form")
       val sym =
         case datumSymOpt nmF of
           SOME s => (checkBindableVar (R.spanOf nmF, s); s)
         | NONE => fail (R.spanOf nmF, "DEFVAR/DEFPARAMETER name must be a symbol")
+      val c = #ctx (unEnv e)
       val () = ClSym.setSpecial (sym, true)
-      val sRef = symToRef (reg, sym)
-      val proclaimExp = C.PrimOp ("$proclaim-special", [C.Lit (C.CSym sRef)], csp)
+      val symExp = emitSymExpr (c, reg, sym, csp)
+      val proclaimExp = C.PrimOp ("$proclaim-special", [symExp], csp)
+      val docExps =
+        case docOpt of
+          SOME d => [C.PrimOp ("$set-doc", [symExp, C.Lit (C.CSym (clSymRef "VARIABLE")), C.Lit (C.CStr d)], csp)]
+        | NONE => []
     in
       case initOpt of
-        NONE => C.Progn [proclaimExp, C.Lit (C.CSym sRef)]
+        NONE => C.Progn (proclaimExp :: docExps @ [symExp])
       | SOME initF =>
           let val initExp = expandExp (e, initF) in
             if forceSet then
-              C.Progn [proclaimExp, C.SpecSet (sRef, initExp), C.Lit (C.CSym sRef)]
+              C.Progn (proclaimExp :: emitSpecSetExpr (c, reg, sym, initExp, csp) :: docExps @ [symExp])
             else
-              C.Progn [
-                proclaimExp,
-                C.If (C.PrimOp ("$boundp", [C.Lit (C.CSym sRef)], csp),
+              C.Progn (
+                proclaimExp ::
+                C.If (C.PrimOp ("$boundp", [symExp], csp),
                       C.Lit C.CNil,
-                      C.SpecSet (sRef, initExp)),
-                C.Lit (C.CSym sRef)
-              ]
+                      emitSpecSetExpr (c, reg, sym, initExp, csp)) ::
+                docExps @
+                [symExp]
+              )
           end
     end
 
@@ -3234,13 +3810,13 @@ struct
       val c = #ctx (unEnv e)
       val reg = #pkgReg (unCtx c)
       val csp = S.toCoreSpan sp
-      val (nmF, initF) =
+      val (nmF, initF, docOpt) =
         case args of
-          [nmF, initF] => (nmF, initF)
+          [nmF, initF] => (nmF, initF, NONE)
         | [nmF, initF, docF] =>
-            (case R.nodeOf docF of
-               R.SStr _ => (nmF, initF)
-             | _ => fail (R.spanOf docF, "DEFCONSTANT documentation must be a string"))
+            (case datumStrOpt docF of
+               SOME d => (nmF, initF, SOME d)
+             | NONE => fail (R.spanOf docF, "DEFCONSTANT documentation must be a string"))
         | _ => fail (sp, "Malformed DEFCONSTANT form")
       val sym =
         case datumSymOpt nmF of
@@ -3250,22 +3826,28 @@ struct
             else s
         | NONE => fail (R.spanOf nmF, "DEFCONSTANT name must be a symbol")
       val initExp = expandExp (e, initF)
-      val sRef = symToRef (reg, sym)
+      val symExp = emitSymExpr (c, reg, sym, csp)
       val () = ClSym.setConstant (sym, true)
+      val docExps =
+        case docOpt of
+          SOME d => [C.PrimOp ("$set-doc", [symExp, C.Lit (C.CSym (clSymRef "VARIABLE")), C.Lit (C.CStr d)], csp)]
+        | NONE => []
     in
-      C.Progn [C.SpecSet (sRef, initExp), C.Lit (C.CSym sRef)]
+      C.Progn (C.PrimOp ("$proclaim-constant", [symExp, initExp], csp) :: docExps @ [symExp])
     end
 
   and strDesignator (sp : S.span, form : R.spanned) : string =
-    case R.nodeOf form of
-      R.SStr s => s
-    | R.SAtom (R.AChar cp) => Utf8.implode [cp]
-    | R.SAtom (R.ASym s) => ClSym.name s
-    | R.SAtom R.ANil => "NIL"
-    | R.SAtom R.AT => "T"
-    | _ => fail (sp, "Expected string designator")
+    case datumStrOpt form of
+      SOME s => s
+    | NONE =>
+        case R.nodeOf form of
+          R.SAtom (R.AChar cp) => Utf8.implode [cp]
+        | R.SAtom (R.ASym s) => ClSym.name s
+        | R.SAtom R.ANil => "NIL"
+        | R.SAtom R.AT => "T"
+        | _ => fail (sp, "Expected string designator")
 
-  and expandInPackage (e : env, args : R.spanned list, sp : S.span) : C.cl_exp =
+  and expandTopLevelInPackage (e : env, args : R.spanned list, sp : S.span) : C.cl_exp =
     let
       val c = #ctx (unEnv e)
       val reg = #pkgReg (unCtx c)
@@ -3286,7 +3868,17 @@ struct
       | _ => fail (sp, "IN-PACKAGE requires exactly 1 package designator")
     end
 
-  and expandDefpackage (e : env, args : R.spanned list, sp : S.span) : C.cl_exp =
+  and expandInPackage (_ : env, args : R.spanned list, sp : S.span) : C.cl_exp =
+    case args of
+      [nmF] =>
+        let
+          val pName = strDesignator (R.spanOf nmF, nmF)
+        in
+          C.PrimOp ("$in-package", [C.Lit (C.CStr pName)], S.toCoreSpan sp)
+        end
+    | _ => fail (sp, "IN-PACKAGE requires exactly 1 package designator")
+
+  and expandDefpackage (e : env, isTopLevel : bool, args : R.spanned list, sp : S.span) : C.cl_exp =
     let
       val c = #ctx (unEnv e)
       val reg = #pkgReg (unCtx c)
@@ -3321,14 +3913,20 @@ struct
                        (case ClSym.name kw of
                           "NICKNAMES" => nicknames := !nicknames @ parseStrList rest
                         | "DOCUMENTATION" =>
-                            (case rest of
+                            (if Option.isSome (!doc) then
+                               fail (csp, "DEFPACKAGE: duplicate :DOCUMENTATION option")
+                             else ();
+                             case rest of
                                [dF] =>
-                                 (case R.nodeOf dF of
-                                    R.SStr s => doc := SOME s
-                                  | _ => fail (R.spanOf dF, ":DOCUMENTATION must be a string"))
+                                 (case datumStrOpt dF of
+                                    SOME s => doc := SOME s
+                                  | NONE => fail (R.spanOf dF, ":DOCUMENTATION must be a string"))
                              | _ => fail (csp, ":DOCUMENTATION takes 1 string"))
                         | "SIZE" =>
-                            (case rest of
+                            (if Option.isSome (!size) then
+                               fail (csp, "DEFPACKAGE: duplicate :SIZE option")
+                             else ();
+                             case rest of
                                [sF] =>
                                  (case R.nodeOf sF of
                                     R.SAtom (R.ANum (R.NumInt z)) => size := SOME (IntInf.toInt z)
@@ -3360,6 +3958,30 @@ struct
             | [] => fail (csp, "Empty DEFPACKAGE option")
           end) clauses
 
+      (* CLHS DEFPACKAGE: names across :shadow, :shadowing-import-from, :import-from,
+         and :intern must be mutually disjoint, and :export and :intern must be disjoint. *)
+      val () =
+        let
+          fun toSet xs = List.foldl (fn (s, acc) => StringSet.add (acc, s)) StringSet.empty xs
+          val shSet = toSet (!shadows)
+          val shiSet = toSet (List.concat (List.map #2 (!shadowImports)))
+          val impSet = toSet (List.concat (List.map #2 (!imports)))
+          val intSet = toSet (!interns)
+          val expSet = toSet (!exports)
+          fun checkDisjoint (s1, s2, msg) =
+            StringSet.app (fn nm =>
+              if StringSet.member (s2, nm) then fail (sp, "DEFPACKAGE: " ^ msg ^ ": " ^ nm)
+              else ()) s1
+        in
+          checkDisjoint (shSet, shiSet, "symbol in both :SHADOW and :SHADOWING-IMPORT-FROM");
+          checkDisjoint (shSet, impSet, "symbol in both :SHADOW and :IMPORT-FROM");
+          checkDisjoint (shSet, intSet, "symbol in both :SHADOW and :INTERN");
+          checkDisjoint (shiSet, impSet, "symbol in both :SHADOWING-IMPORT-FROM and :IMPORT-FROM");
+          checkDisjoint (shiSet, intSet, "symbol in both :SHADOWING-IMPORT-FROM and :INTERN");
+          checkDisjoint (impSet, intSet, "symbol in both :IMPORT-FROM and :INTERN");
+          checkDisjoint (expSet, intSet, "symbol in both :EXPORT and :INTERN")
+        end
+
       val spec : P.defpackage_spec = {
         name = pkgName,
         nicknames = !nicknames,
@@ -3373,8 +3995,14 @@ struct
         exports = !exports,
         localNicknames = !localNicks
       }
-      val _ = P.defpackage (reg, spec)
-        handle P.PackageError {message, ...} => fail (sp, "DEFPACKAGE error: " ^ message)
+      val () =
+        if not (Option.isSome (!externalEvalHooks)) then
+          (ignore (P.defpackage (reg, spec))
+           handle P.PackageError {message, ...} => fail (sp, "DEFPACKAGE error: " ^ message))
+        else if isTopLevel then
+          (ignore (P.defpackage (reg, spec))
+           handle P.PackageError _ => ())
+        else ()
       fun strListDatum xs =
         List.foldr (fn (s, acc) => C.CCons (C.CStr s, acc)) C.CNil xs
       fun pairListDatum xs =
@@ -3485,17 +4113,31 @@ struct
         | pairs [lone] = fail (R.spanOf lone, "PSETQ requires an even number of arguments")
         | pairs (v :: f :: rest) = (v, f) :: pairs rest
       val ps = pairs args
-      val tmps = List.map (fn (vF, valF) =>
-        case datumSymOpt vF of
-          SOME s => (checkBindableVar (R.spanOf vF, s); (s, freshStamp c, expandExp (e, valF)))
-        | NONE => fail (R.spanOf vF, "PSETQ target must be a symbol")) ps
-      val assigns = List.map (fn (s, st, _) =>
+      fun isSymMacroTarget (s : ClSym.sym) : bool =
         case IntMap.find (#vars (unEnv e), ClSym.id s) of
-          SOME (VarLex lst) => C.LexSet (lst, C.LexRef st)
-        | _ => C.SpecSet (symToRef (reg, s), C.LexRef st)) tmps
+          SOME (VarSymMacro _) => true
+        | SOME _ => false
+        | NONE => Option.isSome (IntMap.find (!(#globalSymMacros (unCtx c)), ClSym.id s))
+      val syms = List.map (fn (vF, valF) =>
+        case datumSymOpt vF of
+          SOME s => (checkBindableVar (R.spanOf vF, s); (s, vF, valF))
+        | NONE => fail (R.spanOf vF, "PSETQ target must be a symbol")) ps
+      val hasSymMacro = List.exists (fn (s, _, _) => isSymMacroTarget s) syms
     in
-      if null tmps then C.Lit C.CNil
-      else C.Let (List.map (fn (_, st, rhs) => (st, rhs)) tmps, C.Progn (assigns @ [C.Lit C.CNil]))
+      if hasSymMacro then
+        expandExp (incMacroDepth (sp, e),
+          mkList (sp, mkSym (sp, clIntern (reg, "PSETF")) :: args))
+      else
+        let
+          val tmps = List.map (fn (s, _, valF) => (s, freshStamp c, expandExp (e, valF))) syms
+          val assigns = List.map (fn (s, st, _) =>
+            case IntMap.find (#vars (unEnv e), ClSym.id s) of
+              SOME (VarLex lst) => C.LexSet (lst, C.LexRef st)
+            | _ => C.SpecSet (symToRef (reg, s), C.LexRef st)) tmps
+        in
+          if null tmps then C.Lit C.CNil
+          else C.Let (List.map (fn (_, st, rhs) => (st, rhs)) tmps, C.Progn (assigns @ [C.Lit C.CNil]))
+        end
     end
 
   (* ---- Escape marking so ClCoreLint.PostLower is satisfied ---- *)
@@ -3598,15 +4240,20 @@ struct
       rewrite e
     end
 
+  val () =
+    markEscapesLamHook := (fn l =>
+      case markEscapesExp (C.Lam l) of
+        C.Lam l' => l'
+      | _ => l)
+
   (* ---- Top-level processing & EVAL-WHEN matrix ---- *)
 
   fun evalInVm (e : env, sp : S.span, exp : C.cl_exp) : I.value list =
     let
       val c = #ctx (unEnv e)
-      val vm = #vm (unCtx c)
       val () = #activeEnvRef (unCtx c) := SOME e
     in
-      case I.evalExp (vm, markEscapesExp exp) of
+      case vmEvalExp (c, markEscapesExp exp) of
         I.Done vs => vs
       | I.Uncaught cond =>
           fail (sp, "Compile-time evaluation signaled condition: " ^ I.valueToString cond)
@@ -3619,8 +4266,17 @@ struct
       val c = #ctx (unEnv e)
       val reg = pkgRegistry e
       val sp = R.spanOf form
-    in
-      case R.nodeOf form of
+      val (crossBinds, restoreCross) = prepareCrossQuoteLabels (e, form)
+      val bindsRef = ref crossBinds
+      fun consumeBinds (ce : C.cl_exp) : C.cl_exp =
+        case !bindsRef of
+          [] => ce
+        | bs => (bindsRef := []; wrapCrossLabelBinds (bs, ce))
+      val innerMode =
+        if not (List.null crossBinds) andalso mode = EvalLoad then CompileFileNCT
+        else mode
+      fun runTL () =
+      (case R.nodeOf form of
         R.SCons (head, tail) =>
           (case datumSymOpt head of
              SOME hs =>
@@ -3631,10 +4287,10 @@ struct
                        val formVal = spannedToValue (c, form)
                        val resVal = invokeHook (e, sp, macroFn, formVal)
                      in
-                       expandTopLevelForm (incMacroDepth (sp, e), mode, valueToSpanned (c, sp, resVal))
+                       expandTopLevelForm (incMacroDepth (sp, e), innerMode, valueToSpanned (c, sp, resVal))
                      end
                  | SOME (FunLex _) =>
-                     let val ce = expandExp (e, form) in
+                     let val ce = consumeBinds (expandExp (e, form)) in
                        case mode of
                          CompileFileNCT => ([ce], [])
                        | _ => ([ce], evalInVm (e, sp, ce))
@@ -3644,7 +4300,32 @@ struct
                        let
                          val subForms = unpackProperList (sp, "PROGN", tail)
                        in
-                         expandTopLevelSeq (e, mode, subForms)
+                         expandTopLevelSeq (e, innerMode, subForms)
+                       end
+                     else if isClSym (hs, "IN-PACKAGE") then
+                       let
+                         val args = unpackProperList (sp, "IN-PACKAGE", tail)
+                         val ce = expandTopLevelInPackage (e, args, sp)
+                       in
+                         case mode of
+                           CompileFileNCT =>
+                             (ignore (vmEvalExp (c, ce));
+                              ([ce], []))
+                         | _ => ([ce], evalInVm (e, sp, ce))
+                       end
+                     else if isClSym (hs, "DEFPACKAGE") then
+                       let
+                         val args = unpackProperList (sp, "DEFPACKAGE", tail)
+                         val doCompileTime =
+                           case mode of
+                             CompileFileNCT => true
+                           | CompileFileCTT => true
+                           | EvalLoad => not (Option.isSome (!externalEvalHooks))
+                         val ce = expandDefpackage (e, doCompileTime, args, sp)
+                       in
+                         case mode of
+                           CompileFileNCT => ([ce], [])
+                         | _ => ([ce], evalInVm (e, sp, ce))
                        end
                      else if isClSym (hs, "LOCALLY") then
                        let
@@ -3652,7 +4333,7 @@ struct
                          val {decls, body, ...} = parseBody (e, false, subForms)
                          val e' = applyFreeDecls (e, IntSet.empty, decls)
                        in
-                         expandTopLevelSeq (e', mode, body)
+                         expandTopLevelSeq (e', innerMode, body)
                        end
                      else if isClSym (hs, "MACROLET") then
                        let
@@ -3674,12 +4355,12 @@ struct
                                      | NONE => fail (R.spanOf nmF, "MACROLET name must be a symbol")
                                    val savedPres = !(#preserveUninternedQuote (unCtx c))
                                    val () = #preserveUninternedQuote (unCtx c) := true
-                                   val macLam =
-                                     (compileMacroLambda (e, LL.Macro, mSym, llF, mBody, false, isp)
+                                   val (macLam, _) =
+                                     (compileMacroLambda (e, LL.Macro, mSym, llF, mBody, false, false, isp)
                                       before (#preserveUninternedQuote (unCtx c) := savedPres))
                                      handle ex => (#preserveUninternedQuote (unCtx c) := savedPres; raise ex)
                                    val fnVal =
-                                     case I.evalExp (vm, C.Lam macLam) of
+                                     case vmEvalExp (c, C.Lam macLam) of
                                        I.Done [v] => v
                                      | _ => fail (isp, "Failed to evaluate MACROLET transformer")
                                  in
@@ -3691,7 +4372,7 @@ struct
                          val e1 = List.foldl (fn ((fnNm, b), acc) => bindFun (acc, fnNm, b)) e compiledMacros
                          val e2 = applyFreeDecls (e1, IntSet.empty, decls)
                        in
-                         expandTopLevelSeq (e2, mode, body)
+                         expandTopLevelSeq (e2, innerMode, body)
                        end
                      else if isClSym (hs, "SYMBOL-MACROLET") then
                        let
@@ -3725,7 +4406,7 @@ struct
                          val e1 = List.foldl (fn ((s, expF, _), acc) => bindSymMacro (acc, s, expF)) e parsedBinds
                          val e2 = applyFreeDecls (e1, boundIds, decls)
                        in
-                         expandTopLevelSeq (e2, mode, body)
+                         expandTopLevelSeq (e2, innerMode, body)
                        end
                      else if isClSym (hs, "EVAL-WHEN") then
                        let
@@ -3743,39 +4424,60 @@ struct
                          | ActionEvaluate =>
                              let
                                val vals = List.foldl (fn (f, _) =>
-                                 evalInVm (e, R.spanOf f, expandExp (e, f))) [I.VNil] body
+                                 #2 (expandTopLevelForm (e, EvalLoad, f))) [I.VNil] body
                              in
                                ([], vals)
                              end
                          | ActionDiscard => ([], [I.VNil])
                        end
-                     else if Option.isSome (IntMap.find (!(#globalMacros (unCtx c)), ClSym.id hs)) then
-                       let
-                         val macroFn = Option.valOf (IntMap.find (!(#globalMacros (unCtx c)), ClSym.id hs))
-                         val formVal = spannedToValue (c, form)
-                         val resVal = invokeHook (e, sp, macroFn, formVal)
-                       in
-                         expandTopLevelForm (incMacroDepth (sp, e), mode, valueToSpanned (c, sp, resVal))
-                       end
-                     else
-                       let val ce = expandExp (e, form) in
+                     else if isCoreBuiltinClMacro hs then
+                       let val ce = consumeBinds (expandExp (e, form)) in
                          case mode of
                            CompileFileNCT => ([ce], [])
                          | _ => ([ce], evalInVm (e, sp, ce))
                        end
+                     else
+                       (case globalMacroFn (c, hs) of
+                          SOME macroFn =>
+                            let
+                              val formVal = spannedToValue (c, form)
+                              val resVal = invokeHook (e, sp, macroFn, formVal)
+                            in
+                              expandTopLevelForm (incMacroDepth (sp, e), innerMode, valueToSpanned (c, sp, resVal))
+                            end
+                        | NONE =>
+                            let val ce = consumeBinds (expandExp (e, form)) in
+                              case mode of
+                                CompileFileNCT => ([ce], [])
+                              | _ => ([ce], evalInVm (e, sp, ce))
+                            end)
                end
            | NONE =>
-               let val ce = expandExp (e, form) in
+               let val ce = consumeBinds (expandExp (e, form)) in
                  case mode of
                    CompileFileNCT => ([ce], [])
                  | _ => ([ce], evalInVm (e, sp, ce))
                end)
       | _ =>
-          let val ce = expandExp (e, form) in
+          let val ce = consumeBinds (expandExp (e, form)) in
             case mode of
               CompileFileNCT => ([ce], [])
             | _ => ([ce], evalInVm (e, sp, ce))
-          end
+          end)
+      val (es, vs) =
+        (runTL () before restoreCross ())
+        handle ex => (restoreCross (); raise ex)
+    in
+      case !bindsRef of
+        [] => (es, vs)
+      | bs =>
+          if List.null es then ([], vs)
+          else
+            let val wrapped = wrapCrossLabelBinds (bs, wrapProgn es) in
+              case mode of
+                CompileFileNCT => ([wrapped], vs)
+              | _ => ([wrapped], evalInVm (e, sp, wrapped))
+            end
     end
 
   and expandTopLevelSeq (e : env, mode : processing_mode, forms : R.spanned list) : C.cl_exp list * I.value list =
@@ -3849,6 +4551,19 @@ struct
       val () =
         StringMap.appi (fn (clNm, primNm) =>
           I.setFun (vm, C.FunSym (clSymRef clNm), I.VFun (I.FPrim primNm))) directPrimOps
+
+      (* Proclaim standard ANSI reader/control special variables so lexical LET binds dynamically *)
+      val () =
+        (case P.findPackage (reg, "COMMON-LISP") of
+           SOME clPkg =>
+             List.app (fn nm =>
+               let val (s, _) = P.intern (reg, nm, clPkg) in
+                 ClSym.setSpecial (s, true)
+               end)
+               ["*READTABLE*", "*READ-BASE*", "*READ-DEFAULT-FLOAT-FORMAT*",
+                "*READ-EVAL*", "*READ-SUPPRESS*", "*GENSYM-COUNTER*",
+                "*MACROEXPAND-HOOK*"]
+         | NONE => ())
 
       (* *MACROEXPAND-HOOK* starts as #'FUNCALL *)
       val () = I.setSpecial (vm, clSymRef "*MACROEXPAND-HOOK*", I.VFun (I.FPrim "funcall"))
@@ -4332,9 +5047,43 @@ struct
                 in
                   I.PrimMV vals
                 end
-                handle ExpandError err => primErr ("PROGRAM-ERROR", formatError err))
+                handle ExpandError err => primErr ("PROGRAM-ERROR", formatError err)
+                     | LL.LambdaListError err => primErr ("PROGRAM-ERROR", formatError err))
            | _ => primErr ("CONTROL-ERROR", "eval: expander environment not active"))
           | _ => primErr ("PROGRAM-ERROR", "eval: expected 1 argument")),
+        ("$proclaim-special", fn [symV] =>
+          let
+            val symOpt =
+              case symV of
+                I.VNil => NONE
+              | I.VT => NONE
+              | I.VSym {id, uninterned = true, ...} => IntMap.find (!symByValId, id)
+              | I.VSym {pkg = SOME p, name, uninterned = false, ...} =>
+                  (case P.findPackage (reg, if p = "CL" then "COMMON-LISP" else if p = "USER" then "CL-USER" else p) of
+                     SOME pk =>
+                       (case P.findSymbol (name, pk) of
+                          SOME (s, _) => SOME s
+                        | NONE => SOME (#1 (P.intern (reg, name, pk))))
+                   | NONE => NONE)
+              | _ => NONE
+          in
+            case symOpt of
+              SOME s =>
+                if ClSym.isConstant s then
+                  primErr ("PROGRAM-ERROR", "Cannot proclaim constant symbol " ^ ClSym.name s ^ " SPECIAL")
+                else
+                  (ClSym.setSpecial (s, true); I.PrimMV [symV])
+            | NONE =>
+                case symV of
+                  I.VNil => primErr ("PROGRAM-ERROR", "Cannot proclaim NIL SPECIAL")
+                | I.VT => primErr ("PROGRAM-ERROR", "Cannot proclaim T SPECIAL")
+                | _ => primErr ("TYPE-ERROR", "$proclaim-special: expected symbol")
+          end
+          | _ => primErr ("PROGRAM-ERROR", "$proclaim-special: expected 1 argument")),
+        ("$proclaim-inline", fn [fnV] => I.PrimMV [fnV]
+          | _ => primErr ("PROGRAM-ERROR", "$proclaim-inline: expected 1 argument")),
+        ("$proclaim-notinline", fn [fnV] => I.PrimMV [fnV]
+          | _ => primErr ("PROGRAM-ERROR", "$proclaim-notinline: expected 1 argument")),
         ("warn", fn _ => I.PrimMV [I.VNil])
       ]
 
@@ -4376,6 +5125,7 @@ struct
         customDecls = ref StringSet.empty,
         globalOptimize = ref defaultOptimize,
         preserveUninternedQuote = ref false,
+        sharedLabelVars = ref IntMap.empty,
         warnings = ref []
       }
       val () = ctxRef := SOME c

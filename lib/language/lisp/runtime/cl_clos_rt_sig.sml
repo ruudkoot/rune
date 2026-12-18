@@ -105,7 +105,7 @@ sig
   (* `slotMakunbound (inst, slotSym)` resets `slotSym` of `inst` to `Unbound` and returns `inst`. *)
   val slotMakunbound : ClVal.cl_clos_instance * ClSym.sym -> ClVal.cl_clos_instance
 
-  (* `setFuncallableInstanceFunction (inst, fn)` installs the discriminating function on `inst`. *)
+  (* `setFuncallableInstanceFunction (inst, f)` installs `f` on `inst`. *)
   val setFuncallableInstanceFunction : ClVal.cl_clos_instance * ClVal.cl_fun -> unit
 
   (* `isFuncallableInstance inst` returns `true` iff `inst` has an installed funcallable function. *)

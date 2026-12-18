@@ -42,11 +42,17 @@ struct
     | TSValues of {req : type_spec list, opt : type_spec list, rest : type_spec option}
     | TSUnknown of V.cl_val
 
-  val deftypeHook : (V.cl_val -> V.cl_val option) ref = ref (fn _ => NONE)
-  val typepHook : (V.cl_val * V.cl_val -> bool option) ref = ref (fn _ => NONE)
-  val subtypepHook : (V.cl_val * V.cl_val -> (bool * bool) option) ref = ref (fn _ => NONE)
-  val coerceHook : (V.cl_val * V.cl_val -> V.cl_val option) ref = ref (fn _ => NONE)
-  val typeOfHook : (V.cl_val -> V.cl_val option) ref = ref (fn _ => NONE)
+  type deftype_hook = V.cl_val -> V.cl_val option
+  type typep_hook = V.cl_val * V.cl_val -> bool option
+  type subtypep_hook = V.cl_val * V.cl_val -> (bool * bool) option
+  type coerce_hook = V.cl_val * V.cl_val -> V.cl_val option
+  type type_of_hook = V.cl_val -> V.cl_val option
+
+  val deftypeHook : deftype_hook ref = ref (fn _ => NONE)
+  val typepHook : typep_hook ref = ref (fn _ => NONE)
+  val subtypepHook : subtypep_hook ref = ref (fn _ => NONE)
+  val coerceHook : coerce_hook ref = ref (fn _ => NONE)
+  val typeOfHook : type_of_hook ref = ref (fn _ => NONE)
 
   (* ---- DEFTYPE and class registries ---- *)
 
@@ -196,7 +202,28 @@ struct
 
   and parseTypeSpec (v0 : V.cl_val) : type_spec =
     let
-      val v = expandDeftype v0
+      val v1 = expandDeftype v0
+      val v =
+        case v1 of
+          V.Clos (V.ClClosInstance r) =>
+            let
+              val V.ClassWrapper w = !(#wrapper r)
+              val clsNm = ClSym.name (#className w)
+              val slots = !(#slots r)
+            in
+              if (clsNm = "CLASS" orelse clsNm = "BUILT-IN-CLASS"
+                  orelse clsNm = "STANDARD-CLASS" orelse clsNm = "STRUCTURE-CLASS"
+                  orelse clsNm = "FUNCALLABLE-STANDARD-CLASS"
+                  orelse clsNm = "CONDITION-CLASS")
+                 andalso Array.length slots > 0 then
+                let val nameSlot = Array.sub (slots, 0) in
+                  case V.resolveSym nameSlot of
+                    SOME _ => nameSlot
+                  | NONE => v1
+                end
+              else v1
+            end
+        | _ => v1
     in
       case V.resolveSym v of
         SOME _ => TSAtom v
@@ -316,17 +343,38 @@ struct
                        val isSimple =
                          nm = "SIMPLE-VECTOR" orelse nm = "SIMPLE-BIT-VECTOR"
                          orelse nm = "SIMPLE-STRING" orelse nm = "SIMPLE-BASE-STRING"
+                       val isStringUnion =
+                         nm = "STRING" orelse nm = "SIMPLE-STRING"
                        val fixedElem =
                          if nm = "BIT-VECTOR" orelse nm = "SIMPLE-BIT-VECTOR" then
                            SOME (TSAtom (V.internCl "BIT"))
-                         else if nm = "STRING" orelse nm = "SIMPLE-STRING"
-                                 orelse nm = "BASE-STRING" orelse nm = "SIMPLE-BASE-STRING" then
+                         else if nm = "BASE-STRING" orelse nm = "SIMPLE-BASE-STRING" then
                            SOME (TSAtom (V.internCl "CHARACTER"))
                          else if nm = "SIMPLE-VECTOR" then
                            SOME (TSAtom V.tVal)
                          else NONE
                      in
-                       if Option.isSome fixedElem then
+                       if isStringUnion then
+                         let
+                           fun mkStrUnion szOpt =
+                             TSOr [
+                               TSArray {simple = isSimple, elem = SOME (TSAtom (V.internCl "CHARACTER")), dims = SOME [szOpt]},
+                               TSArray {simple = isSimple, elem = SOME (TSAtom V.Nil), dims = SOME [szOpt]}
+                             ]
+                         in
+                           case args of
+                             [] => mkStrUnion NONE
+                           | [x] =>
+                               if isStarSym x then mkStrUnion NONE
+                               else
+                                 (case x of
+                                    V.Fixnum n =>
+                                      if n >= 0 then mkStrUnion (SOME n)
+                                      else TSUnknown v
+                                  | _ => TSUnknown v)
+                           | _ => TSUnknown v
+                         end
+                       else if Option.isSome fixedElem then
                          case args of
                            [] => TSArray {simple = isSimple, elem = fixedElem, dims = SOME [NONE]}
                          | [x] =>
@@ -668,7 +716,8 @@ struct
 
   (* ---- TYPE-OF (CLHS §4.4) ---- *)
 
-  fun elemTypeSym (V.ElemBit) = V.internCl "BIT"
+  fun elemTypeSym (V.ElemNil) = V.Nil
+    | elemTypeSym (V.ElemBit) = V.internCl "BIT"
     | elemTypeSym (V.ElemU8) = V.smlToList [V.internCl "UNSIGNED-BYTE", V.Fixnum 8]
     | elemTypeSym (V.ElemChar) = V.internCl "CHARACTER"
     | elemTypeSym (V.ElemDFloat) = V.internCl "DOUBLE-FLOAT"
@@ -685,8 +734,18 @@ struct
           V.Nil => V.internCl "NULL"
         | V.Fixnum 0 => V.internCl "BIT"
         | V.Fixnum 1 => V.internCl "BIT"
-        | V.Fixnum _ => V.internCl "FIXNUM"
-        | V.Bignum _ => V.internCl "BIGNUM"
+        | V.Fixnum n =>
+            if n > 1 then
+              V.smlToList [V.internCl "INTEGER", V.Fixnum 0, V.intInfToVal V.fixMax]
+            else
+              V.internCl "FIXNUM"
+        | V.Bignum z =>
+            if IntInf.> (z, IntInf.fromInt 0) then
+              V.smlToList [V.internCl "INTEGER",
+                           V.intInfToVal (IntInf.+ (V.fixMax, IntInf.fromInt 1)),
+                           V.internCl "*"]
+            else
+              V.internCl "BIGNUM"
         | V.Rat _ => V.internCl "RATIO"
         | V.SFloat _ => V.internCl "SINGLE-FLOAT"
         | V.DFloat _ => V.internCl "DOUBLE-FLOAT"
@@ -768,17 +827,20 @@ struct
 
   (* ---- TYPEP ---- *)
 
+  fun numOkTrue (N.NumOk true) = true
+    | numOkTrue _ = false
+
   fun checkLower (lo : bound, v : V.cl_val) : bool =
     case lo of
       BoundOpen => true
-    | BoundInc b => N.numLe [b, v] = N.NumOk true
-    | BoundExc b => N.numLt [b, v] = N.NumOk true
+    | BoundInc b => numOkTrue (N.numLe [b, v])
+    | BoundExc b => numOkTrue (N.numLt [b, v])
 
   fun checkUpper (hi : bound, v : V.cl_val) : bool =
     case hi of
       BoundOpen => true
-    | BoundInc b => N.numGe [b, v] = N.NumOk true
-    | BoundExc b => N.numGt [b, v] = N.NumOk true
+    | BoundInc b => numOkTrue (N.numGe [b, v])
+    | BoundExc b => numOkTrue (N.numGt [b, v])
 
   fun isBuiltinAtomName (nm : string) : bool =
     List.exists (fn x => x = nm) [
@@ -1268,14 +1330,14 @@ struct
                       arrElemsAcc := V.ElemBit :: !arrElemsAcc)
                  | SOME "STRING" =>
                      (arrRanksAcc := 1 :: !arrRanksAcc;
-                      arrElemsAcc := V.ElemChar :: !arrElemsAcc)
+                      arrElemsAcc := V.ElemChar :: V.ElemNil :: !arrElemsAcc)
                  | SOME "BASE-STRING" =>
                      (arrRanksAcc := 1 :: !arrRanksAcc;
                       arrElemsAcc := V.ElemChar :: !arrElemsAcc)
                  | SOME "SIMPLE-STRING" =>
                      (arrNeedSimple := true;
                       arrRanksAcc := 1 :: !arrRanksAcc;
-                      arrElemsAcc := V.ElemChar :: !arrElemsAcc)
+                      arrElemsAcc := V.ElemChar :: V.ElemNil :: !arrElemsAcc)
                  | SOME "SIMPLE-BASE-STRING" =>
                      (arrNeedSimple := true;
                       arrRanksAcc := 1 :: !arrRanksAcc;
@@ -2057,159 +2119,137 @@ struct
                 end
             end
 
-          (* 9. Array domain DArr *)
+          (* 9. Array domain DArr — factored per-rank, per-axis BDDs (O(rank) vars, no 2^rank blowup) *)
           fun checkArrDomain () : bdd_check =
             let
-              val simpleVals = if !arrNeedSimple then [true, false] else [true]
-              val all5Elems = [V.ElemBit, V.ElemU8, V.ElemChar, V.ElemDFloat, V.ElemT]
+              val needSimple = !arrNeedSimple
+              val all6Elems = [V.ElemNil, V.ElemBit, V.ElemU8, V.ElemChar, V.ElemDFloat, V.ElemT]
               fun dedupElems [] = []
                 | dedupElems (e :: es) = e :: dedupElems (List.filter (fn x => x <> e) es)
               val mentElems = dedupElems (!arrElemsAcc)
-              val otherElems = List.filter (fn e => not (List.exists (fn x => x = e) mentElems)) all5Elems
-              val elemVals =
-                case otherElems of
-                  [] => mentElems
-                | e :: _ => mentElems @ [e]
+              val otherElems = List.filter (fn e => not (List.exists (fn x => x = e) mentElems)) all6Elems
+              val elemVec = Vector.fromList (case otherElems of [] => mentElems | e :: _ => mentElems @ [e])
+              val elemCount = Vector.length elemVec
               val mentRanks = sortUniqueInts (!arrRanksAcc)
               val rankChoices : int option list = (List.map SOME mentRanks) @ [NONE]
 
-              fun sizesForAxis (r : int, i : int) : int option list =
+              fun sizesForAxis (r : int, i : int) : int option vector =
                 let
                   val szs =
                     List.mapPartial (fn (r0, i0, sz) => if r0 = r andalso i0 = i then SOME sz else NONE)
                       (!arrAxisAcc)
                   val uniq = sortUniqueInts szs
                 in
-                  (List.map SOME uniq) @ [NONE]
+                  Vector.fromList ((List.map SOME uniq) @ [NONE])
                 end
 
-              fun dimChoicesForRank (NONE : int option) : int option list option list = [NONE]
-                | dimChoicesForRank (SOME r) : int option list option list =
-                    let
-                      fun prod ([], acc) = [SOME (List.rev acc)]
-                        | prod (choices :: rest, acc) =
-                            if List.length acc > 64 then [] (* guard *)
-                            else List.concat (List.map (fn c => prod (rest, c :: acc)) choices)
-                      val axisLists = List.tabulate (r, fn i => sizesForAxis (r, i))
-                      val estCount = List.foldl (fn (xs, p) => if p > 256 then p else p * List.length xs) 1 axisLists
-                    in
-                      if estCount > 256 then [] else prod (axisLists, [])
-                    end
-
-              val arrCells : (bool * V.cl_array_elem_type * int option list option) list option =
+              fun checkOneRank (rc : int option) : bdd_check =
                 let
-                  val dimLists = List.map dimChoicesForRank rankChoices
-                in
-                  if List.exists List.null dimLists then NONE
-                  else
+                  val mgr = Bdd.create ()
+                  val simpleBits = if needSimple then 1 else 0
+                  val elemOff = simpleBits
+                  val elemBits = bitsNeeded elemCount
+                  val elemVars = Vector.tabulate (elemBits, fn i => elemOff + i)
+                  val (axisInfos, totalBits) =
+                    case rc of
+                      NONE => (Vector.fromList [], elemOff + elemBits)
+                    | SOME r =>
+                        let
+                          fun build (i, off, acc) =
+                            if i >= r then (Vector.fromList (List.rev acc), off)
+                            else
+                              let
+                                val szVec = sizesForAxis (r, i)
+                                val cnt = Vector.length szVec
+                                val nb = bitsNeeded cnt
+                                val vars = Vector.tabulate (nb, fn j => off + j)
+                              in
+                                build (i + 1, off + nb, (szVec, cnt, vars) :: acc)
+                              end
+                        in
+                          build (0, elemOff + elemBits, [])
+                        end
+                  val uVars = makeUVars totalBits
+                  val elemValid = buildCellBdd (mgr, elemVars, elemCount, fn _ => true)
+                  val valid =
+                    Vector.foldl (fn ((_, cnt, vars), acc) =>
+                      Bdd.conj (mgr, acc, buildCellBdd (mgr, vars, cnt, fn _ => true)))
+                      elemValid axisInfos
+
+                  fun matchArr (reqSimple : bool, reqElem : V.cl_array_elem_type option, reqDims : int option list option) =
                     let
-                      val allDimCells = List.concat dimLists
-                      val total = List.length simpleVals * List.length elemVals * List.length allDimCells
+                      val spBdd =
+                        if reqSimple andalso needSimple then Bdd.var (mgr, 0)
+                        else Bdd.one mgr
+                      val elBdd =
+                        case reqElem of
+                          NONE => Bdd.one mgr
+                        | SOME re => buildCellBdd (mgr, elemVars, elemCount, fn i => Vector.sub (elemVec, i) = re)
+                      val dimBdd =
+                        case reqDims of
+                          NONE => Bdd.one mgr
+                        | SOME rds =>
+                            (case rc of
+                               NONE => Bdd.zero mgr
+                             | SOME r =>
+                                 if List.length rds <> r then Bdd.zero mgr
+                                 else
+                                   let
+                                     fun goAxis (_, [], acc) = acc
+                                       | goAxis (i, NONE :: rest, acc) = goAxis (i + 1, rest, acc)
+                                       | goAxis (i, SOME d :: rest, acc) =
+                                           let
+                                             val (szVec, cnt, vars) = Vector.sub (axisInfos, i)
+                                             val b = buildCellBdd (mgr, vars, cnt, fn j => Vector.sub (szVec, j) = SOME d)
+                                           in
+                                             goAxis (i + 1, rest, Bdd.conj (mgr, acc, b))
+                                           end
+                                   in
+                                     goAxis (0, rds, Bdd.one mgr)
+                                   end)
                     in
-                      if total > 512 then NONE
-                      else
-                        SOME (List.concat (List.map (fn sp =>
-                          List.concat (List.map (fn el =>
-                            List.map (fn ds => (sp, el, ds)) allDimCells) elemVals)) simpleVals))
+                      Bdd.conj (mgr, spBdd, Bdd.conj (mgr, elBdd, dimBdd))
                     end
+
+                  fun leaf t =
+                    case t of
+                      TSAtom symVal =>
+                        (case symNameOf symVal of
+                           SOME "SIMPLE-ARRAY" => matchArr (true, NONE, NONE)
+                         | SOME "VECTOR" => matchArr (false, NONE, SOME [NONE])
+                         | SOME "SIMPLE-VECTOR" => matchArr (true, SOME V.ElemT, SOME [NONE])
+                         | SOME "BIT-VECTOR" => matchArr (false, SOME V.ElemBit, SOME [NONE])
+                         | SOME "SIMPLE-BIT-VECTOR" => matchArr (true, SOME V.ElemBit, SOME [NONE])
+                         | SOME "STRING" =>
+                             Bdd.disj (mgr,
+                               matchArr (false, SOME V.ElemChar, SOME [NONE]),
+                               matchArr (false, SOME V.ElemNil, SOME [NONE]))
+                         | SOME "BASE-STRING" => matchArr (false, SOME V.ElemChar, SOME [NONE])
+                         | SOME "SIMPLE-STRING" =>
+                             Bdd.disj (mgr,
+                               matchArr (true, SOME V.ElemChar, SOME [NONE]),
+                               matchArr (true, SOME V.ElemNil, SOME [NONE]))
+                         | SOME "SIMPLE-BASE-STRING" => matchArr (true, SOME V.ElemChar, SOME [NONE])
+                         | SOME "SEQUENCE" => matchArr (false, NONE, SOME [NONE])
+                         | _ => Bdd.zero mgr)
+                    | TSArray {simple, elem, dims} =>
+                        matchArr (simple, Option.map upgradeElemSpec elem, dims)
+                    | _ => Bdd.zero mgr
+
+                  val phi1 = evalInBdd (mgr, totalBits, DArr, leaf, ts1)
+                  val phi2 = evalInBdd (mgr, totalBits, DArr, leaf, ts2)
+                in
+                  solveDiffBdd (mgr, uVars, valid, phi1, phi2)
                 end
+
+              fun loopRanks ([], sawUnc) = if sawUnc then CheckUncertain else CheckEmpty
+                | loopRanks (rc :: rest, sawUnc) =
+                    case checkOneRank rc of
+                      CheckWitness => CheckWitness
+                    | CheckUncertain => loopRanks (rest, true)
+                    | CheckEmpty => loopRanks (rest, sawUnc)
             in
-              case arrCells of
-                NONE => CheckUncertain
-              | SOME cells =>
-                  let
-                    val cellVec = Vector.fromList cells
-                    val kCount = Vector.length cellVec
-                    val numBits = bitsNeeded kCount
-                    val mgr = Bdd.create ()
-                    val bitVars = Vector.tabulate (numBits, fn i => i)
-                    val uVars = makeUVars numBits
-
-                    fun cellMatchesArr (sp : bool, el : V.cl_array_elem_type, ds : int option list option,
-                                        reqSimple : bool, reqElem : V.cl_array_elem_type option, reqDims : int option list option) : bool =
-                      (not reqSimple orelse sp)
-                      andalso (case reqElem of NONE => true | SOME re => el = re)
-                      andalso (case reqDims of
-                                 NONE => true
-                               | SOME rds =>
-                                   case ds of
-                                     NONE => false
-                                   | SOME cds =>
-                                       List.length rds = List.length cds
-                                       andalso ListPair.all (fn (NONE, _) => true
-                                                              | (SOME d1, SOME d2) => d1 = d2
-                                                              | (SOME _, NONE) => false) (rds, cds))
-
-                    fun leaf t =
-                      case t of
-                        TSAtom symVal =>
-                          (case symNameOf symVal of
-                             SOME "SIMPLE-ARRAY" =>
-                               buildCellBdd (mgr, bitVars, kCount, fn i =>
-                                 let val (sp, el, ds) = Vector.sub (cellVec, i) in
-                                   cellMatchesArr (sp, el, ds, true, NONE, NONE)
-                                 end)
-                           | SOME "VECTOR" =>
-                               buildCellBdd (mgr, bitVars, kCount, fn i =>
-                                 let val (sp, el, ds) = Vector.sub (cellVec, i) in
-                                   cellMatchesArr (sp, el, ds, false, NONE, SOME [NONE])
-                                 end)
-                           | SOME "SIMPLE-VECTOR" =>
-                               buildCellBdd (mgr, bitVars, kCount, fn i =>
-                                 let val (sp, el, ds) = Vector.sub (cellVec, i) in
-                                   cellMatchesArr (sp, el, ds, true, SOME V.ElemT, SOME [NONE])
-                                 end)
-                           | SOME "BIT-VECTOR" =>
-                               buildCellBdd (mgr, bitVars, kCount, fn i =>
-                                 let val (sp, el, ds) = Vector.sub (cellVec, i) in
-                                   cellMatchesArr (sp, el, ds, false, SOME V.ElemBit, SOME [NONE])
-                                 end)
-                           | SOME "SIMPLE-BIT-VECTOR" =>
-                               buildCellBdd (mgr, bitVars, kCount, fn i =>
-                                 let val (sp, el, ds) = Vector.sub (cellVec, i) in
-                                   cellMatchesArr (sp, el, ds, true, SOME V.ElemBit, SOME [NONE])
-                                 end)
-                           | SOME "STRING" =>
-                               buildCellBdd (mgr, bitVars, kCount, fn i =>
-                                 let val (sp, el, ds) = Vector.sub (cellVec, i) in
-                                   cellMatchesArr (sp, el, ds, false, SOME V.ElemChar, SOME [NONE])
-                                 end)
-                           | SOME "BASE-STRING" =>
-                               buildCellBdd (mgr, bitVars, kCount, fn i =>
-                                 let val (sp, el, ds) = Vector.sub (cellVec, i) in
-                                   cellMatchesArr (sp, el, ds, false, SOME V.ElemChar, SOME [NONE])
-                                 end)
-                           | SOME "SIMPLE-STRING" =>
-                               buildCellBdd (mgr, bitVars, kCount, fn i =>
-                                 let val (sp, el, ds) = Vector.sub (cellVec, i) in
-                                   cellMatchesArr (sp, el, ds, true, SOME V.ElemChar, SOME [NONE])
-                                 end)
-                           | SOME "SIMPLE-BASE-STRING" =>
-                               buildCellBdd (mgr, bitVars, kCount, fn i =>
-                                 let val (sp, el, ds) = Vector.sub (cellVec, i) in
-                                   cellMatchesArr (sp, el, ds, true, SOME V.ElemChar, SOME [NONE])
-                                 end)
-                           | SOME "SEQUENCE" =>
-                               buildCellBdd (mgr, bitVars, kCount, fn i =>
-                                 let val (sp, el, ds) = Vector.sub (cellVec, i) in
-                                   cellMatchesArr (sp, el, ds, false, NONE, SOME [NONE])
-                                 end)
-                           | _ => Bdd.zero mgr)
-                      | TSArray {simple, elem, dims} =>
-                          let val elUp = Option.map upgradeElemSpec elem in
-                            buildCellBdd (mgr, bitVars, kCount, fn i =>
-                              let val (sp, el, ds) = Vector.sub (cellVec, i) in
-                                cellMatchesArr (sp, el, ds, simple, elUp, dims)
-                              end)
-                          end
-                      | _ => Bdd.zero mgr
-
-                    val valid = buildCellBdd (mgr, bitVars, kCount, fn _ => true)
-                    val phi1 = evalInBdd (mgr, numBits, DArr, leaf, ts1)
-                    val phi2 = evalInBdd (mgr, numBits, DArr, leaf, ts2)
-                  in
-                    solveDiffBdd (mgr, uVars, valid, phi1, phi2)
-                  end
+              loopRanks (rankChoices, false)
             end
 
           (* 10. Function domains *)
@@ -2457,7 +2497,24 @@ struct
     end
 
   and upgradeElemSpec (spec : type_spec) : V.cl_array_elem_type =
-    if subtypepSpecs (spec, TSAtom (V.internCl "BIT")) = (true, true) then V.ElemBit
+    case spec of
+      TSAtom v =>
+        (case symNameOf v of
+           SOME "NIL" => V.ElemNil
+         | SOME "EXTENDED-CHAR" => V.ElemNil
+         | SOME "BIT" => V.ElemBit
+         | SOME "CHARACTER" => V.ElemChar
+         | SOME "BASE-CHAR" => V.ElemChar
+         | SOME "STANDARD-CHAR" => V.ElemChar
+         | SOME "DOUBLE-FLOAT" => V.ElemDFloat
+         | SOME "LONG-FLOAT" => V.ElemDFloat
+         | SOME "T" => V.ElemT
+         | _ => upgradeElemSpecGeneral spec)
+    | _ => upgradeElemSpecGeneral spec
+
+  and upgradeElemSpecGeneral (spec : type_spec) : V.cl_array_elem_type =
+    if subtypepSpecs (spec, TSAtom V.Nil) = (true, true) then V.ElemNil
+    else if subtypepSpecs (spec, TSAtom (V.internCl "BIT")) = (true, true) then V.ElemBit
     else if subtypepSpecs (spec, TSUnsignedByte (SOME 8)) = (true, true) then V.ElemU8
     else if subtypepSpecs (spec, TSAtom (V.internCl "CHARACTER")) = (true, true) then V.ElemChar
     else if subtypepSpecs (spec, TSAtom (V.internCl "DOUBLE-FLOAT")) = (true, true) then V.ElemDFloat
@@ -2518,9 +2575,10 @@ struct
          | SOME "STRING" => (case v of V.Arr a => A.isString a | _ => false)
          | SOME "SIMPLE-STRING" =>
              (case v of V.Arr a => A.isString a andalso A.isSimpleArray a | _ => false)
-         | SOME "BASE-STRING" => (case v of V.Arr a => A.isString a | _ => false)
+         | SOME "BASE-STRING" =>
+             (case v of V.Arr a => A.isVector a andalso A.elemType a = V.ElemChar | _ => false)
          | SOME "SIMPLE-BASE-STRING" =>
-             (case v of V.Arr a => A.isString a andalso A.isSimpleArray a | _ => false)
+             (case v of V.Arr a => A.isVector a andalso A.isSimpleArray a andalso A.elemType a = V.ElemChar | _ => false)
          | SOME "SEQUENCE" =>
              (case v of V.Nil => true | V.Cons _ => true | V.Arr a => A.isVector a | _ => false)
          | SOME "FUNCTION" =>
@@ -2708,15 +2766,28 @@ struct
          | NONE => false)
 
   fun typep (v : V.cl_val, specVal : V.cl_val) : bool =
-    case !typepHook (v, specVal) of
-      SOME b => b
-    | NONE => checkTypeSpec (v, parseTypeSpec specVal)
+    let
+      val isValuesSpec =
+        case symNameOf specVal of
+          SOME "VALUES" => true
+        | _ =>
+            case specVal of
+              V.Cons (ca, _) => symNameOf (!ca) = SOME "VALUES"
+            | _ => false
+    in
+      if isValuesSpec then
+        C.error (C.makeSimpleCondition ("ERROR", "TYPEP: VALUES is not a valid type specifier", []))
+      else
+        case !typepHook (v, specVal) of
+          SOME b => b
+        | NONE => checkTypeSpec (v, parseTypeSpec specVal)
+    end
 
   fun subtypep (t1 : V.cl_val, t2 : V.cl_val) : bool * bool =
     case !subtypepHook (t1, t2) of
       SOME res => res
     | NONE =>
-        if E.equal (t1, t2) then
+        if E.eq (t1, t2) then
           (case parseTypeSpec t1 of
              TSValues _ => subtypepSpecs (parseTypeSpec t1, parseTypeSpec t2)
            | _ => (true, true))
@@ -2730,12 +2801,16 @@ struct
   fun upgradedComplexPartType (specVal : V.cl_val) : V.cl_val =
     if isStarSym specVal then V.internCl "REAL"
     else
-      case upgradeComplexPartSpec (parseTypeSpec specVal) of
-        CUpgRational => V.internCl "RATIONAL"
-      | CUpgSingleFloat => V.internCl "SINGLE-FLOAT"
-      | CUpgDoubleFloat => V.internCl "DOUBLE-FLOAT"
-      | CUpgFloat => V.internCl "FLOAT"
-      | CUpgReal => V.internCl "REAL"
+      let val ts = parseTypeSpec specVal in
+        if #1 (subtypepSpecs (ts, TSAtom V.Nil)) then V.Nil
+        else
+          case upgradeComplexPartSpec ts of
+            CUpgRational => V.internCl "RATIONAL"
+          | CUpgSingleFloat => V.internCl "SINGLE-FLOAT"
+          | CUpgDoubleFloat => V.internCl "DOUBLE-FLOAT"
+          | CUpgFloat => V.internCl "FLOAT"
+          | CUpgReal => V.internCl "REAL"
+      end
 
   (* ---- COERCE (CLHS §4.4) ---- *)
 
@@ -2898,6 +2973,21 @@ struct
                    orelse nm = "DOUBLE-FLOAT" orelse nm = "LONG-FLOAT" then
                   checkPost (coerce (v, V.internCl nm))
                 else failCoerce "Cannot coerce to numeric interval type"
+            | TSOr [TSArray {elem = SOME (TSAtom charSym), dims, ...}, TSArray {elem = SOME (TSAtom V.Nil), ...}] =>
+                if symNameOf charSym = SOME "CHARACTER" then
+                  let
+                    val xs = seqToList (targetSpec, v)
+                    val n = List.length xs
+                    val () =
+                      case dims of
+                        SOME [SOME expectedLen] =>
+                          if n = expectedLen then () else failCoerce "Sequence length mismatch for COERCE"
+                      | _ => ()
+                    val cps = List.map (fn V.Char c => c | _ => failCoerce "Cannot coerce element to STRING") xs
+                  in
+                    V.makeString (Utf8.implode cps)
+                  end
+                else failCoerce "Unsupported COERCE target type"
             | TSArray {elem, dims, ...} =>
                 let
                   val isRank1 =

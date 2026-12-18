@@ -34,7 +34,7 @@ sig
   (* Parsed lambda list preserving section structure, defaults, and spans. *)
   and parsed = Parsed of {
     kind : kind,                                       (* lambda-list kind *)
-    whole : (ClSym.sym * ClSource.span) option,        (* `&whole` variable *)
+    whole : (pattern * ClSource.span) option,          (* `&whole` pattern or variable *)
     env : (ClSym.sym * ClSource.span) option,          (* `&environment` variable *)
     req : {pat : pattern, specializer : ClReader.spanned option, span : ClSource.span} list, (* required parameters *)
     opt : {pat : pattern, init : ClReader.spanned option, suppliedP : (ClSym.sym * ClSource.span) option, span : ClSource.span} list, (* `&optional` parameters *)

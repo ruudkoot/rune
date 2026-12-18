@@ -136,3 +136,14 @@
             (funcall #'char-equal #\x #\X)
             (funcall #'alpha-char-p #\q)
             (char= (funcall #'char-upcase #\m) #\M)))
+
+;;; 6. CHARACTERP & EXTENDED-CHAR type
+(show "characterp-and-extended-char"
+      (list (characterp #\A)
+            (characterp #\Space)
+            (not (characterp "A"))
+            (not (characterp 65))
+            (funcall #'characterp #\z)
+            (multiple-value-list (subtypep 'extended-char 'character))
+            (not (typep #\A 'extended-char))
+            (typep (code-char #x03BB) 'character)))

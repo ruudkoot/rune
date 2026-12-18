@@ -29,10 +29,30 @@ struct
 
   (* ---- Lifecycle, tags, and multiple values ---- *)
 
+  fun bindPrimFuns () : unit =
+    let
+      val clPkg = ClPackage.clPackage V.pkgRegistry
+    in
+      List.app (fn nm =>
+        if String.isPrefix "$" nm then ()
+        else
+          let
+            val upper = String.map Char.toUpper nm
+            val (sym, _) = ClPackage.intern (V.pkgRegistry, upper, clPkg)
+          in
+            if ClSym.fboundp (V.symRegistry, sym) then ()
+            else
+              ClSym.setSymbolFunction (V.symRegistry, sym,
+                V.Fun (V.FunN (fn args =>
+                  Pr.callPrim (nm, Vector.foldr op:: [] args))))
+          end) (Pr.primNames ())
+    end
+
   fun rt_init () : unit =
     (C.reset ();
      Sp.reset ();
-     Strm.resetStandardStreams ())
+     Strm.resetStandardStreams ();
+     bindPrimFuns ())
 
   fun rt_val_tag (v : V.cl_val) : int = V.valTag v
   fun rt_real_tag (r : V.cl_real) : int = V.realTag r
@@ -154,6 +174,7 @@ struct
         val fnVal = Vector.sub (vec, 1)
         val cell = symCellOf symVal
       in
+        ClPrims.unregisterRuntimeMacro (ClSym.cellSym cell);
         ClSym.setSymbolFunction (V.symRegistry, ClSym.cellSym cell, fnVal);
         fnVal
       end
@@ -162,7 +183,8 @@ struct
     let val cell = symCellOf symVal in
       ClSym.symbolSetfFunction (V.symRegistry, ClSym.cellSym cell)
       handle ClSym.UndefinedFunction _ =>
-        C.error (C.makeSimpleCondition ("UNDEFINED-FUNCTION", "Undefined (SETF ...) function", [("NAME", symVal)]))
+        C.error (C.makeSimpleCondition ("UNDEFINED-FUNCTION", "Undefined (SETF ...) function",
+          [("NAME", V.smlToList [V.internCl "SETF", symVal])]))
     end
 
   fun rt_set_sym_setf_fun (vec : V.cl_val vector) : V.cl_val =

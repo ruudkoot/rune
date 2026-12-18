@@ -41,20 +41,35 @@ sig
 
   (* ---- Extensible hooks (`M12` / `M17`) ---- *)
 
+  (* Callback type for expanding user `DEFTYPE` specifiers. *)
+  type deftype_hook = ClVal.cl_val -> ClVal.cl_val option
+
+  (* Callback type for custom `TYPEP` checks. *)
+  type typep_hook = ClVal.cl_val * ClVal.cl_val -> bool option
+
+  (* Callback type for custom `SUBTYPEP` checks. *)
+  type subtypep_hook = ClVal.cl_val * ClVal.cl_val -> (bool * bool) option
+
+  (* Callback type for custom `COERCE` targets. *)
+  type coerce_hook = ClVal.cl_val * ClVal.cl_val -> ClVal.cl_val option
+
+  (* Callback type for custom `TYPE-OF` descriptors. *)
+  type type_of_hook = ClVal.cl_val -> ClVal.cl_val option
+
   (* Hook to expand user `DEFTYPE` specifiers (`!deftypeHook spec`). *)
-  val deftypeHook : (ClVal.cl_val -> ClVal.cl_val option) ref
+  val deftypeHook : deftype_hook ref
 
   (* Hook to evaluate custom `TYPEP` checks (`(obj, spec)`). *)
-  val typepHook : (ClVal.cl_val * ClVal.cl_val -> bool option) ref
+  val typepHook : typep_hook ref
 
   (* Hook to evaluate custom `SUBTYPEP` checks (`(t1, t2)` -> `SOME (sub, certain)`). *)
-  val subtypepHook : (ClVal.cl_val * ClVal.cl_val -> (bool * bool) option) ref
+  val subtypepHook : subtypep_hook ref
 
   (* Hook for custom `COERCE` targets (`(obj, spec)`). *)
-  val coerceHook : (ClVal.cl_val * ClVal.cl_val -> ClVal.cl_val option) ref
+  val coerceHook : coerce_hook ref
 
   (* Hook for custom `TYPE-OF` descriptors (`!typeOfHook obj`). *)
-  val typeOfHook : (ClVal.cl_val -> ClVal.cl_val option) ref
+  val typeOfHook : type_of_hook ref
 
   (* ---- DEFTYPE and class hierarchy registries ---- *)
 

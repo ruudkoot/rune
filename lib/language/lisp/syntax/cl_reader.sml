@@ -168,25 +168,47 @@ struct
     end
 
   fun equal (a : datum, b : datum) : bool =
-    case (a, b) of
-      (DAtom x, DAtom y) => atomEq (x, y)
-    | (DStr x, DStr y) => x = y
-    | (DPath x, DPath y) => x = y
-    | (DCons (a1, d1), DCons (a2, d2)) => equal (a1, a2) andalso equal (d1, d2)
-    | (DVec v1, DVec v2) => vecAllEq equal (v1, v2)
-    | (DBitVec b1, DBitVec b2) => vecAllEq (fn (x, y) => x = y) (b1, b2)
-    | (DStruct s1, DStruct s2) =>
-        ClSym.equal (#typeName s1, #typeName s2) andalso
-        ListPair.allEq
-          (fn ((k1, v1), (k2, v2)) => ClSym.equal (k1, k2) andalso equal (v1, v2))
-          (#slots s1, #slots s2)
-    | (DArray a1, DArray a2) =>
-        #rank a1 = #rank a2 andalso
-        #dims a1 = #dims a2 andalso
-        vecAllEq equal (#elems a1, #elems a2)
-    | (DLabelDef (n1, d1), DLabelDef (n2, d2)) => n1 = n2 andalso equal (d1, d2)
-    | (DLabelRef n1, DLabelRef n2) => n1 = n2
-    | _ => false
+    let
+      val lmap : (int * int) list ref = ref []
+      fun lookupLeft n1 =
+        case List.find (fn (x, _) => x = n1) (!lmap) of
+          SOME (_, y) => SOME y
+        | NONE => NONE
+      fun lookupRight n2 =
+        case List.find (fn (_, y) => y = n2) (!lmap) of
+          SOME (x, _) => SOME x
+        | NONE => NONE
+      fun eq (x : datum, y : datum) : bool =
+        case (x, y) of
+          (DAtom ax, DAtom ay) => atomEq (ax, ay)
+        | (DStr sx, DStr sy) => sx = sy
+        | (DPath px, DPath py) => px = py
+        | (DCons (a1, d1), DCons (a2, d2)) => eq (a1, a2) andalso eq (d1, d2)
+        | (DVec v1, DVec v2) => vecAllEq eq (v1, v2)
+        | (DBitVec b1, DBitVec b2) => vecAllEq (fn (u, v) => u = v) (b1, b2)
+        | (DStruct s1, DStruct s2) =>
+            ClSym.equal (#typeName s1, #typeName s2) andalso
+            ListPair.allEq
+              (fn ((k1, v1), (k2, v2)) => ClSym.equal (k1, k2) andalso eq (v1, v2))
+              (#slots s1, #slots s2)
+        | (DArray a1, DArray a2) =>
+            #rank a1 = #rank a2 andalso
+            #dims a1 = #dims a2 andalso
+            vecAllEq eq (#elems a1, #elems a2)
+        | (DLabelDef (n1, d1), DLabelDef (n2, d2)) =>
+            (case (lookupLeft n1, lookupRight n2) of
+               (NONE, NONE) => (lmap := (n1, n2) :: !lmap; eq (d1, d2))
+             | (SOME m2, SOME m1) => m2 = n2 andalso m1 = n1 andalso eq (d1, d2)
+             | _ => false)
+        | (DLabelRef n1, DLabelRef n2) =>
+            (case (lookupLeft n1, lookupRight n2) of
+               (SOME m2, SOME m1) => m2 = n2 andalso m1 = n1
+             | (NONE, NONE) => n1 = n2
+             | _ => false)
+        | _ => false
+    in
+      eq (a, b)
+    end
 
   fun formatError {span, kind = _, message} : string =
     S.formatDiagnostic (span, "read error", message)
@@ -772,9 +794,21 @@ struct
 
   datatype label_state = LabelOpen | LabelClosed
 
+  val opaqueSeqHookRef : (ClSym.sym -> spanned list option) ref = ref (fn _ => NONE)
+  val opaqueStrHookRef : (ClSym.sym -> string option) ref = ref (fn _ => NONE)
+  fun setOpaqueSeqHook f = opaqueSeqHookRef := f
+  fun setOpaqueStrHook f = opaqueStrHookRef := f
+
+  val nextGlobalLabelId : int ref = ref 1
+  fun allocLabelIntId () : int =
+    let val id = !nextGlobalLabelId in
+      nextGlobalLabelId := id + 1;
+      id
+    end
+
   type ctx = {
     cfg : config,
-    labels : label_state IntMap.map ref,
+    labels : (int * label_state) StringMap.map ref,
     unwrapped : IntSet.set,
     bqDepth : int,
     preservingWs : bool
@@ -971,7 +1005,7 @@ struct
         let
           val allUnescaped = List.all (fn (_, esc) => not esc) chars
           val allUnescapedDots =
-            not (null chars) andalso List.all (fn (cp, esc) => cp = 46 andalso not esc) chars
+            not hadMulti andalso not (null chars) andalso List.all (fn (cp, esc) => cp = 46 andalso not esc) chars
         in
           if allUnescapedDots then
             if List.length chars = 1 then
@@ -1168,16 +1202,18 @@ struct
         end
     | Rt.StdString =>
         let
+          val rt = !(#readtable (#cfg ctx))
           val buf = CharBuf.new 32
           fun loop () =
             case readChar st of
               NONE => failAt (st, p0, ErrEof, "unterminated string literal")
-            | SOME 34 => () (* " *)
-            | SOME 92 =>    (* \ *)
-                (case readChar st of
-                   NONE => failAt (st, p0, ErrEof, "unterminated string escape")
-                 | SOME c => (CharBuf.pushString (buf, Utf8.encode c); loop ()))
-            | SOME cp => (CharBuf.pushString (buf, Utf8.encode cp); loop ())
+            | SOME cp =>
+                if cp = dispCp then ()
+                else if Rt.syntaxTrait (rt, cp) = Rt.SingleEscape then
+                  (case readChar st of
+                     NONE => failAt (st, p0, ErrEof, "unterminated string escape")
+                   | SOME c => (CharBuf.pushString (buf, Utf8.encode c); loop ()))
+                else (CharBuf.pushString (buf, Utf8.encode cp); loop ())
           val () = loop ()
           val sp = makeSpan (st, p0, curPos st)
         in
@@ -1242,7 +1278,7 @@ struct
                    let
                      val (chars, hm, endP) = readExtendedToken (ctx, st, [(cp, false)], p0)
                      val allUnescapedDots =
-                       not (null chars) andalso List.all (fn (c, esc) => c = 46 andalso not esc) chars
+                       not hm andalso not (null chars) andalso List.all (fn (c, esc) => c = 46 andalso not esc) chars
                    in
                      if allUnescapedDots then
                        if List.length chars = 1 then
@@ -1277,7 +1313,8 @@ struct
               else makeListSpanned (List.rev acc, Spanned (SAtom ANil, fullSp), fullSp)
             end
         | ItemDot dotSp =>
-            if not sup andalso null acc then
+            if sup then loop acc
+            else if null acc then
               raise ReadError {span = dotSp, kind = ErrSyntax, message = "dot '.' before any list elements"}
             else
               let
@@ -1306,7 +1343,7 @@ struct
   and readDelimitedInternal (ctx : ctx, st : stream, delimCp : int, recP : bool) : spanned list =
     let
       val rt = !(#readtable (#cfg ctx))
-      val labelsRef = if recP then #labels ctx else ref IntMap.empty
+      val labelsRef = if recP then #labels ctx else ref StringMap.empty
       val elemCtx = {
         cfg = #cfg ctx,
         labels = labelsRef,
@@ -1436,8 +1473,7 @@ struct
     in
       case d of
         Rt.DispUnknown =>
-          if sup then Rt.MacroValue (Spanned (SAtom ANil, makeSpan (st, p0, curPos st)))
-          else failAt (st, p0, ErrSyntax, "illegal sharp dispatch syntax")
+          failAt (st, p0, ErrSyntax, "illegal sharp dispatch syntax")
       | Rt.DispSharpQuote =>
           let
             val () = rejectInfix "#'"
@@ -1658,12 +1694,14 @@ struct
                          SOME rest => SOME (a :: rest)
                        | NONE => NONE)
                   | SVec v => SOME (Vector.foldr op:: [] v)
+                  | SArray {rank = 1, elems, ...} => SOME (Vector.foldr op:: [] elems)
                   | SBitVec bv =>
                       SOME (Vector.foldr (fn (b, acc) =>
                         Spanned (SAtom (ANum (NumInt (if b then z1 else z0))), spanOf s) :: acc) [] bv)
                   | SStr str =>
-                      SOME (List.map (fn cp => Spanned (SAtom (ANum (NumInt (IntInf.fromInt cp))), spanOf s))
+                      SOME (List.map (fn cp => Spanned (SAtom (AChar cp), spanOf s))
                               (Utf8.explode str))
+                  | SAtom (ASym sym) => (!opaqueSeqHookRef) sym
                   | _ => NONE
 
                 fun extract (lvl : int, node : spanned) : int list * spanned list =
@@ -1724,19 +1762,29 @@ struct
                   | SAtom (ASym sym) => SOME sym
                   | _ => NONE
 
+                fun asSlotName (s : spanned) : string option =
+                  case nodeOf s of
+                    SAtom ANil => SOME "NIL"
+                  | SAtom AT => SOME "T"
+                  | SAtom (ASym sym) =>
+                      (case (!opaqueStrHookRef) sym of
+                         SOME str => SOME str
+                       | NONE => SOME (ClSym.name sym))
+                  | SStr str => SOME str
+                  | SAtom (AChar cp) => SOME (Utf8.encode cp)
+                  | _ => NONE
+
                 val kwPkg = P.keywordPackage (#pkgReg cfg)
 
                 fun parseSlots ([], acc) = List.rev acc
                   | parseSlots ([_], _) =
                       failAt (st, p0, ErrSyntax, "odd number of slot elements in #S(...)")
                   | parseSlots (k :: v :: rest, acc) =
-                      case asSym k of
-                        NONE => failAt (st, p0, ErrSyntax, "slot name in #S(...) must be a symbol")
-                      | SOME ks =>
+                      case asSlotName k of
+                        NONE => failAt (st, p0, ErrSyntax, "slot name in #S(...) must be a string designator")
+                      | SOME nm =>
                           let
-                            val kwSym =
-                              if ClSym.isKeyword ks then ks
-                              else #1 (P.intern (#pkgReg cfg, ClSym.name ks, kwPkg))
+                            val kwSym = #1 (P.intern (#pkgReg cfg, nm, kwPkg))
                           in
                             parseSlots (rest, (kwSym, v) :: acc)
                           end
@@ -1763,6 +1811,10 @@ struct
             else
               case nodeOf body of
                 SStr s => Rt.MacroValue (Spanned (SPath s, sp))
+              | SAtom (ASym sym) =>
+                  (case (!opaqueStrHookRef) sym of
+                     SOME s => Rt.MacroValue (Spanned (SPath s, sp))
+                   | NONE => failAt (st, p0, ErrSyntax, "#P expects a string namestring"))
               | _ => failAt (st, p0, ErrSyntax, "#P expects a string namestring")
           end
       | Rt.DispLabelDef =>
@@ -1778,14 +1830,15 @@ struct
                   Rt.MacroValue (Spanned (SAtom ANil, makeSpan (st, p0, curPos st))))
                else
                  let
-                   val id = checkSmallInt ("#=", nInf)
+                   val key = IntInf.toString nInf
                    val labelsRef = #labels ctx
                  in
-                   if IntMap.member (!labelsRef, id) then
-                     failAt (st, p0, ErrSyntax, "duplicate datum label #" ^ Int.toString id ^ "=")
+                   if StringMap.member (!labelsRef, key) then
+                     failAt (st, p0, ErrSyntax, "duplicate datum label #" ^ key ^ "=")
                    else
                      let
-                       val () = labelsRef := IntMap.insert (!labelsRef, id, LabelOpen)
+                       val id = allocLabelIntId ()
+                       val () = labelsRef := StringMap.insert (!labelsRef, key, (id, LabelOpen))
                        val subCtx = {
                          cfg = cfg,
                          labels = labelsRef,
@@ -1794,7 +1847,7 @@ struct
                          preservingWs = #preservingWs ctx
                        }
                        val body = readRequired (subCtx, st)
-                       val () = labelsRef := IntMap.insert (!labelsRef, id, LabelClosed)
+                       val () = labelsRef := StringMap.insert (!labelsRef, key, (id, LabelClosed))
                        val sp = makeSpan (st, p0, curPos st)
                      in
                        Rt.MacroValue (Spanned (SLabelDef (id, body), sp))
@@ -1810,14 +1863,16 @@ struct
                  if sup then Rt.MacroValue (Spanned (SAtom ANil, sp))
                  else
                    let
-                     val id = checkSmallInt ("##", nInf)
+                     val key = IntInf.toString nInf
                    in
-                     if not (IntMap.member (!(#labels ctx), id)) then
-                       failAt (st, p0, ErrSyntax, "undefined datum label #" ^ Int.toString id ^ "#")
-                     else if IntSet.member (#unwrapped ctx, id) then
-                       failAt (st, p0, ErrSyntax, "self-referential datum label #" ^ Int.toString id ^ "#")
-                     else
-                       Rt.MacroValue (Spanned (SLabelRef id, sp))
+                     case StringMap.find (!(#labels ctx), key) of
+                       NONE =>
+                         failAt (st, p0, ErrSyntax, "undefined datum label #" ^ key ^ "#")
+                     | SOME (id, _) =>
+                         if IntSet.member (#unwrapped ctx, id) then
+                           failAt (st, p0, ErrSyntax, "self-referential datum label #" ^ key ^ "#")
+                         else
+                           Rt.MacroValue (Spanned (SLabelRef id, sp))
                    end
                end)
       | Rt.DispFeature isPlus =>
@@ -1827,7 +1882,7 @@ struct
             val () = #package cfg := P.keywordPackage (#pkgReg cfg)
             val featCtx = {
               cfg = cfg,
-              labels = ref IntMap.empty,
+              labels = ref StringMap.empty,
               unwrapped = IntSet.empty,
               bqDepth = 0,
               preservingWs = false
@@ -1956,7 +2011,7 @@ struct
     let
       val ctx : ctx = {
         cfg = #cfg st,
-        labels = ref IntMap.empty,
+        labels = ref StringMap.empty,
         unwrapped = IntSet.empty,
         bqDepth = 0,
         preservingWs = preserveWs
@@ -1975,7 +2030,7 @@ struct
     let
       val ctx : ctx = {
         cfg = #cfg st,
-        labels = ref IntMap.empty,
+        labels = ref StringMap.empty,
         unwrapped = IntSet.empty,
         bqDepth = 0,
         preservingWs = false
@@ -2029,15 +2084,19 @@ struct
         case read st of
           NONE => Complete
         | SOME _ => drain ()
+      fun restore () = (
+        #readSuppress cfg := prevSup;
+        #readEval cfg := prevEval
+      )
       val status =
-        drain ()
-        handle ReadError {span, kind, message} =>
-          (case kind of
-             ErrEof => Incomplete
-           | _ => Invalid (span, message))
+        (drain ()
+         handle ReadError {span, kind, message} =>
+           (case kind of
+              ErrEof => Incomplete
+            | _ => Invalid (span, message)))
+        handle ex => (restore (); raise ex)
     in
-      #readSuppress cfg := prevSup;
-      #readEval cfg := prevEval;
+      restore ();
       status
     end
 

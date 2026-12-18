@@ -219,9 +219,11 @@ sig
      Raises: `ClReader.ReadError` or `ExpandError`. *)
   val expandCompileFileSource : env * string * string -> expand_result
 
-  (* `expandStdlibSource (e, file, src)` reads and expands `src` incrementally
-     in `CompileFileCTT` mode so definitions and `(:compile-toplevel :load-toplevel)`
-     blocks both execute at expand time and emit into the runtime program.
+  (* `expandStdlibSource (e, file, src)` reads and expands `src` incrementally in
+     `CompileFileCTT` mode.
+
+     Definitions and `(:compile-toplevel :load-toplevel)` blocks both execute at
+     expand time and emit into the runtime program.
 
      Raises: `ClReader.ReadError` or `ExpandError`. *)
   val expandStdlibSource : env * string * string -> expand_result
@@ -231,4 +233,63 @@ sig
 
      Raises: `ClReader.ReadError` or `ExpandError`. *)
   val evalSource : env * string * string -> ClInterp.value list * env
+
+  (* ---- Runtime eval-bridge integration hooks ---- *)
+
+  (* `setExternalMacroHook fnOpt` installs a fallback global macro lookup
+     callback consulted after lexical and local `globalMacros` bindings. *)
+  val setExternalMacroHook : (ClSym.sym -> ClInterp.value option) -> unit
+
+  (* `setExternalInlineHook fnOpt` installs a fallback global `inline`/`notinline`
+     lookup callback consulted after lexical and local `globalInlines` declarations. *)
+  val setExternalInlineHook : (ClCore.fun_name -> inline_status option) -> unit
+
+  (* `setExternalOpaqueStrHook fnOpt` installs a callback extracting the string
+     payload of an opaque bridge marker symbol.
+
+     Used so docstrings and string designators remain recognized in syntax forms. *)
+  val setExternalOpaqueStrHook : (ClSym.sym -> string option) -> unit
+
+  (* `setExternalOpaqueValHook fnOpt` installs a callback converting an opaque
+     bridge marker symbol back into its underlying `ClInterp.value`.
+
+     Consulted when passing macro arguments into Lisp macro functions. *)
+  val setExternalOpaqueValHook : (ClSym.sym -> ClInterp.value option) -> unit
+
+  (* `setGlobalInlineKey (e, fnKey, status)` updates the global `inline`/`notinline`
+     declaration table of `e` for canonical function key `fnKey`. *)
+  val setGlobalInlineKey : env * string * inline_status -> unit
+
+  (* `setExternalEvalHooks hooksOpt` installs runtime eval, apply, and symbol
+     lookup callbacks for compile-time evaluation in a booted Lisp runtime. *)
+  val setExternalEvalHooks : {
+    evalExp : ClCore.cl_exp -> ClInterp.outcome,
+    apply : ClInterp.value * ClInterp.value list -> ClInterp.outcome,
+    getMacroexpandHook : unit -> ClInterp.value option,
+    getFun : ClCore.fun_name -> ClInterp.value option,
+    opaqueToSpanned : exn * ClSource.span -> ClReader.spanned option,
+    resolveUninternedSym : int -> ClSym.sym option
+  } option -> unit
+
+  (* `lookupUninternedSymById (e, symId)` returns `SOME (valId, sym)` if
+     uninterned symbol `symId` is registered in `e`.
+
+     `valId` is its interpreter symbol identifier. *)
+  val lookupUninternedSymById : env * int -> (int * ClSym.sym) option
+
+  (* `extractMacroEnv v` extracts the lexical expander environment carried by an
+     opaque `&environment` value `v`, or `NONE` if `v` is not a macro environment. *)
+  val extractMacroEnv : ClInterp.value -> env option
+
+  (* `wrapMacroEnv e` wraps expander environment `e` as an opaque `&environment`
+     `ClInterp.value`. *)
+  val wrapMacroEnv : env -> ClInterp.value
+
+  (* `undefGlobalMacro (e, sym)` removes any compile-time global macro entry
+     for `sym` in `e`. *)
+  val undefGlobalMacro : env * ClSym.sym -> unit
+
+  (* `syncReaderConfig (e, cfg)` refreshes `e`'s attached reader configuration
+     and active package from `cfg`. *)
+  val syncReaderConfig : env * ClReader.config -> unit
 end

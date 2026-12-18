@@ -360,6 +360,170 @@ struct
                        andalso read (prefix ^ "/bin/unrelated") = "keep\n",
                        "rscheme uninstall retained owned files or removed unrelated files")
     in say "PASS distribution/rscheme-install-run-uninstall\n" end
+  fun rlispArchives () =
+    let val dir = directory () ^ "/rlisp"
+        val () = InstallChecks.openTree dir
+        val () = rmTree dir
+        val () = mkdirs dir
+        val share = dir ^ "/share"
+        val () = List.app (fn (path, text) => put share path text)
+          [("ansi/boot.lisp", "(in-package :cl)\n"),
+           ("ext/mop.lisp", "(defpackage :mop)\n"),
+           ("ansi/.rlisp/stale/entry", "stale\n"),
+           ("ansi/.cm/boot.sml", "cm\n"),
+           ("ansi/stray.rbc", "bytecode\n")]
+        val sup = dir ^ "/support"
+        val () = List.app (fn (path, text) => put sup path text)
+          [("registers/units", "/tmp/build/u1.rbu\n"), ("registers/u1.rbu", "unit-reg\n"),
+           ("stack/units", "/tmp/build/u1.rbu\n"), ("stack/u1.rbu", "unit-stk\n"),
+           (".done", ""), ("registers/u1.tmp-x", "half\n")]
+        val evl = dir ^ "/eval-support"
+        val () = List.app (fn (path, text) => put evl path text)
+          [("registers/units", "e1.rbu\n"), ("registers/e1.rbu", "eval-reg\n"),
+           ("stack/units", "e1.rbu\n"), ("stack/e1.rbu", "eval-stk\n"),
+           (".done", ""), ("registers/e1.tmp-x", "half\n")]
+        val std = dir ^ "/stdlib"
+        val () = List.app (fn (path, text) => put std path text)
+          [("stdlib.manifest", "ansi/boot.lisp\n"),
+           ("ifaces/ansi_boot.cli", "iface\n"),
+           ("registers/units", "ansi_boot.rbu\n"), ("registers/ansi_boot.rbu", "std-reg\n"), ("registers/base.rbl", "link-reg\n"),
+           ("stack/units", "ansi_boot.rbu\n"), ("stack/ansi_boot.rbu", "std-stk\n"), ("stack/base.rbl", "link-stk\n"),
+           (".done", ""), ("registers/ansi_boot.tmp-x", "half\n")]
+        val snap = dir ^ "/snap"
+        val () = List.app (fn (path, text) => put snap path text)
+          [("c1/k1/e1", "unit1\n"), ("c1/units/about", "tool rlisp\n"),
+           ("memo/units/trimmed", "memo\n"), ("steps/pre-1", "step\n"), ("c1/k1/e2.tmp-x", "half\n")]
+        val (linux, windows) = maps false
+        fun runPack label extra =
+          InstallChecks.execute dir label root ""
+            ([fromRoot "bin/rune-build", "make-dist", "--version", "rlisp1", "--out", dir ^ "/archives",
+              "--lib", directory () ^ "/lib", "--license", fromRoot "LICENSE",
+              "--compiler", directory () ^ "/rune.rbc", "--repl", directory () ^ "/rune-repl.img", "--fixture"]
+             @ List.concat (List.map (fn (arch, file) => ["--linux", arch ^ "=" ^ file]) linux)
+             @ List.concat (List.map (fn (arch, file) => ["--windows", arch ^ "=" ^ file]) windows)
+             @ extra)
+        val noShare = runPack "no-share" ["--rlisp", directory () ^ "/rune.rbc"]
+        val () = need (#status noShare <> 0 andalso String.isSubstring "--rlisp-share" (#errors noShare),
+                       "packaged --rlisp without --rlisp-share")
+        val noRlisp = runPack "no-rlisp" ["--rlisp-share", share]
+        val () = need (#status noRlisp <> 0 andalso String.isSubstring "--rlisp" (#errors noRlisp),
+                       "packaged --rlisp-share without --rlisp")
+        val () = put dir "empty-share/ansi/README.md" "no boot.lisp\n"
+        val noBase = runPack "no-base" ["--rlisp", directory () ^ "/rune.rbc", "--rlisp-share", dir ^ "/empty-share"]
+        val () = need (#status noBase <> 0 andalso String.isSubstring "boot.lisp" (#errors noBase),
+                       "packaged --rlisp-share without boot.lisp")
+        val () = Scenarios.success (runPack "pack-fixture"
+          ["--rlisp", directory () ^ "/rune.rbc", "--rlisp-share", share,
+           "--rlisp-support", sup, "--rlisp-eval-support", evl, "--rlisp-stdlib", std, "--rlisp-snapshot", snap])
+        val tarfile = dir ^ "/archives/rune-rlisp1-linux.tar.gz"
+        val tar = ArchiveCheck.tar (ArchiveCheck.decode dir "rlisp.tar" ["gzip", "-dc", tarfile])
+        val top = "rune-rlisp1-linux/"
+        val rlMembers = List.map (fn m : ArchiveCheck.member => String.extract (#name m, size top, NONE))
+          (List.filter (fn m : ArchiveCheck.member => String.isPrefix (top ^ "lib/rlisp/") (#name m)) tar)
+        val () = ArchiveCheck.memberNames
+          ["lib/rlisp/ansi/boot.lisp", "lib/rlisp/ext/mop.lisp",
+           "lib/rlisp/rlisp.eval.layer/registers/e1.rbu", "lib/rlisp/rlisp.eval.layer/registers/units",
+           "lib/rlisp/rlisp.eval.layer/stack/e1.rbu", "lib/rlisp/rlisp.eval.layer/stack/units",
+           "lib/rlisp/rlisp.layer/c1/k1/e1", "lib/rlisp/rlisp.layer/c1/units/about",
+           "lib/rlisp/rlisp.rbc",
+           "lib/rlisp/rlisp.stdlib.layer/ifaces/ansi_boot.cli",
+           "lib/rlisp/rlisp.stdlib.layer/registers/ansi_boot.rbu", "lib/rlisp/rlisp.stdlib.layer/registers/base.rbl", "lib/rlisp/rlisp.stdlib.layer/registers/units",
+           "lib/rlisp/rlisp.stdlib.layer/stack/ansi_boot.rbu", "lib/rlisp/rlisp.stdlib.layer/stack/base.rbl", "lib/rlisp/rlisp.stdlib.layer/stack/units",
+           "lib/rlisp/rlisp.stdlib.layer/stdlib.manifest",
+           "lib/rlisp/rlisp.support.layer/registers/u1.rbu", "lib/rlisp/rlisp.support.layer/registers/units",
+           "lib/rlisp/rlisp.support.layer/stack/u1.rbu", "lib/rlisp/rlisp.support.layer/stack/units"] rlMembers
+        val () = need (List.all (fn m : ArchiveCheck.member =>
+          (not (String.isPrefix (top ^ "lib/rlisp/rlisp.layer/") (#name m))
+           andalso not (String.isPrefix (top ^ "lib/rlisp/rlisp.support.layer/") (#name m))
+           andalso not (String.isPrefix (top ^ "lib/rlisp/rlisp.eval.layer/") (#name m))
+           andalso not (String.isPrefix (top ^ "lib/rlisp/rlisp.stdlib.layer/") (#name m)))
+          orelse #mode m = 292) tar,
+          "rlisp layers in Linux tar are not read-only")
+        val zipfile = dir ^ "/archives/rune-rlisp1-windows.zip"
+        val zipped = ArchiveCheck.zip (ArchiveCheck.binary zipfile)
+        val wtop = "rune-rlisp1-windows/"
+        val wrl = List.map (fn m : ArchiveCheck.zipped => String.extract (#name m, size wtop, NONE))
+          (List.filter (fn m : ArchiveCheck.zipped =>
+            String.isPrefix (wtop ^ "lib/rlisp/") (#name m) orelse #name m = wtop ^ "wrappers/rlisp.cmd") zipped)
+        val () = ArchiveCheck.memberNames
+          ["lib/rlisp/ansi/boot.lisp", "lib/rlisp/ext/mop.lisp",
+           "lib/rlisp/rlisp.eval.layer/registers/e1.rbu", "lib/rlisp/rlisp.eval.layer/registers/units",
+           "lib/rlisp/rlisp.eval.layer/stack/e1.rbu", "lib/rlisp/rlisp.eval.layer/stack/units",
+           "lib/rlisp/rlisp.layer/c1/k1/e1", "lib/rlisp/rlisp.layer/c1/units/about",
+           "lib/rlisp/rlisp.rbc",
+           "lib/rlisp/rlisp.stdlib.layer/ifaces/ansi_boot.cli",
+           "lib/rlisp/rlisp.stdlib.layer/registers/ansi_boot.rbu", "lib/rlisp/rlisp.stdlib.layer/registers/base.rbl", "lib/rlisp/rlisp.stdlib.layer/registers/units",
+           "lib/rlisp/rlisp.stdlib.layer/stack/ansi_boot.rbu", "lib/rlisp/rlisp.stdlib.layer/stack/base.rbl", "lib/rlisp/rlisp.stdlib.layer/stack/units",
+           "lib/rlisp/rlisp.stdlib.layer/stdlib.manifest",
+           "lib/rlisp/rlisp.support.layer/registers/u1.rbu", "lib/rlisp/rlisp.support.layer/registers/units",
+           "lib/rlisp/rlisp.support.layer/stack/u1.rbu", "lib/rlisp/rlisp.support.layer/stack/units",
+           "wrappers/rlisp.cmd"] wrl
+        val unitsData = ArchiveCheck.decode dir "rlisp-units" ["unzip", "-p", zipfile, wtop ^ "lib/rlisp/rlisp.support.layer/registers/units"]
+        val () = need (unitsData = "u1.rbu\n", "rlisp support layer units manifest retained build-tree path")
+        val cmdData = ArchiveCheck.decode dir "rlisp-cmd" ["unzip", "-p", zipfile, wtop ^ "wrappers/rlisp.cmd"]
+        val () = need (String.isSubstring "\r\n" cmdData andalso String.isSubstring "..\\lib\\rlisp\\rlisp.rbc" cmdData
+                       andalso String.isSubstring "..\\lib\\rlisp\\rlisp.support.layer" cmdData
+                       andalso String.isSubstring "..\\lib\\rlisp\\rlisp.eval.layer" cmdData
+                       andalso String.isSubstring "..\\lib\\rlisp\\rlisp.stdlib.layer" cmdData
+                       andalso String.isSubstring "..\\lib\\rlisp\\rlisp.layer" cmdData,
+                       "Windows rlisp.cmd is missing CRLF or launcher commands")
+        (* real end-to-end check: pack real rlisp, share/rlisp, support/eval/stdlib/snapshot layers and bin/runevm *)
+        val () = need (exists (fromRoot "bin/rlisp.rbc")
+                       andalso isDir (fromRoot "bin/rlisp.support.layer")
+                       andalso isDir (fromRoot "bin/rlisp.eval.layer")
+                       andalso isDir (fromRoot "bin/rlisp.stdlib.layer")
+                       andalso isDir (fromRoot "bin/rlisp.layer"),
+                       "no built rlisp or layers to ship (make rlisp)")
+        val result = InstallChecks.execute dir "pack-real" root ""
+          ([fromRoot "bin/rune-build", "make-dist", "--version", "rlisp2", "--out", dir ^ "/real",
+            "--lib", directory () ^ "/lib", "--license", fromRoot "LICENSE",
+            "--compiler", directory () ^ "/rune.rbc", "--repl", directory () ^ "/rune-repl.img",
+            "--rlisp", fromRoot "bin/rlisp.rbc", "--rlisp-share", fromRoot "share/rlisp",
+            "--rlisp-support", fromRoot "bin/rlisp.support.layer",
+            "--rlisp-eval-support", fromRoot "bin/rlisp.eval.layer",
+            "--rlisp-stdlib", fromRoot "bin/rlisp.stdlib.layer",
+            "--rlisp-snapshot", fromRoot "bin/rlisp.layer",
+            "--fixture"]
+           @ List.concat (List.map (fn (arch, file) => ["--linux", arch ^ "=" ^ (if arch = "x86_64" then fromRoot "bin/runevm" else file)]) linux)
+           @ List.concat (List.map (fn (arch, file) => ["--windows", arch ^ "=" ^ file]) windows))
+        val () = Scenarios.success result
+        val tree = dir ^ "/tree"
+        val () = mkdirs tree
+        val () = Scenarios.success (InstallChecks.execute dir "extract" root "" ["tar", "-xzf", dir ^ "/real/rune-rlisp2-linux.tar.gz", "-C", tree])
+        val prefix = dir ^ "/RLisp relocated prefix"
+        val script = tree ^ "/rune-rlisp2-linux/install.sh"
+        val () = Scenarios.success (InstallChecks.execute dir "install" root "" ["sh", script, "--prefix", prefix, "--arch", "x86_64"])
+        val wrapper = read (prefix ^ "/bin/rlisp")
+        val () = need (String.isSubstring "/lib/rlisp" wrapper andalso not (String.isSubstring root wrapper),
+                       "rlisp launcher is not relocatable")
+        fun filesOf d = if isDir d then List.concat (List.map (fn n => filesOf (d ^ "/" ^ n)) (entries d)) else [d]
+        val layer = prefix ^ "/lib/rlisp/rlisp.layer"
+        val shipped = filesOf layer
+        val () = need (not (List.null shipped) andalso List.all (fn f => not (OS.FileSys.access (f, [OS.FileSys.A_WRITE]))) shipped,
+                       "installed rlisp.layer is missing or not read-only")
+        val stdlibLayer = prefix ^ "/lib/rlisp/rlisp.stdlib.layer"
+        val shippedStdlib = filesOf stdlibLayer
+        val () = need (not (List.null shippedStdlib) andalso List.all (fn f => not (OS.FileSys.access (f, [OS.FileSys.A_WRITE]))) shippedStdlib,
+                       "installed rlisp.stdlib.layer is missing or not read-only")
+        val work = dir ^ "/work"
+        val () = put work "main.lisp" "(format t \"~D~%\" (+ 20 22))\n"
+        val () = Scenarios.success (InstallChecks.execute dir "rlisp-version" work "" [prefix ^ "/bin/rlisp", "--version"])
+        val compiled = InstallChecks.execute dir "rlisp-compile" work ""
+          [prefix ^ "/bin/rlisp", "--show-units", "--store", dir ^ "/own-store", "main.lisp", "-o", "main.rbc"]
+        val () = Scenarios.success compiled
+        val () = need (filesOf layer = shipped, "installed rlisp wrote into read-only rlisp.layer")
+        val () = Scenarios.output (InstallChecks.execute dir "rlisp-run" work "" [prefix ^ "/bin/runevm", "main.rbc"]) "42\n"
+        val () = Scenarios.output (InstallChecks.execute dir "rlisp-interp" work ""
+          [prefix ^ "/bin/rlisp", "--store", dir ^ "/own-store", "main.lisp"]) "42\n"
+        val () = Scenarios.output (InstallChecks.execute dir "rlisp-ext" work ""
+          [prefix ^ "/bin/rlisp", "--ext=mop", "--no-store", "-e", "(class-name (find-class 'standard-class))"]) "STANDARD-CLASS\n"
+        val () = write (prefix ^ "/bin/unrelated", "keep\n")
+        val () = Scenarios.success (InstallChecks.execute dir "uninstall" root "" ["sh", script, "--prefix", prefix, "--uninstall"])
+        val () = need (not (exists (prefix ^ "/bin/rlisp")) andalso not (exists (prefix ^ "/lib/rlisp"))
+                       andalso not (exists (prefix ^ "/lib/rune"))
+                       andalso read (prefix ^ "/bin/unrelated") = "keep\n",
+                       "rlisp uninstall retained owned files or removed unrelated files")
+    in say "PASS distribution/rlisp-install-run-uninstall\n" end
   fun archives () =
     let val dir = directory ()
         val (linux, windows) = maps false
@@ -676,6 +840,20 @@ struct
                        "Windows installer omitted rscheme launcher, base.sld, or layers")
         val () = Scenarios.success (InstallChecks.execute dir "windows-rscheme-uninstall" (stage ^ "/rscheme-prefix") "" ["cmd.exe", "/c", "uninstall.bat"])
         val () = need (not (exists (stage ^ "/rscheme-prefix")), "Windows rscheme uninstall left its prefix")
+        (* Verify rlisp.cmd and rlisp library installation and clean uninstall on Windows. *)
+        val rlispZip = dir ^ "/rlisp/archives/rune-rlisp1-windows.zip"
+        val () = Scenarios.success (InstallChecks.execute dir "windows-rlisp-extract" root "" ["unzip", "-q", rlispZip, "-d", stage])
+        val () = Scenarios.success (InstallChecks.execute dir "windows-rlisp-install" stage ""
+            ["cmd.exe", "/c", "set RUNE_INSTALL_PAUSE=1&& call rune-rlisp1-windows\\install.bat --prefix rlisp-prefix --arch x86_64 --no-register"])
+        val () = need (exists (stage ^ "/rlisp-prefix/bin/rlisp.cmd") andalso exists (stage ^ "/rlisp-prefix/lib/rlisp/rlisp.rbc")
+                       andalso exists (stage ^ "/rlisp-prefix/lib/rlisp/ansi/boot.lisp")
+                       andalso exists (stage ^ "/rlisp-prefix/lib/rlisp/rlisp.support.layer/registers/u1.rbu")
+                       andalso exists (stage ^ "/rlisp-prefix/lib/rlisp/rlisp.eval.layer/registers/e1.rbu")
+                       andalso exists (stage ^ "/rlisp-prefix/lib/rlisp/rlisp.stdlib.layer/stdlib.manifest")
+                       andalso exists (stage ^ "/rlisp-prefix/lib/rlisp/rlisp.layer/c1/k1/e1"),
+                       "Windows installer omitted rlisp launcher, boot.lisp, or layers")
+        val () = Scenarios.success (InstallChecks.execute dir "windows-rlisp-uninstall" (stage ^ "/rlisp-prefix") "" ["cmd.exe", "/c", "uninstall.bat"])
+        val () = need (not (exists (stage ^ "/rlisp-prefix")), "Windows rlisp uninstall left its prefix")
         val () = rmTree stage
     in say "PASS distribution/windows-installer\n" end
 end

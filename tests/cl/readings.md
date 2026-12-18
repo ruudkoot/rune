@@ -1,6 +1,6 @@
 # Readings of Common Lisp Standards for `rlisp`
 
-Where ANSI INCITS 226-1994 (Common Lisp HyperSpec / CLHS), *The Art of the Metaobject Protocol* (AMOP), or the five opt-in modern extensions leave a choice implementation-defined, or where live external oracles (`sbcl 2.2.9`, `clisp 2.49.93 -ansi`, and optional `ecl 21.2.1`, verified on this host) disagree with each other, the resolution is recorded here as a numbered reading (`R1`–`R10`, extensible in later milestones) and cross-referenced in the `reading` column of `tests/cl/conformance.tsv`.
+Where ANSI INCITS 226-1994 (Common Lisp HyperSpec / CLHS), *The Art of the Metaobject Protocol* (AMOP), or the five opt-in modern extensions leave a choice implementation-defined, or where live external oracles (`sbcl 2.2.9`, `clisp 2.49.93 -ansi`, and optional `ecl 21.2.1`, verified on this host) disagree with each other, the resolution is recorded here as a numbered reading (`R1`–`R14`, extensible in later milestones) and cross-referenced in the `reading` column of `tests/cl/conformance.tsv`.
 
 All literal standard deviations (if any arise during conformance sweeps) must be recorded in `tests/cl/deviations.tsv` with a valid `ground` (`wrong`, `contradictory`, `ambiguous`, or `conceded by the Standard`) and a pinned regression test. Currently `tests/cl/deviations.tsv` is empty.
 
@@ -111,4 +111,59 @@ All literal standard deviations (if any arise during conformance sweeps) must be
 - **GNU CLISP 2.49.93 (`-ansi`):** `CALL-ARGUMENTS-LIMIT = 4096`, `LAMBDA-PARAMETERS-LIMIT = 4096`, `MULTIPLE-VALUES-LIMIT = 128`, `ARRAY-RANK-LIMIT = 4096`, `ARRAY-DIMENSION-LIMIT = 4294967296`, `ARRAY-TOTAL-SIZE-LIMIT = 4294967296`.
 - **ECL 21.2.1:** `CALL-ARGUMENTS-LIMIT = 65536`, `LAMBDA-PARAMETERS-LIMIT = 65536`, `MULTIPLE-VALUES-LIMIT = 64`, `ARRAY-RANK-LIMIT = 64`, `ARRAY-DIMENSION-LIMIT = 2305843009213693951`, `ARRAY-TOTAL-SIZE-LIMIT = 2305843009213693951`.
 
-**`rlisp` reading:** `rlisp` sets `CALL-ARGUMENTS-LIMIT = 65536`, `LAMBDA-PARAMETERS-LIMIT = 65536`, `MULTIPLE-VALUES-LIMIT = 256`, `ARRAY-RANK-LIMIT = 65536`, `ARRAY-DIMENSION-LIMIT = MOST-POSITIVE-FIXNUM`, and `ARRAY-TOTAL-SIZE-LIMIT = MOST-POSITIVE-FIXNUM`, and enforces the exact CLHS §3.2.3.1 `EVAL-WHEN` compile-file / `COMPILE-FILE-TOO` / top-level vs non-top-level matrix.
+**`rlisp` reading:** `rlisp` sets `CALL-ARGUMENTS-LIMIT = 4096`, `LAMBDA-PARAMETERS-LIMIT = 4096`, `MULTIPLE-VALUES-LIMIT = 256`, `ARRAY-RANK-LIMIT = 65536`, `ARRAY-DIMENSION-LIMIT = MOST-POSITIVE-FIXNUM`, and `ARRAY-TOTAL-SIZE-LIMIT = MOST-POSITIVE-FIXNUM`, and enforces the exact CLHS §3.2.3.1 `EVAL-WHEN` compile-file / `COMPILE-FILE-TOO` / top-level vs non-top-level matrix.
+
+---
+
+### R11. IEEE-754 gradual underflow by default in `EXP` / `EXPT`
+**Standard:** ANSI CLHS §12.1.4.3 (Rule of Float Underflow and Overflow) vs. §12.2 (`EXP`, `EXPT` — *"Might signal `floating-point-underflow`"*).
+
+**What the text says.** CLHS §12.1.4.3 states that floating-point underflow signals `FLOATING-POINT-UNDERFLOW`, whereas the dictionary entries for arithmetic operations including `EXP` and `EXPT` state only that they *"might signal `floating-point-underflow`"* (documented as an `:ANSI-SPEC-PROBLEM` under `:NO-FLOATING-POINT-UNDERFLOW-BY-DEFAULT` in Paul Dietz's `ansi-test/notes.lsp`).
+
+**Oracles (verified live):**
+- **SBCL 2.2.9:** IEEE-754 gradual underflow by default (`(exp -1000.0f0) => 0.0`, `(expt 2.0d0 -2000) => 0.0d0`; does not signal).
+- **ECL 21.2.1:** IEEE-754 gradual underflow by default (returns `0.0` / `0.0d0`; does not signal).
+- **GNU CLISP 2.49.93 (`-ansi`):** Signals `FLOATING-POINT-UNDERFLOW`.
+
+**`rlisp` reading:** Match SBCL and ECL (and IEEE-754 default non-trapping semantics): floating-point underflow in `EXP` and `EXPT` produces gradual underflow to `0.0` rather than signaling `FLOATING-POINT-UNDERFLOW` by default. In `bin/rune-external clconf`, the 8 Dietz `ansi-test` cases tagged `:NO-FLOATING-POINT-UNDERFLOW-BY-DEFAULT` (`EXP.ERROR.8`–`11`, `EXPT.ERROR.8`–`11`) are disabled via `rt::disable-note`.
+
+---
+
+### R12. Atomic condition type names in `MAKE-CONDITION`
+**Standard:** ANSI CLHS §9.2 (`MAKE-CONDITION`).
+
+**What the text says.** The `MAKE-CONDITION` dictionary entry specifies its first argument `type` as a condition type specifier, which literally permits compound type specifiers such as `(OR PROGRAM-ERROR TYPE-ERROR)` or `(AND SIMPLE-ERROR TYPE-ERROR)`, even though compound types have no unique condition class to instantiate (documented as an `:ANSI-SPEC-PROBLEM` under `:MAKE-CONDITION-WITH-COMPOUND-NAME` in `ansi-test/notes.lsp`: *"They probably meant only non-compound names."*).
+
+**Oracles (verified live):**
+- **SBCL 2.2.9:** Rejects `(make-condition '(or program-error type-error))` and `(make-condition '(and simple-error type-error))` with an error.
+- **GNU CLISP 2.49.93 (`-ansi`):** Rejects both with an error.
+- **ECL 21.2.1:** Rejects both with an error.
+
+**`rlisp` reading:** Match SBCL, CLISP, and ECL: `MAKE-CONDITION` accepts condition type names (symbols naming condition types, or condition classes) and signals `TYPE-ERROR` for compound type specifiers. In `bin/rune-external clconf`, the 2 Dietz `ansi-test` cases tagged `:MAKE-CONDITION-WITH-COMPOUND-NAME` (`MAKE-CONDITION.3`, `MAKE-CONDITION.4`) are disabled via `rt::disable-note`.
+
+---
+
+### R13. `UPGRADED-COMPLEX-PART-TYPE` and `(COMPLEX ...)` subtyping (§4.2.3)
+**Standard:** ANSI CLHS §4.2.3 (Type Specifiers — `COMPLEX`), §12.2 (`UPGRADED-COMPLEX-PART-TYPE`).
+
+**What the text says.** CLHS §4.2.3 defines the compound type specifier `(COMPLEX typespec)` to be equivalent to `(COMPLEX (UPGRADED-COMPLEX-PART-TYPE 'typespec))`, and CLHS §12.2 requires `UPGRADED-COMPLEX-PART-TYPE` to preserve subtype monotonicity (`T1 <: T2 => UCPT(T1) <: UCPT(T2)`).
+
+**Oracles (verified live):**
+- **ECL 21.2.1:** Distinct upgraded complex part types `RATIONAL`, `SINGLE-FLOAT`, `DOUBLE-FLOAT`, `FLOAT`, and `REAL` (`(upgraded-complex-part-type 'single-float) => SINGLE-FLOAT`, `(upgraded-complex-part-type '(float 0.0 1.0)) => FLOAT`, and `(subtypep '(complex single-float) '(complex float)) => T, T`).
+- **SBCL 2.2.9:** Upgrades `(float 0.0 1.0)` all the way to `REAL` (no distinct `FLOAT` intermediate upgrade).
+- **GNU CLISP 2.49.93 (`-ansi`):** Upgrades all real part types to `REAL`.
+
+**`rlisp` reading:** Match ECL's `UPGRADED-COMPLEX-PART-TYPE` lattice (`NIL`, `RATIONAL`, `SINGLE-FLOAT`, `DOUBLE-FLOAT`, `FLOAT`, `REAL`), where `(SUBTYPEP '(COMPLEX SINGLE-FLOAT) '(COMPLEX FLOAT))` is `(VALUES T T)` per CLHS §4.2.3 (`SINGLE-FLOAT <: FLOAT`). Dietz's `SUBTYPEP-COMPLEX.8` (`:case2` in `types-and-classes/subtypep-complex.lsp`) asserts `(SUBTYPEP '(COMPLEX t1) '(COMPLEX t2)) => (NIL T)` whenever `UCPT(t1)` is a strict subtype of `UCPT(t2)` — contradicting CLHS §4.2.3 (and failing identically on ECL 21.2.1); `bin/rune-external clconf` marks `SUBTYPEP-COMPLEX.8` as an expected failure.
+
+---
+
+### R14. Specialized `(ARRAY NIL)` and `(VECTOR NIL)` as `STRING` (§15.1.2.1, §16.1.1)
+**Standard:** ANSI CLHS §15.1.2.1 (Array Upgrading), §16.1.1 (Strings — `STRING`, `SIMPLE-STRING`, `BASE-STRING`, `SIMPLE-BASE-STRING`).
+
+**What the text says.** Because `NIL` is a subtype of both `BIT` and `CHARACTER` and `BIT ∩ CHARACTER = NIL`, subtype preservation in CLHS §15.1.2.1 requires `(UPGRADED-ARRAY-ELEMENT-TYPE NIL)` to be `NIL`. CLHS §16.1.1 defines `STRING` as the union of all specialized vectors whose element type is a subtype of `CHARACTER`, which includes `(VECTOR NIL)` while keeping `BASE-STRING` equal to `(VECTOR BASE-CHAR)` (`(VECTOR CHARACTER)` in `rlisp`).
+
+**Oracles (verified live):**
+- **GNU CLISP 2.49.93 (`-ansi`):** `(upgraded-array-element-type nil) => NIL`, `(stringp (make-array 0 :element-type nil)) => T`, `(subtypep 'string 'base-string) => NIL, T`.
+- **SBCL 2.2.9 & ECL 21.2.1:** `(upgraded-array-element-type nil) => NIL`, while `(stringp (make-array 0 :element-type nil)) => NIL` (`notes.lsp` disables `:nil-vectors-are-strings` for ECL/OpenMCL/GCL).
+
+**`rlisp` reading:** Implement specialized `ElemNil` (`(ARRAY NIL)`) arrays and treat `(VECTOR NIL)` as `STRING` and `SIMPLE-STRING` (matching CLISP 2.49.93 and literal CLHS §16.1.1) while keeping `BASE-STRING` and `SIMPLE-BASE-STRING` strictly `CHARACTER`-backed (`ElemChar`), so all 56 nil-array and `:NIL-VECTORS-ARE-STRINGS` tests in Dietz's `ansi-test` pass without disabling any note.

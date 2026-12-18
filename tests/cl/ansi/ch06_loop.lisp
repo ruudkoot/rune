@@ -76,7 +76,7 @@
   (let ((res (loop for i from 1 to 3
                    initially (push (list :init1 i) log) (push :init2 log)
                    collect (* i 10)
-                   finally (push (list :fin1 i) log) (push :fin2 log))))
+                   finally (push (list :fin1 (not (null (member i '(3 4))))) log) (push :fin2 log))))
     (show "init-fin-normal" (list res (nreverse log)))))
 
 (let ((log nil))

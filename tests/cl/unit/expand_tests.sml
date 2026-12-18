@@ -647,6 +647,53 @@ struct
 
       val internSrc = "(list (symbol-name (intern \"M16-TMP-SYM\")) (symbol-name (intern \"M16-KW\" \"KEYWORD\")))"
       val _ = evalExpectStrs ("ClExpand intern extraPrim", env0, internSrc, ["(\"M16-TMP-SYM\" \"M16-KW\")"])
+
+      (* Macrolet quoting '#:sym + nested defmacro-in-macrolet lint/leakage check *)
+      val mSymSrc = String.concatWith "\n" [
+        "(macrolet ((m () ''#:g))",
+        "  (let ((x (m))) (list (eq x x) (null (symbol-package x)) (symbol-name x))))"
+      ]
+      val mSymRes = expandAndLint (env0, mSymSrc)
+      val mSymTxt = ClCoreText.toString (#program mSymRes)
+      val () = check ("macrolet '#:sym does not leak $expand-uninterned-sym",
+        not (String.isSubstring "$expand-uninterned-sym" mSymTxt))
+      val _ = evalExpectStrs ("macrolet '#:sym evaluates cleanly", env0, mSymSrc, ["(T T \"G\")"])
+
+      val nestedDefmacSrc = String.concatWith "\n" [
+        "(macrolet ((outer ()",
+        "             (defmacro inner-unint () ''#:nested)",
+        "             '(inner-unint)))",
+        "  (symbol-name (outer)))"
+      ]
+      val nestedRes = expandAndLint (env0, nestedDefmacSrc)
+      val nestedTxt = ClCoreText.toString (#program nestedRes)
+      val () = check ("nested defmacro-in-macrolet does not leak $expand-uninterned-sym",
+        not (String.isSubstring "$expand-uninterned-sym" nestedTxt) andalso
+        List.all (fn {core, ...} =>
+          not (String.isSubstring "$expand-uninterned-sym"
+                (ClCoreText.toString {package = NONE, decls = [], init = C.Lam core})))
+          (#macros nestedRes))
+      val _ = evalExpectStrs ("nested defmacro-in-macrolet evaluates", env0, nestedDefmacSrc, ["\"NESTED\""])
+
+      (* ActionEvaluate (eval-when (:compile-toplevel) (in-package "CL-USER")) *)
+      val _ = expandAndLint (env0, "(eval-when (:compile-toplevel) (in-package \"COMMON-LISP-USER\"))")
+
+      (* Cross-quote #n=/#n# datum labels preserve EQ identity across separate QUOTEs *)
+      val crossQuote1 = "(eq '#1=(1 . #1#) '#1#)"
+      val _ = expandAndLint (env0, crossQuote1)
+      val _ = evalExpectStrs ("cross-quote self-cycle EQ", env0, crossQuote1, ["T"])
+
+      val crossQuote2 = "(let ((a '(x . #1=(y))) (b '(z . #1#))) (list (eq (cdr a) (cdr b)) (car (cdr b))))"
+      val _ = expandAndLint (env0, crossQuote2)
+      val _ = evalExpectStrs ("cross-quote shared tail EQ", env0, crossQuote2, ["(T COMMON-LISP-USER::Y)"])
+
+      val crossQuote3 = "(let ((x '#1=(1 . #2=(2 . #1#)))) (list (eq (cdr x) '#2#) (eq (cdr (cdr x)) '#1#)))"
+      val _ = expandAndLint (env0, crossQuote3)
+      val _ = evalExpectStrs ("cross-quote mutually recursive labels EQ", env0, crossQuote3, ["(T T)"])
+
+      val crossProgn = "(progn (defun cq-f () '#1=(1 . #1#)) (eq (cq-f) '#1#))"
+      val _ = expandAndLint (env0, crossProgn)
+      val _ = evalExpectStrs ("cross-quote across PROGN top-level defun", env0, crossProgn, ["T"])
     in
       ()
     end

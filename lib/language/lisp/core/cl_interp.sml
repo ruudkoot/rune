@@ -4,6 +4,8 @@ struct
   structure C = ClCore
   structure P = ClPackage
   structure Sym = ClSym
+  structure R = ClReader
+  structure Rt = ClReadtable
 
   datatype real_val =
       RInt of IntInf.int
@@ -169,7 +171,12 @@ struct
   exception InterpClosInstance of clos_instance
   exception InterpClosPic4 of clos_pic4
   exception InterpUnboundSlot
+  exception InterpRandomState of Random.gen ref
   exception ExInterpPkg of P.package
+  exception ExInterpReadtable of int * R.spanned Rt.readtable
+
+  val defaultInterpRandomState : Random.gen ref =
+    ref (Random.fromSeed 0wx123456789ABCDEF1)
 
   datatype istream_backing =
       IStdIn
@@ -194,6 +201,7 @@ struct
     | IConcatenated of istream list ref
     | ITwoWay of {input : istream, output : istream}
     | IEcho of {input : istream, output : istream}
+    | IStreamOps of R.spanned Rt.stream_ops
 
   and istream = IStream of {
     id : int,
@@ -258,12 +266,24 @@ struct
     applyOpaque = NONE
   }
 
+  type raw_frame = {
+    name : C.fun_name option,
+    span : C.span,
+    args : value list,
+    lex : value ref IntMap.map,
+    blocks : (int * bool ref) IntMap.map,
+    tags : (int * bool ref) IntMap.map
+  }
+
   datatype vm = VM of {
     prog : C.program ref,
     pkgReg : P.registry,
-    symbols : sym_cell StringTable.table,
+    clSymbols : sym_cell StringTable.table,
+    kwSymbols : sym_cell StringTable.table,
+    pkgSymbols : sym_cell StringTable.table StringTable.table,
     nilCell : sym_cell,
     tCell : sym_cell,
+    uninternedCells : sym_cell IntMap.map ref,
     setfFuns : value StringTable.table,
     ltvCache : value list IntMap.map ref,
     stepLimit : int option,
@@ -276,20 +296,22 @@ struct
     debuggerHook : (vm * value * restart_frame list -> value list option) option ref,
     interruptPollHook : (unit -> unit) option ref,
     hasInterruptPoll : bool ref,
+    stepCheckNeeded : bool ref,
     condSubtypeHook : (value * C.sym_ref -> bool) option ref,
     condSubtypeFn : value option ref,
     makeConditionFn : value option ref,
     traceOutHook : (string -> unit) option ref,
     tracedFuns : C.fun_name list ref,
     traceDepth : int ref,
-    frames : frame_info list ref,
+    rawFrames : raw_frame list ref,
+    evalDepth : int ref,
     hooks : runtime_hooks,
-    extraPrims : (value list -> prim_result) StringMap.map,
+    extraPrimTable : (value list -> prim_result) StringTable.table,
+    hasExtraPrims : bool,
     applyOpaque : (value * value list * C.span -> value list option) option,
     gensymCounter : int ref,
     osEnvOverlay : (string * string option) list ref
   }
-
   fun unVM (VM r) = r
 
   (* ---- Package & symbol normalization ---- *)
@@ -360,37 +382,62 @@ struct
         end
     end
 
-  fun getSymCell (vm : vm, sr0 : C.sym_ref) : sym_cell =
+  fun registerSymCell (vm : vm, tbl : sym_cell StringTable.table, pkgName : string, symName : string) : sym_cell =
     let
-      val sr = normalizeSymRef sr0
+      val c = makeSymCell {pkg = SOME pkgName, name = symName}
+      val reg = #pkgReg (unVM vm)
+      val pk =
+        case P.findPackage (reg, pkgName) of
+          SOME p => p
+        | NONE => P.makePackage (reg, {name = pkgName, nicknames = [], use = []})
+      val _ =
+        case P.findSymbol (symName, pk) of
+          SOME _ => ()
+        | NONE => ignore (P.intern (reg, symName, pk))
     in
-      case (#pkg sr, #name sr) of
-        (SOME "COMMON-LISP", "NIL") => #nilCell (unVM vm)
-      | (SOME "COMMON-LISP", "T") => #tCell (unVM vm)
-      | (NONE, name) => makeSymCell {pkg = NONE, name = name}
-      | (SOME pkgName, symName) =>
-          let val k = symTableKey sr in
-            case StringTable.find (#symbols (unVM vm), k) of
-              SOME c => c
-            | NONE =>
-                let
-                  val c = makeSymCell sr
-                  val reg = #pkgReg (unVM vm)
-                  val pk =
-                    case P.findPackage (reg, pkgName) of
-                      SOME p => p
-                    | NONE => P.makePackage (reg, {name = pkgName, nicknames = [], use = []})
-                  val _ =
-                    case P.findSymbol (symName, pk) of
-                      SOME _ => ()
-                    | NONE => ignore (P.intern (reg, symName, pk))
-                in
-                  StringTable.insert (#symbols (unVM vm), k, c);
-                  c
-                end
-          end
+      StringTable.insert (tbl, symName, c);
+      c
     end
 
+  fun getSymCell (vm : vm, sr0 : C.sym_ref) : sym_cell =
+    case (#pkg sr0, #name sr0) of
+      (NONE, name) => makeSymCell {pkg = NONE, name = name}
+    | (SOME p, name) =>
+        let
+          val pNorm = if p = "CL" then "COMMON-LISP" else if p = "USER" then "CL-USER" else p
+        in
+          if pNorm = "COMMON-LISP" then
+            if name = "NIL" then #nilCell (unVM vm)
+            else if name = "T" then #tCell (unVM vm)
+            else
+              let val tbl = #clSymbols (unVM vm) in
+                case StringTable.find (tbl, name) of
+                  SOME c => c
+                | NONE => registerSymCell (vm, tbl, pNorm, name)
+              end
+          else if pNorm = "KEYWORD" then
+            let val tbl = #kwSymbols (unVM vm) in
+              case StringTable.find (tbl, name) of
+                SOME c => c
+              | NONE => registerSymCell (vm, tbl, pNorm, name)
+            end
+          else
+            let
+              val pTbls = #pkgSymbols (unVM vm)
+              val tbl =
+                case StringTable.find (pTbls, pNorm) of
+                  SOME t => t
+                | NONE =>
+                    let val t = StringTable.create 64 in
+                      StringTable.insert (pTbls, pNorm, t);
+                      t
+                    end
+            in
+              case StringTable.find (tbl, name) of
+                SOME c => c
+              | NONE => registerSymCell (vm, tbl, pNorm, name)
+            end
+        end
   fun internSym (vm : vm, sr : C.sym_ref) : value =
     #sym (getSymCell (vm, sr))
 
@@ -400,6 +447,24 @@ struct
     | VT => SOME (#tCell (unVM vm))
     | VSym {pkg = SOME p, name, uninterned = false, ...} =>
         SOME (getSymCell (vm, {pkg = SOME p, name = name}))
+    | VSym {id, uninterned = true, ...} =>
+        let val tblRef = #uninternedCells (unVM vm) in
+          case IntMap.find (!tblRef, id) of
+            SOME c => SOME c
+          | NONE =>
+              let val c = {
+                id = id,
+                sym = v,
+                value = ref NONE,
+                funVal = ref NONE,
+                plist = ref VNil,
+                special = ref false,
+                constant = ref false
+              } in
+                tblRef := IntMap.insert (!tblRef, id, c);
+                SOME c
+              end
+        end
     | _ => NONE
 
   fun getSpecial (vm : vm, sr : C.sym_ref) : value option =
@@ -438,11 +503,19 @@ struct
     orelse Option.isSome (#onReturn d)
     orelse Option.isSome (#onStep d)
 
-  fun refreshHasDebug (vm : vm) : unit =
+  fun refreshStepCheck (vm : vm) : unit =
+    let val r = unVM vm in
+      #stepCheckNeeded r :=
+        (#hasBudget r orelse !(#hasInterruptPoll r) orelse !(#hasDebug r))
+    end
+
+  fun refreshHasDebug (vm : vm) : unit = (
     #hasDebug (unVM vm) :=
       (debugEnabled (!(#debug (unVM vm)))
        orelse Option.isSome (!(#stepHook (unVM vm)))
-       orelse not (List.null (!(#tracedFuns (unVM vm)))))
+       orelse not (List.null (!(#tracedFuns (unVM vm)))));
+    refreshStepCheck vm
+  )
 
   fun setDebugHooks (vm : vm, d : debug_hooks) : unit = (
     #debug (unVM vm) := d;
@@ -460,7 +533,8 @@ struct
 
   fun setInterruptPollHook (vm : vm, h : (unit -> unit) option) : unit = (
     #interruptPollHook (unVM vm) := h;
-    #hasInterruptPoll (unVM vm) := Option.isSome h
+    #hasInterruptPoll (unVM vm) := Option.isSome h;
+    refreshStepCheck vm
   )
 
   fun setConditionSubtypeHook (vm : vm, h : (value * C.sym_ref -> bool) option) : unit =
@@ -483,7 +557,14 @@ struct
 
   fun tracedFuns (vm : vm) : C.fun_name list = !(#tracedFuns (unVM vm))
 
-  fun backtrace (vm : vm) : frame_info list = !(#frames (unVM vm))
+  fun backtrace (vm : vm) : frame_info list =
+    List.map (fn rf => {
+      id = allocUid (),
+      name = case #name rf of SOME nm => C.funNameToString nm | NONE => "<lambda>",
+      span = #span rf,
+      args = #args rf,
+      env = {lex = #lex rf, blocks = #blocks rf, tags = #tags rf}
+    }) (!(#rawFrames (unVM vm)))
 
   fun frameLocals (f : frame_info) : (int * value) list =
     List.map (fn (k, r) => (k, !r)) (IntMap.listItemsi (#lex (#env f)))
@@ -585,6 +666,103 @@ struct
             end
           else NONE
       | _ => NONE
+    end
+
+  fun isTaggedClArray (v : value) : bool =
+    case v of
+      VVec {elems, ...} =>
+        Array.length elems = 8 andalso
+        (case Array.sub (elems, 0) of
+           VSym {name = "%CL-ARRAY", ...} => true
+         | _ => false)
+    | _ => false
+
+  fun isInterpStructInstance (v : value) : bool =
+    case v of
+      VVec {elems, ...} =>
+        Array.length elems = 3 andalso
+        (case Array.sub (elems, 0) of
+           VSym {name = "%__RLISP-STRUCT-INSTANCE__", ...} => true
+         | _ => false)
+    | _ => false
+
+  fun taggedClArray1dInfo (v : value) : (int * string) option =
+    case v of
+      VVec {elems, ...} =>
+        if Array.length elems = 8 andalso
+           (case Array.sub (elems, 0) of VSym {name = "%CL-ARRAY", ...} => true | _ => false) then
+          (case Array.sub (elems, 2) of
+             VCons {car = ref (VFix totalZ), cdr = ref VNil, ...} =>
+               let
+                 val fpLen =
+                   case Array.sub (elems, 5) of
+                     VCons {car = ref (VFix fpZ), ...} => IntInf.toInt fpZ
+                   | _ => IntInf.toInt totalZ
+                 val etName =
+                   case Array.sub (elems, 3) of
+                     VSym {name, ...} => name
+                   | _ => ""
+               in
+                 SOME (Int.max (0, fpLen), etName)
+               end
+           | _ => NONE)
+        else NONE
+    | _ => NONE
+
+  fun setTaggedClCharAt (v : value, idx : int, ch : int) : bool =
+    let
+      fun symIs (VSym {name, ...}, target) = name = target
+        | symIs _ = false
+      fun writeChunk (VVec {elems, ...}, i) =
+            if Array.length elems >= 3 andalso symIs (Array.sub (elems, 0), "%CL-CHUNKED") then
+              let
+                val lvl = case Array.sub (elems, 1) of VFix z => IntInf.toInt z | _ => 0
+                fun walk (0, VVec {elems = leaf, ...}, rem) =
+                      if rem >= 0 andalso rem < Array.length leaf then
+                        (Array.update (leaf, rem, VChar ch); true)
+                      else false
+                  | walk (l, VVec {elems = nd, ...}, rem) =
+                      let
+                        fun pow16 (0, acc) = acc | pow16 (k, acc) = pow16 (k - 1, acc * 16)
+                        val step = pow16 (l, 1)
+                        val q = rem div step
+                      in
+                        if q >= 0 andalso q < Array.length nd then
+                          walk (l - 1, Array.sub (nd, q), rem mod step)
+                        else false
+                      end
+                  | walk _ = false
+              in
+                walk (lvl, Array.sub (elems, 2), i)
+              end
+            else if i >= 0 andalso i < Array.length elems then
+              (Array.update (elems, i, VChar ch); true)
+            else false
+        | writeChunk (VStr (arr, _), i) =
+            if i >= 0 andalso i < Array.length arr then (Array.update (arr, i, ch); true) else false
+        | writeChunk _ = false
+      fun writeAt (arrVal, i) =
+        case arrVal of
+          VStr (arr, _) =>
+            if i >= 0 andalso i < Array.length arr then (Array.update (arr, i, ch); true) else false
+        | VVec {elems, ...} =>
+            if Array.length elems = 8 andalso symIs (Array.sub (elems, 0), "%CL-ARRAY") then
+              (case Array.sub (elems, 6) of
+                 VNil => writeChunk (Array.sub (elems, 1), i)
+               | disp =>
+                   let val off = case Array.sub (elems, 7) of VFix z => IntInf.toInt z | _ => 0 in
+                     writeAt (disp, off + i)
+                   end)
+            else false
+        | _ => false
+    in
+      case taggedClArray1dInfo v of
+        SOME (len, etName) =>
+          if (etName = "CHARACTER" orelse etName = "BASE-CHAR" orelse etName = "STANDARD-CHAR" orelse etName = "EXTENDED-CHAR")
+             andalso idx >= 0 andalso idx < len then
+            writeAt (v, idx)
+          else false
+      | NONE => false
     end
 
   fun interpStrOpt (v : value) : string option =
@@ -930,6 +1108,7 @@ struct
             "#<" ^ C.symRefToString condType ^ " \"" ^ message ^ "\">"
         | VPath s => "#P\"" ^ escapePathStr s ^ "\""
         | VOpaque (ExInterpStream _) => "#<STREAM>"
+        | VOpaque (ExInterpReadtable _) => "#<READTABLE>"
         | VOpaque (ExInterpPkg p) => "#<PACKAGE \"" ^ Option.getOpt (P.packageName p, "<deleted>") ^ "\">"
         | VOpaque (InterpClosWrapper w) => "#<WRAPPER " ^ show (seen, #className w) ^ ">"
         | VOpaque (InterpClosInstance inst) =>
@@ -942,10 +1121,16 @@ struct
                 "#<" ^ show (seen', #className w) ^ ">"
               end
         | VOpaque (InterpClosPic4 p) => "#<PIC4 " ^ Int.toString (#id p) ^ ">"
+        | VOpaque (InterpRandomState _) => "#<RANDOM-STATE>"
         | VOpaque ex => "#<OPAQUE " ^ General.exnName ex ^ ">"
     in
       show (IntSet.empty, v)
     end
+
+  val opaqueEqHookRef : (exn * exn -> bool) option ref = ref NONE
+
+  fun setOpaqueEqHook (predOpt : (exn * exn -> bool) option) : unit =
+    opaqueEqHookRef := predOpt
 
   fun isEq (a : value, b : value) : bool =
     case (a, b) of
@@ -964,9 +1149,16 @@ struct
         let val IStream r1 = s1 val IStream r2 = s2 in #id r1 = #id r2 end
     | (VOpaque (ExInterpPkg p1), VOpaque (ExInterpPkg p2)) =>
         P.packageId p1 = P.packageId p2
+    | (VOpaque (ExInterpReadtable (id1, _)), VOpaque (ExInterpReadtable (id2, _))) =>
+        id1 = id2
     | (VOpaque (InterpClosWrapper w1), VOpaque (InterpClosWrapper w2)) => #id w1 = #id w2
     | (VOpaque (InterpClosInstance c1), VOpaque (InterpClosInstance c2)) => #id c1 = #id c2
     | (VOpaque (InterpClosPic4 p1), VOpaque (InterpClosPic4 p2)) => #id p1 = #id p2
+    | (VOpaque (InterpRandomState r1), VOpaque (InterpRandomState r2)) => r1 = r2
+    | (VOpaque e1, VOpaque e2) =>
+        (case !opaqueEqHookRef of
+           SOME pred => pred (e1, e2)
+         | NONE => false)
     | _ => false
 
   fun realSameBits (x : real, y : real) : bool =
@@ -1551,6 +1743,7 @@ struct
                     let val i = !cursor in
                       if i < endIdx then (cursor := i + 1; SOME (Array.sub (codes, i))) else NONE
                     end
+                | IStreamOps ops => #readChar ops ()
                 | IFile f =>
                     if not (#elemCharP f) then iFail (errFn, "TYPE-ERROR", "read-char: not a character stream", [("DATUM", iStreamVal s)])
                     else
@@ -1655,6 +1848,7 @@ struct
       | IStringIn {codes, cursor, ...} =>
           if !cursor > 0 andalso Array.sub (codes, !cursor - 1) = cp then cursor := !cursor - 1
           else #unreadChars r := cp :: (!(#unreadChars r))
+      | IStreamOps ops => #unreadChar ops cp
       | _ =>
           if not (iInputP (errFn, s)) then iFail (errFn, "STREAM-ERROR", "Not an input stream", [("STREAM", iStreamVal s)])
           else #unreadChars r := cp :: (!(#unreadChars r))
@@ -2312,34 +2506,17 @@ struct
   fun numEq (a : value, b : value) : bool option =
     case (a, b) of
       (VComp (ar, ai), VComp (br, bi)) =>
-        let
-          val ra = makeComplexVal (ar, RInt 0)
-          val rb = makeComplexVal (br, RInt 0)
-          val ia = makeComplexVal (ai, RInt 0)
-          val ib = makeComplexVal (bi, RInt 0)
-        in
-          SOME (realCompare (ra, rb) = SOME EQUAL andalso realCompare (ia, ib) = SOME EQUAL)
-        end
+        SOME (realValCompare (ar, br) = SOME EQUAL andalso realValCompare (ai, bi) = SOME EQUAL)
     | (VComp (ar, ai), _) =>
         (case numToRealVal b of
            NONE => NONE
-         | SOME _ =>
-             let
-               val ra = makeComplexVal (ar, RInt 0)
-               val ia = makeComplexVal (ai, RInt 0)
-             in
-               SOME (realCompare (ra, b) = SOME EQUAL andalso realCompare (ia, VFix 0) = SOME EQUAL)
-             end)
+         | SOME br =>
+             SOME (realValCompare (ar, br) = SOME EQUAL andalso realValCompare (ai, RInt 0) = SOME EQUAL))
     | (_, VComp (br, bi)) =>
         (case numToRealVal a of
            NONE => NONE
-         | SOME _ =>
-             let
-               val rb = makeComplexVal (br, RInt 0)
-               val ib = makeComplexVal (bi, RInt 0)
-             in
-               SOME (realCompare (a, rb) = SOME EQUAL andalso realCompare (ib, VFix 0) = SOME EQUAL)
-             end)
+         | SOME ar =>
+             SOME (realValCompare (ar, br) = SOME EQUAL andalso realValCompare (bi, RInt 0) = SOME EQUAL))
     | _ => Option.map (fn ord => ord = EQUAL) (realCompare (a, b))
 
   val nanVal = Real.posInf - Real.posInf
@@ -2426,6 +2603,99 @@ struct
           end
       end
 
+  fun casin (z as {re = x, im = y} : Complex.t) : Complex.t =
+    if Real.isNan x orelse Real.isNan y then {re = nanVal, im = nanVal}
+    else if Real.== (y, 0.0) andalso Real.abs x <= 1.0 then
+      {re = Math.asin x, im = y}
+    else
+      let
+        val w = Complex.asin z
+        val imMag = Real.abs (#im w)
+        val imSigned =
+          if Real.== (y, 0.0) then
+            if x > 1.0 then ~imMag else imMag
+          else if y < 0.0 then ~imMag
+          else imMag
+      in
+        {re = #re w, im = imSigned}
+      end
+
+  fun cacos (z as {re = x, im = y} : Complex.t) : Complex.t =
+    if Real.isNan x orelse Real.isNan y then {re = nanVal, im = nanVal}
+    else if Real.== (y, 0.0) andalso Real.abs x <= 1.0 then
+      {re = Math.acos x, im = ~y}
+    else
+      let
+        val w = Complex.acos z
+        val imMag = Real.abs (#im w)
+        val imSigned =
+          if Real.== (y, 0.0) then
+            if x > 1.0 then imMag else ~imMag
+          else if y < 0.0 then imMag
+          else ~imMag
+      in
+        {re = #re w, im = imSigned}
+      end
+
+  fun catan (z as {re = x, im = y} : Complex.t) : Complex.t =
+    if Real.isNan x orelse Real.isNan y then {re = nanVal, im = nanVal}
+    else if Real.== (y, 0.0) then
+      {re = Math.atan x, im = y}
+    else if Real.== (x, 0.0) andalso Real.abs y > 1.0 then
+      let
+        val rePart = Real.copySign (0.5 * Math.pi, x)
+        val w = Complex.atan z
+      in
+        {re = rePart, im = #im w}
+      end
+    else
+      Complex.atan z
+
+  fun casinh ({re = x, im = y} : Complex.t) : Complex.t =
+    if Real.isNan x orelse Real.isNan y then {re = nanVal, im = nanVal}
+    else if Real.== (y, 0.0) then
+      let
+        val ax = Real.abs x
+        val r =
+          if ax < 1.0e8 then Math.ln (ax + Math.sqrt (ax * ax + 1.0))
+          else Math.ln ax + Math.ln 2.0
+      in
+        {re = if Real.signBit x then ~r else r, im = y}
+      end
+    else
+      let
+        val iz = {re = ~y, im = x}
+        val w = casin iz
+      in
+        {re = #im w, im = ~(#re w)}
+      end
+
+  fun cacosh ({re = x, im = y} : Complex.t) : Complex.t =
+    if Real.isNan x orelse Real.isNan y then {re = nanVal, im = nanVal}
+    else if Real.== (y, 0.0) andalso x >= 1.0 then
+      {re = Math.ln (x + Math.sqrt (x * x - 1.0)), im = 0.0}
+    else
+      let
+        val zp1 = csqrt {re = 0.5 * (x + 1.0), im = 0.5 * y}
+        val zm1 = csqrt {re = 0.5 * (x - 1.0), im = 0.5 * y}
+        val w = cln (Complex.add (zp1, zm1))
+      in
+        {re = 2.0 * #re w, im = 2.0 * #im w}
+      end
+
+  fun catanh ({re = x, im = y} : Complex.t) : Complex.t =
+    if Real.isNan x orelse Real.isNan y then {re = nanVal, im = nanVal}
+    else if Real.== (y, 0.0) andalso Real.abs x < 1.0 then
+      {re = 0.5 * Math.ln ((1.0 + x) / (1.0 - x)), im = y}
+    else
+      let
+        val l1 = cln {re = 1.0 + x, im = y}
+        val l2 = cln {re = 1.0 - x, im = ~y}
+        val d = Complex.sub (l1, l2)
+      in
+        {re = 0.5 * #re d, im = 0.5 * #im d}
+      end
+
   fun gcdIntInf (a : IntInf.int, b : IntInf.int) : IntInf.int =
     let
       fun g (x, y) =
@@ -2501,6 +2771,30 @@ struct
                       spec : C.lambda_spec,
                       args : value list,
                       span : C.span) : value ref IntMap.map =
+    if List.null (#opt spec) andalso not (Option.isSome (#rest spec))
+       andalso List.null (#key spec) andalso not (#allowOtherKeys spec) andalso List.null (#aux spec) then
+      let
+        fun errProg msg =
+          raise ExCondition (makeCond (clSym "PROGRAM-ERROR", msg ^ " at " ^ C.formatSpan span, []))
+      in
+        case (#req spec, args) of
+          ([], []) => closureEnv
+        | ([v1], [a1]) => IntMap.insert (closureEnv, v1, ref a1)
+        | ([v1, v2], [a1, a2]) => IntMap.insert (IntMap.insert (closureEnv, v1, ref a1), v2, ref a2)
+        | ([v1, v2, v3], [a1, a2, a3]) =>
+            IntMap.insert (IntMap.insert (IntMap.insert (closureEnv, v1, ref a1), v2, ref a2), v3, ref a3)
+        | _ =>
+            let
+              fun bindReqs ([], [], env) = env
+                | bindReqs (_ :: _, [], _) = errProg "Too few arguments"
+                | bindReqs ([], _ :: _, _) = errProg "Too many arguments"
+                | bindReqs (v :: vs, a :: restArgs, env) =
+                    bindReqs (vs, restArgs, IntMap.insert (env, v, ref a))
+            in
+              bindReqs (#req spec, args, closureEnv)
+            end
+      end
+    else
     let
       fun errProg msg =
         raise ExCondition (makeCond (clSym "PROGRAM-ERROR", msg ^ " at " ^ C.formatSpan span, []))
@@ -2614,12 +2908,12 @@ struct
              (case cb (exp, dbgEnv) of
                 StepContinue => setStepHook (vm, NONE)
               | StepInto => #stepOverDepth (unVM vm) := NONE
-              | StepOver => #stepOverDepth (unVM vm) := SOME (List.length (!(#frames (unVM vm))))
+              | StepOver => #stepOverDepth (unVM vm) := SOME (List.length (!(#rawFrames (unVM vm))))
               | StepAbort =>
                   raise ExCondition (makeCond (clSym "SIMPLE-ERROR", "Execution aborted by debugger step", []))))
     | SOME cb =>
         let
-          val curDepth = List.length (!(#frames (unVM vm)))
+          val curDepth = List.length (!(#rawFrames (unVM vm)))
           val shouldStop =
             case !(#stepOverDepth (unVM vm)) of
               NONE => true
@@ -2695,535 +2989,1598 @@ struct
       | NONE => raise ExCondition condVal
     end
 
-  fun evalCore (vm : vm,
-                initEnv : value ref IntMap.map,
-                initBlocks : (int * bool ref) IntMap.map,
-                initTags : (int * bool ref) IntMap.map,
-                rootExp : C.cl_exp) : value list =
+
+  type prim_ctx = {
+    vm : vm,
+    applyVal : value * value list * C.span -> value list,
+    execPrim : string * value list * C.span -> value list,
+    nm : string,
+    span : C.span
+  }
+
+  val builtinPrimTable : (prim_ctx * value list -> value list) StringTable.table =
     let
-      fun stepTick (exp : C.cl_exp, env, blocks, tags) : unit =
-        let
-          val () =
-            if !(#hasInterruptPoll (unVM vm)) then
-              case !(#interruptPollHook (unVM vm)) of SOME f => f () | NONE => ()
-            else ()
-          val () =
-            if #hasBudget (unVM vm) then
-              let val n = !(#stepsTaken (unVM vm)) + 1 in
-                #stepsTaken (unVM vm) := n;
-                case #stepLimit (unVM vm) of
-                  SOME lim => if n > lim then raise ExStepLimit else ()
-                | NONE => ()
-              end
-            else
-              #stepsTaken (unVM vm) := !(#stepsTaken (unVM vm)) + 1
-        in
-          if !(#hasDebug (unVM vm)) then
-            runStepHook (vm, exp, {lex = env, blocks = blocks, tags = tags})
-          else ()
+      val tbl : (prim_ctx * value list -> value list) StringTable.table = StringTable.create 1024
+      fun reg (name : string, f : prim_ctx * value list -> value list) : unit =
+        StringTable.insert (tbl, name, f)
+      fun errPrim (vm, applyVal, span, ty, msg) : 'a =
+        let val cond = makeCond (clSym ty, msg, []) in
+          ignore (raiseErrorCondition (vm, applyVal, cond, span));
+          raise ExCondition cond
         end
-
-      fun eval (env : value ref IntMap.map,
-                blockEnv : (int * bool ref) IntMap.map,
-                tagEnv : (int * bool ref) IntMap.map,
-                exp : C.cl_exp) : value list =
+      fun errTypePrim (vm, applyVal, span, msg, datum, expType) : 'a =
+        let val cond = makeCond (clSym "TYPE-ERROR", msg, [("DATUM", datum), ("EXPECTED-TYPE", #sym (getSymCell (vm, clSym expType)))]) in
+          ignore (raiseErrorCondition (vm, applyVal, cond, span));
+          raise ExCondition cond
+        end
+      fun boolVal b = if b then VT else VNil
+    in
+      reg ("$apply", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
-          val () = stepTick (exp, env, blockEnv, tagEnv)
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
         in
-          case exp of
-            C.Lit d => [constToValue (vm, d)]
-          | C.LexRef v =>
-              (case IntMap.find (env, v) of
-                 SOME r => [!r]
-               | NONE =>
-                   raiseErrorCondition (vm, applyVal,
-                     makeCond (clSym "UNBOUND-VARIABLE",
-                       "Unbound lexical variable stamp " ^ Int.toString v, []),
-                     C.noSpan))
-          | C.LexSet (v, rhs) =>
-              let val sv = primaryOf (eval (env, blockEnv, tagEnv, rhs)) in
-                case IntMap.find (env, v) of
-                  SOME r => (r := sv; [sv])
-                | NONE =>
-                    raiseErrorCondition (vm, applyVal,
-                      makeCond (clSym "UNBOUND-VARIABLE",
-                        "Unbound lexical variable stamp " ^ Int.toString v, []),
-                      C.noSpan)
-              end
-          | C.SpecRef sr =>
-              let val cell = getSymCell (vm, sr) in
-                case !(#value cell) of
-                  SOME v => [v]
-                | NONE =>
-                    raiseErrorCondition (vm, applyVal,
-                      makeCond (clSym "UNBOUND-VARIABLE",
-                        "Unbound variable " ^ C.symRefToString sr,
-                        [("NAME", internSym (vm, sr))]),
-                      C.noSpan)
-              end
-          | C.SpecSet (sr, rhs) =>
+          case args of
+            f :: rest => 
               let
-                val sv = primaryOf (eval (env, blockEnv, tagEnv, rhs))
-                val cell = getSymCell (vm, sr)
+                fun gather [last] =
+                      (case listToValues last of
+                         SOME xs => xs
+                       | NONE => err ("TYPE-ERROR", "apply: last argument must be a proper list"))
+                  | gather (x :: xs) = x :: gather xs
+                  | gather [] = []
               in
-                if !(#constant cell) then
-                  raiseErrorCondition (vm, applyVal,
-                    makeCond (clSym "PROGRAM-ERROR",
-                      "Cannot assign constant symbol " ^ C.symRefToString sr, []),
-                    C.noSpan)
-                else (
-                  #value cell := SOME sv;
-                  [sv]
-                )
+                applyVal (f, gather rest, span)
               end
-          | C.SpecBind (bs, body) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("apply", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            f :: rest => 
               let
-                val evaluated = List.map (fn (sr, rhs) =>
-                  (sr, primaryOf (eval (env, blockEnv, tagEnv, rhs)))) bs
+                fun gather [last] =
+                      (case listToValues last of
+                         SOME xs => xs
+                       | NONE => err ("TYPE-ERROR", "apply: last argument must be a proper list"))
+                  | gather (x :: xs) = x :: gather xs
+                  | gather [] = []
+              in
+                applyVal (f, gather rest, span)
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$funcall", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            f :: rest => applyVal (f, rest, span)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("funcall", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            f :: rest => applyVal (f, rest, span)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$values-list", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [lst] => 
+              (case listToValues lst of
+                 SOME xs => xs
+               | NONE => err ("TYPE-ERROR", "values-list: expected proper list"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("values-list", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [lst] => 
+              (case listToValues lst of
+                 SOME xs => xs
+               | NONE => err ("TYPE-ERROR", "values-list: expected proper list"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("values", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            xs => xs
+      );
+      reg ("$handler-bind", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+          fun parseHandlerPairs (VNil, acc) = List.rev acc
+            | parseHandlerPairs (VCons {car, cdr, ...}, acc) =
+                (case !car of
+                   VCons {car = tyVal, cdr = fnCell, ...} =>
+                     let
+                       val fnVal =
+                         case !fnCell of
+                           VCons {car = f, ...} => !f
+                         | f => f
+                       val tyRef =
+                         case valueToSymCell (vm, !tyVal) of
+                           SOME c =>
+                             (case #sym c of
+                                VNil => clSym "NIL"
+                              | VT => clSym "T"
+                              | VSym {pkg, name, ...} => {pkg = pkg, name = name}
+                              | _ => clSym "T")
+                         | NONE => err ("TYPE-ERROR", "$handler-bind: type specifier must be a symbol")
+                     in
+                       parseHandlerPairs (!cdr, {condType = tyRef, handler = fnVal} :: acc)
+                     end
+                 | _ => err ("TYPE-ERROR", "$handler-bind: expected handler pair"))
+            | parseHandlerPairs _ = err ("TYPE-ERROR", "$handler-bind: handler list must be proper list")
+
+        in
+          case args of
+            [hList, thunk] => 
+              let
+                val cluster = parseHandlerPairs (hList, [])
                 val hooks = #hooks (unVM vm)
-                val savedTrail = #getDynTrail hooks ()
-                val savedOlds =
-                  List.map (fn (sr, newVal) =>
-                    let val cell = getSymCell (vm, sr) val prev = !(#value cell) in
-                      #value cell := SOME newVal;
-                      (sr, cell, prev)
+                val saved = #getHandlers hooks ()
+                val () = #setHandlers hooks (cluster :: saved)
+                fun pop () = #setHandlers hooks saved
+              in
+                (applyVal (thunk, [], span) before pop ())
+                handle ex => (pop (); raise ex)
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$restart-bind", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+          fun parseRestartSpecs (VNil, acc) : restart_frame list = List.rev acc
+            | parseRestartSpecs (VCons {car, cdr, ...}, acc) =
+                (case listToValues (!car) of
+                   SOME (nmVal :: fnVal :: opts) =>
+                     let
+                       val nmRef =
+                         case valueToSymCell (vm, nmVal) of
+                           SOME c =>
+                             (case #sym c of
+                                VNil => clSym "NIL"
+                              | VT => clSym "T"
+                              | VSym {pkg, name, ...} => {pkg = pkg, name = name}
+                              | _ => clSym "RESTART")
+                         | NONE => err ("TYPE-ERROR", "$restart-bind: restart name must be a symbol")
+                       val (interOpt, repOpt, testOpt) =
+                         case opts of
+                           [] => (NONE, NONE, NONE)
+                         | [i] => (if isTruthy i then SOME i else NONE, NONE, NONE)
+                         | [i, r] => (if isTruthy i then SOME i else NONE, if isTruthy r then SOME r else NONE, NONE)
+                         | i :: r :: t :: _ =>
+                             (if isTruthy i then SOME i else NONE,
+                              if isTruthy r then SOME r else NONE,
+                              if isTruthy t then SOME t else NONE)
+                       val rf : restart_frame = {
+                         name = nmRef,
+                         function = fnVal,
+                         interactive = interOpt,
+                         report = repOpt,
+                         test = testOpt,
+                         conditions = ref []
+                       }
+                     in
+                       parseRestartSpecs (!cdr, rf :: acc)
+                     end
+                 | _ => err ("TYPE-ERROR", "$restart-bind: invalid restart spec"))
+            | parseRestartSpecs _ = err ("TYPE-ERROR", "$restart-bind: restart list must be proper list")
+
+        in
+          case args of
+            [rList, thunk] => 
+              let
+                val cluster = parseRestartSpecs (rList, [])
+                val hooks = #hooks (unVM vm)
+                val saved = #getRestarts hooks ()
+                val () = #setRestarts hooks (cluster :: saved)
+                fun pop () = #setRestarts hooks saved
+              in
+                (applyVal (thunk, [], span) before pop ())
+                handle ex => (pop (); raise ex)
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$with-condition-restarts", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [condVal, rList, thunk] => 
+              let
+                val names =
+                  case listToValues rList of
+                    SOME xs => xs
+                  | NONE => err ("TYPE-ERROR", "with-condition-restarts: expected list")
+                val allR = activeRestarts vm
+                val matched = List.filter (fn r =>
+                  List.exists (fn n => symRefMatchesVal (vm, #name r, n)) names) allR
+                val () = List.app (fn r => #conditions r := condVal :: !(#conditions r)) matched
+                fun pop () =
+                  List.app (fn r =>
+                    #conditions r := List.filter (fn c => not (isEq (c, condVal))) (!(#conditions r))) matched
+              in
+                (applyVal (thunk, [], span) before pop ())
+                handle ex => (pop (); raise ex)
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$signal", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            datum :: _ => 
+              let
+                val c =
+                  case datum of
+                    VCondition _ => datum
+                  | VStr (arr, _) => makeCond (clSym "SIMPLE-CONDITION", strToSml arr, [])
+                  | VSym {pkg, name, ...} => makeCond ({pkg = pkg, name = name}, name, [])
+                  | _ => makeCond (clSym "SIMPLE-CONDITION", valueToString datum, [])
+              in
+                signalCondition (vm, applyVal, c, span)
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$error", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            datum :: _ => 
+              let
+                val c =
+                  case datum of
+                    VCondition _ => datum
+                  | VStr (arr, _) => makeCond (clSym "SIMPLE-ERROR", strToSml arr, [])
+                  | VSym {pkg, name, ...} => makeCond ({pkg = pkg, name = name}, name, [])
+                  | _ => makeCond (clSym "SIMPLE-ERROR", valueToString datum, [])
+              in
+                raiseErrorCondition (vm, applyVal, c, span)
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("error", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            datum :: _ => 
+              let
+                val c =
+                  case datum of
+                    VCondition _ => datum
+                  | VStr (arr, _) => makeCond (clSym "SIMPLE-ERROR", strToSml arr, [])
+                  | VSym {pkg, name, ...} => makeCond ({pkg = pkg, name = name}, name, [])
+                  | _ => makeCond (clSym "SIMPLE-ERROR", valueToString datum, [])
+              in
+                raiseErrorCondition (vm, applyVal, c, span)
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$cerror", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            continueMsg :: datum :: _ => 
+              let
+                val c =
+                  case datum of
+                    VCondition _ => datum
+                  | VStr (arr, _) => makeCond (clSym "SIMPLE-ERROR", strToSml arr, [])
+                  | VSym {pkg, name, ...} => makeCond ({pkg = pkg, name = name}, name, [])
+                  | _ => makeCond (clSym "SIMPLE-ERROR", valueToString datum, [])
+                val tok = allocUid ()
+                val contRestart : restart_frame = {
+                  name = clSym "CONTINUE",
+                  function = VFun (FClosure {
+                    id = 0, uid = allocUid (), name = SOME (C.FunSym (clSym "CONTINUE")),
+                    spec = C.simpleLambdaSpec [],
+                    body = C.Lit C.CNil,
+                    env = IntMap.empty, blockEnv = IntMap.empty, tagEnv = IntMap.empty, span = span
+                  }),
+                  interactive = NONE,
+                  report = SOME continueMsg,
+                  test = NONE,
+                  conditions = ref [c]
+                }
+                val hooks = #hooks (unVM vm)
+                val saved = #getRestarts hooks ()
+                val () = #setRestarts hooks ([contRestart] :: saved)
+                fun pop () = #setRestarts hooks saved
+                val _ = tok
+              in
+                (raiseErrorCondition (vm, applyVal, c, span) before pop ())
+                handle ex => (pop (); raise ex)
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$compute-restarts", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+          fun restartVisible (r : restart_frame, condOpt : value option) : bool =
+            let
+              val condOk =
+                case (condOpt, !(#conditions r)) of
+                  (NONE, _) => true
+                | (SOME _, []) => true
+                | (SOME c, cs) => List.exists (fn c2 => isEq (c, c2)) cs
+              val testOk =
+                case #test r of
+                  NONE => true
+                | SOME tFn =>
+                    let val testArgs = case condOpt of NONE => [VNil] | SOME c => [c] in
+                      isTruthy (primaryOf (applyVal (tFn, testArgs, span)))
                     end
-                  ) evaluated
-                val () = #setDynTrail hooks (List.map (fn (sr, _, prev) => (sr, prev)) savedOlds @ savedTrail)
-                fun restore () = (
-                  List.app (fn (_, cell, prev) => #value cell := prev) (List.rev savedOlds);
-                  #setDynTrail hooks savedTrail
-                )
-              in
-                (eval (env, blockEnv, tagEnv, body) before restore ())
-                handle ex => (restore (); raise ex)
-              end
-          | C.Progv (symsExp, valsExp, body) =>
-              let
-                val symsVal = primaryOf (eval (env, blockEnv, tagEnv, symsExp))
-                val valsVal = primaryOf (eval (env, blockEnv, tagEnv, valsExp))
-                val symList =
-                  case listToValues symsVal of
-                    SOME xs => xs
-                  | NONE =>
-                      (ignore (raiseErrorCondition (vm, applyVal,
-                         makeCond (clSym "TYPE-ERROR", "PROGV symbols argument must be a proper list", []),
-                         C.noSpan));
-                       [])
-                val valList =
-                  case listToValues valsVal of
-                    SOME xs => xs
-                  | NONE =>
-                      (ignore (raiseErrorCondition (vm, applyVal,
-                         makeCond (clSym "TYPE-ERROR", "PROGV values argument must be a proper list", []),
-                         C.noSpan));
-                       [])
-                val hooks = #hooks (unVM vm)
-                val savedTrail = #getDynTrail hooks ()
-                fun pairBind ([], _, acc) = List.rev acc
-                  | pairBind (sv :: sRest, vRest, acc) =
-                      let
-                        val cell =
-                          case valueToSymCell (vm, sv) of
-                            SOME c => c
-                          | NONE =>
-                              (ignore (raiseErrorCondition (vm, applyVal,
-                                 makeCond (clSym "TYPE-ERROR", "PROGV symbol element must be a symbol", []),
-                                 C.noSpan));
-                               #nilCell (unVM vm))
-                        val prev = !(#value cell)
-                        val (newOpt, nextVals) =
-                          case vRest of
-                            [] => (NONE, [])
-                          | v :: vr => (SOME v, vr)
-                        val () =
-                          if !(#constant cell) then
-                            ignore (raiseErrorCondition (vm, applyVal,
-                              makeCond (clSym "PROGRAM-ERROR", "Cannot bind constant symbol in PROGV", []),
-                              C.noSpan))
-                          else #value cell := newOpt
-                      in
-                        pairBind (sRest, nextVals, (sv, cell, prev) :: acc)
-                      end
-                val bound = pairBind (symList, valList, [])
-                fun restore () = (
-                  List.app (fn (_, cell, prev) => #value cell := prev) (List.rev bound);
-                  #setDynTrail hooks savedTrail
-                )
-              in
-                (eval (env, blockEnv, tagEnv, body) before restore ())
-                handle ex => (restore (); raise ex)
-              end
-          | C.FunRef fnName =>
-              (case getFun (vm, fnName) of
-                 SOME f => [f]
-               | NONE =>
-                   raiseErrorCondition (vm, applyVal,
-                     makeCond (clSym "UNDEFINED-FUNCTION",
-                       "Undefined function " ^ C.funNameToString fnName,
-                       [("NAME", case fnName of C.FunSym sr => internSym (vm, sr)
-                                              | C.FunSetf sr => valuesToList [internSym (vm, clSym "SETF"), internSym (vm, sr)])]),
-                     C.noSpan))
-          | C.Lam {id, name, spec, body, span} =>
-              [VFun (FClosure {
-                id = id,
-                uid = allocUid (),
-                name = name,
-                spec = spec,
-                body = body,
-                env = env,
-                blockEnv = blockEnv,
-                tagEnv = tagEnv,
-                span = span
-              })]
-          | C.App (fnExp, argExps, span) =>
-              let
-                val fnVal = primaryOf (eval (env, blockEnv, tagEnv, fnExp))
-                val argVals = List.map (fn a => primaryOf (eval (env, blockEnv, tagEnv, a))) argExps
-              in
-                applyVal (fnVal, argVals, span)
-              end
-          | C.MVCall (fnExp, argExps, span) =>
-              let
-                val fnVal = primaryOf (eval (env, blockEnv, tagEnv, fnExp))
-                val allArgs = List.concat (List.map (fn a => eval (env, blockEnv, tagEnv, a)) argExps)
-              in
-                applyVal (fnVal, allArgs, span)
-              end
-          | C.MVProg1 (firstExp, restExps) =>
-              let
-                val savedMV = eval (env, blockEnv, tagEnv, firstExp)
-              in
-                List.app (fn r => ignore (eval (env, blockEnv, tagEnv, r))) restExps;
-                savedMV
-              end
-          | C.Values es =>
-              List.map (fn e => primaryOf (eval (env, blockEnv, tagEnv, e))) es
-          | C.If (cExp, tExp, eExp) =>
-              if isTruthy (primaryOf (eval (env, blockEnv, tagEnv, cExp))) then
-                eval (env, blockEnv, tagEnv, tExp)
-              else
-                eval (env, blockEnv, tagEnv, eExp)
-          | C.Progn [] => [VNil]
-          | C.Progn [e] => eval (env, blockEnv, tagEnv, e)
-          | C.Progn (e :: rest) => (
-              ignore (eval (env, blockEnv, tagEnv, e));
-              eval (env, blockEnv, tagEnv, C.Progn rest)
-            )
-          | C.Let (bs, body) =>
-              let
-                val vals = List.map (fn (v, rhs) =>
-                  (v, primaryOf (eval (env, blockEnv, tagEnv, rhs)))) bs
-                val env' = List.foldl (fn ((v, sv), m) => IntMap.insert (m, v, ref sv)) env vals
-              in
-                eval (env', blockEnv, tagEnv, body)
-              end
-          | C.Labels (bs, body) =>
-              let
-                val cells = List.map (fn (v, lam) => (v, lam, ref VNil)) bs
-                val env' = List.foldl (fn ((v, _, r), m) => IntMap.insert (m, v, r)) env cells
-                val () =
-                  List.app (fn (_, {id, name, spec, body = lBody, span}, r) =>
-                    r := VFun (FClosure {
-                      id = id,
-                      uid = allocUid (),
-                      name = name,
-                      spec = spec,
-                      body = lBody,
-                      env = env',
-                      blockEnv = blockEnv,
-                      tagEnv = tagEnv,
-                      span = span
-                    })
-                  ) cells
-              in
-                eval (env', blockEnv, tagEnv, body)
-              end
-          | C.Block {id, body, ...} =>
-              let
-                val tok = allocUid ()
-                val alive = ref true
-                val blockEnv' = IntMap.insert (blockEnv, id, (tok, alive))
-                val res =
-                  (eval (env, blockEnv', tagEnv, body)
-                   handle ExBlockExit {tok = t, vals} =>
-                     if t = tok then vals
-                     else (alive := false; raise ExBlockExit {tok = t, vals = vals})
-                   | ex => (alive := false; raise ex))
-              in
-                alive := false;
-                res
-              end
-          | C.ReturnFrom {id, value, span} =>
-              let
-                val vals = eval (env, blockEnv, tagEnv, value)
-              in
-                case IntMap.find (blockEnv, id) of
-                  NONE =>
-                    raiseErrorCondition (vm, applyVal,
-                      makeCond (clSym "CONTROL-ERROR",
-                        "RETURN-FROM target block id " ^ Int.toString id ^ " not in scope", []),
-                      span)
-                | SOME (tok, alive) =>
-                    if not (!alive) then
-                      raiseErrorCondition (vm, applyVal,
-                        makeCond (clSym "CONTROL-ERROR",
-                          "RETURN-FROM attempted on expired BLOCK extent", []),
-                        span)
-                    else
-                      raise ExBlockExit {tok = tok, vals = vals}
-              end
-          | C.Tagbody {id, entry, segments, span, ...} =>
-              let
-                val tok = allocUid ()
-                val alive = ref true
-                val tagEnv' = IntMap.insert (tagEnv, id, (tok, alive))
-                val segVec = Vector.fromList segments
-                val numSegs = Vector.length segVec
-                val segIdxMap =
-                  #2 (Vector.foldl (fn ((sid, _, _), (idx, m)) =>
-                        (idx + 1, IntMap.insert (m, sid, idx)))
-                      (0, IntMap.empty) segVec)
-                datatype tb_step = NextSeg of int option | DoneSeg
-                fun runLoop (curOpt : int option) : value list =
-                  let
-                    val step =
-                      (case curOpt of
-                         NONE => (
-                           ignore (eval (env, blockEnv, tagEnv', entry));
-                           if numSegs > 0 then NextSeg (SOME 0) else DoneSeg
-                         )
-                       | SOME idx =>
-                           let val (_, _, segBody) = Vector.sub (segVec, idx) in
-                             ignore (eval (env, blockEnv, tagEnv', segBody));
-                             if idx + 1 < numSegs then NextSeg (SOME (idx + 1)) else DoneSeg
-                           end)
-                      handle ExTagbodyGo {tok = t, segId} =>
-                        if t = tok then
-                          case IntMap.find (segIdxMap, segId) of
-                            SOME targetIdx => NextSeg (SOME targetIdx)
-                          | NONE => (
-                              alive := false;
-                              ignore (raiseErrorCondition (vm, applyVal,
-                                makeCond (clSym "CONTROL-ERROR",
-                                  "Unknown TAGBODY segment id " ^ Int.toString segId, []),
-                                span));
-                              DoneSeg
-                            )
-                        else (alive := false; raise ExTagbodyGo {tok = t, segId = segId})
-                      | ex => (alive := false; raise ex)
-                  in
-                    case step of
-                      DoneSeg => (alive := false; [VNil])
-                    | NextSeg nxt => runLoop nxt
-                  end
-              in
-                runLoop NONE
-              end
-          | C.Go {tagbodyId, segId, span} =>
-              (case IntMap.find (tagEnv, tagbodyId) of
-                 NONE =>
-                   raiseErrorCondition (vm, applyVal,
-                     makeCond (clSym "CONTROL-ERROR",
-                       "GO target tagbody id " ^ Int.toString tagbodyId ^ " not in scope", []),
-                     span)
-               | SOME (tok, alive) =>
-                   if not (!alive) then
-                     raiseErrorCondition (vm, applyVal,
-                       makeCond (clSym "CONTROL-ERROR",
-                         "GO attempted on expired TAGBODY extent", []),
-                       span)
-                   else
-                     raise ExTagbodyGo {tok = tok, segId = segId})
-          | C.Catch (tagExp, bodyExp, _) =>
-              let
-                val tagVal = primaryOf (eval (env, blockEnv, tagEnv, tagExp))
-                val tok = allocUid ()
-                val hooks = #hooks (unVM vm)
-                val saved = #getCatchStack hooks ()
-                val () = #setCatchStack hooks ((tok, tagVal) :: saved)
-                fun pop () = #setCatchStack hooks saved
-              in
-                (eval (env, blockEnv, tagEnv, bodyExp) before pop ())
-                handle ExCatchThrow {tok = t, vals} => (
-                  pop ();
-                  if t = tok then vals
-                  else raise ExCatchThrow {tok = t, vals = vals}
-                )
-                | ex => (pop (); raise ex)
-              end
-          | C.Throw (tagExp, valExp, span) =>
-              let
-                val tagVal = primaryOf (eval (env, blockEnv, tagEnv, tagExp))
-                val vals = eval (env, blockEnv, tagEnv, valExp)
-                val stack = #getCatchStack (#hooks (unVM vm)) ()
-                fun findMatch [] = NONE
-                  | findMatch ((tok, t) :: rest) =
-                      if isEq (t, tagVal) then SOME tok
-                      else findMatch rest
-              in
-                case findMatch stack of
-                  SOME tok => raise ExCatchThrow {tok = tok, vals = vals}
-                | NONE =>
-                    raiseErrorCondition (vm, applyVal,
-                      makeCond (clSym "CONTROL-ERROR",
-                        "THROW for unknown catch tag " ^ valueToString tagVal, []),
-                      span)
-              end
-          | C.UnwindProtect (protExp, cleanExp, _) =>
-              let
-                val vals =
-                  eval (env, blockEnv, tagEnv, protExp)
-                  handle ex => (
-                    ignore (eval (env, blockEnv, tagEnv, cleanExp));
-                    raise ex
-                  )
-              in
-                ignore (eval (env, blockEnv, tagEnv, cleanExp));
-                vals
-              end
-          | C.LoadTimeValue {id, form, ...} =>
-              (case IntMap.find (!(#ltvCache (unVM vm)), id) of
-                 SOME mv => mv
-               | NONE =>
-                   let val mv = eval (IntMap.empty, IntMap.empty, IntMap.empty, form) in
-                     #ltvCache (unVM vm) := IntMap.insert (!(#ltvCache (unVM vm)), id, mv);
-                     mv
-                   end)
-          | C.PrimOp (nm, argExps, span) =>
-              evalPrim (env, blockEnv, tagEnv, nm, argExps, span)
-        end
+            in
+              condOk andalso testOk
+            end
 
-      and evalPrim (env, blockEnv, tagEnv, nm : string, argExps : C.cl_exp list, span : C.span) : value list =
-        let
-          val argVals = List.map (fn a => primaryOf (eval (env, blockEnv, tagEnv, a))) argExps
+fun restartToValue (r : restart_frame) : value = internSym (vm, #name r)
         in
-          execPrim (nm, argVals, span)
+          case args of
+            opt => 
+              let
+                val condOpt = case opt of [VNil] => NONE | [c] => SOME c | _ => NONE
+                val vis = List.filter (fn r => restartVisible (r, condOpt)) (activeRestarts vm)
+              in
+                [valuesToList (List.map restartToValue vis)]
+              end
         end
-
-      and execPrim (nm : string, args : value list, span : C.span) : value list =
-        case StringMap.find (#extraPrims (unVM vm), nm) of
-          SOME extraFn =>
-            (case extraFn args of
-               PrimMV mv => mv
-             | PrimSignal cond => raiseErrorCondition (vm, applyVal, cond, span))
-        | NONE => execBuiltinPrim (nm, args, span)
-
-      and applyVal (fnVal : value, args : value list, span : C.span) : value list =
-        case fnVal of
-          VFun (FClosure {id = _, uid = _, name, spec, body, env, blockEnv, tagEnv, span = fnSpan}) =>
-            let
-              val fnDisplayName =
-                case name of
-                  SOME nm => C.funNameToString nm
-                | NONE => "<lambda>"
-              val () =
-                case #onCall (!(#debug (unVM vm))) of
-                  SOME cb => cb (fnDisplayName, span, args)
-                | NONE => ()
-              val traced = isTracedName (vm, name)
-              val tDepth = !(#traceDepth (unVM vm))
-              val () =
-                if traced then (
-                  emitTrace (vm,
-                    CharVector.tabulate (tDepth * 2, fn _ => #" ") ^
-                    Int.toString tDepth ^ ": (" ^ fnDisplayName ^
-                    (if List.null args then "" else " " ^ String.concatWith " " (List.map valueToString args)) ^ ")");
-                  #traceDepth (unVM vm) := tDepth + 1
-                ) else ()
-              val boundEnv = bindLambdaSpec (vm, eval, env, blockEnv, tagEnv, spec, args, fnSpan)
-              val frame : frame_info = {
-                id = allocUid (),
-                name = fnDisplayName,
-                span = span,
-                args = args,
-                env = {lex = boundEnv, blocks = blockEnv, tags = tagEnv}
-              }
-              val savedFrames = !(#frames (unVM vm))
-              val () = #frames (unVM vm) := frame :: savedFrames
-              fun cleanup () = (
-                #frames (unVM vm) := savedFrames;
-                if traced then #traceDepth (unVM vm) := tDepth else ()
-              )
-              val res =
-                (eval (boundEnv, blockEnv, tagEnv, body) before cleanup ())
-                handle ex => (cleanup (); raise ex)
-              val () =
-                if traced then
-                  emitTrace (vm,
-                    CharVector.tabulate (tDepth * 2, fn _ => #" ") ^
-                    Int.toString tDepth ^ ": " ^ fnDisplayName ^ " returned " ^
-                    String.concatWith ", " (List.map valueToString res))
-                else ()
-              val () =
-                case #onReturn (!(#debug (unVM vm))) of
-                  SOME cb => cb (fnDisplayName, span, res)
-                | NONE => ()
-            in
-              res
-            end
-        | VFun (FPrim nm) => execPrim (nm, args, span)
-        | VOpaque (InterpClosInstance inst) =>
-            (case !(#funcallable inst) of
-               SOME fnInner => applyVal (fnInner, args, span)
-             | NONE =>
-                 raiseErrorCondition (vm, applyVal,
-                   makeCond (clSym "TYPE-ERROR", "CLOS instance is not funcallable: " ^ valueToString fnVal, []),
-                   span))
-        | VOpaque _ =>
-            (case #applyOpaque (unVM vm) of
-               SOME appFn =>
-                 (case appFn (fnVal, args, span) of
-                    SOME mv => mv
-                  | NONE =>
-                      raiseErrorCondition (vm, applyVal,
-                        makeCond (clSym "TYPE-ERROR", "Not a callable function: " ^ valueToString fnVal, []),
-                        span))
-             | NONE =>
-                 raiseErrorCondition (vm, applyVal,
-                   makeCond (clSym "TYPE-ERROR", "Not a callable function: " ^ valueToString fnVal, []),
-                   span))
-        | _ =>
-            raiseErrorCondition (vm, applyVal,
-              makeCond (clSym "TYPE-ERROR", "Not a function: " ^ valueToString fnVal, []),
-              span)
-
-      and execBuiltinPrim (nm : string, args : value list, span : C.span) : value list =
+      );
+      reg ("$find-restart", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
-          fun err (ty, msg) : 'a =
-            let val cond = makeCond (clSym ty, msg, []) in
-              ignore (raiseErrorCondition (vm, applyVal, cond, span));
-              raise ExCondition cond
-            end
-          fun boolVal b = if b then VT else VNil
-          fun fixInt v =
-            case v of
-              VFix z => z
-            | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
-          fun smallInt v =
-            IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
-          fun foldBinNum (init : value, f : value * value -> value option, xs : value list) =
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+          fun restartVisible (r : restart_frame, condOpt : value option) : bool =
             let
-              fun lp (acc, []) = [acc]
-                | lp (acc, x :: rest) =
-                    case f (acc, x) of
-                      SOME r => lp (r, rest)
-                    | NONE => err ("TYPE-ERROR", nm ^ ": expected number")
+              val condOk =
+                case (condOpt, !(#conditions r)) of
+                  (NONE, _) => true
+                | (SOME _, []) => true
+                | (SOME c, cs) => List.exists (fn c2 => isEq (c, c2)) cs
+              val testOk =
+                case #test r of
+                  NONE => true
+                | SOME tFn =>
+                    let val testArgs = case condOpt of NONE => [VNil] | SOME c => [c] in
+                      isTruthy (primaryOf (applyVal (tFn, testArgs, span)))
+                    end
             in
-              lp (init, xs)
+              condOk andalso testOk
             end
-          fun checkChain (cmp : order -> bool, xs : value list) : value list =
-            case xs of
-              [] => [VT]
-            | [_] => [VT]
-            | a :: (rest as b :: _) =>
-                (case realCompare (a, b) of
-                   SOME ord => if cmp ord then checkChain (cmp, rest) else [VNil]
-                 | NONE => err ("TYPE-ERROR", nm ^ ": expected real numbers"))
-          fun extractIntPair (a, b) =
-            case (a, b) of
-              (VFix x, VFix y) => (x, y)
-            | _ => err ("TYPE-ERROR", nm ^ ": expected integers")
+
+fun restartToValue (r : restart_frame) : value = internSym (vm, #name r)
+        in
+          case args of
+            nmVal :: opt => 
+              let
+                val condOpt = case opt of [VNil] => NONE | [c] => SOME c | _ => NONE
+                val vis = List.filter (fn r => restartVisible (r, condOpt)) (activeRestarts vm)
+                val found = List.find (fn r => symRefMatchesVal (vm, #name r, nmVal)) vis
+              in
+                case found of
+                  SOME r => [restartToValue r]
+                | NONE => [VNil]
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$invoke-restart", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+          fun restartVisible (r : restart_frame, condOpt : value option) : bool =
+            let
+              val condOk =
+                case (condOpt, !(#conditions r)) of
+                  (NONE, _) => true
+                | (SOME _, []) => true
+                | (SOME c, cs) => List.exists (fn c2 => isEq (c, c2)) cs
+              val testOk =
+                case #test r of
+                  NONE => true
+                | SOME tFn =>
+                    let val testArgs = case condOpt of NONE => [VNil] | SOME c => [c] in
+                      isTruthy (primaryOf (applyVal (tFn, testArgs, span)))
+                    end
+            in
+              condOk andalso testOk
+            end
+
+        in
+          case args of
+            nmVal :: restArgs => 
+              let
+                val vis = List.filter (fn r => restartVisible (r, NONE)) (activeRestarts vm)
+              in
+                case List.find (fn r => symRefMatchesVal (vm, #name r, nmVal)) vis of
+                  SOME r => applyVal (#function r, restArgs, span)
+                | NONE => err ("CONTROL-ERROR", "Restart " ^ valueToString nmVal ^ " is not active")
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$invoke-debugger", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [condVal] => 
+              (case !(#debuggerHook (unVM vm)) of
+                 SOME dbgFn =>
+                   (case dbgFn (vm, condVal, activeRestarts vm) of
+                      SOME mv => mv
+                    | NONE => raise ExCondition condVal)
+               | NONE => raise ExCondition condVal)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$make-condition", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            tyVal :: rest => 
+              (case !(#makeConditionFn (unVM vm)) of
+                 SOME mf =>
+                   (case applyVal (mf, [tyVal, valuesToList rest], span) of
+                      c :: _ => [c]
+                    | [] => [VNil])
+               | NONE =>
+                   let
+                     val tyRef =
+                       case valueToSymCell (vm, tyVal) of
+                         SOME c =>
+                           (case #sym c of
+                              VSym {pkg, name, ...} => {pkg = pkg, name = name}
+                            | _ => clSym "CONDITION")
+                       | NONE => err ("TYPE-ERROR", "$make-condition: type must be a symbol")
+                     fun parsePairs [] = []
+                       | parsePairs [_] = []
+                       | parsePairs (k :: v :: xs) =
+                           (case k of
+                              VSym {name, ...} => (name, v) :: parsePairs xs
+                            | _ => parsePairs xs)
+                     val (msg, slots) =
+                       case rest of
+                         [VStr (arr, _)] => (strToSml arr, [])
+                       | (VSym _ :: _) =>
+                           let val ss = parsePairs rest in
+                             (case List.find (fn (nm, _) => nm = "FORMAT-CONTROL") ss of
+                                SOME (_, VStr (arr, _)) => strToSml arr
+                              | _ => C.symRefToString tyRef,
+                              ss)
+                           end
+                       | _ => (C.symRefToString tyRef, [])
+                   in
+                     [makeCond (tyRef, msg, slots)]
+                   end)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$defun", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [nmVal, fnVal] => 
+              (case valueToFunName (vm, nmVal) of
+                 SOME fnm => (setFun (vm, fnm, fnVal); [nmVal])
+               | NONE => err ("TYPE-ERROR", "$defun: expected function name"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$set-fdefinition", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [nmVal, fnVal] => 
+              (case valueToFunName (vm, nmVal) of
+                 SOME fnm => (setFun (vm, fnm, fnVal); [fnVal])
+               | NONE =>
+                   case valueToSymCell (vm, nmVal) of
+                     SOME cell => (#funVal cell := SOME fnVal; [fnVal])
+                   | NONE => err ("TYPE-ERROR", "$set-fdefinition: expected function name"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$fdefinition", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [nmVal] => 
+              (case valueToFunName (vm, nmVal) of
+                 SOME fnm =>
+                   (case getFun (vm, fnm) of
+                      SOME f => [f]
+                    | NONE => err ("UNDEFINED-FUNCTION", "Undefined function " ^ valueToString nmVal))
+               | NONE =>
+                   case valueToSymCell (vm, nmVal) of
+                     SOME cell =>
+                       (case !(#funVal cell) of
+                          SOME f => [f]
+                        | NONE => err ("UNDEFINED-FUNCTION", "Undefined function " ^ valueToString nmVal))
+                   | NONE => err ("TYPE-ERROR", "$fdefinition: expected function name"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$fboundp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [nmVal] => 
+              (case valueToFunName (vm, nmVal) of
+                 SOME fnm => [boolVal (Option.isSome (getFun (vm, fnm)))]
+               | NONE =>
+                   case valueToSymCell (vm, nmVal) of
+                     SOME cell => [boolVal (Option.isSome (!(#funVal cell)))]
+                   | NONE => err ("TYPE-ERROR", "$fboundp: expected function name"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$fmakunbound", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [nmVal] => 
+              (case valueToFunName (vm, nmVal) of
+                 SOME fnm => (clearFun (vm, fnm); [nmVal])
+               | NONE =>
+                   case valueToSymCell (vm, nmVal) of
+                     SOME cell => (#funVal cell := NONE; [nmVal])
+                   | NONE => err ("TYPE-ERROR", "$fmakunbound: expected function name"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$register-macro", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        case args of
+          [symVal, _] => [symVal]
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$register-compiler-macro", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        case args of
+          [nmVal, _] => [nmVal]
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$set-doc", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        case args of
+          [_, _, docVal] => [docVal]
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$boundp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [symVal] => 
+              (case valueToSymCell (vm, symVal) of
+                 SOME c => [boolVal (Option.isSome (!(#value c)))]
+               | NONE => err ("TYPE-ERROR", "$boundp: expected symbol"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$makunbound", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [symVal] => 
+              (case valueToSymCell (vm, symVal) of
+                 SOME c =>
+                   if !(#constant c) then err ("PROGRAM-ERROR", "Cannot makunbound constant")
+                   else (#value c := NONE; [symVal])
+               | NONE => err ("TYPE-ERROR", "$makunbound: expected symbol"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$symbol-value", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [symVal] => 
+              (case valueToSymCell (vm, symVal) of
+                 SOME c =>
+                   (case !(#value c) of
+                      SOME v => [v]
+                    | NONE => err ("UNBOUND-VARIABLE", "Unbound variable " ^ valueToString symVal))
+               | NONE => err ("TYPE-ERROR", "$symbol-value: expected symbol"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$set-symbol-value", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [symVal, newVal] => 
+              (case valueToSymCell (vm, symVal) of
+                 SOME c =>
+                   if !(#constant c) then err ("PROGRAM-ERROR", "Cannot set constant symbol")
+                   else (#value c := SOME newVal; [newVal])
+               | NONE => err ("TYPE-ERROR", "$set-symbol-value: expected symbol"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$proclaim-special", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [symVal] => 
+              (case valueToSymCell (vm, symVal) of
+                 SOME c => (#special c := true; [symVal])
+               | NONE => err ("TYPE-ERROR", "$proclaim-special: expected symbol"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$proclaim-inline", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        case args of
+          [fnVal] => [fnVal]
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$proclaim-notinline", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        case args of
+          [fnVal] => [fnVal]
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$proclaim-constant", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [symVal, newVal] =>
+              (case valueToSymCell (vm, symVal) of
+                 SOME c =>
+                   if !(#constant c) then
+                     (case !(#value c) of
+                        SOME cur =>
+                          if isEql (cur, newVal) then [newVal]
+                          else err ("PROGRAM-ERROR", "Cannot redefine constant symbol with non-EQL value")
+                      | NONE => (#value c := SOME newVal; [newVal]))
+                   else (#value c := SOME newVal; #constant c := true; [newVal])
+               | NONE => err ("TYPE-ERROR", "$proclaim-constant: expected symbol"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("special-operator-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [symVal] =>
+              (case valueToSymRef symVal of
+                 SOME {pkg = SOME p, name} =>
+                   let
+                     val isCl = (p = "COMMON-LISP")
+                     val isSp = isCl andalso
+                       (name = "BLOCK" orelse name = "CATCH" orelse name = "EVAL-WHEN" orelse name = "FLET"
+                        orelse name = "FUNCTION" orelse name = "GO" orelse name = "IF" orelse name = "LABELS"
+                        orelse name = "LET" orelse name = "LET*" orelse name = "LOAD-TIME-VALUE" orelse name = "LOCALLY"
+                        orelse name = "MACROLET" orelse name = "MULTIPLE-VALUE-CALL" orelse name = "MULTIPLE-VALUE-PROG1"
+                        orelse name = "PROGN" orelse name = "PROGV" orelse name = "QUOTE" orelse name = "RETURN-FROM"
+                        orelse name = "SETQ" orelse name = "SYMBOL-MACROLET" orelse name = "TAGBODY" orelse name = "THE"
+                        orelse name = "THROW" orelse name = "UNWIND-PROTECT")
+                   in [boolVal isSp] end
+               | SOME _ => [VNil]
+               | NONE => err ("TYPE-ERROR", "special-operator-p: expected symbol"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$box", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [v] => [VCons {id = allocUid (), car = ref v, cdr = ref VNil}]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$box-ref", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VCons {car, ...}] => [!car]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$box-set", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VCons {car, ...}, v] => (car := v; [v])
+
+          (* Type predicates *)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("null", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VNil] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("not", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VNil] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("consp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VCons _] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("atom", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VCons _] => [VNil]
+          | [_] => [VT]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("listp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VNil] => [VT]
+          | [VCons _] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("symbolp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VNil] => [VT]
+          | [VT] => [VT]
+          | [VSym _] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("keywordp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VSym {pkg = SOME "KEYWORD", ...}] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("numberp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [v] => [boolVal (Option.isSome (classifyNum v))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("integerp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VFix _] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("fixnump", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VFix z] => 
+              [boolVal (z >= IntInf.~ (IntInf.pow (2, 62)) andalso z <= IntInf.pow (2, 62) - 1)]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("bignump", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VFix z] => 
+              [boolVal (z < IntInf.~ (IntInf.pow (2, 62)) orelse z > IntInf.pow (2, 62) - 1)]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("ratiop", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VRat _] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("rationalp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VFix _] => [VT]
+          | [VRat _] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("realp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [v] => [boolVal (Option.isSome (numToRealVal v))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("floatp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VSFloat _] => [VT]
+          | [VDFloat _] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("short-float-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VSFloat _] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("single-float-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VSFloat _] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("double-float-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VDFloat _] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("long-float-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VDFloat _] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("complexp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VComp _] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("characterp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VChar _] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("stringp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VStr _] => [VT]
+          | [v] =>
+              (case taggedClArray1dInfo v of
+                 SOME (_, et) =>
+                   [boolVal (et = "CHARACTER" orelse et = "BASE-CHAR" orelse et = "STANDARD-CHAR" orelse et = "EXTENDED-CHAR" orelse et = "NIL")]
+               | NONE => [VNil])
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("vectorp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [v as VVec _] =>
+              if isInterpStructInstance v then [VNil]
+              else if isTaggedClArray v then
+                [boolVal (Option.isSome (taggedClArray1dInfo v))]
+              else [VT]
+          | [VStr _] => [VT]
+          | [VBitVec _] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("bit-vector-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VBitVec _] => [VT]
+          | [v] =>
+              (case taggedClArray1dInfo v of
+                 SOME (_, "BIT") => [VT]
+               | _ => [VNil])
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$cl-interp-tagged-array-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [v] => [boolVal (isTaggedClArray v)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$struct-instance-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [v] => [boolVal (isInterpStructInstance v)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("arrayp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [v as VVec _] => if isInterpStructInstance v then [VNil] else [VT]
+          | [VStr _] => [VT]
+          | [VBitVec _] => [VT]
+          | [VArray _] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("functionp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VFun _] => [VT]
+          | [VOpaque (InterpClosInstance inst)] => 
+              [boolVal (Option.isSome (!(#funcallable inst)))]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("hash-table-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VHashTab _] => [VT]
+          | [VVec {elems, ...}] =>
+              if Array.length elems = 7 then
+                (case Array.sub (elems, 0) of
+                   VSym {name = "%CL-HASH-TABLE", ...} => [VT]
+                 | _ => [VNil])
+              else [VNil]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("random-state-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpRandomState _)] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("compiled-function-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VFun (FPrim _)] => [VT]
+          | [_] => [VNil]
+
+          (* Equivalence & identity *)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("eq", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [a, b] => [boolVal (isEq (a, b))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("eql", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [a, b] => [boolVal (isEql (a, b))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("equal", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [a, b] => [boolVal (valueEq (a, b))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("equalp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [a, b] => [boolVal (isEqualp (a, b))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("identity", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [x] => [x]
+
+          (* Conses & lists *)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("cons", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [a, b] => [VCons {id = allocUid (), car = ref a, cdr = ref b}]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("car", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VNil] => [VNil]
+          | [VCons {car, ...}] => [!car]
+          | [x] => err ("TYPE-ERROR", "car: expected list, got " ^ valueToString x)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("cdr", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VNil] => [VNil]
+          | [VCons {cdr, ...}] => [!cdr]
+          | [x] => err ("TYPE-ERROR", "cdr: expected list, got " ^ valueToString x)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("rplaca", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [cell as VCons {car, ...}, v] => (car := v; [cell])
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("rplacd", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [cell as VCons {cdr, ...}, v] => (cdr := v; [cell])
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("list", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            xs => [valuesToList xs]
+      );
+      reg ("list*", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            xs => 
+              let
+                fun mk [last] = last
+                  | mk (x :: rest) = VCons {id = allocUid (), car = ref x, cdr = ref (mk rest)}
+                  | mk [] = VNil
+              in
+                [mk xs]
+              end
+      );
+      reg ("length", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VNil] => [VFix 0]
+          | [lst as VCons _] => 
+              (case listToValues lst of
+                 SOME xs => [VFix (IntInf.fromInt (List.length xs))]
+               | NONE => errTypePrim (vm, applyVal, span, "length: dotted list", lst, "LIST"))
+          | [v as VVec {elems, ...}] =>
+              (case taggedClArray1dInfo v of
+                 SOME (len, _) => [VFix (IntInf.fromInt len)]
+               | NONE =>
+                   if isTaggedClArray v then errTypePrim (vm, applyVal, span, "length: expected sequence", v, "SEQUENCE")
+                   else [VFix (IntInf.fromInt (Array.length elems))])
+          | [VStr (arr, _)] => [VFix (IntInf.fromInt (Array.length arr))]
+          | [VBitVec {bits, ...}] => [VFix (IntInf.fromInt (Array.length bits))]
+          | [v] => errTypePrim (vm, applyVal, span, "length: expected sequence", v, "SEQUENCE")
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("append", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [] => [VNil]
+          | xs => 
+              let
+                fun app [] = VNil
+                  | app [last] = last
+                  | app (l :: rest) =
+                      case listToValues l of
+                        SOME elts =>
+                          List.foldr (fn (e, acc) => VCons {id = allocUid (), car = ref e, cdr = ref acc})
+                                     (app rest) elts
+                      | NONE => err ("TYPE-ERROR", "append: expected proper list")
+              in
+                [app xs]
+              end
+        end
+      );
+      reg ("reverse", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+          fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+          fun fallback v =
+            let
+              val inSelf =
+                case !(#rawFrames (unVM vm)) of
+                  {name = SOME (C.FunSym sr), ...} :: _ => #name sr = "REVERSE"
+                | _ => false
+            in
+              if inSelf then errTypePrim (vm, applyVal, span, "reverse: expected sequence", v, "SEQUENCE")
+              else
+                case getFun (vm, C.FunSym (clSym "REVERSE")) of
+                  SOME fv => applyVal (fv, [v], span)
+                | NONE => errTypePrim (vm, applyVal, span, "reverse: expected sequence", v, "SEQUENCE")
+            end
+        in
+          case args of
+            [VNil] => [VNil]
+          | [lst as VCons _] =>
+              (case listToValues lst of
+                 SOME xs => [valuesToList (List.rev xs)]
+               | NONE => err ("TYPE-ERROR", "reverse: expected proper list"))
+          | [v as VVec {elems, ...}] =>
+              if isTaggedClArray v orelse isInterpStructInstance v then fallback v
+              else
+                let
+                  val n = Array.length elems
+                  val out = Array.tabulate (n, fn i => Array.sub (elems, n - 1 - i))
+                in
+                  [VVec {id = allocUid (), elems = out}]
+                end
+          | [VStr (arr, _)] =>
+              let
+                val n = Array.length arr
+                val out = Array.tabulate (n, fn i => Array.sub (arr, n - 1 - i))
+              in
+                [VStr (out, true)]
+              end
+          | [VBitVec {bits, ...}] =>
+              let
+                val n = Array.length bits
+                val out = Array.tabulate (n, fn i => Array.sub (bits, n - 1 - i))
+              in
+                [VBitVec {id = allocUid (), bits = out}]
+              end
+          | [v] => fallback v
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("nreverse", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+          fun fallback v =
+            let
+              val inSelf =
+                case !(#rawFrames (unVM vm)) of
+                  {name = SOME (C.FunSym sr), ...} :: _ => #name sr = "NREVERSE"
+                | _ => false
+            in
+              if inSelf then errTypePrim (vm, applyVal, span, "nreverse: expected sequence", v, "SEQUENCE")
+              else
+                case getFun (vm, C.FunSym (clSym "NREVERSE")) of
+                  SOME fv => applyVal (fv, [v], span)
+                | NONE => errTypePrim (vm, applyVal, span, "nreverse: expected sequence", v, "SEQUENCE")
+            end
+        in
+        case args of
+          [VNil] => [VNil]
+        | [lst as VCons _] =>
+            let
+              fun checkProper VNil = ()
+                | checkProper (VCons {cdr, ...}) = checkProper (!cdr)
+                | checkProper bad = errTypePrim (vm, applyVal, span, "nreverse: expected proper list", bad, "LIST")
+              val () = checkProper lst
+              fun rev (VNil, prev) = prev
+                | rev (cur as VCons {cdr, ...}, prev) =
+                    let val nxt = !cdr in
+                      cdr := prev;
+                      rev (nxt, cur)
+                    end
+                | rev (_, prev) = prev
+            in
+              [rev (lst, VNil)]
+            end
+        | [v as VVec {elems, ...}] =>
+            if isTaggedClArray v orelse isInterpStructInstance v then
+              fallback v
+            else
+              let
+                fun swap (i, j) =
+                  if i >= j then ()
+                  else
+                    let val tmp = Array.sub (elems, i) in
+                      Array.update (elems, i, Array.sub (elems, j));
+                      Array.update (elems, j, tmp);
+                      swap (i + 1, j - 1)
+                    end
+              in
+                swap (0, Array.length elems - 1);
+                [v]
+              end
+        | [v as VStr (arr, _)] =>
+            let
+              fun swap (i, j) =
+                if i >= j then ()
+                else
+                  let val tmp = Array.sub (arr, i) in
+                    Array.update (arr, i, Array.sub (arr, j));
+                    Array.update (arr, j, tmp);
+                    swap (i + 1, j - 1)
+                  end
+            in
+              swap (0, Array.length arr - 1);
+              [v]
+            end
+        | [v as VBitVec {bits, ...}] =>
+            let
+              fun swap (i, j) =
+                if i >= j then ()
+                else
+                  let val tmp = Array.sub (bits, i) in
+                    Array.update (bits, i, Array.sub (bits, j));
+                    Array.update (bits, j, tmp);
+                    swap (i + 1, j - 1)
+                  end
+            in
+              swap (0, Array.length bits - 1);
+              [v]
+            end
+        | [v as VOpaque _] =>
+            (case StringTable.find (#extraPrimTable (unVM vm), "$bridge-nreverse") of
+               SOME f =>
+                 (case f [v] of
+                    PrimMV vs => vs
+                  | PrimSignal cond => raiseErrorCondition (vm, applyVal, cond, span))
+             | NONE => fallback v)
+        | [v] => fallback v
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("nth", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        case args of
+          [nVal, lst] =>
+            let
+              val n =
+                case nVal of
+                  VFix z =>
+                    if z < 0 then errTypePrim (vm, applyVal, span, "nth: negative index", nVal, "UNSIGNED-BYTE")
+                    else z
+                | _ => errTypePrim (vm, applyVal, span, "nth: expected non-negative integer", nVal, "UNSIGNED-BYTE")
+              fun lp (_, VNil) = [VNil]
+                | lp (k, VCons {car, cdr, ...}) =
+                    if k = 0 then [!car]
+                    else lp (k - 1, !cdr)
+                | lp (_, v) = errTypePrim (vm, applyVal, span, "nth: expected list", v, "LIST")
+            in
+              lp (n, lst)
+            end
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("nthcdr", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        case args of
+          [nVal, lst] =>
+            let
+              val n =
+                case nVal of
+                  VFix z =>
+                    if z < 0 then errTypePrim (vm, applyVal, span, "nthcdr: negative index", nVal, "UNSIGNED-BYTE")
+                    else z
+                | _ => errTypePrim (vm, applyVal, span, "nthcdr: expected non-negative integer", nVal, "UNSIGNED-BYTE")
+              fun lp (k, cur) =
+                if k = 0 then [cur]
+                else
+                  case cur of
+                    VNil => [VNil]
+                  | VCons {cdr, ...} => lp (k - 1, !cdr)
+                  | v => errTypePrim (vm, applyVal, span, "nthcdr: expected list", v, "LIST")
+            in
+              lp (n, lst)
+            end
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("last", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        case args of
+          lst :: opt =>
+            let
+              val n =
+                case opt of
+                  [] => 1 : IntInf.int
+                | [nv] =>
+                    (case nv of
+                       VFix z =>
+                         if z < 0 then errTypePrim (vm, applyVal, span, "last: negative count", nv, "UNSIGNED-BYTE")
+                         else z
+                     | _ => errTypePrim (vm, applyVal, span, "last: expected non-negative integer", nv, "UNSIGNED-BYTE"))
+                | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "last: too many args")
+            in
+              case lst of
+                VNil => [VNil]
+              | VCons _ =>
+                  let
+                    fun lenAndTail (VCons {cdr, ...}, c) = lenAndTail (!cdr, c + 1)
+                      | lenAndTail (_, c) = c
+                    val total = lenAndTail (lst, 0 : IntInf.int)
+                    fun drop (cur, k) =
+                      if k <= 0 then cur
+                      else
+                        case cur of
+                          VCons {cdr, ...} => drop (!cdr, k - 1)
+                        | _ => cur
+                  in
+                    [if n >= total then lst else drop (lst, total - n)]
+                  end
+              | _ => errTypePrim (vm, applyVal, span, "last: expected list", lst, "LIST")
+            end
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("copy-list", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        case args of
+          [VNil] => [VNil]
+        | [lst as VCons _] =>
+            let
+              fun copy (VCons {car, cdr, ...}) =
+                    VCons {id = allocUid (), car = ref (!car), cdr = ref (copy (!cdr))}
+                | copy tail = tail
+            in
+              [copy lst]
+            end
+        | [v] => errTypePrim (vm, applyVal, span, "copy-list: expected list", v, "LIST")
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("endp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VNil] => [VT]
+          | [VCons _] => [VNil]
+          | [x] => err ("TYPE-ERROR", "endp: expected list, got " ^ valueToString x)
+
+          (* Numeric tower *)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("+", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun foldBinNum (init : value, f : value * value -> value option, xs : value list) = let fun lp (acc, []) = [acc] | lp (acc, x :: rest) = case f (acc, x) of SOME r => lp (r, rest) | NONE => err ("TYPE-ERROR", nm ^ ": expected number") in lp (init, xs) end
+        in
+          case args of
+            xs => foldBinNum (VFix 0, numAdd, xs)
+        end
+      );
+      reg ("-", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun foldBinNum (init : value, f : value * value -> value option, xs : value list) = let fun lp (acc, []) = [acc] | lp (acc, x :: rest) = case f (acc, x) of SOME r => lp (r, rest) | NONE => err ("TYPE-ERROR", nm ^ ": expected number") in lp (init, xs) end
+        in
+          case args of
+            [x] => 
+              (case x of
+                 VSFloat f => [VSFloat (Real.~ f)]
+               | VDFloat f => [VDFloat (Real.~ f)]
+               | VComp (re, im) =>
+                   let
+                     fun negRV (RInt z) = RInt (IntInf.~ z)
+                       | negRV (RRat q) = RRat (Rational.~ q)
+                       | negRV (RSFlo f) = RSFlo (Real.~ f)
+                       | negRV (RDFlo f) = RDFlo (Real.~ f)
+                   in
+                     [makeComplexVal (negRV re, negRV im)]
+                   end
+               | _ =>
+                   case numSub (VFix 0, x) of
+                     SOME r => [r]
+                   | NONE => err ("TYPE-ERROR", "-: expected number"))
+          | x :: xs => foldBinNum (x, numSub, xs)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("*", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun foldBinNum (init : value, f : value * value -> value option, xs : value list) = let fun lp (acc, []) = [acc] | lp (acc, x :: rest) = case f (acc, x) of SOME r => lp (r, rest) | NONE => err ("TYPE-ERROR", nm ^ ": expected number") in lp (init, xs) end
+        in
+          case args of
+            xs => foldBinNum (VFix 1, numMul, xs)
+        end
+      );
+      reg ("/", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [x] => 
+              (case numDiv (VFix 1, x) of
+                 OK r => [r]
+               | ERR e => err (e, "/: invalid operand"))
+          | x :: xs => 
+              let
+                fun lp (acc, []) = [acc]
+                  | lp (acc, y :: rest) =
+                      case numDiv (acc, y) of
+                        OK r => lp (r, rest)
+                      | ERR e => err (e, "/: invalid operand")
+              in
+                lp (x, xs)
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("1+", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [x] => 
+              (case numAdd (x, VFix 1) of
+                 SOME r => [r]
+               | NONE => err ("TYPE-ERROR", "1+: expected number"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("1-", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [x] => 
+              (case numSub (x, VFix 1) of
+                 SOME r => [r]
+               | NONE => err ("TYPE-ERROR", "1-: expected number"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("=", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            x :: xs => 
+              let
+                fun lp [] = [VT]
+                  | lp (y :: rest) =
+                      case numEq (x, y) of
+                        SOME true => lp rest
+                      | SOME false => [VNil]
+                      | NONE => err ("TYPE-ERROR", "=: expected numbers")
+              in
+                lp xs
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("/=", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            xs => 
+              let
+                fun lp [] = [VT]
+                  | lp (a :: rest) =
+                      if List.exists (fn b =>
+                           case numEq (a, b) of
+                             SOME eq => eq
+                           | NONE => err ("TYPE-ERROR", "/=: expected numbers")) rest
+                      then [VNil]
+                      else lp rest
+              in
+                lp xs
+              end
+        end
+      );
+      reg ("<", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun checkChain (cmp : order -> bool, xs : value list) : value list = case xs of [] => [VT] | [_] => [VT] | a :: (rest as b :: _) => (case realCompare (a, b) of SOME ord => if cmp ord then checkChain (cmp, rest) else [VNil] | NONE => err ("TYPE-ERROR", nm ^ ": expected real numbers"))
+        in
+          case args of
+            xs => checkChain (fn ord => ord = LESS, xs)
+        end
+      );
+      reg (">", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun checkChain (cmp : order -> bool, xs : value list) : value list = case xs of [] => [VT] | [_] => [VT] | a :: (rest as b :: _) => (case realCompare (a, b) of SOME ord => if cmp ord then checkChain (cmp, rest) else [VNil] | NONE => err ("TYPE-ERROR", nm ^ ": expected real numbers"))
+        in
+          case args of
+            xs => checkChain (fn ord => ord = GREATER, xs)
+        end
+      );
+      reg ("<=", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun checkChain (cmp : order -> bool, xs : value list) : value list = case xs of [] => [VT] | [_] => [VT] | a :: (rest as b :: _) => (case realCompare (a, b) of SOME ord => if cmp ord then checkChain (cmp, rest) else [VNil] | NONE => err ("TYPE-ERROR", nm ^ ": expected real numbers"))
+        in
+          case args of
+            xs => checkChain (fn ord => ord <> GREATER, xs)
+        end
+      );
+      reg (">=", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun checkChain (cmp : order -> bool, xs : value list) : value list = case xs of [] => [VT] | [_] => [VT] | a :: (rest as b :: _) => (case realCompare (a, b) of SOME ord => if cmp ord then checkChain (cmp, rest) else [VNil] | NONE => err ("TYPE-ERROR", nm ^ ": expected real numbers"))
+        in
+          case args of
+            xs => checkChain (fn ord => ord <> LESS, xs)
+        end
+      );
+      reg ("zerop", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [x] => 
+              (case numEq (x, VFix 0) of
+                 SOME b => [boolVal b]
+               | NONE => err ("TYPE-ERROR", "zerop: expected number"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("plusp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [x] => 
+              (case realCompare (x, VFix 0) of
+                 SOME GREATER => [VT]
+               | SOME _ => [VNil]
+               | NONE => err ("TYPE-ERROR", "plusp: expected real number"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("minusp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [x] => 
+              (case realCompare (x, VFix 0) of
+                 SOME LESS => [VT]
+               | SOME _ => [VNil]
+               | NONE => err ("TYPE-ERROR", "minusp: expected real number"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("evenp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VFix z] => [boolVal (IntInf.rem (z, 2) = 0)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("oddp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VFix z] => [boolVal (IntInf.rem (z, 2) <> 0)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("abs", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [x] => 
+              (case x of
+                 VFix z => [VFix (IntInf.abs z)]
+               | VRat r => [VRat (Rational.abs r)]
+               | VSFloat r => [VSFloat (Real.abs r)]
+               | VDFloat r => [VDFloat (Real.abs r)]
+               | VComp (re, im) =>
+                   let val m = Complex.abs {re = realValToDouble re, im = realValToDouble im} in
+                     case (re, im) of
+                       (RDFlo _, _) => [VDFloat m]
+                     | (_, RDFlo _) => [VDFloat m]
+                     | _ => [VSFloat (roundF32 m)]
+                   end
+               | _ => err ("TYPE-ERROR", "abs: expected number"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("min", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            x :: xs => 
+              let
+                fun isDF (VDFloat _) = true | isDF _ = false
+                fun isSF (VSFloat _) = true | isSF _ = false
+                fun promote (v, hasDF, hasSF) =
+                  case numToRealVal v of
+                    NONE => err ("TYPE-ERROR", "min: expected real number")
+                  | SOME r =>
+                      if hasDF then VDFloat (realValToDouble r)
+                      else if hasSF then VSFloat (roundF32 (realValToDouble r))
+                      else v
+                fun lp (best, hasDF, hasSF, []) = [promote (best, hasDF, hasSF)]
+                  | lp (best, hasDF, hasSF, y :: ys) =
+                      case realCompare (y, best) of
+                        SOME LESS => lp (y, hasDF orelse isDF y, hasSF orelse isSF y, ys)
+                      | SOME _ => lp (best, hasDF orelse isDF y, hasSF orelse isSF y, ys)
+                      | NONE => err ("TYPE-ERROR", "min: expected real numbers")
+                val _ = case numToRealVal x of SOME _ => () | NONE => err ("TYPE-ERROR", "min: expected real number")
+              in
+                lp (x, isDF x, isSF x, xs)
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("max", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            x :: xs => 
+              let
+                fun isDF (VDFloat _) = true | isDF _ = false
+                fun isSF (VSFloat _) = true | isSF _ = false
+                fun promote (v, hasDF, hasSF) =
+                  case numToRealVal v of
+                    NONE => err ("TYPE-ERROR", "max: expected real number")
+                  | SOME r =>
+                      if hasDF then VDFloat (realValToDouble r)
+                      else if hasSF then VSFloat (roundF32 (realValToDouble r))
+                      else v
+                fun lp (best, hasDF, hasSF, []) = [promote (best, hasDF, hasSF)]
+                  | lp (best, hasDF, hasSF, y :: ys) =
+                      case realCompare (y, best) of
+                        SOME GREATER => lp (y, hasDF orelse isDF y, hasSF orelse isSF y, ys)
+                      | SOME _ => lp (best, hasDF orelse isDF y, hasSF orelse isSF y, ys)
+                      | NONE => err ("TYPE-ERROR", "max: expected real numbers")
+                val _ = case numToRealVal x of SOME _ => () | NONE => err ("TYPE-ERROR", "max: expected real number")
+              in
+                lp (x, isDF x, isSF x, xs)
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("gcd", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+        in
+          case args of
+            xs => 
+              [VFix (List.foldl (fn (v, acc) => gcdIntInf (acc, fixInt v)) 0 xs)]
+        end
+      );
+      reg ("lcm", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+        in
+          case args of
+            xs => 
+              [VFix (List.foldl (fn (v, acc) => lcmIntInf (acc, fixInt v)) 1 xs)]
+        end
+      );
+      reg ("floor", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
           fun divRoundMode (mode : string, numVal : value, denVal : value) : value list =
             let
               val (rNum, isFloat, isSF) =
@@ -3273,662 +4630,319 @@ struct
             in
               [VFix qInt, remVal]
             end
-          fun parseHandlerPairs (VNil, acc) = List.rev acc
-            | parseHandlerPairs (VCons {car, cdr, ...}, acc) =
-                (case !car of
-                   VCons {car = tyVal, cdr = fnCell, ...} =>
-                     let
-                       val fnVal =
-                         case !fnCell of
-                           VCons {car = f, ...} => !f
-                         | f => f
-                       val tyRef =
-                         case valueToSymCell (vm, !tyVal) of
-                           SOME c =>
-                             (case #sym c of
-                                VNil => clSym "NIL"
-                              | VT => clSym "T"
-                              | VSym {pkg, name, ...} => {pkg = pkg, name = name}
-                              | _ => clSym "T")
-                         | NONE => err ("TYPE-ERROR", "$handler-bind: type specifier must be a symbol")
-                     in
-                       parseHandlerPairs (!cdr, {condType = tyRef, handler = fnVal} :: acc)
-                     end
-                 | _ => err ("TYPE-ERROR", "$handler-bind: expected handler pair"))
-            | parseHandlerPairs _ = err ("TYPE-ERROR", "$handler-bind: handler list must be proper list")
-          fun parseRestartSpecs (VNil, acc) : restart_frame list = List.rev acc
-            | parseRestartSpecs (VCons {car, cdr, ...}, acc) =
-                (case listToValues (!car) of
-                   SOME (nmVal :: fnVal :: opts) =>
-                     let
-                       val nmRef =
-                         case valueToSymCell (vm, nmVal) of
-                           SOME c =>
-                             (case #sym c of
-                                VNil => clSym "NIL"
-                              | VT => clSym "T"
-                              | VSym {pkg, name, ...} => {pkg = pkg, name = name}
-                              | _ => clSym "RESTART")
-                         | NONE => err ("TYPE-ERROR", "$restart-bind: restart name must be a symbol")
-                       val (interOpt, repOpt, testOpt) =
-                         case opts of
-                           [] => (NONE, NONE, NONE)
-                         | [i] => (if isTruthy i then SOME i else NONE, NONE, NONE)
-                         | [i, r] => (if isTruthy i then SOME i else NONE, if isTruthy r then SOME r else NONE, NONE)
-                         | i :: r :: t :: _ =>
-                             (if isTruthy i then SOME i else NONE,
-                              if isTruthy r then SOME r else NONE,
-                              if isTruthy t then SOME t else NONE)
-                       val rf : restart_frame = {
-                         name = nmRef,
-                         function = fnVal,
-                         interactive = interOpt,
-                         report = repOpt,
-                         test = testOpt,
-                         conditions = ref []
-                       }
-                     in
-                       parseRestartSpecs (!cdr, rf :: acc)
-                     end
-                 | _ => err ("TYPE-ERROR", "$restart-bind: invalid restart spec"))
-            | parseRestartSpecs _ = err ("TYPE-ERROR", "$restart-bind: restart list must be proper list")
-          fun restartVisible (r : restart_frame, condOpt : value option) : bool =
-            let
-              val condOk =
-                case (condOpt, !(#conditions r)) of
-                  (NONE, _) => true
-                | (SOME _, []) => true
-                | (SOME c, cs) => List.exists (fn c2 => isEq (c, c2)) cs
-              val testOk =
-                case #test r of
-                  NONE => true
-                | SOME tFn =>
-                    let val testArgs = case condOpt of NONE => [VNil] | SOME c => [c] in
-                      isTruthy (primaryOf (applyVal (tFn, testArgs, span)))
-                    end
-            in
-              condOk andalso testOk
-            end
-          fun restartToValue (r : restart_frame) : value =
-            internSym (vm, #name r)
+
         in
-          case (nm, args) of
-            ("$apply", f :: rest) =>
-              let
-                fun gather [last] =
-                      (case listToValues last of
-                         SOME xs => xs
-                       | NONE => err ("TYPE-ERROR", "apply: last argument must be a proper list"))
-                  | gather (x :: xs) = x :: gather xs
-                  | gather [] = []
-              in
-                applyVal (f, gather rest, span)
-              end
-          | ("apply", f :: rest) =>
-              let
-                fun gather [last] =
-                      (case listToValues last of
-                         SOME xs => xs
-                       | NONE => err ("TYPE-ERROR", "apply: last argument must be a proper list"))
-                  | gather (x :: xs) = x :: gather xs
-                  | gather [] = []
-              in
-                applyVal (f, gather rest, span)
-              end
-          | ("$funcall", f :: rest) => applyVal (f, rest, span)
-          | ("funcall", f :: rest) => applyVal (f, rest, span)
-          | ("$values-list", [lst]) =>
-              (case listToValues lst of
-                 SOME xs => xs
-               | NONE => err ("TYPE-ERROR", "values-list: expected proper list"))
-          | ("values-list", [lst]) =>
-              (case listToValues lst of
-                 SOME xs => xs
-               | NONE => err ("TYPE-ERROR", "values-list: expected proper list"))
-          | ("values", xs) => xs
-          | ("$handler-bind", [hList, thunk]) =>
-              let
-                val cluster = parseHandlerPairs (hList, [])
-                val hooks = #hooks (unVM vm)
-                val saved = #getHandlers hooks ()
-                val () = #setHandlers hooks (cluster :: saved)
-                fun pop () = #setHandlers hooks saved
-              in
-                (applyVal (thunk, [], span) before pop ())
-                handle ex => (pop (); raise ex)
-              end
-          | ("$restart-bind", [rList, thunk]) =>
-              let
-                val cluster = parseRestartSpecs (rList, [])
-                val hooks = #hooks (unVM vm)
-                val saved = #getRestarts hooks ()
-                val () = #setRestarts hooks (cluster :: saved)
-                fun pop () = #setRestarts hooks saved
-              in
-                (applyVal (thunk, [], span) before pop ())
-                handle ex => (pop (); raise ex)
-              end
-          | ("$with-condition-restarts", [condVal, rList, thunk]) =>
-              let
-                val names =
-                  case listToValues rList of
-                    SOME xs => xs
-                  | NONE => err ("TYPE-ERROR", "with-condition-restarts: expected list")
-                val allR = activeRestarts vm
-                val matched = List.filter (fn r =>
-                  List.exists (fn n => symRefMatchesVal (vm, #name r, n)) names) allR
-                val () = List.app (fn r => #conditions r := condVal :: !(#conditions r)) matched
-                fun pop () =
-                  List.app (fn r =>
-                    #conditions r := List.filter (fn c => not (isEq (c, condVal))) (!(#conditions r))) matched
-              in
-                (applyVal (thunk, [], span) before pop ())
-                handle ex => (pop (); raise ex)
-              end
-          | ("$signal", datum :: _) =>
-              let
-                val c =
-                  case datum of
-                    VCondition _ => datum
-                  | VStr (arr, _) => makeCond (clSym "SIMPLE-CONDITION", strToSml arr, [])
-                  | VSym {pkg, name, ...} => makeCond ({pkg = pkg, name = name}, name, [])
-                  | _ => makeCond (clSym "SIMPLE-CONDITION", valueToString datum, [])
-              in
-                signalCondition (vm, applyVal, c, span)
-              end
-          | ("$error", datum :: _) =>
-              let
-                val c =
-                  case datum of
-                    VCondition _ => datum
-                  | VStr (arr, _) => makeCond (clSym "SIMPLE-ERROR", strToSml arr, [])
-                  | VSym {pkg, name, ...} => makeCond ({pkg = pkg, name = name}, name, [])
-                  | _ => makeCond (clSym "SIMPLE-ERROR", valueToString datum, [])
-              in
-                raiseErrorCondition (vm, applyVal, c, span)
-              end
-          | ("error", datum :: _) =>
-              let
-                val c =
-                  case datum of
-                    VCondition _ => datum
-                  | VStr (arr, _) => makeCond (clSym "SIMPLE-ERROR", strToSml arr, [])
-                  | VSym {pkg, name, ...} => makeCond ({pkg = pkg, name = name}, name, [])
-                  | _ => makeCond (clSym "SIMPLE-ERROR", valueToString datum, [])
-              in
-                raiseErrorCondition (vm, applyVal, c, span)
-              end
-          | ("$cerror", continueMsg :: datum :: _) =>
-              let
-                val c =
-                  case datum of
-                    VCondition _ => datum
-                  | VStr (arr, _) => makeCond (clSym "SIMPLE-ERROR", strToSml arr, [])
-                  | VSym {pkg, name, ...} => makeCond ({pkg = pkg, name = name}, name, [])
-                  | _ => makeCond (clSym "SIMPLE-ERROR", valueToString datum, [])
-                val tok = allocUid ()
-                val contRestart : restart_frame = {
-                  name = clSym "CONTINUE",
-                  function = VFun (FClosure {
-                    id = 0, uid = allocUid (), name = SOME (C.FunSym (clSym "CONTINUE")),
-                    spec = C.simpleLambdaSpec [],
-                    body = C.Lit C.CNil,
-                    env = IntMap.empty, blockEnv = IntMap.empty, tagEnv = IntMap.empty, span = span
-                  }),
-                  interactive = NONE,
-                  report = SOME continueMsg,
-                  test = NONE,
-                  conditions = ref [c]
-                }
-                val hooks = #hooks (unVM vm)
-                val saved = #getRestarts hooks ()
-                val () = #setRestarts hooks ([contRestart] :: saved)
-                fun pop () = #setRestarts hooks saved
-                val _ = tok
-              in
-                (raiseErrorCondition (vm, applyVal, c, span) before pop ())
-                handle ex => (pop (); raise ex)
-              end
-          | ("$compute-restarts", opt) =>
-              let
-                val condOpt = case opt of [VNil] => NONE | [c] => SOME c | _ => NONE
-                val vis = List.filter (fn r => restartVisible (r, condOpt)) (activeRestarts vm)
-              in
-                [valuesToList (List.map restartToValue vis)]
-              end
-          | ("$find-restart", nmVal :: opt) =>
-              let
-                val condOpt = case opt of [VNil] => NONE | [c] => SOME c | _ => NONE
-                val vis = List.filter (fn r => restartVisible (r, condOpt)) (activeRestarts vm)
-                val found = List.find (fn r => symRefMatchesVal (vm, #name r, nmVal)) vis
-              in
-                case found of
-                  SOME r => [restartToValue r]
-                | NONE => [VNil]
-              end
-          | ("$invoke-restart", nmVal :: restArgs) =>
-              let
-                val vis = List.filter (fn r => restartVisible (r, NONE)) (activeRestarts vm)
-              in
-                case List.find (fn r => symRefMatchesVal (vm, #name r, nmVal)) vis of
-                  SOME r => applyVal (#function r, restArgs, span)
-                | NONE => err ("CONTROL-ERROR", "Restart " ^ valueToString nmVal ^ " is not active")
-              end
-          | ("$invoke-debugger", [condVal]) =>
-              (case !(#debuggerHook (unVM vm)) of
-                 SOME dbgFn =>
-                   (case dbgFn (vm, condVal, activeRestarts vm) of
-                      SOME mv => mv
-                    | NONE => raise ExCondition condVal)
-               | NONE => raise ExCondition condVal)
-          | ("$make-condition", tyVal :: rest) =>
-              (case !(#makeConditionFn (unVM vm)) of
-                 SOME mf =>
-                   (case applyVal (mf, [tyVal, valuesToList rest], span) of
-                      c :: _ => [c]
-                    | [] => [VNil])
-               | NONE =>
-                   let
-                     val tyRef =
-                       case valueToSymCell (vm, tyVal) of
-                         SOME c =>
-                           (case #sym c of
-                              VSym {pkg, name, ...} => {pkg = pkg, name = name}
-                            | _ => clSym "CONDITION")
-                       | NONE => err ("TYPE-ERROR", "$make-condition: type must be a symbol")
-                     fun parsePairs [] = []
-                       | parsePairs [_] = []
-                       | parsePairs (k :: v :: xs) =
-                           (case k of
-                              VSym {name, ...} => (name, v) :: parsePairs xs
-                            | _ => parsePairs xs)
-                     val (msg, slots) =
-                       case rest of
-                         [VStr (arr, _)] => (strToSml arr, [])
-                       | (VSym _ :: _) =>
-                           let val ss = parsePairs rest in
-                             (case List.find (fn (nm, _) => nm = "FORMAT-CONTROL") ss of
-                                SOME (_, VStr (arr, _)) => strToSml arr
-                              | _ => C.symRefToString tyRef,
-                              ss)
-                           end
-                       | _ => (C.symRefToString tyRef, [])
-                   in
-                     [makeCond (tyRef, msg, slots)]
-                   end)
-          | ("$defun", [nmVal, fnVal]) =>
-              (case valueToFunName (vm, nmVal) of
-                 SOME fnm => (setFun (vm, fnm, fnVal); [nmVal])
-               | NONE => err ("TYPE-ERROR", "$defun: expected function name"))
-          | ("$set-fdefinition", [nmVal, fnVal]) =>
-              (case valueToFunName (vm, nmVal) of
-                 SOME fnm => (setFun (vm, fnm, fnVal); [fnVal])
-               | NONE => err ("TYPE-ERROR", "$set-fdefinition: expected function name"))
-          | ("$fdefinition", [nmVal]) =>
-              (case valueToFunName (vm, nmVal) of
-                 SOME fnm =>
-                   (case getFun (vm, fnm) of
-                      SOME f => [f]
-                    | NONE => err ("UNDEFINED-FUNCTION", "Undefined function " ^ valueToString nmVal))
-               | NONE => err ("TYPE-ERROR", "$fdefinition: expected function name"))
-          | ("$fboundp", [nmVal]) =>
-              (case valueToFunName (vm, nmVal) of
-                 SOME fnm => [boolVal (Option.isSome (getFun (vm, fnm)))]
-               | NONE => err ("TYPE-ERROR", "$fboundp: expected function name"))
-          | ("$fmakunbound", [nmVal]) =>
-              (case valueToFunName (vm, nmVal) of
-                 SOME fnm => (clearFun (vm, fnm); [nmVal])
-               | NONE => err ("TYPE-ERROR", "$fmakunbound: expected function name"))
-          | ("$boundp", [symVal]) =>
-              (case valueToSymCell (vm, symVal) of
-                 SOME c => [boolVal (Option.isSome (!(#value c)))]
-               | NONE => err ("TYPE-ERROR", "$boundp: expected symbol"))
-          | ("$makunbound", [symVal]) =>
-              (case valueToSymCell (vm, symVal) of
-                 SOME c =>
-                   if !(#constant c) then err ("PROGRAM-ERROR", "Cannot makunbound constant")
-                   else (#value c := NONE; [symVal])
-               | NONE => err ("TYPE-ERROR", "$makunbound: expected symbol"))
-          | ("$symbol-value", [symVal]) =>
-              (case valueToSymCell (vm, symVal) of
-                 SOME c =>
-                   (case !(#value c) of
-                      SOME v => [v]
-                    | NONE => err ("UNBOUND-VARIABLE", "Unbound variable " ^ valueToString symVal))
-               | NONE => err ("TYPE-ERROR", "$symbol-value: expected symbol"))
-          | ("$set-symbol-value", [symVal, newVal]) =>
-              (case valueToSymCell (vm, symVal) of
-                 SOME c =>
-                   if !(#constant c) then err ("PROGRAM-ERROR", "Cannot set constant symbol")
-                   else (#value c := SOME newVal; [newVal])
-               | NONE => err ("TYPE-ERROR", "$set-symbol-value: expected symbol"))
-          | ("$proclaim-special", [symVal]) =>
-              (case valueToSymCell (vm, symVal) of
-                 SOME c => (#special c := true; [symVal])
-               | NONE => err ("TYPE-ERROR", "$proclaim-special: expected symbol"))
-          | ("$box", [v]) => [VCons {id = allocUid (), car = ref v, cdr = ref VNil}]
-          | ("$box-ref", [VCons {car, ...}]) => [!car]
-          | ("$box-set", [VCons {car, ...}, v]) => (car := v; [v])
+          case args of
+            [x] => divRoundMode ("floor", x, VFix 1)
+          | [x, y] => divRoundMode ("floor", x, y)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("ceiling", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+          fun divRoundMode (mode : string, numVal : value, denVal : value) : value list =
+            let
+              val (rNum, isFloat, isSF) =
+                case numVal of
+                  VFix z => (Rational.fromIntInf z, false, false)
+                | VRat r => (r, false, false)
+                | VSFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, true)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | VDFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, false)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
+              val (rDen, isFloat2, isSF2) =
+                case denVal of
+                  VFix z => (Rational.fromIntInf z, false, false)
+                | VRat r => (r, false, false)
+                | VSFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, true)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | VDFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, false)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
+              val () = if Rational.isZero rDen then err ("DIVISION-BY-ZERO", nm ^ ": division by zero") else ()
+              val qRat = Rational./ (rNum, rDen)
+              val qInt =
+                case mode of
+                  "floor" => Rational.floor qRat
+                | "ceiling" => Rational.ceil qRat
+                | "truncate" => Rational.trunc qRat
+                | _ => Rational.round qRat
+              val remRat = Rational.- (rNum, Rational.* (Rational.fromIntInf qInt, rDen))
+              val remVal =
+                if isFloat orelse isFloat2 then
+                  let val rr = Rational.toReal remRat in
+                    if not isFloat andalso isSF2 orelse (isFloat andalso isSF andalso not (isFloat2 andalso not isSF2)) then
+                      VSFloat (roundF32 rr)
+                    else VDFloat rr
+                  end
+                else if Rational.isInt remRat then VFix (Rational.num remRat)
+                else VRat remRat
+            in
+              [VFix qInt, remVal]
+            end
 
-          (* Type predicates *)
-          | ("null", [VNil]) => [VT]
-          | ("null", [_]) => [VNil]
-          | ("not", [VNil]) => [VT]
-          | ("not", [_]) => [VNil]
-          | ("consp", [VCons _]) => [VT]
-          | ("consp", [_]) => [VNil]
-          | ("atom", [VCons _]) => [VNil]
-          | ("atom", [_]) => [VT]
-          | ("listp", [VNil]) => [VT]
-          | ("listp", [VCons _]) => [VT]
-          | ("listp", [_]) => [VNil]
-          | ("symbolp", [VNil]) => [VT]
-          | ("symbolp", [VT]) => [VT]
-          | ("symbolp", [VSym _]) => [VT]
-          | ("symbolp", [_]) => [VNil]
-          | ("keywordp", [VSym {pkg = SOME "KEYWORD", ...}]) => [VT]
-          | ("keywordp", [_]) => [VNil]
-          | ("numberp", [v]) => [boolVal (Option.isSome (classifyNum v))]
-          | ("integerp", [VFix _]) => [VT]
-          | ("integerp", [_]) => [VNil]
-          | ("fixnump", [VFix z]) =>
-              [boolVal (z >= IntInf.~ (IntInf.pow (2, 62)) andalso z <= IntInf.pow (2, 62) - 1)]
-          | ("fixnump", [_]) => [VNil]
-          | ("bignump", [VFix z]) =>
-              [boolVal (z < IntInf.~ (IntInf.pow (2, 62)) orelse z > IntInf.pow (2, 62) - 1)]
-          | ("bignump", [_]) => [VNil]
-          | ("ratiop", [VRat _]) => [VT]
-          | ("ratiop", [_]) => [VNil]
-          | ("rationalp", [VFix _]) => [VT]
-          | ("rationalp", [VRat _]) => [VT]
-          | ("rationalp", [_]) => [VNil]
-          | ("realp", [v]) => [boolVal (Option.isSome (numToRealVal v))]
-          | ("floatp", [VSFloat _]) => [VT]
-          | ("floatp", [VDFloat _]) => [VT]
-          | ("floatp", [_]) => [VNil]
-          | ("short-float-p", [VSFloat _]) => [VT]
-          | ("short-float-p", [_]) => [VNil]
-          | ("single-float-p", [VSFloat _]) => [VT]
-          | ("single-float-p", [_]) => [VNil]
-          | ("double-float-p", [VDFloat _]) => [VT]
-          | ("double-float-p", [_]) => [VNil]
-          | ("long-float-p", [VDFloat _]) => [VT]
-          | ("long-float-p", [_]) => [VNil]
-          | ("complexp", [VComp _]) => [VT]
-          | ("complexp", [_]) => [VNil]
-          | ("characterp", [VChar _]) => [VT]
-          | ("characterp", [_]) => [VNil]
-          | ("stringp", [VStr _]) => [VT]
-          | ("stringp", [_]) => [VNil]
-          | ("vectorp", [VVec _]) => [VT]
-          | ("vectorp", [VStr _]) => [VT]
-          | ("vectorp", [VBitVec _]) => [VT]
-          | ("vectorp", [_]) => [VNil]
-          | ("bit-vector-p", [VBitVec _]) => [VT]
-          | ("bit-vector-p", [_]) => [VNil]
-          | ("arrayp", [VVec _]) => [VT]
-          | ("arrayp", [VStr _]) => [VT]
-          | ("arrayp", [VBitVec _]) => [VT]
-          | ("arrayp", [VArray _]) => [VT]
-          | ("arrayp", [_]) => [VNil]
-          | ("functionp", [VFun _]) => [VT]
-          | ("functionp", [VOpaque (InterpClosInstance inst)]) =>
-              [boolVal (Option.isSome (!(#funcallable inst)))]
-          | ("functionp", [_]) => [VNil]
-          | ("hash-table-p", [VHashTab _]) => [VT]
-          | ("hash-table-p", [_]) => [VNil]
-          | ("compiled-function-p", [VFun (FPrim _)]) => [VT]
-          | ("compiled-function-p", [_]) => [VNil]
+        in
+          case args of
+            [x] => divRoundMode ("ceiling", x, VFix 1)
+          | [x, y] => divRoundMode ("ceiling", x, y)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("truncate", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+          fun divRoundMode (mode : string, numVal : value, denVal : value) : value list =
+            let
+              val (rNum, isFloat, isSF) =
+                case numVal of
+                  VFix z => (Rational.fromIntInf z, false, false)
+                | VRat r => (r, false, false)
+                | VSFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, true)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | VDFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, false)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
+              val (rDen, isFloat2, isSF2) =
+                case denVal of
+                  VFix z => (Rational.fromIntInf z, false, false)
+                | VRat r => (r, false, false)
+                | VSFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, true)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | VDFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, false)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
+              val () = if Rational.isZero rDen then err ("DIVISION-BY-ZERO", nm ^ ": division by zero") else ()
+              val qRat = Rational./ (rNum, rDen)
+              val qInt =
+                case mode of
+                  "floor" => Rational.floor qRat
+                | "ceiling" => Rational.ceil qRat
+                | "truncate" => Rational.trunc qRat
+                | _ => Rational.round qRat
+              val remRat = Rational.- (rNum, Rational.* (Rational.fromIntInf qInt, rDen))
+              val remVal =
+                if isFloat orelse isFloat2 then
+                  let val rr = Rational.toReal remRat in
+                    if not isFloat andalso isSF2 orelse (isFloat andalso isSF andalso not (isFloat2 andalso not isSF2)) then
+                      VSFloat (roundF32 rr)
+                    else VDFloat rr
+                  end
+                else if Rational.isInt remRat then VFix (Rational.num remRat)
+                else VRat remRat
+            in
+              [VFix qInt, remVal]
+            end
 
-          (* Equivalence & identity *)
-          | ("eq", [a, b]) => [boolVal (isEq (a, b))]
-          | ("eql", [a, b]) => [boolVal (isEql (a, b))]
-          | ("equal", [a, b]) => [boolVal (valueEq (a, b))]
-          | ("equalp", [a, b]) => [boolVal (isEqualp (a, b))]
-          | ("identity", [x]) => [x]
+        in
+          case args of
+            [x] => divRoundMode ("truncate", x, VFix 1)
+          | [x, y] => divRoundMode ("truncate", x, y)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("round", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+          fun divRoundMode (mode : string, numVal : value, denVal : value) : value list =
+            let
+              val (rNum, isFloat, isSF) =
+                case numVal of
+                  VFix z => (Rational.fromIntInf z, false, false)
+                | VRat r => (r, false, false)
+                | VSFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, true)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | VDFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, false)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
+              val (rDen, isFloat2, isSF2) =
+                case denVal of
+                  VFix z => (Rational.fromIntInf z, false, false)
+                | VRat r => (r, false, false)
+                | VSFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, true)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | VDFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, false)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
+              val () = if Rational.isZero rDen then err ("DIVISION-BY-ZERO", nm ^ ": division by zero") else ()
+              val qRat = Rational./ (rNum, rDen)
+              val qInt =
+                case mode of
+                  "floor" => Rational.floor qRat
+                | "ceiling" => Rational.ceil qRat
+                | "truncate" => Rational.trunc qRat
+                | _ => Rational.round qRat
+              val remRat = Rational.- (rNum, Rational.* (Rational.fromIntInf qInt, rDen))
+              val remVal =
+                if isFloat orelse isFloat2 then
+                  let val rr = Rational.toReal remRat in
+                    if not isFloat andalso isSF2 orelse (isFloat andalso isSF andalso not (isFloat2 andalso not isSF2)) then
+                      VSFloat (roundF32 rr)
+                    else VDFloat rr
+                  end
+                else if Rational.isInt remRat then VFix (Rational.num remRat)
+                else VRat remRat
+            in
+              [VFix qInt, remVal]
+            end
 
-          (* Conses & lists *)
-          | ("cons", [a, b]) => [VCons {id = allocUid (), car = ref a, cdr = ref b}]
-          | ("car", [VNil]) => [VNil]
-          | ("car", [VCons {car, ...}]) => [!car]
-          | ("car", [x]) => err ("TYPE-ERROR", "car: expected list, got " ^ valueToString x)
-          | ("cdr", [VNil]) => [VNil]
-          | ("cdr", [VCons {cdr, ...}]) => [!cdr]
-          | ("cdr", [x]) => err ("TYPE-ERROR", "cdr: expected list, got " ^ valueToString x)
-          | ("rplaca", [cell as VCons {car, ...}, v]) => (car := v; [cell])
-          | ("rplacd", [cell as VCons {cdr, ...}, v]) => (cdr := v; [cell])
-          | ("list", xs) => [valuesToList xs]
-          | ("list*", xs) =>
-              let
-                fun mk [last] = last
-                  | mk (x :: rest) = VCons {id = allocUid (), car = ref x, cdr = ref (mk rest)}
-                  | mk [] = VNil
-              in
-                [mk xs]
-              end
-          | ("length", [VNil]) => [VFix 0]
-          | ("length", [lst as VCons _]) =>
-              (case listToValues lst of
-                 SOME xs => [VFix (IntInf.fromInt (List.length xs))]
-               | NONE => err ("TYPE-ERROR", "length: dotted list"))
-          | ("length", [VVec {elems, ...}]) => [VFix (IntInf.fromInt (Array.length elems))]
-          | ("length", [VStr (arr, _)]) => [VFix (IntInf.fromInt (Array.length arr))]
-          | ("length", [VBitVec {bits, ...}]) => [VFix (IntInf.fromInt (Array.length bits))]
-          | ("append", []) => [VNil]
-          | ("append", xs) =>
-              let
-                fun app [] = VNil
-                  | app [last] = last
-                  | app (l :: rest) =
-                      case listToValues l of
-                        SOME elts =>
-                          List.foldr (fn (e, acc) => VCons {id = allocUid (), car = ref e, cdr = ref acc})
-                                     (app rest) elts
-                      | NONE => err ("TYPE-ERROR", "append: expected proper list")
-              in
-                [app xs]
-              end
-          | ("reverse", [lst]) =>
-              (case listToValues lst of
-                 SOME xs => [valuesToList (List.rev xs)]
-               | NONE => err ("TYPE-ERROR", "reverse: expected proper list"))
-          | ("nreverse", [lst]) =>
-              (case listToValues lst of
-                 SOME xs => [valuesToList (List.rev xs)]
-               | NONE => err ("TYPE-ERROR", "nreverse: expected proper list"))
-          | ("nth", [nVal, lst]) =>
-              let
-                val n = smallInt nVal
-                fun lp (0, VCons {car, ...}) = [!car]
-                  | lp (_, VNil) = [VNil]
-                  | lp (k, VCons {cdr, ...}) = lp (k - 1, !cdr)
-                  | lp (_, v) = err ("TYPE-ERROR", "nth: expected list, got " ^ valueToString v)
-              in
-                if n < 0 then err ("TYPE-ERROR", "nth: negative index")
-                else lp (n, lst)
-              end
-          | ("nthcdr", [nVal, lst]) =>
-              let
-                val n = smallInt nVal
-                fun lp (0, cur) = [cur]
-                  | lp (_, VNil) = [VNil]
-                  | lp (k, VCons {cdr, ...}) = lp (k - 1, !cdr)
-                  | lp (_, v) = err ("TYPE-ERROR", "nthcdr: expected list, got " ^ valueToString v)
-              in
-                if n < 0 then err ("TYPE-ERROR", "nthcdr: negative index")
-                else lp (n, lst)
-              end
-          | ("last", lst :: opt) =>
-              let
-                val n = case opt of [] => 1 | [nv] => smallInt nv | _ => err ("PROGRAM-ERROR", "last: too many args")
-                val () = if n < 0 then err ("TYPE-ERROR", "last: negative count") else ()
-                fun lenAndTail (VCons {cdr, ...}, c) = lenAndTail (!cdr, c + 1)
-                  | lenAndTail (_, c) = c
-                val total = lenAndTail (lst, 0)
-                fun drop (cur, 0) = cur
-                  | drop (VCons {cdr, ...}, k) = drop (!cdr, k - 1)
-                  | drop (cur, _) = cur
-              in
-                [if n >= total then lst else drop (lst, total - n)]
-              end
-          | ("copy-list", [VNil]) => [VNil]
-          | ("copy-list", [lst]) =>
-              let
-                fun copy (VCons {car, cdr, ...}) =
-                      VCons {id = allocUid (), car = ref (!car), cdr = ref (copy (!cdr))}
-                  | copy tail = tail
-              in
-                [copy lst]
-              end
-          | ("endp", [VNil]) => [VT]
-          | ("endp", [VCons _]) => [VNil]
-          | ("endp", [x]) => err ("TYPE-ERROR", "endp: expected list, got " ^ valueToString x)
+        in
+          case args of
+            [x] => divRoundMode ("round", x, VFix 1)
+          | [x, y] => divRoundMode ("round", x, y)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("mod", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+          fun divRoundMode (mode : string, numVal : value, denVal : value) : value list =
+            let
+              val (rNum, isFloat, isSF) =
+                case numVal of
+                  VFix z => (Rational.fromIntInf z, false, false)
+                | VRat r => (r, false, false)
+                | VSFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, true)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | VDFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, false)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
+              val (rDen, isFloat2, isSF2) =
+                case denVal of
+                  VFix z => (Rational.fromIntInf z, false, false)
+                | VRat r => (r, false, false)
+                | VSFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, true)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | VDFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, false)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
+              val () = if Rational.isZero rDen then err ("DIVISION-BY-ZERO", nm ^ ": division by zero") else ()
+              val qRat = Rational./ (rNum, rDen)
+              val qInt =
+                case mode of
+                  "floor" => Rational.floor qRat
+                | "ceiling" => Rational.ceil qRat
+                | "truncate" => Rational.trunc qRat
+                | _ => Rational.round qRat
+              val remRat = Rational.- (rNum, Rational.* (Rational.fromIntInf qInt, rDen))
+              val remVal =
+                if isFloat orelse isFloat2 then
+                  let val rr = Rational.toReal remRat in
+                    if not isFloat andalso isSF2 orelse (isFloat andalso isSF andalso not (isFloat2 andalso not isSF2)) then
+                      VSFloat (roundF32 rr)
+                    else VDFloat rr
+                  end
+                else if Rational.isInt remRat then VFix (Rational.num remRat)
+                else VRat remRat
+            in
+              [VFix qInt, remVal]
+            end
 
-          (* Numeric tower *)
-          | ("+", xs) => foldBinNum (VFix 0, numAdd, xs)
-          | ("-", [x]) =>
-              (case numSub (VFix 0, x) of
-                 SOME r => [r]
-               | NONE => err ("TYPE-ERROR", "-: expected number"))
-          | ("-", x :: xs) => foldBinNum (x, numSub, xs)
-          | ("*", xs) => foldBinNum (VFix 1, numMul, xs)
-          | ("/", [x]) =>
-              (case numDiv (VFix 1, x) of
-                 OK r => [r]
-               | ERR e => err (e, "/: invalid operand"))
-          | ("/", x :: xs) =>
-              let
-                fun lp (acc, []) = [acc]
-                  | lp (acc, y :: rest) =
-                      case numDiv (acc, y) of
-                        OK r => lp (r, rest)
-                      | ERR e => err (e, "/: invalid operand")
-              in
-                lp (x, xs)
-              end
-          | ("1+", [x]) =>
-              (case numAdd (x, VFix 1) of
-                 SOME r => [r]
-               | NONE => err ("TYPE-ERROR", "1+: expected number"))
-          | ("1-", [x]) =>
-              (case numSub (x, VFix 1) of
-                 SOME r => [r]
-               | NONE => err ("TYPE-ERROR", "1-: expected number"))
-          | ("=", x :: xs) =>
-              let
-                fun lp [] = [VT]
-                  | lp (y :: rest) =
-                      case numEq (x, y) of
-                        SOME true => lp rest
-                      | SOME false => [VNil]
-                      | NONE => err ("TYPE-ERROR", "=: expected numbers")
-              in
-                lp xs
-              end
-          | ("/=", xs) =>
-              let
-                fun lp [] = [VT]
-                  | lp (a :: rest) =
-                      if List.exists (fn b =>
-                           case numEq (a, b) of
-                             SOME eq => eq
-                           | NONE => err ("TYPE-ERROR", "/=: expected numbers")) rest
-                      then [VNil]
-                      else lp rest
-              in
-                lp xs
-              end
-          | ("<", xs) => checkChain (fn ord => ord = LESS, xs)
-          | (">", xs) => checkChain (fn ord => ord = GREATER, xs)
-          | ("<=", xs) => checkChain (fn ord => ord <> GREATER, xs)
-          | (">=", xs) => checkChain (fn ord => ord <> LESS, xs)
-          | ("zerop", [x]) =>
-              (case numEq (x, VFix 0) of
-                 SOME b => [boolVal b]
-               | NONE => err ("TYPE-ERROR", "zerop: expected number"))
-          | ("plusp", [x]) =>
-              (case realCompare (x, VFix 0) of
-                 SOME GREATER => [VT]
-               | SOME _ => [VNil]
-               | NONE => err ("TYPE-ERROR", "plusp: expected real number"))
-          | ("minusp", [x]) =>
-              (case realCompare (x, VFix 0) of
-                 SOME LESS => [VT]
-               | SOME _ => [VNil]
-               | NONE => err ("TYPE-ERROR", "minusp: expected real number"))
-          | ("evenp", [VFix z]) => [boolVal (IntInf.rem (z, 2) = 0)]
-          | ("oddp", [VFix z]) => [boolVal (IntInf.rem (z, 2) <> 0)]
-          | ("abs", [x]) =>
-              (case x of
-                 VFix z => [VFix (IntInf.abs z)]
-               | VRat r => [VRat (Rational.abs r)]
-               | VSFloat r => [VSFloat (Real.abs r)]
-               | VDFloat r => [VDFloat (Real.abs r)]
-               | VComp (re, im) =>
-                   let val m = Complex.abs {re = realValToDouble re, im = realValToDouble im} in
-                     case (re, im) of
-                       (RDFlo _, _) => [VDFloat m]
-                     | (_, RDFlo _) => [VDFloat m]
-                     | _ => [VSFloat (roundF32 m)]
-                   end
-               | _ => err ("TYPE-ERROR", "abs: expected number"))
-          | ("min", x :: xs) =>
-              let
-                fun isDF (VDFloat _) = true | isDF _ = false
-                fun isSF (VSFloat _) = true | isSF _ = false
-                fun promote (v, hasDF, hasSF) =
-                  case numToRealVal v of
-                    NONE => err ("TYPE-ERROR", "min: expected real number")
-                  | SOME r =>
-                      if hasDF then VDFloat (realValToDouble r)
-                      else if hasSF then VSFloat (roundF32 (realValToDouble r))
-                      else v
-                fun lp (best, hasDF, hasSF, []) = [promote (best, hasDF, hasSF)]
-                  | lp (best, hasDF, hasSF, y :: ys) =
-                      case realCompare (y, best) of
-                        SOME LESS => lp (y, hasDF orelse isDF y, hasSF orelse isSF y, ys)
-                      | SOME _ => lp (best, hasDF orelse isDF y, hasSF orelse isSF y, ys)
-                      | NONE => err ("TYPE-ERROR", "min: expected real numbers")
-                val _ = case numToRealVal x of SOME _ => () | NONE => err ("TYPE-ERROR", "min: expected real number")
-              in
-                lp (x, isDF x, isSF x, xs)
-              end
-          | ("max", x :: xs) =>
-              let
-                fun isDF (VDFloat _) = true | isDF _ = false
-                fun isSF (VSFloat _) = true | isSF _ = false
-                fun promote (v, hasDF, hasSF) =
-                  case numToRealVal v of
-                    NONE => err ("TYPE-ERROR", "max: expected real number")
-                  | SOME r =>
-                      if hasDF then VDFloat (realValToDouble r)
-                      else if hasSF then VSFloat (roundF32 (realValToDouble r))
-                      else v
-                fun lp (best, hasDF, hasSF, []) = [promote (best, hasDF, hasSF)]
-                  | lp (best, hasDF, hasSF, y :: ys) =
-                      case realCompare (y, best) of
-                        SOME GREATER => lp (y, hasDF orelse isDF y, hasSF orelse isSF y, ys)
-                      | SOME _ => lp (best, hasDF orelse isDF y, hasSF orelse isSF y, ys)
-                      | NONE => err ("TYPE-ERROR", "max: expected real numbers")
-                val _ = case numToRealVal x of SOME _ => () | NONE => err ("TYPE-ERROR", "max: expected real number")
-              in
-                lp (x, isDF x, isSF x, xs)
-              end
-          | ("gcd", xs) =>
-              [VFix (List.foldl (fn (v, acc) => gcdIntInf (acc, fixInt v)) 0 xs)]
-          | ("lcm", xs) =>
-              [VFix (List.foldl (fn (v, acc) => lcmIntInf (acc, fixInt v)) 1 xs)]
-          | ("floor", [x]) => divRoundMode ("floor", x, VFix 1)
-          | ("floor", [x, y]) => divRoundMode ("floor", x, y)
-          | ("ceiling", [x]) => divRoundMode ("ceiling", x, VFix 1)
-          | ("ceiling", [x, y]) => divRoundMode ("ceiling", x, y)
-          | ("truncate", [x]) => divRoundMode ("truncate", x, VFix 1)
-          | ("truncate", [x, y]) => divRoundMode ("truncate", x, y)
-          | ("round", [x]) => divRoundMode ("round", x, VFix 1)
-          | ("round", [x, y]) => divRoundMode ("round", x, y)
-          | ("mod", [x, y]) => [List.nth (divRoundMode ("floor", x, y), 1)]
-          | ("rem", [x, y]) => [List.nth (divRoundMode ("truncate", x, y), 1)]
-          | ("ash", [a, b]) =>
+        in
+          case args of
+            [x, y] => [List.nth (divRoundMode ("floor", x, y), 1)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("rem", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+          fun divRoundMode (mode : string, numVal : value, denVal : value) : value list =
+            let
+              val (rNum, isFloat, isSF) =
+                case numVal of
+                  VFix z => (Rational.fromIntInf z, false, false)
+                | VRat r => (r, false, false)
+                | VSFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, true)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | VDFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, false)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
+              val (rDen, isFloat2, isSF2) =
+                case denVal of
+                  VFix z => (Rational.fromIntInf z, false, false)
+                | VRat r => (r, false, false)
+                | VSFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, true)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | VDFloat x =>
+                    (case Rational.fromRealExact x of
+                       SOME r => (r, true, false)
+                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
+              val () = if Rational.isZero rDen then err ("DIVISION-BY-ZERO", nm ^ ": division by zero") else ()
+              val qRat = Rational./ (rNum, rDen)
+              val qInt =
+                case mode of
+                  "floor" => Rational.floor qRat
+                | "ceiling" => Rational.ceil qRat
+                | "truncate" => Rational.trunc qRat
+                | _ => Rational.round qRat
+              val remRat = Rational.- (rNum, Rational.* (Rational.fromIntInf qInt, rDen))
+              val remVal =
+                if isFloat orelse isFloat2 then
+                  let val rr = Rational.toReal remRat in
+                    if not isFloat andalso isSF2 orelse (isFloat andalso isSF andalso not (isFloat2 andalso not isSF2)) then
+                      VSFloat (roundF32 rr)
+                    else VDFloat rr
+                  end
+                else if Rational.isInt remRat then VFix (Rational.num remRat)
+                else VRat remRat
+            in
+              [VFix qInt, remVal]
+            end
+
+        in
+          case args of
+            [x, y] => [List.nth (divRoundMode ("truncate", x, y), 1)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("ash", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun extractIntPair (a, b) = case (a, b) of (VFix x, VFix y) => (x, y) | _ => err ("TYPE-ERROR", nm ^ ": expected integers")
+        in
+          case args of
+            [a, b] => 
               let
                 val (z, sh) = extractIntPair (a, b)
               in
@@ -3941,24 +4955,74 @@ struct
                     if sh < 0 then [VFix (if z < 0 then ~1 else 0)]
                     else err ("ARITHMETIC-ERROR", "ash: shift overflow")
               end
-          | ("logand", xs) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("logand", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun fixInt v = case v of VFix z => z | _ => errTypePrim (vm, applyVal, span, nm ^ ": expected integer, got " ^ valueToString v, v, "INTEGER")
+        in
+          case args of
+            xs => 
               [VFix (List.foldl (fn (v, acc) => IntInf.andb (acc, fixInt v)) ~1 xs)]
-          | ("logior", xs) =>
+        end
+      );
+      reg ("logior", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun fixInt v = case v of VFix z => z | _ => errTypePrim (vm, applyVal, span, nm ^ ": expected integer, got " ^ valueToString v, v, "INTEGER")
+        in
+          case args of
+            xs => 
               [VFix (List.foldl (fn (v, acc) => IntInf.orb (acc, fixInt v)) 0 xs)]
-          | ("logxor", xs) =>
+        end
+      );
+      reg ("logxor", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun fixInt v = case v of VFix z => z | _ => errTypePrim (vm, applyVal, span, nm ^ ": expected integer, got " ^ valueToString v, v, "INTEGER")
+        in
+          case args of
+            xs => 
               [VFix (List.foldl (fn (v, acc) => IntInf.xorb (acc, fixInt v)) 0 xs)]
-          | ("lognot", [v]) => [VFix (IntInf.notb (fixInt v))]
-          | ("logbitp", [idxVal, nVal]) =>
+        end
+      );
+      reg ("lognot", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun fixInt v = case v of VFix z => z | _ => errTypePrim (vm, applyVal, span, nm ^ ": expected integer, got " ^ valueToString v, v, "INTEGER")
+        in
+          case args of
+            [v] => [VFix (IntInf.notb (fixInt v))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("logbitp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        in
+          case args of
+            [idxVal, nVal] => 
               let
-                val (idx, n) = extractIntPair (idxVal, nVal)
+                val idx = case idxVal of VFix x => x | _ => errTypePrim (vm, applyVal, span, "logbitp: expected non-negative integer index", idxVal, "UNSIGNED-BYTE")
+                val n = case nVal of VFix y => y | _ => errTypePrim (vm, applyVal, span, "logbitp: expected integer", nVal, "INTEGER")
               in
-                if idx < 0 then err ("ARITHMETIC-ERROR", "logbitp: negative bit index")
+                if idx < 0 then errTypePrim (vm, applyVal, span, "logbitp: negative bit index", idxVal, "UNSIGNED-BYTE")
                 else
-                  (let val i = IntInf.toInt idx in
-                     [boolVal (IntInf.andb (IntInf.~>> (n, Word.fromInt i), 1) <> 0)]
+                  (let
+                     val i = IntInf.toInt idx
+                     val an = IntInf.abs n
+                     val maxBit = if an = 0 then 0 else IntInf.log2 an + 2
+                   in
+                     if i > maxBit then [boolVal (n < 0)]
+                     else [boolVal (IntInf.andb (IntInf.~>> (n, Word.fromInt i), 1) <> 0)]
                    end handle Overflow => [boolVal (n < 0)])
               end
-          | ("integer-length", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("integer-length", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun fixInt v = case v of VFix z => z | _ => errTypePrim (vm, applyVal, span, nm ^ ": expected integer, got " ^ valueToString v, v, "INTEGER")
+        in
+          case args of
+            [v] => 
               let
                 val z = fixInt v
                 val norm = if z < 0 then IntInf.notb z else z
@@ -3966,23 +5030,55 @@ struct
               in
                 [VFix (IntInf.fromInt len)]
               end
-          | ("numerator", [VFix z]) => [VFix z]
-          | ("numerator", [VRat r]) => [VFix (Rational.num r)]
-          | ("denominator", [VFix _]) => [VFix 1]
-          | ("denominator", [VRat r]) => [VFix (Rational.den r)]
-          | ("realpart", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("numerator", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VFix z] => [VFix z]
+          | [VRat r] => [VFix (Rational.num r)]
+          | [v] => errTypePrim (vm, applyVal, span, "numerator: expected rational", v, "RATIONAL")
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("denominator", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VFix _] => [VFix 1]
+          | [VRat r] => [VFix (Rational.den r)]
+          | [v] => errTypePrim (vm, applyVal, span, "denominator: expected rational", v, "RATIONAL")
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("realpart", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        in
+          case args of
+            [v] => 
               (case numToComp v of
                  SOME (re, _, _, _) => [realValToValue re]
-               | NONE => err ("TYPE-ERROR", "realpart: expected number"))
-          | ("imagpart", [v]) =>
+               | NONE => errTypePrim (vm, applyVal, span, "realpart: expected number", v, "NUMBER"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("imagpart", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        in
+          case args of
+            [v] => 
               (case v of
                  VComp (_, im) => [realValToValue im]
-               | VSFloat _ => [VSFloat 0.0]
-               | VDFloat _ => [VDFloat 0.0]
+               | VSFloat f => [VSFloat (Real.copySign (0.0, f))]
+               | VDFloat f => [VDFloat (Real.copySign (0.0, f))]
                | VFix _ => [VFix 0]
                | VRat _ => [VFix 0]
-               | _ => err ("TYPE-ERROR", "imagpart: expected number"))
-          | ("complex", reVal :: rest) =>
+               | _ => errTypePrim (vm, applyVal, span, "imagpart: expected number", v, "NUMBER"))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("complex", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            reVal :: rest => 
               let
                 val imVal = case rest of [] => VFix 0 | [im] => im | _ => err ("PROGRAM-ERROR", "complex: too many args")
               in
@@ -3990,7 +5086,15 @@ struct
                   (SOME re, SOME im) => [makeComplexVal (re, im)]
                 | _ => err ("TYPE-ERROR", "complex: expected real numbers")
               end
-          | ("float", xVal :: rest) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("float", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            xVal :: rest => 
               (case numToRealVal xVal of
                  NONE => err ("TYPE-ERROR", "float: expected real number")
                | SOME rx =>
@@ -4003,14 +5107,30 @@ struct
                    | [VDFloat _] => [VDFloat (realValToDouble rx)]
                    | [_] => err ("TYPE-ERROR", "float: prototype must be a float")
                    | _ => err ("PROGRAM-ERROR", "float: too many args"))
-          | ("rational", [xVal]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("rational", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [xVal] => 
               (case numToRealVal xVal of
                  NONE => err ("TYPE-ERROR", "rational: expected real number")
                | SOME rx =>
                    case realValToExactRat rx of
                      SOME q => [if Rational.isInt q then VFix (Rational.num q) else VRat q]
                    | NONE => err ("ARITHMETIC-ERROR", "rational: non-finite float"))
-          | ("rationalize", [xVal]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("rationalize", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [xVal] => 
               (case numToRealVal xVal of
                  NONE => err ("TYPE-ERROR", "rationalize: expected real number")
                | SOME (RInt z) => [VFix z]
@@ -4051,7 +5171,15 @@ struct
                         in
                           [if Rational.isInt r then VFix (Rational.num r) else VRat r]
                         end))
-          | ("sqrt", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("sqrt", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               (case v of
                  VFix z =>
                    if z >= 0 then
@@ -4087,16 +5215,39 @@ struct
                      [toFloatResult (#re z, #im z, true, isDF)]
                    end
                | _ => err ("TYPE-ERROR", "sqrt: expected number"))
-          | ("expt", [a, b]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("expt", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [a, b] => 
               (case (numToComp a, numToComp b) of
                  (SOME (r1, i1, isC1, isDF1), SOME (r2, i2, isC2, isDF2)) =>
                    let
                      val exactA = isExactRealVal r1 andalso isExactRealVal i1
                      val exactB = isExactRealVal r2 andalso isExactRealVal i2
                      val isDF = isDF1 orelse isDF2
+                     val isComp = isC1 orelse isC2
+                     fun checkFiniteVal v =
+                       case v of
+                         VDFloat f => if Real.isFinite f then [v] else err ("FLOATING-POINT-OVERFLOW", "expt: floating-point overflow")
+                       | VSFloat f => if Real.isFinite f then [v] else err ("FLOATING-POINT-OVERFLOW", "expt: floating-point overflow")
+                       | VComp (RDFlo r, RDFlo i) =>
+                           if Real.isFinite r andalso Real.isFinite i then [v]
+                           else err ("FLOATING-POINT-OVERFLOW", "expt: floating-point overflow")
+                       | VComp (RSFlo r, RSFlo i) =>
+                           if Real.isFinite r andalso Real.isFinite i then [v]
+                           else err ("FLOATING-POINT-OVERFLOW", "expt: floating-point overflow")
+                       | _ => [v]
                    in
                      if isZeroRealVal r2 andalso isZeroRealVal i2 then
-                       if exactB then [VFix 1]
+                       if exactA andalso exactB then [VFix 1]
+                       else if isComp then
+                         if isDF then [VComp (RDFlo 1.0, RDFlo 0.0)]
+                         else [VComp (RSFlo 1.0, RSFlo 0.0)]
                        else if isDF then [VDFloat 1.0]
                        else [VSFloat 1.0]
                      else if exactA andalso exactB andalso isExactZeroRealVal i2 andalso
@@ -4138,6 +5289,9 @@ struct
                      else if isZeroRealVal r1 andalso isZeroRealVal i1 then
                        if realValCompare (r2, RInt 0) = SOME GREATER then
                          if exactA andalso exactB then [VFix 0]
+                         else if isComp then
+                           if isDF then [VComp (RDFlo 0.0, RDFlo 0.0)]
+                           else [VComp (RSFlo 0.0, RSFlo 0.0)]
                          else if isDF then [VDFloat 0.0]
                          else [VSFloat 0.0]
                        else
@@ -4151,21 +5305,49 @@ struct
                        in
                          if isExactZeroRealVal i1 andalso isExactZeroRealVal i2 andalso #re z1c >= 0.0 then
                            let val p = Math.pow (#re z1c, #re z2c) in
-                             [if isDF then VDFloat p else VSFloat (roundF32 p)]
+                             checkFiniteVal (if isDF then VDFloat p else VSFloat (roundF32 p))
                            end
                          else
-                           [toFloatResult (#re w, #im w, forceC, isDF)]
+                           checkFiniteVal (toFloatResult (#re w, #im w, forceC, isDF))
                        end
                    end
                | _ => err ("TYPE-ERROR", "expt: expected numbers"))
-          | ("exp", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("exp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               (case numToComp v of
                  SOME (re, im, isC, isDF) =>
-                   let val w = cexp {re = realValToDouble re, im = realValToDouble im} in
-                     [toFloatResult (#re w, #im w, isC, isDF)]
+                   let
+                     val w = cexp {re = realValToDouble re, im = realValToDouble im}
+                     val rv = toFloatResult (#re w, #im w, isC, isDF)
+                   in
+                     case rv of
+                       VDFloat f => if Real.isFinite f then [rv] else err ("FLOATING-POINT-OVERFLOW", "exp: floating-point overflow")
+                     | VSFloat f => if Real.isFinite f then [rv] else err ("FLOATING-POINT-OVERFLOW", "exp: floating-point overflow")
+                     | VComp (RDFlo r, RDFlo i) =>
+                         if Real.isFinite r andalso Real.isFinite i then [rv]
+                         else err ("FLOATING-POINT-OVERFLOW", "exp: floating-point overflow")
+                     | VComp (RSFlo r, RSFlo i) =>
+                         if Real.isFinite r andalso Real.isFinite i then [rv]
+                         else err ("FLOATING-POINT-OVERFLOW", "exp: floating-point overflow")
+                     | _ => [rv]
                    end
                | NONE => err ("TYPE-ERROR", "exp: expected number"))
-          | ("log", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("log", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               (case numToComp v of
                  SOME (re, im, isC, isDF) =>
                    if isZeroRealVal re andalso isZeroRealVal im then
@@ -4175,7 +5357,7 @@ struct
                        [toFloatResult (#re w, #im w, isC, isDF)]
                      end
                | NONE => err ("TYPE-ERROR", "log: expected number"))
-          | ("log", [v, base]) =>
+          | [v, base] => 
               let
                 fun lnOne x =
                   case numToComp x of
@@ -4192,36 +5374,234 @@ struct
                   OK q => [q]
                 | ERR eTy => err (eTy, "log: invalid base")
               end
-          | ("sin", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("sin", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               (case numToComp v of
                  SOME (re, im, isC, isDF) =>
                    let val w = Complex.sin {re = realValToDouble re, im = realValToDouble im} in
                      [toFloatResult (#re w, #im w, isC, isDF)]
                    end
                | NONE => err ("TYPE-ERROR", "sin: expected number"))
-          | ("cos", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("cos", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               (case numToComp v of
                  SOME (re, im, isC, isDF) =>
                    let val w = Complex.cos {re = realValToDouble re, im = realValToDouble im} in
                      [toFloatResult (#re w, #im w, isC, isDF)]
                    end
                | NONE => err ("TYPE-ERROR", "cos: expected number"))
-          | ("tan", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("tan", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               (case numToComp v of
                  SOME (re, im, isC, isDF) =>
                    let val w = Complex.tan {re = realValToDouble re, im = realValToDouble im} in
                      [toFloatResult (#re w, #im w, isC, isDF)]
                    end
                | NONE => err ("TYPE-ERROR", "tan: expected number"))
-
-          (* Characters, strings, vectors, symbols *)
-          | ("char-code", [VChar c]) => [VFix (IntInf.fromInt c)]
-          | ("code-char", [v]) =>
-              let val c = smallInt v in
-                if c >= 0 andalso c <= 0x10FFFF then [VChar c]
-                else [VNil]
-              end
-          | ("char=", xs) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      let
+        fun regTrans1 (name : string, f : Complex.t -> Complex.t) =
+          reg (name, fn ({vm, applyVal, execPrim, nm, span}, args) =>
+            case args of
+              [v] =>
+                (case numToComp v of
+                   SOME (re, im, isC, isDF) =>
+                     let
+                       val w = f {re = realValToDouble re, im = realValToDouble im}
+                       val rv = toFloatResult (#re w, #im w, isC, isDF)
+                       val ok =
+                         case rv of
+                           VDFloat x => Real.isFinite x
+                         | VSFloat x => Real.isFinite x
+                         | VComp (RDFlo r, RDFlo i) => Real.isFinite r andalso Real.isFinite i
+                         | VComp (RSFlo r, RSFlo i) => Real.isFinite r andalso Real.isFinite i
+                         | _ => true
+                     in
+                       if ok then [rv]
+                       else errPrim (vm, applyVal, span, "FLOATING-POINT-OVERFLOW", name ^ ": floating-point overflow")
+                     end
+                 | NONE => errTypePrim (vm, applyVal, span, name ^ ": expected number", v, "NUMBER"))
+            | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+          )
+      in
+        regTrans1 ("asin", casin);
+        regTrans1 ("acos", cacos);
+        regTrans1 ("sinh", Complex.sinh);
+        regTrans1 ("cosh", Complex.cosh);
+        regTrans1 ("tanh", Complex.tanh);
+        regTrans1 ("asinh", casinh);
+        regTrans1 ("acosh", cacosh);
+        regTrans1 ("atanh", catanh)
+      end;
+      reg ("atan", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        case args of
+          [v] =>
+            (case numToComp v of
+               SOME (re, im, isC, isDF) =>
+                 let val w = catan {re = realValToDouble re, im = realValToDouble im} in
+                   [toFloatResult (#re w, #im w, isC, isDF)]
+                 end
+             | NONE => errTypePrim (vm, applyVal, span, "atan: expected number", v, "NUMBER"))
+        | [yv, xv] =>
+            (case (numToRealVal yv, numToRealVal xv) of
+               (SOME ry, SOME rx) =>
+                 let
+                   val isDF = (case (yv, xv) of (VDFloat _, _) => true | (_, VDFloat _) => true | _ => false)
+                   val r = Math.atan2 (realValToDouble ry, realValToDouble rx)
+                 in
+                   [if isDF then VDFloat r else VSFloat (roundF32 r)]
+                 end
+             | (NONE, _) => errTypePrim (vm, applyVal, span, "atan: expected real", yv, "REAL")
+             | (_, NONE) => errTypePrim (vm, applyVal, span, "atan: expected real", xv, "REAL"))
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("make-random-state", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+          fun resolveCur () =
+            case getSpecial (vm, clSym "*RANDOM-STATE*") of
+              SOME (VOpaque (InterpRandomState r)) => r
+            | _ => defaultInterpRandomState
+        in
+          case args of
+            [] => [VOpaque (InterpRandomState (ref (!(resolveCur ()))))]
+          | [VNil] => [VOpaque (InterpRandomState (ref (!(resolveCur ()))))]
+          | [VT] => [VOpaque (InterpRandomState (ref (Random.fromEntropy ())))]
+          | [VSym {pkg = SOME "COMMON-LISP", name = "T", ...}] =>
+              [VOpaque (InterpRandomState (ref (Random.fromEntropy ())))]
+          | [VOpaque (InterpRandomState r)] =>
+              [VOpaque (InterpRandomState (ref (!r)))]
+          | [bad] =>
+              errTypePrim (vm, applyVal, span, "make-random-state: expected NIL, T, or random-state",
+                           bad, "(OR (MEMBER NIL T) RANDOM-STATE)")
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("random", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+          fun resolveSt opt =
+            case opt of
+              NONE =>
+                (case getSpecial (vm, clSym "*RANDOM-STATE*") of
+                   SOME (VOpaque (InterpRandomState r)) => r
+                 | _ => defaultInterpRandomState)
+            | SOME (VOpaque (InterpRandomState r)) => r
+            | SOME bad => errTypePrim (vm, applyVal, span, "random: expected random-state", bad, "RANDOM-STATE")
+          fun runRand (lim, stOpt) =
+            let val stRef = resolveSt stOpt in
+              case lim of
+                VFix z =>
+                  if IntInf.<= (z, 0) then
+                    errTypePrim (vm, applyVal, span, "random: limit must be positive",
+                                 lim, "(OR (INTEGER 1 *) (FLOAT (0.0) *))")
+                  else if IntInf.< (z, IntInf.<< (1, 0w62)) then
+                    let val (w, g') = Random.below (Word64.fromLargeInt z) (!stRef) in
+                      stRef := g';
+                      [VFix (Word64.toLargeInt w)]
+                    end
+                  else
+                    let
+                      val bits = IntInf.log2 z + 64
+                      fun drawBits (k, acc, g) =
+                        if k <= 0 then (acc, g)
+                        else
+                          let
+                            val (w, g') = Random.word64 g
+                            val wi = Word64.toLargeInt w
+                          in
+                            drawBits (k - 64, IntInf.+ (IntInf.<< (acc, 0w64), wi), g')
+                          end
+                      val (raw, g') = drawBits (bits, 0, !stRef)
+                      val () = stRef := g'
+                    in
+                      [VFix (IntInf.rem (raw, z))]
+                    end
+              | VSFloat f =>
+                  if not (Real.isFinite f) orelse f <= 0.0 then
+                    errTypePrim (vm, applyVal, span, "random: limit must be positive",
+                                 lim, "(OR (INTEGER 1 *) (FLOAT (0.0) *))")
+                  else
+                    let
+                      val (u, g') = Random.real (!stRef)
+                      val r = roundF32 (u * f)
+                    in
+                      stRef := g';
+                      [VSFloat (if r >= f then 0.0 else r)]
+                    end
+              | VDFloat f =>
+                  if not (Real.isFinite f) orelse f <= 0.0 then
+                    errTypePrim (vm, applyVal, span, "random: limit must be positive",
+                                 lim, "(OR (INTEGER 1 *) (FLOAT (0.0) *))")
+                  else
+                    let
+                      val (u, g') = Random.real (!stRef)
+                      val r = u * f
+                    in
+                      stRef := g';
+                      [VDFloat (if r >= f then 0.0 else r)]
+                    end
+              | _ =>
+                  errTypePrim (vm, applyVal, span, "random: expected positive integer or float",
+                               lim, "(OR (INTEGER 1 *) (FLOAT (0.0) *))")
+            end
+        in
+          case args of
+            [lim] => runRand (lim, NONE)
+          | [lim, st] => runRand (lim, SOME st)
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("char-code", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VChar c] => [VFix (IntInf.fromInt c)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("code-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [v] => 
+              (case v of
+                 VFix z =>
+                   (let val c = IntInf.toInt z in
+                      if Utf8.isScalar c then [VChar c]
+                      else [VNil]
+                    end handle Overflow => [VNil])
+               | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v))
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("char=", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            xs => 
               let
                 fun needCh (VChar c) = c
                   | needCh v = err ("TYPE-ERROR", "char=: expected character, got " ^ valueToString v)
@@ -4231,7 +5611,14 @@ struct
                 if List.null cps then err ("PROGRAM-ERROR", "char=: expected at least 1 argument")
                 else [boolVal (lp cps)]
               end
-          | ("char<", xs) =>
+        end
+      );
+      reg ("char<", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            xs => 
               let
                 fun needCh (VChar c) = c
                   | needCh v = err ("TYPE-ERROR", "char<: expected character, got " ^ valueToString v)
@@ -4241,7 +5628,14 @@ struct
                 if List.null cps then err ("PROGRAM-ERROR", "char<: expected at least 1 argument")
                 else [boolVal (lp cps)]
               end
-          | ("char>", xs) =>
+        end
+      );
+      reg ("char>", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            xs => 
               let
                 fun needCh (VChar c) = c
                   | needCh v = err ("TYPE-ERROR", "char>: expected character, got " ^ valueToString v)
@@ -4251,7 +5645,14 @@ struct
                 if List.null cps then err ("PROGRAM-ERROR", "char>: expected at least 1 argument")
                 else [boolVal (lp cps)]
               end
-          | ("char<=", xs) =>
+        end
+      );
+      reg ("char<=", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            xs => 
               let
                 fun needCh (VChar c) = c
                   | needCh v = err ("TYPE-ERROR", "char<=: expected character, got " ^ valueToString v)
@@ -4261,7 +5662,14 @@ struct
                 if List.null cps then err ("PROGRAM-ERROR", "char<=: expected at least 1 argument")
                 else [boolVal (lp cps)]
               end
-          | ("char>=", xs) =>
+        end
+      );
+      reg ("char>=", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            xs => 
               let
                 fun needCh (VChar c) = c
                   | needCh v = err ("TYPE-ERROR", "char>=: expected character, got " ^ valueToString v)
@@ -4271,9 +5679,26 @@ struct
                 if List.null cps then err ("PROGRAM-ERROR", "char>=: expected at least 1 argument")
                 else [boolVal (lp cps)]
               end
-          | ("char-upcase", [VChar c]) => [VChar (CodePoint.toUpper c)]
-          | ("char-downcase", [VChar c]) => [VChar (CodePoint.toLower c)]
-          | ("char", [strV, idxVal]) =>
+        end
+      );
+      reg ("char-upcase", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VChar c] => [VChar (CodePoint.toUpper c)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("char-downcase", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VChar c] => [VChar (CodePoint.toLower c)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [strV, idxVal] => 
               (case interpCharArrayOpt strV of
                  SOME arr =>
                    let val i = smallInt idxVal in
@@ -4281,7 +5706,17 @@ struct
                      else err ("TYPE-ERROR", "char: index out of bounds")
                    end
                | NONE => err ("TYPE-ERROR", "char: expected string"))
-          | ("schar", [strV, idxVal]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("schar", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [strV, idxVal] => 
               (case interpCharArrayOpt strV of
                  SOME arr =>
                    let val i = smallInt idxVal in
@@ -4289,22 +5724,74 @@ struct
                      else err ("TYPE-ERROR", "schar: index out of bounds")
                    end
                | NONE => err ("TYPE-ERROR", "schar: expected string"))
-          | ("set-char", [VStr (arr, _), idxVal, VChar ch]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("set-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [VStr (arr, _), idxVal, VChar ch] => 
               let val i = smallInt idxVal in
                 if i >= 0 andalso i < Array.length arr then (Array.update (arr, i, ch); [VChar ch])
                 else err ("TYPE-ERROR", "set-char: index out of bounds")
               end
-          | ("make-string", [szVal]) =>
+          | [strV, idxVal, VChar ch] =>
+              let val i = smallInt idxVal in
+                if setTaggedClCharAt (strV, i, ch) then [VChar ch]
+                else err ("TYPE-ERROR", "set-char: expected string or index out of bounds")
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("make-string", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [szVal] => 
               let val sz = smallInt szVal in
                 if sz < 0 then err ("TYPE-ERROR", "make-string: negative size")
                 else [VStr (Array.array (sz, Char.ord #" "), true)]
               end
-          | ("make-string", [szVal, VChar ch]) =>
+          | [szVal, VChar ch] => 
               let val sz = smallInt szVal in
                 if sz < 0 then err ("TYPE-ERROR", "make-string: negative size")
                 else [VStr (Array.array (sz, ch), true)]
               end
-          | ("string=", s1 :: s2 :: kws) =>
+          | szVal :: kws =>
+              let
+                val sz = smallInt szVal
+                val () = if sz < 0 then err ("TYPE-ERROR", "make-string: negative size") else ()
+                val fillCh = ref (Char.ord #" ")
+                fun symNm (VSym {name, ...}) = name | symNm _ = ""
+                fun parseKws [] = ()
+                  | parseKws [_] = err ("PROGRAM-ERROR", "make-string: odd keyword arguments")
+                  | parseKws (k :: v :: rest) =
+                      (if symNm k = "INITIAL-ELEMENT" then
+                         (case v of VChar c => fillCh := c | _ => err ("TYPE-ERROR", "make-string: :initial-element must be character"))
+                       else ();
+                       parseKws rest)
+                val () = parseKws kws
+              in
+                [VStr (Array.array (sz, !fillCh), true)]
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("string=", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            s1 :: s2 :: kws => 
               let
                 fun strDesig VNil = Array.fromList (Utf8.explode "NIL")
                   | strDesig VT = Array.fromList (Utf8.explode "T")
@@ -4347,7 +5834,17 @@ struct
               in
                 [boolVal (n = e2 - i2 andalso lp 0)]
               end
-          | ("string-equal", s1 :: s2 :: kws) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("string-equal", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            s1 :: s2 :: kws => 
               let
                 fun strDesig VNil = Array.fromList (Utf8.explode "NIL")
                   | strDesig VT = Array.fromList (Utf8.explode "T")
@@ -4393,7 +5890,17 @@ struct
               in
                 [boolVal (n = e2 - i2 andalso lp 0)]
               end
-          | ("string-upcase", s :: kws) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("string-upcase", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            s :: kws => 
               let
                 fun strDesig VNil = Array.fromList (Utf8.explode "NIL")
                   | strDesig VT = Array.fromList (Utf8.explode "T")
@@ -4425,7 +5932,17 @@ struct
               in
                 [VStr (out, true)]
               end
-          | ("string-downcase", s :: kws) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("string-downcase", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            s :: kws => 
               let
                 fun strDesig VNil = Array.fromList (Utf8.explode "NIL")
                   | strDesig VT = Array.fromList (Utf8.explode "T")
@@ -4457,7 +5974,15 @@ struct
               in
                 [VStr (out, true)]
               end
-          | ("concatenate-strings", xs) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("concatenate-strings", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            xs => 
               let
                 fun asStr v =
                   case interpStrOpt v of
@@ -4466,7 +5991,14 @@ struct
               in
                 [makeStr (String.concat (List.map asStr xs))]
               end
-          | ("intern", args) =>
+        end
+      );
+      reg ("intern", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            args => 
               let
                 val (strV, pkgOpt) =
                   case args of
@@ -4539,7 +6071,14 @@ struct
               in
                 [internSym (vm, sr), st]
               end
-          | ("symbol-name", [v]) =>
+        end
+      );
+      reg ("symbol-name", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               (case valueToSymCell (vm, v) of
                  SOME c =>
                    (case #sym c of
@@ -4551,7 +6090,12 @@ struct
                    (case v of
                       VSym {name, ...} => [makeStr name]
                     | _ => err ("TYPE-ERROR", "symbol-name: expected symbol")))
-          | ("gensym", opt) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("gensym", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            opt => 
               let
                 val prefix =
                   case opt of
@@ -4562,62 +6106,153 @@ struct
                 #gensymCounter (unVM vm) := n + 1;
                 [#sym (makeSymCell {pkg = NONE, name = prefix ^ Int.toString n})]
               end
-          | ("vector", xs) => [VVec {id = allocUid (), elems = Array.fromList xs}]
-          | ("svref", [VVec {elems, ...}, idxVal]) =>
+      );
+      reg ("make-symbol", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+          fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VStr (arr, _)] =>
+              [#sym (makeSymCell {pkg = NONE, name = strToSml arr})]
+          | [_] => err ("TYPE-ERROR", "make-symbol: expected string")
+          | _ => err ("PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("vector", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            xs => [VVec {id = allocUid (), elems = Array.fromList xs}]
+      );
+      reg ("svref", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [VVec {elems, ...}, idxVal] => 
               let val i = smallInt idxVal in
                 if i >= 0 andalso i < Array.length elems then [Array.sub (elems, i)]
                 else err ("TYPE-ERROR", "svref: index out of bounds")
               end
-          | ("set-svref", [VVec {elems, ...}, idxVal, v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("make-array", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+          fun fallback () =
+            case getFun (vm, C.FunSym (clSym "MAKE-ARRAY")) of
+              SOME fv => applyVal (fv, args, span)
+            | NONE => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        in
+          case args of
+            [VFix z] =>
+              if IntInf.>= (z, 0) then
+                [VVec {id = allocUid (), elems = Array.array (IntInf.toInt z, VNil)}]
+              else fallback ()
+          | [VFix z, VSym {pkg = SOME "KEYWORD", name = "INITIAL-ELEMENT", ...}, initVal] =>
+              if IntInf.>= (z, 0) then
+                [VVec {id = allocUid (), elems = Array.array (IntInf.toInt z, initVal)}]
+              else fallback ()
+          | _ => fallback ()
+        end
+      );
+      reg ("set-svref", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [VVec {elems, ...}, idxVal, v] => 
               let val i = smallInt idxVal in
                 if i >= 0 andalso i < Array.length elems then (Array.update (elems, i, v); [v])
                 else err ("TYPE-ERROR", "set-svref: index out of bounds")
               end
-          | ("set-svref", [VStr (arr, _), idxVal, VChar ch]) =>
+          | [VStr (arr, _), idxVal, VChar ch] => 
               let val i = smallInt idxVal in
                 if i >= 0 andalso i < Array.length arr then (Array.update (arr, i, ch); [VChar ch])
                 else err ("TYPE-ERROR", "set-svref: string index out of bounds")
               end
-          | ("set-svref", [VBitVec {bits, ...}, idxVal, VFix b]) =>
+          | [VBitVec {bits, ...}, idxVal, VFix b] => 
               let val i = smallInt idxVal in
                 if i >= 0 andalso i < Array.length bits andalso (b = 0 orelse b = 1) then
                   (Array.update (bits, i, b = 1); [VFix b])
                 else err ("TYPE-ERROR", "set-svref: bit-vector index/value error")
               end
-          | ("write-to-string", [v]) => [makeStr (valueToString v)]
-          | ("princ-to-string", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("write-to-string", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [v] => [makeStr (valueToString v)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("princ-to-string", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [v] => 
               (case interpStrOpt v of
                  SOME s => [makeStr s]
                | NONE => [makeStr (valueToString v)])
-          | ("prin1-to-string", [v]) => [makeStr (valueToString v)]
-          | ("pathnamep", [VPath _]) => [VT]
-          | ("pathnamep", [v as VVec _]) => [boolVal (Option.isSome (pnVecKey v))]
-          | ("pathnamep", [_]) => [VNil]
-          | ("pathname", [v as VPath _]) => [v]
-          | ("pathname", [v as VVec _]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("prin1-to-string", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [v] => [makeStr (valueToString v)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("pathnamep", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VPath _] => [VT]
+          | [v as VVec _] => [boolVal (Option.isSome (pnVecKey v))]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("pathname", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v as VPath _] => [v]
+          | [v as VVec _] => 
               (case pnVecNamestring v of
                  SOME s => [VPath s]
                | NONE => err ("TYPE-ERROR", "pathname: expected pathname designator"))
-          | ("pathname", [v]) =>
+          | [v] => 
               (case iStreamPathOpt v of
                  SOME s => [VPath s]
                | NONE =>
                    (case interpStrOpt v of
                       SOME s => [VPath s]
                     | NONE => err ("TYPE-ERROR", "pathname: expected pathname designator")))
-          | ("namestring", [VPath s]) => [makeStr s]
-          | ("namestring", [v as VVec _]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("namestring", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VPath s] => [makeStr s]
+          | [v as VVec _] => 
               (case pnVecNamestring v of
                  SOME s => [makeStr s]
                | NONE => err ("TYPE-ERROR", "namestring: expected pathname designator"))
-          | ("namestring", [v]) =>
+          | [v] => 
               (case iStreamPathOpt v of
                  SOME s => [makeStr s]
                | NONE =>
                    (case interpStrOpt v of
                       SOME s => [makeStr s]
                     | NONE => err ("TYPE-ERROR", "namestring: expected pathname designator")))
-          | ("probe-file", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("probe-file", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               let
                 val s =
                   case v of
@@ -4645,7 +6280,15 @@ struct
                       [VPath out]
                     end) handle OS.SysErr _ => [VNil])
               end
-          | ("truename", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("truename", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               let
                 val s =
                   case v of
@@ -4675,7 +6318,15 @@ struct
                    handle OS.SysErr (msg, _) =>
                      raiseErrorCondition (vm, applyVal, makeCond (clSym "FILE-ERROR", "truename failed: " ^ msg, [("PATHNAME", VPath s)]), span))
               end
-          | ("directory", v :: _) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("directory", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            v :: _ => 
               let
                 val s =
                   case v of
@@ -4812,7 +6463,15 @@ struct
               in
                 [valuesToList (List.map VPath paths)]
               end
-          | ("ensure-directories-exist", v :: _) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("ensure-directories-exist", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            v :: _ => 
               let
                 val s =
                   case v of
@@ -4856,7 +6515,15 @@ struct
                       raiseErrorCondition (vm, applyVal, makeCond (clSym "FILE-ERROR", "ensure-directories-exist failed: " ^ msg, [("PATHNAME", VPath s)]), span)
                   end
               end
-          | ("rename-file", [oldV, newV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("rename-file", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [oldV, newV] => 
               let
                 fun asPS x =
                   case x of
@@ -4888,7 +6555,15 @@ struct
                  handle OS.SysErr (msg, _) =>
                    raiseErrorCondition (vm, applyVal, makeCond (clSym "FILE-ERROR", "rename-file failed: " ^ msg, [("PATHNAME", VPath oldS)]), span))
               end
-          | ("delete-file", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("delete-file", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               let
                 val s =
                   case v of
@@ -4908,7 +6583,15 @@ struct
                 handle OS.SysErr (msg, _) =>
                   raiseErrorCondition (vm, applyVal, makeCond (clSym "FILE-ERROR", "delete-file failed: " ^ msg, [("PATHNAME", VPath s)]), span)
               end
-          | ("file-author", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("file-author", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               let
                 val s =
                   case v of
@@ -4939,7 +6622,15 @@ struct
                          end) handle OS.SysErr _ => [VNil])
                  end)
               end
-          | ("file-write-date", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("file-write-date", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               let
                 val s =
                   case v of
@@ -4964,7 +6655,12 @@ struct
                  handle OS.SysErr (msg, _) =>
                    raiseErrorCondition (vm, applyVal, makeCond (clSym "FILE-ERROR", "file-write-date failed: " ^ msg, [("PATHNAME", VPath s)]), span))
               end
-          | ("user-homedir-pathname", _) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("user-homedir-pathname", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            _ => 
               let
                 val home =
                   case OS.Process.getEnv "HOME" of
@@ -4975,7 +6671,13 @@ struct
                 [VPath home]
               end
           (* ---- CLOS %clos-* primitives (M17/M18) ---- *)
-          | ("%clos-make-wrapper", args) =>
+      );
+      reg ("%clos-make-wrapper", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            args => 
               let
                 val (clsObj, clsNameV, slotNamesV, updOpt) =
                   case args of
@@ -4998,17 +6700,58 @@ struct
               in
                 [VOpaque (InterpClosWrapper w)]
               end
-          | ("%clos-wrapper-id", [VOpaque (InterpClosWrapper w)]) => [VFix (IntInf.fromInt (#id w))]
-          | ("%clos-wrapper-obsolete-p", [VOpaque (InterpClosWrapper w)]) => [boolVal (!(#obsolete w))]
-          | ("%clos-mark-obsolete", [VOpaque (InterpClosWrapper w)]) => (#obsolete w := true; [VNil])
-          | ("%clos-wrapper-class", [VOpaque (InterpClosWrapper w)]) => [!(#classObj w)]
-          | ("%clos-set-wrapper-class", [VOpaque (InterpClosWrapper w), cls]) => (#classObj w := cls; [cls])
-          | ("%clos-wrapper-class-name", [VOpaque (InterpClosWrapper w)]) => [#className w]
-          | ("%clos-wrapper-slot-names", [VOpaque (InterpClosWrapper w)]) =>
+        end
+      );
+      reg ("%clos-wrapper-id", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosWrapper w)] => [VFix (IntInf.fromInt (#id w))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-wrapper-obsolete-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosWrapper w)] => [boolVal (!(#obsolete w))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-mark-obsolete", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosWrapper w)] => (#obsolete w := true; [VNil])
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-wrapper-class", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosWrapper w)] => [!(#classObj w)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-set-wrapper-class", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosWrapper w), cls] => (#classObj w := cls; [cls])
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-wrapper-class-name", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosWrapper w)] => [#className w]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-wrapper-slot-names", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosWrapper w)] => 
               [valuesToList (Vector.foldr (op ::) [] (#slotNames w))]
-          | ("%clos-set-wrapper-update-fn", [VOpaque (InterpClosWrapper w), fnV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-set-wrapper-update-fn", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosWrapper w), fnV] => 
               (#updateFn w := (case fnV of VNil => NONE | _ => SOME fnV); [VNil])
-          | ("%clos-make-instance", args) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-make-instance", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            args => 
               let
                 val (wV, nV, fnOptV) =
                   case args of
@@ -5030,9 +6773,17 @@ struct
               in
                 [VOpaque (InterpClosInstance inst)]
               end
-          | ("%clos-instance-p", [VOpaque (InterpClosInstance _)]) => [VT]
-          | ("%clos-instance-p", [_]) => [VNil]
-          | ("%clos-ensure-current", [VOpaque (InterpClosInstance inst)]) =>
+        end
+      );
+      reg ("%clos-instance-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosInstance _)] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-ensure-current", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosInstance inst)] => 
               let
                 val w = !(#wrapper inst)
                 val w' =
@@ -5044,8 +6795,16 @@ struct
               in
                 [VOpaque (InterpClosWrapper w')]
               end
-          | ("%clos-instance-wrapper", [VOpaque (InterpClosInstance inst)]) => [VOpaque (InterpClosWrapper (!(#wrapper inst)))]
-          | ("%clos-instance-class", [VOpaque (InterpClosInstance inst)]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-instance-wrapper", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosInstance inst)] => [VOpaque (InterpClosWrapper (!(#wrapper inst)))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-instance-class", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosInstance inst)] => 
               let
                 val w = !(#wrapper inst)
                 val w' =
@@ -5057,9 +6816,17 @@ struct
               in
                 [!(#classObj w')]
               end
-          | ("%clos-instance-slot-count", [VOpaque (InterpClosInstance inst)]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-instance-slot-count", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosInstance inst)] => 
               [VFix (IntInf.fromInt (Array.length (!(#slots inst))))]
-          | ("%clos-slot-index", [VOpaque (InterpClosWrapper w), symV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-slot-index", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosWrapper w), symV] => 
               let
                 val names = #slotNames w
                 val n = Vector.length names
@@ -5070,7 +6837,16 @@ struct
               in
                 [lp 0]
               end
-          | ("%clos-slot-ref-or", [VOpaque (InterpClosInstance inst), idxV, fallback]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-slot-ref-or", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [VOpaque (InterpClosInstance inst), idxV, fallback] => 
               let
                 val arr = !(#slots inst)
                 val idx = smallInt idxV
@@ -5082,7 +6858,17 @@ struct
                     VOpaque InterpUnboundSlot => [fallback]
                   | v => [v]
               end
-          | ("%clos-slot-set-at", [VOpaque (InterpClosInstance inst), idxV, v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%clos-slot-set-at", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [VOpaque (InterpClosInstance inst), idxV, v] => 
               let
                 val arr = !(#slots inst)
                 val idx = smallInt idxV
@@ -5091,7 +6877,17 @@ struct
                   err ("CELL-ERROR", "%clos-slot-set-at: slot index out of range")
                 else (Array.update (arr, idx, v); [v])
               end
-          | ("%clos-slot-boundp-at", [VOpaque (InterpClosInstance inst), idxV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%clos-slot-boundp-at", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [VOpaque (InterpClosInstance inst), idxV] => 
               let
                 val arr = !(#slots inst)
                 val idx = smallInt idxV
@@ -5102,7 +6898,17 @@ struct
                     VOpaque InterpUnboundSlot => [VNil]
                   | _ => [VT]
               end
-          | ("%clos-slot-makunbound-at", [v as VOpaque (InterpClosInstance inst), idxV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%clos-slot-makunbound-at", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [v as VOpaque (InterpClosInstance inst), idxV] => 
               let
                 val arr = !(#slots inst)
                 val idx = smallInt idxV
@@ -5113,7 +6919,17 @@ struct
                   (Array.update (arr, idx, VOpaque InterpUnboundSlot);
                    [v])
               end
-          | ("%clos-reset-slots", [v as VOpaque (InterpClosInstance inst), VOpaque (InterpClosWrapper newW), newLenV, alistV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%clos-reset-slots", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [v as VOpaque (InterpClosInstance inst), VOpaque (InterpClosWrapper newW), newLenV, alistV] => 
               let
                 val n = Int.max (0, smallInt newLenV)
                 val arr = Array.array (n, VOpaque InterpUnboundSlot)
@@ -5135,12 +6951,30 @@ struct
                 #wrapper inst := newW;
                 [v]
               end
-          | ("%clos-set-funcallable-fn", [v as VOpaque (InterpClosInstance inst), fnV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%clos-set-funcallable-fn", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [v as VOpaque (InterpClosInstance inst), fnV] => 
               (#funcallable inst := (case fnV of VNil => NONE | _ => SOME fnV); [v])
-          | ("%clos-funcallable-p", [VOpaque (InterpClosInstance inst)]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-funcallable-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosInstance inst)] => 
               [boolVal (Option.isSome (!(#funcallable inst)))]
-          | ("%clos-funcallable-p", [_]) => [VNil]
-          | ("%clos-make-pic4", [arV, resFn]) =>
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-make-pic4", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [arV, resFn] => 
               let
                 val p : clos_pic4 = {
                   id = allocUid (),
@@ -5153,7 +6987,12 @@ struct
               in
                 [VOpaque (InterpClosPic4 p)]
               end
-          | ("%clos-invalidate-pic4", [VOpaque (InterpClosPic4 p)]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%clos-invalidate-pic4", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (InterpClosPic4 p)] => 
               let
                 fun clr i =
                   if i >= 4 then ()
@@ -5165,7 +7004,11 @@ struct
                 #nextSlot p := 0;
                 [VNil]
               end
-          | ("%clos-pic4-dispatch", VOpaque (InterpClosPic4 p) :: pArgs) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%clos-pic4-dispatch", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            VOpaque (InterpClosPic4 p) :: pArgs => 
               let
                 fun keyOfVal v =
                   case v of
@@ -5247,17 +7090,36 @@ struct
               end
 
           (* ---- Condition hooks ---- *)
-          | ("$set-cond-hooks", [sfV, mfV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$set-cond-hooks", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [sfV, mfV] => 
               (#condSubtypeFn (unVM vm) := (case sfV of VNil => NONE | _ => SOME sfV);
                #makeConditionFn (unVM vm) := (case mfV of VNil => NONE | _ => SOME mfV);
                [VNil])
 
           (* ---- Symbols, plists & packages ---- *)
-          | ("boundp", [symVal]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("boundp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [symVal] => 
               (case valueToSymCell (vm, symVal) of
                  SOME c => [boolVal (Option.isSome (!(#value c)))]
                | NONE => err ("TYPE-ERROR", "boundp: expected symbol"))
-          | ("symbol-value", [symVal]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("symbol-value", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [symVal] => 
               (case valueToSymCell (vm, symVal) of
                  SOME c =>
                    (case !(#value c) of
@@ -5267,7 +7129,12 @@ struct
                           makeCond (clSym "UNBOUND-VARIABLE", "Unbound variable " ^ valueToString symVal, [("NAME", symVal)]),
                           span))
                | NONE => err ("TYPE-ERROR", "symbol-value: expected symbol"))
-          | ("constantp", form :: _) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("constantp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            form :: _ => 
               let
                 val res =
                   case form of
@@ -5287,7 +7154,14 @@ struct
               in
                 [boolVal res]
               end
-          | ("symbol-package", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("symbol-package", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               let
                 val reg = #pkgReg (unVM vm)
                 fun pkgByName nm =
@@ -5302,15 +7176,39 @@ struct
                 | VSym {pkg = SOME p, ...} => [pkgByName p]
                 | _ => err ("TYPE-ERROR", "symbol-package: expected symbol")
               end
-          | ("symbol-plist", [symVal]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("symbol-plist", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [symVal] => 
               (case valueToSymCell (vm, symVal) of
                  SOME c => [!(#plist c)]
                | NONE => err ("TYPE-ERROR", "symbol-plist: expected symbol"))
-          | ("set-symbol-plist", [symVal, pl]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("set-symbol-plist", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [symVal, pl] => 
               (case valueToSymCell (vm, symVal) of
                  SOME c => (#plist c := pl; [pl])
                | NONE => err ("TYPE-ERROR", "set-symbol-plist: expected symbol"))
-          | ("get", symVal :: indVal :: rest) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("get", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            symVal :: indVal :: rest => 
               let
                 val defVal = case rest of d :: _ => d | [] => VNil
                 val c = case valueToSymCell (vm, symVal) of SOME x => x | NONE => err ("TYPE-ERROR", "get: expected symbol")
@@ -5320,7 +7218,15 @@ struct
               in
                 [findProp (!(#plist c))]
               end
-          | ("put", [symVal, indVal, v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("put", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [symVal, indVal, v] => 
               let
                 val c = case valueToSymCell (vm, symVal) of SOME x => x | NONE => err ("TYPE-ERROR", "put: expected symbol")
                 fun setProp (VCons {car = kRef, cdr = ref (VCons {car = vRef, cdr = tlRef, ...}), ...}) =
@@ -5332,7 +7238,15 @@ struct
                 else ();
                 [v]
               end
-          | ("remprop", [symVal, indVal]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("remprop", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [symVal, indVal] => 
               let
                 val c = case valueToSymCell (vm, symVal) of SOME x => x | NONE => err ("TYPE-ERROR", "remprop: expected symbol")
                 val items = Option.getOpt (listToValues (!(#plist c)), [])
@@ -5346,9 +7260,21 @@ struct
                 if found then #plist c := valuesToList items' else ();
                 [boolVal found]
               end
-          | ("packagep", [VOpaque (ExInterpPkg _)]) => [VT]
-          | ("packagep", [_]) => [VNil]
-          | ("find-package", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("packagep", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (ExInterpPkg _)] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("find-package", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               let
                 val reg = #pkgReg (unVM vm)
               in
@@ -5369,9 +7295,21 @@ struct
                       | NONE => [VNil]
                     end
               end
-          | ("list-all-packages", []) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("list-all-packages", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [] => 
               [valuesToList (List.map (fn p => VOpaque (ExInterpPkg p)) (P.listAllPackages (#pkgReg (unVM vm))))]
-          | ("package-name", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("package-name", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               let
                 val reg = #pkgReg (unVM vm)
                 val p =
@@ -5384,7 +7322,15 @@ struct
               in
                 case P.packageName p of SOME s => [makeStr s] | NONE => [VNil]
               end
-          | ("package-nicknames", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("package-nicknames", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               let
                 val reg = #pkgReg (unVM vm)
                 val p =
@@ -5397,7 +7343,15 @@ struct
               in
                 [valuesToList (List.map makeStr (P.packageNicknames p))]
               end
-          | ("package-use-list", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("package-use-list", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               let
                 val reg = #pkgReg (unVM vm)
                 val p =
@@ -5410,7 +7364,15 @@ struct
               in
                 [valuesToList (List.map (fn x => VOpaque (ExInterpPkg x)) (P.packageUseList p handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message)))]
               end
-          | ("package-used-by-list", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("package-used-by-list", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               let
                 val reg = #pkgReg (unVM vm)
                 val p =
@@ -5423,7 +7385,550 @@ struct
               in
                 [valuesToList (List.map (fn x => VOpaque (ExInterpPkg x)) (P.packageUsedByList p handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message)))]
               end
-          | ("make-package", nmV :: kws) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("package-shadowing-symbols", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] =>
+              let
+                val reg = #pkgReg (unVM vm)
+                val p =
+                  case v of
+                    VOpaque (ExInterpPkg pk) => pk
+                  | _ =>
+                      let val nm = case v of VNil => "NIL" | VT => "T" | VChar cp => Utf8.encode cp | VSym {name, ...} => name
+                                         | _ => case interpStrOpt v of SOME s => s | NONE => err ("TYPE-ERROR", "package-shadowing-symbols: expected package")
+                      in case P.findPackage (reg, nm) of SOME pk => pk | NONE => err ("PACKAGE-ERROR", "package-shadowing-symbols: no such package") end
+                fun clSymToInterp (s : Sym.sym) : value =
+                  if Sym.isNil s then VNil
+                  else if Sym.isT s then VT
+                  else
+                    case Sym.homePkgId s of
+                      NONE => VSym {id = allocUid (), pkg = NONE, name = Sym.name s, uninterned = true}
+                    | SOME pid =>
+                        let
+                          val pnm =
+                            case List.find (fn pk => P.packageId pk = pid) (P.listAllPackages reg) of
+                              SOME pk => P.packageName pk
+                            | NONE => if pid = Sym.clPkgId then SOME "COMMON-LISP"
+                                      else if pid = Sym.clUserPkgId then SOME "COMMON-LISP-USER"
+                                      else if pid = Sym.keywordPkgId then SOME "KEYWORD"
+                                      else NONE
+                        in internSym (vm, {pkg = pnm, name = Sym.name s}) end
+              in
+                [valuesToList (List.map clSymToInterp (P.packageShadowingSymbols p))]
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("rename-package", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          let
+            val (pkgV, newNameV, nicksV) =
+              case args of
+                [p, nn] => (p, nn, VNil)
+              | [p, nn, nks] => (p, nn, nks)
+              | _ => err ("PROGRAM-ERROR", "rename-package: expected 2 or 3 arguments")
+            val reg = #pkgReg (unVM vm)
+            fun strDes x =
+              case x of VNil => "NIL" | VT => "T" | VChar cp => Utf8.encode cp | VSym {name, ...} => name
+                      | _ => case interpStrOpt x of SOME s => s | NONE => err ("TYPE-ERROR", "rename-package: expected string designator")
+            val p =
+              case pkgV of
+                VOpaque (ExInterpPkg pk) => pk
+              | _ => case P.findPackage (reg, strDes pkgV) of SOME pk => pk | NONE => err ("PACKAGE-ERROR", "rename-package: no such package")
+            val newName = strDes newNameV
+            val nicks = List.map strDes (Option.getOpt (listToValues nicksV, []))
+          in
+            [VOpaque (ExInterpPkg (P.renamePackage (reg, p, newName, nicks) handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message)))]
+          end
+        end
+      );
+      reg ("find-all-symbols", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [strV] =>
+              let
+                val reg = #pkgReg (unVM vm)
+                val symName =
+                  case strV of VNil => "NIL" | VT => "T" | VChar cp => Utf8.encode cp | VSym {name, ...} => name
+                             | _ => case interpStrOpt strV of SOME s => s | NONE => err ("TYPE-ERROR", "find-all-symbols: expected string designator")
+                fun clSymToInterp (s : Sym.sym) : value =
+                  if Sym.isNil s then VNil
+                  else if Sym.isT s then VT
+                  else
+                    case Sym.homePkgId s of
+                      NONE => VSym {id = allocUid (), pkg = NONE, name = Sym.name s, uninterned = true}
+                    | SOME pid =>
+                        let
+                          val pnm =
+                            case List.find (fn pk => P.packageId pk = pid) (P.listAllPackages reg) of
+                              SOME pk => P.packageName pk
+                            | NONE => if pid = Sym.clPkgId then SOME "COMMON-LISP"
+                                      else if pid = Sym.clUserPkgId then SOME "COMMON-LISP-USER"
+                                      else if pid = Sym.keywordPkgId then SOME "KEYWORD"
+                                      else NONE
+                        in internSym (vm, {pkg = pnm, name = Sym.name s}) end
+              in
+                [valuesToList (List.map clSymToInterp (P.findAllSymbols (reg, symName)))]
+              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("gentemp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          let
+            val (prefix, pkgOpt) =
+              case args of
+                [] => ("T", NONE)
+              | [pv] => (case interpStrOpt pv of SOME s => (s, NONE) | NONE => err ("TYPE-ERROR", "gentemp: expected string"))
+              | [pv, pkv] => (case interpStrOpt pv of SOME s => (s, SOME pkv) | NONE => err ("TYPE-ERROR", "gentemp: expected string"))
+              | _ => err ("PROGRAM-ERROR", "gentemp: expected 0 to 2 arguments")
+            val reg = #pkgReg (unVM vm)
+            val p =
+              case pkgOpt of
+                NONE => (case getSpecial (vm, clSym "*PACKAGE*") of SOME (VOpaque (ExInterpPkg pk)) => pk | _ => P.clUserPackage reg)
+              | SOME (VOpaque (ExInterpPkg pk)) => pk
+              | SOME pv =>
+                  let val pnm = case pv of VNil => "NIL" | VT => "T" | VChar cp => Utf8.encode cp | VSym {name, ...} => name
+                                         | _ => case interpStrOpt pv of SOME s => s | NONE => err ("TYPE-ERROR", "gentemp: expected package")
+                  in case P.findPackage (reg, pnm) of SOME pk => pk | NONE => err ("PACKAGE-ERROR", "gentemp: no such package") end
+            val s = P.gentemp (reg, prefix, p) handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message)
+            val pnm = Option.getOpt (P.packageName p, "COMMON-LISP-USER")
+          in
+            [internSym (vm, {pkg = SOME pnm, name = Sym.name s})]
+          end
+        end
+      );
+      reg ("readtablep", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        case args of
+          [VOpaque (ExInterpReadtable _)] => [VT]
+        | [_] => [VNil]
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "readtablep: expected 1 argument")
+      );
+      let
+        fun rtErr (vm, applyVal, span, ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        fun currentDynRt vm =
+          case getSpecial (vm, clSym "*READTABLE*") of
+            SOME (VOpaque (ExInterpReadtable (_, rt))) => SOME rt
+          | _ => NONE
+        fun resolveRt (vm, applyVal, span, v) =
+          case v of
+            VNil => Option.getOpt (currentDynRt vm, Rt.standardReadtable ())
+          | VOpaque (ExInterpReadtable (_, rt)) => rt
+          | _ => rtErr (vm, applyVal, span, "TYPE-ERROR", "Expected readtable")
+        fun mkRtVal rt = VOpaque (ExInterpReadtable (allocUid (), rt))
+        fun readerCfg vm =
+          let
+            val reg = #pkgReg (unVM vm)
+            val cfg = R.defaultConfig reg
+            val pkg =
+              case getSpecial (vm, clSym "*PACKAGE*") of
+                SOME (VOpaque (ExInterpPkg pk)) => pk
+              | _ => P.clUserPackage reg
+            val rt = Option.getOpt (currentDynRt vm, Rt.standardReadtable ())
+            val re = case getSpecial (vm, clSym "*READ-EVAL*") of SOME VNil => false | _ => true
+            val rb =
+              case getSpecial (vm, clSym "*READ-BASE*") of
+                SOME (VFix z) =>
+                  let val n = IntInf.toInt z handle Overflow => 10 in
+                    if n >= 2 andalso n <= 36 then n else 10
+                  end
+              | _ => 10
+            val rs = case getSpecial (vm, clSym "*READ-SUPPRESS*") of SOME VNil => false | NONE => false | SOME _ => true
+            val ff =
+              case getSpecial (vm, clSym "*READ-DEFAULT-FLOAT-FORMAT*") of
+                SOME (VSym {name = "SHORT-FLOAT", ...}) => R.ShortFloat
+              | SOME (VSym {name = "DOUBLE-FLOAT", ...}) => R.DoubleFloat
+              | SOME (VSym {name = "LONG-FLOAT", ...}) => R.LongFloat
+              | _ => R.SingleFloat
+          in
+            #package cfg := pkg;
+            #readtable cfg := rt;
+            #readEval cfg := re;
+            #readBase cfg := rb;
+            #readSuppress cfg := rs;
+            #defaultFloatFormat cfg := ff;
+            cfg
+          end
+        fun spToVal (vm, applyVal, span, sp0 : R.spanned) : value =
+          let
+            val reg = #pkgReg (unVM vm)
+            val labels : value IntMap.map ref = ref IntMap.empty
+            fun symToV (s : Sym.sym) : value =
+              if Sym.isNil s then VNil
+              else if Sym.isT s then VT
+              else
+                case Sym.homePkgId s of
+                  NONE => VSym {id = allocUid (), pkg = NONE, name = Sym.name s, uninterned = true}
+                | SOME pid =>
+                    let val pnm =
+                      case List.find (fn pk => P.packageId pk = pid) (P.listAllPackages reg) of
+                        SOME pk => P.packageName pk
+                      | NONE => if pid = Sym.clPkgId then SOME "COMMON-LISP"
+                                else if pid = Sym.clUserPkgId then SOME "COMMON-LISP-USER"
+                                else if pid = Sym.keywordPkgId then SOME "KEYWORD"
+                                else NONE
+                    in internSym (vm, {pkg = pnm, name = Sym.name s}) end
+            fun numToV (R.NumInt z) = VFix z
+              | numToV (R.NumRat (p, q)) = makeRatVal (p, q)
+              | numToV (R.NumSFloat r) = VSFloat (roundF32 r)
+              | numToV (R.NumDFloat r) = VDFloat r
+              | numToV (R.NumComp (re, im)) =
+                  let fun toRV (R.NumInt z) = RInt z
+                        | toRV (R.NumRat (p, q)) = RRat (Rational.make (p, q))
+                        | toRV (R.NumSFloat r) = RSFlo (roundF32 r)
+                        | toRV (R.NumDFloat r) = RDFlo r
+                        | toRV _ = RInt 0
+                  in makeComplexVal (toRV re, toRV im) end
+            fun defLabels (ns : int list, bsp : R.spanned) : value =
+              case R.nodeOf bsp of
+                R.SLabelDef (m, inner) => defLabels (m :: ns, inner)
+              | R.SCons (a, d) =>
+                  let
+                    val car = ref VNil
+                    val cdr = ref VNil
+                    val cell = VCons {id = allocUid (), car = car, cdr = cdr}
+                    val () = List.app (fn n => labels := IntMap.insert (!labels, n, cell)) ns
+                  in
+                    car := go a;
+                    cdr := go d;
+                    cell
+                  end
+              | R.SVec vs =>
+                  let
+                    val arr = Array.array (Vector.length vs, VNil)
+                    val vecVal = VVec {id = allocUid (), elems = arr}
+                    val () = List.app (fn n => labels := IntMap.insert (!labels, n, vecVal)) ns
+                    fun fill i =
+                      if i >= Vector.length vs then ()
+                      else (Array.update (arr, i, go (Vector.sub (vs, i))); fill (i + 1))
+                  in
+                    fill 0;
+                    vecVal
+                  end
+              | _ =>
+                  let val v = go bsp in
+                    List.app (fn n => labels := IntMap.insert (!labels, n, v)) ns;
+                    v
+                  end
+            and go (sp : R.spanned) : value =
+              case R.nodeOf sp of
+                R.SAtom R.ANil => VNil
+              | R.SAtom R.AT => VT
+              | R.SAtom (R.ASym s) => symToV s
+              | R.SAtom (R.AChar c) => VChar c
+              | R.SAtom (R.ANum nl) => numToV nl
+              | R.SStr s => makeStr s
+              | R.SCons (a, d) =>
+                  let val car = ref VNil val cdr = ref VNil in
+                    car := go a; cdr := go d;
+                    VCons {id = allocUid (), car = car, cdr = cdr}
+                  end
+              | R.SVec vs => VVec {id = allocUid (), elems = Array.tabulate (Vector.length vs, fn i => go (Vector.sub (vs, i)))}
+              | R.SBitVec bs => VBitVec {id = allocUid (), bits = Array.tabulate (Vector.length bs, fn i => Vector.sub (bs, i))}
+              | R.SPath s => VPath s
+              | R.SLabelDef (n, body) => defLabels ([n], body)
+              | R.SLabelRef n =>
+                  (case IntMap.find (!labels, n) of SOME v => v | NONE => VNil)
+              | R.SStruct _ => rtErr (vm, applyVal, span, "READER-ERROR", "Unsupported #S in ClInterp reader")
+              | R.SArray _ => rtErr (vm, applyVal, span, "READER-ERROR", "Unsupported #A in ClInterp reader")
+          in
+            go sp0
+          end
+        fun valToSp (vm, applyVal, span, v0 : value) : R.spanned =
+          let
+            val reg = #pkgReg (unVM vm)
+            fun toSym (VNil) = Sym.nilSym
+              | toSym (VT) = Sym.tSym
+              | toSym (VSym {pkg = NONE, name, ...}) = Sym.makeSymbol name
+              | toSym (VSym {pkg = SOME pnm, name, ...}) =
+                  let val pk = case P.findPackage (reg, pnm) of SOME p => p | NONE => P.clUserPackage reg
+                  in #1 (P.intern (reg, name, pk)) end
+              | toSym _ = Sym.nilSym
+            fun go v =
+              let val nd =
+                case v of
+                  VNil => R.SAtom R.ANil
+                | VT => R.SAtom R.AT
+                | VChar c => R.SAtom (R.AChar c)
+                | VFix z => R.SAtom (R.ANum (R.NumInt z))
+                | VRat r => R.SAtom (R.ANum (R.NumRat (Rational.num r, Rational.den r)))
+                | VSFloat r => R.SAtom (R.ANum (R.NumSFloat r))
+                | VDFloat r => R.SAtom (R.ANum (R.NumDFloat r))
+                | VSym _ => R.SAtom (R.ASym (toSym v))
+                | VCons {car, cdr, ...} => R.SCons (go (!car), go (!cdr))
+                | VVec {elems, ...} => R.SVec (Vector.tabulate (Array.length elems, fn i => go (Array.sub (elems, i))))
+                | VBitVec {bits, ...} => R.SBitVec (Vector.tabulate (Array.length bits, fn i => Array.sub (bits, i)))
+                | VPath s => R.SPath s
+                | _ =>
+                    case interpStrOpt v of
+                      SOME s => R.SStr s
+                    | NONE => R.SAtom R.ANil
+              in R.Spanned (nd, ClSource.noSpan) end
+          in
+            go v0
+          end
+        fun wrapOpsStream (ops : R.spanned Rt.stream_ops) : value =
+          iStreamVal (makeIStream (ISIn, IStreamOps ops))
+        fun wrapUserMac (vm, applyVal, span, fnV) : R.spanned Rt.macro_handler =
+          Rt.UserMacro (fn (ops, cp) =>
+            case applyVal (fnV, [wrapOpsStream ops, VChar cp], span) of
+              [] => Rt.MacroNoValue
+            | v :: _ => Rt.MacroValue (valToSp (vm, applyVal, span, v)))
+        fun wrapUserDisp (vm, applyVal, span, fnV) : R.spanned Rt.dispatch_handler =
+          Rt.UserDispatch (fn (ops, subCp, argOpt) =>
+            let val av = case argOpt of SOME n => VFix n | NONE => VNil in
+              case applyVal (fnV, [wrapOpsStream ops, VChar subCp, av], span) of
+                [] => Rt.MacroNoValue
+              | v :: _ => Rt.MacroValue (valToSp (vm, applyVal, span, v))
+            end)
+        fun readOneStream (vm, applyVal, span, preserving, args) =
+          let
+            val strm =
+              case args of
+                [] => iCurStdIn vm
+              | VNil :: _ => iCurStdIn vm
+              | VT :: _ => iCurTermIo vm
+              | VOpaque (ExInterpStream s) :: _ => s
+              | v :: _ => rtErr (vm, applyVal, span, "TYPE-ERROR", "read: expected input stream, got " ^ valueToString v)
+            val eofErr = case args of (_ :: VNil :: _) => false | _ => true
+            val eofVal = case args of (_ :: _ :: ev :: _) => ev | _ => VNil
+            val IStream sr = strm
+            fun raiseStreamErr (ty, msg, slots) =
+              let val c = makeCond (clSym ty, msg, slots) in
+                ignore (raiseErrorCondition (vm, applyVal, c, span)); ExCondition c
+              end
+          in
+            case #backing sr of
+              IStreamOps ops =>
+                (let val sp = if preserving then #readPreservingWhitespace ops () else #read ops () in
+                   [spToVal (vm, applyVal, span, sp)]
+                 end handle R.ReadError err => rtErr (vm, applyVal, span, "READER-ERROR", R.formatError err))
+            | _ =>
+                let
+                  val cfg = readerCfg vm
+                  fun slurp acc =
+                    case iReadChar (raiseStreamErr, strm) of
+                      NONE => Utf8.implode (List.rev acc)
+                    | SOME cp => slurp (cp :: acc)
+                  val txt = slurp []
+                  val (opt, nextByte) =
+                    (if preserving then R.readFromStringRange (cfg, txt, 0, NONE, true)
+                     else R.readFromString (cfg, txt))
+                    handle R.ReadError err => rtErr (vm, applyVal, span, "READER-ERROR", R.formatError err)
+                in
+                  if nextByte < String.size txt then
+                    let val rem = Utf8.explode (String.extract (txt, nextByte, NONE))
+                        fun pushRev [] = () | pushRev (c :: r) = (pushRev r; iUnreadChar (raiseStreamErr, c, strm))
+                    in pushRev rem end
+                  else ();
+                  case opt of
+                    SOME sp => [spToVal (vm, applyVal, span, sp)]
+                  | NONE => if eofErr then rtErr (vm, applyVal, span, "END-OF-FILE", "EOF during READ") else [eofVal]
+                end
+          end
+      in
+        reg ("copy-readtable", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          let
+            val fromOpt =
+              case args of
+                [] => currentDynRt vm
+              | VNil :: _ => NONE
+              | v :: _ => SOME (resolveRt (vm, applyVal, span, v))
+          in
+            case args of
+              [_, VNil] => [mkRtVal (Rt.copyReadtable fromOpt)]
+            | [_, toV as VOpaque (ExInterpReadtable (_, toRt))] =>
+                (ignore (Rt.copyReadtableInto (fromOpt, toRt)); [toV])
+            | [] => [mkRtVal (Rt.copyReadtable fromOpt)]
+            | [_] => [mkRtVal (Rt.copyReadtable fromOpt)]
+            | _ => rtErr (vm, applyVal, span, "PROGRAM-ERROR", "copy-readtable: invalid arguments")
+          end
+        );
+        reg ("readtable-case", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [v] =>
+              let val rt = resolveRt (vm, applyVal, span, v) in
+                [internSym (vm, kwSym (case Rt.readtableCase rt of Rt.Upcase => "UPCASE" | Rt.Downcase => "DOWNCASE" | Rt.Preserve => "PRESERVE" | Rt.Invert => "INVERT"))]
+              end
+          | _ => rtErr (vm, applyVal, span, "PROGRAM-ERROR", "readtable-case: expected 1 argument")
+        );
+        reg ("$set-readtable-case", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [modeV, rtV] =>
+              let
+                val rt = resolveRt (vm, applyVal, span, rtV)
+                val m =
+                  case modeV of
+                    VSym {name = "UPCASE", ...} => Rt.Upcase
+                  | VSym {name = "DOWNCASE", ...} => Rt.Downcase
+                  | VSym {name = "PRESERVE", ...} => Rt.Preserve
+                  | VSym {name = "INVERT", ...} => Rt.Invert
+                  | _ => rtErr (vm, applyVal, span, "TYPE-ERROR", "(setf readtable-case): invalid mode")
+              in
+                Rt.setReadtableCase (rt, m); [modeV]
+              end
+          | _ => rtErr (vm, applyVal, span, "PROGRAM-ERROR", "$set-readtable-case: expected 2 arguments")
+        );
+        reg ("get-macro-character", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            VChar cp :: rest =>
+              let
+                val rt = case rest of [] => resolveRt (vm, applyVal, span, VNil) | [rv] => resolveRt (vm, applyVal, span, rv) | _ => rtErr (vm, applyVal, span, "PROGRAM-ERROR", "get-macro-character: bad args")
+                val (hOpt, nonTerm) = Rt.getMacroCharacter (rt, cp)
+                val fv = case hOpt of NONE => VNil | SOME _ => VFun (FPrim "identity")
+              in
+                [fv, boolVal nonTerm]
+              end
+          | _ => rtErr (vm, applyVal, span, "PROGRAM-ERROR", "get-macro-character: expected char [readtable]")
+        );
+        reg ("set-macro-character", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            VChar cp :: fnV :: rest =>
+              let
+                val nonTerm = case rest of [] => false | nt :: _ => isTruthy nt
+                val rt = case rest of (_ :: rv :: _) => resolveRt (vm, applyVal, span, rv) | _ => resolveRt (vm, applyVal, span, VNil)
+              in
+                Rt.setMacroCharacter (rt, cp, wrapUserMac (vm, applyVal, span, fnV), nonTerm);
+                [VT]
+              end
+          | _ => rtErr (vm, applyVal, span, "PROGRAM-ERROR", "set-macro-character: bad args")
+        );
+        reg ("make-dispatch-macro-character", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            VChar cp :: rest =>
+              let
+                val nonTerm = case rest of [] => false | nt :: _ => isTruthy nt
+                val rt = case rest of (_ :: rv :: _) => resolveRt (vm, applyVal, span, rv) | _ => resolveRt (vm, applyVal, span, VNil)
+              in
+                Rt.makeDispatchMacroCharacter (rt, cp, nonTerm);
+                [VT]
+              end
+          | _ => rtErr (vm, applyVal, span, "PROGRAM-ERROR", "make-dispatch-macro-character: bad args")
+        );
+        reg ("get-dispatch-macro-character", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            VChar dcp :: VChar scp :: rest =>
+              let val rt = case rest of [] => resolveRt (vm, applyVal, span, VNil) | [rv] => resolveRt (vm, applyVal, span, rv) | _ => rtErr (vm, applyVal, span, "PROGRAM-ERROR", "get-dispatch-macro-character: bad args") in
+                (case Rt.getDispatchMacroCharacter (rt, dcp, scp) of
+                   NONE => [VNil]
+                 | SOME _ => [VFun (FPrim "identity")])
+                handle Rt.ReadtableError msg => rtErr (vm, applyVal, span, "SIMPLE-ERROR", msg)
+              end
+          | _ => rtErr (vm, applyVal, span, "PROGRAM-ERROR", "get-dispatch-macro-character: bad args")
+        );
+        reg ("set-dispatch-macro-character", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            VChar dcp :: VChar scp :: fnV :: rest =>
+              let
+                val rt = case rest of [] => resolveRt (vm, applyVal, span, VNil) | [rv] => resolveRt (vm, applyVal, span, rv) | _ => rtErr (vm, applyVal, span, "PROGRAM-ERROR", "set-dispatch-macro-character: bad args")
+                val hOpt = case fnV of VNil => NONE | _ => SOME (wrapUserDisp (vm, applyVal, span, fnV))
+              in
+                (Rt.setDispatchMacroCharacter (rt, dcp, scp, hOpt);
+                 [VT])
+                handle Rt.ReadtableError msg => rtErr (vm, applyVal, span, "SIMPLE-ERROR", msg)
+              end
+          | _ => rtErr (vm, applyVal, span, "PROGRAM-ERROR", "set-dispatch-macro-character: bad args")
+        );
+        reg ("set-syntax-from-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            VChar tcp :: VChar fcp :: rest =>
+              let
+                val toRt = case rest of [] => resolveRt (vm, applyVal, span, VNil) | trv :: _ => resolveRt (vm, applyVal, span, trv)
+                val fromRt = case rest of (_ :: VNil :: _) => Rt.standardReadtable () | (_ :: frv :: _) => resolveRt (vm, applyVal, span, frv) | _ => Rt.standardReadtable ()
+              in
+                Rt.setSyntaxFromChar (toRt, tcp, fromRt, fcp);
+                [VT]
+              end
+          | _ => rtErr (vm, applyVal, span, "PROGRAM-ERROR", "set-syntax-from-char: bad args")
+        );
+        reg ("read-delimited-list", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            VChar dcp :: rest =>
+              let
+                val strm = case rest of [] => iCurStdIn vm | VNil :: _ => iCurStdIn vm | VT :: _ => iCurTermIo vm | VOpaque (ExInterpStream s) :: _ => s | _ => rtErr (vm, applyVal, span, "TYPE-ERROR", "read-delimited-list: expected stream")
+                val recP = case rest of (_ :: r :: _) => isTruthy r | _ => false
+                val IStream sr = strm
+                fun raiseStreamErr (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span)); ExCondition c
+                  end
+              in
+                case #backing sr of
+                  IStreamOps ops =>
+                    ([valuesToList (List.map (fn sp => spToVal (vm, applyVal, span, sp)) (#readDelimitedList ops (dcp, recP)))]
+                     handle R.ReadError err => rtErr (vm, applyVal, span, "READER-ERROR", R.formatError err))
+                | _ =>
+                    let
+                      val cfg = readerCfg vm
+                      fun slurp acc =
+                        case iReadChar (raiseStreamErr, strm) of
+                          NONE => Utf8.implode (List.rev acc)
+                        | SOME cp => slurp (cp :: acc)
+                      val txt = slurp []
+                      val rStrm = R.openString (cfg, "<read-delimited-list>", txt)
+                      val items =
+                        R.readDelimitedList (rStrm, dcp, recP)
+                        handle R.ReadError err => rtErr (vm, applyVal, span, "READER-ERROR", R.formatError err)
+                      val nextByte = #offset (R.streamPos rStrm)
+                    in
+                      if nextByte < String.size txt then
+                        let val rem = Utf8.explode (String.extract (txt, nextByte, NONE))
+                            fun pushRev [] = () | pushRev (c :: r) = (pushRev r; iUnreadChar (raiseStreamErr, c, strm))
+                        in pushRev rem end
+                      else ();
+                      [valuesToList (List.map (fn sp => spToVal (vm, applyVal, span, sp)) items)]
+                    end
+              end
+          | _ => rtErr (vm, applyVal, span, "PROGRAM-ERROR", "read-delimited-list: bad args")
+        );
+        reg ("read", fn ({vm, applyVal, execPrim, nm, span}, args) => readOneStream (vm, applyVal, span, false, args));
+        reg ("read-preserving-whitespace", fn ({vm, applyVal, execPrim, nm, span}, args) => readOneStream (vm, applyVal, span, true, args));
+        reg ("read-from-string", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            strV :: rest =>
+              let
+                val s = case interpStrOpt strV of SOME txt => txt | NONE => rtErr (vm, applyVal, span, "TYPE-ERROR", "read-from-string: expected string")
+                val eofErr = case rest of (VNil :: _) => false | _ => true
+                val eofVal = case rest of (_ :: ev :: _) => ev | _ => VNil
+                val kwList = case rest of (_ :: _ :: kws) => kws | _ => []
+                fun parseK ([], sp, ep, pw) = (sp, ep, pw)
+                  | parseK ([_], sp, ep, pw) = (sp, ep, pw)
+                  | parseK (k :: v :: ks, sp, ep, pw) =
+                      case k of
+                        VSym {name = "START", ...} => (case v of VFix z => parseK (ks, IntInf.toInt z, ep, pw) | _ => parseK (ks, sp, ep, pw))
+                      | VSym {name = "END", ...} => (case v of VNil => parseK (ks, sp, NONE, pw) | VFix z => parseK (ks, sp, SOME (IntInf.toInt z), pw) | _ => parseK (ks, sp, ep, pw))
+                      | VSym {name = "PRESERVE-WHITESPACE", ...} => parseK (ks, sp, ep, isTruthy v)
+                      | _ => parseK (ks, sp, ep, pw)
+                val (startPos, endPos, preserveWs) = parseK (kwList, 0, NONE, false)
+                val cfg = readerCfg vm
+                val (opt, nextPos) = R.readFromStringRange (cfg, s, startPos, endPos, preserveWs)
+                  handle R.ReadError err => rtErr (vm, applyVal, span, "READER-ERROR", R.formatError err)
+              in
+                case opt of
+                  SOME sp => [spToVal (vm, applyVal, span, sp), VFix (IntInf.fromInt nextPos)]
+                | NONE => if eofErr then rtErr (vm, applyVal, span, "END-OF-FILE", "EOF in read-from-string") else [eofVal, VFix (IntInf.fromInt nextPos)]
+              end
+          | [] => rtErr (vm, applyVal, span, "PROGRAM-ERROR", "read-from-string: expected string")
+        )
+      end;
+      reg ("make-package", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            nmV :: kws => 
               let
                 val reg = #pkgReg (unVM vm)
                 fun strDes x =
@@ -5449,7 +7954,15 @@ struct
               in
                 [VOpaque (ExInterpPkg pk)]
               end
-          | ("delete-package", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("delete-package", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               let
                 val reg = #pkgReg (unVM vm)
                 val p =
@@ -5462,7 +7975,15 @@ struct
               in
                 [boolVal (P.deletePackage (reg, p) handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message))]
               end
-          | ("find-symbol", args) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("find-symbol", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            args => 
               let
                 val (strV, pkgOpt) = case args of [sv] => (sv, NONE) | [sv, pv] => (sv, SOME pv) | _ => err ("PROGRAM-ERROR", "find-symbol: expected 1 or 2 arguments")
                 val nameStr = case interpStrOpt strV of SOME s => s | NONE => err ("TYPE-ERROR", "find-symbol: expected string")
@@ -5506,7 +8027,14 @@ struct
                   NONE => [VNil, VNil]
                 | SOME (sym, st) => [clSymToInterp sym, stKw st]
               end
-          | ("unintern", args) =>
+        end
+      );
+      reg ("unintern", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            args => 
               let
                 val (symV, pkgOpt) = case args of [sv] => (sv, NONE) | [sv, pv] => (sv, SOME pv) | _ => err ("PROGRAM-ERROR", "unintern: expected 1 or 2 arguments")
                 val reg = #pkgReg (unVM vm)
@@ -5527,7 +8055,14 @@ struct
               in
                 [boolVal (P.unintern (reg, toClSym symV, pkg) handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message))]
               end
-          | ("export", args) =>
+        end
+      );
+      reg ("export", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            args => 
               let
                 val (symsV, pkgOpt) = case args of [sv] => (sv, NONE) | [sv, pv] => (sv, SOME pv) | _ => err ("PROGRAM-ERROR", "export: expected 1 or 2 arguments")
                 val reg = #pkgReg (unVM vm)
@@ -5550,7 +8085,14 @@ struct
                 P.export (reg, syms, pkg) handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message);
                 [VT]
               end
-          | ("unexport", args) =>
+        end
+      );
+      reg ("unexport", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            args => 
               let
                 val (symsV, pkgOpt) = case args of [sv] => (sv, NONE) | [sv, pv] => (sv, SOME pv) | _ => err ("PROGRAM-ERROR", "unexport: expected 1 or 2 arguments")
                 val reg = #pkgReg (unVM vm)
@@ -5573,7 +8115,14 @@ struct
                 P.unexport (syms, pkg) handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message);
                 [VT]
               end
-          | ("import", args) =>
+        end
+      );
+      reg ("import", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            args => 
               let
                 val (symsV, pkgOpt) = case args of [sv] => (sv, NONE) | [sv, pv] => (sv, SOME pv) | _ => err ("PROGRAM-ERROR", "import: expected 1 or 2 arguments")
                 val reg = #pkgReg (unVM vm)
@@ -5596,7 +8145,14 @@ struct
                 P.import (reg, syms, pkg) handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message);
                 [VT]
               end
-          | ("shadow", args) =>
+        end
+      );
+      reg ("shadow", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            args => 
               let
                 val (symsV, pkgOpt) = case args of [sv] => (sv, NONE) | [sv, pv] => (sv, SOME pv) | _ => err ("PROGRAM-ERROR", "shadow: expected 1 or 2 arguments")
                 val reg = #pkgReg (unVM vm)
@@ -5612,7 +8168,14 @@ struct
                 P.shadow (reg, nms, pkg) handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message);
                 [VT]
               end
-          | ("shadowing-import", args) =>
+        end
+      );
+      reg ("shadowing-import", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            args => 
               let
                 val (symsV, pkgOpt) = case args of [sv] => (sv, NONE) | [sv, pv] => (sv, SOME pv) | _ => err ("PROGRAM-ERROR", "shadowing-import: expected 1 or 2 arguments")
                 val reg = #pkgReg (unVM vm)
@@ -5635,7 +8198,14 @@ struct
                 P.shadowingImport (reg, syms, pkg) handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message);
                 [VT]
               end
-          | ("use-package", args) =>
+        end
+      );
+      reg ("use-package", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            args => 
               let
                 val (usesV, pkgOpt) = case args of [uv] => (uv, NONE) | [uv, pv] => (uv, SOME pv) | _ => err ("PROGRAM-ERROR", "use-package: expected 1 or 2 arguments")
                 val reg = #pkgReg (unVM vm)
@@ -5650,7 +8220,14 @@ struct
                 P.usePackage (reg, uses, pkg) handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message);
                 [VT]
               end
-          | ("unuse-package", args) =>
+        end
+      );
+      reg ("unuse-package", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            args => 
               let
                 val (usesV, pkgOpt) = case args of [uv] => (uv, NONE) | [uv, pv] => (uv, SOME pv) | _ => err ("PROGRAM-ERROR", "unuse-package: expected 1 or 2 arguments")
                 val reg = #pkgReg (unVM vm)
@@ -5665,7 +8242,16 @@ struct
                 P.unusePackage (uses, pkg) handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message);
                 [VT]
               end
-          | ("$defpackage", [VVec {elems, ...}]) =>
+        end
+      );
+      reg ("$defpackage", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [VVec {elems, ...}] => 
               let
                 val reg = #pkgReg (unVM vm)
                 fun asStr x = case interpStrOpt x of SOME s => s | NONE => err ("TYPE-ERROR", "$defpackage: expected string")
@@ -5698,7 +8284,15 @@ struct
               in
                 [VOpaque (ExInterpPkg pk)]
               end
-          | ("$in-package", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$in-package", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               let
                 val reg = #pkgReg (unVM vm)
                 val nm = case v of VOpaque (ExInterpPkg pk) => Option.getOpt (P.packageName pk, "")
@@ -5716,20 +8310,108 @@ struct
               end
 
           (* ---- %EVAL-* and %ENV-* (M25) ---- *)
-          | ("%eval-eval", [form]) =>
-              (case StringMap.find (#extraPrims (unVM vm), "eval") of
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%eval-eval", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [form] => 
+              (case StringTable.find (#extraPrimTable (unVM vm), "eval") of
                  SOME _ => execPrim ("eval", [form], span)
                | NONE => err ("CONTROL-ERROR", "eval: requires REPL/eval hook"))
-          | ("%eval-load", [VVec {elems, ...}]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%eval-load", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VVec {elems, ...}] => 
               let
                 val pathV = if Array.length elems >= 1 then Array.sub (elems, 0) else err ("PROGRAM-ERROR", "%eval-load: missing path")
-                val path = case pathV of VPath s => s | _ => (case interpStrOpt pathV of SOME s => s | NONE => err ("TYPE-ERROR", "%eval-load: expected pathname"))
+                val path =
+                  case pathV of
+                    VPath s => s
+                  | _ =>
+                      (case interpStrOpt pathV of
+                         SOME s => s
+                       | NONE =>
+                           (case pnVecNamestring pathV of
+                              SOME s => s
+                            | NONE => err ("TYPE-ERROR", "%eval-load: expected pathname")))
               in
-                case StringMap.find (#extraPrims (unVM vm), "load") of
+                case StringTable.find (#extraPrimTable (unVM vm), "load") of
                   SOME _ => execPrim ("load", [pathV], span)
-                | NONE => err ("FILE-ERROR", "load: requires REPL/eval load hook for " ^ path)
+                | NONE =>
+                    (case StringTable.find (#extraPrimTable (unVM vm), "eval") of
+                       SOME _ =>
+                         let
+                           fun raiseCond (cond : value) : 'a = (
+                             ignore (raiseErrorCondition (vm, applyVal, cond, span));
+                             raise ExCondition cond
+                           )
+                           val txt =
+                             (let val ins = TextIO.openIn path in
+                                TextIO.inputAll ins before TextIO.closeIn ins
+                              end)
+                             handle OS.SysErr (msg, _) =>
+                                      raiseCond (makeCond (clSym "FILE-ERROR", "load: cannot open " ^ path ^ ": " ^ msg, [("PATHNAME", pathV)]))
+                                  | IO.Io {name, ...} =>
+                                      raiseCond (makeCond (clSym "FILE-ERROR", "load: I/O error reading " ^ name, [("PATHNAME", pathV)]))
+                           val pkgCell = getSymCell (vm, clSym "*PACKAGE*")
+                           val rtCell = getSymCell (vm, clSym "*READTABLE*")
+                           val savedPkg = !(#value pkgCell)
+                           val savedRt = !(#value rtCell)
+                           fun restoreState () = (
+                             #value pkgCell := savedPkg;
+                             #value rtCell := savedRt
+                           )
+                           val printOut = Array.length elems >= 3 andalso isTruthy (Array.sub (elems, 2))
+                           val txtV = makeStr txt
+                           val eofId = allocUid ()
+                           val eofSentinel = VSym {id = eofId, pkg = NONE, name = "EOF", uninterned = true}
+                           val kwStart = internSym (vm, {pkg = SOME "KEYWORD", name = "START"})
+                           fun loopPos posV =
+                             case execPrim ("read-from-string", [txtV, VNil, eofSentinel, kwStart, posV], span) of
+                               formVal :: nextPosV :: _ =>
+                                 (case formVal of
+                                    VSym {id, uninterned = true, ...} =>
+                                      if id = eofId then ()
+                                      else
+                                        let val vs = execPrim ("eval", [formVal], span) in
+                                          if printOut then
+                                            List.app (fn v => ignore (execPrim ("print", [v], span))) vs
+                                          else ();
+                                          loopPos nextPosV
+                                        end
+                                  | _ =>
+                                      let val vs = execPrim ("eval", [formVal], span) in
+                                        if printOut then
+                                          List.app (fn v => ignore (execPrim ("print", [v], span))) vs
+                                        else ();
+                                        loopPos nextPosV
+                                      end)
+                             | _ => ()
+                         in
+                           (loopPos (VFix (IntInf.fromInt 0)) before restoreState ())
+                           handle ex => (restoreState (); raise ex);
+                           [VT]
+                         end
+                     | NONE =>
+                         raiseErrorCondition (vm, applyVal,
+                           makeCond (clSym "FILE-ERROR", "load: requires REPL/eval load hook for " ^ path, [("PATHNAME", pathV)]),
+                           span))
               end
-          | ("%eval-compile", [VVec {elems, ...}]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%eval-compile", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VVec {elems, ...}] => 
               let
                 val n = Array.length elems
                 val nameV = if n >= 1 then Array.sub (elems, 0) else VNil
@@ -5739,7 +8421,11 @@ struct
                   SOME (fnV as VFun _) => [case nameV of VNil => fnV | _ => nameV, VNil, VNil]
                 | _ => [case nameV of VNil => VNil | _ => nameV, VNil, VNil]
               end
-          | ("%eval-compile-file", [VVec {elems, ...}]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%eval-compile-file", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VVec {elems, ...}] => 
               let
                 val inPn = if Array.length elems >= 1 then Array.sub (elems, 0) else VNil
                 val outPn =
@@ -5749,15 +8435,31 @@ struct
               in
                 [outPn, VNil, VNil]
               end
-          | ("get-internal-real-time", []) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("get-internal-real-time", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [] => 
               [VFix (LargeInt.quot (Time.toNanoseconds (Time.now ()), LargeInt.fromInt 1000))]
-          | ("%env-internal-run-time", []) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%env-internal-run-time", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [] => 
               let
                 val {usr, sys} = Timer.checkCPUTimer (Timer.totalCPUTimer ())
               in
                 [VFix (LargeInt.+ (Time.toMicroseconds usr, Time.toMicroseconds sys))]
               end
-          | ("%env-local-tz", [utVal]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%env-local-tz", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+        in
+          case args of
+            [utVal] => 
               let
                 val utCl = fixInt utVal
                 val unixSec = IntInf.- (utCl, IntInf.fromInt 2208988800)
@@ -5774,7 +8476,15 @@ struct
               in
                 [makeRatVal (Rational.num stdTz, Rational.den stdTz), boolVal dstBool]
               end
-          | ("%env-sleep", [secV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%env-sleep", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [secV] => 
               let
                 val us : LargeInt.int =
                   case secV of
@@ -5790,8 +8500,17 @@ struct
                 if us > LargeInt.fromInt 0 then ignore (Posix.Process.sleep (Time.fromMicroseconds us)) else ();
                 [VNil]
               end
-          | ("%env-consing-bytes", []) => [VFix (IntInf.fromInt (#bytes (Runtime.stats ())))]
-          | ("%env-room-stats", []) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%env-consing-bytes", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [] => [VFix (IntInf.fromInt (#bytes (Runtime.stats ())))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%env-room-stats", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [] => 
               let val st = Runtime.stats () in
                 [valuesToList [
                   internSym (vm, kwSym "BYTES"), VFix (IntInf.fromInt (#bytes st)),
@@ -5801,29 +8520,68 @@ struct
                   internSym (vm, kwSym "COLLECTIONS"), VFix (IntInf.fromInt (#collections st))
                 ]]
               end
-          | ("%env-impl-version", []) => [makeStr "0.1.0"]
-          | ("%env-machine-type", []) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%env-impl-version", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [] => [makeStr "0.1.0"]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%env-machine-type", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [] => 
               (case List.find (fn (k, _) => k = "machine") (Posix.ProcEnv.uname () handle _ => []) of
                  SOME (_, v) => [makeStr v] | NONE => [makeStr "x86_64"])
-          | ("%env-machine-version", []) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%env-machine-version", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [] => 
               (case List.find (fn (k, _) => k = "machine") (Posix.ProcEnv.uname () handle _ => []) of
                  SOME (_, v) => [makeStr v] | NONE => [makeStr "x86_64"])
-          | ("%env-machine-instance", []) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%env-machine-instance", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [] => 
               (case List.find (fn (k, _) => k = "nodename") (Posix.ProcEnv.uname () handle _ => []) of
                  SOME (_, v) => [makeStr v] | NONE => [makeStr "localhost"])
-          | ("%env-software-type", []) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%env-software-type", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [] => 
               (case List.find (fn (k, _) => k = "sysname") (Posix.ProcEnv.uname () handle _ => []) of
                  SOME (_, v) => [makeStr v] | NONE => [makeStr "Linux"])
-          | ("%env-software-version", []) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%env-software-version", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [] => 
               (case List.find (fn (k, _) => k = "release") (Posix.ProcEnv.uname () handle _ => []) of
                  SOME (_, v) => [makeStr v] | NONE => [makeStr "POSIX"])
-          | ("%env-short-site-name", []) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%env-short-site-name", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [] => 
               (case List.find (fn (k, _) => k = "nodename") (Posix.ProcEnv.uname () handle _ => []) of
                  SOME (_, v) => [makeStr v] | NONE => [makeStr "localhost"])
-          | ("%env-long-site-name", []) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%env-long-site-name", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [] => 
               (case List.find (fn (k, _) => k = "nodename") (Posix.ProcEnv.uname () handle _ => []) of
                  SOME (_, v) => [makeStr v] | NONE => [makeStr "localhost"])
-          | ("%env-package-symbols", [pkgV, extOnlyV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%env-package-symbols", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [pkgV, extOnlyV] => 
               let
                 val reg = #pkgReg (unVM vm)
                 val p = case pkgV of VOpaque (ExInterpPkg pk) => pk | _ => err ("TYPE-ERROR", "%env-package-symbols: expected package")
@@ -5852,85 +8610,204 @@ struct
               in
                 [valuesToList (List.map clSymToInterp syms)]
               end
-          | ("%env-disassemble", [v]) => [makeStr ("; disassembly for " ^ valueToString v ^ "\n")]
-          | ("%env-ed", _) => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%env-disassemble", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [v] => [makeStr ("; disassembly for " ^ valueToString v ^ "\n")]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%env-ed", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            _ => [VNil]
 
           (* ---- Unicode Character Predicates & Case-Insensitive Comparisons ---- *)
-          | ("alpha-char-p", [VChar c]) => [boolVal (CodePoint.major (CodePoint.category c) = CodePoint.Letter)]
-          | ("upper-case-p", [VChar c]) =>
+      );
+      reg ("alpha-char-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VChar c] => [boolVal (CodePoint.major (CodePoint.category c) = CodePoint.Letter)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("upper-case-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VChar c] => 
               [boolVal (CodePoint.category c = CodePoint.UppercaseLetter orelse
                         (CodePoint.toLower c <> c andalso CodePoint.toUpper c = c))]
-          | ("lower-case-p", [VChar c]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("lower-case-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VChar c] => 
               [boolVal (CodePoint.category c = CodePoint.LowercaseLetter orelse
                         (CodePoint.toUpper c <> c andalso CodePoint.toLower c = c))]
-          | ("both-case-p", [VChar c]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("both-case-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VChar c] => 
               let val cat = CodePoint.category c in
                 [boolVal (cat = CodePoint.UppercaseLetter orelse cat = CodePoint.LowercaseLetter orelse
                           CodePoint.toLower c <> c orelse CodePoint.toUpper c <> c)]
               end
-          | ("graphic-char-p", [VChar c]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("graphic-char-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VChar c] => 
               let val cat = CodePoint.category c in
                 [boolVal (c >= 32 andalso c <> 127 andalso not (c >= 128 andalso c <= 159)
                           andalso cat <> CodePoint.Control andalso cat <> CodePoint.Surrogate
                           andalso cat <> CodePoint.LineSeparator andalso cat <> CodePoint.ParagraphSeparator)]
               end
-          | ("alphanumericp", [VChar c]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("alphanumericp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VChar c] => 
               [boolVal (CodePoint.major (CodePoint.category c) = CodePoint.Letter orelse (c >= 48 andalso c <= 57))]
-          | ("standard-char-p", [VChar c]) => [boolVal (c = 10 orelse (c >= 32 andalso c <= 126))]
-          | ("char-int", [VChar c]) => [VFix (IntInf.fromInt c)]
-          | ("char/=", c0 :: rest) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("standard-char-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VChar c] => [boolVal (c = 10 orelse (c >= 32 andalso c <= 126))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("char-int", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VChar c] => [VFix (IntInf.fromInt c)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("char/=", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            c0 :: rest => 
               let
                 fun ch v = case v of VChar cp => cp | _ => err ("TYPE-ERROR", "char/=: expected character")
                 val cs = List.map ch (c0 :: rest)
                 fun allDiff [] = true | allDiff (x :: xs) = List.all (fn y => x <> y) xs andalso allDiff xs
               in [boolVal (allDiff cs)] end
-          | ("char-equal", c0 :: rest) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("char-equal", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            c0 :: rest => 
               let
                 fun ch v = case v of VChar cp => CodePoint.toUpper cp | _ => err ("TYPE-ERROR", "char-equal: expected character")
                 val k0 = ch c0
               in [boolVal (List.all (fn x => ch x = k0) rest)] end
-          | ("char-not-equal", c0 :: rest) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("char-not-equal", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            c0 :: rest => 
               let
                 fun ch v = case v of VChar cp => CodePoint.toUpper cp | _ => err ("TYPE-ERROR", "char-not-equal: expected character")
                 val ks = List.map ch (c0 :: rest)
                 fun allDiff [] = true | allDiff (x :: xs) = List.all (fn y => x <> y) xs andalso allDiff xs
               in [boolVal (allDiff ks)] end
-          | ("char-lessp", c0 :: rest) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("char-lessp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            c0 :: rest => 
               let
                 fun ch v = case v of VChar cp => CodePoint.toUpper cp | _ => err ("TYPE-ERROR", "char-lessp: expected character")
                 fun lp (_, []) = true | lp (prev, x :: xs) = let val n = ch x in prev < n andalso lp (n, xs) end
               in [boolVal (lp (ch c0, rest))] end
-          | ("char-greaterp", c0 :: rest) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("char-greaterp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            c0 :: rest => 
               let
                 fun ch v = case v of VChar cp => CodePoint.toUpper cp | _ => err ("TYPE-ERROR", "char-greaterp: expected character")
                 fun lp (_, []) = true | lp (prev, x :: xs) = let val n = ch x in prev > n andalso lp (n, xs) end
               in [boolVal (lp (ch c0, rest))] end
-          | ("char-not-greaterp", c0 :: rest) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("char-not-greaterp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            c0 :: rest => 
               let
                 fun ch v = case v of VChar cp => CodePoint.toUpper cp | _ => err ("TYPE-ERROR", "char-not-greaterp: expected character")
                 fun lp (_, []) = true | lp (prev, x :: xs) = let val n = ch x in prev <= n andalso lp (n, xs) end
               in [boolVal (lp (ch c0, rest))] end
-          | ("char-not-lessp", c0 :: rest) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("char-not-lessp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            c0 :: rest => 
               let
                 fun ch v = case v of VChar cp => CodePoint.toUpper cp | _ => err ("TYPE-ERROR", "char-not-lessp: expected character")
                 fun lp (_, []) = true | lp (prev, x :: xs) = let val n = ch x in prev >= n andalso lp (n, xs) end
               in [boolVal (lp (ch c0, rest))] end
 
           (* ---- Package-Local Nicknames (`%pln-*`) ---- *)
-          | ("%pln-local-nicknames", [VOpaque (ExInterpPkg p)]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%pln-local-nicknames", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VOpaque (ExInterpPkg p)] => 
               let val reg = #pkgReg (unVM vm) in
                 P.setPlnEnabled (reg, true);
                 [valuesToList (List.map (fn (nick, tgt) =>
                    VCons {id = allocUid (), car = ref (makeStr nick), cdr = ref (VOpaque (ExInterpPkg tgt))})
                    (P.packageLocalNicknames (reg, p) handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message)))]
               end
-          | ("%pln-locally-nicknamed-by-list", [VOpaque (ExInterpPkg target)]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%pln-locally-nicknamed-by-list", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VOpaque (ExInterpPkg target)] => 
               let val reg = #pkgReg (unVM vm) in
                 P.setPlnEnabled (reg, true);
                 [valuesToList (List.map (fn pk => VOpaque (ExInterpPkg pk))
                    (P.packageLocallyNicknamedByList (reg, target) handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message)))]
               end
-          | ("%pln-add-local-nickname", [nickV, VOpaque (ExInterpPkg target), VOpaque (ExInterpPkg inPkg)]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%pln-add-local-nickname", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [nickV, VOpaque (ExInterpPkg target), VOpaque (ExInterpPkg inPkg)] => 
               let
                 val reg = #pkgReg (unVM vm)
                 val nick = case interpStrOpt nickV of SOME s => s | NONE => err ("TYPE-ERROR", "%pln-add-local-nickname: expected string")
@@ -5940,7 +8817,15 @@ struct
                   handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message);
                 [VOpaque (ExInterpPkg inPkg)]
               end
-          | ("%pln-remove-local-nickname", [nickV, VOpaque (ExInterpPkg inPkg)]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%pln-remove-local-nickname", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [nickV, VOpaque (ExInterpPkg inPkg)] => 
               let
                 val reg = #pkgReg (unVM vm)
                 val nick = case interpStrOpt nickV of SOME s => s | NONE => err ("TYPE-ERROR", "%pln-remove-local-nickname: expected string")
@@ -5951,7 +8836,15 @@ struct
               end
 
           (* ---- OS, Environment & Subprocess (`%os-*`) ---- *)
-          | ("%os-getenv", [kV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%os-getenv", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [kV] => 
               let
                 val key = case interpStrOpt kV of SOME s => s | NONE => err ("TYPE-ERROR", "%os-getenv: expected string")
                 val ov = #osEnvOverlay (unVM vm)
@@ -5963,7 +8856,15 @@ struct
               in
                 [res]
               end
-          | ("%os-setenv", [kV, vV, owV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%os-setenv", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [kV, vV, owV] => 
               let
                 val key = case interpStrOpt kV of SOME s => s | NONE => err ("TYPE-ERROR", "%os-setenv: expected string")
                 val valStr = case interpStrOpt vV of SOME s => s | NONE => err ("TYPE-ERROR", "%os-setenv: expected string")
@@ -5980,7 +8881,15 @@ struct
                     else [makeStr existing]
                 | NONE => (ov := (key, SOME valStr) :: List.filter (fn (k, _) => k <> key) (!ov); [makeStr valStr])
               end
-          | ("%os-unsetenv", [kV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%os-unsetenv", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [kV] => 
               let
                 val key = case interpStrOpt kV of SOME s => s | NONE => err ("TYPE-ERROR", "%os-unsetenv: expected string")
                 val ov = #osEnvOverlay (unVM vm)
@@ -5992,7 +8901,12 @@ struct
                 ov := (key, NONE) :: List.filter (fn (k, _) => k <> key) (!ov);
                 [boolVal (Option.isSome cur)]
               end
-          | ("%os-environ", []) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%os-environ", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [] => 
               let
                 val ov = !(#osEnvOverlay (unVM vm))
                 fun entryKey s =
@@ -6003,8 +8917,21 @@ struct
               in
                 [valuesToList (List.map makeStr (baseFiltered @ added))]
               end
-          | ("%os-argv", []) => [valuesToList (List.map makeStr (CommandLine.arguments ()))]
-          | ("%os-exit", [codeV, abortV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%os-argv", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [] => [valuesToList (List.map makeStr (CommandLine.arguments ()))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("%os-exit", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [codeV, abortV] => 
               let
                 val code = Int.mod (smallInt codeV, 256)
                 val abortP = case abortV of VNil => false | _ => true
@@ -6013,13 +8940,37 @@ struct
                 else (TextIO.flushOut TextIO.stdOut; TextIO.flushOut TextIO.stdErr;
                       if code = 0 then OS.Process.exit OS.Process.success else Posix.Process.exit (Word8.fromInt code))
               end
-          | ("%os-getcwd", []) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%os-getcwd", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [] => 
               [(makeStr (OS.FileSys.getDir ()) handle OS.SysErr (msg, _) => err ("FILE-ERROR", "%os-getcwd: " ^ msg))]
-          | ("%os-chdir", [dirV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%os-chdir", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [dirV] => 
               let val dir = case interpStrOpt dirV of SOME s => s | NONE => err ("TYPE-ERROR", "%os-chdir: expected string") in
                 [(OS.FileSys.chDir dir; makeStr dir) handle OS.SysErr (msg, _) => err ("FILE-ERROR", "%os-chdir: " ^ msg)]
               end
-          | ("%os-stat", [pathV, followV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%os-stat", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [pathV, followV] => 
               let
                 val path = case interpStrOpt pathV of SOME s => s | NONE => err ("TYPE-ERROR", "%os-stat: expected string")
                 val stOpt =
@@ -6050,7 +9001,17 @@ struct
                       ]]
                     end
               end
-          | ("%os-mkdir", [pathV, modeV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%os-mkdir", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [pathV, modeV] => 
               let
                 val path = case interpStrOpt pathV of SOME s => s | NONE => err ("TYPE-ERROR", "%os-mkdir: expected string")
                 val mode = smallInt modeV
@@ -6058,11 +9019,29 @@ struct
                 (Posix.FileSys.mkdir (path, Posix.FileSys.S.fromWord (SysWord.fromInt mode)); [VT])
                 handle OS.SysErr (msg, _) => err ("FILE-ERROR", "%os-mkdir: " ^ msg)
               end
-          | ("%os-rmdir", [pathV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%os-rmdir", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [pathV] => 
               let val path = case interpStrOpt pathV of SOME s => s | NONE => err ("TYPE-ERROR", "%os-rmdir: expected string") in
                 (OS.FileSys.rmDir path; [VT]) handle OS.SysErr (msg, _) => err ("FILE-ERROR", "%os-rmdir: " ^ msg)
               end
-          | ("%os-waitpid", [pidV, nonblockV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%os-waitpid", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [pidV, nonblockV] => 
               let
                 val pid = smallInt pidV
                 fun decSt st =
@@ -6082,12 +9061,30 @@ struct
                     [VFix (IntInf.fromInt (decSt (#status e)))]
                   end
               end
-          | ("%os-kill", [pidV, sigV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%os-kill", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [pidV, sigV] => 
               ((Posix.Process.kill (Posix.Process.K_PROC (Posix.Process.wordToPid (SysWord.fromInt (smallInt pidV))),
                                     Posix.Signal.fromWord (SysWord.fromInt (smallInt sigV)));
                 [VT])
                handle OS.SysErr (msg, _) => err ("PROGRAM-ERROR", "%os-kill: " ^ msg))
-          | ("%os-run-program", [progV, argsV, envSpecV, dirSpecV, searchV, inSpecV, outSpecV, errSpecV, waitV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("%os-run-program", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [progV, argsV, envSpecV, dirSpecV, searchV, inSpecV, outSpecV, errSpecV, waitV] => 
               let
                 val prog = case interpStrOpt progV of SOME s => s | NONE => err ("TYPE-ERROR", "%os-run-program: expected program string")
                 val args = List.map (fn x => case interpStrOpt x of SOME s => s | NONE => err ("TYPE-ERROR", "%os-run-program: expected string arg")) (Option.getOpt (listToValues argsV, []))
@@ -6197,9 +9194,21 @@ struct
                    [valuesToList [VFix (IntInf.fromInt pid)]])
               end
 
-          | ("streamp", [VOpaque (ExInterpStream _)]) => [VT]
-          | ("streamp", [_]) => [VNil]
-          | ("$stream-std-var", [v]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("streamp", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (ExInterpStream _)] => [VT]
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$stream-std-var", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               let
                 val s = case v of VSym {name, ...} => name | _ => err ("TYPE-ERROR", "$stream-std-var: expected keyword")
               in
@@ -6212,7 +9221,12 @@ struct
                 else if s = "QUERY-IO" then [iStreamVal (iCurQueryIo vm)]
                 else err ("PROGRAM-ERROR", "$stream-std-var: unknown " ^ s)
               end
-          | ("$stream-class-tag", [VOpaque (ExInterpStream (IStream r))]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-class-tag", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [VOpaque (ExInterpStream (IStream r))] => 
               let
                 val tag =
                   case #backing r of
@@ -6228,10 +9242,23 @@ struct
               in
                 [internSym (vm, kwSym tag)]
               end
-          | ("$stream-class-tag", [_]) => [VNil]
-          | ("$stream-pathname-str", [v]) =>
+          | [_] => [VNil]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$stream-pathname-str", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [v] => 
               (case iStreamPathOpt v of SOME p => [makeStr p] | NONE => [VNil])
-          | ("$stream-open", [pathV, dirV, bitsV, signedV, charPV, ifExV, ifDneV, extFmtV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$stream-open", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            [pathV, dirV, bitsV, signedV, charPV, ifExV, ifDneV, extFmtV] => 
               let
                 fun raiseStreamCond (ty, msg, slots) =
                   let val c = makeCond (clSym ty, msg, slots) in
@@ -6253,20 +9280,48 @@ struct
                   SOME s => [iStreamVal s]
                 | NONE => [VNil]
               end
-          | ("$stream-close", [v, abortV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-close", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v, abortV] => 
               (case v of
                  VOpaque (ExInterpStream s) => [boolVal (iClose (s, case abortV of VNil => false | _ => true))]
                | _ => err ("TYPE-ERROR", "close: expected stream"))
-          | ("close", v :: rest) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("close", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            v :: rest => 
               (case v of
                  VOpaque (ExInterpStream s) =>
                    let val ab = case rest of [] => false | [VNil] => false | [_] => true | _ => err ("PROGRAM-ERROR", "close: too many arguments") in
                      [boolVal (iClose (s, ab))]
                    end
                | _ => err ("TYPE-ERROR", "close: expected stream"))
-          | ("$stream-make-string-output", [et]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-make-string-output", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            [et] => 
               [iStreamVal (makeIStream (ISOut, IStringOut {chunks = ref [], len = ref 0, elemType = et}))]
-          | ("$stream-make-broadcast", [lstV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$stream-make-broadcast", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [lstV] => 
               let
                 fun raiseStreamCond (ty, msg, slots) =
                   let val c = makeCond (clSym ty, msg, slots) in
@@ -6286,7 +9341,15 @@ struct
               in
                 [iStreamVal (makeIStream (ISOut, IBroadcast strms))]
               end
-          | ("$stream-make-concatenated", [lstV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-make-concatenated", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [lstV] => 
               let
                 fun raiseStreamCond (ty, msg, slots) =
                   let val c = makeCond (clSym ty, msg, slots) in
@@ -6306,9 +9369,22 @@ struct
               in
                 [iStreamVal (makeIStream (ISIn, IConcatenated (ref strms)))]
               end
-          | ("make-string-output-stream", _) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("make-string-output-stream", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+          case args of
+            _ => 
               [iStreamVal (makeIStream (ISOut, IStringOut {chunks = ref [], len = ref 0, elemType = internSym (vm, clSym "CHARACTER")}))]
-          | ("make-string-input-stream", args0) =>
+      );
+      reg ("make-string-input-stream", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+        in
+          case args of
+            args0 => 
               let
                 val (s, st, enOpt) =
                   case args0 of
@@ -6327,7 +9403,14 @@ struct
                     [iStreamVal (makeIStream (ISIn, IStringIn {codes = arr, cursor = ref 0, endIdx = sl}))]
                   end
               end
-          | ("get-output-stream-string", [VOpaque (ExInterpStream (IStream r))]) =>
+        end
+      );
+      reg ("get-output-stream-string", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VOpaque (ExInterpStream (IStream r))] => 
               (case #backing r of
                  IStringOut {chunks, len, ...} =>
                    let val cps = List.concat (List.rev (!chunks)) in
@@ -6335,14 +9418,38 @@ struct
                      [makeStr (Utf8.implode cps)]
                    end
                | _ => err ("TYPE-ERROR", "get-output-stream-string: expected output string-stream"))
-          | ("get-output-stream-string", [_]) => err ("TYPE-ERROR", "get-output-stream-string: expected string-stream")
-          | ("make-synonym-stream", [v]) =>
+          | [_] => err ("TYPE-ERROR", "get-output-stream-string: expected string-stream")
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("make-synonym-stream", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [v] => 
               (case valueToSymCell (vm, v) of
                  SOME cell => [iStreamVal (makeIStream (ISInOut, ISynonym cell))]
                | NONE => err ("TYPE-ERROR", "make-synonym-stream: expected symbol"))
-          | ("synonym-stream-symbol", [VOpaque (ExInterpStream (IStream r))]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("synonym-stream-symbol", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VOpaque (ExInterpStream (IStream r))] => 
               (case #backing r of ISynonym cell => [#sym cell] | _ => err ("TYPE-ERROR", "synonym-stream-symbol: expected synonym-stream"))
-          | ("make-broadcast-stream", xs) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("make-broadcast-stream", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            xs => 
               let
                 fun raiseStreamCond (ty, msg, slots) =
                   let val c = makeCond (clSym ty, msg, slots) in
@@ -6358,10 +9465,25 @@ struct
               in
                 [iStreamVal (makeIStream (ISOut, IBroadcast strms))]
               end
-          | ("broadcast-stream-streams", [VOpaque (ExInterpStream (IStream r))]) =>
+        end
+      );
+      reg ("broadcast-stream-streams", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VOpaque (ExInterpStream (IStream r))] => 
               (case #backing r of IBroadcast xs => [valuesToList (List.map iStreamVal xs)]
                | _ => err ("TYPE-ERROR", "broadcast-stream-streams: expected broadcast-stream"))
-          | ("make-concatenated-stream", xs) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("make-concatenated-stream", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            xs => 
               let
                 fun raiseStreamCond (ty, msg, slots) =
                   let val c = makeCond (clSym ty, msg, slots) in
@@ -6377,10 +9499,25 @@ struct
               in
                 [iStreamVal (makeIStream (ISIn, IConcatenated (ref strms)))]
               end
-          | ("concatenated-stream-streams", [VOpaque (ExInterpStream (IStream r))]) =>
+        end
+      );
+      reg ("concatenated-stream-streams", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VOpaque (ExInterpStream (IStream r))] => 
               (case #backing r of IConcatenated rxs => [valuesToList (List.map iStreamVal (!rxs))]
                | _ => err ("TYPE-ERROR", "concatenated-stream-streams: expected concatenated-stream"))
-          | ("make-two-way-stream", [inpV, outpV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("make-two-way-stream", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [inpV, outpV] => 
               let
                 fun raiseStreamCond (ty, msg, slots) =
                   let val c = makeCond (clSym ty, msg, slots) in
@@ -6394,11 +9531,35 @@ struct
               in
                 [iStreamVal (makeIStream (ISInOut, ITwoWay {input = inp, output = outp}))]
               end
-          | ("two-way-stream-input-stream", [VOpaque (ExInterpStream (IStream r))]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("two-way-stream-input-stream", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VOpaque (ExInterpStream (IStream r))] => 
               (case #backing r of ITwoWay {input, ...} => [iStreamVal input] | _ => err ("TYPE-ERROR", "expected two-way-stream"))
-          | ("two-way-stream-output-stream", [VOpaque (ExInterpStream (IStream r))]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("two-way-stream-output-stream", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VOpaque (ExInterpStream (IStream r))] => 
               (case #backing r of ITwoWay {output, ...} => [iStreamVal output] | _ => err ("TYPE-ERROR", "expected two-way-stream"))
-          | ("make-echo-stream", [inpV, outpV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("make-echo-stream", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [inpV, outpV] => 
               let
                 fun raiseStreamCond (ty, msg, slots) =
                   let val c = makeCond (clSym ty, msg, slots) in
@@ -6412,17 +9573,41 @@ struct
               in
                 [iStreamVal (makeIStream (ISInOut, IEcho {input = inp, output = outp}))]
               end
-          | ("echo-stream-input-stream", [VOpaque (ExInterpStream (IStream r))]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("echo-stream-input-stream", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VOpaque (ExInterpStream (IStream r))] => 
               (case #backing r of IEcho {input, ...} => [iStreamVal input] | _ => err ("TYPE-ERROR", "expected echo-stream"))
-          | ("echo-stream-output-stream", [VOpaque (ExInterpStream (IStream r))]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("echo-stream-output-stream", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VOpaque (ExInterpStream (IStream r))] => 
               (case #backing r of IEcho {output, ...} => [iStreamVal output] | _ => err ("TYPE-ERROR", "expected echo-stream"))
-          | ("stream-error-stream", [VCondition {condType, slots, ...}]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("stream-error-stream", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+        in
+          case args of
+            [VCondition {condType, slots, ...}] => 
               if builtinSubtype (condType, clSym "STREAM-ERROR") then
                 case List.find (fn (k, _) => k = "STREAM") slots of
                   SOME (_, sv) => [sv]
                 | NONE => [VNil]
               else err ("TYPE-ERROR", "stream-error-stream: expected STREAM-ERROR")
-          | ("stream-error-stream", [v as VOpaque (InterpClosInstance inst)]) =>
+          | [v as VOpaque (InterpClosInstance inst)] => 
               if condMatchesType (vm, applyVal, v, clSym "STREAM-ERROR") then
                 let
                   val w = !(#wrapper inst)
@@ -6442,79 +9627,330 @@ struct
                   | NONE => [VNil]
                 end
               else err ("TYPE-ERROR", "stream-error-stream: expected STREAM-ERROR")
-          | ("stream-error-stream", [_]) => err ("TYPE-ERROR", "stream-error-stream: expected STREAM-ERROR")
-          | _ =>
-              let
+          | [_] => err ("TYPE-ERROR", "stream-error-stream: expected STREAM-ERROR")
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("input-stream-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
                 fun raiseStreamCond (ty, msg, slots) =
                   let val c = makeCond (clSym ty, msg, slots) in
                     ignore (raiseErrorCondition (vm, applyVal, c, span));
                     ExCondition c
                   end
+
+                fun needS v =
+                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
+        in
+          case args of
+            [v] => [boolVal (iInputP (raiseStreamCond, needS v))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("output-stream-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun needS v =
+                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
+        in
+          case args of
+            [v] => [boolVal (iOutputP (raiseStreamCond, needS v))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("open-stream-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun needS v =
+                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
+        in
+          case args of
+            [v] => [boolVal (iOpenP (needS v))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("interactive-stream-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun needS v =
+                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
+        in
+          case args of
+            [v] => [boolVal (iInteractiveP (raiseStreamCond, needS v))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("stream-element-type", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun needS v =
+                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
+        in
+          case args of
+            [v] => [iElemType (vm, raiseStreamCond, needS v)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("stream-external-format", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun needS v =
+                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
+        in
+          case args of
+            [v] => [iExtFmt (vm, raiseStreamCond, needS v)]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("file-length", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun needS v =
+                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
+        in
+          case args of
+            [v] => 
+                    (case iFileLength (raiseStreamCond, needS v) of SOME z => [VFix z] | NONE => [VNil])
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("file-position", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun needS v =
+                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
+        in
+          case args of
+            [v] => 
+                    (case iFilePosGet (raiseStreamCond, needS v) of SOME z => [VFix z] | NONE => [VNil])
+          | [v, p] => [boolVal (iFilePosSet (raiseStreamCond, needS v, p))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("file-string-length", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun needS v =
+                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
+        in
+          case args of
+            [v, obj] => 
+                    (case iFileStringLength (raiseStreamCond, needS v, obj) of SOME z => [VFix z] | NONE => [VNil])
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-read-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
                 fun resolveIn v =
                   case v of
                     VNil => iCurStdIn vm
                   | VT => iCurTermIo vm
                   | VOpaque (ExInterpStream s) => s
                   | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
                 fun isTruthyV VNil = false | isTruthyV _ = true
-                fun isCharEt v =
-                  case v of VSym {name, ...} => (name = "CHARACTER" orelse name = "BASE-CHAR" orelse name = "STANDARD-CHAR") | _ => false
-              in
-                case (nm, args) of
-                  ("input-stream-p", [v]) => [boolVal (iInputP (raiseStreamCond, needS v))]
-                | ("output-stream-p", [v]) => [boolVal (iOutputP (raiseStreamCond, needS v))]
-                | ("open-stream-p", [v]) => [boolVal (iOpenP (needS v))]
-                | ("interactive-stream-p", [v]) => [boolVal (iInteractiveP (raiseStreamCond, needS v))]
-                | ("stream-element-type", [v]) => [iElemType (vm, raiseStreamCond, needS v)]
-                | ("stream-external-format", [v]) => [iExtFmt (vm, raiseStreamCond, needS v)]
-                | ("file-length", [v]) =>
-                    (case iFileLength (raiseStreamCond, needS v) of SOME z => [VFix z] | NONE => [VNil])
-                | ("file-position", [v]) =>
-                    (case iFilePosGet (raiseStreamCond, needS v) of SOME z => [VFix z] | NONE => [VNil])
-                | ("file-position", [v, p]) => [boolVal (iFilePosSet (raiseStreamCond, needS v, p))]
-                | ("file-string-length", [v, obj]) =>
-                    (case iFileStringLength (raiseStreamCond, needS v, obj) of SOME z => [VFix z] | NONE => [VNil])
-                | ("$stream-read-char", [sv, eofErrV, eofVal, _]) =>
+
+        in
+          case args of
+            [sv, eofErrV, eofVal, _] => 
                     let val s = resolveIn sv in
                       case iReadChar (raiseStreamCond, s) of
                         SOME cp => [VChar cp]
                       | NONE => if isTruthyV eofErrV then raise (raiseStreamCond ("END-OF-FILE", "End of file in read-char", [("STREAM", iStreamVal s)])) else [eofVal]
                     end
-                | ("read-char", opt) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("read-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveIn v =
+                  case v of
+                    VNil => iCurStdIn vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+
+        in
+          case args of
+            opt => 
                     let val s = resolveIn (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "read-char: too many args")) in
                       case iReadChar (raiseStreamCond, s) of
                         SOME cp => [VChar cp]
                       | NONE => raise (raiseStreamCond ("END-OF-FILE", "End of file in read-char", [("STREAM", iStreamVal s)]))
                     end
-                | ("$stream-read-char-no-hang", [sv, eofErrV, eofVal, _]) =>
+        end
+      );
+      reg ("$stream-read-char-no-hang", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveIn v =
+                  case v of
+                    VNil => iCurStdIn vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+
+                fun isTruthyV VNil = false | isTruthyV _ = true
+
+        in
+          case args of
+            [sv, eofErrV, eofVal, _] => 
                     let val s = resolveIn sv in
                       case iReadCharNoHang (raiseStreamCond, s) of
                         {eof = true, ...} => if isTruthyV eofErrV then raise (raiseStreamCond ("END-OF-FILE", "End of file in read-char-no-hang", [("STREAM", iStreamVal s)])) else [eofVal]
                       | {eof = false, ch = NONE} => [VNil]
                       | {ch = SOME cp, ...} => [VChar cp]
                     end
-                | ("read-char-no-hang", opt) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("read-char-no-hang", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveIn v =
+                  case v of
+                    VNil => iCurStdIn vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+
+        in
+          case args of
+            opt => 
                     let val s = resolveIn (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "read-char-no-hang: too many args")) in
                       case iReadCharNoHang (raiseStreamCond, s) of
                         {eof = true, ...} => raise (raiseStreamCond ("END-OF-FILE", "End of file in read-char-no-hang", [("STREAM", iStreamVal s)]))
                       | {eof = false, ch = NONE} => [VNil]
                       | {ch = SOME cp, ...} => [VChar cp]
                     end
-                | ("$stream-peek-char", [ptV, sv, eofErrV, eofVal, _]) =>
+        end
+      );
+      reg ("$stream-peek-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveIn v =
+                  case v of
+                    VNil => iCurStdIn vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+
+                fun isTruthyV VNil = false | isTruthyV _ = true
+
+        in
+          case args of
+            [ptV, sv, eofErrV, eofVal, _] => 
                     let val s = resolveIn sv in
                       case iPeekChar (raiseStreamCond, ptV, s) of
                         SOME cp => [VChar cp]
                       | NONE => if isTruthyV eofErrV then raise (raiseStreamCond ("END-OF-FILE", "End of file in peek-char", [("STREAM", iStreamVal s)])) else [eofVal]
                     end
-                | ("peek-char", opt) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("peek-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveIn v =
+                  case v of
+                    VNil => iCurStdIn vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+
+        in
+          case args of
+            opt => 
                     let
                       val (pt, sv) = case opt of [] => (VNil, VNil) | [p] => (p, VNil) | [p, s] => (p, s) | _ => err ("PROGRAM-ERROR", "peek-char: too many args")
                       val s = resolveIn sv
@@ -6523,15 +9959,79 @@ struct
                         SOME cp => [VChar cp]
                       | NONE => raise (raiseStreamCond ("END-OF-FILE", "End of file in peek-char", [("STREAM", iStreamVal s)]))
                     end
-                | ("$stream-unread-char", [chV, sv]) =>
+        end
+      );
+      reg ("$stream-unread-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveIn v =
+                  case v of
+                    VNil => iCurStdIn vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+
+        in
+          case args of
+            [chV, sv] => 
                     (case chV of
                        VChar cp => (iUnreadChar (raiseStreamCond, cp, resolveIn sv); [VNil])
                      | _ => err ("TYPE-ERROR", "unread-char: expected character"))
-                | ("unread-char", chV :: opt) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("unread-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveIn v =
+                  case v of
+                    VNil => iCurStdIn vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+
+        in
+          case args of
+            chV :: opt => 
                     let val s = resolveIn (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "unread-char: too many args")) in
                       case chV of VChar cp => (iUnreadChar (raiseStreamCond, cp, s); [VNil]) | _ => err ("TYPE-ERROR", "unread-char: expected character")
                     end
-                | ("$stream-read-line-pair", [sv, eofErrV, eofVal, _]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-read-line-pair", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveIn v =
+                  case v of
+                    VNil => iCurStdIn vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+
+                fun isTruthyV VNil = false | isTruthyV _ = true
+
+        in
+          case args of
+            [sv, eofErrV, eofVal, _] => 
                     let val s = resolveIn sv in
                       case iReadLine (raiseStreamCond, s) of
                         SOME (line, missP) => [VCons {id = allocUid (), car = ref (makeStr line), cdr = ref (boolVal missP)}]
@@ -6539,17 +10039,164 @@ struct
                           if isTruthyV eofErrV then raise (raiseStreamCond ("END-OF-FILE", "End of file in read-line", [("STREAM", iStreamVal s)]))
                           else [VCons {id = allocUid (), car = ref eofVal, cdr = ref VT}]
                     end
-                | ("$stream-listen", [sv]) => [boolVal (iListen (raiseStreamCond, resolveIn sv))]
-                | ("listen", opt) => [boolVal (iListen (raiseStreamCond, resolveIn (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "listen: too many args"))))]
-                | ("$stream-clear-input", [sv]) => (iClearInput (raiseStreamCond, resolveIn sv); [VNil])
-                | ("clear-input", opt) => (iClearInput (raiseStreamCond, resolveIn (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "clear-input: too many args"))); [VNil])
-                | ("$stream-write-char", [chV, sv]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-listen", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveIn v =
+                  case v of
+                    VNil => iCurStdIn vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+
+        in
+          case args of
+            [sv] => [boolVal (iListen (raiseStreamCond, resolveIn sv))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("listen", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveIn v =
+                  case v of
+                    VNil => iCurStdIn vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+
+        in
+          case args of
+            opt => [boolVal (iListen (raiseStreamCond, resolveIn (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "listen: too many args"))))]
+        end
+      );
+      reg ("$stream-clear-input", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveIn v =
+                  case v of
+                    VNil => iCurStdIn vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+
+        in
+          case args of
+            [sv] => (iClearInput (raiseStreamCond, resolveIn sv); [VNil])
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("clear-input", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveIn v =
+                  case v of
+                    VNil => iCurStdIn vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+
+        in
+          case args of
+            opt => (iClearInput (raiseStreamCond, resolveIn (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "clear-input: too many args"))); [VNil])
+        end
+      );
+      reg ("$stream-write-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            [chV, sv] => 
                     (case chV of VChar cp => (iWriteChar (raiseStreamCond, cp, resolveOut sv); [chV]) | _ => err ("TYPE-ERROR", "write-char: expected character"))
-                | ("write-char", chV :: opt) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("write-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            chV :: opt => 
                     let val s = resolveOut (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "write-char: too many args")) in
                       case chV of VChar cp => (iWriteChar (raiseStreamCond, cp, s); [chV]) | _ => err ("TYPE-ERROR", "write-char: expected character")
                     end
-                | ("$stream-write-string", [strV, sv, startV, endV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-write-string", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            [strV, sv, startV, endV] => 
                     let
                       val str = case interpStrOpt strV of SOME x => x | NONE => err ("TYPE-ERROR", "write-string: expected string")
                       val cps = Array.fromList (Utf8.explode str)
@@ -6562,7 +10209,28 @@ struct
                       iWriteStr (raiseStreamCond, sub, resolveOut sv);
                       [strV]
                     end
-                | ("write-string", strV :: opt) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("write-string", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            strV :: opt => 
                     let
                       val str = case interpStrOpt strV of SOME x => x | NONE => err ("TYPE-ERROR", "write-string: expected string")
                       val s = resolveOut (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "write-string: too many args"))
@@ -6570,7 +10238,30 @@ struct
                       iWriteStr (raiseStreamCond, str, s);
                       [strV]
                     end
-                | ("$stream-write-line", [strV, sv, startV, endV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-write-line", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            [strV, sv, startV, endV] => 
                     let
                       val str = case interpStrOpt strV of SOME x => x | NONE => err ("TYPE-ERROR", "write-line: expected string")
                       val cps = Array.fromList (Utf8.explode str)
@@ -6585,7 +10276,28 @@ struct
                       iWriteChar (raiseStreamCond, 10, s);
                       [strV]
                     end
-                | ("write-line", strV :: opt) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("write-line", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            strV :: opt => 
                     let
                       val str = case interpStrOpt strV of SOME x => x | NONE => err ("TYPE-ERROR", "write-line: expected string")
                       val s = resolveOut (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "write-line: too many args"))
@@ -6594,39 +10306,338 @@ struct
                       iWriteChar (raiseStreamCond, 10, s);
                       [strV]
                     end
-                | ("$stream-terpri", [sv]) => (iWriteChar (raiseStreamCond, 10, resolveOut sv); [VNil])
-                | ("terpri", opt) => (iWriteChar (raiseStreamCond, 10, resolveOut (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "terpri: too many args"))); [VNil])
-                | ("$stream-fresh-line", [sv]) => [boolVal (iFreshLine (raiseStreamCond, resolveOut sv))]
-                | ("fresh-line", opt) => [boolVal (iFreshLine (raiseStreamCond, resolveOut (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "fresh-line: too many args"))))]
-                | ("$stream-finish-output", [sv]) => (iFinishOutput (raiseStreamCond, resolveOut sv); [VNil])
-                | ("finish-output", opt) => (iFinishOutput (raiseStreamCond, resolveOut (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "finish-output: too many args"))); [VNil])
-                | ("$stream-force-output", [sv]) => (iFinishOutput (raiseStreamCond, resolveOut sv); [VNil])
-                | ("force-output", opt) => (iFinishOutput (raiseStreamCond, resolveOut (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "force-output: too many args"))); [VNil])
-                | ("$stream-clear-output", [sv]) => (iClearOutput (raiseStreamCond, resolveOut sv); [VNil])
-                | ("clear-output", opt) => (iClearOutput (raiseStreamCond, resolveOut (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "clear-output: too many args"))); [VNil])
-                | ("$stream-read-byte", [sv, eofErrV, eofVal]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-terpri", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            [sv] => (iWriteChar (raiseStreamCond, 10, resolveOut sv); [VNil])
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("terpri", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            opt => (iWriteChar (raiseStreamCond, 10, resolveOut (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "terpri: too many args"))); [VNil])
+        end
+      );
+      reg ("$stream-fresh-line", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            [sv] => [boolVal (iFreshLine (raiseStreamCond, resolveOut sv))]
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("fresh-line", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            opt => [boolVal (iFreshLine (raiseStreamCond, resolveOut (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "fresh-line: too many args"))))]
+        end
+      );
+      reg ("$stream-finish-output", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            [sv] => (iFinishOutput (raiseStreamCond, resolveOut sv); [VNil])
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("finish-output", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            opt => (iFinishOutput (raiseStreamCond, resolveOut (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "finish-output: too many args"))); [VNil])
+        end
+      );
+      reg ("$stream-force-output", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            [sv] => (iFinishOutput (raiseStreamCond, resolveOut sv); [VNil])
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("force-output", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            opt => (iFinishOutput (raiseStreamCond, resolveOut (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "force-output: too many args"))); [VNil])
+        end
+      );
+      reg ("$stream-clear-output", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            [sv] => (iClearOutput (raiseStreamCond, resolveOut sv); [VNil])
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("clear-output", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            opt => (iClearOutput (raiseStreamCond, resolveOut (case opt of [] => VNil | [x] => x | _ => err ("PROGRAM-ERROR", "clear-output: too many args"))); [VNil])
+        end
+      );
+      reg ("$stream-read-byte", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun needS v =
+                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
+                fun isTruthyV VNil = false | isTruthyV _ = true
+
+        in
+          case args of
+            [sv, eofErrV, eofVal] => 
                     let val s = needS sv in
                       case iReadByteInt (raiseStreamCond, s) of
                         SOME z => [VFix z]
                       | NONE => if isTruthyV eofErrV then raise (raiseStreamCond ("END-OF-FILE", "End of file in read-byte", [("STREAM", iStreamVal s)])) else [eofVal]
                     end
-                | ("read-byte", [sv]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("read-byte", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun needS v =
+                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
+        in
+          case args of
+            [sv] => 
                     let val s = needS sv in
                       case iReadByteInt (raiseStreamCond, s) of
                         SOME z => [VFix z]
                       | NONE => raise (raiseStreamCond ("END-OF-FILE", "End of file in read-byte", [("STREAM", iStreamVal s)]))
                     end
-                | ("$stream-write-byte", [bv, sv]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-write-byte", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun needS v =
+                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
+        in
+          case args of
+            [bv, sv] => 
                     let val z = fixInt bv val s = needS sv in
                       iWriteByteInt (raiseStreamCond, z, s);
                       [bv]
                     end
-                | ("write-byte", [bv, sv]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("write-byte", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun needS v =
+                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
+        in
+          case args of
+            [bv, sv] => 
                     let val z = fixInt bv val s = needS sv in
                       iWriteByteInt (raiseStreamCond, z, s);
                       [bv]
                     end
-                | ("$stream-read-sequence", [seqV, sv, startV, endV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-read-sequence", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun needS v =
+                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
+                fun isCharEt v =
+                  case v of VSym {name, ...} => (name = "CHARACTER" orelse name = "BASE-CHAR" orelse name = "STANDARD-CHAR") | _ => false
+
+        in
+          case args of
+            [seqV, sv, startV, endV] => 
                     let
                       val s = needS sv
                       val st = smallInt startV
@@ -6690,7 +10701,29 @@ struct
                           in [VFix (IntInf.fromInt (lp (st, drop (st, cells))))] end
                       | _ => [internSym (vm, kwSym "FALLBACK")]
                     end
-                | ("$stream-write-sequence", [seqV, sv, startV, endV]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-write-sequence", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
+fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun needS v =
+                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+
+                fun isCharEt v =
+                  case v of VSym {name, ...} => (name = "CHARACTER" orelse name = "BASE-CHAR" orelse name = "STANDARD-CHAR") | _ => false
+
+        in
+          case args of
+            [seqV, sv, startV, endV] => 
                     let
                       val s = needS sv
                       val st = smallInt startV
@@ -6742,8 +10775,50 @@ struct
                             | NONE => err ("TYPE-ERROR", "write-sequence: improper list"))
                        | _ => [internSym (vm, kwSym "FALLBACK")])
                     end
-                | ("$stream-prin1", [v, sv]) => (iWriteStr (raiseStreamCond, valueToString v, resolveOut sv); [v])
-                | ("$stream-princ", [v, sv]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-prin1", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            [v, sv] => (iWriteStr (raiseStreamCond, valueToString v, resolveOut sv); [v])
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-princ", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            [v, sv] => 
                     let val s = resolveOut sv in
                       (case interpStrOpt v of
                          SOME str => iWriteStr (raiseStreamCond, str, s)
@@ -6753,54 +10828,747 @@ struct
                            | _ => iWriteStr (raiseStreamCond, valueToString v, s));
                       [v]
                     end
-                | ("$stream-print", [v, sv]) =>
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+        end
+      );
+      reg ("$stream-print", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        let
+        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+                fun raiseStreamCond (ty, msg, slots) =
+                  let val c = makeCond (clSym ty, msg, slots) in
+                    ignore (raiseErrorCondition (vm, applyVal, c, span));
+                    ExCondition c
+                  end
+
+                fun resolveOut v =
+                  case v of
+                    VNil => iCurStdOut vm
+                  | VT => iCurTermIo vm
+                  | VOpaque (ExInterpStream s) => s
+                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+
+        in
+          case args of
+            [v, sv] => 
                     let val s = resolveOut sv in
                       iWriteChar (raiseStreamCond, 10, s);
                       iWriteStr (raiseStreamCond, valueToString v, s);
                       iWriteChar (raiseStreamCond, 32, s);
                       [v]
                     end
-                | _ => err ("PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
-              end
+          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
         end
+      );
+      tbl
+    end
+
+  fun evalCore (vm : vm,
+                initEnv : value ref IntMap.map,
+                initBlocks : (int * bool ref) IntMap.map,
+                initTags : (int * bool ref) IntMap.map,
+                rootExp : C.cl_exp) : value list =
+    let
+      val vmRec = unVM vm
+      val stepsRef = #stepsTaken vmRec
+      val stepCheckRef = #stepCheckNeeded vmRec
+      val hasDebugRef = #hasDebug vmRec
+      val rawFramesRef = #rawFrames vmRec
+      val hasExtra = #hasExtraPrims vmRec
+      val extraTbl = #extraPrimTable vmRec
+
+      fun slowStepTick (exp : C.cl_exp, env, blocks, tags) : unit =
+        let
+          val () =
+            if !(#hasInterruptPoll vmRec) then
+              case !(#interruptPollHook vmRec) of SOME f => f () | NONE => ()
+            else ()
+          val () =
+            if #hasBudget vmRec then
+              let val n = !stepsRef in
+                case #stepLimit vmRec of
+                  SOME lim => if n > lim then raise ExStepLimit else ()
+                | NONE => ()
+              end
+            else ()
+        in
+          if !hasDebugRef then
+            runStepHook (vm, exp, {lex = env, blocks = blocks, tags = tags})
+          else ()
+        end
+
+      fun eval (env : value ref IntMap.map,
+                blockEnv : (int * bool ref) IntMap.map,
+                tagEnv : (int * bool ref) IntMap.map,
+                exp : C.cl_exp) : value list =
+        let
+          val () = stepsRef := !stepsRef + 1
+          val () = if !stepCheckRef then slowStepTick (exp, env, blockEnv, tagEnv) else ()
+        in
+          case exp of
+            C.Lit d => [constToValue (vm, d)]
+          | C.LexRef v =>
+              (case IntMap.find (env, v) of
+                 SOME r => [!r]
+               | NONE =>
+                   raiseErrorCondition (vm, applyVal,
+                     makeCond (clSym "UNBOUND-VARIABLE",
+                       "Unbound lexical variable stamp " ^ Int.toString v, []),
+                     C.noSpan))
+          | C.LexSet (v, rhs) =>
+              let val sv = primaryOf (eval (env, blockEnv, tagEnv, rhs)) in
+                case IntMap.find (env, v) of
+                  SOME r => (r := sv; [sv])
+                | NONE =>
+                    raiseErrorCondition (vm, applyVal,
+                      makeCond (clSym "UNBOUND-VARIABLE",
+                        "Unbound lexical variable stamp " ^ Int.toString v, []),
+                      C.noSpan)
+              end
+          | C.SpecRef sr =>
+              let val cell = getSymCell (vm, sr) in
+                case !(#value cell) of
+                  SOME v => [v]
+                | NONE =>
+                    raiseErrorCondition (vm, applyVal,
+                      makeCond (clSym "UNBOUND-VARIABLE",
+                        "Unbound variable " ^ C.symRefToString sr,
+                        [("NAME", internSym (vm, sr))]),
+                      C.noSpan)
+              end
+          | C.SpecSet (sr, rhs) =>
+              let
+                val sv = primaryOf (eval (env, blockEnv, tagEnv, rhs))
+                val cell = getSymCell (vm, sr)
+              in
+                if !(#constant cell) then
+                  raiseErrorCondition (vm, applyVal,
+                    makeCond (clSym "PROGRAM-ERROR",
+                      "Cannot assign constant symbol " ^ C.symRefToString sr, []),
+                    C.noSpan)
+                else (
+                  #value cell := SOME sv;
+                  [sv]
+                )
+              end
+          | C.SpecBind (bs, body) =>
+              let
+                val evaluated = List.map (fn (sr, rhs) =>
+                  (sr, primaryOf (eval (env, blockEnv, tagEnv, rhs)))) bs
+                val hooks = #hooks vmRec
+                val savedTrail = #getDynTrail hooks ()
+                val savedOlds =
+                  List.map (fn (sr, newVal) =>
+                    let val cell = getSymCell (vm, sr) val prev = !(#value cell) in
+                      #value cell := SOME newVal;
+                      (sr, cell, prev)
+                    end
+                  ) evaluated
+                val () = #setDynTrail hooks (List.map (fn (sr, _, prev) => (sr, prev)) savedOlds @ savedTrail)
+                fun restore () = (
+                  List.app (fn (_, cell, prev) => #value cell := prev) (List.rev savedOlds);
+                  #setDynTrail hooks savedTrail
+                )
+              in
+                (eval (env, blockEnv, tagEnv, body) before restore ())
+                handle ex => (restore (); raise ex)
+              end
+          | C.Progv (symsExp, valsExp, body) =>
+              let
+                val symsVal = primaryOf (eval (env, blockEnv, tagEnv, symsExp))
+                val valsVal = primaryOf (eval (env, blockEnv, tagEnv, valsExp))
+                val symList =
+                  case listToValues symsVal of
+                    SOME xs => xs
+                  | NONE =>
+                      (ignore (raiseErrorCondition (vm, applyVal,
+                         makeCond (clSym "TYPE-ERROR", "PROGV symbols argument must be a proper list", []),
+                         C.noSpan));
+                       [])
+                val valList =
+                  case listToValues valsVal of
+                    SOME xs => xs
+                  | NONE =>
+                      (ignore (raiseErrorCondition (vm, applyVal,
+                         makeCond (clSym "TYPE-ERROR", "PROGV values argument must be a proper list", []),
+                         C.noSpan));
+                       [])
+                val hooks = #hooks vmRec
+                val savedTrail = #getDynTrail hooks ()
+                fun pairBind ([], _, acc) = List.rev acc
+                  | pairBind (sv :: sRest, vRest, acc) =
+                      let
+                        val cell =
+                          case valueToSymCell (vm, sv) of
+                            SOME c => c
+                          | NONE =>
+                              (ignore (raiseErrorCondition (vm, applyVal,
+                                 makeCond (clSym "TYPE-ERROR", "PROGV symbol element must be a symbol", []),
+                                 C.noSpan));
+                               #nilCell vmRec)
+                        val prev = !(#value cell)
+                        val (newOpt, nextVals) =
+                          case vRest of
+                            [] => (NONE, [])
+                          | v :: vr => (SOME v, vr)
+                        val () =
+                          if !(#constant cell) then
+                            ignore (raiseErrorCondition (vm, applyVal,
+                              makeCond (clSym "PROGRAM-ERROR", "Cannot bind constant symbol in PROGV", []),
+                              C.noSpan))
+                          else #value cell := newOpt
+                      in
+                        pairBind (sRest, nextVals, (sv, cell, prev) :: acc)
+                      end
+                val bound = pairBind (symList, valList, [])
+                fun restore () = (
+                  List.app (fn (_, cell, prev) => #value cell := prev) (List.rev bound);
+                  #setDynTrail hooks savedTrail
+                )
+              in
+                (eval (env, blockEnv, tagEnv, body) before restore ())
+                handle ex => (restore (); raise ex)
+              end
+          | C.FunRef fnName =>
+              (case getFun (vm, fnName) of
+                 SOME f => [f]
+               | NONE =>
+                   raiseErrorCondition (vm, applyVal,
+                     makeCond (clSym "UNDEFINED-FUNCTION",
+                       "Undefined function " ^ C.funNameToString fnName,
+                       [("NAME", case fnName of C.FunSym sr => internSym (vm, sr)
+                                              | C.FunSetf sr => valuesToList [internSym (vm, clSym "SETF"), internSym (vm, sr)])]),
+                     C.noSpan))
+          | C.Lam {id, name, spec, body, span} =>
+              [VFun (FClosure {
+                id = id,
+                uid = allocUid (),
+                name = name,
+                spec = spec,
+                body = body,
+                env = env,
+                blockEnv = blockEnv,
+                tagEnv = tagEnv,
+                span = span
+              })]
+          | C.App (fnExp, argExps, span) =>
+              let
+                val fnVal = primaryOf (eval (env, blockEnv, tagEnv, fnExp))
+                val argVals =
+                  case argExps of
+                    [] => []
+                  | [a1] => [primaryOf (eval (env, blockEnv, tagEnv, a1))]
+                  | [a1, a2] =>
+                      let val v1 = primaryOf (eval (env, blockEnv, tagEnv, a1)) in
+                        [v1, primaryOf (eval (env, blockEnv, tagEnv, a2))]
+                      end
+                  | [a1, a2, a3] =>
+                      let
+                        val v1 = primaryOf (eval (env, blockEnv, tagEnv, a1))
+                        val v2 = primaryOf (eval (env, blockEnv, tagEnv, a2))
+                      in
+                        [v1, v2, primaryOf (eval (env, blockEnv, tagEnv, a3))]
+                      end
+                  | _ => List.map (fn a => primaryOf (eval (env, blockEnv, tagEnv, a))) argExps
+              in
+                applyVal (fnVal, argVals, span)
+              end
+          | C.MVCall (fnExp, argExps, span) =>
+              let
+                val fnVal = primaryOf (eval (env, blockEnv, tagEnv, fnExp))
+                val allArgs = List.concat (List.map (fn a => eval (env, blockEnv, tagEnv, a)) argExps)
+              in
+                applyVal (fnVal, allArgs, span)
+              end
+          | C.MVProg1 (firstExp, restExps) =>
+              let
+                val savedMV = eval (env, blockEnv, tagEnv, firstExp)
+              in
+                List.app (fn r => ignore (eval (env, blockEnv, tagEnv, r))) restExps;
+                savedMV
+              end
+          | C.Values es =>
+              List.map (fn e => primaryOf (eval (env, blockEnv, tagEnv, e))) es
+          | C.If (cExp, tExp, eExp) =>
+              if isTruthy (primaryOf (eval (env, blockEnv, tagEnv, cExp))) then
+                eval (env, blockEnv, tagEnv, tExp)
+              else
+                eval (env, blockEnv, tagEnv, eExp)
+          | C.Progn [] => [VNil]
+          | C.Progn [e] => eval (env, blockEnv, tagEnv, e)
+          | C.Progn es =>
+              let
+                fun evalSeq [] = [VNil]
+                  | evalSeq [e] = eval (env, blockEnv, tagEnv, e)
+                  | evalSeq (e :: rest) = (ignore (eval (env, blockEnv, tagEnv, e)); evalSeq rest)
+              in
+                evalSeq es
+              end
+          | C.Let (bs, body) =>
+              let
+                val vals = List.map (fn (v, rhs) =>
+                  (v, primaryOf (eval (env, blockEnv, tagEnv, rhs)))) bs
+                val env' = List.foldl (fn ((v, sv), m) => IntMap.insert (m, v, ref sv)) env vals
+              in
+                eval (env', blockEnv, tagEnv, body)
+              end
+          | C.Labels (bs, body) =>
+              let
+                val cells = List.map (fn (v, lam) => (v, lam, ref VNil)) bs
+                val env' = List.foldl (fn ((v, _, r), m) => IntMap.insert (m, v, r)) env cells
+                val () =
+                  List.app (fn (_, {id, name, spec, body = lBody, span}, r) =>
+                    r := VFun (FClosure {
+                      id = id,
+                      uid = allocUid (),
+                      name = name,
+                      spec = spec,
+                      body = lBody,
+                      env = env',
+                      blockEnv = blockEnv,
+                      tagEnv = tagEnv,
+                      span = span
+                    })
+                  ) cells
+              in
+                eval (env', blockEnv, tagEnv, body)
+              end
+          | C.Block {id, body, ...} =>
+              let
+                val tok = allocUid ()
+                val alive = ref true
+                val blockEnv' = IntMap.insert (blockEnv, id, (tok, alive))
+                val res =
+                  (eval (env, blockEnv', tagEnv, body)
+                   handle ExBlockExit {tok = t, vals} =>
+                     if t = tok then vals
+                     else (alive := false; raise ExBlockExit {tok = t, vals = vals})
+                   | ex => (alive := false; raise ex))
+              in
+                alive := false;
+                res
+              end
+          | C.ReturnFrom {id, value, span} =>
+              let
+                val vals = eval (env, blockEnv, tagEnv, value)
+              in
+                case IntMap.find (blockEnv, id) of
+                  NONE =>
+                    raiseErrorCondition (vm, applyVal,
+                      makeCond (clSym "CONTROL-ERROR",
+                        "RETURN-FROM target block id " ^ Int.toString id ^ " not in scope", []),
+                      span)
+                | SOME (tok, alive) =>
+                    if not (!alive) then
+                      raiseErrorCondition (vm, applyVal,
+                        makeCond (clSym "CONTROL-ERROR",
+                          "RETURN-FROM attempted on expired BLOCK extent", []),
+                        span)
+                    else
+                      raise ExBlockExit {tok = tok, vals = vals}
+              end
+          | C.Tagbody {id, entry, segments, span, ...} =>
+              let
+                val tok = allocUid ()
+                val alive = ref true
+                val tagEnv' = IntMap.insert (tagEnv, id, (tok, alive))
+                val segVec = Vector.fromList segments
+                val numSegs = Vector.length segVec
+                fun findSegLinear (i, segId) =
+                  if i >= numSegs then NONE
+                  else if #1 (Vector.sub (segVec, i)) = segId then SOME i
+                  else findSegLinear (i + 1, segId)
+                val segIdxMapOpt =
+                  if numSegs <= 8 then NONE
+                  else
+                    SOME (#2 (Vector.foldl (fn ((sid, _, _), (idx, m)) =>
+                                 (idx + 1, IntMap.insert (m, sid, idx)))
+                               (0, IntMap.empty) segVec))
+                fun lookupSeg segId =
+                  case segIdxMapOpt of
+                    NONE => findSegLinear (0, segId)
+                  | SOME m => IntMap.find (m, segId)
+                datatype tb_step = NextSeg of int option | DoneSeg
+                fun runLoop (curOpt : int option) : value list =
+                  let
+                    val step =
+                      (case curOpt of
+                         NONE => (
+                           ignore (eval (env, blockEnv, tagEnv', entry));
+                           if numSegs > 0 then NextSeg (SOME 0) else DoneSeg
+                         )
+                       | SOME idx =>
+                           let val (_, _, segBody) = Vector.sub (segVec, idx) in
+                             ignore (eval (env, blockEnv, tagEnv', segBody));
+                             if idx + 1 < numSegs then NextSeg (SOME (idx + 1)) else DoneSeg
+                           end)
+                      handle ExTagbodyGo {tok = t, segId} =>
+                        if t = tok then
+                          case lookupSeg segId of
+                            SOME targetIdx => NextSeg (SOME targetIdx)
+                          | NONE => (
+                              alive := false;
+                              ignore (raiseErrorCondition (vm, applyVal,
+                                makeCond (clSym "CONTROL-ERROR",
+                                  "Unknown TAGBODY segment id " ^ Int.toString segId, []),
+                                span));
+                              DoneSeg
+                            )
+                        else (alive := false; raise ExTagbodyGo {tok = t, segId = segId})
+                      | ex => (alive := false; raise ex)
+                  in
+                    case step of
+                      DoneSeg => (alive := false; [VNil])
+                    | NextSeg nxt => runLoop nxt
+                  end
+              in
+                runLoop NONE
+              end
+          | C.Go {tagbodyId, segId, span} =>
+              (case IntMap.find (tagEnv, tagbodyId) of
+                 NONE =>
+                   raiseErrorCondition (vm, applyVal,
+                     makeCond (clSym "CONTROL-ERROR",
+                       "GO target tagbody id " ^ Int.toString tagbodyId ^ " not in scope", []),
+                     span)
+               | SOME (tok, alive) =>
+                   if not (!alive) then
+                     raiseErrorCondition (vm, applyVal,
+                       makeCond (clSym "CONTROL-ERROR",
+                         "GO attempted on expired TAGBODY extent", []),
+                       span)
+                   else
+                     raise ExTagbodyGo {tok = tok, segId = segId})
+          | C.Catch (tagExp, bodyExp, _) =>
+              let
+                val tagVal = primaryOf (eval (env, blockEnv, tagEnv, tagExp))
+                val tok = allocUid ()
+                val hooks = #hooks vmRec
+                val saved = #getCatchStack hooks ()
+                val () = #setCatchStack hooks ((tok, tagVal) :: saved)
+                fun pop () = #setCatchStack hooks saved
+              in
+                (eval (env, blockEnv, tagEnv, bodyExp) before pop ())
+                handle ExCatchThrow {tok = t, vals} => (
+                  pop ();
+                  if t = tok then vals
+                  else raise ExCatchThrow {tok = t, vals = vals}
+                )
+                | ex => (pop (); raise ex)
+              end
+          | C.Throw (tagExp, valExp, span) =>
+              let
+                val tagVal = primaryOf (eval (env, blockEnv, tagEnv, tagExp))
+                val vals = eval (env, blockEnv, tagEnv, valExp)
+                val stack = #getCatchStack (#hooks vmRec) ()
+                fun findMatch [] = NONE
+                  | findMatch ((tok, t) :: rest) =
+                      if isEq (t, tagVal) then SOME tok
+                      else findMatch rest
+              in
+                case findMatch stack of
+                  SOME tok => raise ExCatchThrow {tok = tok, vals = vals}
+                | NONE =>
+                    raiseErrorCondition (vm, applyVal,
+                      makeCond (clSym "CONTROL-ERROR",
+                        "THROW for unknown catch tag " ^ valueToString tagVal, []),
+                      span)
+              end
+          | C.UnwindProtect (protExp, cleanExp, _) =>
+              let
+                val vals =
+                  eval (env, blockEnv, tagEnv, protExp)
+                  handle ex => (
+                    ignore (eval (env, blockEnv, tagEnv, cleanExp));
+                    raise ex
+                  )
+              in
+                ignore (eval (env, blockEnv, tagEnv, cleanExp));
+                vals
+              end
+          | C.LoadTimeValue {id, form, ...} =>
+              (case IntMap.find (!(#ltvCache vmRec), id) of
+                 SOME mv => mv
+               | NONE =>
+                   let val mv = eval (IntMap.empty, IntMap.empty, IntMap.empty, form) in
+                     #ltvCache vmRec := IntMap.insert (!(#ltvCache vmRec), id, mv);
+                     mv
+                   end)
+          | C.PrimOp (nm, argExps, span) =>
+              evalPrim (env, blockEnv, tagEnv, nm, argExps, span)
+        end
+
+      and evalPrim (env, blockEnv, tagEnv, nm : string, argExps : C.cl_exp list, span : C.span) : value list =
+        let
+          val argVals =
+            case argExps of
+              [] => []
+            | [a1] => [primaryOf (eval (env, blockEnv, tagEnv, a1))]
+            | [a1, a2] =>
+                let val v1 = primaryOf (eval (env, blockEnv, tagEnv, a1)) in
+                  [v1, primaryOf (eval (env, blockEnv, tagEnv, a2))]
+                end
+            | [a1, a2, a3] =>
+                let
+                  val v1 = primaryOf (eval (env, blockEnv, tagEnv, a1))
+                  val v2 = primaryOf (eval (env, blockEnv, tagEnv, a2))
+                in
+                  [v1, v2, primaryOf (eval (env, blockEnv, tagEnv, a3))]
+                end
+            | _ => List.map (fn a => primaryOf (eval (env, blockEnv, tagEnv, a))) argExps
+        in
+          execPrim (nm, argVals, span)
+        end
+
+      and execPrim (nm : string, args : value list, span : C.span) : value list =
+        if hasExtra then
+          case StringTable.find (extraTbl, nm) of
+            SOME extraFn =>
+              (case extraFn args of
+                 PrimMV mv => mv
+               | PrimSignal cond => raiseErrorCondition (vm, applyVal, cond, span))
+          | NONE => execBuiltinPrim (nm, args, span)
+        else
+          execBuiltinPrim (nm, args, span)
+
+      and execBuiltinPrim (nm : string, args : value list, span : C.span) : value list =
+        case StringTable.find (builtinPrimTable, nm) of
+          SOME handler =>
+            handler ({vm = vm, applyVal = applyVal, execPrim = execPrim, nm = nm, span = span}, args)
+        | NONE =>
+            let
+              val curFunOpt =
+                case !(#rawFrames (unVM vm)) of
+                  {name = SOME (C.FunSym sr), ...} :: _ => SOME (#name sr)
+                | _ => NONE
+              val upperNm = String.map Char.toUpper nm
+              val isSelf = case curFunOpt of SOME cf => cf = upperNm | NONE => false
+              val fallbackOpt =
+                if isSelf then NONE
+                else if nm = "set-gethash" then
+                  (case args of
+                     [k, ht, v] =>
+                       (case getFun (vm, C.FunSetf (clSym "GETHASH")) of
+                          SOME fv => SOME (fv, [v, k, ht])
+                        | NONE => NONE)
+                   | _ => NONE)
+                else if String.size nm > 0 andalso String.sub (nm, 0) <> #"$" andalso String.sub (nm, 0) <> #"%" then
+                  (case getFun (vm, C.FunSym (clSym upperNm)) of
+                     SOME fv => SOME (fv, args)
+                   | NONE => NONE)
+                else NONE
+            in
+              case fallbackOpt of
+                SOME (fv, fargs) => applyVal (fv, fargs, span)
+              | NONE =>
+                  let val cond = makeCond (clSym "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm, []) in
+                    ignore (raiseErrorCondition (vm, applyVal, cond, span));
+                    raise ExCondition cond
+                  end
+            end
+
+      and applyVal (fnVal : value, args : value list, span : C.span) : value list =
+        case fnVal of
+          VFun (FClosure {id = _, uid = _, name, spec, body, env, blockEnv, tagEnv, span = fnSpan}) =>
+            let
+              val dbg = !hasDebugRef
+            in
+              if not dbg then
+                let
+                  val boundEnv = bindLambdaSpec (vm, eval, env, blockEnv, tagEnv, spec, args, fnSpan)
+                  val frame : raw_frame = {
+                    name = name,
+                    span = span,
+                    args = args,
+                    lex = boundEnv,
+                    blocks = blockEnv,
+                    tags = tagEnv
+                  }
+                  val savedFrames = !rawFramesRef
+                  val () = rawFramesRef := frame :: savedFrames
+                  val res =
+                    eval (boundEnv, blockEnv, tagEnv, body)
+                    handle ex => (rawFramesRef := savedFrames; raise ex)
+                  val () = rawFramesRef := savedFrames
+                in
+                  res
+                end
+              else
+                let
+                  val fnDisplayName =
+                    case name of
+                      SOME nm => C.funNameToString nm
+                    | NONE => "<lambda>"
+                  val () =
+                    case #onCall (!(#debug vmRec)) of
+                      SOME cb => cb (fnDisplayName, span, args)
+                    | NONE => ()
+                  val traced = isTracedName (vm, name)
+                  val tDepth = !(#traceDepth vmRec)
+                  val () =
+                    if traced then (
+                      emitTrace (vm,
+                        CharVector.tabulate (tDepth * 2, fn _ => #" ") ^
+                        Int.toString tDepth ^ ": (" ^ fnDisplayName ^
+                        (if List.null args then "" else " " ^ String.concatWith " " (List.map valueToString args)) ^ ")");
+                      #traceDepth vmRec := tDepth + 1
+                    ) else ()
+                  val boundEnv = bindLambdaSpec (vm, eval, env, blockEnv, tagEnv, spec, args, fnSpan)
+                  val frame : raw_frame = {
+                    name = name,
+                    span = span,
+                    args = args,
+                    lex = boundEnv,
+                    blocks = blockEnv,
+                    tags = tagEnv
+                  }
+                  val savedFrames = !rawFramesRef
+                  val () = rawFramesRef := frame :: savedFrames
+                  fun cleanup () = (
+                    rawFramesRef := savedFrames;
+                    if traced then #traceDepth vmRec := tDepth else ()
+                  )
+                  val res =
+                    (eval (boundEnv, blockEnv, tagEnv, body) before cleanup ())
+                    handle ex => (cleanup (); raise ex)
+                  val () =
+                    if traced then
+                      emitTrace (vm,
+                        CharVector.tabulate (tDepth * 2, fn _ => #" ") ^
+                        Int.toString tDepth ^ ": " ^ fnDisplayName ^ " returned " ^
+                        String.concatWith ", " (List.map valueToString res))
+                    else ()
+                  val () =
+                    case #onReturn (!(#debug vmRec)) of
+                      SOME cb => cb (fnDisplayName, span, res)
+                    | NONE => ()
+                in
+                  res
+                end
+            end
+        | VFun (FPrim nm) => execPrim (nm, args, span)
+        | VOpaque (InterpClosInstance inst) =>
+            (case !(#funcallable inst) of
+               SOME fnInner => applyVal (fnInner, args, span)
+             | NONE =>
+                 raiseErrorCondition (vm, applyVal,
+                   makeCond (clSym "TYPE-ERROR", "CLOS instance is not funcallable: " ^ valueToString fnVal, []),
+                   span))
+        | VOpaque _ =>
+            (case #applyOpaque vmRec of
+               SOME appFn =>
+                 (case appFn (fnVal, args, span) of
+                    SOME mv => mv
+                  | NONE =>
+                      raiseErrorCondition (vm, applyVal,
+                        makeCond (clSym "TYPE-ERROR", "Not a callable function: " ^ valueToString fnVal, []),
+                        span))
+             | NONE =>
+                 raiseErrorCondition (vm, applyVal,
+                   makeCond (clSym "TYPE-ERROR", "Not a callable function: " ^ valueToString fnVal, []),
+                   span))
+        | VNil =>
+            (case getFun (vm, C.FunSym (clSym "NIL")) of
+               SOME (f as (VFun _)) => applyVal (f, args, span)
+             | SOME (f as (VOpaque _)) => applyVal (f, args, span)
+             | _ =>
+                 if hasExtra andalso Option.isSome (StringTable.find (extraTbl, "funcall")) then
+                   execPrim ("funcall", fnVal :: args, span)
+                 else
+                   raiseErrorCondition (vm, applyVal,
+                     makeCond (clSym "UNDEFINED-FUNCTION", "Undefined function NIL", [("NAME", fnVal)]),
+                     span))
+        | VT =>
+            (case getFun (vm, C.FunSym (clSym "T")) of
+               SOME (f as (VFun _)) => applyVal (f, args, span)
+             | SOME (f as (VOpaque _)) => applyVal (f, args, span)
+             | _ =>
+                 if hasExtra andalso Option.isSome (StringTable.find (extraTbl, "funcall")) then
+                   execPrim ("funcall", fnVal :: args, span)
+                 else
+                   raiseErrorCondition (vm, applyVal,
+                     makeCond (clSym "UNDEFINED-FUNCTION", "Undefined function T", [("NAME", fnVal)]),
+                     span))
+        | VSym {pkg, name, uninterned, ...} =>
+            if uninterned then
+              (case valueToSymCell (vm, fnVal) of
+                 SOME cell =>
+                   (case !(#funVal cell) of
+                      SOME (f as (VFun _)) => applyVal (f, args, span)
+                    | SOME (f as (VOpaque _)) => applyVal (f, args, span)
+                    | _ =>
+                        if hasExtra andalso Option.isSome (StringTable.find (extraTbl, "funcall")) then
+                          execPrim ("funcall", fnVal :: args, span)
+                        else
+                          raiseErrorCondition (vm, applyVal,
+                            makeCond (clSym "UNDEFINED-FUNCTION", "Undefined function " ^ valueToString fnVal, [("NAME", fnVal)]),
+                            span))
+               | NONE =>
+                   if hasExtra andalso Option.isSome (StringTable.find (extraTbl, "funcall")) then
+                     execPrim ("funcall", fnVal :: args, span)
+                   else
+                     raiseErrorCondition (vm, applyVal,
+                       makeCond (clSym "UNDEFINED-FUNCTION", "Undefined function " ^ valueToString fnVal, [("NAME", fnVal)]),
+                       span))
+            else
+              (case getFun (vm, C.FunSym {pkg = pkg, name = name}) of
+                 SOME (f as (VFun _)) => applyVal (f, args, span)
+               | SOME (f as (VOpaque _)) => applyVal (f, args, span)
+               | _ =>
+                   if hasExtra andalso Option.isSome (StringTable.find (extraTbl, "funcall")) then
+                     execPrim ("funcall", fnVal :: args, span)
+                   else
+                     raiseErrorCondition (vm, applyVal,
+                       makeCond (clSym "UNDEFINED-FUNCTION", "Undefined function " ^ valueToString fnVal, [("NAME", fnVal)]),
+                       span))
+        | _ =>
+            raiseErrorCondition (vm, applyVal,
+              makeCond (clSym "TYPE-ERROR", "Not a function: " ^ valueToString fnVal, []),
+              span)
     in
       eval (initEnv, initBlocks, initTags, rootExp)
     end
-
   fun createWithHooks (prog : C.program, cfg : config, hooks : runtime_hooks) : vm =
     let
       val nilCell = makeSymCell (clSym "NIL")
       val tCell = makeSymCell (clSym "T")
-      val extraMap =
-        List.foldl (fn ((nm, fnPrim), m) => StringMap.insert (m, nm, fnPrim))
-                   StringMap.empty (#extraPrims cfg)
+      val extraTbl = StringTable.create 32
+      val () = List.app (fn (nm, fnPrim) => StringTable.insert (extraTbl, nm, fnPrim)) (#extraPrims cfg)
+      val hasExtra = not (List.null (#extraPrims cfg))
+      val dbgOn = debugEnabled (#debug cfg)
+      val hasBudg = Option.isSome (#steps cfg)
       val vm = VM {
         prog = ref prog,
         pkgReg = P.newRegistryWith {plnEnabled = true},
-        symbols = StringTable.create 64,
+        clSymbols = StringTable.create 1024,
+        kwSymbols = StringTable.create 512,
+        pkgSymbols = StringTable.create 32,
         nilCell = nilCell,
         tCell = tCell,
-        setfFuns = StringTable.create 16,
+        uninternedCells = ref IntMap.empty,
+        setfFuns = StringTable.create 32,
         ltvCache = ref IntMap.empty,
         stepLimit = #steps cfg,
-        hasBudget = Option.isSome (#steps cfg),
+        hasBudget = hasBudg,
         stepsTaken = ref 0,
         debug = ref (#debug cfg),
         stepHook = ref (#onStep (#debug cfg)),
         stepOverDepth = ref NONE,
-        hasDebug = ref (debugEnabled (#debug cfg)),
+        hasDebug = ref dbgOn,
         debuggerHook = ref NONE,
         interruptPollHook = ref NONE,
         hasInterruptPoll = ref false,
+        stepCheckNeeded = ref (hasBudg orelse dbgOn),
         condSubtypeHook = ref NONE,
         condSubtypeFn = ref NONE,
         makeConditionFn = ref NONE,
         traceOutHook = ref NONE,
         tracedFuns = ref [],
         traceDepth = ref 0,
-        frames = ref [],
+        rawFrames = ref [],
+        evalDepth = ref 0,
         hooks = hooks,
-        extraPrims = extraMap,
+        extraPrimTable = extraTbl,
+        hasExtraPrims = hasExtra,
         applyOpaque = #applyOpaque cfg,
         gensymCounter = ref 1,
         osEnvOverlay = ref []
@@ -6825,6 +11593,56 @@ struct
       bindStd ("*TERMINAL-IO*", defaultTermIoIStream);
       bindStd ("*DEBUG-IO*", makeIStream (ISInOut, ISynonym termCell));
       bindStd ("*QUERY-IO*", makeIStream (ISInOut, ISynonym termCell));
+      (let
+         val rtCell = getSymCell (vm, clSym "*READTABLE*")
+         val rbCell = getSymCell (vm, clSym "*READ-BASE*")
+         val ffCell = getSymCell (vm, clSym "*READ-DEFAULT-FLOAT-FORMAT*")
+         val reCell = getSymCell (vm, clSym "*READ-EVAL*")
+         val rsCell = getSymCell (vm, clSym "*READ-SUPPRESS*")
+         val rtcHook = getSymCell (vm, clSym "*%EVAL-SET-READTABLE-CASE-HOOK*")
+       in
+         #special rtCell := true;
+         #value rtCell := SOME (VOpaque (ExInterpReadtable (allocUid (), Rt.standardReadtable ())));
+         #special rbCell := true;
+         #value rbCell := SOME (VFix 10);
+         #special ffCell := true;
+         #value ffCell := SOME (internSym (vm, clSym "SINGLE-FLOAT"));
+         #special reCell := true;
+         #value reCell := SOME VT;
+         #special rsCell := true;
+         #value rsCell := SOME VNil;
+         #special rtcHook := true;
+         #value rtcHook := SOME (VFun (FPrim "$set-readtable-case"))
+       end);
+      List.app (fn (clNm, primNm) =>
+        setFun (vm, C.FunSym (clSym clNm), VFun (FPrim primNm)))
+        [("READ", "read"),
+         ("READ-PRESERVING-WHITESPACE", "read-preserving-whitespace"),
+         ("READ-FROM-STRING", "read-from-string"),
+         ("READ-DELIMITED-LIST", "read-delimited-list"),
+         ("COPY-READTABLE", "copy-readtable"),
+         ("READTABLEP", "readtablep"),
+         ("READTABLE-CASE", "readtable-case"),
+         ("SET-MACRO-CHARACTER", "set-macro-character"),
+         ("GET-MACRO-CHARACTER", "get-macro-character"),
+         ("MAKE-DISPATCH-MACRO-CHARACTER", "make-dispatch-macro-character"),
+         ("SET-DISPATCH-MACRO-CHARACTER", "set-dispatch-macro-character"),
+         ("GET-DISPATCH-MACRO-CHARACTER", "get-dispatch-macro-character"),
+         ("SET-SYNTAX-FROM-CHAR", "set-syntax-from-char"),
+         ("%OS-GETENV", "%os-getenv"),
+         ("%OS-SETENV", "%os-setenv"),
+         ("%OS-UNSETENV", "%os-unsetenv"),
+         ("%OS-ENVIRON", "%os-environ"),
+         ("%OS-ARGV", "%os-argv"),
+         ("%OS-EXIT", "%os-exit"),
+         ("%OS-GETCWD", "%os-getcwd"),
+         ("%OS-CHDIR", "%os-chdir"),
+         ("%OS-STAT", "%os-stat"),
+         ("%OS-MKDIR", "%os-mkdir"),
+         ("%OS-RMDIR", "%os-rmdir"),
+         ("%OS-WAITPID", "%os-waitpid"),
+         ("%OS-KILL", "%os-kill"),
+         ("%OS-RUN-PROGRAM", "%os-run-program")];
       vm
     end
 
@@ -6838,20 +11656,32 @@ struct
                       exp : C.cl_exp) : outcome =
     let
       val () = #stepsTaken (unVM vm) := 0
-      val savedFrames = !(#frames (unVM vm))
+      val savedFrames = !(#rawFrames (unVM vm))
+      val depthRef = #evalDepth (unVM vm)
+      val savedDepth = !depthRef
+      val () = depthRef := savedDepth + 1
+      fun restore () = (
+        depthRef := savedDepth;
+        #rawFrames (unVM vm) := savedFrames
+      )
     in
-      Done (evalCore (vm, lexEnv, blockEnv, tagEnv, exp))
-      handle ExCondition cond => (#frames (unVM vm) := savedFrames; Uncaught cond)
-           | ExStepLimit => (#frames (unVM vm) := savedFrames; StepLimit)
-           | ExBlockExit _ =>
-               (#frames (unVM vm) := savedFrames;
-                Uncaught (makeCond (clSym "CONTROL-ERROR", "Uncaught BLOCK exit", [])))
-           | ExTagbodyGo _ =>
-               (#frames (unVM vm) := savedFrames;
-                Uncaught (makeCond (clSym "CONTROL-ERROR", "Uncaught TAGBODY GO", [])))
-           | ExCatchThrow _ =>
-               (#frames (unVM vm) := savedFrames;
-                Uncaught (makeCond (clSym "CONTROL-ERROR", "Uncaught THROW", [])))
+      (Done (evalCore (vm, lexEnv, blockEnv, tagEnv, exp))
+       before (depthRef := savedDepth))
+      handle ExCondition cond => (restore (); Uncaught cond)
+           | ExStepLimit => (restore (); StepLimit)
+           | ex as ExBlockExit _ =>
+               (restore ();
+                if savedDepth > 0 then raise ex
+                else Uncaught (makeCond (clSym "CONTROL-ERROR", "Uncaught BLOCK exit", [])))
+           | ex as ExTagbodyGo _ =>
+               (restore ();
+                if savedDepth > 0 then raise ex
+                else Uncaught (makeCond (clSym "CONTROL-ERROR", "Uncaught TAGBODY GO", [])))
+           | ex as ExCatchThrow _ =>
+               (restore ();
+                if savedDepth > 0 then raise ex
+                else Uncaught (makeCond (clSym "CONTROL-ERROR", "Uncaught THROW", [])))
+           | ex => (restore (); raise ex)
     end
 
   fun run (vm : vm) : outcome =
@@ -6885,12 +11715,12 @@ struct
       val binds = List.tabulate (List.length args, fn i => (1000000 + i, List.nth (args, i)))
       val callExp = C.App (C.LexRef 999999, argExps, C.noSpan)
       val env = List.foldl (fn ((k, v), m) => IntMap.insert (m, k, ref v)) IntMap.empty ((999999, func) :: binds)
-      val savedFrames = !(#frames (unVM vm))
+      val savedFrames = !(#rawFrames (unVM vm))
     in
       (Done (evalCore (vm, env, IntMap.empty, IntMap.empty, callExp))
-       handle ExCondition cond => (#frames (unVM vm) := savedFrames; Uncaught cond)
-            | ExStepLimit => (#frames (unVM vm) := savedFrames; StepLimit)
-            | ex => (#frames (unVM vm) := savedFrames; raise ex))
+       handle ExCondition cond => (#rawFrames (unVM vm) := savedFrames; Uncaught cond)
+            | ExStepLimit => (#rawFrames (unVM vm) := savedFrames; StepLimit)
+            | ex => (#rawFrames (unVM vm) := savedFrames; raise ex))
     end
 
   fun loadProgram (vm : vm, unitProg : C.program) : outcome = (

@@ -28,16 +28,7 @@
     ((eq test-sym 'equalp) (make-hash-table :test 'equalp))
     (t (error "make-hash-table: invalid :test"))))
 
-(defvar *%ht-meta*
-  (if (%ht-compiled-runtime-p)
-      (%ht-prim-make-native-ht 'eq)
-      nil))
-
-(declaim (notinline
-           make-hash-table hash-table-p
-           hash-table-test hash-table-size
-           hash-table-rehash-size hash-table-rehash-threshold
-           hash-table-count gethash remhash maphash clrhash sxhash))
+(defvar *%ht-meta* nil)
 
 ;;; ---- Parameter Validation & Normalization ----
 
@@ -47,7 +38,7 @@
     ((or (eq test 'eql) (eq test #'eql)) 'eql)
     ((or (eq test 'equal) (eq test #'equal)) 'equal)
     ((or (eq test 'equalp) (eq test #'equalp)) 'equalp)
-    (t (error "make-hash-table: unsupported :test (expected EQ, EQL, EQUAL, or EQUALP)"))))
+    (t (error 'type-error :datum test :expected-type '(member eq eql equal equalp)))))
 
 (defun %ht-test-fn (test-sym)
   (cond
@@ -55,32 +46,32 @@
     ((eq test-sym 'eql) #'eql)
     ((eq test-sym 'equal) #'equal)
     ((eq test-sym 'equalp) #'equalp)
-    (t (error "hash-table: invalid test symbol"))))
+    (t (error 'type-error :datum test-sym :expected-type '(member eq eql equal equalp)))))
 
 (defun %validate-ht-size (size)
   (unless (and (integerp size) (>= size 0))
-    (error "make-hash-table: :size must be a non-negative integer"))
+    (error 'type-error :datum size :expected-type '(integer 0 *)))
   size)
 
 (defun %validate-ht-rehash-size (rehash-size)
   (cond
     ((integerp rehash-size)
      (unless (>= rehash-size 1)
-       (error "make-hash-table: integer :rehash-size must be >= 1"))
+       (error 'type-error :datum rehash-size :expected-type '(or (integer 1 *) (float (1.0) *))))
      rehash-size)
     ((realp rehash-size)
      (let ((f (+ rehash-size 0.0d0)))
        (unless (> f 1.0d0)
-         (error "make-hash-table: float :rehash-size must be > 1.0"))
+         (error 'type-error :datum rehash-size :expected-type '(or (integer 1 *) (float (1.0) *))))
        f))
-    (t (error "make-hash-table: :rehash-size must be an integer >= 1 or float > 1.0"))))
+    (t (error 'type-error :datum rehash-size :expected-type '(or (integer 1 *) (float (1.0) *))))))
 
 (defun %validate-ht-rehash-threshold (rehash-threshold)
   (unless (realp rehash-threshold)
-    (error "make-hash-table: :rehash-threshold must be a real in (0, 1]"))
+    (error 'type-error :datum rehash-threshold :expected-type '(real 0 1)))
   (let ((f (+ rehash-threshold 0.0d0)))
-    (unless (and (> f 0.0d0) (<= f 1.0d0))
-      (error "make-hash-table: :rehash-threshold must be in (0, 1]"))
+    (unless (and (>= f 0.0d0) (<= f 1.0d0))
+      (error 'type-error :datum rehash-threshold :expected-type '(real 0 1)))
     f))
 
 (defun %compute-next-cap (cap rehash-size)
@@ -152,7 +143,7 @@
 
 (defun sxhash (object)
   (if (%ht-compiled-runtime-p)
-      (logand (%ht-prim-sxhash object) *%sxhash-mask*)
+      (sxhash object)
       (%sxhash-rec object 0)))
 
 (defun %equalp-real-hash (r)
@@ -241,35 +232,34 @@
        (eq (%ht-prim-svref x 0) '%cl-hash-table)))
 
 (defun %ht-meta (ht)
-  (when (%ht-compiled-runtime-p)
-    (multiple-value-bind (m found) (%ht-prim-gethash ht *%ht-meta* nil)
-      (if found m nil))))
+  (declare (ignore ht))
+  nil)
 
 (defun %require-ht (who x)
+  (declare (ignore who))
   (unless (hash-table-p x)
-    (error (concatenate-strings who ": expected hash-table"))))
+    (error 'type-error :datum x :expected-type 'hash-table)))
 
 ;;; ---- Predicates & Accessors ----
 
 (defun hash-table-p (object)
   (if (%ht-compiled-runtime-p)
-      (%ht-prim-hash-table-p object)
+      (hash-table-p object)
       (or (%ht-prim-hash-table-p object) (%tagged-ht-p object))))
 
 (defun make-hash-table (&key (test 'eql)
                              (size 16)
                              (rehash-size 1.5)
                              (rehash-threshold 0.75))
-  (let* ((test-sym (%normalize-ht-test test))
-         (sz (%validate-ht-size size))
-         (cap (max 1 sz))
-         (rs (%validate-ht-rehash-size rehash-size))
-         (rt (%validate-ht-rehash-threshold rehash-threshold)))
-    (if (%ht-compiled-runtime-p)
-        (let ((ht (%ht-prim-make-native-ht test-sym))
-              (meta (vector test-sym (cons cap nil) rs rt (cons nil nil))))
-          (funcall *%ht-prim-setf-gethash-fn* meta ht *%ht-meta*)
-          ht)
+  (if (%ht-compiled-runtime-p)
+      (make-hash-table :test test :size size
+                       :rehash-size rehash-size
+                       :rehash-threshold rehash-threshold)
+      (let* ((test-sym (%normalize-ht-test test))
+             (sz (%validate-ht-size size))
+             (cap (max 1 sz))
+             (rs (%validate-ht-rehash-size rehash-size))
+             (rt (%validate-ht-rehash-threshold rehash-threshold)))
         (vector '%cl-hash-table
                 test-sym
                 (cons cap nil)
@@ -279,38 +269,39 @@
                 (cons (make-array cap :initial-element nil) nil)))))
 
 (defun hash-table-test (hash-table)
-  (%require-ht "hash-table-test" hash-table)
   (if (%ht-compiled-runtime-p)
-      (let ((m (%ht-meta hash-table)))
-        (if m (%ht-prim-svref m 0) 'eql))
-      (%ht-prim-svref hash-table 1)))
+      (hash-table-test hash-table)
+      (progn
+        (%require-ht "hash-table-test" hash-table)
+        (%ht-prim-svref hash-table 1))))
 
 (defun hash-table-size (hash-table)
-  (%require-ht "hash-table-size" hash-table)
   (if (%ht-compiled-runtime-p)
-      (let ((m (%ht-meta hash-table)))
-        (if m (car (%ht-prim-svref m 1)) 16))
-      (car (%ht-prim-svref hash-table 2))))
+      (hash-table-size hash-table)
+      (progn
+        (%require-ht "hash-table-size" hash-table)
+        (car (%ht-prim-svref hash-table 2)))))
 
 (defun hash-table-rehash-size (hash-table)
-  (%require-ht "hash-table-rehash-size" hash-table)
   (if (%ht-compiled-runtime-p)
-      (let ((m (%ht-meta hash-table)))
-        (if m (%ht-prim-svref m 2) 1.5d0))
-      (%ht-prim-svref hash-table 3)))
+      (hash-table-rehash-size hash-table)
+      (progn
+        (%require-ht "hash-table-rehash-size" hash-table)
+        (%ht-prim-svref hash-table 3))))
 
 (defun hash-table-rehash-threshold (hash-table)
-  (%require-ht "hash-table-rehash-threshold" hash-table)
   (if (%ht-compiled-runtime-p)
-      (let ((m (%ht-meta hash-table)))
-        (if m (%ht-prim-svref m 3) 0.75d0))
-      (%ht-prim-svref hash-table 4)))
+      (hash-table-rehash-threshold hash-table)
+      (progn
+        (%require-ht "hash-table-rehash-threshold" hash-table)
+        (%ht-prim-svref hash-table 4))))
 
 (defun hash-table-count (hash-table)
-  (%require-ht "hash-table-count" hash-table)
   (if (%ht-compiled-runtime-p)
-      (%ht-prim-hash-table-count hash-table)
-      (car (%ht-prim-svref hash-table 5))))
+      (hash-table-count hash-table)
+      (progn
+        (%require-ht "hash-table-count" hash-table)
+        (car (%ht-prim-svref hash-table 5)))))
 
 ;;; ---- Lookup, Insert, Remove, Clear ----
 
@@ -345,178 +336,141 @@
         (rplaca (%ht-prim-svref ht 6) new-buckets)))))
 
 (defun gethash (key hash-table &optional default)
-  (%require-ht "gethash" hash-table)
   (if (%ht-compiled-runtime-p)
-      (%ht-prim-gethash key hash-table default)
-      (let* ((test-sym (%ht-prim-svref hash-table 1))
-             (test-fn (%ht-test-fn test-sym))
-             (cap (car (%ht-prim-svref hash-table 2)))
-             (buckets (car (%ht-prim-svref hash-table 6)))
-             (idx (mod (%interp-ht-hash key test-sym) cap))
-             (cur (aref buckets idx))
-             (found nil)
-             (val default))
-        (tagbody
-         lp
-           (when (consp cur)
-             (let ((pair (car cur)))
-               (if (funcall test-fn (car pair) key)
-                   (progn
-                     (setq val (cdr pair))
-                     (setq found t))
-                   (progn
-                     (setq cur (cdr cur))
-                     (go lp))))))
-        (values val found))))
+      (gethash key hash-table default)
+      (progn
+        (%require-ht "gethash" hash-table)
+        (let* ((test-sym (%ht-prim-svref hash-table 1))
+               (test-fn (%ht-test-fn test-sym))
+               (cap (car (%ht-prim-svref hash-table 2)))
+               (buckets (car (%ht-prim-svref hash-table 6)))
+               (idx (mod (%interp-ht-hash key test-sym) cap))
+               (cur (aref buckets idx))
+               (found nil)
+               (val default))
+          (tagbody
+           lp
+             (when (consp cur)
+               (let ((pair (car cur)))
+                 (if (funcall test-fn (car pair) key)
+                     (progn
+                       (setq val (cdr pair))
+                       (setq found t))
+                     (progn
+                       (setq cur (cdr cur))
+                       (go lp))))))
+          (values val found)))))
 
 (defun (setf gethash) (new-value key hash-table &optional default)
   (declare (ignore default))
-  (%require-ht "(setf gethash)" hash-table)
   (if (%ht-compiled-runtime-p)
-      (let ((m (%ht-meta hash-table)))
-        (multiple-value-bind (old-val found) (%ht-prim-gethash key hash-table nil)
-          (declare (ignore old-val))
-          (funcall *%ht-prim-setf-gethash-fn* new-value key hash-table)
-          (when (and m (not found))
-            (let* ((keys-box (%ht-prim-svref m 4))
-                   (cap-box (%ht-prim-svref m 1))
-                   (cap (car cap-box))
-                   (cnt (%ht-prim-hash-table-count hash-table))
-                   (rt (%ht-prim-svref m 3)))
-              (rplaca keys-box (cons key (car keys-box)))
-              (when (> (+ cnt 0.0d0) (* (+ cap 0.0d0) rt))
-                (rplaca cap-box (%compute-next-cap cap (%ht-prim-svref m 2)))))))
-        new-value)
-      (let* ((test-sym (%ht-prim-svref hash-table 1))
-             (test-fn (%ht-test-fn test-sym))
-             (cap (car (%ht-prim-svref hash-table 2)))
-             (buckets (car (%ht-prim-svref hash-table 6)))
-             (idx (mod (%interp-ht-hash key test-sym) cap))
-             (cur (aref buckets idx))
-             (updated nil))
-        (tagbody
-         lp
-           (when (consp cur)
-             (let ((pair (car cur)))
-               (if (funcall test-fn (car pair) key)
-                   (progn
-                     (rplacd pair new-value)
-                     (setq updated t))
-                   (progn
-                     (setq cur (cdr cur))
-                     (go lp))))))
-        (unless updated
-          (setf (aref buckets idx) (cons (cons key new-value) (aref buckets idx)))
-          (let ((cbox (%ht-prim-svref hash-table 5)))
-            (rplaca cbox (1+ (car cbox))))
-          (%interp-rehash-if-needed hash-table))
-        new-value)))
-
-(defun %remove-first-key (key xs test-fn)
-  (cond
-    ((null xs) nil)
-    ((funcall test-fn (car xs) key) (cdr xs))
-    (t (let ((prev xs)
-             (cur (cdr xs)))
-         (tagbody
-          lp
-            (when (consp cur)
-              (if (funcall test-fn (car cur) key)
-                  (rplacd prev (cdr cur))
-                  (progn
-                    (setq prev cur)
-                    (setq cur (cdr cur))
-                    (go lp)))))
-         xs))))
+      (%set-gethash key hash-table new-value)
+      (progn
+        (%require-ht "(setf gethash)" hash-table)
+        (let* ((test-sym (%ht-prim-svref hash-table 1))
+               (test-fn (%ht-test-fn test-sym))
+               (cap (car (%ht-prim-svref hash-table 2)))
+               (buckets (car (%ht-prim-svref hash-table 6)))
+               (idx (mod (%interp-ht-hash key test-sym) cap))
+               (cur (aref buckets idx))
+               (updated nil))
+          (tagbody
+           lp
+             (when (consp cur)
+               (let ((pair (car cur)))
+                 (if (funcall test-fn (car pair) key)
+                     (progn
+                       (rplacd pair new-value)
+                       (setq updated t))
+                     (progn
+                       (setq cur (cdr cur))
+                       (go lp))))))
+          (unless updated
+            (setf (aref buckets idx) (cons (cons key new-value) (aref buckets idx)))
+            (let ((cbox (%ht-prim-svref hash-table 5)))
+              (rplaca cbox (1+ (car cbox))))
+            (%interp-rehash-if-needed hash-table))
+          new-value))))
 
 (defun remhash (key hash-table)
-  (%require-ht "remhash" hash-table)
   (if (%ht-compiled-runtime-p)
-      (let ((removed (%ht-prim-remhash key hash-table)))
-        (when removed
-          (let ((m (%ht-meta hash-table)))
-            (when m
-              (let ((keys-box (%ht-prim-svref m 4))
-                    (test-fn (%ht-test-fn (%ht-prim-svref m 0))))
-                (rplaca keys-box (%remove-first-key key (car keys-box) test-fn))))))
-        removed)
-      (let* ((test-sym (%ht-prim-svref hash-table 1))
-             (test-fn (%ht-test-fn test-sym))
-             (cap (car (%ht-prim-svref hash-table 2)))
-             (buckets (car (%ht-prim-svref hash-table 6)))
-             (idx (mod (%interp-ht-hash key test-sym) cap))
-             (lst (aref buckets idx))
-             (removed nil))
-        (when (consp lst)
-          (if (funcall test-fn (caar lst) key)
-              (progn
-                (setf (aref buckets idx) (cdr lst))
-                (setq removed t))
-              (let ((prev lst)
-                    (cur (cdr lst)))
-                (tagbody
-                 lp
-                   (when (consp cur)
-                     (if (funcall test-fn (caar cur) key)
-                         (progn
-                           (rplacd prev (cdr cur))
-                           (setq removed t))
-                         (progn
-                           (setq prev cur)
-                           (setq cur (cdr cur))
-                           (go lp))))))))
-        (when removed
-          (let ((cbox (%ht-prim-svref hash-table 5)))
-            (rplaca cbox (1- (car cbox)))))
-        removed)))
+      (remhash key hash-table)
+      (progn
+        (%require-ht "remhash" hash-table)
+        (let* ((test-sym (%ht-prim-svref hash-table 1))
+               (test-fn (%ht-test-fn test-sym))
+               (cap (car (%ht-prim-svref hash-table 2)))
+               (buckets (car (%ht-prim-svref hash-table 6)))
+               (idx (mod (%interp-ht-hash key test-sym) cap))
+               (lst (aref buckets idx))
+               (removed nil))
+          (when (consp lst)
+            (if (funcall test-fn (caar lst) key)
+                (progn
+                  (setf (aref buckets idx) (cdr lst))
+                  (setq removed t))
+                (let ((prev lst)
+                      (cur (cdr lst)))
+                  (tagbody
+                   lp
+                     (when (consp cur)
+                       (if (funcall test-fn (caar cur) key)
+                           (progn
+                             (rplacd prev (cdr cur))
+                             (setq removed t))
+                           (progn
+                             (setq prev cur)
+                             (setq cur (cdr cur))
+                             (go lp))))))))
+          (when removed
+            (let ((cbox (%ht-prim-svref hash-table 5)))
+              (rplaca cbox (1- (car cbox)))))
+          removed))))
 
 (defun clrhash (hash-table)
-  (%require-ht "clrhash" hash-table)
   (if (%ht-compiled-runtime-p)
+      (clrhash hash-table)
       (progn
-        (%ht-prim-clrhash hash-table)
-        (let ((m (%ht-meta hash-table)))
-          (when m
-            (rplaca (%ht-prim-svref m 4) nil)))
-        hash-table)
-      (let* ((cap (car (%ht-prim-svref hash-table 2)))
-             (buckets (car (%ht-prim-svref hash-table 6)))
-             (i 0))
-        (tagbody
-         lp
-           (when (< i cap)
-             (setf (aref buckets i) nil)
-             (setq i (1+ i))
-             (go lp)))
-        (rplaca (%ht-prim-svref hash-table 5) 0)
-        hash-table)))
+        (%require-ht "clrhash" hash-table)
+        (let* ((cap (car (%ht-prim-svref hash-table 2)))
+               (buckets (car (%ht-prim-svref hash-table 6)))
+               (i 0))
+          (tagbody
+           lp
+             (when (< i cap)
+               (setf (aref buckets i) nil)
+               (setq i (1+ i))
+               (go lp)))
+          (rplaca (%ht-prim-svref hash-table 5) 0)
+          hash-table))))
 
 ;;; ---- Snapshot & Iteration (MAPHASH, WITH-HASH-TABLE-ITERATOR) ----
 
 (defun %hash-table-snapshot-keys (hash-table)
-  (%require-ht "hash-table iteration" hash-table)
   (if (%ht-compiled-runtime-p)
-      (let ((m (%ht-meta hash-table)))
-        (if m
-            (copy-list (car (%ht-prim-svref m 4)))
-            nil))
-      (let* ((cap (car (%ht-prim-svref hash-table 2)))
-             (buckets (car (%ht-prim-svref hash-table 6)))
-             (acc nil)
-             (i 0))
-        (tagbody
-         lp
-           (when (< i cap)
-             (let ((cur (aref buckets i)))
-               (tagbody
-                blp
-                  (when (consp cur)
-                    (setq acc (cons (caar cur) acc))
-                    (setq cur (cdr cur))
-                    (go blp))))
-             (setq i (1+ i))
-             (go lp)))
-        (nreverse acc))))
+      (let ((entries (%ht-entries hash-table))
+            (acc nil))
+        (dolist (pair entries (nreverse acc))
+          (push (car pair) acc)))
+      (progn
+        (%require-ht "hash-table iteration" hash-table)
+        (let* ((cap (car (%ht-prim-svref hash-table 2)))
+               (buckets (car (%ht-prim-svref hash-table 6)))
+               (acc nil)
+               (i 0))
+          (tagbody
+           lp
+             (when (< i cap)
+               (let ((cur (aref buckets i)))
+                 (tagbody
+                  blp
+                    (when (consp cur)
+                      (setq acc (cons (caar cur) acc))
+                      (setq cur (cdr cur))
+                      (go blp))))
+               (setq i (1+ i))
+               (go lp)))
+          (nreverse acc)))))
 
 (defun maphash (function hash-table)
   (%require-ht "maphash" hash-table)
@@ -526,51 +480,36 @@
         (when found
           (funcall function k val))))))
 
-(defvar *%ht-iter-alist* nil)
-
-(defun %hash-table-iter-by-tag (tag)
-  (let ((cur *%ht-iter-alist*)
-        (entry nil))
+(defun %hash-table-iter-step (entry)
+  (let ((keys (car entry))
+        (ht (cdr entry))
+        (found nil)
+        (rk nil)
+        (rv nil))
     (tagbody
-     find-lp
-       (when (consp cur)
-         (let ((item (car cur)))
-           (if (string= (car item) tag)
-               (setq entry (cdr item))
-               (progn
-                 (setq cur (cdr cur))
-                 (go find-lp))))))
-    (if (null entry)
-        (values nil nil nil)
-        (let ((keys (car entry))
-              (ht (cdr entry))
-              (found nil)
-              (rk nil)
-              (rv nil))
-          (tagbody
-           lp
-             (when (and (not found) (consp keys))
-               (let ((k (car keys)))
-                 (setq keys (cdr keys))
-                 (multiple-value-bind (v ok) (gethash k ht)
-                   (when ok
-                     (setq found t)
-                     (setq rk k)
-                     (setq rv v))))
-               (go lp)))
-          (rplaca entry keys)
-          (values found rk rv)))))
+     lp
+       (when (and (not found) (consp keys))
+         (let ((k (car keys)))
+           (setq keys (cdr keys))
+           (multiple-value-bind (v ok) (gethash k ht)
+             (when ok
+               (setq found t)
+               (setq rk k)
+               (setq rv v))))
+         (go lp)))
+    (rplaca entry keys)
+    (if found
+        (values t rk rv)
+        nil)))
 
 (defmacro with-hash-table-iterator ((name hash-table) &body body)
   (unless (and (symbolp name) name)
     (error "with-hash-table-iterator: name must be a non-nil symbol"))
   (let* ((ht-var (gensym "HT"))
-         (tag (symbol-name (gensym "HT")))
-         (step-form (list '%hash-table-iter-by-tag tag)))
+         (st-var (gensym "HTST"))
+         (step-form (list '%hash-table-iter-step st-var)))
     `(let* ((,ht-var ,hash-table)
-            (*%ht-iter-alist*
-              (cons (cons ,tag (cons (%hash-table-snapshot-keys ,ht-var) ,ht-var))
-                    *%ht-iter-alist*)))
+            (,st-var (cons (%hash-table-snapshot-keys ,ht-var) ,ht-var)))
        (macrolet ((,name () ',step-form))
          ,@body))))
 

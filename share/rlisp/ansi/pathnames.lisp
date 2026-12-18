@@ -169,7 +169,7 @@
     (tagbody
      lp
        (when (< i len)
-         (funcall *%prim-setf-svref-fn* (aref s (+ start i)) out i)
+         (setf (char out i) (char s (+ start i)))
          (setq i (1+ i))
          (go lp)))
     out))
@@ -182,14 +182,14 @@
     (tagbody
      lp1
        (when (< i na)
-         (funcall *%prim-setf-svref-fn* (aref a i) out i)
+         (setf (char out i) (char a i))
          (setq i (1+ i))
          (go lp1)))
     (let ((j 0))
       (tagbody
        lp2
          (when (< j nb)
-           (funcall *%prim-setf-svref-fn* (aref b j) out (+ na j))
+           (setf (char out (+ na j)) (char b j))
            (setq j (1+ j))
            (go lp2))))
     out))
@@ -204,7 +204,7 @@
     (tagbody
      lp
        (when (< i n)
-         (funcall *%prim-setf-svref-fn* (char-upcase (aref s i)) out i)
+         (setf (char out i) (char-upcase (char s i)))
          (setq i (1+ i))
          (go lp)))
     out))
@@ -216,7 +216,7 @@
     (tagbody
      lp
        (when (< i n)
-         (funcall *%prim-setf-svref-fn* (char-downcase (aref s i)) out i)
+         (setf (char out i) (char-downcase (char s i)))
          (setq i (1+ i))
          (go lp)))
     out))
@@ -1188,7 +1188,7 @@
           (setq *%logical-host-alist* (cons (cons key parsed-rules) (nreverse filtered)))
           new-translations))))
 
-(defun translate-logical-pathname (pathname &key)
+(defun translate-logical-pathname (pathname &key &allow-other-keys)
   (let ((p (%coerce-pn pathname "translate-logical-pathname")))
     (if *%path-native-ok*
         (%path-prim-translate-logical-pathname p)
@@ -1250,7 +1250,7 @@
         (%path-prim-truename p)
         (%coerce-pn (%path-prim-truename (%phys-namestring-for-interp p)) "truename"))))
 
-(defun directory (pathspec &key)
+(defun directory (pathspec &key &allow-other-keys)
   (let ((p (merge-pathnames (%coerce-pn pathspec "directory") *default-pathname-defaults*)))
     (if *%path-native-ok*
         (%path-prim-directory p)
@@ -1260,10 +1260,14 @@
 (defun ensure-directories-exist (pathspec &key verbose)
   (let ((p (%merge-with-defaults-lisp pathspec "ensure-directories-exist")))
     (if *%path-native-ok*
-        (%path-prim-ensure-directories-exist p verbose)
-        (multiple-value-bind (out created)
+        (multiple-value-bind (_out created)
+            (%path-prim-ensure-directories-exist p verbose)
+          (declare (ignore _out))
+          (values pathspec created))
+        (multiple-value-bind (_out created)
             (%path-prim-ensure-directories-exist (%phys-namestring-for-interp p) verbose)
-          (values (%coerce-pn out "ensure-directories-exist") created)))))
+          (declare (ignore _out))
+          (values pathspec created)))))
 
 (defun rename-file (filespec new-name)
   (let ((old (%merge-with-defaults-lisp filespec "rename-file"))

@@ -3,9 +3,8 @@
    Implements front-end inspection modes (`--parse-only`, `--print`,
    `--dump-tokens`, `--dump-ast`, `--expand-only`, `--dump-expanded`,
    `--dump-core`, `--check-only`), `--read-core` handling, `--compile-file`
-   FASL emission, `ClInterp` execution, a minimal stdin line-at-a-time
-   fallback loop (until M29/M30 REPL lands), and bytecode compilation via
-   `ClToMid` and `ClSupportAbi`. *)
+   FASL emission, `ClInterp` execution, interactive REPL via `ReplLoop`,
+   and bytecode compilation via `ClToMid` and `ClSupportAbi`. *)
 structure ClDriver =
 struct
   structure O = ClOptions
@@ -174,97 +173,6 @@ struct
          | NONE =>
              (List.app (fn f => U.compileToFasl (opts, progName, f, defaultFaslPath f)) fs;
               0))
-
-  (* ---- Minimal interactive stdin loop (before M29/M30 full REPL lands) ---- *)
-
-  fun runMinimalRepl (opts : O.options, progName : string) : int =
-    let
-      val rCfg = U.makeReaderConfig opts
-      val env0 = Ex.initialEnvWithReader rCfg
-      val initProg : C.program = {
-        package = SOME "COMMON-LISP-USER",
-        decls = [],
-        init = C.Progn []
-      }
-      val vm = U.createInterpVm (opts, initProg)
-      fun reportOutcome (curEnv : Ex.env, nextEnv : Ex.env, out : I.outcome, showVals : bool) : Ex.env =
-        case out of
-          I.Done vs =>
-            (if showVals then (printResultValues vs; flush ()) else ();
-             nextEnv)
-        | I.Uncaught cond =>
-            (flush ();
-             eprint ("condition: " ^ U.formatInterpSimple cond ^ "\n");
-             curEnv)
-        | I.StepLimit =>
-            (flush ();
-             eprint ("step limit exceeded\n");
-             curEnv)
-      val bootChunks = U.readManifestChunks (opts, progName)
-      val env1 =
-        List.foldl (fn ({file, text}, curEnv) =>
-          let
-            val res = Ex.expandStdlibSource (curEnv, file, text)
-            val prog = #program res
-          in
-            reportOutcome (curEnv, #env res, I.loadProgram (vm, prog), false)
-          end) env0 bootChunks
-      val userChunks = U.readInputs opts
-      val env2 =
-        List.foldl (fn ({file, text}, curEnv) =>
-          let
-            val res = Ex.expandCompileFileSource (curEnv, file, text)
-            val prog = #program res
-          in
-            reportOutcome (curEnv, #env res, I.loadProgram (vm, prog), false)
-          end) env1 userChunks
-      val () =
-        if not (#quiet opts) then
-          print ("rlisp " ^ Config.version ^ " (ANSI Common Lisp; minimal REPL)\n")
-        else ()
-      fun promptName curEnv =
-        case ClPackage.packageName (Ex.currentPackage curEnv) of
-          SOME nm => nm ^ "> "
-        | NONE => "CL-USER> "
-      fun loop (curEnv : Ex.env, buf : string) : int =
-        let
-          val () =
-            if buf = "" then (print (promptName curEnv); flush ())
-            else (print "  "; flush ())
-        in
-          case TextIO.inputLine TextIO.stdIn of
-            NONE => (if buf = "" andalso not (#quiet opts) then print "\n" else (); 0)
-          | SOME line =>
-              let val nextBuf = buf ^ line in
-                case R.completeness (rCfg, nextBuf) of
-                  R.Incomplete => loop (curEnv, nextBuf)
-                | R.Invalid (sp, msg) =>
-                    (eprint (S.formatSpan sp ^ ": read error: " ^ msg ^ "\n");
-                     loop (curEnv, ""))
-                | R.Complete =>
-                    let
-                      val trimmed = Ascii.trimWith Char.isSpace nextBuf
-                    in
-                      if trimmed = "" then loop (curEnv, "")
-                      else if trimmed = ",quit" orelse trimmed = "(quit)" then 0
-                      else
-                        let
-                          val res = Ex.expandCompileFileSource (curEnv, "<repl>", nextBuf)
-                          val prog = #program res
-                          val env' = reportOutcome (curEnv, #env res, I.loadProgram (vm, prog), true)
-                        in
-                          loop (env', "")
-                        end
-                        handle R.ReadError err =>
-                                 (eprint (R.formatError err ^ "\n"); loop (curEnv, ""))
-                             | Ex.ExpandError err =>
-                                 (eprint (Ex.formatError err ^ "\n"); loop (curEnv, ""))
-                    end
-              end
-        end
-    in
-      loop (env2, "")
-    end
 
   (* ---- Main Lisp source workflow ---- *)
 

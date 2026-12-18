@@ -218,6 +218,8 @@ tests/benchmarks/qsort-oracle.py	python	Retain: independent oracles/peers	retain
 tests/benchmarks/smith-oracle.py	python	Retain: independent oracles/peers	retained	87bed100c7a9f4adbaf18a67ed175b022879a290	-	independent oracles/peers
 tests/benchmarks/test-inventory.py	python	P2.3	retired	0f3ee253c43db26b09b67b727d3076cd9b8781ab	tests/runner/inventorytests.sml	p2.3/semantic-shadow.json+inventory-runner.log+smoke-new.log+extras-runner.log
 tests/buildfile/run.sh	shell	P2.8	retired	35fbdd7bc5e34af2f053cc4c76de44860915974e	tests/runner/scenariojobs.sml	p2.8/acceptance/checks.json+events.jsonl+install.old.log+dist.old.log
+tests/cl/experiments/run_e1_e4.sh	shell	Retain: independent oracles/peers	retained	252fa5583faf883fb910c2695f8230a2e2c47e0e	-	independent sbcl and clisp benchmark oracle runner; E1-E4
+tests/cl/experiments/run_e5_e7.sh	shell	Retain: independent oracles/peers	retained	f36952357cb264c268f25e212eb102a6804dbd56	-	independent sbcl, clisp and ecl benchmark oracle runner; E5-E7
 tests/dap/run.py	python	P2.12	retired	faea0dacabe20c1dbc9dda3abcff4e5f6a3c0711	tests/runner/dapchecks.sml	p2.12/root-final.log+kernel-windows-new.log+dap-windows-new.log+faults.log
 tests/deps/run.sh	shell	P2.8	retired	bab704b294fe50b192be9eb1e03abbcbc6d8173d	tests/runner/scenariojobs.sml	p2.8/acceptance/checks.json+events.jsonl+install.old.log+dist.old.log
 tests/dist/run.sh	shell	P2.8	retired	4318b951160e52bab975ba7bf0062c7b85b3f763	tests/runner/scenariojobs.sml	p2.8/acceptance/checks.json+events.jsonl+install.old.log+dist.old.log

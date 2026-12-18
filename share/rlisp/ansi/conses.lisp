@@ -31,7 +31,7 @@
 
 (defun make-list (size &key initial-element)
   (unless (and (integerp size) (>= size 0))
-    (error "make-list: size must be a non-negative integer"))
+    (error 'type-error :datum size :expected-type '(integer 0 *)))
   (let ((acc nil)
         (i 0))
     (tagbody
@@ -50,9 +50,9 @@
      lp
        (cond
          ((null fast) (return-from list-length len))
-         ((not (consp fast)) (error "list-length: improper list"))
+         ((not (consp fast)) (error 'type-error :datum fast :expected-type 'list))
          ((null (cdr fast)) (return-from list-length (1+ len)))
-         ((not (consp (cdr fast))) (error "list-length: improper list"))
+         ((not (consp (cdr fast))) (error 'type-error :datum (cdr fast) :expected-type 'list))
          ((and (> len 0) (eq slow fast)) (return-from list-length nil))
          (t
           (setq slow (cdr slow))
@@ -70,7 +70,7 @@
          (setq cur (cdr cur))
          (go lp)))
     (when cur
-      (error "revappend: expected proper list"))
+      (error 'type-error :datum cur :expected-type 'list))
     acc))
 
 (defun nreconc (list tail)
@@ -85,7 +85,7 @@
            (setq cur nxt)
            (go lp))))
     (when cur
-      (error "nreconc: expected proper list"))
+      (error 'type-error :datum cur :expected-type 'list))
     acc))
 
 (defun nconc (&rest lists)
@@ -119,8 +119,10 @@
         head)))
 
 (defun butlast (list &optional (n 1))
+  (unless (listp list)
+    (error 'type-error :datum list :expected-type 'list))
   (unless (and (integerp n) (>= n 0))
-    (error "butlast: n must be a non-negative integer"))
+    (error 'type-error :datum n :expected-type '(integer 0 *)))
   (let ((len 0)
         (cur list))
     (tagbody
@@ -146,8 +148,10 @@
             (nreverse acc))))))
 
 (defun nbutlast (list &optional (n 1))
+  (unless (listp list)
+    (error 'type-error :datum list :expected-type 'list))
   (unless (and (integerp n) (>= n 0))
-    (error "nbutlast: n must be a non-negative integer"))
+    (error 'type-error :datum n :expected-type '(integer 0 *)))
   (let ((len 0)
         (cur list))
     (tagbody
@@ -172,7 +176,20 @@
            (rplacd p nil)
            list))))))
 
+(defun %check-proper-list (lst)
+  (let ((cur lst))
+    (tagbody
+     lp
+       (when (consp cur)
+         (setq cur (cdr cur))
+         (go lp)))
+    (when cur
+      (error 'type-error :datum cur :expected-type 'list))
+    lst))
+
 (defun ldiff (list object)
+  (unless (listp list)
+    (error 'type-error :datum list :expected-type 'list))
   (let ((cur list)
         (acc nil))
     (tagbody
@@ -222,7 +239,7 @@
                   (not (funcall tnf a b)))
                  (t
                   (funcall tf a b)))))
-      (eq-trees tree-1 tree-2))))
+      (if (eq-trees tree-1 tree-2) t nil))))
 
 (defun subst (new old tree &key key (test #'eql test-p) (test-not nil test-not-p))
   (multiple-value-bind (kf tf tnf)
@@ -335,6 +352,7 @@
     hit))
 
 (defun sublis (alist tree &key key (test #'eql test-p) (test-not nil test-not-p))
+  (%check-proper-list alist)
   (multiple-value-bind (kf tf tnf)
       (%resolve-test-args "sublis" test test-p test-not test-not-p key)
     (labels ((walk (node)
@@ -352,6 +370,7 @@
       (walk tree))))
 
 (defun nsublis (alist tree &key key (test #'eql test-p) (test-not nil test-not-p))
+  (%check-proper-list alist)
   (multiple-value-bind (kf tf tnf)
       (%resolve-test-args "nsublis" test test-p test-not test-not-p key)
     (labels ((walk (node)
@@ -381,6 +400,7 @@
     (lp keys data)))
 
 (defun copy-alist (alist)
+  (%check-proper-list alist)
   (let ((cur alist)
         (acc nil))
     (tagbody
@@ -395,6 +415,8 @@
 (defun assoc (item alist &key key (test #'eql test-p) (test-not nil test-not-p))
   (multiple-value-bind (kf tf tnf)
       (%resolve-test-args "assoc" test test-p test-not test-not-p key)
+    (unless (listp alist)
+      (error 'type-error :datum alist :expected-type 'list))
     (let ((cur alist)
           (found nil))
       (tagbody
@@ -403,12 +425,14 @@
            (let ((entry (car cur)))
              (when entry
                (unless (consp entry)
-                 (error "assoc: non-nil atom in alist"))
+                 (error 'type-error :datum entry :expected-type 'list))
                (when (%satisfies-test item (car entry) kf tf tnf)
                  (setq found entry)
                  (go done))))
            (setq cur (cdr cur))
            (go lp))
+         (when cur
+           (error 'type-error :datum cur :expected-type 'list))
        done)
       found)))
 
@@ -417,18 +441,22 @@
         (kf (when key (%coerce-cl-fn key)))
         (cur alist)
         (found nil))
+    (unless (listp alist)
+      (error 'type-error :datum alist :expected-type 'list))
     (tagbody
      lp
        (when (consp cur)
          (let ((entry (car cur)))
            (when entry
              (unless (consp entry)
-               (error "assoc-if: non-nil atom in alist"))
+               (error 'type-error :datum entry :expected-type 'list))
              (when (funcall pf (if kf (funcall kf (car entry)) (car entry)))
                (setq found entry)
                (go done))))
          (setq cur (cdr cur))
          (go lp))
+       (when cur
+         (error 'type-error :datum cur :expected-type 'list))
      done)
     found))
 
@@ -437,24 +465,30 @@
         (kf (when key (%coerce-cl-fn key)))
         (cur alist)
         (found nil))
+    (unless (listp alist)
+      (error 'type-error :datum alist :expected-type 'list))
     (tagbody
      lp
        (when (consp cur)
          (let ((entry (car cur)))
            (when entry
              (unless (consp entry)
-               (error "assoc-if-not: non-nil atom in alist"))
+               (error 'type-error :datum entry :expected-type 'list))
              (unless (funcall pf (if kf (funcall kf (car entry)) (car entry)))
                (setq found entry)
                (go done))))
          (setq cur (cdr cur))
          (go lp))
+       (when cur
+         (error 'type-error :datum cur :expected-type 'list))
      done)
     found))
 
 (defun rassoc (item alist &key key (test #'eql test-p) (test-not nil test-not-p))
   (multiple-value-bind (kf tf tnf)
       (%resolve-test-args "rassoc" test test-p test-not test-not-p key)
+    (unless (listp alist)
+      (error 'type-error :datum alist :expected-type 'list))
     (let ((cur alist)
           (found nil))
       (tagbody
@@ -463,12 +497,14 @@
            (let ((entry (car cur)))
              (when entry
                (unless (consp entry)
-                 (error "rassoc: non-nil atom in alist"))
+                 (error 'type-error :datum entry :expected-type 'list))
                (when (%satisfies-test item (cdr entry) kf tf tnf)
                  (setq found entry)
                  (go done))))
            (setq cur (cdr cur))
            (go lp))
+         (when cur
+           (error 'type-error :datum cur :expected-type 'list))
        done)
       found)))
 
@@ -477,18 +513,22 @@
         (kf (when key (%coerce-cl-fn key)))
         (cur alist)
         (found nil))
+    (unless (listp alist)
+      (error 'type-error :datum alist :expected-type 'list))
     (tagbody
      lp
        (when (consp cur)
          (let ((entry (car cur)))
            (when entry
              (unless (consp entry)
-               (error "rassoc-if: non-nil atom in alist"))
+               (error 'type-error :datum entry :expected-type 'list))
              (when (funcall pf (if kf (funcall kf (cdr entry)) (cdr entry)))
                (setq found entry)
                (go done))))
          (setq cur (cdr cur))
          (go lp))
+       (when cur
+         (error 'type-error :datum cur :expected-type 'list))
      done)
     found))
 
@@ -497,18 +537,22 @@
         (kf (when key (%coerce-cl-fn key)))
         (cur alist)
         (found nil))
+    (unless (listp alist)
+      (error 'type-error :datum alist :expected-type 'list))
     (tagbody
      lp
        (when (consp cur)
          (let ((entry (car cur)))
            (when entry
              (unless (consp entry)
-               (error "rassoc-if-not: non-nil atom in alist"))
+               (error 'type-error :datum entry :expected-type 'list))
              (unless (funcall pf (if kf (funcall kf (cdr entry)) (cdr entry)))
                (setq found entry)
                (go done))))
          (setq cur (cdr cur))
          (go lp))
+       (when cur
+         (error 'type-error :datum cur :expected-type 'list))
      done)
     found))
 
@@ -517,6 +561,7 @@
 (defun member (item list &key key (test #'eql test-p) (test-not nil test-not-p))
   (multiple-value-bind (kf tf tnf)
       (%resolve-test-args "member" test test-p test-not test-not-p key)
+    (%check-proper-list list)
     (let ((cur list)
           (found nil))
       (tagbody
@@ -528,6 +573,7 @@
       found)))
 
 (defun member-if (predicate list &key key)
+  (%check-proper-list list)
   (let ((pf (%coerce-cl-fn predicate))
         (kf (when key (%coerce-cl-fn key)))
         (cur list)
@@ -541,6 +587,7 @@
     found))
 
 (defun member-if-not (predicate list &key key)
+  (%check-proper-list list)
   (let ((pf (%coerce-cl-fn predicate))
         (kf (when key (%coerce-cl-fn key)))
         (cur list)
@@ -554,6 +601,7 @@
     found))
 
 (defun adjoin (item list &key key (test #'eql test-p) (test-not nil test-not-p))
+  (%check-proper-list list)
   (multiple-value-bind (kf tf tnf)
       (%resolve-test-args "adjoin" test test-p test-not test-not-p key)
     (let ((item-k (if kf (funcall kf item) item))
@@ -592,6 +640,8 @@
     found))
 
 (defun union (list-1 list-2 &key key (test #'eql test-p) (test-not nil test-not-p))
+  (%check-proper-list list-1)
+  (%check-proper-list list-2)
   (multiple-value-bind (kf tf tnf)
       (%resolve-test-args "union" test test-p test-not test-not-p key)
     (let ((res list-2)
@@ -608,6 +658,8 @@
       res)))
 
 (defun nunion (list-1 list-2 &key key (test #'eql test-p) (test-not nil test-not-p))
+  (%check-proper-list list-1)
+  (%check-proper-list list-2)
   (multiple-value-bind (kf tf tnf)
       (%resolve-test-args "nunion" test test-p test-not test-not-p key)
     (let ((res list-2)
@@ -626,6 +678,8 @@
       res)))
 
 (defun intersection (list-1 list-2 &key key (test #'eql test-p) (test-not nil test-not-p))
+  (%check-proper-list list-1)
+  (%check-proper-list list-2)
   (multiple-value-bind (kf tf tnf)
       (%resolve-test-args "intersection" test test-p test-not test-not-p key)
     (let ((acc nil)
@@ -642,6 +696,8 @@
       (nreverse acc))))
 
 (defun nintersection (list-1 list-2 &key key (test #'eql test-p) (test-not nil test-not-p))
+  (%check-proper-list list-1)
+  (%check-proper-list list-2)
   (multiple-value-bind (kf tf tnf)
       (%resolve-test-args "nintersection" test test-p test-not test-not-p key)
     (let ((head nil)
@@ -663,6 +719,8 @@
       head)))
 
 (defun set-difference (list-1 list-2 &key key (test #'eql test-p) (test-not nil test-not-p))
+  (%check-proper-list list-1)
+  (%check-proper-list list-2)
   (multiple-value-bind (kf tf tnf)
       (%resolve-test-args "set-difference" test test-p test-not test-not-p key)
     (let ((acc nil)
@@ -679,6 +737,8 @@
       (nreverse acc))))
 
 (defun nset-difference (list-1 list-2 &key key (test #'eql test-p) (test-not nil test-not-p))
+  (%check-proper-list list-1)
+  (%check-proper-list list-2)
   (multiple-value-bind (kf tf tnf)
       (%resolve-test-args "nset-difference" test test-p test-not test-not-p key)
     (let ((head nil)
@@ -700,6 +760,8 @@
       head)))
 
 (defun set-exclusive-or (list-1 list-2 &key key (test #'eql test-p) (test-not nil test-not-p))
+  (%check-proper-list list-1)
+  (%check-proper-list list-2)
   (multiple-value-bind (kf tf tnf)
       (%resolve-test-args "set-exclusive-or" test test-p test-not test-not-p key)
     (let ((acc nil))
@@ -714,6 +776,8 @@
       (nreverse acc))))
 
 (defun nset-exclusive-or (list-1 list-2 &key key (test #'eql test-p) (test-not nil test-not-p))
+  (%check-proper-list list-1)
+  (%check-proper-list list-2)
   (multiple-value-bind (kf tf tnf)
       (%resolve-test-args "nset-exclusive-or" test test-p test-not test-not-p key)
     (let ((acc1 nil)
@@ -740,6 +804,8 @@
       (nreconc acc1 head2))))
 
 (defun subsetp (list-1 list-2 &key key (test #'eql test-p) (test-not nil test-not-p))
+  (%check-proper-list list-1)
+  (%check-proper-list list-2)
   (multiple-value-bind (kf tf tnf)
       (%resolve-test-args "subsetp" test test-p test-not test-not-p key)
     (let ((cur list-1)
@@ -758,18 +824,30 @@
 ;;; ---- Property Lists (GET-PROPERTIES) ----
 
 (defun get-properties (plist indicator-list)
+  (unless (listp plist)
+    (error 'type-error :datum plist :expected-type 'list))
+  (let ((ic indicator-list))
+    (tagbody
+     ilp
+       (when (consp ic)
+         (setq ic (cdr ic))
+         (go ilp)))
+    (when ic
+      (error 'type-error :datum ic :expected-type 'list)))
   (let ((cur plist))
     (tagbody
      lp
        (when (consp cur)
          (unless (consp (cdr cur))
-           (error "get-properties: malformed property list"))
+           (error 'type-error :datum (cdr cur) :expected-type 'cons))
          (let ((ind (car cur))
                (val (cadr cur)))
            (when (member ind indicator-list :test #'eq)
              (return-from get-properties (values ind val cur))))
          (setq cur (cddr cur))
          (go lp)))
+    (when cur
+      (error 'type-error :datum cur :expected-type 'list))
     (values nil nil nil)))
 
 ;;; ---- Mapping Functions (MAPCAR, MAPLIST, MAPC, MAPL, MAPCAN, MAPCON) ----
@@ -796,6 +874,8 @@
     (nreverse acc)))
 
 (defun mapcar (function list &rest more-lists)
+  (%check-proper-list list)
+  (dolist (ml more-lists) (%check-proper-list ml))
   (let ((f (%coerce-cl-fn function)))
     (if (null more-lists)
         (let ((acc nil) (cur list))
@@ -817,6 +897,8 @@
           (nreverse acc)))))
 
 (defun maplist (function list &rest more-lists)
+  (%check-proper-list list)
+  (dolist (ml more-lists) (%check-proper-list ml))
   (let ((f (%coerce-cl-fn function)))
     (if (null more-lists)
         (let ((acc nil) (cur list))
@@ -838,6 +920,8 @@
           (nreverse acc)))))
 
 (defun mapc (function list &rest more-lists)
+  (%check-proper-list list)
+  (dolist (ml more-lists) (%check-proper-list ml))
   (let ((f (%coerce-cl-fn function)))
     (if (null more-lists)
         (let ((cur list))
@@ -857,6 +941,8 @@
     list))
 
 (defun mapl (function list &rest more-lists)
+  (%check-proper-list list)
+  (dolist (ml more-lists) (%check-proper-list ml))
   (let ((f (%coerce-cl-fn function)))
     (if (null more-lists)
         (let ((cur list))

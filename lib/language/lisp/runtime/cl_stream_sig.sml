@@ -207,4 +207,23 @@ sig
 
   (* `formatSimple v` formats `v` safely (cycle-aware) for diagnostics and base printing. *)
   val formatSimple : ClVal.cl_val -> string
+
+  (* Character input operations record supplied for a `StreamGray` carrier. *)
+  type gray_read_ops = {
+    readChar : unit -> int option,
+    unreadChar : int -> unit,
+    peekChar : unit -> int option
+  }
+
+  (* Callback type supplying character input ops for `StreamGray` carriers. *)
+  type gray_read_ops_hook = exn -> gray_read_ops option
+
+  (* Hook allowing `ClEvalBridge` to supply character input ops for `StreamGray` carriers. *)
+  val grayReadOpsHook : gray_read_ops_hook ref
+
+  (* Callback type testing whether a codepoint has whitespace syntax in `*READTABLE*`. *)
+  type readtable_whitespace_hook = int -> bool
+
+  (* Hook allowing `ClEvalBridge` to query whitespace syntax in `*READTABLE*` for `PEEK-CHAR`. *)
+  val readtableWhitespaceHook : readtable_whitespace_hook ref
 end

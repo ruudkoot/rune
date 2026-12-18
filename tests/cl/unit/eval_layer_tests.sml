@@ -124,21 +124,27 @@ struct
         else OS.Path.concat (dir, OS.Path.file entry)
       end
 
-  (* ---- 1. Emit & verify bin/rlisp.eval.layer ---- *)
+  (* ---- 1. Emit & verify eval.layer delta in isolated tmpRoot (read-only on bin/) ---- *)
 
   fun testEmitAndVerifyEvalLayer (tmpRoot : string) : unit =
     let
       val stgDir = OS.Path.concat (tmpRoot, "eval_stage")
       val stgReg = OS.Path.concat (stgDir, "registers")
       val stgStk = OS.Path.concat (stgDir, "stack")
-      val outReg = "bin/rlisp.eval.layer/registers"
-      val outStk = "bin/rlisp.eval.layer/stack"
+      val outEvalDir = OS.Path.concat (tmpRoot, "eval.layer")
+      val outReg = OS.Path.concat (outEvalDir, "registers")
+      val outStk = OS.Path.concat (outEvalDir, "stack")
       val _ = assert ("support.layer/registers/units exists",
         OS.FileSys.access ("bin/rlisp.support.layer/registers/units", []))
       val _ = assert ("support.layer/stack/units exists",
         OS.FileSys.access ("bin/rlisp.support.layer/stack/units", []))
-      val _ = (rmRf "bin/rlisp.eval.layer"; ensureDir stgDir; ensureDir stgReg; ensureDir stgStk;
-               ensureDir "bin/rlisp.eval.layer"; ensureDir outReg; ensureDir outStk)
+      val _ = assert ("eval.layer/registers/units exists",
+        OS.FileSys.access ("bin/rlisp.eval.layer/registers/units", []))
+      val _ = assert ("eval.layer/stack/units exists",
+        OS.FileSys.access ("bin/rlisp.eval.layer/stack/units", []))
+      val _ = (rmRf stgDir; rmRf outEvalDir;
+               ensureDir stgDir; ensureDir stgReg; ensureDir stgStk;
+               ensureDir outEvalDir; ensureDir outReg; ensureDir outStk)
       val (okReg, out1) = runCmdCapture (
         "bin/rune --units --cache-dir lib/cache --emit-units " ^ shellQuote stgReg
         ^ " --build lib/language/lisp/runtime/eval_runtime.build -o "
@@ -154,7 +160,7 @@ struct
         let
           val supDir = "bin/rlisp.support.layer/" ^ tgt
           val stgT = OS.Path.concat (stgDir, tgt)
-          val outT = "bin/rlisp.eval.layer/" ^ tgt
+          val outT = OS.Path.concat (outEvalDir, tgt)
           val py =
             "python3 -c 'import os, shutil, struct, sys; "
             ^ "sup_dir, stg_dir, out_dir = sys.argv[1:4]; "
@@ -190,7 +196,8 @@ struct
     in
       filterTarget "registers";
       filterTarget "stack";
-      rmRf stgDir
+      rmRf stgDir;
+      rmRf outEvalDir
     end
 
   (* ---- 2. Compiler + multi-VM runner helpers ---- *)
@@ -298,10 +305,10 @@ struct
     if tgtStr = "registers" then
       let
         val vmCmds = [
-          ("tier0", "bin/runevm --jit=off " ^ shellQuote rbcPath),
-          ("tier1", "bin/runevm --jit=baseline --jit-calls=1 " ^ shellQuote rbcPath),
-          ("tier2", "bin/runevm --jit=all --jit-tier=2 " ^ shellQuote rbcPath),
-          ("default", "bin/runevm " ^ shellQuote rbcPath)
+          ("tier0", "bin/runevm --heap-limit 536870912 --jit=off " ^ shellQuote rbcPath),
+          ("tier1", "bin/runevm --heap-limit 536870912 --jit=baseline --jit-calls=1 " ^ shellQuote rbcPath),
+          ("tier2", "bin/runevm --heap-limit 536870912 --jit=all --jit-tier=2 " ^ shellQuote rbcPath),
+          ("default", "bin/runevm --heap-limit 536870912 " ^ shellQuote rbcPath)
         ]
       in
         app (fn (mode, cmd) =>
@@ -312,7 +319,7 @@ struct
       end
     else
       let
-        val (ok, out) = runCmdCapture ("bin/runevm-stack " ^ shellQuote rbcPath)
+        val (ok, out) = runCmdCapture ("bin/runevm-stack --heap-limit 536870912 " ^ shellQuote rbcPath)
         val _ = assert (name ^ " [runevm-stack] exit 0: " ^ out, ok)
         val _ = assertEq (name ^ " [runevm-stack] output", trim out, trim expectedOut)
         val exePath = OS.Path.concat (workDir, "native_" ^ OS.Path.file (OS.Path.dir rbcPath))
@@ -358,11 +365,33 @@ struct
       val (okProbeComp, outProbeComp) = runCmdCapture (
         "bin/rune --library language/lisp --cache-dir lib/cache " ^ shellQuote probeSml ^ " -o " ^ shellQuote probeRbc)
       val _ = assert ("stub_probe compile: " ^ outProbeComp, okProbeComp)
-      val (okProbeRun, outProbeRun) = runCmdCapture ("bin/runevm " ^ shellQuote probeRbc)
+      val (okProbeRun, outProbeRun) = runCmdCapture ("bin/runevm --heap-limit 536870912 " ^ shellQuote probeRbc)
       val _ = assert ("stub_probe run: " ^ outProbeRun, okProbeRun)
       val _ = app (fn nm =>
         assertContains ("stub_probe " ^ nm, outProbeRun, nm ^ ":"))
         ["eval", "load", "compile", "compile-file", "macroexpand", "read-eval"]
+
+      (* Regression: non-eval CLI compilation succeeds without eval.layer (stdlib and --no-stdlib) *)
+      val noEvalSrc = OS.Path.concat (tmpRoot, "noeval_cli.lisp")
+      val noEvalStdRbc = OS.Path.concat (tmpRoot, "noeval_std.rbc")
+      val noEvalNoStdRbc = OS.Path.concat (tmpRoot, "noeval_nostd.rbc")
+      val missingEvalDir = OS.Path.concat (tmpRoot, "nonexistent_eval_layer")
+      val _ = writeText (noEvalSrc, "(defun main () (write-line \"NOEVAL\"))\n(main)\n")
+      val (okNoEvalStd, outNoEvalStd) = runCmdCapture (
+        "env -u GC_STRESS -u RLISP_STORE bin/rlisp --no-store --eval-support "
+        ^ shellQuote missingEvalDir ^ " -o " ^ shellQuote noEvalStdRbc ^ " " ^ shellQuote noEvalSrc)
+      val _ = assert ("non-eval CLI stdlib with missing --eval-support: " ^ outNoEvalStd, okNoEvalStd)
+      val (okRunStd, outRunStd) = runCmdCapture ("bin/runevm --heap-limit 536870912 " ^ shellQuote noEvalStdRbc)
+      val _ = assert ("non-eval CLI stdlib run: " ^ outRunStd, okRunStd)
+      val _ = assertEq ("non-eval CLI stdlib output", trim outRunStd, "NOEVAL")
+
+      val (okNoEvalNoStd, outNoEvalNoStd) = runCmdCapture (
+        "env -u GC_STRESS -u RLISP_STORE bin/rlisp --no-stdlib --no-snapshot --no-store --eval-support "
+        ^ shellQuote missingEvalDir ^ " -o " ^ shellQuote noEvalNoStdRbc ^ " " ^ shellQuote noEvalSrc)
+      val _ = assert ("non-eval CLI --no-stdlib with missing --eval-support: " ^ outNoEvalNoStd, okNoEvalNoStd)
+      val (okRunNoStd, outRunNoStd) = runCmdCapture ("bin/runevm --heap-limit 536870912 " ^ shellQuote noEvalNoStdRbc)
+      val _ = assert ("non-eval CLI --no-stdlib run: " ^ outRunNoStd, okRunNoStd)
+      val _ = assertEq ("non-eval CLI --no-stdlib output", trim outRunNoStd, "NOEVAL")
     in
       ()
     end
@@ -460,6 +489,38 @@ struct
       val _ = testEvalCase (tmpRoot, "eval_dyn_block",
         "(defun compiled-apply-it (fn) (funcall fn))\n(eval '(block b1 (compiled-apply-it (lambda () (return-from b1 42))) 0))",
         "42", allTargets, allOpts)
+
+      (* 4b. Symbol function designators across compiled <-> eval + Brent deep cycle *)
+      val srcSymAndCycle =
+        "(defun c1-comp-fn (x) (+ x 35))\n"
+        ^ "(let* (\n"
+        ^ "  (a (funcall '+ 1 2))\n"
+        ^ "  (b (apply '+ '(3 4)))\n"
+        ^ "  (c (eval '(funcall 'c1-comp-fn 7)))\n"
+        ^ "  (d (progn (eval '(defun c1-eval-fn (x) (+ x 10))) (funcall 'c1-eval-fn 32)))\n"
+        ^ "  (c3 (cons 3 nil))\n"
+        ^ "  (cyc (cons 1 (cons 2 c3)))\n"
+        ^ "  (_ (rplacd c3 cyc))\n"
+        ^ "  (chain cyc)\n"
+        ^ "  (_2 (labels ((prepend (n acc) (if (<= n 0) acc (prepend (- n 1) (cons n acc))))) (setq chain (prepend 70 chain))))\n"
+        ^ "  (len (eval (list 'labels\n"
+        ^ "                   (list (list 'acyclic '(slow fast)\n"
+        ^ "                               '(if (not (consp fast)) t\n"
+        ^ "                                    (if (not (consp (cdr fast))) t\n"
+        ^ "                                        (if (eq slow fast) nil\n"
+        ^ "                                            (acyclic (cdr slow) (cdr (cdr fast))))))))\n"
+        ^ "                   (list 'if (list 'consp (list 'quote chain))\n"
+        ^ "                         (list 'acyclic (list 'quote chain) (list 'cdr (list 'quote chain)))\n"
+        ^ "                         t))))\n"
+        ^ "  (deep75 (let ((c3b (cons 'c nil)) (tail nil))\n"
+        ^ "            (setq tail (cons 'a (cons 'b c3b)))\n"
+        ^ "            (rplacd c3b tail)\n"
+        ^ "            (labels ((prep (n acc) (if (<= n 0) acc (prep (- n 1) (cons n acc))))) (prep 75 tail))))\n"
+        ^ "  (v2i-fn (eval '(lambda (x) (list (eq (nthcdr 75 x) (nthcdr 78 x)) (car (nthcdr 75 x)) (car (nthcdr 78 x))))))\n"
+        ^ "  (v2i-ok (funcall v2i-fn deep75))\n"
+        ^ ")\n"
+        ^ "  (list a b c d len v2i-ok))\n"
+      val _ = testEvalCase (tmpRoot, "eval_sym_and_cycle", srcSymAndCycle, "(3 7 42 42 NIL (T A A))", allTargets, allOpts)
 
       (* 5. Cross-boundary handler-bind + restart-bind/invoke-restart via ClCore *)
       val _ =

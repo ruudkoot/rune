@@ -151,6 +151,15 @@
            (let ((bits (max 2 (1+ (max (integer-length (1- (- lo)))
                                        (integer-length (max 0 hi)))))))
              (values (* 8 (ceiling bits 8)) t nil)))))
+    ((subtypep et 'character) (values 0 nil t))
+    ((subtypep et '(unsigned-byte 8)) (values 8 nil nil))
+    ((subtypep et '(unsigned-byte 16)) (values 16 nil nil))
+    ((subtypep et '(unsigned-byte 32)) (values 32 nil nil))
+    ((subtypep et '(unsigned-byte 64)) (values 64 nil nil))
+    ((subtypep et '(signed-byte 8)) (values 8 t nil))
+    ((subtypep et '(signed-byte 16)) (values 16 t nil))
+    ((subtypep et '(signed-byte 32)) (values 32 t nil))
+    ((subtypep et '(signed-byte 64)) (values 64 t nil))
     (t (error 'type-error :datum et :expected-type 'type-specifier))))
 
 (defun %check-open-keyword (val valid)
@@ -176,7 +185,8 @@
       (error 'file-error :pathname phys))
     (multiple-value-bind (bits signed-p char-p) (%parse-open-element-type element-type)
       (let ((eff-fmt (if (eq external-format :default) :utf-8 external-format)))
-        ($stream-open (namestring phys) direction bits signed-p char-p
+        ($stream-open (if (typep merged 'logical-pathname) merged (namestring phys))
+                      direction bits signed-p char-p
                       if-exists if-does-not-exist eff-fmt)))))
 
 (defun close (stream &key abort)
@@ -407,6 +417,10 @@
             res))))
 
 (defun write-sequence (sequence stream &key (start 0) end)
+  (unless (and (integerp start) (>= start 0))
+    (error 'type-error :datum start :expected-type '(integer 0 *)))
+  (when (and (not (null end)) (not (and (integerp end) (>= end 0))))
+    (error 'type-error :datum end :expected-type '(or null (integer 0 *))))
   (if (and (not (%strm-prim-streamp stream)) *%gray-stream-dispatch*)
       (funcall *%gray-stream-dispatch* :write-sequence stream sequence start end)
       (let ((res ($stream-write-sequence sequence stream start end)))
@@ -415,8 +429,8 @@
                    (fin (if end end len))
                    (char-p (%char-element-type-p (stream-element-type stream)))
                    (i start))
-              (unless (and (integerp start) (<= 0 start) (<= start fin) (<= fin len))
-                (error "write-sequence: invalid :start/:end bounds"))
+              (unless (and (<= start fin) (<= fin len))
+                (error 'type-error :datum (if (> fin len) fin start) :expected-type (list 'integer 0 len)))
               (tagbody
                lp
                 (when (< i fin)
@@ -490,23 +504,31 @@
 ;;; ---- Standard ANSI Stream Macros (CLHS §21.2) ----
 
 (defmacro with-open-stream ((var stream) &body body)
-  (let ((abort-var (gensym "ABORT")))
+  (let* ((split (%split-decls-and-body body))
+         (decls (car split))
+         (forms (cdr split))
+         (abort-var (gensym "ABORT")))
     `(let ((,var ,stream)
            (,abort-var t))
+       ,@decls
        (unwind-protect
             (multiple-value-prog1
-                (let () ,@body)
+                (progn ,@forms)
               (setq ,abort-var nil))
          (when ,var
            (close ,var :abort ,abort-var))))))
 
 (defmacro with-open-file ((stream filespec &rest options) &body body)
-  (let ((abort-var (gensym "ABORT")))
+  (let* ((split (%split-decls-and-body body))
+         (decls (car split))
+         (forms (cdr split))
+         (abort-var (gensym "ABORT")))
     `(let ((,stream (open ,filespec ,@options))
            (,abort-var t))
+       ,@decls
        (unwind-protect
             (multiple-value-prog1
-                (let () ,@body)
+                (progn ,@forms)
               (setq ,abort-var nil))
          (when ,stream
            (close ,stream :abort ,abort-var))))))
@@ -534,7 +556,10 @@
     (list var str idx has-idx start end)))
 
 (defmacro with-input-from-string (spec &body body)
-  (let* ((parsed (%parse-with-input-spec spec))
+  (let* ((split (%split-decls-and-body body))
+         (decls (car split))
+         (forms (cdr split))
+         (parsed (%parse-with-input-spec spec))
          (var (nth 0 parsed))
          (string (nth 1 parsed))
          (index (nth 2 parsed))
@@ -548,9 +573,10 @@
             (,st-var ,start)
             (,en-var ,end)
             (,var (make-string-input-stream ,str-var ,st-var ,en-var)))
+       ,@decls
        (unwind-protect
             (multiple-value-prog1
-                (let () ,@body)
+                (progn ,@forms)
               ,@(if (and has-index index)
                     `((setf ,index (+ ,st-var (file-position ,var))))
                     nil))
@@ -579,7 +605,10 @@
     (list var has-str str-form et)))
 
 (defmacro with-output-to-string (spec &body body)
-  (let* ((parsed (%parse-with-output-spec spec))
+  (let* ((split (%split-decls-and-body body))
+         (decls (car split))
+         (forms (cdr split))
+         (parsed (%parse-with-output-spec spec))
          (var (nth 0 parsed))
          (has-str (nth 1 parsed))
          (str-form (nth 2 parsed))
@@ -590,10 +619,11 @@
     (if has-str
         `(let ((,target-var ,str-form)
                (,var (make-string-output-stream :element-type ,et)))
+           ,@decls
            (if ,target-var
                (unwind-protect
                     (multiple-value-prog1
-                        (let () ,@body)
+                        (progn ,@forms)
                       (let ((,out-var (get-output-stream-string ,var))
                             (,idx-var 0))
                         (tagbody
@@ -605,13 +635,14 @@
                  (close ,var))
                (unwind-protect
                     (progn
-                      (let () ,@body)
+                      ,@forms
                       (get-output-stream-string ,var))
                  (close ,var))))
         `(let ((,var (make-string-output-stream :element-type ,et)))
+           ,@decls
            (unwind-protect
                 (progn
-                  (let () ,@body)
+                  ,@forms
                   (get-output-stream-string ,var))
              (close ,var))))))
 

@@ -194,7 +194,7 @@ sig
   (* `getFun (vm, fnName)` returns `SOME fn` if `fnName` is fbound, else `NONE`. *)
   val getFun : vm * ClCore.fun_name -> value option
 
-  (* `setFun (vm, fnName, fn)` binds `fnName` in `vm`'s global function namespace. *)
+  (* `setFun (vm, fnName, f)` binds `f` in `vm`'s global function namespace. *)
   val setFun : vm * ClCore.fun_name * value -> unit
 
   (* `setDebugHooks (vm, hooks)` installs or clears debugger callbacks on `vm`. *)
@@ -214,6 +214,9 @@ sig
 
   (* `setTraceOutputHook (vm, outOpt)` installs or clears the sink for `trace` output lines. *)
   val setTraceOutputHook : vm * (string -> unit) option -> unit
+
+  (* `setOpaqueEqHook predOpt` installs or clears an equality predicate for external `VOpaque` payloads under `EQ`/`EQL`. *)
+  val setOpaqueEqHook : (exn * exn -> bool) option -> unit
 
   (* `traceFun (vm, fnName)` enables indented call/return tracing for `fnName`. *)
   val traceFun : vm * ClCore.fun_name -> unit

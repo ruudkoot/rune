@@ -19,7 +19,31 @@ struct
     C.error (C.makeSimpleCondition ("TYPE-ERROR", msg,
       [("DATUM", datum), ("EXPECTED-TYPE", V.internCl expected)]))
 
+  fun typeErrSpec (msg : string, datum : V.cl_val, expectedVal : V.cl_val) : 'a =
+    C.error (C.makeSimpleCondition ("TYPE-ERROR", msg,
+      [("DATUM", datum), ("EXPECTED-TYPE", expectedVal)]))
+
+  fun inputStreamTypeSpec () : V.cl_val =
+    V.smlToList [V.internCl "AND", V.internCl "STREAM",
+      V.smlToList [V.internCl "SATISFIES", V.internCl "INPUT-STREAM-P"]]
+
+  fun outputStreamTypeSpec () : V.cl_val =
+    V.smlToList [V.internCl "AND", V.internCl "STREAM",
+      V.smlToList [V.internCl "SATISFIES", V.internCl "OUTPUT-STREAM-P"]]
+
   (* ---- Internal metadata tables keyed by stream id ---- *)
+
+  type gray_read_ops = {
+    readChar : unit -> int option,
+    unreadChar : int -> unit,
+    peekChar : unit -> int option
+  }
+  type gray_read_ops_hook = exn -> gray_read_ops option
+  type readtable_whitespace_hook = int -> bool
+
+  val grayReadOpsHook : gray_read_ops_hook ref = ref (fn _ => NONE)
+  val readtableWhitespaceHook : readtable_whitespace_hook ref =
+    ref (fn cp => cp = 32 orelse cp = 9 orelse cp = 10 orelse cp = 13 orelse cp = 12)
 
   type file_meta = {
     path : string,
@@ -127,8 +151,8 @@ struct
   fun derefSynonym (s as V.ClStream r : V.cl_stream) : V.cl_stream =
     case #backing r of
       V.StreamSynonym cell =>
-        (case !(ClSym.cellValRef cell) of
-           V.Stream inner => derefSynonym inner
+        (case ClSpecial.getSpecialVal cell of
+           SOME (V.Stream inner) => derefSynonym inner
          | _ => streamErr ("SYNONYM-STREAM symbol does not hold a stream", s))
     | _ => s
 
@@ -434,7 +458,7 @@ struct
     let
       val () = List.app (fn st =>
         if outputStreamP st then ()
-        else typeErr ("make-broadcast-stream: stream is not an output stream", V.Stream st, "STREAM")) streams
+        else typeErrSpec ("make-broadcast-stream: stream is not an output stream", V.Stream st, outputStreamTypeSpec ())) streams
     in
       makeStreamRec (V.StreamOut, V.StreamChar, V.StreamBroadcast streams)
     end
@@ -443,7 +467,7 @@ struct
     let
       val () = List.app (fn st =>
         if inputStreamP st then ()
-        else typeErr ("make-concatenated-stream: stream is not an input stream", V.Stream st, "STREAM")) streams
+        else typeErrSpec ("make-concatenated-stream: stream is not an input stream", V.Stream st, inputStreamTypeSpec ())) streams
     in
       makeStreamRec (V.StreamIn, V.StreamChar, V.StreamConcatenated (ref streams))
     end
@@ -451,9 +475,9 @@ struct
   fun makeTwoWayStream (inp : V.cl_stream, outp : V.cl_stream) : V.cl_stream =
     let
       val () = if inputStreamP inp then ()
-               else typeErr ("make-two-way-stream: first arg is not an input stream", V.Stream inp, "STREAM")
+               else typeErrSpec ("make-two-way-stream: first arg is not an input stream", V.Stream inp, inputStreamTypeSpec ())
       val () = if outputStreamP outp then ()
-               else typeErr ("make-two-way-stream: second arg is not an output stream", V.Stream outp, "STREAM")
+               else typeErrSpec ("make-two-way-stream: second arg is not an output stream", V.Stream outp, outputStreamTypeSpec ())
     in
       makeStreamRec (V.StreamInOut, V.StreamChar, V.StreamTwoWay {input = inp, output = outp})
     end
@@ -461,9 +485,9 @@ struct
   fun makeEchoStream (inp : V.cl_stream, outp : V.cl_stream) : V.cl_stream =
     let
       val () = if inputStreamP inp then ()
-               else typeErr ("make-echo-stream: first arg is not an input stream", V.Stream inp, "STREAM")
+               else typeErrSpec ("make-echo-stream: first arg is not an input stream", V.Stream inp, inputStreamTypeSpec ())
       val () = if outputStreamP outp then ()
-               else typeErr ("make-echo-stream: second arg is not an output stream", V.Stream outp, "STREAM")
+               else typeErrSpec ("make-echo-stream: second arg is not an output stream", V.Stream outp, outputStreamTypeSpec ())
     in
       makeStreamRec (V.StreamInOut, V.StreamChar, V.StreamEcho {input = inp, output = outp})
     end
@@ -957,6 +981,10 @@ struct
                               (case TextIO.input1 ins of
                                  SOME ch => SOME (Char.ord ch)
                                | NONE => NONE)
+                          | V.StreamGray ex =>
+                              (case !grayReadOpsHook ex of
+                                 SOME h => #readChar h ()
+                               | NONE => streamErr ("read-char not supported on this stream", s))
                           | _ => streamErr ("read-char not supported on this stream", s)))
     end
 
@@ -1013,6 +1041,12 @@ struct
             cursor := !cursor - 1
           else
             #unreadChars r := cp :: (!(#unreadChars r))
+      | V.StreamGray ex =>
+          (case !grayReadOpsHook ex of
+             SOME h => #unreadChar h cp
+           | NONE =>
+               if not (inputStreamP s) then streamErr ("Not an input stream", s)
+               else #unreadChars r := cp :: (!(#unreadChars r)))
       | _ =>
           if not (inputStreamP s) then streamErr ("Not an input stream", s)
           else #unreadChars r := cp :: (!(#unreadChars r))
@@ -1199,7 +1233,7 @@ struct
                  | SOME (cp, shouldEcho) => (eb := (cp, shouldEcho) :: (!eb); SOME cp))
             | V.Char target => skipWhile (fn cp => cp <> target)
             | _ =>
-                if V.isTruthy peekType then skipWhile isWhitespace
+                if V.isTruthy peekType then skipWhile (!readtableWhitespaceHook)
                 else typeErr ("peek-char: invalid peek-type", peekType, "(OR BOOLEAN CHARACTER)")
           end
       | _ =>
@@ -1226,7 +1260,7 @@ struct
                     case readChar s of
                       NONE => NONE
                     | SOME cp =>
-                        if not (isWhitespace cp) then (unreadChar (cp, s); SOME cp)
+                        if not (!readtableWhitespaceHook cp) then (unreadChar (cp, s); SOME cp)
                         else lp ()
                 in
                   lp ()
@@ -1530,12 +1564,12 @@ struct
 
   (* ---- Diagnostic formatter ---- *)
 
-  fun fmtInt (n : int) : string =
-    if n < 0 then "-" ^ Int.toString (~n) else Int.toString n
-
   fun fmtIntInf (z : IntInf.int) : string =
     if IntInf.< (z, IntInf.fromInt 0) then "-" ^ IntInf.toString (IntInf.~ z)
     else IntInf.toString z
+
+  fun fmtInt (n : int) : string =
+    fmtIntInf (IntInf.fromInt n)
 
   fun fmtClReal (r : V.cl_real) : string =
     case r of
@@ -1559,7 +1593,7 @@ struct
         | V.Complex (re, im) => "#C(" ^ fmtClReal re ^ " " ^ fmtClReal im ^ ")"
         | V.Char c =>
             if c = 10 then "#\\Newline"
-            else if c = 32 then "#\\Space"
+            else if c = 32 then "#\\ "
             else if c >= 33 andalso c <= 126 then "#\\" ^ String.str (Char.chr c)
             else "#\\U+" ^ Int.fmt StringCvt.HEX c
         | V.Sym cell =>
@@ -1576,7 +1610,7 @@ struct
             "#<PACKAGE \"" ^ (case ClPackage.packageName p of SOME nm => nm | NONE => "<deleted>") ^ "\">"
         | V.HashTab _ => "#<HASH-TABLE>"
         | V.Pathname p => "#P\"" ^ ClPathname.namestring p ^ "\""
-        | V.RandomState _ => "#<RANDOM-STATE>"
+        | V.RandomState r => "#S(COMMON-LISP:RANDOM-STATE :STATE \"" ^ Random.toString (!r) ^ "\")"
         | V.Readtable _ => "#<READTABLE>"
         | V.Restart (V.ClRestart r) => "#<RESTART " ^ ClSym.name (#name r) ^ ">"
         | V.Stream _ => "#<STREAM>"

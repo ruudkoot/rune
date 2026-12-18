@@ -107,7 +107,7 @@
                     (unless (%loop-bindable-sym-p p)
                       (error "loop: invalid variable name"))
                     (when (seen-p p)
-                      (error "loop: duplicate variable in destructuring pattern"))
+                      (error 'program-error :format-control "loop: duplicate variable in destructuring pattern"))
                     (setq seen (cons p seen))
                     (setq acc (cons (cons p ty) acc)))
                    ((consp p)
@@ -794,17 +794,13 @@
            (unless has-by
              (setq pre-binds (cons (list step-tmp 1) pre-binds)))
            (setq pre-binds (nreverse pre-binds))
-           (let ((limit-test
+           (let ((limit-op
                    (when end-kw
                      (cond
                        ((eq dir :up)
-                        (if (equal end-kw "BELOW")
-                            `(>= ,var ,limit-tmp)
-                            `(> ,var ,limit-tmp)))
+                        (if (equal end-kw "BELOW") '>= '>))
                        (t
-                        (if (equal end-kw "ABOVE")
-                            `(<= ,var ,limit-tmp)
-                            `(< ,var ,limit-tmp))))))
+                        (if (equal end-kw "ABOVE") '<= '<)))))
                  (step-rhs (if (eq dir :up)
                                `(+ ,var ,step-tmp)
                                `(- ,var ,step-tmp))))
@@ -812,7 +808,7 @@
                    (list (list var start-tmp))
                    decls
                    nil
-                   (list :arith var limit-test step-rhs)
+                   (list :arith var limit-op limit-tmp step-rhs)
                    nil))))
         (:list
          (let* ((lkind (cadr drv))
@@ -938,20 +934,24 @@
     (let ((pre-vars nil)
           (pre-checks nil)
           (temp-binds nil)
+          (mid-checks nil)
           (set-pairs nil)
           (post-checks nil))
       (dolist (info driver-infos)
         (case (car info)
           (:arith
            (let ((var (cadr info))
-                 (limit-test (caddr info))
-                 (step-rhs (cadddr info)))
-             (unless first-p
-               (let ((g (gensym "NA")))
-                 (setq temp-binds (cons (list g step-rhs) temp-binds))
-                 (setq set-pairs (cons g (cons var set-pairs)))))
-             (when limit-test
-               (setq post-checks (cons `(when ,limit-test (go ,epilogue-tag)) post-checks)))))
+                 (limit-op (caddr info))
+                 (limit-tmp (cadddr info))
+                 (step-rhs (car (cddddr info))))
+             (if first-p
+                 (when limit-op
+                   (setq post-checks (cons `(when (,limit-op ,var ,limit-tmp) (go ,epilogue-tag)) post-checks)))
+                 (let ((g (gensym "NA")))
+                   (setq temp-binds (cons (list g step-rhs) temp-binds))
+                   (when limit-op
+                     (setq mid-checks (cons `(when (,limit-op ,g ,limit-tmp) (go ,epilogue-tag)) mid-checks)))
+                   (setq set-pairs (cons g (cons var set-pairs)))))))
           ((:list :across)
            (let* ((pat (cadr info))
                   (end-test (caddr info))
@@ -1057,9 +1057,11 @@
       (let* ((rev-pvars (nreverse pre-vars))
              (rev-pre (nreverse pre-checks))
              (rev-temps (nreverse temp-binds))
+             (rev-mids (nreverse mid-checks))
              (rev-sets (nreverse set-pairs))
              (rev-posts (nreverse post-checks))
-             (body-forms (append (when rev-sets `((setq ,@rev-sets)))
+             (body-forms (append rev-mids
+                                 (when rev-sets `((setq ,@rev-sets)))
                                  rev-posts))
              (inner (if rev-temps
                         `((let* ,rev-temps ,@body-forms))
@@ -1183,36 +1185,37 @@
                                   (progn (setq c (cdr c)) (go lp)))))
                          hit)))
         (when (and anon-acc (or has-always-never has-thereis))
-          (error "loop: ALWAYS/NEVER/THEREIS cannot be combined with anonymous accumulation"))
+          (error 'program-error :format-control "loop: ALWAYS/NEVER/THEREIS cannot be combined with anonymous accumulation"))
         (when (and has-always-never has-thereis)
-          (error "loop: ALWAYS/NEVER cannot be combined with THEREIS"))
+          (error 'program-error :format-control "loop: ALWAYS/NEVER cannot be combined with THEREIS"))
 
         (let* ((body-tag (gensym "LOOP-BODY"))
                (epilogue-tag (gensym "LOOP-END"))
                (lf-fn (gensym "LOOP-FINISH-FN"))
                (first-steps nil)
                (next-steps nil)
-               (wrappers nil))
+               (wrappers nil)
+               (all-loop-vars nil))
+          (labels ((record-loop-var (s)
+                     (let ((c all-loop-vars))
+                       (tagbody
+                        chk
+                          (when (consp c)
+                            (if (eq (car c) s)
+                                (error 'program-error :format-control "loop: duplicate loop variable")
+                                (progn (setq c (cdr c)) (go chk))))))
+                     (setq all-loop-vars (cons s all-loop-vars))))
           ;; Build prologue wrappers (outermost to innermost)
           ;; Each wrapper is a function taking INNER form and wrapping it in LET/LET*/destructuring/iterator.
           ;; 1. Variable clauses (WITH, FOR, REPEAT) in source order
           (dolist (vc var-clauses)
             (case (car vc)
               (:with
-               (let ((w-bindings (cdr vc))
-                     (seen-names nil))
-                 ;; Check duplicate variable names in same WITH parallel group
+               (let ((w-bindings (cdr vc)))
+                 ;; Check duplicate variable names across all loop variables
                  (dolist (wb w-bindings)
                    (dolist (vt (cadr wb))
-                     (let ((s (car vt)))
-                       (let ((c seen-names))
-                         (tagbody
-                          chk
-                            (when (consp c)
-                              (if (eq (car c) s)
-                                  (error "loop: duplicate variable in parallel WITH")
-                                  (progn (setq c (cdr c)) (go chk))))))
-                       (setq seen-names (cons s seen-names)))))
+                     (record-loop-var (car vt))))
                  (let ((let-binds nil)
                        (decls nil)
                        (destr-sets nil))
@@ -1269,7 +1272,6 @@
                    (setq next-steps (cons step-code next-steps)))))
               (:for
                (let ((drivers (cdr vc))
-                     (seen-names nil)
                      (pre-binds nil)
                      (var-binds nil)
                      (decls nil)
@@ -1283,15 +1285,7 @@
                           (wf (cadddr setup))
                           (di (car (cddddr setup))))
                      (dolist (b vb)
-                       (let ((s (car b))
-                             (c seen-names))
-                         (tagbody
-                          chk
-                            (when (consp c)
-                              (if (eq (car c) s)
-                                  (error "loop: duplicate variable in parallel FOR")
-                                  (progn (setq c (cdr c)) (go chk)))))
-                         (setq seen-names (cons s seen-names))))
+                       (record-loop-var (car b)))
                      (setq pre-binds (append pre-binds pb))
                      (setq var-binds (append var-binds vb))
                      (setq decls (append decls dc))
@@ -1320,7 +1314,8 @@
             (let ((acc-binds nil)
                   (acc-decls nil))
               (dolist (entry accums)
-                (let* ((info (cdr entry))
+                (let* ((acc-key (car entry))
+                       (info (cdr entry))
                        (kind (car info))
                        (var (cadr info))
                        (tail-var (caddr info))
@@ -1328,9 +1323,11 @@
                        (ty (car (cddddr info)))
                        (init-val (case (%loop-accum-category kind)
                                    (:list nil)
-                                   (:arith (if ty (%loop-default-init ty) 0))
+                                   (:arith (if ty (or (%loop-default-init ty) 0) 0))
                                    (:minmax (if ty (%loop-default-init ty) nil))
                                    (otherwise nil))))
+                  (when acc-key
+                    (record-loop-var acc-key))
                   (setq acc-binds (cons (list var init-val) acc-binds))
                   (when (and ty (not (eq ty t)))
                     (setq acc-decls (cons `(declare (type ,ty ,var)) acc-decls)))
@@ -1374,7 +1371,7 @@
                  (wrapped core-tagbody))
             (dolist (wf wrappers)
               (setq wrapped (funcall wf wrapped)))
-            `(block ,block-name ,wrapped))))))
+            `(block ,block-name ,wrapped)))))))
 
 ) ; end eval-when
 

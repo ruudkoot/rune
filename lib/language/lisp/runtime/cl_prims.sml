@@ -17,6 +17,103 @@ struct
 
   val gensymState : ClSym.gensym_state = ClSym.newGensymState ()
   val osEnvOverlay : (string * string option) list ref = ref []
+  val runtimeMacroMap : V.cl_val IntMap.map ref = ref IntMap.empty
+  val runtimeInlineMap : bool StringMap.map ref = ref StringMap.empty
+  val runtimeInlineHook : (string * bool -> unit) option ref = ref NONE
+  val runtimeMacroHooks : {hasMacro : ClSym.sym -> bool, undefMacro : ClSym.sym -> unit} option ref = ref NONE
+  val streamOrigPathnameTable : V.cl_pathname IntMap.map ref = ref IntMap.empty
+
+  fun registerRuntimeMacro (sym : ClSym.sym, fnVal : V.cl_val) : unit =
+    (runtimeMacroMap := IntMap.insert (!runtimeMacroMap, ClSym.id sym, fnVal);
+     case !runtimeMacroHooks of
+       SOME {undefMacro, ...} => undefMacro sym
+     | NONE => ())
+
+  fun unregisterRuntimeMacro (sym : ClSym.sym) : unit =
+    (runtimeMacroMap := IntMap.remove (!runtimeMacroMap, ClSym.id sym);
+     case !runtimeMacroHooks of
+       SOME {undefMacro, ...} => undefMacro sym
+     | NONE => ())
+
+  fun lookupRuntimeMacro (sym : ClSym.sym) : V.cl_val option =
+    IntMap.find (!runtimeMacroMap, ClSym.id sym)
+
+  fun isSpecialOpSym (s : ClSym.sym) : bool =
+    ClSym.homePkgId s = SOME ClSym.clPkgId andalso
+    (case ClSym.name s of
+       "BLOCK" => true | "CATCH" => true | "EVAL-WHEN" => true | "FLET" => true
+     | "FUNCTION" => true | "GO" => true | "IF" => true | "LABELS" => true
+     | "LET" => true | "LET*" => true | "LOAD-TIME-VALUE" => true | "LOCALLY" => true
+     | "MACROLET" => true | "MULTIPLE-VALUE-CALL" => true | "MULTIPLE-VALUE-PROG1" => true
+     | "PROGN" => true | "PROGV" => true | "QUOTE" => true | "RETURN-FROM" => true
+     | "SETQ" => true | "SYMBOL-MACROLET" => true | "TAGBODY" => true | "THE" => true
+     | "THROW" => true | "UNWIND-PROTECT" => true
+     | _ => false)
+
+  fun isCoreBuiltinMacroSym (s : ClSym.sym) : bool =
+    ClSym.homePkgId s = SOME ClSym.clPkgId andalso
+    (case ClSym.name s of
+       "COND" => true | "AND" => true | "OR" => true | "PROG1" => true | "PROG2" => true
+     | "LAMBDA" => true | "DEFUN" => true | "DEFMACRO" => true
+     | "DEFINE-SYMBOL-MACRO" => true | "DEFINE-COMPILER-MACRO" => true
+     | "DECLAIM" => true | "DEFVAR" => true | "DEFPARAMETER" => true | "DEFCONSTANT" => true
+     | "IN-PACKAGE" => true | "DEFPACKAGE" => true | "PSETQ" => true
+     | _ => false)
+
+  fun hasAnyMacro (sym : ClSym.sym) : bool =
+    Option.isSome (IntMap.find (!runtimeMacroMap, ClSym.id sym))
+    orelse isCoreBuiltinMacroSym sym
+    orelse (case !runtimeMacroHooks of
+              SOME {hasMacro, ...} => hasMacro sym
+            | NONE => false)
+
+  fun registerRuntimeInline (fnKey : string, isInline : bool) : unit =
+    (runtimeInlineMap := StringMap.insert (!runtimeInlineMap, fnKey, isInline);
+     case !runtimeInlineHook of
+       SOME f => f (fnKey, isInline)
+     | NONE => ())
+
+  fun lookupRuntimeInline (fnKey : string) : bool option =
+    StringMap.find (!runtimeInlineMap, fnKey)
+
+  fun setRuntimeInlineHook (h : (string * bool -> unit) option) : unit =
+    runtimeInlineHook := h
+
+  fun setRuntimeMacroHooks (h : {hasMacro : ClSym.sym -> bool, undefMacro : ClSym.sym -> unit} option) : unit =
+    runtimeMacroHooks := h
+
+  fun symPkgNameForKey (s : ClSym.sym) : string option =
+    if ClSym.isNil s orelse ClSym.isT s then SOME "COMMON-LISP"
+    else
+      case ClSym.homePkgId s of
+        NONE => NONE
+      | SOME pid =>
+          if pid = ClSym.clPkgId then SOME "COMMON-LISP"
+          else if pid = ClSym.clUserPkgId then SOME "COMMON-LISP-USER"
+          else if pid = ClSym.keywordPkgId then SOME "KEYWORD"
+          else
+            case List.find (fn p => ClPackage.packageId p = pid) (ClPackage.listAllPackages V.pkgRegistry) of
+              SOME p => ClPackage.packageName p
+            | NONE => NONE
+
+  fun funNameKeyOfVal (v : V.cl_val) : string option =
+    let
+      fun keyOf (prefix : string, s : ClSym.sym) : string =
+        prefix ^ (case symPkgNameForKey s of NONE => "\001" | SOME p => p ^ "\000") ^ ClSym.name s
+    in
+      case V.resolveSym v of
+        SOME s => SOME (keyOf ("F:", s))
+      | NONE =>
+          case V.listToSml v of
+            SOME [h, t] =>
+              (case (V.resolveSym h, V.resolveSym t) of
+                 (SOME hs, SOME ts) =>
+                   if ClSym.homePkgId hs = SOME ClSym.clPkgId andalso ClSym.name hs = "SETF" then
+                     SOME (keyOf ("S:", ts))
+                   else NONE
+               | _ => NONE)
+          | _ => NONE
+    end
 
   fun osOverlayLookup (key : string) : string option option =
     case List.find (fn (k, _) => k = key) (!osEnvOverlay) of
@@ -74,8 +171,63 @@ struct
     | Posix.Process.W_SIGNALED s => 128 + SysWord.toInt (Posix.Signal.toWord s)
     | Posix.Process.W_STOPPED s => 128 + SysWord.toInt (Posix.Signal.toWord s)
 
+  fun parseTypeSpec (spec : string) : V.cl_val =
+    let
+      val n = String.size spec
+      fun isWs c = c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r"
+      fun skipWs i = if i < n andalso isWs (String.sub (spec, i)) then skipWs (i + 1) else i
+      fun atomVal tok =
+        if tok = "NIL" then V.Nil
+        else if tok = "T" then V.tVal
+        else if String.size tok > 1 andalso String.sub (tok, 0) = #":" then
+          V.internKw (String.extract (tok, 1, NONE))
+        else
+          case Int.fromString (String.map (fn #"-" => #"~" | c => c) tok) of
+            SOME k => V.Fixnum k
+          | NONE =>
+              if CharVector.exists (fn c => c = #".") tok then
+                (case Real.fromString (String.map (fn #"-" => #"~" | c => c) tok) of
+                   SOME r => V.SFloat (V.realToSingle r)
+                 | NONE => V.internCl tok)
+              else V.internCl tok
+      fun readOne i0 =
+        let val i = skipWs i0 in
+          if i >= n then (V.Nil, i)
+          else if String.sub (spec, i) = #"(" then
+            let
+              fun readList (j0, acc) =
+                let val j = skipWs j0 in
+                  if j >= n then (V.smlToList (List.rev acc), j)
+                  else if String.sub (spec, j) = #")" then (V.smlToList (List.rev acc), j + 1)
+                  else
+                    let val (el, j') = readOne j in
+                      readList (j', el :: acc)
+                    end
+                end
+            in
+              readList (i + 1, [])
+            end
+          else
+            let
+              fun scanTok j =
+                if j >= n then j
+                else
+                  let val c = String.sub (spec, j) in
+                    if isWs c orelse c = #"(" orelse c = #")" then j
+                    else scanTok (j + 1)
+                  end
+              val j = scanTok i
+            in
+              (atomVal (String.substring (spec, i, j - i)), j)
+            end
+        end
+    in
+      if n > 0 andalso String.sub (spec, 0) = #"(" then #1 (readOne 0)
+      else atomVal spec
+    end
+
   fun sigType (msg : string, datum : V.cl_val, expType : string) : 'a =
-    C.error (C.makeSimpleCondition ("TYPE-ERROR", msg, [("DATUM", datum), ("EXPECTED-TYPE", V.internCl expType)]))
+    C.error (C.makeSimpleCondition ("TYPE-ERROR", msg, [("DATUM", datum), ("EXPECTED-TYPE", parseTypeSpec expType)]))
 
   fun sigFile (msg : string, path : string) : 'a =
     C.error (C.makeSimpleCondition ("FILE-ERROR", msg, [("PATHNAME", V.makeString path)]))
@@ -96,17 +248,22 @@ struct
     C.error (C.makeSimpleCondition ("UNBOUND-VARIABLE", "Unbound variable", [("NAME", symVal)]))
 
   fun numErrToCondition (opName : string, err : N.num_err, msg : string) : 'a =
-    let
-      val condName =
-        case err of
-          N.ErrType => "TYPE-ERROR"
-        | N.ErrDivZero => "DIVISION-BY-ZERO"
-        | N.ErrDomain => "ARITHMETIC-ERROR"
-        | N.ErrOverflow => "FLOATING-POINT-OVERFLOW"
-        | N.ErrProgram => "PROGRAM-ERROR"
-    in
-      C.error (C.makeSimpleCondition (condName, msg, [("OPERATION", V.internCl opName)]))
-    end
+    case err of
+      N.ErrTypeOf (datum, expType) => sigType (msg, datum, expType)
+    | N.ErrType =>
+        C.error (C.makeSimpleCondition ("TYPE-ERROR", msg, [("DATUM", V.Nil), ("EXPECTED-TYPE", V.internCl "NUMBER")]))
+    | N.ErrProgram => sigProg msg
+    | _ =>
+        let
+          val condName =
+            case err of
+              N.ErrDivZero => "DIVISION-BY-ZERO"
+            | N.ErrDomain => "ARITHMETIC-ERROR"
+            | N.ErrOverflow => "FLOATING-POINT-OVERFLOW"
+            | _ => "ARITHMETIC-ERROR"
+        in
+          C.error (C.makeSimpleCondition (condName, msg, [("OPERATION", V.internCl opName)]))
+        end
 
   fun checkNum (opName : string, res : 'a N.num_res) : 'a =
     case res of
@@ -117,6 +274,36 @@ struct
     case V.resolveSym v of
       SOME s => ClSym.cellOf (V.symRegistry, s)
     | NONE => sigType (who ^ ": expected symbol", v, "SYMBOL")
+
+  fun isStructInstanceArr (V.ClArray r : V.cl_array) : bool =
+    #elemType r = V.ElemT andalso !(#dims r) = [3] andalso not (Option.isSome (!(#fillPtr r)))
+    andalso not (Option.isSome (!(#displacedTo r))) andalso
+    (case !(#data r) of
+       V.DataT arr =>
+         Array.length arr = 3 andalso
+         (case Array.sub (arr, 0) of
+            V.Sym c => ClSym.name (ClSym.cellSym c) = "%__RLISP-STRUCT-INSTANCE__"
+          | _ => false)
+     | _ => false)
+
+  fun needArray (who : string, v : V.cl_val) : V.cl_array =
+    case v of
+      V.Arr a =>
+        if isStructInstanceArr a then sigType (who ^ ": expected array", v, "ARRAY")
+        else a
+    | _ => sigType (who ^ ": expected array", v, "ARRAY")
+
+  fun dispatchExtSeq (opName : string, arg : V.cl_val, fallbackMsg : string) : V.cl_val =
+    let
+      val cell = ClSym.cellOf (V.symRegistry, #1 (ClPackage.intern (V.pkgRegistry, "*%SEQUENCE-DISPATCH-HOOK*", ClPackage.clPackage V.pkgRegistry)))
+    in
+      case Sp.getSpecialVal cell of
+        SOME hookVal =>
+          if V.isTruthy hookVal then
+            C.callFun2 (C.toFun hookVal, V.internCl opName, V.smlToList [arg])
+          else sigType (fallbackMsg, arg, "SEQUENCE")
+      | NONE => sigType (fallbackMsg, arg, "SEQUENCE")
+    end
 
   fun needStr (who : string, v : V.cl_val) : string =
     case v of
@@ -134,16 +321,19 @@ struct
     | V.Stream s =>
         let
           fun pathOf (V.ClStream sr) =
-            case #backing sr of
-              V.StreamTextFileIn {path, ...} => Pn.parseNamestring path
-            | V.StreamTextFileOut {path, ...} => Pn.parseNamestring path
-            | V.StreamBinFileIn {path, ...} => Pn.parseNamestring path
-            | V.StreamBinFileOut {path, ...} => Pn.parseNamestring path
-            | V.StreamSynonym cell =>
-                (case !(ClSym.cellValRef cell) of
-                   V.Stream inner => pathOf inner
-                 | _ => sigType (who ^ ": synonym stream target is not a stream", v, "(OR PATHNAME STRING FILE-STREAM)"))
-            | _ => sigType (who ^ ": stream is not associated with a pathname", v, "(OR PATHNAME STRING FILE-STREAM)")
+            case IntMap.find (!streamOrigPathnameTable, #id sr) of
+              SOME origPn => origPn
+            | NONE =>
+                (case #backing sr of
+                   V.StreamTextFileIn {path, ...} => Pn.parseNamestring path
+                 | V.StreamTextFileOut {path, ...} => Pn.parseNamestring path
+                 | V.StreamBinFileIn {path, ...} => Pn.parseNamestring path
+                 | V.StreamBinFileOut {path, ...} => Pn.parseNamestring path
+                 | V.StreamSynonym cell =>
+                     (case Sp.getSpecialVal cell of
+                        SOME (V.Stream inner) => pathOf inner
+                      | _ => sigType (who ^ ": synonym stream target is not a stream", v, "(OR PATHNAME STRING FILE-STREAM)"))
+                 | _ => sigType (who ^ ": stream is not associated with a pathname", v, "(OR PATHNAME STRING FILE-STREAM)"))
         in
           pathOf s
         end
@@ -383,12 +573,15 @@ struct
     in
       case seq of
         V.Arr a =>
-          if A.rank a <> 1 then sigType ("read-sequence: expected 1D sequence", seq, "SEQUENCE")
+          if isStructInstanceArr a orelse A.rank a <> 1 then sigType ("read-sequence: expected 1D sequence", seq, "SEQUENCE")
           else
             let
               val len = A.length a
               val en = case endVal of V.Nil => len | _ => needInt ("read-sequence", endVal)
-              val () = if st < 0 orelse en < st orelse en > len then sigProg "read-sequence: invalid :start/:end bounds" else ()
+              val () =
+                if st < 0 orelse st > len then sigType ("read-sequence: invalid :start bound", startVal, "(INTEGER 0 " ^ Int.toString len ^ ")")
+                else if en < st orelse en > len then sigType ("read-sequence: invalid :end bound", endVal, "(INTEGER " ^ Int.toString st ^ " " ^ Int.toString len ^ ")")
+                else ()
               fun loop i =
                 if i >= en then i
                 else
@@ -402,7 +595,8 @@ struct
           let
             val en = case endVal of V.Nil => 0 | _ => needInt ("read-sequence", endVal)
           in
-            if st < 0 orelse en < st orelse en > 0 then sigProg "read-sequence: invalid :start/:end bounds"
+            if st < 0 orelse st > 0 then sigType ("read-sequence: invalid :start bound", startVal, "(INTEGER 0 0)")
+            else if en < st orelse en > 0 then sigType ("read-sequence: invalid :end bound", endVal, "(INTEGER 0 0)")
             else V.Fixnum st
           end
       | V.Cons _ =>
@@ -413,13 +607,16 @@ struct
                   case cur of
                     V.Nil => List.rev acc
                   | V.Cons (ca, cd) => gather (!cd, ca :: acc)
-                  | _ => sigType ("read-sequence: improper list", seq, "LIST")
+                  | bad => sigType ("read-sequence: improper list", bad, "LIST")
               in
                 gather (seq, [])
               end
             val len = List.length cells
             val en = case endVal of V.Nil => len | _ => needInt ("read-sequence", endVal)
-            val () = if st < 0 orelse en < st orelse en > len then sigProg "read-sequence: invalid :start/:end bounds" else ()
+            val () =
+              if st < 0 orelse st > len then sigType ("read-sequence: invalid :start bound", startVal, "(INTEGER 0 " ^ Int.toString len ^ ")")
+              else if en < st orelse en > len then sigType ("read-sequence: invalid :end bound", endVal, "(INTEGER " ^ Int.toString st ^ " " ^ Int.toString len ^ ")")
+              else ()
             fun drop (0, xs) = xs
               | drop (k, _ :: xs) = drop (k - 1, xs)
               | drop (_, []) = []
@@ -453,31 +650,39 @@ struct
     in
       (case seq of
          V.Arr a =>
-           if A.rank a <> 1 then sigType ("write-sequence: expected 1D sequence", seq, "SEQUENCE")
+           if isStructInstanceArr a orelse A.rank a <> 1 then sigType ("write-sequence: expected 1D sequence", seq, "SEQUENCE")
            else if A.isString a andalso charP then
              Strm.writeString (extractSubstrBounds ("write-sequence", a, startVal, endVal), strm)
            else
              let
                val len = A.length a
                val en = case endVal of V.Nil => len | _ => needInt ("write-sequence", endVal)
-               val () = if st < 0 orelse en < st orelse en > len then sigProg "write-sequence: invalid :start/:end bounds" else ()
+               val () =
+                 if st < 0 orelse st > len then sigType ("write-sequence: invalid :start bound", startVal, "(INTEGER 0 " ^ Int.toString len ^ ")")
+                 else if en < st orelse en > len then sigType ("write-sequence: invalid :end bound", endVal, "(INTEGER " ^ Int.toString st ^ " " ^ Int.toString len ^ ")")
+                 else ()
                fun loop i = if i >= en then () else (writeElem (A.rowMajorAref (a, i)); loop (i + 1))
              in
                loop st
              end
        | V.Nil =>
            let val en = case endVal of V.Nil => 0 | _ => needInt ("write-sequence", endVal) in
-             if st < 0 orelse en < st orelse en > 0 then sigProg "write-sequence: invalid :start/:end bounds" else ()
+             if st < 0 orelse st > 0 then sigType ("write-sequence: invalid :start bound", startVal, "(INTEGER 0 0)")
+             else if en < st orelse en > 0 then sigType ("write-sequence: invalid :end bound", endVal, "(INTEGER 0 0)")
+             else ()
            end
        | V.Cons _ =>
            let
              fun gather (V.Nil, acc) = List.rev acc
                | gather (V.Cons (ca, cd), acc) = gather (!cd, !ca :: acc)
-               | gather _ = sigType ("write-sequence: improper list", seq, "LIST")
+               | gather (bad, _) = sigType ("write-sequence: improper list", bad, "LIST")
              val xs = gather (seq, [])
              val len = List.length xs
              val en = case endVal of V.Nil => len | _ => needInt ("write-sequence", endVal)
-             val () = if st < 0 orelse en < st orelse en > len then sigProg "write-sequence: invalid :start/:end bounds" else ()
+             val () =
+               if st < 0 orelse st > len then sigType ("write-sequence: invalid :start bound", startVal, "(INTEGER 0 " ^ Int.toString len ^ ")")
+               else if en < st orelse en > len then sigType ("write-sequence: invalid :end bound", endVal, "(INTEGER " ^ Int.toString st ^ " " ^ Int.toString len ^ ")")
+               else ()
              fun loop (_, []) = ()
                | loop (i, x :: rest) =
                    if i >= en then ()
@@ -489,10 +694,13 @@ struct
       seq
     end
 
+  fun improperTail (V.Cons (_, cd)) = improperTail (!cd)
+    | improperTail v = v
+
   fun needList (who : string, v : V.cl_val) : V.cl_val list =
     case V.listToSml v of
       SOME xs => xs
-    | NONE => sigType (who ^ ": expected proper list", v, "LIST")
+    | NONE => sigType (who ^ ": expected proper list", improperTail v, "LIST")
 
   fun gatherApplyArgs (who : string, args : V.cl_val list) : V.cl_val vector =
     let
@@ -555,39 +763,151 @@ struct
          | _ => sigProg "$restart-bind: invalid restart spec")
     | parseRestartSpecs (v, _) = sigType ("$restart-bind: expected restart list", v, "LIST")
 
+  fun isGraphicCharCode (c : int) : bool =
+    let val cat = CodePoint.category c in
+      c >= 32 andalso c <> 127 andalso not (c >= 128 andalso c <= 159)
+      andalso cat <> CodePoint.Control andalso cat <> CodePoint.Surrogate
+      andalso cat <> CodePoint.LineSeparator andalso cat <> CodePoint.ParagraphSeparator
+    end
+
+  fun isUpperCharCode (c : int) : bool =
+    if not (isGraphicCharCode c) orelse CodePoint.major (CodePoint.category c) <> CodePoint.Letter then false
+    else
+      let val lo = CodePoint.toLower c in
+        lo <> c andalso CodePoint.toUpper lo = c
+        andalso isGraphicCharCode lo
+        andalso CodePoint.major (CodePoint.category lo) = CodePoint.Letter
+      end
+
+  fun isLowerCharCode (c : int) : bool =
+    if not (isGraphicCharCode c) orelse CodePoint.major (CodePoint.category c) <> CodePoint.Letter then false
+    else
+      let val hi = CodePoint.toUpper c in
+        hi <> c andalso CodePoint.toLower hi = c
+        andalso isGraphicCharCode hi
+        andalso CodePoint.major (CodePoint.category hi) = CodePoint.Letter
+      end
+
+  fun clCharUpcase (c : int) : int =
+    if isLowerCharCode c then CodePoint.toUpper c else c
+
+  fun clCharDowncase (c : int) : int =
+    if isUpperCharCode c then CodePoint.toLower c else c
+
+  fun needStrDesignator (who : string, v : V.cl_val) : string =
+    case v of
+      V.Arr a =>
+        if A.isString a then A.stringToUtf8 a
+        else sigType (who ^ ": expected string designator", v, "(OR STRING SYMBOL CHARACTER)")
+    | V.Char cp => Utf8.encode cp
+    | V.Nil => "NIL"
+    | V.Sym c => ClSym.name (ClSym.cellSym c)
+    | _ => sigType (who ^ ": expected string designator", v, "(OR STRING SYMBOL CHARACTER)")
+
   fun symNameEq (v : V.cl_val, target : string) : bool =
     case V.resolveSym v of
       SOME s => ClSym.name s = target
     | NONE => false
 
+  fun parseCheckedKws (who : string, allowed : string list, kws : V.cl_val list) : (string * V.cl_val) list =
+    let
+      fun splitRaw ([], acc) = List.rev acc
+        | splitRaw ([x], _) = sigProg (who ^ ": odd keyword arguments (" ^ Strm.formatSimple x ^ ")")
+        | splitRaw (k :: v :: rest, acc) = splitRaw (rest, (k, v) :: acc)
+      val rawPairs = splitRaw (kws, [])
+      fun kwNameOf k =
+        case V.resolveSym k of
+          SOME s => if ClSym.isKeyword s then SOME (ClSym.name s) else NONE
+        | NONE => NONE
+      val allowOther =
+        case List.find (fn (k, _) => kwNameOf k = SOME "ALLOW-OTHER-KEYS") rawPairs of
+          SOME (_, v) => V.isTruthy v
+        | NONE => false
+      val pairs =
+        List.mapPartial (fn (k, v) =>
+          case kwNameOf k of
+            SOME nm =>
+              if allowOther orelse nm = "ALLOW-OTHER-KEYS" orelse List.exists (fn a => a = nm) allowed then
+                SOME (nm, v)
+              else sigProg (who ^ ": unknown keyword :" ^ nm)
+          | NONE =>
+              if allowOther then NONE
+              else sigProg (who ^ ": invalid keyword argument " ^ Strm.formatSimple k)) rawPairs
+    in
+      pairs
+    end
+
+  fun lookupFirstKw (pairs : (string * V.cl_val) list, target : string) : V.cl_val option =
+    case List.find (fn (nm, _) => nm = target) pairs of
+      SOME (_, v) => SOME v
+    | NONE => NONE
+
   fun parseStringRangeArgs (who : string, s1 : V.cl_val, s2 : V.cl_val, kws : V.cl_val list) =
     let
-      val a = needStr (who, s1)
-      val b = needStr (who, s2)
+      val a = needStrDesignator (who, s1)
+      val b = needStrDesignator (who, s2)
       val cpsA = Vector.fromList (Utf8.explode a)
       val cpsB = Vector.fromList (Utf8.explode b)
       val lenA = Vector.length cpsA
       val lenB = Vector.length cpsB
-      val start1 = ref 0
-      val end1 = ref lenA
-      val start2 = ref 0
-      val end2 = ref lenB
-      fun parseKws [] = ()
-        | parseKws [x] = sigProg (who ^ ": odd keyword arguments (" ^ Strm.formatSimple x ^ ")")
-        | parseKws (k :: v :: rest) =
-            (if symNameEq (k, "START1") then start1 := needInt (who, v)
-             else if symNameEq (k, "END1") then (case v of V.Nil => () | _ => end1 := needInt (who, v))
-             else if symNameEq (k, "START2") then start2 := needInt (who, v)
-             else if symNameEq (k, "END2") then (case v of V.Nil => () | _ => end2 := needInt (who, v))
-             else ();
-             parseKws rest)
-      val () = parseKws kws
-      val s1i = Int.max (0, Int.min (lenA, !start1))
-      val e1i = Int.max (s1i, Int.min (lenA, !end1))
-      val s2i = Int.max (0, Int.min (lenB, !start2))
-      val e2i = Int.max (s2i, Int.min (lenB, !end2))
+      val pairs = parseCheckedKws (who, ["START1", "END1", "START2", "END2"], kws)
+      val s1i = case lookupFirstKw (pairs, "START1") of NONE => 0 | SOME v => needInt (who, v)
+      val e1i = case lookupFirstKw (pairs, "END1") of NONE => lenA | SOME V.Nil => lenA | SOME v => needInt (who, v)
+      val s2i = case lookupFirstKw (pairs, "START2") of NONE => 0 | SOME v => needInt (who, v)
+      val e2i = case lookupFirstKw (pairs, "END2") of NONE => lenB | SOME V.Nil => lenB | SOME v => needInt (who, v)
+      val () =
+        if s1i < 0 orelse e1i > lenA orelse s1i > e1i orelse
+           s2i < 0 orelse e2i > lenB orelse s2i > e2i then
+          sigProg (who ^ ": invalid :start/:end bounds")
+        else ()
     in
       (cpsA, s1i, e1i, cpsB, s2i, e2i)
+    end
+
+  fun parseOneStringRange (who : string, s : V.cl_val, kws : V.cl_val list) =
+    let
+      val str = needStrDesignator (who, s)
+      val cps = Vector.fromList (Utf8.explode str)
+      val len = Vector.length cps
+      val pairs = parseCheckedKws (who, ["START", "END"], kws)
+      val si = case lookupFirstKw (pairs, "START") of NONE => 0 | SOME v => needInt (who, v)
+      val ei = case lookupFirstKw (pairs, "END") of NONE => len | SOME V.Nil => len | SOME v => needInt (who, v)
+      val () =
+        if si < 0 orelse ei > len orelse si > ei then
+          sigProg (who ^ ": invalid :start/:end bounds")
+        else ()
+    in
+      (cps, si, ei)
+    end
+
+  fun arrayElemTypeToVal (et : V.cl_array_elem_type) : V.cl_val =
+    case et of
+      V.ElemNil => V.Nil
+    | V.ElemBit => V.internCl "BIT"
+    | V.ElemU8 => V.smlToList [V.internCl "UNSIGNED-BYTE", V.Fixnum 8]
+    | V.ElemChar => V.internCl "CHARACTER"
+    | V.ElemDFloat => V.internCl "DOUBLE-FLOAT"
+    | V.ElemT => V.tVal
+
+  fun upgradedValToElemType (u : V.cl_val) : V.cl_array_elem_type =
+    case u of
+      V.Nil => V.ElemNil
+    | _ =>
+        if symNameEq (u, "BIT") then V.ElemBit
+        else if symNameEq (u, "CHARACTER") orelse symNameEq (u, "BASE-CHAR") then V.ElemChar
+        else if symNameEq (u, "DOUBLE-FLOAT") orelse symNameEq (u, "LONG-FLOAT") then V.ElemDFloat
+        else
+          case V.listToSml u of
+            SOME [hd, V.Fixnum 8] =>
+              if symNameEq (hd, "UNSIGNED-BYTE") then V.ElemU8 else V.ElemT
+          | _ => V.ElemT
+
+  fun resolveDynamicRandomState () : V.cl_val option =
+    let
+      val sym = #1 (ClPackage.intern (V.pkgRegistry, "*RANDOM-STATE*", ClPackage.clPackage V.pkgRegistry))
+      val cell = ClSym.cellOf (V.symRegistry, sym)
+    in
+      Sp.getSpecialVal cell
     end
 
   val primMapRef : (V.cl_val list -> V.cl_val) StringMap.map ref = ref StringMap.empty
@@ -612,34 +932,112 @@ struct
                      | _ => sigProg "values-list: expected 1 argument"),
     ("values", fn xs => C.setValuesList xs),
 
-    ("$defun", fn [symVal, fnVal] =>
-                 let val cell = needSymCell ("$defun", symVal) in
-                   ClSym.setSymbolFunction (V.symRegistry, ClSym.cellSym cell, fnVal);
-                   symVal
-                 end
+    ("$defun", fn [nameVal, fnVal] =>
+                 (case V.resolveSym nameVal of
+                    SOME s =>
+                      (unregisterRuntimeMacro s;
+                       ClSym.setSymbolFunction (V.symRegistry, s, fnVal);
+                       nameVal)
+                  | NONE =>
+                      (case V.listToSml nameVal of
+                         SOME [hdV, symV] =>
+                           (case (V.resolveSym hdV, V.resolveSym symV) of
+                              (SOME h, SOME s) =>
+                                if ClSym.homePkgId h = SOME ClSym.clPkgId andalso ClSym.name h = "SETF" then
+                                  (ClSym.setSymbolSetfFunction (V.symRegistry, s, fnVal);
+                                   nameVal)
+                                else
+                                  sigType ("$defun: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")
+                            | _ => sigType ("$defun: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))"))
+                       | _ => sigType ("$defun: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")))
                 | _ => sigProg "$defun: expected 2 arguments"),
-    ("$set-fdefinition", fn [symVal, fnVal] =>
-                           let val cell = needSymCell ("$set-fdefinition", symVal) in
-                             ClSym.setSymbolFunction (V.symRegistry, ClSym.cellSym cell, fnVal);
-                             fnVal
+    ("$set-fdefinition", fn [nameVal, fnVal] =>
+                           let
+                             val isFn =
+                               case fnVal of
+                                 V.Fun _ => true
+                               | V.Clos (V.ClClosInstance i) => Option.isSome (!(#funcallable i))
+                               | _ => false
+                             val () = if isFn then () else sigType ("(setf fdefinition): expected function", fnVal, "FUNCTION")
+                           in
+                             case V.resolveSym nameVal of
+                               SOME s =>
+                                 (unregisterRuntimeMacro s;
+                                  ClSym.setSymbolFunction (V.symRegistry, s, fnVal);
+                                  fnVal)
+                             | NONE =>
+                                 (case V.listToSml nameVal of
+                                    SOME [hdV, symV] =>
+                                      (case (V.resolveSym hdV, V.resolveSym symV) of
+                                         (SOME h, SOME s) =>
+                                           if ClSym.homePkgId h = SOME ClSym.clPkgId andalso ClSym.name h = "SETF" then
+                                             (ClSym.setSymbolSetfFunction (V.symRegistry, s, fnVal);
+                                              fnVal)
+                                           else
+                                             sigType ("(setf fdefinition): invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")
+                                       | _ => sigType ("(setf fdefinition): invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))"))
+                                  | _ => sigType ("(setf fdefinition): invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))"))
                            end
                           | _ => sigProg "$set-fdefinition: expected 2 arguments"),
-    ("$fdefinition", fn [symVal] =>
-                       let val cell = needSymCell ("$fdefinition", symVal) in
-                         ClSym.symbolFunction (V.symRegistry, ClSym.cellSym cell)
-                         handle ClSym.UndefinedFunction _ => sigUndefFun symVal
-                       end
+    ("$fdefinition", fn [nameVal] =>
+                       (case V.resolveSym nameVal of
+                          SOME s =>
+                            (ClSym.symbolFunction (V.symRegistry, s)
+                             handle ClSym.UndefinedFunction _ =>
+                               if isSpecialOpSym s then
+                                 V.cons (V.internKw "SPECIAL-OPERATOR", nameVal)
+                               else if hasAnyMacro s then
+                                 V.cons (V.internKw "MACRO", nameVal)
+                               else sigUndefFun nameVal)
+                        | NONE =>
+                            (case V.listToSml nameVal of
+                               SOME [hdV, symV] =>
+                                 (case (V.resolveSym hdV, V.resolveSym symV) of
+                                    (SOME h, SOME s) =>
+                                      if ClSym.homePkgId h = SOME ClSym.clPkgId andalso ClSym.name h = "SETF" then
+                                        (ClSym.symbolSetfFunction (V.symRegistry, s)
+                                         handle ClSym.UndefinedFunction _ => sigUndefFun nameVal)
+                                      else
+                                        sigType ("fdefinition: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")
+                                  | _ => sigType ("fdefinition: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))"))
+                             | _ => sigType ("fdefinition: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")))
                       | _ => sigProg "$fdefinition: expected 1 argument"),
-    ("$fboundp", fn [symVal] =>
-                   let val cell = needSymCell ("$fboundp", symVal) in
-                     V.boolVal (ClSym.fboundp (V.symRegistry, ClSym.cellSym cell))
-                   end
+    ("$fboundp", fn [nameVal] =>
+                   (case V.resolveSym nameVal of
+                      SOME s =>
+                        V.boolVal (ClSym.fboundp (V.symRegistry, s)
+                                   orelse isSpecialOpSym s
+                                   orelse hasAnyMacro s)
+                    | NONE =>
+                        (case V.listToSml nameVal of
+                           SOME [hdV, symV] =>
+                             (case (V.resolveSym hdV, V.resolveSym symV) of
+                                (SOME h, SOME s) =>
+                                  if ClSym.homePkgId h = SOME ClSym.clPkgId andalso ClSym.name h = "SETF" then
+                                    V.boolVal (ClSym.setfBoundp (V.symRegistry, s))
+                                  else
+                                    sigType ("fboundp: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")
+                              | _ => sigType ("fboundp: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))"))
+                         | _ => sigType ("fboundp: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")))
                   | _ => sigProg "$fboundp: expected 1 argument"),
-    ("$fmakunbound", fn [symVal] =>
-                       let val cell = needSymCell ("$fmakunbound", symVal) in
-                         ignore (ClSym.fmakunbound (V.symRegistry, ClSym.cellSym cell));
-                         symVal
-                       end
+    ("$fmakunbound", fn [nameVal] =>
+                       (case V.resolveSym nameVal of
+                          SOME s =>
+                            (ignore (ClSym.fmakunbound (V.symRegistry, s));
+                             unregisterRuntimeMacro s;
+                             nameVal)
+                        | NONE =>
+                            (case V.listToSml nameVal of
+                               SOME [hdV, symV] =>
+                                 (case (V.resolveSym hdV, V.resolveSym symV) of
+                                    (SOME h, SOME s) =>
+                                      if ClSym.homePkgId h = SOME ClSym.clPkgId andalso ClSym.name h = "SETF" then
+                                        (ignore (ClSym.fmakunboundSetf (V.symRegistry, s));
+                                         nameVal)
+                                      else
+                                        sigType ("fmakunbound: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")
+                                  | _ => sigType ("fmakunbound: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))"))
+                             | _ => sigType ("fmakunbound: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")))
                       | _ => sigProg "$fmakunbound: expected 1 argument"),
     ("$boundp", fn [symVal] =>
                   let val cell = needSymCell ("$boundp", symVal) in
@@ -653,6 +1051,45 @@ struct
                         symVal
                       end
                      | _ => sigProg "$makunbound: expected 1 argument"),
+    ("$register-macro", fn [symVal, fnVal] =>
+                          let
+                            val cell = needSymCell ("$register-macro", symVal)
+                            val sym = ClSym.cellSym cell
+                          in
+                            ClSym.setMacro (sym, true);
+                            registerRuntimeMacro (sym, fnVal);
+                            symVal
+                          end
+                         | _ => sigProg "$register-macro: expected 2 arguments"),
+    ("$register-compiler-macro", fn [nameVal, fnVal] =>
+                                   let
+                                     val cmfSym = #1 (ClPackage.intern (V.pkgRegistry, "COMPILER-MACRO-FUNCTION", ClPackage.clPackage V.pkgRegistry))
+                                   in
+                                     if ClSym.setfBoundp (V.symRegistry, cmfSym) then
+                                       let val setfFn = ClSym.symbolSetfFunction (V.symRegistry, cmfSym) in
+                                         ignore (C.callVal (setfFn, Vector.fromList [fnVal, nameVal]))
+                                       end
+                                     else ();
+                                     nameVal
+                                   end
+                                  | _ => sigProg "$register-compiler-macro: expected 2 arguments"),
+    ("$set-doc", fn [xVal, docTypeVal, docVal] =>
+                   let
+                     val fnSym = #1 (ClPackage.intern (V.pkgRegistry, "%ENV-SET-DOCUMENTATION-IMPL", ClPackage.clPackage V.pkgRegistry))
+                   in
+                     if ClSym.fboundp (V.symRegistry, fnSym) then
+                       let val setDocFn = ClSym.symbolFunction (V.symRegistry, fnSym) in
+                         ignore (C.callVal (setDocFn, Vector.fromList [docVal, xVal, docTypeVal]))
+                       end
+                     else ();
+                     docVal
+                   end
+                  | _ => sigProg "$set-doc: expected 3 arguments"),
+    ("%symbol-macro-p", fn [symVal] =>
+                          (case V.resolveSym symVal of
+                             SOME s => V.boolVal (hasAnyMacro s)
+                           | NONE => V.Nil)
+                         | _ => sigProg "%symbol-macro-p: expected 1 argument"),
     ("$symbol-value", fn [symVal] =>
                         let val cell = needSymCell ("$symbol-value", symVal) in
                           case Sp.getSpecialVal cell of
@@ -672,6 +1109,44 @@ struct
                               symVal
                             end
                            | _ => sigProg "$proclaim-special: expected 1 argument"),
+    ("$proclaim-inline", fn [fnVal] =>
+                           (case funNameKeyOfVal fnVal of
+                              SOME k => (registerRuntimeInline (k, true); fnVal)
+                            | NONE => sigType ("$proclaim-inline: invalid function name", fnVal, "(OR SYMBOL (CONS (EQL SETF)))"))
+                          | _ => sigProg "$proclaim-inline: expected 1 argument"),
+    ("$proclaim-notinline", fn [fnVal] =>
+                              (case funNameKeyOfVal fnVal of
+                                 SOME k => (registerRuntimeInline (k, false); fnVal)
+                               | NONE => sigType ("$proclaim-notinline: invalid function name", fnVal, "(OR SYMBOL (CONS (EQL SETF)))"))
+                             | _ => sigProg "$proclaim-notinline: expected 1 argument"),
+    ("$proclaim-constant", fn [symVal, newVal] =>
+                            let
+                              val cell = needSymCell ("$proclaim-constant", symVal)
+                              val s = ClSym.cellSym cell
+                            in
+                              if ClSym.isNil s orelse ClSym.isT s orelse ClSym.isKeyword s then
+                                sigProg ("Cannot redefine constant " ^ ClSym.name s)
+                              else if ClSym.isConstant s then
+                                (case Sp.getSpecialVal cell of
+                                   SOME cur =>
+                                     if E.eql (cur, newVal) then newVal
+                                     else sigProg ("Cannot redefine constant " ^ ClSym.name s ^ " with non-EQL value")
+                                 | NONE =>
+                                     (ClSym.cellValRef cell := newVal;
+                                      ClSym.cellBoundRef cell := true;
+                                      newVal))
+                              else
+                                (ClSym.cellValRef cell := newVal;
+                                 ClSym.cellBoundRef cell := true;
+                                 ClSym.setConstant (s, true);
+                                 newVal)
+                            end
+                           | _ => sigProg "$proclaim-constant: expected 2 arguments"),
+    ("special-operator-p", fn [symVal] =>
+      (case V.resolveSym symVal of
+         SOME s => V.boolVal (isSpecialOpSym s)
+       | NONE => sigType ("special-operator-p: expected symbol", symVal, "SYMBOL"))
+      | _ => sigProg "special-operator-p: expected 1 argument"),
     ("$box", fn [v] => V.cons (v, V.Nil) | _ => sigProg "$box: expected 1 argument"),
     ("$box-ref", fn [V.Cons (ca, _)] => !ca | [v] => sigType ("$box-ref: expected box", v, "CONS") | _ => sigProg "$box-ref: expected 1 argument"),
     ("$box-set", fn [V.Cons (ca, _), v] => (ca := v; v) | [x, _] => sigType ("$box-set: expected box", x, "CONS") | _ => sigProg "$box-set: expected 2 arguments"),
@@ -724,44 +1199,69 @@ struct
     ("$invoke-debugger", fn [c] => C.error c | _ => sigProg "$invoke-debugger: expected 1 argument"),
     ("$make-condition", fn (ty :: args) => (!C.makeConditionHook) (ty, args)
                          | _ => sigProg "$make-condition: expected at least 1 argument"),
-    ("$signal", fn (datum :: _) =>
+    ("$signal", fn (datum :: rest) =>
                   let
+                    val isCondObj =
+                      C.isConditionStruct datum orelse
+                      (case datum of V.Clos _ => C.condMatchesType (datum, V.internCl "CONDITION") | _ => false)
                     val c =
-                      if C.isConditionStruct datum then datum
-                      else C.makeSimpleCondition ("SIMPLE-CONDITION", Strm.formatSimple datum, [])
+                      if isCondObj then datum
+                      else
+                        case V.resolveSym datum of
+                          SOME _ => (!C.makeConditionHook) (datum, rest)
+                        | NONE => C.makeSimpleCondition ("SIMPLE-CONDITION", Strm.formatSimple datum, [])
                   in
                     C.signal c
                   end
                  | _ => sigProg "$signal: expected at least 1 argument"),
-    ("$error", fn (datum :: _) =>
+    ("$error", fn (datum :: rest) =>
                  let
+                   val isCondObj =
+                     C.isConditionStruct datum orelse
+                     (case datum of V.Clos _ => C.condMatchesType (datum, V.internCl "CONDITION") | _ => false)
                    val c =
-                     if C.isConditionStruct datum then datum
-                     else case datum of
-                            V.Arr a =>
-                              if A.isString a then C.makeSimpleCondition ("SIMPLE-ERROR", A.stringToUtf8 a, [])
-                              else C.makeSimpleCondition ("SIMPLE-ERROR", Strm.formatSimple datum, [])
-                          | _ => C.makeSimpleCondition ("SIMPLE-ERROR", Strm.formatSimple datum, [])
+                     if isCondObj then datum
+                     else
+                       case V.resolveSym datum of
+                         SOME _ => (!C.makeConditionHook) (datum, rest)
+                       | NONE =>
+                           case datum of
+                             V.Arr a =>
+                               if A.isString a then C.makeSimpleCondition ("SIMPLE-ERROR", A.stringToUtf8 a, [])
+                               else C.makeSimpleCondition ("SIMPLE-ERROR", Strm.formatSimple datum, [])
+                           | _ => C.makeSimpleCondition ("SIMPLE-ERROR", Strm.formatSimple datum, [])
                  in
                    C.error c
                  end
                 | _ => sigProg "$error: expected at least 1 argument"),
     ("error", fn (datum :: rest) => callPrim ("$error", datum :: rest) | _ => sigProg "error: expected at least 1 argument"),
-    ("$cerror", fn (cMsg :: datum :: _) =>
+    ("$cerror", fn (cMsg :: datum :: rest) =>
                   let
                     val msg = needStr ("cerror", cMsg)
+                    val isCondObj =
+                      C.isConditionStruct datum orelse
+                      (case datum of V.Clos _ => C.condMatchesType (datum, V.internCl "CONDITION") | _ => false)
                     val c =
-                      if C.isConditionStruct datum then datum
-                      else C.makeSimpleCondition ("SIMPLE-ERROR", Strm.formatSimple datum, [])
+                      if isCondObj then datum
+                      else
+                        case V.resolveSym datum of
+                          SOME _ => (!C.makeConditionHook) (datum, rest)
+                        | NONE => C.makeSimpleCondition ("SIMPLE-ERROR", Strm.formatSimple datum, [])
                   in
                     C.cerror (msg, c)
                   end
                  | _ => sigProg "$cerror: expected at least 2 arguments"),
-    ("$warn", fn (datum :: _) =>
+    ("$warn", fn (datum :: rest) =>
                 let
+                  val isCondObj =
+                    C.isConditionStruct datum orelse
+                    (case datum of V.Clos _ => C.condMatchesType (datum, V.internCl "CONDITION") | _ => false)
                   val c =
-                    if C.isConditionStruct datum then datum
-                    else C.makeSimpleCondition ("SIMPLE-WARNING", Strm.formatSimple datum, [])
+                    if isCondObj then datum
+                    else
+                      case V.resolveSym datum of
+                        SOME _ => (!C.makeConditionHook) (datum, rest)
+                      | NONE => C.makeSimpleCondition ("SIMPLE-WARNING", Strm.formatSimple datum, [])
                 in
                   C.warn c
                 end
@@ -792,9 +1292,12 @@ struct
     ("complexp", fn [v] => V.boolVal (N.isComplex v) | _ => sigProg "complexp: expected 1 argument"),
     ("characterp", fn [V.Char _] => V.tVal | [_] => V.Nil | _ => sigProg "characterp: expected 1 argument"),
     ("stringp", fn [V.Arr a] => V.boolVal (A.isString a) | [_] => V.Nil | _ => sigProg "stringp: expected 1 argument"),
-    ("vectorp", fn [V.Arr a] => V.boolVal (A.isVector a) | [_] => V.Nil | _ => sigProg "vectorp: expected 1 argument"),
+    ("vectorp", fn [V.Arr a] => V.boolVal (A.isVector a andalso not (isStructInstanceArr a)) | [_] => V.Nil | _ => sigProg "vectorp: expected 1 argument"),
     ("bit-vector-p", fn [V.Arr a] => V.boolVal (A.isBitVector a) | [_] => V.Nil | _ => sigProg "bit-vector-p: expected 1 argument"),
-    ("arrayp", fn [V.Arr _] => V.tVal | [_] => V.Nil | _ => sigProg "arrayp: expected 1 argument"),
+    ("arrayp", fn [V.Arr a] => V.boolVal (not (isStructInstanceArr a)) | [_] => V.Nil | _ => sigProg "arrayp: expected 1 argument"),
+    ("$struct-instance-p", fn [V.Arr a] => V.boolVal (isStructInstanceArr a) | [_] => V.Nil | _ => sigProg "$struct-instance-p: expected 1 argument"),
+    ("$raw-svref", fn [V.Arr a, idx] => A.aref (a, [needInt ("$raw-svref", idx)]) | [x, _] => sigType ("$raw-svref: expected simple-vector", x, "SIMPLE-VECTOR") | _ => sigProg "$raw-svref: expected 2 arguments"),
+    ("$cl-interp-tagged-array-p", fn [_] => V.Nil | _ => sigProg "$cl-interp-tagged-array-p: expected 1 argument"),
     ("functionp", fn [V.Fun _] => V.tVal | [V.Clos (V.ClClosInstance i)] => V.boolVal (Option.isSome (!(#funcallable i))) | [_] => V.Nil | _ => sigProg "functionp: expected 1 argument"),
     ("compiled-function-p", fn [V.Fun _] => V.tVal | [_] => V.Nil | _ => sigProg "compiled-function-p: expected 1 argument"),
     ("hash-table-p", fn [V.HashTab _] => V.tVal | [_] => V.Nil | _ => sigProg "hash-table-p: expected 1 argument"),
@@ -809,6 +1312,11 @@ struct
                      C.setValues2 (V.boolVal sub, V.boolVal cert)
                    end
                   | _ => sigProg "subtypep: expected 2 arguments"),
+    ("%prim-subtypep", fn [t1, t2] =>
+                         let val (sub, cert) = St.subtypep (t1, t2) in
+                           C.setValues2 (V.boolVal sub, V.boolVal cert)
+                         end
+                        | _ => sigProg "%prim-subtypep: expected 2 arguments"),
     ("type-of", fn [x] => St.typeOf x | _ => sigProg "type-of: expected 1 argument"),
     ("coerce", fn [x, sp] => St.coerce (x, sp) | _ => sigProg "coerce: expected 2 arguments"),
 
@@ -838,8 +1346,10 @@ struct
                    end),
     ("length", fn [V.Nil] => V.Fixnum 0
                 | [v as V.Cons _] => V.Fixnum (List.length (needList ("length", v)))
-                | [V.Arr a] => V.Fixnum (A.length a)
-                | [v] => sigType ("length: expected sequence", v, "SEQUENCE")
+                | [v as V.Arr a] =>
+                    if A.isVector a andalso not (isStructInstanceArr a) then V.Fixnum (A.length a)
+                    else dispatchExtSeq ("LENGTH", v, "length: expected sequence")
+                | [v] => dispatchExtSeq ("LENGTH", v, "length: expected sequence")
                 | _ => sigProg "length: expected 1 argument"),
     ("append", fn [] => V.Nil
                 | xs =>
@@ -853,8 +1363,8 @@ struct
                     end),
     ("reverse", fn [V.Nil] => V.Nil
                  | [v as V.Cons _] => V.smlToList (List.rev (needList ("reverse", v)))
-                 | [V.Arr a] =>
-                     if A.isVector a then
+                 | [v as V.Arr a] =>
+                     if A.isVector a andalso not (isStructInstanceArr a) then
                        let
                          val n = A.length a
                          val elems = List.tabulate (n, fn i => A.rowMajorAref (a, n - 1 - i))
@@ -865,38 +1375,92 @@ struct
                            adjustable = false, displacedTo = NONE, displacedOffset = 0
                          })
                        end
-                     else sigType ("reverse: expected sequence", V.Arr a, "SEQUENCE")
-                 | [v] => sigType ("reverse: expected sequence", v, "SEQUENCE")
+                     else dispatchExtSeq ("REVERSE", v, "reverse: expected sequence")
+                 | [v] => dispatchExtSeq ("REVERSE", v, "reverse: expected sequence")
                  | _ => sigProg "reverse: expected 1 argument"),
-    ("nreverse", fn xs => callPrim ("reverse", xs)),
+    ("nreverse", fn [V.Nil] => V.Nil
+                  | [lst as V.Cons _] =>
+                      let
+                        fun lp (V.Nil, prev) = prev
+                          | lp (cur as V.Cons (_, cd), prev) =
+                              let val nxt = !cd in
+                                cd := prev;
+                                lp (nxt, cur)
+                              end
+                          | lp (bad, _) = sigType ("nreverse: expected proper list", bad, "LIST")
+                      in
+                        lp (lst, V.Nil)
+                      end
+                  | [v as V.Arr a] =>
+                      if A.isVector a andalso not (isStructInstanceArr a) then
+                        let
+                          val n = A.length a
+                          fun swap (i, j) =
+                            if i >= j then ()
+                            else
+                              let
+                                val vi = A.rowMajorAref (a, i)
+                                val vj = A.rowMajorAref (a, j)
+                              in
+                                ignore (A.rowMajorAset (a, i, vj));
+                                ignore (A.rowMajorAset (a, j, vi));
+                                swap (i + 1, j - 1)
+                              end
+                        in
+                          swap (0, n - 1);
+                          v
+                        end
+                      else dispatchExtSeq ("NREVERSE", v, "nreverse: expected sequence")
+                  | [v] => dispatchExtSeq ("NREVERSE", v, "nreverse: expected sequence")
+                  | _ => sigProg "nreverse: expected 1 argument"),
     ("nth", fn [nVal, lst] =>
               let
-                val n = needInt ("nth", nVal)
-                fun lp (0, V.Cons (ca, _)) = !ca
+                val z = needIntInf ("nth", nVal)
+                val () = if IntInf.< (z, IntInf.fromInt 0) then sigType ("nth: index must be non-negative", nVal, "UNSIGNED-BYTE") else ()
+                fun lp (k, V.Cons (ca, _)) =
+                      if IntInf.compare (k, IntInf.fromInt 0) = EQUAL then !ca
+                      else (case lst of _ => V.Nil)
                   | lp (_, V.Nil) = V.Nil
-                  | lp (k, V.Cons (_, cd)) = lp (k - 1, !cd)
                   | lp (_, v) = sigType ("nth: expected list", v, "LIST")
+                fun walk (k, cur) =
+                  case cur of
+                    V.Nil => V.Nil
+                  | V.Cons (ca, cd) =>
+                      if IntInf.compare (k, IntInf.fromInt 0) = EQUAL then !ca
+                      else walk (IntInf.- (k, IntInf.fromInt 1), !cd)
+                  | v => sigType ("nth: expected list", v, "LIST")
+                val _ = lp
               in
-                if n < 0 then sigProg "nth: index must be non-negative"
-                else lp (n, lst)
+                walk (z, lst)
               end
              | _ => sigProg "nth: expected 2 arguments"),
     ("nthcdr", fn [nVal, lst] =>
                  let
-                   val n = needInt ("nthcdr", nVal)
-                   fun lp (0, cur) = cur
-                     | lp (_, V.Nil) = V.Nil
-                     | lp (k, V.Cons (_, cd)) = lp (k - 1, !cd)
-                     | lp (_, v) = sigType ("nthcdr: expected list", v, "LIST")
+                   val z = needIntInf ("nthcdr", nVal)
+                   val () = if IntInf.< (z, IntInf.fromInt 0) then sigType ("nthcdr: index must be non-negative", nVal, "UNSIGNED-BYTE") else ()
+                   fun walk (k, cur) =
+                     if IntInf.compare (k, IntInf.fromInt 0) = EQUAL then cur
+                     else
+                       case cur of
+                         V.Nil => V.Nil
+                       | V.Cons (_, cd) => walk (IntInf.- (k, IntInf.fromInt 1), !cd)
+                       | v => sigType ("nthcdr: expected list", v, "LIST")
                  in
-                   if n < 0 then sigProg "nthcdr: index must be non-negative"
-                   else lp (n, lst)
+                   walk (z, lst)
                  end
                 | _ => sigProg "nthcdr: expected 2 arguments"),
     ("last", fn (lst :: opt) =>
                let
-                 val n = case opt of [] => 1 | [nv] => needInt ("last", nv) | _ => sigProg "last: too many arguments"
-                 val () = if n < 0 then sigProg "last: count must be non-negative" else ()
+                 val () = case lst of V.Nil => () | V.Cons _ => () | _ => sigType ("last: expected list", lst, "LIST")
+                 val nz =
+                   case opt of
+                     [] => IntInf.fromInt 1
+                   | [nv] =>
+                       let val z = needIntInf ("last", nv) in
+                         if IntInf.< (z, IntInf.fromInt 0) then sigType ("last: count must be non-negative", nv, "UNSIGNED-BYTE")
+                         else z
+                       end
+                   | _ => sigProg "last: too many arguments"
                  fun lenAndTail (cur, count) =
                    case cur of
                      V.Cons (_, cd) => lenAndTail (!cd, count + 1)
@@ -906,17 +1470,19 @@ struct
                    | drop (V.Cons (_, cd), k) = drop (!cd, k - 1)
                    | drop (cur, _) = cur
                in
-                 if n >= total then lst else drop (lst, total - n)
+                 if IntInf.>= (nz, IntInf.fromInt total) then lst
+                 else drop (lst, total - IntInf.toInt nz)
                end
               | _ => sigProg "last: expected 1 or 2 arguments"),
     ("copy-list", fn [V.Nil] => V.Nil
-                   | [lst] =>
+                   | [lst as V.Cons _] =>
                        let
                          fun copy (V.Cons (ca, cd)) = V.cons (!ca, copy (!cd))
                            | copy tail = tail
                        in
                          copy lst
                        end
+                   | [v] => sigType ("copy-list: expected list", v, "LIST")
                    | _ => sigProg "copy-list: expected 1 argument"),
     ("endp", fn [V.Nil] => V.tVal | [V.Cons _] => V.Nil | [v] => sigType ("endp: expected list", v, "LIST") | _ => sigProg "endp: expected 1 argument"),
 
@@ -1027,15 +1593,43 @@ struct
     ("float-sign", fn [f] => checkNum ("float-sign", N.floatSign (f, NONE)) | [f1, f2] => checkNum ("float-sign", N.floatSign (f1, SOME f2)) | _ => sigProg "float-sign: expected 1 or 2 arguments"),
     ("float-digits", fn [f] => checkNum ("float-digits", N.floatDigits f) | _ => sigProg "float-digits: expected 1 argument"),
     ("float-precision", fn [f] => checkNum ("float-precision", N.floatPrecision f) | _ => sigProg "float-precision: expected 1 argument"),
-    ("random", fn [lim] => checkNum ("random", N.random (lim, NONE)) | [lim, st] => checkNum ("random", N.random (lim, SOME st)) | _ => sigProg "random: expected 1 or 2 arguments"),
-    ("make-random-state", fn [] => checkNum ("make-random-state", N.makeRandomState NONE) | [st] => checkNum ("make-random-state", N.makeRandomState (SOME st)) | _ => sigProg "make-random-state: expected 0 or 1 arguments"),
+    ("random", fn [lim] => checkNum ("random", N.random (lim, resolveDynamicRandomState ()))
+                | [lim, st] => checkNum ("random", N.random (lim, SOME st))
+                | _ => sigProg "random: expected 1 or 2 arguments"),
+    ("make-random-state", fn [] => checkNum ("make-random-state", N.makeRandomState (resolveDynamicRandomState ()))
+                           | [V.Nil] => checkNum ("make-random-state", N.makeRandomState (resolveDynamicRandomState ()))
+                           | [st] => checkNum ("make-random-state", N.makeRandomState (SOME st))
+                           | _ => sigProg "make-random-state: expected 0 or 1 arguments"),
+    ("%random-state-to-string", fn [V.RandomState r] => V.makeString (Random.toString (!r))
+                                 | [v] => sigType ("%random-state-to-string: expected random-state", v, "RANDOM-STATE")
+                                 | _ => sigProg "%random-state-to-string: expected 1 argument"),
+    ("%make-random-state-from-string", fn [v] =>
+                                         let val s = needStr ("%make-random-state-from-string", v) in
+                                           case Random.fromString s of
+                                             SOME g => V.RandomState (ref g)
+                                           | NONE => sigCtrl ("invalid random-state string: " ^ s)
+                                         end
+                                       | _ => sigProg "%make-random-state-from-string: expected 1 argument"),
+    ("%float-shortest-digits", fn [V.SFloat f] =>
+                                 let val (d, e) = N.floatShortestDigits (true, f) in
+                                   V.cons (V.makeString d, V.Fixnum e)
+                                 end
+                                | [V.DFloat f] =>
+                                 let val (d, e) = N.floatShortestDigits (false, f) in
+                                   V.cons (V.makeString d, V.Fixnum e)
+                                 end
+                                | [v] => sigType ("%float-shortest-digits: expected float", v, "FLOAT")
+                                | _ => sigProg "%float-shortest-digits: expected 1 argument"),
 
     (* Characters & strings *)
     ("char-code", fn [v] => V.Fixnum (needChar ("char-code", v)) | _ => sigProg "char-code: expected 1 argument"),
     ("code-char", fn [v] =>
-                    let val n = needInt ("code-char", v) in
-                      if n >= 0 andalso n <= 0x10FFFF then V.Char n else V.Nil
-                    end
+                    (case V.valToIntInf v of
+                       SOME z =>
+                         (let val n = IntInf.toInt z in
+                            if Utf8.isScalar n then V.Char n else V.Nil
+                          end handle Overflow => V.Nil)
+                     | NONE => sigType ("code-char: expected integer", v, "INTEGER"))
                    | _ => sigProg "code-char: expected 1 argument"),
     ("char=", fn xs =>
                  let
@@ -1072,23 +1666,71 @@ struct
                   in
                     if List.null cps then sigProg "char>=: expected at least 1 argument" else V.boolVal (lp cps)
                   end),
-    ("char-upcase", fn [v] => V.Char (CodePoint.toUpper (needChar ("char-upcase", v))) | _ => sigProg "char-upcase: expected 1 argument"),
-    ("char-downcase", fn [v] => V.Char (CodePoint.toLower (needChar ("char-downcase", v))) | _ => sigProg "char-downcase: expected 1 argument"),
+    ("char-upcase", fn [v] => V.Char (clCharUpcase (needChar ("char-upcase", v))) | _ => sigProg "char-upcase: expected 1 argument"),
+    ("char-downcase", fn [v] => V.Char (clCharDowncase (needChar ("char-downcase", v))) | _ => sigProg "char-downcase: expected 1 argument"),
     ("char", fn [V.Arr a, idx] =>
                if A.isString a then A.aref (a, [needInt ("char", idx)])
                else sigType ("char: expected string", V.Arr a, "STRING")
+              | [x, _] => sigType ("char: expected string", x, "STRING")
               | _ => sigProg "char: expected 2 arguments"),
     ("schar", fn [V.Arr a, idx] =>
-                if A.isString a then A.aref (a, [needInt ("schar", idx)])
-                else sigType ("schar: expected string", V.Arr a, "STRING")
+                if A.isString a andalso A.isSimpleArray a then A.aref (a, [needInt ("schar", idx)])
+                else sigType ("schar: expected simple-string", V.Arr a, "SIMPLE-STRING")
+               | [x, _] => sigType ("schar: expected simple-string", x, "SIMPLE-STRING")
                | _ => sigProg "schar: expected 2 arguments"),
     ("set-char", fn [V.Arr a, idx, ch] =>
                    if A.isString a then A.aset (a, [needInt ("set-char", idx)], ch)
                    else sigType ("set-char: expected string", V.Arr a, "STRING")
+                  | [x, _, _] => sigType ("set-char: expected string", x, "STRING")
                   | _ => sigProg "set-char: expected 3 arguments"),
-    ("make-string", fn [sz] => V.Arr (A.makeString (needInt ("make-string", sz), Char.ord #" "))
-                     | [sz, ch] => V.Arr (A.makeString (needInt ("make-string", sz), needChar ("make-string", ch)))
-                     | _ => sigProg "make-string: expected 1 or 2 arguments"),
+    ("make-string", fn (sz :: rest) =>
+                      let
+                        val n = needInt ("make-string", sz)
+                        val () = if n < 0 then sigType ("make-string: size must be non-negative", sz, "UNSIGNED-BYTE") else ()
+                      in
+                        case rest of
+                          [] => V.Arr (A.makeString (n, Char.ord #" "))
+                        | [V.Char cp] => V.Arr (A.makeString (n, cp))
+                        | kws =>
+                            let
+                              val pairs = parseCheckedKws ("make-string", ["INITIAL-ELEMENT", "ELEMENT-TYPE"], kws)
+                              val ieOpt = lookupFirstKw (pairs, "INITIAL-ELEMENT")
+                              val isNilElem =
+                                case lookupFirstKw (pairs, "ELEMENT-TYPE") of
+                                  NONE => false
+                                | SOME etV =>
+                                    let val (sub, _) = St.subtypep (etV, V.internCl "CHARACTER") in
+                                      if sub then
+                                        upgradedValToElemType (St.upgradedArrayElementType etV) = V.ElemNil
+                                      else sigType ("make-string: :element-type must be subtype of CHARACTER", etV, "TYPE-SPECIFIER")
+                                    end
+                            in
+                              if isNilElem then
+                                (case ieOpt of
+                                   SOME ieV => sigType ("make-string: cannot supply :initial-element for element-type NIL", ieV, "NIL")
+                                 | NONE =>
+                                     V.Arr (A.makeArray {
+                                       dims = [n],
+                                       elemType = V.ElemNil,
+                                       initialElement = NONE,
+                                       initialContents = NONE,
+                                       fillPtr = NONE,
+                                       adjustable = false,
+                                       displacedTo = NONE,
+                                       displacedOffset = 0
+                                     }))
+                              else
+                                let
+                                  val fillCp =
+                                    case ieOpt of
+                                      NONE => Char.ord #" "
+                                    | SOME chV => needChar ("make-string", chV)
+                                in
+                                  V.Arr (A.makeString (n, fillCp))
+                                end
+                            end
+                      end
+                     | [] => sigProg "make-string: expected at least 1 argument"),
     ("string=", fn (s1 :: s2 :: kws) =>
                    let
                      val (c1, s1i, e1i, c2, s2i, e2i) = parseStringRangeArgs ("string=", s1, s2, kws)
@@ -1104,16 +1746,36 @@ struct
                           val n = e1i - s1i
                           fun lp k =
                             k >= n orelse
-                            (CaseFold.foldCodePoint (Vector.sub (c1, s1i + k)) =
-                             CaseFold.foldCodePoint (Vector.sub (c2, s2i + k)) andalso lp (k + 1))
+                            (clCharUpcase (Vector.sub (c1, s1i + k)) =
+                             clCharUpcase (Vector.sub (c2, s2i + k)) andalso lp (k + 1))
                         in
                           V.boolVal (n = e2i - s2i andalso lp 0)
                         end
                        | _ => sigProg "string-equal: expected at least 2 arguments"),
-    ("string-upcase", fn (s :: _) => V.makeString (Utf8.implode (List.map CodePoint.toUpper (Utf8.explode (needStr ("string-upcase", s)))))
-                       | _ => sigProg "string-upcase: expected at least 1 argument"),
-    ("string-downcase", fn (s :: _) => V.makeString (Utf8.implode (List.map CodePoint.toLower (Utf8.explode (needStr ("string-downcase", s)))))
-                         | _ => sigProg "string-downcase: expected at least 1 argument"),
+    ("string-upcase", fn (s :: kws) =>
+                        let
+                          val (cps, si, ei) = parseOneStringRange ("string-upcase", s, kws)
+                          val len = Vector.length cps
+                          val out = List.tabulate (len, fn i =>
+                            let val c = Vector.sub (cps, i) in
+                              if i >= si andalso i < ei then clCharUpcase c else c
+                            end)
+                        in
+                          V.makeString (Utf8.implode out)
+                        end
+                       | [] => sigProg "string-upcase: expected at least 1 argument"),
+    ("string-downcase", fn (s :: kws) =>
+                          let
+                            val (cps, si, ei) = parseOneStringRange ("string-downcase", s, kws)
+                            val len = Vector.length cps
+                            val out = List.tabulate (len, fn i =>
+                              let val c = Vector.sub (cps, i) in
+                                if i >= si andalso i < ei then clCharDowncase c else c
+                              end)
+                          in
+                            V.makeString (Utf8.implode out)
+                          end
+                         | [] => sigProg "string-downcase: expected at least 1 argument"),
     ("concatenate-strings", fn xs => V.makeString (String.concat (List.map (fn s => needStr ("concatenate-strings", s)) xs))),
 
     (* Symbols *)
@@ -1190,12 +1852,49 @@ struct
       in
         C.setValues2 (V.symToVal sym, stVal)
       end),
-    ("gensym", fn [] => V.symToVal (ClSym.gensym (gensymState, ClSym.GensymDefault))
-                | [v] =>
-                    (case V.valToIntInf v of
-                       SOME z => V.symToVal (ClSym.gensym (gensymState, ClSym.GensymCounter z))
-                     | NONE => V.symToVal (ClSym.gensym (gensymState, ClSym.GensymPrefix (needStr ("gensym", v)))))
-                | _ => sigProg "gensym: expected 0 or 1 arguments"),
+    ("gensym", fn args =>
+                 let
+                   val cntSym = #1 (ClPackage.intern (V.pkgRegistry, "*GENSYM-COUNTER*", ClPackage.clPackage V.pkgRegistry))
+                   val () = ClSym.setSpecial (cntSym, true)
+                   val cntCell = ClSym.cellOf (V.symRegistry, cntSym)
+                   fun readAndBumpCounter () =
+                     let
+                       val curVal =
+                         case Sp.getSpecialVal cntCell of
+                           SOME cv => cv
+                         | NONE => V.Fixnum 0
+                       val z =
+                         case V.valToIntInf curVal of
+                           SOME n =>
+                             if n >= 0 then n
+                             else sigType ("gensym: *gensym-counter* must be a non-negative integer", curVal, "UNSIGNED-BYTE")
+                         | NONE => sigType ("gensym: *gensym-counter* must be a non-negative integer", curVal, "UNSIGNED-BYTE")
+                     in
+                       ignore (Sp.setSpecialVal (cntCell, V.intInfToVal (z + 1)));
+                       z
+                     end
+                 in
+                   case args of
+                     [] =>
+                       let val z = readAndBumpCounter () in
+                         V.symToVal (ClSym.makeSymbol ("G" ^ IntInf.toString z))
+                       end
+                   | [v] =>
+                       (case V.valToIntInf v of
+                          SOME z =>
+                            if z >= 0 then V.symToVal (ClSym.makeSymbol ("G" ^ IntInf.toString z))
+                            else sigType ("gensym: expected string or non-negative integer", v, "(OR STRING UNSIGNED-BYTE)")
+                        | NONE =>
+                            (case v of
+                               V.Arr a =>
+                                 if A.isString a then
+                                   let val z = readAndBumpCounter () in
+                                     V.symToVal (ClSym.makeSymbol (A.stringToUtf8 a ^ IntInf.toString z))
+                                   end
+                                 else sigType ("gensym: expected string or non-negative integer", v, "(OR STRING UNSIGNED-BYTE)")
+                             | _ => sigType ("gensym: expected string or non-negative integer", v, "(OR STRING UNSIGNED-BYTE)")))
+                   | _ => sigProg "gensym: expected 0 or 1 arguments"
+                 end),
     ("get", fn [symVal, indVal] => callPrim ("get", [symVal, indVal, V.Nil])
              | [symVal, indVal, defVal] =>
                  let
@@ -1247,133 +1946,322 @@ struct
 
     (* Arrays, vectors, bit-vectors *)
     ("vector", fn xs => V.Arr (A.makeVector xs)),
-    ("svref", fn [V.Arr a, idx] => A.aref (a, [needInt ("svref", idx)]) | [x, _] => sigType ("svref: expected simple-vector", x, "SIMPLE-VECTOR") | _ => sigProg "svref: expected 2 arguments"),
-    ("set-svref", fn [V.Arr a, idx, v] => A.aset (a, [needInt ("set-svref", idx)], v) | [x, _, _] => sigType ("set-svref: expected simple-vector", x, "SIMPLE-VECTOR") | _ => sigProg "set-svref: expected 3 arguments"),
-    ("aref", fn (V.Arr a :: subs) => A.aref (a, List.map (fn s => needInt ("aref", s)) subs)
-              | (x :: _) => sigType ("aref: expected array", x, "ARRAY")
+    ("svref", fn [v as V.Arr a, idx] =>
+                  if A.isVector a andalso A.isSimpleArray a andalso A.elemType a = V.ElemT andalso not (isStructInstanceArr a) then
+                    A.aref (a, [needInt ("svref", idx)])
+                  else sigType ("svref: expected simple-vector", v, "SIMPLE-VECTOR")
+               | [x, _] => sigType ("svref: expected simple-vector", x, "SIMPLE-VECTOR")
+               | _ => sigProg "svref: expected 2 arguments"),
+    ("set-svref", fn [v as V.Arr a, idx, valV] =>
+                      if A.isVector a andalso A.isSimpleArray a andalso A.elemType a = V.ElemT andalso not (isStructInstanceArr a) then
+                        A.aset (a, [needInt ("set-svref", idx)], valV)
+                      else sigType ("(setf svref): expected simple-vector", v, "SIMPLE-VECTOR")
+                   | [x, _, _] => sigType ("(setf svref): expected simple-vector", x, "SIMPLE-VECTOR")
+                   | _ => sigProg "set-svref: expected 3 arguments"),
+    ("aref", fn (x :: subs) => A.aref (needArray ("aref", x), List.map (fn s => needInt ("aref", s)) subs)
               | _ => sigProg "aref: expected at least 1 argument"),
-    ("set-aref", fn (V.Arr a :: rest) =>
-                   (case List.rev rest of
-                      v :: revSubs => A.aset (a, List.map (fn s => needInt ("set-aref", s)) (List.rev revSubs), v)
-                    | [] => sigProg "set-aref: missing value")
-                  | (x :: _) => sigType ("set-aref: expected array", x, "ARRAY")
+    ("set-aref", fn (x :: rest) =>
+                   let val a = needArray ("(setf aref)", x) in
+                     case List.rev rest of
+                       v :: revSubs => A.aset (a, List.map (fn s => needInt ("set-aref", s)) (List.rev revSubs), v)
+                     | [] => sigProg "set-aref: missing value"
+                   end
                   | _ => sigProg "set-aref: expected at least 2 arguments"),
     ("make-array", fn (dimsVal :: kws) =>
                      let
                        val dims =
                          case dimsVal of
-                           V.Fixnum n => [n]
+                           V.Fixnum n =>
+                             if n < 0 then sigType ("make-array: negative dimension", dimsVal, "UNSIGNED-BYTE")
+                             else [n]
                          | V.Nil => []
-                         | V.Cons _ => List.map (fn d => needInt ("make-array", d)) (needList ("make-array", dimsVal))
-                         | _ => sigType ("make-array: invalid dimensions", dimsVal, "LIST")
-                       val elemType = ref V.ElemT
-                       val initElem = ref NONE
-                       val initCont = ref NONE
-                       val fillPtr = ref NONE
-                       val adj = ref false
-                       val dispTo = ref NONE
-                       val dispOff = ref 0
-                       fun parseElemSpec (V.Arr _) = V.ElemT
-                         | parseElemSpec sp =
-                             if symNameEq (sp, "BIT") then V.ElemBit
-                             else if symNameEq (sp, "CHARACTER") orelse symNameEq (sp, "BASE-CHAR") then V.ElemChar
-                             else if symNameEq (sp, "DOUBLE-FLOAT") orelse symNameEq (sp, "LONG-FLOAT") then V.ElemDFloat
-                             else
-                               case V.listToSml sp of
-                                 SOME [hd, V.Fixnum 8] =>
-                                   if symNameEq (hd, "UNSIGNED-BYTE") then V.ElemU8 else V.ElemT
-                               | _ => V.ElemT
-                       fun parseKws [] = ()
-                         | parseKws [x] = sigProg ("make-array: odd keyword args (" ^ Strm.formatSimple x ^ ")")
-                         | parseKws (k :: v :: rest) =
-                             (if symNameEq (k, "ELEMENT-TYPE") then elemType := parseElemSpec v
-                              else if symNameEq (k, "INITIAL-ELEMENT") then initElem := SOME v
-                              else if symNameEq (k, "INITIAL-CONTENTS") then initCont := SOME v
-                              else if symNameEq (k, "FILL-POINTER") then
-                                (case v of
-                                   V.Nil => fillPtr := NONE
-                                 | V.Fixnum fp => fillPtr := SOME fp
-                                 | _ => if V.isTruthy v then fillPtr := SOME (List.foldl op* 1 dims) else fillPtr := NONE)
-                              else if symNameEq (k, "ADJUSTABLE") then adj := V.isTruthy v
-                              else if symNameEq (k, "DISPLACED-TO") then
-                                (case v of
-                                   V.Nil => dispTo := NONE
-                                 | V.Arr da => dispTo := SOME da
-                                 | _ => sigType ("make-array: :displaced-to must be array", v, "ARRAY"))
-                              else if symNameEq (k, "DISPLACED-INDEX-OFFSET") then dispOff := needInt ("make-array", v)
-                              else ();
-                              parseKws rest)
-                       val () = parseKws kws
+                         | V.Cons _ =>
+                             List.map (fn d =>
+                               let val n = needInt ("make-array", d) in
+                                 if n < 0 then sigType ("make-array: negative dimension", d, "UNSIGNED-BYTE")
+                                 else n
+                               end) (needList ("make-array", dimsVal))
+                         | _ => sigType ("make-array: invalid dimensions", dimsVal, "(OR UNSIGNED-BYTE LIST)")
+                       val pairs =
+                         parseCheckedKws ("make-array",
+                           ["ELEMENT-TYPE", "INITIAL-ELEMENT", "INITIAL-CONTENTS",
+                            "ADJUSTABLE", "FILL-POINTER", "DISPLACED-TO", "DISPLACED-INDEX-OFFSET"],
+                           kws)
+                       val elemType =
+                         case lookupFirstKw (pairs, "ELEMENT-TYPE") of
+                           NONE => V.ElemT
+                         | SOME etV => upgradedValToElemType (St.upgradedArrayElementType etV)
+                       val initElem = lookupFirstKw (pairs, "INITIAL-ELEMENT")
+                       val initCont = lookupFirstKw (pairs, "INITIAL-CONTENTS")
+                       val () =
+                         if Option.isSome initElem andalso Option.isSome initCont then
+                           sigProg "make-array: cannot supply both :initial-element and :initial-contents"
+                         else ()
+                       val adj =
+                         case lookupFirstKw (pairs, "ADJUSTABLE") of
+                           NONE => false
+                         | SOME v => V.isTruthy v
+                       val total = List.foldl op* 1 dims
+                       val fillPtr =
+                         case lookupFirstKw (pairs, "FILL-POINTER") of
+                           NONE => NONE
+                         | SOME V.Nil => NONE
+                         | SOME (V.Fixnum fp) => SOME fp
+                         | SOME v =>
+                             if V.isTruthy v then
+                               (case V.resolveSym v of
+                                  SOME s =>
+                                    if ClSym.isT s then SOME total
+                                    else sigType ("make-array: invalid :fill-pointer", v, "(OR (MEMBER NIL T) UNSIGNED-BYTE)")
+                                | NONE => sigType ("make-array: invalid :fill-pointer", v, "(OR (MEMBER NIL T) UNSIGNED-BYTE)"))
+                             else NONE
+                       val dispTo =
+                         case lookupFirstKw (pairs, "DISPLACED-TO") of
+                           NONE => NONE
+                         | SOME V.Nil => NONE
+                         | SOME (V.Arr da) => SOME da
+                         | SOME v => sigType ("make-array: :displaced-to must be array or NIL", v, "(OR NULL ARRAY)")
+                       val dispOff =
+                         case lookupFirstKw (pairs, "DISPLACED-INDEX-OFFSET") of
+                           NONE => 0
+                         | SOME v =>
+                             let val n = needInt ("make-array", v) in
+                               if n < 0 then sigType ("make-array: negative :displaced-index-offset", v, "UNSIGNED-BYTE")
+                               else n
+                             end
+                       val () =
+                         if Option.isSome dispTo andalso (Option.isSome initElem orelse Option.isSome initCont) then
+                           sigProg "make-array: cannot supply :initial-element or :initial-contents with :displaced-to"
+                         else ()
                      in
                        V.Arr (A.makeArray {
                          dims = dims,
-                         elemType = !elemType,
-                         initialElement = !initElem,
-                         initialContents = !initCont,
-                         fillPtr = !fillPtr,
-                         adjustable = !adj,
-                         displacedTo = !dispTo,
-                         displacedOffset = !dispOff
+                         elemType = elemType,
+                         initialElement = initElem,
+                         initialContents = initCont,
+                         fillPtr = fillPtr,
+                         adjustable = adj,
+                         displacedTo = dispTo,
+                         displacedOffset = dispOff
                        })
                      end
                     | _ => sigProg "make-array: expected at least 1 argument"),
-    ("array-dimension", fn [V.Arr a, ax] => V.Fixnum (A.dimension (a, needInt ("array-dimension", ax))) | [x, _] => sigType ("array-dimension: expected array", x, "ARRAY") | _ => sigProg "array-dimension: expected 2 arguments"),
-    ("array-dimensions", fn [V.Arr a] => V.smlToList (List.map V.Fixnum (A.dimensions a)) | [x] => sigType ("array-dimensions: expected array", x, "ARRAY") | _ => sigProg "array-dimensions: expected 1 argument"),
-    ("array-rank", fn [V.Arr a] => V.Fixnum (A.rank a) | [x] => sigType ("array-rank: expected array", x, "ARRAY") | _ => sigProg "array-rank: expected 1 argument"),
-    ("array-total-size", fn [V.Arr a] => V.Fixnum (A.totalSize a) | [x] => sigType ("array-total-size: expected array", x, "ARRAY") | _ => sigProg "array-total-size: expected 1 argument"),
-    ("fill-pointer", fn [V.Arr a] => V.Fixnum (A.fillPointer a) | [x] => sigType ("fill-pointer: expected array", x, "ARRAY") | _ => sigProg "fill-pointer: expected 1 argument"),
-    ("set-fill-pointer", fn [V.Arr a, fp] => V.Fixnum (A.setFillPointer (a, needInt ("set-fill-pointer", fp))) | [x, _] => sigType ("set-fill-pointer: expected array", x, "ARRAY") | _ => sigProg "set-fill-pointer: expected 2 arguments"),
-    ("vector-push", fn [v, V.Arr a] => (case A.vectorPush (v, a) of SOME i => V.Fixnum i | NONE => V.Nil) | [_, x] => sigType ("vector-push: expected vector", x, "VECTOR") | _ => sigProg "vector-push: expected 2 arguments"),
+    ("array-dimension", fn [x, ax] => V.Fixnum (A.dimension (needArray ("array-dimension", x), needInt ("array-dimension", ax))) | _ => sigProg "array-dimension: expected 2 arguments"),
+    ("array-dimensions", fn [x] => V.smlToList (List.map V.Fixnum (A.dimensions (needArray ("array-dimensions", x)))) | _ => sigProg "array-dimensions: expected 1 argument"),
+    ("array-rank", fn [x] => V.Fixnum (A.rank (needArray ("array-rank", x))) | _ => sigProg "array-rank: expected 1 argument"),
+    ("array-total-size", fn [x] => V.Fixnum (A.totalSize (needArray ("array-total-size", x))) | _ => sigProg "array-total-size: expected 1 argument"),
+    ("array-element-type", fn [x] => arrayElemTypeToVal (A.elemType (needArray ("array-element-type", x))) | _ => sigProg "array-element-type: expected 1 argument"),
+    ("upgraded-array-element-type", fn [sp] => St.upgradedArrayElementType sp | [sp, _] => St.upgradedArrayElementType sp | _ => sigProg "upgraded-array-element-type: expected 1 or 2 arguments"),
+    ("adjustable-array-p", fn [x] => V.boolVal (A.adjustableP (needArray ("adjustable-array-p", x))) | _ => sigProg "adjustable-array-p: expected 1 argument"),
+    ("array-has-fill-pointer-p", fn [x] => V.boolVal (A.hasFillPointer (needArray ("array-has-fill-pointer-p", x))) | _ => sigProg "array-has-fill-pointer-p: expected 1 argument"),
+    ("array-displacement", fn [x] =>
+                             let val (dt, off) = A.displacement (needArray ("array-displacement", x)) in
+                               C.setValues2 (case dt of SOME t => V.Arr t | NONE => V.Nil, V.Fixnum off)
+                             end
+                            | _ => sigProg "array-displacement: expected 1 argument"),
+    ("array-in-bounds-p", fn (x :: subs) =>
+                            let
+                              val a = needArray ("array-in-bounds-p", x)
+                              val ds = A.dimensions a
+                              val () = if List.length subs <> List.length ds then sigProg "array-in-bounds-p: rank mismatch" else ()
+                              fun check ([], []) = true
+                                | check (d :: drest, sv :: srest) =
+                                    (case V.valToIntInf sv of
+                                       SOME z =>
+                                         IntInf.>= (z, IntInf.fromInt 0) andalso IntInf.< (z, IntInf.fromInt d)
+                                         andalso check (drest, srest)
+                                     | NONE => sigType ("array-in-bounds-p: expected integer subscript", sv, "INTEGER"))
+                                | check _ = false
+                            in
+                              V.boolVal (check (ds, subs))
+                            end
+                           | [] => sigProg "array-in-bounds-p: expected at least 1 argument"),
+    ("array-row-major-index", fn (x :: subs) =>
+                                V.Fixnum (A.rowMajorIndex (needArray ("array-row-major-index", x), List.map (fn s => needInt ("array-row-major-index", s)) subs))
+                               | [] => sigProg "array-row-major-index: expected at least 1 argument"),
+    ("row-major-aref", fn [x, idx] => A.rowMajorAref (needArray ("row-major-aref", x), needInt ("row-major-aref", idx))
+                        | _ => sigProg "row-major-aref: expected 2 arguments"),
+    ("set-row-major-aref", fn [x, idx, v] => A.rowMajorAset (needArray ("(setf row-major-aref)", x), needInt ("set-row-major-aref", idx), v)
+                            | _ => sigProg "set-row-major-aref: expected 3 arguments"),
+    ("simple-vector-p", fn [V.Arr a] => V.boolVal (A.isVector a andalso A.isSimpleArray a andalso A.elemType a = V.ElemT andalso not (isStructInstanceArr a))
+                         | [_] => V.Nil
+                         | _ => sigProg "simple-vector-p: expected 1 argument"),
+    ("simple-bit-vector-p", fn [V.Arr a] => V.boolVal (A.isBitVector a andalso A.isSimpleArray a)
+                             | [_] => V.Nil
+                             | _ => sigProg "simple-bit-vector-p: expected 1 argument"),
+    ("simple-string-p", fn [V.Arr a] => V.boolVal (A.isString a andalso A.isSimpleArray a)
+                         | [_] => V.Nil
+                         | _ => sigProg "simple-string-p: expected 1 argument"),
+    ("%bit-op", fn [opV, a1V, a2V, targetV] =>
+                  let
+                    val opCode = needInt ("%bit-op", opV)
+                    val a1 = case a1V of V.Arr a => a | _ => sigType ("%bit-op: expected bit-array", a1V, "(ARRAY BIT)")
+                    val a2 = case a2V of V.Arr a => a | _ => sigType ("%bit-op: expected bit-array", a2V, "(ARRAY BIT)")
+                    val tgt =
+                      case targetV of
+                        V.Nil => A.BitFresh
+                      | V.Arr d => A.BitInto d
+                      | v =>
+                          if V.isTruthy v andalso (case V.resolveSym v of SOME s => ClSym.isT s | NONE => false) then
+                            A.BitInPlace
+                          else sigType ("%bit-op: invalid target", v, "(OR (MEMBER NIL T) (ARRAY BIT))")
+                  in
+                    V.Arr (A.bitOp (opCode, a1, a2, tgt))
+                  end
+                 | _ => sigProg "%bit-op: expected 4 arguments"),
+    ("%bit-not", fn [aV, targetV] =>
+                   let
+                     val a = case aV of V.Arr arr => arr | _ => sigType ("bit-not: expected bit-array", aV, "(ARRAY BIT)")
+                     val tgt =
+                       case targetV of
+                         V.Nil => A.BitFresh
+                       | V.Arr d => A.BitInto d
+                       | v =>
+                           if V.isTruthy v andalso (case V.resolveSym v of SOME s => ClSym.isT s | NONE => false) then
+                             A.BitInPlace
+                           else sigType ("bit-not: invalid target", v, "(OR (MEMBER NIL T) (ARRAY BIT))")
+                   in
+                     V.Arr (A.bitNot (a, tgt))
+                   end
+                  | _ => sigProg "%bit-not: expected 2 arguments"),
+    ("fill-pointer", fn [V.Arr a] => V.Fixnum (A.fillPointer a) | [x] => sigType ("fill-pointer: expected array with fill-pointer", x, "(AND VECTOR (SATISFIES ARRAY-HAS-FILL-POINTER-P))") | _ => sigProg "fill-pointer: expected 1 argument"),
+    ("set-fill-pointer", fn [V.Arr a, fp] => V.Fixnum (A.setFillPointer (a, needInt ("set-fill-pointer", fp))) | [x, _] => sigType ("set-fill-pointer: expected array with fill-pointer", x, "(AND VECTOR (SATISFIES ARRAY-HAS-FILL-POINTER-P))") | _ => sigProg "set-fill-pointer: expected 2 arguments"),
+    ("vector-push", fn [v, V.Arr a] => (case A.vectorPush (v, a) of SOME i => V.Fixnum i | NONE => V.Nil) | [_, x] => sigType ("vector-push: expected vector with fill-pointer", x, "(AND VECTOR (SATISFIES ARRAY-HAS-FILL-POINTER-P))") | _ => sigProg "vector-push: expected 2 arguments"),
     ("vector-push-extend", fn [v, V.Arr a] => V.Fixnum (A.vectorPushExtend (v, a, NONE))
                            | [v, V.Arr a, ext] => V.Fixnum (A.vectorPushExtend (v, a, SOME (needInt ("vector-push-extend", ext))))
+                           | [_, x] => sigType ("vector-push-extend: expected vector with fill-pointer", x, "(AND VECTOR (SATISFIES ARRAY-HAS-FILL-POINTER-P))")
+                           | [_, x, _] => sigType ("vector-push-extend: expected vector with fill-pointer", x, "(AND VECTOR (SATISFIES ARRAY-HAS-FILL-POINTER-P))")
                            | _ => sigProg "vector-push-extend: expected 2 or 3 arguments"),
-    ("vector-pop", fn [V.Arr a] => A.vectorPop a | [x] => sigType ("vector-pop: expected vector", x, "VECTOR") | _ => sigProg "vector-pop: expected 1 argument"),
-    ("bit", fn (V.Arr a :: subs) => A.aref (a, List.map (fn s => needInt ("bit", s)) subs) | _ => sigProg "bit: expected array and subscripts"),
-    ("sbit", fn (V.Arr a :: subs) => A.aref (a, List.map (fn s => needInt ("sbit", s)) subs) | _ => sigProg "sbit: expected array and subscripts"),
+    ("vector-pop", fn [V.Arr a] => A.vectorPop a | [x] => sigType ("vector-pop: expected vector with fill-pointer", x, "(AND VECTOR (SATISFIES ARRAY-HAS-FILL-POINTER-P))") | _ => sigProg "vector-pop: expected 1 argument"),
+    ("%adjust-array", fn [aVal, dimsVal, ieP, ieVal, icP, icVal, fpP, fpVal, dispToVal, dispOffVal] =>
+                          let
+                            val a = needArray ("adjust-array", aVal)
+                            val dims =
+                              case dimsVal of
+                                V.Fixnum n => [n]
+                              | V.Nil => []
+                              | V.Cons _ => List.map (fn d => needInt ("%adjust-array", d)) (needList ("%adjust-array", dimsVal))
+                              | _ => sigType ("%adjust-array: invalid dimensions", dimsVal, "(OR UNSIGNED-BYTE LIST)")
+                            val dispTo =
+                              case dispToVal of
+                                V.Nil => NONE
+                              | V.Arr da => SOME da
+                              | _ => sigType ("%adjust-array: :displaced-to must be array", dispToVal, "(OR NULL ARRAY)")
+                            val total = List.foldl op* 1 dims
+                            val fpSpec =
+                              if not (V.isTruthy fpP) then NONE
+                              else
+                                case fpVal of
+                                  V.Nil => SOME NONE
+                                | V.Fixnum fp => SOME (SOME fp)
+                                | v =>
+                                    if V.isTruthy v andalso (case V.resolveSym v of SOME s => ClSym.isT s | NONE => false) then
+                                      SOME (SOME total)
+                                    else sigType ("%adjust-array: invalid :fill-pointer", v, "(OR (MEMBER NIL T) UNSIGNED-BYTE)")
+                          in
+                            V.Arr (A.adjustArray (a, {
+                              dims = dims,
+                              initialElement = if V.isTruthy ieP then SOME ieVal else NONE,
+                              initialContents = if V.isTruthy icP then SOME icVal else NONE,
+                              fillPtr = fpSpec,
+                              displacedTo = dispTo,
+                              displacedOffset = needInt ("%adjust-array", dispOffVal)
+                            }))
+                          end
+                       | _ => sigProg "%adjust-array: expected 10 arguments"),
+    ("bit", fn (V.Arr a :: subs) =>
+              if A.elemType a = V.ElemBit then A.aref (a, List.map (fn s => needInt ("bit", s)) subs)
+              else sigType ("bit: expected bit-array", V.Arr a, "(ARRAY BIT)")
+             | (x :: _) => sigType ("bit: expected bit-array", x, "(ARRAY BIT)")
+             | _ => sigProg "bit: expected array and subscripts"),
+    ("sbit", fn (V.Arr a :: subs) =>
+               if A.elemType a = V.ElemBit andalso A.isSimpleArray a then A.aref (a, List.map (fn s => needInt ("sbit", s)) subs)
+               else sigType ("sbit: expected simple-array of bit", V.Arr a, "(SIMPLE-ARRAY BIT)")
+              | (x :: _) => sigType ("sbit: expected simple-array of bit", x, "(SIMPLE-ARRAY BIT)")
+              | _ => sigProg "sbit: expected array and subscripts"),
     ("set-bit", fn (V.Arr a :: rest) =>
-                  (case List.rev rest of
-                     v :: revSubs => A.aset (a, List.map (fn s => needInt ("set-bit", s)) (List.rev revSubs), v)
-                   | [] => sigProg "set-bit: missing value")
+                  if A.elemType a <> V.ElemBit then sigType ("set-bit: expected bit-array", V.Arr a, "(ARRAY BIT)")
+                  else
+                    (case List.rev rest of
+                       v :: revSubs => A.aset (a, List.map (fn s => needInt ("set-bit", s)) (List.rev revSubs), v)
+                     | [] => sigProg "set-bit: missing value")
+                 | (x :: _) => sigType ("set-bit: expected bit-array", x, "(ARRAY BIT)")
                  | _ => sigProg "set-bit: expected array and subscripts"),
 
     (* Hash tables *)
     ("make-hash-table", fn kws =>
                           let
-                            val test = ref V.HtEql
-                            val size = ref 16
-                            val rehashSize = ref 1.5
-                            val rehashThresh = ref 0.75
-                            fun parseKws [] = ()
-                              | parseKws [x] = sigProg ("make-hash-table: odd keyword args (" ^ Strm.formatSimple x ^ ")")
-                              | parseKws (k :: v :: rest) =
-                                  (if symNameEq (k, "TEST") then
-                                     (if symNameEq (v, "EQ") then test := V.HtEq
-                                      else if symNameEq (v, "EQL") then test := V.HtEql
-                                      else if symNameEq (v, "EQUAL") then test := V.HtEqual
-                                      else if symNameEq (v, "EQUALP") then test := V.HtEqualp
-                                      else ())
-                                   else if symNameEq (k, "SIZE") then size := needInt ("make-hash-table", v)
-                                   else if symNameEq (k, "REHASH-SIZE") then
-                                     (case v of
-                                        V.Fixnum n => rehashSize := Real.fromInt n
-                                      | V.SFloat f => rehashSize := f
-                                      | V.DFloat f => rehashSize := f
-                                      | _ => ())
-                                   else if symNameEq (k, "REHASH-THRESHOLD") then
-                                     (case v of
-                                        V.SFloat f => rehashThresh := f
-                                      | V.DFloat f => rehashThresh := f
-                                      | V.Rat q => rehashThresh := Rational.toReal q
-                                      | _ => ())
-                                   else ();
-                                   parseKws rest)
-                            val () = parseKws kws
+                            val pairs =
+                              parseCheckedKws ("make-hash-table", ["TEST", "SIZE", "REHASH-SIZE", "REHASH-THRESHOLD"], kws)
+                            fun funOfCl name =
+                              let val s = #1 (ClPackage.intern (V.pkgRegistry, name, ClPackage.clPackage V.pkgRegistry)) in
+                                if ClSym.fboundp (V.symRegistry, s) then SOME (ClSym.symbolFunction (V.symRegistry, s))
+                                else NONE
+                              end
+                            fun sameFn (v, name) =
+                              case funOfCl name of
+                                SOME fv => E.eq (v, fv)
+                              | NONE => false
+                            val test =
+                              case lookupFirstKw (pairs, "TEST") of
+                                NONE => V.HtEql
+                              | SOME v =>
+                                  if symNameEq (v, "EQ") orelse sameFn (v, "EQ") then V.HtEq
+                                  else if symNameEq (v, "EQL") orelse sameFn (v, "EQL") then V.HtEql
+                                  else if symNameEq (v, "EQUAL") orelse sameFn (v, "EQUAL") then V.HtEqual
+                                  else if symNameEq (v, "EQUALP") orelse sameFn (v, "EQUALP") then V.HtEqualp
+                                  else sigType ("make-hash-table: invalid :test", v, "(MEMBER EQ EQL EQUAL EQUALP)")
+                            val size =
+                              case lookupFirstKw (pairs, "SIZE") of
+                                NONE => 16
+                              | SOME v =>
+                                  let val z = needIntInf ("make-hash-table", v) in
+                                    if IntInf.< (z, IntInf.fromInt 0) then
+                                      sigType ("make-hash-table: negative :size", v, "(INTEGER 0 *)")
+                                    else
+                                      (IntInf.toInt z handle Overflow => 65536)
+                                  end
+                            val (rehashSize, rehashSizeVal) =
+                              case lookupFirstKw (pairs, "REHASH-SIZE") of
+                                NONE => (1.5, SOME (V.SFloat (V.realToSingle 1.5)))
+                              | SOME (v as V.Fixnum n) =>
+                                  if n >= 1 then (Real.fromInt n, SOME v)
+                                  else sigType ("make-hash-table: invalid :rehash-size", v, "(OR (INTEGER 1 *) (FLOAT (1.0) *))")
+                              | SOME (v as V.Bignum z) =>
+                                  if IntInf.>= (z, IntInf.fromInt 1) then (65536.0, SOME v)
+                                  else sigType ("make-hash-table: invalid :rehash-size", v, "(OR (INTEGER 1 *) (FLOAT (1.0) *))")
+                              | SOME (v as V.SFloat f) =>
+                                  if Real.isFinite f andalso f > 1.0 then (f, SOME v)
+                                  else sigType ("make-hash-table: invalid :rehash-size", v, "(OR (INTEGER 1 *) (FLOAT (1.0) *))")
+                              | SOME (v as V.DFloat f) =>
+                                  if Real.isFinite f andalso f > 1.0 then (f, SOME v)
+                                  else sigType ("make-hash-table: invalid :rehash-size", v, "(OR (INTEGER 1 *) (FLOAT (1.0) *))")
+                              | SOME v =>
+                                  sigType ("make-hash-table: invalid :rehash-size", v, "(OR (INTEGER 1 *) (FLOAT (1.0) *))")
+                            val rehashThresh =
+                              case lookupFirstKw (pairs, "REHASH-THRESHOLD") of
+                                NONE => 0.75
+                              | SOME v =>
+                                  let
+                                    val r =
+                                      case v of
+                                        V.Fixnum n => Real.fromInt n
+                                      | V.Bignum z => Rational.toReal (Rational.fromIntInf z)
+                                      | V.Rat q => Rational.toReal q
+                                      | V.SFloat f => f
+                                      | V.DFloat f => f
+                                      | _ => sigType ("make-hash-table: invalid :rehash-threshold", v, "(REAL 0 1)")
+                                  in
+                                    if Real.isFinite r andalso r >= 0.0 andalso r <= 1.0 then r
+                                    else sigType ("make-hash-table: invalid :rehash-threshold", v, "(REAL 0 1)")
+                                  end
                           in
                             V.HashTab (H.makeHashTable {
-                              test = !test,
-                              size = !size,
-                              rehashSize = !rehashSize,
-                              rehashThreshold = !rehashThresh
+                              test = test,
+                              size = size,
+                              rehashSize = rehashSize,
+                              rehashSizeVal = rehashSizeVal,
+                              rehashThreshold = rehashThresh
                             })
                           end),
     ("gethash", fn [k, V.HashTab ht] =>
@@ -1384,11 +2272,42 @@ struct
                    let val (res, found) = H.gethash (ht, k, defV) in
                      C.setValues2 (res, V.boolVal found)
                    end
+                 | [_, x] => sigType ("gethash: expected hash-table", x, "HASH-TABLE")
+                 | [_, x, _] => sigType ("gethash: expected hash-table", x, "HASH-TABLE")
                  | _ => sigProg "gethash: expected 2 or 3 arguments"),
-    ("set-gethash", fn [k, V.HashTab ht, v] => H.puthash (ht, k, v) | _ => sigProg "set-gethash: expected 3 arguments"),
-    ("remhash", fn [k, V.HashTab ht] => V.boolVal (H.remhash (ht, k)) | _ => sigProg "remhash: expected 2 arguments"),
-    ("clrhash", fn [V.HashTab ht] => V.HashTab (H.clrhash ht) | _ => sigProg "clrhash: expected 1 argument"),
-    ("hash-table-count", fn [V.HashTab ht] => V.Fixnum (H.count ht) | _ => sigProg "hash-table-count: expected 1 argument"),
+    ("set-gethash", fn [k, V.HashTab ht, v] => H.puthash (ht, k, v)
+                     | [_, x, _] => sigType ("(setf gethash): expected hash-table", x, "HASH-TABLE")
+                     | _ => sigProg "set-gethash: expected 3 arguments"),
+    ("remhash", fn [k, V.HashTab ht] => V.boolVal (H.remhash (ht, k))
+                 | [_, x] => sigType ("remhash: expected hash-table", x, "HASH-TABLE")
+                 | _ => sigProg "remhash: expected 2 arguments"),
+    ("clrhash", fn [V.HashTab ht] => V.HashTab (H.clrhash ht)
+                 | [x] => sigType ("clrhash: expected hash-table", x, "HASH-TABLE")
+                 | _ => sigProg "clrhash: expected 1 argument"),
+    ("hash-table-count", fn [V.HashTab ht] => V.Fixnum (H.count ht)
+                          | [x] => sigType ("hash-table-count: expected hash-table", x, "HASH-TABLE")
+                          | _ => sigProg "hash-table-count: expected 1 argument"),
+    ("hash-table-test", fn [V.HashTab ht] =>
+                          (case H.test ht of
+                             V.HtEq => V.internCl "EQ"
+                           | V.HtEql => V.internCl "EQL"
+                           | V.HtEqual => V.internCl "EQUAL"
+                           | V.HtEqualp => V.internCl "EQUALP")
+                         | [x] => sigType ("hash-table-test: expected hash-table", x, "HASH-TABLE")
+                         | _ => sigProg "hash-table-test: expected 1 argument"),
+    ("hash-table-size", fn [V.HashTab ht] => V.Fixnum (H.size ht)
+                         | [x] => sigType ("hash-table-size: expected hash-table", x, "HASH-TABLE")
+                         | _ => sigProg "hash-table-size: expected 1 argument"),
+    ("hash-table-rehash-size", fn [V.HashTab ht] => H.rehashSizeVal ht
+                                | [x] => sigType ("hash-table-rehash-size: expected hash-table", x, "HASH-TABLE")
+                                | _ => sigProg "hash-table-rehash-size: expected 1 argument"),
+    ("hash-table-rehash-threshold", fn [V.HashTab ht] => V.SFloat (V.realToSingle (H.rehashThreshold ht))
+                                     | [x] => sigType ("hash-table-rehash-threshold: expected hash-table", x, "HASH-TABLE")
+                                     | _ => sigProg "hash-table-rehash-threshold: expected 1 argument"),
+    ("%ht-entries", fn [V.HashTab ht] =>
+                      V.smlToList (List.map (fn (k, v) => V.cons (k, v)) (H.entries ht))
+                     | [x] => sigType ("%ht-entries: expected hash-table", x, "HASH-TABLE")
+                     | _ => sigProg "%ht-entries: expected 1 argument"),
     ("sxhash", fn [v] => V.Fixnum (E.sxhash v) | _ => sigProg "sxhash: expected 1 argument"),
 
     (* Output & environment *)
@@ -1498,7 +2417,26 @@ struct
        | [sv, stv, env] => V.Stream (Strm.makeStringInputStream (needStr ("make-string-input-stream", sv), needInt ("make-string-input-stream", stv), SOME (needInt ("make-string-input-stream", env))))
        | _ => sigProg "make-string-input-stream: expected 1 to 3 arguments")),
     ("make-string-output-stream", fn _ => V.Stream (Strm.makeStringOutputStream ())),
-    ("get-output-stream-string", fn [v] => V.makeString (Strm.getOutputStreamString (needStreamVal ("get-output-stream-string", v)))
+    ("get-output-stream-string", fn [v] =>
+      let
+        val s = needStreamVal ("get-output-stream-string", v)
+        val out = Strm.getOutputStreamString s
+        val et = Strm.streamElementType s
+      in
+        if String.size out = 0 andalso upgradedValToElemType (St.upgradedArrayElementType et) = V.ElemNil then
+          V.Arr (A.makeArray {
+            dims = [0],
+            elemType = V.ElemNil,
+            initialElement = NONE,
+            initialContents = NONE,
+            fillPtr = NONE,
+            adjustable = false,
+            displacedTo = NONE,
+            displacedOffset = 0
+          })
+        else
+          V.makeString out
+      end
                                   | _ => sigProg "get-output-stream-string: expected 1 argument"),
     ("make-synonym-stream", fn [v] => V.Stream (Strm.makeSynonymStream (needSymCell ("make-synonym-stream", v)))
                              | _ => sigProg "make-synonym-stream: expected 1 argument"),
@@ -1620,14 +2558,17 @@ struct
          V.Stream s =>
            let
              fun pathOf (V.ClStream sr) =
-               case #backing sr of
-                 V.StreamTextFileIn {path, ...} => SOME path
-               | V.StreamTextFileOut {path, ...} => SOME path
-               | V.StreamBinFileIn {path, ...} => SOME path
-               | V.StreamBinFileOut {path, ...} => SOME path
-               | V.StreamSynonym cell =>
-                   (case !(ClSym.cellValRef cell) of V.Stream inner => pathOf inner | _ => NONE)
-               | _ => NONE
+               case IntMap.find (!streamOrigPathnameTable, #id sr) of
+                 SOME origPn => SOME (Pn.namestring origPn)
+               | NONE =>
+                   (case #backing sr of
+                      V.StreamTextFileIn {path, ...} => SOME path
+                    | V.StreamTextFileOut {path, ...} => SOME path
+                    | V.StreamBinFileIn {path, ...} => SOME path
+                    | V.StreamBinFileOut {path, ...} => SOME path
+                    | V.StreamSynonym cell =>
+                        (case !(ClSym.cellValRef cell) of V.Stream inner => pathOf inner | _ => NONE)
+                    | _ => NONE)
            in
              case pathOf s of SOME p => V.makeString p | NONE => V.Nil
            end
@@ -1635,7 +2576,17 @@ struct
       | _ => sigProg "$stream-pathname-str: expected 1 argument"),
     ("$stream-open", fn [pathV, dirV, bitsV, signedV, charPV, ifExV, ifDneV, extFmtV] =>
       let
-        val path = needStr ("open", pathV)
+        val (path, origPnOpt) =
+          case pathV of
+            V.Pathname origPn =>
+              let
+                val physPn =
+                  if Pn.isLogical origPn then Pn.translateLogicalPathname origPn
+                  else origPn
+              in
+                (Pn.namestring physPn, if Pn.isLogical origPn then SOME origPn else NONE)
+              end
+          | _ => (needStr ("open", pathV), NONE)
         val dir =
           case kwNameOf ("open", dirV) of
             "INPUT" => V.StreamIn
@@ -1655,7 +2606,11 @@ struct
                elemCharP = elemCharP, ifExists = ifExists, ifDoesNotExist = ifDoesNotExist,
                externalFormat = extFmt
              } of
-          SOME strm => V.Stream strm
+          SOME (strm as V.ClStream sr) =>
+            (case origPnOpt of
+               SOME origPn => streamOrigPathnameTable := IntMap.insert (!streamOrigPathnameTable, #id sr, origPn)
+             | NONE => ();
+             V.Stream strm)
         | NONE => V.Nil
       end
       | _ => sigProg "$stream-open: expected 8 arguments"),
@@ -2052,7 +3007,10 @@ struct
            if Pn.isLogical p then v
            else sigType ("logical-pathname: pathname is not a logical pathname", v, "LOGICAL-PATHNAME")
        | V.Arr a =>
-           if A.isString a then V.Pathname (Pn.parseLogicalNamestring (A.stringToUtf8 a, NONE))
+           if A.isString a then
+             (case Pn.parseLogicalNamestringOpt (A.stringToUtf8 a, NONE) of
+                SOME lp => V.Pathname lp
+              | NONE => sigType ("logical-pathname: invalid logical pathname namestring", v, "LOGICAL-PATHNAME"))
            else sigType ("logical-pathname: expected logical pathname designator", v, "(OR LOGICAL-PATHNAME STRING FILE-STREAM)")
        | V.Stream _ =>
            let val p = pathnameOfDesignator ("logical-pathname", v) in
@@ -2485,11 +3443,117 @@ struct
         V.smlToList (List.map V.Pkg (ClPackage.packageUsedByList p handle ClPackage.PackageError {message, ...} => sigPkg (message, v)))
       end
       | _ => sigProg "package-used-by-list: expected 1 argument"),
+    ("package-shadowing-symbols", fn [v] =>
+      let
+        val p =
+          case v of
+            V.Pkg pk => pk
+          | _ =>
+              let val nm =
+                case v of
+                  V.Char cp => Utf8.implode [cp]
+                | V.Arr a => if A.isString a then A.stringToUtf8 a
+                           else sigType ("package-shadowing-symbols: expected package designator", v, "(OR PACKAGE STRING SYMBOL CHARACTER)")
+                | _ => case V.resolveSym v of SOME s => ClSym.name s
+                       | NONE => sigType ("package-shadowing-symbols: expected package designator", v, "(OR PACKAGE STRING SYMBOL CHARACTER)")
+              in
+                case ClPackage.findPackage (V.pkgRegistry, nm) of
+                  SOME pk => pk
+                | NONE => sigPkg ("package-shadowing-symbols: no such package", v)
+              end
+      in
+        V.smlToList (List.map V.symToVal (ClPackage.packageShadowingSymbols p))
+      end
+      | _ => sigProg "package-shadowing-symbols: expected 1 argument"),
+    ("rename-package", fn args =>
+      let
+        val (pkgV, newNameV, nicksV) =
+          case args of
+            [p, nn] => (p, nn, V.Nil)
+          | [p, nn, nks] => (p, nn, nks)
+          | _ => sigProg "rename-package: expected 2 or 3 arguments"
+        fun resolveP pv =
+          case pv of
+            V.Pkg pk => pk
+          | _ =>
+              let val nm = case pv of V.Char cp => Utf8.implode [cp] | V.Arr a => if A.isString a then A.stringToUtf8 a else sigType ("rename-package: expected package", pv, "PACKAGE")
+                                    | _ => case V.resolveSym pv of SOME sy => ClSym.name sy | NONE => sigType ("rename-package: expected package", pv, "PACKAGE")
+              in case ClPackage.findPackage (V.pkgRegistry, nm) of SOME pk => pk | NONE => sigPkg ("rename-package: no such package", pv) end
+        fun strDes x =
+          case x of
+            V.Char cp => Utf8.implode [cp]
+          | V.Arr a => if A.isString a then A.stringToUtf8 a else sigType ("rename-package: expected string designator", x, "STRING-DESIGNATOR")
+          | _ => case V.resolveSym x of SOME s => ClSym.name s | NONE => sigType ("rename-package: expected string designator", x, "STRING-DESIGNATOR")
+        val p = resolveP pkgV
+        val newName = strDes newNameV
+        val newNicks = List.map strDes (needList ("rename-package", nicksV))
+      in
+        V.Pkg (ClPackage.renamePackage (V.pkgRegistry, p, newName, newNicks)
+               handle ClPackage.PackageError {message, ...} => sigPkg (message, pkgV))
+      end),
+    ("find-all-symbols", fn [strV] =>
+      let
+        val nm =
+          case strV of
+            V.Char cp => Utf8.implode [cp]
+          | V.Arr a => if A.isString a then A.stringToUtf8 a
+                     else sigType ("find-all-symbols: expected string designator", strV, "STRING-DESIGNATOR")
+          | _ => case V.resolveSym strV of SOME s => ClSym.name s
+                 | NONE => sigType ("find-all-symbols: expected string designator", strV, "STRING-DESIGNATOR")
+      in
+        V.smlToList (List.map V.symToVal (ClPackage.findAllSymbols (V.pkgRegistry, nm)))
+      end
+      | _ => sigProg "find-all-symbols: expected 1 argument"),
+    ("gentemp", fn args =>
+      let
+        val (prefix, pkgOpt) =
+          case args of
+            [] => ("T", NONE)
+          | [pv] => (needStr ("gentemp", pv), NONE)
+          | [pv, pkv] => (needStr ("gentemp", pv), SOME pkv)
+          | _ => sigProg "gentemp: expected 0 to 2 arguments"
+        val p =
+          case pkgOpt of
+            NONE =>
+              (case V.internCl "*PACKAGE*" of
+                 V.Sym cell => (case Sp.getSpecialVal cell of SOME (V.Pkg pk) => pk | _ => ClPackage.clUserPackage V.pkgRegistry)
+               | _ => ClPackage.clUserPackage V.pkgRegistry)
+          | SOME (V.Pkg pk) => pk
+          | SOME pv =>
+              let val nm = case pv of V.Char cp => Utf8.implode [cp] | V.Arr a => if A.isString a then A.stringToUtf8 a else sigType ("gentemp: expected package", pv, "PACKAGE")
+                                    | _ => case V.resolveSym pv of SOME sy => ClSym.name sy | NONE => sigType ("gentemp: expected package", pv, "PACKAGE")
+              in case ClPackage.findPackage (V.pkgRegistry, nm) of SOME pk => pk | NONE => sigPkg ("gentemp: no such package", pv) end
+      in
+        V.symToVal (ClPackage.gentemp (V.pkgRegistry, prefix, p)
+                    handle ClPackage.PackageError {message, ...} => sigPkg (message, V.Nil))
+      end),
+    ("readtablep", fn [V.Readtable _] => V.tVal | [_] => V.Nil | _ => sigProg "readtablep: expected 1 argument"),
     ("make-package", fn args =>
       (case args of
          [] => sigProg "make-package: expected at least 1 argument"
        | nmV :: kws =>
            let
+             fun sigPkgCont (contMsg : string, msg : string, pkgV : V.cl_val) : unit =
+               let
+                 val cerrorSym = case V.internCl "CERROR" of V.Sym c => ClSym.cellSym c | _ => raise Fail "CERROR"
+               in
+                 if ClSym.fboundp (V.symRegistry, cerrorSym) then
+                   let
+                     val cerrorFn = ClSym.symbolFunction (V.symRegistry, cerrorSym)
+                     val condVal =
+                       let val mkSym = case V.internCl "MAKE-CONDITION" of V.Sym c => ClSym.cellSym c | _ => raise Fail "MC" in
+                         if ClSym.fboundp (V.symRegistry, mkSym) then
+                           ClControl.callVal (ClSym.symbolFunction (V.symRegistry, mkSym),
+                             Vector.fromList [V.internCl "PACKAGE-ERROR", V.internKw "PACKAGE", pkgV])
+                         else
+                           ClControl.makeSimpleCondition ("PACKAGE-ERROR", msg, [("PACKAGE", pkgV)])
+                       end
+                   in
+                     ignore (ClControl.callVal (cerrorFn, Vector.fromList [V.makeString contMsg, condVal]))
+                   end
+                 else
+                   ignore (sigPkg (msg, pkgV))
+               end
              fun strDes (who, v) =
                case v of
                  V.Char cp => Utf8.implode [cp]
@@ -2505,30 +3569,96 @@ struct
                      | NONE => sigPkg (who ^ ": no such package: " ^ nm, v)
                    end
              val name = strDes ("make-package", nmV)
+             val allowOther =
+               let
+                 fun scan [] = false
+                   | scan [_] = sigProg "make-package: odd keyword arguments"
+                   | scan (k :: v :: rest) =
+                       case V.resolveSym k of
+                         SOME s =>
+                           if ClSym.isKeyword s andalso ClSym.name s = "ALLOW-OTHER-KEYS" then
+                             V.isTruthy v
+                           else scan rest
+                       | NONE => scan rest
+               in
+                 scan kws
+               end
              val nicks = ref []
+             val nicksSet = ref false
              val uses = ref [ClPackage.clPackage V.pkgRegistry]
+             val usesSet = ref false
              fun lp [] = ()
                | lp [_] = sigProg "make-package: odd keyword arguments"
                | lp (k :: v :: rest) =
-                   let val kw = kwNameOf ("make-package", k) in
-                     if kw = "NICKNAMES" then
-                       nicks := List.map (fn x => strDes ("make-package", x)) (needList ("make-package", v))
-                     else if kw = "USE" then
-                       uses := List.map (fn x => resolveP ("make-package", x)) (needList ("make-package", v))
-                     else ();
-                     lp rest
+                   let
+                     val kwOpt =
+                       case V.resolveSym k of
+                         SOME s => if ClSym.isKeyword s then SOME (ClSym.name s) else NONE
+                       | NONE => NONE
+                   in
+                     case kwOpt of
+                       SOME "NICKNAMES" =>
+                         (if not (!nicksSet) then
+                            (nicks := List.map (fn x => strDes ("make-package", x)) (needList ("make-package", v));
+                             nicksSet := true)
+                          else ();
+                          lp rest)
+                     | SOME "USE" =>
+                         (if not (!usesSet) then
+                            (uses := List.map (fn x => resolveP ("make-package", x)) (needList ("make-package", v));
+                             usesSet := true)
+                          else ();
+                          lp rest)
+                     | SOME "ALLOW-OTHER-KEYS" => lp rest
+                     | _ =>
+                         if allowOther then lp rest
+                         else sigProg "make-package: unrecognized keyword argument"
                    end
              val () = lp kws
-             val pk = ClPackage.makePackage (V.pkgRegistry, {name = name, nicknames = !nicks, use = !uses})
-               handle ClPackage.PackageError {message, ...} => sigPkg (message, nmV)
+             fun findConflict [] = NONE
+               | findConflict (n :: rest) =
+                   (case ClPackage.findPackage (V.pkgRegistry, n) of
+                      SOME ex => SOME (n, ex)
+                    | NONE => findConflict rest)
            in
-             V.Pkg pk
+             case findConflict (name :: !nicks) of
+               SOME (cn, exPkg) =>
+                 (sigPkgCont ("Use existing package", "package name or nickname already exists: " ^ cn, V.Pkg exPkg);
+                  V.Pkg exPkg)
+             | NONE =>
+                 let
+                   val pk = ClPackage.makePackage (V.pkgRegistry, {name = name, nicknames = !nicks, use = !uses})
+                     handle ClPackage.PackageError {message, ...} => sigPkg (message, nmV)
+                 in
+                   V.Pkg pk
+                 end
            end)),
     ("delete-package", fn [v] =>
       let
-        val p =
+        fun sigPkgCont (contMsg : string, msg : string, pkgV : V.cl_val) : unit =
+          let
+            val cerrorSym = case V.internCl "CERROR" of V.Sym c => ClSym.cellSym c | _ => raise Fail "CERROR"
+          in
+            if ClSym.fboundp (V.symRegistry, cerrorSym) then
+              let
+                val cerrorFn = ClSym.symbolFunction (V.symRegistry, cerrorSym)
+                val condVal =
+                  let val mkSym = case V.internCl "MAKE-CONDITION" of V.Sym c => ClSym.cellSym c | _ => raise Fail "MC" in
+                    if ClSym.fboundp (V.symRegistry, mkSym) then
+                      ClControl.callVal (ClSym.symbolFunction (V.symRegistry, mkSym),
+                        Vector.fromList [V.internCl "PACKAGE-ERROR", V.internKw "PACKAGE", pkgV])
+                    else
+                      ClControl.makeSimpleCondition ("PACKAGE-ERROR", msg, [("PACKAGE", pkgV)])
+                  end
+              in
+                ignore (ClControl.callVal (cerrorFn, Vector.fromList [V.makeString contMsg, condVal]))
+              end
+            else
+              ignore (sigPkg (msg, pkgV))
+          end
+        val pOpt =
           case v of
-            V.Pkg pk => pk
+            V.Pkg pk => SOME pk
           | _ =>
               let val nm =
                 case v of
@@ -2538,13 +3668,22 @@ struct
                 | _ => case V.resolveSym v of SOME s => ClSym.name s
                        | NONE => sigType ("delete-package: expected package designator", v, "(OR PACKAGE STRING SYMBOL CHARACTER)")
               in
-                case ClPackage.findPackage (V.pkgRegistry, nm) of
-                  SOME pk => pk
-                | NONE => sigPkg ("delete-package: no such package", v)
+                ClPackage.findPackage (V.pkgRegistry, nm)
               end
       in
-        V.boolVal (ClPackage.deletePackage (V.pkgRegistry, p)
-          handle ClPackage.PackageError {message, ...} => sigPkg (message, v))
+        case pOpt of
+          NONE =>
+            (sigPkgCont ("Ignore deletion of nonexistent package", "delete-package: no such package", v);
+             V.Nil)
+        | SOME p =>
+            if ClPackage.isDeleted p then V.Nil
+            else if not (List.null (ClPackage.packageUsedByList p)) then
+              (sigPkgCont ("Unuse and delete package", "delete-package: package is used by other packages", V.Pkg p);
+               V.boolVal (ClPackage.deletePackageWith (V.pkgRegistry, fn _ => ClPackage.ContinueAction, p)
+                 handle ClPackage.PackageError {message, ...} => sigPkg (message, v)))
+            else
+              V.boolVal (ClPackage.deletePackage (V.pkgRegistry, p)
+                handle ClPackage.PackageError {message, ...} => sigPkg (message, v))
       end
       | _ => sigProg "delete-package: expected 1 argument"),
     ("find-symbol", fn args =>
@@ -2666,8 +3805,29 @@ struct
                                     | _ => case V.resolveSym pv of SOME sy => ClSym.name sy | NONE => sigType ("import: expected package", pv, "PACKAGE")
               in case ClPackage.findPackage (V.pkgRegistry, nm) of SOME pk => pk | NONE => sigPkg ("import: no such package", pv) end
       in
-        ClPackage.import (V.pkgRegistry, syms, p)
-          handle ClPackage.PackageError {message, ...} => sigPkg (message, symsV);
+        (ClPackage.import (V.pkgRegistry, syms, p)
+         handle ClPackage.PackageError {message, ...} =>
+           let
+             val cerrorSym = case V.internCl "CERROR" of V.Sym c => ClSym.cellSym c | _ => raise Fail "CERROR"
+           in
+             if ClSym.fboundp (V.symRegistry, cerrorSym) then
+               let
+                 val cerrorFn = ClSym.symbolFunction (V.symRegistry, cerrorSym)
+                 val condVal =
+                   let val mkSym = case V.internCl "MAKE-CONDITION" of V.Sym c => ClSym.cellSym c | _ => raise Fail "MC" in
+                     if ClSym.fboundp (V.symRegistry, mkSym) then
+                       ClControl.callVal (ClSym.symbolFunction (V.symRegistry, mkSym),
+                         Vector.fromList [V.internCl "PACKAGE-ERROR", V.internKw "PACKAGE", V.Pkg p])
+                     else
+                       ClControl.makeSimpleCondition ("PACKAGE-ERROR", message, [("PACKAGE", V.Pkg p)])
+                   end
+               in
+                 ignore (ClControl.callVal (cerrorFn, Vector.fromList [V.makeString "Shadowing-import conflicting symbols", condVal]));
+                 ClPackage.shadowingImport (V.pkgRegistry, syms, p)
+               end
+             else
+               ignore (sigPkg (message, symsV))
+           end);
         V.tVal
       end),
     ("shadow", fn args =>
@@ -2791,6 +3951,47 @@ struct
           importFrom = imports, interns = interns, exports = exports,
           localNicknames = localNicks
         }
+        val _ =
+          let
+            fun sigPkgCont (contMsg : string, msg : string, pkgV : V.cl_val) : unit =
+              let
+                val cerrorSym = case V.internCl "CERROR" of V.Sym c => ClSym.cellSym c | _ => raise Fail "CERROR"
+              in
+                if ClSym.fboundp (V.symRegistry, cerrorSym) then
+                  let
+                    val cerrorFn = ClSym.symbolFunction (V.symRegistry, cerrorSym)
+                    val condVal =
+                      let val mkSym = case V.internCl "MAKE-CONDITION" of V.Sym c => ClSym.cellSym c | _ => raise Fail "MC" in
+                        if ClSym.fboundp (V.symRegistry, mkSym) then
+                          ClControl.callVal (ClSym.symbolFunction (V.symRegistry, mkSym),
+                            Vector.fromList [V.internCl "PACKAGE-ERROR", V.internKw "PACKAGE", pkgV])
+                        else
+                          ClControl.makeSimpleCondition ("PACKAGE-ERROR", msg, [("PACKAGE", pkgV)])
+                      end
+                  in
+                    ignore (ClControl.callVal (cerrorFn, Vector.fromList [V.makeString contMsg, condVal]))
+                  end
+                else
+                  ignore (sigPkg (msg, pkgV))
+              end
+            fun checkImportPairs pairs =
+              List.app (fn (fromPkgName, symNames) =>
+                case ClPackage.findPackage (V.pkgRegistry, fromPkgName) of
+                  NONE => ()
+                | SOME fromPkg =>
+                    List.app (fn sname =>
+                      case ClPackage.findSymbol (sname, fromPkg) of
+                        SOME _ => ()
+                      | NONE =>
+                          (sigPkgCont ("Intern symbol " ^ sname ^ " in package " ^ fromPkgName,
+                                       "defpackage " ^ name ^ ": symbol " ^ sname ^ " not found in " ^ fromPkgName,
+                                       V.Pkg fromPkg);
+                           ignore (ClPackage.intern (V.pkgRegistry, sname, fromPkg))))
+                      symNames) pairs
+          in
+            checkImportPairs shadowImports;
+            checkImportPairs imports
+          end
         val pk = ClPackage.defpackage (V.pkgRegistry, spec)
           handle ClPackage.PackageError {message, ...} => sigPkg (message, at 0)
       in
@@ -2893,7 +4094,7 @@ struct
                        case r of
                          V.Fix z => Real.fromInt z
                        | V.Big z => Real.fromLargeInt z
-                       | V.Ratio q => Real.fromLargeInt (Rational.num q) / Real.fromLargeInt (Rational.den q)
+                       | V.Ratio q => Rational.toReal q
                        | V.SingleFloat x => x
                        | V.DoubleFloat x => x
                    in
@@ -2980,30 +4181,18 @@ struct
         V.boolVal (CodePoint.major (CodePoint.category c) = CodePoint.Letter)
       end | _ => sigProg "alpha-char-p: expected 1 argument"),
     ("upper-case-p", fn [v] =>
-      let val c = needChar ("upper-case-p", v) in
-        V.boolVal (CodePoint.category c = CodePoint.UppercaseLetter orelse
-                   (CodePoint.toLower c <> c andalso CodePoint.toUpper c = c))
-      end | _ => sigProg "upper-case-p: expected 1 argument"),
+      V.boolVal (isUpperCharCode (needChar ("upper-case-p", v)))
+      | _ => sigProg "upper-case-p: expected 1 argument"),
     ("lower-case-p", fn [v] =>
-      let val c = needChar ("lower-case-p", v) in
-        V.boolVal (CodePoint.category c = CodePoint.LowercaseLetter orelse
-                   (CodePoint.toUpper c <> c andalso CodePoint.toLower c = c))
-      end | _ => sigProg "lower-case-p: expected 1 argument"),
+      V.boolVal (isLowerCharCode (needChar ("lower-case-p", v)))
+      | _ => sigProg "lower-case-p: expected 1 argument"),
     ("both-case-p", fn [v] =>
-      let val c = needChar ("both-case-p", v)
-          val cat = CodePoint.category c
-      in
-        V.boolVal (cat = CodePoint.UppercaseLetter orelse cat = CodePoint.LowercaseLetter orelse
-                   (CodePoint.toLower c <> c) orelse (CodePoint.toUpper c <> c))
+      let val c = needChar ("both-case-p", v) in
+        V.boolVal (isUpperCharCode c orelse isLowerCharCode c)
       end | _ => sigProg "both-case-p: expected 1 argument"),
     ("graphic-char-p", fn [v] =>
-      let val c = needChar ("graphic-char-p", v)
-          val cat = CodePoint.category c
-      in
-        V.boolVal (c >= 32 andalso c <> 127 andalso not (c >= 128 andalso c <= 159)
-                   andalso cat <> CodePoint.Control andalso cat <> CodePoint.Surrogate
-                   andalso cat <> CodePoint.LineSeparator andalso cat <> CodePoint.ParagraphSeparator)
-      end | _ => sigProg "graphic-char-p: expected 1 argument"),
+      V.boolVal (isGraphicCharCode (needChar ("graphic-char-p", v)))
+      | _ => sigProg "graphic-char-p: expected 1 argument"),
     ("alphanumericp", fn [v] =>
       let val c = needChar ("alphanumericp", v) in
         V.boolVal (CodePoint.major (CodePoint.category c) = CodePoint.Letter orelse (c >= 48 andalso c <= 57))
@@ -3022,51 +4211,46 @@ struct
       in V.boolVal (allDiff cs) end
       | [] => sigProg "char/=: expected at least 1 argument"),
     ("char-equal", fn (c0 :: rest) =>
-      let val k0 = CodePoint.toUpper (needChar ("char-equal", c0)) in
-        V.boolVal (List.all (fn x => CodePoint.toUpper (needChar ("char-equal", x)) = k0) rest)
+      let
+        val ks = List.map (fn x => clCharUpcase (needChar ("char-equal", x))) (c0 :: rest)
+        val k0 = hd ks
+      in
+        V.boolVal (List.all (fn k => k = k0) (tl ks))
       end | [] => sigProg "char-equal: expected at least 1 argument"),
     ("char-not-equal", fn (c0 :: rest) =>
       let
-        val ks = List.map (fn x => CodePoint.toUpper (needChar ("char-not-equal", x))) (c0 :: rest)
+        val ks = List.map (fn x => clCharUpcase (needChar ("char-not-equal", x))) (c0 :: rest)
         fun allDiff [] = true
           | allDiff (x :: xs) = List.all (fn y => x <> y) xs andalso allDiff xs
       in V.boolVal (allDiff ks) end
       | [] => sigProg "char-not-equal: expected at least 1 argument"),
     ("char-lessp", fn (c0 :: rest) =>
       let
+        val ks = List.map (fn x => clCharUpcase (needChar ("char-lessp", x))) (c0 :: rest)
         fun lp (_, []) = true
-          | lp (prev, x :: xs) =
-              let val nxt = CodePoint.toUpper (needChar ("char-lessp", x)) in
-                prev < nxt andalso lp (nxt, xs)
-              end
-      in V.boolVal (lp (CodePoint.toUpper (needChar ("char-lessp", c0)), rest)) end
+          | lp (prev, nxt :: xs) = prev < nxt andalso lp (nxt, xs)
+      in V.boolVal (lp (hd ks, tl ks)) end
       | [] => sigProg "char-lessp: expected at least 1 argument"),
     ("char-greaterp", fn (c0 :: rest) =>
       let
+        val ks = List.map (fn x => clCharUpcase (needChar ("char-greaterp", x))) (c0 :: rest)
         fun lp (_, []) = true
-          | lp (prev, x :: xs) =
-              let val nxt = CodePoint.toUpper (needChar ("char-greaterp", x)) in
-                prev > nxt andalso lp (nxt, xs)
-              end
-      in V.boolVal (lp (CodePoint.toUpper (needChar ("char-greaterp", c0)), rest)) end
+          | lp (prev, nxt :: xs) = prev > nxt andalso lp (nxt, xs)
+      in V.boolVal (lp (hd ks, tl ks)) end
       | [] => sigProg "char-greaterp: expected at least 1 argument"),
     ("char-not-greaterp", fn (c0 :: rest) =>
       let
+        val ks = List.map (fn x => clCharUpcase (needChar ("char-not-greaterp", x))) (c0 :: rest)
         fun lp (_, []) = true
-          | lp (prev, x :: xs) =
-              let val nxt = CodePoint.toUpper (needChar ("char-not-greaterp", x)) in
-                prev <= nxt andalso lp (nxt, xs)
-              end
-      in V.boolVal (lp (CodePoint.toUpper (needChar ("char-not-greaterp", c0)), rest)) end
+          | lp (prev, nxt :: xs) = prev <= nxt andalso lp (nxt, xs)
+      in V.boolVal (lp (hd ks, tl ks)) end
       | [] => sigProg "char-not-greaterp: expected at least 1 argument"),
     ("char-not-lessp", fn (c0 :: rest) =>
       let
+        val ks = List.map (fn x => clCharUpcase (needChar ("char-not-lessp", x))) (c0 :: rest)
         fun lp (_, []) = true
-          | lp (prev, x :: xs) =
-              let val nxt = CodePoint.toUpper (needChar ("char-not-lessp", x)) in
-                prev >= nxt andalso lp (nxt, xs)
-              end
-      in V.boolVal (lp (CodePoint.toUpper (needChar ("char-not-lessp", c0)), rest)) end
+          | lp (prev, nxt :: xs) = prev >= nxt andalso lp (nxt, xs)
+      in V.boolVal (lp (hd ks, tl ks)) end
       | [] => sigProg "char-not-lessp: expected at least 1 argument"),
 
     (* ---- Package-Local Nicknames (M27B) ---- *)

@@ -257,9 +257,7 @@ struct
     | NONE => Constituent
 
   fun isInvalidConstituent (cp : int) : bool =
-    (cp >= 0 andalso cp <= 8)
-    orelse cp = 11
-    orelse (cp >= 14 andalso cp <= 31)
+    (cp >= 0 andalso cp <= 32)
     orelse cp = 127
 
   fun isDispatchMacroChar (rt : 'd readtable, cp : int) : bool =

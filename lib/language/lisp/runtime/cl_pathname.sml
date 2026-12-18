@@ -403,8 +403,11 @@ struct
         }
       end
 
-  fun parseLogicalNamestring (raw : string, expectedHostOpt : string option) : V.cl_pathname =
+  exception LogicalParseFail of string
+
+  fun parseLogicalNamestringCore (raw : string, expectedHostOpt : string option) : V.cl_pathname =
     let
+      fun failLP msg = raise LogicalParseFail msg
       val (hostStr, body) =
         case findColonBeforeSlash raw of
           SOME cIdx =>
@@ -413,12 +416,12 @@ struct
               val rest = String.substring (raw, cIdx + 1, String.size raw - cIdx - 1)
             in
               if not (isLogicalHostName h) then
-                parseError ("Invalid logical pathname host in: " ^ raw)
+                failLP ("Invalid logical pathname host in: " ^ raw)
               else
                 (case expectedHostOpt of
                    SOME eh =>
                      if toUpperStr eh <> toUpperStr h then
-                       parseError ("Logical host mismatch: expected " ^ eh ^ ", got " ^ h)
+                       failLP ("Logical host mismatch: expected " ^ eh ^ ", got " ^ h)
                      else ()
                  | NONE => ());
               (toUpperStr h, rest)
@@ -427,13 +430,13 @@ struct
             (case expectedHostOpt of
                SOME eh =>
                  if not (isLogicalHostName eh) then
-                   parseError ("Invalid logical host: " ^ eh)
+                   failLP ("Invalid logical host: " ^ eh)
                  else (toUpperStr eh, raw)
-             | NONE => parseError ("Logical pathname missing host in: " ^ raw))
+             | NONE => failLP ("Logical pathname missing host in: " ^ raw))
       (* Reject '/' or extra ':' in logical body *)
       val () =
         if CharVector.exists (fn c => c = #"/" orelse c = #":") body then
-          parseError ("Illegal character in logical pathname: " ^ raw)
+          failLP ("Illegal character in logical pathname: " ^ raw)
         else ()
       val hasLeadingSemi = String.size body > 0 andalso String.sub (body, 0) = #";"
       val trimmedBody =
@@ -447,14 +450,14 @@ struct
           [] => ([], "")
         | last :: revInit => (List.rev revInit, last)
       fun parseLogicalDirSeg seg =
-        if seg = "" then parseError ("Empty directory component in logical pathname: " ^ raw)
+        if seg = "" then failLP ("Empty directory component in logical pathname: " ^ raw)
         else if seg = "*" then V.DirWild
         else if seg = "**" then V.DirWildInferiors
         else if isLogicalWildWord seg then
           if CharVector.exists (fn c => c = #"*") seg then
-            parseError ("Partial wildcard in logical directory not supported: " ^ seg)
+            failLP ("Partial wildcard in logical directory not supported: " ^ seg)
           else V.DirLit (toUpperStr seg)
-        else parseError ("Invalid logical directory word '" ^ seg ^ "' in: " ^ raw)
+        else failLP ("Invalid logical directory word '" ^ seg ^ "' in: " ^ raw)
       val dirItems = List.map parseLogicalDirSeg dirSegsRaw
       val dir =
         if hasLeadingSemi then V.DirRel dirItems
@@ -462,7 +465,7 @@ struct
       fun parseLogicalComp s =
         if s = "" then V.PathNil
         else if isLogicalWildWord s then parseComp (toUpperStr s)
-        else parseError ("Invalid logical pathname component '" ^ s ^ "' in: " ^ raw)
+        else failLP ("Invalid logical pathname component '" ^ s ^ "' in: " ^ raw)
       fun parseLogicalVer s =
         let val u = toUpperStr s in
           if u = "" then V.VerNil
@@ -472,8 +475,8 @@ struct
             case Int.fromString u of
               SOME n =>
                 if n > 0 andalso CharVector.all Char.isDigit u then V.VerInt n
-                else parseError ("Invalid logical pathname version '" ^ s ^ "' in: " ^ raw)
-            | NONE => parseError ("Invalid logical pathname version '" ^ s ^ "' in: " ^ raw)
+                else failLP ("Invalid logical pathname version '" ^ s ^ "' in: " ^ raw)
+            | NONE => failLP ("Invalid logical pathname version '" ^ s ^ "' in: " ^ raw)
         end
       val (name, ptype, ver) =
         if filePart = "" then (V.PathNil, V.PathNil, V.VerNil)
@@ -481,18 +484,18 @@ struct
           case splitOnChar (#".", filePart) of
             [nm] => (parseLogicalComp nm, V.PathNil, V.VerNil)
           | [nm, tp] =>
-              (if nm = "" then parseError ("Missing name before type in logical pathname: " ^ raw)
+              (if nm = "" then failLP ("Missing name before type in logical pathname: " ^ raw)
                else parseLogicalComp nm,
-               if tp = "" then parseError ("Empty type in logical pathname: " ^ raw)
+               if tp = "" then failLP ("Empty type in logical pathname: " ^ raw)
                else parseLogicalComp tp,
                V.VerNil)
           | [nm, tp, vs] =>
-              (if nm = "" then parseError ("Missing name in logical pathname: " ^ raw)
+              (if nm = "" then failLP ("Missing name in logical pathname: " ^ raw)
                else parseLogicalComp nm,
-               if tp = "" then parseError ("Empty type in logical pathname: " ^ raw)
+               if tp = "" then failLP ("Empty type in logical pathname: " ^ raw)
                else parseLogicalComp tp,
                parseLogicalVer vs)
-          | _ => parseError ("Too many '.' separators in logical pathname: " ^ raw)
+          | _ => failLP ("Too many '.' separators in logical pathname: " ^ raw)
     in
       makePathname {
         host = SOME hostStr,
@@ -504,6 +507,14 @@ struct
         logical = true
       }
     end
+
+  fun parseLogicalNamestring (raw : string, expectedHostOpt : string option) : V.cl_pathname =
+    parseLogicalNamestringCore (raw, expectedHostOpt)
+    handle LogicalParseFail msg => parseError msg
+
+  fun parseLogicalNamestringOpt (raw : string, expectedHostOpt : string option) : V.cl_pathname option =
+    SOME (parseLogicalNamestringCore (raw, expectedHostOpt))
+    handle LogicalParseFail _ => NONE
 
   fun parseNamestring (raw : string) : V.cl_pathname =
     case findColonBeforeSlash raw of
@@ -948,6 +959,7 @@ struct
   fun matchVersion (src : V.path_version, pat : V.path_version) : bool =
     case pat of
       V.VerWild => true
+    | V.VerNil => true
     | _ => src = pat
 
   fun pathnameMatchWithCaptures (src as V.ClPathname s, wild as V.ClPathname w)
@@ -1351,12 +1363,34 @@ struct
 
   fun directory (p : V.cl_pathname) : V.cl_pathname list =
     let
+      fun hasIllegalUpDir (d : V.path_dir) : bool =
+        let
+          fun hasWildUp [] = false
+            | hasWildUp (V.DirWildInferiors :: V.DirUp :: _) = true
+            | hasWildUp (V.DirWildInferiors :: V.DirBack :: _) = true
+            | hasWildUp (_ :: rest) = hasWildUp rest
+        in
+          case d of
+            V.DirAbs (V.DirUp :: _) => true
+          | V.DirAbs (V.DirBack :: _) => true
+          | V.DirAbs xs => hasWildUp xs
+          | V.DirRel xs => hasWildUp xs
+          | V.DirUnspec => false
+        end
       val phys0 as V.ClPathname r0 = translateLogicalPathname p
+      val () =
+        if hasIllegalUpDir (#directory r0) then
+          fileError ("directory: invalid :UP/:BACK component in pathname", p)
+        else ()
       val cwdDir = dirPathnameFromAbsStr (OS.FileSys.getDir ())
       val phys as V.ClPathname pr =
         case #directory r0 of
           V.DirAbs _ => phys0
         | _ => mergePathnames (phys0, cwdDir)
+      val () =
+        if hasIllegalUpDir (#directory pr) then
+          fileError ("directory: invalid :UP/:BACK component in pathname", phys)
+        else ()
       val dirItems =
         case #directory pr of
           V.DirAbs xs => xs
@@ -1376,7 +1410,8 @@ struct
                 else
                   let
                     val full = joinPath (dirPath, entry)
-                    val isD = (OS.FileSys.isDir full) handle OS.SysErr _ => false
+                    val isLnk = (OS.FileSys.isLink full) handle OS.SysErr _ => false
+                    val isD = (not isLnk) andalso ((OS.FileSys.isDir full) handle OS.SysErr _ => false)
                   in
                     if isD then loop (entry :: acc) else loop acc
                   end
@@ -1494,19 +1529,18 @@ struct
     let
       val (oldPhys, oldS) = resolvePhysical oldP
       val oldTrue = truename oldPhys
-      val newPhys0 = translateLogicalPathname newP
-      val mergedNew = mergePathnames (newPhys0, oldPhys)
-      val newS = namestring mergedNew
+      val defaultedNew = mergePathnames (newP, oldP)
+      val (mergedPhys, newS) = resolvePhysical defaultedNew
       val () =
-        if wildPathnameP mergedNew then
-          fileError ("Wildcard target not allowed in rename-file: " ^ newS, mergedNew)
+        if wildPathnameP mergedPhys then
+          fileError ("Wildcard target not allowed in rename-file: " ^ newS, mergedPhys)
         else ()
       val () = OS.FileSys.rename {old = oldS, new = newS}
         handle OS.SysErr (msg, _) =>
           fileError ("rename-file failed (" ^ oldS ^ " -> " ^ newS ^ "): " ^ msg, oldPhys)
-      val newTrue = truename mergedNew
+      val newTrue = truename mergedPhys
     in
-      (mergedNew, oldTrue, newTrue)
+      (defaultedNew, oldTrue, newTrue)
     end
 
   fun ensureDirectoriesExist (p : V.cl_pathname) : V.cl_pathname * bool =
@@ -1540,7 +1574,7 @@ struct
         end
       val _ = List.foldl mkdirStep prefix segs
     in
-      (phys, !createdAny)
+      (p, !createdAny)
     end
 
   fun fileAuthor (p : V.cl_pathname) : string option =

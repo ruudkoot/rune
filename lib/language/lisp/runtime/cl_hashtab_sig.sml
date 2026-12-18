@@ -9,6 +9,7 @@ sig
     test : ClVal.hashtab_test,
     size : int,
     rehashSize : real,
+    rehashSizeVal : ClVal.cl_val option,
     rehashThreshold : real
   } -> ClVal.cl_hashtab
 
@@ -23,6 +24,10 @@ sig
 
   (* `rehashSize ht` returns the rehash growth parameter of `ht`. *)
   val rehashSize : ClVal.cl_hashtab -> real
+
+  (* `rehashSizeVal ht` returns the exact ANSI Common Lisp `:rehash-size`
+     value (integer `>= 1` or float `> 1.0`) stored for `ht`. *)
+  val rehashSizeVal : ClVal.cl_hashtab -> ClVal.cl_val
 
   (* `rehashThreshold ht` returns the load-factor threshold of `ht`. *)
   val rehashThreshold : ClVal.cl_hashtab -> real

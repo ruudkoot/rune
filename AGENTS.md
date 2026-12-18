@@ -303,7 +303,9 @@ keep these invariants:
   `rprolog.build`, whose plan `rprolog.plan` is likewise in `RUNE_ONLY_PLANS`
   and read by no host (below); those of rscheme, the Scheme roadmap's compiler,
   are in `rscheme.build`, whose plan `rscheme.plan` is likewise in
-  `RUNE_ONLY_PLANS` and read by no host (below). After an edit of one of these
+  `RUNE_ONLY_PLANS` and read by no host (below); those of rlisp, the Common Lisp
+  roadmap's compiler, are in `rlisp.build`, whose plan `rlisp.plan` is likewise
+  in `RUNE_ONLY_PLANS` and read by no host (below). After an edit of one of these
   build files, or of a build file they use, run `make plans` and commit what it
   prints (docs/building.md, How a host gets its list).
 * The Rune release that stage 0 starts from comes from `make hosts`
@@ -510,6 +512,10 @@ keep these invariants:
   alone builds and tests them (`make test-rscheme`), while `make test-lib-hosts`,
   the host builds, and `make check-cross` leave them out (`lib/unicode`
   `CaseFold` additions remain 100% host-portable across all six SML hosts).
+  The same Rune-only rule applies to `lib/language/lisp` and rlisp
+  (`rlisp.build`, `src/rlisp`) (docs/plans/language/lisp.md, D17): Rune alone
+  builds and tests them (`make test-rlisp`), while `make test-lib-hosts`, the
+  host builds, and `make check-cross` leave them out.
   The compiler library retains the compiler's existing documented host
   compatibility adaptations when its sources move under `lib/compiler`;
   this extraction exception does not authorize workarounds in other

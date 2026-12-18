@@ -78,9 +78,11 @@ sig
     | Incomplete
     | Invalid of ClSource.span * string
 
-  (* Mutable dynamic reader state mirroring ANSI `*package*`, `*readtable*`,
-     `*read-base*`, `*read-suppress*`, `*read-eval*`,
-     `*read-default-float-format*`, `*features*`, and `#.` evaluation hook. *)
+  (* Mutable dynamic reader state for the Common Lisp reader.
+
+     Mirrors ANSI `*package*`, `*readtable*`, `*read-base*`, `*read-suppress*`,
+     `*read-eval*`, `*read-default-float-format*`, `*features*`, and the `#.`
+     evaluation hook. *)
   type config = {
     pkgReg : ClPackage.registry,
     package : ClPackage.package ref,
@@ -112,9 +114,10 @@ sig
 
   (* ---- Configuration and stream construction ---- *)
 
-  (* `defaultConfig reg` creates a fresh ANSI reader config over `reg`
-     (`*package* = CL-USER`, `*read-base* = 10`, `*read-eval* = true`,
-     `*read-default-float-format* = SingleFloat`). *)
+  (* `defaultConfig reg` creates a fresh ANSI reader config over `reg`.
+
+     Initializes `*package* = CL-USER`, `*read-base* = 10`,
+     `*read-eval* = true`, and `*read-default-float-format* = SingleFloat`. *)
   val defaultConfig : ClPackage.registry -> config
 
   (* `openString (cfg, file, src)` opens a reader stream over UTF-8 string
@@ -203,4 +206,12 @@ sig
   (* `formatError err` formats a `ReadError` payload as a human-readable
      diagnostic string. *)
   val formatError : {span : ClSource.span, kind : err_kind, message : string} -> string
+
+  (* `setOpaqueSeqHook f` installs a runtime hook that unpacks an opaque marker
+     symbol produced by `#.` into its sequence elements for `#nA`. *)
+  val setOpaqueSeqHook : (ClSym.sym -> spanned list option) -> unit
+
+  (* `setOpaqueStrHook f` installs a runtime hook that extracts a UTF-8 string
+     from an opaque marker symbol produced by `#.` for `#P` and `#S`. *)
+  val setOpaqueStrHook : (ClSym.sym -> string option) -> unit
 end

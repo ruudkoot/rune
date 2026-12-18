@@ -23,9 +23,7 @@ struct
 
   fun runCmd (cmd : string) : bool * string =
     let
-      val idx = !tmpCounter
-      val () = tmpCounter := idx + 1
-      val outPath = "/tmp/rune_cl_abi_cmd_" ^ Int.toString idx ^ ".out"
+      val outPath = OS.FileSys.tmpName ()
       val status = OS.Process.system (cmd ^ " > " ^ shellQuote outPath ^ " 2>&1")
       val out = (readAllFile outPath) handle _ => ""
       val () = (OS.FileSys.remove outPath) handle _ => ()
@@ -37,9 +35,20 @@ struct
     let
       val idx = !tmpCounter
       val () = tmpCounter := idx + 1
-      val dir = "/tmp/rune_cl_abi_" ^ tag ^ "_" ^ Int.toString idx
-      val (ok, out) = runCmd ("rm -rf " ^ shellQuote dir ^ " && mkdir -p " ^ shellQuote dir)
-      val () = if ok then () else raise Fail ("mkdir failed: " ^ out)
+      val us = LargeInt.toString (Time.toMicroseconds (Time.now ()))
+      fun tryMk n =
+        let
+          val tok = OS.FileSys.tmpName ()
+          val () = (OS.FileSys.remove tok) handle _ => ()
+          val dir = tok ^ "_cl_abi_" ^ tag ^ "_" ^ us ^ "_" ^ Int.toString idx ^ "_" ^ Int.toString n
+        in
+          if OS.FileSys.access (dir, []) then tryMk (n + 1)
+          else
+            (OS.FileSys.mkDir dir; dir)
+            handle e as OS.SysErr _ =>
+              if n < 100 then tryMk (n + 1) else raise e
+        end
+      val dir = tryMk 0
       val () = tempDirs := dir :: !tempDirs
     in
       dir
@@ -188,7 +197,7 @@ struct
       val () = ClSupport.rt_init ()
       val dummySym = ClSym.tSym
       val dummyArr = ClArray.makeVector [ClVal.Fixnum 1]
-      val dummyHt = ClHashtab.makeHashTable {test = ClVal.HtEql, size = 4, rehashSize = 1.5, rehashThreshold = 0.75}
+      val dummyHt = ClHashtab.makeHashTable {test = ClVal.HtEql, size = 4, rehashSize = 1.5, rehashSizeVal = NONE, rehashThreshold = 0.75}
       val dummyRat = Rational.make (IntInf.fromInt 3, IntInf.fromInt 4)
       val dummyPkg = ClPackage.clPackage ClVal.pkgRegistry
       val dummyPath = ClPathname.parseNamestring "foo.lisp"

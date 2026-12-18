@@ -179,16 +179,38 @@
   (vector-push-extend ch (%xp-char-buf xp))
   ch)
 
+(defun %xp-fast-str-backing (str)
+  (when (and (%compiled-runtime-p) (stringp str))
+    str))
+
 (defun %xp-push-string (xp str start end)
-  (let ((buf (%xp-char-buf xp))
-        (i start))
-    (tagbody
-     lp
-       (when (< i end)
-         (vector-push-extend (char str i) buf)
-         (setq i (1+ i))
-         (go lp))))
-  str)
+  (let* ((buf (%xp-char-buf xp))
+         (cnt (- end start)))
+    (when (> cnt 0)
+      (let* ((fp (fill-pointer buf))
+             (need (+ fp cnt))
+             (cap (array-total-size buf)))
+        (when (> need cap)
+          (adjust-array buf (max (* cap 2) need)))
+        (if (%compiled-runtime-p)
+            (let ((i start)
+                  (j fp))
+              (tagbody
+               lp
+                 (when (< i end)
+                   (%set-char buf j (char str i))
+                   (setq i (1+ i))
+                   (setq j (1+ j))
+                   (go lp)))
+              (setf (fill-pointer buf) need))
+            (let ((i start))
+              (tagbody
+               lp
+                 (when (< i end)
+                   (vector-push-extend (char str i) buf)
+                   (setq i (1+ i))
+                   (go lp)))))))
+    str))
 
 (defun %xp-push-op (xp op)
   (let ((ops (%xp-ops xp)))
@@ -262,7 +284,15 @@
        (%xp-push-string s str start fin)
        str)
       (t
-       (funcall *%xp-prev-write-string* str s :start start :end fin)
+       (if (and (%compiled-runtime-p) (null (nth-value 0 (array-displacement str))))
+           (funcall *%xp-prev-write-string* str s :start start :end fin)
+           (let ((i start))
+             (tagbody
+              lp
+                (when (< i fin)
+                  (funcall *%xp-prev-write-char* (char str i) s)
+                  (setq i (1+ i))
+                  (go lp)))))
        (%xp-update-col-string s str start fin)
        str))))
 
@@ -406,15 +436,18 @@
          (go lp)))
     (or res (1- n))))
 
-(defun %xp-scan-text-width (cbuf from to start-col)
+(defun %xp-scan-text-width (cbuf from to start-col &optional limit-col)
   ;; Returns (values new-col has-raw-nl-p)
-  (let ((col start-col)
-        (has-nl nil)
-        (i from))
+  (let* ((col start-col)
+         (has-nl nil)
+         (i from)
+         (bk (%xp-fast-str-backing cbuf)))
     (tagbody
      lp
-       (when (and (not has-nl) (< i to))
-         (let ((ch (char cbuf i)))
+       (when (and (not has-nl)
+                  (< i to)
+                  (or (null limit-col) (<= col limit-col)))
+         (let ((ch (if bk (%prim-char bk i) (char cbuf i))))
            (if (char= ch #\Newline)
                (setq has-nl t)
                (setq col (1+ col))))
@@ -443,7 +476,7 @@
                 (tag (svref op 0))
                 (op-pos (svref op 1)))
            (when (> op-pos pos)
-             (multiple-value-bind (nc has-nl) (%xp-scan-text-width cbuf pos op-pos col)
+             (multiple-value-bind (nc has-nl) (%xp-scan-text-width cbuf pos op-pos col right-margin)
                (setq col nc)
                (when (or has-nl (> col right-margin))
                  (setq fits nil)))
@@ -480,11 +513,12 @@
                     (setq fits nil))))))
            (setq i (1+ i))
            (go lp))))
-    (when (and fits (not done) (< pos c-len))
-      (multiple-value-bind (nc has-nl) (%xp-scan-text-width cbuf pos c-len col)
-        (setq col nc)
-        (when (or has-nl (> col right-margin))
-          (setq fits nil))))
+    (when (and (not done) (< pos c-len))
+      (when fits
+        (multiple-value-bind (nc has-nl) (%xp-scan-text-width cbuf pos c-len col right-margin)
+          (setq col nc)
+          (when (or has-nl (> col right-margin))
+            (setq fits nil)))))
     fits))
 
 (defun %xp-find-next-newline-at-or-outer (ops from-idx target-block-idx)
@@ -519,13 +553,14 @@
          (n-ops (length ops))
          (right-margin (%xp-effective-right-margin))
          (miser-width *print-miser-width*)
-         (max-lines *print-lines*)
+         (max-lines (if *print-readably* nil *print-lines*))
          (line-num 1)
          (cur-col (%xp-get-stream-col base))
          (cur-line (%xp-make-char-buf))
          (protected-len 0)
+         (line-empty-p (= cur-col 0))
          ;; Stack of active block records:
-         ;; #(block-idx section-col indent-col broken-p miser-p per-line-prefix suffix)
+         ;; #(block-idx section-col indent-col broken-p miser-p per-line-prefix suffix sec-start-line)
          (blk-stk nil)
          (blk-sec-alist nil)
          (aborted nil)
@@ -548,29 +583,96 @@
                       (setq k (1+ k))
                       (go lp)))))
              (flush-line-text ()
-               (when (> (length cur-line) 0)
-                 (let ((s (make-string (length cur-line))))
-                   (dotimes (k (length cur-line))
-                     (setf (char s k) (char cur-line k)))
-                   (funcall *%xp-prev-write-string* s base)
-                   (setf (fill-pointer cur-line) 0))))
+               (let ((len (length cur-line)))
+                 (when (> len 0)
+                   (let ((s (make-string len)))
+                     (if (%compiled-runtime-p)
+                         (let ((k 0))
+                           (tagbody
+                            lp
+                              (when (< k len)
+                                (%set-char s k (char cur-line k))
+                                (setq k (1+ k))
+                                (go lp))))
+                         (dotimes (k len)
+                           (setf (char s k) (char cur-line k))))
+                     (funcall *%xp-prev-write-string* s base)
+                     (setf (fill-pointer cur-line) 0)))))
              (emit-raw-slice (from to)
-               (let ((k from))
-                 (tagbody
-                  lp
-                    (when (< k to)
-                      (let ((ch (char cbuf k)))
-                        (if (char= ch #\Newline)
-                            (progn
+               (let ((bk (%xp-fast-str-backing cbuf))
+                     (k from))
+                 (if bk
+                     (let ((run-start from))
+                       (tagbody
+                        lp
+                          (when (< k to)
+                            (when (char= (char bk k) #\Newline)
+                              (when (> k run-start)
+                                (let* ((cnt (- k run-start))
+                                       (fp (fill-pointer cur-line))
+                                       (need (+ fp cnt))
+                                       (cap (array-total-size cur-line)))
+                                  (when (> need cap)
+                                    (adjust-array cur-line (max (* cap 2) need)))
+                                  (let ((si run-start)
+                                        (di fp))
+                                    (tagbody
+                                     cp
+                                       (when (< si k)
+                                         (%set-char cur-line di (char bk si))
+                                         (setq si (1+ si))
+                                         (setq di (1+ di))
+                                         (go cp)))
+                                    (setf (fill-pointer cur-line) need))
+                                  (setq cur-col (+ cur-col cnt))
+                                  (setq line-empty-p nil)))
                               (flush-line-text)
                               (funcall *%xp-prev-terpri* base)
                               (%xp-set-stream-col base 0)
                               (setq cur-col 0)
                               (setq protected-len 0)
-                              (setq line-num (1+ line-num)))
-                            (emit-ch-out ch)))
-                      (setq k (1+ k))
-                      (go lp)))))
+                              (setq line-empty-p t)
+                              (setq line-num (1+ line-num))
+                              (setq run-start (1+ k)))
+                            (setq k (1+ k))
+                            (go lp)))
+                       (when (> k run-start)
+                         (let* ((cnt (- k run-start))
+                                (fp (fill-pointer cur-line))
+                                (need (+ fp cnt))
+                                (cap (array-total-size cur-line)))
+                           (when (> need cap)
+                             (adjust-array cur-line (max (* cap 2) need)))
+                           (let ((si run-start)
+                                 (di fp))
+                             (tagbody
+                              cp
+                                (when (< si k)
+                                  (%set-char cur-line di (char bk si))
+                                  (setq si (1+ si))
+                                  (setq di (1+ di))
+                                  (go cp)))
+                             (setf (fill-pointer cur-line) need))
+                           (setq cur-col (+ cur-col cnt))
+                           (setq line-empty-p nil))))
+                     (tagbody
+                      lp
+                        (when (< k to)
+                          (let ((ch (char cbuf k)))
+                            (if (char= ch #\Newline)
+                                (progn
+                                  (flush-line-text)
+                                  (funcall *%xp-prev-terpri* base)
+                                  (%xp-set-stream-col base 0)
+                                  (setq cur-col 0)
+                                  (setq protected-len 0)
+                                  (setq line-empty-p t)
+                                  (setq line-num (1+ line-num)))
+                                (progn
+                                  (emit-ch-out ch)
+                                  (setq line-empty-p nil))))
+                          (setq k (1+ k))
+                          (go lp))))))
              (find-blk (bidx)
                (let ((cur blk-stk)
                      (hit nil))
@@ -593,7 +695,7 @@
                       (go lp)))
                  (setf (fill-pointer cur-line) len)
                  (setq cur-col (- cur-col (- old-len len)))))
-             (break-line (strip-p)
+             (break-line (strip-p indent-p)
                (when strip-p
                  (strip-trailing-spaces))
                (if (and (integerp max-lines) (>= line-num (max 1 max-lines)))
@@ -617,14 +719,20 @@
                        (let ((plp (svref b 5)))
                          (when (and (stringp plp) (> (length plp) 0))
                            (emit-str-out plp))))
-                     (let* ((pfx-col cur-col)
-                            (target (if blk-stk (svref (car blk-stk) 2) 0))
-                            (spaces (max 0 (- target pfx-col))))
-                       (dotimes (sp spaces)
-                         (declare (ignore sp))
-                         (emit-ch-out #\Space))
-                       (setq protected-len (length cur-line))
-                       (%xp-set-stream-col base cur-col))))))
+                     (setq protected-len (length cur-line))
+                     (when indent-p
+                       (let* ((pfx-col cur-col)
+                              (target (if blk-stk
+                                          (if (svref (car blk-stk) 4)
+                                              (svref (car blk-stk) 1)
+                                              (svref (car blk-stk) 2))
+                                          0))
+                              (spaces (max 0 (- target pfx-col))))
+                         (dotimes (sp spaces)
+                           (declare (ignore sp))
+                           (emit-ch-out #\Space))))
+                     (setq line-empty-p t)
+                     (%xp-set-stream-col base cur-col)))))
       (tagbody
        op-lp
          (when (and (not aborted) (< i n-ops))
@@ -644,7 +752,7 @@
                                      (<= (- right-margin sec-col) miser-width)))
                        (fits (%xp-section-fits-p cbuf ops i end-idx sec-col
                                                  right-margin blk-sec-alist t))
-                       (rec (vector i sec-col sec-col (not fits) miser-p plp sfx)))
+                       (rec (vector i sec-col sec-col (not fits) miser-p plp sfx line-num)))
                   (setq blk-stk (cons rec blk-stk))
                   (setq blk-sec-alist (cons (cons i sec-col) blk-sec-alist))))
                ((eq tag :end-block)
@@ -652,7 +760,7 @@
                   (setq blk-stk (cdr blk-stk))))
                ((eq tag :indent)
                 (let ((blk (find-blk (svref op 4))))
-                  (when blk
+                  (when (and blk (not (svref blk 4)))
                     (let* ((kind (svref op 2))
                            (n (truncate (svref op 3)))
                            (base-col (if (eq kind :block) (svref blk 1) cur-col)))
@@ -661,12 +769,17 @@
                 (let* ((blk (find-blk (svref op 5)))
                        (sc (if blk (svref blk 1) 0))
                        (adv (%xp-tab-advance (svref op 2) (svref op 3) (svref op 4) cur-col sc)))
+                  (when (> adv 0)
+                    (setq line-empty-p nil))
                   (dotimes (sp adv)
                     (declare (ignore sp))
                     (emit-ch-out #\Space))))
                ((eq tag :fresh-line)
-                (when (> cur-col protected-len)
-                  (break-line nil)))
+                (let ((blk (find-blk (svref op 2))))
+                  (when (and (not line-empty-p) (> cur-col protected-len))
+                    (break-line nil nil))
+                  (when blk
+                    (setf (svref blk 7) line-num))))
                ((eq tag :newline)
                 (let* ((nkind (svref op 2))
                        (blk (find-blk (svref op 3)))
@@ -678,7 +791,7 @@
                           ((eq nkind :linear) t)
                           ((eq nkind :miser) (svref blk 4))
                           ((eq nkind :fill)
-                           (if (svref blk 4)
+                           (if (or (svref blk 4) (/= line-num (svref blk 7)))
                                t
                                (let* ((next-end (%xp-find-next-newline-at-or-outer ops i (svref op 3)))
                                       (end-is-blk (eq (svref (aref ops next-end) 0) :end-block)))
@@ -686,7 +799,10 @@
                                                           right-margin blk-sec-alist end-is-blk)))))
                           (t nil))))
                   (when should-break
-                    (break-line (not (eq nkind :unconditional))))))))
+                    (let ((is-uncond (eq nkind :unconditional)))
+                      (break-line (not is-uncond) (not is-uncond))))
+                  (when (and blk (not (eq nkind :unconditional)))
+                    (setf (svref blk 7) line-num))))))
            (setq i (1+ i))
            (go op-lp)))
       (when (and (not aborted) (< pos c-len))
@@ -749,12 +865,17 @@
   (let ((rem (svref state 0))
         (cnt (svref state 1)))
     (cond
-      ((null rem) (values nil t))
+      ((and (not (null rem)) (not (consp rem)))
+       (%xp-emit-raw-string ". " stream)
+       (%xp-write-object rem stream *%xp-depth*)
+       (values nil t))
       ((and (not *print-readably*) *print-length* (>= cnt *print-length*))
        (%xp-emit-raw-string "..." stream)
        (values nil t))
-      ((or (not (consp rem))
-           (and (> cnt 0) (%xp-circle-lookup rem)))
+      ((null rem)
+       (setf (svref state 1) (1+ cnt))
+       (values nil nil))
+      ((and (> cnt 0) (%xp-circle-lookup rem))
        (%xp-emit-raw-string ". " stream)
        (%xp-write-object rem stream *%xp-depth*)
        (values nil t))
@@ -773,6 +894,13 @@
       (%xp-type-error per-line-prefix 'string))
     (unless (stringp suffix)
       (%xp-type-error suffix 'string))
+    (when (and *print-circle* (not *%circle-active*) (not *%circle-scanning*) (consp list))
+      (let* ((tbl (%xp-build-circle-table list))
+             (*%circle-active* t)
+             (*%circle-table* tbl)
+             (*%circle-counter* 0))
+        (return-from %xp-run-logical-block
+          (%xp-run-logical-block s list prefix per-line-prefix suffix body-fn))))
     (if (not (listp list))
         (progn
           (%xp-write-object list s *%xp-depth*)
@@ -854,6 +982,10 @@
            (,pfx-var ,prefix)
            (,plp-var ,per-line-prefix)
            (,sfx-var ,suffix))
+       ,@(when prefix-p
+           `((unless (stringp ,pfx-var) (%xp-type-error ,pfx-var 'string))))
+       ,@(when per-line-p
+           `((unless (stringp ,plp-var) (%xp-type-error ,plp-var 'string))))
        (%xp-run-logical-block
         ,dest-var ,list-var ,pfx-var ,plp-var ,sfx-var
         (lambda (,xp-var ,state-var)
@@ -1112,6 +1244,13 @@
                       (push (if (< (* r 2) s) d (1+ d)) digits))))))
             (values (nreverse digits) k)))))))
 
+(defun %xp-shortest-float-digits (f)
+  (if (%xp-compiled-runtime-p)
+      (let ((pair (cl::%float-shortest-digits f)))
+        (values (car pair) (cdr pair)))
+      (multiple-value-bind (digits exp) (%xp-burger-dybvig f)
+        (values (%xp-digits-to-str digits) exp))))
+
 (defun %xp-format-float (f)
   ;; NaN check: (/= f f); Inf check: (and (/= f 0) (= f (* 2 f)))
   (cond
@@ -1129,31 +1268,28 @@
             (neg-p (or (< f 0) (eql f -0.0f0) (eql f -0.0d0)))
             (sgn-str (if neg-p "-" ""))
             (marker (cond (same-as-default "e") (single-p "f") (t "d"))))
-       (if (and (%xp-compiled-runtime-p) default-is-single)
-           (%xp-prim-prin1-to-string f)
-           (if (= f 0)
-               (if same-as-default
-                   (%xp-str-cat sgn-str "0.0")
-                   (%xp-str-cat sgn-str "0.0" marker "0"))
-               (multiple-value-bind (digits exp) (%xp-burger-dybvig f)
-                 (let* ((len (length digits))
-                        (dstr (%xp-digits-to-str digits))
-                        (body
-                         (cond
-                           ((and (>= exp 1) (<= exp 7))
-                            (if (<= len exp)
-                                (%xp-str-cat sgn-str dstr (%xp-zeros-str (- exp len)) ".0")
-                                (%xp-str-cat sgn-str (subseq dstr 0 exp) "." (subseq dstr exp))))
-                           ((and (>= exp -2) (<= exp 0))
-                            (%xp-str-cat sgn-str "0." (%xp-zeros-str (- exp)) dstr))
-                           (t
-                            (let ((e (1- exp))
-                                  (frac (if (> len 1) (subseq dstr 1) "0")))
-                              (%xp-str-cat sgn-str (subseq dstr 0 1) "." frac
-                                           marker (%xp-int-to-str e 10)))))))
-                   (if (or same-as-default (and (or (< exp -2) (> exp 7))))
-                       body
-                       (%xp-str-cat body marker "0"))))))))))
+       (if (= f 0)
+           (if same-as-default
+               (%xp-str-cat sgn-str "0.0")
+               (%xp-str-cat sgn-str "0.0" marker "0"))
+           (multiple-value-bind (dstr exp) (%xp-shortest-float-digits f)
+             (let* ((len (length dstr))
+                    (body
+                     (cond
+                       ((and (>= exp 1) (<= exp 7))
+                        (if (<= len exp)
+                            (%xp-str-cat sgn-str dstr (%xp-zeros-str (- exp len)) ".0")
+                            (%xp-str-cat sgn-str (subseq dstr 0 exp) "." (subseq dstr exp))))
+                       ((and (>= exp -2) (<= exp 0))
+                        (%xp-str-cat sgn-str "0." (%xp-zeros-str (- exp)) dstr))
+                       (t
+                        (let ((e (1- exp))
+                              (frac (if (> len 1) (subseq dstr 1) "0")))
+                          (%xp-str-cat sgn-str (subseq dstr 0 1) "." frac
+                                       marker (%xp-int-to-str e 10)))))))
+               (if (or same-as-default (and (or (< exp -2) (> exp 7))))
+                   body
+                   (%xp-str-cat body marker "0")))))))))
 
 (defun %xp-write-float (f stream)
   (%xp-emit-raw-string (%xp-format-float f) stream)
@@ -1174,21 +1310,14 @@
 
 (defun %xp-write-char-obj (ch stream)
   (if (or *print-escape* *print-readably*)
-      (let ((cp (char-code ch)))
+      (progn
         (%xp-emit-raw-string "#\\" stream)
-        (cond
-          ((= cp 0) (%xp-emit-raw-string "Null" stream))
-          ((= cp 8) (%xp-emit-raw-string "Backspace" stream))
-          ((= cp 9) (%xp-emit-raw-string "Tab" stream))
-          ((= cp 10) (%xp-emit-raw-string "Newline" stream))
-          ((= cp 12) (%xp-emit-raw-string "Page" stream))
-          ((= cp 13) (%xp-emit-raw-string "Return" stream))
-          ((= cp 32) (%xp-emit-raw-string "Space" stream))
-          ((= cp 127) (%xp-emit-raw-string "Rubout" stream))
-          ((%xp-char-needs-hex-p cp)
-           (%xp-emit-raw-string "U+" stream)
-           (%xp-emit-raw-string (%xp-int-to-str cp 16) stream))
-          (t (%xp-emit-raw-char ch stream))))
+        (if (graphic-char-p ch)
+            (%xp-emit-raw-char ch stream)
+            (let ((nm (char-name ch)))
+              (if nm
+                  (%xp-emit-raw-string nm stream)
+                  (%xp-emit-raw-char ch stream)))))
       (%xp-emit-raw-char ch stream))
   ch)
 
@@ -1197,16 +1326,23 @@
     (if (or *print-escape* *print-readably*)
         (progn
           (%xp-emit-raw-char #\" stream)
-          (let ((i 0))
+          (let ((sb (%xp-fast-str-backing str))
+                (run-start 0)
+                (i 0))
             (tagbody
              lp
                (when (< i n)
-                 (let ((ch (char str i)))
+                 (let ((ch (if sb (%prim-char sb i) (char str i))))
                    (when (or (char= ch #\") (char= ch #\\))
-                     (%xp-emit-raw-char #\\ stream))
-                   (%xp-emit-raw-char ch stream))
+                     (when (> i run-start)
+                       (%xp-emit-raw-string str stream run-start i))
+                     (%xp-emit-raw-char #\\ stream)
+                     (%xp-emit-raw-char ch stream)
+                     (setq run-start (1+ i))))
                  (setq i (1+ i))
-                 (go lp))))
+                 (go lp)))
+            (when (> n run-start)
+              (%xp-emit-raw-string str stream run-start n)))
           (%xp-emit-raw-char #\" stream))
         (%xp-emit-raw-string str stream)))
   str)
@@ -1216,27 +1352,34 @@
 (defun %xp-alnum-char-p (ch)
   (or (digit-char-p ch 10) (both-case-p ch)))
 
-(defun %xp-apply-print-case (name print-case)
-  (let ((n (length name)))
-    (cond
-      ((eq print-case :upcase) name)
-      ((eq print-case :downcase) (string-downcase name))
-      ((eq print-case :capitalize)
-       (let ((out (make-string n))
-             (in-word nil)
-             (i 0))
-         (tagbody
-          lp
-            (when (< i n)
-              (let* ((ch (char name i))
-                     (al (%xp-alnum-char-p ch)))
-                (setf (char out i)
-                      (if in-word (char-downcase ch) (char-upcase ch)))
-                (setq in-word al))
-              (setq i (1+ i))
-              (go lp)))
-         out))
-      (t (%xp-type-error print-case '(member :upcase :downcase :capitalize))))))
+(defun %xp-apply-print-case (name print-case rt-case)
+  (unless (or (eq print-case :upcase) (eq print-case :downcase) (eq print-case :capitalize))
+    (%xp-type-error print-case '(member :upcase :downcase :capitalize)))
+  (let* ((n (length name))
+         (out (make-string n))
+         (in-word nil)
+         (i 0))
+    (tagbody
+     lp
+       (when (< i n)
+         (let* ((ch (char name i))
+                (al (%xp-alnum-char-p ch))
+                (elig (if (eq rt-case :upcase)
+                          (upper-case-p ch)
+                          (if (eq rt-case :downcase)
+                              (lower-case-p ch)
+                              nil))))
+           (setf (char out i)
+                 (if (not elig)
+                     ch
+                     (cond
+                       ((eq print-case :upcase) (char-upcase ch))
+                       ((eq print-case :downcase) (char-downcase ch))
+                       (t (if in-word (char-downcase ch) (char-upcase ch))))))
+           (setq in-word al))
+         (setq i (1+ i))
+         (go lp)))
+    out))
 
 (defun %xp-potential-number-p (name base)
   (let ((n (length name)))
@@ -1311,11 +1454,13 @@
       (or bad (and (eq rt-case :invert) has-u has-l)))))
 
 (defun %xp-format-symbol-name (name escape-p)
-  (let* ((rt-case (if (and (fboundp 'readtable-case)
-                           (fboundp 'boundp)
-                           (funcall (fdefinition 'boundp) '*readtable*))
-                      (funcall (fdefinition 'readtable-case) (symbol-value '*readtable*))
-                      :upcase))
+  (let* ((rt-case (if *print-readably*
+                      :upcase
+                      (if (and (fboundp 'readtable-case)
+                               (fboundp 'boundp)
+                               (funcall (fdefinition 'boundp) '*readtable*))
+                          (funcall (fdefinition 'readtable-case) (symbol-value '*readtable*))
+                          :upcase)))
          (base (%xp-validate-base))
          (pc *print-case*))
     (cond
@@ -1355,7 +1500,7 @@
            ((and has-u (not has-l)) (string-downcase name))
            ((and has-l (not has-u)) (string-upcase name))
            (t name))))
-      (t (%xp-apply-print-case name pc)))))
+      (t (%xp-apply-print-case name pc rt-case)))))
 
 (defun %xp-extract-pkg-name-from-str (raw)
   ;; Extract name from "#<PACKAGE \"FOO\">"
@@ -1469,10 +1614,15 @@
        (not (%xp-clos-instance-p obj))))
 
 (defun %xp-real-vector-p (obj)
-  (and (%xp-real-array-p obj)
+  (and (arrayp obj)
        (not (stringp obj))
        (not (bit-vector-p obj))
-       (= (array-rank obj) 1)))
+       (= (array-rank obj) 1)
+       (not (pathnamep obj))
+       (not (hash-table-p obj))
+       (not (random-state-p obj))
+       (not (%struct-instance-p obj))
+       (not (%xp-clos-instance-p obj))))
 
 (defun %xp-write-bit-vector (bv stream)
   (if (or *print-array* *print-readably*)
@@ -1491,7 +1641,24 @@
         (%xp-emit-raw-char #\> stream)))
   bv)
 
+(defun %xp-dims-readable-p (dims)
+  (let ((seen-zero nil)
+        (ok t)
+        (cur dims))
+    (tagbody
+     lp
+       (when (and ok (consp cur))
+         (if (= (car cur) 0)
+             (setq seen-zero t)
+             (when seen-zero
+               (setq ok nil)))
+         (setq cur (cdr cur))
+         (go lp)))
+    ok))
+
 (defun %xp-write-vector (vec stream depth)
+  (when (and *print-readably* (not (eq (array-element-type vec) t)))
+    (%signal-print-not-readable vec))
   (if (not (or *print-array* *print-readably*))
       (progn
         (%xp-emit-raw-string "#<VECTOR " stream)
@@ -1520,6 +1687,10 @@
   vec)
 
 (defun %xp-write-multi-array (arr stream depth)
+  (when *print-readably*
+    (unless (and (eq (array-element-type arr) t)
+                 (%xp-dims-readable-p (array-dimensions arr)))
+      (%signal-print-not-readable arr)))
   (if (not (or *print-array* *print-readably*))
       (let ((dims (array-dimensions arr)))
         (%xp-emit-raw-string "#<ARRAY " stream)
@@ -1657,6 +1828,10 @@
 
 (defun %xp-write-pathname (pn stream)
   (let ((ns (namestring pn)))
+    (when *print-readably*
+      (let ((rt-pn (ignore-errors (parse-namestring ns))))
+        (unless (and (pathnamep rt-pn) (equal pn rt-pn))
+          (%signal-print-not-readable pn))))
     (if (or *print-escape* *print-readably*)
         (progn
           (%xp-emit-raw-string "#P" stream)
@@ -1666,6 +1841,23 @@
   pn)
 
 (defun %xp-write-unreadable-default (obj stream)
+  (when (random-state-p obj)
+    (if (and (%xp-compiled-runtime-p) (fboundp '%random-state-to-string))
+        (progn
+          (%xp-emit-raw-string "#S(" stream)
+          (let ((*print-escape* t))
+            (%xp-write-symbol 'random-state stream))
+          (%xp-emit-raw-string " :" stream)
+          (%xp-emit-raw-string (%xp-format-symbol-name "STATE" t) stream)
+          (%xp-emit-raw-char #\Space stream)
+          (let ((*print-escape* t))
+            (%xp-write-string-obj (funcall (fdefinition '%random-state-to-string) obj) stream))
+          (%xp-emit-raw-char #\) stream)
+          (return-from %xp-write-unreadable-default obj))
+        (progn
+          (when *print-readably* (%signal-print-not-readable obj))
+          (%xp-emit-raw-string "#<RANDOM-STATE>" stream)
+          (return-from %xp-write-unreadable-default obj))))
   (when *print-readably*
     (%signal-print-not-readable obj))
   (cond
@@ -1721,7 +1913,7 @@
     (when body-fn
       (funcall body-fn s))
     (when identity
-      (when body-fn
+      (when (or body-fn (not type))
         (write-char #\Space s))
       (write-char #\{ s)
       (write-string (%xp-obj-identity-str object) s)
@@ -1852,7 +2044,11 @@
 ;;; ---- PPRINT-DISPATCH Tables & Standard Pretty Dispatchers ----
 
 (defstruct (%pprint-dispatch-table (:conc-name %ppd-) (:predicate %pprint-dispatch-table-p))
-  (entries nil))
+  (entries nil)
+  (cons-eql-ht nil)
+  (other-entries nil))
+
+(defvar *%xp-std-vector-type* '(and vector (not string) (not bit-vector)))
 
 (defvar *%standard-pprint-dispatch* (make-%pprint-dispatch-table :entries nil))
 
@@ -1865,8 +2061,30 @@
 (defun copy-pprint-dispatch (&optional (table *print-pprint-dispatch*))
   (let ((src (%xp-resolve-dispatch-table table)))
     (make-%pprint-dispatch-table
-     :entries (mapcar (lambda (e) (list (car e) (cadr e) (caddr e)))
-                      (%ppd-entries src)))))
+     :entries (%ppd-entries src)
+     :cons-eql-ht (%ppd-cons-eql-ht src)
+     :other-entries (%ppd-other-entries src))))
+
+(defun %xp-cons-eql-type-p (type-spec)
+  (and (consp type-spec)
+       (eq (car type-spec) 'cons)
+       (consp (cdr type-spec))
+       (null (cddr type-spec))
+       (consp (cadr type-spec))
+       (eq (caadr type-spec) 'eql)
+       (consp (cdadr type-spec))
+       (null (cddadr type-spec))))
+
+(defun %xp-rebuild-ppd-index (table)
+  (let ((ht (make-hash-table :test #'eql))
+        (others nil))
+    (dolist (e (%ppd-entries table))
+      (let ((ts (car e)))
+        (if (%xp-cons-eql-type-p ts)
+            (setf (gethash (cadadr ts) ht) e)
+            (push e others))))
+    (setf (%ppd-cons-eql-ht table) ht)
+    (setf (%ppd-other-entries table) (nreverse others))))
 
 (defun set-pprint-dispatch (type-specifier function &optional (priority 0)
                                                               (table *print-pprint-dispatch*))
@@ -1881,23 +2099,27 @@
     (when function
       (let ((fn (if (symbolp function) (fdefinition function) function)))
         (setq entries (cons (list type-specifier fn priority) entries))))
-    (setf (%ppd-entries table) entries))
+    (setf (%ppd-entries table) entries)
+    (%xp-rebuild-ppd-index table))
   nil)
-
-(defun %xp-cons-eql-type-p (type-spec)
-  (and (consp type-spec)
-       (eq (car type-spec) 'cons)
-       (consp (cdr type-spec))
-       (null (cddr type-spec))
-       (consp (cadr type-spec))
-       (eq (caadr type-spec) 'eql)
-       (consp (cdadr type-spec))
-       (null (cddadr type-spec))))
 
 (defun %xp-dispatch-typep (object type-spec)
   ;; Fast-path common dispatch patterns and avoid vector/array false positives in ClInterp.
   (cond
     ((eq type-spec 'cons) (consp object))
+    ((eq type-spec *%xp-std-vector-type*) (%xp-real-vector-p object))
+    ((eq type-spec 't) t)
+    ((eq type-spec 'null) (null object))
+    ((eq type-spec 'symbol) (symbolp object))
+    ((eq type-spec 'integer) (integerp object))
+    ((eq type-spec 'number) (numberp object))
+    ((eq type-spec 'character) (characterp object))
+    ((eq type-spec 'string) (stringp object))
+    ((eq type-spec 'bit-vector) (bit-vector-p object))
+    ((and (consp type-spec)
+          (eq (car type-spec) 'and)
+          (equal type-spec *%xp-std-vector-type*))
+     (%xp-real-vector-p object))
     ((%xp-cons-eql-type-p type-spec)
      (and (consp object) (eql (car object) (cadadr type-spec))))
     ((or (pathnamep object) (hash-table-p object) (random-state-p object)
@@ -1938,7 +2160,13 @@
         (best-type nil)
         (best-fn nil)
         (best-prio nil))
-    (dolist (entry (%ppd-entries tbl))
+    (when (consp object)
+      (let ((ht (%ppd-cons-eql-ht tbl)))
+        (when ht
+          (let ((e (gethash (car object) ht)))
+            (when e
+              (setq best-type (car e) best-fn (cadr e) best-prio (caddr e)))))))
+    (dolist (entry (%ppd-other-entries tbl))
       (let ((ts (car entry))
             (fn (cadr entry))
             (pr (caddr entry)))
@@ -2131,7 +2359,7 @@
 (defun %xp-init-standard-dispatch ()
   (let ((tbl *%standard-pprint-dispatch*))
     (set-pprint-dispatch 'cons #'%xp-std-pprint-cons 0 tbl)
-    (set-pprint-dispatch '(and vector (not string) (not bit-vector))
+    (set-pprint-dispatch *%xp-std-vector-type*
                          #'%xp-std-pprint-vector 0 tbl)
     (set-pprint-dispatch '(cons (eql quote)) #'%xp-std-pprint-quote 0 tbl)
     (set-pprint-dispatch '(cons (eql function)) #'%xp-std-pprint-function 0 tbl)

@@ -1,0 +1,57 @@
+name	kind	signature	realisations	status	origin	source
+CL_ARRAY	signature			required	declared	lib/language/lisp/runtime/cl_array_sig.sml
+CL_CLOS_RT	signature			required	declared	lib/language/lisp/runtime/cl_clos_rt_sig.sml
+CL_CONTROL	signature			required	declared	lib/language/lisp/runtime/cl_control_sig.sml
+CL_CORE	signature			required	declared	lib/language/lisp/core/cl_core_sig.sml
+CL_CORE_LINT	signature			required	declared	lib/language/lisp/core/cl_core_lint_sig.sml
+CL_CORE_TEXT	signature			required	declared	lib/language/lisp/core/cl_core_text_sig.sml
+CL_EQUAL	signature			required	declared	lib/language/lisp/runtime/cl_equal_sig.sml
+CL_EXPAND	signature			required	declared	lib/language/lisp/expand/cl_expand_sig.sml
+CL_EXPAND_LINT	signature			required	declared	lib/language/lisp/expand/cl_expand_lint_sig.sml
+CL_FASL	signature			required	declared	lib/language/lisp/core/cl_fasl_sig.sml
+CL_HASHTAB	signature			required	declared	lib/language/lisp/runtime/cl_hashtab_sig.sml
+CL_INTERP	signature			required	declared	lib/language/lisp/core/cl_interp_sig.sml
+CL_LAMBDA_LIST	signature			required	declared	lib/language/lisp/expand/cl_lambda_list_sig.sml
+CL_LIBRARY	signature			required	declared	lib/language/lisp/library/cl_library_sig.sml
+CL_NUM	signature			required	declared	lib/language/lisp/runtime/cl_num_sig.sml
+CL_PACKAGE	signature			required	declared	lib/language/lisp/pkg/cl_package_sig.sml
+CL_PATHNAME	signature			required	declared	lib/language/lisp/runtime/cl_pathname_sig.sml
+CL_PRIMS	signature			required	declared	lib/language/lisp/runtime/cl_prims_sig.sml
+CL_PRINT	signature			required	declared	lib/language/lisp/syntax/cl_print_sig.sml
+CL_READER	signature			required	declared	lib/language/lisp/syntax/cl_reader_sig.sml
+CL_READTABLE	signature			required	declared	lib/language/lisp/syntax/cl_readtable_sig.sml
+CL_SOURCE	signature			required	declared	lib/language/lisp/syntax/cl_source_sig.sml
+CL_SPECIAL	signature			required	declared	lib/language/lisp/runtime/cl_special_sig.sml
+CL_STREAM	signature			required	declared	lib/language/lisp/runtime/cl_stream_sig.sml
+CL_SUBTYPE	signature			required	declared	lib/language/lisp/runtime/cl_subtype_sig.sml
+CL_SUPPORT	signature			required	declared	lib/language/lisp/runtime/cl_support_sig.sml
+CL_SYM	signature			required	declared	lib/language/lisp/pkg/cl_sym_sig.sml
+CL_VAL	signature			required	declared	lib/language/lisp/runtime/cl_val_sig.sml
+ClArray	structure	CL_ARRAY		required	claimed	lib/language/lisp/runtime/cl_array.sml
+ClClosRt	structure	CL_CLOS_RT		required	claimed	lib/language/lisp/runtime/cl_clos_rt.sml
+ClControl	structure	CL_CONTROL		required	claimed	lib/language/lisp/runtime/cl_control.sml
+ClCore	structure	CL_CORE		required	claimed	lib/language/lisp/core/cl_core.sml
+ClCoreLint	structure	CL_CORE_LINT		required	claimed	lib/language/lisp/core/cl_core_lint.sml
+ClCoreText	structure	CL_CORE_TEXT		required	claimed	lib/language/lisp/core/cl_core_text.sml
+ClEqual	structure	CL_EQUAL		required	claimed	lib/language/lisp/runtime/cl_equal.sml
+ClExpand	structure	CL_EXPAND		required	claimed	lib/language/lisp/expand/cl_expand.sml
+ClExpandLint	structure	CL_EXPAND_LINT		required	claimed	lib/language/lisp/expand/cl_expand_lint.sml
+ClFasl	structure	CL_FASL		required	claimed	lib/language/lisp/core/cl_fasl.sml
+ClHashtab	structure	CL_HASHTAB		required	claimed	lib/language/lisp/runtime/cl_hashtab.sml
+ClInterp	structure	CL_INTERP		required	claimed	lib/language/lisp/core/cl_interp.sml
+ClLambdaList	structure	CL_LAMBDA_LIST		required	claimed	lib/language/lisp/expand/cl_lambda_list.sml
+ClLibrary	structure	CL_LIBRARY		required	claimed	lib/language/lisp/library/cl_library.sml
+ClNum	structure	CL_NUM		required	claimed	lib/language/lisp/runtime/cl_num.sml
+ClPackage	structure	CL_PACKAGE		required	claimed	lib/language/lisp/pkg/cl_package.sml
+ClPathname	structure	CL_PATHNAME		required	claimed	lib/language/lisp/runtime/cl_pathname.sml
+ClPrims	structure	CL_PRIMS		required	claimed	lib/language/lisp/runtime/cl_prims.sml
+ClPrint	structure	CL_PRINT		required	claimed	lib/language/lisp/syntax/cl_print.sml
+ClReader	structure	CL_READER		required	claimed	lib/language/lisp/syntax/cl_reader.sml
+ClReadtable	structure	CL_READTABLE		required	claimed	lib/language/lisp/syntax/cl_readtable.sml
+ClSource	structure	CL_SOURCE		required	claimed	lib/language/lisp/syntax/cl_source.sml
+ClSpecial	structure	CL_SPECIAL		required	claimed	lib/language/lisp/runtime/cl_special.sml
+ClStream	structure	CL_STREAM		required	claimed	lib/language/lisp/runtime/cl_stream.sml
+ClSubtype	structure	CL_SUBTYPE		required	claimed	lib/language/lisp/runtime/cl_subtype.sml
+ClSupport	structure	CL_SUPPORT		required	claimed	lib/language/lisp/runtime/cl_support.sml
+ClSym	structure	CL_SYM		required	claimed	lib/language/lisp/pkg/cl_sym.sml
+ClVal	structure	CL_VAL		required	claimed	lib/language/lisp/runtime/cl_val.sml

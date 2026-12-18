@@ -124,21 +124,23 @@ struct
         end
 
   fun findStdlibDir (opts : O.options, progName : string) : string option =
-    case #stdlibDir opts of
-      SOME d => SOME d
-    | NONE =>
-        let
-          val baseDir = OS.Path.dir progName
-          val candidates = [
-            "bin/rlisp.stdlib.layer",
-            pathJoin (baseDir, "rlisp.stdlib.layer"),
-            pathJoin (baseDir, "../lib/rlisp/stdlib.layer")
-          ]
-        in
-          List.find (fn d => fileExists (pathJoin (d, "registers/units"))
-                             orelse fileExists (pathJoin (d, "stack/units"))
-                             orelse dirExists (pathJoin (d, "ifaces"))) candidates
-        end
+    if #noStdlib opts then NONE
+    else
+      case #stdlibDir opts of
+        SOME d => SOME d
+      | NONE =>
+          let
+            val baseDir = OS.Path.dir progName
+            val candidates = [
+              "bin/rlisp.stdlib.layer",
+              pathJoin (baseDir, "rlisp.stdlib.layer"),
+              pathJoin (baseDir, "../lib/rlisp/stdlib.layer")
+            ]
+          in
+            List.find (fn d => fileExists (pathJoin (d, "registers/units"))
+                               orelse fileExists (pathJoin (d, "stack/units"))
+                               orelse dirExists (pathJoin (d, "ifaces"))) candidates
+          end
 
   (* ---- Input sources & standard manifest loading ---- *)
 
@@ -1094,56 +1096,102 @@ struct
   fun interpValToSpanned (env : Ex.env, v0 : I.value) : R.spanned =
     let
       val reg = Ex.pkgRegistry env
-      fun internPkgSym (pkgOpt : string option, name : string, uninterned : bool) : ClSym.sym =
-        if uninterned then ClSym.makeSymbol name
+      val uninternedSyms : ClSym.sym IntMap.map ref = ref IntMap.empty
+      fun internPkgSym (id : int, pkgOpt : string option, name : string, uninterned : bool) : ClSym.sym =
+        if uninterned orelse not (Option.isSome pkgOpt) then
+          (case IntMap.find (!uninternedSyms, id) of
+             SOME s => s
+           | NONE =>
+               let val s = ClSym.makeSymbol name in
+                 uninternedSyms := IntMap.insert (!uninternedSyms, id, s);
+                 s
+               end)
         else
-          case pkgOpt of
-            NONE => ClSym.makeSymbol name
-          | SOME pName =>
-              let
-                val pkgObj =
-                  case ClPackage.findPackage (reg, pName) of
-                    SOME p => p
-                  | NONE => Ex.currentPackage env
-                val (sym, _) = ClPackage.intern (reg, name, pkgObj)
-              in
-                sym
-              end
+          let
+            val pName = Option.valOf pkgOpt
+            val pkgObj =
+              case ClPackage.findPackage (reg, pName) of
+                SOME p => p
+              | NONE => Ex.currentPackage env
+            val (sym, _) = ClPackage.intern (reg, name, pkgObj)
+          in
+            sym
+          end
+
+      val nextLbl = ref 0
+      val consSeen : IntSet.set ref = ref IntSet.empty
+      val vecSeen : IntSet.set ref = ref IntSet.empty
+      val arrSeen : IntSet.set ref = ref IntSet.empty
+      val consLabels : int IntMap.map ref = ref IntMap.empty
+      val vecLabels : int IntMap.map ref = ref IntMap.empty
+      val arrLabels : int IntMap.map ref = ref IntMap.empty
+
+      fun allocLbl () =
+        let val l = !nextLbl in nextLbl := l + 1; l end
+
+      fun markDup (labelsRef : int IntMap.map ref, id : int) : unit =
+        case IntMap.find (!labelsRef, id) of
+          SOME _ => ()
+        | NONE => labelsRef := IntMap.insert (!labelsRef, id, allocLbl ())
+
+      fun scan (v : I.value) : unit =
+        case v of
+          I.VCons {id, car, cdr} =>
+            if IntSet.member (!consSeen, id) then markDup (consLabels, id)
+            else (consSeen := IntSet.add (!consSeen, id); scan (!car); scan (!cdr))
+        | I.VVec {id, elems} =>
+            if IntSet.member (!vecSeen, id) then markDup (vecLabels, id)
+            else (vecSeen := IntSet.add (!vecSeen, id); Array.app scan elems)
+        | I.VArray {id, data, ...} =>
+            if IntSet.member (!arrSeen, id) then markDup (arrLabels, id)
+            else (arrSeen := IntSet.add (!arrSeen, id); Array.app scan data)
+        | _ => ()
+
+      val () = scan v0
+      val emitted : IntSet.set ref = ref IntSet.empty
+
+      fun wrapLabel (lblOpt : int option, build : unit -> R.spanned_node) : R.spanned =
+        case lblOpt of
+          NONE => R.Spanned (build (), S.noSpan)
+        | SOME lbl =>
+            if IntSet.member (!emitted, lbl) then
+              R.Spanned (R.SLabelRef lbl, S.noSpan)
+            else
+              (emitted := IntSet.add (!emitted, lbl);
+               R.Spanned (R.SLabelDef (lbl, R.Spanned (build (), S.noSpan)), S.noSpan))
+
       fun go (v : I.value) : R.spanned =
-        let
-          val node =
-            case v of
-              I.VNil => R.SAtom R.ANil
-            | I.VT => R.SAtom R.AT
-            | I.VChar cp => R.SAtom (R.AChar cp)
-            | I.VFix z => R.SAtom (R.ANum (R.NumInt z))
-            | I.VRat q => R.SAtom (R.ANum (R.NumRat (Rational.num q, Rational.den q)))
-            | I.VSFloat r => R.SAtom (R.ANum (R.NumSFloat r))
-            | I.VDFloat r => R.SAtom (R.ANum (R.NumDFloat r))
-            | I.VComp (re, im) =>
-                R.SAtom (R.ANum (R.NumComp (interpRealToNumLit re, interpRealToNumLit im)))
-            | I.VSym {pkg, name, uninterned, ...} =>
-                R.SAtom (R.ASym (internPkgSym (pkg, name, uninterned)))
-            | I.VStr (arr, _) =>
-                R.SStr (Utf8.implode (Array.foldr op:: [] arr))
-            | I.VCons {car, cdr, ...} =>
-                R.SCons (go (!car), go (!cdr))
-            | I.VVec {elems, ...} =>
-                R.SVec (Vector.tabulate (Array.length elems, fn i => go (Array.sub (elems, i))))
-            | I.VBitVec {bits, ...} =>
-                R.SBitVec (Vector.tabulate (Array.length bits, fn i => Array.sub (bits, i)))
-            | I.VArray {dims, data, ...} =>
-                R.SArray {
-                  rank = List.length dims,
-                  dims = dims,
-                  elems = Vector.tabulate (Array.length data, fn i => go (Array.sub (data, i)))
-                }
-            | I.VPath s => R.SPath s
-            | _ =>
-                raise Error ("eval: cannot convert runtime object to form: " ^ formatInterpSimple v)
-        in
-          R.Spanned (node, S.noSpan)
-        end
+        case v of
+          I.VNil => R.Spanned (R.SAtom R.ANil, S.noSpan)
+        | I.VT => R.Spanned (R.SAtom R.AT, S.noSpan)
+        | I.VChar cp => R.Spanned (R.SAtom (R.AChar cp), S.noSpan)
+        | I.VFix z => R.Spanned (R.SAtom (R.ANum (R.NumInt z)), S.noSpan)
+        | I.VRat q => R.Spanned (R.SAtom (R.ANum (R.NumRat (Rational.num q, Rational.den q))), S.noSpan)
+        | I.VSFloat r => R.Spanned (R.SAtom (R.ANum (R.NumSFloat r)), S.noSpan)
+        | I.VDFloat r => R.Spanned (R.SAtom (R.ANum (R.NumDFloat r)), S.noSpan)
+        | I.VComp (re, im) =>
+            R.Spanned (R.SAtom (R.ANum (R.NumComp (interpRealToNumLit re, interpRealToNumLit im))), S.noSpan)
+        | I.VSym {id, pkg, name, uninterned} =>
+            R.Spanned (R.SAtom (R.ASym (internPkgSym (id, pkg, name, uninterned))), S.noSpan)
+        | I.VStr (arr, _) =>
+            R.Spanned (R.SStr (Utf8.implode (Array.foldr op:: [] arr)), S.noSpan)
+        | I.VCons {id, car, cdr} =>
+            wrapLabel (IntMap.find (!consLabels, id), fn () => R.SCons (go (!car), go (!cdr)))
+        | I.VVec {id, elems} =>
+            wrapLabel (IntMap.find (!vecLabels, id), fn () =>
+              R.SVec (Vector.tabulate (Array.length elems, fn i => go (Array.sub (elems, i)))))
+        | I.VBitVec {bits, ...} =>
+            R.Spanned (R.SBitVec (Vector.tabulate (Array.length bits, fn i => Array.sub (bits, i))), S.noSpan)
+        | I.VArray {id, dims, data, ...} =>
+            wrapLabel (IntMap.find (!arrLabels, id), fn () =>
+              R.SArray {
+                rank = List.length dims,
+                dims = dims,
+                elems = Vector.tabulate (Array.length data, fn i => go (Array.sub (data, i)))
+              })
+        | I.VPath s => R.Spanned (R.SPath s, S.noSpan)
+        | _ =>
+            raise Error ("eval: cannot convert runtime object to form: " ^ formatInterpSimple v)
     in
       go v0
     end
@@ -1313,6 +1361,12 @@ struct
   fun setTargetOpcodes (target : string) : unit =
     Code.opcodeNames := (if target = "registers" then RegCodes.names else Opcodes.names)
 
+  fun isDefaultCodeSettings () : bool =
+    !Pass.level = 1
+    andalso not (Option.isSome (!Pass.fuel))
+    andalso not (Option.isSome (!Pass.only))
+    andalso !Target.intBits = 63
+
   fun lookupIn (storeDirOpt : string option, readLayers : string list,
                 config : string, k : string, holdsFn : St.head -> UnitStore.verdict)
       : (St.head, St.sections) UnitStore.found =
@@ -1322,6 +1376,17 @@ struct
     | NONE =>
         if null readLayers then UnitStore.Missed ""
         else St.findIn {layers = readLayers, config = config, key = k, holds = holdsFn}
+
+  fun lookupInVerify (storeDirOpt : string option, readLayers : string list,
+                      config : string, k : string, holdsFn : St.head -> UnitStore.verdict)
+      : (St.head, St.sections) UnitStore.found =
+    if Option.isSome storeDirOpt orelse not (null readLayers) then
+      St.findVerify {overlay = storeDirOpt, layers = readLayers, config = config, key = k, holds = holdsFn}
+    else
+      UnitStore.Missed ""
+
+  fun isUnexpectedMiss (why : string) : bool =
+    why <> "" andalso why <> "no entry"
 
   fun decodeUnitBytes (expectedFp : int, bytes : string) : Link.unitCode option =
     let val (fp, u) = UnitFile.read bytes in
@@ -1386,7 +1451,7 @@ struct
 
   type prepared_stdlib = {
     readerConfig : R.config,
-    env : Ex.env,
+    getEnv : unit -> Ex.env,
     prior : string,
     units : prepared_stdlib_unit list,
     anyEvalReachable : bool
@@ -1436,6 +1501,7 @@ struct
 
       val useWhole = #whole opts
       val verify = #verifyStore opts
+      val defaultCode = isDefaultCodeSettings ()
       val stdlibDirOpt = if useWhole then NONE else findStdlibDir (opts, progName)
       val rootFile = case #files opts of f :: _ => f | [] => "."
       val storeDir =
@@ -1463,20 +1529,17 @@ struct
       fun getSupportDigest () : string = #2 (getSupport ())
       fun getSupportLayer () : Abi.layer = #1 (getSupport ())
 
-      val lazyEval : (Abi.layer * string) option ref = ref evalLayerOpt
-      fun getEvalOpt (required : bool) : (Abi.layer * string) option =
-        case !lazyEval of
-          SOME e => SOME e
-        | NONE =>
-            let val res = loadEvalLayerOpt (opts, progName, target, required) in
-              lazyEval := res;
-              res
-            end
-      fun getEvalDigest (evalR : bool) : string =
-        if not evalR then "none"
-        else case getEvalOpt true of SOME (_, d) => d | NONE => "none"
+      val _ = evalLayerOpt
       val optOpts = clOptOptionsForLevel ()
+      val defaultCode = isDefaultCodeSettings ()
       val macSlotCounter = ref 0
+
+      datatype env_state = EnvState of Ex.env * If.stdlib_unit list
+
+      fun forceEnv (EnvState (e, [])) = e
+        | forceEnv (EnvState (e, revUnits)) =
+            List.foldl (fn (su, acc) => replayStdlibUnit (acc, su, macSlotCounter))
+                       e (List.rev revUnits)
 
       fun sayUnit (name : string, what : string) : unit =
         if #showUnits opts then eprint ("rlisp: " ^ name ^ ": " ^ what ^ "\n") else ()
@@ -1515,14 +1578,22 @@ struct
           {iface = iface, meta = meta, core = strippedCore, env' = #env res, evalReach = evalReach}
         end
 
-      fun step (idx : int, [] : Lib.unit_desc list, curEnv : Ex.env, prior : string,
+      fun step (idx : int, [] : Lib.unit_desc list, envState : env_state, prior : string,
                 accRev : prepared_stdlib_unit list, anyEval : bool) : prepared_stdlib =
-            {readerConfig = rCfg,
-             env = curEnv,
-             prior = prior,
-             units = List.rev accRev,
-             anyEvalReachable = anyEval}
-        | step (idx, u :: rest, curEnv, priorBefore, accRev, anyEval) =
+            let
+              val memoEnv : Ex.env option ref = ref NONE
+              fun getEnv () =
+                case !memoEnv of
+                  SOME e => e
+                | NONE => let val e = forceEnv envState in memoEnv := SOME e; e end
+            in
+              {readerConfig = rCfg,
+               getEnv = getEnv,
+               prior = prior,
+               units = List.rev accRev,
+               anyEvalReachable = anyEval}
+            end
+        | step (idx, u :: rest, envState, priorBefore, accRev, anyEval) =
             let
               val isFirst = (idx = 0)
               val unitExts = extsUpToUnit (#exts opts, u)
@@ -1541,24 +1612,30 @@ struct
               fun lookupUnit () : (If.t * If.unit_meta * C.program * string) option =
                 if not canReadStore then NONE
                 else
-                  case lookupIn (storeDir, readLayers, unitConfig, unitKey, holdsUnit) of
-                    UnitStore.Found ({sections, ...}, sum) =>
+                  let
+                    val found =
+                      if verify then lookupInVerify (storeDir, readLayers, unitConfig, unitKey, holdsUnit)
+                      else lookupIn (storeDir, readLayers, unitConfig, unitKey, holdsUnit)
+                    fun decodeSections (sections : St.sections, sum : string) =
                       (let
                          val iface = If.decode (#iface sections)
                          val meta = If.decodeMeta (#parts sections St.metaPart)
                          val core = If.decodeCore (#parts sections St.corePart)
                        in
                          SOME (iface, meta, core, sum)
-                       end handle If.Bad _ => NONE)
-                  | UnitStore.FoundBehind ({sections, ...}, sum) =>
-                      (let
-                         val iface = If.decode (#iface sections)
-                         val meta = If.decodeMeta (#parts sections St.metaPart)
-                         val core = If.decodeCore (#parts sections St.corePart)
-                       in
-                         SOME (iface, meta, core, sum)
-                       end handle If.Bad _ => NONE)
-                  | _ => NONE
+                       end
+                       handle If.Bad msg =>
+                         if verify then raise Error ("--verify-store: corrupt stdlib unit in store (" ^ #id u ^ "): " ^ msg)
+                         else NONE)
+                  in
+                    case found of
+                      UnitStore.Found ({sections, ...}, sum) => decodeSections (sections, sum)
+                    | UnitStore.FoundBehind ({sections, ...}, sum) => decodeSections (sections, sum)
+                    | UnitStore.Missed why =>
+                        if verify andalso isUnexpectedMiss why then
+                          raise Error ("--verify-store: stdlib unit " ^ #id u ^ ": " ^ why)
+                        else NONE
+                  end
 
               fun lookupStdlibLayer () : (If.stdlib_unit * string option) option =
                 case stdlibDirOpt of
@@ -1570,7 +1647,7 @@ struct
                       val rbuPath = pathJoin (stdDir, target ^ "/" ^ stem ^ ".rbu")
                     in
                       if not (fileExists cliPath) then NONE
-                      else if needUnitCode andalso not (fileExists rbuPath) then NONE
+                      else if needUnitCode andalso defaultCode andalso not (fileExists rbuPath) then NONE
                       else
                         let
                           val su = If.decodeStdlibUnit (bytesOf cliPath)
@@ -1596,7 +1673,7 @@ struct
                             andalso initOk
                         in
                           if not valid then NONE
-                          else if not needUnitCode then SOME (su, NONE)
+                          else if not needUnitCode orelse not defaultCode then SOME (su, NONE)
                           else if rbuHeaderMatches (codeFp, #id u, rbuPath) then
                             SOME (su, SOME rbuPath)
                           else NONE
@@ -1609,17 +1686,22 @@ struct
                 else
                   let
                     val supDig = getSupportDigest ()
-                    val ed = getEvalDigest (#evalReachable iface)
-                    val codeConfig = St.codeConfigurationFor (opts, unitExts, supDig, ed, "none")
+                    val codeConfig = St.codeConfigurationFor (opts, unitExts, supDig, "none", "none")
                     val codeKey = St.key ("code:" ^ #id u, [("iface", If.fingerprint iface), ("initrt", if isFirst then "1" else "0")])
                     val holdsCode = St.holds {level = St.codeLintLevel (), current = fn _ => "?"}
+                    val found =
+                      if verify then lookupInVerify (storeDir, readLayers, codeConfig, codeKey, holdsCode)
+                      else lookupIn (storeDir, readLayers, codeConfig, codeKey, holdsCode)
                   in
-                    case lookupIn (storeDir, readLayers, codeConfig, codeKey, holdsCode) of
+                    case found of
                       UnitStore.Found ({sections, ...}, _) =>
                         SOME (codeConfig, codeKey, #parts sections St.corePart)
                     | UnitStore.FoundBehind ({sections, ...}, _) =>
                         SOME (codeConfig, codeKey, #parts sections St.corePart)
-                    | _ => NONE
+                    | UnitStore.Missed why =>
+                        if verify andalso isUnexpectedMiss why then
+                          raise Error ("--verify-store: stdlib .rbu " ^ #id u ^ ": " ^ why)
+                        else NONE
                   end
 
               fun saveUnit (iface : If.t, meta : If.unit_meta, core : C.program) : string =
@@ -1662,9 +1744,8 @@ struct
                     SOME dir =>
                       let
                         val supDig = getSupportDigest ()
-                        val ed = getEvalDigest (#evalReachable iface)
-                        val codeConfig = St.codeConfigurationFor (opts, unitExts, supDig, ed, "none")
-                        val codeSettings = St.codeSettingsFor (opts, unitExts, supDig, ed, "none")
+                        val codeConfig = St.codeConfigurationFor (opts, unitExts, supDig, "none", "none")
+                        val codeSettings = St.codeSettingsFor (opts, unitExts, supDig, "none", "none")
                         val codeKey = St.key ("code:" ^ #id u, [("iface", If.fingerprint iface), ("initrt", if isFirst then "1" else "0")])
                       in
                         ignore (St.store {
@@ -1694,11 +1775,13 @@ struct
                 saveCodeBytes (iface, encodeUnitBytes (codeFp, uc))
 
               val cachedUnit = if verify then NONE else lookupUnit ()
+              val EnvState (baseEnv, deferredRev) = envState
             in
               case cachedUnit of
                 SOME (iface, meta, core, unitSum) =>
                   let
-                    val nextEnv = replayStdlibUnit (curEnv, {iface = iface, meta = meta, core = core}, macSlotCounter)
+                    val su : If.stdlib_unit = {iface = iface, meta = meta, core = core}
+                    val nextEnvState = EnvState (baseEnv, su :: deferredRev)
                     val (locOpt, codeTag) =
                       if not needUnitCode then (NONE, "cached (unit)")
                       else
@@ -1706,15 +1789,15 @@ struct
                           SOME (cfg, ck, _) => (SOME (LocStore {config = cfg, key = ck}), "cached")
                         | NONE =>
                             (case lookupStdlibLayer () of
-                               SOME (su, SOME rbuPath) =>
-                                 if If.fingerprint (#iface su) = If.fingerprint iface then
+                               SOME (suL, SOME rbuPath) =>
+                                 if If.fingerprint (#iface suL) = If.fingerprint iface then
                                    (if canWriteStore then ignore (saveCodeBytes (iface, bytesOf rbuPath)) else ();
                                     (SOME (LocFile rbuPath), "stdlib.rbu"))
                                  else
                                    let
                                      val {unit, ...} = compileCoreToUnit {
                                        identity = #id u, support = getSupportLayer (),
-                                       evalSupport = if #evalReachable iface then Option.map #1 (getEvalOpt true) else NONE,
+                                       evalSupport = NONE,
                                        optOpts = optOpts, entry = M2M.EntryLibrary,
                                        initRuntime = isFirst, prog = core
                                      }
@@ -1725,7 +1808,7 @@ struct
                                  let
                                    val {unit, ...} = compileCoreToUnit {
                                      identity = #id u, support = getSupportLayer (),
-                                     evalSupport = if #evalReachable iface then Option.map #1 (getEvalOpt true) else NONE,
+                                     evalSupport = NONE,
                                      optOpts = optOpts, entry = M2M.EntryLibrary,
                                      initRuntime = isFirst, prog = core
                                    }
@@ -1743,13 +1826,13 @@ struct
                       unitLocOpt = locOpt
                     }
                   in
-                    step (idx + 1, rest, nextEnv, nextPrior, prep :: accRev, anyEval orelse #evalReachable iface)
+                    step (idx + 1, rest, nextEnvState, nextPrior, prep :: accRev, anyEval orelse #evalReachable iface)
                   end
               | NONE =>
                   (case (if verify then NONE else lookupStdlibLayer ()) of
                      SOME (su as {iface, meta, core}, rbuOpt) =>
                        let
-                         val nextEnv = replayStdlibUnit (curEnv, su, macSlotCounter)
+                         val nextEnvState = EnvState (baseEnv, su :: deferredRev)
                          val unitSum = saveUnit (iface, meta, core)
                          val locOpt =
                            if not needUnitCode then NONE
@@ -1762,14 +1845,14 @@ struct
                                  let
                                    val {unit, ...} = compileCoreToUnit {
                                      identity = #id u, support = getSupportLayer (),
-                                     evalSupport = if #evalReachable iface then Option.map #1 (getEvalOpt true) else NONE,
+                                     evalSupport = NONE,
                                      optOpts = optOpts, entry = M2M.EntryLibrary,
                                      initRuntime = isFirst, prog = core
                                    }
                                  in
                                    SOME (saveCodeUnit (iface, unit))
                                  end
-                         val () = sayUnit (#id u, "stdlib.cli")
+                         val () = sayUnit (#id u, if needUnitCode andalso not (Option.isSome rbuOpt) then "compiled code" else "stdlib.cli")
                          val _ = unitSum
                          val nextPrior = St.priorNext (priorBefore, (#id u, unitKey, If.fingerprint iface))
                          val prep : prepared_stdlib_unit = {
@@ -1780,10 +1863,11 @@ struct
                            unitLocOpt = locOpt
                          }
                        in
-                         step (idx + 1, rest, nextEnv, nextPrior, prep :: accRev, anyEval orelse #evalReachable iface)
+                         step (idx + 1, rest, nextEnvState, nextPrior, prep :: accRev, anyEval orelse #evalReachable iface)
                        end
                    | NONE =>
                        let
+                         val curEnv = forceEnv envState
                          val {iface, meta, core, env' = nextEnv, evalReach} =
                            expandFreshUnit (curEnv, u, unitExts, priorBefore, src, srcHash, isFirst)
                          val () =
@@ -1796,6 +1880,30 @@ struct
                                  else raise Error ("--verify-store: stdlib unit differs from store: " ^ #id u)
                              | NONE => ()
                            else ()
+                         val () =
+                           if verify then
+                             case stdlibDirOpt of
+                               NONE => ()
+                             | SOME stdDir =>
+                                 let
+                                   val stem = unitStem (#id u)
+                                   val cliPath = pathJoin (stdDir, "ifaces/" ^ stem ^ ".cli")
+                                 in
+                                   if fileExists cliPath then
+                                     let
+                                       val suOld =
+                                         If.decodeStdlibUnit (bytesOf cliPath)
+                                         handle If.Bad msg =>
+                                           raise Error ("--verify-store: corrupt stdlib .cli " ^ cliPath ^ ": " ^ msg)
+                                     in
+                                       if #exts (#iface suOld) = unitExts then
+                                         if If.encodeStdlibUnit suOld = If.encodeStdlibUnit {iface = iface, meta = meta, core = core} then ()
+                                         else raise Error ("--verify-store: stdlib .cli differs from fresh expansion: " ^ #id u)
+                                       else ()
+                                     end
+                                   else ()
+                                 end
+                           else ()
                          val unitSum = saveUnit (iface, meta, core)
                          val locOpt =
                            if not needUnitCode then NONE
@@ -1803,11 +1911,37 @@ struct
                              let
                                val {unit, ...} = compileCoreToUnit {
                                  identity = #id u, support = getSupportLayer (),
-                                 evalSupport = if evalReach then Option.map #1 (getEvalOpt true) else NONE,
+                                 evalSupport = NONE,
                                  optOpts = optOpts, entry = M2M.EntryLibrary,
                                  initRuntime = isFirst, prog = core
                                }
                                val uBytes = encodeUnitBytes (codeFp, unit)
+                               val () =
+                                 if verify then
+                                   case stdlibDirOpt of
+                                     NONE => ()
+                                   | SOME stdDir =>
+                                       let
+                                         val stem = unitStem (#id u)
+                                         val cliPath = pathJoin (stdDir, "ifaces/" ^ stem ^ ".cli")
+                                         val rbuPath = pathJoin (stdDir, target ^ "/" ^ stem ^ ".rbu")
+                                       in
+                                         if defaultCode andalso fileExists rbuPath then
+                                           let
+                                             val sameExts =
+                                               if fileExists cliPath then
+                                                 (#exts (#iface (If.decodeStdlibUnit (bytesOf cliPath))) = unitExts
+                                                  handle If.Bad _ => false)
+                                               else false
+                                           in
+                                             if sameExts then
+                                               if bytesOf rbuPath = uBytes then ()
+                                               else raise Error ("--verify-store: stdlib .rbu differs from fresh compilation: " ^ #id u)
+                                             else ()
+                                           end
+                                         else ()
+                                       end
+                                 else ()
                              in
                                if verify then
                                  case lookupCode iface of
@@ -1828,13 +1962,13 @@ struct
                            unitLocOpt = locOpt
                          }
                        in
-                         step (idx + 1, rest, nextEnv, nextPrior, prep :: accRev, anyEval orelse evalReach)
+                         step (idx + 1, rest, EnvState (nextEnv, []), nextPrior, prep :: accRev, anyEval orelse evalReach)
                        end)
             end
 
       val prior0 = St.priorStart (St.priorSettingWithExts (opts, Lib.defaultExts))
     in
-      step (0, stdUnits, env0, prior0, [], false)
+      step (0, stdUnits, EnvState (env0, []), prior0, [], false)
     end
 
   fun expandInputs (opts : O.options, progName : string) : expanded_bundle =
@@ -1878,7 +2012,7 @@ struct
           case List.rev (#units std) of
             u :: _ => #decls (#iface u)
           | [] => []
-        val acc0 = (#env std, stdExpsRev, [], [], stdLastPkg, stdLastDecls)
+        val acc0 = (#getEnv std (), stdExpsRev, [], [], stdLastPkg, stdLastDecls)
         val (finalEnv, expsRev, macsRev, warnsRev, lastPkg, lastDecls) =
           List.foldl stepUser acc0 userChunks
         val rawProg : C.program = {
@@ -1933,7 +2067,7 @@ struct
           case List.rev (#units std) of
             u :: _ => #decls (#iface u)
           | [] => []
-        val acc0 = (#env std, [], [], [], stdLastPkg, stdLastDecls)
+        val acc0 = (#getEnv std (), [], [], [], stdLastPkg, stdLastDecls)
         val (finalEnv, expsRev, macsRev, warnsRev, lastPkg, lastDecls) =
           List.foldl stepUser acc0 userChunks
         val rawProg : C.program = {
@@ -1960,7 +2094,7 @@ struct
         supportOpt = NONE,
         evalLayerOpt = NONE
       }
-      val envAfterBoot = #env std
+      val envAfterBoot = #getEnv std ()
       val beforeMac = currentExportedMacroCount envAfterBoot
       val src = readFile file
       val res = Ex.expandCompileFileSource (envAfterBoot, file, src)
@@ -2659,8 +2793,6 @@ struct
         let
           val supReg = Abi.loadDir (pathJoin (supRoot, "registers"))
           val supStack = Abi.loadDir (pathJoin (supRoot, "stack"))
-          val evalRegOpt = Option.map #1 (loadEvalLayerOpt (opts, progName, "registers", false))
-          val evalStackOpt = Option.map #1 (loadEvalLayerOpt (opts, progName, "stack", false))
 
           val ansiRbuNamesRev : string list ref = ref []
           val ansiFpsRev : string list ref = ref []
@@ -2680,8 +2812,7 @@ struct
               val cliPath = pathJoin (ifacesDir, stem ^ ".cli")
               val () = writeBytes (cliPath, If.encodeStdlibUnit su)
               val core = #core su
-              val evalR = ClOpt.isEvalReachable core
-              fun emitFor (tgt : string, tgtDir : string, supLayer : Abi.layer, evalOpt : Abi.layer option) =
+              fun emitFor (tgt : string, tgtDir : string, supLayer : Abi.layer) =
                 let
                   val () = CompilerSettings.target := tgt
                   val () = setTargetOpcodes tgt
@@ -2689,7 +2820,7 @@ struct
                   val {unit, ...} = compileCoreToUnit {
                     identity = #id u,
                     support = supLayer,
-                    evalSupport = if evalR then evalOpt else NONE,
+                    evalSupport = NONE,
                     optOpts = optOpts,
                     entry = M2M.EntryLibrary,
                     initRuntime = isFirst,
@@ -2700,8 +2831,8 @@ struct
                   UnitFile.write (rbuPath, fp, unit)
                 end
             in
-              emitFor ("registers", regDir, supReg, evalRegOpt);
-              emitFor ("stack", stackDir, supStack, evalStackOpt)
+              emitFor ("registers", regDir, supReg);
+              emitFor ("stack", stackDir, supStack)
             end
 
           fun compileAnsi ([], curEnv, prior, idx) = (curEnv, prior, idx)
@@ -2918,6 +3049,7 @@ struct
 
       val useWhole = #whole opts
       val verify = #verifyStore opts
+      val defaultCode = isDefaultCodeSettings ()
       val rootFile = case #files opts of f :: _ => f | [] => "."
       val storeDir =
         if useWhole then NONE
@@ -2947,8 +3079,7 @@ struct
             ansiDigest : string,
             stdlibLocs : unit_code_loc list,
             extLocs : unit_code_loc list,
-            stdlibDigest : string,
-            anyStdlibEval : bool
+            stdlibDigest : string
           } =
         let
           val std = prepareStdlib {
@@ -2979,24 +3110,34 @@ struct
             St.holdsBy {
               level = St.lintLevel (),
               prior = fn () => SOME (#prior std),
-              judge = St.differing (fn _ => "?")
+              judge = St.differing (fn ("prior", _) => #prior std | _ => "?")
             }
 
           fun lookupUserUnit () : (If.t * C.program) option =
             if not canReadStore then NONE
             else
-              case lookupIn (storeDir, readLayers, userUnitConfig, userUnitKey, userHolds) of
-                UnitStore.Found ({sections, ...}, _) =>
+              let
+                val found =
+                  if verify then lookupInVerify (storeDir, readLayers, userUnitConfig, userUnitKey, userHolds)
+                  else lookupIn (storeDir, readLayers, userUnitConfig, userUnitKey, userHolds)
+                fun decodeUser (sections : St.sections) =
                   (SOME (If.decode (#iface sections), If.decodeCore (#parts sections St.corePart))
-                   handle If.Bad _ => NONE)
-              | UnitStore.FoundBehind ({sections, ...}, _) =>
-                  (SOME (If.decode (#iface sections), If.decodeCore (#parts sections St.corePart))
-                   handle If.Bad _ => NONE)
-              | _ => NONE
+                   handle If.Bad msg =>
+                     if verify then raise Error ("--verify-store: corrupt user unit in store: " ^ msg)
+                     else NONE)
+              in
+                case found of
+                  UnitStore.Found ({sections, ...}, _) => decodeUser sections
+                | UnitStore.FoundBehind ({sections, ...}, _) => decodeUser sections
+                | UnitStore.Missed why =>
+                    if verify andalso isUnexpectedMiss why then
+                      raise Error ("--verify-store: user unit: " ^ why)
+                    else NONE
+              end
 
           fun expandUserFresh () : If.t * C.program =
             let
-              val acc0 = (#env std, [], [], [], SOME "COMMON-LISP-USER", [])
+              val acc0 = (#getEnv std (), [], [], [], SOME "COMMON-LISP-USER", [])
               fun step ({file, text} : source_chunk, (curEnv, expsRev, macsRev, warnsRev, lastPkg, lastDecls)) =
                 let
                   val beforeMac = currentExportedMacroCount curEnv
@@ -3016,8 +3157,10 @@ struct
               val (_, expsRev, macsRev, _, lastPkg, lastDecls) = List.foldl step acc0 userChunks
               val rawProg : C.program = {package = lastPkg, decls = lastDecls, init = wrapProgn (List.rev expsRev)}
               val coreProg = checkCoreProgram rawProg
-              val stripped = CT.stripSpans coreProg
+              val stripped = If.canonCore (CT.stripSpans coreProg)
               val evalR = ClOpt.isEvalReachable stripped
+              val canonMacs =
+                List.map (fn {name, core} => {name = name, core = If.canonLam core}) (List.rev macsRev)
               val iface : If.t = {
                 unitName = "rlisp:main",
                 dialect = #dialect opts,
@@ -3025,7 +3168,7 @@ struct
                 package = #package stripped,
                 decls = #decls stripped,
                 exportedFuns = [],
-                macros = List.rev macsRev,
+                macros = canonMacs,
                 depFingerprints = [("prior", #prior std)],
                 evalReachable = evalR
               }
@@ -3084,11 +3227,10 @@ struct
            ansiDigest = ansiDigest,
            stdlibLocs = stdlibLocs,
            extLocs = extLocs,
-           stdlibDigest = stdlibDigest,
-           anyStdlibEval = #anyEvalReachable std}
+           stdlibDigest = stdlibDigest}
         end
 
-      val {userIface, userCore, ansiCount, ansiDigest, stdlibLocs, extLocs, stdlibDigest, anyStdlibEval} = expandPhase ()
+      val {userIface, userCore, ansiCount, ansiDigest, stdlibLocs, extLocs, stdlibDigest} = expandPhase ()
 
       val initRt = null stdlibLocs
 
@@ -3120,11 +3262,19 @@ struct
       fun lookupLinkWith (codeConfig : string, linkKey : string) : string option =
         if linkKey = "" orelse not canReadStore orelse not (memoFits opts) then NONE
         else
-          let val holdsFn = St.holds {level = St.codeLintLevel (), current = fn _ => "?"} in
-            case lookupIn (storeDir, readLayers, codeConfig, linkKey, holdsFn) of
+          let
+            val holdsFn = St.holds {level = St.codeLintLevel (), current = fn _ => "?"}
+            val found =
+              if verify then lookupInVerify (storeDir, readLayers, codeConfig, linkKey, holdsFn)
+              else lookupIn (storeDir, readLayers, codeConfig, linkKey, holdsFn)
+          in
+            case found of
               UnitStore.Found ({sections, ...}, _) => SOME (#parts sections 0)
             | UnitStore.FoundBehind ({sections, ...}, _) => SOME (#parts sections 0)
-            | _ => NONE
+            | UnitStore.Missed why =>
+                if verify andalso isUnexpectedMiss why then
+                  raise Error ("--verify-store: link cache: " ^ why)
+                else NONE
           end
 
       fun storeLinkWith (codeConfig : string, codeSettings : (string * string) list, linkKey : string, bytes : string) : unit =
@@ -3151,7 +3301,8 @@ struct
             userUnit : Link.unitCode,
             codeConfig : string,
             codeSettings : (string * string) list,
-            linkKey : string
+            linkKey : string,
+            verifyFullOpt : {useEval : bool, support : Abi.layer, evalSupportOpt : Abi.layer option} option
           }
         | PlanFullLink of {
             userUnit : Link.unitCode,
@@ -3169,7 +3320,7 @@ struct
         let
           val support = Abi.loadDir supDir
           val supportDigest = Pickle.hash (Abi.formatManifest support)
-          val evalNeeded = anyStdlibEval orelse #evalReachable userIface
+          val evalNeeded = #evalReachable userIface
           val resolvedEvalLayer = if evalNeeded then loadEvalLayerOpt (opts, progName, target, true) else NONE
           val actualEvalDigest = case resolvedEvalLayer of SOME (_, d) => d | NONE => "none"
           val evalSupportOpt = Option.map #1 resolvedEvalLayer
@@ -3220,7 +3371,7 @@ struct
                   else ()
                 val {unit = userUnit, evalReachable = userEvalReach, ...} =
                   M2M.compileUnit ({identity = "rlisp:main", lower = toMidOpts}, userCore)
-                val useEval = anyStdlibEval orelse userEvalReach
+                val useEval = userEvalReach
                 val (evalArgDigest, evalSupportFinal) =
                   if not useEval then ("none", NONE)
                   else
@@ -3238,7 +3389,7 @@ struct
                   else St.codeSettings (opts, supportDigest, evalArgDigest, stdlibDigest)
                 val baseDig = Pickle.hash (supportDigest ^ "\n" ^ evalArgDigest ^ "\n" ^ ansiDigest)
                 val baseFileOpt =
-                  if useWhole orelse ansiCount <> 20 orelse List.length extLocs + ansiCount <> List.length stdlibLocs then NONE
+                  if useWhole orelse not defaultCode orelse ansiCount <> 20 orelse List.length extLocs + ansiCount <> List.length stdlibLocs then NONE
                   else
                     case findStdlibDir (opts, progName) of
                       NONE => NONE
@@ -3247,7 +3398,10 @@ struct
                           val nm = if useEval then "base_eval.rbl" else "base.rbl"
                           val p = pathJoin (stdDir, target ^ "/" ^ nm)
                         in
-                          if fileExists p andalso baseHeaderDigestMatches (p, target, codeFp, baseDig) then SOME p
+                          if not (fileExists p) then NONE
+                          else if baseHeaderDigestMatches (p, target, codeFp, baseDig) then SOME p
+                          else if verify then
+                            raise Error ("--verify-store: prelinked base header mismatch: " ^ p)
                           else NONE
                         end
               in
@@ -3258,7 +3412,11 @@ struct
                       userUnit = userUnit,
                       codeConfig = finalCodeConfig,
                       codeSettings = finalCodeSettings,
-                      linkKey = linkKey
+                      linkKey = linkKey,
+                      verifyFullOpt =
+                        if verify then
+                          SOME {useEval = useEval, support = support, evalSupportOpt = evalSupportFinal}
+                        else NONE
                     }
                 | NONE =>
                     PlanFullLink {
@@ -3277,7 +3435,7 @@ struct
     in
       case plan of
         PlanCached b => (writeBytes (out, b); sayLink "cached")
-      | PlanUseBase {basePath, userUnit, codeConfig, codeSettings, linkKey} =>
+      | PlanUseBase {basePath, userUnit, codeConfig, codeSettings, linkKey, verifyFullOpt} =>
           let
             val extUnitCodes = List.map loadLocUnit extLocs
             val () =
@@ -3288,6 +3446,35 @@ struct
                 out = out
               }
             val outBytes = bytesOf out
+            val () =
+              case verifyFullOpt of
+                NONE => ()
+              | SOME {useEval, support, evalSupportOpt} =>
+                  let
+                    val supportUnits = Abi.units support
+                    val evalUnits =
+                      if not useEval then []
+                      else
+                        case evalSupportOpt of
+                          SOME el => filterDeltaEvalUnits (supportUnits, Abi.units el)
+                        | NONE => []
+                    val stdlibUnitCodes = List.map loadLocUnit stdlibLocs
+                    val tmpOut = out ^ ".verify.tmp"
+                    val () =
+                      Abi.linkWithSupport {
+                        supportUnits = supportUnits,
+                        evalUnits = evalUnits,
+                        stdlibUnits = stdlibUnitCodes,
+                        lispUnits = [userUnit],
+                        target = target,
+                        out = tmpOut
+                      }
+                    val fullBytes = bytesOf tmpOut
+                    val () = OS.FileSys.remove tmpOut handle OS.SysErr _ => ()
+                  in
+                    if outBytes = fullBytes then ()
+                    else raise Error ("--verify-store: prelinked base differs from full link: " ^ basePath)
+                  end
             val () =
               if verify then
                 case lookupLinkWith (codeConfig, linkKey) of

@@ -469,7 +469,7 @@ struct
   fun evalSpannedForm (sess : session, form : R.spanned) : I.outcome =
     let
       val () = syncReaderAndExpander sess
-      val res = Ex.expandTopLevel (!(#expEnv sess), Ex.EvalLoad, [form])
+      val res = Ex.expandTopLevel (!(#expEnv sess), Ex.CompileFileNCT, [form])
       val () =
         if Pass.linting' 0 then EL.checkExpandResult (EL.defaultOptions, res)
         else ()
@@ -687,6 +687,7 @@ struct
           end) bootChunks
 
       val () = initReplVars sess
+      val _ = setPackage (sess, "COMMON-LISP-USER")
       val () = syncReaderAndExpander sess
     in
       sess

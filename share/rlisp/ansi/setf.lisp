@@ -742,8 +742,27 @@
 
 ;;; ---- Standard Modify / List-Place Macros: INCF, DECF, PUSH, PUSHNEW, POP, GETF, REMF ----
 
-(define-modify-macro incf (&optional (delta 1)) +)
-(define-modify-macro decf (&optional (delta 1)) -)
+(defmacro incf (place &optional (delta 1) &environment env)
+  (multiple-value-bind (temps subforms store-vars writer reader)
+      (get-setf-expansion place env)
+    (unless (= (length store-vars) 1)
+      (error "incf: place must have exactly one store variable"))
+    (let ((d-sym (gensym "DELTA")))
+      `(let* (,@(mapcar #'list temps subforms)
+              (,d-sym ,delta)
+              (,(car store-vars) (+ ,reader ,d-sym)))
+         ,writer))))
+
+(defmacro decf (place &optional (delta 1) &environment env)
+  (multiple-value-bind (temps subforms store-vars writer reader)
+      (get-setf-expansion place env)
+    (unless (= (length store-vars) 1)
+      (error "decf: place must have exactly one store variable"))
+    (let ((d-sym (gensym "DELTA")))
+      `(let* (,@(mapcar #'list temps subforms)
+              (,d-sym ,delta)
+              (,(car store-vars) (- ,reader ,d-sym)))
+         ,writer))))
 
 (defmacro push (item place &environment env)
   (multiple-value-bind (temps subforms store-vars writer reader)
@@ -782,18 +801,22 @@
          ,head-sym))))
 
 (defun getf (plist indicator &optional default)
+  (unless (listp plist)
+    (error 'type-error :datum plist :expected-type 'list))
   (let ((cur plist)
         (res default))
     (tagbody
      lp
        (when (consp cur)
          (unless (consp (cdr cur))
-           (error "getf: malformed property list"))
+           (error 'type-error :datum (cdr cur) :expected-type 'cons))
          (if (%eq (car cur) indicator)
-             (setq res (cadr cur))
+             (return-from getf (cadr cur))
              (progn
                (setq cur (cddr cur))
                (go lp)))))
+    (when cur
+      (error 'type-error :datum cur :expected-type 'list))
     res))
 
 (defun %putf (plist indicator new-value)
@@ -895,7 +918,7 @@
                  `(,',name ,g))))))
 
 ;; Tiny compile-time subst helper for %def-cxr-setf
-(eval-when (:execute)
+(eval-when (:compile-toplevel :load-toplevel :execute)
   (defun %setf-subst (new old tree)
     (cond ((%eql tree old) new)
           ((consp tree) (cons (%setf-subst new old (car tree))
@@ -1273,8 +1296,7 @@
             `(symbol-value ,gsym))))
 
 (defun (setf symbol-plist) (new-plist symbol)
-  (declare (ignore new-plist symbol))
-  (error "(setf symbol-plist): requires M14"))
+  (cl::$set-symbol-plist symbol new-plist))
 
 (%def-setf-expander symbol-plist (symbol)
   (let ((gsym (gensym "SYM"))
@@ -1287,7 +1309,8 @@
 
 (%def-setf-expander fdefinition (name)
   (let ((gs (gensym "NEW")))
-    (if (and (consp name)
+    (if (and (not (%ctrl-compiled-runtime-p))
+             (consp name)
              (%eq (car name) 'quote)
              (consp (cdr name))
              (null (cddr name))
@@ -1314,7 +1337,8 @@
 
 (%def-setf-expander symbol-function (symbol)
   (let ((gs (gensym "NEW")))
-    (if (and (consp symbol)
+    (if (and (not (%ctrl-compiled-runtime-p))
+             (consp symbol)
              (%eq (car symbol) 'quote)
              (consp (cdr symbol))
              (null (cddr symbol))
@@ -1341,9 +1365,13 @@
                   `(funcall #'(setf symbol-function) ,gs ,gsym)
                   `(symbol-function ,gsym))))))
 
+(defvar *%eval-set-macro-function-hook* nil)
+(defvar *%eval-set-readtable-case-hook* nil)
+
 (defun (setf macro-function) (new-fn symbol &optional env)
-  (declare (ignore new-fn symbol env))
-  (error "(setf macro-function): requires runtime eval layer (M10/M25)"))
+  (if *%eval-set-macro-function-hook*
+      (funcall *%eval-set-macro-function-hook* new-fn symbol env)
+      (error "(setf macro-function): requires runtime eval layer (M10/M25)")))
 
 (%def-setf-expander macro-function (symbol &optional (env nil env-p))
   (let ((gsym (gensym "SYM"))
@@ -1357,9 +1385,18 @@
                 `(funcall #'(setf macro-function) ,gs ,gsym))
             (if env-p `(macro-function ,gsym ,genv) `(macro-function ,gsym)))))
 
+(defun (setf readtable-case) (new-case readtable)
+  (if *%eval-set-readtable-case-hook*
+      (funcall *%eval-set-readtable-case-hook* new-case readtable)
+      (error "(setf readtable-case): requires runtime eval layer (M10/M25)")))
+
 (defun (setf compiler-macro-function) (new-fn name &optional env)
-  (declare (ignore new-fn name env))
-  (error "(setf compiler-macro-function): requires runtime eval layer (M10/M25)"))
+  (declare (ignore env))
+  (let ((cell (assoc name *%compiler-macro-alist* :test #'equal)))
+    (if cell
+        (rplacd cell new-fn)
+        (setq *%compiler-macro-alist* (cons (cons name new-fn) *%compiler-macro-alist*))))
+  new-fn)
 
 (%def-setf-expander compiler-macro-function (name &optional (env nil env-p))
   (let ((gnm (gensym "NAME"))

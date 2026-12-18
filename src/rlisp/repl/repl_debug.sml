@@ -292,8 +292,11 @@ struct
                       (ReplFront.err (ReplFront.paint "error" (R.formatError err) ^ "\n"); NONE)
                   | ClExpand.ExpandError err =>
                       (ReplFront.err (ReplFront.paint "error" (ClExpand.formatError err) ^ "\n"); NONE)
+                  | DebugAbort =>
+                      (ReplFront.out "; Aborted to debug level.\n"; NONE)
                   | e =>
-                      (ReplFront.err (ReplFront.paint "error" ("error: " ^ General.exnMessage e) ^ "\n"); NONE))
+                      if General.exnName e = "ExitReplLoop" then raise e
+                      else (ReplFront.err (ReplFront.paint "error" ("error: " ^ General.exnMessage e) ^ "\n"); NONE))
           val () = suspended := savedSusp
         in
           case res of
@@ -663,6 +666,12 @@ struct
           handle e => (ignore (Runtime.maskInterrupt was); raise e)
         end
 
+      val savedSusp = !suspended
+      fun abortStep () =
+        (modeRef := StepModeContinue;
+         suspended := true;
+         I.StepAbort)
+
       fun stepCb (exp : C.cl_exp, _ : I.debug_env) : I.step_action =
         if !suspended then I.StepContinue
         else
@@ -685,8 +694,8 @@ struct
                 val () = ReplFront.out (ReplFront.paint "repl.ui" ("STEP> " ^ summarizeExp exp ^ "\n"))
                 fun prompt () =
                   case readStepKey () of
-                    LineEdit.KeyEnd => (ReplFront.out "\n"; modeRef := StepModeContinue; I.StepAbort)
-                  | LineEdit.KeyInterrupted => (ReplFront.out "\n"; modeRef := StepModeContinue; I.StepAbort)
+                    LineEdit.KeyEnd => (ReplFront.out "\n"; abortStep ())
+                  | LineEdit.KeyInterrupted => (ReplFront.out "\n"; abortStep ())
                   | LineEdit.KeyEvent ev =>
                       (case ev of
                          Key.Named (Key.Enter, _) => (ReplFront.out "\n"; modeRef := StepModeInto; I.StepInto)
@@ -699,7 +708,7 @@ struct
                              (ReplFront.out "continue\n"; modeRef := StepModeContinue; I.StepContinue)
                            else if cp = Char.ord #"q" orelse cp = Char.ord #"Q"
                                    orelse cp = Char.ord #"a" orelse cp = Char.ord #"A" then
-                             (ReplFront.out "abort\n"; modeRef := StepModeContinue; I.StepAbort)
+                             (ReplFront.out "abort\n"; abortStep ())
                            else if cp = Char.ord #"b" orelse cp = Char.ord #"B" then
                              (ReplFront.out "\n"; printBacktrace (sess, frames, 0); prompt ())
                            else if cp = Char.ord #"l" orelse cp = Char.ord #"L" then
@@ -715,8 +724,9 @@ struct
 
       val () = I.setStepHook (vm, SOME stepCb)
       val out =
-        (ReplSession.evalText (sess, "<step>", formText) before I.setStepHook (vm, NONE))
-        handle e => (I.setStepHook (vm, NONE); raise e)
+        (ReplSession.evalText (sess, "<step>", formText)
+         before (I.setStepHook (vm, NONE); suspended := savedSusp))
+        handle e => (I.setStepHook (vm, NONE); suspended := savedSusp; raise e)
     in
       out
     end

@@ -29,7 +29,7 @@ struct
 
   and parsed = Parsed of {
     kind : kind,
-    whole : (ClSym.sym * S.span) option,
+    whole : (pattern * S.span) option,
     env : (ClSym.sym * S.span) option,
     req : {
       pat : pattern,
@@ -424,7 +424,7 @@ struct
         | sectionOrder SecEnd = 6
 
       (* State accumulated while scanning lambda-list items *)
-      val wholeRef : (ClSym.sym * S.span) option ref = ref NONE
+      val wholeRef : (pattern * S.span) option ref = ref NONE
       val envRef : (ClSym.sym * S.span) option ref = ref NONE
       val reqRef : req_param list ref = ref []
       val optRef : opt_param list ref = ref []
@@ -468,8 +468,14 @@ struct
                   else
                     (case xs of
                        vForm :: restXs =>
-                         (wholeRef := SOME (parseVarSym vForm);
-                          scan (restXs, false))
+                         let
+                           val wPat =
+                             if allowDestructuring k then parsePattern vForm
+                             else let val (ws, wsp) = parseVarSym vForm in PatVar (ws, wsp) end
+                         in
+                           wholeRef := SOME (wPat, R.spanOf vForm);
+                           scan (restXs, false)
+                         end
                      | [] => fail (xsp, "Missing variable after &WHOLE"))
               | SOME "&ENVIRONMENT" =>
                   if not (allowEnv (k, isNested)) then
@@ -581,7 +587,7 @@ struct
           fun collectPat (PatVar vs, acc) = vs :: acc
             | collectPat (PatTree (Parsed r), acc) =
                 let
-                  val a1 = case #whole r of SOME vs => vs :: acc | NONE => acc
+                  val a1 = case #whole r of SOME (wp, _) => collectPat (wp, acc) | NONE => acc
                   val a2 = case #env r of SOME vs => vs :: a1 | NONE => a1
                   val a3 = List.foldl (fn ({pat, ...}, a) => collectPat (pat, a)) a2 (#req r)
                   val a4 = List.foldl (fn ({pat, suppliedP, ...}, a) =>
@@ -620,7 +626,7 @@ struct
       fun collectPat (PatVar vs, acc) = vs :: acc
         | collectPat (PatTree (Parsed r), acc) =
             let
-              val a1 = case #whole r of SOME vs => vs :: acc | NONE => acc
+              val a1 = case #whole r of SOME (wp, _) => collectPat (wp, acc) | NONE => acc
               val a2 = case #env r of SOME vs => vs :: a1 | NONE => a1
               val a3 = List.foldl (fn ({pat, ...}, a) => collectPat (pat, a)) a2 (#req r)
               val a4 = List.foldl (fn ({pat, suppliedP, ...}, a) =>
@@ -683,7 +689,8 @@ struct
       val allowOtherKwRef : C.sym_ref = {pkg = SOME "KEYWORD", name = "ALLOW-OTHER-KEYS"}
 
       fun prim (nm, args) = C.PrimOp (nm, args, sp)
-      fun errExp (msg : string) = prim ("$error", [C.Lit (C.CStr msg)])
+      fun errExp (_ : string) =
+        prim ("$error", [C.Lit (C.CSym {pkg = SOME "COMMON-LISP", name = "PROGRAM-ERROR"})])
 
       fun bindOneSym (env : 'env, sym : ClSym.sym, rhs : C.cl_exp, bsp : S.span,
                       cont : 'env -> C.cl_exp) : C.cl_exp =
@@ -716,7 +723,7 @@ struct
           fun stepWhole (env, contW) =
             case #whole r of
               NONE => contW env
-            | SOME (wSym, wSp) => bindOneSym (env, wSym, wholeE, wSp, contW)
+            | SOME (wPat, _) => bindPat (env, wPat, wholeE, contW)
 
           fun stepEnv (env, contE) =
             case #env r of

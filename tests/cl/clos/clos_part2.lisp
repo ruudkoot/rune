@@ -426,4 +426,37 @@
   (assert-equal "PIC4 >4 classes pass 1" (mapcar #'p4-eval objs) '(100 101 102 103 104 105))
   (assert-equal "PIC4 >4 classes pass 2" (mapcar #'p4-eval objs) '(100 101 102 103 104 105)))
 
+;;; ---- 5. NO-NEXT-METHOD, INVALID-METHOD-ERROR, METHOD-COMBINATION-ERROR, MAKE-LOAD-FORM ----
+
+(let ((m-top (find-method #'chain-fn nil (list (find-class 'v-top)))))
+  (assert-signals "no-next-method default signals"
+                  (lambda () (no-next-method #'chain-fn m-top (make-instance 'v-top))))
+  (assert-signals "invalid-method-error signals"
+                  (lambda () (invalid-method-error m-top "bad method ~S" :arg)))
+  (assert-signals "method-combination-error signals"
+                  (lambda () (method-combination-error "bad mc ~S" :arg))))
+
+(let ((cb (make-instance 'cell-box :val 77)))
+  (assert-signals "make-load-form default signals" (lambda () (make-load-form cb)))
+  (multiple-value-bind (create init) (make-load-form-saving-slots cb)
+    (assert-true "make-load-form-saving-slots returns consp forms"
+                 (and (consp create) (consp init)))))
+
+(defclass loadable-box () ((x :initarg :x :reader lb-x)))
+(defmethod make-load-form ((obj loadable-box) &optional env)
+  (declare (ignore env))
+  `(make-instance 'loadable-box :x ',(lb-x obj)))
+(assert-equal "custom make-load-form"
+              (make-load-form (make-instance 'loadable-box :x 42))
+              '(make-instance 'loadable-box :x '42))
+
+;;; ---- 6. ENSURE-GENERIC-FUNCTION, GENERIC-FUNCTION, STANDARD-GENERIC-FUNCTION, STANDARD-METHOD ----
+
+(let* ((egf (ensure-generic-function 'ch07-dyn-egf :lambda-list '(x)))
+       (m (find-method #'chain-fn nil (list (find-class 'v-top)))))
+  (assert-true "ensure-generic-function returns generic-function" (typep egf 'generic-function))
+  (assert-true "generic-function is standard-generic-function" (typep egf 'standard-generic-function))
+  (assert-true "method is standard-method" (typep m 'standard-method))
+  (assert-true "fboundp dyn-egf" (not (null (fboundp 'ch07-dyn-egf)))))
+
 (write-line "ALL_CLOS_PART2_PASS")

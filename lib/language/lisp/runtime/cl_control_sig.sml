@@ -77,7 +77,7 @@ sig
   (* `enterExtent ()` allocates `(token, ref true)` for an escaping `BLOCK` or `TAGBODY`. *)
   val enterExtent : unit -> int * bool ref
 
-  (* `exitExtent (tok, alive, val)` raises `ClExit (tok, val)` if `!alive` is true, else signals `CONTROL-ERROR`. *)
+  (* `exitExtent (tok, alive, v)` raises `ClExit (tok, v)` if `!alive` is true, else signals `CONTROL-ERROR`. *)
   val exitExtent : int * bool ref * ClVal.cl_val -> 'a
 
   (* `pushCatch tag` pushes a `CATCH` frame and returns `(token, savedStack)`. *)
@@ -86,7 +86,7 @@ sig
   (* `popCatch saved` restores the `CATCH` stack to `saved`. *)
   val popCatch : (int * ClVal.cl_val) list -> unit
 
-  (* `throwTo (tag, val)` searches `catchStack` by `EQ` and raises `ClThrow`, or signals `CONTROL-ERROR`. *)
+  (* `throwTo (tag, v)` searches `catchStack` by `EQ` and raises `ClThrow`, or signals `CONTROL-ERROR`. *)
   val throwTo : ClVal.cl_val * ClVal.cl_val -> 'a
 
   (* ---- Conditions, handlers, and restarts ---- *)
@@ -97,20 +97,29 @@ sig
   (* Dynamic `RESTART-BIND` cluster stack (innermost first). *)
   val restartStack : ClVal.cl_restart list list ref
 
-  (* Default built-in condition subtype matcher (`M20` fallback). *)
+  (* `defaultCondSubtype (condVal, typeSpec)` checks built-in condition subtyping. *)
   val defaultCondSubtype : ClVal.cl_val * ClVal.cl_val -> bool
 
-  (* Default built-in condition constructor (`M20` fallback). *)
+  (* `defaultMakeCond (ty, args)` builds a default built-in condition. *)
   val defaultMakeCond : ClVal.cl_val * ClVal.cl_val list -> ClVal.cl_val
 
+  (* Callback type for condition subtype matching (`M20` CLOS conditions). *)
+  type cond_subtype_hook = ClVal.cl_val * ClVal.cl_val -> bool
+
+  (* Callback type for condition construction (`M20` CLOS conditions). *)
+  type make_condition_hook = ClVal.cl_val * ClVal.cl_val list -> ClVal.cl_val
+
+  (* Callback type for unhandled `error` interactive debugger (`M30`). *)
+  type debugger_hook = ClVal.cl_val * ClVal.cl_restart list -> ClVal.cl_val
+
   (* Extensible subtype matcher hook for condition types (`M20` CLOS conditions). *)
-  val condSubtypeHook : (ClVal.cl_val * ClVal.cl_val -> bool) ref
+  val condSubtypeHook : cond_subtype_hook ref
 
   (* Extensible condition constructor hook (`M20` CLOS conditions). *)
-  val makeConditionHook : (ClVal.cl_val * ClVal.cl_val list -> ClVal.cl_val) ref
+  val makeConditionHook : make_condition_hook ref
 
   (* Interactive debugger hook invoked by unhandled `error` (`M30`). *)
-  val debuggerHook : (ClVal.cl_val * ClVal.cl_restart list -> ClVal.cl_val) option ref
+  val debuggerHook : debugger_hook option ref
 
   (* ---- Mutable eval/compile reverse hooks (`M10`) ---- *)
 

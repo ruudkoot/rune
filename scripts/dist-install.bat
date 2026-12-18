@@ -167,12 +167,21 @@ if exist "%~dp0lib\rscheme\" (
     exit /b 1
   )
 )
+if exist "%~dp0lib\rlisp\" (
+  mkdir "%PREFIX%\lib\rlisp" 2>nul
+  xcopy /E /I /Y /Q "%~dp0lib\rlisp" "%PREFIX%\lib\rlisp" >nul
+  if errorlevel 1 (
+    echo install.bat: could not copy the rlisp libraries 1>&2
+    exit /b 1
+  )
+)
 copy /Y "%~dp0wrappers\rune.cmd" "%PREFIX%\bin\rune.cmd" >nul
 copy /Y "%~dp0wrappers\rune-repl.cmd" "%PREFIX%\bin\rune-repl.cmd" >nul
 if exist "%~dp0wrappers\runeffi.cmd" copy /Y "%~dp0wrappers\runeffi.cmd" "%PREFIX%\bin\runeffi.cmd" >nul
 if exist "%~dp0wrappers\rhc.cmd" copy /Y "%~dp0wrappers\rhc.cmd" "%PREFIX%\bin\rhc.cmd" >nul
 if exist "%~dp0wrappers\rprolog.cmd" copy /Y "%~dp0wrappers\rprolog.cmd" "%PREFIX%\bin\rprolog.cmd" >nul
 if exist "%~dp0wrappers\rscheme.cmd" copy /Y "%~dp0wrappers\rscheme.cmd" "%PREFIX%\bin\rscheme.cmd" >nul
+if exist "%~dp0wrappers\rlisp.cmd" copy /Y "%~dp0wrappers\rlisp.cmd" "%PREFIX%\bin\rlisp.cmd" >nul
 copy /Y "%~dp0uninstall.bat" "%PREFIX%\uninstall.bat" >nul
 copy /Y "%~dp0register.ps1" "%PREFIX%\register.ps1" >nul
 copy /Y "%~dp0LICENSE" "%PREFIX%\LICENSE" >nul

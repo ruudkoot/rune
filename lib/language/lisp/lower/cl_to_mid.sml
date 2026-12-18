@@ -729,8 +729,9 @@ struct
             "ffloor", "ftruncate", "fceiling", "fround", "gethash", "intern",
             "find-symbol", "macroexpand", "macroexpand-1", "eval", "%eval-eval",
             "%eval-compile", "%eval-compile-file", "%env-local-tz", "%clos-pic4-dispatch",
-            "read", "read-from-string", "read-preserving-whitespace", "subtypep",
-            "parse-namestring", "ensure-directories-exist", "rename-file",
+            "read", "read-from-string", "read-preserving-whitespace", "subtypep", "%prim-subtypep",
+            "get-macro-character", "get-dispatch-macro-character",
+            "parse-namestring", "ensure-directories-exist", "rename-file", "array-displacement",
             "decode-float", "integer-decode-float", "decode-universal-time",
             "get-decoded-time", "funcall", "$funcall", "apply", "$apply",
             "$handler-bind", "$restart-bind", "$with-condition-restarts",
@@ -809,13 +810,14 @@ struct
     end
 
   and emitWrapClFun (cx : ctx, nameOpt : C.fun_name option, arityOpt : int option,
-                     isComplex : bool, fnAtom : M.atom,
+                     isComplex : bool, isGlobal : bool, fnAtom : M.atom,
                      k : M.atom -> M.exp) : M.exp =
     let
       val st = #st cx
       val clTy = #clTy st
       val fnTy = #clFunTy st
       val vecTy = vectorTy clTy
+      val isTupleArg = not isGlobal andalso not isComplex
 
       fun wrapNamed (innerFn : M.atom, kOut : M.atom -> M.exp) : M.exp =
         case nameOpt of
@@ -854,7 +856,11 @@ struct
           val vecVar = fresh ()
           fun buildArgs (i, acc) =
             if i >= arity then
-              M.Return (M.App (fnAtom, List.rev acc))
+              if isTupleArg then
+                let1 (Ty.tuple (List.tabulate (arity, fn _ => clTy)), M.Tuple (List.rev acc), fn tup =>
+                  M.Return (M.App (fnAtom, [tup])))
+              else
+                M.Return (M.App (fnAtom, List.rev acc))
             else
               let1 (clTy, prim2 ("vector_sub", vecTy, Ty.int, clTy, aVar vecVar, cInt i), fn ai =>
                 buildArgs (i + 1, ai :: acc))
@@ -863,7 +869,8 @@ struct
               let1 (Ty.bool, prim2 ("imm_eq", Ty.int, Ty.int, Ty.bool, n, cInt arity), fn ok =>
                 M.If (ok, buildArgs (0, []),
                   emitVector (clTy, aGlob (#gNil cx),
-                    [immStrAtom (cx, "$error"), immStrAtom (cx, "Wrong number of arguments")],
+                    [immStrAtom (cx, "$error"),
+                     internSymRef (cx, {pkg = SOME "COMMON-LISP", name = "PROGRAM-ERROR"})],
                     fn ev => M.Return (M.App (aGlob (rtPrimCall cx), [ev]))))))
           val wrapDef : M.fundef = {
             name = wrapId,
@@ -884,15 +891,21 @@ struct
         case arityOpt of
           SOME 0 => let1 (fnTy, M.Con (Abi.tagFun0, fnTy, fnAtom), fn f => wrapNamed (f, k))
         | SOME 1 => let1 (fnTy, M.Con (Abi.tagFun1, fnTy, fnAtom), fn f => wrapNamed (f, k))
-        | SOME 2 => mkTupleWrapper (Abi.tagFun2, 2)
-        | SOME 3 => mkTupleWrapper (Abi.tagFun3, 3)
-        | SOME 4 => mkTupleWrapper (Abi.tagFun4, 4)
+        | SOME 2 =>
+            if isTupleArg then let1 (fnTy, M.Con (Abi.tagFun2, fnTy, fnAtom), fn f => wrapNamed (f, k))
+            else mkTupleWrapper (Abi.tagFun2, 2)
+        | SOME 3 =>
+            if isTupleArg then let1 (fnTy, M.Con (Abi.tagFun3, fnTy, fnAtom), fn f => wrapNamed (f, k))
+            else mkTupleWrapper (Abi.tagFun3, 3)
+        | SOME 4 =>
+            if isTupleArg then let1 (fnTy, M.Con (Abi.tagFun4, fnTy, fnAtom), fn f => wrapNamed (f, k))
+            else mkTupleWrapper (Abi.tagFun4, 4)
         | SOME n => mkVecWrapper n
         | NONE => let1 (fnTy, M.Con (Abi.tagFunN, fnTy, fnAtom), fn f => wrapNamed (f, k))
     end
 
   and compileFundef (cx : ctx, env : env, allowLift : bool, lam as {id, name, spec, body, ...} : C.cl_lam,
-                     stamp : int) : M.fundef * int option * bool =
+                     stamp : int, isGlobal : bool) : M.fundef * int option * bool =
     let
       val clTy = #clTy (#st cx)
       val vecTy = vectorTy clTy
@@ -908,16 +921,37 @@ struct
         let
           val reqVars = #req spec
           val arity = List.length reqVars
-          val paramStamps = List.map (fn v => (v, fresh ())) reqVars
-          val midParams =
-            if arity = 0 then [(fresh (), Ty.unit)]
-            else List.map (fn (_, mp) => (mp, clTy)) paramStamps
-          fun bindParams ([], curEnv, kBody) = kBody curEnv
-            | bindParams ((v, mp) :: rest, curEnv, kBody) =
-                withBindLex (cx, curEnv, v, aVar mp, fn e' => bindParams (rest, e', kBody))
-          val funBody =
-            bindParams (paramStamps, env, fn bodyEnv =>
-              lowerExp cx bodyEnv allowLift touchesMV body (fn res => M.Return (M.Atom res)))
+          val useTupleParam = (not isGlobal) andalso (arity >= 2)
+          val (midParams, funBody) =
+            if useTupleParam then
+              let
+                val tupVar = fresh ()
+                val tupTy = Ty.tuple (List.tabulate (arity, fn _ => clTy))
+                fun bindTupleParams (_, [], curEnv, kBody) = kBody curEnv
+                  | bindTupleParams (i, v :: rest, curEnv, kBody) =
+                      let1 (clTy, M.Select (i, aVar tupVar), fn si =>
+                        withBindLex (cx, curEnv, v, si, fn e' => bindTupleParams (i + 1, rest, e', kBody)))
+                val b =
+                  bindTupleParams (0, reqVars, env, fn bodyEnv =>
+                    lowerExp cx bodyEnv allowLift touchesMV body (fn res => M.Return (M.Atom res)))
+              in
+                ([(tupVar, tupTy)], b)
+              end
+            else
+              let
+                val paramStamps = List.map (fn v => (v, fresh ())) reqVars
+                val mpList =
+                  if arity = 0 then [(fresh (), Ty.unit)]
+                  else List.map (fn (_, mp) => (mp, clTy)) paramStamps
+                fun bindParams ([], curEnv, kBody) = kBody curEnv
+                  | bindParams ((v, mp) :: rest, curEnv, kBody) =
+                      withBindLex (cx, curEnv, v, aVar mp, fn e' => bindParams (rest, e', kBody))
+                val b =
+                  bindParams (paramStamps, env, fn bodyEnv =>
+                    lowerExp cx bodyEnv allowLift touchesMV body (fn res => M.Return (M.Atom res)))
+              in
+                (mpList, b)
+              end
         in
           ({name = stamp, label = labelStr, tyvars = [], params = midParams, result = clTy, body = funBody},
            SOME arity, false)
@@ -938,12 +972,17 @@ struct
           val findKwIdxVar = fresh ()
           val findKwSymVar = fresh ()
 
-          fun raiseProgErr (msg : string) : M.exp =
+          fun raiseProgErr (_ : string) : M.exp =
             emitVector (clTy, aGlob (#gNil cx),
-              [immStrAtom (cx, "error"),
-               internSymRef (cx, {pkg = SOME "COMMON-LISP", name = "PROGRAM-ERROR"}),
-               immStrAtom (cx, "~A"), immStrAtom (cx, msg)],
+              [immStrAtom (cx, "$error"),
+               internSymRef (cx, {pkg = SOME "COMMON-LISP", name = "PROGRAM-ERROR"})],
               fn ev => M.Return (M.App (aGlob (rtPrimCall cx), [ev])))
+
+          fun raiseProgErrUnit (_ : string) : M.exp =
+            emitVector (clTy, aGlob (#gNil cx),
+              [immStrAtom (cx, "$error"),
+               internSymRef (cx, {pkg = SOME "COMMON-LISP", name = "PROGRAM-ERROR"})],
+              fn ev => let1 (clTy, M.App (aGlob (rtPrimCall cx), [ev]), fn _ => M.Return (M.Atom M.Unit)))
 
           fun bindReq (i : int, [], curEnv, cont) = cont curEnv
             | bindReq (i, v :: rest, curEnv, cont) =
@@ -1033,17 +1072,18 @@ struct
             if #allowOtherKeys spec then cont ()
             else
               let
-                fun checkKwAt (idxAtom : M.atom, kws : M.atom list, candAtom : M.atom, onOk : M.exp) : M.exp =
+                fun checkKwAt (idxAtom : M.atom, kws : M.atom list, candAtom : M.atom, jOk : int) : M.exp =
                   case kws of
-                    [] => raiseProgErr "Unknown keyword argument"
+                    [] => raiseProgErrUnit "Unknown keyword argument"
                   | kwAtom :: restKws =>
                       emitVector (clTy, aGlob (#gNil cx), [candAtom, kwAtom], fn vec =>
                         let1 (Ty.bool, M.App (aGlob (rtEq cx), [vec]), fn eqOk =>
-                          M.If (eqOk, onOk, checkKwAt (idxAtom, restKws, candAtom, onOk))))
+                          M.If (eqOk, M.Jump (jOk, []), checkKwAt (idxAtom, restKws, candAtom, jOk))))
 
                 val chkFun = fresh ()
                 val chkIdx = fresh ()
                 val jChk = fresh ()
+                val jStep = fresh ()
                 val allKws = allowOtherKwAtom :: knownKwAtoms
                 val chkDef : M.fundef = {
                   name = chkFun,
@@ -1055,9 +1095,10 @@ struct
                     let1 (Ty.bool, prim2 ("int_lt", Ty.int, Ty.int, Ty.bool, aVar chkIdx, nArgsAtom), fn more =>
                       M.If (more,
                         let1 (clTy, prim2 ("vector_sub", vecTy, Ty.int, clTy, argVecAtom, aVar chkIdx), fn cand =>
-                          checkKwAt (aVar chkIdx, allKws, cand,
+                          M.Join (jStep, [],
                             let1 (Ty.int, prim2 ("int_add", Ty.int, Ty.int, Ty.int, aVar chkIdx, cInt 2), fn nextIdx =>
-                              M.Return (M.App (aVar chkFun, [nextIdx]))))),
+                              M.Return (M.App (aVar chkFun, [nextIdx]))),
+                            checkKwAt (aVar chkIdx, allKws, cand, jStep))),
                         M.Return (M.Atom M.Unit)))
                 }
               in
@@ -1163,9 +1204,10 @@ struct
     let
       val info = getLamInfo (cx, id)
       val fStamp = fresh ()
-      val (fdef, arityOpt, isComplex) = compileFundef (cx, env, allowLift, lam, fStamp)
+      val isTop = allowLift andalso #isClosed info
+      val (fdef, arityOpt, isComplex) = compileFundef (cx, env, allowLift, lam, fStamp, isTop)
     in
-      if allowLift andalso #isClosed info then
+      if isTop then
         (#topFuns cx := fdef :: !(#topFuns cx);
          (case exportFunOpt of
             SOME fnName =>
@@ -1179,10 +1221,10 @@ struct
                 } :: !(#topFunExports cx)
               end
           | NONE => ());
-         emitWrapClFun (cx, name, arityOpt, isComplex, aGlob fStamp, k))
+         emitWrapClFun (cx, name, arityOpt, isComplex, true, aGlob fStamp, k))
       else
         M.Fun ([fdef],
-          emitWrapClFun (cx, name, arityOpt, isComplex, aVar fStamp, k))
+          emitWrapClFun (cx, name, arityOpt, isComplex, false, aVar fStamp, k))
     end
 
   and emitSetfFunDispatch (cx : ctx, opKind : string, nmAtom : M.atom, fnAtomOpt : M.atom option,
@@ -1214,8 +1256,6 @@ struct
         | ("$set-fdefinition", true, SOME fnA) =>
             emitVector (clTy, aGlob (#gNil cx), [targetSym, fnA], fn vec =>
               let1 (clTy, M.App (aGlob (rtSetSymSetfFun cx), [vec]), fn r => M.Jump (j, [r])))
-        | ("$fdefinition", false, NONE) =>
-            let1 (clTy, M.App (aGlob (rtSymFun cx), [targetSym]), fn r => M.Jump (j, [r]))
         | ("$fdefinition", true, NONE) =>
             let1 (clTy, M.App (aGlob (rtSymSetfFun cx), [targetSym]), fn r => M.Jump (j, [r]))
         | _ => fallback ()
@@ -1310,16 +1350,21 @@ struct
           ], SOME (applyUnwrapped fv))
         end
     in
-      if argc <= 4 then
-        M.Join (j, [(rv, clTy)], k (aVar rv),
-          M.Case (fnAtom, [
-            (Abi.tagValFun,
-             let1 (fnTy, M.Decon (Abi.tagValFun, clTy, fnAtom), fn fv =>
-               dispatchFun fv))
-          ], SOME (slow ())))
-      else
-        emitVector (clTy, aGlob (#gNil cx), fnAtom :: args, fn vec =>
-          let1 (clTy, M.App (aGlob (rtFuncall cx), [vec]), k))
+      let
+        val body =
+          if argc <= 4 then
+            M.Join (j, [(rv, clTy)], k (aVar rv),
+              M.Case (fnAtom, [
+                (Abi.tagValFun,
+                 let1 (fnTy, M.Decon (Abi.tagValFun, clTy, fnAtom), fn fv =>
+                   dispatchFun fv))
+              ], SOME (slow ())))
+          else
+            emitVector (clTy, aGlob (#gNil cx), fnAtom :: args, fn vec =>
+              let1 (clTy, M.App (aGlob (rtFuncall cx), [vec]), k))
+      in
+        if mvOut then emitSetMvCount1 (cx, body) else body
+      end
     end
 
   and emitPrimOp (cx : ctx, nm : string, args : M.atom list, mvOut : bool,
@@ -1351,6 +1396,9 @@ struct
               M.If (b, cont (aGlob (#gT cx)), cont (aGlob (#gNil cx))))
           else
             let1 (clTy, M.App (aGlob fnG, [vec]), cont))
+
+      fun slowBoolCall (fnG : int, vecElems : M.atom list) : M.exp =
+        withJoin (fn j => slowCall (fnG, vecElems, true, j))
 
       fun slowPrim (cont : M.atom -> M.exp) : M.exp =
         slowCall (rtPrimCall cx, immStrAtom (cx, nm) :: args, false, cont)
@@ -1535,10 +1583,10 @@ struct
                  let1 (clTy, M.Con (Abi.tagValFixnum, clTy, ci), j)))
             ], SOME (slowPrim j)))
       | ("identity", [x]) => finishSingle x
-      | ("eq", [a, b]) => slowCall (rtEq cx, [a, b], true, finishSingle)
-      | ("eql", [a, b]) => slowCall (rtEql cx, [a, b], true, finishSingle)
-      | ("equal", [a, b]) => slowCall (rtEqual cx, [a, b], true, finishSingle)
-      | ("equalp", [a, b]) => slowCall (rtEqualp cx, [a, b], true, finishSingle)
+      | ("eq", [a, b]) => slowBoolCall (rtEq cx, [a, b])
+      | ("eql", [a, b]) => slowBoolCall (rtEql cx, [a, b])
+      | ("equal", [a, b]) => slowBoolCall (rtEqual cx, [a, b])
+      | ("equalp", [a, b]) => slowBoolCall (rtEqualp cx, [a, b])
       | ("1+", [a]) =>
           let val one = hoistFixAtom (cx, IntInf.fromInt 1) in
             withJoin (fn j =>
@@ -1611,11 +1659,11 @@ struct
       | ("$<=", [a, b]) => emitFixCmp2 ("int_le", a, b, rtNumLe cx, false)
       | (">=", [a, b]) => emitFixCmp2 ("int_ge", a, b, rtNumGe cx, false)
       | ("$>=", [a, b]) => emitFixCmp2 ("int_ge", a, b, rtNumGe cx, false)
-      | ("=", _) => slowCall (rtNumEq cx, args, true, finishSingle)
-      | ("<", _) => slowCall (rtNumLt cx, args, true, finishSingle)
-      | (">", _) => slowCall (rtNumGt cx, args, true, finishSingle)
-      | ("<=", _) => slowCall (rtNumLe cx, args, true, finishSingle)
-      | (">=", _) => slowCall (rtNumGe cx, args, true, finishSingle)
+      | ("=", _) => slowBoolCall (rtNumEq cx, args)
+      | ("<", _) => slowBoolCall (rtNumLt cx, args)
+      | (">", _) => slowBoolCall (rtNumGt cx, args)
+      | ("<=", _) => slowBoolCall (rtNumLe cx, args)
+      | (">=", _) => slowBoolCall (rtNumGe cx, args)
       | ("$handler-bind", [pairs, thunk]) =>
           emitVector (clTy, aGlob (#gNil cx), [pairs, thunk], fn vec =>
             let1 (clTy, M.App (aGlob (rtHandlerBind cx), [vec]), k))
@@ -1813,6 +1861,9 @@ struct
                                   fn ev => let1 (clTy, M.App (aGlob (rtPrimCall cx), [ev]), afterCall))
                               else if expected = 0 then
                                 let1 (clTy, M.App (targetAtom, [M.Unit]), afterCall)
+                              else if not isGlobal andalso expected >= 2 then
+                                let1 (Ty.tuple (List.tabulate (expected, fn _ => clTy)), M.Tuple argAtoms, fn tup =>
+                                  let1 (clTy, M.App (targetAtom, [tup]), afterCall))
                               else
                                 let1 (clTy, M.App (targetAtom, argAtoms), afterCall)
                           | NONE =>
@@ -1878,7 +1929,8 @@ struct
                        lowerExp cx env allowLift true producer (fn primVal =>
                          let1 (Ty.int, prim1 ("ref_get", Ty.refTy Ty.int, Ty.int, aGlob gCntRef), fn cntAtom =>
                            let
-                             fun bindMvbVars (_, [], curEnv) = lowerExp cx curEnv allowLift mvOut body k
+                             fun bindMvbVars (_, [], curEnv) =
+                                   emitSetMvCount1 (cx, lowerExp cx curEnv allowLift mvOut body k)
                                | bindMvbVars (idx, {var, ...} :: more, curEnv) =
                                    let
                                      val jV = fresh ()
@@ -2007,13 +2059,13 @@ struct
                   let
                     val info = getLamInfo (cx, id)
                     val fStamp = fresh ()
-                    val (fdef, arityOpt, isComplex) = compileFundef (cx, env, allowLift, lam, fStamp)
                     val isEsc = #escaping info
                     val mv = #touchesMV info
                     val isClosed = #isClosed info andalso allowLift
+                    val (fdef, arityOpt, isComplex) = compileFundef (cx, env, allowLift, lam, fStamp, isClosed)
                     fun withFunBox fnAtom kNext =
                       if isEsc then
-                        emitWrapClFun (cx, name, arityOpt, isComplex, fnAtom, fn boxAtom =>
+                        emitWrapClFun (cx, name, arityOpt, isComplex, isClosed, fnAtom, fn boxAtom =>
                           kNext (SOME boxAtom))
                       else kNext NONE
                   in
@@ -2079,7 +2131,7 @@ struct
                 let
                   val compiled =
                     List.map (fn (v, lam, fStamp, info, _) =>
-                      let val (fdef, arityOpt, isComplex) = compileFundef (cx, recEnv, allowLift, lam, fStamp) in
+                      let val (fdef, arityOpt, isComplex) = compileFundef (cx, recEnv, allowLift, lam, fStamp, false) in
                         (v, lam, fStamp, info, fdef, arityOpt, isComplex)
                       end) entries
                   val fdefs = List.map #5 compiled
@@ -2096,7 +2148,7 @@ struct
                                 SOME (VBKnownFun {funCell = SOME ca, ...}) => ca
                               | _ => raise LowerError "missing Labels cell"
                           in
-                            emitWrapClFun (cx, #name lam, arityOpt, isComplex, aVar fStamp, fn boxAtom =>
+                            emitWrapClFun (cx, #name lam, arityOpt, isComplex, false, aVar fStamp, fn boxAtom =>
                               letU (prim2 ("ref_set", Ty.refTy clTy, clTy, Ty.unit, cellA, boxAtom),
                                 fillCells (rest,
                                   bindVar (bodyEnv, v,
@@ -2195,12 +2247,12 @@ struct
                   let
                     val sf = Vector.sub (segStamps, i)
                     val dummyP = fresh ()
-                    val nextExp =
+                    fun mkNextExp () =
                       if i + 1 < nSegs then
                         M.Return (M.App (aVar (Vector.sub (segStamps, i + 1)), [M.Unit]))
                       else
                         M.Return (M.Atom (aGlob (#gNil cx)))
-                    val sBody = lowerExp cx segEnv allowLift false segBody (fn _ => nextExp)
+                    val sBody = lowerExp cx segEnv allowLift false segBody (fn _ => mkNextExp ())
                     val fdef : M.fundef = {
                       name = sf,
                       label = SOME ("cl$tb_seg$" ^ Int.toString i),
@@ -2249,13 +2301,13 @@ struct
                         let
                           val sf = Vector.sub (segStamps, i)
                           val dummyP = fresh ()
-                          val nextExp =
+                          fun mkNextExp () =
                             if i + 1 < nSegs then
                               M.Return (M.App (aVar (Vector.sub (segStamps, i + 1)), [M.Unit]))
                             else
                               letU (prim2 ("ref_set", refBoolTy, Ty.bool, Ty.unit, aliveAtom, cBool false),
                                 M.Return (M.Atom (aGlob (#gNil cx))))
-                          val sBody = lowerExp cx tbEnv allowLift false segBody (fn _ => nextExp)
+                          val sBody = lowerExp cx tbEnv allowLift false segBody (fn _ => mkNextExp ())
                           val fdef : M.fundef = {
                             name = sf,
                             label = SOME ("cl$tb_eseg$" ^ Int.toString i),
@@ -2464,8 +2516,9 @@ struct
     in
       lowerExp cx env allowLift false fnExp (fn fnAtom =>
         evalArgs (argExps, [], fn allArgsList =>
-          emitVector (clTy, aGlob (#gNil cx), [fnAtom, allArgsList], fn vec =>
-            let1 (clTy, M.App (aGlob (rtApply cx), [vec]), k))))
+          emitSetMvCount1 (cx,
+            emitVector (clTy, aGlob (#gNil cx), [fnAtom, allArgsList], fn vec =>
+              let1 (clTy, M.App (aGlob (rtApply cx), [vec]), k)))))
     end
 
   (* ---- Entry point: ClCore.program -> Mid.program ---- *)

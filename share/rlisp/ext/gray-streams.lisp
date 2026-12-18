@@ -215,12 +215,14 @@
 
 ;;; ---- Standard CL Stream Predicates / Properties Upgraded to GFs ----
 
+(fmakunbound 'cl:open-stream-p)
 (defgeneric cl:open-stream-p (stream))
 (defmethod cl:open-stream-p ((stream fundamental-stream))
   (if (%gray-open-p stream) t nil))
 (defmethod cl:open-stream-p ((stream t))
   (funcall *%prev-open-stream-p* stream))
 
+(fmakunbound 'cl:input-stream-p)
 (defgeneric cl:input-stream-p (stream))
 (defmethod cl:input-stream-p ((stream fundamental-stream))
   nil)
@@ -229,6 +231,7 @@
 (defmethod cl:input-stream-p ((stream t))
   (funcall *%prev-input-stream-p* stream))
 
+(fmakunbound 'cl:output-stream-p)
 (defgeneric cl:output-stream-p (stream))
 (defmethod cl:output-stream-p ((stream fundamental-stream))
   nil)
@@ -237,18 +240,21 @@
 (defmethod cl:output-stream-p ((stream t))
   (funcall *%prev-output-stream-p* stream))
 
+(fmakunbound 'cl:interactive-stream-p)
 (defgeneric cl:interactive-stream-p (stream))
 (defmethod cl:interactive-stream-p ((stream fundamental-stream))
   nil)
 (defmethod cl:interactive-stream-p ((stream t))
   (funcall *%prev-interactive-stream-p* stream))
 
+(fmakunbound 'cl:stream-element-type)
 (defgeneric cl:stream-element-type (stream))
 (defmethod cl:stream-element-type ((stream fundamental-character-stream))
   'character)
 (defmethod cl:stream-element-type ((stream t))
   (funcall *%prev-stream-element-type* stream))
 
+(fmakunbound 'cl:close)
 (defgeneric cl:close (stream &key abort))
 (defmethod cl:close ((stream fundamental-stream) &key abort)
   (declare (ignore abort))

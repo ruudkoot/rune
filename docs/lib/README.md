@@ -162,6 +162,7 @@ Library is what every program starts with.
 | [Haskell 98 front end](language/haskell/README.md) `language/haskell` | This library is the front end and the intermediate language of rhc, the Haskell 98 compiler of the haskell98 roadmap. Rune alone builds it (the roadmap's D42): the other SML systems may compile it, and nothing holds them to it. |
 | [Prolog front end and WAM-lite compiler](language/prolog/README.md) `language/prolog` | This library is the front end, WAM-lite intermediate representation, clause compiler, and runtime support layer of `rprolog`, the ISO Prolog compiler with SWI-Prolog extensions planned in `docs/plans/language/prolog.md`. Rune alone builds it (decision D17, matching `rhc` D42). |
 | [Scheme front end, core IR, hygienic expander, and runtime support](language/scheme/README.md) `language/scheme` | This library is the front end, core intermediate representation, Flatt sets-of-scopes hygienic macro expander, and runtime support layer of `rscheme`, the multi-standard Scheme compiler and interpreter planned in `docs/plans/language/scheme.md`. Rune alone builds it (decision D17, matching `rhc` and `rprolog`). |
+| [Common Lisp front end, direct-style core IR, expander, and runtime support](language/lisp/README.md) `language/lisp` | This library is the front end, direct-style intermediate representation, macroexpander, runtime support layer, and standard library manifest manager of `rlisp`, the ANSI Common Lisp compiler and interpreter planned in `docs/plans/language/lisp.md`. Rune alone builds it. |
 
 ## Foreign interfaces
 

@@ -12,7 +12,8 @@ struct
     | SingleFloat of real
 
   datatype cl_array_elem_type =
-      ElemBit
+      ElemNil
+    | ElemBit
     | ElemU8
     | ElemChar
     | ElemDFloat
@@ -95,7 +96,8 @@ struct
     | FunNamed of string * cl_fun
 
   and cl_array_data =
-      DataBit of Word8Array.array
+      DataNil of int
+    | DataBit of Word8Array.array
     | DataU8 of Word8Array.array
     | DataChar of int array
     | DataDFloat of RealArray.array
@@ -119,6 +121,7 @@ struct
     buckets : (cl_val * cl_val) list array ref,
     count : int ref,
     rehashSize : real,
+    rehashSizeVal : cl_val,
     rehashThreshold : real
   }
 

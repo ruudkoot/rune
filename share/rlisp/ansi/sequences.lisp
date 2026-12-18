@@ -9,7 +9,7 @@
 (defvar *%sequence-dispatch-hook* nil)
 
 (declaim (notinline
-           length reverse nreverse elt subseq copy-seq make-sequence concatenate
+           elt subseq copy-seq make-sequence concatenate
            map map-into reduce
            count count-if count-if-not
            find find-if find-if-not
@@ -26,7 +26,13 @@
 (defun %dispatch-ext-seq (op args)
   (if *%sequence-dispatch-hook*
       (funcall *%sequence-dispatch-hook* op args)
-      (error (concatenate-strings (symbol-name op) ": expected sequence"))))
+      (cond
+        ((eq op 'make-sequence)
+         (error 'type-error :datum (car args) :expected-type 'type-specifier))
+        ((eq op 'set-elt)
+         (error 'type-error :datum (cadr args) :expected-type 'sequence))
+        (t
+         (error 'type-error :datum (car args) :expected-type 'sequence)))))
 
 (defun %builtin-seq-p (x)
   (or (listp x) (vectorp x)))
@@ -62,22 +68,24 @@
          (setq cur (cdr cur))
          (go lp)))
     (when cur
-      (error (concatenate-strings who ": improper list")))
+      (error 'type-error :datum cur :expected-type 'list))
     n))
 
 (defun length (sequence)
-  (cond
-    ((null sequence) 0)
-    ((consp sequence) (%proper-list-length sequence "length"))
-    ((vectorp sequence)
-     (if (array-has-fill-pointer-p sequence)
-         (fill-pointer sequence)
-         (array-total-size sequence)))
-    (t (%dispatch-ext-seq 'length (list sequence)))))
+  (if (%compiled-runtime-p)
+      (length sequence)
+      (cond
+        ((null sequence) 0)
+        ((consp sequence) (%proper-list-length sequence "length"))
+        ((vectorp sequence)
+         (if (array-has-fill-pointer-p sequence)
+             (fill-pointer sequence)
+             (array-total-size sequence)))
+        (t (%dispatch-ext-seq 'length (list sequence))))))
 
 (defun elt (sequence index)
   (unless (and (integerp index) (>= index 0))
-    (error "elt: index must be a non-negative integer"))
+    (error 'type-error :datum index :expected-type '(integer 0 *)))
   (cond
     ((listp sequence)
      (let ((cur sequence)
@@ -89,18 +97,18 @@
             (setq i (1+ i))
             (go lp)))
        (unless (consp cur)
-         (error "elt: index out of bounds"))
+         (error 'type-error :datum index :expected-type (list 'integer 0 (list i))))
        (car cur)))
     ((vectorp sequence)
      (let ((len (length sequence)))
        (when (>= index len)
-         (error "elt: index out of bounds"))
+         (error 'type-error :datum index :expected-type (list 'integer 0 (list len))))
        (aref sequence index)))
     (t (%dispatch-ext-seq 'elt (list sequence index)))))
 
 (defun (setf elt) (new-value sequence index)
   (unless (and (integerp index) (>= index 0))
-    (error "(setf elt): index must be a non-negative integer"))
+    (error 'type-error :datum index :expected-type '(integer 0 *)))
   (cond
     ((listp sequence)
      (let ((cur sequence)
@@ -112,22 +120,25 @@
             (setq i (1+ i))
             (go lp)))
        (unless (consp cur)
-         (error "(setf elt): index out of bounds"))
+         (error 'type-error :datum index :expected-type (list 'integer 0 (list i))))
        (rplaca cur new-value)
        new-value))
     ((vectorp sequence)
      (let ((len (length sequence)))
        (when (>= index len)
-         (error "(setf elt): index out of bounds"))
+         (error 'type-error :datum index :expected-type (list 'integer 0 (list len))))
        (funcall #'(setf aref) new-value sequence index)))
     (t (%dispatch-ext-seq 'set-elt (list new-value sequence index)))))
 
 (defun %seq-bounds (seq start end who)
+  (declare (ignore who))
   (let* ((len (length seq))
          (s (if start start 0))
          (e (if end end len)))
-    (unless (and (integerp s) (>= s 0) (integerp e) (<= e len) (<= s e))
-      (error (concatenate-strings who ": invalid :start/:end bounds")))
+    (unless (and (integerp s) (>= s 0) (<= s len))
+      (error 'type-error :datum s :expected-type (list 'integer 0 len)))
+    (unless (and (integerp e) (>= e s) (<= e len))
+      (error 'type-error :datum e :expected-type (list 'integer s len)))
     (values s e len)))
 
 (defun %make-like-vector (vec len)
@@ -216,133 +227,185 @@
       (subseq sequence 0)))
 
 (defun reverse (sequence)
-  (cond
-    ((null sequence) nil)
-    ((consp sequence)
-     (let ((cur sequence)
-           (acc nil))
-       (tagbody
-        lp
-          (when (consp cur)
-            (setq acc (cons (car cur) acc))
-            (setq cur (cdr cur))
-            (go lp)))
-       (when cur
-         (error "reverse: expected proper list"))
-       acc))
-    ((vectorp sequence)
-     (let* ((n (length sequence))
-            (out (%make-like-vector sequence n))
-            (i 0))
-       (tagbody
-        lp
-          (when (< i n)
-            (funcall #'(setf aref) (aref sequence (- n 1 i)) out i)
-            (setq i (1+ i))
-            (go lp)))
-       out))
-    (t (%dispatch-ext-seq 'reverse (list sequence)))))
+  (if (%compiled-runtime-p)
+      (reverse sequence)
+      (cond
+        ((null sequence) nil)
+        ((consp sequence)
+         (let ((cur sequence)
+               (acc nil))
+           (tagbody
+            lp
+              (when (consp cur)
+                (setq acc (cons (car cur) acc))
+                (setq cur (cdr cur))
+                (go lp)))
+           (when cur
+             (error 'type-error :datum cur :expected-type 'list))
+           acc))
+        ((vectorp sequence)
+         (let* ((n (length sequence))
+                (out (%make-like-vector sequence n))
+                (i 0))
+           (tagbody
+            lp
+              (when (< i n)
+                (funcall #'(setf aref) (aref sequence (- n 1 i)) out i)
+                (setq i (1+ i))
+                (go lp)))
+           out))
+        (t (%dispatch-ext-seq 'reverse (list sequence))))))
 
 (defun nreverse (sequence)
-  (cond
-    ((null sequence) nil)
-    ((consp sequence)
-     (let ((prev nil)
-           (cur sequence))
-       (tagbody
-        lp
-          (when (consp cur)
-            (let ((nxt (cdr cur)))
-              (rplacd cur prev)
-              (setq prev cur)
-              (setq cur nxt)
-              (go lp))))
-       (when cur
-         (error "nreverse: expected proper list"))
-       prev))
-    ((vectorp sequence)
-     (let ((i 0)
-           (j (1- (length sequence))))
-       (tagbody
-        lp
-          (when (< i j)
-            (let ((tmp (aref sequence i)))
-              (funcall #'(setf aref) (aref sequence j) sequence i)
-              (funcall #'(setf aref) tmp sequence j))
-            (setq i (1+ i))
-            (setq j (1- j))
-            (go lp)))
-       sequence))
-    (t (%dispatch-ext-seq 'nreverse (list sequence)))))
+  (if (%compiled-runtime-p)
+      (nreverse sequence)
+      (cond
+        ((null sequence) nil)
+        ((consp sequence)
+         (let ((prev nil)
+               (cur sequence))
+           (tagbody
+            lp
+              (when (consp cur)
+                (let ((nxt (cdr cur)))
+                  (rplacd cur prev)
+                  (setq prev cur)
+                  (setq cur nxt)
+                  (go lp))))
+           (when cur
+             (error 'type-error :datum cur :expected-type 'list))
+           prev))
+        ((vectorp sequence)
+         (let ((i 0)
+               (j (1- (length sequence))))
+           (tagbody
+            lp
+              (when (< i j)
+                (let ((tmp (aref sequence i)))
+                  (funcall #'(setf aref) (aref sequence j) sequence i)
+                  (funcall #'(setf aref) tmp sequence j))
+                (setq i (1+ i))
+                (setq j (1- j))
+                (go lp)))
+           sequence))
+        (t (%dispatch-ext-seq 'nreverse (list sequence))))))
 
 ;;; ---- Result Sequence Type Parsing, MAKE-SEQUENCE, CONCATENATE, MAP, MAP-INTO ----
 
-(defun %parse-result-seq-type (result-type size)
-  ;; Returns (values kind elem-type) where kind is :list or :vector, or :ext if hook needed.
-  (labels ((check-dim (d)
-             (when (and (integerp d) (integerp size) (/= d size))
-               (error "sequence result-type length mismatch"))))
+(defun %parse-result-seq-type-1 (result-type size)
+  ;; Returns (values kind elem-type err-datum err-expected)
+  ;; where kind is :list, :vector, :ext, or :error (non-signaling helper).
+  (when (and (not (symbolp result-type))
+             (not (consp result-type))
+             (fboundp 'class-name)
+             (typep result-type 'class))
+    (setq result-type (class-name result-type)))
+  (when (or (symbolp result-type) (and (consp result-type) (symbolp (car result-type))))
+    (setq result-type (%expand-deftype result-type nil)))
+  (labels ((dim-ok-p (d)
+             (not (and (integerp d) (integerp size) (/= d size)))))
     (cond
       ((eq result-type 'null)
-       (when (and (integerp size) (/= size 0))
-         (error "make-sequence: NULL sequence must have size 0"))
-       (values :list nil))
+       (if (and (integerp size) (/= size 0))
+           (values :error nil size '(eql 0))
+           (values :list nil nil nil)))
       ((eq result-type 'cons)
-       (when (and (integerp size) (= size 0))
-         (error "make-sequence: CONS sequence cannot have size 0"))
-       (values :list nil))
+       (if (and (integerp size) (= size 0))
+           (values :error nil size '(integer 1 *))
+           (values :list nil nil nil)))
       ((eq result-type 'list)
-       (values :list nil))
+       (values :list nil nil nil))
       ((or (eq result-type 'vector) (eq result-type 'simple-vector))
-       (values :vector t))
+       (values :vector t nil nil))
       ((or (eq result-type 'string) (eq result-type 'simple-string)
            (eq result-type 'base-string) (eq result-type 'simple-base-string))
-       (values :vector 'character))
+       (values :vector 'character nil nil))
       ((or (eq result-type 'bit-vector) (eq result-type 'simple-bit-vector))
-       (values :vector 'bit))
+       (values :vector 'bit nil nil))
       ((consp result-type)
        (let ((hd (car result-type))
              (args (cdr result-type)))
          (cond
+           ((eq hd 'or)
+            (when (null args)
+              (return-from %parse-result-seq-type-1
+                (values :error nil result-type 'sequence)))
+            (dolist (sub args)
+              (unless (subtypep sub 'sequence)
+                (return-from %parse-result-seq-type-1
+                  (values :error nil result-type 'sequence))))
+            (if (null size)
+                (values :vector t nil nil)
+                (let ((matched-k nil)
+                      (matched-et nil)
+                      (matched-upg nil)
+                      (ambiguous nil))
+                  (dolist (sub args)
+                    (multiple-value-bind (k et _d _e) (%parse-result-seq-type-1 sub size)
+                      (declare (ignore _d _e))
+                      (when (or (eq k :list) (eq k :vector))
+                        (let ((upg (if (eq k :vector)
+                                       (upgraded-array-element-type et)
+                                       nil)))
+                          (if (null matched-k)
+                              (setq matched-k k matched-et et matched-upg upg)
+                              (when (or (not (eq k matched-k))
+                                        (not (equal upg matched-upg)))
+                                (setq ambiguous t)))))))
+                  (cond
+                    (ambiguous (values :error nil result-type 'sequence))
+                    (matched-k (values matched-k matched-et nil nil))
+                    (t (values :error nil size '(eql -1)))))))
            ((or (eq hd 'string) (eq hd 'simple-string)
                 (eq hd 'base-string) (eq hd 'simple-base-string))
-            (when (consp args) (check-dim (car args)))
-            (values :vector 'character))
+            (if (and (consp args) (not (dim-ok-p (car args))))
+                (values :error nil size (list 'eql (car args)))
+                (values :vector 'character nil nil)))
            ((or (eq hd 'bit-vector) (eq hd 'simple-bit-vector))
-            (when (consp args) (check-dim (car args)))
-            (values :vector 'bit))
+            (if (and (consp args) (not (dim-ok-p (car args))))
+                (values :error nil size (list 'eql (car args)))
+                (values :vector 'bit nil nil)))
            ((eq hd 'simple-vector)
-            (when (consp args) (check-dim (car args)))
-            (values :vector t))
+            (if (and (consp args) (not (dim-ok-p (car args))))
+                (values :error nil size (list 'eql (car args)))
+                (values :vector t nil nil)))
            ((eq hd 'vector)
             (let ((et (if (and (consp args) (not (eq (car args) '*)))
                           (car args)
                           t)))
-              (when (and (consp args) (consp (cdr args)))
-                (check-dim (cadr args)))
-              (values :vector et)))
+              (if (and (consp args) (consp (cdr args)) (not (dim-ok-p (cadr args))))
+                  (values :error nil size (list 'eql (cadr args)))
+                  (values :vector et nil nil))))
            ((or (eq hd 'array) (eq hd 'simple-array))
             (let ((et (if (and (consp args) (not (eq (car args) '*)))
                           (car args)
                           t))
                   (dims (when (and (consp args) (consp (cdr args))) (cadr args))))
               (cond
-                ((integerp dims)
-                 (unless (= dims 1) (error "sequence result-type must have rank 1")))
-                ((consp dims)
-                 (unless (null (cdr dims)) (error "sequence result-type must have rank 1"))
-                 (check-dim (car dims))))
-              (values :vector et)))
+                ((eql dims 1) (values :vector et nil nil))
+                ((and (consp dims) (null (cdr dims)))
+                 (if (dim-ok-p (car dims))
+                     (values :vector et nil nil)
+                     (values :error nil size (list 'eql (car dims)))))
+                (t (values :error nil result-type 'sequence)))))
            ((eq hd 'cons)
-            (when (and (integerp size) (= size 0))
-              (error "make-sequence: CONS sequence cannot have size 0"))
-            (values :list nil))
-           (t (values :ext result-type)))))
-      (t (values :ext result-type)))))
+            (if (and (integerp size) (= size 0))
+                (values :error nil size '(integer 1 *))
+                (values :list nil nil nil)))
+           (t (values :ext result-type nil nil)))))
+      (t (values :ext result-type nil nil)))))
+
+(defun %parse-result-seq-type (result-type size)
+  ;; Returns (values kind elem-type) where kind is :list or :vector, or :ext if hook needed.
+  (multiple-value-bind (kind et err-datum err-expected)
+      (%parse-result-seq-type-1 result-type size)
+    (if (eq kind :error)
+        (error 'type-error :datum err-datum :expected-type err-expected)
+        (values kind et))))
 
 (defun make-sequence (result-type size &key (initial-element nil initial-element-p))
   (unless (and (integerp size) (>= size 0))
-    (error "make-sequence: size must be a non-negative integer"))
+    (error 'type-error :datum size :expected-type '(integer 0 *)))
   (multiple-value-bind (kind et) (%parse-result-seq-type result-type size)
     (case kind
       (:list (make-list size :initial-element initial-element))
@@ -373,6 +436,26 @@
         (t (%dispatch-ext-seq 'from-list (list result-type items)))))))
 
 (defun concatenate (result-type &rest sequences)
+  (when (and (or (eq result-type 'string) (eq result-type 'simple-string)
+                 (eq result-type 'base-string) (eq result-type 'simple-base-string))
+             (let ((all-s t))
+               (dolist (s sequences all-s)
+                 (unless (stringp s) (setq all-s nil) (return nil)))))
+    (if (%compiled-runtime-p)
+        (return-from concatenate (apply #'concatenate-strings sequences))
+        (let ((total 0))
+          (dolist (s sequences) (setq total (+ total (length s))))
+          (let ((out (make-string total))
+                (idx 0))
+            (dolist (s sequences (return-from concatenate out))
+              (let ((n (length s)) (j 0))
+                (tagbody
+                 lp
+                   (when (< j n)
+                     (setf (char out idx) (char s j))
+                     (setq idx (1+ idx))
+                     (setq j (1+ j))
+                     (go lp)))))))))
   (let ((total 0)
         (acc nil))
     (dolist (seq sequences)
@@ -636,15 +719,24 @@
       (declare (ignore _len))
       (let ((v (%seq-slice-vec sequence s e))
             (n (- e s))
-            (cnt 0)
-            (i 0))
-        (tagbody
-         lp
-           (when (< i n)
-             (when (%satisfies-test item (svref v i) kf tf tnf)
-               (setq cnt (1+ cnt)))
-             (setq i (1+ i))
-             (go lp)))
+            (cnt 0))
+        (if from-end
+            (let ((i (1- n)))
+              (tagbody
+               lp-r
+                 (when (>= i 0)
+                   (when (%satisfies-test item (svref v i) kf tf tnf)
+                     (setq cnt (1+ cnt)))
+                   (setq i (1- i))
+                   (go lp-r))))
+            (let ((i 0))
+              (tagbody
+               lp
+                 (when (< i n)
+                   (when (%satisfies-test item (svref v i) kf tf tnf)
+                     (setq cnt (1+ cnt)))
+                   (setq i (1+ i))
+                   (go lp)))))
         cnt))))
 
 (defun count-if (predicate sequence &key from-end (start 0) end key)
@@ -658,17 +750,28 @@
       (declare (ignore _len))
       (let ((v (%seq-slice-vec sequence s e))
             (n (- e s))
-            (cnt 0)
-            (i 0))
-        (tagbody
-         lp
-           (when (< i n)
-             (let* ((el (svref v i))
-                    (kel (if kf (funcall kf el) el)))
-               (when (funcall pf kel)
-                 (setq cnt (1+ cnt))))
-             (setq i (1+ i))
-             (go lp)))
+            (cnt 0))
+        (if from-end
+            (let ((i (1- n)))
+              (tagbody
+               lp-r
+                 (when (>= i 0)
+                   (let* ((el (svref v i))
+                          (kel (if kf (funcall kf el) el)))
+                     (when (funcall pf kel)
+                       (setq cnt (1+ cnt))))
+                   (setq i (1- i))
+                   (go lp-r))))
+            (let ((i 0))
+              (tagbody
+               lp
+                 (when (< i n)
+                   (let* ((el (svref v i))
+                          (kel (if kf (funcall kf el) el)))
+                     (when (funcall pf kel)
+                       (setq cnt (1+ cnt))))
+                   (setq i (1+ i))
+                   (go lp)))))
         cnt))))
 
 (defun count-if-not (predicate sequence &key from-end (start 0) end key)
@@ -682,17 +785,28 @@
       (declare (ignore _len))
       (let ((v (%seq-slice-vec sequence s e))
             (n (- e s))
-            (cnt 0)
-            (i 0))
-        (tagbody
-         lp
-           (when (< i n)
-             (let* ((el (svref v i))
-                    (kel (if kf (funcall kf el) el)))
-               (unless (funcall pf kel)
-                 (setq cnt (1+ cnt))))
-             (setq i (1+ i))
-             (go lp)))
+            (cnt 0))
+        (if from-end
+            (let ((i (1- n)))
+              (tagbody
+               lp-r
+                 (when (>= i 0)
+                   (let* ((el (svref v i))
+                          (kel (if kf (funcall kf el) el)))
+                     (unless (funcall pf kel)
+                       (setq cnt (1+ cnt))))
+                   (setq i (1- i))
+                   (go lp-r))))
+            (let ((i 0))
+              (tagbody
+               lp
+                 (when (< i n)
+                   (let* ((el (svref v i))
+                          (kel (if kf (funcall kf el) el)))
+                     (unless (funcall pf kel)
+                       (setq cnt (1+ cnt))))
+                   (setq i (1+ i))
+                   (go lp)))))
         cnt))))
 
 ;;; ---- FIND, FIND-IF, FIND-IF-NOT, POSITION, POSITION-IF, POSITION-IF-NOT ----
@@ -1312,8 +1426,42 @@
       (%resolve-test-args "remove-duplicates" test test-p test-not test-not-p key)
     (multiple-value-bind (s e len) (%seq-bounds sequence start end "remove-duplicates")
       (let* ((v (%seq-slice-vec sequence 0 len))
-             (drop (make-array len :initial-element nil)))
-        (if from-end
+             (drop (make-array len :initial-element nil))
+             (ht-test (and (not tnf)
+                           (> (- e s) 32)
+                           (cond
+                             ((eq tf #'eq) 'eq)
+                             ((eq tf #'eql) 'eql)
+                             ((eq tf #'equal) 'equal)
+                             ((eq tf #'equalp) 'equalp)
+                             (t nil)))))
+        (cond
+          (ht-test
+           (let ((ht (make-hash-table :test ht-test :size (- e s)))
+                 (miss (cons nil nil))
+                 (setf-gethash #'(setf gethash)))
+             (if from-end
+                 (let ((i s))
+                   (tagbody
+                    lp-ht-fe
+                      (when (< i e)
+                        (let ((ki (if kf (funcall kf (svref v i)) (svref v i))))
+                          (if (eq (gethash ki ht miss) miss)
+                              (funcall setf-gethash t ki ht)
+                              (funcall #'(setf svref) t drop i)))
+                        (setq i (1+ i))
+                        (go lp-ht-fe))))
+                 (let ((i (1- e)))
+                   (tagbody
+                    lp-ht-be
+                      (when (>= i s)
+                        (let ((ki (if kf (funcall kf (svref v i)) (svref v i))))
+                          (if (eq (gethash ki ht miss) miss)
+                              (funcall setf-gethash t ki ht)
+                              (funcall #'(setf svref) t drop i)))
+                        (setq i (1- i))
+                        (go lp-ht-be)))))))
+          (from-end
             ;; Keep first occurrence in [s, e)
             (let ((i s))
               (tagbody
@@ -1332,7 +1480,8 @@
                             (setq j (1+ j))
                             (go lp-j)))))
                    (setq i (1+ i))
-                   (go lp-i))))
+                   (go lp-i)))))
+          (t
             ;; Keep last occurrence in [s, e): drop i if matching j > i exists in [s, e)
             (let ((i s))
               (tagbody
@@ -1352,7 +1501,7 @@
                      (when dup
                        (funcall #'(setf svref) t drop i)))
                    (setq i (1+ i))
-                   (go lp-i)))))
+                   (go lp-i))))))
         (let ((kept nil)
               (i (1- len)))
           (tagbody

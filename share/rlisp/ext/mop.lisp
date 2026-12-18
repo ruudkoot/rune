@@ -207,12 +207,12 @@
 (defvar *%orig-compute-cpl* #'compute-class-precedence-list)
 (defvar *%orig-compute-default-initargs* #'compute-default-initargs)
 (defvar *%orig-compute-effective-method* #'compute-effective-method)
-(defvar *%orig-compute-applicable-methods* #'cl:compute-applicable-methods)
+(defvar *%orig-compute-applicable-methods* #'rlisp-clos::%compute-applicable-methods-impl)
 (defvar *%orig-compute-applicable-methods-using-classes* #'compute-applicable-methods-using-classes)
-(defvar *%orig-make-instance* #'cl:make-instance)
-(defvar *%orig-add-method* #'cl:add-method)
-(defvar *%orig-remove-method* #'cl:remove-method)
-(defvar *%orig-find-method* #'cl:find-method)
+(defvar *%orig-make-instance* #'rlisp-clos::%base-make-instance)
+(defvar *%orig-add-method* #'rlisp-clos::%add-method-impl)
+(defvar *%orig-remove-method* #'rlisp-clos::%remove-method-impl)
+(defvar *%orig-find-method* #'rlisp-clos::%find-method-impl)
 (defvar *%orig-slot-value-using-class* #'slot-value-using-class)
 (defvar *%orig-setf-slot-value-using-class* #'(setf slot-value-using-class))
 (defvar *%orig-slot-boundp-using-class* #'slot-boundp-using-class)
@@ -1217,26 +1217,44 @@
 
 (%atomic-install-gf
  'validate-superclass '(class superclass)
- (list
-  (%m-spec nil '(class superclass) (list *%class-cls* *%class-cls*)
-           (lambda (args next-methods)
-             (declare (ignore next-methods))
-             (let ((class (car args))
-                   (superclass (cadr args)))
-               (or (eq superclass *%class-t*)
-                   (eq (cl:class-of class) (cl:class-of superclass))))))
-  (%m-spec nil '(class superclass) (list *%class-cls* *%forward-referenced-class*)
-           (lambda (args next-methods)
-             (declare (ignore args next-methods))
-             t))
-  (%m-spec nil '(class superclass) (list *%class-std-cls* *%class-fsc*)
-           (lambda (args next-methods)
-             (declare (ignore args next-methods))
-             t))
-  (%m-spec nil '(class superclass) (list *%class-fsc* *%class-std-cls*)
-           (lambda (args next-methods)
-             (declare (ignore args next-methods))
-             t))))
+ (remove
+  nil
+  (list
+   (%m-spec nil '(class superclass) (list *%class-cls* *%class-cls*)
+            (lambda (args next-methods)
+              (declare (ignore next-methods))
+              (let ((class (car args))
+                    (superclass (cadr args)))
+                (or (eq superclass *%class-t*)
+                    (eq (cl:class-of class) (cl:class-of superclass))))))
+   (%m-spec nil '(class superclass) (list *%class-cls* *%forward-referenced-class*)
+            (lambda (args next-methods)
+              (declare (ignore args next-methods))
+              t))
+   (%m-spec nil '(class superclass) (list *%class-std-cls* *%class-fsc*)
+            (lambda (args next-methods)
+              (declare (ignore args next-methods))
+              t))
+   (%m-spec nil '(class superclass) (list *%class-fsc* *%class-std-cls*)
+            (lambda (args next-methods)
+              (declare (ignore args next-methods))
+              t))
+   (when (find-package "RLISP-GRAY")
+     (%m-spec nil '(class superclass)
+              (list *%class-std-cls* (rlisp-clos:intern-eql-specializer (cl:find-class 'cl:stream)))
+              (lambda (args next-methods) (declare (ignore args next-methods)) t)))
+   (when (find-package "RLISP-GRAY")
+     (%m-spec nil '(class superclass)
+              (list *%class-fsc* (rlisp-clos:intern-eql-specializer (cl:find-class 'cl:stream)))
+              (lambda (args next-methods) (declare (ignore args next-methods)) t)))
+   (when (find-package "RLISP-SEQUENCE")
+     (%m-spec nil '(class superclass)
+              (list *%class-std-cls* (rlisp-clos:intern-eql-specializer (cl:find-class 'cl:sequence)))
+              (lambda (args next-methods) (declare (ignore args next-methods)) t)))
+   (when (find-package "RLISP-SEQUENCE")
+     (%m-spec nil '(class superclass)
+              (list *%class-fsc* (rlisp-clos:intern-eql-specializer (cl:find-class 'cl:sequence)))
+              (lambda (args next-methods) (declare (ignore args next-methods)) t))))))
 
 (%atomic-install-gf
  'finalize-inheritance '(class)
@@ -2436,16 +2454,7 @@
          (meta (cadddr parsed-opts))
          (has-dinit (car (cddddr parsed-opts)))
          (dinit (cadr (cddddr parsed-opts)))
-         (extra-opts (caddr (cddddr parsed-opts)))
-         (all-readers nil)
-         (all-writers nil))
-    (dolist (ps parsed-slots)
-      (dolist (r (getf ps ':readers))
-        (unless (rlisp-clos::%memq r all-readers) (push r all-readers)))
-      (dolist (w (getf ps ':writers))
-        (unless (member w all-writers :test #'equal) (push w all-writers))))
-    (setq all-readers (nreverse all-readers))
-    (setq all-writers (nreverse all-writers))
+         (extra-opts (caddr (cddddr parsed-opts))))
     (let ((slot-forms
            (mapcar (lambda (ps)
                      (let ((extra-pairs nil))
@@ -2477,27 +2486,18 @@
              (dolist (eo extra-opts)
                (push `',(car eo) acc)
                (push `',(cdr eo) acc))
-             (nreverse acc)))
-          (reader-defs
-           (mapcar (lambda (r) (rlisp-clos::%make-gf-static-defun r))
-                   all-readers))
-          (writer-defs
-           (mapcar (lambda (w) (rlisp-clos::%make-gf-static-defun w))
-                   all-writers)))
-      `(progn
-         ,@reader-defs
-         ,@writer-defs
-         (ensure-class ',name
-           :direct-superclasses ',direct-superclasses
-           :direct-slots (list ,@slot-forms)
-           ,@(when has-meta `(:metaclass ',meta))
-           ,@(when has-doc `(:documentation ,doc))
-           ,@(when has-dinit
-               `(:direct-default-initargs
-                 (list ,@(mapcar (lambda (pair)
-                                   `(list ',(car pair) ',(cadr pair) (lambda () ,(cadr pair))))
-                                 dinit))))
-           ,@extra-cls-forms)))))
+             (nreverse acc))))
+      `(ensure-class ',name
+         :direct-superclasses ',direct-superclasses
+         :direct-slots (list ,@slot-forms)
+         ,@(when has-meta `(:metaclass ',meta))
+         ,@(when has-doc `(:documentation ,doc))
+         ,@(when has-dinit
+             `(:direct-default-initargs
+               (list ,@(mapcar (lambda (pair)
+                                 `(list ',(car pair) ',(cadr pair) (lambda () ,(cadr pair))))
+                               dinit))))
+         ,@extra-cls-forms))))
 
 (defmacro cl:defmethod (function-name &rest args)
   (unless (rlisp-clos::%valid-fn-name-p function-name)
@@ -2523,25 +2523,32 @@
            (extra-initargs (car (cddddr exp)))
            (gf-var (gensym "DM-GF"))
            (m-var (gensym "DM-M")))
-      `(progn
-         ,(rlisp-clos::%make-gf-static-defun function-name)
-         (let ((,gf-var (or (gethash ',function-name rlisp-clos::*%gf-table*)
+      `(let ((,gf-var (let ((ex (and (cl:fboundp ',function-name)
+                                     (gethash ',function-name rlisp-clos::*%gf-table*))))
+                        (if (and ex
+                                 (not (and (symbolp ',function-name)
+                                           (or (cl:special-operator-p ',function-name)
+                                               (rlisp-clos::%symbol-is-macro-p ',function-name))))
+                                 (let ((cur-fn (cl:fdefinition ',function-name)))
+                                   (or (eq cur-fn ex)
+                                       (eq (rlisp-clos::%resolve-gf cur-fn) ex))))
+                            ex
                             (cl:ensure-generic-function
                              ',function-name
-                             :lambda-list ',(getf parsed ':gf-ll)))))
-           (rlisp-clos::%check-lambda-list-congruence ,gf-var ',parsed)
-           (let ((,m-var (cl:make-instance
-                          (generic-function-method-class ,gf-var)
-                          :qualifiers ',quals
-                          :lambda-list ',(getf parsed ':ordinary-ll)
-                          :specializers (list ,@spec-exprs)
-                          :function ,runner-expr
-                          :keywords ',(getf parsed ':key-names)
-                          :allow-other-keys-p ',(getf parsed ':allow-other-keys-p)
-                          :documentation ',doc
-                          ,@extra-initargs)))
-             (cl:add-method ,gf-var ,m-var)
-             ,m-var))))))
+                             :lambda-list ',(getf parsed ':gf-ll))))))
+         (rlisp-clos::%check-lambda-list-congruence ,gf-var ',parsed)
+         (let ((,m-var (cl:make-instance
+                        (generic-function-method-class ,gf-var)
+                        :qualifiers ',quals
+                        :lambda-list ',(getf parsed ':ordinary-ll)
+                        :specializers (list ,@spec-exprs)
+                        :function ,runner-expr
+                        :keywords ',(getf parsed ':key-names)
+                        :allow-other-keys-p ',(getf parsed ':allow-other-keys-p)
+                        :documentation ',doc
+                        ,@extra-initargs)))
+           (cl:add-method ,gf-var ,m-var)
+           ,m-var)))))
 
 ;;; ---- Register Upgraded CL Functions in Function Table ----
 

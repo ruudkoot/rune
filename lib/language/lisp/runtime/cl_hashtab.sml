@@ -7,14 +7,18 @@ struct
   structure E = ClEqual
 
   fun normCap (n : int) : int =
-    if n < 8 then 8 else n
+    if n < 8 then 8 else if n > 65536 then 65536 else n
 
-  fun makeHashTable {test, size, rehashSize, rehashThreshold} : V.cl_hashtab =
+  fun makeHashTable {test, size, rehashSize, rehashSizeVal, rehashThreshold} : V.cl_hashtab =
     let
       val cap = normCap size
       val rSize = if rehashSize <= 1.0 then 1.5 else rehashSize
+      val rSizeVal =
+        case rehashSizeVal of
+          SOME v => v
+        | NONE => V.SFloat (V.realToSingle rSize)
       val rThresh =
-        if rehashThreshold <= 0.0 orelse rehashThreshold > 1.0 then 0.75
+        if rehashThreshold < 0.0 orelse rehashThreshold > 1.0 then 0.75
         else rehashThreshold
     in
       V.ClHashTab {
@@ -23,6 +27,7 @@ struct
         buckets = ref (Array.array (cap, [])),
         count = ref 0,
         rehashSize = rSize,
+        rehashSizeVal = rSizeVal,
         rehashThreshold = rThresh
       }
     end
@@ -31,11 +36,12 @@ struct
   fun count (V.ClHashTab h) = !(#count h)
   fun size (V.ClHashTab h) = Array.length (!(#buckets h))
   fun rehashSize (V.ClHashTab h) = #rehashSize h
+  fun rehashSizeVal (V.ClHashTab h) = #rehashSizeVal h
   fun rehashThreshold (V.ClHashTab h) = #rehashThreshold h
 
   fun hashKey (t : V.hashtab_test, k : V.cl_val) : int =
     case t of
-      V.HtEq => V.objId k
+      V.HtEq => E.eqlHash k
     | V.HtEql => E.eqlHash k
     | V.HtEqual => E.sxhash k
     | V.HtEqualp => E.equalpHash k
@@ -48,7 +54,7 @@ struct
     | V.HtEqualp => E.equalp (a, b)
 
   fun bucketIdx (t : V.hashtab_test, cap : int, k : V.cl_val) : int =
-    Int.mod (Int.abs (hashKey (t, k)), cap)
+    Word.toInt (Word.mod (Word.fromInt (hashKey (t, k)), Word.fromInt cap))
 
   fun gethash (V.ClHashTab h, key : V.cl_val, defaultVal : V.cl_val) : V.cl_val * bool =
     let
@@ -67,11 +73,15 @@ struct
       val oldArr = !(#buckets h)
       val oldCap = Array.length oldArr
       val newCap =
-        let
-          val scaled = Real.ceil (Real.fromInt oldCap * #rehashSize h)
-        in
-          Int.max (oldCap + 8, scaled)
-        end
+        case #rehashSizeVal h of
+          V.Fixnum k => oldCap + Int.max (8, Int.min (k, 65536))
+        | V.Bignum _ => oldCap + 65536
+        | _ =>
+            let
+              val scaled = Real.ceil (Real.fromInt oldCap * #rehashSize h)
+            in
+              Int.max (oldCap + 8, scaled)
+            end
       val newArr = Array.array (newCap, [])
       val t = #test h
       fun insertAll [] = ()
@@ -109,7 +119,7 @@ struct
         if found then ()
         else (
           #count h := !(#count h) + 1;
-          if Real.fromInt (!(#count h)) > Real.fromInt cap * #rehashThreshold h then
+          if Real.fromInt (!(#count h)) > Real.fromInt cap * Real.max (0.25, #rehashThreshold h) then
             rehash ht
           else ()
         )

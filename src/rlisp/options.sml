@@ -34,6 +34,7 @@ struct
     supportDir : string option,
     evalSupportDir : string option,
     stdlibDir : string option,
+    noStdlib : bool,
     emitStdlib : string option,
     store : string option,
     noStore : bool,
@@ -104,6 +105,8 @@ struct
     \  --pass-stats              print stage timing and IR sizes to stderr\n\
     \  --lint[=LEVEL]            check level: off, 0..3 (bare --lint is 2; honors RUNE_LINT)\n\
     \  --fuel=N                  limit middle-end optimization rewrites to N\n\
+    \  --passes=P,...            run only these optional Mid passes\n\
+    \  --int-bits=63|64          target immediate integer bit width (default: 63)\n\
     \  -O0, -O1, -O2             Mid optimization level (default: -O1)\n\
     \  --target=registers|stack  target VM bytecode (default: registers)\n\
     \\n\
@@ -112,12 +115,14 @@ struct
     \  --support DIR             directory containing frozen SML support layer\n\
     \  --eval-support DIR        directory containing on-demand eval support layer\n\
     \  --stdlib DIR              directory containing precompiled .rbu stdlib layer\n\
+    \  --no-stdlib               do not read a precompiled .rbu stdlib layer\n\
     \  --emit-stdlib DIR         emit precompiled .rbu/.cli stdlib layer to DIR\n\
     \  --store DIR               read-write unit store directory (default .rlisp;\n\
     \                            honors RLISP_STORE)\n\
     \  --no-store                do not read or write an overlay store\n\
     \  --layer DIR               add read-only store layer (repeatable)\n\
     \  --snapshot DIR            read-only precompiled library snapshot\n\
+    \  --no-snapshot             ignore any snapshot layer\n\
     \  --whole                   bypass store and layers, compiling all units fresh\n\
     \  --verify-store            recompile every unit/link and verify byte-identity\n\
     \  --show-units              report compiled vs cached status per unit to stderr\n\
@@ -171,6 +176,28 @@ struct
     | "none" => cur
     | _ => raise Usage ("--extensions takes modern: " ^ s)
 
+  val validPasses : string list =
+    MidPipeline.distinct
+      (MidPipeline.passNames MidPipeline.standardPasses
+       @ List.map #2 MidPipeline.parts)
+
+  fun parsePasses (s : string) : string list =
+    let
+      val names = splitCsv s
+      fun checkOne nm =
+        if List.exists (fn p => p = nm) validPasses then nm
+        else raise Usage ("--passes: unknown pass " ^ nm
+                          ^ " (valid: " ^ String.concatWith ", " validPasses ^ ")")
+    in
+      List.map checkOne names
+    end
+
+  fun parseIntBits (s : string) : int =
+    case s of
+      "63" => 63
+    | "64" => 64
+    | _ => raise Usage ("--int-bits takes 63 or 64: " ^ s)
+
   fun libraryConfig (opts : options) : ClLibrary.config = {
     dialect = #dialect opts,
     exts = #exts opts
@@ -200,6 +227,7 @@ struct
       val supportDir = ref NONE
       val evalSupportDir = ref NONE
       val stdlibDir = ref NONE
+      val noStdlib = ref false
       val emitStdlib = ref NONE
       val store = ref NONE
       val noStore = ref false
@@ -288,6 +316,10 @@ struct
         | go ("--lint" :: rest) = (Pass.lintGiven := SOME 2; go rest)
         | go ("--fuel" :: n :: rest) = (Pass.fuel := SOME (count ("--fuel", 0, n)); go rest)
         | go ["--fuel"] = raise Usage "--fuel takes an integer"
+        | go ("--passes" :: s :: rest) = (Pass.only := SOME (parsePasses s); go rest)
+        | go ["--passes"] = raise Usage "--passes takes a pass list"
+        | go ("--int-bits" :: s :: rest) = (Target.intBits := parseIntBits s; go rest)
+        | go ["--int-bits"] = raise Usage "--int-bits takes 63 or 64"
         | go ("-O0" :: rest) = (Pass.level := 0; go rest)
         | go ("-O1" :: rest) = (Pass.level := 1; go rest)
         | go ("-O2" :: rest) = (Pass.level := 2; go rest)
@@ -299,8 +331,9 @@ struct
         | go ["--support"] = raise Usage "--support takes a directory"
         | go ("--eval-support" :: d :: rest) = (evalSupportDir := SOME d; go rest)
         | go ["--eval-support"] = raise Usage "--eval-support takes a directory"
-        | go ("--stdlib" :: d :: rest) = (stdlibDir := SOME d; go rest)
+        | go ("--stdlib" :: d :: rest) = (stdlibDir := SOME d; noStdlib := false; go rest)
         | go ["--stdlib"] = raise Usage "--stdlib takes a directory"
+        | go ("--no-stdlib" :: rest) = (noStdlib := true; stdlibDir := NONE; go rest)
         | go ("--emit-stdlib" :: d :: rest) = (emitStdlib := SOME d; go rest)
         | go ["--emit-stdlib"] = raise Usage "--emit-stdlib takes a directory"
         | go ("--store" :: d :: rest) = (store := SOME d; go rest)
@@ -310,6 +343,7 @@ struct
         | go ["--layer"] = raise Usage "--layer takes a directory"
         | go ("--snapshot" :: d :: rest) = (snapshot := SOME d; go rest)
         | go ["--snapshot"] = raise Usage "--snapshot takes a directory"
+        | go ("--no-snapshot" :: rest) = (snapshot := NONE; go rest)
         | go ("--whole" :: rest) = (whole := true; go rest)
         | go ("--verify-store" :: rest) = (verifyStore := true; go rest)
         | go ("--show-units" :: rest) = (showUnits := true; go rest)
@@ -378,6 +412,12 @@ struct
              case after ("--fuel=", arg) of
                SOME n => (Pass.fuel := SOME (count ("--fuel", 0, n)); go rest)
              | NONE =>
+             case after ("--passes=", arg) of
+               SOME s => (Pass.only := SOME (parsePasses s); go rest)
+             | NONE =>
+             case after ("--int-bits=", arg) of
+               SOME s => (Target.intBits := parseIntBits s; go rest)
+             | NONE =>
              case after ("--steps=", arg) of
                SOME n => (steps := SOME (count ("--steps", 1, n)); go rest)
              | NONE =>
@@ -391,7 +431,7 @@ struct
                SOME d => (evalSupportDir := SOME d; go rest)
              | NONE =>
              case after ("--stdlib=", arg) of
-               SOME d => (stdlibDir := SOME d; go rest)
+               SOME d => (stdlibDir := SOME d; noStdlib := false; go rest)
              | NONE =>
              case after ("--emit-stdlib=", arg) of
                SOME d => (emitStdlib := SOME d; go rest)
@@ -441,6 +481,7 @@ struct
        supportDir = !supportDir,
        evalSupportDir = !evalSupportDir,
        stdlibDir = !stdlibDir,
+       noStdlib = !noStdlib,
        emitStdlib = !emitStdlib,
        store = !store,
        noStore = !noStore,

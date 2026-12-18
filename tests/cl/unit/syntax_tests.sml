@@ -646,6 +646,15 @@ struct
       val () = #readtable cfg := rt
       val () = check ("custom [ incomplete", not (R.isComplete (cfg, "[1 2")))
       val () = check ("custom [ complete", R.isComplete (cfg, "[1 2]"))
+
+      (* Unexpected exception inside completeness restores *read-suppress* and *read-eval* *)
+      val () = Rt.setMacroCharacter (rt, Char.ord #"{",
+        Rt.UserMacro (fn _ => raise Fail "boom-in-reader"), false)
+      val () = #readSuppress cfg := false
+      val () = #readEval cfg := true
+      val exCaught = (ignore (R.completeness (cfg, "{")); false) handle Fail "boom-in-reader" => true
+      val () = check ("completeness restores flags on unexpected exn",
+        exCaught andalso not (!(#readSuppress cfg)) andalso !(#readEval cfg))
     in
       ()
     end

@@ -235,11 +235,15 @@
 
 (let ((cond-cls
        (rlisp-clos::%bootstrap-make-raw-class
-        rlisp-clos::*%standard-class*
+        rlisp-clos::*%condition-class*
         'condition
         (list rlisp-clos::*%t-class*)
         :doc "Root class for all ANSI Common Lisp conditions.")))
   (rlisp-clos:finalize-inheritance cond-cls))
+
+(defmethod make-load-form ((object condition) &optional environment)
+  (declare (ignore environment))
+  (error "No MAKE-LOAD-FORM method for condition ~S" object))
 
 ;;; Protocol generic-function methods on CONDITION (so condition does not need
 ;;; to inherit from standard-object, matching types.lisp & SBCL).
@@ -484,26 +488,28 @@
                                 `(':documentation ,(getf ps ':doc)))))
                    parsed-slots))
           (reader-defs
-           (mapcar (lambda (r)
-                     `(progn
-                        (declaim (notinline ,r))
-                        (defun ,r (object)
-                          (rlisp-clos::%dispatch-reader ',r object))
-                        (cl::%set-fdef-entry ',r (function ,r))))
-                   all-readers))
+           (unless rlisp-clos::*%clos-gf-ready*
+             (mapcar (lambda (r)
+                       `(progn
+                          (declaim (notinline ,r))
+                          (defun ,r (object)
+                            (rlisp-clos::%dispatch-reader ',r object))
+                          (cl::%set-fdef-entry ',r (function ,r))))
+                     all-readers)))
           (writer-defs
-           (mapcar (lambda (w)
-                     (if (symbolp w)
-                         `(progn
-                            (declaim (notinline ,w))
-                            (defun ,w (new-value object)
-                              (rlisp-clos::%dispatch-writer ',w new-value object))
-                            (cl::%set-fdef-entry ',w (function ,w)))
-                         `(progn
-                            (defun ,w (new-value object)
-                              (rlisp-clos::%dispatch-writer ',w new-value object))
-                            (cl::%set-fdef-entry ',w (function ,w)))))
-                   all-writers))
+           (unless rlisp-clos::*%clos-gf-ready*
+             (mapcar (lambda (w)
+                       (if (symbolp w)
+                           `(progn
+                              (declaim (notinline ,w))
+                              (defun ,w (new-value object)
+                                (rlisp-clos::%dispatch-writer ',w new-value object))
+                              (cl::%set-fdef-entry ',w (function ,w)))
+                           `(progn
+                              (defun ,w (new-value object)
+                                (rlisp-clos::%dispatch-writer ',w new-value object))
+                              (cl::%set-fdef-entry ',w (function ,w)))))
+                     all-writers)))
           (report-method
            (when has-report
              (let ((c-var (gensym "COND"))
@@ -527,6 +533,7 @@
          ,@reader-defs
          ,@writer-defs
          (rlisp-clos:ensure-class ',name
+           :metaclass 'rlisp-clos::condition-class
            :direct-superclasses ',supers
            :direct-slots (list ,@slot-forms)
            ,@(when has-doc `(:documentation ,doc))
@@ -756,6 +763,7 @@
 (defmethod cell-error-name ((c t))
   (%cond-read-runtime-slot c 'cell-error 'name))
 
+(fmakunbound 'unbound-slot-instance)
 (defgeneric unbound-slot-instance (condition))
 (defmethod unbound-slot-instance ((c unbound-slot))
   (if (rlisp-clos::%rt-instance-p c)
@@ -805,6 +813,7 @@
        (funcall *%cond-struct-slot-hook* c 'stream))
       (t (funcall *%cond-orig-stream-error-stream* c)))))
 
+(fmakunbound 'stream-error-stream)
 (defgeneric stream-error-stream (condition))
 (defmethod stream-error-stream ((c stream-error))
   (if (rlisp-clos::%rt-instance-p c)
@@ -1179,8 +1188,9 @@
       (tagbody
        lp
          (when (and (< steps 100)
-                    (consp cur)
-                    (not (member (car cur) '(signal error cerror warn) :test #'eq)))
+                    (or (and (consp cur)
+                             (not (member (car cur) '(signal error cerror warn) :test #'eq)))
+                        (and (symbolp cur) (not (null cur)))))
            (multiple-value-bind (exp did) (macroexpand-1 cur env)
              (when did
                (setq cur exp)
@@ -1450,7 +1460,7 @@
                        (body (cddr ec)))
                   (push tag segs)
                   (if (null vars)
-                      (push `(return-from ,ret-blk (progn ,@body)) segs)
+                      (push `(return-from ,ret-blk (locally ,@body)) segs)
                       (push `(return-from ,ret-blk (let ((,(car vars) ,cond-var)) ,@body)) segs))))
               (if no-err-clause
                   `(block ,ret-blk
@@ -1497,10 +1507,10 @@
                            :datum ,val-sym
                            :expected-type ',typespec
                            :format-control ,(if string
-                                                (concatenate 'string
-                                                             "The value of ~S is ~S, which is not "
-                                                             string
-                                                             ".")
+                                                `(concatenate 'string
+                                                              "The value of ~S is ~S, which is not "
+                                                              ,string
+                                                              ".")
                                                 "The value of ~S is ~S, which is not of type ~S.")
                            :format-arguments ,(if string
                                                   `(list ',place ,val-sym)
@@ -1554,18 +1564,24 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun %collect-case-keys (clauses)
-    (let ((keys nil))
-      (dolist (cl clauses)
-        (let ((ks (car cl)))
-          (cond
-            ((consp ks)
-             (dolist (x ks) (push x keys)))
-            ((not (null ks))
-             (push ks keys)))))
-      (nreverse keys)))
+    (labels ((rev-acc (xs acc)
+               (if (null xs) acc (rev-acc (cdr xs) (cons (car xs) acc)))))
+      (let ((keys nil))
+        (dolist (cl clauses)
+          (let ((ks (car cl)))
+            (cond
+              ((consp ks)
+               (dolist (x ks) (push x keys)))
+              ((not (null ks))
+               (push ks keys)))))
+        (rev-acc keys nil))))
 
   (defun %expand-ecase-tests (k-sym clauses fail-form)
-    (labels ((build (cs)
+    (labels ((map-keys (ks)
+               (if (null ks)
+                   nil
+                   (cons `(eql ,k-sym ',(car ks)) (map-keys (cdr ks)))))
+             (build (cs)
                (if (null cs)
                    fail-form
                    (let* ((cl (car cs))
@@ -1573,7 +1589,7 @@
                           (body (cdr cl)))
                      (cond
                        ((consp ks)
-                        `(if (or ,@(mapcar (lambda (x) `(eql ,k-sym ',x)) ks))
+                        `(if (or ,@(map-keys ks))
                              (progn ,@body)
                              ,(build (cdr cs))))
                        ((null ks)
