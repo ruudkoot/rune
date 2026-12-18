@@ -1,6 +1,6 @@
 (* Bounded request ownership for an LSP connection.
 
-   Area: Protocols *)
+   Area: Networking and protocols *)
 signature LSP_REQUESTS =
 sig
   (* Pending requests, each owning caller-supplied data. *)

@@ -1,6 +1,6 @@
 # signature EXPECTATIONS
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; **EXPECTATIONS**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; **EXPECTATIONS**
 
 |  |  |
 | --- | --- |

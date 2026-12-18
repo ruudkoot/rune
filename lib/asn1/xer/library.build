@@ -1,0 +1,8 @@
+(* ITU-T X.693 Basic and Canonical XML Encoding Rules (XER / CXER) for
+   lib/asn1 over lib/xml (docs/plans/lib/lib-refactor2.md, D3 & M4). *)
+requires binary collections unicode xml asn1 end
+exports (signature ASN1_XER, structure Asn1Xer)
+annotate "demand" in
+  asn1_xer_sig.sml
+  asn1_xer.sml
+end

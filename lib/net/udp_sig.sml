@@ -4,7 +4,7 @@
    in one call where the system can; and multicast groups, any source or one
    (RFC 3678).
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `SOCK_OPT`, `NET_LOOP` *)
 signature UDP =
@@ -76,6 +76,12 @@ sig
 
   (* `localAddr s` is the socket's address. *)
   val localAddr : socket -> SockAddr.t
+
+  (* `getReadDeadline s` is the current receive deadline on `s`. *)
+  val getReadDeadline : socket -> NetDeadline.t
+
+  (* `getWriteDeadline s` is the current send deadline on `s`. *)
+  val getWriteDeadline : socket -> NetDeadline.t
 
   (* `setReadDeadline (s, d)` sets the deadline of every receive. *)
   val setReadDeadline : socket * NetDeadline.t -> unit

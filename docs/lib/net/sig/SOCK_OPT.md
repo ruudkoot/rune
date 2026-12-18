@@ -1,6 +1,6 @@
 # signature SOCK_OPT
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; **SOCK_OPT**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; **SOCK_OPT**
 
 |  |  |
 | --- | --- |

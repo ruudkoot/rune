@@ -1,0 +1,23 @@
+name	kind	signature	realisations	status	origin	source
+TLS	signature			required	declared	lib/tls/tls_sig.sml
+TLS_CONFIG	signature			required	declared	lib/tls/tls_config_sig.sml
+TLS_ENGINE	signature			required	declared	lib/tls/tls_engine_sig.sml
+TLS_ERROR	signature			required	declared	lib/tls/tls_error_sig.sml
+TLS_KEY_SCHEDULE	signature			required	declared	lib/tls/tls_key_schedule_sig.sml
+TLS_LOOP	signature			required	declared	lib/tls/tls_loop_sig.sml
+TLS_QUIC	signature			required	declared	lib/tls/tls_quic_sig.sml
+TLS_RECORD	signature			required	declared	lib/tls/tls_record_sig.sml
+TLS_SESSION	signature			required	declared	lib/tls/tls_session_sig.sml
+TLS_TYPES	signature			required	declared	lib/tls/tls_types_sig.sml
+TLS_WIRE	signature			required	declared	lib/tls/tls_wire_sig.sml
+Tls	structure	TLS		required	claimed	lib/tls/tls.sml
+TlsConfig	structure	TLS_CONFIG		required	claimed	lib/tls/tls_config.sml
+TlsEngine	structure	TLS_ENGINE		required	claimed	lib/tls/tls_engine.sml
+TlsError	structure	TLS_ERROR		required	claimed	lib/tls/tls_error.sml
+TlsKeySchedule	structure	TLS_KEY_SCHEDULE		required	claimed	lib/tls/tls_key_schedule.sml
+TlsLoop	structure	TLS_LOOP		required	claimed	lib/tls/tls_loop.sml
+TlsQuic	structure	TLS_QUIC		required	claimed	lib/tls/tls_quic.sml
+TlsRecord	structure	TLS_RECORD		required	claimed	lib/tls/tls_record.sml
+TlsSession	structure	TLS_SESSION		required	claimed	lib/tls/tls_session.sml
+TlsTypes	structure	TLS_TYPES		required	claimed	lib/tls/tls_types.sml
+TlsWire	structure	TLS_WIRE		required	claimed	lib/tls/tls_wire.sml

@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+SVG_DRAW	signature			required	declared	lib/svg/draw/svg_draw_sig.sml
+SvgDraw	structure	SVG_DRAW		required	claimed	lib/svg/draw/svg_draw.sml

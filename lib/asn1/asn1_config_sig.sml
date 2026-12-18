@@ -68,7 +68,7 @@ sig
 
   (* `forRule r` constructs a preset configuration targeting transfer syntax `r`.
 
-     Example: `Asn1Config.rule (Asn1Config.forRule Asn1Config.Uper) = Asn1Config.Uper` *)
+     Example: `Asn1Config.ruleOf (Asn1Config.forRule Asn1Config.Uper) = Asn1Config.Uper` *)
   val forRule : encoding_rule -> config
 
   (* Safe default resource bounds preventing deep-nesting, length-claim, and flood DoS. *)
@@ -99,27 +99,27 @@ sig
   (* `withLimits lim cfg` installs resource bounds `lim`. *)
   val withLimits : limits -> config -> config
 
-  (* `withSource name cfg` attaches an optional source filename or label for diagnostics. *)
-  val withSource : string option -> config -> config
+  (* `withSourceName name cfg` attaches an optional source filename or label for diagnostics. *)
+  val withSourceName : string option -> config -> config
 
-  (* `rule cfg` returns the active transfer syntax of `cfg`. *)
-  val rule : config -> encoding_rule
+  (* `ruleOf cfg` returns the active transfer syntax of `cfg`. *)
+  val ruleOf : config -> encoding_rule
 
-  (* `trailing cfg` returns the trailing-bytes policy of `cfg`. *)
-  val trailing : config -> trailing_policy
+  (* `trailingOf cfg` returns the trailing-bytes policy of `cfg`. *)
+  val trailingOf : config -> trailing_policy
 
-  (* `pemMode cfg` returns the PEM strictness mode of `cfg`. *)
-  val pemMode : config -> pem_mode
+  (* `pemModeOf cfg` returns the PEM strictness mode of `cfg`. *)
+  val pemModeOf : config -> pem_mode
 
-  (* `strictStrings cfg` returns whether restricted character-string sets are strictly validated. *)
-  val strictStrings : config -> bool
+  (* `strictStringsOf cfg` returns whether restricted character-string sets are strictly validated. *)
+  val strictStringsOf : config -> bool
 
-  (* `utcTimePivot cfg` returns the 2-digit `UTCTime` pivot year. *)
-  val utcTimePivot : config -> int
+  (* `utcTimePivotOf cfg` returns the 2-digit `UTCTime` pivot year. *)
+  val utcTimePivotOf : config -> int
 
-  (* `limits cfg` returns the DoS resource bounds of `cfg`. *)
-  val limits : config -> limits
+  (* `limitsOf cfg` returns the DoS resource bounds of `cfg`. *)
+  val limitsOf : config -> limits
 
-  (* `source cfg` returns the optional source name attached to `cfg`. *)
-  val source : config -> string option
+  (* `sourceNameOf cfg` returns the optional source name attached to `cfg`. *)
+  val sourceNameOf : config -> string option
 end

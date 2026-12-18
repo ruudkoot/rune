@@ -1,0 +1,29 @@
+name	kind	signature	realisations	status	origin	source
+MATHML_BUILD	signature			required	declared	lib/mathml/mathml_build_sig.sml
+MATHML_CONTENT	signature			required	declared	lib/mathml/mathml_content_sig.sml
+MATHML_CSS	signature			required	declared	lib/mathml/mathml_css_sig.sml
+MATHML_DRAW	signature			required	declared	lib/mathml/mathml_draw_sig.sml
+MATHML_ERROR	signature			required	declared	lib/mathml/mathml_error_sig.sml
+MATHML_EVAL	signature			required	declared	lib/mathml/mathml_eval_sig.sml
+MATHML_INTENT	signature			required	declared	lib/mathml/mathml_intent_sig.sml
+MATHML_LATEX	signature			required	declared	lib/mathml/mathml_latex_sig.sml
+MATHML_LAYOUT	signature			required	declared	lib/mathml/mathml_layout_sig.sml
+MATHML_LIMITS	signature			required	declared	lib/mathml/mathml_limits_sig.sml
+MATHML_OP_DICT	signature			required	declared	lib/mathml/mathml_op_dict_sig.sml
+MATHML_TYPES	signature			required	declared	lib/mathml/mathml_types_sig.sml
+MATHML_VALIDATE	signature			required	declared	lib/mathml/mathml_validate_sig.sml
+MATHML_XML	signature			required	declared	lib/mathml/mathml_xml_sig.sml
+MathmlBuild	structure	MATHML_BUILD		required	claimed	lib/mathml/mathml_build.sml
+MathmlContent	structure	MATHML_CONTENT		required	claimed	lib/mathml/mathml_content.sml
+MathmlCss	structure	MATHML_CSS		required	ascribed	lib/mathml/mathml_css.sml
+MathmlDraw	structure	MATHML_DRAW		required	claimed	lib/mathml/mathml_draw.sml
+MathmlError	structure	MATHML_ERROR		required	claimed	lib/mathml/mathml_error.sml
+MathmlEval	structure	MATHML_EVAL		required	claimed	lib/mathml/mathml_eval.sml
+MathmlIntent	structure	MATHML_INTENT		required	claimed	lib/mathml/mathml_intent.sml
+MathmlLatex	structure	MATHML_LATEX		required	claimed	lib/mathml/mathml_latex.sml
+MathmlLayout	structure	MATHML_LAYOUT		required	claimed	lib/mathml/mathml_layout.sml
+MathmlLimits	structure	MATHML_LIMITS		required	claimed	lib/mathml/mathml_limits.sml
+MathmlOpDict	structure	MATHML_OP_DICT		required	claimed	lib/mathml/mathml_op_dict.sml
+MathmlTypes	structure	MATHML_TYPES		required	claimed	lib/mathml/mathml_types.sml
+MathmlValidate	structure	MATHML_VALIDATE		required	claimed	lib/mathml/mathml_validate.sml
+MathmlXml	structure	MATHML_XML		required	claimed	lib/mathml/mathml_xml.sml

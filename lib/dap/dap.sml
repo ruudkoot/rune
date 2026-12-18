@@ -46,7 +46,7 @@ struct
 
   fun encode m = Framing.frame (Framing.ContentLength, Json.encode (toJson m))
 
-  fun decode body = fromJson (Json.decode body) handle Json.Syntax _ => NONE
+  fun decode body = fromJson (Json.decode body) handle JsonPos.JsonError _ => NONE
 
   fun reply {seq, request = Request {seq = r, command, ...}, body} =
         SOME (Response {seq = seq, requestSeq = r, success = true, command = command, message = NONE, body = body})

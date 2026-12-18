@@ -7,21 +7,27 @@ struct
   datatype frame = Data of {more : bool, body : string} | Command of {name : string, data : string}
   exception Malformed of string
 
+  (* 16 MiB cap prevents DoS allocation bombs on untrusted 64-bit length prefixes
+     and stays well within 31-bit signed int range on all 6 hosts. *)
+  val maxFrameBytes = 16777216
+
   fun greeting {mechanism, server} =
-    let
-      val b = ByteBuf.new 64
-    in
-      ByteBuf.pushByte (b, 0wxFF);
-      ByteBuf.pushZeros (b, 8);
-      ByteBuf.pushByte (b, 0wx7F);
-      ByteBuf.pushByte (b, 0wx03);
-      ByteBuf.pushByte (b, 0wx01);
-      ByteBuf.pushString (b, mechanism);
-      ByteBuf.pushZeros (b, 20 - size mechanism);
-      ByteBuf.pushByte (b, if server then 0wx01 else 0wx00);
-      ByteBuf.pushZeros (b, 31);
-      Byte.bytesToString (ByteBuf.toVector b)
-    end
+    if size mechanism > 20 then raise Malformed "mechanism name exceeds 20 bytes"
+    else
+      let
+        val b = ByteBuf.new 64
+      in
+        ByteBuf.pushByte (b, 0wxFF);
+        ByteBuf.pushZeros (b, 8);
+        ByteBuf.pushByte (b, 0wx7F);
+        ByteBuf.pushByte (b, 0wx03);
+        ByteBuf.pushByte (b, 0wx01);
+        ByteBuf.pushString (b, mechanism);
+        ByteBuf.pushZeros (b, 20 - size mechanism);
+        ByteBuf.pushByte (b, if server then 0wx01 else 0wx00);
+        ByteBuf.pushZeros (b, 31);
+        Byte.bytesToString (ByteBuf.toVector b)
+      end
 
   fun byte (s, i) = Char.ord (String.sub (s, i))
 
@@ -36,96 +42,182 @@ struct
               server = byte (s, 32) = 1}
       end
 
+  fun encodeInto (b : ByteBuf.t, f : frame) : unit =
+    case f of
+      Data {more, body} =>
+        let
+          val n = size body
+          val flags = if more then 1 else 0
+        in
+          if n > maxFrameBytes then raise Malformed "frame exceeds maximum frame size" else ();
+          if n < 256 then (
+            ByteBuf.pushIntByte (b, flags);
+            ByteBuf.pushIntByte (b, n)
+          ) else (
+            ByteBuf.pushIntByte (b, flags + 2);
+            ByteBuf.pushU64BE (b, IntInf.fromInt n)
+          );
+          ByteBuf.pushString (b, body)
+        end
+    | Command {name, data} =>
+        let
+          val nameLen = size name
+          val dataLen = size data
+          val _ = if nameLen > 255 then raise Malformed "command name exceeds 255 bytes" else ()
+          val _ = if dataLen > maxFrameBytes - 1 - nameLen then raise Malformed "frame exceeds maximum frame size" else ()
+          val n = 1 + nameLen + dataLen
+        in
+          if n < 256 then (
+            ByteBuf.pushIntByte (b, 4);
+            ByteBuf.pushIntByte (b, n)
+          ) else (
+            ByteBuf.pushIntByte (b, 6);
+            ByteBuf.pushU64BE (b, IntInf.fromInt n)
+          );
+          ByteBuf.pushIntByte (b, nameLen);
+          ByteBuf.pushString (b, name);
+          ByteBuf.pushString (b, data)
+        end
+
   fun encode f =
     let
-      val (flags, body) =
+      val hint =
         case f of
-          Data {more, body} => (if more then 1 else 0, body)
-        | Command {name, data} => (4, String.str (Char.chr (size name)) ^ name ^ data)
-      val n = size body
-      val b = ByteBuf.new ((if n < 256 then 2 else 9) + n)
+          Data {body, ...} => 9 + size body
+        | Command {name, data} => 10 + size name + size data
+      val b = ByteBuf.new (Int.min (hint, maxFrameBytes + 10))
     in
-      if n < 256 then (
-        ByteBuf.pushIntByte (b, flags);
-        ByteBuf.pushIntByte (b, n)
-      ) else (
-        ByteBuf.pushIntByte (b, flags + 2);
-        ByteBuf.pushU64BE (b, IntInf.fromInt n)
-      );
-      ByteBuf.pushString (b, body);
+      encodeInto (b, f);
       Byte.bytesToString (ByteBuf.toVector b)
     end
 
   fun message parts =
     let
-      fun go ([], acc) = String.concat (rev acc)
-        | go ([p], acc) = go ([], encode (Data {more = false, body = p}) :: acc)
-        | go (p :: rest, acc) = go (rest, encode (Data {more = true, body = p}) :: acc)
+      val total = List.foldl (fn (p, acc) => acc + 9 + size p) 0 parts
+      val b = ByteBuf.new (Int.max (16, total))
+      fun go [] = Byte.bytesToString (ByteBuf.toVector b)
+        | go [p] = (encodeInto (b, Data {more = false, body = p}); go [])
+        | go (p :: rest) = (encodeInto (b, Data {more = true, body = p}); go rest)
     in
-      go (parts, [])
+      go parts
     end
 
-  type reader = string
-  val reader = ""
+  (* Chunked reader avoids O(N^2) string concatenation when frames arrive in small pieces. *)
+  type reader = {head : Word8Vector.vector, tailRev : Word8Vector.vector list, totalLen : int}
+  val emptyVec = Word8Vector.fromList []
+  val reader : reader = {head = emptyVec, tailRev = [], totalLen = 0}
 
   fun u64ToInt (v, i) =
-    IntInf.toInt (Binary.getU64BE (v, i))
-    handle Overflow => raise Malformed "a frame larger than this system holds"
+    let val x = Binary.getU64BE (v, i) in
+      if IntInf.> (x, IntInf.fromInt maxFrameBytes) then raise Malformed "frame exceeds maximum frame size"
+      else IntInf.toInt x
+    end
 
   fun u32ToInt (v, i) =
     case Binary.u32ToInt (Binary.getU32BE (v, i)) of
       SOME n => n
     | NONE => raise Malformed "a frame larger than this system holds"
 
-  fun feed (buf, more) =
+  fun feed ({head, tailRev, totalLen} : reader, more : string) : frame list * reader =
     let
-      val s = buf ^ more
-      val v = Byte.stringToBytes s
-      fun go (i, acc) =
-        if i + 2 > size s then (rev acc, String.extract (s, i, NONE))
-        else
+      val moreV = Byte.stringToBytes more
+      val moreLen = Word8Vector.length moreV
+      val newTotal = totalLen + moreLen
+      val headLen = Word8Vector.length head
+      (* Fast O(1) path: if head already holds the frame header and full frame has not arrived yet,
+         just prepend the slice without concatenating! *)
+      val waitKnownFrame =
+        if headLen >= 2 then
           let
-            val flags = Binary.getU8 (v, i)
+            val flags = Binary.getU8 (head, 0)
             val long = Word.andb (Word.fromInt flags, 0w2) <> 0w0
-            val head = if long then 9 else 2
+            val hdr = if long then 9 else 2
           in
-            if i + head > size s then (rev acc, String.extract (s, i, NONE))
+            if headLen >= hdr then
+              let
+                val n = if long then u64ToInt (head, 1) else Binary.getU8 (head, 1)
+                val () = if n > maxFrameBytes orelse n > String.maxSize then
+                           raise Malformed "frame exceeds maximum frame size"
+                         else ()
+              in
+                newTotal - hdr < n
+              end
+            else false
+          end
+        else false
+    in
+      if waitKnownFrame then
+        let val tailRev' = if moreLen = 0 then tailRev else moreV :: tailRev in
+          ([], {head = head, tailRev = tailRev', totalLen = newTotal})
+        end
+      else
+        let
+          val all =
+            if moreLen = 0 andalso List.null tailRev then head
+            else Word8Vector.concat (head :: rev (if moreLen = 0 then tailRev else moreV :: tailRev))
+          val len = Word8Vector.length all
+          fun subStr (off, count) =
+            Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (all, off, SOME count)))
+          fun go (i, acc) =
+            if len - i < 2 then
+              (rev acc, {head = Word8VectorSlice.vector (Word8VectorSlice.slice (all, i, NONE)),
+                         tailRev = [], totalLen = len - i})
             else
               let
-                val n = if long then u64ToInt (v, i + 1) else Binary.getU8 (v, i + 1)
-                val () = if n > String.maxSize then raise Malformed "a frame larger than a string" else ()
+                val flags = Binary.getU8 (all, i)
+                val long = Word.andb (Word.fromInt flags, 0w2) <> 0w0
+                val hdr = if long then 9 else 2
               in
-                if i + head + n > size s then (rev acc, String.extract (s, i, NONE))
+                if len - i < hdr then
+                  (rev acc, {head = Word8VectorSlice.vector (Word8VectorSlice.slice (all, i, NONE)),
+                             tailRev = [], totalLen = len - i})
                 else
                   let
-                    val body = String.substring (s, i + head, n)
-                    val f =
-                      if Word.andb (Word.fromInt flags, 0w4) <> 0w0 then
-                        let val k = if n = 0 then raise Malformed "a command without a name" else byte (body, 0)
-                        in
-                          if 1 + k > n then raise Malformed "a command whose name runs past it"
-                          else Command {name = String.substring (body, 1, k), data = String.extract (body, 1 + k, NONE)}
-                        end
-                      else Data {more = Word.andb (Word.fromInt flags, 0w1) <> 0w0, body = body}
+                    val n = if long then u64ToInt (all, i + 1) else Binary.getU8 (all, i + 1)
+                    val () = if n > maxFrameBytes orelse n > String.maxSize then
+                               raise Malformed "frame exceeds maximum frame size"
+                             else ()
                   in
-                    go (i + head + n, f :: acc)
+                    if n > len - (i + hdr) then
+                      (rev acc, {head = Word8VectorSlice.vector (Word8VectorSlice.slice (all, i, NONE)),
+                                 tailRev = [], totalLen = len - i})
+                    else
+                      let
+                        val body = subStr (i + hdr, n)
+                        val f =
+                          if Word.andb (Word.fromInt flags, 0w4) <> 0w0 then
+                            let
+                              val k = if n = 0 then raise Malformed "a command without a name" else byte (body, 0)
+                            in
+                              if 1 + k > n then raise Malformed "a command whose name runs past it"
+                              else Command {name = String.substring (body, 1, k),
+                                            data = String.extract (body, 1 + k, NONE)}
+                            end
+                          else Data {more = Word.andb (Word.fromInt flags, 0w1) <> 0w0, body = body}
+                      in
+                        go (i + hdr + n, f :: acc)
+                      end
                   end
               end
-          end
-    in
-      go (0, [])
+        in
+          go (0, [])
+        end
     end
 
   fun ready props =
     let
       val b = ByteBuf.new 64
       val () = List.app (fn (k, v) => (
-        ByteBuf.pushIntByte (b, Char.ord (Char.chr (size k)));
+        if size k > 255 then raise Malformed "metadata property name exceeds 255 bytes" else ();
+        if size v > maxFrameBytes then raise Malformed "metadata property value exceeds maximum frame size" else ();
+        ByteBuf.pushIntByte (b, size k);
         ByteBuf.pushString (b, k);
         ByteBuf.pushU32BE (b, Word32.fromInt (size v));
         ByteBuf.pushString (b, v))) props
+      val payload = Byte.bytesToString (ByteBuf.toVector b)
     in
-      Command {name = "READY", data = Byte.bytesToString (ByteBuf.toVector b)}
+      if size payload > maxFrameBytes - 6 then raise Malformed "READY command exceeds maximum frame size"
+      else Command {name = "READY", data = payload}
     end
 
   fun properties d =
@@ -140,7 +232,7 @@ struct
             val name = String.substring (d, i + 1, k)
             val n = u32ToInt (v, i + 1 + k)
             val at = i + 1 + k + 4
-            val () = if at + n > size d then raise Malformed "a value cut short" else ()
+            val () = if n > size d - at then raise Malformed "a value cut short" else ()
           in
             go (at + n, (name, String.substring (d, at, n)) :: acc)
           end

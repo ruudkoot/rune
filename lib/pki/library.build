@@ -1,0 +1,69 @@
+(* Pure Standard ML '97 Public Key Infrastructure library (docs/plans/lib/pki.md):
+   X.509 v1/v2/v3 certificates & extensions preserving verbatim TBSCertificate
+   DER via Asn1Doc.rawSlice, PKCS#8/PKCS#1/SEC 1/RFC 8410/PBES2 keys, PKCS#10
+   CSRs, RFC 9525 hostname/wildcard/IDN/IP & RFC 5280 NameConstraints, indexed
+   PkiTrustStore, dual PKIX & CA/B Forum WebPKI multi-path DAG verifier, CRLs &
+   delta CRLs, OCSP & TLS stapling, RFC 6962 Certificate Transparency SCTs,
+   declarative X509Builder, RFC 7292 PKCS#12, RFC 5652 CMS/PKCS#7, RFC 3161 TSA,
+   and TLS 1.3/1.2 verification entry points. *)
+requires binary collections unicode encoding uri idna digest calendar pretty asn1 crypto net/addr end
+exports (signature PKI_CONFIG, structure PkiConfig,
+         signature PKI_OID, structure PkiOid,
+         signature PKI_NAME, structure PkiName,
+         signature PKI_ALG, structure PkiAlg,
+         signature PKI_KEY, structure PkiKey,
+         signature X509_EXT, structure X509Ext,
+         signature X509, structure X509,
+         signature X509_CSR, structure X509Csr,
+         signature PKI_HOST, structure PkiHost,
+         signature PKI_TRUST_STORE, structure PkiTrustStore,
+         signature X509_CRL, structure X509Crl,
+         signature X509_OCSP, structure X509Ocsp,
+         signature PKI_CT, structure PkiCt,
+         signature PKI_VERIFY, structure PkiVerify,
+         signature X509_BUILDER, structure X509Builder,
+         signature PKI_PKCS12, structure PkiPkcs12,
+         signature PKI_CMS, structure PkiCms,
+         signature PKI_TSA, structure PkiTsa,
+         signature PKI, structure Pki)
+annotate "demand" in
+  pki_config_sig.sml
+  pki_config.sml
+  pki_asn1.sml
+  pki_oid_sig.sml
+  pki_oid.sml
+  pki_name_sig.sml
+  pki_name.sml
+  pki_alg_sig.sml
+  pki_alg.sml
+  pki_key_sig.sml
+  pki_key.sml
+  x509_ext_sig.sml
+  x509_ext.sml
+  x509_sig.sml
+  x509.sml
+  x509_csr_sig.sml
+  x509_csr.sml
+  pki_host_sig.sml
+  pki_host.sml
+  pki_trust_store_sig.sml
+  pki_trust_store.sml
+  x509_crl_sig.sml
+  x509_crl.sml
+  x509_ocsp_sig.sml
+  x509_ocsp.sml
+  pki_ct_sig.sml
+  pki_ct.sml
+  pki_verify_sig.sml
+  pki_verify.sml
+  x509_builder_sig.sml
+  x509_builder.sml
+  pki_pkcs12_sig.sml
+  pki_pkcs12.sml
+  pki_cms_sig.sml
+  pki_cms.sml
+  pki_tsa_sig.sml
+  pki_tsa.sml
+  pki_sig.sml
+  pki.sml
+end

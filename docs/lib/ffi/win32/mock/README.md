@@ -7,7 +7,7 @@ time advancement and trace controls support reproducible contract tests.
 A blocked GetMessage with no queued event or active timer raises an
 explicit unsupported operation instead of waiting for an external source.
 
-[How to read these pages](../../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: 
+[How to read these pages](../../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Foreign interfaces
 

@@ -1,7 +1,7 @@
 (* Special mathematical functions: error functions, gamma/beta families,
    regularized incomplete gamma and beta, Bessel J, and sinc.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature SPECIAL =
 sig
   (* `erf x` evaluates the Gauss error function `(2 / sqrt pi) * integral_0^x exp(-t^2) dt` via Cody's rational Chebyshev approximations.
@@ -60,8 +60,18 @@ sig
   (* `besselJn (n, x)` evaluates the Bessel function of the first kind of integer order `n`, `J_n(x)`. *)
   val besselJn : int * real -> real
 
-  (* `sinc x` evaluates the normalized cardinal sine `sin(pi * x) / (pi * x)` with `sinc 0.0 = 1.0`.
+  (* `besselI0 x` evaluates the modified Bessel function of the first kind of order zero `I_0(x)`.
 
-     Example: `Real.== (sinc 0.0, 1.0) andalso Real.abs (sinc 0.5 - 2.0 / Math.pi) < 1.0e~15` *)
+     Example: `Real.abs (besselI0 0.0 - 1.0) < 1.0e~15 andalso Real.abs (besselI0 1.0 - 1.2660658777520084) < 1.0e~14` *)
+  val besselI0 : real -> real
+
+  (* `sinc x` evaluates the unnormalized cardinal sine `sin(x) / x` with `sinc 0.0 = 1.0`.
+
+     Example: `Real.== (sinc 0.0, 1.0) andalso Real.abs (sinc (Math.pi * 0.5) - 2.0 / Math.pi) < 1.0e~15` *)
   val sinc : real -> real
+
+  (* `sincPi x` evaluates the normalized cardinal sine `sin(pi * x) / (pi * x)` with `sincPi 0.0 = 1.0`.
+
+     Example: `Real.== (sincPi 0.0, 1.0) andalso Real.abs (sincPi 0.5 - 2.0 / Math.pi) < 1.0e~15` *)
+  val sincPi : real -> real
 end

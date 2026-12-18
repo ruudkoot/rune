@@ -76,6 +76,7 @@ sig
       }
     | <a href="#con-custom">Custom</a> of external_request -&gt; external_input option
   type <a href="#type-limits">limits</a> = {
+    <a href="#fld-limits.maxinputbytes">maxInputBytes</a> : int option,
     <a href="#fld-limits.maxelementdepth">maxElementDepth</a> : int option,
     <a href="#fld-limits.maxentitydepth">maxEntityDepth</a> : int option,
     <a href="#fld-limits.maxentityexpansions">maxEntityExpansions</a> : int option,
@@ -256,6 +257,7 @@ External entity resolution policy. [`Deny`](#con-deny) is the XXE-safe default;
 
 ```sml
 type limits = {
+  maxInputBytes : int option,
   maxElementDepth : int option,
   maxEntityDepth : int option,
   maxEntityExpansions : int option,
@@ -273,6 +275,7 @@ Resource caps preventing entity/AND-model/recursion DoS attacks.
 
 | Field | Type | Description |
 | --- | --- | --- |
+| <a name="fld-limits.maxinputbytes"></a>`maxInputBytes` | `int option` |  |
 | <a name="fld-limits.maxelementdepth"></a>`maxElementDepth` | `int option` |  |
 | <a name="fld-limits.maxentitydepth"></a>`maxEntityDepth` | `int option` |  |
 | <a name="fld-limits.maxentityexpansions"></a>`maxEntityExpansions` | `int option` |  |

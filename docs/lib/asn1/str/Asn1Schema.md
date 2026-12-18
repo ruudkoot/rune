@@ -35,7 +35,7 @@ What each means is on [`ASN1_SCHEMA`](../sig/ASN1_SCHEMA.md); the types are this
 | type | [`effective_bounds`](../sig/ASN1_SCHEMA.md#type-effective_bounds) | `{extensible : bool, lower : IntInf.int option, upper : IntInf.int option}` |
 | datatype | [`endpoint`](../sig/ASN1_SCHEMA.md#type-endpoint) | `EpMin` &#124; `EpMax` &#124; `EpValue` |
 | type | [`import_group`](../sig/ASN1_SCHEMA.md#type-import_group) | `{fromModule : string, fromOid : Asn1Oid.oid option, symbols : string list}` |
-| type | [`module_ast`](../sig/ASN1_SCHEMA.md#type-module_ast) | `{assignments : assignment list, defaultTags : default_tags, exports : string list option, extensibilityImplied : bool, imports : import_group list, name : string, oid : Asn1Oid.oid option, span : {endPos : {bitOffset : int, byteOffset : int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : int, column : int, line : int}}}` |
+| type | [`module_ast`](../sig/ASN1_SCHEMA.md#type-module_ast) | `{assignments : assignment list, defaultTags : default_tags, exports : string list option, extensibilityImplied : bool, imports : import_group list, name : string, oid : Asn1Oid.oid option, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}}` |
 | type | [`named_num`](../sig/ASN1_SCHEMA.md#type-named_num) | `{name : string, value : IntInf.int}` |
 | datatype | [`object_entry`](../sig/ASN1_SCHEMA.md#type-object_entry) | `ObjType` &#124; `ObjValue` |
 | type | [`schema`](../sig/ASN1_SCHEMA.md#type-schema) | *a type of its own* |
@@ -52,7 +52,7 @@ What each means is on [`ASN1_SCHEMA`](../sig/ASN1_SCHEMA.md); the types are this
 | val | [`parseModules`](../sig/ASN1_SCHEMA.md#val-parsemodules) | `Asn1Config.config -> string -> module_ast list` |
 | val | [`resolveOpenType`](../sig/ASN1_SCHEMA.md#val-resolveopentype) | `schema * string * Asn1.value -> asn_type option` |
 | val | [`typeNames`](../sig/ASN1_SCHEMA.md#val-typenames) | `schema * string -> string list` |
-| val | [`validate`](../sig/ASN1_SCHEMA.md#val-validate) | `{schema : schema, typeName : string, value : Asn1.value} -> {category : Asn1Pos.error_category, code : string, context : string option, message : string, span : {endPos : {bitOffset : int, byteOffset : int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : int, column : int, line : int}}} list` |
+| val | [`validate`](../sig/ASN1_SCHEMA.md#val-validate) | `{schema : schema, typeName : string, value : Asn1.value} -> {category : Asn1Pos.error_category, code : string, context : string option, message : string, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}} list` |
 
 ---
 

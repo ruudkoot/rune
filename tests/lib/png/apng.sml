@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode compress color icc exif image *)
+(* libraries: test/unit unicode checksum compress color icc exif image *)
 (* APNG M6 tests: defaultIsFirstFrame true/false, DisposeNone/Background/Previous
    x BlendSource/BlendOver matrix in 8-bit and 16-bit, DisposePrevious on frame 0,
    delayDen=0 treated as 100, multi-fdAT split frames, interlaced APNG,

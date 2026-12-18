@@ -1,6 +1,6 @@
 # signature CSS_SYNTAX
 
-[CSS](../README.md) &rsaquo; Text and terminals &rsaquo; **CSS_SYNTAX**
+[CSS](../README.md) &rsaquo; XML and Web &rsaquo; **CSS_SYNTAX**
 
 |  |  |
 | --- | --- |

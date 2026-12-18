@@ -1,6 +1,6 @@
 # structure Xsd
 
-[XML Schema](../README.md) &rsaquo; XML Schema &rsaquo; [Structures](../structures.md) &rsaquo; **Xsd**
+[XML Schema](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **Xsd**
 
 |  |  |
 | --- | --- |
@@ -25,11 +25,11 @@ What each means is on [`XSD`](../sig/XSD.md); the types are this structure's own
 | type | [`config`](../sig/XSD.md#type-config) | *a type of its own* |
 | datatype | [`result`](../sig/XSD.md#type-result) | `Ok` &#124; `Err` |
 | type | [`schema`](../sig/XSD.md#type-schema) | *a type of its own* |
-| type | [`validation_error`](../sig/XSD.md#type-validation_error) | `{code : string, message : string, path : string, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} option}` |
+| type | [`validation_error`](../sig/XSD.md#type-validation_error) | `{code : string, message : string, path : string, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} option}` |
 | datatype | [`validation_mode`](../sig/XSD.md#type-validation_mode) | `Strict` &#124; `Lax` |
 | type | [`validation_result`](../sig/XSD.md#type-validation_result) | `{errors : validation_error list, psvi : Xdm.node, valid : bool, validity : validity}` |
 | datatype | [`validity`](../sig/XSD.md#type-validity) | `Valid` &#124; `Invalid` &#124; `NotKnown` |
-| exception | [`SchemaError`](../sig/XSD.md#exn-schemaerror) | `of {code : string, message : string, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} option}` |
+| exception | [`SchemaError`](../sig/XSD.md#exn-schemaerror) | `of {code : string, message : string, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} option}` |
 | val | [`compileDocument`](../sig/XSD.md#val-compiledocument) | `config -> {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version} -> schema` |
 | val | [`compileDocuments`](../sig/XSD.md#val-compiledocuments) | `config -> {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version} list -> schema` |
 | val | [`defaultConfig`](../sig/XSD.md#val-defaultconfig) | `config` |

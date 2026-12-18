@@ -3,7 +3,7 @@
    Provides O(1) parent, child, and sibling navigation together with local
    lossless CST edits without mutable pointers, mirroring `XmlCursor`.
 
-   Area: YAML *)
+   Area: Data formats *)
 signature YAML_CURSOR =
 sig
   (* A pure cursor focused on a CST node inside a `YamlDoc.doc`. *)

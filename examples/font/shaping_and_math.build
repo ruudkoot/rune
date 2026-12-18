@@ -1,1 +1,2 @@
+libraries unicode color geom2d opentype image png svg svg/draw font draw end
 files shaping_and_math.sml end

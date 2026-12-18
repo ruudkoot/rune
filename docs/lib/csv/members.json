@@ -1,0 +1,125 @@
+{
+ "signatures": {
+  "CSV": {
+   "doc": "Strict RFC 4180 CSV and TSV parser, serializer, streaming row fold,\nzero-copy byte-slice column scanner, and automatic column-type inference.\n\n",
+   "page": "sig/CSV.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "inferred_type",
+     "spec": "datatype inferred_type =\n    TInt\n  | TInt64\n  | TReal\n  | TBool\n  | TDate\n  | TString",
+     "doc": "Inferred primitive column type for schema-free CSV ingestion.\n\n",
+     "page": "sig/CSV.md#type-inferred_type"
+    },
+    {
+     "kind": "type",
+     "name": "inferred_col",
+     "spec": "type inferred_col = {\n  name : string,\n  colType : inferred_type,\n  nullable : bool\n}",
+     "doc": "Inferred column descriptor produced by `inferSchema`.\n\n",
+     "page": "sig/CSV.md#type-inferred_col"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  delim : char,\n  quote : char,\n  hasHeader : bool,\n  trimWhitespace : bool,\n  missingTokens : string list,\n  maxRows : int,\n  maxFields : int,\n  maxCellBytes : int\n}",
+     "doc": "Configurable RFC 4180 parser and DoS-limit options.\n\n",
+     "page": "sig/CSV.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "table",
+     "spec": "type table = {\n  headers : string vector,\n  rows : string vector vector\n}",
+     "doc": "Parsed table consisting of optional header names and data rows.\n\n",
+     "page": "sig/CSV.md#type-table"
+    },
+    {
+     "kind": "exception",
+     "name": "CsvError",
+     "spec": "exception CsvError of string",
+     "doc": "Raised on malformed quoting, truncated escape, or DoS limit violations.\n\n",
+     "page": "sig/CSV.md#exn-csverror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Standard RFC 4180 comma-separated options with headers enabled and bounded limits.\n\n",
+     "page": "sig/CSV.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "tsvOptions",
+     "spec": "val tsvOptions : options",
+     "doc": "Tab-separated (`#\"\\t\"`) options with headers enabled and bounded limits.\n\n",
+     "page": "sig/CSV.md#val-tsvoptions"
+    },
+    {
+     "kind": "val",
+     "name": "parseString",
+     "spec": "val parseString : options -> string -> table",
+     "doc": "`parseString opts text` parses all CSV records in `text` under `opts`.\n\n**Raises** `CsvError` on malformed input or if row, field, or cell limits are exceeded.\n\n",
+     "page": "sig/CSV.md#val-parsestring"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : options -> string -> table",
+     "doc": "`parseFile opts path` reads and parses the CSV file at `path` under `opts`.\n\n**Raises** `CsvError` on malformed input or limit violations; `IO.Io` if `path` cannot be read.\n\n",
+     "page": "sig/CSV.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "foldString",
+     "spec": "val foldString : options -> (string vector * int * string vector * 'a -> 'a) -> 'a -> string -> 'a",
+     "doc": "`foldString opts f init text` streams records from `text` without materializing all rows, passing `(headers, rowIdx, fields, acc)` to `f`.\n\n**Raises** `CsvError` on malformed input or limit violations.\n\n",
+     "page": "sig/CSV.md#val-foldstring"
+    },
+    {
+     "kind": "val",
+     "name": "foldFile",
+     "spec": "val foldFile : options -> (string vector * int * string vector * 'a -> 'a) -> 'a -> string -> 'a",
+     "doc": "`foldFile opts f init path` streams records directly from the file at `path`, passing `(headers, rowIdx, fields, acc)` to `f`.\n\n**Raises** `CsvError` on malformed input or limit violations; `IO.Io` on file errors.\n\n",
+     "page": "sig/CSV.md#val-foldfile"
+    },
+    {
+     "kind": "val",
+     "name": "scanSlices",
+     "spec": "val scanSlices : options -> (int * Substring.substring vector * 'a -> 'a) -> 'a -> string -> 'a",
+     "doc": "`scanSlices opts f init text` performs single-pass zero-copy `Substring.substring` scanning over `text` for high-throughput typed column ingest.\n\n**Raises** `CsvError` on malformed input or limit violations.\n\n",
+     "page": "sig/CSV.md#val-scanslices"
+    },
+    {
+     "kind": "val",
+     "name": "inferSchema",
+     "spec": "val inferSchema : {options : options, sampleRows : int} -> string -> inferred_col list",
+     "doc": "`inferSchema {options, sampleRows} text` inspects up to `sampleRows` rows of `text` and infers column names, widest primitive types, and nullability.\n\n**Raises** `CsvError` on malformed input or if `sampleRows < 0`.\n\n",
+     "page": "sig/CSV.md#val-inferschema"
+    },
+    {
+     "kind": "val",
+     "name": "isMissing",
+     "spec": "val isMissing : options -> string -> bool",
+     "doc": "`isMissing opts s` is `true` iff `s` matches one of `#missingTokens opts`.\n\n",
+     "page": "sig/CSV.md#val-ismissing"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : options -> table -> string",
+     "doc": "`toString opts tbl` serializes `tbl` as RFC 4180 CSV text using `#delim opts`, `#quote opts`, and `#hasHeader opts`.\n\n",
+     "page": "sig/CSV.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toFile",
+     "spec": "val toFile : options -> string -> table -> unit",
+     "doc": "`toFile opts path tbl` writes `tbl` as RFC 4180 CSV text to `path`.\n\n**Raises** `IO.Io` if `path` cannot be written.\n\n",
+     "page": "sig/CSV.md#val-tofile"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Csv": "CSV"
+ }
+}

@@ -1,6 +1,6 @@
 # structure INet6SockArb
 
-[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Property testing &rsaquo; [Structures](../structures.md) &rsaquo; **INet6SockArb**
+[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **INet6SockArb**
 
 |  |  |
 | --- | --- |

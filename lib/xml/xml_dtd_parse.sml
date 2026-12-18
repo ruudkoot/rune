@@ -187,6 +187,20 @@ struct
     let
       val limits = XmlConfig.limitsOf cfg
       val checkNorm = XmlConfig.checkNormalizationOf cfg
+      val nRaw = size raw
+      fun isCleanCData i =
+        if i >= nRaw then true
+        else
+          let val c = String.sub (raw, i)
+          in
+            if c = #"<" orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"&" then false
+            else isCleanCData (i + 1)
+          end
+    in
+      if attrType = XmlDtdCore.CData andalso not checkNorm andalso isCleanCData 0 then
+        (raw, false, false)
+      else
+    let
       val usedExt = ref false
 
       fun fail cat code msg = raise XmlInput.mkError (cat, code, msg, source, pos, stack)
@@ -320,6 +334,7 @@ struct
     in
       (finalVal, nonCdataChanged, !usedExt)
     end
+    end
 
   (* Validate an already-normalized attribute value against its declared DTD attr_type.
      `checkRefs = false` validates syntactic constraints only (XML 1.0 E9/E06 for unused
@@ -410,8 +425,12 @@ struct
                  val (bytes, encOpt, subSys) =
                    case inp of
                      XmlConfig.Bytes {bytes, encoding, systemId = s} => (bytes, encoding, s)
-                   | XmlConfig.Stream {stream, close, encoding, systemId = s} =>
-                       (XmlInput.readAllBinStream (stream, close), encoding, s)
+                     | XmlConfig.Stream {stream, close, encoding, systemId = s} =>
+                         (XmlInput.readAllBinStream
+                            (stream, close,
+                             Option.map IntInf.fromInt (#maxInputBytes (XmlConfig.limitsOf cfg)),
+                             s, stack),
+                          encoding, s)
                  val nextBase =
                    case subSys of
                      SOME s => SOME s

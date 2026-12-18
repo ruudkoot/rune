@@ -1,0 +1,11 @@
+name	kind	signature	realisations	status	origin	source
+ARCHIVE_FS	signature			required	declared	lib/archive/archive_fs_sig.sml
+ARCHIVE_LIMITS	signature			required	declared	lib/archive/archive_limits_sig.sml
+ARCHIVE_PATH	signature			required	declared	lib/archive/archive_path_sig.sml
+ARCHIVE_PRETTY	signature			required	declared	lib/archive/archive_pretty_sig.sml
+ARCHIVE_TIME	signature			required	declared	lib/archive/archive_time_sig.sml
+ArchiveFs	structure	ARCHIVE_FS		required	claimed	lib/archive/archive_fs.sml
+ArchiveLimits	structure	ARCHIVE_LIMITS		required	claimed	lib/archive/archive_limits.sml
+ArchivePath	structure	ARCHIVE_PATH		required	claimed	lib/archive/archive_path.sml
+ArchivePretty	structure	ARCHIVE_PRETTY		required	claimed	lib/archive/archive_pretty.sml
+ArchiveTime	structure	ARCHIVE_TIME		required	claimed	lib/archive/archive_time.sml

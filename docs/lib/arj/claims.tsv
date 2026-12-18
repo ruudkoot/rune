@@ -1,0 +1,15 @@
+name	kind	signature	realisations	status	origin	source
+ARJ	signature			required	declared	lib/arj/arj_sig.sml
+ARJ_CRYPTO	signature			required	declared	lib/arj/arj_crypto_sig.sml
+ARJ_EDITOR	signature			required	declared	lib/arj/arj_editor_sig.sml
+ARJ_FORMAT	signature			required	declared	lib/arj/arj_format_sig.sml
+ARJ_FS	signature			required	declared	lib/arj/arj_fs_sig.sml
+ARJ_PROTECT	signature			required	declared	lib/arj/arj_protect_sig.sml
+ARJ_STREAM	signature			required	declared	lib/arj/arj_stream_sig.sml
+Arj	structure	ARJ		required	claimed	lib/arj/arj.sml
+ArjCrypto	structure	ARJ_CRYPTO		required	claimed	lib/arj/arj_crypto.sml
+ArjEditor	structure	ARJ_EDITOR		required	claimed	lib/arj/arj_editor.sml
+ArjFormat	structure	ARJ_FORMAT		required	claimed	lib/arj/arj_format.sml
+ArjFs	structure	ARJ_FS		required	claimed	lib/arj/arj_fs.sml
+ArjProtect	structure	ARJ_PROTECT		required	claimed	lib/arj/arj_protect.sml
+ArjStream	structure	ARJ_STREAM		required	claimed	lib/arj/arj_stream.sml

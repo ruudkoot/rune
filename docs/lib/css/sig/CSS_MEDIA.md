@@ -1,6 +1,6 @@
 # signature CSS_MEDIA
 
-[CSS](../README.md) &rsaquo; Text and terminals &rsaquo; **CSS_MEDIA**
+[CSS](../README.md) &rsaquo; XML and Web &rsaquo; **CSS_MEDIA**
 
 |  |  |
 | --- | --- |

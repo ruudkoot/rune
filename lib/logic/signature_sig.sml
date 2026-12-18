@@ -1,7 +1,7 @@
 (* Many-sorted first-order signatures with algebraic theory properties and
    general mixfix operator syntax declarations.
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature SIGNATURE =
 sig
   (* Unified domain, sort-check, parse, ambiguity, proof-check, and DoS-guard exception. *)

@@ -1,7 +1,7 @@
-(* History: entries kept in a file shared by the sessions.
+(* PromptHistory: entries kept in a file shared by the sessions.
 
-   Implements: HISTORY *)
-structure History :> HISTORY =
+   Implements: PROMPT_HISTORY *)
+structure PromptHistory :> PROMPT_HISTORY =
 struct
   type history = {file : string option, limit : int, entries : string vector ref, read : Position.int ref}
 

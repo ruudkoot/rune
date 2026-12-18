@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`PNG`](../sig/PNG.md) |
 | Status | required |
-| Members | 34 |
+| Members | 46 |
 | Tests | not listed |
 | Source | [lib/png/png.sml](../../../../lib/png/png.sml) |
 
@@ -47,7 +47,11 @@ What each means is on [`PNG`](../sig/PNG.md); the types are this structure's own
 | val | [`coalesceAnimation`](../sig/PNG.md#val-coalesceanimation) | `document -> {delayMs : real, image : Image.t} vector` |
 | val | [`decode`](../sig/PNG.md#val-decode) | `Word8Vector.vector -> Image.t` |
 | val | [`decodeDocument`](../sig/PNG.md#val-decodedocument) | `Word8Vector.vector -> document` |
+| val | [`decodeDocumentFile`](../sig/PNG.md#val-decodedocumentfile) | `string -> document` |
+| val | [`decodeDocumentFileWithLimits`](../sig/PNG.md#val-decodedocumentfilewithlimits) | `limits -> string -> document` |
 | val | [`decodeDocumentWithLimits`](../sig/PNG.md#val-decodedocumentwithlimits) | `limits -> Word8Vector.vector -> document` |
+| val | [`decodeFile`](../sig/PNG.md#val-decodefile) | `string -> Image.t` |
+| val | [`decodeFileWithLimits`](../sig/PNG.md#val-decodefilewithlimits) | `limits -> string -> Image.t` |
 | val | [`decodeWithLimits`](../sig/PNG.md#val-decodewithlimits) | `limits -> Word8Vector.vector -> Image.t` |
 | val | [`defaultEncodeOptions`](../sig/PNG.md#val-defaultencodeoptions) | `encode_options` |
 | val | [`defaultLimits`](../sig/PNG.md#val-defaultlimits) | `limits` |
@@ -56,6 +60,14 @@ What each means is on [`PNG`](../sig/PNG.md); the types are this structure's own
 | val | [`encodeAnimation`](../sig/PNG.md#val-encodeanimation) | `encode_options -> {frames : {delayDen : int, delayNum : int, image : Image.t} vector, numPlays : int, trimSubRects : bool} -> Word8Vector.vector` |
 | val | [`encodeWith`](../sig/PNG.md#val-encodewith) | `encode_options -> Image.t -> Word8Vector.vector` |
 | val | [`inspectHeader`](../sig/PNG.md#val-inspectheader) | `Word8Vector.vector -> header_info` |
+| val | [`inspectHeaderFile`](../sig/PNG.md#val-inspectheaderfile) | `string -> header_info` |
+| val | [`updateMetadata`](../sig/PNG.md#val-updatemetadata) | `(metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector` |
+| val | [`updateMetadataAtomic`](../sig/PNG.md#val-updatemetadataatomic) | `(metadata -> metadata) -> string -> unit` |
+| val | [`updateMetadataFile`](../sig/PNG.md#val-updatemetadatafile) | `(metadata -> metadata) -> string -> unit` |
+| val | [`writeAtomic`](../sig/PNG.md#val-writeatomic) | `string -> Image.t -> unit` |
+| val | [`writeAtomicWith`](../sig/PNG.md#val-writeatomicwith) | `encode_options -> string -> Image.t -> unit` |
+| val | [`writeFile`](../sig/PNG.md#val-writefile) | `string -> Image.t -> unit` |
+| val | [`writeFileWith`](../sig/PNG.md#val-writefilewith) | `encode_options -> string -> Image.t -> unit` |
 
 ---
 

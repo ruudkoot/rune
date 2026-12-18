@@ -9,7 +9,7 @@
    compilers of Standard ML: it knows no size but `COLUMNS` and `LINES`,
    sees no resize, and puts the terminal back at `leave` only.
 
-   Area: Terminals *)
+   Area: Text and terminals *)
 signature DEVICE =
 sig
   (* `available ()` is whether the standard input and output are both a

@@ -137,8 +137,20 @@ struct
       NONE => []
     | SOME p => p :: ancestors p
 
+  fun ancestorsOrSelf c = c :: ancestors c
+
+  fun descendantsOrSelf c =
+    let
+      fun go (cur, accRev) =
+        List.foldl (fn (ch, a) => go (ch, a)) (cur :: accRev) (children cur)
+    in
+      List.rev (go (c, []))
+    end
+
   fun descendants c =
-    List.concat (List.map (fn ch => ch :: descendants ch) (children c))
+    case descendantsOrSelf c of
+      [] => []
+    | _ :: ds => ds
 
   fun precedingSiblings c =
     let
@@ -158,6 +170,41 @@ struct
     in loop c []
     end
 
+  fun preceding c =
+    let
+      val pathTopDown = List.rev (ancestorsOrSelf c)
+      fun collect ([], accRev) = List.rev accRev
+        | collect (nodeCur :: rest, accRev) =
+            let
+              val sibs = precedingSiblings nodeCur
+              val acc1 =
+                List.foldl
+                  (fn (s, a) => List.foldl (fn (d, a2) => d :: a2) a (descendantsOrSelf s))
+                  accRev sibs
+            in
+              collect (rest, acc1)
+            end
+    in
+      collect (pathTopDown, [])
+    end
+
+  fun following c =
+    let
+      fun collect ([], accRev) = List.rev accRev
+        | collect (nodeCur :: rest, accRev) =
+            let
+              val sibs = followingSiblings nodeCur
+              val acc1 =
+                List.foldl
+                  (fn (s, a) => List.foldl (fn (d, a2) => d :: a2) a (descendantsOrSelf s))
+                  accRev sibs
+            in
+              collect (rest, acc1)
+            end
+    in
+      collect (ancestorsOrSelf c, [])
+    end
+
   (* 1-based element child-index coordinates `[1, i1, i2, ...]` from root *)
   fun treeLocOf (c : cursor) : int list =
     let
@@ -170,9 +217,9 @@ struct
       climb (#crumbs c, [])
     end
 
-  fun findById (c : cursor, targetId : string) : cursor option =
+  fun findById (doc : Sgml.document, targetId : string) : cursor option =
     let
-      val r = root c
+      val r = fromDocument doc
       fun hasId cur =
         case currentElement cur of
           SOME e =>
@@ -180,7 +227,7 @@ struct
               (#attrType a = SgmlDtd.Id orelse Ascii.eqIgnoreCase (#name a, "ID"))
               andalso (#value a = targetId orelse Ascii.eqIgnoreCase (#value a, targetId))) (#attributes e)
         | NONE => false
-      val all = r :: descendants r
+      val all = descendantsOrSelf r
     in
       List.find hasId all
     end
@@ -246,21 +293,21 @@ struct
       | _ => r
     end
 
-  fun applyCstEdit (c : cursor, editCst : SgmlPath.path -> SgmlDoc.doc -> SgmlDoc.doc,
+  fun applyCstEdit (c : cursor, editCst : SgmlDoc.doc * SgmlPath.path -> SgmlDoc.doc,
                     editPure : cursor -> cursor) : cursor =
     case #cstOpt c of
       SOME d =>
         let
           val coords = treeLocOf c
           val p = SgmlPath.treeLoc coords
-          val d' = editCst p d
+          val d' = editCst (d, p)
         in
           refocusAt (coords, d')
         end
     | NONE => editPure c
 
   fun setAttr (name, value) (c : cursor) : cursor =
-    applyCstEdit (c, fn p => SgmlDoc.setAttr p name value, fn cur =>
+    applyCstEdit (c, fn (d, p) => SgmlDoc.setAttr (d, p, name, value), fn cur =>
       case #focus cur of
         Sgml.Element e =>
           let
@@ -286,7 +333,7 @@ struct
       | _ => cur)
 
   fun removeAttr name (c : cursor) : cursor =
-    applyCstEdit (c, fn p => SgmlDoc.removeAttr p name, fn cur =>
+    applyCstEdit (c, fn (d, p) => SgmlDoc.removeAttr (d, p, name), fn cur =>
       case #focus cur of
         Sgml.Element e =>
           let
@@ -304,7 +351,7 @@ struct
       | _ => cur)
 
   fun setText text (c : cursor) : cursor =
-    applyCstEdit (c, fn p => SgmlDoc.setText p text, fn cur =>
+    applyCstEdit (c, fn (d, p) => SgmlDoc.setText (d, p, text), fn cur =>
       case #focus cur of
         Sgml.Element e =>
           {
@@ -318,11 +365,11 @@ struct
       | _ => cur)
 
   fun replace n (c : cursor) : cursor =
-    applyCstEdit (c, fn p => SgmlDoc.replaceNode p n, fn cur =>
+    applyCstEdit (c, fn (d, p) => SgmlDoc.replaceNode (d, p, n), fn cur =>
       {focus = n, crumbs = #crumbs cur, docTemplate = #docTemplate cur, cstOpt = NONE})
 
   fun insertBefore n (c : cursor) : cursor =
-    applyCstEdit (c, fn p => SgmlDoc.insertBefore p n, fn cur =>
+    applyCstEdit (c, fn (d, p) => SgmlDoc.insertBefore (d, p, n), fn cur =>
       case #crumbs cur of
         {elem, leftRev, right} :: rest =>
           {focus = #focus cur,
@@ -331,7 +378,7 @@ struct
       | [] => cur)
 
   fun insertAfter n (c : cursor) : cursor =
-    applyCstEdit (c, fn p => SgmlDoc.insertAfter p n, fn cur =>
+    applyCstEdit (c, fn (d, p) => SgmlDoc.insertAfter (d, p, n), fn cur =>
       case #crumbs cur of
         {elem, leftRev, right} :: rest =>
           {focus = #focus cur,
@@ -348,7 +395,7 @@ struct
              let
                val coords = treeLocOf c
                val parCoords = List.take (coords, length coords - 1)
-               val d' = SgmlDoc.deleteNode (SgmlPath.treeLoc coords) d
+               val d' = SgmlDoc.deleteNode (d, SgmlPath.treeLoc coords)
              in SOME (refocusAt (parCoords, d'))
              end
          | NONE =>

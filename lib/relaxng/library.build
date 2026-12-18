@@ -1,0 +1,33 @@
+(* The RELAX NG library (docs/plans/lib/relaxng.md): ISO/IEC 19757-2:2008 XML
+   syntax, Annex C Compact Syntax (.rnc), OASIS RELAX NG DTD Compatibility 1.0,
+   full 22-step normative simplification and section 7.1-7.4 static restrictions,
+   and James Clark's hash-consed memoized Brzozowski derivative validator. *)
+requires collections binary unicode uri pretty xml xdm xsd end
+exports (signature RNG_NAME_CLASS, structure RngNameClass,
+         signature RNG_DATATYPE, structure RngDatatype,
+         signature RNG_AST, structure RngAst,
+         signature RNG_CONFIG, structure RngConfig,
+         signature RNG_XML, structure RngXml,
+         signature RNG_COMPACT, structure RngCompact,
+         signature RNG_DTD_COMPAT, structure RngDtdCompat,
+         signature RELAX_NG, structure RelaxNg)
+annotate "demand" in
+  rng_name_class_sig.sml
+  rng_name_class.sml
+  rng_datatype_sig.sml
+  rng_datatype.sml
+  rng_ast_sig.sml
+  rng_ast.sml
+  rng_config_sig.sml
+  rng_config.sml
+  rng_xml_sig.sml
+  rng_xml.sml
+  rng_compact_sig.sml
+  rng_compact.sml
+  rng_simplify.sml
+  rng_dtd_compat_sig.sml
+  rng_dtd_compat.sml
+  rng_deriv.sml
+  relax_ng_sig.sml
+  relax_ng.sml
+end

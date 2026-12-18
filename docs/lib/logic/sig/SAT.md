@@ -1,6 +1,6 @@
 # signature SAT
 
-[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic &rsaquo; **SAT**
+[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic and solvers &rsaquo; **SAT**
 
 |  |  |
 | --- | --- |

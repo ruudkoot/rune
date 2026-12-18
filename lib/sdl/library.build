@@ -1,4 +1,6 @@
-libraries ffi/runtime end
+requires ffi/marshal ffi/runtime end
+exports (signature SDL_NATIVE_RAW, signature SDL_NATIVE_LAYOUT,
+         signature SDL, functor SDLFn)
 annotate "demand" in
   raw_sig.sml
   layout_sig.sml

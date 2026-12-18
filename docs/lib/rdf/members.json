@@ -1,0 +1,2386 @@
+{
+ "signatures": {
+  "RDF_CANON": {
+   "doc": "W3C RDF Dataset Canonicalization 1.0 (RDFC-1.0 / URDNA2015, W3C REC 2024)\nand exact blank-node graph/dataset isomorphism.\n\n**See also** `RDF_TERM`, `RDF_GRAPH`, `RDF_NTRIPLES`\n\n",
+   "page": "sig/RDF_CANON.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "hash_alg",
+     "spec": "datatype hash_alg =\n    Sha256\n  | Sha384",
+     "doc": "Cryptographic hash algorithm for RDFC-1.0 (SHA-256 normative default,\nSHA-384 optional).\n\n",
+     "page": "sig/RDF_CANON.md#type-hash_alg"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config = {\n  hashAlg : hash_alg,\n  limits : RdfLimits.limits\n}",
+     "doc": "Configuration for RDFC-1.0 canonicalization.\n\n",
+     "page": "sig/RDF_CANON.md#type-config"
+    },
+    {
+     "kind": "type",
+     "name": "result",
+     "spec": "type result = {\n  nquads : string,\n  mapping : (string * string) list,\n  dataset : RdfGraph.dataset\n}",
+     "doc": "Result of canonicalizing an RDF dataset: canonical N-Quads string,\ndeterministic `_:c14nN` blank-node mapping, and canonical dataset.\n\n",
+     "page": "sig/RDF_CANON.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : config",
+     "doc": "Default RDFC-1.0 configuration (`Sha256`, `RdfLimits.defaults`).\n\n",
+     "page": "sig/RDF_CANON.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "formatCanonicalTerm",
+     "spec": "val formatCanonicalTerm : RdfTerm.term -> string",
+     "doc": "`formatCanonicalTerm t` formats term `t` in canonical N-Quads syntax.\n\n",
+     "page": "sig/RDF_CANON.md#val-formatcanonicalterm"
+    },
+    {
+     "kind": "val",
+     "name": "formatCanonicalQuad",
+     "spec": "val formatCanonicalQuad : RdfTerm.quad -> string",
+     "doc": "`formatCanonicalQuad q` formats quad `q` as a canonical N-Quads line ending in `\"\\n\"`.\n\n",
+     "page": "sig/RDF_CANON.md#val-formatcanonicalquad"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalizeDataset",
+     "spec": "val canonicalizeDataset : config -> RdfGraph.dataset -> result",
+     "doc": "`canonicalizeDataset cfg ds` runs W3C RDFC-1.0 canonicalization on dataset `ds`.\n\n**Raises** `RdfError.Error` (`LimitExceeded`) if adversarial symmetric blank-node\ncliques exceed `#maxCanonWork (#limits cfg)`.\n\n",
+     "page": "sig/RDF_CANON.md#val-canonicalizedataset"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalNQuads",
+     "spec": "val canonicalNQuads : RdfGraph.dataset -> string",
+     "doc": "`canonicalNQuads ds` returns the canonical SHA-256 N-Quads string of `ds`.\n\n",
+     "page": "sig/RDF_CANON.md#val-canonicalnquads"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalGraph",
+     "spec": "val canonicalGraph : config -> RdfGraph.graph -> result",
+     "doc": "`canonicalGraph g` runs RDFC-1.0 on single graph `g` (as default graph).\n\n",
+     "page": "sig/RDF_CANON.md#val-canonicalgraph"
+    },
+    {
+     "kind": "val",
+     "name": "datasetHash",
+     "spec": "val datasetHash : config -> RdfGraph.dataset -> string",
+     "doc": "`datasetHash cfg ds` returns the lowercase hex digest of `canonicalNQuads ds`.\n\n",
+     "page": "sig/RDF_CANON.md#val-datasethash"
+    },
+    {
+     "kind": "val",
+     "name": "datasetIsomorphic",
+     "spec": "val datasetIsomorphic : RdfGraph.dataset * RdfGraph.dataset -> bool",
+     "doc": "`datasetIsomorphic (d1, d2)` returns `true` iff `d1` and `d2` are isomorphic\nunder a bijection of blank node identifiers (RDF 1.1 Concepts section 3.6).\n\n",
+     "page": "sig/RDF_CANON.md#val-datasetisomorphic"
+    },
+    {
+     "kind": "val",
+     "name": "graphIsomorphic",
+     "spec": "val graphIsomorphic : RdfGraph.graph * RdfGraph.graph -> bool",
+     "doc": "`graphIsomorphic (g1, g2)` returns `true` iff `g1` and `g2` are blank-node isomorphic.\n\n",
+     "page": "sig/RDF_CANON.md#val-graphisomorphic"
+    }
+   ]
+  },
+  "RDF_ERROR": {
+   "doc": "Structured error kinds, source positions, and exception helpers for `lib/rdf`.\n\n**See also** `RDF_LIMITS`, `RDF_TERM`\n\n",
+   "page": "sig/RDF_ERROR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "pos",
+     "spec": "type pos = {\n  line : int,\n  col : int,\n  offset : int\n}",
+     "doc": "Source position (1-based line and column, 0-based byte offset).\n\n",
+     "page": "sig/RDF_ERROR.md#type-pos"
+    },
+    {
+     "kind": "datatype",
+     "name": "kind",
+     "spec": "datatype kind =\n    SyntaxError\n  | IriError\n  | LangTagError\n  | DatatypeError\n  | XmlError\n  | JsonLdError\n  | CanonError\n  | SparqlError\n  | ShaclError\n  | ReasonError\n  | LimitExceeded\n  | IoError",
+     "doc": "Category of an RDF processing error.\n\n",
+     "page": "sig/RDF_ERROR.md#type-kind"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = {\n  kind : kind,\n  code : string,\n  pos : pos option,\n  message : string\n}",
+     "doc": "Detailed error record carried by `Error`.\n\n",
+     "page": "sig/RDF_ERROR.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of error",
+     "doc": "Raised on any RDF parse, validation, canonicalization, query, or limit failure.\n\n",
+     "page": "sig/RDF_ERROR.md#exn-error"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : kind * string * string -> 'a",
+     "doc": "`fail (kind, code, msg)` raises `Error` with `pos = NONE`.\n\n",
+     "page": "sig/RDF_ERROR.md#val-fail"
+    },
+    {
+     "kind": "val",
+     "name": "failAt",
+     "spec": "val failAt : kind * string * pos option * string -> 'a",
+     "doc": "`failAt (kind, code, pos, msg)` raises `Error` with explicit source position `pos`.\n\n",
+     "page": "sig/RDF_ERROR.md#val-failat"
+    },
+    {
+     "kind": "val",
+     "name": "kindToString",
+     "spec": "val kindToString : kind -> string",
+     "doc": "`kindToString k` returns a short lowercase name for error kind `k`.\n\n**Example** `RdfError.kindToString RdfError.SyntaxError = \"syntax-error\"`\n\n",
+     "page": "sig/RDF_ERROR.md#val-kindtostring"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : error -> string",
+     "doc": "`toString e` formats `e` as a concise single-line diagnostic string.\n\n**Example** `RdfError.toString {kind = RdfError.IriError, code = \"RDF-IRI-001\", pos = NONE, message = \"bad iri\"} = \"[RDF-IRI-001] bad iri\"`\n\n",
+     "page": "sig/RDF_ERROR.md#val-tostring"
+    }
+   ]
+  },
+  "RDF_FORMAT": {
+   "doc": "Unified RDF serialization format enum, MIME type / file extension detection,\nand cross-format conversion facade across N-Triples, N-Quads, Turtle, TriG,\nRDF/XML, JSON-LD 1.1, and RDFa 1.1.\n\n**See also** `RDF_NTRIPLES`, `RDF_TURTLE`, `RDF_XML`, `RDF_JSONLD`, `RDF_RDFA`\n\n",
+   "page": "sig/RDF_FORMAT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "format",
+     "spec": "datatype format =\n    NTriples\n  | NQuads\n  | Turtle\n  | TriG\n  | RdfXml\n  | JsonLd\n  | Rdfa",
+     "doc": "Supported W3C RDF serialization format.\n\n",
+     "page": "sig/RDF_FORMAT.md#type-format"
+    },
+    {
+     "kind": "val",
+     "name": "mimeType",
+     "spec": "val mimeType : format -> string",
+     "doc": "`mimeType fmt` returns the canonical IANA media type of `fmt`.\n\n**Example** `RdfFormat.mimeType RdfFormat.Turtle = \"text/turtle\"`\n\n",
+     "page": "sig/RDF_FORMAT.md#val-mimetype"
+    },
+    {
+     "kind": "val",
+     "name": "fromMimeType",
+     "spec": "val fromMimeType : string -> format option",
+     "doc": "`fromMimeType ct` resolves an HTTP `Content-Type` or `Accept` media type to a `format`.\n\n**Example** `RdfFormat.fromMimeType \"application/ld+json; charset=utf-8\" = SOME RdfFormat.JsonLd`\n\n",
+     "page": "sig/RDF_FORMAT.md#val-frommimetype"
+    },
+    {
+     "kind": "val",
+     "name": "fromFilename",
+     "spec": "val fromFilename : string -> format option",
+     "doc": "`fromFilename path` guesses a `format` from the file extension of `path`.\n\n**Example** `RdfFormat.fromFilename \"ontology.ttl\" = SOME RdfFormat.Turtle`\n\n",
+     "page": "sig/RDF_FORMAT.md#val-fromfilename"
+    },
+    {
+     "kind": "val",
+     "name": "parseDataset",
+     "spec": "val parseDataset : {\n  format : format,\n  baseIri : string option,\n  profile : RdfTerm.profile,\n  limits : RdfLimits.limits\n} -> string -> RdfGraph.dataset",
+     "doc": "`parseDataset {format, baseIri, profile, limits} s` parses `s` in `format` into an `RdfGraph.dataset`.\n\n",
+     "page": "sig/RDF_FORMAT.md#val-parsedataset"
+    },
+    {
+     "kind": "val",
+     "name": "parseGraph",
+     "spec": "val parseGraph : {\n  format : format,\n  baseIri : string option,\n  profile : RdfTerm.profile,\n  limits : RdfLimits.limits\n} -> string -> RdfGraph.graph",
+     "doc": "`parseGraph {format, baseIri, profile, limits} s` parses `s` in `format` into its default `RdfGraph.graph`.\n\n",
+     "page": "sig/RDF_FORMAT.md#val-parsegraph"
+    },
+    {
+     "kind": "val",
+     "name": "serializeDataset",
+     "spec": "val serializeDataset : {\n  format : format,\n  baseIri : string option,\n  prefixes : (string * string) list\n} -> RdfGraph.dataset -> string",
+     "doc": "`serializeDataset {format, baseIri, prefixes} ds` serializes `ds` into `format`.\n\n",
+     "page": "sig/RDF_FORMAT.md#val-serializedataset"
+    },
+    {
+     "kind": "val",
+     "name": "convert",
+     "spec": "val convert : {\n  from : format,\n  to : format,\n  baseIri : string option,\n  prefixes : (string * string) list,\n  profile : RdfTerm.profile,\n  limits : RdfLimits.limits\n} -> string -> string",
+     "doc": "`convert {from, to, baseIri, prefixes, profile, limits} s` parses `s` as `from` and serializes it as `to`.\n\n",
+     "page": "sig/RDF_FORMAT.md#val-convert"
+    }
+   ]
+  },
+  "RDF_GRAPH": {
+   "doc": "Indexed immutable RDF graphs (SPO/POS/OSP) and RDF datasets (default graph\nplus named graphs), pattern matching, set algebra, collision-free blank-node\nmerging, and RDF collection/container utilities.\n\n**See also** `RDF_TERM`, `RDF_CANON`, `RDF_SPARQL`\n\n",
+   "page": "sig/RDF_GRAPH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "graph",
+     "spec": "type graph",
+     "doc": "Immutable indexed RDF graph (set of triples).\n\n",
+     "page": "sig/RDF_GRAPH.md#type-graph"
+    },
+    {
+     "kind": "type",
+     "name": "dataset",
+     "spec": "type dataset",
+     "doc": "Immutable indexed RDF dataset (default graph plus named graphs).\n\n",
+     "page": "sig/RDF_GRAPH.md#type-dataset"
+    },
+    {
+     "kind": "type",
+     "name": "quad_sink",
+     "spec": "type quad_sink = RdfTerm.quad -> unit",
+     "doc": "Streaming callback receiving emitted quads.\n\n",
+     "page": "sig/RDF_GRAPH.md#type-quad_sink"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : graph",
+     "doc": "Empty RDF graph.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromTriples",
+     "spec": "val fromTriples : RdfTerm.triple list -> graph",
+     "doc": "`fromTriples ts` builds a graph from triple list `ts`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-fromtriples"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : RdfTerm.triple * graph -> graph",
+     "doc": "`add (t, g)` inserts triple `t` into graph `g`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "addAll",
+     "spec": "val addAll : RdfTerm.triple list * graph -> graph",
+     "doc": "`addAll (ts, g)` inserts every triple in `ts` into graph `g`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-addall"
+    },
+    {
+     "kind": "val",
+     "name": "remove",
+     "spec": "val remove : RdfTerm.triple * graph -> graph",
+     "doc": "`remove (t, g)` deletes triple `t` from graph `g`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-remove"
+    },
+    {
+     "kind": "val",
+     "name": "contains",
+     "spec": "val contains : graph * RdfTerm.triple -> bool",
+     "doc": "`contains (g, t)` returns `true` iff `t` is present in `g`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-contains"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : graph -> int",
+     "doc": "`size g` returns the number of distinct triples in `g`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : graph -> bool",
+     "doc": "`isEmpty g` returns `true` iff `size g = 0`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "triples",
+     "spec": "val triples : graph -> RdfTerm.triple list",
+     "doc": "`triples g` returns all triples of `g` in deterministic sorted order.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-triples"
+    },
+    {
+     "kind": "val",
+     "name": "match",
+     "spec": "val match : graph -> {s : RdfTerm.term option, p : RdfTerm.term option, obj : RdfTerm.term option} -> RdfTerm.triple list",
+     "doc": "`match g {s, p, obj}` returns all triples matching the given optional components using SPO/POS/OSP indexes.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-match"
+    },
+    {
+     "kind": "val",
+     "name": "subjects",
+     "spec": "val subjects : graph -> RdfTerm.term list",
+     "doc": "`subjects g` returns all distinct subjects in `g` in sorted order.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-subjects"
+    },
+    {
+     "kind": "val",
+     "name": "predicates",
+     "spec": "val predicates : graph -> RdfTerm.term list",
+     "doc": "`predicates g` returns all distinct predicates in `g` in sorted order.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-predicates"
+    },
+    {
+     "kind": "val",
+     "name": "objects",
+     "spec": "val objects : graph -> RdfTerm.term list",
+     "doc": "`objects g` returns all distinct objects in `g` in sorted order.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-objects"
+    },
+    {
+     "kind": "val",
+     "name": "objectsOf",
+     "spec": "val objectsOf : graph * RdfTerm.term * RdfTerm.term -> RdfTerm.term list",
+     "doc": "`objectsOf (g, s, p)` returns all objects `o` such that `(s, p, obj)` is in `g`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-objectsof"
+    },
+    {
+     "kind": "val",
+     "name": "objectOf",
+     "spec": "val objectOf : graph * RdfTerm.term * RdfTerm.term -> RdfTerm.term option",
+     "doc": "`objectOf (g, s, p)` returns the first object `o` such that `(s, p, obj)` is in `g`, or `NONE`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-objectof"
+    },
+    {
+     "kind": "val",
+     "name": "blankNodes",
+     "spec": "val blankNodes : graph -> string list",
+     "doc": "`blankNodes g` returns all distinct blank node identifiers occurring in `g` (including inside triple terms).\n\n",
+     "page": "sig/RDF_GRAPH.md#val-blanknodes"
+    },
+    {
+     "kind": "val",
+     "name": "union",
+     "spec": "val union : graph * graph -> graph",
+     "doc": "`union (g1, g2)` computes the set union of `g1` and `g2` without renaming blank nodes.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-union"
+    },
+    {
+     "kind": "val",
+     "name": "inter",
+     "spec": "val inter : graph * graph -> graph",
+     "doc": "`inter (g1, g2)` computes the set intersection of `g1` and `g2`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-inter"
+    },
+    {
+     "kind": "val",
+     "name": "diff",
+     "spec": "val diff : graph * graph -> graph",
+     "doc": "`diff (g1, g2)` returns triples in `g1` that are not in `g2`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-diff"
+    },
+    {
+     "kind": "val",
+     "name": "merge",
+     "spec": "val merge : graph * graph -> graph",
+     "doc": "`merge (g1, g2)` computes the RDF graph merge (renaming colliding blank nodes in `g2` apart from `g1`).\n\n",
+     "page": "sig/RDF_GRAPH.md#val-merge"
+    },
+    {
+     "kind": "val",
+     "name": "skolemize",
+     "spec": "val skolemize : {baseOrigin : string} -> graph -> graph",
+     "doc": "`skolemize {baseOrigin} g` Skolemizes every blank node in `g`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-skolemize"
+    },
+    {
+     "kind": "val",
+     "name": "deskolemize",
+     "spec": "val deskolemize : {baseOrigin : string} -> graph -> graph",
+     "doc": "`deskolemize {baseOrigin} g` Deskolemizes every matching genid IRI in `g`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-deskolemize"
+    },
+    {
+     "kind": "val",
+     "name": "readList",
+     "spec": "val readList : graph * RdfTerm.term -> RdfTerm.term list option",
+     "doc": "`readList (g, head)` extracts an `rdf:first`/`rdf:rest`/`rdf:nil` collection starting at `head`, returning `NONE` if malformed or cyclic.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-readlist"
+    },
+    {
+     "kind": "val",
+     "name": "buildList",
+     "spec": "val buildList : {freshBlank : unit -> string} -> RdfTerm.term list -> RdfTerm.term * RdfTerm.triple list",
+     "doc": "`buildList {freshBlank} items` constructs an `rdf:first`/`rdf:rest`/`rdf:nil` collection, returning `(headTerm, triples)`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-buildlist"
+    },
+    {
+     "kind": "val",
+     "name": "readContainer",
+     "spec": "val readContainer : graph * RdfTerm.term -> RdfTerm.term list",
+     "doc": "`readContainer (g, node)` extracts `rdf:_1`, `rdf:_2`, ... items of an `rdf:Seq`/`rdf:Bag`/`rdf:Alt` container in numeric order.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-readcontainer"
+    },
+    {
+     "kind": "val",
+     "name": "emptyDataset",
+     "spec": "val emptyDataset : dataset",
+     "doc": "Empty RDF dataset.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-emptydataset"
+    },
+    {
+     "kind": "val",
+     "name": "fromGraph",
+     "spec": "val fromGraph : graph -> dataset",
+     "doc": "`fromGraph g` builds a dataset with default graph `g` and no named graphs.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-fromgraph"
+    },
+    {
+     "kind": "val",
+     "name": "fromQuads",
+     "spec": "val fromQuads : RdfTerm.quad list -> dataset",
+     "doc": "`fromQuads qs` builds a dataset from quad list `qs`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-fromquads"
+    },
+    {
+     "kind": "val",
+     "name": "defaultGraph",
+     "spec": "val defaultGraph : dataset -> graph",
+     "doc": "`defaultGraph ds` returns the default graph of `ds`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-defaultgraph"
+    },
+    {
+     "kind": "val",
+     "name": "namedGraph",
+     "spec": "val namedGraph : dataset * RdfTerm.term -> graph option",
+     "doc": "`namedGraph (ds, name)` returns the named graph labeled `name`, or `NONE`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-namedgraph"
+    },
+    {
+     "kind": "val",
+     "name": "namedGraphNames",
+     "spec": "val namedGraphNames : dataset -> RdfTerm.term list",
+     "doc": "`namedGraphNames ds` returns all named graph labels in `ds` in deterministic sorted order.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-namedgraphnames"
+    },
+    {
+     "kind": "val",
+     "name": "withDefaultGraph",
+     "spec": "val withDefaultGraph : graph * dataset -> dataset",
+     "doc": "`withDefaultGraph (g, ds)` replaces the default graph of `ds` with `g`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-withdefaultgraph"
+    },
+    {
+     "kind": "val",
+     "name": "withNamedGraph",
+     "spec": "val withNamedGraph : RdfTerm.term * graph * dataset -> dataset",
+     "doc": "`withNamedGraph (name, g, ds)` sets named graph `name` in `ds` to `g`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-withnamedgraph"
+    },
+    {
+     "kind": "val",
+     "name": "removeNamedGraph",
+     "spec": "val removeNamedGraph : RdfTerm.term * dataset -> dataset",
+     "doc": "`removeNamedGraph (name, ds)` deletes named graph `name` from `ds`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-removenamedgraph"
+    },
+    {
+     "kind": "val",
+     "name": "addQuad",
+     "spec": "val addQuad : RdfTerm.quad * dataset -> dataset",
+     "doc": "`addQuad (q, ds)` inserts quad `q` into `ds`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-addquad"
+    },
+    {
+     "kind": "val",
+     "name": "addQuads",
+     "spec": "val addQuads : RdfTerm.quad list * dataset -> dataset",
+     "doc": "`addQuads (qs, ds)` inserts all quads in `qs` into `ds`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-addquads"
+    },
+    {
+     "kind": "val",
+     "name": "removeQuad",
+     "spec": "val removeQuad : RdfTerm.quad * dataset -> dataset",
+     "doc": "`removeQuad (q, ds)` deletes quad `q` from `ds`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-removequad"
+    },
+    {
+     "kind": "val",
+     "name": "containsQuad",
+     "spec": "val containsQuad : dataset * RdfTerm.quad -> bool",
+     "doc": "`containsQuad (ds, q)` returns `true` iff quad `q` is in `ds`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-containsquad"
+    },
+    {
+     "kind": "val",
+     "name": "quadCount",
+     "spec": "val quadCount : dataset -> int",
+     "doc": "`quadCount ds` returns the total number of distinct quads across default and named graphs.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-quadcount"
+    },
+    {
+     "kind": "val",
+     "name": "quads",
+     "spec": "val quads : dataset -> RdfTerm.quad list",
+     "doc": "`quads ds` returns all quads in `ds` in deterministic sorted order.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-quads"
+    },
+    {
+     "kind": "val",
+     "name": "matchQuads",
+     "spec": "val matchQuads : dataset -> {\n  s : RdfTerm.term option,\n  p : RdfTerm.term option,\n  obj : RdfTerm.term option,\n  g : RdfTerm.graph_name option\n} -> RdfTerm.quad list",
+     "doc": "`matchQuads ds {s, p, obj, g}` returns all matching quads in `ds`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-matchquads"
+    },
+    {
+     "kind": "val",
+     "name": "unionGraph",
+     "spec": "val unionGraph : dataset -> graph",
+     "doc": "`unionGraph ds` returns the set union of the default graph and all named graphs in `ds`.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-uniongraph"
+    },
+    {
+     "kind": "val",
+     "name": "mergeDatasets",
+     "spec": "val mergeDatasets : dataset * dataset -> dataset",
+     "doc": "`mergeDatasets (d1, d2)` merges two datasets with collision-free blank-node renaming.\n\n",
+     "page": "sig/RDF_GRAPH.md#val-mergedatasets"
+    }
+   ]
+  },
+  "RDF_JSONLD": {
+   "doc": "W3C JSON-LD 1.1 (`application/ld+json`) and JSON-LD Framing 1.1 processor\nbuilt over `lib/json` (including RFC 8785 JCS `rdf:JSON`).\n\n**See also** `RDF_TERM`, `RDF_GRAPH`, `JSON`, `RDF_FORMAT`\n\n",
+   "page": "sig/RDF_JSONLD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "document_loader",
+     "spec": "type document_loader = string -> {documentUrl : string, document : Json.value} option",
+     "doc": "Pluggable remote `@context` document loader (`NONE` denies all network and\nfilesystem fetches by default for SSRF safety).\n\n",
+     "page": "sig/RDF_JSONLD.md#type-document_loader"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  baseIri : string option,\n  expandContext : Json.value option,\n  documentLoader : document_loader option,\n  rdfDirection : string option,\n  useNativeTypes : bool,\n  useRdfType : bool,\n  produceGeneralizedRdf : bool,\n  limits : RdfLimits.limits\n}",
+     "doc": "Options controlling JSON-LD 1.1 processing, framing, and RDF conversion.\n\n",
+     "page": "sig/RDF_JSONLD.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default offline-safe JSON-LD 1.1 options (`documentLoader = NONE`).\n\n",
+     "page": "sig/RDF_JSONLD.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "expand",
+     "spec": "val expand : options -> Json.value -> Json.value",
+     "doc": "`expand opts doc` runs the W3C JSON-LD 1.1 Expansion Algorithm on `doc`.\n\n",
+     "page": "sig/RDF_JSONLD.md#val-expand"
+    },
+    {
+     "kind": "val",
+     "name": "compact",
+     "spec": "val compact : options -> {document : Json.value, context : Json.value} -> Json.value",
+     "doc": "`compact opts {document, context}` runs the W3C JSON-LD 1.1 Compaction Algorithm.\n\n",
+     "page": "sig/RDF_JSONLD.md#val-compact"
+    },
+    {
+     "kind": "val",
+     "name": "flatten",
+     "spec": "val flatten : options -> {document : Json.value, context : Json.value option} -> Json.value",
+     "doc": "`flatten opts {document, context}` runs the W3C JSON-LD 1.1 Flattening Algorithm.\n\n",
+     "page": "sig/RDF_JSONLD.md#val-flatten"
+    },
+    {
+     "kind": "val",
+     "name": "frame",
+     "spec": "val frame : options -> {document : Json.value, frame : Json.value} -> Json.value",
+     "doc": "`frame opts {document, frame}` runs the W3C JSON-LD 1.1 Framing Algorithm (`@type`, `@id`, `@embed`, `@explicit`, `@omitDefault`, `@requireAll`).\n\n",
+     "page": "sig/RDF_JSONLD.md#val-frame"
+    },
+    {
+     "kind": "val",
+     "name": "toRdf",
+     "spec": "val toRdf : options -> Json.value -> RdfGraph.dataset",
+     "doc": "`toRdf opts doc` expands `doc` and deserializes it into an `RdfGraph.dataset`.\n\n",
+     "page": "sig/RDF_JSONLD.md#val-tordf"
+    },
+    {
+     "kind": "val",
+     "name": "fromRdf",
+     "spec": "val fromRdf : options -> RdfGraph.dataset -> Json.value",
+     "doc": "`fromRdf opts ds` serializes dataset `ds` into expanded JSON-LD 1.1.\n\n",
+     "page": "sig/RDF_JSONLD.md#val-fromrdf"
+    },
+    {
+     "kind": "val",
+     "name": "parseDataset",
+     "spec": "val parseDataset : options -> string -> RdfGraph.dataset",
+     "doc": "`parseDataset opts s` decodes JSON text `s` and converts it to an `RdfGraph.dataset`.\n\n",
+     "page": "sig/RDF_JSONLD.md#val-parsedataset"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : options -> RdfGraph.dataset -> string",
+     "doc": "`toString opts ds` serializes dataset `ds` to compact JSON-LD text.\n\n",
+     "page": "sig/RDF_JSONLD.md#val-tostring"
+    }
+   ]
+  },
+  "RDF_LIMITS": {
+   "doc": "Explicit adversarial DoS and memory bounds for RDF parsers, canonicalizers,\nquery engines, reasoners, and SHACL validators.\n\n**See also** `RDF_ERROR`\n\n",
+   "page": "sig/RDF_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxTriples : int,\n  maxInputBytes : int,\n  maxNestingDepth : int,\n  maxLiteralBytes : int,\n  maxIriBytes : int,\n  maxBlankNodes : int,\n  maxCanonWork : int,\n  maxJsonLdContextDepth : int,\n  maxReasonIterations : int,\n  maxInferredTriples : int,\n  maxSparqlSteps : int,\n  maxSparqlResultRows : int,\n  maxShaclDepth : int\n}",
+     "doc": "Resource caps enforced across all `lib/rdf` operations.\n\n",
+     "page": "sig/RDF_LIMITS.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaults",
+     "spec": "val defaults : limits",
+     "doc": "Production defaults safe for untrusted inputs while allowing large graphs.\n\n**Example** `#maxNestingDepth RdfLimits.defaults >= 128`\n\n",
+     "page": "sig/RDF_LIMITS.md#val-defaults"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : limits",
+     "doc": "Tighter limits intended for adversarial bomb testing and untrusted endpoints.\n\n**Example** `#maxCanonWork RdfLimits.strict < #maxCanonWork RdfLimits.defaults`\n\n",
+     "page": "sig/RDF_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "generous",
+     "spec": "val generous : limits",
+     "doc": "High-ceiling limits for trusted bulk-processing pipelines.\n\n",
+     "page": "sig/RDF_LIMITS.md#val-generous"
+    }
+   ]
+  },
+  "RDF_NTRIPLES": {
+   "doc": "Constant-memory streaming W3C N-Triples 1.1/1.2 (`application/n-triples`)\nand N-Quads 1.1/1.2 (`application/n-quads`) parsers and serializers.\n\n**See also** `RDF_TERM`, `RDF_GRAPH`, `RDF_CANON`, `RDF_PATCH`\n\n",
+   "page": "sig/RDF_NTRIPLES.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "parse_options",
+     "spec": "type parse_options = {\n  profile : RdfTerm.profile,\n  generalized : bool,\n  limits : RdfLimits.limits\n}",
+     "doc": "Options controlling N-Triples / N-Quads parsing.\n\n",
+     "page": "sig/RDF_NTRIPLES.md#type-parse_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : parse_options",
+     "doc": "Default options (`RdfTerm.Rdf1_2`, strict RDF positions, `RdfLimits.defaults`).\n\n",
+     "page": "sig/RDF_NTRIPLES.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "rdf11Options",
+     "spec": "val rdf11Options : parse_options",
+     "doc": "Strict RDF 1.1 options (rejecting RDF 1.2 triple terms and directional language tags).\n\n",
+     "page": "sig/RDF_NTRIPLES.md#val-rdf11options"
+    },
+    {
+     "kind": "val",
+     "name": "streamNTriplesLine",
+     "spec": "val streamNTriplesLine : parse_options -> int -> string -> (RdfTerm.triple -> unit) -> unit",
+     "doc": "`streamNTriplesLine opts lineNo line emit` parses a single N-Triples line and invokes `emit` if a triple is present.\n\n",
+     "page": "sig/RDF_NTRIPLES.md#val-streamntriplesline"
+    },
+    {
+     "kind": "val",
+     "name": "streamNQuadsLine",
+     "spec": "val streamNQuadsLine : parse_options -> int -> string -> (RdfTerm.quad -> unit) -> unit",
+     "doc": "`streamNQuadsLine opts lineNo line emit` parses a single N-Quads line and invokes `emit` if a quad is present.\n\n",
+     "page": "sig/RDF_NTRIPLES.md#val-streamnquadsline"
+    },
+    {
+     "kind": "val",
+     "name": "streamNTriples",
+     "spec": "val streamNTriples : parse_options -> TextIO.instream -> (RdfTerm.triple -> unit) -> unit",
+     "doc": "`streamNTriples opts ins emit` streams N-Triples from `TextIO.instream` `ins` with O(1) memory.\n\n",
+     "page": "sig/RDF_NTRIPLES.md#val-streamntriples"
+    },
+    {
+     "kind": "val",
+     "name": "streamNQuads",
+     "spec": "val streamNQuads : parse_options -> TextIO.instream -> (RdfTerm.quad -> unit) -> unit",
+     "doc": "`streamNQuads opts ins emit` streams N-Quads from `TextIO.instream` `ins` with O(1) memory.\n\n",
+     "page": "sig/RDF_NTRIPLES.md#val-streamnquads"
+    },
+    {
+     "kind": "val",
+     "name": "parseNTriples",
+     "spec": "val parseNTriples : parse_options -> string -> RdfGraph.graph",
+     "doc": "`parseNTriples opts s` parses N-Triples string `s` into an `RdfGraph.graph`.\n\n",
+     "page": "sig/RDF_NTRIPLES.md#val-parsentriples"
+    },
+    {
+     "kind": "val",
+     "name": "parseNQuads",
+     "spec": "val parseNQuads : parse_options -> string -> RdfGraph.dataset",
+     "doc": "`parseNQuads opts s` parses N-Quads string `s` into an `RdfGraph.dataset`.\n\n",
+     "page": "sig/RDF_NTRIPLES.md#val-parsenquads"
+    },
+    {
+     "kind": "val",
+     "name": "formatTerm",
+     "spec": "val formatTerm : RdfTerm.term -> string",
+     "doc": "`formatTerm t` serializes `t` in canonical N-Triples / N-Quads syntax.\n\n",
+     "page": "sig/RDF_NTRIPLES.md#val-formatterm"
+    },
+    {
+     "kind": "val",
+     "name": "formatTriple",
+     "spec": "val formatTriple : RdfTerm.triple -> string",
+     "doc": "`formatTriple t` serializes triple `t` as one N-Triples line ending in `\"\\n\"`.\n\n",
+     "page": "sig/RDF_NTRIPLES.md#val-formattriple"
+    },
+    {
+     "kind": "val",
+     "name": "formatQuad",
+     "spec": "val formatQuad : RdfTerm.quad -> string",
+     "doc": "`formatQuad q` serializes quad `q` as one N-Quads line ending in `\"\\n\"`.\n\n",
+     "page": "sig/RDF_NTRIPLES.md#val-formatquad"
+    },
+    {
+     "kind": "val",
+     "name": "toNTriples",
+     "spec": "val toNTriples : RdfGraph.graph -> string",
+     "doc": "`toNTriples g` serializes graph `g` as deterministic N-Triples text.\n\n",
+     "page": "sig/RDF_NTRIPLES.md#val-tontriples"
+    },
+    {
+     "kind": "val",
+     "name": "toNQuads",
+     "spec": "val toNQuads : RdfGraph.dataset -> string",
+     "doc": "`toNQuads ds` serializes dataset `ds` as deterministic N-Quads text.\n\n",
+     "page": "sig/RDF_NTRIPLES.md#val-tonquads"
+    },
+    {
+     "kind": "val",
+     "name": "writeNTriples",
+     "spec": "val writeNTriples : TextIO.outstream -> RdfGraph.graph -> unit",
+     "doc": "`writeNTriples outs g` writes graph `g` directly to `TextIO.outstream` `outs`.\n\n",
+     "page": "sig/RDF_NTRIPLES.md#val-writentriples"
+    },
+    {
+     "kind": "val",
+     "name": "writeNQuads",
+     "spec": "val writeNQuads : TextIO.outstream -> RdfGraph.dataset -> unit",
+     "doc": "`writeNQuads outs ds` writes dataset `ds` directly to `TextIO.outstream` `outs`.\n\n",
+     "page": "sig/RDF_NTRIPLES.md#val-writenquads"
+    }
+   ]
+  },
+  "RDF_PATCH": {
+   "doc": "RDF Patch 1.0 (`application/rdf-patch`) streaming changeset codec, graph/dataset\nstructural diff, and transactional patch application.\n\n**See also** `RDF_GRAPH`, `RDF_NTRIPLES`\n\n",
+   "page": "sig/RDF_PATCH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "op_item",
+     "spec": "datatype op_item =\n    Header of string * string\n  | TxBegin\n  | TxCommit\n  | TxAbort\n  | AddQuad of RdfTerm.quad\n  | DelQuad of RdfTerm.quad\n  | PrefixAdd of string * string\n  | PrefixDel of string",
+     "doc": "One RDF Patch 1.0 operation record.\n\n",
+     "page": "sig/RDF_PATCH.md#type-op_item"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : RdfLimits.limits -> string -> op_item list",
+     "doc": "`parse limits s` parses an RDF Patch 1.0 document string into an operation list.\n\n",
+     "page": "sig/RDF_PATCH.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : op_item list -> string",
+     "doc": "`toString ops` formats `ops` as canonical RDF Patch 1.0 text.\n\n",
+     "page": "sig/RDF_PATCH.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "diffGraphs",
+     "spec": "val diffGraphs : {source : RdfGraph.graph, target : RdfGraph.graph} -> op_item list",
+     "doc": "`diffGraphs {source, target}` computes a minimal transactional patch transforming `source` into `target`.\n\n",
+     "page": "sig/RDF_PATCH.md#val-diffgraphs"
+    },
+    {
+     "kind": "val",
+     "name": "diffDatasets",
+     "spec": "val diffDatasets : {source : RdfGraph.dataset, target : RdfGraph.dataset} -> op_item list",
+     "doc": "`diffDatasets {source, target}` computes a minimal transactional patch transforming `source` into `target`.\n\n",
+     "page": "sig/RDF_PATCH.md#val-diffdatasets"
+    },
+    {
+     "kind": "val",
+     "name": "applyToDataset",
+     "spec": "val applyToDataset : op_item list * RdfGraph.dataset -> RdfGraph.dataset",
+     "doc": "`applyToDataset (ops, ds)` applies `ops` transactionally to `ds` (rolling back any `TxBegin`..`TxAbort` block).\n\n",
+     "page": "sig/RDF_PATCH.md#val-applytodataset"
+    },
+    {
+     "kind": "val",
+     "name": "applyToGraph",
+     "spec": "val applyToGraph : op_item list * RdfGraph.graph -> RdfGraph.graph",
+     "doc": "`applyToGraph (ops, g)` applies `ops` to single graph `g` (ignoring named graphs).\n\n",
+     "page": "sig/RDF_PATCH.md#val-applytograph"
+    }
+   ]
+  },
+  "RDF_RDFA": {
+   "doc": "W3C RDFa 1.1 Core extractor over `Xml.document` (XHTML, SVG, and ODF `xhtml:*`\nmetadata attributes).\n\n**See also** `RDF_XML`, `RDF_GRAPH`, `XML`\n\n",
+   "page": "sig/RDF_RDFA.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "extract_options",
+     "spec": "type extract_options = {\n  baseIri : string,\n  defaultVocab : string option,\n  limits : RdfLimits.limits\n}",
+     "doc": "Options controlling RDFa 1.1 extraction.\n\n",
+     "page": "sig/RDF_RDFA.md#type-extract_options"
+    },
+    {
+     "kind": "val",
+     "name": "extractXml",
+     "spec": "val extractXml : extract_options -> Xml.document -> RdfGraph.graph",
+     "doc": "`extractXml opts doc` extracts RDFa 1.1 triples from `Xml.document` `doc`.\n\n",
+     "page": "sig/RDF_RDFA.md#val-extractxml"
+    },
+    {
+     "kind": "val",
+     "name": "extractString",
+     "spec": "val extractString : extract_options -> string -> RdfGraph.graph",
+     "doc": "`extractString opts s` parses XML/XHTML string `s` and extracts RDFa 1.1 triples.\n\n",
+     "page": "sig/RDF_RDFA.md#val-extractstring"
+    }
+   ]
+  },
+  "RDF_REASON": {
+   "doc": "W3C RDF 1.1 Semantics (Simple, RDF, RDFS, D-Entailment over XSD 1.1) and\nW3C OWL 2 RL / RDF Rules (OWL 2 Profiles section 4.3) fixpoint reasoner.\n\n**See also** `RDF_TERM`, `RDF_GRAPH`, `RDF_SHACL`\n\n",
+   "page": "sig/RDF_REASON.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "regime",
+     "spec": "datatype regime =\n    Simple\n  | Rdf\n  | Rdfs\n  | DEntailment\n  | Owl2Rl",
+     "doc": "Entailment regime for materialization and entailment checking.\n\n",
+     "page": "sig/RDF_REASON.md#type-regime"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config = {\n  regime : regime,\n  limits : RdfLimits.limits\n}",
+     "doc": "Reasoning configuration with explicit fixpoint iteration and triple limits.\n\n",
+     "page": "sig/RDF_REASON.md#type-config"
+    },
+    {
+     "kind": "type",
+     "name": "result",
+     "spec": "type result = {\n  graph : RdfGraph.graph,\n  consistent : bool,\n  inconsistencies : string list,\n  iterations : int\n}",
+     "doc": "Result of fixpoint materialization.\n\n",
+     "page": "sig/RDF_REASON.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "materialize",
+     "spec": "val materialize : config -> RdfGraph.graph -> result",
+     "doc": "`materialize cfg g` computes the deductive closure of `g` under `#regime cfg`.\n\n**Raises** `RdfError.Error` (`LimitExceeded`) if closure exceeds `#maxReasonIterations` or `#maxInferredTriples`.\n\n",
+     "page": "sig/RDF_REASON.md#val-materialize"
+    },
+    {
+     "kind": "val",
+     "name": "isConsistent",
+     "spec": "val isConsistent : config -> RdfGraph.graph -> bool",
+     "doc": "`isConsistent cfg g` returns `true` iff `g` has no detected semantic inconsistencies under `#regime cfg`.\n\n",
+     "page": "sig/RDF_REASON.md#val-isconsistent"
+    },
+    {
+     "kind": "val",
+     "name": "entails",
+     "spec": "val entails : config -> {premise : RdfGraph.graph, conclusion : RdfGraph.graph} -> bool",
+     "doc": "`entails cfg {premise, conclusion}` checks whether `premise` entails `conclusion` under `#regime cfg` (including blank-node homomorphism matching).\n\n",
+     "page": "sig/RDF_REASON.md#val-entails"
+    }
+   ]
+  },
+  "RDF_SHACL": {
+   "doc": "W3C SHACL Core (W3C REC 2017) validator covering all target declarations,\nfull SHACL property paths, all 32 core constraint components, cycle-safe\nshape recursion, and normative `sh:ValidationReport` RDF graph emission.\n\n**See also** `RDF_TERM`, `RDF_GRAPH`, `RDF_REASON`, `XDM_ATOMIC`\n\n",
+   "page": "sig/RDF_SHACL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "severity",
+     "spec": "datatype severity =\n    Violation\n  | Warning\n  | Info",
+     "doc": "SHACL validation result severity (`sh:Violation`, `sh:Warning`, `sh:Info`).\n\n",
+     "page": "sig/RDF_SHACL.md#type-severity"
+    },
+    {
+     "kind": "type",
+     "name": "validation_result",
+     "spec": "type validation_result = {\n  focusNode : RdfTerm.term,\n  resultPath : RdfTerm.term option,\n  value : RdfTerm.term option,\n  sourceShape : RdfTerm.term,\n  sourceConstraintComponent : string,\n  severity : severity,\n  message : string\n}",
+     "doc": "A single `sh:ValidationResult` item.\n\n",
+     "page": "sig/RDF_SHACL.md#type-validation_result"
+    },
+    {
+     "kind": "type",
+     "name": "validation_report",
+     "spec": "type validation_report = {\n  conforms : bool,\n  results : validation_result list\n}",
+     "doc": "Complete SHACL validation report (`sh:conforms` and results).\n\n",
+     "page": "sig/RDF_SHACL.md#type-validation_report"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : {shapes : RdfGraph.graph, data : RdfGraph.graph, limits : RdfLimits.limits} -> validation_report",
+     "doc": "`validate {shapes, data, limits}` validates RDF data graph `data` against SHACL shapes graph `shapes`.\n\n",
+     "page": "sig/RDF_SHACL.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "conforms",
+     "spec": "val conforms : {shapes : RdfGraph.graph, data : RdfGraph.graph, limits : RdfLimits.limits} -> bool",
+     "doc": "`conforms {shapes, data, limits}` returns `#conforms (validate {shapes, data, limits})`.\n\n",
+     "page": "sig/RDF_SHACL.md#val-conforms"
+    },
+    {
+     "kind": "val",
+     "name": "reportToGraph",
+     "spec": "val reportToGraph : validation_report -> RdfGraph.graph",
+     "doc": "`reportToGraph report` serializes `report` into a normative W3C `sh:ValidationReport` RDF graph.\n\n",
+     "page": "sig/RDF_SHACL.md#val-reporttograph"
+    }
+   ]
+  },
+  "RDF_SPARQL": {
+   "doc": "W3C SPARQL 1.1 and SPARQL 1.2 Query Language, Update Language, and\nJSON / XML / CSV / TSV Query Results Formats.\n\n**See also** `RDF_TERM`, `RDF_GRAPH`, `RDF_FORMAT`, `XDM_ATOMIC`\n\n",
+   "page": "sig/RDF_SPARQL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "binding",
+     "spec": "type binding = (string * RdfTerm.term) list",
+     "doc": "A single SPARQL solution mapping from variable names (without `?`/`$`) to RDF terms.\n\n",
+     "page": "sig/RDF_SPARQL.md#type-binding"
+    },
+    {
+     "kind": "datatype",
+     "name": "query_result",
+     "spec": "datatype query_result =\n    SelectResult of {vars : string list, rows : binding list}\n  | AskResult of bool\n  | GraphResult of RdfGraph.graph",
+     "doc": "Result of evaluating a SPARQL Query (`SELECT`, `ASK`, `CONSTRUCT`, or `DESCRIBE`).\n\n",
+     "page": "sig/RDF_SPARQL.md#type-query_result"
+    },
+    {
+     "kind": "type",
+     "name": "service_executor",
+     "spec": "type service_executor = {endpoint : string, query : string} -> binding list",
+     "doc": "Pluggable federated `SERVICE <endpoint> { ... }` executor callback.\n\n",
+     "page": "sig/RDF_SPARQL.md#type-service_executor"
+    },
+    {
+     "kind": "type",
+     "name": "eval_options",
+     "spec": "type eval_options = {\n  baseIri : string option,\n  nowUtc : string option,\n  serviceExecutor : service_executor option,\n  limits : RdfLimits.limits\n}",
+     "doc": "Execution options for SPARQL queries and updates.\n\n",
+     "page": "sig/RDF_SPARQL.md#type-eval_options"
+    },
+    {
+     "kind": "type",
+     "name": "query",
+     "spec": "type query",
+     "doc": "Parsed SPARQL 1.1/1.2 query AST (opaque).\n\n",
+     "page": "sig/RDF_SPARQL.md#type-query"
+    },
+    {
+     "kind": "type",
+     "name": "update",
+     "spec": "type update",
+     "doc": "Parsed SPARQL 1.1/1.2 update script AST (opaque).\n\n",
+     "page": "sig/RDF_SPARQL.md#type-update"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : eval_options",
+     "doc": "Default evaluation options (`baseIri = NONE`, current UTC time, `serviceExecutor = NONE`, `RdfLimits.defaults`).\n\n",
+     "page": "sig/RDF_SPARQL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "parseQuery",
+     "spec": "val parseQuery : eval_options -> string -> query",
+     "doc": "`parseQuery opts s` parses a SPARQL 1.1/1.2 query string into `query`.\n\n",
+     "page": "sig/RDF_SPARQL.md#val-parsequery"
+    },
+    {
+     "kind": "val",
+     "name": "evalQuery",
+     "spec": "val evalQuery : eval_options -> RdfGraph.dataset -> query -> query_result",
+     "doc": "`evalQuery opts ds q` executes parsed query `q` against dataset `ds`.\n\n",
+     "page": "sig/RDF_SPARQL.md#val-evalquery"
+    },
+    {
+     "kind": "val",
+     "name": "query",
+     "spec": "val query : eval_options -> RdfGraph.dataset -> string -> query_result",
+     "doc": "`query opts ds s` parses and executes SPARQL query string `s` against dataset `ds`.\n\n",
+     "page": "sig/RDF_SPARQL.md#val-query"
+    },
+    {
+     "kind": "val",
+     "name": "queryGraph",
+     "spec": "val queryGraph : eval_options -> RdfGraph.graph -> string -> query_result",
+     "doc": "`queryGraph opts g s` parses and executes SPARQL query string `s` against single graph `g`.\n\n",
+     "page": "sig/RDF_SPARQL.md#val-querygraph"
+    },
+    {
+     "kind": "val",
+     "name": "parseUpdate",
+     "spec": "val parseUpdate : eval_options -> string -> update",
+     "doc": "`parseUpdate opts s` parses a SPARQL 1.1/1.2 update script string into `update`.\n\n",
+     "page": "sig/RDF_SPARQL.md#val-parseupdate"
+    },
+    {
+     "kind": "val",
+     "name": "evalUpdate",
+     "spec": "val evalUpdate : eval_options -> RdfGraph.dataset -> update -> RdfGraph.dataset",
+     "doc": "`evalUpdate opts ds u` executes parsed update `u` against `ds`, returning the updated dataset.\n\n",
+     "page": "sig/RDF_SPARQL.md#val-evalupdate"
+    },
+    {
+     "kind": "val",
+     "name": "executeUpdate",
+     "spec": "val executeUpdate : eval_options -> RdfGraph.dataset -> string -> RdfGraph.dataset",
+     "doc": "`executeUpdate opts ds s` parses and executes SPARQL update script `s` against `ds`.\n\n",
+     "page": "sig/RDF_SPARQL.md#val-executeupdate"
+    },
+    {
+     "kind": "val",
+     "name": "toJsonResults",
+     "spec": "val toJsonResults : query_result -> string",
+     "doc": "`toJsonResults res` encodes a `SelectResult` or `AskResult` as W3C `application/sparql-results+json`.\n\n",
+     "page": "sig/RDF_SPARQL.md#val-tojsonresults"
+    },
+    {
+     "kind": "val",
+     "name": "parseJsonResults",
+     "spec": "val parseJsonResults : string -> query_result",
+     "doc": "`parseJsonResults s` decodes W3C `application/sparql-results+json` into a `query_result`.\n\n",
+     "page": "sig/RDF_SPARQL.md#val-parsejsonresults"
+    },
+    {
+     "kind": "val",
+     "name": "toXmlResults",
+     "spec": "val toXmlResults : query_result -> string",
+     "doc": "`toXmlResults res` encodes a `SelectResult` or `AskResult` as W3C `application/sparql-results+xml`.\n\n",
+     "page": "sig/RDF_SPARQL.md#val-toxmlresults"
+    },
+    {
+     "kind": "val",
+     "name": "parseXmlResults",
+     "spec": "val parseXmlResults : string -> query_result",
+     "doc": "`parseXmlResults s` decodes W3C `application/sparql-results+xml` into a `query_result`.\n\n",
+     "page": "sig/RDF_SPARQL.md#val-parsexmlresults"
+    },
+    {
+     "kind": "val",
+     "name": "toCsvResults",
+     "spec": "val toCsvResults : query_result -> string",
+     "doc": "`toCsvResults res` encodes a `SelectResult` as W3C `text/csv`.\n\n",
+     "page": "sig/RDF_SPARQL.md#val-tocsvresults"
+    },
+    {
+     "kind": "val",
+     "name": "toTsvResults",
+     "spec": "val toTsvResults : query_result -> string",
+     "doc": "`toTsvResults res` encodes a `SelectResult` as W3C `text/tab-separated-values`.\n\n",
+     "page": "sig/RDF_SPARQL.md#val-totsvresults"
+    }
+   ]
+  },
+  "RDF_TERM": {
+   "doc": "Immutable W3C RDF 1.1 and RDF 1.2 terms, triples, quads, XSD 1.1 literal\nvalidation/value-equality over `XdmAtomic` &amp; `XsdDatatypes`, and\n`.well-known/genid/` Skolemization.\n\n**See also** `RDF_VOCAB`, `RDF_GRAPH`, `RDF_CANON`, `XDM_ATOMIC`\n\n",
+   "page": "sig/RDF_TERM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "profile",
+     "spec": "datatype profile =\n    Rdf1_1\n  | Rdf1_2",
+     "doc": "RDF specification version profile controlling RDF 1.2 triple terms and\ndirectional language-tagged strings.\n\n",
+     "page": "sig/RDF_TERM.md#type-profile"
+    },
+    {
+     "kind": "datatype",
+     "name": "direction",
+     "spec": "datatype direction =\n    Ltr\n  | Rtl",
+     "doc": "Base text direction for RDF 1.2 directional language-tagged strings\n(`rdf:dirLangString`).\n\n",
+     "page": "sig/RDF_TERM.md#type-direction"
+    },
+    {
+     "kind": "type",
+     "name": "literal",
+     "spec": "type literal = {\n  lex : string,\n  datatypeIri : string,\n  lang : string option,\n  dir : direction option\n}",
+     "doc": "An RDF 1.1 / 1.2 literal carrying lexical form, datatypeIri IRI, optional\nBCP 47 language tag, and optional RDF 1.2 base direction.\n\n",
+     "page": "sig/RDF_TERM.md#type-literal"
+    },
+    {
+     "kind": "datatype",
+     "name": "term",
+     "spec": "datatype term =\n    Iri of string\n  | Blank of string\n  | Literal of literal\n  | TripleTerm of term * term * term",
+     "doc": "An RDF 1.1 / 1.2 term: IRI, Blank node, Literal, or RDF 1.2 Triple Term\n`TripleTerm (s, p, obj)`. Admits polymorphic equality (`=`).\n\n",
+     "page": "sig/RDF_TERM.md#type-term"
+    },
+    {
+     "kind": "type",
+     "name": "triple",
+     "spec": "type triple = {\n  s : term,\n  p : term,\n  obj : term\n}",
+     "doc": "An RDF triple `(subject, predicate, object)`.\n\n",
+     "page": "sig/RDF_TERM.md#type-triple"
+    },
+    {
+     "kind": "datatype",
+     "name": "graph_name",
+     "spec": "datatype graph_name =\n    DefaultGraph\n  | NamedGraph of term",
+     "doc": "Graph label of an RDF quad: the unnamed default graph or a named graph\n(IRI or Blank node).\n\n",
+     "page": "sig/RDF_TERM.md#type-graph_name"
+    },
+    {
+     "kind": "type",
+     "name": "quad",
+     "spec": "type quad = {\n  s : term,\n  p : term,\n  obj : term,\n  g : graph_name\n}",
+     "doc": "An RDF quad `(subject, predicate, object, graph)`.\n\n",
+     "page": "sig/RDF_TERM.md#type-quad"
+    },
+    {
+     "kind": "val",
+     "name": "isValidIri",
+     "spec": "val isValidIri : string -> bool",
+     "doc": "`isValidIri s` returns `true` iff `s` is a valid RFC 3987 absolute/fragment IRI with a scheme.\n\n**Example** `RdfTerm.isValidIri \"https://example.org/a#b\" andalso not (RdfTerm.isValidIri \"relative/path\")`\n\n",
+     "page": "sig/RDF_TERM.md#val-isvalidiri"
+    },
+    {
+     "kind": "val",
+     "name": "iri",
+     "spec": "val iri : string -> term",
+     "doc": "`iri s` validates `s` as an RFC 3987 IRI with a scheme and returns `Iri s`.\n\n**Raises** `RdfError.Error` (`IriError`) if `s` is not a valid IRI.\n\n",
+     "page": "sig/RDF_TERM.md#val-iri"
+    },
+    {
+     "kind": "val",
+     "name": "resolveIri",
+     "spec": "val resolveIri : {base : string, refIri : string} -> string",
+     "doc": "`resolveIri {base, refIri}` resolves `refIri` against `base` per RFC 3986/3987.\n\n**Raises** `RdfError.Error` (`IriError`) on invalid base or reference IRI.\n\n",
+     "page": "sig/RDF_TERM.md#val-resolveiri"
+    },
+    {
+     "kind": "val",
+     "name": "blank",
+     "spec": "val blank : string -> term",
+     "doc": "`blank id` constructs `Blank id` after checking `id` is non-empty.\n\n**Raises** `RdfError.Error` (`SyntaxError`) if `id` is empty.\n\n",
+     "page": "sig/RDF_TERM.md#val-blank"
+    },
+    {
+     "kind": "val",
+     "name": "stringLit",
+     "spec": "val stringLit : string -> term",
+     "doc": "`stringLit s` constructs an `xsd:string` literal.\n\n",
+     "page": "sig/RDF_TERM.md#val-stringlit"
+    },
+    {
+     "kind": "val",
+     "name": "langLit",
+     "spec": "val langLit : string * string -> term",
+     "doc": "`langLit (s, tag)` constructs an `rdf:langString` literal after validating `tag` with `Bcp47`.\n\n**Raises** `RdfError.Error` (`LangTagError`) if `tag` is not a valid BCP 47 tag.\n\n",
+     "page": "sig/RDF_TERM.md#val-langlit"
+    },
+    {
+     "kind": "val",
+     "name": "dirLangLit",
+     "spec": "val dirLangLit : string * string * direction -> term",
+     "doc": "`dirLangLit (s, tag, dir)` constructs an RDF 1.2 `rdf:dirLangString` literal.\n\n**Raises** `RdfError.Error` (`LangTagError`) if `tag` is not a valid BCP 47 tag.\n\n",
+     "page": "sig/RDF_TERM.md#val-dirlanglit"
+    },
+    {
+     "kind": "val",
+     "name": "typedLit",
+     "spec": "val typedLit : string * string -> term",
+     "doc": "`typedLit (lex, datatypeIri)` constructs a typed literal with validated `datatypeIri`.\n\n**Raises** `RdfError.Error` (`IriError` or `DatatypeError`) on invalid IRI or `rdf:langString`/`rdf:dirLangString` without tag.\n\n",
+     "page": "sig/RDF_TERM.md#val-typedlit"
+    },
+    {
+     "kind": "val",
+     "name": "intLit",
+     "spec": "val intLit : IntInf.int -> term",
+     "doc": "`intLit n` constructs an `xsd:integer` literal.\n\n",
+     "page": "sig/RDF_TERM.md#val-intlit"
+    },
+    {
+     "kind": "val",
+     "name": "decimalLit",
+     "spec": "val decimalLit : string -> term",
+     "doc": "`decimalLit s` constructs an `xsd:decimal` literal.\n\n",
+     "page": "sig/RDF_TERM.md#val-decimallit"
+    },
+    {
+     "kind": "val",
+     "name": "doubleLit",
+     "spec": "val doubleLit : real -> term",
+     "doc": "`doubleLit x` constructs an `xsd:double` literal.\n\n",
+     "page": "sig/RDF_TERM.md#val-doublelit"
+    },
+    {
+     "kind": "val",
+     "name": "boolLit",
+     "spec": "val boolLit : bool -> term",
+     "doc": "`boolLit b` constructs an `xsd:boolean` literal.\n\n",
+     "page": "sig/RDF_TERM.md#val-boollit"
+    },
+    {
+     "kind": "val",
+     "name": "xmlLit",
+     "spec": "val xmlLit : string -> term",
+     "doc": "`xmlLit xmlFragment` constructs an `rdf:XMLLiteral` literal.\n\n",
+     "page": "sig/RDF_TERM.md#val-xmllit"
+    },
+    {
+     "kind": "val",
+     "name": "jsonLit",
+     "spec": "val jsonLit : Json.value -> term",
+     "doc": "`jsonLit v` constructs an `rdf:JSON` literal canonicalized via RFC 8785 JCS (`Json.encodeCanonical`).\n\n",
+     "page": "sig/RDF_TERM.md#val-jsonlit"
+    },
+    {
+     "kind": "val",
+     "name": "tripleTerm",
+     "spec": "val tripleTerm : triple -> term",
+     "doc": "`tripleTerm {s, p, obj}` constructs an RDF 1.2 `TripleTerm (s, p, obj)`.\n\n",
+     "page": "sig/RDF_TERM.md#val-tripleterm"
+    },
+    {
+     "kind": "val",
+     "name": "isWellFormedTriple",
+     "spec": "val isWellFormedTriple : {profile : profile, generalized : bool} -> triple -> bool",
+     "doc": "`isWellFormedTriple {profile, generalized} t` checks whether `t` satisfies RDF 1.1/1.2 (or Generalized RDF) position rules.\n\n**Example** `RdfTerm.isWellFormedTriple {profile = RdfTerm.Rdf1_1, generalized = false} {s = RdfTerm.Iri \"http://a/s\", p = RdfTerm.Iri \"http://a/p\", obj = RdfTerm.stringLit \"hi\"}`\n\n",
+     "page": "sig/RDF_TERM.md#val-iswellformedtriple"
+    },
+    {
+     "kind": "val",
+     "name": "isWellFormedQuad",
+     "spec": "val isWellFormedQuad : {profile : profile, generalized : bool} -> quad -> bool",
+     "doc": "`isWellFormedQuad {profile, generalized} q` checks whether `q` satisfies RDF 1.1/1.2 (or Generalized RDF) quad rules.\n\n",
+     "page": "sig/RDF_TERM.md#val-iswellformedquad"
+    },
+    {
+     "kind": "val",
+     "name": "isWellTypedLiteral",
+     "spec": "val isWellTypedLiteral : literal -> bool",
+     "doc": "`isWellTypedLiteral lit` checks whether `lit` is valid in its datatype's lexical space.\n\nValidates XSD 1.1 built-in datatypes via `XdmAtomic`/`XsdDatatypes`, plus\n`rdf:JSON`, `rdf:XMLLiteral`, `rdf:langString`, and `rdf:dirLangString`.\n\n**Example** `RdfTerm.isWellTypedLiteral {lex = \"42\", datatypeIri = RdfVocab.xsdInteger, lang = NONE, dir = NONE} andalso not (RdfTerm.isWellTypedLiteral {lex = \"abc\", datatypeIri = RdfVocab.xsdInteger, lang = NONE, dir = NONE})`\n\n",
+     "page": "sig/RDF_TERM.md#val-iswelltypedliteral"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalizeLiteral",
+     "spec": "val canonicalizeLiteral : literal -> literal",
+     "doc": "`canonicalizeLiteral lit` maps `lit` to its canonical lexical representation.\n\nApplies `XdmAtomic.canonicalString` for XSD 1.1 types, RFC 8785 JCS for\n`rdf:JSON`, and lowercase BCP 47 tags for language-tagged strings.\n\n",
+     "page": "sig/RDF_TERM.md#val-canonicalizeliteral"
+    },
+    {
+     "kind": "val",
+     "name": "literalToAtomic",
+     "spec": "val literalToAtomic : literal -> XdmAtomic.atomic option",
+     "doc": "`literalToAtomic lit` converts an XSD 1.1 literal into an `XdmAtomic.atomic`, or `NONE` if not a recognized well-typed XSD datatype.\n\n",
+     "page": "sig/RDF_TERM.md#val-literaltoatomic"
+    },
+    {
+     "kind": "val",
+     "name": "literalValueEqual",
+     "spec": "val literalValueEqual : literal * literal -> bool",
+     "doc": "`literalValueEqual (l1, l2)` tests exact RDF D-entailment / XSD value-space equality (including case-insensitive language tags and exact numeric comparison).\n\n**Example** `RdfTerm.literalValueEqual ({lex = \"1.0\", datatypeIri = RdfVocab.xsdDecimal, lang = NONE, dir = NONE}, {lex = \"01.00\", datatypeIri = RdfVocab.xsdDecimal, lang = NONE, dir = NONE})`\n\n",
+     "page": "sig/RDF_TERM.md#val-literalvalueequal"
+    },
+    {
+     "kind": "val",
+     "name": "sameTerm",
+     "spec": "val sameTerm : term * term -> bool",
+     "doc": "`sameTerm (t1, t2)` implements RDF term identity (exact lexical/datatypeIri match; case-insensitive language tag comparison per RDF 1.1/1.2).\n\n",
+     "page": "sig/RDF_TERM.md#val-sameterm"
+    },
+    {
+     "kind": "val",
+     "name": "compareTerm",
+     "spec": "val compareTerm : term * term -> order",
+     "doc": "`compareTerm (t1, t2)` defines a deterministic total order on RDF terms (`Iri < Blank < Literal < TripleTerm`).\n\n",
+     "page": "sig/RDF_TERM.md#val-compareterm"
+    },
+    {
+     "kind": "val",
+     "name": "compareTriple",
+     "spec": "val compareTriple : triple * triple -> order",
+     "doc": "`compareTriple (a, b)` compares two triples lexicographically `(s, p, obj)`.\n\n",
+     "page": "sig/RDF_TERM.md#val-comparetriple"
+    },
+    {
+     "kind": "val",
+     "name": "compareGraphName",
+     "spec": "val compareGraphName : graph_name * graph_name -> order",
+     "doc": "`compareGraphName (g1, g2)` compares two graph names (`DefaultGraph < NamedGraph _`).\n\n",
+     "page": "sig/RDF_TERM.md#val-comparegraphname"
+    },
+    {
+     "kind": "val",
+     "name": "compareQuad",
+     "spec": "val compareQuad : quad * quad -> order",
+     "doc": "`compareQuad (a, b)` compares two quads lexicographically `(g, s, p, o)`.\n\n",
+     "page": "sig/RDF_TERM.md#val-comparequad"
+    },
+    {
+     "kind": "val",
+     "name": "skolemizeTerm",
+     "spec": "val skolemizeTerm : {baseOrigin : string} -> term -> term",
+     "doc": "`skolemizeTerm {baseOrigin} t` replaces blank nodes inside `t` with `<baseOrigin>/.well-known/genid/<id>`.\n\n",
+     "page": "sig/RDF_TERM.md#val-skolemizeterm"
+    },
+    {
+     "kind": "val",
+     "name": "deskolemizeTerm",
+     "spec": "val deskolemizeTerm : {baseOrigin : string} -> term -> term",
+     "doc": "`deskolemizeTerm {baseOrigin} t` converts `<baseOrigin>/.well-known/genid/<id>` IRIs back to `Blank id`.\n\n",
+     "page": "sig/RDF_TERM.md#val-deskolemizeterm"
+    },
+    {
+     "kind": "val",
+     "name": "directionToString",
+     "spec": "val directionToString : direction -> string",
+     "doc": "`directionToString d` returns `\"ltr\"` or `\"rtl\"`.\n\n",
+     "page": "sig/RDF_TERM.md#val-directiontostring"
+    },
+    {
+     "kind": "val",
+     "name": "parseDirection",
+     "spec": "val parseDirection : string -> direction option",
+     "doc": "`parseDirection s` parses `\"ltr\"` or `\"rtl\"` into `SOME Ltr` / `SOME Rtl`.\n\n",
+     "page": "sig/RDF_TERM.md#val-parsedirection"
+    },
+    {
+     "kind": "val",
+     "name": "isIri",
+     "spec": "val isIri : term -> bool",
+     "doc": "`isIri t` is `true` iff `t` is `Iri _`.\n\n",
+     "page": "sig/RDF_TERM.md#val-isiri"
+    },
+    {
+     "kind": "val",
+     "name": "isBlank",
+     "spec": "val isBlank : term -> bool",
+     "doc": "`isBlank t` is `true` iff `t` is `Blank _`.\n\n",
+     "page": "sig/RDF_TERM.md#val-isblank"
+    },
+    {
+     "kind": "val",
+     "name": "isLiteral",
+     "spec": "val isLiteral : term -> bool",
+     "doc": "`isLiteral t` is `true` iff `t` is `Literal _`.\n\n",
+     "page": "sig/RDF_TERM.md#val-isliteral"
+    },
+    {
+     "kind": "val",
+     "name": "isTripleTerm",
+     "spec": "val isTripleTerm : term -> bool",
+     "doc": "`isTripleTerm t` is `true` iff `t` is `TripleTerm _`.\n\n",
+     "page": "sig/RDF_TERM.md#val-istripleterm"
+    },
+    {
+     "kind": "val",
+     "name": "lexicalForm",
+     "spec": "val lexicalForm : term -> string",
+     "doc": "`lexicalForm t` returns the string value of `t` (IRI string, blank id, or literal lexical form).\n\n",
+     "page": "sig/RDF_TERM.md#val-lexicalform"
+    }
+   ]
+  },
+  "RDF_TURTLE": {
+   "doc": "W3C Turtle 1.1/1.2 (`text/turtle`) and TriG 1.1/1.2 (`application/trig`)\nparsers and compact `lib/pretty` serializers.\n\n**See also** `RDF_TERM`, `RDF_GRAPH`, `RDF_NTRIPLES`, `RDF_FORMAT`\n\n",
+   "page": "sig/RDF_TURTLE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "parse_options",
+     "spec": "type parse_options = {\n  baseIri : string option,\n  profile : RdfTerm.profile,\n  generalized : bool,\n  limits : RdfLimits.limits\n}",
+     "doc": "Options controlling Turtle / TriG parsing.\n\n",
+     "page": "sig/RDF_TURTLE.md#type-parse_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  baseIri : string option,\n  prefixes : (string * string) list,\n  width : int\n}",
+     "doc": "Options controlling compact Turtle / TriG serialization.\n\n",
+     "page": "sig/RDF_TURTLE.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultParseOptions",
+     "spec": "val defaultParseOptions : parse_options",
+     "doc": "Default parse options (`baseIri = NONE`, `RdfTerm.Rdf1_2`, strict RDF, `RdfLimits.defaults`).\n\n",
+     "page": "sig/RDF_TURTLE.md#val-defaultparseoptions"
+    },
+    {
+     "kind": "val",
+     "name": "rdf11ParseOptions",
+     "spec": "val rdf11ParseOptions : parse_options",
+     "doc": "Strict RDF 1.1 parse options.\n\n",
+     "page": "sig/RDF_TURTLE.md#val-rdf11parseoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default write options (`baseIri = NONE`, `RdfVocab.standardPrefixes`, width `80`).\n\n",
+     "page": "sig/RDF_TURTLE.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "parseTurtle",
+     "spec": "val parseTurtle : parse_options -> string -> RdfGraph.graph",
+     "doc": "`parseTurtle opts s` parses a Turtle 1.1/1.2 document into an `RdfGraph.graph`.\n\n",
+     "page": "sig/RDF_TURTLE.md#val-parseturtle"
+    },
+    {
+     "kind": "val",
+     "name": "parseTriG",
+     "spec": "val parseTriG : parse_options -> string -> RdfGraph.dataset",
+     "doc": "`parseTriG opts s` parses a TriG 1.1/1.2 document into an `RdfGraph.dataset`.\n\n",
+     "page": "sig/RDF_TURTLE.md#val-parsetrig"
+    },
+    {
+     "kind": "val",
+     "name": "toTurtle",
+     "spec": "val toTurtle : write_options -> RdfGraph.graph -> string",
+     "doc": "`toTurtle opts g` formats graph `g` as compact pretty-printed Turtle.\n\n",
+     "page": "sig/RDF_TURTLE.md#val-toturtle"
+    },
+    {
+     "kind": "val",
+     "name": "toTriG",
+     "spec": "val toTriG : write_options -> RdfGraph.dataset -> string",
+     "doc": "`toTriG opts ds` formats dataset `ds` as compact pretty-printed TriG.\n\n",
+     "page": "sig/RDF_TURTLE.md#val-totrig"
+    }
+   ]
+  },
+  "RDF_VOCAB": {
+   "doc": "Standard W3C Semantic Web, XML Schema, OWL 2, SHACL, W3C Test Manifest,\nEARL, XMP, and ODF RDF namespace prefixes and IRI constants.\n\n**See also** `RDF_TERM`, `RDF_GRAPH`\n\n",
+   "page": "sig/RDF_VOCAB.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "nsRdf",
+     "spec": "val nsRdf : string",
+     "doc": "RDF syntax namespace (`http://www.w3.org/1999/02/22-rdf-syntax-ns#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsrdf"
+    },
+    {
+     "kind": "val",
+     "name": "nsRdfs",
+     "spec": "val nsRdfs : string",
+     "doc": "RDF Schema namespace (`http://www.w3.org/2000/01/rdf-schema#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsrdfs"
+    },
+    {
+     "kind": "val",
+     "name": "nsXsd",
+     "spec": "val nsXsd : string",
+     "doc": "XML Schema Datatypes namespace (`http://www.w3.org/2001/XMLSchema#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsxsd"
+    },
+    {
+     "kind": "val",
+     "name": "nsOwl",
+     "spec": "val nsOwl : string",
+     "doc": "OWL 2 namespace (`http://www.w3.org/2002/07/owl#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsowl"
+    },
+    {
+     "kind": "val",
+     "name": "nsSh",
+     "spec": "val nsSh : string",
+     "doc": "SHACL namespace (`http://www.w3.org/ns/shacl#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nssh"
+    },
+    {
+     "kind": "val",
+     "name": "nsDc",
+     "spec": "val nsDc : string",
+     "doc": "Dublin Core Elements 1.1 namespace (`http://purl.org/dc/elements/1.1/`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsdc"
+    },
+    {
+     "kind": "val",
+     "name": "nsDcterms",
+     "spec": "val nsDcterms : string",
+     "doc": "Dublin Core Terms namespace (`http://purl.org/dc/terms/`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsdcterms"
+    },
+    {
+     "kind": "val",
+     "name": "nsFoaf",
+     "spec": "val nsFoaf : string",
+     "doc": "FOAF namespace (`http://xmlns.com/foaf/0.1/`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsfoaf"
+    },
+    {
+     "kind": "val",
+     "name": "nsSkos",
+     "spec": "val nsSkos : string",
+     "doc": "SKOS namespace (`http://www.w3.org/2004/02/skos/core#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsskos"
+    },
+    {
+     "kind": "val",
+     "name": "nsSchema",
+     "spec": "val nsSchema : string",
+     "doc": "Schema.org namespace (`https://schema.org/`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsschema"
+    },
+    {
+     "kind": "val",
+     "name": "nsProv",
+     "spec": "val nsProv : string",
+     "doc": "W3C PROV-O namespace (`http://www.w3.org/ns/prov#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsprov"
+    },
+    {
+     "kind": "val",
+     "name": "nsEarl",
+     "spec": "val nsEarl : string",
+     "doc": "W3C EARL 1.0 namespace (`http://www.w3.org/ns/earl#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsearl"
+    },
+    {
+     "kind": "val",
+     "name": "nsMf",
+     "spec": "val nsMf : string",
+     "doc": "W3C Test Manifest namespace (`http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsmf"
+    },
+    {
+     "kind": "val",
+     "name": "nsRdft",
+     "spec": "val nsRdft : string",
+     "doc": "W3C RDF Test vocabulary (`http://www.w3.org/ns/rdftest#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsrdft"
+    },
+    {
+     "kind": "val",
+     "name": "nsQt",
+     "spec": "val nsQt : string",
+     "doc": "W3C SPARQL Query Test vocabulary (`http://www.w3.org/2001/sw/DataAccess/tests/test-query#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsqt"
+    },
+    {
+     "kind": "val",
+     "name": "nsUt",
+     "spec": "val nsUt : string",
+     "doc": "W3C SPARQL Update Test vocabulary (`http://www.w3.org/2009/sparql/tests/test-update#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsut"
+    },
+    {
+     "kind": "val",
+     "name": "nsSht",
+     "spec": "val nsSht : string",
+     "doc": "W3C SHACL Test vocabulary (`http://www.w3.org/ns/shacl-test#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nssht"
+    },
+    {
+     "kind": "val",
+     "name": "nsRdfc",
+     "spec": "val nsRdfc : string",
+     "doc": "W3C RDFC-1.0 Test vocabulary (`https://w3c.github.io/rdf-canon/tests/vocab#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsrdfc"
+    },
+    {
+     "kind": "val",
+     "name": "nsIts",
+     "spec": "val nsIts : string",
+     "doc": "W3C ITS 2.0 namespace (`http://www.w3.org/2005/11/its`) for RDF 1.2 `its:dir`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsits"
+    },
+    {
+     "kind": "val",
+     "name": "nsI18n",
+     "spec": "val nsI18n : string",
+     "doc": "W3C i18n namespace (`https://www.w3.org/ns/i18n#`) for JSON-LD `rdfDirection: i18n-datatypeIri`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsi18n"
+    },
+    {
+     "kind": "val",
+     "name": "nsXmpMeta",
+     "spec": "val nsXmpMeta : string",
+     "doc": "Adobe XMP meta wrapper namespace (`adobe:ns:meta/`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsxmpmeta"
+    },
+    {
+     "kind": "val",
+     "name": "nsXmp",
+     "spec": "val nsXmp : string",
+     "doc": "Adobe XMP Basic namespace (`http://ns.adobe.com/xap/1.0/`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsxmp"
+    },
+    {
+     "kind": "val",
+     "name": "nsPdf",
+     "spec": "val nsPdf : string",
+     "doc": "Adobe PDF XMP namespace (`http://ns.adobe.com/pdf/1.3/`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nspdf"
+    },
+    {
+     "kind": "val",
+     "name": "nsPdfaid",
+     "spec": "val nsPdfaid : string",
+     "doc": "PDF/A Identification XMP namespace (`http://www.aiim.org/pdfa/ns/id/`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nspdfaid"
+    },
+    {
+     "kind": "val",
+     "name": "nsPkg",
+     "spec": "val nsPkg : string",
+     "doc": "ODF Package RDF namespace (`http://docs.oasis-open.org/ns/office/1.2/meta/pkg#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nspkg"
+    },
+    {
+     "kind": "val",
+     "name": "nsOdf",
+     "spec": "val nsOdf : string",
+     "doc": "ODF Metadata RDF namespace (`http://docs.oasis-open.org/ns/office/1.2/meta/odf#`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsodf"
+    },
+    {
+     "kind": "val",
+     "name": "nsXhtml",
+     "spec": "val nsXhtml : string",
+     "doc": "XHTML RDFa namespace (`http://www.w3.org/1999/xhtml`).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-nsxhtml"
+    },
+    {
+     "kind": "val",
+     "name": "rdf",
+     "spec": "val rdf : string -> string",
+     "doc": "`rdf name` returns `nsRdf ^ name`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdf"
+    },
+    {
+     "kind": "val",
+     "name": "rdfs",
+     "spec": "val rdfs : string -> string",
+     "doc": "`rdfs name` returns `nsRdfs ^ name`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfs"
+    },
+    {
+     "kind": "val",
+     "name": "xsd",
+     "spec": "val xsd : string -> string",
+     "doc": "`xsd name` returns `nsXsd ^ name`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-xsd"
+    },
+    {
+     "kind": "val",
+     "name": "owl",
+     "spec": "val owl : string -> string",
+     "doc": "`owl name` returns `nsOwl ^ name`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owl"
+    },
+    {
+     "kind": "val",
+     "name": "sh",
+     "spec": "val sh : string -> string",
+     "doc": "`sh name` returns `nsSh ^ name`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-sh"
+    },
+    {
+     "kind": "val",
+     "name": "rdfType",
+     "spec": "val rdfType : string",
+     "doc": "`rdf:type`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdftype"
+    },
+    {
+     "kind": "val",
+     "name": "rdfProperty",
+     "spec": "val rdfProperty : string",
+     "doc": "`rdf:Property`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfproperty"
+    },
+    {
+     "kind": "val",
+     "name": "rdfStatement",
+     "spec": "val rdfStatement : string",
+     "doc": "`rdf:Statement`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfstatement"
+    },
+    {
+     "kind": "val",
+     "name": "rdfSubject",
+     "spec": "val rdfSubject : string",
+     "doc": "`rdf:subject`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfsubject"
+    },
+    {
+     "kind": "val",
+     "name": "rdfPredicate",
+     "spec": "val rdfPredicate : string",
+     "doc": "`rdf:predicate`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfpredicate"
+    },
+    {
+     "kind": "val",
+     "name": "rdfObject",
+     "spec": "val rdfObject : string",
+     "doc": "`rdf:object`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfobject"
+    },
+    {
+     "kind": "val",
+     "name": "rdfList",
+     "spec": "val rdfList : string",
+     "doc": "`rdf:List`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdflist"
+    },
+    {
+     "kind": "val",
+     "name": "rdfFirst",
+     "spec": "val rdfFirst : string",
+     "doc": "`rdf:first`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdffirst"
+    },
+    {
+     "kind": "val",
+     "name": "rdfRest",
+     "spec": "val rdfRest : string",
+     "doc": "`rdf:rest`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfrest"
+    },
+    {
+     "kind": "val",
+     "name": "rdfNil",
+     "spec": "val rdfNil : string",
+     "doc": "`rdf:nil`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfnil"
+    },
+    {
+     "kind": "val",
+     "name": "rdfSeq",
+     "spec": "val rdfSeq : string",
+     "doc": "`rdf:Seq`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfseq"
+    },
+    {
+     "kind": "val",
+     "name": "rdfBag",
+     "spec": "val rdfBag : string",
+     "doc": "`rdf:Bag`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfbag"
+    },
+    {
+     "kind": "val",
+     "name": "rdfAlt",
+     "spec": "val rdfAlt : string",
+     "doc": "`rdf:Alt`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfalt"
+    },
+    {
+     "kind": "val",
+     "name": "rdfValue",
+     "spec": "val rdfValue : string",
+     "doc": "`rdf:value`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfvalue"
+    },
+    {
+     "kind": "val",
+     "name": "rdfLangString",
+     "spec": "val rdfLangString : string",
+     "doc": "`rdf:langString`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdflangstring"
+    },
+    {
+     "kind": "val",
+     "name": "rdfDirLangString",
+     "spec": "val rdfDirLangString : string",
+     "doc": "`rdf:dirLangString` (RDF 1.2).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfdirlangstring"
+    },
+    {
+     "kind": "val",
+     "name": "rdfXmlLiteral",
+     "spec": "val rdfXmlLiteral : string",
+     "doc": "`rdf:XMLLiteral`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfxmlliteral"
+    },
+    {
+     "kind": "val",
+     "name": "rdfHtml",
+     "spec": "val rdfHtml : string",
+     "doc": "`rdf:HTML`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfhtml"
+    },
+    {
+     "kind": "val",
+     "name": "rdfJson",
+     "spec": "val rdfJson : string",
+     "doc": "`rdf:JSON` (JSON-LD 1.1).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfjson"
+    },
+    {
+     "kind": "val",
+     "name": "rdfCompoundLiteral",
+     "spec": "val rdfCompoundLiteral : string",
+     "doc": "`rdf:CompoundLiteral` (JSON-LD 1.1).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfcompoundliteral"
+    },
+    {
+     "kind": "val",
+     "name": "rdfLanguage",
+     "spec": "val rdfLanguage : string",
+     "doc": "`rdf:language` (JSON-LD 1.1).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdflanguage"
+    },
+    {
+     "kind": "val",
+     "name": "rdfDirection",
+     "spec": "val rdfDirection : string",
+     "doc": "`rdf:direction` (JSON-LD 1.1).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfdirection"
+    },
+    {
+     "kind": "val",
+     "name": "rdfReifies",
+     "spec": "val rdfReifies : string",
+     "doc": "`rdf:reifies` (RDF 1.2).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfreifies"
+    },
+    {
+     "kind": "val",
+     "name": "rdfProposition",
+     "spec": "val rdfProposition : string",
+     "doc": "`rdf:Proposition` (RDF 1.2).\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfproposition"
+    },
+    {
+     "kind": "val",
+     "name": "rdfMember",
+     "spec": "val rdfMember : int -> string",
+     "doc": "`rdfMember n` returns `rdf:_n` for positive container index `n`.\n\n**Example** `RdfVocab.rdfMember 1 = \"http://www.w3.org/1999/02/22-rdf-syntax-ns#_1\"`\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfmember"
+    },
+    {
+     "kind": "val",
+     "name": "rdfsResource",
+     "spec": "val rdfsResource : string",
+     "doc": "`rdfs:Resource`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfsresource"
+    },
+    {
+     "kind": "val",
+     "name": "rdfsClass",
+     "spec": "val rdfsClass : string",
+     "doc": "`rdfs:Class`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfsclass"
+    },
+    {
+     "kind": "val",
+     "name": "rdfsLiteral",
+     "spec": "val rdfsLiteral : string",
+     "doc": "`rdfs:Literal`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfsliteral"
+    },
+    {
+     "kind": "val",
+     "name": "rdfsDatatype",
+     "spec": "val rdfsDatatype : string",
+     "doc": "`rdfs:Datatype`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfsdatatype"
+    },
+    {
+     "kind": "val",
+     "name": "rdfsSubClassOf",
+     "spec": "val rdfsSubClassOf : string",
+     "doc": "`rdfs:subClassOf`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfssubclassof"
+    },
+    {
+     "kind": "val",
+     "name": "rdfsSubPropertyOf",
+     "spec": "val rdfsSubPropertyOf : string",
+     "doc": "`rdfs:subPropertyOf`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfssubpropertyof"
+    },
+    {
+     "kind": "val",
+     "name": "rdfsDomain",
+     "spec": "val rdfsDomain : string",
+     "doc": "`rdfs:domain`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfsdomain"
+    },
+    {
+     "kind": "val",
+     "name": "rdfsRange",
+     "spec": "val rdfsRange : string",
+     "doc": "`rdfs:range`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfsrange"
+    },
+    {
+     "kind": "val",
+     "name": "rdfsLabel",
+     "spec": "val rdfsLabel : string",
+     "doc": "`rdfs:label`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfslabel"
+    },
+    {
+     "kind": "val",
+     "name": "rdfsComment",
+     "spec": "val rdfsComment : string",
+     "doc": "`rdfs:comment`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfscomment"
+    },
+    {
+     "kind": "val",
+     "name": "rdfsContainer",
+     "spec": "val rdfsContainer : string",
+     "doc": "`rdfs:Container`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfscontainer"
+    },
+    {
+     "kind": "val",
+     "name": "rdfsContainerMembershipProperty",
+     "spec": "val rdfsContainerMembershipProperty : string",
+     "doc": "`rdfs:ContainerMembershipProperty`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfscontainermembershipproperty"
+    },
+    {
+     "kind": "val",
+     "name": "rdfsMember",
+     "spec": "val rdfsMember : string",
+     "doc": "`rdfs:member`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-rdfsmember"
+    },
+    {
+     "kind": "val",
+     "name": "xsdString",
+     "spec": "val xsdString : string",
+     "doc": "`xsd:string`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-xsdstring"
+    },
+    {
+     "kind": "val",
+     "name": "xsdBoolean",
+     "spec": "val xsdBoolean : string",
+     "doc": "`xsd:boolean`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-xsdboolean"
+    },
+    {
+     "kind": "val",
+     "name": "xsdInteger",
+     "spec": "val xsdInteger : string",
+     "doc": "`xsd:integer`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-xsdinteger"
+    },
+    {
+     "kind": "val",
+     "name": "xsdDecimal",
+     "spec": "val xsdDecimal : string",
+     "doc": "`xsd:decimal`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-xsddecimal"
+    },
+    {
+     "kind": "val",
+     "name": "xsdFloat",
+     "spec": "val xsdFloat : string",
+     "doc": "`xsd:float`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-xsdfloat"
+    },
+    {
+     "kind": "val",
+     "name": "xsdDouble",
+     "spec": "val xsdDouble : string",
+     "doc": "`xsd:double`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-xsddouble"
+    },
+    {
+     "kind": "val",
+     "name": "xsdDateTime",
+     "spec": "val xsdDateTime : string",
+     "doc": "`xsd:dateTime`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-xsddatetime"
+    },
+    {
+     "kind": "val",
+     "name": "xsdDateTimeStamp",
+     "spec": "val xsdDateTimeStamp : string",
+     "doc": "`xsd:dateTimeStamp`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-xsddatetimestamp"
+    },
+    {
+     "kind": "val",
+     "name": "xsdDate",
+     "spec": "val xsdDate : string",
+     "doc": "`xsd:date`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-xsddate"
+    },
+    {
+     "kind": "val",
+     "name": "xsdTime",
+     "spec": "val xsdTime : string",
+     "doc": "`xsd:time`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-xsdtime"
+    },
+    {
+     "kind": "val",
+     "name": "xsdDuration",
+     "spec": "val xsdDuration : string",
+     "doc": "`xsd:duration`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-xsdduration"
+    },
+    {
+     "kind": "val",
+     "name": "xsdHexBinary",
+     "spec": "val xsdHexBinary : string",
+     "doc": "`xsd:hexBinary`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-xsdhexbinary"
+    },
+    {
+     "kind": "val",
+     "name": "xsdBase64Binary",
+     "spec": "val xsdBase64Binary : string",
+     "doc": "`xsd:base64Binary`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-xsdbase64binary"
+    },
+    {
+     "kind": "val",
+     "name": "xsdAnyUri",
+     "spec": "val xsdAnyUri : string",
+     "doc": "`xsd:anyURI`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-xsdanyuri"
+    },
+    {
+     "kind": "val",
+     "name": "owlThing",
+     "spec": "val owlThing : string",
+     "doc": "`owl:Thing`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlthing"
+    },
+    {
+     "kind": "val",
+     "name": "owlNothing",
+     "spec": "val owlNothing : string",
+     "doc": "`owl:Nothing`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlnothing"
+    },
+    {
+     "kind": "val",
+     "name": "owlClass",
+     "spec": "val owlClass : string",
+     "doc": "`owl:Class`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlclass"
+    },
+    {
+     "kind": "val",
+     "name": "owlSameAs",
+     "spec": "val owlSameAs : string",
+     "doc": "`owl:sameAs`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlsameas"
+    },
+    {
+     "kind": "val",
+     "name": "owlDifferentFrom",
+     "spec": "val owlDifferentFrom : string",
+     "doc": "`owl:differentFrom`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owldifferentfrom"
+    },
+    {
+     "kind": "val",
+     "name": "owlEquivalentClass",
+     "spec": "val owlEquivalentClass : string",
+     "doc": "`owl:equivalentClass`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlequivalentclass"
+    },
+    {
+     "kind": "val",
+     "name": "owlEquivalentProperty",
+     "spec": "val owlEquivalentProperty : string",
+     "doc": "`owl:equivalentProperty`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlequivalentproperty"
+    },
+    {
+     "kind": "val",
+     "name": "owlDisjointWith",
+     "spec": "val owlDisjointWith : string",
+     "doc": "`owl:disjointWith`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owldisjointwith"
+    },
+    {
+     "kind": "val",
+     "name": "owlInverseOf",
+     "spec": "val owlInverseOf : string",
+     "doc": "`owl:inverseOf`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlinverseof"
+    },
+    {
+     "kind": "val",
+     "name": "owlTransitiveProperty",
+     "spec": "val owlTransitiveProperty : string",
+     "doc": "`owl:TransitiveProperty`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owltransitiveproperty"
+    },
+    {
+     "kind": "val",
+     "name": "owlSymmetricProperty",
+     "spec": "val owlSymmetricProperty : string",
+     "doc": "`owl:SymmetricProperty`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlsymmetricproperty"
+    },
+    {
+     "kind": "val",
+     "name": "owlAsymmetricProperty",
+     "spec": "val owlAsymmetricProperty : string",
+     "doc": "`owl:AsymmetricProperty`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlasymmetricproperty"
+    },
+    {
+     "kind": "val",
+     "name": "owlFunctionalProperty",
+     "spec": "val owlFunctionalProperty : string",
+     "doc": "`owl:FunctionalProperty`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlfunctionalproperty"
+    },
+    {
+     "kind": "val",
+     "name": "owlInverseFunctionalProperty",
+     "spec": "val owlInverseFunctionalProperty : string",
+     "doc": "`owl:InverseFunctionalProperty`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlinversefunctionalproperty"
+    },
+    {
+     "kind": "val",
+     "name": "owlIrreflexiveProperty",
+     "spec": "val owlIrreflexiveProperty : string",
+     "doc": "`owl:IrreflexiveProperty`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlirreflexiveproperty"
+    },
+    {
+     "kind": "val",
+     "name": "owlPropertyChainAxiom",
+     "spec": "val owlPropertyChainAxiom : string",
+     "doc": "`owl:propertyChainAxiom`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlpropertychainaxiom"
+    },
+    {
+     "kind": "val",
+     "name": "owlPropertyDisjointWith",
+     "spec": "val owlPropertyDisjointWith : string",
+     "doc": "`owl:propertyDisjointWith`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlpropertydisjointwith"
+    },
+    {
+     "kind": "val",
+     "name": "owlIntersectionOf",
+     "spec": "val owlIntersectionOf : string",
+     "doc": "`owl:intersectionOf`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlintersectionof"
+    },
+    {
+     "kind": "val",
+     "name": "owlUnionOf",
+     "spec": "val owlUnionOf : string",
+     "doc": "`owl:unionOf`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlunionof"
+    },
+    {
+     "kind": "val",
+     "name": "owlOnProperty",
+     "spec": "val owlOnProperty : string",
+     "doc": "`owl:onProperty`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlonproperty"
+    },
+    {
+     "kind": "val",
+     "name": "owlSomeValuesFrom",
+     "spec": "val owlSomeValuesFrom : string",
+     "doc": "`owl:someValuesFrom`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlsomevaluesfrom"
+    },
+    {
+     "kind": "val",
+     "name": "owlAllValuesFrom",
+     "spec": "val owlAllValuesFrom : string",
+     "doc": "`owl:allValuesFrom`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlallvaluesfrom"
+    },
+    {
+     "kind": "val",
+     "name": "owlHasValue",
+     "spec": "val owlHasValue : string",
+     "doc": "`owl:hasValue`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlhasvalue"
+    },
+    {
+     "kind": "val",
+     "name": "owlMaxCardinality",
+     "spec": "val owlMaxCardinality : string",
+     "doc": "`owl:maxCardinality`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlmaxcardinality"
+    },
+    {
+     "kind": "val",
+     "name": "owlMaxQualifiedCardinality",
+     "spec": "val owlMaxQualifiedCardinality : string",
+     "doc": "`owl:maxQualifiedCardinality`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlmaxqualifiedcardinality"
+    },
+    {
+     "kind": "val",
+     "name": "owlOnClass",
+     "spec": "val owlOnClass : string",
+     "doc": "`owl:onClass`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlonclass"
+    },
+    {
+     "kind": "val",
+     "name": "owlHasKey",
+     "spec": "val owlHasKey : string",
+     "doc": "`owl:hasKey`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlhaskey"
+    },
+    {
+     "kind": "val",
+     "name": "owlAllDifferent",
+     "spec": "val owlAllDifferent : string",
+     "doc": "`owl:AllDifferent`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlalldifferent"
+    },
+    {
+     "kind": "val",
+     "name": "owlDistinctMembers",
+     "spec": "val owlDistinctMembers : string",
+     "doc": "`owl:distinctMembers`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owldistinctmembers"
+    },
+    {
+     "kind": "val",
+     "name": "owlAllDisjointClasses",
+     "spec": "val owlAllDisjointClasses : string",
+     "doc": "`owl:AllDisjointClasses`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlalldisjointclasses"
+    },
+    {
+     "kind": "val",
+     "name": "owlMembers",
+     "spec": "val owlMembers : string",
+     "doc": "`owl:members`.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-owlmembers"
+    },
+    {
+     "kind": "val",
+     "name": "standardPrefixes",
+     "spec": "val standardPrefixes : (string * string) list",
+     "doc": "Default standard prefix map `(prefix, namespaceUri)` for compact serialization.\n\n",
+     "page": "sig/RDF_VOCAB.md#val-standardprefixes"
+    }
+   ]
+  },
+  "RDF_XML": {
+   "doc": "W3C RDF/XML 1.1 and RDF 1.2 (`application/rdf+xml`) parser and striped\nserializer built over `lib/xml` (`Xml`, `XmlBuild`, `Xml.canonicalNodes`\nExclusive C14N 1.0 for `rdf:XMLLiteral`, `XmlName.isNCName`).\n\n**See also** `RDF_TERM`, `RDF_GRAPH`, `XML`, `RDF_RDFA`\n\n",
+   "page": "sig/RDF_XML.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "parse_options",
+     "spec": "type parse_options = {\n  baseIri : string option,\n  profile : RdfTerm.profile,\n  limits : RdfLimits.limits\n}",
+     "doc": "Options controlling RDF/XML parsing.\n\n",
+     "page": "sig/RDF_XML.md#type-parse_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  baseIri : string option,\n  prefixes : (string * string) list\n}",
+     "doc": "Options controlling RDF/XML serialization.\n\n",
+     "page": "sig/RDF_XML.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultParseOptions",
+     "spec": "val defaultParseOptions : parse_options",
+     "doc": "Default parse options (`baseIri = NONE`, `RdfTerm.Rdf1_2`, `RdfLimits.defaults`).\n\n",
+     "page": "sig/RDF_XML.md#val-defaultparseoptions"
+    },
+    {
+     "kind": "val",
+     "name": "rdf11ParseOptions",
+     "spec": "val rdf11ParseOptions : parse_options",
+     "doc": "Strict RDF 1.1 parse options.\n\n",
+     "page": "sig/RDF_XML.md#val-rdf11parseoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default write options (`baseIri = NONE`, `RdfVocab.standardPrefixes`).\n\n",
+     "page": "sig/RDF_XML.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "parseXml",
+     "spec": "val parseXml : parse_options -> Xml.document -> RdfGraph.graph",
+     "doc": "`parseXml opts doc` parses an `Xml.document` as W3C RDF/XML into an `RdfGraph.graph`.\n\n",
+     "page": "sig/RDF_XML.md#val-parsexml"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : parse_options -> string -> RdfGraph.graph",
+     "doc": "`parse opts s` parses an RDF/XML string `s` into an `RdfGraph.graph`.\n\n",
+     "page": "sig/RDF_XML.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toXml",
+     "spec": "val toXml : write_options -> RdfGraph.graph -> Xml.document",
+     "doc": "`toXml opts g` serializes `g` into a striped `<rdf:RDF>` `Xml.document`.\n\n",
+     "page": "sig/RDF_XML.md#val-toxml"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : write_options -> RdfGraph.graph -> string",
+     "doc": "`toString opts g` serializes `g` as a lossless RDF/XML string.\n\n",
+     "page": "sig/RDF_XML.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toPrettyString",
+     "spec": "val toPrettyString : write_options -> int -> RdfGraph.graph -> string",
+     "doc": "`toPrettyString opts width g` formats `g` as pretty-printed RDF/XML.\n\n",
+     "page": "sig/RDF_XML.md#val-toprettystring"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "RdfCanon": "RDF_CANON",
+  "RdfError": "RDF_ERROR",
+  "RdfFormat": "RDF_FORMAT",
+  "RdfGraph": "RDF_GRAPH",
+  "RdfJsonLd": "RDF_JSONLD",
+  "RdfLimits": "RDF_LIMITS",
+  "RdfNTriples": "RDF_NTRIPLES",
+  "RdfPatch": "RDF_PATCH",
+  "RdfRdfa": "RDF_RDFA",
+  "RdfReason": "RDF_REASON",
+  "RdfShacl": "RDF_SHACL",
+  "RdfSparql": "RDF_SPARQL",
+  "RdfTerm": "RDF_TERM",
+  "RdfTurtle": "RDF_TURTLE",
+  "RdfVocab": "RDF_VOCAB",
+  "RdfXml": "RDF_XML"
+ }
+}

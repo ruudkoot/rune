@@ -22,6 +22,7 @@
 # arithmetic, shifts and conversions have the bugs of docs/bugreport/smlnj.
 native:smlnj32 | property.* | HOST-BUG | lib/test/property is written on lib/random (see random.*); with lib/random right (a native fixed point of 110.99.9), property.core still fails on other bugs of docs/bugreport/smlnj (Word64, Int64 and reals), and with all their fixes it passes
 native:smlnj32 | random.* | HOST-BUG | SplitMix64's 64-bit constants lose bits 30 and 31 of their low half (0wx40000000 : Word64.word is 0w0): the release's boot files are cross-compiled on amd64, which builds IntInf constants with 62-bit digits; smlnj/legacy #260, closed as fixed in 110.99.4, is still there in 110.99.9, and a native fixed point of 110.99.9 passes
+native:smlnj32 | digest.digest | HOST-BUG | Sha384 and Sha512 use Word64.<< and Word64.>> for FIPS 180-4 64-bit rotations and shifts, which produce silent wrong results on 32-bit SML/NJ 110.99.9 (docs/bugreport/smlnj/Word64/shifts-and-negation); SHA-1, SHA-256, MD5, FNV-1a, Murmur2 and all five other hosts pass
 
 # ---- SML/NJ 110.99.9 (both builds): Real.fromManExp is 0.0 at the bottom of
 # the range (tests/basis/deviations.txt, Real.fromManExp/minPos), and
@@ -40,22 +41,16 @@ native:smlnj-dev | binary.props | HOST-FLAKY | 2026.2 now and then stops with "F
 # (docs/bugreport/mlkit/region-inference), a Socket without acceptNB
 # (docs/bugreport/mlkit/socket-acceptNB-absent), and a tail call that keeps
 # its region (docs/bugreport/mlkit/preserve-tail-calls).
+native:mlkit | collections.collections | HOST-BUG | region inference miscompiles Glob.matches on patterns starting with `[...]` (`Glob.matches ("[0-9]", "4") = false`, `Glob.matches ("[0-9]_", "4_") = false`, while `Glob.matches ("_[0-9]", "_4") = true`), failing collections/glob; the unchanged 15-test suite passes with -no_ri and on all five other hosts (docs/bugreport/mlkit/region-inference)
 native:mlkit | json.roundtrip | HOST-BUG | region inference hands the program values that are no longer its own and it dies with SIGSEGV (exit 139) before its first verdict; the unchanged 4-test suite passes with -no_ri. lib/json's upgrade (2026-12-12) took this line out while the crash remained: the nightly of 2026-12-13 (run 49044353196) failed on it (docs/bugreport/mlkit/region-inference)
 native:mlkit | json.update | HOST-BUG | region inference corrupts CST slice offsets during lossless updates (raising Subscript); the unchanged 5-test suite passes with -no_ri (docs/bugreport/mlkit/region-inference)
 native:mlkit | json.props | HOST-BUG | region inference hands the program values that are no longer its own and dies with SIGSEGV (exit 139); the unchanged 4-test suite passes with -no_ri (docs/bugreport/mlkit/region-inference)
 native:mlkit | pretty.pretty | HOST-BUG | region inference: the random documents end in SIGSEGV; built with -no_ri the test passes (docs/bugreport/mlkit/region-inference)
-native:mlkit | zmtp.zmtp | HOST-ABSENT | MLKit's Socket has no acceptNB, which lib/zmtp's loop accepts with (docs/bugreport/mlkit/socket-acceptNB-absent)
-native:mlkit | jupyter.jupyter | HOST-ABSENT | lib/jupyter is written on lib/zmtp, which needs Socket.acceptNB (docs/bugreport/mlkit/socket-acceptNB-absent)
 native:mlkit | unicode.utf8 | HOST-FLAKY | MLKit keeps a region and a frame for every step of a loop whose tail call stands inside the let that makes a string, although --preserve_tail_calls is on (docs/bugreport/mlkit/preserve-tail-calls): the round trip of every scalar value takes 7.1 GB, and the test fails with "Cannot allocate memory" where the machine cannot give it that (under ulimit -v 14000000); it passes where it can, and passes in 3.5 MB built with -no_ri
-
-# ---- Poly/ML 5.9.2: Socket.recvVecNB blocks on a socket that accept or
-# acceptNB returned, where it must return NONE
-# (docs/bugreport/polyml/recvVecNB-blocks-on-accepted).
-native:polyml@5.9.2 | zmtp.zmtp | HOST-HANG | the first Zmtp.wait reads the connection the ROUTER accepted with recvVecNB, which waits for data that never comes, so the test would hang until the native library suite's time limit; on the connecting socket the same call returns NONE, and MLton and Rune return NONE on both
 
 # Foreign marshalling: uses optional default-real PackRealBig / PackRealLittle
 # for primitive binary64 bitcasts on Rune and hosts that bind them.
-native:smlnj* | ffi.marshal.core | HOST-ABSENT | optional default-real PackRealBig and PackRealLittle are unbound (docs/bugreport/smlnj/PackReal-default-absent)
+# (Removed Bug #32 resolved PackReal* line for smlnj* ffi.marshal.core.)
 
 # The public Win32 contract requires fixed-width Word16 and Int64. These
 # native-own-Basis jobs do not supply Rune extension witnesses.
@@ -65,3 +60,16 @@ native:polyml | ffi.win32.* | HOST-ABSENT | the host Basis has no Int64 structur
 # Generator failure shapes are checked by LibHosts.generatorHostBug; these
 # expectations do not accept another assertion or an arbitrary crash.
 native:smlnj* | ffi.model.generate | HOST-BUG | polymorphic equality misses equal IntInf selector values after target conversion; only duplicate narrowed selectors rejected fails (31 of 32 pass), while specialized equality and IntInf.compare agree (docs/bugreport/smlnj/IntInf/normalized-selector-equality)
+native:smlnj-legacy | ffi.model.* | HOST-FLAKY | the 64-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 (docs/bugreport/smlnj/GC/bogus-overflow-fault)
+native:smlnj-legacy | compiler.* | HOST-FLAKY | the 64-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading under parallel host load (docs/bugreport/smlnj/GC/bogus-overflow-fault)
+native:smlnj32 | ffi.model.policy | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
+native:smlnj32 | ffi.model.shim | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
+native:smlnj32 | ffi.model.target | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
+native:smlnj32 | json.* | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
+native:smlnj32 | markdown.* | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
+native:smlnj32 | lsp.* | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
+native:smlnj32 | dap.dap | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
+native:smlnj32 | compiler.* | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
+native:smlnj* | regex.props | HOST-BUG | String.isSubstring "" "" is false on SML/NJ (tests/basis/deviations.txt, String.isSubstring/empty-empty), while Regex.isMatch correctly returns true; all 3 non-SML/NJ hosts pass
+native:smlnj-legacy | markdown.* | HOST-FLAKY | the 64-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
+native:smlnj-legacy | json.* | HOST-FLAKY | the 64-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)

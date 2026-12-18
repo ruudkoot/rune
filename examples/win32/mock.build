@@ -1,2 +1,3 @@
+libraries ffi/win32/common end
 use ../../ffi/win32/mock.build
 files app.sml mock-main.sml end

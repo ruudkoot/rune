@@ -1,6 +1,6 @@
 # structure PosixDevice
 
-[Terminal](../README.md) &rsaquo; Terminals &rsaquo; [Structures](../structures.md) &rsaquo; **PosixDevice**
+[Terminal](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **PosixDevice**
 
 |  |  |
 | --- | --- |

@@ -38,7 +38,7 @@ struct
                    else loop (Sha256.update (context, Byte.bytesToString bytes)) end
           in (loop (Sha256.update (context, path ^ "\000" ^ Position.toString (OS.FileSys.fileSize path) ^ "\000"))
                  before BinIO.closeIn input) handle e => (BinIO.closeIn input; raise e) end
-    in Hex.fromBytes (Sha256.finish (List.foldl file Sha256.empty names)) end
+    in Hex.encodeString (Sha256.finish (List.foldl file Sha256.empty names)) end
   fun legacyKey dir sources =
     let val input = dir ^ "/cache-input"
         val output = dir ^ "/cache-checksum"

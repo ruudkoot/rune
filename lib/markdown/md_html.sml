@@ -8,7 +8,7 @@ struct
       val n = String.size s
       val buf = CharBuf.new (n + 8)
       fun go i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           (case String.sub (s, i) of
              #"&" => CharBuf.pushString (buf, "&amp;")
@@ -33,7 +33,7 @@ struct
       fun safe c =
         Char.isAlphaNum c orelse Char.contains "-._~:/?#@!$&'()*+,;=%" c
       fun go i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i) in
             if c = #"&" then (CharBuf.pushString (buf, "&amp;"); go (i + 1))
@@ -77,7 +77,7 @@ struct
       val n = String.size s
       val buf = CharBuf.new (n + 8)
       fun go i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i) in
             if c = #"<" andalso isDisallowedTagAt (s, i) then
@@ -102,7 +102,7 @@ struct
     | MdAst.AlertWarning => ("warning", "Warning")
     | MdAst.AlertCaution => ("caution", "Caution")
 
-  fun renderHtml (opts : MdConfig.html_config) (doc : MdAst.document) : string =
+  fun renderHtmlWithMath (opts : MdConfig.html_config, renderMath : {display : bool, tex : string} -> string) (doc : MdAst.document) : string =
     let
       val buf = CharBuf.new 256
       val out = fn s => CharBuf.pushString (buf, s)
@@ -142,7 +142,7 @@ struct
                out " />")
           | MdAst.InlineHtml {html, ...} => out (renderRawHtml (opts, html))
           | MdAst.InlineMath {tex, ...} =>
-              (out "<span class=\"math inline\">"; out (escapeHtml tex); out "</span>")
+              out (renderMath {display = false, tex = tex})
           | MdAst.FootnoteRef {label, ...} =>
               (out "<sup class=\"footnote-ref\"><a href=\"#fn-"; out (escapeHref label);
                out "\" id=\"fnref-"; out (escapeHref label); out "\">";
@@ -181,7 +181,7 @@ struct
               out ("<pre><code" ^ lang ^ ">"); out (escapeHtml text); out "</code></pre>\n"
             end
         | MdAst.MathBlock {tex, ...} =>
-            (out "<div class=\"math display\">"; out (escapeHtml tex); out "</div>\n")
+            (out (renderMath {display = true, tex = tex}); out "\n")
         | MdAst.HtmlBlock {html, ...} =>
             (out (renderRawHtml (opts, html)); out "\n")
         | MdAst.Quote {blocks, ...} =>
@@ -287,8 +287,13 @@ struct
            out "</ol>\n</section>\n")
         else ()
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
+
+  fun renderHtml (opts : MdConfig.html_config) (doc : MdAst.document) : string =
+    renderHtmlWithMath (opts, fn {display, tex} =>
+      if display then "<div class=\"math display\">" ^ escapeHtml tex ^ "</div>"
+      else "<span class=\"math inline\">" ^ escapeHtml tex ^ "</span>") doc
 
   (* ---- CommonMark XML DTD renderer (http://commonmark.org/xml/1.0) ---- *)
   fun toCommonMarkXml (doc : MdAst.document) : string =
@@ -390,87 +395,6 @@ struct
       val () = List.app (emitBlk 1) (#blocks doc)
       val () = out "</document>\n"
     in
-      CharBuf.contents buf
-    end
-
-  (* ---- Structured JSON AST export ---- *)
-  fun toJson (doc : MdAst.document) : Json.value =
-    let
-      fun inlJson inl =
-        case inl of
-          MdAst.Text {text, ...} => Json.Object [("type", Json.String "text"), ("value", Json.String text)]
-        | MdAst.Code {text, ...} => Json.Object [("type", Json.String "code"), ("value", Json.String text)]
-        | MdAst.Emphasis {children, ...} => Json.Object [("type", Json.String "emphasis"), ("children", Json.Array (List.map inlJson children))]
-        | MdAst.Strong {children, ...} => Json.Object [("type", Json.String "strong"), ("children", Json.Array (List.map inlJson children))]
-        | MdAst.Strikethrough {children, ...} => Json.Object [("type", Json.String "strikethrough"), ("children", Json.Array (List.map inlJson children))]
-        | MdAst.Link {destination, title, autolink, children, ...} =>
-            Json.Object [("type", Json.String "link"), ("destination", Json.String destination),
-                         ("title", case title of SOME t => Json.String t | NONE => Json.Null),
-                         ("autolink", Json.Bool autolink),
-                         ("children", Json.Array (List.map inlJson children))]
-        | MdAst.Image {source, title, alt, ...} =>
-            Json.Object [("type", Json.String "image"), ("source", Json.String source),
-                         ("title", case title of SOME t => Json.String t | NONE => Json.Null),
-                         ("alt", Json.Array (List.map inlJson alt))]
-        | MdAst.InlineHtml {html, ...} => Json.Object [("type", Json.String "html_inline"), ("value", Json.String html)]
-        | MdAst.InlineMath {tex, ...} => Json.Object [("type", Json.String "math_inline"), ("value", Json.String tex)]
-        | MdAst.FootnoteRef {label, ...} => Json.Object [("type", Json.String "footnote_ref"), ("label", Json.String label)]
-        | MdAst.SoftBreak _ => Json.Object [("type", Json.String "softbreak")]
-        | MdAst.HardBreak _ => Json.Object [("type", Json.String "hardbreak")]
-
-      fun blkJson blk =
-        case blk of
-          MdAst.Heading {level, id, children, ...} =>
-            Json.Object [("type", Json.String "heading"), ("level", Json.int level),
-                         ("id", case id of SOME s => Json.String s | NONE => Json.Null),
-                         ("children", Json.Array (List.map inlJson children))]
-        | MdAst.Paragraph {children, ...} =>
-            Json.Object [("type", Json.String "paragraph"), ("children", Json.Array (List.map inlJson children))]
-        | MdAst.CodeBlock {info, fenced, text, ...} =>
-            Json.Object [("type", Json.String "code_block"), ("info", Json.String info),
-                         ("fenced", Json.Bool fenced), ("value", Json.String text)]
-        | MdAst.MathBlock {tex, ...} =>
-            Json.Object [("type", Json.String "math_block"), ("value", Json.String tex)]
-        | MdAst.HtmlBlock {html, ...} =>
-            Json.Object [("type", Json.String "html_block"), ("value", Json.String html)]
-        | MdAst.Quote {blocks, ...} =>
-            Json.Object [("type", Json.String "quote"), ("blocks", Json.Array (List.map blkJson blocks))]
-        | MdAst.Alert {kind, blocks, ...} =>
-            Json.Object [("type", Json.String "alert"), ("kind", Json.String (#1 (alertSlug kind))),
-                         ("blocks", Json.Array (List.map blkJson blocks))]
-        | MdAst.List {ordered, start, tight, items, ...} =>
-            Json.Object [("type", Json.String "list"), ("ordered", Json.Bool ordered),
-                         ("start", Json.int start), ("tight", Json.Bool tight),
-                         ("items", Json.Array (List.map (fn it =>
-                           Json.Object [("checked", case #checked it of SOME b => Json.Bool b | NONE => Json.Null),
-                                        ("blocks", Json.Array (List.map blkJson (#blocks it)))]) items))]
-        | MdAst.Table {header, rows, ...} =>
-            Json.Object [("type", Json.String "table"),
-                         ("header", Json.Array (List.map (fn c => Json.Array (List.map inlJson c)) header)),
-                         ("rows", Json.Array (List.map (fn r => Json.Array (List.map (fn c => Json.Array (List.map inlJson c)) r)) rows))]
-        | MdAst.DefList {entries, ...} =>
-            Json.Object [("type", Json.String "def_list"),
-                         ("entries", Json.Array (List.map (fn e =>
-                           Json.Object [("term", Json.Array (List.map inlJson (#term e))),
-                                        ("definitions", Json.Array (List.map (fn bs => Json.Array (List.map blkJson bs)) (#definitions e)))]) entries))]
-        | MdAst.Rule _ => Json.Object [("type", Json.String "rule")]
-
-      val fmJson =
-        case #frontmatter doc of
-          NONE => Json.Null
-        | SOME {kind = MdAst.FmYaml, raw, ...} =>
-            Json.Object [("format", Json.String "yaml"), ("raw", Json.String raw)]
-        | SOME {kind = MdAst.FmToml, raw, ...} =>
-            Json.Object [("format", Json.String "toml"), ("raw", Json.String raw)]
-        | SOME {kind = MdAst.FmJson, raw, ...} =>
-            Json.Object [("format", Json.String "json"), ("data", Json.decode raw handle Json.Syntax _ => Json.String raw)]
-    in
-      Json.Object [
-        ("type", Json.String "document"),
-        ("frontmatter", fmJson),
-        ("blocks", Json.Array (List.map blkJson (#blocks doc))),
-        ("footnotes", Json.Array (List.map (fn f =>
-          Json.Object [("label", Json.String (#label f)), ("blocks", Json.Array (List.map blkJson (#blocks f)))]) (#footnotes doc)))
-      ]
+      CharBuf.toString buf
     end
 end

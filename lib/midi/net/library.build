@@ -1,0 +1,9 @@
+(* IETF RFC 6295 RTP-MIDI (with Recovery Journal), AppleMIDI Session Protocol,
+   and MIDI 2.0 Network MIDI 2.0 UDP UMP Transport over lib/net and lib/midi
+   (docs/plans/lib/midi.md, M9). Rune-only (AGENTS.md). *)
+requires binary net/addr net midi end
+exports (signature MIDI_NET, structure MidiNet)
+annotate "demand" in
+  midi_net_sig.sml
+  midi_net.sml
+end

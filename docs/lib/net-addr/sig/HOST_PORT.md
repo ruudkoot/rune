@@ -1,6 +1,6 @@
 # signature HOST_PORT
 
-[Network addresses](../README.md) &rsaquo; Networking &rsaquo; **HOST_PORT**
+[Network addresses](../README.md) &rsaquo; Networking and protocols &rsaquo; **HOST_PORT**
 
 |  |  |
 | --- | --- |

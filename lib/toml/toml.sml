@@ -42,70 +42,20 @@ struct
       context = NONE
     }
 
-  (* ---- Atomic file I/O helpers ---- *)
-  val tmpSeq = ref 0
-
-  fun writeAllFd (fd : Posix.IO.file_desc, bytes : Word8Vector.vector) : unit =
-    let
-      val len = Word8Vector.length bytes
-      fun loop off =
-        if off >= len then ()
-        else
-          let
-            val slice = Word8VectorSlice.slice (bytes, off, NONE)
-            val wrote = Posix.IO.writeVec (fd, slice)
-          in
-            if wrote <= 0 then tomlErr (TomlPos.Io, "IO02", "short write to file")
-            else loop (off + wrote)
-          end
-    in
-      loop 0
-    end
-
+  (* ---- Atomic file I/O helpers (via FileIo) ---- *)
   fun atomicWriteBytes (path : string, bytes : Word8Vector.vector) : unit =
-    let
-      val seq = !tmpSeq
-      val () = tmpSeq := seq + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val tmpPath = path ^ ".toml.tmp." ^ Int.toString pid ^ "." ^ Int.toString seq
-      val mode = Posix.FileSys.S.flags [
-        Posix.FileSys.S.irusr, Posix.FileSys.S.iwusr,
-        Posix.FileSys.S.irgrp, Posix.FileSys.S.iroth
-      ]
-      val fd =
-        Posix.FileSys.createf (
-          tmpPath,
-          Posix.FileSys.O_WRONLY,
-          Posix.FileSys.O.flags [Posix.FileSys.O.trunc, Posix.FileSys.O.excl],
-          mode
-        )
-        handle OS.SysErr (msg, _) => tomlErr (TomlPos.Io, "IO03", "cannot create temp file " ^ tmpPath ^ ": " ^ msg)
-      fun cleanup () =
-        (Posix.IO.close fd handle _ => ();
-         OS.FileSys.remove tmpPath handle _ => ())
-      val () =
-        (writeAllFd (fd, bytes);
-         Posix.IO.fsync fd;
-         Posix.IO.close fd;
-         OS.FileSys.rename {old = tmpPath, new = path})
-        handle TomlPos.TomlError e => (cleanup (); raise TomlPos.TomlError e)
-             | OS.SysErr (msg, _) => (cleanup (); tomlErr (TomlPos.Io, "IO04", "atomic write failed for " ^ path ^ ": " ^ msg))
-             | ex => (cleanup (); raise ex)
-    in
-      ()
-    end
+    FileIo.writeBytesAtomic (path, bytes)
+    handle IO.Io {name, ...} => tomlErr (TomlPos.Io, "IO04", "atomic write failed for " ^ name)
+         | OS.SysErr (msg, _) => tomlErr (TomlPos.Io, "IO04", "atomic write failed for " ^ path ^ ": " ^ msg)
 
-  fun readFileBytes (path : string) : Word8Vector.vector =
-    let
-      val ins =
-        BinIO.openIn path
-        handle IO.Io {name, ...} => tomlErr (TomlPos.Io, "IO01", "cannot open file: " ^ name)
-      val bytes =
-        (BinIO.inputAll ins before BinIO.closeIn ins)
-        handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
-    in
-      bytes
-    end
+  fun readFileBytes (cfg : TomlConfig.config, path : string) : Word8Vector.vector =
+    (case #maxInputBytes (TomlConfig.limitsOf cfg) of
+       SOME m => FileIo.readBytesBounded (IntInf.fromInt m, path)
+     | NONE => FileIo.readBytes path)
+    handle FileIo.FileTooLarge {limit, ...} =>
+             tomlErr (TomlPos.Limit, "L001", "input exceeds maxInputBytes limit (" ^ IntInf.toString limit ^ ")")
+         | IO.Io {name, ...} => tomlErr (TomlPos.Io, "IO01", "cannot open file: " ^ name)
+         | OS.SysErr (msg, _) => tomlErr (TomlPos.Io, "IO01", "cannot open file " ^ path ^ ": " ^ msg)
 
   (* ---- Parsing via TomlStream + TomlTableState ---- *)
   fun parseFromReader (cfg : TomlConfig.config, r : TomlStream.reader) : value =
@@ -209,7 +159,7 @@ struct
           SOME _ => cfg
         | NONE => TomlConfig.withSourceName (SOME path) cfg
     in
-      parseBytes cfg' (readFileBytes path)
+      parseBytes cfg' (readFileBytes (cfg', path))
     end
 
   (* ---- Encoding ---- *)
@@ -389,7 +339,7 @@ struct
 
       val () = emitTable ([], rootKvs, false)
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun encodeWith opts v =

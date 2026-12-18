@@ -708,7 +708,7 @@ struct
             else CharBuf.pushChar (buf, c)) s
           val () = CharBuf.pushChar (buf, #"'")
         in
-          CharBuf.contents buf
+          CharBuf.toString buf
         end
-    | Blob b => "X'" ^ Hex.encodeBytesUpper b ^ "'"
+    | Blob b => "X'" ^ Hex.encodeUpper b ^ "'"
 end

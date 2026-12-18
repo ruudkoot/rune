@@ -85,12 +85,12 @@ struct
       val () = loop 0
       val () = CharBuf.pushChar (buf, #"\"")
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun formatHex (emit : Asn1Config.emit_config, bytes) =
-    if #hexUppercase emit then Hex.encodeBytesUpper bytes
-    else Hex.encodeBytes bytes
+    if #hexUppercase emit then Hex.encodeUpper bytes
+    else Hex.encode bytes
 
   fun formatBits ({bytes, unusedBits} : bit_string) =
     let
@@ -112,7 +112,7 @@ struct
       val () = loop 0
       val () = CharBuf.pushString (buf, "'B")
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun formatReal r =
@@ -239,7 +239,7 @@ struct
     | TokEof
 
   fun vnFail (msg, line, col) =
-    let val p = {byteOffset = 0, bitOffset = 0, line = line, column = col}
+    let val p : Asn1Pos.pos = {byteOffset = IntInf.fromInt 0, bitOffset = 0, line = line, column = col}
     in
       raise Asn1Pos.Asn1Error {
         category = Asn1Pos.Lexical, code = "E_VALNOT", message = msg,
@@ -261,7 +261,7 @@ struct
             else vnFail ("illegal character in bit string literal", line, col)
           end
       val () = filter 0
-      val s = CharBuf.contents cleaned
+      val s = CharBuf.toString cleaned
       val nb = size s
       val nBytes = (nb + 7) div 8
       val unused = if nb = 0 then 0 else nBytes * 8 - nb
@@ -299,10 +299,10 @@ struct
             else vnFail ("illegal character in hex string literal", line, col)
           end
       val () = filter 0
-      val s = CharBuf.contents cleaned
+      val s = CharBuf.toString cleaned
       val padded = if size s mod 2 = 1 then s ^ "0" else s
     in
-      case Hex.decodeBytes padded of
+      case Hex.decode padded of
           SOME bv => bv
         | NONE => vnFail ("malformed hex string literal", line, col)
     end
@@ -368,7 +368,7 @@ struct
                         else (CharBuf.pushChar (buf, ch); scanS (j + 1) l2 (c2 + 1))
                       end
                   val (j', l', c') = scanS (i + 1) ln (col + 1)
-                in loop (j', l', c', (TokStr (CharBuf.contents buf), ln, col) :: acc) end
+                in loop (j', l', c', (TokStr (CharBuf.toString buf), ln, col) :: acc) end
               else if c = #"'" then
                 let
                   fun scanQ j l2 c2 =

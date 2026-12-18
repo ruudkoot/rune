@@ -1,6 +1,6 @@
 # Native Win32 GUI bindings
 
-Area: Foreign interfaces
+<!-- Area: Foreign interfaces -->
 
 `Win32NativeFn` implements the shared `WIN32` GUI contract over generated
 original-header descriptors and typed C field adapters. Native pointers

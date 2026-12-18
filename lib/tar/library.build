@@ -1,0 +1,29 @@
+(* Pure Standard ML TAR archive library (docs/plans/lib/tar.md):
+   V7, USTAR (POSIX.1-1988), OldGNU, GNU, PAX (POSIX.1-2001), and STAR
+   dialects; nanosecond timestamps, xattrs, GNU long names/links, and all
+   four GNU sparse formats (OldGNU, PAX 0.0/0.1/1.0); transparent outer
+   compression across GZIP, BZip2, XZ, Zstandard, LZ4, LZMA, and Unix .Z;
+   constant-memory streaming reader & writer, surgical updater with O(delta)
+   append, and PEP 706 / CVE-2007-4559 hardened filesystem extraction over
+   lib/compress, lib/unicode, lib/calendar, lib/pretty, and lib/archive. *)
+requires binary collections unicode calendar compress pretty io archive end
+exports (signature TAR_FORMAT, structure TarFormat,
+         signature TAR_CODEC, structure TarCodec,
+         signature TAR, structure Tar,
+         signature TAR_STREAM, structure TarStream,
+         signature TAR_EDITOR, structure TarEditor,
+         signature TAR_FS, structure TarFs)
+annotate "demand" in
+  tar_format_sig.sml
+  tar_format.sml
+  tar_codec_sig.sml
+  tar_codec.sml
+  tar_sig.sml
+  tar.sml
+  tar_stream_sig.sml
+  tar_stream.sml
+  tar_editor_sig.sml
+  tar_editor.sml
+  tar_fs_sig.sml
+  tar_fs.sml
+end

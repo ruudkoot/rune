@@ -4,12 +4,12 @@
    Simple case folding (`foldCodePoint`) maps each code point to a single
    code point using statuses C and S of CaseFolding.txt. Full case folding
    (`foldCodePointFull`, `foldString`, `foldCodes`) uses statuses C and F,
-   expanding characters such as ß (U+00DF) and ẞ (U+1E9E) to "ss".
+   expanding characters such as U+00DF (sharp s) and U+1E9E (capital sharp s) to "ss".
 
    Full case conversions (`toUpperString`, `toLowerString`, `toTitleString`,
    and their `*Codes` variants) apply the unconditional mappings of
    SpecialCasing.txt on top of `CodePoint`'s simple mappings, together with
-   the language-insensitive `Final_Sigma` context rule for U+03A3 (Σ) and
+   the language-insensitive `Final_Sigma` context rule for U+03A3 (Sigma) and
    word-boundary titlecasing.
 
    The `*String` functions read UTF-8 by `Utf8.next`, treating each
@@ -17,7 +17,7 @@
    functions validate each input code point with `Utf8.isScalar`, raising
    `Chr` on any non-scalar integer.
 
-   Area: Unicode *)
+   Area: Text and terminals *)
 signature UNICODE_CASE_FOLD =
 sig
   (* The version of Unicode whose data is followed.
@@ -113,4 +113,26 @@ sig
 
      Example: `equalCI ("Fu\195\159", "FUSS") andalso equalCI ("\206\163", "\207\130")` *)
   val equalCI : string * string -> bool
+
+  (* `equivClass c` is the sorted list of code points sharing simple case
+     folding with `c`, or `[c]` when `c` has no case variants.
+
+     Uses CaseFolding.txt statuses C and S.
+
+     Law: `List.all (fn x => foldCodePoint x = foldCodePoint c) (equivClass c)`
+
+     Example: `equivClass 0x4B = [0x4B, 0x6B, 0x212A] andalso equivClass 0x30 = [0x30]` *)
+  val equivClass : int -> int list
+
+  (* `hasCaseVariants c` is `true` iff `c` belongs to a non-trivial simple
+     case-folding equivalence class.
+
+     Example: `hasCaseVariants 0x41 andalso not (hasCaseVariants 0x30)` *)
+  val hasCaseVariants : int -> bool
+
+  (* `expandCaseRanges rs` normalizes inclusive `(lo, hi)` code-point ranges and
+     closes them under `equivClass`.
+
+     Example: `expandCaseRanges [(0x41, 0x41)] = [(0x41, 0x41), (0x61, 0x61)]` *)
+  val expandCaseRanges : (int * int) list -> (int * int) list
 end

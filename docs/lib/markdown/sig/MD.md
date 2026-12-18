@@ -1,6 +1,6 @@
 # signature MD
 
-[Markdown](../README.md) &rsaquo; Markdown &rsaquo; **MD**
+[Markdown](../README.md) &rsaquo; Text and terminals &rsaquo; **MD**
 
 |  |  |
 | --- | --- |
@@ -59,8 +59,8 @@ sig
   val <a href="#val-writefile">writeFile</a> : MdConfig.emit_config -&gt; string -&gt; MdAst.document -&gt; unit
   val <a href="#val-tohtml">toHtml</a> : MdAst.document -&gt; string
   val <a href="#val-tohtmlwith">toHtmlWith</a> : MdConfig.html_config -&gt; MdAst.document -&gt; string
+  val <a href="#val-tohtmlwithmath">toHtmlWithMath</a> : MdConfig.html_config * ({<a href="#fld-tohtmlwithmath.display">display</a> : bool, <a href="#fld-tohtmlwithmath.tex">tex</a> : string} -&gt; string) -&gt; MdAst.document -&gt; string
   val <a href="#val-tocommonmarkxml">toCommonMarkXml</a> : MdAst.document -&gt; string
-  val <a href="#val-tojson">toJson</a> : MdAst.document -&gt; Json.value
   val <a href="#val-todoc">toDoc</a> : MdAst.document -&gt; role Pretty.doc
   val <a href="#val-totext">toText</a> : int -&gt; MdAst.document -&gt; string
 end
@@ -170,7 +170,7 @@ val writeFile : MdConfig.emit_config -> string -> MdAst.document -> unit
 ```
 
 `writeFile opts path doc` atomically writes `doc` to `path` via sibling
-temp file, [`Posix.IO.fsync`](../../basis/sig/POSIX_IO.md#val-fsync), and [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename).
+temp file and atomic rename ([`FileIo.writeBytesAtomic`](../../io/sig/FILE_IO.md#val-writebytesatomic)).
 
 ## HTML, CommonMark XML, JSON &amp; Pretty rendering
 
@@ -190,6 +190,24 @@ val toHtmlWith : MdConfig.html_config -> MdAst.document -> string
 
 `toHtmlWith opts doc` renders `doc` as HTML under explicit `opts`.
 
+### <a name="val-tohtmlwithmath"></a>`toHtmlWithMath`
+
+```sml
+val toHtmlWithMath : MdConfig.html_config * ({display : bool, tex : string} -> string) -> MdAst.document -> string
+```
+
+`toHtmlWithMath (opts, renderMath) doc` renders `doc` as HTML using a custom
+callback for inline and display math spans.
+
+Calls `renderMath {display = false, tex}` for inline math and
+`renderMath {display = true, tex}` for display math blocks (for example,
+rendering LaTeX into inline W3C MathML `<math>`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-tohtmlwithmath.display"></a>`display` | `bool` |  |
+| <a name="fld-tohtmlwithmath.tex"></a>`tex` | `string` |  |
+
 ### <a name="val-tocommonmarkxml"></a>`toCommonMarkXml`
 
 ```sml
@@ -198,14 +216,6 @@ val toCommonMarkXml : MdAst.document -> string
 
 `toCommonMarkXml doc` renders `doc` in official CommonMark XML DTD format
 (`http://commonmark.org/xml/1.0`, matching `cmark --to xml`).
-
-### <a name="val-tojson"></a>`toJson`
-
-```sml
-val toJson : MdAst.document -> Json.value
-```
-
-`toJson doc` exports `doc` as a structured [`Json.value`](../../json/sig/JSON.md#type-value) AST.
 
 ### <a name="val-todoc"></a>`toDoc`
 

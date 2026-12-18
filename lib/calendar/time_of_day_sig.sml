@@ -1,7 +1,7 @@
 (* Unboxed 63-bit nanosecond-resolution civil wall-clock time of day in
    `[00:00:00.000000000 .. 23:59:59.999999999]`.
 
-   Area: Date and time *)
+   Area: Mathematics, time, and finance *)
 signature TIME_OF_DAY =
 sig
   (* Civil time of day stored as an unboxed 63-bit nanosecond count since midnight. *)

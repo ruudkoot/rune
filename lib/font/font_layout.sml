@@ -602,9 +602,11 @@ struct
               | (_, NONE) => [stripTrailingSpaces pToks]
               | (GreedyWrap, SOME mw) => breakGreedy (pToks, Real.max (1.0, mw))
               | (KnuthPlassOptimal, SOME mw) => breakKnuthPlass (pToks, Real.max (1.0, mw), align)
-            val cnt = List.length rawLines
+            fun tagLast [] = []
+              | tagLast [ln] = [(ln, true)]
+              | tagLast (ln :: rest) = (ln, false) :: tagLast rest
           in
-            List.tabulate (cnt, fn i => (List.nth (rawLines, i), i = cnt - 1))
+            tagLast rawLines
           end) hardParas)
 
       (* Measure natural widths first so AlignCenter/AlignRight work even when maxWidthPt = NONE *)

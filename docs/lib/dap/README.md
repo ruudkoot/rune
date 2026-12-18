@@ -4,9 +4,9 @@ The Debug Adapter Protocol's messages. Requests, responses and events are
 values, read from JSON and written to it, framed as the protocol frames
 them.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [d](index/d.md) [e](index/e.md) [f](index/f.md) [i](index/i.md) [m](index/m.md) [o](index/o.md) [r](index/r.md) [s](index/s.md) [t](index/t.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Data formats
+## Networking and protocols
 
 | Signature |  |
 | --- | --- |

@@ -550,11 +550,7 @@ struct
       build (XmlCursor.fromDocument xmlDoc)
     end
 
-  val svgMatchEnv : CssSelect.match_env = {
-    namespaces = [(SOME "svg", Svg.svgNamespace), (SOME "xlink", XLink.xlinkNamespace)],
-    targetId = NONE,
-    activeStates = []
-  }
+  val svgMatchEnv : CssSelect.match_env = SvgCss.svgMatchEnv
 
   fun isNonElemSvgNode (Svg.Comment _) = true
     | isNonElemSvgNode (Svg.PI _) = true
@@ -579,7 +575,7 @@ struct
                | IC {cur, kids = childIcs, ...} :: icRest =>
                    let
                      val () =
-                       if CssSelect.matches svgMatchEnv (sels, cur) then
+                       if XmlCssSelect.matches svgMatchEnv (sels, cur) then
                          matchesRev := n :: !matchesRev
                        else ()
                      val () =
@@ -722,15 +718,15 @@ struct
 
       val xmlDoc = Svg.toXml Svg.defaultWriteConfig docForCascade
       val cascadeCfg : CssCascade.config = {
-        registry = CssCascade.svgRegistry,
+        registry = SvgCss.svgRegistry,
         media = media,
         matchEnv = svgMatchEnv,
         userAgentSheets = [],
         authorSheets = [],
         importResolver = NONE,
-        presAttrNames = #presAttrNames CssCascade.defaultSvgConfig
+        presAttrNames = #presAttrNames SvgCss.defaultSvgConfig
       }
-      val computedVec = CssCascade.cascadeDocument cascadeCfg xmlDoc
+      val computedVec = XmlCssCascade.cascadeDocument cascadeCfg xmlDoc
       val rootIc = indexXmlDoc xmlDoc
 
       fun applyToCommon (cur : XmlCursor.cursor, idx : int, c : Svg.common) : Svg.common =
@@ -749,7 +745,7 @@ struct
               end
             val () =
               List.app (fn (rEnv, sels, decls) =>
-                if CssSelect.matches rEnv (sels, cur) then
+                if XmlCssSelect.matches rEnv (sels, cur) then
                   List.app (fn d =>
                     let val exp = CssValue.expandShorthand d
                     in List.app (fn ed => addPropName (#name ed)) exp end)
@@ -1703,7 +1699,7 @@ struct
         let
           val u = StringMap.unionWith (fn ((), ()) => ()) (dst, src)
         in
-          (u, changed orelse StringMap.numItems u > StringMap.numItems dst)
+          (u, changed orelse StringMap.size u > StringMap.size dst)
         end
 
       fun fixpoint (reach : unit smap) : unit smap =

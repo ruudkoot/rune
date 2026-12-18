@@ -32,7 +32,7 @@ struct
            else chunks (Sha256.update (context, Byte.bytesToString bytes)) end
       val hash = (chunks Sha256.empty before BinIO.closeIn input)
                    handle e => (BinIO.closeIn input; raise e)
-    in String.substring (Hex.fromBytes hash, 0, 32) end
+    in String.substring (Hex.encodeString hash, 0, 32) end
   (* sha256sum is the existing native tool adapter. Use it when available
      so launching a cached compiler does not hash megabytes in the VM.
      The portable SML implementation remains the fallback and the oracle

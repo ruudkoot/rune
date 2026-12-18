@@ -34,21 +34,21 @@ struct
       val r = YamlStream.fromChunks cfg refill
       val (docs, scalars, maxOff) =
         YamlStream.fold
-          (fn (YamlStream.DocumentStart _, sp, (d, s, _)) => (d + 1, s, #byteOffset (#endPos sp))
-            | (YamlStream.Scalar _, sp, (d, s, _)) => (d, s + 1, #byteOffset (#endPos sp))
-            | (_, sp, (d, s, _)) => (d, s, #byteOffset (#endPos sp)))
-          (0, 0, 0) r
+          (fn (YamlStream.DocumentStart _, sp, (d, s, m)) => (d + 1, s, IntInf.max (m, #byteOffset (#endPos sp)))
+            | (YamlStream.Scalar _, sp, (d, s, m)) => (d, s + 1, IntInf.max (m, #byteOffset (#endPos sp)))
+            | (_, sp, (d, s, m)) => (d, s, IntInf.max (m, #byteOffset (#endPos sp))))
+          (0, 0, IntInf.fromInt 0) r
       val expectedDocs = targetChunks * 160
       val ok =
         docs = expectedDocs
         andalso scalars = expectedDocs * 12
         andalso !totalBytes >= targetBytes
-        andalso maxOff >= targetBytes - 64
+        andalso IntInf.>= (maxOff, IntInf.fromInt (targetBytes - 64))
     in
       print ((if ok then "PASS" else "FAIL") ^ " yaml-stream-bound: bytes="
              ^ Int.toString (!totalBytes) ^ " docs=" ^ Int.toString docs
              ^ " scalars=" ^ Int.toString scalars
-             ^ " maxOffset=" ^ Int.toString maxOff ^ "\n");
+             ^ " maxOffset=" ^ IntInf.toString maxOff ^ "\n");
       if ok then () else OS.Process.exit OS.Process.failure
     end
 end

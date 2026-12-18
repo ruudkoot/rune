@@ -7,7 +7,7 @@
    holds for every operation until it is set again, as Go's are, and an
    operation that would wait past it fails with `NetError.TimedOut`.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `NET_CONN`, `NET_DRIVER` *)
 signature NET_DEADLINE =

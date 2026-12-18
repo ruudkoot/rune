@@ -12,7 +12,7 @@
    control strings are consumed through their terminators across writes,
    without putting their payload on screen. Other escapes are ignored.
 
-   Area: Terminals *)
+   Area: Text and terminals *)
 signature EMULATOR =
 sig
   (* A cell of the screen: the cluster it shows (" " when blank, "" for

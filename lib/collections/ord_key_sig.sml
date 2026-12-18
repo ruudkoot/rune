@@ -1,6 +1,6 @@
 (* Totally ordered keys for persistent maps and sets.
 
-   Area: Data structures and binary *)
+   Area: Data structures, binary, and I/O *)
 signature ORD_KEY =
 sig
   (* The key type equipped with a strict total order. *)

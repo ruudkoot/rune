@@ -11,8 +11,8 @@ struct
   structure F = F
 
   type var = int
-  type lin = (var * F.num) list * F.num
-  datatype rel = EQ | LE | LT | GE | GT
+  type lin = (F.num * var) list * F.num
+  datatype rel = Eq | Le | Lt | Ge | Gt
   datatype opt_result = Unbounded | Infeasible | Optimal of F.num * bool
 
   (* Symbolic extended numbers v + k * eps with infinitesimal eps > 0. *)
@@ -53,14 +53,18 @@ struct
       else go n
     end
 
-  fun flipRel EQ = EQ
-    | flipRel LE = GE
-    | flipRel LT = GT
-    | flipRel GE = LE
-    | flipRel GT = LT
+  fun flipRel Eq = Eq
+    | flipRel Le = Ge
+    | flipRel Lt = Gt
+    | flipRel Ge = Le
+    | flipRel Gt = Lt
 
   (* Sparse sorted linear rows: strictly ascending by var, all coeffs non-zero. *)
   type row = (var * F.num) list
+  type raw_lin = row * F.num
+
+  fun toPublicLin ((r, c) : raw_lin) : lin =
+    (List.map (fn (v, a) => (a, v)) r, c)
 
   fun lookupRow ([] : row, _ : var) : F.num option = NONE
     | lookupRow ((v, c) :: rest, target) =
@@ -124,8 +128,8 @@ struct
         go r
       end
 
-  fun normalizeTerms (terms : (var * F.num) list) : row =
-    List.foldl (fn ((v, c), acc) => insertTerm (v, c, acc)) [] terms
+  fun normalizeTerms (terms : (F.num * var) list) : row =
+    List.foldl (fn ((c, v), acc) => insertTerm (v, c, acc)) [] terms
 
   datatype trail_entry =
       TrailLower of var * ext option
@@ -554,21 +558,21 @@ struct
 
   fun assertBound (st : state, v : var, rel : rel, rhs : F.num) : bool =
     case rel of
-      LE => assertUpper (st, v, (rhs, F.zero))
-    | LT => assertUpper (st, v, (rhs, fNegOne))
-    | GE => assertLower (st, v, (rhs, F.zero))
-    | GT => assertLower (st, v, (rhs, F.one))
-    | EQ => assertLower (st, v, (rhs, F.zero)) andalso assertUpper (st, v, (rhs, F.zero))
+      Le => assertUpper (st, v, (rhs, F.zero))
+    | Lt => assertUpper (st, v, (rhs, fNegOne))
+    | Ge => assertLower (st, v, (rhs, F.zero))
+    | Gt => assertLower (st, v, (rhs, F.one))
+    | Eq => assertLower (st, v, (rhs, F.zero)) andalso assertUpper (st, v, (rhs, F.zero))
 
   fun checkConstRel (c : F.num, rel : rel) : bool =
     case (F.compare (c, F.zero), rel) of
-      (EQUAL, EQ) => true
-    | (EQUAL, LE) => true
-    | (EQUAL, GE) => true
-    | (LESS, LE) => true
-    | (LESS, LT) => true
-    | (GREATER, GE) => true
-    | (GREATER, GT) => true
+      (EQUAL, Eq) => true
+    | (EQUAL, Le) => true
+    | (EQUAL, Ge) => true
+    | (LESS, Le) => true
+    | (LESS, Lt) => true
+    | (GREATER, Ge) => true
+    | (GREATER, Gt) => true
     | _ => false
 
   (* Express normalized linear terms in terms of current non-basic variables. *)
@@ -684,11 +688,11 @@ struct
           end
       in
         case rel of
-          LE => negInfeasible GT
-        | LT => negInfeasible GE
-        | GE => negInfeasible LT
-        | GT => negInfeasible LE
-        | EQ => negInfeasible LT andalso negInfeasible GT
+          Le => negInfeasible Gt
+        | Lt => negInfeasible Ge
+        | Ge => negInfeasible Lt
+        | Gt => negInfeasible Le
+        | Eq => negInfeasible Lt andalso negInfeasible Gt
       end
 
   (* Primal Simplex minimization over symbolic extended numbers with Bland's
@@ -833,7 +837,7 @@ struct
 
   fun sup (st : state, (terms, const) : lin) : opt_result =
     let
-      val negLin = (List.map (fn (v, c) => (v, F.neg c)) terms, F.neg const)
+      val negLin = (List.map (fn (c, v) => (F.neg c, v)) terms, F.neg const)
     in
       case inf (st, negLin) of
         Unbounded => Unbounded
@@ -858,7 +862,7 @@ struct
         case fastFixed of
           SOME c => SOME c
         | NONE =>
-            let val lin = ([(v, F.one)], F.zero)
+            let val lin = ([(F.one, v)], F.zero)
             in
               case inf (st, lin) of
                 Optimal (lo, false) =>
@@ -872,12 +876,12 @@ struct
 
   fun minimize (st : state, (terms, const) : lin) : bool =
     case inf (st, (terms, const)) of
-      Optimal (v, false) => addConstraint (st, (terms, F.sub (const, v)), EQ)
+      Optimal (v, false) => addConstraint (st, (terms, F.sub (const, v)), Eq)
     | _ => false
 
   fun maximize (st : state, (terms, const) : lin) : bool =
     case sup (st, (terms, const)) of
-      Optimal (v, false) => addConstraint (st, (terms, F.sub (const, v)), EQ)
+      Optimal (v, false) => addConstraint (st, (terms, F.sub (const, v)), Eq)
     | _ => false
 
   (* Deduplicate a variable list preserving first-occurrence order. *)
@@ -992,8 +996,8 @@ struct
                   NONE => best := SOME (lb, lbStrict, snapshotInts ())
                 | SOME (v, fl, cl, preferLower) =>
                     let
-                      val cLo = ([(v, F.one)], F.neg (fromIntInf fl))
-                      val cHi = ([(v, F.one)], F.neg (fromIntInf cl))
+                      val cLo = ([(F.one, v)], F.neg (fromIntInf fl))
+                      val cHi = ([(F.one, v)], F.neg (fromIntInf cl))
                       fun tryBranch (c, rel) =
                         let
                           val m = checkpoint st
@@ -1004,9 +1008,9 @@ struct
                         end
                     in
                       if preferLower then
-                        (tryBranch (cLo, LE); tryBranch (cHi, GE))
+                        (tryBranch (cLo, Le); tryBranch (cHi, Ge))
                       else
-                        (tryBranch (cHi, GE); tryBranch (cLo, LE))
+                        (tryBranch (cHi, Ge); tryBranch (cLo, Le))
                     end
 
         val rootMark = checkpoint st
@@ -1020,15 +1024,15 @@ struct
 
   (* ---- Projection (Gaussian elimination + Fourier-Motzkin + redundancy removal) ---- *)
 
-  fun addLin ((t1, c1) : lin, (t2, c2) : lin) : lin =
+  fun addLin ((t1, c1) : raw_lin, (t2, c2) : raw_lin) : raw_lin =
     (addScaledRow (t1, F.one, t2), F.add (c1, c2))
 
-  fun scaleLin (s : F.num, (t, c) : lin) : lin =
+  fun scaleLin (s : F.num, (t, c) : raw_lin) : raw_lin =
     if F.isZero s then ([], F.zero)
     else (scaleRow (s, t), F.mul (s, c))
 
   (* Substitute x_v = expr (where expr does not mention v) into target. *)
-  fun substVar (v : var, expr : lin, (terms, c) : lin) : lin =
+  fun substVar (v : var, expr : raw_lin, (terms, c) : raw_lin) : raw_lin =
     case lookupRow (terms, v) of
       NONE => (terms, c)
     | SOME a =>
@@ -1037,7 +1041,7 @@ struct
 
   (* Solve eq = 0 for variable v (assuming v has nonzero coeff a in eq):
      x_v = -(1/a) * (eq - a * x_v). *)
-  fun solveFor (v : var, (terms, c) : lin) : lin =
+  fun solveFor (v : var, (terms, c) : raw_lin) : raw_lin =
     case lookupRow (terms, v) of
       NONE => raise Fail "SimplexFn.solveFor: missing variable"
     | SOME a => scaleLin (F.neg (F.div (F.one, a)), (removeRow (terms, v), c))
@@ -1045,7 +1049,7 @@ struct
   (* Normalize a linear expression so its leading coefficient has |c| = 1.
      For equalities (forcePos = true), make leading coefficient +1.
      For inequalities (forcePos = false), divide by |lead| > 0 to preserve <= / <. *)
-  fun normLin (forcePos : bool, (terms, c) : lin) : lin =
+  fun normLin (forcePos : bool, (terms, c) : raw_lin) : raw_lin =
     case terms of
       [] => ([], c)
     | (_, lead) :: _ =>
@@ -1070,7 +1074,7 @@ struct
   (* Deduplicate parallel inequalities (keeping the tightest bound for each
      normalized direction) and extract any opposite non-strict pairs that form
      an exact equality. *)
-  fun simplifyIneqs (ineqs : (lin * bool) list) : lin list * (lin * bool) list =
+  fun simplifyIneqs (ineqs : (raw_lin * bool) list) : raw_lin list * (raw_lin * bool) list =
     let
       (* Insert normalized inequality into bucket list grouped by direction. *)
       fun insert ((terms, c), strict, acc) =
@@ -1113,9 +1117,9 @@ struct
     end
 
   (* Reduced Row Echelon Form over equalities (pivot variables strictly increasing). *)
-  fun rrefEqs (eqs : lin list) : lin list =
+  fun rrefEqs (eqs : raw_lin list) : raw_lin list =
     let
-      fun elim (rawEqs : lin list, pivots : (var * lin) list) : (var * lin) list =
+      fun elim (rawEqs : raw_lin list, pivots : (var * raw_lin) list) : (var * raw_lin) list =
         case rawEqs of
           [] => List.rev pivots
         | eq :: rest =>
@@ -1148,7 +1152,7 @@ struct
     end
 
   fun project (st : state, keepVars : var list) : (lin * rel) list =
-    if not (!(#feasible st)) then [(([], F.zero), LT)]
+    if not (!(#feasible st)) then [(([], F.zero), Lt)]
     else
       let
         val n = !(#nVars st)
@@ -1203,7 +1207,7 @@ struct
               else firstElimVar rest
 
         (* Step 2: Gaussian elimination of all non-kept variables appearing in equalities. *)
-        fun gaussElim (eqs : lin list, ineqs : (lin * bool) list) : lin list * (lin * bool) list =
+        fun gaussElim (eqs : raw_lin list, ineqs : (raw_lin * bool) list) : raw_lin list * (raw_lin * bool) list =
           let
             fun findEqWithElim ([], skipped) = NONE
               | findEqWithElim (eq :: rest, skipped) =
@@ -1225,7 +1229,7 @@ struct
 
         (* Step 3: Fourier-Motzkin elimination of remaining non-kept variables,
            choosing the variable with minimal |pos| * |neg| fill-in each round. *)
-        fun collectElimVars (ineqs : (lin * bool) list) : var list =
+        fun collectElimVars (ineqs : (raw_lin * bool) list) : var list =
           let
             val seen = Array.array (n, false)
             fun mark [] = ()
@@ -1241,8 +1245,8 @@ struct
             gather (Int.- (n, 1), [])
           end
 
-        fun partitionVar (v : var, ineqs : (lin * bool) list)
-            : (lin * bool) list * (lin * bool) list * (lin * bool) list =
+        fun partitionVar (v : var, ineqs : (raw_lin * bool) list)
+            : (raw_lin * bool) list * (raw_lin * bool) list * (raw_lin * bool) list =
           let
             fun go ([], pos, neg, zero) = (pos, neg, zero)
               | go (((t, c), s) :: rest, pos, neg, zero) =
@@ -1257,7 +1261,7 @@ struct
             go (ineqs, [], [], [])
           end
 
-        fun eliminateAll (eqs : lin list, ineqs : (lin * bool) list) : lin list * (lin * bool) list =
+        fun eliminateAll (eqs : raw_lin list, ineqs : (raw_lin * bool) list) : raw_lin list * (raw_lin * bool) list =
           let
             val (eqs1, ineqs1) = gaussElim (eqs, ineqs)
             val (newEqs, ineqs2) = simplifyIneqs ineqs1
@@ -1315,21 +1319,21 @@ struct
             assign (keep, 0)
           end
 
-        fun remapLin ((t, c) : lin) : lin =
-          (List.map (fn (v, a) => (Array.sub (varMap, v), a)) t, c)
+        fun remapLin ((t, c) : raw_lin) : lin =
+          (List.map (fn (v, a) => (a, Array.sub (varMap, v))) t, c)
 
         val pSt = create ()
         val () =
           let fun mk 0 = () | mk k = (ignore (freshVar pSt); mk (Int.- (k, 1)))
           in mk keepCount end
-        val () = List.app (fn e => ignore (addConstraint (pSt, remapLin e, EQ))) projEqs0
-        val () = List.app (fn (l, s) => ignore (addConstraint (pSt, remapLin l, if s then LT else LE))) projIneqs0
+        val () = List.app (fn e => ignore (addConstraint (pSt, remapLin e, Eq))) projEqs0
+        val () = List.app (fn (l, s) => ignore (addConstraint (pSt, remapLin l, if s then Lt else Le))) projIneqs0
 
         (* Detect implicit equalities among non-strict inequalities *)
         val (extraEqs, remIneqs0) =
           List.foldr
             (fn ((l, s), (es, is)) =>
-              if not s andalso entailed (pSt, remapLin l, EQ) then (l :: es, is)
+              if not s andalso entailed (pSt, remapLin l, Eq) then (l :: es, is)
               else (es, (l, s) :: is))
             ([], [])
             projIneqs0
@@ -1358,13 +1362,13 @@ struct
         val () =
           let fun mk 0 = () | mk k = (ignore (freshVar rSt); mk (Int.- (k, 1)))
           in mk keepCount end
-        val () = List.app (fn e => ignore (addConstraint (rSt, remapLin e, EQ))) finalEqs
+        val () = List.app (fn e => ignore (addConstraint (rSt, remapLin e, Eq))) finalEqs
 
-        fun filterRedundant (cs : (lin * bool) list) : (lin * bool) list =
+        fun filterRedundant (cs : (raw_lin * bool) list) : (raw_lin * bool) list =
           case cs of
             [] => []
           | [(l, s)] =>
-              if entailed (rSt, remapLin l, if s then LT else LE) then []
+              if entailed (rSt, remapLin l, if s then Lt else Le) then []
               else [(l, s)]
           | _ =>
               let
@@ -1374,14 +1378,14 @@ struct
                 val m1 = checkpoint rSt
                 val () =
                   List.app
-                    (fn (l, s) => ignore (addConstraint (rSt, remapLin l, if s then LT else LE)))
+                    (fn (l, s) => ignore (addConstraint (rSt, remapLin l, if s then Lt else Le)))
                     left
                 val keptRight = filterRedundant right
                 val () = restore (rSt, m1)
                 val m2 = checkpoint rSt
                 val () =
                   List.app
-                    (fn (l, s) => ignore (addConstraint (rSt, remapLin l, if s then LT else LE)))
+                    (fn (l, s) => ignore (addConstraint (rSt, remapLin l, if s then Lt else Le)))
                     keptRight
                 val keptLeft = filterRedundant left
                 val () = restore (rSt, m2)
@@ -1392,17 +1396,17 @@ struct
         val finalIneqs = filterRedundant cleanIneqs
 
         (* Format each constraint canonically with positive leading coefficient. *)
-        val eqOut = List.map (fn e => (normLin (true, e), EQ)) finalEqs
+        val eqOut = List.map (fn e => (toPublicLin (normLin (true, e)), Eq)) finalEqs
         val ineqOut =
           List.map
             (fn ((t, c), strict) =>
               case t of
                 (_, lead) :: _ =>
                   if F.compare (lead, F.zero) = LESS then
-                    (normLin (true, (t, c)), if strict then GT else GE)
+                    (toPublicLin (normLin (true, (t, c))), if strict then Gt else Ge)
                   else
-                    (normLin (true, (t, c)), if strict then LT else LE)
-              | [] => ((t, c), if strict then LT else LE))
+                    (toPublicLin (normLin (true, (t, c))), if strict then Lt else Le)
+              | [] => (toPublicLin (t, c), if strict then Lt else Le))
             finalIneqs
       in
         eqOut @ ineqOut

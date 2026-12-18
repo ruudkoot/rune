@@ -1,12 +1,12 @@
 # structure XmlStream
 
-[XML](../README.md) &rsaquo; XML &rsaquo; [Structures](../structures.md) &rsaquo; **XmlStream**
+[XML](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **XmlStream**
 
 |  |  |
 | --- | --- |
 | Signature | [`XML_STREAM`](../sig/XML_STREAM.md) |
 | Status | required |
-| Members | 25 |
+| Members | 26 |
 | Tests | not listed |
 | Source | [lib/xml/xml\_stream.sml](../../../../lib/xml/xml_stream.sml) |
 
@@ -29,22 +29,23 @@ What each means is on [`XML_STREAM`](../sig/XML_STREAM.md); the types are this s
 | type | [`reader`](../sig/XML_STREAM.md#type-reader) | *a type of its own* |
 | type | [`write_options`](../sig/XML_STREAM.md#type-write_options) | `{emptyElementSyntax : bool, encoding : Encoding.scheme, version : XmlName.version, writeXmlDecl : bool}` |
 | type | [`writer`](../sig/XML_STREAM.md#type-writer) | *a type of its own* |
-| val | [`app`](../sig/XML_STREAM.md#val-app) | `(event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} -> unit) -> reader -> unit` |
+| val | [`app`](../sig/XML_STREAM.md#val-app) | `(event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} -> unit) -> reader -> unit` |
 | val | [`defaultWriteOptions`](../sig/XML_STREAM.md#val-defaultwriteoptions) | `write_options` |
-| val | [`feed`](../sig/XML_STREAM.md#val-feed) | `push_decoder * Word8VectorSlice.slice -> (event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}) list * push_decoder` |
-| val | [`finishPush`](../sig/XML_STREAM.md#val-finishpush) | `push_decoder -> (event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}) list` |
+| val | [`feed`](../sig/XML_STREAM.md#val-feed) | `push_decoder * Word8VectorSlice.slice -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) list * push_decoder` |
+| val | [`finishPush`](../sig/XML_STREAM.md#val-finishpush) | `push_decoder -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) list` |
 | val | [`finishWriter`](../sig/XML_STREAM.md#val-finishwriter) | `writer -> unit` |
-| val | [`fold`](../sig/XML_STREAM.md#val-fold) | `(event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} * 'a -> 'a) -> 'a -> reader -> 'a` |
+| val | [`fold`](../sig/XML_STREAM.md#val-fold) | `(event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} * 'a -> 'a) -> 'a -> reader -> 'a` |
 | val | [`fromBinStream`](../sig/XML_STREAM.md#val-frombinstream) | `XmlConfig.config -> BinIO.instream -> reader` |
 | val | [`fromBytes`](../sig/XML_STREAM.md#val-frombytes) | `XmlConfig.config -> Word8Vector.vector -> reader` |
 | val | [`fromChunks`](../sig/XML_STREAM.md#val-fromchunks) | `XmlConfig.config -> (unit -> Word8VectorSlice.slice option) -> reader` |
 | val | [`fromString`](../sig/XML_STREAM.md#val-fromstring) | `XmlConfig.config -> string -> reader` |
 | val | [`fromSubstring`](../sig/XML_STREAM.md#val-fromsubstring) | `XmlConfig.config -> Substring.substring -> reader` |
 | val | [`fromTextStream`](../sig/XML_STREAM.md#val-fromtextstream) | `XmlConfig.config -> TextIO.instream -> reader` |
-| val | [`next`](../sig/XML_STREAM.md#val-next) | `reader -> (event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}) option` |
+| val | [`next`](../sig/XML_STREAM.md#val-next) | `reader -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) option` |
 | val | [`pushDecoder`](../sig/XML_STREAM.md#val-pushdecoder) | `XmlConfig.config -> push_decoder` |
 | val | [`writeEvent`](../sig/XML_STREAM.md#val-writeevent) | `writer * event -> unit` |
 | val | [`writerToBinStream`](../sig/XML_STREAM.md#val-writertobinstream) | `write_options -> BinIO.outstream -> writer` |
+| val | [`writerToByteSink`](../sig/XML_STREAM.md#val-writertobytesink) | `write_options -> (Word8VectorSlice.slice -> unit) -> writer` |
 | val | [`writerToSink`](../sig/XML_STREAM.md#val-writertosink) | `write_options -> (string -> unit) -> writer` |
 | val | [`writerToTextStream`](../sig/XML_STREAM.md#val-writertotextstream) | `write_options -> TextIO.outstream -> writer` |
 

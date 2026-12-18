@@ -1,6 +1,6 @@
 # structure FdDomain
 
-[Finite-domain constraint solver](../README.md) &rsaquo; Finite domains &rsaquo; [Structures](../structures.md) &rsaquo; **FdDomain**
+[Finite-domain constraint solver](../README.md) &rsaquo; Logic and solvers &rsaquo; [Structures](../structures.md) &rsaquo; **FdDomain**
 
 |  |  |
 | --- | --- |

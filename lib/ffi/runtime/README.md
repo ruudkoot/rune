@@ -1,6 +1,6 @@
 # Foreign runtime support
 
-Area: Foreign interfaces
+<!-- Area: Foreign interfaces -->
 
 Ordinary SML support over the trusted `RuneForeign` bridge. No primitives
 are declared here. `ForeignMemory` owns or bounds native storage and supplies

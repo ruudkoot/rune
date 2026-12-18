@@ -7,8 +7,11 @@ grapheme clusters as Unicode Standard Annex #29 defines them, the
 normalisation forms NFC and NFD of Annex #15, the identifiers of Annex #31
 with the profile that Rune takes for Standard ML, the security mechanisms
 of Unicode Technical Standard #39, the general category, the simple
-case mappings and the white space of a code point, and full Unicode case
-folding and special casing.
+case mappings and the white space of a code point, full Unicode case
+folding and special casing, the bidirectional algorithm of Annex #9
+(`Bidi`), the line breaking algorithm of Annex #14 (`LineBreak`), the
+scripts, script extensions, joining types and blocks of Annex #24
+(`Script`), and IETF BCP 47 / RFC 5646 language tags (`Bcp47`).
 
 The tables are made from the Unicode Character Database by
 `bin/rune-generate unicode`, all of one version. The profile of

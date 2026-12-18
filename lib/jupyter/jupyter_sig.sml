@@ -11,7 +11,7 @@
    `kernel_info_request` and `shutdown_request` itself, and gives the
    other requests to the language.
 
-   Area: Networking *)
+   Area: Networking and protocols *)
 signature JUPYTER =
 sig
   (* The connection file a kernel is started with: where to bind, and the
@@ -47,16 +47,38 @@ sig
      the key is empty. *)
   val sign : string * string list -> string
 
-  (* `encode key m` is the parts of `m` on the wire, signed with `key`. *)
+  (* `signWith (scheme, key, parts)` signs `parts` under `key` using the
+     connection's `signature_scheme`.
+
+     Supports `"hmac-sha256"`, `"hmac-sha512"`, `"hmac-sha384"`, and
+     `"hmac-sha1"`.
+
+     Raises: `Connection` when `scheme` is unsupported. *)
+  val signWith : string * string * string list -> string
+
+  (* `encode key m` is the parts of `m` on the wire, signed with `key`
+     using HMAC-SHA256. *)
   val encode : string -> message -> string list
 
+  (* `encodeWith (scheme, key) m` is the parts of `m` on the wire, signed
+     with `key` using `scheme`.
+
+     Raises: `Connection` when `scheme` is unsupported. *)
+  val encodeWith : string * string -> message -> string list
+
   (* `decode key parts` is the message of the wire's `parts`, or `NONE`
-     when they are not one or their signature is not `key`'s.
+     when they are not one or their HMAC-SHA256 signature is not `key`'s.
 
      What `encode` writes, `decode` reads back with the same key, when the
      message's JSON is as lib/json reads it back; tests/lib/jupyter checks
      that, and that another key or a changed part is refused. *)
   val decode : string -> string list -> message option
+
+  (* `decodeWith (scheme, key) parts` is `decode` verifying signatures under
+     `scheme` in constant time (case-insensitive hexadecimal).
+
+     Raises: `Connection` when `scheme` is unsupported. *)
+  val decodeWith : string * string -> string list -> message option
 
   (* A kernel: its sockets, its session and the count of executions. *)
   type kernel

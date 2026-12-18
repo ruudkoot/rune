@@ -1,6 +1,6 @@
 # structure Normalize
 
-[Unicode](../README.md) &rsaquo; Unicode &rsaquo; [Structures](../structures.md) &rsaquo; **Normalize**
+[Unicode](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **Normalize**
 
 |  |  |
 | --- | --- |

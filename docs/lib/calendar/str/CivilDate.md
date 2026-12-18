@@ -1,6 +1,6 @@
 # structure CivilDate
 
-[Dates, times, and calendars](../README.md) &rsaquo; Date and time &rsaquo; [Structures](../structures.md) &rsaquo; **CivilDate**
+[Dates, times, and calendars](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **CivilDate**
 
 |  |  |
 | --- | --- |

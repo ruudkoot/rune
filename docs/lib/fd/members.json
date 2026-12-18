@@ -371,7 +371,7 @@
      "kind": "val",
      "name": "restore",
      "spec": "val restore : store * int -> unit",
-     "doc": "`restore (st, mark)` restores `st` to the exact state at `mark`.\n\nUndoes domain narrowings, newly allocated variables, posted propagators,\nentailment deactivations, failure flags, and internal propagator state.\n\n**Raises** `Subscript` if `mark` is negative or past the current trail top.\n\n",
+     "doc": "`restore (st, mark)` restores `st` to the exact state at `mark`.\n\nUndoes domain narrowings, newly allocated variables, posted propagators,\nentailment deactivations, failure flags, and internal propagator state.\n\n**Raises** `Domain` if `mark` is negative or past the current trail top.\n\n",
      "page": "sig/FD_SOLVER.md#val-restore"
     },
     {

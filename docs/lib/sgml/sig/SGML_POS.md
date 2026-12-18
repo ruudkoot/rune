@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 11 of 11 entries documented |
+| Documentation | 12 of 12 entries documented |
 | Tests | not listed |
 | Source | [lib/sgml/sgml\_pos\_sig.sml](../../../../lib/sgml/sgml_pos_sig.sml) |
 
@@ -19,21 +19,22 @@ structure SgmlPos :> SGML_POS
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`SgmlPos`](../str/SgmlPos.md) | Source positions, spans, and structured diagnostics for lib/sgml. | [lib/sgml/sgml\_pos.sml](../../../../lib/sgml/sgml_pos.sml) |
+| [`SgmlPos`](../str/SgmlPos.md) | Source positions, spans, and structured diagnostics for lib/sgml (delegating to `SourcePos`). | [lib/sgml/sgml\_pos.sml](../../../../lib/sgml/sgml_pos.sml) |
 
-Source positions, spans, and structured diagnostics for ISO 8879 SGML.
+Source positions, spans, and structured diagnostics for ISO 8879 SGML
+(delegating to [`SourcePos`](../../source/str/SourcePos.md)).
 
-Byte offsets use Rune's 63-bit `int` so streaming multi-gigabyte SGML
-documents works without overflow or heap allocation. Line and column
-numbers are 1-based, with columns counted in Unicode scalar values.
+Byte offsets use [`IntInf.int`](../../basis/sig/INTEGER.md#type-int) for large-stream safety on both 31-bit and
+63-bit hosts. Line and column numbers are 1-based, with columns counted in
+Unicode scalar values.
 
 ## Interface
 
 <pre>
 signature SGML_POS =
 sig
-  type <a href="#type-pos">pos</a> = {<a href="#fld-pos.byteoffset">byteOffset</a> : int, <a href="#fld-pos.line">line</a> : int, <a href="#fld-pos.column">column</a> : int}
-  type <a href="#type-span">span</a> = {<a href="#fld-span.source">source</a> : string option, <a href="#fld-span.startpos">startPos</a> : pos, <a href="#fld-span.endpos">endPos</a> : pos}
+  type <a href="#type-pos">pos</a> = SourcePos.pos
+  type <a href="#type-span">span</a> = SourcePos.span
   datatype <a href="#type-error_category">error_category</a> =
       <a href="#con-lexical">Lexical</a>
     | <a href="#con-syntax">Syntax</a>
@@ -48,15 +49,10 @@ sig
     | <a href="#con-limit">Limit</a>
     | <a href="#con-entityboundary">EntityBoundary</a>
     | <a href="#con-serialization">Serialization</a>
-  type <a href="#type-error">error</a> = {
-    <a href="#fld-error.category">category</a> : error_category,
-    <a href="#fld-error.code">code</a> : string,
-    <a href="#fld-error.message">message</a> : string,
-    <a href="#fld-error.span">span</a> : span,
-    <a href="#fld-error.entitystack">entityStack</a> : string list
-  }
+  type <a href="#type-error">error</a> = error_category SourcePos.diagnostic
   exception <a href="#exn-sgmlerror">SgmlError</a> of error
   val <a href="#val-start">start</a> : pos
+  val <a href="#val-emptyspan">emptySpan</a> : span
   val <a href="#val-spanat">spanAt</a> : string option * pos -&gt; span
   val <a href="#val-spanbetween">spanBetween</a> : span * span -&gt; span
   val <a href="#val-formatpos">formatPos</a> : pos -&gt; string
@@ -68,32 +64,20 @@ end
 ### <a name="type-pos"></a>`pos`
 
 ```sml
-type pos = {byteOffset : int, line : int, column : int}
+type pos = SourcePos.pos
 ```
 
 A point in an SGML input stream: 0-based byte offset and 1-based line
-and column.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-pos.byteoffset"></a>`byteOffset` | `int` |  |
-| <a name="fld-pos.line"></a>`line` | `int` |  |
-| <a name="fld-pos.column"></a>`column` | `int` |  |
+and column (delegating to [`SourcePos`](../../source/str/SourcePos.md)).
 
 ### <a name="type-span"></a>`span`
 
 ```sml
-type span = {source : string option, startPos : pos, endPos : pos}
+type span = SourcePos.span
 ```
 
 A source range between `startPos` and `endPos`, optionally tagged with
 an entity or file name.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-span.source"></a>`source` | `string option` |  |
-| <a name="fld-span.startpos"></a>`startPos` | `pos` |  |
-| <a name="fld-span.endpos"></a>`endPos` | `pos` |  |
 
 ### <a name="type-error_category"></a>`error_category`
 
@@ -135,25 +119,11 @@ Classification of an SGML error.
 ### <a name="type-error"></a>`error`
 
 ```sml
-type error = {
-  category : error_category,
-  code : string,
-  message : string,
-  span : span,
-  entityStack : string list
-}
+type error = error_category SourcePos.diagnostic
 ```
 
 A structured SGML diagnostic carrying category, machine code, human
-message, source span, and active entity expansion stack.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-error.category"></a>`category` | `error_category` |  |
-| <a name="fld-error.code"></a>`code` | `string` |  |
-| <a name="fld-error.message"></a>`message` | `string` |  |
-| <a name="fld-error.span"></a>`span` | `span` |  |
-| <a name="fld-error.entitystack"></a>`entityStack` | `string list` |  |
+message, source span, and optional context (e.g. active entity stack).
 
 ### <a name="exn-sgmlerror"></a>`SgmlError`
 
@@ -169,9 +139,19 @@ Raised by SGML parsers, validators, builders, CST updaters, and writers.
 val start : pos
 ```
 
-The initial position at byte offset 0, line 1, column 1.
+The initial position at byte offset 0, bit 0, line 1, column 1.
 
-**Example** `#byteOffset SgmlPos.start = 0 andalso #line SgmlPos.start = 1 andalso #column SgmlPos.start = 1`
+**Example** `#line SgmlPos.start = 1 andalso #column SgmlPos.start = 1`
+
+### <a name="val-emptyspan"></a>`emptySpan`
+
+```sml
+val emptySpan : span
+```
+
+A synthetic empty span at [`start`](#val-start) with no source name.
+
+**Example** `#source SgmlPos.emptySpan = NONE`
 
 ### <a name="val-spanat"></a>`spanAt`
 
@@ -207,7 +187,7 @@ val formatError : error -> string
 
 `formatError e` formats `e` as a concise single-line diagnostic.
 
-**Example** `SgmlPos.formatError {category = SgmlPos.Syntax, code = "SYN", message = "bad", span = SgmlPos.spanAt (SOME "a.sgm", SgmlPos.start), entityStack = []} = "a.sgm:1:1: [Syntax/SYN] bad"`
+**Example** `SgmlPos.formatError {category = SgmlPos.Syntax, code = "SYN", message = "bad", span = SgmlPos.spanAt (SOME "a.sgm", SgmlPos.start), context = NONE} = "a.sgm:1:1: [Syntax/SYN] bad"`
 
 ### <a name="val-formaterrorwithsource"></a>`formatErrorWithSource`
 

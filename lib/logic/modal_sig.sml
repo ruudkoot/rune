@@ -2,7 +2,7 @@
    Kripke semantic tableaux with subset/ancestor blocking returning closed
    proofs or finite Kripke countermodels, plus Standard Translation to FOL.
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature MODAL =
 sig
   (* Modal frame condition / axiom system. *)

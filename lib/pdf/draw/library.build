@@ -1,0 +1,7 @@
+(* Draw.scene -> PDF 2.0 / PDF 1.7 vector exporter over lib/pdf and lib/draw. *)
+requires collections digest compress color geom2d opentype image font draw pdf end
+exports (structure PdfDraw, signature PDF_DRAW)
+annotate "demand" in
+  pdf_draw_sig.sml
+  pdf_draw.sml
+end

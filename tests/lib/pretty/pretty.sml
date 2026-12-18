@@ -102,10 +102,21 @@ struct
       check ("random documents", go (500, Random.fromSeed 0w31))
     end
 
+  fun negativeIndent () =
+    let
+      val doc = nest ~5 (concat [text "a", line, text "b"])
+      val annDoc = annotate ("em", nest ~4 (concat [text "x", line, text "y"]))
+      val r = render 2 doc
+      val rw = renderWith {width = 2, start = fn t => "<" ^ t ^ ">", finish = fn t => "</" ^ t ^ ">"} annDoc
+    in
+      check ("negative nest indent clamps to 0 (Bug #28)",
+             r = "a\nb" andalso rw = "<em>x\ny</em>")
+    end
+
   val tests =
     Test.describe "pretty"
       [Test.it "goldens" goldens, Test.it "budgets" budgets, Test.it "annotations" annotations,
-       Test.it "properties" properties]
+       Test.it "properties" properties, Test.it "negative-indent" negativeIndent]
 end
 
 structure PrettyMain = Main (struct val name = "pretty" val tests = PrettyTest.tests end)

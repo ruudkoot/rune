@@ -1,0 +1,17 @@
+name	kind	signature	realisations	status	origin	source
+RELAX_NG	signature			required	declared	lib/relaxng/relax_ng_sig.sml
+RNG_AST	signature			required	declared	lib/relaxng/rng_ast_sig.sml
+RNG_COMPACT	signature			required	declared	lib/relaxng/rng_compact_sig.sml
+RNG_CONFIG	signature			required	declared	lib/relaxng/rng_config_sig.sml
+RNG_DATATYPE	signature			required	declared	lib/relaxng/rng_datatype_sig.sml
+RNG_DTD_COMPAT	signature			required	declared	lib/relaxng/rng_dtd_compat_sig.sml
+RNG_NAME_CLASS	signature			required	declared	lib/relaxng/rng_name_class_sig.sml
+RNG_XML	signature			required	declared	lib/relaxng/rng_xml_sig.sml
+RelaxNg	structure	RELAX_NG		required	claimed	lib/relaxng/relax_ng.sml
+RngAst	structure	RNG_AST		required	claimed	lib/relaxng/rng_ast.sml
+RngCompact	structure	RNG_COMPACT		required	claimed	lib/relaxng/rng_compact.sml
+RngConfig	structure	RNG_CONFIG		required	claimed	lib/relaxng/rng_config.sml
+RngDatatype	structure	RNG_DATATYPE		required	claimed	lib/relaxng/rng_datatype.sml
+RngDtdCompat	structure	RNG_DTD_COMPAT		required	claimed	lib/relaxng/rng_dtd_compat.sml
+RngNameClass	structure	RNG_NAME_CLASS		required	claimed	lib/relaxng/rng_name_class.sml
+RngXml	structure	RNG_XML		required	claimed	lib/relaxng/rng_xml.sml

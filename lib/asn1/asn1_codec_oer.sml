@@ -501,11 +501,11 @@ struct
   fun decodeFrom (cfg, canonical, schema, ty, bv, posRef, depth) : T.typed_value =
     let
       val () =
-        case #maxDepth (Asn1Config.limits cfg) of
+        case #maxDepth (Asn1Config.limitsOf cfg) of
             SOME lim => if depth > lim then T.codecFail (Asn1Pos.Limit, "E_MAX_DEPTH", "OER nesting depth exceeded") else ()
           | NONE => ()
-      val maxLen = #maxLengthBytes (Asn1Config.limits cfg)
-      val maxCh = #maxChildren (Asn1Config.limits cfg)
+      val maxLen = #maxLengthBytes (Asn1Config.limitsOf cfg)
+      val maxCh = #maxChildren (Asn1Config.limitsOf cfg)
       val ty0 = T.derefType (schema, ty)
       val base = T.stripConstraints (schema, ty0)
     in
@@ -642,7 +642,7 @@ struct
 
   and decodeSeqOrSet (cfg, canonical, schema, isSet, components, extensible, bv, posRef, depth) =
     let
-      val maxLen = #maxLengthBytes (Asn1Config.limits cfg)
+      val maxLen = #maxLengthBytes (Asn1Config.limitsOf cfg)
       val rootComps0 = List.filter (fn c => not (isSome (#extensionGroup c))) components
       val rootComps =
         if isSet then
@@ -722,7 +722,7 @@ struct
       val posRef = ref 0
       val v = decodeFrom (cfg, canonical, schema, T.lookupRoot target, bytes, posRef, 0)
       val () =
-        if Asn1Config.trailing cfg = Asn1Config.RejectTrailing andalso !posRef <> Word8Vector.length bytes then
+        if Asn1Config.trailingOf cfg = Asn1Config.RejectTrailing andalso !posRef <> Word8Vector.length bytes then
           fail ("E_OER_TRAILING", "trailing bytes after OER value")
         else ()
     in v end

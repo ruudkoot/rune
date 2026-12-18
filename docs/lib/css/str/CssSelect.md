@@ -1,12 +1,12 @@
 # structure CssSelect
 
-[CSS](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **CssSelect**
+[CSS](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **CssSelect**
 
 |  |  |
 | --- | --- |
 | Signature | [`CSS_SELECT`](../sig/CSS_SELECT.md) |
 | Status | required |
-| Members | 22 |
+| Members | 19 |
 | Tests | not listed |
 | Source | [lib/css/css\_select.sml](../../../../lib/css/css_select.sml) |
 
@@ -37,11 +37,8 @@ What each means is on [`CSS_SELECT`](../sig/CSS_SELECT.md); the types are this s
 | exception | [`SelectorError`](../sig/CSS_SELECT.md#exn-selectorerror) | `of string` |
 | val | [`compareSpecificity`](../sig/CSS_SELECT.md#val-comparespecificity) | `specificity * specificity -> order` |
 | val | [`defaultMatchEnv`](../sig/CSS_SELECT.md#val-defaultmatchenv) | `match_env` |
-| val | [`matches`](../sig/CSS_SELECT.md#val-matches) | `match_env -> selector_list * XmlCursor.cursor -> bool` |
 | val | [`parse`](../sig/CSS_SELECT.md#val-parse) | `string -> selector_list` |
 | val | [`parseFromValues`](../sig/CSS_SELECT.md#val-parsefromvalues) | `CssSyntax.component_value list -> selector_list` |
-| val | [`queryAll`](../sig/CSS_SELECT.md#val-queryall) | `match_env -> selector_list * {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version} -> XmlCursor.cursor list` |
-| val | [`queryFirst`](../sig/CSS_SELECT.md#val-queryfirst) | `match_env -> selector_list * {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version} -> XmlCursor.cursor option` |
 | val | [`specificityOf`](../sig/CSS_SELECT.md#val-specificityof) | `selector_list -> specificity list` |
 | val | [`toString`](../sig/CSS_SELECT.md#val-tostring) | `selector_list -> string` |
 

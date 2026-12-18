@@ -28,6 +28,9 @@ struct
       context = NONE
     }
 
+  fun formatSignedInt (i : int) : string =
+    String.translate (fn #"~" => "-" | c => String.str c) (Int.toString i)
+
   fun parseSignedInt (s : string) : int option =
     let
       val n = String.size s
@@ -47,7 +50,8 @@ struct
                 else NONE
               end
         in
-          if startIdx >= n then NONE else loop (startIdx, 0)
+          if startIdx >= n then NONE
+          else (loop (startIdx, 0) handle Overflow => NONE)
         end
     end
 
@@ -90,7 +94,7 @@ struct
         else
           let val c = String.sub (s, i)
           in
-            if c = #"\"" then (CharBuf.contents buf, i + 1)
+            if c = #"\"" then (CharBuf.toString buf, i + 1)
             else if c = #"\\" then
               if i + 1 >= n then pathErr ("P003", "dangling escape in path")
               else (CharBuf.pushChar (buf, String.sub (s, i + 1)); loop (i + 2))
@@ -118,7 +122,7 @@ struct
       val () = loop 0
       val () = CharBuf.pushChar (buf, #"\"")
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun parse (s : string) : path =
@@ -218,8 +222,7 @@ struct
     if needsQuote s then escapeQuoted s else s
 
   fun fmtIdx (i : int) : string =
-    if i < 0 then "[-" ^ Int.toString (~i) ^ "]"
-    else "[" ^ Int.toString i ^ "]"
+    "[" ^ formatSignedInt i ^ "]"
 
   fun toString (p : path) : string =
     case p of
@@ -238,47 +241,7 @@ struct
     | IndexTarget (Ini.Section {name, subsection = SOME sub}, k, i) =>
         fmtSeg name ^ "." ^ escapeQuoted sub ^ "." ^ fmtSeg k ^ fmtIdx i
 
-  (* ---- RFC 6901 JSON Pointer ---- *)
-
-  fun unescapeJp (s : string) : string =
-    let
-      val n = String.size s
-      val buf = CharBuf.new 64
-      fun loop i =
-        if i >= n then CharBuf.contents buf
-        else
-          let val c = String.sub (s, i)
-          in
-            if c = #"~" then
-              if i + 1 >= n then pathErr ("P010", "trailing '~' in JSON Pointer")
-              else
-                case String.sub (s, i + 1) of
-                  #"0" => (CharBuf.pushChar (buf, #"~"); loop (i + 2))
-                | #"1" => (CharBuf.pushChar (buf, #"/"); loop (i + 2))
-                | _ => pathErr ("P010", "invalid '~' escape in JSON Pointer")
-            else (CharBuf.pushChar (buf, c); loop (i + 1))
-          end
-    in
-      loop 0
-    end
-
-  fun escapeJp (s : string) : string =
-    let
-      val n = String.size s
-      val buf = CharBuf.new 64
-      fun loop i =
-        if i >= n then CharBuf.contents buf
-        else
-          let val c = String.sub (s, i)
-          in
-            if c = #"~" then CharBuf.pushString (buf, "~0")
-            else if c = #"/" then CharBuf.pushString (buf, "~1")
-            else CharBuf.pushChar (buf, c);
-            loop (i + 1)
-          end
-    in
-      loop 0
-    end
+  (* ---- RFC 6901 JSON Pointer (delegating escaping/parsing to JsonPointer) ---- *)
 
   fun jpToSecKey (tok : string) : Ini.section_key =
     if tok = "" then Ini.Root
@@ -290,8 +253,10 @@ struct
       pathErr ("P009", "JSON Pointer must be empty or begin with '/'")
     else
       let
-        val rest = String.substring (s, 1, String.size s - 1)
-        val toks = List.map unescapeJp (String.fields (fn c => c = #"/") rest)
+        val ptr =
+          JsonPointer.parse s
+          handle JsonPos.JsonError e => pathErr ("P010", #message e)
+        val toks = JsonPointer.tokens ptr
       in
         case toks of
           [sTok] => SectionTarget (jpToSecKey sTok)
@@ -303,19 +268,18 @@ struct
         | _ => pathErr ("P012", "INI JSON Pointer has at most 3 tokens (section/key/index)")
       end
 
-  fun secToJp (s : Ini.section_key) : string =
+  fun secToken (s : Ini.section_key) : string =
     case s of
-      Ini.Root => "/"
-    | Ini.Section {name, subsection = NONE} => "/" ^ escapeJp name
-    | Ini.Section {name, subsection = SOME sub} => "/" ^ escapeJp (name ^ "." ^ sub)
+      Ini.Root => ""
+    | Ini.Section {name, subsection = NONE} => name
+    | Ini.Section {name, subsection = SOME sub} => name ^ "." ^ sub
 
   fun toJsonPointer (p : path) : string =
     case p of
       DocRoot => ""
-    | SectionTarget s => secToJp s
-    | KeyTarget (s, k) => secToJp s ^ "/" ^ escapeJp k
-    | IndexTarget (s, k, i) =>
-        secToJp s ^ "/" ^ escapeJp k ^ "/" ^ (if i < 0 then "-" ^ Int.toString (~i) else Int.toString i)
+    | SectionTarget s => JsonPointer.toString (JsonPointer.fromTokens [secToken s])
+    | KeyTarget (s, k) => JsonPointer.toString (JsonPointer.fromTokens [secToken s, k])
+    | IndexTarget (s, k, i) => JsonPointer.toString (JsonPointer.fromTokens [secToken s, k, formatSignedInt i])
 
   (* ---- Evaluation against Ini.document ---- *)
 

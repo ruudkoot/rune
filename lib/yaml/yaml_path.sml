@@ -48,28 +48,10 @@ struct
     | equal (x :: xs, y :: ys) = equalSeg (x, y) andalso equal (xs, ys)
     | equal _ = false
 
-  (* ---- RFC 6901 JSON Pointer ---- *)
+  (* ---- RFC 6901 JSON Pointer (delegating escaping/parsing to JsonPointer) ---- *)
 
-  fun unescapePtrToken (s : string) : string =
-    let
-      val n = String.size s
-      val cb = CharBuf.new n
-      fun loop i =
-        if i >= n then CharBuf.contents cb
-        else if String.sub (s, i) = #"~" then
-          if i + 1 >= n then pathError ("P001", "dangling '~' escape in JSON Pointer")
-          else
-            case String.sub (s, i + 1) of
-              #"0" => (CharBuf.pushChar (cb, #"~"); loop (i + 2))
-            | #"1" => (CharBuf.pushChar (cb, #"/"); loop (i + 2))
-            | c => pathError ("P001", "invalid JSON Pointer escape '~" ^ String.str c ^ "'")
-        else (CharBuf.pushChar (cb, String.sub (s, i)); loop (i + 1))
-    in
-      loop 0
-    end
-
-  fun escapePtrToken (s : string) : string =
-    String.translate (fn #"~" => "~0" | #"/" => "~1" | c => String.str c) s
+  fun formatSignedInt (i : int) : string =
+    String.translate (fn #"~" => "-" | c => String.str c) (Int.toString i)
 
   fun isNonNegIntToken (s : string) : int option =
     let val n = String.size s in
@@ -77,42 +59,39 @@ struct
       else if n = 1 andalso String.sub (s, 0) = #"0" then SOME 0
       else if String.sub (s, 0) >= #"1" andalso String.sub (s, 0) <= #"9"
               andalso CharVector.all Ascii.isDigit s then
-        Int.fromString s
+        (Int.fromString s handle Overflow => NONE)
       else NONE
     end
 
   fun parseJsonPointer (s : string) : path =
-    if String.size s = 0 then []
-    else if String.sub (s, 0) <> #"/" then
-      pathError ("P002", "JSON Pointer must be empty or start with '/'")
-    else
-      let
-        val rawTokens = String.fields (fn c => c = #"/") (String.extract (s, 1, NONE))
-        fun toSeg tok =
-          if tok = "-" then Append
-          else
-            let val unesc = unescapePtrToken tok in
-              case isNonNegIntToken unesc of
-                SOME idx => Index idx
-              | NONE => Key unesc
-            end
-      in
-        List.map toSeg rawTokens
-      end
+    let
+      val ptr =
+        JsonPointer.parse s
+        handle JsonPos.JsonError e =>
+          pathError (if String.size s = 0 orelse String.sub (s, 0) = #"/" then "P001" else "P002", #message e)
+      fun toSeg tok =
+        if tok = "-" then Append
+        else
+          case isNonNegIntToken tok of
+            SOME idx => Index idx
+          | NONE => Key tok
+    in
+      List.map toSeg (JsonPointer.tokens ptr)
+    end
 
   fun toJsonPointer (p : path) : string =
     let
-      fun segStr seg =
+      fun segTok seg =
         case seg of
-          Key k => "/" ^ escapePtrToken k
-        | ValueKey (Yaml.String k) => "/" ^ escapePtrToken k
+          Key k => k
+        | ValueKey (Yaml.String k) => k
         | Index i =>
             if i < 0 then pathError ("P003", "negative index cannot be rendered as JSON Pointer")
-            else "/" ^ Int.toString i
-        | Append => "/-"
+            else Int.toString i
+        | Append => "-"
         | _ => pathError ("P004", "non-concrete or non-string segment cannot be rendered as JSON Pointer")
     in
-      String.concat (List.map segStr p)
+      JsonPointer.toString (JsonPointer.fromTokens (List.map segTok p))
     end
 
   (* ---- Dot / yq path syntax ---- *)
@@ -130,7 +109,7 @@ struct
             if j >= n then pathError ("P005", "unterminated quoted segment in path")
             else
               let val c = String.sub (s, j) in
-                if c = q then (CharBuf.contents cb, j + 1)
+                if c = q then (CharBuf.toString cb, j + 1)
                 else if q = #"\"" andalso c = #"\\" andalso j + 1 < n then
                   let val esc = String.sub (s, j + 1) in
                     (case esc of
@@ -153,11 +132,13 @@ struct
           if m = 0 then NONE
           else if String.sub (str, 0) = #"-" then
             if m > 1 andalso CharVector.all Ascii.isDigit (String.extract (str, 1, NONE)) then
-              (case Int.fromString (String.extract (str, 1, NONE)) of
-                 SOME k => SOME (~k)
-               | NONE => NONE)
+              ((case Int.fromString (String.extract (str, 1, NONE)) of
+                  SOME k => SOME (~k)
+                | NONE => NONE)
+               handle Overflow => NONE)
             else NONE
-          else if CharVector.all Ascii.isDigit str then Int.fromString str
+          else if CharVector.all Ascii.isDigit str then
+            (Int.fromString str handle Overflow => NONE)
           else NONE
         end
 
@@ -267,7 +248,7 @@ struct
             Key k => if isBareKey k then "." ^ k else "." ^ quoteDotKey k
           | ValueKey (Yaml.String k) => if isBareKey k then "." ^ k else "." ^ quoteDotKey k
           | ValueKey v => "[" ^ YamlEmitter.formatDoubleQuoted (Ascii.trim (Yaml.encode v)) ^ "]"
-          | Index i => "[" ^ (if i < 0 then "-" ^ Int.toString (~i) else Int.toString i) ^ "]"
+          | Index i => "[" ^ formatSignedInt i ^ "]"
           | Append => "[-]"
           | Wildcard => "[]"
           | Recursive => ".."
@@ -317,7 +298,7 @@ struct
               | NONE => [])
          | Yaml.Map _ =>
              (* JSON Pointer compatibility: integer segment may match string or int key in map *)
-             (case Yaml.getField (Int.toString i, v) of
+             (case Yaml.getField (formatSignedInt i, v) of
                 SOME x => [x]
               | NONE =>
                   (case Yaml.getKey (Yaml.Int (IntInf.fromInt i), v) of SOME x => [x] | NONE => []))

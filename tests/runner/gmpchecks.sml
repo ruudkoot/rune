@@ -53,7 +53,7 @@ struct
               val ()=Incremental.copy (prefix ^ "/rune-gmp.json") (fake ^ "/rune-gmp.json")
           in check "altered-pinned" "yes" fake (SOME false) false end
     in say ("PASS GMP build configuration: " ^ Int.toString (!count) ^ " checks\n") end
-  fun hash file=Hex.fromBytes (Sha256.digest (CachePlant.binary file))
+  fun hash file=Hex.encodeString (Sha256.digest (CachePlant.binary file))
   val platforms=["native","linux32","ppc64","aarch64","windows64","windows32"]
   fun dependency (c : context) requested requireAll () =
     let val ()=mkdirs (#directory c)

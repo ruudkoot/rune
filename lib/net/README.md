@@ -1,6 +1,6 @@
 # Networking
 
-<!-- Area: Protocols -->
+<!-- Area: Networking and protocols -->
 
 Sockets of TCP, UDP and the file system, written in direct style: a call
 returns when it is done, or raises `NetError.Error` with the kind of the

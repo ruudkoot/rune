@@ -2,7 +2,7 @@
    CoArbitrary, reduced to a hash). Two arguments with the same observation
    get the same result from a generated function.
 
-   Area: Property testing *)
+   Area: Testing *)
 signature CO =
 sig
   (* An observer of values of type `'a`: a 64-bit word for each. *)

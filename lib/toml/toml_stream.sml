@@ -31,13 +31,27 @@ struct
         | SOME sl => SOME (Byte.unpackStringVec sl)))
 
   fun fromBinStream cfg ins =
-    TomlParser.makeReader
-      (TomlLexer.fromPull cfg (fn () =>
-        let
-          val v = BinIO.inputN (ins, 16384)
-        in
-          if Word8Vector.length v = 0 then NONE else SOME (Byte.bytesToString v)
-        end))
+    let
+      val maxB = Option.map IntInf.fromInt (#maxInputBytes (TomlConfig.limitsOf cfg))
+      val pb = PullBuf.fromInstream {instream = ins, chunkSize = 16384, maxBytes = maxB}
+    in
+      TomlParser.makeReader
+        (TomlLexer.fromPull cfg (fn () =>
+          let
+            val v =
+              PullBuf.takeUpTo (pb, 16384)
+              handle PullBuf.StreamLimitExceeded {limit} =>
+                raise TomlPos.TomlError {
+                  category = TomlPos.Limit,
+                  code = "L001",
+                  message = "input exceeds maxInputBytes limit (" ^ IntInf.toString limit ^ ")",
+                  span = {source = TomlConfig.sourceNameOf cfg, startPos = TomlPos.start, endPos = TomlPos.start},
+                  context = NONE
+                }
+          in
+            if Word8Vector.length v = 0 then NONE else SOME (Byte.bytesToString v)
+          end))
+    end
 
   fun fromTextStream cfg ins =
     TomlParser.makeReader

@@ -7,7 +7,7 @@ sig
   datatype version = Pdf1_7 | Pdf2_0
   datatype xref_mode = ClassicXref | XrefStream of {useObjectStreams : bool}
 
-  type xmp_info = PdfXmp.xmp_info
+  type xmp_info = PdfXmpCore.xmp_info
 
   datatype outline_item = OutlineItem of {
     title : string,
@@ -56,10 +56,16 @@ sig
   val emptyXmp : xmp_info
 
   val empty : unit -> document
+  val emptyWith : version -> document
   val parse : Word8Vector.vector -> document
   val parseWithLimits : limits -> Word8Vector.vector -> document
+  val openFile : string -> document
+  val openFileWithLimits : limits -> string -> document
   val write : document -> Word8Vector.vector
   val writeWith : write_options -> document -> Word8Vector.vector
+  val writeFile : string * document -> unit
+  val writeAtomic : string * document -> unit
+  val toPretty : document -> unit Pretty.doc
   val writeIncremental : {original : Word8Vector.vector, modified : document} -> Word8Vector.vector
 
   val version : document -> version
@@ -84,6 +90,7 @@ sig
   val extractPageText : document * int -> string
   val buildXmpPacket : xmp_info -> Word8Vector.vector
   val parseXmpPacket : Word8Vector.vector -> xmp_info
+  val wrapXmpPacket : Xml.element -> Word8Vector.vector
 
   (* Internal helpers for PdfEdit and PdfValidate *)
   val finalize : document -> PdfCos.store
@@ -102,7 +109,7 @@ struct
   datatype version = Pdf1_7 | Pdf2_0
   datatype xref_mode = ClassicXref | XrefStream of {useObjectStreams : bool}
 
-  type xmp_info = PdfXmp.xmp_info
+  type xmp_info = PdfXmpCore.xmp_info
 
   datatype outline_item = OutlineItem of {
     title : string,
@@ -170,7 +177,7 @@ struct
     deterministicId = true
   }
 
-  val emptyXmp : xmp_info = PdfXmp.emptyXmp
+  val emptyXmp : xmp_info = PdfXmpCore.emptyXmp
 
   fun sameRef (a : PdfCos.obj_ref, b : PdfCos.obj_ref) : bool =
     #objNum a = #objNum b andalso #gen a = #gen b
@@ -585,7 +592,7 @@ struct
 
   (* ---- Document construction, parsing, and writing ---- *)
 
-  fun empty () : document =
+  fun emptyWith (ver : version) : document =
     let
       val st0 = PdfCos.emptyStore
       val (st1, catRef) = PdfCos.alloc (st0, PdfCos.Null)
@@ -604,7 +611,7 @@ struct
       ])
     in
       {
-        ver = Pdf2_0,
+        ver = ver,
         st = st4,
         catRef = catRef,
         infoRef = NONE,
@@ -614,6 +621,8 @@ struct
         lim = defaultLimits
       }
     end
+
+  fun empty () : document = emptyWith Pdf2_0
 
   fun fromParts {version = ver, store = st, catalogRef = catRef,
                  trailerInfo = infoRef, sharedResRef, limits = lim} : document =
@@ -670,6 +679,18 @@ struct
   fun parse (bytes : Word8Vector.vector) : document =
     parseWithLimits defaultLimits bytes
 
+  fun openFileWithLimits (lim : limits) (path : string) : document =
+    let
+      val bv =
+        FileIo.readBytes path
+        handle IO.Io {name, ...} => PdfLex.fail PdfCos.SyntaxError NONE ("cannot open PDF file '" ^ name ^ "'")
+    in
+      parseWithLimits lim bv
+    end
+
+  fun openFile (path : string) : document =
+    openFileWithLimits defaultLimits path
+
   fun writeWith (opts : write_options) (doc : document) : Word8Vector.vector =
     let
       val stFinal = finalize doc
@@ -697,6 +718,28 @@ struct
 
   fun write (doc : document) : Word8Vector.vector =
     writeWith defaultWriteOptions doc
+
+  fun writeFile (path : string, doc : document) : unit =
+    FileIo.writeBytes (path, write doc)
+    handle IO.Io {name, ...} => PdfLex.fail PdfCos.SyntaxError NONE ("cannot write PDF file '" ^ name ^ "'")
+
+  fun writeAtomic (path : string, doc : document) : unit =
+    FileIo.writeBytesAtomic (path, write doc)
+    handle e as PdfCos.PdfError _ => raise e
+         | e => PdfLex.fail PdfCos.SyntaxError NONE ("cannot write PDF file '" ^ path ^ "': " ^ exnMessage e)
+
+  fun toPretty (doc : document) : unit Pretty.doc =
+    let
+      val verStr = case #ver doc of Pdf1_7 => "1.7" | Pdf2_0 => "2.0"
+      val nPages = Vector.length (#pageVec doc)
+      val nObjs = PdfCosInternal.foldEntries (fn (_, _, n) => n + 1) 0 (#st doc)
+    in
+      Pretty.text (
+        "PDF " ^ verStr ^ " (" ^
+        Int.toString nPages ^ (if nPages = 1 then " page, " else " pages, ") ^
+        Int.toString nObjs ^ (if nObjs = 1 then " object)" else " objects)")
+      )
+    end
 
   fun writeIncremental {original, modified} : Word8Vector.vector =
     let
@@ -1226,12 +1269,13 @@ struct
       }
     end
 
-  (* ---- XMP Metadata ---- *)
+  (* ---- XMP Metadata (ISO 16684-1 over lib/xml) ---- *)
 
-  val buildXmpPacket = PdfXmp.buildXmpPacket
-  val parseXmpPacket = PdfXmp.parseXmpPacket
+  val buildXmpPacket = PdfXmpCore.buildXmpPacket
+  val parseXmpPacket = PdfXmpCore.parseXmpPacket
+  val wrapXmpPacket = PdfXmpCore.wrapXmpPacket
 
-  fun xmpMetadata (doc : document) : xmp_info option =
+  fun xmpRawBytes (doc : document) : Word8Vector.vector option =
     let
       val st = #st doc
       val catDict = getCatalogDict (st, #catRef doc)
@@ -1241,19 +1285,17 @@ struct
       | SOME mObj =>
           (case PdfCos.resolve (st, mObj) of
              PdfCos.Stream {dict, rawData} =>
-               let
-                 val bytes = PdfFilter.decodeStream (filterLimitsOf (#lim doc)) (st, dict, rawData)
-               in
-                 SOME (PdfXmp.parseXmpPacket bytes)
-               end
+               SOME (PdfFilter.decodeStream (filterLimitsOf (#lim doc)) (st, dict, rawData))
            | _ => NONE)
     end
 
-  fun withXmpMetadata (xmp : xmp_info) (doc : document) : document =
+  fun xmpMetadata (doc : document) : xmp_info option =
+    Option.map PdfXmpCore.parseXmpPacket (xmpRawBytes doc)
+
+  fun attachXmpBytes (xmpBytes : Word8Vector.vector) (doc : document) : document =
     let
       val st0 = #st doc
       val catDict = getCatalogDict (st0, #catRef doc)
-      val xmpBytes = PdfXmp.buildXmpPacket xmp
       (* ISO 32000-2 section 14.3.2 & PDF/A-4: /Metadata stream MUST remain uncompressed *)
       val stm = PdfCos.Stream {
         dict = [
@@ -1281,6 +1323,9 @@ struct
         lim = #lim doc
       }
     end
+
+  fun withXmpMetadata (xmp : xmp_info) (doc : document) : document =
+    attachXmpBytes (PdfXmpCore.buildXmpPacket xmp) doc
 
   (* ---- OutputIntents (ISO 32000-2 section 14.11.5 / PDF/A-4) ---- *)
 
@@ -1519,7 +1564,7 @@ struct
             IntMap.insert (m, pIdx, (mcidVal, eRef) :: prev)
           end) IntMap.empty (!parentMapRef)
 
-      val pageEntries = IntMap.listItemsi byPage
+      val pageEntries = IntMap.toList byPage
 
       val (st3, numsAcc, maxKey) =
         List.foldl (fn ((pIdx, items), (sAcc, nums, mk)) =>
@@ -1947,10 +1992,16 @@ struct
   val emptyXmp = PdfDocInternal.emptyXmp
 
   val empty = PdfDocInternal.empty
+  val emptyWith = PdfDocInternal.emptyWith
   val parse = PdfDocInternal.parse
   val parseWithLimits = PdfDocInternal.parseWithLimits
+  val openFile = PdfDocInternal.openFile
+  val openFileWithLimits = PdfDocInternal.openFileWithLimits
   val write = PdfDocInternal.write
   val writeWith = PdfDocInternal.writeWith
+  val writeFile = PdfDocInternal.writeFile
+  val writeAtomic = PdfDocInternal.writeAtomic
+  val toPretty = PdfDocInternal.toPretty
   val writeIncremental = PdfDocInternal.writeIncremental
 
   val version = PdfDocInternal.version
@@ -1975,4 +2026,5 @@ struct
   val extractPageText = PdfDocInternal.extractPageText
   val buildXmpPacket = PdfDocInternal.buildXmpPacket
   val parseXmpPacket = PdfDocInternal.parseXmpPacket
+  val wrapXmpPacket = PdfDocInternal.wrapXmpPacket
 end

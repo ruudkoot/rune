@@ -1,6 +1,6 @@
 # signature STYLE
 
-[Terminal](../README.md) &rsaquo; Terminals &rsaquo; **STYLE**
+[Terminal](../README.md) &rsaquo; Text and terminals &rsaquo; **STYLE**
 
 |  |  |
 | --- | --- |

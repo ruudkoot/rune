@@ -1,12 +1,12 @@
 # signature JUPYTER
 
-[Jupyter](../README.md) &rsaquo; Networking &rsaquo; **JUPYTER**
+[Jupyter](../README.md) &rsaquo; Networking and protocols &rsaquo; **JUPYTER**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
+| Documentation | 18 of 18 entries documented |
 | Tests | not listed |
 | Source | [lib/jupyter/jupyter\_sig.sml](../../../../lib/jupyter/jupyter_sig.sml) |
 
@@ -50,8 +50,11 @@ sig
   val <a href="#val-headerjson">headerJson</a> : header -&gt; Json.value
   val <a href="#val-headerof">headerOf</a> : Json.value -&gt; header option
   val <a href="#val-sign">sign</a> : string * string list -&gt; string
+  val <a href="#val-signwith">signWith</a> : string * string * string list -&gt; string
   val <a href="#val-encode">encode</a> : string -&gt; message -&gt; string list
+  val <a href="#val-encodewith">encodeWith</a> : string * string -&gt; message -&gt; string list
   val <a href="#val-decode">decode</a> : string -&gt; string list -&gt; message option
+  val <a href="#val-decodewith">decodeWith</a> : string * string -&gt; string list -&gt; message option
   type <a href="#type-kernel">kernel</a>
   val <a href="#val-bind">bind</a> : connection -&gt; kernel
   type <a href="#type-request">request</a> = {<a href="#fld-request.msgtype">msgType</a> : string, <a href="#fld-request.content">content</a> : Json.value, <a href="#fld-request.publish">publish</a> : string * Json.value -&gt; unit,
@@ -158,13 +161,39 @@ val sign : string * string list -> string
 message under `key`: their HMAC-SHA256 in hexadecimal, or `""` when
 the key is empty.
 
+### <a name="val-signwith"></a>`signWith`
+
+```sml
+val signWith : string * string * string list -> string
+```
+
+`signWith (scheme, key, parts)` signs `parts` under `key` using the
+connection's `signature_scheme`.
+
+Supports `"hmac-sha256"`, `"hmac-sha512"`, `"hmac-sha384"`, and
+`"hmac-sha1"`.
+
+**Raises** [`Connection`](#exn-connection) when `scheme` is unsupported.
+
 ### <a name="val-encode"></a>`encode`
 
 ```sml
 val encode : string -> message -> string list
 ```
 
-`encode key m` is the parts of `m` on the wire, signed with `key`.
+`encode key m` is the parts of `m` on the wire, signed with `key`
+using HMAC-SHA256.
+
+### <a name="val-encodewith"></a>`encodeWith`
+
+```sml
+val encodeWith : string * string -> message -> string list
+```
+
+`encodeWith (scheme, key) m` is the parts of `m` on the wire, signed
+with `key` using `scheme`.
+
+**Raises** [`Connection`](#exn-connection) when `scheme` is unsupported.
 
 ### <a name="val-decode"></a>`decode`
 
@@ -173,11 +202,22 @@ val decode : string -> string list -> message option
 ```
 
 `decode key parts` is the message of the wire's `parts`, or `NONE`
-when they are not one or their signature is not `key`'s.
+when they are not one or their HMAC-SHA256 signature is not `key`'s.
 
 What [`encode`](#val-encode) writes, [`decode`](#val-decode) reads back with the same key, when the
 message's JSON is as lib/json reads it back; tests/lib/jupyter checks
 that, and that another key or a changed part is refused.
+
+### <a name="val-decodewith"></a>`decodeWith`
+
+```sml
+val decodeWith : string * string -> string list -> message option
+```
+
+`decodeWith (scheme, key) parts` is [`decode`](#val-decode) verifying signatures under
+`scheme` in constant time (case-insensitive hexadecimal).
+
+**Raises** [`Connection`](#exn-connection) when `scheme` is unsupported.
 
 ### <a name="type-kernel"></a>`kernel`
 

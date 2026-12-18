@@ -106,6 +106,11 @@ sig
      Example: `Real.== (#dx (diff3 (pt3 (5.0, 2.0, 1.0), pt3 (2.0, 2.0, 1.0))), 3.0)` *)
   val diff3 : point3 * point3 -> vec3
 
+  (* `subPt3 (p1, p2)` is an alias for `diff3`, matching `Geom2d.subPt`.
+
+     Example: `Real.== (#dx (subPt3 (pt3 (5.0, 2.0, 1.0), pt3 (2.0, 2.0, 1.0))), 3.0)` *)
+  val subPt3 : point3 * point3 -> vec3
+
   (* `addVec3 (u, v)` is the componentwise sum `u + v`.
 
      Example: `Real.== (#dz (addVec3 (vec3 (1.0, 2.0, 3.0), vec3 (4.0, 5.0, 6.0))), 9.0)` *)
@@ -161,6 +166,11 @@ sig
      Example: `Real.== (#z (lerp3 (pt3 (0.0, 0.0, 0.0), pt3 (4.0, 8.0, 12.0), 0.25)), 3.0)` *)
   val lerp3 : point3 * point3 * real -> point3
 
+  (* `lerpPt3 t (p0, p1)` is the curried alias for `lerp3`, matching `Geom2d.lerpPt`.
+
+     Example: `Real.== (#z (lerpPt3 0.25 (pt3 (0.0, 0.0, 0.0), pt3 (4.0, 8.0, 12.0))), 3.0)` *)
+  val lerpPt3 : real -> point3 * point3 -> point3
+
   (* ---- 3D axis-aligned bounding boxes ---- *)
 
   (* The empty 3D bounding box `EmptyBox3`, left and right identity of `unionBox3`.
@@ -173,10 +183,40 @@ sig
      Example: `case pointBox3 (pt3 (1.0, 2.0, 3.0)) of Box3 b => Real.== (#minZ b, 3.0) andalso Real.== (#maxZ b, 3.0) | EmptyBox3 => false` *)
   val pointBox3 : point3 -> bbox3
 
+  (* `boxFromPoints3 pts` returns the tightest `bbox3` enclosing `pts`, or `EmptyBox3` if empty.
+
+     Example: `case boxFromPoints3 [pt3 (1.0, 2.0, 3.0), pt3 (~1.0, 5.0, 0.0)] of Box3 b => Real.== (#minX b, ~1.0) | EmptyBox3 => false` *)
+  val boxFromPoints3 : point3 list -> bbox3
+
   (* `unionBox3 (a, b)` is the monoidal union of two possibly empty 3D bounding boxes.
 
      Example: `case unionBox3 (pointBox3 (pt3 (1.0, 2.0, 3.0)), pointBox3 (pt3 (~1.0, 5.0, 0.0))) of Box3 b => Real.== (#minX b, ~1.0) andalso Real.== (#maxY b, 5.0) | EmptyBox3 => false` *)
   val unionBox3 : bbox3 * bbox3 -> bbox3
+
+  (* `unionBBox3 (a, b)` is an alias for `unionBox3`, matching `Geom2d.unionBBox`.
+
+     Example: `case unionBBox3 (emptyBox3, pointBox3 (pt3 (1.0, 2.0, 3.0))) of Box3 b => Real.== (#minZ b, 3.0) | EmptyBox3 => false` *)
+  val unionBBox3 : bbox3 * bbox3 -> bbox3
+
+  (* `intersectBox3 (a, b)` returns the intersection of two boxes, or `NONE` if disjoint.
+
+     Example: `case intersectBox3 ({minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 4.0, maxY = 4.0, maxZ = 4.0}, {minX = 2.0, minY = 1.0, minZ = 3.0, maxX = 6.0, maxY = 3.0, maxZ = 5.0}) of SOME b => Real.== (#minX b, 2.0) andalso Real.== (#maxZ b, 4.0) | NONE => false` *)
+  val intersectBox3 : box3 * box3 -> box3 option
+
+  (* `padBox3 d b` expands (or shrinks when negative) `b` by `d` on every face.
+
+     Example: `Real.== (#maxX (padBox3 1.0 {minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 2.0, maxY = 2.0, maxZ = 2.0}), 3.0)` *)
+  val padBox3 : real -> box3 -> box3
+
+  (* `padBBox3 d bb` pads `Box3` by `d` and preserves `EmptyBox3`, matching `Geom2d.padBBox`.
+
+     Example: `case padBBox3 1.0 emptyBox3 of EmptyBox3 => true | Box3 _ => false` *)
+  val padBBox3 : real -> bbox3 -> bbox3
+
+  (* `containsPoint3 (b, p)` tests whether `p` lies inside or on the boundary of `b`.
+
+     Example: `containsPoint3 ({minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 2.0, maxY = 2.0, maxZ = 2.0}, pt3 (1.0, 2.0, 0.0))` *)
+  val containsPoint3 : box3 * point3 -> bool
 
   (* `expandBox3 (bb, p)` returns the smallest `bbox3` containing both `bb` and point `p`.
 
@@ -280,6 +320,11 @@ sig
      Example: `not (isSome (invert4 (scale4 (1.0, 0.0, 1.0))))` *)
   val invert4 : mat4 -> mat4 option
 
+  (* `inverse4 m` is an alias for `invert4`, matching `Geom2d.inverse`.
+
+     Example: `not (isSome (inverse4 (scale4 (1.0, 0.0, 1.0))))` *)
+  val inverse4 : mat4 -> mat4 option
+
   (* `transformPoint4 (m, p)` applies `m` to homogeneous point `(x, y, z, 1)` and divides by `w`.
 
      For affine transforms `w = 1.0`; if `|w| <= 1e~15`, division is skipped.
@@ -287,10 +332,20 @@ sig
      Example: `Real.== (#y (transformPoint4 (translate4 (1.0, 2.0, 3.0), pt3 (10.0, 20.0, 30.0))), 22.0)` *)
   val transformPoint4 : mat4 * point3 -> point3
 
+  (* `applyPoint4 (m, p)` is an alias for `transformPoint4`, matching `Geom2d.applyPoint`.
+
+     Example: `Real.== (#y (applyPoint4 (translate4 (1.0, 2.0, 3.0), pt3 (10.0, 20.0, 30.0))), 22.0)` *)
+  val applyPoint4 : mat4 * point3 -> point3
+
   (* `transformVec4 (m, v)` applies the upper-left 3x3 linear part of `m` to `v`, ignoring translation.
 
      Example: `Real.== (#dx (transformVec4 (translate4 (99.0, 99.0, 99.0), vec3 (2.0, 3.0, 4.0))), 2.0)` *)
   val transformVec4 : mat4 * vec3 -> vec3
+
+  (* `applyVec4 (m, v)` is an alias for `transformVec4`, matching `Geom2d.applyVec`.
+
+     Example: `Real.== (#dx (applyVec4 (translate4 (99.0, 99.0, 99.0), vec3 (2.0, 3.0, 4.0))), 2.0)` *)
+  val applyVec4 : mat4 * vec3 -> vec3
 
   (* `transformHomogeneous4 (m, p)` multiplies `m` by `(x, y, z, 1.0)` and returns `(xc, yc, zc, wc)`.
 

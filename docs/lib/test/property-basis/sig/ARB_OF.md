@@ -1,6 +1,6 @@
 # signature ARB_OF
 
-[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Property testing &rsaquo; **ARB_OF**
+[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Testing &rsaquo; **ARB_OF**
 
 |  |  |
 | --- | --- |

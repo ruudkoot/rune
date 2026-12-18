@@ -1,6 +1,6 @@
 # structure NetDeadline
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; [Structures](../structures.md) &rsaquo; **NetDeadline**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **NetDeadline**
 
 |  |  |
 | --- | --- |

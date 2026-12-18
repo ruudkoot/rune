@@ -549,7 +549,7 @@ struct
           NONE => errAt (startPos, posOf s, "unterminated string literal")
         | SOME (34 (* " *), w) =>
             let val s' = advance (s, 34, w) in
-              ({kind = TokString (CharBuf.contents buf), span = spanOf (startPos, posOf s')}, s')
+              ({kind = TokString (CharBuf.toString buf), span = spanOf (startPos, posOf s')}, s')
             end
         | SOME (92 (* \ *), w) =>
             let
@@ -604,7 +604,7 @@ struct
           NONE => errAt (startPos, posOf s, "unterminated |...| symbol")
         | SOME (124 (* | *), w) =>
             let val s' = advance (s, 124, w) in
-              ({kind = TokIdent (CharBuf.contents buf), span = spanOf (startPos, posOf s')}, s')
+              ({kind = TokIdent (CharBuf.toString buf), span = spanOf (startPos, posOf s')}, s')
             end
         | SOME (92 (* \ *), w) =>
             let
@@ -642,9 +642,9 @@ struct
       val buf = CharBuf.new 16
       fun loop s =
         case peek s of
-          NONE => (CharBuf.contents buf, s)
+          NONE => (CharBuf.toString buf, s)
         | SOME (cp, w) =>
-            if isDelimiter (std, cp) then (CharBuf.contents buf, s)
+            if isDelimiter (std, cp) then (CharBuf.toString buf, s)
             else (CharBuf.pushString (buf, Utf8.encode cp); loop (advance (s, cp, w)))
     in
       loop st
@@ -772,8 +772,8 @@ struct
               end
 
       val stEnd = loop st
-      val raw = CharBuf.contents rawBuf
-      val decoded = CharBuf.contents decBuf
+      val raw = CharBuf.toString rawBuf
+      val decoded = CharBuf.toString decBuf
       val sp = spanOf (startPos, posOf stEnd)
 
       fun validR6rsElems [] = false
@@ -822,7 +822,7 @@ struct
               if not (D.supportsDatumLabels std) then
                 errAt (startPos, posOf (advance (s, cp, w)), "datum labels #n= are only supported in r7rs-small")
               else
-                case Int.fromString (CharBuf.contents buf) of
+                case Int.fromString (CharBuf.toString buf) of
                   SOME id =>
                     let val s' = advance (s, cp, w) in
                       ({kind = TokLabelDef id, span = spanOf (startPos, posOf s')}, s')
@@ -838,11 +838,11 @@ struct
                       if not (isDelimiter (std, cpNext)) then
                         errAt (startPos, posOf (advance (s', cpNext, 1)), "datum label #n# must be followed by a delimiter")
                       else
-                        (case Int.fromString (CharBuf.contents buf) of
+                        (case Int.fromString (CharBuf.toString buf) of
                            SOME id => ({kind = TokLabelRef id, span = spanOf (startPos, posOf s')}, s')
                          | NONE => errAt (startPos, posOf s', "datum label index out of range"))
                   | NONE =>
-                      (case Int.fromString (CharBuf.contents buf) of
+                      (case Int.fromString (CharBuf.toString buf) of
                          SOME id => ({kind = TokLabelRef id, span = spanOf (startPos, posOf s')}, s')
                        | NONE => errAt (startPos, posOf s', "datum label index out of range"))
                 end

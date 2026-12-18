@@ -2129,7 +2129,15 @@ struct
        layout = #layout buf, colorSpace = #colorSpace buf,
        alpha = #alpha buf, bytes = Word8Array.vector (#bytes buf)}
 
-    fun freeze (buf : buffer) : t = snapshot buf
+    fun withBuffer desc (f : buffer -> unit) : t =
+      let
+        val buf = create desc
+        val () = f buf
+      in
+        {width = #width buf, height = #height buf, offset = 0, pitch = #pitch buf,
+         layout = #layout buf, colorSpace = #colorSpace buf,
+         alpha = #alpha buf, bytes = Word8Array.vector (#bytes buf)}
+      end
 
     fun width (buf : buffer) = #width buf
     fun height (buf : buffer) = #height buf

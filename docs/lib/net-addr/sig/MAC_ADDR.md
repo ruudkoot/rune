@@ -1,6 +1,6 @@
 # signature MAC_ADDR
 
-[Network addresses](../README.md) &rsaquo; Networking &rsaquo; **MAC_ADDR**
+[Network addresses](../README.md) &rsaquo; Networking and protocols &rsaquo; **MAC_ADDR**
 
 |  |  |
 | --- | --- |

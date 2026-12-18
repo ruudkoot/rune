@@ -1,6 +1,6 @@
 # signature GEN
 
-[Property testing](../README.md) &rsaquo; Property testing &rsaquo; **GEN**
+[Property testing](../README.md) &rsaquo; Testing &rsaquo; **GEN**
 
 |  |  |
 | --- | --- |

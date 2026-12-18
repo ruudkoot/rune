@@ -1,4 +1,4 @@
-(* libraries: test/unit *)
+(* libraries: test/unit checksum *)
 (* Zlib (RFC 1950) and Gzip (RFC 1952): headers, flags (FTEXT, FHCRC, FEXTRA,
    FNAME, FCOMMENT), determinism, multi-member streams, and all compression levels. *)
 structure CompressZlibGzipTests =

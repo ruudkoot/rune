@@ -16,7 +16,7 @@ struct
   val mock=lib ^ "/ffi/win32/mock/mock.sml"
   val contract=fromRoot "tests/ffi/win32/contract.sml"
   val original=read model
-  fun hash path=Hex.fromBytes(Sha256.digest(read path))
+  fun hash path=Hex.encodeString(Sha256.digest(read path))
   fun replaceOnce(old,replacement)=
     let val n=size old val limit=size original-n
         fun positions i values=if i>limit then List.rev values else
@@ -46,7 +46,7 @@ struct
   fun one(name,change,expected)=
     let val source=directory ^ "/" ^ name ^ ".sml" val code=directory ^ "/" ^ name ^ ".rbc"
         val ()=write(source,case change of NONE=>original | SOME pair=>replaceOnce pair)
-        val (compiled,_,errors)=command(name ^ "-compile")[rune,"--lib",lib,"--library","ffi/win32/mock",
+        val (compiled,_,errors)=command(name ^ "-compile")[rune,"--lib",lib,"--library","ffi/win32/common","--library","ffi/win32/mock",
           "--library","test/unit",source,mock,contract,main,"-o",code]
         val ()=need(compiled=0,name ^ " must compile before execution: " ^ errors)
         val (status,output,errors)=command(name ^ "-run")[vm,"--jit=off","--gc-stress","7","--gc-verify",code]

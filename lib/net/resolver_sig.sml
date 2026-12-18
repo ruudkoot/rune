@@ -8,7 +8,7 @@
    loopback addresses (RFC 6761, 6.3) and goes to no resolver. Names are
    ASCII: an internationalized name is made ASCII first (`toAscii` of the library idna).
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `TCP`, `NET_DRIVER` *)
 signature NET_RESOLVER =

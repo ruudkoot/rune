@@ -18,7 +18,7 @@
    Whether a name is in Normalization Form C is for `Normalize.isNFC` to
    say.
 
-   Area: Unicode *)
+   Area: Text and terminals *)
 signature IDENTIFIER =
 sig
   (* The version of Unicode whose properties are followed.
@@ -77,6 +77,6 @@ sig
      identifier of the profile: well-formed, an `isStart` and then
      `isContinue`s. ASCII costs no table.
 
-     Example: `isAlphanumeric "x\206\187'" andalso not (isAlphanumeric "a\226\128\141b")`, λ and a joiner *)
+     Example: `isAlphanumeric "x\206\187'" andalso not (isAlphanumeric "a\226\128\141b")`, lambda and a joiner *)
   val isAlphanumeric : string -> bool
 end

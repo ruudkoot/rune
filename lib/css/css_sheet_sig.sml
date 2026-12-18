@@ -6,7 +6,7 @@
    `KeyframesRule`, and `OtherAtRule` nodes while dropping rules with invalid
    selectors per W3C CSS error recovery.
 
-   Area: Text and terminals *)
+   Area: XML and Web *)
 signature CSS_SHEET =
 sig
   (* ---- Structured stylesheet AST ---- *)

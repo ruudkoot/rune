@@ -1,6 +1,6 @@
 # signature YAML_CURSOR
 
-[YAML](../README.md) &rsaquo; YAML &rsaquo; **YAML_CURSOR**
+[YAML](../README.md) &rsaquo; Data formats &rsaquo; **YAML_CURSOR**
 
 |  |  |
 | --- | --- |

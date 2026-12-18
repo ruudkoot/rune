@@ -1,0 +1,62 @@
+(* Pure-SML '97 multidimensional OLAP and MDX cube engine: star/snowflake and
+   virtual multi-cubes, balanced/ragged/parent-child hierarchies, lib/calendar
+   fiscal/4-4-5 time intelligence, unified ROLAP/MOLAP/HOLAP storage with HRU
+   cuboid lattice optimization and RelIvm incremental refresh, SSAS/Mondrian
+   MDX parser/evaluator with SCOPE/SOLVE_ORDER, DRILLTHROUGH, immutable UPDATE
+   CUBE writeback, role security, Mondrian XML / XMLA 1.1 codecs, and REPL
+   pivot formatting (docs/plans/lib/cube.md). *)
+requires collections unicode pretty checksum json xml calendar math rational sqlite csv relation end
+exports (signature CUBE_VAL, structure CubeVal,
+         signature CUBE_DIM, structure CubeDim,
+         signature CUBE_SCHEMA, structure CubeSchema,
+         signature MDX_AST, structure MdxAst,
+         signature MDX_PARSE, structure MdxParse,
+         signature CUBE_QUERY, structure CubeQuery,
+         signature CELL_SET, structure CellSet,
+         signature CUBE_SECURITY, structure CubeSecurity,
+         signature CUBE_STORE, structure CubeStore,
+         signature CUBE_WRITEBACK, structure CubeWriteback,
+         signature CUBE_PLAN, structure CubePlan,
+         signature CUBE, structure Cube,
+         signature CUBE_SCHEMA_CODEC, structure CubeSchemaCodec,
+         signature CUBE_XMLA, structure CubeXmla,
+         signature CUBE_FMT, structure CubeFmt,
+         signature CUBE_REPL, structure CubeRepl)
+annotate "demand" in
+  cube_val_sig.sml
+  cube_val.sml
+  cube_dim_sig.sml
+  cube_dim.sml
+  cube_schema_sig.sml
+  cube_schema.sml
+  mdx_ast_sig.sml
+  mdx_ast.sml
+  mdx_parse_sig.sml
+  mdx_parse.sml
+  cube_query_sig.sml
+  cube_query.sml
+  cell_set_sig.sml
+  cell_set.sml
+  cube_security_sig.sml
+  cube_security.sml
+  cube_molap.sml
+  cube_store_sig.sml
+  cube_store.sml
+  cube_writeback_sig.sml
+  cube_writeback.sml
+  cube_rolap.sml
+  cube_plan_sig.sml
+  cube_plan.sml
+  cube_mdx_fns.sml
+  cube_eval.sml
+  cube_sig.sml
+  cube.sml
+  cube_schema_codec_sig.sml
+  cube_schema_codec.sml
+  cube_xmla_sig.sml
+  cube_xmla.sml
+  cube_fmt_sig.sml
+  cube_fmt.sml
+  cube_repl_sig.sml
+  cube_repl.sml
+end

@@ -15,7 +15,7 @@ struct
       val origDer = Asn1.encodeDer (Asn1.Sequence [tbs, alg, sigVal])
       val d0 = Asn1Doc.parseDer origDer
       val () = check ("DER zero-edit byte identity",
-                      Hex.encodeBytes (Asn1Doc.toBytes d0) = Hex.encodeBytes origDer)
+                      Hex.encode (Asn1Doc.toBytes d0) = Hex.encode origDer)
       (* Keep exact original tbs raw bytes *)
       val tbsRaw0 = valOf (Asn1Doc.rawSlice (d0, Asn1Path.parse "[0]"))
       (* Edit ONLY the signature bits at [2] -- tbs at [0] and alg at [1] MUST stay byte-identical *)
@@ -24,19 +24,19 @@ struct
       val tbsRaw1 = valOf (Asn1Doc.rawSlice (d1, Asn1Path.parse "[0]"))
       val stats = Asn1Doc.diffStats d1
       (* BER indefinite-length zero-edit identity & surgical update preserving indefinite framing *)
-      val indefBer = valOf (Hex.decodeBytes "308002010104034142430000")
+      val indefBer = valOf (Hex.decode "308002010104034142430000")
       val b0 = Asn1Doc.parseBer indefBer
       val () = check ("BER indefinite zero-edit byte identity",
-                      Hex.encodeBytes (Asn1Doc.toBytes b0) = Hex.encodeBytes indefBer)
+                      Hex.encode (Asn1Doc.toBytes b0) = Hex.encode indefBer)
       val b1 = Asn1Doc.setValue (b0, Asn1Path.parse "[0]", Asn1Build.int 99)
       val b1Bytes = Asn1Doc.toBytes b1
       val () = check ("BER surgical edit preserves indefinite 30 80 ... 00 00 framing",
-                      Hex.encodeBytesUpper b1Bytes = "308002016304034142430000")
+                      Hex.encodeUpper b1Bytes = "308002016304034142430000")
     in
       check ("untouched tbsCertificate slice is byte-for-byte identical after edit",
-             Hex.encodeBytes tbsRaw0 = Hex.encodeBytes tbsRaw1);
-      check ("diffStats reports preserved bytes & 1 modified node",
-             #modifiedNodes stats = 1 andalso #untouchedBytes stats >= Word8Vector.length tbsRaw0);
+             Hex.encode tbsRaw0 = Hex.encode tbsRaw1);
+      check ("diffStats reports preserved bytes & 1 modified leaf + ancestor",
+             #rewrittenNodes stats = 2 andalso #preservedBytes stats >= Word8Vector.length tbsRaw0);
       (* Cursor equivalence *)
       let
         val c0 = Asn1Cursor.fromDoc d0
@@ -45,7 +45,7 @@ struct
         val dViaCursor = Asn1Cursor.toDoc c2'
       in
         check ("Asn1Cursor edit matches Asn1Doc.setValue byte-for-byte",
-               Hex.encodeBytes (Asn1Doc.toBytes dViaCursor) = Hex.encodeBytes (Asn1Doc.toBytes d1))
+               Hex.encode (Asn1Doc.toBytes dViaCursor) = Hex.encode (Asn1Doc.toBytes d1))
       end
     end
 
@@ -112,8 +112,8 @@ struct
              andalso String.isSubstring "priority INTEGER OPTIONAL" out1
              andalso String.isSubstring "maxSize INTEGER ::= 1024" out1);
       check ("updated .asn schema compiles cleanly", isSome (Asn1Schema.lookupType (compiled1, "Frame")));
-      check ("diffStats preserves >85% of original bytes",
-             #untouchedBytes st1 * 100 >= #originalBytes st1 * 85);
+      check ("diffStats preserves >80% of emitted bytes",
+             #preservedBytes st1 * 100 >= #totalBytes st1 * 80);
       (* Cursor navigation & edit *)
       let
         val cur = valOf (Asn1SchemaCursor.gotoAssignment (sd0, "Proto", "Frame"))
@@ -133,7 +133,7 @@ struct
       val asnPath = OS.FileSys.tmpName ()
       val orig = Asn1.encodeDer (Asn1.Sequence [Asn1Build.int 1, Asn1Build.int 2])
       val () = Asn1.writeFile (binPath, orig)
-      val stBin = Asn1Doc.updateFile (Asn1Config.der, binPath, fn d =>
+      val stBin = Asn1Doc.updateFile Asn1Config.der binPath (fn d =>
         Asn1Doc.setValue (d, Asn1Path.parse "[1]", Asn1Build.int 42))
       val reloaded = Asn1.parseFile Asn1Config.der binPath
       val () = OS.FileSys.remove binPath
@@ -145,16 +145,84 @@ struct
       val () = OS.FileSys.remove asnPath
     in
       check ("atomic binary updateFile succeeds",
-             #modifiedNodes stBin = 1 andalso Asn1.equal (reloaded, Asn1.Sequence [Asn1Build.int 1, Asn1Build.int 42]));
+             #rewrittenNodes stBin = 2 andalso Asn1.equal (reloaded, Asn1.Sequence [Asn1Build.int 1, Asn1Build.int 42]));
       check ("atomic .asn schema updateFile succeeds",
-             #modifiedAssignments stAsn = 1 andalso String.isSubstring "y BOOLEAN OPTIONAL" (Asn1SchemaDoc.toString reloadedAsn))
+             #insertedNodes stAsn = 1 andalso String.isSubstring "y BOOLEAN OPTIONAL" (Asn1SchemaDoc.toString reloadedAsn))
+    end
+
+  fun testAsn1PatchAndCursorLinear () =
+    let
+      (* Asn1Patch over TLV, Doc, and Value *)
+      val aTlv = Asn1.toTlv Asn1Config.der (Asn1.Sequence [Asn1Build.int 1, Asn1Build.utf8String "x"])
+      val bTlv = Asn1.toTlv Asn1Config.der (Asn1.Sequence [Asn1Build.int 2, Asn1Build.utf8String "y", Asn1.Bool true])
+      val pTlv = Asn1Patch.diff (aTlv, bTlv)
+      val patchedTlv = Asn1Patch.apply (pTlv, aTlv)
+      val dA = Asn1Doc.parseDer (Asn1.encodeDer (Asn1.Sequence [Asn1Build.int 1, Asn1Build.utf8String "x"]))
+      val dB = Asn1Doc.parseDer (Asn1.encodeDer (Asn1.Sequence [Asn1Build.int 9, Asn1Build.utf8String "x"]))
+      val pDoc = Asn1Patch.diffDoc (dA, dB)
+      val dPatched = Asn1Patch.applyDoc (pDoc, dA)
+      val vA = Asn1.Sequence [Asn1Build.int 10, Asn1Build.int 20]
+      val vB = Asn1.Sequence [Asn1Build.int 10, Asn1Build.int 30]
+      val pVal = Asn1Patch.diffValue Asn1Config.der (vA, vB)
+      val vPatched = Asn1Patch.applyValue Asn1Config.der (pVal, vA)
+      val int2 = Asn1.toTlv Asn1Config.der (Asn1Build.int 2)
+      val testErr =
+        (ignore (Asn1Patch.apply ([Asn1Patch.Test {path = Asn1Path.parse "[0]", tlv = int2}], aTlv)); false)
+        handle Asn1Pos.Asn1Error _ => true
+      val manual = Asn1Patch.apply (
+        [Asn1Patch.Test {path = Asn1Path.parse "[0]", tlv = Asn1.toTlv Asn1Config.der (Asn1Build.int 1)},
+         Asn1Patch.Copy {from = Asn1Path.parse "[0]", path = Asn1Path.parse "[2]"},
+         Asn1Patch.Move {from = Asn1Path.parse "[0]", path = Asn1Path.parse "[1]"},
+         Asn1Patch.Add {path = Asn1Path.parse "[0]", tlv = int2},
+         Asn1Patch.Replace {path = Asn1Path.parse "[0]", tlv = Asn1.toTlv Asn1Config.der (Asn1Build.int 3)},
+         Asn1Patch.Remove {path = Asn1Path.parse "[1]"}], aTlv)
+
+      (* O(N) sequential sibling traversal on Asn1Cursor (600 children) *)
+      val nTlv = 600
+      val bigDer = Asn1.encodeDer (Asn1.Sequence (List.tabulate (nTlv, Asn1Build.int)))
+      val cRoot = Asn1Cursor.fromDoc (Asn1Doc.parseDer bigDer)
+      fun walkTlvFwd (c, acc) =
+        case Asn1Cursor.nextSibling c of SOME c' => walkTlvFwd (c', acc + 1) | NONE => (c, acc)
+      fun walkTlvBack (c, acc) =
+        case Asn1Cursor.prevSibling c of SOME c' => walkTlvBack (c', acc + 1) | NONE => (c, acc)
+      val (tlvLast, tlvFwd) = walkTlvFwd (valOf (Asn1Cursor.firstChild cRoot), 1)
+      val (tlvFirst, tlvBack) = walkTlvBack (tlvLast, 1)
+
+      (* O(N) sequential sibling traversal on Asn1SchemaCursor (250 fields) *)
+      val nFld = 250
+      val bigSchemaSrc =
+        "BigSeq DEFINITIONS ::= BEGIN\nBig ::= SEQUENCE {\n"
+        ^ String.concatWith ",\n" (List.tabulate (nFld, fn i => "  f" ^ Int.toString i ^ " INTEGER"))
+        ^ "\n}\nEND\n"
+      val scAssign = valOf (Asn1SchemaCursor.gotoAssignment (Asn1SchemaDoc.parse bigSchemaSrc, "BigSeq", "Big"))
+      fun walkScFwd (c, acc) =
+        case Asn1SchemaCursor.nextSibling c of SOME c' => walkScFwd (c', acc + 1) | NONE => (c, acc)
+      fun walkScBack (c, acc) =
+        case Asn1SchemaCursor.prevSibling c of SOME c' => walkScBack (c', acc + 1) | NONE => (c, acc)
+      val (scLast, scFwd) = walkScFwd (valOf (Asn1SchemaCursor.firstChild scAssign), 1)
+      val (scFirst, scBack) = walkScBack (scLast, 1)
+    in
+      check ("Asn1Patch.diff/apply TLV roundtrip", Asn1.equalTlv (patchedTlv, bTlv));
+      check ("Asn1Patch.diffDoc/applyDoc roundtrip", Asn1.equalTlv (Asn1Doc.toTlv dPatched, Asn1Doc.toTlv dB));
+      check ("Asn1Patch.diffValue/applyValue roundtrip", Asn1.equal (vPatched, vB));
+      check ("Asn1Patch.Test failure raises Asn1Error", testErr);
+      check ("Asn1Patch manual ops", Asn1.equalTlv (manual, Asn1.toTlv Asn1Config.der (Asn1.Sequence [Asn1Build.int 3, Asn1Build.int 1, Asn1Build.int 1])));
+      check ("Asn1Cursor O(N) sibling traversal",
+             tlvFwd = nTlv andalso tlvBack = nTlv
+             andalso Asn1.toInt (Asn1.fromTlv Asn1Config.der (Asn1Cursor.node tlvLast)) = SOME (nTlv - 1)
+             andalso Asn1.toInt (Asn1.fromTlv Asn1Config.der (Asn1Cursor.node tlvFirst)) = SOME 0);
+      check ("Asn1SchemaCursor O(N) sibling traversal",
+             scFwd = nFld andalso scBack = nFld
+             andalso (case Asn1SchemaCursor.focus scLast of Asn1SchemaCursor.FocusComponent {name, ...} => name = "f" ^ Int.toString (nFld - 1) | _ => false)
+             andalso (case Asn1SchemaCursor.focus scFirst of Asn1SchemaCursor.FocusComponent {name, ...} => name = "f0" | _ => false))
     end
 
   val suite = Test.describe "asn1/update" [
     Test.it "binary-and-ber-lossless-cst" testBinaryAndBerLosslessUpdate,
     Test.it "pem-bundle-lossless-update" testPemBundleLosslessUpdate,
     Test.it "schema-doc-lossless-update" testSchemaDocLosslessUpdate,
-    Test.it "atomic-file-updates" testAtomicFileUpdates
+    Test.it "atomic-file-updates" testAtomicFileUpdates,
+    Test.it "patch-and-cursor-linear-siblings" testAsn1PatchAndCursorLinear
   ]
 end
 

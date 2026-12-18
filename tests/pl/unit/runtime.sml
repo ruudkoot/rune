@@ -434,25 +434,25 @@ struct
       val qx = PlSolvers.clpqFreshVar sv
       val mq = PlSolvers.checkpointAll sv
       val () = check ("clpq 3*x - 1 = 0",
-                      PlSolvers.clpqAdd (sv, ([(qx, Rational.fromInt 3)], Rational.fromInt ~1), RationalSimplex.EQ))
+                      PlSolvers.clpqAdd (sv, ([(Rational.fromInt 3, qx)], Rational.fromInt ~1), RationalSimplex.Eq))
       val () = check ("clpq fixed x = 1/3",
                       PlSolvers.clpqFixed (sv, qx) = SOME (Rational.make (z 1, z 3)))
       val () = check ("clpq entails x > 0",
-                      PlSolvers.clpqEntailed (sv, ([(qx, Rational.one)], Rational.zero), RationalSimplex.GT))
+                      PlSolvers.clpqEntailed (sv, ([(Rational.one, qx)], Rational.zero), RationalSimplex.Gt))
       val () = PlSolvers.restoreAll (sv, mq)
       val () = check ("clpq restored: x no longer fixed", not (Option.isSome (PlSolvers.clpqFixed (sv, qx))))
 
       (* --- CLP(R) --- *)
       val rx = PlSolvers.clprFreshVar sv
       val mr = PlSolvers.checkpointAll sv
-      val () = check ("clpr x >= 2.5", PlSolvers.clprAdd (sv, ([(rx, 1.0)], ~2.5), FloatSimplex.GE))
+      val () = check ("clpr x >= 2.5", PlSolvers.clprAdd (sv, ([(1.0, rx)], ~2.5), FloatSimplex.Ge))
       val () =
-        case PlSolvers.clprInf (sv, ([(rx, 1.0)], 0.0)) of
+        case PlSolvers.clprInf (sv, ([(1.0, rx)], 0.0)) of
           FloatSimplex.Optimal (v, false) => check ("clpr inf = 2.5", approxEq (v, 2.5, 1e~9))
         | _ => Expect.fail "clpr inf unexpected"
       val () = PlSolvers.restoreAll (sv, mr)
       val () = check ("clpr restored: inf unbounded",
-                      case PlSolvers.clprInf (sv, ([(rx, 1.0)], 0.0)) of
+                      case PlSolvers.clprInf (sv, ([(1.0, rx)], 0.0)) of
                         FloatSimplex.Unbounded => true
                       | _ => false)
 

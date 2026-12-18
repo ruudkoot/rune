@@ -4,7 +4,7 @@
    and nested heading sections together with local lossless CST edits, mirroring
    `XmlCursor`, `YamlCursor`, and `TomlCursor`.
 
-   Area: Markdown *)
+   Area: Text and terminals *)
 signature MD_CURSOR =
 sig
   (* A pure cursor focused on the document root, a heading section, or a block. *)

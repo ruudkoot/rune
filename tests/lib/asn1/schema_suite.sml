@@ -81,7 +81,7 @@ struct
     in
       (* Under IMPLICIT TAGS: `num` is primitive [0] 80 01 07, while `ch` MUST be EXPLICIT constructed [1] A1 04 81 02 68 69! *)
       check ("X.680 s31.2.7 forces EXPLICIT on CHOICE even inside IMPLICIT TAGS",
-             Hex.encodeBytesUpper der = "3009800107A10481026869");
+             Hex.encodeUpper der = "3009800107A10481026869");
       check ("decodeDer roundtrips IMPLICIT+EXPLICIT CHOICE", Asn1Codec.equal (dec, v));
       ignore tlv
     end
@@ -110,7 +110,7 @@ struct
         fields = [
           ("id", Asn1Codec.VInt (IntInf.fromInt 12)),
           ("tag", Asn1Codec.VString "ok"),
-          ("body", Asn1Codec.VOctetString (valOf (Hex.decodeBytes "CAFE")))
+          ("body", Asn1Codec.VOctetString (valOf (Hex.decode "CAFE")))
         ],
         unknownExtensions = []
       }
@@ -118,7 +118,7 @@ struct
       val dec = Asn1Codec.decodeDer tgt der
     in
       check ("multi-module IMPORTS + COMPONENTS OF + X.683 Envelope{OCTET STRING} + AUTOMATIC TAGS",
-             Asn1Codec.equal (dec, v) andalso Hex.encodeBytesUpper der = "300B80010C81026F6B8202CAFE")
+             Asn1Codec.equal (dec, v) andalso Hex.encodeUpper der = "300B80010C81026F6B8202CAFE")
     end
 
   fun testX681OpenTypeDispatchAndCycles () =

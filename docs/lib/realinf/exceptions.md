@@ -7,7 +7,7 @@ From the **Raises** paragraphs of the documented entries.
 - `BudgetError`: [`fromRational`](sig/BIG_FLOAT.md#val-fromrational) of BIG_FLOAT, [`round`](sig/BIG_FLOAT.md#val-round) of BIG_FLOAT
 - `Div`: [`/`](sig/REAL_INF.md#val-op-slash) of REAL_INF
 - `Domain`: [`sign`](sig/BIG_FLOAT.md#val-sign) of BIG_FLOAT, [`compare`](sig/BIG_FLOAT.md#val-compare) of BIG_FLOAT, [`floor`](sig/BIG_FLOAT.md#val-floor) of BIG_FLOAT, [`ceil`](sig/BIG_FLOAT.md#val-ceil) of BIG_FLOAT, [`trunc`](sig/BIG_FLOAT.md#val-trunc) of BIG_FLOAT, [`roundInt`](sig/BIG_FLOAT.md#val-roundint) of BIG_FLOAT, [`pow`](sig/MAG.md#val-pow) of MAG, [`geomSeries`](sig/MAG.md#val-geomseries) of MAG, [`fromBigFloat`](sig/REAL_INF.md#val-frombigfloat) of REAL_INF, [`fromRealExact`](sig/REAL_INF.md#val-fromrealexact) of REAL_INF, [`bernoulliRat`](sig/SPECIAL_BALL.md#val-bernoullirat) of SPECIAL_BALL
-- `LinAlgError`: [`realMat`](sig/BALL_LINALG.md#val-realmat) of BALL_LINALG, [`realSub`](sig/BALL_LINALG.md#val-realsub) of BALL_LINALG, [`lllReduce`](sig/BALL_LINALG.md#val-lllreduce) of BALL_LINALG
+- `LinAlgError`: [`realFromRows`](sig/BALL_LINALG.md#val-realfromrows) of BALL_LINALG, [`realFromLists`](sig/BALL_LINALG.md#val-realfromlists) of BALL_LINALG, [`realMat`](sig/BALL_LINALG.md#val-realmat) of BALL_LINALG, [`realSub`](sig/BALL_LINALG.md#val-realsub) of BALL_LINALG, [`complexFromRows`](sig/BALL_LINALG.md#val-complexfromrows) of BALL_LINALG, [`lllReduce`](sig/BALL_LINALG.md#val-lllreduce) of BALL_LINALG
 
 ---
 

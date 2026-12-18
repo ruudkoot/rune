@@ -169,133 +169,20 @@ struct
     | StarCp q => hasAnd q
     | PlusCp q => hasAnd q
 
-  (* Glushkov 1-unambiguous DFA for AND-free content models (O(m) states). *)
-  type glushkov_dfa = {
-    numStates : int,
-    accepting : bool vector,
-    transitions : int StringMap.map vector
-  }
+  (* Glushkov 1-unambiguous DFA for AND-free content models (shared via `XmlDtd.compileGlushkov`). *)
+  type glushkov_dfa = XmlDtd.dfa
 
-  fun unionInt ([], ys) = ys
-    | unionInt (xs, []) = xs
-    | unionInt (x :: xs, y :: ys) =
-        if x < y then x :: unionInt (xs, y :: ys)
-        else if x > y then y :: unionInt (x :: xs, ys)
-        else x :: unionInt (xs, y :: ys)
-
-  datatype numbered =
-      NLeaf of int * string
-    | NSeq of numbered list
-    | NChoice of numbered list
-    | NOpt of numbered
-    | NStar of numbered
-    | NPlus of numbered
-
-  datatype glushkov_result =
-      GlushkovOk of glushkov_dfa
-    | GlushkovAmbiguous of string
-    | GlushkovTooLarge of int
-
-  fun compileGlushkov (maxStatesOpt : int option, cp : content_particle) : glushkov_result =
-    let
-      val nextId = ref 1
-      val labelsRev = ref ([] : string list)
-      fun number p =
-        case p of
-          PcDataCp =>
-            let val id = !nextId
-            in nextId := id + 1; labelsRev := pcdataTok :: !labelsRev; NLeaf (id, pcdataTok) end
-        | NameCp nm =>
-            let val id = !nextId
-            in nextId := id + 1; labelsRev := nm :: !labelsRev; NLeaf (id, nm) end
-        | DataTagCp {gi, ...} =>
-            let val id = !nextId
-            in nextId := id + 1; labelsRev := gi :: !labelsRev; NLeaf (id, gi) end
-        | SeqCp ps => NSeq (List.map number ps)
-        | ChoiceCp ps => NChoice (List.map number ps)
-        | OptCp q => NOpt (number q)
-        | StarCp q => NStar (number q)
-        | PlusCp q => NPlus (number q)
-        | AndCp ps => NSeq (List.map number ps) (* unreachable when hasAnd = false *)
-
-      val tree = number cp
-      val m = !nextId - 1
-      val numStates = m + 1
-    in
-      case maxStatesOpt of
-        SOME lim =>
-          if numStates > lim then GlushkovTooLarge numStates
-          else
-            let
-              val labels = Vector.fromList ("" :: List.rev (!labelsRev))
-              val follow = Array.array (numStates, [] : int list)
-              fun addFollow (srcs, dsts) =
-                List.app (fn u => Array.update (follow, u, unionInt (Array.sub (follow, u), dsts))) srcs
-
-              fun analyze t =
-                case t of
-                  NLeaf (id, tok) =>
-                    if tok = pcdataTok then (addFollow ([id], [id]); (true, [id], [id]))
-                    else (false, [id], [id])
-                | NOpt q =>
-                    let val (_, fp, lp) = analyze q in (true, fp, lp) end
-                | NStar q =>
-                    let val (_, fp, lp) = analyze q in addFollow (lp, fp); (true, fp, lp) end
-                | NPlus q =>
-                    let val (nu, fp, lp) = analyze q in addFollow (lp, fp); (nu, fp, lp) end
-                | NChoice [] => (true, [], [])
-                | NChoice qs =>
-                    List.foldl (fn (q, (nuA, fpA, lpA)) =>
-                      let val (nu, fp, lp) = analyze q
-                      in (nuA orelse nu, unionInt (fpA, fp), unionInt (lpA, lp))
-                      end) (false, [], []) qs
-                | NSeq [] => (true, [], [])
-                | NSeq (q :: qs) =>
-                    List.foldl (fn (r, (nuA, fpA, lpA)) =>
-                      let
-                        val (nuB, fpB, lpB) = analyze r
-                        val () = addFollow (lpA, fpB)
-                        val fp' = if nuA then unionInt (fpA, fpB) else fpA
-                        val lp' = if nuB then unionInt (lpA, lpB) else lpB
-                      in (nuA andalso nuB, fp', lp')
-                      end) (analyze q) qs
-
-              val (rootNullable, rootFirst, rootLast) = analyze tree
-              val () = Array.update (follow, 0, rootFirst)
-              val accArr = Array.array (numStates, false)
-              val () = Array.update (accArr, 0, rootNullable)
-              val () = List.app (fn u => Array.update (accArr, u, true)) rootLast
-
-              val ambig = ref (NONE : string option)
-              val transVec = Vector.tabulate (numStates, fn u =>
-                let
-                  val targets = Array.sub (follow, u)
-                  fun ins (v, mp) =
-                    let val lbl = Vector.sub (labels, v)
-                    in
-                      case StringMap.find (mp, lbl) of
-                        NONE => StringMap.insert (mp, lbl, v)
-                      | SOME prev =>
-                          if prev = v then mp
-                          else
-                            (if !ambig = NONE andalso lbl <> pcdataTok then ambig := SOME lbl else ();
-                             mp)
-                    end
-                in
-                  List.foldl ins StringMap.empty targets
-                end)
-            in
-              case !ambig of
-                SOME tok => GlushkovAmbiguous tok
-              | NONE => GlushkovOk {
-                  numStates = numStates,
-                  accepting = Vector.tabulate (numStates, fn i => Array.sub (accArr, i)),
-                  transitions = transVec
-                }
-            end
-      | NONE =>
-          compileGlushkov (SOME 10000000, cp)
-    end
+  fun toXmlParticle (p : content_particle) : XmlDtd.content_particle =
+    case p of
+      PcDataCp => XmlDtd.NameCp pcdataTok
+    | NameCp nm => XmlDtd.NameCp nm
+    | DataTagCp {gi, ...} => XmlDtd.NameCp gi
+    | SeqCp ps => XmlDtd.SeqCp (List.map toXmlParticle ps)
+    | ChoiceCp ps => XmlDtd.ChoiceCp (List.map toXmlParticle ps)
+    | AndCp ps => XmlDtd.SeqCp (List.map toXmlParticle ps)
+    | OptCp q => XmlDtd.OptCp (toXmlParticle q)
+    | StarCp q => XmlDtd.StarCp (toXmlParticle q)
+    | PlusCp q => XmlDtd.PlusCp (toXmlParticle q)
 
   (* ---- Factorized Runtime Automaton supporting `&` (AND-connector) ----
      For AND-free content models (99% of DTDs, incl. HTML & most of DocBook),
@@ -368,7 +255,7 @@ struct
                    SOME e => SOME e
                  | NONE =>
                      let
-                       val ft = StringSet.delete (firstTokensSet q, pcdataTok)
+                       val ft = StringSet.remove (firstTokensSet q, pcdataTok)
                        val inter = StringSet.intersection (seen, ft)
                      in
                        case StringSet.toList inter of
@@ -385,7 +272,7 @@ struct
                    SOME e => SOME e
                  | NONE =>
                      let
-                       val ft = StringSet.delete (firstTokensSet q, pcdataTok)
+                       val ft = StringSet.remove (firstTokensSet q, pcdataTok)
                        val inter = StringSet.intersection (seen, ft)
                      in
                        case StringSet.toList inter of
@@ -490,10 +377,14 @@ struct
       if tooBig then ModelTooLarge sz
       else if andBomb then ModelTooLarge (andW * andW)
       else if not (hasAnd cp) then
-        (case compileGlushkov (maxStatesOpt, cp) of
-           GlushkovOk dfa => ModelOk (GlushkovModel dfa)
-         | GlushkovAmbiguous tok => ModelAmbiguous tok
-         | GlushkovTooLarge n => ModelTooLarge n)
+        (case XmlDtd.compileGlushkov {
+                maxStates = maxStatesOpt,
+                particle = toXmlParticle cp,
+                nullableTok = SOME pcdataTok
+              } of
+           XmlDtd.DfaOk dfa => ModelOk (GlushkovModel dfa)
+         | XmlDtd.DfaAmbiguous tok => ModelAmbiguous tok
+         | XmlDtd.DfaTooLarge n => ModelTooLarge n)
       else
         (case checkAndUnambig cp of
            SOME dup => ModelAmbiguous dup
@@ -507,14 +398,14 @@ struct
 
   fun isAccepting (m : compiled_model, st : model_state) : bool =
     case (m, st) of
-      (GlushkovModel {accepting, ...}, DfaState u) => Vector.sub (accepting, u)
+      (GlushkovModel dfa, DfaState u) => XmlDtd.isAcceptingDfa (dfa, u)
     | (FactorizedModel _, FactState p) => isNullable p
     | _ => false
 
   fun stepModel (m : compiled_model, st : model_state, tok : string) : model_state option =
     case (m, st) of
-      (GlushkovModel {transitions, ...}, DfaState u) =>
-        Option.map DfaState (StringMap.find (Vector.sub (transitions, u), tok))
+      (GlushkovModel dfa, DfaState u) =>
+        Option.map DfaState (XmlDtd.stepDfa (dfa, u, tok))
     | (FactorizedModel _, FactState p) =>
         Option.map FactState (deriv (tok, p))
     | _ => NONE
@@ -522,7 +413,7 @@ struct
   fun expectedTokens (m : compiled_model, st : model_state) : string list =
     case (m, st) of
       (GlushkovModel {transitions, ...}, DfaState u) =>
-        StringMap.listKeys (Vector.sub (transitions, u))
+        StringMap.keys (Vector.sub (transitions, u))
     | (FactorizedModel _, FactState p) =>
         StringSet.toList (firstTokensSet p)
     | _ => []

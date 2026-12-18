@@ -1,6 +1,6 @@
 # signature MD_POS
 
-[Markdown](../README.md) &rsaquo; Markdown &rsaquo; **MD_POS**
+[Markdown](../README.md) &rsaquo; Text and terminals &rsaquo; **MD_POS**
 
 |  |  |
 | --- | --- |
@@ -24,17 +24,17 @@ structure MdPos :> MD_POS
 Source positions, spans, structured errors, and lint warnings for Markdown
 parsing, frontmatter decoding, linting, path queries, editing, and emission.
 
-Byte offsets use Rune's 63-bit `int` so streaming multi-gigabyte Markdown
-files works without overflow. Lines and columns are 1-based, with columns
-counted in Unicode scalar values.
+Byte offsets use [`IntInf.int`](../../basis/sig/INTEGER.md#type-int) (via [`SourcePos`](../../source/str/SourcePos.md)) so streaming multi-gigabyte
+Markdown files works on both 32-bit and 64-bit hosts without overflow. Lines
+and columns are 1-based, with columns counted in Unicode scalar values.
 
 ## Interface
 
 <pre>
 signature MD_POS =
 sig
-  type <a href="#type-pos">pos</a> = {<a href="#fld-pos.byteoffset">byteOffset</a> : int, <a href="#fld-pos.line">line</a> : int, <a href="#fld-pos.column">column</a> : int}
-  type <a href="#type-span">span</a> = {<a href="#fld-span.source">source</a> : string option, <a href="#fld-span.startpos">startPos</a> : pos, <a href="#fld-span.endpos">endPos</a> : pos}
+  type <a href="#type-pos">pos</a> = SourcePos.pos
+  type <a href="#type-span">span</a> = SourcePos.span
   datatype <a href="#type-error_category">error_category</a> =
       <a href="#con-syntax">Syntax</a>
     | <a href="#con-frontmatter">Frontmatter</a>
@@ -44,13 +44,7 @@ sig
     | <a href="#con-patch">Patch</a>
     | <a href="#con-serialization">Serialization</a>
     | <a href="#con-io">Io</a>
-  type <a href="#type-error">error</a> = {
-    <a href="#fld-error.category">category</a> : error_category,
-    <a href="#fld-error.code">code</a> : string,
-    <a href="#fld-error.message">message</a> : string,
-    <a href="#fld-error.span">span</a> : span,
-    <a href="#fld-error.context">context</a> : string option
-  }
+  type <a href="#type-error">error</a> = error_category SourcePos.diagnostic
   datatype <a href="#type-warning_kind">warning_kind</a> =
       <a href="#con-brokenreflink">BrokenRefLink</a>
     | <a href="#con-duplicatelinkdef">DuplicateLinkDef</a>
@@ -80,32 +74,20 @@ end
 ### <a name="type-pos"></a>`pos`
 
 ```sml
-type pos = {byteOffset : int, line : int, column : int}
+type pos = SourcePos.pos
 ```
 
-A point in a Markdown input stream: 0-based byte offset and 1-based line
-and column.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-pos.byteoffset"></a>`byteOffset` | `int` |  |
-| <a name="fld-pos.line"></a>`line` | `int` |  |
-| <a name="fld-pos.column"></a>`column` | `int` |  |
+A point in a Markdown input stream: 0-based [`IntInf.int`](../../basis/sig/INTEGER.md#type-int) byte offset,
+0 bit offset, and 1-based line and column.
 
 ### <a name="type-span"></a>`span`
 
 ```sml
-type span = {source : string option, startPos : pos, endPos : pos}
+type span = SourcePos.span
 ```
 
 A source range between `startPos` and `endPos`, optionally tagged with
 a file or stream name.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-span.source"></a>`source` | `string option` |  |
-| <a name="fld-span.startpos"></a>`startPos` | `pos` |  |
-| <a name="fld-span.endpos"></a>`endPos` | `pos` |  |
 
 ### <a name="type-error_category"></a>`error_category`
 
@@ -137,25 +119,11 @@ Classification of a Markdown error.
 ### <a name="type-error"></a>`error`
 
 ```sml
-type error = {
-  category : error_category,
-  code : string,
-  message : string,
-  span : span,
-  context : string option
-}
+type error = error_category SourcePos.diagnostic
 ```
 
 A structured Markdown error carrying category, short code, human message,
 source span, and optional context note.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-error.category"></a>`category` | `error_category` |  |
-| <a name="fld-error.code"></a>`code` | `string` |  |
-| <a name="fld-error.message"></a>`message` | `string` |  |
-| <a name="fld-error.span"></a>`span` | `span` |  |
-| <a name="fld-error.context"></a>`context` | `string option` |  |
 
 ### <a name="type-warning_kind"></a>`warning_kind`
 

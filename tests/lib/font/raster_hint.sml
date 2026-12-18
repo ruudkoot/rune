@@ -210,11 +210,48 @@ struct
              countInk renderedGray > 40 andalso countInk renderedLcd > 40)
     end
 
+  fun testFontHashCollisionResistance () =
+    let
+      fun mkGlyphSquare (w : real) = [
+        [Geom2d.SegLine (Geom2d.pt (0.0, 0.0), Geom2d.pt (w, 0.0)),
+         Geom2d.SegLine (Geom2d.pt (w, 0.0), Geom2d.pt (w, 700.0)),
+         Geom2d.SegLine (Geom2d.pt (w, 700.0), Geom2d.pt (0.0, 700.0)),
+         Geom2d.SegLine (Geom2d.pt (0.0, 700.0), Geom2d.pt (0.0, 0.0))]
+      ]
+      (* Identical familyName/styleName/postScriptName/unitsPerEm/numGlyphs, differing ONLY in outline *)
+      val f1 = OpenTypeOutline.createTrueType {
+        familyName = "SameMeta", styleName = "Regular", postScriptName = "SameMeta-Regular",
+        unitsPerEm = 1000, ascender = 800, descender = ~200, lineGap = 0,
+        glyphs = [{name = "A", codepoints = [65], advanceWidth = 600, lsb = 0, contours = mkGlyphSquare 200.0}]
+      }
+      val f2 = OpenTypeOutline.createTrueType {
+        familyName = "SameMeta", styleName = "Regular", postScriptName = "SameMeta-Regular",
+        unitsPerEm = 1000, ascender = 800, descender = ~200, lineGap = 0,
+        glyphs = [{name = "A", codepoints = [65], advanceWidth = 600, lsb = 0, contours = mkGlyphSquare 650.0}]
+      }
+      val c = FontRaster.createCache {maxEntries = 16, maxBytes = 65536}
+      val bm1 = FontRaster.rasterizeGlyph c {
+        font = f1, glyphId = 1, sizePx = 20.0, subpixelX = 0.0, subpixelY = 0.0,
+        hint = FontRaster.HintNone, kind = FontRaster.GrayscaleAA
+      }
+      val bm2 = FontRaster.rasterizeGlyph c {
+        font = f2, glyphId = 1, sizePx = 20.0, subpixelX = 0.0, subpixelY = 0.0,
+        hint = FontRaster.HintNone, kind = FontRaster.GrayscaleAA
+      }
+      val st = FontRaster.cacheStats c
+    in
+      check ("Bug #29: identical-metadata fonts with distinct outlines do not collide in glyph cache",
+             #width bm1 < #width bm2
+             andalso #data bm1 <> #data bm2
+             andalso #entries st = 2 andalso #misses st = 2)
+    end
+
   val tests =
     Test.describe "font/raster_hint"
       [Test.it "exact-analytical-trapezoid-coverage" testExactAnalyticalTrapezoidCoverage,
        Test.it "autohint-lcd-and-sdf" testAutoHintLcdAndSdf,
-       Test.it "lru-cache-and-linear-compositing" testLruCacheAndLinearCompositing]
+       Test.it "lru-cache-and-linear-compositing" testLruCacheAndLinearCompositing,
+       Test.it "font-hash-collision-resistance" testFontHashCollisionResistance]
 end
 
 structure FontRasterTestsMain =

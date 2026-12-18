@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 106 of 106 entries documented |
+| Documentation | 111 of 111 entries documented |
 | Tests | not listed |
 | Source | [lib/plot/plot\_sig.sml](../../../../lib/plot/plot_sig.sml) |
 
@@ -196,9 +196,14 @@ sig
   val <a href="#val-withtheme">withTheme</a> : PlotTheme.t -&gt; plot2d -&gt; plot2d
   val <a href="#val-withsizept">withSizePt</a> : real * real -&gt; plot2d -&gt; plot2d
   val <a href="#val-withtitle3d">withTitle3d</a> : string -&gt; plot3d -&gt; plot3d
+  val <a href="#val-withsubtitle3d">withSubtitle3d</a> : string -&gt; plot3d -&gt; plot3d
   val <a href="#val-withaxislabels3d">withAxisLabels3d</a> : string * string * string -&gt; plot3d -&gt; plot3d
+  val <a href="#val-withxlim3d">withXLim3d</a> : real * real -&gt; plot3d -&gt; plot3d
+  val <a href="#val-withylim3d">withYLim3d</a> : real * real -&gt; plot3d -&gt; plot3d
+  val <a href="#val-withzlim3d">withZLim3d</a> : real * real -&gt; plot3d -&gt; plot3d
   val <a href="#val-withcamera3d">withCamera3d</a> : {<a href="#fld-withcamera3d.azimuthdeg">azimuthDeg</a> : real, <a href="#fld-withcamera3d.elevationdeg">elevationDeg</a> : real, <a href="#fld-withcamera3d.distance">distance</a> : real} -&gt; plot3d -&gt; plot3d
   val <a href="#val-withhsr3d">withHsr3d</a> : Draw3d.hsr_mode -&gt; plot3d -&gt; plot3d
+  val <a href="#val-withlegend3d">withLegend3d</a> : legend_pos -&gt; plot3d -&gt; plot3d
   val <a href="#val-withtheme3d">withTheme3d</a> : PlotTheme.t -&gt; plot3d -&gt; plot3d
   val <a href="#val-withsizept3d">withSizePt3d</a> : real * real -&gt; plot3d -&gt; plot3d
   val <a href="#val-single">single</a> : plot2d -&gt; figure
@@ -2342,6 +2347,14 @@ val withTitle3d : string -> plot3d -> plot3d
 
 `withTitle3d txt p` sets the main title of 3D plot `p`.
 
+### <a name="val-withsubtitle3d"></a>`withSubtitle3d`
+
+```sml
+val withSubtitle3d : string -> plot3d -> plot3d
+```
+
+`withSubtitle3d txt p` sets the subtitle below the main title of 3D plot `p`.
+
 ### <a name="val-withaxislabels3d"></a>`withAxisLabels3d`
 
 ```sml
@@ -2349,6 +2362,30 @@ val withAxisLabels3d : string * string * string -> plot3d -> plot3d
 ```
 
 `withAxisLabels3d (xl, yl, zl) p` sets the X, Y, and Z axis labels of 3D plot `p`.
+
+### <a name="val-withxlim3d"></a>`withXLim3d`
+
+```sml
+val withXLim3d : real * real -> plot3d -> plot3d
+```
+
+`withXLim3d (lo, hi) p` locks the explicit X data limits of 3D plot `p` to `[lo, hi]`.
+
+### <a name="val-withylim3d"></a>`withYLim3d`
+
+```sml
+val withYLim3d : real * real -> plot3d -> plot3d
+```
+
+`withYLim3d (lo, hi) p` locks the explicit Y data limits of 3D plot `p` to `[lo, hi]`.
+
+### <a name="val-withzlim3d"></a>`withZLim3d`
+
+```sml
+val withZLim3d : real * real -> plot3d -> plot3d
+```
+
+`withZLim3d (lo, hi) p` locks the explicit Z data limits of 3D plot `p` to `[lo, hi]`.
 
 ### <a name="val-withcamera3d"></a>`withCamera3d`
 
@@ -2371,6 +2408,14 @@ val withHsr3d : Draw3d.hsr_mode -> plot3d -> plot3d
 ```
 
 `withHsr3d mode p` selects the hidden-surface removal mode (`BspExactVector` or `DepthSortPainter`) for `p`.
+
+### <a name="val-withlegend3d"></a>`withLegend3d`
+
+```sml
+val withLegend3d : legend_pos -> plot3d -> plot3d
+```
+
+`withLegend3d pos p` sets legend placement `pos` on 3D plot `p`.
 
 ### <a name="val-withtheme3d"></a>`withTheme3d`
 

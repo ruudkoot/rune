@@ -32,13 +32,16 @@ struct
       val () = check ("zero-edit toString verbatim", SgmlDoc.toString d0 = docbookLike)
       val st0 = SgmlDoc.diffStats d0
       val () = check ("zero-edit 100% preserved",
-        #preservedBytes st0 = #originalBytes st0 andalso #changedSpans st0 = 0)
+        #preservedBytes st0 = #totalBytes st0
+        andalso #rewrittenNodes st0 = 0
+        andalso #insertedNodes st0 = 0
+        andalso #deletedNodes st0 = 0)
 
       (* Single surgical internal entity bump *)
-      val d1 = SgmlDoc.setInternalEntity "version" "4.6" d0
+      val d1 = SgmlDoc.setInternalEntity (d0, "version", "4.6")
       val st1 = SgmlDoc.diffStats d1
       val () = check ("entity bump preserves > 99% bytes",
-        #preservedBytes st1 * 100 >= #originalBytes st1 * 99)
+        #preservedBytes st1 * 100 >= #totalBytes st1 * 99)
       val () = check ("entity bump updated text",
         String.isSubstring "<!ENTITY version \"4.6\">" (SgmlDoc.toString d1))
       val () = check ("logical text reflects new entity",
@@ -46,14 +49,14 @@ struct
         = SOME "Using Rune 4.6")
 
       (* Surgical attribute update preserves single-quote style on role='draft' *)
-      val d2 = SgmlDoc.setAttr (SgmlPath.parse "#p2") "role" "final" d0
+      val d2 = SgmlDoc.setAttr (d0, SgmlPath.parse "#p2", "role", "final")
       val () = check ("single-quote style preserved",
         String.isSubstring "role='final'" (SgmlDoc.toString d2))
       val () = check ("NET <emphasis/important/ preserved verbatim",
         String.isSubstring "<emphasis/important/" (SgmlDoc.toString d2))
 
       (* Flip marked section IGNORE -> INCLUDE in place *)
-      val d3 = SgmlDoc.setMarkedSectionStatus 0 SgmlStream.MsInclude d0
+      val d3 = SgmlDoc.setMarkedSectionStatus (d0, 0, SgmlStream.MsInclude)
       val () = check ("marked section flipped to INCLUDE",
         String.isSubstring "<![ INCLUDE [ Secret draft section ]]>" (SgmlDoc.toString d3))
       val () = check ("logical doc now sees included text",
@@ -61,25 +64,25 @@ struct
           (Sgml.textContent (valOf (SgmlPath.findFirst (SgmlPath.parse "#p2") (SgmlDoc.toSgml d3)))))
 
       (* Comment edit, add/delete internal entity, appendChild, renameElement *)
-      val d4 = SgmlDoc.setComment 1 " Updated chapter comment " d0
+      val d4 = SgmlDoc.setComment (d0, 1, " Updated chapter comment ")
       val () = check ("comment updated in place",
         String.isSubstring "<!-- Updated chapter comment -->" (SgmlDoc.toString d4))
 
-      val d5 = SgmlDoc.addInternalEntity "author" "Ruud" d0
+      val d5 = SgmlDoc.addInternalEntity (d0, "author", "Ruud")
       val () = check ("internal entity added",
         String.isSubstring "<!ENTITY author \"Ruud\">" (SgmlDoc.toString d5))
-      val d6 = SgmlDoc.deleteInternalEntity "author" d5
+      val d6 = SgmlDoc.deleteInternalEntity (d5, "author")
       val () = check ("internal entity deleted cleanly",
         not (String.isSubstring "<!ENTITY author" (SgmlDoc.toString d6)))
 
-      val d7 = SgmlDoc.appendChild (SgmlPath.parse "#ch1")
-                 (SgmlBuild.node (SgmlBuild.el "para" [SgmlBuild.idAttr ("id", "p3")] [SgmlBuild.txt "Appended"])) d0
+      val d7 = SgmlDoc.appendChild (d0, SgmlPath.parse "#ch1",
+                 SgmlBuild.node (SgmlBuild.el "para" [SgmlBuild.idAttr ("id", "p3")] [SgmlBuild.txt "Appended"]))
       val () = check ("appendChild valid",
         Option.map Sgml.textContent (SgmlPath.findFirst (SgmlPath.parse "#p3") (SgmlDoc.toSgml d7)) = SOME "Appended")
 
       (* EntityBoundary guard: title contains &product; &version; so direct setText raises EntityBoundary *)
       val boundaryRaised =
-        (ignore (SgmlDoc.setText (SgmlPath.parse "/chapter/title") "Replaced" d0); false)
+        (ignore (SgmlDoc.setText (d0, SgmlPath.parse "/chapter/title", "Replaced")); false)
         handle SgmlPos.SgmlError e => #category e = SgmlPos.EntityBoundary
       val () = check ("EntityBoundary protects unexpanded entity references", boundaryRaised)
     in ()
@@ -99,7 +102,7 @@ struct
       val d16 = SgmlDoc.parseBytes SgmlConfig.default utf16Bytes
       val () = check ("UTF-16LE BOM zero-edit toBytes verbatim",
         SgmlDoc.toBytes d16 = utf16Bytes)
-      val d16u = SgmlDoc.setText (SgmlPath.parse "/note/p") "Th\195\169" d16
+      val d16u = SgmlDoc.setText (d16, SgmlPath.parse "/note/p", "Th\195\169")
       val reparsed16 = SgmlDoc.parseBytes SgmlConfig.default (SgmlDoc.toBytes d16u)
       val () = check ("UTF-16LE edited toBytes round-trips",
         Sgml.textContent (valOf (SgmlPath.findFirst (SgmlPath.parse "/note/p") (SgmlDoc.toSgml reparsed16)))
@@ -116,8 +119,8 @@ struct
       val tmpPath = OS.FileSys.tmpName ()
       val () = SgmlDoc.writeFile tmpPath d16
       val stats = SgmlDoc.updateFile SgmlConfig.default tmpPath
-                    (SgmlDoc.setText (SgmlPath.parse "/note/p") "Updated")
-      val () = check ("atomic updateFile recorded 1 span", #changedSpans stats = 1)
+                    (fn d => SgmlDoc.setText (d, SgmlPath.parse "/note/p", "Updated"))
+      val () = check ("atomic updateFile recorded 1 node rewrite", #rewrittenNodes stats = 1)
       val reloaded = SgmlDoc.parseFile SgmlConfig.default tmpPath
       val () = check ("atomic updateFile persisted text",
         Sgml.textContent (valOf (SgmlPath.findFirst (SgmlPath.parse "/note/p") (SgmlDoc.toSgml reloaded)))
@@ -139,7 +142,9 @@ struct
         "<book><sec id=\"s1\"><p>One</p></sec><sec id=\"s2\"><p>Two</p></sec></book>"
       val d0 = SgmlDoc.parse src
       val c0 = SgmlCursor.fromDoc d0
-      val s2 = valOf (SgmlCursor.findById (c0, "s2"))
+      val s2ById = valOf (SgmlCursor.findById (SgmlDoc.toSgml d0, "s2"))
+      val () = check ("findById treeLocOf s2", SgmlCursor.treeLocOf s2ById = [1, 2])
+      val s2 = List.nth (SgmlCursor.childElements c0, 1)
       val () = check ("treeLocOf s2", SgmlCursor.treeLocOf s2 = [1, 2])
       val () = check ("inScopeInclusions inherited NOTE",
         SgmlCursor.inScopeInclusions s2 = ["NOTE"])

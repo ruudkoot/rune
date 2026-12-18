@@ -1,11 +1,11 @@
 # signature DIGEST
 
-[Digests](../README.md) &rsaquo; Digests &rsaquo; **DIGEST**
+[Digests](../README.md) &rsaquo; Cryptography and digests &rsaquo; **DIGEST**
 
 |  |  |
 | --- | --- |
 | Status | required |
-| Implementations | 2 |
+| Implementations | 13 |
 | Documentation | 12 of 12 entries documented |
 | Tests | not listed |
 | Source | [lib/digest/digest\_sig.sml](../../../../lib/digest/digest_sig.sml) |
@@ -14,14 +14,36 @@
 
 ```sml
 signature DIGEST
+structure Blake2b256 :> DIGEST
+structure Blake2b512 :> DIGEST
+structure Blake2s256 :> DIGEST
 structure Md5 :> DIGEST
+structure Sha1 :> DIGEST
+structure Sha224 :> DIGEST
 structure Sha256 :> DIGEST
+structure Sha384 :> DIGEST
+structure Sha3_224 :> DIGEST
+structure Sha3_256 :> DIGEST
+structure Sha3_384 :> DIGEST
+structure Sha3_512 :> DIGEST
+structure Sha512 :> DIGEST
 ```
 
 | Implementation |  | Source |
 | --- | --- | --- |
+| [`Blake2b256`](../str/Blake2b256.md) | Blake2b256: unkeyed 256-bit BLAKE2b digest. | [lib/digest/blake2.sml](../../../../lib/digest/blake2.sml) |
+| [`Blake2b512`](../str/Blake2b512.md) | Blake2b512: unkeyed 512-bit BLAKE2b digest. | [lib/digest/blake2.sml](../../../../lib/digest/blake2.sml) |
+| [`Blake2s256`](../str/Blake2s256.md) | Blake2s256: unkeyed 256-bit BLAKE2s digest. | [lib/digest/blake2.sml](../../../../lib/digest/blake2.sml) |
 | [`Md5`](../str/Md5.md) | Md5: MD5 of RFC 1321, on Word32. | [lib/digest/md5.sml](../../../../lib/digest/md5.sml) |
+| [`Sha1`](../str/Sha1.md) | Sha1: SHA-1 of FIPS 180-4, on Word32. | [lib/digest/sha1.sml](../../../../lib/digest/sha1.sml) |
+| [`Sha224`](../str/Sha224.md) | Sha224: SHA-224 of FIPS 180-4, on Word32. | [lib/digest/sha256.sml](../../../../lib/digest/sha256.sml) |
 | [`Sha256`](../str/Sha256.md) | Sha256: SHA-256 of FIPS 180-4, on Word32. | [lib/digest/sha256.sml](../../../../lib/digest/sha256.sml) |
+| [`Sha384`](../str/Sha384.md) | Sha384: SHA-384 of FIPS 180-4, on Word64. | [lib/digest/sha512.sml](../../../../lib/digest/sha512.sml) |
+| [`Sha3_224`](../str/Sha3_224.md) | Sha3\_224: SHA3-224 of FIPS 202. | [lib/digest/sha3.sml](../../../../lib/digest/sha3.sml) |
+| [`Sha3_256`](../str/Sha3_256.md) | Sha3\_256: SHA3-256 of FIPS 202. | [lib/digest/sha3.sml](../../../../lib/digest/sha3.sml) |
+| [`Sha3_384`](../str/Sha3_384.md) | Sha3\_384: SHA3-384 of FIPS 202. | [lib/digest/sha3.sml](../../../../lib/digest/sha3.sml) |
+| [`Sha3_512`](../str/Sha3_512.md) | Sha3\_512: SHA3-512 of FIPS 202. | [lib/digest/sha3.sml](../../../../lib/digest/sha3.sml) |
+| [`Sha512`](../str/Sha512.md) | Sha512: SHA-512 of FIPS 180-4, on Word64. | [lib/digest/sha512.sml](../../../../lib/digest/sha512.sml) |
 
 Extended streaming cryptographic digest signature supporting both `string` and [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector).
 

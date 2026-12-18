@@ -283,6 +283,20 @@
     },
     {
      "kind": "val",
+     "name": "getReadDeadline",
+     "spec": "val getReadDeadline : conn -> NetDeadline.t",
+     "doc": "`getReadDeadline c` is the current read deadline on `c`.\n\n",
+     "page": "sig/NET_CONN.md#val-getreaddeadline"
+    },
+    {
+     "kind": "val",
+     "name": "getWriteDeadline",
+     "spec": "val getWriteDeadline : conn -> NetDeadline.t",
+     "doc": "`getWriteDeadline c` is the current write deadline on `c`.\n\n",
+     "page": "sig/NET_CONN.md#val-getwritedeadline"
+    },
+    {
+     "kind": "val",
      "name": "setReadDeadline",
      "spec": "val setReadDeadline : conn * NetDeadline.t -> unit",
      "doc": "`setReadDeadline (c, d)` sets the deadline of every read until it is\nset again.\n\n",
@@ -737,6 +751,13 @@
      "spec": "val cancel : ticket -> unit",
      "doc": "`cancel t` cancels the operation or timer `t`: an operation's function\nis called with `Cancelled`, a timer's never. One that has completed is\nleft as it is.\n\n",
      "page": "sig/NET_LOOP.md#val-cancel"
+    },
+    {
+     "kind": "val",
+     "name": "ticket",
+     "spec": "val ticket : (unit -> unit) -> ticket",
+     "doc": "`ticket onCancel` creates a `ticket` whose `cancel` invokes `onCancel` once, for higher-level protocols built on `NetLoop`.\n\n",
+     "page": "sig/NET_LOOP.md#val-ticket"
     },
     {
      "kind": "val",
@@ -1635,6 +1656,20 @@
      "spec": "val localAddr : socket -> SockAddr.t",
      "doc": "`localAddr s` is the socket's address.\n\n",
      "page": "sig/UDP.md#val-localaddr"
+    },
+    {
+     "kind": "val",
+     "name": "getReadDeadline",
+     "spec": "val getReadDeadline : socket -> NetDeadline.t",
+     "doc": "`getReadDeadline s` is the current receive deadline on `s`.\n\n",
+     "page": "sig/UDP.md#val-getreaddeadline"
+    },
+    {
+     "kind": "val",
+     "name": "getWriteDeadline",
+     "spec": "val getWriteDeadline : socket -> NetDeadline.t",
+     "doc": "`getWriteDeadline s` is the current send deadline on `s`.\n\n",
+     "page": "sig/UDP.md#val-getwritedeadline"
     },
     {
      "kind": "val",

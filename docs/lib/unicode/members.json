@@ -139,8 +139,167 @@
     }
    ]
   },
+  "BCP47": {
+   "doc": "IETF BCP 47 (RFC 5646) language tag validation, parsing, canonicalization,\nand RFC 4647 Basic / Extended language-range filtering.\n\nShared by W3C RDF 1.1/1.2 (`rdf:langString`, `rdf:dirLangString`), SPARQL\n`LANGMATCHES`, SHACL `sh:languageIn`, CSS Selectors `:lang(...)`, and\nXSD `xs:language`.\n\n",
+   "page": "sig/BCP47.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "tag",
+     "spec": "type tag = {\n  raw : string,\n  language : string,\n  extlangs : string list,\n  script : string option,\n  region : string option,\n  variants : string list,\n  extensions : (char * string list) list,\n  privateUse : string list,\n  grandfathered : bool\n}",
+     "doc": "Structured components of a validated RFC 5646 language tag.\n\n",
+     "page": "sig/BCP47.md#type-tag"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> tag option",
+     "doc": "`parse s` parses and validates `s` against the RFC 5646 section 2.1 ABNF.\n\n**Example** `case Bcp47.parse \"zh-Hans-CN\" of SOME t => #script t = SOME \"Hans\" andalso #region t = SOME \"CN\" | NONE => false`\n\n",
+     "page": "sig/BCP47.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "isValid",
+     "spec": "val isValid : string -> bool",
+     "doc": "`isValid s` is `true` iff `s` is a well-formed RFC 5646 language tag.\n\n**Example** `Bcp47.isValid \"en-US\" andalso Bcp47.isValid \"x-default\" andalso not (Bcp47.isValid \"en-\")`\n\n",
+     "page": "sig/BCP47.md#val-isvalid"
+    },
+    {
+     "kind": "val",
+     "name": "isXsdLanguage",
+     "spec": "val isXsdLanguage : string -> bool",
+     "doc": "`isXsdLanguage s` checks the W3C XSD 1.1 `xs:language` lexical space\n(`[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*`).\n\n**Example** `Bcp47.isXsdLanguage \"en-US\" andalso not (Bcp47.isXsdLanguage \"123\")`\n\n",
+     "page": "sig/BCP47.md#val-isxsdlanguage"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalize",
+     "spec": "val canonicalize : string -> string option",
+     "doc": "`canonicalize s` formats a valid BCP 47 tag with RFC 5646 section 2.1.1\nrecommended casing (`ll-Ssss-RR`).\n\n**Example** `Bcp47.canonicalize \"ZH-hans-cn\" = SOME \"zh-Hans-CN\"`\n\n",
+     "page": "sig/BCP47.md#val-canonicalize"
+    },
+    {
+     "kind": "val",
+     "name": "toLower",
+     "spec": "val toLower : string -> string",
+     "doc": "`toLower s` converts ASCII letters in language tag `s` to lowercase.\n\n**Example** `Bcp47.toLower \"en-GB\" = \"en-gb\"`\n\n",
+     "page": "sig/BCP47.md#val-tolower"
+    },
+    {
+     "kind": "val",
+     "name": "matchBasic",
+     "spec": "val matchBasic : {tag : string, range : string} -> bool",
+     "doc": "`matchBasic {tag, range}` implements RFC 4647 section 3.3.1 Basic Filtering\n(normative for SPARQL 1.1/1.2 `LANGMATCHES` and SHACL `sh:languageIn`).\n\n**Example** `Bcp47.matchBasic {tag = \"en-US\", range = \"en\"} andalso Bcp47.matchBasic {tag = \"fr\", range = \"*\"} andalso not (Bcp47.matchBasic {tag = \"en-US\", range = \"de\"})`\n\n",
+     "page": "sig/BCP47.md#val-matchbasic"
+    },
+    {
+     "kind": "val",
+     "name": "matchExtended",
+     "spec": "val matchExtended : {tag : string, range : string} -> bool",
+     "doc": "`matchExtended {tag, range}` implements RFC 4647 section 3.3.2 Extended\nFiltering (normative for CSS Selectors Level 4 `:lang(...)`).\n\n**Example** `Bcp47.matchExtended {tag = \"de-Latn-DE-1996\", range = \"de-*-DE\"} andalso Bcp47.matchExtended {tag = \"zh-Hant-TW\", range = \"*-Hant\"}`\n\n",
+     "page": "sig/BCP47.md#val-matchextended"
+    }
+   ]
+  },
+  "BIDI": {
+   "doc": "Unicode Bidirectional Algorithm (UAX \\#9) properties and text\nreordering: Bidi\\_Class, Bidi\\_Paired\\_Bracket, Bidi\\_Mirroring\\_Glyph,\nparagraph level resolution (P2-P3, X1-X10, W1-W7, N0-N2, I1-I2, L1),\nand line visual reordering (L2).\n\n",
+   "page": "sig/BIDI.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "version",
+     "spec": "val version : string",
+     "doc": "The version of Unicode whose BiDi tables are embedded.\n\n**Example** `Bidi.version = \"18.0.0\"`\n\n",
+     "page": "sig/BIDI.md#val-version"
+    },
+    {
+     "kind": "datatype",
+     "name": "bidi_class",
+     "spec": "datatype bidi_class =\n    L | R | AL | EN | ES | ET | AN | CS | NSM | BN\n  | B | S | WS | ON | LRE | LRO | RLE | RLO | PDF\n  | LRI | RLI | FSI | PDI",
+     "doc": "Unicode `Bidi_Class` property values (UAX \\#44).\n\n",
+     "page": "sig/BIDI.md#type-bidi_class"
+    },
+    {
+     "kind": "datatype",
+     "name": "bracket_type",
+     "spec": "datatype bracket_type = BracketOpen | BracketClose",
+     "doc": "Kind of a paired bracket (`Bidi_Paired_Bracket_Type`, BD16).\n\n",
+     "page": "sig/BIDI.md#type-bracket_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "base_dir",
+     "spec": "datatype base_dir =\n    DirAuto\n  | DirLtr\n  | DirRtl",
+     "doc": "Requested paragraph base direction for UAX \\#9 resolution.\n\n",
+     "page": "sig/BIDI.md#type-base_dir"
+    },
+    {
+     "kind": "datatype",
+     "name": "dir",
+     "spec": "datatype dir =\n    Ltr\n  | Rtl",
+     "doc": "Resolved directional sense of a run.\n\n",
+     "page": "sig/BIDI.md#type-dir"
+    },
+    {
+     "kind": "type",
+     "name": "run",
+     "spec": "type run = {\n  startByte : int,\n  endByte : int,\n  level : int,\n  dir : dir\n}",
+     "doc": "Contiguous UTF-8 byte slice sharing a resolved embedding level.\n\n",
+     "page": "sig/BIDI.md#type-run"
+    },
+    {
+     "kind": "val",
+     "name": "bidiClass",
+     "spec": "val bidiClass : int -> bidi_class",
+     "doc": "`bidiClass cp` returns the Unicode `Bidi_Class` of `cp` (`L` outside `0..0x10FFFF`).\n\n**Example** `Bidi.bidiClass 0x05D0 = Bidi.R andalso Bidi.bidiClass 0x0628 = Bidi.AL`\n\n",
+     "page": "sig/BIDI.md#val-bidiclass"
+    },
+    {
+     "kind": "val",
+     "name": "pairedBracket",
+     "spec": "val pairedBracket : int -> (int * bracket_type) option",
+     "doc": "`pairedBracket cp` returns `SOME (pairCp, kind)` when `cp` is an opening or\nclosing bracket in BidiBrackets.txt, or `NONE` otherwise.\n\n**Example** `Bidi.pairedBracket 0x28 = SOME (0x29, Bidi.BracketOpen)`\n\n",
+     "page": "sig/BIDI.md#val-pairedbracket"
+    },
+    {
+     "kind": "val",
+     "name": "mirrorCodepoint",
+     "spec": "val mirrorCodepoint : int -> int option",
+     "doc": "`mirrorCodepoint cp` returns `SOME mirror` from BidiMirroring.txt when\n`cp` has a distinct Unicode mirroring glyph, or `NONE` otherwise.\n\n**Example** `Bidi.mirrorCodepoint 0x28 = SOME 0x29 andalso Bidi.mirrorCodepoint 0x41 = NONE`\n\n",
+     "page": "sig/BIDI.md#val-mirrorcodepoint"
+    },
+    {
+     "kind": "val",
+     "name": "resolveLevels",
+     "spec": "val resolveLevels : base_dir -> int vector -> {baseLevel : int, levels : int vector}",
+     "doc": "`resolveLevels baseDir cps` resolves UAX \\#9 paragraph base level and\nper-code-point embedding levels across `cps`.\n\n**Example** `#baseLevel (Bidi.resolveLevels Bidi.DirAuto (Vector.fromList [0x05D0, 0x20, 0x41])) = 1`\n\n",
+     "page": "sig/BIDI.md#val-resolvelevels"
+    },
+    {
+     "kind": "val",
+     "name": "itemize",
+     "spec": "val itemize : base_dir -> string -> {baseLevel : int, runs : run list}",
+     "doc": "`itemize baseDir s` runs UAX \\#9 on UTF-8 string `s` and merges contiguous\ncharacters sharing a resolved embedding level into directional runs.\n\n**Example** `length (#runs (Bidi.itemize Bidi.DirLtr \"abc \\215\\144\")) = 2`\n\n",
+     "page": "sig/BIDI.md#val-itemize"
+    },
+    {
+     "kind": "val",
+     "name": "reorderByLevel",
+     "spec": "val reorderByLevel : ('a -> int) -> 'a list -> 'a list",
+     "doc": "`reorderByLevel getLevel runs` reorders a line of runs from logical order\nto visual left-to-right order according to UAX \\#9 rule L2.\n\n**Example** `Bidi.reorderByLevel (fn x => x) [0, 1, 2] = [0, 2, 1]`\n\n",
+     "page": "sig/BIDI.md#val-reorderbylevel"
+    },
+    {
+     "kind": "val",
+     "name": "reorderVisual",
+     "spec": "val reorderVisual : run list -> run list",
+     "doc": "`reorderVisual runs` reorders a line of `run` records according to UAX \\#9\nrule L2.\n\n**Example** `List.map #startByte (Bidi.reorderVisual [{startByte = 0, endByte = 1, level = 1, dir = Bidi.Rtl}, {startByte = 1, endByte = 2, level = 2, dir = Bidi.Ltr}]) = [1, 0]`\n\n",
+     "page": "sig/BIDI.md#val-reordervisual"
+    }
+   ]
+  },
   "CODE_POINT": {
-   "doc": "Code points: the general category of each, its simple case mappings,\nand whether it is white space, by the Unicode Character Database.\n\nThe general category sorts every code point into one of 30 categories,\neach in one of seven classes: letters, marks, numbers, punctuation,\nsymbols, separators, and the rest (controls, formats, surrogates,\nprivate use, and the code points unassigned). A letter is uppercase,\nlowercase or titlecase where it has case, and a modifier or other\nletter where it has none, as those of CJK, Hebrew and Arabic.\n\nA simple case mapping maps a code point to one code point, its\nuppercase, lowercase or titlecase, or to itself where it has none. The\nfull mappings of SpecialCasing.txt, which map one code point to\nseveral, as ß to SS, and depend on the language or the letters around,\nare not here; nor is case folding. The simple mappings are not\ninverses of each other: `toLower 0x130` is `0x69`, i, whose uppercase\nis I and not İ.\n\nWhite space is the property White\\_Space, which PropList.txt gives: the\ncharacters Unicode defines as white space, whatever their category.\n\nThe data is that of the version `version`, and changes with it: a code\npoint unassigned today may be a letter in a later version.\n\n",
+   "doc": "Code points: the general category of each, its simple case mappings,\nand whether it is white space, by the Unicode Character Database.\n\nThe general category sorts every code point into one of 30 categories,\neach in one of seven classes: letters, marks, numbers, punctuation,\nsymbols, separators, and the rest (controls, formats, surrogates,\nprivate use, and the code points unassigned). A letter is uppercase,\nlowercase or titlecase where it has case, and a modifier or other\nletter where it has none, as those of CJK, Hebrew and Arabic.\n\nA simple case mapping maps a code point to one code point, its\nuppercase, lowercase or titlecase, or to itself where it has none. The\nfull mappings of SpecialCasing.txt, which map one code point to\nseveral, as U+00DF to SS, and depend on the language or the letters around,\nare not here; nor is case folding. The simple mappings are not\ninverses of each other: `toLower 0x130` is `0x69`, i, whose uppercase\nis I and not U+0130.\n\nWhite space is the property White\\_Space, which PropList.txt gives: the\ncharacters Unicode defines as white space, whatever their category.\n\nThe data is that of the version `version`, and changes with it: a code\npoint unassigned today may be a letter in a later version.\n\n",
    "page": "sig/CODE_POINT.md",
    "members": [
     {
@@ -161,7 +320,7 @@
      "kind": "val",
      "name": "category",
      "spec": "val category : int -> category",
-     "doc": "`category c` is the general category of the code point `c`, and\n`Unassigned` for an integer that is no code point, below 0 or above\n0x10FFFF.\n\nBelow 0x100 it costs a character of a string; above, a binary search\nover ranges, built at the first use.\n\n**Example** `category 0x41 = UppercaseLetter andalso category 0x3BB = LowercaseLetter`\n\n**Example** `category 0x4E2D = OtherLetter andalso category 0x1C5 = TitlecaseLetter`, 中 and ǅ\n\n**Example** `category 0x2B = MathSymbol andalso category 0x5F = ConnectorPunctuation`\n\n**Example** `category 0xD800 = Surrogate andalso category 0x378 = Unassigned andalso category ~1 = Unassigned`\n\n",
+     "doc": "`category c` is the general category of the code point `c`, and\n`Unassigned` for an integer that is no code point, below 0 or above\n0x10FFFF.\n\nBelow 0x100 it costs a character of a string; above, a binary search\nover ranges, built at the first use.\n\n**Example** `category 0x41 = UppercaseLetter andalso category 0x3BB = LowercaseLetter`\n\n**Example** `category 0x4E2D = OtherLetter andalso category 0x1C5 = TitlecaseLetter`, U+4E2D and U+01C5\n\n**Example** `category 0x2B = MathSymbol andalso category 0x5F = ConnectorPunctuation`\n\n**Example** `category 0xD800 = Surrogate andalso category 0x378 = Unassigned andalso category ~1 = Unassigned`\n\n",
      "page": "sig/CODE_POINT.md#val-category"
     },
     {
@@ -196,7 +355,7 @@
      "kind": "val",
      "name": "toUpper",
      "spec": "val toUpper : int -> int",
-     "doc": "`toUpper c` is the property Simple\\_Uppercase\\_Mapping of the code point\n`c`: its uppercase, or `c` where it has none, as for an integer that\nis no code point.\n\nASCII costs no table; the rest, a binary search over runs of\nmappings, built at the first use.\n\n**Law** `toUpper (toUpper c) = toUpper c`\n\n**Example** `toUpper 0x61 = 0x41 andalso toUpper 0xFF = 0x178 andalso toUpper 0x41 = 0x41`\n\n**Example** `toUpper 0xDF = 0xDF`, ß, whose full uppercase is SS\n\n**Example** `toUpper 0x1C6 = 0x1C4 andalso toUpper 0x10D0 = 0x1C90`, ǆ and Georgian ა\n\n**Counterexample** `toUpper (toLower 0x130) = 0x130`, İ, whose lowercase is i\n\n",
+     "doc": "`toUpper c` is the property Simple\\_Uppercase\\_Mapping of the code point\n`c`: its uppercase, or `c` where it has none, as for an integer that\nis no code point.\n\nASCII costs no table; the rest, a binary search over runs of\nmappings, built at the first use.\n\n**Law** `toUpper (toUpper c) = toUpper c`\n\n**Example** `toUpper 0x61 = 0x41 andalso toUpper 0xFF = 0x178 andalso toUpper 0x41 = 0x41`\n\n**Example** `toUpper 0xDF = 0xDF`, U+00DF, whose full uppercase is SS\n\n**Example** `toUpper 0x1C6 = 0x1C4 andalso toUpper 0x10D0 = 0x1C90`, U+01C6 and Georgian U+10D0\n\n**Counterexample** `toUpper (toLower 0x130) = 0x130`, U+0130, whose lowercase is i\n\n",
      "page": "sig/CODE_POINT.md#val-toupper"
     },
     {
@@ -368,13 +527,54 @@
      "kind": "val",
      "name": "isAlphanumeric",
      "spec": "val isAlphanumeric : string -> bool",
-     "doc": "`isAlphanumeric s` is whether the UTF-8 string `s` is an alphanumeric\nidentifier of the profile: well-formed, an `isStart` and then\n`isContinue`s. ASCII costs no table.\n\n**Example** `isAlphanumeric \"x\\206\\187'\" andalso not (isAlphanumeric \"a\\226\\128\\141b\")`, λ and a joiner\n\n",
+     "doc": "`isAlphanumeric s` is whether the UTF-8 string `s` is an alphanumeric\nidentifier of the profile: well-formed, an `isStart` and then\n`isContinue`s. ASCII costs no table.\n\n**Example** `isAlphanumeric \"x\\206\\187'\" andalso not (isAlphanumeric \"a\\226\\128\\141b\")`, lambda and a joiner\n\n",
      "page": "sig/IDENTIFIER.md#val-isalphanumeric"
     }
    ]
   },
+  "LINE_BREAK": {
+   "doc": "Unicode Line Breaking Algorithm (UAX \\#14): `Line_Break` property values\nand line-break opportunity classification over UTF-8 text.\n\n",
+   "page": "sig/LINE_BREAK.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "version",
+     "spec": "val version : string",
+     "doc": "The version of Unicode whose `Line_Break` table is embedded.\n\n**Example** `LineBreak.version = \"18.0.0\"`\n\n",
+     "page": "sig/LINE_BREAK.md#val-version"
+    },
+    {
+     "kind": "datatype",
+     "name": "line_break_class",
+     "spec": "datatype line_break_class =\n    AI | AK | AL | AP | AS | B2 | BA | BB | BK | CB | CJ | CL\n  | CM | CP | CR | EB | EM | EX | GL | H2 | H3 | HH | HL | HY\n  | ID | IN | IS | JL | JT | JV | LF | NL | NS | NU | OP | PO\n  | PR | QU | RI | SA | SG | SP | SY | VF | VI | WJ | XX | ZW | ZWJ",
+     "doc": "Unicode `Line_Break` property values (UAX \\#14 / UAX \\#44).\n\n",
+     "page": "sig/LINE_BREAK.md#type-line_break_class"
+    },
+    {
+     "kind": "datatype",
+     "name": "break_kind",
+     "spec": "datatype break_kind =\n    BreakMandatory\n  | BreakAllowed\n  | BreakProhibited",
+     "doc": "Line-break opportunity classification at a byte boundary.\n\n",
+     "page": "sig/LINE_BREAK.md#type-break_kind"
+    },
+    {
+     "kind": "val",
+     "name": "lineBreakClass",
+     "spec": "val lineBreakClass : int -> line_break_class",
+     "doc": "`lineBreakClass cp` returns the Unicode `Line_Break` property of `cp`\n(`XX` outside `0..0x10FFFF`).\n\n**Example** `LineBreak.lineBreakClass 0x20 = LineBreak.SP andalso LineBreak.lineBreakClass 0x2010 = LineBreak.HH`\n\n",
+     "page": "sig/LINE_BREAK.md#val-linebreakclass"
+    },
+    {
+     "kind": "val",
+     "name": "opportunities",
+     "spec": "val opportunities : string -> (int * break_kind) vector",
+     "doc": "`opportunities s` returns `(endByte, break_kind)` for every UTF-8 character\nboundary in `s`.\n\n**Example** `Vector.length (LineBreak.opportunities \"a b\") = 3`\n\n",
+     "page": "sig/LINE_BREAK.md#val-opportunities"
+    }
+   ]
+  },
   "NORMALIZE": {
-   "doc": "Normalisation: the canonical forms of Unicode Standard Annex \\#15.\n\nTwo strings of code points may be the same text: \"é\" may be U+00E9, or\n\"e\" and U+0301 COMBINING ACUTE ACCENT; a Hangul syllable may be one\ncode point or its two or three jamo; accents on one letter may come in\neither order. Normalisation Form D (NFD) writes every such text one\nway, decomposed: each character replaced by its canonical decomposition,\nthen the marks of each letter sorted by their combining class. Form C\n(NFC) composes NFD again wherever a primary composite exists, so that\nmost text is shorter in it and is often already in it. Two strings are\ncanonically equivalent exactly when their NFCs, or their NFDs, are\nequal. The data is that of the version `version`; the test data of that\nversion (NormalizationTest.txt) passes, and a string in NFC stays in NFC\nin every later version (Unicode's normalisation stability policy).\n\nThe functions over strings read UTF-8 by `Utf8.next`: an ill-formed part\nof a string is read as U+FFFD, and such a string is in no form.\n\n",
+   "doc": "Normalisation: the canonical forms of Unicode Standard Annex \\#15.\n\nTwo strings of code points may be the same text: e-acute may be U+00E9, or\n\"e\" and U+0301 COMBINING ACUTE ACCENT; a Hangul syllable may be one\ncode point or its two or three jamo; accents on one letter may come in\neither order. Normalisation Form D (NFD) writes every such text one\nway, decomposed: each character replaced by its canonical decomposition,\nthen the marks of each letter sorted by their combining class. Form C\n(NFC) composes NFD again wherever a primary composite exists, so that\nmost text is shorter in it and is often already in it. Two strings are\ncanonically equivalent exactly when their NFCs, or their NFDs, are\nequal. The data is that of the version `version`; the test data of that\nversion (NormalizationTest.txt) passes, and a string in NFC stays in NFC\nin every later version (Unicode's normalisation stability policy).\n\nThe functions over strings read UTF-8 by `Utf8.next`: an ill-formed part\nof a string is read as U+FFFD, and such a string is in no form.\n\n",
    "page": "sig/NORMALIZE.md",
    "members": [
     {
@@ -402,14 +602,14 @@
      "kind": "val",
      "name": "nfd",
      "spec": "val nfd : string -> string",
-     "doc": "`nfd s` is the canonical decomposition of the UTF-8 string `s`,\nNormalisation Form D.\n\n**Law** `nfd (nfd s) = nfd s`\n\n**Example** `nfd \"\\195\\169\" = \"e\\204\\129\"`, é decomposed\n\n",
+     "doc": "`nfd s` is the canonical decomposition of the UTF-8 string `s`,\nNormalisation Form D.\n\n**Law** `nfd (nfd s) = nfd s`\n\n**Example** `nfd \"\\195\\169\" = \"e\\204\\129\"`, e-acute decomposed\n\n",
      "page": "sig/NORMALIZE.md#val-nfd"
     },
     {
      "kind": "val",
      "name": "nfc",
      "spec": "val nfc : string -> string",
-     "doc": "`nfc s` is the canonical composition of the UTF-8 string `s`,\nNormalisation Form C. A string that the quick check finds in NFC is\n`s` itself, unchanged.\n\n**Law** `nfc (nfd s) = nfc s`\n\n**Example** `nfc \"e\\204\\129\" = \"\\195\\169\"`, é composed\n\n",
+     "doc": "`nfc s` is the canonical composition of the UTF-8 string `s`,\nNormalisation Form C. A string that the quick check finds in NFC is\n`s` itself, unchanged.\n\n**Law** `nfc (nfd s) = nfc s`\n\n**Example** `nfc \"e\\204\\129\" = \"\\195\\169\"`, e-acute composed\n\n",
      "page": "sig/NORMALIZE.md#val-nfc"
     },
     {
@@ -456,8 +656,77 @@
     }
    ]
   },
+  "SCRIPT": {
+   "doc": "Unicode UAX \\#24 Script, Script\\_Extensions, Arabic Joining\\_Type, and\nUnicode Blocks property lookups and script-run resolution.\n\n",
+   "page": "sig/SCRIPT.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "version",
+     "spec": "val version : string",
+     "doc": "The version of Unicode whose tables are embedded.\n\n**Example** `Script.version = \"18.0.0\"`\n\n",
+     "page": "sig/SCRIPT.md#val-version"
+    },
+    {
+     "kind": "datatype",
+     "name": "joining_type",
+     "spec": "datatype joining_type =\n    JoinU\n  | JoinC\n  | JoinT\n  | JoinL\n  | JoinR\n  | JoinD",
+     "doc": "Arabic/Syriac/NKo/etc. `Joining_Type` property values (UAX \\#44).\n\n",
+     "page": "sig/SCRIPT.md#type-joining_type"
+    },
+    {
+     "kind": "val",
+     "name": "script",
+     "spec": "val script : int -> string",
+     "doc": "`script cp` returns the raw UAX \\#24 `Script` property of `cp` as its\n4-character ISO 15924 code (`\"Zzzz\"` outside `0..0x10FFFF` or Unknown).\n\n**Example** `Script.script 0x41 = \"Latn\" andalso Script.script 0x0633 = \"Arab\"`\n\n",
+     "page": "sig/SCRIPT.md#val-script"
+    },
+    {
+     "kind": "val",
+     "name": "scriptExtensions",
+     "spec": "val scriptExtensions : int -> string list",
+     "doc": "`scriptExtensions cp` returns the sorted list of ISO 15924 4-character\n`Script_Extensions` codes of `cp` (`[script cp]` when no explicit\nextension entry exists).\n\n**Example** `Script.scriptExtensions 0x0640 = [\"Adlm\", \"Arab\", \"Mand\", \"Mani\", \"Ougr\", \"Phlp\", \"Rohg\", \"Sogd\", \"Syrc\"]`\n\n",
+     "page": "sig/SCRIPT.md#val-scriptextensions"
+    },
+    {
+     "kind": "val",
+     "name": "resolveScripts",
+     "spec": "val resolveScripts : int vector -> string vector",
+     "doc": "`resolveScripts cps` resolves Common (`Zyyy`), Inherited (`Zinh`), and\nUnknown (`Zzzz`) scripts across a single directional run of code points.\n\nBrackets are paired according to UAX \\#9.\n\n**Example** `Script.resolveScripts (Vector.fromList [0x03B1, 0x20, 0x03B2]) = Vector.fromList [\"Grek\", \"Grek\", \"Grek\"]`\n\n",
+     "page": "sig/SCRIPT.md#val-resolvescripts"
+    },
+    {
+     "kind": "val",
+     "name": "joiningType",
+     "spec": "val joiningType : int -> joining_type",
+     "doc": "`joiningType cp` returns the UCD `Joining_Type` of `cp` (`JoinU` outside\n`0..0x10FFFF` or Non\\_Joining).\n\n**Example** `Script.joiningType 0x0628 = Script.JoinD andalso Script.joiningType 0x61 = Script.JoinU`\n\n",
+     "page": "sig/SCRIPT.md#val-joiningtype"
+    },
+    {
+     "kind": "val",
+     "name": "block",
+     "spec": "val block : int -> string option",
+     "doc": "`block cp` returns `SOME name` with the canonical Blocks.txt block name\ncontaining `cp`, or `NONE` if `cp` has `No_Block` or is out of range.\n\n**Example** `Script.block 0x41 = SOME \"Basic Latin\"`\n\n",
+     "page": "sig/SCRIPT.md#val-block"
+    },
+    {
+     "kind": "val",
+     "name": "blockRange",
+     "spec": "val blockRange : string -> (int * int) option",
+     "doc": "`blockRange name` looks up a Unicode block by name (UAX \\#44 LM2 matching),\nreturning its inclusive `(lo, hi)` code-point range.\n\nCasing, whitespace, hyphens, and underscores are ignored when matching.\n\n**Example** `Script.blockRange \"Latin-1 Supplement\" = SOME (0x0080, 0x00FF)`\n\n",
+     "page": "sig/SCRIPT.md#val-blockrange"
+    },
+    {
+     "kind": "val",
+     "name": "blocks",
+     "spec": "val blocks : unit -> (string * int * int) vector",
+     "doc": "`blocks ()` returns the sorted vector of all Unicode blocks as\n`(name, lo, hi)`.\n\n**Example** `Vector.length (Script.blocks ()) > 300`\n\n",
+     "page": "sig/SCRIPT.md#val-blocks"
+    }
+   ]
+  },
   "UNICODE_CASE_FOLD": {
-   "doc": "Case folding and full Unicode case mappings (Unicode Standard section\n3\\.13, CaseFolding.txt, SpecialCasing.txt).\n\nSimple case folding (`foldCodePoint`) maps each code point to a single\ncode point using statuses C and S of CaseFolding.txt. Full case folding\n(`foldCodePointFull`, `foldString`, `foldCodes`) uses statuses C and F,\nexpanding characters such as ß (U+00DF) and ẞ (U+1E9E) to \"ss\".\n\nFull case conversions (`toUpperString`, `toLowerString`, `toTitleString`,\nand their `*Codes` variants) apply the unconditional mappings of\nSpecialCasing.txt on top of `CodePoint`'s simple mappings, together with\nthe language-insensitive `Final_Sigma` context rule for U+03A3 (Σ) and\nword-boundary titlecasing.\n\nThe `*String` functions read UTF-8 by `Utf8.next`, treating each\nill-formed byte sequence as U+FFFD and never raising. The `*Codes`\nfunctions validate each input code point with `Utf8.isScalar`, raising\n`Chr` on any non-scalar integer.\n\n",
+   "doc": "Case folding and full Unicode case mappings (Unicode Standard section\n3\\.13, CaseFolding.txt, SpecialCasing.txt).\n\nSimple case folding (`foldCodePoint`) maps each code point to a single\ncode point using statuses C and S of CaseFolding.txt. Full case folding\n(`foldCodePointFull`, `foldString`, `foldCodes`) uses statuses C and F,\nexpanding characters such as U+00DF (sharp s) and U+1E9E (capital sharp s) to \"ss\".\n\nFull case conversions (`toUpperString`, `toLowerString`, `toTitleString`,\nand their `*Codes` variants) apply the unconditional mappings of\nSpecialCasing.txt on top of `CodePoint`'s simple mappings, together with\nthe language-insensitive `Final_Sigma` context rule for U+03A3 (Sigma) and\nword-boundary titlecasing.\n\nThe `*String` functions read UTF-8 by `Utf8.next`, treating each\nill-formed byte sequence as U+FFFD and never raising. The `*Codes`\nfunctions validate each input code point with `Utf8.isScalar`, raising\n`Chr` on any non-scalar integer.\n\n",
    "page": "sig/UNICODE_CASE_FOLD.md",
    "members": [
     {
@@ -550,6 +819,89 @@
      "spec": "val equalCI : string * string -> bool",
      "doc": "`equalCI (a, b)` is whether `a` and `b` are equal under full case\nfolding.\n\n**Law** `equalCI (a, b) = (compareCI (a, b) = EQUAL)`\n\n**Example** `equalCI (\"Fu\\195\\159\", \"FUSS\") andalso equalCI (\"\\206\\163\", \"\\207\\130\")`\n\n",
      "page": "sig/UNICODE_CASE_FOLD.md#val-equalci"
+    },
+    {
+     "kind": "val",
+     "name": "equivClass",
+     "spec": "val equivClass : int -> int list",
+     "doc": "`equivClass c` is the sorted list of code points sharing simple case\nfolding with `c`, or `[c]` when `c` has no case variants.\n\nUses CaseFolding.txt statuses C and S.\n\n**Law** `List.all (fn x => foldCodePoint x = foldCodePoint c) (equivClass c)`\n\n**Example** `equivClass 0x4B = [0x4B, 0x6B, 0x212A] andalso equivClass 0x30 = [0x30]`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-equivclass"
+    },
+    {
+     "kind": "val",
+     "name": "hasCaseVariants",
+     "spec": "val hasCaseVariants : int -> bool",
+     "doc": "`hasCaseVariants c` is `true` iff `c` belongs to a non-trivial simple\ncase-folding equivalence class.\n\n**Example** `hasCaseVariants 0x41 andalso not (hasCaseVariants 0x30)`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-hascasevariants"
+    },
+    {
+     "kind": "val",
+     "name": "expandCaseRanges",
+     "spec": "val expandCaseRanges : (int * int) list -> (int * int) list",
+     "doc": "`expandCaseRanges rs` normalizes inclusive `(lo, hi)` code-point ranges and\ncloses them under `equivClass`.\n\n**Example** `expandCaseRanges [(0x41, 0x41)] = [(0x41, 0x41), (0x61, 0x61)]`\n\n",
+     "page": "sig/UNICODE_CASE_FOLD.md#val-expandcaseranges"
+    }
+   ]
+  },
+  "UNICODE_CODE_POINT_DATA": {
+   "doc": "Generated Unicode 18.0.0 raw lookup tables for `CodePoint` and external\nlanguage runtimes.\n\nExposes the raw category ranges, simple case-mapping runs, Latin-1\nlookup table, and `White_Space` span vectors built lazily on first use.\n\n",
+   "page": "sig/UNICODE_CODE_POINT_DATA.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "version",
+     "spec": "val version : string",
+     "doc": "The Unicode version of the embedded tables.\n\n**Example** `UnicodeCodePointData.version = \"18.0.0\"`\n\n",
+     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-version"
+    },
+    {
+     "kind": "val",
+     "name": "once",
+     "spec": "val once : (unit -> 'a) -> unit -> 'a",
+     "doc": "`once build` memoizes a zero-argument table builder `build` on first call.\n\n",
+     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-once"
+    },
+    {
+     "kind": "val",
+     "name": "latin1",
+     "spec": "val latin1 : string",
+     "doc": "General\\_Category indices (0..29) for code points below 0x100, offset by\n`Char.ord #\"0\"`.\n\n",
+     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-latin1"
+    },
+    {
+     "kind": "val",
+     "name": "category",
+     "spec": "val category : unit -> int vector",
+     "doc": "`category ()` returns triples `(lo, hi, catIndex)` for non-`Cn` ranges.\n\n",
+     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-category"
+    },
+    {
+     "kind": "val",
+     "name": "upper",
+     "spec": "val upper : unit -> int vector",
+     "doc": "`upper ()` returns quadruples `(lo, hi, step, delta)` for Simple\\_Uppercase\\_Mapping.\n\n",
+     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-upper"
+    },
+    {
+     "kind": "val",
+     "name": "lower",
+     "spec": "val lower : unit -> int vector",
+     "doc": "`lower ()` returns quadruples `(lo, hi, step, delta)` for Simple\\_Lowercase\\_Mapping.\n\n",
+     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-lower"
+    },
+    {
+     "kind": "val",
+     "name": "title",
+     "spec": "val title : unit -> int vector",
+     "doc": "`title ()` returns quadruples `(lo, hi, step, delta)` for Simple\\_Titlecase\\_Mapping.\n\n",
+     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-title"
+    },
+    {
+     "kind": "val",
+     "name": "whiteSpace",
+     "spec": "val whiteSpace : unit -> int vector",
+     "doc": "`whiteSpace ()` returns inclusive pairs `(lo, hi)` for White\\_Space.\n\n",
+     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-whitespace"
     }
    ]
   },
@@ -603,7 +955,7 @@
      "kind": "val",
      "name": "resolvedScripts",
      "spec": "val resolvedScripts : string -> string list option",
-     "doc": "`resolvedScripts s` is the resolved script set of the UTF-8 string\n`s`, the scripts that every code point of `s` has, or `NONE` for every\nscript.\n\n**Example** `resolvedScripts \"x\\206\\187\" = SOME [] andalso resolvedScripts \"\\206\\187\" = SOME [\"Grek\"]`, x and λ\n\n",
+     "doc": "`resolvedScripts s` is the resolved script set of the UTF-8 string\n`s`, the scripts that every code point of `s` has, or `NONE` for every\nscript.\n\n**Example** `resolvedScripts \"x\\206\\187\" = SOME [] andalso resolvedScripts \"\\206\\187\" = SOME [\"Grek\"]`, x and lambda\n\n",
      "page": "sig/UNICODE_SECURITY.md#val-resolvedscripts"
     },
     {
@@ -631,14 +983,14 @@
      "kind": "val",
      "name": "skeleton",
      "spec": "val skeleton : string -> string",
-     "doc": "`skeleton s` is the skeleton of the UTF-8 string `s` (UTS \\#39, section\n4\\), by which strings that look alike are found.\n\nIt is the NFD of `s` without its default ignorable code points, each\ncode point replaced by its prototype in confusables.txt, and the NFD of\nthat.\n\n**Example** `skeleton \"\\208\\176\" = \"a\"`, a Cyrillic а\n\n",
+     "doc": "`skeleton s` is the skeleton of the UTF-8 string `s` (UTS \\#39, section\n4\\), by which strings that look alike are found.\n\nIt is the NFD of `s` without its default ignorable code points, each\ncode point replaced by its prototype in confusables.txt, and the NFD of\nthat.\n\n**Example** `skeleton \"\\208\\176\" = \"a\"`, a Cyrillic U+0430\n\n",
      "page": "sig/UNICODE_SECURITY.md#val-skeleton"
     },
     {
      "kind": "val",
      "name": "isConfusable",
      "spec": "val isConfusable : string * string -> bool",
-     "doc": "`isConfusable (s, t)` is whether the UTF-8 strings `s` and `t` have the\nsame skeleton.\n\n**Example** `isConfusable (\"paypal\", \"p\\208\\176yp\\208\\176l\")`, with two Cyrillic а\n\n",
+     "doc": "`isConfusable (s, t)` is whether the UTF-8 strings `s` and `t` have the\nsame skeleton.\n\n**Example** `isConfusable (\"paypal\", \"p\\208\\176yp\\208\\176l\")`, with two Cyrillic U+0430\n\n",
      "page": "sig/UNICODE_SECURITY.md#val-isconfusable"
     }
    ]
@@ -729,12 +1081,17 @@
  },
  "structures": {
   "Ascii": "ASCII",
+  "Bcp47": "BCP47",
+  "Bidi": "BIDI",
   "CaseFold": "UNICODE_CASE_FOLD",
   "CodePoint": "CODE_POINT",
   "DisplayWidth": "DISPLAY_WIDTH",
   "Grapheme": "GRAPHEME",
   "Identifier": "IDENTIFIER",
+  "LineBreak": "LINE_BREAK",
   "Normalize": "NORMALIZE",
+  "Script": "SCRIPT",
+  "UnicodeCodePointData": "UNICODE_CODE_POINT_DATA",
   "UnicodeSecurity": "UNICODE_SECURITY",
   "Utf8": "UTF8"
  }

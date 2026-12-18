@@ -1,6 +1,6 @@
 # structure Word32Array2Arb
 
-[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Property testing &rsaquo; [Structures](../structures.md) &rsaquo; **Word32Array2Arb**
+[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **Word32Array2Arb**
 
 |  |  |
 | --- | --- |

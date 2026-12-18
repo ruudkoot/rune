@@ -1,0 +1,39 @@
+(* Pure Standard ML '97 W3C MathML 3.0, MathML Core, and MathML 4.0 library
+   (docs/plans/lib/mathml.md): Presentation & Content MathML, Operator
+   Dictionary, MathML 4 intent & speech, RELAX NG validation, certified
+   evaluation, LaTeX bridge, and OpenType MATH layout/rendering.
+   Rune-only (AGENTS.md). *)
+requires binary collections unicode entities pretty xml relaxng
+         color geom2d css opentype image font draw svg svg/draw rational math realinf end
+exports (signature MATHML_ERROR,    structure MathmlError,
+         signature MATHML_LIMITS,   structure MathmlLimits,
+         signature MATHML_OP_DICT,  structure MathmlOpDict,
+         signature MATHML_INTENT,   structure MathmlIntent,
+         signature MATHML_TYPES,    structure MathmlTypes,
+         signature MATHML_XML,      structure MathmlXml,
+         signature MATHML_BUILD,    structure MathmlBuild,
+         signature MATHML_CONTENT,  structure MathmlContent,
+         signature MATHML_EVAL,     structure MathmlEval,
+         signature MATHML_VALIDATE, structure MathmlValidate,
+         signature MATHML_LATEX,    structure MathmlLatex,
+         signature MATHML_CSS,      structure MathmlCss,
+         signature MATHML_LAYOUT,   structure MathmlLayout,
+         signature MATHML_DRAW,     structure MathmlDraw)
+annotate "demand" in
+  mathml_error_sig.sml    mathml_error.sml
+  mathml_limits_sig.sml   mathml_limits.sml
+  mathml_op_dict_data.sml
+  mathml_op_dict_sig.sml  mathml_op_dict.sml
+  mathml_types_sig.sml    mathml_types.sml
+  mathml_intent_sig.sml   mathml_intent.sml
+  mathml_xml_sig.sml      mathml_xml.sml
+  mathml_build_sig.sml    mathml_build.sml
+  mathml_content_sig.sml  mathml_content.sml
+  mathml_eval_sig.sml     mathml_eval.sml
+  mathml_schemas.sml
+  mathml_validate_sig.sml mathml_validate.sml
+  mathml_latex_sig.sml    mathml_latex.sml
+  mathml_css_sig.sml      mathml_css.sml
+  mathml_layout_sig.sml   mathml_layout.sml
+  mathml_draw_sig.sml     mathml_draw.sml
+end

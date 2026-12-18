@@ -1004,7 +1004,7 @@ struct
         else NONE
       end
 
-  fun rasterizeZBuffer (book : FontBook.t, cfg : {dpi : real, supersample : int})
+  fun rasterizeZBuffer (cfg : {dpi : real, supersample : int})
                        (sc : scene3d) : Image.t =
     let
       val opts : S.options = {
@@ -1612,7 +1612,7 @@ struct
       val () =
         case !billboards of
           [] => ()
-        | bs => S.overlayNodeOntoCanvas (book, #dpi cfg, finalCv, Draw.Group (List.rev bs))
+        | bs => S.overlayNodeOntoCanvas (#dpi cfg, finalCv, Draw.Group (List.rev bs))
     in
       S.canvasToImage finalCv
     end

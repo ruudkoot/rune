@@ -1,6 +1,6 @@
 # signature XDM
 
-[XDM](../README.md) &rsaquo; XDM &rsaquo; **XDM**
+[XDM](../README.md) &rsaquo; XML and Web &rsaquo; **XDM**
 
 |  |  |
 | --- | --- |

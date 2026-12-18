@@ -1,0 +1,6 @@
+(* lib/csv REPL session: :load csv, Csv.parseString, Csv.inferSchema, Csv.toString *);
+:load csv
+val tbl = Csv.parseString Csv.defaultOptions "id,score,ok\n1,3.5,true\n2,4.0,false\n";
+val schema = Csv.inferSchema {options = Csv.defaultOptions, sampleRows = 10} "id,score,ok\n1,3.5,true\n2,4.0,false\n";
+List.map (fn {name, colType, nullable} => (name, colType = Csv.TInt, colType = Csv.TReal, colType = Csv.TBool, nullable)) schema;
+Csv.toString Csv.defaultOptions tbl;

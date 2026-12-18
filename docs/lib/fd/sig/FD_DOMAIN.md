@@ -1,6 +1,6 @@
 # signature FD_DOMAIN
 
-[Finite-domain constraint solver](../README.md) &rsaquo; Finite domains &rsaquo; **FD_DOMAIN**
+[Finite-domain constraint solver](../README.md) &rsaquo; Logic and solvers &rsaquo; **FD_DOMAIN**
 
 |  |  |
 | --- | --- |

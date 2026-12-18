@@ -160,7 +160,7 @@ struct
     List.filter (fn cp => CodePoint.major (CodePoint.category cp) <> CodePoint.Mark) cps
 
   fun foldLowerCps (cps : int list) : int list =
-    List.map CodePoint.toLower cps
+    List.map CaseFold.foldCodePoint cps
 
   fun cmpIntList ([], []) = EQUAL
     | cmpIntList ([], _) = LESS

@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 52 requirements between the 18 files become 18 arrows.
+library and not a wall of lines: the 60 requirements between the 20 files become 20 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,10 +23,10 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["TOML<br>(18)"]
+  a0["Data formats<br>(20)"]
 ```
 
-## TOML
+## Data formats
 
 ```mermaid
 flowchart TD
@@ -44,10 +44,12 @@ flowchart TD
   n11["TomlBuild"]
   n12(["TOML_PATH"])
   n13["TomlPath"]
-  n14(["TOML_DOC"])
-  n15["TomlDoc"]
-  n16(["TOML_CURSOR"])
-  n17["TomlCursor"]
+  n14(["TOML_PATCH"])
+  n15["TomlPatch"]
+  n16(["TOML_DOC"])
+  n17["TomlDoc"]
+  n18(["TOML_CURSOR"])
+  n19["TomlCursor"]
   n1 --> n0
   n3 --> n2
   n4 --> n3
@@ -64,8 +66,10 @@ flowchart TD
   n13 --> n12
   n14 --> n13
   n15 --> n14
-  n16 --> n15
+  n16 --> n13
   n17 --> n16
+  n18 --> n17
+  n19 --> n18
 ```
 
 ---

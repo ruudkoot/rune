@@ -174,7 +174,7 @@ struct
   fun decode (cfg, bytes, span) =
     let
       val n = Word8Vector.length bytes
-      val isCanon = Asn1Config.rule cfg = Asn1Config.Der orelse Asn1Config.rule cfg = Asn1Config.Cer
+      val isCanon = Asn1Config.ruleOf cfg = Asn1Config.Der orelse Asn1Config.ruleOf cfg = Asn1Config.Cer
     in
       if n = 0 then RealZero
       else

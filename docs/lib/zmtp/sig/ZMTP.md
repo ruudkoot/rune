@@ -1,6 +1,6 @@
 # signature ZMTP
 
-[ZMTP](../README.md) &rsaquo; Networking &rsaquo; **ZMTP**
+[ZMTP](../README.md) &rsaquo; Networking and protocols &rsaquo; **ZMTP**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure Zmtp :> ZMTP
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Zmtp`](../str/Zmtp.md) | Zmtp: ZeroMQ's sockets over the Basis's TCP sockets. | [lib/zmtp/zmtp.sml](../../../../lib/zmtp/zmtp.sml) |
+| [`Zmtp`](../str/Zmtp.md) | Zmtp: ZeroMQ's sockets over ZMTP 3.1 on `lib/net` (`Tcp`, `NetConn`, `NetLoop`, `NetDeadline`, `NetResolver`), supporting IPv4, IPv6, monotonic deadlines, and deterministic `SimNet` testing. | [lib/zmtp/zmtp.sml](../../../../lib/zmtp/zmtp.sml) |
 
 ZeroMQ's sockets over ZMTP 3.1 with the NULL mechanism, on the Basis's
 TCP sockets: the kinds a Jupyter kernel and its clients use.
@@ -162,7 +162,7 @@ to answer.
 val receive : socket -> string list option
 ```
 
-`receive s` is the next message `s` has received, or `NONE`; it does
+`receive s` is the next message `s` has received, or [`NONE`](../../net/sig/NET_DEADLINE.md#val-never); it does
 not wait.
 
 ### <a name="val-wait"></a>`wait`
@@ -172,7 +172,7 @@ val wait : socket list * Time.time option -> socket list
 ```
 
 `wait (ss, t)` reads and writes the connections of `ss` until one of
-them has a message, or `t` has passed (`NONE`: as long as it takes),
+them has a message, or `t` has passed ([`NONE`](../../net/sig/NET_DEADLINE.md#val-never): as long as it takes),
 and is those that have one.
 
 ### <a name="val-flush"></a>`flush`

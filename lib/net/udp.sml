@@ -82,6 +82,8 @@ struct
   fun leave (s, m) = membership (NetSys.Opt.leave, s, m)
 
   fun localAddr (s as Socket {driver, ...}) = #localAddr driver (handleOf (s, "localAddr"))
+  val getReadDeadline = readDeadlineOf
+  val getWriteDeadline = writeDeadlineOf
   fun setReadDeadline (Socket {readDeadline, ...}, d) = readDeadline := d
   fun setWriteDeadline (Socket {writeDeadline, ...}, d) = writeDeadline := d
   fun get (s as Socket {driver, ...}, k) = SockOpt.read (k, driver, handleOf (s, "get " ^ SockOpt.name k))

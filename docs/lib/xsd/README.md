@@ -28,13 +28,14 @@ element stubs, `<xs:assert>` on ancestor-isolated PSVI subtrees, and
 PSVI-annotated `Xdm.node` from `validateDocument`, single-pass `validateStream`,
 and `validateNode`.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [c](index/c.md) [d](index/d.md) [e](index/e.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [n](index/n.md) [o](index/o.md) [r](index/r.md) [s](index/s.md) [v](index/v.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## XML Schema
+## XML and Web
 
 | Signature |  |
 | --- | --- |
 | [`XSD`](sig/XSD.md) | XML Schema Definition Language (XSD) 1.1 Part 1 Structures and Part 2 user-defined simple types, Counting Automata, assertions, and PSVI. |
+| [`XSD_DATATYPES`](sig/XSD_DATATYPES.md) | Standalone W3C XML Schema 1.0 / 1.1 Part 2 built-in datatype validation, constraining facet parameters, exact value-space equality, and ID-type classification over `XsdSimple` and `XdmAtomic`. |
 
 ---
 

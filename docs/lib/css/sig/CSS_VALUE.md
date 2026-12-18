@@ -1,6 +1,6 @@
 # signature CSS_VALUE
 
-[CSS](../README.md) &rsaquo; Text and terminals &rsaquo; **CSS_VALUE**
+[CSS](../README.md) &rsaquo; XML and Web &rsaquo; **CSS_VALUE**
 
 |  |  |
 | --- | --- |

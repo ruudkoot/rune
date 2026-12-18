@@ -196,19 +196,13 @@ struct
 
   fun parseFile cfg path =
     let
-      val ins = BinIO.openIn path
-        handle IO.Io {name, ...} =>
-          nodeError (YamlPos.emptySpan, YamlPos.Io, "IO01", "cannot open file: " ^ name)
       val cfg' =
         case YamlConfig.sourceNameOf cfg of
           SOME _ => cfg
         | NONE => YamlConfig.withSourceName (SOME path) cfg
-      val res =
-        fromEvents (YamlStream.toList (YamlStream.fromBinStream cfg' ins))
-        handle e => (BinIO.closeIn ins; raise e)
-      val () = BinIO.closeIn ins
+      val bytes = YamlInternal.readFileBytesBounded (#maxInputBytes (YamlConfig.limitsOf cfg'), path)
     in
-      res
+      parseBytes cfg' bytes
     end
 
   fun singleDoc (strm : stream) : document =
@@ -241,7 +235,7 @@ struct
       val () = List.app (fn ev => YamlStream.writeEvent (w, ev)) (toEvents strm)
       val () = YamlStream.finishWriter w
     in
-      CharBuf.contents cb
+      CharBuf.toString cb
     end
 
   fun encodeDoc opts doc =
@@ -293,7 +287,7 @@ struct
     let
       val nextId = ref 0
       val edgesRev = ref ([] : (int * int) list)
-      val curAnchorId : int StringTable.table = StringTable.create 16
+      val curAnchorId : int StringTable.table = StringTable.new 16
 
       fun walk (owners : int list, n : node) : unit =
         let

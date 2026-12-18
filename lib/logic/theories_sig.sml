@@ -2,7 +2,7 @@
    rich mixfix syntax and Unicode aliases), canonical axiom suites, and classic
    finite benchmark algebras.
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature THEORIES =
 sig
   (* Propositional logic minimal signature (`not`, `and`, `or`) with `Sat.prop_encoding`. *)

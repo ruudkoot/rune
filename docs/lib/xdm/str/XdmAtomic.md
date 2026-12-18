@@ -1,12 +1,12 @@
 # structure XdmAtomic
 
-[XDM](../README.md) &rsaquo; XDM &rsaquo; [Structures](../structures.md) &rsaquo; **XdmAtomic**
+[XDM](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **XdmAtomic**
 
 |  |  |
 | --- | --- |
 | Signature | [`XDM_ATOMIC`](../sig/XDM_ATOMIC.md) |
 | Status | required |
-| Members | 25 |
+| Members | 27 |
 | Tests | not listed |
 | Source | [lib/xdm/xdm\_atomic.sml](../../../../lib/xdm/xdm_atomic.sml) |
 
@@ -46,6 +46,8 @@ What each means is on [`XDM_ATOMIC`](../sig/XDM_ATOMIC.md); the types are this s
 | val | [`sameKey`](../sig/XDM_ATOMIC.md#val-samekey) | `atomic * atomic -> bool` |
 | val | [`subDateTimes`](../sig/XDM_ATOMIC.md#val-subdatetimes) | `date_time * date_time * int option -> duration` |
 | val | [`subDurations`](../sig/XDM_ATOMIC.md#val-subdurations) | `duration * duration -> duration` |
+| val | [`wsCollapse`](../sig/XDM_ATOMIC.md#val-wscollapse) | `string -> string` |
+| val | [`wsReplace`](../sig/XDM_ATOMIC.md#val-wsreplace) | `string -> string` |
 | val | [`xsNamespace`](../sig/XDM_ATOMIC.md#val-xsnamespace) | `string` |
 
 ---

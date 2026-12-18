@@ -4,7 +4,7 @@
    defaults, counter-based CRN (`Random.hash`), antithetic variates, and
    Longstaff-Schwartz (`LSM`) backward QR regression.
 
-   Area: Finance *)
+   Area: Mathematics, time, and finance *)
 signature MONTE_CARLO =
 sig
   (* Maximum `(numPaths * numSteps * numFactors)` simulation cell budget (`25000000`) to prevent allocation bombs. *)

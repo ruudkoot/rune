@@ -1,19 +1,22 @@
 # Collections
 
-Portable pure-SML data structures, sorting, searching, and graph algorithms.
+Portable pure-SML data structures, sorting, searching, glob matching, and graph
+algorithms.
 
 Provides persistent AVL ordered maps and sets ([`OrdMapFn`](fun/OrdMapFn.md), [`OrdSetFn`](fun/OrdSetFn.md),
 [`StringMap`](str/StringMap.md), [`IntMap`](str/IntMap.md), [`StringSet`](str/StringSet.md), [`IntSet`](str/IntSet.md)), 31-bit-safe `Word32.word`
 non-cryptographic hashing ([`Hash`](str/Hash.md)), mutable hash and dense interning tables
 ([`HashTableFn`](fun/HashTableFn.md), [`StringTable`](str/StringTable.md), [`IntTable`](str/IntTable.md), [`InternTableFn`](fun/InternTableFn.md), [`StringIntern`](str/StringIntern.md)),
 growable arrays and bounded character buffers ([`DynArray`](str/DynArray.md), [`CharBuf`](str/CharBuf.md)),
-persistent FIFO queues ([`Queue`](str/Queue.md)), stable and in-place sorting ([`ListSort`](str/ListSort.md),
-[`ArraySort`](str/ArraySort.md), [`VectorSort`](str/VectorSort.md)), binary search ([`BinarySearch`](str/BinarySearch.md)), and iterative
-stack-safe graph algorithms ([`Graph`](str/Graph.md)).
+persistent FIFO queues ([`Queue`](str/Queue.md)), binary min-heap priority queues
+([`PriorityQueue`](str/PriorityQueue.md)), O(1) bounded LRU caches ([`LruCacheFn`](fun/LruCacheFn.md)), linear-time glob
+matching ([`Glob`](str/Glob.md)), stable and in-place sorting ([`ListSort`](str/ListSort.md), [`ArraySort`](str/ArraySort.md),
+[`VectorSort`](str/VectorSort.md)), binary search ([`BinarySearch`](str/BinarySearch.md)), and iterative stack-safe graph
+algorithms ([`Graph`](str/Graph.md)).
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Data structures and binary
+## Data structures, binary, and I/O
 
 | Signature |  |
 | --- | --- |
@@ -21,15 +24,18 @@ stack-safe graph algorithms ([`Graph`](str/Graph.md)).
 | [`BINARY_SEARCH`](sig/BINARY_SEARCH.md) | Index-based and sequence binary search over sorted ranges, vectors, and arrays. |
 | [`CHAR_BUF`](sig/CHAR_BUF.md) | Growable mutable `CharArray`\-backed string builder with optional capacity cap. |
 | [`DYN_ARRAY`](sig/DYN_ARRAY.md) | Mutable dynamically resizing polymorphic arrays. |
+| [`GLOB`](sig/GLOB.md) | Linear-time O(n \* m) worst-case glob pattern matching supporting `*`, `?`, and `[...]` / `[!...]` / `[^...]` character classes (`lib/collections`). |
 | [`GRAPH`](sig/GRAPH.md) | Iterative stack-safe Tarjan strongly connected components and deterministic topological sort. |
 | [`HASH`](sig/HASH.md) | Portable 31-bit-safe `Word32.word` non-cryptographic hash combinators for hash tables. |
 | [`HASH_KEY`](sig/HASH_KEY.md) | Hashable equality keys for mutable hash tables and interning tables. |
 | [`HASH_TABLE`](sig/HASH_TABLE.md) | Mutable resizing hash tables without unspecified-order iteration. |
-| [`INTERN_TABLE`](sig/INTERN_TABLE.md) | Bijective dense integer interning tables mapping keys to `0 .. count - 1`. |
+| [`INTERN_TABLE`](sig/INTERN_TABLE.md) | Bijective dense integer interning tables mapping keys to `0 .. size - 1`. |
 | [`LIST_SORT`](sig/LIST_SORT.md) | Stable natural bottom-up mergesort and sorted-list utilities for `'a list`. |
+| [`LRU_CACHE`](sig/LRU_CACHE.md) | Mutable O(1) bounded Least-Recently-Used cache with entry and weight budgets (`lib/collections`). |
 | [`ORD_KEY`](sig/ORD_KEY.md) | Totally ordered keys for persistent maps and sets. |
 | [`ORD_MAP`](sig/ORD_MAP.md) | Persistent AVL ordered maps with deterministic ascending key order and O(1) size. |
 | [`ORD_SET`](sig/ORD_SET.md) | Persistent AVL ordered sets with deterministic ascending order and O(1) cardinality. |
+| [`PRIORITY_QUEUE`](sig/PRIORITY_QUEUE.md) | Mutable dynamically resizing binary min-heap priority queue (`lib/collections`). |
 | [`QUEUE`](sig/QUEUE.md) | Persistent amortized O(1) two-list FIFO queues. |
 | [`VECTOR_SORT`](sig/VECTOR_SORT.md) | Stable sorting and deduplication for immutable `'a vector`. |
 
@@ -41,6 +47,7 @@ stack-safe graph algorithms ([`Graph`](str/Graph.md)).
 | [`OrdSetFn`](fun/OrdSetFn.md) | Persistent AVL ordered sets parameterized by a total element order. |
 | [`HashTableFn`](fun/HashTableFn.md) | Mutable resizing separate-chaining hash tables omitting bucket-order iteration. |
 | [`InternTableFn`](fun/InternTableFn.md) | Mutable bijective dense integer interning tables. |
+| [`LruCacheFn`](fun/LruCacheFn.md) | Mutable O(1) bounded Least-Recently-Used cache with entry and weight budgets. |
 
 ---
 

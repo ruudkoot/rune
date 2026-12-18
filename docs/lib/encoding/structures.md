@@ -1,6 +1,6 @@
 # Structures and what they implement
 
-[Character encodings](README.md)
+[Text encodings](README.md)
 
 Every public structure of the library, with the signature it says it implements. Each has a page of
 its own, which shows its members with the types it gives them; the signature's page says what they
@@ -15,6 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Encoding`](str/Encoding.md) | :> | [`ENCODING`](sig/ENCODING.md) |  |  | [lib/encoding/encoding.sml](../../../lib/encoding/encoding.sml) |
+| [`WhatwgEncoding`](str/WhatwgEncoding.md) | :> | [`WHATWG_ENCODING`](sig/WHATWG_ENCODING.md) |  |  | [lib/encoding/whatwg\_encoding.sml](../../../lib/encoding/whatwg_encoding.sml) |
 
 ---
 

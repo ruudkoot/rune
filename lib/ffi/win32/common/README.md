@@ -1,6 +1,6 @@
 # Shared Win32 GUI contracts
 
-Area: Foreign interfaces
+<!-- Area: Foreign interfaces -->
 
 The native Windows, SDL3 and deterministic mock implementations share
 `Win32Common.Types`. Their registries validate every identity and reject

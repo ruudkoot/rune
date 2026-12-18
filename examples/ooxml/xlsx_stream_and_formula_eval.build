@@ -1,0 +1,4 @@
+libraries zip opc ooxml end
+files
+  xlsx_stream_and_formula_eval.sml
+end

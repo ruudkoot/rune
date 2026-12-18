@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 10 of 10 entries documented |
+| Documentation | 17 of 17 entries documented |
 | Tests | not listed |
 | Source | [lib/font/font\_math\_sig.sml](../../../../lib/font/font_math_sig.sml) |
 
@@ -27,6 +27,7 @@ plus Knuth TeXbook Appendix G formula layout engine.
 ## Contents
 
 [Types](#types) &middot;
+[Shared OpenType MATH metrics, stretching, and layout combinators](#shared-opentype-math-metrics-stretching-and-layout-combinators) &middot;
 [Parsing, layout, and vector outline export](#parsing-layout-and-vector-outline-export)
 
 ## Interface
@@ -84,6 +85,109 @@ sig
     <a href="#fld-math_box.prims">prims</a> : math_prim list
   }
   exception <a href="#exn-mathparseerror">MathParseError</a> of {<a href="#fld-mathparseerror.offset">offset</a> : int, <a href="#fld-mathparseerror.message">message</a> : string}
+  type <a href="#type-box_metrics">box_metrics</a> = {
+    <a href="#fld-box_metrics.widthpt">widthPt</a> : real,
+    <a href="#fld-box_metrics.ascentpt">ascentPt</a> : real,
+    <a href="#fld-box_metrics.descentpt">descentPt</a> : real,
+    <a href="#fld-box_metrics.italiccorrpt">italicCorrPt</a> : real
+  }
+  val <a href="#val-glyphmetricspt">glyphMetricsPt</a> : {
+    <a href="#fld-glyphmetricspt.font">font</a> : OpenType.font,
+    <a href="#fld-glyphmetricspt.mathtable">mathTable</a> : OpenTypeMath.math_table option,
+    <a href="#fld-glyphmetricspt.glyphid">glyphId</a> : int,
+    <a href="#fld-glyphmetricspt.sizept">sizePt</a> : real,
+    <a href="#fld-glyphmetricspt.emptyascdescfallback">emptyAscDescFallback</a> : bool
+  } -&gt; {advancePt : real, ascentPt : real, descentPt : real, italicCorrPt : real}
+  val <a href="#val-stretchglyph">stretchGlyph</a> : {
+    <a href="#fld-stretchglyph.mathfont">mathFont</a> : OpenType.font,
+    <a href="#fld-stretchglyph.mathtable">mathTable</a> : OpenTypeMath.math_table,
+    <a href="#fld-stretchglyph.codepoint">codepoint</a> : int,
+    <a href="#fld-stretchglyph.glyphid">glyphId</a> : int,
+    <a href="#fld-stretchglyph.sizept">sizePt</a> : real,
+    <a href="#fld-stretchglyph.isvertical">isVertical</a> : bool,
+    <a href="#fld-stretchglyph.targetpt">targetPt</a> : real,
+    <a href="#fld-stretchglyph.centeronaxis">centerOnAxis</a> : bool
+  } -&gt; math_box
+  val <a href="#val-layoutfractiongeom">layoutFractionGeom</a> : {
+    <a href="#fld-layoutfractiongeom.mathtable">mathTable</a> : OpenTypeMath.math_table,
+    <a href="#fld-layoutfractiongeom.unitsperem">unitsPerEm</a> : int,
+    <a href="#fld-layoutfractiongeom.sizept">sizePt</a> : real,
+    <a href="#fld-layoutfractiongeom.display">display</a> : bool,
+    <a href="#fld-layoutfractiongeom.rulethicknesspt">ruleThicknessPt</a> : real option,
+    <a href="#fld-layoutfractiongeom.padxpt">padXPt</a> : real,
+    <a href="#fld-layoutfractiongeom.numalign">numAlign</a> : int,
+    <a href="#fld-layoutfractiongeom.denalign">denAlign</a> : int,
+    <a href="#fld-layoutfractiongeom.num">num</a> : box_metrics,
+    <a href="#fld-layoutfractiongeom.den">den</a> : box_metrics
+  } -&gt; {
+    widthPt : real,
+    ascentPt : real,
+    descentPt : real,
+    numX : real,
+    numY : real,
+    denX : real,
+    denY : real,
+    rule : {xPt : real, yPt : real, widthPt : real, heightPt : real} option
+  }
+  val <a href="#val-layoutscriptsgeom">layoutScriptsGeom</a> : {
+    <a href="#fld-layoutscriptsgeom.mathtable">mathTable</a> : OpenTypeMath.math_table,
+    <a href="#fld-layoutscriptsgeom.unitsperem">unitsPerEm</a> : int,
+    <a href="#fld-layoutscriptsgeom.sizept">sizePt</a> : real,
+    <a href="#fld-layoutscriptsgeom.cramped">cramped</a> : bool,
+    <a href="#fld-layoutscriptsgeom.ispre">isPre</a> : bool,
+    <a href="#fld-layoutscriptsgeom.singlechar">singleChar</a> : bool,
+    <a href="#fld-layoutscriptsgeom.basefirstgid">baseFirstGid</a> : int option,
+    <a href="#fld-layoutscriptsgeom.baselastgid">baseLastGid</a> : int option,
+    <a href="#fld-layoutscriptsgeom.base">base</a> : box_metrics,
+    <a href="#fld-layoutscriptsgeom.sub">sub</a> : box_metrics option,
+    <a href="#fld-layoutscriptsgeom.sup">sup</a> : box_metrics option
+  } -&gt; {
+    widthPt : real,
+    ascentPt : real,
+    descentPt : real,
+    subX : real,
+    subY : real,
+    supX : real,
+    supY : real
+  }
+  val <a href="#val-layoutlimitsgeom">layoutLimitsGeom</a> : {
+    <a href="#fld-layoutlimitsgeom.mathtable">mathTable</a> : OpenTypeMath.math_table,
+    <a href="#fld-layoutlimitsgeom.unitsperem">unitsPerEm</a> : int,
+    <a href="#fld-layoutlimitsgeom.sizept">sizePt</a> : real,
+    <a href="#fld-layoutlimitsgeom.isaccent">isAccent</a> : bool,
+    <a href="#fld-layoutlimitsgeom.base">base</a> : box_metrics,
+    <a href="#fld-layoutlimitsgeom.under">under</a> : box_metrics option,
+    <a href="#fld-layoutlimitsgeom.over">over</a> : box_metrics option
+  } -&gt; {
+    widthPt : real,
+    ascentPt : real,
+    descentPt : real,
+    baseX : real,
+    underX : real,
+    underY : real,
+    overX : real,
+    overY : real
+  }
+  val <a href="#val-layoutradicalgeom">layoutRadicalGeom</a> : {
+    <a href="#fld-layoutradicalgeom.mathtable">mathTable</a> : OpenTypeMath.math_table,
+    <a href="#fld-layoutradicalgeom.unitsperem">unitsPerEm</a> : int,
+    <a href="#fld-layoutradicalgeom.sizept">sizePt</a> : real,
+    <a href="#fld-layoutradicalgeom.display">display</a> : bool,
+    <a href="#fld-layoutradicalgeom.radicand">radicand</a> : box_metrics,
+    <a href="#fld-layoutradicalgeom.surd">surd</a> : box_metrics,
+    <a href="#fld-layoutradicalgeom.degree">degree</a> : box_metrics option,
+    <a href="#fld-layoutradicalgeom.ruleoverhangpt">ruleOverhangPt</a> : real
+  } -&gt; {
+    widthPt : real,
+    ascentPt : real,
+    descentPt : real,
+    surdX : real,
+    surdY : real,
+    radX : real,
+    degX : real,
+    degY : real,
+    rule : {xPt : real, yPt : real, widthPt : real, heightPt : real}
+  }
   val <a href="#val-parselatex">parseLatex</a> : string -&gt; math_ast
   val <a href="#val-layoutast">layoutAst</a> : FontBook.t * {
     <a href="#fld-layoutast.typeface">typeface</a> : FontBook.typeface_pair,
@@ -277,6 +381,236 @@ Raised by [`parseLatex`](#val-parselatex) and [`typeset`](#val-typeset) on synta
 | --- | --- | --- |
 | <a name="fld-mathparseerror.offset"></a>`offset` | `int` |  |
 | <a name="fld-mathparseerror.message"></a>`message` | `string` |  |
+
+## Shared OpenType MATH metrics, stretching, and layout combinators
+
+### <a name="type-box_metrics"></a>`box_metrics`
+
+```sml
+type box_metrics = {
+  widthPt : real,
+  ascentPt : real,
+  descentPt : real,
+  italicCorrPt : real
+}
+```
+
+4-field formula box extents in points, relative to baseline `y = 0`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-box_metrics.widthpt"></a>`widthPt` | `real` |  |
+| <a name="fld-box_metrics.ascentpt"></a>`ascentPt` | `real` |  |
+| <a name="fld-box_metrics.descentpt"></a>`descentPt` | `real` |  |
+| <a name="fld-box_metrics.italiccorrpt"></a>`italicCorrPt` | `real` |  |
+
+### <a name="val-glyphmetricspt"></a>`glyphMetricsPt`
+
+```sml
+val glyphMetricsPt : {
+  font : OpenType.font,
+  mathTable : OpenTypeMath.math_table option,
+  glyphId : int,
+  sizePt : real,
+  emptyAscDescFallback : bool
+} -> {advancePt : real, ascentPt : real, descentPt : real, italicCorrPt : real}
+```
+
+`glyphMetricsPt cfg` measures glyph `glyphId` of `font` at `sizePt` points,
+including optional [`OpenTypeMath`](../../opentype/str/OpenTypeMath.md) italic correction.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-glyphmetricspt.font"></a>`font` | `OpenType.font` |  |
+| <a name="fld-glyphmetricspt.mathtable"></a>`mathTable` | `OpenTypeMath.math_table option` |  |
+| <a name="fld-glyphmetricspt.glyphid"></a>`glyphId` | `int` |  |
+| <a name="fld-glyphmetricspt.sizept"></a>`sizePt` | `real` |  |
+| <a name="fld-glyphmetricspt.emptyascdescfallback"></a>`emptyAscDescFallback` | `bool` |  |
+
+### <a name="val-stretchglyph"></a>`stretchGlyph`
+
+```sml
+val stretchGlyph : {
+  mathFont : OpenType.font,
+  mathTable : OpenTypeMath.math_table,
+  codepoint : int,
+  glyphId : int,
+  sizePt : real,
+  isVertical : bool,
+  targetPt : real,
+  centerOnAxis : bool
+} -> math_box
+```
+
+`stretchGlyph cfg` selects a discrete size variant or builds a multi-part
+`GlyphAssembly` from `mathTable` for `glyphId` (horizontal or vertical) to cover `targetPt`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-stretchglyph.mathfont"></a>`mathFont` | `OpenType.font` |  |
+| <a name="fld-stretchglyph.mathtable"></a>`mathTable` | `OpenTypeMath.math_table` |  |
+| <a name="fld-stretchglyph.codepoint"></a>`codepoint` | `int` |  |
+| <a name="fld-stretchglyph.glyphid"></a>`glyphId` | `int` |  |
+| <a name="fld-stretchglyph.sizept"></a>`sizePt` | `real` |  |
+| <a name="fld-stretchglyph.isvertical"></a>`isVertical` | `bool` |  |
+| <a name="fld-stretchglyph.targetpt"></a>`targetPt` | `real` |  |
+| <a name="fld-stretchglyph.centeronaxis"></a>`centerOnAxis` | `bool` |  |
+
+### <a name="val-layoutfractiongeom"></a>`layoutFractionGeom`
+
+```sml
+val layoutFractionGeom : {
+  mathTable : OpenTypeMath.math_table,
+  unitsPerEm : int,
+  sizePt : real,
+  display : bool,
+  ruleThicknessPt : real option,
+  padXPt : real,
+  numAlign : int,
+  denAlign : int,
+  num : box_metrics,
+  den : box_metrics
+} -> {
+  widthPt : real,
+  ascentPt : real,
+  descentPt : real,
+  numX : real,
+  numY : real,
+  denX : real,
+  denY : real,
+  rule : {xPt : real, yPt : real, widthPt : real, heightPt : real} option
+}
+```
+
+`layoutFractionGeom cfg` computes OpenType [`MATH`](../../basis/sig/MATH.md) / TeX Appendix G numerator, denominator, and bar coordinates.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-layoutfractiongeom.mathtable"></a>`mathTable` | `OpenTypeMath.math_table` |  |
+| <a name="fld-layoutfractiongeom.unitsperem"></a>`unitsPerEm` | `int` |  |
+| <a name="fld-layoutfractiongeom.sizept"></a>`sizePt` | `real` |  |
+| <a name="fld-layoutfractiongeom.display"></a>`display` | `bool` |  |
+| <a name="fld-layoutfractiongeom.rulethicknesspt"></a>`ruleThicknessPt` | `real option` |  |
+| <a name="fld-layoutfractiongeom.padxpt"></a>`padXPt` | `real` |  |
+| <a name="fld-layoutfractiongeom.numalign"></a>`numAlign` | `int` |  |
+| <a name="fld-layoutfractiongeom.denalign"></a>`denAlign` | `int` |  |
+| <a name="fld-layoutfractiongeom.num"></a>`num` | `box_metrics` |  |
+| <a name="fld-layoutfractiongeom.den"></a>`den` | `box_metrics` |  |
+
+### <a name="val-layoutscriptsgeom"></a>`layoutScriptsGeom`
+
+```sml
+val layoutScriptsGeom : {
+  mathTable : OpenTypeMath.math_table,
+  unitsPerEm : int,
+  sizePt : real,
+  cramped : bool,
+  isPre : bool,
+  singleChar : bool,
+  baseFirstGid : int option,
+  baseLastGid : int option,
+  base : box_metrics,
+  sub : box_metrics option,
+  sup : box_metrics option
+} -> {
+  widthPt : real,
+  ascentPt : real,
+  descentPt : real,
+  subX : real,
+  subY : real,
+  supX : real,
+  supY : real
+}
+```
+
+`layoutScriptsGeom cfg` computes Appendix G side-script offsets with [`OpenTypeMath`](../../opentype/str/OpenTypeMath.md) cut-in kerning.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-layoutscriptsgeom.mathtable"></a>`mathTable` | `OpenTypeMath.math_table` |  |
+| <a name="fld-layoutscriptsgeom.unitsperem"></a>`unitsPerEm` | `int` |  |
+| <a name="fld-layoutscriptsgeom.sizept"></a>`sizePt` | `real` |  |
+| <a name="fld-layoutscriptsgeom.cramped"></a>`cramped` | `bool` |  |
+| <a name="fld-layoutscriptsgeom.ispre"></a>`isPre` | `bool` |  |
+| <a name="fld-layoutscriptsgeom.singlechar"></a>`singleChar` | `bool` |  |
+| <a name="fld-layoutscriptsgeom.basefirstgid"></a>`baseFirstGid` | `int option` |  |
+| <a name="fld-layoutscriptsgeom.baselastgid"></a>`baseLastGid` | `int option` |  |
+| <a name="fld-layoutscriptsgeom.base"></a>`base` | `box_metrics` |  |
+| <a name="fld-layoutscriptsgeom.sub"></a>`sub` | `box_metrics option` |  |
+| <a name="fld-layoutscriptsgeom.sup"></a>`sup` | `box_metrics option` |  |
+
+### <a name="val-layoutlimitsgeom"></a>`layoutLimitsGeom`
+
+```sml
+val layoutLimitsGeom : {
+  mathTable : OpenTypeMath.math_table,
+  unitsPerEm : int,
+  sizePt : real,
+  isAccent : bool,
+  base : box_metrics,
+  under : box_metrics option,
+  over : box_metrics option
+} -> {
+  widthPt : real,
+  ascentPt : real,
+  descentPt : real,
+  baseX : real,
+  underX : real,
+  underY : real,
+  overX : real,
+  overY : real
+}
+```
+
+`layoutLimitsGeom cfg` computes stacked upper/lower limit offsets centered above/below `base`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-layoutlimitsgeom.mathtable"></a>`mathTable` | `OpenTypeMath.math_table` |  |
+| <a name="fld-layoutlimitsgeom.unitsperem"></a>`unitsPerEm` | `int` |  |
+| <a name="fld-layoutlimitsgeom.sizept"></a>`sizePt` | `real` |  |
+| <a name="fld-layoutlimitsgeom.isaccent"></a>`isAccent` | `bool` |  |
+| <a name="fld-layoutlimitsgeom.base"></a>`base` | `box_metrics` |  |
+| <a name="fld-layoutlimitsgeom.under"></a>`under` | `box_metrics option` |  |
+| <a name="fld-layoutlimitsgeom.over"></a>`over` | `box_metrics option` |  |
+
+### <a name="val-layoutradicalgeom"></a>`layoutRadicalGeom`
+
+```sml
+val layoutRadicalGeom : {
+  mathTable : OpenTypeMath.math_table,
+  unitsPerEm : int,
+  sizePt : real,
+  display : bool,
+  radicand : box_metrics,
+  surd : box_metrics,
+  degree : box_metrics option,
+  ruleOverhangPt : real
+} -> {
+  widthPt : real,
+  ascentPt : real,
+  descentPt : real,
+  surdX : real,
+  surdY : real,
+  radX : real,
+  degX : real,
+  degY : real,
+  rule : {xPt : real, yPt : real, widthPt : real, heightPt : real}
+}
+```
+
+`layoutRadicalGeom cfg` computes OpenType [`MATH`](../../basis/sig/MATH.md) radical surd, degree index, and vinculum coordinates.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-layoutradicalgeom.mathtable"></a>`mathTable` | `OpenTypeMath.math_table` |  |
+| <a name="fld-layoutradicalgeom.unitsperem"></a>`unitsPerEm` | `int` |  |
+| <a name="fld-layoutradicalgeom.sizept"></a>`sizePt` | `real` |  |
+| <a name="fld-layoutradicalgeom.display"></a>`display` | `bool` |  |
+| <a name="fld-layoutradicalgeom.radicand"></a>`radicand` | `box_metrics` |  |
+| <a name="fld-layoutradicalgeom.surd"></a>`surd` | `box_metrics` |  |
+| <a name="fld-layoutradicalgeom.degree"></a>`degree` | `box_metrics option` |  |
+| <a name="fld-layoutradicalgeom.ruleoverhangpt"></a>`ruleOverhangPt` | `real` |  |
 
 ## Parsing, layout, and vector outline export
 

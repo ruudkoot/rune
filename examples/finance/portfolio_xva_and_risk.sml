@@ -712,7 +712,7 @@ struct
         clipRectPx = NONE,
         limits = DrawRaster.defaultLimits
       }
-      val rasterImg = DrawRaster.rasterize (book, rasterOpts) drawScene
+      val rasterImg = DrawRaster.rasterize rasterOpts drawScene
       val imgW = Image.width rasterImg
       val imgH = Image.height rasterImg
       val lumaVar = imageLumaVariance rasterImg

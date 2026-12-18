@@ -4,6 +4,8 @@
 
 From the **Raises** paragraphs of the documented entries.
 
+- `CssPos.CssError`: [`sel`](sig/CSS_BUILD.md#val-sel) of CSS_BUILD, [`rule`](sig/CSS_BUILD.md#val-rule) of CSS_BUILD, [`rules`](sig/CSS_BUILD.md#val-rules) of CSS_BUILD, [`replaceDeclaration`](sig/CSS_CURSOR.md#val-replacedeclaration) of CSS_CURSOR, [`insertDeclarationAfter`](sig/CSS_CURSOR.md#val-insertdeclarationafter) of CSS_CURSOR, [`appendDeclaration`](sig/CSS_CURSOR.md#val-appenddeclaration) of CSS_CURSOR, [`parseWith`](sig/CSS_DOC.md#val-parsewith) of CSS_DOC, [`parseFile`](sig/CSS_DOC.md#val-parsefile) of CSS_DOC, [`setDeclaration`](sig/CSS_DOC.md#val-setdeclaration) of CSS_DOC, [`next`](sig/CSS_STREAM.md#val-next) of CSS_STREAM, [`feed`](sig/CSS_STREAM.md#val-feed) of CSS_STREAM, [`finishPush`](sig/CSS_STREAM.md#val-finishpush) of CSS_STREAM, [`finishWriter`](sig/CSS_STREAM.md#val-finishwriter) of CSS_STREAM
+- `CssSelect.SelectorError`: [`select`](sig/CSS_SELECT_DOM.md#val-select) of CSS_SELECT_DOM, [`selectFirst`](sig/CSS_SELECT_DOM.md#val-selectfirst) of CSS_SELECT_DOM
 - `SelectorError`: [`parse`](sig/CSS_SELECT.md#val-parse) of CSS_SELECT, [`parseFromValues`](sig/CSS_SELECT.md#val-parsefromvalues) of CSS_SELECT
 
 ---

@@ -5,7 +5,6 @@ JSON_CONFIG	signature			required	declared	lib/json/json_config_sig.sml
 JSON_CURSOR	signature			required	declared	lib/json/json_cursor_sig.sml
 JSON_DOC	signature			required	declared	lib/json/json_doc_sig.sml
 JSON_PATCH	signature			required	declared	lib/json/json_patch_sig.sml
-JSON_PATH	signature			required	declared	lib/json/json_path_sig.sml
 JSON_POINTER	signature			required	declared	lib/json/json_pointer_sig.sml
 JSON_POS	signature			required	declared	lib/json/json_pos_sig.sml
 JSON_STREAM	signature			required	declared	lib/json/json_stream_sig.sml
@@ -15,7 +14,6 @@ JsonConfig	structure	JSON_CONFIG		required	claimed	lib/json/json_config.sml
 JsonCursor	structure	JSON_CURSOR		required	claimed	lib/json/json_cursor.sml
 JsonDoc	structure	JSON_DOC		required	claimed	lib/json/json_doc.sml
 JsonPatch	structure	JSON_PATCH		required	claimed	lib/json/json_patch.sml
-JsonPath	structure	JSON_PATH		required	claimed	lib/json/json_path.sml
 JsonPointer	structure	JSON_POINTER		required	claimed	lib/json/json_pointer.sml
 JsonPos	structure	JSON_POS		required	claimed	lib/json/json_pos.sml
 JsonStream	structure	JSON_STREAM		required	claimed	lib/json/json_stream.sml

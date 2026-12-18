@@ -1,0 +1,4 @@
+libraries binary calendar asn1 crypto pki end
+files
+  verify_chain_and_ocsp_staple.sml
+end

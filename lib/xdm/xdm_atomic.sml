@@ -311,20 +311,7 @@ struct
       loop (0, false, false, [])
     end
 
-  fun isValidLanguage (s : string) : bool =
-    let
-      val parts = String.fields (fn c => c = #"-") s
-      fun checkSub (isFirst, p) =
-        let val len = size p
-        in
-          len >= 1 andalso len <= 8 andalso
-          CharVector.all (if isFirst then isAsciiAlpha else isAsciiAlphaNum) p
-        end
-    in
-      case parts of
-        [] => false
-      | first :: rest => checkSub (true, first) andalso List.all (fn p => checkSub (false, p)) rest
-    end
+  fun isValidLanguage (s : string) : bool = Bcp47.isXsdLanguage s
 
   fun validateStringSubtype (t : builtin_type, s : string) : string =
     case t of
@@ -924,12 +911,12 @@ struct
   (* ---- HexBinary and Base64Binary ---- *)
 
   fun parseHexBinary (raw : string) : Word8Vector.vector =
-    case Hex.decodeBytes (wsCollapse raw) of
+    case Hex.decode (wsCollapse raw) of
       SOME bv => bv
     | NONE => fail ("FORG0001", "invalid xs:hexBinary: " ^ raw)
 
   fun formatHexBinary (bv : Word8Vector.vector) : string =
-    Hex.encodeBytesUpper bv
+    Hex.encodeUpper bv
 
   fun parseBase64Binary (raw : string) : Word8Vector.vector =
     case Base64.decode raw of

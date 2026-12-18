@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 29 requirements between the 12 files become 13 arrows.
+library and not a wall of lines: the 80 requirements between the 29 files become 34 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,38 +23,76 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Text and terminals<br>(12)"]
+  a0["XML and Web<br>(29)"]
 ```
 
-## Text and terminals
+## XML and Web
 
 ```mermaid
 flowchart TD
-  n0(["CSS_SYNTAX"])
-  n1["CssSyntax"]
-  n2(["CSS_VALUE"])
-  n3["CssValue"]
-  n4(["CSS_SELECT"])
-  n5["CssSelect"]
-  n6(["CSS_MEDIA"])
-  n7["CssMedia"]
-  n8(["CSS_SHEET"])
-  n9["CssSheet"]
-  n10(["CSS_CASCADE"])
-  n11["CssCascade"]
+  n0(["CSS_POS"])
+  n1["CssPos"]
+  n2(["CSS_CONFIG"])
+  n3["CssConfig"]
+  n4(["CSS_SYNTAX"])
+  n5["CssSyntax"]
+  n6(["CSS_VALUE"])
+  n7["CssValue"]
+  n8(["CSS_SELECT"])
+  n9["CssSelect"]
+  n10(["DOM_TREE"])
+  n11(["CSS_SELECT_DOM"])
+  n12["CssSelectFn"]
+  n13(["CSS_MEDIA"])
+  n14["CssMedia"]
+  n15(["CSS_SHEET"])
+  n16["CssSheet"]
+  n17(["CSS_BUILD"])
+  n18["CssBuild"]
+  n19(["CSS_DOC"])
+  n20["CssDoc"]
+  n21(["CSS_CURSOR"])
+  n22["CssCursor"]
+  n23(["CSS_STREAM"])
+  n24["CssStream"]
+  n25(["CSS_CASCADE"])
+  n26["CssCascade"]
+  n27(["CSS_CASCADE_DOM"])
+  n28["CssCascadeFn"]
   n1 --> n0
-  n2 --> n1
   n3 --> n2
-  n4 --> n1
   n5 --> n4
-  n6 --> n1
+  n6 --> n5
   n7 --> n6
-  n7 --> n3
-  n8 --> n7
   n8 --> n5
   n9 --> n8
-  n10 --> n9
-  n11 --> n10
+  n11 --> n9
+  n12 --> n11
+  n12 --> n10
+  n13 --> n5
+  n14 --> n13
+  n14 --> n7
+  n15 --> n14
+  n15 --> n9
+  n16 --> n15
+  n17 --> n16
+  n18 --> n17
+  n18 --> n1
+  n19 --> n3
+  n19 --> n16
+  n20 --> n19
+  n20 --> n1
+  n21 --> n20
+  n22 --> n21
+  n23 --> n3
+  n23 --> n1
+  n24 --> n23
+  n24 --> n9
+  n25 --> n16
+  n26 --> n25
+  n27 --> n26
+  n28 --> n27
+  n28 --> n12
 ```
 
 ---

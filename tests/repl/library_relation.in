@@ -1,0 +1,21 @@
+(* lib/relation REPL session: :mark, :load relation, idempotent :load,
+   Rel.fromColumns, automatic RelRepl pretty-printing for Rel.t / Rel.ordered /
+   RelOltp.t, RelRepl.ascii toggle, export boundary, and :reload! *);
+:mark
+:load relation
+:load relation
+val cId = RelCol.int "id";
+val cName = RelCol.string "name";
+val cScore = RelCol.real "score";
+val r = Rel.fromColumns [RelCol.fromList cId [1, 2, 3], RelCol.fromList cName ["alice", "bob", "carol"], RelCol.fromList cScore [9.5, 8.25, 10.0]];
+r;
+val ord = Rel.orderBy [RelExpr.Order.desc cScore] r;
+ord;
+val oltp = RelOltp.fromRel [RelCol.any cId] r;
+oltp;
+RelRepl.ascii := true;
+r;
+RelRepl.ascii := false;
+RelInternal.fromColumns;
+:reload!
+Rel.nrows;

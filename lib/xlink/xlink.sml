@@ -59,88 +59,8 @@ struct
 
   (* ---- URI / xml:base resolution helpers ---- *)
 
-  fun removeDotSegments (input : string) : string =
-    let
-      fun dropLast [] = []
-        | dropLast (_ :: xs) = xs
-      fun nextSeg s =
-        let
-          val n = size s
-          val start = if n > 0 andalso String.sub (s, 0) = #"/" then 1 else 0
-          fun find i =
-            if i >= n then n
-            else if String.sub (s, i) = #"/" then i
-            else find (i + 1)
-          val j = find start
-        in
-          (String.substring (s, 0, j), String.extract (s, j, NONE))
-        end
-      fun loop (buf, outRev) =
-        if size buf = 0 then String.concat (List.rev outRev)
-        else if String.isPrefix "../" buf then
-          loop (String.extract (buf, 3, NONE), outRev)
-        else if String.isPrefix "./" buf then
-          loop (String.extract (buf, 2, NONE), outRev)
-        else if String.isPrefix "/./" buf then
-          loop ("/" ^ String.extract (buf, 3, NONE), outRev)
-        else if buf = "/." then
-          loop ("/", outRev)
-        else if String.isPrefix "/../" buf then
-          loop ("/" ^ String.extract (buf, 4, NONE), dropLast outRev)
-        else if buf = "/.." then
-          loop ("/", dropLast outRev)
-        else if buf = "." orelse buf = ".." then
-          loop ("", outRev)
-        else
-          let val (seg, rest) = nextSeg buf
-          in loop (rest, seg :: outRev) end
-    in
-      loop (input, [])
-    end
-
-  fun mergeSchemelessPath (basePath : string, relPath : string) : string =
-    let
-      fun lastSlash i =
-        if i < 0 then ~1
-        else if String.sub (basePath, i) = #"/" then i
-        else lastSlash (i - 1)
-      val idx = lastSlash (size basePath - 1)
-    in
-      if idx < 0 then relPath
-      else String.substring (basePath, 0, idx + 1) ^ relPath
-    end
-
   fun resolveUri (base : Uri.t, refUri : Uri.t) : Uri.t =
-    if Uri.hasScheme base then
-      Uri.resolve {base = base, reference = refUri}
-    else if Uri.hasScheme refUri then
-      refUri
-    else
-      let
-        val bc = Uri.components base
-        val rc = Uri.components refUri
-        val (tAuth, tPath, tQuery) =
-          case #authority rc of
-            SOME ra => (SOME ra, removeDotSegments (#path rc), #query rc)
-          | NONE =>
-              if #path rc = "" then
-                (#authority bc, #path bc,
-                 case #query rc of SOME rq => SOME rq | NONE => #query bc)
-              else if String.sub (#path rc, 0) = #"/" then
-                (#authority bc, removeDotSegments (#path rc), #query rc)
-              else
-                (#authority bc,
-                 removeDotSegments (mergeSchemelessPath (#path bc, #path rc)),
-                 #query rc)
-        val raw =
-          String.concat
-            ((case tAuth of SOME a => ["//", a] | NONE => [])
-             @ [tPath]
-             @ (case tQuery of SOME q => ["?", q] | NONE => [])
-             @ (case #fragment rc of SOME f => ["#", f] | NONE => []))
-      in
-        Uri.parse (Uri.Rfc3987, raw)
-      end
+    Uri.resolveSchemeless {base = base, reference = refUri}
 
   fun parseBaseOpt (sOpt : string option) : Uri.t option =
     case sOpt of

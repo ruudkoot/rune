@@ -4,7 +4,7 @@
    (lib/json), ITU-T X.696 OER/COER, ITU-T X.691 PER (UPER/APER), constant-
    memory streaming, lossless binary/PEM and .asn schema CST minimal-diff
    updaters, and pure Huet zipper cursors. *)
-requires binary collections unicode encoding pretty json xml calendar end
+requires source io binary collections unicode encoding pretty calendar end
 exports (structure Asn1Pos, signature ASN1_POS,
          structure Asn1Config, signature ASN1_CONFIG,
          structure Asn1Tag, signature ASN1_TAG,
@@ -18,6 +18,7 @@ exports (structure Asn1Pos, signature ASN1_POS,
          structure Asn1Path, signature ASN1_PATH,
          structure Asn1Doc, signature ASN1_DOC,
          structure Asn1Cursor, signature ASN1_CURSOR,
+         structure Asn1Patch, signature ASN1_PATCH,
          structure Asn1SchemaDoc, signature ASN1_SCHEMA_DOC,
          structure Asn1SchemaCursor, signature ASN1_SCHEMA_CURSOR)
 annotate "demand" in
@@ -36,7 +37,6 @@ annotate "demand" in
   asn1_stream.sml
   asn1_real.sml
   asn1_strings.sml
-  asn1_pem.sml
   asn1_valnot.sml
   asn1_sig.sml
   asn1.sml
@@ -49,10 +49,7 @@ annotate "demand" in
   asn1_schema.sml
   asn1_codec_types.sml
   asn1_codec_x690.sml
-  asn1_codec_xer.sml
-  asn1_codec_jer.sml
   asn1_codec_oer.sml
-  asn1_bitbuf.sml
   asn1_codec_per.sml
   asn1_codec_sig.sml
   asn1_codec.sml
@@ -63,6 +60,8 @@ annotate "demand" in
   asn1_doc.sml
   asn1_cursor_sig.sml
   asn1_cursor.sml
+  asn1_patch_sig.sml
+  asn1_patch.sml
   asn1_schema_cst.sml
   asn1_schema_doc_sig.sml
   asn1_schema_doc.sml

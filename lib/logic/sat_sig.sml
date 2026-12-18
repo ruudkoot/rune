@@ -3,7 +3,7 @@
    literals, 1-UIP, VSIDS, Luby restarts, RUP proofs), and `Term.t <-> Bdd`
    conversion over `lib/bdd`.
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature SAT =
 sig
   (* Signed integer literal (`+k` for variable `k >= 1`, `~k` for negation of `k`). *)

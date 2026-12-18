@@ -9,7 +9,7 @@
    "Fast splittable pseudorandom number generators", OOPSLA 2014). They are
    good for testing and simulation, and no good for secrets.
 
-   Area: Random numbers *)
+   Area: Testing *)
 signature RANDOM =
 sig
   (* A generator: a seed and an odd increment, the gamma. *)

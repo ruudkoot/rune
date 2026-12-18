@@ -1,6 +1,6 @@
 # structure MdStream
 
-[Markdown](../README.md) &rsaquo; Markdown &rsaquo; [Structures](../structures.md) &rsaquo; **MdStream**
+[Markdown](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **MdStream**
 
 |  |  |
 | --- | --- |
@@ -27,11 +27,11 @@ What each means is on [`MD_STREAM`](../sig/MD_STREAM.md); the types are this str
 | type | [`push_decoder`](../sig/MD_STREAM.md#type-push_decoder) | *a type of its own* |
 | type | [`reader`](../sig/MD_STREAM.md#type-reader) | *a type of its own* |
 | type | [`writer`](../sig/MD_STREAM.md#type-writer) | *a type of its own* |
-| val | [`app`](../sig/MD_STREAM.md#val-app) | `(event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} -> unit) -> reader -> unit` |
-| val | [`feed`](../sig/MD_STREAM.md#val-feed) | `push_decoder * Word8VectorSlice.slice -> (event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}) list * push_decoder` |
-| val | [`finishPush`](../sig/MD_STREAM.md#val-finishpush) | `push_decoder -> (event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}) list` |
+| val | [`app`](../sig/MD_STREAM.md#val-app) | `(event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} -> unit) -> reader -> unit` |
+| val | [`feed`](../sig/MD_STREAM.md#val-feed) | `push_decoder * Word8VectorSlice.slice -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) list * push_decoder` |
+| val | [`finishPush`](../sig/MD_STREAM.md#val-finishpush) | `push_decoder -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) list` |
 | val | [`finishWriter`](../sig/MD_STREAM.md#val-finishwriter) | `writer -> unit` |
-| val | [`fold`](../sig/MD_STREAM.md#val-fold) | `(event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} * 'a -> 'a) -> 'a -> reader -> 'a` |
+| val | [`fold`](../sig/MD_STREAM.md#val-fold) | `(event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} * 'a -> 'a) -> 'a -> reader -> 'a` |
 | val | [`fromBinStream`](../sig/MD_STREAM.md#val-frombinstream) | `MdConfig.config -> BinIO.instream -> reader` |
 | val | [`fromBytes`](../sig/MD_STREAM.md#val-frombytes) | `MdConfig.config -> Word8Vector.vector -> reader` |
 | val | [`fromChunks`](../sig/MD_STREAM.md#val-fromchunks) | `MdConfig.config -> (unit -> Word8VectorSlice.slice option) -> reader` |
@@ -42,9 +42,9 @@ What each means is on [`MD_STREAM`](../sig/MD_STREAM.md); the types are this str
 | val | [`htmlWriterToTextStream`](../sig/MD_STREAM.md#val-htmlwritertotextstream) | `{hardBreak : string, headingIds : bool, softBreak : string, tagFilter : bool, unsafeHtml : bool, xhtml : bool} -> TextIO.outstream -> writer` |
 | val | [`mdWriterToSink`](../sig/MD_STREAM.md#val-mdwritertosink) | `{alignTables : bool, bullet : MdConfig.bullet_char, emphasis : MdConfig.emphasis_char, fence : MdConfig.fence_char, headingStyle : MdConfig.heading_style, lineEnding : string, width : int} -> (string -> unit) -> writer` |
 | val | [`mdWriterToTextStream`](../sig/MD_STREAM.md#val-mdwritertotextstream) | `{alignTables : bool, bullet : MdConfig.bullet_char, emphasis : MdConfig.emphasis_char, fence : MdConfig.fence_char, headingStyle : MdConfig.heading_style, lineEnding : string, width : int} -> TextIO.outstream -> writer` |
-| val | [`next`](../sig/MD_STREAM.md#val-next) | `reader -> (event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}) option` |
+| val | [`next`](../sig/MD_STREAM.md#val-next) | `reader -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) option` |
 | val | [`pushDecoder`](../sig/MD_STREAM.md#val-pushdecoder) | `MdConfig.config -> push_decoder` |
-| val | [`toList`](../sig/MD_STREAM.md#val-tolist) | `reader -> (event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}) list` |
+| val | [`toList`](../sig/MD_STREAM.md#val-tolist) | `reader -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) list` |
 | val | [`writeEvent`](../sig/MD_STREAM.md#val-writeevent) | `writer * event -> unit` |
 
 ---

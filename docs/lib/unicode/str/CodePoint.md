@@ -1,6 +1,6 @@
 # structure CodePoint
 
-[Unicode](../README.md) &rsaquo; Unicode &rsaquo; [Structures](../structures.md) &rsaquo; **CodePoint**
+[Unicode](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **CodePoint**
 
 |  |  |
 | --- | --- |

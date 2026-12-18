@@ -1,0 +1,370 @@
+{
+ "signatures": {
+  "BYTE_SINK": {
+   "doc": "Sequential and seekable byte sinks with bounded in-memory buffers and\nfixed-memory range copying (promoted from `lib/archive` `ArchiveIo`).\n\n",
+   "page": "sig/BYTE_SINK.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "sink",
+     "spec": "type sink",
+     "doc": "A sequential byte sink with optional random-access backpatching support.\n\n",
+     "page": "sig/BYTE_SINK.md#type-sink"
+    },
+    {
+     "kind": "exception",
+     "name": "CapacityExceeded",
+     "spec": "exception CapacityExceeded",
+     "doc": "Raised when a bounded sink would exceed its configured `maxBytes` cap.\n\n",
+     "page": "sig/BYTE_SINK.md#exn-capacityexceeded"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : unit -> sink * (unit -> Word8Vector.vector)",
+     "doc": "`toBytes ()` allocates an in-memory seekable sink and a finalizer returning the written vector.\n\n**Example** `let val (s, finish) = ByteSink.toBytes () in ByteSink.writeBytes (s, Byte.stringToBytes \"hi\"); Byte.bytesToString (finish ()) end = \"hi\"`\n\n",
+     "page": "sig/BYTE_SINK.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "toBytesBounded",
+     "spec": "val toBytesBounded : int -> sink * (unit -> Word8Vector.vector)",
+     "doc": "`toBytesBounded maxBytes` allocates an in-memory seekable sink capped at `maxBytes`.\n\n**Raises** `Domain` if `maxBytes < 0`; writes exceeding `maxBytes` raise `CapacityExceeded`.\n\n",
+     "page": "sig/BYTE_SINK.md#val-tobytesbounded"
+    },
+    {
+     "kind": "val",
+     "name": "toFile",
+     "spec": "val toFile : string -> sink",
+     "doc": "`toFile path` opens or truncates `path` as a seekable binary file sink.\n\n",
+     "page": "sig/BYTE_SINK.md#val-tofile"
+    },
+    {
+     "kind": "val",
+     "name": "toOutstream",
+     "spec": "val toOutstream : BinIO.outstream -> sink",
+     "doc": "`toOutstream out` wraps a sequential non-seekable `BinIO.outstream` as a sink.\n\n",
+     "page": "sig/BYTE_SINK.md#val-tooutstream"
+    },
+    {
+     "kind": "val",
+     "name": "toWriter",
+     "spec": "val toWriter : {\n  write : Word8VectorSlice.slice -> unit,\n  seekAndWrite : (IntInf.int * Word8VectorSlice.slice -> unit) option,\n  flush : unit -> unit,\n  close : unit -> unit\n} -> sink",
+     "doc": "`toWriter {write, seekAndWrite, flush, close}` wraps a custom byte sink.\n\n",
+     "page": "sig/BYTE_SINK.md#val-towriter"
+    },
+    {
+     "kind": "val",
+     "name": "position",
+     "spec": "val position : sink -> IntInf.int",
+     "doc": "`position s` returns the total sequential bytes written to `s`.\n\n",
+     "page": "sig/BYTE_SINK.md#val-position"
+    },
+    {
+     "kind": "val",
+     "name": "isSeekable",
+     "spec": "val isSeekable : sink -> bool",
+     "doc": "`isSeekable s` is `true` iff `s` supports `patchAt`.\n\n",
+     "page": "sig/BYTE_SINK.md#val-isseekable"
+    },
+    {
+     "kind": "val",
+     "name": "writeSlice",
+     "spec": "val writeSlice : sink * Word8VectorSlice.slice -> unit",
+     "doc": "`writeSlice (s, sl)` appends slice `sl` to `s`.\n\n",
+     "page": "sig/BYTE_SINK.md#val-writeslice"
+    },
+    {
+     "kind": "val",
+     "name": "writeBytes",
+     "spec": "val writeBytes : sink * Word8Vector.vector -> unit",
+     "doc": "`writeBytes (s, v)` appends vector `v` to `s`.\n\n",
+     "page": "sig/BYTE_SINK.md#val-writebytes"
+    },
+    {
+     "kind": "val",
+     "name": "patchAt",
+     "spec": "val patchAt : sink * IntInf.int * Word8VectorSlice.slice -> unit",
+     "doc": "`patchAt (s, offset, sl)` overwrites bytes at `offset` and restores the cursor.\n\n**Raises** `IO.Io` if `s` is not seekable.\n\n",
+     "page": "sig/BYTE_SINK.md#val-patchat"
+    },
+    {
+     "kind": "val",
+     "name": "flush",
+     "spec": "val flush : sink -> unit",
+     "doc": "`flush s` flushes buffered output to the underlying device.\n\n",
+     "page": "sig/BYTE_SINK.md#val-flush"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : sink -> unit",
+     "doc": "`close s` flushes and closes `s` (idempotent).\n\n",
+     "page": "sig/BYTE_SINK.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "copyRange",
+     "spec": "val copyRange : {\n  src : ByteSource.source,\n  offset : IntInf.int,\n  length : IntInf.int,\n  dst : sink\n} -> unit",
+     "doc": "`copyRange {src, offset, length, dst}` streams `length` bytes from `src` at `offset` into `dst` in fixed 64 KiB chunks.\n\n",
+     "page": "sig/BYTE_SINK.md#val-copyrange"
+    }
+   ]
+  },
+  "BYTE_SOURCE": {
+   "doc": "Cross-platform 64-bit random-access read-only byte sources (promoted from\n`lib/archive` `ArchiveIo`).\n\n",
+   "page": "sig/BYTE_SOURCE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "source",
+     "spec": "type source",
+     "doc": "A random-access read-only byte source with known total byte length.\n\n",
+     "page": "sig/BYTE_SOURCE.md#type-source"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : Word8Vector.vector -> source",
+     "doc": "`fromBytes v` wraps `v` as a zero-copy in-memory random-access source.\n\n**Example** `ByteSource.size (ByteSource.fromBytes (Byte.stringToBytes \"abc\")) = IntInf.fromInt 3`\n\n",
+     "page": "sig/BYTE_SOURCE.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromFile",
+     "spec": "val fromFile : string -> source",
+     "doc": "`fromFile path` opens `path` for 64-bit random-access reading via `BinPrimIO`.\n\n**Raises** `IO.Io` if `path` cannot be opened or is not seekable.\n\n",
+     "page": "sig/BYTE_SOURCE.md#val-fromfile"
+    },
+    {
+     "kind": "val",
+     "name": "fromReader",
+     "spec": "val fromReader : {\n  size : IntInf.int,\n  readAt : IntInf.int * int -> Word8Vector.vector,\n  close : unit -> unit\n} -> source",
+     "doc": "`fromReader {size, readAt, close}` wraps a custom random-access reader.\n\n",
+     "page": "sig/BYTE_SOURCE.md#val-fromreader"
+    },
+    {
+     "kind": "val",
+     "name": "concatSources",
+     "spec": "val concatSources : source list -> source",
+     "doc": "`concatSources srcs` creates a virtual 64-bit random-access source spanning `srcs` in order.\n\nHandles partial short reads cleanly without skipping unread trailing bytes\nand closes every underlying source when closed.\n\n",
+     "page": "sig/BYTE_SOURCE.md#val-concatsources"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : source -> IntInf.int",
+     "doc": "`size src` returns the total byte length of `src`.\n\n",
+     "page": "sig/BYTE_SOURCE.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "readAt",
+     "spec": "val readAt : source * IntInf.int * int -> Word8Vector.vector",
+     "doc": "`readAt (src, offset, len)` reads up to `len` bytes starting at `offset`.\n\n**Raises** `Subscript` if `offset < 0` or `len < 0`.\n\n",
+     "page": "sig/BYTE_SOURCE.md#val-readat"
+    },
+    {
+     "kind": "val",
+     "name": "readExact",
+     "spec": "val readExact : source * IntInf.int * int -> Word8Vector.vector",
+     "doc": "`readExact (src, offset, len)` reads exactly `len` bytes starting at `offset`.\n\n**Raises** `IO.Io` if fewer than `len` bytes are available.\n\n",
+     "page": "sig/BYTE_SOURCE.md#val-readexact"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : source -> unit",
+     "doc": "`close src` releases any underlying handle (idempotent).\n\n",
+     "page": "sig/BYTE_SOURCE.md#val-close"
+    }
+   ]
+  },
+  "FILE_IO": {
+   "doc": "Portable bounded file reads and crash-atomic file replacement over the\nStandard ML Basis Library (replacing nine ad-hoc POSIX and `BinIO` copies\nacross data formats and archives).\n\n",
+   "page": "sig/FILE_IO.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "FileTooLarge",
+     "spec": "exception FileTooLarge of {path : string, limit : IntInf.int}",
+     "doc": "Raised when a bounded read exceeds its configured byte limit.\n\n",
+     "page": "sig/FILE_IO.md#exn-filetoolarge"
+    },
+    {
+     "kind": "val",
+     "name": "readBytes",
+     "spec": "val readBytes : string -> Word8Vector.vector",
+     "doc": "`readBytes path` reads the entire contents of `path` as raw bytes.\n\n",
+     "page": "sig/FILE_IO.md#val-readbytes"
+    },
+    {
+     "kind": "val",
+     "name": "readBytesBounded",
+     "spec": "val readBytesBounded : IntInf.int * string -> Word8Vector.vector",
+     "doc": "`readBytesBounded (maxBytes, path)` reads `path` strictly capped at `maxBytes` bytes.\n\n**Raises** `FileTooLarge` if `path` exceeds `maxBytes`; `Domain` if `maxBytes < 0`.\n\n",
+     "page": "sig/FILE_IO.md#val-readbytesbounded"
+    },
+    {
+     "kind": "val",
+     "name": "readText",
+     "spec": "val readText : string -> string",
+     "doc": "`readText path` reads the entire contents of `path` as a raw `string`.\n\n",
+     "page": "sig/FILE_IO.md#val-readtext"
+    },
+    {
+     "kind": "val",
+     "name": "readTextBounded",
+     "spec": "val readTextBounded : IntInf.int * string -> string",
+     "doc": "`readTextBounded (maxBytes, path)` reads `path` as a `string` capped at `maxBytes` bytes.\n\n**Raises** `FileTooLarge` if `path` exceeds `maxBytes`.\n\n",
+     "page": "sig/FILE_IO.md#val-readtextbounded"
+    },
+    {
+     "kind": "val",
+     "name": "writeBytes",
+     "spec": "val writeBytes : string * Word8Vector.vector -> unit",
+     "doc": "`writeBytes (path, data)` writes `data` directly to `path`.\n\n",
+     "page": "sig/FILE_IO.md#val-writebytes"
+    },
+    {
+     "kind": "val",
+     "name": "writeText",
+     "spec": "val writeText : string * string -> unit",
+     "doc": "`writeText (path, text)` writes `text` directly to `path`.\n\n",
+     "page": "sig/FILE_IO.md#val-writetext"
+    },
+    {
+     "kind": "val",
+     "name": "withAtomicFile",
+     "spec": "val withAtomicFile : string -> (ByteSink.sink -> 'a) -> 'a",
+     "doc": "`withAtomicFile path f` runs `f` on a sibling temp sink, flushes, closes, and atomically renames onto `path`.\n\nRemoves the temporary file if `f` or the rename raises an exception.\n\n",
+     "page": "sig/FILE_IO.md#val-withatomicfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeBytesAtomic",
+     "spec": "val writeBytesAtomic : string * Word8Vector.vector -> unit",
+     "doc": "`writeBytesAtomic (path, data)` atomically replaces `path` with `data`.\n\n",
+     "page": "sig/FILE_IO.md#val-writebytesatomic"
+    },
+    {
+     "kind": "val",
+     "name": "writeTextAtomic",
+     "spec": "val writeTextAtomic : string * string -> unit",
+     "doc": "`writeTextAtomic (path, text)` atomically replaces `path` with `text`.\n\n",
+     "page": "sig/FILE_IO.md#val-writetextatomic"
+    }
+   ]
+  },
+  "PULL_BUF": {
+   "doc": "1-byte-chunk-invariant incremental byte pull buffer for streaming parsers\nand archive readers.\n\n",
+   "page": "sig/PULL_BUF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "A mutable incremental byte pull buffer.\n\n",
+     "page": "sig/PULL_BUF.md#type-t"
+    },
+    {
+     "kind": "exception",
+     "name": "UnexpectedEof",
+     "spec": "exception UnexpectedEof of {wanted : int, got : int}",
+     "doc": "Raised when `takeExact` reaches end-of-stream with fewer than requested bytes.\n\n",
+     "page": "sig/PULL_BUF.md#exn-unexpectedeof"
+    },
+    {
+     "kind": "exception",
+     "name": "StreamLimitExceeded",
+     "spec": "exception StreamLimitExceeded of {limit : IntInf.int}",
+     "doc": "Raised when total bytes read would exceed a configured `maxBytes` cap.\n\n",
+     "page": "sig/PULL_BUF.md#exn-streamlimitexceeded"
+    },
+    {
+     "kind": "val",
+     "name": "fromChunks",
+     "spec": "val fromChunks : {\n  nextChunk : unit -> Word8VectorSlice.slice option,\n  maxBytes : IntInf.int option\n} -> t",
+     "doc": "`fromChunks {nextChunk, maxBytes}` creates a pull buffer reading slices from `nextChunk`, capped at `maxBytes` if `SOME`.\n\n**Example** `let val done = ref false val pb = PullBuf.fromChunks {nextChunk = fn () => if !done then NONE else (done := true; SOME (Word8VectorSlice.full (Byte.stringToBytes \"ab\"))), maxBytes = NONE} in Word8Vector.length (PullBuf.takeExact (pb, 2)) = 2 end`\n\n",
+     "page": "sig/PULL_BUF.md#val-fromchunks"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : Word8Vector.vector -> t",
+     "doc": "`fromBytes v` wraps byte vector `v` as a pull buffer.\n\n",
+     "page": "sig/PULL_BUF.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromInstream",
+     "spec": "val fromInstream : {\n  instream : BinIO.instream,\n  chunkSize : int,\n  maxBytes : IntInf.int option\n} -> t",
+     "doc": "`fromInstream {instream, chunkSize, maxBytes}` wraps `BinIO.instream` as a pull buffer.\n\n",
+     "page": "sig/PULL_BUF.md#val-frominstream"
+    },
+    {
+     "kind": "val",
+     "name": "available",
+     "spec": "val available : t -> int",
+     "doc": "`available pb` returns the number of currently buffered unread bytes.\n\n",
+     "page": "sig/PULL_BUF.md#val-available"
+    },
+    {
+     "kind": "val",
+     "name": "isEof",
+     "spec": "val isEof : t -> bool",
+     "doc": "`isEof pb` returns `true` iff no unread bytes remain and the source has ended.\n\n",
+     "page": "sig/PULL_BUF.md#val-iseof"
+    },
+    {
+     "kind": "val",
+     "name": "totalRead",
+     "spec": "val totalRead : t -> IntInf.int",
+     "doc": "`totalRead pb` returns total bytes consumed from `pb` so far.\n\n",
+     "page": "sig/PULL_BUF.md#val-totalread"
+    },
+    {
+     "kind": "val",
+     "name": "ensure",
+     "spec": "val ensure : t * int -> int",
+     "doc": "`ensure (pb, n)` pulls chunks until at least `n` bytes are buffered or EOF is reached; returns actual buffered count.\n\n",
+     "page": "sig/PULL_BUF.md#val-ensure"
+    },
+    {
+     "kind": "val",
+     "name": "peekByte",
+     "spec": "val peekByte : t * int -> Word8.word option",
+     "doc": "`peekByte (pb, i)` peeks at buffered byte `i` (`0`\\-based), pulling chunks if needed, or `NONE` at EOF.\n\n",
+     "page": "sig/PULL_BUF.md#val-peekbyte"
+    },
+    {
+     "kind": "val",
+     "name": "takeExact",
+     "spec": "val takeExact : t * int -> Word8Vector.vector",
+     "doc": "`takeExact (pb, n)` consumes and returns exactly `n` bytes.\n\n**Raises** `UnexpectedEof` if fewer than `n` bytes remain; `Domain` if `n < 0`.\n\n",
+     "page": "sig/PULL_BUF.md#val-takeexact"
+    },
+    {
+     "kind": "val",
+     "name": "takeUpTo",
+     "spec": "val takeUpTo : t * int -> Word8Vector.vector",
+     "doc": "`takeUpTo (pb, n)` consumes and returns up to `n` bytes (`0` bytes only at EOF).\n\n",
+     "page": "sig/PULL_BUF.md#val-takeupto"
+    },
+    {
+     "kind": "val",
+     "name": "drop",
+     "spec": "val drop : t * IntInf.int -> IntInf.int",
+     "doc": "`drop (pb, n)` skips up to `n` bytes and returns the number of bytes actually skipped.\n\n",
+     "page": "sig/PULL_BUF.md#val-drop"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "ByteSink": "BYTE_SINK",
+  "ByteSource": "BYTE_SOURCE",
+  "FileIo": "FILE_IO",
+  "PullBuf": "PULL_BUF"
+ }
+}

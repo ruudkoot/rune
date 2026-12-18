@@ -16,391 +16,13 @@ struct
     | TailStep of int
     | TailAppend
 
-  datatype ('a, 'b) parse_res =
-      ParseOk of 'a
-    | ParseErr of 'b
-
-  (* ---- JSON5-capable parser producing Json.value (with byte error offset) ---- *)
-
-  fun decodeJson5 (s : string) : (Json.value, int * string) parse_res =
-    let
-      val n = String.size s
-      fun at i = if i < n then String.sub (s, i) else #"\000"
-
-      fun isWs c =
-        c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r"
-        orelse c = #"\011" orelse c = #"\012"
-
-      fun skipWsAndComments i =
-        if i >= n then i
-        else
-          let
-            val c = at i
-          in
-            if isWs c then skipWsAndComments (i + 1)
-            else if c = #"/" andalso at (i + 1) = #"/" then
-              let
-                fun skipLine j =
-                  if j >= n then j
-                  else if at j = #"\n" orelse at j = #"\r" then j + 1
-                  else skipLine (j + 1)
-              in
-                skipWsAndComments (skipLine (i + 2))
-              end
-            else if c = #"/" andalso at (i + 1) = #"*" then
-              let
-                fun skipBlock j =
-                  if j + 1 >= n then ~1
-                  else if at j = #"*" andalso at (j + 1) = #"/" then j + 2
-                  else skipBlock (j + 1)
-                val nextI = skipBlock (i + 2)
-              in
-                if nextI < 0 then ~(i + 1) else skipWsAndComments nextI
-              end
-            else i
-          end
-
-      fun hexValOf c = Ascii.hexVal c
-
-      fun parseHexDigits (i, count) =
-        let
-          fun loop (k, idx, acc) =
-            if k >= count then SOME (acc, idx)
-            else if idx >= n then NONE
-            else
-              case hexValOf (at idx) of
-                NONE => NONE
-              | SOME d => loop (k + 1, idx + 1, acc * 16 + d)
-        in
-          loop (0, i, 0)
-        end
-
-      fun parseString (quoteChar : char, startIdx : int) : (string * int, int * string) parse_res =
-        let
-          val buf = CharBuf.new 32
-          fun loop i =
-            if i >= n then ParseErr (i, "unterminated JSON string")
-            else
-              let
-                val c = at i
-              in
-                if c = quoteChar then
-                  ParseOk (CharBuf.contents buf, i + 1)
-                else if c = #"\\" then
-                  if i + 1 >= n then ParseErr (i, "unterminated escape in JSON string")
-                  else
-                    case at (i + 1) of
-                      #"\"" => (CharBuf.pushChar (buf, #"\""); loop (i + 2))
-                    | #"'" => (CharBuf.pushChar (buf, #"'"); loop (i + 2))
-                    | #"\\" => (CharBuf.pushChar (buf, #"\\"); loop (i + 2))
-                    | #"/" => (CharBuf.pushChar (buf, #"/"); loop (i + 2))
-                    | #"b" => (CharBuf.pushChar (buf, #"\b"); loop (i + 2))
-                    | #"f" => (CharBuf.pushChar (buf, #"\f"); loop (i + 2))
-                    | #"n" => (CharBuf.pushChar (buf, #"\n"); loop (i + 2))
-                    | #"r" => (CharBuf.pushChar (buf, #"\r"); loop (i + 2))
-                    | #"t" => (CharBuf.pushChar (buf, #"\t"); loop (i + 2))
-                    | #"v" => (CharBuf.pushChar (buf, #"\011"); loop (i + 2))
-                    | #"0" =>
-                        if i + 2 < n andalso Ascii.isDigit (at (i + 2)) then
-                          ParseErr (i, "invalid \\0 escape")
-                        else
-                          (CharBuf.pushChar (buf, #"\000"); loop (i + 2))
-                    | #"\n" => loop (i + 2)
-                    | #"\r" =>
-                        if at (i + 2) = #"\n" then loop (i + 3) else loop (i + 2)
-                    | #"x" =>
-                        (case parseHexDigits (i + 2, 2) of
-                           NONE => ParseErr (i + 2, "expected 2 hex digits")
-                         | SOME (cp, nextI) =>
-                             (CharBuf.pushString (buf, Utf8.encode cp); loop nextI))
-                    | #"u" =>
-                        (case parseHexDigits (i + 2, 4) of
-                           NONE => ParseErr (i + 2, "expected 4 hex digits")
-                         | SOME (c1, nextI) =>
-                             if c1 >= 0xD800 andalso c1 <= 0xDBFF then
-                               if nextI + 1 < n andalso at nextI = #"\\" andalso at (nextI + 1) = #"u" then
-                                 (case parseHexDigits (nextI + 2, 4) of
-                                    SOME (c2, nextI2) =>
-                                      if c2 >= 0xDC00 andalso c2 <= 0xDFFF then
-                                        let
-                                          val cp = 0x10000 + (c1 - 0xD800) * 0x400 + (c2 - 0xDC00)
-                                        in
-                                          CharBuf.pushString (buf, Utf8.encode cp);
-                                          loop nextI2
-                                        end
-                                      else ParseErr (nextI, "invalid low surrogate")
-                                  | NONE => ParseErr (nextI + 2, "expected 4 hex digits"))
-                               else ParseErr (i, "unpaired high surrogate")
-                             else if c1 >= 0xDC00 andalso c1 <= 0xDFFF then
-                               ParseErr (i, "unpaired low surrogate")
-                             else
-                               (CharBuf.pushString (buf, Utf8.encode c1); loop nextI))
-                    | other =>
-                        if Char.ord other < 0x20 then ParseErr (i + 1, "control char in escape")
-                        else (CharBuf.pushChar (buf, other); loop (i + 2))
-                else if Char.ord c < 0x20 then
-                  ParseErr (i, "unescaped control character in string")
-                else if Char.ord c < 0x80 then
-                  (CharBuf.pushChar (buf, c); loop (i + 1))
-                else
-                  case Utf8.decode (s, i) of
-                    SOME (_, k) =>
-                      (CharBuf.pushString (buf, String.substring (s, i, k)); loop (i + k))
-                  | NONE => ParseErr (i, "invalid UTF-8 in JSON string")
-              end
-        in
-          loop startIdx
-        end
-
-      fun isIdentStart c =
-        Ascii.isAlpha c orelse c = #"_" orelse c = #"$" orelse Char.ord c >= 0x80
-
-      fun isIdentCont c =
-        isIdentStart c orelse Ascii.isDigit c
-
-      fun parseIdent (i : int) : (string * int) option =
-        if i >= n orelse not (isIdentStart (at i)) then NONE
-        else
-          let
-            fun loop j =
-              if j < n andalso isIdentCont (at j) then loop (j + 1)
-              else j
-            val endI = loop (i + 1)
-          in
-            SOME (String.substring (s, i, endI - i), endI)
-          end
-
-      fun matchLiteral (i : int, lit : string) : bool =
-        let
-          val len = String.size lit
-        in
-          i + len <= n andalso String.substring (s, i, len) = lit
-        end
-
-      fun parseHexNumber (neg : bool, i : int) : (Json.value * int, int * string) parse_res =
-        let
-          fun loop (idx, acc : IntInf.int, count : int) =
-            if idx >= n then (acc, idx, count)
-            else
-              case hexValOf (at idx) of
-                NONE => (acc, idx, count)
-              | SOME d =>
-                  loop (idx + 1, IntInf.+ (IntInf.* (acc, IntInf.fromInt 16), IntInf.fromInt d), count + 1)
-          val (v, nextI, count) = loop (i, IntInf.fromInt 0, 0)
-        in
-          if count = 0 then ParseErr (i, "expected hex digits")
-          else
-            let
-              val signed = if neg then IntInf.~ v else v
-              val dec = String.map (fn #"~" => #"-" | c => c) (IntInf.toString signed)
-            in
-              ParseOk (Json.Number dec, nextI)
-            end
-        end
-
-      fun parseNumberOrKeyword (i : int) : (Json.value * int, int * string) parse_res =
-        let
-          val (neg, hasSign, i1) =
-            if at i = #"-" then (true, true, i + 1)
-            else if at i = #"+" then (false, true, i + 1)
-            else (false, false, i)
-        in
-          if matchLiteral (i1, "Infinity") then
-            ParseOk (Json.Number (if neg then "-9e999" else "9e999"), i1 + 8)
-          else if matchLiteral (i1, "NaN") then
-            ParseOk (Json.Null, i1 + 3)
-          else if at i1 = #"0" andalso (at (i1 + 1) = #"x" orelse at (i1 + 1) = #"X") then
-            parseHexNumber (neg, i1 + 2)
-          else
-            let
-              fun scanDigits j =
-                if j < n andalso Ascii.isDigit (at j) then scanDigits (j + 1) else j
-              val iIntEnd = scanDigits i1
-              val hasInt = iIntEnd > i1
-              val (hasDot, fracStart, fracEnd, afterFrac) =
-                if iIntEnd < n andalso at iIntEnd = #"." then
-                  let val fe = scanDigits (iIntEnd + 1)
-                  in (true, iIntEnd + 1, fe, fe) end
-                else (false, iIntEnd, iIntEnd, iIntEnd)
-              val hasFrac = fracEnd > fracStart
-            in
-              if not (hasInt orelse hasFrac) then
-                ParseErr (if hasSign then i1 else i, "expected JSON value")
-              else
-                let
-                  val intPart =
-                    if hasInt then
-                      (* Strip leading zeros if JSON5 e.g. 00 -> 0 *)
-                      let
-                        val rawInt = String.substring (s, i1, iIntEnd - i1)
-                        fun stripZeros idx =
-                          if idx + 1 < String.size rawInt andalso String.sub (rawInt, idx) = #"0" then
-                            stripZeros (idx + 1)
-                          else String.extract (rawInt, idx, NONE)
-                      in
-                        stripZeros 0
-                      end
-                    else "0"
-                  val fracPart =
-                    if hasDot then
-                      if hasFrac then "." ^ String.substring (s, fracStart, fracEnd - fracStart)
-                      else ".0"
-                    else ""
-                  val (expPart, nextI) =
-                    if afterFrac < n andalso (at afterFrac = #"e" orelse at afterFrac = #"E") then
-                      let
-                        val e0 = afterFrac + 1
-                        val (eSign, e1) =
-                          if at e0 = #"-" then ("-", e0 + 1)
-                          else if at e0 = #"+" then ("+", e0 + 1)
-                          else ("", e0)
-                        val e2 = scanDigits e1
-                      in
-                        if e2 > e1 then
-                          ("e" ^ eSign ^ String.substring (s, e1, e2 - e1), e2)
-                        else
-                          ("", ~1)
-                      end
-                    else ("", afterFrac)
-                in
-                  if nextI < 0 then ParseErr (afterFrac, "invalid exponent")
-                  else
-                    let
-                      val signStr = if neg then "-" else ""
-                    in
-                      ParseOk (Json.Number (signStr ^ intPart ^ fracPart ^ expPart), nextI)
-                    end
-                end
-            end
-        end
-
-      fun parseValue (i0 : int, depth : int) : (Json.value * int, int * string) parse_res =
-        let
-          val i = skipWsAndComments i0
-        in
-          if i < 0 then ParseErr (~i - 1, "unterminated block comment")
-          else if i >= n then ParseErr (i, "unexpected end of JSON input")
-          else
-            case at i of
-              #"{" =>
-                if depth >= Json.maxDepth then ParseErr (i, "JSON nested too deeply")
-                else parseObject (i + 1, depth + 1)
-            | #"[" =>
-                if depth >= Json.maxDepth then ParseErr (i, "JSON nested too deeply")
-                else parseArray (i + 1, depth + 1)
-            | #"\"" =>
-                (case parseString (#"\"", i + 1) of
-                   ParseOk (str, j) => ParseOk (Json.String str, j)
-                 | ParseErr e => ParseErr e)
-            | #"'" =>
-                (case parseString (#"'", i + 1) of
-                   ParseOk (str, j) => ParseOk (Json.String str, j)
-                 | ParseErr e => ParseErr e)
-            | #"t" =>
-                if matchLiteral (i, "true") andalso (i + 4 >= n orelse not (isIdentCont (at (i + 4)))) then
-                  ParseOk (Json.Bool true, i + 4)
-                else ParseErr (i, "expected JSON value")
-            | #"f" =>
-                if matchLiteral (i, "false") andalso (i + 5 >= n orelse not (isIdentCont (at (i + 5)))) then
-                  ParseOk (Json.Bool false, i + 5)
-                else ParseErr (i, "expected JSON value")
-            | #"n" =>
-                if matchLiteral (i, "null") andalso (i + 4 >= n orelse not (isIdentCont (at (i + 4)))) then
-                  ParseOk (Json.Null, i + 4)
-                else ParseErr (i, "expected JSON value")
-            | _ => parseNumberOrKeyword i
-        end
-
-      and parseArray (i0 : int, depth : int) : (Json.value * int, int * string) parse_res =
-        let
-          fun loop (i : int, acc : Json.value list) =
-            let
-              val j = skipWsAndComments i
-            in
-              if j < 0 then ParseErr (~j - 1, "unterminated block comment")
-              else if j >= n then ParseErr (j, "unterminated array")
-              else if at j = #"]" then ParseOk (Json.Array (List.rev acc), j + 1)
-              else
-                case parseValue (j, depth) of
-                  ParseErr e => ParseErr e
-                | ParseOk (v, k) =>
-                    let
-                      val k2 = skipWsAndComments k
-                    in
-                      if k2 < 0 then ParseErr (~k2 - 1, "unterminated block comment")
-                      else if at k2 = #"," then loop (k2 + 1, v :: acc)
-                      else if at k2 = #"]" then ParseOk (Json.Array (List.rev (v :: acc)), k2 + 1)
-                      else ParseErr (k2, "expected , or ]")
-                    end
-            end
-        in
-          loop (i0, [])
-        end
-
-      and parseObject (i0 : int, depth : int) : (Json.value * int, int * string) parse_res =
-        let
-          fun loop (i : int, acc : (string * Json.value) list) =
-            let
-              val j = skipWsAndComments i
-            in
-              if j < 0 then ParseErr (~j - 1, "unterminated block comment")
-              else if j >= n then ParseErr (j, "unterminated object")
-              else if at j = #"}" then ParseOk (Json.Object (List.rev acc), j + 1)
-              else
-                let
-                  val keyRes =
-                    if at j = #"\"" then parseString (#"\"", j + 1)
-                    else if at j = #"'" then parseString (#"'", j + 1)
-                    else
-                      case parseIdent j of
-                        SOME pair => ParseOk pair
-                      | NONE => ParseErr (j, "expected object key")
-                in
-                  case keyRes of
-                    ParseErr e => ParseErr e
-                  | ParseOk (kName, kEnd) =>
-                      let
-                        val colonPos = skipWsAndComments kEnd
-                      in
-                        if colonPos < 0 then ParseErr (~colonPos - 1, "unterminated block comment")
-                        else if at colonPos <> #":" then ParseErr (colonPos, "expected :")
-                        else
-                          case parseValue (colonPos + 1, depth) of
-                            ParseErr e => ParseErr e
-                          | ParseOk (v, vEnd) =>
-                              let
-                                val afterPos = skipWsAndComments vEnd
-                              in
-                                if afterPos < 0 then ParseErr (~afterPos - 1, "unterminated block comment")
-                                else if at afterPos = #"," then loop (afterPos + 1, (kName, v) :: acc)
-                                else if at afterPos = #"}" then ParseOk (Json.Object (List.rev ((kName, v) :: acc)), afterPos + 1)
-                                else ParseErr (afterPos, "expected , or }")
-                              end
-                      end
-                end
-            end
-        in
-          loop (i0, [])
-        end
-    in
-      case parseValue (0, 0) of
-        ParseErr e => ParseErr e
-      | ParseOk (v, endIdx) =>
-          let
-            val tailIdx = skipWsAndComments endIdx
-          in
-            if tailIdx < 0 then ParseErr (~tailIdx - 1, "unterminated block comment")
-            else if tailIdx < n then ParseErr (tailIdx, "trailing content after JSON value")
-            else ParseOk v
-          end
-    end
+  (* ---- JSON5 & Strict RFC 8259 parsing via lib/json ---- *)
 
   fun parseJsonStrictOrJson5 (s : string) : Json.value =
     (Json.decode s)
-    handle Json.Syntax _ =>
-      (case decodeJson5 s of
-         ParseOk v => v
-       | ParseErr (_, msg) => raise JsonError ("malformed JSON: " ^ msg))
+    handle JsonPos.JsonError _ =>
+      (Json.parseWith JsonConfig.json5 s
+       handle JsonPos.JsonError err => raise JsonError ("malformed JSON: " ^ #message err))
 
   fun parseArgToJson (arg : arg_val) : Json.value =
     case arg of
@@ -516,7 +138,7 @@ struct
               let
                 val c = String.sub (p, j)
               in
-                if c = #"\"" then (CharBuf.contents buf, j + 1)
+                if c = #"\"" then (CharBuf.toString buf, j + 1)
                 else if c = #"\\" then
                   if j + 1 >= n then raise JsonError ("JSON path error near " ^ p)
                   else
@@ -799,36 +421,7 @@ struct
                   end)
          | _ => SOME jv)
 
-  (* ---- RFC 7396 JSON Merge Patch ---- *)
-
-  fun mergePatch (target : Json.value, patch : Json.value) : Json.value =
-    case patch of
-      Json.Object patchKvs =>
-        let
-          val baseKvs =
-            case target of
-              Json.Object kvs => kvs
-            | _ => []
-          fun applyEntry ((k, pVal), accKvs) =
-            case pVal of
-              Json.Null => List.filter (fn (bk, _) => bk <> k) accKvs
-            | _ =>
-                let
-                  fun findAndReplace ([], found, out) =
-                        if found then List.rev out
-                        else List.rev ((k, mergePatch (Json.Object [], pVal)) :: out)
-                    | findAndReplace ((bk, bv) :: rest, found, out) =
-                        if bk = k then
-                          if found then findAndReplace (rest, true, out)
-                          else findAndReplace (rest, true, (bk, mergePatch (bv, pVal)) :: out)
-                        else findAndReplace (rest, found, (bk, bv) :: out)
-                in
-                  findAndReplace (accKvs, false, [])
-                end
-        in
-          Json.Object (List.foldl applyEntry baseKvs patchKvs)
-        end
-    | _ => patch
+  (* ---- RFC 7396 JSON Merge Patch delegated to JsonPatch.applyMergePatch ---- *)
 
   (* ---- Public scalar JSON1 functions ---- *)
 
@@ -898,9 +491,9 @@ struct
         let
           val s = SqliteValue.toText v
         in
-          case decodeJson5 s of
-            ParseOk _ => SqliteValue.Int (0 : Int64.int)
-          | ParseErr (pos, _) => SqliteValue.Int (Int64.fromInt (pos + 1))
+          (ignore (Json.parseWith JsonConfig.json5 s); SqliteValue.Int (0 : Int64.int))
+          handle JsonPos.JsonError err =>
+            SqliteValue.Int (Int64.fromLarge (IntInf.+ (#byteOffset (#startPos (#span err)), IntInf.fromInt 1)))
         end
     | _ => raise JsonError "json_error_position() requires 1 argument"
 
@@ -917,10 +510,10 @@ struct
               let
                 val s = SqliteValue.toText v
                 val strictOk =
-                  ((Json.decode s; true) handle Json.Syntax _ => false)
+                  ((Json.decode s; true) handle JsonPos.JsonError _ => false)
                 val json5Ok =
                   if strictOk then true
-                  else case decodeJson5 s of ParseOk _ => true | ParseErr _ => false
+                  else ((ignore (Json.parseWith JsonConfig.json5 s); true) handle JsonPos.JsonError _ => false)
                 val allowRfc = (flags mod 2) = 1
                 val allowJson5 = ((flags div 2) mod 2) = 1
                 val ok =
@@ -1090,7 +683,7 @@ struct
            (NONE, _) => SqliteValue.Null
          | (_, NONE) => SqliteValue.Null
          | (SOME targetJv, SOME patchJv) =>
-             SqliteValue.Text (Json.encode (mergePatch (targetJv, patchJv))))
+             SqliteValue.Text (Json.encode (JsonPatch.applyMergePatch (patchJv, targetJv))))
     | _ => raise JsonError "json_patch() requires 2 arguments"
 
   fun fnJsonQuoteTagged (args : arg_val list) : SqliteValue.value =

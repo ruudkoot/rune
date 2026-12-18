@@ -57,7 +57,7 @@ struct
               val ()=List.app (fn (key,value) => put key value) [("enabled",Json.Bool true),("limb_bits",number (integer (List.nth (output,2)))),("provenance",str provenance),("target",str target),("compiler",str compiler)]
           in reason:=provenance end
         fun failure message=(reason:=message;if mode="yes" then raise Failed ("GMP=yes: " ^ message) else (cpp:=[];libs:=[]))
-        val ()=if mode="no" then () else (configure () handle Failed why => failure why | Usage why => failure why | OS.SysErr (why,_) => failure why | IO.Io {name,cause,...} => failure (name ^ ": " ^ General.exnMessage cause) | Json.Syntax (_,why) => failure why | BuildIO.TimedOut _ => failure "GMP probe timed out")
+        val ()=if mode="no" then () else (configure () handle Failed why => failure why | Usage why => failure why | OS.SysErr (why,_) => failure why | IO.Io {name,cause,...} => failure (name ^ ": " ^ General.exnMessage cause) | JsonPos.JsonError e => failure (#message e) | BuildIO.TimedOut _ => failure "GMP probe timed out")
         val ()=(put "reason" (str (!reason));put "cppflags" (strings (!cpp));put "ldlibs" (strings (!libs)))
         val dependency=member "dependency" (!record)
         val options=if dependency=Json.Null then Json.Object [("unknown",Json.Bool true)] else Json.Object [("requested",field "config" dependency),("configured",getOpt (Json.member ("configured",dependency),Json.Object []))]

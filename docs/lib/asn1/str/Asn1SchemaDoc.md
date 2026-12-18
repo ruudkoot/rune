@@ -22,7 +22,7 @@ What each means is on [`ASN1_SCHEMA_DOC`](../sig/ASN1_SCHEMA_DOC.md); the types 
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`diff_stats`](../sig/ASN1_SCHEMA_DOC.md#type-diff_stats) | `{emittedBytes : int, modifiedAssignments : int, originalBytes : int, untouchedBytes : int}` |
+| type | [`diff_stats`](../sig/ASN1_SCHEMA_DOC.md#type-diff_stats) | `{deletedNodes : int, insertedNodes : int, preservedBytes : int, rewrittenNodes : int, totalBytes : int}` |
 | type | [`doc`](../sig/ASN1_SCHEMA_DOC.md#type-doc) | *a type of its own* |
 | val | [`addExtensionField`](../sig/ASN1_SCHEMA_DOC.md#val-addextensionfield) | `doc * string * string * {defaultVal : Asn1.value option, extensionGroup : int option, name : string, optional : bool, typ : Asn1Schema.asn_type} -> doc` |
 | val | [`addField`](../sig/ASN1_SCHEMA_DOC.md#val-addfield) | `doc * string * string * {defaultVal : Asn1.value option, extensionGroup : int option, name : string, optional : bool, typ : Asn1Schema.asn_type} -> doc` |
@@ -30,7 +30,7 @@ What each means is on [`ASN1_SCHEMA_DOC`](../sig/ASN1_SCHEMA_DOC.md); the types 
 | val | [`addType`](../sig/ASN1_SCHEMA_DOC.md#val-addtype) | `doc * string * string * Asn1Schema.asn_type * string option -> doc` |
 | val | [`compile`](../sig/ASN1_SCHEMA_DOC.md#val-compile) | `Asn1Config.config -> doc -> Asn1Schema.schema` |
 | val | [`diffStats`](../sig/ASN1_SCHEMA_DOC.md#val-diffstats) | `doc -> diff_stats` |
-| val | [`modules`](../sig/ASN1_SCHEMA_DOC.md#val-modules) | `doc -> {assignments : Asn1Schema.assignment list, defaultTags : Asn1Schema.default_tags, exports : string list option, extensibilityImplied : bool, imports : {fromModule : string, fromOid : Asn1Oid.oid option, symbols : string list} list, name : string, oid : Asn1Oid.oid option, span : {endPos : {bitOffset : int, byteOffset : int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : int, column : int, line : int}}} list` |
+| val | [`modules`](../sig/ASN1_SCHEMA_DOC.md#val-modules) | `doc -> {assignments : Asn1Schema.assignment list, defaultTags : Asn1Schema.default_tags, exports : string list option, extensibilityImplied : bool, imports : {fromModule : string, fromOid : Asn1Oid.oid option, symbols : string list} list, name : string, oid : Asn1Oid.oid option, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}} list` |
 | val | [`parse`](../sig/ASN1_SCHEMA_DOC.md#val-parse) | `string -> doc` |
 | val | [`parseFile`](../sig/ASN1_SCHEMA_DOC.md#val-parsefile) | `Asn1Config.config -> string -> doc` |
 | val | [`parseWith`](../sig/ASN1_SCHEMA_DOC.md#val-parsewith) | `Asn1Config.config -> string -> doc` |

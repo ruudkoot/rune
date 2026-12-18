@@ -9,7 +9,7 @@
    functions as leaves, and a runner can put descriptions of jobs there and
    keep the listing, the filters and the metadata.
 
-   Area: Unit testing *)
+   Area: Testing *)
 signature TEST =
 sig
   (* A tree of tests whose leaves are of type `'a`. *)

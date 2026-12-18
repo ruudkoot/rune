@@ -1,6 +1,6 @@
 # structure Rewrite
 
-[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic &rsaquo; [Structures](../structures.md) &rsaquo; **Rewrite**
+[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic and solvers &rsaquo; [Structures](../structures.md) &rsaquo; **Rewrite**
 
 |  |  |
 | --- | --- |

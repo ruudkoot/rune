@@ -1,1 +1,2 @@
+libraries sqlite color geom2d math opentype image png svg svg/draw pdf pdf/draw font draw plot end
 files query_plan_and_storage_viz.sml end

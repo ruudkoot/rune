@@ -12,7 +12,7 @@
      80d00f8e616a0ef2 emoji-data.txt
      09c928886a178fca DerivedCoreProperties.txt
 
-   Area: Unicode *)
+   Area: Text and terminals *)
 structure UnicodeGraphemeData =
 struct
   val version = "18.0.0"

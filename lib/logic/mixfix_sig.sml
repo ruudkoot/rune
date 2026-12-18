@@ -2,7 +2,7 @@
    detection, ASCII/Unicode aliases, and parenthesis-minimal Pretty.doc
    printing for both first-order Term.t and higher-order HoTerm.t.
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature MIXFIX =
 sig
   (* Output character mode for pretty-printing operators and binders. *)

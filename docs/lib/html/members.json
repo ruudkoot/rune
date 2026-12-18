@@ -1,0 +1,2701 @@
+{
+ "signatures": {
+  "HTML": {
+   "doc": "Pure immutable HTML Living Standard DOM tree ADT, section 13.2 / section 13.4 parser,\nsection 13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting,\nand XML interop.\n\n",
+   "page": "sig/HTML.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "namespace",
+     "spec": "datatype namespace =\n    HtmlNs\n  | SvgNs\n  | MathMlNs",
+     "doc": "XML namespace URI classification for HTML, SVG, and MathML elements.\n\n",
+     "page": "sig/HTML.md#type-namespace"
+    },
+    {
+     "kind": "datatype",
+     "name": "attr_ns",
+     "spec": "datatype attr_ns =\n    NoNs\n  | XmlNs\n  | XmlnsNs\n  | XlinkNs",
+     "doc": "Namespace classification for element attributes.\n\n",
+     "page": "sig/HTML.md#type-attr_ns"
+    },
+    {
+     "kind": "type",
+     "name": "attribute",
+     "spec": "type attribute = {\n  ns : attr_ns,\n  prefix : string option,\n  localName : string,\n  value : string\n}",
+     "doc": "An attribute on an HTML, SVG, or MathML element.\n\n",
+     "page": "sig/HTML.md#type-attribute"
+    },
+    {
+     "kind": "datatype",
+     "name": "quirks_mode",
+     "spec": "datatype quirks_mode =\n    NoQuirks\n  | LimitedQuirks\n  | Quirks",
+     "doc": "Document quirks mode determined during doctype processing.\n\n",
+     "page": "sig/HTML.md#type-quirks_mode"
+    },
+    {
+     "kind": "type",
+     "name": "doctype",
+     "spec": "type doctype = {\n  name : string option,\n  publicId : string option,\n  systemId : string option\n}",
+     "doc": "Document type declaration information.\n\n",
+     "page": "sig/HTML.md#type-doctype"
+    },
+    {
+     "kind": "type",
+     "name": "element_data",
+     "spec": "type 'node element_data = {\n  ns : namespace,\n  tag : string,\n  attributes : attribute list,\n  children : 'node list,\n  templateContent : 'node list option\n}",
+     "doc": "Generic element data parameterized over its child node type.\n\n",
+     "page": "sig/HTML.md#type-element_data"
+    },
+    {
+     "kind": "type",
+     "name": "processing_instruction",
+     "spec": "type processing_instruction = {target : string, data : string}",
+     "doc": "A processing instruction, `<?target data?>`.\n\nThe parser makes one of `<?` followed by a target of ASCII letters,\ndigits, `-` and `_` (the first not a digit or `-`), other than `xml` and\n`xml-stylesheet` (WHATWG 13.2.5.72 to 13.2.5.76).\n\n",
+     "page": "sig/HTML.md#type-processing_instruction"
+    },
+    {
+     "kind": "datatype",
+     "name": "node",
+     "spec": "datatype node =\n    Element of node element_data\n  | Text of string\n  | Comment of string\n  | ProcessingInstruction of processing_instruction",
+     "doc": "A node inside an HTML element's content or document fragment.\n\n",
+     "page": "sig/HTML.md#type-node"
+    },
+    {
+     "kind": "type",
+     "name": "element",
+     "spec": "type element = node element_data",
+     "doc": "An HTML element node.\n\n",
+     "page": "sig/HTML.md#type-element"
+    },
+    {
+     "kind": "datatype",
+     "name": "doc_node",
+     "spec": "datatype doc_node =\n    DocDoctype of doctype\n  | DocComment of string\n  | DocProcessingInstruction of processing_instruction\n  | DocElement of element",
+     "doc": "A top-level node in an HTML document.\n\n",
+     "page": "sig/HTML.md#type-doc_node"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  quirks : quirks_mode,\n  encoding : WhatwgEncoding.encoding,\n  baseUri : string option,\n  nodes : doc_node list\n}",
+     "doc": "A complete parsed HTML document.\n\n",
+     "page": "sig/HTML.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "parse_result",
+     "spec": "type parse_result = {\n  document : document,\n  errors : HtmlPos.error list\n}",
+     "doc": "Result of parsing an HTML document, pairing the document with syntax errors.\n\n",
+     "page": "sig/HTML.md#type-parse_result"
+    },
+    {
+     "kind": "type",
+     "name": "fragment_result",
+     "spec": "type fragment_result = {\n  nodes : node list,\n  errors : HtmlPos.error list\n}",
+     "doc": "Result of parsing an HTML fragment, pairing child nodes with syntax errors.\n\n",
+     "page": "sig/HTML.md#type-fragment_result"
+    },
+    {
+     "kind": "val",
+     "name": "htmlNamespace",
+     "spec": "val htmlNamespace : string",
+     "doc": "`htmlNamespace` is the XML namespace URI string for HTML elements (\"<http://www.w3.org/1999/xhtml\">).\n\n",
+     "page": "sig/HTML.md#val-htmlnamespace"
+    },
+    {
+     "kind": "val",
+     "name": "svgNamespace",
+     "spec": "val svgNamespace : string",
+     "doc": "`svgNamespace` is the XML namespace URI string for SVG elements (\"<http://www.w3.org/2000/svg\">).\n\n",
+     "page": "sig/HTML.md#val-svgnamespace"
+    },
+    {
+     "kind": "val",
+     "name": "mathMlNamespace",
+     "spec": "val mathMlNamespace : string",
+     "doc": "`mathMlNamespace` is the XML namespace URI string for MathML elements (\"<http://www.w3.org/1998/Math/MathML\">).\n\n",
+     "page": "sig/HTML.md#val-mathmlnamespace"
+    },
+    {
+     "kind": "val",
+     "name": "xlinkNamespace",
+     "spec": "val xlinkNamespace : string",
+     "doc": "`xlinkNamespace` is the XML namespace URI string for XLink attributes (\"<http://www.w3.org/1999/xlink\">).\n\n",
+     "page": "sig/HTML.md#val-xlinknamespace"
+    },
+    {
+     "kind": "val",
+     "name": "namespaceUri",
+     "spec": "val namespaceUri : namespace -> string",
+     "doc": "`namespaceUri ns` is the standard URI string for namespace `ns`.\n\n",
+     "page": "sig/HTML.md#val-namespaceuri"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> document",
+     "doc": "`parse s` parses the UTF-8 HTML string `s` into a `document` using default configuration.\n\n",
+     "page": "sig/HTML.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : HtmlConfig.config -> string -> document",
+     "doc": "`parseWith cfg s` parses the UTF-8 HTML string `s` into a `document` using `cfg`.\n\n",
+     "page": "sig/HTML.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseWithErrors",
+     "spec": "val parseWithErrors : HtmlConfig.config -> string -> parse_result",
+     "doc": "`parseWithErrors cfg s` parses `s`, returning both the `document` and any accumulated errors.\n\n",
+     "page": "sig/HTML.md#val-parsewitherrors"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : HtmlConfig.config -> Word8Vector.vector -> document",
+     "doc": "`parseBytes cfg bytes` parses raw byte vector `bytes` with automatic encoding detection.\n\nThe encoding comes from `HtmlConfig.withEncoding`, a BOM, the `<meta>`\nprescan of the first 1,024 bytes, or the fallback (WHATWG section 13.2.3). A\nlater `<meta>` naming another encoding restarts the parse in it unless\nthe encoding was certain or `HtmlConfig.withAllowMetaEncodingChange false`; `#encoding` of the result is the encoding the document was\nfinally decoded with. `parseBytesWithErrors`, `parseBinStream`,\n`parseFile` and `parseFileWithErrors` do the same.\n\n",
+     "page": "sig/HTML.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytesWithErrors",
+     "spec": "val parseBytesWithErrors : HtmlConfig.config -> Word8Vector.vector -> parse_result",
+     "doc": "`parseBytesWithErrors cfg bytes` parses `bytes`, returning the document and accumulated errors.\n\n",
+     "page": "sig/HTML.md#val-parsebyteswitherrors"
+    },
+    {
+     "kind": "val",
+     "name": "parseBinStream",
+     "spec": "val parseBinStream : HtmlConfig.config -> BinIO.instream -> document",
+     "doc": "`parseBinStream cfg strm` parses from binary input stream `strm`.\n\n",
+     "page": "sig/HTML.md#val-parsebinstream"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : HtmlConfig.config -> string -> document",
+     "doc": "`parseFile cfg path` parses the HTML file at `path`.\n\n",
+     "page": "sig/HTML.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "parseFileWithErrors",
+     "spec": "val parseFileWithErrors : HtmlConfig.config -> string -> parse_result",
+     "doc": "`parseFileWithErrors cfg path` parses `path`, returning document and errors.\n\n",
+     "page": "sig/HTML.md#val-parsefilewitherrors"
+    },
+    {
+     "kind": "val",
+     "name": "parseFragment",
+     "spec": "val parseFragment : HtmlConfig.config -> {contextNs : namespace, contextTag : string} -> string -> node list",
+     "doc": "`parseFragment cfg ctx s` parses HTML fragment `s` under context element `ctx` per WHATWG section 13.4.\n\n",
+     "page": "sig/HTML.md#val-parsefragment"
+    },
+    {
+     "kind": "val",
+     "name": "parseFragmentWithErrors",
+     "spec": "val parseFragmentWithErrors : HtmlConfig.config -> {contextNs : namespace, contextTag : string} -> string -> fragment_result",
+     "doc": "`parseFragmentWithErrors cfg ctx s` parses fragment `s`, returning nodes and accumulated errors.\n\n",
+     "page": "sig/HTML.md#val-parsefragmentwitherrors"
+    },
+    {
+     "kind": "val",
+     "name": "doctypeOf",
+     "spec": "val doctypeOf : document -> doctype option",
+     "doc": "`doctypeOf doc` returns the doctype of `doc`, or `NONE` if none was declared.\n\n",
+     "page": "sig/HTML.md#val-doctypeof"
+    },
+    {
+     "kind": "val",
+     "name": "rootElement",
+     "spec": "val rootElement : document -> element option",
+     "doc": "`rootElement doc` returns the root `<html>` element of `doc`, or `NONE` if absent.\n\n",
+     "page": "sig/HTML.md#val-rootelement"
+    },
+    {
+     "kind": "val",
+     "name": "headElement",
+     "spec": "val headElement : document -> element option",
+     "doc": "`headElement doc` returns the `<head>` element of `doc`, or `NONE` if absent.\n\n",
+     "page": "sig/HTML.md#val-headelement"
+    },
+    {
+     "kind": "val",
+     "name": "bodyElement",
+     "spec": "val bodyElement : document -> element option",
+     "doc": "`bodyElement doc` returns the `<body>` or `<frameset>` element of `doc`, or `NONE` if absent.\n\n",
+     "page": "sig/HTML.md#val-bodyelement"
+    },
+    {
+     "kind": "val",
+     "name": "titleText",
+     "spec": "val titleText : document -> string option",
+     "doc": "`titleText doc` returns the text content of the `<title>` element, or `NONE` if absent.\n\n",
+     "page": "sig/HTML.md#val-titletext"
+    },
+    {
+     "kind": "val",
+     "name": "textContent",
+     "spec": "val textContent : node -> string",
+     "doc": "`textContent n` recursively extracts all text under node `n`.\n\n",
+     "page": "sig/HTML.md#val-textcontent"
+    },
+    {
+     "kind": "val",
+     "name": "elementText",
+     "spec": "val elementText : element -> string",
+     "doc": "`elementText el` recursively extracts all text under element `el`.\n\n",
+     "page": "sig/HTML.md#val-elementtext"
+    },
+    {
+     "kind": "val",
+     "name": "getAttr",
+     "spec": "val getAttr : element * string -> string option",
+     "doc": "`getAttr (el, name)` returns the value of attribute `name` on `el`, or `NONE`.\n\n",
+     "page": "sig/HTML.md#val-getattr"
+    },
+    {
+     "kind": "val",
+     "name": "getAttrNs",
+     "spec": "val getAttrNs : element * attr_ns * string -> string option",
+     "doc": "`getAttrNs (el, ns, name)` returns the value of attribute `name` in namespace `ns`, or `NONE`.\n\n",
+     "page": "sig/HTML.md#val-getattrns"
+    },
+    {
+     "kind": "val",
+     "name": "hasAttr",
+     "spec": "val hasAttr : element * string -> bool",
+     "doc": "`hasAttr (el, name)` evaluates to `true` iff `el` has attribute `name`.\n\n",
+     "page": "sig/HTML.md#val-hasattr"
+    },
+    {
+     "kind": "val",
+     "name": "classes",
+     "spec": "val classes : element -> string list",
+     "doc": "`classes el` returns the list of whitespace-separated class names from `el`'s `class` attribute.\n\n",
+     "page": "sig/HTML.md#val-classes"
+    },
+    {
+     "kind": "val",
+     "name": "hasClass",
+     "spec": "val hasClass : element * string -> bool",
+     "doc": "`hasClass (el, cls)` evaluates to `true` iff `el` has class `cls`.\n\n",
+     "page": "sig/HTML.md#val-hasclass"
+    },
+    {
+     "kind": "type",
+     "name": "write_config",
+     "spec": "type write_config = {\n  escapeNbsp : bool,\n  escapeNonAscii : bool,\n  minimizeBooleanAttrs : bool,\n  preservePreNewline : bool,\n  scripting : bool\n}",
+     "doc": "Configuration options for HTML serialization per WHATWG section 13.3.\n\n",
+     "page": "sig/HTML.md#type-write_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteConfig",
+     "spec": "val defaultWriteConfig : write_config",
+     "doc": "`defaultWriteConfig` contains the standard WHATWG serialization defaults.\n\n",
+     "page": "sig/HTML.md#val-defaultwriteconfig"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : document -> string",
+     "doc": "`toString doc` serializes `doc` to standard HTML5 string using `defaultWriteConfig`.\n\n",
+     "page": "sig/HTML.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "write",
+     "spec": "val write : write_config -> document -> string",
+     "doc": "`write cfg doc` serializes `doc` to an HTML string according to `cfg`.\n\n",
+     "page": "sig/HTML.md#val-write"
+    },
+    {
+     "kind": "val",
+     "name": "writeElement",
+     "spec": "val writeElement : write_config -> element -> string",
+     "doc": "`writeElement cfg el` serializes element `el` and its subtree to an HTML string.\n\n",
+     "page": "sig/HTML.md#val-writeelement"
+    },
+    {
+     "kind": "val",
+     "name": "writeNode",
+     "spec": "val writeNode : write_config -> node -> string",
+     "doc": "`writeNode cfg n` serializes node `n` to an HTML string.\n\n",
+     "page": "sig/HTML.md#val-writenode"
+    },
+    {
+     "kind": "val",
+     "name": "writeFragment",
+     "spec": "val writeFragment : write_config -> node list -> string",
+     "doc": "`writeFragment cfg nodes` serializes a list of fragment `nodes` to an HTML string.\n\n",
+     "page": "sig/HTML.md#val-writefragment"
+    },
+    {
+     "kind": "val",
+     "name": "writeTo",
+     "spec": "val writeTo : write_config * TextIO.outstream * document -> unit",
+     "doc": "`writeTo (cfg, out, doc)` writes serialized `doc` to text output stream `out`.\n\n",
+     "page": "sig/HTML.md#val-writeto"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : document -> Word8Vector.vector",
+     "doc": "`toBytes doc` serializes `doc` with `defaultWriteConfig` and encodes the\noutput bytes using `#encoding doc`.\n\n",
+     "page": "sig/HTML.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "writeBytes",
+     "spec": "val writeBytes : write_config * WhatwgEncoding.encoding -> document -> Word8Vector.vector",
+     "doc": "`writeBytes (cfg, enc) doc` serializes `doc` with `cfg` and encodes the\noutput bytes using `enc`.\n\n",
+     "page": "sig/HTML.md#val-writebytes"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : write_config -> string -> document -> unit",
+     "doc": "`writeFile cfg path doc` atomically writes `doc` (encoded in\n`#encoding doc`) to `path` via `FileIo.writeBytesAtomic`.\n\n",
+     "page": "sig/HTML.md#val-writefile"
+    },
+    {
+     "kind": "datatype",
+     "name": "role",
+     "spec": "datatype role =\n    TagRole\n  | AttrNameRole\n  | AttrValueRole\n  | CommentRole\n  | ProcessingInstructionRole\n  | DoctypeRole\n  | RawTextRole",
+     "doc": "Syntactic roles for syntax highlighting in pretty-printed HTML.\n\n",
+     "page": "sig/HTML.md#type-role"
+    },
+    {
+     "kind": "type",
+     "name": "pretty_config",
+     "spec": "type pretty_config = {\n  indent : int,\n  escapeNbsp : bool,\n  minimizeBooleanAttrs : bool,\n  trimIgnorableWhitespace : bool\n}",
+     "doc": "Configuration options for Wadler-Lindig pretty printing.\n\n",
+     "page": "sig/HTML.md#type-pretty_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPrettyConfig",
+     "spec": "val defaultPrettyConfig : pretty_config",
+     "doc": "`defaultPrettyConfig` contains default pretty printing settings (2-space indent).\n\n",
+     "page": "sig/HTML.md#val-defaultprettyconfig"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : pretty_config -> document -> role Pretty.doc",
+     "doc": "`toDoc cfg doc` formats `doc` into an annotated `Pretty.doc` with syntax roles.\n\n",
+     "page": "sig/HTML.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "pretty",
+     "spec": "val pretty : int -> document -> string",
+     "doc": "`pretty width doc` renders `doc` at line `width` using `defaultPrettyConfig`.\n\n",
+     "page": "sig/HTML.md#val-pretty"
+    },
+    {
+     "kind": "val",
+     "name": "prettyWith",
+     "spec": "val prettyWith : pretty_config -> int -> document -> string",
+     "doc": "`prettyWith cfg width doc` renders `doc` at line `width` using `cfg`.\n\n",
+     "page": "sig/HTML.md#val-prettywith"
+    },
+    {
+     "kind": "val",
+     "name": "html5libTreeFormat",
+     "spec": "val html5libTreeFormat : document -> string",
+     "doc": "`html5libTreeFormat doc` formats `doc` into the canonical `html5lib-tests` tree format.\n\n",
+     "page": "sig/HTML.md#val-html5libtreeformat"
+    },
+    {
+     "kind": "val",
+     "name": "html5libFragmentFormat",
+     "spec": "val html5libFragmentFormat : node list -> string",
+     "doc": "`html5libFragmentFormat nodes` formats fragment `nodes` into the canonical `html5lib-tests` format.\n\n",
+     "page": "sig/HTML.md#val-html5libfragmentformat"
+    },
+    {
+     "kind": "val",
+     "name": "toXml",
+     "spec": "val toXml : document -> Xml.document",
+     "doc": "`toXml doc` strictly converts `doc` into an `Xml.document`. Raises `HtmlPos.HtmlError` if names or text are invalid XML.\n\nA processing instruction becomes an XML one; its target must be an XML\nname other than `xml` in any case, and its data must not contain `?>`\n(error codes `invalid-xml-pi-target` and `invalid-xml-pi-data`).\n\n",
+     "page": "sig/HTML.md#val-toxml"
+    },
+    {
+     "kind": "val",
+     "name": "toXmlCoerce",
+     "spec": "val toXmlCoerce : document -> Xml.document",
+     "doc": "`toXmlCoerce doc` converts `doc` into an `Xml.document`, safely coercing invalid names and characters.\n\nA processing instruction whose target is not an XML name is dropped, and\n`?>` in the data of one becomes `? >`.\n\n",
+     "page": "sig/HTML.md#val-toxmlcoerce"
+    },
+    {
+     "kind": "val",
+     "name": "fromXml",
+     "spec": "val fromXml : Xml.document -> document",
+     "doc": "`fromXml xmlDoc` converts an `Xml.document` into an `Html.document`. XML processing instructions become `ProcessingInstruction` nodes.\n\n",
+     "page": "sig/HTML.md#val-fromxml"
+    }
+   ]
+  },
+  "HTML_BUILD": {
+   "doc": "Declarative combinator DSL for programmatic HTML document construction.\nEnforces void-element safety, breakout rejection, and structured pages.\n\n",
+   "page": "sig/HTML_BUILD.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "attr",
+     "spec": "val attr : string * string -> Html.attribute",
+     "doc": "`attr (name, value)` constructs an HTML attribute with no namespace.\n\n",
+     "page": "sig/HTML_BUILD.md#val-attr"
+    },
+    {
+     "kind": "val",
+     "name": "attrNs",
+     "spec": "val attrNs : Html.attr_ns * string option * string * string -> Html.attribute",
+     "doc": "`attrNs (ns, prefixOpt, localName, value)` constructs an attribute with explicit namespace and optional prefix.\n\n",
+     "page": "sig/HTML_BUILD.md#val-attrns"
+    },
+    {
+     "kind": "val",
+     "name": "boolAttr",
+     "spec": "val boolAttr : string -> Html.attribute",
+     "doc": "`boolAttr name` constructs a boolean attribute with an empty string value.\n\n",
+     "page": "sig/HTML_BUILD.md#val-boolattr"
+    },
+    {
+     "kind": "val",
+     "name": "attrOpt",
+     "spec": "val attrOpt : string * string option -> Html.attribute list",
+     "doc": "`attrOpt (name, optValue)` returns a singleton list containing the attribute if `optValue` is `SOME`, or `[]` if `NONE`.\n\n",
+     "page": "sig/HTML_BUILD.md#val-attropt"
+    },
+    {
+     "kind": "val",
+     "name": "dataAttr",
+     "spec": "val dataAttr : string * string -> Html.attribute",
+     "doc": "`dataAttr (name, value)` constructs a `data-*` custom data attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-dataattr"
+    },
+    {
+     "kind": "val",
+     "name": "ariaAttr",
+     "spec": "val ariaAttr : string * string -> Html.attribute",
+     "doc": "`ariaAttr (name, value)` constructs an `aria-*` accessibility attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-ariaattr"
+    },
+    {
+     "kind": "val",
+     "name": "id",
+     "spec": "val id : string -> Html.attribute",
+     "doc": "`id v` constructs an `id` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-id"
+    },
+    {
+     "kind": "val",
+     "name": "cls",
+     "spec": "val cls : string -> Html.attribute",
+     "doc": "`cls v` constructs a `class` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-cls"
+    },
+    {
+     "kind": "val",
+     "name": "classes",
+     "spec": "val classes : string list -> Html.attribute",
+     "doc": "`classes cs` constructs a `class` attribute from a list of class names separated by spaces.\n\n",
+     "page": "sig/HTML_BUILD.md#val-classes"
+    },
+    {
+     "kind": "val",
+     "name": "href",
+     "spec": "val href : string -> Html.attribute",
+     "doc": "`href v` constructs an `href` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-href"
+    },
+    {
+     "kind": "val",
+     "name": "src",
+     "spec": "val src : string -> Html.attribute",
+     "doc": "`src v` constructs a `src` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-src"
+    },
+    {
+     "kind": "val",
+     "name": "alt",
+     "spec": "val alt : string -> Html.attribute",
+     "doc": "`alt v` constructs an `alt` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-alt"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : string -> Html.attribute",
+     "doc": "`name v` constructs a `name` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "value",
+     "spec": "val value : string -> Html.attribute",
+     "doc": "`value v` constructs a `value` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-value"
+    },
+    {
+     "kind": "val",
+     "name": "type_",
+     "spec": "val type_ : string -> Html.attribute",
+     "doc": "`type_ v` constructs a `type` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-type_"
+    },
+    {
+     "kind": "val",
+     "name": "charset",
+     "spec": "val charset : string -> Html.attribute",
+     "doc": "`charset v` constructs a `charset` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-charset"
+    },
+    {
+     "kind": "val",
+     "name": "content",
+     "spec": "val content : string -> Html.attribute",
+     "doc": "`content v` constructs a `content` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-content"
+    },
+    {
+     "kind": "val",
+     "name": "httpEquiv",
+     "spec": "val httpEquiv : string -> Html.attribute",
+     "doc": "`httpEquiv v` constructs an `http-equiv` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-httpequiv"
+    },
+    {
+     "kind": "val",
+     "name": "rel",
+     "spec": "val rel : string -> Html.attribute",
+     "doc": "`rel v` constructs a `rel` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-rel"
+    },
+    {
+     "kind": "val",
+     "name": "lang",
+     "spec": "val lang : string -> Html.attribute",
+     "doc": "`lang v` constructs a `lang` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-lang"
+    },
+    {
+     "kind": "val",
+     "name": "dir",
+     "spec": "val dir : string -> Html.attribute",
+     "doc": "`dir v` constructs a `dir` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-dir"
+    },
+    {
+     "kind": "val",
+     "name": "titleAttr",
+     "spec": "val titleAttr : string -> Html.attribute",
+     "doc": "`titleAttr v` constructs a `title` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-titleattr"
+    },
+    {
+     "kind": "val",
+     "name": "styleAttr",
+     "spec": "val styleAttr : string -> Html.attribute",
+     "doc": "`styleAttr v` constructs a `style` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-styleattr"
+    },
+    {
+     "kind": "val",
+     "name": "target",
+     "spec": "val target : string -> Html.attribute",
+     "doc": "`target v` constructs a `target` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-target"
+    },
+    {
+     "kind": "val",
+     "name": "role",
+     "spec": "val role : string -> Html.attribute",
+     "doc": "`role v` constructs an ARIA `role` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-role"
+    },
+    {
+     "kind": "val",
+     "name": "tabindex",
+     "spec": "val tabindex : int -> Html.attribute",
+     "doc": "`tabindex n` constructs a `tabindex` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-tabindex"
+    },
+    {
+     "kind": "val",
+     "name": "placeholder",
+     "spec": "val placeholder : string -> Html.attribute",
+     "doc": "`placeholder v` constructs a `placeholder` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-placeholder"
+    },
+    {
+     "kind": "val",
+     "name": "action",
+     "spec": "val action : string -> Html.attribute",
+     "doc": "`action v` constructs an `action` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-action"
+    },
+    {
+     "kind": "val",
+     "name": "method",
+     "spec": "val method : string -> Html.attribute",
+     "doc": "`method v` constructs a `method` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-method"
+    },
+    {
+     "kind": "val",
+     "name": "for_",
+     "spec": "val for_ : string -> Html.attribute",
+     "doc": "`for_ v` constructs a `for` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-for_"
+    },
+    {
+     "kind": "val",
+     "name": "width",
+     "spec": "val width : int -> Html.attribute",
+     "doc": "`width n` constructs a `width` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-width"
+    },
+    {
+     "kind": "val",
+     "name": "height",
+     "spec": "val height : int -> Html.attribute",
+     "doc": "`height n` constructs a `height` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-height"
+    },
+    {
+     "kind": "val",
+     "name": "colspan",
+     "spec": "val colspan : int -> Html.attribute",
+     "doc": "`colspan n` constructs a `colspan` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-colspan"
+    },
+    {
+     "kind": "val",
+     "name": "rowspan",
+     "spec": "val rowspan : int -> Html.attribute",
+     "doc": "`rowspan n` constructs a `rowspan` attribute.\n\n",
+     "page": "sig/HTML_BUILD.md#val-rowspan"
+    },
+    {
+     "kind": "val",
+     "name": "disabled",
+     "spec": "val disabled : Html.attribute",
+     "doc": "The boolean `disabled` attribute (`disabled=\"\"`).\n\n",
+     "page": "sig/HTML_BUILD.md#val-disabled"
+    },
+    {
+     "kind": "val",
+     "name": "checked",
+     "spec": "val checked : Html.attribute",
+     "doc": "The boolean `checked` attribute (`checked=\"\"`).\n\n",
+     "page": "sig/HTML_BUILD.md#val-checked"
+    },
+    {
+     "kind": "val",
+     "name": "selected",
+     "spec": "val selected : Html.attribute",
+     "doc": "The boolean `selected` attribute (`selected=\"\"`).\n\n",
+     "page": "sig/HTML_BUILD.md#val-selected"
+    },
+    {
+     "kind": "val",
+     "name": "required",
+     "spec": "val required : Html.attribute",
+     "doc": "The boolean `required` attribute (`required=\"\"`).\n\n",
+     "page": "sig/HTML_BUILD.md#val-required"
+    },
+    {
+     "kind": "val",
+     "name": "readonly",
+     "spec": "val readonly : Html.attribute",
+     "doc": "The boolean `readonly` attribute (`readonly=\"\"`).\n\n",
+     "page": "sig/HTML_BUILD.md#val-readonly"
+    },
+    {
+     "kind": "val",
+     "name": "hidden",
+     "spec": "val hidden : Html.attribute",
+     "doc": "The boolean `hidden` attribute (`hidden=\"\"`).\n\n",
+     "page": "sig/HTML_BUILD.md#val-hidden"
+    },
+    {
+     "kind": "val",
+     "name": "defer",
+     "spec": "val defer : Html.attribute",
+     "doc": "The boolean `defer` attribute (`defer=\"\"`).\n\n",
+     "page": "sig/HTML_BUILD.md#val-defer"
+    },
+    {
+     "kind": "val",
+     "name": "async",
+     "spec": "val async : Html.attribute",
+     "doc": "The boolean `async` attribute (`async=\"\"`).\n\n",
+     "page": "sig/HTML_BUILD.md#val-async"
+    },
+    {
+     "kind": "val",
+     "name": "open_",
+     "spec": "val open_ : Html.attribute",
+     "doc": "The boolean `open` attribute (`open=\"\"`).\n\n",
+     "page": "sig/HTML_BUILD.md#val-open_"
+    },
+    {
+     "kind": "val",
+     "name": "multiple",
+     "spec": "val multiple : Html.attribute",
+     "doc": "The boolean `multiple` attribute (`multiple=\"\"`).\n\n",
+     "page": "sig/HTML_BUILD.md#val-multiple"
+    },
+    {
+     "kind": "val",
+     "name": "novalidate",
+     "spec": "val novalidate : Html.attribute",
+     "doc": "The boolean `novalidate` attribute (`novalidate=\"\"`).\n\n",
+     "page": "sig/HTML_BUILD.md#val-novalidate"
+    },
+    {
+     "kind": "val",
+     "name": "el",
+     "spec": "val el : string -> Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`el tag attrs children` constructs an HTML element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-el"
+    },
+    {
+     "kind": "val",
+     "name": "elem",
+     "spec": "val elem : string -> Html.attribute list -> Html.node list -> Html.element",
+     "doc": "`elem tag attrs children` constructs an HTML element record.\n\n",
+     "page": "sig/HTML_BUILD.md#val-elem"
+    },
+    {
+     "kind": "val",
+     "name": "voidEl",
+     "spec": "val voidEl : string -> Html.attribute list -> Html.node",
+     "doc": "`voidEl tag attrs` constructs a void element with no children.\n\nEnforces that `tag` is an official HTML5 void element (`area`, `base`,\n`br`, `col`, `embed`, `hr`, `img`, `input`, `link`, `meta`, `param`,\n`source`, `track`, `wbr`); raises `HtmlPos.HtmlError` if called with a\nnon-void tag name.\n\n",
+     "page": "sig/HTML_BUILD.md#val-voidel"
+    },
+    {
+     "kind": "val",
+     "name": "template",
+     "spec": "val template : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`template attrs children` constructs an inert `<template>` element with `children` in its `templateContent`.\n\n",
+     "page": "sig/HTML_BUILD.md#val-template"
+    },
+    {
+     "kind": "val",
+     "name": "svgEl",
+     "spec": "val svgEl : string -> Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`svgEl tag attrs children` constructs an element in the SVG namespace.\n\n",
+     "page": "sig/HTML_BUILD.md#val-svgel"
+    },
+    {
+     "kind": "val",
+     "name": "mathEl",
+     "spec": "val mathEl : string -> Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`mathEl tag attrs children` constructs an element in the MathML namespace.\n\n",
+     "page": "sig/HTML_BUILD.md#val-mathel"
+    },
+    {
+     "kind": "val",
+     "name": "node",
+     "spec": "val node : Html.element -> Html.node",
+     "doc": "`node elem` wraps an element record as an `Html.Element` node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-node"
+    },
+    {
+     "kind": "val",
+     "name": "txt",
+     "spec": "val txt : string -> Html.node",
+     "doc": "`txt s` constructs an `Html.Text` node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-txt"
+    },
+    {
+     "kind": "val",
+     "name": "text",
+     "spec": "val text : string -> Html.node",
+     "doc": "`text s` is an alias for `txt s`.\n\n",
+     "page": "sig/HTML_BUILD.md#val-text"
+    },
+    {
+     "kind": "val",
+     "name": "intText",
+     "spec": "val intText : int -> Html.node",
+     "doc": "`intText n` constructs `Html.Text (Int.toString n)` with ASCII `-` for negative integers.\n\n",
+     "page": "sig/HTML_BUILD.md#val-inttext"
+    },
+    {
+     "kind": "val",
+     "name": "comment",
+     "spec": "val comment : string -> Html.node",
+     "doc": "`comment text` constructs an HTML comment node.\n\nRaises `HtmlPos.HtmlError` if `text` contains `-->` or `--!>`.\n\n",
+     "page": "sig/HTML_BUILD.md#val-comment"
+    },
+    {
+     "kind": "val",
+     "name": "processingInstruction",
+     "spec": "val processingInstruction : string -> string -> Html.node",
+     "doc": "`processingInstruction target data` constructs a processing instruction\nnode, serialized as `<?target data?>`.\n\n`target` must be what the parser accepts as a target: ASCII letters,\ndigits, `-` and `_`, not starting with a digit or `-`, and not `xml` or\n`xml-stylesheet` in any case. Raises `HtmlPos.HtmlError` with code\n`invalid-pi-target` for any other, and with code `combinator-breakout` if\n`data` contains `>`, which would end the instruction.\n\n**Example** `Html.writeNode Html.defaultWriteConfig (HtmlBuild.processingInstruction \"php\" \"echo 1;\") = \"<?php echo 1;?>\"`\n\n",
+     "page": "sig/HTML_BUILD.md#val-processinginstruction"
+    },
+    {
+     "kind": "val",
+     "name": "scriptText",
+     "spec": "val scriptText : string -> Html.node",
+     "doc": "`scriptText text` constructs text for a `<script>` element.\n\nValidates that `text` contains no `</script` (case-insensitive) breakout\nsequence; raises `HtmlPos.HtmlError` on violation.\n\n",
+     "page": "sig/HTML_BUILD.md#val-scripttext"
+    },
+    {
+     "kind": "val",
+     "name": "styleText",
+     "spec": "val styleText : string -> Html.node",
+     "doc": "`styleText text` constructs text for a `<style>` element.\n\nValidates that `text` contains no `</style` (case-insensitive) breakout\nsequence; raises `HtmlPos.HtmlError` on violation.\n\n",
+     "page": "sig/HTML_BUILD.md#val-styletext"
+    },
+    {
+     "kind": "val",
+     "name": "rawHtml",
+     "spec": "val rawHtml : string -> Html.node list",
+     "doc": "`rawHtml s` parses an HTML fragment via the section 13.4 fragment parser in the context of `<body>`.\n\n",
+     "page": "sig/HTML_BUILD.md#val-rawhtml"
+    },
+    {
+     "kind": "val",
+     "name": "frag",
+     "spec": "val frag : Html.node list -> Html.node list",
+     "doc": "`frag nodes` coalesces adjacent text nodes and eliminates empty text nodes.\n\n",
+     "page": "sig/HTML_BUILD.md#val-frag"
+    },
+    {
+     "kind": "val",
+     "name": "fragment",
+     "spec": "val fragment : Html.node list -> Html.node list",
+     "doc": "`fragment nodes` is an alias for `frag nodes`.\n\n",
+     "page": "sig/HTML_BUILD.md#val-fragment"
+    },
+    {
+     "kind": "val",
+     "name": "html5Doctype",
+     "spec": "val html5Doctype : Html.doctype",
+     "doc": "The standard HTML5 doctype `<!DOCTYPE html>`.\n\n",
+     "page": "sig/HTML_BUILD.md#val-html5doctype"
+    },
+    {
+     "kind": "val",
+     "name": "doc",
+     "spec": "val doc : Html.element -> Html.document",
+     "doc": "`doc root` constructs an `Html.document` with standard HTML5 doctype and `root` element.\n\n",
+     "page": "sig/HTML_BUILD.md#val-doc"
+    },
+    {
+     "kind": "val",
+     "name": "docWith",
+     "spec": "val docWith : {\n  doctype : Html.doctype option,\n  quirks : Html.quirks_mode,\n  baseUri : string option,\n  prologComments : string list,\n  epilogComments : string list\n} -> Html.element -> Html.document",
+     "doc": "`docWith opts root` constructs an `Html.document` with custom doctype, quirks mode, base URI, and comment nodes.\n\n",
+     "page": "sig/HTML_BUILD.md#val-docwith"
+    },
+    {
+     "kind": "val",
+     "name": "page",
+     "spec": "val page : {\n  lang : string option,\n  title : string,\n  head : Html.node list,\n  bodyAttrs : Html.attribute list,\n  body : Html.node list\n} -> Html.document",
+     "doc": "`page opts` constructs a complete HTML document with `<html>`, `<head>`, `<title>`, and `<body>`.\n\n",
+     "page": "sig/HTML_BUILD.md#val-page"
+    },
+    {
+     "kind": "val",
+     "name": "html",
+     "spec": "val html : Html.attribute list -> Html.node list -> Html.element",
+     "doc": "`html attrs children` constructs an `<html>` element.\n\n",
+     "page": "sig/HTML_BUILD.md#val-html"
+    },
+    {
+     "kind": "val",
+     "name": "head",
+     "spec": "val head : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`head attrs children` constructs a `<head>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-head"
+    },
+    {
+     "kind": "val",
+     "name": "body",
+     "spec": "val body : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`body attrs children` constructs a `<body>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-body"
+    },
+    {
+     "kind": "val",
+     "name": "title",
+     "spec": "val title : string -> Html.node",
+     "doc": "`title s` constructs a `<title>` element node containing text `s`.\n\n",
+     "page": "sig/HTML_BUILD.md#val-title"
+    },
+    {
+     "kind": "val",
+     "name": "base",
+     "spec": "val base : Html.attribute list -> Html.node",
+     "doc": "`base attrs` constructs a void `<base>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-base"
+    },
+    {
+     "kind": "val",
+     "name": "link",
+     "spec": "val link : Html.attribute list -> Html.node",
+     "doc": "`link attrs` constructs a void `<link>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-link"
+    },
+    {
+     "kind": "val",
+     "name": "meta",
+     "spec": "val meta : Html.attribute list -> Html.node",
+     "doc": "`meta attrs` constructs a void `<meta>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-meta"
+    },
+    {
+     "kind": "val",
+     "name": "style",
+     "spec": "val style : Html.attribute list -> string -> Html.node",
+     "doc": "`style attrs s` constructs a `<style>` element node containing `s`.\n\n",
+     "page": "sig/HTML_BUILD.md#val-style"
+    },
+    {
+     "kind": "val",
+     "name": "script",
+     "spec": "val script : Html.attribute list -> string -> Html.node",
+     "doc": "`script attrs s` constructs an inline `<script>` element node containing `s`.\n\n",
+     "page": "sig/HTML_BUILD.md#val-script"
+    },
+    {
+     "kind": "val",
+     "name": "scriptSrc",
+     "spec": "val scriptSrc : Html.attribute list -> string -> Html.node",
+     "doc": "`scriptSrc attrs srcUrl` constructs an external `<script src=\"...\">` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-scriptsrc"
+    },
+    {
+     "kind": "val",
+     "name": "noscript",
+     "spec": "val noscript : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`noscript attrs children` constructs a `<noscript>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-noscript"
+    },
+    {
+     "kind": "val",
+     "name": "header",
+     "spec": "val header : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`header attrs children` constructs a `<header>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-header"
+    },
+    {
+     "kind": "val",
+     "name": "footer",
+     "spec": "val footer : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`footer attrs children` constructs a `<footer>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-footer"
+    },
+    {
+     "kind": "val",
+     "name": "nav",
+     "spec": "val nav : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`nav attrs children` constructs a `<nav>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-nav"
+    },
+    {
+     "kind": "val",
+     "name": "main",
+     "spec": "val main : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`main attrs children` constructs a `<main>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-main"
+    },
+    {
+     "kind": "val",
+     "name": "section",
+     "spec": "val section : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`section attrs children` constructs a `<section>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-section"
+    },
+    {
+     "kind": "val",
+     "name": "article",
+     "spec": "val article : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`article attrs children` constructs an `<article>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-article"
+    },
+    {
+     "kind": "val",
+     "name": "aside",
+     "spec": "val aside : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`aside attrs children` constructs an `<aside>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-aside"
+    },
+    {
+     "kind": "val",
+     "name": "h1",
+     "spec": "val h1 : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`h1 attrs children` constructs an `<h1>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-h1"
+    },
+    {
+     "kind": "val",
+     "name": "h2",
+     "spec": "val h2 : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`h2 attrs children` constructs an `<h2>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-h2"
+    },
+    {
+     "kind": "val",
+     "name": "h3",
+     "spec": "val h3 : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`h3 attrs children` constructs an `<h3>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-h3"
+    },
+    {
+     "kind": "val",
+     "name": "h4",
+     "spec": "val h4 : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`h4 attrs children` constructs an `<h4>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-h4"
+    },
+    {
+     "kind": "val",
+     "name": "h5",
+     "spec": "val h5 : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`h5 attrs children` constructs an `<h5>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-h5"
+    },
+    {
+     "kind": "val",
+     "name": "h6",
+     "spec": "val h6 : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`h6 attrs children` constructs an `<h6>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-h6"
+    },
+    {
+     "kind": "val",
+     "name": "div",
+     "spec": "val op div : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`op div attrs children` constructs a `<div>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-div"
+    },
+    {
+     "kind": "val",
+     "name": "p",
+     "spec": "val p : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`p attrs children` constructs a `<p>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-p"
+    },
+    {
+     "kind": "val",
+     "name": "pre",
+     "spec": "val pre : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`pre attrs children` constructs a `<pre>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-pre"
+    },
+    {
+     "kind": "val",
+     "name": "blockquote",
+     "spec": "val blockquote : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`blockquote attrs children` constructs a `<blockquote>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-blockquote"
+    },
+    {
+     "kind": "val",
+     "name": "ul",
+     "spec": "val ul : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`ul attrs children` constructs a `<ul>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-ul"
+    },
+    {
+     "kind": "val",
+     "name": "ol",
+     "spec": "val ol : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`ol attrs children` constructs an `<ol>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-ol"
+    },
+    {
+     "kind": "val",
+     "name": "li",
+     "spec": "val li : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`li attrs children` constructs an `<li>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-li"
+    },
+    {
+     "kind": "val",
+     "name": "dl",
+     "spec": "val dl : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`dl attrs children` constructs a `<dl>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-dl"
+    },
+    {
+     "kind": "val",
+     "name": "dt",
+     "spec": "val dt : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`dt attrs children` constructs a `<dt>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-dt"
+    },
+    {
+     "kind": "val",
+     "name": "dd",
+     "spec": "val dd : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`dd attrs children` constructs a `<dd>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-dd"
+    },
+    {
+     "kind": "val",
+     "name": "figure",
+     "spec": "val figure : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`figure attrs children` constructs a `<figure>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-figure"
+    },
+    {
+     "kind": "val",
+     "name": "figcaption",
+     "spec": "val figcaption : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`figcaption attrs children` constructs a `<figcaption>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-figcaption"
+    },
+    {
+     "kind": "val",
+     "name": "hr",
+     "spec": "val hr : Html.attribute list -> Html.node",
+     "doc": "`hr attrs` constructs a void `<hr>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-hr"
+    },
+    {
+     "kind": "val",
+     "name": "a",
+     "spec": "val a : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`a attrs children` constructs an `<a>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-a"
+    },
+    {
+     "kind": "val",
+     "name": "span",
+     "spec": "val span : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`span attrs children` constructs a `<span>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-span"
+    },
+    {
+     "kind": "val",
+     "name": "em",
+     "spec": "val em : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`em attrs children` constructs an `<em>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-em"
+    },
+    {
+     "kind": "val",
+     "name": "strong",
+     "spec": "val strong : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`strong attrs children` constructs a `<strong>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-strong"
+    },
+    {
+     "kind": "val",
+     "name": "small",
+     "spec": "val small : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`small attrs children` constructs a `<small>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-small"
+    },
+    {
+     "kind": "val",
+     "name": "code",
+     "spec": "val code : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`code attrs children` constructs a `<code>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-code"
+    },
+    {
+     "kind": "val",
+     "name": "mark",
+     "spec": "val mark : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`mark attrs children` constructs a `<mark>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-mark"
+    },
+    {
+     "kind": "val",
+     "name": "abbr",
+     "spec": "val abbr : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`abbr attrs children` constructs an `<abbr>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-abbr"
+    },
+    {
+     "kind": "val",
+     "name": "time",
+     "spec": "val time : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`time attrs children` constructs a `<time>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-time"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`sub attrs children` constructs a `<sub>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "sup",
+     "spec": "val sup : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`sup attrs children` constructs a `<sup>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-sup"
+    },
+    {
+     "kind": "val",
+     "name": "br",
+     "spec": "val br : Html.attribute list -> Html.node",
+     "doc": "`br attrs` constructs a void `<br>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-br"
+    },
+    {
+     "kind": "val",
+     "name": "wbr",
+     "spec": "val wbr : Html.attribute list -> Html.node",
+     "doc": "`wbr attrs` constructs a void `<wbr>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-wbr"
+    },
+    {
+     "kind": "val",
+     "name": "img",
+     "spec": "val img : Html.attribute list -> Html.node",
+     "doc": "`img attrs` constructs a void `<img>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-img"
+    },
+    {
+     "kind": "val",
+     "name": "picture",
+     "spec": "val picture : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`picture attrs children` constructs a `<picture>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-picture"
+    },
+    {
+     "kind": "val",
+     "name": "source",
+     "spec": "val source : Html.attribute list -> Html.node",
+     "doc": "`source attrs` constructs a void `<source>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-source"
+    },
+    {
+     "kind": "val",
+     "name": "iframe",
+     "spec": "val iframe : Html.attribute list -> Html.node",
+     "doc": "`iframe attrs` constructs an `<iframe>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-iframe"
+    },
+    {
+     "kind": "val",
+     "name": "audio",
+     "spec": "val audio : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`audio attrs children` constructs an `<audio>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-audio"
+    },
+    {
+     "kind": "val",
+     "name": "video",
+     "spec": "val video : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`video attrs children` constructs a `<video>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-video"
+    },
+    {
+     "kind": "val",
+     "name": "canvas",
+     "spec": "val canvas : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`canvas attrs children` constructs a `<canvas>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-canvas"
+    },
+    {
+     "kind": "val",
+     "name": "table",
+     "spec": "val table : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`table attrs children` constructs a `<table>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-table"
+    },
+    {
+     "kind": "val",
+     "name": "caption",
+     "spec": "val caption : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`caption attrs children` constructs a `<caption>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-caption"
+    },
+    {
+     "kind": "val",
+     "name": "thead",
+     "spec": "val thead : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`thead attrs children` constructs a `<thead>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-thead"
+    },
+    {
+     "kind": "val",
+     "name": "tbody",
+     "spec": "val tbody : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`tbody attrs children` constructs a `<tbody>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-tbody"
+    },
+    {
+     "kind": "val",
+     "name": "tfoot",
+     "spec": "val tfoot : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`tfoot attrs children` constructs a `<tfoot>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-tfoot"
+    },
+    {
+     "kind": "val",
+     "name": "tr",
+     "spec": "val tr : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`tr attrs children` constructs a `<tr>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-tr"
+    },
+    {
+     "kind": "val",
+     "name": "th",
+     "spec": "val th : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`th attrs children` constructs a `<th>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-th"
+    },
+    {
+     "kind": "val",
+     "name": "td",
+     "spec": "val td : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`td attrs children` constructs a `<td>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-td"
+    },
+    {
+     "kind": "val",
+     "name": "colgroup",
+     "spec": "val colgroup : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`colgroup attrs children` constructs a `<colgroup>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-colgroup"
+    },
+    {
+     "kind": "val",
+     "name": "col",
+     "spec": "val col : Html.attribute list -> Html.node",
+     "doc": "`col attrs` constructs a void `<col>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-col"
+    },
+    {
+     "kind": "val",
+     "name": "form",
+     "spec": "val form : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`form attrs children` constructs a `<form>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-form"
+    },
+    {
+     "kind": "val",
+     "name": "fieldset",
+     "spec": "val fieldset : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`fieldset attrs children` constructs a `<fieldset>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-fieldset"
+    },
+    {
+     "kind": "val",
+     "name": "legend",
+     "spec": "val legend : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`legend attrs children` constructs a `<legend>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-legend"
+    },
+    {
+     "kind": "val",
+     "name": "label",
+     "spec": "val label : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`label attrs children` constructs a `<label>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-label"
+    },
+    {
+     "kind": "val",
+     "name": "input",
+     "spec": "val input : Html.attribute list -> Html.node",
+     "doc": "`input attrs` constructs a void `<input>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-input"
+    },
+    {
+     "kind": "val",
+     "name": "button",
+     "spec": "val button : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`button attrs children` constructs a `<button>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-button"
+    },
+    {
+     "kind": "val",
+     "name": "select",
+     "spec": "val select : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`select attrs children` constructs a `<select>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-select"
+    },
+    {
+     "kind": "val",
+     "name": "optgroup",
+     "spec": "val optgroup : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`optgroup attrs children` constructs an `<optgroup>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-optgroup"
+    },
+    {
+     "kind": "val",
+     "name": "option",
+     "spec": "val option : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`option attrs children` constructs an `<option>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-option"
+    },
+    {
+     "kind": "val",
+     "name": "selectedcontent",
+     "spec": "val selectedcontent : Html.attribute list -> Html.node",
+     "doc": "`selectedcontent attrs` constructs an empty `<selectedcontent>` element node.\n\nBelongs in the `<button>` that is the first child of a `<select>`\n(customizable select). Its content model is nothing: the parser fills\nit with a clone of the selected option's children, so the node is built\nempty and gets its content when the serialized document is parsed.\n\n**Example** `Html.writeNode Html.defaultWriteConfig (HtmlBuild.selectedcontent []) = \"<selectedcontent></selectedcontent>\"`\n\n",
+     "page": "sig/HTML_BUILD.md#val-selectedcontent"
+    },
+    {
+     "kind": "val",
+     "name": "textarea",
+     "spec": "val textarea : Html.attribute list -> string -> Html.node",
+     "doc": "`textarea attrs s` constructs a `<textarea>` element node containing text `s`.\n\n",
+     "page": "sig/HTML_BUILD.md#val-textarea"
+    },
+    {
+     "kind": "val",
+     "name": "details",
+     "spec": "val details : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`details attrs children` constructs a `<details>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-details"
+    },
+    {
+     "kind": "val",
+     "name": "summary",
+     "spec": "val summary : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`summary attrs children` constructs a `<summary>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-summary"
+    },
+    {
+     "kind": "val",
+     "name": "dialog",
+     "spec": "val dialog : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`dialog attrs children` constructs a `<dialog>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-dialog"
+    },
+    {
+     "kind": "val",
+     "name": "slot",
+     "spec": "val slot : Html.attribute list -> Html.node list -> Html.node",
+     "doc": "`slot attrs children` constructs a `<slot>` element node.\n\n",
+     "page": "sig/HTML_BUILD.md#val-slot"
+    }
+   ]
+  },
+  "HTML_CONFIG": {
+   "doc": "Abstract parser and processor configuration with DoS resource limits and\nWHATWG parameter controls.\n\n",
+   "page": "sig/HTML_CONFIG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxElementDepth : int option,\n  maxTokenBytes : int option,\n  maxAttributes : int option,\n  maxNodes : int option,\n  maxInputBytes : int option,\n  maxErrors : int option\n}",
+     "doc": "Configurable resource limits protecting against algorithmic complexity\nand unbounded memory consumption. `NONE` indicates no limit.\n\n",
+     "page": "sig/HTML_CONFIG.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config",
+     "doc": "An immutable HTML processor configuration.\n\n",
+     "page": "sig/HTML_CONFIG.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : config",
+     "doc": "Default parser configuration adhering to WHATWG browser defaults.\n\nIncludes scripting enabled, non-strict error recovery, error collection,\nmeta encoding changes allowed, UTF-8 fallback, and standard DoS limits.\n\n**Example** `HtmlConfig.scriptingOf HtmlConfig.default = true andalso HtmlConfig.strictErrorsOf HtmlConfig.default = false`\n\n",
+     "page": "sig/HTML_CONFIG.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default DoS resource bounds: maxElementDepth 512, maxTokenBytes 16 MiB,\nmaxAttributes 1000, maxNodes 1,000,000, maxErrors 1000.\n\n**Example** `case #maxElementDepth HtmlConfig.defaultLimits of SOME n => n = 512 | NONE => false`\n\n",
+     "page": "sig/HTML_CONFIG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : limits",
+     "doc": "Resource limits with every cap disabled (`NONE`), for trusted inputs.\n\n**Example** `case #maxElementDepth HtmlConfig.unlimited of NONE => true | SOME _ => false`\n\n",
+     "page": "sig/HTML_CONFIG.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "withScripting",
+     "spec": "val withScripting : bool -> config -> config",
+     "doc": "`withScripting b cfg` sets whether scripting is enabled (affecting `<noscript>` handling).\n\n**Example** `HtmlConfig.scriptingOf (HtmlConfig.withScripting false HtmlConfig.default) = false`\n\n",
+     "page": "sig/HTML_CONFIG.md#val-withscripting"
+    },
+    {
+     "kind": "val",
+     "name": "withStrictErrors",
+     "spec": "val withStrictErrors : bool -> config -> config",
+     "doc": "`withStrictErrors b cfg` enables or disables raising `HtmlPos.HtmlError` on parse errors.\n\n**Example** `HtmlConfig.strictErrorsOf (HtmlConfig.withStrictErrors true HtmlConfig.default) = true`\n\n",
+     "page": "sig/HTML_CONFIG.md#val-withstricterrors"
+    },
+    {
+     "kind": "val",
+     "name": "withCollectErrors",
+     "spec": "val withCollectErrors : bool -> config -> config",
+     "doc": "`withCollectErrors b cfg` enables or disables collecting non-fatal parse errors in memory.\n\n**Example** `HtmlConfig.collectErrorsOf (HtmlConfig.withCollectErrors false HtmlConfig.default) = false`\n\n",
+     "page": "sig/HTML_CONFIG.md#val-withcollecterrors"
+    },
+    {
+     "kind": "val",
+     "name": "withEncoding",
+     "spec": "val withEncoding : WhatwgEncoding.encoding option -> config -> config",
+     "doc": "`withEncoding encOpt cfg` specifies an explicit transport character encoding override.\n\n**Example** `case HtmlConfig.encodingOf (HtmlConfig.withEncoding (SOME WhatwgEncoding.Utf8) HtmlConfig.default) of SOME WhatwgEncoding.Utf8 => true | _ => false`\n\n",
+     "page": "sig/HTML_CONFIG.md#val-withencoding"
+    },
+    {
+     "kind": "val",
+     "name": "withFallbackEncoding",
+     "spec": "val withFallbackEncoding : WhatwgEncoding.encoding -> config -> config",
+     "doc": "`withFallbackEncoding enc cfg` specifies the fallback encoding when sniffing is inconclusive.\n\n**Example** `HtmlConfig.fallbackEncodingOf (HtmlConfig.withFallbackEncoding WhatwgEncoding.Windows1252 HtmlConfig.default) = WhatwgEncoding.Windows1252`\n\n",
+     "page": "sig/HTML_CONFIG.md#val-withfallbackencoding"
+    },
+    {
+     "kind": "val",
+     "name": "withAllowMetaEncodingChange",
+     "spec": "val withAllowMetaEncodingChange : bool -> config -> config",
+     "doc": "`withAllowMetaEncodingChange allow cfg` enables late `<meta>` encoding changes.\n\nFollows WHATWG section 13.2.3.4 (default: true). When `Html.parseBytes` and the\nother byte entry points sniffed the encoding with tentative confidence\n(no BOM, no `withEncoding`), a `<meta charset>` or `<meta http-equiv>`\nthat the 1,024-byte prescan did not reach and that names another\nencoding restarts the parse from the first byte in that encoding, which\nis then certain. UTF-16 labels mean UTF-8 and `x-user-defined` means\nwindows-1252. The standard allows switching in place when the bytes so\nfar decode the same; the parser always restarts, which gives the same\ndocument. String input is decoded as UTF-8 and never restarts, and\nneither does `HtmlStream`. With `false` the sniffed encoding is kept.\n\n**Example** `HtmlConfig.allowMetaEncodingChangeOf (HtmlConfig.withAllowMetaEncodingChange false HtmlConfig.default) = false`\n\n",
+     "page": "sig/HTML_CONFIG.md#val-withallowmetaencodingchange"
+    },
+    {
+     "kind": "val",
+     "name": "withPreserveComments",
+     "spec": "val withPreserveComments : bool -> config -> config",
+     "doc": "`withPreserveComments b cfg` sets whether comments are retained in the DOM.\n\n**Example** `HtmlConfig.preserveCommentsOf (HtmlConfig.withPreserveComments false HtmlConfig.default) = false`\n\n",
+     "page": "sig/HTML_CONFIG.md#val-withpreservecomments"
+    },
+    {
+     "kind": "val",
+     "name": "withBaseUri",
+     "spec": "val withBaseUri : string option -> config -> config",
+     "doc": "`withBaseUri uriOpt cfg` sets the document base URI for relative link resolution.\n\n**Example** `case HtmlConfig.baseUriOf (HtmlConfig.withBaseUri (SOME \"https://example.com/\") HtmlConfig.default) of SOME \"https://example.com/\" => true | _ => false`\n\n",
+     "page": "sig/HTML_CONFIG.md#val-withbaseuri"
+    },
+    {
+     "kind": "val",
+     "name": "withSourceName",
+     "spec": "val withSourceName : string option -> config -> config",
+     "doc": "`withSourceName srcOpt cfg` sets the source file or document label for error reporting.\n\n**Example** `case HtmlConfig.sourceNameOf (HtmlConfig.withSourceName (SOME \"index.html\") HtmlConfig.default) of SOME \"index.html\" => true | _ => false`\n\n",
+     "page": "sig/HTML_CONFIG.md#val-withsourcename"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : limits -> config -> config",
+     "doc": "`withLimits lims cfg` updates the resource bounds of `cfg`.\n\n**Example** `case #maxAttributes (HtmlConfig.limitsOf (HtmlConfig.withLimits HtmlConfig.unlimited HtmlConfig.default)) of NONE => true | SOME _ => false`\n\n",
+     "page": "sig/HTML_CONFIG.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "scriptingOf",
+     "spec": "val scriptingOf : config -> bool",
+     "doc": "`scriptingOf cfg` is whether scripting is enabled in `cfg`.\n\n",
+     "page": "sig/HTML_CONFIG.md#val-scriptingof"
+    },
+    {
+     "kind": "val",
+     "name": "strictErrorsOf",
+     "spec": "val strictErrorsOf : config -> bool",
+     "doc": "`strictErrorsOf cfg` is whether parse errors raise `HtmlPos.HtmlError`.\n\n",
+     "page": "sig/HTML_CONFIG.md#val-stricterrorsof"
+    },
+    {
+     "kind": "val",
+     "name": "collectErrorsOf",
+     "spec": "val collectErrorsOf : config -> bool",
+     "doc": "`collectErrorsOf cfg` is whether parse errors are accumulated.\n\n",
+     "page": "sig/HTML_CONFIG.md#val-collecterrorsof"
+    },
+    {
+     "kind": "val",
+     "name": "encodingOf",
+     "spec": "val encodingOf : config -> WhatwgEncoding.encoding option",
+     "doc": "`encodingOf cfg` is the explicit transport encoding of `cfg`.\n\n",
+     "page": "sig/HTML_CONFIG.md#val-encodingof"
+    },
+    {
+     "kind": "val",
+     "name": "fallbackEncodingOf",
+     "spec": "val fallbackEncodingOf : config -> WhatwgEncoding.encoding",
+     "doc": "`fallbackEncodingOf cfg` is the fallback encoding of `cfg`.\n\n",
+     "page": "sig/HTML_CONFIG.md#val-fallbackencodingof"
+    },
+    {
+     "kind": "val",
+     "name": "allowMetaEncodingChangeOf",
+     "spec": "val allowMetaEncodingChangeOf : config -> bool",
+     "doc": "`allowMetaEncodingChangeOf cfg` is whether late `<meta>` encoding changes are permitted.\n\n",
+     "page": "sig/HTML_CONFIG.md#val-allowmetaencodingchangeof"
+    },
+    {
+     "kind": "val",
+     "name": "preserveCommentsOf",
+     "spec": "val preserveCommentsOf : config -> bool",
+     "doc": "`preserveCommentsOf cfg` is whether comments are retained in `cfg`.\n\n",
+     "page": "sig/HTML_CONFIG.md#val-preservecommentsof"
+    },
+    {
+     "kind": "val",
+     "name": "baseUriOf",
+     "spec": "val baseUriOf : config -> string option",
+     "doc": "`baseUriOf cfg` is the document base URI in `cfg`.\n\n",
+     "page": "sig/HTML_CONFIG.md#val-baseuriof"
+    },
+    {
+     "kind": "val",
+     "name": "sourceNameOf",
+     "spec": "val sourceNameOf : config -> string option",
+     "doc": "`sourceNameOf cfg` is the source name in `cfg`.\n\n",
+     "page": "sig/HTML_CONFIG.md#val-sourcenameof"
+    },
+    {
+     "kind": "val",
+     "name": "limitsOf",
+     "spec": "val limitsOf : config -> limits",
+     "doc": "`limitsOf cfg` is the resource limits record in `cfg`.\n\n",
+     "page": "sig/HTML_CONFIG.md#val-limitsof"
+    }
+   ]
+  },
+  "HTML_CURSOR": {
+   "doc": "Pure Huet zipper cursor over HTML documents, elements, and inert `<template>`\nfragments with XPath axes, HTML contextual resolution, and functional edits.\n\n",
+   "page": "sig/HTML_CURSOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor",
+     "doc": "A pure functional cursor focused on a node inside an HTML tree.\n\n",
+     "page": "sig/HTML_CURSOR.md#type-cursor"
+    },
+    {
+     "kind": "val",
+     "name": "fromDocument",
+     "spec": "val fromDocument : Html.document -> cursor option",
+     "doc": "`fromDocument doc` focuses on the root element of `doc`, returning `NONE` if the document has no root element.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-fromdocument"
+    },
+    {
+     "kind": "val",
+     "name": "fromElement",
+     "spec": "val fromElement : Html.element -> cursor",
+     "doc": "`fromElement elem` focuses on `elem` as a standalone root element.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-fromelement"
+    },
+    {
+     "kind": "val",
+     "name": "current",
+     "spec": "val current : cursor -> Html.node",
+     "doc": "`current c` is the `Html.node` currently focused by `c`.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-current"
+    },
+    {
+     "kind": "val",
+     "name": "currentElement",
+     "spec": "val currentElement : cursor -> Html.element option",
+     "doc": "`currentElement c` is `SOME e` when `current c` is `Html.Element e`, or `NONE` otherwise.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-currentelement"
+    },
+    {
+     "kind": "val",
+     "name": "quirksMode",
+     "spec": "val quirksMode : cursor -> Html.quirks_mode",
+     "doc": "`quirksMode c` is the quirks mode of the enclosing document, or `Html.NoQuirks` if created from an element.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-quirksmode"
+    },
+    {
+     "kind": "val",
+     "name": "parent",
+     "spec": "val parent : cursor -> cursor option",
+     "doc": "`parent c` moves up to the enclosing element, or returns `NONE` at the root.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-parent"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : cursor -> cursor",
+     "doc": "`root c` moves up to the root element of the tree.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "firstChild",
+     "spec": "val firstChild : cursor -> cursor option",
+     "doc": "`firstChild c` moves to the first child of the focused element, or `NONE`.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-firstchild"
+    },
+    {
+     "kind": "val",
+     "name": "lastChild",
+     "spec": "val lastChild : cursor -> cursor option",
+     "doc": "`lastChild c` moves to the last child of the focused element, or `NONE`.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-lastchild"
+    },
+    {
+     "kind": "val",
+     "name": "nextSibling",
+     "spec": "val nextSibling : cursor -> cursor option",
+     "doc": "`nextSibling c` moves to the immediately following sibling, or `NONE`.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-nextsibling"
+    },
+    {
+     "kind": "val",
+     "name": "prevSibling",
+     "spec": "val prevSibling : cursor -> cursor option",
+     "doc": "`prevSibling c` moves to the immediately preceding sibling, or `NONE`.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-prevsibling"
+    },
+    {
+     "kind": "val",
+     "name": "enterTemplate",
+     "spec": "val enterTemplate : cursor -> cursor option",
+     "doc": "`enterTemplate c` enters the inert `templateContent` fragment of a `<template>` element, focusing on its first child node.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-entertemplate"
+    },
+    {
+     "kind": "val",
+     "name": "isInsideTemplate",
+     "spec": "val isInsideTemplate : cursor -> bool",
+     "doc": "`isInsideTemplate c` evaluates to `true` iff `c` is currently focused inside an inert `<template>` fragment.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-isinsidetemplate"
+    },
+    {
+     "kind": "val",
+     "name": "children",
+     "spec": "val children : cursor -> cursor list",
+     "doc": "`children c` lists cursors for every direct child of `c` in document order.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-children"
+    },
+    {
+     "kind": "val",
+     "name": "childElements",
+     "spec": "val childElements : cursor -> cursor list",
+     "doc": "`childElements c` lists cursors for direct `Html.Element` children of `c`.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-childelements"
+    },
+    {
+     "kind": "val",
+     "name": "ancestors",
+     "spec": "val ancestors : cursor -> cursor list",
+     "doc": "`ancestors c` lists cursors for every ancestor of `c`, nearest parent first.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-ancestors"
+    },
+    {
+     "kind": "val",
+     "name": "ancestorsOrSelf",
+     "spec": "val ancestorsOrSelf : cursor -> cursor list",
+     "doc": "`ancestorsOrSelf c` is `c :: ancestors c`.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-ancestorsorself"
+    },
+    {
+     "kind": "val",
+     "name": "descendants",
+     "spec": "val descendants : cursor -> cursor list",
+     "doc": "`descendants c` lists cursors for every strict descendant of `c` in document (preorder) order.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-descendants"
+    },
+    {
+     "kind": "val",
+     "name": "descendantsOrSelf",
+     "spec": "val descendantsOrSelf : cursor -> cursor list",
+     "doc": "`descendantsOrSelf c` is `c :: descendants c`.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-descendantsorself"
+    },
+    {
+     "kind": "val",
+     "name": "precedingSiblings",
+     "spec": "val precedingSiblings : cursor -> cursor list",
+     "doc": "`precedingSiblings c` lists sibling cursors before `c` in document order.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-precedingsiblings"
+    },
+    {
+     "kind": "val",
+     "name": "followingSiblings",
+     "spec": "val followingSiblings : cursor -> cursor list",
+     "doc": "`followingSiblings c` lists sibling cursors after `c` in document order.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-followingsiblings"
+    },
+    {
+     "kind": "val",
+     "name": "preceding",
+     "spec": "val preceding : cursor -> cursor list",
+     "doc": "`preceding c` lists all non-ancestor cursors occurring before `c` in document order.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-preceding"
+    },
+    {
+     "kind": "val",
+     "name": "following",
+     "spec": "val following : cursor -> cursor list",
+     "doc": "`following c` lists all non-descendant cursors occurring after `c` in document order.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-following"
+    },
+    {
+     "kind": "val",
+     "name": "lang",
+     "spec": "val lang : cursor -> string option",
+     "doc": "`lang c` returns the effective inherited `lang` or `xml:lang` language tag at `c`, or `NONE` if unspecified or empty.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-lang"
+    },
+    {
+     "kind": "val",
+     "name": "dir",
+     "spec": "val dir : cursor -> string option",
+     "doc": "`dir c` returns the effective inherited text directionality (`\"ltr\"`, `\"rtl\"`, or `\"auto\"`) at `c`, or `NONE` if unspecified.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-dir"
+    },
+    {
+     "kind": "val",
+     "name": "baseUri",
+     "spec": "val baseUri : cursor -> Uri.t option",
+     "doc": "`baseUri c` returns the effective base URI at `c` per WHATWG section 4.2.2 and RFC 3986.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-baseuri"
+    },
+    {
+     "kind": "val",
+     "name": "resolveHref",
+     "spec": "val resolveHref : cursor * string -> Uri.t option",
+     "doc": "`resolveHref (c, href)` resolves a relative or absolute URL reference against the effective `baseUri c`.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-resolvehref"
+    },
+    {
+     "kind": "val",
+     "name": "findById",
+     "spec": "val findById : Html.document * string -> cursor option",
+     "doc": "`findById (doc, id)` searches the document tree for an element with matching `id`.\n\nStrictly respects inert template boundaries: elements inside `<template>`\n`templateContent` are excluded and can only be queried after focusing\ninside the template via `enterTemplate`.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-findbyid"
+    },
+    {
+     "kind": "val",
+     "name": "replace",
+     "spec": "val replace : Html.node -> cursor -> cursor",
+     "doc": "`replace n c` returns a new cursor with `current` replaced by `n`.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-replace"
+    },
+    {
+     "kind": "val",
+     "name": "insertBefore",
+     "spec": "val insertBefore : Html.node -> cursor -> cursor option",
+     "doc": "`insertBefore n c` inserts node `n` immediately before `c` as a sibling, returning `NONE` at the root.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-insertbefore"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfter",
+     "spec": "val insertAfter : Html.node -> cursor -> cursor option",
+     "doc": "`insertAfter n c` inserts node `n` immediately after `c` as a sibling, returning `NONE` at the root.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-insertafter"
+    },
+    {
+     "kind": "val",
+     "name": "appendChild",
+     "spec": "val appendChild : Html.node -> cursor -> cursor option",
+     "doc": "`appendChild n c` appends `n` as the last child of element `c`, or `NONE` if `c` is not an element.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-appendchild"
+    },
+    {
+     "kind": "val",
+     "name": "prependChild",
+     "spec": "val prependChild : Html.node -> cursor -> cursor option",
+     "doc": "`prependChild n c` prepends `n` as the first child of element `c`, or `NONE` if `c` is not an element.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-prependchild"
+    },
+    {
+     "kind": "val",
+     "name": "remove",
+     "spec": "val remove : cursor -> cursor option",
+     "doc": "`remove c` deletes the focused node and focuses on an adjacent sibling or parent, returning `NONE` at the root.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-remove"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : cursor -> cursor option",
+     "doc": "`delete c` is an alias for `remove c`.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "setAttr",
+     "spec": "val setAttr : Html.attribute -> cursor -> cursor option",
+     "doc": "`setAttr attr c` sets or replaces an attribute on the focused element `c`, or returns `NONE` if `c` is not an element.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-setattr"
+    },
+    {
+     "kind": "val",
+     "name": "removeAttr",
+     "spec": "val removeAttr : string -> cursor -> cursor option",
+     "doc": "`removeAttr name c` removes an attribute matching `name` (case-insensitive in HTML) from `c`, or returns `NONE` if `c` is not an element.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-removeattr"
+    },
+    {
+     "kind": "val",
+     "name": "toElement",
+     "spec": "val toElement : cursor -> Html.element",
+     "doc": "`toElement c` zips back to the root and returns the reconstructed root `Html.element`.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-toelement"
+    },
+    {
+     "kind": "val",
+     "name": "toDocument",
+     "spec": "val toDocument : cursor -> Html.document option",
+     "doc": "`toDocument c` zips back to the root and returns the reconstructed `Html.document`, or `NONE` if created from an element.\n\n",
+     "page": "sig/HTML_CURSOR.md#val-todocument"
+    }
+   ]
+  },
+  "HTML_DOC": {
+   "doc": "Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff\nediting of HTML documents (`HtmlDoc.toString (HtmlDoc.parse s) = s` on zero\nedits).\n\nUntouched elements, attributes, quote styles (`\"` vs `'`), unquoted\nattributes, minimized boolean attributes, character references, comments,\nprocessing instructions, DOCTYPE declarations, whitespace, indentation, and\nCRLF/LF line endings are preserved verbatim across surgical updates.\n\n",
+   "page": "sig/HTML_DOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "doc",
+     "spec": "type doc",
+     "doc": "Immutable lossless HTML Concrete Syntax Tree.\n\n",
+     "page": "sig/HTML_DOC.md#type-doc"
+    },
+    {
+     "kind": "type",
+     "name": "path",
+     "spec": "type path = int list",
+     "doc": "0-based child-element index path from the governing root element (`[]` is\nthe document's primary element).\n\n",
+     "page": "sig/HTML_DOC.md#type-path"
+    },
+    {
+     "kind": "type",
+     "name": "diff_stats",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenNodes : int,\n  insertedNodes : int,\n  deletedNodes : int\n}",
+     "doc": "Uniform diff summary reporting preserved-vs-rewritten bytes and node counts.\n\n",
+     "page": "sig/HTML_DOC.md#type-diff_stats"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> doc",
+     "doc": "`parse s` parses a lossless HTML CST from `s` under `HtmlConfig.default`.\n\nSatisfies `toString (parse s) = s` verbatim on zero edits.\n\n**Example** `let val s = \"<!DOCTYPE html>\\n<div id=\\\"x\\\" disabled>\\n  <!-- keep -->\\n  <p class='hi'>hello</p>\\n</div>\\n\" in HtmlDoc.toString (HtmlDoc.parse s) = s end`\n\n",
+     "page": "sig/HTML_DOC.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : HtmlConfig.config -> string -> doc",
+     "doc": "`parseWith cfg s` parses a lossless HTML CST under `cfg`.\n\n**Raises** `HtmlPos.HtmlError` when strict errors or resource limits are\nexceeded.\n\n",
+     "page": "sig/HTML_DOC.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : HtmlConfig.config -> Word8Vector.vector -> doc",
+     "doc": "`parseBytes cfg bytes` parses a lossless HTML CST from raw `bytes`,\npreserving original bytes on zero-edit `toBytes`.\n\n",
+     "page": "sig/HTML_DOC.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : HtmlConfig.config -> string -> doc",
+     "doc": "`parseFile cfg path` reads and parses a lossless HTML CST from `path` via\n`FileIo`, honoring `maxInputBytes`.\n\n",
+     "page": "sig/HTML_DOC.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "fromDocument",
+     "spec": "val fromDocument : Html.write_config -> Html.document -> doc",
+     "doc": "`fromDocument wcfg doc` constructs a fresh `doc` formatted via\n`Html.write wcfg doc`.\n\n",
+     "page": "sig/HTML_DOC.md#val-fromdocument"
+    },
+    {
+     "kind": "val",
+     "name": "toDocument",
+     "spec": "val toDocument : doc -> Html.document",
+     "doc": "`toDocument d` projects `d` to its current logical `Html.document`.\n\n",
+     "page": "sig/HTML_DOC.md#val-todocument"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : doc -> string",
+     "doc": "`toString d` renders `d` as UTF-8 text, copying untouched spans verbatim.\n\n",
+     "page": "sig/HTML_DOC.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : doc -> Word8Vector.vector",
+     "doc": "`toBytes d` renders `d` as raw bytes (preserving original bytes when\nparsed from bytes and unedited, otherwise encoding via `#encoding`).\n\n",
+     "page": "sig/HTML_DOC.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "diffStats",
+     "spec": "val diffStats : doc -> diff_stats",
+     "doc": "`diffStats d` reports preserved-vs-rewritten byte and node counts for `d`.\n\n",
+     "page": "sig/HTML_DOC.md#val-diffstats"
+    },
+    {
+     "kind": "val",
+     "name": "findById",
+     "spec": "val findById : doc * string -> path option",
+     "doc": "`findById (d, id)` returns the element path of the first element in `d`\ncarrying an `id` attribute equal to `id`, or `NONE`.\n\n",
+     "page": "sig/HTML_DOC.md#val-findbyid"
+    },
+    {
+     "kind": "val",
+     "name": "findElements",
+     "spec": "val findElements : doc * string -> path list",
+     "doc": "`findElements (d, tag)` returns paths of all elements in `d` matching\n`tag` ASCII case-insensitively in document order.\n\n",
+     "page": "sig/HTML_DOC.md#val-findelements"
+    },
+    {
+     "kind": "val",
+     "name": "setAttr",
+     "spec": "val setAttr : doc * path * string * string -> doc",
+     "doc": "`setAttr (d, p, name, value)` sets or updates attribute `name` on element `p`.\n\nPreserves quote style when updating and keeps all other attributes and\nelements verbatim.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) if `p` is invalid or `name`\nis empty.\n\n",
+     "page": "sig/HTML_DOC.md#val-setattr"
+    },
+    {
+     "kind": "val",
+     "name": "removeAttr",
+     "spec": "val removeAttr : doc * path * string -> doc",
+     "doc": "`removeAttr (d, p, name)` removes attribute `name` from the element at `p`.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) if `p` is invalid.\n\n",
+     "page": "sig/HTML_DOC.md#val-removeattr"
+    },
+    {
+     "kind": "val",
+     "name": "setText",
+     "spec": "val setText : doc * path * string -> doc",
+     "doc": "`setText (d, p, text)` replaces the content inside element `p` with\nescaped text `text` (raw text for raw-text elements).\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) if `p` is invalid or `p`\nnames a void element.\n\n",
+     "page": "sig/HTML_DOC.md#val-settext"
+    },
+    {
+     "kind": "val",
+     "name": "appendChild",
+     "spec": "val appendChild : doc * path * Html.node -> doc",
+     "doc": "`appendChild (d, p, node)` appends `node` as the last child of element `p`.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) if `p` is invalid or `p`\nnames a void element.\n\n",
+     "page": "sig/HTML_DOC.md#val-appendchild"
+    },
+    {
+     "kind": "val",
+     "name": "prependChild",
+     "spec": "val prependChild : doc * path * Html.node -> doc",
+     "doc": "`prependChild (d, p, node)` prepends `node` as the first child of element `p`.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) if `p` is invalid or `p`\nnames a void element.\n\n",
+     "page": "sig/HTML_DOC.md#val-prependchild"
+    },
+    {
+     "kind": "val",
+     "name": "insertBefore",
+     "spec": "val insertBefore : doc * path * Html.node -> doc",
+     "doc": "`insertBefore (d, p, node)` inserts `node` immediately before element `p`.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) at root path `[]` or if `p`\nis invalid.\n\n",
+     "page": "sig/HTML_DOC.md#val-insertbefore"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfter",
+     "spec": "val insertAfter : doc * path * Html.node -> doc",
+     "doc": "`insertAfter (d, p, node)` inserts `node` immediately after element `p`.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) at root path `[]` or if `p`\nis invalid.\n\n",
+     "page": "sig/HTML_DOC.md#val-insertafter"
+    },
+    {
+     "kind": "val",
+     "name": "replaceNode",
+     "spec": "val replaceNode : doc * path * Html.node -> doc",
+     "doc": "`replaceNode (d, p, node)` replaces the element at `p` with `node`.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) if `p = []` and `node` is\nnot an `Html.Element`, or if `p` is invalid.\n\n",
+     "page": "sig/HTML_DOC.md#val-replacenode"
+    },
+    {
+     "kind": "val",
+     "name": "deleteNode",
+     "spec": "val deleteNode : doc * path -> doc",
+     "doc": "`deleteNode (d, p)` removes the element at `p` cleanly.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) at root path `[]` or if `p`\nis invalid.\n\n",
+     "page": "sig/HTML_DOC.md#val-deletenode"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> doc -> unit",
+     "doc": "`writeFile path d` atomically writes `toBytes d` to `path` via\n`FileIo.writeBytesAtomic`.\n\n",
+     "page": "sig/HTML_DOC.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "updateFile",
+     "spec": "val updateFile : HtmlConfig.config -> string -> (doc -> doc) -> diff_stats",
+     "doc": "`updateFile cfg path f` parses `path` under `cfg`, applies pure edit `f`,\nand atomically writes back only when modified, returning `diffStats`.\n\n",
+     "page": "sig/HTML_DOC.md#val-updatefile"
+    }
+   ]
+  },
+  "HTML_POS": {
+   "doc": "Source positions, byte offsets, spans, and structured WHATWG parse/build\ndiagnostics for HTML5 tokenization, tree building, and serialization\n(delegating to `SourcePos`).\n\nByte offsets use `IntInf.int` for large-stream safety on both 31-bit and\n63-bit hosts. Line and column numbers are 1-based, with columns counted in\nUnicode scalar values.\n\n",
+   "page": "sig/HTML_POS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "pos",
+     "spec": "type pos = SourcePos.pos",
+     "doc": "A point in an HTML input stream: 0-based byte offset and 1-based line\nand column (delegating to `SourcePos`).\n\n",
+     "page": "sig/HTML_POS.md#type-pos"
+    },
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = SourcePos.span",
+     "doc": "A source range between `startPos` and `endPos`, optionally tagged with\na document URL or file name.\n\n",
+     "page": "sig/HTML_POS.md#type-span"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_category",
+     "spec": "datatype error_category =\n    Tokenize\n  | TreeBuild\n  | Encoding\n  | Validation\n  | Limit\n  | Serialization",
+     "doc": "Classification of an HTML diagnostic.\n\n",
+     "page": "sig/HTML_POS.md#type-error_category"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = error_category SourcePos.diagnostic",
+     "doc": "A structured diagnostic carrying its category, canonical WHATWG section 13.2.2\nkebab-case code, message, source span, and optional context.\n\n",
+     "page": "sig/HTML_POS.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "HtmlError",
+     "spec": "exception HtmlError of error",
+     "doc": "Raised on strict parse errors, resource limit violations, or strict\nXML interop/serialization failures.\n\n",
+     "page": "sig/HTML_POS.md#exn-htmlerror"
+    },
+    {
+     "kind": "val",
+     "name": "start",
+     "spec": "val start : pos",
+     "doc": "The initial source position at byte 0, bit 0, line 1, column 1.\n\n**Example** `#line HtmlPos.start = 1 andalso #column HtmlPos.start = 1`\n\n",
+     "page": "sig/HTML_POS.md#val-start"
+    },
+    {
+     "kind": "val",
+     "name": "emptySpan",
+     "spec": "val emptySpan : span",
+     "doc": "A synthetic empty span at `start` with no source name.\n\n**Example** `#source HtmlPos.emptySpan = NONE`\n\n",
+     "page": "sig/HTML_POS.md#val-emptyspan"
+    },
+    {
+     "kind": "val",
+     "name": "spanAt",
+     "spec": "val spanAt : string option * pos -> span",
+     "doc": "`spanAt (source, p)` constructs a zero-width span at position `p`.\n\n",
+     "page": "sig/HTML_POS.md#val-spanat"
+    },
+    {
+     "kind": "val",
+     "name": "spanBetween",
+     "spec": "val spanBetween : span * span -> span",
+     "doc": "`spanBetween (a, b)` merges spans `a` and `b` from `#startPos a` to `#endPos b`.\n\n",
+     "page": "sig/HTML_POS.md#val-spanbetween"
+    },
+    {
+     "kind": "val",
+     "name": "formatPos",
+     "spec": "val formatPos : pos -> string",
+     "doc": "`formatPos p` formats `p` as `\"line:column\"`.\n\n**Example** `HtmlPos.formatPos HtmlPos.start = \"1:1\"`\n\n",
+     "page": "sig/HTML_POS.md#val-formatpos"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : error -> string",
+     "doc": "`formatError e` formats `e` as a single diagnostic line.\n\n**Example** `HtmlPos.formatError {category = HtmlPos.Tokenize, code = \"eof-in-tag\", message = \"unexpected EOF\", span = {source = SOME \"test.html\", startPos = HtmlPos.start, endPos = HtmlPos.start}, context = NONE} = \"test.html:1:1: [Tokenize/eof-in-tag] unexpected EOF\"`\n\n",
+     "page": "sig/HTML_POS.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "formatErrorWithSource",
+     "spec": "val formatErrorWithSource : string * error -> string",
+     "doc": "`formatErrorWithSource (src, e)` formats `e` followed by the offending\nsource line and caret underline.\n\n",
+     "page": "sig/HTML_POS.md#val-formaterrorwithsource"
+    }
+   ]
+  },
+  "HTML_SANITIZE": {
+   "doc": "Allowlist-based HTML sanitizer implementing safe rich-text filtering,\nDOM-based subtree dropping vs tag unwrapping, control-character URL stripping,\nand mXSS re-serialization protection.\n\n",
+   "page": "sig/HTML_SANITIZE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "policy",
+     "spec": "type policy",
+     "doc": "Sanitization policy configuring allowed elements, attributes, URL schemes,\nsubtree-dropped tags, and link relation handling.\n\n",
+     "page": "sig/HTML_SANITIZE.md#type-policy"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPolicy",
+     "spec": "val defaultPolicy : policy",
+     "doc": "`defaultPolicy` is the safe rich-text policy allowing standard text formatting,\nlinks, images, and tables while dropping active content.\n\nForm controls are not allowed. A policy that allows `select`, `button`,\n`option` and `selectedcontent` stays safe: the parser's clone of the\nselected option in `selectedcontent` is sanitized like the option, and\nparsing the output clones the sanitized option again.\n\n**Example** String.size (HtmlSanitize.sanitizeHtml HtmlSanitize.defaultPolicy \"\\<b\\>safe\\</b\\>\") \\> 0\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-defaultpolicy"
+    },
+    {
+     "kind": "val",
+     "name": "strictPolicy",
+     "spec": "val strictPolicy : policy",
+     "doc": "`strictPolicy` permits only inline and block text formatting without links, images,\nor interactive elements.\n\n**Example** HtmlSanitize.sanitizeHtml HtmlSanitize.strictPolicy \"\\<a href=\\\\\"<https://example.com\\\">link</a>\"> \\= \"link\"\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-strictpolicy"
+    },
+    {
+     "kind": "val",
+     "name": "emptyPolicy",
+     "spec": "val emptyPolicy : policy",
+     "doc": "`emptyPolicy` strips all markup tags (unwrapping safe text and dropping dangerous subtrees),\nleaving only plain text.\n\n**Example** HtmlSanitize.sanitizeHtml HtmlSanitize.emptyPolicy \"\\<b\\>hello\\</b\\>\" = \"hello\"\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-emptypolicy"
+    },
+    {
+     "kind": "val",
+     "name": "allowElements",
+     "spec": "val allowElements : string list -> policy -> policy",
+     "doc": "`allowElements tags policy` adds element `tags` to the allowlist of `policy`.\n\n**Example** HtmlSanitize.sanitizeHtml (HtmlSanitize.allowElements \\[\"custom\"\\] HtmlSanitize.emptyPolicy) \"\\<custom\\>text\\</custom\\>\" = \"\\<custom\\>text\\</custom\\>\"\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-allowelements"
+    },
+    {
+     "kind": "val",
+     "name": "removeElements",
+     "spec": "val removeElements : string list -> policy -> policy",
+     "doc": "`removeElements tags policy` removes element `tags` from the allowlist of `policy`.\n\n**Example** HtmlSanitize.sanitizeHtml (HtmlSanitize.removeElements \\[\"b\"\\] HtmlSanitize.defaultPolicy) \"\\<b\\>text\\</b\\>\" = \"text\"\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-removeelements"
+    },
+    {
+     "kind": "val",
+     "name": "dropSubtreeElements",
+     "spec": "val dropSubtreeElements : string list -> policy -> policy",
+     "doc": "`dropSubtreeElements tags policy` marks `tags` for subtree dropping (discarding the element and all its children).\n\n**Example** HtmlSanitize.sanitizeHtml (HtmlSanitize.dropSubtreeElements \\[\"aside\"\\] HtmlSanitize.defaultPolicy) \"\\<aside\\>hidden\\</aside\\>\" = \"\"\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-dropsubtreeelements"
+    },
+    {
+     "kind": "val",
+     "name": "dropElements",
+     "spec": "val dropElements : string list -> policy -> policy",
+     "doc": "`dropElements tags policy` is an alias for `dropSubtreeElements tags policy`.\n\n**Example** HtmlSanitize.sanitizeHtml (HtmlSanitize.dropElements \\[\"aside\"\\] HtmlSanitize.defaultPolicy) \"\\<aside\\>hidden\\</aside\\>\" = \"\"\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-dropelements"
+    },
+    {
+     "kind": "val",
+     "name": "allowAttributes",
+     "spec": "val allowAttributes : string * string list -> policy -> policy",
+     "doc": "`allowAttributes (tag, attrs) policy` allows `attrs` on element `tag` in `policy`.\n\n**Example** String.size (HtmlSanitize.sanitizeHtml (HtmlSanitize.allowAttributes (\"p\", \\[\"id\"\\]) HtmlSanitize.defaultPolicy) \"\\<p id=\\\\\"x\\\\\"\\>hi\\</p\\>\") \\> 0\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-allowattributes"
+    },
+    {
+     "kind": "val",
+     "name": "allowGlobalAttributes",
+     "spec": "val allowGlobalAttributes : string list -> policy -> policy",
+     "doc": "`allowGlobalAttributes attrs policy` allows `attrs` on all permitted elements in `policy`.\n\n**Example** String.size (HtmlSanitize.sanitizeHtml (HtmlSanitize.allowGlobalAttributes \\[\"title\"\\] HtmlSanitize.strictPolicy) \"\\<b title=\\\\\"t\\\\\"\\>b\\</b\\>\") \\> 0\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-allowglobalattributes"
+    },
+    {
+     "kind": "val",
+     "name": "allowUrlSchemes",
+     "spec": "val allowUrlSchemes : string list -> policy -> policy",
+     "doc": "`allowUrlSchemes schemes policy` adds URL `schemes` to the scheme allowlist in `policy`.\n\n**Example** String.size (HtmlSanitize.sanitizeHtml (HtmlSanitize.allowUrlSchemes \\[\"ftp\"\\] HtmlSanitize.defaultPolicy) \"\\<a href=\\\\\"ftp://example.com\\\\\"\\>ftp\\</a\\>\") \\> 0\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-allowurlschemes"
+    },
+    {
+     "kind": "val",
+     "name": "allowSchemes",
+     "spec": "val allowSchemes : string list -> policy -> policy",
+     "doc": "`allowSchemes schemes policy` is an alias for `allowUrlSchemes schemes policy`.\n\n**Example** String.size (HtmlSanitize.sanitizeHtml (HtmlSanitize.allowSchemes \\[\"ftp\"\\] HtmlSanitize.defaultPolicy) \"\\<a href=\\\\\"ftp://example.com\\\\\"\\>ftp\\</a\\>\") \\> 0\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-allowschemes"
+    },
+    {
+     "kind": "val",
+     "name": "allowDataAttrs",
+     "spec": "val allowDataAttrs : bool -> policy -> policy",
+     "doc": "`allowDataAttrs allow policy` configures whether `data-*` attributes are permitted on elements.\n\n**Example** HtmlSanitize.sanitizeHtml (HtmlSanitize.allowDataAttrs true HtmlSanitize.defaultPolicy) \"\\<p data-user=\\\\\"1\\\\\"\\>hi\\</p\\>\" = \"\\<p data-user=\\\\\"1\\\\\"\\>hi\\</p\\>\"\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-allowdataattrs"
+    },
+    {
+     "kind": "val",
+     "name": "allowAriaAttrs",
+     "spec": "val allowAriaAttrs : bool -> policy -> policy",
+     "doc": "`allowAriaAttrs allow policy` configures whether `aria-*` attributes and `role` are permitted.\n\n**Example** HtmlSanitize.sanitizeHtml (HtmlSanitize.allowAriaAttrs false HtmlSanitize.defaultPolicy) \"\\<p aria-hidden=\\\\\"true\\\\\"\\>hi\\</p\\>\" = \"\\<p\\>hi\\</p\\>\"\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-allowariaattrs"
+    },
+    {
+     "kind": "val",
+     "name": "allowComments",
+     "spec": "val allowComments : bool -> policy -> policy",
+     "doc": "`allowComments allow policy` configures whether HTML comments are preserved.\n\nProcessing instructions (`<?target data?>`) are never preserved.\n\n**Example** HtmlSanitize.sanitizeHtml (HtmlSanitize.allowComments false HtmlSanitize.defaultPolicy) \"\\<!-- c --\\>hi\" = \"hi\"\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-allowcomments"
+    },
+    {
+     "kind": "val",
+     "name": "withRelForLinks",
+     "spec": "val withRelForLinks : string option -> policy -> policy",
+     "doc": "`withRelForLinks relOpt policy` sets the `rel` attribute value to enforce on `<a>` elements with `href`.\n\n**Example** HtmlSanitize.sanitizeHtml (HtmlSanitize.withRelForLinks NONE HtmlSanitize.defaultPolicy) \"\\<a href=\\\\\"<https://example.com\\\">link</a>\"> \\= \"\\<a href=\\\\\"<https://example.com\\\">link</a>\">\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-withrelforlinks"
+    },
+    {
+     "kind": "val",
+     "name": "sanitizeDocument",
+     "spec": "val sanitizeDocument : policy -> Html.document -> Html.document",
+     "doc": "`sanitizeDocument policy doc` sanitizes HTML document `doc` according to `policy`.\n\n**Example** List.null (\\#nodes (HtmlSanitize.sanitizeDocument HtmlSanitize.emptyPolicy {quirks = Html.NoQuirks, encoding = WhatwgEncoding.Utf8, baseUri = NONE, nodes = \\[\\]}))\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-sanitizedocument"
+    },
+    {
+     "kind": "val",
+     "name": "sanitizeFragment",
+     "spec": "val sanitizeFragment : policy -> Html.node list -> Html.node list",
+     "doc": "`sanitizeFragment policy nodes` sanitizes the HTML fragment `nodes` according to `policy`.\n\n**Example** not (List.null (HtmlSanitize.sanitizeFragment HtmlSanitize.defaultPolicy \\[Html.Text \"hello\"\\]))\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-sanitizefragment"
+    },
+    {
+     "kind": "val",
+     "name": "sanitizeElement",
+     "spec": "val sanitizeElement : policy -> Html.element -> Html.node list",
+     "doc": "`sanitizeElement policy el` sanitizes element `el`, returning its sanitized replacement node list.\n\n**Example** List.null (HtmlSanitize.sanitizeElement HtmlSanitize.defaultPolicy {ns = Html.HtmlNs, tag = \"script\", attributes = \\[\\], children = \\[Html.Text \"bad\"\\], templateContent = NONE})\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-sanitizeelement"
+    },
+    {
+     "kind": "val",
+     "name": "sanitizeHtml",
+     "spec": "val sanitizeHtml : policy -> string -> string",
+     "doc": "`sanitizeHtml policy s` parses HTML string `s` as a fragment, cleans it with `policy`, and serializes the result.\n\n**Example** HtmlSanitize.sanitizeHtml HtmlSanitize.defaultPolicy \"\\<script\\>bad()\\</script\\>\\<p\\>good\\</p\\>\" = \"\\<p\\>good\\</p\\>\"\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-sanitizehtml"
+    },
+    {
+     "kind": "val",
+     "name": "sanitizeString",
+     "spec": "val sanitizeString : policy -> string -> string",
+     "doc": "`sanitizeString policy s` is an alias for `sanitizeHtml policy s`.\n\n**Example** HtmlSanitize.sanitizeString HtmlSanitize.defaultPolicy \"\\<b\\>ok\\</b\\>\" = \"\\<b\\>ok\\</b\\>\"\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-sanitizestring"
+    },
+    {
+     "kind": "val",
+     "name": "sanitize",
+     "spec": "val sanitize : string -> string",
+     "doc": "`sanitize s` cleans HTML string `s` using `defaultPolicy`.\n\n**Example** HtmlSanitize.sanitize \"\\<script\\>alert(1)\\</script\\>\\<p\\>hello\\</p\\>\" = \"\\<p\\>hello\\</p\\>\"\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-sanitize"
+    },
+    {
+     "kind": "val",
+     "name": "sanitizeWith",
+     "spec": "val sanitizeWith : policy -> string -> string",
+     "doc": "`sanitizeWith policy s` cleans HTML string `s` using `policy`.\n\n**Example** HtmlSanitize.sanitizeWith HtmlSanitize.strictPolicy \"\\<b\\>hi\\</b\\>\" = \"\\<b\\>hi\\</b\\>\"\n\n",
+     "page": "sig/HTML_SANITIZE.md#val-sanitizewith"
+    }
+   ]
+  },
+  "HTML_STREAM": {
+   "doc": "Full WHATWG HTML Living Standard section 13.2.5 80-state streaming tokenizer\n(pull reader, pure incremental push decoder) and symmetric bounded-memory\nstreaming writer.\n\n",
+   "page": "sig/HTML_STREAM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "initial_state",
+     "spec": "datatype initial_state =\n    DataState\n  | RcdataState\n  | RawtextState\n  | ScriptDataState\n  | PlaintextState\n  | CdataSectionState",
+     "doc": "The starting tokenizer state for fragment or spec-driven tokenization.\n\n",
+     "page": "sig/HTML_STREAM.md#type-initial_state"
+    },
+    {
+     "kind": "datatype",
+     "name": "token_mode",
+     "spec": "datatype token_mode =\n    TrackContext\n  | RawSpec of {\n      initialState : initial_state,\n      lastStartTag : string option,\n      allowCdata : bool\n    }",
+     "doc": "Tokenization mode controlling state switches and context awareness.\n\n`TrackContext` approximates tree construction from the tag names alone:\nafter the start tag of `script`, of an RCDATA element (`title`,\n`textarea`), of a raw text element (`style`, `xmp`, `iframe`, `noembed`,\n`noframes`, and `noscript` when scripting is enabled) or of `plaintext`\nthe tokenizer switches to that state, and a CDATA section is a bogus\ncomment. It does not know foreign content, so `<svg><style>` starts raw\ntext here. `Html.parse` does not use it: its tree construction drives the\ntokenizer itself (WHATWG section 13.2.6), switching states and allowing CDATA\nsections in SVG and MathML exactly. `RawSpec` never switches and is the\nmode of the html5lib tokenizer tests.\n\n",
+     "page": "sig/HTML_STREAM.md#type-token_mode"
+    },
+    {
+     "kind": "type",
+     "name": "raw_attr",
+     "spec": "type raw_attr = {name : string, value : string}",
+     "doc": "An unescaped HTML element attribute name-value pair.\n\n",
+     "page": "sig/HTML_STREAM.md#type-raw_attr"
+    },
+    {
+     "kind": "datatype",
+     "name": "token",
+     "spec": "datatype token =\n    Doctype of {\n      name : string option,\n      publicId : string option,\n      systemId : string option,\n      forceQuirks : bool\n    }\n  | StartTag of {\n      name : string,\n      attributes : raw_attr list,\n      selfClosing : bool\n    }\n  | EndTag of {\n      name : string,\n      attributes : raw_attr list,\n      selfClosing : bool\n    }\n  | Comment of string\n  | ProcessingInstruction of {target : string, data : string}\n  | Characters of string\n  | Eof",
+     "doc": "Tokens emitted by the WHATWG section 13.2.5 tokenizer.\n\n`ProcessingInstruction {target, data}` is `<?target data?>` (13.2.5.72 to\n13\\.2.5.76): the target is ASCII letters, digits, `-` and `_`, not\nstarting with a digit or `-`, and not `xml` or `xml-stylesheet` (those and\nany other `<?` are bogus comments); one cut off by the end of the input is\nnot emitted.\n\n",
+     "page": "sig/HTML_STREAM.md#type-token"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "An active pull reader producing tokens on demand.\n\n",
+     "page": "sig/HTML_STREAM.md#type-reader"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : HtmlConfig.config -> string -> reader",
+     "doc": "`fromString cfg s` constructs a reader tokenizing UTF-8 string `s`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromStringWith",
+     "spec": "val fromStringWith : HtmlConfig.config -> token_mode -> string -> reader",
+     "doc": "`fromStringWith cfg mode s` constructs a reader in `mode`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-fromstringwith"
+    },
+    {
+     "kind": "val",
+     "name": "fromSubstring",
+     "spec": "val fromSubstring : HtmlConfig.config -> Substring.substring -> reader",
+     "doc": "`fromSubstring cfg ss` constructs a reader from substring `ss`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-fromsubstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : HtmlConfig.config -> Word8Vector.vector -> reader",
+     "doc": "`fromBytes cfg bytes` constructs a reader from raw byte vector `bytes`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromBinStream",
+     "spec": "val fromBinStream : HtmlConfig.config -> BinIO.instream -> reader",
+     "doc": "`fromBinStream cfg strm` constructs a reader from binary input stream `strm`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-frombinstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromTextStream",
+     "spec": "val fromTextStream : HtmlConfig.config -> TextIO.instream -> reader",
+     "doc": "`fromTextStream cfg strm` constructs a reader from text input stream `strm`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-fromtextstream"
+    },
+    {
+     "kind": "val",
+     "name": "fromChunks",
+     "spec": "val fromChunks : HtmlConfig.config -> (unit -> Word8VectorSlice.slice option) -> reader",
+     "doc": "`fromChunks cfg getChunk` constructs a reader reading chunks from `getChunk`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-fromchunks"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : reader -> (token * HtmlPos.span) option",
+     "doc": "`next r` pulls the next token and its source span from reader `r`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "errors",
+     "spec": "val errors : reader -> HtmlPos.error list",
+     "doc": "`errors r` returns all parse errors accumulated by reader `r`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-errors"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : (token * HtmlPos.span * 'a -> 'a) -> 'a -> reader -> 'a",
+     "doc": "`fold f init r` folds `f` over all tokens in reader `r`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "app",
+     "spec": "val app : (token * HtmlPos.span -> unit) -> reader -> unit",
+     "doc": "`app f r` applies `f` to each token in reader `r`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-app"
+    },
+    {
+     "kind": "type",
+     "name": "push_decoder",
+     "spec": "type push_decoder",
+     "doc": "Pure immutable incremental push decoder state.\n\n",
+     "page": "sig/HTML_STREAM.md#type-push_decoder"
+    },
+    {
+     "kind": "val",
+     "name": "pushDecoder",
+     "spec": "val pushDecoder : HtmlConfig.config -> push_decoder",
+     "doc": "`pushDecoder cfg` creates an initial push decoder with default context tracking.\n\n",
+     "page": "sig/HTML_STREAM.md#val-pushdecoder"
+    },
+    {
+     "kind": "val",
+     "name": "pushDecoderWith",
+     "spec": "val pushDecoderWith : HtmlConfig.config -> token_mode -> push_decoder",
+     "doc": "`pushDecoderWith cfg mode` creates an initial push decoder in `mode`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-pushdecoderwith"
+    },
+    {
+     "kind": "val",
+     "name": "feed",
+     "spec": "val feed : push_decoder * Word8VectorSlice.slice -> (token * HtmlPos.span) list * push_decoder",
+     "doc": "`feed (dec, slice)` feeds byte `slice` into `dec`, returning new tokens and next decoder.\n\n",
+     "page": "sig/HTML_STREAM.md#val-feed"
+    },
+    {
+     "kind": "val",
+     "name": "finishPush",
+     "spec": "val finishPush : push_decoder -> (token * HtmlPos.span) list * HtmlPos.error list",
+     "doc": "`finishPush dec` flushes remaining buffered tokens and collected parse errors.\n\n",
+     "page": "sig/HTML_STREAM.md#val-finishpush"
+    },
+    {
+     "kind": "datatype",
+     "name": "write_event",
+     "spec": "datatype write_event =\n    WriteDoctype of {name : string option, publicId : string option, systemId : string option}\n  | WriteStartTag of {name : string, attributes : (string * string) list}\n  | WriteVoidTag of {name : string, attributes : (string * string) list}\n  | WriteEndTag of string\n  | WriteText of string\n  | WriteRawText of string\n  | WriteComment of string\n  | WriteProcessingInstruction of {target : string, data : string}",
+     "doc": "Structured events written to an HTML output stream. A\n`WriteProcessingInstruction` is written as `<?target data?>`.\n\n",
+     "page": "sig/HTML_STREAM.md#type-write_event"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  encoding : WhatwgEncoding.encoding,\n  escapeNbsp : bool,\n  escapeNonAscii : bool,\n  minimizeBooleanAttrs : bool,\n  validateBalance : bool\n}",
+     "doc": "Serialization options for the streaming writer.\n\n",
+     "page": "sig/HTML_STREAM.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default streaming writer options.\n\n",
+     "page": "sig/HTML_STREAM.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "An active streaming HTML serializer.\n\n",
+     "page": "sig/HTML_STREAM.md#type-writer"
+    },
+    {
+     "kind": "val",
+     "name": "writerToSink",
+     "spec": "val writerToSink : write_options -> (string -> unit) -> writer",
+     "doc": "`writerToSink opts sink` constructs a streaming writer emitting chunks to `sink`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-writertosink"
+    },
+    {
+     "kind": "val",
+     "name": "writerToTextStream",
+     "spec": "val writerToTextStream : write_options -> TextIO.outstream -> writer",
+     "doc": "`writerToTextStream opts strm` constructs a streaming writer targeting `strm`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-writertotextstream"
+    },
+    {
+     "kind": "val",
+     "name": "writerToBinStream",
+     "spec": "val writerToBinStream : write_options -> BinIO.outstream -> writer",
+     "doc": "`writerToBinStream opts strm` constructs a streaming writer targeting `strm`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-writertobinstream"
+    },
+    {
+     "kind": "val",
+     "name": "writeEvent",
+     "spec": "val writeEvent : writer * write_event -> unit",
+     "doc": "`writeEvent (w, ev)` emits event `ev` through writer `w`.\n\n",
+     "page": "sig/HTML_STREAM.md#val-writeevent"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` finalizes writer `w`, validating tag nesting balance.\n\n",
+     "page": "sig/HTML_STREAM.md#val-finishwriter"
+    }
+   ]
+  },
+  "HTML_VALIDATE": {
+   "doc": "Static HTML Living Standard conformance validator covering document structure,\ncontent models, transparent models, forbidden descendants, attribute types,\nduplicate IDs, obsolete features, and microsyntaxes.\n\n",
+   "page": "sig/HTML_VALIDATE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "severity",
+     "spec": "datatype severity =\n    Error\n  | Warning\n  | Info",
+     "doc": "Severity of a validation diagnostic.\n\n",
+     "page": "sig/HTML_VALIDATE.md#type-severity"
+    },
+    {
+     "kind": "datatype",
+     "name": "category",
+     "spec": "datatype category =\n    Structure\n  | ContentModel\n  | Attribute\n  | DuplicateId\n  | Obsolete\n  | Microsyntax\n  | QuirksMode",
+     "doc": "Category of a validation diagnostic.\n\n",
+     "page": "sig/HTML_VALIDATE.md#type-category"
+    },
+    {
+     "kind": "type",
+     "name": "diagnostic",
+     "spec": "type diagnostic = {\n  severity : severity,\n  category : category,\n  code : string,\n  path : string,\n  element : string option,\n  message : string\n}",
+     "doc": "A validation diagnostic reporting a conformance violation or warning.\n\n",
+     "page": "sig/HTML_VALIDATE.md#type-diagnostic"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  checkQuirks : bool,\n  checkContentModels : bool,\n  checkAttributes : bool,\n  checkDuplicateIds : bool,\n  checkObsolete : bool,\n  checkMicrosyntaxes : bool,\n  allowCustomElements : bool\n}",
+     "doc": "Configuration options controlling which conformance checks are enabled.\n\n",
+     "page": "sig/HTML_VALIDATE.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default validation options with all conformance checks enabled.\n\n**Example** `#checkQuirks HtmlValidate.defaultOptions andalso #checkContentModels HtmlValidate.defaultOptions`\n\n",
+     "page": "sig/HTML_VALIDATE.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : Html.document -> diagnostic list",
+     "doc": "`validate doc` validates document `doc` against HTML Living Standard rules using `defaultOptions`.\n\nContent models follow the standard as of December 2026, customizable\nselect included: a `select` holds an optional leading `button`, then\n`option`, `optgroup`, `hr`, `div`, `noscript`, `script` and `template`;\nan `optgroup` an optional leading `legend`, then `option`, `div`,\n`noscript`, `script` and `template`; an `option` phrasing content or\n`div`, or no elements when it has a `label`. A `selectedcontent` outside\nthe `button` child of a `select` is the error `misplaced-selectedcontent`;\nits children are not checked, since the parser fills it with a clone of\nthe selected option.\n\n**Example** `List.null (HtmlValidate.validate (Html.parse \"<!DOCTYPE html><html><head><title>T</title></head><body><p>Hi</p></body></html>\"))`\n\n",
+     "page": "sig/HTML_VALIDATE.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "validateWith",
+     "spec": "val validateWith : options -> Html.document -> diagnostic list",
+     "doc": "`validateWith options doc` validates document `doc` using the specified `options`.\n\n**Example** `List.null (HtmlValidate.validateWith HtmlValidate.defaultOptions (Html.parse \"<!DOCTYPE html><html><head><title>T</title></head><body><p>Hi</p></body></html>\"))`\n\n",
+     "page": "sig/HTML_VALIDATE.md#val-validatewith"
+    },
+    {
+     "kind": "val",
+     "name": "validateElement",
+     "spec": "val validateElement : options -> Html.element -> diagnostic list",
+     "doc": "`validateElement options elem` validates element `elem` and its subtree using the given `options`.\n\n**Example** `case Html.parseFragment HtmlConfig.default {contextNs = Html.HtmlNs, contextTag = \"body\"} \"<p>Hi</p>\" of [Html.Element e] => List.null (HtmlValidate.validateElement HtmlValidate.defaultOptions e) | _ => false`\n\n",
+     "page": "sig/HTML_VALIDATE.md#val-validateelement"
+    },
+    {
+     "kind": "val",
+     "name": "validateFragment",
+     "spec": "val validateFragment : options -> {contextTag : string} -> Html.node list -> diagnostic list",
+     "doc": "`validateFragment options {contextTag} nodes` validates child `nodes` within context element `contextTag`.\n\n**Example** `List.null (HtmlValidate.validateFragment HtmlValidate.defaultOptions {contextTag = \"body\"} (Html.parseFragment HtmlConfig.default {contextNs = Html.HtmlNs, contextTag = \"body\"} \"<p>Hi</p>\"))`\n\n",
+     "page": "sig/HTML_VALIDATE.md#val-validatefragment"
+    },
+    {
+     "kind": "val",
+     "name": "isValid",
+     "spec": "val isValid : Html.document -> bool",
+     "doc": "`isValid doc` evaluates to `true` iff `validate doc` produces zero diagnostics with `severity = Error`.\n\n**Example** `HtmlValidate.isValid (Html.parse \"<!DOCTYPE html><html><head><title>T</title></head><body><p>Hi</p></body></html>\")`\n\n",
+     "page": "sig/HTML_VALIDATE.md#val-isvalid"
+    },
+    {
+     "kind": "val",
+     "name": "formatDiagnostic",
+     "spec": "val formatDiagnostic : diagnostic -> string",
+     "doc": "`formatDiagnostic diag` formats `diag` as a human-readable diagnostic string.\n\n**Example** `String.size (HtmlValidate.formatDiagnostic {severity = HtmlValidate.Error, category = HtmlValidate.Structure, code = \"missing-title\", path = \"html > head\", element = SOME \"head\", message = \"missing title\"}) > 0`\n\n",
+     "page": "sig/HTML_VALIDATE.md#val-formatdiagnostic"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Html": "HTML",
+  "HtmlBuild": "HTML_BUILD",
+  "HtmlConfig": "HTML_CONFIG",
+  "HtmlCursor": "HTML_CURSOR",
+  "HtmlDoc": "HTML_DOC",
+  "HtmlPos": "HTML_POS",
+  "HtmlSanitize": "HTML_SANITIZE",
+  "HtmlStream": "HTML_STREAM",
+  "HtmlValidate": "HTML_VALIDATE"
+ }
+}

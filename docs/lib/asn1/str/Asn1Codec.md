@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ASN1_CODEC`](../sig/ASN1_CODEC.md) |
 | Status | required |
-| Members | 31 |
+| Members | 26 |
 | Tests | not listed |
 | Source | [lib/asn1/asn1\_codec.sml](../../../../lib/asn1/asn1_codec.sml) |
 
@@ -45,13 +45,8 @@ What each means is on [`ASN1_CODEC`](../sig/ASN1_CODEC.md); the types are this s
 | val | [`encodeOer`](../sig/ASN1_CODEC.md#val-encodeoer) | `target -> typed_value -> Word8Vector.vector` |
 | val | [`encodeUper`](../sig/ASN1_CODEC.md#val-encodeuper) | `target -> typed_value -> Word8Vector.vector` |
 | val | [`equal`](../sig/ASN1_CODEC.md#val-equal) | `typed_value * typed_value -> bool` |
-| val | [`fromJson`](../sig/ASN1_CODEC.md#val-fromjson) | `target -> Json.value -> typed_value` |
-| val | [`fromXml`](../sig/ASN1_CODEC.md#val-fromxml) | `target -> {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version} -> typed_value` |
 | val | [`parseValueNotation`](../sig/ASN1_CODEC.md#val-parsevaluenotation) | `target -> string -> typed_value` |
-| val | [`toCanonicalXml`](../sig/ASN1_CODEC.md#val-tocanonicalxml) | `target -> typed_value -> {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version}` |
-| val | [`toJson`](../sig/ASN1_CODEC.md#val-tojson) | `target -> typed_value -> Json.value` |
 | val | [`toValueNotation`](../sig/ASN1_CODEC.md#val-tovaluenotation) | `{hexUppercase : bool, indent : int, lineEnding : string, pemLineWidth : int, resolveOidNames : bool, width : int} -> target -> typed_value -> string` |
-| val | [`toXml`](../sig/ASN1_CODEC.md#val-toxml) | `target -> typed_value -> {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version}` |
 | val | [`transcode`](../sig/ASN1_CODEC.md#val-transcode) | `{bytes : Word8Vector.vector, from : Asn1Config.config, target : target, to : Asn1Config.config} -> Word8Vector.vector` |
 
 ---

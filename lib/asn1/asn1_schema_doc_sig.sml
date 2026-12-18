@@ -13,10 +13,11 @@ sig
 
   (* Summary of source preservation across surgical schema edits. *)
   type diff_stats = {
-    originalBytes : int,
-    emittedBytes : int,
-    untouchedBytes : int,
-    modifiedAssignments : int
+    totalBytes : int,
+    preservedBytes : int,
+    rewrittenNodes : int,
+    insertedNodes : int,
+    deletedNodes : int
   }
 
   (* `parse s` parses `.asn` source `s` into a lossless CST (`toString (parse s) = s`). *)

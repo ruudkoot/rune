@@ -326,7 +326,7 @@ struct
     | NONE => false
 
   fun removeAll (s : IntSet.set, xs : int list) : IntSet.set =
-    List.foldl (fn (x, acc) => IntSet.delete (acc, x)) s xs
+    List.foldl (fn (x, acc) => IntSet.remove (acc, x)) s xs
 
   fun unionList (ss : IntSet.set list) : IntSet.set =
     List.foldl IntSet.union IntSet.empty ss

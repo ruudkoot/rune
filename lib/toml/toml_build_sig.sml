@@ -4,7 +4,7 @@
    Every combinator validates UTF-8 strings, duplicate table keys, and temporal
    year bounds eagerly.
 
-   Area: TOML *)
+   Area: Data formats *)
 signature TOML_BUILD =
 sig
   (* ---- Toml.value combinators ---- *)

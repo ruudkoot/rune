@@ -1,12 +1,12 @@
 # signature BALL_LINALG
 
-[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics &rsaquo; **BALL_LINALG**
+[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **BALL_LINALG**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 57 of 57 entries documented |
+| Documentation | 61 of 61 entries documented |
 | Tests | not listed |
 | Source | [lib/realinf/ball\_linalg\_sig.sml](../../../../lib/realinf/ball_linalg_sig.sml) |
 
@@ -40,6 +40,8 @@ sig
   type <a href="#type-complex_mat">complex_mat</a>
   exception <a href="#exn-linalgerror">LinAlgError</a> of string
   val <a href="#val-maxmatrixdim">maxMatrixDim</a> : int
+  val <a href="#val-realfromrows">realFromRows</a> : RealBall.t vector vector -&gt; real_mat
+  val <a href="#val-realfromlists">realFromLists</a> : RealBall.t list list -&gt; real_mat
   val <a href="#val-realmat">realMat</a> : RealBall.t list list -&gt; real_mat
   val <a href="#val-realidentity">realIdentity</a> : int -&gt; real_mat
   val <a href="#val-realzero">realZero</a> : int * int -&gt; real_mat
@@ -65,6 +67,8 @@ sig
   val <a href="#val-realcholesky">realCholesky</a> : int -&gt; real_mat -&gt; real_mat option
   val <a href="#val-realexpmat">realExpMat</a> : int -&gt; real_mat -&gt; real_mat
   val <a href="#val-realeigenvaluessym">realEigenvaluesSym</a> : int -&gt; real_mat -&gt; RealBall.t list
+  val <a href="#val-complexfromrows">complexFromRows</a> : ComplexBall.t vector vector -&gt; complex_mat
+  val <a href="#val-complexfromlists">complexFromLists</a> : ComplexBall.t list list -&gt; complex_mat
   val <a href="#val-complexmat">complexMat</a> : ComplexBall.t list list -&gt; complex_mat
   val <a href="#val-complexidentity">complexIdentity</a> : int -&gt; complex_mat
   val <a href="#val-complexzero">complexZero</a> : int * int -&gt; complex_mat
@@ -132,13 +136,37 @@ Default maximum matrix dimension (`512`) to prevent quadratic/cubic DoS allocati
 
 ## Real dense matrices
 
+### <a name="val-realfromrows"></a>`realFromRows`
+
+```sml
+val realFromRows : RealBall.t vector vector -> real_mat
+```
+
+`realFromRows rows` constructs a real ball matrix from a non-empty vector of equal-length row vectors.
+
+**Raises** [`LinAlgError`](#exn-linalgerror) on empty input, ragged rows, or dimension exceeding [`maxMatrixDim`](#val-maxmatrixdim).
+
+**Example** `realRows (realFromRows (Vector.fromList [Vector.fromList [RealBall.one, RealBall.zero]])) = 1`
+
+### <a name="val-realfromlists"></a>`realFromLists`
+
+```sml
+val realFromLists : RealBall.t list list -> real_mat
+```
+
+`realFromLists rows` constructs a real ball matrix from non-empty rectangular row lists.
+
+**Raises** [`LinAlgError`](#exn-linalgerror) on empty input, ragged rows, or dimension exceeding [`maxMatrixDim`](#val-maxmatrixdim).
+
+**Example** `realRows (realFromLists [[RealBall.one, RealBall.zero]]) = 1`
+
 ### <a name="val-realmat"></a>`realMat`
 
 ```sml
 val realMat : RealBall.t list list -> real_mat
 ```
 
-`realMat rows` constructs a real ball matrix from non-empty rectangular row lists.
+`realMat rows` constructs a real ball matrix from non-empty rectangular row lists ([`realFromLists`](#val-realfromlists)).
 
 **Raises** [`LinAlgError`](#exn-linalgerror) on empty input, ragged rows, or dimension exceeding [`maxMatrixDim`](#val-maxmatrixdim).
 
@@ -352,13 +380,31 @@ val realEigenvaluesSym : int -> real_mat -> RealBall.t list
 
 ## Complex dense matrices
 
+### <a name="val-complexfromrows"></a>`complexFromRows`
+
+```sml
+val complexFromRows : ComplexBall.t vector vector -> complex_mat
+```
+
+`complexFromRows rows` constructs a complex ball matrix from a non-empty vector of equal-length row vectors.
+
+**Raises** [`LinAlgError`](#exn-linalgerror) on empty input, ragged rows, or dimension exceeding [`maxMatrixDim`](#val-maxmatrixdim).
+
+### <a name="val-complexfromlists"></a>`complexFromLists`
+
+```sml
+val complexFromLists : ComplexBall.t list list -> complex_mat
+```
+
+`complexFromLists rows` constructs a complex ball matrix from non-empty rectangular row lists.
+
 ### <a name="val-complexmat"></a>`complexMat`
 
 ```sml
 val complexMat : ComplexBall.t list list -> complex_mat
 ```
 
-`complexMat rows` constructs a complex ball matrix from non-empty rectangular row lists.
+`complexMat rows` constructs a complex ball matrix from non-empty rectangular row lists ([`complexFromLists`](#val-complexfromlists)).
 
 ### <a name="val-complexidentity"></a>`complexIdentity`
 

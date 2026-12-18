@@ -1,12 +1,12 @@
 # signature XML_STREAM
 
-[XML](../README.md) &rsaquo; XML &rsaquo; **XML_STREAM**
+[XML](../README.md) &rsaquo; XML and Web &rsaquo; **XML_STREAM**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 25 of 25 entries documented |
+| Documentation | 26 of 26 entries documented |
 | Tests | not listed |
 | Source | [lib/xml/xml\_stream\_sig.sml](../../../../lib/xml/xml_stream_sig.sml) |
 
@@ -95,6 +95,7 @@ sig
   val <a href="#val-writertosink">writerToSink</a> : write_options -&gt; (string -&gt; unit) -&gt; writer
   val <a href="#val-writertotextstream">writerToTextStream</a> : write_options -&gt; TextIO.outstream -&gt; writer
   val <a href="#val-writertobinstream">writerToBinStream</a> : write_options -&gt; BinIO.outstream -&gt; writer
+  val <a href="#val-writertobytesink">writerToByteSink</a> : write_options -&gt; (Word8VectorSlice.slice -&gt; unit) -&gt; writer
   val <a href="#val-writeevent">writeEvent</a> : writer * event -&gt; unit
   val <a href="#val-finishwriter">finishWriter</a> : writer -&gt; unit
 end
@@ -387,6 +388,15 @@ val writerToBinStream : write_options -> BinIO.outstream -> writer
 
 `writerToBinStream opts outs` creates a streaming writer encoding output
 with `#encoding opts` and writing bytes to `outs`.
+
+### <a name="val-writertobytesink"></a>`writerToByteSink`
+
+```sml
+val writerToByteSink : write_options -> (Word8VectorSlice.slice -> unit) -> writer
+```
+
+`writerToByteSink opts emitBytes` creates a streaming writer encoding
+output with `#encoding opts` and passing byte slices to `emitBytes`.
 
 ### <a name="val-writeevent"></a>`writeEvent`
 

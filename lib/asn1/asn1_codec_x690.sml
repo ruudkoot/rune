@@ -5,8 +5,8 @@ struct
   structure T = Asn1CodecTypes
 
   fun fail (cat, code, msg) = T.codecFail (cat, code, msg)
-  fun isDer cfg = Asn1Config.rule cfg = Asn1Config.Der
-  fun isCer cfg = Asn1Config.rule cfg = Asn1Config.Cer
+  fun isDer cfg = Asn1Config.ruleOf cfg = Asn1Config.Der
+  fun isCer cfg = Asn1Config.ruleOf cfg = Asn1Config.Cer
 
   fun tagOfTlv (Asn1.TlvPrimitive {tag, ...}) = tag
     | tagOfTlv (Asn1.TlvConstructed {tag, ...}) = tag

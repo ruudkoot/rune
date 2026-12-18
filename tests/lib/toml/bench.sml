@@ -53,7 +53,7 @@ struct
       in
         check ("patched port", String.isSubstring "port = 9999  # listen port\n" out);
         check ("preserved > 99% of bytes", #preservedBytes stats * 100 >= #totalBytes stats * 99);
-        check ("rewrittenItems = 1", #rewrittenItems stats = 1)
+        check ("rewrittenNodes = 1", #rewrittenNodes stats = 1)
       end)
   ]
 

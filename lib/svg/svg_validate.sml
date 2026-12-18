@@ -17,7 +17,7 @@ struct
   type 'a smap = 'a StringMap.map
   val mapInsert = StringMap.insert
   val mapFind = StringMap.find
-  val mapKeys = StringMap.listKeys
+  val mapKeys = StringMap.keys
   fun setMem (s : unit smap, k : string) : bool = StringMap.member (s, k)
   fun setAdd (s : unit smap, k : string) : unit smap = StringMap.insert (s, k, ())
 

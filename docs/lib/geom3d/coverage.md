@@ -6,8 +6,8 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`GEOM3D`](sig/GEOM3D.md) | 70 | 70 | 100% | 51 | 51 |
-| **all** | 70 | 70 | 100% | 51 | 51 |
+| [`GEOM3D`](sig/GEOM3D.md) | 81 | 81 | 100% | 62 | 62 |
+| **all** | 81 | 81 | 100% | 62 | 62 |
 
 ## Members a signature describes
 
@@ -16,12 +16,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 70 members, of which 70 (100%) are described by a signature.
+1 structures have a page, with 81 members, of which 81 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 59 of them, in [`GEOM3D`](sig/GEOM3D.md) (59).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 70 of them, in [`GEOM3D`](sig/GEOM3D.md) (70).
 
 ---
 

@@ -1,10 +1,10 @@
-(* XML source positions and structured errors (docs/plans/lib/xml.md, M4). *)
+(* XML source positions and structured errors (delegating to `SourcePos`). *)
 
 (* Implements: XML_POS *)
 structure XmlPos :> XML_POS =
 struct
-  type pos = {byteOffset : int, line : int, column : int}
-  type span = {source : string option, startPos : pos, endPos : pos}
+  type pos = SourcePos.pos
+  type span = SourcePos.span
 
   datatype error_category =
       Lexical
@@ -17,20 +17,14 @@ struct
     | ExternalEntity
     | Serialization
 
-  type error = {
-    category : error_category,
-    code : string,
-    message : string,
-    span : span,
-    entityStack : string list
-  }
+  type error = error_category SourcePos.diagnostic
 
   exception XmlError of error
 
-  val start : pos = {byteOffset = 0, line = 1, column = 1}
-
-  fun formatPos ({line, column, ...} : pos) =
-    Int.toString line ^ ":" ^ Int.toString column
+  val start = SourcePos.start
+  val emptySpan = SourcePos.emptySpan
+  val spanAt = SourcePos.spanAt
+  val spanBetween = SourcePos.spanBetween
 
   fun categoryName c =
     case c of
@@ -44,14 +38,7 @@ struct
     | ExternalEntity => "ExternalEntity"
     | Serialization => "Serialization"
 
-  fun formatError ({category, code, message, span, entityStack} : error) =
-    let
-      val src = case #source span of SOME s => s ^ ":" | NONE => ""
-      val stackStr =
-        case entityStack of
-          [] => ""
-        | xs => " (in entity " ^ String.concatWith " -> " xs ^ ")"
-    in
-      src ^ formatPos (#startPos span) ^ ": [" ^ categoryName category ^ "/" ^ code ^ "] " ^ message ^ stackStr
-    end
+  val formatPos = SourcePos.formatPos
+  fun formatError e = SourcePos.formatDiagnostic categoryName e
+  fun formatErrorWithSource (src, e) = SourcePos.formatDiagnosticWithSource categoryName (src, e)
 end

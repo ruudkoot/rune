@@ -27,117 +27,218 @@ struct
   val maxRasterDim : int = 2048
   val maxRasterPixels : int = 2097152
 
-  (* ---- Bounded LRU Cache ---- *)
+  (* ---- Bounded O(1) LRU Cache (via LruCacheFn + Fnv1a font-table hash) ---- *)
 
-  type cache_key = string
-
-  type cache_entry = {
-    key : cache_key,
-    bitmap : glyph_bitmap,
-    bytes : int,
-    lastUsed : int
+  type cache_key = {
+    fh1 : Word32.word,
+    fh2 : Word32.word,
+    gid : int,
+    qSz : int,
+    qX : int,
+    qY : int,
+    hintTag : int,
+    kindTag : int,
+    kindSpread : int
   }
+
+  structure GlyphKey =
+  struct
+    type hash_key = cache_key
+
+    fun mix32 (h : Word32.word, w : Word32.word) : Word32.word =
+      Word32.* (Word32.xorb (h, w), 0wx01000193)
+
+    fun mixInt (h : Word32.word, n : int) : Word32.word =
+      mix32 (h, Word32.fromInt n)
+
+    fun hash (k : cache_key) : Word32.word =
+      let
+        val h0 = mix32 (0wx811C9DC5, #fh1 k)
+        val h1 = mix32 (h0, #fh2 k)
+        val h2 = mixInt (h1, #gid k)
+        val h3 = mixInt (h2, #qSz k)
+        val h4 = mixInt (h3, #qX k)
+        val h5 = mixInt (h4, #qY k)
+        val h6 = mixInt (h5, #hintTag k)
+        val h7 = mixInt (h6, #kindTag k)
+      in
+        mixInt (h7, #kindSpread k)
+      end
+
+    fun same (a : cache_key, b : cache_key) : bool =
+      #gid a = #gid b
+      andalso #qSz a = #qSz b
+      andalso #qX a = #qX b
+      andalso #qY a = #qY b
+      andalso #hintTag a = #hintTag b
+      andalso #kindTag a = #kindTag b
+      andalso #kindSpread a = #kindSpread b
+      andalso #fh1 a = #fh1 b
+      andalso #fh2 a = #fh2 b
+  end
+
+  structure GlyphLru = LruCacheFn (GlyphKey)
 
   type cache = {
     maxEntries : int,
     maxBytes : int,
-    entries : cache_entry list ref,
-    curEntries : int ref,
-    curBytes : int ref,
+    lru : glyph_bitmap GlyphLru.cache option,
     hits : int ref,
-    misses : int ref,
-    clock : int ref
+    misses : int ref
   }
 
-  fun createCache {maxEntries : int, maxBytes : int} : cache = {
-    maxEntries = Int.max (0, maxEntries),
-    maxBytes = Int.max (0, maxBytes),
-    entries = ref [],
-    curEntries = ref 0,
-    curBytes = ref 0,
-    hits = ref 0,
-    misses = ref 0,
-    clock = ref 0
-  }
-
-  fun cacheStats (c : cache) : {entries : int, bytes : int, hits : int, misses : int} = {
-    entries = !(#curEntries c),
-    bytes = !(#curBytes c),
-    hits = !(#hits c),
-    misses = !(#misses c)
-  }
-
-  fun fontKey (font : OpenType.font) : string =
+  fun createCache {maxEntries : int, maxBytes : int} : cache =
     let
-      val fam = case OpenType.familyName font of SOME s => s | NONE => ""
-      val sty = case OpenType.styleName font of SOME s => s | NONE => ""
-      val ps = case OpenType.postScriptName font of SOME s => s | NONE => ""
-      val m = OpenType.metrics font
+      val me = Int.max (0, maxEntries)
+      val mb = Int.max (0, maxBytes)
+      val lruOpt =
+        if me <= 0 orelse mb <= 0 then NONE
+        else SOME (GlyphLru.new {maxEntries = me, maxWeight = SOME mb})
     in
-      fam ^ "|" ^ sty ^ "|" ^ ps ^ "|" ^ Int.toString (#numGlyphs m) ^ "|" ^ Int.toString (#unitsPerEm m)
+      {
+        maxEntries = me,
+        maxBytes = mb,
+        lru = lruOpt,
+        hits = ref 0,
+        misses = ref 0
+      }
+    end
+
+  fun cacheStats (c : cache) : {entries : int, bytes : int, hits : int, misses : int} =
+    case #lru c of
+      NONE => {entries = 0, bytes = 0, hits = !(#hits c), misses = !(#misses c)}
+    | SOME lru =>
+        {
+          entries = GlyphLru.size lru,
+          bytes = GlyphLru.totalWeight lru,
+          hits = !(#hits c),
+          misses = !(#misses c)
+        }
+
+  fun mixA (h : Word32.word, w : Word32.word) : Word32.word =
+    Word32.* (Word32.xorb (h, w), 0wx01000193)
+
+  fun mixB (h : Word32.word, w : Word32.word) : Word32.word =
+    Word32.* (Word32.xorb (h, w), 0wx85EBCA6B)
+
+  fun mixPairInt ((h1, h2) : Word32.word * Word32.word, n : int) : Word32.word * Word32.word =
+    let val w = Word32.fromInt n
+    in (mixA (h1, w), mixB (h2, w + 0wx9E3779B9)) end
+
+  fun mixByte ((h1, h2) : Word32.word * Word32.word, b : Word8.word) : Word32.word * Word32.word =
+    let val w = Word32.fromInt (Word8.toInt b)
+    in (mixA (h1, w), mixB (h2, w)) end
+
+  (* O(1) bounded hash of font metrics, head checkSumAdjustment/bbox, and outline table samples. *)
+  fun sampleTable8 (acc : Word32.word * Word32.word, tagId : int, v : Word8Vector.vector)
+      : Word32.word * Word32.word =
+    let
+      val n = Word8Vector.length v
+      val acc1 = mixPairInt (mixPairInt (acc, tagId), n)
+    in
+      if n <= 0 then acc1
+      else if n <= 8 then
+        let
+          fun lp (i, a) = if i >= n then a else lp (i + 1, mixByte (a, Word8Vector.sub (v, i)))
+        in lp (0, acc1) end
+      else
+        let
+          val a0 = mixByte (acc1, Word8Vector.sub (v, 0))
+          val a1 = mixByte (a0, Word8Vector.sub (v, n div 8))
+          val a2 = mixByte (a1, Word8Vector.sub (v, n div 4))
+          val a3 = mixByte (a2, Word8Vector.sub (v, (n * 3) div 8))
+          val a4 = mixByte (a3, Word8Vector.sub (v, n div 2))
+          val a5 = mixByte (a4, Word8Vector.sub (v, (n * 5) div 8))
+          val a6 = mixByte (a5, Word8Vector.sub (v, (n * 3) div 4))
+        in
+          mixByte (a6, Word8Vector.sub (v, n - 1))
+        end
+    end
+
+  fun fontHashPair (font : OpenType.font) : Word32.word * Word32.word =
+    let
+      val m = OpenType.metrics font
+      val p0 = (Fnv1a.init32, 0wx9E3779B9 : Word32.word)
+      val p1 = mixPairInt (mixPairInt (p0, #numGlyphs m), #unitsPerEm m)
+      val p2 = mixPairInt (mixPairInt (p1, #xMin m), #yMin m)
+      val p3 = mixPairInt (mixPairInt (p2, #xMax m), #yMax m)
+      val p4 = mixPairInt (mixPairInt (p3, #ascender m), #descender m)
+      val p5 =
+        case OpenType.rawTable (font, "head") of
+          NONE => mixPairInt (p4, ~1)
+        | SOME v =>
+            let
+              val n = Word8Vector.length v
+              val q0 = mixPairInt (p4, n)
+            in
+              if n >= 44 then
+                let
+                  val q1 = mixByte (mixByte (mixByte (mixByte (q0,
+                    Word8Vector.sub (v, 8)), Word8Vector.sub (v, 9)),
+                    Word8Vector.sub (v, 10)), Word8Vector.sub (v, 11))
+                in
+                  mixByte (mixByte (mixByte (mixByte (q1,
+                    Word8Vector.sub (v, 36)), Word8Vector.sub (v, 37)),
+                    Word8Vector.sub (v, 40)), Word8Vector.sub (v, 41))
+                end
+              else sampleTable8 (q0, 0, v)
+            end
+    in
+      case OpenType.rawTable (font, "glyf") of
+        SOME v => sampleTable8 (p5, 1, v)
+      | NONE =>
+          (case OpenType.rawTable (font, "CFF ") of
+             SOME v => sampleTable8 (p5, 2, v)
+           | NONE =>
+               (case OpenType.rawTable (font, "CFF2") of
+                  SOME v => sampleTable8 (p5, 3, v)
+                | NONE =>
+                    (case OpenType.rawTable (font, "hmtx") of
+                       SOME v => sampleTable8 (p5, 4, v)
+                     | NONE => mixPairInt (p5, 0))))
     end
 
   fun makeKey (font : OpenType.font, gid : int, sizePx : real,
                subX : real, subY : real, hint : hint_mode, kind : mask_kind) : cache_key =
     let
-      val qSz = Real.round (sizePx * 64.0)
-      val qX = Real.round (subX * 16.0)
-      val qY = Real.round (subY * 16.0)
-      val hTag = case hint of HintNone => "N" | HintAutoGrid => "A"
-      val kTag =
+      val (fh1, fh2) = fontHashPair font
+      val (kTag, kSpread) =
         case kind of
-          GrayscaleAA => "G"
-        | SubpixelLcdRgb => "L"
-        | Sdf {spreadPx} => "S" ^ Int.toString (Real.round (spreadPx * 16.0))
+          GrayscaleAA => (0, 0)
+        | SubpixelLcdRgb => (1, 0)
+        | Sdf {spreadPx} => (2, Real.round (spreadPx * 16.0))
     in
-      fontKey font ^ "#" ^ Int.toString gid ^ "#" ^ Int.toString qSz
-      ^ "#" ^ Int.toString qX ^ "#" ^ Int.toString qY ^ "#" ^ hTag ^ "#" ^ kTag
+      {
+        fh1 = fh1,
+        fh2 = fh2,
+        gid = gid,
+        qSz = Real.round (sizePx * 64.0),
+        qX = Real.round (subX * 16.0),
+        qY = Real.round (subY * 16.0),
+        hintTag = (case hint of HintNone => 0 | HintAutoGrid => 1),
+        kindTag = kTag,
+        kindSpread = kSpread
+      }
     end
 
   fun cacheLookup (c : cache, key : cache_key) : glyph_bitmap option =
-    let
-      fun find ([], _) = NONE
-        | find ((e : cache_entry) :: rest, front) =
-            if #key e = key then
-              let
-                val t = !(#clock c) + 1
-                val () = #clock c := t
-                val upd = {key = #key e, bitmap = #bitmap e, bytes = #bytes e, lastUsed = t}
-              in
-                #entries c := upd :: (List.revAppend (front, rest));
-                #hits c := !(#hits c) + 1;
-                SOME (#bitmap e)
-              end
-            else find (rest, e :: front)
-    in
-      find (!(#entries c), [])
-    end
+    case #lru c of
+      NONE => NONE
+    | SOME lru =>
+        (case GlyphLru.find (lru, key) of
+           SOME bm => (#hits c := !(#hits c) + 1; SOME bm)
+         | NONE => NONE)
 
   fun cacheInsert (c : cache, key : cache_key, bm : glyph_bitmap) : unit =
     let
       val sz = Word8Vector.length (#data bm) + 64
       val () = #misses c := !(#misses c) + 1
     in
-      if #maxEntries c <= 0 orelse #maxBytes c <= 0 orelse sz > #maxBytes c then ()
-      else
-        let
-          val t = !(#clock c) + 1
-          val () = #clock c := t
-          val newEntry : cache_entry = {key = key, bitmap = bm, bytes = sz, lastUsed = t}
-          fun evict (es : cache_entry list, cnt : int, bts : int) =
-            if cnt <= #maxEntries c andalso bts <= #maxBytes c then (es, cnt, bts)
-            else
-              case List.rev es of
-                [] => ([], 0, 0)
-              | victim :: restRev =>
-                  evict (List.rev restRev, cnt - 1, bts - #bytes victim)
-          val (es', cnt', bts') =
-            evict (newEntry :: !(#entries c), !(#curEntries c) + 1, !(#curBytes c) + sz)
-        in
-          #entries c := es';
-          #curEntries c := cnt';
-          #curBytes c := bts'
-        end
+      case #lru c of
+        NONE => ()
+      | SOME lru =>
+          if sz > #maxBytes c then ()
+          else GlyphLru.insertWeighted (lru, key, bm, sz)
     end
 
   (* ---- Analytical Scanline Rasterization & SDF (via Geom2d / Geom2dRaster) ---- *)
@@ -565,7 +666,7 @@ struct
 
       val () = List.app drawLine (#lines para)
     in
-      Image.Buffer.freeze buf
+      Image.Buffer.snapshot buf
     end
 
   fun compositeMathBox (c : cache) (cfg : {
@@ -614,6 +715,6 @@ struct
 
       val () = List.app drawPrim (#prims box)
     in
-      Image.Buffer.freeze buf
+      Image.Buffer.snapshot buf
     end
 end

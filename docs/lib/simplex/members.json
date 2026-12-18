@@ -1,7 +1,7 @@
 {
  "signatures": {
   "SIMPLEX": {
-   "doc": "Incremental linear constraint solver using general Simplex with symbolic\ninfinitesimals, Bland's rule, backtracking trails, branch-and-bound MIP,\nand Fourier-Motzkin variable projection.\n\nConstraints are affine forms `sum (c_i * x_i) + const` related to zero by\n`EQ`, `LE`, `LT`, `GE`, or `GT`. Strict inequalities are handled exactly\nusing symbolic infinitesimals `(v, k)` representing `v + k * eps`.\n\n",
+   "doc": "Incremental linear constraint solver using general Simplex with symbolic\ninfinitesimals, Bland's rule, backtracking trails, branch-and-bound MIP,\nand Fourier-Motzkin variable projection.\n\nConstraints are affine forms `sum (c_i * x_i) + const` related to zero by\n`Eq`, `Le`, `Lt`, `Ge`, or `Gt`. Strict inequalities are handled exactly\nusing symbolic infinitesimals `(v, k)` representing `v + k * eps`.\n\n",
    "page": "sig/SIMPLEX.md",
    "members": [
     {
@@ -28,14 +28,14 @@
     {
      "kind": "type",
      "name": "lin",
-     "spec": "type lin = (var * F.num) list * F.num",
-     "doc": "Affine linear expression `(terms, const)` representing `sum (c_i * x_i) + const`.\n\n",
+     "spec": "type lin = (F.num * var) list * F.num",
+     "doc": "Affine linear expression `(terms, const)` representing `sum (c_i * x_i) + const` with `(coeff, var)` pairs.\n\n",
      "page": "sig/SIMPLEX.md#type-lin"
     },
     {
      "kind": "datatype",
      "name": "rel",
-     "spec": "datatype rel =\n    EQ\n  | LE\n  | LT\n  | GE\n  | GT",
+     "spec": "datatype rel =\n    Eq\n  | Le\n  | Lt\n  | Ge\n  | Gt",
      "doc": "Comparison relation between an affine linear expression and zero.\n\n",
      "page": "sig/SIMPLEX.md#type-rel"
     },

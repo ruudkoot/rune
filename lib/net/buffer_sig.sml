@@ -7,7 +7,7 @@
    runtime a pool saves the collector the arrays a server would make for
    every read.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `NET_DRIVER` *)
 signature NET_BUFFER =

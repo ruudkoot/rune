@@ -2,7 +2,7 @@
    decoder, symmetric streaming writer, and official `yaml-test-suite`
    `.event` format codec.
 
-   Area: YAML *)
+   Area: Data formats *)
 signature YAML_STREAM =
 sig
   (* A `%YAML major.minor` version directive value. *)

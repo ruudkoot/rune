@@ -1,6 +1,6 @@
 # signature NET_INTERFACE
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; **NET_INTERFACE**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; **NET_INTERFACE**
 
 |  |  |
 | --- | --- |

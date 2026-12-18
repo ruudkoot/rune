@@ -76,11 +76,11 @@ struct
             andalso Json.encode (Json.String "\192\128\n") = "\"\\u00C0\\u0080\\n\"");
      check ("what is escaped reads back as Latin-1",
             Json.decode (Json.encode (Json.String "caf\233")) = Json.String "caf\195\169");
-     check ("a bad number refused", (ignore (Json.encode (Json.Number "01")); false) handle Domain => true);
+     check ("a bad number refused", (ignore (Json.encode (Json.Number "01")); false) handle JsonPos.JsonError _ => true);
      check ("a surrogate pair read", Json.decode "\"\\ud83d\\ude00\"" = Json.String "\240\159\152\128"))
 
   fun errors () =
-    let fun at s = (ignore (Json.decode s); ~1) handle Json.Syntax (i, _) => i
+    let fun at s = (ignore (Json.decode s); ~1) handle JsonPos.JsonError e => IntInf.toInt (#byteOffset (#startPos (#span e)))
     in
       check ("where a text breaks", at "[1, 2" = 5 andalso at "{\"a\" 1}" = 5 andalso at "tru" = 0
                                     andalso at "[1,]" = 3 andalso at "1 2" = 2)

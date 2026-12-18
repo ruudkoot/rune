@@ -88,12 +88,12 @@ sig
      Example: `let val cam = Geom3d.orbitCamera {target = Geom3d.origin3, distance = 5.0, azimuthDeg = 0.0, elevationDeg = 0.0, projection = Geom3d.Perspective {fovYRad = Math.pi / 3.0, aspect = 1.0, near = 0.5, far = 20.0}} val sc = {widthPt = 100.0, heightPt = 100.0, background = SOME Color.white, camera = cam, lightDir = Geom3d.unitZ, ambient = 0.3, root = Polygon3d {vertices = Vector.fromList [Geom3d.pt3 (~1.0, ~1.0, 0.0), Geom3d.pt3 (1.0, ~1.0, 0.0), Geom3d.pt3 (0.0, 1.0, 0.0)], fill = Color.black, stroke = NONE, shading = Unlit, opacity = 1.0}} val d = projectTo2d defaultHsr sc in Real.== (#widthPt d, 100.0) end` *)
   val projectTo2d : hsr_mode -> scene3d -> Draw.scene
 
-  (* `rasterizeZBuffer (book, cfg) sc` renders `sc` directly into an `Image.t` using a supersampled Z-buffer.
+  (* `rasterizeZBuffer cfg sc` renders `sc` directly into an `Image.t` using a supersampled Z-buffer.
 
      Performs 4D homogeneous frustum clipping, perspective-correct interpolation, depth-biased wireframes, and 2D billboard overlays.
 
      Raises: `DrawRaster.RasterLimitError` if `dpi` or canvas dimensions violate raster safety limits.
 
-     Example: `let val b = FontBook.default () val cam = Geom3d.orbitCamera {target = Geom3d.origin3, distance = 5.0, azimuthDeg = 0.0, elevationDeg = 0.0, projection = Geom3d.Isometric {scale = 2.0, aspect = 1.0, near = 0.5, far = 20.0}} val sc = {widthPt = 16.0, heightPt = 16.0, background = SOME Color.white, camera = cam, lightDir = Geom3d.unitZ, ambient = 0.3, root = Empty3d} val img = rasterizeZBuffer (b, {dpi = 72.0, supersample = 1}) sc in Image.width img = 16 andalso Image.height img = 16 end` *)
-  val rasterizeZBuffer : FontBook.t * {dpi : real, supersample : int} -> scene3d -> Image.t
+     Example: `let val cam = Geom3d.orbitCamera {target = Geom3d.origin3, distance = 5.0, azimuthDeg = 0.0, elevationDeg = 0.0, projection = Geom3d.Isometric {scale = 2.0, aspect = 1.0, near = 0.5, far = 20.0}} val sc = {widthPt = 16.0, heightPt = 16.0, background = SOME Color.white, camera = cam, lightDir = Geom3d.unitZ, ambient = 0.3, root = Empty3d} val img = rasterizeZBuffer {dpi = 72.0, supersample = 1} sc in Image.width img = 16 andalso Image.height img = 16 end` *)
+  val rasterizeZBuffer : {dpi : real, supersample : int} -> scene3d -> Image.t
 end

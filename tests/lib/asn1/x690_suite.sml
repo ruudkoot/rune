@@ -5,7 +5,7 @@ structure Asn1X690Suite =
 struct
   val check = Expect.that
 
-  fun hex s = valOf (Hex.decodeBytes s)
+  fun hex s = valOf (Hex.decode s)
 
   fun raisesCat (cat, f) =
     (ignore (f ()); false) handle Asn1Pos.Asn1Error e => #category e = cat
@@ -75,8 +75,8 @@ struct
           val dec = Asn1.parseDer der
           val der2 = Asn1.encodeDer dec
         in
-          check ("DER roundtrip idempotent: " ^ Asn1.pretty v,
-                 Word8Vector.length der = Word8Vector.length der2 andalso Hex.encodeBytes der = Hex.encodeBytes der2)
+          check ("DER roundtrip idempotent: " ^ Asn1.pretty 80 v,
+                 Word8Vector.length der = Word8Vector.length der2 andalso Hex.encode der = Hex.encode der2)
         end) vals;
       check ("UUID OID 2.25.<128-bit> exact roundtrip",
              Asn1Oid.toString (Asn1Oid.decodeContent (Asn1Oid.encodeContent uuidOid))
@@ -90,11 +90,11 @@ struct
   fun testNonMalleabilityAndBerCer () =
     let
       (* Known DER encodings verified against X.690 *)
-      val () = check ("DER BOOLEAN TRUE = 01 01 FF", Hex.encodeBytesUpper (Asn1.encodeDer (Asn1.Bool true)) = "0101FF")
-      val () = check ("DER INTEGER 128 = 02 02 00 80", Hex.encodeBytesUpper (Asn1.encodeDer (Asn1Build.int 128)) = "02020080")
-      val () = check ("DER INTEGER -128 = 02 01 80", Hex.encodeBytesUpper (Asn1.encodeDer (Asn1Build.int ~128)) = "020180")
-      val () = check ("DER INTEGER -129 = 02 02 FF 7F", Hex.encodeBytesUpper (Asn1.encodeDer (Asn1Build.int ~129)) = "0202FF7F")
-      val () = check ("DER NULL = 05 00", Hex.encodeBytesUpper (Asn1.encodeDer Asn1.Null) = "0500")
+      val () = check ("DER BOOLEAN TRUE = 01 01 FF", Hex.encodeUpper (Asn1.encodeDer (Asn1.Bool true)) = "0101FF")
+      val () = check ("DER INTEGER 128 = 02 02 00 80", Hex.encodeUpper (Asn1.encodeDer (Asn1Build.int 128)) = "02020080")
+      val () = check ("DER INTEGER -128 = 02 01 80", Hex.encodeUpper (Asn1.encodeDer (Asn1Build.int ~128)) = "020180")
+      val () = check ("DER INTEGER -129 = 02 02 FF 7F", Hex.encodeUpper (Asn1.encodeDer (Asn1Build.int ~129)) = "0202FF7F")
+      val () = check ("DER NULL = 05 00", Hex.encodeUpper (Asn1.encodeDer Asn1.Null) = "0500")
       (* Strict DER rejections *)
       val () = check ("DER rejects BOOLEAN 0x01", raisesCat (Asn1Pos.Canonical, fn () => Asn1.parseDer (hex "010101")))
       val () = check ("BER accepts BOOLEAN 0x01", Asn1.equal (Asn1.parseBer (hex "010101"), Asn1.Bool true))
@@ -134,7 +134,7 @@ struct
       val der = Asn1.encodeDer v
       val pemText = Asn1.encodePem {label = "TEST DATA", headers = [], bytes = der}
       val blk = Asn1.parsePem pemText
-      val () = check ("RFC 7468 PEM roundtrip", #label blk = "TEST DATA" andalso Hex.encodeBytes (#bytes blk) = Hex.encodeBytes der)
+      val () = check ("RFC 7468 PEM roundtrip", #label blk = "TEST DATA" andalso Hex.encode (#bytes blk) = Hex.encode der)
       (* 1-byte push invariance *)
       val n = Word8Vector.length der
       fun feed1 (i, dec, acc) =
@@ -142,11 +142,11 @@ struct
         else
           let val (evs, dec') = Asn1Stream.feed (dec, Word8VectorSlice.slice (der, i, SOME 1))
           in feed1 (i + 1, dec', List.revAppend (evs, acc)) end
-      val pushEvs = feed1 (0, Asn1Stream.pushDecoder Asn1Config.der, [])
-      val pullEvs = List.rev (Asn1Stream.fold (op ::) [] (Asn1Stream.fromBytes Asn1Config.der der))
+      val pushEvs = List.map #1 (feed1 (0, Asn1Stream.pushDecoder Asn1Config.der, []))
+      val pullEvs = List.rev (Asn1Stream.fold (fn (ev, _, acc) => ev :: acc) [] (Asn1Stream.fromBytes Asn1Config.der der))
       val () = check ("1-byte push matches pull event count", length pushEvs = length pullEvs andalso length pushEvs = 5)
       (* Value Notation roundtrip *)
-      val vn = Asn1.pretty v
+      val vn = Asn1.pretty 80 v
       val parsedVn = Asn1.parseValueNotation vn
       val () = check ("Value Notation pretty + parse roundtrip", Asn1.equal (parsedVn, v))
       (* Binary hex dump diagnostic formatting *)

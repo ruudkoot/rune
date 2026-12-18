@@ -54,7 +54,7 @@ struct
   fun digest (file : string) : string =
     let val s = BinIO.openIn file
         val bytes = Byte.bytesToString (BinIO.inputAll s) before BinIO.closeIn s
-    in Hex.fromBytes (Sha256.digest (unprovenanced bytes)) end
+    in Hex.encodeString (Sha256.digest (unprovenanced bytes)) end
 
   fun words (file : string) : string list = if exists file then String.tokens Char.isSpace (read file) else []
   fun cargs (p : string) : string list = words (String.substring (p, 0, size p - 4) ^ ".cargs")

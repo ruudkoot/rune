@@ -6,7 +6,7 @@
    a law are compared as outcomes: equal values, or the same exception
    (docs/plans/quickcheck.md, D6).
 
-   Area: Property testing *)
+   Area: Testing *)
 signature PROP =
 sig
   (* A property. *)

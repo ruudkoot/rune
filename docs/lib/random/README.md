@@ -3,9 +3,9 @@
 Pseudo-random numbers: SplitMix64, a generator that can be split into two
 independent ones and read as a hash of a counter.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [b](index/b.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Random numbers
+## Testing
 
 | Signature |  |
 | --- | --- |

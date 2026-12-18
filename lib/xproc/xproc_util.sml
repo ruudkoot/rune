@@ -58,47 +58,17 @@ struct
   (* ---- Content-Type classification and matching ---- *)
 
   fun baseMediaType (ct : string) : string =
-    let
-      val n = size ct
-      fun findSemi i =
-        if i >= n then n
-        else if String.sub (ct, i) = #";" then i
-        else findSemi (i + 1)
-      val semi = findSemi 0
-    in
-      toLowerAscii (trim (String.substring (ct, 0, semi)))
-    end
+    case MediaType.parse ct of
+      SOME mt => MediaType.essence mt
+    | NONE => ""
 
   fun charsetParam (ct : string) : Encoding.scheme option =
-    let
-      val parts = String.fields (fn c => c = #";") ct
-      fun findCharset [] = NONE
-        | findCharset (p :: ps) =
-            let
-              val t = trim p
-              val n = size t
-              fun findEq i = if i >= n then NONE else if String.sub (t, i) = #"=" then SOME i else findEq (i + 1)
-            in
-              case findEq 0 of
-                SOME eq =>
-                  let
-                    val k = toLowerAscii (trim (String.substring (t, 0, eq)))
-                    val v0 = trim (String.extract (t, eq + 1, NONE))
-                    val v =
-                      if size v0 >= 2 andalso String.sub (v0, 0) = #"\"" andalso String.sub (v0, size v0 - 1) = #"\"" then
-                        String.substring (v0, 1, size v0 - 2)
-                      else v0
-                  in
-                    if k = "charset" then Encoding.fromName v
-                    else findCharset ps
-                  end
-              | NONE => findCharset ps
-            end
-    in
-      case parts of
-        _ :: rest => findCharset rest
-      | [] => NONE
-    end
+    case MediaType.parse ct of
+      SOME mt =>
+        (case MediaType.param (mt, "charset") of
+           SOME cs => Encoding.fromName cs
+         | NONE => NONE)
+    | NONE => NONE
 
   fun isXmlContentType (ct : string) : bool =
     let val b = baseMediaType ct
@@ -383,8 +353,8 @@ struct
     let
       val jv =
         Json.decode src
-        handle Json.Syntax (off, msg) =>
-          fail ("XD0057", "Invalid JSON at offset " ^ Int.toString off ^ ": " ^ msg)
+        handle JsonPos.JsonError e =>
+          fail ("XD0057", "Invalid JSON at offset " ^ IntInf.toString (#byteOffset (#startPos (#span e))) ^ ": " ^ #message e)
       val it =
         case jv of
           Json.Null => jsonNullItem

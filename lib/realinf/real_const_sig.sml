@@ -2,7 +2,7 @@
    fast binary splitting and Brent-McMillan algorithms, cached monotonically by
    precision.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature REAL_CONST =
 sig
   (* `pi prec` computes a certified ball enclosing `pi` to `prec` bits via Chudnovsky binary splitting.

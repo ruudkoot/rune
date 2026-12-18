@@ -1,6 +1,6 @@
 # structure Base64
 
-[Binary](../README.md) &rsaquo; Data structures and binary &rsaquo; [Structures](../structures.md) &rsaquo; **Base64**
+[Binary](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; [Structures](../structures.md) &rsaquo; **Base64**
 
 |  |  |
 | --- | --- |

@@ -6,7 +6,7 @@
    for all five numeric types. In batch programs compiled by `rune`, printer
    registration is a zero-cost no-op.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature REAL_INF_REPL =
 sig
   (* `setDigits d` sets `RealInf.replDigits` to `d` (clamped to `[1, 100000]`).

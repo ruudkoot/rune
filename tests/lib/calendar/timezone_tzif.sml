@@ -784,6 +784,35 @@ struct
       ]
       val loadedOk =
         List.all (fn z => TimeZone.name (TimeZone.load (smallCache, z)) = z) lruOrder
+
+      (* Regression check for LruCacheFn capacity=1 and capacity=2 eviction,
+         recency promotion, and lookup correctness against defCache. *)
+      val cap1Cache = TimeZone.createCache {zoneinfoDir = "/usr/share/zoneinfo", maxEntries = 1}
+      val cap2Cache = TimeZone.createCache {zoneinfoDir = "/usr/share/zoneinfo", maxEntries = 2}
+      val probeJuly = utcInst (2024, 7, 1, 12, 0, 0)
+      fun matchesDef cache z =
+        let
+          val tz = TimeZone.load (cache, z)
+          val refTz = TimeZone.load (defCache, z)
+          val e1 = TimeZone.fromInstant (tz, DateTime.unixEpochInstant)
+          val e2 = TimeZone.fromInstant (refTz, DateTime.unixEpochInstant)
+          val j1 = TimeZone.fromInstant (tz, probeJuly)
+          val j2 = TimeZone.fromInstant (refTz, probeJuly)
+        in
+          TimeZone.name tz = z
+          andalso #info e1 = #info e2
+          andalso #localPlain e1 = #localPlain e2
+          andalso #info j1 = #info j2
+          andalso #localPlain j1 = #localPlain j2
+        end
+      val evictionSeq = [
+        "Europe/Amsterdam", "America/New_York", "Europe/Amsterdam",
+        "Asia/Tokyo", "Australia/Sydney", "America/New_York",
+        "Pacific/Apia", "Europe/London", "Europe/Amsterdam",
+        "America/Los_Angeles", "Asia/Tokyo", "UTC"
+      ]
+      val cap1Ok = List.all (matchesDef cap1Cache) evictionSeq
+      val cap2Ok = List.all (matchesDef cap2Cache) evictionSeq
     in
       check ("createCache rejects non-positive maxEntries",
         raisesTzError (fn () => TimeZone.createCache {zoneinfoDir = "/usr/share/zoneinfo", maxEntries = 0})
@@ -813,7 +842,8 @@ struct
           "zone.tab"
         ]);
 
-      check ("Bounded LRU cache handles eviction and reloads cleanly", loadedOk);
+      check ("Bounded LRU cache handles eviction and reloads cleanly",
+        loadedOk andalso cap1Ok andalso cap2Ok);
 
       check ("availableZones returns >= 400 sorted canonical IDs excluding metadata/posix/right",
         List.length zones >= 400

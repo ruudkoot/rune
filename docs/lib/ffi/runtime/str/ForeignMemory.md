@@ -29,8 +29,8 @@ What each means is on [`FOREIGN_MEMORY`](../sig/FOREIGN_MEMORY.md); the types ar
 | val | [`allocate`](../sig/FOREIGN_MEMORY.md#val-allocate) | `int -> buffer` |
 | val | [`fromBytes`](../sig/FOREIGN_MEMORY.md#val-frombytes) | `string -> buffer` |
 | val | [`length`](../sig/FOREIGN_MEMORY.md#val-length) | `buffer -> int` |
-| val | [`pointer`](../sig/FOREIGN_MEMORY.md#val-pointer) | `{length : int, pointer : resource} -> buffer` |
-| val | [`raw`](../sig/FOREIGN_MEMORY.md#val-raw) | `buffer -> resource` |
+| val | [`pointer`](../sig/FOREIGN_MEMORY.md#val-pointer) | `{length : int, pointer : RuneForeign.resource} -> buffer` |
+| val | [`raw`](../sig/FOREIGN_MEMORY.md#val-raw) | `buffer -> RuneForeign.resource` |
 | val | [`read`](../sig/FOREIGN_MEMORY.md#val-read) | `buffer * int * int -> string` |
 | val | [`release`](../sig/FOREIGN_MEMORY.md#val-release) | `buffer -> unit` |
 | val | [`slice`](../sig/FOREIGN_MEMORY.md#val-slice) | `buffer * int * int -> buffer` |

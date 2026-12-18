@@ -15,7 +15,7 @@ struct
     maxDepth : int
   }
 
-  type rect_px = {x : int, y : int, width : int, height : int}
+  type rect_px = Image.rect
 
   type options = {
     dpi : real,
@@ -305,13 +305,9 @@ struct
               if rw <= 0 orelse rh <= 0 then NONE
               else
                 let
-                  val fillRule =
-                    case rule of
-                      Draw.NonZero => Geom2dRaster.NonZero
-                    | Draw.EvenOdd => Geom2dRaster.EvenOdd
                   val out = Geom2dRaster.rasterizeEdges {
                     region = {x0 = rx0, y0 = ry0, width = rw, height = rh},
-                    fillRule = fillRule,
+                    fillRule = rule,
                     edges = edges
                   }
                 in
@@ -1355,7 +1351,7 @@ struct
         end
     end
 
-  fun rasterizeWithCache (cache : FontRaster.cache, _ : FontBook.t, opts : options)
+  fun rasterizeWithCache (cache : FontRaster.cache, opts : options)
                          (sc : Draw.scene) : Image.t =
     let
       val {ox, oy, w, h, ptToPx, ...} =
@@ -1371,16 +1367,16 @@ struct
       canvasToImage cv
     end
 
-  fun rasterize (book : FontBook.t, opts : options) (sc : Draw.scene) : Image.t =
+  fun rasterize (opts : options) (sc : Draw.scene) : Image.t =
     let
       val cache = FontRaster.createCache {maxEntries = 1024, maxBytes = 4194304}
     in
-      rasterizeWithCache (cache, book, opts) sc
+      rasterizeWithCache (cache, opts) sc
     end
 
   (* Internal helper for Draw3d Z-buffer to overlay 2D billboards directly onto a
      premultiplied linear-sRGB canvas without resampling the underlying 3D image. *)
-  fun overlayNodeOntoCanvas (book : FontBook.t, dpi : real, cv : canvas, node : Draw.node) : unit =
+  fun overlayNodeOntoCanvas (dpi : real, cv : canvas, node : Draw.node) : unit =
     let
       val cache = FontRaster.createCache {maxEntries = 512, maxBytes = 2097152}
       val opts : options = {
@@ -1392,7 +1388,6 @@ struct
         limits = defaultLimits
       }
       val rootCtm = G.scale (dpi / 72.0, dpi / 72.0)
-      val _ = book
     in
       renderNode (cache, opts, 0, cv, NONE, rootCtm, node)
     end

@@ -4,8 +4,8 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `Domain`: [`label`](sig/FD_SOLVER.md#val-label) of FD_SOLVER
-- `Subscript`: [`restore`](sig/FD_SOLVER.md#val-restore) of FD_SOLVER, [`domain`](sig/FD_SOLVER.md#val-domain) of FD_SOLVER, [`degree`](sig/FD_SOLVER.md#val-degree) of FD_SOLVER, [`constrainDomain`](sig/FD_SOLVER.md#val-constraindomain) of FD_SOLVER
+- `Domain`: [`restore`](sig/FD_SOLVER.md#val-restore) of FD_SOLVER, [`label`](sig/FD_SOLVER.md#val-label) of FD_SOLVER
+- `Subscript`: [`domain`](sig/FD_SOLVER.md#val-domain) of FD_SOLVER, [`degree`](sig/FD_SOLVER.md#val-degree) of FD_SOLVER, [`constrainDomain`](sig/FD_SOLVER.md#val-constraindomain) of FD_SOLVER
 
 ---
 

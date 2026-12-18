@@ -134,7 +134,7 @@ struct
     let
       val opened = ref []
       fun piece (Text s) = s
-        | piece (Newline i) = "\n" ^ CharVector.tabulate (i, fn _ => #" ")
+        | piece (Newline i) = "\n" ^ CharVector.tabulate (Int.max (0, i), fn _ => #" ")
         | piece (Begin a) = (opened := a :: !opened; start a)
         | piece End = (case !opened of a :: rest => (opened := rest; finish a) | [] => "")
     in

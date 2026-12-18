@@ -1730,13 +1730,13 @@ struct
   (* ---- Persistent AVL Map (keyed by XdmAtomic.compareSameKey) ---- *)
 
   val mapEmpty : xdm_map = AtomicMap.empty
-  fun mapSize (m : xdm_map) : int = AtomicMap.numItems m
+  fun mapSize (m : xdm_map) : int = AtomicMap.size m
   fun mapGet (m : xdm_map, k : XdmAtomic.atomic) : seq option = AtomicMap.find (m, k)
   fun mapContains (m : xdm_map, k : XdmAtomic.atomic) : bool = AtomicMap.member (m, k)
   fun mapPut (m : xdm_map, k : XdmAtomic.atomic, v : seq) : xdm_map = AtomicMap.insert (m, k, v)
   fun mapRemove (m : xdm_map, k : XdmAtomic.atomic) : xdm_map = AtomicMap.remove (m, k)
-  fun mapEntries (m : xdm_map) : (XdmAtomic.atomic * seq) list = AtomicMap.listItemsi m
-  fun mapKeys (m : xdm_map) : XdmAtomic.atomic list = AtomicMap.listKeys m
+  fun mapEntries (m : xdm_map) : (XdmAtomic.atomic * seq) list = AtomicMap.toList m
+  fun mapKeys (m : xdm_map) : XdmAtomic.atomic list = AtomicMap.keys m
 
   (* ---- Persistent 16-way Radix Vector Array (1-based) ---- *)
 

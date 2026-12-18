@@ -1,6 +1,6 @@
 # Simulated networks
 
-<!-- Area: Protocols -->
+<!-- Area: Networking and protocols -->
 
 A simulated network for tests (`SimNet`): hosts with addresses, links with
 latency, loss, reordering and bandwidth, partitions, a virtual clock and a

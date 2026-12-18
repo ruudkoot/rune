@@ -5,12 +5,13 @@ Resource Identifiers (IRIs): strict syntax parsing, component extraction,
 RFC 3986 §5.2 relative reference resolution with dot-segment removal, and
 IRI-to-URI percent-encoding conversion.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [c](index/c.md) [e](index/e.md) [h](index/h.md) [i](index/i.md) [n](index/n.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Protocols
+## XML and Web
 
 | Signature |  |
 | --- | --- |
+| [`MEDIA_TYPE`](sig/MEDIA_TYPE.md) | RFC 9110 section 8.3.1 Media Type parser, formatter, and `Accept` content negotiation shared across `lib/http`, `lib/rdf/http`, `lib/jsonrpc`, `lib/xinclude`, and `lib/xproc`. |
 | [`URI`](sig/URI.md) | Uniform Resource Identifiers (RFC 3986) and Internationalized Resource Identifiers (RFC 3987): strict parsing, component inspection, relative reference resolution and IRI-to-URI mapping. |
 
 ---

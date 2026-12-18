@@ -12,11 +12,12 @@ documented when a comment describes it, alone or together with the entry before 
 | [`YAML_CURSOR`](sig/YAML_CURSOR.md) | 28 | 28 | 100% | 27 | 27 |
 | [`YAML_DOC`](sig/YAML_DOC.md) | 54 | 54 | 100% | 50 | 50 |
 | [`YAML_NODE`](sig/YAML_NODE.md) | 25 | 25 | 100% | 15 | 15 |
+| [`YAML_PATCH`](sig/YAML_PATCH.md) | 7 | 7 | 100% | 5 | 5 |
 | [`YAML_PATH`](sig/YAML_PATH.md) | 18 | 18 | 100% | 15 | 15 |
 | [`YAML_POS`](sig/YAML_POS.md) | 10 | 10 | 100% | 3 | 3 |
 | [`YAML_SCHEMA`](sig/YAML_SCHEMA.md) | 33 | 33 | 100% | 9 | 9 |
 | [`YAML_STREAM`](sig/YAML_STREAM.md) | 26 | 26 | 100% | 20 | 20 |
-| **all** | 295 | 295 | 100% | 224 | 224 |
+| **all** | 302 | 302 | 100% | 229 | 229 |
 
 ## Members a signature describes
 
@@ -25,12 +26,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-10 structures have a page, with 295 members, of which 295 (100%) are described by a signature.
+11 structures have a page, with 302 members, of which 302 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 15 of them, in [`YAML`](sig/YAML.md) (3), [`YAML_BUILD`](sig/YAML_BUILD.md) (1), [`YAML_DOC`](sig/YAML_DOC.md) (1), [`YAML_PATH`](sig/YAML_PATH.md) (2), [`YAML_POS`](sig/YAML_POS.md) (3), [`YAML_SCHEMA`](sig/YAML_SCHEMA.md) (4), [`YAML_STREAM`](sig/YAML_STREAM.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 16 of them, in [`YAML`](sig/YAML.md) (3), [`YAML_BUILD`](sig/YAML_BUILD.md) (1), [`YAML_DOC`](sig/YAML_DOC.md) (1), [`YAML_PATCH`](sig/YAML_PATCH.md) (1), [`YAML_PATH`](sig/YAML_PATH.md) (2), [`YAML_POS`](sig/YAML_POS.md) (3), [`YAML_SCHEMA`](sig/YAML_SCHEMA.md) (4), [`YAML_STREAM`](sig/YAML_STREAM.md) (1).
 
 ---
 

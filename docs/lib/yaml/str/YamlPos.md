@@ -1,6 +1,6 @@
 # structure YamlPos
 
-[YAML](../README.md) &rsaquo; YAML &rsaquo; [Structures](../structures.md) &rsaquo; **YamlPos**
+[YAML](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **YamlPos**
 
 |  |  |
 | --- | --- |
@@ -24,7 +24,7 @@ What each means is on [`YAML_POS`](../sig/YAML_POS.md); the types are this struc
 | --- | --- | --- |
 | type | [`error`](../sig/YAML_POS.md#type-error) | `{category : error_category, code : string, context : string option, message : string, span : span}` |
 | datatype | [`error_category`](../sig/YAML_POS.md#type-error_category) | `Lexical` &#124; `Syntax` &#124; `Directive` &#124; `Tag` &#124; `Anchor` &#124; `Alias` &#124; `CyclicAlias` &#124; `DuplicateKey` &#124; `Schema` &#124; `Encoding` &#124; `Limit` &#124; `Path` &#124; `Patch` &#124; `Serialization` &#124; `Io` |
-| type | [`pos`](../sig/YAML_POS.md#type-pos) | `{byteOffset : int, column : int, line : int}` |
+| type | [`pos`](../sig/YAML_POS.md#type-pos) | `{bitOffset : int, byteOffset : IntInf.int, column : int, line : int}` |
 | type | [`span`](../sig/YAML_POS.md#type-span) | `{endPos : pos, source : string option, startPos : pos}` |
 | exception | [`YamlError`](../sig/YAML_POS.md#exn-yamlerror) | `of error` |
 | val | [`emptySpan`](../sig/YAML_POS.md#val-emptyspan) | `span` |

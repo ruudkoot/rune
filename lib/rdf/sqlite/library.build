@@ -1,0 +1,8 @@
+(* Persistent ACID B-tree RDF 1.1/1.2 quadstore over lib/sqlite and lib/rdf
+   (docs/plans/lib/rdf.md, M11). Rune-only (AGENTS.md). *)
+requires sqlite rdf end
+exports (signature RDF_SQLITE, structure RdfSqlite)
+annotate "demand" in
+  rdf_sqlite_sig.sml
+  rdf_sqlite.sml
+end

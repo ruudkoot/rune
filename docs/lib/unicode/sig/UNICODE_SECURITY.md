@@ -1,6 +1,6 @@
 # signature UNICODE_SECURITY
 
-[Unicode](../README.md) &rsaquo; Unicode &rsaquo; **UNICODE_SECURITY**
+[Unicode](../README.md) &rsaquo; Text and terminals &rsaquo; **UNICODE_SECURITY**
 
 |  |  |
 | --- | --- |
@@ -193,7 +193,7 @@ val resolvedScripts : string -> string list option
 `s`, the scripts that every code point of `s` has, or `NONE` for every
 script.
 
-**Example** `resolvedScripts "x\206\187" = SOME [] andalso resolvedScripts "\206\187" = SOME ["Grek"]`, x and λ
+**Example** `resolvedScripts "x\206\187" = SOME [] andalso resolvedScripts "\206\187" = SOME ["Grek"]`, x and lambda
 
 ### <a name="val-issinglescript"></a>`isSingleScript`
 
@@ -258,7 +258,7 @@ It is the NFD of `s` without its default ignorable code points, each
 code point replaced by its prototype in confusables.txt, and the NFD of
 that.
 
-**Example** `skeleton "\208\176" = "a"`, a Cyrillic а
+**Example** `skeleton "\208\176" = "a"`, a Cyrillic U+0430
 
 ### <a name="val-isconfusable"></a>`isConfusable`
 
@@ -269,7 +269,7 @@ val isConfusable : string * string -> bool
 `isConfusable (s, t)` is whether the UTF-8 strings `s` and `t` have the
 same skeleton.
 
-**Example** `isConfusable ("paypal", "p\208\176yp\208\176l")`, with two Cyrillic а
+**Example** `isConfusable ("paypal", "p\208\176yp\208\176l")`, with two Cyrillic U+0430
 
 ---
 

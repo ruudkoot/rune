@@ -1,12 +1,12 @@
 # structure DynArray
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; [Structures](../structures.md) &rsaquo; **DynArray**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; [Structures](../structures.md) &rsaquo; **DynArray**
 
 |  |  |
 | --- | --- |
 | Signature | [`DYN_ARRAY`](../sig/DYN_ARRAY.md) |
 | Status | required |
-| Members | 15 |
+| Members | 21 |
 | Tests | not listed |
 | Source | [lib/collections/dyn\_array.sml](../../../../lib/collections/dyn_array.sml) |
 
@@ -26,12 +26,18 @@ What each means is on [`DYN_ARRAY`](../sig/DYN_ARRAY.md); the types are this str
 | --- | --- | --- |
 | type | [`t`](../sig/DYN_ARRAY.md#type-t) | *a type of its own* |
 | val | [`app`](../sig/DYN_ARRAY.md#val-app) | `('a -> unit) -> 'a t -> unit` |
+| val | [`appi`](../sig/DYN_ARRAY.md#val-appi) | `(int * 'a -> unit) -> 'a t -> unit` |
 | val | [`clear`](../sig/DYN_ARRAY.md#val-clear) | `'a t -> unit` |
 | val | [`ensure`](../sig/DYN_ARRAY.md#val-ensure) | `'a t * int -> unit` |
 | val | [`foldl`](../sig/DYN_ARRAY.md#val-foldl) | `('a * 'b -> 'b) -> 'b -> 'a t -> 'b` |
+| val | [`foldli`](../sig/DYN_ARRAY.md#val-foldli) | `(int * 'a * 'b -> 'b) -> 'b -> 'a t -> 'b` |
+| val | [`foldr`](../sig/DYN_ARRAY.md#val-foldr) | `('a * 'b -> 'b) -> 'b -> 'a t -> 'b` |
+| val | [`fromList`](../sig/DYN_ARRAY.md#val-fromlist) | `'a list -> 'a t` |
+| val | [`fromVector`](../sig/DYN_ARRAY.md#val-fromvector) | `'a vector -> 'a t` |
 | val | [`isEmpty`](../sig/DYN_ARRAY.md#val-isempty) | `'a t -> bool` |
 | val | [`length`](../sig/DYN_ARRAY.md#val-length) | `'a t -> int` |
 | val | [`new`](../sig/DYN_ARRAY.md#val-new) | `int * 'a -> 'a t` |
+| val | [`peek`](../sig/DYN_ARRAY.md#val-peek) | `('a -> bool) -> 'a t -> 'a option` |
 | val | [`pop`](../sig/DYN_ARRAY.md#val-pop) | `'a t -> 'a option` |
 | val | [`push`](../sig/DYN_ARRAY.md#val-push) | `'a t * 'a -> unit` |
 | val | [`sub`](../sig/DYN_ARRAY.md#val-sub) | `'a t * int -> 'a` |

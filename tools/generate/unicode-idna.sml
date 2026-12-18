@@ -40,7 +40,7 @@ struct
     "DerivedCoreProperties.txt",
     "DerivedNormalizationProps.txt",
     "UnicodeData.txt",
-    "Scripts.txt"
+    "Blocks.txt"
   ]
 
   fun fetchIdna cfg directory =
@@ -78,33 +78,8 @@ struct
       ^ what ^ "\n\n"
       ^ "   A table is a string of numbers in base 32, built at its first\n"
       ^ "   use. Made from (sha256, first 16 digits):\n\n"
-      ^ sums ^ "\n\n   Area: IDNA *)"
+      ^ sums ^ "\n\n   Area: XML and Web *)"
     end
-
-  fun bidiCode s =
-    case s of
-      "L" => 0 | "Left_To_Right" => 0
-    | "R" => 1 | "Right_To_Left" => 1
-    | "AL" => 2 | "Arabic_Letter" => 2
-    | "EN" => 3 | "European_Number" => 3
-    | "ES" => 4 | "European_Separator" => 4
-    | "CS" => 5 | "Common_Separator" => 5
-    | "ET" => 6 | "European_Terminator" => 6
-    | "ON" => 7 | "Other_Neutral" => 7
-    | "BN" => 8 | "Boundary_Neutral" => 8
-    | "NSM" => 9 | "Nonspacing_Mark" => 9
-    | "AN" => 10 | "Arabic_Number" => 10
-    | _ => 11
-
-  fun joiningCode s =
-    case s of
-      "U" => 0 | "Non_Joining" => 0
-    | "C" => 1 | "Join_Causing" => 1
-    | "T" => 2 | "Transparent" => 2
-    | "L" => 3 | "Left_Joining" => 3
-    | "R" => 4 | "Right_Joining" => 4
-    | "D" => 5 | "Dual_Joining" => 5
-    | _ => raise Failed ("unknown Joining_Type: " ^ s)
 
   fun idna2008Code s =
     case s of
@@ -114,39 +89,6 @@ struct
     | "CONTEXTO" => 3
     | "DISALLOWED" => 4
     | _ => raise Failed ("unknown Idna2008 category: " ^ s)
-
-  fun readMissingDefaults path =
-    let
-      val stream = TextIO.openIn path
-      fun loop acc =
-        case TextIO.inputLine stream of
-          NONE => List.rev acc
-        | SOME line =>
-            let
-              val s = trim line
-            in
-              if String.isPrefix "# @missing:" s then
-                let
-                  val rest = trim (String.extract (s, size "# @missing:", NONE))
-                in
-                  case List.map trim (fields #";" rest) of
-                    rng :: prop :: _ =>
-                      let
-                        val (a, b) =
-                          case T.splitAt ".." rng of
-                            NONE => (hex rng, hex rng)
-                          | SOME (x, y) => (hex x, hex y)
-                      in
-                        loop ((a, b, prop) :: acc)
-                      end
-                  | _ => loop acc
-                end
-              else
-                loop acc
-            end
-    in
-      loop [] before TextIO.closeIn stream
-    end
 
   fun zigzag d = if d >= 0 then 2 * d else ~2 * d - 1
 
@@ -374,44 +316,7 @@ struct
       val () = deriveAndVerifyIdna2008 directory idna2008
       val idna2008Runs = List.filter (fn (_, _, v) => v <> 0) (runs (fn c => Array.sub (idna2008, c)) top)
 
-      (* 3. RFC 5893 DerivedBidiClass.txt (applying @missing defaults first!) *)
-      val bidi = Array.array (top, 0)
-      val () = List.app (fn (a, b, prop) =>
-        let val v = bidiCode prop
-        in rangeEach a b (fn c => Array.update (bidi, c, v)) end)
-        (readMissingDefaults (directory ^ "/DerivedBidiClass.txt"))
-      val () = List.app (fn (a, b, f) =>
-        let val v = bidiCode (hd f)
-        in rangeEach a b (fn c => Array.update (bidi, c, v)) end)
-        (records (directory ^ "/DerivedBidiClass.txt"))
-      val bidiRuns = List.filter (fn (_, _, v) => v <> 0) (runs (fn c => Array.sub (bidi, c)) top)
-
-      (* 4. RFC 5892 Appendix A.1 DerivedJoiningType.txt *)
-      val joining = Array.array (top, 0)
-      val () = List.app (fn (a, b, f) =>
-        let val v = joiningCode (hd f)
-        in rangeEach a b (fn c => Array.update (joining, c, v)) end)
-        (records (directory ^ "/DerivedJoiningType.txt"))
-      val joiningRuns = List.filter (fn (_, _, v) => v <> 0) (runs (fn c => Array.sub (joining, c)) top)
-
-      (* 5. RFC 5892 Appendix A.4-A.7 raw UAX #24 Scripts (Greek=1, Hebrew=2, Hiragana/Katakana/Han=3) *)
-      val script = Array.array (top, 0)
-      val () = List.app (fn (a, b, f) =>
-        let
-          val v =
-            case hd f of
-              "Greek" => 1
-            | "Hebrew" => 2
-            | "Hiragana" => 3
-            | "Katakana" => 3
-            | "Han" => 3
-            | _ => 0
-        in
-          if v <> 0 then rangeEach a b (fn c => Array.update (script, c, v)) else ()
-        end) (records (directory ^ "/Scripts.txt"))
-      val scriptRuns = List.filter (fn (_, _, v) => v <> 0) (runs (fn c => Array.sub (script, c)) top)
-
-      (* 6. Exact Nd decimal numbering-system zero bases from UnicodeData.txt *)
+      (* 3. Exact Nd decimal numbering-system zero bases from UnicodeData.txt *)
       val ndEntries = ref [] : (int * int) list ref
       val () = List.app (fn (c, c', f) =>
         let
@@ -479,15 +384,12 @@ struct
       val sourceFiles = [
         "IdnaMappingTable.txt",
         "Idna2008.txt",
-        "DerivedBidiClass.txt",
-        "DerivedJoiningType.txt",
-        "Scripts.txt",
         "UnicodeData.txt"
       ]
 
       val data =
         [idnaHeader cfg
-           "The data of Unicode 18.0.0 UTS #46, RFC 5892 IDNA2008, RFC 5893 Bidi,\n   Joining_Type, CONTEXTO raw scripts, and Nd decimal zero bases\n   (lib/idna/idna_table.sml)."
+           "The data of Unicode 18.0.0 UTS #46, RFC 5892 IDNA2008, and Nd decimal\n   zero bases (lib/idna/idna_table.sml)."
            sourceFiles]
         @ beginModule cfg "IdnaData"
         @ [text (field "NUMBERS" cfg),
@@ -505,15 +407,6 @@ struct
            numberTable "idna2008" (deltaRanges idna2008Runs)
              "RFC 5892 Idna2008 category other than Unassigned (0): lo, hi, cat (1=PValid, 2=ContextJ, 3=ContextO, 4=Disallowed)"
              "ranges", "",
-           numberTable "bidi" (deltaRanges bidiRuns)
-             "RFC 5893 Bidi_Class other than L (0): lo, hi, cls (1=R, 2=AL, 3=EN, 4=ES, 5=CS, 6=ET, 7=ON, 8=BN, 9=NSM, 10=AN, 11=Other)"
-             "ranges", "",
-           numberTable "joining" (deltaRanges joiningRuns)
-             "Joining_Type other than U (0): lo, hi, jt (1=C, 2=T, 3=L, 4=R, 5=D)"
-             "ranges", "",
-           numberTable "contextoScript" (deltaRanges scriptRuns)
-             "raw UAX #24 Script for RFC 5892 CONTEXTO A.4-A.7: lo, hi, script (1=Greek, 2=Hebrew, 3=Hira|Kana|Hani)"
-             "ranges", "",
            numberTable "decimalZeroBases" (deltaList ndBases)
              "exact zero-digit base code points of all 10-digit General_Category=Nd blocks"
              "deltas",
@@ -524,9 +417,6 @@ struct
         ^ Int.toString (length (!singleMaps)) ^ " single maps in " ^ Int.toString (length sRuns) ^ " runs, "
         ^ Int.toString (length mRows) ^ " multi maps; "
         ^ "idna2008 " ^ Int.toString (length idna2008Runs) ^ " ranges (1,114,112 cross-checked); "
-        ^ "bidi " ^ Int.toString (length bidiRuns) ^ " ranges, "
-        ^ "joining " ^ Int.toString (length joiningRuns) ^ " ranges, "
-        ^ "contexto scripts " ^ Int.toString (length scriptRuns) ^ " ranges, "
         ^ Int.toString (length ndBases) ^ " Nd blocks"
     in
       (String.concatWith "\n" data, summary)

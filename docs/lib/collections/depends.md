@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 23 requirements between the 28 files become 21 arrows.
+library and not a wall of lines: the 30 requirements between the 34 files become 27 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,10 +23,10 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Data structures and binary<br>(28)"]
+  a0["Data structures, binary, and I/O<br>(34)"]
 ```
 
-## Data structures and binary
+## Data structures, binary, and I/O
 
 ```mermaid
 flowchart TD
@@ -48,16 +48,22 @@ flowchart TD
   n15["CharBuf"]
   n16(["QUEUE"])
   n17["Queue"]
-  n18(["LIST_SORT"])
-  n19["ListSort"]
-  n20(["ARRAY_SORT"])
-  n21["ArraySort"]
-  n22(["VECTOR_SORT"])
-  n23["VectorSort"]
-  n24(["BINARY_SEARCH"])
-  n25["BinarySearch"]
-  n26(["GRAPH"])
-  n27["Graph"]
+  n18(["PRIORITY_QUEUE"])
+  n19["PriorityQueue"]
+  n20(["LRU_CACHE"])
+  n21["LruCacheFn"]
+  n22(["GLOB"])
+  n23["Glob"]
+  n24(["LIST_SORT"])
+  n25["ListSort"]
+  n26(["ARRAY_SORT"])
+  n27["ArraySort"]
+  n28(["VECTOR_SORT"])
+  n29["VectorSort"]
+  n30(["BINARY_SEARCH"])
+  n31["BinarySearch"]
+  n32(["GRAPH"])
+  n33["Graph"]
   n2 --> n0
   n2 --> n1
   n4 --> n0
@@ -71,14 +77,20 @@ flowchart TD
   n13 --> n12
   n15 --> n14
   n17 --> n16
+  n19 --> n13
   n19 --> n18
+  n21 --> n9
   n21 --> n20
-  n23 --> n21
   n23 --> n22
   n25 --> n24
-  n27 --> n25
   n27 --> n26
-  n27 --> n19
+  n29 --> n27
+  n29 --> n28
+  n31 --> n30
+  n33 --> n31
+  n33 --> n32
+  n33 --> n25
+  n33 --> n19
 ```
 
 ---

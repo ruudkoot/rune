@@ -34,7 +34,7 @@ struct
          keyword = "Figure",
          expectedType = "Draw.scene",
          elabLibraries = ["draw"],
-         runLibraries = ["draw", "svg"],
+         runLibraries = ["draw", "svg", "svg/draw"],
          subdir = "fig",
          extension = ".svg",
          maxBytes = maxSvgBytes,

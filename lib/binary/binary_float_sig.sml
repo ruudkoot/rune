@@ -4,7 +4,7 @@
    six native SML hosts (including hosts lacking `PackReal32*`) agree bit-for-bit,
    with fast aligned paths where supported.
 
-   Area: Data structures and binary *)
+   Area: Data structures, binary, and I/O *)
 signature BINARY_FLOAT =
 sig
   (* `getF32BE (v, i)` decodes 4-byte IEEE-754 big-endian float at offset `i` into `real`. *)
@@ -25,6 +25,24 @@ sig
   (* `getF64 ord (v, i)` decodes 8-byte IEEE-754 double in byte order `ord`. *)
   val getF64 : Binary.order -> Word8Vector.vector * int -> real
 
+  (* `getF32BEArr (a, i)` decodes 4-byte IEEE-754 big-endian float from array `a` at `i`. *)
+  val getF32BEArr : Word8Array.array * int -> real
+
+  (* `getF32LEArr (a, i)` decodes 4-byte IEEE-754 little-endian float from array `a` at `i`. *)
+  val getF32LEArr : Word8Array.array * int -> real
+
+  (* `getF64BEArr (a, i)` decodes 8-byte IEEE-754 big-endian double from array `a` at `i`. *)
+  val getF64BEArr : Word8Array.array * int -> real
+
+  (* `getF64LEArr (a, i)` decodes 8-byte IEEE-754 little-endian double from array `a` at `i`. *)
+  val getF64LEArr : Word8Array.array * int -> real
+
+  (* `getF32Arr ord (a, i)` decodes 4-byte IEEE-754 float from array `a` in byte order `ord`. *)
+  val getF32Arr : Binary.order -> Word8Array.array * int -> real
+
+  (* `getF64Arr ord (a, i)` decodes 8-byte IEEE-754 double from array `a` in byte order `ord`. *)
+  val getF64Arr : Binary.order -> Word8Array.array * int -> real
+
   (* `setF32BE (a, i, x)` encodes `x` as 4-byte IEEE-754 big-endian float at `a[i..i+3]`. *)
   val setF32BE : Word8Array.array * int * real -> unit
 
@@ -36,6 +54,12 @@ sig
 
   (* `setF64LE (a, i, x)` encodes `x` as 8-byte IEEE-754 little-endian double at `a[i..i+7]`. *)
   val setF64LE : Word8Array.array * int * real -> unit
+
+  (* `setF32 ord (a, i, x)` encodes `x` as 4-byte IEEE-754 float at `a[i..i+3]` in byte order `ord`. *)
+  val setF32 : Binary.order -> Word8Array.array * int * real -> unit
+
+  (* `setF64 ord (a, i, x)` encodes `x` as 8-byte IEEE-754 double at `a[i..i+7]` in byte order `ord`. *)
+  val setF64 : Binary.order -> Word8Array.array * int * real -> unit
 
   (* `encodeF32 (ord, x)` encodes `x` as a 4-byte IEEE-754 `Word8Vector.vector`.
 

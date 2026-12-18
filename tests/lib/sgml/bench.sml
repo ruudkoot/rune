@@ -46,15 +46,15 @@ struct
           Int.toString i ^ ".\n")) ^
         "</book>\n"
       val cst0 = SgmlDoc.parse bigDoc
-      val cst1 = SgmlDoc.setAttr (SgmlPath.parse "#p250") "role" "highlight" cst0
+      val cst1 = SgmlDoc.setAttr (cst0, SgmlPath.parse "#p250", "role", "highlight")
       val st = SgmlDoc.diffStats cst1
-      val pct10 = (#preservedBytes st * 1000) div (#originalBytes st)
+      val pct10 = (#preservedBytes st * 1000) div (#totalBytes st)
       val () = check ("CST preserves >= 99.5% bytes (" ^ Int.toString (pct10 div 10) ^ "." ^
                       Int.toString (pct10 mod 10) ^ "%)", pct10 >= 995)
       val () = print ("BENCH sgml: streamEvents=" ^ Int.toString evCount ^
                       " rastBytes=" ^ Int.toString (String.size rastOut) ^
                       " cstPreserved=" ^ Int.toString (#preservedBytes st) ^ "/" ^
-                      Int.toString (#originalBytes st) ^ "\n")
+                      Int.toString (#totalBytes st) ^ "\n")
     in ()
     end
 

@@ -29,7 +29,7 @@ struct
       val one =
         "---\nid: item-001\nname: \"Rune YAML Record\"\nactive: true\nscore: 98.5\ntags: [ml, yaml, fast]\n"
       val cb = CharBuf.new (nDocs * String.size one)
-      fun loop 0 = CharBuf.contents cb
+      fun loop 0 = CharBuf.toString cb
         | loop k = (CharBuf.pushString (cb, one); loop (k - 1))
     in loop nDocs end
 
@@ -38,7 +38,7 @@ struct
       val cb = CharBuf.new (nEntries * 48)
       val () = CharBuf.pushString (cb, "# Global configuration header\n")
       fun loop i =
-        if i >= nEntries then CharBuf.contents cb
+        if i >= nEntries then CharBuf.toString cb
         else
           (CharBuf.pushString (cb, "# Section comment " ^ Int.toString i ^ "\n");
            CharBuf.pushString (cb, "service_" ^ Int.toString i ^ ": \"v1.0." ^ Int.toString i ^ "\"  # pinned\n");

@@ -5,7 +5,7 @@
    mirroring `XmlCursor`, `YamlCursor`, `TomlCursor`, `JsonCursor`,
    `MarkdownCursor`, and `Asn1Cursor`.
 
-   Area: INI *)
+   Area: Data formats *)
 signature INI_CURSOR =
 sig
   (* What syntactic node a cursor is currently focused on. Pure `eqtype`. *)

@@ -12,7 +12,7 @@ output is a position in the source; `#line` says where the following lines come 
 carries its place. [`Cpp.confined`](sig/CPP.md#val-confined) resolves an include only within one directory. [`Cpp.cReader`](sig/CPP.md#val-creader) reads lines of C; rhc's
 reader of Haskell is `HsCpp` in lib/language/haskell.
 
-[How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [c](index/c.md) [e](index/e.md) [l](index/l.md) [p](index/p.md) [r](index/r.md) [t](index/t.md)
+[How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Languages
 

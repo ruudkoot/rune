@@ -124,7 +124,7 @@ struct
     let
       val ctx = List.foldl (fn (s, c) => Sha256.update (c, s)) Sha256.empty parts
     in
-      Hex.fromBytes (Sha256.finish ctx)
+      Hex.encodeString (Sha256.finish ctx)
     end
 
   fun mergeSort cmp xs = ListSort.sort cmp xs
@@ -1349,7 +1349,7 @@ struct
                 StringMap.insertWith (op +) (acc, tenor, #value s)
               else acc
           | _ => acc) StringMap.empty risks
-      val sorted = mergeSort (fn ((t1, _), (t2, _)) => compareTenorLabel (t1, t2)) (StringMap.listItemsi sums)
+      val sorted = mergeSort (fn ((t1, _), (t2, _)) => compareTenorLabel (t1, t2)) (StringMap.toList sums)
     in
       Vector.fromList sorted
     end
@@ -1364,7 +1364,7 @@ struct
                 StringMap.insertWith (op +) (acc, tenor, #value s)
               else acc
           | _ => acc) StringMap.empty risks
-      val sorted = mergeSort (fn ((t1, _), (t2, _)) => compareTenorLabel (t1, t2)) (StringMap.listItemsi sums)
+      val sorted = mergeSort (fn ((t1, _), (t2, _)) => compareTenorLabel (t1, t2)) (StringMap.toList sums)
     in
       Vector.fromList sorted
     end
@@ -1382,7 +1382,7 @@ struct
               end
           | _ => acc) StringMap.empty risks
     in
-      Vector.fromList (List.map (fn (p, d) => {pair = p, delta = d}) (StringMap.listItemsi sums))
+      Vector.fromList (List.map (fn (p, d) => {pair = p, delta = d}) (StringMap.toList sums))
     end
 
   fun eqGreeksTable (risks : sensitivity vector) : {ticker : string, delta : real, gamma : real, vega : real} vector =
@@ -1416,7 +1416,7 @@ struct
           | _ => acc) StringMap.empty risks
     in
       Vector.fromList (List.map (fn (tkr, (d, g, v)) =>
-        {ticker = tkr, delta = d, gamma = g, vega = v}) (StringMap.listItemsi table))
+        {ticker = tkr, delta = d, gamma = g, vega = v}) (StringMap.toList table))
     end
 
   fun vegaMatrix (risks : sensitivity vector, surfaceId : string) : {

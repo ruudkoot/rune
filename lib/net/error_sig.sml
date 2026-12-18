@@ -2,7 +2,7 @@
    program can act on: try the next address where one was refused, take a
    reset as the end of a peer, ask again where a lookup failed for now.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `NET_CONN`, `NET_LOOP` *)
 signature NET_ERROR =

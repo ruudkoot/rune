@@ -721,36 +721,50 @@ struct
       val (status, again) = rune ["--plan", "p/planned.plan"]
     in need (status = 0 andalso again = log, "a plan with renames does not read back: " ^ again) end
 
-  (* D9's first rename: this tree's two History structures, terminal's and
-     test/runner's, in one program, which no order of the libraries gave *)
+  (* D9's rename: two synthetic History structures in one program, plus
+     PromptHistory and TestHistory coexisting without rename in the real tree. *)
   fun history () =
     let
       fun real args = runeWith (["--lib", fromRoot "lib"] @ args)
+      val () = put ("lib/hist_a/library.build",
+                    "exports (signature HISTORY, structure History)\nannotate \"demand\" in hist_a.sml end\n")
+      val () = put ("lib/hist_a/hist_a.sml",
+                    "signature HISTORY = sig type t val make : string -> t val value : t -> string end\n\
+                    \structure History : HISTORY = struct type t = string fun make s = s fun value t = t end\n")
+      val () = put ("lib/hist_b/library.build",
+                    "exports (signature HISTORY, structure History)\nannotate \"demand\" in hist_b.sml end\n")
+      val () = put ("lib/hist_b/hist_b.sml",
+                    "signature HISTORY = sig type state val empty : state val bump : state -> state val count : state -> int end\n\
+                    \structure History : HISTORY = struct type state = int val empty = 0 fun bump n = n + 1 fun count n = n end\n")
       val source =
-        "val t = History.load {file = NONE, limit = 10}\n\
-        \val () = History.add (t, \"one\")\n\
-        \structure R : RUNNER_HISTORY = RunnerHistory\n\
-        \val r = R.record (R.empty, {path = \"p\", wall = 1.0, passed = true})\n\
-        \val () = print (Int.toString (Vector.length (History.entries t)) ^ \" \" ^ Int.toString (length (R.entries r)) ^ \"\\n\")\n"
+        "val t = History.make \"one\"\n\
+        \structure B : B_HISTORY = BHistory\n\
+        \val s = B.bump B.empty\n\
+        \val () = print (History.value t ^ \" \" ^ Int.toString (B.count s) ^ \"\\n\")\n"
       val () = put ("p/histories.build",
-                    "libraries terminal test/runner (structure History as RunnerHistory, signature HISTORY as RUNNER_HISTORY) end\n\
+                    "libraries hist_a hist_b (structure History as BHistory, signature HISTORY as B_HISTORY) end\n\
                     \histories.sml\n")
       val () = put ("p/histories.sml", source)
       fun build (label, flags) =
         let
           val rbc = dir ^ "/" ^ label ^ ".rbc"
-          val (status, log) = real (flags @ ["--build", "p/histories.build", "-o", rbc])
+          val (status, log) = rune (flags @ ["--build", "p/histories.build", "-o", rbc])
           val () = need (status = 0, "both Historys, " ^ label ^ ": " ^ log)
           val (status, output) = runProgram rbc
-        in need (status = 0 andalso output = "1 1\n", "both Historys, " ^ label ^ ", print " ^ output) end
+        in need (status = 0 andalso output = "one 1\n", "both Historys, " ^ label ^ ", print " ^ output) end
+      val realSrc =
+        "val t = PromptHistory.load {file = NONE, limit = 10}\n\
+        \val () = PromptHistory.add (t, \"one\")\n\
+        \val r = TestHistory.record (TestHistory.empty, {path = \"p\", wall = 1.0, passed = true})\n\
+        \val () = print (Int.toString (Vector.length (PromptHistory.entries t)) ^ \" \" ^ Int.toString (length (TestHistory.entries r)) ^ \"\\n\")\n"
     in
       build ("histories-whole", ["--no-cache", "--whole"]);
       build ("histories-units", ["--cache-dir", dir ^ "/histories-cache"]);
-      (* without the rename, the two clash: both libraries have a header
-         (D9), where with none test/runner's shadowed terminal's *)
-      refusedWith (real, "histories-clash", libraries ["terminal", "test/runner"],
-                   "val t = History.load {file = NONE, limit = 10}\n",
-                   "this scope has History from both the library lib/terminal and the library lib/test/runner")
+      printsWith (real, "real-histories", libraries ["terminal", "test/runner"], realSrc, "1 1\n");
+      (* without the rename, the two synthetic libraries clash (D9) *)
+      refusedWith (rune, "histories-clash", libraries ["hist_a", "hist_b"],
+                   "val t = History.make \"one\"\n",
+                   "this scope has History from both the library lib/hist_a and the library lib/hist_b")
     end
 
   (* D12: a Basis Library with a view, its seals after the libraries: the

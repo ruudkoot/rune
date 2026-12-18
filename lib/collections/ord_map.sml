@@ -19,8 +19,8 @@ struct
   fun height E = 0
     | height (T (h, _, _, _, _, _)) = h
 
-  fun numItems E = 0
-    | numItems (T (_, n, _, _, _, _)) = n
+  fun size E = 0
+    | size (T (_, n, _, _, _, _)) = n
 
   fun singleton (k, v) = T (1, 1, E, k, v, E)
 
@@ -29,7 +29,7 @@ struct
       val hl = height l
       val hr = height r
       val h = (if hl > hr then hl else hr) + 1
-      val n = numItems l + numItems r + 1
+      val n = size l + size r + 1
     in
       T (h, n, l, k, v, r)
     end
@@ -62,7 +62,7 @@ struct
                 | E => mk (l, k, v, r))
          | E => mk (l, k, v, r))
       else
-        T ((if hl > hr then hl else hr) + 1, numItems l + numItems r + 1, l, k, v, r)
+        T ((if hl > hr then hl else hr) + 1, size l + size r + 1, l, k, v, r)
     end
 
   fun removeMin (T (_, _, E, k, v, r)) = (k, v, r)
@@ -318,9 +318,9 @@ struct
         go (m, init)
       end
 
-  fun listItemsi m = foldri (fn (k, v, acc) => (k, v) :: acc) [] m
-  fun listItems m = foldr (fn (v, acc) => v :: acc) [] m
-  fun listKeys m = foldri (fn (k, _, acc) => k :: acc) [] m
+  fun toList m = foldri (fn (k, v, acc) => (k, v) :: acc) [] m
+  fun values m = foldr (fn (v, acc) => v :: acc) [] m
+  fun keys m = foldri (fn (k, _, acc) => k :: acc) [] m
 
   fun app f m =
     let
@@ -483,6 +483,54 @@ struct
 
   fun fromList kvs =
     List.foldl (fn ((k, v), acc) => insert (acc, k, v)) E kvs
+
+  fun pushLeft (E, stk) = stk
+    | pushLeft (T (_, _, l, k, v, r), stk) = pushLeft (l, (k, v, r) :: stk)
+
+  fun equal eqV (m1, m2) =
+    if size m1 <> size m2 then false
+    else
+      let
+        fun go ([], []) = true
+          | go ((k1, v1, r1) :: s1, (k2, v2, r2) :: s2) =
+              Key.compare (k1, k2) = EQUAL andalso eqV (v1, v2)
+              andalso go (pushLeft (r1, s1), pushLeft (r2, s2))
+          | go _ = false
+      in
+        go (pushLeft (m1, []), pushLeft (m2, []))
+      end
+
+  fun collate cmpV (m1, m2) =
+    let
+      fun go ([], []) = EQUAL
+        | go ([], _ :: _) = LESS
+        | go (_ :: _, []) = GREATER
+        | go ((k1, v1, r1) :: s1, (k2, v2, r2) :: s2) =
+            (case Key.compare (k1, k2) of
+               EQUAL =>
+                 (case cmpV (v1, v2) of
+                    EQUAL => go (pushLeft (r1, s1), pushLeft (r2, s2))
+                  | ord => ord)
+             | ord => ord)
+    in
+      go (pushLeft (m1, []), pushLeft (m2, []))
+    end
+
+  fun exists p m =
+    let
+      fun go E = false
+        | go (T (_, _, l, _, v, r)) = go l orelse p v orelse go r
+    in
+      go m
+    end
+
+  fun all p m =
+    let
+      fun go E = true
+        | go (T (_, _, l, _, v, r)) = go l andalso p v andalso go r
+    in
+      go m
+    end
 end
 
 (* Ordered maps keyed by `string`.

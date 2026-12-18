@@ -53,7 +53,7 @@ struct
       print ("Diff stats: total=" ^ Int.toString (#totalBytes stats)
              ^ " preserved=" ^ Int.toString (#preservedBytes stats)
              ^ " rewrittenNodes=" ^ Int.toString (#rewrittenNodes stats)
-             ^ " touchedDocs=" ^ Int.toString (#touchedDocuments stats) ^ "\n");
+             ^ " insertedNodes=" ^ Int.toString (#insertedNodes stats) ^ "\n");
       print ("Parsed back docs: " ^ Int.toString (List.length parsedDocs) ^ "\n")
     end
 end

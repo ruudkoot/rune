@@ -1,6 +1,6 @@
 # structure YamlDoc
 
-[YAML](../README.md) &rsaquo; YAML &rsaquo; [Structures](../structures.md) &rsaquo; **YamlDoc**
+[YAML](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **YamlDoc**
 
 |  |  |
 | --- | --- |
@@ -23,7 +23,7 @@ What each means is on [`YAML_DOC`](../sig/YAML_DOC.md); the types are this struc
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`anchor_policy`](../sig/YAML_DOC.md#type-anchor_policy) | `UpdateAnchorInPlace` &#124; `DetachAlias` &#124; `RejectDanglingAnchor` &#124; `InlineBeforeDelete` |
-| type | [`diff_stats`](../sig/YAML_DOC.md#type-diff_stats) | `{preservedBytes : int, rewrittenNodes : int, totalBytes : int, touchedDocuments : int}` |
+| type | [`diff_stats`](../sig/YAML_DOC.md#type-diff_stats) | `{deletedNodes : int, insertedNodes : int, preservedBytes : int, rewrittenNodes : int, totalBytes : int}` |
 | type | [`doc`](../sig/YAML_DOC.md#type-doc) | *a type of its own* |
 | type | [`stream`](../sig/YAML_DOC.md#type-stream) | *a type of its own* |
 | val | [`appendDocument`](../sig/YAML_DOC.md#val-appenddocument) | `stream * doc -> stream` |
@@ -37,7 +37,7 @@ What each means is on [`YAML_DOC`](../sig/YAML_DOC.md); the types are this struc
 | val | [`documents`](../sig/YAML_DOC.md#val-documents) | `stream -> doc list` |
 | val | [`exists`](../sig/YAML_DOC.md#val-exists) | `doc * YamlPath.path -> bool` |
 | val | [`footerComment`](../sig/YAML_DOC.md#val-footercomment) | `doc * YamlPath.path -> string option` |
-| val | [`fromNode`](../sig/YAML_DOC.md#val-fromnode) | `{canonical : bool, encoding : Encoding.scheme, explicitEnd : bool, explicitStart : bool, flowLevel : int option, indent : int, lineEnding : string, safeForYaml11 : bool, sortKeys : bool, width : int} -> {explicitEnd : bool, explicitStart : bool, root : YamlNode.node, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}, tags : {handleName : string, prefix : string} list, version : {major : int, minor : int} option} -> doc` |
+| val | [`fromNode`](../sig/YAML_DOC.md#val-fromnode) | `{canonical : bool, encoding : Encoding.scheme, explicitEnd : bool, explicitStart : bool, flowLevel : int option, indent : int, lineEnding : string, safeForYaml11 : bool, sortKeys : bool, width : int} -> {explicitEnd : bool, explicitStart : bool, root : YamlNode.node, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}, tags : {handleName : string, prefix : string} list, version : {major : int, minor : int} option} -> doc` |
 | val | [`fromValue`](../sig/YAML_DOC.md#val-fromvalue) | `{canonical : bool, encoding : Encoding.scheme, explicitEnd : bool, explicitStart : bool, flowLevel : int option, indent : int, lineEnding : string, safeForYaml11 : bool, sortKeys : bool, width : int} -> Yaml.value -> doc` |
 | val | [`get`](../sig/YAML_DOC.md#val-get) | `doc * YamlPath.path -> Yaml.value option` |
 | val | [`getNode`](../sig/YAML_DOC.md#val-getnode) | `doc * YamlPath.path -> YamlNode.node option` |
@@ -71,7 +71,7 @@ What each means is on [`YAML_DOC`](../sig/YAML_DOC.md); the types are this struc
 | val | [`setWithPolicy`](../sig/YAML_DOC.md#val-setwithpolicy) | `doc * anchor_policy * YamlPath.path * Yaml.value -> doc` |
 | val | [`streamToBytes`](../sig/YAML_DOC.md#val-streamtobytes) | `stream -> Word8Vector.vector` |
 | val | [`streamToString`](../sig/YAML_DOC.md#val-streamtostring) | `stream -> string` |
-| val | [`toNode`](../sig/YAML_DOC.md#val-tonode) | `doc -> {explicitEnd : bool, explicitStart : bool, root : YamlNode.node, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}, tags : {handleName : string, prefix : string} list, version : {major : int, minor : int} option}` |
+| val | [`toNode`](../sig/YAML_DOC.md#val-tonode) | `doc -> {explicitEnd : bool, explicitStart : bool, root : YamlNode.node, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}, tags : {handleName : string, prefix : string} list, version : {major : int, minor : int} option}` |
 | val | [`toString`](../sig/YAML_DOC.md#val-tostring) | `doc -> string` |
 | val | [`toValue`](../sig/YAML_DOC.md#val-tovalue) | `YamlConfig.config -> doc -> Yaml.value` |
 | val | [`updateFile`](../sig/YAML_DOC.md#val-updatefile) | `YamlConfig.config -> string -> (stream -> stream) -> diff_stats` |

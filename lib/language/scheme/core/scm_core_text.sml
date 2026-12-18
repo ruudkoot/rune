@@ -433,13 +433,13 @@ struct
   fun showConst (d : C.const_datum) : string =
     let val buf = CharBuf.new 64 in
       pushConst (buf, d);
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun showExp (e : C.core_exp) : string =
     let val buf = CharBuf.new 128 in
       pushExp (buf, e);
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun show ({globals, init} : C.program) : string =
@@ -449,7 +449,7 @@ struct
       CharBuf.pushChar (buf, #" ");
       pushExp (buf, init);
       CharBuf.pushChar (buf, #")");
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   (* ---- S-expression parser ---- *)
@@ -490,7 +490,7 @@ struct
         if i >= len then raise ParseError (startPos, "unterminated string literal")
         else
           let val c = String.sub (src, i) in
-            if c = #"\"" then (SStr (startPos, CharBuf.contents buf), i + 1)
+            if c = #"\"" then (SStr (startPos, CharBuf.toString buf), i + 1)
             else if c = #"\\" then
               if i + 1 >= len then raise ParseError (i, "unterminated string escape")
               else

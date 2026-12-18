@@ -1,0 +1,39 @@
+name	kind	signature	realisations	status	origin	source
+PKI	signature			required	declared	lib/pki/pki_sig.sml
+PKI_ALG	signature			required	declared	lib/pki/pki_alg_sig.sml
+PKI_CMS	signature			required	declared	lib/pki/pki_cms_sig.sml
+PKI_CONFIG	signature			required	declared	lib/pki/pki_config_sig.sml
+PKI_CT	signature			required	declared	lib/pki/pki_ct_sig.sml
+PKI_HOST	signature			required	declared	lib/pki/pki_host_sig.sml
+PKI_KEY	signature			required	declared	lib/pki/pki_key_sig.sml
+PKI_NAME	signature			required	declared	lib/pki/pki_name_sig.sml
+PKI_OID	signature			required	declared	lib/pki/pki_oid_sig.sml
+PKI_PKCS12	signature			required	declared	lib/pki/pki_pkcs12_sig.sml
+PKI_TRUST_STORE	signature			required	declared	lib/pki/pki_trust_store_sig.sml
+PKI_TSA	signature			required	declared	lib/pki/pki_tsa_sig.sml
+PKI_VERIFY	signature			required	declared	lib/pki/pki_verify_sig.sml
+X509	signature			required	declared	lib/pki/x509_sig.sml
+X509_BUILDER	signature			required	declared	lib/pki/x509_builder_sig.sml
+X509_CRL	signature			required	declared	lib/pki/x509_crl_sig.sml
+X509_CSR	signature			required	declared	lib/pki/x509_csr_sig.sml
+X509_EXT	signature			required	declared	lib/pki/x509_ext_sig.sml
+X509_OCSP	signature			required	declared	lib/pki/x509_ocsp_sig.sml
+Pki	structure	PKI		required	claimed	lib/pki/pki.sml
+PkiAlg	structure	PKI_ALG		required	claimed	lib/pki/pki_alg.sml
+PkiCms	structure	PKI_CMS		required	claimed	lib/pki/pki_cms.sml
+PkiConfig	structure	PKI_CONFIG		required	claimed	lib/pki/pki_config.sml
+PkiCt	structure	PKI_CT		required	claimed	lib/pki/pki_ct.sml
+PkiHost	structure	PKI_HOST		required	claimed	lib/pki/pki_host.sml
+PkiKey	structure	PKI_KEY		required	claimed	lib/pki/pki_key.sml
+PkiName	structure	PKI_NAME		required	claimed	lib/pki/pki_name.sml
+PkiOid	structure	PKI_OID		required	claimed	lib/pki/pki_oid.sml
+PkiPkcs12	structure	PKI_PKCS12		required	claimed	lib/pki/pki_pkcs12.sml
+PkiTrustStore	structure	PKI_TRUST_STORE		required	claimed	lib/pki/pki_trust_store.sml
+PkiTsa	structure	PKI_TSA		required	claimed	lib/pki/pki_tsa.sml
+PkiVerify	structure	PKI_VERIFY		required	claimed	lib/pki/pki_verify.sml
+X509	structure	X509		required	claimed	lib/pki/x509.sml
+X509Builder	structure	X509_BUILDER		required	claimed	lib/pki/x509_builder.sml
+X509Crl	structure	X509_CRL		required	claimed	lib/pki/x509_crl.sml
+X509Csr	structure	X509_CSR		required	claimed	lib/pki/x509_csr.sml
+X509Ext	structure	X509_EXT		required	claimed	lib/pki/x509_ext.sml
+X509Ocsp	structure	X509_OCSP		required	claimed	lib/pki/x509_ocsp.sml

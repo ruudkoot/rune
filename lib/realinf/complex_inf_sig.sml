@@ -2,7 +2,7 @@
    Gaussian-rational fast-path, precision-cached Arb `ComplexBall.t` evaluation,
    NIST DLMF principal branch cuts, CAS lifting, and REPL formatting.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature COMPLEX_INF =
 sig
   (* ---- Types ---- *)

@@ -22,7 +22,6 @@ What each means is on [`IMAGE`](../sig/IMAGE.md); the types are this structure's
 | val | [`copyRowFrom`](../sig/IMAGE.md#val-buffer.copyrowfrom) | `buffer * int * Word8VectorSlice.slice -> unit` |
 | val | [`create`](../sig/IMAGE.md#val-buffer.create) | `{alpha : Image.alpha_mode, colorSpace : Image.color_space, height : int, layout : Image.pixel_layout, width : int} -> buffer` |
 | val | [`fill`](../sig/IMAGE.md#val-buffer.fill) | `buffer * (real * real * real * real) -> unit` |
-| val | [`freeze`](../sig/IMAGE.md#val-buffer.freeze) | `buffer -> Image.t` |
 | val | [`fromImage`](../sig/IMAGE.md#val-buffer.fromimage) | `Image.t -> buffer` |
 | val | [`getChannelsF64`](../sig/IMAGE.md#val-buffer.getchannelsf64) | `buffer * int * int -> real * real * real * real` |
 | val | [`getRgba8`](../sig/IMAGE.md#val-buffer.getrgba8) | `buffer * int * int -> Word8.word * Word8.word * Word8.word * Word8.word` |
@@ -34,6 +33,7 @@ What each means is on [`IMAGE`](../sig/IMAGE.md); the types are this structure's
 | val | [`setRgba8`](../sig/IMAGE.md#val-buffer.setrgba8) | `buffer * int * int * (Word8.word * Word8.word * Word8.word * Word8.word) -> unit` |
 | val | [`snapshot`](../sig/IMAGE.md#val-buffer.snapshot) | `buffer -> Image.t` |
 | val | [`width`](../sig/IMAGE.md#val-buffer.width) | `buffer -> int` |
+| val | [`withBuffer`](../sig/IMAGE.md#val-buffer.withbuffer) | `{alpha : Image.alpha_mode, colorSpace : Image.color_space, height : int, layout : Image.pixel_layout, width : int} -> (buffer -> unit) -> Image.t` |
 
 ---
 

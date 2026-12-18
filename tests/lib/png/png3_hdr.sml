@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode compress color icc exif image *)
+(* libraries: test/unit unicode checksum compress color icc exif image *)
 (* PNG-3 HDR/WCG, ICC, Exif, and normative color-space precedence tests:
    cICP > iCCP > sRGB > (cHRM + gAMA) > untagged, all H.273 cICP mappings,
    unknown cICP fallback, mismatched iCCP family fallback, mDCV (R/G/B/W order),

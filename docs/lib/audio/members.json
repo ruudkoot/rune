@@ -1,0 +1,748 @@
+{
+ "signatures": {
+  "AUDIO": {
+   "doc": "Immutable unboxed strided audio buffers, scoped mutable sample buffers,\northogonal sample-format, packing, and speaker-layout descriptors, lossless\ndiscrete frame/channel operations, and signal quality metrics.\n\nCounterpart to `IMAGE`: each `Audio.t` stores samples in a contiguous unboxed\n`Word8Vector.vector` with explicit byte `offset` and `planeStride`, enabling\nO(1) zero-copy `sliceFrames` for `Interleaved` buffers and O(1) zero-copy\n`extractChannel` for `Planar` buffers. Multi-byte PCM and IEEE-754 formats\nare stored in little-endian byte order.\n\n**See also** `AUDIO_CONVERT`, `AUDIO_RESAMPLE`, `RATIONAL`\n\n",
+   "page": "sig/AUDIO.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "An immutable, validated audio clip backed by an unboxed byte vector.\n\n",
+     "page": "sig/AUDIO.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "sample_format",
+     "spec": "datatype sample_format =\n    U8\n  | S8\n  | S16\n  | S24\n  | S24In32\n  | S32\n  | F32\n  | F64",
+     "doc": "Unboxed per-sample byte storage format (little-endian for multi-byte types).\n\n",
+     "page": "sig/AUDIO.md#type-sample_format"
+    },
+    {
+     "kind": "datatype",
+     "name": "packing",
+     "spec": "datatype packing =\n    Interleaved\n  | Planar",
+     "doc": "Channel sample arrangement in memory.\n\n",
+     "page": "sig/AUDIO.md#type-packing"
+    },
+    {
+     "kind": "datatype",
+     "name": "speaker",
+     "spec": "datatype speaker =\n    FrontLeft | FrontRight | FrontCenter | LowFrequency\n  | BackLeft | BackRight | FrontLeftOfCenter | FrontRightOfCenter\n  | BackCenter | SideLeft | SideRight | TopCenter\n  | TopFrontLeft | TopFrontCenter | TopFrontRight\n  | TopBackLeft | TopBackCenter | TopBackRight\n  | UnknownSpeaker",
+     "doc": "Standard Microsoft `WAVEFORMATEXTENSIBLE` / ITU-R BS.2051 speaker positions.\n\n",
+     "page": "sig/AUDIO.md#type-speaker"
+    },
+    {
+     "kind": "datatype",
+     "name": "channel_layout",
+     "spec": "datatype channel_layout =\n    Mono\n  | Stereo\n  | Quad\n  | Surround51\n  | Surround51Side\n  | Surround71\n  | CustomSpeakers of speaker list\n  | Discrete of int",
+     "doc": "Semantic channel configuration, supporting both speaker layouts and arbitrary discrete channel counts (`1..65535`).\n\n",
+     "page": "sig/AUDIO.md#type-channel_layout"
+    },
+    {
+     "kind": "type",
+     "name": "frame_range",
+     "spec": "type frame_range = {\n  start : int,\n  length : int\n}",
+     "doc": "Contiguous half-open frame range `[start, start + length)`.\n\n",
+     "page": "sig/AUDIO.md#type-frame_range"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidSampleRate\n  | InvalidChannelLayout\n  | InvalidFrameCount\n  | InvalidStride\n  | InvalidBufferSize\n  | IncompatibleSpec\n  | OutOfBounds",
+     "doc": "Structured diagnostic categories carried by `AudioError`.\n\n",
+     "page": "sig/AUDIO.md#type-error_code"
+    },
+    {
+     "kind": "exception",
+     "name": "AudioError",
+     "spec": "exception AudioError of {code : error_code, message : string}",
+     "doc": "Raised on invalid audio descriptors, buffer lengths, strides, or coordinates.\n\n",
+     "page": "sig/AUDIO.md#exn-audioerror"
+    },
+    {
+     "kind": "val",
+     "name": "frameCount",
+     "spec": "val frameCount : t -> int",
+     "doc": "`frameCount a` returns the number of sample frames per channel in `a`.\n\n**Example** `frameCount (silence {frames = 100, sampleRate = 48000, format = S16, layout = Stereo, packing = Interleaved}) = 100`\n\n",
+     "page": "sig/AUDIO.md#val-framecount"
+    },
+    {
+     "kind": "val",
+     "name": "sampleRate",
+     "spec": "val sampleRate : t -> int",
+     "doc": "`sampleRate a` returns the sampling frequency of `a` in Hertz (`> 0`).\n\n",
+     "page": "sig/AUDIO.md#val-samplerate"
+    },
+    {
+     "kind": "val",
+     "name": "sampleFormat",
+     "spec": "val sampleFormat : t -> sample_format",
+     "doc": "`sampleFormat a` returns the unboxed `sample_format` of `a`.\n\n",
+     "page": "sig/AUDIO.md#val-sampleformat"
+    },
+    {
+     "kind": "val",
+     "name": "channelLayout",
+     "spec": "val channelLayout : t -> channel_layout",
+     "doc": "`channelLayout a` returns the semantic `channel_layout` of `a`.\n\n",
+     "page": "sig/AUDIO.md#val-channellayout"
+    },
+    {
+     "kind": "val",
+     "name": "channelCount",
+     "spec": "val channelCount : t -> int",
+     "doc": "`channelCount a` returns the number of channels in `a` (`>= 1`).\n\n",
+     "page": "sig/AUDIO.md#val-channelcount"
+    },
+    {
+     "kind": "val",
+     "name": "packing",
+     "spec": "val packing : t -> packing",
+     "doc": "`packing a` returns `Interleaved` or `Planar`.\n\n",
+     "page": "sig/AUDIO.md#val-packing"
+    },
+    {
+     "kind": "val",
+     "name": "bytesPerSample",
+     "spec": "val bytesPerSample : sample_format -> int",
+     "doc": "`bytesPerSample fmt` returns the byte width of one sample in `fmt` (`1`, `2`, `3`, `4`, or `8`).\n\n**Example** `bytesPerSample U8 = 1 andalso bytesPerSample S24 = 3 andalso bytesPerSample F64 = 8`\n\n",
+     "page": "sig/AUDIO.md#val-bytespersample"
+    },
+    {
+     "kind": "val",
+     "name": "bitsPerSample",
+     "spec": "val bitsPerSample : sample_format -> int",
+     "doc": "`bitsPerSample fmt` returns the valid bit depth of `fmt` (`8`, `16`, `24`, `32`, or `64`).\n\n",
+     "page": "sig/AUDIO.md#val-bitspersample"
+    },
+    {
+     "kind": "val",
+     "name": "isFloatFormat",
+     "spec": "val isFloatFormat : sample_format -> bool",
+     "doc": "`isFloatFormat fmt` is `true` for `F32` and `F64`, `false` for integer PCM formats.\n\n",
+     "page": "sig/AUDIO.md#val-isfloatformat"
+    },
+    {
+     "kind": "val",
+     "name": "bytesPerFrame",
+     "spec": "val bytesPerFrame : t -> int",
+     "doc": "`bytesPerFrame a` returns `channelCount a * bytesPerSample (sampleFormat a)`.\n\n",
+     "page": "sig/AUDIO.md#val-bytesperframe"
+    },
+    {
+     "kind": "val",
+     "name": "layoutChannelCount",
+     "spec": "val layoutChannelCount : channel_layout -> int",
+     "doc": "`layoutChannelCount lay` returns the channel count described by `lay`.\n\n",
+     "page": "sig/AUDIO.md#val-layoutchannelcount"
+    },
+    {
+     "kind": "val",
+     "name": "speakersOf",
+     "spec": "val speakersOf : channel_layout -> speaker list",
+     "doc": "`speakersOf lay` returns the ordered speaker list of `lay`.\n\n",
+     "page": "sig/AUDIO.md#val-speakersof"
+    },
+    {
+     "kind": "val",
+     "name": "speakerMask",
+     "spec": "val speakerMask : channel_layout -> Word32.word",
+     "doc": "`speakerMask lay` returns the 32-bit Microsoft `WAVEFORMATEXTENSIBLE` `dwChannelMask` for `lay` (`0w0` for `Discrete`).\n\n**Example** `speakerMask Stereo = 0wx3 andalso speakerMask Surround51 = 0wx3F`\n\n",
+     "page": "sig/AUDIO.md#val-speakermask"
+    },
+    {
+     "kind": "val",
+     "name": "layoutFromMask",
+     "spec": "val layoutFromMask : int * Word32.word -> channel_layout",
+     "doc": "`layoutFromMask (channels, mask)` decodes a `WAVEFORMATEXTENSIBLE` `(channels, dwChannelMask)` pair into a `channel_layout`.\n\n**Example** `layoutFromMask (6, 0wx3F) = Surround51 andalso layoutFromMask (2, 0wx3) = Stereo`\n\n",
+     "page": "sig/AUDIO.md#val-layoutfrommask"
+    },
+    {
+     "kind": "val",
+     "name": "isCompact",
+     "spec": "val isCompact : t -> bool",
+     "doc": "`isCompact a` is whether `a` starts at offset `0`, uses minimal stride, and fills its backing vector exactly.\n\n",
+     "page": "sig/AUDIO.md#val-iscompact"
+    },
+    {
+     "kind": "val",
+     "name": "durationRational",
+     "spec": "val durationRational : t -> Rational.t",
+     "doc": "`durationRational a` returns the exact clip duration in seconds as `frameCount / sampleRate`.\n\n**Example** `durationRational (silence {frames = 44100, sampleRate = 44100, format = S16, layout = Mono, packing = Interleaved}) = Rational.one`\n\n",
+     "page": "sig/AUDIO.md#val-durationrational"
+    },
+    {
+     "kind": "val",
+     "name": "durationSeconds",
+     "spec": "val durationSeconds : t -> real",
+     "doc": "`durationSeconds a` returns the clip duration in seconds as IEEE-754 `real`.\n\n",
+     "page": "sig/AUDIO.md#val-durationseconds"
+    },
+    {
+     "kind": "val",
+     "name": "timeToFrame",
+     "spec": "val timeToFrame : int * real -> int",
+     "doc": "`timeToFrame (sampleRate, sec)` converts seconds to the nearest non-negative frame index.\n\n",
+     "page": "sig/AUDIO.md#val-timetoframe"
+    },
+    {
+     "kind": "val",
+     "name": "frameToTime",
+     "spec": "val frameToTime : int * int -> real",
+     "doc": "`frameToTime (sampleRate, frame)` converts a frame index to seconds.\n\n",
+     "page": "sig/AUDIO.md#val-frametotime"
+    },
+    {
+     "kind": "val",
+     "name": "silence",
+     "spec": "val silence : {\n  frames : int, sampleRate : int, format : sample_format,\n  layout : channel_layout, packing : packing\n} -> t",
+     "doc": "`silence {frames, sampleRate, format, layout, packing}` allocates a compact silent audio clip.\n\nWrites `0x80` bytes for `U8` and `0x00` bytes for all signed/float formats.\n\n",
+     "page": "sig/AUDIO.md#val-silence"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : {\n  frames : int, sampleRate : int, format : sample_format,\n  layout : channel_layout, packing : packing,\n  bytes : Word8Vector.vector\n} -> t",
+     "doc": "`fromBytes {frames, sampleRate, format, layout, packing, bytes}` builds a compact audio clip from raw bytes.\n\n**Raises** `AudioError` if the descriptor or byte length is invalid.\n\n",
+     "page": "sig/AUDIO.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromStridedBytes",
+     "spec": "val fromStridedBytes : {\n  frames : int, offset : int, planeStride : int,\n  sampleRate : int, format : sample_format,\n  layout : channel_layout, packing : packing,\n  bytes : Word8Vector.vector\n} -> t",
+     "doc": "`fromStridedBytes {frames, offset, planeStride, sampleRate, format, layout, packing, bytes}` creates a zero-copy view over a strided buffer.\n\n",
+     "page": "sig/AUDIO.md#val-fromstridedbytes"
+    },
+    {
+     "kind": "val",
+     "name": "rawBytes",
+     "spec": "val rawBytes : t -> {bytes : Word8Vector.vector, offset : int, planeStride : int}",
+     "doc": "`rawBytes a` returns the backing byte vector, starting byte `offset`, and `planeStride` in O(1) without copying.\n\n",
+     "page": "sig/AUDIO.md#val-rawbytes"
+    },
+    {
+     "kind": "val",
+     "name": "toCompactBytes",
+     "spec": "val toCompactBytes : t -> Word8Vector.vector",
+     "doc": "`toCompactBytes a` returns a tightly packed byte vector of `a` (O(1) when `isCompact a` holds).\n\n",
+     "page": "sig/AUDIO.md#val-tocompactbytes"
+    },
+    {
+     "kind": "val",
+     "name": "frameSlice",
+     "spec": "val frameSlice : t * frame_range -> Word8VectorSlice.slice",
+     "doc": "`frameSlice (a, range)` returns a zero-copy byte slice of `range` for an `Interleaved` clip.\n\n**Raises** `AudioError` if `a` is `Planar` or `range` is out of bounds.\n\n",
+     "page": "sig/AUDIO.md#val-frameslice"
+    },
+    {
+     "kind": "val",
+     "name": "channelPlaneSlice",
+     "spec": "val channelPlaneSlice : t * int -> Word8VectorSlice.slice",
+     "doc": "`channelPlaneSlice (a, ch)` returns a zero-copy byte slice of channel `ch` for a `Planar` clip.\n\n**Raises** `AudioError` if `a` is `Interleaved` or `ch` is out of bounds.\n\n",
+     "page": "sig/AUDIO.md#val-channelplaneslice"
+    },
+    {
+     "kind": "val",
+     "name": "getSampleF64",
+     "spec": "val getSampleF64 : t * int * int -> real",
+     "doc": "`getSampleF64 (a, frame, ch)` reads sample `(frame, ch)` normalized to `real` (`[-1.0, +1.0]` nominal).\n\n**Raises** `AudioError` (`OutOfBounds`) if `frame` or `ch` is out of bounds.\n\n",
+     "page": "sig/AUDIO.md#val-getsamplef64"
+    },
+    {
+     "kind": "val",
+     "name": "getFrameF64",
+     "spec": "val getFrameF64 : t * int -> real vector",
+     "doc": "`getFrameF64 (a, frame)` reads all channel samples of `frame` as a `real vector`.\n\n",
+     "page": "sig/AUDIO.md#val-getframef64"
+    },
+    {
+     "kind": "val",
+     "name": "getSampleS16",
+     "spec": "val getSampleS16 : t * int * int -> int",
+     "doc": "`getSampleS16 (a, frame, ch)` reads sample `(frame, ch)` quantized to signed 16-bit `int` (`~32768..32767`).\n\n",
+     "page": "sig/AUDIO.md#val-getsamples16"
+    },
+    {
+     "kind": "val",
+     "name": "tabulate",
+     "spec": "val tabulate : {\n  frames : int, sampleRate : int, format : sample_format,\n  layout : channel_layout, packing : packing\n} -> (int * int -> real) -> t",
+     "doc": "`tabulate {frames, sampleRate, format, layout, packing} f` builds a clip by evaluating `f (frame, ch)` for every sample.\n\n",
+     "page": "sig/AUDIO.md#val-tabulate"
+    },
+    {
+     "kind": "val",
+     "name": "mapSamples",
+     "spec": "val mapSamples : (int * int * real -> real) -> t -> t",
+     "doc": "`mapSamples f a` applies `f (frame, ch, sample)` to every sample, preserving all audio descriptors.\n\n",
+     "page": "sig/AUDIO.md#val-mapsamples"
+    },
+    {
+     "kind": "val",
+     "name": "foldFrames",
+     "spec": "val foldFrames : (int * real vector * 'a -> 'a) -> 'a -> t -> 'a",
+     "doc": "`foldFrames f init a` folds `f (frame, samplesVec, acc)` from frame `0` to `frameCount a - 1`.\n\n",
+     "page": "sig/AUDIO.md#val-foldframes"
+    },
+    {
+     "kind": "val",
+     "name": "sliceFrames",
+     "spec": "val sliceFrames : t * frame_range -> t",
+     "doc": "`sliceFrames (a, range)` returns a sub-clip covering `range` (O(1) zero-copy when `a` is `Interleaved`).\n\n**Raises** `AudioError` (`OutOfBounds` or `InvalidFrameCount`) if `range` lies outside `a`.\n\n",
+     "page": "sig/AUDIO.md#val-sliceframes"
+    },
+    {
+     "kind": "val",
+     "name": "cropFrames",
+     "spec": "val cropFrames : t * frame_range -> t",
+     "doc": "`cropFrames (a, range)` copies `range` into a fresh compact audio clip.\n\n",
+     "page": "sig/AUDIO.md#val-cropframes"
+    },
+    {
+     "kind": "val",
+     "name": "concat",
+     "spec": "val concat : t list -> t",
+     "doc": "`concat clips` concatenates a non-empty list of clips sharing sample rate, format, and channel layout.\n\n**Raises** `AudioError` if `clips` is empty or specs differ.\n\n",
+     "page": "sig/AUDIO.md#val-concat"
+    },
+    {
+     "kind": "val",
+     "name": "reverse",
+     "spec": "val reverse : t -> t",
+     "doc": "`reverse a` reverses frame order losslessly on raw sample bytes.\n\n",
+     "page": "sig/AUDIO.md#val-reverse"
+    },
+    {
+     "kind": "val",
+     "name": "extractChannel",
+     "spec": "val extractChannel : t * int -> t",
+     "doc": "`extractChannel (a, ch)` extracts channel `ch` as a `Mono` clip (O(1) zero-copy when `a` is `Planar`).\n\n",
+     "page": "sig/AUDIO.md#val-extractchannel"
+    },
+    {
+     "kind": "val",
+     "name": "splitChannels",
+     "spec": "val splitChannels : t -> t vector",
+     "doc": "`splitChannels a` splits an N-channel clip into a vector of N `Mono` clips.\n\n",
+     "page": "sig/AUDIO.md#val-splitchannels"
+    },
+    {
+     "kind": "val",
+     "name": "mergeChannels",
+     "spec": "val mergeChannels : {layout : channel_layout, channels : t list} -> t",
+     "doc": "`mergeChannels {layout, channels}` merges matching single-channel clips into one multi-channel clip.\n\n",
+     "page": "sig/AUDIO.md#val-mergechannels"
+    },
+    {
+     "kind": "val",
+     "name": "repack",
+     "spec": "val repack : packing -> t -> t",
+     "doc": "`repack p a` losslessly converts `a` between `Interleaved` and `Planar` packing.\n\n",
+     "page": "sig/AUDIO.md#val-repack"
+    },
+    {
+     "kind": "val",
+     "name": "retagSampleRate",
+     "spec": "val retagSampleRate : int -> t -> t",
+     "doc": "`retagSampleRate rate a` returns a zero-copy view of `a` retagged with sample rate `rate`.\n\n",
+     "page": "sig/AUDIO.md#val-retagsamplerate"
+    },
+    {
+     "kind": "val",
+     "name": "retagChannelLayout",
+     "spec": "val retagChannelLayout : channel_layout -> t -> t",
+     "doc": "`retagChannelLayout lay a` returns a zero-copy view of `a` retagged with same-count layout `lay`.\n\n",
+     "page": "sig/AUDIO.md#val-retagchannellayout"
+    },
+    {
+     "kind": "val",
+     "name": "peakAmplitude",
+     "spec": "val peakAmplitude : t -> real",
+     "doc": "`peakAmplitude a` returns the maximum absolute sample amplitude across all frames and channels (`0.0` if empty).\n\n",
+     "page": "sig/AUDIO.md#val-peakamplitude"
+    },
+    {
+     "kind": "val",
+     "name": "peakDbfs",
+     "spec": "val peakDbfs : t -> real",
+     "doc": "`peakDbfs a` returns `20 * log10(peakAmplitude a)` (`Real.negInf` for digital silence).\n\n",
+     "page": "sig/AUDIO.md#val-peakdbfs"
+    },
+    {
+     "kind": "val",
+     "name": "rms",
+     "spec": "val rms : t -> real",
+     "doc": "`rms a` returns the root-mean-square amplitude across all samples (`0.0` if empty).\n\n",
+     "page": "sig/AUDIO.md#val-rms"
+    },
+    {
+     "kind": "val",
+     "name": "rmsDbfs",
+     "spec": "val rmsDbfs : t -> real",
+     "doc": "`rmsDbfs a` returns `20 * log10(rms a)` (`Real.negInf` for digital silence).\n\n",
+     "page": "sig/AUDIO.md#val-rmsdbfs"
+    },
+    {
+     "kind": "val",
+     "name": "dcOffset",
+     "spec": "val dcOffset : t * int -> real",
+     "doc": "`dcOffset (a, ch)` returns the arithmetic mean of samples in channel `ch`.\n\n",
+     "page": "sig/AUDIO.md#val-dcoffset"
+    },
+    {
+     "kind": "val",
+     "name": "isSilent",
+     "spec": "val isSilent : {threshold : real} -> t -> bool",
+     "doc": "`isSilent {threshold} a` returns `true` iff `peakAmplitude a <= threshold`.\n\n",
+     "page": "sig/AUDIO.md#val-issilent"
+    },
+    {
+     "kind": "val",
+     "name": "clippedCount",
+     "spec": "val clippedCount : t -> int",
+     "doc": "`clippedCount a` counts samples whose absolute magnitude reaches or exceeds `1.0` (or integer min/max full scale).\n\n",
+     "page": "sig/AUDIO.md#val-clippedcount"
+    },
+    {
+     "kind": "val",
+     "name": "snrDb",
+     "spec": "val snrDb : t * t -> real",
+     "doc": "`snrDb (reference, test)` computes Signal-to-Noise Ratio in dB between two same-length, same-channel clips (`Real.posInf` if identical).\n\n",
+     "page": "sig/AUDIO.md#val-snrdb"
+    },
+    {
+     "kind": "val",
+     "name": "psnrDb",
+     "spec": "val psnrDb : t * t -> real",
+     "doc": "`psnrDb (reference, test)` computes Peak Signal-to-Noise Ratio in dB relative to full scale `1.0` (`Real.posInf` if identical).\n\n",
+     "page": "sig/AUDIO.md#val-psnrdb"
+    },
+    {
+     "kind": "val",
+     "name": "maxSampleDiffF64",
+     "spec": "val maxSampleDiffF64 : t * t -> real",
+     "doc": "`maxSampleDiffF64 (a, b)` returns the maximum absolute normalized sample difference between two same-length, same-channel clips.\n\n",
+     "page": "sig/AUDIO.md#val-maxsampledifff64"
+    },
+    {
+     "kind": "structure",
+     "name": "Buffer",
+     "spec": "structure Buffer : sig ... end",
+     "doc": "Scoped mutable audio buffer backed by `Word8Array.array` for synthesis, mixing, and codec decoding.\n\n",
+     "page": "sig/AUDIO.md#str-buffer"
+    },
+    {
+     "kind": "type",
+     "name": "Buffer.buffer",
+     "spec": "type buffer",
+     "doc": "A mutable, compactly packed audio sample buffer.\n\n",
+     "page": "sig/AUDIO.md#type-buffer.buffer"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.create",
+     "spec": "val create : {\n  frames : int, sampleRate : int, format : sample_format,\n  layout : channel_layout, packing : packing\n} -> buffer",
+     "doc": "`create {frames, sampleRate, format, layout, packing}` allocates a silent mutable audio buffer.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.create"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.fromAudio",
+     "spec": "val fromAudio : t -> buffer",
+     "doc": "`fromAudio a` copies the active samples of `a` into a fresh compact mutable buffer.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.fromaudio"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.withBuffer",
+     "spec": "val withBuffer : {\n  frames : int, sampleRate : int, format : sample_format,\n  layout : channel_layout, packing : packing\n} -> (buffer -> unit) -> t",
+     "doc": "`withBuffer spec f` allocates a fresh mutable silent buffer for `spec`, invokes `f`, and returns the resulting compact immutable `Audio.t`.\n\n**Example** `let val a = withBuffer {frames = 4, sampleRate = 48000, format = S16, layout = Mono, packing = Interleaved} (fn b => setSampleF64 (b, 0, 0, 0.5)) in Audio.frameCount a = 4 end`\n\n",
+     "page": "sig/AUDIO.md#val-buffer.withbuffer"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.snapshot",
+     "spec": "val snapshot : buffer -> t",
+     "doc": "`snapshot buf` copies `buf` into an immutable `Audio.t` while leaving `buf` writable.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.snapshot"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.frameCount",
+     "spec": "val frameCount : buffer -> int",
+     "doc": "`frameCount buf` returns the number of frames in `buf`.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.framecount"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.sampleRate",
+     "spec": "val sampleRate : buffer -> int",
+     "doc": "`sampleRate buf` returns the sample rate of `buf` in Hertz.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.samplerate"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.sampleFormat",
+     "spec": "val sampleFormat : buffer -> sample_format",
+     "doc": "`sampleFormat buf` returns the `sample_format` of `buf`.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.sampleformat"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.channelLayout",
+     "spec": "val channelLayout : buffer -> channel_layout",
+     "doc": "`channelLayout buf` returns the `channel_layout` of `buf`.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.channellayout"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.channelCount",
+     "spec": "val channelCount : buffer -> int",
+     "doc": "`channelCount buf` returns the channel count of `buf`.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.channelcount"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.packing",
+     "spec": "val packing : buffer -> packing",
+     "doc": "`packing buf` returns the `packing` of `buf`.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.packing"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.rawArray",
+     "spec": "val rawArray : buffer -> {bytes : Word8Array.array, offset : int, planeStride : int}",
+     "doc": "`rawArray buf` returns the backing `Word8Array.array`, byte `offset`, and `planeStride` in O(1).\n\n",
+     "page": "sig/AUDIO.md#val-buffer.rawarray"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.getSampleF64",
+     "spec": "val getSampleF64 : buffer * int * int -> real",
+     "doc": "`getSampleF64 (buf, frame, ch)` reads sample `(frame, ch)` from `buf` as `real`.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.getsamplef64"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.setSampleF64",
+     "spec": "val setSampleF64 : buffer * int * int * real -> unit",
+     "doc": "`setSampleF64 (buf, frame, ch, x)` writes normalized sample `x` to `(frame, ch)` of `buf`.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.setsamplef64"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.getSampleS16",
+     "spec": "val getSampleS16 : buffer * int * int -> int",
+     "doc": "`getSampleS16 (buf, frame, ch)` reads sample `(frame, ch)` as signed 16-bit `int`.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.getsamples16"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.setSampleS16",
+     "spec": "val setSampleS16 : buffer * int * int * int -> unit",
+     "doc": "`setSampleS16 (buf, frame, ch, s)` writes signed 16-bit sample `s` (`~32768..32767`) to `(frame, ch)`.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.setsamples16"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.fillSilence",
+     "spec": "val fillSilence : buffer -> unit",
+     "doc": "`fillSilence buf` resets every sample in `buf` to digital silence.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.fillsilence"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.copyFrameRangeFrom",
+     "spec": "val copyFrameRangeFrom : buffer * int * Word8VectorSlice.slice -> unit",
+     "doc": "`copyFrameRangeFrom (buf, dstStart, slice)` copies raw interleaved frame bytes into `buf` starting at frame `dstStart`.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.copyframerangefrom"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.mixInto",
+     "spec": "val mixInto : {dst : buffer, dstFrame : int, gain : real, src : t} -> unit",
+     "doc": "`mixInto {dst, dstFrame, gain, src}` additively mixes `src * gain` into `dst` starting at `dstFrame`.\n\n**Raises** `AudioError` (`IncompatibleSpec`) if `src` and `dst` have differing sample rates or channel counts.\n\n",
+     "page": "sig/AUDIO.md#val-buffer.mixinto"
+    }
+   ]
+  },
+  "AUDIO_CONVERT": {
+   "doc": "Sample-format conversion with deterministic dithering, ITU-R BS.775 channel\nremixing, and stateless amplitude/gain/fading/mixing utilities over `Audio.t`.\n\nCounterpart to `IMAGE_CONVERT`.\n\n**See also** `AUDIO`, `AUDIO_RESAMPLE`, `RANDOM`\n\n",
+   "page": "sig/AUDIO_CONVERT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "dither",
+     "spec": "datatype dither =\n    Truncate\n  | RoundNearest\n  | Rpdf\n  | Tpdf\n  | TpdfHighPass",
+     "doc": "Quantization and dithering strategy when narrowing precision into an integer PCM format.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#type-dither"
+    },
+    {
+     "kind": "datatype",
+     "name": "scale_mode",
+     "spec": "datatype scale_mode =\n    AsymmetricFullScale\n  | Symmetric",
+     "doc": "Integer PCM full-scale mapping convention.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#type-scale_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "fade_curve",
+     "spec": "datatype fade_curve =\n    Linear\n  | EqualPower\n  | Cosine",
+     "doc": "Fade envelope curve shape for `fadeIn` and `fadeOut`.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#type-fade_curve"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  format : Audio.sample_format,\n  packing : Audio.packing,\n  dither : dither,\n  scale : scale_mode,\n  seed : Word64.word option\n}",
+     "doc": "Full configuration record for `convertWith`.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "convertFormat",
+     "spec": "val convertFormat : Audio.sample_format -> Audio.t -> Audio.t",
+     "doc": "`convertFormat fmt a` converts `a` to `fmt` preserving packing and channel layout using `RoundNearest` and `AsymmetricFullScale`.\n\n**Example** `let val a = Audio.tabulate {frames = 4, sampleRate = 48000, format = Audio.F32, layout = Audio.Mono, packing = Audio.Interleaved} (fn (i, _) => Real.fromInt i * 0.25) val b = convertFormat Audio.S16 a in Audio.sampleFormat b = Audio.S16 andalso Audio.maxSampleDiffF64 (a, b) < 1.0e~4 end`\n\n",
+     "page": "sig/AUDIO_CONVERT.md#val-convertformat"
+    },
+    {
+     "kind": "val",
+     "name": "convertWith",
+     "spec": "val convertWith : options -> Audio.t -> Audio.t",
+     "doc": "`convertWith opts a` converts `a` with explicit format, packing, dithering, scaling, and optional PRNG seed.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#val-convertwith"
+    },
+    {
+     "kind": "val",
+     "name": "remixMatrix",
+     "spec": "val remixMatrix : {layout : Audio.channel_layout, matrix : real list list} -> Audio.t -> Audio.t",
+     "doc": "`remixMatrix {layout, matrix} a` remixes `a` through an explicit `dstChannels x srcChannels` gain matrix.\n\n**Raises** `Audio.AudioError` (`IncompatibleSpec`) if matrix dimensions do not match `layout` and `Audio.channelCount a`.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#val-remixmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "remixChannels",
+     "spec": "val remixChannels : Audio.channel_layout -> Audio.t -> Audio.t",
+     "doc": "`remixChannels targetLayout a` converts `a` to `targetLayout` using standard ITU-R BS.775 / ATSC A/52 downmix and upmix rules.\n\nSupports `Mono <-> Stereo`, `Quad -> Stereo/Mono`, `Surround51/51Side -> Stereo/Mono`, `Surround71 -> Surround51/Stereo/Mono`, and arbitrary discrete folddowns.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#val-remixchannels"
+    },
+    {
+     "kind": "val",
+     "name": "toMono",
+     "spec": "val toMono : Audio.t -> Audio.t",
+     "doc": "`toMono a` mixes `a` down to a `Mono` clip using `remixChannels Audio.Mono`.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#val-tomono"
+    },
+    {
+     "kind": "val",
+     "name": "toStereo",
+     "spec": "val toStereo : Audio.t -> Audio.t",
+     "doc": "`toStereo a` converts `a` to a `Stereo` clip using `remixChannels Audio.Stereo`.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#val-tostereo"
+    },
+    {
+     "kind": "val",
+     "name": "applyGainLinear",
+     "spec": "val applyGainLinear : real -> Audio.t -> Audio.t",
+     "doc": "`applyGainLinear gain a` multiplies every sample of `a` by linear factor `gain`.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#val-applygainlinear"
+    },
+    {
+     "kind": "val",
+     "name": "applyGainDb",
+     "spec": "val applyGainDb : real -> Audio.t -> Audio.t",
+     "doc": "`applyGainDb db a` scales every sample of `a` by `10^(db / 20)`.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#val-applygaindb"
+    },
+    {
+     "kind": "val",
+     "name": "normalizePeak",
+     "spec": "val normalizePeak : {targetDbfs : real} -> Audio.t -> Audio.t",
+     "doc": "`normalizePeak {targetDbfs} a` scales `a` so its peak reaches `targetDbfs` (returns `a` unchanged if silent).\n\n",
+     "page": "sig/AUDIO_CONVERT.md#val-normalizepeak"
+    },
+    {
+     "kind": "val",
+     "name": "removeDcOffset",
+     "spec": "val removeDcOffset : Audio.t -> Audio.t",
+     "doc": "`removeDcOffset a` subtracts each channel's arithmetic mean DC offset independently.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#val-removedcoffset"
+    },
+    {
+     "kind": "val",
+     "name": "fadeIn",
+     "spec": "val fadeIn : {frames : int, curve : fade_curve} -> Audio.t -> Audio.t",
+     "doc": "`fadeIn {frames, curve} a` applies a fade-in ramp over the first `frames` frames of `a`.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#val-fadein"
+    },
+    {
+     "kind": "val",
+     "name": "fadeOut",
+     "spec": "val fadeOut : {frames : int, curve : fade_curve} -> Audio.t -> Audio.t",
+     "doc": "`fadeOut {frames, curve} a` applies a fade-out ramp over the last `frames` frames of `a`.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#val-fadeout"
+    },
+    {
+     "kind": "val",
+     "name": "mix",
+     "spec": "val mix : (real * Audio.t) list -> Audio.t",
+     "doc": "`mix tracks` sums `(gain, clip)` pairs sharing sample rate and channel count into one clip of length equal to the longest track.\n\n**Raises** `Audio.AudioError` (`IncompatibleSpec`) if `tracks` is empty or sample rates/channel counts differ.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#val-mix"
+    },
+    {
+     "kind": "val",
+     "name": "trimSilence",
+     "spec": "val trimSilence : {threshold : real} -> Audio.t -> Audio.t",
+     "doc": "`trimSilence {threshold} a` trims leading and trailing frames whose peak across all channels is `<= threshold`.\n\n",
+     "page": "sig/AUDIO_CONVERT.md#val-trimsilence"
+    }
+   ]
+  },
+  "AUDIO_RESAMPLE": {
+   "doc": "High-quality sample-rate conversion over `Audio.t`: zero-order hold, linear,\ncubic Hermite, and anti-aliased polyphase Kaiser-windowed sinc resampling.\n\n**See also** `AUDIO`, `AUDIO_CONVERT`, `RATIONAL`\n\n",
+   "page": "sig/AUDIO_RESAMPLE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "quality",
+     "spec": "datatype quality =\n    ZeroOrderHold\n  | Linear\n  | CubicHermite\n  | KaiserSinc of {halfTaps : int, beta : real}",
+     "doc": "Resampling interpolation kernel and quality preset.\n\n",
+     "page": "sig/AUDIO_RESAMPLE.md#type-quality"
+    },
+    {
+     "kind": "val",
+     "name": "highQuality",
+     "spec": "val highQuality : quality",
+     "doc": "Standard mastering preset (`KaiserSinc {halfTaps = 32, beta = 9.0}`, \\>90 dB stopband attenuation).\n\n",
+     "page": "sig/AUDIO_RESAMPLE.md#val-highquality"
+    },
+    {
+     "kind": "val",
+     "name": "mediumQuality",
+     "spec": "val mediumQuality : quality",
+     "doc": "Balanced realtime preset (`KaiserSinc {halfTaps = 16, beta = 7.0}`, \\>70 dB stopband attenuation).\n\n",
+     "page": "sig/AUDIO_RESAMPLE.md#val-mediumquality"
+    },
+    {
+     "kind": "val",
+     "name": "resample",
+     "spec": "val resample : {targetRate : int, quality : quality} -> Audio.t -> Audio.t",
+     "doc": "`resample {targetRate, quality} a` resamples `a` to `targetRate` Hz preserving sample format, layout, and packing.\n\nReturns `a` unchanged in O(1) when `targetRate = Audio.sampleRate a`.\n\n**Raises** `Audio.AudioError` (`InvalidSampleRate`) if `targetRate <= 0`.\n\n**Example** `let val a = Audio.silence {frames = 441, sampleRate = 44100, format = Audio.F32, layout = Audio.Mono, packing = Audio.Interleaved} val b = resample {targetRate = 48000, quality = Linear} a in Audio.sampleRate b = 48000 andalso Audio.frameCount b = 480 end`\n\n",
+     "page": "sig/AUDIO_RESAMPLE.md#val-resample"
+    },
+    {
+     "kind": "val",
+     "name": "resampleRatio",
+     "spec": "val resampleRatio : {ratio : Rational.t, quality : quality} -> Audio.t -> Audio.t",
+     "doc": "`resampleRatio {ratio, quality} a` resamples `a` by exact `Rational.t` ratio `dstFrames / srcFrames`, scaling `sampleRate` accordingly.\n\n",
+     "page": "sig/AUDIO_RESAMPLE.md#val-resampleratio"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Audio": "AUDIO",
+  "AudioConvert": "AUDIO_CONVERT",
+  "AudioResample": "AUDIO_RESAMPLE"
+ }
+}

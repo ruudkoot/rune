@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d image font opentype draw *)
+(* libraries: test/unit color geom2d image font opentype draw svg/draw *)
 (* M4 tests for SvgDraw.fromDrawWith / staticExportOptions:
    - Backward compatibility of SvgDraw.fromDraw = fromDrawWith defaultExportOptions
    - Tag stripping (includeTags = false) and requireBackground = true error handling

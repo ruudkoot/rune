@@ -1,6 +1,6 @@
 # structure Dist
 
-[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Dist**
+[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Dist**
 
 |  |  |
 | --- | --- |

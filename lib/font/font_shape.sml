@@ -6,7 +6,6 @@
 structure FontShape :> FONT_SHAPE =
 struct
   structure Ot = FontOtTables
-  structure U = FontUcdTables
   structure G = Geom2d
 
   type feature = {tag : string, value : int}
@@ -111,27 +110,27 @@ struct
   fun computeArabicForms (cps : int vector) : int vector =
     let
       val n = Vector.length cps
-      val jts = Vector.tabulate (n, fn i => U.joiningType (Vector.sub (cps, i)))
+      val jts = Vector.tabulate (n, fn i => Script.joiningType (Vector.sub (cps, i)))
       val forms = Array.array (n, 0)
-      fun joinsLeft jt = jt = U.jtL orelse jt = U.jtD orelse jt = U.jtC
-      fun joinsRight jt = jt = U.jtR orelse jt = U.jtD orelse jt = U.jtC
+      fun joinsLeft jt = jt = Script.JoinL orelse jt = Script.JoinD orelse jt = Script.JoinC
+      fun joinsRight jt = jt = Script.JoinR orelse jt = Script.JoinD orelse jt = Script.JoinC
       fun prevNonTrans i =
-        if i < 0 then U.jtU
+        if i < 0 then Script.JoinU
         else
           let val jt = Vector.sub (jts, i)
-          in if jt = U.jtT then prevNonTrans (i - 1) else jt end
+          in if jt = Script.JoinT then prevNonTrans (i - 1) else jt end
       fun nextNonTrans i =
-        if i >= n then U.jtU
+        if i >= n then Script.JoinU
         else
           let val jt = Vector.sub (jts, i)
-          in if jt = U.jtT then nextNonTrans (i + 1) else jt end
+          in if jt = Script.JoinT then nextNonTrans (i + 1) else jt end
       fun assign i =
         if i >= n then ()
         else
           let
             val jt = Vector.sub (jts, i)
           in
-            if jt = U.jtR orelse jt = U.jtL orelse jt = U.jtD then
+            if jt = Script.JoinR orelse jt = Script.JoinL orelse jt = Script.JoinD then
               let
                 val pJt = prevNonTrans (i - 1)
                 val nJt = nextNonTrans (i + 1)
@@ -201,41 +200,13 @@ struct
         else SOME i
     in lp startIdx end
 
-  (* Read lookup header: (lkType, lkFlag, subtableOffsets, markFilterSetOpt) *)
+  (* Read lookup header via OpenTypeLayout *)
   fun readLookupHeader (tbl : Word8Vector.vector, llOff : int, lkIdx : int)
       : (int * int * int list * int option) option =
-    let val len = Word8Vector.length tbl
-    in
-      if llOff <= 0 orelse llOff + 2 > len then NONE
-      else
-        let val lkCnt = Ot.u16 (tbl, llOff)
-        in
-          if lkIdx < 0 orelse lkIdx >= lkCnt orelse llOff + 2 + lkIdx * 2 + 2 > len then NONE
-          else
-            let val lkOff = llOff + Ot.u16 (tbl, llOff + 2 + lkIdx * 2)
-            in
-              if lkOff + 6 > len then NONE
-              else
-                let
-                  val lkType = Ot.u16 (tbl, lkOff)
-                  val lkFlag = Ot.u16 (tbl, lkOff + 2)
-                  val stCnt = Ot.u16 (tbl, lkOff + 4)
-                  val subs =
-                    List.tabulate (stCnt, fn i =>
-                      if lkOff + 6 + i * 2 + 2 <= len then
-                        lkOff + Ot.u16 (tbl, lkOff + 6 + i * 2)
-                      else 0)
-                  val useMfs = Word.andb (Word.fromInt lkFlag, 0wx0010) <> 0w0
-                  val mfsOff = lkOff + 6 + stCnt * 2
-                  val mfs =
-                    if useMfs andalso mfsOff + 2 <= len then SOME (Ot.u16 (tbl, mfsOff))
-                    else NONE
-                in
-                  SOME (lkType, lkFlag, subs, mfs)
-                end
-            end
-        end
-    end
+    case OpenTypeLayout.readLookupHeader (tbl, llOff, lkIdx) of
+      NONE => NONE
+    | SOME {lookupType, lookupFlag, subtableOffsets, markFilteringSet} =>
+        SOME (lookupType, lookupFlag, subtableOffsets, markFilteringSet)
 
   (* ---- Context / ChainingContext matching helpers (shared by GSUB 5/6 and GPOS 7/8) ---- *)
 
@@ -683,8 +654,10 @@ struct
                   if stOff <= 0 orelse stOff + 4 > len then NONE
                   else if t = 7 then
                     (* ExtensionSubst *)
-                    if stOff + 8 > len then NONE
-                    else trySub (Ot.u16 (gsub, stOff + 2), stOff + Ot.u32 (gsub, stOff + 4))
+                    (case OpenTypeLayout.readExtensionSubtable (gsub, stOff) of
+                       SOME {lookupType = extType, subtableOffset} =>
+                         if extType = 7 then NONE else trySub (extType, subtableOffset)
+                     | NONE => NONE)
                   else if t = 1 then
                     (* SingleSubst *)
                     if stOff + 6 > len then NONE
@@ -1025,42 +998,21 @@ struct
 
   (* ---- GPOS engine (Lookups 1..9) ---- *)
 
-  fun popcount8 (vf : int) : int =
-    let
-      val w = Word.andb (Word.fromInt vf, 0wxFF)
-      fun lp (b, acc) =
-        if b >= 8 then acc
-        else lp (b + 1, if Word.andb (Word.>> (w, Word.fromInt b), 0w1) <> 0w0 then acc + 1 else acc)
-    in lp (0, 0) end
+  val valueRecordSize = OpenTypeLayout.valueRecordSize
 
-  fun valueRecordSize (vf : int) : int = popcount8 vf * 2
-
-  fun readValueRecord (v : Word8Vector.vector, off : int, vf : int) : int * int * int * int =
-    let
-      val w = Word.fromInt vf
-      val len = Word8Vector.length v
-      fun bit b = Word.andb (w, b) <> 0w0
-      fun rd (b, curOff) =
-        if bit b then
-          let val vl = if curOff + 2 <= len then Ot.i16 (v, curOff) else 0
-          in (vl, curOff + 2) end
-        else (0, curOff)
-      val (xp, o1) = rd (0wx0001, off)
-      val (yp, o2) = rd (0wx0002, o1)
-      val (xa, o3) = rd (0wx0004, o2)
-      val (ya, _)  = rd (0wx0008, o3)
-    in (xp, yp, xa, ya) end
-
-  fun addPos (arr : buf_glyph array, idx : int, xp : int, yp : int, xa : int, ya : int) : unit =
+  fun addValueRecord (arr : buf_glyph array, idx : int, vr : OpenTypeLayout.value_record) : unit =
     let val g = Array.sub (arr, idx)
     in
       Array.update (arr, idx, {
         gid = #gid g, cp = #cp g, cluster = #cluster g, arabForm = #arabForm g,
         ligId = #ligId g, ligComp = #ligComp g,
-        xAdv = #xAdv g + xa, yAdv = #yAdv g + ya,
-        xOff = #xOff g + xp, yOff = #yOff g + yp
+        xAdv = #xAdv g + #xAdv vr, yAdv = #yAdv g + #yAdv vr,
+        xOff = #xOff g + #xPos vr, yOff = #yOff g + #yPos vr
       })
     end
+
+  fun addPos (arr : buf_glyph array, idx : int, xp : int, yp : int, xa : int, ya : int) : unit =
+    addValueRecord (arr, idx, {xPos = xp, yPos = yp, xAdv = xa, yAdv = ya})
 
   fun readAnchor (v : Word8Vector.vector, off : int) : (int * int) option =
     if off <= 0 orelse off + 6 > Word8Vector.length v then NONE
@@ -1111,8 +1063,10 @@ struct
                   if stOff <= 0 orelse stOff + 4 > len then NONE
                   else if t = 9 then
                     (* ExtensionPos *)
-                    if stOff + 8 > len then NONE
-                    else trySub (Ot.u16 (gpos, stOff + 2), stOff + Ot.u32 (gpos, stOff + 4))
+                    (case OpenTypeLayout.readExtensionSubtable (gpos, stOff) of
+                       SOME {lookupType = extType, subtableOffset} =>
+                         if extType = 9 then NONE else trySub (extType, subtableOffset)
+                     | NONE => NONE)
                   else if t = 1 then
                     (* SinglePos *)
                     if stOff + 6 > len then NONE
@@ -1126,112 +1080,34 @@ struct
                           NONE => NONE
                         | SOME covIdx =>
                             if fmt = 1 then
-                              let val (xp, yp, xa, ya) = readValueRecord (gpos, stOff + 6, vf)
-                              in addPos (arr, pos, xp, yp, xa, ya); SOME (pos + 1) end
+                              let val vr = OpenTypeLayout.readValueRecord (gpos, stOff + 6, vf)
+                              in addValueRecord (arr, pos, vr); SOME (pos + 1) end
                             else if fmt = 2 then
                               let
                                 val cnt = Ot.u16 (gpos, stOff + 6)
                                 val vrSz = valueRecordSize vf
                               in
                                 if covIdx < cnt andalso stOff + 8 + covIdx * vrSz + vrSz <= len then
-                                  let val (xp, yp, xa, ya) = readValueRecord (gpos, stOff + 8 + covIdx * vrSz, vf)
-                                  in addPos (arr, pos, xp, yp, xa, ya); SOME (pos + 1) end
+                                  let val vr = OpenTypeLayout.readValueRecord (gpos, stOff + 8 + covIdx * vrSz, vf)
+                                  in addValueRecord (arr, pos, vr); SOME (pos + 1) end
                                 else NONE
                               end
                             else NONE
                       end
                   else if t = 2 then
-                    (* PairPos *)
-                    if stOff + 10 > len then NONE
-                    else
-                      (case nextActive (bufVec, gdef, lkFlag, mfs, pos + 1) of
-                         NONE => NONE
-                       | SOME pos2 =>
-                           let
-                             val g2 = #gid (Array.sub (arr, pos2))
-                             val fmt = Ot.u16 (gpos, stOff)
-                             val covOff = stOff + Ot.u16 (gpos, stOff + 2)
-                             val vf1 = Ot.u16 (gpos, stOff + 4)
-                             val vf2 = Ot.u16 (gpos, stOff + 6)
-                             val vr1Sz = valueRecordSize vf1
-                             val vr2Sz = valueRecordSize vf2
-                             val pairVrSz = vr1Sz + vr2Sz
-                           in
-                             case Ot.lookupCoverage (gpos, covOff, #gid cur) of
-                               NONE => NONE
-                             | SOME covIdx =>
-                                 if fmt = 1 then
-                                   let val psCnt = Ot.u16 (gpos, stOff + 8)
-                                   in
-                                     if covIdx >= psCnt orelse stOff + 10 + covIdx * 2 + 2 > len then NONE
-                                     else
-                                       let val psOff = stOff + Ot.u16 (gpos, stOff + 10 + covIdx * 2)
-                                       in
-                                         if psOff + 2 > len then NONE
-                                         else
-                                           let
-                                             val pvCnt = Ot.u16 (gpos, psOff)
-                                             val recSz = 2 + pairVrSz
-                                             val foundOpt =
-                                               if psOff + 2 + pvCnt * recSz > len then NONE
-                                               else
-                                                 let
-                                                   val idx = BinarySearch.partitionPoint
-                                                     (fn i => Ot.u16 (gpos, psOff + 2 + i * recSz) < g2)
-                                                     (0, pvCnt)
-                                                 in
-                                                   if idx < pvCnt then
-                                                     let val rOff = psOff + 2 + idx * recSz
-                                                     in
-                                                       if Ot.u16 (gpos, rOff) = g2 then SOME (rOff + 2)
-                                                       else NONE
-                                                     end
-                                                   else NONE
-                                                 end
-                                           in
-                                             case foundOpt of
-                                               NONE => NONE
-                                             | SOME vrOff =>
-                                                 let
-                                                   val (xp1, yp1, xa1, ya1) = readValueRecord (gpos, vrOff, vf1)
-                                                   val (xp2, yp2, xa2, ya2) = readValueRecord (gpos, vrOff + vr1Sz, vf2)
-                                                 in
-                                                   addPos (arr, pos, xp1, yp1, xa1, ya1);
-                                                   addPos (arr, pos2, xp2, yp2, xa2, ya2);
-                                                   SOME (if vf2 <> 0 then pos2 + 1 else pos2)
-                                                 end
-                                           end
-                                       end
-                                   end
-                                 else if fmt = 2 then
-                                   if stOff + 16 > len then NONE
-                                   else
-                                     let
-                                       val cd1Off = stOff + Ot.u16 (gpos, stOff + 8)
-                                       val cd2Off = stOff + Ot.u16 (gpos, stOff + 10)
-                                       val c1Cnt = Ot.u16 (gpos, stOff + 12)
-                                       val c2Cnt = Ot.u16 (gpos, stOff + 14)
-                                       val c1 = Ot.lookupClassDef (gpos, cd1Off, #gid cur)
-                                       val c2 = Ot.lookupClassDef (gpos, cd2Off, g2)
-                                     in
-                                       if c1 < 0 orelse c1 >= c1Cnt orelse c2 < 0 orelse c2 >= c2Cnt then NONE
-                                       else
-                                         let val vrOff = stOff + 16 + (c1 * c2Cnt + c2) * pairVrSz
-                                         in
-                                           if vrOff + pairVrSz > len then NONE
-                                           else
-                                             let
-                                               val (xp1, yp1, xa1, ya1) = readValueRecord (gpos, vrOff, vf1)
-                                               val (xp2, yp2, xa2, ya2) = readValueRecord (gpos, vrOff + vr1Sz, vf2)
-                                             in
-                                               addPos (arr, pos, xp1, yp1, xa1, ya1);
-                                               addPos (arr, pos2, xp2, yp2, xa2, ya2);
-                                               SOME (if vf2 <> 0 then pos2 + 1 else pos2)
-                                             end
-                                         end
-                                     end
-                                 else NONE
-                           end)
+                    (* PairPos (delegated to OpenTypeLayout.queryPairPosSubtable) *)
+                    (case nextActive (bufVec, gdef, lkFlag, mfs, pos + 1) of
+                       NONE => NONE
+                     | SOME pos2 =>
+                         let val g2 = #gid (Array.sub (arr, pos2))
+                         in
+                           case OpenTypeLayout.queryPairPosSubtable (gpos, stOff, #gid cur, g2) of
+                             NONE => NONE
+                           | SOME {value1, value2, hasSecond} =>
+                               (addValueRecord (arr, pos, value1);
+                                addValueRecord (arr, pos2, value2);
+                                SOME (if hasSecond then pos2 + 1 else pos2))
+                         end)
                   else if t = 3 then
                     (* CursiveAttachment *)
                     if stOff + 6 > len then NONE
@@ -1518,90 +1394,8 @@ struct
           | NONE => scan (i + 1)
     in scan 0 end
 
-  (* Legacy kern Format 0 fallback (MS v0 & Apple AAT v1) *)
-  fun queryLegacyKern (kern : Word8Vector.vector, lg : int, rg : int) : int =
-    let
-      val len = Word8Vector.length kern
-      fun bsearch (pairsOff, nPairs) =
-        if pairsOff + nPairs * 6 > len then NONE
-        else
-          let
-            val idx = BinarySearch.partitionPoint (fn i =>
-              let
-                val pOff = pairsOff + i * 6
-                val a = Ot.u16 (kern, pOff)
-                val b = Ot.u16 (kern, pOff + 2)
-              in
-                a < lg orelse (a = lg andalso b < rg)
-              end) (0, nPairs)
-          in
-            if idx < nPairs then
-              let val pOff = pairsOff + idx * 6
-              in
-                if Ot.u16 (kern, pOff) = lg andalso Ot.u16 (kern, pOff + 2) = rg then
-                  SOME (Ot.i16 (kern, pOff + 4))
-                else NONE
-              end
-            else NONE
-          end
-    in
-      if len < 4 then 0
-      else
-        let val ver = Ot.u16 (kern, 0)
-        in
-          if ver = 0 then
-            let
-              val nTbl = Ot.u16 (kern, 2)
-              fun scan (i, pos, acc) =
-                if i >= nTbl orelse pos + 6 > len then acc
-                else
-                  let
-                    val subLen = Ot.u16 (kern, pos + 2)
-                    val cov = Word.fromInt (Ot.u16 (kern, pos + 4))
-                    val fmt = Word.toInt (Word.>> (cov, 0w8))
-                    val horiz = Word.andb (cov, 0wx01) <> 0w0
-                    val minimum = Word.andb (cov, 0wx02) <> 0w0
-                    val cross = Word.andb (cov, 0wx04) <> 0w0
-                    val ovr = Word.andb (cov, 0wx08) <> 0w0
-                    val nxt = pos + Int.max (6, subLen)
-                  in
-                    if fmt = 0 andalso horiz andalso (not minimum) andalso (not cross) andalso pos + 14 <= len then
-                      let val nPairs = Ot.u16 (kern, pos + 6)
-                      in
-                        case bsearch (pos + 14, nPairs) of
-                          NONE => scan (i + 1, nxt, acc)
-                        | SOME v => scan (i + 1, nxt, if ovr then v else acc + v)
-                      end
-                    else scan (i + 1, nxt, acc)
-                  end
-            in scan (0, 4, 0) end
-          else if len >= 8 andalso Ot.u32w (kern, 0) = 0wx00010000 then
-            let
-              val nTbl = Ot.u32 (kern, 4)
-              fun scan (i, pos, acc) =
-                if i >= nTbl orelse pos + 8 > len then acc
-                else
-                  let
-                    val subLen = Ot.u32 (kern, pos)
-                    val cov = Word.fromInt (Ot.u16 (kern, pos + 4))
-                    val fmt = Word.toInt (Word.andb (cov, 0wxFF))
-                    val vert = Word.andb (cov, 0wx8000) <> 0w0
-                    val cross = Word.andb (cov, 0wx4000) <> 0w0
-                    val nxt = pos + Int.max (8, subLen)
-                  in
-                    if fmt = 0 andalso (not vert) andalso (not cross) andalso pos + 16 <= len then
-                      let val nPairs = Ot.u16 (kern, pos + 8)
-                      in
-                        case bsearch (pos + 16, nPairs) of
-                          NONE => scan (i + 1, nxt, acc)
-                        | SOME v => scan (i + 1, nxt, acc + v)
-                      end
-                    else scan (i + 1, nxt, acc)
-                  end
-            in scan (0, 8, 0) end
-          else 0
-        end
-    end
+  (* Legacy kern Format 0 fallback (delegated to OpenTypeLayout) *)
+  val queryLegacyKern = OpenTypeLayout.queryLegacyKern
 
   (* ---- Shape one uniform-font segment ---- *)
 
@@ -1618,14 +1412,15 @@ struct
         val isArab = List.exists (fn s => s = "arab") scriptTags
         val isRtl = #dir opts = FontBidi.Rtl
 
-        val cpsVec = Vector.fromList (List.map #1 items)
+        val itemsVec = Vector.fromList items
+        val cpsVec = Vector.map #1 itemsVec
         val arabForms = if isArab then computeArabicForms cpsVec else Vector.tabulate (Vector.length cpsVec, fn _ => 0)
 
         (* Map codepoints -> initial glyph buffer (with BiDi mirroring for RTL) *)
         val initBuf : buf_glyph vector =
-          Vector.tabulate (List.length items, fn i =>
+          Vector.tabulate (Vector.length itemsVec, fn i =>
             let
-              val (cp, cluster) = List.nth (items, i)
+              val (cp, cluster) = Vector.sub (itemsVec, i)
               val lookupCp =
                 if isRtl then
                   (case FontBidi.mirrorCodepoint cp of SOME mp => mp | NONE => cp)

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 39 of 39 entries documented |
+| Documentation | 46 of 46 entries documented |
 | Tests | not listed |
 | Source | [lib/pdf/pdf\_sig.sml](../../../../lib/pdf/pdf_sig.sml) |
 
@@ -103,10 +103,16 @@ sig
   val <a href="#val-defaultwriteoptions">defaultWriteOptions</a> : write_options
   val <a href="#val-emptyxmp">emptyXmp</a> : xmp_info
   val <a href="#val-empty">empty</a> : unit -&gt; document
+  val <a href="#val-emptywith">emptyWith</a> : version -&gt; document
   val <a href="#val-parse">parse</a> : Word8Vector.vector -&gt; document
   val <a href="#val-parsewithlimits">parseWithLimits</a> : limits -&gt; Word8Vector.vector -&gt; document
+  val <a href="#val-openfile">openFile</a> : string -&gt; document
+  val <a href="#val-openfilewithlimits">openFileWithLimits</a> : limits -&gt; string -&gt; document
   val <a href="#val-write">write</a> : document -&gt; Word8Vector.vector
   val <a href="#val-writewith">writeWith</a> : write_options -&gt; document -&gt; Word8Vector.vector
+  val <a href="#val-writefile">writeFile</a> : string * document -&gt; unit
+  val <a href="#val-writeatomic">writeAtomic</a> : string * document -&gt; unit
+  val <a href="#val-topretty">toPretty</a> : document -&gt; unit Pretty.doc
   val <a href="#val-writeincremental">writeIncremental</a> : {<a href="#fld-writeincremental.original">original</a> : Word8Vector.vector, <a href="#fld-writeincremental.modified">modified</a> : document} -&gt; Word8Vector.vector
   val <a href="#val-version">version</a> : document -&gt; version
   val <a href="#val-store">store</a> : document -&gt; PdfCos.store
@@ -129,6 +135,7 @@ sig
   val <a href="#val-extractpagetext">extractPageText</a> : document * int -&gt; string
   val <a href="#val-buildxmppacket">buildXmpPacket</a> : xmp_info -&gt; Word8Vector.vector
   val <a href="#val-parsexmppacket">parseXmpPacket</a> : Word8Vector.vector -&gt; xmp_info
+  val <a href="#val-wrapxmppacket">wrapXmpPacket</a> : Xml.element -&gt; Word8Vector.vector
 end
 </pre>
 
@@ -361,6 +368,16 @@ val empty : unit -> document
 
 **Example** `pageCount (empty ()) = 0 andalso version (empty ()) = Pdf2_0`
 
+### <a name="val-emptywith"></a>`emptyWith`
+
+```sml
+val emptyWith : version -> document
+```
+
+`emptyWith ver` creates a new empty document targeting PDF specification version `ver`.
+
+**Example** `pageCount (emptyWith Pdf1_7) = 0 andalso version (emptyWith Pdf1_7) = Pdf1_7`
+
 ### <a name="val-parse"></a>`parse`
 
 ```sml
@@ -382,6 +399,26 @@ val parseWithLimits : limits -> Word8Vector.vector -> document
 
 **Raises** [`PdfCos.PdfError`](../sig/PDF_COS.md#exn-pdferror) on invalid syntax, encryption, cycles, or any violation of `lim`.
 
+### <a name="val-openfile"></a>`openFile`
+
+```sml
+val openFile : string -> document
+```
+
+`openFile path` reads and parses a PDF document from `path` under [`defaultLimits`](#val-defaultlimits).
+
+**Raises** [`PdfCos.PdfError`](../sig/PDF_COS.md#exn-pdferror) on I/O error, malformed PDF syntax, encryption, or limit violations.
+
+### <a name="val-openfilewithlimits"></a>`openFileWithLimits`
+
+```sml
+val openFileWithLimits : limits -> string -> document
+```
+
+`openFileWithLimits lim path` reads and parses a PDF document from `path` under explicit resource bounds `lim`.
+
+**Raises** [`PdfCos.PdfError`](../sig/PDF_COS.md#exn-pdferror) on I/O error, malformed PDF syntax, encryption, or limit violations.
+
 ### <a name="val-write"></a>`write`
 
 ```sml
@@ -399,6 +436,36 @@ val writeWith : write_options -> document -> Word8Vector.vector
 ```
 
 `writeWith opts doc` serializes `doc` according to `opts`.
+
+### <a name="val-writefile"></a>`writeFile`
+
+```sml
+val writeFile : string * document -> unit
+```
+
+`writeFile (path, doc)` writes serialized `doc` bytes to `path`.
+
+**Raises** [`PdfCos.PdfError`](../sig/PDF_COS.md#exn-pdferror) if writing fails.
+
+### <a name="val-writeatomic"></a>`writeAtomic`
+
+```sml
+val writeAtomic : string * document -> unit
+```
+
+`writeAtomic (path, doc)` crash-atomically replaces `path` with serialized `doc` bytes via [`FileIo.writeBytesAtomic`](../../io/sig/FILE_IO.md#val-writebytesatomic).
+
+**Raises** [`PdfCos.PdfError`](../sig/PDF_COS.md#exn-pdferror) if atomic replacement fails.
+
+### <a name="val-topretty"></a>`toPretty`
+
+```sml
+val toPretty : document -> unit Pretty.doc
+```
+
+`toPretty doc` renders a concise `lib/pretty` summary of `doc` (version, page count, object count).
+
+**Example** `String.isSubstring "PDF 2.0" (Pretty.render 80 (toPretty (empty ())))`
 
 ### <a name="val-writeincremental"></a>`writeIncremental`
 
@@ -606,9 +673,21 @@ val buildXmpPacket : xmp_info -> Word8Vector.vector
 val parseXmpPacket : Word8Vector.vector -> xmp_info
 ```
 
-`parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an [`xmp_info`](#type-xmp_info) record using `lib/xml`.
+`parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an [`xmp_info`](#type-xmp_info) record via `lib/xml`.
 
 **Raises** [`PdfCos.PdfError`](../sig/PDF_COS.md#exn-pdferror) with [`PdfCos.SyntaxError`](../sig/PDF_COS.md#con-syntaxerror) on malformed XML.
+
+### <a name="val-wrapxmppacket"></a>`wrapXmpPacket`
+
+```sml
+val wrapXmpPacket : Xml.element -> Word8Vector.vector
+```
+
+`wrapXmpPacket rdfRoot` wraps an `<rdf:RDF>` element in `<x:xmpmeta>` and ISO 16684-1 `<?xpacket ...?>` markers.
+
+**Raises** [`PdfCos.PdfError`](../sig/PDF_COS.md#exn-pdferror) with [`PdfCos.SyntaxError`](../sig/PDF_COS.md#con-syntaxerror) if XML serialization fails.
+
+**Example** `let val r = XmlBuild.ns {prefix = SOME "rdf", uri = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"} in String.isSubstring "xpacket" (Byte.bytesToString (wrapXmpPacket (#el r "RDF" [#decl r] []))) end`
 
 ---
 

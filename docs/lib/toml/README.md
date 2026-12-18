@@ -6,9 +6,9 @@ Strict TOML 1.1.0 and TOML 1.0.0 streaming parser and writer, native
 lossless span-preserving CST minimal-diff document editor, and pure Huet zipper
 cursor.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## TOML
+## Data formats
 
 | Signature |  |
 | --- | --- |
@@ -18,6 +18,7 @@ cursor.
 | [`TOML_CURSOR`](sig/TOML_CURSOR.md) | Pure functional Huet zipper over [`TomlDoc.doc`](sig/TOML_DOC.md#type-doc). |
 | [`TOML_DATE_TIME`](sig/TOML_DATE_TIME.md) | TOML's four native temporal types bridged directly to `lib/calendar`: Offset Date-Time, Local Date-Time, Local Date, and Local Time. |
 | [`TOML_DOC`](sig/TOML_DOC.md) | Lossless dual physical/logical span-preserving Concrete Syntax Tree (CST) for minimal-diff updates of TOML 1.1.0 and 1.0.0 files. |
+| [`TOML_PATCH`](sig/TOML_PATCH.md) | Structural patch and minimal diff over [`Toml.value`](sig/TOML.md#type-value) and [`TomlPath.path`](sig/TOML_PATH.md#type-path). |
 | [`TOML_PATH`](sig/TOML_PATH.md) | Typed TOML path expressions supporting native TOML dotted-key + index syntax and RFC 6901 JSON Pointer for querying and surgically updating TOML documents. |
 | [`TOML_POS`](sig/TOML_POS.md) | Source positions, spans, and structured diagnostics for TOML lexing, parsing, table provenance checks, date-time validation, path lookup, lossless editing, and emission. |
 | [`TOML_STREAM`](sig/TOML_STREAM.md) | Bounded-memory TOML 1.1.0 / 1.0.0 streaming event parser, pure incremental push decoder, and symmetric streaming event writer. |

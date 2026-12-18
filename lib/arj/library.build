@@ -1,0 +1,31 @@
+(* Pure Standard ML ARJ archive library (docs/plans/lib/arj.md):
+   ARJTECH.DOC / ARJ 3.10.22 wire format, Methods 0-4, DOS & Unix timestamps,
+   CP437 & Windows-1252, SFX stubs, multi-volume splits, chapter archives,
+   Standard Garble / GOST-40 / GOST-256 encryption, ARJ-PROTECT dual-parity
+   recovery records, constant-memory streaming, surgical lossless updating,
+   and Zip-Slip / symlink-jail / hardlink-jail defenses over lib/compress,
+   lib/encoding, lib/calendar, and lib/archive. *)
+requires binary collections unicode encoding calendar checksum compress pretty io archive end
+exports (signature ARJ_FORMAT, structure ArjFormat,
+         signature ARJ_CRYPTO, structure ArjCrypto,
+         signature ARJ_PROTECT, structure ArjProtect,
+         signature ARJ, structure Arj,
+         signature ARJ_STREAM, structure ArjStream,
+         signature ARJ_EDITOR, structure ArjEditor,
+         signature ARJ_FS, structure ArjFs)
+annotate "demand" in
+  arj_format_sig.sml
+  arj_format.sml
+  arj_crypto_sig.sml
+  arj_crypto.sml
+  arj_protect_sig.sml
+  arj_protect.sml
+  arj_sig.sml
+  arj.sml
+  arj_stream_sig.sml
+  arj_stream.sml
+  arj_editor_sig.sml
+  arj_editor.sml
+  arj_fs_sig.sml
+  arj_fs.sml
+end

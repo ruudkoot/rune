@@ -13,7 +13,7 @@ plus from-scratch TrueType and CFF authoring; [`OpenTypeLayout`](str/OpenTypeLay
 and [`OpenTypeSubset`](str/OpenTypeSubset.md) for deterministic TrueType and CFF subsetting with
 transitive composite closure.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [k](index/k.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Graphics
 
@@ -21,6 +21,7 @@ transitive composite closure.
 | --- | --- |
 | [`OPENTYPE`](sig/OPENTYPE.md) | OpenType 1.9.1 and Apple TrueType sfnt / TTC container reader, inspector, table-preserving modifier, and writer. |
 | [`OPENTYPE_LAYOUT`](sig/OPENTYPE_LAYOUT.md) | OpenType kern, GDEF, GSUB, GPOS kerning and substitution queries and fvar variable-font axis inspection. |
+| [`OPENTYPE_MATH`](sig/OPENTYPE_MATH.md) | ISO/IEC 14496-22 section 6.3.6 OpenType `MATH` table reader and binary builder: all 56 `MathConstants`, `MathItalicsCorrectionInfo`, `MathTopAccentAttachment`, `ExtendedShapeCoverage`, 4-corner `MathKernInfo`, and vertical/horizontal `MathVariants` glyph variants &amp; multi-part assemblies. |
 | [`OPENTYPE_OUTLINE`](sig/OPENTYPE_OUTLINE.md) | Vector glyph outline extraction for TrueType and OpenType CFF/CFF2 fonts, plus from-scratch TrueType and CFF font authoring. |
 | [`OPENTYPE_SUBSET`](sig/OPENTYPE_SUBSET.md) | Deterministic TrueType and CFF font subsetting with transitive composite closure for compact PDF /FontFile2 and /FontFile3 embedding. |
 

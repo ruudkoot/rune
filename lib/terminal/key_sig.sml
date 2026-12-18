@@ -20,7 +20,7 @@
    complete and the decoder that waits for the rest, so the bytes of one
    key may come in any number of reads.
 
-   Area: Terminals *)
+   Area: Text and terminals *)
 signature KEY =
 sig
   (* The keys that are not characters. *)

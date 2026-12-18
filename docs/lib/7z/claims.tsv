@@ -1,0 +1,13 @@
+name	kind	signature	realisations	status	origin	source
+SEVEN_ZIP	signature			required	declared	lib/7z/seven_zip_sig.sml
+SEVEN_ZIP_CRYPTO	signature			required	declared	lib/7z/seven_zip_crypto_sig.sml
+SEVEN_ZIP_EDITOR	signature			required	declared	lib/7z/seven_zip_editor_sig.sml
+SEVEN_ZIP_FORMAT	signature			required	declared	lib/7z/seven_zip_format_sig.sml
+SEVEN_ZIP_FS	signature			required	declared	lib/7z/seven_zip_fs_sig.sml
+SEVEN_ZIP_STREAM	signature			required	declared	lib/7z/seven_zip_stream_sig.sml
+SevenZip	structure	SEVEN_ZIP		required	claimed	lib/7z/seven_zip.sml
+SevenZipCrypto	structure	SEVEN_ZIP_CRYPTO		required	claimed	lib/7z/seven_zip_crypto.sml
+SevenZipEditor	structure	SEVEN_ZIP_EDITOR		required	claimed	lib/7z/seven_zip_editor.sml
+SevenZipFormat	structure	SEVEN_ZIP_FORMAT		required	claimed	lib/7z/seven_zip_format.sml
+SevenZipFs	structure	SEVEN_ZIP_FS		required	claimed	lib/7z/seven_zip_fs.sml
+SevenZipStream	structure	SEVEN_ZIP_STREAM		required	claimed	lib/7z/seven_zip_stream.sml

@@ -1,6 +1,6 @@
 # signature YAML_PATH
 
-[YAML](../README.md) &rsaquo; YAML &rsaquo; **YAML_PATH**
+[YAML](../README.md) &rsaquo; Data formats &rsaquo; **YAML_PATH**
 
 |  |  |
 | --- | --- |

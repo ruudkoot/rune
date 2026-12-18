@@ -1,12 +1,12 @@
 # structure Encoding
 
-[Character encodings](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **Encoding**
+[Text encodings](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **Encoding**
 
 |  |  |
 | --- | --- |
 | Signature | [`ENCODING`](../sig/ENCODING.md) |
 | Status | required |
-| Members | 15 |
+| Members | 21 |
 | Tests | not listed |
 | Source | [lib/encoding/encoding.sml](../../../../lib/encoding/encoding.sml) |
 
@@ -24,17 +24,23 @@ What each means is on [`ENCODING`](../sig/ENCODING.md); the types are this struc
 | --- | --- | --- |
 | datatype | [`bom`](../sig/ENCODING.md#type-bom) | `BomUtf8` &#124; `BomUtf16BE` &#124; `BomUtf16LE` &#124; `BomUtf32BE` &#124; `BomUtf32LE` |
 | type | [`decoder`](../sig/ENCODING.md#type-decoder) | *a type of its own* |
+| datatype | [`encode_error_mode`](../sig/ENCODING.md#type-encode_error_mode) | `EncodeFatal` &#124; `EncodeHtmlNumeric` |
 | datatype | [`error_mode`](../sig/ENCODING.md#type-error_mode) | `Strict` &#124; `Replace` |
-| datatype | [`scheme`](../sig/ENCODING.md#type-scheme) | `Utf8` &#124; `Utf16` &#124; `Utf16BE` &#124; `Utf16LE` &#124; `Utf32` &#124; `Utf32BE` &#124; `Utf32LE` &#124; `Ascii` &#124; `Iso8859_1` &#124; `Iso8859_15` &#124; `Windows1252` &#124; `MacRoman` |
+| datatype | [`scheme`](../sig/ENCODING.md#type-scheme) | `Utf8` &#124; `Utf16` &#124; `Utf16BE` &#124; `Utf16LE` &#124; `Utf32` &#124; `Utf32BE` &#124; `Utf32LE` &#124; `Ascii` &#124; `Iso8859_1` &#124; `Iso8859_15` &#124; `Windows1252` &#124; `MacRoman` &#124; `Cp437` &#124; `ShiftJis` &#124; `Ibm866` &#124; `Iso8859_2` &#124; `Iso8859_3` &#124; `Iso8859_4` &#124; `Iso8859_5` &#124; `Iso8859_6` &#124; `Iso8859_7` &#124; `Iso8859_8` &#124; `Iso8859_8I` &#124; `Iso8859_10` &#124; `Iso8859_13` &#124; `Iso8859_14` &#124; `Iso8859_16` &#124; `Koi8R` &#124; `Koi8U` &#124; `Macintosh` &#124; `Windows874` &#124; `Windows1250` &#124; `Windows1251` &#124; `Windows1253` &#124; `Windows1254` &#124; `Windows1255` &#124; `Windows1256` &#124; `Windows1257` &#124; `Windows1258` &#124; `XMacCyrillic` &#124; `Gbk` &#124; `Gb18030` &#124; `Big5` &#124; `EucJp` &#124; `Iso2022Jp` &#124; `EucKr` &#124; `Replacement` &#124; `XUserDefined` |
 | exception | [`EncodingError`](../sig/ENCODING.md#exn-encodingerror) | `of {message : string, offset : int, scheme : scheme}` |
+| val | [`bomBytes`](../sig/ENCODING.md#val-bombytes) | `bom -> Word8Vector.vector` |
 | val | [`decodeBytes`](../sig/ENCODING.md#val-decodebytes) | `scheme * Word8Vector.vector -> string` |
 | val | [`decodeBytesWith`](../sig/ENCODING.md#val-decodebyteswith) | `scheme * error_mode * Word8Vector.vector -> string` |
 | val | [`decodeChunk`](../sig/ENCODING.md#val-decodechunk) | `decoder * Word8VectorSlice.slice -> string * decoder` |
+| val | [`decodeWithBom`](../sig/ENCODING.md#val-decodewithbom) | `scheme * Word8Vector.vector -> scheme * string` |
 | val | [`decoder`](../sig/ENCODING.md#val-decoder) | `scheme -> decoder` |
 | val | [`decoderWith`](../sig/ENCODING.md#val-decoderwith) | `scheme * error_mode -> decoder` |
 | val | [`encodeString`](../sig/ENCODING.md#val-encodestring) | `scheme * string -> Word8Vector.vector` |
+| val | [`encodeStringWith`](../sig/ENCODING.md#val-encodestringwith) | `scheme * encode_error_mode * string -> Word8Vector.vector` |
 | val | [`finishDecode`](../sig/ENCODING.md#val-finishdecode) | `decoder -> string` |
 | val | [`fromName`](../sig/ENCODING.md#val-fromname) | `string -> scheme option` |
+| val | [`fromWhatwgLabel`](../sig/ENCODING.md#val-fromwhatwglabel) | `string -> scheme option` |
+| val | [`isAsciiCompatible`](../sig/ENCODING.md#val-isasciicompatible) | `scheme -> bool` |
 | val | [`name`](../sig/ENCODING.md#val-name) | `scheme -> string` |
 | val | [`sniffBom`](../sig/ENCODING.md#val-sniffbom) | `Word8VectorSlice.slice -> (bom * int) option` |
 

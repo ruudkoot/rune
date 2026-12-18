@@ -1,0 +1,33 @@
+name	kind	signature	realisations	status	origin	source
+RDF_CANON	signature			required	declared	lib/rdf/rdf_canon_sig.sml
+RDF_ERROR	signature			required	declared	lib/rdf/rdf_error_sig.sml
+RDF_FORMAT	signature			required	declared	lib/rdf/rdf_format_sig.sml
+RDF_GRAPH	signature			required	declared	lib/rdf/rdf_graph_sig.sml
+RDF_JSONLD	signature			required	declared	lib/rdf/rdf_jsonld_sig.sml
+RDF_LIMITS	signature			required	declared	lib/rdf/rdf_limits_sig.sml
+RDF_NTRIPLES	signature			required	declared	lib/rdf/rdf_ntriples_sig.sml
+RDF_PATCH	signature			required	declared	lib/rdf/rdf_patch_sig.sml
+RDF_RDFA	signature			required	declared	lib/rdf/rdf_rdfa_sig.sml
+RDF_REASON	signature			required	declared	lib/rdf/rdf_reason_sig.sml
+RDF_SHACL	signature			required	declared	lib/rdf/rdf_shacl_sig.sml
+RDF_SPARQL	signature			required	declared	lib/rdf/rdf_sparql_sig.sml
+RDF_TERM	signature			required	declared	lib/rdf/rdf_term_sig.sml
+RDF_TURTLE	signature			required	declared	lib/rdf/rdf_turtle_sig.sml
+RDF_VOCAB	signature			required	declared	lib/rdf/rdf_vocab_sig.sml
+RDF_XML	signature			required	declared	lib/rdf/rdf_xml_sig.sml
+RdfCanon	structure	RDF_CANON		required	claimed	lib/rdf/rdf_canon.sml
+RdfError	structure	RDF_ERROR		required	claimed	lib/rdf/rdf_error.sml
+RdfFormat	structure	RDF_FORMAT		required	claimed	lib/rdf/rdf_format.sml
+RdfGraph	structure	RDF_GRAPH		required	claimed	lib/rdf/rdf_graph.sml
+RdfJsonLd	structure	RDF_JSONLD		required	claimed	lib/rdf/rdf_jsonld.sml
+RdfLimits	structure	RDF_LIMITS		required	claimed	lib/rdf/rdf_limits.sml
+RdfNTriples	structure	RDF_NTRIPLES		required	claimed	lib/rdf/rdf_ntriples.sml
+RdfPatch	structure	RDF_PATCH		required	claimed	lib/rdf/rdf_patch.sml
+RdfRdfa	structure	RDF_RDFA		required	claimed	lib/rdf/rdf_rdfa.sml
+RdfReason	structure	RDF_REASON		required	claimed	lib/rdf/rdf_reason.sml
+RdfShacl	structure	RDF_SHACL		required	claimed	lib/rdf/rdf_shacl.sml
+RdfSparql	structure	RDF_SPARQL		required	claimed	lib/rdf/rdf_sparql.sml
+RdfTerm	structure	RDF_TERM		required	claimed	lib/rdf/rdf_term.sml
+RdfTurtle	structure	RDF_TURTLE		required	claimed	lib/rdf/rdf_turtle.sml
+RdfVocab	structure	RDF_VOCAB		required	claimed	lib/rdf/rdf_vocab.sml
+RdfXml	structure	RDF_XML		required	claimed	lib/rdf/rdf_xml.sml

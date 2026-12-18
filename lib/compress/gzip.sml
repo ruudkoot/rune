@@ -1,7 +1,7 @@
 (* RFC 1952 GZIP single-member and multi-member compression and decompression.
 
    Implements: GZIP *)
-structure Gzip : GZIP =
+structure Gzip :> GZIP =
 struct
   type header = {
     mtime : Word32.word,
@@ -285,4 +285,453 @@ struct
 
   fun decompress v =
     decompressWithLimit (SOME Deflate.defaultMaxOutput) v
+
+  (* ---- Constant-Memory Streaming GZIP ---- *)
+
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
+
+  datatype inf_phase =
+      BetweenMembers
+    | HdrFixed
+    | HdrExtraLen
+    | HdrExtraBody
+    | HdrName
+    | HdrComment
+    | HdrCrc16
+    | Body of DeflateStream.inflater
+    | Trailer
+
+  type inflater = {
+    maxOutput : IntInf.int option,
+    totalIn : IntInf.int ref,
+    totalOut : IntInf.int ref,
+    memberCount : int ref,
+    phase : inf_phase ref,
+    buf : Word8Array.array,
+    bufLen : int ref,
+    flg : int ref,
+    extraRem : int ref,
+    hdrCrc : Word32.word ref,
+    memberCrc : Word32.word ref,
+    memberIsize : Word32.word ref
+  }
+
+  fun newInflater {maxOutput} : inflater =
+    let
+      val () =
+        case maxOutput of
+          SOME m =>
+            if IntInf.< (m, 0) then fail ("INVALID-LIMIT", "negative maxOutput limit", 0)
+            else ()
+        | NONE => ()
+    in
+      {maxOutput = maxOutput,
+       totalIn = ref (IntInf.fromInt 0),
+       totalOut = ref (IntInf.fromInt 0),
+       memberCount = ref 0,
+       phase = ref HdrFixed,
+       buf = Word8Array.array (10, 0w0),
+       bufLen = ref 0,
+       flg = ref 0,
+       extraRem = ref 0,
+       hdrCrc = ref Crc32.init,
+       memberCrc = ref Crc32.init,
+       memberIsize = ref 0w0}
+    end
+
+  val readU16LEArr = Binary.getU16LEArr
+  val readU32LEArr = Binary.getU32LEArr
+
+  fun infOffset (inf : inflater) : int =
+    let val t = !(#totalIn inf)
+    in IntInf.toInt t handle Overflow => 0 end
+
+  fun startBody (inf : inflater) : unit =
+    let
+      val remLim =
+        case #maxOutput inf of
+          NONE => NONE
+        | SOME m => SOME (IntInf.- (m, !(#totalOut inf)))
+      val d = DeflateStream.newInflater {maxOutput = remLim, deflate64 = false}
+    in
+      #memberCrc inf := Crc32.init;
+      #memberIsize inf := 0w0;
+      #phase inf := Body d
+    end
+
+  fun advanceHeaderStage (inf : inflater, fromStage : int) : unit =
+    let
+      val f = !(#flg inf)
+      val hasHcrc = ((f div 2) mod 2) = 1
+      val hasExtra = ((f div 4) mod 2) = 1
+      val hasName = ((f div 8) mod 2) = 1
+      val hasComment = ((f div 16) mod 2) = 1
+    in
+      if fromStage < 1 andalso hasExtra then
+        (#bufLen inf := 0; #phase inf := HdrExtraLen)
+      else if fromStage < 2 andalso hasName then
+        #phase inf := HdrName
+      else if fromStage < 3 andalso hasComment then
+        #phase inf := HdrComment
+      else if fromStage < 4 andalso hasHcrc then
+        (#bufLen inf := 0; #phase inf := HdrCrc16)
+      else
+        startBody inf
+    end
+
+  fun inflateInto (inf : inflater, sl : Word8VectorSlice.slice, emit : Word8VectorSlice.slice -> unit)
+      : {consumed : int, finished : bool} =
+    let
+      val (vec, start, len) = Word8VectorSlice.base sl
+      val stop = start + len
+
+      fun emitWrap outSl =
+        let
+          val outLen = Word8VectorSlice.length outSl
+        in
+          if outLen > 0 then
+            let
+              val nextOut = IntInf.+ (!(#totalOut inf), IntInf.fromInt outLen)
+              val () =
+                case #maxOutput inf of
+                  SOME m =>
+                    if IntInf.> (nextOut, m) then
+                      fail ("OUTPUT-LIMIT", "gzip output exceeds maxOutput limit", infOffset inf)
+                    else ()
+                | NONE => ()
+            in
+              #totalOut inf := nextOut;
+              #memberCrc inf := Crc32.updateSlice (!(#memberCrc inf), outSl);
+              #memberIsize inf := Word32.+ (!(#memberIsize inf), Word32.fromInt outLen);
+              emit outSl
+            end
+          else ()
+        end
+
+      fun step i =
+        if i >= stop then i
+        else
+          case !(#phase inf) of
+            BetweenMembers =>
+              (#bufLen inf := 0;
+               #hdrCrc inf := Crc32.init;
+               #phase inf := HdrFixed;
+               step i)
+          | HdrFixed =>
+              let
+                val b = Word8Vector.sub (vec, i)
+                val bl = !(#bufLen inf)
+                val () = Word8Array.update (#buf inf, bl, b)
+                val () = #bufLen inf := bl + 1
+                val () = #hdrCrc inf := Crc32.updateByte (!(#hdrCrc inf), b)
+                val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
+              in
+                if bl + 1 = 10 then
+                  let
+                    val buf = #buf inf
+                    val id1 = Word8Array.sub (buf, 0)
+                    val id2 = Word8Array.sub (buf, 1)
+                    val cm = Word8Array.sub (buf, 2)
+                    val flg = Word8.toInt (Word8Array.sub (buf, 3))
+                    val () =
+                      if id1 <> 0wx1F orelse id2 <> 0wx8B then
+                        fail ("GZIP-MAGIC", "invalid gzip magic bytes", infOffset inf - 10)
+                      else if cm <> 0wx08 then
+                        fail ("GZIP-HEADER", "unsupported gzip compression method", infOffset inf - 8)
+                      else if flg div 32 <> 0 then
+                        fail ("GZIP-HEADER", "reserved gzip header flags set", infOffset inf - 7)
+                      else ()
+                  in
+                    #flg inf := flg;
+                    advanceHeaderStage (inf, 0);
+                    step (i + 1)
+                  end
+                else
+                  step (i + 1)
+              end
+          | HdrExtraLen =>
+              let
+                val b = Word8Vector.sub (vec, i)
+                val bl = !(#bufLen inf)
+                val () = Word8Array.update (#buf inf, bl, b)
+                val () = #bufLen inf := bl + 1
+                val () = #hdrCrc inf := Crc32.updateByte (!(#hdrCrc inf), b)
+                val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
+              in
+                if bl + 1 = 2 then
+                  let val xlen = readU16LEArr (#buf inf, 0)
+                  in
+                    if xlen = 0 then advanceHeaderStage (inf, 1)
+                    else (#extraRem inf := xlen; #phase inf := HdrExtraBody);
+                    step (i + 1)
+                  end
+                else step (i + 1)
+              end
+          | HdrExtraBody =>
+              let
+                val rem = !(#extraRem inf)
+                val take = Int.min (rem, stop - i)
+                val sub = Word8VectorSlice.slice (vec, i, SOME take)
+              in
+                #hdrCrc inf := Crc32.updateSlice (!(#hdrCrc inf), sub);
+                #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt take);
+                #extraRem inf := rem - take;
+                if rem - take = 0 then advanceHeaderStage (inf, 1) else ();
+                step (i + take)
+              end
+          | HdrName =>
+              let
+                val b = Word8Vector.sub (vec, i)
+              in
+                #hdrCrc inf := Crc32.updateByte (!(#hdrCrc inf), b);
+                #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1);
+                if b = 0w0 then advanceHeaderStage (inf, 2) else ();
+                step (i + 1)
+              end
+          | HdrComment =>
+              let
+                val b = Word8Vector.sub (vec, i)
+              in
+                #hdrCrc inf := Crc32.updateByte (!(#hdrCrc inf), b);
+                #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1);
+                if b = 0w0 then advanceHeaderStage (inf, 3) else ();
+                step (i + 1)
+              end
+          | HdrCrc16 =>
+              let
+                val b = Word8Vector.sub (vec, i)
+                val bl = !(#bufLen inf)
+                val () = Word8Array.update (#buf inf, bl, b)
+                val () = #bufLen inf := bl + 1
+                val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
+              in
+                if bl + 1 = 2 then
+                  let
+                    val expected = readU16LEArr (#buf inf, 0)
+                    val actual = Word32.toInt (Word32.andb (Crc32.finish (!(#hdrCrc inf)), 0wxFFFF))
+                  in
+                    if actual <> expected then
+                      fail ("GZIP-FHCRC", "gzip header CRC16 mismatch", infOffset inf - 2)
+                    else
+                      (advanceHeaderStage (inf, 4); step (i + 1))
+                  end
+                else step (i + 1)
+              end
+          | Body defInf =>
+              let
+                val remSl = Word8VectorSlice.slice (vec, i, SOME (stop - i))
+                val {consumed, finished} =
+                  DeflateStream.inflateInto (defInf, remSl, emitWrap)
+                  handle Deflate.CompressError {code, message, byteOffset} =>
+                    fail (code, message, infOffset inf + byteOffset)
+              in
+                #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt consumed);
+                if finished then
+                  (#bufLen inf := 0;
+                   #phase inf := Trailer;
+                   step (i + consumed))
+                else if consumed = 0 then i
+                else step (i + consumed)
+              end
+          | Trailer =>
+              let
+                val b = Word8Vector.sub (vec, i)
+                val bl = !(#bufLen inf)
+                val () = Word8Array.update (#buf inf, bl, b)
+                val () = #bufLen inf := bl + 1
+                val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt 1)
+              in
+                if bl + 1 = 8 then
+                  let
+                    val expectedCrc = readU32LEArr (#buf inf, 0)
+                    val expectedIsize = readU32LEArr (#buf inf, 4)
+                    val actualCrc = Crc32.finish (!(#memberCrc inf))
+                    val actualIsize = !(#memberIsize inf)
+                  in
+                    if actualCrc <> expectedCrc then
+                      fail ("GZIP-CRC", "gzip CRC-32 mismatch", infOffset inf - 8)
+                    else if actualIsize <> expectedIsize then
+                      fail ("GZIP-ISIZE", "gzip ISIZE mismatch", infOffset inf - 4)
+                    else
+                      (#memberCount inf := !(#memberCount inf) + 1;
+                       #phase inf := BetweenMembers;
+                       step (i + 1))
+                  end
+                else step (i + 1)
+              end
+
+      val endPos = step start
+      val done =
+        case !(#phase inf) of
+          BetweenMembers => true
+        | _ => false
+    in
+      {consumed = endPos - start, finished = done}
+    end
+
+  fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice)
+      : {out : Word8Vector.vector, consumed : int, finished : bool} =
+    let
+      val chunks = ref ([] : Word8Vector.vector list)
+      fun emit outSl =
+        if Word8VectorSlice.length outSl > 0 then
+          chunks := Word8VectorSlice.vector outSl :: !chunks
+        else ()
+      val {consumed, finished} = inflateInto (inf, sl, emit)
+      val out =
+        case !chunks of
+          [] => Word8Vector.fromList []
+        | [only] => only
+        | xs => Word8Vector.concat (List.rev xs)
+    in
+      {out = out, consumed = consumed, finished = finished}
+    end
+
+  fun finishInflate (inf : inflater) : unit =
+    case !(#phase inf) of
+      BetweenMembers => ()
+    | _ => fail ("TRUNCATED", "truncated gzip stream", infOffset inf)
+
+  fun inflaterStats (inf : inflater) : stats =
+    {totalIn = !(#totalIn inf),
+     totalOut = !(#totalOut inf),
+     finished =
+       case !(#phase inf) of
+         BetweenMembers => true
+       | _ => false}
+
+  type deflater = {
+    def : DeflateStream.deflater,
+    pendingHeader : Word8Vector.vector option ref,
+    crc : Word32.word ref,
+    isize : Word32.word ref,
+    totalIn : IntInf.int ref,
+    totalOut : IntInf.int ref,
+    finished : bool ref
+  }
+
+  fun buildHeaderBytes (level : Deflate.level, hdr : header) : Word8Vector.vector =
+    let
+      val flgExtra = if Option.isSome (#extra hdr) then 4 else 0
+      val flgName = if Option.isSome (#filename hdr) then 8 else 0
+      val flgComment = if Option.isSome (#comment hdr) then 16 else 0
+      val flg = flgExtra + flgName + flgComment
+      val xfl =
+        case level of
+          Deflate.Best => 0w2 : Word8.word
+        | Deflate.Fast => 0w4
+        | Deflate.Store => 0w4
+        | Deflate.Default => 0w0
+      val () =
+        case #extra hdr of
+          NONE => ()
+        | SOME ex =>
+            if Word8Vector.length ex > 65535 then
+              fail ("GZIP-HEADER", "gzip extra field exceeds 65535 bytes", 0)
+            else ()
+      val () =
+        case #filename hdr of
+          NONE => ()
+        | SOME s =>
+            if hasNul s then fail ("GZIP-HEADER", "gzip filename contains NUL byte", 0)
+            else ()
+      val () =
+        case #comment hdr of
+          NONE => ()
+        | SOME s =>
+            if hasNul s then fail ("GZIP-HEADER", "gzip comment contains NUL byte", 0)
+            else ()
+      val out = ByteBuf.new 32
+    in
+      ByteBuf.pushByte (out, 0wx1F);
+      ByteBuf.pushByte (out, 0wx8B);
+      ByteBuf.pushByte (out, 0wx08);
+      ByteBuf.pushIntByte (out, flg);
+      ByteBuf.pushU32LE (out, #mtime hdr);
+      ByteBuf.pushByte (out, xfl);
+      ByteBuf.pushByte (out, #os hdr);
+      (case #extra hdr of
+         NONE => ()
+       | SOME ex => (ByteBuf.pushU16LE (out, Word8Vector.length ex); ByteBuf.pushBytes (out, ex)));
+      (case #filename hdr of
+         NONE => ()
+       | SOME s => (ByteBuf.pushString (out, s); ByteBuf.pushByte (out, 0w0)));
+      (case #comment hdr of
+         NONE => ()
+       | SOME s => (ByteBuf.pushString (out, s); ByteBuf.pushByte (out, 0w0)));
+      ByteBuf.toVector out
+    end
+
+  fun newDeflaterWithHeader (level : Deflate.level, hdr : header) : deflater =
+    let
+      val hdrBytes = buildHeaderBytes (level, hdr)
+    in
+      {def = DeflateStream.newDeflater level,
+       pendingHeader = ref (SOME hdrBytes),
+       crc = ref Crc32.init,
+       isize = ref 0w0,
+       totalIn = ref (IntInf.fromInt 0),
+       totalOut = ref (IntInf.fromInt 0),
+       finished = ref false}
+    end
+
+  fun newDeflater level = newDeflaterWithHeader (level, defaultHeader)
+
+  fun takePendingHeader (d : deflater) : Word8Vector.vector option =
+    let val p = !(#pendingHeader d)
+    in #pendingHeader d := NONE; p end
+
+  fun deflateChunk (d : deflater, sl : Word8VectorSlice.slice) : Word8Vector.vector =
+    if !(#finished d) then
+      fail ("DEFLATE-FINISHED", "gzip deflater already finished", 0)
+    else
+      let
+        val n = Word8VectorSlice.length sl
+        val () =
+          if n > 0 then
+            (#crc d := Crc32.updateSlice (!(#crc d), sl);
+             #isize d := Word32.+ (!(#isize d), Word32.fromInt n);
+             #totalIn d := IntInf.+ (!(#totalIn d), IntInf.fromInt n))
+          else ()
+        val body = DeflateStream.deflateChunk (#def d, sl)
+        val out =
+          case takePendingHeader d of
+            NONE => body
+          | SOME h =>
+              if Word8Vector.length body = 0 then h
+              else Word8Vector.concat [h, body]
+      in
+        #totalOut d := IntInf.+ (!(#totalOut d), IntInf.fromInt (Word8Vector.length out));
+        out
+      end
+
+  fun finishDeflate (d : deflater) : Word8Vector.vector =
+    if !(#finished d) then
+      fail ("DEFLATE-FINISHED", "gzip deflater already finished", 0)
+    else
+      let
+        val () = #finished d := true
+        val tail = DeflateStream.finishDeflate (#def d)
+        val trl = ByteBuf.new 8
+        val () = ByteBuf.pushU32LE (trl, Crc32.finish (!(#crc d)))
+        val () = ByteBuf.pushU32LE (trl, !(#isize d))
+        val trlVec = ByteBuf.toVector trl
+        val parts =
+          (case takePendingHeader d of NONE => [] | SOME h => [h]) @
+          (if Word8Vector.length tail = 0 then [] else [tail]) @
+          [trlVec]
+        val out = Word8Vector.concat parts
+      in
+        #totalOut d := IntInf.+ (!(#totalOut d), IntInf.fromInt (Word8Vector.length out));
+        out
+      end
+
+  fun deflaterStats (d : deflater) : stats =
+    {totalIn = !(#totalIn d),
+     totalOut = !(#totalOut d),
+     finished = !(#finished d)}
 end

@@ -1,12 +1,12 @@
 # structure StringIntern
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; [Structures](../structures.md) &rsaquo; **StringIntern**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; [Structures](../structures.md) &rsaquo; **StringIntern**
 
 |  |  |
 | --- | --- |
 | Signature | [`INTERN_TABLE`](../sig/INTERN_TABLE.md) |
 | Status | required |
-| Members | 9 |
+| Members | 11 |
 | Tests | not listed |
 | Source | [lib/collections/intern\_table.sml](../../../../lib/collections/intern_table.sml) |
 
@@ -26,12 +26,14 @@ What each means is on [`INTERN_TABLE`](../sig/INTERN_TABLE.md); the types are th
 | --- | --- | --- |
 | type | [`key`](../sig/INTERN_TABLE.md#type-key) | `string` |
 | type | [`table`](../sig/INTERN_TABLE.md#type-table) | *a type of its own* |
-| val | [`count`](../sig/INTERN_TABLE.md#val-count) | `table -> int` |
-| val | [`create`](../sig/INTERN_TABLE.md#val-create) | `int -> table` |
+| exception | [`NotFound`](../sig/INTERN_TABLE.md#exn-notfound) |  |
+| val | [`find`](../sig/INTERN_TABLE.md#val-find) | `table * string -> int option` |
 | val | [`fromVector`](../sig/INTERN_TABLE.md#val-fromvector) | `string vector -> table` |
 | val | [`get`](../sig/INTERN_TABLE.md#val-get) | `table * int -> string` |
 | val | [`intern`](../sig/INTERN_TABLE.md#val-intern) | `table * string -> int` |
-| val | [`lookup`](../sig/INTERN_TABLE.md#val-lookup) | `table * string -> int option` |
+| val | [`lookup`](../sig/INTERN_TABLE.md#val-lookup) | `table * string -> int` |
+| val | [`new`](../sig/INTERN_TABLE.md#val-new) | `int -> table` |
+| val | [`size`](../sig/INTERN_TABLE.md#val-size) | `table -> int` |
 | val | [`toVector`](../sig/INTERN_TABLE.md#val-tovector) | `table -> string vector` |
 
 ---

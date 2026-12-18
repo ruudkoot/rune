@@ -156,11 +156,12 @@ struct
       check ("cursor children count", List.length (JsonCursor.children cOpts) = 4);
       check ("cursor replaceValue is byte-identical to JsonDoc.set",
              JsonDoc.toString docViaCursor = JsonDoc.toString docViaDoc);
-      check ("cursor insertAfterKey updates cleanly",
-             JsonDoc.keys (JsonCursor.toDoc cInserted, JsonPointer.parse "/compilerOptions")
-             = ["target", "declaration", "module", "strict", "lib"]);
-      check ("cursor insertAfterArray updates index & siblings",
-             JsonCursor.currentIndex cArrEdited = SOME 1
+      check ("cursor insertAfterKey updates cleanly and keeps focus",
+             JsonCursor.currentKey cInserted = SOME "target"
+             andalso JsonDoc.keys (JsonCursor.toDoc cInserted, JsonPointer.parse "/compilerOptions")
+                     = ["target", "declaration", "module", "strict", "lib"]);
+      check ("cursor insertAfterArray keeps focus & updates siblings",
+             JsonCursor.currentIndex cArrEdited = SOME 0
              andalso JsonDoc.get (JsonCursor.toDoc cArrEdited, JsonPointer.parse "/compilerOptions/lib/1")
                      = SOME (Json.String "ES2021"))
     end
@@ -183,12 +184,41 @@ struct
              andalso JsonDoc.inlineComment (reread, JsonPointer.parse "/compilerOptions/target") = SOME "emit modern JS")
     end
 
+  fun testCursorLinearSiblingTraversal () =
+    let
+      val n = 600
+      val arrDoc = JsonDoc.parse ("[" ^ String.concatWith "," (List.tabulate (n, Int.toString)) ^ "]")
+      val objDoc = JsonDoc.parse ("{" ^ String.concatWith "," (List.tabulate (n, fn i => "\"k" ^ Int.toString i ^ "\":" ^ Int.toString i)) ^ "}")
+      fun walkFwd (c, acc) =
+        case JsonCursor.nextSibling c of
+          SOME c' => walkFwd (c', acc + 1)
+        | NONE => (c, acc)
+      fun walkBack (c, acc) =
+        case JsonCursor.prevSibling c of
+          SOME c' => walkBack (c', acc + 1)
+        | NONE => (c, acc)
+      val (arrLast, arrFwd) = walkFwd (valOf (JsonCursor.firstChild (JsonCursor.fromDoc arrDoc)), 1)
+      val (arrFirst, arrBack) = walkBack (arrLast, 1)
+      val (objLast, objFwd) = walkFwd (valOf (JsonCursor.firstChild (JsonCursor.fromDoc objDoc)), 1)
+      val (objFirst, objBack) = walkBack (objLast, 1)
+    in
+      check ("JsonCursor array O(N) forward/backward sibling traversal",
+             arrFwd = n andalso arrBack = n
+             andalso JsonCursor.currentIndex arrLast = SOME (n - 1)
+             andalso JsonCursor.currentIndex arrFirst = SOME 0);
+      check ("JsonCursor object O(N) forward/backward sibling traversal",
+             objFwd = n andalso objBack = n
+             andalso JsonCursor.currentKey objLast = SOME ("k" ^ Int.toString (n - 1))
+             andalso JsonCursor.currentKey objFirst = SOME "k0")
+    end
+
   val tests =
     Test.describe "json/update"
       [Test.it "zero-edit-identity" testZeroEditIdentity,
        Test.it "surgical-update-and-comments" testSurgicalUpdateAndComments,
        Test.it "insert-delete-rename-and-lossless-patch" testInsertDeleteRenameAndLosslessPatch,
        Test.it "huet-zipper-cursor" testCursorZipper,
+       Test.it "cursor-linear-sibling-traversal" testCursorLinearSiblingTraversal,
        Test.it "atomic-file-update" testAtomicFileUpdate]
 end
 

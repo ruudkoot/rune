@@ -1,4 +1,4 @@
-(* libraries: test/unit *)
+(* libraries: test/unit language/c *)
 structure ForeignShimTests =
 struct
   fun test name predicate=Test.it name(fn()=>Expect.that(name,predicate()))

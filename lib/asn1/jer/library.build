@@ -1,0 +1,8 @@
+(* ITU-T X.697 JSON Encoding Rules (JER) for lib/asn1 over lib/json
+   (docs/plans/lib/lib-refactor2.md, D3 & M4). *)
+requires binary unicode json asn1 end
+exports (signature ASN1_JER, structure Asn1Jer)
+annotate "demand" in
+  asn1_jer_sig.sml
+  asn1_jer.sml
+end

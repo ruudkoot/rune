@@ -1,6 +1,6 @@
 # structure IpPrefix
 
-[Network addresses](../README.md) &rsaquo; Networking &rsaquo; [Structures](../structures.md) &rsaquo; **IpPrefix**
+[Network addresses](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **IpPrefix**
 
 |  |  |
 | --- | --- |

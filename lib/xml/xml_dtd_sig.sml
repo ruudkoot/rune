@@ -6,7 +6,7 @@
    and compiled directly to deterministic Glushkov automata whose runtime
    state per open element is a single integer.
 
-   Area: XML *)
+   Area: XML and Web *)
 signature XML_DTD =
 sig
   (* Declared type of an attribute from `<!ATTLIST ...>`. *)
@@ -83,4 +83,39 @@ sig
      It is `false` in non-validating mode when an external DTD subset or
      external parameter entity was not read. *)
   val allDeclarationsProcessed : dtd -> bool
+
+  (* ---- Shared Brueggemann-Klein 1-unambiguous Glushkov DFA compiler ---- *)
+
+  (* Deterministic Glushkov automaton for a 1-unambiguous content model.
+     State `0` is the start state; states `1..m` correspond to leaf positions. *)
+  type dfa = {
+    numStates : int,
+    accepting : bool vector,
+    transitions : int StringMap.map vector
+  }
+
+  (* Result of compiling a content particle with 1-unambiguity checking. *)
+  datatype compile_result =
+      DfaOk of dfa
+    | DfaAmbiguous of string
+    | DfaTooLarge of int
+
+  (* `compileGlushkov {maxStates, particle, nullableTok}` checks 1-unambiguity
+     and compiles `particle` to a Glushkov DFA capped at `maxStates`.
+
+     Treats leaf tokens matching `nullableTok` (e.g. `SOME "#PCDATA"` for
+     SGML mixed content) as nullable and repeatable. *)
+  val compileGlushkov : {
+    maxStates : int option,
+    particle : content_particle,
+    nullableTok : string option
+  } -> compile_result
+
+  (* `stepDfa (dfa, state, elemName)` advances `dfa` from `state` on `elemName`,
+     returning `SOME nextState` or `NONE` if rejected. *)
+  val stepDfa : dfa * int * string -> int option
+
+  (* `isAcceptingDfa (dfa, state)` is `true` iff `state` is an accepting state
+     of `dfa`. *)
+  val isAcceptingDfa : dfa * int -> bool
 end

@@ -2,7 +2,7 @@
    D2 and D10). A structure that ascribes `SUITE` is a suite, and `Main`
    makes it a program.
 
-   Area: Unit testing *)
+   Area: Testing *)
 signature SUITE =
 sig
   (* The suite's name, which its summary line gives. *)
@@ -33,7 +33,7 @@ end
    Words that do not start with `--` are ignored, so that a compiler that
    passes its own arguments on to the program does not change the run.
 
-   Area: Unit testing *)
+   Area: Testing *)
 signature SUITE_RUN =
 sig
   (* What a run counted. A failed test is one whose checks failed, that
@@ -59,7 +59,7 @@ end
 (* The program of a suite: `main ()` runs the suite's tests as `Suite.main`
    does.
 
-   Area: Unit testing *)
+   Area: Testing *)
 signature SUITE_MAIN =
 sig
   (* `main ()` runs the suite's tests with the program's arguments. *)

@@ -45,7 +45,7 @@ Unmapped SDL events are ignored rather than being mislabeled Win32 messages.
 The model/application owns destruction and quit semantics. Event ordering,
 window decoration, DPI behavior, fonts and rasterization can differ by host.
 
-[How to read these pages](../../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [l](index/l.md) [s](index/s.md)
+[How to read these pages](../../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Foreign interfaces
 

@@ -1,6 +1,6 @@
 # signature KEY
 
-[Terminal](../README.md) &rsaquo; Terminals &rsaquo; **KEY**
+[Terminal](../README.md) &rsaquo; Text and terminals &rsaquo; **KEY**
 
 |  |  |
 | --- | --- |

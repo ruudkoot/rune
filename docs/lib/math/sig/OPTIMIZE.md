@@ -1,6 +1,6 @@
 # signature OPTIMIZE
 
-[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics &rsaquo; **OPTIMIZE**
+[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **OPTIMIZE**
 
 |  |  |
 | --- | --- |

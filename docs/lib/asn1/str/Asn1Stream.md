@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ASN1_STREAM`](../sig/ASN1_STREAM.md) |
 | Status | required |
-| Members | 19 |
+| Members | 20 |
 | Tests | not listed |
 | Source | [lib/asn1/asn1\_stream.sml](../../../../lib/asn1/asn1_stream.sml) |
 
@@ -27,17 +27,18 @@ What each means is on [`ASN1_STREAM`](../sig/ASN1_STREAM.md); the types are this
 | type | [`push_decoder`](../sig/ASN1_STREAM.md#type-push_decoder) | *a type of its own* |
 | type | [`reader`](../sig/ASN1_STREAM.md#type-reader) | *a type of its own* |
 | type | [`writer`](../sig/ASN1_STREAM.md#type-writer) | *a type of its own* |
-| val | [`app`](../sig/ASN1_STREAM.md#val-app) | `(event -> unit) -> reader -> unit` |
-| val | [`feed`](../sig/ASN1_STREAM.md#val-feed) | `push_decoder * Word8VectorSlice.slice -> event list * push_decoder` |
-| val | [`finishPush`](../sig/ASN1_STREAM.md#val-finishpush) | `push_decoder -> event list` |
+| val | [`app`](../sig/ASN1_STREAM.md#val-app) | `(event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} -> unit) -> reader -> unit` |
+| val | [`feed`](../sig/ASN1_STREAM.md#val-feed) | `push_decoder * Word8VectorSlice.slice -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) list * push_decoder` |
+| val | [`finishPush`](../sig/ASN1_STREAM.md#val-finishpush) | `push_decoder -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) list` |
 | val | [`finishWriter`](../sig/ASN1_STREAM.md#val-finishwriter) | `writer -> unit` |
-| val | [`fold`](../sig/ASN1_STREAM.md#val-fold) | `(event * 'a -> 'a) -> 'a -> reader -> 'a` |
+| val | [`fold`](../sig/ASN1_STREAM.md#val-fold) | `(event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} * 'a -> 'a) -> 'a -> reader -> 'a` |
 | val | [`fromBinStream`](../sig/ASN1_STREAM.md#val-frombinstream) | `Asn1Config.config -> BinIO.instream -> reader` |
 | val | [`fromBytes`](../sig/ASN1_STREAM.md#val-frombytes) | `Asn1Config.config -> Word8Vector.vector -> reader` |
-| val | [`fromChunks`](../sig/ASN1_STREAM.md#val-fromchunks) | `Asn1Config.config -> (unit -> Word8Vector.vector option) -> reader` |
+| val | [`fromChunks`](../sig/ASN1_STREAM.md#val-fromchunks) | `Asn1Config.config -> (unit -> Word8VectorSlice.slice option) -> reader` |
 | val | [`fromPemStream`](../sig/ASN1_STREAM.md#val-frompemstream) | `Asn1Config.config -> TextIO.instream -> reader` |
-| val | [`next`](../sig/ASN1_STREAM.md#val-next) | `reader -> event option` |
+| val | [`next`](../sig/ASN1_STREAM.md#val-next) | `reader -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) option` |
 | val | [`pushDecoder`](../sig/ASN1_STREAM.md#val-pushdecoder) | `Asn1Config.config -> push_decoder` |
+| val | [`toList`](../sig/ASN1_STREAM.md#val-tolist) | `reader -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) list` |
 | val | [`writeEvent`](../sig/ASN1_STREAM.md#val-writeevent) | `writer * event -> unit` |
 | val | [`writerToBinStream`](../sig/ASN1_STREAM.md#val-writertobinstream) | `Asn1Config.config -> BinIO.outstream -> writer` |
 | val | [`writerToSink`](../sig/ASN1_STREAM.md#val-writertosink) | `Asn1Config.config -> (Word8Vector.vector -> unit) -> writer` |

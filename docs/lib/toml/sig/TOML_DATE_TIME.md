@@ -1,6 +1,6 @@
 # signature TOML_DATE_TIME
 
-[TOML](../README.md) &rsaquo; TOML &rsaquo; **TOML_DATE_TIME**
+[TOML](../README.md) &rsaquo; Data formats &rsaquo; **TOML_DATE_TIME**
 
 |  |  |
 | --- | --- |

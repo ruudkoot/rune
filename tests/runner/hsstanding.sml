@@ -839,7 +839,7 @@ struct
   val manifestFile = "tests/hs/manifest.tsv"
   val manifestHeader = "item\tstatus\tstdout\tstderr"
   val manifestShards = 8
-  fun hash16 text = String.substring (Hex.fromBytes (Sha256.digest text), 0, 16)
+  fun hash16 text = String.substring (Hex.encodeString (Sha256.digest text), 0, 16)
 
   (* the items: a name and rhc's arguments, run from the root; an item that
      writes bytecode writes it to `scratch` *)

@@ -2,7 +2,7 @@
    Path Order (LPO), Knuth-Bendix Order (KBO) with weight-admissibility
    checking, and Multiset Path Order (MPO).
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature TERM_ORDER =
 sig
   (* Strict partial precedence ordering on function symbols (earlier symbol has higher precedence). *)

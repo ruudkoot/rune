@@ -4,33 +4,39 @@ library collections lib/collections
   form header
   export functor HashTableFn
   export functor InternTableFn
+  export functor LruCacheFn
   export functor OrdMapFn
   export functor OrdSetFn
   export signature ARRAY_SORT
   export signature BINARY_SEARCH
   export signature CHAR_BUF
   export signature DYN_ARRAY
+  export signature GLOB
   export signature GRAPH
   export signature HASH
   export signature HASH_KEY
   export signature HASH_TABLE
   export signature INTERN_TABLE
   export signature LIST_SORT
+  export signature LRU_CACHE
   export signature ORD_KEY
   export signature ORD_MAP
   export signature ORD_SET
+  export signature PRIORITY_QUEUE
   export signature QUEUE
   export signature VECTOR_SORT
   export structure ArraySort
   export structure BinarySearch
   export structure CharBuf
   export structure DynArray
+  export structure Glob
   export structure Graph
   export structure Hash
   export structure IntMap
   export structure IntSet
   export structure IntTable
   export structure ListSort
+  export structure PriorityQueue
   export structure Queue
   export structure StringIntern
   export structure StringMap
@@ -55,6 +61,12 @@ library collections lib/collections
   unit collections:char_buf.sml lib/collections/char_buf.sml ascii demand
   unit collections:queue_sig.sml lib/collections/queue_sig.sml ascii demand
   unit collections:queue.sml lib/collections/queue.sml ascii demand
+  unit collections:priority_queue_sig.sml lib/collections/priority_queue_sig.sml ascii demand
+  unit collections:priority_queue.sml lib/collections/priority_queue.sml ascii demand
+  unit collections:lru_cache_sig.sml lib/collections/lru_cache_sig.sml ascii demand
+  unit collections:lru_cache.sml lib/collections/lru_cache.sml ascii demand
+  unit collections:glob_sig.sml lib/collections/glob_sig.sml ascii demand
+  unit collections:glob.sml lib/collections/glob.sml ascii demand
   unit collections:list_sort_sig.sml lib/collections/list_sort_sig.sml ascii demand
   unit collections:list_sort.sml lib/collections/list_sort.sml ascii demand
   unit collections:array_sort_sig.sml lib/collections/array_sort_sig.sml ascii demand
@@ -71,26 +83,74 @@ library binary lib/binary
   export signature BASE64
   export signature BINARY
   export signature BINARY_FLOAT
+  export signature BIT_READER
+  export signature BIT_WRITER
   export signature BYTE_BUF
+  export signature BYTE_READER
   export signature HEX
+  export signature LEB128
+  export signature PEM
   export structure Base64
   export structure Binary
   export structure BinaryFloat
+  export structure BitReader
+  export structure BitWriter
   export structure ByteBuf
+  export structure ByteReader
   export structure Hex
+  export structure Leb128
+  export structure Pem
   unit binary:binary_sig.sml lib/binary/binary_sig.sml ascii demand
   unit binary:binary.sml lib/binary/binary.sml ascii demand
   unit binary:binary_float_sig.sml lib/binary/binary_float_sig.sml ascii demand
   unit binary:binary_float.sml lib/binary/binary_float.sml ascii demand
   unit binary:byte_buf_sig.sml lib/binary/byte_buf_sig.sml ascii demand
   unit binary:byte_buf.sml lib/binary/byte_buf.sml ascii demand
+  unit binary:byte_reader_sig.sml lib/binary/byte_reader_sig.sml ascii demand
+  unit binary:byte_reader.sml lib/binary/byte_reader.sml ascii demand
+  unit binary:bit_reader_sig.sml lib/binary/bit_reader_sig.sml ascii demand
+  unit binary:bit_reader.sml lib/binary/bit_reader.sml ascii demand
+  unit binary:bit_writer_sig.sml lib/binary/bit_writer_sig.sml ascii demand
+  unit binary:bit_writer.sml lib/binary/bit_writer.sml ascii demand
   unit binary:base64_sig.sml lib/binary/base64_sig.sml ascii demand
   unit binary:base64.sml lib/binary/base64.sml ascii demand
+  unit binary:pem_sig.sml lib/binary/pem_sig.sml ascii demand
+  unit binary:pem.sml lib/binary/pem.sml ascii demand
+  unit binary:leb128_sig.sml lib/binary/leb128_sig.sml ascii demand
+  unit binary:leb128.sml lib/binary/leb128.sml ascii demand
   unit binary:hex_sig.sml lib/binary/hex_sig.sml ascii demand
   unit binary:hex.sml lib/binary/hex.sml ascii demand
 end
 library unicode lib/unicode
-  form open
+  form header
+  export signature ASCII
+  export signature BCP47
+  export signature BIDI
+  export signature CODE_POINT
+  export signature DISPLAY_WIDTH
+  export signature GRAPHEME
+  export signature IDENTIFIER
+  export signature LINE_BREAK
+  export signature NORMALIZE
+  export signature SCRIPT
+  export signature UNICODE_CASE_FOLD
+  export signature UNICODE_CODE_POINT_DATA
+  export signature UNICODE_SECURITY
+  export signature UTF8
+  export structure Ascii
+  export structure Bcp47
+  export structure Bidi
+  export structure CaseFold
+  export structure CodePoint
+  export structure DisplayWidth
+  export structure Grapheme
+  export structure Identifier
+  export structure LineBreak
+  export structure Normalize
+  export structure Script
+  export structure UnicodeCodePointData
+  export structure UnicodeSecurity
+  export structure Utf8
   unit unicode:utf8_sig.sml lib/unicode/utf8_sig.sml ascii demand
   unit unicode:utf8.sml lib/unicode/utf8.sml ascii demand
   unit unicode:width_data.sml lib/unicode/width_data.sml ascii demand
@@ -108,6 +168,7 @@ library unicode lib/unicode
   unit unicode:security_data.sml lib/unicode/security_data.sml ascii demand
   unit unicode:security_sig.sml lib/unicode/security_sig.sml ascii demand
   unit unicode:security.sml lib/unicode/security.sml ascii demand
+  unit unicode:code_point_data_sig.sml lib/unicode/code_point_data_sig.sml ascii demand
   unit unicode:code_point_data.sml lib/unicode/code_point_data.sml ascii demand
   unit unicode:code_point_sig.sml lib/unicode/code_point_sig.sml ascii demand
   unit unicode:code_point.sml lib/unicode/code_point.sml ascii demand
@@ -116,33 +177,80 @@ library unicode lib/unicode
   unit unicode:case_fold.sml lib/unicode/case_fold.sml ascii demand
   unit unicode:ascii_sig.sml lib/unicode/ascii_sig.sml ascii demand
   unit unicode:ascii.sml lib/unicode/ascii.sml ascii demand
+  unit unicode:bidi_data.sml lib/unicode/bidi_data.sml ascii demand
+  unit unicode:bidi_sig.sml lib/unicode/bidi_sig.sml ascii demand
+  unit unicode:bidi.sml lib/unicode/bidi.sml ascii demand
+  unit unicode:line_break_data.sml lib/unicode/line_break_data.sml ascii demand
+  unit unicode:line_break_sig.sml lib/unicode/line_break_sig.sml ascii demand
+  unit unicode:line_break.sml lib/unicode/line_break.sml ascii demand
+  unit unicode:script_data.sml lib/unicode/script_data.sml ascii demand
+  unit unicode:script_sig.sml lib/unicode/script_sig.sml ascii demand
+  unit unicode:script.sml lib/unicode/script.sml ascii demand
+  unit unicode:bcp47_sig.sml lib/unicode/bcp47_sig.sml ascii demand
+  unit unicode:bcp47.sml lib/unicode/bcp47.sml ascii demand
 end
 library digest lib/digest
   form header
+  export functor HkdfFn
   export functor HmacFn
+  export functor Pbkdf2Fn
+  export signature BLAKE2
   export signature CONSTANT_TIME
   export signature DIGEST
-  export signature FNV1A
+  export signature HKDF
   export signature HMAC
-  export signature MURMUR2
+  export signature PBKDF2
+  export signature XOF
+  export structure Blake2b
+  export structure Blake2b256
+  export structure Blake2b512
+  export structure Blake2s
+  export structure Blake2s256
   export structure ConstantTime
-  export structure Fnv1a
+  export structure HkdfSha256
+  export structure HkdfSha384
+  export structure HkdfSha512
   export structure HmacMd5
+  export structure HmacSha1
+  export structure HmacSha224
   export structure HmacSha256
+  export structure HmacSha384
+  export structure HmacSha3_256
+  export structure HmacSha3_512
+  export structure HmacSha512
   export structure Md5
-  export structure Murmur2
+  export structure Pbkdf2Sha1
+  export structure Pbkdf2Sha256
+  export structure Pbkdf2Sha384
+  export structure Pbkdf2Sha512
+  export structure Sha1
+  export structure Sha224
   export structure Sha256
+  export structure Sha384
+  export structure Sha3_224
+  export structure Sha3_256
+  export structure Sha3_384
+  export structure Sha3_512
+  export structure Sha512
+  export structure Shake128
+  export structure Shake256
   unit digest:digest_sig.sml lib/digest/digest_sig.sml ascii demand
+  unit digest:xof_sig.sml lib/digest/xof_sig.sml ascii demand
+  unit digest:blake2_sig.sml lib/digest/blake2_sig.sml ascii demand
   unit digest:constant_time_sig.sml lib/digest/constant_time_sig.sml ascii demand
   unit digest:constant_time.sml lib/digest/constant_time.sml ascii demand
+  unit digest:sha1.sml lib/digest/sha1.sml ascii demand
   unit digest:sha256.sml lib/digest/sha256.sml ascii demand
+  unit digest:sha512.sml lib/digest/sha512.sml ascii demand
+  unit digest:sha3.sml lib/digest/sha3.sml ascii demand
+  unit digest:blake2.sml lib/digest/blake2.sml ascii demand
   unit digest:md5.sml lib/digest/md5.sml ascii demand
   unit digest:hmac_sig.sml lib/digest/hmac_sig.sml ascii demand
   unit digest:hmac_fn.sml lib/digest/hmac_fn.sml ascii demand
-  unit digest:fnv1a_sig.sml lib/digest/fnv1a_sig.sml ascii demand
-  unit digest:fnv1a.sml lib/digest/fnv1a.sml ascii demand
-  unit digest:murmur2_sig.sml lib/digest/murmur2_sig.sml ascii demand
-  unit digest:murmur2.sml lib/digest/murmur2.sml ascii demand
+  unit digest:pbkdf2_sig.sml lib/digest/pbkdf2_sig.sml ascii demand
+  unit digest:pbkdf2_fn.sml lib/digest/pbkdf2_fn.sml ascii demand
+  unit digest:hkdf_sig.sml lib/digest/hkdf_sig.sml ascii demand
+  unit digest:hkdf_fn.sml lib/digest/hkdf_fn.sml ascii demand
 end
 library rational lib/rational
   form header
@@ -315,17 +423,17 @@ library terminal lib/terminal
   export functor TerminalSessionFn
   export signature DEVICE
   export signature EMULATOR
-  export signature HISTORY
   export signature KEY
   export signature LINE_EDIT
+  export signature PROMPT_HISTORY
   export signature STYLE
   export signature TERMINAL_SESSION
   export structure Device
   export structure Emulator
-  export structure History
   export structure Key
   export structure LineEdit
   export structure PosixDevice
+  export structure PromptHistory
   export structure Style
   export structure TerminalSession
   unit terminal:style_sig.sml lib/terminal/style_sig.sml ascii demand
@@ -451,10 +559,10 @@ provenance
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
   input lib/compiler/util.build 8e16c7714fe60569ae26f9cff7c702107c8a1bd883b1db8fba5e66f2ee201b1c
   input lib/language/prolog/lower/lower.build 982ac429849f7cce78bbce5f568476818a316012ca58738117359159342027a3
-  input lib/collections/library.build a494abcab84a2405a3942c85cbbc99729b0159f846fce088b55b84982106d07c
-  input lib/binary/library.build e87761eadd62af71d8bf84aff82dc59e5c6b97f1809b4eb04e4e9a11d0985989
-  input lib/unicode/library.build 597631d855c1a46841d0147573ce25ab7dd960b4d685c80b423723e767c04637
-  input lib/digest/library.build 71ffb914bc78d6c5f20cd2980de01a0cc950684f78c23d4f2da19b2be3a2d44f
+  input lib/collections/library.build a1ba6281f8d6bb16991fddfa6f12a6175703157d22ebc392db05fd41b4273368
+  input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
+  input lib/unicode/library.build 86e1774a08026a394859300bd9a1774f055a94401340d8da15e4e430f3584b8b
+  input lib/digest/library.build 422b03fb7e14a1fcf94311e2194d0209d622a62250c761426785566014d0cc59
   input lib/rational/library.build 678821a56e025375c702be22ee465802cd422c889365f6f57e61c13598b65b26
   input lib/bdd/library.build 47f18a06aac7bb899a54c7333388fd3882009367df3147b1dd8a2d5b080cf212
   input lib/simplex/library.build 60e0207abed63d10623f317db4dd1dde52ed7fba0a7e0ae924fa8b080fff48eb
@@ -466,6 +574,6 @@ provenance
   input lib/language/prolog/wam/wam.build cd98b01d6b89d2c65ebf14e2fb8cdcaa534c48be237b5ab26cf09c1a84030f77
   input lib/language/prolog/compile/compile.build e838b9b698fe861c4dabd83649f71ca3c8dc78eba5a6f99d9726fa6f8b85bbdb
   input lib/language/prolog/runtime/runtime.build 8a580835fcab1d5103d88efd361ea4d999e429a3410e2a7b5d83a047594c7b57
-  input lib/terminal/library.build ffb70b3a672ae2f294e1d9a0c03e4c1e55328d1048eed20c0e59022623e32ac8
+  input lib/terminal/library.build 8ab139f032309b6346afa8eb69ee68e380003a3f1ec7956f553c8ac8d83dddbb
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
 end

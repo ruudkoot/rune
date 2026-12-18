@@ -1,0 +1,96 @@
+{
+  "tests": [
+    {
+      "description": "Basic tags with attributes in Data state",
+      "input": "<div id=\"a\" class=\"b\">test</div>",
+      "output": [
+        ["StartTag", "div", {"id": "a", "class": "b"}],
+        ["Character", "test"],
+        ["EndTag", "div"]
+      ]
+    },
+    {
+      "description": "Self closing start tag",
+      "input": "<img src=\"x.png\"/>",
+      "output": [
+        ["StartTag", "img", {"src": "x.png"}, true]
+      ]
+    },
+    {
+      "description": "Comment token",
+      "input": "<!-- hello world -->",
+      "output": [
+        ["Comment", " hello world "]
+      ]
+    },
+    {
+      "description": "DOCTYPE valid no-quirks",
+      "input": "<!DOCTYPE html>",
+      "output": [
+        ["DOCTYPE", "html", null, null, true]
+      ]
+    },
+    {
+      "description": "DOCTYPE missing name forceQuirks",
+      "input": "<!DOCTYPE>",
+      "output": [
+        ["DOCTYPE", null, null, null, false]
+      ]
+    },
+    {
+      "description": "Character references",
+      "input": "&amp; &lt; &#65; &#x42;",
+      "output": [
+        ["Character", "& < A B"]
+      ]
+    },
+    {
+      "description": "RCDATA state with lastStartTag",
+      "input": "hello &amp; <world> </title>",
+      "initialStates": ["RCDATA state"],
+      "lastStartTag": "title",
+      "output": [
+        ["Character", "hello & <world> "],
+        ["EndTag", "title"]
+      ]
+    },
+    {
+      "description": "RAWTEXT state with lastStartTag",
+      "input": "body { color: red; } </style>",
+      "initialStates": ["RAWTEXT state"],
+      "lastStartTag": "style",
+      "output": [
+        ["Character", "body { color: red; } "],
+        ["EndTag", "style"]
+      ]
+    },
+    {
+      "description": "Script data state with lastStartTag",
+      "input": "var x = 1 < 2; </script>",
+      "initialStates": ["Script data state"],
+      "lastStartTag": "script",
+      "output": [
+        ["Character", "var x = 1 < 2; "],
+        ["EndTag", "script"]
+      ]
+    },
+    {
+      "description": "PLAINTEXT state",
+      "input": "hello <div class=\"test\">world",
+      "initialStates": ["PLAINTEXT state"],
+      "output": [
+        ["Character", "hello <div class=\"test\">world"]
+      ]
+    },
+    {
+      "description": "Double-escaped unicode with surrogate pair",
+      "doubleEscaped": true,
+      "input": "<div title=\"\\u0041\\u0042\">\\uD83D\\uDE00</div>",
+      "output": [
+        ["StartTag", "div", {"title": "\\u0041\\u0042"}],
+        ["Character", "\\uD83D\\uDE00"],
+        ["EndTag", "div"]
+      ]
+    }
+  ]
+}

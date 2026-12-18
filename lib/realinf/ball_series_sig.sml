@@ -1,7 +1,7 @@
 (* Truncated power series (automatic differentiation jets) and dense polynomials
    over `RealBall.t` and `ComplexBall.t`.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature BALL_SERIES =
 sig
   (* ---- Types ---- *)

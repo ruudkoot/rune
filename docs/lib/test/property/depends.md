@@ -24,7 +24,7 @@ one need a file of the other.
 ```mermaid
 flowchart LR
   a0["Not in an area<br>(1)"]
-  a1["Property testing<br>(12)"]
+  a1["Testing<br>(12)"]
   a1 -- 2 --> a0
 ```
 
@@ -35,7 +35,7 @@ flowchart TD
   n0["PropertySource"]
 ```
 
-## Property testing
+## Testing
 
 ```mermaid
 flowchart TD

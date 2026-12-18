@@ -52,6 +52,34 @@
      "spec": "val resolveCatalog : {publicId : string option, systemId : string} -> set option",
      "doc": "`resolveCatalog {publicId, systemId}` matches standard W3C Public IDs or\nSystem URIs to their offline entity set.\n\nRecognises W3C Public IDs and `http://www.w3.org/2003/entities/2007/*.ent`\n(or `xhtml-*.ent`) System URIs, returning `NONE` when unrecognised.\n\n**Example** `resolveCatalog {publicId = SOME \"-//W3C//ENTITIES Combined Set//EN//XML\", systemId = \"\"} = SOME W3cAll`\n\n",
      "page": "sig/ENTITIES.md#val-resolvecatalog"
+    },
+    {
+     "kind": "type",
+     "name": "html_match",
+     "spec": "type html_match = {\n  name : string,\n  value : string,\n  consumed : int,\n  terminated : bool\n}",
+     "doc": "Result of matching an HTML5 named character reference after `&`.\n\n",
+     "page": "sig/ENTITIES.md#type-html_match"
+    },
+    {
+     "kind": "val",
+     "name": "lookupHtmlLegacy",
+     "spec": "val lookupHtmlLegacy : string -> string option",
+     "doc": "`lookupHtmlLegacy name` is the UTF-8 string of legacy reference `name`.\n\nMatches one of the 106 HTML5 legacy entries permitted without `;`,\nor returns `NONE` if `name` requires a semicolon or is unknown.\n\n**Example** `lookupHtmlLegacy \"copy\" = SOME \"\\194\\169\" andalso lookupHtmlLegacy \"notin\" = NONE`\n\n",
+     "page": "sig/ENTITIES.md#val-lookuphtmllegacy"
+    },
+    {
+     "kind": "val",
+     "name": "htmlLegacyEntries",
+     "spec": "val htmlLegacyEntries : (string * string) vector",
+     "doc": "All 106 legacy semicolon-less `(name, utf8Value)` pairs, sorted by `name`.\n\n**Example** `Vector.length htmlLegacyEntries = 106`\n\n",
+     "page": "sig/ENTITIES.md#val-htmllegacyentries"
+    },
+    {
+     "kind": "val",
+     "name": "matchHtmlPrefix",
+     "spec": "val matchHtmlPrefix : string * int -> html_match option",
+     "doc": "`matchHtmlPrefix (s, offset)` finds the longest HTML5 named reference.\n\nMatches `s` starting at byte index `offset` (immediately after `&`),\nchecking all 2,231 WHATWG HTML section 13.5 entries (2,125 semicolon-terminated\nand 106 legacy semicolon-less).\n\n**Example** `case matchHtmlPrefix (\"notit;rest\", 0) of SOME m => #name m = \"not\" andalso not (#terminated m) andalso #consumed m = 3 | NONE => false`\n\n",
+     "page": "sig/ENTITIES.md#val-matchhtmlprefix"
     }
    ]
   }

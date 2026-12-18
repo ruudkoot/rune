@@ -317,16 +317,23 @@ struct
         else
           let val e = Vector.sub (history, i)
           in
-            if List.exists (fn x => x = e) seen then gather (i - 1, seen, acc)
-            else case fuzzyScore (query, e) of
-                   SOME sc => gather (i - 1, e :: seen, (sc, i) :: acc)
-                 | NONE => gather (i - 1, e :: seen, acc)
+            if StringSet.member (seen, e) then gather (i - 1, seen, acc)
+            else
+              let val seen' = StringSet.add (seen, e)
+              in
+                case fuzzyScore (query, e) of
+                  SOME sc => gather (i - 1, seen', (sc, i) :: acc)
+                | NONE => gather (i - 1, seen', acc)
+              end
           end
-      val scored = gather (Vector.length history - 1, [], [])
-      fun better ((s1, i1), (s2, i2)) = s1 > s2 orelse (s1 = s2 andalso i1 > i2)
-      fun insert (x, []) = [x]
-        | insert (x, y :: ys) = if better (x, y) then x :: y :: ys else y :: insert (x, ys)
-      val sorted = foldl insert [] scored
+      val scored = gather (Vector.length history - 1, StringSet.empty, [])
+      val sorted =
+        ListSort.sort
+          (fn ((s1, i1), (s2, i2)) =>
+            case Int.compare (s2, s1) of
+              EQUAL => Int.compare (i2, i1)
+            | ord => ord)
+          scored
     in
       List.map #2 (List.take (sorted, Int.min (menuSize, List.length sorted)))
     end
@@ -1206,15 +1213,15 @@ struct
   fun readLine (c : config, h) =
     if isBasic c then
       (case basicLine c of
-         Line t => (case h of SOME h => History.add (h, t) | NONE => (); Line t)
+         Line t => (case h of SOME h => PromptHistory.add (h, t) | NONE => (); Line t)
        | r => r)
     else
       let
         val c = case !measured of SOME p => withPolicy (c, p) | NONE => c
         (* the kitty protocol, where the terminal said at an earlier read that it speaks it *)
         val kittyOn = !kitty
-        val () = case h of SOME h => History.refresh h | NONE => ()
-        val history = case h of SOME h => History.entries h | NONE => Vector.fromList []
+        val () = case h of SOME h => PromptHistory.refresh h | NONE => ()
+        val history = case h of SOME h => PromptHistory.entries h | NONE => Vector.fromList []
         val seen = ref (Device.resizes ())
         val size = ref (Device.size ())
         val shown : frame option ref = ref NONE
@@ -1352,7 +1359,7 @@ struct
       in
         unshape ();
         restore ();
-        (case (result, h) of (Line t, SOME h) => History.add (h, t) | _ => ());
+        (case (result, h) of (Line t, SOME h) => PromptHistory.add (h, t) | _ => ());
         result
       end
 

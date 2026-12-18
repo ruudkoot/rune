@@ -24,16 +24,16 @@ struct
     let
       val d0 = SgmlDoc.parse manual
       val d1 =
-        SgmlDoc.setMarkedSectionStatus 0 SgmlStream.MsInclude
-          (SgmlDoc.setInternalEntity "version" "4.6" d0)
-      val c = SgmlCursor.fromDoc d1
-      val p1 = valOf (SgmlCursor.findById (c, "p1"))
-      val d2 = valOf (SgmlCursor.toDoc (SgmlCursor.setAttr ("status", "final") p1))
+        SgmlDoc.setMarkedSectionStatus (
+          SgmlDoc.setInternalEntity (d0, "version", "4.6"),
+          0, SgmlStream.MsInclude)
+      val p1 = valOf (SgmlCursor.findById (SgmlDoc.toSgml d1, "p1"))
+      val d2 = SgmlDoc.setAttr (d1, SgmlPath.treeLoc (SgmlCursor.treeLocOf p1), "status", "final")
       val st = SgmlDoc.diffStats d2
     in
       print ("Preserved " ^ Int.toString (#preservedBytes st) ^ "/" ^
-             Int.toString (#originalBytes st) ^ " bytes across " ^
-             Int.toString (#changedSpans st) ^ " spans\n");
+             Int.toString (#totalBytes st) ^ " bytes across " ^
+             Int.toString (#rewrittenNodes st) ^ " rewritten nodes\n");
       print (SgmlDoc.toString d2)
     end
 end

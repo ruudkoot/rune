@@ -29,7 +29,7 @@
    inserting. The cursor is a block in the normal mode and a bar while
    inserting.
 
-   Area: Terminals *)
+   Area: Text and terminals *)
 signature LINE_EDIT =
 sig
   (* What a key does. `Insert` types the character of the key; the others
@@ -184,7 +184,7 @@ sig
      not a terminal, when `TERM` is `dumb`, `unknown`, `cons25` or
      `emacs`, when `INSIDE_EMACS` names comint, or when `RUNE_BASIC_REPL`
      is set. *)
-  val readLine : config * History.history option -> result
+  val readLine : config * PromptHistory.history option -> result
 
   (* Outcome of reading a single unbuffered keystroke: an event, an
      interrupt, or the end of the input. *)

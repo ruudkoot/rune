@@ -379,10 +379,15 @@ sig
        Example: `let val img = Image.fromBytes {width = 1, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w42]} in #1 (getRgba8 (fromImage img, 0, 0)) = 0w42 end` *)
     val fromImage : t -> buffer
 
-    (* `freeze buf` turns `buf` into an immutable compact `Image.t`.
+    (* `withBuffer spec f` allocates a zero-initialized mutable pixel buffer for `spec`, passes it to `f`, and returns the resulting immutable compact `Image.t`.
 
-       Example: `let val b = create {width = 1, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque} val () = setRgba8 (b, 0, 0, (0w99, 0w99, 0w99, 0w255)) in #1 (Image.getRgba8 (freeze b, 0, 0)) = 0w99 end` *)
-    val freeze : buffer -> t
+       Raises: `ImageError` if any image descriptor invariant is violated.
+
+       Example: `let val img = withBuffer {width = 1, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque} (fn b => setRgba8 (b, 0, 0, (0w99, 0w99, 0w99, 0w255))) in #1 (Image.getRgba8 (img, 0, 0)) = 0w99 end` *)
+    val withBuffer : {
+      width : int, height : int, layout : pixel_layout,
+      colorSpace : color_space, alpha : alpha_mode
+    } -> (buffer -> unit) -> t
 
     (* `snapshot buf` copies `buf` into an immutable `Image.t` while keeping `buf` usable for further writes.
 

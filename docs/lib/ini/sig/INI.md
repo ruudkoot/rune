@@ -1,6 +1,6 @@
 # signature INI
 
-[INI](../README.md) &rsaquo; INI &rsaquo; **INI**
+[INI](../README.md) &rsaquo; Data formats &rsaquo; **INI**
 
 |  |  |
 | --- | --- |
@@ -111,8 +111,8 @@ sig
   val <a href="#val-removesection">removeSection</a> : document * section_key -&gt; document
   val <a href="#val-merge">merge</a> : document * document -&gt; document
   val <a href="#val-diff">diff</a> : document * document -&gt; diff_entry list
-  val <a href="#val-tostring">toString</a> : document -&gt; string
-  val <a href="#val-tostringwith">toStringWith</a> : IniConfig.emit_config -&gt; document -&gt; string
+  val <a href="#val-encode">encode</a> : document -&gt; string
+  val <a href="#val-encodewith">encodeWith</a> : IniConfig.emit_config -&gt; document -&gt; string
   val <a href="#val-tobytes">toBytes</a> : IniConfig.emit_config -&gt; document -&gt; Word8Vector.vector
   val <a href="#val-writefile">writeFile</a> : IniConfig.emit_config -&gt; string -&gt; document -&gt; unit
   val <a href="#val-todoc">toDoc</a> : IniConfig.emit_config -&gt; document -&gt; role Pretty.doc
@@ -557,21 +557,21 @@ val diff : document * document -> diff_entry list
 
 ## Encoding, atomic file writing &amp; Pretty layout
 
-### <a name="val-tostring"></a>`toString`
+### <a name="val-encode"></a>`encode`
 
 ```sml
-val toString : document -> string
+val encode : document -> string
 ```
 
-`toString d` encodes `d` using `IniConfig.emitFor (IniConfig.dialectOf (configOf d))`.
+`encode d` encodes `d` using `IniConfig.emitFor (IniConfig.dialectOf (configOf d))`.
 
-### <a name="val-tostringwith"></a>`toStringWith`
+### <a name="val-encodewith"></a>`encodeWith`
 
 ```sml
-val toStringWith : IniConfig.emit_config -> document -> string
+val encodeWith : IniConfig.emit_config -> document -> string
 ```
 
-`toStringWith opts d` encodes `d` under explicit emission options `opts`.
+`encodeWith opts d` encodes `d` under explicit emission options `opts`.
 
 ### <a name="val-tobytes"></a>`toBytes`
 
@@ -588,7 +588,7 @@ val writeFile : IniConfig.emit_config -> string -> document -> unit
 ```
 
 `writeFile opts path d` atomically writes `d` to `path` via sibling temp
-file, [`Posix.IO.fsync`](../../basis/sig/POSIX_IO.md#val-fsync), and [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename).
+file and atomic rename ([`FileIo.writeBytesAtomic`](../../io/sig/FILE_IO.md#val-writebytesatomic)).
 
 ### <a name="val-todoc"></a>`toDoc`
 

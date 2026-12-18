@@ -1,6 +1,6 @@
 # structure Show
 
-[Property testing](../README.md) &rsaquo; Property testing &rsaquo; [Structures](../structures.md) &rsaquo; **Show**
+[Property testing](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **Show**
 
 |  |  |
 | --- | --- |

@@ -82,6 +82,127 @@ struct
       in
         check ("1-byte push invariance", whole = pushed);
         check ("streaming HTML writer matches Md.toHtml", streamedHtml = Md.toHtml (Md.parse src))
+      end),
+
+    Test.it "MdStream 1-byte cross-chunk frontmatter, ref links & footnotes (Bug #24)" (fn () =>
+      let
+        val srcShort =
+          "---\ntitle: Stream Test\n---\n\nSee [guide][g] and note[^1].\n\n[g]: https://example.org \"Guide\"\n\n[^1]: Footnote detail.\n"
+        val bytesShort = Byte.stringToBytes srcShort
+        val wholeShort = MdStream.toList (MdStream.fromBytes MdConfig.full bytesShort)
+        val nShort = Word8Vector.length bytesShort
+        fun feed1 (i, dec, revAcc) =
+          if i >= nShort then List.rev (List.revAppend (MdStream.finishPush dec, revAcc))
+          else
+            let val (evs, dec') = MdStream.feed (dec, Word8VectorSlice.slice (bytesShort, i, SOME 1)) in
+              feed1 (i + 1, dec', List.revAppend (evs, revAcc))
+            end
+        val pushedShort = feed1 (0, MdStream.pushDecoder MdConfig.full, [])
+
+        val pad = String.concat (List.tabulate (350, fn i => "Filler paragraph " ^ Int.toString i ^ " forcing chunk flush.\n\n"))
+        val srcLong =
+          "---\ntitle: Stream Test\n---\n\n[g]: https://example.org \"Guide\"\n\n[^1]: Footnote detail.\n\n"
+          ^ pad ^ "See [guide][g] and note[^1].\n"
+        val bytesLong = Byte.stringToBytes srcLong
+        val nLong = Word8Vector.length bytesLong
+        fun feedChunks (i, dec, revAcc) =
+          if i >= nLong then List.rev (List.revAppend (MdStream.finishPush dec, revAcc))
+          else
+            let val sz = Int.min (4096, nLong - i)
+                val (evs, dec') = MdStream.feed (dec, Word8VectorSlice.slice (bytesLong, i, SOME sz))
+            in feedChunks (i + sz, dec', List.revAppend (evs, revAcc)) end
+        val pushedLong = feedChunks (0, MdStream.pushDecoder MdConfig.full, [])
+        fun hasExpected evs =
+          List.exists (fn (MdStream.Frontmatter {kind = MdAst.FmYaml, ...}, _) => true | _ => false) evs
+          andalso List.exists (fn (MdStream.LinkStart {destination = "https://example.org", ...}, _) => true | _ => false) evs
+          andalso List.exists (fn (MdStream.FootnoteRef "1", _) => true | _ => false) evs
+          andalso List.exists (fn (MdStream.FootnoteStart "1", _) => true | _ => false) evs
+      in
+        check ("1-byte push matches pull with frontmatter + ref link + footnote", wholeShort = pushedShort);
+        check ("short push emits frontmatter, link and footnote events", hasExpected pushedShort);
+        check ("cross-chunk (>16KiB flush) preserves frontmatter, ref link & footnote defs", hasExpected pushedLong)
+      end),
+
+    Test.it "MdCursor nested section bounds & O(N) sibling traversal (Bug #24)" (fn () =>
+      let
+        val nestedSrc =
+          "# Top\n\nIntro.\n\n## Sub\n\nSub1.\n\n### Leaf\n\nLeaf1.\n\n## Sibling\n\nSib1.\n"
+        val d0 = MdDoc.parse nestedSrc
+        val c0 = MdCursor.fromDoc d0
+        val cTop = valOf (MdCursor.downSection (c0, "Top"))
+        val cSub = valOf (MdCursor.downSection (cTop, "Sub"))
+        val subCount = List.length (MdCursor.children cSub)
+        val cLeaf = valOf (MdCursor.downSection (cSub, "Leaf"))
+        val leafCount = List.length (MdCursor.children cLeaf)
+        val cLeafPara = valOf (MdCursor.firstChild cLeaf)
+        val cEdited = MdCursor.insertAfter (MdBuild.para [MdBuild.text "Leaf2"]) cLeafPara
+        val outNested = MdDoc.toString (MdCursor.toDoc cEdited)
+
+        val n = 500
+        val manySrc = String.concat (List.tabulate (n, fn i => "Para " ^ Int.toString i ^ ".\n\n"))
+        fun walkFwd (c, acc) =
+          case MdCursor.nextSibling c of SOME c' => walkFwd (c', acc + 1) | NONE => (c, acc)
+        fun walkBack (c, acc) =
+          case MdCursor.prevSibling c of SOME c' => walkBack (c', acc + 1) | NONE => (c, acc)
+        val cRootMany = MdCursor.fromDoc (MdDoc.parse manySrc)
+        val (mdLast, mdFwd) = walkFwd (valOf (MdCursor.firstChild cRootMany), 1)
+        val (mdFirst, mdBack) = walkBack (mdLast, 1)
+      in
+        check ("Sub section scope does not leak Sibling", subCount = 3 andalso leafCount = 1);
+        check ("nested insertAfter keeps Sibling section intact",
+          String.isSubstring "Leaf1.\n\nLeaf2\n\n## Sibling\n\nSib1.\n" outNested);
+        check ("MdCursor O(N) sibling traversal",
+          mdFwd = n andalso mdBack = n
+          andalso MdCursor.currentIndex mdLast = SOME (n - 1)
+          andalso MdCursor.currentIndex mdFirst = SOME 0)
+      end),
+
+    Test.it "MdStream >64 KiB single line inside fenced code and math blocks" (fn () =>
+      let
+        fun runChunks (cfg, chunks) =
+          let
+            fun lp ([], dec, revAcc) =
+                  List.rev (List.revAppend (MdStream.finishPush dec, revAcc))
+              | lp (c :: cs, dec, revAcc) =
+                  let
+                    val sl = Word8VectorSlice.full (Byte.stringToBytes c)
+                    val (evs, dec') = MdStream.feed (dec, sl)
+                  in
+                    lp (cs, dec', List.revAppend (evs, revAcc))
+                  end
+          in
+            lp (chunks, MdStream.pushDecoder cfg, [])
+          end
+
+        val seg16k = CharVector.tabulate (16384, fn _ => #"a")
+        val fencedEvs =
+          runChunks (MdConfig.full, ["```sml\n", seg16k, seg16k, seg16k, seg16k, seg16k, "\n```\n\nafter fence\n"])
+        val fenceCodeBytes =
+          List.foldl
+            (fn ((MdStream.CodeBlock {info = "sml", fenced = true, text}, _), acc) => acc + String.size text
+              | (_, acc) => acc)
+            0 fencedEvs
+        val fenceBigText =
+          List.exists (fn (MdStream.Text s, _) => String.size s > 100 | _ => false) fencedEvs
+        val fenceAfterPara =
+          List.exists (fn (MdStream.Text "after fence", _) => true | _ => false) fencedEvs
+
+        val mathEvs =
+          runChunks (MdConfig.full, ["$$\n", seg16k, seg16k, seg16k, seg16k, seg16k, "\n$$\n\nafter math\n"])
+        val mathBytes =
+          List.foldl
+            (fn ((MdStream.MathBlock text, _), acc) => acc + String.size text
+              | (_, acc) => acc)
+            0 mathEvs
+        val mathBigText =
+          List.exists (fn (MdStream.Text s, _) => String.size s > 100 | _ => false) mathEvs
+        val mathAfterPara =
+          List.exists (fn (MdStream.Text "after math", _) => true | _ => false) mathEvs
+      in
+        check ("80 KiB single line inside fenced code stays CodeBlock",
+          fenceCodeBytes >= 5 * 16384 andalso not fenceBigText andalso fenceAfterPara);
+        check ("80 KiB single line inside $$ math block stays MathBlock",
+          mathBytes >= 5 * 16384 andalso not mathBigText andalso mathAfterPara)
       end)
   ]
 

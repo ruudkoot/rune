@@ -6,9 +6,9 @@ media-type `parse` values, `fragid` and `xpointer`, `set-xml-id`,
 local-attribute copying, `<xi:fallback>`, circular inclusion detection,
 `xml:base` and `xml:lang` fixup, and pluggable XPointer scheme handlers.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [c](index/c.md) [d](index/d.md) [e](index/e.md) [l](index/l.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [w](index/w.md) [x](index/x.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## XInclude
+## XML and Web
 
 | Signature |  |
 | --- | --- |

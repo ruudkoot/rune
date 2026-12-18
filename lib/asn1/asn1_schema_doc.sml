@@ -7,7 +7,7 @@ struct
 
   fun parseWith cfg s = C.parseWith (cfg, s)
   fun parse s = parseWith Asn1Config.der s
-  fun parseFile cfg path = parseWith (Asn1Config.withSource (SOME path) cfg) (Asn1Util.readAllText path)
+  fun parseFile cfg path = parseWith (Asn1Config.withSourceName (SOME path) cfg) (Asn1Util.readAllText path)
 
   fun toString (d : doc) = #text d
   fun modules (d : doc) = #modules d

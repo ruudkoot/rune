@@ -119,7 +119,7 @@ struct
         entries = IntMap.insert (entries, nextNum, (0, ob)),
         nextNum = nextNum + 1,
         dirty = IntSet.add (dirty, nextNum),
-        removed = IntSet.delete (removed, nextNum),
+        removed = IntSet.remove (removed, nextNum),
         origInfo = origInfo
       }
     in
@@ -135,7 +135,7 @@ struct
         entries = IntMap.insert (entries, objNum, (gen, ob)),
         nextNum = Int.max (nextNum, objNum + 1),
         dirty = IntSet.add (dirty, objNum),
-        removed = IntSet.delete (removed, objNum),
+        removed = IntSet.remove (removed, objNum),
         origInfo = origInfo
       }
 
@@ -147,7 +147,7 @@ struct
           {
             entries = IntMap.remove (entries, objNum),
             nextNum = nextNum,
-            dirty = IntSet.delete (dirty, objNum),
+            dirty = IntSet.remove (dirty, objNum),
             removed = IntSet.add (removed, objNum),
             origInfo = origInfo
           }
@@ -159,7 +159,7 @@ struct
 
   fun nextObjNum ({nextNum, ...} : store) : int = nextNum
 
-  fun objectCount ({entries, ...} : store) : int = IntMap.numItems entries
+  fun objectCount ({entries, ...} : store) : int = IntMap.size entries
 
   fun setOrigInfo ({entries, nextNum, dirty, removed, ...} : store, info : orig_info option) : store =
     {entries = entries, nextNum = nextNum, dirty = dirty, removed = removed, origInfo = info}
@@ -187,7 +187,7 @@ struct
         entries = IntMap.insert (entries, objNum, (gen, ob)),
         nextNum = Int.max (nextNum, objNum + 1),
         dirty = dirty,
-        removed = IntSet.delete (removed, objNum),
+        removed = IntSet.remove (removed, objNum),
         origInfo = origInfo
       }
 

@@ -59,8 +59,8 @@ struct
   fun runHexWork (n : int) : int * int =
     let
       val s = Byte.bytesToString (makePayload n)
-      val enc = Hex.fromBytes s
-      val dec = valOf (Hex.toBytes enc)
+      val enc = Hex.encodeString s
+      val dec = valOf (Hex.decodeString enc)
     in
       if dec = s then (String.size enc, String.size dec)
       else raise Fail "Hex bench mismatch"
@@ -151,9 +151,9 @@ struct
       val p1m = makePayload n1m
 
       val (hOld, msOldHex) = timeMs (fn () => oldHexFromBytes s256k)
-      val (hNew, msNewHex) = timeMs (fn () => Hex.fromBytes s256k)
+      val (hNew, msNewHex) = timeMs (fn () => Hex.encodeString s256k)
       val () = if hOld = hNew then () else raise Fail "Hex speedup parity mismatch"
-      val (_, msHexDec) = timeMs (fn () => valOf (Hex.decodeBytes hNew))
+      val (_, msHexDec) = timeMs (fn () => valOf (Hex.decode hNew))
       val hexSpeedup = if msNewHex > 0.001 then msOldHex / msNewHex else 0.0
 
       val (b64Enc, msB64Enc) = timeMs (fn () => Base64.encode p1m)

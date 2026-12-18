@@ -171,11 +171,86 @@ struct
       check ("page 1 exact", Image.toCompactBytes (#image (Vector.sub (#pages doc, 1))) = Image.toCompactBytes p1)
     end
 
+  fun testTiffStreamAndUpdateMetadata () =
+    let
+      val strip0 = Image.fromBytes {
+        width = 4, height = 2, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (24, fn i => Word8.fromInt ((i * 5 + 1) mod 256))
+      }
+      val strip1 = Image.fromBytes {
+        width = 4, height = 2, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (24, fn i => Word8.fromInt ((i * 9 + 7) mod 256))
+      }
+      fun runOne (big : bool) =
+        let
+          val p = OS.FileSys.tmpName ()
+          val ex = Exif.set (Exif.empty, {ifd = Exif.Ifd0, tag = 0x010F, value = Exif.Ascii "StreamCam"})
+          val opts : Tiff.encode_options = {
+            byteOrder = if big then Tiff.BigEndian else Tiff.LittleEndian,
+            bigTiff = big, compression = Tiff.Deflate, predictor = Tiff.PredNone,
+            storage = Tiff.Strips 2, jpegQuality = 85,
+            dpi = SOME {x = 150.0, y = 150.0}, orientation = SOME 1,
+            exif = SOME ex, icc = NONE, extraTags = []
+          }
+          val w = TiffStream.openWriter {
+            path = p, width = 4, height = 4, layout = Image.Rgb8,
+            colorSpace = Image.SRgb, alpha = Image.Opaque, options = opts
+          }
+          val () = TiffStream.writeStrip (w, strip0)
+          val () = TiffStream.writeStrip (w, strip1)
+          val () = TiffStream.closeWriter w
+
+          val r = TiffStream.openReader Tiff.defaultLimits p
+          val info = TiffStream.readerInfo r
+          val ord = TiffStream.readerByteOrder r
+          val exOut = TiffStream.readerExif r
+          val _ = TiffStream.readerIcc r
+          val dpiOut = TiffStream.readerDpi r
+          val rem0 = TiffStream.stripsRemaining r
+          val s0 = Option.valOf (TiffStream.readStrip r)
+          val s1 = Option.valOf (TiffStream.readStrip r)
+          val s2 = TiffStream.readStrip r
+          val () = TiffStream.closeReader r
+
+          val folded =
+            TiffStream.foldStrips Tiff.defaultLimits p (fn (img, acc) => acc + Image.height img) 0
+
+          fun setOri (n : int) (m : Tiff.metadata) : Tiff.metadata = {
+            dpi = #dpi m, orientation = SOME n, exif = #exif m,
+            icc = #icc m, extraTags = #extraTags m
+          }
+          val () = Tiff.updateMetadataFile (setOri 6) p
+          val dF = Tiff.decodeDocumentFile p
+          val () = Tiff.updateMetadataAtomic (setOri 8) p
+          val dA = Tiff.decodeDocumentFile p
+          val p0A = Vector.sub (#pages dA, 0)
+          val () = OS.FileSys.remove p
+        in
+          #width info = 4 andalso #height info = 4
+          andalso ord = (if big then Tiff.BigEndian else Tiff.LittleEndian)
+          andalso Option.isSome exOut andalso Option.isSome dpiOut
+          andalso rem0 = 2
+          andalso Image.toCompactBytes s0 = Image.toCompactBytes strip0
+          andalso Image.toCompactBytes s1 = Image.toCompactBytes strip1
+          andalso not (Option.isSome s2)
+          andalso folded = 4
+          andalso #orientation (#info (Vector.sub (#pages dF, 0))) = SOME 6
+          andalso #orientation (#info p0A) = SOME 8
+          andalso Image.toCompactBytes (#image p0A) = Word8Vector.concat [Image.toCompactBytes strip0, Image.toCompactBytes strip1]
+        end
+    in
+      check ("TiffStream + updateMetadataFile/Atomic on Classic TIFF", runOne false);
+      check ("TiffStream + updateMetadataFile/Atomic on BigTIFF", runOne true)
+    end
+
   val tests =
     Test.describe "tiff/bigtiff"
       [Test.it "bigtiff-headers-tiles-exif-long8-pred2-pred3" testBigTiffHeaderAndRoundTrips,
        Test.it "bigtiff-big-endian-8byte-inline-left-aligned" testBigTiffBigEndianInlineLeftAlignedExplicit,
-       Test.it "multipage-bigtiff" testMultiPageBigTiff]
+       Test.it "multipage-bigtiff" testMultiPageBigTiff,
+       Test.it "tiff-stream-and-update-metadata" testTiffStreamAndUpdateMetadata]
 end
 
 structure TiffBigTiffTestsMain =

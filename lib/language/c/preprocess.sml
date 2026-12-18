@@ -11,7 +11,7 @@ struct
       (* Headers contain thousands of names. Lookup must not scan every
          previously defined macro for each identifier. Definition order is
          retained separately from the table's traversal order. *)
-      val table : (macro * int) StringTable.table = StringTable.create 256
+      val table : (macro * int) StringTable.table = StringTable.new 256
       val definitions = ref ([] : (macro * int) list)
       val serial = ref 0
       fun entry name = StringTable.find (table, name)

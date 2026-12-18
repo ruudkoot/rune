@@ -23,10 +23,10 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["INI<br>(18)"]
+  a0["Data formats<br>(18)"]
 ```
 
-## INI
+## Data formats
 
 ```mermaid
 flowchart TD

@@ -1,6 +1,6 @@
 # signature XLINK
 
-[XLink](../README.md) &rsaquo; XLink &rsaquo; **XLINK**
+[XLink](../README.md) &rsaquo; XML and Web &rsaquo; **XLINK**
 
 |  |  |
 | --- | --- |

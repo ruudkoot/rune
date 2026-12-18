@@ -129,7 +129,7 @@ struct
           val n = String.size s
           val b = CharBuf.new n
           fun g i =
-            if i >= n then CharBuf.contents b
+            if i >= n then CharBuf.toString b
             else if i + 2 < n andalso Char.ord (String.sub (s, i)) = 0xE2
                     andalso Char.ord (String.sub (s, i + 1)) = 0x86
                     andalso Char.ord (String.sub (s, i + 2)) = 0x92 then
@@ -310,7 +310,7 @@ struct
       val () = check ("yaml-and-toml-frontmatter-lossless",
         let
           val s = "+++\n# keep\ndraft = true\n+++\n\n# Hi\n\n- [ ] todo\n"
-          val d1 = MdDoc.updateTomlFrontmatter (MdDoc.parse s, fn td => TomlDoc.set (td, TomlPath.parse "draft", Toml.Bool false))
+          val d1 = MdFrontmatter.updateTomlFrontmatter (MdDoc.parse s, fn td => TomlDoc.set (td, TomlPath.parse "draft", Toml.Bool false))
           val d2 = MdDoc.setTaskChecked (d1, 0, true)
         in
           MdDoc.toString d2 = "+++\n# keep\ndraft = false\n+++\n\n# Hi\n\n- [x] todo\n"

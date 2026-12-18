@@ -7,7 +7,7 @@
    built-in collations, all 13 XPath axes, `SequenceType` parsing, and direct
    F&O 3.1 built-in function invocation.
 
-   Area: XPath *)
+   Area: XML and Web *)
 signature XPATH_EVAL =
 sig
   (* Cardinality indicator of an XPath 3.1 `SequenceType`. *)

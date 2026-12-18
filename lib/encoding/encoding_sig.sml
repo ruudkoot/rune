@@ -1,14 +1,14 @@
 (* Character encodings: streaming and whole-buffer byte codecs over `lib/unicode`,
-   BOM detection, and IANA charset alias lookup.
+   BOM detection, IANA charset lookup, and WHATWG Encoding Standard support.
 
    Decoders are immutable values: `decodeChunk` reads a slice of bytes and
    returns the UTF-8 decoded so far together with the updated decoder holding
    any incomplete trailing bytes or pending UTF-16 high surrogate. In `Strict`
    mode (the default), all malformed byte sequences, overlong UTF-8 forms, lone
-   surrogates, code points above 0x10FFFF, non-ASCII bytes in `Ascii`, undefined
-   Windows-1252 bytes and truncated trailing sequences raise `EncodingError`. In
-   `Replace` mode (`decoderWith`, `decodeBytesWith`), each ill-formed maximal
-   subpart or unpaired code unit is replaced with U+FFFD.
+   surrogates, code points above 0x10FFFF, unmapped bytes, and truncated trailing
+   sequences raise `EncodingError`. In `Replace` mode (`decoderWith`,
+   `decodeBytesWith`), each ill-formed maximal subpart or unpaired code unit is
+   replaced with U+FFFD.
 
    Area: Text and terminals *)
 signature ENCODING =
@@ -31,9 +31,48 @@ sig
     | Iso8859_15
     | Windows1252
     | MacRoman
+    | Cp437
+    | ShiftJis
+    | Ibm866
+    | Iso8859_2
+    | Iso8859_3
+    | Iso8859_4
+    | Iso8859_5
+    | Iso8859_6
+    | Iso8859_7
+    | Iso8859_8
+    | Iso8859_8I
+    | Iso8859_10
+    | Iso8859_13
+    | Iso8859_14
+    | Iso8859_16
+    | Koi8R
+    | Koi8U
+    | Macintosh
+    | Windows874
+    | Windows1250
+    | Windows1251
+    | Windows1253
+    | Windows1254
+    | Windows1255
+    | Windows1256
+    | Windows1257
+    | Windows1258
+    | XMacCyrillic
+    | Gbk
+    | Gb18030
+    | Big5
+    | EucJp
+    | Iso2022Jp
+    | EucKr
+    | Replacement
+    | XUserDefined
 
   (* Error handling policy for byte decoding. *)
   datatype error_mode = Strict | Replace
+
+  (* Error handling policy for unrepresentable scalar values during encoding. *)
+  datatype encode_error_mode = EncodeFatal | EncodeHtmlNumeric
 
   (* A detected Unicode Byte Order Mark. *)
   datatype bom =
@@ -57,10 +96,22 @@ sig
      Example: `fromName "utf-8" = SOME Utf8 andalso fromName "latin1" = SOME Iso8859_1 andalso fromName "unknown" = NONE` *)
   val fromName : string -> scheme option
 
-  (* `name s` is the canonical IANA charset name of `s`.
+  (* `fromWhatwgLabel label` resolves a WHATWG Encoding Standard label
+     with ASCII whitespace trimming and case-folding, or `NONE` if unrecognised.
+
+     Example: `fromWhatwgLabel "  latin1 \n" = SOME Windows1252 andalso fromWhatwgLabel "gb2312" = SOME Gbk` *)
+  val fromWhatwgLabel : string -> scheme option
+
+  (* `name s` is the canonical charset name of `s`.
 
      Example: `name Utf8 = "UTF-8" andalso name Iso8859_1 = "ISO-8859-1"` *)
   val name : scheme -> string
+
+  (* `isAsciiCompatible s` is true when ASCII bytes 0x00..0x7F map directly to
+     U+0000..U+007F under `s`.
+
+     Example: `isAsciiCompatible Utf8 andalso isAsciiCompatible Windows1252 andalso not (isAsciiCompatible Utf16BE)` *)
+  val isAsciiCompatible : scheme -> bool
 
   (* `sniffBom slice` is `SOME (b, n)` if `slice` begins with the `n`-byte
      Unicode Byte Order Mark `b`, or `NONE` otherwise.
@@ -71,6 +122,11 @@ sig
 
      Example: `sniffBom (Word8VectorSlice.full (Word8Vector.fromList [0wxFF, 0wxFE, 0wx00, 0wx00])) = SOME (BomUtf32LE, 4)` *)
   val sniffBom : Word8VectorSlice.slice -> (bom * int) option
+
+  (* `bomBytes b` is the canonical byte sequence for Byte Order Mark `b`.
+
+     Example: `bomBytes BomUtf8 = Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF]` *)
+  val bomBytes : bom -> Word8Vector.vector
 
   (* Immutable streaming decoder state. *)
   type decoder
@@ -112,6 +168,14 @@ sig
      Example: `decodeBytesWith (Utf16BE, Replace, Word8Vector.fromList [0wxDC, 0wx00, 0wx00, 0wx41]) = "\239\191\189A"` *)
   val decodeBytesWith : scheme * error_mode * Word8Vector.vector -> string
 
+  (* `decodeWithBom (fallback, bytes)` strips a leading BOM if present and
+     decodes `bytes` strictly under the detected scheme, falling back to `fallback`.
+
+     Raises: `EncodingError` if the payload contains an ill-formed byte sequence.
+
+     Example: `decodeWithBom (ShiftJis, Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF, 0wx48, 0wx69]) = (Utf8, "Hi")` *)
+  val decodeWithBom : scheme * Word8Vector.vector -> scheme * string
+
   (* `encodeString (s, text)` encodes the strict UTF-8 string `text` as bytes
      under `s`.
 
@@ -123,4 +187,12 @@ sig
 
      Example: `decodeBytes (Utf16, encodeString (Utf16, "caf\195\169")) = "caf\195\169"` *)
   val encodeString : scheme * string -> Word8Vector.vector
+
+  (* `encodeStringWith (s, mode, text)` encodes `text` under `s` using `mode`
+     for unrepresentable scalar values.
+
+     Raises: `EncodingError` when `mode = EncodeFatal` and a scalar value cannot be represented.
+
+     Example: `encodeStringWith (Ascii, EncodeHtmlNumeric, "A\240\159\152\128") = Byte.stringToBytes "A&#128512;"` *)
+  val encodeStringWith : scheme * encode_error_mode * string -> Word8Vector.vector
 end

@@ -1,6 +1,6 @@
 # signature SML90_ARB
 
-[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Property testing &rsaquo; **SML90_ARB**
+[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Testing &rsaquo; **SML90_ARB**
 
 |  |  |
 | --- | --- |

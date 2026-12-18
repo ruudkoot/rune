@@ -4,14 +4,11 @@
    Streams block and inline events in O(depth) live heap over multi-hundred-MiB
    Markdown inputs.
 
-   Area: Markdown *)
+   Area: Text and terminals *)
 signature MD_STREAM =
 sig
   (* Kind of frontmatter delimiter encountered at byte offset 0. *)
-  datatype fm_kind =
-      FmYaml
-    | FmToml
-    | FmJson
+  datatype fm_kind = datatype MdAst.fm_kind
 
   (* A streaming Markdown event (pure `eqtype`). *)
   datatype event =

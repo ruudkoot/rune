@@ -1,6 +1,6 @@
 # signature INI_INTERP
 
-[INI](../README.md) &rsaquo; INI &rsaquo; **INI_INTERP**
+[INI](../README.md) &rsaquo; Data formats &rsaquo; **INI_INTERP**
 
 |  |  |
 | --- | --- |

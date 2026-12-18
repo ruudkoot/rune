@@ -2,91 +2,16 @@
    and XML 1.0 5e NameStartChar/NameChar predicates for lib/regex. *)
 structure RegexClass =
 struct
-  fun once (build : unit -> 'a) : unit -> 'a =
-    let val made = ref NONE
-    in fn () => case !made of SOME v => v | NONE => let val v = build () in made := SOME v; v end end
-
   (* ---- Unicode CaseFolding (C + S) ---- *)
 
-  fun foldCodePoint (cp : int) : int =
-    if cp < 0 then cp
-    else if cp < 128 then
-      if cp >= 65 andalso cp <= 90 then cp + 32 else cp
-    else
-      let
-        val tbl = RegexUnicodeData.caseFoldTable ()
-      in
-        case BinarySearch.find (fn ((k, _), target) => Int.compare (k, target)) (tbl, cp) of
-          SOME i => #2 (Vector.sub (tbl, i))
-        | NONE => cp
-      end
+  fun foldCodePoint (cp : int) : int = CaseFold.foldCodePoint cp
 
   fun sameFolded (a : int, b : int) : bool =
-    a = b orelse foldCodePoint a = foldCodePoint b
+    a = b orelse CaseFold.foldCodePoint a = CaseFold.foldCodePoint b
 
-  (* Build sorted equivalence classes: (canonDst, sortedMemberList) *)
-  val equivTable : unit -> (int * int list) vector = once (fn () =>
-    let
-      val cf = RegexUnicodeData.caseFoldTable ()
-      val n = Vector.length cf
-      fun collect (i, acc) =
-        if i >= n then acc
-        else
-          let val (src, dst) = Vector.sub (cf, i)
-          in collect (i + 1, (dst, src) :: acc) end
-      fun cmpPair ((d1, s1), (d2, s2)) =
-        case Int.compare (d1, d2) of
-          EQUAL => Int.compare (s1, s2)
-        | ord => ord
-      val pairs = ListSort.sort cmpPair (collect (0, []))
-      fun group ([], acc) = List.rev acc
-        | group ((dst, src) :: rest, acc) =
-            let
-              fun takeSame ([], ms) = ([], ms)
-                | takeSame ((d, s) :: xs, ms) =
-                    if d = dst then takeSame (xs, s :: ms)
-                    else ((d, s) :: xs, ms)
-              val (rem, ms) = takeSame (rest, [src])
-              val all = ListSort.sort Int.compare (dst :: ms)
-            in
-              group (rem, (dst, all) :: acc)
-            end
-    in
-      Vector.fromList (group (pairs, []))
-    end)
+  fun equivClass (cp : int) : int list = CaseFold.equivClass cp
 
-  (* All code points belonging to any non-trivial equivalence class, sorted by member cp *)
-  val allCaseMembers : unit -> (int * int) vector = once (fn () =>
-    let
-      val eqs = equivTable ()
-      val n = Vector.length eqs
-      fun collect (i, acc) =
-        if i >= n then acc
-        else
-          let
-            val (dst, ms) = Vector.sub (eqs, i)
-            val acc' = List.foldl (fn (m, a) => (m, dst) :: a) acc ms
-          in collect (i + 1, acc') end
-      val sorted = ListSort.sort (fn ((m1, _), (m2, _)) => Int.compare (m1, m2)) (collect (0, []))
-    in
-      Vector.fromList sorted
-    end)
-
-  fun lookupEquivByCanon (canon : int) : int list option =
-    let
-      val tbl = equivTable ()
-    in
-      Option.map (fn i => #2 (Vector.sub (tbl, i)))
-        (BinarySearch.find (fn ((k, _), target) => Int.compare (k, target)) (tbl, canon))
-    end
-
-  fun equivClass (cp : int) : int list =
-    case lookupEquivByCanon (foldCodePoint cp) of
-      SOME ms => ms
-    | NONE => [cp]
-
-  fun hasCaseVariants (cp : int) : bool =
-    Option.isSome (lookupEquivByCanon (foldCodePoint cp))
+  fun hasCaseVariants (cp : int) : bool = CaseFold.hasCaseVariants cp
 
   (* ---- Normalized sorted disjoint inclusive ranges ---- *)
 
@@ -106,37 +31,8 @@ struct
       merge (sorted, [])
     end
 
-  fun lowerBoundMembers (tbl : (int * int) vector, target : int) : int =
-    BinarySearch.lowerBound (fn ((m, _), t) => Int.compare (m, t)) (tbl, target)
-
   fun expandCaseRanges (rs : (int * int) list) : (int * int) list =
-    let
-      val norm = normalizeRanges rs
-      val members = allCaseMembers ()
-      val n = Vector.length members
-      fun addForRange ((lo, hi), acc) =
-        let
-          fun scan (i, a) =
-            if i >= n then a
-            else
-              let val (m, canon) = Vector.sub (members, i)
-              in
-                if m > hi then a
-                else
-                  let
-                    val a' =
-                      case lookupEquivByCanon canon of
-                        SOME ms => List.foldl (fn (c, x) => (c, c) :: x) a ms
-                      | NONE => a
-                  in scan (i + 1, a') end
-              end
-        in
-          scan (lowerBoundMembers (members, lo), acc)
-        end
-      val extra = List.foldl addForRange norm norm
-    in
-      normalizeRanges extra
-    end
+    CaseFold.expandCaseRanges rs
 
   (* ---- Unicode Blocks & General Categories ---- *)
 
@@ -149,28 +45,23 @@ struct
           let val c = String.sub (s, i)
           in
             if c = #" " orelse c = #"-" orelse c = #"_" then go (i + 1, acc)
-            else go (i + 1, c :: acc)
+            else go (i + 1, Ascii.toLowerChar c :: acc)
           end
     in
       go (0, [])
     end
 
   fun lookupBlock (rawName : string) : (int * int) option =
-    let
-      val key = normalizeBlockName rawName
-      val tbl = RegexUnicodeData.blocksTable ()
-    in
-      case BinarySearch.find (fn ((name, _, _), k) => String.compare (name, k)) (tbl, key) of
-        SOME i => let val (_, bLo, bHi) = Vector.sub (tbl, i) in SOME (bLo, bHi) end
-      | NONE =>
-          (* XSD 1.0 / Unicode 3.1 legacy block names retained for Appendix G *)
-          (case key of
-             "Greek" => SOME (0x0370, 0x03FF)
-           | "CombiningMarksforSymbols" => SOME (0x20D0, 0x20FF)
-           | "PrivateUse" => SOME (0xE000, 0xF8FF)
-           | "CyrillicSupplementary" => SOME (0x0500, 0x052F)
-           | _ => NONE)
-    end
+    case Script.blockRange rawName of
+      SOME r => SOME r
+    | NONE =>
+        (* XSD 1.0 / Unicode 3.1 legacy block names retained for Appendix G *)
+        (case normalizeBlockName rawName of
+           "greek" => SOME (0x0370, 0x03FF)
+         | "combiningmarksforsymbols" => SOME (0x20D0, 0x20FF)
+         | "privateuse" => SOME (0xE000, 0xF8FF)
+         | "cyrillicsupplementary" => SOME (0x0500, 0x052F)
+         | _ => NONE)
 
   (* ---- XML 1.0 5e NameStartChar (\i) and NameChar (\c) ---- *)
 

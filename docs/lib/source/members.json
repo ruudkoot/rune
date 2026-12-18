@@ -1,0 +1,118 @@
+{
+ "signatures": {
+  "SOURCE_POS": {
+   "doc": "Portable source positions, byte/bit spans, and caret-underlined diagnostic\nrendering shared across parsers, validators, and lossless CST editors.\n\nByte offsets use `IntInf.int` for large-stream safety on both 31-bit and\n63-bit hosts (`bitOffset` is `0` for byte-oriented formats and `0..7` for\nbit-oriented formats such as ASN.1 PER). Line and column numbers are\n1-based, with columns counted in Unicode scalar values.\n\n",
+   "page": "sig/SOURCE_POS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "pos",
+     "spec": "type pos = {\n  byteOffset : IntInf.int,\n  bitOffset : int,\n  line : int,\n  column : int\n}",
+     "doc": "A point in a text or binary stream.\n\n",
+     "page": "sig/SOURCE_POS.md#type-pos"
+    },
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = {\n  source : string option,\n  startPos : pos,\n  endPos : pos\n}",
+     "doc": "A source range between `startPos` and `endPos`, optionally tagged with a\nfile, stream, or entity name.\n\n",
+     "page": "sig/SOURCE_POS.md#type-span"
+    },
+    {
+     "kind": "type",
+     "name": "diagnostic",
+     "spec": "type 'cat diagnostic = {\n  category : 'cat,\n  code : string,\n  message : string,\n  span : span,\n  context : string option\n}",
+     "doc": "Generic diagnostic record parameterized by domain error category `'cat`.\n\n",
+     "page": "sig/SOURCE_POS.md#type-diagnostic"
+    },
+    {
+     "kind": "val",
+     "name": "start",
+     "spec": "val start : pos",
+     "doc": "The initial position at byte 0, bit 0, line 1, column 1.\n\n**Example** `#line SourcePos.start = 1 andalso #column SourcePos.start = 1`\n\n",
+     "page": "sig/SOURCE_POS.md#val-start"
+    },
+    {
+     "kind": "val",
+     "name": "emptySpan",
+     "spec": "val emptySpan : span",
+     "doc": "A synthetic empty span at `start` with no source name.\n\n**Example** `#source SourcePos.emptySpan = NONE`\n\n",
+     "page": "sig/SOURCE_POS.md#val-emptyspan"
+    },
+    {
+     "kind": "val",
+     "name": "atByte",
+     "spec": "val atByte : string option * IntInf.int -> span",
+     "doc": "`atByte (source, offset)` constructs a zero-width binary span at `offset`.\n\n",
+     "page": "sig/SOURCE_POS.md#val-atbyte"
+    },
+    {
+     "kind": "val",
+     "name": "byteRange",
+     "spec": "val byteRange : string option * IntInf.int * IntInf.int -> span",
+     "doc": "`byteRange (source, lo, hi)` constructs a binary span from `lo` to `hi`.\n\n",
+     "page": "sig/SOURCE_POS.md#val-byterange"
+    },
+    {
+     "kind": "val",
+     "name": "spanAt",
+     "spec": "val spanAt : string option * pos -> span",
+     "doc": "`spanAt (source, p)` constructs a zero-width span at position `p`.\n\n",
+     "page": "sig/SOURCE_POS.md#val-spanat"
+    },
+    {
+     "kind": "val",
+     "name": "spanBetween",
+     "spec": "val spanBetween : span * span -> span",
+     "doc": "`spanBetween (a, b)` merges spans `a` and `b` from `#startPos a` to `#endPos b`.\n\n",
+     "page": "sig/SOURCE_POS.md#val-spanbetween"
+    },
+    {
+     "kind": "val",
+     "name": "formatPos",
+     "spec": "val formatPos : pos -> string",
+     "doc": "`formatPos p` formats `p` as `\"line:column\"` (or `\"byte N\"` when `line = 0`).\n\n**Example** `SourcePos.formatPos SourcePos.start = \"1:1\"`\n\n",
+     "page": "sig/SOURCE_POS.md#val-formatpos"
+    },
+    {
+     "kind": "val",
+     "name": "formatSpan",
+     "spec": "val formatSpan : span -> string",
+     "doc": "`formatSpan sp` formats `sp` with its source name if present.\n\n**Example** `SourcePos.formatSpan {source = SOME \"a.json\", startPos = SourcePos.start, endPos = SourcePos.start} = \"a.json:1:1\"`\n\n",
+     "page": "sig/SOURCE_POS.md#val-formatspan"
+    },
+    {
+     "kind": "val",
+     "name": "extractLine",
+     "spec": "val extractLine : string * int -> string option",
+     "doc": "`extractLine (src, lineNum)` returns 1-based line `lineNum` of `src` without its trailing newline, or `NONE`.\n\n**Example** `SourcePos.extractLine (\"a\\nb\\nc\", 2) = SOME \"b\"`\n\n",
+     "page": "sig/SOURCE_POS.md#val-extractline"
+    },
+    {
+     "kind": "val",
+     "name": "formatDiagnostic",
+     "spec": "val formatDiagnostic : ('cat -> string) -> 'cat diagnostic -> string",
+     "doc": "`formatDiagnostic categoryToString d` formats `d` as a single diagnostic line.\n\n**Example** `SourcePos.formatDiagnostic (fn s => s) {category = \"Syntax\", code = \"E001\", message = \"bad\", span = {source = SOME \"a.json\", startPos = SourcePos.start, endPos = SourcePos.start}, context = NONE} = \"a.json:1:1: [Syntax/E001] bad\"`\n\n",
+     "page": "sig/SOURCE_POS.md#val-formatdiagnostic"
+    },
+    {
+     "kind": "val",
+     "name": "formatDiagnosticWithSource",
+     "spec": "val formatDiagnosticWithSource : ('cat -> string) -> string * 'cat diagnostic -> string",
+     "doc": "`formatDiagnosticWithSource categoryToString (src, d)` formats `d` followed by the offending line and caret underline.\n\n",
+     "page": "sig/SOURCE_POS.md#val-formatdiagnosticwithsource"
+    },
+    {
+     "kind": "val",
+     "name": "formatHexDump",
+     "spec": "val formatHexDump : Word8Vector.vector * IntInf.int * int -> string",
+     "doc": "`formatHexDump (bytes, offset, window)` formats a hex-and-ASCII excerpt around byte `offset` for binary diagnostics.\n\n",
+     "page": "sig/SOURCE_POS.md#val-formathexdump"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "SourcePos": "SOURCE_POS"
+ }
+}

@@ -69,7 +69,7 @@ struct
   fun selfTest () =
     let val fixtures=readJson (fromRoot "tools/builder/data/formats-v1.json")
         fun one value=
-          let val data=case Hex.toBytes (text (field "hex" value)) of SOME data => data | NONE => raise Failed "invalid format fixture bytes"
+          let val data=case Hex.decodeString (text (field "hex" value)) of SOME data => data | NONE => raise Failed "invalid format fixture bytes"
               val arch=text (field "arch" value) val expected=boolean (field "accepted" value) val message=text (field "message" value)
               val refused=(if text (field "system" value)="linux" then BuildFormats.linux data arch else BuildFormats.windows data arch;NONE) handle Failed why => SOME why
           in case (expected,refused) of (true,NONE) => () | (false,SOME why) => need (String.isSubstring message why,"format refusal lacks expected diagnostic: " ^ why)

@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode json *)
+(* libraries: test/unit unicode json json/path *)
 (* Conformance tests for RFC 6901 JSON Pointer, RFC 6902 JSON Patch + diff,
    RFC 7396 Merge Patch, RFC 8785 JCS Canonicalization, and RFC 9535 JSONPath. *)
 structure JsonRfcSuiteTest =

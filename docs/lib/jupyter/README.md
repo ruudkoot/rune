@@ -4,9 +4,9 @@ Jupyter's messaging protocol for a kernel: the connection file, the signed
 messages of the wire, and a kernel's loop on its five channels, the
 language's part given as handlers.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [h](index/h.md) [k](index/k.md) [m](index/m.md) [r](index/r.md) [s](index/s.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Networking
+## Networking and protocols
 
 | Signature |  |
 | --- | --- |

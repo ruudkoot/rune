@@ -9,7 +9,7 @@
    holds, which is how a protocol keeps a peer from making it hold too much.
    `toBinIO` and `toTextIO` make the Basis's streams of a stream.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `NET_CONN`, `NET_ERROR` *)
 signature NET_STREAM =

@@ -1,0 +1,174 @@
+{
+ "signatures": {
+  "MIDI_NET": {
+   "doc": "IETF RFC 6295 RTP-MIDI (command section and section 4 Recovery Journal),\nAppleMIDI UDP session handshake and clock sync, and MIDI 2.0 Network MIDI\n2\\.0 UDP UMP transport over `lib/net` and `lib/midi`.\n\n**See also** `MIDI_WIRE`, `MIDI2`, `UDP`\n\n",
+   "page": "sig/MIDI_NET.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "channel_journal",
+     "spec": "type channel_journal = {\n  channel : int,\n  program : {program : int, bankMsb : int option, bankLsb : int option} option,\n  pitchWheel : int option,\n  channelPressure : int option,\n  controllers : (int * int) list,\n  activeNotes : (int * int) list,\n  offNotes : int list\n}",
+     "doc": "RFC 6295 section 4 Channel Journal chapter state for one MIDI channel.\n\n",
+     "page": "sig/MIDI_NET.md#type-channel_journal"
+    },
+    {
+     "kind": "type",
+     "name": "recovery_journal",
+     "spec": "type recovery_journal = {\n  checkpointSeq : int,\n  channels : channel_journal list\n}",
+     "doc": "RFC 6295 section 4 Recovery Journal attached to an RTP-MIDI packet.\n\n",
+     "page": "sig/MIDI_NET.md#type-recovery_journal"
+    },
+    {
+     "kind": "type",
+     "name": "rtp_packet",
+     "spec": "type rtp_packet = {\n  seq : int,\n  timestamp : Word32.word,\n  ssrc : Word32.word,\n  commands : (int * MidiMsg.wire_msg) list,\n  journal : recovery_journal option\n}",
+     "doc": "Complete RFC 6295 RTP-MIDI packet (12-byte RTP header + command section + optional journal).\n\n",
+     "page": "sig/MIDI_NET.md#type-rtp_packet"
+    },
+    {
+     "kind": "val",
+     "name": "encodeRtpPacket",
+     "spec": "val encodeRtpPacket : rtp_packet -> Word8Vector.vector",
+     "doc": "`encodeRtpPacket pkt` encodes an RFC 6295 RTP-MIDI packet to UDP datagram bytes.\n\n",
+     "page": "sig/MIDI_NET.md#val-encodertppacket"
+    },
+    {
+     "kind": "val",
+     "name": "decodeRtpPacket",
+     "spec": "val decodeRtpPacket : MidiLimits.limits -> Word8Vector.vector -> rtp_packet",
+     "doc": "`decodeRtpPacket limits bytes` decodes an RFC 6295 RTP-MIDI UDP datagram.\n\n",
+     "page": "sig/MIDI_NET.md#val-decodertppacket"
+    },
+    {
+     "kind": "type",
+     "name": "rtp_sender",
+     "spec": "type rtp_sender",
+     "doc": "Stateful RFC 6295 sender maintaining running channel state for the Recovery Journal.\n\n",
+     "page": "sig/MIDI_NET.md#type-rtp_sender"
+    },
+    {
+     "kind": "type",
+     "name": "rtp_receiver",
+     "spec": "type rtp_receiver",
+     "doc": "Stateful RFC 6295 receiver detecting sequence gaps and synthesizing recovery messages from the Recovery Journal.\n\n",
+     "page": "sig/MIDI_NET.md#type-rtp_receiver"
+    },
+    {
+     "kind": "val",
+     "name": "newSender",
+     "spec": "val newSender : {ssrc : Word32.word, initialSeq : int} -> rtp_sender",
+     "doc": "`newSender {ssrc, initialSeq}` creates an RFC 6295 RTP-MIDI sender.\n\n",
+     "page": "sig/MIDI_NET.md#val-newsender"
+    },
+    {
+     "kind": "val",
+     "name": "sendPacket",
+     "spec": "val sendPacket : rtp_sender * {timestamp : Word32.word, commands : (int * MidiMsg.wire_msg) list} -> rtp_sender * Word8Vector.vector",
+     "doc": "`sendPacket (sender, {timestamp, commands})` emits the next RFC 6295 RTP-MIDI datagram carrying an updated Recovery Journal.\n\n",
+     "page": "sig/MIDI_NET.md#val-sendpacket"
+    },
+    {
+     "kind": "val",
+     "name": "ackCheckpoint",
+     "spec": "val ackCheckpoint : rtp_sender * int -> rtp_sender",
+     "doc": "`ackCheckpoint (sender, seq)` advances the sender's Recovery Journal checkpoint to `seq` (trimming acknowledged history).\n\n",
+     "page": "sig/MIDI_NET.md#val-ackcheckpoint"
+    },
+    {
+     "kind": "val",
+     "name": "newReceiver",
+     "spec": "val newReceiver : unit -> rtp_receiver",
+     "doc": "`newReceiver ()` creates an RFC 6295 RTP-MIDI receiver.\n\n",
+     "page": "sig/MIDI_NET.md#val-newreceiver"
+    },
+    {
+     "kind": "val",
+     "name": "receivePacket",
+     "spec": "val receivePacket : rtp_receiver * MidiLimits.limits * Word8Vector.vector -> rtp_receiver * {\n  recovered : MidiMsg.wire_msg list,\n  commands : (int * MidiMsg.wire_msg) list,\n  lostCount : int\n}",
+     "doc": "`receivePacket (rx, limits, bytes)` processes one incoming RTP-MIDI datagram, returning `(rx', {recovered, commands, lostCount})`.\n\nWhen a sequence gap is detected (`lostCount > 0`), `recovered` holds the\nsynthesized MIDI 1.0 channel state recovery messages (ProgramChange, CC,\nPitchBend, NoteOn/NoteOff) reconstructed from the RFC 6295 Recovery Journal.\n\n",
+     "page": "sig/MIDI_NET.md#val-receivepacket"
+    },
+    {
+     "kind": "datatype",
+     "name": "apple_ctrl",
+     "spec": "datatype apple_ctrl =\n    AppleInvite of {version : int, token : Word32.word, ssrc : Word32.word, name : string}\n  | AppleAccept of {version : int, token : Word32.word, ssrc : Word32.word, name : string}\n  | AppleReject of {version : int, token : Word32.word, ssrc : Word32.word}\n  | AppleExit of {version : int, token : Word32.word, ssrc : Word32.word}\n  | AppleSync of {ssrc : Word32.word, count : int, ts1 : IntInf.int, ts2 : IntInf.int, ts3 : IntInf.int}\n  | AppleFeedback of {ssrc : Word32.word, journalSeq : int}",
+     "doc": "AppleMIDI control/session frame.\n\n",
+     "page": "sig/MIDI_NET.md#type-apple_ctrl"
+    },
+    {
+     "kind": "val",
+     "name": "encodeAppleCtrl",
+     "spec": "val encodeAppleCtrl : apple_ctrl -> Word8Vector.vector",
+     "doc": "`encodeAppleCtrl frame` encodes an AppleMIDI control frame (`0xFFFF` signature).\n\n",
+     "page": "sig/MIDI_NET.md#val-encodeapplectrl"
+    },
+    {
+     "kind": "val",
+     "name": "decodeAppleCtrl",
+     "spec": "val decodeAppleCtrl : Word8Vector.vector -> apple_ctrl",
+     "doc": "`decodeAppleCtrl bytes` decodes an AppleMIDI control frame.\n\n",
+     "page": "sig/MIDI_NET.md#val-decodeapplectrl"
+    },
+    {
+     "kind": "val",
+     "name": "encodeNetUmp",
+     "spec": "val encodeNetUmp : {seq : int, packets : Midi2.ump list} -> Word8Vector.vector",
+     "doc": "`encodeNetUmp {seq, packets}` encodes MIDI 2.0 UMP packets into a Network MIDI 2.0 (`\"MIDI\"` signature) UDP packet.\n\n",
+     "page": "sig/MIDI_NET.md#val-encodenetump"
+    },
+    {
+     "kind": "val",
+     "name": "decodeNetUmp",
+     "spec": "val decodeNetUmp : MidiLimits.limits -> Word8Vector.vector -> {seq : int, packets : Midi2.ump list}",
+     "doc": "`decodeNetUmp limits bytes` decodes a Network MIDI 2.0 UDP packet into `{seq, packets}`.\n\n",
+     "page": "sig/MIDI_NET.md#val-decodenetump"
+    },
+    {
+     "kind": "val",
+     "name": "sendRtpUdp",
+     "spec": "val sendRtpUdp : Udp.socket * SockAddr.t * rtp_sender * {timestamp : Word32.word, commands : (int * MidiMsg.wire_msg) list} -> rtp_sender",
+     "doc": "`sendRtpUdp (sock, peer, sender, msg)` emits and sends one RFC 6295 RTP-MIDI datagram over `Udp.socket`.\n\n",
+     "page": "sig/MIDI_NET.md#val-sendrtpudp"
+    },
+    {
+     "kind": "val",
+     "name": "recvRtpUdp",
+     "spec": "val recvRtpUdp : Udp.socket * rtp_receiver * MidiLimits.limits -> rtp_receiver * SockAddr.t * {\n  recovered : MidiMsg.wire_msg list,\n  commands : (int * MidiMsg.wire_msg) list,\n  lostCount : int\n}",
+     "doc": "`recvRtpUdp (sock, rx, limits)` receives and decodes one RFC 6295 RTP-MIDI datagram from `Udp.socket`.\n\n",
+     "page": "sig/MIDI_NET.md#val-recvrtpudp"
+    },
+    {
+     "kind": "val",
+     "name": "sendAppleCtrlUdp",
+     "spec": "val sendAppleCtrlUdp : Udp.socket * SockAddr.t * apple_ctrl -> unit",
+     "doc": "`sendAppleCtrlUdp (sock, peer, frame)` sends an AppleMIDI control frame over `Udp.socket`.\n\n",
+     "page": "sig/MIDI_NET.md#val-sendapplectrludp"
+    },
+    {
+     "kind": "val",
+     "name": "recvAppleCtrlUdp",
+     "spec": "val recvAppleCtrlUdp : Udp.socket -> apple_ctrl * SockAddr.t",
+     "doc": "`recvAppleCtrlUdp sock` receives and decodes an AppleMIDI control frame from `Udp.socket`.\n\n",
+     "page": "sig/MIDI_NET.md#val-recvapplectrludp"
+    },
+    {
+     "kind": "val",
+     "name": "sendNetUmpUdp",
+     "spec": "val sendNetUmpUdp : Udp.socket * SockAddr.t * {seq : int, packets : Midi2.ump list} -> unit",
+     "doc": "`sendNetUmpUdp (sock, peer, frame)` sends a Network MIDI 2.0 UDP UMP packet over `Udp.socket`.\n\n",
+     "page": "sig/MIDI_NET.md#val-sendnetumpudp"
+    },
+    {
+     "kind": "val",
+     "name": "recvNetUmpUdp",
+     "spec": "val recvNetUmpUdp : Udp.socket * MidiLimits.limits -> {seq : int, packets : Midi2.ump list} * SockAddr.t",
+     "doc": "`recvNetUmpUdp (sock, limits)` receives and decodes a Network MIDI 2.0 UDP UMP packet from `Udp.socket`.\n\n",
+     "page": "sig/MIDI_NET.md#val-recvnetumpudp"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MidiNet": "MIDI_NET"
+ }
+}

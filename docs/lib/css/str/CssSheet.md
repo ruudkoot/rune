@@ -1,6 +1,6 @@
 # structure CssSheet
 
-[CSS](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **CssSheet**
+[CSS](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **CssSheet**
 
 |  |  |
 | --- | --- |

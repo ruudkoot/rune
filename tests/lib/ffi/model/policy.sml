@@ -1,3 +1,4 @@
+(* libraries: json language/c *)
 structure ForeignPolicyTests =
 struct
   val checks = ref 0

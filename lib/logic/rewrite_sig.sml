@@ -1,7 +1,7 @@
 (* First-order and AC-modulo term rewriting systems (TRS), verifiable rewrite
    proof chains, critical pairs, and Newman local-confluence checks.
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature REWRITE =
 sig
   (* Oriented rewrite rule `lhs -> rhs` with display identifier. *)

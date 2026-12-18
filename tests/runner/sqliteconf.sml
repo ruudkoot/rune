@@ -247,8 +247,8 @@ struct
       SqliteValue.Null => "N"
     | SqliteValue.Int i => "I:" ^ fmtInt64 i
     | SqliteValue.Real r => "R:" ^ fmtReal r
-    | SqliteValue.Text s => "T:" ^ Hex.fromBytes s
-    | SqliteValue.Blob b => "B:" ^ Hex.encodeBytes b
+    | SqliteValue.Text s => "T:" ^ Hex.encodeString s
+    | SqliteValue.Blob b => "B:" ^ Hex.encode b
 
   fun encodeRow (row : Sqlite.row) : string =
     String.concatWith "|" (List.map encodeCell (Sqlite.columnValues row))
@@ -365,7 +365,7 @@ struct
               val enc = SqliteFormat.encodeVarint w
               val (dec, nxt) = SqliteFormat.decodeVarint (enc, 0)
             in
-              Hex.encodeBytes enc = wantHex andalso dec = w andalso nxt = Word8Vector.length enc
+              Hex.encode enc = wantHex andalso dec = w andalso nxt = Word8Vector.length enc
             end) varintCases
 
         (* Record serial types across UTF-8, UTF-16le, UTF-16be *)
@@ -845,7 +845,7 @@ struct
     runOracleCase (c, "interop/schema-storage-features", fn dir =>
       let
         val bigBlobBytes = Word8Vector.tabulate (110000, fn i => Word8.fromInt ((i * 31 + 7) mod 251))
-        val bigHex = Hex.encodeBytes bigBlobBytes
+        val bigHex = Hex.encode bigBlobBytes
 
         fun buildRuneRichDb (path : string, avMode : string) : string list =
           Sqlite.withDb path (fn db =>

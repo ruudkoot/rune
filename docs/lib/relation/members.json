@@ -1,0 +1,4020 @@
+{
+ "signatures": {
+  "FD_SET": {
+   "doc": "Functional dependency algebra: Armstrong axioms, O(\\|F\\| + \\|U\\|) Beeri-Bernstein\nattribute closure, canonical cover, Lucchesi-Osborn candidate-key synthesis,\nBCNF/3NF verification, and Darwen (1998) algebraic FD propagation.\n\n",
+   "page": "sig/FD_SET.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "attr",
+     "spec": "type attr = string",
+     "doc": "Attribute (column) name.\n\n",
+     "page": "sig/FD_SET.md#type-attr"
+    },
+    {
+     "kind": "type",
+     "name": "attr_set",
+     "spec": "type attr_set",
+     "doc": "Canonical sorted, deduplicated set of attribute names.\n\n",
+     "page": "sig/FD_SET.md#type-attr_set"
+    },
+    {
+     "kind": "type",
+     "name": "fd",
+     "spec": "type fd = {\n  lhs : attr_set,\n  rhs : attr_set\n}",
+     "doc": "Single functional dependency `lhs -> rhs`.\n\n",
+     "page": "sig/FD_SET.md#type-fd"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Canonical set of functional dependencies.\n\n",
+     "page": "sig/FD_SET.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "select_hint",
+     "spec": "datatype select_hint =\n    ConstEq of attr\n  | AttrEq of attr * attr",
+     "doc": "Selection equality hint feeding Darwen FD strengthening during `select`.\n\n",
+     "page": "sig/FD_SET.md#type-select_hint"
+    },
+    {
+     "kind": "val",
+     "name": "maxExactProjectAttrs",
+     "spec": "val maxExactProjectAttrs : int",
+     "doc": "Upper bound on schema width (`24`) for exact exponential projection cover before sound bounded fallback.\n\n",
+     "page": "sig/FD_SET.md#val-maxexactprojectattrs"
+    },
+    {
+     "kind": "val",
+     "name": "setEmpty",
+     "spec": "val setEmpty : attr_set",
+     "doc": "`setEmpty` is the empty attribute set.\n\n",
+     "page": "sig/FD_SET.md#val-setempty"
+    },
+    {
+     "kind": "val",
+     "name": "setFromList",
+     "spec": "val setFromList : attr list -> attr_set",
+     "doc": "`setFromList xs` builds a canonical `attr_set` from attribute names `xs`.\n\n",
+     "page": "sig/FD_SET.md#val-setfromlist"
+    },
+    {
+     "kind": "val",
+     "name": "setToList",
+     "spec": "val setToList : attr_set -> attr list",
+     "doc": "`setToList s` returns the attributes of `s` in sorted ascending order.\n\n",
+     "page": "sig/FD_SET.md#val-settolist"
+    },
+    {
+     "kind": "val",
+     "name": "setMember",
+     "spec": "val setMember : attr_set * attr -> bool",
+     "doc": "`setMember (s, a)` is `true` iff `a` belongs to `s`.\n\n",
+     "page": "sig/FD_SET.md#val-setmember"
+    },
+    {
+     "kind": "val",
+     "name": "setUnion",
+     "spec": "val setUnion : attr_set * attr_set -> attr_set",
+     "doc": "`setUnion (a, b)` is the union of `a` and `b`.\n\n",
+     "page": "sig/FD_SET.md#val-setunion"
+    },
+    {
+     "kind": "val",
+     "name": "setInter",
+     "spec": "val setInter : attr_set * attr_set -> attr_set",
+     "doc": "`setInter (a, b)` is the intersection of `a` and `b`.\n\n",
+     "page": "sig/FD_SET.md#val-setinter"
+    },
+    {
+     "kind": "val",
+     "name": "setDiff",
+     "spec": "val setDiff : attr_set * attr_set -> attr_set",
+     "doc": "`setDiff (a, b)` is the set difference `a \\ b`.\n\n",
+     "page": "sig/FD_SET.md#val-setdiff"
+    },
+    {
+     "kind": "val",
+     "name": "setSubset",
+     "spec": "val setSubset : attr_set * attr_set -> bool",
+     "doc": "`setSubset (a, b)` is `true` iff every attribute in `a` is in `b`.\n\n",
+     "page": "sig/FD_SET.md#val-setsubset"
+    },
+    {
+     "kind": "val",
+     "name": "setEqual",
+     "spec": "val setEqual : attr_set * attr_set -> bool",
+     "doc": "`setEqual (a, b)` is `true` iff `a` and `b` contain the exact same attributes.\n\n",
+     "page": "sig/FD_SET.md#val-setequal"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "The empty FD set (only trivial reflexive dependencies hold).\n\n",
+     "page": "sig/FD_SET.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : t -> bool",
+     "doc": "`isEmpty fds` is `true` iff `fds` holds no non-trivial functional dependencies.\n\n",
+     "page": "sig/FD_SET.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "fromList",
+     "spec": "val fromList : fd list -> t",
+     "doc": "`fromList fds` canonicalizes `fds` by splitting trivial elements and merging duplicates.\n\n",
+     "page": "sig/FD_SET.md#val-fromlist"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : t -> fd list",
+     "doc": "`toList fds` lists the dependencies in `fds` in deterministic canonical order.\n\n",
+     "page": "sig/FD_SET.md#val-tolist"
+    },
+    {
+     "kind": "val",
+     "name": "fromKeys",
+     "spec": "val fromKeys : {universe : attr_set, keys : attr_set list} -> t",
+     "doc": "`fromKeys {universe, keys}` builds the FD set stating each key `k` in `keys` determines `universe`.\n\n",
+     "page": "sig/FD_SET.md#val-fromkeys"
+    },
+    {
+     "kind": "val",
+     "name": "closure",
+     "spec": "val closure : t * attr_set -> attr_set",
+     "doc": "`closure (fds, xs)` computes the Armstrong attribute closure `xs^+` under `fds` in `O(|F| + |U|)` time.\n\n",
+     "page": "sig/FD_SET.md#val-closure"
+    },
+    {
+     "kind": "val",
+     "name": "implies",
+     "spec": "val implies : t * fd -> bool",
+     "doc": "`implies (fds, fd)` is `true` iff `fds |= fd` (`#rhs fd` is a subset of `closure (fds, #lhs fd)`).\n\n",
+     "page": "sig/FD_SET.md#val-implies"
+    },
+    {
+     "kind": "val",
+     "name": "impliesAll",
+     "spec": "val impliesAll : t * t -> bool",
+     "doc": "`impliesAll (f1, f2)` is `true` iff `f1` entails every dependency in `f2`.\n\n",
+     "page": "sig/FD_SET.md#val-impliesall"
+    },
+    {
+     "kind": "val",
+     "name": "equivalent",
+     "spec": "val equivalent : t * t -> bool",
+     "doc": "`equivalent (f1, f2)` is `true` iff `f1` and `f2` have identical closures.\n\n",
+     "page": "sig/FD_SET.md#val-equivalent"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalCover",
+     "spec": "val canonicalCover : t -> t",
+     "doc": "`canonicalCover fds` computes a minimal equivalent cover free of extraneous attributes and redundant rules.\n\n",
+     "page": "sig/FD_SET.md#val-canonicalcover"
+    },
+    {
+     "kind": "val",
+     "name": "isSuperkey",
+     "spec": "val isSuperkey : {universe : attr_set, fds : t} * attr_set -> bool",
+     "doc": "`isSuperkey ({universe, fds}, xs)` is `true` iff `universe` is a subset of `closure (fds, xs)`.\n\n",
+     "page": "sig/FD_SET.md#val-issuperkey"
+    },
+    {
+     "kind": "val",
+     "name": "candidateKeys",
+     "spec": "val candidateKeys : {universe : attr_set, fds : t, maxKeys : int} -> attr_set list",
+     "doc": "`candidateKeys {universe, fds, maxKeys}` synthesizes up to `maxKeys` minimal candidate keys via Lucchesi-Osborn search.\n\n",
+     "page": "sig/FD_SET.md#val-candidatekeys"
+    },
+    {
+     "kind": "val",
+     "name": "isBcnf",
+     "spec": "val isBcnf : {universe : attr_set, fds : t} -> bool",
+     "doc": "`isBcnf {universe, fds}` is `true` iff every non-trivial FD in `fds` has a superkey determinant.\n\n",
+     "page": "sig/FD_SET.md#val-isbcnf"
+    },
+    {
+     "kind": "val",
+     "name": "is3nf",
+     "spec": "val is3nf : {universe : attr_set, fds : t} -> bool",
+     "doc": "`is3nf {universe, fds}` is `true` iff every non-trivial FD has either a superkey determinant or prime dependents.\n\n",
+     "page": "sig/FD_SET.md#val-is3nf"
+    },
+    {
+     "kind": "val",
+     "name": "propagateSelect",
+     "spec": "val propagateSelect : t * select_hint list -> t",
+     "doc": "`propagateSelect (fds, hints)` strengthens `fds` with constant and attribute equality hints from a filter predicate.\n\n",
+     "page": "sig/FD_SET.md#val-propagateselect"
+    },
+    {
+     "kind": "val",
+     "name": "propagateProject",
+     "spec": "val propagateProject : {universe : attr_set, keep : attr_set, fds : t} -> t",
+     "doc": "`propagateProject {universe, keep, fds}` computes the sound projected FD cover `fds^+[keep]`.\n\n",
+     "page": "sig/FD_SET.md#val-propagateproject"
+    },
+    {
+     "kind": "val",
+     "name": "propagateExtend",
+     "spec": "val propagateExtend : {fds : t, deps : attr_set, newAttr : attr} -> t",
+     "doc": "`propagateExtend {fds, deps, newAttr}` extends `fds` with `deps -> {newAttr}`.\n\n",
+     "page": "sig/FD_SET.md#val-propagateextend"
+    },
+    {
+     "kind": "val",
+     "name": "propagateRename",
+     "spec": "val propagateRename : {fds : t, mapping : (attr * attr) list} -> t",
+     "doc": "`propagateRename {fds, mapping}` applies bijective attribute renamings `mapping` across `fds`.\n\n",
+     "page": "sig/FD_SET.md#val-propagaterename"
+    },
+    {
+     "kind": "val",
+     "name": "propagateJoin",
+     "spec": "val propagateJoin : {left : t, right : t, eqPairs : (attr * attr) list} -> t",
+     "doc": "`propagateJoin {left, right, eqPairs}` combines `left` and `right` FDs plus equijoin equivalences `eqPairs`.\n\n",
+     "page": "sig/FD_SET.md#val-propagatejoin"
+    },
+    {
+     "kind": "val",
+     "name": "propagateUnion",
+     "spec": "val propagateUnion : {universe : attr_set, left : t, right : t} -> t",
+     "doc": "`propagateUnion {universe, left, right}` returns the unconditionally sound FD set surviving set union (`empty`).\n\n",
+     "page": "sig/FD_SET.md#val-propagateunion"
+    },
+    {
+     "kind": "val",
+     "name": "propagateGroup",
+     "spec": "val propagateGroup : {universe : attr_set, by : attr_set, aggs : attr_set, fds : t} -> t",
+     "doc": "`propagateGroup {universe, by, aggs, fds}` projects `fds` onto `by` and adds `by -> aggs`.\n\n",
+     "page": "sig/FD_SET.md#val-propagategroup"
+    },
+    {
+     "kind": "val",
+     "name": "propagateLeftJoin",
+     "spec": "val propagateLeftJoin : {left : t, leftAttrs : attr_set} -> t",
+     "doc": "`propagateLeftJoin {left, leftAttrs}` returns the sound FDs preserved on the left side of a left outer join.\n\n",
+     "page": "sig/FD_SET.md#val-propagateleftjoin"
+    },
+    {
+     "kind": "val",
+     "name": "verifyOnRows",
+     "spec": "val verifyOnRows : {fds : t, get : 'r * attr -> string} -> 'r list -> (fd * 'r * 'r) option",
+     "doc": "`verifyOnRows {fds, get} rows` checks every FD in `fds` against `rows`, returning `SOME (fd, r1, r2)` for the first violating pair or `NONE`.\n\n",
+     "page": "sig/FD_SET.md#val-verifyonrows"
+    }
+   ]
+  },
+  "K_REL": {
+   "doc": "Functorized K-relation signature instantiated by `KRelFn`.\n\n",
+   "page": "sig/K_REL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "w",
+     "spec": "type w",
+     "doc": "Tuple weight type from the parameter `SEMIRING`.\n\n",
+     "page": "sig/K_REL.md#type-w"
+    },
+    {
+     "kind": "type",
+     "name": "rel",
+     "spec": "type 'a rel",
+     "doc": "Persistent weighted relation mapping tuples `'a` to non-zero weights `w`.\n\n",
+     "page": "sig/K_REL.md#type-rel"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : 'a OrdHash.t -> 'a rel",
+     "doc": "`empty ord` creates an empty K-relation ordered by `ord`.\n\n",
+     "page": "sig/K_REL.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromList",
+     "spec": "val fromList : 'a OrdHash.t -> 'a list -> 'a rel",
+     "doc": "`fromList ord xs` builds a K-relation assigning weight `one` per occurrence in `xs`.\n\n",
+     "page": "sig/K_REL.md#val-fromlist"
+    },
+    {
+     "kind": "val",
+     "name": "fromWeightedList",
+     "spec": "val fromWeightedList : 'a OrdHash.t -> ('a * w) list -> 'a rel",
+     "doc": "`fromWeightedList ord kws` builds a K-relation from `(tuple, weight)` pairs, summing duplicates and pruning zeros.\n\n",
+     "page": "sig/K_REL.md#val-fromweightedlist"
+    },
+    {
+     "kind": "val",
+     "name": "toWeightedList",
+     "spec": "val toWeightedList : 'a rel -> ('a * w) list",
+     "doc": "`toWeightedList r` lists all non-zero `(tuple, weight)` entries in ascending order.\n\n",
+     "page": "sig/K_REL.md#val-toweightedlist"
+    },
+    {
+     "kind": "val",
+     "name": "support",
+     "spec": "val support : 'a rel -> 'a list",
+     "doc": "`support r` lists all tuples with non-zero weight in `r`.\n\n",
+     "page": "sig/K_REL.md#val-support"
+    },
+    {
+     "kind": "val",
+     "name": "weight",
+     "spec": "val weight : 'a rel -> 'a -> w",
+     "doc": "`weight r x` returns the weight of `x` in `r` (or `zero` if absent).\n\n",
+     "page": "sig/K_REL.md#val-weight"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : 'a rel -> int",
+     "doc": "`size r` returns the cardinality of `support r`.\n\n",
+     "page": "sig/K_REL.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a rel * 'a rel -> 'a rel",
+     "doc": "`add (a, b)` computes pointwise K-relation sum `a + b`.\n\n",
+     "page": "sig/K_REL.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "select",
+     "spec": "val select : ('a -> bool) -> 'a rel -> 'a rel",
+     "doc": "`select pred r` keeps tuples satisfying `pred` with unchanged weights.\n\n",
+     "page": "sig/K_REL.md#val-select"
+    },
+    {
+     "kind": "val",
+     "name": "project",
+     "spec": "val project : 'b OrdHash.t -> ('a -> 'b) -> 'a rel -> 'b rel",
+     "doc": "`project outOrd f r` maps each tuple via `f` and sums weights of colliding projections.\n\n",
+     "page": "sig/K_REL.md#val-project"
+    },
+    {
+     "kind": "val",
+     "name": "equijoin",
+     "spec": "val equijoin : {leftKey : 'a -> 'k, rightKey : 'b -> 'k, keyOrd : 'k OrdHash.t,\n                combine : 'a * 'b -> 'c, outOrd : 'c OrdHash.t} -> 'a rel * 'b rel -> 'c rel",
+     "doc": "`equijoin spec (a, b)` joins `a` and `b` on `leftKey = rightKey`, multiplying matched tuple weights.\n\n",
+     "page": "sig/K_REL.md#val-equijoin"
+    }
+   ]
+  },
+  "ORD_HASH": {
+   "doc": "Canonical total ordering, deterministic 64-bit mixing hashes, and\nstring formatting witnesses for relational keys, indexes, and sorts.\n\n",
+   "page": "sig/ORD_HASH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t = {\n  compare : 'a * 'a -> order,\n  hash : 'a -> word,\n  show : 'a -> string\n}",
+     "doc": "Total ordering, congruent hash, and display witness for values of type `'a`.\n\n",
+     "page": "sig/ORD_HASH.md#type-t"
+    },
+    {
+     "kind": "exception",
+     "name": "NaNKey",
+     "spec": "exception NaNKey",
+     "doc": "Raised by `realStrict` when comparing or hashing an IEEE-754 `NaN` key.\n\n",
+     "page": "sig/ORD_HASH.md#exn-nankey"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : 'a t -> 'a * 'a -> bool",
+     "doc": "`equal w (x, y)` is `true` iff `#compare w (x, y) = EQUAL`.\n\n",
+     "page": "sig/ORD_HASH.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "unit",
+     "spec": "val unit : unit t",
+     "doc": "Witness for `unit`.\n\n",
+     "page": "sig/ORD_HASH.md#val-unit"
+    },
+    {
+     "kind": "val",
+     "name": "bool",
+     "spec": "val bool : bool t",
+     "doc": "Witness for `bool` (`false < true`).\n\n",
+     "page": "sig/ORD_HASH.md#val-bool"
+    },
+    {
+     "kind": "val",
+     "name": "int",
+     "spec": "val int : int t",
+     "doc": "Witness for 63-bit immediate `int`.\n\n",
+     "page": "sig/ORD_HASH.md#val-int"
+    },
+    {
+     "kind": "val",
+     "name": "int64",
+     "spec": "val int64 : Int64.int t",
+     "doc": "Witness for 64-bit signed `Int64.int`.\n\n",
+     "page": "sig/ORD_HASH.md#val-int64"
+    },
+    {
+     "kind": "val",
+     "name": "word",
+     "spec": "val word : word t",
+     "doc": "Witness for 63-bit `word`.\n\n",
+     "page": "sig/ORD_HASH.md#val-word"
+    },
+    {
+     "kind": "val",
+     "name": "char",
+     "spec": "val char : char t",
+     "doc": "Witness for `char`.\n\n",
+     "page": "sig/ORD_HASH.md#val-char"
+    },
+    {
+     "kind": "val",
+     "name": "string",
+     "spec": "val string : string t",
+     "doc": "Witness for `string`.\n\n",
+     "page": "sig/ORD_HASH.md#val-string"
+    },
+    {
+     "kind": "val",
+     "name": "realTotal",
+     "spec": "val realTotal : real t",
+     "doc": "Canonical IEEE-754 `totalOrder` witness for `real` (`-0.0 = +0.0`, `~inf < finite < +inf < NaN`, all `NaN` payloads equal).\n\n",
+     "page": "sig/ORD_HASH.md#val-realtotal"
+    },
+    {
+     "kind": "val",
+     "name": "realStrict",
+     "spec": "val realStrict : real t",
+     "doc": "Strict witness for `real` that raises `NaNKey` on any `NaN` operand while unifying `-0.0 = +0.0`.\n\n",
+     "page": "sig/ORD_HASH.md#val-realstrict"
+    },
+    {
+     "kind": "val",
+     "name": "civilDate",
+     "spec": "val civilDate : CivilDate.t t",
+     "doc": "Witness for `CivilDate.t` ordered chronologically by Rata Die.\n\n",
+     "page": "sig/ORD_HASH.md#val-civildate"
+    },
+    {
+     "kind": "val",
+     "name": "instant",
+     "spec": "val instant : DateTime.instant t",
+     "doc": "Witness for `DateTime.instant` ordered chronologically in UTC.\n\n",
+     "page": "sig/ORD_HASH.md#val-instant"
+    },
+    {
+     "kind": "val",
+     "name": "rational",
+     "spec": "val rational : Rational.t t",
+     "doc": "Witness for exact `Rational.t`.\n\n",
+     "page": "sig/ORD_HASH.md#val-rational"
+    },
+    {
+     "kind": "val",
+     "name": "option",
+     "spec": "val option : 'a t -> 'a option t",
+     "doc": "`option w` lifts `w` to `'a option` with `NONE < SOME x` and `NONE = NONE`.\n\n",
+     "page": "sig/ORD_HASH.md#val-option"
+    },
+    {
+     "kind": "val",
+     "name": "list",
+     "spec": "val list : 'a t -> 'a list t",
+     "doc": "`list w` lifts `w` lexicographically to `'a list`.\n\n",
+     "page": "sig/ORD_HASH.md#val-list"
+    },
+    {
+     "kind": "val",
+     "name": "vector",
+     "spec": "val vector : 'a t -> 'a vector t",
+     "doc": "`vector w` lifts `w` lexicographically to `'a vector`.\n\n",
+     "page": "sig/ORD_HASH.md#val-vector"
+    },
+    {
+     "kind": "val",
+     "name": "pair",
+     "spec": "val pair : 'a t * 'b t -> ('a * 'b) t",
+     "doc": "`pair (wa, wb)` builds a lexicographic witness over `'a * 'b`.\n\n",
+     "page": "sig/ORD_HASH.md#val-pair"
+    },
+    {
+     "kind": "val",
+     "name": "triple",
+     "spec": "val triple : 'a t * 'b t * 'c t -> ('a * 'b * 'c) t",
+     "doc": "`triple (wa, wb, wc)` builds a lexicographic witness over `'a * 'b * 'c`.\n\n",
+     "page": "sig/ORD_HASH.md#val-triple"
+    },
+    {
+     "kind": "val",
+     "name": "contramap",
+     "spec": "val contramap : ('b -> 'a) * ('b -> string) -> 'a t -> 'b t",
+     "doc": "`contramap (f, show) w` pulls `w` back along projection `f`.\n\n",
+     "page": "sig/ORD_HASH.md#val-contramap"
+    },
+    {
+     "kind": "val",
+     "name": "desc",
+     "spec": "val desc : 'a t -> 'a t",
+     "doc": "`desc w` reverses the ordering of `w` while preserving its hash and printer.\n\n",
+     "page": "sig/ORD_HASH.md#val-desc"
+    },
+    {
+     "kind": "val",
+     "name": "chain",
+     "spec": "val chain : ('a * 'a -> order) list -> 'a * 'a -> order",
+     "doc": "`chain cmps (x, y)` evaluates comparators `cmps` in order, returning the first non-`EQUAL` result.\n\n",
+     "page": "sig/ORD_HASH.md#val-chain"
+    }
+   ]
+  },
+  "REL": {
+   "doc": "Two-tier pure-SML '97 relational algebra and columnar DataFrame engine\n(`Rel.t` unordered sets with Darwen FDs + `Rel.ordered` explicit sequence\ntier), relational-OLAP operators (`groupingSets`, `rollup`, `cube`, typed\n`pivot`), zero-box scalar lookups, single-pass windowing, and unboxed\n`asofJoin`.\n\n",
+   "page": "sig/REL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Tier-1 unordered set-valued relation backed by lazy `RelPlan.plan` or unboxed columnar storage with Darwen FDs and memoized indexes.\n\n",
+     "page": "sig/REL.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "ordered",
+     "spec": "type ordered",
+     "doc": "Tier-2 explicitly ordered relation produced by `orderBy`, `window`, or `asofJoin`.\n\n",
+     "page": "sig/REL.md#type-ordered"
+    },
+    {
+     "kind": "type",
+     "name": "row",
+     "spec": "type row",
+     "doc": "Zero-copy lightweight row handle into a materialized relation for zero-box `lookupRow` / `rangeRows` probes.\n\n",
+     "page": "sig/REL.md#type-row"
+    },
+    {
+     "kind": "datatype",
+     "name": "pivot_agg",
+     "spec": "datatype pivot_agg =\n    PivotSum\n  | PivotMean\n  | PivotCount\n  | PivotMin\n  | PivotMax\n  | PivotFirst\n  | PivotLast",
+     "doc": "Typed aggregation choice for `pivot`.\n\n",
+     "page": "sig/REL.md#type-pivot_agg"
+    },
+    {
+     "kind": "type",
+     "name": "describe_row",
+     "spec": "type describe_row = {\n  col : string,\n  count : int,\n  nullCount : int,\n  mean : real option,\n  std : real option,\n  minStr : string option,\n  maxStr : string option\n}",
+     "doc": "Summary statistics row produced by `describe`.\n\n",
+     "page": "sig/REL.md#type-describe_row"
+    },
+    {
+     "kind": "exception",
+     "name": "ColumnNotFound",
+     "spec": "exception ColumnNotFound of string",
+     "doc": "Raised when referencing a column name absent from the relation's schema.\n\n",
+     "page": "sig/REL.md#exn-columnnotfound"
+    },
+    {
+     "kind": "exception",
+     "name": "LengthMismatch",
+     "spec": "exception LengthMismatch of string",
+     "doc": "Raised when column vectors have mismatched row counts during construction.\n\n",
+     "page": "sig/REL.md#exn-lengthmismatch"
+    },
+    {
+     "kind": "exception",
+     "name": "KeyConflict",
+     "spec": "exception KeyConflict of string",
+     "doc": "Raised when inserting or unioning conflicting payloads under an identical candidate key.\n\n",
+     "page": "sig/REL.md#exn-keyconflict"
+    },
+    {
+     "kind": "exception",
+     "name": "NaNKey",
+     "spec": "exception NaNKey of string",
+     "doc": "Raised when inserting or probing a `NaN` key while `rejectNaN = true`.\n\n",
+     "page": "sig/REL.md#exn-nankey"
+    },
+    {
+     "kind": "exception",
+     "name": "SchemaError",
+     "spec": "exception SchemaError of string",
+     "doc": "Raised on duplicate `extend` columns, overlapping `product` schemas, key-dropping `project`, or invalid schemas.\n\n",
+     "page": "sig/REL.md#exn-schemaerror"
+    },
+    {
+     "kind": "exception",
+     "name": "ExecError",
+     "spec": "exception ExecError of string",
+     "doc": "Raised on runtime execution or DoS-budget violations.\n\n",
+     "page": "sig/REL.md#exn-execerror"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : RelCol.any_col list -> t",
+     "doc": "`empty cols` builds an empty relation with schema `cols`.\n\n",
+     "page": "sig/REL.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "emptyFromSpec",
+     "spec": "val emptyFromSpec : {cols : RelCol.any_col list, keyCols : RelCol.any_col list,\n                     fds : FdSet.t, rejectNaN : bool} -> t",
+     "doc": "`emptyFromSpec {cols, keyCols, fds, rejectNaN}` builds an empty relation with explicit candidate keys, FDs, and NaN policy.\n\n",
+     "page": "sig/REL.md#val-emptyfromspec"
+    },
+    {
+     "kind": "val",
+     "name": "fromColumns",
+     "spec": "val fromColumns : RelCol.col_data list -> t",
+     "doc": "`fromColumns cols` builds a relation from equal-length column vectors `cols`.\n\n**Raises** `LengthMismatch` if column lengths differ; `SchemaError` on duplicate column names.\n\n",
+     "page": "sig/REL.md#val-fromcolumns"
+    },
+    {
+     "kind": "val",
+     "name": "fromColumnsWithKey",
+     "spec": "val fromColumnsWithKey : RelCol.any_col list -> RelCol.col_data list -> t",
+     "doc": "`fromColumnsWithKey keys cols` builds a relation declaring `keys` as a candidate key and enforcing key uniqueness.\n\n**Raises** `KeyConflict`, `NaNKey`, `LengthMismatch`, or `SchemaError`.\n\n",
+     "page": "sig/REL.md#val-fromcolumnswithkey"
+    },
+    {
+     "kind": "val",
+     "name": "fromColumnsRaw",
+     "spec": "val fromColumnsRaw : {columns : RelCol.col_data list, fds : FdSet.t, rejectNaN : bool} -> t",
+     "doc": "`fromColumnsRaw {columns, fds, rejectNaN}` constructs a relation with explicit `FdSet` metadata and NaN policy.\n\n",
+     "page": "sig/REL.md#val-fromcolumnsraw"
+    },
+    {
+     "kind": "val",
+     "name": "fromBackend",
+     "spec": "val fromBackend : RelPlan.backend_source -> t",
+     "doc": "`fromBackend src` creates a lazy database- or storage-backed relation over pluggable `RelPlan.backend_source` `src`.\n\n",
+     "page": "sig/REL.md#val-frombackend"
+    },
+    {
+     "kind": "val",
+     "name": "materialize",
+     "spec": "val materialize : t -> t",
+     "doc": "`materialize r` forces any lazy plan in `r` into materialized columnar storage.\n\n",
+     "page": "sig/REL.md#val-materialize"
+    },
+    {
+     "kind": "val",
+     "name": "materializeWith",
+     "spec": "val materializeWith : RelPlan.opt_config -> t -> t",
+     "doc": "`materializeWith cfg r` optimizes and executes `r` under explicit optimizer config `cfg`.\n\n",
+     "page": "sig/REL.md#val-materializewith"
+    },
+    {
+     "kind": "val",
+     "name": "nrows",
+     "spec": "val nrows : t -> int",
+     "doc": "`nrows r` returns the row count of `r`.\n\n",
+     "page": "sig/REL.md#val-nrows"
+    },
+    {
+     "kind": "val",
+     "name": "ncols",
+     "spec": "val ncols : t -> int",
+     "doc": "`ncols r` returns the column count of `r`.\n\n",
+     "page": "sig/REL.md#val-ncols"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : t -> bool",
+     "doc": "`isEmpty r` is `true` iff `nrows r = 0`.\n\n",
+     "page": "sig/REL.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "schema",
+     "spec": "val schema : t -> (string * RelCol.col_kind) list",
+     "doc": "`schema r` returns `(columnName, colKind)` pairs in column order.\n\n",
+     "page": "sig/REL.md#val-schema"
+    },
+    {
+     "kind": "val",
+     "name": "colNames",
+     "spec": "val colNames : t -> string list",
+     "doc": "`colNames r` returns column names in schema order.\n\n",
+     "page": "sig/REL.md#val-colnames"
+    },
+    {
+     "kind": "val",
+     "name": "hasCol",
+     "spec": "val hasCol : t * string -> bool",
+     "doc": "`hasCol (r, name)` is `true` iff `name` is in `r`'s schema.\n\n",
+     "page": "sig/REL.md#val-hascol"
+    },
+    {
+     "kind": "val",
+     "name": "colKind",
+     "spec": "val colKind : t * string -> RelCol.col_kind",
+     "doc": "`colKind (r, name)` returns the `RelCol.col_kind` of `name` in `r`.\n\n",
+     "page": "sig/REL.md#val-colkind"
+    },
+    {
+     "kind": "val",
+     "name": "colData",
+     "spec": "val colData : t * string -> RelCol.col_data",
+     "doc": "`colData (r, name)` returns the materialized `RelCol.col_data` for `name`.\n\n",
+     "page": "sig/REL.md#val-coldata"
+    },
+    {
+     "kind": "val",
+     "name": "columns",
+     "spec": "val columns : t -> RelCol.col_data list",
+     "doc": "`columns r` returns all materialized column vectors of `r`.\n\n",
+     "page": "sig/REL.md#val-columns"
+    },
+    {
+     "kind": "val",
+     "name": "getCol",
+     "spec": "val getCol : 'a RelCol.col -> t -> 'a vector",
+     "doc": "`getCol c r` extracts non-null column `c` as an `'a vector`.\n\n",
+     "page": "sig/REL.md#val-getcol"
+    },
+    {
+     "kind": "val",
+     "name": "getColOpt",
+     "spec": "val getColOpt : 'a RelCol.col -> t -> 'a option vector",
+     "doc": "`getColOpt c r` extracts nullable column `c` as an `'a option vector`.\n\n",
+     "page": "sig/REL.md#val-getcolopt"
+    },
+    {
+     "kind": "val",
+     "name": "rowAt",
+     "spec": "val rowAt : t * int -> row",
+     "doc": "`rowAt (r, i)` returns a zero-copy `row` handle for row `i` of `r`.\n\n",
+     "page": "sig/REL.md#val-rowat"
+    },
+    {
+     "kind": "val",
+     "name": "rowGet",
+     "spec": "val rowGet : 'a RelCol.col -> row -> 'a",
+     "doc": "`rowGet c r` extracts non-null column `c` from zero-copy `row` handle `r`.\n\n",
+     "page": "sig/REL.md#val-rowget"
+    },
+    {
+     "kind": "val",
+     "name": "rowGetOpt",
+     "spec": "val rowGetOpt : 'a RelCol.col -> row -> 'a option",
+     "doc": "`rowGetOpt c r` extracts nullable column `c` from zero-copy `row` handle `r`.\n\n",
+     "page": "sig/REL.md#val-rowgetopt"
+    },
+    {
+     "kind": "val",
+     "name": "limit",
+     "spec": "val limit : int -> t -> t",
+     "doc": "`limit n r` returns at most `n` rows of `r` (pushable to external backends).\n\n",
+     "page": "sig/REL.md#val-limit"
+    },
+    {
+     "kind": "val",
+     "name": "planOf",
+     "spec": "val planOf : t -> RelPlan.plan",
+     "doc": "`planOf r` returns the unoptimized logical plan of `r`.\n\n",
+     "page": "sig/REL.md#val-planof"
+    },
+    {
+     "kind": "val",
+     "name": "optimizePlan",
+     "spec": "val optimizePlan : t -> RelPlan.plan",
+     "doc": "`optimizePlan r` returns the optimized physical plan of `r`.\n\n",
+     "page": "sig/REL.md#val-optimizeplan"
+    },
+    {
+     "kind": "val",
+     "name": "explain",
+     "spec": "val explain : t -> string",
+     "doc": "`explain r` renders the optimized physical plan of `r` as text.\n\n",
+     "page": "sig/REL.md#val-explain"
+    },
+    {
+     "kind": "val",
+     "name": "lastTelemetry",
+     "spec": "val lastTelemetry : t -> RelPlan.exec_telemetry",
+     "doc": "`lastTelemetry r` returns backend execution telemetry from the last materialization of `r`.\n\n",
+     "page": "sig/REL.md#val-lasttelemetry"
+    },
+    {
+     "kind": "val",
+     "name": "fds",
+     "spec": "val fds : t -> FdSet.t",
+     "doc": "`fds r` returns the Darwen-propagated `FdSet.t` of `r`.\n\n",
+     "page": "sig/REL.md#val-fds"
+    },
+    {
+     "kind": "val",
+     "name": "keyCols",
+     "spec": "val keyCols : t -> string list list",
+     "doc": "`keyCols r` returns synthesized minimal candidate keys of `r`.\n\n",
+     "page": "sig/REL.md#val-keycols"
+    },
+    {
+     "kind": "val",
+     "name": "addKey",
+     "spec": "val addKey : RelCol.any_col list -> t -> t",
+     "doc": "`addKey ks r` verifies uniqueness of `ks` and adds `ks -> *` to `r`'s FDs.\n\n",
+     "page": "sig/REL.md#val-addkey"
+    },
+    {
+     "kind": "val",
+     "name": "withFds",
+     "spec": "val withFds : FdSet.t -> t -> t",
+     "doc": "`withFds f r` verifies `f` holds on `r` and attaches `f`.\n\n",
+     "page": "sig/REL.md#val-withfds"
+    },
+    {
+     "kind": "val",
+     "name": "isSuperkey",
+     "spec": "val isSuperkey : RelCol.any_col list -> t -> bool",
+     "doc": "`isSuperkey ks r` is `true` iff `ks` is a superkey under `fds r`.\n\n",
+     "page": "sig/REL.md#val-issuperkey"
+    },
+    {
+     "kind": "val",
+     "name": "bcnfNormalize",
+     "spec": "val bcnfNormalize : t -> t list",
+     "doc": "`bcnfNormalize r` decomposes `r` into lossless BCNF projections guided by `fds r`.\n\n",
+     "page": "sig/REL.md#val-bcnfnormalize"
+    },
+    {
+     "kind": "val",
+     "name": "rejectNaN",
+     "spec": "val rejectNaN : t -> bool",
+     "doc": "`rejectNaN r` reports whether `r` rejects `NaN` in key columns.\n\n",
+     "page": "sig/REL.md#val-rejectnan"
+    },
+    {
+     "kind": "val",
+     "name": "withRejectNaN",
+     "spec": "val withRejectNaN : bool -> t -> t",
+     "doc": "`withRejectNaN flag r` toggles strict `NaN` key rejection on `r`.\n\n",
+     "page": "sig/REL.md#val-withrejectnan"
+    },
+    {
+     "kind": "val",
+     "name": "select",
+     "spec": "val select : bool RelExpr.t -> t -> t",
+     "doc": "`select pred r` filters rows of `r` satisfying `pred` and strengthens `fds` via Darwen hints.\n\n",
+     "page": "sig/REL.md#val-select"
+    },
+    {
+     "kind": "val",
+     "name": "filter",
+     "spec": "val filter : bool RelExpr.t -> t -> t",
+     "doc": "`filter pred r` is an alias for `select pred r`.\n\n",
+     "page": "sig/REL.md#val-filter"
+    },
+    {
+     "kind": "val",
+     "name": "project",
+     "spec": "val project : RelCol.any_col list -> t -> t",
+     "doc": "`project cols r` projects `r` onto `cols`, propagating `FdSet`.\n\n**Raises** `ColumnNotFound` if a column is absent; `SchemaError` if `r` carried declared candidate keys/FDs and `cols` drops all candidate keys without an implied surviving key (use `projectDroppingKeys` for intentional lossy projections).\n\n",
+     "page": "sig/REL.md#val-project"
+    },
+    {
+     "kind": "val",
+     "name": "projectDroppingKeys",
+     "spec": "val projectDroppingKeys : RelCol.any_col list -> t -> t",
+     "doc": "`projectDroppingKeys cols r` projects `r` onto `cols` and deduplicates rows, explicitly permitting loss of declared candidate keys.\n\n",
+     "page": "sig/REL.md#val-projectdroppingkeys"
+    },
+    {
+     "kind": "val",
+     "name": "projectNames",
+     "spec": "val projectNames : string list -> t -> t",
+     "doc": "`projectNames names r` projects `r` by column name list (enforcing key preservation like `project`).\n\n",
+     "page": "sig/REL.md#val-projectnames"
+    },
+    {
+     "kind": "val",
+     "name": "dropCols",
+     "spec": "val dropCols : string list -> t -> t",
+     "doc": "`dropCols names r` removes columns `names` from `r` (enforcing key preservation).\n\n",
+     "page": "sig/REL.md#val-dropcols"
+    },
+    {
+     "kind": "val",
+     "name": "renameCols",
+     "spec": "val renameCols : (string * string) list -> t -> t",
+     "doc": "`renameCols mapping r` bijectively renames columns according to `(oldName, newName)` pairs.\n\n",
+     "page": "sig/REL.md#val-renamecols"
+    },
+    {
+     "kind": "val",
+     "name": "extend",
+     "spec": "val extend : 'a RelCol.col * 'a RelExpr.t -> t -> t",
+     "doc": "`extend (c, e) r` appends a new derived column `c = e` to `r` and extends `fds`.\n\n**Raises** `SchemaError` if a column named `RelCol.name c` already exists in `r` (use `withCol` to overwrite).\n\n",
+     "page": "sig/REL.md#val-extend"
+    },
+    {
+     "kind": "val",
+     "name": "withCol",
+     "spec": "val withCol : 'a RelCol.col * 'a RelExpr.t -> t -> t",
+     "doc": "`withCol (c, e) r` adds or replaces column `c = e` in `r`.\n\n",
+     "page": "sig/REL.md#val-withcol"
+    },
+    {
+     "kind": "val",
+     "name": "withCols",
+     "spec": "val withCols : RelPlan.proj_item list -> t -> t",
+     "doc": "`withCols items r` adds or replaces multiple derived columns in one fused pass.\n\n",
+     "page": "sig/REL.md#val-withcols"
+    },
+    {
+     "kind": "val",
+     "name": "equijoin",
+     "spec": "val equijoin : RelCol.any_col list -> t * t -> t",
+     "doc": "`equijoin keys (l, r)` performs an inner equijoin on shared `keys` (unboxed fast paths; auto-dispatches cyclic chains to WCOJ).\n\n",
+     "page": "sig/REL.md#val-equijoin"
+    },
+    {
+     "kind": "val",
+     "name": "equijoinOn",
+     "spec": "val equijoinOn : (string * string) list -> t * t -> t",
+     "doc": "`equijoinOn pairs (l, r)` performs an inner equijoin matching `(leftCol, rightCol)` pairs.\n\n",
+     "page": "sig/REL.md#val-equijoinon"
+    },
+    {
+     "kind": "val",
+     "name": "naturalJoin",
+     "spec": "val naturalJoin : t * t -> t",
+     "doc": "`naturalJoin (l, r)` joins `l` and `r` on all identically named columns.\n\n",
+     "page": "sig/REL.md#val-naturaljoin"
+    },
+    {
+     "kind": "val",
+     "name": "thetaJoin",
+     "spec": "val thetaJoin : bool RelExpr.t -> t * t -> t",
+     "doc": "`thetaJoin pred (l, r)` joins `l` and `r` on an arbitrary join predicate `pred`.\n\n",
+     "page": "sig/REL.md#val-thetajoin"
+    },
+    {
+     "kind": "val",
+     "name": "leftJoin",
+     "spec": "val leftJoin : RelCol.any_col list -> t * t -> t",
+     "doc": "`leftJoin keys (l, r)` performs a left outer equijoin on `keys`.\n\n",
+     "page": "sig/REL.md#val-leftjoin"
+    },
+    {
+     "kind": "val",
+     "name": "rightJoin",
+     "spec": "val rightJoin : RelCol.any_col list -> t * t -> t",
+     "doc": "`rightJoin keys (l, r)` performs a right outer equijoin on `keys`.\n\n",
+     "page": "sig/REL.md#val-rightjoin"
+    },
+    {
+     "kind": "val",
+     "name": "fullJoin",
+     "spec": "val fullJoin : RelCol.any_col list -> t * t -> t",
+     "doc": "`fullJoin keys (l, r)` performs a full outer equijoin on `keys`.\n\n",
+     "page": "sig/REL.md#val-fulljoin"
+    },
+    {
+     "kind": "val",
+     "name": "semijoin",
+     "spec": "val semijoin : RelCol.any_col list -> t * t -> t",
+     "doc": "`semijoin keys (l, r)` returns rows of `l` matching at least one row of `r` on `keys`.\n\n",
+     "page": "sig/REL.md#val-semijoin"
+    },
+    {
+     "kind": "val",
+     "name": "antijoin",
+     "spec": "val antijoin : RelCol.any_col list -> t * t -> t",
+     "doc": "`antijoin keys (l, r)` returns rows of `l` matching no row of `r` on `keys`.\n\n",
+     "page": "sig/REL.md#val-antijoin"
+    },
+    {
+     "kind": "val",
+     "name": "product",
+     "spec": "val product : t * t -> t",
+     "doc": "`product (l, r)` computes the Cartesian product of `l` and `r`.\n\n**Raises** `SchemaError` if `l` and `r` share any column name (use `crossJoinWithSuffix` for automatic suffixing).\n\n",
+     "page": "sig/REL.md#val-product"
+    },
+    {
+     "kind": "val",
+     "name": "crossJoinWithSuffix",
+     "spec": "val crossJoinWithSuffix : {leftSuffix : string, rightSuffix : string} -> t * t -> t",
+     "doc": "`crossJoinWithSuffix {leftSuffix, rightSuffix} (l, r)` computes the Cartesian product, disambiguating colliding column names with `leftSuffix` and `rightSuffix`.\n\n",
+     "page": "sig/REL.md#val-crossjoinwithsuffix"
+    },
+    {
+     "kind": "val",
+     "name": "divide",
+     "spec": "val divide : t * t -> t",
+     "doc": "`divide (r, s)` computes exact relational division `r / s` (tuples in `cols(r) \\ cols(s)` paired with every tuple of `s`).\n\n",
+     "page": "sig/REL.md#val-divide"
+    },
+    {
+     "kind": "val",
+     "name": "union",
+     "spec": "val union : t * t -> t",
+     "doc": "`union (l, r)` computes deduplicated set union of schema-compatible relations `l` and `r`.\n\n",
+     "page": "sig/REL.md#val-union"
+    },
+    {
+     "kind": "val",
+     "name": "unionAll",
+     "spec": "val unionAll : t * t -> t",
+     "doc": "`unionAll (l, r)` concatenates rows of `l` and `r` without deduplication.\n\n",
+     "page": "sig/REL.md#val-unionall"
+    },
+    {
+     "kind": "val",
+     "name": "intersect",
+     "spec": "val intersect : t * t -> t",
+     "doc": "`intersect (l, r)` computes set intersection of `l` and `r`.\n\n",
+     "page": "sig/REL.md#val-intersect"
+    },
+    {
+     "kind": "val",
+     "name": "difference",
+     "spec": "val difference : t * t -> t",
+     "doc": "`difference (l, r)` computes set difference `l \\ r`.\n\n",
+     "page": "sig/REL.md#val-difference"
+    },
+    {
+     "kind": "val",
+     "name": "distinct",
+     "spec": "val distinct : t -> t",
+     "doc": "`distinct r` removes duplicate rows from `r`.\n\n",
+     "page": "sig/REL.md#val-distinct"
+    },
+    {
+     "kind": "val",
+     "name": "distinctOn",
+     "spec": "val distinctOn : RelCol.any_col list -> t -> t",
+     "doc": "`distinctOn cols r` keeps one representative row per unique combination of `cols`.\n\n",
+     "page": "sig/REL.md#val-distincton"
+    },
+    {
+     "kind": "val",
+     "name": "groupBy",
+     "spec": "val groupBy : RelCol.any_col list -> RelExpr.agg list -> t -> t",
+     "doc": "`groupBy keys aggs r` groups `r` by `keys` and computes `aggs` (propagating `keys -> aggs`).\n\n",
+     "page": "sig/REL.md#val-groupby"
+    },
+    {
+     "kind": "val",
+     "name": "aggAll",
+     "spec": "val aggAll : RelExpr.agg list -> t -> t",
+     "doc": "`aggAll aggs r` aggregates all rows of `r` into a single summary row.\n\n",
+     "page": "sig/REL.md#val-aggall"
+    },
+    {
+     "kind": "val",
+     "name": "groupingSets",
+     "spec": "val groupingSets : RelCol.any_col list list -> RelExpr.agg list -> t -> t",
+     "doc": "`groupingSets sets aggs r` computes SQL `GROUPING SETS` over `sets` with Agarwal lattice-rollup scan sharing and `RelExpr.Agg.grouping` bitmasks.\n\n",
+     "page": "sig/REL.md#val-groupingsets"
+    },
+    {
+     "kind": "val",
+     "name": "rollup",
+     "spec": "val rollup : RelCol.any_col list -> RelExpr.agg list -> t -> t",
+     "doc": "`rollup cols aggs r` computes hierarchical subtotals `(c1..ck), (c1..c{k-1}), ..., ()` (ROLAP hierarchy rollup substrate for `lib/cube`).\n\n",
+     "page": "sig/REL.md#val-rollup"
+    },
+    {
+     "kind": "val",
+     "name": "cube",
+     "spec": "val cube : RelCol.any_col list -> RelExpr.agg list -> t -> t",
+     "doc": "`cube cols aggs r` computes all `2^|cols|` multidimensional aggregate cuboids in one bottom-up lattice pass (bounded by `maxCubeDims = 12`).\n\n",
+     "page": "sig/REL.md#val-cube"
+    },
+    {
+     "kind": "val",
+     "name": "lookup",
+     "spec": "val lookup : 'k RelCol.col * 'k -> t -> t",
+     "doc": "`lookup (c, v) r` returns the sub-relation of rows where `c = v` using a lazy memoized hash index.\n\n",
+     "page": "sig/REL.md#val-lookup"
+    },
+    {
+     "kind": "val",
+     "name": "lookupRow",
+     "spec": "val lookupRow : 'k RelCol.col * 'k -> t -> row option",
+     "doc": "`lookupRow (c, v) r` returns `SOME row` for the first match without allocating an intermediate 1-row relation.\n\n",
+     "page": "sig/REL.md#val-lookuprow"
+    },
+    {
+     "kind": "val",
+     "name": "lookupRows",
+     "spec": "val lookupRows : 'k RelCol.col * 'k -> t -> row list",
+     "doc": "`lookupRows (c, v) r` returns all matching zero-copy `row` handles without materializing a sliced relation.\n\n",
+     "page": "sig/REL.md#val-lookuprows"
+    },
+    {
+     "kind": "val",
+     "name": "lookupInt",
+     "spec": "val lookupInt : int RelCol.col * int -> t -> row list",
+     "doc": "`lookupInt (c, k) r` is the unboxed zero-allocation fast path for `int` key probes (`B3`).\n\n",
+     "page": "sig/REL.md#val-lookupint"
+    },
+    {
+     "kind": "val",
+     "name": "lookupReal",
+     "spec": "val lookupReal : real RelCol.col * real -> t -> row list",
+     "doc": "`lookupReal (c, k) r` is the unboxed fast path for `real` key probes under `OrdHash.realTotal`.\n\n",
+     "page": "sig/REL.md#val-lookupreal"
+    },
+    {
+     "kind": "val",
+     "name": "lookupString",
+     "spec": "val lookupString : string RelCol.col * string -> t -> row list",
+     "doc": "`lookupString (c, k) r` is the zero-box fast path for `string` key probes.\n\n",
+     "page": "sig/REL.md#val-lookupstring"
+    },
+    {
+     "kind": "val",
+     "name": "lookupDate",
+     "spec": "val lookupDate : CivilDate.t RelCol.col * CivilDate.t -> t -> row list",
+     "doc": "`lookupDate (c, k) r` is the unboxed Rata Die fast path for `CivilDate.t` key probes.\n\n",
+     "page": "sig/REL.md#val-lookupdate"
+    },
+    {
+     "kind": "val",
+     "name": "rangeLookup",
+     "spec": "val rangeLookup : 'k RelCol.col * 'k option * 'k option * {inclusiveLo : bool, inclusiveHi : bool} -> t -> t",
+     "doc": "`rangeLookup (c, lo, hi, bounds) r` returns the sub-relation with `c` in `[lo, hi]` using a lazy memoized ordered index.\n\n",
+     "page": "sig/REL.md#val-rangelookup"
+    },
+    {
+     "kind": "val",
+     "name": "rangeRows",
+     "spec": "val rangeRows : 'k RelCol.col * 'k option * 'k option * {inclusiveLo : bool, inclusiveHi : bool} -> t -> row list",
+     "doc": "`rangeRows (c, lo, hi, bounds) r` returns matching zero-copy `row` handles in sorted key order without slicing intermediate frames (`B4`).\n\n",
+     "page": "sig/REL.md#val-rangerows"
+    },
+    {
+     "kind": "val",
+     "name": "rangeInt",
+     "spec": "val rangeInt : int RelCol.col * int option * int option * {inclusiveLo : bool, inclusiveHi : bool} -> t -> row list",
+     "doc": "`rangeInt (c, lo, hi, bounds) r` is the unboxed binary-search fast path for `int` range queries (`B4`).\n\n",
+     "page": "sig/REL.md#val-rangeint"
+    },
+    {
+     "kind": "val",
+     "name": "buildHashIndex",
+     "spec": "val buildHashIndex : RelCol.any_col list -> t -> t",
+     "doc": "`buildHashIndex cols r` eagerly populates the memoized hash index on `cols`.\n\n",
+     "page": "sig/REL.md#val-buildhashindex"
+    },
+    {
+     "kind": "val",
+     "name": "buildOrderedIndex",
+     "spec": "val buildOrderedIndex : 'k RelCol.col -> t -> t",
+     "doc": "`buildOrderedIndex c r` eagerly populates the memoized sorted/ordered index on `c`.\n\n",
+     "page": "sig/REL.md#val-buildorderedindex"
+    },
+    {
+     "kind": "val",
+     "name": "hasHashIndex",
+     "spec": "val hasHashIndex : t * string list -> bool",
+     "doc": "`hasHashIndex (r, colNames)` reports whether a hash index on `colNames` is currently cached on `r`.\n\n",
+     "page": "sig/REL.md#val-hashashindex"
+    },
+    {
+     "kind": "val",
+     "name": "hasOrderedIndex",
+     "spec": "val hasOrderedIndex : t * string -> bool",
+     "doc": "`hasOrderedIndex (r, colName)` reports whether an ordered index on `colName` is currently cached on `r`.\n\n",
+     "page": "sig/REL.md#val-hasorderedindex"
+    },
+    {
+     "kind": "val",
+     "name": "orderBy",
+     "spec": "val orderBy : RelExpr.sort_spec list -> t -> ordered",
+     "doc": "`orderBy specs r` sorts `r` deterministically into an explicit Tier-2 `ordered` sequence.\n\n",
+     "page": "sig/REL.md#val-orderby"
+    },
+    {
+     "kind": "val",
+     "name": "toRel",
+     "spec": "val toRel : ordered -> t",
+     "doc": "`toRel ord` forgets row order and converts `ord` back to a Tier-1 unordered relation.\n\n",
+     "page": "sig/REL.md#val-torel"
+    },
+    {
+     "kind": "val",
+     "name": "orderedNrows",
+     "spec": "val orderedNrows : ordered -> int",
+     "doc": "`orderedNrows ord` returns the row count of `ord`.\n\n",
+     "page": "sig/REL.md#val-orderednrows"
+    },
+    {
+     "kind": "val",
+     "name": "orderedNcols",
+     "spec": "val orderedNcols : ordered -> int",
+     "doc": "`orderedNcols ord` returns the column count of `ord`.\n\n",
+     "page": "sig/REL.md#val-orderedncols"
+    },
+    {
+     "kind": "val",
+     "name": "orderedColNames",
+     "spec": "val orderedColNames : ordered -> string list",
+     "doc": "`orderedColNames ord` returns column names of `ord`.\n\n",
+     "page": "sig/REL.md#val-orderedcolnames"
+    },
+    {
+     "kind": "val",
+     "name": "orderedGetCol",
+     "spec": "val orderedGetCol : 'a RelCol.col -> ordered -> 'a vector",
+     "doc": "`orderedGetCol c ord` extracts non-null column `c` from `ord` in sequence order.\n\n",
+     "page": "sig/REL.md#val-orderedgetcol"
+    },
+    {
+     "kind": "val",
+     "name": "orderedGetColOpt",
+     "spec": "val orderedGetColOpt : 'a RelCol.col -> ordered -> 'a option vector",
+     "doc": "`orderedGetColOpt c ord` extracts nullable column `c` from `ord` in sequence order.\n\n",
+     "page": "sig/REL.md#val-orderedgetcolopt"
+    },
+    {
+     "kind": "val",
+     "name": "orderedHead",
+     "spec": "val orderedHead : int -> ordered -> ordered",
+     "doc": "`orderedHead n ord` returns the first `n` rows of `ord`.\n\n",
+     "page": "sig/REL.md#val-orderedhead"
+    },
+    {
+     "kind": "val",
+     "name": "orderedTail",
+     "spec": "val orderedTail : int -> ordered -> ordered",
+     "doc": "`orderedTail n ord` returns the last `n` rows of `ord`.\n\n",
+     "page": "sig/REL.md#val-orderedtail"
+    },
+    {
+     "kind": "val",
+     "name": "orderedSlice",
+     "spec": "val orderedSlice : int * int -> ordered -> ordered",
+     "doc": "`orderedSlice (start, len) ord` returns rows `[start .. start + len - 1]` of `ord`.\n\n",
+     "page": "sig/REL.md#val-orderedslice"
+    },
+    {
+     "kind": "val",
+     "name": "window",
+     "spec": "val window : RelCol.any_col list -> RelExpr.sort_spec list -> RelExpr.win_spec list -> t -> ordered",
+     "doc": "`window partBy orderSpecs specs r` evaluates all window specifications `specs` in a single fused pass per partition.\n\n",
+     "page": "sig/REL.md#val-window"
+    },
+    {
+     "kind": "val",
+     "name": "windowOrdered",
+     "spec": "val windowOrdered : RelCol.any_col list -> RelExpr.win_spec list -> ordered -> ordered",
+     "doc": "`windowOrdered partBy specs ord` evaluates `specs` over an already-ordered sequence `ord`.\n\n",
+     "page": "sig/REL.md#val-windowordered"
+    },
+    {
+     "kind": "val",
+     "name": "asofJoin",
+     "spec": "val asofJoin : {by : RelCol.any_col list, on : 'k RelCol.col,\n                direction : 'k RelExpr.asof_dir} -> ordered * ordered -> ordered",
+     "doc": "`asofJoin {by, on, direction} (leftOrd, rightOrd)` aligns each left row to the matching right key via unboxed binary search (`B9`).\n\n",
+     "page": "sig/REL.md#val-asofjoin"
+    },
+    {
+     "kind": "val",
+     "name": "fillMissing",
+     "spec": "val fillMissing : 'a RelCol.col * 'a -> t -> t",
+     "doc": "`fillMissing (c, v) r` replaces missing cells in column `c` with constant `v`.\n\n",
+     "page": "sig/REL.md#val-fillmissing"
+    },
+    {
+     "kind": "val",
+     "name": "dropMissing",
+     "spec": "val dropMissing : t -> t",
+     "doc": "`dropMissing r` removes every row containing any missing cell.\n\n",
+     "page": "sig/REL.md#val-dropmissing"
+    },
+    {
+     "kind": "val",
+     "name": "dropMissingIn",
+     "spec": "val dropMissingIn : RelCol.any_col list -> t -> t",
+     "doc": "`dropMissingIn cols r` removes rows with any missing cell in `cols`.\n\n",
+     "page": "sig/REL.md#val-dropmissingin"
+    },
+    {
+     "kind": "val",
+     "name": "pivot",
+     "spec": "val pivot : {index : RelCol.any_col list, columns : RelCol.any_col,\n             values : RelCol.any_col, agg : pivot_agg} -> t -> t",
+     "doc": "`pivot {index, columns, values, agg} r` reshapes long data into wide runtime-named columns using typed `pivot_agg`.\n\n",
+     "page": "sig/REL.md#val-pivot"
+    },
+    {
+     "kind": "val",
+     "name": "melt",
+     "spec": "val melt : {idVars : RelCol.any_col list, valueVars : RelCol.any_col list,\n            varName : string, valName : string} -> t -> t",
+     "doc": "`melt {idVars, valueVars, varName, valName} r` unpivots wide columns `valueVars` into long `(varName, valName)` rows.\n\n",
+     "page": "sig/REL.md#val-melt"
+    },
+    {
+     "kind": "val",
+     "name": "explode",
+     "spec": "val explode : 'a list RelCol.col * 'a RelCol.col -> t -> t",
+     "doc": "`explode (listCol, outCol) r` unnests each non-empty list element of `listCol` into a row in `outCol`.\n\n",
+     "page": "sig/REL.md#val-explode"
+    },
+    {
+     "kind": "val",
+     "name": "explodeOuter",
+     "spec": "val explodeOuter : 'a list RelCol.col * 'a RelCol.col -> t -> t",
+     "doc": "`explodeOuter (listCol, outCol) r` unnests `listCol`, preserving empty/null lists as a single null row.\n\n",
+     "page": "sig/REL.md#val-explodeouter"
+    },
+    {
+     "kind": "val",
+     "name": "describe",
+     "spec": "val describe : t -> describe_row list",
+     "doc": "`describe r` computes summary statistics for every column of `r`.\n\n",
+     "page": "sig/REL.md#val-describe"
+    },
+    {
+     "kind": "val",
+     "name": "sample",
+     "spec": "val sample : {n : int, seed : int} -> t -> t",
+     "doc": "`sample {n, seed} r` draws a deterministic seeded random sample of up to `n` rows via `lib/random`.\n\n",
+     "page": "sig/REL.md#val-sample"
+    },
+    {
+     "kind": "val",
+     "name": "concat",
+     "spec": "val concat : t list -> t",
+     "doc": "`concat rs` vertically stacks schema-compatible relations `rs`.\n\n",
+     "page": "sig/REL.md#val-concat"
+    },
+    {
+     "kind": "val",
+     "name": "hstack",
+     "spec": "val hstack : t list -> t",
+     "doc": "`hstack rs` horizontally concatenates equal-length relations `rs` with disjoint column names.\n\n",
+     "page": "sig/REL.md#val-hstack"
+    },
+    {
+     "kind": "val",
+     "name": "pipe",
+     "spec": "val pipe : 'a * ('a -> 'b) -> 'b",
+     "doc": "`pipe (x, f)` applies `f x` for left-to-right data pipelines.\n\n",
+     "page": "sig/REL.md#val-pipe"
+    }
+   ]
+  },
+  "REL_COL": {
+   "doc": "Open extensible generative typed-column witnesses and unboxed columnar\nvector stores with packed validity bitmaps.\n\n",
+   "page": "sig/REL_COL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "col_kind",
+     "spec": "datatype col_kind =\n    KInt\n  | KInt64\n  | KReal\n  | KBool\n  | KString\n  | KDate\n  | KInstant\n  | KRational\n  | KList of col_kind\n  | KCustom of string",
+     "doc": "Runtime storage tag identifying built-in unboxed representations vs. open custom ADTs.\n\n",
+     "page": "sig/REL_COL.md#type-col_kind"
+    },
+    {
+     "kind": "type",
+     "name": "col",
+     "spec": "type 'a col",
+     "doc": "Typed column witness binding a column name, storage kind, and `OrdHash` dictionary to SML type `'a`.\n\n",
+     "page": "sig/REL_COL.md#type-col"
+    },
+    {
+     "kind": "type",
+     "name": "any_col",
+     "spec": "type any_col",
+     "doc": "Existentially erased column witness for heterogeneous schema lists.\n\n",
+     "page": "sig/REL_COL.md#type-any_col"
+    },
+    {
+     "kind": "type",
+     "name": "col_data",
+     "spec": "type col_data",
+     "doc": "Immutable columnar vector with optional packed `Word8Vector` validity bitmap.\n\n",
+     "page": "sig/REL_COL.md#type-col_data"
+    },
+    {
+     "kind": "exception",
+     "name": "TypeMismatch",
+     "spec": "exception TypeMismatch of string",
+     "doc": "Raised when extracting a column with an incompatible typed `'a col` handle.\n\n",
+     "page": "sig/REL_COL.md#exn-typemismatch"
+    },
+    {
+     "kind": "exception",
+     "name": "NullValue",
+     "spec": "exception NullValue of string",
+     "doc": "Raised when reading a null cell via a non-optional accessor (`get`, `toVector`, `toList`).\n\n",
+     "page": "sig/REL_COL.md#exn-nullvalue"
+    },
+    {
+     "kind": "val",
+     "name": "int",
+     "spec": "val int : string -> int col",
+     "doc": "`int name` creates an unboxed `int` column witness named `name`.\n\n",
+     "page": "sig/REL_COL.md#val-int"
+    },
+    {
+     "kind": "val",
+     "name": "int64",
+     "spec": "val int64 : string -> Int64.int col",
+     "doc": "`int64 name` creates an `Int64.int` column witness named `name`.\n\n",
+     "page": "sig/REL_COL.md#val-int64"
+    },
+    {
+     "kind": "val",
+     "name": "real",
+     "spec": "val real : string -> real col",
+     "doc": "`real name` creates a native unboxed `RealVector` `real` column witness named `name`.\n\n",
+     "page": "sig/REL_COL.md#val-real"
+    },
+    {
+     "kind": "val",
+     "name": "bool",
+     "spec": "val bool : string -> bool col",
+     "doc": "`bool name` creates a bit-packed `bool` column witness named `name`.\n\n",
+     "page": "sig/REL_COL.md#val-bool"
+    },
+    {
+     "kind": "val",
+     "name": "string",
+     "spec": "val string : string -> string col",
+     "doc": "`string name` creates a dictionary-capable `string` column witness named `name`.\n\n",
+     "page": "sig/REL_COL.md#val-string"
+    },
+    {
+     "kind": "val",
+     "name": "date",
+     "spec": "val date : string -> CivilDate.t col",
+     "doc": "`date name` creates a Rata Die unboxed `CivilDate.t` column witness named `name`.\n\n",
+     "page": "sig/REL_COL.md#val-date"
+    },
+    {
+     "kind": "val",
+     "name": "instant",
+     "spec": "val instant : string -> DateTime.instant col",
+     "doc": "`instant name` creates a `DateTime.instant` column witness named `name`.\n\n",
+     "page": "sig/REL_COL.md#val-instant"
+    },
+    {
+     "kind": "val",
+     "name": "rational",
+     "spec": "val rational : string -> Rational.t col",
+     "doc": "`rational name` creates an exact `Rational.t` column witness named `name`.\n\n",
+     "page": "sig/REL_COL.md#val-rational"
+    },
+    {
+     "kind": "val",
+     "name": "listOf",
+     "spec": "val listOf : string * 'a col -> 'a list col",
+     "doc": "`listOf (name, elemCol)` creates a nested `'a list` column witness named `name`.\n\n",
+     "page": "sig/REL_COL.md#val-listof"
+    },
+    {
+     "kind": "val",
+     "name": "custom",
+     "spec": "val custom : {name : string, ordHash : 'a OrdHash.t} -> 'a col",
+     "doc": "`custom {name, ordHash}` creates an open generative witness for any SML '97 type `'a` (including non-`eqtype` ADTs).\n\n",
+     "page": "sig/REL_COL.md#val-custom"
+    },
+    {
+     "kind": "val",
+     "name": "customTyped",
+     "spec": "val customTyped : {name : string, typeName : string, ordHash : 'a OrdHash.t} -> 'a col",
+     "doc": "`customTyped {name, typeName, ordHash}` creates a custom witness displaying `typeName` in schemas and `Pretty` tables.\n\n",
+     "page": "sig/REL_COL.md#val-customtyped"
+    },
+    {
+     "kind": "val",
+     "name": "rename",
+     "spec": "val rename : 'a col * string -> 'a col",
+     "doc": "`rename (c, newName)` returns a witness with the same type prism and `newName`.\n\n",
+     "page": "sig/REL_COL.md#val-rename"
+    },
+    {
+     "kind": "val",
+     "name": "renameAny",
+     "spec": "val renameAny : any_col * string -> any_col",
+     "doc": "`renameAny (c, newName)` renames an erased witness `c` to `newName`.\n\n",
+     "page": "sig/REL_COL.md#val-renameany"
+    },
+    {
+     "kind": "val",
+     "name": "any",
+     "spec": "val any : 'a col -> any_col",
+     "doc": "`any c` erases `'a col` to `any_col`.\n\n",
+     "page": "sig/REL_COL.md#val-any"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : 'a col -> string",
+     "doc": "`name c` returns the column name of `c`.\n\n",
+     "page": "sig/REL_COL.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "anyName",
+     "spec": "val anyName : any_col -> string",
+     "doc": "`anyName c` returns the column name of `c`.\n\n",
+     "page": "sig/REL_COL.md#val-anyname"
+    },
+    {
+     "kind": "val",
+     "name": "kind",
+     "spec": "val kind : 'a col -> col_kind",
+     "doc": "`kind c` returns the runtime storage kind of `c`.\n\n",
+     "page": "sig/REL_COL.md#val-kind"
+    },
+    {
+     "kind": "val",
+     "name": "anyKind",
+     "spec": "val anyKind : any_col -> col_kind",
+     "doc": "`anyKind c` returns the runtime storage kind of `c`.\n\n",
+     "page": "sig/REL_COL.md#val-anykind"
+    },
+    {
+     "kind": "val",
+     "name": "kindToString",
+     "spec": "val kindToString : col_kind -> string",
+     "doc": "`kindToString k` formats `k` for table headers and diagnostics.\n\n",
+     "page": "sig/REL_COL.md#val-kindtostring"
+    },
+    {
+     "kind": "val",
+     "name": "ordHash",
+     "spec": "val ordHash : 'a col -> 'a OrdHash.t",
+     "doc": "`ordHash c` returns the `'a OrdHash.t` dictionary carried by `c`.\n\n",
+     "page": "sig/REL_COL.md#val-ordhash"
+    },
+    {
+     "kind": "val",
+     "name": "prismId",
+     "spec": "val prismId : 'a col -> int",
+     "doc": "`prismId c` returns the canonical (built-in) or generative (custom) type-prism identifier of `c`.\n\n",
+     "page": "sig/REL_COL.md#val-prismid"
+    },
+    {
+     "kind": "val",
+     "name": "anyPrismId",
+     "spec": "val anyPrismId : any_col -> int",
+     "doc": "`anyPrismId c` returns the type-prism identifier of erased witness `c`.\n\n",
+     "page": "sig/REL_COL.md#val-anyprismid"
+    },
+    {
+     "kind": "val",
+     "name": "tabulate",
+     "spec": "val tabulate : 'a col -> int -> (int -> 'a) -> col_data",
+     "doc": "`tabulate c n f` builds a non-null `col_data` of length `n` with row `i` equal to `f i`.\n\n",
+     "page": "sig/REL_COL.md#val-tabulate"
+    },
+    {
+     "kind": "val",
+     "name": "tabulateOpt",
+     "spec": "val tabulateOpt : 'a col -> int -> (int -> 'a option) -> col_data",
+     "doc": "`tabulateOpt c n f` builds a nullable `col_data` of length `n` from `f i`.\n\n",
+     "page": "sig/REL_COL.md#val-tabulateopt"
+    },
+    {
+     "kind": "val",
+     "name": "fromVector",
+     "spec": "val fromVector : 'a col -> 'a vector -> col_data",
+     "doc": "`fromVector c v` builds a non-null `col_data` from vector `v`.\n\n",
+     "page": "sig/REL_COL.md#val-fromvector"
+    },
+    {
+     "kind": "val",
+     "name": "fromOptVector",
+     "spec": "val fromOptVector : 'a col -> 'a option vector -> col_data",
+     "doc": "`fromOptVector c v` builds a nullable `col_data` from option vector `v`.\n\n",
+     "page": "sig/REL_COL.md#val-fromoptvector"
+    },
+    {
+     "kind": "val",
+     "name": "fromList",
+     "spec": "val fromList : 'a col -> 'a list -> col_data",
+     "doc": "`fromList c xs` builds a non-null `col_data` from list `xs`.\n\n",
+     "page": "sig/REL_COL.md#val-fromlist"
+    },
+    {
+     "kind": "val",
+     "name": "fromOptList",
+     "spec": "val fromOptList : 'a col -> 'a option list -> col_data",
+     "doc": "`fromOptList c xs` builds a nullable `col_data` from option list `xs`.\n\n",
+     "page": "sig/REL_COL.md#val-fromoptlist"
+    },
+    {
+     "kind": "val",
+     "name": "fromRealVector",
+     "spec": "val fromRealVector : real col -> RealVector.vector -> col_data",
+     "doc": "`fromRealVector c v` builds a zero-copy unboxed `real` column directly from `RealVector.vector`.\n\n",
+     "page": "sig/REL_COL.md#val-fromrealvector"
+    },
+    {
+     "kind": "val",
+     "name": "dataName",
+     "spec": "val dataName : col_data -> string",
+     "doc": "`dataName d` returns the column name of `d`.\n\n",
+     "page": "sig/REL_COL.md#val-dataname"
+    },
+    {
+     "kind": "val",
+     "name": "dataKind",
+     "spec": "val dataKind : col_data -> col_kind",
+     "doc": "`dataKind d` returns the storage kind of `d`.\n\n",
+     "page": "sig/REL_COL.md#val-datakind"
+    },
+    {
+     "kind": "val",
+     "name": "dataLen",
+     "spec": "val dataLen : col_data -> int",
+     "doc": "`dataLen d` returns the row count of `d`.\n\n",
+     "page": "sig/REL_COL.md#val-datalen"
+    },
+    {
+     "kind": "val",
+     "name": "isNullAt",
+     "spec": "val isNullAt : col_data * int -> bool",
+     "doc": "`isNullAt (d, i)` is `true` iff row `i` of `d` is missing.\n\n",
+     "page": "sig/REL_COL.md#val-isnullat"
+    },
+    {
+     "kind": "val",
+     "name": "hasNulls",
+     "spec": "val hasNulls : col_data -> bool",
+     "doc": "`hasNulls d` is `true` iff `d` contains at least one missing cell.\n\n",
+     "page": "sig/REL_COL.md#val-hasnulls"
+    },
+    {
+     "kind": "val",
+     "name": "nullCount",
+     "spec": "val nullCount : col_data -> int",
+     "doc": "`nullCount d` returns the number of missing cells in `d`.\n\n",
+     "page": "sig/REL_COL.md#val-nullcount"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : 'a col -> col_data * int -> 'a",
+     "doc": "`get c (d, i)` extracts the non-null value at row `i` of `d`.\n\n**Raises** `TypeMismatch` if `c` does not match `d`; `NullValue` if row `i` is null; `Subscript` if out of bounds.\n\n",
+     "page": "sig/REL_COL.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "getOpt",
+     "spec": "val getOpt : 'a col -> col_data * int -> 'a option",
+     "doc": "`getOpt c (d, i)` extracts `SOME v` or `NONE` at row `i` of `d`.\n\n**Raises** `TypeMismatch` if `c` does not match `d`; `Subscript` if out of bounds.\n\n",
+     "page": "sig/REL_COL.md#val-getopt"
+    },
+    {
+     "kind": "val",
+     "name": "toVector",
+     "spec": "val toVector : 'a col -> col_data -> 'a vector",
+     "doc": "`toVector c d` materializes all non-null cells of `d` as an `'a vector`.\n\n**Raises** `TypeMismatch` or `NullValue`.\n\n",
+     "page": "sig/REL_COL.md#val-tovector"
+    },
+    {
+     "kind": "val",
+     "name": "toRealVector",
+     "spec": "val toRealVector : real col -> col_data -> RealVector.vector",
+     "doc": "`toRealVector c d` returns the unboxed `RealVector.vector` backing non-null `real` column `d`.\n\n**Raises** `TypeMismatch` or `NullValue`.\n\n",
+     "page": "sig/REL_COL.md#val-torealvector"
+    },
+    {
+     "kind": "val",
+     "name": "toOptVector",
+     "spec": "val toOptVector : 'a col -> col_data -> 'a option vector",
+     "doc": "`toOptVector c d` materializes all cells of `d` as an `'a option vector`.\n\n**Raises** `TypeMismatch`.\n\n",
+     "page": "sig/REL_COL.md#val-tooptvector"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : 'a col -> col_data -> 'a list",
+     "doc": "`toList c d` materializes all non-null cells of `d` as an `'a list`.\n\n**Raises** `TypeMismatch` or `NullValue`.\n\n",
+     "page": "sig/REL_COL.md#val-tolist"
+    },
+    {
+     "kind": "val",
+     "name": "toOptList",
+     "spec": "val toOptList : 'a col -> col_data -> 'a option list",
+     "doc": "`toOptList c d` materializes all cells of `d` as an `'a option list`.\n\n**Raises** `TypeMismatch`.\n\n",
+     "page": "sig/REL_COL.md#val-tooptlist"
+    },
+    {
+     "kind": "val",
+     "name": "showAt",
+     "spec": "val showAt : col_data * int -> string",
+     "doc": "`showAt (d, i)` formats cell `i` of `d` (returning `\"NULL\"` when missing).\n\n",
+     "page": "sig/REL_COL.md#val-showat"
+    },
+    {
+     "kind": "val",
+     "name": "showOptAt",
+     "spec": "val showOptAt : col_data * int -> string option",
+     "doc": "`showOptAt (d, i)` returns `SOME s` for non-null cell `i` or `NONE` when missing.\n\n",
+     "page": "sig/REL_COL.md#val-showoptat"
+    }
+   ]
+  },
+  "REL_EXPR": {
+   "doc": "Typed reified expression ASTs, 2-valued and 3-valued missing-value logic,\naggregates (including FILTER and GROUPING bitmasks), sort orders, as-of join\ndirections, and single-pass window specifications.\n\n",
+   "page": "sig/REL_EXPR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "Typed reified row expression evaluating to `'a option` per row and inspectable by `RelPlan` for SQL pushdown and Darwen FD hints.\n\n",
+     "page": "sig/REL_EXPR.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "expr",
+     "spec": "type 'a expr = 'a t",
+     "doc": "Alias for `'a t`.\n\n",
+     "page": "sig/REL_EXPR.md#type-expr"
+    },
+    {
+     "kind": "type",
+     "name": "agg",
+     "spec": "type agg",
+     "doc": "Aggregate specification for `groupBy`, `groupingSets`, `rollup`, `cube`, and `aggAll`.\n\n",
+     "page": "sig/REL_EXPR.md#type-agg"
+    },
+    {
+     "kind": "type",
+     "name": "sort_spec",
+     "spec": "type sort_spec",
+     "doc": "Sort specification for `orderBy` and `window`.\n\n",
+     "page": "sig/REL_EXPR.md#type-sort_spec"
+    },
+    {
+     "kind": "type",
+     "name": "asof_dir",
+     "spec": "type 'k asof_dir",
+     "doc": "As-of join alignment direction over ordered key type `'k`.\n\n",
+     "page": "sig/REL_EXPR.md#type-asof_dir"
+    },
+    {
+     "kind": "datatype",
+     "name": "rolling_op",
+     "spec": "datatype rolling_op =\n    RollSum\n  | RollMean\n  | RollMin\n  | RollMax\n  | RollStd",
+     "doc": "Rolling window aggregation operator.\n\n",
+     "page": "sig/REL_EXPR.md#type-rolling_op"
+    },
+    {
+     "kind": "type",
+     "name": "win_spec",
+     "spec": "type win_spec",
+     "doc": "Partitioned window computation specification for `window` and `windowOrdered`.\n\n",
+     "page": "sig/REL_EXPR.md#type-win_spec"
+    },
+    {
+     "kind": "val",
+     "name": "col",
+     "spec": "val col : 'a RelCol.col -> 'a t",
+     "doc": "`col c` references column `c` in a relation.\n\n",
+     "page": "sig/REL_EXPR.md#val-col"
+    },
+    {
+     "kind": "val",
+     "name": "lit",
+     "spec": "val lit : 'a -> 'a t",
+     "doc": "`lit x` lifts an arbitrary constant `x` into an expression.\n\n",
+     "page": "sig/REL_EXPR.md#val-lit"
+    },
+    {
+     "kind": "val",
+     "name": "litTyped",
+     "spec": "val litTyped : 'a OrdHash.t * 'a -> 'a t",
+     "doc": "`litTyped (w, x)` lifts constant `x` together with its `OrdHash` witness `w` for polymorphic comparisons.\n\n",
+     "page": "sig/REL_EXPR.md#val-littyped"
+    },
+    {
+     "kind": "val",
+     "name": "litForCol",
+     "spec": "val litForCol : 'a RelCol.col * 'a -> 'a t",
+     "doc": "`litForCol (c, x)` lifts constant `x` carrying `c`'s `OrdHash` witness.\n\n",
+     "page": "sig/REL_EXPR.md#val-litforcol"
+    },
+    {
+     "kind": "val",
+     "name": "litInt",
+     "spec": "val litInt : int -> int t",
+     "doc": "`litInt n` is a SQL-pushable `int` literal.\n\n",
+     "page": "sig/REL_EXPR.md#val-litint"
+    },
+    {
+     "kind": "val",
+     "name": "litInt64",
+     "spec": "val litInt64 : Int64.int -> Int64.int t",
+     "doc": "`litInt64 n` is a SQL-pushable `Int64.int` literal.\n\n",
+     "page": "sig/REL_EXPR.md#val-litint64"
+    },
+    {
+     "kind": "val",
+     "name": "litReal",
+     "spec": "val litReal : real -> real t",
+     "doc": "`litReal x` is a SQL-pushable `real` literal.\n\n",
+     "page": "sig/REL_EXPR.md#val-litreal"
+    },
+    {
+     "kind": "val",
+     "name": "litBool",
+     "spec": "val litBool : bool -> bool t",
+     "doc": "`litBool b` is a SQL-pushable `bool` literal.\n\n",
+     "page": "sig/REL_EXPR.md#val-litbool"
+    },
+    {
+     "kind": "val",
+     "name": "litStr",
+     "spec": "val litStr : string -> string t",
+     "doc": "`litStr s` is a SQL-pushable `string` literal.\n\n",
+     "page": "sig/REL_EXPR.md#val-litstr"
+    },
+    {
+     "kind": "val",
+     "name": "litDate",
+     "spec": "val litDate : CivilDate.t -> CivilDate.t t",
+     "doc": "`litDate d` is a SQL-pushable `CivilDate.t` literal.\n\n",
+     "page": "sig/REL_EXPR.md#val-litdate"
+    },
+    {
+     "kind": "val",
+     "name": "litNull",
+     "spec": "val litNull : unit -> 'a t",
+     "doc": "`litNull ()` is a typed null literal.\n\n",
+     "page": "sig/REL_EXPR.md#val-litnull"
+    },
+    {
+     "kind": "val",
+     "name": "map",
+     "spec": "val map : ('a -> 'b) -> 'a t -> 'b t",
+     "doc": "`map f e` lifts an arbitrary non-null SML function `f` over `e` (evaluated locally as a hybrid residual when backed by SQL).\n\n",
+     "page": "sig/REL_EXPR.md#val-map"
+    },
+    {
+     "kind": "val",
+     "name": "map2",
+     "spec": "val map2 : ('a * 'b -> 'c) -> 'a t * 'b t -> 'c t",
+     "doc": "`map2 f (e1, e2)` lifts a binary non-null SML function `f` over `(e1, e2)`.\n\n",
+     "page": "sig/REL_EXPR.md#val-map2"
+    },
+    {
+     "kind": "val",
+     "name": "mapOpt",
+     "spec": "val mapOpt : ('a option -> 'b option) -> 'a t -> 'b t",
+     "doc": "`mapOpt f e` lifts an option-aware SML function `f` over `e`.\n\n",
+     "page": "sig/REL_EXPR.md#val-mapopt"
+    },
+    {
+     "kind": "val",
+     "name": "map2Opt",
+     "spec": "val map2Opt : ('a option * 'b option -> 'c option) -> 'a t * 'b t -> 'c t",
+     "doc": "`map2Opt f (e1, e2)` lifts a binary option-aware SML function `f` over `(e1, e2)`.\n\n",
+     "page": "sig/REL_EXPR.md#val-map2opt"
+    },
+    {
+     "kind": "val",
+     "name": "ifThenElse",
+     "spec": "val ifThenElse : bool t * 'a t * 'a t -> 'a t",
+     "doc": "`ifThenElse (cond, tExp, fExp)` evaluates `tExp` when `cond` is `SOME true`, else `fExp`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ifthenelse"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : real t * real t -> real t",
+     "doc": "`add (a, b)` computes `a + b` on `real` expressions.\n\n",
+     "page": "sig/REL_EXPR.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : real t * real t -> real t",
+     "doc": "`sub (a, b)` computes `a - b` on `real` expressions.\n\n",
+     "page": "sig/REL_EXPR.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : real t * real t -> real t",
+     "doc": "`mul (a, b)` computes `a * b` on `real` expressions.\n\n",
+     "page": "sig/REL_EXPR.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divReal",
+     "spec": "val divReal : real t * real t -> real t",
+     "doc": "`divReal (a, b)` computes `a / b` on `real` expressions.\n\n",
+     "page": "sig/REL_EXPR.md#val-divreal"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : real t -> real t",
+     "doc": "`neg a` negates `real` expression `a`.\n\n",
+     "page": "sig/REL_EXPR.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "abs",
+     "spec": "val abs : real t -> real t",
+     "doc": "`abs a` computes `|a|` on `real` expression `a`.\n\n",
+     "page": "sig/REL_EXPR.md#val-abs"
+    },
+    {
+     "kind": "val",
+     "name": "addInt",
+     "spec": "val addInt : int t * int t -> int t",
+     "doc": "`addInt (a, b)` computes `a + b` on `int` expressions.\n\n",
+     "page": "sig/REL_EXPR.md#val-addint"
+    },
+    {
+     "kind": "val",
+     "name": "subInt",
+     "spec": "val subInt : int t * int t -> int t",
+     "doc": "`subInt (a, b)` computes `a - b` on `int` expressions.\n\n",
+     "page": "sig/REL_EXPR.md#val-subint"
+    },
+    {
+     "kind": "val",
+     "name": "mulInt",
+     "spec": "val mulInt : int t * int t -> int t",
+     "doc": "`mulInt (a, b)` computes `a * b` on `int` expressions.\n\n",
+     "page": "sig/REL_EXPR.md#val-mulint"
+    },
+    {
+     "kind": "val",
+     "name": "divInt",
+     "spec": "val divInt : int t * int t -> int t",
+     "doc": "`divInt (a, b)` computes integer division on `int` expressions.\n\n",
+     "page": "sig/REL_EXPR.md#val-divint"
+    },
+    {
+     "kind": "val",
+     "name": "modInt",
+     "spec": "val modInt : int t * int t -> int t",
+     "doc": "`modInt (a, b)` computes integer remainder on `int` expressions.\n\n",
+     "page": "sig/REL_EXPR.md#val-modint"
+    },
+    {
+     "kind": "val",
+     "name": "negInt",
+     "spec": "val negInt : int t -> int t",
+     "doc": "`negInt a` negates `int` expression `a`.\n\n",
+     "page": "sig/REL_EXPR.md#val-negint"
+    },
+    {
+     "kind": "val",
+     "name": "absInt",
+     "spec": "val absInt : int t -> int t",
+     "doc": "`absInt a` computes `|a|` on `int` expression `a`.\n\n",
+     "page": "sig/REL_EXPR.md#val-absint"
+    },
+    {
+     "kind": "val",
+     "name": "addInt64",
+     "spec": "val addInt64 : Int64.int t * Int64.int t -> Int64.int t",
+     "doc": "`addInt64 (a, b)` computes `a + b` on `Int64.int` expressions.\n\n",
+     "page": "sig/REL_EXPR.md#val-addint64"
+    },
+    {
+     "kind": "val",
+     "name": "subInt64",
+     "spec": "val subInt64 : Int64.int t * Int64.int t -> Int64.int t",
+     "doc": "`subInt64 (a, b)` computes `a - b` on `Int64.int` expressions.\n\n",
+     "page": "sig/REL_EXPR.md#val-subint64"
+    },
+    {
+     "kind": "val",
+     "name": "mulInt64",
+     "spec": "val mulInt64 : Int64.int t * Int64.int t -> Int64.int t",
+     "doc": "`mulInt64 (a, b)` computes `a * b` on `Int64.int` expressions.\n\n",
+     "page": "sig/REL_EXPR.md#val-mulint64"
+    },
+    {
+     "kind": "val",
+     "name": "divInt64",
+     "spec": "val divInt64 : Int64.int t * Int64.int t -> Int64.int t",
+     "doc": "`divInt64 (a, b)` computes integer division on `Int64.int` expressions.\n\n",
+     "page": "sig/REL_EXPR.md#val-divint64"
+    },
+    {
+     "kind": "val",
+     "name": "toReal",
+     "spec": "val toReal : int t -> real t",
+     "doc": "`toReal e` widens an `int` expression to `real`.\n\n",
+     "page": "sig/REL_EXPR.md#val-toreal"
+    },
+    {
+     "kind": "val",
+     "name": "int64ToReal",
+     "spec": "val int64ToReal : Int64.int t -> real t",
+     "doc": "`int64ToReal e` converts an `Int64.int` expression to `real`.\n\n",
+     "page": "sig/REL_EXPR.md#val-int64toreal"
+    },
+    {
+     "kind": "val",
+     "name": "realToInt",
+     "spec": "val realToInt : real t -> int t",
+     "doc": "`realToInt e` truncates a `real` expression to `int`.\n\n",
+     "page": "sig/REL_EXPR.md#val-realtoint"
+    },
+    {
+     "kind": "val",
+     "name": "strConcat",
+     "spec": "val strConcat : string t * string t -> string t",
+     "doc": "`strConcat (a, b)` concatenates two `string` expressions.\n\n",
+     "page": "sig/REL_EXPR.md#val-strconcat"
+    },
+    {
+     "kind": "val",
+     "name": "strLen",
+     "spec": "val strLen : string t -> int t",
+     "doc": "`strLen e` computes the byte length of `string` expression `e`.\n\n",
+     "page": "sig/REL_EXPR.md#val-strlen"
+    },
+    {
+     "kind": "val",
+     "name": "strUpper",
+     "spec": "val strUpper : string t -> string t",
+     "doc": "`strUpper e` converts ASCII letters in `e` to uppercase.\n\n",
+     "page": "sig/REL_EXPR.md#val-strupper"
+    },
+    {
+     "kind": "val",
+     "name": "strLower",
+     "spec": "val strLower : string t -> string t",
+     "doc": "`strLower e` converts ASCII letters in `e` to lowercase.\n\n",
+     "page": "sig/REL_EXPR.md#val-strlower"
+    },
+    {
+     "kind": "val",
+     "name": "strContains",
+     "spec": "val strContains : string t * string -> bool t",
+     "doc": "`strContains (e, sub)` is `true` iff `sub` occurs as a substring of `e`.\n\n",
+     "page": "sig/REL_EXPR.md#val-strcontains"
+    },
+    {
+     "kind": "val",
+     "name": "eq",
+     "spec": "val eq : 'a t * 'a t -> bool t",
+     "doc": "`eq (a, b)` compares `a` and `b` using 2-valued equality (nulls return `false`; use `eqMissing` for `NULL = NULL`).\n\n",
+     "page": "sig/REL_EXPR.md#val-eq"
+    },
+    {
+     "kind": "val",
+     "name": "ne",
+     "spec": "val ne : 'a t * 'a t -> bool t",
+     "doc": "`ne (a, b)` is the 2-valued inequality `a <> b`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ne"
+    },
+    {
+     "kind": "val",
+     "name": "lt",
+     "spec": "val lt : 'a t * 'a t -> bool t",
+     "doc": "`lt (a, b)` is the 2-valued ordering test `a < b`.\n\n",
+     "page": "sig/REL_EXPR.md#val-lt"
+    },
+    {
+     "kind": "val",
+     "name": "le",
+     "spec": "val le : 'a t * 'a t -> bool t",
+     "doc": "`le (a, b)` is the 2-valued ordering test `a <= b`.\n\n",
+     "page": "sig/REL_EXPR.md#val-le"
+    },
+    {
+     "kind": "val",
+     "name": "gt",
+     "spec": "val gt : 'a t * 'a t -> bool t",
+     "doc": "`gt (a, b)` is the 2-valued ordering test `a > b`.\n\n",
+     "page": "sig/REL_EXPR.md#val-gt"
+    },
+    {
+     "kind": "val",
+     "name": "ge",
+     "spec": "val ge : 'a t * 'a t -> bool t",
+     "doc": "`ge (a, b)` is the 2-valued ordering test `a >= b`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ge"
+    },
+    {
+     "kind": "val",
+     "name": "eqMissing",
+     "spec": "val eqMissing : 'a t * 'a t -> bool t",
+     "doc": "`eqMissing (a, b)` is SQL `IS` / SML `option` equality where `NULL = NULL` is `true`.\n\n",
+     "page": "sig/REL_EXPR.md#val-eqmissing"
+    },
+    {
+     "kind": "val",
+     "name": "andb",
+     "spec": "val andb : bool t * bool t -> bool t",
+     "doc": "`andb (a, b)` is 2-valued conjunction (null treated as `false`).\n\n",
+     "page": "sig/REL_EXPR.md#val-andb"
+    },
+    {
+     "kind": "val",
+     "name": "orb",
+     "spec": "val orb : bool t * bool t -> bool t",
+     "doc": "`orb (a, b)` is 2-valued disjunction (null treated as `false`).\n\n",
+     "page": "sig/REL_EXPR.md#val-orb"
+    },
+    {
+     "kind": "val",
+     "name": "notb",
+     "spec": "val notb : bool t -> bool t",
+     "doc": "`notb a` is 2-valued negation.\n\n",
+     "page": "sig/REL_EXPR.md#val-notb"
+    },
+    {
+     "kind": "val",
+     "name": "isNull",
+     "spec": "val isNull : 'a t -> bool t",
+     "doc": "`isNull e` is `true` iff `e` evaluates to missing.\n\n",
+     "page": "sig/REL_EXPR.md#val-isnull"
+    },
+    {
+     "kind": "val",
+     "name": "isNotNull",
+     "spec": "val isNotNull : 'a t -> bool t",
+     "doc": "`isNotNull e` is `true` iff `e` evaluates to a non-null value.\n\n",
+     "page": "sig/REL_EXPR.md#val-isnotnull"
+    },
+    {
+     "kind": "val",
+     "name": "coalesce",
+     "spec": "val coalesce : 'a t * 'a t -> 'a t",
+     "doc": "`coalesce (a, b)` returns `a` when non-null, otherwise `b`.\n\n",
+     "page": "sig/REL_EXPR.md#val-coalesce"
+    },
+    {
+     "kind": "val",
+     "name": "coalesceList",
+     "spec": "val coalesceList : 'a t list -> 'a t",
+     "doc": "`coalesceList es` returns the first non-null expression in `es`.\n\n",
+     "page": "sig/REL_EXPR.md#val-coalescelist"
+    },
+    {
+     "kind": "val",
+     "name": "isIn",
+     "spec": "val isIn : 'a t * 'a list -> bool t",
+     "doc": "`isIn (e, xs)` tests whether `e` equals any element of `xs`.\n\n",
+     "page": "sig/REL_EXPR.md#val-isin"
+    },
+    {
+     "kind": "val",
+     "name": "between",
+     "spec": "val between : 'a t * 'a t * 'a t -> bool t",
+     "doc": "`between (e, lo, hi)` tests `lo <= e <= hi`.\n\n",
+     "page": "sig/REL_EXPR.md#val-between"
+    },
+    {
+     "kind": "val",
+     "name": "eq3",
+     "spec": "val eq3 : 'a t * 'a t -> bool t",
+     "doc": "`eq3 (a, b)` is 3-valued Kleene equality (null operand yields null).\n\n",
+     "page": "sig/REL_EXPR.md#val-eq3"
+    },
+    {
+     "kind": "val",
+     "name": "ne3",
+     "spec": "val ne3 : 'a t * 'a t -> bool t",
+     "doc": "`ne3 (a, b)` is 3-valued Kleene inequality.\n\n",
+     "page": "sig/REL_EXPR.md#val-ne3"
+    },
+    {
+     "kind": "val",
+     "name": "lt3",
+     "spec": "val lt3 : 'a t * 'a t -> bool t",
+     "doc": "`lt3 (a, b)` is 3-valued Kleene less-than.\n\n",
+     "page": "sig/REL_EXPR.md#val-lt3"
+    },
+    {
+     "kind": "val",
+     "name": "le3",
+     "spec": "val le3 : 'a t * 'a t -> bool t",
+     "doc": "`le3 (a, b)` is 3-valued Kleene less-or-equal.\n\n",
+     "page": "sig/REL_EXPR.md#val-le3"
+    },
+    {
+     "kind": "val",
+     "name": "gt3",
+     "spec": "val gt3 : 'a t * 'a t -> bool t",
+     "doc": "`gt3 (a, b)` is 3-valued Kleene greater-than.\n\n",
+     "page": "sig/REL_EXPR.md#val-gt3"
+    },
+    {
+     "kind": "val",
+     "name": "ge3",
+     "spec": "val ge3 : 'a t * 'a t -> bool t",
+     "doc": "`ge3 (a, b)` is 3-valued Kleene greater-or-equal.\n\n",
+     "page": "sig/REL_EXPR.md#val-ge3"
+    },
+    {
+     "kind": "val",
+     "name": "and3",
+     "spec": "val and3 : bool t * bool t -> bool t",
+     "doc": "`and3 (a, b)` is 3-valued Kleene conjunction (`false AND NULL = false`).\n\n",
+     "page": "sig/REL_EXPR.md#val-and3"
+    },
+    {
+     "kind": "val",
+     "name": "or3",
+     "spec": "val or3 : bool t * bool t -> bool t",
+     "doc": "`or3 (a, b)` is 3-valued Kleene disjunction (`true OR NULL = true`).\n\n",
+     "page": "sig/REL_EXPR.md#val-or3"
+    },
+    {
+     "kind": "val",
+     "name": "not3",
+     "spec": "val not3 : bool t -> bool t",
+     "doc": "`not3 a` is 3-valued Kleene negation (`NOT NULL = NULL`).\n\n",
+     "page": "sig/REL_EXPR.md#val-not3"
+    },
+    {
+     "kind": "val",
+     "name": "isTrue",
+     "spec": "val isTrue : bool t -> bool t",
+     "doc": "`isTrue e` coerces a 3-valued boolean expression to strict 2-valued `bool` (`NONE -> false`).\n\n",
+     "page": "sig/REL_EXPR.md#val-istrue"
+    },
+    {
+     "kind": "val",
+     "name": "deps",
+     "spec": "val deps : 'a t -> FdSet.attr_set",
+     "doc": "`deps e` returns the set of column names referenced by `e` (used for projection pruning and Darwen FD propagation).\n\n",
+     "page": "sig/REL_EXPR.md#val-deps"
+    },
+    {
+     "kind": "val",
+     "name": "selectHints",
+     "spec": "val selectHints : bool t -> FdSet.select_hint list",
+     "doc": "`selectHints e` extracts `ConstEq` and `AttrEq` Darwen FD hints from predicate `e`.\n\n",
+     "page": "sig/REL_EXPR.md#val-selecthints"
+    },
+    {
+     "kind": "val",
+     "name": "isPushable",
+     "spec": "val isPushable : 'a t -> bool",
+     "doc": "`isPushable e` is `true` iff `e` contains only pure SQL-translatable AST nodes (no host `map`/`mapOpt` closures).\n\n",
+     "page": "sig/REL_EXPR.md#val-ispushable"
+    },
+    {
+     "kind": "val",
+     "name": "showExpr",
+     "spec": "val showExpr : 'a t -> string",
+     "doc": "`showExpr e` formats `e` as a human-readable string for `explain` plans.\n\n",
+     "page": "sig/REL_EXPR.md#val-showexpr"
+    },
+    {
+     "kind": "structure",
+     "name": "Ops",
+     "spec": "structure Ops : sig ... end",
+     "doc": "Symbolic expression operators for callers defining local infix fixities.\n\n",
+     "page": "sig/REL_EXPR.md#str-ops"
+    },
+    {
+     "kind": "val",
+     "name": "Ops.+~",
+     "spec": "val +~ : real t * real t -> real t",
+     "doc": "`+~ (a, b)` is `add (a, b)`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ops.op-plus-tilde"
+    },
+    {
+     "kind": "val",
+     "name": "Ops.-~",
+     "spec": "val -~ : real t * real t -> real t",
+     "doc": "`-~ (a, b)` is `sub (a, b)`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ops.op-minus-tilde"
+    },
+    {
+     "kind": "val",
+     "name": "Ops.*~",
+     "spec": "val *~ : real t * real t -> real t",
+     "doc": "`*~ (a, b)` is `mul (a, b)`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ops.op-star-tilde"
+    },
+    {
+     "kind": "val",
+     "name": "Ops./~",
+     "spec": "val /~ : real t * real t -> real t",
+     "doc": "`/~ (a, b)` is `divReal (a, b)`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ops.op-slash-tilde"
+    },
+    {
+     "kind": "val",
+     "name": "Ops.>~",
+     "spec": "val >~ : real t * real t -> bool t",
+     "doc": "`>~ (a, b)` is `gt (a, b)`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ops.op-gt-tilde"
+    },
+    {
+     "kind": "val",
+     "name": "Ops.<~",
+     "spec": "val <~ : real t * real t -> bool t",
+     "doc": "`<~ (a, b)` is `lt (a, b)`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ops.op-lt-tilde"
+    },
+    {
+     "kind": "val",
+     "name": "Ops.>=~",
+     "spec": "val >=~ : real t * real t -> bool t",
+     "doc": "`>=~ (a, b)` is `ge (a, b)`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ops.op-gt-eq-tilde"
+    },
+    {
+     "kind": "val",
+     "name": "Ops.<=~",
+     "spec": "val <=~ : real t * real t -> bool t",
+     "doc": "`<=~ (a, b)` is `le (a, b)`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ops.op-lt-eq-tilde"
+    },
+    {
+     "kind": "val",
+     "name": "Ops.=~",
+     "spec": "val =~ : real t * real t -> bool t",
+     "doc": "`=~ (a, b)` is `eq (a, b)`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ops.op-eq-tilde"
+    },
+    {
+     "kind": "val",
+     "name": "Ops.<>~",
+     "spec": "val <>~ : real t * real t -> bool t",
+     "doc": "`<>~ (a, b)` is `ne (a, b)`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ops.op-lt-gt-tilde"
+    },
+    {
+     "kind": "val",
+     "name": "Ops.&&~",
+     "spec": "val &&~ : bool t * bool t -> bool t",
+     "doc": "`&&~ (a, b)` is `andb (a, b)`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ops.op-amp-amp-tilde"
+    },
+    {
+     "kind": "val",
+     "name": "Ops.||~",
+     "spec": "val ||~ : bool t * bool t -> bool t",
+     "doc": "`||~ (a, b)` is `orb (a, b)`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ops.op-bar-bar-tilde"
+    },
+    {
+     "kind": "val",
+     "name": "Ops.!~",
+     "spec": "val !~ : bool t -> bool t",
+     "doc": "`!~ a` is `notb a`.\n\n",
+     "page": "sig/REL_EXPR.md#val-ops.op-bang-tilde"
+    },
+    {
+     "kind": "structure",
+     "name": "Agg",
+     "spec": "structure Agg : sig ... end",
+     "doc": "Aggregate combinators for `groupBy`, `groupingSets`, `rollup`, `cube`, and `aggAll`.\n\n",
+     "page": "sig/REL_EXPR.md#str-agg"
+    },
+    {
+     "kind": "type",
+     "name": "Agg.spec",
+     "spec": "type spec = agg",
+     "doc": "Aggregate specification type (shared with `RelExpr.agg`).\n\n",
+     "page": "sig/REL_EXPR.md#type-agg.spec"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.outCol",
+     "spec": "val outCol : spec -> RelCol.any_col",
+     "doc": "`outCol a` returns the output column witness produced by aggregate `a`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.outcol"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.count",
+     "spec": "val count : int RelCol.col -> spec",
+     "doc": "`count out` counts all rows in each group into `int` column `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.count"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.countNonNull",
+     "spec": "val countNonNull : int RelCol.col * RelCol.any_col -> spec",
+     "doc": "`countNonNull (out, src)` counts non-null values of `src` into `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.countnonnull"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.countDistinct",
+     "spec": "val countDistinct : int RelCol.col * RelCol.any_col -> spec",
+     "doc": "`countDistinct (out, src)` counts distinct non-null values of `src` into `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.countdistinct"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.sum",
+     "spec": "val sum : real RelCol.col * real RelCol.col -> spec",
+     "doc": "`sum (out, src)` sums `real` column `src` into `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.sum"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.sumInt",
+     "spec": "val sumInt : int RelCol.col * int RelCol.col -> spec",
+     "doc": "`sumInt (out, src)` sums `int` column `src` into `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.sumint"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.sumInt64",
+     "spec": "val sumInt64 : Int64.int RelCol.col * Int64.int RelCol.col -> spec",
+     "doc": "`sumInt64 (out, src)` sums `Int64.int` column `src` into `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.sumint64"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.sumExpr",
+     "spec": "val sumExpr : real RelCol.col -> real expr -> spec",
+     "doc": "`sumExpr out e` sums `real` expression `e` into `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.sumexpr"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.sumIntExpr",
+     "spec": "val sumIntExpr : int RelCol.col -> int expr -> spec",
+     "doc": "`sumIntExpr out e` sums `int` expression `e` into `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.sumintexpr"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.mean",
+     "spec": "val mean : real RelCol.col * real RelCol.col -> spec",
+     "doc": "`mean (out, src)` computes the arithmetic mean of `real` column `src` into `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.mean"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.meanExpr",
+     "spec": "val meanExpr : real RelCol.col -> real expr -> spec",
+     "doc": "`meanExpr out e` computes the arithmetic mean of `real` expression `e` into `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.meanexpr"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.min",
+     "spec": "val min : 'a RelCol.col * 'a RelCol.col -> spec",
+     "doc": "`min (out, src)` computes the minimum value of `src` into `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.min"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.max",
+     "spec": "val max : 'a RelCol.col * 'a RelCol.col -> spec",
+     "doc": "`max (out, src)` computes the maximum value of `src` into `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.max"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.std",
+     "spec": "val std : real RelCol.col * real RelCol.col -> spec",
+     "doc": "`std (out, src)` computes the sample standard deviation of `src` into `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.std"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.var",
+     "spec": "val var : real RelCol.col * real RelCol.col -> spec",
+     "doc": "`var (out, src)` computes the sample variance of `src` into `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.var"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.median",
+     "spec": "val median : real RelCol.col * real RelCol.col -> spec",
+     "doc": "`median (out, src)` computes the median of `src` into `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.median"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.quantile",
+     "spec": "val quantile : real RelCol.col * real RelCol.col * real -> spec",
+     "doc": "`quantile (out, src, q)` computes the `q`\\-quantile (`0.0 <= q <= 1.0`) of `src` into `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.quantile"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.first",
+     "spec": "val first : 'a RelCol.col * 'a RelCol.col -> spec",
+     "doc": "`first (out, src)` picks the first non-null value of `src` in the group.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.first"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.last",
+     "spec": "val last : 'a RelCol.col * 'a RelCol.col -> spec",
+     "doc": "`last (out, src)` picks the last non-null value of `src` in the group.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.last"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.collect",
+     "spec": "val collect : 'a list RelCol.col * 'a RelCol.col -> spec",
+     "doc": "`collect (out, src)` collects non-null values of `src` into a list column `out`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.collect"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.the",
+     "spec": "val the : 'a RelCol.col * 'a RelCol.col -> spec",
+     "doc": "`the (out, src)` asserts every non-null value in the group is identical and returns it, raising `Domain` otherwise.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.the"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.fold",
+     "spec": "val fold : {out : 'b RelCol.col, src : 'a RelCol.col, init : 'b, step : 'a * 'b -> 'b} -> spec",
+     "doc": "`fold {out, src, init, step}` reduces non-null values of `src` using custom SML accumulator `step`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.fold"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.foldExpr",
+     "spec": "val foldExpr : {out : 'b RelCol.col, expr : 'a expr, init : 'b, step : 'a * 'b -> 'b} -> spec",
+     "doc": "`foldExpr {out, expr, init, step}` reduces non-null values of expression `expr` using `step`.\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.foldexpr"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.filter",
+     "spec": "val filter : bool expr * spec -> spec",
+     "doc": "`filter (pred, a)` evaluates aggregate `a` only over rows in each group satisfying `pred` (SQL `FILTER (WHERE ...)`).\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.filter"
+    },
+    {
+     "kind": "val",
+     "name": "Agg.grouping",
+     "spec": "val grouping : int RelCol.col * RelCol.any_col list -> spec",
+     "doc": "`grouping (out, cols)` emits the SQL `GROUPING` subtotal bitmask into `out` (`1` where rolled up, `0` where active).\n\n",
+     "page": "sig/REL_EXPR.md#val-agg.grouping"
+    },
+    {
+     "kind": "structure",
+     "name": "Order",
+     "spec": "structure Order : sig ... end",
+     "doc": "Sort and as-of join direction combinators.\n\n",
+     "page": "sig/REL_EXPR.md#str-order"
+    },
+    {
+     "kind": "type",
+     "name": "Order.sort_spec",
+     "spec": "type sort_spec = sort_spec",
+     "doc": "Sort order specification (shared with `RelExpr.sort_spec`).\n\n",
+     "page": "sig/REL_EXPR.md#type-order.sort_spec"
+    },
+    {
+     "kind": "type",
+     "name": "Order.asof_dir",
+     "spec": "type 'k asof_dir = 'k asof_dir",
+     "doc": "As-of join direction (shared with `RelExpr.asof_dir`).\n\n",
+     "page": "sig/REL_EXPR.md#type-order.asof_dir"
+    },
+    {
+     "kind": "val",
+     "name": "Order.asc",
+     "spec": "val asc : 'a RelCol.col -> sort_spec",
+     "doc": "`asc c` sorts column `c` ascending with nulls first.\n\n",
+     "page": "sig/REL_EXPR.md#val-order.asc"
+    },
+    {
+     "kind": "val",
+     "name": "Order.desc",
+     "spec": "val desc : 'a RelCol.col -> sort_spec",
+     "doc": "`desc c` sorts column `c` descending with nulls last.\n\n",
+     "page": "sig/REL_EXPR.md#val-order.desc"
+    },
+    {
+     "kind": "val",
+     "name": "Order.ascNullsLast",
+     "spec": "val ascNullsLast : 'a RelCol.col -> sort_spec",
+     "doc": "`ascNullsLast c` sorts column `c` ascending with nulls last.\n\n",
+     "page": "sig/REL_EXPR.md#val-order.ascnullslast"
+    },
+    {
+     "kind": "val",
+     "name": "Order.descNullsFirst",
+     "spec": "val descNullsFirst : 'a RelCol.col -> sort_spec",
+     "doc": "`descNullsFirst c` sorts column `c` descending with nulls first.\n\n",
+     "page": "sig/REL_EXPR.md#val-order.descnullsfirst"
+    },
+    {
+     "kind": "val",
+     "name": "Order.backward",
+     "spec": "val backward : 'k asof_dir",
+     "doc": "Matches the greatest right key `<=` left key.\n\n",
+     "page": "sig/REL_EXPR.md#val-order.backward"
+    },
+    {
+     "kind": "val",
+     "name": "Order.forward",
+     "spec": "val forward : 'k asof_dir",
+     "doc": "Matches the least right key `>=` left key.\n\n",
+     "page": "sig/REL_EXPR.md#val-order.forward"
+    },
+    {
+     "kind": "val",
+     "name": "Order.nearest",
+     "spec": "val nearest : ('k * 'k -> real) -> 'k asof_dir",
+     "doc": "`nearest dist` matches the closest right key under distance metric `dist`.\n\n",
+     "page": "sig/REL_EXPR.md#val-order.nearest"
+    },
+    {
+     "kind": "val",
+     "name": "Order.withTolerance",
+     "spec": "val withTolerance : 'k asof_dir * ('k * 'k -> bool) -> 'k asof_dir",
+     "doc": "`withTolerance (dir, ok)` restricts as-of matches to key pairs satisfying `ok (leftKey, rightKey)`.\n\n",
+     "page": "sig/REL_EXPR.md#val-order.withtolerance"
+    },
+    {
+     "kind": "structure",
+     "name": "Win",
+     "spec": "structure Win : sig ... end",
+     "doc": "Partitioned window function combinators evaluated in a single pass per partition.\n\n",
+     "page": "sig/REL_EXPR.md#str-win"
+    },
+    {
+     "kind": "datatype",
+     "name": "Win.rolling_op",
+     "spec": "datatype rolling_op = datatype rolling_op",
+     "doc": "Rolling operator tag (shared with `RelExpr.rolling_op`).\n\n",
+     "page": "sig/REL_EXPR.md#type-win.rolling_op"
+    },
+    {
+     "kind": "type",
+     "name": "Win.spec",
+     "spec": "type spec = win_spec",
+     "doc": "Window specification (shared with `RelExpr.win_spec`).\n\n",
+     "page": "sig/REL_EXPR.md#type-win.spec"
+    },
+    {
+     "kind": "val",
+     "name": "Win.rowNumber",
+     "spec": "val rowNumber : int RelCol.col -> spec",
+     "doc": "`rowNumber out` assigns 1-based row numbers within each partition.\n\n",
+     "page": "sig/REL_EXPR.md#val-win.rownumber"
+    },
+    {
+     "kind": "val",
+     "name": "Win.rank",
+     "spec": "val rank : int RelCol.col -> spec",
+     "doc": "`rank out` assigns standard competition ranks with gaps on ties.\n\n",
+     "page": "sig/REL_EXPR.md#val-win.rank"
+    },
+    {
+     "kind": "val",
+     "name": "Win.denseRank",
+     "spec": "val denseRank : int RelCol.col -> spec",
+     "doc": "`denseRank out` assigns dense ranks without gaps on ties.\n\n",
+     "page": "sig/REL_EXPR.md#val-win.denserank"
+    },
+    {
+     "kind": "val",
+     "name": "Win.ntile",
+     "spec": "val ntile : int RelCol.col * int -> spec",
+     "doc": "`ntile (out, buckets)` divides each partition into `buckets` nearly equal 1-based tiles.\n\n",
+     "page": "sig/REL_EXPR.md#val-win.ntile"
+    },
+    {
+     "kind": "val",
+     "name": "Win.percentRank",
+     "spec": "val percentRank : real RelCol.col -> spec",
+     "doc": "`percentRank out` computes `(rank - 1) / (n - 1)` in `[0.0, 1.0]`.\n\n",
+     "page": "sig/REL_EXPR.md#val-win.percentrank"
+    },
+    {
+     "kind": "val",
+     "name": "Win.cumeDist",
+     "spec": "val cumeDist : real RelCol.col -> spec",
+     "doc": "`cumeDist out` computes cumulative distribution `peers_up_to_row / n`.\n\n",
+     "page": "sig/REL_EXPR.md#val-win.cumedist"
+    },
+    {
+     "kind": "val",
+     "name": "Win.lag",
+     "spec": "val lag : {out : 'a RelCol.col, src : 'a RelCol.col, offset : int, default : 'a option} -> spec",
+     "doc": "`lag {out, src, offset, default}` reads `src` from `offset` rows earlier in the partition.\n\n",
+     "page": "sig/REL_EXPR.md#val-win.lag"
+    },
+    {
+     "kind": "val",
+     "name": "Win.lead",
+     "spec": "val lead : {out : 'a RelCol.col, src : 'a RelCol.col, offset : int, default : 'a option} -> spec",
+     "doc": "`lead {out, src, offset, default}` reads `src` from `offset` rows later in the partition.\n\n",
+     "page": "sig/REL_EXPR.md#val-win.lead"
+    },
+    {
+     "kind": "val",
+     "name": "Win.cumsum",
+     "spec": "val cumsum : real RelCol.col * real RelCol.col -> spec",
+     "doc": "`cumsum (out, src)` computes the cumulative sum of `real` column `src`.\n\n",
+     "page": "sig/REL_EXPR.md#val-win.cumsum"
+    },
+    {
+     "kind": "val",
+     "name": "Win.cumsumInt",
+     "spec": "val cumsumInt : int RelCol.col * int RelCol.col -> spec",
+     "doc": "`cumsumInt (out, src)` computes the cumulative sum of `int` column `src`.\n\n",
+     "page": "sig/REL_EXPR.md#val-win.cumsumint"
+    },
+    {
+     "kind": "val",
+     "name": "Win.cumprod",
+     "spec": "val cumprod : real RelCol.col * real RelCol.col -> spec",
+     "doc": "`cumprod (out, src)` computes the cumulative product of `real` column `src`.\n\n",
+     "page": "sig/REL_EXPR.md#val-win.cumprod"
+    },
+    {
+     "kind": "val",
+     "name": "Win.cummin",
+     "spec": "val cummin : 'a RelCol.col * 'a RelCol.col -> spec",
+     "doc": "`cummin (out, src)` computes the running minimum of `src`.\n\n",
+     "page": "sig/REL_EXPR.md#val-win.cummin"
+    },
+    {
+     "kind": "val",
+     "name": "Win.cummax",
+     "spec": "val cummax : 'a RelCol.col * 'a RelCol.col -> spec",
+     "doc": "`cummax (out, src)` computes the running maximum of `src`.\n\n",
+     "page": "sig/REL_EXPR.md#val-win.cummax"
+    },
+    {
+     "kind": "val",
+     "name": "Win.rolling",
+     "spec": "val rolling : {out : real RelCol.col, src : real RelCol.col, windowSize : int,\n               minPeriods : int, aggOp : rolling_op} -> spec",
+     "doc": "`rolling {out, src, windowSize, minPeriods, aggOp}` computes a trailing count-based rolling aggregate.\n\n",
+     "page": "sig/REL_EXPR.md#val-win.rolling"
+    },
+    {
+     "kind": "val",
+     "name": "Win.rollingRange",
+     "spec": "val rollingRange : {out : real RelCol.col, src : real RelCol.col, by : 'k RelCol.col,\n                    inWindow : 'k * 'k -> bool, aggOp : rolling_op} -> spec",
+     "doc": "`rollingRange {out, src, by, inWindow, aggOp}` computes a trailing range-based rolling aggregate over monotonic key `by`.\n\n",
+     "page": "sig/REL_EXPR.md#val-win.rollingrange"
+    }
+   ]
+  },
+  "REL_FMT": {
+   "doc": "Demand-loaded `Pretty.doc` Unicode and ASCII tabular rendering for `Rel.t`,\n`Rel.ordered`, and `RelOltp.t`.\n\n",
+   "page": "sig/REL_FMT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "role",
+     "spec": "datatype role =\n    RoleBorder\n  | RoleHeader\n  | RoleType\n  | RoleNumber\n  | RoleNull\n  | RoleText",
+     "doc": "Semantic style role attached to `Pretty.doc` annotations.\n\n",
+     "page": "sig/REL_FMT.md#type-role"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  maxRows : int,\n  maxCols : int,\n  maxCellWidth : int,\n  ascii : bool,\n  showTypes : bool,\n  showFds : bool\n}",
+     "doc": "Table rendering budget and style options.\n\n",
+     "page": "sig/REL_FMT.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default formatting options (`maxRows = 20`, `maxCols = 12`, `maxCellWidth = 32`, Unicode borders).\n\n",
+     "page": "sig/REL_FMT.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : options -> Rel.t -> role Pretty.doc",
+     "doc": "`toDoc opts r` lays out `r` as an annotated `role Pretty.doc`.\n\n",
+     "page": "sig/REL_FMT.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : Rel.t -> string",
+     "doc": "`toString r` renders `r` to a plain string using `defaultOptions`.\n\n",
+     "page": "sig/REL_FMT.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toStringWith",
+     "spec": "val toStringWith : options -> Rel.t -> string",
+     "doc": "`toStringWith opts r` renders `r` to a plain string under `opts`.\n\n",
+     "page": "sig/REL_FMT.md#val-tostringwith"
+    },
+    {
+     "kind": "val",
+     "name": "orderedToDoc",
+     "spec": "val orderedToDoc : options -> Rel.ordered -> role Pretty.doc",
+     "doc": "`orderedToDoc opts ord` lays out Tier-2 ordered sequence `ord` as a `role Pretty.doc`.\n\n",
+     "page": "sig/REL_FMT.md#val-orderedtodoc"
+    },
+    {
+     "kind": "val",
+     "name": "orderedToString",
+     "spec": "val orderedToString : Rel.ordered -> string",
+     "doc": "`orderedToString ord` renders `ord` using `defaultOptions`.\n\n",
+     "page": "sig/REL_FMT.md#val-orderedtostring"
+    },
+    {
+     "kind": "val",
+     "name": "oltpToDoc",
+     "spec": "val oltpToDoc : options -> RelOltp.t -> role Pretty.doc",
+     "doc": "`oltpToDoc opts tbl` lays out persistent OLTP table `tbl` as a `role Pretty.doc`.\n\n",
+     "page": "sig/REL_FMT.md#val-oltptodoc"
+    }
+   ]
+  },
+  "REL_IO": {
+   "doc": "Demand-loaded CSV/TSV (`lib/csv`) and JSON/NDJSON (`lib/json`) ingestion\nand serialization bridges for `Rel.t`.\n\n",
+   "page": "sig/REL_IO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "fromCsvString",
+     "spec": "val fromCsvString : {schema : RelCol.any_col list, options : Csv.options} -> string -> Rel.t",
+     "doc": "`fromCsvString {schema, options} text` ingests RFC 4180 CSV `text` directly into unboxed columnar `Rel.t` via single-pass slice scanning.\n\n",
+     "page": "sig/REL_IO.md#val-fromcsvstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromCsvFile",
+     "spec": "val fromCsvFile : {schema : RelCol.any_col list, options : Csv.options} -> string -> Rel.t",
+     "doc": "`fromCsvFile {schema, options} path` streams and ingests the CSV file at `path` into `Rel.t`.\n\n",
+     "page": "sig/REL_IO.md#val-fromcsvfile"
+    },
+    {
+     "kind": "val",
+     "name": "fromCsvInfer",
+     "spec": "val fromCsvInfer : {options : Csv.options, sampleRows : int} -> string -> Rel.t",
+     "doc": "`fromCsvInfer {options, sampleRows} text` infers column types automatically from up to `sampleRows` rows and ingests `text` into `Rel.t`.\n\n",
+     "page": "sig/REL_IO.md#val-fromcsvinfer"
+    },
+    {
+     "kind": "val",
+     "name": "fromCsvFileInfer",
+     "spec": "val fromCsvFileInfer : {options : Csv.options, sampleRows : int} -> string -> Rel.t",
+     "doc": "`fromCsvFileInfer {options, sampleRows} path` infers column types and ingests the CSV file at `path` into `Rel.t`.\n\n",
+     "page": "sig/REL_IO.md#val-fromcsvfileinfer"
+    },
+    {
+     "kind": "val",
+     "name": "toCsvString",
+     "spec": "val toCsvString : Csv.options -> Rel.t -> string",
+     "doc": "`toCsvString opts r` serializes `r` to RFC 4180 CSV text.\n\n",
+     "page": "sig/REL_IO.md#val-tocsvstring"
+    },
+    {
+     "kind": "val",
+     "name": "toCsvFile",
+     "spec": "val toCsvFile : Csv.options -> string -> Rel.t -> unit",
+     "doc": "`toCsvFile opts path r` writes `r` as RFC 4180 CSV text to `path`.\n\n",
+     "page": "sig/REL_IO.md#val-tocsvfile"
+    },
+    {
+     "kind": "val",
+     "name": "fromJson",
+     "spec": "val fromJson : RelCol.any_col list -> Json.value -> Rel.t",
+     "doc": "`fromJson schema v` decodes a JSON array of objects `v` into `Rel.t` under `schema`.\n\n",
+     "page": "sig/REL_IO.md#val-fromjson"
+    },
+    {
+     "kind": "val",
+     "name": "fromJsonString",
+     "spec": "val fromJsonString : RelCol.any_col list -> string -> Rel.t",
+     "doc": "`fromJsonString schema text` parses JSON array text `text` into `Rel.t`.\n\n",
+     "page": "sig/REL_IO.md#val-fromjsonstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromNdjson",
+     "spec": "val fromNdjson : RelCol.any_col list -> string -> Rel.t",
+     "doc": "`fromNdjson schema text` parses newline-delimited JSON objects into `Rel.t`.\n\n",
+     "page": "sig/REL_IO.md#val-fromndjson"
+    },
+    {
+     "kind": "val",
+     "name": "toJson",
+     "spec": "val toJson : Rel.t -> Json.value",
+     "doc": "`toJson r` encodes `r` as a JSON array of row objects.\n\n",
+     "page": "sig/REL_IO.md#val-tojson"
+    },
+    {
+     "kind": "val",
+     "name": "toJsonString",
+     "spec": "val toJsonString : Rel.t -> string",
+     "doc": "`toJsonString r` serializes `r` as compact JSON text.\n\n",
+     "page": "sig/REL_IO.md#val-tojsonstring"
+    },
+    {
+     "kind": "val",
+     "name": "toNdjson",
+     "spec": "val toNdjson : Rel.t -> string",
+     "doc": "`toNdjson r` serializes `r` as newline-delimited JSON objects.\n\n",
+     "page": "sig/REL_IO.md#val-tondjson"
+    }
+   ]
+  },
+  "REL_IVM": {
+   "doc": "Top-level IVM and semiring bundle exporting built-in semirings, generic DBSP\nZ-sets, and specialized unboxed integer-keyed incremental views (`B10`).\n\n",
+   "page": "sig/REL_IVM.md",
+   "members": [
+    {
+     "kind": "structure",
+     "name": "BoolSemiring",
+     "spec": "structure BoolSemiring : SEMIRING where type w = bool",
+     "doc": "Boolean semiring `(bool, false, true, orelse, andalso)` recovering strict relational sets.\n\n",
+     "page": "sig/REL_IVM.md#str-boolsemiring"
+    },
+    {
+     "kind": "structure",
+     "name": "NatSemiring",
+     "spec": "structure NatSemiring : SEMIRING where type w = int",
+     "doc": "Natural-number semiring over `int` with `+` and `op *` recovering SQL/DataFrame bags.\n\n",
+     "page": "sig/REL_IVM.md#str-natsemiring"
+    },
+    {
+     "kind": "structure",
+     "name": "ZSemiring",
+     "spec": "structure ZSemiring : SEMIRING where type w = int",
+     "doc": "Signed integer ring over `int` with `+` and `op *` powering DBSP Z-sets and incremental deltas.\n\n",
+     "page": "sig/REL_IVM.md#str-zsemiring"
+    },
+    {
+     "kind": "structure",
+     "name": "TropicalSemiring",
+     "spec": "structure TropicalSemiring : SEMIRING",
+     "doc": "Min-plus tropical semiring for shortest-path and minimum-cost provenance.\n\n",
+     "page": "sig/REL_IVM.md#str-tropicalsemiring"
+    },
+    {
+     "kind": "structure",
+     "name": "WhySemiring",
+     "spec": "structure WhySemiring : SEMIRING",
+     "doc": "Why-provenance witness-set semiring tracking lineage sets of source tuple tags.\n\n",
+     "page": "sig/REL_IVM.md#str-whysemiring"
+    },
+    {
+     "kind": "type",
+     "name": "zrel",
+     "spec": "type 'a zrel",
+     "doc": "Signed Z-set relation (`int` weights).\n\n",
+     "page": "sig/REL_IVM.md#type-zrel"
+    },
+    {
+     "kind": "type",
+     "name": "join_state",
+     "spec": "type ('a, 'b, 'k, 'c) join_state",
+     "doc": "Stateful indexed incremental join state maintaining `R` and `S` across delta streams.\n\n",
+     "page": "sig/REL_IVM.md#type-join_state"
+    },
+    {
+     "kind": "type",
+     "name": "group_sum_state",
+     "spec": "type ('a, 'k, 'c) group_sum_state",
+     "doc": "Stateful incremental integer group-sum state.\n\n",
+     "page": "sig/REL_IVM.md#type-group_sum_state"
+    },
+    {
+     "kind": "type",
+     "name": "group_sum_real_state",
+     "spec": "type ('a, 'k, 'c) group_sum_real_state",
+     "doc": "Stateful incremental real group-sum state.\n\n",
+     "page": "sig/REL_IVM.md#type-group_sum_real_state"
+    },
+    {
+     "kind": "type",
+     "name": "distinct_state",
+     "spec": "type 'a distinct_state",
+     "doc": "Stateful incremental distinct threshold state.\n\n",
+     "page": "sig/REL_IVM.md#type-distinct_state"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : 'a OrdHash.t -> 'a zrel",
+     "doc": "`empty ord` creates an empty Z-set.\n\n",
+     "page": "sig/REL_IVM.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromList",
+     "spec": "val fromList : 'a OrdHash.t -> 'a list -> 'a zrel",
+     "doc": "`fromList ord xs` builds a Z-set with weight `+1` per element of `xs`.\n\n",
+     "page": "sig/REL_IVM.md#val-fromlist"
+    },
+    {
+     "kind": "val",
+     "name": "fromWeightedList",
+     "spec": "val fromWeightedList : 'a OrdHash.t -> ('a * int) list -> 'a zrel",
+     "doc": "`fromWeightedList ord kws` builds a Z-set from signed `(tuple, weight)` pairs.\n\n",
+     "page": "sig/REL_IVM.md#val-fromweightedlist"
+    },
+    {
+     "kind": "val",
+     "name": "toWeightedList",
+     "spec": "val toWeightedList : 'a zrel -> ('a * int) list",
+     "doc": "`toWeightedList r` returns all non-zero `(tuple, weight)` pairs in ascending order.\n\n",
+     "page": "sig/REL_IVM.md#val-toweightedlist"
+    },
+    {
+     "kind": "val",
+     "name": "support",
+     "spec": "val support : 'a zrel -> 'a list",
+     "doc": "`support r` returns tuples with weight `> 0`.\n\n",
+     "page": "sig/REL_IVM.md#val-support"
+    },
+    {
+     "kind": "val",
+     "name": "weight",
+     "spec": "val weight : 'a zrel -> 'a -> int",
+     "doc": "`weight r x` returns the signed integer weight of `x` in `r`.\n\n",
+     "page": "sig/REL_IVM.md#val-weight"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a zrel * 'a zrel -> 'a zrel",
+     "doc": "`add (a, b)` computes `a + b`.\n\n",
+     "page": "sig/REL_IVM.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a zrel * 'a zrel -> 'a zrel",
+     "doc": "`sub (a, b)` computes `a - b`.\n\n",
+     "page": "sig/REL_IVM.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a zrel -> 'a zrel",
+     "doc": "`neg r` negates every weight in `r`.\n\n",
+     "page": "sig/REL_IVM.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "select",
+     "spec": "val select : ('a -> bool) -> 'a zrel -> 'a zrel",
+     "doc": "`select pred r` filters `r` linearly (`select (a + b) = select a + select b`).\n\n",
+     "page": "sig/REL_IVM.md#val-select"
+    },
+    {
+     "kind": "val",
+     "name": "project",
+     "spec": "val project : 'b OrdHash.t -> ('a -> 'b) -> 'a zrel -> 'b zrel",
+     "doc": "`project outOrd f r` maps and sums colliding weights linearly.\n\n",
+     "page": "sig/REL_IVM.md#val-project"
+    },
+    {
+     "kind": "val",
+     "name": "distinct",
+     "spec": "val distinct : 'a zrel -> 'a zrel",
+     "doc": "`distinct r` applies the threshold operator `w > 0 -> 1 | _ -> 0`.\n\n",
+     "page": "sig/REL_IVM.md#val-distinct"
+    },
+    {
+     "kind": "val",
+     "name": "initJoin",
+     "spec": "val initJoin : {leftKey : 'a -> 'k, rightKey : 'b -> 'k, keyOrd : 'k OrdHash.t,\n                combine : 'a * 'b -> 'c, outOrd : 'c OrdHash.t}\n               -> 'a zrel * 'b zrel -> ('a, 'b, 'k, 'c) join_state * 'c zrel",
+     "doc": "`initJoin spec (r0, s0)` initializes stateful DBSP join maintenance and returns `(state, r0 |><| s0)`.\n\n",
+     "page": "sig/REL_IVM.md#val-initjoin"
+    },
+    {
+     "kind": "val",
+     "name": "stepJoin",
+     "spec": "val stepJoin : ('a, 'b, 'k, 'c) join_state * 'a zrel * 'b zrel -> ('a, 'b, 'k, 'c) join_state * 'c zrel",
+     "doc": "`stepJoin (st, dR, dS)` advances the join state by deltas `(dR, dS)` in `O(|dR| + |dS|)` probes, returning `(st', dOut)`.\n\n",
+     "page": "sig/REL_IVM.md#val-stepjoin"
+    },
+    {
+     "kind": "val",
+     "name": "initGroupSum",
+     "spec": "val initGroupSum : {key : 'a -> 'k, keyOrd : 'k OrdHash.t, value : 'a -> int,\n                    combine : 'k * int -> 'c, outOrd : 'c OrdHash.t}\n                   -> 'a zrel -> ('a, 'k, 'c) group_sum_state * 'c zrel",
+     "doc": "`initGroupSum spec r0` initializes incremental integer group-sum maintenance.\n\n",
+     "page": "sig/REL_IVM.md#val-initgroupsum"
+    },
+    {
+     "kind": "val",
+     "name": "stepGroupSum",
+     "spec": "val stepGroupSum : ('a, 'k, 'c) group_sum_state * 'a zrel -> ('a, 'k, 'c) group_sum_state * 'c zrel",
+     "doc": "`stepGroupSum (st, dR)` updates the group-sum state with delta `dR` and emits output delta `dOut`.\n\n",
+     "page": "sig/REL_IVM.md#val-stepgroupsum"
+    },
+    {
+     "kind": "val",
+     "name": "initGroupSumReal",
+     "spec": "val initGroupSumReal : {key : 'a -> 'k, keyOrd : 'k OrdHash.t, value : 'a -> real,\n                        combine : 'k * real -> 'c, outOrd : 'c OrdHash.t}\n                       -> 'a zrel -> ('a, 'k, 'c) group_sum_real_state * 'c zrel",
+     "doc": "`initGroupSumReal spec r0` initializes incremental `real` group-sum maintenance.\n\n",
+     "page": "sig/REL_IVM.md#val-initgroupsumreal"
+    },
+    {
+     "kind": "val",
+     "name": "stepGroupSumReal",
+     "spec": "val stepGroupSumReal : ('a, 'k, 'c) group_sum_real_state * 'a zrel -> ('a, 'k, 'c) group_sum_real_state * 'c zrel",
+     "doc": "`stepGroupSumReal (st, dR)` updates the `real` group-sum state with delta `dR`.\n\n",
+     "page": "sig/REL_IVM.md#val-stepgroupsumreal"
+    },
+    {
+     "kind": "val",
+     "name": "initDistinct",
+     "spec": "val initDistinct : 'a OrdHash.t -> 'a zrel -> 'a distinct_state * 'a zrel",
+     "doc": "`initDistinct ord r0` initializes incremental distinct threshold maintenance.\n\n",
+     "page": "sig/REL_IVM.md#val-initdistinct"
+    },
+    {
+     "kind": "val",
+     "name": "stepDistinct",
+     "spec": "val stepDistinct : 'a distinct_state * 'a zrel -> 'a distinct_state * 'a zrel",
+     "doc": "`stepDistinct (st, dR)` computes the exact output delta of `distinct` under input delta `dR`.\n\n",
+     "page": "sig/REL_IVM.md#val-stepdistinct"
+    },
+    {
+     "kind": "type",
+     "name": "int_join_sum_view",
+     "spec": "type int_join_sum_view",
+     "doc": "Specialized hash-bucketed integer-keyed incremental join + real-sum view (`B10 <500 ms` at 50k rows).\n\n",
+     "page": "sig/REL_IVM.md#type-int_join_sum_view"
+    },
+    {
+     "kind": "val",
+     "name": "initIntJoinSum",
+     "spec": "val initIntJoinSum : {leftKey : int RelCol.col, leftVal : real RelCol.col,\n                      rightKey : int RelCol.col, rightGroup : int RelCol.col}\n                     -> Rel.t * Rel.t -> int_join_sum_view * (int * real) list",
+     "doc": "`initIntJoinSum spec (leftRel, rightRel)` initializes an unboxed integer-keyed incremental join-and-sum view directly from `Rel.t`.\n\n",
+     "page": "sig/REL_IVM.md#val-initintjoinsum"
+    },
+    {
+     "kind": "val",
+     "name": "stepIntJoinSum",
+     "spec": "val stepIntJoinSum : int_join_sum_view * Rel.t * Rel.t * Rel.t * Rel.t\n                     -> int_join_sum_view * (int * real) list",
+     "doc": "`stepIntJoinSum (view, leftIns, leftDel, rightIns, rightDel)` applies signed delta batches and returns updated `(groupKey, deltaSum)` pairs.\n\n",
+     "page": "sig/REL_IVM.md#val-stepintjoinsum"
+    },
+    {
+     "kind": "val",
+     "name": "snapshotIntJoinSum",
+     "spec": "val snapshotIntJoinSum : {groupCol : int RelCol.col, sumCol : real RelCol.col} -> int_join_sum_view -> Rel.t",
+     "doc": "`snapshotIntJoinSum view` returns the current materialized `(groupKey, totalSum)` relation of `view`.\n\n",
+     "page": "sig/REL_IVM.md#val-snapshotintjoinsum"
+    }
+   ]
+  },
+  "REL_OLTP": {
+   "doc": "Persistent 16-way HAMT and AVL snapshot-isolated OLTP table engine with\ntyped zero-exn row views, O(log n) single-row mutations, and O(log n + k)\nordered range scans (`B11`).\n\n",
+   "page": "sig/REL_OLTP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Persistent snapshot-isolated OLTP table indexed by a primary key.\n\n",
+     "page": "sig/REL_OLTP.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "row",
+     "spec": "type row",
+     "doc": "Opaque typed row handle (no raw `exn` exposed).\n\n",
+     "page": "sig/REL_OLTP.md#type-row"
+    },
+    {
+     "kind": "type",
+     "name": "cell",
+     "spec": "type cell",
+     "doc": "Single cell assignment for constructing an OLTP row.\n\n",
+     "page": "sig/REL_OLTP.md#type-cell"
+    },
+    {
+     "kind": "val",
+     "name": "cell",
+     "spec": "val cell : 'a RelCol.col * 'a -> cell",
+     "doc": "`cell (c, v)` binds non-null value `v` to column witness `c`.\n\n",
+     "page": "sig/REL_OLTP.md#val-cell"
+    },
+    {
+     "kind": "val",
+     "name": "cellOpt",
+     "spec": "val cellOpt : 'a RelCol.col * 'a option -> cell",
+     "doc": "`cellOpt (c, v)` binds optional value `v` to column witness `c`.\n\n",
+     "page": "sig/REL_OLTP.md#val-cellopt"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : 'a RelCol.col -> row -> 'a",
+     "doc": "`get c r` extracts non-null column `c` from row `r`.\n\n",
+     "page": "sig/REL_OLTP.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "getOpt",
+     "spec": "val getOpt : 'a RelCol.col -> row -> 'a option",
+     "doc": "`getOpt c r` extracts nullable column `c` from row `r`.\n\n",
+     "page": "sig/REL_OLTP.md#val-getopt"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : {cols : RelCol.any_col list, keyCols : RelCol.any_col list,\n             fds : FdSet.t, rejectNaN : bool} -> t",
+     "doc": "`empty {cols, keyCols, fds, rejectNaN}` builds an empty persistent OLTP table.\n\n",
+     "page": "sig/REL_OLTP.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromRel",
+     "spec": "val fromRel : RelCol.any_col list -> Rel.t -> t",
+     "doc": "`fromRel keyCols r` indexes materialized relation `r` into a persistent OLTP table keyed by `keyCols`.\n\n",
+     "page": "sig/REL_OLTP.md#val-fromrel"
+    },
+    {
+     "kind": "val",
+     "name": "toRel",
+     "spec": "val toRel : t -> Rel.t",
+     "doc": "`toRel tbl` converts `tbl` back to an unboxed columnar `Rel.t`.\n\n",
+     "page": "sig/REL_OLTP.md#val-torel"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : t -> int",
+     "doc": "`size tbl` returns the row count of `tbl` in `O(1)` time.\n\n",
+     "page": "sig/REL_OLTP.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : t -> bool",
+     "doc": "`isEmpty tbl` is `true` iff `size tbl = 0`.\n\n",
+     "page": "sig/REL_OLTP.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "schema",
+     "spec": "val schema : t -> (string * RelCol.col_kind) list",
+     "doc": "`schema tbl` returns `(columnName, colKind)` pairs of `tbl`.\n\n",
+     "page": "sig/REL_OLTP.md#val-schema"
+    },
+    {
+     "kind": "val",
+     "name": "lookup",
+     "spec": "val lookup : 'k RelCol.col * 'k -> t -> row option",
+     "doc": "`lookup (c, k) tbl` probes single-column primary key `c = k` in `O(log n)` time.\n\n",
+     "page": "sig/REL_OLTP.md#val-lookup"
+    },
+    {
+     "kind": "val",
+     "name": "lookupInt",
+     "spec": "val lookupInt : int -> t -> row option",
+     "doc": "`lookupInt k tbl` is the unboxed fast path for single-column `int` primary keys.\n\n",
+     "page": "sig/REL_OLTP.md#val-lookupint"
+    },
+    {
+     "kind": "val",
+     "name": "lookupKey",
+     "spec": "val lookupKey : cell list -> t -> row option",
+     "doc": "`lookupKey cells tbl` probes a composite primary key given by `cells`.\n\n",
+     "page": "sig/REL_OLTP.md#val-lookupkey"
+    },
+    {
+     "kind": "val",
+     "name": "insert",
+     "spec": "val insert : cell list -> t -> t",
+     "doc": "`insert cells tbl` inserts a new row persistently, raising `Rel.KeyConflict` if the key already exists with a different payload.\n\n",
+     "page": "sig/REL_OLTP.md#val-insert"
+    },
+    {
+     "kind": "val",
+     "name": "upsert",
+     "spec": "val upsert : cell list -> t -> t",
+     "doc": "`upsert cells tbl` inserts or replaces the row matching the primary key in `O(log n)` time.\n\n",
+     "page": "sig/REL_OLTP.md#val-upsert"
+    },
+    {
+     "kind": "val",
+     "name": "insertWith",
+     "spec": "val insertWith : (row * row -> cell list) -> cell list -> t -> t",
+     "doc": "`insertWith merge cells tbl` inserts `cells`, or replaces an existing row with `merge (oldRow, newRow)` on key collision.\n\n",
+     "page": "sig/REL_OLTP.md#val-insertwith"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : 'k RelCol.col * 'k -> t -> t",
+     "doc": "`delete (c, k) tbl` removes the row with single-column primary key `c = k` persistently.\n\n",
+     "page": "sig/REL_OLTP.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "deleteInt",
+     "spec": "val deleteInt : int -> t -> t",
+     "doc": "`deleteInt k tbl` is the unboxed fast path for deleting an `int` primary key.\n\n",
+     "page": "sig/REL_OLTP.md#val-deleteint"
+    },
+    {
+     "kind": "val",
+     "name": "deleteKey",
+     "spec": "val deleteKey : cell list -> t -> t",
+     "doc": "`deleteKey cells tbl` removes the row matching composite primary key `cells`.\n\n",
+     "page": "sig/REL_OLTP.md#val-deletekey"
+    },
+    {
+     "kind": "val",
+     "name": "rangeLookup",
+     "spec": "val rangeLookup : {col : 'k RelCol.col, lo : 'k option, hi : 'k option,\n                   inclusiveLo : bool, inclusiveHi : bool} -> t -> row list",
+     "doc": "`rangeLookup {col, lo, hi, inclusiveLo, inclusiveHi} tbl` scans rows in ascending primary-key order within `[lo, hi]` in `O(log n + k)` time.\n\n",
+     "page": "sig/REL_OLTP.md#val-rangelookup"
+    }
+   ]
+  },
+  "REL_PLAN": {
+   "doc": "Pluggable external database/storage backend protocol, lazy relational-algebra\nquery plans, algebraic and physical query optimizer (projection pruning,\npredicate/join pushdown, hybrid SQL/UDF splitting, lattice rollup, and\nautomatic cyclic multi-way WCOJ dispatch), and plan explainers.\n\n",
+   "page": "sig/REL_PLAN.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "backend_caps",
+     "spec": "type backend_caps = {\n  pushFilter : bool,\n  pushProject : bool,\n  pushJoin : bool,\n  pushGroupBy : bool,\n  pushGroupingSets : bool,\n  pushSort : bool,\n  pushLimit : bool,\n  pushDistinct : bool\n}",
+     "doc": "Pushdown capabilities advertised by an external backend (such as `RelSqlite` or a future Postgres/Parquet/`lib/cube` backend).\n\n",
+     "page": "sig/REL_PLAN.md#type-backend_caps"
+    },
+    {
+     "kind": "type",
+     "name": "exec_telemetry",
+     "spec": "type exec_telemetry = {\n  rowsFetched : int,\n  pushedFilter : bool,\n  pushedJoin : bool,\n  pushedGroupBy : bool,\n  pushedCols : string list,\n  pushedLimit : int option,\n  backendDetail : string\n}",
+     "doc": "Execution telemetry returned by an external backend scan or pushdown query.\n\n",
+     "page": "sig/REL_PLAN.md#type-exec_telemetry"
+    },
+    {
+     "kind": "datatype",
+     "name": "join_kind",
+     "spec": "datatype join_kind =\n    JoinInner\n  | JoinLeft\n  | JoinRight\n  | JoinFull\n  | JoinSemi\n  | JoinAnti",
+     "doc": "Join kind for logical plans and backend pushdown negotiation.\n\n",
+     "page": "sig/REL_PLAN.md#type-join_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "push_op",
+     "spec": "datatype push_op =\n    PushFilter of bool RelExpr.t\n  | PushProject of string list\n  | PushJoin of {kind : join_kind, right : backend_source, on : (string * string) list}\n  | PushGroupBy of {by : RelCol.any_col list, aggs : RelExpr.agg list}\n  | PushSort of RelExpr.sort_spec list\n  | PushLimit of int\n  | PushDistinct",
+     "doc": "Logical pushdown operation offered by `RelPlan.optimize` to an external `backend_source`.\n\n",
+     "page": "sig/REL_PLAN.md#type-push_op"
+    },
+    {
+     "kind": "datatype",
+     "name": "backend_source",
+     "spec": "datatype backend_source = BackendSource of {\n  backendId : string,\n  schema : (string * RelCol.col_kind) list,\n  caps : backend_caps,\n  tryPush : push_op -> backend_source option,\n  execute : unit -> RelCol.col_data list * int * exec_telemetry,\n  describe : unit -> string\n}",
+     "doc": "Abstract pluggable external data source (`lib/sqlite`, streaming CSV, remote SQL, or future `lib/cube` cuboid).\n\n",
+     "page": "sig/REL_PLAN.md#type-backend_source"
+    },
+    {
+     "kind": "type",
+     "name": "opt_config",
+     "spec": "type opt_config = {\n  pruneProjections : bool,\n  pushPredicates : bool,\n  fuseFilters : bool,\n  pushToBackends : bool,\n  latticeRollup : bool,\n  autoCyclicWcoj : bool\n}",
+     "doc": "Optimizer configuration flags.\n\n",
+     "page": "sig/REL_PLAN.md#type-opt_config"
+    },
+    {
+     "kind": "type",
+     "name": "proj_item",
+     "spec": "type proj_item",
+     "doc": "Single column assignment item for `withCols`.\n\n",
+     "page": "sig/REL_PLAN.md#type-proj_item"
+    },
+    {
+     "kind": "type",
+     "name": "plan",
+     "spec": "type plan",
+     "doc": "Lazy logical or optimized physical query plan.\n\n",
+     "page": "sig/REL_PLAN.md#type-plan"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : opt_config",
+     "doc": "Default optimizer configuration with all passes enabled, including automatic cyclic WCOJ dispatch.\n\n",
+     "page": "sig/REL_PLAN.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "emptyTelemetry",
+     "spec": "val emptyTelemetry : exec_telemetry",
+     "doc": "Empty execution telemetry record (`rowsFetched = 0`).\n\n",
+     "page": "sig/REL_PLAN.md#val-emptytelemetry"
+    },
+    {
+     "kind": "val",
+     "name": "colAssign",
+     "spec": "val colAssign : 'a RelCol.col -> 'a RelExpr.t -> proj_item",
+     "doc": "`colAssign c e` pairs output column witness `c` with typed expression `e` for `withCols`.\n\n",
+     "page": "sig/REL_PLAN.md#val-colassign"
+    },
+    {
+     "kind": "val",
+     "name": "externalScan",
+     "spec": "val externalScan : backend_source -> plan",
+     "doc": "`externalScan src` wraps a pluggable `backend_source` as a lazy plan leaf.\n\n",
+     "page": "sig/REL_PLAN.md#val-externalscan"
+    },
+    {
+     "kind": "val",
+     "name": "optimize",
+     "spec": "val optimize : plan -> plan",
+     "doc": "`optimize p` runs `optimizeWith defaultConfig p`.\n\n",
+     "page": "sig/REL_PLAN.md#val-optimize"
+    },
+    {
+     "kind": "val",
+     "name": "optimizeWith",
+     "spec": "val optimizeWith : opt_config -> plan -> plan",
+     "doc": "`optimizeWith cfg p` rewrites logical plan `p` according to `cfg` while preserving exact relational semantics.\n\n",
+     "page": "sig/REL_PLAN.md#val-optimizewith"
+    },
+    {
+     "kind": "val",
+     "name": "inferSchema",
+     "spec": "val inferSchema : plan -> (string * RelCol.col_kind option) list",
+     "doc": "`inferSchema p` derives the output `(columnName, colKind option)` list of `p` without executing it.\n\n",
+     "page": "sig/REL_PLAN.md#val-inferschema"
+    },
+    {
+     "kind": "val",
+     "name": "usesCyclicWcoj",
+     "spec": "val usesCyclicWcoj : plan -> bool",
+     "doc": "`usesCyclicWcoj p` is `true` iff `p` contains an automatically dispatched `WcojNode` for a cyclic multi-way join.\n\n",
+     "page": "sig/REL_PLAN.md#val-usescyclicwcoj"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : plan -> string",
+     "doc": "`toString p` renders `p` as a compact indented plan tree string.\n\n",
+     "page": "sig/REL_PLAN.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : plan -> unit Pretty.doc",
+     "doc": "`toDoc p` renders `p` as a `Pretty.doc` tree for logs and REPL inspection.\n\n",
+     "page": "sig/REL_PLAN.md#val-todoc"
+    }
+   ]
+  },
+  "REL_RECORD": {
+   "doc": "Typed Standard ML record ingestion and export bridges (`RelRecord`)\nconnecting static SML records to unboxed columnar `Rel.t` storage.\n\n",
+   "page": "sig/REL_RECORD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "field",
+     "spec": "type 'r field",
+     "doc": "Typed field descriptor mapping record type `'r` into a columnar `RelCol.col`.\n\n",
+     "page": "sig/REL_RECORD.md#type-field"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : 'a RelCol.col -> ('r -> 'a) -> 'r field",
+     "doc": "`field c get` binds non-null record accessor `get : 'r -> 'a` to column witness `c`.\n\n",
+     "page": "sig/REL_RECORD.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "fieldOpt",
+     "spec": "val fieldOpt : 'a RelCol.col -> ('r -> 'a option) -> 'r field",
+     "doc": "`fieldOpt c get` binds nullable record accessor `get : 'r -> 'a option` to column witness `c`.\n\n",
+     "page": "sig/REL_RECORD.md#val-fieldopt"
+    },
+    {
+     "kind": "val",
+     "name": "fromRecords",
+     "spec": "val fromRecords : 'r field list -> 'r list -> Rel.t",
+     "doc": "`fromRecords fields rows` ingests an SML record list `rows` into an unboxed columnar `Rel.t`.\n\n",
+     "page": "sig/REL_RECORD.md#val-fromrecords"
+    },
+    {
+     "kind": "val",
+     "name": "fromRecordsWithKey",
+     "spec": "val fromRecordsWithKey : RelCol.any_col list -> 'r field list -> 'r list -> Rel.t",
+     "doc": "`fromRecordsWithKey keys fields rows` ingests `rows` into `Rel.t` while declaring and enforcing candidate key `keys`.\n\n",
+     "page": "sig/REL_RECORD.md#val-fromrecordswithkey"
+    },
+    {
+     "kind": "val",
+     "name": "toRecords",
+     "spec": "val toRecords : (Rel.row -> 'r) -> Rel.t -> 'r list",
+     "doc": "`toRecords decode r` materializes every row of `r` via zero-copy `Rel.row -> 'r` decoder `decode`.\n\n",
+     "page": "sig/REL_RECORD.md#val-torecords"
+    },
+    {
+     "kind": "val",
+     "name": "toRecordsOrdered",
+     "spec": "val toRecordsOrdered : (Rel.row -> 'r) -> Rel.ordered -> 'r list",
+     "doc": "`toRecordsOrdered decode ord` materializes every row of ordered sequence `ord` in order.\n\n",
+     "page": "sig/REL_RECORD.md#val-torecordsordered"
+    }
+   ]
+  },
+  "REL_REPL": {
+   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `Rel.t`, `Rel.ordered`, and `RelOltp.t` activated upon\n`rune-repl --library relation` or `:load relation`.\n\n",
+   "page": "sig/REL_REPL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "maxRows",
+     "spec": "val maxRows : int ref",
+     "doc": "Maximum rows printed by REPL table printers (default `20`). Display only.\n\n",
+     "page": "sig/REL_REPL.md#val-maxrows"
+    },
+    {
+     "kind": "val",
+     "name": "maxCols",
+     "spec": "val maxCols : int ref",
+     "doc": "Maximum columns printed by REPL table printers (default `12`). Display only.\n\n",
+     "page": "sig/REL_REPL.md#val-maxcols"
+    },
+    {
+     "kind": "val",
+     "name": "maxCellWidth",
+     "spec": "val maxCellWidth : int ref",
+     "doc": "Maximum cell width in terminal columns (default `32`). Display only.\n\n",
+     "page": "sig/REL_REPL.md#val-maxcellwidth"
+    },
+    {
+     "kind": "val",
+     "name": "ascii",
+     "spec": "val ascii : bool ref",
+     "doc": "When `true`, render 7-bit ASCII borders instead of UTF-8 box drawing (default `false`).\n\n",
+     "page": "sig/REL_REPL.md#val-ascii"
+    },
+    {
+     "kind": "val",
+     "name": "showTypes",
+     "spec": "val showTypes : bool ref",
+     "doc": "When `true`, display column storage types under headers (default `true`).\n\n",
+     "page": "sig/REL_REPL.md#val-showtypes"
+    },
+    {
+     "kind": "val",
+     "name": "showFds",
+     "spec": "val showFds : bool ref",
+     "doc": "When `true`, display synthesized candidate keys and FDs in the table banner (default `true`).\n\n",
+     "page": "sig/REL_REPL.md#val-showfds"
+    },
+    {
+     "kind": "val",
+     "name": "prettyRel",
+     "spec": "val prettyRel : int -> Rel.t -> Compiler.pretty",
+     "doc": "`prettyRel depth r` formats `r` as a styled `Compiler.pretty` document reading the display refs above.\n\n",
+     "page": "sig/REL_REPL.md#val-prettyrel"
+    },
+    {
+     "kind": "val",
+     "name": "prettyOrdered",
+     "spec": "val prettyOrdered : int -> Rel.ordered -> Compiler.pretty",
+     "doc": "`prettyOrdered depth ord` formats `ord` as a styled `Compiler.pretty` document.\n\n",
+     "page": "sig/REL_REPL.md#val-prettyordered"
+    },
+    {
+     "kind": "val",
+     "name": "prettyOltp",
+     "spec": "val prettyOltp : int -> RelOltp.t -> Compiler.pretty",
+     "doc": "`prettyOltp depth tbl` formats `tbl` as a styled `Compiler.pretty` document.\n\n",
+     "page": "sig/REL_REPL.md#val-prettyoltp"
+    }
+   ]
+  },
+  "REL_SCHEMA": {
+   "doc": "Static row-schema parameter for `RelTableFn`, providing compile-time\nrow-type safety backed by `Rel.t`'s columnar execution engine.\n\n",
+   "page": "sig/REL_SCHEMA.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "row",
+     "spec": "type row",
+     "doc": "Static SML record or ADT row type.\n\n",
+     "page": "sig/REL_SCHEMA.md#type-row"
+    },
+    {
+     "kind": "type",
+     "name": "key",
+     "spec": "type key",
+     "doc": "Primary key type.\n\n",
+     "page": "sig/REL_SCHEMA.md#type-key"
+    },
+    {
+     "kind": "val",
+     "name": "fields",
+     "spec": "val fields : row RelRecord.field list",
+     "doc": "Column field bindings mapping `row` to `Rel.t`.\n\n",
+     "page": "sig/REL_SCHEMA.md#val-fields"
+    },
+    {
+     "kind": "val",
+     "name": "keyCol",
+     "spec": "val keyCol : key RelCol.col",
+     "doc": "Primary key column handle used for uniqueness and fast `lookup`.\n\n",
+     "page": "sig/REL_SCHEMA.md#val-keycol"
+    },
+    {
+     "kind": "val",
+     "name": "fds",
+     "spec": "val fds : FdSet.t",
+     "doc": "Optional extra functional dependencies on `row`.\n\n",
+     "page": "sig/REL_SCHEMA.md#val-fds"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : Rel.row -> row",
+     "doc": "`decode r` converts zero-copy `Rel.row` handle `r` back to `row`.\n\n",
+     "page": "sig/REL_SCHEMA.md#val-decode"
+    }
+   ]
+  },
+  "REL_SQLITE": {
+   "doc": "Demand-loaded `lib/sqlite` backend implementing `RelPlan.backend_source`\nwith full SQL query pushdown (`WHERE`, `INNER`/`LEFT JOIN`, `GROUP BY`,\n`HAVING`, `ORDER BY`, `LIMIT`, `DISTINCT`), hybrid SQL+UDF predicate\nsplitting, and bidirectional table export/import.\n\n",
+   "page": "sig/REL_SQLITE.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "backendSource",
+     "spec": "val backendSource : Sqlite.db * string * RelCol.any_col list -> RelPlan.backend_source",
+     "doc": "`backendSource (db, tableName, cols)` builds a pushdown-capable `RelPlan.backend_source` over SQLite table `tableName`.\n\n",
+     "page": "sig/REL_SQLITE.md#val-backendsource"
+    },
+    {
+     "kind": "val",
+     "name": "scanTable",
+     "spec": "val scanTable : Sqlite.db * string * RelCol.any_col list -> Rel.t",
+     "doc": "`scanTable (db, tableName, cols)` wraps SQLite table `tableName` as a lazy database-backed `Rel.t` supporting full and hybrid SQL pushdown.\n\n",
+     "page": "sig/REL_SQLITE.md#val-scantable"
+    },
+    {
+     "kind": "val",
+     "name": "scanQuery",
+     "spec": "val scanQuery : Sqlite.db * string * RelCol.any_col list -> Rel.t",
+     "doc": "`scanQuery (db, sql, cols)` wraps an arbitrary read-only SQL `SELECT` query as a lazy `Rel.t` (subquery pushdown).\n\n",
+     "page": "sig/REL_SQLITE.md#val-scanquery"
+    },
+    {
+     "kind": "val",
+     "name": "fromTable",
+     "spec": "val fromTable : Sqlite.db * string * RelCol.any_col list -> Rel.t",
+     "doc": "`fromTable (db, tableName, cols)` eagerly reads all rows of SQLite table `tableName` into an in-memory `Rel.t`.\n\n",
+     "page": "sig/REL_SQLITE.md#val-fromtable"
+    },
+    {
+     "kind": "val",
+     "name": "fromQuery",
+     "spec": "val fromQuery : Sqlite.db * string * RelCol.any_col list -> Rel.t",
+     "doc": "`fromQuery (db, sql, cols)` eagerly executes `sql` on `db` and materializes the result into `Rel.t`.\n\n",
+     "page": "sig/REL_SQLITE.md#val-fromquery"
+    },
+    {
+     "kind": "val",
+     "name": "toTable",
+     "spec": "val toTable : Sqlite.db * string * Rel.t -> unit",
+     "doc": "`toTable (db, tableName, r)` creates or replaces SQLite table `tableName` with the schema and rows of `r`.\n\n",
+     "page": "sig/REL_SQLITE.md#val-totable"
+    },
+    {
+     "kind": "val",
+     "name": "lastSql",
+     "spec": "val lastSql : Rel.t -> string",
+     "doc": "`lastSql r` returns the generated SQL text from the last `RelSqlite` materialization of `r` (or `\"\"` if in-memory).\n\n",
+     "page": "sig/REL_SQLITE.md#val-lastsql"
+    }
+   ]
+  },
+  "REL_TABLE": {
+   "doc": "Sealed static-row table built over `Rel.t` by `RelTableFn`.\n\n",
+   "page": "sig/REL_TABLE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "row",
+     "spec": "type row",
+     "doc": "Static SML row type.\n\n",
+     "page": "sig/REL_TABLE.md#type-row"
+    },
+    {
+     "kind": "type",
+     "name": "key",
+     "spec": "type key",
+     "doc": "Static primary key type.\n\n",
+     "page": "sig/REL_TABLE.md#type-key"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Abstract typed table backed by `Rel.t`.\n\n",
+     "page": "sig/REL_TABLE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "Empty typed table.\n\n",
+     "page": "sig/REL_TABLE.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromList",
+     "spec": "val fromList : row list -> t",
+     "doc": "`fromList rows` builds a key-checked typed table from `rows`.\n\n",
+     "page": "sig/REL_TABLE.md#val-fromlist"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : t -> row list",
+     "doc": "`toList tbl` materializes all rows of `tbl`.\n\n",
+     "page": "sig/REL_TABLE.md#val-tolist"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : t -> int",
+     "doc": "`size tbl` returns the row count of `tbl`.\n\n",
+     "page": "sig/REL_TABLE.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "lookup",
+     "spec": "val lookup : key * t -> row option",
+     "doc": "`lookup (k, tbl)` probes primary key `k` in `O(1)` amortized time via `Rel.lookupRow`.\n\n",
+     "page": "sig/REL_TABLE.md#val-lookup"
+    },
+    {
+     "kind": "val",
+     "name": "select",
+     "spec": "val select : bool RelExpr.t -> t -> t",
+     "doc": "`select pred tbl` filters `tbl` by a pushable `RelExpr` predicate.\n\n",
+     "page": "sig/REL_TABLE.md#val-select"
+    },
+    {
+     "kind": "val",
+     "name": "selectRow",
+     "spec": "val selectRow : (row -> bool) -> t -> t",
+     "doc": "`selectRow pred tbl` filters `tbl` by a typed SML predicate `pred : row -> bool`.\n\n",
+     "page": "sig/REL_TABLE.md#val-selectrow"
+    },
+    {
+     "kind": "val",
+     "name": "union",
+     "spec": "val union : t * t -> t",
+     "doc": "`union (a, b)` computes deduplicated set union of `a` and `b`.\n\n",
+     "page": "sig/REL_TABLE.md#val-union"
+    },
+    {
+     "kind": "val",
+     "name": "difference",
+     "spec": "val difference : t * t -> t",
+     "doc": "`difference (a, b)` computes set difference `a \\ b`.\n\n",
+     "page": "sig/REL_TABLE.md#val-difference"
+    },
+    {
+     "kind": "val",
+     "name": "toRel",
+     "spec": "val toRel : t -> Rel.t",
+     "doc": "`toRel tbl` exposes the underlying `Rel.t` for arbitrary schema-changing joins, `groupBy`, `rollup`, and `RelSqlite` pushdown.\n\n",
+     "page": "sig/REL_TABLE.md#val-torel"
+    },
+    {
+     "kind": "val",
+     "name": "fromRel",
+     "spec": "val fromRel : Rel.t -> t",
+     "doc": "`fromRel r` validates schema and primary key compatibility and wraps `r` as a typed table.\n\n",
+     "page": "sig/REL_TABLE.md#val-fromrel"
+    }
+   ]
+  },
+  "REL_WCOJ": {
+   "doc": "CSR-flat sorted multi-column tries, Veldhuizen Leapfrog Triejoin (WCOJ) for\nAGM-optimal cyclic multi-way joins, and stratified semi-naive Datalog\nfixpoint evaluation.\n\n",
+   "page": "sig/REL_WCOJ.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "trie",
+     "spec": "type 'v trie",
+     "doc": "Compact sorted multi-column trie over totally ordered values `'v`.\n\n",
+     "page": "sig/REL_WCOJ.md#type-trie"
+    },
+    {
+     "kind": "type",
+     "name": "atom",
+     "spec": "type 'v atom",
+     "doc": "Join atom pairing a trie with variable names for each trie level.\n\n",
+     "page": "sig/REL_WCOJ.md#type-atom"
+    },
+    {
+     "kind": "val",
+     "name": "fromTuples",
+     "spec": "val fromTuples : {arity : int, ord : 'v OrdHash.t, tuples : 'v vector list} -> 'v trie",
+     "doc": "`fromTuples {arity, ord, tuples}` builds a deduplicated CSR-flat trie of `arity`\\-tuples ordered by `ord`.\n\n",
+     "page": "sig/REL_WCOJ.md#val-fromtuples"
+    },
+    {
+     "kind": "val",
+     "name": "toTuples",
+     "spec": "val toTuples : 'v trie -> 'v vector list",
+     "doc": "`toTuples tr` extracts all tuples of `tr` in lexicographic order.\n\n",
+     "page": "sig/REL_WCOJ.md#val-totuples"
+    },
+    {
+     "kind": "val",
+     "name": "trieSize",
+     "spec": "val trieSize : 'v trie -> int",
+     "doc": "`trieSize tr` returns the number of tuples in `tr`.\n\n",
+     "page": "sig/REL_WCOJ.md#val-triesize"
+    },
+    {
+     "kind": "val",
+     "name": "trieArity",
+     "spec": "val trieArity : 'v trie -> int",
+     "doc": "`trieArity tr` returns the column count of `tr`.\n\n",
+     "page": "sig/REL_WCOJ.md#val-triearity"
+    },
+    {
+     "kind": "val",
+     "name": "permute",
+     "spec": "val permute : int list * 'v trie -> 'v trie",
+     "doc": "`permute (perm, tr)` reorders trie levels according to permutation `perm` (lazily cached per `tr`).\n\n",
+     "page": "sig/REL_WCOJ.md#val-permute"
+    },
+    {
+     "kind": "val",
+     "name": "atom",
+     "spec": "val atom : 'v trie * string list -> 'v atom",
+     "doc": "`atom (tr, vars)` binds trie `tr` to join variable names `vars`.\n\n",
+     "page": "sig/REL_WCOJ.md#val-atom"
+    },
+    {
+     "kind": "val",
+     "name": "wcoj",
+     "spec": "val wcoj : {vars : string list, atoms : 'v atom list} -> 'v trie",
+     "doc": "`wcoj {vars, atoms}` computes the AGM-optimal multi-way join over `atoms` in variable order `vars`.\n\n",
+     "page": "sig/REL_WCOJ.md#val-wcoj"
+    },
+    {
+     "kind": "val",
+     "name": "wcojCount",
+     "spec": "val wcojCount : {vars : string list, atoms : 'v atom list} -> int",
+     "doc": "`wcojCount {vars, atoms}` counts matching join tuples without materializing the output trie.\n\n",
+     "page": "sig/REL_WCOJ.md#val-wcojcount"
+    },
+    {
+     "kind": "val",
+     "name": "wcojRel",
+     "spec": "val wcojRel : {atoms : (string list * Rel.t) list, varOrder : string list} -> Rel.t",
+     "doc": "`wcojRel {atoms, varOrder}` executes Leapfrog Triejoin directly across `Rel.t` relations, binding each relation's columns to `varOrder`.\n\n",
+     "page": "sig/REL_WCOJ.md#val-wcojrel"
+    },
+    {
+     "kind": "datatype",
+     "name": "term",
+     "spec": "datatype 'v term =\n    Var of string\n  | Const of 'v",
+     "doc": "Datalog rule term: either a join variable or a constant `'v`.\n\n",
+     "page": "sig/REL_WCOJ.md#type-term"
+    },
+    {
+     "kind": "datatype",
+     "name": "literal",
+     "spec": "datatype 'v literal =\n    Pos of string * 'v term list\n  | Neg of string * 'v term list",
+     "doc": "Body literal (positive or stratified negated atom).\n\n",
+     "page": "sig/REL_WCOJ.md#type-literal"
+    },
+    {
+     "kind": "type",
+     "name": "rule",
+     "spec": "type 'v rule = {\n  headPred : string,\n  headArgs : 'v term list,\n  body : 'v literal list\n}",
+     "doc": "Horn rule `head :- body`.\n\n",
+     "page": "sig/REL_WCOJ.md#type-rule"
+    },
+    {
+     "kind": "type",
+     "name": "datalog_stats",
+     "spec": "type datalog_stats = {\n  strata : int,\n  iterations : int,\n  ruleEvals : int\n}",
+     "doc": "Evaluation statistics for a Datalog fixpoint run.\n\n",
+     "page": "sig/REL_WCOJ.md#type-datalog_stats"
+    },
+    {
+     "kind": "exception",
+     "name": "DatalogError",
+     "spec": "exception DatalogError of string",
+     "doc": "Raised on unstratifiable negative recursion or non-range-restricted rules.\n\n",
+     "page": "sig/REL_WCOJ.md#exn-datalogerror"
+    },
+    {
+     "kind": "val",
+     "name": "evalSemiNaive",
+     "spec": "val evalSemiNaive : {ord : 'v OrdHash.t, edb : (string * 'v trie) list,\n                     rules : 'v rule list, maxIters : int}\n                    -> (string * 'v trie) list * datalog_stats",
+     "doc": "`evalSemiNaive {ord, edb, rules, maxIters}` computes the minimal stratified model of `rules` over base relations `edb` using semi-naive delta evaluation.\n\n**Raises** `DatalogError` on unstratifiable cycles, safety violations, or if `maxIters` is exceeded.\n\n",
+     "page": "sig/REL_WCOJ.md#val-evalseminaive"
+    },
+    {
+     "kind": "val",
+     "name": "transitiveClosure",
+     "spec": "val transitiveClosure : {edges : Rel.t, srcCol : 'v RelCol.col,\n                         dstCol : 'v RelCol.col, maxIters : int} -> Rel.t",
+     "doc": "`transitiveClosure {edges, srcCol, dstCol, maxIters}` computes the transitive closure of directed edge relation `edges` directly over `Rel.t`.\n\n",
+     "page": "sig/REL_WCOJ.md#val-transitiveclosure"
+    }
+   ]
+  },
+  "SEMIRING": {
+   "doc": "Commutative semirings, K-relations (Bool sets, Nat bags, Z DBSP Z-sets,\nTropical min-plus, Why provenance), and specialized unboxed integer-keyed\nDBSP incremental view maintenance views (`B10`, plus incremental cube\nrefresh substrate for future `lib/cube`).\n\n",
+   "page": "sig/SEMIRING.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "w",
+     "spec": "type w",
+     "doc": "Semiring carrier / tuple weight type.\n\n",
+     "page": "sig/SEMIRING.md#type-w"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : w",
+     "doc": "Additive identity `0` (absent tuple).\n\n",
+     "page": "sig/SEMIRING.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : w",
+     "doc": "Multiplicative identity `1` (unit tuple).\n\n",
+     "page": "sig/SEMIRING.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : w -> bool",
+     "doc": "`isZero x` is `true` iff `x = zero`.\n\n",
+     "page": "sig/SEMIRING.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : w * w -> w",
+     "doc": "`add (x, y)` computes semiring union/projection sum `x + y`.\n\n",
+     "page": "sig/SEMIRING.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : w * w -> w",
+     "doc": "`mul (x, y)` computes semiring join product `x * y`.\n\n",
+     "page": "sig/SEMIRING.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : w * w -> bool",
+     "doc": "`equal (x, y)` tests semiring element equality.\n\n",
+     "page": "sig/SEMIRING.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "show",
+     "spec": "val show : w -> string",
+     "doc": "`show x` formats `x` for diagnostics and provenance inspection.\n\n",
+     "page": "sig/SEMIRING.md#val-show"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "FdSet": "FD_SET",
+  "KRelFn": "K_REL",
+  "OrdHash": "ORD_HASH",
+  "Rel": "REL",
+  "RelCol": "REL_COL",
+  "RelExpr": "REL_EXPR",
+  "RelFmt": "REL_FMT",
+  "RelIo": "REL_IO",
+  "RelIvm": "REL_IVM",
+  "RelIvm.BoolSemiring": "SEMIRING",
+  "RelIvm.NatSemiring": "SEMIRING",
+  "RelIvm.TropicalSemiring": "SEMIRING",
+  "RelIvm.WhySemiring": "SEMIRING",
+  "RelIvm.ZSemiring": "SEMIRING",
+  "RelOltp": "REL_OLTP",
+  "RelPlan": "REL_PLAN",
+  "RelRecord": "REL_RECORD",
+  "RelRepl": "REL_REPL",
+  "RelSqlite": "REL_SQLITE",
+  "RelTableFn": "REL_TABLE",
+  "RelWcoj": "REL_WCOJ"
+ }
+}

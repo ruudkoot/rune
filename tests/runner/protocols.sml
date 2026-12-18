@@ -279,7 +279,7 @@ struct
       val () = write (src, "val x : int = \"a\"\n")
       val _ = exec {cmd = ["bin/rune", "--diagnostics-json", dir ^ "/report.json", src, "-o", dir ^ "/a.rbc"], dir = NONE,
                     stdin = "", stdout = "", stderr = "", timeout = 120}
-      val report = Json.decode (read (dir ^ "/report.json")) handle Json.Syntax _ => Json.Null
+      val report = Json.decode (read (dir ^ "/report.json")) handle JsonPos.JsonError _ => Json.Null
       val paths =
         case Json.member ("diagnostics", report) of
           SOME (Json.Array ds) => List.map (fn d => Json.member ("path", d)) ds
@@ -349,7 +349,7 @@ struct
       fun request (i, method, params) =
         (send ("{\"jsonrpc\": \"2.0\", \"id\": " ^ Int.toString i ^ ", \"method\": " ^ q method ^ ", \"params\": " ^ params ^ "}");
          case readLine () of
-           SOME l => (Json.decode l handle Json.Syntax _ => Json.Null)
+           SOME l => (Json.decode l handle JsonPos.JsonError _ => Json.Null)
          | NONE => Json.Null)
       fun buffer (text, extra) =
         "{\"files\": [\"lib.sml\", \"a.sml\"], \"path\": \"a.sml\", \"text\": " ^ text ^ extra ^ "}"

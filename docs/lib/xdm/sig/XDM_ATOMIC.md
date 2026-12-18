@@ -1,12 +1,12 @@
 # signature XDM_ATOMIC
 
-[XDM](../README.md) &rsaquo; XDM &rsaquo; **XDM_ATOMIC**
+[XDM](../README.md) &rsaquo; XML and Web &rsaquo; **XDM_ATOMIC**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 25 of 25 entries documented |
+| Documentation | 27 of 27 entries documented |
 | Tests | not listed |
 | Source | [lib/xdm/xdm\_atomic\_sig.sml](../../../../lib/xdm/xdm_atomic_sig.sml) |
 
@@ -112,6 +112,8 @@ sig
   val <a href="#val-subdurations">subDurations</a> : duration * duration -&gt; duration
   val <a href="#val-mulduration">mulDuration</a> : duration * real -&gt; duration
   val <a href="#val-divduration">divDuration</a> : duration * real -&gt; duration
+  val <a href="#val-wsreplace">wsReplace</a> : string -&gt; string
+  val <a href="#val-wscollapse">wsCollapse</a> : string -&gt; string
   val <a href="#val-negduration">negDuration</a> : duration -&gt; duration
 end
 </pre>
@@ -516,6 +518,28 @@ val divDuration : duration * real -> duration
 `divDuration (d, divisor)` divides duration `d` by binary64 `divisor`.
 
 **Raises** [`CastError`](#exn-casterror) (`FOCA0005` on `NaN`, `FODT0002` on zero).
+
+### <a name="val-wsreplace"></a>`wsReplace`
+
+```sml
+val wsReplace : string -> string
+```
+
+`wsReplace s` applies XML Schema `whiteSpace="replace"` normalization,
+mapping `#x9`, `#xA`, and `#xD` to `#x20`.
+
+**Example** `wsReplace "a\tb\nc\rd" = "a b c d"`
+
+### <a name="val-wscollapse"></a>`wsCollapse`
+
+```sml
+val wsCollapse : string -> string
+```
+
+`wsCollapse s` applies XML Schema `whiteSpace="collapse"` normalization,
+replacing XML whitespace with `#x20`, collapsing runs, and trimming edges.
+
+**Example** `wsCollapse "  a\t\n b  " = "a b"`
 
 ### <a name="val-negduration"></a>`negDuration`
 

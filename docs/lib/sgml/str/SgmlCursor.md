@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SGML_CURSOR`](../sig/SGML_CURSOR.md) |
 | Status | required |
-| Members | 31 |
+| Members | 35 |
 | Tests | not listed |
 | Source | [lib/sgml/sgml\_cursor.sml](../../../../lib/sgml/sgml_cursor.sml) |
 
@@ -27,14 +27,17 @@ What each means is on [`SGML_CURSOR`](../sig/SGML_CURSOR.md); the types are this
 | type | [`cursor`](../sig/SGML_CURSOR.md#type-cursor) | *a type of its own* |
 | val | [`activeUseMap`](../sig/SGML_CURSOR.md#val-activeusemap) | `cursor -> string option` |
 | val | [`ancestors`](../sig/SGML_CURSOR.md#val-ancestors) | `cursor -> cursor list` |
+| val | [`ancestorsOrSelf`](../sig/SGML_CURSOR.md#val-ancestorsorself) | `cursor -> cursor list` |
 | val | [`childElements`](../sig/SGML_CURSOR.md#val-childelements) | `cursor -> cursor list` |
 | val | [`children`](../sig/SGML_CURSOR.md#val-children) | `cursor -> cursor list` |
 | val | [`current`](../sig/SGML_CURSOR.md#val-current) | `cursor -> Sgml.node` |
 | val | [`currentElement`](../sig/SGML_CURSOR.md#val-currentelement) | `cursor -> {attributes : {attrType : SgmlDtd.attr_type, name : string, specified : bool, value : string} list, children : Sgml.node list, gi : string, included : bool, linkAttributes : (string * {attrType : SgmlDtd.attr_type, name : string, specified : bool, value : string} list) list, omittedEnd : bool, omittedStart : bool} option` |
 | val | [`delete`](../sig/SGML_CURSOR.md#val-delete) | `cursor -> cursor option` |
 | val | [`descendants`](../sig/SGML_CURSOR.md#val-descendants) | `cursor -> cursor list` |
-| val | [`findById`](../sig/SGML_CURSOR.md#val-findbyid) | `cursor * string -> cursor option` |
+| val | [`descendantsOrSelf`](../sig/SGML_CURSOR.md#val-descendantsorself) | `cursor -> cursor list` |
+| val | [`findById`](../sig/SGML_CURSOR.md#val-findbyid) | `Sgml.document_rec * string -> cursor option` |
 | val | [`firstChild`](../sig/SGML_CURSOR.md#val-firstchild) | `cursor -> cursor option` |
+| val | [`following`](../sig/SGML_CURSOR.md#val-following) | `cursor -> cursor list` |
 | val | [`followingSiblings`](../sig/SGML_CURSOR.md#val-followingsiblings) | `cursor -> cursor list` |
 | val | [`fromDoc`](../sig/SGML_CURSOR.md#val-fromdoc) | `SgmlDoc.doc -> cursor` |
 | val | [`fromDocument`](../sig/SGML_CURSOR.md#val-fromdocument) | `Sgml.document_rec -> cursor` |
@@ -45,6 +48,7 @@ What each means is on [`SGML_CURSOR`](../sig/SGML_CURSOR.md); the types are this
 | val | [`lastChild`](../sig/SGML_CURSOR.md#val-lastchild) | `cursor -> cursor option` |
 | val | [`nextSibling`](../sig/SGML_CURSOR.md#val-nextsibling) | `cursor -> cursor option` |
 | val | [`parent`](../sig/SGML_CURSOR.md#val-parent) | `cursor -> cursor option` |
+| val | [`preceding`](../sig/SGML_CURSOR.md#val-preceding) | `cursor -> cursor list` |
 | val | [`precedingSiblings`](../sig/SGML_CURSOR.md#val-precedingsiblings) | `cursor -> cursor list` |
 | val | [`prevSibling`](../sig/SGML_CURSOR.md#val-prevsibling) | `cursor -> cursor option` |
 | val | [`removeAttr`](../sig/SGML_CURSOR.md#val-removeattr) | `string -> cursor -> cursor` |

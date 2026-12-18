@@ -1,0 +1,142 @@
+- = = - marked: :reload! comes back here
+- loaded lib/collections, lib/unicode, lib/pretty, lib/checksum, lib/source, lib/binary, lib/io, lib/json, lib/encoding, lib/idna, lib/net/addr, lib/uri, lib/entities, lib/color, lib/css, lib/xml, lib/rational, lib/calendar, lib/math, lib/random, lib/regex, lib/sqlite, lib/csv, lib/relation, lib/cube
+- already loaded cube
+- val timeTbl = ┌─────┬────────┬─────────┐
+              │ tid │ yr     │ qtr     │
+              │ int │ string │ string  │
+              ├─────┼────────┼─────────┤
+              │   1 │ 2025   │ 2025-Q1 │
+              │   2 │ 2025   │ 2025-Q2 │
+              │   3 │ 2026   │ 2026-Q1 │
+              │   4 │ 2026   │ 2026-Q2 │
+              └─────┴────────┴─────────┘
+              (4 rows x 3 cols) : Rel.t
+- val timeHier = ? : CubeDim.hierarchy
+- val timeDim = ? : CubeDim.dimension
+- val regTbl = ┌─────┬─────────┐
+             │ rid │ country │
+             │ int │ string  │
+             ├─────┼─────────┤
+             │   1 │ USA     │
+             │   2 │ Canada  │
+             └─────┴─────────┘
+             (2 rows x 2 cols) : Rel.t
+- val regHier = ? : CubeDim.hierarchy
+- val regDim = ? : CubeDim.dimension
+- val factTbl = ┌─────┬─────┬──────┬──────┐
+              │ tid │ rid │ rev  │ qty  │
+              │ int │ int │ real │ real │
+              ├─────┼─────┼──────┼──────┤
+              │   1 │   1 │  100 │   10 │
+              │   2 │   1 │  150 │   15 │
+              │   3 │   1 │  120 │   12 │
+              │   4 │   1 │  180 │   18 │
+              │   1 │   2 │   60 │    6 │
+              │   3 │   2 │   75 │    8 │
+              └─────┴─────┴──────┴──────┘
+              (6 rows x 4 cols) : Rel.t
+- val schema = {calcMembers = [],
+              defaultDialect = ?,
+              defaultMeasure = SOME "Revenue",
+              description = "",
+              mdxScript = NONE,
+              measureGroups =
+                [{dimUsages =
+                    [{degenerate = false,
+                      dimKeyCol = "tid",
+                      dimName = "Time",
+                      factKeyCol = "tid",
+                      roleName = "Time",
+                      snowflake = []},
+                     {degenerate = false,
+                      dimKeyCol = "rid",
+                      dimName = "Region",
+                      factKeyCol = "rid",
+                      roleName = "Region",
+                      snowflake = []}],
+                  factTable = "fact",
+                  ignoreUnrelatedDims = false,
+                  measures =
+                    [{accountDim = NONE,
+                      aggKind = ?,
+                      description = "",
+                      formatString = SOME "#,##0.00",
+                      name = "Revenue",
+                      nonEmptyBehavior = [],
+                      precision = ?,
+                      sourceCol = "rev",
+                      timeDim = NONE,
+                      visible = true},
+                     {accountDim = NONE,
+                      aggKind = ?,
+                      description = "",
+                      formatString = NONE,
+                      name = "Units",
+                      nonEmptyBehavior = [],
+                      precision = ?,
+                      sourceCol = "qty",
+                      timeDim = NONE,
+                      visible = true}],
+                  name = "Sales"}],
+              name = "Sales",
+              namedSets = [],
+              perspectives = []}
+  : {calcMembers : {formatString : string option, formulaMdx : string, solveOrder : int, uniqueName : string, visible : bool} list, defaultDialect : CubeSchema.dialect_mode, defaultMeasure : string option, description : string, mdxScript : string option, measureGroups : {dimUsages : {degenerate : bool, dimKeyCol : string, dimName : string, factKeyCol : string, roleName : string, snowflake : {leftKey : string, rightKey : string, tableName : string} list} list, factTable : string, ignoreUnrelatedDims : bool, measures : {accountDim : string option, aggKind : CubeSchema.agg_kind, description : string, formatString : string option, name : string, nonEmptyBehavior : string list, precision : CubeSchema.precision_mode, sourceCol : string, timeDim : string option, visible : bool} list, name : string} list, name : string, namedSets : {formulaMdx : string, name : string} list, perspectives : {dimensions : string list, measures : string list, name : string, namedSets : string list} list}
+- val cube = ┌──────────────────────────────────────────────────────────────┐
+           │ Cube: Sales | mode=HOLAP | dialect=SSAS                      │
+           ├──────────────────────────────────────────────────────────────┤
+           │ Dim Time: Calendar (Balanced, 3 lvls, 7 members)             │
+           │ Dim Region: Geo (Balanced, 2 lvls, 3 members)                │
+           │ MG Sales (fact=fact): Revenue [Sum, real], Units [Sum, real] │
+           │ Cuboids: 0 materialized (0 bytes)                            │
+           └──────────────────────────────────────────────────────────────┘
+  : Cube.t
+- val it = ┌──────────────────────────────────────────────────────────────┐
+         │ Cube: Sales | mode=HOLAP | dialect=SSAS                      │
+         ├──────────────────────────────────────────────────────────────┤
+         │ Dim Time: Calendar (Balanced, 3 lvls, 7 members)             │
+         │ Dim Region: Geo (Balanced, 2 lvls, 3 members)                │
+         │ MG Sales (fact=fact): Revenue [Sum, real], Units [Sum, real] │
+         │ Cuboids: 0 materialized (0 bytes)                            │
+         └──────────────────────────────────────────────────────────────┘
+  : Cube.t
+- val qStr = "SELECT CrossJoin({[Time].[Calendar].[Year].[2025], [Time].[Calendar].[Year].[2026]}, {[Measures].[Revenue], [Measures].[Units]}) ON COLUMNS, {[Region].[Geo].[All Regions], [Region].[Geo].[Country].[USA], [Region].[Geo].[Country].[Canada]} ON ROWS FROM [Sales]"
+  : string
+- val stmt = SELECT
+             CrossJoin({[Time].[Calendar].[Year].[2025], [Time].[Calendar].[Year].[2026]}, {[Measures].[Revenue], [Measures].[Units]}) ON COLUMNS,
+             {[Region].[Geo].[All Regions], [Region].[Geo].[Country].[USA], [Region].[Geo].[Country].[Canada]} ON ROWS
+           FROM [Sales] : MdxAst.statement
+- val plan = CubePlan(cube=Sales, mode=HOLAP, subcubes=1, estCost=6.00)
+             AxisAssemble(axes=2, nonEmpty=[], dialect=SSAS)
+               RolapRelScan(mg=Sales, cuboid=[Region@L1, Time@L1])
+                 GroupBy(by=[tid, rid], aggs=[__cnt := COUNT(*)])
+                   Select(((tid IN [1, 2, 3, 4]) AND (rid IN [1, 2])))
+                     Scan(cols=[tid, rid], rows=6) : CubePlan.t
+- val cs = ┌─────────────┬─────────────────┬─────────────────┐
+         │             │      2025       │      2026       │
+         │             ├─────────┬───────┼─────────┬───────┤
+         │ Region.Geo  │ Revenue │ Units │ Revenue │ Units │
+         ├─────────────┼─────────┼───────┼─────────┼───────┤
+         │ All Regions │  310.00 │    31 │  375.00 │    38 │
+         │   USA       │  250.00 │    25 │  300.00 │    30 │
+         │   Canada    │   60.00 │     6 │   75.00 │     8 │
+         └─────────────┴─────────┴───────┴─────────┴───────┘
+         (Sales: 12/12 non-empty | molap=0, rolap=1, passes=0) : CellSet.t
+- val it = "[Time].[Calendar],[Measures].[Measures],[Region].[Geo],value,formatted,value_str,solve_order\r\n2025,Revenue,All Regions,310,310.00,310,0\r\n2025,Units,All Regions,31,31,31,0\r\n2026,Revenue,All Regions,375,375.00,375,0\r\n2026,Units,All Regions,38,38,38,0\r\n2025,Revenue,USA,250,250.00,250,0\r\n2025,Units,USA,25,25,25,0\r\n2026,Revenue,USA,300,300.00,300,0\r\n2026,Units,USA,30,30,30,0\r\n2025,Revenue,Canada,60,60.00,60,0\r\n2025,Units,Canada,6,6,6,0\r\n2026,Revenue,Canada,75,75.00,75,0\r\n2026,Units,Canada,8,8,8,0\r\n"
+  : string
+- val it = () : unit
+- val it = +-------------+-----------------+-----------------+
+         |             |      2025       |      2026       |
+         |             +---------+-------+---------+-------+
+         | Region.Geo  | Revenue | Units | Revenue | Units |
+         +-------------+---------+-------+---------+-------+
+         | All Regions |  310.00 |    31 |  375.00 |    38 |
+         |   USA       |  250.00 |    25 |  300.00 |    30 |
+         |   Canada    |   60.00 |     6 |   75.00 |     8 |
+         +-------------+---------+-------+---------+-------+
+         (Sales: 12/12 non-empty | molap=0, rolap=1, passes=0) : CellSet.t
+- val it = () : unit
+- stdIn:1:1: error: unbound variable or constructor: CubeEval.planSelect
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: Cube.name
+- 

@@ -1,6 +1,6 @@
 (* Pure native 2D and 3D mathematical and statistical plotting library
    (docs/plans/lib/plot.md, M12-M14; PlotCalendar bridge docs/plans/lib/calendar.md, M10). *)
-requires unicode collections random color geom2d geom3d math opentype font icc image draw calendar end
+requires collections random color geom2d geom3d math font image draw calendar end
 exports (structure PlotScale, signature PLOT_SCALE,
          structure PlotTheme, signature PLOT_THEME,
          structure Plot, signature PLOT,

@@ -2,7 +2,7 @@
    Core, Packages, Schema-Aware validation over lib/xsd, section 19 static
    posture/sweep streamability analysis, and bounded-memory single-pass
    streaming execution. *)
-requires collections unicode regex uri encoding json xml xdm xpath xsd end
+requires collections unicode regex uri json xml xdm xpath xsd end
 exports (structure Xslt, signature XSLT)
 annotate "demand" in
   xslt_ast.sml

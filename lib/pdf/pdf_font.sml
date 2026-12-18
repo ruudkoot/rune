@@ -340,7 +340,7 @@ struct
             List.foldl (fn ((gid, cp), m) =>
               if gid > 0 then IntMap.insertIfAbsent (m, gid, cp)
               else m) IntMap.empty rawPairs
-          val sortedPairs = IntMap.listItemsi pairMap
+          val sortedPairs = IntMap.toList pairMap
           val reqGids = List.map #1 sortedPairs
 
           val subRes =

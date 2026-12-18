@@ -204,3 +204,21 @@ post-verdict crash, or different output remains unexpected. The separate
 positive comparison and retained debugger evidence support attributing
 this observation to the region-inference configuration, rather than
 classifying arbitrary generator failures as host defects.
+
+## Glob.matches leading character class — 2026-12-18
+
+The default MLKit 4.7.25 build of `lib/collections/glob.sml` fails
+`collections/glob` (`char classes and negation`) in
+`tests/lib/collections/collections.sml` while passing the other 14 test groups,
+and passing all 15 groups on Rune, MLton, SML/NJ 110.99.9 (64- and 32-bit),
+SML/NJ 2026.2, and Poly/ML.
+
+Any pattern whose leading element at index 0 is a character class (`[...]`)
+returns wrong results under default region inference (`Glob.matches ("[0-9]", "4") = false`,
+`Glob.matches ("[0-9]_", "4_") = false`, `Glob.matches ("[abc]", "b") = false`,
+`Glob.matches ("[!0-9]", "5") = true`), whereas leading non-class tokens such as
+`Glob.matches ("_[0-9]", "_4")` return `true`. Recompiling the same unchanged
+sources with `mlkit -no_ri` passes the entire suite and prints `true` for all
+leading-class patterns. No library workaround was added (`AGENTS.md`); tracked
+by `native:mlkit | collections.collections | HOST-BUG` in
+`tests/lib/deviations.txt`.

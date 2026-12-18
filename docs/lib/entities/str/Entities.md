@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ENTITIES`](../sig/ENTITIES.md) |
 | Status | required |
-| Members | 7 |
+| Members | 11 |
 | Tests | not listed |
 | Source | [lib/entities/entities.sml](../../../../lib/entities/entities.sml) |
 
@@ -22,10 +22,14 @@ What each means is on [`ENTITIES`](../sig/ENTITIES.md); the types are this struc
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`html_match`](../sig/ENTITIES.md#type-html_match) | `{consumed : int, name : string, terminated : bool, value : string}` |
 | datatype | [`set`](../sig/ENTITIES.md#type-set) | `HtmlMathMl` &#124; `W3cAll` &#124; `Xhtml1Lat1` &#124; `Xhtml1Symbol` &#124; `Xhtml1Special` &#124; `IsoLat1` &#124; `IsoLat2` &#124; `IsoNum` &#124; `IsoPub` &#124; `IsoTech` &#124; `IsoDia` &#124; `IsoBox` &#124; `IsoGrk1` &#124; `IsoGrk2` &#124; `IsoGrk3` &#124; `IsoGrk4` &#124; `IsoCyr1` &#124; `IsoCyr2` &#124; `IsoAmsA` &#124; `IsoAmsB` &#124; `IsoAmsC` &#124; `IsoAmsN` &#124; `IsoAmsO` &#124; `IsoAmsR` &#124; `MmlExtra` &#124; `MmlAlias` |
 | val | [`entries`](../sig/ENTITIES.md#val-entries) | `(string * string) vector` |
+| val | [`htmlLegacyEntries`](../sig/ENTITIES.md#val-htmllegacyentries) | `(string * string) vector` |
 | val | [`lookup`](../sig/ENTITIES.md#val-lookup) | `string -> string option` |
+| val | [`lookupHtmlLegacy`](../sig/ENTITIES.md#val-lookuphtmllegacy) | `string -> string option` |
 | val | [`lookupIn`](../sig/ENTITIES.md#val-lookupin) | `set * string -> string option` |
+| val | [`matchHtmlPrefix`](../sig/ENTITIES.md#val-matchhtmlprefix) | `string * int -> html_match option` |
 | val | [`resolveCatalog`](../sig/ENTITIES.md#val-resolvecatalog) | `{publicId : string option, systemId : string} -> set option` |
 | val | [`setEntries`](../sig/ENTITIES.md#val-setentries) | `set -> (string * string) vector` |
 | val | [`version`](../sig/ENTITIES.md#val-version) | `string` |

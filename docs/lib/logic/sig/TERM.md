@@ -1,6 +1,6 @@
 # signature TERM
 
-[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic &rsaquo; **TERM**
+[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic and solvers &rsaquo; **TERM**
 
 |  |  |
 | --- | --- |

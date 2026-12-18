@@ -1,0 +1,503 @@
+{
+ "signatures": {
+  "ARCHIVE_FS": {
+   "doc": "Safe filesystem extraction and deterministic directory traversal primitives\nshared across Rune archive libraries.\n\n",
+   "page": "sig/ARCHIVE_FS.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "overwrite_policy",
+     "spec": "datatype overwrite_policy =\n    FailIfExists\n  | Overwrite\n  | SkipExisting",
+     "doc": "Policy when an extraction target path already exists on disk.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-overwrite_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "symlink_extract_policy",
+     "spec": "datatype symlink_extract_policy =\n    SymlinkReject\n  | SymlinkIgnore\n  | SymlinkExtractSafe",
+     "doc": "Policy for symbolic links encountered during extraction.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-symlink_extract_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "hardlink_extract_policy",
+     "spec": "datatype hardlink_extract_policy =\n    HardlinkReject\n  | HardlinkIgnore\n  | HardlinkExtractSafe",
+     "doc": "Policy for hard links encountered during extraction.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-hardlink_extract_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "special_file_policy",
+     "spec": "datatype special_file_policy =\n    SpecialReject\n  | SpecialIgnore",
+     "doc": "Policy for device nodes, FIFOs, and special files encountered during extraction.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-special_file_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "symlink_pack_policy",
+     "spec": "datatype symlink_pack_policy =\n    PackFollow\n  | PackStoreLink\n  | PackSkip",
+     "doc": "Policy for symbolic links encountered during directory packing.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-symlink_pack_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "issue_severity",
+     "spec": "datatype issue_severity =\n    SeverityError\n  | SeverityWarning",
+     "doc": "Severity of an archive validation finding shared across archive formats.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-issue_severity"
+    },
+    {
+     "kind": "type",
+     "name": "extract_report",
+     "spec": "type extract_report = {\n  filesExtracted : int,\n  dirsCreated : int,\n  symlinksCreated : int,\n  hardlinksCreated : int,\n  entriesSkipped : int,\n  bytesWritten : IntInf.int\n}",
+     "doc": "Summary returned by directory extraction routines.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-extract_report"
+    },
+    {
+     "kind": "datatype",
+     "name": "fs_error",
+     "spec": "datatype fs_error =\n    EscapedRoot of string\n  | SymlinkTraversal of string\n  | BlockedByFile of string",
+     "doc": "Failure categories reported by `mkdirsSafe` via caller error callbacks.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-fs_error"
+    },
+    {
+     "kind": "datatype",
+     "name": "existing_error",
+     "spec": "datatype existing_error =\n    TargetExists of string\n  | ExistingSymlink of string\n  | CannotOverwriteDirectory of string",
+     "doc": "Failure categories reported by `checkExisting` via caller error callbacks.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-existing_error"
+    },
+    {
+     "kind": "datatype",
+     "name": "existing_action",
+     "spec": "datatype existing_action =\n    Proceed\n  | Skip",
+     "doc": "Decision returned by `checkExisting` for an extraction target path.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-existing_action"
+    },
+    {
+     "kind": "datatype",
+     "name": "hardlink_error",
+     "spec": "datatype hardlink_error =\n    UnsafeTargetPath of ArchivePath.path_issue * string\n  | MissingTarget of string\n  | SymlinkTarget of string\n  | DirectoryTarget of string\n  | EscapedTarget of string\n  | HardlinkFsError of fs_error\n  | HardlinkExistingError of existing_error",
+     "doc": "Failure categories reported by `createHardlinkSafe` via caller error callbacks.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-hardlink_error"
+    },
+    {
+     "kind": "val",
+     "name": "pathExists",
+     "spec": "val pathExists : string -> bool",
+     "doc": "`pathExists path` is `true` if `path` exists as a regular file, directory, or symlink (including dangling symlinks).\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-pathexists"
+    },
+    {
+     "kind": "val",
+     "name": "isContained",
+     "spec": "val isContained : {rootReal : string, canonicalPath : string} -> bool",
+     "doc": "`isContained {rootReal, canonicalPath}` checks whether `canonicalPath` equals `rootReal` or lies strictly beneath `rootReal` (handling `rootReal = \"/\"` safely).\n\n**Example** `isContained {rootReal = \"/\", canonicalPath = \"/tmp/a\"} andalso not (isContained {rootReal = \"/tmp/a\", canonicalPath = \"/tmp/ab\"})`\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-iscontained"
+    },
+    {
+     "kind": "val",
+     "name": "ensureDestRoot",
+     "spec": "val ensureDestRoot : string -> string",
+     "doc": "`ensureDestRoot destDir` ensures `destDir` exists as a directory and returns its canonical `OS.FileSys.fullPath`.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-ensuredestroot"
+    },
+    {
+     "kind": "val",
+     "name": "splitParentAndLeaf",
+     "spec": "val splitParentAndLeaf : string list -> string list * string",
+     "doc": "`splitParentAndLeaf segs` splits non-empty path segments into `(parentSegs, leafName)`.\n\n**Example** `splitParentAndLeaf [\"a\", \"b\", \"c.txt\"] = ([\"a\", \"b\"], \"c.txt\")`\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-splitparentandleaf"
+    },
+    {
+     "kind": "val",
+     "name": "mkdirsSafe",
+     "spec": "val mkdirsSafe : {\n  rootReal : string,\n  relSegments : string list,\n  onError : fs_error -> 'a\n} -> string * int",
+     "doc": "`mkdirsSafe {rootReal, relSegments, onError}` safely creates directories under `rootReal`.\n\nVerifies canonical containment, refuses to traverse any symlink component,\nand returns `(finalDir, dirsCreated)`.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-mkdirssafe"
+    },
+    {
+     "kind": "val",
+     "name": "checkExisting",
+     "spec": "val checkExisting : {\n  overwrite : overwrite_policy,\n  targetPath : string,\n  onError : existing_error -> 'a\n} -> existing_action",
+     "doc": "`checkExisting {overwrite, targetPath, onError}` enforces `overwrite` on\nan existing extraction target.\n\nRemoves any pre-existing file or symlink when `overwrite = Overwrite`.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-checkexisting"
+    },
+    {
+     "kind": "val",
+     "name": "createHardlinkSafe",
+     "spec": "val createHardlinkSafe : {\n  rootReal : string,\n  entrySegments : string list,\n  targetRaw : string,\n  overwrite : overwrite_policy,\n  onError : hardlink_error -> 'a\n} -> {dirsCreated : int, created : bool}",
+     "doc": "`createHardlinkSafe {rootReal, entrySegments, targetRaw, overwrite, onError}`\nsafely creates a hard link inside `rootReal`.\n\nLinks only to an already-extracted regular file inside `rootReal`.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-createhardlinksafe"
+    },
+    {
+     "kind": "val",
+     "name": "modeBitsToPosix",
+     "spec": "val modeBitsToPosix : {mode : Word32.word, stripSpecial : bool} -> Posix.FileSys.S.mode",
+     "doc": "`modeBitsToPosix {mode, stripSpecial}` converts Unix permission bits (`0o0000..0o7777`) to `Posix.FileSys.S.mode`, stripping setuid/setgid when `stripSpecial = true`.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-modebitstoposix"
+    },
+    {
+     "kind": "val",
+     "name": "posixModeToWord32",
+     "spec": "val posixModeToWord32 : Posix.FileSys.ST.stat -> Word32.word",
+     "doc": "`posixModeToWord32 st` extracts permission bits (`0o0000..0o0777`) from a `Posix.FileSys.ST.stat` record.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-posixmodetoword32"
+    },
+    {
+     "kind": "val",
+     "name": "applyUnixMode",
+     "spec": "val applyUnixMode : {path : string, mode : Word32.word, stripSpecial : bool} -> unit",
+     "doc": "`applyUnixMode {path, mode, stripSpecial}` applies POSIX permissions to `path` (ignoring platform errors cleanly).\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-applyunixmode"
+    },
+    {
+     "kind": "val",
+     "name": "applyMtime",
+     "spec": "val applyMtime : {path : string, instant : DateTime.instant} -> unit",
+     "doc": "`applyMtime {path, instant}` restores `path`'s modification timestamp from `instant`.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-applymtime"
+    },
+    {
+     "kind": "val",
+     "name": "readSortedNames",
+     "spec": "val readSortedNames : string -> string list",
+     "doc": "`readSortedNames dir` reads and lexicographically sorts all entry names inside `dir`.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-readsortednames"
+    },
+    {
+     "kind": "datatype",
+     "name": "walk_item",
+     "spec": "datatype walk_item =\n    WalkFile of {relPath : string, fullPath : string}\n  | WalkEmptyDir of {relPath : string, fullPath : string}\n  | WalkSymlink of {relPath : string, fullPath : string, target : string}",
+     "doc": "One item emitted by `walkDirSorted`.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-walk_item"
+    },
+    {
+     "kind": "val",
+     "name": "walkDirSorted",
+     "spec": "val walkDirSorted : {\n  rootDir : string,\n  symlinks : symlink_pack_policy,\n  includeEmptyDirs : bool,\n  filter : (string -> bool) option\n} -> walk_item list",
+     "doc": "`walkDirSorted {rootDir, symlinks, includeEmptyDirs, filter}` deterministically walks `rootDir` in sorted lexicographic order.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-walkdirsorted"
+    }
+   ]
+  },
+  "ARCHIVE_LIMITS": {
+   "doc": "Shared resource and security limits presets and quota validators for\nRune archive libraries.\n\n",
+   "page": "sig/ARCHIVE_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "base_limits",
+     "spec": "type base_limits = {\n  maxEntries : int option,\n  maxEntryUncompressed : IntInf.int option,\n  maxTotalUncompressed : IntInf.int option,\n  maxCompressionRatio : int option,\n  ratioMinBytes : IntInf.int,\n  allowPrefixBytes : bool,\n  allowTrailingBytes : bool,\n  allowDuplicateNames : bool\n}",
+     "doc": "Core resource and policy limits shared across ZIP, ARJ, LHA, 7z, and TAR.\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#type-base_limits"
+    },
+    {
+     "kind": "val",
+     "name": "oneKiB",
+     "spec": "val oneKiB : IntInf.int",
+     "doc": "`1 KiB` (`1024` bytes).\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#val-onekib"
+    },
+    {
+     "kind": "val",
+     "name": "oneMiB",
+     "spec": "val oneMiB : IntInf.int",
+     "doc": "`1 MiB` (`1048576` bytes).\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#val-onemib"
+    },
+    {
+     "kind": "val",
+     "name": "sixteenMiB",
+     "spec": "val sixteenMiB : IntInf.int",
+     "doc": "`16 MiB`.\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#val-sixteenmib"
+    },
+    {
+     "kind": "val",
+     "name": "sixtyFourMiB",
+     "spec": "val sixtyFourMiB : IntInf.int",
+     "doc": "`64 MiB`.\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#val-sixtyfourmib"
+    },
+    {
+     "kind": "val",
+     "name": "twoFiftySixMiB",
+     "spec": "val twoFiftySixMiB : IntInf.int",
+     "doc": "`256 MiB`.\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#val-twofiftysixmib"
+    },
+    {
+     "kind": "val",
+     "name": "oneGiB",
+     "spec": "val oneGiB : IntInf.int",
+     "doc": "`1 GiB`.\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#val-onegib"
+    },
+    {
+     "kind": "val",
+     "name": "fourGiB",
+     "spec": "val fourGiB : IntInf.int",
+     "doc": "`4 GiB`.\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#val-fourgib"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBaseLimits",
+     "spec": "val defaultBaseLimits : base_limits",
+     "doc": "Safe general-purpose baseline limits (`256 MiB` entry, `1 GiB` total, ratio `100:1` over `1 MiB`).\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#val-defaultbaselimits"
+    },
+    {
+     "kind": "val",
+     "name": "strictBaseLimits",
+     "spec": "val strictBaseLimits : base_limits",
+     "doc": "Strict limits forbidding SFX prefix bytes, trailing bytes, and duplicate names.\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#val-strictbaselimits"
+    },
+    {
+     "kind": "val",
+     "name": "lenientBaseLimits",
+     "spec": "val lenientBaseLimits : base_limits",
+     "doc": "Lenient recovery limits permitting SFX prefix, trailing bytes, and duplicate names with higher quotas.\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#val-lenientbaselimits"
+    },
+    {
+     "kind": "val",
+     "name": "isRatioExceeded",
+     "spec": "val isRatioExceeded : {\n  maxRatio : int option,\n  ratioMinBytes : IntInf.int,\n  compressed : IntInf.int,\n  uncompressed : IntInf.int\n} -> bool",
+     "doc": "`isRatioExceeded {maxRatio, ratioMinBytes, compressed, uncompressed}` tests\nwhether decompression ratio exceeds `maxRatio`.\n\nReturns `true` when `uncompressed > ratioMinBytes` and\n`uncompressed > maxRatio * max (1, compressed)`.\n\n**Example** `isRatioExceeded {maxRatio = SOME 100, ratioMinBytes = oneMiB, compressed = IntInf.fromInt 10, uncompressed = sixteenMiB}`\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#val-isratioexceeded"
+    },
+    {
+     "kind": "val",
+     "name": "checkEntryCount",
+     "spec": "val checkEntryCount : {\n  maxEntries : int option,\n  count : int,\n  onExceeded : string -> 'a\n} -> unit",
+     "doc": "`checkEntryCount {maxEntries, count, onExceeded}` invokes `onExceeded` if `count` exceeds `maxEntries`.\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#val-checkentrycount"
+    },
+    {
+     "kind": "val",
+     "name": "checkEntrySize",
+     "spec": "val checkEntrySize : {\n  maxEntryUncompressed : IntInf.int option,\n  size : IntInf.int,\n  onExceeded : string -> 'a\n} -> unit",
+     "doc": "`checkEntrySize {maxEntryUncompressed, size, onExceeded}` invokes `onExceeded` if `size < 0` or `size > maxEntryUncompressed`.\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#val-checkentrysize"
+    },
+    {
+     "kind": "val",
+     "name": "checkTotalSize",
+     "spec": "val checkTotalSize : {\n  maxTotalUncompressed : IntInf.int option,\n  total : IntInf.int,\n  onExceeded : string -> 'a\n} -> unit",
+     "doc": "`checkTotalSize {maxTotalUncompressed, total, onExceeded}` invokes `onExceeded` if `total < 0` or `total > maxTotalUncompressed`.\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#val-checktotalsize"
+    },
+    {
+     "kind": "val",
+     "name": "checkCompressionRatio",
+     "spec": "val checkCompressionRatio : {\n  maxRatio : int option,\n  ratioMinBytes : IntInf.int,\n  compressed : IntInf.int,\n  uncompressed : IntInf.int,\n  onExceeded : string -> 'a\n} -> unit",
+     "doc": "`checkCompressionRatio {maxRatio, ratioMinBytes, compressed, uncompressed, onExceeded}` invokes `onExceeded` if `isRatioExceeded` holds.\n\n",
+     "page": "sig/ARCHIVE_LIMITS.md#val-checkcompressionratio"
+    }
+   ]
+  },
+  "ARCHIVE_PATH": {
+   "doc": "Archive member path normalization, Zip-Slip prevention, and relative\nsymlink/hardlink jail verification shared across Rune archive libraries.\n\n",
+   "page": "sig/ARCHIVE_PATH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "path_issue",
+     "spec": "datatype path_issue =\n    EmptyPath\n  | NulByte\n  | AbsolutePath\n  | DrivePrefix\n  | ParentTraversal\n  | ControlCharacter",
+     "doc": "Path-safety violation reasons detected by `validateSafePath`.\n\n",
+     "page": "sig/ARCHIVE_PATH.md#type-path_issue"
+    },
+    {
+     "kind": "datatype",
+     "name": "path_check",
+     "spec": "datatype path_check =\n    SafePath of string\n  | UnsafePath of path_issue",
+     "doc": "Result of validating and normalizing an archive member path.\n\n",
+     "page": "sig/ARCHIVE_PATH.md#type-path_check"
+    },
+    {
+     "kind": "val",
+     "name": "normalizeSeparators",
+     "spec": "val normalizeSeparators : string -> string",
+     "doc": "`normalizeSeparators s` converts all MS-DOS `\\` separators in `s` to `/`.\n\n**Example** `normalizeSeparators \"a\\\\b\\\\c.txt\" = \"a/b/c.txt\"`\n\n",
+     "page": "sig/ARCHIVE_PATH.md#val-normalizeseparators"
+    },
+    {
+     "kind": "val",
+     "name": "validateSafePath",
+     "spec": "val validateSafePath : string -> path_check",
+     "doc": "`validateSafePath name` normalizes `\\` to `/`, strips redundant `.` segments, and rejects Zip-Slip / absolute / drive / NUL / control paths.\n\n**Example** `validateSafePath \"a/b/c.txt\" = SafePath \"a/b/c.txt\" andalso validateSafePath \"../etc/passwd\" = UnsafePath ParentTraversal`\n\n",
+     "page": "sig/ARCHIVE_PATH.md#val-validatesafepath"
+    },
+    {
+     "kind": "val",
+     "name": "isSafeRelativeSymlinkTarget",
+     "spec": "val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool",
+     "doc": "`isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies that resolving `linkTarget` relative to `entryPath` stays strictly inside the archive root.\n\n**Example** `isSafeRelativeSymlinkTarget {entryPath = \"a/b/link\", linkTarget = \"../c.txt\"} andalso not (isSafeRelativeSymlinkTarget {entryPath = \"a/link\", linkTarget = \"../../etc/passwd\"})`\n\n",
+     "page": "sig/ARCHIVE_PATH.md#val-issaferelativesymlinktarget"
+    },
+    {
+     "kind": "val",
+     "name": "splitSegments",
+     "spec": "val splitSegments : string -> string list",
+     "doc": "`splitSegments cleanPath` splits a normalized path into non-empty path segments.\n\n**Example** `splitSegments \"a/b/c.txt\" = [\"a\", \"b\", \"c.txt\"]`\n\n",
+     "page": "sig/ARCHIVE_PATH.md#val-splitsegments"
+    },
+    {
+     "kind": "val",
+     "name": "filespecPosition",
+     "spec": "val filespecPosition : string -> int",
+     "doc": "`filespecPosition path` returns the 0-based byte offset of the filename component following the last `/` or `\\` (used by ARJ header `entry_pos`).\n\n**Example** `filespecPosition \"dir/sub/file.txt\" = 8 andalso filespecPosition \"file.txt\" = 0`\n\n",
+     "page": "sig/ARCHIVE_PATH.md#val-filespecposition"
+    }
+   ]
+  },
+  "ARCHIVE_PRETTY": {
+   "doc": "Shared tabular listing formatting helpers over `lib/pretty` and\n`lib/calendar` for Rune archive libraries.\n\n",
+   "page": "sig/ARCHIVE_PRETTY.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "padLeft",
+     "spec": "val padLeft : int * string -> string",
+     "doc": "`padLeft (width, s)` pads `s` on the left with spaces to at least `width` characters.\n\n**Example** `padLeft (5, \"42\") = \"   42\"`\n\n",
+     "page": "sig/ARCHIVE_PRETTY.md#val-padleft"
+    },
+    {
+     "kind": "val",
+     "name": "padRight",
+     "spec": "val padRight : int * string -> string",
+     "doc": "`padRight (width, s)` pads `s` on the right with spaces to at least `width` characters.\n\n**Example** `padRight (5, \"zip\") = \"zip  \"`\n\n",
+     "page": "sig/ARCHIVE_PRETTY.md#val-padright"
+    },
+    {
+     "kind": "val",
+     "name": "hexWord32",
+     "spec": "val hexWord32 : Word32.word -> string",
+     "doc": "`hexWord32 w` formats `w` as an 8-character lowercase hexadecimal string.\n\n**Example** `hexWord32 0wx00FF0A12 = \"00ff0a12\"`\n\n",
+     "page": "sig/ARCHIVE_PRETTY.md#val-hexword32"
+    },
+    {
+     "kind": "val",
+     "name": "fmtIntInf",
+     "spec": "val fmtIntInf : IntInf.int -> string",
+     "doc": "`fmtIntInf n` formats `n` in decimal.\n\n",
+     "page": "sig/ARCHIVE_PRETTY.md#val-fmtintinf"
+    },
+    {
+     "kind": "val",
+     "name": "fmtInstant",
+     "spec": "val fmtInstant : DateTime.instant -> string",
+     "doc": "`fmtInstant inst` formats `inst` in UTC as `\"YYYY-MM-DD HH:MM:SS\"`.\n\n**Example** `fmtInstant DateTime.unixEpochInstant = \"1970-01-01 00:00:00\"`\n\n",
+     "page": "sig/ARCHIVE_PRETTY.md#val-fmtinstant"
+    },
+    {
+     "kind": "val",
+     "name": "fmtInstantOpt",
+     "spec": "val fmtInstantOpt : DateTime.instant option -> string",
+     "doc": "`fmtInstantOpt opt` formats `SOME inst` as `\"YYYY-MM-DD HH:MM:SS\"` or `NONE` as 19 spaces/dashes (`\"-------------------\"`).\n\n",
+     "page": "sig/ARCHIVE_PRETTY.md#val-fmtinstantopt"
+    },
+    {
+     "kind": "val",
+     "name": "joinLines",
+     "spec": "val joinLines : unit Pretty.doc list -> unit Pretty.doc",
+     "doc": "`joinLines docs` vertically joins `docs` with `Pretty.hardline` (returning `Pretty.empty` for `[]`).\n\n",
+     "page": "sig/ARCHIVE_PRETTY.md#val-joinlines"
+    },
+    {
+     "kind": "val",
+     "name": "renderTextLines",
+     "spec": "val renderTextLines : string list -> unit Pretty.doc",
+     "doc": "`renderTextLines lines` builds a `unit Pretty.doc` from raw line strings.\n\n",
+     "page": "sig/ARCHIVE_PRETTY.md#val-rendertextlines"
+    },
+    {
+     "kind": "val",
+     "name": "render80",
+     "spec": "val render80 : unit Pretty.doc -> string",
+     "doc": "`render80 doc` renders `doc` at width 80 via `Pretty.render`.\n\n",
+     "page": "sig/ARCHIVE_PRETTY.md#val-render80"
+    }
+   ]
+  },
+  "ARCHIVE_TIME": {
+   "doc": "Archive timestamp codecs bridging MS-DOS 16/32-bit timestamps, Windows\nNTFS 100-ns FILETIME ticks, and unsigned 32-bit Unix epoch seconds directly\nto `lib/calendar`.\n\n",
+   "page": "sig/ARCHIVE_TIME.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "dosEpoch",
+     "spec": "val dosEpoch : DateTime.plain",
+     "doc": "MS-DOS epoch `1980-01-01 00:00:00`.\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-dosepoch"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDosDateTime",
+     "spec": "val decodeDosDateTime : {dosDate : int, dosTime : int} -> DateTime.plain",
+     "doc": "`decodeDosDateTime {dosDate, dosTime}` decodes MS-DOS 16-bit date and time to `DateTime.plain` (clamping invalid calendar fields safely).\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-decodedosdatetime"
+    },
+    {
+     "kind": "val",
+     "name": "encodeDosDateTime",
+     "spec": "val encodeDosDateTime : DateTime.plain -> {dosDate : int, dosTime : int}",
+     "doc": "`encodeDosDateTime plain` packs `plain` into `{dosDate, dosTime}`, clamping to `1980-01-01 00:00:00 .. 2107-12-31 23:59:58`.\n\n**Example** `decodeDosDateTime (encodeDosDateTime dosEpoch) = dosEpoch`\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-encodedosdatetime"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDosPacked32",
+     "spec": "val decodeDosPacked32 : Word32.word -> DateTime.plain option",
+     "doc": "`decodeDosPacked32 w` unpacks an ARJ/DOS 32-bit timestamp `(dosDate << 16) | dosTime` (returning `NONE` when `w = 0w0`).\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-decodedospacked32"
+    },
+    {
+     "kind": "val",
+     "name": "encodeDosPacked32",
+     "spec": "val encodeDosPacked32 : DateTime.plain -> Word32.word",
+     "doc": "`encodeDosPacked32 plain` packs `plain` into a 32-bit ARJ/DOS timestamp `(dosDate << 16) | dosTime`.\n\n**Example** `decodeDosPacked32 (encodeDosPacked32 dosEpoch) = SOME dosEpoch`\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-encodedospacked32"
+    },
+    {
+     "kind": "val",
+     "name": "ntfsTicksToInstant",
+     "spec": "val ntfsTicksToInstant : IntInf.int -> DateTime.instant",
+     "doc": "`ntfsTicksToInstant ticks` converts Windows FILETIME 100-ns ticks since `1601-01-01T00:00:00Z` to `DateTime.instant`.\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-ntfstickstoinstant"
+    },
+    {
+     "kind": "val",
+     "name": "instantToNtfsTicks",
+     "spec": "val instantToNtfsTicks : DateTime.instant -> IntInf.int",
+     "doc": "`instantToNtfsTicks inst` converts `DateTime.instant` to Windows FILETIME 100-ns ticks.\n\n**Example** `ntfsTicksToInstant (instantToNtfsTicks DateTime.unixEpochInstant) = DateTime.unixEpochInstant`\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-instanttontfsticks"
+    },
+    {
+     "kind": "val",
+     "name": "unixU32ToInstant",
+     "spec": "val unixU32ToInstant : Word32.word -> DateTime.instant option",
+     "doc": "`unixU32ToInstant w` converts an unsigned 32-bit Unix epoch second value (`0..4294967295`, `1970..2106`) to `DateTime.instant` (returning `NONE` for `0w0`).\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-unixu32toinstant"
+    },
+    {
+     "kind": "val",
+     "name": "instantToUnixU32",
+     "spec": "val instantToUnixU32 : DateTime.instant -> Word32.word",
+     "doc": "`instantToUnixU32 inst` converts `DateTime.instant` to unsigned 32-bit Unix epoch seconds (clamped to `0..0xFFFFFFFF`).\n\n**Example** `unixU32ToInstant (instantToUnixU32 (DateTime.instantFromEpochSeconds (IntInf.fromInt 1234567890, 0))) = SOME (DateTime.instantFromEpochSeconds (IntInf.fromInt 1234567890, 0))`\n\n",
+     "page": "sig/ARCHIVE_TIME.md#val-instanttounixu32"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "ArchiveFs": "ARCHIVE_FS",
+  "ArchiveLimits": "ARCHIVE_LIMITS",
+  "ArchivePath": "ARCHIVE_PATH",
+  "ArchivePretty": "ARCHIVE_PRETTY",
+  "ArchiveTime": "ARCHIVE_TIME"
+ }
+}

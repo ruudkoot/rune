@@ -1,6 +1,6 @@
 # structure Xdm
 
-[XDM](../README.md) &rsaquo; XDM &rsaquo; [Structures](../structures.md) &rsaquo; **Xdm**
+[XDM](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **Xdm**
 
 |  |  |
 | --- | --- |
@@ -96,7 +96,7 @@ What each means is on [`XDM`](../sig/XDM.md); the types are this structure's own
 | val | [`root`](../sig/XDM.md#val-root) | `node -> node` |
 | val | [`sameNode`](../sig/XDM.md#val-samenode) | `node * node -> bool` |
 | val | [`singleton`](../sig/XDM.md#val-singleton) | `item -> seq` |
-| val | [`sourceSpan`](../sig/XDM.md#val-sourcespan) | `node -> {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} option` |
+| val | [`sourceSpan`](../sig/XDM.md#val-sourcespan) | `node -> {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} option` |
 | val | [`stringValue`](../sig/XDM.md#val-stringvalue) | `node -> string` |
 | val | [`takeSeq`](../sig/XDM.md#val-takeseq) | `int * seq -> seq` |
 | val | [`toList`](../sig/XDM.md#val-tolist) | `seq -> item list` |

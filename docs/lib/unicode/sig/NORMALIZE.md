@@ -1,6 +1,6 @@
 # signature NORMALIZE
 
-[Unicode](../README.md) &rsaquo; Unicode &rsaquo; **NORMALIZE**
+[Unicode](../README.md) &rsaquo; Text and terminals &rsaquo; **NORMALIZE**
 
 |  |  |
 | --- | --- |
@@ -23,7 +23,7 @@ structure Normalize :> NORMALIZE
 
 Normalisation: the canonical forms of Unicode Standard Annex \#15.
 
-Two strings of code points may be the same text: "é" may be U+00E9, or
+Two strings of code points may be the same text: e-acute may be U+00E9, or
 "e" and U+0301 COMBINING ACUTE ACCENT; a Hangul syllable may be one
 code point or its two or three jamo; accents on one letter may come in
 either order. Normalisation Form D (NFD) writes every such text one
@@ -106,7 +106,7 @@ Normalisation Form D.
 
 **Law** `nfd (nfd s) = nfd s` (for every `s : string`)
 
-**Example** `nfd "\195\169" = "e\204\129"`, é decomposed
+**Example** `nfd "\195\169" = "e\204\129"`, e-acute decomposed
 
 ### <a name="val-nfc"></a>`nfc`
 
@@ -120,7 +120,7 @@ Normalisation Form C. A string that the quick check finds in NFC is
 
 **Law** `nfc (nfd s) = nfc s` (for every `s : string`)
 
-**Example** `nfc "e\204\129" = "\195\169"`, é composed
+**Example** `nfc "e\204\129" = "\195\169"`, e-acute composed
 
 ### <a name="val-nfdlist"></a>`nfdList`
 

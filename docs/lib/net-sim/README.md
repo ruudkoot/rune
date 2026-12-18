@@ -17,9 +17,9 @@ asks the protocol libraries to be tested under.
 
 The library is Rune's alone, like the networking library it simulates.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [d](index/d.md) [h](index/h.md) [l](index/l.md) [n](index/n.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Networking
+## Networking and protocols
 
 | Signature |  |
 | --- | --- |

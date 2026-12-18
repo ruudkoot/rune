@@ -1,5 +1,16 @@
 (* Foreign declarations, policy and projection; independent of native calls. *)
-libraries collections json language/c end
+requires collections json language/c end
+exports (signature FOREIGN_MODEL, structure ForeignModel,
+         signature FOREIGN_JSON, structure ForeignJson,
+         signature FOREIGN_TARGET, structure ForeignTarget,
+         signature FOREIGN_POLICY, structure ForeignPolicy,
+         signature FOREIGN_PROJECTION, structure ForeignProjection,
+         signature FOREIGN_VALIDATE, structure ForeignValidate,
+         signature FOREIGN_SHIM, structure ForeignShim,
+         signature FOREIGN_COVERAGE, structure ForeignCoverage,
+         signature FOREIGN_PUBLIC, structure ForeignPublic,
+         signature FOREIGN_ADAPTER, structure ForeignAdapter,
+         signature FOREIGN_GENERATE, structure ForeignGenerate)
 annotate "demand" in
   model_sig.sml
   model.sml

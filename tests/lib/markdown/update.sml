@@ -1,4 +1,4 @@
-(* libraries: test/unit yaml toml markdown *)
+(* libraries: test/unit json yaml toml markdown markdown/frontmatter *)
 (* Real-world lossless minimal-diff CST update tests: YAML & TOML frontmatter
    via YamlDoc/TomlDoc, 1-byte setTaskChecked, sections, tables, link rewriting,
    <!-- TOC --> updates, CRLF preservation, and atomic updateFile (M9). *)
@@ -49,14 +49,14 @@ struct
       in
         check ("YAML post exact identity", MdDoc.toString dy = yamlBlogPost);
         check ("TOML post exact identity", MdDoc.toString dt = tomlZolaPost);
-        check ("YAML post 100% preserved", #preservedBytes sty = #totalBytes sty andalso not (#frontmatterTouched sty));
-        check ("TOML post 100% preserved", #preservedBytes stt = #totalBytes stt andalso not (#frontmatterTouched stt))
+        check ("YAML post 100% preserved", #preservedBytes sty = #totalBytes sty andalso #rewrittenNodes sty = 0);
+        check ("TOML post 100% preserved", #preservedBytes stt = #totalBytes stt andalso #rewrittenNodes stt = 0)
       end),
 
     Test.it "lossless YAML frontmatter update via YamlDoc preserves comments & 100% of body" (fn () =>
       let
         val d0 = MdDoc.parse yamlBlogPost
-        val d1 = MdDoc.updateYamlFrontmatter (d0, fn yd =>
+        val d1 = MdFrontmatter.updateYamlFrontmatter (d0, fn yd =>
           YamlDoc.set (yd, YamlPath.parseDot ".draft", Yaml.Bool false))
         val out = MdDoc.toString d1
         val st = MdDoc.diffStats d1
@@ -66,13 +66,13 @@ struct
           String.isSubstring "# Blog post metadata\ntitle: Rune Markdown  # keep comment\n" out);
         check ("body wrapping untouched verbatim",
           String.isSubstring "Hand-wrapped prose\nwith *custom* _style_ and [ref][home].\n" out);
-        check ("0 rewritten Markdown blocks", #rewrittenBlocks st = 0 andalso #frontmatterTouched st)
+        check ("0 rewritten Markdown blocks", #rewrittenNodes st = 0 andalso #preservedBytes st < #totalBytes st)
       end),
 
     Test.it "lossless TOML frontmatter update via TomlDoc preserves comments & 100% of body" (fn () =>
       let
         val d0 = MdDoc.parse tomlZolaPost
-        val d1 = MdDoc.updateTomlFrontmatter (d0, fn td =>
+        val d1 = MdFrontmatter.updateTomlFrontmatter (d0, fn td =>
           TomlDoc.set (td, TomlPath.parse "draft", Toml.Bool false))
         val out = MdDoc.toString d1
         val st = MdDoc.diffStats d1
@@ -80,7 +80,21 @@ struct
         check ("TOML draft updated", String.isSubstring "draft = false\n" out);
         check ("TOML comments preserved", String.isSubstring "# Zola frontmatter\ntitle = \"Release\"  # keep\n" out);
         check ("body untouched", String.isSubstring "# Release Notes\n\nUnchanged body paragraph.\n" out);
-        check ("0 rewritten Markdown blocks", #rewrittenBlocks st = 0 andalso #frontmatterTouched st)
+        check ("0 rewritten Markdown blocks", #rewrittenNodes st = 0 andalso #preservedBytes st < #totalBytes st)
+      end),
+
+    Test.it "lossless JSON frontmatter update via JsonDoc preserves formatting & body" (fn () =>
+      let
+        val jsonPost = "{\n  \"title\": \"Json Post\",\n  \"draft\": true\n}\n\n# Body\n\nKeep *prose* verbatim.\n"
+        val d0 = MdDoc.parse jsonPost
+        val d1 = MdFrontmatter.updateJsonFrontmatter (d0, fn jd =>
+          JsonDoc.set (jd, JsonPointer.parse "/draft", Json.Bool false))
+        val out = MdDoc.toString d1
+        val st = MdDoc.diffStats d1
+      in
+        check ("JSON draft updated", String.isSubstring "\"draft\": false" out);
+        check ("body untouched", String.isSubstring "# Body\n\nKeep *prose* verbatim.\n" out);
+        check ("0 rewritten Markdown blocks", #rewrittenNodes st = 0 andalso #preservedBytes st < #totalBytes st)
       end),
 
     Test.it "1-byte surgical setTaskChecked flips only target checkbox" (fn () =>
@@ -93,7 +107,7 @@ struct
         check ("same total byte length (1-byte diff!)", String.size out = String.size yamlBlogPost);
         check ("task 2 checked, tasks 0 & 1 unchanged",
           String.isSubstring "- [ ] Write parser\n- [x] Ship YAML\n- [x] Ship Markdown\n" out);
-        check ("only 1 block rewritten", #rewrittenBlocks st = 1 andalso not (#frontmatterTouched st))
+        check ("only 1 block rewritten", #rewrittenNodes st = 1)
       end),
 
     Test.it "section edits, renameHeading, table appendRow/setCell, updateToc & setLinkDef" (fn () =>
@@ -140,7 +154,7 @@ struct
         val () = OS.FileSys.remove tmpPath handle _ => ()
       in
         check ("link rewritten", String.isSubstring "See [docs](new/guide.md)." (MdDoc.toString d1));
-        check ("only 1 block rewritten", #rewrittenBlocks st = 1);
+        check ("only 1 block rewritten", #rewrittenNodes st = 1);
         check ("atomic updateFile persisted", String.isSubstring "Appended." (MdDoc.toString reloaded));
         check ("updateFile preserved original bytes", #preservedBytes ustats > 0)
       end)

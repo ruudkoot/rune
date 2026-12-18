@@ -1,6 +1,6 @@
 # signature NET_COMPAT
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; **NET_COMPAT**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; **NET_COMPAT**
 
 |  |  |
 | --- | --- |

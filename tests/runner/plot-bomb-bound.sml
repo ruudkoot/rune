@@ -256,14 +256,14 @@ struct
 
       (* 3a. Gigapixel canvas 100000x100000 & 10000x10000 (> 64M) & giant DPI rejected pre-alloc *)
       val hugeReject =
-        raisesRasterLimit (fn () => DrawRaster.rasterize (book, baseOpts) (mkScene (100000.0, 100000.0, Draw.Empty)))
-        andalso raisesRasterLimit (fn () => DrawRaster.rasterize (book, baseOpts) (mkScene (10000.0, 10000.0, Draw.Empty)))
-        andalso raisesRasterLimit (fn () => DrawRaster.rasterize (book, {
+        raisesRasterLimit (fn () => DrawRaster.rasterize baseOpts (mkScene (100000.0, 100000.0, Draw.Empty)))
+        andalso raisesRasterLimit (fn () => DrawRaster.rasterize baseOpts (mkScene (10000.0, 10000.0, Draw.Empty)))
+        andalso raisesRasterLimit (fn () => DrawRaster.rasterize {
           dpi = 1.0e8, tolerancePx = 0.05, hintText = FontRaster.HintNone,
           lcdText = false, clipRectPx = NONE, limits = DrawRaster.defaultLimits
-        }) (mkScene (100.0, 100.0, Draw.Empty)))
-        andalso raisesRasterLimit (fn () => DrawRaster.rasterize (book, baseOpts) (mkScene (nan, 10.0, Draw.Empty)))
-        andalso raisesRasterLimit (fn () => DrawRaster.rasterize (book, baseOpts) (mkScene (posInf, 10.0, Draw.Empty)))
+        } (mkScene (100.0, 100.0, Draw.Empty)))
+        andalso raisesRasterLimit (fn () => DrawRaster.rasterize baseOpts (mkScene (nan, 10.0, Draw.Empty)))
+        andalso raisesRasterLimit (fn () => DrawRaster.rasterize baseOpts (mkScene (posInf, 10.0, Draw.Empty)))
 
       (* 3b. Excessive group / opacity nesting depth (> default maxDepth = 64) *)
       val leaf = Draw.Fill {
@@ -273,8 +273,8 @@ struct
       fun nestGroup (0, n) = n | nestGroup (k, n) = Draw.Group [nestGroup (k - 1, n)]
       fun nestOpacity (0, n) = n | nestOpacity (k, n) = Draw.Opacity (0.98, nestOpacity (k - 1, n))
       val depthReject =
-        raisesRasterLimit (fn () => DrawRaster.rasterize (book, baseOpts) (mkScene (16.0, 16.0, nestGroup (100, leaf))))
-        andalso raisesRasterLimit (fn () => DrawRaster.rasterize (book, baseOpts) (mkScene (16.0, 16.0, nestOpacity (80, leaf))))
+        raisesRasterLimit (fn () => DrawRaster.rasterize baseOpts (mkScene (16.0, 16.0, nestGroup (100, leaf))))
+        andalso raisesRasterLimit (fn () => DrawRaster.rasterize baseOpts (mkScene (16.0, 16.0, nestOpacity (80, leaf))))
 
       (* 3c. Degenerate zero-length, tiny [1e-12], NaN, and 5000-entry dash bombs *)
       val line = P.polyline (Vector.fromList [G2.pt (0.0, 10.0), G2.pt (1000.0, 10.0)])
@@ -323,7 +323,7 @@ struct
 
   (* ---- Bomb 4: 3D BSP split-bomb, corrupt Mesh3d, gigapixel Z-buffer bomb ---- *)
 
-  fun testBomb4Draw3dBspAndZbuf (book : FontBook.t) : bool =
+  fun testBomb4Draw3dBspAndZbuf (_ : FontBook.t) : bool =
     let
       val cam : G3.camera = {
         eye = G3.pt3 (0.0, 0.0, 6.0), target = G3.origin3, up = G3.unitY,
@@ -364,7 +364,7 @@ struct
       }
       val p80 = Draw3d.projectTo2d (Draw3d.BspExactVector {maxBspFragments = 80}) sc
       val p400 = Draw3d.projectTo2d (Draw3d.BspExactVector {maxBspFragments = 400}) sc
-      val zImg = Draw3d.rasterizeZBuffer (book, {dpi = 72.0, supersample = 1}) sc
+      val zImg = Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 1} sc
 
       (* 4c. Gigapixel Z-buffer dimensions rejected before allocation *)
       val hugeSc : Draw3d.scene3d = {
@@ -372,7 +372,7 @@ struct
         camera = cam, lightDir = G3.unitZ, ambient = 0.3, root = Draw3d.Empty3d
       }
       val zHugeReject =
-        raisesRasterLimit (fn () => Draw3d.rasterizeZBuffer (book, {dpi = 72.0, supersample = 2}) hugeSc)
+        raisesRasterLimit (fn () => Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 2} hugeSc)
     in
       Real.== (#widthPt p80, 64.0)
       andalso Real.== (#widthPt p400, 64.0)

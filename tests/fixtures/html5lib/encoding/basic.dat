@@ -1,0 +1,39 @@
+#data
+\xef\xbb\xbf<!DOCTYPE html>hello
+#encoding
+utf-8
+
+#data
+\xff\xfe<\x00h\x00t\x00m\x00l\x00>\x00
+#encoding
+utf-16le
+
+#data
+\xfe\xff\x00<\x00h\x00t\x00m\x00l\x00>
+#encoding
+utf-16be
+
+#data
+<meta charset="utf-8"><p>hello</p>
+#encoding
+utf-8
+
+#data
+<meta http-equiv="Content-Type" content="text/html; charset=windows-1252">
+#encoding
+windows-1252
+
+#data
+<!-- comment before meta --><meta charset="shift_jis">
+#encoding
+shift_jis
+
+#data
+<meta charset="utf-16">
+#encoding
+utf-8
+
+#data
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          <meta charset="windows-1251">
+#encoding
+utf-8

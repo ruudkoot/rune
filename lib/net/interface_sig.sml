@@ -3,7 +3,7 @@
    the current driver sees them (getifaddrs; GetAdaptersAddresses on
    Windows, whose names are the ones Windows shows).
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `SOCK_ADDR`, `UDP` *)
 signature NET_INTERFACE =

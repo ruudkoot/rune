@@ -5,7 +5,7 @@
    accepted file is read line by line, as every expected file is
    (AGENTS.md).
 
-   Area: Unit testing *)
+   Area: Testing *)
 signature GOLDEN =
 sig
   (* Whether `check` writes the files instead of comparing them: `false`

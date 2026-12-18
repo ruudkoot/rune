@@ -1,12 +1,12 @@
 # signature INTERN_TABLE
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; **INTERN_TABLE**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; **INTERN_TABLE**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 2 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 11 of 11 entries documented |
 | Tests | not listed |
 | Source | [lib/collections/intern\_table\_sig.sml](../../../../lib/collections/intern_table_sig.sml) |
 
@@ -23,7 +23,7 @@ structure StringIntern :> INTERN_TABLE where type key = string
 | `InternTableFn` | Mutable bijective dense integer interning tables. | [lib/collections/intern\_table.sml](../../../../lib/collections/intern_table.sml) |
 | [`StringIntern`](../str/StringIntern.md) | Mutable dense string interning tables. | [lib/collections/intern\_table.sml](../../../../lib/collections/intern_table.sml) |
 
-Bijective dense integer interning tables mapping keys to `0 .. count - 1`.
+Bijective dense integer interning tables mapping keys to `0 .. size - 1`.
 
 ## Interface
 
@@ -32,11 +32,13 @@ signature INTERN_TABLE =
 sig
   type <a href="#type-key">key</a>
   type <a href="#type-table">table</a>
-  val <a href="#val-create">create</a> : int -&gt; table
+  exception <a href="#exn-notfound">NotFound</a>
+  val <a href="#val-new">new</a> : int -&gt; table
   val <a href="#val-intern">intern</a> : table * key -&gt; int
-  val <a href="#val-lookup">lookup</a> : table * key -&gt; int option
+  val <a href="#val-find">find</a> : table * key -&gt; int option
+  val <a href="#val-lookup">lookup</a> : table * key -&gt; int
   val <a href="#val-get">get</a> : table * int -&gt; key
-  val <a href="#val-count">count</a> : table -&gt; int
+  val <a href="#val-size">size</a> : table -&gt; int
   val <a href="#val-tovector">toVector</a> : table -&gt; key vector
   val <a href="#val-fromvector">fromVector</a> : key vector -&gt; table
 end
@@ -58,15 +60,23 @@ type table
 
 A mutable bijective interning table mapping [`key`](#type-key) \<-\> dense `int` IDs.
 
-### <a name="val-create"></a>`create`
+### <a name="exn-notfound"></a>`NotFound`
 
 ```sml
-val create : int -> table
+exception NotFound
 ```
 
-`create hint` allocates an empty interning table sized for roughly `hint` keys.
+Raised by [`lookup`](#val-lookup) when a key is not interned.
 
-**Example** `let val t = StringIntern.create 8 val a = StringIntern.intern (t, "foo") val b = StringIntern.intern (t, "foo") in a = b andalso StringIntern.get (t, a) = "foo" end`
+### <a name="val-new"></a>`new`
+
+```sml
+val new : int -> table
+```
+
+`new hint` allocates an empty interning table sized for roughly `hint` keys.
+
+**Example** `let val t = StringIntern.new 8 val a = StringIntern.intern (t, "foo") val b = StringIntern.intern (t, "foo") in a = b andalso StringIntern.get (t, a) = "foo" end`
 
 ### <a name="val-intern"></a>`intern`
 
@@ -76,13 +86,23 @@ val intern : table * key -> int
 
 `intern (t, k)` returns the existing dense ID of `k`, or assigns the next sequential ID.
 
+### <a name="val-find"></a>`find`
+
+```sml
+val find : table * key -> int option
+```
+
+`find (t, k)` returns `SOME id` if `k` is interned in `t`, or `NONE`.
+
 ### <a name="val-lookup"></a>`lookup`
 
 ```sml
-val lookup : table * key -> int option
+val lookup : table * key -> int
 ```
 
-`lookup (t, k)` returns `SOME id` if `k` is interned in `t`, or `NONE`.
+`lookup (t, k)` returns the dense ID assigned to `k` in `t`.
+
+**Raises** [`NotFound`](#exn-notfound) if `k` is not interned.
 
 ### <a name="val-get"></a>`get`
 
@@ -92,15 +112,15 @@ val get : table * int -> key
 
 `get (t, id)` returns the key assigned dense ID `id`.
 
-**Raises** [`Subscript`](../../basis/sig/GENERAL.md#exn-subscript) if `id < 0` or `id >= count t`.
+**Raises** [`Subscript`](../../basis/sig/GENERAL.md#exn-subscript) if `id < 0` or `id >= size t`.
 
-### <a name="val-count"></a>`count`
+### <a name="val-size"></a>`size`
 
 ```sml
-val count : table -> int
+val size : table -> int
 ```
 
-`count t` returns the number of distinct keys interned in `t`.
+`size t` returns the number of distinct keys interned in `t`.
 
 ### <a name="val-tovector"></a>`toVector`
 
@@ -108,7 +128,7 @@ val count : table -> int
 val toVector : table -> key vector
 ```
 
-`toVector t` snapshots all interned keys in ID order `0 .. count t - 1`.
+`toVector t` snapshots all interned keys in ID order `0 .. size t - 1`.
 
 ### <a name="val-fromvector"></a>`fromVector`
 

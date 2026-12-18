@@ -98,7 +98,7 @@
      "kind": "val",
      "name": "greeting",
      "spec": "val greeting : {mechanism : string, server : bool} -> string",
-     "doc": "`greeting {mechanism, server}` is the 64 bytes that begin a\nconnection.\n\nThey say ZMTP 3.1, the mechanism's name, and whether this side is the\nserver of the mechanism (NULL has none).\n\n**Example** `size (greeting {mechanism = \"NULL\", server = false}) = 64`\n\n",
+     "doc": "`greeting {mechanism, server}` is the 64 bytes that begin a\nconnection.\n\nThey say ZMTP 3.1, the mechanism's name, and whether this side is the\nserver of the mechanism (NULL has none).\n\n**Raises** `Malformed` when `mechanism` exceeds 20 bytes.\n\n**Example** `size (greeting {mechanism = \"NULL\", server = false}) = 64`\n\n",
      "page": "sig/ZMTP_WIRE.md#val-greeting"
     },
     {
@@ -126,7 +126,7 @@
      "kind": "val",
      "name": "encode",
      "spec": "val encode : frame -> string",
-     "doc": "`encode f` is the bytes of `f`: its flags, its size in one byte or\neight, and its body.\n\n**Example** `encode (Data {more = true, body = \"ab\"}) = \"\\001\\002ab\"`\n\n",
+     "doc": "`encode f` is the bytes of `f`: its flags, its size in one byte or\neight, and its body.\n\n**Raises** `Malformed` when a command name exceeds 255 bytes or the frame\nexceeds the maximum frame size (16 MiB).\n\n**Example** `encode (Data {more = true, body = \"ab\"}) = \"\\001\\002ab\"`\n\n",
      "page": "sig/ZMTP_WIRE.md#val-encode"
     },
     {
@@ -140,7 +140,7 @@
      "kind": "exception",
      "name": "Malformed",
      "spec": "exception Malformed of string",
-     "doc": "What `feed` raises for bytes that are no frame: a size past what a\nstring holds, or a command whose name runs past its body.\n\n",
+     "doc": "What `greeting`, `encode`, `ready`, `feed`, and `properties` raise for\ninvalid lengths, oversized frames (\\> 16 MiB), or malformed bytes.\n\n",
      "page": "sig/ZMTP_WIRE.md#exn-malformed"
     },
     {
@@ -168,7 +168,7 @@
      "kind": "val",
      "name": "ready",
      "spec": "val ready : (string * string) list -> frame",
-     "doc": "`ready props` is NULL's READY command with the metadata `props`,\nsuch as `(\"Socket-Type\", \"ROUTER\")`.\n\n",
+     "doc": "`ready props` is NULL's READY command with the metadata `props`,\nsuch as `(\"Socket-Type\", \"ROUTER\")`.\n\n**Raises** `Malformed` when a property name exceeds 255 bytes or a value\nexceeds the maximum frame size.\n\n",
      "page": "sig/ZMTP_WIRE.md#val-ready"
     },
     {

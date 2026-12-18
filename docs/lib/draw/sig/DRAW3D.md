@@ -96,7 +96,7 @@ sig
   }
   val <a href="#val-defaulthsr">defaultHsr</a> : hsr_mode
   val <a href="#val-projectto2d">projectTo2d</a> : hsr_mode -&gt; scene3d -&gt; Draw.scene
-  val <a href="#val-rasterizezbuffer">rasterizeZBuffer</a> : FontBook.t * {<a href="#fld-rasterizezbuffer.dpi">dpi</a> : real, <a href="#fld-rasterizezbuffer.supersample">supersample</a> : int} -&gt; scene3d -&gt; Image.t
+  val <a href="#val-rasterizezbuffer">rasterizeZBuffer</a> : {<a href="#fld-rasterizezbuffer.dpi">dpi</a> : real, <a href="#fld-rasterizezbuffer.supersample">supersample</a> : int} -&gt; scene3d -&gt; Image.t
 end
 </pre>
 
@@ -283,16 +283,16 @@ Applies directional/hemisphere shading, resolves occlusion via `hsr`, and propag
 ### <a name="val-rasterizezbuffer"></a>`rasterizeZBuffer`
 
 ```sml
-val rasterizeZBuffer : FontBook.t * {dpi : real, supersample : int} -> scene3d -> Image.t
+val rasterizeZBuffer : {dpi : real, supersample : int} -> scene3d -> Image.t
 ```
 
-`rasterizeZBuffer (book, cfg) sc` renders `sc` directly into an [`Image.t`](../../image/sig/IMAGE.md#type-t) using a supersampled Z-buffer.
+`rasterizeZBuffer cfg sc` renders `sc` directly into an [`Image.t`](../../image/sig/IMAGE.md#type-t) using a supersampled Z-buffer.
 
 Performs 4D homogeneous frustum clipping, perspective-correct interpolation, depth-biased wireframes, and 2D billboard overlays.
 
 **Raises** [`DrawRaster.RasterLimitError`](../sig/DRAW_RASTER.md#exn-rasterlimiterror) if `dpi` or canvas dimensions violate raster safety limits.
 
-**Example** `let val b = FontBook.default () val cam = Geom3d.orbitCamera {target = Geom3d.origin3, distance = 5.0, azimuthDeg = 0.0, elevationDeg = 0.0, projection = Geom3d.Isometric {scale = 2.0, aspect = 1.0, near = 0.5, far = 20.0}} val sc = {widthPt = 16.0, heightPt = 16.0, background = SOME Color.white, camera = cam, lightDir = Geom3d.unitZ, ambient = 0.3, root = Empty3d} val img = rasterizeZBuffer (b, {dpi = 72.0, supersample = 1}) sc in Image.width img = 16 andalso Image.height img = 16 end`
+**Example** `let val cam = Geom3d.orbitCamera {target = Geom3d.origin3, distance = 5.0, azimuthDeg = 0.0, elevationDeg = 0.0, projection = Geom3d.Isometric {scale = 2.0, aspect = 1.0, near = 0.5, far = 20.0}} val sc = {widthPt = 16.0, heightPt = 16.0, background = SOME Color.white, camera = cam, lightDir = Geom3d.unitZ, ambient = 0.3, root = Empty3d} val img = rasterizeZBuffer {dpi = 72.0, supersample = 1} sc in Image.width img = 16 andalso Image.height img = 16 end`
 
 | Field | Type | Description |
 | --- | --- | --- |

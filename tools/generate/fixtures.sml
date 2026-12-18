@@ -8,7 +8,7 @@ struct
   fun verified name =
     let val path=directory ^ "/" ^ name val expected=text (field name (field "sha256" (manifest ())))
     in need (hash path=expected,"generator input digest differs: " ^ name);read path end
-  fun bytes text=case Hex.toBytes text of SOME s => s | NONE => raise Failed "invalid fixture hexadecimal"
+  fun bytes text=case Hex.decodeString text of SOME s => s | NONE => raise Failed "invalid fixture hexadecimal"
   fun literal text="\"" ^ String.translate (fn c => if c = #"\"" orelse c = #"\\" then "\\" ^ str c
         else if Char.ord c>=32 andalso Char.ord c<127 then str c else "\\" ^ StringCvt.padLeft #"0" 3 (Int.toString (Char.ord c))) text ^ "\""
   fun entities [] =
@@ -253,7 +253,7 @@ struct
     let val rows=List.map (String.tokens Char.isSpace) (lines (verified "digest-vectors-v1.tsv"))
         val ()=need (length rows=134,"digest oracle vector count differs")
         fun row values=case values of [message,key,digest,mac] =>
-             let fun hex "-"="-" | hex s=Hex.fromBytes (bytes s)
+             let fun hex "-"="-" | hex s=Hex.encodeString (bytes s)
                  val ()=need (size digest=64 andalso size mac=64,"invalid SHA256/HMAC oracle field")
              in String.concatWith " " (List.map hex [message,key,digest,mac]) ^ "\n" end
           | _ => raise Failed "invalid independent digest vector"

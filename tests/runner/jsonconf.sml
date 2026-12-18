@@ -79,12 +79,12 @@ struct
               #"y" => (okParse () handle _ => false)
             | #"n" =>
                 let
-                  val decFail = ((ignore (Json.decode text); false) handle Json.Syntax _ => true | _ => false)
+                  val decFail = ((ignore (Json.decode text); false) handle JsonPos.JsonError _ => true | _ => false)
                   val parFail = ((ignore (Json.parse text); false) handle JsonPos.JsonError _ => true | _ => false)
                   val docFail = ((ignore (JsonDoc.parse text); false) handle JsonPos.JsonError _ => true | _ => false)
                 in decFail andalso parFail andalso docFail end
             | #"i" =>
-                ((ignore (Json.decode text); true) handle Json.Syntax _ => true | _ => false)
+                ((ignore (Json.decode text); true) handle JsonPos.JsonError _ => true | _ => false)
                 andalso
                 ((ignore (Json.parse text); true) handle JsonPos.JsonError _ => true | _ => false)
             | _ => true

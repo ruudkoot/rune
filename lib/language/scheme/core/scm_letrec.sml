@@ -104,7 +104,7 @@ struct
   (* Free variables of `e` occurring outside any `Lam` body (eagerly read). *)
   fun directFreeVars (e : C.core_exp) : IntSet.set =
     let
-      fun removeAll (s, xs) = List.foldl (fn (x, acc) => IntSet.delete (acc, x)) s xs
+      fun removeAll (s, xs) = List.foldl (fn (x, acc) => IntSet.remove (acc, x)) s xs
       fun unionList ss = List.foldl IntSet.union IntSet.empty ss
     in
       case e of
@@ -436,7 +436,7 @@ struct
             name = name,
             clauses = List.map (fn (a, ps, b) =>
               let
-                val ug' = List.foldl (fn (p, s) => IntSet.delete (s, p)) unguarded ps
+                val ug' = List.foldl (fn (p, s) => IntSet.remove (s, p)) unguarded ps
               in
                 (a, ps, guardUninit ug' b)
               end) clauses,
@@ -445,13 +445,13 @@ struct
       | C.Let (bs, b) =>
           let
             val bs' = List.map (fn (v, rhs) => (v, guardUninit unguarded rhs)) bs
-            val ug' = List.foldl (fn ((v, _), s) => IntSet.delete (s, v)) unguarded bs
+            val ug' = List.foldl (fn ((v, _), s) => IntSet.remove (s, v)) unguarded bs
           in
             C.Let (bs', guardUninit ug' b)
           end
       | C.LetrecStar (bs, b) =>
           let
-            val ug' = List.foldl (fn ((v, _), s) => IntSet.delete (s, v)) unguarded bs
+            val ug' = List.foldl (fn ((v, _), s) => IntSet.remove (s, v)) unguarded bs
           in
             C.LetrecStar (List.map (fn (v, rhs) => (v, guardUninit ug' rhs)) bs,
                           guardUninit ug' b)
@@ -560,7 +560,7 @@ struct
                             val cur = Array.sub (fullSimpleDeps, i)
                             val merged = IntSet.union (cur, Array.sub (fullSimpleDeps, j))
                           in
-                            if IntSet.numItems merged > IntSet.numItems cur then (
+                            if IntSet.size merged > IntSet.size cur then (
                               Array.update (fullSimpleDeps, i, merged);
                               changed := true
                             ) else ()
@@ -636,7 +636,7 @@ struct
               | Complex =>
                   let
                     val rhs' = guardAt (unguarded, i)
-                    val unguarded' = IntSet.delete (unguarded, v)
+                    val unguarded' = IntSet.remove (unguarded, v)
                     val rest = buildSeq (i + 1, boundSimple, unguarded')
                   in
                     mkBegin [C.SetVar (v, rhs'), rest]

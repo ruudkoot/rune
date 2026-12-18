@@ -29,9 +29,9 @@ optional `Xsd` revalidation. Gating `withFullText true` enables Full Text 3.0
 wildcards, built-in English Porter2 stemming, pluggable `ft_linguistic`
 callbacks, full positional `AllMatches` interval algebra, and BM25 scoring.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [p](index/p.md) [s](index/s.md) [t](index/t.md) [w](index/w.md) [x](index/x.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## XQuery
+## XML and Web
 
 | Signature |  |
 | --- | --- |

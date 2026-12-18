@@ -28,7 +28,7 @@ What each means is on [`SGML_CONFIG`](../sig/SGML_CONFIG.md); the types are this
 | datatype | [`entity_kind`](../sig/SGML_CONFIG.md#type-entity_kind) | `DocumentEntity` &#124; `DtdEntity` &#124; `LpdEntity` &#124; `GeneralEntity` &#124; `ParameterEntity` &#124; `SubdocEntity` &#124; `DataEntity` |
 | datatype | [`external_input`](../sig/SGML_CONFIG.md#type-external_input) | `Bytes` &#124; `Text` &#124; `Stream` |
 | type | [`external_request`](../sig/SGML_CONFIG.md#type-external_request) | `{baseUri : string option, kind : entity_kind, name : string option, publicId : string option, systemId : string option}` |
-| type | [`limits`](../sig/SGML_CONFIG.md#type-limits) | `{maxAttributes : int option, maxCatalogDepth : int option, maxConcurInstances : int option, maxDtdStates : int option, maxElementDepth : int option, maxEntityDepth : int option, maxEntityExpansions : int option, maxExpandedBytes : int option, maxSubdocDepth : int option, maxTokenBytes : int option}` |
+| type | [`limits`](../sig/SGML_CONFIG.md#type-limits) | `{maxAttributes : int option, maxCatalogDepth : int option, maxConcurInstances : int option, maxDtdStates : int option, maxElementDepth : int option, maxEntityDepth : int option, maxEntityExpansions : int option, maxExpandedBytes : int option, maxInputBytes : int option, maxSubdocDepth : int option, maxTokenBytes : int option}` |
 | datatype | [`resolver`](../sig/SGML_CONFIG.md#type-resolver) | `Deny` &#124; `Catalog` &#124; `InMemory` &#124; `Custom` |
 | val | [`activeDoctypesOf`](../sig/SGML_CONFIG.md#val-activedoctypesof) | `config -> string list` |
 | val | [`activeLinktypesOf`](../sig/SGML_CONFIG.md#val-activelinktypesof) | `config -> string list` |

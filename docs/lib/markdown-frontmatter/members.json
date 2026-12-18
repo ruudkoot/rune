@@ -1,0 +1,83 @@
+{
+ "signatures": {
+  "MD_FRONTMATTER": {
+   "doc": "Typed YAML/TOML/JSON frontmatter bridges, lossless updaters, constructors,\nand JSON AST export over `lib/markdown`.\n\nKeeps `lib/json`, `lib/yaml`, and `lib/toml` decoupled from core\n`lib/markdown` while providing typed extraction (`yamlFrontmatter`,\n`tomlFrontmatter`, `jsonFrontmatter`), lossless CST updates\n(`updateYamlFrontmatter`, `updateTomlFrontmatter`, `updateJsonFrontmatter`),\nand structured JSON AST export (`toJson`).\n\n",
+   "page": "sig/MD_FRONTMATTER.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "yamlFrontmatter",
+     "spec": "val yamlFrontmatter : MdDoc.doc -> Yaml.value option",
+     "doc": "`yamlFrontmatter d` parses `d`'s YAML frontmatter into a `Yaml.value`, or\nreturns `NONE` when `d` has no YAML frontmatter.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if the YAML frontmatter is invalid.\n\n**Example** `Option.isSome (MdFrontmatter.yamlFrontmatter (MdDoc.parse \"---\\ntitle: Hi\\n---\\n\"))`\n\n",
+     "page": "sig/MD_FRONTMATTER.md#val-yamlfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "tomlFrontmatter",
+     "spec": "val tomlFrontmatter : MdDoc.doc -> Toml.value option",
+     "doc": "`tomlFrontmatter d` parses `d`'s TOML frontmatter into a `Toml.value`, or\nreturns `NONE` when `d` has no TOML frontmatter.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if the TOML frontmatter is invalid.\n\n**Example** `Option.isSome (MdFrontmatter.tomlFrontmatter (MdDoc.parse \"+++\\ntitle = \\\"Hi\\\"\\n+++\\n\"))`\n\n",
+     "page": "sig/MD_FRONTMATTER.md#val-tomlfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "jsonFrontmatter",
+     "spec": "val jsonFrontmatter : MdDoc.doc -> Json.value option",
+     "doc": "`jsonFrontmatter d` parses `d`'s JSON frontmatter into a `Json.value`, or\nreturns `NONE` when `d` has no JSON frontmatter.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if the JSON frontmatter is invalid.\n\n**Example** `Option.isSome (MdFrontmatter.jsonFrontmatter (MdDoc.parse \"{\\n  \\\"title\\\": \\\"Hi\\\"\\n}\\n\"))`\n\n",
+     "page": "sig/MD_FRONTMATTER.md#val-jsonfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "updateYamlFrontmatter",
+     "spec": "val updateYamlFrontmatter : MdDoc.doc * (YamlDoc.doc -> YamlDoc.doc) -> MdDoc.doc",
+     "doc": "`updateYamlFrontmatter (d, f)` applies lossless `YamlDoc` edit `f` to `d`'s\n`---` YAML frontmatter, preserving frontmatter comments and 100% of body bytes.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `d` lacks YAML frontmatter or\ncannot be parsed as YAML.\n\n",
+     "page": "sig/MD_FRONTMATTER.md#val-updateyamlfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "updateTomlFrontmatter",
+     "spec": "val updateTomlFrontmatter : MdDoc.doc * (TomlDoc.doc -> TomlDoc.doc) -> MdDoc.doc",
+     "doc": "`updateTomlFrontmatter (d, f)` applies lossless `TomlDoc` edit `f` to `d`'s\n`+++` TOML frontmatter, preserving frontmatter comments and 100% of body bytes.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `d` lacks TOML frontmatter or\ncannot be parsed as TOML.\n\n",
+     "page": "sig/MD_FRONTMATTER.md#val-updatetomlfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "updateJsonFrontmatter",
+     "spec": "val updateJsonFrontmatter : MdDoc.doc * (JsonDoc.doc -> JsonDoc.doc) -> MdDoc.doc",
+     "doc": "`updateJsonFrontmatter (d, f)` applies lossless `JsonDoc` edit `f` to `d`'s\n`{ ... }` JSON frontmatter, preserving formatting and 100% of body bytes.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `d` lacks JSON frontmatter or\ncannot be parsed as JSON.\n\n",
+     "page": "sig/MD_FRONTMATTER.md#val-updatejsonfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "makeYamlFrontmatter",
+     "spec": "val makeYamlFrontmatter : Yaml.value -> MdAst.frontmatter",
+     "doc": "`makeYamlFrontmatter v` constructs a YAML frontmatter block from `Yaml.value`.\n\n",
+     "page": "sig/MD_FRONTMATTER.md#val-makeyamlfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "makeTomlFrontmatter",
+     "spec": "val makeTomlFrontmatter : Toml.value -> MdAst.frontmatter",
+     "doc": "`makeTomlFrontmatter v` constructs a TOML frontmatter block from `Toml.value`.\n\n",
+     "page": "sig/MD_FRONTMATTER.md#val-maketomlfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "makeJsonFrontmatter",
+     "spec": "val makeJsonFrontmatter : Json.value -> MdAst.frontmatter",
+     "doc": "`makeJsonFrontmatter v` constructs a JSON frontmatter block from `Json.value`.\n\n",
+     "page": "sig/MD_FRONTMATTER.md#val-makejsonfrontmatter"
+    },
+    {
+     "kind": "val",
+     "name": "toJson",
+     "spec": "val toJson : MdAst.document -> Json.value",
+     "doc": "`toJson doc` exports `doc` as a structured `Json.value` AST.\n\n**Example** `Json.member (\"type\", MdFrontmatter.toJson (Md.parse \"# Hi\\n\")) = SOME (Json.String \"document\")`\n\n",
+     "page": "sig/MD_FRONTMATTER.md#val-tojson"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MdFrontmatter": "MD_FRONTMATTER"
+ }
+}

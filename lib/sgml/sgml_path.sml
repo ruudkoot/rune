@@ -18,9 +18,10 @@ struct
     raise SgmlInput.mkError (SgmlPos.Syntax, "SGML-PATH", msg, NONE, SgmlPos.start, [])
 
   fun parseIndex (s : string) : int =
-    case Int.fromString s of
-      SOME n => if n >= 1 then n else pathErr ("1-based path index must be >= 1, got " ^ s)
-    | NONE => pathErr ("invalid integer path index: " ^ s)
+    (case Int.fromString s of
+       SOME n => if n >= 1 then n else pathErr ("1-based path index must be >= 1, got " ^ s)
+     | NONE => pathErr ("invalid integer path index: " ^ s))
+    handle Overflow => pathErr ("path index overflow: " ^ s)
 
   fun parseSegment (seg : string) : step =
     if String.size seg = 0 then pathErr "empty path segment"
@@ -193,4 +194,15 @@ struct
            SOME e => Sgml.attrOf (e, an)
          | NONE => NONE)
     | _ => NONE
+
+  fun get (p : path, doc : Sgml.document) : Sgml.element option =
+    findFirst p doc
+
+  fun getAll (p : path, doc : Sgml.document) : Sgml.element list =
+    findElements p doc
+
+  fun exists (p : path, doc : Sgml.document) : bool =
+    case List.rev p of
+      Attr _ :: _ => isSome (findAttr p doc)
+    | _ => isSome (findFirst p doc)
 end

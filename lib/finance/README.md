@@ -1,6 +1,6 @@
 # Financial instruments, derivatives pricing, risk, and XVA
 
-<!-- Area: Finance -->
+<!-- Area: Mathematics, time, and finance -->
 
 Pure native Standard ML quantitative finance, derivatives pricing, risk, and
 XVA library built over `lib/calendar`, `lib/math`, `lib/random`, `lib/digest`,

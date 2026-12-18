@@ -4,21 +4,24 @@
    and HMAC-MD5 against RFC 2104 / RFC 2202's seven cases, SHA-256 and
    HMAC-SHA-256 against Python's hashlib and hmac on messages of every length
    around a block's edges (tests/lib/digest/python.txt), streaming string /
-   Word8Vector / Word8VectorSlice parity in random pieces, FNV-1a 32-bit and
-   64-bit KATs, ConstantTime.equal / equalBytes, and MurmurHash2 against
-   ipykernel's murmur2_x86. *)
+   Word8Vector / Word8VectorSlice parity in random pieces, streaming HMAC,
+   Domain/Size boundary exceptions, and ConstantTime primitives. *)
 structure DigestTest =
 struct
   val check = Expect.that
 
-  fun bytes h = valOf (Hex.toBytes h)
-  fun sha s = Hex.fromBytes (Sha256.digest s)
-  fun md5 s = Hex.fromBytes (Md5.digest s)
-  fun hmac (k, m) = Hex.fromBytes (HmacSha256.mac {key = k, message = m})
-  fun hmacMd5 (k, m) = Hex.fromBytes (HmacMd5.mac {key = k, message = m})
+  fun bytes h = valOf (Hex.decodeString h)
+  fun sha1 s = Hex.encodeString (Sha1.digest s)
+  fun sha s = Hex.encodeString (Sha256.digest s)
+  fun sha384 s = Hex.encodeString (Sha384.digest s)
+  fun sha512 s = Hex.encodeString (Sha512.digest s)
+  fun md5 s = Hex.encodeString (Md5.digest s)
+  fun hmac1 (k, m) = Hex.encode (HmacSha1.mac {key = Byte.stringToBytes k, message = Byte.stringToBytes m})
+  fun hmac (k, m) = Hex.encode (HmacSha256.mac {key = Byte.stringToBytes k, message = Byte.stringToBytes m})
+  fun hmac384 (k, m) = Hex.encode (HmacSha384.mac {key = Byte.stringToBytes k, message = Byte.stringToBytes m})
+  fun hmac512 (k, m) = Hex.encode (HmacSha512.mac {key = Byte.stringToBytes k, message = Byte.stringToBytes m})
+  fun hmacMd5 (k, m) = Hex.encode (HmacMd5.mac {key = Byte.stringToBytes k, message = Byte.stringToBytes m})
   fun times (n, s) = String.concat (List.tabulate (n, fn _ => s))
-  fun hex32 (w : Word32.word) = StringCvt.padLeft #"0" 8 (Word32.fmt StringCvt.HEX w)
-  fun hex64 (w : Word64.word) = StringCvt.padLeft #"0" 16 (Word64.fmt StringCvt.HEX w)
 
   fun fips () =
     (check ("name", Sha256.name = "SHA-256" andalso Sha256.size = 32 andalso Sha256.blockSize = 64);
@@ -29,7 +32,7 @@ struct
      check ("896 bits", sha ("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqr"
                              ^ "lmnopqrsmnopqrstnopqrstu")
                         = "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1");
-     check ("a million a's", Hex.fromBytes (Sha256.finish (foldl (fn (p, c) => Sha256.update (c, p)) Sha256.empty
+     check ("a million a's", Hex.encodeString (Sha256.finish (foldl (fn (p, c) => Sha256.update (c, p)) Sha256.empty
                                                                   (List.tabulate (1000, fn _ => times (1000, "a")))))
                              = "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"))
 
@@ -51,14 +54,6 @@ struct
      check ("block edge 119", md5 (times (119, "a")) = "8a7bd0732ed6a28ce75f6dabc90e1613");
      check ("block edge 120", md5 (times (120, "a")) = "5f61c0ccad4cac44c75ff505e1f1e537");
      check ("block edge 128", md5 (times (128, "a")) = "e510683b3f5ffe4093d021808bc6ff70"))
-
-  (* the values ipykernel's murmur2_x86 gives (Python), the code as UTF-8 *)
-  fun murmur2 () =
-    List.app (fn (data, seed, h) => check ("murmur2 " ^ String.toString data, Murmur2.hash {seed = seed, data = data} = h))
-      [("", 0w0, 0w0), ("a", 0w0, 0w2456313694), ("ab", 0w1, 0w1692487918), ("abc", 0w2, 0w3876204518),
-       ("abcd", 0w3, 0w1741750889), ("val x = 1 + 2", 0w3339675911, 0w641062586),
-       ("fun f x =\n  x * 2\n", 0w3339675911, 0w2832423594), ("h\195\169llo w\195\182rld", 0w42, 0w4111791591),
-       (times (100, "x"), 0wxFFFFFFFF, 0w1188873513)]
 
   fun rfc4231 () =
     let
@@ -100,8 +95,9 @@ struct
      check ("case 7", hmacMd5 (times (80, "\170"),
                                "Test Using Larger Than Block-Size Key and Larger Than One Block-Size Data")
                       = "6f630fad67cda0ee1fb1f562db3aa53e");
-     check ("macParts", HmacMd5.macParts {key = "Jefe", parts = ["what ", "do ya ", "want ", "for nothing?"]}
-                        = HmacMd5.mac {key = "Jefe", message = "what do ya want for nothing?"}))
+     check ("macParts", HmacMd5.macParts {key = Byte.stringToBytes "Jefe",
+                                           parts = List.map Byte.stringToBytes ["what ", "do ya ", "want ", "for nothing?"]}
+                        = HmacMd5.mac {key = Byte.stringToBytes "Jefe", message = Byte.stringToBytes "what do ya want for nothing?"}))
 
   fun python () =
     let
@@ -175,8 +171,10 @@ struct
               andalso Byte.bytesToString md5Bytes = md5Whole
               andalso md5Bytes = md5BytesParts
               andalso md5Bytes = md5SliceParts
-              andalso HmacSha256.macParts {key = "k", parts = ps} = HmacSha256.mac {key = "k", message = m}
-              andalso HmacMd5.macParts {key = "k", parts = ps} = HmacMd5.mac {key = "k", message = m}
+              andalso HmacSha256.macParts {key = Byte.stringToBytes "k", parts = List.map Byte.stringToBytes ps}
+                      = HmacSha256.mac {key = Byte.stringToBytes "k", message = bv}
+              andalso HmacMd5.macParts {key = Byte.stringToBytes "k", parts = List.map Byte.stringToBytes ps}
+                      = HmacMd5.mac {key = Byte.stringToBytes "k", message = bv}
               andalso go (n - 1, g)
             end
     in
@@ -187,42 +185,6 @@ struct
                                 = Md5.digestBytes (Word8Vector.fromList []))
     end
 
-  fun fnv1a () =
-    let
-      val vectors = [
-        ("", "811C9DC5", "CBF29CE484222325"),
-        ("a", "E40C292C", "AF63DC4C8601EC8C"),
-        ("foobar", "BF9CF968", "85944171F73967E8"),
-        ("chongo <Landon Curt Noll> /\\../\\", "9A4E92E6", "2C8F4C9AF81BCF06"),
-        ("chongo was here!\n", "D49930D5", "46810940EFF5F915")
-      ]
-      fun checkVec (s, exp32, exp64) =
-        let
-          val bv = Byte.stringToBytes s
-          val h32 = Fnv1a.hash32 s
-          val h64 = Fnv1a.hash64 s
-        in
-          check ("fnv1a32 " ^ String.toString s, hex32 h32 = exp32);
-          check ("fnv1a32 bytes " ^ String.toString s, Fnv1a.hashBytes32 bv = h32);
-          check ("fnv1a64 " ^ String.toString s, hex64 h64 = exp64);
-          check ("fnv1a64 bytes " ^ String.toString s, Fnv1a.hashBytes64 bv = h64)
-        end
-      val stream32 =
-        Fnv1a.updateString32 (Fnv1a.updateByte32 (Fnv1a.updateString32 (Fnv1a.init32, "foo"), Word8.fromInt (Char.ord #"b")), "ar")
-      val stream64 =
-        Fnv1a.updateString64 (Fnv1a.updateByte64 (Fnv1a.updateString64 (Fnv1a.init64, "foo"), Word8.fromInt (Char.ord #"b")), "ar")
-      val int32AsBytes = Fnv1a.hashBytes32 (Word8Vector.fromList [0wx78, 0wx56, 0wx34, 0wx12])
-      val negInt32AsBytes = Fnv1a.hashBytes32 (Word8Vector.fromList [0wxFF, 0wxFF, 0wxFF, 0wxFF])
-    in
-      List.app checkVec vectors;
-      check ("fnv1a init32", Fnv1a.hash32 "" = Fnv1a.init32);
-      check ("fnv1a init64", Fnv1a.hash64 "" = Fnv1a.init64);
-      check ("fnv1a32 streaming", stream32 = Fnv1a.hash32 "foobar");
-      check ("fnv1a64 streaming", stream64 = Fnv1a.hash64 "foobar");
-      check ("fnv1a updateInt32 LE bytes", Fnv1a.updateInt32 (Fnv1a.init32, 0x12345678) = int32AsBytes);
-      check ("fnv1a updateInt32 negative", Fnv1a.updateInt32 (Fnv1a.init32, ~1) = negInt32AsBytes)
-    end
-
   fun constantTimeAndHex () =
     let
       val allBytes = Word8Vector.tabulate (256, Word8.fromInt)
@@ -230,8 +192,8 @@ struct
       val allBytesDiffLast = Word8Vector.tabulate (256, fn i => if i = 255 then 0wxFE else Word8.fromInt i)
       val allBytesDiffFirst = Word8Vector.tabulate (256, fn i => if i = 0 then 0wx01 else Word8.fromInt i)
     in
-      check ("Hex", Hex.fromBytes "\000\001\127\128\255" = "00017f80ff" andalso Hex.toBytes "00017F80ff" = SOME "\000\001\127\128\255");
-      check ("Hex refuses", Hex.toBytes "abc" = NONE andalso Hex.toBytes "zz" = NONE);
+      check ("Hex", Hex.encodeString "\000\001\127\128\255" = "00017f80ff" andalso Hex.decodeString "00017F80ff" = SOME "\000\001\127\128\255");
+      check ("Hex refuses", Hex.decodeString "abc" = NONE andalso Hex.decodeString "zz" = NONE);
       check ("ConstantTime.equal empty", ConstantTime.equal ("", ""));
       check ("ConstantTime.equal same", ConstantTime.equal ("abcd", "abcd"));
       check ("ConstantTime.equal diff first", not (ConstantTime.equal ("abcd", "xbcd")));
@@ -243,17 +205,256 @@ struct
       check ("ConstantTime.equalBytes diff first", not (ConstantTime.equalBytes (allBytes, allBytesDiffFirst)));
       check ("ConstantTime.equalBytes diff last", not (ConstantTime.equalBytes (allBytes, allBytesDiffLast)));
       check ("ConstantTime.equalBytes diff len", not (ConstantTime.equalBytes (allBytes, Word8Vector.fromList [0w0])));
-      check ("HmacSha256.equal", HmacSha256.equal ("", "") andalso HmacSha256.equal ("ab", "ab")
-                                 andalso not (HmacSha256.equal ("ab", "ac")) andalso not (HmacSha256.equal ("ab", "abc")));
-      check ("HmacMd5.equal", HmacMd5.equal ("ab", "ab") andalso not (HmacMd5.equal ("ab", "ac")))
+      check ("ConstantTime.isZeroInt small",
+             ConstantTime.isZeroInt 0 = 1
+             andalso ConstantTime.isZeroInt 1 = 0
+             andalso ConstantTime.isZeroInt ~1 = 0);
+      check ("ConstantTime.isNonZeroInt small",
+             ConstantTime.isNonZeroInt 0 = 0
+             andalso ConstantTime.isNonZeroInt 1 = 1
+             andalso ConstantTime.isNonZeroInt ~1 = 1);
+      (case Int.maxInt of
+         SOME m =>
+           check ("ConstantTime.isZeroInt maxInt", ConstantTime.isZeroInt m = 0 andalso ConstantTime.isNonZeroInt m = 1)
+       | NONE => ());
+      (case Int.minInt of
+         SOME m =>
+           check ("ConstantTime.isZeroInt minInt", ConstantTime.isZeroInt m = 0 andalso ConstantTime.isNonZeroInt m = 1)
+       | NONE => ());
+      (case Int.precision of
+         SOME p =>
+           if p > 33 then
+             let
+               val pow32 = IntInf.toInt (IntInf.<< (1, 0w32))
+             in
+               check ("ConstantTime 63-bit boundary (2^32)",
+                      ConstantTime.isZeroInt pow32 = 0
+                      andalso ConstantTime.isNonZeroInt pow32 = 1
+                      andalso ConstantTime.isZeroInt (pow32 + 1) = 0
+                      andalso ConstantTime.isNonZeroInt (pow32 + 1) = 1
+                      andalso ConstantTime.isZeroInt (~pow32) = 0
+                      andalso ConstantTime.isNonZeroInt (~pow32) = 1)
+             end
+           else ()
+       | NONE =>
+           let
+             val pow32 = IntInf.toInt (IntInf.<< (1, 0w32))
+           in
+             check ("ConstantTime IntInf boundary (2^32)",
+                    ConstantTime.isZeroInt pow32 = 0
+                    andalso ConstantTime.isNonZeroInt pow32 = 1
+                    andalso ConstantTime.isZeroInt (pow32 + 1) = 0
+                    andalso ConstantTime.isNonZeroInt (pow32 + 1) = 1)
+           end)
+    end
+
+  fun hmacStreamingAndBounds () =
+    let
+      val key = Byte.stringToBytes "secret-key"
+      val part1 = Byte.stringToBytes "hello "
+      val part2 = Byte.stringToBytes "streaming "
+      val part3 = Byte.stringToBytes "hmac!"
+      val full = Byte.stringToBytes "hello streaming hmac!"
+      val st0 = HmacSha256.init key
+      val st1 = HmacSha256.update (st0, part1)
+      val sl2 = Word8VectorSlice.slice (Byte.stringToBytes ("XX" ^ "streaming " ^ "YY"), 2, SOME 10)
+      val st2 = HmacSha256.updateSlice (st1, sl2)
+      val st3 = HmacSha256.update (st2, part3)
+      val st1Alt = HmacSha256.update (st1, Byte.stringToBytes "ALT")
+      fun raisesDomain f = (ignore (f ()); false) handle Domain => true | _ => false
+      fun raisesSize f = (ignore (f ()); false) handle Size => true | _ => false
+      val emptyV = Word8Vector.fromList []
+    in
+      check ("HMAC streaming matches mac", HmacSha256.finish st3 = HmacSha256.mac {key = key, message = full});
+      check ("HMAC macString matches mac",
+             Byte.stringToBytes (HmacSha256.macString {key = "secret-key", message = "hello streaming hmac!"}) = HmacSha256.finish st3);
+      check ("HMAC streaming snapshot immutability",
+             HmacSha256.finish st1 = HmacSha256.mac {key = key, message = part1}
+             andalso HmacSha256.finish st1Alt = HmacSha256.mac {key = key, message = Byte.stringToBytes "hello ALT"});
+      check ("HMAC-SHA1 streaming",
+             HmacSha1.finish (HmacSha1.update (HmacSha1.update (HmacSha1.init key, part1), part2))
+             = HmacSha1.macParts {key = key, parts = [part1, part2]});
+      check ("HMAC-MD5 streaming",
+             HmacMd5.finish (HmacMd5.update (HmacMd5.update (HmacMd5.init key, part1), part2))
+             = HmacMd5.macParts {key = key, parts = [part1, part2]});
+      check ("PBKDF2 Domain on iterations <= 0",
+             raisesDomain (fn () => Pbkdf2Sha256.derive {password = key, salt = part1, iterations = 0, dkLen = 32})
+             andalso raisesDomain (fn () => Pbkdf2Sha1.derive {password = key, salt = part1, iterations = ~1, dkLen = 20}));
+      check ("PBKDF2 Size on dkLen < 0",
+             raisesSize (fn () => Pbkdf2Sha256.derive {password = key, salt = part1, iterations = 1, dkLen = ~1}));
+      check ("HKDF Size on invalid expand length",
+             raisesSize (fn () => HkdfSha256.expand {prk = HkdfSha256.extract {salt = emptyV, ikm = key}, info = emptyV, length = ~1})
+             andalso raisesSize (fn () => HkdfSha256.expand {prk = HkdfSha256.extract {salt = emptyV, ikm = key}, info = emptyV, length = 255 * 32 + 1}));
+      check ("BLAKE2 Size on invalid outLen/key",
+             raisesSize (fn () => Blake2b.init {outLen = 0, key = emptyV})
+             andalso raisesSize (fn () => Blake2b.init {outLen = 65, key = emptyV})
+             andalso raisesSize (fn () => Blake2b.init {outLen = 32, key = Word8Vector.tabulate (65, fn _ => 0w0)})
+             andalso raisesSize (fn () => Blake2s.init {outLen = 0, key = emptyV})
+             andalso raisesSize (fn () => Blake2s.init {outLen = 33, key = emptyV})
+             andalso raisesSize (fn () => Blake2s.init {outLen = 32, key = Word8Vector.tabulate (33, fn _ => 0w0)}));
+      check ("XOF Size on negative outLen",
+             raisesSize (fn () => Shake128.squeeze (Shake128.empty, ~1))
+             andalso raisesSize (fn () => Shake256.hashBytes (emptyV, ~1)))
+    end
+
+  fun sha1AndSha2 () =
+    let
+      val long112 =
+        "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqr"
+        ^ "lmnopqrsmnopqrstnopqrstu"
+    in
+      check ("SHA-1 meta", Sha1.name = "SHA-1" andalso Sha1.size = 20 andalso Sha1.blockSize = 64);
+      check ("SHA-1 empty", sha1 "" = "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+      check ("SHA-1 abc", sha1 "abc" = "a9993e364706816aba3e25717850c26c9cd0d89d");
+      check ("SHA-1 112", sha1 long112 = "a49b2446a02c645bf419f995b67091253a04a259");
+      check ("SHA-1 128a", sha1 (times (128, "a")) = "ad5b3fdbcb526778c2839d2f151ea753995e26a0");
+      check ("SHA-384 meta", Sha384.name = "SHA-384" andalso Sha384.size = 48 andalso Sha384.blockSize = 128);
+      check ("SHA-384 empty",
+             sha384 "" = "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b");
+      check ("SHA-384 abc",
+             sha384 "abc" = "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7");
+      check ("SHA-384 112",
+             sha384 long112 = "09330c33f71147e83d192fc782cd1b4753111b173b3b05d22fa08086e3b0f712fcc7c71a557e2db966c3e9fa91746039");
+      check ("SHA-384 128a",
+             sha384 (times (128, "a")) = "edb12730a366098b3b2beac75a3bef1b0969b15c48e2163c23d96994f8d1bef760c7e27f3c464d3829f56c0d53808b0b");
+      check ("SHA-512 meta", Sha512.name = "SHA-512" andalso Sha512.size = 64 andalso Sha512.blockSize = 128);
+      check ("SHA-512 empty",
+             sha512 "" = "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e");
+      check ("SHA-512 abc",
+             sha512 "abc" = "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f");
+      check ("SHA-512 112",
+             sha512 long112 = "8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909");
+      check ("SHA-512 128a",
+             sha512 (times (128, "a")) = "b73d1929aa615934e61a871596b3f3b33359f42b8175602e89f7e06e5f658a243667807ed300314b95cacdd579f3e33abdfbe351909519a846d465c59582f321");
+      check ("HMAC-SHA-1 c1", hmac1 (times (20, "\011"), "Hi There") = "b617318655057264e28bc0b6fb378c8ef146be00");
+      check ("HMAC-SHA-1 c2", hmac1 ("Jefe", "what do ya want for nothing?") = "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79");
+      check ("HMAC-SHA-1 c6", hmac1 (times (80, "\170"), "Test Using Larger Than Block-Size Key - Hash Key First")
+                              = "aa4ae5e15272d00e95705637ce8a3b55ed402112");
+      check ("HMAC-SHA-384 c1",
+             hmac384 (times (20, "\011"), "Hi There")
+             = "afd03944d84895626b0825f4ab46907f15f9dadbe4101ec682aa034c7cebc59cfaea9ea9076ede7f4af152e8b2fa9cb6");
+      check ("HMAC-SHA-384 c2",
+             hmac384 ("Jefe", "what do ya want for nothing?")
+             = "af45d2e376484031617f78d2b58a6b1b9c7ef464f5a01b47e42ec3736322445e8e2240ca5e69e2c78b3239ecfab21649");
+      check ("HMAC-SHA-384 c6",
+             hmac384 (times (131, "\170"), "Test Using Larger Than Block-Size Key - Hash Key First")
+             = "4ece084485813e9088d2c63a041bc5b44f9ef1012a2b588f3cd11f05033ac4c60c2ef6ab4030fe8296248df163f44952");
+      check ("HMAC-SHA-512 c1",
+             hmac512 (times (20, "\011"), "Hi There")
+             = "87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854");
+      check ("HMAC-SHA-512 c2",
+             hmac512 ("Jefe", "what do ya want for nothing?")
+             = "164b7a7bfcf819e2e395fbe73b56e0a387bd64222e831fd610270cd7ea2505549758bf75c05a994a6d034f65f8f0e6fdcaeab1a34d4a6b4b636e070a38bce737");
+      check ("HMAC-SHA-512 c6",
+             hmac512 (times (131, "\170"), "Test Using Larger Than Block-Size Key - Hash Key First")
+             = "80b24263c7c1a3ebb71493c1dd7be8b49b46d1f41b4aeec1121b013783f8f3526b56d037e05f2598bd0fd2215d6a1e5295e64f73f63f0aec8b915a985d786598");
+      check ("SHA-1 chunked slice parity",
+             Sha1.finishBytes (Sha1.updateSlice (Sha1.update (Sha1.empty, "a"), Word8VectorSlice.slice (Byte.stringToBytes "xbc!", 1, SOME 2)))
+             = Sha1.digestBytes (Byte.stringToBytes "abc"));
+      check ("SHA-384 chunked slice parity",
+             Sha384.finishBytes (Sha384.updateSlice (Sha384.update (Sha384.empty, "a"), Word8VectorSlice.slice (Byte.stringToBytes "xbc!", 1, SOME 2)))
+             = Sha384.digestBytes (Byte.stringToBytes "abc"));
+      check ("SHA-512 chunked slice parity",
+             Sha512.finishBytes (Sha512.updateSlice (Sha512.update (Sha512.empty, "a"), Word8VectorSlice.slice (Byte.stringToBytes "xbc!", 1, SOME 2)))
+             = Sha512.digestBytes (Byte.stringToBytes "abc"))
+    end
+
+  fun pbkdf2 () =
+    let
+      fun hexV v = Hex.encodeString (Byte.bytesToString v)
+      fun p1 (pw, s, it, dk) = hexV (Pbkdf2Sha1.derive {password = Byte.stringToBytes pw, salt = Byte.stringToBytes s, iterations = it, dkLen = dk})
+      fun p256 (pw, s, it, dk) = hexV (Pbkdf2Sha256.derive {password = Byte.stringToBytes pw, salt = Byte.stringToBytes s, iterations = it, dkLen = dk})
+      fun p512 (pw, s, it, dk) = hexV (Pbkdf2Sha512.derive {password = Byte.stringToBytes pw, salt = Byte.stringToBytes s, iterations = it, dkLen = dk})
+    in
+      check ("PBKDF2-SHA1 c=1", p1 ("password", "salt", 1, 20) = "0c60c80f961f0e71f3a9b524af6012062fe037a6");
+      check ("PBKDF2-SHA1 c=2", p1 ("password", "salt", 2, 20) = "ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957");
+      check ("PBKDF2-SHA1 c=4096 dk=32", p1 ("password", "salt", 4096, 32) = "4b007901b765489abead49d926f721d065a429c12e463f6c4cd79401085b03db");
+      check ("PBKDF2-SHA1 multi-block", p1 ("passwordPASSWORDpassword", "saltSALTsaltSALTsaltSALTsaltSALTsalt", 4096, 40)
+                                        = "3d2eec4fe41c849b80c8d83662c0e44a8b291a964cf2f07038b6b89a48612c5a25284e6605e12329");
+      check ("PBKDF2-SHA256 c=1", p256 ("password", "salt", 1, 20) = "120fb6cffcf8b32c43e7225256c4f837a86548c9");
+      check ("PBKDF2-SHA256 c=2", p256 ("password", "salt", 2, 20) = "ae4d0c95af6b46d32d0adff928f06dd02a303f8e");
+      check ("PBKDF2-SHA256 c=4096 dk=32", p256 ("password", "salt", 4096, 32) = "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a");
+      check ("PBKDF2-SHA256 multi-block", p256 ("passwordPASSWORDpassword", "saltSALTsaltSALTsaltSALTsaltSALTsalt", 4096, 40)
+                                          = "348c89dbcbd32b2f32d814b8116e84cf2b17347ebc1800181c4e2a1fb8dd53e1c635518c7dac47e9");
+      check ("PBKDF2-SHA512 c=1", p512 ("password", "salt", 1, 20) = "867f70cf1ade02cff3752599a3a53dc4af34c7a6");
+      check ("PBKDF2-SHA512 c=2", p512 ("password", "salt", 2, 20) = "e1d9c16aa681708a45f5c7c4e215ceb66e011a2e");
+      check ("PBKDF2-SHA512 dk=0", p512 ("password", "salt", 1, 0) = "")
+    end
+
+  fun sha224Sha3Blake2Hkdf () =
+    let
+      fun hexV v = Hex.encodeString (Byte.bytesToString v)
+      fun unhex s = Byte.stringToBytes (Option.valOf (Hex.decodeString s))
+    in
+      (* FIPS 180-4 SHA-224 *)
+      check ("SHA-224 empty", Hex.encodeString (Sha224.digest "") = "d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f");
+      check ("SHA-224 abc", Hex.encodeString (Sha224.digest "abc") = "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7");
+
+      (* FIPS 202 SHA3-224/256/384/512 & SHAKE128/256 *)
+      check ("SHA3-224 empty", Hex.encodeString (Sha3_224.digest "") = "6b4e03423667dbb73b6e15454f0eb1abd4597f9a1b078e3f5b5a6bc7");
+      check ("SHA3-256 empty", Hex.encodeString (Sha3_256.digest "") = "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a");
+      check ("SHA3-256 abc", Hex.encodeString (Sha3_256.digest "abc") = "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532");
+      check ("SHA3-384 abc",
+             Hex.encodeString (Sha3_384.digest "abc")
+             = "ec01498288516fc926459f58e2c6ad8df9b473cb0fc08c2596da7cf0e49be4b298d88cea927ac7f539f1edf228376d25");
+      check ("SHA3-512 abc",
+             Hex.encodeString (Sha3_512.digest "abc")
+             = "b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0");
+      check ("SHAKE128 empty 32",
+             hexV (Shake128.hashBytes (Byte.stringToBytes "", 32))
+             = "7f9c2ba4e88f827d616045507605853ed73b8093f6efbc88eb1a6eacfa66ef26");
+      check ("SHAKE256 abc 64",
+             hexV (Shake256.hashBytes (Byte.stringToBytes "abc", 64))
+             = "483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739d5a15bef186a5386c75744c0527e1faa9f8726e462a12a4feb06bd8801e751e4");
+
+      (* RFC 7693 BLAKE2b & BLAKE2s *)
+      check ("BLAKE2b-512 abc",
+             Hex.encodeString (Blake2b512.digest "abc")
+             = "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923");
+      check ("BLAKE2b-256 empty",
+             Hex.encodeString (Blake2b256.digest "")
+             = "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8");
+      check ("BLAKE2s-256 abc",
+             Hex.encodeString (Blake2s256.digest "abc")
+             = "508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982");
+      check ("BLAKE2b chunked parity",
+             Blake2b512.finishBytes (Blake2b512.updateBytes (Blake2b512.update (Blake2b512.empty, times (200, "a")), Byte.stringToBytes (times (150, "b"))))
+             = Blake2b512.digestBytes (Byte.stringToBytes (times (200, "a") ^ times (150, "b"))));
+
+      (* RFC 5869 HKDF-SHA-256 Test Case 1 *)
+      let
+        val ikm1  = unhex "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+        val salt1 = unhex "000102030405060708090a0b0c"
+        val info1 = unhex "f0f1f2f3f4f5f6f7f8f9"
+        val prk1  = HkdfSha256.extract {salt = salt1, ikm = ikm1}
+        val okm1  = HkdfSha256.expand {prk = prk1, info = info1, length = 42}
+      in
+        check ("RFC 5869 TC1 PRK", hexV prk1 = "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5");
+        check ("RFC 5869 TC1 OKM", hexV okm1 = "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865")
+      end;
+
+      (* RFC 5869 Test Case 3 (empty salt & info) *)
+      let
+        val ikm3 = unhex "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+        val okm3 = HkdfSha256.derive {salt = Word8Vector.fromList [], ikm = ikm3, info = Word8Vector.fromList [], length = 42}
+      in
+        check ("RFC 5869 TC3 OKM", hexV okm3 = "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8")
+      end;
+
+      (* ConstantTime branchless helpers *)
+      check ("ConstantTime.isZeroByte", ConstantTime.isZeroByte 0w0 = 0w1 andalso ConstantTime.isZeroByte 0w1 = 0w0 andalso ConstantTime.isZeroByte 0wxFF = 0w0);
+      check ("ConstantTime.selectByte", ConstantTime.selectByte (0w1, 0wxAB, 0wxCD) = 0wxAB andalso ConstantTime.selectByte (0w0, 0wxAB, 0wxCD) = 0wxCD);
+      check ("ConstantTime.lessThanU32", ConstantTime.lessThanU32 (0w3, 0w4) = 0w1 andalso ConstantTime.lessThanU32 (0w4, 0w4) = 0w0 andalso ConstantTime.lessThanU32 (0w5, 0w4) = 0w0)
     end
 
   val tests =
     Test.describe "digest"
-      [Test.it "fips" fips, Test.it "rfc1321" rfc1321, Test.it "rfc4231" rfc4231,
+      [Test.it "fips" fips, Test.it "sha1-sha384-sha512" sha1AndSha2,
+       Test.it "pbkdf2" pbkdf2, Test.it "sha224-sha3-blake2-hkdf" sha224Sha3Blake2Hkdf,
+       Test.it "rfc1321" rfc1321, Test.it "rfc4231" rfc4231,
        Test.it "rfc2202" rfc2202, Test.it "python" python, Test.it "pieces" pieces,
-       Test.it "fnv1a" fnv1a, Test.it "constant-time-and-hex" constantTimeAndHex,
-       Test.it "murmur2" murmur2]
+       Test.it "constant-time-and-hex" constantTimeAndHex,
+       Test.it "hmac-streaming-and-bounds" hmacStreamingAndBounds]
 end
 
 structure DigestMain = Main (struct val name = "digest" val tests = DigestTest.tests end)

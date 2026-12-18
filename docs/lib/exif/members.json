@@ -14,8 +14,8 @@
     {
      "kind": "datatype",
      "name": "byte_order",
-     "spec": "datatype byte_order =\n    LittleEndian\n  | BigEndian",
-     "doc": "Byte order of a serialized TIFF/Exif payload.\n\n",
+     "spec": "datatype byte_order = datatype Binary.order",
+     "doc": "Byte order of a serialized TIFF/Exif payload (aliased to `Binary.order`).\n\n",
      "page": "sig/EXIF.md#type-byte_order"
     },
     {
@@ -178,6 +178,27 @@
      "spec": "val software : t -> string option",
      "doc": "`software exif` returns the `Ifd0` `Software` ASCII tag (`0x0131`), if\npresent.\n\n**Example** `software (set (empty, {ifd = Ifd0, tag = 0x0131, value = Ascii \"Rune 1.0\"})) = SOME \"Rune 1.0\"`\n\n",
      "page": "sig/EXIF.md#val-software"
+    },
+    {
+     "kind": "val",
+     "name": "fieldTypeSize",
+     "spec": "val fieldTypeSize : int -> int option",
+     "doc": "`fieldTypeSize fieldType` returns the byte width of one element of TIFF field type `fieldType` (`1..10`, `13`), or `NONE` if unknown.\n\n**Example** `fieldTypeSize 3 = SOME 2 andalso fieldTypeSize 5 = SOME 8 andalso fieldTypeSize 99 = NONE`\n\n",
+     "page": "sig/EXIF.md#val-fieldtypesize"
+    },
+    {
+     "kind": "val",
+     "name": "decodeField",
+     "spec": "val decodeField : byte_order -> {fieldType : int, count : int, bytes : Word8Vector.vector, offset : int} -> value option",
+     "doc": "`decodeField order {fieldType, count, bytes, offset}` decodes `count` TIFF\nfield elements starting at `offset` in byte order `order`.\n\nReturns `NONE` if `fieldType` is not in `{1..10, 13}`.\n\n",
+     "page": "sig/EXIF.md#val-decodefield"
+    },
+    {
+     "kind": "val",
+     "name": "encodeField",
+     "spec": "val encodeField : byte_order -> value -> {fieldType : int, count : int, bytes : Word8Vector.vector}",
+     "doc": "`encodeField order v` encodes `v` into its TIFF `(fieldType, count, bytes)` representation in byte order `order`.\n\n**Example** `decodeField LittleEndian {fieldType = 3, count = 1, bytes = #bytes (encodeField LittleEndian (Shorts (Vector.fromList [6]))), offset = 0} = SOME (Shorts (Vector.fromList [6]))`\n\n",
+     "page": "sig/EXIF.md#val-encodefield"
     }
    ]
   }

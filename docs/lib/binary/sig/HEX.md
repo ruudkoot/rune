@@ -1,6 +1,6 @@
 # signature HEX
 
-[Binary](../README.md) &rsaquo; Data structures and binary &rsaquo; **HEX**
+[Binary](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; **HEX**
 
 |  |  |
 | --- | --- |
@@ -21,79 +21,77 @@ structure Hex :> HEX
 | --- | --- | --- |
 | [`Hex`](../str/Hex.md) | Hex: fast hexadecimal byte and digit codecs using direct CharArray/Word8Array loops and a 256-entry decode lookup table. | [lib/binary/hex.sml](../../../../lib/binary/hex.sml) |
 
-Fast hexadecimal byte and digit codecs (moved from `lib/digest` into `lib/binary`).
+Normalized hexadecimal codec (`lib/binary` [`HEX`](HEX.md)) aligned with [`BASE64`](../sig/BASE64.md):
+[`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector) primary ([`encode`](#val-encode)/[`decode`](#val-decode)), `string` suffixed
+([`encodeString`](#val-encodestring)/[`decodeString`](#val-decodestring)).
 
 ## Interface
 
 <pre>
 signature HEX =
 sig
-  val <a href="#val-frombytes">fromBytes</a> : string -&gt; string
-  val <a href="#val-frombytesupper">fromBytesUpper</a> : string -&gt; string
-  val <a href="#val-tobytes">toBytes</a> : string -&gt; string option
-  val <a href="#val-encodebytes">encodeBytes</a> : Word8Vector.vector -&gt; string
-  val <a href="#val-encodebytesupper">encodeBytesUpper</a> : Word8Vector.vector -&gt; string
-  val <a href="#val-decodebytes">decodeBytes</a> : string -&gt; Word8Vector.vector option
+  val <a href="#val-encode">encode</a> : Word8Vector.vector -&gt; string
+  val <a href="#val-encodeupper">encodeUpper</a> : Word8Vector.vector -&gt; string
+  val <a href="#val-decode">decode</a> : string -&gt; Word8Vector.vector option
+  val <a href="#val-encodestring">encodeString</a> : string -&gt; string
+  val <a href="#val-encodestringupper">encodeStringUpper</a> : string -&gt; string
+  val <a href="#val-decodestring">decodeString</a> : string -&gt; string option
   val <a href="#val-digitval">digitVal</a> : char -&gt; int option
   val <a href="#val-isdigit">isDigit</a> : char -&gt; bool
 end
 </pre>
 
-### <a name="val-frombytes"></a>`fromBytes`
+### <a name="val-encode"></a>`encode`
 
 ```sml
-val fromBytes : string -> string
+val encode : Word8Vector.vector -> string
 ```
 
-`fromBytes s` encodes raw byte string `s` as lower-case hexadecimal.
+`encode v` encodes `v` as lowercase hexadecimal text.
 
-**Example** `Hex.fromBytes "\001\171" = "01ab"`
+**Example** `Hex.encode (Word8Vector.fromList [0wxDE, 0wxAD]) = "dead"`
 
-### <a name="val-frombytesupper"></a>`fromBytesUpper`
+### <a name="val-encodeupper"></a>`encodeUpper`
 
 ```sml
-val fromBytesUpper : string -> string
+val encodeUpper : Word8Vector.vector -> string
 ```
 
-`fromBytesUpper s` encodes raw byte string `s` as upper-case hexadecimal.
+`encodeUpper v` encodes `v` as uppercase hexadecimal text.
 
-**Example** `Hex.fromBytesUpper "\001\171" = "01AB"`
+**Example** `Hex.encodeUpper (Word8Vector.fromList [0wxDE, 0wxAD]) = "DEAD"`
 
-### <a name="val-tobytes"></a>`toBytes`
+### <a name="val-decode"></a>`decode`
 
 ```sml
-val toBytes : string -> string option
+val decode : string -> Word8Vector.vector option
 ```
 
-`toBytes h` decodes even-length case-insensitive hexadecimal `h` to a byte string, or `NONE`.
+`decode s` decodes even-length hexadecimal text `s` into bytes, or `NONE` if malformed.
 
-**Law** `Hex.toBytes (Hex.fromBytes s) = SOME s` (for every `s : string`)
-
-**Example** `Hex.toBytes "01AB" = SOME "\001\171" andalso Hex.toBytes "1" = NONE`
-
-### <a name="val-encodebytes"></a>`encodeBytes`
+### <a name="val-encodestring"></a>`encodeString`
 
 ```sml
-val encodeBytes : Word8Vector.vector -> string
+val encodeString : string -> string
 ```
 
-`encodeBytes v` encodes [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector) `v` as lower-case hexadecimal.
+`encodeString s` encodes raw bytes of `s` as lowercase hexadecimal text.
 
-### <a name="val-encodebytesupper"></a>`encodeBytesUpper`
+### <a name="val-encodestringupper"></a>`encodeStringUpper`
 
 ```sml
-val encodeBytesUpper : Word8Vector.vector -> string
+val encodeStringUpper : string -> string
 ```
 
-`encodeBytesUpper v` encodes [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector) `v` as upper-case hexadecimal.
+`encodeStringUpper s` encodes raw bytes of `s` as uppercase hexadecimal text.
 
-### <a name="val-decodebytes"></a>`decodeBytes`
+### <a name="val-decodestring"></a>`decodeString`
 
 ```sml
-val decodeBytes : string -> Word8Vector.vector option
+val decodeString : string -> string option
 ```
 
-`decodeBytes h` decodes even-length case-insensitive hexadecimal `h` into [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector), or `NONE`.
+`decodeString s` decodes hexadecimal text `s` into a raw byte string, or `NONE`.
 
 ### <a name="val-digitval"></a>`digitVal`
 
@@ -101,9 +99,7 @@ val decodeBytes : string -> Word8Vector.vector option
 val digitVal : char -> int option
 ```
 
-`digitVal c` returns `SOME n` (`0..15`) if `c` is an ASCII hex digit, or `NONE`.
-
-**Example** `Hex.digitVal #"f" = SOME 15 andalso Hex.digitVal #"G" = NONE`
+`digitVal c` returns `SOME (0..15)` for an ASCII hex digit `c`, or `NONE`.
 
 ### <a name="val-isdigit"></a>`isDigit`
 
@@ -111,7 +107,7 @@ val digitVal : char -> int option
 val isDigit : char -> bool
 ```
 
-`isDigit c` is `true` iff `c` is an ASCII hexadecimal digit (`0-9`, `a-f`, `A-F`).
+`isDigit c` is `true` iff `c` is an ASCII hexadecimal digit.
 
 ---
 

@@ -1,6 +1,6 @@
 # signature DAP
 
-[Debug Adapter Protocol](../README.md) &rsaquo; Data formats &rsaquo; **DAP**
+[Debug Adapter Protocol](../README.md) &rsaquo; Networking and protocols &rsaquo; **DAP**
 
 |  |  |
 | --- | --- |
@@ -23,7 +23,7 @@ structure Dap :> DAP
 
 The Debug Adapter Protocol's messages: requests, responses and events
 as values, read from JSON and written to it, framed as the protocol
-frames them (`Content-Length`, `Framing`), and the events an adapter
+frames them (`Content-Length`, [`Framing`](../../jsonrpc/str/Framing.md)), and the events an adapter
 sends most.
 
 Every message has a sequence number, which the side that sends it

@@ -1,6 +1,6 @@
 # structure Requirements
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; [Structures](../structures.md) &rsaquo; **Requirements**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **Requirements**
 
 |  |  |
 | --- | --- |

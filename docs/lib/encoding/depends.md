@@ -1,12 +1,12 @@
 # What depends on what
 
-[Character encodings](README.md)
+[Text encodings](README.md)
 
 A node is one file of the library, named by the modules it declares; a family of structures that
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 1 requirements between the 2 files become 1 arrows.
+library and not a wall of lines: the 2 requirements between the 4 files become 2 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Text and terminals<br>(2)"]
+  a0["Text and terminals<br>(4)"]
 ```
 
 ## Text and terminals
@@ -32,7 +32,10 @@ flowchart LR
 flowchart TD
   n0(["ENCODING"])
   n1["Encoding"]
+  n2(["WHATWG_ENCODING"])
+  n3["WhatwgEncoding"]
   n1 --> n0
+  n3 --> n2
 ```
 
 ---

@@ -49,18 +49,18 @@ struct
       val (elems, maxOff) =
         XmlStream.fold
           (fn (XmlStream.StartElement _, sp, (n, off)) =>
-                (n + 1, #byteOffset (#endPos sp))
-            | (_, sp, (n, _)) => (n, #byteOffset (#endPos sp)))
-          (0, 0) r
+                (n + 1, IntInf.max (off, #byteOffset (#endPos sp)))
+            | (_, sp, (n, off)) => (n, IntInf.max (off, #byteOffset (#endPos sp))))
+          (0, IntInf.fromInt 0) r
       val expectedElems = 1 + targetChunks * 120 * 3
       val ok =
         elems = expectedElems
         andalso !totalBytes >= targetBytes
-        andalso maxOff >= targetBytes
+        andalso maxOff >= IntInf.fromInt targetBytes
     in
       print ((if ok then "PASS" else "FAIL") ^ " xml-stream-bound: bytes=" ^
              Int.toString (!totalBytes) ^ " elems=" ^ Int.toString elems ^
-             " maxOffset=" ^ Int.toString maxOff ^ "\n");
+             " maxOffset=" ^ IntInf.toString maxOff ^ "\n");
       if ok then () else OS.Process.exit OS.Process.failure
     end
 end

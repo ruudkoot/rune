@@ -2,8 +2,8 @@
    XSD 1.1 Part 1 Structures, Part 2 user-defined simple types and facets,
    Counting Automata content models, weakened UPA, conditional type assignment,
    XPath assertions, identity constraints, and PSVI annotation. *)
-requires collections unicode regex uri encoding xml xdm xpath end
-exports (structure Xsd, signature XSD)
+requires collections unicode regex uri xml xdm xpath end
+exports (structure Xsd, signature XSD, structure XsdDatatypes, signature XSD_DATATYPES)
 annotate "demand" in
   xsd_model.sml
   xsd_simple.sml
@@ -12,4 +12,6 @@ annotate "demand" in
   xsd_validate.sml
   xsd_sig.sml
   xsd.sml
+  xsd_datatypes_sig.sml
+  xsd_datatypes.sml
 end

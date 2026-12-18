@@ -1,6 +1,6 @@
 # signature DEVICE
 
-[Terminal](../README.md) &rsaquo; Terminals &rsaquo; **DEVICE**
+[Terminal](../README.md) &rsaquo; Text and terminals &rsaquo; **DEVICE**
 
 |  |  |
 | --- | --- |

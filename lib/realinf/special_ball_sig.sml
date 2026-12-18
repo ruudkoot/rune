@@ -1,7 +1,7 @@
 (* Rigorous real and complex special mathematical functions on `RealBall.t` and
    `ComplexBall.t` with mathematically proven truncation and asymptotic bounds.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature SPECIAL_BALL =
 sig
   (* ---- Bernoulli, Gamma, Beta and combinatorial functions ---- *)

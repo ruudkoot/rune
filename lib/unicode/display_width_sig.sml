@@ -10,7 +10,7 @@
    grapheme cluster as a whole -- an emoji joined to another, a flag -- is
    `Grapheme.width`'s.
 
-   Area: Unicode *)
+   Area: Text and terminals *)
 signature DISPLAY_WIDTH =
 sig
   (* The version of Unicode the tables are made from.

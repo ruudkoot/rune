@@ -34,9 +34,7 @@ Porter-Duff / W3C SVG blend modes, clipping, masking, and rich text/math.
 <pre>
 signature DRAW =
 sig
-  datatype <a href="#type-fill_rule">fill_rule</a> =
-      <a href="#con-nonzero">NonZero</a>
-    | <a href="#con-evenodd">EvenOdd</a>
+  datatype <a href="#type-fill_rule">fill_rule</a> = datatype Geom2dRaster.fill_rule
   datatype <a href="#type-blend_mode">blend_mode</a> =
       <a href="#con-srcover">SrcOver</a>
     | <a href="#con-multiply">Multiply</a>
@@ -134,17 +132,10 @@ end
 ### <a name="type-fill_rule"></a>`fill_rule`
 
 ```sml
-datatype fill_rule =
-    NonZero
-  | EvenOdd
+datatype fill_rule = datatype Geom2dRaster.fill_rule
 ```
 
 Winding rule determining interior regions of filled and clipped paths.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-nonzero"></a>`NonZero` |  | Interior where signed winding number is nonzero. |
-| <a name="con-evenodd"></a>`EvenOdd` |  | Interior where ray crossing parity is odd. |
 
 ### <a name="type-blend_mode"></a>`blend_mode`
 
@@ -386,7 +377,7 @@ val hitTest : scene * Geom2d.point * real -> int list
 
 `hitTest (sc, pt, tolPt)` returns matching [`Tagged`](#con-tagged) IDs at `pt` in topmost-first order.
 
-Honors nested [`Transform`](#con-transform) and [`Clip`](#con-clip) scopes, exact [`NonZero`](#con-nonzero)/[`EvenOdd`](#con-evenodd) inclusion on fills, and `tolPt` proximity on strokes.
+Honors nested [`Transform`](#con-transform) and [`Clip`](#con-clip) scopes, exact `NonZero`/`EvenOdd` inclusion on fills, and `tolPt` proximity on strokes.
 
 **Example** `let val n = Tagged {id = 7, role = "box", child = Fill {contours = DrawPath.rect {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 10.0}, rule = NonZero, paint = Solid Color.black}} val sc = {widthPt = 20.0, heightPt = 20.0, background = NONE, root = n} in hitTest (sc, Geom2d.pt (5.0, 5.0), 0.5) = [7] end`
 

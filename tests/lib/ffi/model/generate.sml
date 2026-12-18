@@ -1,4 +1,4 @@
-(* libraries: test/unit *)
+(* libraries: test/unit json language/c *)
 (* Source generation keeps implementation mechanisms and source identity explicit. *)
 structure ForeignGenerateTests =
 struct

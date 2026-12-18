@@ -40,10 +40,11 @@ signature ASN1_SCHEMA_DOC =
 sig
   type <a href="#type-doc">doc</a>
   type <a href="#type-diff_stats">diff_stats</a> = {
-    <a href="#fld-diff_stats.originalbytes">originalBytes</a> : int,
-    <a href="#fld-diff_stats.emittedbytes">emittedBytes</a> : int,
-    <a href="#fld-diff_stats.untouchedbytes">untouchedBytes</a> : int,
-    <a href="#fld-diff_stats.modifiedassignments">modifiedAssignments</a> : int
+    <a href="#fld-diff_stats.totalbytes">totalBytes</a> : int,
+    <a href="#fld-diff_stats.preservedbytes">preservedBytes</a> : int,
+    <a href="#fld-diff_stats.rewrittennodes">rewrittenNodes</a> : int,
+    <a href="#fld-diff_stats.insertednodes">insertedNodes</a> : int,
+    <a href="#fld-diff_stats.deletednodes">deletedNodes</a> : int
   }
   val <a href="#val-parse">parse</a> : string -&gt; doc
   val <a href="#val-parsewith">parseWith</a> : Asn1Config.config -&gt; string -&gt; doc
@@ -78,10 +79,11 @@ Immutable lossless `.asn` source file Concrete Syntax Tree.
 
 ```sml
 type diff_stats = {
-  originalBytes : int,
-  emittedBytes : int,
-  untouchedBytes : int,
-  modifiedAssignments : int
+  totalBytes : int,
+  preservedBytes : int,
+  rewrittenNodes : int,
+  insertedNodes : int,
+  deletedNodes : int
 }
 ```
 
@@ -89,10 +91,11 @@ Summary of source preservation across surgical schema edits.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-diff_stats.originalbytes"></a>`originalBytes` | `int` |  |
-| <a name="fld-diff_stats.emittedbytes"></a>`emittedBytes` | `int` |  |
-| <a name="fld-diff_stats.untouchedbytes"></a>`untouchedBytes` | `int` |  |
-| <a name="fld-diff_stats.modifiedassignments"></a>`modifiedAssignments` | `int` |  |
+| <a name="fld-diff_stats.totalbytes"></a>`totalBytes` | `int` |  |
+| <a name="fld-diff_stats.preservedbytes"></a>`preservedBytes` | `int` |  |
+| <a name="fld-diff_stats.rewrittennodes"></a>`rewrittenNodes` | `int` |  |
+| <a name="fld-diff_stats.insertednodes"></a>`insertedNodes` | `int` |  |
+| <a name="fld-diff_stats.deletednodes"></a>`deletedNodes` | `int` |  |
 
 ### <a name="val-parse"></a>`parse`
 

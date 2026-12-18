@@ -1,12 +1,12 @@
 # structure CaseFold
 
-[Unicode](../README.md) &rsaquo; Unicode &rsaquo; [Structures](../structures.md) &rsaquo; **CaseFold**
+[Unicode](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **CaseFold**
 
 |  |  |
 | --- | --- |
 | Signature | [`UNICODE_CASE_FOLD`](../sig/UNICODE_CASE_FOLD.md) |
 | Status | required |
-| Members | 13 |
+| Members | 16 |
 | Tests | not listed |
 | Source | [lib/unicode/case\_fold.sml](../../../../lib/unicode/case_fold.sml) |
 
@@ -24,10 +24,13 @@ What each means is on [`UNICODE_CASE_FOLD`](../sig/UNICODE_CASE_FOLD.md); the ty
 | --- | --- | --- |
 | val | [`compareCI`](../sig/UNICODE_CASE_FOLD.md#val-compareci) | `string * string -> order` |
 | val | [`equalCI`](../sig/UNICODE_CASE_FOLD.md#val-equalci) | `string * string -> bool` |
+| val | [`equivClass`](../sig/UNICODE_CASE_FOLD.md#val-equivclass) | `int -> int list` |
+| val | [`expandCaseRanges`](../sig/UNICODE_CASE_FOLD.md#val-expandcaseranges) | `(int * int) list -> (int * int) list` |
 | val | [`foldCodePoint`](../sig/UNICODE_CASE_FOLD.md#val-foldcodepoint) | `int -> int` |
 | val | [`foldCodePointFull`](../sig/UNICODE_CASE_FOLD.md#val-foldcodepointfull) | `int -> int list` |
 | val | [`foldCodes`](../sig/UNICODE_CASE_FOLD.md#val-foldcodes) | `int vector -> int vector` |
 | val | [`foldString`](../sig/UNICODE_CASE_FOLD.md#val-foldstring) | `string -> string` |
+| val | [`hasCaseVariants`](../sig/UNICODE_CASE_FOLD.md#val-hascasevariants) | `int -> bool` |
 | val | [`toLowerCodes`](../sig/UNICODE_CASE_FOLD.md#val-tolowercodes) | `int vector -> int vector` |
 | val | [`toLowerString`](../sig/UNICODE_CASE_FOLD.md#val-tolowerstring) | `string -> string` |
 | val | [`toTitleCodes`](../sig/UNICODE_CASE_FOLD.md#val-totitlecodes) | `int vector -> int vector` |

@@ -1,0 +1,188 @@
+{
+ "signatures": {
+  "FORMULA": {
+   "doc": "Shared spreadsheet formula lexer, parser, AST, dialect converter, relative\naddress shifter, dependency extractor, and pure-SML evaluator for both\nECMA-376 SpreadsheetML (`ExcelA1`) and OASIS OpenFormula (`OpenFormula`).\n\nCell coordinates use canonical 0-based indices (`col = 0` is `\"A\"`,\n`row = 0` is row `1`), eliminating the 0-based vs 1-based drift between\n`lib/ooxml` and `lib/odf`.\n\n",
+   "page": "sig/FORMULA.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "dialect",
+     "spec": "datatype dialect = ExcelA1 | OpenFormula",
+     "doc": "Concrete formula syntax dialect.\n\n",
+     "page": "sig/FORMULA.md#type-dialect"
+    },
+    {
+     "kind": "datatype",
+     "name": "date_epoch",
+     "spec": "datatype date_epoch =\n    EpochExcel1900\n  | EpochExcel1904\n  | EpochNullDate of CivilDate.t",
+     "doc": "Spreadsheet date-serial epoch convention.\n\n",
+     "page": "sig/FORMULA.md#type-date_epoch"
+    },
+    {
+     "kind": "type",
+     "name": "cell_ref",
+     "spec": "type cell_ref = {\n  col : int,\n  row : int,\n  colAbs : bool,\n  rowAbs : bool\n}",
+     "doc": "A canonical 0-based worksheet cell coordinate (`col >= 0`, `row >= 0`).\n\n",
+     "page": "sig/FORMULA.md#type-cell_ref"
+    },
+    {
+     "kind": "datatype",
+     "name": "area_ref",
+     "spec": "datatype area_ref =\n    SingleCell of {sheet : string option, sheetAbs : bool, endSheet : string option, cell : cell_ref}\n  | CellRange of {sheet : string option, sheetAbs : bool, endSheet : string option, topLeft : cell_ref, bottomRight : cell_ref}\n  | ColRange of {sheet : string option, col1 : int, abs1 : bool, col2 : int, abs2 : bool}\n  | RowRange of {sheet : string option, row1 : int, abs1 : bool, row2 : int, abs2 : bool}\n  | StructRef of {table : string option, spec : string}",
+     "doc": "Worksheet cell, range, 3D sheet range, full row/column, or structured table reference.\n\n",
+     "page": "sig/FORMULA.md#type-area_ref"
+    },
+    {
+     "kind": "datatype",
+     "name": "formula_error",
+     "spec": "datatype formula_error =\n    ErrNull | ErrDiv0 | ErrValue | ErrRef | ErrName | ErrNum | ErrNA\n  | ErrGettingData | ErrSpill | ErrCalc | ErrCode of int",
+     "doc": "Standard spreadsheet evaluation errors.\n\n",
+     "page": "sig/FORMULA.md#type-formula_error"
+    },
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value =\n    VEmpty\n  | VNum of real\n  | VStr of string\n  | VBool of bool\n  | VErr of formula_error\n  | VArray of value list list",
+     "doc": "Runtime value produced by formula evaluation.\n\n",
+     "page": "sig/FORMULA.md#type-value"
+    },
+    {
+     "kind": "datatype",
+     "name": "expr",
+     "spec": "datatype expr =\n    ENum of real\n  | EStr of string\n  | EBool of bool\n  | EErr of formula_error\n  | ERef of area_ref\n  | EName of {sheet : string option, name : string}\n  | EArray of expr list list\n  | EUnary of string * expr\n  | EBinary of string * expr * expr\n  | EPostfix of string * expr\n  | ECall of string * expr list\n  | EMissingArg",
+     "doc": "Dialect-independent spreadsheet formula abstract syntax tree.\n\n",
+     "page": "sig/FORMULA.md#type-expr"
+    },
+    {
+     "kind": "exception",
+     "name": "FormulaError",
+     "spec": "exception FormulaError of {offset : int, message : string}",
+     "doc": "Raised on lexical or syntactic formula errors.\n\n",
+     "page": "sig/FORMULA.md#exn-formulaerror"
+    },
+    {
+     "kind": "type",
+     "name": "eval_env",
+     "spec": "type eval_env = {\n  currentSheet : string,\n  currentCell : {row : int, col : int},\n  dateEpoch : date_epoch,\n  resolveCell : string * int * int -> value,\n  resolveName : string option * string -> expr option,\n  resolveStructRef : string option * string -> value option\n}",
+     "doc": "Pure evaluation context for `eval`.\n\n",
+     "page": "sig/FORMULA.md#type-eval_env"
+    },
+    {
+     "kind": "val",
+     "name": "odfDefaultEpoch",
+     "spec": "val odfDefaultEpoch : date_epoch",
+     "doc": "Standard ODF default null-date epoch (`1899-12-30`, no Lotus 1900 bug).\n\n",
+     "page": "sig/FORMULA.md#val-odfdefaultepoch"
+    },
+    {
+     "kind": "val",
+     "name": "colToLetters",
+     "spec": "val colToLetters : int -> string",
+     "doc": "`colToLetters col` converts 0-based column index `col` to letters (`0 -> \"A\"`, `26 -> \"AA\"`).\n\n**Example** `Formula.colToLetters 0 = \"A\" andalso Formula.colToLetters 26 = \"AA\"`\n\n",
+     "page": "sig/FORMULA.md#val-coltoletters"
+    },
+    {
+     "kind": "val",
+     "name": "lettersToCol",
+     "spec": "val lettersToCol : string -> int option",
+     "doc": "`lettersToCol s` parses column letters into a 0-based column index.\n\n**Example** `Formula.lettersToCol \"AA\" = SOME 26`\n\n",
+     "page": "sig/FORMULA.md#val-letterstocol"
+    },
+    {
+     "kind": "val",
+     "name": "parseA1",
+     "spec": "val parseA1 : string -> cell_ref option",
+     "doc": "`parseA1 s` parses an A1 cell reference into a 0-based `cell_ref`.\n\n",
+     "page": "sig/FORMULA.md#val-parsea1"
+    },
+    {
+     "kind": "val",
+     "name": "formatA1",
+     "spec": "val formatA1 : cell_ref -> string",
+     "doc": "`formatA1 ref` formats a 0-based `cell_ref` in A1 notation.\n\n",
+     "page": "sig/FORMULA.md#val-formata1"
+    },
+    {
+     "kind": "val",
+     "name": "parseR1C1",
+     "spec": "val parseR1C1 : {baseRow : int, baseCol : int} -> string -> cell_ref option",
+     "doc": "`parseR1C1 {baseRow, baseCol} s` resolves an R1C1 reference relative to `(baseRow, baseCol)`.\n\n",
+     "page": "sig/FORMULA.md#val-parser1c1"
+    },
+    {
+     "kind": "val",
+     "name": "formatR1C1",
+     "spec": "val formatR1C1 : {baseRow : int, baseCol : int} -> cell_ref -> string",
+     "doc": "`formatR1C1 {baseRow, baseCol} ref` formats `ref` in R1C1 notation.\n\n",
+     "page": "sig/FORMULA.md#val-formatr1c1"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : dialect -> string -> expr",
+     "doc": "`parse dialect src` parses a formula in `dialect` (`ExcelA1` or `OpenFormula`).\n\n**Example** `Formula.toString Formula.ExcelA1 (Formula.parse Formula.ExcelA1 \"SUM(A1:A10) + 1\") = \"SUM(A1:A10)+1\"`\n\n",
+     "page": "sig/FORMULA.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : dialect -> expr -> string",
+     "doc": "`toString dialect e` serializes `e` into canonical `dialect` syntax.\n\n",
+     "page": "sig/FORMULA.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "shift",
+     "spec": "val shift : {dRow : int, dCol : int} -> expr -> expr",
+     "doc": "`shift {dRow, dCol} e` translates all non-absolute cell references in `e` by `(dRow, dCol)`.\n\n",
+     "page": "sig/FORMULA.md#val-shift"
+    },
+    {
+     "kind": "val",
+     "name": "referencedAreas",
+     "spec": "val referencedAreas : expr -> area_ref list",
+     "doc": "`referencedAreas e` returns all `area_ref`s referenced in `e`.\n\n",
+     "page": "sig/FORMULA.md#val-referencedareas"
+    },
+    {
+     "kind": "val",
+     "name": "dateToSerial",
+     "spec": "val dateToSerial : date_epoch -> CivilDate.t -> real",
+     "doc": "`dateToSerial epoch d` converts civil date `d` to a spreadsheet day serial under `epoch`.\n\n",
+     "page": "sig/FORMULA.md#val-datetoserial"
+    },
+    {
+     "kind": "val",
+     "name": "serialToDate",
+     "spec": "val serialToDate : date_epoch -> real -> CivilDate.t",
+     "doc": "`serialToDate epoch serial` converts a spreadsheet day serial back to a civil date.\n\n",
+     "page": "sig/FORMULA.md#val-serialtodate"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : eval_env -> expr -> value",
+     "doc": "`eval env e` evaluates `e` under `env`.\n\n",
+     "page": "sig/FORMULA.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "errorToString",
+     "spec": "val errorToString : formula_error -> string",
+     "doc": "`errorToString err` formats `err` as `\"#DIV/0!\"`, `\"#N/A\"`, etc.\n\n**Example** `Formula.errorToString Formula.ErrDiv0 = \"#DIV/0!\"`\n\n",
+     "page": "sig/FORMULA.md#val-errortostring"
+    },
+    {
+     "kind": "val",
+     "name": "parseError",
+     "spec": "val parseError : string -> formula_error option",
+     "doc": "`parseError s` parses a spreadsheet error literal.\n\n",
+     "page": "sig/FORMULA.md#val-parseerror"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Formula": "FORMULA"
+ }
+}

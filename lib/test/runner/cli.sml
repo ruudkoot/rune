@@ -294,17 +294,17 @@ struct
             | SOME w => changedTests (theMap (), mapFile, selected, if isFile w then fileLines w else changedSince w)
           val selected =
             if flag ("--failed", rest) then
-              let val h = History.read history
-              in List.filter (fn {path, ...} => History.failedLast (h, path)) selected end
+              let val h = TestHistory.read history
+              in List.filter (fn {path, ...} => TestHistory.failedLast (h, path)) selected end
             else selected
           (* the level quick, informed by the history: and every test that
              failed last time or whose verdict changed among its last five
-             runs (History.shaky) *)
+             runs (TestHistory.shaky) *)
           val selected =
             if level = SOME "quick" orelse flag ("--informed", rest) then
               let
-                val h = History.read history
-                val shaky = List.map #path (List.filter History.shaky (History.entries h))
+                val h = TestHistory.read history
+                val shaky = List.map #path (List.filter TestHistory.shaky (TestHistory.entries h))
               in
                 selected @ List.filter (fn {path, ...} => List.exists (fn p => p = path) shaky
                                                           andalso not (List.exists (fn {path = q, ...} => q = path) selected)) all
@@ -480,7 +480,7 @@ struct
       | "stats" =>
           let
             val (events, read) = measured ()
-            val es = History.entries (History.read history)
+            val es = TestHistory.entries (TestHistory.read history)
             fun top (key, xs) =
               List.take (List.foldl (fn (x, acc) =>
                                        let fun ins [] = [x] | ins (y :: ys) = if key x >= key y then x :: y :: ys else y :: ins ys
@@ -536,7 +536,7 @@ struct
                 in
                   TextIO.output (s, text); TextIO.closeOut s;
                   List.app (fn d => say ("dropped: " ^ d ^ "\n")) dropped;
-                  say ("levels: wrote " ^ levelsFile ^ " from " ^ Int.toString (StringMap.numItems cpus)
+                  say ("levels: wrote " ^ levelsFile ^ " from " ^ Int.toString (StringMap.size cpus)
                        ^ " tests measured\n");
                   Levels.read levelsFile handle Fail why => raise Usage why
                 end

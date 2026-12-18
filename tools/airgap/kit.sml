@@ -182,7 +182,7 @@ struct
             ["commit " ^ kitVersion, "made " ^ made ^ " on " ^ machine, "version " ^ vmVersion,
              "glibc-max " ^ glibcMax, "glibc-needs " ^ needs]
             @ List.map (fn b => "needs " ^ b ^ ": " ^ String.concatWith " " (needed (stage ^ "/needed.out") (k ^ "/" ^ b))) bins
-            @ List.map (fn f => "sha256 " ^ Hex.fromBytes (Sha256.digest (readBytes (k ^ "/" ^ String.extract (f, 2, NONE)))) ^ "  " ^ f)
+            @ List.map (fn f => "sha256 " ^ Hex.encodeString (Sha256.digest (readBytes (k ^ "/" ^ String.extract (f, 2, NONE)))) ^ "  " ^ f)
                 (files k)
           val () = if exists (stage ^ "/needed.out") then OS.FileSys.remove (stage ^ "/needed.out") else ()
           val () = writeText (k ^ "/KIT", String.concatWith "\n" manifest ^ "\n")

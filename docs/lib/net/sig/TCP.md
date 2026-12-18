@@ -1,6 +1,6 @@
 # signature TCP
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; **TCP**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; **TCP**
 
 |  |  |
 | --- | --- |

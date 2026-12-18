@@ -24,7 +24,7 @@ struct
       val buf = CharBuf.new (n + 8)
       fun esc c = (CharBuf.pushChar (buf, #"\\"); CharBuf.pushChar (buf, c))
       fun go (i, bol) =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i) in
             if c = #"\\" orelse c = #"*" orelse c = #"_" orelse c = #"`"
@@ -154,7 +154,7 @@ struct
              end)
       val () = go (xs, true, NONE)
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun prefixLines (prefix : string, nl : string, text : string) : string =

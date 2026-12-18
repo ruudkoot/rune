@@ -145,68 +145,6 @@
     }
    ]
   },
-  "HISTORY": {
-   "doc": "The history of what was typed at a prompt, kept in a file that several\nsessions share.\n\nAn entry is one accepted input, however many lines it has; in the file\nit is one line, with its newlines and backslashes escaped. Each entry\nis appended with one write, so that two sessions that add at once\ninterleave entries and never lines, and a session reads at each prompt\nwhat the others have appended since it last looked. An entry the same\nas the one before it is not added again. The file is kept under twice\nthe limit of entries by writing the last of them to a new file and\nrenaming it over the old.\n\n",
-   "page": "sig/HISTORY.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "history",
-     "spec": "type history",
-     "doc": "A history: its entries, and the file they are kept in, if any.\n\n",
-     "page": "sig/HISTORY.md#type-history"
-    },
-    {
-     "kind": "val",
-     "name": "defaultFile",
-     "spec": "val defaultFile : unit -> string option",
-     "doc": "`defaultFile ()` is where Rune's programs keep their history, or\n`NONE` when the environment names no place.\n\nIt is `$XDG_STATE_HOME/rune/history`, `%LOCALAPPDATA%\\rune\\history`\non Windows, or `~/.local/state/rune/history`, by the first of those\nvariables that is set.\n\n",
-     "page": "sig/HISTORY.md#val-defaultfile"
-    },
-    {
-     "kind": "val",
-     "name": "load",
-     "spec": "val load : {file : string option, limit : int} -> history",
-     "doc": "`load {file, limit}` is the history of `file`, its last `limit`\nentries; an empty one when the file does not exist yet, and one that\nis not kept when `file` is `NONE`.\n\n",
-     "page": "sig/HISTORY.md#val-load"
-    },
-    {
-     "kind": "val",
-     "name": "entries",
-     "spec": "val entries : history -> string vector",
-     "doc": "`entries h` is the entries of `h`, the oldest first.\n\n",
-     "page": "sig/HISTORY.md#val-entries"
-    },
-    {
-     "kind": "val",
-     "name": "add",
-     "spec": "val add : history * string -> unit",
-     "doc": "`add (h, e)` adds the entry `e` to `h` and its file, after what the\nother sessions have added.\n\nIt does nothing when `e` is empty or is the last entry. A file that\ncannot be written is left alone.\n\n",
-     "page": "sig/HISTORY.md#val-add"
-    },
-    {
-     "kind": "val",
-     "name": "refresh",
-     "spec": "val refresh : history -> unit",
-     "doc": "`refresh h` reads what other sessions have appended to the file since\n`h` last read it.\n\n",
-     "page": "sig/HISTORY.md#val-refresh"
-    },
-    {
-     "kind": "val",
-     "name": "escape",
-     "spec": "val escape : string -> string",
-     "doc": "`escape e` is the entry `e` as a line of the file: a newline is `\\n`,\na carriage return `\\r`, a backslash `\\\\`.\n\n**Example** `escape \"a\\nb\\\\c\" = \"a\\\\nb\\\\\\\\c\"`\n\n",
-     "page": "sig/HISTORY.md#val-escape"
-    },
-    {
-     "kind": "val",
-     "name": "unescape",
-     "spec": "val unescape : string -> string",
-     "doc": "`unescape l` is the entry that the line `l` is.\n\n**Law** `unescape (escape e) = e`\n\n**Example** `unescape \"a\\\\nb\" = \"a\\nb\"`\n\n",
-     "page": "sig/HISTORY.md#val-unescape"
-    }
-   ]
-  },
   "KEY": {
    "doc": "Keys: the bytes a terminal sends turned into the keys that were pressed.\n\nA terminal sends a printable key as its UTF-8, a key with Ctrl as a\ncontrol character, a key with Alt as Escape and the key, and the\narrows, the function keys and the rest as escape sequences: CSI\n(`ESC [`, parameters, a final byte) or SS3 (`ESC O` and a byte), with\nthe modifiers in xterm's parameter. The decoder reads a CSI sequence to\nits final byte before it looks it up, so that a sequence it does not\nknow is reported as `Unknown` and never typed as text. Bracketed paste\n(mode 2004) arrives as one `Paste`. It also reads the kitty keyboard\nprotocol's `CSI code ; modifiers u` and xterm's `CSI 27 ; modifiers ; code ~`, where a terminal sends them.\n\nEscape alone is ambiguous: it begins every sequence. The decoder keeps\nit pending, and `flush` \\-- called when no byte has come for a while, 50\nms by default in `LineEdit` \\-- says it was the key Escape (or Alt and\n`[` or `O`, when those followed it).\n\nThe decoder is a value: `feed` takes it and some bytes to the keys they\ncomplete and the decoder that waits for the rest, so the bytes of one\nkey may come in any number of reads.\n\n",
    "page": "sig/KEY.md",
@@ -437,7 +375,7 @@
     {
      "kind": "val",
      "name": "readLine",
-     "spec": "val readLine : config * History.history option -> result",
+     "spec": "val readLine : config * PromptHistory.history option -> result",
      "doc": "`readLine (c, h)` reads an input at the terminal with the editor,\ngoing back through the history `h` and adding the input to it.\n\nIt puts the terminal back before it returns, unless `keepRaw` is set\nand it read a line, when the terminal stays quiet. Where `beforePrompt`\nis set, it is called once the terminal is raw and just before the\nprompt is drawn. The keys a read gave after the one that ended the\ninput -- typed ahead in the same burst, while the program was busy --\nare not lost: the next `readLine` takes them before it reads. It is\nthe basic mode when `#basic c`, when the standard input or output is\nnot a terminal, when `TERM` is `dumb`, `unknown`, `cons25` or\n`emacs`, when `INSIDE_EMACS` names comint, or when `RUNE_BASIC_REPL`\nis set.\n\n",
      "page": "sig/LINE_EDIT.md#val-readline"
     },
@@ -461,6 +399,68 @@
      "spec": "val terminal : unit -> {policy : Grapheme.policy option, kitty : bool}",
      "doc": "`terminal ()` is what the terminal said of itself at the first\n`readLine`, once its answers have come.\n\nHow it measures a cluster, which `readLine` then uses in place of the\nconfig's `policy`, and whether it speaks the kitty keyboard protocol,\nwhich `readLine` turns on while it reads (keys told apart: Escape at\nonce, Ctrl-I apart from Tab). `NONE` and false where it has not\nanswered.\n\n",
      "page": "sig/LINE_EDIT.md#val-terminal"
+    }
+   ]
+  },
+  "PROMPT_HISTORY": {
+   "doc": "The history of what was typed at a prompt, kept in a file that several\nsessions share.\n\nAn entry is one accepted input, however many lines it has; in the file\nit is one line, with its newlines and backslashes escaped. Each entry\nis appended with one write, so that two sessions that add at once\ninterleave entries and never lines, and a session reads at each prompt\nwhat the others have appended since it last looked. An entry the same\nas the one before it is not added again. The file is kept under twice\nthe limit of entries by writing the last of them to a new file and\nrenaming it over the old.\n\n",
+   "page": "sig/PROMPT_HISTORY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "history",
+     "spec": "type history",
+     "doc": "A history: its entries, and the file they are kept in, if any.\n\n",
+     "page": "sig/PROMPT_HISTORY.md#type-history"
+    },
+    {
+     "kind": "val",
+     "name": "defaultFile",
+     "spec": "val defaultFile : unit -> string option",
+     "doc": "`defaultFile ()` is where Rune's programs keep their history, or\n`NONE` when the environment names no place.\n\nIt is `$XDG_STATE_HOME/rune/history`, `%LOCALAPPDATA%\\rune\\history`\non Windows, or `~/.local/state/rune/history`, by the first of those\nvariables that is set.\n\n",
+     "page": "sig/PROMPT_HISTORY.md#val-defaultfile"
+    },
+    {
+     "kind": "val",
+     "name": "load",
+     "spec": "val load : {file : string option, limit : int} -> history",
+     "doc": "`load {file, limit}` is the history of `file`, its last `limit`\nentries; an empty one when the file does not exist yet, and one that\nis not kept when `file` is `NONE`.\n\n",
+     "page": "sig/PROMPT_HISTORY.md#val-load"
+    },
+    {
+     "kind": "val",
+     "name": "entries",
+     "spec": "val entries : history -> string vector",
+     "doc": "`entries h` is the entries of `h`, the oldest first.\n\n",
+     "page": "sig/PROMPT_HISTORY.md#val-entries"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : history * string -> unit",
+     "doc": "`add (h, e)` adds the entry `e` to `h` and its file, after what the\nother sessions have added.\n\nIt does nothing when `e` is empty or is the last entry. A file that\ncannot be written is left alone.\n\n",
+     "page": "sig/PROMPT_HISTORY.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "refresh",
+     "spec": "val refresh : history -> unit",
+     "doc": "`refresh h` reads what other sessions have appended to the file since\n`h` last read it.\n\n",
+     "page": "sig/PROMPT_HISTORY.md#val-refresh"
+    },
+    {
+     "kind": "val",
+     "name": "escape",
+     "spec": "val escape : string -> string",
+     "doc": "`escape e` is the entry `e` as a line of the file: a newline is `\\n`,\na carriage return `\\r`, a backslash `\\\\`.\n\n**Example** `escape \"a\\nb\\\\c\" = \"a\\\\nb\\\\\\\\c\"`\n\n",
+     "page": "sig/PROMPT_HISTORY.md#val-escape"
+    },
+    {
+     "kind": "val",
+     "name": "unescape",
+     "spec": "val unescape : string -> string",
+     "doc": "`unescape l` is the entry that the line `l` is.\n\n**Law** `unescape (escape e) = e`\n\n**Example** `unescape \"a\\\\nb\" = \"a\\nb\"`\n\n",
+     "page": "sig/PROMPT_HISTORY.md#val-unescape"
     }
    ]
   },
@@ -662,11 +662,11 @@
  "structures": {
   "Device": "DEVICE",
   "Emulator": "EMULATOR",
-  "History": "HISTORY",
   "Key": "KEY",
   "LineEdit": "LINE_EDIT",
   "LineEditFn": "LINE_EDIT",
   "PosixDevice": "DEVICE",
+  "PromptHistory": "PROMPT_HISTORY",
   "Style": "STYLE",
   "TerminalSession": "TERMINAL_SESSION",
   "TerminalSessionFn": "TERMINAL_SESSION"

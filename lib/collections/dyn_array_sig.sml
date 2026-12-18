@@ -1,6 +1,6 @@
 (* Mutable dynamically resizing polymorphic arrays.
 
-   Area: Data structures and binary *)
+   Area: Data structures, binary, and I/O *)
 signature DYN_ARRAY =
 sig
   (* A growable mutable array of `'a` elements. *)
@@ -10,6 +10,12 @@ sig
 
      Example: `let val a = DynArray.new (4, 0) in DynArray.push (a, 10); DynArray.sub (a, 0) = 10 end` *)
   val new : int * 'a -> 'a t
+
+  (* `fromList xs` constructs a growable array initialized with the elements of `xs`. *)
+  val fromList : 'a list -> 'a t
+
+  (* `fromVector v` constructs a growable array initialized with the elements of `v`. *)
+  val fromVector : 'a vector -> 'a t
 
   (* `length a` returns the current number of elements in `a`. *)
   val length : 'a t -> int
@@ -51,6 +57,18 @@ sig
   (* `app f a` applies `f` to every active element in index order. *)
   val app : ('a -> unit) -> 'a t -> unit
 
+  (* `appi f a` applies `f (i, x)` to every active `(index, element)` pair in ascending order. *)
+  val appi : (int * 'a -> unit) -> 'a t -> unit
+
   (* `foldl f init a` folds `f` left-to-right over active elements of `a`. *)
   val foldl : ('a * 'b -> 'b) -> 'b -> 'a t -> 'b
+
+  (* `foldli f init a` folds `f` left-to-right over active `(index, element)` pairs of `a`. *)
+  val foldli : (int * 'a * 'b -> 'b) -> 'b -> 'a t -> 'b
+
+  (* `foldr f init a` folds `f` right-to-left over active elements of `a`. *)
+  val foldr : ('a * 'b -> 'b) -> 'b -> 'a t -> 'b
+
+  (* `peek p a` returns the first active element of `a` satisfying `p`, or `NONE`. *)
+  val peek : ('a -> bool) -> 'a t -> 'a option
 end

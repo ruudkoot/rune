@@ -17,7 +17,6 @@ the signature names and no others.
 | [`Pdf`](str/Pdf.md) | : | [`PDF`](sig/PDF.md) |  |  | [lib/pdf/pdf.sml](../../../lib/pdf/pdf.sml) |
 | [`PdfContent`](str/PdfContent.md) | :> | [`PDF_CONTENT`](sig/PDF_CONTENT.md) |  |  | [lib/pdf/pdf\_content.sml](../../../lib/pdf/pdf_content.sml) |
 | [`PdfCos`](str/PdfCos.md) | : | [`PDF_COS`](sig/PDF_COS.md) |  |  | [lib/pdf/pdf\_cos.sml](../../../lib/pdf/pdf_cos.sml) |
-| [`PdfDraw`](str/PdfDraw.md) | :> | [`PDF_DRAW`](sig/PDF_DRAW.md) |  |  | [lib/pdf/pdf\_draw.sml](../../../lib/pdf/pdf_draw.sml) |
 | [`PdfEdit`](str/PdfEdit.md) | :> | [`PDF_EDIT`](sig/PDF_EDIT.md) |  |  | [lib/pdf/pdf\_edit.sml](../../../lib/pdf/pdf_edit.sml) |
 | [`PdfFilter`](str/PdfFilter.md) | :> | [`PDF_FILTER`](sig/PDF_FILTER.md) |  |  | [lib/pdf/pdf\_filter.sml](../../../lib/pdf/pdf_filter.sml) |
 | [`PdfFont`](str/PdfFont.md) | : | [`PDF_FONT`](sig/PDF_FONT.md) |  |  | [lib/pdf/pdf\_font.sml](../../../lib/pdf/pdf_font.sml) |

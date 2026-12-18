@@ -1,6 +1,6 @@
 # structure IniDoc
 
-[INI](../README.md) &rsaquo; INI &rsaquo; [Structures](../structures.md) &rsaquo; **IniDoc**
+[INI](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **IniDoc**
 
 |  |  |
 | --- | --- |
@@ -22,7 +22,7 @@ What each means is on [`INI_DOC`](../sig/INI_DOC.md); the types are this structu
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`diff_stats`](../sig/INI_DOC.md#type-diff_stats) | `{deletedItems : int, insertedItems : int, preservedBytes : int, rewrittenItems : int, totalBytes : int}` |
+| type | [`diff_stats`](../sig/INI_DOC.md#type-diff_stats) | `{deletedNodes : int, insertedNodes : int, preservedBytes : int, rewrittenNodes : int, totalBytes : int}` |
 | type | [`doc`](../sig/INI_DOC.md#type-doc) | *a type of its own* |
 | val | [`addEntry`](../sig/INI_DOC.md#val-addentry) | `doc * Ini.section_key * string * string -> doc` |
 | val | [`commentOutKey`](../sig/INI_DOC.md#val-commentoutkey) | `doc * Ini.section_key * string -> doc` |

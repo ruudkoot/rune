@@ -1,6 +1,6 @@
 # signature XML_CONFIG
 
-[XML](../README.md) &rsaquo; XML &rsaquo; **XML_CONFIG**
+[XML](../README.md) &rsaquo; XML and Web &rsaquo; **XML_CONFIG**
 
 |  |  |
 | --- | --- |
@@ -70,6 +70,7 @@ sig
     | <a href="#con-w3ccatalog">W3cCatalog</a>
     | <a href="#con-custom">Custom</a> of external_id -&gt; external_input option
   type <a href="#type-limits">limits</a> = {
+    <a href="#fld-limits.maxinputbytes">maxInputBytes</a> : int option,
     <a href="#fld-limits.maxelementdepth">maxElementDepth</a> : int option,
     <a href="#fld-limits.maxentitydepth">maxEntityDepth</a> : int option,
     <a href="#fld-limits.maxentityexpansions">maxEntityExpansions</a> : int option,
@@ -242,6 +243,7 @@ Policy for resolving external entities and external DTD subsets.
 
 ```sml
 type limits = {
+  maxInputBytes : int option,
   maxElementDepth : int option,
   maxEntityDepth : int option,
   maxEntityExpansions : int option,
@@ -257,6 +259,7 @@ memory growth. `NONE` disables the corresponding limit.
 
 | Field | Type | Description |
 | --- | --- | --- |
+| <a name="fld-limits.maxinputbytes"></a>`maxInputBytes` | `int option` |  |
 | <a name="fld-limits.maxelementdepth"></a>`maxElementDepth` | `int option` |  |
 | <a name="fld-limits.maxentitydepth"></a>`maxEntityDepth` | `int option` |  |
 | <a name="fld-limits.maxentityexpansions"></a>`maxEntityExpansions` | `int option` |  |

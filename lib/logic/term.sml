@@ -300,10 +300,10 @@ struct
       bindings
 
   fun substToList (sub : subst) : (var * t) list =
-    VarMap.listItemsi sub
+    VarMap.toList sub
 
   fun substDomain (sub : subst) : var list =
-    VarMap.listKeys sub
+    VarMap.keys sub
 
   fun checkBoundsOnly (tm : t) : unit =
     let
@@ -496,7 +496,7 @@ struct
                  andalso go (rest, VarSet.add (seen, w))
              | App _ => false)
     in
-      go (VarMap.listItemsi sub, VarSet.empty)
+      go (VarMap.toList sub, VarSet.empty)
     end
 
   fun variant (a : t, b : t) : bool =

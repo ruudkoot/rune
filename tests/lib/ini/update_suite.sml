@@ -34,7 +34,7 @@ struct
         ^ "\tfetch = +refs/tags/*:refs/tags/*\n"
       val () = check ("gitconfig 1-line surgical diff preserves inline comment", IniDoc.toString d1 = expected1)
       val st1 = IniDoc.diffStats d1
-      val () = check ("gitconfig diffStats 1 rewritten", #rewrittenItems st1 = 1 andalso #preservedBytes st1 > 100)
+      val () = check ("gitconfig diffStats 1 rewritten", #rewrittenNodes st1 = 1 andalso #preservedBytes st1 > 100)
 
       (* Update second occurrence of multi-value fetch via IniPath *)
       val d2 = IniDoc.setAt (d1, IniPath.parse "remote.\"origin\".fetch[1]", "+refs/notes/*:refs/notes/*")
@@ -165,7 +165,7 @@ struct
       val after = IniDoc.toString (IniDoc.parseFile IniConfig.default tmpPath)
       val () = OS.FileSys.remove tmpPath handle _ => ()
       val () = check ("atomic updateFile result", after = "# header\n[app]\nversion = 2.0\nport = 8080\n")
-      val () = check ("atomic updateFile diffStats", #rewrittenItems stats = 1 andalso #preservedBytes stats > 20)
+      val () = check ("atomic updateFile diffStats", #rewrittenNodes stats = 1 andalso #preservedBytes stats > 20)
     in
       ()
     end

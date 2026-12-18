@@ -6,7 +6,7 @@
    locators, resources, arcs and titles, `xml:base` inheritance and full
    document validation.
 
-   Area: XLink *)
+   Area: XML and Web *)
 signature XLINK =
 sig
   (* The W3C XLink namespace URI (`"http://www.w3.org/1999/xlink"`).

@@ -1,6 +1,6 @@
 (* Hashable equality keys for mutable hash tables and interning tables.
 
-   Area: Data structures and binary *)
+   Area: Data structures, binary, and I/O *)
 signature HASH_KEY =
 sig
   (* The key type stored in a hash or interning table. *)

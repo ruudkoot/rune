@@ -1,12 +1,12 @@
 # signature UNICODE_CASE_FOLD
 
-[Unicode](../README.md) &rsaquo; Unicode &rsaquo; **UNICODE_CASE_FOLD**
+[Unicode](../README.md) &rsaquo; Text and terminals &rsaquo; **UNICODE_CASE_FOLD**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 13 of 13 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/unicode/case\_fold\_sig.sml](../../../../lib/unicode/case_fold_sig.sml) |
 
@@ -27,12 +27,12 @@ Case folding and full Unicode case mappings (Unicode Standard section
 Simple case folding ([`foldCodePoint`](#val-foldcodepoint)) maps each code point to a single
 code point using statuses C and S of CaseFolding.txt. Full case folding
 ([`foldCodePointFull`](#val-foldcodepointfull), [`foldString`](#val-foldstring), [`foldCodes`](#val-foldcodes)) uses statuses C and F,
-expanding characters such as ß (U+00DF) and ẞ (U+1E9E) to "ss".
+expanding characters such as U+00DF (sharp s) and U+1E9E (capital sharp s) to "ss".
 
 Full case conversions ([`toUpperString`](#val-toupperstring), [`toLowerString`](#val-tolowerstring), [`toTitleString`](#val-totitlestring),
 and their `*Codes` variants) apply the unconditional mappings of
 SpecialCasing.txt on top of [`CodePoint`](../str/CodePoint.md)'s simple mappings, together with
-the language-insensitive `Final_Sigma` context rule for U+03A3 (Σ) and
+the language-insensitive `Final_Sigma` context rule for U+03A3 (Sigma) and
 word-boundary titlecasing.
 
 The `*String` functions read UTF-8 by [`Utf8.next`](../sig/UTF8.md#val-next), treating each
@@ -58,6 +58,9 @@ sig
   val <a href="#val-totitlecodes">toTitleCodes</a> : int vector -&gt; int vector
   val <a href="#val-compareci">compareCI</a> : string * string -&gt; order
   val <a href="#val-equalci">equalCI</a> : string * string -&gt; bool
+  val <a href="#val-equivclass">equivClass</a> : int -&gt; int list
+  val <a href="#val-hascasevariants">hasCaseVariants</a> : int -&gt; bool
+  val <a href="#val-expandcaseranges">expandCaseRanges</a> : (int * int) list -&gt; (int * int) list
 end
 </pre>
 
@@ -219,6 +222,43 @@ folding.
 **Law** `equalCI (a, b) = (compareCI (a, b) = EQUAL)` (for every `a : string`, `b : string`)
 
 **Example** `equalCI ("Fu\195\159", "FUSS") andalso equalCI ("\206\163", "\207\130")`
+
+### <a name="val-equivclass"></a>`equivClass`
+
+```sml
+val equivClass : int -> int list
+```
+
+`equivClass c` is the sorted list of code points sharing simple case
+folding with `c`, or `[c]` when `c` has no case variants.
+
+Uses CaseFolding.txt statuses C and S.
+
+**Law** `List.all (fn x => foldCodePoint x = foldCodePoint c) (equivClass c)` (for every `c : int`)
+
+**Example** `equivClass 0x4B = [0x4B, 0x6B, 0x212A] andalso equivClass 0x30 = [0x30]`
+
+### <a name="val-hascasevariants"></a>`hasCaseVariants`
+
+```sml
+val hasCaseVariants : int -> bool
+```
+
+`hasCaseVariants c` is `true` iff `c` belongs to a non-trivial simple
+case-folding equivalence class.
+
+**Example** `hasCaseVariants 0x41 andalso not (hasCaseVariants 0x30)`
+
+### <a name="val-expandcaseranges"></a>`expandCaseRanges`
+
+```sml
+val expandCaseRanges : (int * int) list -> (int * int) list
+```
+
+`expandCaseRanges rs` normalizes inclusive `(lo, hi)` code-point ranges and
+closes them under [`equivClass`](#val-equivclass).
+
+**Example** `expandCaseRanges [(0x41, 0x41)] = [(0x41, 0x41), (0x61, 0x61)]`
 
 ---
 

@@ -1,0 +1,100 @@
+(* RFC 1950 Adler-32 checksum with 5552-byte NMAX deferred modulo chunking. *)
+
+(* Implements: CHECKSUM where type value = Word32.word *)
+structure Adler32 :> CHECKSUM where type value = Word32.word =
+struct
+  type value = Word32.word
+
+  val modAdler = 65521
+  val nmax = 5552
+  val init : value = 0w1
+
+  fun updateByte (adler : value, b : Word8.word) : value =
+    let
+      val s1 = (Word32.toInt (Word32.andb (adler, 0wxFFFF)) + Word8.toInt b) mod modAdler
+      val s2 = (Word32.toInt (Word32.>> (adler, 0w16)) + s1) mod modAdler
+    in
+      Word32.orb (Word32.<< (Word32.fromInt s2, 0w16), Word32.fromInt s1)
+    end
+
+  fun updateRange (adler : value, v : Word8Vector.vector, start : int, stop : int) : value =
+    if start >= stop then adler
+    else
+      let
+        val s1Init = Word32.toInt (Word32.andb (adler, 0wxFFFF))
+        val s2Init = Word32.toInt (Word32.>> (adler, 0w16))
+        fun chunk (i, s1, s2) =
+          if i >= stop then
+            Word32.orb (Word32.<< (Word32.fromInt s2, 0w16), Word32.fromInt s1)
+          else
+            let
+              val chunkEnd = Int.min (stop, i + nmax)
+              fun inner (j, a, b) =
+                if j >= chunkEnd then (a mod modAdler, b mod modAdler)
+                else
+                  let
+                    val a' = a + Word8.toInt (Word8Vector.sub (v, j))
+                    val b' = b + a'
+                  in
+                    inner (j + 1, a', b')
+                  end
+              val (s1', s2') = inner (i, s1, s2)
+            in
+              chunk (chunkEnd, s1', s2')
+            end
+      in
+        chunk (start, s1Init, s2Init)
+      end
+
+  fun updateSlice (adler : value, sl : Word8VectorSlice.slice) : value =
+    let
+      val (v, start, len) = Word8VectorSlice.base sl
+    in
+      updateRange (adler, v, start, start + len)
+    end
+
+  fun update (adler : value, v : Word8Vector.vector) : value =
+    updateRange (adler, v, 0, Word8Vector.length v)
+
+  fun updateArraySlice (adler : value, sl : Word8ArraySlice.slice) : value =
+    let
+      val (arr, start, len) = Word8ArraySlice.base sl
+      val stop = start + len
+    in
+      if start >= stop then adler
+      else
+        let
+          val s1Init = Word32.toInt (Word32.andb (adler, 0wxFFFF))
+          val s2Init = Word32.toInt (Word32.>> (adler, 0w16))
+          fun chunk (i, s1, s2) =
+            if i >= stop then
+              Word32.orb (Word32.<< (Word32.fromInt s2, 0w16), Word32.fromInt s1)
+            else
+              let
+                val chunkEnd = Int.min (stop, i + nmax)
+                fun inner (j, a, b) =
+                  if j >= chunkEnd then (a mod modAdler, b mod modAdler)
+                  else
+                    let
+                      val a' = a + Word8.toInt (Word8Array.sub (arr, j))
+                      val b' = b + a'
+                    in
+                      inner (j + 1, a', b')
+                    end
+                val (s1', s2') = inner (i, s1, s2)
+              in
+                chunk (chunkEnd, s1', s2')
+              end
+        in
+          chunk (start, s1Init, s2Init)
+        end
+    end
+
+  fun finish (adler : value) : value = adler
+
+  fun compute (v : Word8Vector.vector) : value = finish (update (init, v))
+
+  fun computeSlice (sl : Word8VectorSlice.slice) : value = finish (updateSlice (init, sl))
+
+  fun computeString (s : string) : value = compute (Byte.stringToBytes s)
+end

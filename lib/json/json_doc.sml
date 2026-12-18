@@ -1,7 +1,7 @@
 (* Lossless span-preserving CST minimal-diff updater for JSON, JSONC, and JSON5. *)
 
 (* Implements: JSON_DOC *)
-structure JsonDoc :> JSON_DOC =
+structure JsonDoc : JSON_DOC =
 struct
   type doc = JsonCst.doc
   type diff_stats = JsonCst.diff_stats
@@ -24,7 +24,7 @@ struct
           SOME _ => cfg
         | NONE => JsonConfig.withSourceName (SOME path) cfg
     in
-      parseBytes cfg' (JsonUtil.readFileBytes path)
+      parseBytes cfg' (JsonUtil.readFileBytesBounded (#maxInputBytes (JsonConfig.limitsOf cfg'), path))
     end
 
   fun fromValue (opts : JsonConfig.emit_config) (v : Json.value) : doc =

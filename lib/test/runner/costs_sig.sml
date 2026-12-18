@@ -19,7 +19,7 @@
    `milestone`. They are reported and fail nothing, since a test's CPU
    depends on the machine and its load.
 
-   Area: Running tests *)
+   Area: Testing *)
 signature COSTS =
 sig
   (* `suite {path, tags}` is the suite of the test of `path` and `tags`:

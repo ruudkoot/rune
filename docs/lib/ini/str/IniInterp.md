@@ -1,6 +1,6 @@
 # structure IniInterp
 
-[INI](../README.md) &rsaquo; INI &rsaquo; [Structures](../structures.md) &rsaquo; **IniInterp**
+[INI](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **IniInterp**
 
 |  |  |
 | --- | --- |

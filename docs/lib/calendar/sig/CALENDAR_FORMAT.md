@@ -1,12 +1,12 @@
 # signature CALENDAR_FORMAT
 
-[Dates, times, and calendars](../README.md) &rsaquo; Date and time &rsaquo; **CALENDAR_FORMAT**
+[Dates, times, and calendars](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **CALENDAR_FORMAT**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 33 of 33 entries documented |
+| Documentation | 35 of 35 entries documented |
 | Tests | not listed |
 | Source | [lib/calendar/calendar\_format\_sig.sml](../../../../lib/calendar/calendar_format_sig.sml) |
 
@@ -27,7 +27,8 @@ RFC 3339, and RFC 9557 IXDTF codecs.
 
 ## Contents
 
-[Fast-Path Standards Codecs (ISO 8601, RFC 3339, RFC 9557 IXDTF)](#fast-path-standards-codecs-iso-8601-rfc-3339-rfc-9557-ixdtf)
+[Fast-Path Standards Codecs (ISO 8601, RFC 3339, RFC 9557 IXDTF)](#fast-path-standards-codecs-iso-8601-rfc-3339-rfc-9557-ixdtf) &middot;
+[RFC 9110 HTTP-Date Codecs](#rfc-9110-http-date-codecs)
 
 ## Interface
 
@@ -95,6 +96,8 @@ sig
   val <a href="#val-durationfromiso8601">durationFromIso8601</a> : string -&gt; DateTime.duration
   val <a href="#val-periodtoiso8601">periodToIso8601</a> : CivilDate.period -&gt; string
   val <a href="#val-periodfromiso8601">periodFromIso8601</a> : string -&gt; CivilDate.period
+  val <a href="#val-tohttpdate">toHttpDate</a> : DateTime.instant -&gt; string
+  val <a href="#val-fromhttpdate">fromHttpDate</a> : string -&gt; DateTime.instant option
 end
 </pre>
 
@@ -467,6 +470,28 @@ val periodFromIso8601 : string -> CivilDate.period
 `periodFromIso8601 text` parses an ISO 8601 calendar period string (`P_Y_M_W_D`).
 
 **Raises** [`CivilDate.CalendarError`](../sig/CIVIL_DATE.md#exn-calendarerror) on invalid syntax or overflow.
+
+## RFC 9110 HTTP-Date Codecs
+
+### <a name="val-tohttpdate"></a>`toHttpDate`
+
+```sml
+val toHttpDate : DateTime.instant -> string
+```
+
+`toHttpDate inst` formats UTC instant `inst` as an RFC 9110 section 5.6.7 `IMF-fixdate` (e.g. `"Sun, 06 Nov 1994 08:49:37 GMT"`).
+
+**Example** `toHttpDate (DateTime.instantFromEpochSeconds (IntInf.fromInt 784111777, 0)) = "Sun, 06 Nov 1994 08:49:37 GMT"`
+
+### <a name="val-fromhttpdate"></a>`fromHttpDate`
+
+```sml
+val fromHttpDate : string -> DateTime.instant option
+```
+
+`fromHttpDate text` parses an RFC 9110 section 5.6.7 HTTP-date (`IMF-fixdate`, obsolete RFC 850, or ANSI C `asctime()`), returning `NONE` if invalid.
+
+**Example** `fromHttpDate "Sun, 06 Nov 1994 08:49:37 GMT" = SOME (DateTime.instantFromEpochSeconds (IntInf.fromInt 784111777, 0))`
 
 ---
 

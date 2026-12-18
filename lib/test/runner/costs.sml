@@ -16,112 +16,29 @@ struct
                tags : string list option, after : string list}
   type total = {name : string, tests : int, cpu : real, wall : real}
 
-  (* ---- A line of JSON: an object of strings, numbers and arrays of them,
-     as Report writes it; what else it holds is read and passed over *)
-  datatype json = Str of string | Num of real | Arr of json list | Obj of (string * json) list | Other
-  exception Bad
-
-  fun parse line =
-    let
-      val n = size line
-      fun at i = if i < n then String.sub (line, i) else raise Bad
-      fun ws i = if i < n andalso Char.isSpace (String.sub (line, i)) then ws (i + 1) else i
-      fun hex i = case StringCvt.scanString (Int.scan StringCvt.HEX) (String.substring (line, i, 4)) of
-                    SOME k => k
-                  | NONE => raise Bad
-      (* a string from the character after its quote: the plain run of it as
-         a substring, the escapes one by one *)
-      fun str i =
-        let
-          fun plain j = if j >= n then raise Bad
-                        else case String.sub (line, j) of #"\"" => j | #"\\" => j | _ => plain (j + 1)
-          fun go (j, acc) =
-            let val k = plain j
-                val acc = String.substring (line, j, k - j) :: acc
-            in
-              if String.sub (line, k) = #"\"" then (String.concat (rev acc), k + 1)
-              else case at (k + 1) of
-                     #"u" => let val c = hex (k + 2)
-                             in go (k + 6, (if c < 256 then String.str (Char.chr c) else "?") :: acc) end
-                   | #"n" => go (k + 2, "\n" :: acc)
-                   | #"t" => go (k + 2, "\t" :: acc)
-                   | #"r" => go (k + 2, "\r" :: acc)
-                   | #"b" => go (k + 2, "\b" :: acc)
-                   | #"f" => go (k + 2, "\f" :: acc)
-                   | c => go (k + 2, String.str c :: acc)
-            end
-        in go (i, []) end
-      fun number i =
-        let
-          fun go j = if j < n andalso Char.contains "+-.eE0123456789" (String.sub (line, j)) then go (j + 1) else j
-          val j = go i
-        in case Real.fromString (String.substring (line, i, j - i)) of SOME r => (Num r, j) | NONE => raise Bad end
-      fun word (w, i) = if String.isPrefix w (String.extract (line, i, NONE)) then (Other, i + size w) else raise Bad
-      fun value i =
-        let val i = ws i
-        in
-          case at i of
-            #"\"" => let val (s, j) = str (i + 1) in (Str s, j) end
-          | #"[" => array (i + 1)
-          | #"{" => object (i + 1)
-          | #"t" => word ("true", i)
-          | #"f" => word ("false", i)
-          | #"n" => word ("null", i)
-          | _ => number i
-        end
-      and array i =
-        let
-          val i = ws i
-          fun more (acc, i) =
-            let val (v, j) = value i
-                val j = ws j
-            in case at j of
-                 #"," => more (v :: acc, j + 1)
-               | #"]" => (Arr (rev (v :: acc)), j + 1)
-               | _ => raise Bad
-            end
-        in if at i = #"]" then (Arr [], i + 1) else more ([], i) end
-      and object i =
-        let
-          val i = ws i
-          fun field (acc, i) =
-            let
-              val i = ws i
-              val (k, j) = if at i = #"\"" then str (i + 1) else raise Bad
-              val j = ws j
-              val (v, j) = if at j = #":" then value (j + 1) else raise Bad
-              val j = ws j
-            in case at j of
-                 #"," => field ((k, v) :: acc, j + 1)
-               | #"}" => (Obj (rev ((k, v) :: acc)), j + 1)
-               | _ => raise Bad
-            end
-        in if at i = #"}" then (Obj [], i + 1) else field ([], i) end
-      val i = ws 0
-      val (v, j) = if at i = #"{" then object (i + 1) else raise Bad
-    in
-      if ws j = n then SOME v else NONE
-    end
-    handle Bad => NONE | Subscript => NONE
-
+  (* ---- A line of JSON, as Report writes it *)
   fun event line =
-    case parse line of
-      SOME (Obj fields) =>
-        let
-          fun get k = Option.map #2 (List.find (fn (x, _) => x = k) fields)
-          fun num k = case get k of SOME (Num r) => r | _ => 0.0
-          fun strs (Arr vs) = SOME (List.mapPartial (fn Str s => SOME s | _ => NONE) vs)
-            | strs _ = NONE
-        in
-          case get "path" of
-            SOME (Str path) =>
-              SOME {path = path, verdict = (case get "verdict" of SOME (Str v) => v | _ => ""),
-                    wall = num "wall", cpu = num "user" + num "system",
-                    suite = (case get "suite" of SOME (Str s) => SOME s | _ => NONE),
-                    tags = (case get "tags" of SOME a => strs a | NONE => NONE)}
-          | _ => NONE
-        end
-    | _ => NONE
+    (case Json.decode line of
+       Json.Object fields =>
+         let
+           fun get k = Option.map #2 (List.find (fn (x, _) => x = k) fields)
+           fun num k =
+             case get k of
+               SOME (Json.Number s) => getOpt (Real.fromString s, 0.0)
+             | _ => 0.0
+           fun strs (Json.Array vs) = SOME (List.mapPartial (fn Json.String s => SOME s | _ => NONE) vs)
+             | strs _ = NONE
+         in
+           case get "path" of
+             SOME (Json.String path) =>
+               SOME {path = path, verdict = (case get "verdict" of SOME (Json.String v) => v | _ => ""),
+                     wall = num "wall", cpu = num "user" + num "system",
+                     suite = (case get "suite" of SOME (Json.String s) => SOME s | _ => NONE),
+                     tags = (case get "tags" of SOME a => strs a | NONE => NONE)}
+           | _ => NONE
+         end
+     | _ => NONE)
+    handle JsonPos.JsonError _ => NONE
 
   (* ---- Runs and their events *)
   fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
@@ -189,7 +106,7 @@ struct
             NONE => {name = name, tests = 1, cpu = #cpu t, wall = #wall t}
           | SOME {tests = k, cpu, wall, ...} => {name = name, tests = k + 1, cpu = cpu + #cpu t, wall = wall + #wall t})
       val m = List.foldl (fn (t, m) => List.foldl (fn (name, m) => add (m, name, t)) m (names t)) StringMap.empty tests
-    in ListSort.sort byCpu (StringMap.listItems m) end
+    in ListSort.sort byCpu (StringMap.values m) end
 
   fun unique xs = List.foldr (fn (x, acc) => if List.exists (fn y => y = x) acc then acc else x :: acc) [] xs
 

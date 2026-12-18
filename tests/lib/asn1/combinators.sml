@@ -51,7 +51,47 @@ struct
       check ("../@univ(12) finds both UTF8String descendants",
              length (Asn1Path.getAllTlv (pAll, tlv)) = 2);
       check ("path roundtrip toString",
-             Asn1Path.toString (Asn1Path.parse "#pem[1]/[0]/@ctx(3)") = "#pem[1]/[0]/@ctx(3)")
+             Asn1Path.toString (Asn1Path.parse "#pem[1]/[0]/@ctx(3)") = "#pem[1]/[0]/@ctx(3)");
+      check ("negative index formats with '-' not '~'",
+             Asn1Path.toString (Asn1Path.fromSegments [Asn1Path.Index ~1]) = "[-1]");
+      check ("existsTlv with wildcards",
+             Asn1Path.existsTlv (Asn1Path.parse "[2]/*", tlv)
+             andalso not (Asn1Path.existsTlv (Asn1Path.parse "[99]/*", tlv)));
+      check ("overflow index raises Asn1Error Path instead of Overflow",
+             (ignore (Asn1Path.parse "[99999999999999999999999999]"); false)
+             handle Asn1Pos.Asn1Error e => #category e = Asn1Pos.Path);
+      let
+        val sch = Asn1Schema.compileString Asn1Config.der
+          "PMod DEFINITIONS ::= BEGIN\n\
+          \  Item ::= SEQUENCE { id INTEGER, label UTF8String }\n\
+          \  Outer ::= SEQUENCE { count INTEGER, items SEQUENCE OF Item }\n\
+          \END\n"
+        val tgt = {schema = sch, typeName = "Outer"}
+        val tv = Asn1Codec.VSequence {
+          fields = [
+            ("count", Asn1Codec.VInt (IntInf.fromInt 2)),
+            ("items", Asn1Codec.VSequenceOf [
+              Asn1Codec.VSequence {fields = [("id", Asn1Codec.VInt (IntInf.fromInt 10)), ("label", Asn1Codec.VString "first")], unknownExtensions = []},
+              Asn1Codec.VSequence {fields = [("id", Asn1Codec.VInt (IntInf.fromInt 20)), ("label", Asn1Codec.VString "second")], unknownExtensions = []}
+            ])
+          ],
+          unknownExtensions = []
+        }
+        val derTlv = Asn1.parseTlvDer (Asn1Codec.encodeDer tgt tv)
+      in
+        check ("Asn1Path.Field getTyped & existsTyped",
+               (case Asn1Path.getTyped (Asn1Path.parse "/items/[1]/label", tv) of
+                  SOME (Asn1Codec.VString "second") => true
+                | _ => false)
+               andalso Asn1Path.existsTyped (Asn1Path.parse "/items/*/id", tv)
+               andalso length (Asn1Path.getAllTyped (Asn1Path.parse "/items/*/id", tv)) = 2);
+        check ("Asn1Path.Field getTlvWithTarget & existsTlvWithTarget",
+               (case Asn1Path.getTlvWithTarget (Asn1Path.parse "/items/[0]/id", tgt, derTlv) of
+                  SOME t => Asn1.toInt (Asn1.fromTlv Asn1Config.der t) = SOME 10
+                | NONE => false)
+               andalso Asn1Path.existsTlvWithTarget (Asn1Path.parse "/items/*/label", tgt, derTlv)
+               andalso length (Asn1Path.getAllTlvWithTarget (Asn1Path.parse "/items/*/label", tgt, derTlv)) = 2)
+      end
     end
 
   val suite = Test.describe "asn1/combinators" [

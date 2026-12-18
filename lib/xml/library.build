@@ -2,7 +2,7 @@
    XML 1.1 (Second Edition) streaming parser and writer, Namespaces 1.0/1.1,
    DTD processing with Brueggemann-Klein Glushkov validation, Infoset/XDM ADT,
    pure Huet zipper cursor, Pretty layout, Canonical XML and combinators. *)
-requires collections unicode encoding uri entities pretty end
+requires collections unicode encoding uri entities pretty source io css end
 (* exports: what the library's clients use (tools/migrate; docs/build.md) *)
 exports (structure XmlPos, signature XML_POS,
          structure XmlName, signature XML_NAME,
@@ -11,7 +11,10 @@ exports (structure XmlPos, signature XML_POS,
          structure XmlStream, signature XML_STREAM,
          structure Xml, signature XML,
          structure XmlBuild, signature XML_BUILD,
-         structure XmlCursor, signature XML_CURSOR)
+         structure XmlCursor, signature XML_CURSOR,
+         structure XmlDoc, signature XML_DOC,
+         structure XmlCssSelect,
+         structure XmlCssCascade)
 annotate "demand" in
   xml_pos_sig.sml
   xml_pos.sml
@@ -32,4 +35,7 @@ annotate "demand" in
   xml_build.sml
   xml_cursor_sig.sml
   xml_cursor.sml
+  xml_doc_sig.sml
+  xml_doc.sml
+  xml_css.sml
 end

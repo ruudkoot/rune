@@ -26,6 +26,30 @@ struct
   fun isDigit (c : char) : bool =
     Vector.sub (hexValTbl, Char.ord c) >= 0
 
+  fun encodeVecWith (digits : string, v : Word8Vector.vector) : string =
+    let
+      val n = Word8Vector.length v
+    in
+      if n = 0 then ""
+      else if n > CharArray.maxLen div 2 then raise Size
+      else
+        let
+          val arr = CharArray.array (n * 2, #"0")
+          fun go (i, j) =
+            if i >= n then CharArray.vector arr
+            else
+              let
+                val b = Word8.toInt (Word8Vector.sub (v, i))
+              in
+                CharArray.update (arr, j, String.sub (digits, b div 16));
+                CharArray.update (arr, j + 1, String.sub (digits, b mod 16));
+                go (i + 1, j + 2)
+              end
+        in
+          go (0, 0)
+        end
+    end
+
   fun encodeStringWith (digits : string, s : string) : string =
     let
       val n = String.size s
@@ -50,19 +74,19 @@ struct
         end
     end
 
-  fun fromBytes (s : string) : string =
+  fun encode (v : Word8Vector.vector) : string =
+    encodeVecWith (lowerDigits, v)
+
+  fun encodeUpper (v : Word8Vector.vector) : string =
+    encodeVecWith (upperDigits, v)
+
+  fun encodeString (s : string) : string =
     encodeStringWith (lowerDigits, s)
 
-  fun fromBytesUpper (s : string) : string =
+  fun encodeStringUpper (s : string) : string =
     encodeStringWith (upperDigits, s)
 
-  fun encodeBytes (v : Word8Vector.vector) : string =
-    encodeStringWith (lowerDigits, Byte.bytesToString v)
-
-  fun encodeBytesUpper (v : Word8Vector.vector) : string =
-    encodeStringWith (upperDigits, Byte.bytesToString v)
-
-  fun decodeBytes (h : string) : Word8Vector.vector option =
+  fun decode (h : string) : Word8Vector.vector option =
     let
       val n = String.size h
     in
@@ -98,6 +122,6 @@ struct
         end
     end
 
-  fun toBytes (h : string) : string option =
-    Option.map Byte.bytesToString (decodeBytes h)
+  fun decodeString (h : string) : string option =
+    Option.map Byte.bytesToString (decode h)
 end

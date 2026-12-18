@@ -2,10 +2,20 @@ name	kind	signature	realisations	status	origin	source
 BASE64	signature			required	declared	lib/binary/base64_sig.sml
 BINARY	signature			required	declared	lib/binary/binary_sig.sml
 BINARY_FLOAT	signature			required	declared	lib/binary/binary_float_sig.sml
+BIT_READER	signature			required	declared	lib/binary/bit_reader_sig.sml
+BIT_WRITER	signature			required	declared	lib/binary/bit_writer_sig.sml
 BYTE_BUF	signature			required	declared	lib/binary/byte_buf_sig.sml
+BYTE_READER	signature			required	declared	lib/binary/byte_reader_sig.sml
 HEX	signature			required	declared	lib/binary/hex_sig.sml
+LEB128	signature			required	declared	lib/binary/leb128_sig.sml
+PEM	signature			required	declared	lib/binary/pem_sig.sml
 Base64	structure	BASE64		required	claimed	lib/binary/base64.sml
 Binary	structure	BINARY		required	claimed	lib/binary/binary.sml
 BinaryFloat	structure	BINARY_FLOAT		required	claimed	lib/binary/binary_float.sml
+BitReader	structure	BIT_READER		required	claimed	lib/binary/bit_reader.sml
+BitWriter	structure	BIT_WRITER		required	claimed	lib/binary/bit_writer.sml
 ByteBuf	structure	BYTE_BUF		required	claimed	lib/binary/byte_buf.sml
+ByteReader	structure	BYTE_READER		required	claimed	lib/binary/byte_reader.sml
 Hex	structure	HEX		required	claimed	lib/binary/hex.sml
+Leb128	structure	LEB128		required	claimed	lib/binary/leb128.sml
+Pem	structure	PEM		required	claimed	lib/binary/pem.sml

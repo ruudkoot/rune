@@ -6,6 +6,7 @@ ASN1_CONFIG	signature			required	declared	lib/asn1/asn1_config_sig.sml
 ASN1_CURSOR	signature			required	declared	lib/asn1/asn1_cursor_sig.sml
 ASN1_DOC	signature			required	declared	lib/asn1/asn1_doc_sig.sml
 ASN1_OID	signature			required	declared	lib/asn1/asn1_oid_sig.sml
+ASN1_PATCH	signature			required	declared	lib/asn1/asn1_patch_sig.sml
 ASN1_PATH	signature			required	declared	lib/asn1/asn1_path_sig.sml
 ASN1_POS	signature			required	declared	lib/asn1/asn1_pos_sig.sml
 ASN1_SCHEMA	signature			required	declared	lib/asn1/asn1_schema_sig.sml
@@ -21,6 +22,7 @@ Asn1Config	structure	ASN1_CONFIG		required	claimed	lib/asn1/asn1_config.sml
 Asn1Cursor	structure	ASN1_CURSOR		required	claimed	lib/asn1/asn1_cursor.sml
 Asn1Doc	structure	ASN1_DOC		required	claimed	lib/asn1/asn1_doc.sml
 Asn1Oid	structure	ASN1_OID		required	claimed	lib/asn1/asn1_oid.sml
+Asn1Patch	structure	ASN1_PATCH		required	claimed	lib/asn1/asn1_patch.sml
 Asn1Path	structure	ASN1_PATH		required	claimed	lib/asn1/asn1_path.sml
 Asn1Pos	structure	ASN1_POS		required	claimed	lib/asn1/asn1_pos.sml
 Asn1Schema	structure	ASN1_SCHEMA		required	claimed	lib/asn1/asn1_schema.sml

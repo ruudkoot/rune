@@ -1,0 +1,19 @@
+name	kind	signature	realisations	status	origin	source
+HTML	signature			required	declared	lib/html/html_sig.sml
+HTML_BUILD	signature			required	declared	lib/html/html_build_sig.sml
+HTML_CONFIG	signature			required	declared	lib/html/html_config_sig.sml
+HTML_CURSOR	signature			required	declared	lib/html/html_cursor_sig.sml
+HTML_DOC	signature			required	declared	lib/html/html_doc_sig.sml
+HTML_POS	signature			required	declared	lib/html/html_pos_sig.sml
+HTML_SANITIZE	signature			required	declared	lib/html/html_sanitize_sig.sml
+HTML_STREAM	signature			required	declared	lib/html/html_stream_sig.sml
+HTML_VALIDATE	signature			required	declared	lib/html/html_validate_sig.sml
+Html	structure	HTML		required	claimed	lib/html/html.sml
+HtmlBuild	structure	HTML_BUILD		required	claimed	lib/html/html_build.sml
+HtmlConfig	structure	HTML_CONFIG		required	claimed	lib/html/html_config.sml
+HtmlCursor	structure	HTML_CURSOR		required	claimed	lib/html/html_cursor.sml
+HtmlDoc	structure	HTML_DOC		required	claimed	lib/html/html_doc.sml
+HtmlPos	structure	HTML_POS		required	claimed	lib/html/html_pos.sml
+HtmlSanitize	structure	HTML_SANITIZE		required	claimed	lib/html/html_sanitize.sml
+HtmlStream	structure	HTML_STREAM		required	ascribed	lib/html/html_stream.sml
+HtmlValidate	structure	HTML_VALIDATE		required	ascribed	lib/html/html_validate.sml

@@ -673,10 +673,24 @@
     },
     {
      "kind": "val",
+     "name": "besselI0",
+     "spec": "val besselI0 : real -> real",
+     "doc": "`besselI0 x` evaluates the modified Bessel function of the first kind of order zero `I_0(x)`.\n\n**Example** `Real.abs (besselI0 0.0 - 1.0) < 1.0e~15 andalso Real.abs (besselI0 1.0 - 1.2660658777520084) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-besseli0"
+    },
+    {
+     "kind": "val",
      "name": "sinc",
      "spec": "val sinc : real -> real",
-     "doc": "`sinc x` evaluates the normalized cardinal sine `sin(pi * x) / (pi * x)` with `sinc 0.0 = 1.0`.\n\n**Example** `Real.== (sinc 0.0, 1.0) andalso Real.abs (sinc 0.5 - 2.0 / Math.pi) < 1.0e~15`\n\n",
+     "doc": "`sinc x` evaluates the unnormalized cardinal sine `sin(x) / x` with `sinc 0.0 = 1.0`.\n\n**Example** `Real.== (sinc 0.0, 1.0) andalso Real.abs (sinc (Math.pi * 0.5) - 2.0 / Math.pi) < 1.0e~15`\n\n",
      "page": "sig/SPECIAL.md#val-sinc"
+    },
+    {
+     "kind": "val",
+     "name": "sincPi",
+     "spec": "val sincPi : real -> real",
+     "doc": "`sincPi x` evaluates the normalized cardinal sine `sin(pi * x) / (pi * x)` with `sincPi 0.0 = 1.0`.\n\n**Example** `Real.== (sincPi 0.0, 1.0) andalso Real.abs (sincPi 0.5 - 2.0 / Math.pi) < 1.0e~15`\n\n",
+     "page": "sig/SPECIAL.md#val-sincpi"
     }
    ]
   },

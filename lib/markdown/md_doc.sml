@@ -1,7 +1,7 @@
 (* Lossless span-preserving CST editor with YamlDoc & TomlDoc frontmatter bridges (M6 & M7). *)
 
 (* Implements: MD_DOC *)
-structure MdDoc :> MD_DOC =
+structure MdDoc : MD_DOC =
 struct
   type doc = MdCst.doc
   type diff_stats = MdCst.diff_stats
@@ -13,57 +13,18 @@ struct
   fun parse s = parseWith MdConfig.full s
   fun parseBytes cfg bytes = parseWith cfg (Byte.bytesToString bytes)
 
-  fun readFileBytes (path : string) : Word8Vector.vector =
-    let
-      val ins = BinIO.openIn path handle IO.Io {name, ...} => patchErr (MdPos.Io, "IO01", "cannot open file: " ^ name)
-      val bytes = (BinIO.inputAll ins before BinIO.closeIn ins)
-                  handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
-    in bytes end
-
-  val tmpSeq = ref 0
-
-  fun writeAllFd (fd : Posix.IO.file_desc, bytes : Word8Vector.vector) : unit =
-    let
-      val len = Word8Vector.length bytes
-      fun loop off =
-        if off >= len then ()
-        else
-          let val wrote = Posix.IO.writeVec (fd, Word8VectorSlice.slice (bytes, off, NONE)) in
-            if wrote <= 0 then patchErr (MdPos.Io, "IO02", "short write to file")
-            else loop (off + wrote)
-          end
-    in loop 0 end
+  fun readFileBytes (cfg : MdConfig.config, path : string) : Word8Vector.vector =
+    (case #maxInputBytes (MdConfig.limitsOf cfg) of
+       SOME m => FileIo.readBytesBounded (IntInf.fromInt m, path)
+     | NONE => FileIo.readBytes path)
+    handle FileIo.FileTooLarge _ => patchErr (MdPos.Limit, "L001", "input exceeds maxInputBytes limit")
+         | IO.Io {name, ...} => patchErr (MdPos.Io, "IO01", "cannot open file: " ^ name)
+         | OS.SysErr (msg, _) => patchErr (MdPos.Io, "IO01", "cannot open file: " ^ path ^ ": " ^ msg)
 
   fun atomicWriteBytes (path : string, bytes : Word8Vector.vector) : unit =
-    let
-      val seq = !tmpSeq
-      val () = tmpSeq := seq + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val tmpPath = path ^ ".md.tmp." ^ Int.toString pid ^ "." ^ Int.toString seq
-      val mode = Posix.FileSys.S.flags [
-        Posix.FileSys.S.irusr, Posix.FileSys.S.iwusr,
-        Posix.FileSys.S.irgrp, Posix.FileSys.S.iroth
-      ]
-      val fd =
-        Posix.FileSys.createf (
-          tmpPath,
-          Posix.FileSys.O_WRONLY,
-          Posix.FileSys.O.flags [Posix.FileSys.O.trunc, Posix.FileSys.O.excl],
-          mode
-        )
-        handle OS.SysErr (msg, _) => patchErr (MdPos.Io, "IO03", "cannot create temp file " ^ tmpPath ^ ": " ^ msg)
-      fun cleanup () =
-        (Posix.IO.close fd handle _ => ();
-         OS.FileSys.remove tmpPath handle _ => ())
-      val () =
-        (writeAllFd (fd, bytes);
-         Posix.IO.fsync fd;
-         Posix.IO.close fd;
-         OS.FileSys.rename {old = tmpPath, new = path})
-        handle MdPos.MdError e => (cleanup (); raise MdPos.MdError e)
-             | OS.SysErr (msg, _) => (cleanup (); patchErr (MdPos.Io, "IO04", "atomic write failed for " ^ path ^ ": " ^ msg))
-             | ex => (cleanup (); raise ex)
-    in () end
+    FileIo.writeBytesAtomic (path, bytes)
+    handle IO.Io {name, ...} => patchErr (MdPos.Io, "IO04", "atomic write failed for " ^ name)
+         | OS.SysErr (msg, _) => patchErr (MdPos.Io, "IO04", "atomic write failed for " ^ path ^ ": " ^ msg)
 
   fun parseFile cfg path =
     let
@@ -72,7 +33,7 @@ struct
           SOME _ => cfg
         | NONE => MdConfig.withSourceName (SOME path) cfg
     in
-      parseBytes cfg' (readFileBytes path)
+      parseBytes cfg' (readFileBytes (cfg', path))
     end
 
   fun fromAst opts d =
@@ -88,36 +49,6 @@ struct
   fun frontmatter (d : doc) : MdAst.frontmatter option =
     #frontmatter (toAst d)
 
-  fun yamlFrontmatter (d : doc) : Yaml.value option =
-    case frontmatter d of
-      SOME {kind = MdAst.FmYaml, raw, span} =>
-        SOME ((if Ascii.trimWith MdUnicode.isAsciiWhite raw = "" then Yaml.Map [] else Yaml.parse raw)
-              handle YamlPos.YamlError e =>
-                raise MdPos.MdError {category = MdPos.Frontmatter, code = "F001",
-                                     message = "YAML frontmatter error: " ^ #message e,
-                                     span = span, context = NONE})
-    | _ => NONE
-
-  fun tomlFrontmatter (d : doc) : Toml.value option =
-    case frontmatter d of
-      SOME {kind = MdAst.FmToml, raw, span} =>
-        SOME (Toml.parse raw
-              handle TomlPos.TomlError e =>
-                raise MdPos.MdError {category = MdPos.Frontmatter, code = "F002",
-                                     message = "TOML frontmatter error: " ^ #message e,
-                                     span = span, context = NONE})
-    | _ => NONE
-
-  fun jsonFrontmatter (d : doc) : Json.value option =
-    case frontmatter d of
-      SOME {kind = MdAst.FmJson, raw, span} =>
-        SOME (Json.decode raw
-              handle Json.Syntax (_, m) =>
-                raise MdPos.MdError {category = MdPos.Frontmatter, code = "F003",
-                                     message = "JSON frontmatter error: " ^ m,
-                                     span = span, context = NONE})
-    | _ => NONE
-
   fun blockCount (d : doc) : int = List.length (#blocks d)
 
   fun blockAt (d : doc, idx : int) : MdAst.block option =
@@ -127,40 +58,40 @@ struct
   fun toc (d : doc) : MdAst.toc_entry list =
     MdAst.extractToc (toAst d)
 
-  (* ---- Frontmatter lossless updates via YamlDoc & TomlDoc ---- *)
-  fun updateYamlFrontmatter (d : doc, f : YamlDoc.doc -> YamlDoc.doc) : doc =
-    let
-      val (openLine, closeLine, ydoc0) =
-        case #frontmatter d of
-          SOME (MdCst.FmClean {kind = MdCst.FmYaml, openLine, closeLine, bodySpan = (lo, hi), ...}) =>
-            (openLine, closeLine, YamlDoc.parse (MdCst.slice (#source d, lo, hi)))
-        | SOME (MdCst.FmDirtyYaml {openLine, closeLine, ydoc}) => (openLine, closeLine, ydoc)
-        | _ => patchErr (MdPos.Frontmatter, "F010", "document does not have YAML frontmatter")
-      val ydoc1 = f ydoc0
-    in
-      {
-        cfg = #cfg d, source = #source d, bomBytes = #bomBytes d,
-        defaultLineEnding = #defaultLineEnding d,
-        frontmatter = SOME (MdCst.FmDirtyYaml {openLine = openLine, closeLine = closeLine, ydoc = ydoc1}),
-        blocks = #blocks d, footerTrivia = #footerTrivia d, footerSpan = #footerSpan d,
-        insertedCount = #insertedCount d, deletedCount = #deletedCount d, fmTouched = true
-      }
-    end
+  (* ---- Raw lossless frontmatter update primitive ---- *)
+  fun toCstKind MdAst.FmYaml = MdCst.FmYaml
+    | toCstKind MdAst.FmToml = MdCst.FmToml
+    | toCstKind MdAst.FmJson = MdCst.FmJson
 
-  fun updateTomlFrontmatter (d : doc, f : TomlDoc.doc -> TomlDoc.doc) : doc =
+  fun missingFmErr MdAst.FmYaml = ("F010", "document does not have YAML frontmatter")
+    | missingFmErr MdAst.FmToml = ("F011", "document does not have TOML frontmatter")
+    | missingFmErr MdAst.FmJson = ("F012", "document does not have JSON frontmatter")
+
+  fun updateFrontmatterRaw (d : doc, kind : MdAst.fm_kind, f : string -> string * int) : doc =
     let
-      val (openLine, closeLine, tdoc0) =
+      val wantKind = toCstKind kind
+      val (openLine, closeLine, rawBody) =
         case #frontmatter d of
-          SOME (MdCst.FmClean {kind = MdCst.FmToml, openLine, closeLine, bodySpan = (lo, hi), ...}) =>
-            (openLine, closeLine, TomlDoc.parse (MdCst.slice (#source d, lo, hi)))
-        | SOME (MdCst.FmDirtyToml {openLine, closeLine, tdoc}) => (openLine, closeLine, tdoc)
-        | _ => patchErr (MdPos.Frontmatter, "F011", "document does not have TOML frontmatter")
-      val tdoc1 = f tdoc0
+          SOME (MdCst.FmClean {kind = k, openLine, closeLine, bodySpan = (lo, hi), ...}) =>
+            if k = wantKind then (openLine, closeLine, MdCst.slice (#source d, lo, hi))
+            else let val (c, m) = missingFmErr kind in patchErr (MdPos.Frontmatter, c, m) end
+        | SOME (MdCst.FmDirty {kind = k, openLine, closeLine, body, ...}) =>
+            if k = wantKind then (openLine, closeLine, body)
+            else let val (c, m) = missingFmErr kind in patchErr (MdPos.Frontmatter, c, m) end
+        | NONE => let val (c, m) = missingFmErr kind in patchErr (MdPos.Frontmatter, c, m) end
+      val (newBody, bodyPreserved) = f rawBody
+      val fencePreserved =
+        case kind of
+          MdAst.FmJson => 0
+        | _ => String.size openLine + String.size closeLine
     in
       {
         cfg = #cfg d, source = #source d, bomBytes = #bomBytes d,
         defaultLineEnding = #defaultLineEnding d,
-        frontmatter = SOME (MdCst.FmDirtyToml {openLine = openLine, closeLine = closeLine, tdoc = tdoc1}),
+        frontmatter = SOME (MdCst.FmDirty {
+          kind = wantKind, openLine = openLine, closeLine = closeLine,
+          body = newBody, preservedBytes = fencePreserved + bodyPreserved
+        }),
         blocks = #blocks d, footerTrivia = #footerTrivia d, footerSpan = #footerSpan d,
         insertedCount = #insertedCount d, deletedCount = #deletedCount d, fmTouched = true
       }
@@ -172,13 +103,14 @@ struct
       val newFm =
         case kind of
           MdAst.FmYaml =>
-            MdCst.FmDirtyYaml {openLine = "---" ^ nl, closeLine = "---" ^ nl,
-                               ydoc = YamlDoc.parse raw}
+            MdCst.FmDirty {kind = MdCst.FmYaml, openLine = "---" ^ nl, closeLine = "---" ^ nl,
+                           body = raw, preservedBytes = 0}
         | MdAst.FmToml =>
-            MdCst.FmDirtyToml {openLine = "+++" ^ nl, closeLine = "+++" ^ nl,
-                               tdoc = TomlDoc.parse raw}
+            MdCst.FmDirty {kind = MdCst.FmToml, openLine = "+++" ^ nl, closeLine = "+++" ^ nl,
+                           body = raw, preservedBytes = 0}
         | MdAst.FmJson =>
-            MdCst.FmDirtyJson {rendered = if String.size raw > 0 andalso String.sub (raw, String.size raw - 1) = #"\n" then raw else raw ^ nl}
+            MdCst.FmDirty {kind = MdCst.FmJson, openLine = "", closeLine = "",
+                           body = raw, preservedBytes = 0}
       (* Ensure first block has a blank line after freshly inserted frontmatter *)
       val bs' =
         case (#frontmatter d, #blocks d) of

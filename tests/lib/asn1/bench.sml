@@ -58,8 +58,8 @@ struct
       val sSt = Asn1SchemaDoc.diffStats sd1
     in
       print ("PASS asn1/bench: codecBytes=" ^ Int.toString codecBytes
-             ^ " derCstPreserved=" ^ Int.toString (#untouchedBytes st) ^ "/" ^ Int.toString (#originalBytes st)
-             ^ " asnCstPreserved=" ^ Int.toString (#untouchedBytes sSt) ^ "/" ^ Int.toString (#originalBytes sSt) ^ "\n")
+             ^ " derCstPreserved=" ^ Int.toString (#preservedBytes st) ^ "/" ^ Int.toString (#totalBytes st)
+             ^ " asnCstPreserved=" ^ Int.toString (#preservedBytes sSt) ^ "/" ^ Int.toString (#totalBytes sSt) ^ "\n")
     end
 end
 

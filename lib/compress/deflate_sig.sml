@@ -4,7 +4,7 @@
    blocks on both compression and decompression, with a default 256 MiB output
    cap (`defaultMaxOutput`) against decompression bombs.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature DEFLATE =
 sig
   (* Compression effort level trading speed against compressed size.

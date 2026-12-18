@@ -1,6 +1,6 @@
 # signature SIMPLEX
 
-[Simplex linear solver](../README.md) &rsaquo; Linear programming &rsaquo; **SIMPLEX**
+[Simplex linear solver](../README.md) &rsaquo; Logic and solvers &rsaquo; **SIMPLEX**
 
 |  |  |
 | --- | --- |
@@ -30,7 +30,7 @@ infinitesimals, Bland's rule, backtracking trails, branch-and-bound MIP,
 and Fourier-Motzkin variable projection.
 
 Constraints are affine forms `sum (c_i * x_i) + const` related to zero by
-[`EQ`](#con-eq), [`LE`](#con-le), [`LT`](#con-lt), [`GE`](#con-ge), or [`GT`](#con-gt). Strict inequalities are handled exactly
+[`Eq`](#con-eq), [`Le`](#con-le), [`Lt`](#con-lt), [`Ge`](#con-ge), or [`Gt`](#con-gt). Strict inequalities are handled exactly
 using symbolic infinitesimals `(v, k)` representing `v + k * eps`.
 
 ## Interface
@@ -41,13 +41,13 @@ sig
   structure <a href="#str-f">F</a> : SIMPLEX_FIELD
   type <a href="#type-state">state</a>
   type <a href="#type-var">var</a> = int
-  type <a href="#type-lin">lin</a> = (var * F.num) list * F.num
+  type <a href="#type-lin">lin</a> = (F.num * var) list * F.num
   datatype <a href="#type-rel">rel</a> =
-      <a href="#con-eq">EQ</a>
-    | <a href="#con-le">LE</a>
-    | <a href="#con-lt">LT</a>
-    | <a href="#con-ge">GE</a>
-    | <a href="#con-gt">GT</a>
+      <a href="#con-eq">Eq</a>
+    | <a href="#con-le">Le</a>
+    | <a href="#con-lt">Lt</a>
+    | <a href="#con-ge">Ge</a>
+    | <a href="#con-gt">Gt</a>
   datatype <a href="#type-opt_result">opt_result</a> =
       <a href="#con-unbounded">Unbounded</a>
     | <a href="#con-infeasible">Infeasible</a>
@@ -97,31 +97,31 @@ Variable identifier allocated by [`freshVar`](#val-freshvar).
 ### <a name="type-lin"></a>`lin`
 
 ```sml
-type lin = (var * F.num) list * F.num
+type lin = (F.num * var) list * F.num
 ```
 
-Affine linear expression `(terms, const)` representing `sum (c_i * x_i) + const`.
+Affine linear expression `(terms, const)` representing `sum (c_i * x_i) + const` with `(coeff, var)` pairs.
 
 ### <a name="type-rel"></a>`rel`
 
 ```sml
 datatype rel =
-    EQ
-  | LE
-  | LT
-  | GE
-  | GT
+    Eq
+  | Le
+  | Lt
+  | Ge
+  | Gt
 ```
 
 Comparison relation between an affine linear expression and zero.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
-| <a name="con-eq"></a>`EQ` |  | equal to zero |
-| <a name="con-le"></a>`LE` |  | less than or equal to zero |
-| <a name="con-lt"></a>`LT` |  | strictly less than zero |
-| <a name="con-ge"></a>`GE` |  | greater than or equal to zero |
-| <a name="con-gt"></a>`GT` |  | strictly greater than zero |
+| <a name="con-eq"></a>`Eq` |  | equal to zero |
+| <a name="con-le"></a>`Le` |  | less than or equal to zero |
+| <a name="con-lt"></a>`Lt` |  | strictly less than zero |
+| <a name="con-ge"></a>`Ge` |  | greater than or equal to zero |
+| <a name="con-gt"></a>`Gt` |  | strictly greater than zero |
 
 ### <a name="type-opt_result"></a>`opt_result`
 
