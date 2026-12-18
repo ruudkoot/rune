@@ -1,12 +1,12 @@
 # signature GZIP
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **GZIP**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **GZIP**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 8 of 8 entries documented |
+| Documentation | 21 of 21 entries documented |
 | Tests | not listed |
 | Source | [lib/compress/gzip\_sig.sml](../../../../lib/compress/gzip_sig.sml) |
 
@@ -14,7 +14,7 @@
 
 ```sml
 signature GZIP
-structure Gzip : GZIP
+structure Gzip :> GZIP
 ```
 
 | Implementation |  | Source |
@@ -27,6 +27,10 @@ Supports all RFC 1952 header flags (`FTEXT`, `FHCRC`, `FEXTRA`, `FNAME`,
 `FCOMMENT`), deterministic header defaults (`mtime = 0`, `os = 255`),
 IEEE 802.3 CRC-32 and `ISIZE mod 2^32` trailer verification, and bounded
 output across concatenated multi-member streams.
+
+## Contents
+
+[Constant-Memory Streaming GZIP](#constant-memory-streaming-gzip)
 
 ## Interface
 
@@ -48,6 +52,25 @@ sig
   val <a href="#val-decompresswithlimit">decompressWithLimit</a> : int option -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decompresswithheader">decompressWithHeader</a> :
     int option -&gt; Word8Vector.vector -&gt; {<a href="#fld-decompresswithheader.header">header</a> : header, <a href="#fld-decompresswithheader.data">data</a> : Word8Vector.vector}
+  type <a href="#type-inflater">inflater</a>
+  type <a href="#type-deflater">deflater</a>
+  type <a href="#type-stats">stats</a> = {
+    <a href="#fld-stats.totalin">totalIn</a> : IntInf.int,
+    <a href="#fld-stats.totalout">totalOut</a> : IntInf.int,
+    <a href="#fld-stats.finished">finished</a> : bool
+  }
+  val <a href="#val-newinflater">newInflater</a> : {<a href="#fld-newinflater.maxoutput">maxOutput</a> : IntInf.int option} -&gt; inflater
+  val <a href="#val-inflatechunk">inflateChunk</a> :
+    inflater * Word8VectorSlice.slice -&gt; {<a href="#fld-inflatechunk.out">out</a> : Word8Vector.vector, <a href="#fld-inflatechunk.consumed">consumed</a> : int, <a href="#fld-inflatechunk.finished">finished</a> : bool}
+  val <a href="#val-inflateinto">inflateInto</a> :
+    inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -&gt; unit) -&gt; {<a href="#fld-inflateinto.consumed">consumed</a> : int, <a href="#fld-inflateinto.finished">finished</a> : bool}
+  val <a href="#val-finishinflate">finishInflate</a> : inflater -&gt; unit
+  val <a href="#val-inflaterstats">inflaterStats</a> : inflater -&gt; stats
+  val <a href="#val-newdeflater">newDeflater</a> : Deflate.level -&gt; deflater
+  val <a href="#val-newdeflaterwithheader">newDeflaterWithHeader</a> : Deflate.level * header -&gt; deflater
+  val <a href="#val-deflatechunk">deflateChunk</a> : deflater * Word8VectorSlice.slice -&gt; Word8Vector.vector
+  val <a href="#val-finishdeflate">finishDeflate</a> : deflater -&gt; Word8Vector.vector
+  val <a href="#val-deflaterstats">deflaterStats</a> : deflater -&gt; stats
 end
 </pre>
 
@@ -163,6 +186,141 @@ corrupt DEFLATE data, CRC-32 mismatch, or ISIZE mismatch.
 | --- | --- | --- |
 | <a name="fld-decompresswithheader.header"></a>`header` | `header` |  |
 | <a name="fld-decompresswithheader.data"></a>`data` | `Word8Vector.vector` |  |
+
+## Constant-Memory Streaming GZIP
+
+### <a name="type-inflater"></a>`inflater`
+
+```sml
+type inflater
+```
+
+Mutable constant-memory streaming GZIP decoder (supports concatenated multi-member `.gz` streams).
+
+### <a name="type-deflater"></a>`deflater`
+
+```sml
+type deflater
+```
+
+Mutable constant-memory streaming GZIP encoder.
+
+### <a name="type-stats"></a>`stats`
+
+```sml
+type stats = {
+  totalIn : IntInf.int,
+  totalOut : IntInf.int,
+  finished : bool
+}
+```
+
+Byte counters and completion status of a streaming GZIP codec.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-stats.totalin"></a>`totalIn` | `IntInf.int` |  |
+| <a name="fld-stats.totalout"></a>`totalOut` | `IntInf.int` |  |
+| <a name="fld-stats.finished"></a>`finished` | `bool` |  |
+
+### <a name="val-newinflater"></a>`newInflater`
+
+```sml
+val newInflater : {maxOutput : IntInf.int option} -> inflater
+```
+
+`newInflater {maxOutput}` allocates a constant-memory streaming GZIP decoder capped at `maxOutput` total bytes across all members.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-newinflater.maxoutput"></a>`maxOutput` | `IntInf.int option` |  |
+
+### <a name="val-inflatechunk"></a>`inflateChunk`
+
+```sml
+val inflateChunk :
+  inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}
+```
+
+`inflateChunk (inf, sl)` decodes compressed slice `sl`, returning emitted output, bytes consumed, and completion flag.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-inflatechunk.out"></a>`out` | `Word8Vector.vector` |  |
+| <a name="fld-inflatechunk.consumed"></a>`consumed` | `int` |  |
+| <a name="fld-inflatechunk.finished"></a>`finished` | `bool` |  |
+
+### <a name="val-inflateinto"></a>`inflateInto`
+
+```sml
+val inflateInto :
+  inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}
+```
+
+`inflateInto (inf, sl, emit)` streams decoded slices directly to `emit` in constant memory.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-inflateinto.consumed"></a>`consumed` | `int` |  |
+| <a name="fld-inflateinto.finished"></a>`finished` | `bool` |  |
+
+### <a name="val-finishinflate"></a>`finishInflate`
+
+```sml
+val finishInflate : inflater -> unit
+```
+
+`finishInflate inf` asserts that `inf` ended cleanly on a verified GZIP member trailer boundary.
+
+### <a name="val-inflaterstats"></a>`inflaterStats`
+
+```sml
+val inflaterStats : inflater -> stats
+```
+
+`inflaterStats inf` returns input/output byte counts and completion status of `inf`.
+
+### <a name="val-newdeflater"></a>`newDeflater`
+
+```sml
+val newDeflater : Deflate.level -> deflater
+```
+
+`newDeflater level` allocates a streaming GZIP encoder with [`defaultHeader`](#val-defaultheader).
+
+### <a name="val-newdeflaterwithheader"></a>`newDeflaterWithHeader`
+
+```sml
+val newDeflaterWithHeader : Deflate.level * header -> deflater
+```
+
+`newDeflaterWithHeader (level, hdr)` allocates a streaming GZIP encoder with explicit header `hdr`.
+
+### <a name="val-deflatechunk"></a>`deflateChunk`
+
+```sml
+val deflateChunk : deflater * Word8VectorSlice.slice -> Word8Vector.vector
+```
+
+`deflateChunk (def, sl)` feeds uncompressed bytes `sl` into `def` and returns emitted GZIP bytes.
+
+### <a name="val-finishdeflate"></a>`finishDeflate`
+
+```sml
+val finishDeflate : deflater -> Word8Vector.vector
+```
+
+`finishDeflate def` flushes DEFLATE, writes the 8-byte CRC-32 + ISIZE trailer, and seals `def`.
+
+**Example** `let val d = newDeflater Deflate.Default val a = deflateChunk (d, Word8VectorSlice.full (Byte.stringToBytes "stream gz")) val b = finishDeflate d in decompress (Word8Vector.concat [a, b]) = Byte.stringToBytes "stream gz" end`
+
+### <a name="val-deflaterstats"></a>`deflaterStats`
+
+```sml
+val deflaterStats : deflater -> stats
+```
+
+`deflaterStats def` returns input/output byte counts and completion status of `def`.
 
 ---
 

@@ -1,6 +1,6 @@
 # structure JsonRpc
 
-[JSON-RPC](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **JsonRpc**
+[JSON-RPC](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **JsonRpc**
 
 |  |  |
 | --- | --- |

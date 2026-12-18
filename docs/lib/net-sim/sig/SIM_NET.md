@@ -1,6 +1,6 @@
 # signature SIM_NET
 
-[Simulated networks](../README.md) &rsaquo; Networking &rsaquo; **SIM_NET**
+[Simulated networks](../README.md) &rsaquo; Networking and protocols &rsaquo; **SIM_NET**
 
 |  |  |
 | --- | --- |

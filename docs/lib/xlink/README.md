@@ -5,9 +5,9 @@ over `lib/xml` and `lib/uri`. Supports XLink 1.1 implicit simple links,
 extended links with locators, resources, arcs and titles, `xml:base`
 inheritance, and parity between tree and streaming extraction.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [e](index/e.md) [l](index/l.md) [n](index/n.md) [o](index/o.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [v](index/v.md) [x](index/x.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## XLink
+## XML and Web
 
 | Signature |  |
 | --- | --- |

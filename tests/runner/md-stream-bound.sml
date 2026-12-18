@@ -34,21 +34,44 @@ struct
       val r = MdStream.fromChunks cfg refill
       val (headings, tasks, maxOff) =
         MdStream.fold
-          (fn (MdStream.HeadingStart _, sp, (h, t, _)) => (h + 1, t, #byteOffset (#endPos sp))
-            | (MdStream.ListItemStart {checked = SOME _}, sp, (h, t, _)) => (h, t + 1, #byteOffset (#endPos sp))
-            | (_, sp, (h, t, _)) => (h, t, #byteOffset (#endPos sp)))
-          (0, 0, 0) r
+          (fn (MdStream.HeadingStart _, sp, (h, t, m)) => (h + 1, t, IntInf.max (m, #byteOffset (#endPos sp)))
+            | (MdStream.ListItemStart {checked = SOME _}, sp, (h, t, m)) => (h, t + 1, IntInf.max (m, #byteOffset (#endPos sp)))
+            | (_, sp, (h, t, m)) => (h, t, IntInf.max (m, #byteOffset (#endPos sp))))
+          (0, 0, IntInf.fromInt 0) r
       val expectedSections = targetChunks * 160
+
+      (* Bug #24 regression: 35,000 consecutive lines without blank-line
+         separation (~2 MiB) through MdStream.pushDecoder inside 16 MiB heap. *)
+      val noBlankLineBytes =
+        Byte.stringToBytes "consecutive line without blank line separation 1234567890\n"
+      val noBlankSlice = Word8VectorSlice.full noBlankLineBytes
+      val noBlankLines = 35000
+      fun countEv ((_, sp), (cnt, m)) =
+        (cnt + 1, IntInf.max (m, #byteOffset (#endPos sp)))
+      fun pushLoop (i, dec, acc) =
+        if i >= noBlankLines then
+          let val tailEvs = MdStream.finishPush dec
+          in List.foldl countEv acc tailEvs end
+        else
+          let val (evs, dec') = MdStream.feed (dec, noBlankSlice)
+          in pushLoop (i + 1, dec', List.foldl countEv acc evs) end
+      val (pushEvents, pushMaxOff) =
+        pushLoop (0, MdStream.pushDecoder cfg, (0, IntInf.fromInt 0))
+
       val ok =
         headings = expectedSections
         andalso tasks = expectedSections * 2
         andalso !totalBytes >= targetBytes
-        andalso maxOff >= targetBytes - 256
+        andalso IntInf.>= (maxOff, IntInf.fromInt (targetBytes - 256))
+        andalso pushEvents > 0
+        andalso IntInf.>= (pushMaxOff, IntInf.fromInt (noBlankLines * Word8Vector.length noBlankLineBytes))
     in
       print ((if ok then "PASS" else "FAIL") ^ " md-stream-bound: bytes="
              ^ Int.toString (!totalBytes) ^ " headings=" ^ Int.toString headings
              ^ " tasks=" ^ Int.toString tasks
-             ^ " maxOffset=" ^ Int.toString maxOff ^ "\n");
+             ^ " maxOffset=" ^ IntInf.toString maxOff
+             ^ " pushEvents=" ^ Int.toString pushEvents
+             ^ " pushMaxOffset=" ^ IntInf.toString pushMaxOff ^ "\n");
       if ok then () else OS.Process.exit OS.Process.failure
     end
 end

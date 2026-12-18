@@ -1,6 +1,6 @@
 # signature PRETTY
 
-[Pretty printing](../README.md) &rsaquo; Text &rsaquo; **PRETTY**
+[Pretty printing](../README.md) &rsaquo; Text and terminals &rsaquo; **PRETTY**
 
 |  |  |
 | --- | --- |
@@ -32,7 +32,7 @@ its items aligned after the opening bracket and separated, all on one
 line when they fit and one to a line when not; [`bound`](#val-bound) cuts sequences
 deeper, longer or more numerous than its budgets with `...`, as a
 REPL does with `printDepth` and `printLength`. Text is measured in
-display columns (`DisplayWidth`), so a CJK character takes two.
+display columns ([`DisplayWidth`](../../unicode/str/DisplayWidth.md)), so a CJK character takes two.
 
 ## Interface
 

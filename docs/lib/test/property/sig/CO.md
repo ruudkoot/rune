@@ -1,6 +1,6 @@
 # signature CO
 
-[Property testing](../README.md) &rsaquo; Property testing &rsaquo; **CO**
+[Property testing](../README.md) &rsaquo; Testing &rsaquo; **CO**
 
 |  |  |
 | --- | --- |

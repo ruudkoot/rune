@@ -1,6 +1,6 @@
 # signature IDNA
 
-[Internationalized domain names](../README.md) &rsaquo; IDNA &rsaquo; **IDNA**
+[Internationalized domain names](../README.md) &rsaquo; XML and Web &rsaquo; **IDNA**
 
 |  |  |
 | --- | --- |

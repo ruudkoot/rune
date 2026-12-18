@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 31 of 31 entries documented |
+| Documentation | 35 of 35 entries documented |
 | Tests | not listed |
 | Source | [lib/sgml/sgml\_cursor\_sig.sml](../../../../lib/sgml/sgml_cursor_sig.sml) |
 
@@ -55,10 +55,14 @@ sig
   val <a href="#val-children">children</a> : cursor -&gt; cursor list
   val <a href="#val-childelements">childElements</a> : cursor -&gt; cursor list
   val <a href="#val-ancestors">ancestors</a> : cursor -&gt; cursor list
+  val <a href="#val-ancestorsorself">ancestorsOrSelf</a> : cursor -&gt; cursor list
   val <a href="#val-descendants">descendants</a> : cursor -&gt; cursor list
+  val <a href="#val-descendantsorself">descendantsOrSelf</a> : cursor -&gt; cursor list
   val <a href="#val-precedingsiblings">precedingSiblings</a> : cursor -&gt; cursor list
   val <a href="#val-followingsiblings">followingSiblings</a> : cursor -&gt; cursor list
-  val <a href="#val-findbyid">findById</a> : cursor * string -&gt; cursor option
+  val <a href="#val-preceding">preceding</a> : cursor -&gt; cursor list
+  val <a href="#val-following">following</a> : cursor -&gt; cursor list
+  val <a href="#val-findbyid">findById</a> : Sgml.document * string -&gt; cursor option
   val <a href="#val-treelocof">treeLocOf</a> : cursor -&gt; int list
   val <a href="#val-activeusemap">activeUseMap</a> : cursor -&gt; string option
   val <a href="#val-inscopeinclusions">inScopeInclusions</a> : cursor -&gt; string list
@@ -193,6 +197,14 @@ val ancestors : cursor -> cursor list
 
 `ancestors c` lists cursors for every ancestor of `c`, nearest parent first.
 
+### <a name="val-ancestorsorself"></a>`ancestorsOrSelf`
+
+```sml
+val ancestorsOrSelf : cursor -> cursor list
+```
+
+`ancestorsOrSelf c` lists `c` followed by `ancestors c`.
+
 ### <a name="val-descendants"></a>`descendants`
 
 ```sml
@@ -200,6 +212,14 @@ val descendants : cursor -> cursor list
 ```
 
 `descendants c` lists cursors for every strict descendant in preorder.
+
+### <a name="val-descendantsorself"></a>`descendantsOrSelf`
+
+```sml
+val descendantsOrSelf : cursor -> cursor list
+```
+
+`descendantsOrSelf c` lists `c` followed by `descendants c` in preorder.
 
 ### <a name="val-precedingsiblings"></a>`precedingSiblings`
 
@@ -217,13 +237,34 @@ val followingSiblings : cursor -> cursor list
 
 `followingSiblings c` lists following siblings in document order.
 
+### <a name="val-preceding"></a>`preceding`
+
+```sml
+val preceding : cursor -> cursor list
+```
+
+`preceding c` lists all nodes preceding `c` in document order excluding
+ancestors of `c`.
+
+### <a name="val-following"></a>`following`
+
+```sml
+val following : cursor -> cursor list
+```
+
+`following c` lists all nodes following `c` in document order excluding
+descendants of `c`.
+
 ### <a name="val-findbyid"></a>`findById`
 
 ```sml
-val findById : cursor * string -> cursor option
+val findById : Sgml.document * string -> cursor option
 ```
 
-`findById (c, id)` locates the first element carrying `ID` equal to `id`.
+`findById (doc, id)` locates the first element in `doc` carrying an
+`ID` attribute equal to `id`.
+
+**Example** `isSome (SgmlCursor.findById (Sgml.parse "<!DOCTYPE a [<!ELEMENT a - - (#PCDATA)><!ATTLIST a id ID #REQUIRED>]><a id=\"x1\">hi</a>", "x1"))`
 
 ### <a name="val-treelocof"></a>`treeLocOf`
 

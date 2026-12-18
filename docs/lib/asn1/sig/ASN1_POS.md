@@ -32,17 +32,8 @@ offsets with optional 0..7 intra-byte bit offsets for PER diagnostics.
 <pre>
 signature ASN1_POS =
 sig
-  type <a href="#type-pos">pos</a> = {
-    <a href="#fld-pos.byteoffset">byteOffset</a> : int,
-    <a href="#fld-pos.bitoffset">bitOffset</a> : int,
-    <a href="#fld-pos.line">line</a> : int,
-    <a href="#fld-pos.column">column</a> : int
-  }
-  type <a href="#type-span">span</a> = {
-    <a href="#fld-span.source">source</a> : string option,
-    <a href="#fld-span.startpos">startPos</a> : pos,
-    <a href="#fld-span.endpos">endPos</a> : pos
-  }
+  type <a href="#type-pos">pos</a> = SourcePos.pos
+  type <a href="#type-span">span</a> = SourcePos.span
   datatype <a href="#type-error_category">error_category</a> =
       <a href="#con-lexical">Lexical</a>
     | <a href="#con-tag">Tag</a>
@@ -61,13 +52,7 @@ sig
     | <a href="#con-limit">Limit</a>
     | <a href="#con-serialization">Serialization</a>
     | <a href="#con-io">Io</a>
-  type <a href="#type-error">error</a> = {
-    <a href="#fld-error.category">category</a> : error_category,
-    <a href="#fld-error.code">code</a> : string,
-    <a href="#fld-error.message">message</a> : string,
-    <a href="#fld-error.span">span</a> : span,
-    <a href="#fld-error.context">context</a> : string option
-  }
+  type <a href="#type-error">error</a> = error_category SourcePos.diagnostic
   exception <a href="#exn-asn1error">Asn1Error</a> of error
   val <a href="#val-start">start</a> : pos
   val <a href="#val-emptyspan">emptySpan</a> : span
@@ -83,41 +68,19 @@ end
 ### <a name="type-pos"></a>`pos`
 
 ```sml
-type pos = {
-  byteOffset : int,
-  bitOffset : int,
-  line : int,
-  column : int
-}
+type pos = SourcePos.pos
 ```
 
 A position in a binary or textual ASN.1 input stream.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-pos.byteoffset"></a>`byteOffset` | `int` |  |
-| <a name="fld-pos.bitoffset"></a>`bitOffset` | `int` |  |
-| <a name="fld-pos.line"></a>`line` | `int` |  |
-| <a name="fld-pos.column"></a>`column` | `int` |  |
-
 ### <a name="type-span"></a>`span`
 
 ```sml
-type span = {
-  source : string option,
-  startPos : pos,
-  endPos : pos
-}
+type span = SourcePos.span
 ```
 
 A source range between `startPos` and `endPos`, optionally tagged with
 a file, PEM label, or module name.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-span.source"></a>`source` | `string option` |  |
-| <a name="fld-span.startpos"></a>`startPos` | `pos` |  |
-| <a name="fld-span.endpos"></a>`endPos` | `pos` |  |
 
 ### <a name="type-error_category"></a>`error_category`
 
@@ -167,25 +130,11 @@ Classification of an ASN.1 error.
 ### <a name="type-error"></a>`error`
 
 ```sml
-type error = {
-  category : error_category,
-  code : string,
-  message : string,
-  span : span,
-  context : string option
-}
+type error = error_category SourcePos.diagnostic
 ```
 
 A structured ASN.1 error carrying category, short machine code, human
 message, source span, and optional context note.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-error.category"></a>`category` | `error_category` |  |
-| <a name="fld-error.code"></a>`code` | `string` |  |
-| <a name="fld-error.message"></a>`message` | `string` |  |
-| <a name="fld-error.span"></a>`span` | `span` |  |
-| <a name="fld-error.context"></a>`context` | `string option` |  |
 
 ### <a name="exn-asn1error"></a>`Asn1Error`
 
@@ -203,7 +152,7 @@ val start : pos
 
 The initial position at byte offset 0, bit offset 0, line 1, column 1.
 
-**Example** `#byteOffset Asn1Pos.start = 0 andalso #line Asn1Pos.start = 1`
+**Example** `#line Asn1Pos.start = 1 andalso #column Asn1Pos.start = 1`
 
 ### <a name="val-emptyspan"></a>`emptySpan`
 
@@ -236,7 +185,7 @@ val formatPos : pos -> string
 ```
 
 `formatPos p` formats text positions as `"line:column"` or binary offsets
-as `"@0xHEX"` (with `":bit"` when `bitOffset > 0`).
+via [`SourcePos.formatPos`](../../source/sig/SOURCE_POS.md#val-formatpos).
 
 **Example** `Asn1Pos.formatPos Asn1Pos.start = "1:1"`
 

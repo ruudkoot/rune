@@ -1,4 +1,4 @@
-(* libraries: test/unit json *)
+(* libraries: test/unit json json/path *)
 (* -O2 --count benchmarks for lib/json (docs/plans/lib/json.md, M12):
    1. JsonStream NDJSON fold over 10,000 records
    2. Json.parse + RFC 8785 JCS encodeCanonical on a 500-entry object graph

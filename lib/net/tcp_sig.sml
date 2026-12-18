@@ -7,7 +7,7 @@
    and the others are closed. A listener on `::` takes IPv4 as well
    (`IPV6_V6ONLY` off on every system), and reuses an address as POSIX does.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `NET_CONN`, `NET_RESOLVER`, `SOCK_OPT` *)
 signature TCP =

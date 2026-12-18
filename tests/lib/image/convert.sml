@@ -248,13 +248,55 @@ struct
         ImageConvert.maxChannelDiff (imgA, imgDiffDim))
     end
 
+  fun testImageResample () =
+    let
+      (* Left half opaque red (255,0,0,255), right half transparent black (0,0,0,0):
+         premultiplyAlpha = true keeps green=0, blue=0 and prevents dark RGB halos
+         when upscaling across the transparent boundary. *)
+      val edgeImg = Image.fromBytes {
+        width = 4, height = 2, layout = Image.Rgba8,
+        colorSpace = Image.SRgb, alpha = Image.Unassociated,
+        bytes = Word8Vector.fromList [
+          0w255, 0w0, 0w0, 0w255,   0w255, 0w0, 0w0, 0w255,   0w0, 0w0, 0w0, 0w0,   0w0, 0w0, 0w0, 0w0,
+          0w255, 0w0, 0w0, 0w255,   0w255, 0w0, 0w0, 0w255,   0w0, 0w0, 0w0, 0w0,   0w0, 0w0, 0w0, 0w0
+        ]
+      }
+      val filters = [
+        ImageResample.Nearest, ImageResample.Box, ImageResample.Bilinear,
+        ImageResample.BicubicCatmullRom, ImageResample.MitchellNetravali, ImageResample.Lanczos3
+      ]
+      val allFiltersOk =
+        List.all (fn k =>
+          let
+            val opts : ImageResample.options = {filter = k, linearLight = true, premultiplyAlpha = true}
+            val out = ImageResample.resizeWith opts {width = 8, height = 4} edgeImg
+            val (rL, gL, bL, aL) = Image.getRgba8 (out, 0, 1)
+            val (rM, gM, bM, aM) = Image.getRgba8 (out, 4, 1)
+          in
+            Image.width out = 8 andalso Image.height out = 4
+            andalso rL >= 0w240 andalso gL = 0w0 andalso bL = 0w0 andalso aL >= 0w240
+            andalso gM = 0w0 andalso bM = 0w0
+            andalso (aM = 0w0 orelse rM >= 0w240)
+          end) filters
+      val defaultScaled = ImageResample.resize {width = 2, height = 2} edgeImg
+    in
+      check ("ImageResample all 6 filters + linearLight + premultiplied alpha", allFiltersOk);
+      check ("ImageResample.resize downsample dimensions",
+             Image.width defaultScaled = 2 andalso Image.height defaultScaled = 2);
+      expectError ("ImageResample rejects zero width", Image.InvalidDimensions, fn () =>
+        ImageResample.resize {width = 0, height = 2} edgeImg);
+      expectError ("ImageResample rejects negative height", Image.InvalidDimensions, fn () =>
+        ImageResample.resize {width = 2, height = ~1} edgeImg)
+    end
+
   val tests =
     Test.describe "image/convert"
       [Test.it "fast-path-layout-swaps" testFastPathLayoutSwaps,
        Test.it "srgb-linear-lut-paths" testSrgbLinearLutPaths,
        Test.it "alpha-association-transitions" testAlphaAssociationTransitions,
        Test.it "icc-profile-to-profile-and-builtin" testIccProfileToProfileAndBuiltin,
-       Test.it "toColor-and-metrics" testToColorAndMetrics]
+       Test.it "toColor-and-metrics" testToColorAndMetrics,
+       Test.it "image-resample-all-filters" testImageResample]
 end
 
 structure ImageConvertTestsMain =

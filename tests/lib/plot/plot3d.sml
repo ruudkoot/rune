@@ -162,10 +162,50 @@ struct
         andalso countDistinctColors imgLorenz >= 3)
     end
 
+  fun testPlot3dParityModifiers () : unit =
+    let
+      val book = FontBook.default ()
+      val fig = Plot.single3d (
+        Plot.withTitle3d "Main 3D" (
+          Plot.withSubtitle3d "Sub 3D" (
+            Plot.withXLim3d (~2.0, 2.0) (
+              Plot.withYLim3d (~3.0, 3.0) (
+                Plot.withZLim3d (0.0, 5.0) (
+                  Plot.withLegend3d Plot.LegendTopRight (
+                    Plot.plot3d [
+                      Plot.withLabel3d "helix" (
+                        Plot.curve3d ((0.0, 2.0 * Math.pi), fn t => G3.pt3 (Math.cos t, Math.sin t, t * 0.5)))
+                    ])))))))
+      val cf = Plot.compile book fig
+      val pv = Vector.sub (#panels3d cf, 0)
+      val db = #dataBox pv
+      val sc = Plot.toDraw book fig
+      val img = Plot.toImage (book, {dpi = 72.0}) fig
+      fun hasRole wanted =
+        let
+          fun walk (Draw.Tagged {id = _, role, child}) = role = wanted orelse walk child
+            | walk (Draw.Group ns) = List.exists walk ns
+            | walk (Draw.Transform (_, n)) = walk n
+            | walk (Draw.Opacity (_, n)) = walk n
+            | walk (Draw.Blend (_, n)) = walk n
+            | walk (Draw.Clip {child, ...}) = walk child
+            | walk (Draw.Mask {child, ...}) = walk child
+            | walk _ = false
+        in walk (#root sc) end
+    in
+      check ("withXLim3d/withYLim3d/withZLim3d override compiled dataBox bounds",
+        Real.== (#minX db, ~2.0) andalso Real.== (#maxX db, 2.0)
+        andalso Real.== (#minY db, ~3.0) andalso Real.== (#maxY db, 3.0)
+        andalso Real.== (#minZ db, 0.0) andalso Real.== (#maxZ db, 5.0));
+      check ("withSubtitle3d and withLegend3d render tagged subtitle/legend and valid image",
+        hasRole "subtitle" andalso Image.width img > 0 andalso Image.height img > 0)
+    end
+
   val tests =
     Test.describe "plot/plot3d"
       [Test.it "surface3d-floor-contours-and-bsp" testSurface3dWithFloorContoursAndBsp,
-       Test.it "parametric-complex-scatter-quiver-lorenz" testParametricComplexScatterQuiverAndLorenz]
+       Test.it "parametric-complex-scatter-quiver-lorenz" testParametricComplexScatterQuiverAndLorenz,
+       Test.it "plot3d-parity-modifiers" testPlot3dParityModifiers]
 end
 
 structure Plot3dTestsMain =

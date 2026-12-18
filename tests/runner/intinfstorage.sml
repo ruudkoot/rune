@@ -3,7 +3,7 @@
 structure IntInfStorage =
 struct
   open IntInfChecks
-  fun bytes value = case Hex.toBytes (string value) of SOME bytes => bytes | NONE => raise Failed "invalid storage fixture hex"
+  fun bytes value = case Hex.decodeString (string value) of SOME bytes => bytes | NONE => raise Failed "invalid storage fixture hex"
   fun one (c : context) () =
     let val data=fixture "storage"
         val cases=array (field "cases" data)

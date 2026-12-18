@@ -49,7 +49,7 @@ struct
         val ()=need(status=0,"measurement command exited " ^ Int.toString status ^ ": " ^ prefix)
     in {output=read(prefix ^ ".out"),cpu=cpu,wall=elapsed} end
   fun output args= #output(command args)
-  fun hashValue path=Hex.fromBytes(Sha256.digest(read path))
+  fun hashValue path=Hex.encodeString(Sha256.digest(read path))
   fun hashed path=Json.Object[("path",Json.String path),("sha256",Json.String(hashValue path))]
   fun sourcesUnder directory=List.concat(List.map(fn name=>
     let val path=OS.Path.concat(directory,name)
@@ -73,9 +73,9 @@ struct
   val ()=ignore(command(compiler::flags @ [fromRoot "tests/ffi/performance-direct.c","-L" ^ directory,"-lsubject",
     "-Wl,-rpath," ^ directory,"-o",direct]))
   val ()=ignore(command[rune,"--lib",lib,"--library","ffi/runtime","--library","json",fromRoot "tests/ffi/performance.sml","-o",worker])
-  val ()=ignore(command[rune,"--lib",lib,"--library","ffi/model","--library","binary","--library","digest",sourceMain,
+  val ()=ignore(command[rune,"--lib",lib,"--library","ffi/model","--library","ffi/runtime","--library","json","--library","binary","--library","digest",sourceMain,
     fromRoot "tests/ffi/performance-generation.sml","-o",generation])
-  val ()=ignore(command[rune,"--lib",lib,"--library","ffi/model","--library","binary","--library","digest",sourceMain,cliMain,"-o",cli])
+  val ()=ignore(command[rune,"--lib",lib,"--library","ffi/model","--library","ffi/runtime","--library","json","--library","binary","--library","digest",sourceMain,cliMain,"-o",cli])
   val safeRoot=sourceRoot ^ "/tests/ffi/generator"
   val shimRoot=directory ^ "/generated-shim"
   val ()=ignore(command(vm::vmOptions @ [cli,"generate","--config",safeRoot ^ "/safe.ffi",

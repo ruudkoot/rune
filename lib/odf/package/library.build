@@ -1,0 +1,23 @@
+(* OASIS OpenDocument Format package, namespace, unit, metadata, encryption,
+   and XMLDSig/XAdES signature layer. *)
+requires binary collections unicode encoding digest calendar compress pretty xml color io crypto zip xmldsig rdf end
+exports (signature ODF_NS, structure OdfNs,
+         signature ODF_UNIT, structure OdfUnit,
+         signature ODF_META, structure OdfMeta,
+         signature ODF_CRYPTO, structure OdfCrypto,
+         signature ODF_SIG, structure OdfSig,
+         signature ODF_PACKAGE, structure OdfPackage)
+annotate "demand" in
+  odf_ns_sig.sml
+  odf_ns.sml
+  odf_unit_sig.sml
+  odf_unit.sml
+  odf_meta_sig.sml
+  odf_meta.sml
+  odf_crypto_sig.sml
+  odf_crypto.sml
+  odf_sig_sig.sml
+  odf_sig.sml
+  odf_package_sig.sml
+  odf_package.sml
+end

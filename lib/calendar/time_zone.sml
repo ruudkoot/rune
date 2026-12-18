@@ -87,10 +87,19 @@ struct
     info : offset_info
   }
 
+  structure TzKey =
+  struct
+    type hash_key = string
+    val hash = Hash.string
+    fun same (a : string, b : string) = a = b
+  end
+
+  structure TzLru = LruCacheFn (TzKey)
+
   type tz_cache = {
     zoneinfoDir : string,
     maxEntries : int,
-    entries : (string * t) list ref
+    lru : t TzLru.cache
   }
 
   (* ---- Constants & Pre-Allocation Security Bounds ---- *)
@@ -1312,27 +1321,6 @@ struct
     | "Z" => SOME {id = "Z", impl = Fixed utcInfo}
     | _ => NONE
 
-  fun takeN (0, _) = []
-    | takeN (_, []) = []
-    | takeN (n, x :: xs) = x :: takeN (n - 1, xs)
-
-  fun lruLookup (key, entries) =
-    let
-      fun find ([], _) = NONE
-        | find ((pair as (k, v)) :: rest, revBefore) =
-            if k = key then SOME (v, pair :: (List.rev revBefore @ rest))
-            else find (rest, pair :: revBefore)
-    in
-      find (entries, [])
-    end
-
-  fun lruInsert (key, value, maxEntries, entries) =
-    let
-      val filtered = List.filter (fn (k, _) => k <> key) entries
-    in
-      takeN (maxEntries, (key, value) :: filtered)
-    end
-
   fun readBinaryFileBounded path =
     let
       val isDirectory =
@@ -1373,17 +1361,19 @@ struct
     if maxEntries <= 0 then
       raise TimeZoneError "TimeZone.createCache: maxEntries must be positive"
     else
-      {zoneinfoDir = zoneinfoDir, maxEntries = maxEntries, entries = ref []}
+      {zoneinfoDir = zoneinfoDir,
+       maxEntries = maxEntries,
+       lru = TzLru.new {maxEntries = maxEntries, maxWeight = NONE}}
 
   fun defaultCache () : tz_cache =
     createCache {zoneinfoDir = "/usr/share/zoneinfo", maxEntries = 64}
 
-  fun load ({zoneinfoDir, maxEntries, entries} : tz_cache, id : string) : t =
+  fun load ({zoneinfoDir, maxEntries = _, lru} : tz_cache, id : string) : t =
     let
       val _ = validateZoneId id
     in
-      case lruLookup (id, !entries) of
-        SOME (tz, promoted) => (entries := promoted; tz)
+      case TzLru.find (lru, id) of
+        SOME tz => tz
       | NONE =>
           let
             val tz =
@@ -1396,7 +1386,7 @@ struct
                   in
                     fromTzifBytes (id, bytes)
                   end
-            val _ = entries := lruInsert (id, tz, maxEntries, !entries)
+            val () = TzLru.insert (lru, id, tz)
           in
             tz
           end

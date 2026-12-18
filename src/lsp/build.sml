@@ -48,7 +48,7 @@ struct
           let val candidates=case native of NONE => [] | SOME file =>
                 C.Project.buildLinks (compiler (),{file=file,text=text,variables=variables,windows=platform=U.Windows})
               val ()=if length candidates<=2048 then () else raise Fail "document link count budget exceeded"
-              fun token (candidate:C.Project.buildLink)=Hex.fromBytes (Sha256.digest (V.encode (V.Array
+              fun token (candidate:C.Project.buildLink)=Hex.encodeString (Sha256.digest (V.encode (V.Array
                 [V.Bytes (#kind candidate),V.Bytes (#target candidate),V.Integer (IntInf.fromInt (#start candidate)),
                  V.Integer (IntInf.fromInt (#stop candidate))])))
           in List.map (fn candidate => (candidate,token candidate)) candidates end
@@ -82,7 +82,7 @@ struct
                   let val kind=case #kind item of "directory" => 19 | "library" => 9 | "variable" => 6 | _ => 17
                       val fields=[("label",Json.String (#label item)),("kind",Json.int kind),("insertTextFormat",Json.int 1),
                         ("textEdit",Json.Object [("range",range (#start item,#stop item)),("newText",Json.String (#text item))])]
-                      val token=Hex.fromBytes (Sha256.digest (Json.encode (Json.Object fields)))
+                      val token=Hex.encodeString (Sha256.digest (Json.encode (Json.Object fields)))
                   in Json.Object (("data",Json.Object [("kind",Json.String "buildPath"),("uri",Json.String uri),
                     ("revision",Json.intInf (#revision snapshot)),("generation",Json.intInf (W.generation workspace)),
                     ("offset",Json.int at),("token",Json.String token)])::fields) end
@@ -110,7 +110,7 @@ struct
                  ("severity",Json.int (if #severity diagnostic="error" then 1 else 2)),("source",Json.String "rune-build"),
                  ("message",Json.String (E.safe (#message diagnostic)))]
               val items=List.map diagnostic (#diagnostics syntax @ projectErrors)
-              val id=Hex.fromBytes (Sha256.digest (V.encode (V.Array [V.Bytes uri,V.Bytes root,M.strings flags,M.pairs variables]) ^ Json.encode (Json.Array items)))
+              val id=Hex.encodeString (Sha256.digest (V.encode (V.Array [V.Bytes uri,V.Bytes root,M.strings flags,M.pairs variables]) ^ Json.encode (Json.Array items)))
               val previous=case Json.member ("previousResultId",params) of NONE => NONE | SOME (Json.String id) => SOME id
                 | _ => raise J.Invalid "invalid build diagnostic result id"
           in if previous=SOME id then Json.Object [("kind",Json.String "unchanged"),("resultId",Json.String id)] else

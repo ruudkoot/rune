@@ -425,7 +425,7 @@ struct
       NONE => NONE
     | SOME phMap =>
         let
-          val phases = IntMap.listItemsi phMap
+          val phases = IntMap.toList phMap
           fun check [] = NONE
             | check ((ph, entries) :: rest) =
                 if ph <> curPhase andalso
@@ -4433,7 +4433,7 @@ struct
         | C.RaiseContinuable (ex, _) => walk ex
       val () = walk e
     in
-      StringMap.listItems (!seen)
+      StringMap.values (!seen)
     end
 
   (* ---- Internal definition body splicing (Flatt 2016 §4 use-site scopes) ---- *)

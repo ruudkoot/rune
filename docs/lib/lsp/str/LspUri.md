@@ -1,6 +1,6 @@
 # structure LspUri
 
-[Language Server Protocol](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **LspUri**
+[Language Server Protocol](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **LspUri**
 
 |  |  |
 | --- | --- |
@@ -16,7 +16,8 @@
 structure LspUri :> LSP_URI
 ```
 
-Client URI identity and native file-path conversion.
+Client URI identity and native file-path conversion, delegating RFC 3987
+URI validation and percent-encoding/decoding to [`Uri`](../../uri/str/Uri.md) (`lib/uri`).
 
 ## Members
 

@@ -1,1 +1,2 @@
+libraries color geom2d image png svg svg/draw pdf pdf/draw font draw end
 files vector_2d_svg_pdf.sml end

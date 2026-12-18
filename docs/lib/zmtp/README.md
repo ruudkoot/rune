@@ -4,9 +4,9 @@ ZeroMQ's sockets over ZMTP 3.1 with the NULL mechanism, on the Basis's TCP
 sockets, and the bytes of that protocol: the greeting, the frames and the
 commands.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [k](index/k.md) [m](index/m.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Networking
+## Networking and protocols
 
 | Signature |  |
 | --- | --- |

@@ -1,0 +1,3 @@
+Main.hs:4:12: error: a record declaration, with TraditionalRecordSyntax turned off
+hint: `TraditionalRecordSyntax` would allow it: {-# LANGUAGE TraditionalRecordSyntax #-} or -XTraditionalRecordSyntax
+status 1

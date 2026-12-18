@@ -15,6 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Xsd`](str/Xsd.md) | :> | [`XSD`](sig/XSD.md) |  |  | [lib/xsd/xsd.sml](../../../lib/xsd/xsd.sml) |
+| [`XsdDatatypes`](str/XsdDatatypes.md) | :> | [`XSD_DATATYPES`](sig/XSD_DATATYPES.md) |  |  | [lib/xsd/xsd\_datatypes.sml](../../../lib/xsd/xsd_datatypes.sml) |
 
 ---
 

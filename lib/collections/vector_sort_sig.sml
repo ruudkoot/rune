@@ -1,6 +1,6 @@
 (* Stable sorting and deduplication for immutable `'a vector`.
 
-   Area: Data structures and binary *)
+   Area: Data structures, binary, and I/O *)
 signature VECTOR_SORT =
 sig
   (* `sort cmp v` returns a stably sorted copy of `v` in O(n log n) time.

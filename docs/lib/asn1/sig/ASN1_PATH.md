@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
+| Documentation | 21 of 21 entries documented |
 | Tests | not listed |
 | Source | [lib/asn1/asn1\_path\_sig.sml](../../../../lib/asn1/asn1_path_sig.sml) |
 
@@ -50,6 +50,12 @@ sig
   val <a href="#val-gettlv">getTlv</a> : path * Asn1.tlv -&gt; Asn1.tlv option
   val <a href="#val-getalltlv">getAllTlv</a> : path * Asn1.tlv -&gt; Asn1.tlv list
   val <a href="#val-existstlv">existsTlv</a> : path * Asn1.tlv -&gt; bool
+  val <a href="#val-gettyped">getTyped</a> : path * Asn1Codec.typed_value -&gt; Asn1Codec.typed_value option
+  val <a href="#val-getalltyped">getAllTyped</a> : path * Asn1Codec.typed_value -&gt; Asn1Codec.typed_value list
+  val <a href="#val-existstyped">existsTyped</a> : path * Asn1Codec.typed_value -&gt; bool
+  val <a href="#val-gettlvwithtarget">getTlvWithTarget</a> : path * Asn1Codec.target * Asn1.tlv -&gt; Asn1.tlv option
+  val <a href="#val-getalltlvwithtarget">getAllTlvWithTarget</a> : path * Asn1Codec.target * Asn1.tlv -&gt; Asn1.tlv list
+  val <a href="#val-existstlvwithtarget">existsTlvWithTarget</a> : path * Asn1Codec.target * Asn1.tlv -&gt; bool
   val <a href="#val-equal">equal</a> : path * path -&gt; bool
 end
 </pre>
@@ -184,7 +190,55 @@ val getAllTlv : path * Asn1.tlv -> Asn1.tlv list
 val existsTlv : path * Asn1.tlv -> bool
 ```
 
-`existsTlv (p, t)` is `true` iff `getTlv (p, t)` finds a node.
+`existsTlv (p, t)` is `true` iff `getAllTlv (p, t)` matches at least one node.
+
+### <a name="val-gettyped"></a>`getTyped`
+
+```sml
+val getTyped : path * Asn1Codec.typed_value -> Asn1Codec.typed_value option
+```
+
+`getTyped (p, v)` resolves concrete path `p` (including [`Field`](#con-field), [`Index`](#con-index), [`Wildcard`](#con-wildcard)\-free steps) against schema-resolved `v`.
+
+### <a name="val-getalltyped"></a>`getAllTyped`
+
+```sml
+val getAllTyped : path * Asn1Codec.typed_value -> Asn1Codec.typed_value list
+```
+
+`getAllTyped (p, v)` evaluates general path `p` (including [`Field`](#con-field), [`Wildcard`](#con-wildcard), [`Recursive`](#con-recursive)) against `v` in document order.
+
+### <a name="val-existstyped"></a>`existsTyped`
+
+```sml
+val existsTyped : path * Asn1Codec.typed_value -> bool
+```
+
+`existsTyped (p, v)` is `true` iff `getAllTyped (p, v)` matches at least one value.
+
+### <a name="val-gettlvwithtarget"></a>`getTlvWithTarget`
+
+```sml
+val getTlvWithTarget : path * Asn1Codec.target * Asn1.tlv -> Asn1.tlv option
+```
+
+`getTlvWithTarget (p, target, t)` resolves concrete path `p` (including [`Field`](#con-field)) over raw `t` guided by `target`.
+
+### <a name="val-getalltlvwithtarget"></a>`getAllTlvWithTarget`
+
+```sml
+val getAllTlvWithTarget : path * Asn1Codec.target * Asn1.tlv -> Asn1.tlv list
+```
+
+`getAllTlvWithTarget (p, target, t)` evaluates general path `p` (including [`Field`](#con-field), [`Wildcard`](#con-wildcard), [`Recursive`](#con-recursive)) over `t` guided by `target`.
+
+### <a name="val-existstlvwithtarget"></a>`existsTlvWithTarget`
+
+```sml
+val existsTlvWithTarget : path * Asn1Codec.target * Asn1.tlv -> bool
+```
+
+`existsTlvWithTarget (p, target, t)` is `true` iff `getAllTlvWithTarget (p, target, t)` matches at least one node.
 
 ### <a name="val-equal"></a>`equal`
 

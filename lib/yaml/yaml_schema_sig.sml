@@ -2,7 +2,7 @@
    repository resolution, scalar/collection presentation styles, and safe
    plain-scalar quoting checks.
 
-   Area: YAML *)
+   Area: Data formats *)
 signature YAML_SCHEMA =
 sig
   (* Presentation style of a YAML scalar node. *)

@@ -49,14 +49,11 @@ struct
 
   fun parseFile (cfg : YamlConfig.config) (path : string) : stream =
     let
-      val ins = BinIO.openIn path
-        handle IO.Io {name, ...} => docError (YamlPos.Io, "IO01", "cannot open file: " ^ name)
-      val bytes = BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e)
-      val () = BinIO.closeIn ins
       val cfg' =
         case YamlConfig.sourceNameOf cfg of
           SOME _ => cfg
         | NONE => YamlConfig.withSourceName (SOME path) cfg
+      val bytes = YamlInternal.readFileBytesBounded (#maxInputBytes (YamlConfig.limitsOf cfg'), path)
     in
       parseBytes cfg' bytes
     end
@@ -113,7 +110,8 @@ struct
       {
         source = #source strm, encoding = #encoding strm, bom = #bom strm,
         cfg = #cfg strm, lineEnding = #lineEnding strm,
-        docs = go (0, ds), dirty = true
+        docs = go (0, ds),
+        inserted = #inserted strm, deleted = #deleted strm, dirty = true
       }
     end
 
@@ -121,7 +119,8 @@ struct
     {
       source = #source strm, encoding = #encoding strm, bom = #bom strm,
       cfg = #cfg strm, lineEnding = #lineEnding strm,
-      docs = #docs strm @ [d], dirty = true
+      docs = #docs strm @ [d],
+      inserted = #inserted strm + 1, deleted = #deleted strm, dirty = true
     }
 
   fun insertDocumentAt (strm : stream, idx : int, d : doc) : stream =
@@ -136,7 +135,8 @@ struct
       {
         source = #source strm, encoding = #encoding strm, bom = #bom strm,
         cfg = #cfg strm, lineEnding = #lineEnding strm,
-        docs = ins (idx, ds), dirty = true
+        docs = ins (idx, ds),
+        inserted = #inserted strm + 1, deleted = #deleted strm, dirty = true
       }
     end
 
@@ -152,7 +152,8 @@ struct
       {
         source = #source strm, encoding = #encoding strm, bom = #bom strm,
         cfg = #cfg strm, lineEnding = #lineEnding strm,
-        docs = del (idx, ds), dirty = true
+        docs = del (idx, ds),
+        inserted = #inserted strm, deleted = #deleted strm + 1, dirty = true
       }
     end
 
@@ -448,20 +449,29 @@ struct
       dirty = true
     }
 
-  fun updateDocRoot (d : doc, newRoot : YamlCst.cst_node) : doc = {
+  fun updateDocRootCounts (d : doc, newRoot : YamlCst.cst_node, dIns : int, dDel : int) : doc = {
     source = #source d, cfg = #cfg d, emitOpts = #emitOpts d,
     lineEnding = #lineEnding d, defaultIndent = #defaultIndent d,
     version = #version d, tags = #tags d,
     explicitStart = #explicitStart d, explicitEnd = #explicitEnd d,
     docSpan = #docSpan d, headerSpan = #headerSpan d, footerSpan = #footerSpan d,
-    root = newRoot, dirty = true
+    root = newRoot,
+    inserted = #inserted d + dIns,
+    deleted = #deleted d + dDel,
+    dirty = true
   }
+
+  fun updateDocRoot (d : doc, newRoot : YamlCst.cst_node) : doc =
+    updateDocRootCounts (d, newRoot, 0, 0)
+
+  fun formatSignedInt (i : int) : string =
+    String.translate (fn #"~" => "-" | c => String.str c) (Int.toString i)
 
   fun segToKeyNode (seg : YamlPath.segment) : YamlNode.node =
     case seg of
       YamlPath.Key s => Yaml.toNode (Yaml.String s)
     | YamlPath.ValueKey v => Yaml.toNode v
-    | YamlPath.Index i => Yaml.toNode (Yaml.String (Int.toString i))
+    | YamlPath.Index i => Yaml.toNode (Yaml.String (formatSignedInt i))
     | _ => docError (YamlPos.Path, "P013", "segment cannot be used as a mapping key")
 
   fun setNodeInternal (d : doc, policy : anchor_policy, p : YamlPath.path, newN : YamlNode.node) : doc =
@@ -470,6 +480,8 @@ struct
         if not (YamlPath.isConcrete p) then
           docError (YamlPos.Path, "P014", "cannot update using a non-concrete wildcard/recursive path")
         else ()
+      val insertedCount = ref 0
+      fun bumpInserted () = insertedCount := !insertedCount + 1
       val cfg = #cfg d
       val opts = #emitOpts d
 
@@ -521,7 +533,7 @@ struct
                   val finalEntries =
                     if !found then entries'
                     else if null rest then
-                      entries @ [mkFreshEntry (opts, indent, segToKeyNode seg, newN)]
+                      (bumpInserted (); entries @ [mkFreshEntry (opts, indent, segToKeyNode seg, newN)])
                     else
                       docError (YamlPos.Patch, "U001", "intermediate mapping key does not exist in path")
                 in
@@ -540,6 +552,7 @@ struct
                     YamlPath.Append =>
                       if null rest then
                         let
+                          val () = bumpInserted ()
                           val newItem = YamlCst.CstItem {
                             node = freshCstFromNode (opts, indent + Int.max (1, #indent opts), newN),
                             itemSpan = NONE, valSpan = NONE, dirty = true
@@ -585,7 +598,7 @@ struct
                 end
             | _ => docError (YamlPos.Patch, "U004", "cannot descend through scalar or alias node")
     in
-      updateDocRoot (d, go (YamlPath.segments p, #root d))
+      updateDocRootCounts (d, go (YamlPath.segments p, #root d), !insertedCount, 0)
     end
 
   fun setWithPolicy (d, policy, p, v) = setNodeInternal (d, policy, p, Yaml.toNode v)
@@ -747,7 +760,7 @@ struct
                  end
              | _ => docError (YamlPos.Patch, "U004", "cannot descend through scalar or alias"))
     in
-      updateDocRoot (d, del (segs, rootAfterAnchorHandling))
+      updateDocRootCounts (d, del (segs, rootAfterAnchorHandling), 0, 1)
     end
 
   fun delete (d, p) = deleteWithPolicy (d, RejectDanglingAnchor, p)
@@ -821,8 +834,8 @@ struct
     let
       val cfg = #cfg d
       val opts = #emitOpts d
-    in
-      editContainerAt (d, mapPath, fn YamlCst.CstNode {kind, rawSpan, indent, headerComment, inlineComment, footerComment, triviaDirty, ...} =>
+      val d' =
+        editContainerAt (d, mapPath, fn YamlCst.CstNode {kind, rawSpan, indent, headerComment, inlineComment, footerComment, triviaDirty, ...} =>
         case kind of
           YamlCst.CstMap {anchor, tag, style, entries, span} =>
             let
@@ -850,6 +863,8 @@ struct
               }
             end
         | _ => docError (YamlPos.Patch, "U010", "target of insertMap is not a mapping"))
+    in
+      updateDocRootCounts (d', #root d', 1, 0)
     end
 
   fun insertMapBefore x = insertMapRelative true x
@@ -899,29 +914,33 @@ struct
     List.foldl (fn ((k, v), cur) => set (cur, YamlPath.child (mapPath, k), v)) d kvs
 
   fun insertSeqAt (d : doc, seqPath : YamlPath.path, idx : int, v : Yaml.value) : doc =
-    let val opts = #emitOpts d in
-      editContainerAt (d, seqPath, fn YamlCst.CstNode {kind, rawSpan, indent, headerComment, inlineComment, footerComment, triviaDirty, ...} =>
-        case kind of
-          YamlCst.CstSeq {anchor, tag, style, items, span} =>
-            let
-              val n = List.length items
-              val () = if idx < 0 orelse idx > n then docError (YamlPos.Patch, "U003", "insertSeqAt index out of bounds") else ()
-              val newItem = YamlCst.CstItem {
-                node = freshCstFromValue (opts, indent + Int.max (1, #indent opts), v),
-                itemSpan = NONE, valSpan = NONE, dirty = true
-              }
-              fun ins (0, xs) = newItem :: xs
-                | ins (k, x :: xs) = x :: ins (k - 1, xs)
-                | ins (_, []) = [newItem]
-            in
-              YamlCst.CstNode {
-                kind = YamlCst.CstSeq {anchor = anchor, tag = tag, style = style, items = ins (idx, items), span = span},
-                rawSpan = rawSpan, indent = indent,
-                headerComment = headerComment, inlineComment = inlineComment,
-                footerComment = footerComment, triviaDirty = triviaDirty, dirty = true
-              }
-            end
-        | _ => docError (YamlPos.Patch, "U012", "target of sequence insert is not a sequence"))
+    let
+      val opts = #emitOpts d
+      val d' =
+        editContainerAt (d, seqPath, fn YamlCst.CstNode {kind, rawSpan, indent, headerComment, inlineComment, footerComment, triviaDirty, ...} =>
+          case kind of
+            YamlCst.CstSeq {anchor, tag, style, items, span} =>
+              let
+                val n = List.length items
+                val () = if idx < 0 orelse idx > n then docError (YamlPos.Patch, "U003", "insertSeqAt index out of bounds") else ()
+                val newItem = YamlCst.CstItem {
+                  node = freshCstFromValue (opts, indent + Int.max (1, #indent opts), v),
+                  itemSpan = NONE, valSpan = NONE, dirty = true
+                }
+                fun ins (0, xs) = newItem :: xs
+                  | ins (k, x :: xs) = x :: ins (k - 1, xs)
+                  | ins (_, []) = [newItem]
+              in
+                YamlCst.CstNode {
+                  kind = YamlCst.CstSeq {anchor = anchor, tag = tag, style = style, items = ins (idx, items), span = span},
+                  rawSpan = rawSpan, indent = indent,
+                  headerComment = headerComment, inlineComment = inlineComment,
+                  footerComment = footerComment, triviaDirty = triviaDirty, dirty = true
+                }
+              end
+          | _ => docError (YamlPos.Patch, "U012", "target of sequence insert is not a sequence"))
+    in
+      updateDocRootCounts (d', #root d', 1, 0)
     end
 
   fun appendSeq (d, seqPath, v) = set (d, YamlPath.append seqPath, v)
@@ -1152,13 +1171,9 @@ struct
       val text = streamToString strm
       val encoded = Encoding.encodeString (#encoding strm, text)
       val bomPrefix =
-        case (#encoding strm, #bom strm) of
-          (Encoding.Utf8, SOME Encoding.BomUtf8) => Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF]
-        | (Encoding.Utf16BE, SOME Encoding.BomUtf16BE) => Word8Vector.fromList [0wxFE, 0wxFF]
-        | (Encoding.Utf16LE, SOME Encoding.BomUtf16LE) => Word8Vector.fromList [0wxFF, 0wxFE]
-        | (Encoding.Utf32BE, SOME Encoding.BomUtf32BE) => Word8Vector.fromList [0wx00, 0wx00, 0wxFE, 0wxFF]
-        | (Encoding.Utf32LE, SOME Encoding.BomUtf32LE) => Word8Vector.fromList [0wxFF, 0wxFE, 0wx00, 0wx00]
-        | _ => Word8Vector.fromList []
+        case #bom strm of
+          SOME b => Encoding.bomBytes b
+        | NONE => Word8Vector.fromList []
     in
       if Word8Vector.length bomPrefix = 0 then encoded
       else Word8Vector.concat [bomPrefix, encoded]
@@ -1175,7 +1190,8 @@ struct
       val updated = f orig
       val stats = diffStats updated
       val () =
-        if #touchedDocuments stats > 0 orelse #dirty updated then
+        if #rewrittenNodes stats > 0 orelse #insertedNodes stats > 0
+           orelse #deletedNodes stats > 0 orelse #dirty updated then
           writeFile path updated
         else ()
     in

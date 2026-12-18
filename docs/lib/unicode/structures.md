@@ -15,20 +15,18 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Ascii`](str/Ascii.md) | :> | [`ASCII`](sig/ASCII.md) |  |  | [lib/unicode/ascii.sml](../../../lib/unicode/ascii.sml) |
+| [`Bcp47`](str/Bcp47.md) | :> | [`BCP47`](sig/BCP47.md) |  |  | [lib/unicode/bcp47.sml](../../../lib/unicode/bcp47.sml) |
+| [`Bidi`](str/Bidi.md) | :> | [`BIDI`](sig/BIDI.md) |  |  | [lib/unicode/bidi.sml](../../../lib/unicode/bidi.sml) |
 | [`CaseFold`](str/CaseFold.md) | :> | [`UNICODE_CASE_FOLD`](sig/UNICODE_CASE_FOLD.md) |  |  | [lib/unicode/case\_fold.sml](../../../lib/unicode/case_fold.sml) |
 | [`CodePoint`](str/CodePoint.md) | :> | [`CODE_POINT`](sig/CODE_POINT.md) |  |  | [lib/unicode/code\_point.sml](../../../lib/unicode/code_point.sml) |
 | [`DisplayWidth`](str/DisplayWidth.md) | :> | [`DISPLAY_WIDTH`](sig/DISPLAY_WIDTH.md) |  |  | [lib/unicode/display\_width.sml](../../../lib/unicode/display_width.sml) |
 | [`Grapheme`](str/Grapheme.md) | :> | [`GRAPHEME`](sig/GRAPHEME.md) |  |  | [lib/unicode/grapheme.sml](../../../lib/unicode/grapheme.sml) |
 | [`Identifier`](str/Identifier.md) | :> | [`IDENTIFIER`](sig/IDENTIFIER.md) |  |  | [lib/unicode/identifier.sml](../../../lib/unicode/identifier.sml) |
+| [`LineBreak`](str/LineBreak.md) | :> | [`LINE_BREAK`](sig/LINE_BREAK.md) |  |  | [lib/unicode/line\_break.sml](../../../lib/unicode/line_break.sml) |
 | [`Normalize`](str/Normalize.md) | :> | [`NORMALIZE`](sig/NORMALIZE.md) |  |  | [lib/unicode/normalize.sml](../../../lib/unicode/normalize.sml) |
-| [`UnicodeCaseFoldData`](str/UnicodeCaseFoldData.md) |  | *none* |  |  | [lib/unicode/case\_fold\_data.sml](../../../lib/unicode/case_fold_data.sml) |
-| [`UnicodeCodePointData`](str/UnicodeCodePointData.md) |  | *none* |  |  | [lib/unicode/code\_point\_data.sml](../../../lib/unicode/code_point_data.sml) |
-| [`UnicodeGraphemeData`](str/UnicodeGraphemeData.md) |  | *none* |  |  | [lib/unicode/grapheme\_data.sml](../../../lib/unicode/grapheme_data.sml) |
-| [`UnicodeIdentifierData`](str/UnicodeIdentifierData.md) |  | *none* |  |  | [lib/unicode/identifier\_data.sml](../../../lib/unicode/identifier_data.sml) |
-| [`UnicodeNormalizeData`](str/UnicodeNormalizeData.md) |  | *none* |  |  | [lib/unicode/normalize\_data.sml](../../../lib/unicode/normalize_data.sml) |
+| [`Script`](str/Script.md) | :> | [`SCRIPT`](sig/SCRIPT.md) |  |  | [lib/unicode/script.sml](../../../lib/unicode/script.sml) |
+| [`UnicodeCodePointData`](str/UnicodeCodePointData.md) | :> | [`UNICODE_CODE_POINT_DATA`](sig/UNICODE_CODE_POINT_DATA.md) |  |  | [lib/unicode/code\_point\_data.sml](../../../lib/unicode/code_point_data.sml) |
 | [`UnicodeSecurity`](str/UnicodeSecurity.md) | :> | [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) |  |  | [lib/unicode/security.sml](../../../lib/unicode/security.sml) |
-| [`UnicodeSecurityData`](str/UnicodeSecurityData.md) |  | *none* |  |  | [lib/unicode/security\_data.sml](../../../lib/unicode/security_data.sml) |
-| [`UnicodeWidthData`](str/UnicodeWidthData.md) |  | *none* |  |  | [lib/unicode/width\_data.sml](../../../lib/unicode/width_data.sml) |
 | [`Utf8`](str/Utf8.md) | :> | [`UTF8`](sig/UTF8.md) |  |  | [lib/unicode/utf8.sml](../../../lib/unicode/utf8.sml) |
 
 ---

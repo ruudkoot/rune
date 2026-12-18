@@ -210,8 +210,8 @@ struct
       val idx = ref 0
       fun peek () = Vector.sub (toks, !idx)
       fun bump () = let val t = Vector.sub (toks, !idx) in idx := !idx + 1; t end
-      fun spStart (sp : JsonPos.span) = #byteOffset (#startPos sp)
-      fun spEnd (sp : JsonPos.span) = #byteOffset (#endPos sp)
+      fun spStart (sp : JsonPos.span) = IntInf.toInt (#byteOffset (#startPos sp))
+      fun spEnd (sp : JsonPos.span) = IntInf.toInt (#byteOffset (#endPos sp))
       fun clean (a, b) = Clean {startOff = a, endOff = b}
 
       fun fail (cat, code, msg, sp) =
@@ -868,7 +868,7 @@ struct
       val () = emitRaw (#leadTrivia d)
       val () = emitNode (#root d)
       val () = emitRaw (#trailTrivia d)
-      val text = CharBuf.contents buf
+      val text = CharBuf.toString buf
       val stats : diff_stats = {
         totalBytes = size text,
         preservedBytes = !preserved,

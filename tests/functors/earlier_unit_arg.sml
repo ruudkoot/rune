@@ -1,6 +1,7 @@
 (* A functor declared and applied in one unit, to a structure of an earlier
    unit whose function the argument passes on: the expansion (D2 A) casts
-   the function to unit from its type with unit for some parts (`unit ->
+   the function to any (unit, before the mid-proposals roadmap's M2) from
+   its type with unit for some parts (`unit ->
    unit` for `int -> int`, `unit ref -> unit` for `int ref -> int`) and back
    to its type, which --lint refused after expand at -O1 and -O2, in every
    mode in units and in --units --whole, while it printed right; `struct

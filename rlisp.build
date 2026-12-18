@@ -8,7 +8,7 @@
    `scripts/gen-version.sh --config rlisp.plan src/rlisp/config.sml` so edits
    to rlisp change its store identity independently of rune's.
    Rune alone builds it (D17). *)
-libraries language/lisp unicode rational math bdd random collections binary digest json terminal pretty end
+libraries language/lisp unicode rational math bdd random collections binary digest terminal pretty end
 src/rlisp/config.sml
 use lib/compiler/mid.build
 use lib/language/lisp/lower/lower.build

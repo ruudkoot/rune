@@ -126,7 +126,7 @@ struct
           cps
       val () = CharBuf.pushChar (buf, #"\"")
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun formatChar (std : D.std, cp : int) : string =
@@ -195,7 +195,7 @@ struct
               cps
           val () = CharBuf.pushChar (buf, #"|")
         in
-          CharBuf.contents buf
+          CharBuf.toString buf
         end
       else if std = D.R6rs then
         let
@@ -210,7 +210,7 @@ struct
               cps
         in
           if String.size s = 0 then "\\x0;"
-          else CharBuf.contents buf
+          else CharBuf.toString buf
         end
       else s
     end
@@ -428,7 +428,7 @@ struct
 
       val () = emitDatum (IntSet.empty, root)
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun formatDatum (mode : mode) (d : Da.datum) : string =

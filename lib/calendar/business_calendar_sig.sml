@@ -2,7 +2,7 @@
    business-day counts, O(log W) business-day addition, joint FX calendars,
    ISDA roll conventions, tenors, coupon schedules, and exact day-count fractions.
 
-   Area: Date and time *)
+   Area: Mathematics, time, and finance *)
 signature BUSINESS_CALENDAR =
 sig
   (* Immutable compiled business-day calendar backed by a 1-bit/day bitmap and prefix-sum popcount rank table. *)

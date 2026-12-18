@@ -7,7 +7,7 @@
    verbatim (`TomlDoc.toString (TomlDoc.parse s) = s`). Modified values and
    inserted items match surrounding formatting cleanly.
 
-   Area: TOML *)
+   Area: Data formats *)
 signature TOML_DOC =
 sig
   (* An immutable lossless CST for a TOML document. *)
@@ -29,9 +29,9 @@ sig
   type diff_stats = {
     totalBytes : int,
     preservedBytes : int,
-    rewrittenItems : int,
-    insertedItems : int,
-    deletedItems : int
+    rewrittenNodes : int,
+    insertedNodes : int,
+    deletedNodes : int
   }
 
   (* ---- Parsing & construction ---- *)
@@ -166,8 +166,8 @@ sig
   (* `diffStats d` reports preserved-vs-rewritten byte and item counts for `d`. *)
   val diffStats : doc -> diff_stats
 
-  (* `writeFile path d` atomically writes `d` to `path` via sibling temp file,
-     `Posix.IO.fsync`, and `OS.FileSys.rename`. *)
+  (* `writeFile path d` atomically writes `d` to `path` via sibling temp file
+     and atomic rename (`FileIo.writeBytesAtomic`). *)
   val writeFile : string -> doc -> unit
 
   (* `updateFile cfg path f` parses `path` under `cfg`, applies pure edit `f`,

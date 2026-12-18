@@ -1,6 +1,6 @@
 # signature SIMPLEX_FIELD
 
-[Simplex linear solver](../README.md) &rsaquo; Linear programming &rsaquo; **SIMPLEX_FIELD**
+[Simplex linear solver](../README.md) &rsaquo; Logic and solvers &rsaquo; **SIMPLEX_FIELD**
 
 |  |  |
 | --- | --- |

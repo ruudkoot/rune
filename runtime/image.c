@@ -415,7 +415,7 @@ static int has_escaped(VM *vm) {
     return 0;
 }
 int64_t vm_fork(VM *vm) {
-    if (foreign_live(vm->foreign)) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
+    if (foreign_live(vm->foreign) || vm->addresses_used) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
     if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; sys_set_errno(EOVERFLOW); return -1; }
     fflush(NULL);
     for (size_t i = 0; i < vm->nfiles; i++) {
@@ -434,7 +434,7 @@ int64_t vm_fork(VM *vm) {
    what the system layer holds -- sockets, directory streams, a pipe -- is not
    in the image, and the files that are come back by their path. */
 int vm_save(VM *vm, const char *path) {
-    if (foreign_live(vm->foreign)) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
+    if (foreign_live(vm->foreign) || vm->addresses_used) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
     /* an object past an image's 32 bits of length: OS.SysErr, "Value too
        large", before the file is made */
     if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; return 0; }
@@ -860,6 +860,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     vm->limit_exn[LIMIT_STACK] = get_obj(&s);
     vm->limit_exn[LIMIT_HEAP] = get_obj(&s);
     vm->loop_exn = NULL;   /* (vm.h) made again at the next loop */
+    for (int i = 0; i < VM_RETS; i++) vm->rets[i] = mk_unit();   /* (vm.h) no RESULTX waits across an image */
     for (int i = 0; i < NUM_BUILTIN_EXNS; i++) vm->builtin_packets[i] = NULL;   /* (vm.h) made again once the heap is whole */
 
     uint64_t sp = get_u64(&s);
@@ -1032,7 +1033,7 @@ int vm_restore(VM *vm, const char *path, char *err, size_t errlen) {
    The world that was here is let go -- its files closed, its heap and its
    program freed -- which is what a program that restores in a loop needs. */
 int vm_become(VM *vm, const char *path) {
-    if (foreign_live(vm->foreign)) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
+    if (foreign_live(vm->foreign) || vm->addresses_used) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
     VM *next = calloc(1, sizeof(VM));
     uint64_t floor;
     char err[256];

@@ -1,6 +1,6 @@
 (* Stable mergesort and zero-extra-allocation in-place heapsort for `'a array`.
 
-   Area: Data structures and binary *)
+   Area: Data structures, binary, and I/O *)
 signature ARRAY_SORT =
 sig
   (* `sort cmp arr` sorts `arr` stably in O(n log n) time using one auxiliary array.

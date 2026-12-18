@@ -1,0 +1,19 @@
+(* Portable file I/O, atomic file replacement, 64-bit random-access byte
+   sources and sinks, and 1-byte-chunk-invariant pull buffers shared across
+   data formats, archives, media codecs, and document libraries
+   (docs/plans/lib/lib-refactor2.md). *)
+requires binary end
+exports (signature BYTE_SOURCE, structure ByteSource,
+         signature BYTE_SINK, structure ByteSink,
+         signature FILE_IO, structure FileIo,
+         signature PULL_BUF, structure PullBuf)
+annotate "demand" in
+  byte_source_sig.sml
+  byte_source.sml
+  byte_sink_sig.sml
+  byte_sink.sml
+  file_io_sig.sml
+  file_io.sml
+  pull_buf_sig.sml
+  pull_buf.sml
+end

@@ -1,7 +1,7 @@
 (* Adaptive initial-value ordinary differential equation solvers: FSAL
    Dormand-Prince RK45 with 4th-order dense output and stiff Rosenbrock23.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature ODE =
 sig
   (* Time-integration scheme for initial-value problems. *)

@@ -1,7 +1,7 @@
 (* Piecewise cubic, monotone Fritsch-Carlson PCHIP, and Akima splines with
    first and second derivatives.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature SPLINE =
 sig
   (* A fitted one-dimensional piecewise cubic spline interpolant. *)

@@ -1,7 +1,7 @@
 (* Printers: how a value of a counterexample is shown, as Standard ML that
    reads back where the type has a literal syntax.
 
-   Area: Property testing *)
+   Area: Testing *)
 signature SHOW =
 sig
   (* A printer of values of type `'a`. *)

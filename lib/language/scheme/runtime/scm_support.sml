@@ -48,6 +48,10 @@ sig
   (* `rt_err_flag ()` reads the direct-style error bailout flag. *)
   val rt_err_flag : unit -> bool
 
+  (* `rt_err_flag_ref ()` is the flag's cell, which a unit fetches once and
+     then reads directly (mid-proposals M7). *)
+  val rt_err_flag_ref : unit -> bool ref
+
   (* `rt_err_val ()` reads the pending Scheme error condition object. *)
   val rt_err_val : unit -> ScmVal.scm_val
 
@@ -271,6 +275,7 @@ struct
      P.resetStandardPorts ())
 
   fun rt_err_flag () : bool = !C.errFlag
+  fun rt_err_flag_ref () : bool ref = C.errFlag
   fun rt_err_val () : V.scm_val = !C.errVal
   fun rt_set_err (v : V.scm_val) : unit = C.setError v
   fun rt_clear_err () : unit = C.clearError ()

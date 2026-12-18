@@ -6,8 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`TIFF`](sig/TIFF.md) | 23 | 23 | 100% | 9 | 9 |
-| **all** | 23 | 23 | 100% | 9 | 9 |
+| [`TIFF`](sig/TIFF.md) | 38 | 38 | 100% | 23 | 23 |
+| [`TIFF_STREAM`](sig/TIFF_STREAM.md) | 16 | 16 | 100% | 14 | 14 |
+| **all** | 54 | 54 | 100% | 37 | 37 |
 
 ## Members a signature describes
 
@@ -16,12 +17,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 23 members, of which 23 (100%) are described by a signature.
+2 structures have a page, with 54 members, of which 54 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 6 of them, in [`TIFF`](sig/TIFF.md) (6).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 9 of them, in [`TIFF`](sig/TIFF.md) (7), [`TIFF_STREAM`](sig/TIFF_STREAM.md) (2).
 
 ---
 

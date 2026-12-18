@@ -5,7 +5,7 @@ structure LspBench =
 struct
   exception Failed of string
   fun need (b, message) = if b then () else raise Failed message
-  fun hash text = Hex.fromBytes (Sha256.digest text)
+  fun hash text = Hex.encodeString (Sha256.digest text)
   fun field (v, key) = case Json.member (key, v) of SOME x => x | NONE => raise Failed ("missing " ^ key)
   fun text v = case v of Json.String s => s | _ => raise Failed "expected a string"
   fun number v = case Json.toInt v of SOME n => n | NONE => raise Failed "expected an integer"

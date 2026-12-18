@@ -1,7 +1,7 @@
 (* Terminal front end for the rlisp interactive REPL
    (docs/plans/language/lisp.md, D13 and M29).
 
-   Wraps `lib/terminal` (`TerminalSession`, `LineEdit`, `History`, `Device`,
+   Wraps `lib/terminal` (`TerminalSession`, `LineEdit`, `PromptHistory`, `Device`,
    `Style`) together with Rune's semantic `Color` palette and XDG config and
    history paths (`~/.config/rlisp/init.lisp`,
    `~/.local/state/rlisp/history`). *)
@@ -14,7 +14,7 @@ struct
   val theme : Color.theme option ref = ref NONE
   val styleCache : Style.style StringMap.map ref = ref StringMap.empty
   val keysRef : LineEdit.keys ref = ref LineEdit.Emacs
-  val historyRef : History.history option ref = ref NONE
+  val historyRef : PromptHistory.history option ref = ref NONE
 
   fun envVar (name : string) : string =
     case OS.Process.getEnv name of
@@ -63,7 +63,7 @@ struct
   fun getKeys () : LineEdit.keys = !keysRef
 
   fun session () : TerminalSession.t = !termSession
-  fun history () : History.history option = !historyRef
+  fun history () : PromptHistory.history option = !historyRef
   fun isBasic () : bool = !basicMode
   fun isTty () : bool = !ttyInput
 
@@ -136,7 +136,7 @@ struct
          LineEdit.beforePrompt := (fn () => TerminalSession.mark (!termSession, "A"));
          historyRef :=
            (case historyFile of
-              SOME f => SOME (History.load {file = SOME f, limit = 1000})
+              SOME f => SOME (PromptHistory.load {file = SOME f, limit = 1000})
             | NONE => NONE);
          TerminalSession.wrapStdIn s)
     end

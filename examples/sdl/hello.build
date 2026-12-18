@@ -1,2 +1,3 @@
+libraries sdl end
 use ../../ffi/sdl/native.build
 hello.sml

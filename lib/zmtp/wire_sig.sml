@@ -6,7 +6,7 @@
    each way, with the socket's type and identity -- and then frames: a
    message is one or more data frames, all but the last flagged MORE.
 
-   Area: Networking *)
+   Area: Networking and protocols *)
 signature ZMTP_WIRE =
 sig
   (* `greeting {mechanism, server}` is the 64 bytes that begin a
@@ -14,6 +14,8 @@ sig
 
      They say ZMTP 3.1, the mechanism's name, and whether this side is the
      server of the mechanism (NULL has none).
+
+     Raises: `Malformed` when `mechanism` exceeds 20 bytes.
 
      Example: `size (greeting {mechanism = "NULL", server = false}) = 64` *)
   val greeting : {mechanism : string, server : bool} -> string
@@ -35,6 +37,9 @@ sig
   (* `encode f` is the bytes of `f`: its flags, its size in one byte or
      eight, and its body.
 
+     Raises: `Malformed` when a command name exceeds 255 bytes or the frame
+     exceeds the maximum frame size (16 MiB).
+
      Example: `encode (Data {more = true, body = "ab"}) = "\001\002ab"` *)
   val encode : frame -> string
 
@@ -43,8 +48,8 @@ sig
      Example: `message ["a", "b"] = "\001\001a\000\001b"` *)
   val message : string list -> string
 
-  (* What `feed` raises for bytes that are no frame: a size past what a
-     string holds, or a command whose name runs past its body. *)
+  (* What `greeting`, `encode`, `ready`, `feed`, and `properties` raise for
+     invalid lengths, oversized frames (> 16 MiB), or malformed bytes. *)
   exception Malformed of string
 
   (* A reader of frames: the bytes of a frame begun and not yet complete. *)
@@ -60,7 +65,10 @@ sig
   val feed : reader * string -> frame list * reader
 
   (* `ready props` is NULL's READY command with the metadata `props`,
-     such as `("Socket-Type", "ROUTER")`. *)
+     such as `("Socket-Type", "ROUTER")`.
+
+     Raises: `Malformed` when a property name exceeds 255 bytes or a value
+     exceeds the maximum frame size. *)
   val ready : (string * string) list -> frame
 
   (* `properties d` is the metadata of a READY command's data.

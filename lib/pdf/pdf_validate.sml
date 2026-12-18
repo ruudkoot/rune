@@ -313,7 +313,7 @@ struct
                           val bytes =
                             PdfFilter.decodeStream PdfFilter.defaultLimits (st, dict, rawData)
                             handle PdfCos.PdfError _ => rawData
-                          val xmpOpt = (SOME (PdfXmp.parseXmpPacket bytes)) handle PdfCos.PdfError _ => NONE
+                          val xmpOpt = (SOME (PdfXmpCore.parseXmpPacket bytes)) handle PdfCos.PdfError _ => NONE
                         in
                           case xmpOpt of
                             NONE =>

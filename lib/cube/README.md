@@ -1,0 +1,7 @@
+# Cube
+
+<!-- Area: Databases -->
+
+Pure-SML '97 multidimensional OLAP and MDX cube engine with tri-mode ROLAP/MOLAP/HOLAP execution, HRU cuboid optimization, `RelIvm` refresh, writeback, and XMLA 1.1 codecs (Rune-only).
+
+Provides `CubeVal` (dual-precision `VReal`/`VRational`/`VInt64`/`Empty`/`VError` values, MDX empty-propagating arithmetic, 4-section Excel/SSAS `FORMAT_STRING`, and explicit DoS limits), `CubeDim` (balanced, ragged, and cycle-checked parent-child hierarchies with unary rollup operators, auto-exists, role-playing clones, and `lib/calendar` Gregorian/ISO-week/fiscal/4-4-5 time dimensions), `CubeSchema` (star/snowflake/virtual multi-cubes, additive/non-additive/semi-additive measures, and perspectives), `MdxAst`, `MdxParse`, `CubeQuery` (typed SML query DSL), `CellSet` ($N$-D result tensors with `toRel` and `toJson`), `CubeSecurity` (role-based `VisualTotals` and cell predicates), `CubeStore` (dense `RealVector`/`Rational.t` and sparse CSR cuboids, HRU greedy lattice advisor, `RelPlan.backend_source` export, and `RelIvm` incremental refresh), `CubeWriteback` (immutable `UPDATE CUBE` allocation scenarios), `CubePlan`, `Cube` (unified ROLAP/MOLAP/HOLAP engine and pass-based `SCOPE`/`SOLVE_ORDER` MDX evaluator), `CubeSchemaCodec` (Mondrian 3/4 XML and JSON), `CubeXmla` (pure-value XMLA 1.1 `Discover`/`Execute`/`MDDataSet`/`RowSet`), `CubeFmt` (stacked Unicode/ASCII pivot cross-tabs and CSV), and `CubeRepl` (`Compiler.addPrettyPrinter` hooks).

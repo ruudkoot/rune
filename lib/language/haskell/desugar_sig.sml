@@ -56,7 +56,8 @@ sig
   val generalisedSelectors : bool ref
 
   (* `program {modules, groups, infer, evidence, derived, prelude, entity,
-     runtime, leaves, main}` is the Core program of the checked `modules`.
+     runtime, leaves, main, roots}` is the Core program of the checked
+     `modules`.
 
      The modules are every module of the program and of the library it
      reaches, in `groups`, their strongly connected groups by identity in
@@ -71,15 +72,18 @@ sig
      and which it does not repeat; `leaves` are the modules of primitives
      that no file holds, each with what it exports, the runtime's values of
      those names; `main` is the key of the program's `main`. The result
-     holds what `main` reaches, and the data types it names, each body made
-     only where `main` reaches it.
+     holds what Core's `main` and the Core names `roots` reach, and the
+     data types they name, each body made only where they reach it:
+     `roots` are those a driver's rewriting of `main` will name, rhc's
+     rtMain where the program ends by running its finalizers (the
+     haskell2010 roadmap's D30), and otherwise none.
 
      Raises: `Fail` for what the checker should have refused, or a form
      this desugaring does not take, with a message. *)
   val program : {modules : module_ list, groups : string list list, infer : HsInfer.env, evidence : HsEvidence.table,
                  derived : (string * string * HsAst.decl list) list, prelude : string * string -> string option,
                  entity : string * string * string -> string, runtime : Core.program, leaves : (string * string list) list,
-                 main : string}
+                 main : string, roots : string list}
                 -> Core.program
 
   (* ---- Units (M21) ----

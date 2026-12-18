@@ -10,14 +10,9 @@
 # at lint 2, which holds AstLint's check), the last of them by number is given. M7, merged last, took out the
 # oracle's rows, unit-export's and the REPL's totals (whose printer of N arms, compiled with a value it shows, held
 # once M6 and M8 were in): every SML shape holds on every path at 2,000 and 8,000. rhc's shapes (hs-*, on its levels
-# O1 and O2: M11) are compiled at 500 and 2,000, fn and case on O2 at 5,000 and 20,000 (scale.sml, sizes).
+# O1 and O2: M11) are compiled at 500 and 2,000, fn and case on O2 at 5,000 and 20,000 (scale.sml, sizes); their
+# shared Simplify on O2, listed by M11 for the cap rhc's Core simplifier put on inlining, the haskell2010 roadmap's
+# M31 took out (D42's (c): a declaration's budget grows with its size).
 # ofstring at 100,000: the registers stage needs 64-80 MiB of stack (700-840 bytes a constructor, against E1's 470); no
 # milestone plans it (D8 A keeps the recursion); the owner's call at the close.
 ofstring	big	all	M11
-# rhc's shared stages on -O2 (M11 lists them, and hands their cause over): rhc's own Core simplifier inlines at most
-# 400 times in a value declaration (maxInlines, lib/language/haskell/coresimplify_simp.sml:81), so past about 5,000
-# arms the Core it gives Core to Mid mixes inlined arms with calls, a mix that differs at each size; Simplify, linear
-# on each, grows by 9.6 from 5,000 to 20,000 with the cap and by 3.7 without it. The haskell2010 campaign's (the
-# roadmap docs/plans/performance/big-adts.md, Appendix: rhc's front end, site 12); rhc's -O1 and other stages are held.
-hs-fn	O2	simplify	M11
-hs-case	O2	simplify	M11

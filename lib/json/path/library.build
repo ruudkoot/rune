@@ -1,0 +1,7 @@
+(* RFC 9535 JSONPath query engine over lib/json (using lib/regex). *)
+requires collections unicode regex json end
+exports (structure JsonPath, signature JSON_PATH)
+annotate "demand" in
+  json_path_sig.sml
+  json_path.sml
+end

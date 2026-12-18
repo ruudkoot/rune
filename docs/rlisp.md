@@ -99,7 +99,7 @@ Under `--language=ansi`:
 rlisp includes a built-in interactive Common Lisp REPL and restart-driven
 condition debugger running over a live `ClInterp` session (`src/rlisp/repl/`),
 reusing Rune's `lib/terminal` (`LineEdit` with `readKey`, `TerminalSession`,
-`History`), `lib/pretty`, and `Color` while remaining independent of Rune's
+`PromptHistory`), `lib/pretty`, and `Color` while remaining independent of Rune's
 SML REPL (`rune-repl`, [repl.md](repl.md)).
 
 ### Launching, terminal editing, and XDG files
@@ -357,6 +357,7 @@ Common Lisp standard and opt-in extension sources live under `share/rlisp/`:
 | `--passes=P,...` | run only these optional `Mid` passes |
 | `--int-bits=63\|64` | target immediate integer bit width (`63` default) |
 | `-O0`, `-O1`, `-O2` | middle-end optimization level (`-O1` default; `-O0` disables optional `ClOpt` and `Mid` passes) |
+| `--loopify=MODE` | where Mid's `simplify` puts a self-tail-recursive function called once at its call as a loop: `auto` (default) where it pays, `on` wherever it may be, `off` nowhere; a setting of Mid's optional optimisations shared by every front end ([ir.md](ir.md), *The optional optimisations' settings*), in the code configuration where it is not `auto`. It acts on a whole program only, and rlisp compiles a program a unit at a time, so today it changes no code |
 | `--target=registers\|stack` | target VM bytecode (`registers` default, or `stack` for `runevm-stack` / `runeopt`) |
 
 **Libraries, support layers, store, and identity.**

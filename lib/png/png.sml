@@ -34,65 +34,7 @@ struct
 
   (* ---- PNG-3 Color-Space Precedence (PNG-3 section 11.3.2) ---- *)
 
-  fun resolveCicp (isGray : bool, {primaries, transfer, fullRange, ...} : cicp) : Image.color_space =
-    if isGray then
-      if fullRange andalso transfer = 8 then Image.LinearGray
-      else Image.SGray
-    else if not fullRange then
-      Image.SRgb
-    else
-      case (primaries, transfer) of
-        (1, 13) => Image.SRgb
-      | (1, 8) => Image.LinearSRgb
-      | (12, 13) => Image.DisplayP3
-      | (12, 8) => Image.LinearDisplayP3
-      | (1, 1) => Image.Rec709
-      | (9, 14) => Image.Rec2020
-      | (9, 15) => Image.Rec2020
-      | (9, 16) => Image.Rec2100Pq
-      | (9, 18) => Image.Rec2100Hlg
-      | _ => Image.SRgb
-
-  fun resolveColorSpace (colorType : int, layout : Image.pixel_layout, meta : metadata) : Image.color_space =
-    let
-      val isGray = (colorType = 0 orelse colorType = 4)
-      fun fallbackFromSrgb () =
-        case #srgbIntent meta of
-          SOME _ => if isGray then Image.SGray else Image.SRgb
-        | NONE =>
-            if isGray then
-              (case #gamma meta of
-                 SOME g =>
-                   if Real.isFinite g andalso g > 0.0 then Image.GrayGamma (1.0 / g)
-                   else Image.SGray
-               | NONE => Image.SGray)
-            else
-              (case (#chrm meta, #gamma meta) of
-                 (SOME c, SOME g) =>
-                   if Real.isFinite g andalso g > 0.0 then
-                     let val cs = Image.CustomRgbChromaticities {chromaticities = c, gamma = 1.0 / g}
-                     in if Image.isCompatibleColorSpace (layout, cs) then cs else Image.SRgb end
-                   else Image.SRgb
-               | _ => Image.SRgb)
-    in
-      case #cicp meta of
-        SOME c => resolveCicp (isGray, c)
-      | NONE =>
-          (case #iccp meta of
-             SOME {profile, ...} =>
-               let
-                 val ds = Icc.dataSpace profile
-                 val matchesFamily =
-                   (isGray andalso ds = Icc.Gray)
-                   orelse (not isGray andalso ds = Icc.Rgb)
-               in
-                 if matchesFamily then
-                   Image.IccProfile {profile = profile, intent = Icc.renderingIntent profile}
-                 else
-                   fallbackFromSrgb ()
-               end
-           | NONE => fallbackFromSrgb ())
-    end
+  val resolveColorSpace = PngAdam7.resolveColorSpace
 
   (* ---- Decoding ---- *)
 
@@ -170,289 +112,7 @@ struct
 
   (* ---- Encoding helpers ---- *)
 
-  fun isPngRgbSpace (cs : Image.color_space) : bool =
-    case cs of
-      Image.SRgb => true
-    | Image.LinearSRgb => true
-    | Image.DisplayP3 => true
-    | Image.LinearDisplayP3 => true
-    | Image.AdobeRgb1998 => true
-    | Image.ProPhotoRgb => true
-    | Image.Rec709 => true
-    | Image.Rec2020 => true
-    | Image.Rec2100Pq => true
-    | Image.Rec2100Hlg => true
-    | Image.CustomRgbChromaticities _ => true
-    | Image.IccProfile {profile, ...} => Icc.dataSpace profile = Icc.Rgb
-    | _ => false
-
-  fun isPngGraySpace (cs : Image.color_space) : bool =
-    case cs of
-      Image.SGray => true
-    | Image.LinearGray => true
-    | Image.GrayGamma _ => true
-    | Image.IccProfile {profile, ...} => Icc.dataSpace profile = Icc.Gray
-    | _ => false
-
-  fun intentOf (cs : Image.color_space) : Icc.rendering_intent =
-    case cs of
-      Image.IccProfile {intent, ...} => intent
-    | _ => Icc.RelativeColorimetric
-
-  fun unpremultiplyIndexed8 (img : Image.t, pal : Word8Vector.vector) : Image.t =
-    let
-      val n = Word8Vector.length pal div 4
-      val newPal = Word8Array.array (n * 4, 0w0)
-      fun clamp255 x = if x < 0 then 0 else if x > 255 then 255 else x
-      fun unpre (c, a) =
-        if a = 0 then 0w0
-        else if a = 255 then Word8.fromInt c
-        else Word8.fromInt (clamp255 ((c * 255 + a div 2) div a))
-      fun loop i =
-        if i >= n then ()
-        else
-          let
-            val r = Word8.toInt (Word8Vector.sub (pal, i * 4))
-            val g = Word8.toInt (Word8Vector.sub (pal, i * 4 + 1))
-            val b = Word8.toInt (Word8Vector.sub (pal, i * 4 + 2))
-            val a = Word8.toInt (Word8Vector.sub (pal, i * 4 + 3))
-          in
-            Word8Array.update (newPal, i * 4, unpre (r, a));
-            Word8Array.update (newPal, i * 4 + 1, unpre (g, a));
-            Word8Array.update (newPal, i * 4 + 2, unpre (b, a));
-            Word8Array.update (newPal, i * 4 + 3, Word8.fromInt a);
-            loop (i + 1)
-          end
-      val () = loop 0
-    in
-      Image.fromBytes {
-        width = Image.width img,
-        height = Image.height img,
-        layout = Image.Indexed8 (Word8Array.vector newPal),
-        colorSpace = Image.colorSpace img,
-        alpha = Image.Unassociated,
-        bytes = Image.toCompactBytes img
-      }
-    end
-
-  fun normalizeForPng (img : Image.t) : Image.t * int * int =
-    let
-      val lay = Image.layout img
-      val cs = Image.colorSpace img
-      val am = Image.alphaMode img
-      val intent = intentOf cs
-    in
-      case lay of
-        Image.Gray8 => (img, 0, 8)
-      | Image.Gray16 => (img, 0, 16)
-      | Image.GrayAlpha8 =>
-          let
-            val img' =
-              if am = Image.Premultiplied then ImageConvert.convertAlpha Image.Unassociated img
-              else img
-          in (img', 4, 8) end
-      | Image.GrayAlpha16 =>
-          let
-            val img' =
-              if am = Image.Premultiplied then ImageConvert.convertAlpha Image.Unassociated img
-              else img
-          in (img', 4, 16) end
-      | Image.Rgb8 =>
-          if isPngRgbSpace cs then (img, 2, 8)
-          else
-            (ImageConvert.convertWith {
-               layout = Image.Rgb8, colorSpace = Image.SRgb,
-               alpha = Image.Opaque, intent = intent, dither = ImageConvert.RoundNearest
-             } img, 2, 8)
-      | Image.Rgb16 =>
-          if isPngRgbSpace cs then (img, 2, 16)
-          else
-            (ImageConvert.convertWith {
-               layout = Image.Rgb16, colorSpace = Image.SRgb,
-               alpha = Image.Opaque, intent = intent, dither = ImageConvert.RoundNearest
-             } img, 2, 16)
-      | Image.Rgba8 =>
-          if isPngRgbSpace cs andalso am <> Image.Premultiplied then (img, 6, 8)
-          else
-            let
-              val dstCs = if isPngRgbSpace cs then cs else Image.SRgb
-              val dstAm = if am = Image.Premultiplied then Image.Unassociated else am
-            in
-              (ImageConvert.convertWith {
-                 layout = Image.Rgba8, colorSpace = dstCs,
-                 alpha = dstAm, intent = intent, dither = ImageConvert.RoundNearest
-               } img, 6, 8)
-            end
-      | Image.Rgba16 =>
-          if isPngRgbSpace cs andalso am <> Image.Premultiplied then (img, 6, 16)
-          else
-            let
-              val dstCs = if isPngRgbSpace cs then cs else Image.SRgb
-              val dstAm = if am = Image.Premultiplied then Image.Unassociated else am
-            in
-              (ImageConvert.convertWith {
-                 layout = Image.Rgba16, colorSpace = dstCs,
-                 alpha = dstAm, intent = intent, dither = ImageConvert.RoundNearest
-               } img, 6, 16)
-            end
-      | Image.Bgra8 =>
-          let
-            val dstCs = if isPngRgbSpace cs then cs else Image.SRgb
-            val dstAm = if am = Image.Premultiplied then Image.Unassociated else am
-          in
-            (ImageConvert.convertWith {
-               layout = Image.Rgba8, colorSpace = dstCs,
-               alpha = dstAm, intent = intent, dither = ImageConvert.RoundNearest
-             } img, 6, 8)
-          end
-      | Image.Indexed8 pal =>
-          let
-            val img' =
-              if am = Image.Premultiplied then unpremultiplyIndexed8 (img, pal)
-              else img
-          in (img', 3, 8) end
-      | Image.Cmyk8 =>
-          (ImageConvert.convertWith {
-             layout = Image.Rgb8, colorSpace = Image.SRgb,
-             alpha = Image.Opaque, intent = intent, dither = ImageConvert.RoundNearest
-           } img, 2, 8)
-      | Image.Cmyk16 =>
-          (ImageConvert.convertWith {
-             layout = Image.Rgb16, colorSpace = Image.SRgb,
-             alpha = Image.Opaque, intent = intent, dither = ImageConvert.RoundNearest
-           } img, 2, 16)
-      | Image.Float32x4 =>
-          if isPngRgbSpace cs then
-            (ImageConvert.convertWith {
-               layout = Image.Rgba16, colorSpace = cs,
-               alpha = Image.Unassociated, intent = intent, dither = ImageConvert.RoundNearest
-             } img, 6, 16)
-          else if isPngGraySpace cs then
-            (ImageConvert.convertWith {
-               layout = Image.GrayAlpha16, colorSpace = cs,
-               alpha = Image.Unassociated, intent = intent, dither = ImageConvert.RoundNearest
-             } img, 4, 16)
-          else
-            (ImageConvert.convertWith {
-               layout = Image.Rgba16, colorSpace = Image.SRgb,
-               alpha = Image.Unassociated, intent = intent, dither = ImageConvert.RoundNearest
-             } img, 6, 16)
-      | Image.Float64x4 =>
-          if isPngRgbSpace cs then
-            (ImageConvert.convertWith {
-               layout = Image.Rgba16, colorSpace = cs,
-               alpha = Image.Unassociated, intent = intent, dither = ImageConvert.RoundNearest
-             } img, 6, 16)
-          else if isPngGraySpace cs then
-            (ImageConvert.convertWith {
-               layout = Image.GrayAlpha16, colorSpace = cs,
-               alpha = Image.Unassociated, intent = intent, dither = ImageConvert.RoundNearest
-             } img, 4, 16)
-          else
-            (ImageConvert.convertWith {
-               layout = Image.Rgba16, colorSpace = Image.SRgb,
-               alpha = Image.Unassociated, intent = intent, dither = ImageConvert.RoundNearest
-             } img, 6, 16)
-    end
-
-  fun buildPaletteChunks (lay : Image.pixel_layout)
-      : Word8Vector.vector option * Word8Vector.vector option * int =
-    case lay of
-      Image.Indexed8 pal =>
-        let
-          val entries = Word8Vector.length pal div 4
-          val plteArr = Word8Array.array (entries * 3, 0w0)
-          val lastNonOpaque = ref ~1
-          fun loop i =
-            if i >= entries then ()
-            else
-              let
-                val a = Word8Vector.sub (pal, i * 4 + 3)
-                val () = if a <> 0w255 then lastNonOpaque := i else ()
-              in
-                Word8Array.update (plteArr, i * 3, Word8Vector.sub (pal, i * 4));
-                Word8Array.update (plteArr, i * 3 + 1, Word8Vector.sub (pal, i * 4 + 1));
-                Word8Array.update (plteArr, i * 3 + 2, Word8Vector.sub (pal, i * 4 + 2));
-                loop (i + 1)
-              end
-          val () = loop 0
-          val plteChunk = PngChunks.makeChunk ("PLTE", Word8Array.vector plteArr)
-          val trnsOpt =
-            if !lastNonOpaque < 0 then NONE
-            else
-              let
-                val tLen = !lastNonOpaque + 1
-                val tv = Word8Vector.tabulate (tLen, fn i => Word8Vector.sub (pal, i * 4 + 3))
-              in
-                SOME (PngChunks.makeChunk ("tRNS", tv))
-              end
-        in
-          (SOME plteChunk, trnsOpt, entries)
-        end
-    | _ => (NONE, NONE, 0)
-
-  fun hasExplicitColorMeta (m : metadata) : bool =
-    Option.isSome (#cicp m)
-    orelse Option.isSome (#iccp m)
-    orelse Option.isSome (#srgbIntent m)
-    orelse Option.isSome (#chrm m)
-    orelse Option.isSome (#gamma m)
-
-  fun colorSpaceChunks (level : Deflate.level, cs : Image.color_space, meta : metadata)
-      : Word8Vector.vector list =
-    if hasExplicitColorMeta meta then
-      let
-        fun opt c f = case c of NONE => [] | SOME x => [f x]
-      in
-        opt (#cicp meta) PngChunks.makeCicpChunk
-        @ opt (#iccp meta) (fn x => PngChunks.makeIccpChunk (level, x))
-        @ opt (#srgbIntent meta) PngChunks.makeSrgbChunk
-        @ opt (#chrm meta) PngChunks.makeChrmChunk
-        @ opt (#gamma meta) PngChunks.makeGamaChunk
-      end
-    else
-      case cs of
-        Image.SRgb => [PngChunks.makeSrgbChunk Icc.Perceptual]
-      | Image.SGray => [PngChunks.makeSrgbChunk Icc.Perceptual]
-      | Image.LinearGray => [PngChunks.makeGamaChunk 1.0]
-      | Image.GrayGamma g => [PngChunks.makeGamaChunk (1.0 / g)]
-      | Image.LinearSRgb =>
-          [PngChunks.makeCicpChunk {primaries = 1, transfer = 8, matrix = 0, fullRange = true}]
-      | Image.DisplayP3 =>
-          [PngChunks.makeCicpChunk {primaries = 12, transfer = 13, matrix = 0, fullRange = true}]
-      | Image.LinearDisplayP3 =>
-          [PngChunks.makeCicpChunk {primaries = 12, transfer = 8, matrix = 0, fullRange = true}]
-      | Image.AdobeRgb1998 =>
-          [PngChunks.makeIccpChunk (level, {
-             name = "Adobe RGB (1998)",
-             profile = Icc.adobeRgb1998Profile ()
-           })]
-      | Image.ProPhotoRgb =>
-          [PngChunks.makeChrmChunk {
-             wx = 0.3457, wy = 0.3585,
-             rx = 0.7347, ry = 0.2653,
-             gx = 0.1596, gy = 0.8404,
-             bx = 0.0366, by = 0.0001
-           },
-           PngChunks.makeGamaChunk (1.0 / 1.8)]
-      | Image.Rec709 =>
-          [PngChunks.makeCicpChunk {primaries = 1, transfer = 1, matrix = 0, fullRange = true}]
-      | Image.Rec2020 =>
-          [PngChunks.makeCicpChunk {primaries = 9, transfer = 14, matrix = 0, fullRange = true}]
-      | Image.Rec2100Pq =>
-          [PngChunks.makeCicpChunk {primaries = 9, transfer = 16, matrix = 0, fullRange = true}]
-      | Image.Rec2100Hlg =>
-          [PngChunks.makeCicpChunk {primaries = 9, transfer = 18, matrix = 0, fullRange = true}]
-      | Image.CustomRgbChromaticities {chromaticities, gamma} =>
-          [PngChunks.makeChrmChunk chromaticities, PngChunks.makeGamaChunk (1.0 / gamma)]
-      | Image.IccProfile {profile, ...} =>
-          let
-            val rawName = Option.getOpt (Icc.description profile, "ICC Profile")
-            val name = PngChunks.sanitizeProfileName rawName
-          in
-            [PngChunks.makeIccpChunk (level, {name = name, profile = profile})]
-          end
-      | _ => [PngChunks.makeSrgbChunk Icc.Perceptual]
+  val normalizeForPng = PngAdam7.normalizeForPng
 
   fun buildHeaderAndMetaChunks (
     opts : encode_options,
@@ -460,58 +120,15 @@ struct
     ct : int,
     bd : int
   ) : Word8Vector.vector list =
-    let
-      val level = #compression opts
-      val meta = #metadata opts
-      val ihdr = PngChunks.makeIhdrChunk {
-        width = Image.width img,
-        height = Image.height img,
-        bitDepth = bd,
-        colorType = ct,
-        interlaced = #interlace opts
-      }
-      val csChunks = colorSpaceChunks (level, Image.colorSpace img, meta)
-      fun opt c f = case c of NONE => [] | SOME x => [f x]
-      val prePlte =
-        csChunks
-        @ opt (#mdcv meta) PngChunks.makeMdcvChunk
-        @ opt (#clli meta) PngChunks.makeClliChunk
-        @ (case #sbit meta of
-             NONE => []
-           | SOME sb =>
-               (case PngChunks.makeSbitChunkOpt (ct, bd, sb) of
-                  NONE => []
-                | SOME c => [c]))
-      val (plteOpt, trnsPalOpt, plteCount) = buildPaletteChunks (Image.layout img)
-      val plteList = case plteOpt of NONE => [] | SOME c => [c]
-      val trnsList =
-        case trnsPalOpt of
-          SOME c => [c]
-        | NONE =>
-            (case #trnsKey meta of
-               NONE => []
-             | SOME k =>
-                 (case PngChunks.makeTrnsKeyChunkOpt (ct, k) of
-                    NONE => []
-                  | SOME c => [c]))
-      val bkgdList =
-        case #background meta of
-          NONE => []
-        | SOME bg =>
-            (case PngChunks.makeBkgdChunkOpt (ct, plteCount, bg) of
-               NONE => []
-             | SOME c => [c])
-      val postPlte =
-        trnsList
-        @ bkgdList
-        @ opt (#phys meta) PngChunks.makePhysChunk
-        @ opt (#time meta) PngChunks.makeTimeChunk
-        @ opt (#exif meta) PngChunks.makeExifChunk
-        @ List.map (fn tc => PngChunks.makeTextChunk (level, tc)) (#texts meta)
-        @ List.map PngChunks.makeRawChunk (#rawChunks meta)
-    in
-      [PngChunks.pngSignature, ihdr] @ prePlte @ plteList @ postPlte
-    end
+    PngAdam7.buildHeaderAndMetaChunksFromSpec {
+      opts = opts,
+      width = Image.width img,
+      height = Image.height img,
+      layout = Image.layout img,
+      colorSpace = Image.colorSpace img,
+      colorType = ct,
+      bitDepth = bd
+    }
 
   fun encodeWith (opts : encode_options) (img : Image.t) : Word8Vector.vector =
     let
@@ -606,7 +223,7 @@ struct
           let
             val cs0 = Image.colorSpace img0
             val am0 = Image.alphaMode img0
-            val intent0 = intentOf cs0
+            val intent0 = PngAdam7.intentOf cs0
             val aligned =
               Vector.mapi (fn (i, (im, _, _)) =>
                 if i = 0 then im
@@ -631,7 +248,7 @@ struct
             val targetCs =
               if Image.isCompatibleColorSpace (targetLay, cs0) then cs0
               else Image.SRgb
-            val intent0 = intentOf targetCs
+            val intent0 = PngAdam7.intentOf targetCs
             val aligned =
               Vector.map (fn (im, _, _) =>
                 ImageConvert.convertWith {
@@ -712,5 +329,164 @@ struct
       val restChunks = buildSubsequent (1, 1, [])
     in
       Word8Vector.concat (prefix @ [actlChunk, fctl0] @ idats @ restChunks @ [PngChunks.makeIendChunk ()])
+    end
+
+  (* ---- File I/O and lossless metadata editing ---- *)
+
+  fun inspectHeaderFile (path : string) : header_info =
+    let
+      val src = ByteSource.fromFile path
+      val bytes =
+        ByteSource.readAt (src, 0, 33)
+        handle e => (ByteSource.close src handle _ => (); raise e)
+      val () = ByteSource.close src handle _ => ()
+    in
+      inspectHeader bytes
+    end
+
+  fun decodeFileWithLimits (lim : limits) (path : string) : Image.t =
+    decodeWithLimits lim (FileIo.readBytes path)
+
+  fun decodeFile (path : string) : Image.t =
+    decodeFileWithLimits defaultLimits path
+
+  fun decodeDocumentFileWithLimits (lim : limits) (path : string) : document =
+    decodeDocumentWithLimits lim (FileIo.readBytes path)
+
+  fun decodeDocumentFile (path : string) : document =
+    decodeDocumentFileWithLimits defaultLimits path
+
+  fun writeFileWith (opts : encode_options) (path : string) (img : Image.t) : unit =
+    FileIo.writeBytes (path, encodeWith opts img)
+
+  fun writeFile (path : string) (img : Image.t) : unit =
+    writeFileWith defaultEncodeOptions path img
+
+  fun writeAtomicWith (opts : encode_options) (path : string) (img : Image.t) : unit =
+    FileIo.writeBytesAtomic (path, encodeWith opts img)
+
+  fun writeAtomic (path : string) (img : Image.t) : unit =
+    writeAtomicWith defaultEncodeOptions path img
+
+  fun updateMetadata (f : metadata -> metadata) (bytes : Word8Vector.vector) : Word8Vector.vector =
+    let
+      val parsed = PngChunks.parseStream (defaultLimits, bytes)
+      val hdr = #header parsed
+      val ct = #colorType hdr
+      val bd = #bitDepth hdr
+      val newMeta = f (#metadata parsed)
+      val level = Deflate.Default
+      fun opt c g = case c of NONE => [] | SOME x => [g x]
+      val prePlte =
+        opt (#cicp newMeta) PngChunks.makeCicpChunk
+        @ opt (#iccp newMeta) (fn x => PngChunks.makeIccpChunk (level, x))
+        @ opt (#srgbIntent newMeta) PngChunks.makeSrgbChunk
+        @ opt (#chrm newMeta) PngChunks.makeChrmChunk
+        @ opt (#gamma newMeta) PngChunks.makeGamaChunk
+        @ opt (#mdcv newMeta) PngChunks.makeMdcvChunk
+        @ opt (#clli newMeta) PngChunks.makeClliChunk
+        @ (case #sbit newMeta of
+             NONE => []
+           | SOME sb =>
+               (case PngChunks.makeSbitChunkOpt (ct, bd, sb) of
+                  NONE => []
+                | SOME c => [c]))
+      val plteCount =
+        case #plte parsed of
+          NONE => 0
+        | SOME pv => Word8Vector.length pv div 3
+      val trnsKeyList =
+        if ct = 3 then []
+        else
+          case #trnsKey newMeta of
+            NONE => []
+          | SOME k =>
+              (case PngChunks.makeTrnsKeyChunkOpt (ct, k) of
+                 NONE => []
+               | SOME c => [c])
+      val bkgdList =
+        case #background newMeta of
+          NONE => []
+        | SOME bg =>
+            (case PngChunks.makeBkgdChunkOpt (ct, plteCount, bg) of
+               NONE => []
+             | SOME c => [c])
+      val postPlte =
+        trnsKeyList
+        @ bkgdList
+        @ opt (#phys newMeta) PngChunks.makePhysChunk
+        @ opt (#time newMeta) PngChunks.makeTimeChunk
+        @ opt (#exif newMeta) PngChunks.makeExifChunk
+        @ List.map (fn tc => PngChunks.makeTextChunk (level, tc)) (#texts newMeta)
+        @ List.map PngChunks.makeRawChunk (#rawChunks newMeta)
+      val ihdrSpan = PngChunks.readChunkSpan (bytes, 8)
+      fun rawSpanSlice sp =
+        Word8VectorSlice.vector (
+          Word8VectorSlice.slice (bytes, #chunkOff sp, SOME (#nextOff sp - #chunkOff sp)))
+      val ihdrRaw = rawSpanSlice ihdrSpan
+      val plteRaw : Word8Vector.vector list ref = ref []
+      val palTrnsRaw : Word8Vector.vector list ref = ref []
+      val preIdatApng : Word8Vector.vector list ref = ref []
+      val idatAndPost : Word8Vector.vector list ref = ref []
+      val seenIdat = ref false
+      fun collect (off : int) : unit =
+        let
+          val sp = PngChunks.readChunkSpan (bytes, off)
+          val tag = #tag sp
+        in
+          case tag of
+            "IEND" =>
+              idatAndPost := rawSpanSlice sp :: !idatAndPost
+          | "PLTE" =>
+              (plteRaw := [rawSpanSlice sp];
+               collect (#nextOff sp))
+          | "tRNS" =>
+              (if ct = 3 then palTrnsRaw := [rawSpanSlice sp] else ();
+               collect (#nextOff sp))
+          | "IDAT" =>
+              (seenIdat := true;
+               idatAndPost := rawSpanSlice sp :: !idatAndPost;
+               collect (#nextOff sp))
+          | "acTL" =>
+              (preIdatApng := rawSpanSlice sp :: !preIdatApng;
+               collect (#nextOff sp))
+          | "fcTL" =>
+              (if !seenIdat then
+                 idatAndPost := rawSpanSlice sp :: !idatAndPost
+               else
+                 preIdatApng := rawSpanSlice sp :: !preIdatApng;
+               collect (#nextOff sp))
+          | "fdAT" =>
+              (idatAndPost := rawSpanSlice sp :: !idatAndPost;
+               collect (#nextOff sp))
+          | _ =>
+              collect (#nextOff sp)
+        end
+      val () = collect (#nextOff ihdrSpan)
+    in
+      Word8Vector.concat (
+        [PngChunks.pngSignature, ihdrRaw]
+        @ prePlte
+        @ (!plteRaw)
+        @ (!palTrnsRaw)
+        @ postPlte
+        @ List.rev (!preIdatApng)
+        @ List.rev (!idatAndPost))
+    end
+
+  fun updateMetadataFile (f : metadata -> metadata) (path : string) : unit =
+    let
+      val bytes = FileIo.readBytes path
+      val updated = updateMetadata f bytes
+    in
+      FileIo.writeBytes (path, updated)
+    end
+
+  fun updateMetadataAtomic (f : metadata -> metadata) (path : string) : unit =
+    let
+      val bytes = FileIo.readBytes path
+      val updated = updateMetadata f bytes
+    in
+      FileIo.writeBytesAtomic (path, updated)
     end
 end

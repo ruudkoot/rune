@@ -5,7 +5,7 @@
    for 16/32/64-bit big-endian floats, and PNG row filters (Predictors 10..15)
    used in PDF FlateDecode and XRef streams.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature PREDICTOR =
 sig
   (* Predictor algorithm corresponding to TIFF Predictor and PDF DecodeParms codes. *)
@@ -67,4 +67,40 @@ sig
      mismatched row size (`"PREDICTOR-SIZE"`), or invalid PNG filter tags
      (`"PREDICTOR-FILTER"`). *)
   val unapply : params -> Word8Vector.vector -> Word8Vector.vector
+
+  (* `unfilterPngRow {src, srcOff, prev, hasPrev, dst, rowBytes, bpp}` reverses
+     one PNG filter-prefixed row at `src[srcOff .. srcOff + rowBytes]`.
+
+     Writes raw scanline bytes into `dst[0 .. rowBytes - 1]`.
+
+     Raises: `Deflate.CompressError` with `"PREDICTOR-FILTER"` on an invalid filter byte (`>= 5`). *)
+  val unfilterPngRow : {
+    src : Word8Vector.vector,
+    srcOff : int,
+    prev : Word8Array.array,
+    hasPrev : bool,
+    dst : Word8Array.array,
+    rowBytes : int,
+    bpp : int
+  } -> unit
+
+  (* `filterPngRow {kind, cur, prev, hasPrev, out, outOff, rowBytes, bpp, trial, best}`
+     filters `cur[0 .. rowBytes - 1]` using `kind`.
+
+     Writes the 1-byte filter tag and filtered bytes into
+     `out[outOff .. outOff + rowBytes]`.
+
+     Example: `let val cur = Word8Array.tabulate (4, fn i => Word8.fromInt (i + 1)) val prev = Word8Array.array (4, 0w0) val out = Word8Array.array (5, 0w0) val dst = Word8Array.array (4, 0w0) val tr = Word8Array.array (4, 0w0) val bs = Word8Array.array (4, 0w0) val () = filterPngRow {kind = PngOptimum, cur = cur, prev = prev, hasPrev = false, out = out, outOff = 0, rowBytes = 4, bpp = 1, trial = tr, best = bs} val () = unfilterPngRow {src = Word8Array.vector out, srcOff = 0, prev = prev, hasPrev = false, dst = dst, rowBytes = 4, bpp = 1} in Word8Array.vector dst = Word8Array.vector cur end` *)
+  val filterPngRow : {
+    kind : kind,
+    cur : Word8Array.array,
+    prev : Word8Array.array,
+    hasPrev : bool,
+    out : Word8Array.array,
+    outOff : int,
+    rowBytes : int,
+    bpp : int,
+    trial : Word8Array.array,
+    best : Word8Array.array
+  } -> unit
 end

@@ -34,21 +34,21 @@ struct
       val r = JsonStream.fromChunksMode JsonStream.Ndjson cfg refill
       val (objs, keys, maxOff) =
         JsonStream.fold
-          (fn (JsonStream.ObjectStart, sp, (o0, k0, _)) => (o0 + 1, k0, #byteOffset (#endPos sp))
-            | (JsonStream.ObjectKey _, sp, (o0, k0, _)) => (o0, k0 + 1, #byteOffset (#endPos sp))
-            | (_, sp, (o0, k0, _)) => (o0, k0, #byteOffset (#endPos sp)))
-          (0, 0, 0) r
+          (fn (JsonStream.ObjectStart, sp, (o0, k0, m)) => (o0 + 1, k0, IntInf.max (m, #byteOffset (#endPos sp)))
+            | (JsonStream.ObjectKey _, sp, (o0, k0, m)) => (o0, k0 + 1, IntInf.max (m, #byteOffset (#endPos sp)))
+            | (_, sp, (o0, k0, m)) => (o0, k0, IntInf.max (m, #byteOffset (#endPos sp))))
+          (0, 0, IntInf.fromInt 0) r
       val expectedObjs = targetChunks * 160
       val ok =
         objs = expectedObjs
         andalso keys = expectedObjs * 5
         andalso !totalBytes >= targetBytes
-        andalso maxOff >= targetBytes - 64
+        andalso IntInf.>= (maxOff, IntInf.fromInt (targetBytes - 64))
     in
       print ((if ok then "PASS" else "FAIL") ^ " json-stream-bound: bytes="
              ^ Int.toString (!totalBytes) ^ " records=" ^ Int.toString objs
              ^ " keys=" ^ Int.toString keys
-             ^ " maxOffset=" ^ Int.toString maxOff ^ "\n");
+             ^ " maxOffset=" ^ IntInf.toString maxOff ^ "\n");
       if ok then () else OS.Process.exit OS.Process.failure
     end
 end

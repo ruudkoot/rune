@@ -10,7 +10,7 @@
    11, writes it (not RFC 6874's `%25`). An IPv6 address without brackets
    is read too, when no port follows it.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `SOCK_ADDR`, `IP_ADDR` *)
 signature HOST_PORT =

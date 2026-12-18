@@ -37,7 +37,7 @@ struct
   type generate = CompilerProject.generate
   type preprocessor = CompilerProject.preprocessor
 
-  fun hash (text : string) : string = Hex.fromBytes (Sha256.digest text)
+  fun hash (text : string) : string = Hex.encodeString (Sha256.digest text)
   fun exists (path : string) : bool = OS.FileSys.access (path, []) handle OS.SysErr _ => false
   fun bytes (path : string) : string =
     let val i = BinIO.openIn path

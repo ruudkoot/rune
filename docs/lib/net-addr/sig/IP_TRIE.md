@@ -1,6 +1,6 @@
 # signature IP_TRIE
 
-[Network addresses](../README.md) &rsaquo; Networking &rsaquo; **IP_TRIE**
+[Network addresses](../README.md) &rsaquo; Networking and protocols &rsaquo; **IP_TRIE**
 
 |  |  |
 | --- | --- |

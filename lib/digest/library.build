@@ -1,24 +1,46 @@
 (* The digest library (docs/plans/repl.md, The libraries; M11;
-   docs/plans/lib/lib-refactor1.md, D5/M3): SHA-256 of FIPS 180-4, MD5 of
-   RFC 1321, HMAC of RFC 2104, FNV-1a 32/64, constant-time equality, and
-   MurmurHash2 (M12); its files in load order, in the form of
-   lib/basis/library.build. *)
-(* exports: by hand, not tools/migrate's: HmacFn, HMAC over a client's own
-   DIGEST, is the library's whether or not a source of this tree applies it *)
-exports (structure ConstantTime, structure Fnv1a, structure HmacMd5,
-         structure HmacSha256, structure Md5, structure Murmur2,
-         structure Sha256, signature CONSTANT_TIME, signature DIGEST,
-         signature FNV1A, signature HMAC, signature MURMUR2, functor HmacFn)
+   docs/plans/lib/lib-refactor1.md, D5/M3; docs/plans/lib/ooxml.md, M1;
+   docs/plans/lib/odf.md, M1; docs/plans/lib/pki.md, M1):
+   SHA-1, SHA-224, SHA-256, SHA-384, SHA-512 (FIPS 180-4), SHA3-224/256/384/512
+   and SHAKE128/256 (FIPS 202), BLAKE2b/s (RFC 7693), MD5 (RFC 1321),
+   HMAC (RFC 2104), PBKDF2 (RFC 8018), HKDF (RFC 5869), and constant-time
+   primitives. *)
+(* exports: by hand, not tools/migrate's: HmacFn, Pbkdf2Fn, and HkdfFn are
+   part of the library's public API whether or not an in-tree source applies them *)
+exports (structure Blake2b, structure Blake2b256, structure Blake2b512,
+         structure Blake2s, structure Blake2s256,
+         structure ConstantTime,
+         structure HkdfSha256, structure HkdfSha384, structure HkdfSha512,
+         structure HmacMd5, structure HmacSha1, structure HmacSha224,
+         structure HmacSha256, structure HmacSha384, structure HmacSha512,
+         structure HmacSha3_256, structure HmacSha3_512,
+         structure Md5,
+         structure Pbkdf2Sha1, structure Pbkdf2Sha256, structure Pbkdf2Sha384,
+         structure Pbkdf2Sha512,
+         structure Sha1, structure Sha224, structure Sha256, structure Sha384,
+         structure Sha512, structure Sha3_224, structure Sha3_256,
+         structure Sha3_384, structure Sha3_512, structure Shake128,
+         structure Shake256,
+         signature BLAKE2, signature CONSTANT_TIME, signature DIGEST,
+         signature HKDF, signature HMAC,
+         signature PBKDF2, signature XOF,
+         functor HkdfFn, functor HmacFn, functor Pbkdf2Fn)
 annotate "demand" in
   digest_sig.sml
+  xof_sig.sml
+  blake2_sig.sml
   constant_time_sig.sml
   constant_time.sml
+  sha1.sml
   sha256.sml
+  sha512.sml
+  sha3.sml
+  blake2.sml
   md5.sml
   hmac_sig.sml
   hmac_fn.sml
-  fnv1a_sig.sml
-  fnv1a.sml
-  murmur2_sig.sml
-  murmur2.sml
+  pbkdf2_sig.sml
+  pbkdf2_fn.sml
+  hkdf_sig.sml
+  hkdf_fn.sml
 end

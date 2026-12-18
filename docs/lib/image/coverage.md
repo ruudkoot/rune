@@ -8,7 +8,9 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`IMAGE`](sig/IMAGE.md) | 65 | 65 | 100% | 54 | 54 |
 | [`IMAGE_CONVERT`](sig/IMAGE_CONVERT.md) | 9 | 9 | 100% | 7 | 7 |
-| **all** | 74 | 74 | 100% | 61 | 61 |
+| [`IMAGE_PROBE`](sig/IMAGE_PROBE.md) | 3 | 3 | 100% | 1 | 1 |
+| [`IMAGE_RESAMPLE`](sig/IMAGE_RESAMPLE.md) | 5 | 5 | 100% | 2 | 2 |
+| **all** | 82 | 82 | 100% | 64 | 64 |
 
 ## Members a signature describes
 
@@ -17,12 +19,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-3 structures have a page, with 74 members, of which 74 (100%) are described by a signature.
+5 structures have a page, with 82 members, of which 82 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 61 of them, in [`IMAGE`](sig/IMAGE.md) (54), [`IMAGE_CONVERT`](sig/IMAGE_CONVERT.md) (7).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 62 of them, in [`IMAGE`](sig/IMAGE.md) (54), [`IMAGE_CONVERT`](sig/IMAGE_CONVERT.md) (7), [`IMAGE_PROBE`](sig/IMAGE_PROBE.md) (1).
 
 ---
 

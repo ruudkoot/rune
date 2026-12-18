@@ -7,7 +7,7 @@
    O(depth) ancestor walks, and contiguous linear scans for descendants and
    following nodes.
 
-   Area: XDM *)
+   Area: XML and Web *)
 signature XDM =
 sig
   (* The seven XDM 3.1 node kinds. *)

@@ -1,6 +1,6 @@
 # structure LspPosition
 
-[Language Server Protocol](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **LspPosition**
+[Language Server Protocol](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **LspPosition**
 
 |  |  |
 | --- | --- |

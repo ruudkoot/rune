@@ -1,6 +1,6 @@
 # structure Market
 
-[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Finance &rsaquo; [Structures](../structures.md) &rsaquo; **Market**
+[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Market**
 
 |  |  |
 | --- | --- |

@@ -1,12 +1,12 @@
 # structure Jupyter
 
-[Jupyter](../README.md) &rsaquo; Networking &rsaquo; [Structures](../structures.md) &rsaquo; **Jupyter**
+[Jupyter](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **Jupyter**
 
 |  |  |
 | --- | --- |
 | Signature | [`JUPYTER`](../sig/JUPYTER.md) |
 | Status | required |
-| Members | 15 |
+| Members | 18 |
 | Tests | not listed |
 | Source | [lib/jupyter/jupyter.sml](../../../../lib/jupyter/jupyter.sml) |
 
@@ -33,12 +33,15 @@ What each means is on [`JUPYTER`](../sig/JUPYTER.md); the types are this structu
 | val | [`bind`](../sig/JUPYTER.md#val-bind) | `connection -> kernel` |
 | val | [`close`](../sig/JUPYTER.md#val-close) | `kernel -> unit` |
 | val | [`decode`](../sig/JUPYTER.md#val-decode) | `string -> string list -> message option` |
+| val | [`decodeWith`](../sig/JUPYTER.md#val-decodewith) | `string * string -> string list -> message option` |
 | val | [`encode`](../sig/JUPYTER.md#val-encode) | `string -> message -> string list` |
+| val | [`encodeWith`](../sig/JUPYTER.md#val-encodewith) | `string * string -> message -> string list` |
 | val | [`headerJson`](../sig/JUPYTER.md#val-headerjson) | `header -> Json.value` |
 | val | [`headerOf`](../sig/JUPYTER.md#val-headerof) | `Json.value -> header option` |
 | val | [`readConnection`](../sig/JUPYTER.md#val-readconnection) | `string -> connection` |
 | val | [`serve`](../sig/JUPYTER.md#val-serve) | `kernel * {info : (string * Json.value) list, respond : request -> Json.value option} -> unit` |
 | val | [`sign`](../sig/JUPYTER.md#val-sign) | `string * string list -> string` |
+| val | [`signWith`](../sig/JUPYTER.md#val-signwith) | `string * string * string list -> string` |
 
 ---
 

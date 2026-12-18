@@ -1,0 +1,7 @@
+(* Bidirectional SVG 1.1/2 <-> Draw.scene bridge and SVG software rasterizer. *)
+requires binary collections unicode checksum color geom2d css opentype image png font draw svg end
+exports (structure SvgDraw, signature SVG_DRAW)
+annotate "demand" in
+  svg_draw_sig.sml
+  svg_draw.sml
+end

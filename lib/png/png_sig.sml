@@ -35,12 +35,7 @@ sig
     | BlendOver   (* Composite source pixels over destination pixels using unassociated source-over alpha blending. *)
 
   (* Coding-independent code points carried in a PNG-3 `cICP` chunk (ITU-T H.273). *)
-  type cicp = {
-    primaries : int, (* Color primaries code point (e.g. `1` sRGB/BT.709, `9` BT.2020, `12` Display P3). *)
-    transfer : int,  (* Transfer characteristics code point (e.g. `8` linear, `13` sRGB, `16` PQ, `18` HLG). *)
-    matrix : int,    (* Matrix coefficients code point (`0` = identity RGB, mandated by PNG-3). *)
-    fullRange : bool (* True for full-range sample coding, false for narrow range. *)
-  }
+  type cicp = Icc.cicp_info
 
   (* Mastering Display Color Volume metadata carried in a PNG-3 `mDCV` chunk. *)
   type mdcv = {
@@ -297,4 +292,48 @@ sig
     trimSubRects : bool,
     frames : {delayNum : int, delayDen : int, image : Image.t} vector
   } -> Word8Vector.vector
+
+  (* ---- File I/O and lossless metadata editing ---- *)
+
+  (* `inspectHeaderFile path` validates the PNG signature and `IHDR` chunk at the start of `path` in O(1) without reading `IDAT`.
+
+     Raises: `PngError` on malformed PNG headers or `IO.Io` on file read failure. *)
+  val inspectHeaderFile : string -> header_info
+
+  (* `decodeFile path` reads `path` and decodes its default image using `defaultLimits`. *)
+  val decodeFile : string -> Image.t
+
+  (* `decodeFileWithLimits limits path` reads `path` and decodes its default image enforcing `limits`. *)
+  val decodeFileWithLimits : limits -> string -> Image.t
+
+  (* `decodeDocumentFile path` reads `path` and decodes the full PNG-3 / APNG document using `defaultLimits`. *)
+  val decodeDocumentFile : string -> document
+
+  (* `decodeDocumentFileWithLimits limits path` reads `path` and decodes the full PNG-3 / APNG document enforcing `limits`. *)
+  val decodeDocumentFileWithLimits : limits -> string -> document
+
+  (* `writeFile path img` encodes `img` with `defaultEncodeOptions` and writes it to `path`. *)
+  val writeFile : string -> Image.t -> unit
+
+  (* `writeFileWith opts path img` encodes `img` with `opts` and writes it to `path`. *)
+  val writeFileWith : encode_options -> string -> Image.t -> unit
+
+  (* `writeAtomic path img` encodes `img` with `defaultEncodeOptions` and writes it atomically to `path` via `FileIo.withAtomicFile`. *)
+  val writeAtomic : string -> Image.t -> unit
+
+  (* `writeAtomicWith opts path img` encodes `img` with `opts` and writes it atomically to `path` via `FileIo.withAtomicFile`. *)
+  val writeAtomicWith : encode_options -> string -> Image.t -> unit
+
+  (* `updateMetadata f bytes` updates ancillary metadata chunks in `bytes` by applying `f` without decompressing or recompressing `IDAT`/`fdAT` pixel payloads.
+
+     Raises: `PngError` if `bytes` fails PNG validation or if the resulting metadata contains invalid chunk fields.
+
+     Example: `let val img = Image.fromBytes {width = 1, height = 1, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w1, 0w2, 0w3]} val b0 = encode img val b1 = updateMetadata (fn m => {cicp = #cicp m, iccp = #iccp m, srgbIntent = #srgbIntent m, chrm = #chrm m, gamma = #gamma m, mdcv = #mdcv m, clli = #clli m, exif = #exif m, phys = #phys m, time = #time m, sbit = #sbit m, background = #background m, trnsKey = #trnsKey m, texts = [{keyword = "Title", text = "Hi", compressed = false, languageTag = NONE, translatedKeyword = NONE}], rawChunks = #rawChunks m}) b0 val doc = decodeDocument b1 in length (#texts (#metadata doc)) = 1 andalso Image.toCompactBytes (#image doc) = Word8Vector.fromList [0w1, 0w2, 0w3] end` *)
+  val updateMetadata : (metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector
+
+  (* `updateMetadataFile f path` updates ancillary metadata in `path` without recompressing pixel data and writes the result back to `path`. *)
+  val updateMetadataFile : (metadata -> metadata) -> string -> unit
+
+  (* `updateMetadataAtomic f path` updates ancillary metadata in `path` without recompressing pixel data and replaces `path` atomically. *)
+  val updateMetadataAtomic : (metadata -> metadata) -> string -> unit
 end

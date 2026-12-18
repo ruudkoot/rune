@@ -204,7 +204,8 @@ struct
     | _ => false
 
   fun equalFrontmatter (NONE, NONE) = true
-    | equalFrontmatter (SOME x, SOME y) = #kind x = #kind y andalso #raw x = #raw y
+    | equalFrontmatter (SOME (x : frontmatter), SOME (y : frontmatter)) =
+        #kind x = #kind y andalso #raw x = #raw y
     | equalFrontmatter _ = false
 
   fun equalFootnote (x : footnote_def, y : footnote_def) =
@@ -265,7 +266,7 @@ struct
              go rest)
       val () = go xs
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   val slugify = MdUnicode.slugify

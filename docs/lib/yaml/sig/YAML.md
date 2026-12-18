@@ -1,6 +1,6 @@
 # signature YAML
 
-[YAML](../README.md) &rsaquo; YAML &rsaquo; **YAML**
+[YAML](../README.md) &rsaquo; Data formats &rsaquo; **YAML**
 
 |  |  |
 | --- | --- |
@@ -321,8 +321,8 @@ val encodeAllWith : YamlConfig.emit_config -> value list -> string
 val writeFile : YamlConfig.emit_config -> string -> value -> unit
 ```
 
-`writeFile opts path v` atomically writes `v` to `path` via temp file,
-[`Posix.IO.fsync`](../../basis/sig/POSIX_IO.md#val-fsync), and [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename).
+`writeFile opts path v` atomically writes `v` to `path` via temp file
+and atomic rename ([`FileIo.writeBytesAtomic`](../../io/sig/FILE_IO.md#val-writebytesatomic)).
 
 ### <a name="val-writeallfile"></a>`writeAllFile`
 

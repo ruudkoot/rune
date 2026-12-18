@@ -7,7 +7,7 @@
    Level 4 range feature queries (`width`, `height`, `aspect-ratio`,
    `resolution`).
 
-   Area: Text and terminals *)
+   Area: XML and Web *)
 signature CSS_MEDIA =
 sig
   (* ---- Types and default environment ---- *)

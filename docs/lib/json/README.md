@@ -4,12 +4,11 @@ Strict RFC 8259 JSON with opt-in JSONC (`//` and `/* */` comments, trailing
 commas) and JSON5 1.0.0 dialects, constant-memory streaming (single-value,
 NDJSON, and RFC 7464 JSON Text Sequences), RFC 8785 JCS canonicalization,
 `lib/pretty` syntax-annotated layout, validating builders, RFC 6901 JSON
-Pointer, atomic RFC 6902 JSON Patch and diff, RFC 7396 Merge Patch, RFC 9535
-JSONPath (powered by `lib/regex` RFC 9485 I-Regexp), lossless span-preserving
-CST minimal-diff updating ([`JsonDoc`](str/JsonDoc.md)), and a pure Huet zipper cursor
-([`JsonCursor`](str/JsonCursor.md)).
+Pointer, atomic RFC 6902 JSON Patch and diff, RFC 7396 Merge Patch, lossless
+span-preserving CST minimal-diff updating ([`JsonDoc`](str/JsonDoc.md)), and a pure Huet zipper
+cursor ([`JsonCursor`](str/JsonCursor.md)). RFC 9535 JSONPath is in `lib/json/path`.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Data formats
 
@@ -21,7 +20,6 @@ CST minimal-diff updating ([`JsonDoc`](str/JsonDoc.md)), and a pure Huet zipper 
 | [`JSON_CURSOR`](sig/JSON_CURSOR.md) | Pure functional Huet zipper over [`JsonDoc.doc`](sig/JSON_DOC.md#type-doc). |
 | [`JSON_DOC`](sig/JSON_DOC.md) | Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff updates of RFC 8259 JSON, JSONC (such as tsconfig and settings files), and JSON5. |
 | [`JSON_PATCH`](sig/JSON_PATCH.md) | RFC 6902 JSON Patch (atomic apply and minimal structural diff) and RFC 7396 JSON Merge Patch over [`Json.value`](sig/JSON.md#type-value). |
-| [`JSON_PATH`](sig/JSON_PATH.md) | RFC 9535 JSONPath (February 2024) query compiler and evaluator supporting child/index/slice/wildcard/union/recursive-descent selectors, typed filter expressions, RFC 9485 I-Regexp `match`/`search` via `lib/regex`, built-in functions, and RFC 9535 normalized paths. |
 | [`JSON_POINTER`](sig/JSON_POINTER.md) | RFC 6901 JSON Pointer parsing, URI fragment encoding, lookup, and pure functional updates over [`Json.value`](sig/JSON.md#type-value). |
 | [`JSON_POS`](sig/JSON_POS.md) | Source positions, spans, and structured diagnostics for JSON, JSONC, JSON5, JSON Pointer, JSON Patch, JSONPath, canonicalization, and lossless editing. |
 | [`JSON_STREAM`](sig/JSON_STREAM.md) | Bounded-memory RFC 8259 / JSONC / JSON5 streaming event parser, NDJSON and RFC 7464 JSON Text Sequence reader, pure incremental push decoder, and symmetric streaming writer. |

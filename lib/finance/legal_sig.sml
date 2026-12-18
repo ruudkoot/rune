@@ -3,7 +3,7 @@
    MTAs, independent amounts, one-way/two-way posting, Margin Period of Risk),
    and deterministic as-of netting-set and collateral-pool resolution.
 
-   Area: Finance *)
+   Area: Mathematics, time, and finance *)
 signature LEGAL =
 sig
   (* Canonical counterparty or legal-entity identifier string. *)

@@ -1231,21 +1231,12 @@ struct
                                 | (Q.Asc, false) => normVal (SqliteValue.add (curK, off))
                                 | (Q.Desc, true) => normVal (SqliteValue.add (curK, off))
                                 | (Q.Desc, false) => normVal (SqliteValue.sub (curK, off))
-                              (* Binary search first k in [0..m-1] where orderKey[k] >= target in partition order *)
-                              fun bsearch (lo, hi) =
-                                if lo >= hi then lo
-                                else
-                                  let
-                                    val mid = lo + (hi - lo) div 2
-                                    val midK = Vector.sub (Vector.sub (orderKeys, Array.sub (sorted, pStart + mid)), 0)
-                                    val c = compareOrderKey (dir, nullsOrd, coll, midK, target)
-                                  in
-                                    if c = LESS then bsearch (mid + 1, hi)
-                                    else bsearch (lo, mid)
-                                  end
-                            in
-                              if SqliteValue.isNull target then Vector.sub (gStarts, Array.sub (groupOf, j))
-                              else bsearch (0, m)
+                              in
+                                if SqliteValue.isNull target then Vector.sub (gStarts, Array.sub (groupOf, j))
+                              else
+                                BinarySearch.partitionPoint (fn mid =>
+                                  let val midK = Vector.sub (Vector.sub (orderKeys, Array.sub (sorted, pStart + mid)), 0)
+                                  in compareOrderKey (dir, nullsOrd, coll, midK, target) = LESS end) (0, m)
                             end
 
                         fun rangeOffsetEnd (j : int, curK : SqliteValue.value, off : SqliteValue.value,
@@ -1261,21 +1252,12 @@ struct
                                 | (Q.Asc, false) => normVal (SqliteValue.add (curK, off))
                                 | (Q.Desc, true) => normVal (SqliteValue.add (curK, off))
                                 | (Q.Desc, false) => normVal (SqliteValue.sub (curK, off))
-                              (* Binary search last k in [0..m-1] where orderKey[k] <= target in partition order *)
-                              fun bsearch (lo, hi) =
-                                if lo >= hi then lo - 1
-                                else
-                                  let
-                                    val mid = lo + (hi - lo) div 2
-                                    val midK = Vector.sub (Vector.sub (orderKeys, Array.sub (sorted, pStart + mid)), 0)
-                                    val c = compareOrderKey (dir, nullsOrd, coll, midK, target)
-                                  in
-                                    if c = GREATER then bsearch (lo, mid)
-                                    else bsearch (mid + 1, hi)
-                                  end
-                            in
-                              if SqliteValue.isNull target then Vector.sub (gEnds, Array.sub (groupOf, j))
-                              else bsearch (0, m)
+                              in
+                                if SqliteValue.isNull target then Vector.sub (gEnds, Array.sub (groupOf, j))
+                              else
+                                BinarySearch.partitionPoint (fn mid =>
+                                  let val midK = Vector.sub (Vector.sub (orderKeys, Array.sub (sorted, pStart + mid)), 0)
+                                  in compareOrderKey (dir, nullsOrd, coll, midK, target) <> GREATER end) (0, m) - 1
                             end
 
                         fun frameRangeFor (j : int) : int * int =

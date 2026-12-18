@@ -6,7 +6,9 @@ struct
   (* what the line above was, for the rule of adjacency *)
   datatype prev = Blank | Program | Commentary
 
-  fun unlit (file, src) =
+  datatype hashes = Blanked | Kept
+
+  fun unlitWith hashes (file, src) =
     let
       val n = size src
       val out = CharArray.tabulate (n, fn i => String.sub (src, i))
@@ -32,6 +34,10 @@ struct
                 if startsWith (a, b, "\\begin{code}") then (blankOut (a, b); (SOME a, Blank))
                 else if startsWith (a, b, "\\end{code}") then
                   fail (a, b, "literate source: an \\end{code} that no \\begin{code} opened")
+                else if hashes = Kept andalso a < b andalso String.sub (src, a) = #"#" then
+                  (* GHC's unlit: a `#` line kept for CPP, a `#!` line
+                     blanked, either a blank line to the rule of adjacency *)
+                  ((if startsWith (a, b, "#!") then blankOut (a, b) else ()); (NONE, Blank))
                 else if a < b andalso String.sub (src, a) = #">" then
                   (if prev = Commentary then
                      fail (a, b, "literate source: a program line next to a line of commentary")
@@ -53,4 +59,6 @@ struct
         SOME a => fail (a, lineEnd a, "literate source: a \\begin{code} that no \\end{code} closes")
       | NONE => CharArray.vector out
     end
+
+  fun unlit x = unlitWith Blanked x
 end

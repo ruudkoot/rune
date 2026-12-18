@@ -107,7 +107,9 @@ struct
     \  --fuel=N                  limit middle-end optimization rewrites to N\n\
     \  --passes=P,...            run only these optional Mid passes\n\
     \  --int-bits=63|64          target immediate integer bit width (default: 63)\n\
-    \  -O0, -O1, -O2             Mid optimization level (default: -O1)\n\
+    \  -O0, -O1, -O2             Mid optimization level (default: -O1)\n" ^
+    MidOptions.help 28 ^
+    "\
     \  --target=registers|stack  target VM bytecode (default: registers)\n\
     \\n\
     \Libraries, support layers & separate compilation store:\n\
@@ -451,6 +453,11 @@ struct
              case after ("--target=", arg) of
                SOME t => raise Usage ("--target takes registers or stack: " ^ t)
              | NONE =>
+             (* the settings of Mid's optional optimisations (MidOptions) *)
+             case MidOptions.option arg of
+               MidOptions.Set => go rest
+             | MidOptions.Refused why => raise Usage why
+             | MidOptions.Other =>
                if String.isPrefix "-I" arg andalso String.size arg > 2 then
                  (libDirs := !libDirs @ [String.extract (arg, 2, NONE)]; go rest)
                else if String.isPrefix "-" arg then

@@ -1,5 +1,5 @@
 -- rows: lib.r.list.generic.take lib.r.list.generic.drop lib.r.list.generic.splitat lib.r.list.generic.index lib.r.list.generic.replicate lib.r.list.zip R48
--- Report 17.7, 17.8: genericLength :: Integral a => [b] -> a, at Integer and Int; genericTake, genericDrop and
+-- Report 17.7, 17.8: genericLength, of 4.5.5's type (R48), at Integer and Int; genericTake, genericDrop and
 -- genericSplitAt, a negative count as 0 (erratum September 2008); genericIndex and genericReplicate; zip, zipWith
 -- and unzip of 4 to 7 lists, tuples shown as lists.
 module Main (main) where

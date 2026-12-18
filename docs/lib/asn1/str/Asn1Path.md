@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ASN1_PATH`](../sig/ASN1_PATH.md) |
 | Status | required |
-| Members | 15 |
+| Members | 21 |
 | Tests | not listed |
 | Source | [lib/asn1/asn1\_path.sml](../../../../lib/asn1/asn1_path.sml) |
 
@@ -27,10 +27,16 @@ What each means is on [`ASN1_PATH`](../sig/ASN1_PATH.md); the types are this str
 | val | [`byTag`](../sig/ASN1_PATH.md#val-bytag) | `path * {constructed : bool, number : IntInf.int, tagClass : Asn1Tag.tag_class} -> path` |
 | val | [`equal`](../sig/ASN1_PATH.md#val-equal) | `path * path -> bool` |
 | val | [`existsTlv`](../sig/ASN1_PATH.md#val-existstlv) | `path * Asn1.tlv -> bool` |
+| val | [`existsTlvWithTarget`](../sig/ASN1_PATH.md#val-existstlvwithtarget) | `path * {schema : Asn1Schema.schema, typeName : string} * Asn1.tlv -> bool` |
+| val | [`existsTyped`](../sig/ASN1_PATH.md#val-existstyped) | `path * Asn1Codec.typed_value -> bool` |
 | val | [`field`](../sig/ASN1_PATH.md#val-field) | `path * string -> path` |
 | val | [`fromSegments`](../sig/ASN1_PATH.md#val-fromsegments) | `segment list -> path` |
 | val | [`getAllTlv`](../sig/ASN1_PATH.md#val-getalltlv) | `path * Asn1.tlv -> Asn1.tlv list` |
+| val | [`getAllTlvWithTarget`](../sig/ASN1_PATH.md#val-getalltlvwithtarget) | `path * {schema : Asn1Schema.schema, typeName : string} * Asn1.tlv -> Asn1.tlv list` |
+| val | [`getAllTyped`](../sig/ASN1_PATH.md#val-getalltyped) | `path * Asn1Codec.typed_value -> Asn1Codec.typed_value list` |
 | val | [`getTlv`](../sig/ASN1_PATH.md#val-gettlv) | `path * Asn1.tlv -> Asn1.tlv option` |
+| val | [`getTlvWithTarget`](../sig/ASN1_PATH.md#val-gettlvwithtarget) | `path * {schema : Asn1Schema.schema, typeName : string} * Asn1.tlv -> Asn1.tlv option` |
+| val | [`getTyped`](../sig/ASN1_PATH.md#val-gettyped) | `path * Asn1Codec.typed_value -> Asn1Codec.typed_value option` |
 | val | [`index`](../sig/ASN1_PATH.md#val-index) | `path * int -> path` |
 | val | [`isConcrete`](../sig/ASN1_PATH.md#val-isconcrete) | `path -> bool` |
 | val | [`parse`](../sig/ASN1_PATH.md#val-parse) | `string -> path` |

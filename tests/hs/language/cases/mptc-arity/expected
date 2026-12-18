@@ -1,0 +1,2 @@
+Main.hs:8:10: error: the class `Convert` has 2 parameters, and the assertion gives it 1
+status 1

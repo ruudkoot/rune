@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d geom3d math image font draw svg pdf plot *)
+(* libraries: test/unit color geom2d geom3d math image font draw svg svg/draw pdf pdf/draw plot *)
 (* M17 performance benchmark suite for lib/geom3d, lib/math, lib/font, lib/draw,
    lib/svg (SvgDraw), lib/pdf (PdfDraw), and lib/plot.
 
@@ -548,9 +548,9 @@ struct
         lcdText = false, clipRectPx = NONE, limits = DrawRaster.defaultLimits
       }
       val cache = FontRaster.createCache {maxEntries = 512, maxBytes = 1048576}
-      val img1 = DrawRaster.rasterize (book, opts) sc
-      val img2 = DrawRaster.rasterizeWithCache (cache, book, opts) sc
-      val img3 = DrawRaster.rasterizeWithCache (cache, book, opts) sc
+      val img1 = DrawRaster.rasterize opts sc
+      val img2 = DrawRaster.rasterizeWithCache (cache, opts) sc
+      val img3 = DrawRaster.rasterizeWithCache (cache, opts) sc
       val st = FontRaster.cacheStats cache
     in
       check ("DrawRaster.rasterize and rasterizeWithCache produce identical 160x120 pixels",
@@ -565,7 +565,7 @@ struct
       val book = FontBook.default ()
       val (sc, triCount) = buildSurface3dScene (book, 6, 6, 140.0, 110.0)
       val vec2d = Draw3d.projectTo2d (Draw3d.BspExactVector {maxBspFragments = 200000}) sc
-      val zImg = Draw3d.rasterizeZBuffer (book, {dpi = 72.0, supersample = 1}) sc
+      val zImg = Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 1} sc
     in
       check ("Draw3d.projectTo2d (BspExactVector) projects 72-triangle surface mesh",
              triCount = 72 andalso Real.== (#widthPt vec2d, 140.0) andalso Real.== (#heightPt vec2d, 110.0));
@@ -730,10 +730,10 @@ struct
         dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone,
         lcdText = false, clipRectPx = NONE, limits = DrawRaster.defaultLimits
       }
-      val (imgCold, coldMs) = timeMs (fn () => DrawRaster.rasterize (book, opts) sc)
+      val (imgCold, coldMs) = timeMs (fn () => DrawRaster.rasterize opts sc)
       val cache = FontRaster.createCache {maxEntries = 1024, maxBytes = 4194304}
-      val _ = DrawRaster.rasterizeWithCache (cache, book, opts) sc
-      val (imgWarm, warmMs) = timeMs (fn () => DrawRaster.rasterizeWithCache (cache, book, opts) sc)
+      val _ = DrawRaster.rasterizeWithCache (cache, opts) sc
+      val (imgWarm, warmMs) = timeMs (fn () => DrawRaster.rasterizeWithCache (cache, opts) sc)
       val () =
         if Image.width imgCold = 800 andalso Image.height imgCold = 600
            andalso Image.width imgWarm = 800 andalso Image.height imgWarm = 600 then ()
@@ -758,7 +758,7 @@ struct
       val (vec2d, bspMs) = timeMs (fn () =>
         Draw3d.projectTo2d (Draw3d.BspExactVector {maxBspFragments = 200000}) sc)
       val (zImg, zMs) = timeMs (fn () =>
-        Draw3d.rasterizeZBuffer (book, {dpi = 72.0, supersample = 2}) sc)
+        Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 2} sc)
       val () =
         if Real.== (#widthPt vec2d, 480.0)
            andalso Image.width zImg = 480 andalso Image.height zImg = 360 then ()

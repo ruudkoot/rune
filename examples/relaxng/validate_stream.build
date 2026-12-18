@@ -1,0 +1,4 @@
+libraries xml relaxng end
+files
+  validate_stream.sml
+end

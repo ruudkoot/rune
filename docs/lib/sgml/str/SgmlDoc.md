@@ -24,33 +24,33 @@ What each means is on [`SGML_DOC`](../sig/SGML_DOC.md); the types are this struc
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`diff_stats`](../sig/SGML_DOC.md#type-diff_stats) | `{changedSpans : int, originalBytes : int, preservedBytes : int, updatedBytes : int}` |
+| type | [`diff_stats`](../sig/SGML_DOC.md#type-diff_stats) | `{deletedNodes : int, insertedNodes : int, preservedBytes : int, rewrittenNodes : int, totalBytes : int}` |
 | type | [`doc`](../sig/SGML_DOC.md#type-doc) | *a type of its own* |
 | type | [`edit_options`](../sig/SGML_DOC.md#type-edit_options) | `{expandEntityOnEdit : bool, materializeOmittedTags : bool, preserveQuoteStyle : bool}` |
-| val | [`addInternalEntity`](../sig/SGML_DOC.md#val-addinternalentity) | `string -> string -> doc -> doc` |
-| val | [`appendChild`](../sig/SGML_DOC.md#val-appendchild) | `SgmlPath.step list -> Sgml.node -> doc -> doc` |
+| val | [`addInternalEntity`](../sig/SGML_DOC.md#val-addinternalentity) | `doc * string * string -> doc` |
+| val | [`appendChild`](../sig/SGML_DOC.md#val-appendchild) | `doc * SgmlPath.step list * Sgml.node -> doc` |
 | val | [`defaultEditOptions`](../sig/SGML_DOC.md#val-defaulteditoptions) | `edit_options` |
-| val | [`deleteInternalEntity`](../sig/SGML_DOC.md#val-deleteinternalentity) | `string -> doc -> doc` |
-| val | [`deleteNode`](../sig/SGML_DOC.md#val-deletenode) | `SgmlPath.step list -> doc -> doc` |
+| val | [`deleteInternalEntity`](../sig/SGML_DOC.md#val-deleteinternalentity) | `doc * string -> doc` |
+| val | [`deleteNode`](../sig/SGML_DOC.md#val-deletenode) | `doc * SgmlPath.step list -> doc` |
 | val | [`diffStats`](../sig/SGML_DOC.md#val-diffstats) | `doc -> diff_stats` |
-| val | [`insertAfter`](../sig/SGML_DOC.md#val-insertafter) | `SgmlPath.step list -> Sgml.node -> doc -> doc` |
-| val | [`insertBefore`](../sig/SGML_DOC.md#val-insertbefore) | `SgmlPath.step list -> Sgml.node -> doc -> doc` |
+| val | [`insertAfter`](../sig/SGML_DOC.md#val-insertafter) | `doc * SgmlPath.step list * Sgml.node -> doc` |
+| val | [`insertBefore`](../sig/SGML_DOC.md#val-insertbefore) | `doc * SgmlPath.step list * Sgml.node -> doc` |
 | val | [`parse`](../sig/SGML_DOC.md#val-parse) | `string -> doc` |
 | val | [`parseBytes`](../sig/SGML_DOC.md#val-parsebytes) | `SgmlConfig.config -> Word8Vector.vector -> doc` |
 | val | [`parseFile`](../sig/SGML_DOC.md#val-parsefile) | `SgmlConfig.config -> string -> doc` |
 | val | [`parseWith`](../sig/SGML_DOC.md#val-parsewith) | `SgmlConfig.config -> string -> doc` |
-| val | [`prependChild`](../sig/SGML_DOC.md#val-prependchild) | `SgmlPath.step list -> Sgml.node -> doc -> doc` |
-| val | [`removeAttr`](../sig/SGML_DOC.md#val-removeattr) | `SgmlPath.step list -> string -> doc -> doc` |
-| val | [`renameElement`](../sig/SGML_DOC.md#val-renameelement) | `SgmlPath.step list -> string -> doc -> doc` |
-| val | [`replaceNode`](../sig/SGML_DOC.md#val-replacenode) | `SgmlPath.step list -> Sgml.node -> doc -> doc` |
-| val | [`setAttr`](../sig/SGML_DOC.md#val-setattr) | `SgmlPath.step list -> string -> string -> doc -> doc` |
-| val | [`setAttrWith`](../sig/SGML_DOC.md#val-setattrwith) | `edit_options -> SgmlPath.step list -> string -> string -> doc -> doc` |
-| val | [`setBoolAttr`](../sig/SGML_DOC.md#val-setboolattr) | `SgmlPath.step list -> string -> bool -> doc -> doc` |
-| val | [`setComment`](../sig/SGML_DOC.md#val-setcomment) | `int -> string -> doc -> doc` |
-| val | [`setInternalEntity`](../sig/SGML_DOC.md#val-setinternalentity) | `string -> string -> doc -> doc` |
-| val | [`setMarkedSectionStatus`](../sig/SGML_DOC.md#val-setmarkedsectionstatus) | `int -> SgmlStream.marked_section_status -> doc -> doc` |
-| val | [`setPI`](../sig/SGML_DOC.md#val-setpi) | `int -> string -> doc -> doc` |
-| val | [`setText`](../sig/SGML_DOC.md#val-settext) | `SgmlPath.step list -> string -> doc -> doc` |
+| val | [`prependChild`](../sig/SGML_DOC.md#val-prependchild) | `doc * SgmlPath.step list * Sgml.node -> doc` |
+| val | [`removeAttr`](../sig/SGML_DOC.md#val-removeattr) | `doc * SgmlPath.step list * string -> doc` |
+| val | [`renameElement`](../sig/SGML_DOC.md#val-renameelement) | `doc * SgmlPath.step list * string -> doc` |
+| val | [`replaceNode`](../sig/SGML_DOC.md#val-replacenode) | `doc * SgmlPath.step list * Sgml.node -> doc` |
+| val | [`setAttr`](../sig/SGML_DOC.md#val-setattr) | `doc * SgmlPath.step list * string * string -> doc` |
+| val | [`setAttrWith`](../sig/SGML_DOC.md#val-setattrwith) | `edit_options -> doc * SgmlPath.step list * string * string -> doc` |
+| val | [`setBoolAttr`](../sig/SGML_DOC.md#val-setboolattr) | `doc * SgmlPath.step list * string * bool -> doc` |
+| val | [`setComment`](../sig/SGML_DOC.md#val-setcomment) | `doc * int * string -> doc` |
+| val | [`setInternalEntity`](../sig/SGML_DOC.md#val-setinternalentity) | `doc * string * string -> doc` |
+| val | [`setMarkedSectionStatus`](../sig/SGML_DOC.md#val-setmarkedsectionstatus) | `doc * int * SgmlStream.marked_section_status -> doc` |
+| val | [`setPI`](../sig/SGML_DOC.md#val-setpi) | `doc * int * string -> doc` |
+| val | [`setText`](../sig/SGML_DOC.md#val-settext) | `doc * SgmlPath.step list * string -> doc` |
 | val | [`toBytes`](../sig/SGML_DOC.md#val-tobytes) | `doc -> Word8Vector.vector` |
 | val | [`toSgml`](../sig/SGML_DOC.md#val-tosgml) | `doc -> Sgml.document_rec` |
 | val | [`toString`](../sig/SGML_DOC.md#val-tostring) | `doc -> string` |

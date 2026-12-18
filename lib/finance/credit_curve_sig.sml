@@ -1,7 +1,7 @@
 (* Single-name credit survival and piecewise-constant hazard-rate curves
    bootstrapped from ISDA standard par CDS spread quotes.
 
-   Area: Finance *)
+   Area: Mathematics, time, and finance *)
 signature CREDIT_CURVE =
 sig
   (* Immutable calibrated credit survival curve for a reference entity or counterparty. *)

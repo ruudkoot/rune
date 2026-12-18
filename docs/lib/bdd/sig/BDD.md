@@ -1,6 +1,6 @@
 # signature BDD
 
-[Binary decision diagrams](../README.md) &rsaquo; Binary decision diagrams &rsaquo; **BDD**
+[Binary decision diagrams](../README.md) &rsaquo; Logic and solvers &rsaquo; **BDD**
 
 |  |  |
 | --- | --- |

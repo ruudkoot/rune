@@ -1,6 +1,6 @@
 # signature MD_CONFIG
 
-[Markdown](../README.md) &rsaquo; Markdown &rsaquo; **MD_CONFIG**
+[Markdown](../README.md) &rsaquo; Text and terminals &rsaquo; **MD_CONFIG**
 
 |  |  |
 | --- | --- |

@@ -1,0 +1,356 @@
+{
+ "signatures": {
+  "FLAC": {
+   "doc": "IETF RFC 9639 Free Lossless Audio Codec (FLAC) and RFC 9639 section 10 Ogg\nFLAC reader, O(1) header inspector, compression-level 0..8 lossless encoder,\ncomplete metadata codec, and surgical metadata updater over `lib/audio`,\n`lib/ogg`, `lib/compress`, and `lib/digest`.\n\n**See also** `AUDIO`, `OGG`, `FLAC_STREAM`, `MD5`\n\n",
+   "page": "sig/FLAC.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "container",
+     "spec": "datatype container =\n    NativeFlac\n  | OggFlac",
+     "doc": "Container wrapper carrying the FLAC stream.\n\n",
+     "page": "sig/FLAC.md#type-container"
+    },
+    {
+     "kind": "datatype",
+     "name": "parse_mode",
+     "spec": "datatype parse_mode =\n    Strict\n  | Lenient",
+     "doc": "Parsing strictness for CRC-8/CRC-16/MD5 and non-standard prefixes.\n\n",
+     "page": "sig/FLAC.md#type-parse_mode"
+    },
+    {
+     "kind": "type",
+     "name": "stream_info",
+     "spec": "type stream_info = {\n  minBlockSize : int,\n  maxBlockSize : int,\n  minFrameSize : int,\n  maxFrameSize : int,\n  sampleRate : int,\n  channels : int,\n  bitsPerSample : int,\n  totalSamples : IntInf.int,\n  md5 : Word8Vector.vector\n}",
+     "doc": "RFC 9639 section 8.2 `STREAMINFO` block (metadata type 0).\n\n",
+     "page": "sig/FLAC.md#type-stream_info"
+    },
+    {
+     "kind": "type",
+     "name": "seek_point",
+     "spec": "type seek_point = {\n  sampleNumber : IntInf.int,\n  streamOffset : IntInf.int,\n  frameSamples : int\n}",
+     "doc": "One entry in a `SEEKTABLE` metadata block (type 3).\n\n",
+     "page": "sig/FLAC.md#type-seek_point"
+    },
+    {
+     "kind": "type",
+     "name": "application_block",
+     "spec": "type application_block = {\n  id : string,\n  data : Word8Vector.vector\n}",
+     "doc": "One `APPLICATION` metadata block (type 2, 4-byte ID + payload).\n\n",
+     "page": "sig/FLAC.md#type-application_block"
+    },
+    {
+     "kind": "type",
+     "name": "cuesheet_index",
+     "spec": "type cuesheet_index = {\n  offset : IntInf.int,\n  number : int\n}",
+     "doc": "One index point inside a `CUESHEET` track.\n\n",
+     "page": "sig/FLAC.md#type-cuesheet_index"
+    },
+    {
+     "kind": "type",
+     "name": "cuesheet_track",
+     "spec": "type cuesheet_track = {\n  offset : IntInf.int,\n  number : int,\n  isrc : string,\n  isAudio : bool,\n  preEmphasis : bool,\n  indices : cuesheet_index list\n}",
+     "doc": "One track inside a `CUESHEET` metadata block (type 5).\n\n",
+     "page": "sig/FLAC.md#type-cuesheet_track"
+    },
+    {
+     "kind": "type",
+     "name": "cuesheet",
+     "spec": "type cuesheet = {\n  mediaCatalogNumber : string,\n  leadInSamples : IntInf.int,\n  isCompactDisc : bool,\n  tracks : cuesheet_track list\n}",
+     "doc": "RFC 9639 section 8.7 `CUESHEET` metadata block (type 5).\n\n",
+     "page": "sig/FLAC.md#type-cuesheet"
+    },
+    {
+     "kind": "type",
+     "name": "picture",
+     "spec": "type picture = {\n  pictureType : int,\n  mimeType : string,\n  description : string,\n  width : int,\n  height : int,\n  colorDepth : int,\n  indexedColors : int,\n  data : Word8Vector.vector\n}",
+     "doc": "RFC 9639 section 8.8 `PICTURE` cover-art metadata block (type 6).\n\n",
+     "page": "sig/FLAC.md#type-picture"
+    },
+    {
+     "kind": "type",
+     "name": "raw_block",
+     "spec": "type raw_block = {\n  blockType : int,\n  data : Word8Vector.vector\n}",
+     "doc": "Preserved unrecognized metadata block.\n\n",
+     "page": "sig/FLAC.md#type-raw_block"
+    },
+    {
+     "kind": "type",
+     "name": "metadata",
+     "spec": "type metadata = {\n  vorbisComment : Ogg.vorbis_comment option,\n  seekTable : seek_point list,\n  pictures : picture list,\n  cuesheet : cuesheet option,\n  applications : application_block list,\n  paddingBytes : int,\n  rawBlocks : raw_block list\n}",
+     "doc": "Complete collection of FLAC metadata blocks (excluding mandatory `STREAMINFO`).\n\n",
+     "page": "sig/FLAC.md#type-metadata"
+    },
+    {
+     "kind": "type",
+     "name": "header_info",
+     "spec": "type header_info = {\n  container : container,\n  streamInfo : stream_info,\n  channelLayout : Audio.channel_layout,\n  audioOffset : int\n}",
+     "doc": "Decoded header information returned in O(1) by `inspectHeader` and carried on `document`.\n\n",
+     "page": "sig/FLAC.md#type-header_info"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  header : header_info,\n  audio : Audio.t,\n  metadata : metadata\n}",
+     "doc": "Complete decoded FLAC document combining header, lossless audio clip, and all metadata.\n\n",
+     "page": "sig/FLAC.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  mode : parse_mode,\n  verifyMd5 : bool,\n  maxChannels : int,\n  maxSampleRate : int,\n  maxBlockSize : int,\n  maxTotalSamples : int,\n  maxDataBytes : int,\n  maxMetadataBytes : int,\n  maxMetadataBlocks : int\n}",
+     "doc": "Pre-allocation resource bounds enforced against untrusted FLAC / Ogg FLAC inputs.\n\n",
+     "page": "sig/FLAC.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "encode_options",
+     "spec": "type encode_options = {\n  container : container,\n  level : int,\n  blockSize : int option,\n  bitsPerSample : int option,\n  emitSeekTable : bool,\n  verify : bool,\n  metadata : metadata\n}",
+     "doc": "Complete encoder configuration for `encodeWith` and `encodeFileWith`.\n\n",
+     "page": "sig/FLAC.md#type-encode_options"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidSignature\n  | InvalidMetadata\n  | InvalidFrame\n  | BadCrc\n  | BadMd5\n  | UnsupportedFormat\n  | TruncatedData\n  | LimitExceeded",
+     "doc": "Structured diagnostic categories carried by `FlacError`.\n\n",
+     "page": "sig/FLAC.md#type-error_code"
+    },
+    {
+     "kind": "exception",
+     "name": "FlacError",
+     "spec": "exception FlacError of {code : error_code, offset : int option, message : string}",
+     "doc": "Raised on malformed FLAC/Ogg FLAC input, CRC/MD5 failures, or security limit violations.\n\n",
+     "page": "sig/FLAC.md#exn-flacerror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default lenient limits (MD5 verified, 8 ch, 655350 Hz, 65535 blocksize, 134M samples, 256 MiB data, 16 MiB metadata).\n\n**Example** `#verifyMd5 defaultLimits andalso #maxChannels defaultLimits = 8`\n\n",
+     "page": "sig/FLAC.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "strictLimits",
+     "spec": "val strictLimits : limits",
+     "doc": "Strict limits enforcing CRC-8, CRC-16, MD5, and RFC 9639 structural rules.\n\n**Example** `#mode strictLimits = Strict andalso #verifyMd5 strictLimits`\n\n",
+     "page": "sig/FLAC.md#val-strictlimits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMetadata",
+     "spec": "val defaultMetadata : metadata",
+     "doc": "Empty metadata record with no comments, pictures, cuesheet, seekpoints, or padding.\n\n",
+     "page": "sig/FLAC.md#val-defaultmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEncodeOptions",
+     "spec": "val defaultEncodeOptions : encode_options",
+     "doc": "Default encoder options (`NativeFlac`, level `5`, auto blocksize &amp; bit depth, seektable off, verify off).\n\n",
+     "page": "sig/FLAC.md#val-defaultencodeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "inspectHeader",
+     "spec": "val inspectHeader : Word8Vector.vector -> header_info",
+     "doc": "`inspectHeader bytes` parses `STREAMINFO` and metadata headers in O(1) without decoding audio frames.\n\nAuto-detects both Native FLAC (`\"fLaC\"`) and Ogg FLAC (`\"OggS\"`).\n\n**Example** `let val a = Audio.silence {frames = 64, sampleRate = 48000, format = Audio.S16, layout = Audio.Stereo, packing = Audio.Interleaved} val h = inspectHeader (encode a) in #sampleRate (#streamInfo h) = 48000 andalso #channels (#streamInfo h) = 2 end`\n\n",
+     "page": "sig/FLAC.md#val-inspectheader"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : Word8Vector.vector -> Audio.t",
+     "doc": "`decode bytes` decodes a Native or Ogg FLAC byte vector into `Audio.t` using `defaultLimits`.\n\n",
+     "page": "sig/FLAC.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWithLimits",
+     "spec": "val decodeWithLimits : limits -> Word8Vector.vector -> Audio.t",
+     "doc": "`decodeWithLimits limits bytes` decodes a Native or Ogg FLAC byte vector enforcing `limits`.\n\n",
+     "page": "sig/FLAC.md#val-decodewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocument",
+     "spec": "val decodeDocument : Word8Vector.vector -> document",
+     "doc": "`decodeDocument bytes` decodes header, audio, and all metadata blocks using `defaultLimits`.\n\n",
+     "page": "sig/FLAC.md#val-decodedocument"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocumentWithLimits",
+     "spec": "val decodeDocumentWithLimits : limits -> Word8Vector.vector -> document",
+     "doc": "`decodeDocumentWithLimits limits bytes` decodes a full FLAC/Ogg FLAC document enforcing `limits`.\n\n",
+     "page": "sig/FLAC.md#val-decodedocumentwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "decodeFile",
+     "spec": "val decodeFile : string -> Audio.t",
+     "doc": "`decodeFile path` reads and decodes a `.flac` or `.oga` file from disk using `defaultLimits`.\n\n",
+     "page": "sig/FLAC.md#val-decodefile"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocumentFile",
+     "spec": "val decodeDocumentFile : string -> document",
+     "doc": "`decodeDocumentFile path` reads and decodes a full `.flac` or `.oga` document from disk.\n\n",
+     "page": "sig/FLAC.md#val-decodedocumentfile"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : Audio.t -> Word8Vector.vector",
+     "doc": "`encode audio` encodes `audio` as a lossless Native FLAC stream at compression level `5`.\n\n**Example** `let val a = Audio.tabulate {frames = 32, sampleRate = 48000, format = Audio.S16, layout = Audio.Mono, packing = Audio.Interleaved} (fn (i, _) => Real.fromInt i / 64.0) in Audio.toCompactBytes (decode (encode a)) = Audio.toCompactBytes a end`\n\n",
+     "page": "sig/FLAC.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWith",
+     "spec": "val encodeWith : encode_options -> Audio.t -> Word8Vector.vector",
+     "doc": "`encodeWith opts audio` encodes `audio` with explicit container, compression level, blocksize, bit depth, seektable, verification, and metadata.\n\n",
+     "page": "sig/FLAC.md#val-encodewith"
+    },
+    {
+     "kind": "val",
+     "name": "encodeFile",
+     "spec": "val encodeFile : string -> Audio.t -> unit",
+     "doc": "`encodeFile path audio` writes `encode audio` directly to `path`.\n\n",
+     "page": "sig/FLAC.md#val-encodefile"
+    },
+    {
+     "kind": "val",
+     "name": "encodeFileWith",
+     "spec": "val encodeFileWith : encode_options -> string -> Audio.t -> unit",
+     "doc": "`encodeFileWith opts path audio` writes `encodeWith opts audio` directly to `path`.\n\n",
+     "page": "sig/FLAC.md#val-encodefilewith"
+    },
+    {
+     "kind": "val",
+     "name": "updateMetadata",
+     "spec": "val updateMetadata : {bytes : Word8Vector.vector, metadata : metadata} -> Word8Vector.vector",
+     "doc": "`updateMetadata {bytes, metadata}` rewrites metadata blocks in a Native FLAC buffer.\n\nPreserves `STREAMINFO` and every encoded audio frame byte-for-byte without\nre-encoding audio samples.\n\n",
+     "page": "sig/FLAC.md#val-updatemetadata"
+    },
+    {
+     "kind": "val",
+     "name": "computePcmMd5",
+     "spec": "val computePcmMd5 : {bitsPerSample : int} -> Audio.t -> Word8Vector.vector",
+     "doc": "`computePcmMd5 {bitsPerSample} audio` computes the normative RFC 9639 16-byte MD5 signature of `audio`.\n\n",
+     "page": "sig/FLAC.md#val-computepcmmd5"
+    }
+   ]
+  },
+  "FLAC_STREAM": {
+   "doc": "Constant-memory frame-by-frame streaming FLAC reader (with `SEEKTABLE`\nsample-accurate seeking) and streaming FLAC writer with in-place\n`STREAMINFO` \\+ MD5 backpatching (docs/plans/lib/flac.md, M6).\n\n**See also** `FLAC`, `AUDIO`\n\n",
+   "page": "sig/FLAC_STREAM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Streaming Native FLAC file reader.\n\n",
+     "page": "sig/FLAC_STREAM.md#type-reader"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Streaming Native FLAC file writer supporting incremental block writes.\n\n",
+     "page": "sig/FLAC_STREAM.md#type-writer"
+    },
+    {
+     "kind": "val",
+     "name": "openReader",
+     "spec": "val openReader : Flac.limits -> string -> reader",
+     "doc": "`openReader limits path` opens a Native FLAC file, parses its metadata headers without decoding audio frames, and returns a streaming `reader`.\n\n",
+     "page": "sig/FLAC_STREAM.md#val-openreader"
+    },
+    {
+     "kind": "val",
+     "name": "readerHeader",
+     "spec": "val readerHeader : reader -> Flac.header_info",
+     "doc": "`readerHeader r` returns the `Flac.header_info` parsed when `r` was opened.\n\n",
+     "page": "sig/FLAC_STREAM.md#val-readerheader"
+    },
+    {
+     "kind": "val",
+     "name": "readerMetadata",
+     "spec": "val readerMetadata : reader -> Flac.metadata",
+     "doc": "`readerMetadata r` returns the `Flac.metadata` parsed when `r` was opened.\n\n",
+     "page": "sig/FLAC_STREAM.md#val-readermetadata"
+    },
+    {
+     "kind": "val",
+     "name": "currentSample",
+     "spec": "val currentSample : reader -> IntInf.int",
+     "doc": "`currentSample r` returns the 0-based sample index of the next frame to be read.\n\n",
+     "page": "sig/FLAC_STREAM.md#val-currentsample"
+    },
+    {
+     "kind": "val",
+     "name": "readFrame",
+     "spec": "val readFrame : reader -> Audio.t option",
+     "doc": "`readFrame r` decodes and returns the next FLAC frame as `SOME clip`, or `NONE` at end-of-stream.\n\n",
+     "page": "sig/FLAC_STREAM.md#val-readframe"
+    },
+    {
+     "kind": "val",
+     "name": "seekToSample",
+     "spec": "val seekToSample : reader * IntInf.int -> unit",
+     "doc": "`seekToSample (r, targetSample)` seeks `r` to `targetSample` using `SEEKTABLE` and frame sync.\n\nTrims cleanly so the next `readFrame` begins at exact sample `targetSample`.\n\n",
+     "page": "sig/FLAC_STREAM.md#val-seektosample"
+    },
+    {
+     "kind": "val",
+     "name": "closeReader",
+     "spec": "val closeReader : reader -> unit",
+     "doc": "`closeReader r` closes the underlying binary file handle (idempotent).\n\n",
+     "page": "sig/FLAC_STREAM.md#val-closereader"
+    },
+    {
+     "kind": "val",
+     "name": "foldFrames",
+     "spec": "val foldFrames : Flac.limits -> string -> (Audio.t * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldFrames limits path f init` folds `f (frameClip, acc)` over every frame of `path` in O(1) memory and always closes the file.\n\n",
+     "page": "sig/FLAC_STREAM.md#val-foldframes"
+    },
+    {
+     "kind": "val",
+     "name": "openWriter",
+     "spec": "val openWriter : {\n  path : string,\n  sampleRate : int,\n  format : Audio.sample_format,\n  layout : Audio.channel_layout,\n  level : int,\n  blockSize : int option,\n  metadata : Flac.metadata\n} -> writer",
+     "doc": "`openWriter spec` opens `path` for constant-memory streaming Native FLAC encoding.\n\n",
+     "page": "sig/FLAC_STREAM.md#val-openwriter"
+    },
+    {
+     "kind": "val",
+     "name": "writeFrames",
+     "spec": "val writeFrames : writer * Audio.t -> unit",
+     "doc": "`writeFrames (w, clip)` encodes and streams frames from `clip` into `w`, updating the running RFC 1321 MD5 digest.\n\n",
+     "page": "sig/FLAC_STREAM.md#val-writeframes"
+    },
+    {
+     "kind": "val",
+     "name": "samplesWritten",
+     "spec": "val samplesWritten : writer -> IntInf.int",
+     "doc": "`samplesWritten w` returns the total sample frames written to `w` so far.\n\n",
+     "page": "sig/FLAC_STREAM.md#val-sampleswritten"
+    },
+    {
+     "kind": "val",
+     "name": "closeWriter",
+     "spec": "val closeWriter : writer -> unit",
+     "doc": "`closeWriter w` flushes any buffered partial block, backpatches `STREAMINFO` (totalSamples, min/maxFrameSize, MD5) in-place, and closes `w`.\n\n",
+     "page": "sig/FLAC_STREAM.md#val-closewriter"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Flac": "FLAC",
+  "FlacStream": "FLAC_STREAM"
+ }
+}

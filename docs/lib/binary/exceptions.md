@@ -4,10 +4,12 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `CapacityExceeded`: [`reserve`](sig/BYTE_BUF.md#val-reserve) of BYTE_BUF
-- `Domain`: [`newBounded`](sig/BYTE_BUF.md#val-newbounded) of BYTE_BUF, [`padAlign`](sig/BYTE_BUF.md#val-padalign) of BYTE_BUF, [`copySelf`](sig/BYTE_BUF.md#val-copyself) of BYTE_BUF
-- `Size`: [`swap16`](sig/BINARY.md#val-swap16) of BINARY, [`swap32`](sig/BINARY.md#val-swap32) of BINARY
-- `Subscript`: [`getU8`](sig/BINARY.md#val-getu8) of BINARY, [`sub`](sig/BYTE_BUF.md#val-sub) of BYTE_BUF, [`update`](sig/BYTE_BUF.md#val-update) of BYTE_BUF
+- `CapacityExceeded`: [`ensure`](sig/BYTE_BUF.md#val-ensure) of BYTE_BUF, [`reserve`](sig/BYTE_BUF.md#val-reserve) of BYTE_BUF
+- `Domain`: [`vlqBELength`](sig/BINARY.md#val-vlqbelength) of BINARY, [`readBits`](sig/BIT_READER.md#val-readbits) of BIT_READER, [`newBounded`](sig/BYTE_BUF.md#val-newbounded) of BYTE_BUF, [`pushVlqBE`](sig/BYTE_BUF.md#val-pushvlqbe) of BYTE_BUF, [`pushFourcc`](sig/BYTE_BUF.md#val-pushfourcc) of BYTE_BUF, [`padAlign`](sig/BYTE_BUF.md#val-padalign) of BYTE_BUF, [`copySelf`](sig/BYTE_BUF.md#val-copyself) of BYTE_BUF, [`encodeUnsigned`](sig/LEB128.md#val-encodeunsigned) of LEB128
+- `PemError`: [`decode`](sig/PEM.md#val-decode) of PEM
+- `Size`: [`swap16`](sig/BINARY.md#val-swap16) of BINARY, [`swap24`](sig/BINARY.md#val-swap24) of BINARY, [`swap32`](sig/BINARY.md#val-swap32) of BINARY
+- `Subscript`: [`getU8`](sig/BINARY.md#val-getu8) of BINARY, [`fourcc`](sig/BINARY.md#val-fourcc) of BINARY, [`sub`](sig/BYTE_BUF.md#val-sub) of BYTE_BUF, [`update`](sig/BYTE_BUF.md#val-update) of BYTE_BUF
+- `Truncated`: [`skip`](sig/BYTE_READER.md#val-skip) of BYTE_READER
 
 ---
 

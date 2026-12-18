@@ -15,7 +15,7 @@
      06c4c8eaf7b0bf34 PropertyValueAliases.txt
      6ed3ee967c9dfdf6 confusables.txt
 
-   Area: Unicode *)
+   Area: Text and terminals *)
 structure UnicodeSecurityData =
 struct
   val version = "18.0.0"

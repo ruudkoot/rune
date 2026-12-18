@@ -17,13 +17,14 @@ multi-chunk `APP2` ICC profiles exceeding 64 KiB; Adobe `APP14` `RGB`, `YCbCr`,
 inverted `CMYK`, and inverted `YCCK`; and 2-pass ITU-T T.81 Annex K.2 16-bit
 length-limited optimal Huffman coding.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [l](index/l.md) [m](index/m.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Graphics
 
 | Signature |  |
 | --- | --- |
 | [`JPEG`](sig/JPEG.md) | ITU-T T.81 (SOF0, SOF1 8/12-bit, SOF2 Progressive decode and encode, SOF3 Lossless DPCM), JFIF 1.02, Exif APP1, multi-chunk ICC APP2, and Adobe APP14 (RGB, YCbCr, inverted CMYK, inverted YCCK) codec. |
+| [`JPEG_STREAM`](sig/JPEG_STREAM.md) | Constant-memory MCU-row streaming JPEG file reader and writer. |
 
 ---
 

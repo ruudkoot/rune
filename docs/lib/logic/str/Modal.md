@@ -1,6 +1,6 @@
 # structure Modal
 
-[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic &rsaquo; [Structures](../structures.md) &rsaquo; **Modal**
+[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic and solvers &rsaquo; [Structures](../structures.md) &rsaquo; **Modal**
 
 |  |  |
 | --- | --- |

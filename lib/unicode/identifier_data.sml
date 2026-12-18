@@ -12,7 +12,7 @@
 
      09c928886a178fca DerivedCoreProperties.txt
 
-   Area: Unicode *)
+   Area: Text and terminals *)
 structure UnicodeIdentifierData =
 struct
   val version = "18.0.0"

@@ -57,8 +57,14 @@ sig
   (* `ancestors c` lists cursors for every ancestor of `c`, nearest parent first. *)
   val ancestors : cursor -> cursor list
 
+  (* `ancestorsOrSelf c` lists `c` followed by `ancestors c`. *)
+  val ancestorsOrSelf : cursor -> cursor list
+
   (* `descendants c` lists cursors for every strict descendant in preorder. *)
   val descendants : cursor -> cursor list
+
+  (* `descendantsOrSelf c` lists `c` followed by `descendants c` in preorder. *)
+  val descendantsOrSelf : cursor -> cursor list
 
   (* `precedingSiblings c` lists preceding siblings in document order. *)
   val precedingSiblings : cursor -> cursor list
@@ -66,8 +72,19 @@ sig
   (* `followingSiblings c` lists following siblings in document order. *)
   val followingSiblings : cursor -> cursor list
 
-  (* `findById (c, id)` locates the first element carrying `ID` equal to `id`. *)
-  val findById : cursor * string -> cursor option
+  (* `preceding c` lists all nodes preceding `c` in document order excluding
+     ancestors of `c`. *)
+  val preceding : cursor -> cursor list
+
+  (* `following c` lists all nodes following `c` in document order excluding
+     descendants of `c`. *)
+  val following : cursor -> cursor list
+
+  (* `findById (doc, id)` locates the first element in `doc` carrying an
+     `ID` attribute equal to `id`.
+
+     Example: `isSome (SgmlCursor.findById (Sgml.parse "<!DOCTYPE a [<!ELEMENT a - - (#PCDATA)><!ATTLIST a id ID #REQUIRED>]><a id=\"x1\">hi</a>", "x1"))` *)
+  val findById : Sgml.document * string -> cursor option
 
   (* `treeLocOf c` returns the 1-based element child-index path from root to `c`. *)
   val treeLocOf : cursor -> int list

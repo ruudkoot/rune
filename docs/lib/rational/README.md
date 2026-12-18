@@ -8,9 +8,9 @@ modes, exact IEEE-754 binary64 conversion via `fromRealExact`,
 continued-fraction simplest-rational approximation via `rationalize`, and
 textual formatting and parsing.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [c](index/c.md) [d](index/d.md) [f](index/f.md) [i](index/i.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [z](index/z.md) [symbols](index/symbols.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Rational numbers
+## Mathematics, time, and finance
 
 | Signature |  |
 | --- | --- |

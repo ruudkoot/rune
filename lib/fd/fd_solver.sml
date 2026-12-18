@@ -237,7 +237,7 @@ struct
       val tr = #trail st
       val len = DynArray.length tr
     in
-      if mark < 0 orelse mark > len then raise Subscript
+      if mark < 0 orelse mark > len then raise Domain
       else
         let
           val () = clearQueues st

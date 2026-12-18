@@ -1,0 +1,40 @@
+name	kind	signature	realisations	status	origin	source
+FD_SET	signature			required	declared	lib/relation/fd_set_sig.sml
+K_REL	signature			required	declared	lib/relation/rel_ivm_sig.sml
+ORD_HASH	signature			required	declared	lib/relation/ord_hash_sig.sml
+REL	signature			required	declared	lib/relation/rel_sig.sml
+REL_COL	signature			required	declared	lib/relation/rel_col_sig.sml
+REL_EXPR	signature			required	declared	lib/relation/rel_expr_sig.sml
+REL_FMT	signature			required	declared	lib/relation/rel_fmt_sig.sml
+REL_IO	signature			required	declared	lib/relation/rel_io_sig.sml
+REL_IVM	signature			required	declared	lib/relation/rel_ivm_sig.sml
+REL_OLTP	signature			required	declared	lib/relation/rel_oltp_sig.sml
+REL_PLAN	signature			required	declared	lib/relation/rel_plan_sig.sml
+REL_RECORD	signature			required	declared	lib/relation/rel_record_sig.sml
+REL_REPL	signature			required	declared	lib/relation/rel_repl_sig.sml
+REL_SCHEMA	signature			required	declared	lib/relation/rel_table_sig.sml
+REL_SQLITE	signature			required	declared	lib/relation/rel_sqlite_sig.sml
+REL_TABLE	signature			required	declared	lib/relation/rel_table_sig.sml
+REL_WCOJ	signature			required	declared	lib/relation/rel_wcoj_sig.sml
+SEMIRING	signature			required	declared	lib/relation/rel_ivm_sig.sml
+FdSet	structure	FD_SET		required	claimed	lib/relation/fd_set.sml
+KRelFn	functor	K_REL	where type w = S.w	required	claimed	lib/relation/rel_ivm.sml
+OrdHash	structure	ORD_HASH		required	claimed	lib/relation/ord_hash.sml
+Rel	structure	REL		required	claimed	lib/relation/rel.sml
+RelCol	structure	REL_COL		required	claimed	lib/relation/rel_col.sml
+RelExpr	structure	REL_EXPR		required	claimed	lib/relation/rel_expr.sml
+RelFmt	structure	REL_FMT		required	claimed	lib/relation/rel_fmt.sml
+RelIo	structure	REL_IO		required	claimed	lib/relation/rel_io.sml
+RelIvm	structure	REL_IVM		required	claimed	lib/relation/rel_ivm.sml
+RelIvm.BoolSemiring	structure	SEMIRING	where type w = bool	required	ascribed	lib/relation/rel_ivm.sml
+RelIvm.NatSemiring	structure	SEMIRING	where type w = int	required	ascribed	lib/relation/rel_ivm.sml
+RelIvm.TropicalSemiring	structure	SEMIRING		required	ascribed	lib/relation/rel_ivm.sml
+RelIvm.WhySemiring	structure	SEMIRING		required	ascribed	lib/relation/rel_ivm.sml
+RelIvm.ZSemiring	structure	SEMIRING	where type w = int	required	ascribed	lib/relation/rel_ivm.sml
+RelOltp	structure	REL_OLTP		required	claimed	lib/relation/rel_oltp.sml
+RelPlan	structure	REL_PLAN		required	claimed	lib/relation/rel_opt.sml
+RelRecord	structure	REL_RECORD		required	claimed	lib/relation/rel_record.sml
+RelRepl	structure	REL_REPL		required	claimed	lib/relation/rel_repl.sml
+RelSqlite	structure	REL_SQLITE		required	claimed	lib/relation/rel_sqlite.sml
+RelTableFn	functor	REL_TABLE	where type row = S.row and type key = S.key	required	claimed	lib/relation/rel_table_fn.sml
+RelWcoj	structure	REL_WCOJ		required	claimed	lib/relation/rel_wcoj.sml

@@ -1,6 +1,6 @@
 # signature NET_DRIVER
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; **NET_DRIVER**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; **NET_DRIVER**
 
 |  |  |
 | --- | --- |

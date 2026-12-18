@@ -1,5 +1,67 @@
 {
  "signatures": {
+  "MEDIA_TYPE": {
+   "doc": "RFC 9110 section 8.3.1 Media Type parser, formatter, and `Accept` content\nnegotiation shared across `lib/http`, `lib/rdf/http`, `lib/jsonrpc`,\n`lib/xinclude`, and `lib/xproc`.\n\n",
+   "page": "sig/MEDIA_TYPE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  type_ : string,\n  subtype : string,\n  params : (string * string) list\n}",
+     "doc": "A parsed RFC 9110 media type (`type/subtype; param=value ...`).\n\n",
+     "page": "sig/MEDIA_TYPE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "accept_range",
+     "spec": "type accept_range = {\n  mediaType : t,\n  q : real\n}",
+     "doc": "A parsed `Accept` media-range entry with quality weight `q` in `[0.0, 1.0]`.\n\n",
+     "page": "sig/MEDIA_TYPE.md#type-accept_range"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> t option",
+     "doc": "`parse s` parses an RFC 9110 media type (normalizing `type_`, `subtype`, and parameter names to ASCII lowercase), or `NONE`.\n\n**Example** `case MediaType.parse \"Text/HTML; Charset=UTF-8\" of SOME mt => #type_ mt = \"text\" andalso #subtype mt = \"html\" andalso MediaType.param (mt, \"charset\") = SOME \"UTF-8\" | NONE => false`\n\n",
+     "page": "sig/MEDIA_TYPE.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString mt` formats `mt` in canonical RFC 9110 syntax (quoting parameter values when required).\n\n",
+     "page": "sig/MEDIA_TYPE.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "essence",
+     "spec": "val essence : t -> string",
+     "doc": "`essence mt` returns `\"type/subtype\"` without parameters.\n\n",
+     "page": "sig/MEDIA_TYPE.md#val-essence"
+    },
+    {
+     "kind": "val",
+     "name": "param",
+     "spec": "val param : t * string -> string option",
+     "doc": "`param (mt, name)` looks up parameter `name` (ASCII case-insensitively) in `mt`.\n\n",
+     "page": "sig/MEDIA_TYPE.md#val-param"
+    },
+    {
+     "kind": "val",
+     "name": "parseAccept",
+     "spec": "val parseAccept : string -> accept_range list",
+     "doc": "`parseAccept header` parses an RFC 9110 `Accept` header sorted by descending quality `q` and specificity.\n\n",
+     "page": "sig/MEDIA_TYPE.md#val-parseaccept"
+    },
+    {
+     "kind": "val",
+     "name": "negotiate",
+     "spec": "val negotiate : {accept : string, offered : t list} -> t option",
+     "doc": "`negotiate {accept, offered}` selects the best matching media type from `offered` according to `accept`, or `NONE`.\n\n",
+     "page": "sig/MEDIA_TYPE.md#val-negotiate"
+    }
+   ]
+  },
   "URI": {
    "doc": "Uniform Resource Identifiers (RFC 3986) and Internationalized Resource\nIdentifiers (RFC 3987): strict parsing, component inspection, relative\nreference resolution and IRI-to-URI mapping.\n\n`parse` validates the full generic grammar of RFC 3986 (ASCII URI\nreferences) or RFC 3987 (UTF-8 IRI references, admitting `ucschar` in\nauthority, path, query and fragment and `iprivate` in query only).\n`resolve` implements RFC 3986 section 5.2 relative reference resolution\nwith dot-segment removal, as required by XML Base (`xml:base`) and\nexternal entity `SYSTEM` identifier resolution.\n\n",
    "page": "sig/URI.md",
@@ -80,6 +142,20 @@
      "spec": "val resolve : {base : t, reference : t} -> t",
      "doc": "`resolve {base, reference}` resolves `reference` against `base` per\nRFC 3986 section 5.2 (including dot-segment removal).\n\n**Raises** `InvalidUri` if `base` has no scheme.\n\n**Example** `toString (resolve {base = parse (Rfc3986, \"http://a/b/c/d;p?q\"), reference = parse (Rfc3986, \"../g\")}) = \"http://a/b/g\"`\n\n",
      "page": "sig/URI.md#val-resolve"
+    },
+    {
+     "kind": "val",
+     "name": "resolveSchemeless",
+     "spec": "val resolveSchemeless : {base : t, reference : t} -> t",
+     "doc": "`resolveSchemeless {base, reference}` resolves `reference` against `base`\nper RFC 3986 section 5.2, also permitting a schemeless `base` (such as a\nrelative `xml:base`).\n\n**Example** `toString (resolveSchemeless {base = parse (Rfc3987, \"sub/nested/file.xml\"), reference = parse (Rfc3987, \"../top.xml\")}) = \"sub/top.xml\"`\n\n",
+     "page": "sig/URI.md#val-resolveschemeless"
+    },
+    {
+     "kind": "val",
+     "name": "relativize",
+     "spec": "val relativize : {base : t, target : t} -> t",
+     "doc": "`relativize {base, target}` computes a relative URI/IRI reference from\n`base` to `target` when scheme and authority match, else returns `target`.\n\n**Example** `toString (relativize {base = parse (Rfc3986, \"http://a/b/c/d\"), target = parse (Rfc3986, \"http://a/b/e/f\")}) = \"../e/f\"`\n\n",
+     "page": "sig/URI.md#val-relativize"
     },
     {
      "kind": "val",
@@ -176,6 +252,7 @@
   }
  },
  "structures": {
+  "MediaType": "MEDIA_TYPE",
   "Uri": "URI"
  }
 }

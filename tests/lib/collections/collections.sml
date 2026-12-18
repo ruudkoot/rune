@@ -12,6 +12,7 @@ struct
   fun raisesSubscript f = (ignore (f ()); false) handle Subscript => true | _ => false
   fun raisesNotFoundMap f = (ignore (f ()); false) handle IntMap.NotFound => true | _ => false
   fun raisesNotFoundTbl f = (ignore (f ()); false) handle StringTable.NotFound => true | _ => false
+  fun raisesNotFoundIntern f = (ignore (f ()); false) handle StringIntern.NotFound => true | _ => false
   fun raisesCapExceeded f = (ignore (f ()); false) handle CharBuf.CapacityExceeded => true | _ => false
 
   (* ---- 1. OrdMapFn / StringMap / IntMap ---- *)
@@ -82,29 +83,29 @@ struct
       val m2k = List.foldl (fn (k, acc) => IntMap.insert (acc, k, k * 3)) IntMap.empty keys
       val allFound2k = List.all (fn i => IntMap.find (m2k, i) = SOME (i * 3)) (List.tabulate (2000, fn i => i))
       val m1k = List.foldl (fn (i, acc) => IntMap.remove (acc, i * 2)) m2k (List.tabulate (1000, fn i => i))
-      val halfOk = IntMap.numItems m1k = 1000
+      val halfOk = IntMap.size m1k = 1000
         andalso List.all (fn i => IntMap.member (m1k, i) = (i mod 2 = 1)) (List.tabulate (2000, fn i => i))
 
       val appLog = ref []
       val () = IntMap.appi (fn (k, v) => appLog := (k, v) :: !appLog) m1
     in
-      check ("empty", IntMap.isEmpty e andalso IntMap.numItems e = 0
+      check ("empty", IntMap.isEmpty e andalso IntMap.size e = 0
                       andalso IntMap.firsti e = NONE andalso IntMap.lasti e = NONE
                       andalso not (Option.isSome (IntMap.minView e))
                       andalso not (Option.isSome (IntMap.maxView e)));
-      check ("singleton", not (IntMap.isEmpty s) andalso IntMap.numItems s = 1
+      check ("singleton", not (IntMap.isEmpty s) andalso IntMap.size s = 1
                           andalso IntMap.lookup (s, 10) = 100 andalso IntMap.member (s, 10));
       check ("lookup NotFound", raisesNotFoundMap (fn () => IntMap.lookup (s, 99)));
-      check ("fromList override", IntMap.listItemsi m1 = [(1, "a2"), (2, "b"), (3, "c")]
-                                  andalso IntMap.listKeys m1 = [1, 2, 3]
-                                  andalso IntMap.listItems m1 = ["a2", "b", "c"]);
+      check ("fromList override", IntMap.toList m1 = [(1, "a2"), (2, "b"), (3, "c")]
+                                  andalso IntMap.keys m1 = [1, 2, 3]
+                                  andalso IntMap.values m1 = ["a2", "b", "c"]);
       check ("insertWith order", IntMap.find (m3, 2) = SOME "b+B" andalso IntMap.find (m3, 4) = SOME "d");
       check ("insertIfAbsent", IntMap.find (m5, 2) = SOME "b+B" andalso IntMap.find (m5, 5) = SOME "e"
-                               andalso IntMap.numItems m5 = 5);
+                               andalso IntMap.size m5 = 5);
       check ("remove absent & present",
-             IntMap.numItems (IntMap.remove (m5, 999)) = 5
+             IntMap.size (IntMap.remove (m5, 999)) = 5
              andalso IntMap.find (IntMap.remove (m5, 2), 2) = NONE
-             andalso IntMap.numItems (IntMap.remove (m5, 2)) = 4);
+             andalso IntMap.size (IntMap.remove (m5, 2)) = 4);
       check ("firsti/lasti", IntMap.firsti mPred = SOME (10, ()) andalso IntMap.lasti mPred = SOME (50, ()));
       check ("minView/maxView drain",
              drainMin (mPred, []) = [10, 20, 30, 40, 50]
@@ -124,24 +125,34 @@ struct
                           andalso List.rev rangeMid = [20, 30]
                           andalso null rangeEmpty andalso null rangeEq);
       check ("map/mapi/mapKeep",
-             IntMap.listItemsi (IntMap.map (fn v => v + 1) mNums) = [(1, 11), (2, 21), (3, 31), (4, 41)]
-             andalso IntMap.listItemsi (IntMap.mapi (fn (k, v) => k + v) mNums) = [(1, 11), (2, 22), (3, 33), (4, 44)]
-             andalso IntMap.listItemsi mSame = [(1, 10), (2, 20), (3, 30), (4, 40)]
-             andalso IntMap.listItemsi mChanged = [(1, 10), (2, 200), (3, 30), (4, 40)]);
+             IntMap.toList (IntMap.map (fn v => v + 1) mNums) = [(1, 11), (2, 21), (3, 31), (4, 41)]
+             andalso IntMap.toList (IntMap.mapi (fn (k, v) => k + v) mNums) = [(1, 11), (2, 22), (3, 33), (4, 44)]
+             andalso IntMap.toList mSame = [(1, 10), (2, 20), (3, 30), (4, 40)]
+             andalso IntMap.toList mChanged = [(1, 10), (2, 200), (3, 30), (4, 40)]);
       check ("filter/filteri",
-             IntMap.listItemsi (IntMap.filter (fn v => v >= 30) mNums) = [(3, 30), (4, 40)]
-             andalso IntMap.listItemsi (IntMap.filteri (fn (k, _) => k mod 2 = 1) mNums) = [(1, 10), (3, 30)]);
+             IntMap.toList (IntMap.filter (fn v => v >= 30) mNums) = [(3, 30), (4, 40)]
+             andalso IntMap.toList (IntMap.filteri (fn (k, _) => k mod 2 = 1) mNums) = [(1, 10), (3, 30)]);
       check ("unionWith/interWith/diff",
-             IntMap.numItems u1 = 201 andalso IntMap.find (u1, 4) = SOME 4020
-             andalso IntMap.numItems u2 = 201 andalso IntMap.find (u2, 4) = SOME 40002
-             andalso IntMap.listItemsi inter1 = [(0, 1000), (4, 4002)]
-             andalso IntMap.listItemsi inter2 = [(0, 1000), (4, 4002)]
-             andalso IntMap.numItems diff1 = 198 andalso not (IntMap.member (diff1, 4))
-             andalso IntMap.listItemsi diff2 = [(3, 3000)]);
+             IntMap.size u1 = 201 andalso IntMap.find (u1, 4) = SOME 4020
+             andalso IntMap.size u2 = 201 andalso IntMap.find (u2, 4) = SOME 40002
+             andalso IntMap.toList inter1 = [(0, 1000), (4, 4002)]
+             andalso IntMap.toList inter2 = [(0, 1000), (4, 4002)]
+             andalso IntMap.size diff1 = 198 andalso not (IntMap.member (diff1, 4))
+             andalso IntMap.toList diff2 = [(3, 3000)]);
       check ("PairMap/StringMap",
-             PairMap.listKeys pm = [(1, "a"), (1, "z"), (2, "a")]
-             andalso StringMap.listKeys sm = ["alpha", "beta", "gamma"]);
-      check ("2000-key stress", IntMap.numItems m2k = 2000 andalso allFound2k andalso halfOk)
+             PairMap.keys pm = [(1, "a"), (1, "z"), (2, "a")]
+             andalso StringMap.keys sm = ["alpha", "beta", "gamma"]);
+      check ("equal/collate/exists/all",
+             IntMap.equal (op =) (m1, IntMap.fromList [(1, "a2"), (2, "b"), (3, "c")])
+             andalso not (IntMap.equal (op =) (m1, IntMap.fromList [(1, "a2"), (2, "X"), (3, "c")]))
+             andalso IntMap.collate String.compare (m1, m1) = EQUAL
+             andalso IntMap.collate String.compare (IntMap.fromList [(1, "a")], IntMap.fromList [(1, "b")]) = LESS
+             andalso IntMap.collate String.compare (m1, IntMap.fromList [(1, "a2"), (2, "b")]) = GREATER
+             andalso IntMap.exists (fn v => v = "b") m1
+             andalso not (IntMap.exists (fn v => v = "z") m1)
+             andalso IntMap.all (fn v => String.size v >= 1) m1
+             andalso not (IntMap.all (fn v => String.size v >= 2) m1));
+      check ("2000-key stress", IntMap.size m2k = 2000 andalso allFound2k andalso halfOk)
     end
 
   (* ---- 2. OrdSetFn / StringSet / IntSet ---- *)
@@ -156,16 +167,16 @@ struct
       val () = IntSet.app (fn x => seen := x :: !seen) s1
     in
       check ("empty/singleton",
-             IntSet.isEmpty IntSet.empty andalso IntSet.numItems IntSet.empty = 0
+             IntSet.isEmpty IntSet.empty andalso IntSet.size IntSet.empty = 0
              andalso not (Option.isSome (IntSet.minView IntSet.empty))
              andalso not (Option.isSome (IntSet.maxView IntSet.empty))
              andalso IntSet.toList (IntSet.singleton 7) = [7]);
       check ("add/member/delete",
-             IntSet.toList s1 = [1, 2, 3, 5] andalso IntSet.numItems s1 = 4
-             andalso IntSet.numItems (IntSet.add (s1, 3)) = 4
+             IntSet.toList s1 = [1, 2, 3, 5] andalso IntSet.size s1 = 4
+             andalso IntSet.size (IntSet.add (s1, 3)) = 4
              andalso IntSet.member (s1, 3) andalso not (IntSet.member (s1, 4))
-             andalso IntSet.toList (IntSet.delete (s1, 3)) = [1, 2, 5]
-             andalso IntSet.numItems (IntSet.delete (s1, 99)) = 4);
+             andalso IntSet.toList (IntSet.remove (s1, 3)) = [1, 2, 5]
+             andalso IntSet.size (IntSet.remove (s1, 99)) = 4);
       check ("minView/maxView",
              (case IntSet.minView s1 of SOME (1, r) => IntSet.toList r = [2, 3, 5] | _ => false)
              andalso (case IntSet.maxView s1 of SOME (5, r) => IntSet.toList r = [1, 2, 3] | _ => false));
@@ -184,7 +195,20 @@ struct
              andalso IntSet.toList (IntSet.filter (fn x => x mod 2 = 1) s1) = [1, 3, 5]);
       check ("StringSet/PairSet",
              StringSet.toList ss = ["apple", "orange", "pear"]
-             andalso PairSet.toList ps = [(1, "a"), (2, "a"), (2, "b")])
+             andalso PairSet.toList ps = [(1, "a"), (2, "a"), (2, "b")]);
+      check ("first/last/equal/compare/disjoint/exists/all",
+             IntSet.first IntSet.empty = NONE andalso IntSet.last IntSet.empty = NONE
+             andalso IntSet.first s1 = SOME 1 andalso IntSet.last s1 = SOME 5
+             andalso IntSet.equal (s1, IntSet.fromList [5, 3, 2, 1])
+             andalso not (IntSet.equal (s1, s2))
+             andalso IntSet.compare (s1, s1) = EQUAL
+             andalso IntSet.compare (IntSet.fromList [1, 2], s1) = LESS
+             andalso IntSet.disjoint (IntSet.fromList [1, 2], IntSet.fromList [3, 4])
+             andalso not (IntSet.disjoint (s1, s2))
+             andalso IntSet.exists (fn x => x = 3) s1
+             andalso not (IntSet.exists (fn x => x = 99) s1)
+             andalso IntSet.all (fn x => x > 0) s1
+             andalso not (IntSet.all (fn x => x < 5) s1))
     end
 
   (* ---- 3. Hash ---- *)
@@ -238,7 +262,7 @@ struct
 
   fun testHashTable () =
     let
-      val st = StringTable.create 0
+      val st = StringTable.new 0
       val () = StringTable.insert (st, "a", 1)
       val () = StringTable.insert (st, "b", 2)
       val () = StringTable.insert (st, "a", 10)
@@ -267,7 +291,7 @@ struct
       val removedMissing = StringTable.remove (st, "missing")
 
       (* Heavy collision bucket test *)
-      val ct = CollideTable.create 4
+      val ct = CollideTable.new 4
       fun insC i = if i >= 50 then () else (CollideTable.insert (ct, i, i * 2); insC (i + 1))
       val () = insC 0
       val () = CollideTable.insert (ct, 25, 2500)
@@ -280,7 +304,7 @@ struct
         andalso CollideTable.find (ct, 49) = SOME 98
 
       (* 5000-entry resize stress on IntTable *)
-      val itbl = IntTable.create 1
+      val itbl = IntTable.new 1
       fun insI i = if i >= 5000 then () else (IntTable.insert (itbl, i, i * 7 + 1); insI (i + 1))
       val () = insI 0
       val all5k = List.all (fn i => IntTable.find (itbl, i) = SOME (i * 7 + 1)) (List.tabulate (5000, fn i => i))
@@ -291,7 +315,7 @@ struct
       val () = IntTable.clear itbl
       val () = IntTable.insert (itbl, 42, 420)
       (* Verify HashTable works with non-eqtype values (int -> int) *)
-      val fnTbl : (int -> int) StringTable.table = StringTable.create 4
+      val fnTbl : (int -> int) StringTable.table = StringTable.new 4
       val () = StringTable.insert (fnTbl, "inc", fn x => x + 1)
       val () = StringTable.update (fnTbl, "inc", fn SOME f => (fn x => f x * 2) | NONE => (fn x => x))
       val fnOk = (StringTable.lookup (fnTbl, "inc")) 5 = 12
@@ -318,7 +342,7 @@ struct
 
   fun testInternTable () =
     let
-      val t = StringIntern.create 2
+      val t = StringIntern.new 2
       val id0 = StringIntern.intern (t, "alpha")
       val id1 = StringIntern.intern (t, "beta")
       val id0Again = StringIntern.intern (t, "alpha")
@@ -329,7 +353,7 @@ struct
       val t2 = StringIntern.fromVector (Vector.fromList ["x", "y", "x", "z", "y"])
 
       (* Growth past 2000 distinct strings *)
-      val tBig = StringIntern.create 0
+      val tBig = StringIntern.new 0
       val idsOk =
         List.all (fn i => StringIntern.intern (tBig, "sym_" ^ Int.toString i) = i)
                  (List.tabulate (2000, fn i => i))
@@ -339,18 +363,21 @@ struct
     in
       check ("dense sequential IDs",
              id0 = 0 andalso id1 = 1 andalso id0Again = 0 andalso id2 = 2
-             andalso StringIntern.count t = 3
-             andalso StringIntern.lookup (t, "beta") = SOME 1
-             andalso StringIntern.lookup (t, "delta") = NONE
+             andalso StringIntern.size t = 3
+             andalso StringIntern.find (t, "beta") = SOME 1
+             andalso StringIntern.find (t, "delta") = NONE
              andalso StringIntern.get (t, 2) = "gamma");
       check ("get Subscript",
              raisesSubscript (fn () => StringIntern.get (t, ~1))
              andalso raisesSubscript (fn () => StringIntern.get (t, 3)));
+      check ("lookup & NotFound",
+             StringIntern.lookup (t, "beta") = 1
+             andalso raisesNotFoundIntern (fn () => StringIntern.lookup (t, "delta")));
       check ("toVector & fromVector",
              Vector.foldr (op ::) [] vec = ["alpha", "beta", "gamma"]
-             andalso StringIntern.count t2 = 3
+             andalso StringIntern.size t2 = 3
              andalso Vector.foldr (op ::) [] (StringIntern.toVector t2) = ["x", "y", "z"]);
-      check ("2000 interned strings", idsOk andalso getOk andalso StringIntern.count tBig = 2000)
+      check ("2000 interned strings", idsOk andalso getOk andalso StringIntern.size tBig = 2000)
     end
 
   (* ---- 6. DynArray ---- *)
@@ -383,6 +410,12 @@ struct
       val appSum = ref 0
       val () = DynArray.app (fn x => appSum := !appSum + x) b
       val () = DynArray.clear b
+      val daList = DynArray.fromList [100, 200, 300]
+      val daVec = DynArray.fromVector (Vector.fromList ["x", "y", "z"])
+      val appiAcc = ref ([] : (int * int) list)
+      val () = DynArray.appi (fn (i, v) => appiAcc := (i, v) :: !appiAcc) daList
+      val foldliRes = DynArray.foldli (fn (i, v, acc) => (i, v) :: acc) [] daList
+      val foldrRes = DynArray.foldr (op ::) [] daVec
     in
       check ("push/sub/update/pop",
              p1 = SOME 30 andalso subBeyondLen
@@ -391,6 +424,13 @@ struct
       check ("truncate & clear",
              lenAfterNoop = 4 andalso afterTrunc = [10, 25] andalso emptyAfterNeg
              andalso DynArray.pop a = NONE);
+      check ("fromList/fromVector/appi/foldli/foldr/peek",
+             DynArray.peek (fn x => x > 150) daList = SOME 200
+             andalso DynArray.peek (fn x => x > 999) daList = NONE
+             andalso DynArray.peek (fn _ => true) (DynArray.new (0, 0)) = NONE
+             andalso List.rev (!appiAcc) = [(0, 100), (1, 200), (2, 300)]
+             andalso foldliRes = [(2, 300), (1, 200), (0, 100)]
+             andalso foldrRes = ["x", "y", "z"]);
       check ("5000 pushes, foldl, app, toVector, clear",
              sum = expectedSum andalso !appSum = expectedSum
              andalso Vector.length vec = 5000 andalso Vector.sub (vec, 4999) = 4999
@@ -407,18 +447,18 @@ struct
       val () = CharBuf.pushSubstring (b, Substring.substring ("--- world!!!", 3, 6))
       val () = CharBuf.pushString (b, "")
       val () = CharBuf.pushSubstring (b, Substring.substring ("abc", 1, 0))
-      val got1 = CharBuf.contents b
+      val got1 = CharBuf.toString b
       val len1 = CharBuf.length b
       val () = CharBuf.clear b
       val () = CharBuf.pushString (b, "reused")
-      val got2 = CharBuf.contents b
+      val got2 = CharBuf.toString b
 
       val bnd = CharBuf.newBounded {initial = 1000, maxLen = 5}
       val () = CharBuf.pushString (bnd, "abc")
       val failPushStr = raisesCapExceeded (fn () => CharBuf.pushString (bnd, "def"))
-      val stillAbc = CharBuf.contents bnd = "abc" andalso CharBuf.length bnd = 3
+      val stillAbc = CharBuf.toString bnd = "abc" andalso CharBuf.length bnd = 3
       val () = CharBuf.pushSubstring (bnd, Substring.substring ("XXdeYY", 2, 2))
-      val full = CharBuf.contents bnd = "abcde" andalso CharBuf.length bnd = 5
+      val full = CharBuf.toString bnd = "abcde" andalso CharBuf.length bnd = 5
       val failOneMore = raisesCapExceeded (fn () => CharBuf.pushChar (bnd, #"f"))
       val failReserveMax =
         case Int.maxInt of
@@ -428,9 +468,25 @@ struct
       val bZero = CharBuf.newBounded {initial = 0, maxLen = 0}
       val () = CharBuf.pushString (bZero, "")
       val failZero = raisesCapExceeded (fn () => CharBuf.pushChar (bZero, #"a"))
+
+      val bExtra = CharBuf.new 0
+      val wasEmpty = CharBuf.isEmpty bExtra
+      val () = CharBuf.ensure (bExtra, 64)
+      val () = CharBuf.pushString (bExtra, "abcdef")
+      val ch2 = CharBuf.sub (bExtra, 2)
+      val () = CharBuf.truncate (bExtra, 100)
+      val lenNoop = CharBuf.length bExtra
+      val () = CharBuf.truncate (bExtra, 3)
+      val truncStr = CharBuf.toString bExtra
+      val () = CharBuf.truncate (bExtra, ~1)
     in
-      check ("unbounded push/clear/contents",
+      check ("unbounded push/clear/toString",
              got1 = "hello, world" andalso len1 = 12 andalso got2 = "reused");
+      check ("ensure/isEmpty/sub/truncate",
+             wasEmpty andalso not (CharBuf.isEmpty b) andalso ch2 = #"c"
+             andalso lenNoop = 6 andalso truncStr = "abc" andalso CharBuf.isEmpty bExtra
+             andalso raisesSubscript (fn () => CharBuf.sub (b, ~1))
+             andalso raisesSubscript (fn () => CharBuf.sub (b, 999)));
       check ("bounded cap & atomicity",
              failPushStr andalso stillAbc andalso full andalso failOneMore andalso failReserveMax);
       check ("zero bound & negative Domain",
@@ -730,6 +786,120 @@ struct
       check ("50000-node cycle sccInt & topoSortInt (stack-safe)", bigCycSccOk andalso bigCycTopoOk)
     end
 
+  (* ---- 13. PriorityQueue ---- *)
+
+  fun testPriorityQueue () =
+    let
+      val pq = PriorityQueue.new Int.compare
+      val emptyOk =
+        PriorityQueue.isEmpty pq andalso PriorityQueue.size pq = 0
+        andalso PriorityQueue.peek pq = NONE andalso PriorityQueue.pop pq = NONE
+      val rEmpty = PriorityQueue.replaceTop (pq, 42)
+      val pop42 = PriorityQueue.pop pq
+      val emptyAfterPop = PriorityQueue.isEmpty pq
+      val () = List.app (fn x => PriorityQueue.push (pq, x)) [5, 1, 9, 3, 7, 1, 4]
+      val szBefore = PriorityQueue.size pq
+      val pkBefore = PriorityQueue.peek pq
+      val rTop = PriorityQueue.replaceTop (pq, 6)
+      val sorted = PriorityQueue.toSortedList pq
+      val emptyAfterDrain = PriorityQueue.isEmpty pq
+      val () = List.app (fn x => PriorityQueue.push (pq, x)) [10, 2, 8]
+      val () = PriorityQueue.clear pq
+    in
+      check ("empty & replaceTop on empty", emptyOk andalso rEmpty = NONE andalso pop42 = SOME 42 andalso emptyAfterPop);
+      check ("push/peek/replaceTop/toSortedList",
+             szBefore = 7 andalso pkBefore = SOME 1 andalso rTop = SOME 1
+             andalso sorted = [1, 3, 4, 5, 6, 7, 9] andalso emptyAfterDrain);
+      check ("clear", PriorityQueue.isEmpty pq andalso PriorityQueue.size pq = 0 andalso PriorityQueue.peek pq = NONE)
+    end
+
+  (* ---- 14. LruCacheFn ---- *)
+
+  structure StrKey : HASH_KEY =
+  struct
+    type hash_key = string
+    val hash = Hash.string
+    fun same (a : string, b : string) = a = b
+  end
+  structure StrLru = LruCacheFn (StrKey)
+
+  fun testLruCache () =
+    let
+      val c = StrLru.new {maxEntries = 3, maxWeight = NONE}
+      val () = StrLru.insert (c, "a", 1)
+      val () = StrLru.insert (c, "b", 2)
+      val () = StrLru.insert (c, "c", 3)
+      (* peek does NOT promote "a"; find promotes "a" over "b" *)
+      val pA = StrLru.peek (c, "a")
+      val fA = StrLru.find (c, "a")
+      (* inserting "d" should now evict "b" (oldest since "a" was touched by find) *)
+      val () = StrLru.insert (c, "d", 4)
+      val bGone = StrLru.peek (c, "b") = NONE
+      val aKept = StrLru.peek (c, "a") = SOME 1
+      (* overwrite updates value & promotes *)
+      val () = StrLru.insert (c, "c", 30)
+      val remD = StrLru.remove (c, "d")
+      val remMissing = StrLru.remove (c, "missing")
+      val () = StrLru.clear c
+
+      (* Weighted cache *)
+      val wc = StrLru.new {maxEntries = 10, maxWeight = SOME 5}
+      val () = StrLru.insertWeighted (wc, "k1", 10, 2)
+      val () = StrLru.insertWeighted (wc, "k2", 20, 3)
+      val w1 = StrLru.totalWeight wc
+      (* k3 has weight 4 -> must evict k1 (2) and k2 (3) so totalWeight = 4 *)
+      val () = StrLru.insertWeighted (wc, "k3", 30, 4)
+      val w2 = StrLru.totalWeight wc
+      val sz2 = StrLru.size wc
+      (* single item exceeding maxWeight still obeys invariant by evicting itself or previous *)
+    in
+      check ("Domain on invalid args",
+             raisesDomain (fn () => StrLru.new {maxEntries = 0, maxWeight = NONE})
+             andalso raisesDomain (fn () => StrLru.new {maxEntries = 2, maxWeight = SOME 0})
+             andalso raisesDomain (fn () => StrLru.insertWeighted (wc, "bad", 0, ~1)));
+      check ("entry cap, find vs peek, overwrite, remove, clear",
+             pA = SOME 1 andalso fA = SOME 1 andalso bGone andalso aKept
+             andalso remD = SOME 4 andalso remMissing = NONE
+             andalso StrLru.size c = 0 andalso StrLru.totalWeight c = 0);
+      check ("weight cap & eviction",
+             w1 = 5 andalso w2 = 4 andalso sz2 = 1 andalso StrLru.find (wc, "k3") = SOME 30
+             andalso StrLru.peek (wc, "k1") = NONE andalso StrLru.peek (wc, "k2") = NONE)
+    end
+
+  (* ---- 15. Glob ---- *)
+
+  fun testGlob () =
+    let
+      val longAs = String.implode (List.tabulate (200, fn _ => #"a"))
+      val pathoPat = String.concat (List.tabulate (40, fn _ => "a*")) ^ "b"
+      val pathoMatch = longAs ^ "b"
+      val pathoFail = longAs ^ "c"
+    in
+      check ("basic wildcards",
+             Glob.matches ("", "")
+             andalso not (Glob.matches ("", "a"))
+             andalso Glob.matches ("*", "")
+             andalso Glob.matches ("*", "anything/at/all")
+             andalso Glob.matches ("a?c", "abc")
+             andalso not (Glob.matches ("a?c", "ac"))
+             andalso Glob.matches ("lib/*/test_[0-9]?.sml", "lib/io/test_4a.sml")
+             andalso not (Glob.matches ("lib/*/test_[0-9]?.sml", "lib/io/test_aa.sml")));
+      check ("char classes and negation",
+             Glob.matches ("[abc]", "b")
+             andalso Glob.matches ("[a-z]", "m")
+             andalso Glob.matches ("[!0-9]", "x")
+             andalso not (Glob.matches ("[!0-9]", "5"))
+             andalso Glob.matches ("[^a-f]", "z")
+             andalso not (Glob.matches ("[^a-f]", "c")));
+      check ("case insensitive",
+             Glob.matchesCaseInsensitive ("*.SML", "foo.sml")
+             andalso Glob.matchesCaseInsensitive ("ReadMe.[tT][xX][tT]", "readme.TXT")
+             andalso not (Glob.matches ("*.SML", "foo.sml")));
+      check ("linear-time pathological backtracking avoidance",
+             Glob.matches (pathoPat, pathoMatch)
+             andalso not (Glob.matches (pathoPat, pathoFail)))
+    end
+
   val tests =
     Test.describe "collections"
       [Test.it "ord-map" testOrdMap,
@@ -743,7 +913,10 @@ struct
        Test.it "list-sort" testListSort,
        Test.it "array-and-vector-sort" testArrayAndVectorSort,
        Test.it "binary-search" testBinarySearch,
-       Test.it "graph" testGraph]
+       Test.it "graph" testGraph,
+       Test.it "priority-queue" testPriorityQueue,
+       Test.it "lru-cache" testLruCache,
+       Test.it "glob" testGlob]
 end
 
 structure CollectionsMain =

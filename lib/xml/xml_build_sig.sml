@@ -6,7 +6,7 @@
    and coalesces adjacent `Xml.Text` nodes so serialized output is guaranteed
    well-formed.
 
-   Area: XML *)
+   Area: XML and Web *)
 signature XML_BUILD =
 sig
   (* Unified attribute or namespace-declaration item for element combinators. *)

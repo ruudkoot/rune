@@ -239,11 +239,68 @@ struct
       ()
     end
 
+  fun testLayoutPrimitivesAndBug29 () =
+    let
+      val extOverflow = Word8Vector.fromList (List.concat [
+        u16 0, u16 0, u16 1, u16 4, [0wx40, 0wx00, 0wx00, 0wx00]
+      ])
+      val extZero = Word8Vector.fromList (List.concat [
+        u16 0, u16 0, u16 1, u16 7, [0w0, 0w0, 0w0, 0w0]
+      ])
+      val extValid = Word8Vector.fromList (List.concat [
+        u16 0, u16 0,
+        u16 1, u16 7, [0w0, 0w0, 0w0, 0w8],
+        u16 1, u16 4, [0w0, 0w0, 0w0, 0w8]
+      ])
+      val f0 = baseFont ()
+      (* GSUB with Type 7 self-referential extension (extRel = 0) and overflow extRel >= 2^30 *)
+      val flHead = 2 + 6
+      val featList = List.concat [u16 1, tagB "liga", u16 flHead, u16 0, u16 1, u16 0]
+      val lkBad = List.concat [u16 7, u16 0, u16 2, u16 10, u16 18,
+                               u16 1, u16 7, [0w0, 0w0, 0w0, 0w0],
+                               u16 1, u16 4, [0wx40, 0wx00, 0wx00, 0wx00]]
+      val lkList = List.concat [u16 1, u16 4, lkBad]
+      val badGsub = Word8Vector.fromList (List.concat [
+        u16 1, u16 0, u16 10, u16 12, u16 (12 + List.length featList),
+        u16 0, featList, lkList
+      ])
+      val fBad = OpenType.withRawTable (f0, "GSUB", badGsub)
+      (* Valid GSUB Alternate (Type 3) lookup for applyGlyphFeature *)
+      val cov1 = List.concat [u16 1, u16 1, u16 2]
+      val altSet = List.concat [u16 2, u16 8, u16 9]
+      val altSub = List.concat [u16 1, u16 8, u16 1, u16 (8 + List.length cov1), cov1, altSet]
+      val lkAlt = List.concat [u16 3, u16 0, u16 1, u16 8, altSub]
+      val featAlt = List.concat [u16 1, tagB "ssty", u16 8, u16 0, u16 1, u16 0]
+      val gsubAlt = Word8Vector.fromList (List.concat [
+        u16 1, u16 0, u16 10, u16 12, u16 (12 + List.length featAlt),
+        u16 0, featAlt, u16 1, u16 4, lkAlt
+      ])
+      val fAlt = OpenType.withRawTable (f0, "GSUB", gsubAlt)
+    in
+      check ("Bug #29: readExtensionSubtable rejects u32 >= 2^30 cleanly",
+             not (isSome (OpenTypeLayout.readExtensionSubtable (extOverflow, 4))));
+      check ("readExtensionSubtable rejects extRel = 0 cleanly",
+             not (isSome (OpenTypeLayout.readExtensionSubtable (extZero, 4))));
+      check ("Bug #29: applySimpleSubstitutions rejects self-ext and >=2^30 ext without looping",
+             OpenTypeLayout.applySimpleSubstitutions (fBad, ["liga"], [1, 2]) = [1, 2]);
+      check ("readExtensionSubtable decodes valid offset within bounds",
+             case OpenTypeLayout.readExtensionSubtable (extValid, 4) of
+               SOME {lookupType = 7, subtableOffset = 12} => true
+             | _ => false);
+      check ("applyGlyphFeature supports GSUB Type 3 Alternate (ssty=1/2)",
+             OpenTypeLayout.applyGlyphFeature (fAlt, ["math", "DFLT"], NONE, "ssty", 1, 2) = 8
+             andalso OpenTypeLayout.applyGlyphFeature (fAlt, ["math", "DFLT"], NONE, "ssty", 2, 2) = 9);
+      check ("valueRecordSize and isFixedPitch work on base font",
+             OpenTypeLayout.valueRecordSize 5 = 4
+             andalso not (OpenTypeLayout.isFixedPitch f0))
+    end
+
   val tests =
     Test.describe "opentype/layout"
       [Test.it "legacy-kern-format-0" testLegacyKern,
        Test.it "gpos-pairpos-fmt1-fmt2-extension" testGposPairPosAndExtension,
-       Test.it "gdef-fvar-and-gsub-types-1-2-4-7" testGdefFvarAndGsub]
+       Test.it "gdef-fvar-and-gsub-types-1-2-4-7" testGdefFvarAndGsub,
+       Test.it "primitives-and-bug29-u32-bounds" testLayoutPrimitivesAndBug29]
 end
 
 structure OpenTypeLayoutTestsMain =

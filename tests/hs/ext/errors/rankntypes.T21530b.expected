@@ -1,0 +1,1 @@
+the binding of `g` in `g`: the type `(forall a. Show a => a -> [Char]) -> [Char]` does not match `(forall a. (Show a, Eq a) => a -> [Char]) -> [Char]`, for `forall a. Show a => a -> [Char]` is not `forall a. (Show a, Eq a) => a -> [Char]`

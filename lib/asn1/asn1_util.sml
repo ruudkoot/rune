@@ -174,53 +174,148 @@ struct
   fun concatBytes vs = Word8Vector.concat vs
 
   fun readAllBytes path =
-    let
-      val ins =
-        (BinIO.openIn path)
-        handle IO.Io {name, ...} =>
-          err (Asn1Pos.Io, "E_IO_OPEN", "cannot open file for reading: " ^ name, Asn1Pos.emptySpan)
-      val data =
-        (BinIO.inputAll ins)
-        handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
-      val () = BinIO.closeIn ins
-    in
-      data
-    end
+    (FileIo.readBytes path)
+    handle IO.Io {name, ...} =>
+      err (Asn1Pos.Io, "E_IO_OPEN", "cannot read file: " ^ name, Asn1Pos.emptySpan)
 
   fun readAllText path =
-    Byte.bytesToString (readAllBytes path)
+    (FileIo.readText path)
+    handle IO.Io {name, ...} =>
+      err (Asn1Pos.Io, "E_IO_OPEN", "cannot read file: " ^ name, Asn1Pos.emptySpan)
 
-  (* Atomic POSIX write: sibling temp file -> flush -> fsync -> rename. *)
   fun writeBytesAtomic (path, bytes) =
+    (FileIo.writeBytesAtomic (path, bytes))
+    handle IO.Io {name, ...} =>
+      err (Asn1Pos.Io, "E_IO_WRITE", "cannot write file atomically: " ^ name, Asn1Pos.emptySpan)
+
+  fun writeTextAtomic (path, text) =
+    (FileIo.writeTextAtomic (path, text))
+    handle IO.Io {name, ...} =>
+      err (Asn1Pos.Io, "E_IO_WRITE", "cannot write file atomically: " ^ name, Asn1Pos.emptySpan)
+
+  (* ---- PEM Helpers Backed by lib/binary Pem ---- *)
+
+  fun pemValidateLabel (lbl : string, ln : int) : unit =
     let
-      val pid = SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val tmp = path ^ ".asn1tmp-" ^ pid
-      fun cleanup () = (OS.FileSys.remove tmp) handle _ => ()
-      val () =
-        let
-          val outs =
-            (BinIO.openOut tmp)
-            handle IO.Io {name, ...} =>
-              err (Asn1Pos.Io, "E_IO_WRITE", "cannot open temp file: " ^ name, Asn1Pos.emptySpan)
-          val () =
-            (BinIO.output (outs, bytes); BinIO.flushOut outs; BinIO.closeOut outs)
-            handle ex => (BinIO.closeOut outs handle _ => (); cleanup (); raise ex)
-          val () =
-            let
-              val fd = Posix.FileSys.openf (tmp, Posix.FileSys.O_RDONLY, Posix.FileSys.O.flags [])
-              val () = (Posix.IO.fsync fd; Posix.IO.close fd)
-                       handle ex => (Posix.IO.close fd handle _ => (); raise ex)
-            in () end
-            handle _ => ()
-          val () =
-            (OS.FileSys.rename {old = tmp, new = path})
-            handle ex => (cleanup (); raise ex)
-        in
-          ()
-        end
+      val _ =
+        (Pem.encode {label = lbl, headers = [], bytes = Word8Vector.fromList []})
+        handle Pem.PemError {message, ...} =>
+          let val p : Asn1Pos.pos = {byteOffset = IntInf.fromInt 0, bitOffset = 0, line = ln, column = 1}
+          in
+            err (Asn1Pos.Pem, "E_PEM_LABEL", message, {source = NONE, startPos = p, endPos = p})
+          end
     in
       ()
     end
 
-  fun writeTextAtomic (path, text) = writeBytesAtomic (path, Byte.stringToBytes text)
+  fun pemParseBegin (line : string) : string option =
+    if String.isPrefix "-----BEGIN " line andalso String.isSuffix "-----" line andalso size line > 16 then
+      SOME (String.substring (line, 11, size line - 16))
+    else NONE
+
+  fun pemParseEnd (line : string) : string option =
+    if String.isPrefix "-----END " line andalso String.isSuffix "-----" line andalso size line > 14 then
+      SOME (String.substring (line, 9, size line - 14))
+    else NONE
+
+  fun pemParseHeaderLine (line : string) : (string * string) option =
+    let
+      val n = size line
+      fun findColon i =
+        if i >= n then NONE
+        else if String.sub (line, i) = #":" then SOME i
+        else findColon (i + 1)
+    in
+      case findColon 0 of
+          NONE => NONE
+        | SOME c =>
+            if c = 0 then NONE
+            else SOME (Ascii.trim (String.substring (line, 0, c)),
+                       Ascii.trim (String.substring (line, c + 1, n - c - 1)))
+    end
+
+  fun splitLinesForPem (s : string) : string list =
+    let
+      val n = size s
+      fun lp i start acc =
+        if i >= n then List.rev (if start <= n then String.substring (s, start, n - start) :: acc else acc)
+        else if String.sub (s, i) = #"\n" then
+          let val endI = if i > start andalso String.sub (s, i - 1) = #"\r" then i - 1 else i
+          in lp (i + 1) (i + 1) (String.substring (s, start, endI - start) :: acc) end
+        else lp (i + 1) start acc
+    in
+      lp 0 0 []
+    end
+
+  fun validatePemStrictLines (srcOpt : string option, text : string) : unit =
+    let
+      fun pemFail (code, msg, ln) =
+        let val p : Asn1Pos.pos = {byteOffset = IntInf.fromInt 0, bitOffset = 0, line = ln, column = 1}
+        in err (Asn1Pos.Pem, code, msg, {source = srcOpt, startPos = p, endPos = p}) end
+      fun chkBody [] = ()
+        | chkBody [last] =
+            if size last > 64 then
+              pemFail ("E_PEM_LINE_WIDTH", "strict RFC 7468 Base64 line exceeds 64 chars", 1)
+            else ()
+        | chkBody (l :: ls) =
+            if size l <> 64 then
+              pemFail ("E_PEM_LINE_WIDTH", "strict RFC 7468 non-final Base64 line must be 64 chars", 1)
+            else chkBody ls
+      fun scanOut ([], _) = ()
+        | scanOut (line :: rest, ln) =
+            case pemParseBegin line of
+                NONE => scanOut (rest, ln + 1)
+              | SOME _ => scanIn (rest, ln + 1, [], false)
+      and scanIn ([], ln, _, _) =
+            pemFail ("E_PEM_UNCLOSED", "unterminated PEM block", ln)
+        | scanIn (line :: rest, ln, b64Rev, seenBody) =
+            case pemParseEnd line of
+                SOME _ => (chkBody (List.rev b64Rev); scanOut (rest, ln + 1))
+              | NONE =>
+                  if line = "" then
+                    if seenBody then
+                      pemFail ("E_PEM_BLANK", "blank line inside strict RFC 7468 PEM body", ln)
+                    else scanIn (rest, ln + 1, b64Rev, seenBody)
+                  else if not seenBody andalso String.isSubstring ":" line then
+                    pemFail ("E_PEM_HEADER", "RFC 7468 strict PEM forbids legacy encapsulation headers", ln)
+                  else scanIn (rest, ln + 1, line :: b64Rev, true)
+    in
+      scanOut (splitLinesForPem text, 1)
+    end
+
+  fun pemParseAll (cfg : Asn1Config.config, text : string) : Pem.block list =
+    let
+      val srcOpt = Asn1Config.sourceNameOf cfg
+      val () =
+        if Asn1Config.pemModeOf cfg = Asn1Config.PemStrict then
+          validatePemStrictLines (srcOpt, text)
+        else ()
+      val blocks =
+        (Pem.decodeAll text)
+        handle Pem.PemError {offset, message} =>
+          err (Asn1Pos.Pem, "E_PEM", message, Asn1Pos.byteSpan (srcOpt, offset, 0))
+      val () =
+        case #maxPemBlocks (Asn1Config.limitsOf cfg) of
+            SOME lim =>
+              if length blocks > lim then
+                err (Asn1Pos.Limit, "E_MAX_PEM_BLOCKS", "PEM block count exceeds maxPemBlocks", Asn1Pos.emptySpan)
+              else ()
+          | NONE => ()
+    in
+      blocks
+    end
+
+  fun pemParseOne (cfg : Asn1Config.config, text : string) : Pem.block =
+    case pemParseAll (cfg, text) of
+        [blk] => blk
+      | [] => err (Asn1Pos.Pem, "E_PEM_NONE", "no PEM block found in input", Asn1Pos.emptySpan)
+      | _ => err (Asn1Pos.Pem, "E_PEM_MULTI", "expected single PEM block, found multiple", Asn1Pos.emptySpan)
+
+  fun pemEncodeBlock (emit : Asn1Config.emit_config, blk : Pem.block) : string =
+    (Pem.encodeWith {lineWidth = #pemLineWidth emit, crlf = #lineEnding emit = "\r\n"} blk)
+    handle Pem.PemError {offset, message} =>
+      err (Asn1Pos.Pem, "E_PEM_ENCODE", message, Asn1Pos.byteSpan (NONE, offset, 0))
+
+  fun pemEncodeAll (emit : Asn1Config.emit_config, blks : Pem.block list) : string =
+    String.concat (List.map (fn b => pemEncodeBlock (emit, b)) blks)
 end

@@ -1,6 +1,6 @@
 # Arbitrary-precision real and complex numbers
 
-<!-- Area: Mathematics -->
+<!-- Area: Mathematics, time, and finance -->
 
 Pure Standard ML arbitrary-precision dyadic floating-point (`BigFloat`),
 rigorous midpoint-radius ball arithmetic (`Mag`, `RealBall`, `ComplexBall`),

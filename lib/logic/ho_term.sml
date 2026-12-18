@@ -655,7 +655,7 @@ struct
     MetaMap.find (sub, mv)
 
   fun metaSubstToList (sub : meta_subst) : (meta_var * t) list =
-    MetaMap.listItemsi sub
+    MetaMap.toList sub
 
   fun applyMetaSubst (sub : meta_subst, tm : t) : t =
     if MetaMap.isEmpty sub then

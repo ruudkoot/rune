@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure Asn1Doc :> ASN1_DOC
+structure Asn1Doc : ASN1_DOC
 ```
 
 ## Members
@@ -22,7 +22,7 @@ What each means is on [`ASN1_DOC`](../sig/ASN1_DOC.md); the types are this struc
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`diff_stats`](../sig/ASN1_DOC.md#type-diff_stats) | `{ancestorLengthsRecomputed : int, emittedBytes : int, modifiedNodes : int, originalBytes : int, untouchedBytes : int}` |
+| type | [`diff_stats`](../sig/ASN1_DOC.md#type-diff_stats) | `{deletedNodes : int, insertedNodes : int, preservedBytes : int, rewrittenNodes : int, totalBytes : int}` |
 | type | [`doc`](../sig/ASN1_DOC.md#type-doc) | *a type of its own* |
 | val | [`appendChild`](../sig/ASN1_DOC.md#val-appendchild) | `doc * Asn1Path.path * Asn1.tlv -> doc` |
 | val | [`appendPemBlock`](../sig/ASN1_DOC.md#val-appendpemblock) | `doc * {bytes : Word8Vector.vector, headers : (string * string) list, label : string} -> doc` |
@@ -37,7 +37,7 @@ What each means is on [`ASN1_DOC`](../sig/ASN1_DOC.md); the types are this struc
 | val | [`isPem`](../sig/ASN1_DOC.md#val-ispem) | `doc -> bool` |
 | val | [`modifyTlv`](../sig/ASN1_DOC.md#val-modifytlv) | `doc * Asn1Path.path * (Asn1.tlv -> Asn1.tlv) -> doc` |
 | val | [`parseBer`](../sig/ASN1_DOC.md#val-parseber) | `Word8Vector.vector -> doc` |
-| val | [`parseBytesWith`](../sig/ASN1_DOC.md#val-parsebyteswith) | `Asn1Config.config -> Word8Vector.vector -> doc` |
+| val | [`parseBytes`](../sig/ASN1_DOC.md#val-parsebytes) | `Asn1Config.config -> Word8Vector.vector -> doc` |
 | val | [`parseDer`](../sig/ASN1_DOC.md#val-parseder) | `Word8Vector.vector -> doc` |
 | val | [`parseFile`](../sig/ASN1_DOC.md#val-parsefile) | `Asn1Config.config -> string -> doc` |
 | val | [`parsePem`](../sig/ASN1_DOC.md#val-parsepem) | `string -> doc` |
@@ -52,9 +52,9 @@ What each means is on [`ASN1_DOC`](../sig/ASN1_DOC.md); the types are this struc
 | val | [`toBytes`](../sig/ASN1_DOC.md#val-tobytes) | `doc -> Word8Vector.vector` |
 | val | [`toPem`](../sig/ASN1_DOC.md#val-topem) | `doc -> string` |
 | val | [`toTlv`](../sig/ASN1_DOC.md#val-totlv) | `doc -> Asn1.tlv` |
-| val | [`updateFile`](../sig/ASN1_DOC.md#val-updatefile) | `Asn1Config.config * string * (doc -> doc) -> diff_stats` |
-| val | [`updatePemFile`](../sig/ASN1_DOC.md#val-updatepemfile) | `Asn1Config.config * string * (doc -> doc) -> diff_stats` |
-| val | [`writeFile`](../sig/ASN1_DOC.md#val-writefile) | `string * doc -> unit` |
+| val | [`updateFile`](../sig/ASN1_DOC.md#val-updatefile) | `Asn1Config.config -> string -> (doc -> doc) -> diff_stats` |
+| val | [`updatePemFile`](../sig/ASN1_DOC.md#val-updatepemfile) | `Asn1Config.config -> string -> (doc -> doc) -> diff_stats` |
+| val | [`writeFile`](../sig/ASN1_DOC.md#val-writefile) | `string -> doc -> unit` |
 
 ---
 

@@ -57,7 +57,7 @@
      "kind": "val",
      "name": "writeFile",
      "spec": "val writeFile : MdConfig.emit_config -> string -> MdAst.document -> unit",
-     "doc": "`writeFile opts path doc` atomically writes `doc` to `path` via sibling\ntemp file, `Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "doc": "`writeFile opts path doc` atomically writes `doc` to `path` via sibling\ntemp file and atomic rename (`FileIo.writeBytesAtomic`).\n\n",
      "page": "sig/MD.md#val-writefile"
     },
     {
@@ -76,17 +76,17 @@
     },
     {
      "kind": "val",
+     "name": "toHtmlWithMath",
+     "spec": "val toHtmlWithMath : MdConfig.html_config * ({display : bool, tex : string} -> string) -> MdAst.document -> string",
+     "doc": "`toHtmlWithMath (opts, renderMath) doc` renders `doc` as HTML using a custom\ncallback for inline and display math spans.\n\nCalls `renderMath {display = false, tex}` for inline math and\n`renderMath {display = true, tex}` for display math blocks (for example,\nrendering LaTeX into inline W3C MathML `<math>`).\n\n",
+     "page": "sig/MD.md#val-tohtmlwithmath"
+    },
+    {
+     "kind": "val",
      "name": "toCommonMarkXml",
      "spec": "val toCommonMarkXml : MdAst.document -> string",
      "doc": "`toCommonMarkXml doc` renders `doc` in official CommonMark XML DTD format\n(`http://commonmark.org/xml/1.0`, matching `cmark --to xml`).\n\n",
      "page": "sig/MD.md#val-tocommonmarkxml"
-    },
-    {
-     "kind": "val",
-     "name": "toJson",
-     "spec": "val toJson : MdAst.document -> Json.value",
-     "doc": "`toJson doc` exports `doc` as a structured `Json.value` AST.\n\n",
-     "page": "sig/MD.md#val-tojson"
     },
     {
      "kind": "val",
@@ -133,7 +133,7 @@
      "kind": "type",
      "name": "frontmatter",
      "spec": "type frontmatter = {kind : fm_kind, raw : string, span : MdPos.span}",
-     "doc": "Document frontmatter carrying delimiter kind, raw body text, and span.\n\nParse YAML/TOML/JSON frontmatter into typed `Yaml.value`, `Toml.value`, or\n`Json.value` via `MdDoc.yamlFrontmatter`, `MdDoc.tomlFrontmatter`, and\n`MdDoc.jsonFrontmatter`, or directly with `Yaml.parse` / `Toml.parse`.\n\n",
+     "doc": "Document frontmatter carrying delimiter kind, raw body text, and span.\n\nTyped YAML/TOML/JSON frontmatter decoders and JSON AST conversion live in\n`lib/markdown/frontmatter` (`MdFrontmatter`), or the raw text can be passed\nto `lib/yaml`, `lib/toml`, or `lib/json`.\n\n",
      "page": "sig/MD_AST.md#type-frontmatter"
     },
     {
@@ -526,27 +526,6 @@
      "spec": "val rule : MdAst.block",
      "doc": "A thematic break (`---`) block.\n\n",
      "page": "sig/MD_BUILD.md#val-rule"
-    },
-    {
-     "kind": "val",
-     "name": "yamlFrontmatter",
-     "spec": "val yamlFrontmatter : Yaml.value -> MdAst.frontmatter",
-     "doc": "`yamlFrontmatter v` constructs a YAML frontmatter block from `Yaml.value`.\n\n",
-     "page": "sig/MD_BUILD.md#val-yamlfrontmatter"
-    },
-    {
-     "kind": "val",
-     "name": "tomlFrontmatter",
-     "spec": "val tomlFrontmatter : Toml.value -> MdAst.frontmatter",
-     "doc": "`tomlFrontmatter v` constructs a TOML frontmatter block from `Toml.value`.\n\n",
-     "page": "sig/MD_BUILD.md#val-tomlfrontmatter"
-    },
-    {
-     "kind": "val",
-     "name": "jsonFrontmatter",
-     "spec": "val jsonFrontmatter : Json.value -> MdAst.frontmatter",
-     "doc": "`jsonFrontmatter v` constructs a JSON frontmatter block from `Json.value`.\n\n",
-     "page": "sig/MD_BUILD.md#val-jsonfrontmatter"
     },
     {
      "kind": "val",
@@ -1045,7 +1024,7 @@
     {
      "kind": "type",
      "name": "diff_stats",
-     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenBlocks : int,\n  insertedBlocks : int,\n  deletedBlocks : int,\n  frontmatterTouched : bool\n}",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenNodes : int,\n  insertedNodes : int,\n  deletedNodes : int\n}",
      "doc": "Diff summary reporting how much of the original source stayed verbatim.\n\n",
      "page": "sig/MD_DOC.md#type-diff_stats"
     },
@@ -1100,27 +1079,6 @@
     },
     {
      "kind": "val",
-     "name": "yamlFrontmatter",
-     "spec": "val yamlFrontmatter : doc -> Yaml.value option",
-     "doc": "`yamlFrontmatter d` parses `d`'s YAML frontmatter into a `Yaml.value`, or `NONE`.\n\n",
-     "page": "sig/MD_DOC.md#val-yamlfrontmatter"
-    },
-    {
-     "kind": "val",
-     "name": "tomlFrontmatter",
-     "spec": "val tomlFrontmatter : doc -> Toml.value option",
-     "doc": "`tomlFrontmatter d` parses `d`'s TOML frontmatter into a `Toml.value`, or `NONE`.\n\n",
-     "page": "sig/MD_DOC.md#val-tomlfrontmatter"
-    },
-    {
-     "kind": "val",
-     "name": "jsonFrontmatter",
-     "spec": "val jsonFrontmatter : doc -> Json.value option",
-     "doc": "`jsonFrontmatter d` parses `d`'s JSON frontmatter into a `Json.value`, or `NONE`.\n\n",
-     "page": "sig/MD_DOC.md#val-jsonfrontmatter"
-    },
-    {
-     "kind": "val",
      "name": "blockCount",
      "spec": "val blockCount : doc -> int",
      "doc": "`blockCount d` returns the number of top-level blocks in `d`.\n\n",
@@ -1142,17 +1100,10 @@
     },
     {
      "kind": "val",
-     "name": "updateYamlFrontmatter",
-     "spec": "val updateYamlFrontmatter : doc * (YamlDoc.doc -> YamlDoc.doc) -> doc",
-     "doc": "`updateYamlFrontmatter (d, f)` applies lossless `YamlDoc` edit `f` to `d`'s\n`---` YAML frontmatter, preserving frontmatter comments and 100% of body bytes.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `d` lacks YAML frontmatter.\n\n",
-     "page": "sig/MD_DOC.md#val-updateyamlfrontmatter"
-    },
-    {
-     "kind": "val",
-     "name": "updateTomlFrontmatter",
-     "spec": "val updateTomlFrontmatter : doc * (TomlDoc.doc -> TomlDoc.doc) -> doc",
-     "doc": "`updateTomlFrontmatter (d, f)` applies lossless `TomlDoc` edit `f` to `d`'s\n`+++` TOML frontmatter, preserving frontmatter comments and 100% of body bytes.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `d` lacks TOML frontmatter.\n\n",
-     "page": "sig/MD_DOC.md#val-updatetomlfrontmatter"
+     "name": "updateFrontmatterRaw",
+     "spec": "val updateFrontmatterRaw : doc * MdAst.fm_kind * (string -> string * int) -> doc",
+     "doc": "`updateFrontmatterRaw (d, kind, f)` transforms `d`'s frontmatter of `kind`,\npreserving fences and 100% of body bytes.\n\n`f` receives the existing frontmatter body string and returns\n`(newBody, preservedBodyBytes)` for diff statistics.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `d` lacks frontmatter of `kind`.\n\n",
+     "page": "sig/MD_DOC.md#val-updatefrontmatterraw"
     },
     {
      "kind": "val",
@@ -1326,7 +1277,7 @@
      "kind": "val",
      "name": "writeFile",
      "spec": "val writeFile : string -> doc -> unit",
-     "doc": "`writeFile path d` atomically writes `d` to `path` via sibling temp file,\n`Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "doc": "`writeFile path d` atomically writes `d` to `path` via sibling temp file\nand atomic rename (`FileIo.writeBytesAtomic`).\n\n",
      "page": "sig/MD_DOC.md#val-writefile"
     },
     {
@@ -1443,20 +1394,20 @@
    ]
   },
   "MD_POS": {
-   "doc": "Source positions, spans, structured errors, and lint warnings for Markdown\nparsing, frontmatter decoding, linting, path queries, editing, and emission.\n\nByte offsets use Rune's 63-bit `int` so streaming multi-gigabyte Markdown\nfiles works without overflow. Lines and columns are 1-based, with columns\ncounted in Unicode scalar values.\n\n",
+   "doc": "Source positions, spans, structured errors, and lint warnings for Markdown\nparsing, frontmatter decoding, linting, path queries, editing, and emission.\n\nByte offsets use `IntInf.int` (via `SourcePos`) so streaming multi-gigabyte\nMarkdown files works on both 32-bit and 64-bit hosts without overflow. Lines\nand columns are 1-based, with columns counted in Unicode scalar values.\n\n",
    "page": "sig/MD_POS.md",
    "members": [
     {
      "kind": "type",
      "name": "pos",
-     "spec": "type pos = {byteOffset : int, line : int, column : int}",
-     "doc": "A point in a Markdown input stream: 0-based byte offset and 1-based line\nand column.\n\n",
+     "spec": "type pos = SourcePos.pos",
+     "doc": "A point in a Markdown input stream: 0-based `IntInf.int` byte offset,\n0 bit offset, and 1-based line and column.\n\n",
      "page": "sig/MD_POS.md#type-pos"
     },
     {
      "kind": "type",
      "name": "span",
-     "spec": "type span = {source : string option, startPos : pos, endPos : pos}",
+     "spec": "type span = SourcePos.span",
      "doc": "A source range between `startPos` and `endPos`, optionally tagged with\na file or stream name.\n\n",
      "page": "sig/MD_POS.md#type-span"
     },
@@ -1470,7 +1421,7 @@
     {
      "kind": "type",
      "name": "error",
-     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  context : string option\n}",
+     "spec": "type error = error_category SourcePos.diagnostic",
      "doc": "A structured Markdown error carrying category, short code, human message,\nsource span, and optional context note.\n\n",
      "page": "sig/MD_POS.md#type-error"
     },
@@ -1553,7 +1504,7 @@
     {
      "kind": "datatype",
      "name": "fm_kind",
-     "spec": "datatype fm_kind =\n    FmYaml\n  | FmToml\n  | FmJson",
+     "spec": "datatype fm_kind = datatype MdAst.fm_kind",
      "doc": "Kind of frontmatter delimiter encountered at byte offset 0.\n\n",
      "page": "sig/MD_STREAM.md#type-fm_kind"
     },

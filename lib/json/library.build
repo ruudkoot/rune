@@ -1,11 +1,10 @@
 (* The JSON library (docs/plans/lib/json.md): strict RFC 8259 default plus
    opt-in JSONC and JSON5 dialects, NDJSON and RFC 7464 streaming, RFC 8785 JCS
    canonicalization, lib/pretty layout, validating builders, RFC 6901 JSON
-   Pointer, RFC 6902 JSON Patch and diff, RFC 7396 Merge Patch, RFC 9535
-   JSONPath (powered by lib/regex RFC 9485 I-Regexp), lossless span-preserving
-   CST minimal-diff updating, and a pure Huet zipper cursor. Fully 6-host
-   portable. *)
-requires collections unicode pretty regex end
+   Pointer, RFC 6902 JSON Patch and diff, RFC 7396 Merge Patch, lossless
+   span-preserving CST minimal-diff updating, and a pure Huet zipper cursor.
+   RFC 9535 JSONPath is provided by lib/json/path. Fully 6-host portable. *)
+requires collections unicode pretty source io end
 exports (structure JsonPos, signature JSON_POS,
          structure JsonConfig, signature JSON_CONFIG,
          structure JsonStream, signature JSON_STREAM,
@@ -13,7 +12,6 @@ exports (structure JsonPos, signature JSON_POS,
          structure JsonBuild, signature JSON_BUILD,
          structure JsonPointer, signature JSON_POINTER,
          structure JsonPatch, signature JSON_PATCH,
-         structure JsonPath, signature JSON_PATH,
          structure JsonDoc, signature JSON_DOC,
          structure JsonCursor, signature JSON_CURSOR)
 annotate "demand" in
@@ -33,8 +31,6 @@ annotate "demand" in
   json_pointer.sml
   json_patch_sig.sml
   json_patch.sml
-  json_path_sig.sml
-  json_path.sml
   json_cst.sml
   json_doc_sig.sml
   json_doc.sml

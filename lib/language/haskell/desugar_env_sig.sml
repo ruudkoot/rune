@@ -89,6 +89,10 @@ sig
   (* `valueScheme key` is the type the checker gave the value `key`. *)
   val valueScheme : string -> HsTypes.scheme option
 
+  (* `tyconKind key` is the kind the checker gave the type constructor
+     `key` (4.6). *)
+  val tyconKind : string -> HsTypes.kind option
+
   (* `prelude (space, name)` is the key of what the Prelude exports.
 
      Raises: `Fail` where it exports no such name, a fault of the
@@ -200,6 +204,10 @@ sig
   (* `predTy env p` is the type of the dictionaries of the predicate `p`. *)
   val predTy : env -> HsTypes.pred -> Core.ty
 
+  (* `dictTy (cls, tys)` is the type of the dictionaries of the class
+     `cls` at the Core types `tys`, one for each of its parameters. *)
+  val dictTy : string * Core.ty list -> Core.ty
+
   (* `scheme env s` is the type of a value of the scheme `s` of the
      records, and its variables with their kinds.
 
@@ -229,6 +237,12 @@ sig
   (* `overloadedOf (kind, span)` is the type and the dictionaries by class
      of a construct the Report translates through a class. *)
   val overloadedOf : string * HsSource.span -> HsTypes.ty * (string * HsEvidence.dict) list
+
+  (* `overloadedString (kind, span)` is `overloadedOf`'s of an overloaded
+     string literal (M22c) whose type is not String.
+
+     NONE at String, or where the literal is not OverloadedStrings'. *)
+  val overloadedString : string * HsSource.span -> (HsTypes.ty * (string * HsEvidence.dict) list) option
 
   (* ---- Expressions ---- *)
 
@@ -269,11 +283,27 @@ sig
      the Prelude's instance at that type. *)
   val rationalLit : env -> string * HsTypes.ty * HsEvidence.dict -> HsDsCore.texp
 
+  (* `negativeZero l` is the literal `l` without its sign where `l` is a
+     negative literal of the value zero (NegativeLiterals,
+     LexicalNegation).
+
+     Such a literal is the negation of the one without its sign, as GHC
+     has it (`GHC/Rename/Pat.hs`, Note [Negative zero]): so `-0.0` is a
+     negative zero at Double, and `-0` at Double too. *)
+  val negativeZero : HsAst.lit_ -> HsAst.lit_ option
+
   (* `stringLit chars` is a string literal of the code points `chars`.
 
      Its bytes in UTF-8 are unpacked lazily by the runtime's
      `primUnpackString` (D24's A). *)
   val stringLit : int list -> HsDsCore.texp
+
+  (* `fromStringLit env (chars, t, isString)` is `fromString` at `t` of
+     the string of the code points `chars`.
+
+     OverloadedStrings' literal (M22c), `isString` the dictionary of
+     IsString at `t`. *)
+  val fromStringLit : env -> int list * HsTypes.ty * HsEvidence.dict -> HsDsCore.texp
 
   (* `toHaskell (x, want)` is `x`, a value of a type of Core's own making,
      as a value of `want`, the Core type of a Haskell type.

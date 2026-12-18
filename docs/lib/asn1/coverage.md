@@ -8,20 +8,21 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`ASN1`](sig/ASN1.md) | 54 | 54 | 100% | 48 | 48 |
 | [`ASN1_BUILD`](sig/ASN1_BUILD.md) | 36 | 36 | 100% | 35 | 35 |
-| [`ASN1_CODEC`](sig/ASN1_CODEC.md) | 31 | 31 | 100% | 29 | 29 |
+| [`ASN1_CODEC`](sig/ASN1_CODEC.md) | 26 | 26 | 100% | 24 | 24 |
 | [`ASN1_CONFIG`](sig/ASN1_CONFIG.md) | 28 | 28 | 100% | 15 | 15 |
-| [`ASN1_CURSOR`](sig/ASN1_CURSOR.md) | 26 | 26 | 100% | 25 | 25 |
+| [`ASN1_CURSOR`](sig/ASN1_CURSOR.md) | 30 | 30 | 100% | 29 | 29 |
 | [`ASN1_DOC`](sig/ASN1_DOC.md) | 33 | 33 | 100% | 31 | 31 |
 | [`ASN1_OID`](sig/ASN1_OID.md) | 26 | 26 | 100% | 22 | 22 |
-| [`ASN1_PATH`](sig/ASN1_PATH.md) | 15 | 15 | 100% | 12 | 12 |
+| [`ASN1_PATCH`](sig/ASN1_PATCH.md) | 8 | 8 | 100% | 6 | 6 |
+| [`ASN1_PATH`](sig/ASN1_PATH.md) | 21 | 21 | 100% | 18 | 18 |
 | [`ASN1_POS`](sig/ASN1_POS.md) | 13 | 13 | 100% | 6 | 6 |
 | [`ASN1_SCHEMA`](sig/ASN1_SCHEMA.md) | 31 | 31 | 100% | 14 | 14 |
 | [`ASN1_SCHEMA_CURSOR`](sig/ASN1_SCHEMA_CURSOR.md) | 16 | 16 | 100% | 14 | 14 |
 | [`ASN1_SCHEMA_DOC`](sig/ASN1_SCHEMA_DOC.md) | 20 | 20 | 100% | 18 | 18 |
-| [`ASN1_STREAM`](sig/ASN1_STREAM.md) | 19 | 19 | 100% | 14 | 14 |
+| [`ASN1_STREAM`](sig/ASN1_STREAM.md) | 20 | 20 | 100% | 15 | 15 |
 | [`ASN1_TAG`](sig/ASN1_TAG.md) | 47 | 47 | 100% | 11 | 11 |
 | [`ASN1_TIME`](sig/ASN1_TIME.md) | 24 | 24 | 100% | 21 | 21 |
-| **all** | 419 | 419 | 100% | 315 | 315 |
+| **all** | 433 | 433 | 100% | 327 | 327 |
 
 ## Members a signature describes
 
@@ -30,12 +31,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-15 structures have a page, with 419 members, of which 419 (100%) are described by a signature.
+16 structures have a page, with 433 members, of which 433 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 12 of them, in [`ASN1`](sig/ASN1.md) (1), [`ASN1_BUILD`](sig/ASN1_BUILD.md) (1), [`ASN1_CONFIG`](sig/ASN1_CONFIG.md) (1), [`ASN1_OID`](sig/ASN1_OID.md) (2), [`ASN1_PATH`](sig/ASN1_PATH.md) (1), [`ASN1_POS`](sig/ASN1_POS.md) (3), [`ASN1_SCHEMA`](sig/ASN1_SCHEMA.md) (1), [`ASN1_TAG`](sig/ASN1_TAG.md) (1), [`ASN1_TIME`](sig/ASN1_TIME.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 13 of them, in [`ASN1`](sig/ASN1.md) (1), [`ASN1_BUILD`](sig/ASN1_BUILD.md) (1), [`ASN1_CONFIG`](sig/ASN1_CONFIG.md) (1), [`ASN1_OID`](sig/ASN1_OID.md) (2), [`ASN1_PATCH`](sig/ASN1_PATCH.md) (1), [`ASN1_PATH`](sig/ASN1_PATH.md) (1), [`ASN1_POS`](sig/ASN1_POS.md) (3), [`ASN1_SCHEMA`](sig/ASN1_SCHEMA.md) (1), [`ASN1_TAG`](sig/ASN1_TAG.md) (1), [`ASN1_TIME`](sig/ASN1_TIME.md) (1).
 
 ---
 

@@ -23,10 +23,10 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Binary decision diagrams<br>(2)"]
+  a0["Logic and solvers<br>(2)"]
 ```
 
-## Binary decision diagrams
+## Logic and solvers
 
 ```mermaid
 flowchart TD

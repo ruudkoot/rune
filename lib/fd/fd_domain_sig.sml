@@ -7,7 +7,7 @@
    represented by the empty list, `universal` by `[(NegInf, PosInf)]`, and
    two domains are equal if and only if their interval lists agree.
 
-   Area: Finite domains *)
+   Area: Logic and solvers *)
 signature FD_DOMAIN =
 sig
   (* ---- Types ---- *)

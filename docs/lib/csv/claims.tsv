@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+CSV	signature			required	declared	lib/csv/csv_sig.sml
+Csv	structure	CSV		required	claimed	lib/csv/csv.sml

@@ -5,5 +5,6 @@ exports (structure Entities, signature ENTITIES)
 annotate "demand" in
   entities_data.sml
   entities_sig.sml
+  entities_html.sml
   entities.sml
 end

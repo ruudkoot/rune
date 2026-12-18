@@ -352,6 +352,55 @@
      "page": "sig/FONT_MATH.md#exn-mathparseerror"
     },
     {
+     "kind": "type",
+     "name": "box_metrics",
+     "spec": "type box_metrics = {\n  widthPt : real,\n  ascentPt : real,\n  descentPt : real,\n  italicCorrPt : real\n}",
+     "doc": "4-field formula box extents in points, relative to baseline `y = 0`.\n\n",
+     "page": "sig/FONT_MATH.md#type-box_metrics"
+    },
+    {
+     "kind": "val",
+     "name": "glyphMetricsPt",
+     "spec": "val glyphMetricsPt : {\n  font : OpenType.font,\n  mathTable : OpenTypeMath.math_table option,\n  glyphId : int,\n  sizePt : real,\n  emptyAscDescFallback : bool\n} -> {advancePt : real, ascentPt : real, descentPt : real, italicCorrPt : real}",
+     "doc": "`glyphMetricsPt cfg` measures glyph `glyphId` of `font` at `sizePt` points,\nincluding optional `OpenTypeMath` italic correction.\n\n",
+     "page": "sig/FONT_MATH.md#val-glyphmetricspt"
+    },
+    {
+     "kind": "val",
+     "name": "stretchGlyph",
+     "spec": "val stretchGlyph : {\n  mathFont : OpenType.font,\n  mathTable : OpenTypeMath.math_table,\n  codepoint : int,\n  glyphId : int,\n  sizePt : real,\n  isVertical : bool,\n  targetPt : real,\n  centerOnAxis : bool\n} -> math_box",
+     "doc": "`stretchGlyph cfg` selects a discrete size variant or builds a multi-part\n`GlyphAssembly` from `mathTable` for `glyphId` (horizontal or vertical) to cover `targetPt`.\n\n",
+     "page": "sig/FONT_MATH.md#val-stretchglyph"
+    },
+    {
+     "kind": "val",
+     "name": "layoutFractionGeom",
+     "spec": "val layoutFractionGeom : {\n  mathTable : OpenTypeMath.math_table,\n  unitsPerEm : int,\n  sizePt : real,\n  display : bool,\n  ruleThicknessPt : real option,\n  padXPt : real,\n  numAlign : int,\n  denAlign : int,\n  num : box_metrics,\n  den : box_metrics\n} -> {\n  widthPt : real,\n  ascentPt : real,\n  descentPt : real,\n  numX : real,\n  numY : real,\n  denX : real,\n  denY : real,\n  rule : {xPt : real, yPt : real, widthPt : real, heightPt : real} option\n}",
+     "doc": "`layoutFractionGeom cfg` computes OpenType `MATH` / TeX Appendix G numerator, denominator, and bar coordinates.\n\n",
+     "page": "sig/FONT_MATH.md#val-layoutfractiongeom"
+    },
+    {
+     "kind": "val",
+     "name": "layoutScriptsGeom",
+     "spec": "val layoutScriptsGeom : {\n  mathTable : OpenTypeMath.math_table,\n  unitsPerEm : int,\n  sizePt : real,\n  cramped : bool,\n  isPre : bool,\n  singleChar : bool,\n  baseFirstGid : int option,\n  baseLastGid : int option,\n  base : box_metrics,\n  sub : box_metrics option,\n  sup : box_metrics option\n} -> {\n  widthPt : real,\n  ascentPt : real,\n  descentPt : real,\n  subX : real,\n  subY : real,\n  supX : real,\n  supY : real\n}",
+     "doc": "`layoutScriptsGeom cfg` computes Appendix G side-script offsets with `OpenTypeMath` cut-in kerning.\n\n",
+     "page": "sig/FONT_MATH.md#val-layoutscriptsgeom"
+    },
+    {
+     "kind": "val",
+     "name": "layoutLimitsGeom",
+     "spec": "val layoutLimitsGeom : {\n  mathTable : OpenTypeMath.math_table,\n  unitsPerEm : int,\n  sizePt : real,\n  isAccent : bool,\n  base : box_metrics,\n  under : box_metrics option,\n  over : box_metrics option\n} -> {\n  widthPt : real,\n  ascentPt : real,\n  descentPt : real,\n  baseX : real,\n  underX : real,\n  underY : real,\n  overX : real,\n  overY : real\n}",
+     "doc": "`layoutLimitsGeom cfg` computes stacked upper/lower limit offsets centered above/below `base`.\n\n",
+     "page": "sig/FONT_MATH.md#val-layoutlimitsgeom"
+    },
+    {
+     "kind": "val",
+     "name": "layoutRadicalGeom",
+     "spec": "val layoutRadicalGeom : {\n  mathTable : OpenTypeMath.math_table,\n  unitsPerEm : int,\n  sizePt : real,\n  display : bool,\n  radicand : box_metrics,\n  surd : box_metrics,\n  degree : box_metrics option,\n  ruleOverhangPt : real\n} -> {\n  widthPt : real,\n  ascentPt : real,\n  descentPt : real,\n  surdX : real,\n  surdY : real,\n  radX : real,\n  degX : real,\n  degY : real,\n  rule : {xPt : real, yPt : real, widthPt : real, heightPt : real}\n}",
+     "doc": "`layoutRadicalGeom cfg` computes OpenType `MATH` radical surd, degree index, and vinculum coordinates.\n\n",
+     "page": "sig/FONT_MATH.md#val-layoutradicalgeom"
+    },
+    {
      "kind": "val",
      "name": "parseLatex",
      "spec": "val parseLatex : string -> math_ast",

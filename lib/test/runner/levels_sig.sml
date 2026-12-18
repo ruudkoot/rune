@@ -39,7 +39,7 @@
    `bin/rune-test levels --write RUN...` writes them; a prediction is that
    CPU, or its suite's mean for a test it does not know.
 
-   Area: Running tests *)
+   Area: Testing *)
 signature LEVELS =
 sig
   (* What a test is to the rule of the level `milestone`.

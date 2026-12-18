@@ -1,0 +1,7 @@
+41 then 42
+(12,7)
+(False,24,["rws:5","sxt"])
+(Just 7,4,["m:1","m:2","m!:3"])
+(Nothing,3,["m:1","m:2"])
+False
+status 0

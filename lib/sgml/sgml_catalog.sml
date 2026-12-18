@@ -25,7 +25,7 @@ struct
       val n = String.size s
       val buf = CharBuf.new n
       fun loop (i, inSpace, started) =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i)
           in
@@ -166,7 +166,7 @@ struct
       code = code,
       message = msg,
       span = SgmlPos.spanAt (NONE, pos),
-      entityStack = []
+      context = NONE
     }
 
   fun isAbsolutePath s =
@@ -199,8 +199,8 @@ struct
     let
       val n = String.size src
       fun adv (p : SgmlPos.pos, c) =
-        if c = #"\n" then {byteOffset = #byteOffset p + 1, line = #line p + 1, column = 1}
-        else {byteOffset = #byteOffset p + 1, line = #line p, column = #column p + 1}
+        if c = #"\n" then {byteOffset = IntInf.+ (#byteOffset p, IntInf.fromInt 1), bitOffset = 0, line = #line p + 1, column = 1}
+        else {byteOffset = IntInf.+ (#byteOffset p, IntInf.fromInt 1), bitOffset = 0, line = #line p, column = #column p + 1}
 
       fun skip (i, p) =
         if i >= n then (i, p)
@@ -228,7 +228,7 @@ struct
             else
               let val c = String.sub (src, j)
               in
-                if c = qch then (CharBuf.contents buf, j + 1, adv (q, c))
+                if c = qch then (CharBuf.toString buf, j + 1, adv (q, c))
                 else (CharBuf.pushChar (buf, c); loop (j + 1, adv (q, c)))
               end
         in loop (i, p)
@@ -238,14 +238,14 @@ struct
         let
           val buf = CharBuf.new 16
           fun loop (j, q) =
-            if j >= n then (CharBuf.contents buf, j, q)
+            if j >= n then (CharBuf.toString buf, j, q)
             else
               let val c = String.sub (src, j)
               in
                 if Ascii.isSpace c orelse c = #"\"" orelse c = #"'" then
-                  (CharBuf.contents buf, j, q)
+                  (CharBuf.toString buf, j, q)
                 else if c = #"-" andalso j + 1 < n andalso String.sub (src, j + 1) = #"-" then
-                  (CharBuf.contents buf, j, q)
+                  (CharBuf.toString buf, j, q)
                 else (CharBuf.pushChar (buf, c); loop (j + 1, adv (q, c)))
               end
         in loop (i, p)
@@ -343,13 +343,8 @@ struct
     end
 
   fun readFileAll (path : string) : string option =
-    let
-      val ins = TextIO.openIn path
-      val content = TextIO.inputAll ins
-      val () = TextIO.closeIn ins
-    in
-      SOME content
-    end handle IO.Io _ => NONE
+    SOME (FileIo.readText path)
+    handle IO.Io _ => NONE
 
   val maxCatalogDepth = 16
 

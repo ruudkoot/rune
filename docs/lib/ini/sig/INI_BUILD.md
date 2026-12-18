@@ -1,6 +1,6 @@
 # signature INI_BUILD
 
-[INI](../README.md) &rsaquo; INI &rsaquo; **INI_BUILD**
+[INI](../README.md) &rsaquo; Data formats &rsaquo; **INI_BUILD**
 
 |  |  |
 | --- | --- |

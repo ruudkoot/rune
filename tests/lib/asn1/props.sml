@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property random binary unicode calendar asn1 *)
+(* libraries: test/unit test/property random binary unicode calendar asn1 asn1/xer asn1/jer *)
 (* QuickCheck property laws for lib/asn1 across X.690, OER, PER, XER, JER,
    OIDs, REALs, 1-byte streaming push, and lossless CSTs. *)
 structure Asn1PropsTest =
@@ -81,8 +81,8 @@ struct
               val coer = Asn1Codec.encodeCoer propTgt v
               val uper = Asn1Codec.encodeUper propTgt v
               val aper = Asn1Codec.encodeAper propTgt v
-              val xer = Asn1Codec.encode (Asn1Config.forRule Asn1Config.Cxer) propTgt v
-              val jer = Asn1Codec.encode (Asn1Config.forRule Asn1Config.Jer) propTgt v
+              val xer = Asn1Xer.encodeCanonical propTgt v
+              val jer = Asn1Jer.encode propTgt v
               val ok =
                 Asn1Codec.equal (Asn1Codec.decodeDer propTgt der, v)
                 andalso Asn1Codec.equal (Asn1Codec.decodeBer propTgt ber, v)
@@ -90,10 +90,10 @@ struct
                 andalso Asn1Codec.equal (Asn1Codec.decodeCoer propTgt coer, v)
                 andalso Asn1Codec.equal (Asn1Codec.decodeUper propTgt uper, v)
                 andalso Asn1Codec.equal (Asn1Codec.decodeAper propTgt aper, v)
-                andalso Asn1Codec.equal (Asn1Codec.decode (Asn1Config.forRule Asn1Config.Cxer) propTgt xer, v)
-                andalso Asn1Codec.equal (Asn1Codec.decode (Asn1Config.forRule Asn1Config.Jer) propTgt jer, v)
+                andalso Asn1Codec.equal (Asn1Xer.decode propTgt xer, v)
+                andalso Asn1Codec.equal (Asn1Jer.decode propTgt jer, v)
                 (* DER idempotence & CST zero-edit identity *)
-                andalso Hex.encodeBytes (Asn1Doc.toBytes (Asn1Doc.parseDer der)) = Hex.encodeBytes der
+                andalso Hex.encode (Asn1Doc.toBytes (Asn1Doc.parseDer der)) = Hex.encode der
             in
               ok andalso runTrials (k - 1, g')
             end
@@ -135,10 +135,10 @@ struct
                 else
                   let val (evs, dec') = Asn1Stream.feed (dec, Word8VectorSlice.slice (der, i, SOME 1))
                   in feed1 (i + 1, dec', List.revAppend (evs, acc)) end
-              val e1 = feed1 (0, Asn1Stream.pushDecoder Asn1Config.der, [])
-              val ePull = List.rev (Asn1Stream.fold (op ::) [] (Asn1Stream.fromBytes Asn1Config.der der))
+              val e1 = List.map #1 (feed1 (0, Asn1Stream.pushDecoder Asn1Config.der, []))
+              val ePull = List.rev (Asn1Stream.fold (fn (ev, _, acc) => ev :: acc) [] (Asn1Stream.fromBytes Asn1Config.der der))
             in
-              length e1 = length ePull andalso checkPush (k - 1, g')
+              e1 = ePull andalso checkPush (k - 1, g')
             end
       fun checkReals (0, _) = true
         | checkReals (k, g) =

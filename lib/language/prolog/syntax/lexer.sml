@@ -18,7 +18,7 @@ struct
   fun lookupCharConv (tbl, cp) =
     Option.getOpt (IntMap.find (tbl, cp), cp)
 
-  fun allCharConv tbl = IntMap.listItemsi tbl
+  fun allCharConv tbl = IntMap.toList tbl
 
   type config = {
     doubleQuotes : double_quotes,

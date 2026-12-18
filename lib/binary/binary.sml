@@ -22,11 +22,26 @@ struct
   fun byteToW32 (v : Word8Vector.vector, i : int) : Word32.word =
     Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
 
+  fun arrByteToInt (a : Word8Array.array, i : int) : int =
+    Word8.toInt (Word8Array.sub (a, i))
+
+  fun arrByteToW32 (a : Word8Array.array, i : int) : Word32.word =
+    Word32.fromInt (Word8.toInt (Word8Array.sub (a, i)))
+
+  fun arrByteToW64 (a : Word8Array.array, i : int) : Word64.word =
+    Word64.fromInt (Word8.toInt (Word8Array.sub (a, i)))
+
+  fun byteToW64 (v : Word8Vector.vector, i : int) : Word64.word =
+    Word64.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
+
   fun lowByte (n : int) : Word8.word =
     Word8.fromInt (Word.toInt (Word.andb (Word.fromInt n, 0wxFF)))
 
   fun w32Byte (w : Word32.word, shift : Word.word) : Word8.word =
     Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, shift), 0wxFF)))
+
+  fun w64Byte (w : Word64.word, shift : Word.word) : Word8.word =
+    Word8.fromInt (Word64.toInt (Word64.andb (Word64.>> (w, shift), 0wxFF)))
 
   (* ---- 31-bit-safe 32-bit conversions ---- *)
 
@@ -122,6 +137,18 @@ struct
     (checkVec (v, i, 3);
      byteToInt (v, i) * 65536 + byteToInt (v, i + 1) * 256 + byteToInt (v, i + 2))
 
+  fun getU24LE (v, i) =
+    (checkVec (v, i, 3);
+     byteToInt (v, i) + byteToInt (v, i + 1) * 256 + byteToInt (v, i + 2) * 65536)
+
+  fun getI24BE (v, i) =
+    let val u = getU24BE (v, i)
+    in if u >= 8388608 then u - 16777216 else u end
+
+  fun getI24LE (v, i) =
+    let val u = getU24LE (v, i)
+    in if u >= 8388608 then u - 16777216 else u end
+
   fun getU32BE (v, i) =
     (checkVec (v, i, 4);
      Word32.orb (
@@ -182,11 +209,39 @@ struct
       if IntInf.>= (u, pow63) then IntInf.- (u, pow64) else u
     end
 
+  fun getU64BEW (v, i) =
+    (checkVec (v, i, 8);
+     Word64.orb (Word64.<< (byteToW64 (v, i), 0w56),
+     Word64.orb (Word64.<< (byteToW64 (v, i + 1), 0w48),
+     Word64.orb (Word64.<< (byteToW64 (v, i + 2), 0w40),
+     Word64.orb (Word64.<< (byteToW64 (v, i + 3), 0w32),
+     Word64.orb (Word64.<< (byteToW64 (v, i + 4), 0w24),
+     Word64.orb (Word64.<< (byteToW64 (v, i + 5), 0w16),
+     Word64.orb (Word64.<< (byteToW64 (v, i + 6), 0w8),
+                 byteToW64 (v, i + 7)))))))))
+
+  fun getU64LEW (v, i) =
+    (checkVec (v, i, 8);
+     Word64.orb (byteToW64 (v, i),
+     Word64.orb (Word64.<< (byteToW64 (v, i + 1), 0w8),
+     Word64.orb (Word64.<< (byteToW64 (v, i + 2), 0w16),
+     Word64.orb (Word64.<< (byteToW64 (v, i + 3), 0w24),
+     Word64.orb (Word64.<< (byteToW64 (v, i + 4), 0w32),
+     Word64.orb (Word64.<< (byteToW64 (v, i + 5), 0w40),
+     Word64.orb (Word64.<< (byteToW64 (v, i + 6), 0w48),
+                 Word64.<< (byteToW64 (v, i + 7), 0w56)))))))))
+
   fun getU16 BigEndian = getU16BE
     | getU16 LittleEndian = getU16LE
 
   fun getI16 BigEndian = getI16BE
     | getI16 LittleEndian = getI16LE
+
+  fun getU24 BigEndian = getU24BE
+    | getU24 LittleEndian = getU24LE
+
+  fun getI24 BigEndian = getI24BE
+    | getI24 LittleEndian = getI24LE
 
   fun getU32 BigEndian = getU32BE
     | getU32 LittleEndian = getU32LE
@@ -197,7 +252,162 @@ struct
   fun getU64 BigEndian = getU64BE
     | getU64 LittleEndian = getU64LE
 
+  fun getI64 BigEndian = getI64BE
+    | getI64 LittleEndian = getI64LE
+
+  fun getU64W BigEndian = getU64BEW
+    | getU64W LittleEndian = getU64LEW
+
+  (* ---- Mutable array readers ---- *)
+
+  fun getU8Arr (a, i) = arrByteToInt (a, i)
+
+  fun getI8Arr (a, i) =
+    let val b = arrByteToInt (a, i)
+    in if b >= 128 then b - 256 else b end
+
+  fun getU16BEArr (a, i) =
+    (checkArr (a, i, 2);
+     arrByteToInt (a, i) * 256 + arrByteToInt (a, i + 1))
+
+  fun getU16LEArr (a, i) =
+    (checkArr (a, i, 2);
+     arrByteToInt (a, i) + arrByteToInt (a, i + 1) * 256)
+
+  fun getI16BEArr (a, i) =
+    let val u = getU16BEArr (a, i)
+    in if u >= 32768 then u - 65536 else u end
+
+  fun getI16LEArr (a, i) =
+    let val u = getU16LEArr (a, i)
+    in if u >= 32768 then u - 65536 else u end
+
+  fun getU24BEArr (a, i) =
+    (checkArr (a, i, 3);
+     arrByteToInt (a, i) * 65536 + arrByteToInt (a, i + 1) * 256 + arrByteToInt (a, i + 2))
+
+  fun getU24LEArr (a, i) =
+    (checkArr (a, i, 3);
+     arrByteToInt (a, i) + arrByteToInt (a, i + 1) * 256 + arrByteToInt (a, i + 2) * 65536)
+
+  fun getI24BEArr (a, i) =
+    let val u = getU24BEArr (a, i)
+    in if u >= 8388608 then u - 16777216 else u end
+
+  fun getI24LEArr (a, i) =
+    let val u = getU24LEArr (a, i)
+    in if u >= 8388608 then u - 16777216 else u end
+
+  fun getU32BEArr (a, i) =
+    (checkArr (a, i, 4);
+     Word32.orb (
+       Word32.<< (arrByteToW32 (a, i), 0w24),
+       Word32.orb (
+         Word32.<< (arrByteToW32 (a, i + 1), 0w16),
+         Word32.orb (Word32.<< (arrByteToW32 (a, i + 2), 0w8), arrByteToW32 (a, i + 3)))))
+
+  fun getU32LEArr (a, i) =
+    (checkArr (a, i, 4);
+     Word32.orb (
+       arrByteToW32 (a, i),
+       Word32.orb (
+         Word32.<< (arrByteToW32 (a, i + 1), 0w8),
+         Word32.orb (Word32.<< (arrByteToW32 (a, i + 2), 0w16), Word32.<< (arrByteToW32 (a, i + 3), 0w24)))))
+
+  fun getI32BEArr (a, i) = word32ToInt32 (getU32BEArr (a, i))
+
+  fun getI32LEArr (a, i) = word32ToInt32 (getU32LEArr (a, i))
+
+  fun getU64BEArr (a, i) =
+    let
+      val () = checkArr (a, i, 8)
+      val w0 = arrByteToInt (a, i) * 256 + arrByteToInt (a, i + 1)
+      val w1 = arrByteToInt (a, i + 2) * 256 + arrByteToInt (a, i + 3)
+      val w2 = arrByteToInt (a, i + 4) * 256 + arrByteToInt (a, i + 5)
+      val w3 = arrByteToInt (a, i + 6) * 256 + arrByteToInt (a, i + 7)
+      val hi = IntInf.+ (IntInf.* (IntInf.fromInt w0, pow16), IntInf.fromInt w1)
+      val lo = IntInf.+ (IntInf.* (IntInf.fromInt w2, pow16), IntInf.fromInt w3)
+    in
+      IntInf.+ (IntInf.* (hi, pow32), lo)
+    end
+
+  fun getU64LEArr (a, i) =
+    let
+      val () = checkArr (a, i, 8)
+      val w0 = arrByteToInt (a, i) + arrByteToInt (a, i + 1) * 256
+      val w1 = arrByteToInt (a, i + 2) + arrByteToInt (a, i + 3) * 256
+      val w2 = arrByteToInt (a, i + 4) + arrByteToInt (a, i + 5) * 256
+      val w3 = arrByteToInt (a, i + 6) + arrByteToInt (a, i + 7) * 256
+      val lo = IntInf.+ (IntInf.* (IntInf.fromInt w1, pow16), IntInf.fromInt w0)
+      val hi = IntInf.+ (IntInf.* (IntInf.fromInt w3, pow16), IntInf.fromInt w2)
+    in
+      IntInf.+ (IntInf.* (hi, pow32), lo)
+    end
+
+  fun getI64BEArr (a, i) =
+    let val u = getU64BEArr (a, i)
+    in if IntInf.>= (u, pow63) then IntInf.- (u, pow64) else u end
+
+  fun getI64LEArr (a, i) =
+    let val u = getU64LEArr (a, i)
+    in if IntInf.>= (u, pow63) then IntInf.- (u, pow64) else u end
+
+  fun getU64BEWArr (a, i) =
+    (checkArr (a, i, 8);
+     Word64.orb (Word64.<< (arrByteToW64 (a, i), 0w56),
+     Word64.orb (Word64.<< (arrByteToW64 (a, i + 1), 0w48),
+     Word64.orb (Word64.<< (arrByteToW64 (a, i + 2), 0w40),
+     Word64.orb (Word64.<< (arrByteToW64 (a, i + 3), 0w32),
+     Word64.orb (Word64.<< (arrByteToW64 (a, i + 4), 0w24),
+     Word64.orb (Word64.<< (arrByteToW64 (a, i + 5), 0w16),
+     Word64.orb (Word64.<< (arrByteToW64 (a, i + 6), 0w8),
+                 arrByteToW64 (a, i + 7)))))))))
+
+  fun getU64LEWArr (a, i) =
+    (checkArr (a, i, 8);
+     Word64.orb (arrByteToW64 (a, i),
+     Word64.orb (Word64.<< (arrByteToW64 (a, i + 1), 0w8),
+     Word64.orb (Word64.<< (arrByteToW64 (a, i + 2), 0w16),
+     Word64.orb (Word64.<< (arrByteToW64 (a, i + 3), 0w24),
+     Word64.orb (Word64.<< (arrByteToW64 (a, i + 4), 0w32),
+     Word64.orb (Word64.<< (arrByteToW64 (a, i + 5), 0w40),
+     Word64.orb (Word64.<< (arrByteToW64 (a, i + 6), 0w48),
+                 Word64.<< (arrByteToW64 (a, i + 7), 0w56)))))))))
+
+  fun getU16Arr BigEndian = getU16BEArr
+    | getU16Arr LittleEndian = getU16LEArr
+
+  fun getI16Arr BigEndian = getI16BEArr
+    | getI16Arr LittleEndian = getI16LEArr
+
+  fun getU24Arr BigEndian = getU24BEArr
+    | getU24Arr LittleEndian = getU24LEArr
+
+  fun getI24Arr BigEndian = getI24BEArr
+    | getI24Arr LittleEndian = getI24LEArr
+
+  fun getU32Arr BigEndian = getU32BEArr
+    | getU32Arr LittleEndian = getU32LEArr
+
+  fun getI32Arr BigEndian = getI32BEArr
+    | getI32Arr LittleEndian = getI32LEArr
+
+  fun getU64Arr BigEndian = getU64BEArr
+    | getU64Arr LittleEndian = getU64LEArr
+
+  fun getI64Arr BigEndian = getI64BEArr
+    | getI64Arr LittleEndian = getI64LEArr
+
+  fun getU64WArr BigEndian = getU64BEWArr
+    | getU64WArr LittleEndian = getU64LEWArr
+
   (* ---- Writers ---- *)
+
+  fun setU8 (a, i, n) =
+    (checkArr (a, i, 1);
+     Word8Array.update (a, i, lowByte n))
+
+  fun setI8 (a, i, n) = setU8 (a, i, n)
 
   fun setU16BE (a, i, n) =
     let
@@ -217,6 +427,34 @@ struct
       Word8Array.update (a, i + 1, Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w8), 0wxFF))))
     end
 
+  fun setI16BE (a, i, n) = setU16BE (a, i, n)
+
+  fun setI16LE (a, i, n) = setU16LE (a, i, n)
+
+  fun setU24BE (a, i, n) =
+    let
+      val () = checkArr (a, i, 3)
+      val w = Word.fromInt n
+    in
+      Word8Array.update (a, i, Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w16), 0wxFF))));
+      Word8Array.update (a, i + 1, Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w8), 0wxFF))));
+      Word8Array.update (a, i + 2, Word8.fromInt (Word.toInt (Word.andb (w, 0wxFF))))
+    end
+
+  fun setU24LE (a, i, n) =
+    let
+      val () = checkArr (a, i, 3)
+      val w = Word.fromInt n
+    in
+      Word8Array.update (a, i, Word8.fromInt (Word.toInt (Word.andb (w, 0wxFF))));
+      Word8Array.update (a, i + 1, Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w8), 0wxFF))));
+      Word8Array.update (a, i + 2, Word8.fromInt (Word.toInt (Word.andb (Word.>> (w, 0w16), 0wxFF))))
+    end
+
+  fun setI24BE (a, i, n) = setU24BE (a, i, n)
+
+  fun setI24LE (a, i, n) = setU24LE (a, i, n)
+
   fun setU32BE (a, i, w) =
     (checkArr (a, i, 4);
      Word8Array.update (a, i, w32Byte (w, 0w24));
@@ -230,6 +468,10 @@ struct
      Word8Array.update (a, i + 1, w32Byte (w, 0w8));
      Word8Array.update (a, i + 2, w32Byte (w, 0w16));
      Word8Array.update (a, i + 3, w32Byte (w, 0w24)))
+
+  fun setI32BE (a, i, n) = setU32BE (a, i, int32ToWord32 n)
+
+  fun setI32LE (a, i, n) = setU32LE (a, i, int32ToWord32 n)
 
   fun splitU64 (n : IntInf.int) : int * int * int * int =
     let
@@ -271,14 +513,58 @@ struct
       Word8Array.update (a, i + 7, Word8.fromInt (w0 div 256))
     end
 
+  fun setI64BE (a, i, n) = setU64BE (a, i, n)
+
+  fun setI64LE (a, i, n) = setU64LE (a, i, n)
+
+  fun setU64BEW (a, i, w) =
+    (checkArr (a, i, 8);
+     Word8Array.update (a, i, w64Byte (w, 0w56));
+     Word8Array.update (a, i + 1, w64Byte (w, 0w48));
+     Word8Array.update (a, i + 2, w64Byte (w, 0w40));
+     Word8Array.update (a, i + 3, w64Byte (w, 0w32));
+     Word8Array.update (a, i + 4, w64Byte (w, 0w24));
+     Word8Array.update (a, i + 5, w64Byte (w, 0w16));
+     Word8Array.update (a, i + 6, w64Byte (w, 0w8));
+     Word8Array.update (a, i + 7, w64Byte (w, 0w0)))
+
+  fun setU64LEW (a, i, w) =
+    (checkArr (a, i, 8);
+     Word8Array.update (a, i, w64Byte (w, 0w0));
+     Word8Array.update (a, i + 1, w64Byte (w, 0w8));
+     Word8Array.update (a, i + 2, w64Byte (w, 0w16));
+     Word8Array.update (a, i + 3, w64Byte (w, 0w24));
+     Word8Array.update (a, i + 4, w64Byte (w, 0w32));
+     Word8Array.update (a, i + 5, w64Byte (w, 0w40));
+     Word8Array.update (a, i + 6, w64Byte (w, 0w48));
+     Word8Array.update (a, i + 7, w64Byte (w, 0w56)))
+
   fun setU16 BigEndian = setU16BE
     | setU16 LittleEndian = setU16LE
+
+  fun setI16 BigEndian = setI16BE
+    | setI16 LittleEndian = setI16LE
+
+  fun setU24 BigEndian = setU24BE
+    | setU24 LittleEndian = setU24LE
+
+  fun setI24 BigEndian = setI24BE
+    | setI24 LittleEndian = setI24LE
 
   fun setU32 BigEndian = setU32BE
     | setU32 LittleEndian = setU32LE
 
+  fun setI32 BigEndian = setI32BE
+    | setI32 LittleEndian = setI32LE
+
   fun setU64 BigEndian = setU64BE
     | setU64 LittleEndian = setU64LE
+
+  fun setI64 BigEndian = setI64BE
+    | setI64 LittleEndian = setI64LE
+
+  fun setU64W BigEndian = setU64BEW
+    | setU64W LittleEndian = setU64LEW
 
   (* ---- Byte swaps ---- *)
 
@@ -297,6 +583,28 @@ struct
               Word8Array.update (arr, i, Word8Vector.sub (v, i + 1));
               Word8Array.update (arr, i + 1, Word8Vector.sub (v, i));
               go (i + 2)
+            )
+        in
+          go 0
+        end
+    end
+
+  fun swap24 (v : Word8Vector.vector) : Word8Vector.vector =
+    let
+      val n = Word8Vector.length v
+    in
+      if n mod 3 <> 0 then raise Size
+      else if n = 0 then v
+      else
+        let
+          val arr = Word8Array.array (n, 0w0)
+          fun go i =
+            if i >= n then Word8Array.vector arr
+            else (
+              Word8Array.update (arr, i, Word8Vector.sub (v, i + 2));
+              Word8Array.update (arr, i + 1, Word8Vector.sub (v, i + 1));
+              Word8Array.update (arr, i + 2, Word8Vector.sub (v, i));
+              go (i + 3)
             )
         in
           go 0
@@ -360,4 +668,49 @@ struct
           go 0
         end
     end
+
+  (* ---- Big-Endian Base-128 VLQ & FourCC Helpers ---- *)
+
+  val vlqZero = IntInf.fromInt 0
+  val vlqBase = IntInf.fromInt 128
+
+  fun vlqBELength (n : IntInf.int) : int =
+    if IntInf.< (n, vlqZero) then raise Domain
+    else
+      let
+        fun lp (k, cnt) =
+          let val q = IntInf.quot (k, vlqBase)
+          in if q = vlqZero then cnt else lp (q, cnt + 1) end
+      in lp (n, 1) end
+
+  fun getVlqBE {maxBytes : int, allowNonMinimal : bool} (v : Word8Vector.vector, i0 : int) : (IntInf.int * int) option =
+    let
+      val n = Word8Vector.length v
+    in
+      if i0 < 0 orelse i0 >= n orelse maxBytes <= 0 then NONE
+      else if (not allowNonMinimal) andalso Word8Vector.sub (v, i0) = 0wx80 then NONE
+      else
+        let
+          fun lp (j, acc, count) =
+            if j >= n orelse count >= maxBytes then NONE
+            else
+              let
+                val b = Word8Vector.sub (v, j)
+                val low = Word8.toInt (Word8.andb (b, 0wx7F))
+                val acc' = IntInf.+ (IntInf.* (acc, vlqBase), IntInf.fromInt low)
+              in
+                if Word8.andb (b, 0wx80) <> 0wx00 then lp (j + 1, acc', count + 1)
+                else SOME (acc', j + 1)
+              end
+        in lp (i0, vlqZero, 0) end
+    end
+
+  fun fourcc (v : Word8Vector.vector, i : int) : string =
+    (checkVec (v, i, 4);
+     String.implode [
+       Char.chr (byteToInt (v, i)),
+       Char.chr (byteToInt (v, i + 1)),
+       Char.chr (byteToInt (v, i + 2)),
+       Char.chr (byteToInt (v, i + 3))
+     ])
 end

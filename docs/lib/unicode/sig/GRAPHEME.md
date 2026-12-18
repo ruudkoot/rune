@@ -1,6 +1,6 @@
 # signature GRAPHEME
 
-[Unicode](../README.md) &rsaquo; Unicode &rsaquo; **GRAPHEME**
+[Unicode](../README.md) &rsaquo; Text and terminals &rsaquo; **GRAPHEME**
 
 |  |  |
 | --- | --- |

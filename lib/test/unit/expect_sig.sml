@@ -9,7 +9,7 @@
    function that computes what is, so that an exception raised while
    computing it fails that check alone.
 
-   Area: Unit testing *)
+   Area: Testing *)
 signature EXPECT =
 sig
   (* Raised by `fail`: the test ends, failed, with the message. *)

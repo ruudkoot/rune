@@ -1,0 +1,2 @@
+Main.hs:8:21: error: the `forall` of the default signature of `rewrap` binds the class's variable `f`, which its class binds
+status 1

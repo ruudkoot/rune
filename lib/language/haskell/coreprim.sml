@@ -44,8 +44,62 @@ struct
         "m and e of m * 2^e, m with as many bits as the type's mantissa, or 0 and 0 for a zero; Overflow or Domain for an infinity or a NaN"),
        (p ^ "_encode", binary' ("Int", "Int", t), "m * 2^e of m and e, by the Double nearest m" ^ round)]
 
+  (* Int modulo 2^63, and its bits (the haskell2010 roadmap's D21 and D22):
+     Mid's primitives of the same names, integer_to_int_wrap Mid's
+     intinf_to_int_wrap *)
+  val wrapping =
+    [("int_add_wrap", binary ("Int", "Int"), "the sum modulo 2^63: its low bits, in two's complement"),
+     ("int_sub_wrap", binary ("Int", "Int"), "the difference modulo 2^63"),
+     ("int_mul_wrap", binary ("Int", "Int"), "the product modulo 2^63"),
+     ("int_quot_wrap", binary ("Int", "Int"), "the quotient, rounded toward zero, modulo 2^63, minBound's by -1 minBound; Div for a divisor of 0"),
+     ("int_div_wrap", binary ("Int", "Int"), "the quotient, rounded down, modulo 2^63, minBound's by -1 minBound; Div for a divisor of 0"),
+     ("int_neg_wrap", unary ("Int", "Int"), "the negation modulo 2^63: minBound's is minBound"),
+     ("int_abs_wrap", unary ("Int", "Int"), "the absolute value modulo 2^63: minBound's is minBound"),
+     ("integer_to_int_wrap", unary ("Integer", "Int"), "the Int of an Integer's low bits, modulo 2^63"),
+     ("int_andb", binary ("Int", "Int"), "the bitwise and"),
+     ("int_orb", binary ("Int", "Int"), "the bitwise or"),
+     ("int_xorb", binary ("Int", "Int"), "the bitwise exclusive or"),
+     ("int_notb", unary ("Int", "Int"), "the bitwise complement, -1 - i"),
+     ("int_lsl", binary ("Int", "Int"), "the first shifted left by the second, modulo 2^63; 0 for a count of 63 or more, or a negative one"),
+     ("int_lsr", binary ("Int", "Int"), "the 63 bits of the first shifted right by the second, zeros filling; 0 for a count of 63 or more, or a negative one"),
+     ("int_asr", binary ("Int", "Int"), "the first shifted right by the second, its sign filling; 0 or -1 for a count of 63 or more, or a negative one")]
+
+
+  (* Word and Word64, Mid's word, 63 bits, and Word64.word (the haskell2010
+     roadmap's D22): Mid's primitives of the same names, word_eq and
+     word64_eq Mid's poly_eq; Int64 a Word64's bits read signed, int64_*
+     Mid's of word64_to_int64's *)
+  fun wordsOf (p, t, bits) =
+    List.map (fn (n, d) => (p ^ "_" ^ n, binary (t, t), d))
+             [("add", "the sum modulo " ^ bits), ("sub", "the difference modulo " ^ bits),
+              ("mul", "the product modulo " ^ bits), ("div", "the quotient, unsigned; Div for a divisor of 0"),
+              ("mod", "the remainder of div"), ("andb", "the bitwise and"), ("orb", "the bitwise or"),
+              ("xorb", "the bitwise exclusive or")]
+    @ [(p ^ "_neg", unary (t, t), "the negation modulo " ^ bits), (p ^ "_notb", unary (t, t), "the bitwise complement")]
+    @ comparisons (p, t)
+  val words =
+    wordsOf ("word", "Word", "2^63")
+    @ [("word_lsl", binary ("Word", "Word"), "the first shifted left by the second, below 63"),
+       ("word_lsr", binary ("Word", "Word"), "the first shifted right by the second, zeros filling, below 63"),
+       ("word_from_int", unary ("Int", "Word"), "the Word of an Int's 63 bits"),
+       ("word_to_int_x", unary ("Word", "Int"), "the Int of a Word's 63 bits, in two's complement")]
+    @ wordsOf ("word64", "Word64", "2^64")
+    @ [("word64_lsl", binary' ("Word64", "Word", "Word64"), "the first shifted left by the second; 0 for a count of 64 or more"),
+       ("word64_lsr", binary' ("Word64", "Word", "Word64"), "the first shifted right by the second, zeros filling; 0 for a count of 64 or more"),
+       ("word64_asr", binary' ("Word64", "Word", "Word64"), "the first shifted right by the second, its top bit filling, below 64"),
+       ("word64_from_int", unary ("Int", "Word64"), "the Int in two's complement, sign-extended to 64 bits"),
+       ("word64_to_int", unary ("Word64", "Int"), "the Int of the same number; Overflow past Int's range"),
+       ("word64_to_int_x", unary ("Word64", "Int"), "the Int of the 64 bits read signed; Overflow past Int's range")]
+    @ List.map (fn n => ("int64_" ^ n, binary ("Word64", "Bool"), "a comparison of the 64 bits read signed")) ["lt", "le", "gt", "ge"]
+    @ List.map (fn (n, d) => ("int64_" ^ n, binary ("Word64", "Word64"), d ^ ", of the 64 bits read signed"))
+               [("quot", "the quotient, rounded toward zero; Div for a divisor of 0, Overflow for the least by -1"),
+                ("rem", "the remainder of quot; Div for a divisor of 0"),
+                ("div", "the quotient, rounded down; Div for a divisor of 0, Overflow for the least by -1"),
+                ("mod", "the remainder of div; Div for a divisor of 0")]
   val table =
     numeric ("int", "Int")
+    @ wrapping
+    @ words
     @ numeric ("integer", "Integer")
     @ [("integer_from_int", unary ("Int", "Integer"), "the Integer of an Int"),
        ("integer_to_int", unary ("Integer", "Int"), "the Int of an Integer; Overflow past Int's range")]
@@ -80,6 +134,11 @@ struct
        ("arr_read", "(forall (a) (-> !(Arr a) !Int " ^ io "a" ^ "))", "what a cell holds; Subscript outside"),
        ("arr_get", "(forall (a) (-> !(Arr a) !Int a))", "what a cell of an array no one writes again holds; Subscript outside"),
        ("arr_size", "(forall (a) (-> !(Arr a) Int))", "the number of cells")]
+    @ [("con_tag", "(forall (a) (-> !a Int))", "the tag of a value of a data type: its constructor's position among the type's, from 0"),
+       ("tag_con", "(forall (a) (-> !Int a))",
+        "the constructor of a tag, of a data type whose constructors take no field; a tag of none a case's fault, which no alternative takes")]
+    @ [("stable_cast", "(forall (a b) (-> !a b))",
+        "the value, unchanged, as one of another type: Foreign.StablePtr's table's, a box of a value at the value's type and at ()'s")]
     @ [("print_str", "(-> !Str World World)", "writes the bytes to standard output"),
        ("print_err", "(-> !Str World World)", "writes the bytes to standard error"),
        ("exit", "(-> !Int World World)", "ends the program with a status, standard output written"),
@@ -116,7 +175,7 @@ struct
         "runs an action, and the handler on what it raises: every exception, which the Prelude narrows")]
 
   (* the families of primitives, each of a file of its own *)
-  val families : CorePrimFamily.family list = [CorePrimIo.family, CorePrimSys.family]
+  val families : CorePrimFamily.family list = [CorePrimIo.family, CorePrimSys.family, CorePrimFfi.family]
 
   val prims =
     List.map (fn (name, ty, doc) => {name = name, ty = CoreText.parseType ty, doc = doc})
@@ -129,6 +188,36 @@ struct
                NONE families
 
   fun find name = List.find (fn {name = n, ...} => n = name) prims
+
+  local
+    val bits = getOpt (Int.precision, 63)
+    val modulus = IntInf.pow (IntInf.fromInt 2, bits)
+    val half = IntInf.pow (IntInf.fromInt 2, bits - 1)
+    fun big (a, b) = (Int.toLarge a, Int.toLarge b)
+    (* a count past the bits, a negative one among them *)
+    fun out n = n < 0 orelse n >= bits
+  in
+    fun wrap (i : IntInf.int) : int =
+      let val r = IntInf.mod (i, modulus)
+      in Int.fromLarge (if IntInf.>= (r, half) then IntInf.- (r, modulus) else r) end
+    fun intWrapping name : (int * int -> int) option =
+      case name of
+        "int_add_wrap" => SOME (wrap o IntInf.+ o big)
+      | "int_sub_wrap" => SOME (wrap o IntInf.- o big)
+      | "int_mul_wrap" => SOME (wrap o IntInf.* o big)
+      | "int_quot_wrap" => SOME (wrap o IntInf.quot o big)
+      | "int_div_wrap" => SOME (wrap o IntInf.div o big)
+      | "int_neg_wrap" => SOME (fn (a, _) => wrap (IntInf.~ (Int.toLarge a)))
+      | "int_abs_wrap" => SOME (fn (a, _) => wrap (IntInf.abs (Int.toLarge a)))
+      | "int_andb" => SOME (Int.fromLarge o IntInf.andb o big)
+      | "int_orb" => SOME (Int.fromLarge o IntInf.orb o big)
+      | "int_xorb" => SOME (Int.fromLarge o IntInf.xorb o big)
+      | "int_notb" => SOME (fn (a, _) => ~1 - a)
+      | "int_lsl" => SOME (fn (a, n) => if out n then 0 else wrap (IntInf.<< (Int.toLarge a, Word.fromInt n)))
+      | "int_lsr" => SOME (fn (a, n) => if out n then 0 else wrap (IntInf.~>> (IntInf.mod (Int.toLarge a, modulus), Word.fromInt n)))
+      | "int_asr" => SOME (fn (a, n) => if out n then (if a < 0 then ~1 else 0) else Int.fromLarge (IntInf.~>> (Int.toLarge a, Word.fromInt n)))
+      | _ => NONE
+  end
 
   val exnKinds = ["ErrorCall", "IOError", "PatternMatchFail", "NonTermination", "Div", "Overflow", "Subscript", "Chr", "Domain"]
 end

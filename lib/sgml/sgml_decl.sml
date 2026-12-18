@@ -715,7 +715,7 @@ struct
         val buf = CharBuf.new (String.size s)
         val n = String.size s
         fun loop i =
-          if i >= n then CharBuf.contents buf
+          if i >= n then CharBuf.toString buf
           else
             let
               val (cp, w) = Utf8.next (s, i)
@@ -777,7 +777,7 @@ struct
       code = code,
       message = msg,
       span = SgmlPos.spanAt (NONE, pos),
-      entityStack = []
+      context = NONE
     }
 
   (* Expand decimal/hex numeric char refs inside SGML parameter literals
@@ -791,7 +791,7 @@ struct
           parseDec (i + 1, acc * 10 + (Char.ord (String.sub (s, i)) - 48))
         else (acc, i)
       fun loop i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else if String.sub (s, i) = #"&" andalso i + 2 < n andalso String.sub (s, i + 1) = #"#"
                 andalso Ascii.isDigit (String.sub (s, i + 2)) then
           let
@@ -812,8 +812,8 @@ struct
     let
       val n = String.size src
       fun advancePos (p : SgmlPos.pos, c : char) : SgmlPos.pos =
-        if c = #"\n" then {byteOffset = #byteOffset p + 1, line = #line p + 1, column = 1}
-        else {byteOffset = #byteOffset p + 1, line = #line p, column = #column p + 1}
+        if c = #"\n" then {byteOffset = IntInf.+ (#byteOffset p, IntInf.fromInt 1), bitOffset = 0, line = #line p + 1, column = 1}
+        else {byteOffset = IntInf.+ (#byteOffset p, IntInf.fromInt 1), bitOffset = 0, line = #line p, column = #column p + 1}
 
       fun skipWsAndComments (i, p) =
         if i >= n then (i, p)
@@ -844,7 +844,7 @@ struct
             else
               let val c = String.sub (src, j)
               in
-                if c = qch then (CharBuf.contents buf, j + 1, advancePos (q, c))
+                if c = qch then (CharBuf.toString buf, j + 1, advancePos (q, c))
                 else (CharBuf.pushChar (buf, c); loop (j + 1, advancePos (q, c)))
               end
         in
@@ -858,16 +858,16 @@ struct
         let
           val buf = CharBuf.new 16
           fun loop (j, q) =
-            if j >= n then (CharBuf.contents buf, j, q)
+            if j >= n then (CharBuf.toString buf, j, q)
             else
               let val c = String.sub (src, j)
               in
                 if c = #"-" andalso j + 1 < n andalso String.sub (src, j + 1) = #"-" then
-                  (CharBuf.contents buf, j, q)
+                  (CharBuf.toString buf, j, q)
                 else if isWordChar c then
                   (CharBuf.pushChar (buf, c); loop (j + 1, advancePos (q, c)))
                 else
-                  (CharBuf.contents buf, j, q)
+                  (CharBuf.toString buf, j, q)
               end
         in
           loop (i, p)
@@ -1613,7 +1613,7 @@ struct
       val buf = CharBuf.new (String.size s + 4)
       val n = String.size s
       fun loop i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i)
           in

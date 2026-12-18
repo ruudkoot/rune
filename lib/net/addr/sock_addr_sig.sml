@@ -2,7 +2,7 @@
    IPv6 a flow label and a zone (RFC 3493, `sockaddr_in6`), or the name of a
    Unix socket in the file system or in Linux's abstract namespace.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `IP_ADDR`, `HOST_PORT` *)
 signature SOCK_ADDR =

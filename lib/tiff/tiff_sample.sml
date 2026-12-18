@@ -96,45 +96,19 @@ struct
     BinaryFloat.encodeF32 (Binary.LittleEndian, 1.0)
 
   val f64OneLe : Word8Vector.vector =
-    PackReal64Little.toBytes 1.0
+    BinaryFloat.encodeF64 (Binary.LittleEndian, 1.0)
 
   fun readF32 (order : TiffIfd.byte_order, v : Word8Vector.vector, off : int) : real =
-    if off mod 4 = 0 then
-      case order of
-        TiffIfd.LittleEndian => Real32.toLarge (PackReal32Little.subVec (v, off div 4))
-      | TiffIfd.BigEndian => Real32.toLarge (PackReal32Big.subVec (v, off div 4))
-    else
-      BinaryFloat.getF32 (TiffIfd.toBinOrder order) (v, off)
+    BinaryFloat.getF32 order (v, off)
 
   fun readF64 (order : TiffIfd.byte_order, v : Word8Vector.vector, off : int) : real =
-    if off mod 8 = 0 then
-      case order of
-        TiffIfd.LittleEndian => PackReal64Little.subVec (v, off div 8)
-      | TiffIfd.BigEndian => PackReal64Big.subVec (v, off div 8)
-    else
-      let val b = Word8VectorSlice.vector (Word8VectorSlice.slice (v, off, SOME 8))
-      in
-        case order of
-          TiffIfd.LittleEndian => PackReal64Little.fromBytes b
-        | TiffIfd.BigEndian => PackReal64Big.fromBytes b
-      end
+    BinaryFloat.getF64 order (v, off)
 
   fun writeF32Le (arr : Word8Array.array, off : int, x : real) : unit =
-    if off mod 4 = 0 then
-      PackReal32Little.update (arr, off div 4, Real32.fromLarge IEEEReal.TO_NEAREST x)
-    else
-      BinaryFloat.setF32LE (arr, off, x)
+    BinaryFloat.setF32LE (arr, off, x)
 
   fun writeF64Le (arr : Word8Array.array, off : int, x : real) : unit =
-    if off mod 8 = 0 then
-      PackReal64Little.update (arr, off div 8, x)
-    else
-      let
-        val b = PackReal64Little.toBytes x
-        fun cp k =
-          if k = 8 then ()
-          else (Word8Array.update (arr, off + k, Word8Vector.sub (b, k)); cp (k + 1))
-      in cp 0 end
+    BinaryFloat.setF64LE (arr, off, x)
 
   fun writeU16Le (arr : Word8Array.array, off : int, n : int) : unit =
     Binary.setU16LE (arr, off, n)
@@ -2102,5 +2076,96 @@ struct
               tiled = tiled, rowsPerStrip = rps, tileWidth = tw, tileHeight = th
             }
           end
+    end
+
+  fun requireUInt (order : TiffIfd.byte_order, tags : TiffIfd.raw_tag list, tagId : int, name : string) : int =
+    case TiffIfd.findTag (tags, tagId) of
+      NONE => TiffIfd.fail (TiffIfd.EMissingRequiredTag, NONE,
+                            "missing required TIFF tag " ^ name ^ " (" ^ Int.toString tagId ^ ")")
+    | SOME rt =>
+        (case TiffIfd.readUIntOne (order, rt, TiffIfd.maxIntVal) of
+           SOME v => v
+         | NONE => TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
+                                 "empty TIFF tag " ^ name ^ " (" ^ Int.toString tagId ^ ")"))
+
+  fun optUInt (order : TiffIfd.byte_order, tags : TiffIfd.raw_tag list, tagId : int, default : int) : int =
+    case TiffIfd.findTag (tags, tagId) of
+      NONE => default
+    | SOME rt =>
+        (case TiffIfd.readUIntOne (order, rt, TiffIfd.maxIntVal) of
+           SOME v => v
+         | NONE => default)
+
+  fun inspectPageInfo (order : TiffIfd.byte_order, tags : TiffIfd.raw_tag list) : page_info =
+    let
+      val w = requireUInt (order, tags, TiffIfd.tagImageWidth, "ImageWidth")
+      val h = requireUInt (order, tags, TiffIfd.tagImageLength, "ImageLength")
+      val () =
+        if w <= 0 orelse h <= 0 then
+          TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "ImageWidth and ImageLength must be positive")
+        else ()
+      val photo = requireUInt (order, tags, TiffIfd.tagPhotometric, "PhotometricInterpretation")
+      val spp = optUInt (order, tags, TiffIfd.tagSamplesPerPixel, 1)
+      val () =
+        if spp <= 0 then
+          TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "SamplesPerPixel must be positive")
+        else ()
+      val bpsList0 =
+        case TiffIfd.findTag (tags, TiffIfd.tagBitsPerSample) of
+          NONE => List.tabulate (spp, fn _ => 1)
+        | SOME rt => TiffIfd.readUIntList (order, rt, 65535)
+      val bpsList =
+        case bpsList0 of
+          [] => TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "empty BitsPerSample tag")
+        | [single] => List.tabulate (spp, fn _ => single)
+        | xs =>
+            if List.length xs < spp then
+              TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
+                            "BitsPerSample count smaller than SamplesPerPixel")
+            else List.take (xs, spp)
+      val sfList =
+        case TiffIfd.findTag (tags, TiffIfd.tagSampleFormat) of
+          NONE => [1]
+        | SOME rt => TiffIfd.readUIntList (order, rt, 65535)
+      val sf =
+        case sfList of
+          [] => 1
+        | s0 :: rest =>
+            if List.exists (fn s => s <> s0) rest then
+              TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                            "mixed SampleFormat values across samples are unsupported")
+            else s0
+      val compCode = optUInt (order, tags, TiffIfd.tagCompression, 1)
+      val comp = compressionFromCode compCode
+      val planarCode = optUInt (order, tags, TiffIfd.tagPlanarConfig, 1)
+      val planar =
+        case planarCode of
+          1 => false
+        | 2 => true
+        | _ => TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
+                             "invalid PlanarConfiguration " ^ Int.toString planarCode)
+      val tiled =
+        Option.isSome (TiffIfd.findTag (tags, TiffIfd.tagTileWidth))
+        orelse Option.isSome (TiffIfd.findTag (tags, TiffIfd.tagTileLength))
+      val orientation =
+        case TiffIfd.findTag (tags, TiffIfd.tagOrientation) of
+          NONE => NONE
+        | SOME rt =>
+            (case TiffIfd.readUIntOne (order, rt, 65535) of
+               SOME n => if n >= 1 andalso n <= 8 then SOME n else NONE
+             | NONE => NONE)
+    in
+      {
+        width = w,
+        height = h,
+        samplesPerPixel = spp,
+        bitsPerSample = Vector.fromList bpsList,
+        sampleFormat = sf,
+        photometric = photo,
+        compression = comp,
+        planar = planar,
+        tiled = tiled,
+        orientation = orientation
+      }
     end
 end

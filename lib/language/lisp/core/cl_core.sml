@@ -755,10 +755,10 @@ struct
     | NONE => false
 
   fun removeAll (s : IntSet.set, xs : int list) : IntSet.set =
-    List.foldl (fn (x, acc) => IntSet.delete (acc, x)) s xs
+    List.foldl (fn (x, acc) => IntSet.remove (acc, x)) s xs
 
   fun removeOpt (s : IntSet.set, NONE) : IntSet.set = s
-    | removeOpt (s, SOME x) = IntSet.delete (s, x)
+    | removeOpt (s, SOME x) = IntSet.remove (s, x)
 
   fun unionList (ss : IntSet.set list) : IntSet.set =
     List.foldl IntSet.union IntSet.empty ss
@@ -768,18 +768,18 @@ struct
       val fvs0 = freeVars body
       val fvs1 =
         List.foldr (fn ({var, init}, acc) =>
-          IntSet.union (freeVars init, IntSet.delete (acc, var))
+          IntSet.union (freeVars init, IntSet.remove (acc, var))
         ) fvs0 (#aux spec)
       val fvs2 =
         List.foldr (fn ({var, init, suppliedP, ...}, acc) =>
-          let val acc' = removeOpt (IntSet.delete (acc, var), suppliedP) in
+          let val acc' = removeOpt (IntSet.remove (acc, var), suppliedP) in
             IntSet.union (freeVars init, acc')
           end
         ) fvs1 (#key spec)
       val fvs3 = removeOpt (fvs2, #rest spec)
       val fvs4 =
         List.foldr (fn ({var, init, suppliedP}, acc) =>
-          let val acc' = removeOpt (IntSet.delete (acc, var), suppliedP) in
+          let val acc' = removeOpt (IntSet.remove (acc, var), suppliedP) in
             IntSet.union (freeVars init, acc')
           end
         ) fvs3 (#opt spec)

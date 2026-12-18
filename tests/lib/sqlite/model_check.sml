@@ -256,7 +256,7 @@ struct
                            else SOME ("deadlock / cannot return to UUU:H0 from " ^ pstateKey s))
                   statesList
             in
-              { states = StringSet.numItems vis,
+              { states = StringSet.size vis,
                 transitions = transCount,
                 errors = errs @ drainErrs @ cleanErrs,
                 sawBusyConflict = busySeen,
@@ -659,7 +659,7 @@ struct
                             else SOME ("deadlock / cannot drain to clean idle from " ^ walKey st))
                   statesList
             in
-              { states = StringSet.numItems vis,
+              { states = StringSet.size vis,
                 transitions = transCount,
                 errors = errs @ cleanErrs,
                 sawSharedReadSlot = shSlot,

@@ -19,13 +19,14 @@ Exif/GPS sub-IFDs (`34665`/`34853`), lossless `rawTags` preservation, O(1)
 bilevel Group 4 extraction (`extractRawBilevelG4`), and pre-allocation cycle
 and resource-limit guards.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [i](index/i.md) [j](index/j.md) [l](index/l.md) [m](index/m.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Graphics
 
 | Signature |  |
 | --- | --- |
 | [`TIFF`](sig/TIFF.md) | Multi-page TIFF 6.0 and 64-bit BigTIFF image reader, header inspector, writer, and tag-preserving modifier over lib/image. |
+| [`TIFF_STREAM`](sig/TIFF_STREAM.md) | Constant-memory strip-streaming TIFF 6.0 and BigTIFF file reader and writer. |
 
 ---
 

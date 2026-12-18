@@ -1,7 +1,7 @@
 (* The 48-bit addresses of IEEE 802 networks (MAC-48, EUI-48): Ethernet's
    and Wi-Fi's hardware addresses, in their three common texts.
 
-   Area: Networking *)
+   Area: Networking and protocols *)
 signature MAC_ADDR =
 sig
   (* An address of six bytes. *)

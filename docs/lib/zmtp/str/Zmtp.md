@@ -1,6 +1,6 @@
 # structure Zmtp
 
-[ZMTP](../README.md) &rsaquo; Networking &rsaquo; [Structures](../structures.md) &rsaquo; **Zmtp**
+[ZMTP](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **Zmtp**
 
 |  |  |
 | --- | --- |
@@ -16,7 +16,9 @@
 structure Zmtp :> ZMTP
 ```
 
-Zmtp: ZeroMQ's sockets over the Basis's TCP sockets.
+Zmtp: ZeroMQ's sockets over ZMTP 3.1 on `lib/net` ([`Tcp`](../../net/str/Tcp.md), [`NetConn`](../../net/str/NetConn.md),
+[`NetLoop`](../../net/str/NetLoop.md), [`NetDeadline`](../../net/str/NetDeadline.md), [`NetResolver`](../../net/str/NetResolver.md)), supporting IPv4, IPv6, monotonic
+deadlines, and deterministic `SimNet` testing.
 
 ## Members
 

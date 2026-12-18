@@ -62,17 +62,38 @@
     },
     {
      "kind": "val",
+     "name": "signWith",
+     "spec": "val signWith : string * string * string list -> string",
+     "doc": "`signWith (scheme, key, parts)` signs `parts` under `key` using the\nconnection's `signature_scheme`.\n\nSupports `\"hmac-sha256\"`, `\"hmac-sha512\"`, `\"hmac-sha384\"`, and\n`\"hmac-sha1\"`.\n\n**Raises** `Connection` when `scheme` is unsupported.\n\n",
+     "page": "sig/JUPYTER.md#val-signwith"
+    },
+    {
+     "kind": "val",
      "name": "encode",
      "spec": "val encode : string -> message -> string list",
-     "doc": "`encode key m` is the parts of `m` on the wire, signed with `key`.\n\n",
+     "doc": "`encode key m` is the parts of `m` on the wire, signed with `key`\nusing HMAC-SHA256.\n\n",
      "page": "sig/JUPYTER.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWith",
+     "spec": "val encodeWith : string * string -> message -> string list",
+     "doc": "`encodeWith (scheme, key) m` is the parts of `m` on the wire, signed\nwith `key` using `scheme`.\n\n**Raises** `Connection` when `scheme` is unsupported.\n\n",
+     "page": "sig/JUPYTER.md#val-encodewith"
     },
     {
      "kind": "val",
      "name": "decode",
      "spec": "val decode : string -> string list -> message option",
-     "doc": "`decode key parts` is the message of the wire's `parts`, or `NONE`\nwhen they are not one or their signature is not `key`'s.\n\nWhat `encode` writes, `decode` reads back with the same key, when the\nmessage's JSON is as lib/json reads it back; tests/lib/jupyter checks\nthat, and that another key or a changed part is refused.\n\n",
+     "doc": "`decode key parts` is the message of the wire's `parts`, or `NONE`\nwhen they are not one or their HMAC-SHA256 signature is not `key`'s.\n\nWhat `encode` writes, `decode` reads back with the same key, when the\nmessage's JSON is as lib/json reads it back; tests/lib/jupyter checks\nthat, and that another key or a changed part is refused.\n\n",
      "page": "sig/JUPYTER.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWith",
+     "spec": "val decodeWith : string * string -> string list -> message option",
+     "doc": "`decodeWith (scheme, key) parts` is `decode` verifying signatures under\n`scheme` in constant time (case-insensitive hexadecimal).\n\n**Raises** `Connection` when `scheme` is unsupported.\n\n",
+     "page": "sig/JUPYTER.md#val-decodewith"
     },
     {
      "kind": "type",

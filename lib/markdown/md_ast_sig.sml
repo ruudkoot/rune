@@ -2,7 +2,7 @@
    first-class `lib/yaml`, `lib/toml`, and `lib/json` frontmatter, extractors,
    walkers, and document linting.
 
-   Area: Markdown *)
+   Area: Text and terminals *)
 signature MD_AST =
 sig
   (* Alignment of a GFM pipe-table column. *)
@@ -28,9 +28,9 @@ sig
 
   (* Document frontmatter carrying delimiter kind, raw body text, and span.
 
-     Parse YAML/TOML/JSON frontmatter into typed `Yaml.value`, `Toml.value`, or
-     `Json.value` via `MdDoc.yamlFrontmatter`, `MdDoc.tomlFrontmatter`, and
-     `MdDoc.jsonFrontmatter`, or directly with `Yaml.parse` / `Toml.parse`. *)
+     Typed YAML/TOML/JSON frontmatter decoders and JSON AST conversion live in
+     `lib/markdown/frontmatter` (`MdFrontmatter`), or the raw text can be passed
+     to `lib/yaml`, `lib/toml`, or `lib/json`. *)
   type frontmatter = {kind : fm_kind, raw : string, span : MdPos.span}
 
   (* A CommonMark link reference definition (`[label]: destination "title"`). *)

@@ -18,12 +18,14 @@ the signature names and no others.
 | [`BinarySearch`](str/BinarySearch.md) | :> | [`BINARY_SEARCH`](sig/BINARY_SEARCH.md) |  |  | [lib/collections/binary\_search.sml](../../../lib/collections/binary_search.sml) |
 | [`CharBuf`](str/CharBuf.md) | :> | [`CHAR_BUF`](sig/CHAR_BUF.md) |  |  | [lib/collections/char\_buf.sml](../../../lib/collections/char_buf.sml) |
 | [`DynArray`](str/DynArray.md) | :> | [`DYN_ARRAY`](sig/DYN_ARRAY.md) |  |  | [lib/collections/dyn\_array.sml](../../../lib/collections/dyn_array.sml) |
+| [`Glob`](str/Glob.md) | :> | [`GLOB`](sig/GLOB.md) |  |  | [lib/collections/glob.sml](../../../lib/collections/glob.sml) |
 | [`Graph`](str/Graph.md) | :> | [`GRAPH`](sig/GRAPH.md) |  |  | [lib/collections/graph.sml](../../../lib/collections/graph.sml) |
 | [`Hash`](str/Hash.md) | :> | [`HASH`](sig/HASH.md) |  |  | [lib/collections/hash.sml](../../../lib/collections/hash.sml) |
 | [`IntMap`](str/IntMap.md) | :> | [`ORD_MAP`](sig/ORD_MAP.md) | `where type key = int` | an application of `OrdMapFn` | [lib/collections/ord\_map.sml](../../../lib/collections/ord_map.sml) |
 | [`IntSet`](str/IntSet.md) | :> | [`ORD_SET`](sig/ORD_SET.md) | `where type item = int` | an application of `OrdSetFn` | [lib/collections/ord\_set.sml](../../../lib/collections/ord_set.sml) |
 | [`IntTable`](str/IntTable.md) | :> | [`HASH_TABLE`](sig/HASH_TABLE.md) | `where type key = int` | an application of `HashTableFn` | [lib/collections/hash\_table.sml](../../../lib/collections/hash_table.sml) |
 | [`ListSort`](str/ListSort.md) | :> | [`LIST_SORT`](sig/LIST_SORT.md) |  |  | [lib/collections/list\_sort.sml](../../../lib/collections/list_sort.sml) |
+| [`PriorityQueue`](str/PriorityQueue.md) | :> | [`PRIORITY_QUEUE`](sig/PRIORITY_QUEUE.md) |  |  | [lib/collections/priority\_queue.sml](../../../lib/collections/priority_queue.sml) |
 | [`Queue`](str/Queue.md) | :> | [`QUEUE`](sig/QUEUE.md) |  |  | [lib/collections/queue.sml](../../../lib/collections/queue.sml) |
 | [`StringIntern`](str/StringIntern.md) | :> | [`INTERN_TABLE`](sig/INTERN_TABLE.md) | `where type key = string` | an application of `InternTableFn` | [lib/collections/intern\_table.sml](../../../lib/collections/intern_table.sml) |
 | [`StringMap`](str/StringMap.md) | :> | [`ORD_MAP`](sig/ORD_MAP.md) | `where type key = string` | an application of `OrdMapFn` | [lib/collections/ord\_map.sml](../../../lib/collections/ord_map.sml) |

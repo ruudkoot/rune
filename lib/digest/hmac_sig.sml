@@ -1,30 +1,33 @@
-(* HMAC (RFC 2104): a message authenticated by a key, over a hash
-   function, and the comparison of two of them in a time that does not
-   depend on where they differ.
+(* RFC 2104 HMAC (`HMAC`) with `Word8Vector.vector` primary operations and
+   incremental streaming state (`init`, `updateSlice`, `update`, `finish`).
 
-   Area: Digests *)
+   Area: Cryptography and digests *)
 signature HMAC =
 sig
-  (* The bytes of a code: the hash's digest size.
+  (* Streaming HMAC state. *)
+  type state
 
-     Example: `HmacSha256.size = 32` *)
+  (* Output MAC length in bytes (equals the underlying digest size). *)
   val size : int
 
-  (* `mac {key, message}` is the code of `message` under `key`, raw bytes.
+  (* `init key` initializes a streaming HMAC state keyed by `key`. *)
+  val init : Word8Vector.vector -> state
 
-     Example: `let val m = HmacSha256.mac {key = "Jefe", message = "what do ya want for nothing?"} in String.size m = 32 andalso Char.ord (String.sub (m, 0)) = 0x5b end` *)
-  val mac : {key : string, message : string} -> string
+  (* `updateSlice (st, sl)` absorbs slice `sl` into `st`. *)
+  val updateSlice : state * Word8VectorSlice.slice -> state
 
-  (* `macParts {key, parts}` is the code of the parts joined, without
-     joining them.
+  (* `update (st, v)` absorbs byte vector `v` into `st`. *)
+  val update : state * Word8Vector.vector -> state
 
-     Law: `macParts {key = k, parts = ps} = mac {key = k, message = String.concat ps}` *)
-  val macParts : {key : string, parts : string list} -> string
+  (* `finish st` returns the finalized `size`-byte MAC. *)
+  val finish : state -> Word8Vector.vector
 
-  (* `equal (a, b)` is whether `a` and `b` are the same bytes, looking at
-     every byte whatever it finds, so that the time it takes says nothing
-     of where two codes differ.
+  (* `mac {key, message}` computes the raw `size`-byte MAC of `message` under `key`. *)
+  val mac : {key : Word8Vector.vector, message : Word8Vector.vector} -> Word8Vector.vector
 
-     Example: `HmacSha256.equal ("abc", "abc") andalso not (HmacSha256.equal ("abc", "abd"))` *)
-  val equal : string * string -> bool
+  (* `macParts {key, parts}` computes the MAC over the concatenation of `parts` without copying. *)
+  val macParts : {key : Word8Vector.vector, parts : Word8Vector.vector list} -> Word8Vector.vector
+
+  (* `macString {key, message}` computes the MAC over raw byte strings. *)
+  val macString : {key : string, message : string} -> string
 end

@@ -7,7 +7,7 @@
    depth guards, `xml:base` and `xml:lang` fixup, and pluggable XPointer
    schemes.
 
-   Area: XInclude *)
+   Area: XML and Web *)
 signature XINCLUDE =
 sig
   (* The W3C XInclude namespace URI (`"http://www.w3.org/2001/XInclude"`).

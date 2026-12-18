@@ -1,0 +1,986 @@
+{
+ "signatures": {
+  "ODF_CRYPTO": {
+   "doc": "OASIS ODF Part 2 sections 3.4 and 4.8 per-entry package encryption across\nall three ODF cryptographic eras: Blowfish-CFB-64 + PBKDF2-SHA1,\nAES-256-CBC (W3C pad) + PBKDF2-SHA1/SHA256, and ODF 1.3/1.4 AES-256-GCM +\nRFC 9106 Argon2id.\n\n",
+   "page": "sig/ODF_CRYPTO.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "cipher_alg",
+     "spec": "datatype cipher_alg =\n    BlowfishCfb\n  | Aes128Cbc\n  | Aes192Cbc\n  | Aes256Cbc\n  | Aes256Gcm",
+     "doc": "ODF per-entry cipher algorithm.\n\n",
+     "page": "sig/ODF_CRYPTO.md#type-cipher_alg"
+    },
+    {
+     "kind": "datatype",
+     "name": "kdf_alg",
+     "spec": "datatype kdf_alg =\n    Pbkdf2Sha1 of {iterations : int}\n  | Pbkdf2Sha256 of {iterations : int}\n  | Argon2id of {iterations : int, memoryKiB : int, lanes : int}",
+     "doc": "ODF key derivation function.\n\n",
+     "page": "sig/ODF_CRYPTO.md#type-kdf_alg"
+    },
+    {
+     "kind": "datatype",
+     "name": "start_key_alg",
+     "spec": "datatype start_key_alg = StartSha1 | StartSha256 | StartNone",
+     "doc": "Password pre-hash start-key generation algorithm.\n\n",
+     "page": "sig/ODF_CRYPTO.md#type-start_key_alg"
+    },
+    {
+     "kind": "datatype",
+     "name": "checksum_alg",
+     "spec": "datatype checksum_alg = ChecksumSha1_1K | ChecksumSha256_1K | ChecksumNone",
+     "doc": "Compressed-stream prefix checksum algorithm (omitted for AEAD AES-GCM).\n\n",
+     "page": "sig/ODF_CRYPTO.md#type-checksum_alg"
+    },
+    {
+     "kind": "type",
+     "name": "entry_encryption",
+     "spec": "type entry_encryption = {\n  cipher : cipher_alg,\n  kdf : kdf_alg,\n  startKey : start_key_alg,\n  checksum : checksum_alg,\n  checksumBytes : Word8Vector.vector option,\n  salt : Word8Vector.vector,\n  iv : Word8Vector.vector,\n  keySize : int,\n  uncompressedSize : IntInf.int\n}",
+     "doc": "Parsed `<manifest:encryption-data>` metadata for one encrypted ZIP entry.\n\n",
+     "page": "sig/ODF_CRYPTO.md#type-entry_encryption"
+    },
+    {
+     "kind": "type",
+     "name": "decrypt_limits",
+     "spec": "type decrypt_limits = {\n  maxPbkdf2Iterations : int,\n  maxArgon2MemoryKiB : int,\n  maxArgon2Iterations : int,\n  maxUncompressedBytes : IntInf.int option\n}",
+     "doc": "Resource caps guarding KDF CPU/memory and decompression against DoS bombs.\n\n",
+     "page": "sig/ODF_CRYPTO.md#type-decrypt_limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDecryptLimits",
+     "spec": "val defaultDecryptLimits : decrypt_limits",
+     "doc": "Default safe decryption limits.\n\n**Example** `#maxPbkdf2Iterations defaultDecryptLimits > 0 andalso #maxArgon2MemoryKiB defaultDecryptLimits > 0`\n\n",
+     "page": "sig/ODF_CRYPTO.md#val-defaultdecryptlimits"
+    },
+    {
+     "kind": "type",
+     "name": "encrypt_profile",
+     "spec": "type encrypt_profile = {\n  cipher : cipher_alg,\n  kdf : kdf_alg,\n  rngSeed : Word64.word option\n}",
+     "doc": "Parameters controlling encryption of newly created or updated ODF entries.\n\n",
+     "page": "sig/ODF_CRYPTO.md#type-encrypt_profile"
+    },
+    {
+     "kind": "val",
+     "name": "odf13DefaultProfile",
+     "spec": "val odf13DefaultProfile : encrypt_profile",
+     "doc": "Widely interoperable ODF 1.3 default: AES-256-CBC (W3C pad) + PBKDF2-SHA256 (100,000 iterations).\n\n",
+     "page": "sig/ODF_CRYPTO.md#val-odf13defaultprofile"
+    },
+    {
+     "kind": "val",
+     "name": "odf14AeadProfile",
+     "spec": "val odf14AeadProfile : encrypt_profile",
+     "doc": "Modern ODF 1.4 / LibreOffice 24.2+ AEAD profile: AES-256-GCM + Argon2id (t=3, m=65536 KiB, p=4).\n\n",
+     "page": "sig/ODF_CRYPTO.md#val-odf14aeadprofile"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_kind",
+     "spec": "datatype error_kind =\n    UnsupportedAlgorithm\n  | CorruptEncryptionData\n  | LimitExceeded\n  | WrongPassword\n  | IntegrityCheckFailed",
+     "doc": "Error categories raised by `OdfCrypto`.\n\n",
+     "page": "sig/ODF_CRYPTO.md#type-error_kind"
+    },
+    {
+     "kind": "exception",
+     "name": "OdfCryptoError",
+     "spec": "exception OdfCryptoError of {kind : error_kind, message : string}",
+     "doc": "Raised on encryption, decryption, KDF limit, or authentication failures.\n\n",
+     "page": "sig/ODF_CRYPTO.md#exn-odfcryptoerror"
+    },
+    {
+     "kind": "val",
+     "name": "deriveArgon2id",
+     "spec": "val deriveArgon2id : {\n  password : Word8Vector.vector,\n  salt : Word8Vector.vector,\n  iterations : int,\n  memoryKiB : int,\n  lanes : int,\n  dkLen : int\n} -> Word8Vector.vector",
+     "doc": "`deriveArgon2id spec` computes RFC 9106 Argon2id with empty secret and associated data.\n\n**Example** `Word8Vector.length (deriveArgon2id {password = Byte.stringToBytes \"pw\", salt = Byte.stringToBytes \"12345678\", iterations = 1, memoryKiB = 32, lanes = 1, dkLen = 32}) = 32`\n\n",
+     "page": "sig/ODF_CRYPTO.md#val-deriveargon2id"
+    },
+    {
+     "kind": "val",
+     "name": "argon2idFull",
+     "spec": "val argon2idFull : {\n  password : Word8Vector.vector,\n  salt : Word8Vector.vector,\n  secret : Word8Vector.vector,\n  associatedData : Word8Vector.vector,\n  iterations : int,\n  memoryKiB : int,\n  lanes : int,\n  dkLen : int\n} -> Word8Vector.vector",
+     "doc": "`argon2idFull spec` computes RFC 9106 Argon2id with optional `secret` and `associatedData` (for RFC 9106 section 5.3 KATs).\n\n",
+     "page": "sig/ODF_CRYPTO.md#val-argon2idfull"
+    },
+    {
+     "kind": "val",
+     "name": "parseEncryptionData",
+     "spec": "val parseEncryptionData : {elem : Xml.element, uncompressedSize : IntInf.int} -> entry_encryption",
+     "doc": "`parseEncryptionData elem` parses a `<manifest:encryption-data>` element paired with `uncompressedSize`.\n\n",
+     "page": "sig/ODF_CRYPTO.md#val-parseencryptiondata"
+    },
+    {
+     "kind": "val",
+     "name": "writeEncryptionData",
+     "spec": "val writeEncryptionData : entry_encryption -> Xml.element",
+     "doc": "`writeEncryptionData meta` builds a `<manifest:encryption-data>` XML element.\n\n",
+     "page": "sig/ODF_CRYPTO.md#val-writeencryptiondata"
+    },
+    {
+     "kind": "val",
+     "name": "encryptEntry",
+     "spec": "val encryptEntry : encrypt_profile -> {\n  password : string,\n  plaintext : Word8Vector.vector\n} -> {ciphertext : Word8Vector.vector, meta : entry_encryption}",
+     "doc": "`encryptEntry profile {password, plaintext}` compresses and encrypts `plaintext` per ODF Part 2 section 3.4.\n\n",
+     "page": "sig/ODF_CRYPTO.md#val-encryptentry"
+    },
+    {
+     "kind": "val",
+     "name": "decryptEntry",
+     "spec": "val decryptEntry : decrypt_limits -> {\n  password : string,\n  ciphertext : Word8Vector.vector,\n  meta : entry_encryption\n} -> Word8Vector.vector",
+     "doc": "`decryptEntry limits {password, ciphertext, meta}` verifies integrity, decrypts, and inflates `ciphertext`.\n\n",
+     "page": "sig/ODF_CRYPTO.md#val-decryptentry"
+    }
+   ]
+  },
+  "ODF_META": {
+   "doc": "ODF Part 3 section 4 Metadata (meta.xml), settings.xml config helpers,\nand Part 2 section 3.6 manifest.rdf / RDFa metadata codecs.\n\n",
+   "page": "sig/ODF_META.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "user_value",
+     "spec": "datatype user_value =\n    UserString of string\n  | UserFloat of real\n  | UserDate of DateTime.instant\n  | UserTime of DateTime.duration\n  | UserBool of bool",
+     "doc": "Typed value of a `<meta:user-defined>` property.\n\n",
+     "page": "sig/ODF_META.md#type-user_value"
+    },
+    {
+     "kind": "type",
+     "name": "user_defined",
+     "spec": "type user_defined = {name : string, value : user_value}",
+     "doc": "One user-defined custom metadata property.\n\n",
+     "page": "sig/ODF_META.md#type-user_defined"
+    },
+    {
+     "kind": "type",
+     "name": "statistics",
+     "spec": "type statistics = {\n  tableCount : int option,\n  imageCount : int option,\n  objectCount : int option,\n  pageCount : int option,\n  paragraphCount : int option,\n  wordCount : int option,\n  characterCount : int option,\n  cellCount : int option\n}",
+     "doc": "`<meta:document-statistic>` counts.\n\n",
+     "page": "sig/ODF_META.md#type-statistics"
+    },
+    {
+     "kind": "type",
+     "name": "metadata",
+     "spec": "type metadata = {\n  generator : string option,\n  title : string option,\n  description : string option,\n  subject : string option,\n  keywords : string list,\n  initialCreator : string option,\n  creator : string option,\n  printedBy : string option,\n  creationDate : DateTime.instant option,\n  date : DateTime.instant option,\n  printDate : DateTime.instant option,\n  language : string option,\n  editingCycles : int option,\n  editingDuration : DateTime.duration option,\n  templateHref : string option,\n  statistics : statistics option,\n  userDefined : user_defined list\n}",
+     "doc": "Parsed meta.xml document metadata.\n\n",
+     "page": "sig/ODF_META.md#type-metadata"
+    },
+    {
+     "kind": "val",
+     "name": "emptyMeta",
+     "spec": "val emptyMeta : metadata",
+     "doc": "Empty metadata record with all optional fields set to `NONE` / `[]`.\n\n**Example** `not (isSome (#title emptyMeta)) andalso null (#keywords emptyMeta)`\n\n",
+     "page": "sig/ODF_META.md#val-emptymeta"
+    },
+    {
+     "kind": "val",
+     "name": "parseMeta",
+     "spec": "val parseMeta : Xml.document -> metadata",
+     "doc": "`parseMeta doc` parses an ODF meta.xml document (or `<office:meta>` inside Flat ODF).\n\n",
+     "page": "sig/ODF_META.md#val-parsemeta"
+    },
+    {
+     "kind": "val",
+     "name": "parseMetaElement",
+     "spec": "val parseMetaElement : Xml.element -> metadata",
+     "doc": "`parseMetaElement el` parses an `<office:meta>` element directly.\n\n",
+     "page": "sig/ODF_META.md#val-parsemetaelement"
+    },
+    {
+     "kind": "val",
+     "name": "writeMeta",
+     "spec": "val writeMeta : OdfNs.odf_version -> metadata -> Xml.document",
+     "doc": "`writeMeta ver m` builds a canonical `<office:document-meta>` XML document for version `ver`.\n\n",
+     "page": "sig/ODF_META.md#val-writemeta"
+    },
+    {
+     "kind": "val",
+     "name": "buildMetaElement",
+     "spec": "val buildMetaElement : metadata -> Xml.element",
+     "doc": "`buildMetaElement m` builds an `<office:meta>` element for embedding inside meta.xml or Flat ODF.\n\n",
+     "page": "sig/ODF_META.md#val-buildmetaelement"
+    },
+    {
+     "kind": "type",
+     "name": "rdf_part",
+     "spec": "type rdf_part = {\n  path : string,\n  rdfType : string,\n  about : string option\n}",
+     "doc": "One RDF metadata file entry in manifest.rdf.\n\n",
+     "page": "sig/ODF_META.md#type-rdf_part"
+    },
+    {
+     "kind": "val",
+     "name": "parseManifestRdf",
+     "spec": "val parseManifestRdf : Xml.document -> rdf_part list",
+     "doc": "`parseManifestRdf doc` parses an ODF Part 2 manifest.rdf RDF/XML metadata manifest via `lib/rdf`.\n\n",
+     "page": "sig/ODF_META.md#val-parsemanifestrdf"
+    },
+    {
+     "kind": "val",
+     "name": "writeManifestRdf",
+     "spec": "val writeManifestRdf : rdf_part list -> Xml.document",
+     "doc": "`writeManifestRdf parts` builds a compliant ODF manifest.rdf RDF/XML document.\n\n",
+     "page": "sig/ODF_META.md#val-writemanifestrdf"
+    },
+    {
+     "kind": "val",
+     "name": "parseRdfMetadata",
+     "spec": "val parseRdfMetadata : Xml.document -> RdfGraph.graph",
+     "doc": "`parseRdfMetadata doc` parses an ODF RDF/XML metadata file into an `RdfGraph.graph`.\n\n",
+     "page": "sig/ODF_META.md#val-parserdfmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "writeRdfMetadata",
+     "spec": "val writeRdfMetadata : RdfGraph.graph -> Xml.document",
+     "doc": "`writeRdfMetadata g` serializes an `RdfGraph.graph` as an ODF RDF/XML `Xml.document`.\n\n",
+     "page": "sig/ODF_META.md#val-writerdfmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "extractRdfa",
+     "spec": "val extractRdfa : {baseIri : string} -> Xml.document -> RdfGraph.graph",
+     "doc": "`extractRdfa {baseIri} doc` extracts ODF 1.2/1.3/1.4 inline RDFa metadata (`xhtml:about`, `xhtml:property`, etc.) from `doc`.\n\n",
+     "page": "sig/ODF_META.md#val-extractrdfa"
+    }
+   ]
+  },
+  "ODF_NS": {
+   "doc": "OASIS OpenDocument 1.0/1.1/1.2/1.3/1.4 namespace, MIME media-type,\nversion, and foreign-extension (`loext:`, `calcext:`) registry.\n\n",
+   "page": "sig/ODF_NS.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "odf_version",
+     "spec": "datatype odf_version = V1_0 | V1_1 | V1_2 | V1_3 | V1_4",
+     "doc": "OpenDocument specification version.\n\n",
+     "page": "sig/ODF_NS.md#type-odf_version"
+    },
+    {
+     "kind": "datatype",
+     "name": "doc_kind",
+     "spec": "datatype doc_kind =\n    Text\n  | TextTemplate\n  | TextMaster\n  | Spreadsheet\n  | SpreadsheetTemplate\n  | Presentation\n  | PresentationTemplate\n  | Graphics\n  | GraphicsTemplate\n  | Formula\n  | Chart\n  | Image\n  | Database\n  | OtherOdf of string",
+     "doc": "OpenDocument document class corresponding to its root `mimetype`.\n\n",
+     "page": "sig/ODF_NS.md#type-doc_kind"
+    },
+    {
+     "kind": "val",
+     "name": "versionToString",
+     "spec": "val versionToString : odf_version -> string",
+     "doc": "`versionToString v` formats `v` as `\"1.0\"`..`\"1.4\"`.\n\n**Example** `versionToString V1_3 = \"1.3\"`\n\n",
+     "page": "sig/ODF_NS.md#val-versiontostring"
+    },
+    {
+     "kind": "val",
+     "name": "parseVersion",
+     "spec": "val parseVersion : string -> odf_version option",
+     "doc": "`parseVersion s` parses an `office:version` or `manifest:version` string.\n\n**Example** `parseVersion \"1.4\" = SOME V1_4`\n\n",
+     "page": "sig/ODF_NS.md#val-parseversion"
+    },
+    {
+     "kind": "val",
+     "name": "mimeTypeOf",
+     "spec": "val mimeTypeOf : doc_kind -> string",
+     "doc": "`mimeTypeOf k` returns the canonical OASIS ODF MIME media type for `k`.\n\n**Example** `mimeTypeOf Text = \"application/vnd.oasis.opendocument.text\"`\n\n",
+     "page": "sig/ODF_NS.md#val-mimetypeof"
+    },
+    {
+     "kind": "val",
+     "name": "kindFromMimeType",
+     "spec": "val kindFromMimeType : string -> doc_kind",
+     "doc": "`kindFromMimeType s` maps an ODF MIME media type string to `doc_kind`.\n\n**Example** `kindFromMimeType \"application/vnd.oasis.opendocument.spreadsheet\" = Spreadsheet`\n\n",
+     "page": "sig/ODF_NS.md#val-kindfrommimetype"
+    },
+    {
+     "kind": "val",
+     "name": "isTemplateKind",
+     "spec": "val isTemplateKind : doc_kind -> bool",
+     "doc": "`isTemplateKind k` is `true` for template media types (`.ott`/`.ots`/`.otp`/`.otg`).\n\n",
+     "page": "sig/ODF_NS.md#val-istemplatekind"
+    },
+    {
+     "kind": "val",
+     "name": "bodyElementName",
+     "spec": "val bodyElementName : doc_kind -> string",
+     "doc": "`bodyElementName k` returns the `<office:body>` child local name for `k` (`\"text\"`, `\"spreadsheet\"`, `\"presentation\"`, `\"drawing\"`, `\"chart\"`, `\"image\"`).\n\n",
+     "page": "sig/ODF_NS.md#val-bodyelementname"
+    },
+    {
+     "kind": "val",
+     "name": "nsOffice",
+     "spec": "val nsOffice : string",
+     "doc": "ODF `office:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsoffice"
+    },
+    {
+     "kind": "val",
+     "name": "nsStyle",
+     "spec": "val nsStyle : string",
+     "doc": "ODF `style:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsstyle"
+    },
+    {
+     "kind": "val",
+     "name": "nsText",
+     "spec": "val nsText : string",
+     "doc": "ODF `text:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nstext"
+    },
+    {
+     "kind": "val",
+     "name": "nsTable",
+     "spec": "val nsTable : string",
+     "doc": "ODF `table:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nstable"
+    },
+    {
+     "kind": "val",
+     "name": "nsDraw",
+     "spec": "val nsDraw : string",
+     "doc": "ODF `draw:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsdraw"
+    },
+    {
+     "kind": "val",
+     "name": "nsFo",
+     "spec": "val nsFo : string",
+     "doc": "ODF `fo:` (XSL-FO compatible) namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsfo"
+    },
+    {
+     "kind": "val",
+     "name": "nsXlink",
+     "spec": "val nsXlink : string",
+     "doc": "W3C XLink `xlink:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsxlink"
+    },
+    {
+     "kind": "val",
+     "name": "nsDc",
+     "spec": "val nsDc : string",
+     "doc": "Dublin Core `dc:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsdc"
+    },
+    {
+     "kind": "val",
+     "name": "nsMeta",
+     "spec": "val nsMeta : string",
+     "doc": "ODF `meta:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsmeta"
+    },
+    {
+     "kind": "val",
+     "name": "nsNumber",
+     "spec": "val nsNumber : string",
+     "doc": "ODF `number:` data-style namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsnumber"
+    },
+    {
+     "kind": "val",
+     "name": "nsSvg",
+     "spec": "val nsSvg : string",
+     "doc": "ODF `svg:` (SVG-compatible) namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nssvg"
+    },
+    {
+     "kind": "val",
+     "name": "nsChart",
+     "spec": "val nsChart : string",
+     "doc": "ODF `chart:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nschart"
+    },
+    {
+     "kind": "val",
+     "name": "nsDr3d",
+     "spec": "val nsDr3d : string",
+     "doc": "ODF `dr3d:` 3D-scene namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsdr3d"
+    },
+    {
+     "kind": "val",
+     "name": "nsMath",
+     "spec": "val nsMath : string",
+     "doc": "W3C MathML `math:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsmath"
+    },
+    {
+     "kind": "val",
+     "name": "nsForm",
+     "spec": "val nsForm : string",
+     "doc": "ODF `form:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsform"
+    },
+    {
+     "kind": "val",
+     "name": "nsScript",
+     "spec": "val nsScript : string",
+     "doc": "ODF `script:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsscript"
+    },
+    {
+     "kind": "val",
+     "name": "nsConfig",
+     "spec": "val nsConfig : string",
+     "doc": "ODF `config:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsconfig"
+    },
+    {
+     "kind": "val",
+     "name": "nsAnim",
+     "spec": "val nsAnim : string",
+     "doc": "ODF `anim:` animation namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsanim"
+    },
+    {
+     "kind": "val",
+     "name": "nsSmil",
+     "spec": "val nsSmil : string",
+     "doc": "W3C SMIL `smil:` transition namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nssmil"
+    },
+    {
+     "kind": "val",
+     "name": "nsPresentation",
+     "spec": "val nsPresentation : string",
+     "doc": "ODF `presentation:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nspresentation"
+    },
+    {
+     "kind": "val",
+     "name": "nsManifest",
+     "spec": "val nsManifest : string",
+     "doc": "ODF `manifest:` package-manifest namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsmanifest"
+    },
+    {
+     "kind": "val",
+     "name": "nsDsig",
+     "spec": "val nsDsig : string",
+     "doc": "ODF `dsig:` document-signature namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsdsig"
+    },
+    {
+     "kind": "val",
+     "name": "nsOf",
+     "spec": "val nsOf : string",
+     "doc": "ODF Part 4 OpenFormula `of:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsof"
+    },
+    {
+     "kind": "val",
+     "name": "nsRdf",
+     "spec": "val nsRdf : string",
+     "doc": "W3C RDF `rdf:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsrdf"
+    },
+    {
+     "kind": "val",
+     "name": "nsPkg",
+     "spec": "val nsPkg : string",
+     "doc": "ODF package RDF `pkg:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nspkg"
+    },
+    {
+     "kind": "val",
+     "name": "nsOdfRdf",
+     "spec": "val nsOdfRdf : string",
+     "doc": "ODF RDF vocabulary `odf:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsodfrdf"
+    },
+    {
+     "kind": "val",
+     "name": "nsLoext",
+     "spec": "val nsLoext : string",
+     "doc": "LibreOffice extension `loext:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nsloext"
+    },
+    {
+     "kind": "val",
+     "name": "nsCalcext",
+     "spec": "val nsCalcext : string",
+     "doc": "LibreOffice Calc extension `calcext:` namespace URI.\n\n",
+     "page": "sig/ODF_NS.md#val-nscalcext"
+    }
+   ]
+  },
+  "ODF_PACKAGE": {
+   "doc": "OASIS ODF Part 2 Package container: ZIP (`mimetype` at byte offset 30),\n`META-INF/manifest.xml`, per-entry encryption, embedded subdocuments\n(`Object N/`), XMLDSig/XAdES, bidirectional Flat XML ODF, and lossless\nsurgical editor over `ZipEditor`.\n\n",
+   "page": "sig/ODF_PACKAGE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "package",
+     "spec": "type package",
+     "doc": "An opened ODF package (ZIP-backed or Flat XML in-memory).\n\n",
+     "page": "sig/ODF_PACKAGE.md#type-package"
+    },
+    {
+     "kind": "type",
+     "name": "editor",
+     "spec": "type editor",
+     "doc": "A mutable surgical lossless edit session over an ODF package.\n\n",
+     "page": "sig/ODF_PACKAGE.md#type-editor"
+    },
+    {
+     "kind": "type",
+     "name": "manifest_entry",
+     "spec": "type manifest_entry = {\n  fullPath : string,\n  mediaType : string,\n  version : OdfNs.odf_version option,\n  size : IntInf.int option,\n  preferredViewMode : string option,\n  encryption : OdfCrypto.entry_encryption option\n}",
+     "doc": "One `<manifest:file-entry>` record from `META-INF/manifest.xml`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#type-manifest_entry"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_kind",
+     "spec": "datatype error_kind =\n    NotAnOdfPackage\n  | InvalidMimetypeEntry\n  | MissingManifest\n  | CorruptManifest\n  | EntryNotFound of string\n  | PasswordRequired\n  | ForbiddenDoctype of string\n  | XmlError of XmlPos.error\n  | ZipError of Zip.error_kind\n  | CryptoError of OdfCrypto.error_kind\n  | SecurityLimitExceeded\n  | IoError",
+     "doc": "Structured error categories for `OdfPackage`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#type-error_kind"
+    },
+    {
+     "kind": "exception",
+     "name": "OdfError",
+     "spec": "exception OdfError of {\n  kind : error_kind,\n  entry : string option,\n  message : string\n}",
+     "doc": "Raised on package, manifest, XML, ZIP, encryption, or security errors.\n\n",
+     "page": "sig/ODF_PACKAGE.md#exn-odferror"
+    },
+    {
+     "kind": "type",
+     "name": "read_options",
+     "spec": "type read_options = {\n  zipLimits : Zip.limits,\n  xmlConfig : XmlConfig.config,\n  forbidDoctype : bool,\n  password : string option,\n  decryptLimits : OdfCrypto.decrypt_limits\n}",
+     "doc": "Options controlling reading, XML/ZIP safety caps, and decryption.\n\n",
+     "page": "sig/ODF_PACKAGE.md#type-read_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadOptions",
+     "spec": "val defaultReadOptions : read_options",
+     "doc": "Default strict, XXE-safe read options (`forbidDoctype = true`, `Zip.iso21320Limits`).\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-defaultreadoptions"
+    },
+    {
+     "kind": "val",
+     "name": "lenientReadOptions",
+     "spec": "val lenientReadOptions : read_options",
+     "doc": "Lenient read options allowing `<!DOCTYPE>` declarations when needed.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-lenientreadoptions"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  zipOptions : Zip.write_options,\n  xmlWriteConfig : Xml.write_config,\n  stripSignaturesOnEdit : bool,\n  encrypt : (OdfCrypto.encrypt_profile * string) option\n}",
+     "doc": "Options controlling committing edited or created ODF packages.\n\n",
+     "page": "sig/ODF_PACKAGE.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default write options for ODF 1.3 packages.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "reproducibleWriteOptions",
+     "spec": "val reproducibleWriteOptions : write_options",
+     "doc": "Deterministic reproducible write options (fixed timestamps, sorted manifest).\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-reproduciblewriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "openBytes",
+     "spec": "val openBytes : Word8Vector.vector -> package",
+     "doc": "`openBytes bv` opens an ODF ZIP package or Flat XML ODF document from `bv`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-openbytes"
+    },
+    {
+     "kind": "val",
+     "name": "openBytesWith",
+     "spec": "val openBytesWith : read_options -> Word8Vector.vector -> package",
+     "doc": "`openBytesWith opts bv` opens an ODF package from `bv` under `opts`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-openbyteswith"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> package",
+     "doc": "`openFile path` opens an ODF file at `path`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "openFileWith",
+     "spec": "val openFileWith : read_options -> string -> package",
+     "doc": "`openFileWith opts path` opens an ODF file at `path` under `opts`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-openfilewith"
+    },
+    {
+     "kind": "val",
+     "name": "fromFlatXml",
+     "spec": "val fromFlatXml : Xml.document -> package",
+     "doc": "`fromFlatXml doc` converts a Flat XML ODF (`<office:document>`) into an in-memory `package`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-fromflatxml"
+    },
+    {
+     "kind": "val",
+     "name": "toFlatXml",
+     "spec": "val toFlatXml : package -> Xml.document",
+     "doc": "`toFlatXml pkg` converts `pkg` into a single Flat XML ODF (`<office:document>`) document.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-toflatxml"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : package -> unit",
+     "doc": "`close pkg` releases any underlying archive handle (idempotent).\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "withPackage",
+     "spec": "val withPackage : string -> (package -> 'a) -> 'a",
+     "doc": "`withPackage path f` opens `path`, passes it to `f`, and closes it cleanly.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-withpackage"
+    },
+    {
+     "kind": "val",
+     "name": "kindOf",
+     "spec": "val kindOf : package -> OdfNs.doc_kind",
+     "doc": "`kindOf pkg` returns the ODF document kind derived from `mimetype`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-kindof"
+    },
+    {
+     "kind": "val",
+     "name": "versionOf",
+     "spec": "val versionOf : package -> OdfNs.odf_version",
+     "doc": "`versionOf pkg` returns the ODF version from manifest or content.xml.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-versionof"
+    },
+    {
+     "kind": "val",
+     "name": "mimeType",
+     "spec": "val mimeType : package -> string",
+     "doc": "`mimeType pkg` returns the exact root MIME media-type string.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-mimetype"
+    },
+    {
+     "kind": "val",
+     "name": "isFlatXml",
+     "spec": "val isFlatXml : package -> bool",
+     "doc": "`isFlatXml pkg` is `true` when `pkg` was opened from Flat XML ODF.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-isflatxml"
+    },
+    {
+     "kind": "val",
+     "name": "isEncrypted",
+     "spec": "val isEncrypted : package -> bool",
+     "doc": "`isEncrypted pkg` is `true` if any manifest entry carries `<manifest:encryption-data>`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-isencrypted"
+    },
+    {
+     "kind": "val",
+     "name": "mimetypeOffset30Ok",
+     "spec": "val mimetypeOffset30Ok : package -> bool",
+     "doc": "`mimetypeOffset30Ok pkg` is `true` when entry 0 is uncompressed `mimetype` at exact offset 30 with zero extra fields.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-mimetypeoffset30ok"
+    },
+    {
+     "kind": "val",
+     "name": "manifestEntries",
+     "spec": "val manifestEntries : package -> manifest_entry list",
+     "doc": "`manifestEntries pkg` returns all entries declared in `META-INF/manifest.xml`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-manifestentries"
+    },
+    {
+     "kind": "val",
+     "name": "listEntries",
+     "spec": "val listEntries : package -> string list",
+     "doc": "`listEntries pkg` returns all archive entry paths present in `pkg`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-listentries"
+    },
+    {
+     "kind": "val",
+     "name": "hasEntry",
+     "spec": "val hasEntry : package * string -> bool",
+     "doc": "`hasEntry (pkg, path)` is `true` iff `path` exists in `pkg`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-hasentry"
+    },
+    {
+     "kind": "val",
+     "name": "readEntryBytes",
+     "spec": "val readEntryBytes : package * string -> Word8Vector.vector",
+     "doc": "`readEntryBytes (pkg, path)` reads (and decrypts if encrypted) the bytes of `path`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-readentrybytes"
+    },
+    {
+     "kind": "val",
+     "name": "readEntryXml",
+     "spec": "val readEntryXml : package * string -> Xml.document",
+     "doc": "`readEntryXml (pkg, path)` parses XML entry `path` under the package's `read_options`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-readentryxml"
+    },
+    {
+     "kind": "val",
+     "name": "streamEntry",
+     "spec": "val streamEntry : package * string * (Word8VectorSlice.slice -> unit) -> unit",
+     "doc": "`streamEntry (pkg, path, cb)` streams the uncompressed bytes of unencrypted entry `path` to `cb` in bounded memory.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-streamentry"
+    },
+    {
+     "kind": "val",
+     "name": "metadata",
+     "spec": "val metadata : package -> OdfMeta.metadata option",
+     "doc": "`metadata pkg` parses meta.xml when present.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-metadata"
+    },
+    {
+     "kind": "val",
+     "name": "subdocuments",
+     "spec": "val subdocuments : package -> (string * string) list",
+     "doc": "`subdocuments pkg` lists embedded ODF subdocuments `(prefixPath, mediaType)` such as `(\"Object 1/\", ...)`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-subdocuments"
+    },
+    {
+     "kind": "val",
+     "name": "verifySignatures",
+     "spec": "val verifySignatures : package -> XmlDsig.verify_result list",
+     "doc": "`verifySignatures pkg` verifies all signatures in `META-INF/documentsignatures.xml` (if present).\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-verifysignatures"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : package -> unit Pretty.doc",
+     "doc": "`toPretty pkg` renders a concise `lib/pretty` package summary.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-topretty"
+    },
+    {
+     "kind": "val",
+     "name": "emptyEditor",
+     "spec": "val emptyEditor : {kind : OdfNs.doc_kind, version : OdfNs.odf_version} -> editor",
+     "doc": "`emptyEditor {kind, version}` creates a fresh ODF package editor for `kind` and `version`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-emptyeditor"
+    },
+    {
+     "kind": "val",
+     "name": "editPackage",
+     "spec": "val editPackage : package -> editor",
+     "doc": "`editPackage pkg` opens a lossless surgical editor over `pkg` (raw-copying untouched entries).\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-editpackage"
+    },
+    {
+     "kind": "val",
+     "name": "editBytes",
+     "spec": "val editBytes : Word8Vector.vector -> editor",
+     "doc": "`editBytes bv` opens a surgical editor over raw ODF bytes `bv`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-editbytes"
+    },
+    {
+     "kind": "val",
+     "name": "editFile",
+     "spec": "val editFile : string -> editor",
+     "doc": "`editFile path` opens a surgical editor over the ODF file at `path`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-editfile"
+    },
+    {
+     "kind": "val",
+     "name": "closeEditor",
+     "spec": "val closeEditor : editor -> unit",
+     "doc": "`closeEditor ed` releases any underlying archive handle (idempotent).\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-closeeditor"
+    },
+    {
+     "kind": "val",
+     "name": "setEntryBytes",
+     "spec": "val setEntryBytes : editor -> {path : string, mediaType : string, data : Word8Vector.vector} -> unit",
+     "doc": "`setEntryBytes ed {path, mediaType, data}` adds or replaces entry `path` and updates its manifest entry.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-setentrybytes"
+    },
+    {
+     "kind": "val",
+     "name": "setEntryXml",
+     "spec": "val setEntryXml : editor -> {path : string, mediaType : string, doc : Xml.document} -> unit",
+     "doc": "`setEntryXml ed {path, mediaType, doc}` serializes `doc` and adds or replaces `path`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-setentryxml"
+    },
+    {
+     "kind": "val",
+     "name": "removeEntry",
+     "spec": "val removeEntry : editor -> string -> bool",
+     "doc": "`removeEntry ed path` removes `path` and its manifest entry, returning `true` if present.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-removeentry"
+    },
+    {
+     "kind": "val",
+     "name": "setMetadata",
+     "spec": "val setMetadata : editor -> OdfMeta.metadata -> unit",
+     "doc": "`setMetadata ed meta` writes meta.xml on `ed`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-setmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "signEditor",
+     "spec": "val signEditor : editor -> {\n  algorithm : XmlDsig.sig_alg,\n  privateKey : XmlDsig.private_key,\n  certificateDer : Word8Vector.vector,\n  signingTime : DateTime.instant option,\n  includeXades : bool\n} -> unit",
+     "doc": "`signEditor ed spec` schedules XMLDSig (+ optional XAdES-BES) signing of all package entries on commit.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-signeditor"
+    },
+    {
+     "kind": "val",
+     "name": "commitToBytes",
+     "spec": "val commitToBytes : write_options -> editor -> Word8Vector.vector",
+     "doc": "`commitToBytes opts ed` commits `ed` to a new ODF ZIP byte vector with `mimetype` at exact offset 30.\n\n**Example** `let val ed = emptyEditor {kind = OdfNs.Text, version = OdfNs.V1_3} val bv = commitToBytes defaultWriteOptions ed val p = openBytes bv in mimetypeOffset30Ok p andalso kindOf p = OdfNs.Text end`\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-committobytes"
+    },
+    {
+     "kind": "val",
+     "name": "commitToFile",
+     "spec": "val commitToFile : write_options -> editor -> string -> unit",
+     "doc": "`commitToFile opts ed outPath` writes the committed ODF package to `outPath`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-committofile"
+    },
+    {
+     "kind": "val",
+     "name": "commitAtomic",
+     "spec": "val commitAtomic : write_options -> editor -> string -> unit",
+     "doc": "`commitAtomic opts ed targetPath` atomically writes and replaces `targetPath`.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-commitatomic"
+    },
+    {
+     "kind": "val",
+     "name": "commitToFlatXml",
+     "spec": "val commitToFlatXml : editor -> Xml.document",
+     "doc": "`commitToFlatXml ed` commits `ed` directly as a Flat XML ODF (`<office:document>`) document.\n\n",
+     "page": "sig/ODF_PACKAGE.md#val-committoflatxml"
+    }
+   ]
+  },
+  "ODF_SIG": {
+   "doc": "OASIS ODF Part 2 sections 3.5 and 5 Digital Signatures\n(`META-INF/documentsignatures.xml` and `META-INF/macrosignatures.xml`)\nwith ETSI XAdES-BES over `lib/xmldsig`.\n\n",
+   "page": "sig/ODF_SIG.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "documentSignaturesPath",
+     "spec": "val documentSignaturesPath : string",
+     "doc": "Standard path of document signatures (`\"META-INF/documentsignatures.xml\"`).\n\n**Example** `documentSignaturesPath = \"META-INF/documentsignatures.xml\"`\n\n",
+     "page": "sig/ODF_SIG.md#val-documentsignaturespath"
+    },
+    {
+     "kind": "val",
+     "name": "macroSignaturesPath",
+     "spec": "val macroSignaturesPath : string",
+     "doc": "Standard path of macro signatures (`\"META-INF/macrosignatures.xml\"`).\n\n**Example** `macroSignaturesPath = \"META-INF/macrosignatures.xml\"`\n\n",
+     "page": "sig/ODF_SIG.md#val-macrosignaturespath"
+    },
+    {
+     "kind": "val",
+     "name": "parseAndVerify",
+     "spec": "val parseAndVerify : {\n  sigDoc : Xml.document,\n  readEntry : string -> Word8Vector.vector option\n} -> XmlDsig.verify_result list",
+     "doc": "`parseAndVerify {sigDoc, readEntry}` verifies every `<ds:Signature>` inside\nan ODF `<document-signatures>` document against `readEntry`.\n\n",
+     "page": "sig/ODF_SIG.md#val-parseandverify"
+    },
+    {
+     "kind": "val",
+     "name": "createDocumentSignatures",
+     "spec": "val createDocumentSignatures : {\n  version : OdfNs.odf_version,\n  algorithm : XmlDsig.sig_alg,\n  privateKey : XmlDsig.private_key,\n  certificateDer : Word8Vector.vector,\n  signingTime : DateTime.instant option,\n  includeXades : bool,\n  entries : (string * Word8Vector.vector) list\n} -> Xml.document",
+     "doc": "`createDocumentSignatures spec` builds a compliant ODF Part 2\n`<document-signatures>` XML document with optional ETSI XAdES-BES.\n\n",
+     "page": "sig/ODF_SIG.md#val-createdocumentsignatures"
+    }
+   ]
+  },
+  "ODF_UNIT": {
+   "doc": "Exact CSS/XSL-FO length, angle, percentage, ISO 8601 duration, and `lib/color`\ncodecs for OpenDocument properties.\n\n",
+   "page": "sig/ODF_UNIT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "unit_kind",
+     "spec": "datatype unit_kind = Cm | Mm | In | Pt | Pc | Px | Em | Pct",
+     "doc": "CSS / XSL-FO length unit.\n\n",
+     "page": "sig/ODF_UNIT.md#type-unit_kind"
+    },
+    {
+     "kind": "type",
+     "name": "length",
+     "spec": "type length = {value : real, unit : unit_kind}",
+     "doc": "A numeric length paired with its unit.\n\n",
+     "page": "sig/ODF_UNIT.md#type-length"
+    },
+    {
+     "kind": "val",
+     "name": "parseLength",
+     "spec": "val parseLength : string -> length option",
+     "doc": "`parseLength s` parses an ODF length string such as `\"2.54cm\"`, `\"12pt\"`, or `\"110%\"`.\n\n**Example** `case parseLength \"12pt\" of SOME {unit = Pt, ...} => true | _ => false`\n\n",
+     "page": "sig/ODF_UNIT.md#val-parselength"
+    },
+    {
+     "kind": "val",
+     "name": "formatLength",
+     "spec": "val formatLength : length -> string",
+     "doc": "`formatLength l` formats `l` as an ASCII ODF length string.\n\n**Example** `formatLength {value = 12.0, unit = Pt} = \"12pt\"`\n\n",
+     "page": "sig/ODF_UNIT.md#val-formatlength"
+    },
+    {
+     "kind": "val",
+     "name": "toPt",
+     "spec": "val toPt : length -> real",
+     "doc": "`toPt l` converts length `l` into typographic points (72 pt = 1 in, 96 px = 1 in).\n\n",
+     "page": "sig/ODF_UNIT.md#val-topt"
+    },
+    {
+     "kind": "val",
+     "name": "toMm",
+     "spec": "val toMm : length -> real",
+     "doc": "`toMm l` converts length `l` into millimeters (25.4 mm = 1 in).\n\n",
+     "page": "sig/ODF_UNIT.md#val-tomm"
+    },
+    {
+     "kind": "val",
+     "name": "toIn",
+     "spec": "val toIn : length -> real",
+     "doc": "`toIn l` converts length `l` into inches.\n\n",
+     "page": "sig/ODF_UNIT.md#val-toin"
+    },
+    {
+     "kind": "val",
+     "name": "parseColor",
+     "spec": "val parseColor : string -> Color.t option",
+     "doc": "`parseColor s` parses an ODF hex/CSS color string via `lib/color`.\n\n**Example** `isSome (parseColor \"#1a2b3c\")`\n\n",
+     "page": "sig/ODF_UNIT.md#val-parsecolor"
+    },
+    {
+     "kind": "val",
+     "name": "formatColor",
+     "spec": "val formatColor : Color.t -> string",
+     "doc": "`formatColor c` formats `c` as lowercase `#rrggbb` per ODF `fo:color`.\n\n",
+     "page": "sig/ODF_UNIT.md#val-formatcolor"
+    },
+    {
+     "kind": "val",
+     "name": "parseIsoDuration",
+     "spec": "val parseIsoDuration : string -> DateTime.duration option",
+     "doc": "`parseIsoDuration s` parses an ISO 8601 duration (`PT1H23M45.5S` / `P2DT3H`).\n\n**Example** `isSome (parseIsoDuration \"PT1H30M\")`\n\n",
+     "page": "sig/ODF_UNIT.md#val-parseisoduration"
+    },
+    {
+     "kind": "val",
+     "name": "formatIsoDuration",
+     "spec": "val formatIsoDuration : DateTime.duration -> string",
+     "doc": "`formatIsoDuration d` formats `d` as an ISO 8601 `P...T...S` duration string.\n\n**Example** `formatIsoDuration (DateTime.durationFromSeconds (IntInf.fromInt 3661)) = \"PT1H1M1S\"`\n\n",
+     "page": "sig/ODF_UNIT.md#val-formatisoduration"
+    },
+    {
+     "kind": "val",
+     "name": "formatReal",
+     "spec": "val formatReal : real -> string",
+     "doc": "`formatReal r` formats a finite real cleanly without SML `~` signs or trailing `.0`.\n\n",
+     "page": "sig/ODF_UNIT.md#val-formatreal"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "OdfCrypto": "ODF_CRYPTO",
+  "OdfMeta": "ODF_META",
+  "OdfNs": "ODF_NS",
+  "OdfPackage": "ODF_PACKAGE",
+  "OdfSig": "ODF_SIG",
+  "OdfUnit": "ODF_UNIT"
+ }
+}

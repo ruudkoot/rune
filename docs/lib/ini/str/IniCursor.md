@@ -1,6 +1,6 @@
 # structure IniCursor
 
-[INI](../README.md) &rsaquo; INI &rsaquo; [Structures](../structures.md) &rsaquo; **IniCursor**
+[INI](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **IniCursor**
 
 |  |  |
 | --- | --- |

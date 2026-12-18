@@ -1,6 +1,6 @@
 # signature XPROC
 
-[XProc](../README.md) &rsaquo; XProc &rsaquo; **XPROC**
+[XProc](../README.md) &rsaquo; XML and Web &rsaquo; **XPROC**
 
 |  |  |
 | --- | --- |
@@ -29,7 +29,8 @@ primary port wiring, static dependency sorting with `err:XS0001` cycle
 rejection, compound steps (`p:for-each`, `p:viewport`, `p:choose`, `p:if`,
 `p:group`, `p:try`/`p:catch`/`p:finally`), multi-content-type ports
 (XML, JSON, text, binary), cross-library steps (`p:xinclude`, `p:xslt`,
-`p:xquery`, `p:validate-with-xml-schema`, `p:validate-with-dtd`),
+`p:xquery`, `p:validate-with-xml-schema`, `p:validate-with-dtd`,
+`p:validate-with-relax-ng`),
 default-deny sandboxed I/O, and a pluggable `p:xsl-formatter` hook.
 
 ## Contents

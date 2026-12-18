@@ -1,6 +1,6 @@
 # structure XPath
 
-[XPath](../README.md) &rsaquo; XPath &rsaquo; [Structures](../structures.md) &rsaquo; **XPath**
+[XPath](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **XPath**
 
 |  |  |
 | --- | --- |
@@ -27,7 +27,7 @@ What each means is on [`XPATH`](../sig/XPATH.md); the types are this structure's
 | type | [`limits`](../sig/XPATH.md#type-limits) | `{maxCallDepth : int option, maxRegexSteps : int option, maxSteps : int option}` |
 | type | [`resource_resolver`](../sig/XPATH.md#type-resource_resolver) | `{loadCollection : Uri.t option -> Xdm.seq option, loadDoc : Uri.t -> Xdm.node option, loadText : Uri.t * Encoding.scheme option -> string option}` |
 | type | [`static_context`](../sig/XPATH.md#type-static_context) | *a type of its own* |
-| exception | [`XPathError`](../sig/XPATH.md#exn-xpatherror) | `of {code : {localName : string, prefix : string option, uri : string option}, message : string, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} option}` |
+| exception | [`XPathError`](../sig/XPATH.md#exn-xpatherror) | `of {code : {localName : string, prefix : string option, uri : string option}, message : string, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} option}` |
 | val | [`compile`](../sig/XPATH.md#val-compile) | `static_context -> string -> compiled_expr` |
 | val | [`contextItemOf`](../sig/XPATH.md#val-contextitemof) | `dynamic_context -> Xdm.item option` |
 | val | [`contextPositionOf`](../sig/XPATH.md#val-contextpositionof) | `dynamic_context -> int * int` |

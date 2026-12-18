@@ -1,6 +1,6 @@
 # signature SPLINE
 
-[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics &rsaquo; **SPLINE**
+[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPLINE**
 
 |  |  |
 | --- | --- |

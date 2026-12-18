@@ -1,6 +1,6 @@
 # Foreign byte marshalling
 
-Area: Foreign interfaces
+<!-- Area: Foreign interfaces -->
 
 Portable SML support for target integer, binary32 and binary64 representations,
 explicit byte/text encodings and deterministic cleanup scopes. Native

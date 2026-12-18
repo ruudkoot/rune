@@ -2,7 +2,7 @@
    notched boxplots, histograms, 1D/2D KDE, ECDF with DKW bands, Q-Q plots,
    QR OLS/polynomial regression with 95% CI/PI, and Cleveland LOESS.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature STATS =
 sig
   (* Hyndman and Fan (1996) sample quantile estimator definitions (`R1`..`R9`). *)

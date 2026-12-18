@@ -1,0 +1,55 @@
+{
+ "signatures": {
+  "ASN1_XER": {
+   "doc": "ITU-T X.693 Basic and Canonical XML Encoding Rules (XER / CXER) encoder,\ndecoder, and `Xml.document` bridge over a compiled `Asn1Schema.schema`.\n\n",
+   "page": "sig/ASN1_XER.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "toXml",
+     "spec": "val toXml : Asn1Codec.target -> Asn1Codec.typed_value -> Xml.document",
+     "doc": "`toXml target v` encodes `v` into an ITU-T X.693 Basic XER `Xml.document`.\n\n**Raises** `Asn1Pos.Asn1Error` on schema or typed-value mismatch.\n\n",
+     "page": "sig/ASN1_XER.md#val-toxml"
+    },
+    {
+     "kind": "val",
+     "name": "toCanonicalXml",
+     "spec": "val toCanonicalXml : Asn1Codec.target -> Asn1Codec.typed_value -> Xml.document",
+     "doc": "`toCanonicalXml target v` encodes `v` into an ITU-T X.693 CXER `Xml.document`.\n\n**Raises** `Asn1Pos.Asn1Error` on schema or typed-value mismatch.\n\n",
+     "page": "sig/ASN1_XER.md#val-tocanonicalxml"
+    },
+    {
+     "kind": "val",
+     "name": "fromXml",
+     "spec": "val fromXml : Asn1Codec.target -> Xml.document -> Asn1Codec.typed_value",
+     "doc": "`fromXml target doc` decodes an XER or CXER `Xml.document` into `Asn1Codec.typed_value`.\n\n**Raises** `Asn1Pos.Asn1Error` on malformed XML content or schema mismatch.\n\n",
+     "page": "sig/ASN1_XER.md#val-fromxml"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : Asn1Codec.target -> Asn1Codec.typed_value -> Word8Vector.vector",
+     "doc": "`encode target v` encodes `v` as UTF-8 Basic XER wire bytes.\n\n**Raises** `Asn1Pos.Asn1Error` on schema or typed-value mismatch.\n\n",
+     "page": "sig/ASN1_XER.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCanonical",
+     "spec": "val encodeCanonical : Asn1Codec.target -> Asn1Codec.typed_value -> Word8Vector.vector",
+     "doc": "`encodeCanonical target v` encodes `v` as UTF-8 Canonical XER (CXER) bytes.\n\n**Raises** `Asn1Pos.Asn1Error` on schema or typed-value mismatch.\n\n",
+     "page": "sig/ASN1_XER.md#val-encodecanonical"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : Asn1Codec.target -> Word8Vector.vector -> Asn1Codec.typed_value",
+     "doc": "`decode target bytes` decodes UTF-8 XER/CXER wire bytes against `target`.\n\n**Raises** `Asn1Pos.Asn1Error` on malformed XML or schema mismatch.\n\n",
+     "page": "sig/ASN1_XER.md#val-decode"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Asn1Xer": "ASN1_XER"
+ }
+}

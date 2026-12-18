@@ -1,12 +1,12 @@
 # structure NetLoop
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; [Structures](../structures.md) &rsaquo; **NetLoop**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **NetLoop**
 
 |  |  |
 | --- | --- |
 | Signature | [`NET_LOOP`](../sig/NET_LOOP.md) |
 | Status | required |
-| Members | 21 |
+| Members | 22 |
 | Tests | not listed |
 | Source | [lib/net/loop.sml](../../../../lib/net/loop.sml) |
 
@@ -50,6 +50,7 @@ What each means is on [`NET_LOOP`](../sig/NET_LOOP.md); the types are this struc
 | val | [`runUntil`](../sig/NET_LOOP.md#val-rununtil) | `loop * NetDeadline.t -> unit` |
 | val | [`sendTo`](../sig/NET_LOOP.md#val-sendto) | `loop * Udp.socket * SockAddr.t * Word8VectorSlice.slice * (unit NetError.outcome -> unit) -> ticket` |
 | val | [`stop`](../sig/NET_LOOP.md#val-stop) | `loop -> unit` |
+| val | [`ticket`](../sig/NET_LOOP.md#val-ticket) | `(unit -> unit) -> ticket` |
 | val | [`watch`](../sig/NET_LOOP.md#val-watch) | `loop * RuneIODesc.iodesc * {read : bool, write : bool} * (unit -> unit) -> ticket` |
 | val | [`write`](../sig/NET_LOOP.md#val-write) | `loop * Tcp.conn * Word8VectorSlice.slice list * (unit NetError.outcome -> unit) -> ticket` |
 

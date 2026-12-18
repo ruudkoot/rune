@@ -1,0 +1,9 @@
+(* Shared IETF RFC 3533 Ogg page/packet container and Vorbis Comment metadata
+   codec over lib/binary, lib/unicode, and lib/compress
+   (docs/plans/lib/flac.md, M1). Rune-only (D4). *)
+requires binary unicode checksum end
+exports (signature OGG, structure Ogg)
+annotate "demand" in
+  ogg_sig.sml
+  ogg.sml
+end

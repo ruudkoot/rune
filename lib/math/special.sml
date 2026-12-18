@@ -1,6 +1,6 @@
 (* Special mathematical functions: Cody erf/erfc, Halley erfinv, Lanczos
    gamma/lgamma, Bernoulli digamma, Stirling lbeta, series + modified Lentz
-   regularized incomplete gamma and beta, Miller + Hankel Bessel J, and sinc. *)
+   regularized incomplete gamma and beta, Miller + Hankel Bessel J, and sinc/sincPi. *)
 
 (* Implements: SPECIAL *)
 structure Special :> SPECIAL =
@@ -527,9 +527,64 @@ struct
   fun besselJ0 x = besselJn (0, x)
   fun besselJ1 x = besselJn (1, x)
 
-  (* ---- Normalized cardinal sine sin(pi * x) / (pi * x) ---- *)
+  (* ---- Modified Bessel function of the first kind I_0(x) ---- *)
+
+  fun besselI0 (x : real) : real =
+    if Real.isNan x then nan
+    else
+      let val ax = Real.abs x
+      in
+        if not (Real.isFinite ax) then Real.posInf
+        else if ax < 20.0 then
+          let
+            val h = 0.25 * ax * ax
+            fun series (k, term, sum) =
+              if k > 80 then sum
+              else
+                let
+                  val rk = Real.fromInt k
+                  val term' = term * h / (rk * rk)
+                  val sum' = sum + term'
+                in
+                  if term' <= 1.0e~16 * sum' then sum'
+                  else series (k + 1, term', sum')
+                end
+          in series (1, 1.0, 1.0) end
+        else
+          (* Asymptotic expansion: I_0(x) ~ exp(x)/sqrt(2*pi*x) * sum_{k>=0} ((2k-1)!!)^2 / (k! * (8x)^k) *)
+          let
+            val inv8x = 1.0 / (8.0 * ax)
+            fun asymp (k, term, sum, prev) =
+              if k > 40 then sum
+              else
+                let
+                  val odd = Real.fromInt (2 * k - 1)
+                  val term' = term * odd * odd * inv8x / Real.fromInt k
+                  val sum' = sum + term'
+                in
+                  if term' <= 1.0e~16 * sum' then sum'
+                  else if k > 2 andalso term' > prev then sum
+                  else asymp (k + 1, term', sum', term')
+                end
+            val s = asymp (1, 1.0, 1.0, 1.0)
+          in (Math.exp ax / Math.sqrt (2.0 * Math.pi * ax)) * s end
+      end
+
+  (* ---- Unnormalized cardinal sine sin(x) / x ---- *)
 
   fun sinc x =
+    if Real.isNan x then nan
+    else if not (Real.isFinite x) then 0.0
+    else if Real.== (x, 0.0) then 1.0
+    else if Real.abs x < 1.0e~4 then
+      let val x2 = x * x
+      in 1.0 - x2 * (1.0 / 6.0 - x2 * (1.0 / 120.0 - x2 / 5040.0)) end
+    else
+      Math.sin x / x
+
+  (* ---- Normalized cardinal sine sin(pi * x) / (pi * x) ---- *)
+
+  fun sincPi x =
     if Real.isNan x then nan
     else if not (Real.isFinite x) then 0.0
     else if Real.== (x, 0.0) then 1.0

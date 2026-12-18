@@ -5,7 +5,7 @@
    with a raw socket where the process may instead; where it may neither,
    an echo raises `NetError.Error` with `PermissionDenied`.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `NET_DRIVER` *)
 signature ICMP =

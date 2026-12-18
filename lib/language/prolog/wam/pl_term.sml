@@ -69,14 +69,14 @@ struct
   type atom_table = StringIntern.table
 
   fun lookupAtom (tbl : atom_table, name : string) : int option =
-    StringIntern.lookup (tbl, name)
+    StringIntern.find (tbl, name)
 
   fun internAtom (tbl : atom_table, name : string) : int =
     StringIntern.intern (tbl, name)
 
   fun newAtomTable () : atom_table =
     let
-      val tbl = StringIntern.create 128
+      val tbl = StringIntern.new 128
       val () = List.app (fn s => ignore (StringIntern.intern (tbl, s))) wellKnownAtoms
     in
       tbl
@@ -89,7 +89,7 @@ struct
     StringIntern.get (tbl, id)
 
   fun atomCount (tbl : atom_table) : int =
-    StringIntern.count tbl
+    StringIntern.size tbl
 
   fun atomTableToVector (tbl : atom_table) : string vector =
     StringIntern.toVector tbl
@@ -97,10 +97,10 @@ struct
   type functor_table = FunctorIntern.table
 
   fun newFunctorTable () : functor_table =
-    FunctorIntern.create 64
+    FunctorIntern.new 64
 
   fun lookupFunctor (tbl : functor_table, atomId : int, arity : int) : int option =
-    FunctorIntern.lookup (tbl, (atomId, arity))
+    FunctorIntern.find (tbl, (atomId, arity))
 
   fun internFunctor (tbl : functor_table, atomId : int, arity : int) : int =
     FunctorIntern.intern (tbl, (atomId, arity))
@@ -112,7 +112,7 @@ struct
     FunctorIntern.get (tbl, fid)
 
   fun functorCount (tbl : functor_table) : int =
-    FunctorIntern.count tbl
+    FunctorIntern.size tbl
 
   fun functorTableToVector (tbl : functor_table) : (int * int) vector =
     FunctorIntern.toVector tbl
@@ -1032,7 +1032,7 @@ struct
   fun termEqGraph (t1 : term, t2 : term) : bool =
     let
       val (nodes, n, n1, n2) = extractGraph (NONE, t1, t2)
-      val seenTbl : unit PairTable.table = PairTable.create 128
+      val seenTbl : unit PairTable.table = PairTable.new 128
       fun seen (u, v) =
         if PairTable.member (seenTbl, (u, v)) then true
         else (PairTable.insert (seenTbl, (u, v), ()); false)
@@ -1197,7 +1197,7 @@ struct
   fun termCompareGraph (st : state, t1 : term, t2 : term) : order =
     let
       val (nodes, _, n1, n2) = extractGraph (SOME st, t1, t2)
-      val seenTbl : unit PairTable.table = PairTable.create 128
+      val seenTbl : unit PairTable.table = PairTable.new 128
       fun seen (u, v) =
         if PairTable.member (seenTbl, (u, v)) then true
         else (PairTable.insert (seenTbl, (u, v), ()); false)

@@ -6,7 +6,7 @@
    formatting are explicitly budgeted so unseparated zeros such as `sin pi`
    never hang.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature REAL_INF =
 sig
   (* ---- Types and exceptions ---- *)

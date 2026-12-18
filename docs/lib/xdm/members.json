@@ -796,6 +796,20 @@
     },
     {
      "kind": "val",
+     "name": "wsReplace",
+     "spec": "val wsReplace : string -> string",
+     "doc": "`wsReplace s` applies XML Schema `whiteSpace=\"replace\"` normalization,\nmapping `#x9`, `#xA`, and `#xD` to `#x20`.\n\n**Example** `wsReplace \"a\\tb\\nc\\rd\" = \"a b c d\"`\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-wsreplace"
+    },
+    {
+     "kind": "val",
+     "name": "wsCollapse",
+     "spec": "val wsCollapse : string -> string",
+     "doc": "`wsCollapse s` applies XML Schema `whiteSpace=\"collapse\"` normalization,\nreplacing XML whitespace with `#x20`, collapsing runs, and trimming edges.\n\n**Example** `wsCollapse \"  a\\t\\n b  \" = \"a b\"`\n\n",
+     "page": "sig/XDM_ATOMIC.md#val-wscollapse"
+    },
+    {
+     "kind": "val",
      "name": "negDuration",
      "spec": "val negDuration : duration -> duration",
      "doc": "`negDuration d` negates both `months` and `seconds` of `d`.\n\n",

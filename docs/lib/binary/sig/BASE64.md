@@ -1,6 +1,6 @@
 # signature BASE64
 
-[Binary](../README.md) &rsaquo; Data structures and binary &rsaquo; **BASE64**
+[Binary](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; **BASE64**
 
 |  |  |
 | --- | --- |

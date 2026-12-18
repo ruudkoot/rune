@@ -2,7 +2,7 @@
    and Kahan (1987) principal branch cuts, with certified branch-cut crossing
    detection.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature COMPLEX_ELEM =
 sig
   (* ---- Exponential, logarithmic, polar, power and AGM ---- *)

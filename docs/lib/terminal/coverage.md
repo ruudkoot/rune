@@ -8,9 +8,9 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`DEVICE`](sig/DEVICE.md) | 9 | 9 | 100% | 9 | 9 |
 | [`EMULATOR`](sig/EMULATOR.md) | 10 | 10 | 100% | 8 | 8 |
-| [`HISTORY`](sig/HISTORY.md) | 8 | 8 | 100% | 7 | 7 |
 | [`KEY`](sig/KEY.md) | 10 | 10 | 100% | 4 | 4 |
 | [`LINE_EDIT`](sig/LINE_EDIT.md) | 25 | 25 | 100% | 11 | 11 |
+| [`PROMPT_HISTORY`](sig/PROMPT_HISTORY.md) | 8 | 8 | 100% | 7 | 7 |
 | [`STYLE`](sig/STYLE.md) | 11 | 11 | 100% | 6 | 6 |
 | [`TERMINAL_SESSION`](sig/TERMINAL_SESSION.md) | 15 | 15 | 100% | 14 | 14 |
 | **all** | 88 | 88 | 100% | 59 | 59 |
@@ -27,12 +27,12 @@ is one a program can name and nothing explains: it is a name beyond the signatur
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 16 of them, in [`EMULATOR`](sig/EMULATOR.md) (2), [`HISTORY`](sig/HISTORY.md) (2), [`KEY`](sig/KEY.md) (5), [`LINE_EDIT`](sig/LINE_EDIT.md) (1), [`STYLE`](sig/STYLE.md) (6).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 16 of them, in [`EMULATOR`](sig/EMULATOR.md) (2), [`KEY`](sig/KEY.md) (5), [`LINE_EDIT`](sig/LINE_EDIT.md) (1), [`PROMPT_HISTORY`](sig/PROMPT_HISTORY.md) (2), [`STYLE`](sig/STYLE.md) (6).
 
 ## Laws that are run
 
 Every law is elaborated when these pages are made, with its variables typed and given an arbitrary
-to draw them from, and `make test-laws` holds it at every structure that implements its signature: 1 of them, in [`HISTORY`](sig/HISTORY.md) (1).
+to draw them from, and `make test-laws` holds it at every structure that implements its signature: 1 of them, in [`PROMPT_HISTORY`](sig/PROMPT_HISTORY.md) (1).
 
 ---
 

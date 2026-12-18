@@ -1,6 +1,6 @@
 # structure Graph
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; [Structures](../structures.md) &rsaquo; **Graph**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; [Structures](../structures.md) &rsaquo; **Graph**
 
 |  |  |
 | --- | --- |

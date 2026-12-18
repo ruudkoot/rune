@@ -3,7 +3,7 @@ structure LspSyntaxBench =
 struct
   exception Failed of string
   fun read path=let val input=TextIO.openIn path in TextIO.inputAll input before TextIO.closeIn input end
-  fun hash text=Hex.fromBytes (Sha256.digest text)
+  fun hash text=Hex.encodeString (Sha256.digest text)
   fun sample action =
     let val stats=Runtime.stats ()
         val timer=Timer.startCPUTimer ()

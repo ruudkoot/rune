@@ -1,6 +1,6 @@
 # signature LIN_ALG
 
-[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics &rsaquo; **LIN_ALG**
+[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **LIN_ALG**
 
 |  |  |
 | --- | --- |

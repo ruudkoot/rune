@@ -1,0 +1,4 @@
+libraries rdf end
+files
+  sparql_shacl_and_owlrl.sml
+end

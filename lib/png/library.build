@@ -2,8 +2,8 @@
    all 5 color types and bit depths 1..16, all 5 scanline filters with
    adaptive selection, Adam7 interlacing, cICP/mDCV/cLLI HDR, iCCP, eXIf,
    and APNG decoding, coalescing, and encoding over lib/compress. *)
-requires binary compress icc exif image end
-exports (structure Png, signature PNG)
+requires binary checksum compress icc exif image io end
+exports (structure Png, signature PNG, structure PngStream, signature PNG_STREAM)
 annotate "demand" in
   png_chunks.sml
   png_filter.sml
@@ -11,4 +11,6 @@ annotate "demand" in
   png_apng.sml
   png_sig.sml
   png.sml
+  png_stream_sig.sml
+  png_stream.sml
 end

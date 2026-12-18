@@ -118,7 +118,7 @@ struct
   }
 
   fun newProcTable (cap : int) : proc_table =
-    {tbl = StringTable.create (Int.max (16, cap)),
+    {tbl = StringTable.new (Int.max (16, cap)),
      pis = ref StringMap.empty}
 
   fun procTablePut (pt : proc_table, key : string, cp : compiled_proc) : unit =
@@ -133,7 +133,8 @@ struct
      #pis pt := StringMap.remove (!(#pis pt), key))
 
   fun procTableAllPis (pt : proc_table) : Wam.pi list =
-    ListSort.sort Wam.piCompare (StringMap.listItems (!(#pis pt)))
+    ListSort.sort Wam.piCompare
+      (StringMap.foldri (fn (_, pi, acc) => pi :: acc) [] (!(#pis pt)))
 
   fun compileBlocks (bs : Wam.block list) : block_map =
     let
@@ -597,7 +598,7 @@ struct
     else false
 
   fun sortDictEntries (kvs : (int * PlTerm.term) list) : (int * PlTerm.term) vector =
-    Vector.fromList (IntMap.listItemsi (IntMap.fromList kvs))
+    Vector.fromList (IntMap.foldri (fn (k, v, acc) => (k, v) :: acc) [] (IntMap.fromList kvs))
 
   fun defaultBuiltin (vm : vm, name : string, args : PlTerm.term list) : builtin_result option =
     let

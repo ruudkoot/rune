@@ -5,7 +5,7 @@
    transparently decoding UTF-8, UTF-16LE/BE, UTF-32, ISO-8859-1, and
    Windows-1252 via `lib/encoding`.
 
-   Area: INI *)
+   Area: Data formats *)
 signature INI_STREAM =
 sig
   (* Optional PHP-style array key suffix parsed from `key[]` or `key[sub]`. *)

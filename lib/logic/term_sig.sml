@@ -1,7 +1,7 @@
 (* Binder-free many-sorted first-order terms, positions, equations, and
    substitutions for unification, rewriting, completion, and clausal ATP.
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature TERM =
 sig
   (* First-order sorted variable identified by name, integer index, and sort. *)

@@ -17,6 +17,8 @@ files
   coreprimio.sml
   coreprimsys_sig.sml
   coreprimsys.sml
+  coreprimffi_sig.sml
+  coreprimffi.sml
   coreprim_sig.sml
   coreprim.sml
   coreruntime_sig.sml

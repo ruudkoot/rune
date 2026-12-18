@@ -12,8 +12,8 @@ struct
       category = XmlPos.Serialization,
       code = code,
       message = msg,
-      span = {source = NONE, startPos = XmlPos.start, endPos = XmlPos.start},
-      entityStack = []
+      span = XmlPos.emptySpan,
+      context = NONE
     }
 
   fun validateText s = XmlStreamCore.validateTextChars (XmlName.V1_1, s)

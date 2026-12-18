@@ -154,11 +154,34 @@ struct
       checkAgainstDenseSweep ("rotated large neg-sweep arc", rotLargeNeg, 1.0e~4)
     end
 
+  fun vectorAndBBoxHelpers () =
+    let
+      val v1 = Geom2d.vec (3.0, 4.0)
+      val v2 = Geom2d.vec (1.0, 2.0)
+      val p1 = Geom2d.pt (5.0, 6.0)
+      val p2 = Geom2d.pt (2.0, 1.0)
+      val bb = Geom2d.expandBBox (Geom2d.pointBBox p2, p1)
+    in
+      check ("zeroVec, subVec, addVecs, subVecs, negVec, normSq, normalize",
+             Real.== (Geom2d.norm Geom2d.zeroVec, 0.0)
+             andalso approx (1.0e~12, #x (Geom2d.subVec (p1, v2)), 4.0)
+             andalso approx (1.0e~12, #dx (Geom2d.addVecs (v1, v2)), 4.0)
+             andalso approx (1.0e~12, #dy (Geom2d.subVecs (v1, v2)), 2.0)
+             andalso approx (1.0e~12, #dx (Geom2d.negVec v1), ~3.0)
+             andalso approx (1.0e~12, Geom2d.normSq v1, 25.0)
+             andalso approx (1.0e~12, Geom2d.norm (Geom2d.normalize v1), 1.0));
+      check ("emptyBBox, pointBBox, expandBBox",
+             (case Geom2d.emptyBBox of Geom2d.EmptyBox => true | Geom2d.Box _ => false)
+             andalso (case bb of Geom2d.Box b => approxBox (1.0e~12, b, {minX = 2.0, minY = 1.0, maxX = 5.0, maxY = 6.0})
+                               | Geom2d.EmptyBox => false))
+    end
+
   val tests =
     Test.describe "geom2d/bounds"
       [Test.it "line-and-quad-bounds" lineAndQuadBounds,
        Test.it "cubic-bounds-and-numerical-edges" cubicBoundsAndNumericalEdgeCases,
-       Test.it "elliptical-arc-bounds" ellipticalArcBounds]
+       Test.it "elliptical-arc-bounds" ellipticalArcBounds,
+       Test.it "vector-and-bbox-helpers" vectorAndBBoxHelpers]
 end
 
 structure Geom2dBoundsTestsMain = Main (struct val name = "geom2d/bounds" val tests = Geom2dBoundsTests.tests end)

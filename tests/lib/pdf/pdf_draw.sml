@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode color geom2d image font draw *)
+(* libraries: test/unit unicode color geom2d image font draw pdf/draw *)
 (* Unit and live differential tests for PdfDraw (M11):
    - Draw.scene -> PDF 2.0 and PDF 1.7 export via PdfDraw.fromDraw / fromDrawBytes
    - Vector paths, cubic Beziers, NonZero vs EvenOdd stars, dashed/capped/joined
@@ -550,7 +550,7 @@ struct
             val (okDraw, drawLog) = runCmdCapture (
               "/usr/bin/mutool draw -q -r 72 -F ppm -o " ^ ppmPath ^ " " ^ pPath,
               dir ^ "/md_" ^ label ^ ".log")
-            val refImg = DrawRaster.rasterize (book, opts72) sc
+            val refImg = DrawRaster.rasterize opts72 sc
           in
             if not okDraw then
               check ("mutool draw [" ^ label ^ "] failed: " ^ drawLog, false)

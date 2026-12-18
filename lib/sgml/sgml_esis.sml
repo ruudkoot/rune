@@ -9,7 +9,7 @@ struct
       val n = String.size s
       val buf = CharBuf.new n
       fun loop i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i)
           in
@@ -74,7 +74,7 @@ struct
           val textBuf = CharBuf.new 64
           fun flushText () =
             if CharBuf.length textBuf > 0 then
-              (CharBuf.pushString (buf, "-" ^ CharBuf.contents textBuf ^ "\n");
+              (CharBuf.pushString (buf, "-" ^ CharBuf.toString textBuf ^ "\n");
                CharBuf.clear textBuf)
             else ()
           fun emitNode n =
@@ -105,7 +105,7 @@ struct
                    | T.PrologComment _ => ()) (#epilog doc)
       val () = CharBuf.pushString (buf, "C\n")
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun esisUnescape (s : string) : T.node list =
@@ -115,7 +115,7 @@ struct
       val nodesRev = ref ([] : T.node list)
       fun flushText () =
         if CharBuf.length buf > 0 then
-          (nodesRev := T.Text (CharBuf.contents buf) :: !nodesRev; CharBuf.clear buf)
+          (nodesRev := T.Text (CharBuf.toString buf) :: !nodesRev; CharBuf.clear buf)
         else ()
       fun loop (i, inSdata) =
         if i >= n then (flushText (); List.rev (!nodesRev))
@@ -126,7 +126,7 @@ struct
             else if c2 = #"n" then (CharBuf.pushChar (buf, #"\n"); loop (i + 2, inSdata))
             else if c2 = #"|" then
               if inSdata then
-                (nodesRev := T.Sdata {entityName = "", text = CharBuf.contents buf} :: !nodesRev;
+                (nodesRev := T.Sdata {entityName = "", text = CharBuf.toString buf} :: !nodesRev;
                  CharBuf.clear buf;
                  loop (i + 2, false))
               else

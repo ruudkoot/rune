@@ -6,7 +6,7 @@
    alias-heavy documents are represented in O(input size) memory without
    exponential expansion.
 
-   Area: YAML *)
+   Area: Data formats *)
 signature YAML_NODE =
 sig
   (* A YAML scalar node with full presentation metadata and source span. *)

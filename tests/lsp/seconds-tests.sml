@@ -1,12 +1,12 @@
 (* The tools' times as JSON (tools/lsp/seconds.sml): every time a check can
    take writes as a JSON number that reads back as itself, to the
    microsecond. Real.toString wrote a whole millisecond under 10 ms as 3E~3,
-   which Json.write refuses with Domain: the oracle died so, now and then,
+   which Json.write refuses with JsonError: the oracle died so, now and then,
    at a check that took 3 ms to the microsecond. *)
 structure RuneLspSecondsTests =
 struct
   val check=Expect.that
-  fun written seconds=(SOME (Json.encode (RuneLspSeconds.json seconds))) handle Domain => NONE
+  fun written seconds=(SOME (Json.encode (RuneLspSeconds.json seconds))) handle JsonPos.JsonError _ => NONE
   fun readBack text=case Json.decode text of Json.Number digits => Real.fromString digits | _ => NONE
   fun times ()=
     List.app (fn seconds =>

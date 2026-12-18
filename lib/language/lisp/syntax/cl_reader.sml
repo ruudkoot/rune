@@ -1218,7 +1218,7 @@ struct
           val sp = makeSpan (st, p0, curPos st)
         in
           if isSuppressed ctx then Rt.MacroValue (Spanned (SAtom ANil, sp))
-          else Rt.MacroValue (Spanned (SStr (CharBuf.contents buf), sp))
+          else Rt.MacroValue (Spanned (SStr (CharBuf.toString buf), sp))
         end
     | Rt.StdLParen =>
         Rt.MacroValue (readParenList (ctx, st, p0))

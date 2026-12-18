@@ -7,7 +7,7 @@ struct
   open Sh
 
   val random = ["lib/random/random_sig.sml", "lib/random/random.sml"]
-  fun unit () = random @ Hosts.portable "test/property" @ Hosts.portable "test/unit"
+  fun unit () = random @ Hosts.portable "test/property" @ Hosts.portable "collections" @ Hosts.portable "test/unit"
   type test = {label : string, libraries : string list, source : string, judge : string}
   val tests =
     [{label = "random.kat", libraries = [], source = "tests/lib/random/kat.sml", judge = "kat"},
@@ -21,6 +21,12 @@ struct
        ("collections.props", ["collections"], "collections/props"),
        ("binary.binary", ["binary"], "binary/binary"),
        ("binary.props", ["binary"], "binary/props"),
+       ("source.source", ["source"], "source/source"),
+       ("source.props", ["source"], "source/props"),
+       ("checksum.checksum", ["checksum"], "checksum/checksum"),
+       ("checksum.props", ["checksum"], "checksum/props"),
+       ("io.io", ["binary", "io"], "io/io"),
+       ("io.props", ["binary", "io"], "io/props"),
        ("unicode.utf8", ["unicode"], "unicode/utf8"),
        ("unicode.ascii", ["unicode"], "unicode/ascii"),
        ("unicode.graphemes", ["unicode"], "unicode/graphemes"),
@@ -30,13 +36,31 @@ struct
        ("unicode.security", ["unicode"], "unicode/security"),
        ("unicode.code-point", ["unicode"], "unicode/code_point"),
        ("unicode.case-fold", ["unicode"], "unicode/case_fold"),
-       ("json.suite", ["collections", "unicode", "pretty", "regex", "json"], "json/suite"),
-       ("json.roundtrip", ["collections", "unicode", "pretty", "regex", "json"], "json/roundtrip"),
-       ("json.dialects", ["collections", "unicode", "pretty", "regex", "json"], "json/dialects"),
-       ("json.rfc_suite", ["collections", "unicode", "pretty", "regex", "json"], "json/rfc_suite"),
-       ("json.update", ["collections", "unicode", "pretty", "regex", "json"], "json/update"),
-       ("json.combinators", ["collections", "unicode", "pretty", "regex", "json"], "json/combinators"),
-       ("json.props", ["collections", "unicode", "pretty", "regex", "json"], "json/props"),
+       ("unicode.bidi", ["unicode"], "unicode/bidi"),
+       ("unicode.line-break", ["unicode"], "unicode/line_break"),
+       ("unicode.script", ["unicode"], "unicode/script"),
+       ("unicode.bcp47", ["unicode"], "unicode/bcp47"),
+       ("json.suite", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/suite"),
+       ("json.roundtrip", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/roundtrip"),
+       ("json.dialects", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/dialects"),
+       ("json.rfc_suite", ["collections", "unicode", "pretty", "binary", "source", "io", "regex", "json", "json/path"], "json/rfc_suite"),
+       ("json.update", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/update"),
+       ("json.combinators", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/combinators"),
+       ("json.props", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/props"),
+       ("idna.punycode", ["unicode", "idna"], "idna/punycode"),
+       ("idna.tables", ["unicode", "idna"], "idna/tables"),
+       ("idna.idna2008", ["unicode", "idna"], "idna/idna2008"),
+       ("idna.security", ["unicode", "idna"], "idna/security"),
+       ("idna.uts46", ["unicode", "idna"], "idna/uts46"),
+       ("idna.props", ["unicode", "idna"], "idna/props"),
+       ("uri.suite", ["unicode", "idna", "net/addr", "uri"], "uri/suite"),
+       ("uri.props", ["unicode", "idna", "net/addr", "uri"], "uri/props"),
+       ("regex.suite", ["collections", "unicode", "regex"], "regex/suite"),
+       ("regex.props", ["collections", "unicode", "regex"], "regex/props"),
+       ("markdown.combinators", ["collections", "binary", "source", "io", "unicode", "pretty", "entities", "markdown"], "markdown/combinators"),
+       ("markdown.emit", ["collections", "binary", "source", "io", "unicode", "pretty", "entities", "markdown"], "markdown/emit"),
+       ("markdown.gfm", ["collections", "binary", "source", "io", "unicode", "pretty", "entities", "markdown"], "markdown/gfm"),
+       ("markdown.spec", ["collections", "binary", "source", "io", "unicode", "pretty", "entities", "json", "markdown"], "markdown/spec"),
        ("terminal.key", ["collections", "unicode", "terminal"], "terminal/key"),
        ("terminal.style", ["collections", "unicode", "terminal"], "terminal/style"),
        ("terminal.emulator", ["collections", "unicode", "terminal"], "terminal/emulator"),
@@ -44,21 +68,20 @@ struct
        ("terminal.readkey", ["collections", "unicode", "terminal"], "terminal/readkey"),
        ("terminal.session", ["collections", "unicode", "terminal"], "terminal/session"),
        ("digest.digest", ["binary", "digest"], "digest/digest"),
-       ("jsonrpc.jsonrpc", ["collections", "unicode", "pretty", "regex", "json", "jsonrpc"], "jsonrpc/jsonrpc"),
-       ("lsp.protocol", ["collections", "unicode", "pretty", "regex", "json", "jsonrpc", "lsp"], "lsp/protocol"),
-       ("lsp.position", ["collections", "unicode", "pretty", "regex", "json", "jsonrpc", "lsp"], "lsp/position"),
-       ("lsp.uri", ["collections", "unicode", "pretty", "regex", "json", "jsonrpc", "lsp"], "lsp/uri"),
+       ("jsonrpc.jsonrpc", ["collections", "unicode", "pretty", "binary", "source", "io", "json", "jsonrpc"], "jsonrpc/jsonrpc"),
+       ("lsp.protocol", ["collections", "unicode", "pretty", "binary", "source", "io", "idna", "net/addr", "uri", "json", "jsonrpc", "lsp"], "lsp/protocol"),
+       ("lsp.position", ["collections", "unicode", "pretty", "binary", "source", "io", "idna", "net/addr", "uri", "json", "jsonrpc", "lsp"], "lsp/position"),
+       ("lsp.uri", ["collections", "unicode", "pretty", "binary", "source", "io", "idna", "net/addr", "uri", "json", "jsonrpc", "lsp"], "lsp/uri"),
        ("compiler.state", ["compiler-state"], "compiler/state"),
        ("compiler.api", ["unicode", "compiler"], "compiler/api"),
        ("compiler.syntax", ["unicode", "compiler"], "compiler/syntax"),
        ("compiler.analysis", ["unicode", "compiler"], "compiler/analysis"),
-       ("dap.dap", ["collections", "unicode", "pretty", "regex", "json", "jsonrpc", "dap"], "dap/dap"),
+       ("dap.dap", ["collections", "unicode", "pretty", "binary", "source", "io", "json", "jsonrpc", "dap"], "dap/dap"),
        ("pretty.pretty", ["unicode", "pretty"], "pretty/pretty"),
-       ("zmtp.zmtp", ["binary", "zmtp"], "zmtp/zmtp"),
-       ("jupyter.jupyter", ["collections", "unicode", "pretty", "regex", "json", "binary", "digest", "zmtp", "jupyter"], "jupyter/jupyter"),
        ("language.c.frontend", ["collections", "language/c"], "language/c/frontend"),
        ("language.c.target", ["collections", "language/c"], "language/c/target"),
        ("language.c.analysis", ["collections", "language/c"], "language/c/analysis"),
+       ("language.cpp.cpp", ["collections", "language/c", "language/cpp"], "language/cpp/cpp"),
        ("ffi.marshal.core", ["unicode", "binary", "ffi/marshal"], "ffi/marshal/core"),
        ("ffi.model.shim", Hosts.ffiModel, "ffi/model/shim"),
        ("ffi.model.target", Hosts.ffiModel, "ffi/model/target"),
@@ -77,11 +100,16 @@ struct
        ("net.addr.vectors", ["net/addr"], "net/addr/vectors"),
        ("net.addr.props", ["net/addr"], "net/addr/props")]
   fun files libraries =
-    let fun one "unit" = unit ()
-          | one "property" = random @ Hosts.portable "test/property" @ Hosts.portable "test/property/basis"
-          | one "compiler-state" = ["lib/compiler/util/ordmap.sml", "lib/compiler/util/inttable.sml", "lib/compiler/state_sig.sml", "lib/compiler/state.sml"]
-          | one lib = Hosts.portable lib
-    in if null libraries then random else List.concat (List.map one libraries) end
+    let
+      fun one "unit" = unit ()
+        | one "property" = random @ Hosts.portable "test/property" @ Hosts.portable "test/property/basis"
+        | one "compiler-state" = ["lib/compiler/util/ordmap.sml", "lib/compiler/util/inttable.sml", "lib/compiler/state_sig.sml", "lib/compiler/state.sml"]
+        | one lib = Hosts.portable lib
+      fun dedup ([], _) = []
+        | dedup (f :: fs, seen) =
+            if List.exists (fn x => x = f) seen then dedup (fs, seen)
+            else f :: dedup (fs, f :: seen)
+    in if null libraries then random else dedup (List.concat (List.map one libraries), []) end
 
   val out = run ^ "/lib-hosts"
   fun location (host, label) = out ^ "/" ^ host ^ "/" ^ label

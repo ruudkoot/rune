@@ -16,12 +16,12 @@ struct
   fun isCapExceeded ByteBuf.CapacityExceeded = true | isCapExceeded _ = false
 
   fun vecFromHex (h : string) : Word8Vector.vector =
-    case Hex.decodeBytes h of
+    case Hex.decode h of
       SOME v => v
     | NONE => raise Fail ("bad test hex: " ^ h)
 
   fun vecToHex (v : Word8Vector.vector) : string =
-    Hex.encodeBytes v
+    Hex.encode v
 
   fun mkIntInf (s : string) : IntInf.int =
     case IntInf.fromString s of
@@ -500,8 +500,8 @@ struct
     let
       val allBytesStr = CharVector.tabulate (256, Char.chr)
       val allBytesVec = Byte.stringToBytes allBytesStr
-      val loHex = Hex.fromBytes allBytesStr
-      val hiHex = Hex.fromBytesUpper allBytesStr
+      val loHex = Hex.encodeString allBytesStr
+      val hiHex = Hex.encodeStringUpper allBytesStr
       fun refHexVal c =
         if c >= #"0" andalso c <= #"9" then SOME (Char.ord c - Char.ord #"0")
         else if c >= #"a" andalso c <= #"f" then SOME (Char.ord c - Char.ord #"a" + 10)
@@ -509,39 +509,265 @@ struct
         else NONE
     in
       check ("Hex empty & KATs",
-        Hex.fromBytes "" = ""
-        andalso Hex.fromBytesUpper "" = ""
-        andalso Hex.toBytes "" = SOME ""
-        andalso Hex.encodeBytes (vecFromHex "") = ""
-        andalso Hex.decodeBytes "" = SOME (vecFromHex "")
-        andalso Hex.fromBytes "\000\001\127\128\255" = "00017f80ff"
-        andalso Hex.fromBytesUpper "\000\001\127\128\255" = "00017F80FF"
-        andalso Hex.toBytes "00017F80ff" = SOME "\000\001\127\128\255");
+        Hex.encodeString "" = ""
+        andalso Hex.encodeStringUpper "" = ""
+        andalso Hex.decodeString "" = SOME ""
+        andalso Hex.encode (vecFromHex "") = ""
+        andalso Hex.decode "" = SOME (vecFromHex "")
+        andalso Hex.encodeString "\000\001\127\128\255" = "00017f80ff"
+        andalso Hex.encodeStringUpper "\000\001\127\128\255" = "00017F80FF"
+        andalso Hex.decodeString "00017F80ff" = SOME "\000\001\127\128\255");
       check ("Hex 0..255 round-trip string & Word8Vector",
         String.size loHex = 512 andalso String.size hiHex = 512
-        andalso Hex.encodeBytes allBytesVec = loHex
-        andalso Hex.encodeBytesUpper allBytesVec = hiHex
-        andalso Hex.toBytes loHex = SOME allBytesStr
-        andalso Hex.toBytes hiHex = SOME allBytesStr
-        andalso Hex.decodeBytes loHex = SOME allBytesVec
-        andalso Hex.decodeBytes hiHex = SOME allBytesVec);
+        andalso Hex.encode allBytesVec = loHex
+        andalso Hex.encodeUpper allBytesVec = hiHex
+        andalso Hex.decodeString loHex = SOME allBytesStr
+        andalso Hex.decodeString hiHex = SOME allBytesStr
+        andalso Hex.decode loHex = SOME allBytesVec
+        andalso Hex.decode hiHex = SOME allBytesVec);
       check ("Hex rejects odd/invalid inputs",
-        Hex.toBytes "a" = NONE
-        andalso Hex.toBytes "abc" = NONE
-        andalso Hex.toBytes "zz" = NONE
-        andalso Hex.toBytes "00zz" = NONE
-        andalso Hex.toBytes "00 11" = NONE
-        andalso Hex.toBytes "0g" = NONE
-        andalso Hex.toBytes "0G" = NONE
-        andalso Hex.toBytes "/0" = NONE
-        andalso Hex.toBytes ":0" = NONE
-        andalso Hex.decodeBytes "\000\000" = NONE
-        andalso Hex.decodeBytes "\255\255" = NONE);
+        Hex.decodeString "a" = NONE
+        andalso Hex.decodeString "abc" = NONE
+        andalso Hex.decodeString "zz" = NONE
+        andalso Hex.decodeString "00zz" = NONE
+        andalso Hex.decodeString "00 11" = NONE
+        andalso Hex.decodeString "0g" = NONE
+        andalso Hex.decodeString "0G" = NONE
+        andalso Hex.decodeString "/0" = NONE
+        andalso Hex.decodeString ":0" = NONE
+        andalso Hex.decode "\000\000" = NONE
+        andalso Hex.decode "\255\255" = NONE);
       check ("Hex.digitVal & Hex.isDigit exhaustive 0..255",
         List.all (fn code =>
           let val c = Char.chr code
           in Hex.digitVal c = refHexVal c andalso Hex.isDigit c = Option.isSome (refHexVal c) end)
           (List.tabulate (256, fn i => i)))
+    end
+
+  fun testBinaryM2Codecs () =
+    let
+      fun w64 s = valOf (StringCvt.scanString (Word64.scan StringCvt.HEX) s)
+      fun iinf s = valOf (IntInf.fromString s)
+      fun raisesDomain f = (ignore (f ()); false) handle Domain => true | _ => false
+      fun raisesSubscript f = (ignore (f ()); false) handle Subscript => true | _ => false
+
+      val arr = Word8Array.array (16, 0w0)
+      val w64Val = w64 "0123456789ABCDEF"
+      val () = Binary.setU8 (arr, 0, 255)
+      val () = Binary.setI8 (arr, 1, ~42)
+      val () = Binary.setU16BE (arr, 2, 4660)
+      val () = Binary.setU24BE (arr, 4, 11259375) (* 0xABCDEF *)
+      val () = Binary.setI24LE (arr, 7, ~123456)
+      val () = Binary.setI64BE (arr, 0, iinf "~123456789012345678")
+      val i64Back = Binary.getI64BEArr (arr, 0)
+      val () = Binary.setU64BEW (arr, 8, w64Val)
+      val u64WArrBack = Binary.getU64BEWArr (arr, 8)
+      val u64WVecBack = Binary.getU64BEW (Word8Array.vector arr, 8)
+      val () = Binary.setU64LEW (arr, 8, w64Val)
+      val u64WLEArrBack = Binary.getU64LEWArr (arr, 8)
+      val () = Binary.setU24 Binary.BigEndian (arr, 0, 1193046) (* 0x123456 *)
+      val () = Binary.setI24 Binary.LittleEndian (arr, 3, ~500000)
+      val () = Binary.setI16 Binary.BigEndian (arr, 6, ~32000)
+      val () = Binary.setI32 Binary.LittleEndian (arr, 8, Int32.fromInt ~1000000)
+      val arrVec = Word8Array.vector arr
+
+      val farr = Word8Array.array (16, 0w0)
+      val () = BinaryFloat.setF32BE (farr, 0, 1.5)
+      val () = BinaryFloat.setF32LE (farr, 4, ~2.25)
+      val () = BinaryFloat.setF64 Binary.BigEndian (farr, 8, 3.125)
+
+      val buf = ByteBuf.new 4
+      val wasEmpty = ByteBuf.isEmpty buf
+      val () = ByteBuf.ensure (buf, 64)
+      val () = ByteBuf.pushFourcc (buf, "RIFF")
+      val () = ByteBuf.pushU24 Binary.BigEndian (buf, 11259375)
+      val () = ByteBuf.pushU64BEW (buf, w64Val)
+      val () = ByteBuf.pushU64LEW (buf, w64Val)
+      val () = ByteBuf.pushF32BE (buf, 1.5)
+      val () = ByteBuf.pushF64LE (buf, ~2.25)
+      val () = ByteBuf.pushArraySlice (buf, Word8ArraySlice.slice (arr, 0, SOME 4))
+      val slStr = ByteBuf.toString buf
+      val slLen = Word8VectorSlice.length (ByteBuf.toSlice buf)
+      val () = ByteBuf.truncate (buf, 4)
+      val fourccAfterTrunc = ByteBuf.toString buf
+    in
+      check ("Binary I64/U64W/I24/U24/set* vector & array getters",
+             i64Back = iinf "~123456789012345678"
+             andalso u64WArrBack = w64Val andalso u64WVecBack = w64Val
+             andalso u64WLEArrBack = w64Val
+             andalso Binary.getU24 Binary.BigEndian (arrVec, 0) = 1193046
+             andalso Binary.getI24 Binary.LittleEndian (arrVec, 3) = ~500000
+             andalso Binary.getI16 Binary.BigEndian (arrVec, 6) = ~32000
+             andalso Binary.getI32 Binary.LittleEndian (arrVec, 8) = Int32.fromInt ~1000000
+             andalso Binary.getI24BEArr (arr, 0) = 1193046
+             andalso raisesSubscript (fn () => Binary.getU64BEWArr (arr, 10)));
+      check ("BinaryFloat setF*/getF*Arr",
+             Real.== (BinaryFloat.getF32BEArr (farr, 0), 1.5)
+             andalso Real.== (BinaryFloat.getF32LEArr (farr, 4), ~2.25)
+             andalso Real.== (BinaryFloat.getF64Arr Binary.BigEndian (farr, 8), 3.125));
+      check ("ByteBuf M2 additions",
+             wasEmpty andalso not (ByteBuf.isEmpty buf)
+             andalso String.size slStr = 39 andalso slLen = 39
+             andalso fourccAfterTrunc = "RIFF"
+             andalso raisesDomain (fn () => ByteBuf.pushFourcc (buf, "BAD")))
+    end
+
+  fun testByteReader () =
+    let
+      fun w64 s = valOf (StringCvt.scanString (Word64.scan StringCvt.HEX) s)
+      fun raisesDomain f = (ignore (f ()); false) handle Domain => true | _ => false
+      fun raisesTrunc f = (ignore (f ()); false) handle ByteReader.Truncated _ => true | _ => false
+      val buf = ByteBuf.new 64
+      val () = ByteBuf.pushByte (buf, 0wxAB)
+      val () = ByteBuf.pushU16BE (buf, 4660)
+      val () = ByteBuf.pushU16LE (buf, 22136)
+      val () = ByteBuf.pushU32BE (buf, 0wx12345678)
+      val () = ByteBuf.pushU32LE (buf, 0wx9ABCDEF0)
+      val () = ByteBuf.pushU64BEW (buf, w64 "0102030405060708")
+      val () = ByteBuf.pushU64LEW (buf, w64 "1112131415161718")
+      val () = ByteBuf.pushF32BE (buf, 1.25)
+      val () = ByteBuf.pushF64LE (buf, ~6.5)
+      val () = ByteBuf.pushString (buf, "XYZ")
+      val v = ByteBuf.toVector buf
+
+      val r0 = ByteReader.fromVector v
+      val (u8, r1) = ByteReader.readU8 r0
+      val (u16b, r2) = ByteReader.readU16BE r1
+      val (u16l, r3) = ByteReader.readU16LE r2
+      val (u32b, r4) = ByteReader.readU32BE r3
+      val (u32l, r5) = ByteReader.readU32LE r4
+      val (u64b, r6) = ByteReader.readU64BE r5
+      val (u64l, r7) = ByteReader.readU64LE r6
+      val (f32b, r8) = ByteReader.readF32BE r7
+      val (f64l, r9) = ByteReader.readF64LE r8
+      val (sl, r10) = ByteReader.readSlice (r9, 2)
+      val (bs, r11) = ByteReader.readBytes (r10, 1)
+    in
+      check ("ByteReader sequential reads",
+             u8 = 171 andalso u16b = 4660 andalso u16l = 22136
+             andalso u32b = 0wx12345678 andalso u32l = 0wx9ABCDEF0
+             andalso u64b = w64 "0102030405060708" andalso u64l = w64 "1112131415161718"
+             andalso Real.== (f32b, 1.25) andalso Real.== (f64l, ~6.5)
+             andalso Byte.bytesToString (Word8VectorSlice.vector sl) = "XY"
+             andalso Byte.bytesToString bs = "Z"
+             andalso ByteReader.offset r11 = Word8Vector.length v
+             andalso ByteReader.remaining r11 = 0
+             andalso ByteReader.isEmpty r11);
+      check ("ByteReader skip & Truncated/Domain",
+             ByteReader.remaining (ByteReader.skip (r0, 5)) = Word8Vector.length v - 5
+             andalso raisesDomain (fn () => ByteReader.skip (r0, ~1))
+             andalso raisesTrunc (fn () => ByteReader.readU8 r11)
+             andalso raisesTrunc (fn () => ByteReader.readBytes (r10, 2)))
+    end
+
+  fun testBitReaderWriter () =
+    let
+      fun w64 s = valOf (StringCvt.scanString (Word64.scan StringCvt.HEX) s)
+      fun raisesDomain f = (ignore (f ()); false) handle Domain => true | _ => false
+      fun raisesBitEof f = (ignore (f ()); false) handle BitReader.BitEof => true | _ => false
+
+      (* MSB-first roundtrip *)
+      val wm = BitWriter.new (BitReader.MsbFirst, 8)
+      val () = BitWriter.writeBit (wm, 1)
+      val () = BitWriter.writeBits (wm, 4, 0wx5)
+      val () = BitWriter.alignToByte wm
+      val () = BitWriter.writeBits64 (wm, 36, w64 "ABCDE1234")
+      val () = BitWriter.writeBits (wm, 4, 0wxD) (* -3 in 4-bit signed *)
+      val lenM = BitWriter.bitLength wm
+      val bm = BitWriter.finish wm
+      val rm = BitReader.fromVector (BitReader.MsbFirst, bm)
+      val b0 = BitReader.readBit rm
+      val b4 = BitReader.readBits (rm, 4)
+      val () = BitReader.alignToByte rm
+      val b36 = BitReader.readBits64 (rm, 36)
+      val s4 = BitReader.readSigned (rm, 4)
+
+      (* LSB-first roundtrip *)
+      val wl = BitWriter.new (BitReader.LsbFirst, 4)
+      val () = BitWriter.writeBits (wl, 5, 0w19)
+      val () = BitWriter.writeBits (wl, 3, 0w5)
+      val () = BitWriter.writeBits (wl, 8, 0wxFF)
+      val bl = BitWriter.finish wl
+      val rl = BitReader.fromVector (BitReader.LsbFirst, bl)
+      val l5 = BitReader.readBits (rl, 5)
+      val l3 = BitReader.readBits (rl, 3)
+      val s8 = BitReader.readSigned (rl, 8)
+    in
+      check ("BitWriter/BitReader MsbFirst",
+             lenM = 48 andalso b0 = 1 andalso b4 = 0wx5
+             andalso b36 = w64 "ABCDE1234"
+             andalso s4 = IntInf.fromInt ~3
+             andalso BitReader.bitPosition rm = 48 andalso BitReader.remainingBits rm = 0);
+      check ("BitWriter/BitReader LsbFirst",
+             l5 = 0w19 andalso l3 = 0w5 andalso s8 = IntInf.fromInt ~1);
+      check ("BitReader Domain & BitEof",
+             raisesDomain (fn () => BitReader.readBits (rm, ~1))
+             andalso raisesDomain (fn () => BitReader.readBits (rm, 33))
+             andalso raisesDomain (fn () => BitReader.readSigned (rm, 0))
+             andalso raisesDomain (fn () => BitReader.readSigned (rm, 65))
+             andalso raisesBitEof (fn () => BitReader.readBit rm))
+    end
+
+  fun testPemAndLeb128 () =
+    let
+      fun iinf s = valOf (IntInf.fromString s)
+      fun raisesDomain f = (ignore (f ()); false) handle Domain => true | _ => false
+      fun raisesPem f = (ignore (f ()); false) handle Pem.PemError _ => true | _ => false
+
+      val blk1 : Pem.block = {
+        label = "CERTIFICATE",
+        headers = [("Proc-Type", "4,ENCRYPTED"), ("DEK-Info", "AES-128-CBC,00")],
+        bytes = Word8Vector.tabulate (70, fn i => Word8.fromInt ((i * 7) mod 256))
+      }
+      val blk2 : Pem.block = {
+        label = "PRIVATE KEY",
+        headers = [],
+        bytes = Byte.stringToBytes "secret-key-bytes"
+      }
+      val pemOne = Pem.encode blk1
+      val pemCrlf = Pem.encodeWith {lineWidth = 32, crlf = true} blk1
+      val pemAll = Pem.encodeAll [blk1, blk2]
+      val dec1 = Pem.decode pemOne
+      val decCrlf = Pem.decode pemCrlf
+      val decAll = Pem.decodeAll pemAll
+
+      val uVals = [IntInf.fromInt 0, IntInf.fromInt 1, IntInf.fromInt 127, IntInf.fromInt 128,
+                   IntInf.fromInt 624485, iinf "123456789012345678901234567890"]
+      val sVals = [IntInf.fromInt 0, IntInf.fromInt 1, IntInf.fromInt ~1, IntInf.fromInt 63,
+                   IntInf.fromInt 64, IntInf.fromInt ~64, IntInf.fromInt ~65,
+                   iinf "~987654321098765432109876543210"]
+      val uOk = List.all (fn n =>
+        let val enc = Leb128.encodeUnsigned n
+        in Leb128.decodeUnsigned (enc, 0) = SOME (n, Word8Vector.length enc) end) uVals
+      val sOk = List.all (fn n =>
+        let val enc = Leb128.encodeSigned n
+        in Leb128.decodeSigned (enc, 0) = SOME (n, Word8Vector.length enc) end) sVals
+      val buf = ByteBuf.new 32
+      val () = Leb128.pushUnsigned (buf, iinf "624485")
+      val () = Leb128.pushSigned (buf, iinf "~123456")
+      val pv = ByteBuf.toVector buf
+    in
+      check ("Pem roundtrip, headers, CRLF, decodeAll",
+             #label dec1 = "CERTIFICATE" andalso #headers dec1 = #headers blk1
+             andalso #bytes dec1 = #bytes blk1
+             andalso #bytes decCrlf = #bytes blk1
+             andalso List.length decAll = 2
+             andalso #label (List.nth (decAll, 1)) = "PRIVATE KEY"
+             andalso #bytes (List.nth (decAll, 1)) = #bytes blk2);
+      check ("PemError on malformed input",
+             raisesPem (fn () => Pem.decode "no markers here")
+             andalso raisesPem (fn () => Pem.decode "-----BEGIN FOO-----\nAAAA\n-----END BAR-----\n")
+             andalso raisesPem (fn () => Pem.decode "-----BEGIN FOO-----\n!!!\n-----END FOO-----\n"));
+      check ("Leb128 unsigned & signed + ByteBuf push",
+             uOk andalso sOk
+             andalso Leb128.encodeUnsigned (IntInf.fromInt 624485) = Word8Vector.fromList [0wxE5, 0wx8E, 0wx26]
+             andalso Leb128.encodeSigned (IntInf.fromInt ~123456) = Word8Vector.fromList [0wxC0, 0wxBB, 0wx78]
+             andalso (case Leb128.decodeUnsigned (pv, 0) of
+                        SOME (v1, off1) => v1 = iinf "624485"
+                                           andalso Leb128.decodeSigned (pv, off1) = SOME (iinf "~123456", Word8Vector.length pv)
+                      | NONE => false)
+             andalso raisesDomain (fn () => Leb128.encodeUnsigned (IntInf.fromInt ~1))
+             andalso Leb128.decodeUnsigned (Word8Vector.fromList [0wx80], 0) = NONE)
     end
 
   val tests =
@@ -552,7 +778,11 @@ struct
        Test.it "binary-float-64" testBinaryFloat64,
        Test.it "byte-buf" testByteBuf,
        Test.it "base64" testBase64,
-       Test.it "hex" testHex]
+       Test.it "hex" testHex,
+       Test.it "binary-m2-codecs" testBinaryM2Codecs,
+       Test.it "byte-reader" testByteReader,
+       Test.it "bit-reader-writer" testBitReaderWriter,
+       Test.it "pem-and-leb128" testPemAndLeb128]
 end
 
 structure BinaryMain = Main (struct val name = "binary" val tests = BinaryTest.tests end)

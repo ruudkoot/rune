@@ -7,7 +7,7 @@ struct
   fun field name value = case Json.member (name, value) of SOME v => v | NONE => raise Failed ("missing " ^ name)
   fun string (Json.String s) = s | string _ = raise Failed "expected JSON string"
   fun array (Json.Array vs) = vs | array _ = raise Failed "expected JSON array"
-  fun json path = Json.decode (read path)
+  fun json path = Json.parseWith (JsonConfig.withLimits JsonConfig.unlimited JsonConfig.rfc8259) (read path)
   val directory = run ^ "/c-frontend/" ^ SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
   fun command name args =
     let val () = mkdirs directory

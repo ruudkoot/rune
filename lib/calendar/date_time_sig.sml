@@ -1,7 +1,7 @@
 (* Exact civil durations, unzoned plain date-times, unambiguous UTC instants,
    astronomical Julian Dates, and the embedded IERS leap-second TAI bridge.
 
-   Area: Date and time *)
+   Area: Mathematics, time, and finance *)
 signature DATE_TIME =
 sig
   (* Exact signed civil duration normalized to `{days, nanos}` with `0 <= nanos < 86400000000000`. *)

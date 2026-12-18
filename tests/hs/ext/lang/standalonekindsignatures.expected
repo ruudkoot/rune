@@ -1,0 +1,4 @@
+phantom
+(Pair 'p' True,Both (1,"b"))
+(Just 7,Right True)
+L 'l'

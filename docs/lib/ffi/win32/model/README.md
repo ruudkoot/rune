@@ -26,7 +26,7 @@ and retains backing pixels outside later partial repaints. Copied messages
 must be dispatched or explicitly discarded; both consume their identity.
 Normalized traces include paint rectangles and fill colours.
 
-[How to read these pages](../../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [i](index/i.md) [r](index/r.md) [t](index/t.md)
+[How to read these pages](../../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Foreign interfaces
 

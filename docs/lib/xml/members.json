@@ -83,6 +83,13 @@
     },
     {
      "kind": "val",
+     "name": "parseChunks",
+     "spec": "val parseChunks : XmlConfig.config -> (unit -> Word8VectorSlice.slice option) -> document",
+     "doc": "`parseChunks cfg refill` parses an XML document directly from byte-slice\nproducer `refill ()` until it returns `NONE`.\n\n",
+     "page": "sig/XML.md#val-parsechunks"
+    },
+    {
+     "kind": "val",
      "name": "parseFile",
      "spec": "val parseFile : XmlConfig.config -> string -> document",
      "doc": "`parseFile cfg path` opens and parses the XML file at `path`.\n\n",
@@ -138,6 +145,62 @@
      "page": "sig/XML.md#val-writeto"
     },
     {
+     "kind": "val",
+     "name": "writeBytes",
+     "spec": "val writeBytes : write_config * Encoding.scheme -> document -> Word8Vector.vector",
+     "doc": "`writeBytes (wcfg, enc) doc` serializes `doc` losslessly and encodes the\noutput bytes using `enc` (emitting a BOM for UTF-16/UTF-32 schemes).\n\n",
+     "page": "sig/XML.md#val-writebytes"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : write_config -> string -> document -> unit",
+     "doc": "`writeFile wcfg path doc` atomically writes `write wcfg doc` to `path`\nvia `FileIo.writeTextAtomic`.\n\n",
+     "page": "sig/XML.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "attrVal",
+     "spec": "val attrVal : element * string -> string option",
+     "doc": "`attrVal (elem, localName)` returns the value of the first unnamespaced\nattribute named `localName` on `elem`, or `NONE`.\n\n**Example** `attrVal (#root (parse \"<a k=\\\"v\\\"/>\"), \"k\") = SOME \"v\"`\n\n",
+     "page": "sig/XML.md#val-attrval"
+    },
+    {
+     "kind": "val",
+     "name": "attrValQ",
+     "spec": "val attrValQ : element * {uri : string option, localName : string} -> string option",
+     "doc": "`attrValQ (elem, {uri, localName})` returns the value of the first\nattribute matching expanded name `(uri, localName)` on `elem`, or `NONE`.\n\n",
+     "page": "sig/XML.md#val-attrvalq"
+    },
+    {
+     "kind": "val",
+     "name": "childElements",
+     "spec": "val childElements : element -> element list",
+     "doc": "`childElements elem` returns the direct `Element` children of `elem` in\ndocument order.\n\n",
+     "page": "sig/XML.md#val-childelements"
+    },
+    {
+     "kind": "val",
+     "name": "findChild",
+     "spec": "val findChild : element * {uri : string option, localName : string} -> element option",
+     "doc": "`findChild (elem, {uri, localName})` returns the first direct child\nelement matching expanded name `(uri, localName)`, or `NONE`.\n\n",
+     "page": "sig/XML.md#val-findchild"
+    },
+    {
+     "kind": "val",
+     "name": "findChildren",
+     "spec": "val findChildren : element * {uri : string option, localName : string} -> element list",
+     "doc": "`findChildren (elem, {uri, localName})` returns all direct child elements\nmatching expanded name `(uri, localName)` in document order.\n\n",
+     "page": "sig/XML.md#val-findchildren"
+    },
+    {
+     "kind": "val",
+     "name": "textContent",
+     "spec": "val textContent : element -> string",
+     "doc": "`textContent elem` returns the concatenation of all descendant `Text`\nnodes of `elem` in document order.\n\n**Example** `textContent (#root (parse \"<p>a<b>b</b>c</p>\")) = \"abc\"`\n\n",
+     "page": "sig/XML.md#val-textcontent"
+    },
+    {
      "kind": "datatype",
      "name": "role",
      "spec": "datatype role =\n    TagRole\n  | AttrNameRole\n  | AttrValueRole\n  | CommentRole\n  | PIRole\n  | DeclRole\n  | EntityRole",
@@ -182,7 +245,7 @@
     {
      "kind": "datatype",
      "name": "canonical_form",
-     "spec": "datatype canonical_form =\n    JamesClarkXmlTest\n  | W3cC14n1_0 of {withComments : bool}\n  | W3cC14n1_1 of {withComments : bool}",
+     "spec": "datatype canonical_form =\n    JamesClarkXmlTest\n  | W3cC14n1_0 of {withComments : bool}\n  | W3cC14n1_1 of {withComments : bool}\n  | W3cExcC14n1_0 of {withComments : bool, inclusivePrefixes : string list}",
      "doc": "Canonical XML serialization profile.\n\n",
      "page": "sig/XML.md#type-canonical_form"
     },
@@ -192,6 +255,27 @@
      "spec": "val canonical : canonical_form -> document -> string",
      "doc": "`canonical form doc` serializes `doc` in canonical form `form`.\n\n**Example** `canonical JamesClarkXmlTest (parse \"<a b=\\\"2\\\" a=\\\"1\\\"/>\") = \"<a a=\\\"1\\\" b=\\\"2\\\"></a>\"`\n\n",
      "page": "sig/XML.md#val-canonical"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalElement",
+     "spec": "val canonicalElement : canonical_form * (string option * string) list -> element -> string",
+     "doc": "`canonicalElement (form, inheritedNs) elem` canonicalizes element subtree\n`elem` given ancestor in-scope namespace bindings `inheritedNs`.\n\nUsed by W3C XML Signature (`xml-exc-c14n#` / `c14n`) to canonicalize\nembedded `<ds:SignedInfo>` and `<ds:Object>` subtrees.\n\n",
+     "page": "sig/XML.md#val-canonicalelement"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalNodes",
+     "spec": "val canonicalNodes : canonical_form * (string option * string) list -> node list -> string",
+     "doc": "`canonicalNodes (form, inheritedNs) nodes` canonicalizes node sequence\n`nodes` given ancestor in-scope namespace bindings `inheritedNs`.\n\nUsed by W3C RDF 1.1/1.2 `rdf:XMLLiteral` (`rdf:parseType=\"Literal\"`) to\napply Exclusive XML C14N 1.0 without comments to a property element's\nchildren.\n\n**Example** `canonicalNodes (W3cExcC14n1_0 {withComments = false, inclusivePrefixes = []}, [(SOME \"ex\", \"http://example.org/\")]) (#children (#root (parse \"<p xmlns:ex=\\\"http://example.org/\\\"><ex:a b=\\\"2\\\" a=\\\"1\\\"/></p>\"))) = \"<ex:a xmlns:ex=\\\"http://example.org/\\\" a=\\\"1\\\" b=\\\"2\\\"></ex:a>\"`\n\n",
+     "page": "sig/XML.md#val-canonicalnodes"
+    },
+    {
+     "kind": "val",
+     "name": "inScopeNamespaces",
+     "spec": "val inScopeNamespaces : (string option * string) list * element -> (string option * string) list",
+     "doc": "`inScopeNamespaces (inheritedNs, elem)` computes the updated in-scope\nnamespace bindings active inside `elem` after applying `#namespaces elem`\nto `inheritedNs`.\n\n",
+     "page": "sig/XML.md#val-inscopenamespaces"
     }
    ]
   },
@@ -404,7 +488,7 @@
     {
      "kind": "type",
      "name": "limits",
-     "spec": "type limits = {\n  maxElementDepth : int option,\n  maxEntityDepth : int option,\n  maxEntityExpansions : int option,\n  maxExpandedBytes : int option,\n  maxAttributes : int option,\n  maxTokenBytes : int option,\n  maxDtdStates : int option\n}",
+     "spec": "type limits = {\n  maxInputBytes : int option,\n  maxElementDepth : int option,\n  maxEntityDepth : int option,\n  maxEntityExpansions : int option,\n  maxExpandedBytes : int option,\n  maxAttributes : int option,\n  maxTokenBytes : int option,\n  maxDtdStates : int option\n}",
      "doc": "Configurable resource limits preventing Billion Laughs and unbounded\nmemory growth. `NONE` disables the corresponding limit.\n\n",
      "page": "sig/XML_CONFIG.md#type-limits"
     },
@@ -885,10 +969,261 @@
     },
     {
      "kind": "val",
+     "name": "insertBefore",
+     "spec": "val insertBefore : Xml.node -> cursor -> cursor",
+     "doc": "`insertBefore n c` inserts sibling `n` immediately before `current c`,\nkeeping focus on `current c`. Raises `XmlPos.XmlError` at the root.\n\n",
+     "page": "sig/XML_CURSOR.md#val-insertbefore"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfter",
+     "spec": "val insertAfter : Xml.node -> cursor -> cursor",
+     "doc": "`insertAfter n c` inserts sibling `n` immediately after `current c`,\nkeeping focus on `current c`. Raises `XmlPos.XmlError` at the root.\n\n",
+     "page": "sig/XML_CURSOR.md#val-insertafter"
+    },
+    {
+     "kind": "val",
+     "name": "prependChild",
+     "spec": "val prependChild : Xml.node -> cursor -> cursor",
+     "doc": "`prependChild n c` prepends `n` to the children of the focused element\n(keeping focus on the element). Raises `XmlPos.XmlError` if focus is not an element.\n\n",
+     "page": "sig/XML_CURSOR.md#val-prependchild"
+    },
+    {
+     "kind": "val",
+     "name": "appendChild",
+     "spec": "val appendChild : Xml.node -> cursor -> cursor",
+     "doc": "`appendChild n c` appends `n` to the children of the focused element\n(keeping focus on the element). Raises `XmlPos.XmlError` if focus is not an element.\n\n",
+     "page": "sig/XML_CURSOR.md#val-appendchild"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : cursor -> cursor option",
+     "doc": "`delete c` removes the focused node and returns a cursor focused on its\nnext sibling, previous sibling, or parent (or `NONE` if `c` is at the root).\n\n",
+     "page": "sig/XML_CURSOR.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "modifyElement",
+     "spec": "val modifyElement : (Xml.element -> Xml.element) -> cursor -> cursor",
+     "doc": "`modifyElement f c` applies `f` to the focused element, raising\n`XmlPos.XmlError` if focus is not an `Xml.Element`.\n\n",
+     "page": "sig/XML_CURSOR.md#val-modifyelement"
+    },
+    {
+     "kind": "val",
+     "name": "setAttr",
+     "spec": "val setAttr : XmlName.qname * string -> cursor -> cursor",
+     "doc": "`setAttr (q, v) c` sets or replaces attribute `q` to value `v` on the\nfocused element (matching by expanded name `(uri, localName)`).\n\n",
+     "page": "sig/XML_CURSOR.md#val-setattr"
+    },
+    {
+     "kind": "val",
+     "name": "removeAttr",
+     "spec": "val removeAttr : XmlName.qname -> cursor -> cursor",
+     "doc": "`removeAttr q c` removes any attribute matching expanded name `q` from the\nfocused element.\n\n",
+     "page": "sig/XML_CURSOR.md#val-removeattr"
+    },
+    {
+     "kind": "val",
+     "name": "setNamespaces",
+     "spec": "val setNamespaces : XmlStream.ns_decl list -> cursor -> cursor",
+     "doc": "`setNamespaces ns c` replaces the namespace declarations on the focused element.\n\n",
+     "page": "sig/XML_CURSOR.md#val-setnamespaces"
+    },
+    {
+     "kind": "val",
      "name": "toElement",
      "spec": "val toElement : cursor -> Xml.element",
      "doc": "`toElement c` zips back to the root and returns the reconstructed root\n`Xml.element`.\n\n",
      "page": "sig/XML_CURSOR.md#val-toelement"
+    },
+    {
+     "kind": "val",
+     "name": "toDocument",
+     "spec": "val toDocument : Xml.document * cursor -> Xml.document",
+     "doc": "`toDocument (origDoc, c)` zips `c` back to the root and updates `#root origDoc`,\npreserving version, encoding, standalone, baseUri, prolog, doctype, and epilog.\n\n",
+     "page": "sig/XML_CURSOR.md#val-todocument"
+    }
+   ]
+  },
+  "XML_DOC": {
+   "doc": "Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff\nediting of XML documents (`XmlDoc.toString (XmlDoc.parse s) = s` on zero\nedits).\n\nUntouched elements, attributes, quote styles (`\"` vs `'`), entity\nreferences, character references, comments, processing instructions,\nCDATA sections, DOCTYPE internal subsets, whitespace, indentation, and\nCRLF/LF line endings are preserved verbatim across surgical updates.\n\n",
+   "page": "sig/XML_DOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "doc",
+     "spec": "type doc",
+     "doc": "Immutable lossless XML Concrete Syntax Tree.\n\n",
+     "page": "sig/XML_DOC.md#type-doc"
+    },
+    {
+     "kind": "type",
+     "name": "path",
+     "spec": "type path = int list",
+     "doc": "0-based child-element index path from the root element (`[]` is root).\n\n",
+     "page": "sig/XML_DOC.md#type-path"
+    },
+    {
+     "kind": "type",
+     "name": "diff_stats",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenNodes : int,\n  insertedNodes : int,\n  deletedNodes : int\n}",
+     "doc": "Uniform diff summary reporting preserved-vs-rewritten bytes and node counts.\n\n",
+     "page": "sig/XML_DOC.md#type-diff_stats"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> doc",
+     "doc": "`parse s` parses a lossless XML CST from `s` under `XmlConfig.default`.\n\nSatisfies `toString (parse s) = s` verbatim on zero edits.\n\n**Example** `let val s = \"<root a='1'>\\n  <!-- keep -->\\n  <item xml:id=\\\"x\\\">hi</item>\\n</root>\\n\" in XmlDoc.toString (XmlDoc.parse s) = s end`\n\n",
+     "page": "sig/XML_DOC.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : XmlConfig.config -> string -> doc",
+     "doc": "`parseWith cfg s` parses a lossless XML CST under `cfg`.\n\n**Raises** `XmlPos.XmlError` on any well-formedness, namespace, validity,\nor resource-limit violation.\n\n",
+     "page": "sig/XML_DOC.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : XmlConfig.config -> Word8Vector.vector -> doc",
+     "doc": "`parseBytes cfg bytes` parses a lossless XML CST from raw `bytes`,\npreserving leading BOM and character encoding on zero-edit `toBytes`.\n\n",
+     "page": "sig/XML_DOC.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : XmlConfig.config -> string -> doc",
+     "doc": "`parseFile cfg path` reads and parses a lossless XML CST from `path` via\n`FileIo`.\n\n",
+     "page": "sig/XML_DOC.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "fromDocument",
+     "spec": "val fromDocument : Xml.write_config -> Xml.document -> doc",
+     "doc": "`fromDocument wcfg doc` constructs a fresh `doc` formatted via\n`Xml.write wcfg doc`.\n\n",
+     "page": "sig/XML_DOC.md#val-fromdocument"
+    },
+    {
+     "kind": "val",
+     "name": "toDocument",
+     "spec": "val toDocument : doc -> Xml.document",
+     "doc": "`toDocument d` projects `d` to its current logical `Xml.document`.\n\n",
+     "page": "sig/XML_DOC.md#val-todocument"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : doc -> string",
+     "doc": "`toString d` renders `d` as UTF-8 text, copying untouched spans verbatim.\n\n",
+     "page": "sig/XML_DOC.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : doc -> Word8Vector.vector",
+     "doc": "`toBytes d` renders `d` as raw bytes (preserving BOM and encoding when\noriginally parsed from bytes).\n\n",
+     "page": "sig/XML_DOC.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "diffStats",
+     "spec": "val diffStats : doc -> diff_stats",
+     "doc": "`diffStats d` reports preserved-vs-rewritten byte and node counts for `d`.\n\n",
+     "page": "sig/XML_DOC.md#val-diffstats"
+    },
+    {
+     "kind": "val",
+     "name": "findById",
+     "spec": "val findById : doc * string -> path option",
+     "doc": "`findById (d, id)` returns the element path of the first element in `d`\ncarrying `id` or `xml:id` equal to `id`, or `NONE`.\n\n",
+     "page": "sig/XML_DOC.md#val-findbyid"
+    },
+    {
+     "kind": "val",
+     "name": "findElements",
+     "spec": "val findElements : doc * {uri : string option, localName : string} -> path list",
+     "doc": "`findElements (d, {uri, localName})` returns paths of all elements in `d`\nmatching expanded name `(uri, localName)` in document order.\n\n",
+     "page": "sig/XML_DOC.md#val-findelements"
+    },
+    {
+     "kind": "val",
+     "name": "setAttr",
+     "spec": "val setAttr : doc * path * XmlName.qname * string -> doc",
+     "doc": "`setAttr (d, p, qname, value)` sets or updates attribute `qname` on `p`.\n\nPreserves quote style when updating and keeps all other attributes and\nelements verbatim.\n\n**Raises** `XmlPos.XmlError` (`Serialization`) if `p` is invalid or `qname`\n/ `value` is illegal XML.\n\n",
+     "page": "sig/XML_DOC.md#val-setattr"
+    },
+    {
+     "kind": "val",
+     "name": "removeAttr",
+     "spec": "val removeAttr : doc * path * XmlName.qname -> doc",
+     "doc": "`removeAttr (d, p, qname)` removes attribute `qname` from the element at `p`.\n\n",
+     "page": "sig/XML_DOC.md#val-removeattr"
+    },
+    {
+     "kind": "val",
+     "name": "setText",
+     "spec": "val setText : doc * path * string -> doc",
+     "doc": "`setText (d, p, text)` replaces the content inside element `p` with\nescaped text `text`.\n\n",
+     "page": "sig/XML_DOC.md#val-settext"
+    },
+    {
+     "kind": "val",
+     "name": "appendChild",
+     "spec": "val appendChild : doc * path * Xml.node -> doc",
+     "doc": "`appendChild (d, p, node)` appends `node` as the last child of element `p`\n(materializing `<e/>` to `<e>...</e>` when needed).\n\n",
+     "page": "sig/XML_DOC.md#val-appendchild"
+    },
+    {
+     "kind": "val",
+     "name": "prependChild",
+     "spec": "val prependChild : doc * path * Xml.node -> doc",
+     "doc": "`prependChild (d, p, node)` prepends `node` as the first child of element `p`.\n\n",
+     "page": "sig/XML_DOC.md#val-prependchild"
+    },
+    {
+     "kind": "val",
+     "name": "insertBefore",
+     "spec": "val insertBefore : doc * path * Xml.node -> doc",
+     "doc": "`insertBefore (d, p, node)` inserts `node` immediately before element `p`.\n\n**Raises** `XmlPos.XmlError` (`Serialization`) at root path `[]`.\n\n",
+     "page": "sig/XML_DOC.md#val-insertbefore"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfter",
+     "spec": "val insertAfter : doc * path * Xml.node -> doc",
+     "doc": "`insertAfter (d, p, node)` inserts `node` immediately after element `p`.\n\n**Raises** `XmlPos.XmlError` (`Serialization`) at root path `[]`.\n\n",
+     "page": "sig/XML_DOC.md#val-insertafter"
+    },
+    {
+     "kind": "val",
+     "name": "replaceNode",
+     "spec": "val replaceNode : doc * path * Xml.node -> doc",
+     "doc": "`replaceNode (d, p, node)` replaces the element at `p` with `node`.\n\n**Raises** `XmlPos.XmlError` (`Serialization`) if `p = []` and `node` is not an `Element`.\n\n",
+     "page": "sig/XML_DOC.md#val-replacenode"
+    },
+    {
+     "kind": "val",
+     "name": "deleteNode",
+     "spec": "val deleteNode : doc * path -> doc",
+     "doc": "`deleteNode (d, p)` removes the element at `p` cleanly.\n\n**Raises** `XmlPos.XmlError` (`Serialization`) at root path `[]`.\n\n",
+     "page": "sig/XML_DOC.md#val-deletenode"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> doc -> unit",
+     "doc": "`writeFile path d` atomically writes `toBytes d` to `path` via\n`FileIo.writeBytesAtomic`.\n\n",
+     "page": "sig/XML_DOC.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "updateFile",
+     "spec": "val updateFile : XmlConfig.config -> string -> (doc -> doc) -> diff_stats",
+     "doc": "`updateFile cfg path f` parses `path` under `cfg`, applies pure edit `f`,\nand atomically writes back only when modified, returning `diffStats`.\n\n",
+     "page": "sig/XML_DOC.md#val-updatefile"
     }
    ]
   },
@@ -972,6 +1307,41 @@
      "spec": "val allDeclarationsProcessed : dtd -> bool",
      "doc": "`allDeclarationsProcessed d` is whether all DTD declarations were read\n(Infoset `[all declarations processed]`).\n\nIt is `false` in non-validating mode when an external DTD subset or\nexternal parameter entity was not read.\n\n",
      "page": "sig/XML_DTD.md#val-alldeclarationsprocessed"
+    },
+    {
+     "kind": "type",
+     "name": "dfa",
+     "spec": "type dfa = {\n  numStates : int,\n  accepting : bool vector,\n  transitions : int StringMap.map vector\n}",
+     "doc": "Deterministic Glushkov automaton for a 1-unambiguous content model.\nState `0` is the start state; states `1..m` correspond to leaf positions.\n\n",
+     "page": "sig/XML_DTD.md#type-dfa"
+    },
+    {
+     "kind": "datatype",
+     "name": "compile_result",
+     "spec": "datatype compile_result =\n    DfaOk of dfa\n  | DfaAmbiguous of string\n  | DfaTooLarge of int",
+     "doc": "Result of compiling a content particle with 1-unambiguity checking.\n\n",
+     "page": "sig/XML_DTD.md#type-compile_result"
+    },
+    {
+     "kind": "val",
+     "name": "compileGlushkov",
+     "spec": "val compileGlushkov : {\n  maxStates : int option,\n  particle : content_particle,\n  nullableTok : string option\n} -> compile_result",
+     "doc": "`compileGlushkov {maxStates, particle, nullableTok}` checks 1-unambiguity\nand compiles `particle` to a Glushkov DFA capped at `maxStates`.\n\nTreats leaf tokens matching `nullableTok` (e.g. `SOME \"#PCDATA\"` for\nSGML mixed content) as nullable and repeatable.\n\n",
+     "page": "sig/XML_DTD.md#val-compileglushkov"
+    },
+    {
+     "kind": "val",
+     "name": "stepDfa",
+     "spec": "val stepDfa : dfa * int * string -> int option",
+     "doc": "`stepDfa (dfa, state, elemName)` advances `dfa` from `state` on `elemName`,\nreturning `SOME nextState` or `NONE` if rejected.\n\n",
+     "page": "sig/XML_DTD.md#val-stepdfa"
+    },
+    {
+     "kind": "val",
+     "name": "isAcceptingDfa",
+     "spec": "val isAcceptingDfa : dfa * int -> bool",
+     "doc": "`isAcceptingDfa (dfa, state)` is `true` iff `state` is an accepting state\nof `dfa`.\n\n",
+     "page": "sig/XML_DTD.md#val-isacceptingdfa"
     }
    ]
   },
@@ -1094,20 +1464,20 @@
    ]
   },
   "XML_POS": {
-   "doc": "Source positions, spans and structured diagnostics for XML parsing,\nvalidation and serialization.\n\nByte offsets use Rune's 63-bit `int` so streaming multi-gigabyte documents\nworks without overflow or heap allocation. Line and column numbers are\n1-based, with columns counted in Unicode scalar values.\n\n",
+   "doc": "Source positions, spans and structured diagnostics for XML parsing,\nvalidation and serialization (delegating to `SourcePos`).\n\nByte offsets use `IntInf.int` for large-stream safety on both 31-bit and\n63-bit hosts. Line and column numbers are 1-based, with columns counted in\nUnicode scalar values.\n\n",
    "page": "sig/XML_POS.md",
    "members": [
     {
      "kind": "type",
      "name": "pos",
-     "spec": "type pos = {byteOffset : int, line : int, column : int}",
-     "doc": "A point in an XML input stream: 0-based byte offset and 1-based line\nand column.\n\n",
+     "spec": "type pos = SourcePos.pos",
+     "doc": "A point in an XML input stream: 0-based byte offset and 1-based line\nand column (delegating to `SourcePos`).\n\n",
      "page": "sig/XML_POS.md#type-pos"
     },
     {
      "kind": "type",
      "name": "span",
-     "spec": "type span = {source : string option, startPos : pos, endPos : pos}",
+     "spec": "type span = SourcePos.span",
      "doc": "A source range between `startPos` and `endPos`, optionally tagged with\nan entity or file name.\n\n",
      "page": "sig/XML_POS.md#type-span"
     },
@@ -1121,8 +1491,8 @@
     {
      "kind": "type",
      "name": "error",
-     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  entityStack : string list\n}",
-     "doc": "A structured XML error carrying category, short machine code, human\nmessage, source span and active entity expansion stack.\n\n",
+     "spec": "type error = error_category SourcePos.diagnostic",
+     "doc": "A structured XML error carrying category, short machine code, human\nmessage, source span and optional context (e.g. active entity stack).\n\n",
      "page": "sig/XML_POS.md#type-error"
     },
     {
@@ -1136,22 +1506,50 @@
      "kind": "val",
      "name": "start",
      "spec": "val start : pos",
-     "doc": "The initial position at byte offset 0, line 1, column 1.\n\n**Example** `#line start = 1 andalso #column start = 1`\n\n",
+     "doc": "The initial position at byte offset 0, bit 0, line 1, column 1.\n\n**Example** `#line XmlPos.start = 1 andalso #column XmlPos.start = 1`\n\n",
      "page": "sig/XML_POS.md#val-start"
+    },
+    {
+     "kind": "val",
+     "name": "emptySpan",
+     "spec": "val emptySpan : span",
+     "doc": "A synthetic empty span at `start` with no source name.\n\n**Example** `#source XmlPos.emptySpan = NONE`\n\n",
+     "page": "sig/XML_POS.md#val-emptyspan"
+    },
+    {
+     "kind": "val",
+     "name": "spanAt",
+     "spec": "val spanAt : string option * pos -> span",
+     "doc": "`spanAt (source, p)` constructs a zero-width span at position `p`.\n\n",
+     "page": "sig/XML_POS.md#val-spanat"
+    },
+    {
+     "kind": "val",
+     "name": "spanBetween",
+     "spec": "val spanBetween : span * span -> span",
+     "doc": "`spanBetween (a, b)` merges spans `a` and `b` from `#startPos a` to `#endPos b`.\n\n",
+     "page": "sig/XML_POS.md#val-spanbetween"
     },
     {
      "kind": "val",
      "name": "formatPos",
      "spec": "val formatPos : pos -> string",
-     "doc": "`formatPos p` formats `p` as `\"line:column\"`.\n\n**Example** `formatPos start = \"1:1\"`\n\n",
+     "doc": "`formatPos p` formats `p` as `\"line:column\"`.\n\n**Example** `XmlPos.formatPos XmlPos.start = \"1:1\"`\n\n",
      "page": "sig/XML_POS.md#val-formatpos"
     },
     {
      "kind": "val",
      "name": "formatError",
      "spec": "val formatError : error -> string",
-     "doc": "`formatError e` formats `e` as a single human-readable diagnostic line.\n\n**Example** `formatError {category = WellFormedness, code = \"WFC\", message = \"bad\", span = {source = SOME \"a.xml\", startPos = start, endPos = start}, entityStack = []} = \"a.xml:1:1: [WellFormedness/WFC] bad\"`\n\n",
+     "doc": "`formatError e` formats `e` as a single human-readable diagnostic line.\n\n**Example** `XmlPos.formatError {category = XmlPos.WellFormedness, code = \"WFC\", message = \"bad\", span = {source = SOME \"a.xml\", startPos = XmlPos.start, endPos = XmlPos.start}, context = NONE} = \"a.xml:1:1: [WellFormedness/WFC] bad\"`\n\n",
      "page": "sig/XML_POS.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "formatErrorWithSource",
+     "spec": "val formatErrorWithSource : string * error -> string",
+     "doc": "`formatErrorWithSource (src, e)` formats `e` followed by the offending line\nand caret underline from `src`.\n\n",
+     "page": "sig/XML_POS.md#val-formaterrorwithsource"
     }
    ]
   },
@@ -1322,6 +1720,13 @@
     },
     {
      "kind": "val",
+     "name": "writerToByteSink",
+     "spec": "val writerToByteSink : write_options -> (Word8VectorSlice.slice -> unit) -> writer",
+     "doc": "`writerToByteSink opts emitBytes` creates a streaming writer encoding\noutput with `#encoding opts` and passing byte slices to `emitBytes`.\n\n",
+     "page": "sig/XML_STREAM.md#val-writertobytesink"
+    },
+    {
+     "kind": "val",
      "name": "writeEvent",
      "spec": "val writeEvent : writer * event -> unit",
      "doc": "`writeEvent (w, ev)` emits `ev` to `w`, validating well-formedness and\nescaping character data and attribute values losslessly.\n\nRaises `XmlPos.XmlError` (`Serialization`) on unbalanced tags, invalid\nnames or illegal character sequences.\n\n",
@@ -1342,6 +1747,7 @@
   "XmlBuild": "XML_BUILD",
   "XmlConfig": "XML_CONFIG",
   "XmlCursor": "XML_CURSOR",
+  "XmlDoc": "XML_DOC",
   "XmlDtd": "XML_DTD",
   "XmlName": "XML_NAME",
   "XmlPos": "XML_POS",

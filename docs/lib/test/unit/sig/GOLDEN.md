@@ -1,6 +1,6 @@
 # signature GOLDEN
 
-[Unit testing](../README.md) &rsaquo; Unit testing &rsaquo; **GOLDEN**
+[Unit testing](../README.md) &rsaquo; Testing &rsaquo; **GOLDEN**
 
 |  |  |
 | --- | --- |

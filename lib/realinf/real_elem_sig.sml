@@ -1,7 +1,7 @@
 (* Rigorous real elementary functions on `RealBall.t` using range reduction,
    Paterson-Stockmeyer rectangular splitting, binary splitting, and AGM.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature REAL_ELEM =
 sig
   (* ---- Exponential, logarithmic, power and AGM ---- *)

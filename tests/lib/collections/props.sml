@@ -78,13 +78,13 @@ struct
           val lwRef = List.find (fn (k, _) => k < lo) (List.rev ref1)
         in
           Prop.holds
-            (IntMap.listItemsi m1 = ref1
-             andalso IntMap.numItems m1 = List.length ref1
-             andalso IntMap.listItemsi mDel = refDel
-             andalso IntMap.numItems mDel = List.length refDel
-             andalso IntMap.numItems uMap = List.length (IntMap.listItemsi uMap)
-             andalso IntMap.numItems iMap = List.length (IntMap.listItemsi iMap)
-             andalso IntMap.numItems dMap = List.length (IntMap.listItemsi dMap)
+            (IntMap.toList m1 = ref1
+             andalso IntMap.size m1 = List.length ref1
+             andalso IntMap.toList mDel = refDel
+             andalso IntMap.size mDel = List.length refDel
+             andalso IntMap.size uMap = List.length (IntMap.toList uMap)
+             andalso IntMap.size iMap = List.length (IntMap.toList iMap)
+             andalso IntMap.size dMap = List.length (IntMap.toList dMap)
              andalso mRange = refRange
              andalso IntMap.firstNot (fn k => k < lo) m1 = Option.map #1 fnRef
              andalso IntMap.lastWhere (fn k => k < lo) m1 = Option.map #1 lwRef
@@ -117,10 +117,10 @@ struct
              andalso IntSet.isSubset (a, b) = IntSet.isEmpty dAB
              andalso IntSet.isSubset (a, uAB)
              andalso IntSet.isSubset (iAB, a)
-             andalso IntSet.numItems a = List.length listA
-             andalso IntSet.numItems uAB = List.length (IntSet.toList uAB)
-             andalso IntSet.numItems iAB = List.length (IntSet.toList iAB)
-             andalso IntSet.numItems dAB = List.length (IntSet.toList dAB)
+             andalso IntSet.size a = List.length listA
+             andalso IntSet.size uAB = List.length (IntSet.toList uAB)
+             andalso IntSet.size iAB = List.length (IntSet.toList iAB)
+             andalso IntSet.size dAB = List.length (IntSet.toList dAB)
              andalso ListSort.isSorted Int.compare listA)
         end)
 
@@ -137,7 +137,7 @@ struct
     Prop.forAllGen (Gen.list tblOpGen, fn ops => "ops=" ^ Int.toString (List.length ops))
       (fn ops =>
         let
-          val t = IntTable.create 4
+          val t = IntTable.new 4
           fun step (op1, model) =
             case op1 of
               TIns (k, v) => (IntTable.insert (t, k, v); IntMap.insert (model, k, v))
@@ -154,14 +154,14 @@ struct
                  IntMap.insertWith (fn (x, y) => x + y) (model, k, d))
             | TClr => (IntTable.clear t; IntMap.empty)
           fun run ([], model) =
-                IntTable.size t = IntMap.numItems model
+                IntTable.size t = IntMap.size model
                 andalso IntTable.isEmpty t = IntMap.isEmpty model
-                andalso List.all (fn (k, v) => IntTable.find (t, k) = SOME v) (IntMap.listItemsi model)
+                andalso List.all (fn (k, v) => IntTable.find (t, k) = SOME v) (IntMap.toList model)
             | run (op1 :: rest, model) =
                 let
                   val m' = step (op1, model)
                 in
-                  IntTable.size t = IntMap.numItems m' andalso run (rest, m')
+                  IntTable.size t = IntMap.size m' andalso run (rest, m')
                 end
         in
           Prop.holds (run (ops, IntMap.empty))
@@ -174,7 +174,7 @@ struct
     Prop.forAllGen (Gen.list shortStrGen, fn xs => "n=" ^ Int.toString (List.length xs))
       (fn xs =>
         let
-          val t = StringIntern.create 4
+          val t = StringIntern.new 4
           val ids = List.map (fn s => StringIntern.intern (t, s)) xs
           val distinct = ListSort.sortUnique String.compare xs
           val vec = StringIntern.toVector t
@@ -182,13 +182,13 @@ struct
           val roundTrip =
             List.all (fn (s, id) =>
               StringIntern.get (t, id) = s
-              andalso StringIntern.lookup (t, s) = SOME id
-              andalso StringIntern.lookup (t2, s) = SOME id)
+              andalso StringIntern.find (t, s) = SOME id
+              andalso StringIntern.find (t2, s) = SOME id)
               (ListPair.zip (xs, ids))
         in
           Prop.holds
-            (StringIntern.count t = List.length distinct
-             andalso Vector.length vec = StringIntern.count t
+            (StringIntern.size t = List.length distinct
+             andalso Vector.length vec = StringIntern.size t
              andalso roundTrip)
         end)
 
@@ -269,7 +269,7 @@ struct
         in
           Prop.holds
             (isStable lSorted
-             andalso IntMap.listItemsi (counts sortedInts) = IntMap.listItemsi (counts xs)
+             andalso IntMap.toList (counts sortedInts) = IntMap.toList (counts xs)
              andalso Array.foldr (op ::) [] arrStable = lSorted
              andalso Array.foldr (op ::) [] arrInPlace = sortedInts
              andalso Vector.foldr (op ::) [] vSorted = lSorted
@@ -364,6 +364,22 @@ struct
           Prop.holds (sccOk andalso sccsPermOk andalso topoOk)
         end)
 
+  fun propPriorityQueueHeapsort () =
+    Prop.forAllGen
+      (Gen.listOf (Gen.intRange (0, 60)) (Gen.intRange (~50, 50)),
+       fn xs => "[" ^ String.concatWith ", " (List.map Int.toString xs) ^ "]")
+      (fn xs =>
+        let
+          val pq = PriorityQueue.new Int.compare
+          val () = List.app (fn x => PriorityQueue.push (pq, x)) xs
+          val expected = ListSort.sort Int.compare xs
+          val szOk = PriorityQueue.size pq = List.length xs
+          val got = PriorityQueue.toSortedList pq
+          val drainedOk = PriorityQueue.isEmpty pq andalso PriorityQueue.size pq = 0
+        in
+          Prop.holds (szOk andalso got = expected andalso drainedOk)
+        end)
+
   val tests =
     Test.describe "collections/props"
       [Test.property "ord-map-model" propOrdMapModel,
@@ -372,7 +388,8 @@ struct
        Test.property "intern-bijection" propInternBijection,
        Test.property "queue-model" propQueueModel,
        Test.property "sorts-and-binary-search" propSortsAndBinarySearch,
-       Test.property "graph-invariants" propGraphInvariants]
+       Test.property "graph-invariants" propGraphInvariants,
+       Test.property "priority-queue-heapsort" propPriorityQueueHeapsort]
 end
 
 structure CollectionsPropsMain =

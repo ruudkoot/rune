@@ -8,14 +8,14 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`SVG`](sig/SVG.md) | 36 | 36 | 100% | 12 | 12 |
 | [`SVG_BUILD`](sig/SVG_BUILD.md) | 82 | 82 | 100% | 71 | 71 |
-| [`SVG_DRAW`](sig/SVG_DRAW.md) | 10 | 10 | 100% | 5 | 5 |
+| [`SVG_CSS`](sig/SVG_CSS.md) | 3 | 3 | 100% | 0 | 0 |
 | [`SVG_EDIT`](sig/SVG_EDIT.md) | 32 | 32 | 100% | 25 | 25 |
 | [`SVG_NUM`](sig/SVG_NUM.md) | 9 | 9 | 100% | 7 | 7 |
 | [`SVG_PATH`](sig/SVG_PATH.md) | 22 | 22 | 100% | 19 | 19 |
 | [`SVG_STYLE`](sig/SVG_STYLE.md) | 17 | 17 | 100% | 5 | 5 |
 | [`SVG_TRANSFORM`](sig/SVG_TRANSFORM.md) | 7 | 7 | 100% | 4 | 4 |
 | [`SVG_VALIDATE`](sig/SVG_VALIDATE.md) | 4 | 4 | 100% | 2 | 2 |
-| **all** | 219 | 219 | 100% | 150 | 150 |
+| **all** | 212 | 212 | 100% | 145 | 145 |
 
 ## Members a signature describes
 
@@ -24,12 +24,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-9 structures have a page, with 219 members, of which 219 (100%) are described by a signature.
+9 structures have a page, with 212 members, of which 212 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 174 of them, in [`SVG`](sig/SVG.md) (13), [`SVG_BUILD`](sig/SVG_BUILD.md) (80), [`SVG_DRAW`](sig/SVG_DRAW.md) (8), [`SVG_EDIT`](sig/SVG_EDIT.md) (28), [`SVG_NUM`](sig/SVG_NUM.md) (13), [`SVG_PATH`](sig/SVG_PATH.md) (20), [`SVG_STYLE`](sig/SVG_STYLE.md) (6), [`SVG_TRANSFORM`](sig/SVG_TRANSFORM.md) (4), [`SVG_VALIDATE`](sig/SVG_VALIDATE.md) (2).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 169 of them, in [`SVG`](sig/SVG.md) (13), [`SVG_BUILD`](sig/SVG_BUILD.md) (80), [`SVG_CSS`](sig/SVG_CSS.md) (3), [`SVG_EDIT`](sig/SVG_EDIT.md) (28), [`SVG_NUM`](sig/SVG_NUM.md) (13), [`SVG_PATH`](sig/SVG_PATH.md) (20), [`SVG_STYLE`](sig/SVG_STYLE.md) (6), [`SVG_TRANSFORM`](sig/SVG_TRANSFORM.md) (4), [`SVG_VALIDATE`](sig/SVG_VALIDATE.md) (2).
 
 ---
 

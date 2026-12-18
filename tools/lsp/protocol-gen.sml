@@ -40,7 +40,7 @@ struct
         | options _ = raise Failed "usage: rune-lsp-protocol [--check] [--out FILE]"
       val () = options args
       val raw = read "tools/lsp/protocol/metaModel-3.18.0.json"
-      val () = need (Hex.fromBytes (Sha256.digest raw) = pinned, "metamodel hash differs from the reviewed source")
+      val () = need (Hex.encodeString (Sha256.digest raw) = pinned, "metamodel hash differs from the reviewed source")
       val model = Json.decode raw
       val version = string (field "version" (field "metaData" model))
       val () = need (version = "3.18.0", "unexpected protocol version")

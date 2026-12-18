@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+RDF_HTTP	signature			required	declared	lib/rdf/http/rdf_http_sig.sml
+RdfHttp	structure	RDF_HTTP		required	claimed	lib/rdf/http/rdf_http.sml

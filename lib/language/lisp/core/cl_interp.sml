@@ -428,7 +428,7 @@ struct
                 case StringTable.find (pTbls, pNorm) of
                   SOME t => t
                 | NONE =>
-                    let val t = StringTable.create 64 in
+                    let val t = StringTable.new 64 in
                       StringTable.insert (pTbls, pNorm, t);
                       t
                     end
@@ -567,7 +567,7 @@ struct
     }) (!(#rawFrames (unVM vm)))
 
   fun frameLocals (f : frame_info) : (int * value) list =
-    List.map (fn (k, r) => (k, !r)) (IntMap.listItemsi (#lex (#env f)))
+    List.map (fn (k, r) => (k, !r)) (IntMap.toList (#lex (#env f)))
 
   fun activeRestarts (vm : vm) : restart_frame list =
     List.concat (#getRestarts (#hooks (unVM vm)) ())
@@ -3000,7 +3000,7 @@ struct
 
   val builtinPrimTable : (prim_ctx * value list -> value list) StringTable.table =
     let
-      val tbl : (prim_ctx * value list -> value list) StringTable.table = StringTable.create 1024
+      val tbl : (prim_ctx * value list -> value list) StringTable.table = StringTable.new 1024
       fun reg (name : string, f : prim_ctx * value list -> value list) : unit =
         StringTable.insert (tbl, name, f)
       fun errPrim (vm, applyVal, span, ty, msg) : 'a =
@@ -11531,7 +11531,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
     let
       val nilCell = makeSymCell (clSym "NIL")
       val tCell = makeSymCell (clSym "T")
-      val extraTbl = StringTable.create 32
+      val extraTbl = StringTable.new 32
       val () = List.app (fn (nm, fnPrim) => StringTable.insert (extraTbl, nm, fnPrim)) (#extraPrims cfg)
       val hasExtra = not (List.null (#extraPrims cfg))
       val dbgOn = debugEnabled (#debug cfg)
@@ -11539,13 +11539,13 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       val vm = VM {
         prog = ref prog,
         pkgReg = P.newRegistryWith {plnEnabled = true},
-        clSymbols = StringTable.create 1024,
-        kwSymbols = StringTable.create 512,
-        pkgSymbols = StringTable.create 32,
+        clSymbols = StringTable.new 1024,
+        kwSymbols = StringTable.new 512,
+        pkgSymbols = StringTable.new 32,
         nilCell = nilCell,
         tCell = tCell,
         uninternedCells = ref IntMap.empty,
-        setfFuns = StringTable.create 32,
+        setfFuns = StringTable.new 32,
         ltvCache = ref IntMap.empty,
         stepLimit = #steps cfg,
         hasBudget = hasBudg,

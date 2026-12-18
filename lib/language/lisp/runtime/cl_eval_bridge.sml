@@ -4359,7 +4359,7 @@ struct
                  (case getInitCore i of
                     SOME e => emitted := e :: !emitted
                   | NONE => ());
-                 initializing := IntSet.delete (!initializing, i);
+                 initializing := IntSet.remove (!initializing, i);
                  initialized := IntSet.add (!initialized, i);
                  flushDeferred ())
             end
@@ -4370,7 +4370,7 @@ struct
             (creating := IntSet.add (!creating, i);
              List.app (fn d => ensureCreated d) (getMakeDeps i);
              emitted := slotSet (i, getCreateCore i) :: !emitted;
-             creating := IntSet.delete (!creating, i);
+             creating := IntSet.remove (!creating, i);
              created := IntSet.add (!created, i);
              doInit i)
 

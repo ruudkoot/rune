@@ -83,7 +83,7 @@ struct
           | JsonRpc.Invalid (error, id) => Invalid {error = error, id = id, reply = reply}
         end
     in value (Json.decode text)
-       handle Json.Syntax (_, why) => invalid JsonRpc.parseError ("invalid JSON: " ^ why) NONE true
+       handle JsonPos.JsonError e => invalid JsonRpc.parseError ("invalid JSON: " ^ #message e) NONE true
     end
   fun encode message =
     let

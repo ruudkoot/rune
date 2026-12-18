@@ -121,13 +121,13 @@ struct
        let
          val d0 = SgmlDoc.parse src
          val p1 = SgmlPath.parse "#p1"
-         val d1 = SgmlDoc.setAttr p1 "class" "updated" d0
+         val d1 = SgmlDoc.setAttr (d0, p1, "class", "updated")
          val st = SgmlDoc.diffStats d1
          val c0 = SgmlCursor.fromDoc d0
-         val c1 = valOf (SgmlCursor.findById (c0, "p1"))
+         val c1 = hd (SgmlCursor.childElements c0)
          val d2 = valOf (SgmlCursor.toDoc (SgmlCursor.setAttr ("class", "updated") c1))
        in
-         #changedSpans st = 1
+         #rewrittenNodes st = 1
          andalso SgmlDoc.toString d1 = SgmlDoc.toString d2
          andalso SgmlPath.findAttr (SgmlPath.parse "#p1/@class") (SgmlDoc.toSgml d1) = SOME "updated"
        end))

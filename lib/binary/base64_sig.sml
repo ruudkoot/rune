@@ -1,6 +1,6 @@
 (* RFC 4648 Base64 and Base64url encoding and decoding with configurable strictness.
 
-   Area: Data structures and binary *)
+   Area: Data structures, binary, and I/O *)
 signature BASE64 =
 sig
   (* RFC 4648 section 4 (`Standard`: `+/`) or section 5 (`UrlSafe`: `-_`) alphabet. *)

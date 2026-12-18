@@ -224,7 +224,42 @@ struct
              Uri.normalizeHost "B\195\188cher.de" = "xn--bcher-kva.de"
              andalso Uri.normalizeHost "[2001:DB8::1]" = "[2001:db8::1]"
              andalso Uri.normalizeHost "192.0.2.1" = "192.0.2.1"
-             andalso Uri.normalizeHost "" = "")
+             andalso Uri.normalizeHost "" = "");
+      check ("IPv4 leading zero parses as RegName, strict IPv4 as IPv4",
+             #host (Uri.parseAuthority (Uri.Rfc3986, "010.0.0.1")) = Uri.RegName "010.0.0.1"
+             andalso #host (Uri.parseAuthority (Uri.Rfc3986, "0.0.0.0")) = Uri.IPv4 "0.0.0.0"
+             andalso #host (Uri.parseAuthority (Uri.Rfc3986, "255.255.255.255")) = Uri.IPv4 "255.255.255.255");
+      check ("IPv6 edge forms via IpAddr",
+             Uri.isValid (Uri.Rfc3986, "http://[::]/")
+             andalso Uri.isValid (Uri.Rfc3986, "http://[1:2:3:4:5:6:192.0.2.1]/")
+             andalso not (Uri.isValid (Uri.Rfc3986, "http://[:::1]/"))
+             andalso not (Uri.isValid (Uri.Rfc3986, "http://[::ffff:010.0.0.1]/"))
+             andalso not (Uri.isValid (Uri.Rfc3986, "http://[fe80::1%eth0]/")))
+    end
+
+  fun resolveSchemelessChecks () =
+    let
+      val parse = fn s => Uri.parse (Uri.Rfc3987, s)
+      val res = fn (b, r) => Uri.toString (Uri.resolveSchemeless {base = parse b, reference = parse r})
+    in
+      check ("schemed base delegates to resolve",
+             res ("https://example.org/root/sub/", "../top.xml") = "https://example.org/root/top.xml");
+      check ("schemeless base + schemed reference returns reference",
+             res ("sub/nested/file.xml", "https://cdn.example/a/") = "https://cdn.example/a/");
+      check ("schemeless relative dot-dot",
+             res ("sub/nested/file.xml", "../top.xml") = "sub/top.xml");
+      check ("schemeless relative subdir",
+             res ("sub/nested/file.xml", "img/") = "sub/nested/img/");
+      check ("schemeless empty reference inherits base path and query",
+             res ("sub/file.xml?a=1", "") = "sub/file.xml?a=1");
+      check ("schemeless query and fragment override",
+             res ("sub/file.xml?a=1#old", "?b=2#new") = "sub/file.xml?b=2#new");
+      check ("schemeless absolute path",
+             res ("sub/file.xml", "/abs/../out.xml") = "/out.xml");
+      check ("schemeless reference authority",
+             res ("sub/file.xml", "//other/a/../b") = "//other/b");
+      check ("schemeless base with authority and empty path",
+             res ("//host", "b") = "//host/b")
     end
 
   val tests =
@@ -233,7 +268,8 @@ struct
        Test.it "components-and-syntax" componentAndSyntaxChecks,
        Test.it "rfc3987-iri" iriChecks,
        Test.it "percent-encoding" percentCodingChecks,
-       Test.it "authority-and-idna" authorityAndIdnaChecks]
+       Test.it "authority-and-idna" authorityAndIdnaChecks,
+       Test.it "resolve-schemeless" resolveSchemelessChecks]
 end
 
 structure UriSuiteMain = Main (struct val name = "uri/suite" val tests = UriSuite.tests end)

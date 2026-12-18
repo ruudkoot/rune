@@ -18,7 +18,6 @@ the signature names and no others.
 | [`Components`](str/Components.md) | :> | [`COMPONENTS`](sig/COMPONENTS.md) |  |  | [lib/test/runner/components.sml](../../../../lib/test/runner/components.sml) |
 | [`Costs`](str/Costs.md) | :> | [`COSTS`](sig/COSTS.md) |  |  | [lib/test/runner/costs.sml](../../../../lib/test/runner/costs.sml) |
 | [`Expectations`](str/Expectations.md) | :> | [`EXPECTATIONS`](sig/EXPECTATIONS.md) |  |  | [lib/test/runner/expectations.sml](../../../../lib/test/runner/expectations.sml) |
-| [`History`](str/History.md) | :> | [`HISTORY`](sig/HISTORY.md) |  |  | [lib/test/runner/history.sml](../../../../lib/test/runner/history.sml) |
 | [`Levels`](str/Levels.md) | :> | [`LEVELS`](sig/LEVELS.md) |  |  | [lib/test/runner/levels.sml](../../../../lib/test/runner/levels.sml) |
 | [`Report`](str/Report.md) | :> | [`REPORT`](sig/REPORT.md) |  |  | [lib/test/runner/report.sml](../../../../lib/test/runner/report.sml) |
 | [`Requirements`](str/Requirements.md) | :> | [`REQUIREMENTS`](sig/REQUIREMENTS.md) |  |  | [lib/test/runner/requirements.sml](../../../../lib/test/runner/requirements.sml) |
@@ -26,6 +25,7 @@ the signature names and no others.
 | [`Scheduler`](str/Scheduler.md) | :> | [`SCHEDULER`](sig/SCHEDULER.md) |  |  | [lib/test/runner/scheduler.sml](../../../../lib/test/runner/scheduler.sml) |
 | [`Shards`](str/Shards.md) | :> | [`SHARDS`](sig/SHARDS.md) |  |  | [lib/test/runner/shards.sml](../../../../lib/test/runner/shards.sml) |
 | [`Supervisor`](str/Supervisor.md) | :> | [`SUPERVISOR`](sig/SUPERVISOR.md) |  |  | [lib/test/runner/supervisor.sml](../../../../lib/test/runner/supervisor.sml) |
+| [`TestHistory`](str/TestHistory.md) | :> | [`TEST_HISTORY`](sig/TEST_HISTORY.md) |  |  | [lib/test/runner/history.sml](../../../../lib/test/runner/history.sml) |
 
 ---
 

@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode compress color icc exif image *)
+(* libraries: test/unit unicode checksum compress color icc exif image *)
 (* PNG M5-M6 security and bomb-resistance tests: pre-allocation IHDR dimension
    and pixel-count limits, bounded ZLIB decompression bombs in IDAT/zTXt/iTXt/iCCP,
    metadata byte-budget caps, APNG maxFrames bomb, out-of-range indexed pixels,

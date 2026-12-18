@@ -1,6 +1,6 @@
 # signature CSS_SHEET
 
-[CSS](../README.md) &rsaquo; Text and terminals &rsaquo; **CSS_SHEET**
+[CSS](../README.md) &rsaquo; XML and Web &rsaquo; **CSS_SHEET**
 
 |  |  |
 | --- | --- |

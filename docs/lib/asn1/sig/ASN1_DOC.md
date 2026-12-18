@@ -14,7 +14,7 @@
 
 ```sml
 signature ASN1_DOC
-structure Asn1Doc :> ASN1_DOC
+structure Asn1Doc : ASN1_DOC
 ```
 
 | Implementation |  | Source |
@@ -44,15 +44,15 @@ signature ASN1_DOC =
 sig
   type <a href="#type-doc">doc</a>
   type <a href="#type-diff_stats">diff_stats</a> = {
-    <a href="#fld-diff_stats.originalbytes">originalBytes</a> : int,
-    <a href="#fld-diff_stats.emittedbytes">emittedBytes</a> : int,
-    <a href="#fld-diff_stats.untouchedbytes">untouchedBytes</a> : int,
-    <a href="#fld-diff_stats.modifiednodes">modifiedNodes</a> : int,
-    <a href="#fld-diff_stats.ancestorlengthsrecomputed">ancestorLengthsRecomputed</a> : int
+    <a href="#fld-diff_stats.totalbytes">totalBytes</a> : int,
+    <a href="#fld-diff_stats.preservedbytes">preservedBytes</a> : int,
+    <a href="#fld-diff_stats.rewrittennodes">rewrittenNodes</a> : int,
+    <a href="#fld-diff_stats.insertednodes">insertedNodes</a> : int,
+    <a href="#fld-diff_stats.deletednodes">deletedNodes</a> : int
   }
   val <a href="#val-parseder">parseDer</a> : Word8Vector.vector -&gt; doc
   val <a href="#val-parseber">parseBer</a> : Word8Vector.vector -&gt; doc
-  val <a href="#val-parsebyteswith">parseBytesWith</a> : Asn1Config.config -&gt; Word8Vector.vector -&gt; doc
+  val <a href="#val-parsebytes">parseBytes</a> : Asn1Config.config -&gt; Word8Vector.vector -&gt; doc
   val <a href="#val-parsepem">parsePem</a> : string -&gt; doc
   val <a href="#val-parsepemwith">parsePemWith</a> : Asn1Config.config -&gt; string -&gt; doc
   val <a href="#val-parsefile">parseFile</a> : Asn1Config.config -&gt; string -&gt; doc
@@ -78,9 +78,9 @@ sig
   val <a href="#val-setpemblock">setPemBlock</a> : doc * int * Asn1.pem_block -&gt; doc
   val <a href="#val-appendpemblock">appendPemBlock</a> : doc * Asn1.pem_block -&gt; doc
   val <a href="#val-deletepemblock">deletePemBlock</a> : doc * int -&gt; doc
-  val <a href="#val-writefile">writeFile</a> : string * doc -&gt; unit
-  val <a href="#val-updatefile">updateFile</a> : Asn1Config.config * string * (doc -&gt; doc) -&gt; diff_stats
-  val <a href="#val-updatepemfile">updatePemFile</a> : Asn1Config.config * string * (doc -&gt; doc) -&gt; diff_stats
+  val <a href="#val-writefile">writeFile</a> : string -&gt; doc -&gt; unit
+  val <a href="#val-updatefile">updateFile</a> : Asn1Config.config -&gt; string -&gt; (doc -&gt; doc) -&gt; diff_stats
+  val <a href="#val-updatepemfile">updatePemFile</a> : Asn1Config.config -&gt; string -&gt; (doc -&gt; doc) -&gt; diff_stats
 end
 </pre>
 
@@ -96,11 +96,11 @@ Immutable lossless binary TLV or PEM bundle Concrete Syntax Tree.
 
 ```sml
 type diff_stats = {
-  originalBytes : int,
-  emittedBytes : int,
-  untouchedBytes : int,
-  modifiedNodes : int,
-  ancestorLengthsRecomputed : int
+  totalBytes : int,
+  preservedBytes : int,
+  rewrittenNodes : int,
+  insertedNodes : int,
+  deletedNodes : int
 }
 ```
 
@@ -108,11 +108,11 @@ Summary of byte preservation across surgical edits.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-diff_stats.originalbytes"></a>`originalBytes` | `int` |  |
-| <a name="fld-diff_stats.emittedbytes"></a>`emittedBytes` | `int` |  |
-| <a name="fld-diff_stats.untouchedbytes"></a>`untouchedBytes` | `int` |  |
-| <a name="fld-diff_stats.modifiednodes"></a>`modifiedNodes` | `int` |  |
-| <a name="fld-diff_stats.ancestorlengthsrecomputed"></a>`ancestorLengthsRecomputed` | `int` |  |
+| <a name="fld-diff_stats.totalbytes"></a>`totalBytes` | `int` |  |
+| <a name="fld-diff_stats.preservedbytes"></a>`preservedBytes` | `int` |  |
+| <a name="fld-diff_stats.rewrittennodes"></a>`rewrittenNodes` | `int` |  |
+| <a name="fld-diff_stats.insertednodes"></a>`insertedNodes` | `int` |  |
+| <a name="fld-diff_stats.deletednodes"></a>`deletedNodes` | `int` |  |
 
 ## Parsing
 
@@ -132,13 +132,13 @@ val parseBer : Word8Vector.vector -> doc
 
 `parseBer bytes` parses general BER (preserving definite and indefinite lengths).
 
-### <a name="val-parsebyteswith"></a>`parseBytesWith`
+### <a name="val-parsebytes"></a>`parseBytes`
 
 ```sml
-val parseBytesWith : Asn1Config.config -> Word8Vector.vector -> doc
+val parseBytes : Asn1Config.config -> Word8Vector.vector -> doc
 ```
 
-`parseBytesWith cfg bytes` parses binary DER/BER/CER under `cfg`.
+`parseBytes cfg bytes` parses binary DER/BER/CER under `cfg`.
 
 ### <a name="val-parsepem"></a>`parsePem`
 
@@ -358,26 +358,26 @@ val deletePemBlock : doc * int -> doc
 ### <a name="val-writefile"></a>`writeFile`
 
 ```sml
-val writeFile : string * doc -> unit
+val writeFile : string -> doc -> unit
 ```
 
-`writeFile (path, d)` writes `d` (binary or PEM) atomically via temp, `fsync`, and `rename`.
+`writeFile path d` writes `d` (binary or PEM) atomically via [`FileIo.writeBytesAtomic`](../../io/sig/FILE_IO.md#val-writebytesatomic) / [`FileIo.writeTextAtomic`](../../io/sig/FILE_IO.md#val-writetextatomic).
 
 ### <a name="val-updatefile"></a>`updateFile`
 
 ```sml
-val updateFile : Asn1Config.config * string * (doc -> doc) -> diff_stats
+val updateFile : Asn1Config.config -> string -> (doc -> doc) -> diff_stats
 ```
 
-`updateFile (cfg, path, f)` parses binary `path`, applies `f`, and atomically commits.
+`updateFile cfg path f` parses binary `path`, applies `f`, and atomically commits.
 
 ### <a name="val-updatepemfile"></a>`updatePemFile`
 
 ```sml
-val updatePemFile : Asn1Config.config * string * (doc -> doc) -> diff_stats
+val updatePemFile : Asn1Config.config -> string -> (doc -> doc) -> diff_stats
 ```
 
-`updatePemFile (cfg, path, f)` parses PEM `path`, applies `f`, and atomically commits.
+`updatePemFile cfg path f` parses PEM `path`, applies `f`, and atomically commits.
 
 ---
 

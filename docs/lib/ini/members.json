@@ -286,17 +286,17 @@
     },
     {
      "kind": "val",
-     "name": "toString",
-     "spec": "val toString : document -> string",
-     "doc": "`toString d` encodes `d` using `IniConfig.emitFor (IniConfig.dialectOf (configOf d))`.\n\n",
-     "page": "sig/INI.md#val-tostring"
+     "name": "encode",
+     "spec": "val encode : document -> string",
+     "doc": "`encode d` encodes `d` using `IniConfig.emitFor (IniConfig.dialectOf (configOf d))`.\n\n",
+     "page": "sig/INI.md#val-encode"
     },
     {
      "kind": "val",
-     "name": "toStringWith",
-     "spec": "val toStringWith : IniConfig.emit_config -> document -> string",
-     "doc": "`toStringWith opts d` encodes `d` under explicit emission options `opts`.\n\n",
-     "page": "sig/INI.md#val-tostringwith"
+     "name": "encodeWith",
+     "spec": "val encodeWith : IniConfig.emit_config -> document -> string",
+     "doc": "`encodeWith opts d` encodes `d` under explicit emission options `opts`.\n\n",
+     "page": "sig/INI.md#val-encodewith"
     },
     {
      "kind": "val",
@@ -309,7 +309,7 @@
      "kind": "val",
      "name": "writeFile",
      "spec": "val writeFile : IniConfig.emit_config -> string -> document -> unit",
-     "doc": "`writeFile opts path d` atomically writes `d` to `path` via sibling temp\nfile, `Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "doc": "`writeFile opts path d` atomically writes `d` to `path` via sibling temp\nfile and atomic rename (`FileIo.writeBytesAtomic`).\n\n",
      "page": "sig/INI.md#val-writefile"
     },
     {
@@ -1242,7 +1242,7 @@
     {
      "kind": "type",
      "name": "diff_stats",
-     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenItems : int,\n  insertedItems : int,\n  deletedItems : int\n}",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenNodes : int,\n  insertedNodes : int,\n  deletedNodes : int\n}",
      "doc": "Diff summary reporting how much of the original source stayed verbatim.\n\n",
      "page": "sig/INI_DOC.md#type-diff_stats"
     },
@@ -1523,7 +1523,7 @@
      "kind": "val",
      "name": "writeFile",
      "spec": "val writeFile : string -> doc -> unit",
-     "doc": "`writeFile path d` atomically writes `toBytes d` to `path` via sibling\ntemp file, `Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "doc": "`writeFile path d` atomically writes `toBytes d` to `path` via sibling\ntemp file and atomic rename (`FileIo.writeBytesAtomic`).\n\n",
      "page": "sig/INI_DOC.md#val-writefile"
     },
     {
@@ -1715,14 +1715,14 @@
     {
      "kind": "type",
      "name": "pos",
-     "spec": "type pos = {byteOffset : int, line : int, column : int}",
-     "doc": "A point in an INI input stream: 0-based byte offset and 1-based line\nand column.\n\n",
+     "spec": "type pos = SourcePos.pos",
+     "doc": "A point in an INI input stream: 0-based `IntInf.int` byte offset, 0 bit\noffset, and 1-based line and column.\n\n",
      "page": "sig/INI_POS.md#type-pos"
     },
     {
      "kind": "type",
      "name": "span",
-     "spec": "type span = {source : string option, startPos : pos, endPos : pos}",
+     "spec": "type span = SourcePos.span",
      "doc": "A source range between `startPos` and `endPos`, optionally tagged with\na file or stream name.\n\n",
      "page": "sig/INI_POS.md#type-span"
     },
@@ -1736,7 +1736,7 @@
     {
      "kind": "type",
      "name": "error",
-     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  context : string option\n}",
+     "spec": "type error = error_category SourcePos.diagnostic",
      "doc": "A structured INI error carrying category, short machine code, human\nmessage, source span, and optional context note.\n\n",
      "page": "sig/INI_POS.md#type-error"
     },

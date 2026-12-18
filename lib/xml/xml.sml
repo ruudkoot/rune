@@ -187,8 +187,8 @@ struct
             category = XmlPos.WellFormedness,
             code = "WFC-NO-ROOT",
             message = "XML document has no root element",
-            span = {source = XmlConfig.sourceNameOf cfg, startPos = XmlPos.start, endPos = XmlPos.start},
-            entityStack = []
+            span = XmlPos.spanAt (XmlConfig.sourceNameOf cfg, XmlPos.start),
+            context = NONE
           }
     end
 
@@ -196,6 +196,7 @@ struct
   fun parse s = parseWith XmlConfig.default s
   fun parseBytes cfg bv = buildDocument (cfg, XmlStream.fromBytes cfg bv)
   fun parseBinStream cfg ins = buildDocument (cfg, XmlStream.fromBinStream cfg ins)
+  fun parseChunks cfg refill = buildDocument (cfg, XmlStream.fromChunks cfg refill)
 
   fun parseFile cfg path =
     let
@@ -203,12 +204,20 @@ struct
         case XmlConfig.sourceNameOf cfg of
           SOME _ => cfg
         | NONE => XmlConfig.withSourceName (SOME path) cfg
-      val ins = BinIO.openIn path
-      val doc = parseBinStream cfg' ins
-        handle ex => (BinIO.closeIn ins; raise ex)
-      val () = BinIO.closeIn ins
+      val bytes =
+        (case #maxInputBytes (XmlConfig.limitsOf cfg') of
+           SOME lim => FileIo.readBytesBounded (IntInf.fromInt lim, path)
+         | NONE => FileIo.readBytes path)
+        handle FileIo.FileTooLarge {path = p, limit} =>
+          raise XmlPos.XmlError {
+            category = XmlPos.Limit,
+            code = "LIMIT-INPUT-BYTES",
+            message = "XML file '" ^ p ^ "' exceeded maxInputBytes limit of " ^ IntInf.toString limit ^ " bytes",
+            span = SourcePos.atByte (SOME p, limit),
+            context = NONE
+          }
     in
-      doc
+      parseBytes cfg' bytes
     end
 
   fun parseFragment cfg s =
@@ -436,6 +445,106 @@ struct
 
   fun writeTo (wcfg, outs, doc) =
     writeDocTo (wcfg, fn s => TextIO.output (outs, s), doc)
+
+  fun writeBytes (wcfg : write_config, enc : Encoding.scheme) (doc : document) : Word8Vector.vector =
+    let
+      val bom =
+        case enc of
+          Encoding.Utf16 => [Encoding.bomBytes Encoding.BomUtf16BE]
+        | Encoding.Utf16BE => [Encoding.bomBytes Encoding.BomUtf16BE]
+        | Encoding.Utf16LE => [Encoding.bomBytes Encoding.BomUtf16LE]
+        | Encoding.Utf32 => [Encoding.bomBytes Encoding.BomUtf32BE]
+        | Encoding.Utf32BE => [Encoding.bomBytes Encoding.BomUtf32BE]
+        | Encoding.Utf32LE => [Encoding.bomBytes Encoding.BomUtf32LE]
+        | _ => []
+      val encForChunk =
+        case enc of
+          Encoding.Utf16 => Encoding.Utf16BE
+        | Encoding.Utf32 => Encoding.Utf32BE
+        | s => s
+      val doc' =
+        case #encoding doc of
+          SOME _ => {
+            version = #version doc, encoding = SOME (Encoding.name enc),
+            standalone = #standalone doc, baseUri = #baseUri doc,
+            prolog = #prolog doc, doctype = #doctype doc,
+            root = #root doc, epilog = #epilog doc
+          }
+        | NONE => doc
+      val s = write wcfg doc'
+      val body = Encoding.encodeString (encForChunk, s)
+    in
+      case bom of
+        [] => body
+      | bs => Word8Vector.concat (bs @ [body])
+    end
+
+  fun writeFile wcfg path doc =
+    FileIo.writeTextAtomic (path, write wcfg doc)
+
+  (* ---- Namespace-aware element query helpers ---- *)
+
+  fun attrVal (elem : element, localName : string) : string option =
+    let
+      fun find [] = NONE
+        | find ({name, value, ...} :: rest) =
+            if #uri name = NONE andalso #localName name = localName then SOME value
+            else find rest
+    in
+      find (#attributes elem)
+    end
+
+  fun attrValQ (elem : element, {uri, localName} : {uri : string option, localName : string}) : string option =
+    let
+      fun find [] = NONE
+        | find ({name, value, ...} :: rest) =
+            if #uri name = uri andalso #localName name = localName then SOME value
+            else find rest
+    in
+      find (#attributes elem)
+    end
+
+  fun childElements (elem : element) : element list =
+    let
+      fun go ([], acc) = List.rev acc
+        | go (Element e :: rest, acc) = go (rest, e :: acc)
+        | go (_ :: rest, acc) = go (rest, acc)
+    in
+      go (#children elem, [])
+    end
+
+  fun findChild (elem : element, {uri, localName} : {uri : string option, localName : string}) : element option =
+    let
+      fun find [] = NONE
+        | find (Element e :: rest) =
+            if #uri (#name e) = uri andalso #localName (#name e) = localName then SOME e
+            else find rest
+        | find (_ :: rest) = find rest
+    in
+      find (#children elem)
+    end
+
+  fun findChildren (elem : element, {uri, localName} : {uri : string option, localName : string}) : element list =
+    let
+      fun go ([], acc) = List.rev acc
+        | go (Element e :: rest, acc) =
+            if #uri (#name e) = uri andalso #localName (#name e) = localName then go (rest, e :: acc)
+            else go (rest, acc)
+        | go (_ :: rest, acc) = go (rest, acc)
+    in
+      go (#children elem, [])
+    end
+
+  fun textContent (elem : element) : string =
+    let
+      val partsRev = ref ([] : string list)
+      fun visit (Text s) = if size s > 0 then partsRev := s :: !partsRev else ()
+        | visit (Element e) = List.app visit (#children e)
+        | visit _ = ()
+      val () = List.app visit (#children elem)
+    in
+      String.concat (List.rev (!partsRev))
+    end
 
   (* ---- Pretty printing over lib/pretty ---- *)
 
@@ -674,12 +783,13 @@ struct
   fun pretty width doc =
     prettyWith defaultPrettyConfig width doc
 
-  (* ---- Canonical XML (James Clark Second Canonical Form + W3C C14N 1.0/1.1) ---- *)
+  (* ---- Canonical XML (James Clark + W3C C14N 1.0/1.1 + W3C Exc-C14N 1.0) ---- *)
 
   datatype canonical_form =
       JamesClarkXmlTest
     | W3cC14n1_0 of {withComments : bool}
     | W3cC14n1_1 of {withComments : bool}
+    | W3cExcC14n1_0 of {withComments : bool, inclusivePrefixes : string list}
 
   (* James Clark's Canonical XML (Second Canonical Form used by W3C xmlconf):
      - No XMLDecl; no comments; optional <!DOCTYPE name [ <!NOTATION ...> ]> when notations exist
@@ -812,8 +922,10 @@ struct
       String.concat (List.rev (!partsRev))
     end
 
-  (* W3C Canonical XML 1.0 / 1.1 *)
-  fun canonicalW3c (withComments : bool, doc : document) : string =
+  (* W3C Canonical XML 1.0 / 1.1 and Exclusive XML Canonicalization 1.0 (`xml-exc-c14n#`) *)
+  fun canonicalW3cCore (withComments : bool, exclusive : bool, inclusivePrefixes : string list,
+                        inheritedNs : (string option * string) list,
+                        prolog : prolog_item list, nodes : node list, epilog : prolog_item list) : string =
     let
       val partsRev = ref ([] : string list)
       fun emit s = partsRev := s :: !partsRev
@@ -883,7 +995,7 @@ struct
           (fn PrologPI {target, data} => (emitPI (target, data); emit "\n")
             | PrologComment body =>
                 if withComments then emit ("<!--" ^ body ^ "-->\n") else ())
-          (#prolog doc)
+          prolog
 
       fun cmpNsOpt (NONE, NONE) = EQUAL
         | cmpNsOpt (NONE, SOME _) = LESS
@@ -895,43 +1007,109 @@ struct
           EQUAL => String.compare (#localName (#name a), #localName (#name b))
         | ord => ord
 
-      fun emitElem (inDefNs : string, inPrefMap : string XmlMap.map, e : element) =
+      val (initDef, initPref) =
+        List.foldl
+          (fn ((NONE, uri), (_, pm)) => (uri, pm)
+            | ((SOME p, uri), (d, pm)) =>
+                if p = "xml" andalso uri = XmlName.xmlNamespace then (d, pm)
+                else if size uri = 0 then (d, XmlMap.remove (pm, p))
+                else (d, XmlMap.insert (pm, p, uri)))
+          ("", XmlMap.empty)
+          inheritedNs
+
+      val incDefault = List.exists (fn p => p = "#default") inclusivePrefixes
+      val incPrefMap =
+        List.foldl
+          (fn (p, m) => if p = "#default" orelse p = "xml" then m else XmlMap.insert (m, p, ()))
+          (XmlMap.empty : unit XmlMap.map)
+          inclusivePrefixes
+
+      fun emitElem (inDef : string, inPref : string XmlMap.map,
+                    renDef : string, renPref : string XmlMap.map, e : element) =
         let
           val qstr = XmlName.qualifiedName (#name e)
-          (* Compute effective namespace bindings and filter out redundant ones *)
-          val newDefRef = ref inDefNs
-          val newPrefRef = ref inPrefMap
-          val emitDefRef = ref (NONE : string option)
-          val emitPrefsRev = ref ([] : (string * string) list)
-
+          val curDefRef = ref inDef
+          val curPrefRef = ref inPref
           val () =
             List.app
-              (fn {prefix = NONE, uri} =>
-                    if uri <> !newDefRef then
-                      (newDefRef := uri; emitDefRef := SOME uri)
-                    else ()
+              (fn {prefix = NONE, uri} => curDefRef := uri
                 | {prefix = SOME p, uri} =>
                     if p = "xml" andalso uri = XmlName.xmlNamespace then ()
-                    else
-                      let
-                        val prev = case XmlMap.find (!newPrefRef, p) of SOME u => u | NONE => ""
+                    else if size uri = 0 then curPrefRef := XmlMap.remove (!curPrefRef, p)
+                    else curPrefRef := XmlMap.insert (!curPrefRef, p, uri))
+              (#namespaces e)
+          val curDef = !curDefRef
+          val curPref = !curPrefRef
+
+          val (emitDefOpt, newRenDef, emitPrefs, newRenPref) =
+            if not exclusive then
+              let
+                val (edOpt, rd') =
+                  if curDef <> renDef then (SOME curDef, curDef) else (NONE, renDef)
+                val rpRef = ref renPref
+                val outPrefsRev = ref ([] : (string * string) list)
+                val () =
+                  List.app
+                    (fn (p, u) =>
+                      let val prev = case XmlMap.find (!rpRef, p) of SOME v => v | NONE => ""
                       in
-                        if uri <> prev then
-                          (newPrefRef := XmlMap.insert (!newPrefRef, p, uri);
-                           emitPrefsRev := (p, uri) :: !emitPrefsRev)
+                        if u <> prev then
+                          (rpRef := XmlMap.insert (!rpRef, p, u);
+                           outPrefsRev := (p, u) :: !outPrefsRev)
                         else ()
                       end)
-              (#namespaces e)
+                    (XmlMap.toList curPref)
+              in
+                (edOpt, rd', ListSort.sort (fn ((a, _), (b, _)) => String.compare (a, b)) (!outPrefsRev), !rpRef)
+              end
+            else
+              let
+                (* Visibly utilized prefixes per W3C Exclusive C14N 1.0 section 3 *)
+                val utilDefRef = ref incDefault
+                val utilPrefRef = ref incPrefMap
+                val () =
+                  case #prefix (#name e) of
+                    NONE => utilDefRef := true
+                  | SOME p => if p <> "xml" then utilPrefRef := XmlMap.insert (!utilPrefRef, p, ()) else ()
+                val () =
+                  List.app
+                    (fn a =>
+                      case #prefix (#name a) of
+                        SOME p => if p <> "xml" then utilPrefRef := XmlMap.insert (!utilPrefRef, p, ()) else ()
+                      | NONE => ())
+                    (#attributes e)
+                val (edOpt, rd') =
+                  if !utilDefRef andalso curDef <> renDef then (SOME curDef, curDef)
+                  else (NONE, renDef)
+                val rpRef = ref renPref
+                val outPrefsRev = ref ([] : (string * string) list)
+                val () =
+                  List.app
+                    (fn (p, _) =>
+                      case XmlMap.find (curPref, p) of
+                        NONE => ()
+                      | SOME u =>
+                          if size u = 0 then ()
+                          else
+                            let val prev = case XmlMap.find (!rpRef, p) of SOME v => v | NONE => ""
+                            in
+                              if u <> prev then
+                                (rpRef := XmlMap.insert (!rpRef, p, u);
+                                 outPrefsRev := (p, u) :: !outPrefsRev)
+                              else ()
+                            end)
+                    (XmlMap.toList (!utilPrefRef))
+              in
+                (edOpt, rd', ListSort.sort (fn ((a, _), (b, _)) => String.compare (a, b)) (!outPrefsRev), !rpRef)
+              end
 
-          val sortedPrefs =
-            ListSort.sort (fn ((p1, _), (p2, _)) => String.compare (p1, p2)) (!emitPrefsRev)
           val sortedAttrs = ListSort.sort cmpAttr (#attributes e)
         in
           emit ("<" ^ qstr);
-          (case !emitDefRef of
+          (case emitDefOpt of
              SOME u => emit (" xmlns=\"" ^ escC14nAttr u ^ "\"")
            | NONE => ());
-          List.app (fn (p, u) => emit (" xmlns:" ^ p ^ "=\"" ^ escC14nAttr u ^ "\"")) sortedPrefs;
+          List.app (fn (p, u) => emit (" xmlns:" ^ p ^ "=\"" ^ escC14nAttr u ^ "\"")) emitPrefs;
           List.app
             (fn a => emit (" " ^ XmlName.qualifiedName (#name a) ^ "=\"" ^ escC14nAttr (#value a) ^ "\""))
             sortedAttrs;
@@ -941,19 +1119,26 @@ struct
               | Comment body => if withComments then emit ("<!--" ^ body ^ "-->") else ()
               | PI {target, data} => emitPI (target, data)
               | UnexpandedEntity nm => emit ("&" ^ nm ^ ";")
-              | Element child => emitElem (!newDefRef, !newPrefRef, child))
+              | Element child => emitElem (curDef, curPref, newRenDef, newRenPref, child))
             (#children e);
           emit ("</" ^ qstr ^ ">")
         end
 
-      val () = emitElem ("", XmlMap.empty, #root doc)
+      val () =
+        List.app
+          (fn Text s => emit (escC14nText s)
+            | Comment body => if withComments then emit ("<!--" ^ body ^ "-->") else ()
+            | PI {target, data} => emitPI (target, data)
+            | UnexpandedEntity nm => emit ("&" ^ nm ^ ";")
+            | Element el => emitElem (initDef, initPref, "", XmlMap.empty, el))
+          nodes
 
       val () =
         List.app
           (fn PrologPI {target, data} => (emit "\n"; emitPI (target, data))
             | PrologComment body =>
                 if withComments then emit ("\n<!--" ^ body ^ "-->") else ())
-          (#epilog doc)
+          epilog
     in
       String.concat (List.rev (!partsRev))
     end
@@ -961,6 +1146,47 @@ struct
   fun canonical form doc =
     case form of
       JamesClarkXmlTest => canonicalJamesClark doc
-    | W3cC14n1_0 {withComments} => canonicalW3c (withComments, doc)
-    | W3cC14n1_1 {withComments} => canonicalW3c (withComments, doc)
+    | W3cC14n1_0 {withComments} =>
+        canonicalW3cCore (withComments, false, [], [], #prolog doc, [Element (#root doc)], #epilog doc)
+    | W3cC14n1_1 {withComments} =>
+        canonicalW3cCore (withComments, false, [], [], #prolog doc, [Element (#root doc)], #epilog doc)
+    | W3cExcC14n1_0 {withComments, inclusivePrefixes} =>
+        canonicalW3cCore (withComments, true, inclusivePrefixes, [], #prolog doc, [Element (#root doc)], #epilog doc)
+
+  fun canonicalElement (form, inheritedNs) elem =
+    case form of
+      JamesClarkXmlTest =>
+        canonicalJamesClark {
+          version = XmlName.V1_0, encoding = NONE, standalone = NONE,
+          baseUri = NONE, prolog = [], doctype = NONE, root = elem, epilog = []
+        }
+    | W3cC14n1_0 {withComments} =>
+        canonicalW3cCore (withComments, false, [], inheritedNs, [], [Element elem], [])
+    | W3cC14n1_1 {withComments} =>
+        canonicalW3cCore (withComments, false, [], inheritedNs, [], [Element elem], [])
+    | W3cExcC14n1_0 {withComments, inclusivePrefixes} =>
+        canonicalW3cCore (withComments, true, inclusivePrefixes, inheritedNs, [], [Element elem], [])
+
+  fun canonicalNodes (form, inheritedNs) nodes =
+    case form of
+      JamesClarkXmlTest =>
+        canonicalW3cCore (false, false, [], inheritedNs, [], nodes, [])
+    | W3cC14n1_0 {withComments} =>
+        canonicalW3cCore (withComments, false, [], inheritedNs, [], nodes, [])
+    | W3cC14n1_1 {withComments} =>
+        canonicalW3cCore (withComments, false, [], inheritedNs, [], nodes, [])
+    | W3cExcC14n1_0 {withComments, inclusivePrefixes} =>
+        canonicalW3cCore (withComments, true, inclusivePrefixes, inheritedNs, [], nodes, [])
+
+  fun inScopeNamespaces (inheritedNs : (string option * string) list, elem : element) : (string option * string) list =
+    let
+      fun setBind ({prefix, uri} : XmlStream.ns_decl, acc) =
+        let val rest = List.filter (fn (p, _) => p <> prefix) acc
+        in
+          if uri = "" then rest
+          else (prefix, uri) :: rest
+        end
+    in
+      List.foldl setBind inheritedNs (#namespaces elem)
+    end
 end

@@ -43,7 +43,7 @@ struct
           val () = loop 0
           val () = CharBuf.pushString (buf, "\"]")
         in
-          CharBuf.contents buf
+          CharBuf.toString buf
         end
 
   fun escapeDoubleQuoted (s : string, isGit : bool) : string =
@@ -70,7 +70,7 @@ struct
       val () = loop 0
       val () = CharBuf.pushChar (buf, #"\"")
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun escapeFreedesktop (s : string) : string =
@@ -94,7 +94,7 @@ struct
           end
       val () = loop 0
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun needsGitQuote (s : string) : bool =

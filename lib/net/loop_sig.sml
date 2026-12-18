@@ -16,7 +16,7 @@
    rather than of the loop -- stops the whole loop while it waits. An
    exception a function raises leaves `run`, and the loop may be run again.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `NET_CONN`, `UDP`, `NET_DRIVER` *)
 signature NET_LOOP =
@@ -64,6 +64,9 @@ sig
      is called with `Cancelled`, a timer's never. One that has completed is
      left as it is. *)
   val cancel : ticket -> unit
+
+  (* `ticket onCancel` creates a `ticket` whose `cancel` invokes `onCancel` once, for higher-level protocols built on `NetLoop`. *)
+  val ticket : (unit -> unit) -> ticket
 
   (* `accept (l, listener, k)` gives `k` the next connection made to the
      listener. *)

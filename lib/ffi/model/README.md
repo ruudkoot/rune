@@ -1,6 +1,6 @@
 # Foreign binding model
 
-Area: Foreign interfaces
+<!-- Area: Foreign interfaces -->
 
 This library separates original foreign declarations, target layout facts,
 and SML projection policy. It contains no native loader or compiler

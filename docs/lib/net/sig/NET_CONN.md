@@ -1,12 +1,12 @@
 # signature NET_CONN
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; **NET_CONN**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; **NET_CONN**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 27 of 27 entries documented |
+| Documentation | 29 of 29 entries documented |
 | Tests | not listed |
 | Source | [lib/net/conn\_sig.sml](../../../../lib/net/conn_sig.sml) |
 
@@ -58,6 +58,8 @@ sig
   val <a href="#val-isclosed">isClosed</a> : conn -&gt; bool
   val <a href="#val-localaddr">localAddr</a> : conn -&gt; SockAddr.t
   val <a href="#val-peeraddr">peerAddr</a> : conn -&gt; SockAddr.t
+  val <a href="#val-getreaddeadline">getReadDeadline</a> : conn -&gt; NetDeadline.t
+  val <a href="#val-getwritedeadline">getWriteDeadline</a> : conn -&gt; NetDeadline.t
   val <a href="#val-setreaddeadline">setReadDeadline</a> : conn * NetDeadline.t -&gt; unit
   val <a href="#val-setwritedeadline">setWriteDeadline</a> : conn * NetDeadline.t -&gt; unit
   val <a href="#val-setdeadline">setDeadline</a> : conn * NetDeadline.t -&gt; unit
@@ -247,6 +249,22 @@ val peerAddr : conn -> SockAddr.t
 ```
 
 `peerAddr c` is the address of the other end.
+
+### <a name="val-getreaddeadline"></a>`getReadDeadline`
+
+```sml
+val getReadDeadline : conn -> NetDeadline.t
+```
+
+`getReadDeadline c` is the current read deadline on `c`.
+
+### <a name="val-getwritedeadline"></a>`getWriteDeadline`
+
+```sml
+val getWriteDeadline : conn -> NetDeadline.t
+```
+
+`getWriteDeadline c` is the current write deadline on `c`.
 
 ### <a name="val-setreaddeadline"></a>`setReadDeadline`
 

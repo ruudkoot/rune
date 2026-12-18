@@ -1,0 +1,876 @@
+(* The raw-address family (the haskell2010 roadmap's D29; docs/ffi/addresses.md) on each engine, run by
+   tests/ffi/check.sml and cross-check.sml with the subject library: an allocation's address peeked and poked at each
+   type code and read back through its identity; calls by address, a callback by its thunk's address, a function
+   pointer C returns adopted and called, the program's abs by its symbol's address; and, every resource released,
+   Runtime.save refused with EBUSY since an address primitive ran. The elaborator refuses the family to SML, so this is
+   Mid, as rhc writes it: --dump-after=mid printed it from the SML below, compiled with --no-prelude --allow-prim
+   and other primitives of the same types standing in for the family's, renamed after; it is read with --read-mid.
+
+   infixr 5 ::
+   val foreign = _prim "foreign" : int * _prim "word64" * _prim "word64" * string * string -> bool * _prim "word64" * string * string * int * word
+   val callback = _prim "foreign_callback" : string * string * (string -> string) -> bool * _prim "word64" * string * int * word
+   val peekInt = _prim "address_peek_int" : int * _prim "word64" -> int
+   val peekWord = _prim "address_peek_word64" : int * _prim "word64" -> _prim "word64"
+   val peekReal = _prim "address_peek_real" : int * _prim "word64" -> real
+   val pokeInt = _prim "address_poke_int" : int * _prim "word64" * int -> unit
+   val pokeWord = _prim "address_poke_word64" : int * _prim "word64" * _prim "word64" -> unit
+   val pokeReal = _prim "address_poke_real" : int * _prim "word64" * real -> unit
+   val peekBytes = _prim "address_peek_bytes" : _prim "word64" * int -> string
+   val pokeBytes = _prim "address_poke_bytes" : _prim "word64" * string -> unit
+   val addressOf = _prim "address_of" : _prim "word64" -> _prim "word64"
+   val adopt = _prim "address_adopt" : _prim "word64" -> _prim "word64"
+   val call = _prim "address_call" : _prim "word64" * string -> bool * _prim "word64" * string * string * int * word
+   val print = _prim "print" : string -> unit
+   val exit = _prim "exit" : int -> unit
+   val cat = _prim "string_concat" : string * string -> string
+   val fromChar = _prim "string_from_char" : char -> string
+   val chr = _prim "int_to_char" : int -> char
+   val ord = _prim "char_ord" : char -> int
+   val sub = _prim "string_sub" : string * int -> char
+   val itos = _prim "int_to_string" : int -> string
+   val fromInt = _prim "word64_from_int" : int -> _prim "word64"
+   val toInt = _prim "word64_to_int" : _prim "word64" -> int
+   val lsl = _prim "word64_lsl" : _prim "word64" * word -> _prim "word64"
+   val lsr = _prim "word64_lsr" : _prim "word64" * word -> _prim "word64"
+   val andb = _prim "word64_andb" : _prim "word64" * _prim "word64" -> _prim "word64"
+   val orb = _prim "word64_orb" : _prim "word64" * _prim "word64" -> _prim "word64"
+   val add = _prim "word64_add" : _prim "word64" * _prim "word64" -> _prim "word64"
+   val less = _prim "word64_lt" : _prim "word64" * _prim "word64" -> bool
+   val single = _prim "real_to_single" : real -> real
+   val realEq = _prim "real_eq" : real * real -> bool
+   val eq = _prim "poly_eq" : _prim "word64" * _prim "word64" -> bool
+   val strEq = _prim "poly_eq" : string * string -> bool
+   val errno = _prim "sys_errno" : unit -> int
+   val errorName = _prim "sys_error_name" : int -> string
+   val args = _prim "command_args" : unit -> string list
+   val save = _prim "rt_save" : string -> int
+   val iadd = _prim "int_add" : int * int -> int
+   val wordOfInt = _prim "word_from_int" : int -> word
+
+   fun fail what = (print (cat ("FAIL address: ", cat (what, "\n"))); exit 1)
+   fun check (what, ok) = if ok then () else fail what
+   (* a word's eight bytes, little-endian, as foreign's strings carry them, and back *)
+   fun le (x, n) = if n = 8 then "" else cat (fromChar (chr (toInt (andb (lsr (x, wordOfInt (n * 8)), 0w255)))), le (x, iadd (n, 1)))
+   fun word x = le (x, 0)
+   fun unle (s, at, n) = if n = 8 then 0w0 else orb (lsl (fromInt (ord (sub (s, iadd (at, n)))), wordOfInt (n * 8)), unle (s, at, iadd (n, 1)))
+   fun bytes (s, at) = unle (s, at, 0)
+   fun code n = fromChar (chr n)
+   fun codes [] = "" | codes (n :: rest) = cat (code n, codes rest)
+   fun request (operation, id, auxiliary, metadata, input) =
+     let val (ok, result, output, message, _, _) = foreign (operation, id, auxiliary, metadata, input)
+     in if ok then (result, output) else (fail (cat ("foreign ", cat (itos operation, cat (": ", message)))); (0w0, "")) end
+   fun calling (c, input) =
+     let val (ok, result, output, message, _, _) = call (c, input)
+     in if ok then (result, output) else (fail (cat ("address_call: ", message)); (0w0, "")) end
+   fun resource (operation, id, metadata) = let val (r, _) = request (operation, id, 0w0, metadata, "") in r end
+   fun release [] = () | release (id :: rest) = let val _ = request (7, id, 0w0, "", "") in release rest end
+   val i32 = 5 val pointer = 11
+   (* size_t: the target's pointer bytes (foreign's operation 11) *)
+   val (target, _) = request (11, 0w0, 0w0, "", "")
+   val size_t = if eq (andb (target, 0w255), 0w8) then 8 else 6
+   val path = case args () of p :: _ => p | [] => (fail "no subject library"; "")
+   val library = resource (1, 0w0, path)
+   val program = resource (20, 0w0, "")
+
+   (* 1. scalars and bytes at an allocation's address, which its identity reads *)
+   val memory = let val (m, _) = request (3, 0w0, 0w32, "", "") in m end
+   val a = addressOf memory
+   val () = check ("an allocation's address", less (0w4095, a))
+   val () = (pokeInt (1, a, ~2); check ("int8", peekInt (1, a) = ~2); check ("uint8 of int8", peekInt (2, a) = 254);
+             pokeInt (2, a, 257); check ("uint8 truncates", peekInt (2, a) = 1);
+             pokeInt (3, a, ~300); check ("int16", peekInt (3, a) = ~300); check ("uint16 of int16", peekInt (4, a) = 65236);
+             pokeInt (5, add (a, 0w4), ~70000); check ("int32", peekInt (5, add (a, 0w4)) = ~70000);
+             check ("uint32 of int32", peekInt (6, add (a, 0w4)) = 4294897296);
+             pokeInt (6, add (a, 0w4), 4294967295); check ("int32 of uint32", peekInt (5, add (a, 0w4)) = ~1))
+   val () = (pokeWord (8, add (a, 0w8), 0wxFFFFFFFFFFFFFFFE);
+             check ("uint64", eq (peekWord (8, add (a, 0w8)), 0wxFFFFFFFFFFFFFFFE));
+             check ("int64's bits", eq (peekWord (7, add (a, 0w8)), 0wxFFFFFFFFFFFFFFFE));
+             pokeWord (11, add (a, 0w16), a); check ("a pointer", eq (peekWord (11, add (a, 0w16)), a)))
+   val () = (pokeReal (10, add (a, 0w24), 1.5); check ("double", realEq (peekReal (10, add (a, 0w24)), 1.5));
+             pokeReal (9, add (a, 0w24), 0.1); check ("float", realEq (peekReal (9, add (a, 0w24)), single 0.1)))
+   val () = (pokeBytes (a, "hello"); check ("bytes", strEq (peekBytes (a, 5), "hello"));
+             check ("no bytes", strEq (peekBytes (0w0, 0), ""));
+             check ("the identity reads what the address wrote",
+                    strEq (let val (_, b) = request (4, memory, 0w0, word 0w5, "") in b end, "hello")))
+
+   (* 2. calls by address: a pointer argument an address, a pointer result an
+      address, a callback by its thunk's address, a function pointer adopted *)
+   val apply = resource (2, library, "rf_cb_apply")
+   val applyCall = resource (8, apply, codes [0, i32, pointer, pointer, i32])
+   val (made, thunk, _, _, _) =
+     callback (codes [0, i32, pointer, i32], cat (code i32, word 0w0),
+               fn input => cat (code i32, cat (word (add (bytes (input, 10), bytes (input, 10))), "\000")))
+   val () = check ("a callback", made)
+   val (_, out) = calling (applyCall, cat (code pointer, cat (word (addressOf thunk), cat (code pointer, cat (word 0w0, cat (code i32, word 0w21))))))
+   val () = check ("a callback by its address", eq (bytes (out, 0), 0w42))
+   val negation = resource (2, library, "rf_negation")
+   val negationCall = resource (8, negation, codes [0, pointer])
+   val (negate, _) = calling (negationCall, "")
+   val () = check ("a function pointer's address", less (0w4095, negate))
+   val negatePointer = adopt negate
+   val negateCall = resource (8, negatePointer, codes [0, i32, i32])
+   val (_, out) = calling (negateCall, cat (code i32, word 0w5))
+   val () = check ("a call through an adopted address", eq (bytes (out, 0), 0wxFFFFFFFFFFFFFFFB))
+   val offset = resource (2, library, "rf_offset")
+   val offsetCall = resource (8, offset, codes [0, pointer, pointer, size_t])
+   val (moved, _) = calling (offsetCall, cat (code pointer, cat (word a, cat (code size_t, word 0w3))))
+   val () = check ("a pointer result's address", eq (moved, add (a, 0w3)))
+   val abs = resource (2, program, "abs")
+   val absPointer = adopt (addressOf abs)
+   val absCall = resource (8, absPointer, codes [0, i32, i32])
+   val (_, out) = calling (absCall, cat (code i32, word 0wxFFFFFFFFFFFFFFF9))
+   val () = check ("the program's abs by its address", eq (bytes (out, 0), 0w7))
+
+   (* 3. no image once an address primitive ran, though no resource lives *)
+   val () = release [absCall, absPointer, abs, offsetCall, offset, negateCall, negatePointer, negationCall, negation,
+                     applyCall, apply, thunk, memory, program, library]
+   val (live, _) = request (10, 0w0, 0w0, "", "")
+   val () = check ("every resource released", eq (live, 0w0))
+   val () = check ("no image", save (cat (path, ".image")) = ~1)
+   val () = check ("EBUSY", strEq (errorName (errno ()), "EBUSY"))
+   val () = print "PASS raw addresses: scalars, bytes, calls, callbacks, function pointers, no image\n" *)
+(funs
+  (fn g1 ((v1 : int * Word64.word * Word64.word * string * string)) : bool * Word64.word * string * string * int * word "foreign"
+    (let (v2 : int) (select 0 v1)
+    (let (v3 : Word64.word) (select 1 v1)
+    (let (v4 : Word64.word) (select 2 v1)
+    (let (v5 : string) (select 3 v1)
+    (let (v6 : string) (select 4 v1)
+    (return (prim foreign v2 v3 v4 v5 v6 : (int * Word64.word * Word64.word * string * string) -> bool * Word64.word * string * string * int * word)))))))))
+(funs
+  (fn g2 ((v7 : string * string * (string -> string))) : bool * Word64.word * string * int * word "callback"
+    (let (v8 : string) (select 0 v7)
+    (let (v9 : string) (select 1 v7)
+    (let (v10 : string -> string) (select 2 v7)
+    (return (prim foreign_callback v8 v9 v10 : (string * string * (string -> string)) -> bool * Word64.word * string * int * word)))))))
+(funs
+  (fn g3 ((v11 : int * Word64.word)) : int "peekInt"
+    (let (v12 : int) (select 0 v11)
+    (let (v13 : Word64.word) (select 1 v11)
+    (return (prim address_peek_int v12 v13 : (int * Word64.word) -> int))))))
+(funs
+  (fn g4 ((v14 : int * Word64.word)) : Word64.word "peekWord"
+    (let (v15 : int) (select 0 v14)
+    (let (v16 : Word64.word) (select 1 v14)
+    (return (prim address_peek_word64 v15 v16 : (int * Word64.word) -> Word64.word))))))
+(funs
+  (fn g5 ((v17 : int * Word64.word)) : real "peekReal"
+    (let (v18 : int) (select 0 v17)
+    (let (v19 : Word64.word) (select 1 v17)
+    (return (prim address_peek_real v18 v19 : (int * Word64.word) -> real))))))
+(funs
+  (fn g6 ((v20 : int * Word64.word * int)) : unit "pokeInt"
+    (let (v21 : int) (select 0 v20)
+    (let (v22 : Word64.word) (select 1 v20)
+    (let (v23 : int) (select 2 v20)
+    (return (prim address_poke_int v21 v22 v23 : (int * Word64.word * int) -> unit)))))))
+(funs
+  (fn g7 ((v24 : int * Word64.word * Word64.word)) : unit "pokeWord"
+    (let (v25 : int) (select 0 v24)
+    (let (v26 : Word64.word) (select 1 v24)
+    (let (v27 : Word64.word) (select 2 v24)
+    (return (prim address_poke_word64 v25 v26 v27 : (int * Word64.word * Word64.word) -> unit)))))))
+(funs
+  (fn g8 ((v28 : int * Word64.word * real)) : unit "pokeReal"
+    (let (v29 : int) (select 0 v28)
+    (let (v30 : Word64.word) (select 1 v28)
+    (let (v31 : real) (select 2 v28)
+    (return (prim address_poke_real v29 v30 v31 : (int * Word64.word * real) -> unit)))))))
+(funs
+  (fn g9 ((v32 : Word64.word * int)) : string "peekBytes"
+    (let (v33 : Word64.word) (select 0 v32)
+    (let (v34 : int) (select 1 v32)
+    (return (prim address_peek_bytes v33 v34 : (Word64.word * int) -> string))))))
+(funs
+  (fn g10 ((v35 : Word64.word * string)) : unit "pokeBytes"
+    (let (v36 : Word64.word) (select 0 v35)
+    (let (v37 : string) (select 1 v35)
+    (return (prim address_poke_bytes v36 v37 : (Word64.word * string) -> unit))))))
+(funs
+  (fn g11 ((v38 : Word64.word)) : Word64.word "addressOf"
+    (return (prim address_of v38 : Word64.word -> Word64.word))))
+(funs
+  (fn g12 ((v39 : Word64.word)) : Word64.word "adopt"
+    (return (prim address_adopt v39 : Word64.word -> Word64.word))))
+(funs
+  (fn g13 ((v40 : Word64.word * string)) : bool * Word64.word * string * string * int * word "call"
+    (let (v41 : Word64.word) (select 0 v40)
+    (let (v42 : string) (select 1 v40)
+    (return (prim address_call v41 v42 : (Word64.word * string) -> bool * Word64.word * string * string * int * word))))))
+(funs
+  (fn g14 ((v43 : string)) : unit "print"
+    (return (prim print v43 : string -> unit))))
+(funs
+  (fn g15 ((v44 : int)) : unit "exit"
+    (return (prim exit v44 : int -> unit))))
+(funs
+  (fn g16 ((v45 : string * string)) : string "cat"
+    (let (v46 : string) (select 0 v45)
+    (let (v47 : string) (select 1 v45)
+    (return (prim string_concat v46 v47 : (string * string) -> string))))))
+(funs
+  (fn g17 ((v48 : char)) : string "fromChar"
+    (return (prim string_from_char v48 : char -> string))))
+(funs
+  (fn g18 ((v49 : int)) : char "chr"
+    (return (prim int_to_char v49 : int -> char))))
+(funs
+  (fn g19 ((v50 : char)) : int "ord"
+    (return (prim char_ord v50 : char -> int))))
+(funs
+  (fn g20 ((v51 : string * int)) : char "sub"
+    (let (v52 : string) (select 0 v51)
+    (let (v53 : int) (select 1 v51)
+    (return (prim string_sub v52 v53 : (string * int) -> char))))))
+(funs
+  (fn g21 ((v54 : int)) : string "itos"
+    (return (prim int_to_string v54 : int -> string))))
+(funs
+  (fn g22 ((v55 : int)) : Word64.word "fromInt"
+    (return (prim word64_from_int v55 : int -> Word64.word))))
+(funs
+  (fn g23 ((v56 : Word64.word)) : int "toInt"
+    (return (prim word64_to_int v56 : Word64.word -> int))))
+(funs
+  (fn g24 ((v57 : Word64.word * word)) : Word64.word "lsl"
+    (let (v58 : Word64.word) (select 0 v57)
+    (let (v59 : word) (select 1 v57)
+    (return (prim word64_lsl v58 v59 : (Word64.word * word) -> Word64.word))))))
+(funs
+  (fn g25 ((v60 : Word64.word * word)) : Word64.word "lsr"
+    (let (v61 : Word64.word) (select 0 v60)
+    (let (v62 : word) (select 1 v60)
+    (return (prim word64_lsr v61 v62 : (Word64.word * word) -> Word64.word))))))
+(funs
+  (fn g26 ((v63 : Word64.word * Word64.word)) : Word64.word "andb"
+    (let (v64 : Word64.word) (select 0 v63)
+    (let (v65 : Word64.word) (select 1 v63)
+    (return (prim word64_andb v64 v65 : (Word64.word * Word64.word) -> Word64.word))))))
+(funs
+  (fn g27 ((v66 : Word64.word * Word64.word)) : Word64.word "orb"
+    (let (v67 : Word64.word) (select 0 v66)
+    (let (v68 : Word64.word) (select 1 v66)
+    (return (prim word64_orb v67 v68 : (Word64.word * Word64.word) -> Word64.word))))))
+(funs
+  (fn g28 ((v69 : Word64.word * Word64.word)) : Word64.word "add"
+    (let (v70 : Word64.word) (select 0 v69)
+    (let (v71 : Word64.word) (select 1 v69)
+    (return (prim word64_add v70 v71 : (Word64.word * Word64.word) -> Word64.word))))))
+(funs
+  (fn g29 ((v72 : Word64.word * Word64.word)) : bool "less"
+    (let (v73 : Word64.word) (select 0 v72)
+    (let (v74 : Word64.word) (select 1 v72)
+    (return (prim word64_lt v73 v74 : (Word64.word * Word64.word) -> bool))))))
+(funs
+  (fn g30 ((v75 : real)) : real "single"
+    (return (prim real_to_single v75 : real -> real))))
+(funs
+  (fn g31 ((v76 : real * real)) : bool "realEq"
+    (let (v77 : real) (select 0 v76)
+    (let (v78 : real) (select 1 v76)
+    (return (prim real_eq v77 v78 : (real * real) -> bool))))))
+(funs
+  (fn g32 ((v79 : Word64.word * Word64.word)) : bool "eq"
+    (let (v80 : Word64.word) (select 0 v79)
+    (let (v81 : Word64.word) (select 1 v79)
+    (return (prim poly_eq v80 v81 : (Word64.word * Word64.word) -> bool))))))
+(funs
+  (fn g33 ((v82 : string * string)) : bool "strEq"
+    (let (v83 : string) (select 0 v82)
+    (let (v84 : string) (select 1 v82)
+    (return (prim poly_eq v83 v84 : (string * string) -> bool))))))
+(funs
+  (fn g34 ((v85 : unit)) : int "errno"
+    (return (prim sys_errno v85 : unit -> int))))
+(funs
+  (fn g35 ((v86 : int)) : string "errorName"
+    (return (prim sys_error_name v86 : int -> string))))
+(funs
+  (fn g36 ((v87 : unit)) : string list "args"
+    (return (prim command_args v87 : unit -> string list))))
+(funs
+  (fn g37 ((v88 : string)) : int "save"
+    (return (prim rt_save v88 : string -> int))))
+(funs
+  (fn g38 ((v89 : int * int)) : int "iadd"
+    (let (v90 : int) (select 0 v89)
+    (let (v91 : int) (select 1 v89)
+    (return (prim int_add v90 v91 : (int * int) -> int))))))
+(funs
+  (fn g39 ((v92 : int)) : word "wordOfInt"
+    (return (prim word_from_int v92 : int -> word))))
+(funs
+  (fn g40 ((v93 : string)) : unit "fail"
+    (let (v94 : string) v93
+    (let (v95 : string) (prim string_concat v94 "\n" : (string * string) -> string)
+    (let (v96 : string) (prim string_concat "FAIL address: " v95 : (string * string) -> string)
+    (let (v97 : unit) (prim print v96 : string -> unit)
+    (return (prim exit 1 : int -> unit))))))))
+(funs
+  (fn g41 ((v98 : string * bool)) : unit "check"
+    (let (v99 : string) (select 0 v98)
+    (let (v100 : string) v99
+    (let (v101 : bool) (select 1 v98)
+    (let (v102 : bool) v101
+    (if v102
+      (return ())
+      (return (app g40 v100)))))))))
+(funs
+  (fn g42 ((v103 : Word64.word * int)) : string "le"
+    (let (v104 : Word64.word) (select 0 v103)
+    (let (v105 : Word64.word) v104
+    (let (v106 : int) (select 1 v103)
+    (let (v107 : int) v106
+    (let (v108 : bool) (prim poly_eq v107 8 : (int * int) -> bool)
+    (if v108
+      (return "")
+      (let (v109 : int) (prim int_mul v107 8 : (int * int) -> int)
+      (let (v110 : word) (prim word_from_int v109 : int -> word)
+      (let (v111 : Word64.word) (prim word64_lsr v105 v110 : (Word64.word * word) -> Word64.word)
+      (let (v112 : Word64.word) (prim word64_andb v111 (0w255 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+      (let (v113 : int) (prim word64_to_int v112 : Word64.word -> int)
+      (let (v114 : char) (prim int_to_char v113 : int -> char)
+      (let (v115 : string) (prim string_from_char v114 : char -> string)
+      (let (v116 : int) (prim int_add v107 1 : (int * int) -> int)
+      (let (v117 : Word64.word * int) (tuple v105 v116)
+      (let (v118 : string) (app g42 v117)
+      (return (prim string_concat v115 v118 : (string * string) -> string))))))))))))))))))))
+(funs
+  (fn g43 ((v119 : Word64.word)) : string "word"
+    (let (v120 : Word64.word) v119
+    (let (v121 : Word64.word * int) (tuple v120 0)
+    (return (app g42 v121))))))
+(funs
+  (fn g44 ((v122 : string * int * int)) : Word64.word "unle"
+    (let (v123 : string) (select 0 v122)
+    (let (v124 : string) v123
+    (let (v125 : int) (select 1 v122)
+    (let (v126 : int) v125
+    (let (v127 : int) (select 2 v122)
+    (let (v128 : int) v127
+    (let (v129 : bool) (prim poly_eq v128 8 : (int * int) -> bool)
+    (if v129
+      (return (0w0 : Word64.word))
+      (let (v130 : int) (prim int_add v126 v128 : (int * int) -> int)
+      (let (v131 : char) (prim string_sub v124 v130 : (string * int) -> char)
+      (let (v132 : int) (prim char_ord v131 : char -> int)
+      (let (v133 : Word64.word) (prim word64_from_int v132 : int -> Word64.word)
+      (let (v134 : int) (prim int_mul v128 8 : (int * int) -> int)
+      (let (v135 : word) (prim word_from_int v134 : int -> word)
+      (let (v136 : Word64.word) (prim word64_lsl v133 v135 : (Word64.word * word) -> Word64.word)
+      (let (v137 : int) (prim int_add v128 1 : (int * int) -> int)
+      (let (v138 : string * int * int) (tuple v124 v126 v137)
+      (let (v139 : Word64.word) (app g44 v138)
+      (return (prim word64_orb v136 v139 : (Word64.word * Word64.word) -> Word64.word))))))))))))))))))))))
+(funs
+  (fn g45 ((v140 : string * int)) : Word64.word "bytes"
+    (let (v141 : string) (select 0 v140)
+    (let (v142 : string) v141
+    (let (v143 : int) (select 1 v140)
+    (let (v144 : int) v143
+    (let (v145 : string * int * int) (tuple v142 v144 0)
+    (return (app g44 v145)))))))))
+(funs
+  (fn g46 ((v146 : int)) : string "code"
+    (let (v147 : int) v146
+    (let (v148 : char) (prim int_to_char v147 : int -> char)
+    (return (prim string_from_char v148 : char -> string))))))
+(funs
+  (fn g47 ((v149 : int list)) : string "codes"
+    (join j1 ()
+      (return "")
+    (join j2 ((v150 : int) (v151 : int list))
+      (let (v152 : string) (app g46 v150)
+      (let (v153 : string) (app g47 v151)
+      (return (prim string_concat v152 v153 : (string * string) -> string))))
+    (case v149
+      (0
+        (jump j1))
+      (else
+        (let (v154 : int * int list) (decon 1 v149 : int list)
+        (let (v155 : int) (select 0 v154)
+        (let (v156 : int list) (select 1 v154)
+        (jump j2 v155 v156))))))))))
+(funs
+  (fn g48 ((v157 : int * Word64.word * Word64.word * string * string)) : Word64.word * string "request"
+    (let (v158 : int) (select 0 v157)
+    (let (v159 : int) v158
+    (let (v160 : Word64.word) (select 1 v157)
+    (let (v161 : Word64.word) v160
+    (let (v162 : Word64.word) (select 2 v157)
+    (let (v163 : Word64.word) v162
+    (let (v164 : string) (select 3 v157)
+    (let (v165 : string) v164
+    (let (v166 : string) (select 4 v157)
+    (let (v167 : string) v166
+    (let (v168 : bool * Word64.word * string * string * int * word) (prim foreign v159 v161 v163 v165 v167 : (int * Word64.word * Word64.word * string * string) -> bool * Word64.word * string * string * int * word)
+    (let (v169 : bool) (select 0 v168)
+    (let (v170 : bool) v169
+    (let (v171 : Word64.word) (select 1 v168)
+    (let (v172 : Word64.word) v171
+    (let (v173 : string) (select 2 v168)
+    (let (v174 : string) v173
+    (let (v175 : string) (select 3 v168)
+    (let (v176 : string) v175
+    (if v170
+      (return (tuple v172 v174))
+      (let (v177 : string) (prim int_to_string v159 : int -> string)
+      (let (v178 : string) (prim string_concat ": " v176 : (string * string) -> string)
+      (let (v179 : string) (prim string_concat v177 v178 : (string * string) -> string)
+      (let (v180 : string) (prim string_concat "foreign " v179 : (string * string) -> string)
+      (let (v181 : unit) (app g40 v180)
+      (return (tuple (0w0 : Word64.word) "")))))))))))))))))))))))))))))
+(funs
+  (fn g49 ((v182 : Word64.word * string)) : Word64.word * string "calling"
+    (let (v183 : Word64.word) (select 0 v182)
+    (let (v184 : Word64.word) v183
+    (let (v185 : string) (select 1 v182)
+    (let (v186 : string) v185
+    (let (v187 : bool * Word64.word * string * string * int * word) (prim address_call v184 v186 : (Word64.word * string) -> bool * Word64.word * string * string * int * word)
+    (let (v188 : bool) (select 0 v187)
+    (let (v189 : bool) v188
+    (let (v190 : Word64.word) (select 1 v187)
+    (let (v191 : Word64.word) v190
+    (let (v192 : string) (select 2 v187)
+    (let (v193 : string) v192
+    (let (v194 : string) (select 3 v187)
+    (let (v195 : string) v194
+    (if v189
+      (return (tuple v191 v193))
+      (let (v196 : string) (prim string_concat "address_call: " v195 : (string * string) -> string)
+      (let (v197 : unit) (app g40 v196)
+      (return (tuple (0w0 : Word64.word) ""))))))))))))))))))))
+(funs
+  (fn g50 ((v198 : int * Word64.word * string)) : Word64.word "resource"
+    (let (v199 : int) (select 0 v198)
+    (let (v200 : int) v199
+    (let (v201 : Word64.word) (select 1 v198)
+    (let (v202 : Word64.word) v201
+    (let (v203 : string) (select 2 v198)
+    (let (v204 : string) v203
+    (let (v205 : int * Word64.word * Word64.word * string * string) (tuple v200 v202 (0w0 : Word64.word) v204 "")
+    (let (v206 : Word64.word * string) (app g48 v205)
+    (let (v207 : Word64.word) (select 0 v206)
+    (let (v208 : Word64.word) v207
+    (return v208)))))))))))))
+(funs
+  (fn g51 ((v209 : Word64.word list)) : unit "release"
+    (join j3 ()
+      (return ())
+    (join j4 ((v210 : Word64.word) (v211 : Word64.word list))
+      (let (v212 : int * Word64.word * Word64.word * string * string) (tuple 7 v210 (0w0 : Word64.word) "" "")
+      (let (v213 : Word64.word * string) (app g48 v212)
+      (return (app g51 v211))))
+    (case v209
+      (0
+        (jump j3))
+      (else
+        (let (v214 : Word64.word * Word64.word list) (decon 1 v209 : Word64.word list)
+        (let (v215 : Word64.word) (select 0 v214)
+        (let (v216 : Word64.word list) (select 1 v214)
+        (jump j4 v215 v216))))))))))
+(val g52 : int
+  (return 5))
+(val g53 : int
+  (return 11))
+(do ((g54 : Word64.word))
+  (let (v217 : int * Word64.word * Word64.word * string * string) (tuple 11 (0w0 : Word64.word) (0w0 : Word64.word) "" "")
+  (let (v218 : Word64.word * string) (app g48 v217)
+  (let (v219 : Word64.word) (select 0 v218)
+  (let (v220 : unit) (setglobal g54 v219)
+  (return ()))))))
+(val g55 : int
+  (let (v221 : Word64.word) (prim word64_andb g54 (0w255 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v222 : bool) (prim poly_eq v221 (0w8 : Word64.word) : (Word64.word * Word64.word) -> bool)
+  (if v222
+    (return 8)
+    (return 6)))))
+(val g56 : string
+  (let (v223 : string list) (prim command_args () : unit -> string list)
+  (join j5 ((v224 : string))
+    (return v224)
+  (join j6 ()
+    (let (v225 : unit) (app g40 "no subject library")
+    (return ""))
+  (case v223
+    (1
+      (let (v226 : string * string list) (decon 1 v223 : string list)
+      (let (v227 : string) (select 0 v226)
+      (let (v228 : string list) (select 1 v226)
+      (jump j5 v227)))))
+    (else
+      (jump j6)))))))
+(val g57 : Word64.word
+  (let (v229 : int * Word64.word * string) (tuple 1 (0w0 : Word64.word) g56)
+  (return (app g50 v229))))
+(val g58 : Word64.word
+  (let (v230 : int * Word64.word * string) (tuple 20 (0w0 : Word64.word) "")
+  (return (app g50 v230))))
+(val g59 : Word64.word
+  (let (v231 : int * Word64.word * Word64.word * string * string) (tuple 3 (0w0 : Word64.word) (0w32 : Word64.word) "" "")
+  (let (v232 : Word64.word * string) (app g48 v231)
+  (let (v233 : Word64.word) (select 0 v232)
+  (let (v234 : Word64.word) v233
+  (return v234))))))
+(val g60 : Word64.word
+  (return (prim address_of g59 : Word64.word -> Word64.word)))
+(do ()
+  (let (v235 : bool) (prim word64_lt (0w4095 : Word64.word) g60 : (Word64.word * Word64.word) -> bool)
+  (let (v236 : string * bool) (tuple "an allocation's address" v235)
+  (let (v237 : unit) (app g41 v236)
+  (return ())))))
+(do ()
+  (let (v238 : unit) (prim address_poke_int 1 g60 ~2 : (int * Word64.word * int) -> unit)
+  (let (v239 : int) (prim address_peek_int 1 g60 : (int * Word64.word) -> int)
+  (let (v240 : bool) (prim poly_eq v239 ~2 : (int * int) -> bool)
+  (let (v241 : string * bool) (tuple "int8" v240)
+  (let (v242 : unit) (app g41 v241)
+  (let (v243 : int) (prim address_peek_int 2 g60 : (int * Word64.word) -> int)
+  (let (v244 : bool) (prim poly_eq v243 254 : (int * int) -> bool)
+  (let (v245 : string * bool) (tuple "uint8 of int8" v244)
+  (let (v246 : unit) (app g41 v245)
+  (let (v247 : unit) (prim address_poke_int 2 g60 257 : (int * Word64.word * int) -> unit)
+  (let (v248 : int) (prim address_peek_int 2 g60 : (int * Word64.word) -> int)
+  (let (v249 : bool) (prim poly_eq v248 1 : (int * int) -> bool)
+  (let (v250 : string * bool) (tuple "uint8 truncates" v249)
+  (let (v251 : unit) (app g41 v250)
+  (let (v252 : unit) (prim address_poke_int 3 g60 ~300 : (int * Word64.word * int) -> unit)
+  (let (v253 : int) (prim address_peek_int 3 g60 : (int * Word64.word) -> int)
+  (let (v254 : bool) (prim poly_eq v253 ~300 : (int * int) -> bool)
+  (let (v255 : string * bool) (tuple "int16" v254)
+  (let (v256 : unit) (app g41 v255)
+  (let (v257 : int) (prim address_peek_int 4 g60 : (int * Word64.word) -> int)
+  (let (v258 : bool) (prim poly_eq v257 65236 : (int * int) -> bool)
+  (let (v259 : string * bool) (tuple "uint16 of int16" v258)
+  (let (v260 : unit) (app g41 v259)
+  (let (v261 : Word64.word) (prim word64_add g60 (0w4 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v262 : unit) (prim address_poke_int 5 v261 ~70000 : (int * Word64.word * int) -> unit)
+  (let (v263 : Word64.word) (prim word64_add g60 (0w4 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v264 : int) (prim address_peek_int 5 v263 : (int * Word64.word) -> int)
+  (let (v265 : bool) (prim poly_eq v264 ~70000 : (int * int) -> bool)
+  (let (v266 : string * bool) (tuple "int32" v265)
+  (let (v267 : unit) (app g41 v266)
+  (let (v268 : Word64.word) (prim word64_add g60 (0w4 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v269 : int) (prim address_peek_int 6 v268 : (int * Word64.word) -> int)
+  (let (v270 : bool) (prim poly_eq v269 4294897296 : (int * int) -> bool)
+  (let (v271 : string * bool) (tuple "uint32 of int32" v270)
+  (let (v272 : unit) (app g41 v271)
+  (let (v273 : Word64.word) (prim word64_add g60 (0w4 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v274 : unit) (prim address_poke_int 6 v273 4294967295 : (int * Word64.word * int) -> unit)
+  (let (v275 : Word64.word) (prim word64_add g60 (0w4 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v276 : int) (prim address_peek_int 5 v275 : (int * Word64.word) -> int)
+  (let (v277 : bool) (prim poly_eq v276 ~1 : (int * int) -> bool)
+  (let (v278 : string * bool) (tuple "int32 of uint32" v277)
+  (let (v279 : unit) (app g41 v278)
+  (return ()))))))))))))))))))))))))))))))))))))))))))))
+(do ()
+  (let (v280 : Word64.word) (prim word64_add g60 (0w8 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v281 : unit) (prim address_poke_word64 8 v280 (0w18446744073709551614 : Word64.word) : (int * Word64.word * Word64.word) -> unit)
+  (let (v282 : Word64.word) (prim word64_add g60 (0w8 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v283 : Word64.word) (prim address_peek_word64 8 v282 : (int * Word64.word) -> Word64.word)
+  (let (v284 : bool) (prim poly_eq v283 (0w18446744073709551614 : Word64.word) : (Word64.word * Word64.word) -> bool)
+  (let (v285 : string * bool) (tuple "uint64" v284)
+  (let (v286 : unit) (app g41 v285)
+  (let (v287 : Word64.word) (prim word64_add g60 (0w8 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v288 : Word64.word) (prim address_peek_word64 7 v287 : (int * Word64.word) -> Word64.word)
+  (let (v289 : bool) (prim poly_eq v288 (0w18446744073709551614 : Word64.word) : (Word64.word * Word64.word) -> bool)
+  (let (v290 : string * bool) (tuple "int64's bits" v289)
+  (let (v291 : unit) (app g41 v290)
+  (let (v292 : Word64.word) (prim word64_add g60 (0w16 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v293 : unit) (prim address_poke_word64 11 v292 g60 : (int * Word64.word * Word64.word) -> unit)
+  (let (v294 : Word64.word) (prim word64_add g60 (0w16 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v295 : Word64.word) (prim address_peek_word64 11 v294 : (int * Word64.word) -> Word64.word)
+  (let (v296 : bool) (prim poly_eq v295 g60 : (Word64.word * Word64.word) -> bool)
+  (let (v297 : string * bool) (tuple "a pointer" v296)
+  (let (v298 : unit) (app g41 v297)
+  (return ())))))))))))))))))))))
+(do ()
+  (let (v299 : Word64.word) (prim word64_add g60 (0w24 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v300 : unit) (prim address_poke_real 10 v299 1.5 : (int * Word64.word * real) -> unit)
+  (let (v301 : Word64.word) (prim word64_add g60 (0w24 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v302 : real) (prim address_peek_real 10 v301 : (int * Word64.word) -> real)
+  (let (v303 : bool) (prim real_eq v302 1.5 : (real * real) -> bool)
+  (let (v304 : string * bool) (tuple "double" v303)
+  (let (v305 : unit) (app g41 v304)
+  (let (v306 : Word64.word) (prim word64_add g60 (0w24 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v307 : unit) (prim address_poke_real 9 v306 0.1 : (int * Word64.word * real) -> unit)
+  (let (v308 : Word64.word) (prim word64_add g60 (0w24 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v309 : real) (prim address_peek_real 9 v308 : (int * Word64.word) -> real)
+  (let (v310 : real) (prim real_to_single 0.1 : real -> real)
+  (let (v311 : bool) (prim real_eq v309 v310 : (real * real) -> bool)
+  (let (v312 : string * bool) (tuple "float" v311)
+  (let (v313 : unit) (app g41 v312)
+  (return ())))))))))))))))))
+(do ()
+  (let (v314 : unit) (prim address_poke_bytes g60 "hello" : (Word64.word * string) -> unit)
+  (let (v315 : string) (prim address_peek_bytes g60 5 : (Word64.word * int) -> string)
+  (let (v316 : bool) (prim poly_eq v315 "hello" : (string * string) -> bool)
+  (let (v317 : string * bool) (tuple "bytes" v316)
+  (let (v318 : unit) (app g41 v317)
+  (let (v319 : string) (prim address_peek_bytes (0w0 : Word64.word) 0 : (Word64.word * int) -> string)
+  (let (v320 : bool) (prim poly_eq v319 "" : (string * string) -> bool)
+  (let (v321 : string * bool) (tuple "no bytes" v320)
+  (let (v322 : unit) (app g41 v321)
+  (let (v323 : string) (app g43 (0w5 : Word64.word))
+  (let (v324 : int * Word64.word * Word64.word * string * string) (tuple 4 g59 (0w0 : Word64.word) v323 "")
+  (let (v325 : Word64.word * string) (app g48 v324)
+  (let (v326 : string) (select 1 v325)
+  (let (v327 : string) v326
+  (let (v328 : bool) (prim poly_eq v327 "hello" : (string * string) -> bool)
+  (let (v329 : string * bool) (tuple "the identity reads what the address wrote" v328)
+  (let (v330 : unit) (app g41 v329)
+  (return ())))))))))))))))))))
+(val g61 : Word64.word
+  (let (v331 : int * Word64.word * string) (tuple 2 g57 "rf_cb_apply")
+  (return (app g50 v331))))
+(val g62 : Word64.word
+  (let (v332 : int * int list) (tuple g52 (con0 0 : int list))
+  (let (v333 : int list) (con 1 v332 : int list)
+  (let (v334 : int * int list) (tuple g53 v333)
+  (let (v335 : int list) (con 1 v334 : int list)
+  (let (v336 : int * int list) (tuple g53 v335)
+  (let (v337 : int list) (con 1 v336 : int list)
+  (let (v338 : int * int list) (tuple g52 v337)
+  (let (v339 : int list) (con 1 v338 : int list)
+  (let (v340 : int * int list) (tuple 0 v339)
+  (let (v341 : int list) (con 1 v340 : int list)
+  (let (v342 : string) (app g47 v341)
+  (let (v343 : int * Word64.word * string) (tuple 8 g61 v342)
+  (return (app g50 v343)))))))))))))))
+(do ((g63 : bool) (g64 : Word64.word))
+  (let (v344 : int * int list) (tuple g52 (con0 0 : int list))
+  (let (v345 : int list) (con 1 v344 : int list)
+  (let (v346 : int * int list) (tuple g53 v345)
+  (let (v347 : int list) (con 1 v346 : int list)
+  (let (v348 : int * int list) (tuple g52 v347)
+  (let (v349 : int list) (con 1 v348 : int list)
+  (let (v350 : int * int list) (tuple 0 v349)
+  (let (v351 : int list) (con 1 v350 : int list)
+  (let (v352 : string) (app g47 v351)
+  (let (v353 : string) (app g46 g52)
+  (let (v354 : string) (app g43 (0w0 : Word64.word))
+  (let (v355 : string) (prim string_concat v353 v354 : (string * string) -> string)
+  (fun
+    (fn v356 ((v357 : string)) : string
+      (let (v358 : string) v357
+      (let (v359 : string) (app g46 g52)
+      (let (v360 : string * int) (tuple v358 10)
+      (let (v361 : Word64.word) (app g45 v360)
+      (let (v362 : string * int) (tuple v358 10)
+      (let (v363 : Word64.word) (app g45 v362)
+      (let (v364 : Word64.word) (prim word64_add v361 v363 : (Word64.word * Word64.word) -> Word64.word)
+      (let (v365 : string) (app g43 v364)
+      (let (v366 : string) (prim string_concat v365 "\^@" : (string * string) -> string)
+      (return (prim string_concat v359 v366 : (string * string) -> string))))))))))))
+  (let (v367 : bool * Word64.word * string * int * word) (prim foreign_callback v352 v355 v356 : (string * string * (string -> string)) -> bool * Word64.word * string * int * word)
+  (let (v368 : bool) (select 0 v367)
+  (let (v369 : unit) (setglobal g63 v368)
+  (let (v370 : Word64.word) (select 1 v367)
+  (let (v371 : unit) (setglobal g64 v370)
+  (return ()))))))))))))))))))))
+(do ()
+  (let (v372 : string * bool) (tuple "a callback" g63)
+  (let (v373 : unit) (app g41 v372)
+  (return ()))))
+(do ((g65 : string))
+  (let (v374 : string) (app g46 g53)
+  (let (v375 : Word64.word) (prim address_of g64 : Word64.word -> Word64.word)
+  (let (v376 : string) (app g43 v375)
+  (let (v377 : string) (app g46 g53)
+  (let (v378 : string) (app g43 (0w0 : Word64.word))
+  (let (v379 : string) (app g46 g52)
+  (let (v380 : string) (app g43 (0w21 : Word64.word))
+  (let (v381 : string) (prim string_concat v379 v380 : (string * string) -> string)
+  (let (v382 : string) (prim string_concat v378 v381 : (string * string) -> string)
+  (let (v383 : string) (prim string_concat v377 v382 : (string * string) -> string)
+  (let (v384 : string) (prim string_concat v376 v383 : (string * string) -> string)
+  (let (v385 : string) (prim string_concat v374 v384 : (string * string) -> string)
+  (let (v386 : Word64.word * string) (tuple g62 v385)
+  (let (v387 : Word64.word * string) (app g49 v386)
+  (let (v388 : string) (select 1 v387)
+  (let (v389 : unit) (setglobal g65 v388)
+  (return ()))))))))))))))))))
+(do ()
+  (let (v390 : string * int) (tuple g65 0)
+  (let (v391 : Word64.word) (app g45 v390)
+  (let (v392 : bool) (prim poly_eq v391 (0w42 : Word64.word) : (Word64.word * Word64.word) -> bool)
+  (let (v393 : string * bool) (tuple "a callback by its address" v392)
+  (let (v394 : unit) (app g41 v393)
+  (return ())))))))
+(val g66 : Word64.word
+  (let (v395 : int * Word64.word * string) (tuple 2 g57 "rf_negation")
+  (return (app g50 v395))))
+(val g67 : Word64.word
+  (let (v396 : int * int list) (tuple g53 (con0 0 : int list))
+  (let (v397 : int list) (con 1 v396 : int list)
+  (let (v398 : int * int list) (tuple 0 v397)
+  (let (v399 : int list) (con 1 v398 : int list)
+  (let (v400 : string) (app g47 v399)
+  (let (v401 : int * Word64.word * string) (tuple 8 g66 v400)
+  (return (app g50 v401)))))))))
+(do ((g68 : Word64.word))
+  (let (v402 : Word64.word * string) (tuple g67 "")
+  (let (v403 : Word64.word * string) (app g49 v402)
+  (let (v404 : Word64.word) (select 0 v403)
+  (let (v405 : unit) (setglobal g68 v404)
+  (return ()))))))
+(do ()
+  (let (v406 : bool) (prim word64_lt (0w4095 : Word64.word) g68 : (Word64.word * Word64.word) -> bool)
+  (let (v407 : string * bool) (tuple "a function pointer's address" v406)
+  (let (v408 : unit) (app g41 v407)
+  (return ())))))
+(val g69 : Word64.word
+  (return (prim address_adopt g68 : Word64.word -> Word64.word)))
+(val g70 : Word64.word
+  (let (v409 : int * int list) (tuple g52 (con0 0 : int list))
+  (let (v410 : int list) (con 1 v409 : int list)
+  (let (v411 : int * int list) (tuple g52 v410)
+  (let (v412 : int list) (con 1 v411 : int list)
+  (let (v413 : int * int list) (tuple 0 v412)
+  (let (v414 : int list) (con 1 v413 : int list)
+  (let (v415 : string) (app g47 v414)
+  (let (v416 : int * Word64.word * string) (tuple 8 g69 v415)
+  (return (app g50 v416)))))))))))
+(do ((g71 : string))
+  (let (v417 : string) (app g46 g52)
+  (let (v418 : string) (app g43 (0w5 : Word64.word))
+  (let (v419 : string) (prim string_concat v417 v418 : (string * string) -> string)
+  (let (v420 : Word64.word * string) (tuple g70 v419)
+  (let (v421 : Word64.word * string) (app g49 v420)
+  (let (v422 : string) (select 1 v421)
+  (let (v423 : unit) (setglobal g71 v422)
+  (return ())))))))))
+(do ()
+  (let (v424 : string * int) (tuple g71 0)
+  (let (v425 : Word64.word) (app g45 v424)
+  (let (v426 : bool) (prim poly_eq v425 (0w18446744073709551611 : Word64.word) : (Word64.word * Word64.word) -> bool)
+  (let (v427 : string * bool) (tuple "a call through an adopted address" v426)
+  (let (v428 : unit) (app g41 v427)
+  (return ())))))))
+(val g72 : Word64.word
+  (let (v429 : int * Word64.word * string) (tuple 2 g57 "rf_offset")
+  (return (app g50 v429))))
+(val g73 : Word64.word
+  (let (v430 : int * int list) (tuple g55 (con0 0 : int list))
+  (let (v431 : int list) (con 1 v430 : int list)
+  (let (v432 : int * int list) (tuple g53 v431)
+  (let (v433 : int list) (con 1 v432 : int list)
+  (let (v434 : int * int list) (tuple g53 v433)
+  (let (v435 : int list) (con 1 v434 : int list)
+  (let (v436 : int * int list) (tuple 0 v435)
+  (let (v437 : int list) (con 1 v436 : int list)
+  (let (v438 : string) (app g47 v437)
+  (let (v439 : int * Word64.word * string) (tuple 8 g72 v438)
+  (return (app g50 v439)))))))))))))
+(do ((g74 : Word64.word))
+  (let (v440 : string) (app g46 g53)
+  (let (v441 : string) (app g43 g60)
+  (let (v442 : string) (app g46 g55)
+  (let (v443 : string) (app g43 (0w3 : Word64.word))
+  (let (v444 : string) (prim string_concat v442 v443 : (string * string) -> string)
+  (let (v445 : string) (prim string_concat v441 v444 : (string * string) -> string)
+  (let (v446 : string) (prim string_concat v440 v445 : (string * string) -> string)
+  (let (v447 : Word64.word * string) (tuple g73 v446)
+  (let (v448 : Word64.word * string) (app g49 v447)
+  (let (v449 : Word64.word) (select 0 v448)
+  (let (v450 : unit) (setglobal g74 v449)
+  (return ())))))))))))))
+(do ()
+  (let (v451 : Word64.word) (prim word64_add g60 (0w3 : Word64.word) : (Word64.word * Word64.word) -> Word64.word)
+  (let (v452 : bool) (prim poly_eq g74 v451 : (Word64.word * Word64.word) -> bool)
+  (let (v453 : string * bool) (tuple "a pointer result's address" v452)
+  (let (v454 : unit) (app g41 v453)
+  (return ()))))))
+(val g75 : Word64.word
+  (let (v455 : int * Word64.word * string) (tuple 2 g58 "abs")
+  (return (app g50 v455))))
+(val g76 : Word64.word
+  (let (v456 : Word64.word) (prim address_of g75 : Word64.word -> Word64.word)
+  (return (prim address_adopt v456 : Word64.word -> Word64.word))))
+(val g77 : Word64.word
+  (let (v457 : int * int list) (tuple g52 (con0 0 : int list))
+  (let (v458 : int list) (con 1 v457 : int list)
+  (let (v459 : int * int list) (tuple g52 v458)
+  (let (v460 : int list) (con 1 v459 : int list)
+  (let (v461 : int * int list) (tuple 0 v460)
+  (let (v462 : int list) (con 1 v461 : int list)
+  (let (v463 : string) (app g47 v462)
+  (let (v464 : int * Word64.word * string) (tuple 8 g76 v463)
+  (return (app g50 v464)))))))))))
+(do ((g78 : string))
+  (let (v465 : string) (app g46 g52)
+  (let (v466 : string) (app g43 (0w18446744073709551609 : Word64.word))
+  (let (v467 : string) (prim string_concat v465 v466 : (string * string) -> string)
+  (let (v468 : Word64.word * string) (tuple g77 v467)
+  (let (v469 : Word64.word * string) (app g49 v468)
+  (let (v470 : string) (select 1 v469)
+  (let (v471 : unit) (setglobal g78 v470)
+  (return ())))))))))
+(do ()
+  (let (v472 : string * int) (tuple g78 0)
+  (let (v473 : Word64.word) (app g45 v472)
+  (let (v474 : bool) (prim poly_eq v473 (0w7 : Word64.word) : (Word64.word * Word64.word) -> bool)
+  (let (v475 : string * bool) (tuple "the program's abs by its address" v474)
+  (let (v476 : unit) (app g41 v475)
+  (return ())))))))
+(do ()
+  (let (v477 : Word64.word * Word64.word list) (tuple g57 (con0 0 : Word64.word list))
+  (let (v478 : Word64.word list) (con 1 v477 : Word64.word list)
+  (let (v479 : Word64.word * Word64.word list) (tuple g58 v478)
+  (let (v480 : Word64.word list) (con 1 v479 : Word64.word list)
+  (let (v481 : Word64.word * Word64.word list) (tuple g59 v480)
+  (let (v482 : Word64.word list) (con 1 v481 : Word64.word list)
+  (let (v483 : Word64.word * Word64.word list) (tuple g64 v482)
+  (let (v484 : Word64.word list) (con 1 v483 : Word64.word list)
+  (let (v485 : Word64.word * Word64.word list) (tuple g61 v484)
+  (let (v486 : Word64.word list) (con 1 v485 : Word64.word list)
+  (let (v487 : Word64.word * Word64.word list) (tuple g62 v486)
+  (let (v488 : Word64.word list) (con 1 v487 : Word64.word list)
+  (let (v489 : Word64.word * Word64.word list) (tuple g66 v488)
+  (let (v490 : Word64.word list) (con 1 v489 : Word64.word list)
+  (let (v491 : Word64.word * Word64.word list) (tuple g67 v490)
+  (let (v492 : Word64.word list) (con 1 v491 : Word64.word list)
+  (let (v493 : Word64.word * Word64.word list) (tuple g69 v492)
+  (let (v494 : Word64.word list) (con 1 v493 : Word64.word list)
+  (let (v495 : Word64.word * Word64.word list) (tuple g70 v494)
+  (let (v496 : Word64.word list) (con 1 v495 : Word64.word list)
+  (let (v497 : Word64.word * Word64.word list) (tuple g72 v496)
+  (let (v498 : Word64.word list) (con 1 v497 : Word64.word list)
+  (let (v499 : Word64.word * Word64.word list) (tuple g73 v498)
+  (let (v500 : Word64.word list) (con 1 v499 : Word64.word list)
+  (let (v501 : Word64.word * Word64.word list) (tuple g75 v500)
+  (let (v502 : Word64.word list) (con 1 v501 : Word64.word list)
+  (let (v503 : Word64.word * Word64.word list) (tuple g76 v502)
+  (let (v504 : Word64.word list) (con 1 v503 : Word64.word list)
+  (let (v505 : Word64.word * Word64.word list) (tuple g77 v504)
+  (let (v506 : Word64.word list) (con 1 v505 : Word64.word list)
+  (let (v507 : unit) (app g51 v506)
+  (return ())))))))))))))))))))))))))))))))))
+(do ((g79 : Word64.word))
+  (let (v508 : int * Word64.word * Word64.word * string * string) (tuple 10 (0w0 : Word64.word) (0w0 : Word64.word) "" "")
+  (let (v509 : Word64.word * string) (app g48 v508)
+  (let (v510 : Word64.word) (select 0 v509)
+  (let (v511 : unit) (setglobal g79 v510)
+  (return ()))))))
+(do ()
+  (let (v512 : bool) (prim poly_eq g79 (0w0 : Word64.word) : (Word64.word * Word64.word) -> bool)
+  (let (v513 : string * bool) (tuple "every resource released" v512)
+  (let (v514 : unit) (app g41 v513)
+  (return ())))))
+(do ()
+  (let (v515 : string) (prim string_concat g56 ".image" : (string * string) -> string)
+  (let (v516 : int) (prim rt_save v515 : string -> int)
+  (let (v517 : bool) (prim poly_eq v516 ~1 : (int * int) -> bool)
+  (let (v518 : string * bool) (tuple "no image" v517)
+  (let (v519 : unit) (app g41 v518)
+  (return ())))))))
+(do ()
+  (let (v520 : int) (prim sys_errno () : unit -> int)
+  (let (v521 : string) (prim sys_error_name v520 : int -> string)
+  (let (v522 : bool) (prim poly_eq v521 "EBUSY" : (string * string) -> bool)
+  (let (v523 : string * bool) (tuple "EBUSY" v522)
+  (let (v524 : unit) (app g41 v523)
+  (return ())))))))
+(do ()
+  (let (v525 : unit) (prim print "PASS raw addresses: scalars, bytes, calls, callbacks, function pointers, no image\n" : string -> unit)
+  (return ())))

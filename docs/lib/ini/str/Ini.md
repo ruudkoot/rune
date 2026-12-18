@@ -1,6 +1,6 @@
 # structure Ini
 
-[INI](../README.md) &rsaquo; INI &rsaquo; [Structures](../structures.md) &rsaquo; **Ini**
+[INI](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **Ini**
 
 |  |  |
 | --- | --- |
@@ -34,6 +34,8 @@ What each means is on [`INI`](../sig/INI.md); the types are this structure's own
 | val | [`configOf`](../sig/INI.md#val-configof) | `document -> IniConfig.config` |
 | val | [`diff`](../sig/INI.md#val-diff) | `document * document -> diff_entry list` |
 | val | [`empty`](../sig/INI.md#val-empty) | `IniConfig.config -> document` |
+| val | [`encode`](../sig/INI.md#val-encode) | `document -> string` |
+| val | [`encodeWith`](../sig/INI.md#val-encodewith) | `{blankLineBetweenSections : bool, commentPrefix : char, delimiter : char, dialect : IniConfig.dialect, emitBom : bool, encoding : Encoding.scheme, indent : string, lineEnding : string, quoteValues : bool, sortKeys : bool, sortSections : bool, spaceAroundDelimiter : bool} -> document -> string` |
 | val | [`entries`](../sig/INI.md#val-entries) | `document * section_key -> entry list` |
 | val | [`equal`](../sig/INI.md#val-equal) | `document * document -> bool` |
 | val | [`fromJson`](../sig/INI.md#val-fromjson) | `IniConfig.config -> Json.value -> document` |
@@ -70,8 +72,6 @@ What each means is on [`INI`](../sig/INI.md); the types are this structure's own
 | val | [`toDoc`](../sig/INI.md#val-todoc) | `{blankLineBetweenSections : bool, commentPrefix : char, delimiter : char, dialect : IniConfig.dialect, emitBom : bool, encoding : Encoding.scheme, indent : string, lineEnding : string, quoteValues : bool, sortKeys : bool, sortSections : bool, spaceAroundDelimiter : bool} -> document -> role Pretty.doc` |
 | val | [`toJson`](../sig/INI.md#val-tojson) | `json_multi_policy -> document -> Json.value` |
 | val | [`toList`](../sig/INI.md#val-tolist) | `document -> section list` |
-| val | [`toString`](../sig/INI.md#val-tostring) | `document -> string` |
-| val | [`toStringWith`](../sig/INI.md#val-tostringwith) | `{blankLineBetweenSections : bool, commentPrefix : char, delimiter : char, dialect : IniConfig.dialect, emitBom : bool, encoding : Encoding.scheme, indent : string, lineEnding : string, quoteValues : bool, sortKeys : bool, sortSections : bool, spaceAroundDelimiter : bool} -> document -> string` |
 | val | [`writeFile`](../sig/INI.md#val-writefile) | `{blankLineBetweenSections : bool, commentPrefix : char, delimiter : char, dialect : IniConfig.dialect, emitBom : bool, encoding : Encoding.scheme, indent : string, lineEnding : string, quoteValues : bool, sortKeys : bool, sortSections : bool, spaceAroundDelimiter : bool} -> string -> document -> unit` |
 
 ---

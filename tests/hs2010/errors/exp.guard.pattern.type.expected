@@ -1,0 +1,1 @@
+a pattern guard: the type `[a]` does not match `Maybe b`, for `[]` is not `Maybe`

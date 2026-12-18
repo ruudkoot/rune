@@ -1,6 +1,6 @@
 # signature COSTS
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; **COSTS**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; **COSTS**
 
 |  |  |
 | --- | --- |

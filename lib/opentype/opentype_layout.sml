@@ -20,6 +20,27 @@ struct
     nameId : int
   }
 
+  type gdef_info = {
+    raw : Word8Vector.vector option,
+    glyphClassOff : int,
+    markAttachOff : int,
+    markGlyphSetsOff : int
+  }
+
+  type lookup_header = {
+    lookupType : int,
+    lookupFlag : int,
+    subtableOffsets : int list,
+    markFilteringSet : int option
+  }
+
+  type value_record = {
+    xPos : int,
+    yPos : int,
+    xAdv : int,
+    yAdv : int
+  }
+
   (* ---- Common OpenType Layout subtable helpers (Coverage, ClassDef, FeatureList) ---- *)
 
   fun lookupCoverage (v : Word8Vector.vector, covOff : int, gid : int) : int option =
@@ -193,7 +214,273 @@ struct
     end
     handle B.BinError _ => []
 
-  (* ---- GPOS PairPos + legacy kern ---- *)
+  (* ---- GDEF table queries ---- *)
+
+  fun readGdef (font : OpenType.font) : gdef_info =
+    case OpenType.rawTable (font, "GDEF") of
+      NONE => {raw = NONE, glyphClassOff = 0, markAttachOff = 0, markGlyphSetsOff = 0}
+    | SOME v =>
+        let val len = Word8Vector.length v
+        in
+          if len < 12 then
+            {raw = NONE, glyphClassOff = 0, markAttachOff = 0, markGlyphSetsOff = 0}
+          else
+            let
+              val major = B.u16 (v, 0)
+              val minor = B.u16 (v, 2)
+              val gcOff = B.u16 (v, 4)
+              val maOff = B.u16 (v, 10)
+              val mgsOff =
+                if major = 1 andalso minor >= 2 andalso len >= 14 then B.u16 (v, 12)
+                else 0
+            in
+              {raw = SOME v, glyphClassOff = gcOff, markAttachOff = maOff, markGlyphSetsOff = mgsOff}
+            end
+        end
+        handle B.BinError _ =>
+          {raw = NONE, glyphClassOff = 0, markAttachOff = 0, markGlyphSetsOff = 0}
+
+  fun gdefGlyphClass (gdef : gdef_info, gid : int) : glyph_class =
+    case #raw gdef of
+      NONE => ClassUnassigned
+    | SOME v =>
+        if #glyphClassOff gdef = 0 then ClassUnassigned
+        else
+          case lookupClassDef (v, #glyphClassOff gdef, gid) of
+            1 => ClassBase
+          | 2 => ClassLigature
+          | 3 => ClassMark
+          | 4 => ClassComponent
+          | _ => ClassUnassigned
+
+  fun gdefMarkAttachClass (gdef : gdef_info, gid : int) : int =
+    case #raw gdef of
+      NONE => 0
+    | SOME v =>
+        if #markAttachOff gdef = 0 then 0
+        else lookupClassDef (v, #markAttachOff gdef, gid)
+
+  fun gdefInMarkGlyphSet (gdef : gdef_info, setIdx : int, gid : int) : bool =
+    case #raw gdef of
+      NONE => false
+    | SOME v =>
+        let
+          val mgsOff = #markGlyphSetsOff gdef
+          val len = Word8Vector.length v
+        in
+          if mgsOff <= 0 orelse mgsOff + 4 > len then false
+          else
+            let val cnt = B.u16 (v, mgsOff + 2)
+            in
+              if setIdx < 0 orelse setIdx >= cnt orelse mgsOff + 4 + setIdx * 4 + 4 > len then
+                false
+              else
+                let val covRel = B.u32 (v, mgsOff + 4 + setIdx * 4)
+                in
+                  if covRel <= 0 orelse mgsOff + covRel > len then false
+                  else Option.isSome (lookupCoverage (v, mgsOff + covRel, gid))
+                end
+            end
+        end
+        handle B.BinError _ => false
+
+  (* ---- ScriptList / LangSys / FeatureList / LookupList ---- *)
+
+  fun sortDedupLookups (xs : (int * int) list) : (int * int) list =
+    let
+      fun insert ((idx, arg), []) = [(idx, arg)]
+        | insert ((idx, arg), (h as (i2, a2)) :: t) =
+            if idx < i2 then (idx, arg) :: h :: t
+            else if idx = i2 then (idx, if arg <> 0 then arg else a2) :: t
+            else h :: insert ((idx, arg), t)
+    in
+      List.foldl insert [] xs
+    end
+
+  fun resolveScriptFeatureIndices (v : Word8Vector.vector, scriptTags : string list,
+                                   langTagOpt : string option) : int list option =
+    let val len = Word8Vector.length v
+    in
+      if len < 10 then NONE
+      else
+        let val slOff = B.u16 (v, 4)
+        in
+          if slOff <= 0 orelse slOff + 2 > len then NONE
+          else
+            let
+              val sCnt = B.u16 (v, slOff)
+              fun findScript wantTag =
+                let
+                  fun lp i =
+                    if i >= sCnt orelse slOff + 2 + i * 6 + 6 > len then NONE
+                    else if B.tag (v, slOff + 2 + i * 6) = wantTag then
+                      SOME (slOff + B.u16 (v, slOff + 2 + i * 6 + 4))
+                    else lp (i + 1)
+                in lp 0 end
+              fun tryScripts [] = NONE
+                | tryScripts (t :: tr) =
+                    case findScript t of
+                      SOME off => SOME off
+                    | NONE => tryScripts tr
+            in
+              case tryScripts scriptTags of
+                NONE => NONE
+              | SOME sOff =>
+                  if sOff + 4 > len then NONE
+                  else
+                    let
+                      val defLangRel = B.u16 (v, sOff)
+                      val langCnt = B.u16 (v, sOff + 2)
+                      fun findLang wantLang =
+                        let
+                          fun lp i =
+                            if i >= langCnt orelse sOff + 4 + i * 6 + 6 > len then NONE
+                            else if B.tag (v, sOff + 4 + i * 6) = wantLang then
+                              SOME (sOff + B.u16 (v, sOff + 4 + i * 6 + 4))
+                            else lp (i + 1)
+                        in lp 0 end
+                      val lsOffOpt =
+                        case langTagOpt of
+                          SOME lt =>
+                            (case findLang lt of
+                               SOME off => SOME off
+                             | NONE => if defLangRel > 0 then SOME (sOff + defLangRel) else NONE)
+                        | NONE => if defLangRel > 0 then SOME (sOff + defLangRel) else NONE
+                    in
+                      case lsOffOpt of
+                        NONE => NONE
+                      | SOME lsOff =>
+                          if lsOff + 6 > len then NONE
+                          else
+                            let
+                              val reqIdx = B.u16 (v, lsOff + 2)
+                              val fCnt = B.u16 (v, lsOff + 4)
+                              fun readF (i, acc) =
+                                if i >= fCnt orelse lsOff + 6 + i * 2 + 2 > len then List.rev acc
+                                else readF (i + 1, B.u16 (v, lsOff + 6 + i * 2) :: acc)
+                              val base = readF (0, [])
+                            in
+                              SOME (if reqIdx <> 0xFFFF then reqIdx :: base else base)
+                            end
+                    end
+            end
+        end
+    end
+    handle B.BinError _ => NONE
+
+  fun collectActiveLookups (v : Word8Vector.vector, scriptTags : string list,
+                            langTagOpt : string option,
+                            features : (string * int) list) : (int * int) list =
+    let
+      val len = Word8Vector.length v
+      fun featValue (t : string) : int option =
+        let
+          fun lp ([], cur) = cur
+            | lp ((ft, fv) :: r, cur) = lp (r, if ft = t then SOME fv else cur)
+        in lp (features, NONE) end
+    in
+      if len < 10 orelse List.null features then []
+      else
+        let val flOff = B.u16 (v, 6)
+        in
+          if flOff <= 0 orelse flOff + 2 > len then []
+          else
+            let
+              val fCnt = B.u16 (v, flOff)
+              val candidateIndices =
+                case resolveScriptFeatureIndices (v, scriptTags, langTagOpt) of
+                  SOME idxs => idxs
+                | NONE => List.tabulate (fCnt, fn i => i)
+              fun addFeatureIdx (fIdx, acc) =
+                if fIdx < 0 orelse fIdx >= fCnt orelse flOff + 2 + fIdx * 6 + 6 > len then acc
+                else
+                  let
+                    val rOff = flOff + 2 + fIdx * 6
+                    val ft = B.tag (v, rOff)
+                    val fRel = B.u16 (v, rOff + 4)
+                  in
+                    case featValue ft of
+                      NONE => acc
+                    | SOME fv =>
+                        if fv <= 0 then acc
+                        else
+                          let val fOff = flOff + fRel
+                          in
+                            if fOff + 4 > len then acc
+                            else
+                              let
+                                val lkCnt = B.u16 (v, fOff + 2)
+                                fun readLks (k, a) =
+                                  if k >= lkCnt orelse fOff + 4 + k * 2 + 2 > len then a
+                                  else readLks (k + 1, (B.u16 (v, fOff + 4 + k * 2), fv) :: a)
+                              in readLks (0, acc) end
+                          end
+                  end
+            in
+              sortDedupLookups (List.foldl addFeatureIdx [] candidateIndices)
+            end
+        end
+    end
+    handle B.BinError _ => []
+
+  fun readLookupHeader (tbl : Word8Vector.vector, llOff : int, lkIdx : int) : lookup_header option =
+    let val len = Word8Vector.length tbl
+    in
+      if llOff <= 0 orelse llOff + 2 > len then NONE
+      else
+        let val lkCnt = B.u16 (tbl, llOff)
+        in
+          if lkIdx < 0 orelse lkIdx >= lkCnt orelse llOff + 2 + lkIdx * 2 + 2 > len then NONE
+          else
+            let val lkOff = llOff + B.u16 (tbl, llOff + 2 + lkIdx * 2)
+            in
+              if lkOff + 6 > len then NONE
+              else
+                let
+                  val lkType = B.u16 (tbl, lkOff)
+                  val lkFlag = B.u16 (tbl, lkOff + 2)
+                  val stCnt = B.u16 (tbl, lkOff + 4)
+                  val subs =
+                    List.tabulate (stCnt, fn i =>
+                      if lkOff + 6 + i * 2 + 2 <= len then
+                        lkOff + B.u16 (tbl, lkOff + 6 + i * 2)
+                      else 0)
+                  val useMfs = Word.andb (Word.fromInt lkFlag, 0wx0010) <> 0w0
+                  val mfsOff = lkOff + 6 + stCnt * 2
+                  val mfs =
+                    if useMfs andalso mfsOff + 2 <= len then SOME (B.u16 (tbl, mfsOff))
+                    else NONE
+                in
+                  SOME {
+                    lookupType = lkType,
+                    lookupFlag = lkFlag,
+                    subtableOffsets = subs,
+                    markFilteringSet = mfs
+                  }
+                end
+            end
+        end
+    end
+    handle B.BinError _ => NONE
+
+  fun readExtensionSubtable (tbl : Word8Vector.vector, stOff : int)
+      : {lookupType : int, subtableOffset : int} option =
+    let val len = Word8Vector.length tbl
+    in
+      if stOff <= 0 orelse stOff + 8 > len then NONE
+      else
+        let
+          val fmt = B.u16 (tbl, stOff)
+          val extType = B.u16 (tbl, stOff + 2)
+          val extRel = B.u32 (tbl, stOff + 4)
+        in
+          if fmt <> 1 orelse extRel <= 0 orelse extRel > len - stOff then NONE
+          else SOME {lookupType = extType, subtableOffset = stOff + extRel}
+        end
+    end
+    handle B.BinError _ => NONE
+
+  (* ---- GPOS ValueRecord, PairPos, and legacy kern ---- *)
 
   fun popcount8 (n : int) : int =
     let
@@ -207,21 +494,30 @@ struct
       lp (0, 0)
     end
 
-  fun valueRecordXAdvance (v : Word8Vector.vector, off : int, vf : int) : int =
-    let val w = Word.fromInt vf
-    in
-      if Word.andb (w, 0wx0004) = 0w0 then 0
-      else
-        let
-          val priorWords = popcount8 (Word.toInt (Word.andb (w, 0wx0003)))
-          val xAdvOff = off + priorWords * 2
-        in
-          if xAdvOff + 2 <= Word8Vector.length v then B.i16 (v, xAdvOff)
-          else 0
-        end
-    end
+  fun valueRecordSize (vf : int) : int = popcount8 vf * 2
 
-  fun evalPairPosSubtable (v : Word8Vector.vector, stOff : int, leftGid : int, rightGid : int) : int option =
+  val zeroValueRecord : value_record = {xPos = 0, yPos = 0, xAdv = 0, yAdv = 0}
+
+  fun readValueRecord (v : Word8Vector.vector, off : int, vf : int) : value_record =
+    let
+      val w = Word.fromInt vf
+      val len = Word8Vector.length v
+      fun rd (b, curOff) =
+        if Word.andb (w, b) <> 0w0 then
+          let val vl = if curOff >= 0 andalso curOff + 2 <= len then B.i16 (v, curOff) else 0
+          in (vl, curOff + 2) end
+        else (0, curOff)
+      val (xp, o1) = rd (0wx0001, off)
+      val (yp, o2) = rd (0wx0002, o1)
+      val (xa, o3) = rd (0wx0004, o2)
+      val (ya, _)  = rd (0wx0008, o3)
+    in
+      {xPos = xp, yPos = yp, xAdv = xa, yAdv = ya}
+    end
+    handle B.BinError _ => zeroValueRecord
+
+  fun queryPairPosSubtable (v : Word8Vector.vector, stOff : int, leftGid : int, rightGid : int)
+      : {value1 : value_record, value2 : value_record, hasSecond : bool} option =
     let
       val len = Word8Vector.length v
     in
@@ -232,9 +528,10 @@ struct
           val covRel = B.u16 (v, stOff + 2)
           val vf1 = B.u16 (v, stOff + 4)
           val vf2 = B.u16 (v, stOff + 6)
-          val vr1Size = popcount8 vf1 * 2
-          val vr2Size = popcount8 vf2 * 2
+          val vr1Size = valueRecordSize vf1
+          val vr2Size = valueRecordSize vf2
           val pairVrSize = vr1Size + vr2Size
+          val hasSecond = Word.andb (Word.fromInt vf2, 0wxFF) <> 0w0
         in
           case lookupCoverage (v, stOff + covRel, leftGid) of
             NONE => NONE
@@ -262,7 +559,11 @@ struct
                             let val rOff = psOff + 2 + i * recSize
                             in
                               if B.u16 (v, rOff) = rightGid then
-                                SOME (valueRecordXAdvance (v, rOff + 2, vf1))
+                                SOME {
+                                  value1 = readValueRecord (v, rOff + 2, vf1),
+                                  value2 = readValueRecord (v, rOff + 2 + vr1Size, vf2),
+                                  hasSecond = hasSecond
+                                }
                               else NONE
                             end
                           else NONE
@@ -281,11 +582,26 @@ struct
                     val c2 = lookupClassDef (v, stOff + cd2Rel, rightGid)
                   in
                     if c1 < 0 orelse c1 >= c1Cnt orelse c2 < 0 orelse c2 >= c2Cnt then NONE
+                    else if pairVrSize = 0 then
+                      SOME {value1 = zeroValueRecord, value2 = zeroValueRecord, hasSecond = false}
                     else
-                      let val recOff = stOff + 16 + (c1 * c2Cnt + c2) * pairVrSize
+                      let
+                        val relByteInf =
+                          IntInf.* (IntInf.+ (IntInf.* (IntInf.fromInt c1, IntInf.fromInt c2Cnt),
+                                              IntInf.fromInt c2),
+                                    IntInf.fromInt pairVrSize)
+                        val availInf = IntInf.fromInt (len - stOff - 16)
                       in
-                        if recOff + pairVrSize > len then NONE
-                        else SOME (valueRecordXAdvance (v, recOff, vf1))
+                        if IntInf.> (IntInf.+ (relByteInf, IntInf.fromInt pairVrSize), availInf) then NONE
+                        else
+                          let val recOff = stOff + 16 + IntInf.toInt relByteInf
+                          in
+                            SOME {
+                              value1 = readValueRecord (v, recOff, vf1),
+                              value2 = readValueRecord (v, recOff + vr1Size, vf2),
+                              hasSecond = hasSecond
+                            }
+                          end
                       end
                   end
               else NONE
@@ -302,52 +618,34 @@ struct
         let
           val len = Word8Vector.length gpos
           val llOff = B.u16 (gpos, 8)
+          fun evalLookup lkIdx =
+            case readLookupHeader (gpos, llOff, lkIdx) of
+              NONE => 0
+            | SOME {lookupType, subtableOffsets, ...} =>
+                let
+                  fun trySubs [] = 0
+                    | trySubs (stOff :: rest) =
+                        let
+                          val resOpt =
+                            if lookupType = 2 then
+                              queryPairPosSubtable (gpos, stOff, leftGid, rightGid)
+                            else if lookupType = 9 then
+                              (case readExtensionSubtable (gpos, stOff) of
+                                 SOME {lookupType = 2, subtableOffset} =>
+                                   queryPairPosSubtable (gpos, subtableOffset, leftGid, rightGid)
+                               | _ => NONE)
+                            else NONE
+                        in
+                          case resOpt of
+                            SOME r => #xAdv (#value1 r)
+                          | NONE => trySubs rest
+                        end
+                in
+                  trySubs subtableOffsets
+                end
         in
           if llOff <= 0 orelse llOff + 2 > len then NONE
-          else
-            let
-              val lkCount = B.u16 (gpos, llOff)
-              fun evalLookup lkIdx =
-                if lkIdx < 0 orelse lkIdx >= lkCount orelse llOff + 2 + lkIdx * 2 + 2 > len then 0
-                else
-                  let
-                    val lkOff = llOff + B.u16 (gpos, llOff + 2 + lkIdx * 2)
-                  in
-                    if lkOff + 6 > len then 0
-                    else
-                      let
-                        val lkType = B.u16 (gpos, lkOff)
-                        val stCnt = B.u16 (gpos, lkOff + 4)
-                        fun trySubs i =
-                          if i >= stCnt orelse lkOff + 6 + i * 2 + 2 > len then 0
-                          else
-                            let
-                              val stOff = lkOff + B.u16 (gpos, lkOff + 6 + i * 2)
-                              val resOpt =
-                                if lkType = 2 then
-                                  evalPairPosSubtable (gpos, stOff, leftGid, rightGid)
-                                else if lkType = 9 andalso stOff + 8 <= len then
-                                  let
-                                    val extType = B.u16 (gpos, stOff + 2)
-                                    val extRel = B.u32 (gpos, stOff + 4)
-                                  in
-                                    if extType = 2 then
-                                      evalPairPosSubtable (gpos, stOff + extRel, leftGid, rightGid)
-                                    else NONE
-                                  end
-                                else NONE
-                            in
-                              case resOpt of
-                                SOME dx => dx
-                              | NONE => trySubs (i + 1)
-                            end
-                      in
-                        trySubs 0
-                      end
-                  end
-            in
-              SOME (List.foldl (fn (lkIdx, acc) => acc + evalLookup lkIdx) 0 kernLookups)
-            end
+          else SOME (List.foldl (fn (lkIdx, acc) => acc + evalLookup lkIdx) 0 kernLookups)
         end
     end
     handle B.BinError _ => NONE
@@ -463,23 +761,63 @@ struct
   (* ---- GDEF glyphClass ---- *)
 
   fun glyphClass (font : OpenType.font, gid : int) : glyph_class =
-    case OpenType.rawTable (font, "GDEF") of
-      NONE => ClassUnassigned
-    | SOME gdef =>
-        if Word8Vector.length gdef < 12 then ClassUnassigned
-        else
-          let
-            val cdOff = B.u16 (gdef, 4)
-            val cls = if cdOff = 0 then 0 else lookupClassDef (gdef, cdOff, gid)
-          in
-            case cls of
-              1 => ClassBase
-            | 2 => ClassLigature
-            | 3 => ClassMark
-            | 4 => ClassComponent
-            | _ => ClassUnassigned
-          end
-        handle B.BinError _ => ClassUnassigned
+    gdefGlyphClass (readGdef font, gid)
+
+  (* ---- GPOS optical size & post fixed-pitch ---- *)
+
+  fun opticalSizeFromGpos (font : OpenType.font) : real option =
+    case OpenType.rawTable (font, "GPOS") of
+      NONE => NONE
+    | SOME gpos =>
+        let val len = Word8Vector.length gpos
+        in
+          if len < 10 then NONE
+          else
+            let val flOff = B.u16 (gpos, 6)
+            in
+              if flOff <= 0 orelse flOff + 2 > len then NONE
+              else
+                let
+                  val cnt = B.u16 (gpos, flOff)
+                  fun scan i =
+                    if i >= cnt orelse flOff + 2 + i * 6 + 6 > len then NONE
+                    else
+                      let
+                        val rOff = flOff + 2 + i * 6
+                        val ft = B.tag (gpos, rOff)
+                      in
+                        if ft = "size" then
+                          let val fOff = flOff + B.u16 (gpos, rOff + 4)
+                          in
+                            if fOff + 4 > len then NONE
+                            else
+                              let val fpRel = B.u16 (gpos, fOff)
+                              in
+                                if fpRel = 0 orelse fOff + fpRel + 2 > len then NONE
+                                else
+                                  let val designSz = B.u16 (gpos, fOff + fpRel)
+                                  in
+                                    if designSz <= 0 then NONE
+                                    else if designSz >= 30 then SOME (Real.fromInt designSz / 10.0)
+                                    else SOME (Real.fromInt designSz)
+                                  end
+                              end
+                          end
+                        else scan (i + 1)
+                      end
+                in scan 0 end
+            end
+        end
+        handle B.BinError _ => NONE
+
+  fun isFixedPitch (font : OpenType.font) : bool =
+    case OpenType.rawTable (font, "post") of
+      NONE => false
+    | SOME post =>
+        if Word8Vector.length post >= 16 then
+          B.u32w (post, 12) <> 0w0
+        else false
+        handle B.BinError _ => false
 
   (* ---- featureTags ---- *)
 
@@ -531,14 +869,11 @@ struct
         [] => NONE
       | g0 :: rest =>
           if lkType = 7 then
-            if stOff + 8 > len then NONE
-            else
-              let
-                val extType = B.u16 (gsub, stOff + 2)
-                val extRel = B.u32 (gsub, stOff + 4)
-              in
-                trySubtableAt (gsub, extType, stOff + extRel, gids)
-              end
+            (case readExtensionSubtable (gsub, stOff) of
+               SOME {lookupType = extType, subtableOffset} =>
+                 if extType = 7 then NONE
+                 else trySubtableAt (gsub, extType, subtableOffset, gids)
+             | NONE => NONE)
           else if lkType = 1 then
             (* Single Substitution *)
             if stOff + 6 > len then NONE
@@ -667,39 +1002,108 @@ struct
             else
               let
                 val llOff = B.u16 (gsub, 8)
-                val lkCount = if llOff > 0 andalso llOff + 2 <= len then B.u16 (gsub, llOff) else 0
                 fun applyLookup (lkIdx, curGids) =
-                  if lkIdx < 0 orelse lkIdx >= lkCount orelse llOff + 2 + lkIdx * 2 + 2 > len then curGids
-                  else
-                    let val lkOff = llOff + B.u16 (gsub, llOff + 2 + lkIdx * 2)
-                    in
-                      if lkOff + 6 > len then curGids
-                      else
-                        let
-                          val lkType = B.u16 (gsub, lkOff)
-                          val stCnt = B.u16 (gsub, lkOff + 4)
-                          val subOffs =
-                            List.tabulate (stCnt, fn i =>
-                              if lkOff + 6 + i * 2 + 2 <= len then
-                                lkOff + B.u16 (gsub, lkOff + 6 + i * 2)
-                              else 0)
-                          fun tryAll ([], _) = NONE
-                            | tryAll (stOff :: sr, gs) =
-                                case trySubtableAt (gsub, lkType, stOff, gs) of
-                                  SOME res => SOME res
-                                | NONE => tryAll (sr, gs)
-                          fun walk ([], acc) = List.rev acc
-                            | walk (gs as (g :: r), acc) =
-                                case tryAll (subOffs, gs) of
-                                  SOME (outGs, after) => walk (after, List.revAppend (outGs, acc))
-                                | NONE => walk (r, g :: acc)
-                        in
-                          walk (curGids, [])
-                        end
-                    end
+                  case readLookupHeader (gsub, llOff, lkIdx) of
+                    NONE => curGids
+                  | SOME {lookupType, subtableOffsets, ...} =>
+                      let
+                        fun tryAll ([], _) = NONE
+                          | tryAll (stOff :: sr, gs) =
+                              case trySubtableAt (gsub, lookupType, stOff, gs) of
+                                SOME res => SOME res
+                              | NONE => tryAll (sr, gs)
+                        fun walk ([], acc) = List.rev acc
+                          | walk (gs as (g :: r), acc) =
+                              case tryAll (subtableOffsets, gs) of
+                                SOME (outGs, after) => walk (after, List.revAppend (outGs, acc))
+                              | NONE => walk (r, g :: acc)
+                      in
+                        walk (curGids, [])
+                      end
               in
                 List.foldl applyLookup gids lkIndices
               end
           end
           handle B.BinError _ => gids
+
+  fun applyGlyphFeature (font : OpenType.font, scriptTags : string list, langTagOpt : string option,
+                         featTag : string, featVal : int, gid : int) : int =
+    if featVal <= 0 then gid
+    else
+      case OpenType.rawTable (font, "GSUB") of
+        NONE => gid
+      | SOME gsub =>
+          let
+            val len = Word8Vector.length gsub
+          in
+            if len < 10 then gid
+            else
+              let
+                val llOff = B.u16 (gsub, 8)
+                val lookups = collectActiveLookups (gsub, scriptTags, langTagOpt, [(featTag, featVal)])
+                fun applyLk (lkIdx, curG) =
+                  case readLookupHeader (gsub, llOff, lkIdx) of
+                    NONE => curG
+                  | SOME {lookupType, subtableOffsets, ...} =>
+                      let
+                        fun trySub (t, stOff) =
+                          if stOff <= 0 orelse stOff + 6 > len then NONE
+                          else if t = 7 then
+                            (case readExtensionSubtable (gsub, stOff) of
+                               SOME {lookupType = extType, subtableOffset} =>
+                                 if extType = 7 then NONE else trySub (extType, subtableOffset)
+                             | NONE => NONE)
+                          else if t = 1 then
+                            let
+                              val fmt = B.u16 (gsub, stOff)
+                              val covOff = stOff + B.u16 (gsub, stOff + 2)
+                            in
+                              case lookupCoverage (gsub, covOff, curG) of
+                                NONE => NONE
+                              | SOME ci =>
+                                  if fmt = 1 then
+                                    SOME (Word.toInt (Word.andb (Word.fromInt (curG + B.i16 (gsub, stOff + 4)), 0wxFFFF)))
+                                  else if fmt = 2 andalso ci < B.u16 (gsub, stOff + 4)
+                                          andalso stOff + 6 + ci * 2 + 2 <= len then
+                                    SOME (B.u16 (gsub, stOff + 6 + ci * 2))
+                                  else NONE
+                            end
+                          else if t = 3 then
+                            let
+                              val covOff = stOff + B.u16 (gsub, stOff + 2)
+                              val cnt = B.u16 (gsub, stOff + 4)
+                            in
+                              case lookupCoverage (gsub, covOff, curG) of
+                                NONE => NONE
+                              | SOME ci =>
+                                  if ci >= cnt orelse stOff + 6 + ci * 2 + 2 > len then NONE
+                                  else
+                                    let val asOff = stOff + B.u16 (gsub, stOff + 6 + ci * 2)
+                                    in
+                                      if asOff + 2 > len then NONE
+                                      else
+                                        let
+                                          val gCnt = B.u16 (gsub, asOff)
+                                          val pick = Int.max (0, Int.min (gCnt - 1, featVal - 1))
+                                        in
+                                          if gCnt > 0 andalso asOff + 2 + pick * 2 + 2 <= len then
+                                            SOME (B.u16 (gsub, asOff + 2 + pick * 2))
+                                          else NONE
+                                        end
+                                    end
+                            end
+                          else NONE
+                        fun scanSubs [] = curG
+                          | scanSubs (stOff :: rest) =
+                              case trySub (lookupType, stOff) of
+                                SOME ng => ng
+                              | NONE => scanSubs rest
+                      in
+                        scanSubs subtableOffsets
+                      end
+              in
+                List.foldl (fn ((lkIdx, _), g) => applyLk (lkIdx, g)) gid lookups
+              end
+          end
+          handle B.BinError _ => gid
 end

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 25 of 25 entries documented |
+| Documentation | 40 of 40 entries documented |
 | Tests | not listed |
 | Source | [lib/jpeg/jpeg\_sig.sml](../../../../lib/jpeg/jpeg_sig.sml) |
 
@@ -35,7 +35,8 @@ length-limited optimal Huffman coding.
 [Types](#types) &middot;
 [Default configuration values](#default-configuration-values) &middot;
 [Non-decoding header inspection and decoding](#non-decoding-header-inspection-and-decoding) &middot;
-[Encoding (Baseline SOF0 and Progressive SOF2)](#encoding-baseline-sof0-and-progressive-sof2)
+[Encoding (Baseline SOF0 and Progressive SOF2)](#encoding-baseline-sof0-and-progressive-sof2) &middot;
+[File I/O and lossless metadata editing](#file-io-and-lossless-metadata-editing)
 
 ## Interface
 
@@ -141,9 +142,24 @@ sig
   val <a href="#val-inspectheader">inspectHeader</a> : Word8Vector.vector -&gt; header_info
   val <a href="#val-decode">decode</a> : Word8Vector.vector -&gt; Image.t
   val <a href="#val-decodewith">decodeWith</a> : decode_options -&gt; Word8Vector.vector -&gt; Image.t
+  val <a href="#val-decodewithlimits">decodeWithLimits</a> : limits -&gt; Word8Vector.vector -&gt; Image.t
   val <a href="#val-decodedocument">decodeDocument</a> : decode_options -&gt; Word8Vector.vector -&gt; document
+  val <a href="#val-decodedocumentwithlimits">decodeDocumentWithLimits</a> : limits -&gt; Word8Vector.vector -&gt; document
   val <a href="#val-encode">encode</a> : Image.t -&gt; Word8Vector.vector
   val <a href="#val-encodewith">encodeWith</a> : encode_options -&gt; Image.t -&gt; Word8Vector.vector
+  val <a href="#val-inspectheaderfile">inspectHeaderFile</a> : string -&gt; header_info
+  val <a href="#val-decodefile">decodeFile</a> : string -&gt; Image.t
+  val <a href="#val-decodefilewith">decodeFileWith</a> : decode_options -&gt; string -&gt; Image.t
+  val <a href="#val-decodefilewithlimits">decodeFileWithLimits</a> : limits -&gt; string -&gt; Image.t
+  val <a href="#val-decodedocumentfile">decodeDocumentFile</a> : decode_options -&gt; string -&gt; document
+  val <a href="#val-decodedocumentfilewithlimits">decodeDocumentFileWithLimits</a> : limits -&gt; string -&gt; document
+  val <a href="#val-writefile">writeFile</a> : string -&gt; Image.t -&gt; unit
+  val <a href="#val-writefilewith">writeFileWith</a> : encode_options -&gt; string -&gt; Image.t -&gt; unit
+  val <a href="#val-writeatomic">writeAtomic</a> : string -&gt; Image.t -&gt; unit
+  val <a href="#val-writeatomicwith">writeAtomicWith</a> : encode_options -&gt; string -&gt; Image.t -&gt; unit
+  val <a href="#val-updatemetadata">updateMetadata</a> : (metadata -&gt; metadata) -&gt; Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-updatemetadatafile">updateMetadataFile</a> : (metadata -&gt; metadata) -&gt; string -&gt; unit
+  val <a href="#val-updatemetadataatomic">updateMetadataAtomic</a> : (metadata -&gt; metadata) -&gt; string -&gt; unit
 end
 </pre>
 
@@ -542,6 +558,16 @@ val decodeWith : decode_options -> Word8Vector.vector -> Image.t
 
 **Example** `let val img = Image.fromBytes {width = 2, height = 2, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w64, 0w64, 0w64, 0w64]} val out = decodeWith defaultDecodeOptions (encode img) in Image.layout out = Image.Gray8 end`
 
+### <a name="val-decodewithlimits"></a>`decodeWithLimits`
+
+```sml
+val decodeWithLimits : limits -> Word8Vector.vector -> Image.t
+```
+
+`decodeWithLimits limits bytes` decodes a JPEG stream enforcing `limits` with default decoder options.
+
+**Raises** [`JpegError`](#exn-jpegerror) with [`LimitExceeded`](#con-limitexceeded) if dimensions, pixels, or metadata exceed `limits`, or on any JPEG decoding error.
+
 ### <a name="val-decodedocument"></a>`decodeDocument`
 
 ```sml
@@ -553,6 +579,14 @@ val decodeDocument : decode_options -> Word8Vector.vector -> document
 **Raises** [`JpegError`](#exn-jpegerror) if the stream is malformed, truncated, violates `limits`, or uses unsupported modes.
 
 **Example** `let val img = Image.fromBytes {width = 3, height = 2, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (18, fn _ => 0w120)} val doc = decodeDocument defaultDecodeOptions (encode img) in #width (#info doc) = 3 andalso Image.height (#image doc) = 2 end`
+
+### <a name="val-decodedocumentwithlimits"></a>`decodeDocumentWithLimits`
+
+```sml
+val decodeDocumentWithLimits : limits -> Word8Vector.vector -> document
+```
+
+`decodeDocumentWithLimits limits bytes` decodes both pixel image and metadata enforcing `limits` with default decoder options.
 
 ## Encoding (Baseline SOF0 and Progressive SOF2)
 
@@ -583,6 +617,116 @@ Supports Baseline SOF0 and Progressive SOF2 coding, quality 1..100, custom quant
 **Raises** [`JpegError`](#exn-jpegerror) if `quality` is outside `1..100`, `customQuantTables` or `restartInterval` is invalid, or limits are exceeded.
 
 **Example** `let val img = Image.fromBytes {width = 4, height = 4, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (48, fn _ => 0w128)} val opts = {quality = 90, subsampling = Sub444, progressive = true, optimizeHuffman = true, restartInterval = 0, dct = FastIntLlm, customQuantTables = NONE, metadata = defaultMetadata} in #mode (inspectHeader (encodeWith opts img)) = Progressive end`
+
+## File I/O and lossless metadata editing
+
+### <a name="val-inspectheaderfile"></a>`inspectHeaderFile`
+
+```sml
+val inspectHeaderFile : string -> header_info
+```
+
+`inspectHeaderFile path` reads JPEG header markers up to `SOS` from `path` in O(1) without reading entropy scan payloads.
+
+### <a name="val-decodefile"></a>`decodeFile`
+
+```sml
+val decodeFile : string -> Image.t
+```
+
+`decodeFile path` reads `path` and decodes it using [`defaultDecodeOptions`](#val-defaultdecodeoptions).
+
+### <a name="val-decodefilewith"></a>`decodeFileWith`
+
+```sml
+val decodeFileWith : decode_options -> string -> Image.t
+```
+
+`decodeFileWith opts path` reads `path` and decodes it with explicit `opts`.
+
+### <a name="val-decodefilewithlimits"></a>`decodeFileWithLimits`
+
+```sml
+val decodeFileWithLimits : limits -> string -> Image.t
+```
+
+`decodeFileWithLimits limits path` reads `path` and decodes it enforcing `limits`.
+
+### <a name="val-decodedocumentfile"></a>`decodeDocumentFile`
+
+```sml
+val decodeDocumentFile : decode_options -> string -> document
+```
+
+`decodeDocumentFile opts path` reads `path` and decodes both pixels and metadata using `opts`.
+
+### <a name="val-decodedocumentfilewithlimits"></a>`decodeDocumentFileWithLimits`
+
+```sml
+val decodeDocumentFileWithLimits : limits -> string -> document
+```
+
+`decodeDocumentFileWithLimits limits path` reads `path` and decodes both pixels and metadata enforcing `limits`.
+
+### <a name="val-writefile"></a>`writeFile`
+
+```sml
+val writeFile : string -> Image.t -> unit
+```
+
+`writeFile path img` encodes `img` with [`defaultEncodeOptions`](#val-defaultencodeoptions) and writes it to `path`.
+
+### <a name="val-writefilewith"></a>`writeFileWith`
+
+```sml
+val writeFileWith : encode_options -> string -> Image.t -> unit
+```
+
+`writeFileWith opts path img` encodes `img` with `opts` and writes it to `path`.
+
+### <a name="val-writeatomic"></a>`writeAtomic`
+
+```sml
+val writeAtomic : string -> Image.t -> unit
+```
+
+`writeAtomic path img` encodes `img` with [`defaultEncodeOptions`](#val-defaultencodeoptions) and writes it atomically to `path` via [`FileIo.withAtomicFile`](../../io/sig/FILE_IO.md#val-withatomicfile).
+
+### <a name="val-writeatomicwith"></a>`writeAtomicWith`
+
+```sml
+val writeAtomicWith : encode_options -> string -> Image.t -> unit
+```
+
+`writeAtomicWith opts path img` encodes `img` with `opts` and writes it atomically to `path` via [`FileIo.withAtomicFile`](../../io/sig/FILE_IO.md#val-withatomicfile).
+
+### <a name="val-updatemetadata"></a>`updateMetadata`
+
+```sml
+val updateMetadata : (metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector
+```
+
+`updateMetadata f bytes` updates `APPn` and `COM` metadata markers in `bytes` by applying `f` without decoding or re-encoding DCT coefficients or Huffman scan data.
+
+**Raises** [`JpegError`](#exn-jpegerror) if `bytes` has invalid header markers or the updated metadata exceeds marker segment limits.
+
+**Example** `let val img = Image.fromBytes {width = 2, height = 2, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (12, fn _ => 0w100)} val b0 = encode img val b1 = updateMetadata (fn m => {jfif = #jfif m, exif = #exif m, icc = #icc m, adobe = #adobe m, comments = ["hi"], rawAppMarkers = #rawAppMarkers m}) b0 val info = inspectHeader b1 in #comments (#metadata info) = ["hi"] end`
+
+### <a name="val-updatemetadatafile"></a>`updateMetadataFile`
+
+```sml
+val updateMetadataFile : (metadata -> metadata) -> string -> unit
+```
+
+`updateMetadataFile f path` updates JPEG metadata in `path` without re-encoding image scans and writes back to `path`.
+
+### <a name="val-updatemetadataatomic"></a>`updateMetadataAtomic`
+
+```sml
+val updateMetadataAtomic : (metadata -> metadata) -> string -> unit
+```
+
+`updateMetadataAtomic f path` updates JPEG metadata in `path` without re-encoding image scans and replaces `path` atomically.
 
 ---
 

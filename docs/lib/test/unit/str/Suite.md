@@ -1,6 +1,6 @@
 # structure Suite
 
-[Unit testing](../README.md) &rsaquo; Unit testing &rsaquo; [Structures](../structures.md) &rsaquo; **Suite**
+[Unit testing](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **Suite**
 
 |  |  |
 | --- | --- |

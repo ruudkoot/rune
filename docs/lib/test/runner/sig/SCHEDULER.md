@@ -1,6 +1,6 @@
 # signature SCHEDULER
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; **SCHEDULER**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; **SCHEDULER**
 
 |  |  |
 | --- | --- |

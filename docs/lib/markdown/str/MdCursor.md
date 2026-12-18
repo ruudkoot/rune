@@ -1,6 +1,6 @@
 # structure MdCursor
 
-[Markdown](../README.md) &rsaquo; Markdown &rsaquo; [Structures](../structures.md) &rsaquo; **MdCursor**
+[Markdown](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **MdCursor**
 
 |  |  |
 | --- | --- |
@@ -30,7 +30,7 @@ What each means is on [`MD_CURSOR`](../sig/MD_CURSOR.md); the types are this str
 | val | [`downBlock`](../sig/MD_CURSOR.md#val-downblock) | `cursor * int -> cursor option` |
 | val | [`downSection`](../sig/MD_CURSOR.md#val-downsection) | `cursor * string -> cursor option` |
 | val | [`firstChild`](../sig/MD_CURSOR.md#val-firstchild) | `cursor -> cursor option` |
-| val | [`fromDoc`](../sig/MD_CURSOR.md#val-fromdoc) | `MdDoc.doc -> cursor` |
+| val | [`fromDoc`](../sig/MD_CURSOR.md#val-fromdoc) | `{blocks : {astBlock : MdAst.block, bodyText : string, cleanSpan : (int * int) option, leadingTrivia : string, trailingNl : string} list, bomBytes : string, cfg : MdConfig.config, defaultLineEnding : string, deletedCount : int, fmTouched : bool, footerSpan : (int * int) option, footerTrivia : string, frontmatter : cst_fm option, insertedCount : int, source : string} -> cursor` |
 | val | [`insertAfter`](../sig/MD_CURSOR.md#val-insertafter) | `MdAst.block -> cursor -> cursor` |
 | val | [`insertBefore`](../sig/MD_CURSOR.md#val-insertbefore) | `MdAst.block -> cursor -> cursor` |
 | val | [`lastChild`](../sig/MD_CURSOR.md#val-lastchild) | `cursor -> cursor option` |
@@ -40,7 +40,7 @@ What each means is on [`MD_CURSOR`](../sig/MD_CURSOR.md); the types are this str
 | val | [`prevSibling`](../sig/MD_CURSOR.md#val-prevsibling) | `cursor -> cursor option` |
 | val | [`replaceBlock`](../sig/MD_CURSOR.md#val-replaceblock) | `MdAst.block -> cursor -> cursor` |
 | val | [`root`](../sig/MD_CURSOR.md#val-root) | `cursor -> cursor` |
-| val | [`toDoc`](../sig/MD_CURSOR.md#val-todoc) | `cursor -> MdDoc.doc` |
+| val | [`toDoc`](../sig/MD_CURSOR.md#val-todoc) | `cursor -> {blocks : {astBlock : MdAst.block, bodyText : string, cleanSpan : (int * int) option, leadingTrivia : string, trailingNl : string} list, bomBytes : string, cfg : MdConfig.config, defaultLineEnding : string, deletedCount : int, fmTouched : bool, footerSpan : (int * int) option, footerTrivia : string, frontmatter : cst_fm option, insertedCount : int, source : string}` |
 
 ---
 

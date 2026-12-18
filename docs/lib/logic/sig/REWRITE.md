@@ -1,6 +1,6 @@
 # signature REWRITE
 
-[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic &rsaquo; **REWRITE**
+[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic and solvers &rsaquo; **REWRITE**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # signature VECTOR_SORT
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; **VECTOR_SORT**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; **VECTOR_SORT**
 
 |  |  |
 | --- | --- |

@@ -4,7 +4,9 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `PngError`: [`inspectHeader`](sig/PNG.md#val-inspectheader) of PNG, [`decode`](sig/PNG.md#val-decode) of PNG, [`decodeWithLimits`](sig/PNG.md#val-decodewithlimits) of PNG, [`decodeDocument`](sig/PNG.md#val-decodedocument) of PNG, [`decodeDocumentWithLimits`](sig/PNG.md#val-decodedocumentwithlimits) of PNG, [`encode`](sig/PNG.md#val-encode) of PNG, [`encodeWith`](sig/PNG.md#val-encodewith) of PNG, [`encodeAnimation`](sig/PNG.md#val-encodeanimation) of PNG
+- `Domain`: [`readRows`](sig/PNG_STREAM.md#val-readrows) of PNG_STREAM
+- `Png.PngError`: [`openReader`](sig/PNG_STREAM.md#val-openreader) of PNG_STREAM, [`openWriter`](sig/PNG_STREAM.md#val-openwriter) of PNG_STREAM, [`writeRows`](sig/PNG_STREAM.md#val-writerows) of PNG_STREAM, [`closeWriter`](sig/PNG_STREAM.md#val-closewriter) of PNG_STREAM
+- `PngError`: [`inspectHeader`](sig/PNG.md#val-inspectheader) of PNG, [`decode`](sig/PNG.md#val-decode) of PNG, [`decodeWithLimits`](sig/PNG.md#val-decodewithlimits) of PNG, [`decodeDocument`](sig/PNG.md#val-decodedocument) of PNG, [`decodeDocumentWithLimits`](sig/PNG.md#val-decodedocumentwithlimits) of PNG, [`encode`](sig/PNG.md#val-encode) of PNG, [`encodeWith`](sig/PNG.md#val-encodewith) of PNG, [`encodeAnimation`](sig/PNG.md#val-encodeanimation) of PNG, [`inspectHeaderFile`](sig/PNG.md#val-inspectheaderfile) of PNG, [`updateMetadata`](sig/PNG.md#val-updatemetadata) of PNG
 
 ---
 

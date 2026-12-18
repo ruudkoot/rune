@@ -1,6 +1,6 @@
 # structure Xslt
 
-[XSLT](../README.md) &rsaquo; XSLT &rsaquo; [Structures](../structures.md) &rsaquo; **Xslt**
+[XSLT](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **Xslt**
 
 |  |  |
 | --- | --- |
@@ -28,7 +28,7 @@ What each means is on [`XSLT`](../sig/XSLT.md); the types are this structure's o
 | type | [`compiled_stylesheet`](../sig/XSLT.md#type-compiled_stylesheet) | *a type of its own* |
 | type | [`output_result`](../sig/XSLT.md#type-output_result) | `{principal : Xdm.seq, principalFormat : XdmSerialize.params, secondary : (Uri.t * Xdm.seq * XdmSerialize.params) list}` |
 | type | [`run_config`](../sig/XSLT.md#type-run_config) | *a type of its own* |
-| exception | [`XsltError`](../sig/XSLT.md#exn-xslterror) | `of {code : {localName : string, prefix : string option, uri : string option}, message : string, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} option}` |
+| exception | [`XsltError`](../sig/XSLT.md#exn-xslterror) | `of {code : {localName : string, prefix : string option, uri : string option}, message : string, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} option}` |
 | val | [`compilePackage`](../sig/XSLT.md#val-compilepackage) | `compile_config -> {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version} -> compiled_package` |
 | val | [`compilePattern`](../sig/XSLT.md#val-compilepattern) | `(string -> string option) * string -> compiled_pattern` |
 | val | [`compileStylesheet`](../sig/XSLT.md#val-compilestylesheet) | `compile_config -> {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version} -> compiled_stylesheet` |

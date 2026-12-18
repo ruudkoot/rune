@@ -20,8 +20,12 @@
    type variable applied to types (App: Haskell's `m a`), whose variable
    stands for a type name not yet given its last arguments (a Con with
    fewer arguments than its datatype's parameters: `maybe`, of `'a maybe`);
-   and a forall in a field (Forall: a dictionary's polymorphic method),
-   which binds its own generic variables. A forall is the same type as
+   and a forall (Forall), which binds its own generic variables: a field's
+   (a dictionary's polymorphic method), and, Mid's types being of rank N
+   (D37 (b) of docs/plans/language/haskell2010.md), a parameter's, a
+   binder's or a result's, on either side of an arrow, and what a type
+   variable or a type name's parameter stands for (Mid is impredicative:
+   D1 of docs/plans/ir/mid-proposals.md). A forall is the same type as
    another that differs from it only in the names of the variables it
    binds, so that two foralls are equal where they are the same node or
    are so (equal), though only the same node is one.
@@ -59,7 +63,7 @@ struct
       | Arrow of ty * ty
       | ExnCon                            (* an exception constructor *)
       | App of ty * ty list               (* a type variable, Gen or Var, applied to types *)
-      | Forall of int list * ty           (* a field's polymorphic type: the generic variables it binds, its body *)
+      | Forall of int list * ty           (* a polymorphic type: the generic variables it binds, its body *)
     (* the node of each view, made where there is none yet; app of a type
        name is the type name given more arguments, of an application the
        application given more, and of no arguments its head; forall of no
@@ -661,6 +665,9 @@ struct
   val string = con (#stamp Types.stringTycon, "string", [])
   val exn = con (#stamp Types.exnTycon, "exn", [])
   val unit = tuple []
+  (* the erased type (Types.anyTycon) *)
+  val any = con (#stamp Types.anyTycon, #name Types.anyTycon, [])
+  fun isAny (t : ty) : bool = case view t of Con (s, _, _) => s = #stamp Types.anyTycon | _ => false
   fun list t = con (#stamp Types.listTycon, "list", [t])
   fun refTy t = con (#stamp Types.refTycon, "ref", [t])
 
@@ -704,6 +711,24 @@ struct
   val nextBound = ref 0
   val () = CompilerState.cellRoot ("Ty.nextBound", nextBound)
   fun freshBound () = (nextBound := !nextBound - 1; !nextBound - 1000000000)
+
+  (* Whether a forall in t binds one of vs: each node once, and none
+     without a forall in it *)
+  fun bindsOneOf (vs : int list, t : ty) : bool =
+    hasForall t andalso
+    let
+      val seen : unit IntTable.table = IntTable.table 16
+      fun go t =
+        hasForall t andalso not (isSome (IntTable.find (seen, id t)))
+        andalso (IntTable.insert (seen, id t, ());
+                 case view t of
+                   Forall (ws, b) => List.exists (fn w => List.exists (fn v => v = w) vs) ws orelse go b
+                 | Con (_, _, xs) => List.exists go xs
+                 | Tuple xs => List.exists go xs
+                 | Arrow (a, b) => go a orelse go b
+                 | App (h, xs) => go h orelse List.exists go xs
+                 | _ => false)
+    in go t end
 
   (* The generic variables of a scheme made the types an instance gives
      them: SOME the substitution where the instance is one, NONE where it is
@@ -822,13 +847,17 @@ struct
                 in IntTable.insert (done, id t, u); u end
       in go t end
   (* A forall's body with s made of its free variables, those it binds
-     made anew where a type s gives names one of them *)
+     made anew where a type s gives names one of them or has a forall that
+     binds one (Mid being impredicative, a type given may be a forall: the
+     mid-proposals roadmap's D1), so that no forall binds a variable of one
+     around it again (MidLint) *)
   and under (s : ty IntMap.map, vs : int list, b : ty) : ty =
     let
       val s = List.foldl (fn (v, s) => if IntMap.member (s, v) then IntMap.remove (s, v) else s) s vs
       val given = List.mapPartial (fn g => IntMap.find (s, g)) (gens b)
+      fun meets t = List.exists (fn g => List.exists (fn v => v = g) vs) (gens t) orelse bindsOneOf (vs, t)
     in
-      if List.exists (fn v => List.exists (fn t => List.exists (fn g => g = v) (gens t)) given) vs then
+      if List.exists meets given then
         let
           val ws = List.map (fn _ => freshBound ()) vs
           val s = ListPair.foldl (fn (v, w, s) => IntMap.insert (s, v, gen w)) s (vs, ws)
@@ -837,7 +866,7 @@ struct
     end
 
   (* A forall's body at the types given for the variables it binds: what a
-     polymorphic field is at an instance (MidLint) *)
+     variable whose type is a forall is at an instance (MidLint) *)
   fun instantiate (t : ty, args : ty list) : ty option =
     case view t of
       Forall (vs, b) =>

@@ -141,15 +141,15 @@ struct
     end
 
   fun tokSpan (p : parser, t : L.token) : Asn1Pos.span = {
-    source = Asn1Config.source (#cfg p),
-    startPos = {byteOffset = #startOff t, bitOffset = 0, line = #line t, column = #col t},
-    endPos = {byteOffset = #endOff t, bitOffset = 0, line = #line t, column = #col t + (#endOff t - #startOff t)}
+    source = Asn1Config.sourceNameOf (#cfg p),
+    startPos = {byteOffset = IntInf.fromInt (#startOff t), bitOffset = 0, line = #line t, column = #col t},
+    endPos = {byteOffset = IntInf.fromInt (#endOff t), bitOffset = 0, line = #line t, column = #col t + (#endOff t - #startOff t)}
   }
 
   fun spanBetween (p : parser, t1 : L.token, t2 : L.token) : Asn1Pos.span = {
-    source = Asn1Config.source (#cfg p),
-    startPos = {byteOffset = #startOff t1, bitOffset = 0, line = #line t1, column = #col t1},
-    endPos = {byteOffset = #endOff t2, bitOffset = 0, line = #line t2, column = #col t2}
+    source = Asn1Config.sourceNameOf (#cfg p),
+    startPos = {byteOffset = IntInf.fromInt (#startOff t1), bitOffset = 0, line = #line t1, column = #col t1},
+    endPos = {byteOffset = IntInf.fromInt (#endOff t2), bitOffset = 0, line = #line t2, column = #col t2}
   }
 
   fun parseFail (p : parser, msg) =
@@ -166,7 +166,7 @@ struct
       val d = !(#depth p) + 1
       val () = #depth p := d
     in
-      case #maxDepth (Asn1Config.limits (#cfg p)) of
+      case #maxDepth (Asn1Config.limitsOf (#cfg p)) of
           SOME lim =>
             if d > lim then
               raise Asn1Pos.Asn1Error {

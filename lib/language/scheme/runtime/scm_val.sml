@@ -607,7 +607,7 @@ struct
 
   (* ---- Global symbol table and monotonic counters ---- *)
 
-  val symTable : StringIntern.table = StringIntern.create 256
+  val symTable : StringIntern.table = StringIntern.new 256
 
   fun internSym (name : string) : scm_val =
     Sym (StringIntern.intern (symTable, name), name)

@@ -93,9 +93,9 @@ struct
         val () = Scenarios.success (command "translate-native" "" [bin ^ "/runeopt", "stack.rbc", "-o", "hello-native"])
         val () = Scenarios.bytecode (work ^ "/hello-native")
         val () = Scenarios.output (command "native" "" [work ^ "/hello-native"]) "hello\n"
-        (* json is written on collections, unicode, pretty and regex: as `make docs`, name where their pages are *)
+        (* json is written on collections, unicode, pretty, source and io: as `make docs`, name where their pages are *)
         val () = Scenarios.success (command "runedoc" "" ([bin ^ "/runedoc", "--library", "json"]
-                   @ List.concat (List.map (fn l => ["--library-docs", l, "../" ^ l]) ["collections", "unicode", "pretty", "regex"])
+                   @ List.concat (List.map (fn l => ["--library-docs", l, "../" ^ l]) ["collections", "unicode", "pretty", "source", "io"])
                    @ ["--out", "doc"]))
         val () = Scenarios.bytecode (work ^ "/doc/README.md")
         val input = work ^ "/repl.input"

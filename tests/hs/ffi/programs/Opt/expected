@@ -1,0 +1,24 @@
+1 io: three calls in order
+  io A
+  io B
+  io A
+2 io: one action run twice, one never run, one seq'd
+  io A
+  io A
+3 io: a result discarded by >>, and one bound and unused
+  io B
+  io B
+4 pure: a let not demanded (lazyIf False)
+5 pure: a let demanded (lazyIf True): one line
+  pure lazyIf True
+6 pure: an argument pick does not demand
+7 pure: one let used twice (shared: one line)
+  pure shared
+8 pure: the same call in a loop of 3 (3 lines unless floated, 1 if floated)
+  pure loop
+  pure loop
+  pure loop
+9 pure: strict in its argument, lazily applied
+  q left unevaluated
+10 end
+status 0

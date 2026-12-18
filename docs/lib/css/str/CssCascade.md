@@ -1,19 +1,19 @@
 # structure CssCascade
 
-[CSS](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **CssCascade**
+[CSS](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **CssCascade**
 
 |  |  |
 | --- | --- |
 | Signature | [`CSS_CASCADE`](../sig/CSS_CASCADE.md) |
 | Status | required |
-| Members | 14 |
+| Members | 16 |
 | Tests | not listed |
 | Source | [lib/css/css\_cascade.sml](../../../../lib/css/css_cascade.sml) |
 
 ## Synopsis
 
 ```sml
-structure CssCascade :> CSS_CASCADE
+structure CssCascade : CSS_CASCADE
 ```
 
 ## Members
@@ -22,19 +22,21 @@ What each means is on [`CSS_CASCADE`](../sig/CSS_CASCADE.md); the types are this
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`computed_style`](../sig/CSS_CASCADE.md#type-computed_style) | *a type of its own* |
+| type | [`computed_style`](../sig/CSS_CASCADE.md#type-computed_style) | `{customs : string StringMap.map, props : string StringMap.map}` |
 | type | [`config`](../sig/CSS_CASCADE.md#type-config) | `{authorSheets : CssSheet.sheet_item list list, importResolver : (string -> string option) option, matchEnv : {activeStates : string list, namespaces : (string option * string) list, targetId : string option}, media : {colorScheme : CssMedia.color_scheme, heightPx : real, mediaType : CssMedia.media_type, reducedMotion : bool, resolutionDpi : real, widthPx : real}, presAttrNames : string list -> string list, registry : registry, userAgentSheets : CssSheet.sheet_item list list}` |
 | type | [`property_spec`](../sig/CSS_CASCADE.md#type-property_spec) | `{inherited : bool, initial : string, name : string}` |
-| type | [`registry`](../sig/CSS_CASCADE.md#type-registry) | *a type of its own* |
-| val | [`cascadeDocument`](../sig/CSS_CASCADE.md#val-cascadedocument) | `config -> {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version} -> computed_style vector` |
-| val | [`defaultSvgConfig`](../sig/CSS_CASCADE.md#val-defaultsvgconfig) | `config` |
+| type | [`registry`](../sig/CSS_CASCADE.md#type-registry) | `property_spec StringMap.map` |
+| val | [`allCustom`](../sig/CSS_CASCADE.md#val-allcustom) | `computed_style -> (string * string) list` |
+| val | [`allProperties`](../sig/CSS_CASCADE.md#val-allproperties) | `computed_style -> (string * string) list` |
+| val | [`coreRegistry`](../sig/CSS_CASCADE.md#val-coreregistry) | `registry` |
+| val | [`defaultConfig`](../sig/CSS_CASCADE.md#val-defaultconfig) | `config` |
 | val | [`emptyRegistry`](../sig/CSS_CASCADE.md#val-emptyregistry) | `registry` |
 | val | [`get`](../sig/CSS_CASCADE.md#val-get) | `computed_style * string -> string option` |
 | val | [`getCustom`](../sig/CSS_CASCADE.md#val-getcustom) | `computed_style * string -> string option` |
 | val | [`lookupProperty`](../sig/CSS_CASCADE.md#val-lookupproperty) | `registry * string -> property_spec option` |
 | val | [`register`](../sig/CSS_CASCADE.md#val-register) | `property_spec -> registry -> registry` |
+| val | [`registerAll`](../sig/CSS_CASCADE.md#val-registerall) | `property_spec list -> registry -> registry` |
 | val | [`resolveVars`](../sig/CSS_CASCADE.md#val-resolvevars) | `(string * string) list * CssSyntax.component_value list -> CssSyntax.component_value list option` |
-| val | [`svgRegistry`](../sig/CSS_CASCADE.md#val-svgregistry) | `registry` |
 | val | [`toList`](../sig/CSS_CASCADE.md#val-tolist) | `computed_style -> (string * string) list` |
 
 ---

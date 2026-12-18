@@ -491,7 +491,33 @@ struct
     ("net_if_name", 485, 1),
     ("net_sendfile", 486, 4),
     ("net_icmp_echo", 487, 4),
-    ("net_stable_bytes", 488, 1)
+    ("net_stable_bytes", 488, 1),
+    ("int_add_wrap", 489, 2),
+    ("int_sub_wrap", 490, 2),
+    ("int_mul_wrap", 491, 2),
+    ("int_neg_wrap", 492, 1),
+    ("int_abs_wrap", 493, 1),
+    ("int_quot_wrap", 494, 2),
+    ("int_div_wrap", 495, 2),
+    ("intinf_to_int_wrap", 496, 1),
+    ("int_andb", 497, 2),
+    ("int_orb", 498, 2),
+    ("int_xorb", 499, 2),
+    ("int_notb", 500, 1),
+    ("int_lsl", 501, 2),
+    ("int_lsr", 502, 2),
+    ("int_asr", 503, 2),
+    ("address_peek_int", 504, 2),
+    ("address_peek_word64", 505, 2),
+    ("address_peek_real", 506, 2),
+    ("address_poke_int", 507, 3),
+    ("address_poke_word64", 508, 3),
+    ("address_poke_real", 509, 3),
+    ("address_peek_bytes", 510, 2),
+    ("address_poke_bytes", 511, 2),
+    ("address_of", 512, 1),
+    ("address_adopt", 513, 1),
+    ("address_call", 514, 2)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -639,6 +665,19 @@ struct
     "intinf_order",
     "intinf_is_small",
     "thunk_make",
+    "int_add_wrap",
+    "int_sub_wrap",
+    "int_mul_wrap",
+    "int_neg_wrap",
+    "int_abs_wrap",
+    "intinf_to_int_wrap",
+    "int_andb",
+    "int_orb",
+    "int_xorb",
+    "int_notb",
+    "int_lsl",
+    "int_lsr",
+    "int_asr",
     (* the compiler's own (PrimIsa.compilerOwn), which Lower makes others of *)
     "functor_cast",
     "functor_marker",
@@ -648,6 +687,22 @@ struct
     "open_cast"
   ])
   fun removable name = StringMap.member (removables, name)
+  (* the raw-address family (PrimIsa.addressGroup; docs/ffi/addresses.md),
+     which the elaborator refuses to every SML program *)
+  val addresses = StringMap.fromList (List.map (fn n => (n, ())) [
+    "address_peek_int",
+    "address_peek_word64",
+    "address_peek_real",
+    "address_poke_int",
+    "address_poke_word64",
+    "address_poke_real",
+    "address_peek_bytes",
+    "address_poke_bytes",
+    "address_of",
+    "address_adopt",
+    "address_call"
+  ])
+  fun address name = StringMap.member (addresses, name)
   (* what each primitive takes and gives, from the type of its
      description (PrimTys): Low.rep's codes (docs/bytecode.md, The
      representations), 0 where the type says nothing; by its number
@@ -1148,7 +1203,33 @@ struct
             (* net_if_name *) ([1], 6),
             (* net_sendfile *) ([1, 1, 1, 1], 1),
             (* net_icmp_echo *) ([6, 6, 1, 6], 1),
-            (* net_stable_bytes *) ([8], 1)]);
+            (* net_stable_bytes *) ([8], 1),
+            (* int_add_wrap *) ([1, 1], 1),
+            (* int_sub_wrap *) ([1, 1], 1),
+            (* int_mul_wrap *) ([1, 1], 1),
+            (* int_neg_wrap *) ([1], 1),
+            (* int_abs_wrap *) ([1], 1),
+            (* int_quot_wrap *) ([1, 1], 1),
+            (* int_div_wrap *) ([1, 1], 1),
+            (* intinf_to_int_wrap *) ([0], 1),
+            (* int_andb *) ([1, 1], 1),
+            (* int_orb *) ([1, 1], 1),
+            (* int_xorb *) ([1, 1], 1),
+            (* int_notb *) ([1], 1),
+            (* int_lsl *) ([1, 1], 1),
+            (* int_lsr *) ([1, 1], 1),
+            (* int_asr *) ([1, 1], 1),
+            (* address_peek_int *) ([1, 10], 1),
+            (* address_peek_word64 *) ([1, 10], 10),
+            (* address_peek_real *) ([1, 10], 3),
+            (* address_poke_int *) ([1, 10, 1], 8),
+            (* address_poke_word64 *) ([1, 10, 10], 8),
+            (* address_poke_real *) ([1, 10, 3], 8),
+            (* address_peek_bytes *) ([10, 1], 6),
+            (* address_poke_bytes *) ([10, 6], 8),
+            (* address_of *) ([10], 10),
+            (* address_adopt *) ([10], 10),
+            (* address_call *) ([10, 6], 6)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
 end
@@ -1661,7 +1742,33 @@ struct
              (* net_if_name *) ([Con ("int", [])], Con ("string", [])),
              (* net_sendfile *) ([Con ("int", []), Con ("int", []), Con ("int", []), Con ("int", [])], Con ("int", [])),
              (* net_icmp_echo *) ([Con ("string", []), Con ("string", []), Con ("int", []), Con ("bytearray", [])], Con ("int", [])),
-             (* net_stable_bytes *) ([Con ("unit", [])], Con ("int", []))]
+             (* net_stable_bytes *) ([Con ("unit", [])], Con ("int", [])),
+             (* int_add_wrap *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_sub_wrap *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_mul_wrap *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_neg_wrap *) ([Con ("int", [])], Con ("int", [])),
+             (* int_abs_wrap *) ([Con ("int", [])], Con ("int", [])),
+             (* int_quot_wrap *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_div_wrap *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* intinf_to_int_wrap *) ([Con ("IntInf.int", [])], Con ("int", [])),
+             (* int_andb *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_orb *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_xorb *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_notb *) ([Con ("int", [])], Con ("int", [])),
+             (* int_lsl *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_lsr *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* int_asr *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* address_peek_int *) ([Con ("int", []), Con ("Word64.word", [])], Con ("int", [])),
+             (* address_peek_word64 *) ([Con ("int", []), Con ("Word64.word", [])], Con ("Word64.word", [])),
+             (* address_peek_real *) ([Con ("int", []), Con ("Word64.word", [])], Con ("real", [])),
+             (* address_poke_int *) ([Con ("int", []), Con ("Word64.word", []), Con ("int", [])], Con ("unit", [])),
+             (* address_poke_word64 *) ([Con ("int", []), Con ("Word64.word", []), Con ("Word64.word", [])], Con ("unit", [])),
+             (* address_poke_real *) ([Con ("int", []), Con ("Word64.word", []), Con ("real", [])], Con ("unit", [])),
+             (* address_peek_bytes *) ([Con ("Word64.word", []), Con ("int", [])], Con ("string", [])),
+             (* address_poke_bytes *) ([Con ("Word64.word", []), Con ("string", [])], Con ("unit", [])),
+             (* address_of *) ([Con ("Word64.word", [])], Con ("Word64.word", [])),
+             (* address_adopt *) ([Con ("Word64.word", [])], Con ("Word64.word", [])),
+             (* address_call *) ([Con ("Word64.word", []), Con ("string", [])], Tuple [Con ("bool", []), Con ("Word64.word", []), Con ("string", []), Con ("string", []), Con ("int", []), Con ("Word32.word", [])])]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

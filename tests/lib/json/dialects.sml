@@ -168,7 +168,11 @@ struct
       check ("caret diagnostic names file and line 2",
              String.isSubstring "cfg.json:2:14:" diag
              andalso String.isSubstring "2 |   \"a\": [1, 2,]" diag
-             andalso String.isSubstring "^" diag)
+             andalso String.isSubstring "^" diag);
+      check ("defaultEmit matches compactEmit and Json.encode",
+             let val v = Json.Object [("a", Json.int 1), ("b", Json.Array [Json.Bool true, Json.String "hi"])]
+             in JsonConfig.defaultEmit = JsonConfig.compactEmit
+                andalso Json.encodeWith JsonConfig.defaultEmit v = Json.encode v end)
     end
 
   val tests =

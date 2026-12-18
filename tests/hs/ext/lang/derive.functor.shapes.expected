@@ -1,0 +1,4 @@
+Node (Node Leaf 2 Leaf) 4 Leaf
+(Just "1",["2","3"],"4","5")
+Pair (True,3)
+R {count = 1, item = Just False}

@@ -173,7 +173,14 @@ struct
     parseReader (cfg, IniStream.fromBytes cfg bytes)
 
   fun parseFile (cfg : IniConfig.config) (path : string) : document =
-    parseBytes cfg (IniInput.readFileBytes path)
+    let
+      val cfg' =
+        case IniConfig.sourceNameOf cfg of
+          SOME _ => cfg
+        | NONE => IniConfig.withSourceName (SOME path) cfg
+    in
+      parseBytes cfg' (IniInput.readFileBytesBounded (#maxInputBytes (IniConfig.limitsOf cfg'), path))
+    end
 
   (* ---- Inspection & lookup ---- *)
 
@@ -478,7 +485,7 @@ struct
       val cur = CharBuf.new 64
       fun loop (i, itemsRev) =
         if i >= n then
-          let val tail = CharBuf.contents cur
+          let val tail = CharBuf.toString cur
           in
             if String.size tail = 0 andalso List.null itemsRev then []
             else if String.size tail = 0 then List.rev itemsRev
@@ -502,7 +509,7 @@ struct
               end
             else if c = sep then
               let
-                val item = CharBuf.contents cur
+                val item = CharBuf.toString cur
                 val () = CharBuf.clear cur
               in
                 loop (i + 1, item :: itemsRev)
@@ -738,7 +745,7 @@ struct
       List.map sortEnts allSecs
     end
 
-  fun toStringWith (opts : IniConfig.emit_config) (d : document) : string =
+  fun encodeWith (opts : IniConfig.emit_config) (d : document) : string =
     let
       val buf = CharBuf.new 64
       val w = IniStream.writerToSink opts (fn s => CharBuf.pushString (buf, s))
@@ -768,14 +775,14 @@ struct
       val () = IniStream.writeEvent (w, IniStream.EndDocument)
       val () = IniStream.finishWriter w
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
-  fun toString (d : document) : string =
-    toStringWith (IniConfig.emitFor (IniConfig.dialectOf (#cfg d))) d
+  fun encode (d : document) : string =
+    encodeWith (IniConfig.emitFor (IniConfig.dialectOf (#cfg d))) d
 
   fun toBytes (opts : IniConfig.emit_config) (d : document) : Word8Vector.vector =
-    IniInput.encodeWithBom (#encoding opts, #emitBom opts, toStringWith opts d)
+    IniInput.encodeWithBom (#encoding opts, #emitBom opts, encodeWith opts d)
 
   fun writeFile (opts : IniConfig.emit_config) (path : string) (d : document) : unit =
     IniInput.atomicWriteBytes (path, toBytes opts d)

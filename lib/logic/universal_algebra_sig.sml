@@ -2,7 +2,7 @@
    checking and search, explainable congruence closure, and verifiable Birkhoff
    equational proof trees.
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature UNIVERSAL_ALGEBRA =
 sig
   (* A finite many-sorted Sigma-algebra with carrier elements `0 .. size(s)-1` per sort. *)

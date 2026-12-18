@@ -10,6 +10,6 @@ struct
   val insertIfAbsent = StringMap.insertIfAbsent
   val remove = StringMap.remove
   val foldli = StringMap.foldli
-  val toList = StringMap.listItemsi
-  val size = StringMap.numItems
+  val toList = StringMap.toList
+  val size = StringMap.size
 end

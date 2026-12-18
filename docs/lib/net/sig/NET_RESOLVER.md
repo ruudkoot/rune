@@ -1,6 +1,6 @@
 # signature NET_RESOLVER
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; **NET_RESOLVER**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; **NET_RESOLVER**
 
 |  |  |
 | --- | --- |

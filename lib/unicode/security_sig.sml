@@ -9,7 +9,7 @@
    warnings rather than the rules of a language. The data are those of the
    version `version`.
 
-   Area: Unicode *)
+   Area: Text and terminals *)
 signature UNICODE_SECURITY =
 sig
   (* The version of Unicode and of UTS #39 whose data are followed.
@@ -71,7 +71,7 @@ sig
      `s`, the scripts that every code point of `s` has, or `NONE` for every
      script.
 
-     Example: `resolvedScripts "x\206\187" = SOME [] andalso resolvedScripts "\206\187" = SOME ["Grek"]`, x and λ *)
+     Example: `resolvedScripts "x\206\187" = SOME [] andalso resolvedScripts "\206\187" = SOME ["Grek"]`, x and lambda *)
   val resolvedScripts : string -> string list option
 
   (* `isSingleScript s` is whether the resolved script set of the UTF-8
@@ -107,12 +107,12 @@ sig
      code point replaced by its prototype in confusables.txt, and the NFD of
      that.
 
-     Example: `skeleton "\208\176" = "a"`, a Cyrillic а *)
+     Example: `skeleton "\208\176" = "a"`, a Cyrillic U+0430 *)
   val skeleton : string -> string
 
   (* `isConfusable (s, t)` is whether the UTF-8 strings `s` and `t` have the
      same skeleton.
 
-     Example: `isConfusable ("paypal", "p\208\176yp\208\176l")`, with two Cyrillic а *)
+     Example: `isConfusable ("paypal", "p\208\176yp\208\176l")`, with two Cyrillic U+0430 *)
   val isConfusable : string * string -> bool
 end

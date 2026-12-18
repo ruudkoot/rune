@@ -53,17 +53,17 @@ struct
       val (elems, maxOff) =
         SgmlStream.fold
           (fn (SgmlStream.StartElement _, sp, (e, _)) => (e + 1, #byteOffset (#endPos sp))
-            | (_, sp, (e, m)) => (e, Int.max (m, #byteOffset (#endPos sp))))
-          (0, 0) r
+            | (_, sp, (e, m)) => (e, IntInf.max (m, #byteOffset (#endPos sp))))
+          (0, IntInf.fromInt 0) r
       val expectedElems = 1 + targetChunks * 256 * 2 (* log + rec + em *)
       val ok =
         elems = expectedElems
         andalso !totalBytes >= targetBytes
-        andalso maxOff >= targetBytes - 128
+        andalso maxOff >= IntInf.fromInt (targetBytes - 128)
     in
       print ((if ok then "PASS" else "FAIL") ^ " sgml-stream-bound: bytes=" ^
              Int.toString (!totalBytes) ^ " elements=" ^ Int.toString elems ^
-             " maxOffset=" ^ Int.toString maxOff ^ "\n");
+             " maxOffset=" ^ IntInf.toString maxOff ^ "\n");
       if ok then () else OS.Process.exit OS.Process.failure
     end
 end

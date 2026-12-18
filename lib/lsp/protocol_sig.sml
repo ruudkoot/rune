@@ -1,6 +1,6 @@
 (* LSP 3.18 wire values, integer bounds and capability negotiation.
 
-   Area: Protocols *)
+   Area: Networking and protocols *)
 signature LSP_PROTOCOL =
 sig
   (* An LSP integer, represented without dependence on the host's width. *)

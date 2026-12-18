@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+PDF_DRAW	signature			required	declared	lib/pdf/draw/pdf_draw_sig.sml
+PdfDraw	structure	PDF_DRAW		required	claimed	lib/pdf/draw/pdf_draw.sml

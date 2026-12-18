@@ -23,10 +23,10 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["XPath<br>(4)"]
+  a0["XML and Web<br>(4)"]
 ```
 
-## XPath
+## XML and Web
 
 ```mermaid
 flowchart TD

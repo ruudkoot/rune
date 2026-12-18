@@ -128,7 +128,7 @@ struct
         val environment=fn values=>setEnv("WSLENV",shared)(setEnv("RUNE_WIN32_ADAPTER_LIBRARY",adapterPath)values)
         fun compile target source code=ignore(run("compile-" ^ target ^ "-" ^ OS.Path.file code)
           ([env("RUNE","bin/rune"),"--library","ffi/win32/native"] @
-           (if source="tests/ffi/win32/native/contract.build" then ["--library","test/unit"] else []) @
+           (if source="tests/ffi/win32/native/contract.build" then ["--library","ffi/win32/common","--library","test/unit"] else []) @
            ["--target=" ^ target,"--build",source,"--path","WIN32_GENERATED=" ^ fromRoot generated,"-o",code]))
         fun execute name vm options code marker=
           need(String.isSubstring marker(command environment name(vm::options @ [windowsPath code] @

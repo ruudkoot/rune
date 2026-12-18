@@ -1,0 +1,27 @@
+(* lib/cube REPL session: :mark, :load cube, idempotent :load, Cube.build,
+   automatic CubeRepl pretty-printing for Cube.t / CellSet.t / MdxAst.statement /
+   CubePlan.t, CubeRepl.ascii toggle, export boundary, and :reload! *);
+:mark
+:load cube
+:load cube
+val timeTbl = Rel.fromColumns [RelCol.fromList (RelCol.int "tid") [1, 2, 3, 4], RelCol.fromList (RelCol.string "yr") ["2025", "2025", "2026", "2026"], RelCol.fromList (RelCol.string "qtr") ["2025-Q1", "2025-Q2", "2026-Q1", "2026-Q2"]];
+val timeHier = CubeDim.buildBalanced {dimName = "Time", hierName = "Calendar", hasAll = true, allCaption = "All Time", levels = [{name = "Year", keyCol = RelCol.any (RelCol.string "yr"), nameCol = NONE, orderByCol = NONE, propCols = [], timeRole = CubeDim.TimeYears, hideEmpty = false}, {name = "Quarter", keyCol = RelCol.any (RelCol.int "tid"), nameCol = SOME (RelCol.any (RelCol.string "qtr")), orderByCol = NONE, propCols = [], timeRole = CubeDim.TimeQuarters, hideEmpty = false}], table = timeTbl};
+val timeDim = CubeDim.makeDimension {name = "Time", keyCol = RelCol.any (RelCol.int "tid"), hierarchies = [timeHier], sourceTable = SOME timeTbl};
+val regTbl = Rel.fromColumns [RelCol.fromList (RelCol.int "rid") [1, 2], RelCol.fromList (RelCol.string "country") ["USA", "Canada"]];
+val regHier = CubeDim.buildBalanced {dimName = "Region", hierName = "Geo", hasAll = true, allCaption = "All Regions", levels = [{name = "Country", keyCol = RelCol.any (RelCol.int "rid"), nameCol = SOME (RelCol.any (RelCol.string "country")), orderByCol = NONE, propCols = [], timeRole = CubeDim.TimeNone, hideEmpty = false}], table = regTbl};
+val regDim = CubeDim.makeDimension {name = "Region", keyCol = RelCol.any (RelCol.int "rid"), hierarchies = [regHier], sourceTable = SOME regTbl};
+val factTbl = Rel.fromColumns [RelCol.fromList (RelCol.int "tid") [1, 2, 3, 4, 1, 3], RelCol.fromList (RelCol.int "rid") [1, 1, 1, 1, 2, 2], RelCol.fromList (RelCol.real "rev") [100.0, 150.0, 120.0, 180.0, 60.0, 75.0], RelCol.fromList (RelCol.real "qty") [10.0, 15.0, 12.0, 18.0, 6.0, 8.0]];
+val schema = CubeSchema.starCube {name = "Sales", factTable = "fact", dims = [CubeSchema.dimUsage {roleName = "Time", dimName = "Time", factKeyCol = "tid", dimKeyCol = "tid"}, CubeSchema.dimUsage {roleName = "Region", dimName = "Region", factKeyCol = "rid", dimKeyCol = "rid"}], measures = [CubeSchema.withFormat ("#,##0.00", CubeSchema.measure {name = "Revenue", sourceCol = "rev", aggKind = CubeSchema.AggSum}), CubeSchema.measure {name = "Units", sourceCol = "qty", aggKind = CubeSchema.AggSum}]};
+val cube = Cube.build {schema = schema, dimensions = [timeDim, regDim], facts = [("Sales", Cube.FactRel factTbl)]};
+cube;
+val qStr = "SELECT CrossJoin({[Time].[Calendar].[Year].[2025], [Time].[Calendar].[Year].[2026]}, {[Measures].[Revenue], [Measures].[Units]}) ON COLUMNS, {[Region].[Geo].[All Regions], [Region].[Geo].[Country].[USA], [Region].[Geo].[Country].[Canada]} ON ROWS FROM [Sales]";
+val stmt = MdxParse.parse qStr;
+val plan = Cube.planMdx cube qStr;
+val cs = Cube.executeMdx cube qStr;
+CubeFmt.toCsvString cs;
+CubeRepl.ascii := true;
+cs;
+CubeRepl.ascii := false;
+CubeEval.planSelect;
+:reload!
+Cube.name;

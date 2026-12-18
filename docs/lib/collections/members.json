@@ -118,14 +118,14 @@
      "kind": "val",
      "name": "new",
      "spec": "val new : int -> t",
-     "doc": "`new initialCap` allocates an unbounded character buffer with initial capacity `initialCap`.\n\n**Example** `let val b = CharBuf.new 16 in CharBuf.pushString (b, \"hi\"); CharBuf.pushChar (b, #\"!\"); CharBuf.contents b = \"hi!\" end`\n\n",
+     "doc": "`new initialCap` allocates an unbounded character buffer with initial capacity `initialCap`.\n\n**Example** `let val b = CharBuf.new 16 in CharBuf.pushString (b, \"hi\"); CharBuf.pushChar (b, #\"!\"); CharBuf.toString b = \"hi!\" end`\n\n",
      "page": "sig/CHAR_BUF.md#val-new"
     },
     {
      "kind": "val",
      "name": "newBounded",
      "spec": "val newBounded : {initial : int, maxLen : int} -> t",
-     "doc": "`newBounded {initial, maxLen}` allocates a buffer capped at `maxLen` characters.\n\n**Raises** `Domain` if `maxLen < 0`.\n\n",
+     "doc": "`newBounded {initial, maxLen}` allocates a buffer capped at `maxLen` characters.\n\n**Raises** `Domain` if `maxLen < 0` or `initial < 0`.\n\n",
      "page": "sig/CHAR_BUF.md#val-newbounded"
     },
     {
@@ -134,6 +134,27 @@
      "spec": "val length : t -> int",
      "doc": "`length b` returns the number of characters currently buffered in `b`.\n\n",
      "page": "sig/CHAR_BUF.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : t -> bool",
+     "doc": "`isEmpty b` is `true` iff `length b = 0`.\n\n",
+     "page": "sig/CHAR_BUF.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * int -> char",
+     "doc": "`sub (b, i)` returns the character at index `i`.\n\n**Raises** `Subscript` if `i < 0` or `i >= length b`.\n\n",
+     "page": "sig/CHAR_BUF.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "ensure",
+     "spec": "val ensure : t * int -> unit",
+     "doc": "`ensure (b, minCap)` ensures total backing capacity is at least `minCap`.\n\n**Raises** `CapacityExceeded` if `minCap` exceeds the buffer's limit.\n\n",
+     "page": "sig/CHAR_BUF.md#val-ensure"
     },
     {
      "kind": "val",
@@ -165,6 +186,13 @@
     },
     {
      "kind": "val",
+     "name": "truncate",
+     "spec": "val truncate : t * int -> unit",
+     "doc": "`truncate (b, n)` shrinks `length b` to `n` (clamped to `[0, length b]`).\n\n",
+     "page": "sig/CHAR_BUF.md#val-truncate"
+    },
+    {
+     "kind": "val",
      "name": "clear",
      "spec": "val clear : t -> unit",
      "doc": "`clear b` resets `length b` to `0` while keeping backing storage.\n\n",
@@ -172,10 +200,10 @@
     },
     {
      "kind": "val",
-     "name": "contents",
-     "spec": "val contents : t -> string",
-     "doc": "`contents b` extracts the buffered characters as an immutable `string`.\n\n",
-     "page": "sig/CHAR_BUF.md#val-contents"
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString b` extracts the buffered characters as an immutable `string`.\n\n",
+     "page": "sig/CHAR_BUF.md#val-tostring"
     }
    ]
   },
@@ -196,6 +224,20 @@
      "spec": "val new : int * 'a -> 'a t",
      "doc": "`new (initialCap, dummy)` allocates an empty growable array with initial capacity `initialCap`.\n\n**Example** `let val a = DynArray.new (4, 0) in DynArray.push (a, 10); DynArray.sub (a, 0) = 10 end`\n\n",
      "page": "sig/DYN_ARRAY.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "fromList",
+     "spec": "val fromList : 'a list -> 'a t",
+     "doc": "`fromList xs` constructs a growable array initialized with the elements of `xs`.\n\n",
+     "page": "sig/DYN_ARRAY.md#val-fromlist"
+    },
+    {
+     "kind": "val",
+     "name": "fromVector",
+     "spec": "val fromVector : 'a vector -> 'a t",
+     "doc": "`fromVector v` constructs a growable array initialized with the elements of `v`.\n\n",
+     "page": "sig/DYN_ARRAY.md#val-fromvector"
     },
     {
      "kind": "val",
@@ -283,10 +325,58 @@
     },
     {
      "kind": "val",
+     "name": "appi",
+     "spec": "val appi : (int * 'a -> unit) -> 'a t -> unit",
+     "doc": "`appi f a` applies `f (i, x)` to every active `(index, element)` pair in ascending order.\n\n",
+     "page": "sig/DYN_ARRAY.md#val-appi"
+    },
+    {
+     "kind": "val",
      "name": "foldl",
      "spec": "val foldl : ('a * 'b -> 'b) -> 'b -> 'a t -> 'b",
      "doc": "`foldl f init a` folds `f` left-to-right over active elements of `a`.\n\n",
      "page": "sig/DYN_ARRAY.md#val-foldl"
+    },
+    {
+     "kind": "val",
+     "name": "foldli",
+     "spec": "val foldli : (int * 'a * 'b -> 'b) -> 'b -> 'a t -> 'b",
+     "doc": "`foldli f init a` folds `f` left-to-right over active `(index, element)` pairs of `a`.\n\n",
+     "page": "sig/DYN_ARRAY.md#val-foldli"
+    },
+    {
+     "kind": "val",
+     "name": "foldr",
+     "spec": "val foldr : ('a * 'b -> 'b) -> 'b -> 'a t -> 'b",
+     "doc": "`foldr f init a` folds `f` right-to-left over active elements of `a`.\n\n",
+     "page": "sig/DYN_ARRAY.md#val-foldr"
+    },
+    {
+     "kind": "val",
+     "name": "peek",
+     "spec": "val peek : ('a -> bool) -> 'a t -> 'a option",
+     "doc": "`peek p a` returns the first active element of `a` satisfying `p`, or `NONE`.\n\n",
+     "page": "sig/DYN_ARRAY.md#val-peek"
+    }
+   ]
+  },
+  "GLOB": {
+   "doc": "Linear-time O(n \\* m) worst-case glob pattern matching supporting `*`, `?`,\nand `[...]` / `[!...]` / `[^...]` character classes (`lib/collections`).\n\nReplaces the exponential matcher in `lib/test/unit/filter.sml` and duplicates\nin `lib/test/runner/expectations.sml` and `lib/sqlite`.\n\n",
+   "page": "sig/GLOB.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "matches",
+     "spec": "val matches : string * string -> bool",
+     "doc": "`matches (pattern, text)` reports whether `text` matches glob `pattern` in linear worst-case time.\n\n**Example** `Glob.matches (\"lib/*/test_[0-9]?.sml\", \"lib/io/test_4a.sml\")`\n\n",
+     "page": "sig/GLOB.md#val-matches"
+    },
+    {
+     "kind": "val",
+     "name": "matchesCaseInsensitive",
+     "spec": "val matchesCaseInsensitive : string * string -> bool",
+     "doc": "`matchesCaseInsensitive (pattern, text)` matches ASCII case-insensitively.\n\n",
+     "page": "sig/GLOB.md#val-matchescaseinsensitive"
     }
    ]
   },
@@ -475,10 +565,10 @@
     },
     {
      "kind": "val",
-     "name": "create",
-     "spec": "val create : int -> 'a table",
-     "doc": "`create hint` allocates an empty table sized for roughly `hint` entries.\n\n**Example** `let val t = StringTable.create 16 in StringTable.insert (t, \"k\", 7); StringTable.find (t, \"k\") = SOME 7 end`\n\n",
-     "page": "sig/HASH_TABLE.md#val-create"
+     "name": "new",
+     "spec": "val new : int -> 'a table",
+     "doc": "`new hint` allocates an empty table sized for roughly `hint` entries.\n\n**Example** `let val t = StringTable.new 16 in StringTable.insert (t, \"k\", 7); StringTable.find (t, \"k\") = SOME 7 end`\n\n",
+     "page": "sig/HASH_TABLE.md#val-new"
     },
     {
      "kind": "val",
@@ -553,7 +643,7 @@
    ]
   },
   "INTERN_TABLE": {
-   "doc": "Bijective dense integer interning tables mapping keys to `0 .. count - 1`.\n\n",
+   "doc": "Bijective dense integer interning tables mapping keys to `0 .. size - 1`.\n\n",
    "page": "sig/INTERN_TABLE.md",
    "members": [
     {
@@ -571,11 +661,18 @@
      "page": "sig/INTERN_TABLE.md#type-table"
     },
     {
+     "kind": "exception",
+     "name": "NotFound",
+     "spec": "exception NotFound",
+     "doc": "Raised by `lookup` when a key is not interned.\n\n",
+     "page": "sig/INTERN_TABLE.md#exn-notfound"
+    },
+    {
      "kind": "val",
-     "name": "create",
-     "spec": "val create : int -> table",
-     "doc": "`create hint` allocates an empty interning table sized for roughly `hint` keys.\n\n**Example** `let val t = StringIntern.create 8 val a = StringIntern.intern (t, \"foo\") val b = StringIntern.intern (t, \"foo\") in a = b andalso StringIntern.get (t, a) = \"foo\" end`\n\n",
-     "page": "sig/INTERN_TABLE.md#val-create"
+     "name": "new",
+     "spec": "val new : int -> table",
+     "doc": "`new hint` allocates an empty interning table sized for roughly `hint` keys.\n\n**Example** `let val t = StringIntern.new 8 val a = StringIntern.intern (t, \"foo\") val b = StringIntern.intern (t, \"foo\") in a = b andalso StringIntern.get (t, a) = \"foo\" end`\n\n",
+     "page": "sig/INTERN_TABLE.md#val-new"
     },
     {
      "kind": "val",
@@ -586,30 +683,37 @@
     },
     {
      "kind": "val",
+     "name": "find",
+     "spec": "val find : table * key -> int option",
+     "doc": "`find (t, k)` returns `SOME id` if `k` is interned in `t`, or `NONE`.\n\n",
+     "page": "sig/INTERN_TABLE.md#val-find"
+    },
+    {
+     "kind": "val",
      "name": "lookup",
-     "spec": "val lookup : table * key -> int option",
-     "doc": "`lookup (t, k)` returns `SOME id` if `k` is interned in `t`, or `NONE`.\n\n",
+     "spec": "val lookup : table * key -> int",
+     "doc": "`lookup (t, k)` returns the dense ID assigned to `k` in `t`.\n\n**Raises** `NotFound` if `k` is not interned.\n\n",
      "page": "sig/INTERN_TABLE.md#val-lookup"
     },
     {
      "kind": "val",
      "name": "get",
      "spec": "val get : table * int -> key",
-     "doc": "`get (t, id)` returns the key assigned dense ID `id`.\n\n**Raises** `Subscript` if `id < 0` or `id >= count t`.\n\n",
+     "doc": "`get (t, id)` returns the key assigned dense ID `id`.\n\n**Raises** `Subscript` if `id < 0` or `id >= size t`.\n\n",
      "page": "sig/INTERN_TABLE.md#val-get"
     },
     {
      "kind": "val",
-     "name": "count",
-     "spec": "val count : table -> int",
-     "doc": "`count t` returns the number of distinct keys interned in `t`.\n\n",
-     "page": "sig/INTERN_TABLE.md#val-count"
+     "name": "size",
+     "spec": "val size : table -> int",
+     "doc": "`size t` returns the number of distinct keys interned in `t`.\n\n",
+     "page": "sig/INTERN_TABLE.md#val-size"
     },
     {
      "kind": "val",
      "name": "toVector",
      "spec": "val toVector : table -> key vector",
-     "doc": "`toVector t` snapshots all interned keys in ID order `0 .. count t - 1`.\n\n",
+     "doc": "`toVector t` snapshots all interned keys in ID order `0 .. size t - 1`.\n\n",
      "page": "sig/INTERN_TABLE.md#val-tovector"
     },
     {
@@ -666,6 +770,89 @@
      "spec": "val dedupSorted : ('a * 'a -> order) -> 'a list -> 'a list",
      "doc": "`dedupSorted cmp xs` removes adjacent equal elements from sorted list `xs`.\n\n",
      "page": "sig/LIST_SORT.md#val-dedupsorted"
+    }
+   ]
+  },
+  "LRU_CACHE": {
+   "doc": "Mutable O(1) bounded Least-Recently-Used cache with entry and weight budgets (`lib/collections`).\n\nReplaces O(n) list-scan caches in `lib/font/font_raster.sml` and\n`lib/calendar/time_zone.sml`.\n\n",
+   "page": "sig/LRU_CACHE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "key",
+     "spec": "type key",
+     "doc": "The cache key type.\n\n",
+     "page": "sig/LRU_CACHE.md#type-key"
+    },
+    {
+     "kind": "type",
+     "name": "cache",
+     "spec": "type 'a cache",
+     "doc": "A mutable O(1) LRU cache mapping `key` to `'a`.\n\n",
+     "page": "sig/LRU_CACHE.md#type-cache"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : {maxEntries : int, maxWeight : int option} -> 'a cache",
+     "doc": "`new {maxEntries, maxWeight}` creates an LRU cache capped at `maxEntries` entries and optional `maxWeight` total weight.\n\n**Raises** `Domain` if `maxEntries <= 0` or `maxWeight = SOME w` with `w <= 0`.\n\n",
+     "page": "sig/LRU_CACHE.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : 'a cache -> int",
+     "doc": "`size c` returns the number of cached entries in `c`.\n\n",
+     "page": "sig/LRU_CACHE.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "totalWeight",
+     "spec": "val totalWeight : 'a cache -> int",
+     "doc": "`totalWeight c` returns the summed weight of cached entries in `c`.\n\n",
+     "page": "sig/LRU_CACHE.md#val-totalweight"
+    },
+    {
+     "kind": "val",
+     "name": "find",
+     "spec": "val find : 'a cache * key -> 'a option",
+     "doc": "`find (c, k)` looks up `k`, promoting it to most-recently-used on hit.\n\n",
+     "page": "sig/LRU_CACHE.md#val-find"
+    },
+    {
+     "kind": "val",
+     "name": "peek",
+     "spec": "val peek : 'a cache * key -> 'a option",
+     "doc": "`peek (c, k)` looks up `k` without updating recency order.\n\n",
+     "page": "sig/LRU_CACHE.md#val-peek"
+    },
+    {
+     "kind": "val",
+     "name": "insert",
+     "spec": "val insert : 'a cache * key * 'a -> unit",
+     "doc": "`insert (c, k, v)` inserts `(k, v)` with weight `1`, evicting least-recently-used entries as needed.\n\n",
+     "page": "sig/LRU_CACHE.md#val-insert"
+    },
+    {
+     "kind": "val",
+     "name": "insertWeighted",
+     "spec": "val insertWeighted : 'a cache * key * 'a * int -> unit",
+     "doc": "`insertWeighted (c, k, v, weight)` inserts `(k, v)` with positive `weight`, evicting until budgets hold.\n\n**Raises** `Domain` if `weight < 0`.\n\n",
+     "page": "sig/LRU_CACHE.md#val-insertweighted"
+    },
+    {
+     "kind": "val",
+     "name": "remove",
+     "spec": "val remove : 'a cache * key -> 'a option",
+     "doc": "`remove (c, k)` removes `k` from `c` and returns its prior value, or `NONE`.\n\n",
+     "page": "sig/LRU_CACHE.md#val-remove"
+    },
+    {
+     "kind": "val",
+     "name": "clear",
+     "spec": "val clear : 'a cache -> unit",
+     "doc": "`clear c` removes all entries from `c`.\n\n",
+     "page": "sig/LRU_CACHE.md#val-clear"
     }
    ]
   },
@@ -732,7 +919,7 @@
      "kind": "val",
      "name": "singleton",
      "spec": "val singleton : key * 'a -> 'a map",
-     "doc": "`singleton (k, v)` is the one-entry map binding `k` to `v`.\n\n**Example** `StringMap.numItems (StringMap.singleton (\"a\", 1)) = 1`\n\n",
+     "doc": "`singleton (k, v)` is the one-entry map binding `k` to `v`.\n\n**Example** `StringMap.size (StringMap.singleton (\"a\", 1)) = 1`\n\n",
      "page": "sig/ORD_MAP.md#val-singleton"
     },
     {
@@ -828,31 +1015,31 @@
     },
     {
      "kind": "val",
-     "name": "numItems",
-     "spec": "val numItems : 'a map -> int",
-     "doc": "`numItems m` returns the number of bindings in `m` in O(1) time.\n\n",
-     "page": "sig/ORD_MAP.md#val-numitems"
+     "name": "size",
+     "spec": "val size : 'a map -> int",
+     "doc": "`size m` returns the number of bindings in `m` in O(1) time.\n\n",
+     "page": "sig/ORD_MAP.md#val-size"
     },
     {
      "kind": "val",
-     "name": "listItems",
-     "spec": "val listItems : 'a map -> 'a list",
-     "doc": "`listItems m` returns all bound values in ascending key order.\n\n",
-     "page": "sig/ORD_MAP.md#val-listitems"
+     "name": "values",
+     "spec": "val values : 'a map -> 'a list",
+     "doc": "`values m` returns all bound values in ascending key order.\n\n",
+     "page": "sig/ORD_MAP.md#val-values"
     },
     {
      "kind": "val",
-     "name": "listItemsi",
-     "spec": "val listItemsi : 'a map -> (key * 'a) list",
-     "doc": "`listItemsi m` returns all `(key, value)` bindings in ascending key order.\n\n",
-     "page": "sig/ORD_MAP.md#val-listitemsi"
+     "name": "toList",
+     "spec": "val toList : 'a map -> (key * 'a) list",
+     "doc": "`toList m` returns all `(key, value)` bindings in ascending key order.\n\n",
+     "page": "sig/ORD_MAP.md#val-tolist"
     },
     {
      "kind": "val",
-     "name": "listKeys",
-     "spec": "val listKeys : 'a map -> key list",
-     "doc": "`listKeys m` returns all keys in ascending order.\n\n",
-     "page": "sig/ORD_MAP.md#val-listkeys"
+     "name": "keys",
+     "spec": "val keys : 'a map -> key list",
+     "doc": "`keys m` returns all keys in ascending order.\n\n",
+     "page": "sig/ORD_MAP.md#val-keys"
     },
     {
      "kind": "val",
@@ -965,6 +1152,34 @@
      "spec": "val fromList : (key * 'a) list -> 'a map",
      "doc": "`fromList kvs` builds a map from `kvs` with later duplicate keys overriding earlier ones.\n\n",
      "page": "sig/ORD_MAP.md#val-fromlist"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : ('a * 'a -> bool) -> 'a map * 'a map -> bool",
+     "doc": "`equal eqV (m1, m2)` is `true` iff `m1` and `m2` have the same keys and `eqV` holds on every pair of bound values.\n\n",
+     "page": "sig/ORD_MAP.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "collate",
+     "spec": "val collate : ('a * 'a -> order) -> 'a map * 'a map -> order",
+     "doc": "`collate cmpV (m1, m2)` compares `m1` and `m2` lexicographically in ascending key order using `cmpV` on values.\n\n",
+     "page": "sig/ORD_MAP.md#val-collate"
+    },
+    {
+     "kind": "val",
+     "name": "exists",
+     "spec": "val exists : ('a -> bool) -> 'a map -> bool",
+     "doc": "`exists p m` is `true` iff `p v` holds for at least one bound value `v` in `m`.\n\n",
+     "page": "sig/ORD_MAP.md#val-exists"
+    },
+    {
+     "kind": "val",
+     "name": "all",
+     "spec": "val all : ('a -> bool) -> 'a map -> bool",
+     "doc": "`all p m` is `true` iff `p v` holds for every bound value `v` in `m`.\n\n",
+     "page": "sig/ORD_MAP.md#val-all"
     }
    ]
   },
@@ -1023,10 +1238,10 @@
     },
     {
      "kind": "val",
-     "name": "delete",
-     "spec": "val delete : set * item -> set",
-     "doc": "`delete (s, x)` removes `x` from `s` (unchanged if absent).\n\n",
-     "page": "sig/ORD_SET.md#val-delete"
+     "name": "remove",
+     "spec": "val remove : set * item -> set",
+     "doc": "`remove (s, x)` removes `x` from `s` (unchanged if absent).\n\n",
+     "page": "sig/ORD_SET.md#val-remove"
     },
     {
      "kind": "val",
@@ -1044,10 +1259,24 @@
     },
     {
      "kind": "val",
-     "name": "numItems",
-     "spec": "val numItems : set -> int",
-     "doc": "`numItems s` returns the cardinality of `s` in O(1) time.\n\n",
-     "page": "sig/ORD_SET.md#val-numitems"
+     "name": "first",
+     "spec": "val first : set -> item option",
+     "doc": "`first s` returns the least element of `s`, or `NONE` if empty.\n\n",
+     "page": "sig/ORD_SET.md#val-first"
+    },
+    {
+     "kind": "val",
+     "name": "last",
+     "spec": "val last : set -> item option",
+     "doc": "`last s` returns the greatest element of `s`, or `NONE` if empty.\n\n",
+     "page": "sig/ORD_SET.md#val-last"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : set -> int",
+     "doc": "`size s` returns the cardinality of `s` in O(1) time.\n\n",
+     "page": "sig/ORD_SET.md#val-size"
     },
     {
      "kind": "val",
@@ -1118,6 +1347,117 @@
      "spec": "val fromList : item list -> set",
      "doc": "`fromList xs` builds a set containing all elements of `xs`.\n\n",
      "page": "sig/ORD_SET.md#val-fromlist"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : set * set -> bool",
+     "doc": "`equal (s1, s2)` is `true` iff `s1` and `s2` contain the same elements.\n\n",
+     "page": "sig/ORD_SET.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : set * set -> order",
+     "doc": "`compare (s1, s2)` compares `s1` and `s2` lexicographically in ascending element order.\n\n",
+     "page": "sig/ORD_SET.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "disjoint",
+     "spec": "val disjoint : set * set -> bool",
+     "doc": "`disjoint (s1, s2)` is `true` iff `s1` and `s2` have no elements in common.\n\n",
+     "page": "sig/ORD_SET.md#val-disjoint"
+    },
+    {
+     "kind": "val",
+     "name": "exists",
+     "spec": "val exists : (item -> bool) -> set -> bool",
+     "doc": "`exists p s` is `true` iff `p x` holds for at least one element `x` in `s`.\n\n",
+     "page": "sig/ORD_SET.md#val-exists"
+    },
+    {
+     "kind": "val",
+     "name": "all",
+     "spec": "val all : (item -> bool) -> set -> bool",
+     "doc": "`all p s` is `true` iff `p x` holds for every element `x` in `s`.\n\n",
+     "page": "sig/ORD_SET.md#val-all"
+    }
+   ]
+  },
+  "PRIORITY_QUEUE": {
+   "doc": "Mutable dynamically resizing binary min-heap priority queue (`lib/collections`).\n\nReplaces hand-rolled binary heaps in graph topological sort, `lib/net/loop.sml`,\nand `lib/sqlite/sqlite_exec.sml`.\n\n",
+   "page": "sig/PRIORITY_QUEUE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "A mutable binary min-heap ordered by caller comparator `cmp`.\n\n",
+     "page": "sig/PRIORITY_QUEUE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : ('a * 'a -> order) -> 'a t",
+     "doc": "`new cmp` allocates an empty priority queue ordered by `cmp` (least element popped first).\n\n**Example** `let val q = PriorityQueue.new Int.compare in PriorityQueue.push (q, 3); PriorityQueue.push (q, 1); PriorityQueue.pop q = SOME 1 end`\n\n",
+     "page": "sig/PRIORITY_QUEUE.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : 'a t -> int",
+     "doc": "`size q` returns the number of elements in `q`.\n\n",
+     "page": "sig/PRIORITY_QUEUE.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : 'a t -> bool",
+     "doc": "`isEmpty q` is `true` iff `size q = 0`.\n\n",
+     "page": "sig/PRIORITY_QUEUE.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "peek",
+     "spec": "val peek : 'a t -> 'a option",
+     "doc": "`peek q` returns `SOME minElem` without removing it, or `NONE` if empty.\n\n",
+     "page": "sig/PRIORITY_QUEUE.md#val-peek"
+    },
+    {
+     "kind": "val",
+     "name": "push",
+     "spec": "val push : 'a t * 'a -> unit",
+     "doc": "`push (q, x)` inserts `x` into `q` in O(log n) time.\n\n",
+     "page": "sig/PRIORITY_QUEUE.md#val-push"
+    },
+    {
+     "kind": "val",
+     "name": "pop",
+     "spec": "val pop : 'a t -> 'a option",
+     "doc": "`pop q` removes and returns the least element of `q` in O(log n) time, or `NONE`.\n\n",
+     "page": "sig/PRIORITY_QUEUE.md#val-pop"
+    },
+    {
+     "kind": "val",
+     "name": "replaceTop",
+     "spec": "val replaceTop : 'a t * 'a -> 'a option",
+     "doc": "`replaceTop (q, x)` replaces the minimum element with `x` and restores heap order in one sift.\n\nReturns the previous minimum, or inserts `x` and returns `NONE` if `q` was empty.\n\n",
+     "page": "sig/PRIORITY_QUEUE.md#val-replacetop"
+    },
+    {
+     "kind": "val",
+     "name": "clear",
+     "spec": "val clear : 'a t -> unit",
+     "doc": "`clear q` removes all elements from `q`.\n\n",
+     "page": "sig/PRIORITY_QUEUE.md#val-clear"
+    },
+    {
+     "kind": "val",
+     "name": "toSortedList",
+     "spec": "val toSortedList : 'a t -> 'a list",
+     "doc": "`toSortedList q` drains `q` into ascending sorted order.\n\n",
+     "page": "sig/PRIORITY_QUEUE.md#val-tosortedlist"
     }
    ]
   },
@@ -1223,6 +1563,7 @@
   "BinarySearch": "BINARY_SEARCH",
   "CharBuf": "CHAR_BUF",
   "DynArray": "DYN_ARRAY",
+  "Glob": "GLOB",
   "Graph": "GRAPH",
   "Hash": "HASH",
   "HashTableFn": "HASH_TABLE",
@@ -1231,8 +1572,10 @@
   "IntTable": "HASH_TABLE",
   "InternTableFn": "INTERN_TABLE",
   "ListSort": "LIST_SORT",
+  "LruCacheFn": "LRU_CACHE",
   "OrdMapFn": "ORD_MAP",
   "OrdSetFn": "ORD_SET",
+  "PriorityQueue": "PRIORITY_QUEUE",
   "Queue": "QUEUE",
   "StringIntern": "INTERN_TABLE",
   "StringMap": "ORD_MAP",

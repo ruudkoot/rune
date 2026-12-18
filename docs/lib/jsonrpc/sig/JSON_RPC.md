@@ -1,6 +1,6 @@
 # signature JSON_RPC
 
-[JSON-RPC](../README.md) &rsaquo; Data formats &rsaquo; **JSON_RPC**
+[JSON-RPC](../README.md) &rsaquo; Networking and protocols &rsaquo; **JSON_RPC**
 
 |  |  |
 | --- | --- |

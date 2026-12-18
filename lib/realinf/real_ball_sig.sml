@@ -5,7 +5,7 @@
    `rad : Mag.t` so the true mathematical value is guaranteed to lie inside the
    returned ball.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature REAL_BALL =
 sig
   (* ---- Types ---- *)

@@ -419,7 +419,7 @@ struct
       val n = String.size s
       val buf = CharBuf.new n
       fun loop i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i)
           in

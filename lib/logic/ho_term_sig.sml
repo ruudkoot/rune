@@ -2,7 +2,7 @@
    supporting HOL, quantified FOL, lambda calculus, beta-eta normalization,
    and lossless embeddings from binder-free first-order terms.
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature HO_TERM =
 sig
   (* Church simple type built over first-order base sorts and function arrows. *)

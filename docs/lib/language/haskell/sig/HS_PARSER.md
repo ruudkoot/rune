@@ -1,6 +1,6 @@
 # signature HS_PARSER
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_PARSER**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_PARSER**
 
 |  |  |
 | --- | --- |

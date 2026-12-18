@@ -1111,6 +1111,17 @@ struct
   fun decodeWith (opts : decode_options) (v : Word8Vector.vector) : Image.t =
     #image (decodeDocument opts v)
 
+  fun decodeDocumentWithLimits (lim : limits) (v : Word8Vector.vector) : document =
+    decodeDocument {
+      limits = lim,
+      upsampling = #upsampling defaultDecodeOptions,
+      dct = #dct defaultDecodeOptions,
+      applyExifOrientation = #applyExifOrientation defaultDecodeOptions
+    } v
+
+  fun decodeWithLimits (lim : limits) (v : Word8Vector.vector) : Image.t =
+    #image (decodeDocumentWithLimits lim v)
+
   fun decode (v : Word8Vector.vector) : Image.t =
     decodeWith defaultDecodeOptions v
 
@@ -1667,4 +1678,206 @@ struct
 
   fun encode (img : Image.t) : Word8Vector.vector =
     encodeWith defaultEncodeOptions img
+
+  (* ---- File I/O and lossless metadata editing ---- *)
+
+  fun inspectHeaderFile (path : string) : header_info =
+    let
+      val ins = BinIO.openIn path
+      fun readByte () =
+        case BinIO.input1 ins of
+          NONE => NONE
+        | SOME b => SOME (Word8.toInt b)
+      fun readN n =
+        let val v = BinIO.inputN (ins, n)
+        in
+          if Word8Vector.length v <> n then
+            raiseErr (TruncatedData, NONE, "truncated JPEG header in " ^ path)
+          else v
+        end
+      val buf = JpegBits.bufNew 4096
+      val () =
+        (let
+           val soi = readN 2
+           val () = JpegBits.bufPushBytes (buf, soi)
+           val () = checkSoi soi
+           fun readMarker () =
+             let
+               fun findFF () =
+                 case readByte () of
+                   NONE => raiseErr (TruncatedData, NONE, "unexpected EOF reading JPEG header")
+                 | SOME 0xFF => ()
+                 | SOME _ => raiseErr (InvalidMarker, NONE, "expected 0xFF marker byte")
+               fun skipFFs () =
+                 case readByte () of
+                   NONE => raiseErr (TruncatedData, NONE, "unexpected EOF after 0xFF marker prefix")
+                 | SOME 0xFF => skipFFs ()
+                 | SOME m => m
+             in
+               findFF ();
+               skipFFs ()
+             end
+           fun loop () =
+             let
+               val m = readMarker ()
+             in
+               JpegBits.bufPush8 (buf, 0xFF);
+               JpegBits.bufPush8 (buf, m);
+               if m = 0xD9 orelse m = 0xDA then ()
+               else if m = 0x01 orelse (m >= 0xD0 andalso m <= 0xD7) then loop ()
+               else
+                 let
+                   val lbytes = readN 2
+                   val segLen = JpegBits.u16 (lbytes, 0)
+                   val () =
+                     if segLen < 2 then
+                       raiseErr (InvalidMarker, NONE, "JPEG marker segment length < 2")
+                     else ()
+                   val pay = readN (segLen - 2)
+                 in
+                   JpegBits.bufPushBytes (buf, lbytes);
+                   JpegBits.bufPushBytes (buf, pay);
+                   loop ()
+                 end
+             end
+         in
+           loop ()
+         end)
+        handle e => (BinIO.closeIn ins handle _ => (); raise e)
+      val () = BinIO.closeIn ins handle _ => ()
+    in
+      inspectHeader (JpegBits.bufToVector buf)
+    end
+
+  fun decodeFileWith (opts : decode_options) (path : string) : Image.t =
+    decodeWith opts (FileIo.readBytes path)
+
+  fun decodeFileWithLimits (lim : limits) (path : string) : Image.t =
+    decodeWithLimits lim (FileIo.readBytes path)
+
+  fun decodeFile (path : string) : Image.t =
+    decodeFileWith defaultDecodeOptions path
+
+  fun decodeDocumentFile (opts : decode_options) (path : string) : document =
+    decodeDocument opts (FileIo.readBytes path)
+
+  fun decodeDocumentFileWithLimits (lim : limits) (path : string) : document =
+    decodeDocumentWithLimits lim (FileIo.readBytes path)
+
+  fun writeFileWith (opts : encode_options) (path : string) (img : Image.t) : unit =
+    FileIo.writeBytes (path, encodeWith opts img)
+
+  fun writeFile (path : string) (img : Image.t) : unit =
+    writeFileWith defaultEncodeOptions path img
+
+  fun writeAtomicWith (opts : encode_options) (path : string) (img : Image.t) : unit =
+    FileIo.writeBytesAtomic (path, encodeWith opts img)
+
+  fun writeAtomic (path : string) (img : Image.t) : unit =
+    writeAtomicWith defaultEncodeOptions path img
+
+  fun emitUpdatedMetadata (out : JpegBits.buf, meta : metadata) : unit =
+    let
+      val () =
+        case #jfif meta of
+          NONE => ()
+        | SOME j =>
+            let val b = JpegBits.bufNew 14
+            in
+              JpegBits.bufPushString (b, "JFIF\000");
+              JpegBits.bufPush8 (b, #versionMajor j);
+              JpegBits.bufPush8 (b, #versionMinor j);
+              JpegBits.bufPush8 (b, #units j);
+              JpegBits.bufPush16 (b, #xDensity j);
+              JpegBits.bufPush16 (b, #yDensity j);
+              JpegBits.bufPush8 (b, 0);
+              JpegBits.bufPush8 (b, 0);
+              JpegBits.bufMarker (out, 0xE0, JpegBits.bufToVector b)
+            end
+      val () =
+        case #adobe meta of
+          NONE => ()
+        | SOME a =>
+            let val ab = JpegBits.bufNew 12
+            in
+              JpegBits.bufPushString (ab, "Adobe");
+              JpegBits.bufPush16 (ab, #version a);
+              JpegBits.bufPush16 (ab, #flags0 a);
+              JpegBits.bufPush16 (ab, #flags1 a);
+              JpegBits.bufPush8 (ab, #transform a);
+              JpegBits.bufMarker (out, 0xEE, JpegBits.bufToVector ab)
+            end
+      val () =
+        case #exif meta of
+          NONE => ()
+        | SOME ex =>
+            JpegBits.bufMarker (out, 0xE1, Exif.toApp1Bytes (Exif.byteOrder ex) ex)
+      val () =
+        case #icc meta of
+          NONE => ()
+        | SOME prof => emitIccApp2Markers (out, prof)
+      val () = List.app (fn c =>
+        let val b = JpegBits.bufNew (String.size c)
+        in
+          JpegBits.bufPushString (b, c);
+          JpegBits.bufMarker (out, 0xFE, JpegBits.bufToVector b)
+        end) (#comments meta)
+      val () = List.app (fn {marker, data} =>
+        if marker < 0xE0 orelse marker > 0xEF then
+          raiseErr (InvalidMarker, NONE, "rawAppMarkers marker must be in 0xE0..0xEF")
+        else
+          JpegBits.bufMarker (out, marker, data)) (#rawAppMarkers meta)
+    in
+      ()
+    end
+
+  fun updateMetadata (f : metadata -> metadata) (v : Word8Vector.vector) : Word8Vector.vector =
+    wrapInternal (fn () =>
+      let
+        val () = checkSoi v
+        val totalLen = Word8Vector.length v
+        val metaAcc = newMetaAcc (#maxMetadataBytes defaultLimits)
+        val keptRev : Word8Vector.vector list ref = ref []
+        fun scan (pos : int) : int =
+          let
+            val (mOff, m, nextPos) = readNextMarker (v, pos)
+          in
+            checkUnsupportedMarker (m, mOff);
+            if m = 0xD8 then
+              raiseErr (InvalidMarker, SOME mOff, "unexpected nested SOI marker")
+            else if m = 0xDA orelse m = 0xD9 then
+              mOff
+            else if m = 0x01 orelse (m >= 0xD0 andalso m <= 0xD7) then
+              (keptRev := Word8Vector.fromList [0wxFF, Word8.fromInt m] :: !keptRev;
+               scan nextPos)
+            else
+              let
+                val (payOff, payLen, afterPos) = readSegment (v, nextPos, mOff)
+              in
+                if (m >= 0xE0 andalso m <= 0xEF) orelse m = 0xFE then
+                  parseAppOrCom (metaAcc, m, v, payOff, payLen, mOff)
+                else
+                  keptRev := Word8VectorSlice.vector (
+                    Word8VectorSlice.slice (v, mOff, SOME (afterPos - mOff))) :: !keptRev;
+                scan afterPos
+              end
+          end
+        val tailStart = scan 2
+        val newMeta = f (finalizeMetadata metaAcc)
+        val out = JpegBits.bufNew (totalLen)
+        val () = (JpegBits.bufPush8 (out, 0xFF); JpegBits.bufPush8 (out, 0xD8))
+        val () = emitUpdatedMetadata (out, newMeta)
+        val () = List.app (fn seg => JpegBits.bufPushBytes (out, seg)) (List.rev (!keptRev))
+        val tailSlice = Word8VectorSlice.vector (
+          Word8VectorSlice.slice (v, tailStart, SOME (totalLen - tailStart)))
+      in
+        JpegBits.bufPushBytes (out, tailSlice);
+        JpegBits.bufToVector out
+      end)
+
+  fun updateMetadataFile (f : metadata -> metadata) (path : string) : unit =
+    FileIo.writeBytes (path, updateMetadata f (FileIo.readBytes path))
+
+  fun updateMetadataAtomic (f : metadata -> metadata) (path : string) : unit =
+    FileIo.writeBytesAtomic (path, updateMetadata f (FileIo.readBytes path))
 end

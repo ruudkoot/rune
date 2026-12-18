@@ -229,7 +229,7 @@ name the tools to check.
 | `make mlton` / `make smlnj-legacy` / `make smlnj32` / `make smlnj-dev` / `make polyml` / `make mlkit` | `bin/rune-mlton`, `bin/rune-smlnj-legacy`, `bin/rune-smlnj32`, `bin/rune-smlnj-dev`, `bin/rune-polyml`, `bin/rune-mlkit`; none of them is `bin/rune` |
 | `make host-builds` | all six host builds, of the compiler and of `runeopt` (`make check-hosts` makes what its tests need itself) |
 | `make runedoc` | `bin/runedoc`, the documentation generator ([docs/plans/docgen.md](plans/docgen.md)) compiled by `bin/rune` (Rune-only): `bin/runedoc.rbc` and the wrapper `bin/runedoc-boot` (`bin/runedoc.stack.rbc` is the stack-bytecode build) |
-| `make rhc` | `bin/rhc`, the Haskell 98 compiler of the haskell98 roadmap ([docs/plans/language/haskell98.md](plans/language/haskell98.md)), compiled by `bin/rune` from `rhc.build` with its own identity (*The compiler's identity*, below): `bin/rhc.rbc` and its wrapper. Rune alone builds it (D42). The runner makes it for the tests that need it. `make test-rhc` runs its tests (`tests/hs/core`; [testing.md](testing.md), *rhc's Core*), which the level campaign runs (the tag `check`, most of them in `make check`, and `nightly`) |
+| `make rhc` | `bin/rhc`, the Haskell compiler of the haskell98 roadmap ([docs/plans/language/haskell98.md](plans/language/haskell98.md)) and the haskell2010 roadmap, of Haskell 2010 by default and of Haskell 98 by `--language=haskell98` ([rhc.md](rhc.md), *A module's language*), compiled by `bin/rune` from `rhc.build` with its own identity (*The compiler's identity*, below): `bin/rhc.rbc` and its wrapper. Rune alone builds it (D42). The runner makes it for the tests that need it. `make test-rhc` runs its tests (`tests/hs/core`; [testing.md](testing.md), *rhc's Core*), which the level campaign runs (the tag `check`, most of them in `make check`, and `nightly`) |
 | `make runeopt` | `bin/runeopt`, the native code generator ([docs/native.md](native.md)) compiled by `bin/rune`: `bin/runeopt.rbc` and the wrapper `bin/runeopt-boot`. `make runeopt-host-builds` makes `bin/runeopt-mlton`, `-smlnj-legacy`, `-smlnj32`, `-smlnj-dev`, `-polyml` and `-mlkit`. `runeopt prog.rbc -o prog` makes an executable of a program compiled with `--target=stack`; `bin/rune-measure opt prog.sml` does both steps |
 | `make vm` | `bin/runevm-stack`, and `bin/runevm`, `runtime/register`'s loop for the register bytecode |
 | `make vm-asan` | `bin/runevm-stack-asan` and `bin/runevm-asan` with AddressSanitizer/UBSan; `make test-register-asan` runs `tests/lang` on the latter |
@@ -256,6 +256,8 @@ name the tools to check.
 | `make test-cache-random` | the random edits at length, every warm build verified: what a change to a key runs |
 | `make test-cache-mutants` | the mutants of the cache alone, each against the checks that must see it; `make test-compiler-mutants` includes them |
 | `make test-rhc-mutants` | rhc's mutants (`tests/runner/hsmutantlist.sml`), each built into an rhc of its own and held to the jobs it names; `make check` prepares them and the level campaign builds the first, a canary of the sources; their runs are in no level |
+| `make check-hs98 OLD=...` | 98 mode held (the haskell2010 roadmap's M3): this tree's rhc, or `NEW`'s, against `OLD`'s, each a tree or a commit, in Haskell 98 mode on `tests/hs/lang` (both targets, `-O1` and `-O2`), `errors`, `accept`, their views, D56's run set, the snapshot and the vendored files with pragmas, every difference failing but those `EXPECT` names by a decided exception (`tests/runner/hsstanding.sml`; [testing.md](testing.md), *98 mode held*); not part of `make check` |
+| `make hs-manifest` | write `tests/hs/manifest.tsv` again, 98 mode's manifest of hashes (canonical Core, refusals, views), from what this tree's rhc says, for a commit that moves an item by a decision; the nightly `hs-standing/manifest/*` holds the tree to it ([testing.md](testing.md), *98 mode held*) |
 | `make test-repl` | the REPL's transcripts on every mode of the JIT ([repl.md](repl.md)) |
 | `make test-terminal` | programs on a terminal: the scripts of `tests/terminal` on the runtime pseudo-terminal and SML screen emulator; native ConPTY on Windows ([testing.md](testing.md), *Programs on a terminal*) |
 | `make test-diagnostics` | diagnostics rendered with colour and excerpts (`tests/diagnostics`), and the contrast of the palette (`tests/color`) ([diagnostics.md](diagnostics.md)) |
@@ -555,9 +557,11 @@ $PREFIX/bin/rune-repl                wrapper: runevm --restore rune-repl.img; `r
 $PREFIX/bin/runevm                   the VM: the register bytecode, with its JIT
 $PREFIX/bin/runevm-stack             the VM of the stack bytecode
 $PREFIX/lib/rune/rune.rbc            the compiler
-$PREFIX/lib/rhc/rhc.rbc              the Haskell 98 compiler (when built)
+$PREFIX/lib/rhc/rhc.rbc              the Haskell 2010 and Haskell 98 compiler (when built)
 $PREFIX/lib/rhc/haskell98/           rhc's Haskell 98 Prelude and libraries (when built)
-$PREFIX/lib/rhc/rhc.layer/           rhc's precompiled library snapshot (when built)
+$PREFIX/lib/rhc/haskell2010/         rhc's Haskell 2010 Prelude and libraries (when built)
+$PREFIX/lib/rhc/runtime/             the runtime layer both libraries take (when built)
+$PREFIX/lib/rhc/rhc.layer/           rhc's precompiled snapshot of both libraries (when built)
 $PREFIX/lib/rune/runedoc.rbc         the documentation generator
 $PREFIX/lib/rune/runeopt.rbc         the native code generator
 $PREFIX/lib/rune/rune-repl.img        the REPL, saved once started (docs/repl.md)
@@ -628,8 +632,9 @@ pinned release.
 `dist/rune-language-server-<version>.vsix` for VS Code. `<version>` is the version in
 `runtime/version.h`. Each archive holds the register VM for every machine
 of that system, under `runtime/<arch>/`, the compiler `lib/rune/rune.rbc`,
-the REPL image, `rhc` (`lib/rhc/rhc.rbc`) with its Haskell 98 library
-(`lib/rhc/haskell98`) and precompiled snapshot (`lib/rhc/rhc.layer`),
+the REPL image, `rhc` (`lib/rhc/rhc.rbc`) with its libraries (`lib/rhc/haskell98`,
+`lib/rhc/haskell2010` and the runtime layer both take, `lib/rhc/runtime`) and
+precompiled snapshot of both (`lib/rhc/rhc.layer`),
 and every library under `lib`: its build files, its
 sources, and `README.md` where the library has one, from which a compile
 derives its index ([build.md](build.md), *A library's index*), and the
@@ -842,7 +847,7 @@ A program that reaches the compiler through `libraries compiler` has
 `lib/compiler/config.sml`'s, which is right for a client such as `runelsp`,
 whose own code does not change what a compile makes.
 
-rhc, the Haskell 98 compiler of the haskell98 roadmap, is such another
+rhc, the Haskell compiler of the haskell98 and haskell2010 roadmaps, is such another
 compiler: `rhc.build` loads `src/rhc/config.sml` first, which make writes
 with `scripts/gen-version.sh --config rhc.plan src/rhc/config.sml` on every
 make, as it writes `build/config.sml`, and `bin/rhc --version` prints it. It

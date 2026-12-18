@@ -1,6 +1,6 @@
 # signature SHARDS
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; **SHARDS**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; **SHARDS**
 
 |  |  |
 | --- | --- |

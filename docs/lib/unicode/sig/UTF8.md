@@ -1,6 +1,6 @@
 # signature UTF8
 
-[Unicode](../README.md) &rsaquo; Unicode &rsaquo; **UTF8**
+[Unicode](../README.md) &rsaquo; Text and terminals &rsaquo; **UTF8**
 
 |  |  |
 | --- | --- |

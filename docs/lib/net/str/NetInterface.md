@@ -1,6 +1,6 @@
 # structure NetInterface
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; [Structures](../structures.md) &rsaquo; **NetInterface**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **NetInterface**
 
 |  |  |
 | --- | --- |

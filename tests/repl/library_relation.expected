@@ -1,0 +1,76 @@
+- = = - marked: :reload! comes back here
+- loaded lib/collections, lib/unicode, lib/pretty, lib/random, lib/source, lib/binary, lib/io, lib/json, lib/rational, lib/calendar, lib/encoding, lib/regex, lib/sqlite, lib/csv, lib/relation
+- already loaded relation
+- val cId = ? : int RelCol.col
+- val cName = ? : string RelCol.col
+- val cScore = ? : real RelCol.col
+- val r = ┌─────┬────────┬───────┐
+        │ id  │ name   │ score │
+        │ int │ string │ real  │
+        ├─────┼────────┼───────┤
+        │   1 │ alice  │   9.5 │
+        │   2 │ bob    │  8.25 │
+        │   3 │ carol  │    10 │
+        └─────┴────────┴───────┘
+        (3 rows x 3 cols) : Rel.t
+- val it = ┌─────┬────────┬───────┐
+         │ id  │ name   │ score │
+         │ int │ string │ real  │
+         ├─────┼────────┼───────┤
+         │   1 │ alice  │   9.5 │
+         │   2 │ bob    │  8.25 │
+         │   3 │ carol  │    10 │
+         └─────┴────────┴───────┘
+         (3 rows x 3 cols) : Rel.t
+- val ord = ┌─────┬────────┬───────┐
+          │ id  │ name   │ score │
+          │ int │ string │ real  │
+          ├─────┼────────┼───────┤
+          │   3 │ carol  │    10 │
+          │   1 │ alice  │   9.5 │
+          │   2 │ bob    │  8.25 │
+          └─────┴────────┴───────┘
+          (3 rows x 3 cols, ordered) : Rel.ordered
+- val it = ┌─────┬────────┬───────┐
+         │ id  │ name   │ score │
+         │ int │ string │ real  │
+         ├─────┼────────┼───────┤
+         │   3 │ carol  │    10 │
+         │   1 │ alice  │   9.5 │
+         │   2 │ bob    │  8.25 │
+         └─────┴────────┴───────┘
+         (3 rows x 3 cols, ordered) : Rel.ordered
+- val oltp = ┌─────┬────────┬───────┐
+           │ id  │ name   │ score │
+           │ int │ string │ real  │
+           ├─────┼────────┼───────┤
+           │   1 │ alice  │   9.5 │
+           │   2 │ bob    │  8.25 │
+           │   3 │ carol  │    10 │
+           └─────┴────────┴───────┘
+           (3 rows x 3 cols) | keys: {id} | fds: {id} -> {name, score}
+  : RelOltp.t
+- val it = ┌─────┬────────┬───────┐
+         │ id  │ name   │ score │
+         │ int │ string │ real  │
+         ├─────┼────────┼───────┤
+         │   1 │ alice  │   9.5 │
+         │   2 │ bob    │  8.25 │
+         │   3 │ carol  │    10 │
+         └─────┴────────┴───────┘
+         (3 rows x 3 cols) | keys: {id} | fds: {id} -> {name, score} : RelOltp.t
+- val it = () : unit
+- val it = +-----+--------+-------+
+         | id  | name   | score |
+         | int | string | real  |
+         +-----+--------+-------+
+         |   1 | alice  |   9.5 |
+         |   2 | bob    |  8.25 |
+         |   3 | carol  |    10 |
+         +-----+--------+-------+
+         (3 rows x 3 cols) : Rel.t
+- val it = () : unit
+- stdIn:1:1: error: unbound variable or constructor: RelInternal.fromColumns
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: Rel.nrows
+- 

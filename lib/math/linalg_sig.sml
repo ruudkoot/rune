@@ -2,7 +2,7 @@
    2x2 SVD, general symmetric Jacobi eigensolver, PSD factor, and Thomas
    tridiagonal solver.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature LIN_ALG =
 sig
   (* An immutable dense row-major real matrix. *)

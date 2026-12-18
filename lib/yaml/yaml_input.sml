@@ -4,7 +4,7 @@ structure YamlInput =
 struct
   fun encError (src : string option, offset : int, code : string, msg : string) =
     let
-      val p = {byteOffset = offset, line = 1, column = 1}
+      val p : YamlPos.pos = {byteOffset = IntInf.fromInt offset, bitOffset = 0, line = 1, column = 1}
     in
       raise YamlPos.YamlError {
         category = YamlPos.Encoding,
@@ -102,8 +102,8 @@ struct
               category = YamlPos.Limit,
               code = "L001",
               message = "input exceeds maxInputBytes limit (" ^ Int.toString lim ^ ")",
-              span = {source = #source d, startPos = {byteOffset = nextTotal, line = 1, column = 1},
-                      endPos = {byteOffset = nextTotal, line = 1, column = 1}},
+              span = {source = #source d, startPos = {byteOffset = IntInf.fromInt nextTotal, bitOffset = 0, line = 1, column = 1},
+                      endPos = {byteOffset = IntInf.fromInt nextTotal, bitOffset = 0, line = 1, column = 1}},
               context = NONE
             }
           else nextTotal

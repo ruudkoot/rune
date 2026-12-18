@@ -1,6 +1,6 @@
 # signature REPORT
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; **REPORT**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; **REPORT**
 
 |  |  |
 | --- | --- |

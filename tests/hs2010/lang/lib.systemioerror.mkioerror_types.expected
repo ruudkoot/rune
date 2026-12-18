@@ -1,0 +1,10 @@
+myRead: end of file
+(True,False,Just "in.txt",Just "{handle: <stdin>}","myRead: end of file")
+(user error (my own),True,"my own",True)
+[already exists,does not exist,resource busy,resource exhausted,end of file,illegal operation,permission denied,user error]
+(True,False,True)
+[True,True,True,True,True,True,True,True]
+(True,Just "/nonexistent/file")
+loading the settings: openFile: /nonexistent/file: No such file or directory
+Just "other"
+True

@@ -3,7 +3,7 @@
    it is made (`Tcp.connect'`) or set later (`NetConn.set`). A system that
    has no such option raises `NetError.Error` with `Unsupported`.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `NET_CONN`, `TCP`, `UDP` *)
 signature SOCK_OPT =

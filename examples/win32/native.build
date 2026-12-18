@@ -1,2 +1,3 @@
+libraries ffi/win32/common end
 use ../../ffi/win32/native.build
 files app.sml native-main.sml end

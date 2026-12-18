@@ -7,7 +7,7 @@
    `CheckJoiners`, and `VerifyDnsLength` enabled. Plain lowercase ASCII LDH
    domains take a zero-table-load fast path.
 
-   Area: IDNA *)
+   Area: XML and Web *)
 signature IDNA =
 sig
   (* The Unicode / UTS #46 version followed (`"18.0.0"`).

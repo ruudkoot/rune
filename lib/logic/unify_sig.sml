@@ -2,7 +2,7 @@
    modulo C, AC, AC1, and Boolean rings (Baader-Schulz combination), E-matching,
    and Miller L_lambda higher-order pattern unification.
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature UNIFY =
 sig
   (* Resource budget preventing combinatorial explosion in finitary E-unification. *)

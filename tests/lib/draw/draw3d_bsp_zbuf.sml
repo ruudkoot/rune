@@ -44,7 +44,6 @@ struct
      No unsplit painter's ordering of the 3 triangles can satisfy all three! *)
   fun testCyclicOverlapBspAndZBuffer () =
     let
-      val book = FontBook.default ()
       val cam : G3.camera = {
         eye = G3.pt3 (0.0, 0.0, 5.0),
         target = G3.origin3,
@@ -87,8 +86,8 @@ struct
       }
 
       val bspScene = Draw3d.projectTo2d Draw3d.defaultHsr sc
-      val bspImg = DrawRaster.rasterize (book, opts72) bspScene
-      val zbufImg = Draw3d.rasterizeZBuffer (book, {dpi = 72.0, supersample = 2}) sc
+      val bspImg = DrawRaster.rasterize opts72 bspScene
+      val zbufImg = Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 2} sc
 
       val vp = G3.viewProjMatrix cam
       val vport : G2.box = {minX = 0.0, minY = 0.0, maxX = 120.0, maxY = 120.0}
@@ -115,7 +114,6 @@ struct
   (* Two mutually intersecting (penetrating) tilted quads forming an X *)
   fun testPenetratingQuadsAndPiercingLine () =
     let
-      val book = FontBook.default ()
       val cam : G3.camera = {
         eye = G3.pt3 (0.0, 0.0, 5.0),
         target = G3.origin3,
@@ -143,8 +141,8 @@ struct
         camera = cam, lightDir = G3.unitZ, ambient = 1.0,
         root = Draw3d.Group3d [quadA, quadB]
       }
-      val bspImg = DrawRaster.rasterize (book, opts72) (Draw3d.projectTo2d Draw3d.defaultHsr sc)
-      val zbufImg = Draw3d.rasterizeZBuffer (book, {dpi = 72.0, supersample = 2}) sc
+      val bspImg = DrawRaster.rasterize opts72 (Draw3d.projectTo2d Draw3d.defaultHsr sc)
+      val zbufImg = Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 2} sc
 
       (* 3D polyline piercing a flat Z=0 square from (x=-0.5, z=+1) to (x=+0.5, z=-1) *)
       val planeSq = Draw3d.Polygon3d {
@@ -163,7 +161,7 @@ struct
         camera = cam, lightDir = G3.unitZ, ambient = 1.0,
         root = Draw3d.Group3d [planeSq, pierceLine]
       }
-      val pBspImg = DrawRaster.rasterize (book, opts72) (Draw3d.projectTo2d Draw3d.defaultHsr scPierce)
+      val pBspImg = DrawRaster.rasterize opts72 (Draw3d.projectTo2d Draw3d.defaultHsr scPierce)
     in
       check ("BspExactVector splits penetrating X-quads: Red on left (x=35), Blue on right (x=65)",
              dominantChannel (bspImg, 35, 50) = "R" andalso dominantChannel (bspImg, 65, 50) = "B");
@@ -201,7 +199,7 @@ struct
           G2.Box b => #minX b >= ~0.5 andalso #maxX b <= 100.5
                       andalso #minY b >= ~0.5 andalso #maxY b <= 100.5
         | G2.EmptyBox => false
-      val zClip = Draw3d.rasterizeZBuffer (book, {dpi = 72.0, supersample = 1}) scClip
+      val zClip = Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 1} scClip
 
       (* Tagged3d preservation -> Draw.hitTest returns front tag first *)
       val scTag : Draw3d.scene3d = {
@@ -280,8 +278,8 @@ struct
           }
         ]
       }
-      val imgIsoBsp = DrawRaster.rasterize (book, opts72) (Draw3d.projectTo2d Draw3d.defaultHsr scFull)
-      val imgIsoZ = Draw3d.rasterizeZBuffer (book, {dpi = 72.0, supersample = 2}) scFull
+      val imgIsoBsp = DrawRaster.rasterize opts72 (Draw3d.projectTo2d Draw3d.defaultHsr scFull)
+      val imgIsoZ = Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 2} scFull
       fun nonWhiteCount img =
         Image.foldPixels (fn (_, _, (r, g, b, _), n) =>
           if r < 0.95 orelse g < 0.95 orelse b < 0.95 then n + 1 else n) 0 img

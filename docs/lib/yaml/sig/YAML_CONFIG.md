@@ -1,6 +1,6 @@
 # signature YAML_CONFIG
 
-[YAML](../README.md) &rsaquo; YAML &rsaquo; **YAML_CONFIG**
+[YAML](../README.md) &rsaquo; Data formats &rsaquo; **YAML_CONFIG**
 
 |  |  |
 | --- | --- |

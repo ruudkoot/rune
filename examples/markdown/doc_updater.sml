@@ -32,8 +32,8 @@ struct
       print (MdDoc.toString d4);
       print ("\n=== DiffStats: total=" ^ Int.toString (#totalBytes st)
              ^ " preserved=" ^ Int.toString (#preservedBytes st)
-             ^ " rewritten=" ^ Int.toString (#rewrittenBlocks st)
-             ^ " inserted=" ^ Int.toString (#insertedBlocks st) ^ " ===\n")
+             ^ " rewritten=" ^ Int.toString (#rewrittenNodes st)
+             ^ " inserted=" ^ Int.toString (#insertedNodes st) ^ " ===\n")
     end
 end
 

@@ -434,7 +434,7 @@ struct
                raise TooBig "string or blob too big"
              else CharBuf.pushChar (buf, c))
           fun scan i =
-            if i >= sn then CharBuf.contents buf
+            if i >= sn then CharBuf.toString buf
             else if matchAt i then
               (pushWithLimit repl; scan (i + tn))
             else
@@ -457,7 +457,7 @@ struct
         let
           val buf = CharBuf.new (n + n div 3)
           fun loop i =
-            if i >= n then CharBuf.contents buf
+            if i >= n then CharBuf.toString buf
             else
               let
                 val rem = n - i
@@ -985,7 +985,7 @@ struct
                                   CharVector.app (fn c =>
                                     if c = #"'" then CharBuf.pushString (b, "''")
                                     else CharBuf.pushChar (b, c)) raw;
-                                  CharBuf.contents b
+                                  CharBuf.toString b
                                 end
                           val s =
                             case precOpt of
@@ -1015,7 +1015,7 @@ struct
                                     if c = #"'" then CharBuf.pushString (b, "''")
                                     else CharBuf.pushChar (b, c)) raw;
                                   CharBuf.pushChar (b, #"'");
-                                  CharBuf.contents b
+                                  CharBuf.toString b
                                 end
                           val s =
                             case precOpt of
@@ -1041,7 +1041,7 @@ struct
                                   CharVector.app (fn c =>
                                     if c = #"\"" then CharBuf.pushString (b, "\"\"")
                                     else CharBuf.pushChar (b, c)) raw;
-                                  CharBuf.contents b
+                                  CharBuf.toString b
                                 end
                           val s =
                             case precOpt of
@@ -1083,7 +1083,7 @@ struct
             end
 
           fun scan i =
-            if i >= fnLen then SqliteValue.Text (CharBuf.contents buf)
+            if i >= fnLen then SqliteValue.Text (CharBuf.toString buf)
             else
               let val c = String.sub (fmt, i)
               in
@@ -1263,175 +1263,20 @@ struct
         end
     in
       List.app pushCp args;
-      SqliteValue.Text (CharBuf.contents buf)
+      SqliteValue.Text (CharBuf.toString buf)
     end
 
   (* ====================================================================== *)
   (* LIKE and GLOB Pattern Matching (UTF-8 Codepoints)                      *)
   (* ====================================================================== *)
 
-  fun foldAsciiCodePoint (cp : int) : int =
-    if cp >= 65 andalso cp <= 90 then cp + 32 else cp
+  fun likeMatch arg =
+    SqliteExpr.likeMatch arg
+    handle SqliteExpr.ExprError msg => raise BuiltinError msg
 
-  datatype like_tok =
-      LikeAnySeq
-    | LikeAnyOne
-    | LikeLit of int
-
-  fun likeMatch {text : string, pattern : string, escape : string option, caseSensitive : bool} : bool =
-    let
-      val escCpOpt : int option =
-        case escape of
-          NONE => NONE
-        | SOME es =>
-            (case Utf8.explode es of
-               [cp] => SOME cp
-             | _ => raise BuiltinError "ESCAPE expression must be a single character")
-      val foldCp = if caseSensitive then (fn x => x) else foldAsciiCodePoint
-      fun compile ([], acc) = SOME (List.rev acc)
-        | compile (cp :: rest, acc) =
-            if escCpOpt = SOME cp then
-              (case rest of
-                 [] => NONE
-               | nextCp :: rest2 => compile (rest2, LikeLit (foldCp nextCp) :: acc))
-            else if cp = 37 then
-              (case acc of
-                 LikeAnySeq :: _ => compile (rest, acc)
-               | _ => compile (rest, LikeAnySeq :: acc))
-            else if cp = 95 then
-              compile (rest, LikeAnyOne :: acc)
-            else
-              compile (rest, LikeLit (foldCp cp) :: acc)
-      val toks =
-        case compile (Utf8.explode pattern, []) of
-          SOME ts => ts
-        | NONE => [LikeLit ~1]
-      val patVec = Vector.fromList toks
-      val plen = Vector.length patVec
-      val strVec = Vector.fromList (List.map foldCp (Utf8.explode text))
-      val slen = Vector.length strVec
-      fun step (pi, si, starPi, starSi) =
-        if si < slen then
-          if pi < plen then
-            case Vector.sub (patVec, pi) of
-              LikeAnySeq => step (pi + 1, si, pi + 1, si)
-            | LikeAnyOne => step (pi + 1, si + 1, starPi, starSi)
-            | LikeLit cp =>
-                if Vector.sub (strVec, si) = cp then step (pi + 1, si + 1, starPi, starSi)
-                else if starPi >= 0 then step (starPi, starSi + 1, starPi, starSi + 1)
-                else false
-          else if starPi >= 0 then
-            step (starPi, starSi + 1, starPi, starSi + 1)
-          else false
-        else
-          let
-            fun restAllWild i =
-              if i >= plen then true
-              else
-                case Vector.sub (patVec, i) of
-                  LikeAnySeq => restAllWild (i + 1)
-                | _ => false
-          in
-            restAllWild pi
-          end
-    in
-      step (0, 0, ~1, ~1)
-    end
-
-  datatype glob_tok =
-      GlobStar
-    | GlobQMark
-    | GlobLit of int
-    | GlobClass of {negated : bool, ranges : (int * int) list}
-    | GlobInvalid
-
-  fun globMatch {text : string, pattern : string} : bool =
-    let
-      fun parseClass cps =
-        let
-          val (neg, rest0) =
-            case cps of
-              94 :: r => (true, r)
-            | _ => (false, cps)
-          val (firstClose, rest1) =
-            case rest0 of
-              93 :: r => ([(93, 93)], r)
-            | _ => ([], rest0)
-          fun loop (xs, ranges) =
-            case xs of
-              [] => (GlobInvalid, [])
-            | 93 :: r => (GlobClass {negated = neg, ranges = List.rev ranges}, r)
-            | c1 :: 45 :: c2 :: r =>
-                if c2 = 93 then
-                  (GlobClass {negated = neg, ranges = List.rev ((45, 45) :: (c1, c1) :: ranges)}, r)
-                else
-                  loop (r, (c1, c2) :: ranges)
-            | c1 :: r => loop (r, (c1, c1) :: ranges)
-        in
-          loop (rest1, firstClose)
-        end
-      fun compile ([], acc) = List.rev acc
-        | compile (42 :: r, acc) =
-            (case acc of
-               GlobStar :: _ => compile (r, acc)
-             | _ => compile (r, GlobStar :: acc))
-        | compile (63 :: r, acc) = compile (r, GlobQMark :: acc)
-        | compile (91 :: r, acc) =
-            let val (tok, r') = parseClass r
-            in
-              case tok of
-                GlobInvalid => [GlobInvalid]
-              | _ => compile (r', tok :: acc)
-            end
-        | compile (c :: r, acc) = compile (r, GlobLit c :: acc)
-      val toks = compile (Utf8.explode pattern, [])
-    in
-      if List.exists (fn GlobInvalid => true | _ => false) toks then false
-      else
-        let
-          val patVec = Vector.fromList toks
-          val plen = Vector.length patVec
-          val strVec = Vector.fromList (Utf8.explode text)
-          val slen = Vector.length strVec
-          fun matchClass (negated, ranges, cp) =
-            let val hit = List.exists (fn (lo, hi) => cp >= lo andalso cp <= hi) ranges
-            in if negated then not hit else hit
-            end
-          fun step (pi, si, starPi, starSi) =
-            if si < slen then
-              if pi < plen then
-                case Vector.sub (patVec, pi) of
-                  GlobStar => step (pi + 1, si, pi + 1, si)
-                | GlobQMark => step (pi + 1, si + 1, starPi, starSi)
-                | GlobLit cp =>
-                    if Vector.sub (strVec, si) = cp then step (pi + 1, si + 1, starPi, starSi)
-                    else if starPi >= 0 then step (starPi, starSi + 1, starPi, starSi + 1)
-                    else false
-                | GlobClass {negated, ranges} =>
-                    if matchClass (negated, ranges, Vector.sub (strVec, si)) then
-                      step (pi + 1, si + 1, starPi, starSi)
-                    else if starPi >= 0 then
-                      step (starPi, starSi + 1, starPi, starSi + 1)
-                    else false
-                | GlobInvalid => false
-              else if starPi >= 0 then
-                step (starPi, starSi + 1, starPi, starSi + 1)
-              else false
-            else
-              let
-                fun restAllStar i =
-                  if i >= plen then true
-                  else
-                    case Vector.sub (patVec, i) of
-                      GlobStar => restAllStar (i + 1)
-                    | _ => false
-              in
-                restAllStar pi
-              end
-        in
-          step (0, 0, ~1, ~1)
-        end
-    end
+  fun globMatch arg =
+    SqliteExpr.globMatch arg
+    handle SqliteExpr.ExprError msg => raise BuiltinError msg
 
   (* ====================================================================== *)
   (* Scalar Function Dispatcher                                             *)
@@ -1481,7 +1326,7 @@ struct
                   end
           in
             List.app push xs;
-            SqliteValue.Text (CharBuf.contents buf)
+            SqliteValue.Text (CharBuf.toString buf)
           end
       | ("concat_ws", []) => raise BuiltinError "wrong number of arguments to function concat_ws()"
       | ("concat_ws", [_]) => raise BuiltinError "wrong number of arguments to function concat_ws()"
@@ -1510,7 +1355,7 @@ struct
                        end
                in
                  List.app push xs;
-                 SqliteValue.Text (CharBuf.contents buf)
+                 SqliteValue.Text (CharBuf.toString buf)
                end)
       | ("format", xs) => evalPrintf (ctx, xs)
       | ("printf", xs) => evalPrintf (ctx, xs)
@@ -1523,8 +1368,8 @@ struct
             val hexStr =
               case normVal v of
                 SqliteValue.Null => ""
-              | SqliteValue.Blob b => Hex.encodeBytesUpper b
-              | other => Hex.fromBytesUpper (SqliteValue.toText other)
+              | SqliteValue.Blob b => Hex.encodeUpper b
+              | other => Hex.encodeStringUpper (SqliteValue.toText other)
           in
             checkLenLimit (ctx, String.size hexStr);
             SqliteValue.Text hexStr
@@ -2140,7 +1985,7 @@ struct
        final = fn () =>
          if not (!hasAny) then SqliteValue.Null
          else
-           let val s = CharBuf.contents buf
+           let val s = CharBuf.toString buf
            in
              checkLenLimit (ctx, String.size s);
              SqliteValue.Text s

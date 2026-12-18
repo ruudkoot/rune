@@ -950,16 +950,16 @@ struct
     end
 
   fun tables (cat : catalog) : table_info list =
-    StringMap.listItems (#tableMap cat)
+    StringMap.values (#tableMap cat)
 
   fun indexes (cat : catalog) : index_info list =
-    StringMap.listItems (#indexMap cat)
+    StringMap.values (#indexMap cat)
 
   fun views (cat : catalog) : view_info list =
-    StringMap.listItems (#viewMap cat)
+    StringMap.values (#viewMap cat)
 
   fun triggers (cat : catalog) : trigger_info list =
-    StringMap.listItems (#triggerMap cat)
+    StringMap.values (#triggerMap cat)
 
   fun findTable (cat : catalog, name : string) : table_info option =
     StringMap.find (#tableMap cat, normName name)

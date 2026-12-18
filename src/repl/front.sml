@@ -4,7 +4,7 @@
    On a terminal that can be edited on, an entry is read with lib/terminal's
    editor: the prompts in the palette's roles, the text coloured as it is
    typed (ReplHighlight), Tab completing from the session (ReplComplete),
-   the history shared with every Rune program's (History.defaultFile), and
+   the history shared with every Rune program's (PromptHistory.defaultFile), and
    Enter submitting only an entry that a `;` ends at the top (ReplScan, D12).
    While a declaration or command runs, the terminal is quiet (Terminal.quiet):
    keys typed ahead are neither echoed nor lost, and Ctrl-C is the user's
@@ -291,7 +291,7 @@ struct
 
   (* ---- reading an entry with the editor ---- *)
 
-  val history : History.history option ref = ref NONE
+  val history : PromptHistory.history option ref = ref NONE
 
   datatype entry = Entry of string | Interrupted | EndOfInput
 
@@ -361,7 +361,7 @@ struct
       else
         (LineEdit.keepRaw := true;
          LineEdit.beforePrompt := (fn () => mark "A");
-         history := SOME (History.load {file = History.defaultFile (), limit = 1000});
+         history := SOME (PromptHistory.load {file = PromptHistory.defaultFile (), limit = 1000});
          wrapStdIn ();
          if quiet then () else out (paint "repl.ui" ("Rune " ^ Config.version ^ ". Type :help for instructions.") ^ "\n"))
     end

@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property random *)
+(* libraries: test/unit test/property random checksum *)
 (* QuickCheck property laws across all four compression levels (Deflate, Zlib,
    Gzip, Crc32, Adler32) plus live differential checks against Python zlib/gzip
    and /bin/gzip when available. *)

@@ -1,12 +1,12 @@
 # structure NetConn
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; [Structures](../structures.md) &rsaquo; **NetConn**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **NetConn**
 
 |  |  |
 | --- | --- |
 | Signature | [`NET_CONN`](../sig/NET_CONN.md) |
 | Status | required |
-| Members | 27 |
+| Members | 29 |
 | Tests | not listed |
 | Source | [lib/net/conn.sml](../../../../lib/net/conn.sml) |
 
@@ -31,6 +31,8 @@ What each means is on [`NET_CONN`](../sig/NET_CONN.md); the types are this struc
 | val | [`closeListener`](../sig/NET_CONN.md#val-closelistener) | `Tcp.listener -> unit` |
 | val | [`get`](../sig/NET_CONN.md#val-get) | `Tcp.conn * 'a SockOpt.key -> 'a` |
 | val | [`getListener`](../sig/NET_CONN.md#val-getlistener) | `Tcp.listener * 'a SockOpt.key -> 'a` |
+| val | [`getReadDeadline`](../sig/NET_CONN.md#val-getreaddeadline) | `Tcp.conn -> NetDeadline.t` |
+| val | [`getWriteDeadline`](../sig/NET_CONN.md#val-getwritedeadline) | `Tcp.conn -> NetDeadline.t` |
 | val | [`isClosed`](../sig/NET_CONN.md#val-isclosed) | `Tcp.conn -> bool` |
 | val | [`listenerAddresses`](../sig/NET_CONN.md#val-listeneraddresses) | `Tcp.listener -> SockAddr.t list` |
 | val | [`localAddr`](../sig/NET_CONN.md#val-localaddr) | `Tcp.conn -> SockAddr.t` |

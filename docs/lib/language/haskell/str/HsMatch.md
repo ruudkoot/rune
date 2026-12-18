@@ -1,12 +1,12 @@
 # structure HsMatch
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsMatch**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsMatch**
 
 |  |  |
 | --- | --- |
 | Signature | [`HS_MATCH`](../sig/HS_MATCH.md) |
 | Status | required |
-| Members | 15 |
+| Members | 21 |
 | Tests | not listed |
 | Source | [lib/language/haskell/match.sml](../../../../../lib/language/haskell/match.sml) |
 
@@ -22,11 +22,15 @@ What each means is on [`HS_MATCH`](../sig/HS_MATCH.md); the types are this struc
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`arm`](../sig/HS_MATCH.md#type-arm) | `(HsAst.name * HsAst.pat) list * (HsDsEnv.env * (Core.exp * Core.ty) -> Core.exp * Core.ty)` |
 | type | [`clause`](../sig/HS_MATCH.md#type-clause) | `HsAst.pat list * (HsDsEnv.env * (Core.exp * Core.ty) -> Core.exp * Core.ty)` |
 | type | [`occurrence`](../sig/HS_MATCH.md#type-occurrence) | `Core.atom * Core.ty` |
 | datatype | [`order`](../sig/HS_MATCH.md#type-order) | `Report` &#124; `Sestoft` |
+| type | [`viewer`](../sig/HS_MATCH.md#type-viewer) | `HsDsEnv.env * HsAst.exp -> Core.exp * Core.ty` |
 | val | [`clauses`](../sig/HS_MATCH.md#val-clauses) | `HsDsEnv.env * occurrence list * clause list * (Core.ty -> Core.exp * Core.ty) -> Core.exp * Core.ty` |
 | val | [`field`](../sig/HS_MATCH.md#val-field) | `Core.atom * Core.ty * string * int -> Core.exp * Core.ty` |
+| val | [`guardTests`](../sig/HS_MATCH.md#val-guardtests) | `bool ref` |
+| val | [`guarded`](../sig/HS_MATCH.md#val-guarded) | `HsDsEnv.env * occurrence list * (clause * arm list option) list * (Core.ty -> Core.exp * Core.ty) -> Core.exp * Core.ty` |
 | val | [`lazy`](../sig/HS_MATCH.md#val-lazy) | `HsAst.pat -> bool` |
 | val | [`markFields`](../sig/HS_MATCH.md#val-markfields) | `Core.atom * Core.ty * (int * string * Core.ty) list * (Core.exp * Core.ty) -> Core.exp * Core.ty` |
 | val | [`marks`](../sig/HS_MATCH.md#val-marks) | `string * Core.ty * (string * Core.ty) list * (Core.exp * Core.ty) -> Core.exp * Core.ty` |
@@ -35,8 +39,10 @@ What each means is on [`HS_MATCH`](../sig/HS_MATCH.md); the types are this struc
 | val | [`pattern`](../sig/HS_MATCH.md#val-pattern) | `HsDsEnv.env * occurrence * HsAst.pat * (HsDsEnv.env -> Core.exp * Core.ty) * (Core.exp * Core.ty) -> Core.exp * Core.ty` |
 | val | [`plainTuple`](../sig/HS_MATCH.md#val-plaintuple) | `HsAst.pat -> bool` |
 | val | [`selector`](../sig/HS_MATCH.md#val-selector) | `string * Core.ty * (string * Core.ty) list * int -> Core.exp * Core.ty` |
+| val | [`takes`](../sig/HS_MATCH.md#val-takes) | `HsAst.pat -> bool` |
 | val | [`tupleForm`](../sig/HS_MATCH.md#val-tupleform) | `int -> bool` |
 | val | [`variables`](../sig/HS_MATCH.md#val-variables) | `HsAst.pat -> HsAst.name list` |
+| val | [`viewExp`](../sig/HS_MATCH.md#val-viewexp) | `viewer ref` |
 
 ---
 

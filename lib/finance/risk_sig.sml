@@ -2,7 +2,7 @@
    valuation caching, CRN variance reduction, ISDA SIMM CRIF / Basel III FRTB
    SBA-ready risk records, Fair Value and XVA Greeks, and desk risk ladders.
 
-   Area: Finance *)
+   Area: Mathematics, time, and finance *)
 signature RISK =
 sig
   (* Finite-difference numerical differentiation stencil. *)

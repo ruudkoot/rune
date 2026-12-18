@@ -40,7 +40,7 @@ void census_static(const Program *p, const char *path, FILE *out) {
 #define REPOF(r) ((fn->has_meta && (r) >= 0 && (uint32_t)(r) < fn->nlocals) ? fn->reps[(r)] : 15)
         int32_t srcs[64]; uint32_t n = 0; int dst = -1; const char *prim = "-"; int listed = 0;
         switch (op) {
-        case ROP_TUPLE: case ROP_CONN: case ROP_CLOSURE: case ROP_PRIM: case ROP_PRIMPUSH: case ROP_CALLK: case ROP_TAILCALLK: listed = 1; break;
+        case ROP_TUPLE: case ROP_CONN: case ROP_CLOSURE: case ROP_PRIM: case ROP_PRIMPUSH: case ROP_CALLK: case ROP_TAILCALLK: case ROP_RETN: listed = 1; break;
         case ROP_CON: srcs[n++] = read_i32(at + 9); break;
         case ROP_SETENV: srcs[n++] = read_i32(at + 1); srcs[n++] = read_i32(at + 9); break;
         case ROP_CALL: case ROP_TAILCALL: srcs[n++] = read_i32(at + 1); srcs[n++] = read_i32(at + 5); break;

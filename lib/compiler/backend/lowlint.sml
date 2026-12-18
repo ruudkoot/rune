@@ -21,6 +21,10 @@
      and the function reads each of them (Env i, i below their number) --
      one it never reads it read some other way, as a variable of another
      function, whose variables are numbered as its own are;
+   * several values (mid-proposals M6): a ReturnN returns 2 to 16, with no
+     handler pushed, and an Extra reads place 1 to 15 of the return area
+     right after a known call (CallK), with only positions and Extras of
+     lower places between, before anything else could write the area;
    * representations: a variable holds what its representation says, where
      something else says too -- the operation that makes it, a primitive
      that takes it (Prims.repsOf, from the primitive's type), a field of a
@@ -240,6 +244,12 @@ struct
                   | SwitchInt (_, cases, d) => (List.app (fn (_, l) => goto (l, [])) cases; goto (d, []))
                   | SwitchWord (_, cases, d) => (List.app (fn (_, l) => goto (l, [])) cases; goto (d, []))
                   | Return _ => if depth = 0 then () else bug (here ^ ": a return with a handler pushed")
+                  | ReturnN vs =>
+                      if depth <> 0 then bug (here ^ ": a return with a handler pushed")
+                      else if List.length vs < 2 orelse List.length vs > 16 then
+                        bug (here ^ ": a ReturnN of " ^ Int.toString (List.length vs)
+                             ^ (if List.length vs = 1 then " value" else " values") ^ ", where it returns 2 to 16")
+                      else ()
                   | TailCall _ => if depth = 0 then () else bug (here ^ ": a tail call with a handler pushed")
                   | TailCallN _ => if depth = 0 then () else bug (here ^ ": a tail call with a handler pushed")
                   | TailCallK (f, args) =>
@@ -254,9 +264,26 @@ struct
                   bug (where' ^ ": env " ^ Int.toString i ^ " of a function that captures " ^ Int.toString ncaptured)
                 else Array.update (read, i, true)
             | env _ = ()
+          (* each Extra right after a known call, or after an Extra of a
+             lower place, with only positions between *)
+          fun extras ({label, instrs, ...} : block) =
+            let
+              fun go ([], _) = ()
+                | go (At _ :: rest, k) = go (rest, k)
+                | go (Def (_, CallK _) :: rest, _) = go (rest, SOME 0)
+                | go (Def (_, Extra i) :: rest, k) =
+                    (case k of
+                       SOME j =>
+                         if i > j andalso i < 16 then go (rest, SOME i)
+                         else bug (where' ^ ", b" ^ Int.toString label ^ ": extra " ^ Int.toString i ^ " after extra " ^ Int.toString j)
+                     | NONE => bug (where' ^ ", b" ^ Int.toString label ^ ": extra " ^ Int.toString i
+                                    ^ " where no known call comes just before"))
+                | go (_ :: rest, _) = go (rest, NONE)
+            in go (instrs, NONE) end
         in
           Vector.appi block bv;
           List.app (fn ({instrs, ...} : block) => List.app env instrs) blocks;
+          List.app extras blocks;
           case List.find (fn i => not (Array.sub (read, i))) (List.tabulate (ncaptured, fn i => i)) of
             SOME i => bug (where' ^ ": env " ^ Int.toString i ^ " is captured and never read")
           | NONE => ()
@@ -403,15 +430,31 @@ struct
      its fields that some call reads;
    * it calls in tail position only a function of n, and never through a
      closure.
+   On the register target the values go through the VM's return area
+   instead (`area`; mid-proposals M6, D6 E): a function of n fields, or of
+   a datatype, fills the same places of it, those some call reads, and
+   the same rules hold of them:
+   * a read of a place (Extra i) follows, in its block, a known call of a
+     function that fills it, with only other such reads and positions
+     between;
+   * a function of n fields returns, in each block, either all its places
+     with its first field (ReturnN), or what the block's last call gave, a
+     call of another function of n, which filled them -- or, where no call
+     reads a field but the first, its first field alone; a function of a
+     datatype returns at most its places with its tag;
+   * no other function returns several values, and no global is read for
+     results.
    Lower says which functions these are, by their globals, and Low names a
      known call's function by its id: `global` is the function's global
      (the inverse of Lower.globalFids), `fields` a function's n, `slots`
      the globals of fields 1 to n - 1 of n, `needed (n, i)` whether a call
-     reads field i, and `sum` the globals of a function's datatype. *)
+     reads field i, `sum` the globals of a function's datatype, `area`
+     whether the values go through the return area, and `places` how many
+     places of it a function fills. *)
   type results = {global : int -> int option, fields : int -> int option, slots : int -> int list,
-                  needed : int * int -> bool, sum : int -> int list option}
+                  needed : int * int -> bool, sum : int -> int list option, area : bool, places : int -> int}
 
-  fun results ({global, fields, slots, needed, sum} : results) (p : program) : unit =
+  fun results ({global, fields, slots, needed, sum, area, places} : results) (p : program) : unit =
     let
       fun bug msg = Error.bug msg
       fun fieldsOf f = case global f of SOME g => fields g | NONE => NONE
@@ -420,30 +463,49 @@ struct
         case global f of
           NONE => NONE
         | SOME g => (case fields g of SOME n => SOME (slots n) | NONE => sum g)
+      (* the places of the return area a call of f fills *)
+      fun fills f = case global f of SOME g => places g | NONE => 0
+      fun ofSum f = case global f of SOME g => isSome (sum g) | NONE => false
       fun mem (x, l) = List.exists (fn y => y = x) l
+      fun i2s n = Int.toString n
       fun func ({id, blocks, ...} : func) =
         let
-          val where' = "function f" ^ Int.toString id
+          val where' = "function f" ^ i2s id
           val own = fieldsOf id
           fun block ({label, instrs, transfer, ...} : block) =
             let
-              val here = where' ^ ", b" ^ Int.toString label
-              fun g s = "g" ^ Int.toString s
+              val here = where' ^ ", b" ^ i2s label
+              fun g s = "g" ^ i2s s
               (* the instructions in order: what the call just before
-                 leaves (with only reads and positions between), the last
-                 call (a variable, and its function where it is known),
-                 and the globals set since *)
+                 leaves (with only reads and positions between) -- its
+                 globals, or in the area its places -- the last call (a
+                 variable, and its function where it is known), and the
+                 globals set since *)
               fun scan ([], _, last, sets) = (last, sets)
                 | scan (i :: rest, after, last, sets) =
                     case i of
                       At _ => scan (rest, after, last, sets)
                     | Def (_, Slot s) =>
+                        if area then bug (here ^ ": " ^ g s ^ " read where results go through the return area")
+                        else
                         (case after of
                            SOME (f, ss) =>
                              if mem (s, ss) then scan (rest, after, last, sets)
-                             else bug (here ^ ": " ^ g s ^ " read after a call of f" ^ Int.toString f ^ ", which leaves no result in it")
+                             else bug (here ^ ": " ^ g s ^ " read after a call of f" ^ i2s f ^ ", which leaves no result in it")
                          | NONE => bug (here ^ ": " ^ g s ^ " read where no call of a function that leaves results comes just before"))
-                    | Def (x, CallK (f, _)) => scan (rest, Option.map (fn ss => (f, ss)) (leaves f), SOME (x, SOME f), [])
+                    | Def (_, Extra k) =>
+                        if not area then bug (here ^ ": place " ^ i2s k ^ " of the return area read where results go through globals")
+                        else
+                        (case after of
+                           SOME (f, _) =>
+                             if k >= 1 andalso k <= fills f then scan (rest, after, last, sets)
+                             else bug (here ^ ": place " ^ i2s k ^ " read after a call of f" ^ i2s f ^ ", which fills "
+                                       ^ i2s (fills f))
+                         | NONE => bug (here ^ ": place " ^ i2s k ^ " read where no call of a function that leaves results comes just before"))
+                    | Def (x, CallK (f, _)) =>
+                        let val after = if area then (if fills f > 0 then SOME (f, []) else NONE)
+                                        else Option.map (fn ss => (f, ss)) (leaves f)
+                        in scan (rest, after, SOME (x, SOME f), []) end
                     | Def (x, Call _) => scan (rest, NONE, SOME (x, NONE), [])
                     | Def (x, CallN _) => scan (rest, NONE, SOME (x, NONE), [])
                     | Def (_, SetGlobal (s, _)) => scan (rest, NONE, last, s :: sets)
@@ -451,19 +513,40 @@ struct
               val (last, sets) = scan (instrs, NONE, NONE, [])
               fun setsAll n =
                 List.app (fn (i, s) => if not (needed (n, i)) orelse mem (s, sets) then ()
-                                       else bug (here ^ ": a return that has not set " ^ g s ^ ", field " ^ Int.toString i
-                                                 ^ " of " ^ Int.toString n))
+                                       else bug (here ^ ": a return that has not set " ^ g s ^ ", field " ^ i2s i
+                                                 ^ " of " ^ i2s n))
                          (ListPair.zip (List.tabulate (n - 1, fn i => i + 1), slots n))
+              (* in the area: a return that is no ReturnN passes on what the
+                 block's last call, of another function of n, filled *)
+              fun passesOn (n, v) =
+                case last of
+                  SOME (x, SOME f) => x = v andalso fieldsOf f = SOME n
+                | _ => false
             in
               case (own, transfer) of
-                (NONE, _) => ()
+                (NONE, ReturnN vs) =>
+                  if not area then bug (here ^ ": a return of several values where results go through globals")
+                  else if not (ofSum id) then bug (here ^ ": a return of several values from a function that returns one")
+                  else if List.length vs - 1 <= fills id then ()
+                  else bug (here ^ ": a return of " ^ i2s (List.length vs) ^ " values from a function of a datatype that fills "
+                            ^ i2s (fills id) ^ " places")
+              | (NONE, _) => ()
               | (SOME n, Return v) =>
+                  if area then
+                    if fills id = 0 orelse passesOn (n, v) then ()
+                    else bug (here ^ ": a return that fills none of the " ^ i2s (fills id) ^ " places of " ^ i2s n ^ " fields")
+                  else
                   (case last of
                      SOME (x, SOME f) => if x = v andalso fieldsOf f = SOME n then () else setsAll n
                    | _ => setsAll n)
+              | (SOME n, ReturnN vs) =>
+                  if not area then bug (here ^ ": a return of several values where results go through globals")
+                  else if List.length vs = 1 + fills id then ()
+                  else bug (here ^ ": a return of " ^ i2s (List.length vs) ^ " values from a function of " ^ i2s n
+                            ^ " fields, which fills " ^ i2s (fills id) ^ " places")
               | (SOME n, TailCallK (f, _)) =>
                   if fieldsOf f = SOME n then ()
-                  else bug (here ^ ": a tail call of f" ^ Int.toString f ^ ", which returns no " ^ Int.toString n ^ " fields")
+                  else bug (here ^ ": a tail call of f" ^ i2s f ^ ", which returns no " ^ i2s n ^ " fields")
               | (SOME _, TailCall _) => bug (here ^ ": a tail call through a closure")
               | (SOME _, TailCallN _) => bug (here ^ ": a tail call through a closure")
               | _ => ()

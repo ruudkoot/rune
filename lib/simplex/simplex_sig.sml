@@ -3,10 +3,10 @@
    and Fourier-Motzkin variable projection.
 
    Constraints are affine forms `sum (c_i * x_i) + const` related to zero by
-   `EQ`, `LE`, `LT`, `GE`, or `GT`. Strict inequalities are handled exactly
+   `Eq`, `Le`, `Lt`, `Ge`, or `Gt`. Strict inequalities are handled exactly
    using symbolic infinitesimals `(v, k)` representing `v + k * eps`.
 
-   Area: Linear programming *)
+   Area: Logic and solvers *)
 signature SIMPLEX =
 sig
   (* The scalar field used for coefficients, bounds, and solutions. *)
@@ -18,16 +18,16 @@ sig
   (* Variable identifier allocated by `freshVar`. *)
   type var = int
 
-  (* Affine linear expression `(terms, const)` representing `sum (c_i * x_i) + const`. *)
-  type lin = (var * F.num) list * F.num
+  (* Affine linear expression `(terms, const)` representing `sum (c_i * x_i) + const` with `(coeff, var)` pairs. *)
+  type lin = (F.num * var) list * F.num
 
   (* Comparison relation between an affine linear expression and zero. *)
   datatype rel =
-      EQ                               (* equal to zero *)
-    | LE                               (* less than or equal to zero *)
-    | LT                               (* strictly less than zero *)
-    | GE                               (* greater than or equal to zero *)
-    | GT                               (* strictly greater than zero *)
+      Eq                               (* equal to zero *)
+    | Le                               (* less than or equal to zero *)
+    | Lt                               (* strictly less than zero *)
+    | Ge                               (* greater than or equal to zero *)
+    | Gt                               (* strictly greater than zero *)
 
   (* Outcome of optimizing an affine linear expression over the current store. *)
   datatype opt_result =

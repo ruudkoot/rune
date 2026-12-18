@@ -1,6 +1,6 @@
 # signature MD_CURSOR
 
-[Markdown](../README.md) &rsaquo; Markdown &rsaquo; **MD_CURSOR**
+[Markdown](../README.md) &rsaquo; Text and terminals &rsaquo; **MD_CURSOR**
 
 |  |  |
 | --- | --- |
@@ -25,7 +25,7 @@ Pure functional Huet zipper over [`MdDoc.doc`](../sig/MD_DOC.md#type-doc).
 
 Provides O(1) parent, child, and sibling navigation across top-level blocks
 and nested heading sections together with local lossless CST edits, mirroring
-`XmlCursor`, [`YamlCursor`](../../yaml/str/YamlCursor.md), and [`TomlCursor`](../../toml/str/TomlCursor.md).
+`XmlCursor`, `YamlCursor`, and `TomlCursor`.
 
 ## Contents
 

@@ -152,19 +152,7 @@ struct
   fun toBraceNotation arcs = "{ " ^ String.concatWith " " (List.map IntInf.toString arcs) ^ " }"
   fun relToString arcs = String.concatWith "." (List.map IntInf.toString arcs)
 
-  fun pushVlq (buf, v) =
-    let
-      fun split k acc =
-        let
-          val (q, r) = IntInf.quotRem (k, base128)
-          val w = Word8.fromInt (IntInf.toInt r)
-          val acc' = if null acc then [w] else Word8.orb (0wx80, w) :: acc
-        in
-          if q = zero then acc' else split q acc'
-        end
-    in
-      List.app (fn w => ByteBuf.pushByte (buf, w)) (split v [])
-    end
+  fun pushVlq (buf, v) = ByteBuf.pushVlqBE (buf, v)
 
   fun encodeContent arcs =
     case arcs of
@@ -236,7 +224,7 @@ struct
 
   fun decodeContentWith cfg bytes =
     let
-      val lim = #maxOidArcs (Asn1Config.limits cfg)
+      val lim = #maxOidArcs (Asn1Config.limitsOf cfg)
       val maxSub = Option.map (fn m => Int.max (1, m - 1)) lim
       val subs = decodeVlqs (maxSub, bytes)
     in
@@ -257,7 +245,7 @@ struct
 
   fun decodeRelContentWith cfg bytes =
     let
-      val lim = #maxOidArcs (Asn1Config.limits cfg)
+      val lim = #maxOidArcs (Asn1Config.limitsOf cfg)
     in
       decodeVlqs (lim, bytes)
     end

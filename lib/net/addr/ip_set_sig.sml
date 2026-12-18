@@ -6,7 +6,7 @@
    A set is a value, and has one form: two sets with the same addresses
    have the same prefixes, so `=` compares sets.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `IP_PREFIX`, `IP_TRIE` *)
 signature IP_SET =

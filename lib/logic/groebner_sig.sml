@@ -2,7 +2,7 @@
    Buchberger's Groebner basis algorithm with Gebauer-Moller criteria, Sugar
    selection, reduced bases, cofactor certificates, and ideal operations.
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature COEFF_FIELD =
 sig
   (* Exact field element type. *)
@@ -54,7 +54,7 @@ end
 (* Multivariate polynomial arithmetic and Buchberger's Groebner basis engine
    parameterized over an exact `COEFF_FIELD`.
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature GROEBNER =
 sig
   (* Coefficient field element type. *)

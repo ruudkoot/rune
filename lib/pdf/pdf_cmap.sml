@@ -35,7 +35,7 @@ struct
           if gid >= 0 andalso gid <= 0xFFFF andalso Utf8.isScalar cp then
             IntMap.insertIfAbsent (m, gid, cp)
           else m) IntMap.empty pairs
-      val sorted = IntMap.listItemsi tbl
+      val sorted = IntMap.toList tbl
 
       fun splitChunks ([], _) = []
         | splitChunks (xs, k) =
@@ -305,7 +305,7 @@ struct
         | scan (_ :: rest, lens, m) = scan (rest, lens, m)
 
       val (lens, tbl) = scan (toks, [], IntMap.empty)
-      val entries = IntMap.listItemsi tbl
+      val entries = IntMap.toList tbl
     in
       {codeLens = List.rev lens, entries = entries}
     end

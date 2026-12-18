@@ -7,7 +7,7 @@
    localized keys `Key[locale]`, systemd empty-reset, Git typed values, and
    Python `BasicInterpolation` / `ExtendedInterpolation`.
 
-   Area: INI *)
+   Area: Data formats *)
 signature INI =
 sig
   (* A logical section identifier (`Root` for entries before the first `[section]`,
@@ -199,17 +199,17 @@ sig
 
   (* ---- Encoding, atomic file writing & Pretty layout ---- *)
 
-  (* `toString d` encodes `d` using `IniConfig.emitFor (IniConfig.dialectOf (configOf d))`. *)
-  val toString : document -> string
+  (* `encode d` encodes `d` using `IniConfig.emitFor (IniConfig.dialectOf (configOf d))`. *)
+  val encode : document -> string
 
-  (* `toStringWith opts d` encodes `d` under explicit emission options `opts`. *)
-  val toStringWith : IniConfig.emit_config -> document -> string
+  (* `encodeWith opts d` encodes `d` under explicit emission options `opts`. *)
+  val encodeWith : IniConfig.emit_config -> document -> string
 
   (* `toBytes opts d` encodes `d` into bytes under `#encoding opts` (with optional BOM). *)
   val toBytes : IniConfig.emit_config -> document -> Word8Vector.vector
 
   (* `writeFile opts path d` atomically writes `d` to `path` via sibling temp
-     file, `Posix.IO.fsync`, and `OS.FileSys.rename`. *)
+     file and atomic rename (`FileIo.writeBytesAtomic`). *)
   val writeFile : IniConfig.emit_config -> string -> document -> unit
 
   (* `toDoc opts d` constructs a syntax-annotated `Pretty.doc` for `d`. *)

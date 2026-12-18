@@ -2,7 +2,7 @@
    a type, as one record -- what QuickCheck finds by a type class and a
    program here passes by name (docs/plans/quickcheck.md, D4).
 
-   Area: Property testing *)
+   Area: Testing *)
 signature ARB =
 sig
   (* The record of a type: `eq` is `NONE` where the type has no equality of

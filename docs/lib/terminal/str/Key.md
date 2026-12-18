@@ -1,6 +1,6 @@
 # structure Key
 
-[Terminal](../README.md) &rsaquo; Terminals &rsaquo; [Structures](../structures.md) &rsaquo; **Key**
+[Terminal](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **Key**
 
 |  |  |
 | --- | --- |

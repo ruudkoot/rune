@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode compress color icc exif image *)
+(* libraries: test/unit unicode checksum compress color icc exif image *)
 (* PNG M5-M6 scanline filter tests: all 5 filter types across bpp 1..8,
    signed Paeth tie-breaking vectors, adaptive min-SAD filter selection,
    indexed FilterNone behavior, and invalid filter rejection. *)
@@ -226,12 +226,54 @@ struct
       List.app checkBad [5, 6, 7, 128, 255]
     end
 
+  fun testPredictorPngRowHelpers () =
+    let
+      val rowBytes = 12
+      val bpp = 3
+      val prev = Word8Array.tabulate (rowBytes, fn i => Word8.fromInt ((i * 19 + 3) mod 256))
+      val cur = Word8Array.tabulate (rowBytes, fn i => Word8.fromInt ((i * 37 + 11) mod 256))
+      val out = Word8Array.array (rowBytes + 1, 0w0)
+      val dst = Word8Array.array (rowBytes, 0w0)
+      val tr = Word8Array.array (rowBytes, 0w0)
+      val bs = Word8Array.array (rowBytes, 0w0)
+      val kinds = [
+        Predictor.PngNone, Predictor.PngSub, Predictor.PngUp,
+        Predictor.PngAverage, Predictor.PngPaeth, Predictor.PngOptimum
+      ]
+      val allOk =
+        List.all (fn hasP =>
+          List.all (fn k =>
+            let
+              val () = Predictor.filterPngRow {
+                kind = k, cur = cur, prev = prev, hasPrev = hasP,
+                out = out, outOff = 0, rowBytes = rowBytes, bpp = bpp, trial = tr, best = bs
+              }
+              val () = Predictor.unfilterPngRow {
+                src = Word8Array.vector out, srcOff = 0, prev = prev, hasPrev = hasP,
+                dst = dst, rowBytes = rowBytes, bpp = bpp
+              }
+            in
+              Word8Array.vector dst = Word8Array.vector cur
+            end) kinds) [false, true]
+      val badTag = Word8Vector.tabulate (rowBytes + 1, fn i => if i = 0 then 0w9 else 0w0)
+      val rejectsBad =
+        (Predictor.unfilterPngRow {
+          src = badTag, srcOff = 0, prev = prev, hasPrev = true,
+          dst = dst, rowBytes = rowBytes, bpp = bpp
+        }; false)
+        handle Deflate.CompressError _ => true
+    in
+      check ("Predictor.filterPngRow / unfilterPngRow exact across PngNone..PngOptimum", allOk);
+      check ("Predictor.unfilterPngRow rejects invalid filter tag", rejectsBad)
+    end
+
   val tests =
     Test.describe "png/filters"
       [Test.it "all-5-filters-all-bpp" testAllFiveFiltersAllBpp,
        Test.it "signed-paeth-edge-ties" testPaethExactEdgeTies,
        Test.it "adaptive-min-sad-and-indexed-none" testAdaptiveSelectionAndIndexedNone,
-       Test.it "invalid-filter-types-rejected" testInvalidFilterRejected]
+       Test.it "invalid-filter-types-rejected" testInvalidFilterRejected,
+       Test.it "predictor-png-row-helpers" testPredictorPngRowHelpers]
 end
 
 structure PngFiltersTestsMain =

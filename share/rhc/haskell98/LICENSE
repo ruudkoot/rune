@@ -20,12 +20,22 @@ What was changed:
     https://www.haskell.org/definition/haskell98-revised-bugs.html
   * overlay.tsv lists every change made to the Report's code, or to be made
     to it, each with its reason.
-  * PreludeEnum.hs holds 14 lines of the Report's Prelude, moved there.
+  * Numeric.hs's floatToDigits estimates its exponent with three lines of
+    GHC's library base, version 4.3.1.0 (GHC/Float.lhs:635-637), in place of
+    the Report's estimate, which errs (overlay.tsv's
+    ov.numeric.floattodigits.k0).
+  * PreludeText.hs's showsPrec of Float and Double tests a negative number
+    with base's test, x < 0 || isNegativeZero x (base 4.3.1.0,
+    GHC/Float.lhs:999-1002), so that a negative zero is parenthesised too
+    (overlay.tsv's ov.preludetext.showfloat).
+  * PreludeEnum.hs holds 14 lines of the Report's Prelude, moved there; it
+    is in share/rhc/runtime, the layer this library shares with Haskell
+    2010's, under its LICENSE.
 
-PreludeRuntime.hs is rhc's own, not the Report's (the primitives the library
-builds on, and in Haskell over them IOError's details, IO's handles and the
-system's calls), and is under the CC0 1.0 Universal dedication of the rest of
-the Rune repository. PreludeBuiltin and UnicodePrims, the modules of
+PreludeRuntime.hs, in share/rhc/runtime too, is rhc's own, not the Report's
+(the primitives the library builds on, and in Haskell over them IOError's
+details, IO's handles and the system's calls), and is under the CC0 1.0
+Universal dedication of the rest of the Rune repository. PreludeBuiltin and UnicodePrims, the modules of
 primitives the Report's code names and does not define, are no files here:
 they are rhc's runtime, lib/language/haskell/coreruntime.sml.
 
@@ -41,6 +51,94 @@ The Report's notice, as the online Report gives it:
   version is clearly presented as such, and that it does not claim to be
   a definition of the language Haskell 98.
 
-The other files of this directory are distributed under that notice. The CC0
-dedication of the rest of the Rune repository, in the LICENSE at its top, does
-not apply to them.
+The other files of this directory are distributed under that notice, and
+Numeric.hs and PreludeText.hs, which hold base's lines, under base's licence
+as well. The CC0 dedication of the rest of the Rune repository, in the
+LICENSE at its top, does not apply to them.
+
+base's licence, the LICENSE of base 4.3.0.0 and 4.3.1.0 (the same text in
+each, and in Hugs's packages/base):
+
+  This library (libraries/base) is derived from code from several
+  sources:
+
+    * Code from the GHC project which is largely (c) The University of
+      Glasgow, and distributable under a BSD-style license (see below),
+
+    * Code from the Haskell 98 Report which is (c) Simon Peyton Jones
+      and freely redistributable (but see the full license for
+      restrictions).
+
+    * Code from the Haskell Foreign Function Interface specification,
+      which is (c) Manuel M. T. Chakravarty and freely redistributable
+      (but see the full license for restrictions).
+
+  The full text of these licenses is reproduced below.  All of the
+  licenses are BSD-style or compatible.
+
+  -----------------------------------------------------------------------------
+
+  The Glasgow Haskell Compiler License
+
+  Copyright 2004, The University Court of the University of Glasgow.
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+
+  - Redistributions of source code must retain the above copyright notice,
+  this list of conditions and the following disclaimer.
+
+  - Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+  - Neither name of the University nor the names of its contributors may be
+  used to endorse or promote products derived from this software without
+  specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE UNIVERSITY COURT OF THE UNIVERSITY OF
+  GLASGOW AND THE CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+  INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+  FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+  UNIVERSITY COURT OF THE UNIVERSITY OF GLASGOW OR THE CONTRIBUTORS BE LIABLE
+  FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+  CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+  LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+  OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+  DAMAGE.
+
+  -----------------------------------------------------------------------------
+
+  Code derived from the document "Report on the Programming Language
+  Haskell 98", is distributed under the following license:
+
+    Copyright (c) 2002 Simon Peyton Jones
+
+    The authors intend this Report to belong to the entire Haskell
+    community, and so we grant permission to copy and distribute it for
+    any purpose, provided that it is reproduced in its entirety,
+    including this Notice.  Modified versions of this Report may also be
+    copied and distributed for any purpose, provided that the modified
+    version is clearly presented as such, and that it does not claim to
+    be a definition of the Haskell 98 Language.
+
+  -----------------------------------------------------------------------------
+
+  Code derived from the document "The Haskell 98 Foreign Function
+  Interface, An Addendum to the Haskell 98 Report" is distributed under
+  the following license:
+
+    Copyright (c) 2002 Manuel M. T. Chakravarty
+
+    The authors intend this Report to belong to the entire Haskell
+    community, and so we grant permission to copy and distribute it for
+    any purpose, provided that it is reproduced in its entirety,
+    including this Notice.  Modified versions of this Report may also be
+    copied and distributed for any purpose, provided that the modified
+    version is clearly presented as such, and that it does not claim to
+    be a definition of the Haskell 98 Foreign Function Interface.
+
+  -----------------------------------------------------------------------------

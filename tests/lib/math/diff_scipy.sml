@@ -274,7 +274,7 @@ struct
               [(0, 0.5), (0, 5.5), (0, 25.0), (0, 55.0), (1, 2.3), (1, 45.0), (3, 4.2), (7, 12.5), (~4, 6.0)]))
 
           val () = List.app (fn (idx, x) =>
-            cmp ("Special.sinc " ^ Int.toString idx, 1.0e~13, 1.0e~15, Special.sinc x, "sinc_" ^ Int.toString idx))
+            cmp ("Special.sincPi " ^ Int.toString idx, 1.0e~13, 1.0e~15, Special.sincPi x, "sinc_" ^ Int.toString idx))
             (ListPair.zip ([0, 1, 2, 3, 4, 5], [~2.5, ~0.3, 0.0, 0.5, 1.25, 3.0]))
 
           (* 3. Splines *)

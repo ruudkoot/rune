@@ -84,8 +84,9 @@ struct
     buf : string ref,
     pos : int ref,
     eof : bool ref,
+    pushMode : bool ref,
     refill : unit -> string option,
-    baseOffset : int ref,
+    baseOffset : IntInf.int ref,
     line : int ref,
     col : int ref
   }
@@ -164,8 +165,9 @@ struct
     buf = ref "",
     pos = ref 0,
     eof = ref false,
+    pushMode = ref false,
     refill = refill,
-    baseOffset = ref 0,
+    baseOffset = ref (IntInf.fromInt 0),
     line = ref 1,
     col = ref 1
   }
@@ -174,39 +176,45 @@ struct
     let
       val p = !(#pos sb)
       val b = !(#buf sb)
+      val thresh = if !(#pushMode sb) then 256 else 8192
     in
-      if p >= 8192 then
+      if p >= thresh then
         (#buf sb := String.extract (b, p, NONE);
-         #baseOffset sb := !(#baseOffset sb) + p;
+         #baseOffset sb := IntInf.+ (!(#baseOffset sb), IntInf.fromInt p);
          #pos sb := 0)
       else ()
     end
 
   fun ensureStreamBuf (sb : stream_buf, need : int) : unit =
-    let
-      val () = compactStreamBuf sb
-      fun loop () =
-        let
-          val avail = String.size (!(#buf sb)) - !(#pos sb)
-        in
-          if avail >= need orelse !(#eof sb) then ()
-          else
-            case (#refill sb) () of
-              NONE => #eof sb := true
-            | SOME "" => loop ()
-            | SOME chunk =>
-                (#buf sb := !(#buf sb) ^ chunk;
-                 loop ())
-        end
-    in
-      loop ()
-    end
+    if String.size (!(#buf sb)) - !(#pos sb) >= need orelse !(#eof sb) then ()
+    else
+      let
+        val () = compactStreamBuf sb
+        fun loop () =
+          let
+            val avail = String.size (!(#buf sb)) - !(#pos sb)
+          in
+            if avail >= need orelse !(#eof sb) then ()
+            else
+              case (#refill sb) () of
+                NONE => if !(#pushMode sb) then () else #eof sb := true
+              | SOME "" => loop ()
+              | SOME chunk =>
+                  (#buf sb := !(#buf sb) ^ chunk;
+                   loop ())
+          end
+      in
+        loop ()
+      end
 
   fun currentPos (st : reader_state) : SgmlPos.pos =
     let
       fun findRoot [] = SgmlPos.start
         | findRoot (RootStream sb :: _) =
-            {byteOffset = !(#baseOffset sb) + !(#pos sb), line = !(#line sb), column = !(#col sb)}
+            {byteOffset = IntInf.+ (!(#baseOffset sb), IntInf.fromInt (!(#pos sb))),
+             bitOffset = 0,
+             line = !(#line sb),
+             column = !(#col sb)}
         | findRoot (_ :: rest) = findRoot rest
     in
       findRoot (!(#layers st))
@@ -224,7 +232,10 @@ struct
       code = code,
       message = msg,
       span = currentSpan st,
-      entityStack = entityNames st
+      context =
+        case entityNames st of
+          [] => NONE
+        | xs => SOME ("entities: " ^ String.concatWith " -> " xs)
     }
 
   fun checkLim (st : reader_state, limOpt : int option, v : int, code : string, msg : string) =
@@ -417,48 +428,83 @@ struct
       val syn = !(#syn st)
       val lims = SgmlConfig.limitsOf (#cfg st)
       val () = ensureLookahead (st, 64)
+      fun checkNameLen nm =
+        if SgmlConfig.checkQuantityOf (#cfg st) then
+          (case #quantity (SgmlDecl.syntaxOf (!(#decl st))) of
+             SgmlDecl.QuantityTable qs =>
+               (case List.find (fn (k, _) => k = "NAMELEN") qs of
+                  SOME (_, nl) =>
+                    if String.size nm > nl then
+                      fail (st, SgmlPos.Limit, "NAMELEN",
+                            "name '" ^ nm ^ "' exceeds NAMELEN (" ^ Int.toString nl ^ ")")
+                    else ()
+                | NONE => ())
+           | SgmlDecl.QuantityNone => ())
+        else ()
     in
       case peekSliceInfo (st, 64) of
         NONE => NONE
       | SOME (s, i) =>
           let
+            val n = String.size s
             val (cp0, w0) = Utf8.next (s, i)
           in
             if not (L.isNameStart (syn, cp0)) then NONE
             else
               let
-                val buf = CharBuf.new 32
-                val () = CharBuf.pushString (buf, String.substring (s, i, w0))
-                val () = advanceN (st, w0)
-                fun loop () =
-                  case peekSliceInfo (st, 4) of
-                    NONE => CharBuf.contents buf
-                  | SOME (s1, i1) =>
-                      let val (cp, w) = Utf8.next (s1, i1)
-                      in
-                        if L.isNameChar (syn, cp) then
-                          (CharBuf.pushString (buf, String.substring (s1, i1, w));
-                           advanceN (st, w);
-                           checkLim (st, #maxTokenBytes lims, CharBuf.length buf, "MAX-TOKEN", "name exceeds maxTokenBytes");
-                           loop ())
-                        else CharBuf.contents buf
-                      end
-                val nm = loop ()
-                val () =
-                  if SgmlConfig.checkQuantityOf (#cfg st) then
-                    (case #quantity (SgmlDecl.syntaxOf (!(#decl st))) of
-                       SgmlDecl.QuantityTable qs =>
-                         (case List.find (fn (k, _) => k = "NAMELEN") qs of
-                            SOME (_, nl) =>
-                              if String.size nm > nl then
-                                fail (st, SgmlPos.Limit, "NAMELEN",
-                                      "name '" ^ nm ^ "' exceeds NAMELEN (" ^ Int.toString nl ^ ")")
-                              else ()
-                          | NONE => ())
-                     | SgmlDecl.QuantityNone => ())
-                  else ()
+                val maxTok = #maxTokenBytes lims
+                fun scanFast j =
+                  if j >= n then NONE
+                  else
+                    let
+                      val b = Char.ord (String.sub (s, j))
+                    in
+                      if b < 0x80 then
+                        if L.isNameChar (syn, b) then
+                          (checkLim (st, maxTok, (j + 1) - i, "MAX-TOKEN", "name exceeds maxTokenBytes");
+                           scanFast (j + 1))
+                        else SOME j
+                      else
+                        let val (cp, w) = Utf8.next (s, j)
+                        in
+                          if L.isNameChar (syn, cp) then
+                            (checkLim (st, maxTok, (j + w) - i, "MAX-TOKEN", "name exceeds maxTokenBytes");
+                             scanFast (j + w))
+                          else SOME j
+                        end
+                    end
               in
-                SOME nm
+                case scanFast (i + w0) of
+                  SOME j =>
+                    let val nm = String.substring (s, i, j - i)
+                    in
+                      advanceN (st, j - i);
+                      checkNameLen nm;
+                      SOME nm
+                    end
+                | NONE =>
+                    let
+                      val buf = CharBuf.new 32
+                      val () = CharBuf.pushString (buf, String.substring (s, i, n - i))
+                      val () = advanceN (st, n - i)
+                      fun loop () =
+                        case peekSliceInfo (st, 4) of
+                          NONE => CharBuf.toString buf
+                        | SOME (s1, i1) =>
+                            let val (cp, w) = Utf8.next (s1, i1)
+                            in
+                              if L.isNameChar (syn, cp) then
+                                (CharBuf.pushString (buf, String.substring (s1, i1, w));
+                                 advanceN (st, w);
+                                 checkLim (st, maxTok, CharBuf.length buf, "MAX-TOKEN", "name exceeds maxTokenBytes");
+                                 loop ())
+                              else CharBuf.toString buf
+                            end
+                      val nm = loop ()
+                    in
+                      checkNameLen nm;
+                      SOME nm
+                    end
               end
           end
     end
@@ -467,48 +513,109 @@ struct
     let
       val syn = !(#syn st)
       val lims = SgmlConfig.limitsOf (#cfg st)
-      val buf = CharBuf.new 32
-      fun loop () =
-        case peekSliceInfo (st, 4) of
-          NONE => ()
-        | SOME (s1, i1) =>
-            let val (cp, w) = Utf8.next (s1, i1)
-            in
-              if L.isNameChar (syn, cp) then
-                (CharBuf.pushString (buf, String.substring (s1, i1, w));
-                 advanceN (st, w);
-                 checkLim (st, #maxTokenBytes lims, CharBuf.length buf, "MAX-TOKEN", "token exceeds maxTokenBytes");
-                 loop ())
-              else ()
-            end
-      val () = loop ()
+      val maxTok = #maxTokenBytes lims
     in
-      if CharBuf.length buf = 0 then NONE else SOME (CharBuf.contents buf)
+      case peekSliceInfo (st, 4) of
+        NONE => NONE
+      | SOME (s, i) =>
+          let
+            val n = String.size s
+            fun scanFast j =
+              if j >= n then NONE
+              else
+                let val b = Char.ord (String.sub (s, j))
+                in
+                  if b < 0x80 then
+                    if L.isNameChar (syn, b) then
+                      (checkLim (st, maxTok, (j + 1) - i, "MAX-TOKEN", "token exceeds maxTokenBytes");
+                       scanFast (j + 1))
+                    else SOME j
+                  else
+                    let val (cp, w) = Utf8.next (s, j)
+                    in
+                      if L.isNameChar (syn, cp) then
+                        (checkLim (st, maxTok, (j + w) - i, "MAX-TOKEN", "token exceeds maxTokenBytes");
+                         scanFast (j + w))
+                      else SOME j
+                    end
+                end
+          in
+            case scanFast i of
+              SOME j =>
+                if j = i then NONE
+                else
+                  let val tok = String.substring (s, i, j - i)
+                  in advanceN (st, j - i); SOME tok end
+            | NONE =>
+                let
+                  val buf = CharBuf.new 32
+                  val () = CharBuf.pushString (buf, String.substring (s, i, n - i))
+                  val () = advanceN (st, n - i)
+                  fun loop () =
+                    case peekSliceInfo (st, 4) of
+                      NONE => ()
+                    | SOME (s1, i1) =>
+                        let val (cp, w) = Utf8.next (s1, i1)
+                        in
+                          if L.isNameChar (syn, cp) then
+                            (CharBuf.pushString (buf, String.substring (s1, i1, w));
+                             advanceN (st, w);
+                             checkLim (st, maxTok, CharBuf.length buf, "MAX-TOKEN", "token exceeds maxTokenBytes");
+                             loop ())
+                          else ()
+                        end
+                  val () = loop ()
+                in
+                  if CharBuf.length buf = 0 then NONE else SOME (CharBuf.toString buf)
+                end
+          end
     end
 
   (* Read comment declaration after MDO (`<!`) when `COM` (`--`) or `MDC` (`>`) follows. *)
   fun readCommentDecl (st : reader_state) : string list =
     let
       val syn = !(#syn st)
+      val com = #com syn
+      val comLen = String.size com
       val lims = SgmlConfig.limitsOf (#cfg st)
+      val maxTok = #maxTokenBytes lims
+      fun scanOneCom () =
+        case peekSliceInfo (st, comLen) of
+          SOME (s, i) =>
+            let
+              val n = String.size s
+              val c0 = if comLen > 0 then String.sub (com, 0) else #"\000"
+              fun findCom j =
+                if j + comLen > n then NONE
+                else if String.sub (s, j) = c0 andalso L.matchAt (s, j, com) then SOME j
+                else
+                  (checkLim (st, maxTok, (j + 1) - i, "MAX-TOKEN", "comment exceeds maxTokenBytes");
+                   findCom (j + 1))
+            in
+              case findCom i of
+                SOME endIdx =>
+                  let val body = String.substring (s, i, endIdx - i)
+                  in advanceN (st, (endIdx - i) + comLen); body end
+              | NONE =>
+                  let
+                    val buf = CharBuf.new 64
+                    fun scanCom () =
+                      if isEof st then fail (st, SgmlPos.Lexical, "UNCLOSED-COM", "unterminated comment declaration")
+                      else if consumeMatch (st, com) then CharBuf.toString buf
+                      else
+                        case bumpChar st of
+                          SOME c =>
+                            (CharBuf.pushChar (buf, c);
+                             checkLim (st, maxTok, CharBuf.length buf, "MAX-TOKEN", "comment exceeds maxTokenBytes");
+                             scanCom ())
+                        | NONE => fail (st, SgmlPos.Lexical, "UNCLOSED-COM", "unterminated comment declaration")
+                  in scanCom () end
+            end
+        | NONE => fail (st, SgmlPos.Lexical, "UNCLOSED-COM", "unterminated comment declaration")
       fun loop acc =
         (skipWs st;
          if consumeMatch (st, #mdc syn) then List.rev acc
-         else if consumeMatch (st, #com syn) then
-           let
-             val buf = CharBuf.new 64
-             fun scanCom () =
-               if isEof st then fail (st, SgmlPos.Lexical, "UNCLOSED-COM", "unterminated comment declaration")
-               else if consumeMatch (st, #com syn) then CharBuf.contents buf
-               else
-                 case bumpChar st of
-                   SOME c =>
-                     (CharBuf.pushChar (buf, c);
-                      checkLim (st, #maxTokenBytes lims, CharBuf.length buf, "MAX-TOKEN", "comment exceeds maxTokenBytes");
-                      scanCom ())
-                 | NONE => fail (st, SgmlPos.Lexical, "UNCLOSED-COM", "unterminated comment declaration")
-           in loop (scanCom () :: acc)
-           end
+         else if consumeMatch (st, com) then loop (scanOneCom () :: acc)
          else fail (st, SgmlPos.Syntax, "BAD-COM-DECL", "invalid character in comment declaration"))
     in loop []
     end
@@ -521,7 +628,7 @@ struct
       val buf = CharBuf.new 64
       fun loop () =
         if isEof st then fail (st, SgmlPos.Lexical, "UNCLOSED-PI", "unterminated processing instruction")
-        else if consumeMatch (st, #pic syn) then CharBuf.contents buf
+        else if consumeMatch (st, #pic syn) then CharBuf.toString buf
         else
           case bumpChar st of
             SOME c =>
@@ -561,7 +668,7 @@ struct
                 (CharBuf.pushString (buf, "--"); loop (NONE, true))
               else
                 (case bumpChar st of
-                   SOME #">" => (CharBuf.pushChar (buf, #">"); CharBuf.contents buf)
+                   SOME #">" => (CharBuf.pushChar (buf, #">"); CharBuf.toString buf)
                  | SOME #"\"" => (CharBuf.pushChar (buf, #"\""); loop (SOME #"\"", false))
                  | SOME #"'" => (CharBuf.pushChar (buf, #"'"); loop (SOME #"'", false))
                  | SOME c =>
@@ -609,7 +716,7 @@ struct
               else if consumeMatch (st, #dso syn) then
                 (CharBuf.pushString (buf, #dso syn); loop (depth + 1, NONE, false))
               else if consumeMatch (st, #dsc syn) then
-                if depth = 0 then CharBuf.contents buf
+                if depth = 0 then CharBuf.toString buf
                 else (CharBuf.pushString (buf, #dsc syn); loop (depth - 1, NONE, false))
               else
                 (case bumpChar st of
@@ -633,7 +740,7 @@ struct
       val buf = CharBuf.new 64
       fun loop () =
         if isEof st then fail (st, SgmlPos.Lexical, "UNCLOSED-LIT", "unterminated literal")
-        else if consumeMatch (st, q) then CharBuf.contents buf
+        else if consumeMatch (st, q) then CharBuf.toString buf
         else
           case bumpChar st of
             SOME c =>
@@ -737,7 +844,7 @@ struct
             in
               case sgmlDeclOpt of
                 SOME dclPath =>
-                  (case SgmlInput.readAllBytes dclPath of
+                  (case SgmlInput.readAllBytes (Option.map IntInf.fromInt (#maxInputBytes (SgmlConfig.limitsOf (#cfg st))), dclPath) of
                      SOME bv =>
                        let
                          val (dclTxt, _) = SgmlInput.decodeExternalBytes (NONE, SOME dclPath, bv)
@@ -921,7 +1028,7 @@ struct
                                       else if consumeMatch (st, #dso syn) then (CharBuf.pushString (buf, #dso syn); grab (inDso + 1, NONE, false))
                                       else if consumeMatch (st, #dsc syn) then (CharBuf.pushString (buf, #dsc syn); grab (Int.max (0, inDso - 1), NONE, false))
                                       else if inDso = 0 andalso consumeMatch (st, #mdc syn) then
-                                        (CharBuf.pushString (buf, #mdc syn); CharBuf.contents buf)
+                                        (CharBuf.pushString (buf, #mdc syn); CharBuf.toString buf)
                                       else (case bumpChar st of SOME c => (CharBuf.pushChar (buf, c); grab (inDso, NONE, false)) | NONE => "")
                             in grab (0, NONE, false)
                             end
@@ -1051,36 +1158,65 @@ struct
   fun collapseSpaces (s : string) : string =
     let
       val n = String.size s
-      val buf = CharBuf.new n
-      fun loop (i, inSp, started) =
-        if i >= n then CharBuf.contents buf
+      fun isClean (i, prevSp) =
+        if i >= n then true
         else
           let val c = String.sub (s, i)
           in
-            if c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n" then
-              loop (i + 1, true, started)
-            else
-              (if inSp andalso started then CharBuf.pushChar (buf, #" ") else ();
-               CharBuf.pushChar (buf, c);
-               loop (i + 1, false, true))
+            if c = #"\t" orelse c = #"\r" orelse c = #"\n" then false
+            else if c = #" " then
+              if i = 0 orelse i = n - 1 orelse prevSp then false
+              else isClean (i + 1, true)
+            else isClean (i + 1, false)
           end
-    in loop (0, false, false)
+    in
+      if n = 0 orelse isClean (0, false) then s
+      else
+        let
+          val buf = CharBuf.new n
+          fun loop (i, inSp, started) =
+            if i >= n then CharBuf.toString buf
+            else
+              let val c = String.sub (s, i)
+              in
+                if c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n" then
+                  loop (i + 1, true, started)
+                else
+                  (if inSp andalso started then CharBuf.pushChar (buf, #" ") else ();
+                   CharBuf.pushChar (buf, c);
+                   loop (i + 1, false, true))
+              end
+        in loop (0, false, false)
+        end
     end
 
   fun normalizeCDataAttr (s : string) : string =
     let
       val n = String.size s
-      val buf = CharBuf.new n
-      fun loop i =
-        if i >= n then CharBuf.contents buf
+      fun isClean i =
+        if i >= n then true
         else
           let val c = String.sub (s, i)
           in
-            if c = #"\r" orelse c = #"\n" orelse c = #"\t" then CharBuf.pushChar (buf, #" ")
-            else CharBuf.pushChar (buf, c);
-            loop (i + 1)
+            if c = #"\r" orelse c = #"\n" orelse c = #"\t" then false
+            else isClean (i + 1)
           end
-    in loop 0
+    in
+      if isClean 0 then s
+      else
+        let
+          val buf = CharBuf.new n
+          fun loop i =
+            if i >= n then CharBuf.toString buf
+            else
+              let val c = String.sub (s, i)
+              in
+                if c = #"\r" orelse c = #"\n" orelse c = #"\t" then CharBuf.pushChar (buf, #" ")
+                else CharBuf.pushChar (buf, c);
+                loop (i + 1)
+              end
+        in loop 0
+        end
     end
 
   fun validateAttrToken (st : reader_state, inst : dtd_instance, atype : M.attr_type, rawVal : string) : string =
@@ -1795,7 +1931,7 @@ struct
           fun loop () =
             if isEof st then fail (st, SgmlPos.Lexical, "UNCLOSED-ATTR", "unterminated attribute value literal")
             else if length (!(#layers st)) = startDepth andalso consumeMatch (st, q) then
-              CharBuf.contents buf
+              CharBuf.toString buf
             else if matchHere (st, #cro syn) then
               (case peekSliceInfo (st, 32) of
                  SOME (s, i) =>
@@ -1812,7 +1948,7 @@ struct
                           loop ())
                      | NONE => (ignore (bumpChar st); CharBuf.pushChar (buf, String.sub (s, i)); loop ())
                    end
-               | NONE => CharBuf.contents buf)
+               | NONE => CharBuf.toString buf)
             else if matchHere (st, #ero syn) then
               let
                 val eroLen = String.size (#ero syn)
@@ -1845,7 +1981,7 @@ struct
                                  fail (st, SgmlPos.Entity, "UNDEF-ENT", "undeclared entity &" ^ rawEnt ^ "; in attribute")
                          end
                      | NONE => (advanceN (st, eroLen); CharBuf.pushString (buf, #ero syn); loop ()))
-                | NONE => CharBuf.contents buf
+                | NONE => CharBuf.toString buf
               end
             else
               case bumpChar st of
@@ -2270,7 +2406,7 @@ struct
                 | NONE => ()
             val () = scanCdata ()
           in
-            handleDataText (st, gov, CharBuf.contents buf, true)
+            handleDataText (st, gov, CharBuf.toString buf, true)
           end
       (* 3. RCDATA (expands char refs and general entities; no start-tags!) *)
       else if curContentMode = "MS-RCDATA" orelse curContentMode = "ELEM-RCDATA" then
@@ -2300,7 +2436,7 @@ struct
                 | NONE => ()
             val () = scanRcdata ()
           in
-            handleDataText (st, gov, CharBuf.contents buf, true)
+            handleDataText (st, gov, CharBuf.toString buf, true)
           end
       (* 4. Normal content mode *)
       else if netActive andalso consumeMatch (st, #net syn) then
@@ -2408,9 +2544,9 @@ struct
       else
         (* Fast scan plain character data chunk up to 4096 bytes or any markup/shortref/newline *)
         let
-          val buf = CharBuf.new 128
           val srFirstChars =
-            List.mapPartial (fn (d, _) => if String.size d > 0 then SOME (String.sub (d, 0)) else NONE) activeShortrefs
+            if null activeShortrefs then []
+            else List.mapPartial (fn (d, _) => if String.size d > 0 then SOME (String.sub (d, 0)) else NONE) activeShortrefs
           val stago0 = String.sub (#stago syn, 0)
           val etago0 = String.sub (#etago syn, 0)
           val mdo0 = String.sub (#mdo syn, 0)
@@ -2420,41 +2556,113 @@ struct
           val net0 = String.sub (#net syn, 0)
           val msc0 = String.sub (#msc syn, 0)
           val hasMs = not (null (!(#msStack st)))
+          val decl = !(#decl st)
+
+          fun inList (c, xs) =
+            case xs of
+              [] => false
+            | x :: rest => c = x orelse inList (c, rest)
 
           fun isStopChar c =
             c = #"\r" orelse c = #"\n" orelse c = stago0 orelse c = etago0
             orelse c = mdo0 orelse c = pio0 orelse c = ero0 orelse c = cro0
             orelse (netActive andalso c = net0)
             orelse (hasMs andalso c = msc0)
-            orelse List.exists (fn x => x = c) srFirstChars
+            orelse (not (null srFirstChars) andalso inList (c, srFirstChars))
 
-          fun scanText () =
-            if CharBuf.length buf >= 4096 orelse isEof st then ()
-            else
-              case peekSliceInfo (st, 4) of
-                NONE => ()
-              | SOME (s, i) =>
-                  let
-                    val c = String.sub (s, i)
-                  in
-                    if isStopChar c andalso CharBuf.length buf > 0 then ()
-                    else
+          fun slowScanText initSeg =
+            let
+              val buf = CharBuf.new 128
+              val () = if String.size initSeg > 0 then CharBuf.pushString (buf, initSeg) else ()
+              fun scanText () =
+                if CharBuf.length buf >= 4096 orelse isEof st then ()
+                else
+                  case peekSliceInfo (st, 4) of
+                    NONE => ()
+                  | SOME (s, i) =>
                       let
-                        val (cp, w) = Utf8.next (s, i)
-                        val () =
-                          if SgmlInput.isNonSgmlChar (!(#decl st), cp) then
-                            fail (st, SgmlPos.Lexical, "NON-SGML-CHAR",
-                                  "non-SGML character U+" ^ Int.fmt StringCvt.HEX cp ^ " in document")
-                          else ()
+                        val c = String.sub (s, i)
                       in
-                        CharBuf.pushString (buf, String.substring (s, i, w));
-                        advanceN (st, w);
-                        if isStopChar c then () else scanText ()
+                        if isStopChar c andalso CharBuf.length buf > 0 then ()
+                        else
+                          let
+                            val (cp, w) = Utf8.next (s, i)
+                            val () =
+                              if SgmlInput.isNonSgmlChar (decl, cp) then
+                                fail (st, SgmlPos.Lexical, "NON-SGML-CHAR",
+                                      "non-SGML character U+" ^ Int.fmt StringCvt.HEX cp ^ " in document")
+                              else ()
+                          in
+                            CharBuf.pushString (buf, String.substring (s, i, w));
+                            advanceN (st, w);
+                            if isStopChar c then () else scanText ()
+                          end
                       end
-                  end
-          val () = scanText ()
+              val () = scanText ()
+            in
+              CharBuf.toString buf
+            end
+
+          val textStr =
+            case peekSliceInfo (st, 4) of
+              NONE => ""
+            | SOME (s, i) =>
+                let
+                  val n = String.size s
+                  val maxJ = Int.min (n, i + 4096)
+                  val c0 = String.sub (s, i)
+                in
+                  if isStopChar c0 then
+                    let
+                      val (cp0, w0) = Utf8.next (s, i)
+                      val () =
+                        if SgmlInput.isNonSgmlChar (decl, cp0) then
+                          fail (st, SgmlPos.Lexical, "NON-SGML-CHAR",
+                                "non-SGML character U+" ^ Int.fmt StringCvt.HEX cp0 ^ " in document")
+                        else ()
+                      val seg = String.substring (s, i, w0)
+                    in
+                      advanceN (st, w0);
+                      seg
+                    end
+                  else
+                    let
+                      fun fastAscii j =
+                        if j >= maxJ then (j, j = n)
+                        else
+                          let
+                            val c = String.sub (s, j)
+                            val b = Char.ord c
+                          in
+                            if b < 0x80 then
+                              if isStopChar c then (j, false)
+                              else if SgmlInput.isNonSgmlChar (decl, b) then
+                                (advanceN (st, j - i);
+                                 fail (st, SgmlPos.Lexical, "NON-SGML-CHAR",
+                                       "non-SGML character U+" ^ Int.fmt StringCvt.HEX b ^ " in document"))
+                              else fastAscii (j + 1)
+                            else
+                              let
+                                val (cp, w) = Utf8.next (s, j)
+                              in
+                                if SgmlInput.isNonSgmlChar (decl, cp) then
+                                  (advanceN (st, j - i);
+                                   fail (st, SgmlPos.Lexical, "NON-SGML-CHAR",
+                                         "non-SGML character U+" ^ Int.fmt StringCvt.HEX cp ^ " in document"))
+                                else if j + w > maxJ then (j, j + w > n)
+                                else fastAscii (j + w)
+                              end
+                          end
+                      val (stopJ, hitBufEnd) = fastAscii i
+                      val seg = String.substring (s, i, stopJ - i)
+                    in
+                      advanceN (st, stopJ - i);
+                      if hitBufEnd andalso stopJ - i < 4096 then slowScanText seg
+                      else seg
+                    end
+                end
         in
-          handleDataText (st, gov, CharBuf.contents buf, false)
+          handleDataText (st, gov, textStr, false)
         end
     end
 
@@ -2622,7 +2830,17 @@ struct
 
   and createReaderFromString (cfg : SgmlConfig.config, s : string, subdocDepth : int) : reader_state =
     let
-      val () = SgmlInput.validateUtf8 (SgmlConfig.sourceNameOf cfg, s)
+      val srcOpt = SgmlConfig.sourceNameOf cfg
+      val () =
+        case #maxInputBytes (SgmlConfig.limitsOf cfg) of
+          SOME lim =>
+            if String.size s > lim then
+              raise SgmlInput.mkError (SgmlPos.Limit, "LIMIT-INPUT-BYTES",
+                "SGML input length exceeded maxInputBytes limit",
+                srcOpt, {byteOffset = IntInf.fromInt (String.size s), bitOffset = 0, line = 0, column = 0}, [])
+            else ()
+        | NONE => ()
+      val () = SgmlInput.validateUtf8 (srcOpt, s)
       val sent = ref false
       fun refill () = if !sent then NONE else (sent := true; SOME s)
     in
@@ -2659,11 +2877,11 @@ struct
                     (CharBuf.pushString (buf, t2); gather (SgmlPos.spanBetween (sp1, sp2), igAcc))
                   else
                     (#pending st := (Characters {text = t2, ignorable = ig2}, sp2) :: !(#pending st);
-                     (Characters {text = CharBuf.contents buf, ignorable = igAcc}, endSp))
+                     (Characters {text = CharBuf.toString buf, ignorable = igAcc}, endSp))
               | SOME other =>
                   (#pending st := other :: !(#pending st);
-                   (Characters {text = CharBuf.contents buf, ignorable = igAcc}, endSp))
-              | NONE => (Characters {text = CharBuf.contents buf, ignorable = igAcc}, endSp)
+                   (Characters {text = CharBuf.toString buf, ignorable = igAcc}, endSp))
+              | NONE => (Characters {text = CharBuf.toString buf, ignorable = igAcc}, endSp)
           in
             SOME (gather (sp1, ig1))
           end
@@ -2686,7 +2904,17 @@ struct
 
   fun fromBytes cfg bv =
     let
-      val (text, scheme, _) = SgmlInput.decodeBytesWithMeta (SgmlConfig.encodingOf cfg, SgmlConfig.sourceNameOf cfg, bv)
+      val srcOpt = SgmlConfig.sourceNameOf cfg
+      val () =
+        case #maxInputBytes (SgmlConfig.limitsOf cfg) of
+          SOME lim =>
+            if Word8Vector.length bv > lim then
+              raise SgmlInput.mkError (SgmlPos.Limit, "LIMIT-INPUT-BYTES",
+                "SGML input length exceeded maxInputBytes limit",
+                srcOpt, {byteOffset = IntInf.fromInt (Word8Vector.length bv), bitOffset = 0, line = 0, column = 0}, [])
+            else ()
+        | NONE => ()
+      val (text, scheme, _) = SgmlInput.decodeBytesWithMeta (SgmlConfig.encodingOf cfg, srcOpt, bv)
       val sent = ref false
       fun refill () = if !sent then NONE else (sent := true; SOME text)
     in
@@ -2701,6 +2929,23 @@ struct
       val srcEof = ref false
       val detectedScheme = ref (SgmlConfig.encodingOf cfg)
       val srcOpt = SgmlConfig.sourceNameOf cfg
+      val maxBytesOpt = Option.map IntInf.fromInt (#maxInputBytes (SgmlConfig.limitsOf cfg))
+      val totalBytes = ref (IntInf.fromInt 0)
+
+      fun checkBytesLimit nAdd =
+        let
+          val nextTot = IntInf.+ (!totalBytes, IntInf.fromInt nAdd)
+        in
+          totalBytes := nextTot;
+          case maxBytesOpt of
+            SOME lim =>
+              if IntInf.> (nextTot, lim) then
+                raise SgmlInput.mkError (SgmlPos.Limit, "LIMIT-INPUT-BYTES",
+                  "SGML input length exceeded maxInputBytes limit",
+                  srcOpt, {byteOffset = nextTot, bitOffset = 0, line = 0, column = 0}, [])
+              else ()
+          | NONE => ()
+        end
 
       fun startDecoder (scheme, remBytes) =
         let
@@ -2710,7 +2955,7 @@ struct
             Encoding.decodeChunk (d0, Word8VectorSlice.full (Word8Vector.fromList remBytes))
             handle Encoding.EncodingError {offset, message, ...} =>
               raise SgmlInput.mkError (SgmlPos.Encoding, "ENCODING", message, srcOpt,
-                                       {byteOffset = offset, line = 1, column = 1}, [])
+                                       {byteOffset = IntInf.fromInt offset, bitOffset = 0, line = 1, column = 1}, [])
         in
           bomDone := true;
           decRef := SOME d1;
@@ -2754,7 +2999,7 @@ struct
                          (Encoding.finishDecode d
                           handle Encoding.EncodingError {offset, message, ...} =>
                             raise SgmlInput.mkError (SgmlPos.Encoding, "ENCODING", message, srcOpt,
-                                                     {byteOffset = offset, line = 1, column = 1}, []))
+                                                     {byteOffset = IntInf.fromInt offset, bitOffset = 0, line = 1, column = 1}, []))
                      | NONE => ""
                    val full = s1 ^ s2
                  in if full = "" then NONE else SOME full
@@ -2767,47 +3012,64 @@ struct
                          Encoding.finishDecode d
                          handle Encoding.EncodingError {offset, message, ...} =>
                            raise SgmlInput.mkError (SgmlPos.Encoding, "ENCODING", message, srcOpt,
-                                                    {byteOffset = offset, line = 1, column = 1}, [])
+                                                    {byteOffset = IntInf.fromInt offset, bitOffset = 0, line = 1, column = 1}, [])
                      in if tail = "" then NONE else SOME tail
                      end
                  | NONE => NONE)
           | SOME slice =>
-              if Word8VectorSlice.length slice = 0 then refillStr ()
-              else if not (!bomDone) then
-                let
-                  val more = Word8VectorSlice.foldr (op ::) [] slice
-                  val combined = (!bomBuf) @ more
-                in
-                  if length combined < 4 then
-                    (bomBuf := combined; refillStr ())
-                  else
-                    let val txt = resolveBom combined
-                    in if txt = "" then refillStr () else SOME txt
-                    end
-                end
-              else
-                (case !decRef of
-                   SOME d =>
+              let val slen = Word8VectorSlice.length slice
+              in
+                if slen = 0 then refillStr ()
+                else
+                  (checkBytesLimit slen;
+                   if not (!bomDone) then
                      let
-                       val (txt, d') =
-                         Encoding.decodeChunk (d, slice)
-                         handle Encoding.EncodingError {offset, message, ...} =>
-                           raise SgmlInput.mkError (SgmlPos.Encoding, "ENCODING", message, srcOpt,
-                                                    {byteOffset = offset, line = 1, column = 1}, [])
+                       val more = Word8VectorSlice.foldr (op ::) [] slice
+                       val combined = (!bomBuf) @ more
                      in
-                       decRef := SOME d';
-                       if txt = "" then refillStr () else SOME txt
+                       if length combined < 4 then
+                         (bomBuf := combined; refillStr ())
+                       else
+                         let val txt = resolveBom combined
+                         in if txt = "" then refillStr () else SOME txt
+                         end
                      end
-                 | NONE => NONE)
+                   else
+                     (case !decRef of
+                        SOME d =>
+                          let
+                            val (txt, d') =
+                              Encoding.decodeChunk (d, slice)
+                              handle Encoding.EncodingError {offset, message, ...} =>
+                                raise SgmlInput.mkError (SgmlPos.Encoding, "ENCODING", message, srcOpt,
+                                                         {byteOffset = IntInf.fromInt offset, bitOffset = 0, line = 1, column = 1}, [])
+                          in
+                            decRef := SOME d';
+                            if txt = "" then refillStr () else SOME txt
+                          end
+                      | NONE => NONE))
+              end
     in
       createReaderFromChunks (cfg, refillStr, !detectedScheme, 0)
     end
 
   fun fromBinStream cfg ins =
-    fromChunks cfg (fn () =>
-      let val v = BinIO.inputN (ins, 8192)
-      in if Word8Vector.length v = 0 then NONE else SOME (Word8VectorSlice.full v)
-      end)
+    let
+      val maxBytes = Option.map IntInf.fromInt (#maxInputBytes (SgmlConfig.limitsOf cfg))
+      val pb = PullBuf.fromInstream {instream = ins, chunkSize = 8192, maxBytes = maxBytes}
+      val srcOpt = SgmlConfig.sourceNameOf cfg
+    in
+      fromChunks cfg (fn () =>
+        let
+          val v = PullBuf.takeUpTo (pb, 8192)
+            handle PullBuf.StreamLimitExceeded {limit} =>
+              raise SgmlInput.mkError (SgmlPos.Limit, "LIMIT-INPUT-BYTES",
+                "SGML input length exceeded maxInputBytes limit of " ^ IntInf.toString limit ^ " bytes",
+                srcOpt, {byteOffset = limit, bitOffset = 0, line = 0, column = 0}, [])
+        in
+          if Word8Vector.length v = 0 then NONE else SOME (Word8VectorSlice.full v)
+        end)
+    end
 
   fun fromTextStream cfg ins =
     let
@@ -2842,19 +3104,383 @@ struct
 
   fun toList r = drainAll r
 
-  (* ---- Pure 1-byte-chunk-invariant incremental push decoder ---- *)
+  (* ---- Bounded-memory 1-byte-chunk-invariant incremental push decoder ---- *)
 
   type push_decoder = {
     cfg : SgmlConfig.config,
-    chunksRev : Word8Vector.vector list,
+    sb : stream_buf,
+    st : reader_state,
+    inputBytes : IntInf.int ref,
+    bomDone : bool ref,
+    bomBuf : Word8.word list ref,
+    encDec : Encoding.decoder option ref,
+    pendingChar : (string * bool * SgmlPos.span) option ref,
     finished : bool
   }
 
-  fun pushDecoder cfg : push_decoder = {
-    cfg = cfg,
-    chunksRev = [],
-    finished = false
-  }
+  fun pushDecoder cfg : push_decoder =
+    let
+      val sb = makeStreamBuf (SgmlConfig.sourceNameOf cfg, fn () => NONE)
+      val () = #pushMode sb := true
+      val d0 = SgmlConfig.declOf cfg
+      val syn = L.compileSyntax (SgmlDecl.syntaxOf d0)
+      val encOpt = SgmlConfig.encodingOf cfg
+      val st : reader_state = {
+        cfg = cfg,
+        decl = ref d0,
+        syn = ref syn,
+        prologDone = ref false,
+        finished = ref false,
+        subdocDepth = 0,
+        layers = ref [RootStream sb],
+        expansions = ref 0,
+        expandedBytes = ref 0,
+        governing = ref NONE,
+        concurInstances = ref [],
+        linkState = ref [],
+        msStack = ref [],
+        pending = ref [],
+        pendingRev = ref [],
+        entityInventory = ref [{
+          name = Option.getOpt (SgmlConfig.sourceNameOf cfg, "<document>"),
+          kind = SgmlConfig.DocumentEntity,
+          publicId = NONE,
+          systemId = SgmlConfig.baseUriOf cfg,
+          encoding = encOpt,
+          notation = NONE,
+          dataAttrs = []
+        }],
+        detectedEncoding = ref encOpt
+      }
+    in
+      {
+        cfg = cfg,
+        sb = sb,
+        st = st,
+        inputBytes = ref (IntInf.fromInt 0),
+        bomDone = ref false,
+        bomBuf = ref [],
+        encDec = ref NONE,
+        pendingChar = ref NONE,
+        finished = false
+      }
+    end
+
+  fun findSubFrom (s : string, i : int, pat : string) : int option =
+    let
+      val n = String.size s
+      val np = String.size pat
+      fun loop k =
+        if k + np > n then NONE
+        else if L.matchAt (s, k, pat) then SOME k
+        else loop (k + 1)
+    in
+      if np = 0 then SOME i else loop i
+    end
+
+  fun findCommentDeclEnd (s : string, i : int, syn : L.compiled_syntax) : int option =
+    let
+      val n = String.size s
+      val mdoLen = String.size (#mdo syn)
+      val comLen = String.size (#com syn)
+      val mdcLen = String.size (#mdc syn)
+      fun skipWs i = if i < n andalso Ascii.isSpace (String.sub (s, i)) then skipWs (i + 1) else i
+      fun loop (k, inCom) =
+        if k >= n then NONE
+        else if inCom then
+          if L.matchAt (s, k, #com syn) then loop (k + comLen, false)
+          else loop (k + 1, true)
+        else
+          let val k1 = skipWs k
+          in
+            if k1 >= n then NONE
+            else if L.matchAt (s, k1, #mdc syn) then SOME (k1 + mdcLen)
+            else if L.matchAt (s, k1, #com syn) then loop (k1 + comLen, true)
+            else loop (k1 + 1, false)
+          end
+    in
+      loop (i + mdoLen, false)
+    end
+
+  fun findDeclEnd (s : string, i : int, syn : L.compiled_syntax) : int option =
+    let
+      val n = String.size s
+      val mdoLen = String.size (#mdo syn)
+      val comLen = String.size (#com syn)
+      val mdcLen = String.size (#mdc syn)
+      val lit = #lit syn
+      val lita = #lita syn
+      val dso = #dso syn
+      val dsc = #dsc syn
+      fun skipQuoted (k, q) =
+        let val ql = String.size q
+        in
+          if k >= n then NONE
+          else if L.matchAt (s, k, q) then SOME (k + ql)
+          else skipQuoted (k + 1, q)
+        end
+      fun loop (k, subsetDepth, inCom) =
+        if k >= n then NONE
+        else if inCom then
+          if L.matchAt (s, k, #com syn) then loop (k + comLen, subsetDepth, false)
+          else loop (k + 1, subsetDepth, true)
+        else if subsetDepth > 0 andalso L.matchAt (s, k, #com syn) then
+          loop (k + comLen, subsetDepth, true)
+        else if L.matchAt (s, k, lit) then
+          (case skipQuoted (k + String.size lit, lit) of SOME k' => loop (k', subsetDepth, false) | NONE => NONE)
+        else if L.matchAt (s, k, lita) then
+          (case skipQuoted (k + String.size lita, lita) of SOME k' => loop (k', subsetDepth, false) | NONE => NONE)
+        else if L.matchAt (s, k, dso) then
+          loop (k + String.size dso, subsetDepth + 1, false)
+        else if subsetDepth > 0 andalso L.matchAt (s, k, dsc) then
+          loop (k + String.size dsc, subsetDepth - 1, false)
+        else if subsetDepth = 0 andalso L.matchAt (s, k, #mdc syn) then
+          SOME (k + mdcLen)
+        else
+          loop (k + 1, subsetDepth, false)
+    in
+      loop (i + mdoLen, 0, false)
+    end
+
+  fun findStartTagEnd (s : string, afterStago : int, syn : L.compiled_syntax) : bool =
+    let
+      val n = String.size s
+      val lit = #lit syn
+      val lita = #lita syn
+      fun skipQuoted (k, q) =
+        let val ql = String.size q
+        in
+          if k >= n then NONE
+          else if L.matchAt (s, k, q) then SOME (k + ql)
+          else skipQuoted (k + 1, q)
+        end
+      fun loop k =
+        if k >= n then false
+        else if L.matchAt (s, k, #tagc syn) then true
+        else if L.matchAt (s, k, #stago syn) then true
+        else if L.matchAt (s, k, #net syn) then true
+        else if L.matchAt (s, k, lit) then
+          (case skipQuoted (k + String.size lit, lit) of SOME k' => loop k' | NONE => false)
+        else if L.matchAt (s, k, lita) then
+          (case skipQuoted (k + String.size lita, lita) of SOME k' => loop k' | NONE => false)
+        else loop (k + 1)
+    in
+      loop afterStago
+    end
+
+  fun findNestedIgnoreMsEnd (s : string, i : int, syn : L.compiled_syntax) : int option =
+    let
+      val n = String.size s
+      val openMs = #mdo syn ^ #dso syn
+      val closeMs = #msc syn ^ #mdc syn
+      fun loop (k, depth) =
+        if k >= n then NONE
+        else if L.matchAt (s, k, openMs) then loop (k + String.size openMs, depth + 1)
+        else if L.matchAt (s, k, closeMs) then
+          if depth <= 1 then SOME (k + String.size closeMs)
+          else loop (k + String.size closeMs, depth - 1)
+        else loop (k + 1, depth)
+    in
+      loop (i, 1)
+    end
+
+  fun canRunProlog (s : string, i : int, syn : L.compiled_syntax) : bool =
+    let
+      val n = String.size s
+      fun skipWs k = if k < n andalso Ascii.isSpace (String.sub (s, k)) then skipWs (k + 1) else k
+      fun loop k =
+        let val k1 = skipWs k
+        in
+          if k1 >= n then false
+          else if L.matchAt (s, k1, #pio syn) then
+            (case findSubFrom (s, k1 + String.size (#pio syn), #pic syn) of
+               SOME j => loop (j + String.size (#pic syn))
+             | NONE => false)
+          else if L.matchAt (s, k1, #mdo syn) then
+            if k1 + String.size (#mdo syn) >= n then false
+            else if L.matchAt (s, k1 + String.size (#mdo syn), #com syn)
+                    orelse L.matchAt (s, k1 + String.size (#mdo syn), #mdc syn) then
+              (case findCommentDeclEnd (s, k1, syn) of SOME j => loop j | NONE => false)
+            else
+              (case findDeclEnd (s, k1, syn) of SOME j => loop j | NONE => false)
+          else if L.matchAt (s, k1, #stago syn) then
+            k1 + String.size (#stago syn) < n
+          else
+            true
+        end
+    in
+      loop i
+    end
+
+  fun canStepPush (st : reader_state, sb : stream_buf) : bool =
+    if !(#finished st) then false
+    else if not (!(#prologDone st)) then
+      let
+        val s = !(#buf sb)
+        val i = !(#pos sb)
+      in
+        canRunProlog (s, i, !(#syn st))
+      end
+    else
+      case !(#layers st) of
+        [] => false
+      | PushFrame _ :: _ => true
+      | RootStream _ :: _ =>
+          let
+            val s = !(#buf sb)
+            val i = !(#pos sb)
+            val n = String.size s
+            val avail = n - i
+            val syn = !(#syn st)
+            val mdoLen = String.size (#mdo syn)
+            val pioLen = String.size (#pio syn)
+            val stagoLen = String.size (#stago syn)
+            val etagoLen = String.size (#etago syn)
+            val msClose = #msc syn ^ #mdc syn
+            val inMsCdataOrRcdata =
+              (case !(#msStack st) of
+                 MsCData :: _ => true
+               | MsRCData :: _ => true
+               | _ => false) orelse
+              (case !(#governing st) of
+                 NONE => false
+               | SOME gov =>
+                   (case !(#stack gov) of
+                      f :: _ =>
+                        (case #decl f of
+                           SOME {content = M.CDataSpec, ...} => true
+                         | SOME {content = M.RCDataSpec, ...} => true
+                         | _ => false)
+                    | [] => false))
+            val hasActiveShortrefs =
+              case !(#governing st) of
+                NONE => false
+              | SOME gov =>
+                  (case !(#stack gov) of
+                     f :: _ =>
+                       (case !(#useMap f) of
+                          NONE => false
+                        | SOME nm =>
+                            (case StringMap.find (#shortrefMaps (#dtd gov), nm) of
+                               SOME {mappings = [], ...} => false
+                             | SOME _ => true
+                             | NONE => false))
+                   | [] => false)
+          in
+            if avail = 0 then false
+            else if inMsCdataOrRcdata then
+              avail >= 4160
+              orelse isSome (findSubFrom (s, i, msClose))
+              orelse (case findSubFrom (s, i, #etago syn) of
+                        SOME j => isSome (findSubFrom (s, j + etagoLen, #tagc syn))
+                      | NONE => false)
+              orelse (String.sub (s, i) = #"\n")
+              orelse (String.sub (s, i) = #"\r" andalso avail >= 2)
+            else if L.matchAt (s, i, #mdo syn ^ #dso syn) then
+              (case findSubFrom (s, i + mdoLen + String.size (#dso syn), #dso syn) of
+                 NONE => false
+               | SOME j =>
+                   let
+                     val kwHdr = String.substring (s, i + mdoLen + String.size (#dso syn),
+                                                   j - (i + mdoLen + String.size (#dso syn)))
+                   in
+                     if String.isSubstring "IGNORE" (Ascii.toUpper kwHdr) then
+                       isSome (findNestedIgnoreMsEnd (s, j + String.size (#dso syn), syn))
+                     else true
+                   end)
+            else if L.matchAt (s, i, #mdo syn ^ #com syn)
+                    orelse L.matchAt (s, i, #mdo syn ^ #mdc syn) then
+              isSome (findCommentDeclEnd (s, i, syn))
+            else if L.matchAt (s, i, #mdo syn) then
+              avail >= mdoLen + 2 andalso isSome (findDeclEnd (s, i, syn))
+            else if L.matchAt (s, i, #pio syn) then
+              isSome (findSubFrom (s, i + pioLen, #pic syn))
+            else if L.matchAt (s, i, #etago syn) then
+              isSome (findSubFrom (s, i + etagoLen, #tagc syn))
+              orelse isSome (findSubFrom (s, i + etagoLen, #stago syn))
+            else if L.matchAt (s, i, #stago syn) then
+              if avail <= stagoLen then false
+              else if L.matchAt (s, i + stagoLen, #tagc syn) then true
+              else if L.matchAt (s, i + stagoLen, #grpo syn) then findStartTagEnd (s, i + stagoLen, syn)
+              else
+                let val (cp, _) = Utf8.next (s, i + stagoLen)
+                in
+                  if L.isNameStart (syn, cp) then findStartTagEnd (s, i + stagoLen, syn)
+                  else true
+                end
+            else if L.matchAt (s, i, #cro syn) orelse L.matchAt (s, i, #ero syn) then
+              let
+                val pfxLen =
+                  if L.matchAt (s, i, #cro syn) then String.size (#cro syn)
+                  else String.size (#ero syn)
+              in
+                avail >= 64
+                orelse isSome (findSubFrom (s, i + pfxLen, #refc syn))
+                orelse (avail > pfxLen + 1 andalso
+                        let
+                          val lastCh = String.sub (s, n - 1)
+                        in
+                          lastCh <> #"\r" andalso not (L.isNameChar (syn, Char.ord lastCh))
+                        end)
+              end
+            else if String.sub (s, i) = #"\n" then true
+            else if String.sub (s, i) = #"\r" then avail >= 2
+            else
+              let val lastCh = String.sub (s, n - 1)
+              in
+                if lastCh = #"\r" andalso avail < 2 then false
+                else if lastCh = #"]" andalso not (null (!(#msStack st))) andalso avail < 4 then false
+                else if hasActiveShortrefs andalso avail < 16 then false
+                else true
+              end
+          end
+
+  fun drainPendingPush (pd : push_decoder, allowFlushChar : bool) : (event * SgmlPos.span) list =
+    let
+      val st = #st pd
+      val coal = SgmlConfig.coalesceTextOf (#cfg pd)
+      val outRev = ref ([] : (event * SgmlPos.span) list)
+      val pChar = #pendingChar pd
+
+      fun flushChar () =
+        case !pChar of
+          NONE => ()
+        | SOME (txt, ig, sp) =>
+            (pChar := NONE;
+             outRev := (Characters {text = txt, ignorable = ig}, sp) :: !outRev)
+
+      fun pushEv (ev, sp) =
+        if not coal then outRev := (ev, sp) :: !outRev
+        else
+          case (ev, !pChar) of
+            (Characters {text = t2, ignorable = ig2}, SOME (t1, ig1, sp1)) =>
+              if ig1 = ig2 then pChar := SOME (t1 ^ t2, ig1, SgmlPos.spanBetween (sp1, sp))
+              else (flushChar (); pChar := SOME (t2, ig2, sp))
+          | (Characters {text = t2, ignorable = ig2}, NONE) =>
+              pChar := SOME (t2, ig2, sp)
+          | _ => (flushChar (); outRev := (ev, sp) :: !outRev)
+
+      fun pullPending () =
+        case !(#pending st) of
+          ev :: rest => (#pending st := rest; pushEv ev; pullPending ())
+        | [] =>
+            if not (null (!(#pendingRev st))) then
+              (#pending st := List.rev (!(#pendingRev st));
+               #pendingRev st := [];
+               pullPending ())
+            else ()
+
+      val () = pullPending ()
+      val () =
+        while canStepPush (st, #sb pd) do
+          (if not (!(#prologDone st)) then parseProlog st
+           else stepInstance st;
+           compactStreamBuf (#sb pd);
+           pullPending ())
+      val () = if allowFlushChar then flushChar () else ()
+    in
+      List.rev (!outRev)
+    end
 
   fun feed (pd : push_decoder, slice : Word8VectorSlice.slice) : (event * SgmlPos.span) list * push_decoder =
     if #finished pd then
@@ -2862,23 +3488,187 @@ struct
                                SgmlConfig.sourceNameOf (#cfg pd), SgmlPos.start, [])
     else
       let
-        val vec = Word8VectorSlice.vector slice
-        val chunks' = if Word8Vector.length vec = 0 then #chunksRev pd else vec :: #chunksRev pd
+        val cfg = #cfg pd
+        val srcOpt = SgmlConfig.sourceNameOf cfg
+        val slen = Word8VectorSlice.length slice
+        val nextTot = IntInf.+ (!(#inputBytes pd), IntInf.fromInt slen)
+        val () = #inputBytes pd := nextTot
+        val () =
+          case #maxInputBytes (SgmlConfig.limitsOf cfg) of
+            SOME lim =>
+              if IntInf.> (nextTot, IntInf.fromInt lim) then
+                raise SgmlInput.mkError (SgmlPos.Limit, "LIMIT-INPUT-BYTES",
+                  "SGML input length exceeded maxInputBytes limit of " ^ Int.toString lim ^ " bytes",
+                  srcOpt, {byteOffset = nextTot, bitOffset = 0, line = 0, column = 0}, [])
+              else ()
+          | NONE => ()
       in
-        ([], {cfg = #cfg pd, chunksRev = chunks', finished = false})
+        if slen = 0 then ([], pd)
+        else
+          let
+            fun startDec (scheme, remBytes) =
+              let
+                val d0 = Encoding.decoder scheme
+                val () = #detectedEncoding (#st pd) := SOME scheme
+                val (s, d1) =
+                  Encoding.decodeChunk (d0, Word8VectorSlice.full (Word8Vector.fromList remBytes))
+                  handle Encoding.EncodingError {offset, message, ...} =>
+                    raise SgmlInput.mkError (SgmlPos.Encoding, "ENCODING", message, srcOpt,
+                                             {byteOffset = IntInf.fromInt offset, bitOffset = 0, line = 1, column = 1}, [])
+              in
+                #bomDone pd := true;
+                #encDec pd := SOME d1;
+                s
+              end
+
+            fun resolveBom (bs : Word8.word list) : string =
+              let
+                val vec = Word8Vector.fromList bs
+                val sl = Word8VectorSlice.full vec
+              in
+                case SgmlConfig.encodingOf cfg of
+                  SOME forced =>
+                    (case Encoding.sniffBom sl of
+                       SOME (Encoding.BomUtf8, n) =>
+                         if forced = Encoding.Utf8 then startDec (forced, List.drop (bs, n))
+                         else startDec (forced, bs)
+                     | _ => startDec (forced, bs))
+                | NONE =>
+                    (case Encoding.sniffBom sl of
+                       SOME (Encoding.BomUtf8, n) => startDec (Encoding.Utf8, List.drop (bs, n))
+                     | SOME (Encoding.BomUtf16BE, _) => startDec (Encoding.Utf16, bs)
+                     | SOME (Encoding.BomUtf16LE, n) => startDec (Encoding.Utf16LE, List.drop (bs, n))
+                     | SOME (Encoding.BomUtf32BE, _) => startDec (Encoding.Utf32, bs)
+                     | SOME (Encoding.BomUtf32LE, n) => startDec (Encoding.Utf32LE, List.drop (bs, n))
+                     | NONE => startDec (Encoding.Utf8, bs))
+              end
+
+            val txt =
+              if not (!(#bomDone pd)) then
+                let
+                  val more = Word8VectorSlice.foldr (op ::) [] slice
+                  val combined = (!(#bomBuf pd)) @ more
+                in
+                  if length combined < 4 then
+                    (#bomBuf pd := combined; "")
+                  else
+                    (#bomBuf pd := []; resolveBom combined)
+                end
+              else
+                case !(#encDec pd) of
+                  SOME d =>
+                    let
+                      val (s, d') =
+                        Encoding.decodeChunk (d, slice)
+                        handle Encoding.EncodingError {offset, message, ...} =>
+                          raise SgmlInput.mkError (SgmlPos.Encoding, "ENCODING", message, srcOpt,
+                                                   {byteOffset = IntInf.fromInt offset, bitOffset = 0, line = 1, column = 1}, [])
+                    in
+                      #encDec pd := SOME d';
+                      s
+                    end
+                | NONE => ""
+            val sb = #sb pd
+            val () =
+              if txt <> "" then #buf sb := !(#buf sb) ^ txt else ()
+            val evs = drainPendingPush (pd, false)
+          in
+            (evs, pd)
+          end
       end
 
   fun finishPush (pd : push_decoder) : (event * SgmlPos.span) list =
-    let
-      val chunks = ref (List.rev (#chunksRev pd))
-      fun refill () =
-        case !chunks of
-          [] => NONE
-        | v :: rest => (chunks := rest; SOME (Word8VectorSlice.full v))
-      val r = fromChunks (#cfg pd) refill
-    in
-      drainAll r
-    end
+    if #finished pd then []
+    else
+      let
+        val cfg = #cfg pd
+        val srcOpt = SgmlConfig.sourceNameOf cfg
+        val sb = #sb pd
+        val () = #pushMode sb := false
+
+        fun startDec (scheme, remBytes) =
+          let
+            val d0 = Encoding.decoder scheme
+            val () = #detectedEncoding (#st pd) := SOME scheme
+            val (s, d1) =
+              Encoding.decodeChunk (d0, Word8VectorSlice.full (Word8Vector.fromList remBytes))
+              handle Encoding.EncodingError {offset, message, ...} =>
+                raise SgmlInput.mkError (SgmlPos.Encoding, "ENCODING", message, srcOpt,
+                                         {byteOffset = IntInf.fromInt offset, bitOffset = 0, line = 1, column = 1}, [])
+          in
+            #bomDone pd := true;
+            #encDec pd := SOME d1;
+            s
+          end
+
+        val s1 =
+          if not (!(#bomDone pd)) then
+            let
+              val bs = !(#bomBuf pd)
+              val () = #bomBuf pd := []
+              val vec = Word8Vector.fromList bs
+              val sl = Word8VectorSlice.full vec
+            in
+              case SgmlConfig.encodingOf cfg of
+                SOME forced =>
+                  (case Encoding.sniffBom sl of
+                     SOME (Encoding.BomUtf8, n) =>
+                       if forced = Encoding.Utf8 then startDec (forced, List.drop (bs, n))
+                       else startDec (forced, bs)
+                   | _ => startDec (forced, bs))
+              | NONE =>
+                  (case Encoding.sniffBom sl of
+                     SOME (Encoding.BomUtf8, n) => startDec (Encoding.Utf8, List.drop (bs, n))
+                   | SOME (Encoding.BomUtf16BE, _) => startDec (Encoding.Utf16, bs)
+                   | SOME (Encoding.BomUtf16LE, n) => startDec (Encoding.Utf16LE, List.drop (bs, n))
+                   | SOME (Encoding.BomUtf32BE, _) => startDec (Encoding.Utf32, bs)
+                   | SOME (Encoding.BomUtf32LE, n) => startDec (Encoding.Utf32LE, List.drop (bs, n))
+                   | NONE => startDec (Encoding.Utf8, bs))
+            end
+          else ""
+
+        val s2 =
+          case !(#encDec pd) of
+            SOME d =>
+              (Encoding.finishDecode d
+               handle Encoding.EncodingError {offset, message, ...} =>
+                 raise SgmlInput.mkError (SgmlPos.Encoding, "ENCODING", message, srcOpt,
+                                          {byteOffset = IntInf.fromInt offset, bitOffset = 0, line = 1, column = 1}, []))
+          | NONE => ""
+
+        val () = #buf sb := !(#buf sb) ^ s1 ^ s2
+        val st = #st pd
+        val coal = SgmlConfig.coalesceTextOf cfg
+        val outRev = ref ([] : (event * SgmlPos.span) list)
+        val pChar = #pendingChar pd
+
+        fun flushChar () =
+          case !pChar of
+            NONE => ()
+          | SOME (txt, ig, sp) =>
+              (pChar := NONE;
+               outRev := (Characters {text = txt, ignorable = ig}, sp) :: !outRev)
+
+        fun pushEv (ev, sp) =
+          if not coal then outRev := (ev, sp) :: !outRev
+          else
+            case (ev, !pChar) of
+              (Characters {text = t2, ignorable = ig2}, SOME (t1, ig1, sp1)) =>
+                if ig1 = ig2 then pChar := SOME (t1 ^ t2, ig1, SgmlPos.spanBetween (sp1, sp))
+                else (flushChar (); pChar := SOME (t2, ig2, sp))
+            | (Characters {text = t2, ignorable = ig2}, NONE) =>
+                pChar := SOME (t2, ig2, sp)
+            | _ => (flushChar (); outRev := (ev, sp) :: !outRev)
+
+        fun pullAll () =
+          case nextRaw st of
+            NONE => ()
+          | SOME ev => (pushEv ev; pullAll ())
+      in
+        pullAll ();
+        flushChar ();
+        List.rev (!outRev)
+      end
 
   (* ---- Symmetric syntax-aware streaming writer ---- *)
 
@@ -2934,7 +3724,7 @@ struct
       val stago = #stago syn
       val ero = #ero syn
       fun loop i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else if L.matchAt (s, i, stago) then
           (CharBuf.pushString (buf, #cro syn ^ Int.toString (Char.ord (String.sub (stago, 0))) ^ #refc syn);
            loop (i + 1))
@@ -2955,7 +3745,7 @@ struct
       val () = CharBuf.pushString (buf, q)
       val n = String.size s
       fun loop i =
-        if i >= n then (CharBuf.pushString (buf, q); CharBuf.contents buf)
+        if i >= n then (CharBuf.pushString (buf, q); CharBuf.toString buf)
         else if L.matchAt (s, i, q) then
           (CharBuf.pushString (buf, #cro syn ^ Int.toString (Char.ord (String.sub (q, 0))) ^ #refc syn);
            loop (i + String.size q))

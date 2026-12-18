@@ -23,18 +23,34 @@ evaluation, structured `@media`/`@supports`/`@namespace`/`@import`/`@font-face`/
 with a built-in SVG 1.1/2 property registry and cycle-checked `--*`/`var(...)`
 substitution.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [z](index/z.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Text and terminals
+## XML and Web
 
 | Signature |  |
 | --- | --- |
-| [`CSS_CASCADE`](sig/CSS_CASCADE.md) | CSS Cascading and Inheritance Level 4 engine with SVG 1.1/2 property registry and cycle-checked `--*`/`var(...)` custom property resolution over `Xml.document`. |
+| [`CSS_BUILD`](sig/CSS_BUILD.md) | Fluent CSS builder combinators constructing [`CssSyntax.declaration`](sig/CSS_SYNTAX.md#type-declaration), [`CssSelect.selector_list`](sig/CSS_SELECT.md#type-selector_list), and structured [`CssSheet.t`](sig/CSS_SHEET.md#type-t) stylesheets. |
+| [`CSS_CASCADE`](sig/CSS_CASCADE.md) | CSS Cascading and Inheritance Level 4 registries, configuration, computed style lookup, and dependency-checked `--*`/`var(...)` resolution. |
+| [`CSS_CASCADE_DOM`](sig/CSS_CASCADE_DOM.md) | DOM-parameterized CSS Cascading and Inheritance Level 4 engine produced by [`CssCascadeFn`](fun/CssCascadeFn.md). |
+| [`CSS_CONFIG`](sig/CSS_CONFIG.md) | Configuration presets, DoS resource bounds, and formatting options for `lib/css` parsers, streaming decoders, and lossless CST editors. |
+| [`CSS_CURSOR`](sig/CSS_CURSOR.md) | Pure functional Huet zipper over [`CssDoc.doc`](sig/CSS_DOC.md#type-doc) providing O(1) rule, at-rule block, and declaration navigation with local lossless CST edits. |
+| [`CSS_DOC`](sig/CSS_DOC.md) | Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff editing of CSS stylesheets (`CssDoc.toString (CssDoc.parse s) = s` on zero edits). |
 | [`CSS_MEDIA`](sig/CSS_MEDIA.md) | Media Queries Level 4 parser, boolean evaluator, and canonical formatter. |
-| [`CSS_SELECT`](sig/CSS_SELECT.md) | CSS Selectors Level 3 and Level 4 parsing, specificity calculation, formatting, and DOM matching over `XmlCursor.cursor`. |
+| [`CSS_POS`](sig/CSS_POS.md) | Source positions, spans, and structured diagnostics for CSS Syntax, Selectors, Media Queries, Stylesheets, Streaming, and Lossless CSTs. |
+| [`CSS_SELECT`](sig/CSS_SELECT.md) | CSS Selectors Level 3 and Level 4 parsing, specificity calculation, formatting, and DOM-independent matching environments. |
+| [`CSS_SELECT_DOM`](sig/CSS_SELECT_DOM.md) | DOM-parameterized CSS Selectors Level 3 and Level 4 matching and querying produced by [`CssSelectFn`](fun/CssSelectFn.md). |
 | [`CSS_SHEET`](sig/CSS_SHEET.md) | Structured CSS stylesheet AST, conversion from [`CssSyntax`](str/CssSyntax.md), and canonical and `Pretty`\-backed serialization. |
+| [`CSS_STREAM`](sig/CSS_STREAM.md) | Bounded-memory O(depth) incremental streaming CSS parser, pure 1-byte-chunk-invariant push decoder, and symmetric streaming CSS writer. |
 | [`CSS_SYNTAX`](sig/CSS_SYNTAX.md) | CSS Syntax Level 3 tokenization, error-recovering parsing, and lossless, minified, and pretty-printed serialization. |
 | [`CSS_VALUE`](sig/CSS_VALUE.md) | CSS Values and Units Level 3 and Level 4 parsing, dimensional math evaluation (`calc`, `min`, `max`, `clamp`), formatting, and shorthand expansion. |
+| [`DOM_TREE`](sig/DOM_TREE.md) | DOM tree adapter signature parameterizing [`CssSelectFn`](fun/CssSelectFn.md) and [`CssCascadeFn`](fun/CssCascadeFn.md) over both XML and HTML documents, eliminating 310 LOC of duplicated selector matching in `lib/html` and enabling full CSS Level 4 cascading on HTML documents (`lib/css`). |
+
+## Functors
+
+| Functor |  |
+| --- | --- |
+| [`CssSelectFn`](fun/CssSelectFn.md) | DOM-agnostic CSS Selectors Level 3/4 matcher functor over any [`DOM_TREE`](sig/DOM_TREE.md) (`lib/xml`, `lib/html`, etc.). |
+| [`CssCascadeFn`](fun/CssCascadeFn.md) | DOM-agnostic CSS Cascading and Inheritance Level 4 functor over any [`DOM_TREE`](sig/DOM_TREE.md) (`lib/xml`, `lib/html`, etc.). |
 
 ---
 

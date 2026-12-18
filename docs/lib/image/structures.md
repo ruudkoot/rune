@@ -17,6 +17,8 @@ the signature names and no others.
 | [`Image`](str/Image.md) | :> | [`IMAGE`](sig/IMAGE.md) |  |  | [lib/image/image.sml](../../../lib/image/image.sml) |
 | [`Image.Buffer`](str/Image.Buffer.md) | *in* | [`IMAGE`](sig/IMAGE.md) |  |  | [lib/image/image.sml](../../../lib/image/image.sml) |
 | [`ImageConvert`](str/ImageConvert.md) | :> | [`IMAGE_CONVERT`](sig/IMAGE_CONVERT.md) |  |  | [lib/image/image\_convert.sml](../../../lib/image/image_convert.sml) |
+| [`ImageProbe`](str/ImageProbe.md) | :> | [`IMAGE_PROBE`](sig/IMAGE_PROBE.md) |  |  | [lib/image/image\_probe.sml](../../../lib/image/image_probe.sml) |
+| [`ImageResample`](str/ImageResample.md) | :> | [`IMAGE_RESAMPLE`](sig/IMAGE_RESAMPLE.md) |  |  | [lib/image/image\_resample.sml](../../../lib/image/image_resample.sml) |
 
 ---
 

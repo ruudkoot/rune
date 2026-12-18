@@ -6,7 +6,7 @@
    digits per TOML 1.0/1.1, RFC 3339 `-00:00` unknown-local-offset distinction,
    and version-gated TOML 1.1.0 optional seconds.
 
-   Area: TOML *)
+   Area: Data formats *)
 signature TOML_DATE_TIME =
 sig
   (* Timezone offset presentation on a TOML Offset Date-Time. *)

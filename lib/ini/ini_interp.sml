@@ -241,7 +241,7 @@ struct
           val out = CharBuf.new 64
           val () = expandInto (out, section, key, raw, 0, [normPair (section, key)])
         in
-          CharBuf.contents out
+          CharBuf.toString out
         end
 
   fun escapeChar (target : char, s : string) : string =
@@ -249,7 +249,7 @@ struct
       val buf = CharBuf.new 64
       val n = String.size s
       fun loop i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i)
           in

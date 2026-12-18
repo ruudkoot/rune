@@ -1,6 +1,6 @@
 # signature XQUERY
 
-[XQuery](../README.md) &rsaquo; XQuery &rsaquo; **XQUERY**
+[XQuery](../README.md) &rsaquo; XML and Web &rsaquo; **XQUERY**
 
 |  |  |
 | --- | --- |

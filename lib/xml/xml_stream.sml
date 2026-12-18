@@ -57,8 +57,8 @@ struct
       category = XmlPos.Serialization,
       code = code,
       message = msg,
-      span = {source = NONE, startPos = XmlPos.start, endPos = XmlPos.start},
-      entityStack = []
+      span = XmlPos.emptySpan,
+      context = NONE
     }
 
   fun hexRef cp = "&#x" ^ Int.fmt StringCvt.HEX cp ^ ";"
@@ -95,12 +95,16 @@ struct
       fun emitSlice (a, b) = if b > a then acc := String.substring (s, a, b - a) :: !acc else ()
       fun emit t = acc := t :: !acc
       fun loop (i, seg, brackets) =
-        if i >= n then (emitSlice (seg, n); (String.concat (List.rev (!acc)), brackets))
+        if i >= n then
+          if seg = 0 andalso null (!acc) then (s, brackets)
+          else (emitSlice (seg, n); (String.concat (List.rev (!acc)), brackets))
         else
           let val b = Char.ord (String.sub (s, i))
           in
             if b < 0x80 then
-              if b = 0x3C then (* < *)
+              if b >= 0x20 andalso b < 0x7F andalso b <> 0x3C andalso b <> 0x26 andalso b <> 0x5D andalso (b <> 0x3E orelse brackets < 2) then
+                loop (i + 1, seg, 0)
+              else if b = 0x3C then (* < *)
                 (emitSlice (seg, i); emit "&lt;"; loop (i + 1, i + 1, 0))
               else if b = 0x26 then (* & *)
                 (emitSlice (seg, i); emit "&amp;"; loop (i + 1, i + 1, 0))
@@ -141,12 +145,16 @@ struct
       fun emitSlice (a, b) = if b > a then acc := String.substring (s, a, b - a) :: !acc else ()
       fun emit t = acc := t :: !acc
       fun loop (i, seg) =
-        if i >= n then (emitSlice (seg, n); String.concat (List.rev (!acc)))
+        if i >= n then
+          if seg = 0 andalso null (!acc) then s
+          else (emitSlice (seg, n); String.concat (List.rev (!acc)))
         else
           let val b = Char.ord (String.sub (s, i))
           in
             if b < 0x80 then
-              if b = 0x3C then (emitSlice (seg, i); emit "&lt;"; loop (i + 1, i + 1))
+              if b >= 0x20 andalso b < 0x7F andalso b <> 0x3C andalso b <> 0x26 andalso b <> 0x22 then
+                loop (i + 1, seg)
+              else if b = 0x3C then (emitSlice (seg, i); emit "&lt;"; loop (i + 1, i + 1))
               else if b = 0x26 then (emitSlice (seg, i); emit "&amp;"; loop (i + 1, i + 1))
               else if b = 0x22 then (emitSlice (seg, i); emit "&quot;"; loop (i + 1, i + 1))
               else if b = 0x09 then (emitSlice (seg, i); emit "&#x9;"; loop (i + 1, i + 1))
@@ -308,7 +316,8 @@ struct
       vmode = XmlConfig.versionModeOf cfg,
       transportEnc = XmlConfig.encodingOf cfg,
       source = XmlConfig.sourceNameOf cfg,
-      stack = []
+      stack = [],
+      maxInputBytes = Option.map IntInf.fromInt (#maxInputBytes (XmlConfig.limitsOf cfg))
     },
     headerDone = false,
     docVer = XmlName.V1_0,
@@ -364,26 +373,32 @@ struct
       code = code,
       message = msg,
       span = {source = XmlConfig.sourceNameOf (#cfg st), startPos = spStart, endPos = spEnd},
-      entityStack = entityNamesOf st
+      context =
+        case entityNamesOf st of
+          [] => NONE
+        | xs => SOME ("in entity " ^ String.concatWith " -> " xs)
     }
 
   fun advancePos (p : XmlPos.pos, s : string, a : int, b : int) : XmlPos.pos =
-    let
-      fun loop (i, line, col) =
-        if i >= b then
-          {byteOffset = #byteOffset p + (b - a),
-           line = line, column = col}
-        else
-          let val byte = Char.ord (String.sub (s, i))
-          in
-            if byte = 0x0A then loop (i + 1, line + 1, 1)
-            else if byte < 0x80 then loop (i + 1, line, col + 1)
-            else if byte >= 0xC0 then loop (i + 1, line, col + 1)
-            else loop (i + 1, line, col) (* UTF-8 continuation byte *)
-          end
-    in
-      loop (a, #line p, #column p)
-    end
+    if a >= b then p
+    else
+      let
+        fun loop (i, line, col) =
+          if i >= b then
+            {byteOffset = IntInf.+ (#byteOffset p, IntInf.fromInt (b - a)),
+             bitOffset = 0,
+             line = line, column = col}
+          else
+            let val byte = Char.ord (String.sub (s, i))
+            in
+              if byte = 0x0A then loop (i + 1, line + 1, 1)
+              else if byte < 0x80 then loop (i + 1, line, col + 1)
+              else if byte >= 0xC0 then loop (i + 1, line, col + 1)
+              else loop (i + 1, line, col) (* UTF-8 continuation byte *)
+            end
+      in
+        loop (a, #line p, #column p)
+      end
 
   fun isAllXmlSpace (s : string) : bool =
     let
@@ -790,11 +805,12 @@ struct
         else ()
 
       val attlist = XmlDtdCore.findAttlist (dtd, rawElemName)
+      val hasAttlist = XmlMap.size attlist > 0
       val expCountRef = ref (#expCount st)
       val expBytesRef = ref (#expBytes st)
       val seenIdsRef = ref (#seenIds st)
       val pendingIdRefsRef = ref (#pendingIdRefs st)
-      val specMapRef = ref (XmlMap.empty : unit XmlMap.map)
+      val spHere : XmlPos.span = {source = XmlConfig.sourceNameOf cfg, startPos = spStart, endPos = spEnd}
 
       fun registerId (idVal : string) =
         case XmlMap.find (!seenIdsRef, idVal) of
@@ -803,152 +819,184 @@ struct
               "duplicate ID value '" ^ idVal ^ "'", spStart, spEnd)
         | NONE => seenIdsRef := XmlMap.insert (!seenIdsRef, idVal, ())
 
-      val spHere : XmlPos.span = {source = XmlConfig.sourceNameOf cfg, startPos = spStart, endPos = spEnd}
-
       (* Normalize specified attributes *)
-      val normalizedSpecAttrs =
-        List.map
-          (fn (aname, rawVal) =>
-            let
-              val () = specMapRef := XmlMap.insert (!specMapRef, aname, ())
-              val defOpt = XmlMap.find (attlist, aname)
-              val isXmlIdAttr = xmlIdEnabled andalso aname = "xml:id"
-              val declaredType =
-                case defOpt of
-                  SOME def => #attrType def
-                | NONE => if isXmlIdAttr then XmlDtdCore.Id else XmlDtdCore.CData
-              val (normVal, nonCdataChanged, _) =
-                XmlDtdParse.normalizeAttrValue {
-                  cfg = cfg, ver = ver, dtd = dtd, raw = rawVal, attrType = declaredType,
-                  standalone = #standalone st, source = XmlConfig.sourceNameOf cfg,
-                  pos = spStart, stack = entityNamesOf st,
-                  expCount = expCountRef, expBytes = expBytesRef
-                }
-              val () =
-                if validating then
-                  case defOpt of
-                    NONE =>
-                      raiseErr (st, XmlPos.Validity, "VC-ATTR-DECLARED",
-                        "undeclared attribute '" ^ aname ^ "' on element '" ^ rawElemName ^ "'",
-                        spStart, spEnd)
-                  | SOME def =>
-                      let
-                        val () =
-                          if #standalone st = SOME true andalso #external def andalso nonCdataChanged then
-                            raiseErr (st, XmlPos.Validity, "VC-STANDALONE",
-                              "standalone document relies on external ATTLIST normalization for '" ^ aname ^ "'",
+      val allRawAttrs =
+        if not hasAttlist andalso not validating then
+          if null rawAttrs then []
+          else
+            List.map
+              (fn (aname, rawVal) =>
+                let
+                  val isXmlIdAttr = xmlIdEnabled andalso aname = "xml:id"
+                  val declaredType = if isXmlIdAttr then XmlDtdCore.Id else XmlDtdCore.CData
+                  val (normVal, _, _) =
+                    XmlDtdParse.normalizeAttrValue {
+                      cfg = cfg, ver = ver, dtd = dtd, raw = rawVal, attrType = declaredType,
+                      standalone = #standalone st, source = XmlConfig.sourceNameOf cfg,
+                      pos = spStart, stack = entityNamesOf st,
+                      expCount = expCountRef, expBytes = expBytesRef
+                    }
+                  val () =
+                    if isXmlIdAttr then
+                      if not (XmlName.isNCName normVal) then
+                        raiseErr (st, XmlPos.Validity, "XMLID-INVALID",
+                          "xml:id value '" ^ normVal ^ "' is not a valid NCName", spStart, spEnd)
+                      else registerId normVal
+                    else ()
+                in
+                  (aname, normVal, declaredType, true)
+                end)
+              rawAttrs
+        else
+          let
+            val specMapRef = ref (XmlMap.empty : unit XmlMap.map)
+            val normalizedSpecAttrs =
+              List.map
+                (fn (aname, rawVal) =>
+                  let
+                    val () = specMapRef := XmlMap.insert (!specMapRef, aname, ())
+                    val defOpt = XmlMap.find (attlist, aname)
+                    val isXmlIdAttr = xmlIdEnabled andalso aname = "xml:id"
+                    val declaredType =
+                      case defOpt of
+                        SOME def => #attrType def
+                      | NONE => if isXmlIdAttr then XmlDtdCore.Id else XmlDtdCore.CData
+                    val (normVal, nonCdataChanged, _) =
+                      XmlDtdParse.normalizeAttrValue {
+                        cfg = cfg, ver = ver, dtd = dtd, raw = rawVal, attrType = declaredType,
+                        standalone = #standalone st, source = XmlConfig.sourceNameOf cfg,
+                        pos = spStart, stack = entityNamesOf st,
+                        expCount = expCountRef, expBytes = expBytesRef
+                      }
+                    val () =
+                      if validating then
+                        case defOpt of
+                          NONE =>
+                            raiseErr (st, XmlPos.Validity, "VC-ATTR-DECLARED",
+                              "undeclared attribute '" ^ aname ^ "' on element '" ^ rawElemName ^ "'",
                               spStart, spEnd)
-                          else ()
-                        val () =
-                          case #defaultDecl def of
-                            XmlDtdCore.Fixed fv =>
-                              if normVal <> fv then
-                                raiseErr (st, XmlPos.Validity, "VC-FIXED-ATTR",
-                                  "attribute '" ^ aname ^ "' must equal #FIXED value '" ^ fv ^ "'",
-                                  spStart, spEnd)
-                              else ()
-                          | _ => ()
-                        val () =
-                          XmlDtdParse.validateAttrValueSyntax {
-                            dtd = dtd, attrType = #attrType def, value = normVal,
-                            namespaces = namespaces, checkRefs = true,
-                            source = XmlConfig.sourceNameOf cfg,
-                            pos = spStart, stack = entityNamesOf st
-                          }
-                        val () =
-                          case #attrType def of
-                            XmlDtdCore.Id => registerId normVal
-                          | XmlDtdCore.IdRef => pendingIdRefsRef := (normVal, spHere) :: !pendingIdRefsRef
-                          | XmlDtdCore.IdRefs =>
-                              List.app (fn tok => pendingIdRefsRef := (tok, spHere) :: !pendingIdRefsRef)
-                                (XmlDtdParse.splitSpaces normVal)
-                          | _ => ()
-                      in () end
-                else ()
-              val finalType = if isXmlIdAttr then XmlDtdCore.Id else declaredType
-              val () =
-                if isXmlIdAttr andalso not validating then
-                  (* xml:id 1.0 section 4: check NCName & ID uniqueness when xmlId is active *)
-                  if not (XmlName.isNCName normVal) then
-                    raiseErr (st, XmlPos.Validity, "XMLID-INVALID",
-                      "xml:id value '" ^ normVal ^ "' is not a valid NCName", spStart, spEnd)
-                  else registerId normVal
-                else ()
-            in
-              (aname, normVal, finalType, true)
-            end)
-          rawAttrs
+                        | SOME def =>
+                            let
+                              val () =
+                                if #standalone st = SOME true andalso #external def andalso nonCdataChanged then
+                                  raiseErr (st, XmlPos.Validity, "VC-STANDALONE",
+                                    "standalone document relies on external ATTLIST normalization for '" ^ aname ^ "'",
+                                    spStart, spEnd)
+                                else ()
+                              val () =
+                                case #defaultDecl def of
+                                  XmlDtdCore.Fixed fv =>
+                                    if normVal <> fv then
+                                      raiseErr (st, XmlPos.Validity, "VC-FIXED-ATTR",
+                                        "attribute '" ^ aname ^ "' must equal #FIXED value '" ^ fv ^ "'",
+                                        spStart, spEnd)
+                                    else ()
+                                | _ => ()
+                              val () =
+                                XmlDtdParse.validateAttrValueSyntax {
+                                  dtd = dtd, attrType = #attrType def, value = normVal,
+                                  namespaces = namespaces, checkRefs = true,
+                                  source = XmlConfig.sourceNameOf cfg,
+                                  pos = spStart, stack = entityNamesOf st
+                                }
+                              val () =
+                                case #attrType def of
+                                  XmlDtdCore.Id => registerId normVal
+                                | XmlDtdCore.IdRef => pendingIdRefsRef := (normVal, spHere) :: !pendingIdRefsRef
+                                | XmlDtdCore.IdRefs =>
+                                    List.app (fn tok => pendingIdRefsRef := (tok, spHere) :: !pendingIdRefsRef)
+                                      (XmlDtdParse.splitSpaces normVal)
+                                | _ => ()
+                            in () end
+                      else ()
+                    val finalType = if isXmlIdAttr then XmlDtdCore.Id else declaredType
+                    val () =
+                      if isXmlIdAttr andalso not validating then
+                        (* xml:id 1.0 section 4: check NCName & ID uniqueness when xmlId is active *)
+                        if not (XmlName.isNCName normVal) then
+                          raiseErr (st, XmlPos.Validity, "XMLID-INVALID",
+                            "xml:id value '" ^ normVal ^ "' is not a valid NCName", spStart, spEnd)
+                        else registerId normVal
+                      else ()
+                  in
+                    (aname, normVal, finalType, true)
+                  end)
+                rawAttrs
 
-      (* Synthesize DTD defaulted / #FIXED attributes and enforce #REQUIRED *)
-      val defaultedAttrs =
-        XmlMap.foldli
-          (fn (aname, def : XmlDtdCore.attr_def, acc) =>
-            case XmlMap.find (!specMapRef, aname) of
-              SOME _ => acc
-            | NONE =>
-                (case #defaultDecl def of
-                   XmlDtdCore.Required =>
-                     if validating then
-                       raiseErr (st, XmlPos.Validity, "VC-REQUIRED-ATTR",
-                         "missing #REQUIRED attribute '" ^ aname ^ "' on element '" ^ rawElemName ^ "'",
-                         spStart, spEnd)
-                     else acc
-                 | XmlDtdCore.Implied => acc
-                 | XmlDtdCore.Default v =>
-                     let
-                       val () =
-                         if validating andalso #standalone st = SOME true andalso #external def then
-                           raiseErr (st, XmlPos.Validity, "VC-STANDALONE",
-                             "standalone document relies on external default attribute '" ^ aname ^ "'",
-                             spStart, spEnd)
-                         else ()
-                       val () =
-                         if validating then
-                           (XmlDtdParse.validateAttrValueSyntax {
-                              dtd = dtd, attrType = #attrType def, value = v,
-                              namespaces = namespaces, checkRefs = true,
-                              source = XmlConfig.sourceNameOf cfg,
-                              pos = spStart, stack = entityNamesOf st
-                            };
-                            case #attrType def of
-                              XmlDtdCore.IdRef => pendingIdRefsRef := (v, spHere) :: !pendingIdRefsRef
-                            | XmlDtdCore.IdRefs =>
-                                List.app (fn tok => pendingIdRefsRef := (tok, spHere) :: !pendingIdRefsRef)
-                                  (XmlDtdParse.splitSpaces v)
-                            | _ => ())
-                         else ()
-                     in
-                       (aname, v, #attrType def, false) :: acc
-                     end
-                 | XmlDtdCore.Fixed v =>
-                     let
-                       val () =
-                         if validating andalso #standalone st = SOME true andalso #external def then
-                           raiseErr (st, XmlPos.Validity, "VC-STANDALONE",
-                             "standalone document relies on external #FIXED attribute '" ^ aname ^ "'",
-                             spStart, spEnd)
-                         else ()
-                       val () =
-                         if validating then
-                           (XmlDtdParse.validateAttrValueSyntax {
-                              dtd = dtd, attrType = #attrType def, value = v,
-                              namespaces = namespaces, checkRefs = true,
-                              source = XmlConfig.sourceNameOf cfg,
-                              pos = spStart, stack = entityNamesOf st
-                            };
-                            case #attrType def of
-                              XmlDtdCore.IdRef => pendingIdRefsRef := (v, spHere) :: !pendingIdRefsRef
-                            | XmlDtdCore.IdRefs =>
-                                List.app (fn tok => pendingIdRefsRef := (tok, spHere) :: !pendingIdRefsRef)
-                                  (XmlDtdParse.splitSpaces v)
-                            | _ => ())
-                         else ()
-                     in
-                       (aname, v, #attrType def, false) :: acc
-                     end))
-          [] attlist
-
-      val allRawAttrs = normalizedSpecAttrs @ List.rev defaultedAttrs
+            (* Synthesize DTD defaulted / #FIXED attributes and enforce #REQUIRED *)
+            val defaultedAttrs =
+              if not hasAttlist then []
+              else
+                XmlMap.foldli
+                  (fn (aname, def : XmlDtdCore.attr_def, acc) =>
+                    case XmlMap.find (!specMapRef, aname) of
+                      SOME _ => acc
+                    | NONE =>
+                        (case #defaultDecl def of
+                           XmlDtdCore.Required =>
+                             if validating then
+                               raiseErr (st, XmlPos.Validity, "VC-REQUIRED-ATTR",
+                                 "missing #REQUIRED attribute '" ^ aname ^ "' on element '" ^ rawElemName ^ "'",
+                                 spStart, spEnd)
+                             else acc
+                         | XmlDtdCore.Implied => acc
+                         | XmlDtdCore.Default v =>
+                             let
+                               val () =
+                                 if validating andalso #standalone st = SOME true andalso #external def then
+                                   raiseErr (st, XmlPos.Validity, "VC-STANDALONE",
+                                     "standalone document relies on external default attribute '" ^ aname ^ "'",
+                                     spStart, spEnd)
+                                 else ()
+                               val () =
+                                 if validating then
+                                   (XmlDtdParse.validateAttrValueSyntax {
+                                      dtd = dtd, attrType = #attrType def, value = v,
+                                      namespaces = namespaces, checkRefs = true,
+                                      source = XmlConfig.sourceNameOf cfg,
+                                      pos = spStart, stack = entityNamesOf st
+                                    };
+                                    case #attrType def of
+                                      XmlDtdCore.IdRef => pendingIdRefsRef := (v, spHere) :: !pendingIdRefsRef
+                                    | XmlDtdCore.IdRefs =>
+                                        List.app (fn tok => pendingIdRefsRef := (tok, spHere) :: !pendingIdRefsRef)
+                                          (XmlDtdParse.splitSpaces v)
+                                    | _ => ())
+                                 else ()
+                             in
+                               (aname, v, #attrType def, false) :: acc
+                             end
+                         | XmlDtdCore.Fixed v =>
+                             let
+                               val () =
+                                 if validating andalso #standalone st = SOME true andalso #external def then
+                                   raiseErr (st, XmlPos.Validity, "VC-STANDALONE",
+                                     "standalone document relies on external #FIXED attribute '" ^ aname ^ "'",
+                                     spStart, spEnd)
+                                 else ()
+                               val () =
+                                 if validating then
+                                   (XmlDtdParse.validateAttrValueSyntax {
+                                      dtd = dtd, attrType = #attrType def, value = v,
+                                      namespaces = namespaces, checkRefs = true,
+                                      source = XmlConfig.sourceNameOf cfg,
+                                      pos = spStart, stack = entityNamesOf st
+                                    };
+                                    case #attrType def of
+                                      XmlDtdCore.IdRef => pendingIdRefsRef := (v, spHere) :: !pendingIdRefsRef
+                                    | XmlDtdCore.IdRefs =>
+                                        List.app (fn tok => pendingIdRefsRef := (tok, spHere) :: !pendingIdRefsRef)
+                                          (XmlDtdParse.splitSpaces v)
+                                    | _ => ())
+                                 else ()
+                             in
+                               (aname, v, #attrType def, false) :: acc
+                             end))
+                  [] attlist
+          in
+            if null defaultedAttrs then normalizedSpecAttrs
+            else normalizedSpecAttrs @ List.rev defaultedAttrs
+          end
 
       (* Namespaces two-pass resolution *)
       val (newScope, elemQName, nsDecls, finalAttrs) =
@@ -1435,7 +1483,11 @@ struct
                              case inp of
                                XmlConfig.Bytes {bytes, encoding, systemId = s} => (bytes, encoding, s)
                              | XmlConfig.Stream {stream, close, encoding, systemId = s} =>
-                                 (XmlInput.readAllBinStream (stream, close), encoding, s)
+                                 (XmlInput.readAllBinStream
+                                    (stream, close,
+                                     Option.map IntInf.fromInt (#maxInputBytes (XmlConfig.limitsOf cfg)),
+                                     s, body :: entityNamesOf st0),
+                                  encoding, s)
                            val nextBase = case subSys of SOME s => SOME s | NONE => SOME resolvedSys
                            val (decl, text) =
                              XmlInput.decodeExternalBytes {
@@ -1599,12 +1651,50 @@ struct
               val c0 = String.sub (curBuf, curIdx)
             in
               if c0 = #"<" then
-                let
-                  val p1 = adv (curIdx, curIdx + 1)
-                  val st1 = setActiveTokStart (setActiveIdx (st, curIdx + 1, p1, LexLt), #pos st)
-                in
-                  runLoop (st1, isEof, evsRev0)
-                end
+                if curIdx + 1 < n then
+                  let val c1 = String.sub (curBuf, curIdx + 1)
+                  in
+                    if c1 = #"/" then
+                      let
+                        val p0 = #pos st
+                        val p2 : XmlPos.pos = {
+                          byteOffset = IntInf.+ (#byteOffset p0, 2),
+                          bitOffset = 0,
+                          line = #line p0,
+                          column = #column p0 + 2
+                        }
+                        val st1 = setActiveTokStart (setActiveIdx (st, curIdx + 2, p2, LexEndTag {accRev = [], len = 0}), p0)
+                      in
+                        runLoop (st1, isEof, evsRev0)
+                      end
+                    else if c1 <> #"?" andalso c1 <> #"!" then
+                      let
+                        val p0 = #pos st
+                        val p1 : XmlPos.pos = {
+                          byteOffset = IntInf.+ (#byteOffset p0, 1),
+                          bitOffset = 0,
+                          line = #line p0,
+                          column = #column p0 + 1
+                        }
+                        val st1 = setActiveTokStart (setActiveIdx (st, curIdx + 1, p1, LexStartTag {accRev = [], len = 0, quote = NONE}), p0)
+                      in
+                        runLoop (st1, isEof, evsRev0)
+                      end
+                    else
+                      let
+                        val p1 = adv (curIdx, curIdx + 1)
+                        val st1 = setActiveTokStart (setActiveIdx (st, curIdx + 1, p1, LexLt), #pos st)
+                      in
+                        runLoop (st1, isEof, evsRev0)
+                      end
+                  end
+                else
+                  let
+                    val p1 = adv (curIdx, curIdx + 1)
+                    val st1 = setActiveTokStart (setActiveIdx (st, curIdx + 1, p1, LexLt), #pos st)
+                  in
+                    runLoop (st1, isEof, evsRev0)
+                  end
               else if c0 = #"&" then
                 let
                   val p1 = adv (curIdx, curIdx + 1)
@@ -1724,7 +1814,7 @@ struct
                     val seg = String.substring (curBuf, curIdx, gtIdx - curIdx)
                     val newLen = len + size seg
                     val () = checkTokenLimit (st, newLen)
-                    val body = String.concat (List.rev (seg :: accRev))
+                    val body = if null accRev then seg else String.concat (List.rev (seg :: accRev))
                     val p1 = adv (curIdx, gtIdx + 1)
                     val st1 = setActiveIdx (st, gtIdx + 1, p1, LexNormal)
                     val (st2, evsRev1) = handleStartTag (st1, body, #tokStart st, p1, evsRev0)
@@ -1756,7 +1846,7 @@ struct
                     val seg = String.substring (curBuf, curIdx, gtIdx - curIdx)
                     val newLen = len + size seg
                     val () = checkTokenLimit (st, newLen)
-                    val body = String.concat (List.rev (seg :: accRev))
+                    val body = if null accRev then seg else String.concat (List.rev (seg :: accRev))
                     val p1 = adv (curIdx, gtIdx + 1)
                     val st1 = setActiveIdx (st, gtIdx + 1, p1, LexNormal)
                     val (st2, evsRev1) = handleEndTag (st1, body, #tokStart st, p1, evsRev0)
@@ -1781,7 +1871,7 @@ struct
                     val seg = String.substring (curBuf, curIdx, endIdx - curIdx)
                     val newLen = len + size seg
                     val () = checkTokenLimit (st, newLen)
-                    val body = String.concat (List.rev (seg :: accRev))
+                    val body = if null accRev then seg else String.concat (List.rev (seg :: accRev))
                     val p1 = adv (curIdx, endIdx + 3)
                     val st1 = setActiveIdx (st, endIdx + 3, p1, LexNormal)
                     val (st2, evsRev1) = handleComment (st1, body, #tokStart st, p1, evsRev0)
@@ -1820,7 +1910,7 @@ struct
                     val seg = String.substring (curBuf, curIdx, endIdx - curIdx)
                     val newLen = len + size seg
                     val () = checkTokenLimit (st, newLen)
-                    val body = String.concat (List.rev (seg :: accRev))
+                    val body = if null accRev then seg else String.concat (List.rev (seg :: accRev))
                     val p1 = adv (curIdx, endIdx + 2)
                     val st1 = setActiveIdx (st, endIdx + 2, p1, LexNormal)
                     val (st2, evsRev1) = handlePI (st1, body, #tokStart st, p1, evsRev0)
@@ -1913,7 +2003,7 @@ struct
                     val seg = String.substring (curBuf, curIdx, semiIdx - curIdx)
                     val newLen = len + size seg
                     val () = checkTokenLimit (st, newLen)
-                    val body = String.concat (List.rev (seg :: accRev))
+                    val body = if null accRev then seg else String.concat (List.rev (seg :: accRev))
                     val p1 = adv (curIdx, semiIdx + 1)
                     val st1 = setActiveIdx (st, semiIdx + 1, p1, LexNormal)
                     val (st2, evsRev1) = handleRef (st1, body, #tokStart st, p1, evsRev0)
@@ -2166,7 +2256,7 @@ struct
                     code = "VC-IDREF",
                     message = "IDREF '" ^ refId ^ "' does not match any ID in the document",
                     span = sp,
-                    entityStack = []
+                    context = NONE
                   })
             (List.rev (#pendingIdRefs st3))
         else ()
@@ -2252,9 +2342,22 @@ struct
 
   fun fromBinStream (cfg : XmlConfig.config) (ins : BinIO.instream) : reader =
     let
+      val maxBytes = Option.map IntInf.fromInt (#maxInputBytes (XmlConfig.limitsOf cfg))
+      val pb = PullBuf.fromInstream {instream = ins, chunkSize = chunkSize, maxBytes = maxBytes}
       fun refill () =
-        let val v = BinIO.inputN (ins, chunkSize)
-        in if Word8Vector.length v = 0 then NONE else SOME (Word8VectorSlice.full v) end
+        let
+          val v = PullBuf.takeUpTo (pb, chunkSize)
+            handle PullBuf.StreamLimitExceeded {limit} =>
+              raise XmlPos.XmlError {
+                category = XmlPos.Limit,
+                code = "LIMIT-INPUT-BYTES",
+                message = "XML input length exceeded maxInputBytes limit of " ^ IntInf.toString limit ^ " bytes",
+                span = XmlPos.spanAt (XmlConfig.sourceNameOf cfg, {byteOffset = limit, bitOffset = 0, line = 0, column = 0}),
+                context = NONE
+              }
+        in
+          if Word8Vector.length v = 0 then NONE else SOME (Word8VectorSlice.full v)
+        end
     in
       fromChunks cfg refill
     end
@@ -2358,34 +2461,53 @@ struct
   fun writerToTextStream (opts : write_options) (outs : TextIO.outstream) : writer =
     writerToSink opts (fn s => TextIO.output (outs, s))
 
-  fun writerToBinStream (opts : write_options) (outs : BinIO.outstream) : writer =
+  fun writerToByteSink (opts : write_options) (emitBytes : Word8VectorSlice.slice -> unit) : writer =
     let
       val enc = #encoding opts
       val bomWritten = ref false
+      fun emitVec bv =
+        if Word8Vector.length bv = 0 then ()
+        else emitBytes (Word8VectorSlice.full bv)
       fun writeBomIfNeeded () =
         if !bomWritten then ()
         else
           (bomWritten := true;
            case enc of
-             Encoding.Utf16 => BinIO.output (outs, Word8Vector.fromList [0wxFE, 0wxFF])
-           | Encoding.Utf16BE => BinIO.output (outs, Word8Vector.fromList [0wxFE, 0wxFF])
-           | Encoding.Utf16LE => BinIO.output (outs, Word8Vector.fromList [0wxFF, 0wxFE])
-           | Encoding.Utf32 => BinIO.output (outs, Word8Vector.fromList [0wx00, 0wx00, 0wxFE, 0wxFF])
-           | Encoding.Utf32BE => BinIO.output (outs, Word8Vector.fromList [0wx00, 0wx00, 0wxFE, 0wxFF])
-           | Encoding.Utf32LE => BinIO.output (outs, Word8Vector.fromList [0wxFF, 0wxFE, 0wx00, 0wx00])
+             Encoding.Utf16 => emitVec (Encoding.bomBytes Encoding.BomUtf16BE)
+           | Encoding.Utf16BE => emitVec (Encoding.bomBytes Encoding.BomUtf16BE)
+           | Encoding.Utf16LE => emitVec (Encoding.bomBytes Encoding.BomUtf16LE)
+           | Encoding.Utf32 => emitVec (Encoding.bomBytes Encoding.BomUtf32BE)
+           | Encoding.Utf32BE => emitVec (Encoding.bomBytes Encoding.BomUtf32BE)
+           | Encoding.Utf32LE => emitVec (Encoding.bomBytes Encoding.BomUtf32LE)
            | _ => ())
       val encForChunk =
         case enc of
           Encoding.Utf16 => Encoding.Utf16BE
         | Encoding.Utf32 => Encoding.Utf32BE
         | s => s
+      fun emitUtf8Ascii s =
+        let
+          val n = size s
+          fun allAscii i =
+            if i >= n then true
+            else if Char.ord (String.sub (s, i)) < 128 then allAscii (i + 1)
+            else false
+        in
+          if n = 0 then ()
+          else if allAscii 0 then emitBytes (Word8VectorSlice.full (Byte.stringToBytes s))
+          else emitVec (Encoding.encodeString (Encoding.Utf8, s))
+        end
       fun emit s =
-        (writeBomIfNeeded ();
-         let val bv = Encoding.encodeString (encForChunk, s)
-         in BinIO.output (outs, bv) end)
+        if encForChunk = Encoding.Utf8 then emitUtf8Ascii s
+        else
+          (writeBomIfNeeded ();
+           emitVec (Encoding.encodeString (encForChunk, s)))
     in
       writerToSink opts emit
     end
+
+  fun writerToBinStream (opts : write_options) (outs : BinIO.outstream) : writer =
+    writerToByteSink opts (fn sl => BinIO.output (outs, Word8VectorSlice.vector sl))
 
   fun closePendingStart (w : writer) =
     case !(#pending w) of
@@ -2438,29 +2560,51 @@ struct
               else ()
             val () = #sawRoot w := true
             val qstr = validateQName name
-            val () = emit ("<" ^ qstr)
-            val seenNames = ref (XmlMap.empty : unit XmlMap.map)
-            fun emitAttr (aname, aval) =
-              case XmlMap.find (!seenNames, aname) of
-                SOME _ => raise serError "SER-DUP-ATTR" ("duplicate attribute '" ^ aname ^ "'")
-              | NONE =>
-                  (seenNames := XmlMap.insert (!seenNames, aname, ());
-                   emit (" " ^ aname ^ "=\"" ^ escapeAttr (ver, false, aval) ^ "\""))
             val () =
-              List.app
-                (fn {prefix, uri} =>
-                  case prefix of
-                    NONE => emitAttr ("xmlns", uri)
-                  | SOME p =>
-                      if not (XmlName.isNCName p) then
-                        raise serError "SER-NAME" ("invalid namespace prefix '" ^ p ^ "'")
-                      else emitAttr ("xmlns:" ^ p, uri))
-                namespaces
-            val () =
-              List.app
-                (fn {name = aq, value, ...} =>
-                  emitAttr (validateQName aq, value))
-                attributes
+              if null namespaces andalso null attributes then
+                emit ("<" ^ qstr)
+              else
+                let
+                  val buf = CharBuf.new 128
+                  val () = CharBuf.pushChar (buf, #"<")
+                  val () = CharBuf.pushString (buf, qstr)
+                  val seenNames = ref ([] : string list)
+                  fun seenExists k xs =
+                    case xs of
+                      [] => false
+                    | y :: ys => y = k orelse seenExists k ys
+                  fun addAttr (aname, aval) =
+                    if seenExists aname (!seenNames) then
+                      raise serError "SER-DUP-ATTR" ("duplicate attribute '" ^ aname ^ "'")
+                    else
+                      let
+                        val esc = escapeAttr (ver, false, aval)
+                      in
+                        seenNames := aname :: !seenNames;
+                        CharBuf.pushChar (buf, #" ");
+                        CharBuf.pushString (buf, aname);
+                        CharBuf.pushString (buf, "=\"");
+                        CharBuf.pushString (buf, esc);
+                        CharBuf.pushChar (buf, #"\"")
+                      end
+                  val () =
+                    List.app
+                      (fn {prefix, uri} =>
+                        case prefix of
+                          NONE => addAttr ("xmlns", uri)
+                        | SOME p =>
+                            if not (XmlName.isNCName p) then
+                              raise serError "SER-NAME" ("invalid namespace prefix '" ^ p ^ "'")
+                            else addAttr ("xmlns:" ^ p, uri))
+                      namespaces
+                  val () =
+                    List.app
+                      (fn {name = aq, value, ...} =>
+                        addAttr (validateQName aq, value))
+                      attributes
+                in
+                  emit (CharBuf.toString buf)
+                end
             val () = #stack w := (name, qstr) :: !(#stack w)
             val () = #pending w := OpenPending {qname = name, qstr = qstr}
           in () end
@@ -2569,6 +2713,7 @@ struct
   val writerToSink = XmlStreamCore.writerToSink
   val writerToTextStream = XmlStreamCore.writerToTextStream
   val writerToBinStream = XmlStreamCore.writerToBinStream
+  val writerToByteSink = XmlStreamCore.writerToByteSink
   val writeEvent = XmlStreamCore.writeEvent
   val finishWriter = XmlStreamCore.finishWriter
 end

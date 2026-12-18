@@ -1,55 +1,42 @@
-(* Pure functional Huet zipper over MdDoc.doc (docs/plans/lib/markdown.md, M8). *)
+(* Pure O(1) Huet zipper cursor over lossless MdDoc.doc CSTs.
+
+   Every sibling move (`firstChild`, `nextSibling`, `prevSibling`) and leaf edit
+   (`replaceBlock`, `insertAfter`, `insertBefore`, `delete`) operates directly on
+   the zipper's `(leftRev, cur, right)` slices in O(1) time without calling
+   `MdDoc.blockAt` / `List.nth`. Section boundaries are structurally encoded by
+   enclosing `section_frame`s and reassembled on `parent` / `root` / `toDoc`, so
+   ancestor section bounds never become stale across edits. *)
 
 (* Implements: MD_CURSOR *)
 structure MdCursor :> MD_CURSOR =
 struct
-  datatype focus =
-      RootFocus
-    | SectionFocus of {headingIdx : int, endIdx : int, name : string}
-    | BlockFocus of {idx : int, scopeLo : int, scopeHi : int}
-
-  type cursor = {
-    doc : MdDoc.doc,
-    stack : focus list (* head is current focus, tail is ancestor stack *)
+  type section_frame = {
+    name : string,
+    headingIdx : int,
+    headingCb : MdCst.cst_block,
+    leftRev : MdCst.cst_block list,
+    right : MdCst.cst_block list
   }
 
-  fun fromDoc d : cursor = {doc = d, stack = [RootFocus]}
+  datatype focus =
+      OnContainer of MdCst.cst_block list
+    | OnBlock of {
+        leftRev : MdCst.cst_block list,
+        cur : MdCst.cst_block,
+        right : MdCst.cst_block list,
+        idx : int
+      }
 
-  fun scopeBounds (d : MdDoc.doc, f : focus) : (int * int) =
-    case f of
-      RootFocus => (0, MdDoc.blockCount d)
-    | SectionFocus {headingIdx, endIdx, ...} => (headingIdx + 1, endIdx)
-    | BlockFocus {scopeLo, scopeHi, ...} => (scopeLo, scopeHi)
+  type cursor = {
+    baseDoc : MdCst.doc,
+    frames : section_frame list,
+    focus : focus,
+    insDelta : int,
+    delDelta : int
+  }
 
-  fun currentFocus (c : cursor) : focus =
-    case #stack c of f :: _ => f | [] => RootFocus
-
-  fun currentIndex (c : cursor) : int option =
-    case currentFocus c of
-      RootFocus => NONE
-    | SectionFocus {headingIdx, ...} => SOME headingIdx
-    | BlockFocus {idx, ...} => SOME idx
-
-  fun currentBlock (c : cursor) : MdAst.block option =
-    Option.mapPartial (fn i => MdDoc.blockAt (#doc c, i)) (currentIndex c)
-
-  fun path (c : cursor) : MdPath.path =
-    let
-      fun segOf f =
-        case f of
-          RootFocus => NONE
-        | SectionFocus {name, ...} => SOME (MdPath.Section name)
-        | BlockFocus {idx, scopeLo, ...} => SOME (MdPath.Block (idx - scopeLo))
-    in
-      MdPath.fromSegments (List.mapPartial segOf (List.rev (#stack c)))
-    end
-
-  fun parent (c : cursor) : cursor option =
-    case #stack c of
-      _ :: (p :: rest) => SOME {doc = #doc c, stack = p :: rest}
-    | _ => NONE
-
-  fun root (c : cursor) : cursor = {doc = #doc c, stack = [RootFocus]}
+  fun patchErr (cat, code, msg) =
+    raise MdPos.MdError {category = cat, code = code, message = msg, span = MdPos.emptySpan, context = NONE}
 
   fun headingMatches (target : string, blk : MdAst.block) : bool =
     case blk of
@@ -57,106 +44,396 @@ struct
         let
           val title = MdAst.plainText children
           val slug = case id of SOME explicit => explicit | NONE => MdAst.slugify title
-        in title = target orelse slug = target orelse slug = MdAst.slugify target end
+          val tSlug = MdAst.slugify target
+        in title = target orelse slug = target orelse slug = tSlug end
     | _ => false
 
+  fun scopeStartIdx ([] : section_frame list) : int = 0
+    | scopeStartIdx (f :: _) = #headingIdx f + 1
+
+  fun headingLevel (cb : MdCst.cst_block) : int =
+    case #astBlock cb of
+      MdAst.Heading {level, ...} => level
+    | _ => 7
+
+  fun splitSectionBody (lvl : int, [] : MdCst.cst_block list, acc : MdCst.cst_block list) =
+        (List.rev acc, [])
+    | splitSectionBody (lvl, cb :: rest, acc) =
+        case #astBlock cb of
+          MdAst.Heading {level, ...} =>
+            if level <= lvl then (List.rev acc, cb :: rest)
+            else splitSectionBody (lvl, rest, cb :: acc)
+        | _ => splitSectionBody (lvl, rest, cb :: acc)
+
+  fun fromDoc (d : MdDoc.doc) : cursor =
+    {baseDoc = d, frames = [], focus = OnContainer (#blocks d), insDelta = 0, delDelta = 0}
+
+  fun currentBlock (c : cursor) : MdAst.block option =
+    case #focus c of
+      OnBlock {cur, ...} => SOME (#astBlock cur)
+    | OnContainer _ =>
+        (case #frames c of
+           [] => NONE
+         | f :: _ => SOME (#astBlock (#headingCb f)))
+
+  fun currentIndex (c : cursor) : int option =
+    case #focus c of
+      OnBlock {idx, ...} => SOME idx
+    | OnContainer _ =>
+        (case #frames c of
+           [] => NONE
+         | f :: _ => SOME (#headingIdx f))
+
+  fun path (c : cursor) : MdPath.path =
+    let
+      val baseSegs = List.map (fn f => MdPath.Section (#name f)) (List.rev (#frames c))
+    in
+      case #focus c of
+        OnContainer _ => MdPath.fromSegments baseSegs
+      | OnBlock {leftRev, ...} => MdPath.fromSegments (baseSegs @ [MdPath.Block (List.length leftRev)])
+    end
+
+  fun parent (c : cursor) : cursor option =
+    case #focus c of
+      OnBlock {leftRev, cur, right, ...} =>
+        SOME {
+          baseDoc = #baseDoc c,
+          frames = #frames c,
+          focus = OnContainer (List.revAppend (leftRev, cur :: right)),
+          insDelta = #insDelta c,
+          delDelta = #delDelta c
+        }
+    | OnContainer body =>
+        (case #frames c of
+           [] => NONE
+         | f :: outer =>
+             SOME {
+               baseDoc = #baseDoc c,
+               frames = outer,
+               focus = OnContainer (List.revAppend (#leftRev f, #headingCb f :: (body @ #right f))),
+               insDelta = #insDelta c,
+               delDelta = #delDelta c
+             })
+
+  fun root (c : cursor) : cursor =
+    case parent c of
+      NONE => c
+    | SOME p => root p
+
   fun downSection (c : cursor, name : string) : cursor option =
-    let
-      val d = #doc c
-      val (lo, hi) = scopeBounds (d, currentFocus c)
-      fun findEnd (i, lvl) =
-        if i >= hi then hi
-        else case MdDoc.blockAt (d, i) of
-               SOME (MdAst.Heading {level, ...}) => if level <= lvl then i else findEnd (i + 1, lvl)
-             | _ => findEnd (i + 1, lvl)
-      fun scan i =
-        if i >= hi then NONE
-        else
-          case MdDoc.blockAt (d, i) of
-            SOME (b as MdAst.Heading {level, ...}) =>
-              if headingMatches (name, b) then
-                SOME {doc = d, stack = SectionFocus {headingIdx = i, endIdx = findEnd (i + 1, level), name = name} :: #stack c}
-              else scan (i + 1)
-          | _ => scan (i + 1)
-    in
-      scan lo
-    end
+    case #focus c of
+      OnBlock _ => NONE
+    | OnContainer body =>
+        let
+          fun findSec ([], _) = NONE
+            | findSec (cb :: rest, leftRev) =
+                if headingMatches (name, #astBlock cb) then
+                  let
+                    val lvl = headingLevel cb
+                    val (secBody, outerRight) = splitSectionBody (lvl, rest, [])
+                    val hIdx = scopeStartIdx (#frames c) + List.length leftRev
+                    val frame : section_frame = {
+                      name = name,
+                      headingIdx = hIdx,
+                      headingCb = cb,
+                      leftRev = leftRev,
+                      right = outerRight
+                    }
+                  in
+                    SOME {
+                      baseDoc = #baseDoc c,
+                      frames = frame :: #frames c,
+                      focus = OnContainer secBody,
+                      insDelta = #insDelta c,
+                      delDelta = #delDelta c
+                    }
+                  end
+                else findSec (rest, cb :: leftRev)
+        in
+          findSec (body, [])
+        end
 
-  fun downBlock (c : cursor, i : int) : cursor option =
-    let
-      val d = #doc c
-      val (lo, hi) = scopeBounds (d, currentFocus c)
-      val absIdx = lo + i
-    in
-      if i >= 0 andalso absIdx < hi then
-        SOME {doc = d, stack = BlockFocus {idx = absIdx, scopeLo = lo, scopeHi = hi} :: #stack c}
-      else NONE
-    end
+  fun downBlock (c : cursor, targetIdx : int) : cursor option =
+    if targetIdx < 0 then NONE
+    else
+      case #focus c of
+        OnBlock _ => NONE
+      | OnContainer body =>
+          let
+            fun split (0, b :: rest, leftRev) =
+                  SOME {
+                    baseDoc = #baseDoc c,
+                    frames = #frames c,
+                    focus = OnBlock {
+                      leftRev = leftRev,
+                      cur = b,
+                      right = rest,
+                      idx = scopeStartIdx (#frames c) + targetIdx
+                    },
+                    insDelta = #insDelta c,
+                    delDelta = #delDelta c
+                  }
+              | split (k, b :: rest, leftRev) = split (k - 1, rest, b :: leftRev)
+              | split (_, [], _) = NONE
+          in
+            split (targetIdx, body, [])
+          end
 
-  fun firstChild (c : cursor) : cursor option = downBlock (c, 0)
-
-  fun lastChild (c : cursor) : cursor option =
-    let val (lo, hi) = scopeBounds (#doc c, currentFocus c) in
-      if hi > lo then downBlock (c, hi - lo - 1) else NONE
-    end
-
-  fun nextSibling (c : cursor) : cursor option =
-    case #stack c of
-      BlockFocus {idx, scopeLo, scopeHi} :: up =>
-        if idx + 1 < scopeHi then SOME {doc = #doc c, stack = BlockFocus {idx = idx + 1, scopeLo = scopeLo, scopeHi = scopeHi} :: up}
-        else NONE
-    | _ => NONE
-
-  fun prevSibling (c : cursor) : cursor option =
-    case #stack c of
-      BlockFocus {idx, scopeLo, scopeHi} :: up =>
-        if idx > scopeLo then SOME {doc = #doc c, stack = BlockFocus {idx = idx - 1, scopeLo = scopeLo, scopeHi = scopeHi} :: up}
-        else NONE
-    | _ => NONE
-
-  fun children (c : cursor) : cursor list =
-    let val (lo, hi) = scopeBounds (#doc c, currentFocus c) in
-      List.tabulate (Int.max (0, hi - lo), fn i =>
-        {doc = #doc c, stack = BlockFocus {idx = lo + i, scopeLo = lo, scopeHi = hi} :: #stack c})
-    end
-
-  fun replaceBlock (b : MdAst.block) (c : cursor) : cursor =
-    case currentIndex c of
-      SOME idx => {doc = MdDoc.setBlock (#doc c, idx, b), stack = #stack c}
-    | NONE =>
-        raise MdPos.MdError {
-          category = MdPos.Patch, code = "C001",
-          message = "cannot replaceBlock at document root",
-          span = MdPos.emptySpan, context = NONE
+  fun firstChild (c : cursor) : cursor option =
+    case #focus c of
+      OnBlock _ => NONE
+    | OnContainer [] => NONE
+    | OnContainer (b :: rest) =>
+        SOME {
+          baseDoc = #baseDoc c,
+          frames = #frames c,
+          focus = OnBlock {
+            leftRev = [],
+            cur = b,
+            right = rest,
+            idx = scopeStartIdx (#frames c)
+          },
+          insDelta = #insDelta c,
+          delDelta = #delDelta c
         }
 
+  fun lastChild (c : cursor) : cursor option =
+    case #focus c of
+      OnBlock _ => NONE
+    | OnContainer [] => NONE
+    | OnContainer body =>
+        let
+          val n = List.length body
+        in
+          case List.rev body of
+            last :: restRev =>
+              SOME {
+                baseDoc = #baseDoc c,
+                frames = #frames c,
+                focus = OnBlock {
+                  leftRev = restRev,
+                  cur = last,
+                  right = [],
+                  idx = scopeStartIdx (#frames c) + n - 1
+                },
+                insDelta = #insDelta c,
+                delDelta = #delDelta c
+              }
+          | [] => NONE
+        end
+
+  fun nextSibling (c : cursor) : cursor option =
+    case #focus c of
+      OnBlock {leftRev, cur, right = nxt :: rest, idx} =>
+        SOME {
+          baseDoc = #baseDoc c,
+          frames = #frames c,
+          focus = OnBlock {leftRev = cur :: leftRev, cur = nxt, right = rest, idx = idx + 1},
+          insDelta = #insDelta c,
+          delDelta = #delDelta c
+        }
+    | OnBlock {right = [], ...} => NONE
+    | OnContainer body =>
+        (case #frames c of
+           [] => NONE
+         | f :: outer =>
+             (case #right f of
+                [] => NONE
+              | nxtH :: restAfter =>
+                  (case #astBlock nxtH of
+                     MdAst.Heading {level, id, children, ...} =>
+                       let
+                         val pLvl = case outer of [] => 0 | pf :: _ => headingLevel (#headingCb pf)
+                       in
+                         if level > pLvl then
+                           let
+                             val sibName = case id of SOME explicit => explicit | NONE => MdAst.plainText children
+                             val (sibBody, sibRight) = splitSectionBody (level, restAfter, [])
+                             val leftRev' = List.revAppend (#headingCb f :: body, #leftRev f)
+                             val hIdx' = #headingIdx f + 1 + List.length body
+                             val f' : section_frame = {
+                               name = sibName,
+                               headingIdx = hIdx',
+                               headingCb = nxtH,
+                               leftRev = leftRev',
+                               right = sibRight
+                             }
+                           in
+                             SOME {
+                               baseDoc = #baseDoc c,
+                               frames = f' :: outer,
+                               focus = OnContainer sibBody,
+                               insDelta = #insDelta c,
+                               delDelta = #delDelta c
+                             }
+                           end
+                         else NONE
+                       end
+                   | _ => NONE)))
+
+  fun prevSibling (c : cursor) : cursor option =
+    case #focus c of
+      OnBlock {leftRev = prv :: rest, cur, right, idx} =>
+        SOME {
+          baseDoc = #baseDoc c,
+          frames = #frames c,
+          focus = OnBlock {leftRev = rest, cur = prv, right = cur :: right, idx = idx - 1},
+          insDelta = #insDelta c,
+          delDelta = #delDelta c
+        }
+    | OnBlock {leftRev = [], ...} => NONE
+    | OnContainer _ => NONE
+
+  fun children (c : cursor) : cursor list =
+    case #focus c of
+      OnBlock _ => []
+    | OnContainer body =>
+        let
+          val baseIdx = scopeStartIdx (#frames c)
+          fun build ([], _, _, acc) = List.rev acc
+            | build (b :: rest, leftRev, i, acc) =
+                let
+                  val child : cursor = {
+                    baseDoc = #baseDoc c,
+                    frames = #frames c,
+                    focus = OnBlock {leftRev = leftRev, cur = b, right = rest, idx = i},
+                    insDelta = #insDelta c,
+                    delDelta = #delDelta c
+                  }
+                in
+                  build (rest, b :: leftRev, i + 1, child :: acc)
+                end
+        in
+          build (body, [], baseIdx, [])
+        end
+
+  fun replaceBlock (b : MdAst.block) (c : cursor) : cursor =
+    case #focus c of
+      OnBlock {leftRev, cur, right, idx} =>
+        let
+          val cur' = MdCst.makeDirtyBlock (#baseDoc c, #leadingTrivia cur, #trailingNl cur, b)
+        in
+          {
+            baseDoc = #baseDoc c,
+            frames = #frames c,
+            focus = OnBlock {leftRev = leftRev, cur = cur', right = right, idx = idx},
+            insDelta = #insDelta c,
+            delDelta = #delDelta c
+          }
+        end
+    | OnContainer body =>
+        (case #frames c of
+           [] => patchErr (MdPos.Patch, "PT03", "cursor is at document root, not focused on a block")
+         | f :: outer =>
+             let
+               val h' = MdCst.makeDirtyBlock (#baseDoc c, #leadingTrivia (#headingCb f), #trailingNl (#headingCb f), b)
+               val f' : section_frame = {
+                 name = #name f, headingIdx = #headingIdx f, headingCb = h',
+                 leftRev = #leftRev f, right = #right f
+               }
+             in
+               {baseDoc = #baseDoc c, frames = f' :: outer, focus = OnContainer body,
+                insDelta = #insDelta c, delDelta = #delDelta c}
+             end)
+
   fun insertAfter (b : MdAst.block) (c : cursor) : cursor =
-    case #stack c of
-      BlockFocus {idx, scopeLo, scopeHi} :: up =>
-        {doc = MdDoc.insertBlockAfter (#doc c, idx, b),
-         stack = BlockFocus {idx = idx, scopeLo = scopeLo, scopeHi = scopeHi + 1} :: up}
-    | SectionFocus {headingIdx, endIdx, name} :: up =>
-        {doc = MdDoc.insertBlockAfter (#doc c, headingIdx, b),
-         stack = SectionFocus {headingIdx = headingIdx, endIdx = endIdx + 1, name = name} :: up}
-    | _ => {doc = MdDoc.appendBlock (#doc c, b), stack = #stack c}
+    let val nl = #defaultLineEnding (#baseDoc c) in
+      case #focus c of
+        OnBlock {leftRev, cur, right, idx} =>
+          let
+            val cur' = MdCst.ensureTrailingNl (nl, cur)
+            val newCb = MdCst.makeDirtyBlock (#baseDoc c, nl, nl, b)
+          in
+            {
+              baseDoc = #baseDoc c,
+              frames = #frames c,
+              focus = OnBlock {leftRev = leftRev, cur = cur', right = newCb :: right, idx = idx},
+              insDelta = #insDelta c + 1,
+              delDelta = #delDelta c
+            }
+          end
+      | OnContainer body =>
+          (case #frames c of
+             [] => patchErr (MdPos.Patch, "PT03", "cursor is at document root, not focused on a block")
+           | f :: outer =>
+               let
+                 val h' = MdCst.ensureTrailingNl (nl, #headingCb f)
+                 val newCb = MdCst.makeDirtyBlock (#baseDoc c, nl, nl, b)
+                 val f' : section_frame = {
+                   name = #name f, headingIdx = #headingIdx f, headingCb = h',
+                   leftRev = #leftRev f, right = #right f
+                 }
+               in
+                 {baseDoc = #baseDoc c, frames = f' :: outer, focus = OnContainer (newCb :: body),
+                  insDelta = #insDelta c + 1, delDelta = #delDelta c}
+               end)
+    end
 
   fun insertBefore (b : MdAst.block) (c : cursor) : cursor =
-    case #stack c of
-      BlockFocus {idx, scopeLo, scopeHi} :: up =>
-        {doc = MdDoc.insertBlockBefore (#doc c, idx, b),
-         stack = BlockFocus {idx = idx + 1, scopeLo = scopeLo, scopeHi = scopeHi + 1} :: up}
-    | SectionFocus {headingIdx, endIdx, name} :: up =>
-        {doc = MdDoc.insertBlockBefore (#doc c, headingIdx, b),
-         stack = SectionFocus {headingIdx = headingIdx + 1, endIdx = endIdx + 1, name = name} :: up}
-    | _ => {doc = MdDoc.insertBlockBefore (#doc c, 0, b), stack = #stack c}
+    let val nl = #defaultLineEnding (#baseDoc c) in
+      case #focus c of
+        OnBlock {leftRev, cur, right, idx} =>
+          let
+            val newCb = MdCst.makeDirtyBlock (#baseDoc c, #leadingTrivia cur, nl, b)
+            val cur' : MdCst.cst_block = {
+              cleanSpan = NONE, leadingTrivia = nl, bodyText = #bodyText cur,
+              trailingNl = #trailingNl cur, astBlock = #astBlock cur
+            }
+          in
+            {
+              baseDoc = #baseDoc c,
+              frames = #frames c,
+              focus = OnBlock {leftRev = newCb :: leftRev, cur = cur', right = right, idx = idx + 1},
+              insDelta = #insDelta c + 1,
+              delDelta = #delDelta c
+            }
+          end
+      | OnContainer body =>
+          (case #frames c of
+             [] => patchErr (MdPos.Patch, "PT03", "cursor is at document root, not focused on a block")
+           | f :: outer =>
+               let
+                 val h = #headingCb f
+                 val newCb = MdCst.makeDirtyBlock (#baseDoc c, #leadingTrivia h, nl, b)
+                 val h' : MdCst.cst_block = {
+                   cleanSpan = NONE, leadingTrivia = nl, bodyText = #bodyText h,
+                   trailingNl = #trailingNl h, astBlock = #astBlock h
+                 }
+                 val f' : section_frame = {
+                   name = #name f, headingIdx = #headingIdx f + 1, headingCb = h',
+                   leftRev = newCb :: #leftRev f, right = #right f
+                 }
+               in
+                 {baseDoc = #baseDoc c, frames = f' :: outer, focus = OnContainer body,
+                  insDelta = #insDelta c + 1, delDelta = #delDelta c}
+               end)
+    end
 
   fun delete (c : cursor) : cursor option =
-    case #stack c of
-      BlockFocus {idx, ...} :: up =>
-        SOME {doc = MdDoc.deleteBlock (#doc c, idx), stack = up}
-    | SectionFocus {headingIdx, ...} :: up =>
-        SOME {doc = MdDoc.deleteBlock (#doc c, headingIdx), stack = up}
-    | _ => NONE
+    case #focus c of
+      OnBlock {leftRev, cur = _, right, ...} =>
+        SOME {
+          baseDoc = #baseDoc c,
+          frames = #frames c,
+          focus = OnContainer (List.revAppend (leftRev, right)),
+          insDelta = #insDelta c,
+          delDelta = #delDelta c + 1
+        }
+    | OnContainer body =>
+        (case #frames c of
+           [] => NONE
+         | f :: outer =>
+             SOME {
+               baseDoc = #baseDoc c,
+               frames = outer,
+               focus = OnContainer (List.revAppend (#leftRev f, body @ #right f)),
+               insDelta = #insDelta c,
+               delDelta = #delDelta c + 1
+             })
 
-  fun toDoc (c : cursor) : MdDoc.doc = #doc c
+  fun toDoc (c : cursor) : MdDoc.doc =
+    case root c of
+      {baseDoc, focus = OnContainer allBlocks, insDelta, delDelta, ...} =>
+        MdCst.withBlocks (baseDoc, allBlocks, insDelta, delDelta)
+    | _ => #baseDoc c
 end

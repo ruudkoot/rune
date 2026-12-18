@@ -1,7 +1,7 @@
 (* Validating SML '97 combinators for constructing CommonMark, GFM, and
    frontmatter Markdown documents guaranteed to emit valid Markdown and HTML.
 
-   Area: Markdown *)
+   Area: Text and terminals *)
 signature MD_BUILD =
 sig
   (* ---- Inline combinators ---- *)
@@ -97,16 +97,7 @@ sig
   (* A thematic break (`---`) block. *)
   val rule : MdAst.block
 
-  (* ---- Frontmatter & document constructors ---- *)
-
-  (* `yamlFrontmatter v` constructs a YAML frontmatter block from `Yaml.value`. *)
-  val yamlFrontmatter : Yaml.value -> MdAst.frontmatter
-
-  (* `tomlFrontmatter v` constructs a TOML frontmatter block from `Toml.value`. *)
-  val tomlFrontmatter : Toml.value -> MdAst.frontmatter
-
-  (* `jsonFrontmatter v` constructs a JSON frontmatter block from `Json.value`. *)
-  val jsonFrontmatter : Json.value -> MdAst.frontmatter
+  (* ---- Document constructors ---- *)
 
   (* `doc blocks` constructs a Markdown document without frontmatter.
 

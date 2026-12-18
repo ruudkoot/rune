@@ -1,6 +1,6 @@
 # structure Check
 
-[Property testing](../README.md) &rsaquo; Property testing &rsaquo; [Structures](../structures.md) &rsaquo; **Check**
+[Property testing](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **Check**
 
 |  |  |
 | --- | --- |

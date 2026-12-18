@@ -4557,5 +4557,5 @@ struct
     Option.isSome (StringMap.find (primMap, name))
 
   fun primNames () : string list =
-    List.map #1 (StringMap.listItemsi primMap)
+    List.map #1 (StringMap.toList primMap)
 end

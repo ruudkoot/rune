@@ -53,9 +53,9 @@ struct
 
   fun advancePos (p : XmlPos.pos, cp : int, nBytes : int) : XmlPos.pos =
     if cp = 0x0A then
-      {byteOffset = #byteOffset p + nBytes, line = #line p + 1, column = 1}
+      {byteOffset = #byteOffset p + IntInf.fromInt nBytes, bitOffset = 0, line = #line p + 1, column = 1}
     else
-      {byteOffset = #byteOffset p + nBytes, line = #line p, column = #column p + 1}
+      {byteOffset = #byteOffset p + IntInf.fromInt nBytes, bitOffset = 0, line = #line p, column = #column p + 1}
 
   fun normalizeUriWs (s : string) : string =
     let
@@ -109,18 +109,18 @@ struct
               let
                 val (i', p') =
                   if c = #"\r" andalso i + 1 < n andalso String.sub (input, i + 1) = #"\n" then
-                    (i + 2, {byteOffset = #byteOffset p + 2, line = #line p + 1, column = 1})
+                    (i + 2, {byteOffset = #byteOffset p + 2, bitOffset = 0, line = #line p + 1, column = 1})
                   else if c = #"\r" orelse c = #"\n" then
-                    (i + 1, {byteOffset = #byteOffset p + 1, line = #line p + 1, column = 1})
+                    (i + 1, {byteOffset = #byteOffset p + 1, bitOffset = 0, line = #line p + 1, column = 1})
                   else
-                    (i + 1, {byteOffset = #byteOffset p + 1, line = #line p, column = #column p + 1})
+                    (i + 1, {byteOffset = #byteOffset p + 1, bitOffset = 0, line = #line p, column = #column p + 1})
               in
                 skipWsAndComments (i', p')
               end
             else if c = #"(" andalso i + 1 < n andalso String.sub (input, i + 1) = #":" then
               let
                 val startP = p
-                val p2 = {byteOffset = #byteOffset p + 2, line = #line p, column = #column p + 2}
+                val p2 = {byteOffset = #byteOffset p + 2, bitOffset = 0, line = #line p, column = #column p + 2}
                 fun skipComment (j, q, depth) =
                   if j >= n then
                     XPathAst.fail ("XPST0003", "Unterminated XPath comment '(: ... :)'", SOME (mkSpan (startP, q)))
@@ -128,9 +128,9 @@ struct
                     let val cj = String.sub (input, j)
                     in
                       if cj = #"(" andalso j + 1 < n andalso String.sub (input, j + 1) = #":" then
-                        skipComment (j + 2, {byteOffset = #byteOffset q + 2, line = #line q, column = #column q + 2}, depth + 1)
+                        skipComment (j + 2, {byteOffset = #byteOffset q + 2, bitOffset = 0, line = #line q, column = #column q + 2}, depth + 1)
                       else if cj = #":" andalso j + 1 < n andalso String.sub (input, j + 1) = #")" then
-                        let val q' = {byteOffset = #byteOffset q + 2, line = #line q, column = #column q + 2}
+                        let val q' = {byteOffset = #byteOffset q + 2, bitOffset = 0, line = #line q, column = #column q + 2}
                         in
                           if depth = 1 then (j + 2, q')
                           else skipComment (j + 2, q', depth - 1)
@@ -166,7 +166,7 @@ struct
 
       fun scanString (quote : char, i, startP) =
         let
-          val p1 = {byteOffset = #byteOffset startP + 1, line = #line startP, column = #column startP + 1}
+          val p1 = {byteOffset = #byteOffset startP + 1, bitOffset = 0, line = #line startP, column = #column startP + 1}
           fun loop (j, q, acc) =
             if j >= n then
               XPathAst.fail ("XPST0003", "Unterminated string literal", SOME (mkSpan (startP, q)))
@@ -174,10 +174,10 @@ struct
               let val c = String.sub (input, j)
               in
                 if c = quote then
-                  let val q1 = {byteOffset = #byteOffset q + 1, line = #line q, column = #column q + 1}
+                  let val q1 = {byteOffset = #byteOffset q + 1, bitOffset = 0, line = #line q, column = #column q + 1}
                   in
                     if j + 1 < n andalso String.sub (input, j + 1) = quote then
-                      loop (j + 2, {byteOffset = #byteOffset q1 + 1, line = #line q1, column = #column q1 + 1}, str quote :: acc)
+                      loop (j + 2, {byteOffset = #byteOffset q1 + 1, bitOffset = 0, line = #line q1, column = #column q1 + 1}, str quote :: acc)
                     else
                       ({kind = TStr (String.concat (List.rev acc)), span = mkSpan (startP, q1)}, j + 1, q1)
                   end
@@ -194,7 +194,7 @@ struct
 
       fun scanNumber (i, startP) =
         let
-          fun adv (j, q) = (j + 1, {byteOffset = #byteOffset q + 1, line = #line q, column = #column q + 1})
+          fun adv (j, q) = (j + 1, {byteOffset = #byteOffset q + 1, bitOffset = 0, line = #line q, column = #column q + 1})
           fun scanDigits (j, q) =
             if j < n andalso isDigit (String.sub (input, j)) then scanDigits (adv (j, q))
             else (j, q)
@@ -254,7 +254,7 @@ struct
       fun scanEQName (i, startP) =
         (* input[i] = #"Q", input[i+1] = #"{" *)
         let
-          val p2 = {byteOffset = #byteOffset startP + 2, line = #line startP, column = #column startP + 2}
+          val p2 = {byteOffset = #byteOffset startP + 2, bitOffset = 0, line = #line startP, column = #column startP + 2}
           fun scanUri (j, q) =
             if j >= n then
               XPathAst.fail ("XPST0003", "Unterminated BracedURILiteral 'Q{...}'", SOME (mkSpan (startP, q)))
@@ -266,11 +266,11 @@ struct
                 else if c = #"}" then
                   let
                     val uri = normalizeUriWs (String.substring (input, i + 2, j - (i + 2)))
-                    val qEndBrace = {byteOffset = #byteOffset q + 1, line = #line q, column = #column q + 1}
+                    val qEndBrace = {byteOffset = #byteOffset q + 1, bitOffset = 0, line = #line q, column = #column q + 1}
                     val k = j + 1
                   in
                     if k < n andalso String.sub (input, k) = #"*" then
-                      let val qStar = {byteOffset = #byteOffset qEndBrace + 1, line = #line qEndBrace, column = #column qEndBrace + 1}
+                      let val qStar = {byteOffset = #byteOffset qEndBrace + 1, bitOffset = 0, line = #line qEndBrace, column = #column qEndBrace + 1}
                       in ({kind = TEQWild uri, span = mkSpan (startP, qStar)}, k + 1, qStar) end
                     else
                       case scanNCName (k, qEndBrace) of
@@ -297,10 +297,10 @@ struct
             let
               val c = String.sub (input, i)
               fun adv1 k =
-                let val p' = {byteOffset = #byteOffset p + 1, line = #line p, column = #column p + 1}
+                let val p' = {byteOffset = #byteOffset p + 1, bitOffset = 0, line = #line p, column = #column p + 1}
                 in ({kind = k, span = mkSpan (p, p')}, i + 1, p') end
               fun adv2 k =
-                let val p' = {byteOffset = #byteOffset p + 2, line = #line p, column = #column p + 2}
+                let val p' = {byteOffset = #byteOffset p + 2, bitOffset = 0, line = #line p, column = #column p + 2}
                 in ({kind = k, span = mkSpan (p, p')}, i + 2, p') end
               val nextC = peekByte (i + 1)
             in
@@ -359,7 +359,7 @@ struct
               | #"*" =>
                   if i + 2 < n andalso String.sub (input, i + 1) = #":" then
                     let
-                      val p2 = {byteOffset = #byteOffset p + 2, line = #line p, column = #column p + 2}
+                      val p2 = {byteOffset = #byteOffset p + 2, bitOffset = 0, line = #line p, column = #column p + 2}
                     in
                       case scanNCName (i + 2, p2) of
                         SOME (loc, j2, q2) => ({kind = TLocalWild loc, span = mkSpan (p, q2)}, j2, q2)
@@ -374,10 +374,10 @@ struct
                       SOME (name, j, q) =>
                         if j < n andalso String.sub (input, j) = #":" then
                           let
-                            val qColon = {byteOffset = #byteOffset q + 1, line = #line q, column = #column q + 1}
+                            val qColon = {byteOffset = #byteOffset q + 1, bitOffset = 0, line = #line q, column = #column q + 1}
                           in
                             if j + 1 < n andalso String.sub (input, j + 1) = #"*" then
-                              let val qStar = {byteOffset = #byteOffset qColon + 1, line = #line qColon, column = #column qColon + 1}
+                              let val qStar = {byteOffset = #byteOffset qColon + 1, bitOffset = 0, line = #line qColon, column = #column qColon + 1}
                               in ({kind = TPrefixWild name, span = mkSpan (p, qStar)}, j + 2, qStar) end
                             else
                               case scanNCName (j + 1, qColon) of

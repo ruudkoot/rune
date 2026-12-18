@@ -1,0 +1,133 @@
+(* Internal ASN.1 TLV helpers, shared error helper, and RFC 7292 PKCS#12 KDF
+   for lib/pki. Not exported outside lib/pki. *)
+structure PkiAsn1 =
+struct
+  fun fail (k : PkiConfig.error_kind, c : string, m : string) =
+    raise PkiConfig.PkiError {kind = k, code = c, message = m}
+
+  fun oidTlv (oid : Asn1Oid.oid) : Asn1.tlv =
+    Asn1.TlvPrimitive {tag = Asn1Tag.oidTag, bytes = Asn1Oid.encodeContent oid}
+
+  fun octTlv (bs : Word8Vector.vector) : Asn1.tlv =
+    Asn1.TlvPrimitive {tag = Asn1Tag.octetStringTag, bytes = bs}
+
+  fun intInfTlv (n : IntInf.int) : Asn1.tlv =
+    Asn1.toTlv Asn1Config.der (Asn1.Integer n)
+
+  fun intTlv (n : int) : Asn1.tlv =
+    intInfTlv (IntInf.fromInt n)
+
+  fun boolTlv (b : bool) : Asn1.tlv =
+    Asn1.TlvPrimitive {tag = Asn1Tag.boolTag, bytes = Word8Vector.fromList [if b then 0wxFF else 0w0]}
+
+  val nullTlv : Asn1.tlv =
+    Asn1.TlvPrimitive {tag = Asn1Tag.nullTag, bytes = Word8Vector.fromList []}
+
+  fun bitStringTlv (bs : Word8Vector.vector) : Asn1.tlv =
+    Asn1.TlvPrimitive {tag = Asn1Tag.bitStringTag, bytes = Word8Vector.concat [Word8Vector.fromList [0w0], bs]}
+
+  (* ---- RFC 7292 Appendix B PKCS#12 KDF ---- *)
+
+  datatype pkcs12_id = Pkcs12Key | Pkcs12Iv | Pkcs12Mac
+
+  val emptyBytes : Word8Vector.vector = Word8Vector.fromList []
+
+  (* RFC 7292 Appendix B.1 password encoding (UTF-16BE with surrogate pairs for
+     supplementary code points >= 0x10000 and 2-byte NUL terminator). *)
+  fun encodeBmpPassword (pw : string) : Word8Vector.vector =
+    if pw = "" then emptyBytes
+    else if not (Utf8.isValid pw) then
+      fail (PkiConfig.WrongPassword, "PKI-P12-PW", "PKCS#12 password is not valid UTF-8")
+    else
+      let
+        val buf = ByteBuf.new (String.size pw * 2 + 2)
+        fun pushU16 w =
+          (ByteBuf.pushByte (buf, Word8.fromInt ((w div 256) mod 256));
+           ByteBuf.pushByte (buf, Word8.fromInt (w mod 256)))
+        val () = Utf8.foldl (fn (cp, ()) =>
+          if cp <= 0xFFFF then pushU16 cp
+          else
+            let
+              val u = cp - 0x10000
+              val hi = 0xD800 + (u div 1024)
+              val lo = 0xDC00 + (u mod 1024)
+            in
+              pushU16 hi;
+              pushU16 lo
+            end) () pw
+        val () = pushU16 0
+      in
+        ByteBuf.toVector buf
+      end
+
+  fun pkcs12Derive {hash : CryptoHash.alg, password : string, salt : Word8Vector.vector,
+                    iterations : int, id : pkcs12_id, dkLen : int} : Word8Vector.vector =
+    if iterations < 1 orelse dkLen < 0 then
+      fail (PkiConfig.PolicyViolation, "PKI-P12-KDF", "invalid PKCS#12 KDF parameters")
+    else if dkLen = 0 then emptyBytes
+    else
+      let
+        val u = CryptoHash.digestSize hash
+        val v = CryptoHash.blockSize hash
+        fun doHash d = CryptoHash.digest (hash, d)
+        val idByte = case id of Pkcs12Key => 0w1 | Pkcs12Iv => 0w2 | Pkcs12Mac => 0w3
+        val D = Word8Vector.tabulate (v, fn _ => idByte)
+        fun tile (src : Word8Vector.vector) : Word8Vector.vector =
+          let val len = Word8Vector.length src in
+            if len = 0 then emptyBytes
+            else
+              let val padded = ((len + v - 1) div v) * v in
+                Word8Vector.tabulate (padded, fn i => Word8Vector.sub (src, i mod len))
+              end
+          end
+        val S = tile salt
+        val P = tile (encodeBmpPassword password)
+        val I = Word8Array.tabulate (Word8Vector.length S + Word8Vector.length P, fn i =>
+          if i < Word8Vector.length S then Word8Vector.sub (S, i) else Word8Vector.sub (P, i - Word8Vector.length S))
+        val c = (dkLen + u - 1) div u
+        val out = ByteBuf.new (c * u)
+
+        fun addOneBlock (bVec : Word8Vector.vector, blockOff : int) =
+          let
+            fun lp (k, carry) =
+              if k < 0 then ()
+              else
+                let
+                  val s = Word8.toInt (Word8Array.sub (I, blockOff + k)) + Word8.toInt (Word8Vector.sub (bVec, k)) + carry
+                in
+                  Word8Array.update (I, blockOff + k, Word8.fromInt (s mod 256));
+                  lp (k - 1, s div 256)
+                end
+          in
+            lp (v - 1, 1)
+          end
+
+        fun iterHash (0, cur) = cur
+          | iterHash (k, cur) = iterHash (k - 1, doHash cur)
+
+        fun step i =
+          if i >= c then ()
+          else
+            let
+              val ai = iterHash (iterations - 1, doHash (Word8Vector.concat [D, Word8Array.vector I]))
+              val () = ByteBuf.pushBytes (out, ai)
+              val () =
+                if i + 1 < c then
+                  let
+                    val B = Word8Vector.tabulate (v, fn j => Word8Vector.sub (ai, j mod u))
+                    val iLen = Word8Array.length I
+                    fun upd off = if off >= iLen then () else (addOneBlock (B, off); upd (off + v))
+                  in
+                    upd 0
+                  end
+                else ()
+            in
+              step (i + 1)
+            end
+        val () = step 0
+        val full = ByteBuf.toVector out
+      in
+        if Word8Vector.length full = dkLen then full
+        else Word8VectorSlice.vector (Word8VectorSlice.slice (full, 0, SOME dkLen))
+      end
+end

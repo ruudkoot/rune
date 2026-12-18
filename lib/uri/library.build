@@ -1,10 +1,13 @@
 (* The URI / IRI library (docs/plans/lib/xml.md, M2; docs/plans/lib/idna.md, M7):
    RFC 3986 URIs, RFC 3987 IRIs, RFC 3986 reference resolution, structured
-   authority parsing, and IDNA host conversion over lib/unicode and lib/idna;
-   its files in load order, in the form of lib/basis/library.build. *)
-requires unicode idna end
-exports (structure Uri, signature URI)
+   authority parsing, and IDNA host conversion over lib/unicode, lib/idna,
+   and lib/net/addr; its files in load order, in the form of
+   lib/basis/library.build. *)
+requires unicode idna net/addr end
+exports (structure Uri, signature URI, structure MediaType, signature MEDIA_TYPE)
 annotate "demand" in
   uri_sig.sml
   uri.sml
+  media_type_sig.sml
+  media_type.sml
 end

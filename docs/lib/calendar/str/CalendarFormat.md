@@ -1,12 +1,12 @@
 # structure CalendarFormat
 
-[Dates, times, and calendars](../README.md) &rsaquo; Date and time &rsaquo; [Structures](../structures.md) &rsaquo; **CalendarFormat**
+[Dates, times, and calendars](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **CalendarFormat**
 
 |  |  |
 | --- | --- |
 | Signature | [`CALENDAR_FORMAT`](../sig/CALENDAR_FORMAT.md) |
 | Status | required |
-| Members | 33 |
+| Members | 35 |
 | Tests | not listed |
 | Source | [lib/calendar/calendar\_format.sml](../../../../lib/calendar/calendar_format.sml) |
 
@@ -37,6 +37,7 @@ What each means is on [`CALENDAR_FORMAT`](../sig/CALENDAR_FORMAT.md); the types 
 | val | [`formatPlainDateTime`](../sig/CALENDAR_FORMAT.md#val-formatplaindatetime) | `locale * pattern -> DateTime.plain -> string` |
 | val | [`formatTimeOfDay`](../sig/CALENDAR_FORMAT.md#val-formattimeofday) | `locale * pattern -> TimeOfDay.t -> string` |
 | val | [`formatZoned`](../sig/CALENDAR_FORMAT.md#val-formatzoned) | `locale * pattern -> {info : {abbr : string, isDst : bool, offsetSec : int}, instant : DateTime.instant, localPlain : DateTime.plain, zone : TimeZone.t} -> string` |
+| val | [`fromHttpDate`](../sig/CALENDAR_FORMAT.md#val-fromhttpdate) | `string -> DateTime.instant option` |
 | val | [`fromIsoDate`](../sig/CALENDAR_FORMAT.md#val-fromisodate) | `string -> CivilDate.t` |
 | val | [`fromIsoPlain`](../sig/CALENDAR_FORMAT.md#val-fromisoplain) | `DateTime.leap_second_mode -> string -> DateTime.plain` |
 | val | [`fromIsoTime`](../sig/CALENDAR_FORMAT.md#val-fromisotime) | `DateTime.leap_second_mode -> string -> TimeOfDay.t` |
@@ -49,6 +50,7 @@ What each means is on [`CALENDAR_FORMAT`](../sig/CALENDAR_FORMAT.md); the types 
 | val | [`parseZoned`](../sig/CALENDAR_FORMAT.md#val-parsezoned) | `{cache : TimeZone.tz_cache, disambiguation : TimeZone.disambiguation, leapMode : DateTime.leap_second_mode, leapTable : DateTime.leap_table, locale : locale, pattern : pattern} -> string -> {info : {abbr : string, isDst : bool, offsetSec : int}, instant : DateTime.instant, localPlain : DateTime.plain, zone : TimeZone.t}` |
 | val | [`periodFromIso8601`](../sig/CALENDAR_FORMAT.md#val-periodfromiso8601) | `string -> {days : int, months : int, weeks : int, years : int}` |
 | val | [`periodToIso8601`](../sig/CALENDAR_FORMAT.md#val-periodtoiso8601) | `{days : int, months : int, weeks : int, years : int} -> string` |
+| val | [`toHttpDate`](../sig/CALENDAR_FORMAT.md#val-tohttpdate) | `DateTime.instant -> string` |
 | val | [`toIsoDate`](../sig/CALENDAR_FORMAT.md#val-toisodate) | `CivilDate.t -> string` |
 | val | [`toIsoPlain`](../sig/CALENDAR_FORMAT.md#val-toisoplain) | `DateTime.plain -> string` |
 | val | [`toIsoTime`](../sig/CALENDAR_FORMAT.md#val-toisotime) | `TimeOfDay.t -> string` |

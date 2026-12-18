@@ -1,6 +1,6 @@
 # structure MdPos
 
-[Markdown](../README.md) &rsaquo; Markdown &rsaquo; [Structures](../structures.md) &rsaquo; **MdPos**
+[Markdown](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **MdPos**
 
 |  |  |
 | --- | --- |
@@ -24,7 +24,7 @@ What each means is on [`MD_POS`](../sig/MD_POS.md); the types are this structure
 | --- | --- | --- |
 | type | [`error`](../sig/MD_POS.md#type-error) | `{category : error_category, code : string, context : string option, message : string, span : span}` |
 | datatype | [`error_category`](../sig/MD_POS.md#type-error_category) | `Syntax` &#124; `Frontmatter` &#124; `Utf8` &#124; `Limit` &#124; `Path` &#124; `Patch` &#124; `Serialization` &#124; `Io` |
-| type | [`pos`](../sig/MD_POS.md#type-pos) | `{byteOffset : int, column : int, line : int}` |
+| type | [`pos`](../sig/MD_POS.md#type-pos) | `{bitOffset : int, byteOffset : IntInf.int, column : int, line : int}` |
 | type | [`span`](../sig/MD_POS.md#type-span) | `{endPos : pos, source : string option, startPos : pos}` |
 | type | [`warning`](../sig/MD_POS.md#type-warning) | `{code : string, kind : warning_kind, message : string, span : span}` |
 | datatype | [`warning_kind`](../sig/MD_POS.md#type-warning_kind) | `BrokenRefLink` &#124; `DuplicateLinkDef` &#124; `UnusedLinkDef` &#124; `BrokenFootnoteRef` &#124; `DuplicateFootnoteDef` &#124; `SkippedHeadingLevel` &#124; `UnclosedFence` &#124; `EmptyLinkTarget` |

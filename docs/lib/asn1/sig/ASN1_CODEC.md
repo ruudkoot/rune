@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 31 of 31 entries documented |
+| Documentation | 26 of 26 entries documented |
 | Tests | not listed |
 | Source | [lib/asn1/asn1\_codec\_sig.sml](../../../../lib/asn1/asn1_codec_sig.sml) |
 
@@ -22,16 +22,16 @@ structure Asn1Codec :> ASN1_CODEC
 | [`Asn1Codec`](../str/Asn1Codec.md) |  | [lib/asn1/asn1\_codec.sml](../../../../lib/asn1/asn1_codec.sml) |
 
 Schema-driven multi-transfer-syntax encoder, decoder, and transcoder
-implementing ITU-T X.690 (DER/BER/CER), X.696 (OER/COER), X.691
-(UPER/CUPER/APER/CAPER), X.693 (XER/CXER over `lib/xml`), and X.697
-(JER over `lib/json`) over a compiled [`Asn1Schema.schema`](../sig/ASN1_SCHEMA.md#type-schema).
+implementing ITU-T X.690 (DER/BER/CER), X.696 (OER/COER), and X.691
+(UPER/CUPER/APER/CAPER) over a compiled [`Asn1Schema.schema`](../sig/ASN1_SCHEMA.md#type-schema).
+
+See `lib/asn1/xer` (`Asn1Xer`) for XER/CXER and `lib/asn1/jer` (`Asn1Jer`)
+for JER.
 
 ## Contents
 
 [Generic Rule-Parameterized Decode and Encode](#generic-rule-parameterized-decode-and-encode) &middot;
 [Explicit Transfer-Syntax Shortcuts](#explicit-transfer-syntax-shortcuts) &middot;
-[ITU-T X.693 XER / CXER (\`lib/xml\` Bridge)](#itu-t-x693-xer--cxer-libxml-bridge) &middot;
-[ITU-T X.697 JER (\`lib/json\` Bridge)](#itu-t-x697-jer-libjson-bridge) &middot;
 [Cross-Syntax Transcoding, Value Notation and Equality](#cross-syntax-transcoding-value-notation-and-equality)
 
 ## Interface
@@ -87,11 +87,6 @@ sig
   val <a href="#val-encodeaper">encodeAper</a> : target -&gt; typed_value -&gt; Word8Vector.vector
   val <a href="#val-decodecaper">decodeCaper</a> : target -&gt; Word8Vector.vector -&gt; typed_value
   val <a href="#val-encodecaper">encodeCaper</a> : target -&gt; typed_value -&gt; Word8Vector.vector
-  val <a href="#val-toxml">toXml</a> : target -&gt; typed_value -&gt; Xml.document
-  val <a href="#val-tocanonicalxml">toCanonicalXml</a> : target -&gt; typed_value -&gt; Xml.document
-  val <a href="#val-fromxml">fromXml</a> : target -&gt; Xml.document -&gt; typed_value
-  val <a href="#val-tojson">toJson</a> : target -&gt; typed_value -&gt; Json.value
-  val <a href="#val-fromjson">fromJson</a> : target -&gt; Json.value -&gt; typed_value
   val <a href="#val-transcode">transcode</a> : {
     <a href="#fld-transcode.target">target</a> : target,
     <a href="#fld-transcode.from">from</a> : Asn1Config.config,
@@ -197,7 +192,7 @@ Target selector pairing a compiled schema with a root type name
 val decode : Asn1Config.config -> target -> Word8Vector.vector -> typed_value
 ```
 
-`decode cfg target bytes` decodes `bytes` using `Asn1Config.rule cfg` into [`typed_value`](#type-typed_value).
+`decode cfg target bytes` decodes `bytes` using `Asn1Config.ruleOf cfg` into [`typed_value`](#type-typed_value).
 
 **Raises** [`Asn1Pos.Asn1Error`](../sig/ASN1_POS.md#exn-asn1error) on malformed wire bytes or schema mismatch.
 
@@ -207,7 +202,7 @@ val decode : Asn1Config.config -> target -> Word8Vector.vector -> typed_value
 val encode : Asn1Config.config -> target -> typed_value -> Word8Vector.vector
 ```
 
-`encode cfg target v` encodes `v` under `Asn1Config.rule cfg`.
+`encode cfg target v` encodes `v` under `Asn1Config.ruleOf cfg`.
 
 **Raises** [`Asn1Pos.Asn1Error`](../sig/ASN1_POS.md#exn-asn1error) on schema or constraint violation.
 
@@ -356,50 +351,6 @@ val encodeCaper : target -> typed_value -> Word8Vector.vector
 ```
 
 `encodeCaper target v` encodes `v` as ITU-T X.691 Canonical Aligned PER.
-
-## ITU-T X.693 XER / CXER (\`lib/xml\` Bridge)
-
-### <a name="val-toxml"></a>`toXml`
-
-```sml
-val toXml : target -> typed_value -> Xml.document
-```
-
-`toXml target v` encodes `v` into an ITU-T X.693 XER [`Xml.document`](../../xml/sig/XML.md#type-document).
-
-### <a name="val-tocanonicalxml"></a>`toCanonicalXml`
-
-```sml
-val toCanonicalXml : target -> typed_value -> Xml.document
-```
-
-`toCanonicalXml target v` encodes `v` into an ITU-T X.693 CXER [`Xml.document`](../../xml/sig/XML.md#type-document).
-
-### <a name="val-fromxml"></a>`fromXml`
-
-```sml
-val fromXml : target -> Xml.document -> typed_value
-```
-
-`fromXml target doc` decodes an XER/CXER [`Xml.document`](../../xml/sig/XML.md#type-document) into [`typed_value`](#type-typed_value).
-
-## ITU-T X.697 JER (\`lib/json\` Bridge)
-
-### <a name="val-tojson"></a>`toJson`
-
-```sml
-val toJson : target -> typed_value -> Json.value
-```
-
-`toJson target v` encodes `v` into an ITU-T X.697 JER [`Json.value`](../../json/sig/JSON.md#type-value).
-
-### <a name="val-fromjson"></a>`fromJson`
-
-```sml
-val fromJson : target -> Json.value -> typed_value
-```
-
-`fromJson target j` decodes a JER [`Json.value`](../../json/sig/JSON.md#type-value) into [`typed_value`](#type-typed_value).
 
 ## Cross-Syntax Transcoding, Value Notation and Equality
 

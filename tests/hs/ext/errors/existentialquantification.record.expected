@@ -1,0 +1,1 @@
+the record constructor `R` hides types (`forall` or a context): a field of an existential constructor, which rhc does not support

@@ -148,7 +148,7 @@ struct
                             else (CharBuf.pushChar (buf, String.sub (raw, a)); copyRange (a + 1, b))
                           val () = copyRange (i0, intEnd)
                           val () = copyRange (fracStart, fracEnd)
-                          val all = CharBuf.contents buf
+                          val all = CharBuf.toString buf
                           val total = size all
                           fun firstNonZero i =
                             if i >= total then total
@@ -494,7 +494,7 @@ struct
     end
 
   (* Escape string to quoted JSON text.
-     When `canonical = true`: RFC 8785 §3.2.2.2 uses lowercase hex (`\u000b`) for
+     When `canonical = true`: RFC 8785 s.3.2.2.2 uses lowercase hex (`\u000b`) for
      control chars < 0x20, `\b`, `\t`, `\n`, `\f`, `\r`, `\"`, `\\`, and unescaped UTF-8.
      When `asciiOnly = true`: escapes all code points >= 0x80 as `\uXXXX` / surrogate pairs.
      When `latin1Fallback = true`: preserves existing `Json.encode` behavior for non-UTF-8 bytes. *)
@@ -555,62 +555,51 @@ struct
       val () = loop 0
       val () = CharBuf.pushChar (buf, #"\"")
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
-  (* ---- Atomic file writing (sibling temp + BinIO.flushOut + OS.FileSys.rename) ---- *)
-
-  val tmpCounter = ref 0
+  (* ---- Atomic file writing & bounded file reading (via FileIo) ---- *)
 
   fun writeFileAtomic (path : string, data : string) : unit =
-    let
-      val () = tmpCounter := !tmpCounter + 1
-      val stamp = LargeInt.toString (Time.toMicroseconds (Time.now ()))
-      val tmpPath = path ^ ".tmp." ^ stamp ^ "." ^ Int.toString (!tmpCounter)
-      fun cleanup () = (OS.FileSys.remove tmpPath handle OS.SysErr _ => ())
-      val outs =
-        BinIO.openOut tmpPath
-        handle e =>
-          raise JsonPos.JsonError {
-            category = JsonPos.Io,
-            code = "E_IO",
-            message = "failed to create temporary file " ^ tmpPath ^ ": " ^ General.exnMessage e,
-            span = JsonPos.emptySpan,
-            context = SOME path
-          }
-      val () =
-        (BinIO.output (outs, Byte.stringToBytes data);
-         BinIO.flushOut outs;
-         BinIO.closeOut outs;
-         OS.FileSys.rename {old = tmpPath, new = path})
-        handle e =>
-          ((BinIO.closeOut outs handle _ => ());
-           cleanup ();
-           raise JsonPos.JsonError {
-             category = JsonPos.Io,
-             code = "E_IO",
-             message = "failed to write file " ^ path ^ ": " ^ General.exnMessage e,
-             span = JsonPos.emptySpan,
-             context = SOME path
-           })
-    in
-      ()
-    end
+    FileIo.writeBytesAtomic (path, Byte.stringToBytes data)
+    handle IO.Io {name, ...} =>
+             raise JsonPos.JsonError {
+               category = JsonPos.Io,
+               code = "E_IO",
+               message = "failed to write file " ^ name,
+               span = JsonPos.emptySpan,
+               context = SOME path
+             }
+         | OS.SysErr (msg, _) =>
+             raise JsonPos.JsonError {
+               category = JsonPos.Io,
+               code = "E_IO",
+               message = "failed to write file " ^ path ^ ": " ^ msg,
+               span = JsonPos.emptySpan,
+               context = SOME path
+             }
+
+  fun readFileBytesBounded (limitOpt : int option, path : string) : Word8Vector.vector =
+    (case limitOpt of
+       SOME m => FileIo.readBytesBounded (IntInf.fromInt m, path)
+     | NONE => FileIo.readBytes path)
+    handle FileIo.FileTooLarge _ =>
+             raise JsonPos.JsonError {
+               category = JsonPos.Limit,
+               code = "E_MAX_INPUT_BYTES",
+               message = "input exceeds maxInputBytes limit",
+               span = JsonPos.emptySpan,
+               context = SOME path
+             }
+         | e =>
+             raise JsonPos.JsonError {
+               category = JsonPos.Io,
+               code = "E_IO",
+               message = "failed to read file " ^ path ^ ": " ^ General.exnMessage e,
+               span = JsonPos.emptySpan,
+               context = SOME path
+             }
 
   fun readFileBytes (path : string) : Word8Vector.vector =
-    let
-      val ins = BinIO.openIn path
-      val v = (BinIO.inputAll ins before BinIO.closeIn ins)
-              handle e => ((BinIO.closeIn ins handle _ => ()); raise e)
-    in
-      v
-    end
-    handle e =>
-      raise JsonPos.JsonError {
-        category = JsonPos.Io,
-        code = "E_IO",
-        message = "failed to read file " ^ path ^ ": " ^ General.exnMessage e,
-        span = JsonPos.emptySpan,
-        context = SOME path
-      }
+    readFileBytesBounded (NONE, path)
 end

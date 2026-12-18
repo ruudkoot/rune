@@ -2,7 +2,7 @@
    tenor projection curves, FX-swap-implied cross-currency basis curves,
    arbitrage-aware interpolation, and Brent sequential bootstrapping.
 
-   Area: Finance *)
+   Area: Mathematics, time, and finance *)
 signature YIELD_CURVE =
 sig
   (* Immutable calibrated yield term structure anchored at a valuation date `asOf`. *)

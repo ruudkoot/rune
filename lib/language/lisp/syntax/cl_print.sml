@@ -324,7 +324,7 @@ struct
             end
     in
       walk (cps, false);
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun isDigitInBase (base : int, cp : int) : bool =
@@ -424,7 +424,7 @@ struct
               cps
           val () = CharBuf.pushChar (buf, #"|")
         in
-          CharBuf.contents buf
+          CharBuf.toString buf
         end
       else
         case rtCase of
@@ -514,7 +514,7 @@ struct
             (Utf8.explode s)
         val () = CharBuf.pushChar (buf, #"\"")
       in
-        CharBuf.contents buf
+        CharBuf.toString buf
       end
 
   fun needsCharHex (cp : int) : bool =
@@ -878,7 +878,7 @@ struct
 
       val () = emitDatum (IntSet.empty, 0, root)
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun writeSpannedToString (cfg : config) (sp : R.spanned) : string =

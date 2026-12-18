@@ -128,7 +128,7 @@ sig
   val diffStats : doc -> diff_stats
 
   (* `writeFile path d` atomically writes `d` to `path` via a sibling temporary
-     file, `BinIO.flushOut`, and `OS.FileSys.rename`. *)
+     file and atomic rename (`FileIo.writeBytesAtomic`). *)
   val writeFile : string -> doc -> unit
 
   (* `updateFile cfg path f` parses `path` under `cfg`, applies pure edit `f`,

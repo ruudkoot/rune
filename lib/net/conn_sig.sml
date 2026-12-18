@@ -10,7 +10,7 @@
    `close` ends both. A closed connection raises `NetError.Closed` and never
    reaches a descriptor the system has given to another socket since.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `TCP`, `UNIX_SOCKET`, `NET_STREAM`, `NET_LOOP` *)
 signature NET_CONN =
@@ -88,6 +88,12 @@ sig
 
   (* `peerAddr c` is the address of the other end. *)
   val peerAddr : conn -> SockAddr.t
+
+  (* `getReadDeadline c` is the current read deadline on `c`. *)
+  val getReadDeadline : conn -> NetDeadline.t
+
+  (* `getWriteDeadline c` is the current write deadline on `c`. *)
+  val getWriteDeadline : conn -> NetDeadline.t
 
   (* `setReadDeadline (c, d)` sets the deadline of every read until it is
      set again. *)

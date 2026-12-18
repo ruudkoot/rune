@@ -1,6 +1,6 @@
 # Deterministic Win32 GUI mock
 
-Area: Foreign interfaces
+<!-- Area: Foreign interfaces -->
 
 `Win32Mock` implements `WIN32` through the same semantics as the SDL3
 provider. Its in-memory driver advances a deterministic clock, creates

@@ -80,7 +80,7 @@ struct
                 val flags = case Json.member ("flags", tc) of SOME (Json.Array fs) => fs | _ => []
                 val label = "wycheproof/" ^ OS.Path.file path ^ "#" ^ tcId
               in
-                case Hex.decodeBytes sigHex of
+                case Hex.decode sigHex of
                     NONE => ()
                   | SOME sigBytes =>
                       if res = "valid" then
@@ -91,8 +91,8 @@ struct
                                val re = Asn1Codec.encodeDer tgt tv
                                val cst = Asn1Doc.toBytes (Asn1Doc.parseDer sigBytes)
                              in
-                               Hex.encodeBytes re = Hex.encodeBytes sigBytes
-                               andalso Hex.encodeBytes cst = Hex.encodeBytes sigBytes
+                               Hex.encode re = Hex.encode sigBytes
+                               andalso Hex.encode cst = Hex.encode sigBytes
                              end)
                             handle _ => false
                         in
@@ -165,7 +165,7 @@ struct
                                  val doc = Asn1Doc.parsePem pemText
                                  val cstOk = Asn1Doc.toPem doc = pemText
                                in
-                                 Hex.encodeBytes re = Hex.encodeBytes (#bytes blk) andalso cstOk
+                                 Hex.encode re = Hex.encode (#bytes blk) andalso cstOk
                                end)
                               handle _ => false
                           in
@@ -203,8 +203,8 @@ struct
                  val re = Asn1.encodeTlvDer tlv
                  val doc = Asn1Doc.parsePemWith cfg pemText
                in
-                 Hex.encodeBytes (#bytes blk) = Hex.encodeBytes derBytes
-                 andalso Hex.encodeBytes re = Hex.encodeBytes derBytes
+                 Hex.encode (#bytes blk) = Hex.encode derBytes
+                 andalso Hex.encode re = Hex.encode derBytes
                  andalso Asn1Doc.toPem doc = pemText
                end)
               handle _ => false
@@ -297,8 +297,8 @@ struct
               val tgt = {schema = s, typeName = typeName}
               val cfg = Asn1Config.forRule rule
               val got = Asn1Codec.encode cfg tgt v
-              val gotHex = Hex.encodeBytesUpper got
-              val dec = Asn1Codec.decode cfg tgt (valOf (Hex.decodeBytes expHex))
+              val gotHex = Hex.encodeUpper got
+              val dec = Asn1Codec.decode cfg tgt (valOf (Hex.decode expHex))
               val ok = gotHex = expHex andalso Asn1Codec.equal (dec, v)
             in
               recordResult (passRef, failRef, verbose, "asn1tools/" ^ label, ok,
@@ -329,8 +329,8 @@ struct
           val () = checkGolden ("foo/UPER", "foo.asn", "Question", Asn1Config.Uper, fooQ, "01010993CD03156C5EB37E")
           val fooS = Asn1Schema.compileFiles Asn1Config.der [fDir ^ "/foo.asn"]
           val fooT = {schema = fooS, typeName = "Question"}
-          val xerStr = Byte.bytesToString (Asn1Codec.encode (Asn1Config.forRule Asn1Config.Xer) fooT fooQ)
-          val jerStr = Byte.bytesToString (Asn1Codec.encode (Asn1Config.forRule Asn1Config.Jer) fooT fooQ)
+          val xerStr = Byte.bytesToString (Asn1Xer.encode fooT fooQ)
+          val jerStr = Byte.bytesToString (Asn1Jer.encode fooT fooQ)
           val () = recordResult (passRef, failRef, verbose, "asn1tools/foo/XER",
                                  xerStr = "<Question><id>1</id><question>Is 1+1=3?</question></Question>",
                                  "XER mismatch: " ^ xerStr)
@@ -379,7 +379,7 @@ struct
                 val rc2 = runCmd (["openssl", "asn1parse", "-inform", "DER", "-in", derF], outF, errF)
                 val parsedText = read outF
               in
-                Hex.encodeBytes re = Hex.encodeBytes (#bytes blk)
+                Hex.encode re = Hex.encode (#bytes blk)
                 andalso Asn1Doc.toPem doc = pemText
                 andalso rc2 = 0
                 andalso String.isSubstring "Rune-OpenSSL-Oracle" parsedText
@@ -402,7 +402,7 @@ struct
             Asn1Build.octetStringFromAscii "payload",
             Asn1.Null
           ]
-          val runeDerHex = Hex.encodeBytes (Asn1.encodeDer sample)
+          val runeDerHex = Hex.encode (Asn1.encodeDer sample)
           val pyCode =
             "import binascii\n" ^
             "from pyasn1.type import univ, char\n" ^
@@ -442,7 +442,7 @@ struct
               let
                 val pyDerHex = Ascii.trim (read pyOut)
                 val blk = Asn1.parsePem (read crtF)
-              in Hex.encodeBytes (#bytes blk) = pyDerHex end
+              in Hex.encode (#bytes blk) = pyDerHex end
         in
           recordResult (passRef, failRef, verbose, "oracle/python-cryptography-41", ok, "cryptography DER mismatch: " ^ read pyErr)
         end
@@ -454,7 +454,7 @@ struct
           val goOut = workDir ^ "/go.out"
           val goErr = workDir ^ "/go.err"
           val sample = Asn1.Sequence [Asn1Build.int 42, Asn1Build.printableString "GoOracle", Asn1Build.bool true]
-          val runeHex = Hex.encodeBytes (Asn1.encodeDer sample)
+          val runeHex = Hex.encode (Asn1.encodeDer sample)
           val () = write (goSrc,
             "package main\n" ^
             "import (\"encoding/asn1\"; \"encoding/hex\"; \"fmt\")\n" ^
@@ -480,7 +480,7 @@ struct
             Asn1Build.oid [2, 5, 4, 3],
             Asn1Build.utf8String "RubyOracle"
           ]
-          val runeHex = Hex.encodeBytes (Asn1.encodeDer sample)
+          val runeHex = Hex.encode (Asn1.encodeDer sample)
           val rbCode =
             "require 'openssl'\n" ^
             "seq = OpenSSL::ASN1::Sequence.new([\n" ^

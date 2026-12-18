@@ -12,7 +12,7 @@
    class and has become simpler (fewer words read, or smaller ones), so that
    a `Div` never turns into an `Overflow` and the shrinking ends.
 
-   Area: Property testing *)
+   Area: Testing *)
 signature CHECK =
 sig
   (* How a property is run.

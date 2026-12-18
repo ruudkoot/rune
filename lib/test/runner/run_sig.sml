@@ -4,7 +4,7 @@
    it passed and kept when it did not; its wall time recorded in the
    history; and every outcome reported.
 
-   Area: Running tests *)
+   Area: Testing *)
 signature RUN =
 sig
   (* A test that is a command: what runs, where, what it may take, what it

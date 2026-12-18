@@ -1,12 +1,12 @@
 # signature XML_DTD
 
-[XML](../README.md) &rsaquo; XML &rsaquo; **XML_DTD**
+[XML](../README.md) &rsaquo; XML and Web &rsaquo; **XML_DTD**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 11 of 11 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/xml/xml\_dtd\_sig.sml](../../../../lib/xml/xml_dtd_sig.sml) |
 
@@ -28,6 +28,10 @@ When DTD validation is active, element content models are checked for
 1-unambiguity (Brueggemann-Klein 1993, XML 1.0 section 3.2.1 / Appendix E)
 and compiled directly to deterministic Glushkov automata whose runtime
 state per open element is a single integer.
+
+## Contents
+
+[Shared Brueggemann-Klein 1-unambiguous Glushkov DFA compiler](#shared-brueggemann-klein-1-unambiguous-glushkov-dfa-compiler)
 
 ## Interface
 
@@ -80,6 +84,22 @@ sig
   val <a href="#val-notations">notations</a> : dtd -&gt; notation_info list
   val <a href="#val-unparsedentities">unparsedEntities</a> : dtd -&gt; unparsed_entity_info list
   val <a href="#val-alldeclarationsprocessed">allDeclarationsProcessed</a> : dtd -&gt; bool
+  type <a href="#type-dfa">dfa</a> = {
+    <a href="#fld-dfa.numstates">numStates</a> : int,
+    <a href="#fld-dfa.accepting">accepting</a> : bool vector,
+    <a href="#fld-dfa.transitions">transitions</a> : int StringMap.map vector
+  }
+  datatype <a href="#type-compile_result">compile_result</a> =
+      <a href="#con-dfaok">DfaOk</a> of dfa
+    | <a href="#con-dfaambiguous">DfaAmbiguous</a> of string
+    | <a href="#con-dfatoolarge">DfaTooLarge</a> of int
+  val <a href="#val-compileglushkov">compileGlushkov</a> : {
+    <a href="#fld-compileglushkov.maxstates">maxStates</a> : int option,
+    <a href="#fld-compileglushkov.particle">particle</a> : content_particle,
+    <a href="#fld-compileglushkov.nullabletok">nullableTok</a> : string option
+  } -&gt; compile_result
+  val <a href="#val-stepdfa">stepDfa</a> : dfa * int * string -&gt; int option
+  val <a href="#val-isacceptingdfa">isAcceptingDfa</a> : dfa * int -&gt; bool
 end
 </pre>
 
@@ -263,6 +283,84 @@ val allDeclarationsProcessed : dtd -> bool
 
 It is `false` in non-validating mode when an external DTD subset or
 external parameter entity was not read.
+
+## Shared Brueggemann-Klein 1-unambiguous Glushkov DFA compiler
+
+### <a name="type-dfa"></a>`dfa`
+
+```sml
+type dfa = {
+  numStates : int,
+  accepting : bool vector,
+  transitions : int StringMap.map vector
+}
+```
+
+Deterministic Glushkov automaton for a 1-unambiguous content model.
+State `0` is the start state; states `1..m` correspond to leaf positions.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-dfa.numstates"></a>`numStates` | `int` |  |
+| <a name="fld-dfa.accepting"></a>`accepting` | `bool vector` |  |
+| <a name="fld-dfa.transitions"></a>`transitions` | `int StringMap.map vector` |  |
+
+### <a name="type-compile_result"></a>`compile_result`
+
+```sml
+datatype compile_result =
+    DfaOk of dfa
+  | DfaAmbiguous of string
+  | DfaTooLarge of int
+```
+
+Result of compiling a content particle with 1-unambiguity checking.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-dfaok"></a>`DfaOk` | `dfa` |  |
+| <a name="con-dfaambiguous"></a>`DfaAmbiguous` | `string` |  |
+| <a name="con-dfatoolarge"></a>`DfaTooLarge` | `int` |  |
+
+### <a name="val-compileglushkov"></a>`compileGlushkov`
+
+```sml
+val compileGlushkov : {
+  maxStates : int option,
+  particle : content_particle,
+  nullableTok : string option
+} -> compile_result
+```
+
+`compileGlushkov {maxStates, particle, nullableTok}` checks 1-unambiguity
+and compiles `particle` to a Glushkov DFA capped at `maxStates`.
+
+Treats leaf tokens matching `nullableTok` (e.g. `SOME "#PCDATA"` for
+SGML mixed content) as nullable and repeatable.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-compileglushkov.maxstates"></a>`maxStates` | `int option` |  |
+| <a name="fld-compileglushkov.particle"></a>`particle` | `content_particle` |  |
+| <a name="fld-compileglushkov.nullabletok"></a>`nullableTok` | `string option` |  |
+
+### <a name="val-stepdfa"></a>`stepDfa`
+
+```sml
+val stepDfa : dfa * int * string -> int option
+```
+
+`stepDfa (dfa, state, elemName)` advances `dfa` from `state` on `elemName`,
+returning `SOME nextState` or `NONE` if rejected.
+
+### <a name="val-isacceptingdfa"></a>`isAcceptingDfa`
+
+```sml
+val isAcceptingDfa : dfa * int -> bool
+```
+
+`isAcceptingDfa (dfa, state)` is `true` iff `state` is an accepting state
+of `dfa`.
 
 ---
 

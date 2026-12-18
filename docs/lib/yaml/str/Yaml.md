@@ -1,6 +1,6 @@
 # structure Yaml
 
-[YAML](../README.md) &rsaquo; YAML &rsaquo; [Structures](../structures.md) &rsaquo; **Yaml**
+[YAML](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **Yaml**
 
 |  |  |
 | --- | --- |
@@ -32,7 +32,7 @@ What each means is on [`YAML`](../sig/YAML.md); the types are this structure's o
 | val | [`encodeWith`](../sig/YAML.md#val-encodewith) | `{canonical : bool, encoding : Encoding.scheme, explicitEnd : bool, explicitStart : bool, flowLevel : int option, indent : int, lineEnding : string, safeForYaml11 : bool, sortKeys : bool, width : int} -> value -> string` |
 | val | [`equal`](../sig/YAML.md#val-equal) | `value * value -> bool` |
 | val | [`fromJson`](../sig/YAML.md#val-fromjson) | `Json.value -> value` |
-| val | [`fromNode`](../sig/YAML.md#val-fromnode) | `YamlConfig.config -> {explicitEnd : bool, explicitStart : bool, root : YamlNode.node, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}, tags : {handleName : string, prefix : string} list, version : {major : int, minor : int} option} -> value` |
+| val | [`fromNode`](../sig/YAML.md#val-fromnode) | `YamlConfig.config -> {explicitEnd : bool, explicitStart : bool, root : YamlNode.node, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}, tags : {handleName : string, prefix : string} list, version : {major : int, minor : int} option} -> value` |
 | val | [`getField`](../sig/YAML.md#val-getfield) | `string * value -> value option` |
 | val | [`getIn`](../sig/YAML.md#val-getin) | `string list * value -> value option` |
 | val | [`getIndex`](../sig/YAML.md#val-getindex) | `int * value -> value option` |

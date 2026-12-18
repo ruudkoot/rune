@@ -50,6 +50,7 @@ struct
           | facts(name::rest,i,acc)=facts(rest,i+2,{name=name,size=byte i,alignment=byte(i+1)}::acc)
     in {architecture=architecture,charBits=byte 2,charSigned=byte 3<>0,scalars=facts(names,4,[])} end
   fun openLibrary name = let val (id, _, _) = request (1, 0w0, 0w0, name, "") in resource Library id end
+  fun openProgram () = let val (id, _, _) = request (20, 0w0, 0w0, "", "") in resource Library id end
   fun symbol (owner, name) = let val (id, _, _) = request (2, identity owner, 0w0, name, "") in resource Symbol id end
   fun allocate length = let val (id, _, _) = request (3, 0w0, length, "", "") in resource Memory id end
   fun wordBytes word = String.implode (List.tabulate (8, fn i =>

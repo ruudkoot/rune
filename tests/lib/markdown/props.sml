@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property yaml toml markdown *)
+(* libraries: test/unit test/property yaml toml markdown markdown/frontmatter *)
 (* QuickCheck property-based laws for lib/markdown over lib/test/property
    (docs/plans/lib/markdown.md, M9):
      1. HTML-equivalence encode/parse round-trip law
@@ -112,7 +112,7 @@ struct
             "---\n# keep\ntitle: old\n---\n\n# Intro\n\nUntouched *prose*.\n\n- [ ] task0\n- [x] task1\n"
           val d0 = MdDoc.parse s
           val d1 = MdDoc.setTaskChecked (d0, 0, chk)
-          val d2 = MdDoc.updateYamlFrontmatter (d1, fn yd => YamlDoc.set (yd, YamlPath.parseDot ".title", Yaml.String title))
+          val d2 = MdFrontmatter.updateYamlFrontmatter (d1, fn yd => YamlDoc.set (yd, YamlPath.parseDot ".title", Yaml.String title))
           val c0 = MdCursor.fromDoc d0
           val cB1 = valOf (MdCursor.downBlock (c0, 1))
           val newP = MdBuild.para [MdBuild.text title]

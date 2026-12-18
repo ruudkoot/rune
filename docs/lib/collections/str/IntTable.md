@@ -1,6 +1,6 @@
 # structure IntTable
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; [Structures](../structures.md) &rsaquo; **IntTable**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; [Structures](../structures.md) &rsaquo; **IntTable**
 
 |  |  |
 | --- | --- |
@@ -29,12 +29,12 @@ What each means is on [`HASH_TABLE`](../sig/HASH_TABLE.md); the types are this s
 | exception | [`NotFound`](../sig/HASH_TABLE.md#exn-notfound) |  |
 | val | [`clear`](../sig/HASH_TABLE.md#val-clear) | `'a table -> unit` |
 | val | [`copy`](../sig/HASH_TABLE.md#val-copy) | `'a table -> 'a table` |
-| val | [`create`](../sig/HASH_TABLE.md#val-create) | `int -> 'a table` |
 | val | [`find`](../sig/HASH_TABLE.md#val-find) | `'a table * int -> 'a option` |
 | val | [`insert`](../sig/HASH_TABLE.md#val-insert) | `'a table * int * 'a -> unit` |
 | val | [`isEmpty`](../sig/HASH_TABLE.md#val-isempty) | `'a table -> bool` |
 | val | [`lookup`](../sig/HASH_TABLE.md#val-lookup) | `'a table * int -> 'a` |
 | val | [`member`](../sig/HASH_TABLE.md#val-member) | `'a table * int -> bool` |
+| val | [`new`](../sig/HASH_TABLE.md#val-new) | `int -> 'a table` |
 | val | [`remove`](../sig/HASH_TABLE.md#val-remove) | `'a table * int -> 'a option` |
 | val | [`size`](../sig/HASH_TABLE.md#val-size) | `'a table -> int` |
 | val | [`update`](../sig/HASH_TABLE.md#val-update) | `'a table * int * ('a option -> 'a) -> unit` |

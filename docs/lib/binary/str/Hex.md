@@ -1,6 +1,6 @@
 # structure Hex
 
-[Binary](../README.md) &rsaquo; Data structures and binary &rsaquo; [Structures](../structures.md) &rsaquo; **Hex**
+[Binary](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; [Structures](../structures.md) &rsaquo; **Hex**
 
 |  |  |
 | --- | --- |
@@ -25,14 +25,14 @@ What each means is on [`HEX`](../sig/HEX.md); the types are this structure's own
 
 |  | Member | Is |
 | --- | --- | --- |
-| val | [`decodeBytes`](../sig/HEX.md#val-decodebytes) | `string -> Word8Vector.vector option` |
+| val | [`decode`](../sig/HEX.md#val-decode) | `string -> Word8Vector.vector option` |
+| val | [`decodeString`](../sig/HEX.md#val-decodestring) | `string -> string option` |
 | val | [`digitVal`](../sig/HEX.md#val-digitval) | `char -> int option` |
-| val | [`encodeBytes`](../sig/HEX.md#val-encodebytes) | `Word8Vector.vector -> string` |
-| val | [`encodeBytesUpper`](../sig/HEX.md#val-encodebytesupper) | `Word8Vector.vector -> string` |
-| val | [`fromBytes`](../sig/HEX.md#val-frombytes) | `string -> string` |
-| val | [`fromBytesUpper`](../sig/HEX.md#val-frombytesupper) | `string -> string` |
+| val | [`encode`](../sig/HEX.md#val-encode) | `Word8Vector.vector -> string` |
+| val | [`encodeString`](../sig/HEX.md#val-encodestring) | `string -> string` |
+| val | [`encodeStringUpper`](../sig/HEX.md#val-encodestringupper) | `string -> string` |
+| val | [`encodeUpper`](../sig/HEX.md#val-encodeupper) | `Word8Vector.vector -> string` |
 | val | [`isDigit`](../sig/HEX.md#val-isdigit) | `char -> bool` |
-| val | [`toBytes`](../sig/HEX.md#val-tobytes) | `string -> string option` |
 
 ---
 

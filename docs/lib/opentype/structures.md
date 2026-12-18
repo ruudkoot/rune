@@ -16,6 +16,7 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`OpenType`](str/OpenType.md) | :> | [`OPENTYPE`](sig/OPENTYPE.md) |  |  | [lib/opentype/opentype.sml](../../../lib/opentype/opentype.sml) |
 | [`OpenTypeLayout`](str/OpenTypeLayout.md) | :> | [`OPENTYPE_LAYOUT`](sig/OPENTYPE_LAYOUT.md) |  |  | [lib/opentype/opentype\_layout.sml](../../../lib/opentype/opentype_layout.sml) |
+| [`OpenTypeMath`](str/OpenTypeMath.md) | :> | [`OPENTYPE_MATH`](sig/OPENTYPE_MATH.md) |  |  | [lib/opentype/opentype\_math.sml](../../../lib/opentype/opentype_math.sml) |
 | [`OpenTypeOutline`](str/OpenTypeOutline.md) | :> | [`OPENTYPE_OUTLINE`](sig/OPENTYPE_OUTLINE.md) |  |  | [lib/opentype/opentype\_outline.sml](../../../lib/opentype/opentype_outline.sml) |
 | [`OpenTypeSubset`](str/OpenTypeSubset.md) | :> | [`OPENTYPE_SUBSET`](sig/OPENTYPE_SUBSET.md) |  |  | [lib/opentype/opentype\_subset.sml](../../../lib/opentype/opentype_subset.sml) |
 

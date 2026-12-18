@@ -1,6 +1,6 @@
 # Win32 SDL GUI driver
 
-Area: Foreign interfaces
+<!-- Area: Foreign interfaces -->
 
 `Win32SdlDriverFn` implements the thin `WIN32_GUI_DRIVER` contract using the
 sealed SDL3 projection. It owns SDL windows, a persistent ARGB8888 canvas and software renderer per

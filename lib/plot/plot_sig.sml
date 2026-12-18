@@ -1179,14 +1179,29 @@ sig
   (* `withTitle3d txt p` sets the main title of 3D plot `p`. *)
   val withTitle3d : string -> plot3d -> plot3d
 
+  (* `withSubtitle3d txt p` sets the subtitle below the main title of 3D plot `p`. *)
+  val withSubtitle3d : string -> plot3d -> plot3d
+
   (* `withAxisLabels3d (xl, yl, zl) p` sets the X, Y, and Z axis labels of 3D plot `p`. *)
   val withAxisLabels3d : string * string * string -> plot3d -> plot3d
+
+  (* `withXLim3d (lo, hi) p` locks the explicit X data limits of 3D plot `p` to `[lo, hi]`. *)
+  val withXLim3d : real * real -> plot3d -> plot3d
+
+  (* `withYLim3d (lo, hi) p` locks the explicit Y data limits of 3D plot `p` to `[lo, hi]`. *)
+  val withYLim3d : real * real -> plot3d -> plot3d
+
+  (* `withZLim3d (lo, hi) p` locks the explicit Z data limits of 3D plot `p` to `[lo, hi]`. *)
+  val withZLim3d : real * real -> plot3d -> plot3d
 
   (* `withCamera3d cfg p` configures the spherical orbit camera of 3D plot `p`. *)
   val withCamera3d : {azimuthDeg : real, elevationDeg : real, distance : real} -> plot3d -> plot3d
 
   (* `withHsr3d mode p` selects the hidden-surface removal mode (`BspExactVector` or `DepthSortPainter`) for `p`. *)
   val withHsr3d : Draw3d.hsr_mode -> plot3d -> plot3d
+
+  (* `withLegend3d pos p` sets legend placement `pos` on 3D plot `p`. *)
+  val withLegend3d : legend_pos -> plot3d -> plot3d
 
   (* `withTheme3d th p` applies visual theme `th` to 3D plot `p`. *)
   val withTheme3d : PlotTheme.t -> plot3d -> plot3d

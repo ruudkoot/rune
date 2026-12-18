@@ -248,7 +248,7 @@ struct
             else
               List.app (fn (cp, _) => emit cp) chars
           end;
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun syntaxTrait (rt : 'd readtable, cp : int) : syntax_trait =

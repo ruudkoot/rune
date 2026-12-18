@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 61 of 61 entries documented |
+| Documentation | 62 of 62 entries documented |
 | Tests | not listed |
 | Source | [lib/language/scheme/runtime/scm\_support.sml](../../../../../lib/language/scheme/runtime/scm_support.sml) |
 
@@ -59,6 +59,7 @@ sig
   val <a href="#val-interactionenvhook">interactionEnvHook</a> : interaction_env_hook ref
   val <a href="#val-rt_init">rt_init</a> : unit -&gt; unit
   val <a href="#val-rt_err_flag">rt_err_flag</a> : unit -&gt; bool
+  val <a href="#val-rt_err_flag_ref">rt_err_flag_ref</a> : unit -&gt; bool ref
   val <a href="#val-rt_err_val">rt_err_val</a> : unit -&gt; ScmVal.scm_val
   val <a href="#val-rt_set_err">rt_set_err</a> : ScmVal.scm_val -&gt; unit
   val <a href="#val-rt_clear_err">rt_clear_err</a> : unit -&gt; unit
@@ -196,6 +197,15 @@ val rt_err_flag : unit -> bool
 ```
 
 `rt_err_flag ()` reads the direct-style error bailout flag.
+
+### <a name="val-rt_err_flag_ref"></a>`rt_err_flag_ref`
+
+```sml
+val rt_err_flag_ref : unit -> bool ref
+```
+
+`rt_err_flag_ref ()` is the flag's cell, which a unit fetches once and
+then reads directly (mid-proposals M7).
 
 ### <a name="val-rt_err_val"></a>`rt_err_val`
 

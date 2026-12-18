@@ -170,6 +170,8 @@ struct
       SOME a => a
     | NONE => let val a = #peerAddr driver (handleOf (c, "peerAddr")) in peerCache := SOME a; a end
 
+  val getReadDeadline = readDeadlineOf
+  val getWriteDeadline = writeDeadlineOf
   fun setReadDeadline (Conn {readDeadline, ...}, d) = readDeadline := d
   fun setWriteDeadline (Conn {writeDeadline, ...}, d) = writeDeadline := d
   fun setDeadline (c, d) = (setReadDeadline (c, d); setWriteDeadline (c, d))

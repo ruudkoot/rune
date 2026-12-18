@@ -1,7 +1,7 @@
 (* Pure-SML IANA RFC 8536 TZif (v1/v2/v3) and POSIX.1-2017 TZ rule engine with
    TC39 Temporal DST disambiguation and ZonedDateTime arithmetic.
 
-   Area: Date and time *)
+   Area: Mathematics, time, and finance *)
 signature TIME_ZONE =
 sig
   (* Immutable compiled time zone (UTC, fixed east-of-UTC offset, POSIX rule, or RFC 8536 TZif table). *)

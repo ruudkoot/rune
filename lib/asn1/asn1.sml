@@ -5,7 +5,7 @@ struct
   type bit_string = Asn1ValNot.bit_string
   datatype tlv = datatype Asn1ValNot.tlv
   datatype value = datatype Asn1ValNot.value
-  type pem_block = Asn1Pem.pem_block
+  type pem_block = Pem.block
   datatype role = datatype Asn1ValNot.role
 
   fun fail (cat, code, msg, span) =
@@ -13,8 +13,8 @@ struct
       category = cat, code = code, message = msg, span = span, context = NONE
     }
 
-  fun isDer cfg = Asn1Config.rule cfg = Asn1Config.Der
-  fun isCer cfg = Asn1Config.rule cfg = Asn1Config.Cer
+  fun isDer cfg = Asn1Config.ruleOf cfg = Asn1Config.Der
+  fun isCer cfg = Asn1Config.ruleOf cfg = Asn1Config.Cer
 
   (* ---- TLV Parsing via Asn1Stream ---- *)
 
@@ -25,9 +25,9 @@ struct
         let
           fun loop acc =
             case Asn1Stream.next r of
-                SOME (Asn1Stream.PrimitiveChunk {bytes = b, final = true, ...}) =>
+                SOME (Asn1Stream.PrimitiveChunk {bytes = b, final = true, ...}, _) =>
                   TlvPrimitive {tag = tag, bytes = Word8Vector.concat (List.rev (b :: acc))}
-              | SOME (Asn1Stream.PrimitiveChunk {bytes = b, final = false, ...}) =>
+              | SOME (Asn1Stream.PrimitiveChunk {bytes = b, final = false, ...}, _) =>
                   loop (b :: acc)
               | _ => fail (Asn1Pos.Content, "E_STREAM_STATE", "expected continuation PrimitiveChunk", Asn1Pos.emptySpan)
         in
@@ -36,25 +36,25 @@ struct
       fun readNode () =
         case Asn1Stream.next r of
             NONE => NONE
-          | SOME (Asn1Stream.Primitive {tag, bytes = b, ...}) =>
+          | SOME (Asn1Stream.Primitive {tag, bytes = b}, _) =>
               SOME (TlvPrimitive {tag = tag, bytes = b})
-          | SOME (Asn1Stream.PrimitiveChunk {tag, bytes = b, final = true, ...}) =>
+          | SOME (Asn1Stream.PrimitiveChunk {tag, bytes = b, final = true, ...}, _) =>
               SOME (TlvPrimitive {tag = tag, bytes = b})
-          | SOME (Asn1Stream.PrimitiveChunk {tag, bytes = b, final = false, ...}) =>
+          | SOME (Asn1Stream.PrimitiveChunk {tag, bytes = b, final = false, ...}, _) =>
               SOME (collectPrim (tag, b))
-          | SOME (Asn1Stream.StartConstructed {tag, ...}) =>
+          | SOME (Asn1Stream.StartConstructed {tag, ...}, _) =>
               let
                 fun readChildren acc =
                   case Asn1Stream.next r of
-                      SOME (Asn1Stream.EndConstructed _) =>
+                      SOME (Asn1Stream.EndConstructed _, _) =>
                         SOME (TlvConstructed {tag = tag, children = List.rev acc})
-                    | SOME (Asn1Stream.Primitive {tag = ct, bytes = cb, ...}) =>
+                    | SOME (Asn1Stream.Primitive {tag = ct, bytes = cb}, _) =>
                         readChildren (TlvPrimitive {tag = ct, bytes = cb} :: acc)
-                    | SOME (Asn1Stream.PrimitiveChunk {tag = ct, bytes = cb, final = true, ...}) =>
+                    | SOME (Asn1Stream.PrimitiveChunk {tag = ct, bytes = cb, final = true, ...}, _) =>
                         readChildren (TlvPrimitive {tag = ct, bytes = cb} :: acc)
-                    | SOME (Asn1Stream.PrimitiveChunk {tag = ct, bytes = cb, final = false, ...}) =>
+                    | SOME (Asn1Stream.PrimitiveChunk {tag = ct, bytes = cb, final = false, ...}, _) =>
                         readChildren (collectPrim (ct, cb) :: acc)
-                    | SOME (Asn1Stream.StartConstructed {tag = ct, ...}) =>
+                    | SOME (Asn1Stream.StartConstructed {tag = ct, ...}, _) =>
                         let val sub = readConstructed ct
                         in readChildren (sub :: acc) end
                     | _ => fail (Asn1Pos.Content, "E_UNCLOSED", "unexpected EOF inside constructed TLV", Asn1Pos.emptySpan)
@@ -62,22 +62,22 @@ struct
                   let
                     fun inner acc =
                       case Asn1Stream.next r of
-                          SOME (Asn1Stream.EndConstructed _) =>
+                          SOME (Asn1Stream.EndConstructed _, _) =>
                             TlvConstructed {tag = ct, children = List.rev acc}
-                        | SOME (Asn1Stream.Primitive {tag = pt, bytes = pb, ...}) =>
+                        | SOME (Asn1Stream.Primitive {tag = pt, bytes = pb}, _) =>
                             inner (TlvPrimitive {tag = pt, bytes = pb} :: acc)
-                        | SOME (Asn1Stream.PrimitiveChunk {tag = pt, bytes = pb, final = true, ...}) =>
+                        | SOME (Asn1Stream.PrimitiveChunk {tag = pt, bytes = pb, final = true, ...}, _) =>
                             inner (TlvPrimitive {tag = pt, bytes = pb} :: acc)
-                        | SOME (Asn1Stream.PrimitiveChunk {tag = pt, bytes = pb, final = false, ...}) =>
+                        | SOME (Asn1Stream.PrimitiveChunk {tag = pt, bytes = pb, final = false, ...}, _) =>
                             inner (collectPrim (pt, pb) :: acc)
-                        | SOME (Asn1Stream.StartConstructed {tag = st, ...}) =>
+                        | SOME (Asn1Stream.StartConstructed {tag = st, ...}, _) =>
                             inner (readConstructed st :: acc)
                         | _ => fail (Asn1Pos.Content, "E_UNCLOSED", "unexpected EOF inside constructed TLV", Asn1Pos.emptySpan)
                   in inner [] end
               in
                 readChildren []
               end
-          | SOME (Asn1Stream.EndConstructed {span, ...}) =>
+          | SOME (Asn1Stream.EndConstructed _, span) =>
               fail (Asn1Pos.Content, "E_UNEXPECTED_END", "unexpected EndConstructed", span)
           | SOME _ => readNode ()
     in
@@ -86,7 +86,7 @@ struct
         | SOME node =>
             let
               val () =
-                if Asn1Config.trailing cfg = Asn1Config.RejectTrailing then
+                if Asn1Config.trailingOf cfg = Asn1Config.RejectTrailing then
                   case Asn1Stream.next r of
                       NONE => ()
                     | SOME _ => fail (Asn1Pos.Content, "E_TRAILING_BYTES", "trailing bytes after ASN.1 value", Asn1Pos.emptySpan)
@@ -105,15 +105,14 @@ struct
       fun emit node =
         case node of
             TlvPrimitive {tag, bytes} =>
-              Asn1Stream.writeEvent (w, Asn1Stream.Primitive {tag = tag, bytes = bytes, span = Asn1Pos.emptySpan})
+              Asn1Stream.writeEvent (w, Asn1Stream.Primitive {tag = tag, bytes = bytes})
           | TlvConstructed {tag, children} =>
               (Asn1Stream.writeEvent (w, Asn1Stream.StartConstructed {
                  tag = tag,
-                 length = if isCer cfg then Asn1Stream.Indefinite else Asn1Stream.Definite 0,
-                 span = Asn1Pos.emptySpan
+                 length = if isCer cfg then Asn1Stream.Indefinite else Asn1Stream.Definite 0
                });
                List.app emit children;
-               Asn1Stream.writeEvent (w, Asn1Stream.EndConstructed {tag = tag, span = Asn1Pos.emptySpan}))
+               Asn1Stream.writeEvent (w, Asn1Stream.EndConstructed {tag = tag}))
       val () = emit t
       val () = Asn1Stream.finishWriter w
     in
@@ -285,7 +284,7 @@ struct
 
   fun decodeStringBytes (cfg, tagNum, bytes, span) =
     let
-      val strict = Asn1Config.strictStrings cfg
+      val strict = Asn1Config.strictStringsOf cfg
       val s = Byte.bytesToString bytes
     in
       case tagNum of
@@ -439,7 +438,7 @@ struct
   fun toTlv cfg v =
     let
       val sp = Asn1Pos.emptySpan
-      val strict = Asn1Config.strictStrings cfg
+      val strict = Asn1Config.strictStringsOf cfg
     in
       case v of
           Bool b => TlvPrimitive {tag = Asn1Tag.boolTag, bytes = Word8Vector.fromList [if b then 0wxFF else 0wx00]}
@@ -523,7 +522,7 @@ struct
   fun parseDer bytes = parseWith Asn1Config.der bytes
   fun parseBer bytes = parseWith Asn1Config.ber bytes
   fun parseCer bytes = parseWith Asn1Config.cer bytes
-  fun parseFile cfg path = parseWith (Asn1Config.withSource (SOME path) cfg) (Asn1Util.readAllBytes path)
+  fun parseFile cfg path = parseWith (Asn1Config.withSourceName (SOME path) cfg) (Asn1Util.readAllBytes path)
 
   fun encodeWith cfg v = encodeTlvWith cfg (toTlv cfg v)
   fun encodeDer v = encodeWith Asn1Config.der v
@@ -534,13 +533,13 @@ struct
 
   (* ---- PEM ---- *)
 
-  fun parsePemWith cfg text = Asn1Pem.parseOne (cfg, text)
+  fun parsePemWith cfg text = Asn1Util.pemParseOne (cfg, text)
   fun parsePem text = parsePemWith Asn1Config.der text
-  fun parsePemAll cfg text = Asn1Pem.parseAll (cfg, text)
-  fun parsePemFile cfg path = parsePemAll (Asn1Config.withSource (SOME path) cfg) (Asn1Util.readAllText path)
-  fun encodePemWith emit blk = Asn1Pem.encodeBlock (emit, blk)
+  fun parsePemAll cfg text = Asn1Util.pemParseAll (cfg, text)
+  fun parsePemFile cfg path = parsePemAll (Asn1Config.withSourceName (SOME path) cfg) (Asn1Util.readAllText path)
+  fun encodePemWith emit blk = Asn1Util.pemEncodeBlock (emit, blk)
   fun encodePem blk = encodePemWith Asn1Config.defaultEmit blk
-  fun encodePemAll emit blocks = Asn1Pem.encodeAll (emit, blocks)
+  fun encodePemAll emit blocks = Asn1Util.pemEncodeAll (emit, blocks)
   fun writePemFile (path, emit, blocks) = Asn1Util.writeTextAtomic (path, encodePemAll emit blocks)
 
   (* ---- Value Notation & Pretty ---- *)
@@ -549,7 +548,7 @@ struct
   val toDoc = Asn1ValNot.toDoc
   val tlvToDoc = Asn1ValNot.tlvToDoc
   fun prettyWith emit v = Pretty.render (#width emit) (toDoc emit v)
-  fun pretty v = prettyWith Asn1Config.defaultEmit v
+  fun pretty width v = Pretty.render width (toDoc Asn1Config.defaultEmit v)
 
   (* ---- REAL, BitString, Equality, Ordering, Accessors ---- *)
 

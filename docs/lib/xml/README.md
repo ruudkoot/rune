@@ -7,9 +7,9 @@ DTD validation via Brüggemann-Klein 1-unambiguous Glushkov automata, lossless
 and `Pretty` serialization, Canonical XML, validated SML '97 combinators, and
 a pure Huet zipper cursor ([`XmlCursor`](str/XmlCursor.md)).
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [i](index/i.md) [j](index/j.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## XML
+## XML and Web
 
 | Signature |  |
 | --- | --- |
@@ -17,9 +17,10 @@ a pure Huet zipper cursor ([`XmlCursor`](str/XmlCursor.md)).
 | [`XML_BUILD`](sig/XML_BUILD.md) | Validating SML '97 combinators for constructing well-formed XML documents and fragments. |
 | [`XML_CONFIG`](sig/XML_CONFIG.md) | Parser and validator configuration for `lib/xml`. |
 | [`XML_CURSOR`](sig/XML_CURSOR.md) | Pure functional Huet zipper over [`Xml.document`](sig/XML.md#type-document) and [`Xml.element`](sig/XML.md#type-element). |
+| [`XML_DOC`](sig/XML_DOC.md) | Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff editing of XML documents (`XmlDoc.toString (XmlDoc.parse s) = s` on zero edits). |
 | [`XML_DTD`](sig/XML_DTD.md) | XML Document Type Definitions (DTD): attribute types, default declarations, content models, notations, unparsed entities and compiled DTD state. |
 | [`XML_NAME`](sig/XML_NAME.md) | XML character classes, names and expanded QNames for XML 1.0 (Fifth Edition), XML 1.1 (Second Edition) and Namespaces in XML 1.0 / 1.1. |
-| [`XML_POS`](sig/XML_POS.md) | Source positions, spans and structured diagnostics for XML parsing, validation and serialization. |
+| [`XML_POS`](sig/XML_POS.md) | Source positions, spans and structured diagnostics for XML parsing, validation and serialization (delegating to `SourcePos`). |
 | [`XML_STREAM`](sig/XML_STREAM.md) | Streaming XML 1.0 (Fifth Edition) and XML 1.1 (Second Edition) pull reader, pure incremental push decoder and symmetric streaming writer. |
 
 ---

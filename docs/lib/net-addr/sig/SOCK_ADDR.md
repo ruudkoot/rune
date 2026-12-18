@@ -1,6 +1,6 @@
 # signature SOCK_ADDR
 
-[Network addresses](../README.md) &rsaquo; Networking &rsaquo; **SOCK_ADDR**
+[Network addresses](../README.md) &rsaquo; Networking and protocols &rsaquo; **SOCK_ADDR**
 
 |  |  |
 | --- | --- |

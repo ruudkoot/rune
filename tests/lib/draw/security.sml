@@ -21,7 +21,6 @@ struct
 
   fun testCanvasLimitsAndInvalidOptions () =
     let
-      val book = FontBook.default ()
       fun mkScene (w, h) : Draw.scene = {
         widthPt = w, heightPt = h, background = SOME Color.white, root = Draw.Empty
       }
@@ -45,29 +44,28 @@ struct
       }
     in
       check ("gigapixel 100000x100000 pt scene raises RasterLimitError before allocation",
-             raisesRasterLimit (fn () => DrawRaster.rasterize (book, baseOpts) (mkScene (100000.0, 100000.0))));
+             raisesRasterLimit (fn () => DrawRaster.rasterize baseOpts (mkScene (100000.0, 100000.0))));
       check ("10000x10000 px scene (> 64M maxPixels) raises RasterLimitError",
-             raisesRasterLimit (fn () => DrawRaster.rasterize (book, withDpi 72.0) (mkScene (10000.0, 10000.0))));
+             raisesRasterLimit (fn () => DrawRaster.rasterize (withDpi 72.0) (mkScene (10000.0, 10000.0))));
       check ("60x60 scene exceeds custom maxPixels=2500",
-             raisesRasterLimit (fn () => DrawRaster.rasterize (book, smallLim) (mkScene (60.0, 60.0))));
+             raisesRasterLimit (fn () => DrawRaster.rasterize smallLim (mkScene (60.0, 60.0))));
       check ("zero, negative, NaN, and Inf dimensions or DPI raise RasterLimitError",
-             raisesRasterLimit (fn () => DrawRaster.rasterize (book, baseOpts) (mkScene (0.0, 10.0)))
-             andalso raisesRasterLimit (fn () => DrawRaster.rasterize (book, baseOpts) (mkScene (~5.0, 10.0)))
-             andalso raisesRasterLimit (fn () => DrawRaster.rasterize (book, baseOpts) (mkScene (nan, 10.0)))
-             andalso raisesRasterLimit (fn () => DrawRaster.rasterize (book, baseOpts) (mkScene (posInf, 10.0)))
-             andalso raisesRasterLimit (fn () => DrawRaster.rasterize (book, withDpi 0.0) (mkScene (10.0, 10.0)))
-             andalso raisesRasterLimit (fn () => DrawRaster.rasterize (book, withDpi 1.0e8) (mkScene (100.0, 100.0)))
-             andalso raisesRasterLimit (fn () => DrawRaster.rasterize (book, withTol 0.0) (mkScene (10.0, 10.0)))
-             andalso raisesRasterLimit (fn () => DrawRaster.rasterize (book, withTol nan) (mkScene (10.0, 10.0))));
+             raisesRasterLimit (fn () => DrawRaster.rasterize baseOpts (mkScene (0.0, 10.0)))
+             andalso raisesRasterLimit (fn () => DrawRaster.rasterize baseOpts (mkScene (~5.0, 10.0)))
+             andalso raisesRasterLimit (fn () => DrawRaster.rasterize baseOpts (mkScene (nan, 10.0)))
+             andalso raisesRasterLimit (fn () => DrawRaster.rasterize baseOpts (mkScene (posInf, 10.0)))
+             andalso raisesRasterLimit (fn () => DrawRaster.rasterize (withDpi 0.0) (mkScene (10.0, 10.0)))
+             andalso raisesRasterLimit (fn () => DrawRaster.rasterize (withDpi 1.0e8) (mkScene (100.0, 100.0)))
+             andalso raisesRasterLimit (fn () => DrawRaster.rasterize (withTol 0.0) (mkScene (10.0, 10.0)))
+             andalso raisesRasterLimit (fn () => DrawRaster.rasterize (withTol nan) (mkScene (10.0, 10.0))));
       check ("out-of-bounds or non-positive clipRectPx raises RasterLimitError",
-             raisesRasterLimit (fn () => DrawRaster.rasterize (book, withClip {x = ~1, y = 0, width = 5, height = 5}) (mkScene (20.0, 20.0)))
-             andalso raisesRasterLimit (fn () => DrawRaster.rasterize (book, withClip {x = 15, y = 0, width = 10, height = 5}) (mkScene (20.0, 20.0)))
-             andalso raisesRasterLimit (fn () => DrawRaster.rasterize (book, withClip {x = 0, y = 0, width = 0, height = 5}) (mkScene (20.0, 20.0))))
+             raisesRasterLimit (fn () => DrawRaster.rasterize (withClip {x = ~1, y = 0, width = 5, height = 5}) (mkScene (20.0, 20.0)))
+             andalso raisesRasterLimit (fn () => DrawRaster.rasterize (withClip {x = 15, y = 0, width = 10, height = 5}) (mkScene (20.0, 20.0)))
+             andalso raisesRasterLimit (fn () => DrawRaster.rasterize (withClip {x = 0, y = 0, width = 0, height = 5}) (mkScene (20.0, 20.0))))
     end
 
   fun testDeepRecursionBombs () =
     let
-      val book = FontBook.default ()
       fun nestGroups (0, leaf) = leaf
         | nestGroups (k, leaf) = Draw.Group [nestGroups (k - 1, leaf)]
       fun nestOpacity (0, leaf) = leaf
@@ -92,15 +90,14 @@ struct
       val _ = Draw.flattenStrokes sc300
     in
       check ("100-deep Group nesting exceeds default maxDepth=64 with RasterLimitError",
-             raisesRasterLimit (fn () => DrawRaster.rasterize (book, opts) sc100));
+             raisesRasterLimit (fn () => DrawRaster.rasterize opts sc100));
       check ("80-deep Opacity nesting raises RasterLimitError without OOM",
-             raisesRasterLimit (fn () => DrawRaster.rasterize (book, opts) scOp80));
+             raisesRasterLimit (fn () => DrawRaster.rasterize opts scOp80));
       check ("300-deep tree handled safely by bounds, hitTest, and flattenStrokes", true)
     end
 
   fun testAdversarialDashesAndNanInf () =
     let
-      val book = FontBook.default ()
       val line = P.polyline (Vector.fromList [G2.pt (0.0, 10.0), G2.pt (1000.0, 10.0)])
       val hugePat = List.tabulate (5000, fn _ => 1.0)
       val badPats : (real list * real) list = [
@@ -167,7 +164,7 @@ struct
         dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone,
         lcdText = false, clipRectPx = NONE, limits = DrawRaster.defaultLimits
       }
-      val img = DrawRaster.rasterize (book, opts) badScene
+      val img = DrawRaster.rasterize opts badScene
       val _ = Draw.bounds (#root badScene)
       val _ = Draw.hitTest (badScene, G2.pt (nan, 5.0), nan)
     in
@@ -179,7 +176,6 @@ struct
 
   fun testDraw3dBspBombAndLimits () =
     let
-      val book = FontBook.default ()
       val cam : G3.camera = {
         eye = G3.pt3 (0.0, 0.0, 6.0), target = G3.origin3, up = G3.unitY,
         projection = G3.Perspective {fovYRad = Math.pi / 3.0, aspect = 1.0, near = 0.5, far = 20.0}
@@ -218,7 +214,7 @@ struct
       (* Cap maxBspFragments = 80 -> cleanly falls back to DepthSortPainter *)
       val projSmallCap = Draw3d.projectTo2d (Draw3d.BspExactVector {maxBspFragments = 80}) sc
       val projMedCap = Draw3d.projectTo2d (Draw3d.BspExactVector {maxBspFragments = 1000}) sc
-      val zImg = Draw3d.rasterizeZBuffer (book, {dpi = 72.0, supersample = 1}) sc
+      val zImg = Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 1} sc
 
       val hugeSc : Draw3d.scene3d = {
         widthPt = 50000.0, heightPt = 50000.0, background = NONE,
@@ -230,7 +226,7 @@ struct
       check ("out-of-bounds Mesh3d indices and NaN vertices safely skipped in Z-buffer",
              Image.width zImg = 64 andalso Image.height zImg = 64);
       check ("gigapixel Draw3d.rasterizeZBuffer raises RasterLimitError before allocation",
-             raisesRasterLimit (fn () => Draw3d.rasterizeZBuffer (book, {dpi = 72.0, supersample = 2}) hugeSc))
+             raisesRasterLimit (fn () => Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 2} hugeSc))
     end
 
   val tests =

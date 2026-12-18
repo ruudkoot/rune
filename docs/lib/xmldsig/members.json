@@ -1,0 +1,209 @@
+{
+ "signatures": {
+  "XML_DSIG": {
+   "doc": "W3C XML Digital Signatures 1.1 (`xmldsig-core1`), ETSI XAdES-BES\n(`QualifyingProperties`), X.509 DER inspection (`lib/asn1`), and pure-SML\nRSA PKCS\\#1 v1.5 and deterministic ECDSA P-256/P-384 signing and verification.\n\nShared by `lib/opc` and `lib/odf`.\n\n",
+   "page": "sig/XML_DSIG.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "nsDs",
+     "spec": "val nsDs : string",
+     "doc": "W3C XMLDSig namespace URI (`\"http://www.w3.org/2000/09/xmldsig#\"`).\n\n**Example** `nsDs = \"http://www.w3.org/2000/09/xmldsig#\"`\n\n",
+     "page": "sig/XML_DSIG.md#val-nsds"
+    },
+    {
+     "kind": "val",
+     "name": "nsXades",
+     "spec": "val nsXades : string",
+     "doc": "ETSI XAdES 1.3.2 namespace URI (`\"http://uri.etsi.org/01903/v1.3.2#\"`).\n\n**Example** `nsXades = \"http://uri.etsi.org/01903/v1.3.2#\"`\n\n",
+     "page": "sig/XML_DSIG.md#val-nsxades"
+    },
+    {
+     "kind": "val",
+     "name": "uriC14n10",
+     "spec": "val uriC14n10 : string",
+     "doc": "W3C Canonical XML 1.0 (without comments) algorithm URI.\n\n",
+     "page": "sig/XML_DSIG.md#val-uric14n10"
+    },
+    {
+     "kind": "val",
+     "name": "uriC14n11",
+     "spec": "val uriC14n11 : string",
+     "doc": "W3C Canonical XML 1.1 (without comments) algorithm URI.\n\n",
+     "page": "sig/XML_DSIG.md#val-uric14n11"
+    },
+    {
+     "kind": "val",
+     "name": "uriExcC14n",
+     "spec": "val uriExcC14n : string",
+     "doc": "W3C Exclusive Canonical XML 1.0 (without comments) algorithm URI.\n\n",
+     "page": "sig/XML_DSIG.md#val-uriexcc14n"
+    },
+    {
+     "kind": "type",
+     "name": "digest_alg",
+     "spec": "type digest_alg = PkiAlg.hash_alg",
+     "doc": "Digest algorithm in XMLDSig `<ds:DigestMethod>` (directly reusing `PkiAlg.hash_alg`).\n\n",
+     "page": "sig/XML_DSIG.md#type-digest_alg"
+    },
+    {
+     "kind": "type",
+     "name": "sig_alg",
+     "spec": "type sig_alg = PkiAlg.sig_alg",
+     "doc": "Signature algorithm in XMLDSig `<ds:SignatureMethod>` (directly reusing `PkiAlg.sig_alg`).\n\n",
+     "page": "sig/XML_DSIG.md#type-sig_alg"
+    },
+    {
+     "kind": "datatype",
+     "name": "public_key",
+     "spec": "datatype public_key = datatype PkiKey.public_key",
+     "doc": "Public key extracted from X.509 `SubjectPublicKeyInfo` (`PkiKey.public_key`, including RSA, ECDSA P-256/P-384/P-521, Ed25519, Ed448).\n\n",
+     "page": "sig/XML_DSIG.md#type-public_key"
+    },
+    {
+     "kind": "type",
+     "name": "cert_info",
+     "spec": "type cert_info = X509.certificate",
+     "doc": "Parsed X.509 certificate (`X509.certificate`).\n\n",
+     "page": "sig/XML_DSIG.md#type-cert_info"
+    },
+    {
+     "kind": "datatype",
+     "name": "private_key",
+     "spec": "datatype private_key = datatype PkiKey.private_key",
+     "doc": "Private key material for signing (`PkiKey.private_key`; decode PKCS\\#8 DER via `PkiKey.parsePrivateDer`).\n\n",
+     "page": "sig/XML_DSIG.md#type-private_key"
+    },
+    {
+     "kind": "type",
+     "name": "xades_info",
+     "spec": "type xades_info = {\n  signingTime : DateTime.instant option,\n  certDigestHex : string option\n}",
+     "doc": "Parsed ETSI XAdES-BES qualifying properties when present.\n\n",
+     "page": "sig/XML_DSIG.md#type-xades_info"
+    },
+    {
+     "kind": "datatype",
+     "name": "verify_status",
+     "spec": "datatype verify_status =\n    Valid\n  | DigestMismatch of {reference : string}\n  | SignatureInvalid of string\n  | UnsupportedAlgorithm of string\n  | MalformedSignature of string",
+     "doc": "Verification verdict for one XMLDSig `<ds:Signature>` element.\n\n",
+     "page": "sig/XML_DSIG.md#type-verify_status"
+    },
+    {
+     "kind": "type",
+     "name": "transform_hook",
+     "spec": "type transform_hook = string * Xml.element * Word8Vector.vector -> Word8Vector.vector option",
+     "doc": "Custom `<ds:Transform>` hook receiving `(algorithmUri, transformElem, inputBytes)`.\n\n",
+     "page": "sig/XML_DSIG.md#type-transform_hook"
+    },
+    {
+     "kind": "type",
+     "name": "verify_result",
+     "spec": "type verify_result = {\n  signatureId : string option,\n  algorithm : sig_alg,\n  signingTime : DateTime.instant option,\n  xades : xades_info option,\n  signedUris : string list,\n  certificates : cert_info list,\n  status : verify_status\n}",
+     "doc": "Full verification report for one `<ds:Signature>` element.\n\n",
+     "page": "sig/XML_DSIG.md#type-verify_result"
+    },
+    {
+     "kind": "exception",
+     "name": "SigError",
+     "spec": "exception SigError of string",
+     "doc": "Raised on malformed key material or X.509 DER errors.\n\n",
+     "page": "sig/XML_DSIG.md#exn-sigerror"
+    },
+    {
+     "kind": "val",
+     "name": "digestBytes",
+     "spec": "val digestBytes : digest_alg * Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`digestBytes (alg, bv)` computes the cryptographic hash of `bv` under `alg`.\n\n**Example** `Word8Vector.length (digestBytes (PkiAlg.Sha256, Byte.stringToBytes \"abc\")) = 32`\n\n",
+     "page": "sig/XML_DSIG.md#val-digestbytes"
+    },
+    {
+     "kind": "val",
+     "name": "digestUri",
+     "spec": "val digestUri : digest_alg -> string",
+     "doc": "`digestUri alg` returns the W3C XMLDSig/XMLEnc URI for `alg`.\n\n",
+     "page": "sig/XML_DSIG.md#val-digesturi"
+    },
+    {
+     "kind": "val",
+     "name": "parseDigestUri",
+     "spec": "val parseDigestUri : string -> digest_alg option",
+     "doc": "`parseDigestUri uri` parses a W3C `<ds:DigestMethod>` algorithm URI.\n\n**Example** `parseDigestUri (digestUri PkiAlg.Sha256) = SOME PkiAlg.Sha256`\n\n",
+     "page": "sig/XML_DSIG.md#val-parsedigesturi"
+    },
+    {
+     "kind": "val",
+     "name": "sigUri",
+     "spec": "val sigUri : sig_alg -> string",
+     "doc": "`sigUri alg` returns the W3C XMLDSig `<ds:SignatureMethod>` algorithm URI.\n\n",
+     "page": "sig/XML_DSIG.md#val-siguri"
+    },
+    {
+     "kind": "val",
+     "name": "parseSigUri",
+     "spec": "val parseSigUri : string -> sig_alg option",
+     "doc": "`parseSigUri uri` parses a W3C `<ds:SignatureMethod>` algorithm URI.\n\n**Example** `parseSigUri (sigUri (PkiAlg.Ecdsa PkiAlg.Sha256)) = SOME (PkiAlg.Ecdsa PkiAlg.Sha256)`\n\n",
+     "page": "sig/XML_DSIG.md#val-parsesiguri"
+    },
+    {
+     "kind": "val",
+     "name": "sigDigestAlg",
+     "spec": "val sigDigestAlg : sig_alg -> digest_alg",
+     "doc": "`sigDigestAlg alg` returns the digest algorithm paired with signature algorithm `alg`.\n\n**Example** `sigDigestAlg (PkiAlg.RsaPkcs1 PkiAlg.Sha256) = PkiAlg.Sha256`\n\n",
+     "page": "sig/XML_DSIG.md#val-sigdigestalg"
+    },
+    {
+     "kind": "val",
+     "name": "c14nFormOfUri",
+     "spec": "val c14nFormOfUri : string * string list -> Xml.canonical_form option",
+     "doc": "`c14nFormOfUri (uri, incPrefs)` maps a W3C C14N algorithm URI to `Xml.canonical_form`.\n\n",
+     "page": "sig/XML_DSIG.md#val-c14nformofuri"
+    },
+    {
+     "kind": "val",
+     "name": "parseCertDer",
+     "spec": "val parseCertDer : Word8Vector.vector -> cert_info",
+     "doc": "`parseCertDer der` parses a DER-encoded X.509 certificate via `lib/asn1`.\n\n",
+     "page": "sig/XML_DSIG.md#val-parsecertder"
+    },
+    {
+     "kind": "val",
+     "name": "makeSelfSignedCertDer",
+     "spec": "val makeSelfSignedCertDer : {subjectCn : string, privateKey : private_key} -> Word8Vector.vector",
+     "doc": "`makeSelfSignedCertDer spec` builds a minimal valid DER X.509 v3 certificate.\n\nCarries the public key of `privateKey` under `subjectCn`.\n\n",
+     "page": "sig/XML_DSIG.md#val-makeselfsignedcertder"
+    },
+    {
+     "kind": "val",
+     "name": "signBytes",
+     "spec": "val signBytes : sig_alg * private_key * Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`signBytes (alg, key, data)` computes a raw XMLDSig signature value (`RSA` PKCS\\#1 v1.5 or `ECDSA` `r||s`).\n\n",
+     "page": "sig/XML_DSIG.md#val-signbytes"
+    },
+    {
+     "kind": "val",
+     "name": "verifyBytes",
+     "spec": "val verifyBytes : sig_alg * public_key * Word8Vector.vector * Word8Vector.vector -> bool",
+     "doc": "`verifyBytes (alg, pubKey, data, sigBytes)` verifies an XMLDSig signature against `pubKey`.\n\n",
+     "page": "sig/XML_DSIG.md#val-verifybytes"
+    },
+    {
+     "kind": "val",
+     "name": "verifySignatureElement",
+     "spec": "val verifySignatureElement : {\n  sigElem : Xml.element,\n  inheritedNs : (string option * string) list,\n  resolveUri : string -> Word8Vector.vector option,\n  customTransforms : transform_hook list\n} -> verify_result",
+     "doc": "`verifySignatureElement spec` verifies a `<ds:Signature>` element against `resolveUri` and `customTransforms`.\n\n",
+     "page": "sig/XML_DSIG.md#val-verifysignatureelement"
+    },
+    {
+     "kind": "val",
+     "name": "buildXadesObject",
+     "spec": "val buildXadesObject : {\n  signatureId : string,\n  signingTime : DateTime.instant,\n  certificateDer : Word8Vector.vector,\n  digestAlg : digest_alg\n} -> Xml.element * string",
+     "doc": "`buildXadesObject spec` builds an ETSI XAdES-BES `<ds:Object>` containing\n`<xades:QualifyingProperties>` and returns `(objectElem, signedPropsId)`.\n\n",
+     "page": "sig/XML_DSIG.md#val-buildxadesobject"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "XmlDsig": "XML_DSIG"
+ }
+}

@@ -1,6 +1,6 @@
 # structure XdmSerialize
 
-[XDM](../README.md) &rsaquo; XDM &rsaquo; [Structures](../structures.md) &rsaquo; **XdmSerialize**
+[XDM](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **XdmSerialize**
 
 |  |  |
 | --- | --- |

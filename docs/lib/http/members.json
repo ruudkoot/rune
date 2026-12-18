@@ -1,0 +1,2169 @@
+{
+ "signatures": {
+  "HTTP": {
+   "doc": "Ergonomic one-shot HTTP/1.1, HTTP/2, HTTP/3, and HTTPS client and server\nfacade.\n\n**See also** `HTTP_CLIENT`, `HTTP_SERVER`, `HTTP_ROUTER`, `HTTP_TYPES`\n\n",
+   "page": "sig/HTTP.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : string -> HttpTypes.response",
+     "doc": "`get url` sends an HTTP(S) `GET` request using default client settings.\n\n",
+     "page": "sig/HTTP.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "head",
+     "spec": "val head : string -> HttpTypes.response",
+     "doc": "`head url` sends an HTTP(S) `HEAD` request using default client settings.\n\n",
+     "page": "sig/HTTP.md#val-head"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : string -> HttpTypes.response",
+     "doc": "`delete url` sends an HTTP(S) `DELETE` request using default client settings.\n\n",
+     "page": "sig/HTTP.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "post",
+     "spec": "val post : {url : string, contentType : string, body : HttpTypes.body} -> HttpTypes.response",
+     "doc": "`post {url, contentType, body}` sends an HTTP(S) `POST` request using default client settings.\n\n",
+     "page": "sig/HTTP.md#val-post"
+    },
+    {
+     "kind": "val",
+     "name": "put",
+     "spec": "val put : {url : string, contentType : string, body : HttpTypes.body} -> HttpTypes.response",
+     "doc": "`put {url, contentType, body}` sends an HTTP(S) `PUT` request using default client settings.\n\n",
+     "page": "sig/HTTP.md#val-put"
+    },
+    {
+     "kind": "val",
+     "name": "request",
+     "spec": "val request : HttpTypes.request -> HttpTypes.response",
+     "doc": "`request req` executes an arbitrary `HttpTypes.request` using default client settings.\n\n",
+     "page": "sig/HTTP.md#val-request"
+    },
+    {
+     "kind": "val",
+     "name": "serve",
+     "spec": "val serve : {addr : SockAddr.t, handler : HttpServer.handler} -> unit",
+     "doc": "`serve {addr, handler}` runs a blocking cleartext HTTP/1.1 + `h2c` server on `addr` until interrupted.\n\n",
+     "page": "sig/HTTP.md#val-serve"
+    },
+    {
+     "kind": "val",
+     "name": "serveTls",
+     "spec": "val serveTls : {addr : SockAddr.t, tls : TlsConfig.server_config, handler : HttpServer.handler} -> unit",
+     "doc": "`serveTls {addr, tls, handler}` runs a blocking HTTPS (HTTP/1.1 + HTTP/2) server on `addr` until interrupted.\n\n",
+     "page": "sig/HTTP.md#val-servetls"
+    },
+    {
+     "kind": "val",
+     "name": "serveAll",
+     "spec": "val serveAll : {addr : SockAddr.t, tls : TlsConfig.server_config, handler : HttpServer.handler} -> unit",
+     "doc": "`serveAll {addr, tls, handler}` runs a blocking dual-stack HTTPS (TCP HTTP/1.1 + HTTP/2) + HTTP/3 (UDP QUIC) server on `addr` with automatic `Alt-Svc`.\n\n",
+     "page": "sig/HTTP.md#val-serveall"
+    }
+   ]
+  },
+  "HTTP1": {
+   "doc": "Pure sans-I/O RFC 9112 HTTP/1.1 incremental parser and wire serializer with\nstrict request-smuggling defenses (`CL+TE`, conflicting `Content-Length`,\n`obs-fold`, bare LF/CR, space before `:`) and 1-byte chunk invariance.\n\n**See also** `HTTP_TYPES`, `HTTP_LIMITS`, `HTTP_CLIENT`, `HTTP_SERVER`\n\n",
+   "page": "sig/HTTP1.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "request_head",
+     "spec": "type request_head = {\n  method : HttpTypes.method,\n  target : string,\n  version : HttpTypes.version,\n  headers : HttpTypes.headers,\n  keepAlive : bool\n}",
+     "doc": "Parsed HTTP/1.x request head.\n\n",
+     "page": "sig/HTTP1.md#type-request_head"
+    },
+    {
+     "kind": "type",
+     "name": "response_head",
+     "spec": "type response_head = {\n  version : HttpTypes.version,\n  status : HttpTypes.status,\n  reason : string,\n  headers : HttpTypes.headers,\n  keepAlive : bool\n}",
+     "doc": "Parsed HTTP/1.x response head.\n\n",
+     "page": "sig/HTTP1.md#type-response_head"
+    },
+    {
+     "kind": "datatype",
+     "name": "event",
+     "spec": "datatype 'h event =\n    Head of 'h\n  | BodyChunk of Word8Vector.vector\n  | Trailers of HttpTypes.headers\n  | MessageDone",
+     "doc": "Incremental events produced by `feedRequest` and `feedResponse`.\n\n",
+     "page": "sig/HTTP1.md#type-event"
+    },
+    {
+     "kind": "type",
+     "name": "request_parser",
+     "spec": "type request_parser",
+     "doc": "Stateful incremental HTTP/1.1 request parser (reusable across keep-alive requests).\n\n",
+     "page": "sig/HTTP1.md#type-request_parser"
+    },
+    {
+     "kind": "type",
+     "name": "response_parser",
+     "spec": "type response_parser",
+     "doc": "Stateful incremental HTTP/1.1 response parser (reusable across keep-alive responses).\n\n",
+     "page": "sig/HTTP1.md#type-response_parser"
+    },
+    {
+     "kind": "val",
+     "name": "newRequestParser",
+     "spec": "val newRequestParser : HttpLimits.limits -> request_parser",
+     "doc": "`newRequestParser limits` allocates a sans-I/O HTTP/1.1 request parser enforcing `limits`.\n\n",
+     "page": "sig/HTTP1.md#val-newrequestparser"
+    },
+    {
+     "kind": "val",
+     "name": "feedRequest",
+     "spec": "val feedRequest : request_parser * Word8VectorSlice.slice -> request_head event list",
+     "doc": "`feedRequest (p, slice)` feeds arbitrary incoming bytes into `p` (1-byte chunk invariant) and returns parsed events.\n\n**Raises** `HttpError.Error` (`RequestSmuggling`, `InvalidHeader`, `InvalidFraming`, `LimitExceeded`) on wire violations.\n\n",
+     "page": "sig/HTTP1.md#val-feedrequest"
+    },
+    {
+     "kind": "val",
+     "name": "newResponseParser",
+     "spec": "val newResponseParser : HttpLimits.limits * {requestMethod : HttpTypes.method} -> response_parser",
+     "doc": "`newResponseParser (limits, {requestMethod})` allocates a sans-I/O HTTP/1.1 response parser knowing `requestMethod` (e.g. `HEAD` has no response body).\n\n",
+     "page": "sig/HTTP1.md#val-newresponseparser"
+    },
+    {
+     "kind": "val",
+     "name": "feedResponse",
+     "spec": "val feedResponse : response_parser * Word8VectorSlice.slice -> response_head event list",
+     "doc": "`feedResponse (p, slice)` feeds incoming response bytes into `p` and returns parsed events.\n\n",
+     "page": "sig/HTTP1.md#val-feedresponse"
+    },
+    {
+     "kind": "val",
+     "name": "eofResponse",
+     "spec": "val eofResponse : response_parser -> response_head event list",
+     "doc": "`eofResponse p` signals transport EOF to `p` (completing close-delimited responses or raising `UnexpectedEof` if truncated).\n\n",
+     "page": "sig/HTTP1.md#val-eofresponse"
+    },
+    {
+     "kind": "val",
+     "name": "serializeRequestHead",
+     "spec": "val serializeRequestHead : HttpTypes.request -> Word8Vector.vector",
+     "doc": "`serializeRequestHead req` formats an RFC 9112 request line + headers (injecting `Host` if absent and framing `Content-Length` or `Transfer-Encoding: chunked`).\n\n",
+     "page": "sig/HTTP1.md#val-serializerequesthead"
+    },
+    {
+     "kind": "val",
+     "name": "serializeResponseHead",
+     "spec": "val serializeResponseHead : HttpTypes.response -> Word8Vector.vector",
+     "doc": "`serializeResponseHead resp` formats an RFC 9112 status line + headers.\n\n",
+     "page": "sig/HTTP1.md#val-serializeresponsehead"
+    },
+    {
+     "kind": "val",
+     "name": "encodeChunk",
+     "spec": "val encodeChunk : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`encodeChunk bytes` encodes a single RFC 9112 chunked transfer-coding chunk (`<hex>\\r\\n<data>\\r\\n`).\n\n",
+     "page": "sig/HTTP1.md#val-encodechunk"
+    },
+    {
+     "kind": "val",
+     "name": "finalChunk",
+     "spec": "val finalChunk : HttpTypes.headers option -> Word8Vector.vector",
+     "doc": "`finalChunk trailersOpt` encodes the terminating `0\\r\\n` chunk with optional trailer fields and final `\\r\\n`.\n\n",
+     "page": "sig/HTTP1.md#val-finalchunk"
+    }
+   ]
+  },
+  "HTTP2": {
+   "doc": "Pure sans-I/O RFC 9113 HTTP/2 connection and stream engine with complete\nHPACK header compression, `CONTINUATION` assembly, connection/stream flow\ncontrol, RFC 8441 Extended `CONNECT`, and CVE-2023-44487 Rapid Reset flood\nprotection.\n\n**See also** `HTTP_HPACK`, `HTTP_TYPES`, `HTTP_LIMITS`, `HTTP_CLIENT`, `HTTP_SERVER`\n\n",
+   "page": "sig/HTTP2.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "errNoError",
+     "spec": "val errNoError : IntInf.int",
+     "doc": "`NO_ERROR` (`0x0`): graceful shutdown.\n\n",
+     "page": "sig/HTTP2.md#val-errnoerror"
+    },
+    {
+     "kind": "val",
+     "name": "errProtocolError",
+     "spec": "val errProtocolError : IntInf.int",
+     "doc": "`PROTOCOL_ERROR` (`0x1`): protocol violation.\n\n",
+     "page": "sig/HTTP2.md#val-errprotocolerror"
+    },
+    {
+     "kind": "val",
+     "name": "errInternalError",
+     "spec": "val errInternalError : IntInf.int",
+     "doc": "`INTERNAL_ERROR` (`0x2`): internal implementation error.\n\n",
+     "page": "sig/HTTP2.md#val-errinternalerror"
+    },
+    {
+     "kind": "val",
+     "name": "errFlowControlError",
+     "spec": "val errFlowControlError : IntInf.int",
+     "doc": "`FLOW_CONTROL_ERROR` (`0x3`): flow-control limits exceeded.\n\n",
+     "page": "sig/HTTP2.md#val-errflowcontrolerror"
+    },
+    {
+     "kind": "val",
+     "name": "errSettingsTimeout",
+     "spec": "val errSettingsTimeout : IntInf.int",
+     "doc": "`SETTINGS_TIMEOUT` (`0x4`): `SETTINGS` acknowledgment not timely.\n\n",
+     "page": "sig/HTTP2.md#val-errsettingstimeout"
+    },
+    {
+     "kind": "val",
+     "name": "errStreamClosed",
+     "spec": "val errStreamClosed : IntInf.int",
+     "doc": "`STREAM_CLOSED` (`0x5`): frame received for half-closed stream.\n\n",
+     "page": "sig/HTTP2.md#val-errstreamclosed"
+    },
+    {
+     "kind": "val",
+     "name": "errFrameSizeError",
+     "spec": "val errFrameSizeError : IntInf.int",
+     "doc": "`FRAME_SIZE_ERROR` (`0x6`): frame length invalid or exceeds `SETTINGS_MAX_FRAME_SIZE`.\n\n",
+     "page": "sig/HTTP2.md#val-errframesizeerror"
+    },
+    {
+     "kind": "val",
+     "name": "errRefusedStream",
+     "spec": "val errRefusedStream : IntInf.int",
+     "doc": "`REFUSED_STREAM` (`0x7`): stream refused prior to processing.\n\n",
+     "page": "sig/HTTP2.md#val-errrefusedstream"
+    },
+    {
+     "kind": "val",
+     "name": "errCancel",
+     "spec": "val errCancel : IntInf.int",
+     "doc": "`CANCEL` (`0x8`): stream cancelled by sender.\n\n",
+     "page": "sig/HTTP2.md#val-errcancel"
+    },
+    {
+     "kind": "val",
+     "name": "errCompressionError",
+     "spec": "val errCompressionError : IntInf.int",
+     "doc": "`COMPRESSION_ERROR` (`0x9`): HPACK decompression state error.\n\n",
+     "page": "sig/HTTP2.md#val-errcompressionerror"
+    },
+    {
+     "kind": "val",
+     "name": "errConnectError",
+     "spec": "val errConnectError : IntInf.int",
+     "doc": "`CONNECT_ERROR` (`0xa`): TCP connection for `CONNECT` failed.\n\n",
+     "page": "sig/HTTP2.md#val-errconnecterror"
+    },
+    {
+     "kind": "val",
+     "name": "errEnhanceYourCalm",
+     "spec": "val errEnhanceYourCalm : IntInf.int",
+     "doc": "`ENHANCE_YOUR_CALM` (`0xb`): peer generating excessive load or Rapid Reset flood.\n\n",
+     "page": "sig/HTTP2.md#val-errenhanceyourcalm"
+    },
+    {
+     "kind": "val",
+     "name": "errInadequateSecurity",
+     "spec": "val errInadequateSecurity : IntInf.int",
+     "doc": "`INADEQUATE_SECURITY` (`0xc`): transport TLS parameters fail RFC 9113 requirements.\n\n",
+     "page": "sig/HTTP2.md#val-errinadequatesecurity"
+    },
+    {
+     "kind": "val",
+     "name": "errHttp11Required",
+     "spec": "val errHttp11Required : IntInf.int",
+     "doc": "`HTTP_1_1_REQUIRED` (`0xd`): endpoint requires HTTP/1.1 instead of HTTP/2.\n\n",
+     "page": "sig/HTTP2.md#val-errhttp11required"
+    },
+    {
+     "kind": "val",
+     "name": "clientPreface",
+     "spec": "val clientPreface : Word8Vector.vector",
+     "doc": "The 24-byte RFC 9113 HTTP/2 client connection preface (`\"PRI * HTTP/2.0\\r\\n\\r\\nSM\\r\\n\\r\\n\"`).\n\n",
+     "page": "sig/HTTP2.md#val-clientpreface"
+    },
+    {
+     "kind": "datatype",
+     "name": "event",
+     "spec": "datatype event =\n    RequestHead of {\n      streamId : int,\n      method : HttpTypes.method,\n      scheme : string,\n      authority : string,\n      target : string,\n      protocol : string option,\n      headers : HttpTypes.headers,\n      endStream : bool\n    }\n  | ResponseHead of {\n      streamId : int,\n      status : HttpTypes.status,\n      headers : HttpTypes.headers,\n      endStream : bool\n    }\n  | DataChunk of {streamId : int, data : Word8Vector.vector, endStream : bool}\n  | Trailers of {streamId : int, headers : HttpTypes.headers}\n  | StreamReset of {streamId : int, errorCode : IntInf.int}\n  | GoAway of {lastStreamId : int, errorCode : IntInf.int, debugData : Word8Vector.vector}\n  | PingAck of Word8Vector.vector\n  | SettingsAck",
+     "doc": "Events produced by the sans-I/O HTTP/2 engine.\n\n",
+     "page": "sig/HTTP2.md#type-event"
+    },
+    {
+     "kind": "type",
+     "name": "conn",
+     "spec": "type conn",
+     "doc": "Mutable sans-I/O HTTP/2 client or server connection state.\n\n",
+     "page": "sig/HTTP2.md#type-conn"
+    },
+    {
+     "kind": "val",
+     "name": "newClient",
+     "spec": "val newClient : HttpLimits.limits -> conn",
+     "doc": "`newClient limits` creates a client HTTP/2 connection and queues the 24-byte connection preface + initial `SETTINGS`.\n\n",
+     "page": "sig/HTTP2.md#val-newclient"
+    },
+    {
+     "kind": "val",
+     "name": "newServer",
+     "spec": "val newServer : HttpLimits.limits -> conn",
+     "doc": "`newServer limits` creates a server HTTP/2 connection expecting the client preface and queuing initial `SETTINGS` (with `SETTINGS_ENABLE_CONNECT_PROTOCOL = 1`).\n\n",
+     "page": "sig/HTTP2.md#val-newserver"
+    },
+    {
+     "kind": "val",
+     "name": "feed",
+     "spec": "val feed : conn * Word8VectorSlice.slice -> event list",
+     "doc": "`feed (c, slice)` feeds incoming TCP/TLS bytes into `c` (1-byte chunk invariant) and returns parsed events.\n\n",
+     "page": "sig/HTTP2.md#val-feed"
+    },
+    {
+     "kind": "val",
+     "name": "takeOutput",
+     "spec": "val takeOutput : conn -> Word8Vector.vector",
+     "doc": "`takeOutput c` drains all queued outbound HTTP/2 wire bytes from `c`.\n\n",
+     "page": "sig/HTTP2.md#val-takeoutput"
+    },
+    {
+     "kind": "val",
+     "name": "openRequest",
+     "spec": "val openRequest : conn * HttpTypes.request * {protocol : string option, endStream : bool} -> int",
+     "doc": "`openRequest (c, req, {protocol, endStream})` allocates the next client odd stream ID, sends `HEADERS` (and `CONTINUATION` if needed), and returns the stream ID.\n\n",
+     "page": "sig/HTTP2.md#val-openrequest"
+    },
+    {
+     "kind": "val",
+     "name": "sendResponseHead",
+     "spec": "val sendResponseHead : conn * int * HttpTypes.response * {endStream : bool} -> unit",
+     "doc": "`sendResponseHead (c, streamId, resp, {endStream})` sends HTTP/2 response `HEADERS` on `streamId`.\n\n",
+     "page": "sig/HTTP2.md#val-sendresponsehead"
+    },
+    {
+     "kind": "val",
+     "name": "sendData",
+     "spec": "val sendData : conn * int * Word8Vector.vector * {endStream : bool} -> unit",
+     "doc": "`sendData (c, streamId, data, {endStream})` queues `DATA` frames respecting connection and stream flow-control windows and peer `MAX_FRAME_SIZE`.\n\n",
+     "page": "sig/HTTP2.md#val-senddata"
+    },
+    {
+     "kind": "val",
+     "name": "sendTrailers",
+     "spec": "val sendTrailers : conn * int * HttpTypes.headers -> unit",
+     "doc": "`sendTrailers (c, streamId, trailers)` sends trailing `HEADERS` with `END_STREAM` on `streamId`.\n\n",
+     "page": "sig/HTTP2.md#val-sendtrailers"
+    },
+    {
+     "kind": "val",
+     "name": "resetStream",
+     "spec": "val resetStream : conn * int * IntInf.int -> unit",
+     "doc": "`resetStream (c, streamId, errorCode)` sends `RST_STREAM` for `streamId`.\n\n",
+     "page": "sig/HTTP2.md#val-resetstream"
+    },
+    {
+     "kind": "val",
+     "name": "sendPing",
+     "spec": "val sendPing : conn * Word8Vector.vector -> unit",
+     "doc": "`sendPing (c, opaque8)` sends an 8-byte HTTP/2 `PING` frame.\n\n",
+     "page": "sig/HTTP2.md#val-sendping"
+    },
+    {
+     "kind": "val",
+     "name": "sendGoAway",
+     "spec": "val sendGoAway : conn * IntInf.int * string -> unit",
+     "doc": "`sendGoAway (c, errorCode, debugMsg)` sends a `GOAWAY` frame and stops accepting new streams.\n\n",
+     "page": "sig/HTTP2.md#val-sendgoaway"
+    },
+    {
+     "kind": "val",
+     "name": "peerSupportsExtendedConnect",
+     "spec": "val peerSupportsExtendedConnect : conn -> bool",
+     "doc": "`peerSupportsExtendedConnect c` returns `true` if the peer advertised `SETTINGS_ENABLE_CONNECT_PROTOCOL = 1` (RFC 8441).\n\n",
+     "page": "sig/HTTP2.md#val-peersupportsextendedconnect"
+    },
+    {
+     "kind": "val",
+     "name": "isClosed",
+     "spec": "val isClosed : conn -> bool",
+     "doc": "`isClosed c` returns `true` once `GOAWAY` has been sent or received.\n\n",
+     "page": "sig/HTTP2.md#val-isclosed"
+    }
+   ]
+  },
+  "HTTP3": {
+   "doc": "Pure sans-I/O RFC 9114 HTTP/3 protocol engine over `QuicConn`: control\nstream (`SETTINGS`, `GOAWAY`), QPACK encoder/decoder unidirectional streams,\nrequest/response bidirectional stream `HEADERS`/`DATA`/trailers framing, and\nstrict pseudo-header validation.\n\n**See also** `HTTP_QPACK`, `QUIC_CONN`, `HTTP_TYPES`, `HTTP_CLIENT`, `HTTP_SERVER`\n\n",
+   "page": "sig/HTTP3.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "errNoError",
+     "spec": "val errNoError : IntInf.int",
+     "doc": "`H3_NO_ERROR` (`0x100`): graceful closure.\n\n",
+     "page": "sig/HTTP3.md#val-errnoerror"
+    },
+    {
+     "kind": "val",
+     "name": "errGeneralProtocolError",
+     "spec": "val errGeneralProtocolError : IntInf.int",
+     "doc": "`H3_GENERAL_PROTOCOL_ERROR` (`0x101`): general HTTP/3 protocol violation.\n\n",
+     "page": "sig/HTTP3.md#val-errgeneralprotocolerror"
+    },
+    {
+     "kind": "val",
+     "name": "errInternalError",
+     "spec": "val errInternalError : IntInf.int",
+     "doc": "`H3_INTERNAL_ERROR` (`0x102`): internal HTTP/3 error.\n\n",
+     "page": "sig/HTTP3.md#val-errinternalerror"
+    },
+    {
+     "kind": "val",
+     "name": "errStreamCreationError",
+     "spec": "val errStreamCreationError : IntInf.int",
+     "doc": "`H3_STREAM_CREATION_ERROR` (`0x103`): duplicate or illegal critical unidirectional stream.\n\n",
+     "page": "sig/HTTP3.md#val-errstreamcreationerror"
+    },
+    {
+     "kind": "val",
+     "name": "errClosedCriticalStream",
+     "spec": "val errClosedCriticalStream : IntInf.int",
+     "doc": "`H3_CLOSED_CRITICAL_STREAM` (`0x104`): peer closed control or QPACK critical stream.\n\n",
+     "page": "sig/HTTP3.md#val-errclosedcriticalstream"
+    },
+    {
+     "kind": "val",
+     "name": "errFrameUnexpected",
+     "spec": "val errFrameUnexpected : IntInf.int",
+     "doc": "`H3_FRAME_UNEXPECTED` (`0x105`): frame not permitted on this stream type or state.\n\n",
+     "page": "sig/HTTP3.md#val-errframeunexpected"
+    },
+    {
+     "kind": "val",
+     "name": "errFrameError",
+     "spec": "val errFrameError : IntInf.int",
+     "doc": "`H3_FRAME_ERROR` (`0x106`): malformed HTTP/3 frame encoding.\n\n",
+     "page": "sig/HTTP3.md#val-errframeerror"
+    },
+    {
+     "kind": "val",
+     "name": "errExcessiveLoad",
+     "spec": "val errExcessiveLoad : IntInf.int",
+     "doc": "`H3_EXCESSIVE_LOAD` (`0x107`): peer exceeded HTTP/3 load or body limits.\n\n",
+     "page": "sig/HTTP3.md#val-errexcessiveload"
+    },
+    {
+     "kind": "val",
+     "name": "errIdError",
+     "spec": "val errIdError : IntInf.int",
+     "doc": "`H3_ID_ERROR` (`0x108`): invalid or exceeded stream or push ID.\n\n",
+     "page": "sig/HTTP3.md#val-erriderror"
+    },
+    {
+     "kind": "val",
+     "name": "errSettingsError",
+     "spec": "val errSettingsError : IntInf.int",
+     "doc": "`H3_SETTINGS_ERROR` (`0x109`): invalid or forbidden HTTP/3 `SETTINGS` parameter.\n\n",
+     "page": "sig/HTTP3.md#val-errsettingserror"
+    },
+    {
+     "kind": "val",
+     "name": "errMissingSettings",
+     "spec": "val errMissingSettings : IntInf.int",
+     "doc": "`H3_MISSING_SETTINGS` (`0x10a`): control stream did not begin with `SETTINGS`.\n\n",
+     "page": "sig/HTTP3.md#val-errmissingsettings"
+    },
+    {
+     "kind": "val",
+     "name": "errRequestRejected",
+     "spec": "val errRequestRejected : IntInf.int",
+     "doc": "`H3_REQUEST_REJECTED` (`0x10b`): request rejected before application processing.\n\n",
+     "page": "sig/HTTP3.md#val-errrequestrejected"
+    },
+    {
+     "kind": "val",
+     "name": "errRequestCancelled",
+     "spec": "val errRequestCancelled : IntInf.int",
+     "doc": "`H3_REQUEST_CANCELLED` (`0x10c`): client cancelled request.\n\n",
+     "page": "sig/HTTP3.md#val-errrequestcancelled"
+    },
+    {
+     "kind": "val",
+     "name": "errRequestIncomplete",
+     "spec": "val errRequestIncomplete : IntInf.int",
+     "doc": "`H3_REQUEST_INCOMPLETE` (`0x10d`): request stream terminated before complete message.\n\n",
+     "page": "sig/HTTP3.md#val-errrequestincomplete"
+    },
+    {
+     "kind": "val",
+     "name": "errMessageError",
+     "spec": "val errMessageError : IntInf.int",
+     "doc": "`H3_MESSAGE_ERROR` (`0x10e`): malformed HTTP/3 message headers or pseudo-headers.\n\n",
+     "page": "sig/HTTP3.md#val-errmessageerror"
+    },
+    {
+     "kind": "val",
+     "name": "errConnectError",
+     "spec": "val errConnectError : IntInf.int",
+     "doc": "`H3_CONNECT_ERROR` (`0x10f`): `CONNECT` tunnel error.\n\n",
+     "page": "sig/HTTP3.md#val-errconnecterror"
+    },
+    {
+     "kind": "val",
+     "name": "errVersionFallback",
+     "spec": "val errVersionFallback : IntInf.int",
+     "doc": "`H3_VERSION_FALLBACK` (`0x110`): retry request over HTTP/1.1.\n\n",
+     "page": "sig/HTTP3.md#val-errversionfallback"
+    },
+    {
+     "kind": "val",
+     "name": "errQpackDecompressionFailed",
+     "spec": "val errQpackDecompressionFailed : IntInf.int",
+     "doc": "`QPACK_DECOMPRESSION_FAILED` (`0x200`): QPACK decoding or blocked-streams limit failure.\n\n",
+     "page": "sig/HTTP3.md#val-errqpackdecompressionfailed"
+    },
+    {
+     "kind": "datatype",
+     "name": "event",
+     "spec": "datatype event =\n    RequestHead of {\n      streamId : QuicTypes.stream_id,\n      method : HttpTypes.method,\n      scheme : string,\n      authority : string,\n      target : string,\n      headers : HttpTypes.headers,\n      endStream : bool\n    }\n  | ResponseHead of {\n      streamId : QuicTypes.stream_id,\n      status : HttpTypes.status,\n      headers : HttpTypes.headers,\n      endStream : bool\n    }\n  | DataChunk of {streamId : QuicTypes.stream_id, data : Word8Vector.vector, endStream : bool}\n  | Trailers of {streamId : QuicTypes.stream_id, headers : HttpTypes.headers}\n  | StreamReset of {streamId : QuicTypes.stream_id, errorCode : IntInf.int}\n  | GoAway of {streamId : QuicTypes.stream_id}",
+     "doc": "Events produced by the sans-I/O HTTP/3 session.\n\n",
+     "page": "sig/HTTP3.md#type-event"
+    },
+    {
+     "kind": "type",
+     "name": "session",
+     "spec": "type session",
+     "doc": "Mutable sans-I/O HTTP/3 session layered over a `QuicConn.conn`.\n\n",
+     "page": "sig/HTTP3.md#type-session"
+    },
+    {
+     "kind": "val",
+     "name": "newClient",
+     "spec": "val newClient : QuicConn.conn * HttpLimits.limits -> session",
+     "doc": "`newClient (qconn, limits)` initializes an HTTP/3 client session over `qconn`, opening Control and QPACK streams once established.\n\n",
+     "page": "sig/HTTP3.md#val-newclient"
+    },
+    {
+     "kind": "val",
+     "name": "newServer",
+     "spec": "val newServer : QuicConn.conn * HttpLimits.limits -> session",
+     "doc": "`newServer (qconn, limits)` initializes an HTTP/3 server session over `qconn`.\n\n",
+     "page": "sig/HTTP3.md#val-newserver"
+    },
+    {
+     "kind": "val",
+     "name": "ensureControlStreams",
+     "spec": "val ensureControlStreams : session -> unit",
+     "doc": "`ensureControlStreams sess` ensures local Control, QPACK Encoder, and QPACK Decoder unidirectional streams have been opened and `SETTINGS` queued.\n\n",
+     "page": "sig/HTTP3.md#val-ensurecontrolstreams"
+    },
+    {
+     "kind": "val",
+     "name": "onQuicEvent",
+     "spec": "val onQuicEvent : session * QuicConn.event -> event list",
+     "doc": "`onQuicEvent (sess, ev)` feeds a `QuicConn.event` into `sess`, reading QUIC stream data and returning decoded HTTP/3 events.\n\n",
+     "page": "sig/HTTP3.md#val-onquicevent"
+    },
+    {
+     "kind": "val",
+     "name": "openRequest",
+     "spec": "val openRequest : session * HttpTypes.request * {endStream : bool} -> QuicTypes.stream_id",
+     "doc": "`openRequest (sess, req, {endStream})` allocates a QUIC bidirectional stream and writes the HTTP/3 `HEADERS` frame, returning the stream ID.\n\n",
+     "page": "sig/HTTP3.md#val-openrequest"
+    },
+    {
+     "kind": "val",
+     "name": "sendResponseHead",
+     "spec": "val sendResponseHead : session * QuicTypes.stream_id * HttpTypes.response * {endStream : bool} -> unit",
+     "doc": "`sendResponseHead (sess, streamId, resp, {endStream})` writes an HTTP/3 `HEADERS` frame on `streamId`.\n\n",
+     "page": "sig/HTTP3.md#val-sendresponsehead"
+    },
+    {
+     "kind": "val",
+     "name": "sendData",
+     "spec": "val sendData : session * QuicTypes.stream_id * Word8Vector.vector * {endStream : bool} -> unit",
+     "doc": "`sendData (sess, streamId, data, {endStream})` writes an HTTP/3 `DATA` frame (or `FIN`) on `streamId`.\n\n",
+     "page": "sig/HTTP3.md#val-senddata"
+    },
+    {
+     "kind": "val",
+     "name": "sendTrailers",
+     "spec": "val sendTrailers : session * QuicTypes.stream_id * HttpTypes.headers -> unit",
+     "doc": "`sendTrailers (sess, streamId, trailers)` writes trailing HTTP/3 `HEADERS` with `FIN` on `streamId`.\n\n",
+     "page": "sig/HTTP3.md#val-sendtrailers"
+    },
+    {
+     "kind": "val",
+     "name": "sendGoAway",
+     "spec": "val sendGoAway : session * QuicTypes.stream_id -> unit",
+     "doc": "`sendGoAway (sess, lastStreamId)` sends an HTTP/3 `GOAWAY` frame on the local control stream.\n\n",
+     "page": "sig/HTTP3.md#val-sendgoaway"
+    }
+   ]
+  },
+  "HTTP_BODY": {
+   "doc": "HTTP content-coding (`gzip`, `deflate`, `br`, `zstd`), URL query and\n`application/x-www-form-urlencoded` codecs, `multipart/form-data`,\nServer-Sent Events (`text/event-stream`), HTTP `Basic`/`Bearer` auth\nhelpers, RFC 9110 conditional preconditions, and `Range` slicing.\n\n**See also** `HTTP_TYPES`, `HTTP_LIMITS`\n\n",
+   "page": "sig/HTTP_BODY.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "content_encoding",
+     "spec": "datatype content_encoding = Identity | Gzip | Deflate | Br | Zstd",
+     "doc": "Supported HTTP `Content-Encoding` algorithms (RFC 9110 / RFC 7932 / RFC 8878).\n\n",
+     "page": "sig/HTTP_BODY.md#type-content_encoding"
+    },
+    {
+     "kind": "type",
+     "name": "multipart_part",
+     "spec": "type multipart_part = {\n  name : string,\n  filename : string option,\n  contentType : string option,\n  headers : HttpTypes.headers,\n  data : Word8Vector.vector\n}",
+     "doc": "Parsed or constructed `multipart/form-data` part.\n\n",
+     "page": "sig/HTTP_BODY.md#type-multipart_part"
+    },
+    {
+     "kind": "type",
+     "name": "sse_event",
+     "spec": "type sse_event = {\n  eventType : string option,\n  data : string,\n  id : string option,\n  retryMs : int option\n}",
+     "doc": "Server-Sent Event (`text/event-stream`) record.\n\n",
+     "page": "sig/HTTP_BODY.md#type-sse_event"
+    },
+    {
+     "kind": "type",
+     "name": "sse_reader",
+     "spec": "type sse_reader",
+     "doc": "Incremental Server-Sent Events parser state.\n\n",
+     "page": "sig/HTTP_BODY.md#type-sse_reader"
+    },
+    {
+     "kind": "datatype",
+     "name": "precondition_result",
+     "spec": "datatype precondition_result =\n    Proceed\n  | NotModified304\n  | PreconditionFailed412",
+     "doc": "RFC 9110 conditional request evaluation outcome.\n\n",
+     "page": "sig/HTTP_BODY.md#type-precondition_result"
+    },
+    {
+     "kind": "val",
+     "name": "encodingToString",
+     "spec": "val encodingToString : content_encoding -> string",
+     "doc": "`encodingToString enc` returns the canonical HTTP token (`\"identity\"`, `\"gzip\"`, `\"deflate\"`, `\"br\"`, `\"zstd\"`).\n\n**Example** `HttpBody.encodingToString HttpBody.Br = \"br\"`\n\n",
+     "page": "sig/HTTP_BODY.md#val-encodingtostring"
+    },
+    {
+     "kind": "val",
+     "name": "encodingFromString",
+     "spec": "val encodingFromString : string -> content_encoding option",
+     "doc": "`encodingFromString s` parses an HTTP `Content-Encoding` token case-insensitively (`\"x-gzip\"` maps to `Gzip`).\n\n",
+     "page": "sig/HTTP_BODY.md#val-encodingfromstring"
+    },
+    {
+     "kind": "val",
+     "name": "negotiateEncoding",
+     "spec": "val negotiateEncoding : string -> content_encoding",
+     "doc": "`negotiateEncoding acceptEncoding` picks the highest-priority mutually supported encoding from an `Accept-Encoding` header.\n\n",
+     "page": "sig/HTTP_BODY.md#val-negotiateencoding"
+    },
+    {
+     "kind": "val",
+     "name": "compressBytes",
+     "spec": "val compressBytes : content_encoding * Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`compressBytes (enc, data)` compresses `data` with `enc`.\n\n",
+     "page": "sig/HTTP_BODY.md#val-compressbytes"
+    },
+    {
+     "kind": "val",
+     "name": "decompressBytes",
+     "spec": "val decompressBytes : {encoding : content_encoding, maxBytes : int} -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompressBytes {encoding, maxBytes} data` decompresses `data` under strict output and window bomb caps.\n\nFor `Deflate`, decodes RFC 1950 ZLIB with raw RFC 1951 fallback.\n\n**Raises** `HttpError.Error` (`LimitExceeded` or `DecompressionError`) on bomb cap breach or corrupt input.\n\n",
+     "page": "sig/HTTP_BODY.md#val-decompressbytes"
+    },
+    {
+     "kind": "val",
+     "name": "decodeBodyStream",
+     "spec": "val decodeBodyStream : {encoding : content_encoding, maxBytes : int} -> HttpTypes.body -> HttpTypes.body",
+     "doc": "`decodeBodyStream {encoding, maxBytes} body` wraps `body` in a constant-memory streaming decoder enforcing `maxBytes`.\n\n",
+     "page": "sig/HTTP_BODY.md#val-decodebodystream"
+    },
+    {
+     "kind": "val",
+     "name": "parseQuery",
+     "spec": "val parseQuery : string -> (string * string) list",
+     "doc": "`parseQuery s` decodes a URL query or `application/x-www-form-urlencoded` string (`+` \\-\\> space, `%XX` hex decode).\n\n**Example** `HttpBody.parseQuery \"a=1&b=hello+world%21\" = [(\"a\", \"1\"), (\"b\", \"hello world!\")]`\n\n",
+     "page": "sig/HTTP_BODY.md#val-parsequery"
+    },
+    {
+     "kind": "val",
+     "name": "encodeQuery",
+     "spec": "val encodeQuery : (string * string) list -> string",
+     "doc": "`encodeQuery pairs` encodes `(key, value)` pairs as `application/x-www-form-urlencoded`.\n\n**Example** `HttpBody.encodeQuery [(\"k\", \"a b\")] = \"k=a%20b\"`\n\n",
+     "page": "sig/HTTP_BODY.md#val-encodequery"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMultipart",
+     "spec": "val encodeMultipart : {boundary : string, parts : multipart_part list} -> Word8Vector.vector",
+     "doc": "`encodeMultipart {boundary, parts}` serializes `parts` into a `multipart/form-data` payload.\n\n",
+     "page": "sig/HTTP_BODY.md#val-encodemultipart"
+    },
+    {
+     "kind": "val",
+     "name": "parseMultipart",
+     "spec": "val parseMultipart : {boundary : string, body : Word8Vector.vector, maxParts : int} -> multipart_part list",
+     "doc": "`parseMultipart {boundary, body, maxParts}` parses a `multipart/form-data` payload enforcing `maxParts`.\n\n**Raises** `HttpError.Error` (`InvalidFraming` or `LimitExceeded`) on malformed boundaries or excess parts.\n\n",
+     "page": "sig/HTTP_BODY.md#val-parsemultipart"
+    },
+    {
+     "kind": "val",
+     "name": "extractBoundary",
+     "spec": "val extractBoundary : string -> string option",
+     "doc": "`extractBoundary contentType` extracts the `boundary=...` parameter from a `multipart/*` `Content-Type` header.\n\n",
+     "page": "sig/HTTP_BODY.md#val-extractboundary"
+    },
+    {
+     "kind": "val",
+     "name": "formatSseEvent",
+     "spec": "val formatSseEvent : sse_event -> string",
+     "doc": "`formatSseEvent ev` serializes `ev` into RFC/WHATWG `text/event-stream` wire lines ending with `\\n\\n`.\n\n",
+     "page": "sig/HTTP_BODY.md#val-formatsseevent"
+    },
+    {
+     "kind": "val",
+     "name": "newSseReader",
+     "spec": "val newSseReader : unit -> sse_reader",
+     "doc": "`newSseReader ()` creates a stateful incremental SSE stream parser.\n\n",
+     "page": "sig/HTTP_BODY.md#val-newssereader"
+    },
+    {
+     "kind": "val",
+     "name": "feedSse",
+     "spec": "val feedSse : sse_reader * string -> sse_event list",
+     "doc": "`feedSse (r, chunk)` feeds UTF-8 bytes into `r` and returns all complete `sse_event`s delimited so far.\n\n",
+     "page": "sig/HTTP_BODY.md#val-feedsse"
+    },
+    {
+     "kind": "val",
+     "name": "basicAuthHeader",
+     "spec": "val basicAuthHeader : {user : string, password : string} -> string",
+     "doc": "`basicAuthHeader {user, password}` builds `\"Basic <base64>\"`.\n\n",
+     "page": "sig/HTTP_BODY.md#val-basicauthheader"
+    },
+    {
+     "kind": "val",
+     "name": "parseBasicAuth",
+     "spec": "val parseBasicAuth : string -> {user : string, password : string} option",
+     "doc": "`parseBasicAuth headerVal` decodes a `\"Basic ...\"` `Authorization` header into `{user, password}`.\n\n",
+     "page": "sig/HTTP_BODY.md#val-parsebasicauth"
+    },
+    {
+     "kind": "val",
+     "name": "bearerAuthHeader",
+     "spec": "val bearerAuthHeader : string -> string",
+     "doc": "`bearerAuthHeader token` builds `\"Bearer \" ^ token`.\n\n",
+     "page": "sig/HTTP_BODY.md#val-bearerauthheader"
+    },
+    {
+     "kind": "val",
+     "name": "parseBearerAuth",
+     "spec": "val parseBearerAuth : string -> string option",
+     "doc": "`parseBearerAuth headerVal` extracts the token from a `\"Bearer ...\"` `Authorization` header.\n\n",
+     "page": "sig/HTTP_BODY.md#val-parsebearerauth"
+    },
+    {
+     "kind": "val",
+     "name": "checkPreconditions",
+     "spec": "val checkPreconditions : {\n  method : HttpTypes.method,\n  headers : HttpTypes.headers,\n  etag : string option,\n  lastModified : DateTime.instant option\n} -> precondition_result",
+     "doc": "`checkPreconditions spec` evaluates `If-Match`, `If-Unmodified-Since`, `If-None-Match`, and `If-Modified-Since` per RFC 9110 section 13.2.2.\n\n",
+     "page": "sig/HTTP_BODY.md#val-checkpreconditions"
+    },
+    {
+     "kind": "val",
+     "name": "applyByteRange",
+     "spec": "val applyByteRange : {rangeHeader : string, totalLength : IntInf.int} -> (IntInf.int * IntInf.int) option",
+     "doc": "`applyByteRange {rangeHeader, totalLength}` resolves the first single byte range against `totalLength`, returning `SOME (start, endIncl)` or `NONE`.\n\n",
+     "page": "sig/HTTP_BODY.md#val-applybyterange"
+    }
+   ]
+  },
+  "HTTP_CLIENT": {
+   "doc": "Full-featured HTTP/1.1, HTTP/2 (`h2`/`h2c`), HTTP/3 (`h3` over QUIC), and\nHTTPS client with Alt-Svc discovery, safe cross-origin redirect handling,\ncookie jar, HTTP/HTTPS CONNECT proxies, automatic `gzip`/`deflate`/`br`/`zstd`\ndecompression, and `lib/pki` OCSP/CRL revocation fetchers.\n\n**See also** `HTTP_TYPES`, `HTTP_COOKIE`, `HTTP_BODY`, `HTTP_SERVER`, `HTTP`\n\n",
+   "page": "sig/HTTP_CLIENT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "protocol_policy",
+     "spec": "datatype protocol_policy =\n    Auto\n  | Http1Only\n  | Http2Only\n  | Http3Only\n  | PreferHttp3",
+     "doc": "Wire protocol negotiation policy.\n\n",
+     "page": "sig/HTTP_CLIENT.md#type-protocol_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "proxy_config",
+     "spec": "datatype proxy_config =\n    NoProxy\n  | HttpProxy of {host : string, port : int, auth : string option}",
+     "doc": "Optional HTTP forward proxy / HTTPS `CONNECT` tunnel configuration.\n\n",
+     "page": "sig/HTTP_CLIENT.md#type-proxy_config"
+    },
+    {
+     "kind": "type",
+     "name": "client_config",
+     "spec": "type client_config = {\n  tls : TlsConfig.client_config option,\n  quicVersion : Word32.word,\n  resolver : NetResolver.resolver,\n  protocolPolicy : protocol_policy,\n  enableAltSvc : bool,\n  cookieJar : HttpCookie.jar option,\n  proxy : proxy_config,\n  followRedirects : bool,\n  maxRedirects : int,\n  autoDecompress : bool,\n  defaultHeaders : HttpTypes.headers,\n  connectTimeout : Time.time,\n  requestTimeout : Time.time,\n  limits : HttpLimits.limits,\n  clock : unit -> DateTime.instant\n}",
+     "doc": "Client configuration controlling TLS, QUIC, redirects, cookies, decompression, timeouts, and limits.\n\n",
+     "page": "sig/HTTP_CLIENT.md#type-client_config"
+    },
+    {
+     "kind": "type",
+     "name": "client",
+     "spec": "type client",
+     "doc": "Reusable HTTP client holding Alt-Svc cache, cookie jar, and configuration.\n\n",
+     "page": "sig/HTTP_CLIENT.md#type-client"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : unit -> client_config",
+     "doc": "`defaultConfig ()` returns a safe default `client_config` (`Auto` HTTP/1.1 + HTTP/2 + Alt-Svc HTTP/3, system trust store, redirects and auto-decompression on).\n\n",
+     "page": "sig/HTTP_CLIENT.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : client_config -> client",
+     "doc": "`new cfg` constructs a reusable `client`.\n\n",
+     "page": "sig/HTTP_CLIENT.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "send",
+     "spec": "val send : client * HttpTypes.request -> HttpTypes.response",
+     "doc": "`send (cli, req)` executes `req` (following redirects, applying cookies, handling Alt-Svc upgrades and automatic decompression) and returns the final `response`.\n\n",
+     "page": "sig/HTTP_CLIENT.md#val-send"
+    },
+    {
+     "kind": "val",
+     "name": "sendWithRedirectCheck",
+     "spec": "val sendWithRedirectCheck : client * (string -> bool) * HttpTypes.request -> HttpTypes.response",
+     "doc": "`sendWithRedirectCheck (cli, allowUrl, req)` executes `req` while validating `allowUrl` on the initial URL and every redirect hop before following it.\n\n",
+     "page": "sig/HTTP_CLIENT.md#val-sendwithredirectcheck"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : client * string -> HttpTypes.response",
+     "doc": "`get (cli, url)` executes a `GET` request to `url`.\n\n",
+     "page": "sig/HTTP_CLIENT.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "post",
+     "spec": "val post : client * {url : string, contentType : string, body : HttpTypes.body} -> HttpTypes.response",
+     "doc": "`post (cli, {url, contentType, body})` executes a `POST` request to `url`.\n\n",
+     "page": "sig/HTTP_CLIENT.md#val-post"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : client -> unit",
+     "doc": "`close cli` clears cached state associated with `cli`.\n\n",
+     "page": "sig/HTTP_CLIENT.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "makePkiRevocationFetchers",
+     "spec": "val makePkiRevocationFetchers : client -> {\n  fetchCrl : string -> Word8Vector.vector option,\n  fetchOcsp : {url : string, requestDer : Word8Vector.vector} -> Word8Vector.vector option\n}",
+     "doc": "`makePkiRevocationFetchers cli` builds HTTP `fetchCrl` and `fetchOcsp` callbacks ready to pass into `PkiVerify` revocation checks.\n\n",
+     "page": "sig/HTTP_CLIENT.md#val-makepkirevocationfetchers"
+    }
+   ]
+  },
+  "HTTP_COOKIE": {
+   "doc": "RFC 6265bis HTTP `Set-Cookie` and `Cookie` codecs plus a scope-enforcing\ncookie jar (`Secure`, `Domain`, `Path`, `SameSite`, and expiration).\n\n**See also** `HTTP_TYPES`, `HTTP_CLIENT`\n\n",
+   "page": "sig/HTTP_COOKIE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "same_site",
+     "spec": "datatype same_site = Strict | Lax | NoneSite",
+     "doc": "RFC 6265bis `SameSite` attribute policy.\n\n",
+     "page": "sig/HTTP_COOKIE.md#type-same_site"
+    },
+    {
+     "kind": "type",
+     "name": "cookie",
+     "spec": "type cookie = {\n  name : string,\n  value : string,\n  domain : string option,\n  hostOnly : bool,\n  path : string option,\n  expires : DateTime.instant option,\n  maxAge : int option,\n  secure : bool,\n  httpOnly : bool,\n  sameSite : same_site option\n}",
+     "doc": "Parsed HTTP cookie with attributes.\n\n",
+     "page": "sig/HTTP_COOKIE.md#type-cookie"
+    },
+    {
+     "kind": "type",
+     "name": "jar",
+     "spec": "type jar",
+     "doc": "Mutable per-client cookie jar storing cookies across requests.\n\n",
+     "page": "sig/HTTP_COOKIE.md#type-jar"
+    },
+    {
+     "kind": "val",
+     "name": "parseSetCookie",
+     "spec": "val parseSetCookie : string -> cookie option",
+     "doc": "`parseSetCookie s` parses a `Set-Cookie` response header value into a `cookie`, returning `NONE` if malformed.\n\n",
+     "page": "sig/HTTP_COOKIE.md#val-parsesetcookie"
+    },
+    {
+     "kind": "val",
+     "name": "formatSetCookie",
+     "spec": "val formatSetCookie : cookie -> string",
+     "doc": "`formatSetCookie c` formats `c` as an RFC 6265bis `Set-Cookie` response header value.\n\n",
+     "page": "sig/HTTP_COOKIE.md#val-formatsetcookie"
+    },
+    {
+     "kind": "val",
+     "name": "parseCookieHeader",
+     "spec": "val parseCookieHeader : string -> (string * string) list",
+     "doc": "`parseCookieHeader s` parses a `Cookie` request header into `(name, value)` pairs.\n\n**Example** `HttpCookie.parseCookieHeader \"a=1; b=two\" = [(\"a\", \"1\"), (\"b\", \"two\")]`\n\n",
+     "page": "sig/HTTP_COOKIE.md#val-parsecookieheader"
+    },
+    {
+     "kind": "val",
+     "name": "formatCookieHeader",
+     "spec": "val formatCookieHeader : (string * string) list -> string",
+     "doc": "`formatCookieHeader pairs` formats `(name, value)` pairs as a `Cookie` request header value.\n\n**Example** `HttpCookie.formatCookieHeader [(\"a\", \"1\"), (\"b\", \"2\")] = \"a=1; b=2\"`\n\n",
+     "page": "sig/HTTP_COOKIE.md#val-formatcookieheader"
+    },
+    {
+     "kind": "val",
+     "name": "newJar",
+     "spec": "val newJar : unit -> jar",
+     "doc": "`newJar ()` allocates an empty mutable cookie jar.\n\n",
+     "page": "sig/HTTP_COOKIE.md#val-newjar"
+    },
+    {
+     "kind": "val",
+     "name": "store",
+     "spec": "val store : jar * {requestUrl : string, now : DateTime.instant, setCookieHeaders : string list} -> unit",
+     "doc": "`store (jar, {requestUrl, now, setCookieHeaders})` parses `Set-Cookie` headers for `requestUrl` at `now` and updates `jar`, enforcing domain/suffix and expiry rules.\n\n",
+     "page": "sig/HTTP_COOKIE.md#val-store"
+    },
+    {
+     "kind": "val",
+     "name": "cookiesForUrl",
+     "spec": "val cookiesForUrl : jar * {url : string, now : DateTime.instant} -> (string * string) list",
+     "doc": "`cookiesForUrl (jar, {url, now})` returns all non-expired `(name, value)` pairs matching `url`'s scheme (`Secure`), host (`Domain`/`hostOnly`), and path.\n\n",
+     "page": "sig/HTTP_COOKIE.md#val-cookiesforurl"
+    },
+    {
+     "kind": "val",
+     "name": "clearExpired",
+     "spec": "val clearExpired : jar * DateTime.instant -> unit",
+     "doc": "`clearExpired (jar, now)` evicts expired cookies from `jar`.\n\n",
+     "page": "sig/HTTP_COOKIE.md#val-clearexpired"
+    },
+    {
+     "kind": "val",
+     "name": "allCookies",
+     "spec": "val allCookies : jar -> cookie list",
+     "doc": "`allCookies jar` returns all currently stored cookies in `jar`.\n\n",
+     "page": "sig/HTTP_COOKIE.md#val-allcookies"
+    }
+   ]
+  },
+  "HTTP_ERROR": {
+   "doc": "Structured HTTP/1.1, HTTP/2, HTTP/3, WebSocket, and client/server error\nclassification.\n\n**See also** `HTTP_LIMITS`, `HTTP_TYPES`\n\n",
+   "page": "sig/HTTP_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "kind",
+     "spec": "datatype kind =\n    InvalidUri\n  | InvalidHeader\n  | InvalidFraming\n  | RequestSmuggling\n  | ProtocolError\n  | HpackError\n  | QpackError\n  | StreamError of IntInf.int\n  | ConnectionError of IntInf.int\n  | LimitExceeded\n  | DecompressionError\n  | TooManyRedirects\n  | WebSocketError\n  | TimedOut\n  | UnexpectedEof\n  | Closed\n  | Unsupported",
+     "doc": "Machine-distinguishable category of an HTTP failure.\n\n",
+     "page": "sig/HTTP_ERROR.md#type-kind"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = {\n  kind : kind,\n  code : string,\n  message : string\n}",
+     "doc": "Full HTTP error payload with category, stable short code, and human-readable message.\n\n",
+     "page": "sig/HTTP_ERROR.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of error",
+     "doc": "Raised on HTTP wire framing, header validation, protocol, decompression, redirect, or limit errors.\n\n",
+     "page": "sig/HTTP_ERROR.md#exn-error"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : kind * string * string -> 'a",
+     "doc": "`fail (kind, code, message)` raises `Error {kind = kind, code = code, message = message}`.\n\n",
+     "page": "sig/HTTP_ERROR.md#val-fail"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : error -> string",
+     "doc": "`toString err` formats `err` as a diagnostic string (`\"[CODE] message\"`).\n\n**Example** `HttpError.toString {kind = HttpError.InvalidHeader, code = \"HTTP-HDR\", message = \"bad\"} = \"[HTTP-HDR] bad\"`\n\n",
+     "page": "sig/HTTP_ERROR.md#val-tostring"
+    }
+   ]
+  },
+  "HTTP_HPACK": {
+   "doc": "Complete RFC 7541 HPACK header compression (61-entry static table, dynamic\nFIFO table with size updates, 257-symbol Huffman codec, never-indexed\nsensitive fields, and header-bomb caps).\n\n**See also** `HTTP2`, `HTTP_QPACK`, `HTTP_LIMITS`\n\n",
+   "page": "sig/HTTP_HPACK.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "header_field",
+     "spec": "type header_field = {name : string, value : string, sensitive : bool}",
+     "doc": "A single HTTP/2 or HTTP/3 header field pair (including pseudo-headers).\n\n",
+     "page": "sig/HTTP_HPACK.md#type-header_field"
+    },
+    {
+     "kind": "type",
+     "name": "encoder",
+     "spec": "type encoder",
+     "doc": "Mutable RFC 7541 HPACK encoder with dynamic table state.\n\n",
+     "page": "sig/HTTP_HPACK.md#type-encoder"
+    },
+    {
+     "kind": "type",
+     "name": "decoder",
+     "spec": "type decoder",
+     "doc": "Mutable RFC 7541 HPACK decoder with dynamic table state and bomb caps.\n\n",
+     "page": "sig/HTTP_HPACK.md#type-decoder"
+    },
+    {
+     "kind": "val",
+     "name": "pushPrefixInt",
+     "spec": "val pushPrefixInt : ByteBuf.t * int * Word8.word * int -> unit",
+     "doc": "`pushPrefixInt (buf, prefixBits, firstByteMask, value)` encodes non-negative integer `value` with `prefixBits` in `1..8` per RFC 7541 section 5.1.\n\n",
+     "page": "sig/HTTP_HPACK.md#val-pushprefixint"
+    },
+    {
+     "kind": "val",
+     "name": "decodePrefixInt",
+     "spec": "val decodePrefixInt : Word8Vector.vector * int * int -> int * int",
+     "doc": "`decodePrefixInt (v, off, prefixBits)` decodes an RFC 7541 prefix integer at `off`, returning `(value, nextOffset)`.\n\n**Raises** `HttpError.Error` (`HpackError`) on truncation or overflow.\n\n",
+     "page": "sig/HTTP_HPACK.md#val-decodeprefixint"
+    },
+    {
+     "kind": "val",
+     "name": "huffmanEncode",
+     "spec": "val huffmanEncode : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`huffmanEncode bytes` encodes `bytes` with the RFC 7541 Appendix B 257-symbol canonical Huffman table.\n\n**Example** `Hex.encode (HttpHpack.huffmanEncode (Byte.stringToBytes \"www.example.com\")) = \"f1e3c2e5f23a6ba0ab90f4ff\"`\n\n",
+     "page": "sig/HTTP_HPACK.md#val-huffmanencode"
+    },
+    {
+     "kind": "val",
+     "name": "huffmanDecode",
+     "spec": "val huffmanDecode : {maxOut : int} -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`huffmanDecode {maxOut} bytes` decodes RFC 7541 Appendix B Huffman-coded bytes enforcing strict EOS/padding rules and `maxOut` cap.\n\n**Raises** `HttpError.Error` (`HpackError` or `LimitExceeded`) on invalid padding, EOS symbol, or cap breach.\n\n",
+     "page": "sig/HTTP_HPACK.md#val-huffmandecode"
+    },
+    {
+     "kind": "val",
+     "name": "newEncoder",
+     "spec": "val newEncoder : {maxTableSize : int, useHuffman : bool} -> encoder",
+     "doc": "`newEncoder {maxTableSize, useHuffman}` creates a stateful HPACK encoder bounded by `maxTableSize`.\n\n",
+     "page": "sig/HTTP_HPACK.md#val-newencoder"
+    },
+    {
+     "kind": "val",
+     "name": "setEncoderMaxTableSize",
+     "spec": "val setEncoderMaxTableSize : encoder * int -> unit",
+     "doc": "`setEncoderMaxTableSize (enc, newMax)` updates the peer-advertised dynamic table cap (emitting a size-update instruction on the next `encode`).\n\n",
+     "page": "sig/HTTP_HPACK.md#val-setencodermaxtablesize"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : encoder * header_field list -> Word8Vector.vector",
+     "doc": "`encode (enc, fields)` encodes `fields` into an HPACK header block fragment.\n\n",
+     "page": "sig/HTTP_HPACK.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "newDecoder",
+     "spec": "val newDecoder : HttpLimits.limits -> decoder",
+     "doc": "`newDecoder limits` creates a stateful HPACK decoder enforcing `maxHpackTableSize`, `maxHeaderCount`, and `maxHeaderBytes`.\n\n",
+     "page": "sig/HTTP_HPACK.md#val-newdecoder"
+    },
+    {
+     "kind": "val",
+     "name": "setDecoderMaxTableSize",
+     "spec": "val setDecoderMaxTableSize : decoder * int -> unit",
+     "doc": "`setDecoderMaxTableSize (dec, newMax)` updates the upper bound allowed for peer dynamic table size updates.\n\n",
+     "page": "sig/HTTP_HPACK.md#val-setdecodermaxtablesize"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : decoder * Word8Vector.vector -> (string * string) list",
+     "doc": "`decode (dec, block)` decodes an HPACK header block fragment into `(name, value)` pairs.\n\n**Raises** `HttpError.Error` (`HpackError` or `LimitExceeded`) on invalid indices, illegal size updates, or header-bomb breaches.\n\n",
+     "page": "sig/HTTP_HPACK.md#val-decode"
+    }
+   ]
+  },
+  "HTTP_LIMITS": {
+   "doc": "Explicit memory, header, framing, decompression, and DoS bounds enforced\nacross HTTP/1.1, HTTP/2, HTTP/3, WebSocket, client, and server engines.\n\n**See also** `HTTP_ERROR`, `HTTP_TYPES`\n\n",
+   "page": "sig/HTTP_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxRequestLineBytes : int,\n  maxHeaderCount : int,\n  maxHeaderBytes : int,\n  maxBodyBytes : int,\n  maxDecompressedBytes : int,\n  maxChunkLineBytes : int,\n  maxHpackTableSize : int,\n  maxH2FrameSize : int,\n  maxH2ConcurrentStreams : int,\n  maxH2RapidResets : int,\n  maxH2ControlFrames : int,\n  maxQpackTableSize : int,\n  maxQpackBlockedStreams : int,\n  maxWsMessageBytes : int,\n  maxRedirects : int\n}",
+     "doc": "Comprehensive safety bounds record enforced by all HTTP engines.\n\n",
+     "page": "sig/HTTP_LIMITS.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaults",
+     "spec": "val defaults : limits",
+     "doc": "Production-safe defaults (128 headers, 64 KiB header bytes, 16 MiB body and decompression caps, 100 rapid resets, 10 redirects).\n\n**Example** `#maxHeaderCount HttpLimits.defaults = 128`\n\n",
+     "page": "sig/HTTP_LIMITS.md#val-defaults"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : limits",
+     "doc": "Tight limits suitable for adversarial / untrusted public endpoints and 16 MiB bounded-heap tests.\n\n**Example** `#maxBodyBytes HttpLimits.strict <= #maxBodyBytes HttpLimits.defaults`\n\n",
+     "page": "sig/HTTP_LIMITS.md#val-strict"
+    }
+   ]
+  },
+  "HTTP_QPACK": {
+   "doc": "Complete RFC 9204 QPACK header compression for HTTP/3: 99-entry Appendix A\nstatic table, dynamic FIFO table with Required Insert Count / Delta Base,\nencoder and decoder stream instructions, RFC 7541 Huffman coding, and\nbounded blocked-stream support.\n\n**See also** `HTTP3`, `HTTP_HPACK`, `HTTP_LIMITS`\n\n",
+   "page": "sig/HTTP_QPACK.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "decode_result",
+     "spec": "datatype decode_result =\n    Decoded of (string * string) list\n  | Blocked of {requiredInsertCount : int}",
+     "doc": "Outcome of decoding a QPACK-encoded field section (RFC 9204 section 4.5).\n\n",
+     "page": "sig/HTTP_QPACK.md#type-decode_result"
+    },
+    {
+     "kind": "type",
+     "name": "encoder",
+     "spec": "type encoder",
+     "doc": "Mutable RFC 9204 QPACK encoder state.\n\n",
+     "page": "sig/HTTP_QPACK.md#type-encoder"
+    },
+    {
+     "kind": "type",
+     "name": "decoder",
+     "spec": "type decoder",
+     "doc": "Mutable RFC 9204 QPACK decoder state.\n\n",
+     "page": "sig/HTTP_QPACK.md#type-decoder"
+    },
+    {
+     "kind": "val",
+     "name": "newEncoder",
+     "spec": "val newEncoder : {maxTableCapacity : int, maxBlockedStreams : int, useHuffman : bool} -> encoder",
+     "doc": "`newEncoder {maxTableCapacity, maxBlockedStreams, useHuffman}` creates a QPACK encoder.\n\n",
+     "page": "sig/HTTP_QPACK.md#val-newencoder"
+    },
+    {
+     "kind": "val",
+     "name": "setEncoderCapacity",
+     "spec": "val setEncoderCapacity : encoder * int -> unit",
+     "doc": "`setEncoderCapacity (enc, cap)` updates the encoder dynamic table capacity and queues a `Set Dynamic Table Capacity` encoder-stream instruction.\n\n",
+     "page": "sig/HTTP_QPACK.md#val-setencodercapacity"
+    },
+    {
+     "kind": "val",
+     "name": "encodeFieldSection",
+     "spec": "val encodeFieldSection : encoder * {streamId : IntInf.int, fields : HttpHpack.header_field list} -> Word8Vector.vector",
+     "doc": "`encodeFieldSection (enc, {streamId, fields})` encodes `fields` into a QPACK field section, queuing any dynamic table instructions.\n\n",
+     "page": "sig/HTTP_QPACK.md#val-encodefieldsection"
+    },
+    {
+     "kind": "val",
+     "name": "takeEncoderStream",
+     "spec": "val takeEncoderStream : encoder -> Word8Vector.vector",
+     "doc": "`takeEncoderStream enc` drains queued QPACK encoder-stream instruction bytes (stream type `0x02`).\n\n",
+     "page": "sig/HTTP_QPACK.md#val-takeencoderstream"
+    },
+    {
+     "kind": "val",
+     "name": "feedDecoderStream",
+     "spec": "val feedDecoderStream : encoder * Word8Vector.vector -> unit",
+     "doc": "`feedDecoderStream (enc, bytes)` processes incoming QPACK decoder-stream acknowledgments and cancellations (stream type `0x03`).\n\n",
+     "page": "sig/HTTP_QPACK.md#val-feeddecoderstream"
+    },
+    {
+     "kind": "val",
+     "name": "newDecoder",
+     "spec": "val newDecoder : HttpLimits.limits -> decoder",
+     "doc": "`newDecoder limits` creates a QPACK decoder enforcing `maxQpackTableSize`, `maxQpackBlockedStreams`, `maxHeaderCount`, and `maxHeaderBytes`.\n\n",
+     "page": "sig/HTTP_QPACK.md#val-newdecoder"
+    },
+    {
+     "kind": "val",
+     "name": "feedEncoderStream",
+     "spec": "val feedEncoderStream : decoder * Word8Vector.vector -> unit",
+     "doc": "`feedEncoderStream (dec, bytes)` processes incoming QPACK encoder-stream instructions (stream type `0x02`), updating the dynamic table and insert count.\n\n",
+     "page": "sig/HTTP_QPACK.md#val-feedencoderstream"
+    },
+    {
+     "kind": "val",
+     "name": "decodeFieldSection",
+     "spec": "val decodeFieldSection : decoder * {streamId : IntInf.int, block : Word8Vector.vector} -> decode_result",
+     "doc": "`decodeFieldSection (dec, {streamId, block})` decodes a QPACK field section into `Decoded pairs` or `Blocked {requiredInsertCount}`.\n\n",
+     "page": "sig/HTTP_QPACK.md#val-decodefieldsection"
+    },
+    {
+     "kind": "val",
+     "name": "takeDecoderStream",
+     "spec": "val takeDecoderStream : decoder -> Word8Vector.vector",
+     "doc": "`takeDecoderStream dec` drains queued QPACK decoder-stream instruction bytes (stream type `0x03`).\n\n",
+     "page": "sig/HTTP_QPACK.md#val-takedecoderstream"
+    },
+    {
+     "kind": "val",
+     "name": "decoderInsertCount",
+     "spec": "val decoderInsertCount : decoder -> int",
+     "doc": "`decoderInsertCount dec` returns the total number of dynamic table insertions processed by `dec`.\n\n",
+     "page": "sig/HTTP_QPACK.md#val-decoderinsertcount"
+    }
+   ]
+  },
+  "HTTP_ROUTER": {
+   "doc": "Composable HTTP router (`:param` and `*wildcard` paths, route groups),\nmiddleware chain (`cors`, `compress`, `maxBodySize`, `basicAuth`,\n`bearerAuth`, `securityHeaders`, `accessLog`, `recover`), and jail-checked\nstatic file server (`ETag`/`304`/`Range`/`206`).\n\n**See also** `HTTP_TYPES`, `HTTP_BODY`, `HTTP_SERVER`, `HTTP`\n\n",
+   "page": "sig/HTTP_ROUTER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "route_ctx",
+     "spec": "type route_ctx = {\n  req : HttpTypes.request,\n  params : (string * string) list\n}",
+     "doc": "Request context passed to route handlers containing matched path parameters.\n\n",
+     "page": "sig/HTTP_ROUTER.md#type-route_ctx"
+    },
+    {
+     "kind": "type",
+     "name": "route_handler",
+     "spec": "type route_handler = route_ctx -> HttpTypes.response",
+     "doc": "Route handler receiving `route_ctx` and returning a unified `HttpTypes.response`.\n\n",
+     "page": "sig/HTTP_ROUTER.md#type-route_handler"
+    },
+    {
+     "kind": "type",
+     "name": "middleware",
+     "spec": "type middleware = HttpServer.handler -> HttpServer.handler",
+     "doc": "Composable HTTP middleware transforming a `HttpServer.handler`.\n\n",
+     "page": "sig/HTTP_ROUTER.md#type-middleware"
+    },
+    {
+     "kind": "type",
+     "name": "router",
+     "spec": "type router",
+     "doc": "Immutable HTTP router configuration.\n\n",
+     "page": "sig/HTTP_ROUTER.md#type-router"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : router",
+     "doc": "Empty router returning `404 Not Found` (or `405 Method Not Allowed` with `Allow` when a path matches another method).\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "route",
+     "spec": "val route : HttpTypes.method * string * route_handler -> router -> router",
+     "doc": "`route (method, pattern, handler) r` registers `handler` for `method` and path `pattern` (supporting `:param` segments and trailing `*wildcard`).\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-route"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : string * route_handler -> router -> router",
+     "doc": "`get (pattern, handler) r` registers a `GET` route.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "post",
+     "spec": "val post : string * route_handler -> router -> router",
+     "doc": "`post (pattern, handler) r` registers a `POST` route.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-post"
+    },
+    {
+     "kind": "val",
+     "name": "put",
+     "spec": "val put : string * route_handler -> router -> router",
+     "doc": "`put (pattern, handler) r` registers a `PUT` route.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-put"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : string * route_handler -> router -> router",
+     "doc": "`delete (pattern, handler) r` registers a `DELETE` route.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-delete"
+    },
+    {
+     "kind": "val",
+     "name": "patch",
+     "spec": "val patch : string * route_handler -> router -> router",
+     "doc": "`patch (pattern, handler) r` registers a `PATCH` route.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-patch"
+    },
+    {
+     "kind": "val",
+     "name": "head",
+     "spec": "val head : string * route_handler -> router -> router",
+     "doc": "`head (pattern, handler) r` registers a `HEAD` route.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-head"
+    },
+    {
+     "kind": "val",
+     "name": "options",
+     "spec": "val options : string * route_handler -> router -> router",
+     "doc": "`options (pattern, handler) r` registers an `OPTIONS` route.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-options"
+    },
+    {
+     "kind": "val",
+     "name": "group",
+     "spec": "val group : string * router -> router -> router",
+     "doc": "`group (prefix, subRouter) r` mounts all routes of `subRouter` beneath `prefix`.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-group"
+    },
+    {
+     "kind": "val",
+     "name": "use",
+     "spec": "val use : middleware -> router -> router",
+     "doc": "`use mw r` wraps `r` with middleware `mw`.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-use"
+    },
+    {
+     "kind": "val",
+     "name": "toHandler",
+     "spec": "val toHandler : router -> HttpServer.handler",
+     "doc": "`toHandler r` compiles `r` into a unified `HttpServer.handler` usable across HTTP/1.1, HTTP/2, and HTTP/3.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-tohandler"
+    },
+    {
+     "kind": "val",
+     "name": "param",
+     "spec": "val param : route_ctx * string -> string option",
+     "doc": "`param (ctx, name)` looks up matched path parameter `name` in `ctx`.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-param"
+    },
+    {
+     "kind": "val",
+     "name": "queryParams",
+     "spec": "val queryParams : HttpTypes.request -> (string * string) list",
+     "doc": "`queryParams req` parses the query string of `#target req` via `HttpBody.parseQuery`.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-queryparams"
+    },
+    {
+     "kind": "val",
+     "name": "cors",
+     "spec": "val cors : {allowOrigin : string, allowMethods : string list, allowHeaders : string list} -> middleware",
+     "doc": "`cors spec` adds CORS response headers and answers `OPTIONS` preflight requests.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-cors"
+    },
+    {
+     "kind": "val",
+     "name": "compress",
+     "spec": "val compress : unit -> middleware",
+     "doc": "`compress ()` negotiates `Accept-Encoding` (`br`/`zstd`/`gzip`/`deflate`) and compresses response bodies `>= 64` bytes with `Vary: Accept-Encoding`.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-compress"
+    },
+    {
+     "kind": "val",
+     "name": "maxBodySize",
+     "spec": "val maxBodySize : int -> middleware",
+     "doc": "`maxBodySize limit` rejects requests whose known body length exceeds `limit` with `413 Content Too Large`.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-maxbodysize"
+    },
+    {
+     "kind": "val",
+     "name": "basicAuth",
+     "spec": "val basicAuth : {realm : string, verify : {user : string, password : string} -> bool} -> middleware",
+     "doc": "`basicAuth {realm, verify}` requires HTTP Basic authentication, replying `401 Unauthorized` with `WWW-Authenticate` on failure.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-basicauth"
+    },
+    {
+     "kind": "val",
+     "name": "bearerAuth",
+     "spec": "val bearerAuth : (string -> bool) -> middleware",
+     "doc": "`bearerAuth verify` requires HTTP Bearer token authentication, replying `401 Unauthorized` on failure.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-bearerauth"
+    },
+    {
+     "kind": "val",
+     "name": "securityHeaders",
+     "spec": "val securityHeaders : unit -> middleware",
+     "doc": "`securityHeaders ()` injects `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-securityheaders"
+    },
+    {
+     "kind": "val",
+     "name": "accessLog",
+     "spec": "val accessLog : ({method : string, target : string, status : int} -> unit) -> middleware",
+     "doc": "`accessLog logFn` invokes `logFn` after every request with method, target, and response status.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-accesslog"
+    },
+    {
+     "kind": "val",
+     "name": "recover",
+     "spec": "val recover : (exn -> unit) -> middleware",
+     "doc": "`recover onExn` catches uncaught handler exceptions, calls `onExn`, and returns `500 Internal Server Error`.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-recover"
+    },
+    {
+     "kind": "val",
+     "name": "staticDir",
+     "spec": "val staticDir : {root : string, indexFile : string option} -> route_handler",
+     "doc": "`staticDir {root, indexFile}` serves files safely jailed under `root` with MIME types, `ETag`/`304`, and `Range`/`206`/`416`.\n\nStrictly rejects `..`, backslashes, and NUL bytes with `403 Forbidden`.\n\n",
+     "page": "sig/HTTP_ROUTER.md#val-staticdir"
+    }
+   ]
+  },
+  "HTTP_SERVER": {
+   "doc": "Concurrent single-threaded `NetLoop` HTTP/1.1, HTTP/2 (`h2`/`h2c`), HTTP/3\n(QUIC UDP), HTTPS (`TlsLoop`), and dual-stack TCP+UDP (`listenAll` with\nautomatic `Alt-Svc`) server.\n\n**See also** `HTTP_TYPES`, `HTTP_ROUTER`, `HTTP_CLIENT`, `HTTP`, `NET_LOOP`\n\n",
+   "page": "sig/HTTP_SERVER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "handler",
+     "spec": "type handler = HttpTypes.request -> HttpTypes.response",
+     "doc": "Unified request handler invoked across HTTP/1.1, HTTP/2, and HTTP/3.\n\n",
+     "page": "sig/HTTP_SERVER.md#type-handler"
+    },
+    {
+     "kind": "type",
+     "name": "server_config",
+     "spec": "type server_config = {\n  tls : TlsConfig.server_config option,\n  enableHttp1 : bool,\n  enableHttp2 : bool,\n  enableHttp3 : bool,\n  advertiseAltSvc : bool,\n  autoCompress : bool,\n  requireQuicRetry : bool,\n  limits : HttpLimits.limits,\n  clock : unit -> DateTime.instant\n}",
+     "doc": "Server configuration controlling TLS, enabled protocols, `Alt-Svc` advertisement, compression, limits, and wall clock.\n\n",
+     "page": "sig/HTTP_SERVER.md#type-server_config"
+    },
+    {
+     "kind": "type",
+     "name": "server",
+     "spec": "type server",
+     "doc": "Running HTTP/HTTPS/HTTP3 server bound to a `NetLoop.loop`.\n\n",
+     "page": "sig/HTTP_SERVER.md#type-server"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : unit -> server_config",
+     "doc": "`defaultConfig ()` returns a safe default `server_config` (`enableHttp1 = true`, `enableHttp2 = true`, `enableHttp3 = true`, `advertiseAltSvc = true`).\n\n",
+     "page": "sig/HTTP_SERVER.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "listenHttp",
+     "spec": "val listenHttp : NetLoop.loop * {addr : SockAddr.t, config : server_config, handler : handler} -> server",
+     "doc": "`listenHttp (lp, {addr, config, handler})` starts a cleartext TCP server supporting HTTP/1.1 keep-alive and HTTP/2 cleartext prior-knowledge (`h2c`).\n\n",
+     "page": "sig/HTTP_SERVER.md#val-listenhttp"
+    },
+    {
+     "kind": "val",
+     "name": "listenHttps",
+     "spec": "val listenHttps : NetLoop.loop * {addr : SockAddr.t, config : server_config, handler : handler} -> server",
+     "doc": "`listenHttps (lp, {addr, config, handler})` starts a TLS TCP server (`TlsLoop`) negotiating `h2` and `http/1.1` via ALPN.\n\n**Raises** `HttpError.Error` (`Unsupported`) if `#tls config` is `NONE`.\n\n",
+     "page": "sig/HTTP_SERVER.md#val-listenhttps"
+    },
+    {
+     "kind": "val",
+     "name": "listenHttp3",
+     "spec": "val listenHttp3 : NetLoop.loop * {addr : SockAddr.t, config : server_config, handler : handler} -> server",
+     "doc": "`listenHttp3 (lp, {addr, config, handler})` starts a QUIC UDP HTTP/3 server (`Quic.listen` with ALPN `[\"h3\"]`).\n\n**Raises** `HttpError.Error` (`Unsupported`) if `#tls config` is `NONE`.\n\n",
+     "page": "sig/HTTP_SERVER.md#val-listenhttp3"
+    },
+    {
+     "kind": "val",
+     "name": "listenAll",
+     "spec": "val listenAll : NetLoop.loop * {addr : SockAddr.t, config : server_config, handler : handler} -> server",
+     "doc": "`listenAll (lp, {addr, config, handler})` binds TCP HTTPS (HTTP/1.1 + HTTP/2) and UDP QUIC (HTTP/3) on the same port in `lp`.\n\nAutomatically injects `Alt-Svc: h3=\":port\"; ma=86400` on TCP responses when `#advertiseAltSvc config` is `true`.\n\n",
+     "page": "sig/HTTP_SERVER.md#val-listenall"
+    },
+    {
+     "kind": "val",
+     "name": "tcpAddr",
+     "spec": "val tcpAddr : server -> SockAddr.t option",
+     "doc": "`tcpAddr srv` returns the bound TCP socket address of `srv`, if TCP is active.\n\n",
+     "page": "sig/HTTP_SERVER.md#val-tcpaddr"
+    },
+    {
+     "kind": "val",
+     "name": "udpAddr",
+     "spec": "val udpAddr : server -> SockAddr.t option",
+     "doc": "`udpAddr srv` returns the bound UDP QUIC socket address of `srv`, if HTTP/3 is active.\n\n",
+     "page": "sig/HTTP_SERVER.md#val-udpaddr"
+    },
+    {
+     "kind": "val",
+     "name": "shutdown",
+     "spec": "val shutdown : server -> unit",
+     "doc": "`shutdown srv` cancels all acceptors/listeners and closes underlying sockets.\n\n",
+     "page": "sig/HTTP_SERVER.md#val-shutdown"
+    }
+   ]
+  },
+  "HTTP_TYPES": {
+   "doc": "Unified HTTP/1.1, HTTP/2, and HTTP/3 request, response, status, method,\nRFC 9110 validated headers, streaming bodies, and structured header helpers.\n\n**See also** `HTTP_ERROR`, `HTTP_LIMITS`, `HTTP_COOKIE`, `HTTP_BODY`\n\n",
+   "page": "sig/HTTP_TYPES.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "version",
+     "spec": "datatype version = Http10 | Http11 | Http2 | Http3",
+     "doc": "HTTP wire protocol version.\n\n",
+     "page": "sig/HTTP_TYPES.md#type-version"
+    },
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    Get | Head | Post | Put | Delete | Connect | Options | Trace | Patch\n  | CustomMethod of string",
+     "doc": "Standard and extension HTTP request methods (RFC 9110 section 9).\n\n",
+     "page": "sig/HTTP_TYPES.md#type-method"
+    },
+    {
+     "kind": "type",
+     "name": "status",
+     "spec": "type status = int",
+     "doc": "Numeric HTTP status code (`100`..`599`).\n\n",
+     "page": "sig/HTTP_TYPES.md#type-status"
+    },
+    {
+     "kind": "type",
+     "name": "headers",
+     "spec": "type headers",
+     "doc": "Case-insensitive, order-preserving HTTP header collection with strict RFC 9110 field validation.\n\n",
+     "page": "sig/HTTP_TYPES.md#type-headers"
+    },
+    {
+     "kind": "datatype",
+     "name": "body",
+     "spec": "datatype body =\n    Empty\n  | Bytes of Word8Vector.vector\n  | Stream of {\n      length : IntInf.int option,\n      read : int -> Word8Vector.vector,\n      close : unit -> unit\n    }",
+     "doc": "Streaming-first HTTP message body (`Empty`, in-memory `Bytes`, or incremental `Stream`).\n\n",
+     "page": "sig/HTTP_TYPES.md#type-body"
+    },
+    {
+     "kind": "type",
+     "name": "request",
+     "spec": "type request = {\n  version : version,\n  method : method,\n  scheme : string,\n  authority : string,\n  target : string,\n  headers : headers,\n  body : body,\n  trailers : headers option ref,\n  remoteAddr : SockAddr.t option,\n  tlsInfo : TlsTypes.connection_info option\n}",
+     "doc": "Unified HTTP request representation across HTTP/1.1, HTTP/2, and HTTP/3.\n\n",
+     "page": "sig/HTTP_TYPES.md#type-request"
+    },
+    {
+     "kind": "type",
+     "name": "response",
+     "spec": "type response = {\n  version : version,\n  status : status,\n  reason : string,\n  headers : headers,\n  body : body,\n  trailers : headers option ref\n}",
+     "doc": "Unified HTTP response representation across HTTP/1.1, HTTP/2, and HTTP/3.\n\n",
+     "page": "sig/HTTP_TYPES.md#type-response"
+    },
+    {
+     "kind": "type",
+     "name": "alt_svc",
+     "spec": "type alt_svc = {\n  protocol : string,\n  host : string option,\n  port : int,\n  maxAgeSec : int\n}",
+     "doc": "Parsed RFC 7838 `Alt-Svc` advertisement entry.\n\n",
+     "page": "sig/HTTP_TYPES.md#type-alt_svc"
+    },
+    {
+     "kind": "datatype",
+     "name": "byte_range",
+     "spec": "datatype byte_range =\n    RangeSpan of IntInf.int * IntInf.int\n  | RangeFrom of IntInf.int\n  | RangeSuffix of IntInf.int",
+     "doc": "Parsed RFC 9110 `Range: bytes=...` single-range specifier.\n\n",
+     "page": "sig/HTTP_TYPES.md#type-byte_range"
+    },
+    {
+     "kind": "val",
+     "name": "versionToString",
+     "spec": "val versionToString : version -> string",
+     "doc": "`versionToString v` formats `v` (`\"HTTP/1.0\"`, `\"HTTP/1.1\"`, `\"HTTP/2\"`, `\"HTTP/3\"`).\n\n**Example** `HttpTypes.versionToString HttpTypes.Http3 = \"HTTP/3\"`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-versiontostring"
+    },
+    {
+     "kind": "val",
+     "name": "methodToString",
+     "spec": "val methodToString : method -> string",
+     "doc": "`methodToString m` formats `m` as its uppercase RFC 9110 token (`\"GET\"`, `\"POST\"`, ...).\n\n**Example** `HttpTypes.methodToString HttpTypes.Post = \"POST\"`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-methodtostring"
+    },
+    {
+     "kind": "val",
+     "name": "methodFromString",
+     "spec": "val methodFromString : string -> method",
+     "doc": "`methodFromString s` parses an RFC 9110 method token, rejecting invalid token characters.\n\n**Raises** `HttpError.Error` (`InvalidHeader`) on invalid token characters.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-methodfromstring"
+    },
+    {
+     "kind": "val",
+     "name": "isSafeMethod",
+     "spec": "val isSafeMethod : method -> bool",
+     "doc": "`isSafeMethod m` returns `true` for RFC 9110 safe methods (`GET`, `HEAD`, `OPTIONS`, `TRACE`).\n\n**Example** `HttpTypes.isSafeMethod HttpTypes.Get andalso not (HttpTypes.isSafeMethod HttpTypes.Post)`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-issafemethod"
+    },
+    {
+     "kind": "val",
+     "name": "isIdempotentMethod",
+     "spec": "val isIdempotentMethod : method -> bool",
+     "doc": "`isIdempotentMethod m` returns `true` for RFC 9110 idempotent methods (`GET`, `HEAD`, `OPTIONS`, `TRACE`, `PUT`, `DELETE`).\n\n",
+     "page": "sig/HTTP_TYPES.md#val-isidempotentmethod"
+    },
+    {
+     "kind": "val",
+     "name": "reasonPhrase",
+     "spec": "val reasonPhrase : status -> string",
+     "doc": "`reasonPhrase code` returns the standard RFC 9110 English reason phrase for `code`.\n\n**Example** `HttpTypes.reasonPhrase 404 = \"Not Found\"`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-reasonphrase"
+    },
+    {
+     "kind": "val",
+     "name": "statusSwitchingProtocols",
+     "spec": "val statusSwitchingProtocols : status",
+     "doc": "`101 Switching Protocols`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusswitchingprotocols"
+    },
+    {
+     "kind": "val",
+     "name": "statusOk",
+     "spec": "val statusOk : status",
+     "doc": "`200 OK`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusok"
+    },
+    {
+     "kind": "val",
+     "name": "statusCreated",
+     "spec": "val statusCreated : status",
+     "doc": "`201 Created`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statuscreated"
+    },
+    {
+     "kind": "val",
+     "name": "statusNoContent",
+     "spec": "val statusNoContent : status",
+     "doc": "`204 No Content`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusnocontent"
+    },
+    {
+     "kind": "val",
+     "name": "statusPartialContent",
+     "spec": "val statusPartialContent : status",
+     "doc": "`206 Partial Content`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statuspartialcontent"
+    },
+    {
+     "kind": "val",
+     "name": "statusMovedPermanently",
+     "spec": "val statusMovedPermanently : status",
+     "doc": "`301 Moved Permanently`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusmovedpermanently"
+    },
+    {
+     "kind": "val",
+     "name": "statusFound",
+     "spec": "val statusFound : status",
+     "doc": "`302 Found`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusfound"
+    },
+    {
+     "kind": "val",
+     "name": "statusSeeOther",
+     "spec": "val statusSeeOther : status",
+     "doc": "`303 See Other`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusseeother"
+    },
+    {
+     "kind": "val",
+     "name": "statusNotModified",
+     "spec": "val statusNotModified : status",
+     "doc": "`304 Not Modified`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusnotmodified"
+    },
+    {
+     "kind": "val",
+     "name": "statusTemporaryRedirect",
+     "spec": "val statusTemporaryRedirect : status",
+     "doc": "`307 Temporary Redirect`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statustemporaryredirect"
+    },
+    {
+     "kind": "val",
+     "name": "statusPermanentRedirect",
+     "spec": "val statusPermanentRedirect : status",
+     "doc": "`308 Permanent Redirect`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statuspermanentredirect"
+    },
+    {
+     "kind": "val",
+     "name": "statusBadRequest",
+     "spec": "val statusBadRequest : status",
+     "doc": "`400 Bad Request`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusbadrequest"
+    },
+    {
+     "kind": "val",
+     "name": "statusUnauthorized",
+     "spec": "val statusUnauthorized : status",
+     "doc": "`401 Unauthorized`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusunauthorized"
+    },
+    {
+     "kind": "val",
+     "name": "statusForbidden",
+     "spec": "val statusForbidden : status",
+     "doc": "`403 Forbidden`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusforbidden"
+    },
+    {
+     "kind": "val",
+     "name": "statusNotFound",
+     "spec": "val statusNotFound : status",
+     "doc": "`404 Not Found`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusnotfound"
+    },
+    {
+     "kind": "val",
+     "name": "statusMethodNotAllowed",
+     "spec": "val statusMethodNotAllowed : status",
+     "doc": "`405 Method Not Allowed`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusmethodnotallowed"
+    },
+    {
+     "kind": "val",
+     "name": "statusRequestTimeout",
+     "spec": "val statusRequestTimeout : status",
+     "doc": "`408 Request Timeout`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusrequesttimeout"
+    },
+    {
+     "kind": "val",
+     "name": "statusConflict",
+     "spec": "val statusConflict : status",
+     "doc": "`409 Conflict`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusconflict"
+    },
+    {
+     "kind": "val",
+     "name": "statusGone",
+     "spec": "val statusGone : status",
+     "doc": "`410 Gone`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusgone"
+    },
+    {
+     "kind": "val",
+     "name": "statusLengthRequired",
+     "spec": "val statusLengthRequired : status",
+     "doc": "`411 Length Required`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statuslengthrequired"
+    },
+    {
+     "kind": "val",
+     "name": "statusPreconditionFailed",
+     "spec": "val statusPreconditionFailed : status",
+     "doc": "`412 Precondition Failed`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statuspreconditionfailed"
+    },
+    {
+     "kind": "val",
+     "name": "statusPayloadTooLarge",
+     "spec": "val statusPayloadTooLarge : status",
+     "doc": "`413 Content Too Large`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statuspayloadtoolarge"
+    },
+    {
+     "kind": "val",
+     "name": "statusUriTooLong",
+     "spec": "val statusUriTooLong : status",
+     "doc": "`414 URI Too Long`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusuritoolong"
+    },
+    {
+     "kind": "val",
+     "name": "statusUnsupportedMediaType",
+     "spec": "val statusUnsupportedMediaType : status",
+     "doc": "`415 Unsupported Media Type`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusunsupportedmediatype"
+    },
+    {
+     "kind": "val",
+     "name": "statusRangeNotSatisfiable",
+     "spec": "val statusRangeNotSatisfiable : status",
+     "doc": "`416 Range Not Satisfiable`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusrangenotsatisfiable"
+    },
+    {
+     "kind": "val",
+     "name": "statusTooManyRequests",
+     "spec": "val statusTooManyRequests : status",
+     "doc": "`429 Too Many Requests`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statustoomanyrequests"
+    },
+    {
+     "kind": "val",
+     "name": "statusRequestHeaderFieldsTooLarge",
+     "spec": "val statusRequestHeaderFieldsTooLarge : status",
+     "doc": "`431 Request Header Fields Too Large`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusrequestheaderfieldstoolarge"
+    },
+    {
+     "kind": "val",
+     "name": "statusInternalServerError",
+     "spec": "val statusInternalServerError : status",
+     "doc": "`500 Internal Server Error`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusinternalservererror"
+    },
+    {
+     "kind": "val",
+     "name": "statusNotImplemented",
+     "spec": "val statusNotImplemented : status",
+     "doc": "`501 Not Implemented`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusnotimplemented"
+    },
+    {
+     "kind": "val",
+     "name": "statusBadGateway",
+     "spec": "val statusBadGateway : status",
+     "doc": "`502 Bad Gateway`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusbadgateway"
+    },
+    {
+     "kind": "val",
+     "name": "statusServiceUnavailable",
+     "spec": "val statusServiceUnavailable : status",
+     "doc": "`503 Service Unavailable`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusserviceunavailable"
+    },
+    {
+     "kind": "val",
+     "name": "statusGatewayTimeout",
+     "spec": "val statusGatewayTimeout : status",
+     "doc": "`504 Gateway Timeout`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statusgatewaytimeout"
+    },
+    {
+     "kind": "val",
+     "name": "statusHttpVersionNotSupported",
+     "spec": "val statusHttpVersionNotSupported : status",
+     "doc": "`505 HTTP Version Not Supported`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-statushttpversionnotsupported"
+    },
+    {
+     "kind": "val",
+     "name": "isValidFieldName",
+     "spec": "val isValidFieldName : string -> bool",
+     "doc": "`isValidFieldName s` checks that `s` is a non-empty RFC 9110 `token` (`tchar+`).\n\n**Example** `HttpTypes.isValidFieldName \"Content-Type\" andalso not (HttpTypes.isValidFieldName \"Bad Header\")`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-isvalidfieldname"
+    },
+    {
+     "kind": "val",
+     "name": "isValidFieldValue",
+     "spec": "val isValidFieldValue : string -> bool",
+     "doc": "`isValidFieldValue s` checks that `s` contains no CR (`\\r`), LF (`\\n`), or NUL (`\\0`) bytes (header injection defense).\n\n**Example** `HttpTypes.isValidFieldValue \"text/plain\" andalso not (HttpTypes.isValidFieldValue \"a\\r\\nb\")`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-isvalidfieldvalue"
+    },
+    {
+     "kind": "val",
+     "name": "emptyHeaders",
+     "spec": "val emptyHeaders : headers",
+     "doc": "Empty header collection.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-emptyheaders"
+    },
+    {
+     "kind": "val",
+     "name": "headersFromList",
+     "spec": "val headersFromList : (string * string) list -> headers",
+     "doc": "`headersFromList pairs` constructs validated headers from `(name, value)` pairs.\n\n**Raises** `HttpError.Error` (`InvalidHeader`) if any name or value fails RFC 9110 validation.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-headersfromlist"
+    },
+    {
+     "kind": "val",
+     "name": "headersToList",
+     "spec": "val headersToList : headers -> (string * string) list",
+     "doc": "`headersToList h` returns all `(name, value)` pairs in insertion order.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-headerstolist"
+    },
+    {
+     "kind": "val",
+     "name": "getHeader",
+     "spec": "val getHeader : headers * string -> string option",
+     "doc": "`getHeader (h, name)` returns the first header value matching `name` case-insensitively.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-getheader"
+    },
+    {
+     "kind": "val",
+     "name": "getAllHeaders",
+     "spec": "val getAllHeaders : headers * string -> string list",
+     "doc": "`getAllHeaders (h, name)` returns all values matching `name` case-insensitively in order.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-getallheaders"
+    },
+    {
+     "kind": "val",
+     "name": "hasHeader",
+     "spec": "val hasHeader : headers * string -> bool",
+     "doc": "`hasHeader (h, name)` returns `true` iff at least one header matches `name` case-insensitively.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-hasheader"
+    },
+    {
+     "kind": "val",
+     "name": "setHeader",
+     "spec": "val setHeader : headers * string * string -> headers",
+     "doc": "`setHeader (h, name, value)` replaces all occurrences of `name` with a single `(name, value)` pair.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-setheader"
+    },
+    {
+     "kind": "val",
+     "name": "addHeader",
+     "spec": "val addHeader : headers * string * string -> headers",
+     "doc": "`addHeader (h, name, value)` appends `(name, value)` without removing existing headers with the same name.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-addheader"
+    },
+    {
+     "kind": "val",
+     "name": "removeHeader",
+     "spec": "val removeHeader : headers * string -> headers",
+     "doc": "`removeHeader (h, name)` removes all occurrences of `name` case-insensitively.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-removeheader"
+    },
+    {
+     "kind": "val",
+     "name": "mergeHeaders",
+     "spec": "val mergeHeaders : headers * headers -> headers",
+     "doc": "`mergeHeaders (base, extra)` appends all entries of `extra` onto `base`.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-mergeheaders"
+    },
+    {
+     "kind": "val",
+     "name": "parseAccept",
+     "spec": "val parseAccept : string -> (string * int) list",
+     "doc": "`parseAccept headerVal` parses an RFC 9110 `Accept` or `Accept-Encoding` header into `(token, qMillis)` sorted by descending quality weight (`0..1000`).\n\n",
+     "page": "sig/HTTP_TYPES.md#val-parseaccept"
+    },
+    {
+     "kind": "val",
+     "name": "parseByteRange",
+     "spec": "val parseByteRange : string -> byte_range list option",
+     "doc": "`parseByteRange headerVal` parses an RFC 9110 `Range: bytes=...` header into byte range specifiers.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-parsebyterange"
+    },
+    {
+     "kind": "val",
+     "name": "parseAltSvc",
+     "spec": "val parseAltSvc : string -> alt_svc list",
+     "doc": "`parseAltSvc headerVal` parses an RFC 7838 `Alt-Svc` header into `alt_svc` entries.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-parsealtsvc"
+    },
+    {
+     "kind": "val",
+     "name": "formatAltSvc",
+     "spec": "val formatAltSvc : alt_svc -> string",
+     "doc": "`formatAltSvc alt` formats an RFC 7838 `Alt-Svc` value (e.g. `h3=\":443\"; ma=86400`).\n\n**Example** `HttpTypes.formatAltSvc {protocol = \"h3\", host = NONE, port = 443, maxAgeSec = 86400} = \"h3=\\\":443\\\"; ma=86400\"`\n\n",
+     "page": "sig/HTTP_TYPES.md#val-formataltsvc"
+    },
+    {
+     "kind": "val",
+     "name": "parseCacheControl",
+     "spec": "val parseCacheControl : string -> (string * string option) list",
+     "doc": "`parseCacheControl headerVal` parses comma-separated RFC 9111 `Cache-Control` `(directive, valueOpt)` pairs in lowercase.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-parsecachecontrol"
+    },
+    {
+     "kind": "val",
+     "name": "etagMatches",
+     "spec": "val etagMatches : {strong : bool, a : string, b : string} -> bool",
+     "doc": "`etagMatches {strong, a, b}` compares two RFC 9110 entity-tags using strong (`strong = true`) or weak (`strong = false`) comparison.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-etagmatches"
+    },
+    {
+     "kind": "val",
+     "name": "makeRequest",
+     "spec": "val makeRequest : {method : method, url : string, headers : headers, body : body} -> request",
+     "doc": "`makeRequest {method, url, headers, body}` parses `url` via `Uri.parse` and constructs a `request`.\n\n**Raises** `HttpError.Error` (`InvalidUri`) on malformed or non-HTTP(S) URLs.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-makerequest"
+    },
+    {
+     "kind": "val",
+     "name": "makeResponse",
+     "spec": "val makeResponse : {status : status, headers : headers, body : body} -> response",
+     "doc": "`makeResponse {status, headers, body}` constructs an HTTP/1.1 response with the default reason phrase for `status`.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-makeresponse"
+    },
+    {
+     "kind": "val",
+     "name": "textBody",
+     "spec": "val textBody : string -> body",
+     "doc": "`textBody s` wraps UTF-8 string `s` in `Bytes`.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-textbody"
+    },
+    {
+     "kind": "val",
+     "name": "jsonBody",
+     "spec": "val jsonBody : Json.value -> body",
+     "doc": "`jsonBody v` encodes JSON value `v` to UTF-8 `Bytes`.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-jsonbody"
+    },
+    {
+     "kind": "val",
+     "name": "textResponse",
+     "spec": "val textResponse : status * string -> response",
+     "doc": "`textResponse (status, text)` creates a `text/plain; charset=utf-8` response.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-textresponse"
+    },
+    {
+     "kind": "val",
+     "name": "jsonResponse",
+     "spec": "val jsonResponse : status * Json.value -> response",
+     "doc": "`jsonResponse (status, v)` creates an `application/json; charset=utf-8` response.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-jsonresponse"
+    },
+    {
+     "kind": "val",
+     "name": "bytesResponse",
+     "spec": "val bytesResponse : status * string * Word8Vector.vector -> response",
+     "doc": "`bytesResponse (status, contentType, bytes)` creates a binary response with `Content-Type` and `Content-Length`.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-bytesresponse"
+    },
+    {
+     "kind": "val",
+     "name": "bodyLength",
+     "spec": "val bodyLength : body -> IntInf.int option",
+     "doc": "`bodyLength b` returns `SOME n` if the exact byte length of `b` is known up front (`Empty`, `Bytes`, or fixed-length `Stream`).\n\n",
+     "page": "sig/HTTP_TYPES.md#val-bodylength"
+    },
+    {
+     "kind": "val",
+     "name": "readBodyBytes",
+     "spec": "val readBodyBytes : {maxBytes : int} -> body -> Word8Vector.vector",
+     "doc": "`readBodyBytes {maxBytes} b` materializes `b` into a byte vector enforcing `maxBytes`, closing any `Stream` on exit.\n\n**Raises** `HttpError.Error` (`LimitExceeded`) if `b` exceeds `maxBytes`.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-readbodybytes"
+    },
+    {
+     "kind": "val",
+     "name": "readBodyText",
+     "spec": "val readBodyText : {maxBytes : int} -> body -> string",
+     "doc": "`readBodyText {maxBytes} b` materializes `b` as a string enforcing `maxBytes`.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-readbodytext"
+    },
+    {
+     "kind": "val",
+     "name": "readBodyJson",
+     "spec": "val readBodyJson : {maxBytes : int} -> body -> Json.value",
+     "doc": "`readBodyJson {maxBytes} b` materializes `b` and parses it as JSON enforcing `maxBytes`.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-readbodyjson"
+    },
+    {
+     "kind": "val",
+     "name": "closeBody",
+     "spec": "val closeBody : body -> unit",
+     "doc": "`closeBody b` releases any underlying stream resources held by `b`.\n\n",
+     "page": "sig/HTTP_TYPES.md#val-closebody"
+    }
+   ]
+  },
+  "HTTP_WS": {
+   "doc": "RFC 6455 and RFC 8441 WebSocket wire framing, masking, fragmentation\nreassembly, and HTTP/1.1 `Upgrade` \\+ HTTP/2 Extended `CONNECT` handshake\nhelpers.\n\n**See also** `HTTP_TYPES`, `HTTP1`, `HTTP2`, `HTTP_LIMITS`\n\n",
+   "page": "sig/HTTP_WS.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "opcode",
+     "spec": "datatype opcode =\n    Continuation\n  | Text\n  | Binary\n  | Close\n  | Ping\n  | Pong",
+     "doc": "RFC 6455 section 5.2 WebSocket frame opcodes.\n\n",
+     "page": "sig/HTTP_WS.md#type-opcode"
+    },
+    {
+     "kind": "type",
+     "name": "frame",
+     "spec": "type frame = {\n  fin : bool,\n  opcode : opcode,\n  masked : bool,\n  maskKey : Word8Vector.vector option,\n  payload : Word8Vector.vector\n}",
+     "doc": "A decoded or outbound RFC 6455 WebSocket frame.\n\n",
+     "page": "sig/HTTP_WS.md#type-frame"
+    },
+    {
+     "kind": "datatype",
+     "name": "message",
+     "spec": "datatype message =\n    TextMsg of string\n  | BinaryMsg of Word8Vector.vector\n  | PingMsg of Word8Vector.vector\n  | PongMsg of Word8Vector.vector\n  | CloseMsg of {code : int option, reason : string}",
+     "doc": "Reassembled high-level WebSocket message or control frame.\n\n",
+     "page": "sig/HTTP_WS.md#type-message"
+    },
+    {
+     "kind": "type",
+     "name": "decoder",
+     "spec": "type decoder",
+     "doc": "Stateful incremental WebSocket frame decoder and fragment reassembler.\n\n",
+     "page": "sig/HTTP_WS.md#type-decoder"
+    },
+    {
+     "kind": "val",
+     "name": "computeAcceptKey",
+     "spec": "val computeAcceptKey : string -> string",
+     "doc": "`computeAcceptKey secWebSocketKey` computes RFC 6455 section 1.3 `Base64(SHA-1(key || GUID))`.\n\n**Example** `HttpWs.computeAcceptKey \"dGhlIHNhbXBsZSBub25jZQ==\" = \"s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\"`\n\n",
+     "page": "sig/HTTP_WS.md#val-computeacceptkey"
+    },
+    {
+     "kind": "val",
+     "name": "generateClientKey",
+     "spec": "val generateClientKey : CryptoRandom.source -> string",
+     "doc": "`generateClientKey rng` generates a random 16-byte Base64 `Sec-WebSocket-Key`.\n\n",
+     "page": "sig/HTTP_WS.md#val-generateclientkey"
+    },
+    {
+     "kind": "val",
+     "name": "clientUpgradeHeaders",
+     "spec": "val clientUpgradeHeaders : {key : string, protocols : string list} -> HttpTypes.headers",
+     "doc": "`clientUpgradeHeaders {key, protocols}` builds RFC 6455 HTTP/1.1 `Upgrade: websocket` request headers.\n\n",
+     "page": "sig/HTTP_WS.md#val-clientupgradeheaders"
+    },
+    {
+     "kind": "val",
+     "name": "serverUpgradeResponse",
+     "spec": "val serverUpgradeResponse : {requestHeaders : HttpTypes.headers, selectedProtocol : string option} -> HttpTypes.response option",
+     "doc": "`serverUpgradeResponse {requestHeaders, selectedProtocol}` validates a WebSocket upgrade request and returns `101 Switching Protocols` or `NONE`.\n\n",
+     "page": "sig/HTTP_WS.md#val-serverupgraderesponse"
+    },
+    {
+     "kind": "val",
+     "name": "verifyServerUpgrade",
+     "spec": "val verifyServerUpgrade : {responseStatus : HttpTypes.status, responseHeaders : HttpTypes.headers, expectedKey : string} -> bool",
+     "doc": "`verifyServerUpgrade {responseStatus, responseHeaders, expectedKey}` verifies a server's `101 Switching Protocols` response against `expectedKey`.\n\n",
+     "page": "sig/HTTP_WS.md#val-verifyserverupgrade"
+    },
+    {
+     "kind": "val",
+     "name": "encodeFrame",
+     "spec": "val encodeFrame : frame -> Word8Vector.vector",
+     "doc": "`encodeFrame f` encodes an RFC 6455 frame to wire bytes (applying 4-byte XOR mask if `#masked f` is `true`).\n\n",
+     "page": "sig/HTTP_WS.md#val-encodeframe"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMessage",
+     "spec": "val encodeMessage : {asClient : bool, rng : CryptoRandom.source} -> message -> Word8Vector.vector",
+     "doc": "`encodeMessage {asClient, rng} msg` encodes a high-level `message` (client frames are always masked with fresh CSPRNG keys; server frames are unmasked).\n\n",
+     "page": "sig/HTTP_WS.md#val-encodemessage"
+    },
+    {
+     "kind": "val",
+     "name": "newDecoder",
+     "spec": "val newDecoder : {isServer : bool, maxMessageBytes : int} -> decoder",
+     "doc": "`newDecoder {isServer, maxMessageBytes}` allocates an incremental RFC 6455 decoder (`isServer = true` strictly enforces that client frames are masked).\n\n",
+     "page": "sig/HTTP_WS.md#val-newdecoder"
+    },
+    {
+     "kind": "val",
+     "name": "feed",
+     "spec": "val feed : decoder * Word8VectorSlice.slice -> message list",
+     "doc": "`feed (dec, slice)` feeds incoming transport bytes into `dec` (1-byte chunk invariant) and returns all complete reassembled `message`s.\n\n**Raises** `HttpError.Error` (`WebSocketError` or `LimitExceeded`) on protocol violations, unmasked client frames, RSV bits, fragmented control frames, or size-cap breach.\n\n",
+     "page": "sig/HTTP_WS.md#val-feed"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Http": "HTTP",
+  "Http1": "HTTP1",
+  "Http2": "HTTP2",
+  "Http3": "HTTP3",
+  "HttpBody": "HTTP_BODY",
+  "HttpClient": "HTTP_CLIENT",
+  "HttpCookie": "HTTP_COOKIE",
+  "HttpError": "HTTP_ERROR",
+  "HttpHpack": "HTTP_HPACK",
+  "HttpLimits": "HTTP_LIMITS",
+  "HttpQpack": "HTTP_QPACK",
+  "HttpRouter": "HTTP_ROUTER",
+  "HttpServer": "HTTP_SERVER",
+  "HttpTypes": "HTTP_TYPES",
+  "HttpWs": "HTTP_WS"
+ }
+}

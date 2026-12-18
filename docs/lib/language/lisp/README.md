@@ -14,7 +14,7 @@ The runtime support layer (`runtime/runtime.build`, M7) provides [`ClVal`](str/C
 
 The standard library manifest layer (`library/library.build`, M9) defines [`ClLibrary`](str/ClLibrary.md) for loading `share/rlisp/ansi/manifest` and opt-in `share/rlisp/ext/` modules. The `ClOpt` optimizer, direct-style `ClToMid` lowering, and `ClSupportAbi` unit linker live under `lower/lower.build` (used directly by friend build `rlisp.build` alongside `lib/compiler/mid.build`).
 
-[How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [z](index/z.md)
+[How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Languages
 

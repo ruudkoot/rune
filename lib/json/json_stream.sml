@@ -432,8 +432,20 @@ struct
 
   fun fromBinStream cfg ins =
     let
+      val maxB = Option.map IntInf.fromInt (#maxInputBytes (JsonConfig.limitsOf cfg))
+      val pb = PullBuf.fromInstream {instream = ins, chunkSize = 16384, maxBytes = maxB}
       fun refill () =
-        let val v = BinIO.inputN (ins, 16384)
+        let
+          val v =
+            PullBuf.takeUpTo (pb, 16384)
+            handle PullBuf.StreamLimitExceeded {limit} =>
+              raise JsonPos.JsonError {
+                category = JsonPos.Limit,
+                code = "E_MAX_INPUT_BYTES",
+                message = "input exceeds maxInputBytes limit (" ^ IntInf.toString limit ^ ")",
+                span = {source = JsonConfig.sourceNameOf cfg, startPos = JsonPos.start, endPos = JsonPos.start},
+                context = NONE
+              }
         in if Word8Vector.length v = 0 then NONE else SOME (Word8VectorSlice.full v) end
     in
       fromChunksMode SingleValue cfg refill

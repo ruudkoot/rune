@@ -1,2 +1,3 @@
+libraries ffi/win32/common sdl end
 use ../../ffi/win32/sdl.build
 files app.sml sdl-main.sml end

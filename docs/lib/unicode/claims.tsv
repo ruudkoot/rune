@@ -1,19 +1,29 @@
 name	kind	signature	realisations	status	origin	source
 ASCII	signature			required	declared	lib/unicode/ascii_sig.sml
+BCP47	signature			required	declared	lib/unicode/bcp47_sig.sml
+BIDI	signature			required	declared	lib/unicode/bidi_sig.sml
 CODE_POINT	signature			required	declared	lib/unicode/code_point_sig.sml
 DISPLAY_WIDTH	signature			required	declared	lib/unicode/display_width_sig.sml
 GRAPHEME	signature			required	declared	lib/unicode/grapheme_sig.sml
 IDENTIFIER	signature			required	declared	lib/unicode/identifier_sig.sml
+LINE_BREAK	signature			required	declared	lib/unicode/line_break_sig.sml
 NORMALIZE	signature			required	declared	lib/unicode/normalize_sig.sml
+SCRIPT	signature			required	declared	lib/unicode/script_sig.sml
 UNICODE_CASE_FOLD	signature			required	declared	lib/unicode/case_fold_sig.sml
+UNICODE_CODE_POINT_DATA	signature			required	declared	lib/unicode/code_point_data_sig.sml
 UNICODE_SECURITY	signature			required	declared	lib/unicode/security_sig.sml
 UTF8	signature			required	declared	lib/unicode/utf8_sig.sml
 Ascii	structure	ASCII		required	claimed	lib/unicode/ascii.sml
+Bcp47	structure	BCP47		required	claimed	lib/unicode/bcp47.sml
+Bidi	structure	BIDI		required	claimed	lib/unicode/bidi.sml
 CaseFold	structure	UNICODE_CASE_FOLD		required	claimed	lib/unicode/case_fold.sml
 CodePoint	structure	CODE_POINT		required	claimed	lib/unicode/code_point.sml
 DisplayWidth	structure	DISPLAY_WIDTH		required	claimed	lib/unicode/display_width.sml
 Grapheme	structure	GRAPHEME		required	claimed	lib/unicode/grapheme.sml
 Identifier	structure	IDENTIFIER		required	claimed	lib/unicode/identifier.sml
+LineBreak	structure	LINE_BREAK		required	claimed	lib/unicode/line_break.sml
 Normalize	structure	NORMALIZE		required	claimed	lib/unicode/normalize.sml
+Script	structure	SCRIPT		required	claimed	lib/unicode/script.sml
+UnicodeCodePointData	structure	UNICODE_CODE_POINT_DATA		required	claimed	lib/unicode/code_point_data.sml
 UnicodeSecurity	structure	UNICODE_SECURITY		required	claimed	lib/unicode/security.sml
 Utf8	structure	UTF8		required	claimed	lib/unicode/utf8.sml

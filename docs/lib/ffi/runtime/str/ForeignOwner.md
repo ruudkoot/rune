@@ -22,18 +22,18 @@ What each means is on [`FOREIGN_OWNER`](../sig/FOREIGN_OWNER.md); the types are 
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`destructor`](../sig/FOREIGN_OWNER.md#type-destructor) | `{arguments : resource -> argument list, call : resource, failure : failure}` |
+| type | [`destructor`](../sig/FOREIGN_OWNER.md#type-destructor) | `{arguments : RuneForeign.resource -> RuneForeign.argument list, call : RuneForeign.resource, failure : RuneForeign.failure}` |
 | type | [`owner`](../sig/FOREIGN_OWNER.md#type-owner) | *a type of its own* |
 | exception | [`AlreadyOwned`](../sig/FOREIGN_OWNER.md#exn-alreadyowned) |  |
 | exception | [`Busy`](../sig/FOREIGN_OWNER.md#exn-busy) |  |
 | exception | [`Closed`](../sig/FOREIGN_OWNER.md#exn-closed) |  |
-| exception | [`Failed`](../sig/FOREIGN_OWNER.md#exn-failed) | `of {bytes : string, error : {message : string, native : Word32.word, number : int}, pointer : resource option}` |
-| val | [`adopt`](../sig/FOREIGN_OWNER.md#val-adopt) | `{destructor : destructor, pointer : resource} -> owner` |
+| exception | [`Failed`](../sig/FOREIGN_OWNER.md#exn-failed) | `of {bytes : string, error : {message : string, native : Word32.word, number : int}, pointer : RuneForeign.resource option}` |
+| val | [`adopt`](../sig/FOREIGN_OWNER.md#val-adopt) | `{destructor : destructor, pointer : RuneForeign.resource} -> owner` |
 | val | [`close`](../sig/FOREIGN_OWNER.md#val-close) | `owner -> unit` |
 | val | [`inScope`](../sig/FOREIGN_OWNER.md#val-inscope) | `ForeignScope.scope * owner -> ForeignScope.ticket` |
 | val | [`isClosed`](../sig/FOREIGN_OWNER.md#val-isclosed) | `owner -> bool` |
 | val | [`retain`](../sig/FOREIGN_OWNER.md#val-retain) | `owner -> unit -> unit` |
-| val | [`withBorrow`](../sig/FOREIGN_OWNER.md#val-withborrow) | `owner -> (resource -> 'a) -> 'a` |
+| val | [`withBorrow`](../sig/FOREIGN_OWNER.md#val-withborrow) | `owner -> (RuneForeign.resource -> 'a) -> 'a` |
 
 ---
 

@@ -79,7 +79,7 @@ struct
     | NStar of numbered
     | NPlus of numbered
 
-  fun compileContentModel (maxStatesOpt : int option, cp : content_particle) : compile_result =
+  fun compileContentModelWith {maxStates : int option, particle : content_particle, nullableTok : string option} : compile_result =
     let
       val nextId = ref 1
       val labelsRev = ref ([] : string list)
@@ -95,11 +95,11 @@ struct
         | StarCp q => NStar (number q)
         | PlusCp q => NPlus (number q)
 
-      val tree = number cp
+      val tree = number particle
       val m = !nextId - 1
       val numStates = m + 1
       val tooLarge =
-        case maxStatesOpt of
+        case maxStates of
           SOME lim => numStates > lim
         | NONE => false
     in
@@ -109,6 +109,11 @@ struct
           val labels = Vector.fromList ("" :: List.rev (!labelsRev))
           val follow = Array.array (numStates, [] : int list)
 
+          fun isNullableTok sym =
+            case nullableTok of
+              SOME t => sym = t
+            | NONE => false
+
           fun addFollow (i, targets) =
             Array.update (follow, i, unionInt (Array.sub (follow, i), targets))
 
@@ -117,7 +122,9 @@ struct
 
           fun analyze node =
             case node of
-              NLeaf (i, _) => (false, [i], [i])
+              NLeaf (i, sym) =>
+                if isNullableTok sym then (addFollow (i, [i]); (true, [i], [i]))
+                else (false, [i], [i])
             | NOpt q =>
                 let val (_, fq, lq) = analyze q
                 in (true, fq, lq) end
@@ -168,7 +175,7 @@ struct
                         in
                           case XmlMap.find (acc, sym) of
                             SOME p' =>
-                              if p' = p then step (ps, acc)
+                              if p' = p orelse isNullableTok sym then step (ps, acc)
                               else (ambigRef := SOME sym; acc)
                           | NONE => step (ps, XmlMap.insert (acc, sym, p))
                         end
@@ -195,6 +202,9 @@ struct
               }
         end
     end
+
+  fun compileContentModel (maxStatesOpt : int option, cp : content_particle) : compile_result =
+    compileContentModelWith {maxStates = maxStatesOpt, particle = cp, nullableTok = NONE}
 
   fun stepDfa ({transitions, ...} : dfa, state : int, elemName : string) : int option =
     XmlMap.find (Vector.sub (transitions, state), elemName)
@@ -416,8 +426,15 @@ struct
   type unparsed_entity_info = XmlDtdCore.unparsed_entity_info
   type dtd = XmlDtdRep.dtd
 
+  type dfa = XmlDtdCore.dfa
+  datatype compile_result = datatype XmlDtdCore.compile_result
+
   val empty = XmlDtdRep.wrap XmlDtdCore.emptyData
   fun notations d = XmlDtdCore.notationsOf (XmlDtdRep.unwrap d)
   fun unparsedEntities d = XmlDtdCore.unparsedEntitiesOf (XmlDtdRep.unwrap d)
   fun allDeclarationsProcessed d = XmlDtdCore.allProcessedOf (XmlDtdRep.unwrap d)
+
+  val compileGlushkov = XmlDtdCore.compileContentModelWith
+  val stepDfa = XmlDtdCore.stepDfa
+  val isAcceptingDfa = XmlDtdCore.isAccepting
 end

@@ -61,7 +61,7 @@ Runtime users need the matching libffi-enabled VM
 and field adapter DLL, not the SDK. M8 completion still requires the recorded
 integration and release acceptance gates.
 
-[How to read these pages](../../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [c](index/c.md) [o](index/o.md) [p](index/p.md) [s](index/s.md)
+[How to read these pages](../../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Foreign interfaces
 

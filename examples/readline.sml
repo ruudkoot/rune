@@ -7,7 +7,7 @@
    lines. Build and run with:
      bin/rune --library terminal examples/readline.sml -o readline.rbc && bin/runevm readline.rbc *)
 val history =
-  History.load {file = case CommandLine.arguments () of [f] => SOME f | _ => NONE, limit = 1000}
+  PromptHistory.load {file = case CommandLine.arguments () of [f] => SOME f | _ => NONE, limit = 1000}
 
 val words = ref ["print", "println", "printLength", "readLine", "real", "reverse"]
 

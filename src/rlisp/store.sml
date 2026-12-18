@@ -174,6 +174,7 @@ struct
        ("support", supportDigest),
        ("evalsupport", evalDigest),
        ("stdlib", stdlibDigest)]
+    @ MidOptions.settings ()
 
   fun codeSettings (opts : O.options, supportDigest : string, evalDigest : string, stdlibDigest : string)
       : (string * string) list =

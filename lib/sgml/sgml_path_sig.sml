@@ -33,6 +33,18 @@ sig
      Example: `SgmlPath.treeLoc [1, 2] = [SgmlPath.ChildIndex 1, SgmlPath.ChildIndex 2]` *)
   val treeLoc : int list -> path
 
+  (* `get (p, doc)` returns the first element matching `p`, or `NONE`. *)
+  val get : path * Sgml.document -> Sgml.element option
+
+  (* `getAll (p, doc)` returns all elements matching `p` in document order. *)
+  val getAll : path * Sgml.document -> Sgml.element list
+
+  (* `exists (p, doc)` is `true` iff `p` matches at least one element (or
+     attribute when `p` ends in `@attr`) in `doc`.
+
+     Example: `SgmlPath.exists (SgmlPath.parse "/doc/p", Sgml.parseWith SgmlConfig.webSgml "<doc><p>hi</p></doc>")` *)
+  val exists : path * Sgml.document -> bool
+
   (* `findElements p doc` returns all elements matching `p` in document order. *)
   val findElements : path -> Sgml.document -> Sgml.element list
 

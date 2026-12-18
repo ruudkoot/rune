@@ -263,6 +263,27 @@
      "page": "sig/OPENTYPE_LAYOUT.md#type-variation_axis"
     },
     {
+     "kind": "type",
+     "name": "gdef_info",
+     "spec": "type gdef_info",
+     "doc": "Pre-parsed `GDEF` table state for glyph-class, mark-attachment, and mark-set queries.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#type-gdef_info"
+    },
+    {
+     "kind": "type",
+     "name": "lookup_header",
+     "spec": "type lookup_header = {\n  lookupType : int,\n  lookupFlag : int,\n  subtableOffsets : int list,\n  markFilteringSet : int option\n}",
+     "doc": "Header of a `GSUB` or `GPOS` LookupList entry.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#type-lookup_header"
+    },
+    {
+     "kind": "type",
+     "name": "value_record",
+     "spec": "type value_record = {\n  xPos : int,\n  yPos : int,\n  xAdv : int,\n  yAdv : int\n}",
+     "doc": "Decoded positioning adjustments from a `GPOS` ValueRecord in font units.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#type-value_record"
+    },
+    {
      "kind": "val",
      "name": "kerningPair",
      "spec": "val kerningPair : OpenType.font * int * int -> int",
@@ -296,6 +317,264 @@
      "spec": "val applySimpleSubstitutions : OpenType.font * string list * int list -> int list",
      "doc": "`applySimpleSubstitutions (font, features, gids)` applies `GSUB` Single, Multiple, and Ligature lookups for `features`.\n\nSupports `GSUB` Lookup Types 1, 2, and 4 as well as Lookup Type 7 Extension wrappers in LookupList order.\n\n",
      "page": "sig/OPENTYPE_LAYOUT.md#val-applysimplesubstitutions"
+    },
+    {
+     "kind": "val",
+     "name": "applyGlyphFeature",
+     "spec": "val applyGlyphFeature : OpenType.font * string list * string option * string * int * int -> int",
+     "doc": "`applyGlyphFeature (font, scriptTags, langTagOpt, featureTag, featureVal, gid)`\napplies a `GSUB` lookup for one glyph under `featureTag`.\n\nApplies `GSUB` Single (Type 1) and Alternate (Type 3) lookups.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-applyglyphfeature"
+    },
+    {
+     "kind": "val",
+     "name": "opticalSizeFromGpos",
+     "spec": "val opticalSizeFromGpos : OpenType.font -> real option",
+     "doc": "`opticalSizeFromGpos font` extracts the optical design size in points from the `GPOS` `'size'` feature, or `NONE`.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-opticalsizefromgpos"
+    },
+    {
+     "kind": "val",
+     "name": "isFixedPitch",
+     "spec": "val isFixedPitch : OpenType.font -> bool",
+     "doc": "`isFixedPitch font` returns `true` when the `post` table marks `font` as fixed-pitch.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-isfixedpitch"
+    },
+    {
+     "kind": "val",
+     "name": "lookupCoverage",
+     "spec": "val lookupCoverage : Word8Vector.vector * int * int -> int option",
+     "doc": "`lookupCoverage (tbl, covOff, gid)` looks up `gid` in a Format 1 or 2 `Coverage` table at `covOff`, returning its coverage index or `NONE`.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-lookupcoverage"
+    },
+    {
+     "kind": "val",
+     "name": "lookupClassDef",
+     "spec": "val lookupClassDef : Word8Vector.vector * int * int -> int",
+     "doc": "`lookupClassDef (tbl, cdOff, gid)` looks up `gid` in a Format 1 or 2 `ClassDef` table at `cdOff`, returning its class (`0` when unassigned).\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-lookupclassdef"
+    },
+    {
+     "kind": "val",
+     "name": "readGdef",
+     "spec": "val readGdef : OpenType.font -> gdef_info",
+     "doc": "`readGdef font` parses the `GDEF` table of `font` (or an empty descriptor when absent) for repeated queries.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-readgdef"
+    },
+    {
+     "kind": "val",
+     "name": "gdefGlyphClass",
+     "spec": "val gdefGlyphClass : gdef_info * int -> glyph_class",
+     "doc": "`gdefGlyphClass (gdef, gid)` returns the `GDEF` `GlyphClassDef` class of `gid`.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-gdefglyphclass"
+    },
+    {
+     "kind": "val",
+     "name": "gdefMarkAttachClass",
+     "spec": "val gdefMarkAttachClass : gdef_info * int -> int",
+     "doc": "`gdefMarkAttachClass (gdef, gid)` returns the `GDEF` `MarkAttachClassDef` value for `gid` (`0` when absent).\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-gdefmarkattachclass"
+    },
+    {
+     "kind": "val",
+     "name": "gdefInMarkGlyphSet",
+     "spec": "val gdefInMarkGlyphSet : gdef_info * int * int -> bool",
+     "doc": "`gdefInMarkGlyphSet (gdef, setIdx, gid)` returns `true` when `gid` is in `GDEF` `MarkGlyphSetsDef` set `setIdx`.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-gdefinmarkglyphset"
+    },
+    {
+     "kind": "val",
+     "name": "collectActiveLookups",
+     "spec": "val collectActiveLookups : Word8Vector.vector * string list * string option * (string * int) list -> (int * int) list",
+     "doc": "`collectActiveLookups (tbl, scriptTags, langTagOpt, features)` resolves sorted `(lookupIndex, featureArg)` pairs in `GSUB` or `GPOS` `LookupList` order.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-collectactivelookups"
+    },
+    {
+     "kind": "val",
+     "name": "readLookupHeader",
+     "spec": "val readLookupHeader : Word8Vector.vector * int * int -> lookup_header option",
+     "doc": "`readLookupHeader (tbl, lookupListOff, lookupIndex)` decodes a `LookupList` entry header, or `NONE` if out of bounds.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-readlookupheader"
+    },
+    {
+     "kind": "val",
+     "name": "readExtensionSubtable",
+     "spec": "val readExtensionSubtable : Word8Vector.vector * int -> {lookupType : int, subtableOffset : int} option",
+     "doc": "`readExtensionSubtable (tbl, subtableOff)` decodes a `GSUB` Type 7 or `GPOS` Type 9 Extension subtable header with overflow-safe 32-bit bounds checking.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-readextensionsubtable"
+    },
+    {
+     "kind": "val",
+     "name": "valueRecordSize",
+     "spec": "val valueRecordSize : int -> int",
+     "doc": "`valueRecordSize valueFormat` returns the byte length of a `GPOS` `ValueRecord` with bitmask `valueFormat`.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-valuerecordsize"
+    },
+    {
+     "kind": "val",
+     "name": "readValueRecord",
+     "spec": "val readValueRecord : Word8Vector.vector * int * int -> value_record",
+     "doc": "`readValueRecord (tbl, off, valueFormat)` decodes `xPos`, `yPos`, `xAdv`, `yAdv` from a `GPOS` `ValueRecord`.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-readvaluerecord"
+    },
+    {
+     "kind": "val",
+     "name": "queryPairPosSubtable",
+     "spec": "val queryPairPosSubtable : Word8Vector.vector * int * int * int -> {value1 : value_record, value2 : value_record, hasSecond : bool} option",
+     "doc": "`queryPairPosSubtable (tbl, subtableOff, leftGid, rightGid)` evaluates a `GPOS` PairPos Format 1 or 2 subtable for `(leftGid, rightGid)`.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-querypairpossubtable"
+    },
+    {
+     "kind": "val",
+     "name": "queryLegacyKern",
+     "spec": "val queryLegacyKern : Word8Vector.vector * int * int -> int",
+     "doc": "`queryLegacyKern (kernTbl, leftGid, rightGid)` evaluates Microsoft v0 and Apple AAT v1 `kern` Format 0 subtables for `(leftGid, rightGid)`.\n\n",
+     "page": "sig/OPENTYPE_LAYOUT.md#val-querylegacykern"
+    }
+   ]
+  },
+  "OPENTYPE_MATH": {
+   "doc": "ISO/IEC 14496-22 section 6.3.6 OpenType `MATH` table reader and binary\nbuilder: all 56 `MathConstants`, `MathItalicsCorrectionInfo`,\n`MathTopAccentAttachment`, `ExtendedShapeCoverage`, 4-corner `MathKernInfo`,\nand vertical/horizontal `MathVariants` glyph variants &amp; multi-part\nassemblies.\n\n**See also** `OPENTYPE`, `OPENTYPE_LAYOUT`\n\n",
+   "page": "sig/OPENTYPE_MATH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "math_constants",
+     "spec": "type math_constants = {\n  scriptPercentScaleDown : int,\n  scriptScriptPercentScaleDown : int,\n  delimitedSubFormulaMinHeight : int,\n  displayOperatorMinHeight : int,\n  mathLeading : int,\n  axisHeight : int,\n  accentBaseHeight : int,\n  flattenedAccentBaseHeight : int,\n  subscriptShiftDown : int,\n  subscriptTopMax : int,\n  subscriptBaselineDropMin : int,\n  superscriptShiftUp : int,\n  superscriptShiftUpCramped : int,\n  superscriptBottomMin : int,\n  superscriptBaselineDropMax : int,\n  subSuperscriptGapMin : int,\n  superscriptBottomMaxWithSubscript : int,\n  spaceAfterScript : int,\n  upperLimitGapMin : int,\n  upperLimitBaselineRiseMin : int,\n  lowerLimitGapMin : int,\n  lowerLimitBaselineDropMin : int,\n  stackTopShiftUp : int,\n  stackTopDisplayStyleShiftUp : int,\n  stackBottomShiftDown : int,\n  stackBottomDisplayStyleShiftDown : int,\n  stackGapMin : int,\n  stackDisplayStyleGapMin : int,\n  stretchStackTopShiftUp : int,\n  stretchStackBottomShiftDown : int,\n  stretchStackGapAboveMin : int,\n  stretchStackGapBelowMin : int,\n  fractionNumeratorShiftUp : int,\n  fractionNumeratorDisplayStyleShiftUp : int,\n  fractionDenominatorShiftDown : int,\n  fractionDenominatorDisplayStyleShiftDown : int,\n  fractionNumeratorGapMin : int,\n  fractionNumDisplayStyleGapMin : int,\n  fractionRuleThickness : int,\n  fractionDenominatorGapMin : int,\n  fractionDenomDisplayStyleGapMin : int,\n  skewedFractionHorizontalGap : int,\n  skewedFractionVerticalGap : int,\n  overbarVerticalGap : int,\n  overbarRuleThickness : int,\n  overbarExtraAscender : int,\n  underbarVerticalGap : int,\n  underbarRuleThickness : int,\n  underbarExtraDescender : int,\n  radicalVerticalGap : int,\n  radicalDisplayStyleVerticalGap : int,\n  radicalRuleThickness : int,\n  radicalExtraAscender : int,\n  radicalKernBeforeDegree : int,\n  radicalKernAfterDegree : int,\n  radicalDegreeBottomRaisePercent : int\n}",
+     "doc": "All 56 ISO/IEC 14496-22 section 6.3.6 `MathConstants` design metrics in font units (or percentages).\n\n",
+     "page": "sig/OPENTYPE_MATH.md#type-math_constants"
+    },
+    {
+     "kind": "type",
+     "name": "glyph_variant",
+     "spec": "type glyph_variant = {variantGlyph : int, advanceMeasurement : int}",
+     "doc": "Single discrete size variant entry from `MathGlyphConstruction`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#type-glyph_variant"
+    },
+    {
+     "kind": "type",
+     "name": "glyph_part",
+     "spec": "type glyph_part = {\n  glyph : int,\n  startConnectorLength : int,\n  endConnectorLength : int,\n  fullAdvance : int,\n  isExtender : bool\n}",
+     "doc": "Single component glyph inside a multi-part `GlyphAssembly`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#type-glyph_part"
+    },
+    {
+     "kind": "type",
+     "name": "glyph_assembly",
+     "spec": "type glyph_assembly = {\n  italicsCorrection : int,\n  parts : glyph_part list\n}",
+     "doc": "Multi-part extensible glyph assembly recipe (`GlyphAssembly`).\n\n",
+     "page": "sig/OPENTYPE_MATH.md#type-glyph_assembly"
+    },
+    {
+     "kind": "type",
+     "name": "glyph_construction",
+     "spec": "type glyph_construction = {\n  assembly : glyph_assembly option,\n  variants : glyph_variant list\n}",
+     "doc": "Combined discrete variants and optional multi-part assembly for a glyph.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#type-glyph_construction"
+    },
+    {
+     "kind": "datatype",
+     "name": "math_kern_corner",
+     "spec": "datatype math_kern_corner =\n    KernTopRight\n  | KernTopLeft\n  | KernBottomRight\n  | KernBottomLeft",
+     "doc": "Cut-in kerning corner selector for `MathKernInfo`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#type-math_kern_corner"
+    },
+    {
+     "kind": "type",
+     "name": "math_table",
+     "spec": "type math_table = {\n  raw : Word8Vector.vector option,\n  constants : math_constants,\n  glyphInfoOff : int,\n  variantsOff : int,\n  minConnectorOverlap : int\n}",
+     "doc": "Parsed OpenType `MATH` table (with Knuth TeXbook Appendix G fallbacks when absent).\n\n",
+     "page": "sig/OPENTYPE_MATH.md#type-math_table"
+    },
+    {
+     "kind": "val",
+     "name": "fallbackConstants",
+     "spec": "val fallbackConstants : int -> math_constants",
+     "doc": "`fallbackConstants unitsPerEm` synthesizes Knuth TeXbook Appendix G fallback `math_constants` scaled to `unitsPerEm`.\n\n**Example** `#scriptPercentScaleDown (OpenTypeMath.fallbackConstants 1000) = 70`\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-fallbackconstants"
+    },
+    {
+     "kind": "val",
+     "name": "readMathTable",
+     "spec": "val readMathTable : OpenType.font -> math_table",
+     "doc": "`readMathTable font` parses the OpenType `MATH` table of `font`, falling back cleanly to `fallbackConstants` when absent.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-readmathtable"
+    },
+    {
+     "kind": "val",
+     "name": "hasMathTable",
+     "spec": "val hasMathTable : OpenType.font -> bool",
+     "doc": "`hasMathTable font` returns `true` iff `font` contains an OpenType `MATH` table.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-hasmathtable"
+    },
+    {
+     "kind": "val",
+     "name": "constants",
+     "spec": "val constants : math_table -> math_constants",
+     "doc": "`constants mt` returns the 56 `math_constants` of `mt`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-constants"
+    },
+    {
+     "kind": "val",
+     "name": "minConnectorOverlap",
+     "spec": "val minConnectorOverlap : math_table -> int",
+     "doc": "`minConnectorOverlap mt` returns the `minConnectorOverlap` value in font units from `MathVariants`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-minconnectoroverlap"
+    },
+    {
+     "kind": "val",
+     "name": "italicCorrection",
+     "spec": "val italicCorrection : math_table * int -> int option",
+     "doc": "`italicCorrection (mt, gid)` returns the `MathItalicsCorrectionInfo` value for glyph `gid`, if present.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-italiccorrection"
+    },
+    {
+     "kind": "val",
+     "name": "topAccentAttachment",
+     "spec": "val topAccentAttachment : math_table * int -> int option",
+     "doc": "`topAccentAttachment (mt, gid)` returns the `MathTopAccentAttachment` horizontal anchor for `gid`, if present.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-topaccentattachment"
+    },
+    {
+     "kind": "val",
+     "name": "isExtendedShape",
+     "spec": "val isExtendedShape : math_table * int -> bool",
+     "doc": "`isExtendedShape (mt, gid)` returns `true` iff `gid` appears in `ExtendedShapeCoverage`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-isextendedshape"
+    },
+    {
+     "kind": "val",
+     "name": "kern",
+     "spec": "val kern : math_table * int * math_kern_corner * int -> int",
+     "doc": "`kern (mt, gid, corner, height)` evaluates the `MathKernInfo` cut-in staircase kerning for `gid` at `corner` and `height`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-kern"
+    },
+    {
+     "kind": "val",
+     "name": "construction",
+     "spec": "val construction : math_table * bool * int -> glyph_construction option",
+     "doc": "`construction (mt, isVertical, gid)` returns the vertical (`true`) or horizontal (`false`) `glyph_construction` for `gid`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-construction"
+    },
+    {
+     "kind": "val",
+     "name": "verticalConstruction",
+     "spec": "val verticalConstruction : math_table * int -> glyph_construction option",
+     "doc": "`verticalConstruction (mt, gid)` returns the vertical `glyph_construction` for `gid`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-verticalconstruction"
+    },
+    {
+     "kind": "val",
+     "name": "horizontalConstruction",
+     "spec": "val horizontalConstruction : math_table * int -> glyph_construction option",
+     "doc": "`horizontalConstruction (mt, gid)` returns the horizontal `glyph_construction` for `gid`.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-horizontalconstruction"
+    },
+    {
+     "kind": "val",
+     "name": "buildMathTable",
+     "spec": "val buildMathTable : {\n  constants : math_constants,\n  italicsCorrections : (int * int) list,\n  topAccents : (int * int) list,\n  vertVariants : (int * (int * int) list * (int * int * int * int * bool) list) list,\n  minConnectorOverlap : int\n} -> Word8Vector.vector",
+     "doc": "`buildMathTable spec` encodes a valid ISO/IEC 14496-22 `MATH` binary table from constants, italics corrections, top accents, and vertical constructions.\n\n",
+     "page": "sig/OPENTYPE_MATH.md#val-buildmathtable"
     }
    ]
   },
@@ -399,6 +678,7 @@
  "structures": {
   "OpenType": "OPENTYPE",
   "OpenTypeLayout": "OPENTYPE_LAYOUT",
+  "OpenTypeMath": "OPENTYPE_MATH",
   "OpenTypeOutline": "OPENTYPE_OUTLINE",
   "OpenTypeSubset": "OPENTYPE_SUBSET"
  }

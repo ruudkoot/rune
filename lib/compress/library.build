@@ -1,30 +1,66 @@
-(* Pure Standard ML compression library:
-   IEEE 802.3 CRC-32, RFC 1950 Adler-32 and ZLIB, RFC 1951 DEFLATE,
-   RFC 1952 GZIP, TIFF/PDF PackBits, MSB-first LZW, CCITT T.4/T.6 bilevel
-   facsimile, and TIFF/PNG row predictors; its files in load order, in the
-   form of lib/basis/library.build. *)
-requires binary collections end
-exports (structure Crc32, signature CRC32,
-         structure Adler32, signature ADLER32,
-         structure Deflate, signature DEFLATE,
+(* Pure Standard ML compression, filter, facsimile, and row-predictor library:
+   RFC 1951 DEFLATE / Deflate64, RFC 1950 ZLIB, RFC 1952 GZIP, BZip2, LZMA1,
+   LZMA2, BCJ/BCJ2/Delta, PPMd7, XZ, LZ4, Zstandard, Brotli, ARJ Methods 1-4,
+   LHA/LHarc/LArc/PMarc, TIFF/PDF PackBits, LZW/Unix compress, CCITT T.4/T.6
+   bilevel facsimile, and TIFF/PNG row predictors; its files in load order, in
+   the form of lib/basis/library.build. *)
+requires binary collections digest checksum end
+exports (structure Deflate, signature DEFLATE,
+         structure DeflateStream, signature DEFLATE_STREAM,
          structure Zlib, signature ZLIB,
          structure Gzip, signature GZIP,
+         structure Bzip2, signature BZIP2,
+         structure Lzma, signature LZMA,
+         structure Lzma2, signature LZMA2,
+         structure Bcj, signature BCJ,
+         structure Ppmd, signature PPMD,
+         structure Xz, signature XZ,
+         structure Lz4, signature LZ4,
+         structure Zstd, signature ZSTD,
+         structure Brotli, signature BROTLI,
+         structure ArjLz, signature ARJ_LZ,
+         structure Lzh, signature LZH,
          structure PackBits, signature PACK_BITS,
          structure Lzw, signature LZW,
          structure Ccitt, signature CCITT,
          structure Predictor, signature PREDICTOR)
 annotate "demand" in
-  crc32_sig.sml
-  crc32.sml
-  adler32_sig.sml
-  adler32.sml
   deflate_huff.sml
   deflate_sig.sml
   deflate.sml
+  deflate_stream_sig.sml
+  deflate_stream.sml
   zlib_sig.sml
   zlib.sml
   gzip_sig.sml
   gzip.sml
+  bzip2_sig.sml
+  bzip2.sml
+  lzma_core.sml
+  lzma_sig.sml
+  lzma.sml
+  lzma2_sig.sml
+  lzma2.sml
+  bcj_sig.sml
+  bcj.sml
+  ppmd_sig.sml
+  ppmd.sml
+  xz_sig.sml
+  xz.sml
+  lz4_sig.sml
+  lz4.sml
+  zstd_fse.sml
+  zstd_sig.sml
+  zstd.sml
+  brotli_dict.sml
+  brotli_sig.sml
+  brotli.sml
+  lzh_huff.sml
+  arj_lz_sig.sml
+  arj_lz.sml
+  lzh_classic.sml
+  lzh_sig.sml
+  lzh.sml
   packbits_sig.sml
   packbits.sml
   lzw_sig.sml

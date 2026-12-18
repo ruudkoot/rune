@@ -1,0 +1,3 @@
+Main.hs:2:10: error: expected `=` in a `data` declaration, found `where`
+hint: `GADTSyntax` would allow it: {-# LANGUAGE GADTSyntax #-} or -XGADTSyntax
+status 1

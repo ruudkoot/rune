@@ -5,7 +5,7 @@
    configurable bit polarity (`blackIs1`), `FillOrder = 2` bit reversal
    (`lsbFirst`), and bounded output against decompression bombs.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature CCITT =
 sig
   (* CCITT bilevel facsimile compression mode. *)

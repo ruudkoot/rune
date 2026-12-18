@@ -7,43 +7,50 @@ structure CssCascadeTests =
 struct
   val check = Expect.that
 
-  fun testSvgRegistry () =
+  val testPresRegistry : CssCascade.registry =
+    CssCascade.registerAll [
+      {name = "fill", inherited = true, initial = "black"},
+      {name = "stroke", inherited = true, initial = "none"},
+      {name = "stroke-width", inherited = true, initial = "1"},
+      {name = "marker-start", inherited = true, initial = "none"},
+      {name = "marker-mid", inherited = true, initial = "none"},
+      {name = "marker-end", inherited = true, initial = "none"}
+    ] CssCascade.coreRegistry
+
+  val testPresCfg : CssCascade.config = {
+    registry = testPresRegistry,
+    media = #media CssCascade.defaultConfig,
+    matchEnv = #matchEnv CssCascade.defaultConfig,
+    userAgentSheets = [],
+    authorSheets = [],
+    importResolver = NONE,
+    presAttrNames = List.filter (fn n =>
+      n = "fill" orelse n = "stroke" orelse n = "stroke-width"
+      orelse n = "opacity" orelse n = "color")
+  }
+
+  fun testCoreRegistryAndRegister () =
     let
-      val inheritedProps = [
-        "fill", "fill-rule", "fill-opacity",
-        "stroke", "stroke-width", "stroke-opacity",
-        "stroke-linecap", "stroke-linejoin", "stroke-miterlimit",
-        "stroke-dasharray", "stroke-dashoffset", "paint-order",
-        "marker", "marker-start", "marker-mid", "marker-end",
-        "color", "color-interpolation", "color-interpolation-filters",
-        "font-family", "font-size", "font-weight", "font-style", "font-variant",
-        "text-anchor", "letter-spacing", "word-spacing",
-        "writing-mode", "white-space", "visibility", "clip-rule"
-      ]
-      val nonInheritedProps = [
-        "opacity", "display", "overflow", "clip-path", "mask", "filter",
-        "transform", "vector-effect", "dominant-baseline",
-        "mix-blend-mode", "isolation", "stop-color", "stop-opacity",
-        "flood-color", "flood-opacity"
-      ]
+      val inheritedCore = ["color", "font-family", "font-size", "font-weight", "font-style", "visibility", "white-space", "letter-spacing", "word-spacing"]
+      val nonInheritedCore = ["opacity", "display", "overflow", "transform", "background-color", "width", "height"]
       fun checkInh p =
-        case CssCascade.lookupProperty (CssCascade.svgRegistry, p) of
+        case CssCascade.lookupProperty (CssCascade.coreRegistry, p) of
           SOME s => #inherited s
         | NONE => false
       fun checkNonInh p =
-        case CssCascade.lookupProperty (CssCascade.svgRegistry, p) of
+        case CssCascade.lookupProperty (CssCascade.coreRegistry, p) of
           SOME s => not (#inherited s)
         | NONE => false
     in
-      check ("all required SVG inherited properties registered as inherited",
-             List.all checkInh inheritedProps);
-      check ("all required SVG non-inherited properties registered as non-inherited",
-             List.all checkNonInh nonInheritedProps);
-      check ("initial values spot checks",
-             Option.map #initial (CssCascade.lookupProperty (CssCascade.svgRegistry, "fill")) = SOME "black"
-             andalso Option.map #initial (CssCascade.lookupProperty (CssCascade.svgRegistry, "stroke")) = SOME "none"
-             andalso Option.map #initial (CssCascade.lookupProperty (CssCascade.svgRegistry, "opacity")) = SOME "1"
-             andalso Option.map #initial (CssCascade.lookupProperty (CssCascade.svgRegistry, "visibility")) = SOME "visible");
+      check ("core inherited properties registered as inherited",
+             List.all checkInh inheritedCore);
+      check ("core non-inherited properties registered as non-inherited",
+             List.all checkNonInh nonInheritedCore);
+      check ("custom registry spot checks",
+             Option.map #initial (CssCascade.lookupProperty (testPresRegistry, "fill")) = SOME "black"
+             andalso Option.map #initial (CssCascade.lookupProperty (testPresRegistry, "stroke")) = SOME "none"
+             andalso Option.map #initial (CssCascade.lookupProperty (testPresRegistry, "opacity")) = SOME "1"
+             andalso Option.map #initial (CssCascade.lookupProperty (testPresRegistry, "visibility")) = SOME "visible");
       check ("emptyRegistry and register",
              not (Option.isSome (CssCascade.lookupProperty (CssCascade.emptyRegistry, "fill")))
              andalso Option.isSome (CssCascade.lookupProperty
@@ -68,15 +75,15 @@ struct
          ^ "</svg>")
       val uaSheet = CssSheet.parse "rect { fill: black; color: white !important; }"
       val cfg : CssCascade.config = {
-        registry = #registry CssCascade.defaultSvgConfig,
-        media = #media CssCascade.defaultSvgConfig,
-        matchEnv = #matchEnv CssCascade.defaultSvgConfig,
+        registry = #registry testPresCfg,
+        media = #media testPresCfg,
+        matchEnv = #matchEnv testPresCfg,
         userAgentSheets = [uaSheet],
         authorSheets = [],
         importResolver = NONE,
-        presAttrNames = #presAttrNames CssCascade.defaultSvgConfig
+        presAttrNames = #presAttrNames testPresCfg
       }
-      val styles = CssCascade.cascadeDocument cfg doc
+      val styles = XmlCssCascade.cascadeDocument cfg doc
       (* Preorder indices: 0=svg, 1=style, 2=rect#p, 3=rect#target *)
       val sP = Vector.sub (styles, 2)
       val sTarget = Vector.sub (styles, 3)
@@ -87,14 +94,14 @@ struct
       check ("presentation attribute beats UA normal when no author rule matches",
              let
                val doc2 = Xml.parse "<svg><rect fill=\"red\"/></svg>"
-               val st2 = CssCascade.cascadeDocument cfg doc2
+               val st2 = XmlCssCascade.cascadeDocument cfg doc2
              in
                CssCascade.get (Vector.sub (st2, 1), "fill") = SOME "red"
              end);
       check ("* (0,0,0) alone still beats presentation attribute",
              let
                val doc3 = Xml.parse "<svg><style>* { fill: blue; }</style><rect fill=\"red\"/></svg>"
-               val st3 = CssCascade.cascadeDocument CssCascade.defaultSvgConfig doc3
+               val st3 = XmlCssCascade.cascadeDocument testPresCfg doc3
              in
                CssCascade.get (Vector.sub (st3, 2), "fill") = SOME "blue"
              end);
@@ -118,15 +125,15 @@ struct
          ^ "</svg>")
       val uaSheet = CssSheet.parse "#r3 { fill: silver; }"
       val cfg : CssCascade.config = {
-        registry = #registry CssCascade.defaultSvgConfig,
-        media = #media CssCascade.defaultSvgConfig,
-        matchEnv = #matchEnv CssCascade.defaultSvgConfig,
+        registry = #registry testPresCfg,
+        media = #media testPresCfg,
+        matchEnv = #matchEnv testPresCfg,
         userAgentSheets = [uaSheet],
         authorSheets = [CssSheet.parse "#r3 { fill: gold; }"],
         importResolver = NONE,
-        presAttrNames = #presAttrNames CssCascade.defaultSvgConfig
+        presAttrNames = #presAttrNames testPresCfg
       }
-      val styles = CssCascade.cascadeDocument cfg doc
+      val styles = XmlCssCascade.cascadeDocument cfg doc
       (* 0=svg, 1=g, 2=r1, 3=r2, 4=r3 *)
       val sG = Vector.sub (styles, 1)
       val sR1 = Vector.sub (styles, 2)
@@ -181,7 +188,7 @@ struct
         colorScheme = CssMedia.Dark,
         reducedMotion = false
       }
-      val cfgLight = CssCascade.defaultSvgConfig
+      val cfgLight = testPresCfg
       val cfgDark : CssCascade.config = {
         registry = #registry cfgLight,
         media = darkEnv,
@@ -200,9 +207,9 @@ struct
         importResolver = SOME (fn "ext.css" => SOME "@import \"ext.css\"; rect { opacity: 0.25; }" | _ => NONE),
         presAttrNames = #presAttrNames cfgLight
       }
-      val stLight = Vector.sub (CssCascade.cascadeDocument cfgLight doc, 2)
-      val stDark = Vector.sub (CssCascade.cascadeDocument cfgDark doc, 2)
-      val stImp = Vector.sub (CssCascade.cascadeDocument cfgWithImport doc, 2)
+      val stLight = Vector.sub (XmlCssCascade.cascadeDocument cfgLight doc, 2)
+      val stDark = Vector.sub (XmlCssCascade.cascadeDocument cfgDark doc, 2)
+      val stImp = Vector.sub (XmlCssCascade.cascadeDocument cfgWithImport doc, 2)
     in
       check ("@namespace + @media light vs dark",
              CssCascade.get (stLight, "fill") = SOME "#111111"
@@ -249,7 +256,7 @@ struct
          ^ "<rect id=\"r2\" style=\"fill: var(--a, forestgreen)\"/>"
          ^ "<rect id=\"r3\" style=\"fill: var(--ok); stroke-width: calc(var(--missing, 3px) + 1px)\"/>"
          ^ "</svg>")
-      val styles = CssCascade.cascadeDocument CssCascade.defaultSvgConfig doc
+      val styles = XmlCssCascade.cascadeDocument testPresCfg doc
       val sRoot = Vector.sub (styles, 0)
       val sR1 = Vector.sub (styles, 1)
       val sR2 = Vector.sub (styles, 2)
@@ -282,7 +289,7 @@ struct
 
   val tests =
     Test.describe "css/cascade"
-      [Test.it "svg-registry" testSvgRegistry,
+      [Test.it "core-registry-and-register" testCoreRegistryAndRegister,
        Test.it "origin-importance-specificity" testOriginImportanceSpecificity,
        Test.it "inheritance-keywords-and-shorthands" testInheritanceKeywordsAndShorthands,
        Test.it "media-supports-namespace-and-import" testMediaSupportsNamespaceAndImport,

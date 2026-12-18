@@ -79,6 +79,8 @@ struct
   fun diff3 ({x = x1, y = y1, z = z1} : point3, {x = x2, y = y2, z = z2} : point3) : vec3 =
     {dx = x1 - x2, dy = y1 - y2, dz = z1 - z2}
 
+  val subPt3 = diff3
+
   fun addVec3 ({dx = x1, dy = y1, dz = z1} : vec3, {dx = x2, dy = y2, dz = z2} : vec3) : vec3 =
     {dx = x1 + x2, dy = y1 + y2, dz = z1 + z2}
 
@@ -150,12 +152,27 @@ struct
     else if Real.== (t, 1.0) then p1
     else {x = x0 + t * (x1 - x0), y = y0 + t * (y1 - y0), z = z0 + t * (z1 - z0)}
 
+  fun lerpPt3 t (p0, p1) = lerp3 (p0, p1, t)
+
   (* ---- 3D axis-aligned bounding boxes ---- *)
 
   val emptyBox3 : bbox3 = EmptyBox3
 
   fun pointBox3 ({x, y, z} : point3) : bbox3 =
     Box3 {minX = x, minY = y, minZ = z, maxX = x, maxY = y, maxZ = z}
+
+  fun boxFromPoints3 [] = EmptyBox3
+    | boxFromPoints3 ({x, y, z} :: rest) =
+        let
+          fun go ([], minX, minY, minZ, maxX, maxY, maxZ) =
+                Box3 {minX = minX, minY = minY, minZ = minZ, maxX = maxX, maxY = maxY, maxZ = maxZ}
+            | go ({x = px, y = py, z = pz} :: ps, minX, minY, minZ, maxX, maxY, maxZ) =
+                go (ps,
+                    Real.min (minX, px), Real.min (minY, py), Real.min (minZ, pz),
+                    Real.max (maxX, px), Real.max (maxY, py), Real.max (maxZ, pz))
+        in
+          go (rest, x, y, z, x, y, z)
+        end
 
   fun unionBox3 (EmptyBox3, b) = b
     | unionBox3 (a, EmptyBox3) = a
@@ -168,6 +185,49 @@ struct
           maxY = Real.max (#maxY a, #maxY b),
           maxZ = Real.max (#maxZ a, #maxZ b)
         }
+
+  val unionBBox3 = unionBox3
+
+  fun intersectBox3 (a : box3, b : box3) : box3 option =
+    let
+      val minX = Real.max (#minX a, #minX b)
+      val minY = Real.max (#minY a, #minY b)
+      val minZ = Real.max (#minZ a, #minZ b)
+      val maxX = Real.min (#maxX a, #maxX b)
+      val maxY = Real.min (#maxY a, #maxY b)
+      val maxZ = Real.min (#maxZ a, #maxZ b)
+    in
+      if minX <= maxX andalso minY <= maxY andalso minZ <= maxZ then
+        SOME {minX = minX, minY = minY, minZ = minZ, maxX = maxX, maxY = maxY, maxZ = maxZ}
+      else
+        NONE
+    end
+
+  fun padAxis3 (lo, hi, d) =
+    let
+      val lo' = lo - d
+      val hi' = hi + d
+    in
+      if lo' <= hi' then (lo', hi')
+      else let val mid = 0.5 * (lo + hi) in (mid, mid) end
+    end
+
+  fun padBox3 d ({minX, minY, minZ, maxX, maxY, maxZ} : box3) : box3 =
+    let
+      val (minX', maxX') = padAxis3 (minX, maxX, d)
+      val (minY', maxY') = padAxis3 (minY, maxY, d)
+      val (minZ', maxZ') = padAxis3 (minZ, maxZ, d)
+    in
+      {minX = minX', minY = minY', minZ = minZ', maxX = maxX', maxY = maxY', maxZ = maxZ'}
+    end
+
+  fun padBBox3 _ EmptyBox3 = EmptyBox3
+    | padBBox3 d (Box3 b) = Box3 (padBox3 d b)
+
+  fun containsPoint3 ({minX, minY, minZ, maxX, maxY, maxZ} : box3, {x, y, z} : point3) : bool =
+    x >= minX andalso x <= maxX
+    andalso y >= minY andalso y <= maxY
+    andalso z >= minZ andalso z <= maxZ
 
   fun expandBox3 (EmptyBox3, p) = pointBox3 p
     | expandBox3 (Box3 b, {x, y, z}) =
@@ -476,6 +536,8 @@ struct
               end
       end
 
+  val inverse4 = invert4
+
   fun transformHomogeneous4 (m : mat4, {x, y, z} : point3) : real * real * real * real =
     (
       #m00 m * x + #m01 m * y + #m02 m * z + #m03 m,
@@ -493,12 +555,16 @@ struct
       else {x = xc, y = yc, z = zc}
     end
 
+  val applyPoint4 = transformPoint4
+
   fun transformVec4 (m : mat4, {dx, dy, dz} : vec3) : vec3 =
     {
       dx = #m00 m * dx + #m01 m * dy + #m02 m * dz,
       dy = #m10 m * dx + #m11 m * dy + #m12 m * dz,
       dz = #m20 m * dx + #m21 m * dy + #m22 m * dz
     }
+
+  val applyVec4 = transformVec4
 
   (* ---- Cameras and projections ---- *)
 

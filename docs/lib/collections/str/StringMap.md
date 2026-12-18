@@ -1,12 +1,12 @@
 # structure StringMap
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; [Structures](../structures.md) &rsaquo; **StringMap**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; [Structures](../structures.md) &rsaquo; **StringMap**
 
 |  |  |
 | --- | --- |
 | Signature | [`ORD_MAP`](../sig/ORD_MAP.md) |
 | Status | required |
-| Members | 39 |
+| Members | 43 |
 | Tests | not listed |
 | Source | [lib/collections/ord\_map.sml](../../../../lib/collections/ord_map.sml) |
 
@@ -27,10 +27,14 @@ What each means is on [`ORD_MAP`](../sig/ORD_MAP.md); the types are this structu
 | type | [`key`](../sig/ORD_MAP.md#type-key) | `string` |
 | type | [`map`](../sig/ORD_MAP.md#type-map) | *a type of its own* |
 | exception | [`NotFound`](../sig/ORD_MAP.md#exn-notfound) |  |
+| val | [`all`](../sig/ORD_MAP.md#val-all) | `('a -> bool) -> 'a map -> bool` |
 | val | [`app`](../sig/ORD_MAP.md#val-app) | `('a -> unit) -> 'a map -> unit` |
 | val | [`appi`](../sig/ORD_MAP.md#val-appi) | `(string * 'a -> unit) -> 'a map -> unit` |
+| val | [`collate`](../sig/ORD_MAP.md#val-collate) | `('a * 'a -> order) -> 'a map * 'a map -> order` |
 | val | [`diff`](../sig/ORD_MAP.md#val-diff) | `'a map * 'b map -> 'a map` |
 | val | [`empty`](../sig/ORD_MAP.md#val-empty) | `'a map` |
+| val | [`equal`](../sig/ORD_MAP.md#val-equal) | `('a * 'a -> bool) -> 'a map * 'a map -> bool` |
+| val | [`exists`](../sig/ORD_MAP.md#val-exists) | `('a -> bool) -> 'a map -> bool` |
 | val | [`filter`](../sig/ORD_MAP.md#val-filter) | `('a -> bool) -> 'a map -> 'a map` |
 | val | [`filteri`](../sig/ORD_MAP.md#val-filteri) | `(string * 'a -> bool) -> 'a map -> 'a map` |
 | val | [`find`](../sig/ORD_MAP.md#val-find) | `'a map * string -> 'a option` |
@@ -47,11 +51,9 @@ What each means is on [`ORD_MAP`](../sig/ORD_MAP.md); the types are this structu
 | val | [`insertWith`](../sig/ORD_MAP.md#val-insertwith) | `('a * 'a -> 'a) -> 'a map * string * 'a -> 'a map` |
 | val | [`interWith`](../sig/ORD_MAP.md#val-interwith) | `('a * 'b -> 'c) -> 'a map * 'b map -> 'c map` |
 | val | [`isEmpty`](../sig/ORD_MAP.md#val-isempty) | `'a map -> bool` |
+| val | [`keys`](../sig/ORD_MAP.md#val-keys) | `'a map -> string list` |
 | val | [`lastWhere`](../sig/ORD_MAP.md#val-lastwhere) | `(string -> bool) -> 'a map -> string option` |
 | val | [`lasti`](../sig/ORD_MAP.md#val-lasti) | `'a map -> (string * 'a) option` |
-| val | [`listItems`](../sig/ORD_MAP.md#val-listitems) | `'a map -> 'a list` |
-| val | [`listItemsi`](../sig/ORD_MAP.md#val-listitemsi) | `'a map -> (string * 'a) list` |
-| val | [`listKeys`](../sig/ORD_MAP.md#val-listkeys) | `'a map -> string list` |
 | val | [`lookup`](../sig/ORD_MAP.md#val-lookup) | `'a map * string -> 'a` |
 | val | [`map`](../sig/ORD_MAP.md#val-map) | `('a -> 'b) -> 'a map -> 'b map` |
 | val | [`mapKeep`](../sig/ORD_MAP.md#val-mapkeep) | `(unit -> word) -> ('a -> 'a) -> 'a map -> 'a map` |
@@ -59,10 +61,12 @@ What each means is on [`ORD_MAP`](../sig/ORD_MAP.md); the types are this structu
 | val | [`maxView`](../sig/ORD_MAP.md#val-maxview) | `'a map -> ((string * 'a) * 'a map) option` |
 | val | [`member`](../sig/ORD_MAP.md#val-member) | `'a map * string -> bool` |
 | val | [`minView`](../sig/ORD_MAP.md#val-minview) | `'a map -> ((string * 'a) * 'a map) option` |
-| val | [`numItems`](../sig/ORD_MAP.md#val-numitems) | `'a map -> int` |
 | val | [`remove`](../sig/ORD_MAP.md#val-remove) | `'a map * string -> 'a map` |
 | val | [`singleton`](../sig/ORD_MAP.md#val-singleton) | `string * 'a -> 'a map` |
+| val | [`size`](../sig/ORD_MAP.md#val-size) | `'a map -> int` |
+| val | [`toList`](../sig/ORD_MAP.md#val-tolist) | `'a map -> (string * 'a) list` |
 | val | [`unionWith`](../sig/ORD_MAP.md#val-unionwith) | `('a * 'a -> 'a) -> 'a map * 'a map -> 'a map` |
+| val | [`values`](../sig/ORD_MAP.md#val-values) | `'a map -> 'a list` |
 
 ---
 

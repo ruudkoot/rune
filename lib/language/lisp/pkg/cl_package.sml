@@ -1258,14 +1258,14 @@ struct
   fun presentSymbols (p as Pkg r : package) : (ClSym.sym * status) list =
     let
       val () = ensureAlive (p, "presentSymbols")
-      val exts = List.map (fn s => (s, External)) (StringMap.listItems (!(#external r)))
-      val ints = List.map (fn s => (s, Internal)) (StringMap.listItems (!(#internal r)))
+      val exts = List.map (fn s => (s, External)) (StringMap.values (!(#external r)))
+      val ints = List.map (fn s => (s, Internal)) (StringMap.values (!(#internal r)))
     in
       exts @ ints
     end
 
   fun externalSymbols (p as Pkg r : package) : ClSym.sym list =
-    (ensureAlive (p, "externalSymbols"); StringMap.listItems (!(#external r)))
+    (ensureAlive (p, "externalSymbols"); StringMap.values (!(#external r)))
 
   fun inheritedSymbols (p as Pkg r : package) : ClSym.sym list =
     let
@@ -1306,7 +1306,7 @@ struct
             else []
           val intPart =
             if wantInt then
-              List.map (fn s => (s, Internal, p)) (StringMap.listItems (!(#internal (pkgRep p))))
+              List.map (fn s => (s, Internal, p)) (StringMap.values (!(#internal (pkgRep p))))
             else []
           val inhPart =
             if wantInh then List.map (fn s => (s, Inherited, p)) (inheritedSymbols p)
@@ -1463,7 +1463,7 @@ struct
       val () = ensureAlive (p, "packageLocalNicknames")
     in
       if not (plnEnabled reg) then []
-      else StringMap.listItemsi (!(#pln r))
+      else StringMap.toList (!(#pln r))
     end
 
   fun packageLocallyNicknamedByList (reg : registry, targetPkg : package) : package list =

@@ -180,7 +180,10 @@ sig
       <a href="#fld-buffer.create.colorspace">colorSpace</a> : color_space, <a href="#fld-buffer.create.alpha">alpha</a> : alpha_mode
     } -&gt; buffer
     val <a href="#val-buffer.fromimage">fromImage</a> : t -&gt; buffer
-    val <a href="#val-buffer.freeze">freeze</a> : buffer -&gt; t
+    val <a href="#val-buffer.withbuffer">withBuffer</a> : {
+      <a href="#fld-buffer.withbuffer.width">width</a> : int, <a href="#fld-buffer.withbuffer.height">height</a> : int, <a href="#fld-buffer.withbuffer.layout">layout</a> : pixel_layout,
+      <a href="#fld-buffer.withbuffer.colorspace">colorSpace</a> : color_space, <a href="#fld-buffer.withbuffer.alpha">alpha</a> : alpha_mode
+    } -&gt; (buffer -&gt; unit) -&gt; t
     val <a href="#val-buffer.snapshot">snapshot</a> : buffer -&gt; t
     val <a href="#val-buffer.width">width</a> : buffer -&gt; int
     val <a href="#val-buffer.height">height</a> : buffer -&gt; int
@@ -959,15 +962,28 @@ val fromImage : t -> buffer
 
 **Example** `let val img = Image.fromBytes {width = 1, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque, bytes = Word8Vector.fromList [0w42]} in #1 (getRgba8 (fromImage img, 0, 0)) = 0w42 end`
 
-#### <a name="val-buffer.freeze"></a>`freeze`
+#### <a name="val-buffer.withbuffer"></a>`withBuffer`
 
 ```sml
-val freeze : buffer -> t
+val withBuffer : {
+  width : int, height : int, layout : pixel_layout,
+  colorSpace : color_space, alpha : alpha_mode
+} -> (buffer -> unit) -> t
 ```
 
-`freeze buf` turns `buf` into an immutable compact [`Image.t`](#type-t).
+`withBuffer spec f` allocates a zero-initialized mutable pixel buffer for `spec`, passes it to `f`, and returns the resulting immutable compact [`Image.t`](#type-t).
 
-**Example** `let val b = create {width = 1, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque} val () = setRgba8 (b, 0, 0, (0w99, 0w99, 0w99, 0w255)) in #1 (Image.getRgba8 (freeze b, 0, 0)) = 0w99 end`
+**Raises** [`ImageError`](#exn-imageerror) if any image descriptor invariant is violated.
+
+**Example** `let val img = withBuffer {width = 1, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque} (fn b => setRgba8 (b, 0, 0, (0w99, 0w99, 0w99, 0w255))) in #1 (Image.getRgba8 (img, 0, 0)) = 0w99 end`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-buffer.withbuffer.width"></a>`width` | `int` |  |
+| <a name="fld-buffer.withbuffer.height"></a>`height` | `int` |  |
+| <a name="fld-buffer.withbuffer.layout"></a>`layout` | `pixel_layout` |  |
+| <a name="fld-buffer.withbuffer.colorspace"></a>`colorSpace` | `color_space` |  |
+| <a name="fld-buffer.withbuffer.alpha"></a>`alpha` | `alpha_mode` |  |
 
 #### <a name="val-buffer.snapshot"></a>`snapshot`
 

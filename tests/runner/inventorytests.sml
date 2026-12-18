@@ -92,7 +92,7 @@ struct
         val () = List.app (fn row =>
           let val path = string (field "path" row)
               val () = valid path
-              val bytes = case Hex.toBytes (string (field "hex" row)) of SOME bytes => bytes
+              val bytes = case Hex.decodeString (string (field "hex" row)) of SOME bytes => bytes
                             | NONE => raise Failed "invalid binary inventory fixture"
               val () = mkdirs (OS.Path.dir (directory ^ "/" ^ path))
           in write (directory ^ "/" ^ path, resolve mappings bytes) end) (array (field "files" value))

@@ -289,6 +289,22 @@ struct
         badVecs
     end
 
+  fun checkEquivClass () =
+    (Expect.that ("equivClass K", CF.equivClass 0x4B = [0x4B, 0x6B, 0x212A]);
+     Expect.that ("equivClass k", CF.equivClass 0x6B = [0x4B, 0x6B, 0x212A]);
+     Expect.that ("equivClass Kelvin", CF.equivClass 0x212A = [0x4B, 0x6B, 0x212A]);
+     Expect.that ("equivClass Sigma", CF.equivClass 0x03A3 = [0x03A3, 0x03C2, 0x03C3]);
+     Expect.that ("equivClass sharp s C+S", CF.equivClass 0x00DF = [0x00DF, 0x1E9E, 0x1DF95]);
+     Expect.that ("equivClass digit", CF.equivClass 0x30 = [0x30]);
+     Expect.that ("equivClass invalid", CF.equivClass ~1 = [~1]);
+     Expect.that ("hasCaseVariants",
+       CF.hasCaseVariants 0x41 andalso CF.hasCaseVariants 0x61
+       andalso CF.hasCaseVariants 0x212A andalso not (CF.hasCaseVariants 0x30));
+     Expect.that ("expandCaseRanges A",
+       CF.expandCaseRanges [(0x41, 0x41)] = [(0x41, 0x41), (0x61, 0x61)]);
+     Expect.that ("expandCaseRanges K",
+       CF.expandCaseRanges [(0x4B, 0x4B)] = [(0x4B, 0x4B), (0x6B, 0x6B), (0x212A, 0x212A)]))
+
   val tests =
     Test.describe "unicode/case-fold"
       [Test.it "version" (fn () => Expect.that ("18.0.0", CF.version = "18.0.0")),
@@ -297,6 +313,19 @@ struct
        Test.it "idempotence" (checkAll ("fold idempotence", fn c =>
          CF.foldCodePoint (CF.foldCodePoint c) = CF.foldCodePoint c
          andalso List.concat (map CF.foldCodePointFull (CF.foldCodePointFull c)) = CF.foldCodePointFull c)),
+       Test.it "equivClass-all" (checkAll ("equivClass consistency", fn c =>
+         let
+           val cls = CF.equivClass c
+           val target = Array.sub (simpleFold, c)
+           fun strictAsc [] = true
+             | strictAsc [_] = true
+             | strictAsc (a :: (rest as b :: _)) = a < b andalso strictAsc rest
+         in
+           strictAsc cls
+           andalso List.exists (fn x => x = c) cls
+           andalso List.all (fn x => Array.sub (simpleFold, x) = target) cls
+         end)),
+       Test.it "equivClass-vectors" checkEquivClass,
        Test.it "toUpperCodes-all" (checkScalars ("toUpperCodes", fn c =>
          CF.toUpperCodes (Vector.fromList [c]) = Vector.fromList (Array.sub (specUpper, c)))),
        Test.it "toLowerCodes-all" (checkScalars ("toLowerCodes", fn c =>

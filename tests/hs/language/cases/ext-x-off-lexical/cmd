@@ -1,0 +1,1 @@
+-XBinaryLiterals -XHexFloatLiterals -XNumericUnderscores -XNegativeLiterals -XLexicalNegation -XMultilineStrings -XUnicodeSyntax -XNumDecimals -XNoBinaryLiterals -XNoHexFloatLiterals -XNoNumericUnderscores -XNoNegativeLiterals -XNoLexicalNegation -XNoMultilineStrings -XNoUnicodeSyntax -XNoNumDecimals Main.hs

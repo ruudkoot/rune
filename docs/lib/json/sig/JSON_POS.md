@@ -32,8 +32,8 @@ values.
 <pre>
 signature JSON_POS =
 sig
-  type <a href="#type-pos">pos</a> = {<a href="#fld-pos.byteoffset">byteOffset</a> : int, <a href="#fld-pos.line">line</a> : int, <a href="#fld-pos.column">column</a> : int}
-  type <a href="#type-span">span</a> = {<a href="#fld-span.source">source</a> : string option, <a href="#fld-span.startpos">startPos</a> : pos, <a href="#fld-span.endpos">endPos</a> : pos}
+  type <a href="#type-pos">pos</a> = SourcePos.pos
+  type <a href="#type-span">span</a> = SourcePos.span
   datatype <a href="#type-error_category">error_category</a> =
       <a href="#con-lexical">Lexical</a>
     | <a href="#con-syntax">Syntax</a>
@@ -48,13 +48,7 @@ sig
     | <a href="#con-canonical">Canonical</a>
     | <a href="#con-serialization">Serialization</a>
     | <a href="#con-io">Io</a>
-  type <a href="#type-error">error</a> = {
-    <a href="#fld-error.category">category</a> : error_category,
-    <a href="#fld-error.code">code</a> : string,
-    <a href="#fld-error.message">message</a> : string,
-    <a href="#fld-error.span">span</a> : span,
-    <a href="#fld-error.context">context</a> : string option
-  }
+  type <a href="#type-error">error</a> = error_category SourcePos.diagnostic
   exception <a href="#exn-jsonerror">JsonError</a> of error
   val <a href="#val-start">start</a> : pos
   val <a href="#val-emptyspan">emptySpan</a> : span
@@ -67,32 +61,20 @@ end
 ### <a name="type-pos"></a>`pos`
 
 ```sml
-type pos = {byteOffset : int, line : int, column : int}
+type pos = SourcePos.pos
 ```
 
-A point in a JSON input stream: 0-based byte offset and 1-based line
-and column.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-pos.byteoffset"></a>`byteOffset` | `int` |  |
-| <a name="fld-pos.line"></a>`line` | `int` |  |
-| <a name="fld-pos.column"></a>`column` | `int` |  |
+A point in a JSON input stream: 0-based [`IntInf.int`](../../basis/sig/INTEGER.md#type-int) byte offset, 0 bit
+offset, and 1-based line and column.
 
 ### <a name="type-span"></a>`span`
 
 ```sml
-type span = {source : string option, startPos : pos, endPos : pos}
+type span = SourcePos.span
 ```
 
 A source range between `startPos` and `endPos`, optionally tagged with
 a file or stream name.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-span.source"></a>`source` | `string option` |  |
-| <a name="fld-span.startpos"></a>`startPos` | `pos` |  |
-| <a name="fld-span.endpos"></a>`endPos` | `pos` |  |
 
 ### <a name="type-error_category"></a>`error_category`
 
@@ -134,25 +116,11 @@ Classification of a JSON error.
 ### <a name="type-error"></a>`error`
 
 ```sml
-type error = {
-  category : error_category,
-  code : string,
-  message : string,
-  span : span,
-  context : string option
-}
+type error = error_category SourcePos.diagnostic
 ```
 
 A structured JSON error carrying category, short machine code, human
 message, source span, and optional context note.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-error.category"></a>`category` | `error_category` |  |
-| <a name="fld-error.code"></a>`code` | `string` |  |
-| <a name="fld-error.message"></a>`message` | `string` |  |
-| <a name="fld-error.span"></a>`span` | `span` |  |
-| <a name="fld-error.context"></a>`context` | `string option` |  |
 
 ### <a name="exn-jsonerror"></a>`JsonError`
 

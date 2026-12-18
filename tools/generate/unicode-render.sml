@@ -46,11 +46,13 @@ struct
         val data=[header cfg false "The properties of grapheme clusters (lib/unicode/grapheme.sml)." ["GraphemeBreakProperty.txt","emoji-data.txt","DerivedCoreProperties.txt"]] @ beginModule cfg "UnicodeGraphemeData" @
              [text (field "ONCE" cfg),"  (* Grapheme_Cluster_Break, a value of each range:\n     " ^ String.concatWith "\n     " rows ^ " *)",vector "breakProperty" (triples breaks) "lo, hi, value","",vector "pictographic" (pairs pict) "Extended_Pictographic","", "  (* Indic_Conjunct_Break: " ^ String.concatWith ", " (labels incb) ^ " *)",vector "conjunct" (triples conj) "lo, hi, value","end",""]
     in (String.concatWith "\n" data,[length breaks,length pict,length conj]) end
-  (* The general categories and the simple case mappings of code points
-     (lib/unicode/code_point.sml, D21 of docs/plans/language/haskell98.md).
-     The categories come from DerivedGeneralCategory.txt and the mappings
-     from UnicodeData.txt, whose categories tests/lib/unicode/code_point.sml
-     reads instead, so that two files of the UCD check each other. *)
+  (* The general categories, the simple case mappings and the property
+     White_Space of code points (lib/unicode/code_point.sml, D21 of
+     docs/plans/language/haskell98.md, D26 of haskell2010.md). The
+     categories come from DerivedGeneralCategory.txt, the mappings from
+     UnicodeData.txt and White_Space from PropList.txt, and
+     tests/lib/unicode/code_point.sml reads UnicodeData.txt's categories
+     instead, so that two files of the UCD check each other. *)
   fun codePoints cfg directory =
     let val names=List.map text (array (field "CATEGORIES" cfg))
         fun index name=let fun loop [] _=raise Failed ("unknown Unicode general category " ^ name) | loop (x::xs) i=if x=name then i else loop xs (i+1) in loop names 0 end
@@ -86,19 +88,25 @@ struct
                    (need (lo>=next andalso hi>=lo,"overlapping Unicode case runs");loop rest (hi+1) (zigzag d::step::(hi-lo)::(lo-next)::acc))
           in loop rows 0 [] end
         val (ups,lows,titles)=(caseRuns (!upper),caseRuns (!lower),caseRuns (!title))
+        val white=merge (List.mapPartial (fn (a,b,f) => if hd f="White_Space" then SOME (a,b,0) else NONE) (records (directory ^ "/PropList.txt")))
+        (* ranges, each written as the distance of its first code point
+           from the end of the one before and its length less one *)
+        fun encodeSpans rows=let fun loop [] _ acc=List.rev acc | loop ((lo,hi,_)::rest) next acc=loop rest (hi+1) ((hi-lo)::(lo-next)::acc) in loop rows 0 [] end
         val labels=ListPair.map (fn (name,i) => Int.toString i ^ " " ^ name) (names,List.tabulate (length names,fn i => i))
         val rows=List.tabulate (3,fn group => String.concatWith ", " (List.take (List.drop (labels,10*group),10)))
         val runsDecoder="  (* runs of case mappings, each written as four numbers: the distance of\n     its first code point from the end of the run before it, the distance\n     to its last, the step between its code points (1 or 2), and the\n     distance d of each code point's mapping from it, written as 2 d, or\n     as ~2 d - 1 where d is below 0; built as the quadruples lo, hi, step,\n     d *)\n  fun runs (s : string) () : int vector =\n    let\n      val v = numbers s ()\n      fun distance e = if e mod 2 = 0 then e div 2 else ~ ((e + 1) div 2)\n      fun go (i, next, acc) =\n        if i >= Vector.length v then Vector.fromList (rev acc)\n        else\n          let\n            val lo = next + Vector.sub (v, i)\n            val hi = lo + Vector.sub (v, i + 1)\n          in\n            go (i + 4, hi + 1, distance (Vector.sub (v, i + 3)) :: Vector.sub (v, i + 2) :: hi :: lo :: acc)\n          end\n    in\n      go (0, 0, [])\n    end\n"
-        val data=[headerBy "bin/rune-generate unicode" cfg true "The general categories and the simple case mappings of code points\n   (lib/unicode/code_point.sml)." ["DerivedGeneralCategory.txt","UnicodeData.txt"]] @ beginModule cfg "UnicodeCodePointData" @
+        val data=[headerBy "bin/rune-generate unicode" cfg true "The general categories, the simple case mappings and the property\n   White_Space of code points (lib/unicode/code_point.sml)." ["DerivedGeneralCategory.txt","UnicodeData.txt","PropList.txt"]] @ ["(* Implements: UNICODE_CODE_POINT_DATA *)","structure UnicodeCodePointData :> UNICODE_CODE_POINT_DATA =","struct","  val version = \"" ^ text (field "VERSION" cfg) ^ "\"",""] @
              [text (field "NUMBERS" cfg),runsDecoder,
+              "  (* ranges of code points, each written as two numbers: the distance of\n     its first code point from the end of the range before it, and its\n     length less one; built as the pairs lo, hi *)\n  fun spans (s : string) () : int vector =\n    let\n      val v = numbers s ()\n      fun go (i, next, acc) =\n        if i >= Vector.length v then Vector.fromList (rev acc)\n        else\n          let\n            val lo = next + Vector.sub (v, i)\n            val hi = lo + Vector.sub (v, i + 1)\n          in\n            go (i + 2, hi + 1, hi :: lo :: acc)\n          end\n    in\n      go (0, 0, [])\n    end\n",
               "  (* General_Category, a value of each code point:\n     " ^ String.concatWith ",\n     " rows ^ " *)","",
               stringTable "latin1" latin1 "the value of each code point below 0x100, as the character \"0\" plus\n     the value","",
               numberTable "category" (deltaRanges ranges) "the values other than Cn's: lo, hi, value" "ranges","",
               numberTable "upper" (encode ups) "Simple_Uppercase_Mapping where it is not the code point itself" "runs","",
               numberTable "lower" (encode lows) "Simple_Lowercase_Mapping where it is not the code point itself" "runs","",
-              numberTable "title" (encode titles) "Simple_Titlecase_Mapping where it is not the code point itself" "runs","end",""]
+              numberTable "title" (encode titles) "Simple_Titlecase_Mapping where it is not the code point itself" "runs","",
+              numberTable "whiteSpace" (encodeSpans white) "White_Space: lo, hi" "spans","end",""]
         fun count r=Int.toString (length (!r))
-        val summary="general category " ^ Int.toString (length ranges) ^ " ranges; simple case mappings: upper " ^ count upper ^ " in " ^ Int.toString (length ups) ^ " runs, lower " ^ count lower ^ " in " ^ Int.toString (length lows) ^ " runs, title " ^ count title ^ " in " ^ Int.toString (length titles) ^ " runs"
+        val summary="general category " ^ Int.toString (length ranges) ^ " ranges; simple case mappings: upper " ^ count upper ^ " in " ^ Int.toString (length ups) ^ " runs, lower " ^ count lower ^ " in " ^ Int.toString (length lows) ^ " runs, title " ^ count title ^ " in " ^ Int.toString (length titles) ^ " runs; White_Space " ^ Int.toString (length white) ^ " ranges"
     in (String.concatWith "\n" data,summary) end
   fun caseFold cfg directory =
     let val simpleUpper=Array.tabulate (top,fn i => i)
@@ -198,4 +206,336 @@ struct
               numberTable "caseIgnorable" (deltaPairs ciRanges) "Case_Ignorable property ranges: lo, hi" "pairs","end",""]
         val summary="case folding: simple " ^ Int.toString (length (!simpleFold)) ^ " in " ^ Int.toString (length sfRuns) ^ " runs, full " ^ Int.toString (length (!fullFold)) ^ "; special casing: lower " ^ Int.toString (length (!spLower)) ^ ", title " ^ Int.toString (length (!spTitle)) ^ ", upper " ^ Int.toString (length (!spUpper)) ^ "; Cased " ^ Int.toString (length casedRanges) ^ " ranges, Case_Ignorable " ^ Int.toString (length ciRanges) ^ " ranges"
     in (String.concatWith "\n" data,summary) end
+
+  fun readMissing path =
+    let
+      val stream = TextIO.openIn path
+      fun loop acc =
+        case TextIO.inputLine stream of
+          NONE => List.rev acc
+        | SOME line =>
+            let val s = trim line
+            in
+              if String.isPrefix "# @missing:" s then
+                let val rest = trim (String.extract (s, size "# @missing:", NONE))
+                in
+                  case List.map trim (fields #";" rest) of
+                    rng :: prop :: _ =>
+                      let
+                        val (a, b) =
+                          case T.splitAt ".." rng of
+                            NONE => (hex rng, hex rng)
+                          | SOME (x, y) => (hex x, hex y)
+                      in
+                        loop ((a, b, prop) :: acc)
+                      end
+                  | _ => loop acc
+                end
+              else loop acc
+            end
+    in
+      loop [] before TextIO.closeIn stream
+    end
+
+  fun bidi cfg directory =
+    let
+      fun bidiCode s =
+        case s of
+          "L" => 0 | "Left_To_Right" => 0
+        | "R" => 1 | "Right_To_Left" => 1
+        | "AL" => 2 | "Arabic_Letter" => 2
+        | "EN" => 3 | "European_Number" => 3
+        | "ES" => 4 | "European_Separator" => 4
+        | "ET" => 5 | "European_Terminator" => 5
+        | "AN" => 6 | "Arabic_Number" => 6
+        | "CS" => 7 | "Common_Separator" => 7
+        | "NSM" => 8 | "Nonspacing_Mark" => 8
+        | "BN" => 9 | "Boundary_Neutral" => 9
+        | "B" => 10 | "Paragraph_Separator" => 10
+        | "S" => 11 | "Segment_Separator" => 11
+        | "WS" => 12 | "White_Space" => 12
+        | "ON" => 13 | "Other_Neutral" => 13
+        | "LRE" => 14 | "Left_To_Right_Embedding" => 14
+        | "LRO" => 15 | "Left_To_Right_Override" => 15
+        | "RLE" => 16 | "Right_To_Left_Embedding" => 16
+        | "RLO" => 17 | "Right_To_Left_Override" => 17
+        | "PDF" => 18 | "Pop_Directional_Format" => 18
+        | "LRI" => 19 | "Left_To_Right_Isolate" => 19
+        | "RLI" => 20 | "Right_To_Left_Isolate" => 20
+        | "FSI" => 21 | "First_Strong_Isolate" => 21
+        | "PDI" => 22 | "Pop_Directional_Isolate" => 22
+        | _ => raise Failed ("unknown Bidi_Class: " ^ s)
+      val cls = Array.array (top, 0)
+      val () = List.app (fn (a, b, prop) =>
+        let val v = bidiCode prop
+        in rangeEach a b (fn c => Array.update (cls, c, v)) end)
+        (readMissing (directory ^ "/DerivedBidiClass.txt"))
+      val () = List.app (fn (a, b, f) =>
+        let val v = bidiCode (hd f)
+        in rangeEach a b (fn c => Array.update (cls, c, v)) end)
+        (records (directory ^ "/DerivedBidiClass.txt"))
+      val clsRanges = List.filter (fn (_, _, v) => v <> 0) (runs (fn c => Array.sub (cls, c)) top)
+      val latin1 = String.implode (List.tabulate (256, fn c => Char.chr (48 + Array.sub (cls, c))))
+
+      val mirrorsRaw = List.map (fn (c, c', f) =>
+        (need (c = c' andalso length f >= 1, "invalid BidiMirroring.txt record at " ^ hx c);
+         (c, hex (hd f)))) (records (directory ^ "/BidiMirroring.txt"))
+      val mirrorsSorted = sorted (fn ((a, _), (b, _)) => a < b) mirrorsRaw
+      fun encodePairs2 [] _ acc = List.rev acc
+        | encodePairs2 ((cp, m) :: rest) prev acc =
+            (need (cp > prev orelse (prev = 0 andalso cp = 0), "duplicate/unsorted BidiMirroring at " ^ hx cp);
+             encodePairs2 rest cp (m :: (cp - prev) :: acc))
+
+      val bracketsRaw = List.map (fn (c, c', f) =>
+        let
+          val () = need (c = c' andalso length f >= 2, "invalid BidiBrackets.txt record at " ^ hx c)
+          val pairCp = hex (List.nth (f, 0))
+          val kind =
+            case List.nth (f, 1) of
+              "o" => 1
+            | "c" => 0
+            | k => raise Failed ("unknown Bidi_Paired_Bracket_Type: " ^ k)
+        in
+          (c, pairCp, kind)
+        end) (records (directory ^ "/BidiBrackets.txt"))
+      val bracketsSorted = sorted (fn ((a, _, _), (b, _, _)) => a < b) bracketsRaw
+      fun encodeTriples3 [] _ acc = List.rev acc
+        | encodeTriples3 ((cp, p, k) :: rest) prev acc =
+            (need (cp > prev orelse (prev = 0 andalso cp = 0), "duplicate/unsorted BidiBrackets at " ^ hx cp);
+             encodeTriples3 rest cp (k :: p :: (cp - prev) :: acc))
+
+      val pairs2Decoder =
+        "  (* code point / mirror pairs: delta from previous code point, mirror code point *)\n" ^
+        "  fun pairs2 (s : string) () : int vector =\n" ^
+        "    let\n" ^
+        "      val v = numbers s ()\n" ^
+        "      fun go (i, prev, acc) =\n" ^
+        "        if i >= Vector.length v then Vector.fromList (rev acc)\n" ^
+        "        else\n" ^
+        "          let val c = prev + Vector.sub (v, i)\n" ^
+        "          in go (i + 2, c, Vector.sub (v, i + 1) :: c :: acc) end\n" ^
+        "    in\n" ^
+        "      go (0, 0, [])\n" ^
+        "    end\n"
+
+      val bracketsDecoder =
+        "  (* bracket triples: delta from previous code point, paired bracket, 1=open/0=close *)\n" ^
+        "  fun bracketTriples (s : string) () : int vector =\n" ^
+        "    let\n" ^
+        "      val v = numbers s ()\n" ^
+        "      fun go (i, prev, acc) =\n" ^
+        "        if i >= Vector.length v then Vector.fromList (rev acc)\n" ^
+        "        else\n" ^
+        "          let val c = prev + Vector.sub (v, i)\n" ^
+        "          in go (i + 3, c, Vector.sub (v, i + 2) :: Vector.sub (v, i + 1) :: c :: acc) end\n" ^
+        "    in\n" ^
+        "      go (0, 0, [])\n" ^
+        "    end\n"
+
+      val data =
+        [headerBy "bin/rune-generate unicode" cfg true
+           "The BiDi classes, paired brackets, and mirroring glyphs of UAX #9\n   (lib/unicode/bidi.sml)."
+           ["DerivedBidiClass.txt", "BidiBrackets.txt", "BidiMirroring.txt"]]
+        @ beginModule cfg "UnicodeBidiData"
+        @ [text (field "NUMBERS" cfg), pairs2Decoder, bracketsDecoder,
+           stringTable "latin1" latin1
+             "Bidi_Class of each code point below 0x100, as \"0\" + class code", "",
+           numberTable "bidiClass" (deltaRanges clsRanges)
+             "Bidi_Class other than L (0): lo, hi, value" "ranges", "",
+           numberTable "mirror" (encodePairs2 mirrorsSorted 0 [])
+             "Bidi_Mirroring_Glyph: code point, mirror code point" "pairs2", "",
+           numberTable "brackets" (encodeTriples3 bracketsSorted 0 [])
+             "Bidi_Paired_Bracket: code point, paired code point, 1=open / 0=close" "bracketTriples",
+           "end", ""]
+      val summary =
+        "bidi: class " ^ Int.toString (length clsRanges) ^ " ranges, "
+        ^ Int.toString (length mirrorsSorted) ^ " mirrors, "
+        ^ Int.toString (length bracketsSorted) ^ " brackets"
+    in
+      (String.concatWith "\n" data, summary)
+    end
+
+  fun lineBreak cfg directory =
+    let
+      val lbNames = [
+        "AI", "AK", "AL", "AP", "AS", "B2", "BA", "BB", "BK", "CB", "CJ", "CL",
+        "CM", "CP", "CR", "EB", "EM", "EX", "GL", "H2", "H3", "HH", "HL", "HY",
+        "ID", "IN", "IS", "JL", "JT", "JV", "LF", "NL", "NS", "NU", "OP", "PO",
+        "PR", "QU", "RI", "SA", "SG", "SP", "SY", "VF", "VI", "WJ", "XX", "ZW", "ZWJ"
+      ]
+      fun lbIndex s =
+        let
+          fun go [] _ = raise Failed ("unknown Line_Break class: " ^ s)
+            | go (x :: xs) i = if x = s then i else go xs (i + 1)
+        in
+          go lbNames 0
+        end
+      val xxIdx = lbIndex "XX"
+      val lb = Array.array (top, xxIdx)
+      val () = List.app (fn (a, b, prop) =>
+        let val v = lbIndex prop
+        in rangeEach a b (fn c => Array.update (lb, c, v)) end)
+        (readMissing (directory ^ "/LineBreak.txt"))
+      val () = List.app (fn (a, b, f) =>
+        let val v = lbIndex (hd f)
+        in rangeEach a b (fn c => Array.update (lb, c, v)) end)
+        (records (directory ^ "/LineBreak.txt"))
+      val lbRanges = List.filter (fn (_, _, v) => v <> xxIdx) (runs (fn c => Array.sub (lb, c)) top)
+      val latin1 = List.tabulate (256, fn c => Array.sub (lb, c))
+      val data =
+        [headerBy "bin/rune-generate unicode" cfg true
+           "The Line_Break property values of UAX #14 (lib/unicode/line_break.sml)."
+           ["LineBreak.txt"]]
+        @ beginModule cfg "UnicodeLineBreakData"
+        @ [text (field "NUMBERS" cfg),
+           numberTable "latin1" latin1
+             "Line_Break class (0..48) of each code point below 0x100" "numbers", "",
+           numberTable "lineBreak" (deltaRanges lbRanges)
+             "Line_Break classes other than XX (46): lo, hi, value" "ranges",
+           "end", ""]
+      val summary = "line break: " ^ Int.toString (length lbRanges) ^ " ranges (" ^ Int.toString (length lbNames) ^ " classes)"
+    in
+      (String.concatWith "\n" data, summary)
+    end
+
+  fun script cfg directory =
+    let
+      val aliases = ref [] : (string * string) list ref
+      val () = List.app (fn line =>
+        case List.map trim (fields #";" line) of
+          "sc" :: short :: long :: rest =>
+            List.app (fn name => aliases := (name, short) :: !aliases) (long :: rest)
+        | _ => ()) (load (directory ^ "/PropertyValueAliases.txt"))
+      val rawNames = GenerateText.distinct (List.map #2 (!aliases))
+      val otherNames = sort (List.filter (fn s => s <> "Zzzz") rawNames)
+      val names = "Zzzz" :: otherNames
+      val nameIndex = ListPair.zip (names, List.tabulate (length names, fn i => i))
+      fun index name =
+        case List.find (fn (k, _) => k = name) nameIndex of
+          SOME (_, i) => i
+        | NONE => raise Failed ("unknown Unicode script: " ^ name)
+      val () = need (List.all (fn s => size s = 4) names, "script short names must have 4 chars")
+
+      val scArr = Array.array (top, 0) (* 0 = Zzzz *)
+      val () = List.app (fn (a, b, f) =>
+        let
+          val short =
+            case List.find (fn (nm, _) => nm = hd f) (!aliases) of
+              SOME (_, v) => v
+            | NONE => raise Failed ("missing script alias: " ^ hd f)
+          val idx = index short
+        in
+          rangeEach a b (fn c => Array.update (scArr, c, idx))
+        end) (records (directory ^ "/Scripts.txt"))
+      val scRanges = List.filter (fn (_, _, v) => v <> 0) (runs (fn c => Array.sub (scArr, c)) top)
+
+      val extArr = Array.array (top, 0)
+      val extSets = ref [([], 0)] : (int list * int) list ref
+      val extOrdered = ref [[]] : int list list ref
+      fun registerExt items =
+        let val items = sorted (op <) (GenerateText.distinct items)
+        in
+          case List.find (fn (old, _) => old = items) (!extSets) of
+            SOME (_, i) => i
+          | NONE =>
+              let val i = length (!extOrdered)
+              in
+                extSets := (items, i) :: !extSets;
+                extOrdered := !extOrdered @ [items];
+                i
+              end
+        end
+      val () = List.app (fn (a, b, f) =>
+        let
+          val idxs = List.map index (String.tokens Char.isSpace (hd f))
+          val sid = registerExt idxs
+        in
+          rangeEach a b (fn c => Array.update (extArr, c, sid))
+        end) (records (directory ^ "/ScriptExtensions.txt"))
+      val extRanges = List.filter (fn (_, _, v) => v <> 0) (runs (fn c => Array.sub (extArr, c)) top)
+      val extSerialized = List.concat (List.map (fn [] => [0] | xs => length xs :: xs) (!extOrdered))
+
+      fun joiningCode s =
+        case s of
+          "U" => 0 | "Non_Joining" => 0
+        | "C" => 1 | "Join_Causing" => 1
+        | "T" => 2 | "Transparent" => 2
+        | "L" => 3 | "Left_Joining" => 3
+        | "R" => 4 | "Right_Joining" => 4
+        | "D" => 5 | "Dual_Joining" => 5
+        | _ => raise Failed ("unknown Joining_Type: " ^ s)
+      val jtArr = Array.array (top, 0)
+      val () = List.app (fn (a, b, prop) =>
+        let val v = joiningCode prop
+        in rangeEach a b (fn c => Array.update (jtArr, c, v)) end)
+        (readMissing (directory ^ "/DerivedJoiningType.txt"))
+      val () = List.app (fn (a, b, f) =>
+        let val v = joiningCode (hd f)
+        in rangeEach a b (fn c => Array.update (jtArr, c, v)) end)
+        (records (directory ^ "/DerivedJoiningType.txt"))
+      val jtRanges = List.filter (fn (_, _, v) => v <> 0) (runs (fn c => Array.sub (jtArr, c)) top)
+
+      val blocksRaw = List.map (fn (a, b, f) =>
+        let val nm = hd f
+        in
+          need (length f >= 1 andalso nm <> "" andalso List.all (fn ch => Char.ord ch >= 32 andalso Char.ord ch < 127) (String.explode nm),
+                "invalid block name at " ^ hx a);
+          (a, b, nm)
+        end) (records (directory ^ "/Blocks.txt"))
+      val blocksSorted = sorted (fn ((a, _, _), (c, _, _)) => a < c) blocksRaw
+      fun encodeSpans [] _ acc = List.rev acc
+        | encodeSpans ((lo, hi, _) :: rest) next acc =
+            (need (lo >= next andalso hi >= lo, "overlapping Blocks.txt range at " ^ hx lo);
+             encodeSpans rest (hi + 1) ((hi - lo) :: (lo - next) :: acc))
+      val spansDecoder =
+        "  (* spans of code points, each written as delta from previous end + 1\n" ^
+        "     and length less one; built as the pairs lo, hi *)\n" ^
+        "  fun spans (s : string) () : int vector =\n" ^
+        "    let\n" ^
+        "      val v = numbers s ()\n" ^
+        "      fun go (i, next, acc) =\n" ^
+        "        if i >= Vector.length v then Vector.fromList (rev acc)\n" ^
+        "        else\n" ^
+        "          let\n" ^
+        "            val lo = next + Vector.sub (v, i)\n" ^
+        "            val hi = lo + Vector.sub (v, i + 1)\n" ^
+        "          in\n" ^
+        "            go (i + 2, hi + 1, hi :: lo :: acc)\n" ^
+        "          end\n" ^
+        "    in\n" ^
+        "      go (0, 0, [])\n" ^
+        "    end\n"
+      val blockNameVec =
+        "  val blockNames : string vector = Vector.fromList [\n    "
+        ^ String.concatWith ",\n    " (List.map (fn (_, _, nm) => GenerateFixtures.literal nm) blocksSorted)
+        ^ "\n  ]\n"
+
+      val data =
+        [headerBy "bin/rune-generate unicode" cfg true
+           "The scripts, script extensions, joining types, and blocks of UAX #24\n   and UAX #44 (lib/unicode/script.sml)."
+           ["Scripts.txt", "ScriptExtensions.txt", "PropertyValueAliases.txt", "DerivedJoiningType.txt", "Blocks.txt"]]
+        @ beginModule cfg "UnicodeScriptData"
+        @ [text (field "NUMBERS" cfg), spansDecoder,
+           "  (* ISO 15924 script short names, four ASCII characters each, index 0 = Zzzz *)",
+           stringTable "scriptNames" (String.concat names) "concatenated 4-char script codes", "",
+           numberTable "scripts" (deltaRanges scRanges)
+             "Script property other than Zzzz (0): lo, hi, index in scriptNames" "ranges", "",
+           numberTable "scriptExtSets" extSerialized
+             "Script_Extensions sets: count followed by scriptNames indices" "numbers", "",
+           numberTable "scriptExt" (deltaRanges extRanges)
+             "explicit Script_Extensions set index (1..k): lo, hi, index" "ranges", "",
+           numberTable "joiningType" (deltaRanges jtRanges)
+             "Joining_Type other than U (0): lo, hi, jt (1=C, 2=T, 3=L, 4=R, 5=D)" "ranges", "",
+           numberTable "blockBounds" (encodeSpans blocksSorted 0 [])
+             "Blocks.txt inclusive ranges: lo, hi" "spans", "",
+           blockNameVec,
+           "end", ""]
+      val summary =
+        "script: " ^ Int.toString (length names) ^ " scripts in " ^ Int.toString (length scRanges) ^ " ranges, "
+        ^ Int.toString (length (!extOrdered) - 1) ^ " ext sets in " ^ Int.toString (length extRanges) ^ " ranges, "
+        ^ Int.toString (length jtRanges) ^ " joining ranges, "
+        ^ Int.toString (length blocksSorted) ^ " blocks"
+    in
+      (String.concatWith "\n" data, summary)
+    end
 end

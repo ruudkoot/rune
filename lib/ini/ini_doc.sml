@@ -9,9 +9,9 @@ struct
   type diff_stats = {
     totalBytes : int,
     preservedBytes : int,
-    rewrittenItems : int,
-    insertedItems : int,
-    deletedItems : int
+    rewrittenNodes : int,
+    insertedNodes : int,
+    deletedNodes : int
   }
 
   fun patchErr (cat, code, msg) =
@@ -54,11 +54,18 @@ struct
     end
 
   fun parseFile (cfg : IniConfig.config) (path : string) : doc =
-    parseBytes cfg (IniInput.readFileBytes path)
+    let
+      val cfg' =
+        case IniConfig.sourceNameOf cfg of
+          SOME _ => cfg
+        | NONE => IniConfig.withSourceName (SOME path) cfg
+    in
+      parseBytes cfg' (IniInput.readFileBytesBounded (#maxInputBytes (IniConfig.limitsOf cfg'), path))
+    end
 
   fun fromDocument (opts : IniConfig.emit_config) (d : Ini.document) : doc =
     let
-      val s = Ini.toStringWith opts d
+      val s = Ini.encodeWith opts d
     in
       IniCst.parseFromText (Ini.configOf d, s, #encoding opts, #emitBom opts)
     end
@@ -91,9 +98,9 @@ struct
     hasBom = #hasBom d,
     lineEnding = #lineEnding d,
     blocks = blocks,
-    rewrittenItems = #rewrittenItems d + rw,
-    insertedItems = #insertedItems d + ins,
-    deletedItems = #deletedItems d + del
+    rewrittenNodes = #rewrittenNodes d + rw,
+    insertedNodes = #insertedNodes d + ins,
+    deletedNodes = #deletedNodes d + del
   }
 
   (* Infer style (indent, afterKeyWs, delimiter, afterDelimWs) from existing entries in a block. *)
@@ -1040,7 +1047,7 @@ struct
 
   fun updateFile (cfg : IniConfig.config) (path : string) (f : doc -> doc) : diff_stats =
     let
-      val origBytes = IniInput.readFileBytes path
+      val origBytes = IniInput.readFileBytesBounded (#maxInputBytes (IniConfig.limitsOf cfg), path)
       val d0 = parseBytes cfg origBytes
       val d1 = f d0
       val newBytes = toBytes d1

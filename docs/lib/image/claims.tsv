@@ -1,5 +1,9 @@
 name	kind	signature	realisations	status	origin	source
 IMAGE	signature			required	declared	lib/image/image_sig.sml
 IMAGE_CONVERT	signature			required	declared	lib/image/image_convert_sig.sml
+IMAGE_PROBE	signature			required	declared	lib/image/image_probe_sig.sml
+IMAGE_RESAMPLE	signature			required	declared	lib/image/image_resample_sig.sml
 Image	structure	IMAGE		required	claimed	lib/image/image.sml
 ImageConvert	structure	IMAGE_CONVERT		required	claimed	lib/image/image_convert.sml
+ImageProbe	structure	IMAGE_PROBE		required	claimed	lib/image/image_probe.sml
+ImageResample	structure	IMAGE_RESAMPLE		required	claimed	lib/image/image_resample.sml

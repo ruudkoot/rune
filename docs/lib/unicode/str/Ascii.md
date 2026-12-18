@@ -1,6 +1,6 @@
 # structure Ascii
 
-[Unicode](../README.md) &rsaquo; Unicode &rsaquo; [Structures](../structures.md) &rsaquo; **Ascii**
+[Unicode](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **Ascii**
 
 |  |  |
 | --- | --- |

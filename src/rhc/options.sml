@@ -53,7 +53,8 @@ struct
     \       rhc --dump-hslint [NAME OPTION...] FILE.hs\n\
     \       rhc [--store DIR | --no-store] [--layer DIR] [--show-units] [--verify-store] FILE.hs [-o OUT]\n\
     \       rhc --prune-store DIR | --identity | --hslint-rules | --lint-rules\n\
-    \rhc is the Haskell 98 compiler of the haskell98 roadmap (docs/rhc.md). It\n\
+    \rhc is the Haskell compiler of the haskell98 and haskell2010 roadmaps\n\
+    \(docs/rhc.md), of Haskell 2010 unless --language or RHC_LANGUAGE names 98. It\n\
     \reads a program of Haskell, a file and the modules it imports, checks it,\n\
     \desugars it to Core, its typed lazy intermediate language, and runs that\n\
     \on Core's interpreter or with -o compiles it to Rune's bytecode, the\n\
@@ -85,16 +86,32 @@ struct
     \  --dump-iface          print each of FILE.hs's modules' interface: its items' text and\n\
     \                        fingerprints (M21)\n\
     \  --dump-usages         print what each unit of FILE.hs's program reads of its imports (M21)\n\
+    \  --dump-language       print each module of FILE.hs's program, its edition and the names\n\
+    \                        of its language, as its header and the command line resolve them\n\
     \  --by-interface        with --typecheck-only, check each group of the program from the\n\
     \                        interfaces of the groups before it (M21)\n\
-    \  --names=least|greatest  the solution of a cycle's exports (D29): the least fixpoint,\n\
-    \                        the default, or the greatest; chapter 5 is met by either\n\
+    \  --language=EDITION    haskell98 or haskell2010 (the default): the edition every module\n\
+    \                        of the program starts from, and its library, DIR/EDITION;\n\
+    \                        where none is given, RHC_LANGUAGE's, an edition or empty\n\
+    \  -XNAME, -XNoNAME      a feature of every module's language on or off, as a LANGUAGE\n\
+    \                        pragma names it; -XHaskell98, -XHaskell2010 an edition\n\
     \  --cycle-default=module|scc  in a cycle of modules, each module's default declaration\n\
     \                        and Rule 2 at its end, the default, or the cycle's (D30: an\n\
     \                        extension, which the checker of M13 reads)\n\
     \  --dotted-names        read a module name with dots, Data.List, as one, which Haskell\n\
     \                        98's modid is not (D35); module A.B is the file A/B.hs\n\
-    \  --share DIR           where rhc's library is, DIR/haskell98 (bin/rhc gives it)\n\
+    \  --share DIR           where rhc's libraries are, DIR/haskell98 and DIR/haskell2010\n\
+    \                        (bin/rhc gives it)\n\
+    \  --foreign-library NAME  a library a foreign import's symbol is looked for in, after\n\
+    \                        the program's own namespace, by the name the system opens it\n\
+    \                        by (libz.so.1); given again, in order (D27)\n\
+    \  --ffi-profile=P       the C ABI of Haskell 2010's Foreign.C.Types and Storable's\n\
+    \                        pointers: native, the host's (the default), linux32,\n\
+    \                        windows32, windows64, aarch64 or ppc64, Rune's targets\n\
+    \  --library-modules     print the modules a program may import of the library\n\
+    \                        --language selects (Haskell 2010's by default), which the\n\
+    \                        snapshot holds: all but Foreign's, whose units are the\n\
+    \                        profile's\n\
     \  --read-core FILE      read FILE as Core text; given again, the files make one program\n\
     \  --typecheck-only      read and check, and run nothing: on a program of Haskell, its\n\
     \                        names, fixity, kinds, types and classes\n\
@@ -109,6 +126,8 @@ struct
     \                        coretomid (Mid's text), mid, a pass on Mid, lower, registers\n\
     \                        or stack, or all\n\
     \  --pass-stats          the time and size of every stage, on standard error\n\
+    \  --pass-stats=count    and the instructions each stage and check ran and the\n\
+    \                        bytes it allocated, where the runtime counts them\n\
     \  --steps=N             stop the interpreter after N steps, a bottom (default: none)\n\
     \  --depth=N             the deepest the interpreter's stack may go, a bottom past it\n\
     \                        (default: 10000000)\n\
@@ -133,7 +152,9 @@ struct
     \  -O0, -O1, -O2         the level of Mid's optional passes (default: 1); at -O2 the\n\
     \                        Core simplifier too: core-simplify, core-specialise,\n\
     \                        core-eta, core-strict, core-cheap, core-simplify-2 (M23, M24, D51),\n\
-    \                        and a match by Sestoft's trees (--match=sestoft, D34)\n\
+    \                        and a match by Sestoft's trees (--match=sestoft, D34)\n" ^
+    MidOptions.help 24 ^
+    "\
     \  --eta=E               the Core simplifier's eta-expansion (D48): pedantic, the default,\n\
     \                        the Report's, only where the expression is a value already; or\n\
     \                        ghc, GHC's default, through a case and IO, which departs from the\n\
@@ -171,6 +192,9 @@ struct
     \                        after another, the default at -O0 and -O1; or sestoft, decision\n\
     \                        trees that make no test the tests made decide, forcing what the\n\
     \                        Report's order forces, the default at -O2 and above (D34)\n\
+    \  --guards=G            in Haskell 2010, whether the trees test a clause's pattern guards:\n\
+    \                        tree, the default; or opaque, each guard in its clause's\n\
+    \                        right-hand side, as the Report's order has it (D14's oracle)\n\
     \  --lint-rules          print the name of each rule of CoreLint, one a line\n\
     \  --generate-core=SEED  print a well-typed Core program made from SEED (D55)\n\
     \  --version             print the version and the identity of rhc\n\
@@ -212,6 +236,7 @@ struct
         | go ("--typecheck-only" :: rest) = (typecheckOnly := true; go rest)
         | go ("--lint" :: rest) = (Pass.lintGiven := SOME 2; go rest)
         | go ("--pass-stats" :: rest) = (Pass.stats := true; go rest)
+        | go ("--pass-stats=count" :: rest) = (Pass.stats := true; Pass.counting := true; go rest)
         | go ("--lint-rules" :: rest) = (lintRules := true; go rest)
         | go ("--help" :: rest) = (help := true; go rest)
         | go ("--version" :: rest) = (version := true; go rest)
@@ -254,7 +279,12 @@ struct
                (NONE, NONE, NONE, NONE, NONE) =>
                  (case after ("--fuel=", arg) of
                     SOME n => Pass.fuel := SOME (count ("--fuel", 0, n))
-                  | NONE => raise Usage ("unknown option or argument: " ^ arg))
+                  | NONE =>
+                      (* the settings of Mid's optional optimisations (MidOptions) *)
+                      case MidOptions.option arg of
+                        MidOptions.Set => ()
+                      | MidOptions.Refused why => raise Usage why
+                      | MidOptions.Other => raise Usage ("unknown option or argument: " ^ arg))
              | (SOME l, _, _, _, _) =>
                  (case Pass.levelOf l of
                     SOME n => if l = "off" orelse CharVector.all Char.isDigit l andalso n >= 0 andalso n <= 3

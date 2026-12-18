@@ -118,6 +118,6 @@ struct
     | opt NONE = []
 
   fun pem {label, der} =
-    (Asn1Pem.validateLabel (label, 1);
+    (Asn1Util.pemValidateLabel (label, 1);
      {label = label, headers = [], bytes = der})
 end

@@ -309,13 +309,13 @@ struct
                   Draw.GlyphRun {origin = G2.pt (18.0, 44.0), glyphs = glyphs, paint = Draw.Solid Color.black}
                 ]
               }
-              val full = DrawRaster.rasterize (book, opts72) sc
+              val full = DrawRaster.rasterize opts72 sc
               val subRect = {x = 16, y = 20, width = 36, height = 32}
               val optsSub : DrawRaster.options = {
                 dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone,
                 lcdText = false, clipRectPx = SOME subRect, limits = DrawRaster.defaultLimits
               }
-              val sub = DrawRaster.rasterize (book, optsSub) sc
+              val sub = DrawRaster.rasterize optsSub sc
               val dirtyExact =
                 Image.width sub = 36 andalso Image.height sub = 32 andalso
                 List.all (fn dy =>
@@ -324,8 +324,8 @@ struct
                     (List.tabulate (36, fn i => i)))
                   (List.tabulate (32, fn i => i))
               val cache = FontRaster.createCache {maxEntries = 64, maxBytes = 262144}
-              val c1 = DrawRaster.rasterizeWithCache (cache, book, opts72) sc
-              val c2 = DrawRaster.rasterizeWithCache (cache, book, opts72) sc
+              val c1 = DrawRaster.rasterizeWithCache (cache, opts72) sc
+              val c2 = DrawRaster.rasterizeWithCache (cache, opts72) sc
               val hitOk = Draw.hitTest (sc, G2.pt (20.0, 20.0), 0.5) = [11]
               val cacheOk =
                 Image.toCompactBytes c1 = Image.toCompactBytes full
@@ -346,7 +346,7 @@ struct
                 handle DrawRaster.RasterLimitError _ => true
               val limOk =
                 raisesRasterLimit (fn () =>
-                  DrawRaster.rasterize (book, opts72) {
+                  DrawRaster.rasterize opts72 {
                     widthPt = 20000.0, heightPt = 20000.0, background = NONE, root = Draw.Empty
                   })
               fun raisesUseLimit f =
@@ -388,7 +388,7 @@ struct
 
   (* ---- Oracle 1: libcairo.so.2 (2D curves, winding, strokes, gradients, alpha, clips) ---- *)
 
-  fun runCairoOracle (c : ctx, book : FontBook.t) : unit =
+  fun runCairoOracle (c : ctx, _ : FontBook.t) : unit =
     if not (wantSection (c, "cairo")) then ()
     else if not (#oracleEnabled c) then
       recordSkip (c, "cairo", "skipped (--no-oracle)")
@@ -403,7 +403,7 @@ struct
                 P.cubicTo (G2.pt (10.0, 85.0), G2.pt (10.0, 25.0), G2.pt (60.0, 12.0)) (
                   P.cubicTo (G2.pt (110.0, 25.0), G2.pt (110.0, 85.0), G2.pt (60.0, 108.0)) (
                     P.moveTo (G2.pt (60.0, 12.0)) P.empty))))
-          val img1 = DrawRaster.rasterize (book, opts72) {
+          val img1 = DrawRaster.rasterize opts72 {
             widthPt = 120.0, heightPt = 120.0, background = SOME Color.white,
             root = Draw.Fill {contours = bezContours, rule = Draw.NonZero,
                               paint = Draw.Solid (Color.fromRgb8 (25, 70, 180))}
@@ -411,12 +411,12 @@ struct
           val () = writeBytesFile (joinPath (dir, "c1_bezier.rgba"), Image.toCompactBytes img1)
 
           val starC = starContours (60.0, 60.0, 48.0)
-          val img2nz = DrawRaster.rasterize (book, opts72) {
+          val img2nz = DrawRaster.rasterize opts72 {
             widthPt = 120.0, heightPt = 120.0, background = SOME Color.white,
             root = Draw.Fill {contours = starC, rule = Draw.NonZero,
                               paint = Draw.Solid (Color.fromRgb8 (200, 30, 50))}
           }
-          val img2eo = DrawRaster.rasterize (book, opts72) {
+          val img2eo = DrawRaster.rasterize opts72 {
             widthPt = 120.0, heightPt = 120.0, background = SOME Color.white,
             root = Draw.Fill {contours = starC, rule = Draw.EvenOdd,
                               paint = Draw.Solid (Color.fromRgb8 (200, 30, 50))}
@@ -429,7 +429,7 @@ struct
           val zig3 = P.polyline (Vector.fromList [G2.pt (15.0, 85.0), G2.pt (45.0, 72.0), G2.pt (75.0, 85.0)])
           val dashCurve = [[G2.SegCubic (G2.pt (15.0, 110.0), G2.pt (45.0, 92.0), G2.pt (85.0, 128.0), G2.pt (115.0, 108.0))]]
           val acuteMiter = P.polyline (Vector.fromList [G2.pt (90.0, 20.0), G2.pt (115.0, 35.0), G2.pt (90.0, 42.0)])
-          val img3 = DrawRaster.rasterize (book, opts72) {
+          val img3 = DrawRaster.rasterize opts72 {
             widthPt = 130.0, heightPt = 130.0, background = SOME Color.white,
             root = Draw.Group [
               Draw.Stroke {contours = zig1,
@@ -451,7 +451,7 @@ struct
           }
           val () = writeBytesFile (joinPath (dir, "c3_strokes.rgba"), Image.toCompactBytes img3)
 
-          val img4 = DrawRaster.rasterize (book, opts72) {
+          val img4 = DrawRaster.rasterize opts72 {
             widthPt = 120.0, heightPt = 120.0, background = SOME Color.white,
             root = Draw.Group [
               Draw.Fill {
@@ -479,7 +479,7 @@ struct
           }
           val () = writeBytesFile (joinPath (dir, "c4_gradients.rgba"), Image.toCompactBytes img4)
 
-          val img5 = DrawRaster.rasterize (book, opts72) {
+          val img5 = DrawRaster.rasterize opts72 {
             widthPt = 100.0, heightPt = 100.0, background = NONE,
             root = Draw.Group [
               Draw.Fill {contours = P.rect {minX = 15.0, minY = 15.0, maxX = 75.0, maxY = 75.0},
@@ -490,7 +490,7 @@ struct
           }
           val () = writeBytesFile (joinPath (dir, "c5_alpha.rgba"), Image.toCompactBytes img5)
 
-          val img6 = DrawRaster.rasterize (book, opts72) {
+          val img6 = DrawRaster.rasterize opts72 {
             widthPt = 100.0, heightPt = 100.0, background = SOME Color.white,
             root = Draw.Clip {
               contours = P.circle (G2.pt (50.0, 50.0), 38.0),
@@ -775,7 +775,7 @@ struct
         val svgValid = SvgValidate.isValid Svg.Svg2 svgFromDraw
         val reparsedSvg = Svg.parse (Svg.toString svgFromDraw)
         val rtBack = SvgDraw.toDraw book reparsedSvg
-        val rtMae = imageMaeRgb (DrawRaster.rasterize (book, opts72) rtOrig, SvgDraw.rasterize (book, opts72) reparsedSvg)
+        val rtMae = imageMaeRgb (DrawRaster.rasterize opts72 rtOrig, SvgDraw.rasterize (book, opts72) reparsedSvg)
         val rtHitOk =
           Draw.hitTest (rtBack, G2.pt (30.0, 28.0), 0.5) = [101]
           andalso Draw.hitTest (rtBack, G2.pt (104.0, 18.0), 0.5) = [202]
@@ -1145,7 +1145,7 @@ struct
                   val (okDraw, drawLog) = runCmdCapture (
                     "/usr/bin/mutool draw -q -r 72 -F ppm -o " ^ shQuote ppmPath ^ " " ^ shQuote pPath,
                     joinPath (dir, "md_" ^ label ^ ".log"))
-                  val refImg = DrawRaster.rasterize (book, opts72) sc
+                  val refImg = DrawRaster.rasterize opts72 sc
                 in
                   if not okDraw then
                     recordFail (c, "pdf/mae-" ^ label, "mutool draw failed: " ^ trim drawLog)
@@ -1205,8 +1205,8 @@ struct
           ]
         }
         val bspCycScene = Draw3d.projectTo2d Draw3d.defaultHsr scCyc
-        val bspCycImg = DrawRaster.rasterize (book, opts72) bspCycScene
-        val zbufCycImg = Draw3d.rasterizeZBuffer (book, {dpi = 72.0, supersample = 2}) scCyc
+        val bspCycImg = DrawRaster.rasterize opts72 bspCycScene
+        val zbufCycImg = Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 2} scCyc
         val vp = G3.viewProjMatrix orthoCam
         val vport : G2.box = {minX = 0.0, minY = 0.0, maxX = 120.0, maxY = 120.0}
         fun pxOf (x, y) =
@@ -1250,8 +1250,8 @@ struct
           ]
         }
         val bspPenScene = Draw3d.projectTo2d Draw3d.defaultHsr scPen
-        val bspPenImg = DrawRaster.rasterize (book, opts72) bspPenScene
-        val zbufPenImg = Draw3d.rasterizeZBuffer (book, {dpi = 72.0, supersample = 2}) scPen
+        val bspPenImg = DrawRaster.rasterize opts72 bspPenScene
+        val zbufPenImg = Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 2} scPen
         val penMae = imageMaeRgb (bspPenImg, zbufPenImg)
         val scPierce : Draw3d.scene3d = {
           widthPt = 100.0, heightPt = 100.0, background = SOME Color.white,
@@ -1268,7 +1268,7 @@ struct
             }
           ]
         }
-        val pBspImg = DrawRaster.rasterize (book, opts72) (Draw3d.projectTo2d Draw3d.defaultHsr scPierce)
+        val pBspImg = DrawRaster.rasterize opts72 (Draw3d.projectTo2d Draw3d.defaultHsr scPierce)
         val penOk =
           dominantChannel (bspPenImg, 35, 50) = "R" andalso dominantChannel (bspPenImg, 65, 50) = "B"
           andalso dominantChannel (zbufPenImg, 35, 50) = "R" andalso dominantChannel (zbufPenImg, 65, 50) = "B"

@@ -120,7 +120,7 @@ struct
     end
 
   fun list (reg : registry) : (string * SqliteVtab.module_impl) list =
-    StringMap.listItems (!reg)
+    StringMap.values (!reg)
 
   fun copy (reg : registry) : registry = ref (!reg)
 end

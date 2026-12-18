@@ -1,0 +1,23 @@
+name	kind	signature	realisations	status	origin	source
+AES	signature			required	declared	lib/crypto/aes_sig.sml
+BIGINT_CRYPTO	signature			required	declared	lib/crypto/bigint_crypto_sig.sml
+CHACHA20	signature			required	declared	lib/crypto/chacha20_sig.sml
+CRYPTO_AEAD	signature			required	declared	lib/crypto/crypto_aead_sig.sml
+CRYPTO_ERROR	signature			required	declared	lib/crypto/crypto_error_sig.sml
+CRYPTO_HASH	signature			required	declared	lib/crypto/crypto_hash_sig.sml
+CRYPTO_RANDOM	signature			required	declared	lib/crypto/crypto_random_sig.sml
+EC	signature			required	declared	lib/crypto/ec_sig.sml
+KDF	signature			required	declared	lib/crypto/kdf_sig.sml
+LEGACY_CIPHER	signature			required	declared	lib/crypto/legacy_cipher_sig.sml
+RSA	signature			required	declared	lib/crypto/rsa_sig.sml
+Aes	structure	AES		required	claimed	lib/crypto/aes.sml
+BigIntCrypto	structure	BIGINT_CRYPTO		required	claimed	lib/crypto/bigint_crypto.sml
+ChaCha20	structure	CHACHA20		required	claimed	lib/crypto/chacha20.sml
+CryptoAead	structure	CRYPTO_AEAD		required	claimed	lib/crypto/crypto_aead.sml
+CryptoError	structure	CRYPTO_ERROR		required	claimed	lib/crypto/crypto_error.sml
+CryptoHash	structure	CRYPTO_HASH		required	claimed	lib/crypto/crypto_hash.sml
+CryptoRandom	structure	CRYPTO_RANDOM		required	claimed	lib/crypto/crypto_random.sml
+Ec	structure	EC		required	claimed	lib/crypto/ec.sml
+Kdf	structure	KDF		required	claimed	lib/crypto/kdf.sml
+LegacyCipher	structure	LEGACY_CIPHER		required	claimed	lib/crypto/legacy_cipher.sml
+Rsa	structure	RSA		required	claimed	lib/crypto/rsa.sml

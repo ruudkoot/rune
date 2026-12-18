@@ -4,7 +4,7 @@
    and PDF RunLengthDecode (ISO 32000-2 section 7.4.5, where header byte 128
    is End-Of-Data), with bounded output against decompression bombs.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature PACK_BITS =
 sig
   (* `compress data` encodes `data` in TIFF PackBits format without a trailing 0x80 byte.

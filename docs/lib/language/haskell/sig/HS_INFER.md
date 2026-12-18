@@ -1,12 +1,12 @@
 # signature HS_INFER
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_INFER**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_INFER**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 13 of 13 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/infer\_sig.sml](../../../../../lib/language/haskell/infer_sig.sml) |
 
@@ -55,22 +55,25 @@ sig
   type <a href="#type-env">env</a>
   val <a href="#val-initial">initial</a> : {<a href="#fld-initial.primitives">primitives</a> : string list} -&gt; env
   datatype <a href="#type-cycledefault">cycleDefault</a> = <a href="#con-permodule">PerModule</a> | <a href="#con-pergroup">PerGroup</a>
-  type <a href="#type-module_">module_</a> = {<a href="#fld-module_.id">id</a> : string, <a href="#fld-module_.ast">ast</a> : HsAst.module, <a href="#fld-module_.library">library</a> : bool}
+  type <a href="#type-module_">module_</a> = {<a href="#fld-module_.id">id</a> : string, <a href="#fld-module_.ast">ast</a> : HsAst.module, <a href="#fld-module_.library">library</a> : bool, <a href="#fld-module_.language">language</a> : HsLanguage.t}
   val <a href="#val-check">check</a> : {<a href="#fld-check.env">env</a> : env, <a href="#fld-check.unit">unit</a> : module_ list, <a href="#fld-check.cycledefault">cycleDefault</a> : cycleDefault,
                <a href="#fld-check.prelude">prelude</a> : string * string -&gt; string option, <a href="#fld-check.fixity">fixity</a> : string -&gt; (HsAst.fixity * int) option,
-               <a href="#fld-check.evidence">evidence</a> : HsEvidence.table}
+               <a href="#fld-check.evidence">evidence</a> : HsEvidence.table, <a href="#fld-check.standard">standard</a> : string -&gt; bool}
               -&gt; {env : env, errors : (HsSource.span * string) list, derived : (string * string * HsAst.decl list) list}
+  val <a href="#val-warnings">warnings</a> : (HsSource.span * string) list ref
   val <a href="#val-renumber">renumber</a> : int -&gt; unit
   val <a href="#val-numberfrom">numberFrom</a> : int -&gt; unit
   type <a href="#type-part">part</a> = {<a href="#fld-part.values">values</a> : (string * HsTypes.scheme) list, <a href="#fld-part.tycons">tycons</a> : HsKinds.tycon list, <a href="#fld-part.classes">classes</a> : HsClasses.class list,
                <a href="#fld-part.instances">instances</a> : HsClasses.instance list,
                <a href="#fld-part.cons">cons</a> : (string * {tycon : string, arity : int, fields : string list, strict : bool list}) list,
                <a href="#fld-part.fields">fields</a> : (string * {tycon : string, ty : HsTypes.ty, cons : (string * int) list}) list,
-               <a href="#fld-part.methods">methods</a> : (string * {cls : string, scheme : HsTypes.scheme}) list}
+               <a href="#fld-part.methods">methods</a> : (string * {cls : string, scheme : HsTypes.scheme}) list, <a href="#fld-part.specified">specified</a> : string list}
   val <a href="#val-part">part</a> : env * string -&gt; part
   val <a href="#val-extend">extend</a> : env * part -&gt; env
   val <a href="#val-setreaches">setReaches</a> : (string * string -&gt; bool) -&gt; unit
+  val <a href="#val-setinscope">setInScope</a> : (string * string -&gt; bool) -&gt; unit
   val <a href="#val-valuescheme">valueScheme</a> : env * string -&gt; HsTypes.scheme option
+  val <a href="#val-tyconkind">tyconKind</a> : env * string -&gt; HsTypes.kind option
   val <a href="#val-classes">classes</a> : env -&gt; HsClasses.env
 end
 </pre>
@@ -116,29 +119,37 @@ Where Rule 2 closes and which `default` holds in a cycle (D30).
 ### <a name="type-module_"></a>`module_`
 
 ```sml
-type module_ = {id : string, ast : HsAst.module, library : bool}
+type module_ = {id : string, ast : HsAst.module, library : bool, language : HsLanguage.t}
 ```
 
-A module of a unit: its identity, its renamed and resolved tree, and
-whether it is the library's.
+A module of a unit: its identity, its renamed and resolved tree,
+whether it is the library's, and its language.
+
+Each of its bindings is checked under its language (HsLanguage; the
+haskell2010 roadmap's D10).
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-module_.id"></a>`id` | `string` |  |
 | <a name="fld-module_.ast"></a>`ast` | `HsAst.module` |  |
 | <a name="fld-module_.library"></a>`library` | `bool` |  |
+| <a name="fld-module_.language"></a>`language` | `HsLanguage.t` |  |
 
 ### <a name="val-check"></a>`check`
 
 ```sml
 val check : {env : env, unit : module_ list, cycleDefault : cycleDefault,
              prelude : string * string -> string option, fixity : string -> (HsAst.fixity * int) option,
-             evidence : HsEvidence.table}
+             evidence : HsEvidence.table, standard : string -> bool}
             -> {env : env, errors : (HsSource.span * string) list, derived : (string * string * HsAst.decl list) list}
 ```
 
-`check {env, unit, cycleDefault, prelude, fixity, evidence}` checks
-the modules of `unit`, recording into `evidence`.
+`check {env, unit, cycleDefault, prelude, fixity, evidence, standard}` checks the modules of `unit`, recording into `evidence`.
+
+Each binding is checked under its module's language: under
+RelaxedPolyRec (2010's 4.5.1) a use of a variable with a signature
+makes no dependency of the binding that uses it. `cycleDefault` is the
+unit's, on which a cycle's modules agree.
 
 It gives the environment with the unit's types, constructors,
 classes, instances and values, the errors, and the derived
@@ -148,7 +159,10 @@ of `key`, for a derived `Show` and `Read`. `prelude (space, name)` is
 the key of the entity the Prelude exports under `name`, `"t"` for a
 type or class and `"v"` for a value, for what the Report's
 translations name: [`Bool`](../../../basis/str/Bool.md), [`Char`](../../../basis/str/Char.md), `Integer`, `Double`, `Num`,
-`Fractional`, `Eq`, `Ord`, `Enum`, `Integral`, `Monad`.
+`Fractional`, `Eq`, `Ord`, `Enum`, `Integral`, `Monad`. `standard key`
+is whether the class of `key` is a standard class, one the Prelude
+or a standard library defines (4.3.4): the program's library's
+(the haskell2010 roadmap's D20).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -158,6 +172,19 @@ translations name: [`Bool`](../../../basis/str/Bool.md), [`Char`](../../../basis
 | <a name="fld-check.prelude"></a>`prelude` | `string * string -> string option` |  |
 | <a name="fld-check.fixity"></a>`fixity` | `string -> (HsAst.fixity * int) option` |  |
 | <a name="fld-check.evidence"></a>`evidence` | `HsEvidence.table` |  |
+| <a name="fld-check.standard"></a>`standard` | `string -> bool` |  |
+
+### <a name="val-warnings"></a>`warnings`
+
+```sml
+val warnings : (HsSource.span * string) list ref
+```
+
+[`warnings`](#val-warnings) is the warnings of the checks made, in order, each where
+it arose, until the client takes them.
+
+They are C6's: a newtype's class derived by DeriveAnyClass where
+GeneralizedNewtypeDeriving is on too, as GHC warns.
 
 ### <a name="val-renumber"></a>`renumber`
 
@@ -193,7 +220,7 @@ type part = {values : (string * HsTypes.scheme) list, tycons : HsKinds.tycon lis
              instances : HsClasses.instance list,
              cons : (string * {tycon : string, arity : int, fields : string list, strict : bool list}) list,
              fields : (string * {tycon : string, ty : HsTypes.ty, cons : (string * int) list}) list,
-             methods : (string * {cls : string, scheme : HsTypes.scheme}) list}
+             methods : (string * {cls : string, scheme : HsTypes.scheme}) list, specified : string list}
 ```
 
 What the environment holds of one module's entities, by key.
@@ -202,7 +229,9 @@ That is its values' types (its constructors', fields' and methods'
 among them), its type constructors and synonyms, its classes, the
 instances it declares or derives, and what the checker keeps of its
 constructors, fields and methods. A unit's interface holds its
-modules' parts (HsModIface, the haskell98 roadmap's M21).
+modules' parts (HsModIface, the haskell98 roadmap's M21). `specified`
+are the keys of its values whose variables a type argument names, in
+their scheme's order (the haskell2010 roadmap's M24).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -213,6 +242,7 @@ modules' parts (HsModIface, the haskell98 roadmap's M21).
 | <a name="fld-part.cons"></a>`cons` | `(string * {tycon : string, arity : int, fields : string list, strict : bool list}) list` |  |
 | <a name="fld-part.fields"></a>`fields` | `(string * {tycon : string, ty : HsTypes.ty, cons : (string * int) list}) list` |  |
 | <a name="fld-part.methods"></a>`methods` | `(string * {cls : string, scheme : HsTypes.scheme}) list` |  |
+| <a name="fld-part.specified"></a>`specified` | `string list` |  |
 
 ### <a name="val-part"></a>`part`
 
@@ -249,6 +279,20 @@ only where it reaches the instance's (R26). The driver sets it from
 the program's graph; until it does, every instance is in scope
 everywhere.
 
+### <a name="val-setinscope"></a>`setInScope`
+
+```sml
+val setInScope : (string * string -> bool) -> unit
+```
+
+`setInScope f` makes `f (m, k)` the checker's answer to whether the
+entity of the key `k` is in scope in the module `m`, by any name.
+
+A newtype is a marshallable foreign type only where its constructor
+is (8.4.2; the haskell2010 roadmap's D32). The driver sets it from
+the renamer's scopes; until it does, every entity is in scope
+everywhere.
+
 ### <a name="val-valuescheme"></a>`valueScheme`
 
 ```sml
@@ -256,6 +300,18 @@ val valueScheme : env * string -> HsTypes.scheme option
 ```
 
 `valueScheme (env, key)` is the type of the value of `key`.
+
+### <a name="val-tyconkind"></a>`tyconKind`
+
+```sml
+val tyconKind : env * string -> HsTypes.kind option
+```
+
+`tyconKind (env, key)` is the kind the checker gave the type
+constructor `key`.
+
+4\.6 gives it by dependency group, from every declaration of the group
+and from contexts, and `*` where nothing fixes it.
 
 ### <a name="val-classes"></a>`classes`
 

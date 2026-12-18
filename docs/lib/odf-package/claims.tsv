@@ -1,0 +1,13 @@
+name	kind	signature	realisations	status	origin	source
+ODF_CRYPTO	signature			required	declared	lib/odf/package/odf_crypto_sig.sml
+ODF_META	signature			required	declared	lib/odf/package/odf_meta_sig.sml
+ODF_NS	signature			required	declared	lib/odf/package/odf_ns_sig.sml
+ODF_PACKAGE	signature			required	declared	lib/odf/package/odf_package_sig.sml
+ODF_SIG	signature			required	declared	lib/odf/package/odf_sig_sig.sml
+ODF_UNIT	signature			required	declared	lib/odf/package/odf_unit_sig.sml
+OdfCrypto	structure	ODF_CRYPTO		required	claimed	lib/odf/package/odf_crypto.sml
+OdfMeta	structure	ODF_META		required	claimed	lib/odf/package/odf_meta.sml
+OdfNs	structure	ODF_NS		required	claimed	lib/odf/package/odf_ns.sml
+OdfPackage	structure	ODF_PACKAGE		required	claimed	lib/odf/package/odf_package.sml
+OdfSig	structure	ODF_SIG		required	claimed	lib/odf/package/odf_sig.sml
+OdfUnit	structure	ODF_UNIT		required	claimed	lib/odf/package/odf_unit.sml

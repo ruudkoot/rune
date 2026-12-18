@@ -9,10 +9,10 @@ documented when a comment describes it, alone or together with the entry before 
 | [`FONT_BIDI`](sig/FONT_BIDI.md) | 9 | 9 | 100% | 5 | 5 |
 | [`FONT_BOOK`](sig/FONT_BOOK.md) | 21 | 21 | 100% | 11 | 11 |
 | [`FONT_LAYOUT`](sig/FONT_LAYOUT.md) | 11 | 11 | 100% | 3 | 3 |
-| [`FONT_MATH`](sig/FONT_MATH.md) | 10 | 10 | 100% | 4 | 4 |
+| [`FONT_MATH`](sig/FONT_MATH.md) | 17 | 17 | 100% | 10 | 10 |
 | [`FONT_RASTER`](sig/FONT_RASTER.md) | 9 | 9 | 100% | 5 | 5 |
 | [`FONT_SHAPE`](sig/FONT_SHAPE.md) | 8 | 8 | 100% | 4 | 4 |
-| **all** | 68 | 68 | 100% | 32 | 32 |
+| **all** | 75 | 75 | 100% | 38 | 38 |
 
 ## Members a signature describes
 
@@ -21,7 +21,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-6 structures have a page, with 68 members, of which 68 (100%) are described by a signature.
+6 structures have a page, with 75 members, of which 75 (100%) are described by a signature.
 
 ## Examples that are run
 

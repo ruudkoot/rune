@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 70 of 70 entries documented |
+| Documentation | 81 of 81 entries documented |
 | Tests | not listed |
 | Source | [lib/geom3d/geom3d\_sig.sml](../../../../lib/geom3d/geom3d_sig.sml) |
 
@@ -76,6 +76,7 @@ sig
   val <a href="#val-add3">add3</a> : point3 * vec3 -&gt; point3
   val <a href="#val-sub3">sub3</a> : point3 * vec3 -&gt; point3
   val <a href="#val-diff3">diff3</a> : point3 * point3 -&gt; vec3
+  val <a href="#val-subpt3">subPt3</a> : point3 * point3 -&gt; vec3
   val <a href="#val-addvec3">addVec3</a> : vec3 * vec3 -&gt; vec3
   val <a href="#val-subvec3">subVec3</a> : vec3 * vec3 -&gt; vec3
   val <a href="#val-negvec3">negVec3</a> : vec3 -&gt; vec3
@@ -87,9 +88,16 @@ sig
   val <a href="#val-normalize3">normalize3</a> : vec3 -&gt; vec3
   val <a href="#val-dist3">dist3</a> : point3 * point3 -&gt; real
   val <a href="#val-lerp3">lerp3</a> : point3 * point3 * real -&gt; point3
+  val <a href="#val-lerppt3">lerpPt3</a> : real -&gt; point3 * point3 -&gt; point3
   val <a href="#val-emptybox3">emptyBox3</a> : bbox3
   val <a href="#val-pointbox3">pointBox3</a> : point3 -&gt; bbox3
+  val <a href="#val-boxfrompoints3">boxFromPoints3</a> : point3 list -&gt; bbox3
   val <a href="#val-unionbox3">unionBox3</a> : bbox3 * bbox3 -&gt; bbox3
+  val <a href="#val-unionbbox3">unionBBox3</a> : bbox3 * bbox3 -&gt; bbox3
+  val <a href="#val-intersectbox3">intersectBox3</a> : box3 * box3 -&gt; box3 option
+  val <a href="#val-padbox3">padBox3</a> : real -&gt; box3 -&gt; box3
+  val <a href="#val-padbbox3">padBBox3</a> : real -&gt; bbox3 -&gt; bbox3
+  val <a href="#val-containspoint3">containsPoint3</a> : box3 * point3 -&gt; bool
   val <a href="#val-expandbox3">expandBox3</a> : bbox3 * point3 -&gt; bbox3
   val <a href="#val-boxcenter3">boxCenter3</a> : box3 -&gt; point3
   val <a href="#val-quatidentity">quatIdentity</a> : quat
@@ -108,8 +116,11 @@ sig
   val <a href="#val-rotatez4">rotateZ4</a> : real -&gt; mat4
   val <a href="#val-mul4">mul4</a> : mat4 * mat4 -&gt; mat4
   val <a href="#val-invert4">invert4</a> : mat4 -&gt; mat4 option
+  val <a href="#val-inverse4">inverse4</a> : mat4 -&gt; mat4 option
   val <a href="#val-transformpoint4">transformPoint4</a> : mat4 * point3 -&gt; point3
+  val <a href="#val-applypoint4">applyPoint4</a> : mat4 * point3 -&gt; point3
   val <a href="#val-transformvec4">transformVec4</a> : mat4 * vec3 -&gt; vec3
+  val <a href="#val-applyvec4">applyVec4</a> : mat4 * vec3 -&gt; vec3
   val <a href="#val-transformhomogeneous4">transformHomogeneous4</a> : mat4 * point3 -&gt; real * real * real * real
   val <a href="#val-lookat">lookAt</a> : {<a href="#fld-lookat.eye">eye</a> : point3, <a href="#fld-lookat.target">target</a> : point3, <a href="#fld-lookat.up">up</a> : vec3} -&gt; mat4
   val <a href="#val-orbitcamera">orbitCamera</a> : {
@@ -419,6 +430,16 @@ val diff3 : point3 * point3 -> vec3
 
 **Example** `Real.== (#dx (diff3 (pt3 (5.0, 2.0, 1.0), pt3 (2.0, 2.0, 1.0))), 3.0)`
 
+### <a name="val-subpt3"></a>`subPt3`
+
+```sml
+val subPt3 : point3 * point3 -> vec3
+```
+
+`subPt3 (p1, p2)` is an alias for [`diff3`](#val-diff3), matching [`Geom2d.subPt`](../../geom2d/sig/GEOM2D.md#val-subpt).
+
+**Example** `Real.== (#dx (subPt3 (pt3 (5.0, 2.0, 1.0), pt3 (2.0, 2.0, 1.0))), 3.0)`
+
 ### <a name="val-addvec3"></a>`addVec3`
 
 ```sml
@@ -529,6 +550,16 @@ val lerp3 : point3 * point3 * real -> point3
 
 **Example** `Real.== (#z (lerp3 (pt3 (0.0, 0.0, 0.0), pt3 (4.0, 8.0, 12.0), 0.25)), 3.0)`
 
+### <a name="val-lerppt3"></a>`lerpPt3`
+
+```sml
+val lerpPt3 : real -> point3 * point3 -> point3
+```
+
+`lerpPt3 t (p0, p1)` is the curried alias for [`lerp3`](#val-lerp3), matching [`Geom2d.lerpPt`](../../geom2d/sig/GEOM2D.md#val-lerppt).
+
+**Example** `Real.== (#z (lerpPt3 0.25 (pt3 (0.0, 0.0, 0.0), pt3 (4.0, 8.0, 12.0))), 3.0)`
+
 ## 3D axis-aligned bounding boxes
 
 ### <a name="val-emptybox3"></a>`emptyBox3`
@@ -551,6 +582,16 @@ val pointBox3 : point3 -> bbox3
 
 **Example** `case pointBox3 (pt3 (1.0, 2.0, 3.0)) of Box3 b => Real.== (#minZ b, 3.0) andalso Real.== (#maxZ b, 3.0) | EmptyBox3 => false`
 
+### <a name="val-boxfrompoints3"></a>`boxFromPoints3`
+
+```sml
+val boxFromPoints3 : point3 list -> bbox3
+```
+
+`boxFromPoints3 pts` returns the tightest [`bbox3`](#type-bbox3) enclosing `pts`, or [`EmptyBox3`](#con-emptybox3) if empty.
+
+**Example** `case boxFromPoints3 [pt3 (1.0, 2.0, 3.0), pt3 (~1.0, 5.0, 0.0)] of Box3 b => Real.== (#minX b, ~1.0) | EmptyBox3 => false`
+
 ### <a name="val-unionbox3"></a>`unionBox3`
 
 ```sml
@@ -560,6 +601,56 @@ val unionBox3 : bbox3 * bbox3 -> bbox3
 `unionBox3 (a, b)` is the monoidal union of two possibly empty 3D bounding boxes.
 
 **Example** `case unionBox3 (pointBox3 (pt3 (1.0, 2.0, 3.0)), pointBox3 (pt3 (~1.0, 5.0, 0.0))) of Box3 b => Real.== (#minX b, ~1.0) andalso Real.== (#maxY b, 5.0) | EmptyBox3 => false`
+
+### <a name="val-unionbbox3"></a>`unionBBox3`
+
+```sml
+val unionBBox3 : bbox3 * bbox3 -> bbox3
+```
+
+`unionBBox3 (a, b)` is an alias for [`unionBox3`](#val-unionbox3), matching [`Geom2d.unionBBox`](../../geom2d/sig/GEOM2D.md#val-unionbbox).
+
+**Example** `case unionBBox3 (emptyBox3, pointBox3 (pt3 (1.0, 2.0, 3.0))) of Box3 b => Real.== (#minZ b, 3.0) | EmptyBox3 => false`
+
+### <a name="val-intersectbox3"></a>`intersectBox3`
+
+```sml
+val intersectBox3 : box3 * box3 -> box3 option
+```
+
+`intersectBox3 (a, b)` returns the intersection of two boxes, or `NONE` if disjoint.
+
+**Example** `case intersectBox3 ({minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 4.0, maxY = 4.0, maxZ = 4.0}, {minX = 2.0, minY = 1.0, minZ = 3.0, maxX = 6.0, maxY = 3.0, maxZ = 5.0}) of SOME b => Real.== (#minX b, 2.0) andalso Real.== (#maxZ b, 4.0) | NONE => false`
+
+### <a name="val-padbox3"></a>`padBox3`
+
+```sml
+val padBox3 : real -> box3 -> box3
+```
+
+`padBox3 d b` expands (or shrinks when negative) `b` by `d` on every face.
+
+**Example** `Real.== (#maxX (padBox3 1.0 {minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 2.0, maxY = 2.0, maxZ = 2.0}), 3.0)`
+
+### <a name="val-padbbox3"></a>`padBBox3`
+
+```sml
+val padBBox3 : real -> bbox3 -> bbox3
+```
+
+`padBBox3 d bb` pads [`Box3`](#con-box3) by `d` and preserves [`EmptyBox3`](#con-emptybox3), matching [`Geom2d.padBBox`](../../geom2d/sig/GEOM2D.md#val-padbbox).
+
+**Example** `case padBBox3 1.0 emptyBox3 of EmptyBox3 => true | Box3 _ => false`
+
+### <a name="val-containspoint3"></a>`containsPoint3`
+
+```sml
+val containsPoint3 : box3 * point3 -> bool
+```
+
+`containsPoint3 (b, p)` tests whether `p` lies inside or on the boundary of `b`.
+
+**Example** `containsPoint3 ({minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 2.0, maxY = 2.0, maxZ = 2.0}, pt3 (1.0, 2.0, 0.0))`
 
 ### <a name="val-expandbox3"></a>`expandBox3`
 
@@ -753,6 +844,16 @@ Uses Gauss-Jordan elimination with partial pivoting and returns `NONE` when `|de
 
 **Example** `not (isSome (invert4 (scale4 (1.0, 0.0, 1.0))))`
 
+### <a name="val-inverse4"></a>`inverse4`
+
+```sml
+val inverse4 : mat4 -> mat4 option
+```
+
+`inverse4 m` is an alias for [`invert4`](#val-invert4), matching [`Geom2d.inverse`](../../geom2d/sig/GEOM2D.md#val-inverse).
+
+**Example** `not (isSome (inverse4 (scale4 (1.0, 0.0, 1.0))))`
+
 ### <a name="val-transformpoint4"></a>`transformPoint4`
 
 ```sml
@@ -765,6 +866,16 @@ For affine transforms `w = 1.0`; if `|w| <= 1e~15`, division is skipped.
 
 **Example** `Real.== (#y (transformPoint4 (translate4 (1.0, 2.0, 3.0), pt3 (10.0, 20.0, 30.0))), 22.0)`
 
+### <a name="val-applypoint4"></a>`applyPoint4`
+
+```sml
+val applyPoint4 : mat4 * point3 -> point3
+```
+
+`applyPoint4 (m, p)` is an alias for [`transformPoint4`](#val-transformpoint4), matching [`Geom2d.applyPoint`](../../geom2d/sig/GEOM2D.md#val-applypoint).
+
+**Example** `Real.== (#y (applyPoint4 (translate4 (1.0, 2.0, 3.0), pt3 (10.0, 20.0, 30.0))), 22.0)`
+
 ### <a name="val-transformvec4"></a>`transformVec4`
 
 ```sml
@@ -774,6 +885,16 @@ val transformVec4 : mat4 * vec3 -> vec3
 `transformVec4 (m, v)` applies the upper-left 3x3 linear part of `m` to `v`, ignoring translation.
 
 **Example** `Real.== (#dx (transformVec4 (translate4 (99.0, 99.0, 99.0), vec3 (2.0, 3.0, 4.0))), 2.0)`
+
+### <a name="val-applyvec4"></a>`applyVec4`
+
+```sml
+val applyVec4 : mat4 * vec3 -> vec3
+```
+
+`applyVec4 (m, v)` is an alias for [`transformVec4`](#val-transformvec4), matching [`Geom2d.applyVec`](../../geom2d/sig/GEOM2D.md#val-applyvec).
+
+**Example** `Real.== (#dx (applyVec4 (translate4 (99.0, 99.0, 99.0), vec3 (2.0, 3.0, 4.0))), 2.0)`
 
 ### <a name="val-transformhomogeneous4"></a>`transformHomogeneous4`
 

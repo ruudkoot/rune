@@ -16,10 +16,10 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`Device`](str/Device.md) | :> | [`DEVICE`](sig/DEVICE.md) |  |  | [lib/terminal/device.sml](../../../lib/terminal/device.sml) |
 | [`Emulator`](str/Emulator.md) | :> | [`EMULATOR`](sig/EMULATOR.md) |  |  | [lib/terminal/emulator.sml](../../../lib/terminal/emulator.sml) |
-| [`History`](str/History.md) | :> | [`HISTORY`](sig/HISTORY.md) |  |  | [lib/terminal/history.sml](../../../lib/terminal/history.sml) |
 | [`Key`](str/Key.md) | :> | [`KEY`](sig/KEY.md) |  |  | [lib/terminal/key.sml](../../../lib/terminal/key.sml) |
 | [`LineEdit`](str/LineEdit.md) | : | [`LINE_EDIT`](sig/LINE_EDIT.md) |  | an application of `LineEditFn` | [lib/terminal/line\_edit.sml](../../../lib/terminal/line_edit.sml) |
 | [`PosixDevice`](str/PosixDevice.md) | :> | [`DEVICE`](sig/DEVICE.md) |  |  | [lib/terminal/posix\_device.sml](../../../lib/terminal/posix_device.sml) |
+| [`PromptHistory`](str/PromptHistory.md) | :> | [`PROMPT_HISTORY`](sig/PROMPT_HISTORY.md) |  |  | [lib/terminal/history.sml](../../../lib/terminal/history.sml) |
 | [`Style`](str/Style.md) | :> | [`STYLE`](sig/STYLE.md) |  |  | [lib/terminal/style.sml](../../../lib/terminal/style.sml) |
 | [`TerminalSession`](str/TerminalSession.md) | : | [`TERMINAL_SESSION`](sig/TERMINAL_SESSION.md) |  | an application of `TerminalSessionFn` | [lib/terminal/session.sml](../../../lib/terminal/session.sml) |
 

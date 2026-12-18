@@ -1,6 +1,6 @@
 # structure DateArb
 
-[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Property testing &rsaquo; [Structures](../structures.md) &rsaquo; **DateArb**
+[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **DateArb**
 
 |  |  |
 | --- | --- |

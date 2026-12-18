@@ -1,6 +1,6 @@
 # structure YamlBuild
 
-[YAML](../README.md) &rsaquo; YAML &rsaquo; [Structures](../structures.md) &rsaquo; **YamlBuild**
+[YAML](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **YamlBuild**
 
 |  |  |
 | --- | --- |
@@ -32,7 +32,7 @@ What each means is on [`YAML_BUILD`](../sig/YAML_BUILD.md); the types are this s
 | val | [`mapRaw`](../sig/YAML_BUILD.md#val-mapraw) | `(Yaml.value * Yaml.value) list -> Yaml.value` |
 | val | [`nAlias`](../sig/YAML_BUILD.md#val-nalias) | `string -> YamlNode.node` |
 | val | [`nAnchored`](../sig/YAML_BUILD.md#val-nanchored) | `string * YamlNode.node -> YamlNode.node` |
-| val | [`nDoc`](../sig/YAML_BUILD.md#val-ndoc) | `YamlNode.node -> {explicitEnd : bool, explicitStart : bool, root : YamlNode.node, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}, tags : {handleName : string, prefix : string} list, version : {major : int, minor : int} option}` |
+| val | [`nDoc`](../sig/YAML_BUILD.md#val-ndoc) | `YamlNode.node -> {explicitEnd : bool, explicitStart : bool, root : YamlNode.node, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}, tags : {handleName : string, prefix : string} list, version : {major : int, minor : int} option}` |
 | val | [`nDouble`](../sig/YAML_BUILD.md#val-ndouble) | `string -> YamlNode.node` |
 | val | [`nFlowMap`](../sig/YAML_BUILD.md#val-nflowmap) | `(YamlNode.node * YamlNode.node) list -> YamlNode.node` |
 | val | [`nFlowSeq`](../sig/YAML_BUILD.md#val-nflowseq) | `YamlNode.node list -> YamlNode.node` |
@@ -42,7 +42,7 @@ What each means is on [`YAML_BUILD`](../sig/YAML_BUILD.md); the types are this s
 | val | [`nPlain`](../sig/YAML_BUILD.md#val-nplain) | `string -> YamlNode.node` |
 | val | [`nSeq`](../sig/YAML_BUILD.md#val-nseq) | `YamlNode.node list -> YamlNode.node` |
 | val | [`nSingle`](../sig/YAML_BUILD.md#val-nsingle) | `string -> YamlNode.node` |
-| val | [`nStream`](../sig/YAML_BUILD.md#val-nstream) | `{explicitEnd : bool, explicitStart : bool, root : YamlNode.node, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}, tags : {handleName : string, prefix : string} list, version : {major : int, minor : int} option} list -> {documents : {explicitEnd : bool, explicitStart : bool, root : YamlNode.node, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}, tags : {handleName : string, prefix : string} list, version : {major : int, minor : int} option} list, encoding : Encoding.scheme}` |
+| val | [`nStream`](../sig/YAML_BUILD.md#val-nstream) | `{explicitEnd : bool, explicitStart : bool, root : YamlNode.node, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}, tags : {handleName : string, prefix : string} list, version : {major : int, minor : int} option} list -> {documents : {explicitEnd : bool, explicitStart : bool, root : YamlNode.node, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}, tags : {handleName : string, prefix : string} list, version : {major : int, minor : int} option} list, encoding : Encoding.scheme}` |
 | val | [`nTagged`](../sig/YAML_BUILD.md#val-ntagged) | `string * YamlNode.node -> YamlNode.node` |
 | val | [`null`](../sig/YAML_BUILD.md#val-null) | `Yaml.value` |
 | val | [`optField`](../sig/YAML_BUILD.md#val-optfield) | `string * Yaml.value option -> (Yaml.value * Yaml.value) list` |

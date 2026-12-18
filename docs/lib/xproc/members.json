@@ -1,7 +1,7 @@
 {
  "signatures": {
   "XPROC": {
-   "doc": "XProc 3.0 XML Pipeline Language compiler, multi-content-type port scheduler,\ncompound steps, and Standard Step Library.\n\nCompiles `<p:declare-step>` and `<p:library>` pipelines with implicit\nprimary port wiring, static dependency sorting with `err:XS0001` cycle\nrejection, compound steps (`p:for-each`, `p:viewport`, `p:choose`, `p:if`,\n`p:group`, `p:try`/`p:catch`/`p:finally`), multi-content-type ports\n(XML, JSON, text, binary), cross-library steps (`p:xinclude`, `p:xslt`,\n`p:xquery`, `p:validate-with-xml-schema`, `p:validate-with-dtd`),\ndefault-deny sandboxed I/O, and a pluggable `p:xsl-formatter` hook.\n\n",
+   "doc": "XProc 3.0 XML Pipeline Language compiler, multi-content-type port scheduler,\ncompound steps, and Standard Step Library.\n\nCompiles `<p:declare-step>` and `<p:library>` pipelines with implicit\nprimary port wiring, static dependency sorting with `err:XS0001` cycle\nrejection, compound steps (`p:for-each`, `p:viewport`, `p:choose`, `p:if`,\n`p:group`, `p:try`/`p:catch`/`p:finally`), multi-content-type ports\n(XML, JSON, text, binary), cross-library steps (`p:xinclude`, `p:xslt`,\n`p:xquery`, `p:validate-with-xml-schema`, `p:validate-with-dtd`,\n`p:validate-with-relax-ng`),\ndefault-deny sandboxed I/O, and a pluggable `p:xsl-formatter` hook.\n\n",
    "page": "sig/XPROC.md",
    "members": [
     {

@@ -36,7 +36,7 @@ round-trips satisfy `toString (parseWith cfg s) = s` and
 [Lossless parsing &amp; verbatim serialization](#lossless-parsing--verbatim-serialization) &middot;
 [Surgical minimal-diff updates](#surgical-minimal-diff-updates) &middot;
 [Prolog, comment, marked-section, and internal DTD subset edits](#prolog-comment-marked-section-and-internal-dtd-subset-edits) &middot;
-[Atomic POSIX persistence](#atomic-posix-persistence)
+[Atomic file persistence](#atomic-file-persistence)
 
 ## Interface
 
@@ -51,10 +51,11 @@ sig
   }
   val <a href="#val-defaulteditoptions">defaultEditOptions</a> : edit_options
   type <a href="#type-diff_stats">diff_stats</a> = {
-    <a href="#fld-diff_stats.originalbytes">originalBytes</a> : int,
-    <a href="#fld-diff_stats.updatedbytes">updatedBytes</a> : int,
+    <a href="#fld-diff_stats.totalbytes">totalBytes</a> : int,
     <a href="#fld-diff_stats.preservedbytes">preservedBytes</a> : int,
-    <a href="#fld-diff_stats.changedspans">changedSpans</a> : int
+    <a href="#fld-diff_stats.rewrittennodes">rewrittenNodes</a> : int,
+    <a href="#fld-diff_stats.insertednodes">insertedNodes</a> : int,
+    <a href="#fld-diff_stats.deletednodes">deletedNodes</a> : int
   }
   val <a href="#val-parse">parse</a> : string -&gt; doc
   val <a href="#val-parsewith">parseWith</a> : SgmlConfig.config -&gt; string -&gt; doc
@@ -65,24 +66,24 @@ sig
   val <a href="#val-tosgml">toSgml</a> : doc -&gt; Sgml.document
   val <a href="#val-diffstats">diffStats</a> : doc -&gt; diff_stats
   val <a href="#val-validate">validate</a> : doc -&gt; doc
-  val <a href="#val-setattr">setAttr</a> : SgmlPath.path -&gt; string -&gt; string -&gt; doc -&gt; doc
-  val <a href="#val-setattrwith">setAttrWith</a> : edit_options -&gt; SgmlPath.path -&gt; string -&gt; string -&gt; doc -&gt; doc
-  val <a href="#val-setboolattr">setBoolAttr</a> : SgmlPath.path -&gt; string -&gt; bool -&gt; doc -&gt; doc
-  val <a href="#val-removeattr">removeAttr</a> : SgmlPath.path -&gt; string -&gt; doc -&gt; doc
-  val <a href="#val-settext">setText</a> : SgmlPath.path -&gt; string -&gt; doc -&gt; doc
-  val <a href="#val-appendchild">appendChild</a> : SgmlPath.path -&gt; Sgml.node -&gt; doc -&gt; doc
-  val <a href="#val-prependchild">prependChild</a> : SgmlPath.path -&gt; Sgml.node -&gt; doc -&gt; doc
-  val <a href="#val-insertbefore">insertBefore</a> : SgmlPath.path -&gt; Sgml.node -&gt; doc -&gt; doc
-  val <a href="#val-insertafter">insertAfter</a> : SgmlPath.path -&gt; Sgml.node -&gt; doc -&gt; doc
-  val <a href="#val-replacenode">replaceNode</a> : SgmlPath.path -&gt; Sgml.node -&gt; doc -&gt; doc
-  val <a href="#val-deletenode">deleteNode</a> : SgmlPath.path -&gt; doc -&gt; doc
-  val <a href="#val-renameelement">renameElement</a> : SgmlPath.path -&gt; string -&gt; doc -&gt; doc
-  val <a href="#val-setcomment">setComment</a> : int -&gt; string -&gt; doc -&gt; doc
-  val <a href="#val-setpi">setPI</a> : int -&gt; string -&gt; doc -&gt; doc
-  val <a href="#val-setmarkedsectionstatus">setMarkedSectionStatus</a> : int -&gt; SgmlStream.marked_section_status -&gt; doc -&gt; doc
-  val <a href="#val-setinternalentity">setInternalEntity</a> : string -&gt; string -&gt; doc -&gt; doc
-  val <a href="#val-addinternalentity">addInternalEntity</a> : string -&gt; string -&gt; doc -&gt; doc
-  val <a href="#val-deleteinternalentity">deleteInternalEntity</a> : string -&gt; doc -&gt; doc
+  val <a href="#val-setattr">setAttr</a> : doc * SgmlPath.path * string * string -&gt; doc
+  val <a href="#val-setattrwith">setAttrWith</a> : edit_options -&gt; doc * SgmlPath.path * string * string -&gt; doc
+  val <a href="#val-setboolattr">setBoolAttr</a> : doc * SgmlPath.path * string * bool -&gt; doc
+  val <a href="#val-removeattr">removeAttr</a> : doc * SgmlPath.path * string -&gt; doc
+  val <a href="#val-settext">setText</a> : doc * SgmlPath.path * string -&gt; doc
+  val <a href="#val-appendchild">appendChild</a> : doc * SgmlPath.path * Sgml.node -&gt; doc
+  val <a href="#val-prependchild">prependChild</a> : doc * SgmlPath.path * Sgml.node -&gt; doc
+  val <a href="#val-insertbefore">insertBefore</a> : doc * SgmlPath.path * Sgml.node -&gt; doc
+  val <a href="#val-insertafter">insertAfter</a> : doc * SgmlPath.path * Sgml.node -&gt; doc
+  val <a href="#val-replacenode">replaceNode</a> : doc * SgmlPath.path * Sgml.node -&gt; doc
+  val <a href="#val-deletenode">deleteNode</a> : doc * SgmlPath.path -&gt; doc
+  val <a href="#val-renameelement">renameElement</a> : doc * SgmlPath.path * string -&gt; doc
+  val <a href="#val-setcomment">setComment</a> : doc * int * string -&gt; doc
+  val <a href="#val-setpi">setPI</a> : doc * int * string -&gt; doc
+  val <a href="#val-setmarkedsectionstatus">setMarkedSectionStatus</a> : doc * int * SgmlStream.marked_section_status -&gt; doc
+  val <a href="#val-setinternalentity">setInternalEntity</a> : doc * string * string -&gt; doc
+  val <a href="#val-addinternalentity">addInternalEntity</a> : doc * string * string -&gt; doc
+  val <a href="#val-deleteinternalentity">deleteInternalEntity</a> : doc * string -&gt; doc
   val <a href="#val-writefile">writeFile</a> : string -&gt; doc -&gt; unit
   val <a href="#val-updatefile">updateFile</a> : SgmlConfig.config -&gt; string -&gt; (doc -&gt; doc) -&gt; diff_stats
 end
@@ -126,21 +127,23 @@ Default edit options: protect entity boundaries (`expandEntityOnEdit = false`), 
 
 ```sml
 type diff_stats = {
-  originalBytes : int,
-  updatedBytes : int,
+  totalBytes : int,
   preservedBytes : int,
-  changedSpans : int
+  rewrittenNodes : int,
+  insertedNodes : int,
+  deletedNodes : int
 }
 ```
 
-Exact byte-preservation statistics comparing rendered output to input.
+Uniform diff summary reporting preserved-vs-rewritten bytes and node counts.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-diff_stats.originalbytes"></a>`originalBytes` | `int` |  |
-| <a name="fld-diff_stats.updatedbytes"></a>`updatedBytes` | `int` |  |
+| <a name="fld-diff_stats.totalbytes"></a>`totalBytes` | `int` |  |
 | <a name="fld-diff_stats.preservedbytes"></a>`preservedBytes` | `int` |  |
-| <a name="fld-diff_stats.changedspans"></a>`changedSpans` | `int` |  |
+| <a name="fld-diff_stats.rewrittennodes"></a>`rewrittenNodes` | `int` |  |
+| <a name="fld-diff_stats.insertednodes"></a>`insertedNodes` | `int` |  |
+| <a name="fld-diff_stats.deletednodes"></a>`deletedNodes` | `int` |  |
 
 ## Lossless parsing &amp; verbatim serialization
 
@@ -176,7 +179,8 @@ val parseBytes : SgmlConfig.config -> Word8Vector.vector -> doc
 val parseFile : SgmlConfig.config -> string -> doc
 ```
 
-`parseFile cfg path` reads and parses `path` into a lossless CST.
+`parseFile cfg path` reads and parses `path` into a lossless CST via
+[`FileIo`](../../io/str/FileIo.md).
 
 ### <a name="val-tostring"></a>`toString`
 
@@ -208,7 +212,7 @@ val toSgml : doc -> Sgml.document
 val diffStats : doc -> diff_stats
 ```
 
-`diffStats d` computes preserved-vs-changed byte metrics for `d`.
+`diffStats d` computes preserved-vs-rewritten byte and node metrics for `d`.
 
 ### <a name="val-validate"></a>`validate`
 
@@ -223,155 +227,155 @@ val validate : doc -> doc
 ### <a name="val-setattr"></a>`setAttr`
 
 ```sml
-val setAttr : SgmlPath.path -> string -> string -> doc -> doc
+val setAttr : doc * SgmlPath.path * string * string -> doc
 ```
 
-`setAttr p name value d` updates or inserts attribute `name` on the
+`setAttr (d, p, name, value)` updates or inserts attribute `name` on the
 element at `p`, preserving quote style, case, and sibling attributes.
 
 ### <a name="val-setattrwith"></a>`setAttrWith`
 
 ```sml
-val setAttrWith : edit_options -> SgmlPath.path -> string -> string -> doc -> doc
+val setAttrWith : edit_options -> doc * SgmlPath.path * string * string -> doc
 ```
 
-`setAttrWith opts p name value d` updates attribute `name` under `opts`.
+`setAttrWith opts (d, p, name, value)` updates attribute `name` under `opts`.
 
 ### <a name="val-setboolattr"></a>`setBoolAttr`
 
 ```sml
-val setBoolAttr : SgmlPath.path -> string -> bool -> doc -> doc
+val setBoolAttr : doc * SgmlPath.path * string * bool -> doc
 ```
 
-`setBoolAttr p token present d` toggles a minimized boolean attribute.
+`setBoolAttr (d, p, token, present)` toggles a minimized boolean attribute.
 
 ### <a name="val-removeattr"></a>`removeAttr`
 
 ```sml
-val removeAttr : SgmlPath.path -> string -> doc -> doc
+val removeAttr : doc * SgmlPath.path * string -> doc
 ```
 
-`removeAttr p name d` removes attribute `name` from the element at `p`.
+`removeAttr (d, p, name)` removes attribute `name` from the element at `p`.
 
 ### <a name="val-settext"></a>`setText`
 
 ```sml
-val setText : SgmlPath.path -> string -> doc -> doc
+val setText : doc * SgmlPath.path * string -> doc
 ```
 
-`setText p text d` replaces the direct text content of the element at `p`.
+`setText (d, p, text)` replaces the direct text content of the element at `p`.
 
 ### <a name="val-appendchild"></a>`appendChild`
 
 ```sml
-val appendChild : SgmlPath.path -> Sgml.node -> doc -> doc
+val appendChild : doc * SgmlPath.path * Sgml.node -> doc
 ```
 
-`appendChild p n d` appends child node `n` inside the element at `p`.
+`appendChild (d, p, n)` appends child node `n` inside the element at `p`.
 
 ### <a name="val-prependchild"></a>`prependChild`
 
 ```sml
-val prependChild : SgmlPath.path -> Sgml.node -> doc -> doc
+val prependChild : doc * SgmlPath.path * Sgml.node -> doc
 ```
 
-`prependChild p n d` prepends child node `n` inside the element at `p`.
+`prependChild (d, p, n)` prepends child node `n` inside the element at `p`.
 
 ### <a name="val-insertbefore"></a>`insertBefore`
 
 ```sml
-val insertBefore : SgmlPath.path -> Sgml.node -> doc -> doc
+val insertBefore : doc * SgmlPath.path * Sgml.node -> doc
 ```
 
-`insertBefore p n d` inserts sibling `n` immediately before `p`.
+`insertBefore (d, p, n)` inserts sibling `n` immediately before `p`.
 
 ### <a name="val-insertafter"></a>`insertAfter`
 
 ```sml
-val insertAfter : SgmlPath.path -> Sgml.node -> doc -> doc
+val insertAfter : doc * SgmlPath.path * Sgml.node -> doc
 ```
 
-`insertAfter p n d` inserts sibling `n` immediately after `p`.
+`insertAfter (d, p, n)` inserts sibling `n` immediately after `p`.
 
 ### <a name="val-replacenode"></a>`replaceNode`
 
 ```sml
-val replaceNode : SgmlPath.path -> Sgml.node -> doc -> doc
+val replaceNode : doc * SgmlPath.path * Sgml.node -> doc
 ```
 
-`replaceNode p n d` replaces the node at `p` with `n`.
+`replaceNode (d, p, n)` replaces the node at `p` with `n`.
 
 ### <a name="val-deletenode"></a>`deleteNode`
 
 ```sml
-val deleteNode : SgmlPath.path -> doc -> doc
+val deleteNode : doc * SgmlPath.path -> doc
 ```
 
-`deleteNode p d` deletes the node at `p` cleanly.
+`deleteNode (d, p)` deletes the node at `p` cleanly.
 
 ### <a name="val-renameelement"></a>`renameElement`
 
 ```sml
-val renameElement : SgmlPath.path -> string -> doc -> doc
+val renameElement : doc * SgmlPath.path * string -> doc
 ```
 
-`renameElement p newGi d` renames the element at `p`, keeping tags valid.
+`renameElement (d, p, newGi)` renames the element at `p`, keeping tags valid.
 
 ## Prolog, comment, marked-section, and internal DTD subset edits
 
 ### <a name="val-setcomment"></a>`setComment`
 
 ```sml
-val setComment : int -> string -> doc -> doc
+val setComment : doc * int * string -> doc
 ```
 
-`setComment idx text d` updates the `idx`\-th comment (0-based) in place.
+`setComment (d, idx, text)` updates the `idx`\-th comment (0-based) in place.
 
 ### <a name="val-setpi"></a>`setPI`
 
 ```sml
-val setPI : int -> string -> doc -> doc
+val setPI : doc * int * string -> doc
 ```
 
-`setPI idx data d` updates the `idx`\-th processing instruction (0-based) in place.
+`setPI (d, idx, data)` updates the `idx`\-th processing instruction (0-based) in place.
 
 ### <a name="val-setmarkedsectionstatus"></a>`setMarkedSectionStatus`
 
 ```sml
-val setMarkedSectionStatus : int -> SgmlStream.marked_section_status -> doc -> doc
+val setMarkedSectionStatus : doc * int * SgmlStream.marked_section_status -> doc
 ```
 
-`setMarkedSectionStatus idx status d` flips the status keyword of the
+`setMarkedSectionStatus (d, idx, status)` flips the status keyword of the
 `idx`\-th marked section (0-based, e.g. `MsIgnore` \<-\> `MsInclude`) in place.
 
 ### <a name="val-setinternalentity"></a>`setInternalEntity`
 
 ```sml
-val setInternalEntity : string -> string -> doc -> doc
+val setInternalEntity : doc * string * string -> doc
 ```
 
-`setInternalEntity name value d` updates internal `<!ENTITY name "...">`
+`setInternalEntity (d, name, value)` updates internal `<!ENTITY name "...">`
 in the internal DTD subset in place while preserving quotes &amp; comments.
 
 ### <a name="val-addinternalentity"></a>`addInternalEntity`
 
 ```sml
-val addInternalEntity : string -> string -> doc -> doc
+val addInternalEntity : doc * string * string -> doc
 ```
 
-`addInternalEntity name value d` inserts `<!ENTITY name "...">` into the
+`addInternalEntity (d, name, value)` inserts `<!ENTITY name "...">` into the
 internal DTD subset (creating `[ ... ]` cleanly if absent).
 
 ### <a name="val-deleteinternalentity"></a>`deleteInternalEntity`
 
 ```sml
-val deleteInternalEntity : string -> doc -> doc
+val deleteInternalEntity : doc * string -> doc
 ```
 
-`deleteInternalEntity name d` removes `<!ENTITY name ...>` from the
+`deleteInternalEntity (d, name)` removes `<!ENTITY name ...>` from the
 internal DTD subset.
 
-## Atomic POSIX persistence
+## Atomic file persistence
 
 ### <a name="val-writefile"></a>`writeFile`
 
@@ -379,8 +383,8 @@ internal DTD subset.
 val writeFile : string -> doc -> unit
 ```
 
-`writeFile path d` atomically writes `toBytes d` to `path` via sibling
-temp file, [`Posix.IO.fsync`](../../basis/sig/POSIX_IO.md#val-fsync), and [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename).
+`writeFile path d` atomically writes `toBytes d` to `path` via
+[`FileIo.writeBytesAtomic`](../../io/sig/FILE_IO.md#val-writebytesatomic).
 
 ### <a name="val-updatefile"></a>`updateFile`
 

@@ -5,7 +5,7 @@ character entity lookup across all 2,237 W3C / HTML5 / MathML / ISO entity
 names, modular `.ent` sets, and offline Public/System identifier catalog
 matching. Shared by `lib/markdown` and `lib/xml`.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [e](index/e.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [m](index/m.md) [r](index/r.md) [s](index/s.md) [v](index/v.md) [w](index/w.md) [x](index/x.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Text and terminals
 

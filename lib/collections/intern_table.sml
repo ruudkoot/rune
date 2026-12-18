@@ -8,16 +8,23 @@ struct
   type key = Key.hash_key
   type table = {byKey : int Table.table, byId : key option array ref, len : int ref}
 
-  fun create hint =
+  exception NotFound
+
+  fun new hint =
     let
       val cap = Int.min (Array.maxLen, Int.max (8, hint))
     in
-      {byKey = Table.create hint, byId = ref (Array.array (cap, NONE)), len = ref 0}
+      {byKey = Table.new hint, byId = ref (Array.array (cap, NONE)), len = ref 0}
     end
 
-  fun count ({len, ...} : table) = !len
+  fun size ({len, ...} : table) = !len
 
-  fun lookup ({byKey, ...} : table, k) = Table.find (byKey, k)
+  fun find ({byKey, ...} : table, k) = Table.find (byKey, k)
+
+  fun lookup ({byKey, ...} : table, k) =
+    case Table.find (byKey, k) of
+      SOME id => id
+    | NONE => raise NotFound
 
   fun get ({byId, len, ...} : table, id) =
     if id < 0 orelse id >= !len then
@@ -78,7 +85,7 @@ struct
   fun fromVector v =
     let
       val n = Vector.length v
-      val t = create n
+      val t = new n
       fun loop i =
         if i >= n then t
         else (ignore (intern (t, Vector.sub (v, i))); loop (i + 1))

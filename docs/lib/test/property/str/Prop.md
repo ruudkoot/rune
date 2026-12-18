@@ -1,6 +1,6 @@
 # structure Prop
 
-[Property testing](../README.md) &rsaquo; Property testing &rsaquo; [Structures](../structures.md) &rsaquo; **Prop**
+[Property testing](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **Prop**
 
 |  |  |
 | --- | --- |

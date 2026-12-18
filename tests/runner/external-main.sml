@@ -124,6 +124,10 @@ struct
     | main ("realinfconf" :: args) = RealinfConf.run args
     | main ("plconf" :: args) = PlConf.main args
     | main ("sqliteconf" :: args) = SqliteConf.run args
+    | main ("relconf" :: args) = RelConf.run args
+    | main ("cubeconf" :: args) =
+        if OS.Process.isSuccess (CubeConf.run args) then ()
+        else Posix.Process.exit 0w1
     | main ("scmconf" :: args) = ScmConf.main args
     | main ("clconf" :: args) = ClConf.main args
     | main ("yamlconf" :: args) = YamlConf.run args
@@ -134,9 +138,27 @@ struct
     | main ("iniconf" :: args) = IniConf.run args
     | main ("sgmlconf" :: args) = SgmlConf.run args
     | main ("idnaconf" :: args) = IdnaConf.run args
+    | main ("zipconf" :: args) = ZipConf.run args
+    | main ("arjconf" :: args) = ArjConf.run args
+    | main ("lhaconf" :: args) = LhaConf.run args
+    | main ("sevenzipconf" :: args) = SevenZipConf.run args
+    | main ("tarconf" :: args) = TarConf.run args
+    | main ("ooxmlconf" :: args) = OoxmlConf.run args
+    | main ("rngconf" :: args) = RngConf.run args
+    | main ("odfconf" :: args) = OdfConf.run args
+    | main ("pkiconf" :: args) = PkiConf.run args
+    | main ("tlsconf" :: args) = TlsConf.run args
+    | main ("quicconf" :: args) = QuicConf.run args
+    | main ("httpconf" :: args) = HttpConf.run args
+    | main ("mathmlconf" :: args) = MathmlConf.run args
+    | main ("rdfconf" :: args) = RdfConf.run args
+    | main ("midiconf" :: args) = MidiConf.run args
+    | main ("wavconf" :: args) = WavConf.run args
+    | main ("flacconf" :: args) = FlacConf.run args
+    | main ("html5lib" :: args) = Html5libConfRunner.run args
     | main (suite :: args) = if List.exists (fn x => x = suite) ["regression","benchmark","probe"] then options suite args
-                            else raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR] | svgconf [DIR] | pngconf [DIR] | jpegconf [DIR] | iccconf [DIR] | tiffconf [DIR] | otfconf [DIR] | pdfconf [DIR] | fontconf [OPTIONS] | drawconf [OPTIONS] | plotconf [OPTIONS] | calendarconf [OPTIONS] | financeconf [OPTIONS] | logicconf [OPTIONS] | realinfconf [OPTIONS] | plconf [OPTIONS] [DIR] | sqliteconf [OPTIONS] | scmconf [OPTIONS] [DIR] | clconf [OPTIONS] [DIR] | yamlconf [OPTIONS] | tomlconf [OPTIONS] | mdconf [OPTIONS] | jsonconf [OPTIONS] | asn1conf [OPTIONS] | iniconf [OPTIONS] | sgmlconf [OPTIONS] | idnaconf [OPTIONS]"
-    | main [] = raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR] | svgconf [DIR] | pngconf [DIR] | jpegconf [DIR] | iccconf [DIR] | tiffconf [DIR] | otfconf [DIR] | pdfconf [DIR] | fontconf [OPTIONS] | drawconf [OPTIONS] | plotconf [OPTIONS] | calendarconf [OPTIONS] | financeconf [OPTIONS] | logicconf [OPTIONS] | realinfconf [OPTIONS] | plconf [OPTIONS] [DIR] | sqliteconf [OPTIONS] | scmconf [OPTIONS] [DIR] | clconf [OPTIONS] [DIR] | yamlconf [OPTIONS] | tomlconf [OPTIONS] | mdconf [OPTIONS] | jsonconf [OPTIONS] | asn1conf [OPTIONS] | iniconf [OPTIONS] | sgmlconf [OPTIONS] | idnaconf [OPTIONS]"
+                            else raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR] | svgconf [DIR] | pngconf [DIR] | jpegconf [DIR] | iccconf [DIR] | tiffconf [DIR] | otfconf [DIR] | pdfconf [DIR] | fontconf [OPTIONS] | drawconf [OPTIONS] | plotconf [OPTIONS] | calendarconf [OPTIONS] | financeconf [OPTIONS] | logicconf [OPTIONS] | realinfconf [OPTIONS] | plconf [OPTIONS] [DIR] | sqliteconf [OPTIONS] | relconf [OPTIONS] | cubeconf [OPTIONS] | scmconf [OPTIONS] [DIR] | clconf [OPTIONS] [DIR] | yamlconf [OPTIONS] | tomlconf [OPTIONS] | mdconf [OPTIONS] | jsonconf [OPTIONS] | asn1conf [OPTIONS] | iniconf [OPTIONS] | sgmlconf [OPTIONS] | idnaconf [OPTIONS] | zipconf [OPTIONS] | arjconf [OPTIONS] | lhaconf [OPTIONS] | sevenzipconf [OPTIONS] | tarconf [OPTIONS] | ooxmlconf [OPTIONS] | rngconf [OPTIONS] | odfconf [OPTIONS] | pkiconf [OPTIONS] | tlsconf [OPTIONS] | quicconf [OPTIONS] | httpconf [OPTIONS] | mathmlconf [OPTIONS] | rdfconf [OPTIONS] | midiconf [OPTIONS] | wavconf [OPTIONS] | flacconf [OPTIONS] | html5lib [OPTIONS] [DIR]"
+    | main [] = raise Usage "regression DIR | benchmark [OPTIONS] | probe DIR | xmlconf [DIR] | xinclude [DIR] | xsdtests [DIR] | qt3 [DIR] | xquts [DIR] | xqftts [DIR] | xslt30 [DIR] | xproc30 [DIR] | svgconf [DIR] | pngconf [DIR] | jpegconf [DIR] | iccconf [DIR] | tiffconf [DIR] | otfconf [DIR] | pdfconf [DIR] | fontconf [OPTIONS] | drawconf [OPTIONS] | plotconf [OPTIONS] | calendarconf [OPTIONS] | financeconf [OPTIONS] | logicconf [OPTIONS] | realinfconf [OPTIONS] | plconf [OPTIONS] [DIR] | sqliteconf [OPTIONS] | relconf [OPTIONS] | cubeconf [OPTIONS] | scmconf [OPTIONS] [DIR] | clconf [OPTIONS] [DIR] | yamlconf [OPTIONS] | tomlconf [OPTIONS] | mdconf [OPTIONS] | jsonconf [OPTIONS] | asn1conf [OPTIONS] | iniconf [OPTIONS] | sgmlconf [OPTIONS] | idnaconf [OPTIONS] | zipconf [OPTIONS] | arjconf [OPTIONS] | lhaconf [OPTIONS] | sevenzipconf [OPTIONS] | tarconf [OPTIONS] | ooxmlconf [OPTIONS] | rngconf [OPTIONS] | odfconf [OPTIONS] | pkiconf [OPTIONS] | tlsconf [OPTIONS] | quicconf [OPTIONS] | httpconf [OPTIONS] | mathmlconf [OPTIONS] | rdfconf [OPTIONS] | midiconf [OPTIONS] | wavconf [OPTIONS] | flacconf [OPTIONS] | html5lib [OPTIONS] [DIR]"
 end
 val () = ((case ExternalMain.command (CommandLine.arguments ()) of SOME action => action ()
            | NONE => ExternalMain.main (CommandLine.arguments ())) handle e =>

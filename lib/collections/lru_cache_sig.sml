@@ -1,0 +1,45 @@
+(* Mutable O(1) bounded Least-Recently-Used cache with entry and weight budgets (`lib/collections`).
+
+   Replaces O(n) list-scan caches in `lib/font/font_raster.sml` and
+   `lib/calendar/time_zone.sml`.
+
+   Area: Data structures, binary, and I/O *)
+signature LRU_CACHE =
+sig
+  (* The cache key type. *)
+  type key
+
+  (* A mutable O(1) LRU cache mapping `key` to `'a`. *)
+  type 'a cache
+
+  (* `new {maxEntries, maxWeight}` creates an LRU cache capped at `maxEntries` entries and optional `maxWeight` total weight.
+
+     Raises: `Domain` if `maxEntries <= 0` or `maxWeight = SOME w` with `w <= 0`. *)
+  val new : {maxEntries : int, maxWeight : int option} -> 'a cache
+
+  (* `size c` returns the number of cached entries in `c`. *)
+  val size : 'a cache -> int
+
+  (* `totalWeight c` returns the summed weight of cached entries in `c`. *)
+  val totalWeight : 'a cache -> int
+
+  (* `find (c, k)` looks up `k`, promoting it to most-recently-used on hit. *)
+  val find : 'a cache * key -> 'a option
+
+  (* `peek (c, k)` looks up `k` without updating recency order. *)
+  val peek : 'a cache * key -> 'a option
+
+  (* `insert (c, k, v)` inserts `(k, v)` with weight `1`, evicting least-recently-used entries as needed. *)
+  val insert : 'a cache * key * 'a -> unit
+
+  (* `insertWeighted (c, k, v, weight)` inserts `(k, v)` with positive `weight`, evicting until budgets hold.
+
+     Raises: `Domain` if `weight < 0`. *)
+  val insertWeighted : 'a cache * key * 'a * int -> unit
+
+  (* `remove (c, k)` removes `k` from `c` and returns its prior value, or `NONE`. *)
+  val remove : 'a cache * key -> 'a option
+
+  (* `clear c` removes all entries from `c`. *)
+  val clear : 'a cache -> unit
+end

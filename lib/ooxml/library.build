@@ -1,0 +1,50 @@
+(* Office Open XML (ISO/IEC 29500-1 Strict & Part 4 Transitional + Office
+   2010-365 extensions) library for reading, creating, streaming, validating,
+   and losslessly surgically updating WordprocessingML (.docx), SpreadsheetML
+   (.xlsx), and PresentationML (.pptx), DrawingML, OMML math, Charts, and
+   formulas (docs/plans/lib/ooxml.md, M4-M10). *)
+requires collections unicode encoding calendar pretty xml xsd color geom2d image font zip opc mathml formula end
+exports (signature OOXML_NS, structure OoxmlNs,
+         signature OOXML_UNIT, structure OoxmlUnit,
+         signature OOXML_COLOR, structure OoxmlColor,
+         signature OOXML_DRAWING, structure OoxmlDrawing,
+         signature OOXML_MATH, structure OoxmlMath,
+         signature OOXML_CHART, structure OoxmlChart,
+         signature OOXML_NUM_FMT, structure OoxmlNumFmt,
+         signature OOXML_FORMULA, structure OoxmlFormula,
+         signature OOXML_DOCX, structure OoxmlDocx,
+         signature OOXML_XLSX, structure OoxmlXlsx,
+         signature OOXML_XLSX_STREAM, structure OoxmlXlsxStream,
+         signature OOXML_PPTX, structure OoxmlPptx,
+         signature OOXML_VALIDATE, structure OoxmlValidate,
+         signature OOXML, structure Ooxml)
+annotate "demand" in
+  ooxml_ns_sig.sml
+  ooxml_ns.sml
+  ooxml_unit_sig.sml
+  ooxml_unit.sml
+  ooxml_color_sig.sml
+  ooxml_color.sml
+  ooxml_drawing_sig.sml
+  ooxml_drawing.sml
+  ooxml_math_sig.sml
+  ooxml_math.sml
+  ooxml_chart_sig.sml
+  ooxml_chart.sml
+  ooxml_num_fmt_sig.sml
+  ooxml_num_fmt.sml
+  ooxml_formula_sig.sml
+  ooxml_formula.sml
+  ooxml_docx_sig.sml
+  ooxml_docx.sml
+  ooxml_xlsx_sig.sml
+  ooxml_xlsx.sml
+  ooxml_xlsx_stream_sig.sml
+  ooxml_xlsx_stream.sml
+  ooxml_pptx_sig.sml
+  ooxml_pptx.sml
+  ooxml_validate_sig.sml
+  ooxml_validate.sml
+  ooxml_sig.sml
+  ooxml.sml
+end

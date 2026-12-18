@@ -19,7 +19,7 @@
    lists the library it lies in, a directory under lib with a
    library.build.
 
-   Area: Running tests *)
+   Area: Testing *)
 signature COMPONENTS =
 sig
   (* A map of paths to components. *)

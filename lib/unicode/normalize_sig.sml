@@ -1,6 +1,6 @@
 (* Normalisation: the canonical forms of Unicode Standard Annex #15.
 
-   Two strings of code points may be the same text: "é" may be U+00E9, or
+   Two strings of code points may be the same text: e-acute may be U+00E9, or
    "e" and U+0301 COMBINING ACUTE ACCENT; a Hangul syllable may be one
    code point or its two or three jamo; accents on one letter may come in
    either order. Normalisation Form D (NFD) writes every such text one
@@ -16,7 +16,7 @@
    The functions over strings read UTF-8 by `Utf8.next`: an ill-formed part
    of a string is read as U+FFFD, and such a string is in no form.
 
-   Area: Unicode *)
+   Area: Text and terminals *)
 signature NORMALIZE =
 sig
   (* The version of Unicode whose data is followed.
@@ -40,7 +40,7 @@ sig
 
      Law: `nfd (nfd s) = nfd s`
 
-     Example: `nfd "\195\169" = "e\204\129"`, é decomposed *)
+     Example: `nfd "\195\169" = "e\204\129"`, e-acute decomposed *)
   val nfd : string -> string
 
   (* `nfc s` is the canonical composition of the UTF-8 string `s`,
@@ -49,7 +49,7 @@ sig
 
      Law: `nfc (nfd s) = nfc s`
 
-     Example: `nfc "e\204\129" = "\195\169"`, é composed *)
+     Example: `nfc "e\204\129" = "\195\169"`, e-acute composed *)
   val nfc : string -> string
 
   (* `nfdList cs` is the NFD of the code points `cs`.

@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+BYTE_SINK	signature			required	declared	lib/io/byte_sink_sig.sml
+BYTE_SOURCE	signature			required	declared	lib/io/byte_source_sig.sml
+FILE_IO	signature			required	declared	lib/io/file_io_sig.sml
+PULL_BUF	signature			required	declared	lib/io/pull_buf_sig.sml
+ByteSink	structure	BYTE_SINK		required	claimed	lib/io/byte_sink.sml
+ByteSource	structure	BYTE_SOURCE		required	claimed	lib/io/byte_source.sml
+FileIo	structure	FILE_IO		required	claimed	lib/io/file_io.sml
+PullBuf	structure	PULL_BUF		required	claimed	lib/io/pull_buf.sml

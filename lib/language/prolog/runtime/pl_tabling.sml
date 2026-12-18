@@ -97,7 +97,7 @@ struct
 
   fun create () : state =
     {entries = DynArray.new (32, NONE),
-     index = StringTable.create 128}
+     index = StringTable.new 128}
 
   (* ---- Cycle-safe variant canonicalization ---- *)
 

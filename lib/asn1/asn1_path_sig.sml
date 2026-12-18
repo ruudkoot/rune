@@ -55,8 +55,26 @@ sig
   (* `getAllTlv (p, t)` evaluates general path `p` against `t` in document order. *)
   val getAllTlv : path * Asn1.tlv -> Asn1.tlv list
 
-  (* `existsTlv (p, t)` is `true` iff `getTlv (p, t)` finds a node. *)
+  (* `existsTlv (p, t)` is `true` iff `getAllTlv (p, t)` matches at least one node. *)
   val existsTlv : path * Asn1.tlv -> bool
+
+  (* `getTyped (p, v)` resolves concrete path `p` (including `Field`, `Index`, `Wildcard`-free steps) against schema-resolved `v`. *)
+  val getTyped : path * Asn1Codec.typed_value -> Asn1Codec.typed_value option
+
+  (* `getAllTyped (p, v)` evaluates general path `p` (including `Field`, `Wildcard`, `Recursive`) against `v` in document order. *)
+  val getAllTyped : path * Asn1Codec.typed_value -> Asn1Codec.typed_value list
+
+  (* `existsTyped (p, v)` is `true` iff `getAllTyped (p, v)` matches at least one value. *)
+  val existsTyped : path * Asn1Codec.typed_value -> bool
+
+  (* `getTlvWithTarget (p, target, t)` resolves concrete path `p` (including `Field`) over raw `t` guided by `target`. *)
+  val getTlvWithTarget : path * Asn1Codec.target * Asn1.tlv -> Asn1.tlv option
+
+  (* `getAllTlvWithTarget (p, target, t)` evaluates general path `p` (including `Field`, `Wildcard`, `Recursive`) over `t` guided by `target`. *)
+  val getAllTlvWithTarget : path * Asn1Codec.target * Asn1.tlv -> Asn1.tlv list
+
+  (* `existsTlvWithTarget (p, target, t)` is `true` iff `getAllTlvWithTarget (p, target, t)` matches at least one node. *)
+  val existsTlvWithTarget : path * Asn1Codec.target * Asn1.tlv -> bool
 
   (* `equal (a, b)` tests structural path equality. *)
   val equal : path * path -> bool

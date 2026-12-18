@@ -1,6 +1,6 @@
 # structure Framing
 
-[JSON-RPC](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **Framing**
+[JSON-RPC](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **Framing**
 
 |  |  |
 | --- | --- |

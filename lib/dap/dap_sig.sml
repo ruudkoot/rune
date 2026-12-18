@@ -6,7 +6,7 @@
    Every message has a sequence number, which the side that sends it
    counts from 1; a response names the request it answers by its number.
 
-   Area: Data formats *)
+   Area: Networking and protocols *)
 signature DAP =
 sig
   (* A message of the protocol. *)

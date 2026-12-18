@@ -29,13 +29,13 @@ struct
       val stats = Asn1Doc.diffStats d1
     in
       if Asn1Doc.toPem d0 = bundle
-         andalso Hex.encodeBytes tbsBefore = Hex.encodeBytes tbsAfter
+         andalso Hex.encode tbsBefore = Hex.encode tbsAfter
          andalso String.isSubstring "# Production CA Bundle" outPem
          andalso String.isSubstring "# Service Leaf" outPem
-         andalso #untouchedBytes stats > 0
+         andalso #preservedBytes stats > 0
       then
-        print ("OK pem_bundle_updater: untouchedBytes=" ^ Int.toString (#untouchedBytes stats)
-               ^ "/" ^ Int.toString (#originalBytes stats) ^ "\n")
+        print ("OK pem_bundle_updater: preservedBytes=" ^ Int.toString (#preservedBytes stats)
+               ^ "/" ^ Int.toString (#totalBytes stats) ^ "\n")
       else (print "FAIL pem_bundle_updater\n"; OS.Process.exit OS.Process.failure)
     end
 end

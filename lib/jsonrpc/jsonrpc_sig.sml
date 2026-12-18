@@ -2,7 +2,7 @@
    from JSON and written to it, with the errors of the specification and
    the cancellation the Language Server Protocol adds.
 
-   Area: Data formats *)
+   Area: Networking and protocols *)
 signature JSON_RPC =
 sig
   (* A request's id: an integer number or a string. Numbers retain their

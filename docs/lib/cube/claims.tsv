@@ -1,0 +1,33 @@
+name	kind	signature	realisations	status	origin	source
+CELL_SET	signature			required	declared	lib/cube/cell_set_sig.sml
+CUBE	signature			required	declared	lib/cube/cube_sig.sml
+CUBE_DIM	signature			required	declared	lib/cube/cube_dim_sig.sml
+CUBE_FMT	signature			required	declared	lib/cube/cube_fmt_sig.sml
+CUBE_PLAN	signature			required	declared	lib/cube/cube_plan_sig.sml
+CUBE_QUERY	signature			required	declared	lib/cube/cube_query_sig.sml
+CUBE_REPL	signature			required	declared	lib/cube/cube_repl_sig.sml
+CUBE_SCHEMA	signature			required	declared	lib/cube/cube_schema_sig.sml
+CUBE_SCHEMA_CODEC	signature			required	declared	lib/cube/cube_schema_codec_sig.sml
+CUBE_SECURITY	signature			required	declared	lib/cube/cube_security_sig.sml
+CUBE_STORE	signature			required	declared	lib/cube/cube_store_sig.sml
+CUBE_VAL	signature			required	declared	lib/cube/cube_val_sig.sml
+CUBE_WRITEBACK	signature			required	declared	lib/cube/cube_writeback_sig.sml
+CUBE_XMLA	signature			required	declared	lib/cube/cube_xmla_sig.sml
+MDX_AST	signature			required	declared	lib/cube/mdx_ast_sig.sml
+MDX_PARSE	signature			required	declared	lib/cube/mdx_parse_sig.sml
+CellSet	structure	CELL_SET		required	claimed	lib/cube/cell_set.sml
+Cube	structure	CUBE		required	claimed	lib/cube/cube.sml
+CubeDim	structure	CUBE_DIM		required	claimed	lib/cube/cube_dim.sml
+CubeFmt	structure	CUBE_FMT		required	claimed	lib/cube/cube_fmt.sml
+CubePlan	structure	CUBE_PLAN		required	claimed	lib/cube/cube_plan.sml
+CubeQuery	structure	CUBE_QUERY		required	claimed	lib/cube/cube_query.sml
+CubeRepl	structure	CUBE_REPL		required	claimed	lib/cube/cube_repl.sml
+CubeSchema	structure	CUBE_SCHEMA		required	claimed	lib/cube/cube_schema.sml
+CubeSchemaCodec	structure	CUBE_SCHEMA_CODEC		required	claimed	lib/cube/cube_schema_codec.sml
+CubeSecurity	structure	CUBE_SECURITY		required	claimed	lib/cube/cube_security.sml
+CubeStore	structure	CUBE_STORE		required	claimed	lib/cube/cube_store.sml
+CubeVal	structure	CUBE_VAL		required	claimed	lib/cube/cube_val.sml
+CubeWriteback	structure	CUBE_WRITEBACK		required	claimed	lib/cube/cube_writeback.sml
+CubeXmla	structure	CUBE_XMLA		required	claimed	lib/cube/cube_xmla.sml
+MdxAst	structure	MDX_AST		required	claimed	lib/cube/mdx_ast.sml
+MdxParse	structure	MDX_PARSE		required	claimed	lib/cube/mdx_parse.sml

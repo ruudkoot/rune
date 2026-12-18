@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 10 requirements between the 11 files become 9 arrows.
+library and not a wall of lines: the 22 requirements between the 17 files become 19 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,40 +23,49 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Digests<br>(9)"]
-  a1["Data formats<br>(2)"]
+  a0["Cryptography and digests<br>(17)"]
 ```
 
-## Digests
+## Cryptography and digests
 
 ```mermaid
 flowchart TD
   n0(["DIGEST"])
-  n1(["CONSTANT_TIME"])
-  n2["ConstantTime"]
-  n3["Sha256"]
-  n4["Md5"]
-  n5(["HMAC"])
-  n6["HmacFn<br>HmacSha256<br>HmacMd5"]
-  n7(["FNV1A"])
-  n8["Fnv1a"]
-  n2 --> n1
-  n3 --> n0
-  n4 --> n0
-  n6 --> n2
-  n6 --> n5
-  n6 --> n4
-  n6 --> n3
-  n8 --> n7
-```
-
-## Data formats
-
-```mermaid
-flowchart TD
-  n9(["MURMUR2"])
-  n10["Murmur2"]
-  n10 --> n9
+  n1(["XOF"])
+  n2(["BLAKE2"])
+  n3(["CONSTANT_TIME"])
+  n4["ConstantTime"]
+  n5["Sha1"]
+  n6["Sha256<br>Sha224"]
+  n7["Sha512<br>Sha384"]
+  n8["Sha* (6)"]
+  n9["Blake2* (5)"]
+  n10["Md5"]
+  n11(["HMAC"])
+  n12["Hmac* (9)"]
+  n13(["PBKDF2"])
+  n14["Pbkdf2* (5)"]
+  n15(["HKDF"])
+  n16["Hkdf* (4)"]
+  n4 --> n3
+  n5 --> n0
+  n6 --> n0
+  n7 --> n0
+  n8 --> n0
+  n8 --> n1
+  n9 --> n2
+  n9 --> n0
+  n10 --> n0
+  n12 --> n11
+  n12 --> n10
+  n12 --> n5
+  n12 --> n6
+  n12 --> n7
+  n12 --> n8
+  n14 --> n12
+  n14 --> n13
+  n16 --> n15
+  n16 --> n12
 ```
 
 ---

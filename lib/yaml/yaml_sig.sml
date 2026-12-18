@@ -7,7 +7,7 @@
    contains IEEE-754 `real`, total deterministic `equal` and `compare` functions
    are provided explicitly.
 
-   Area: YAML *)
+   Area: Data formats *)
 signature YAML =
 sig
   (* A YAML 1.1 `!!timestamp` value backed by `lib/calendar`. *)
@@ -96,8 +96,8 @@ sig
   (* `encodeAllWith opts vs` encodes `vs` under explicit emission options `opts`. *)
   val encodeAllWith : YamlConfig.emit_config -> value list -> string
 
-  (* `writeFile opts path v` atomically writes `v` to `path` via temp file,
-     `Posix.IO.fsync`, and `OS.FileSys.rename`. *)
+  (* `writeFile opts path v` atomically writes `v` to `path` via temp file
+     and atomic rename (`FileIo.writeBytesAtomic`). *)
   val writeFile : YamlConfig.emit_config -> string -> value -> unit
 
   (* `writeAllFile opts path vs` atomically writes multi-document stream `vs` to `path`. *)

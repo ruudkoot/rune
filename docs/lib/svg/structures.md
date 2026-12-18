@@ -16,7 +16,7 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`Svg`](str/Svg.md) | : | [`SVG`](sig/SVG.md) |  |  | [lib/svg/svg.sml](../../../lib/svg/svg.sml) |
 | [`SvgBuild`](str/SvgBuild.md) | :> | [`SVG_BUILD`](sig/SVG_BUILD.md) |  |  | [lib/svg/svg\_build.sml](../../../lib/svg/svg_build.sml) |
-| [`SvgDraw`](str/SvgDraw.md) | :> | [`SVG_DRAW`](sig/SVG_DRAW.md) |  |  | [lib/svg/svg\_draw.sml](../../../lib/svg/svg_draw.sml) |
+| [`SvgCss`](str/SvgCss.md) | :> | [`SVG_CSS`](sig/SVG_CSS.md) |  |  | [lib/svg/svg\_css.sml](../../../lib/svg/svg_css.sml) |
 | [`SvgEdit`](str/SvgEdit.md) | :> | [`SVG_EDIT`](sig/SVG_EDIT.md) |  |  | [lib/svg/svg\_edit.sml](../../../lib/svg/svg_edit.sml) |
 | [`SvgNum`](str/SvgNum.md) | : | [`SVG_NUM`](sig/SVG_NUM.md) |  |  | [lib/svg/svg\_num.sml](../../../lib/svg/svg_num.sml) |
 | [`SvgPath`](str/SvgPath.md) | : | [`SVG_PATH`](sig/SVG_PATH.md) |  |  | [lib/svg/svg\_path.sml](../../../lib/svg/svg_path.sml) |

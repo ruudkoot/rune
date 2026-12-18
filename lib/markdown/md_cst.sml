@@ -6,10 +6,9 @@ struct
   type diff_stats = {
     totalBytes : int,
     preservedBytes : int,
-    rewrittenBlocks : int,
-    insertedBlocks : int,
-    deletedBlocks : int,
-    frontmatterTouched : bool
+    rewrittenNodes : int,
+    insertedNodes : int,
+    deletedNodes : int
   }
 
   datatype fm_kind = FmYaml | FmToml | FmJson
@@ -22,9 +21,13 @@ struct
         closeLine : string,
         bodySpan : int * int
       }
-    | FmDirtyYaml of {openLine : string, closeLine : string, ydoc : YamlDoc.doc}
-    | FmDirtyToml of {openLine : string, closeLine : string, tdoc : TomlDoc.doc}
-    | FmDirtyJson of {rendered : string}
+    | FmDirty of {
+        kind : fm_kind,
+        openLine : string,
+        closeLine : string,
+        body : string,
+        preservedBytes : int
+      }
 
   type cst_block = {
     cleanSpan : (int * int) option, (* SOME (lo, hi) covers leadingTrivia + block bytes verbatim! *)
@@ -107,34 +110,25 @@ struct
       val (fmCst, afterFm) =
         case #frontmatter ast of
           NONE => (NONE, startOff)
-        | SOME {kind = astKind, raw = rawBody, span = sp} =>
+        | SOME {kind = astKind, span = sp, ...} =>
             let
               val kind =
                 case astKind of
-                  MdAst.FmYaml =>
-                    (if Ascii.trimWith MdUnicode.isAsciiWhite rawBody <> "" then
-                       (ignore (Yaml.parse rawBody)
-                        handle YamlPos.YamlError e =>
-                          raise MdPos.MdError {category = MdPos.Frontmatter, code = "F001",
-                                               message = "YAML frontmatter error: " ^ #message e,
-                                               span = sp, context = NONE})
-                     else ();
-                     FmYaml)
-                | MdAst.FmToml =>
-                    (ignore (Toml.parse rawBody)
-                     handle TomlPos.TomlError e =>
-                       raise MdPos.MdError {category = MdPos.Frontmatter, code = "F002",
-                                            message = "TOML frontmatter error: " ^ #message e,
-                                            span = sp, context = NONE};
-                     FmToml)
+                  MdAst.FmYaml => FmYaml
+                | MdAst.FmToml => FmToml
                 | MdAst.FmJson => FmJson
-              val lo = #byteOffset (#startPos sp)
-              val hi = #byteOffset (#endPos sp)
-              val (_, afterOpen) = findFirstEol (s, lo)
-              val closeStart = findLastLineStart (s, afterOpen, hi)
-              val openLine = slice (s, lo, afterOpen)
-              val closeLine = slice (s, closeStart, hi)
-              val bodySpan = case kind of FmJson => (lo, hi) | _ => (afterOpen, closeStart)
+              val lo = IntInf.toInt (#byteOffset (#startPos sp))
+              val hi = IntInf.toInt (#byteOffset (#endPos sp))
+              val (openLine, closeLine, bodySpan) =
+                case kind of
+                  FmJson => ("", "", (lo, hi))
+                | _ =>
+                    let
+                      val (_, afterOpen) = findFirstEol (s, lo)
+                      val closeStart = findLastLineStart (s, afterOpen, hi)
+                    in
+                      (slice (s, lo, afterOpen), slice (s, closeStart, hi), (afterOpen, closeStart))
+                    end
             in
               (SOME (FmClean {outerSpan = (lo, hi), kind = kind, openLine = openLine, closeLine = closeLine, bodySpan = bodySpan}), hi)
             end
@@ -143,8 +137,8 @@ struct
         | buildBlocks (prevEnd, blk :: rest, acc) =
             let
               val sp = MdAst.blockSpan blk
-              val bLo = Int.max (prevEnd, Int.min (n, #byteOffset (#startPos sp)))
-              val bHi = Int.max (bLo, Int.min (n, #byteOffset (#endPos sp)))
+              val bLo = Int.max (prevEnd, Int.min (n, IntInf.toInt (#byteOffset (#startPos sp))))
+              val bHi = Int.max (bLo, Int.min (n, IntInf.toInt (#byteOffset (#endPos sp))))
               val leadTriv = slice (s, prevEnd, bLo)
               val rawSlice = slice (s, bLo, bHi)
               val (bodyTxt, trailNl) =
@@ -185,23 +179,17 @@ struct
   fun renderFrontmatter (src : string, fm : cst_fm) : string =
     case fm of
       FmClean {outerSpan = (lo, hi), ...} => slice (src, lo, hi)
-    | FmDirtyYaml {openLine, closeLine, ydoc} =>
+    | FmDirty {kind = _, openLine, closeLine, body, ...} =>
         let
-          val body = YamlDoc.toString ydoc
-          val nl = if String.size openLine >= 2 andalso String.sub (openLine, String.size openLine - 2) = #"\r" then "\r\n" else "\n"
+          val nl =
+            if String.size openLine >= 2 andalso String.sub (openLine, String.size openLine - 2) = #"\r" then "\r\n"
+            else detectLineEnding body
           val bodyFixed =
             if String.size body = 0 orelse String.sub (body, String.size body - 1) = #"\n" then body
             else body ^ nl
-        in openLine ^ bodyFixed ^ closeLine end
-    | FmDirtyToml {openLine, closeLine, tdoc} =>
-        let
-          val body = TomlDoc.toString tdoc
-          val nl = if String.size openLine >= 2 andalso String.sub (openLine, String.size openLine - 2) = #"\r" then "\r\n" else "\n"
-          val bodyFixed =
-            if String.size body = 0 orelse String.sub (body, String.size body - 1) = #"\n" then body
-            else body ^ nl
-        in openLine ^ bodyFixed ^ closeLine end
-    | FmDirtyJson {rendered} => rendered
+        in
+          openLine ^ bodyFixed ^ closeLine
+        end
 
   fun renderBlock (src : string, cb : cst_block) : string =
     case #cleanSpan cb of
@@ -223,7 +211,7 @@ struct
           SOME (lo, hi) => CharBuf.pushString (buf, slice (src, lo, hi))
         | NONE => CharBuf.pushString (buf, #footerTrivia d)
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun toBytes (d : doc) : Word8Vector.vector =
@@ -238,16 +226,7 @@ struct
         case #frontmatter d of
           NONE => ()
         | SOME (FmClean {outerSpan = (lo, hi), ...}) => preserved := !preserved + (hi - lo)
-        | SOME (FmDirtyYaml {openLine, closeLine, ydoc}) =>
-            let val yst = YamlDoc.diffStats (YamlDoc.parseStream (YamlDoc.toString ydoc)) in
-              preserved := !preserved + String.size openLine + String.size closeLine;
-              ignore yst
-            end
-        | SOME (FmDirtyToml {openLine, closeLine, tdoc}) =>
-            let val tst = TomlDoc.diffStats tdoc in
-              preserved := !preserved + String.size openLine + String.size closeLine + #preservedBytes tst
-            end
-        | SOME (FmDirtyJson _) => ()
+        | SOME (FmDirty {preservedBytes, ...}) => preserved := !preserved + preservedBytes
       val () =
         List.app (fn cb =>
           case #cleanSpan cb of
@@ -261,10 +240,9 @@ struct
       {
         totalBytes = total,
         preservedBytes = !preserved,
-        rewrittenBlocks = !rewritten,
-        insertedBlocks = #insertedCount d,
-        deletedBlocks = #deletedCount d,
-        frontmatterTouched = #fmTouched d
+        rewrittenNodes = !rewritten,
+        insertedNodes = #insertedCount d,
+        deletedNodes = #deletedCount d
       }
     end
 

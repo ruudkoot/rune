@@ -423,7 +423,8 @@ What it is and is not:
 ### The roots
 
 The roots are the value stack, the globals, the constants of the program,
-the closure of each frame, the built-in exception constructors and the
+the closure of each frame, the built-in exception constructors, the
+register VM's return area (`VM.rets`; [bytecode.md](bytecode.md), *Calls*) and the
 VM's boxes of zero, the infinities and NaN (`runtime/gc/gc.h` lists them
 once, for the collector and for an image whose heap moved). From those the
 whole live graph is copied, so anything unreachable disappears without
@@ -594,7 +595,10 @@ what `Runtime.stats` says is live.
   watermark holds one (and in `runevm` that the return barrier is at the
   watermark); a failure is a message naming the
   collection and status 2. `make test-heap` runs the language's tests so,
-  with a heap of 64 KiB and a nursery of 8 KiB.
+  with a heap of 64 KiB and a nursery of 8 KiB. Under it, as in the
+  sanitiser builds, a primitive of rhc's raw-address family that would
+  read or write the heap's chunks, the value stack or the frames is a
+  fatal error naming them ([raw addresses](ffi/addresses.md)).
 * An image (`Runtime.save`) carries the heap as it lies, the garbage since
   the last collection with it; a `Runtime.collect ()` before it leaves that
   out.

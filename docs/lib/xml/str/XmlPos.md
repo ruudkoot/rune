@@ -1,12 +1,12 @@
 # structure XmlPos
 
-[XML](../README.md) &rsaquo; XML &rsaquo; [Structures](../structures.md) &rsaquo; **XmlPos**
+[XML](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **XmlPos**
 
 |  |  |
 | --- | --- |
 | Signature | [`XML_POS`](../sig/XML_POS.md) |
 | Status | required |
-| Members | 8 |
+| Members | 12 |
 | Tests | not listed |
 | Source | [lib/xml/xml\_pos.sml](../../../../lib/xml/xml_pos.sml) |
 
@@ -22,13 +22,17 @@ What each means is on [`XML_POS`](../sig/XML_POS.md); the types are this structu
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`error`](../sig/XML_POS.md#type-error) | `{category : error_category, code : string, entityStack : string list, message : string, span : span}` |
+| type | [`error`](../sig/XML_POS.md#type-error) | `{category : error_category, code : string, context : string option, message : string, span : span}` |
 | datatype | [`error_category`](../sig/XML_POS.md#type-error_category) | `Lexical` &#124; `WellFormedness` &#124; `Namespace` &#124; `Validity` &#124; `Encoding` &#124; `Normalization` &#124; `Limit` &#124; `ExternalEntity` &#124; `Serialization` |
-| type | [`pos`](../sig/XML_POS.md#type-pos) | `{byteOffset : int, column : int, line : int}` |
+| type | [`pos`](../sig/XML_POS.md#type-pos) | `{bitOffset : int, byteOffset : IntInf.int, column : int, line : int}` |
 | type | [`span`](../sig/XML_POS.md#type-span) | `{endPos : pos, source : string option, startPos : pos}` |
 | exception | [`XmlError`](../sig/XML_POS.md#exn-xmlerror) | `of error` |
+| val | [`emptySpan`](../sig/XML_POS.md#val-emptyspan) | `span` |
 | val | [`formatError`](../sig/XML_POS.md#val-formaterror) | `error -> string` |
+| val | [`formatErrorWithSource`](../sig/XML_POS.md#val-formaterrorwithsource) | `string * error -> string` |
 | val | [`formatPos`](../sig/XML_POS.md#val-formatpos) | `pos -> string` |
+| val | [`spanAt`](../sig/XML_POS.md#val-spanat) | `string option * pos -> span` |
+| val | [`spanBetween`](../sig/XML_POS.md#val-spanbetween) | `span * span -> span` |
 | val | [`start`](../sig/XML_POS.md#val-start) | `pos` |
 
 ---

@@ -404,7 +404,7 @@ struct
         case r of
           RepEmpty _ => ()
         | RepInt (_, k, x) => pushSignedBE (out, x, k)
-        | RepReal x => ByteBuf.pushBytes (out, PackReal64Big.toBytes x)
+        | RepReal x => ByteBuf.pushBytes (out, BinaryFloat.encodeF64 (Binary.BigEndian, x))
         | RepBytes (_, bs) => ByteBuf.pushBytes (out, bs)) reps
     in
       ByteBuf.toVector out
@@ -461,7 +461,7 @@ struct
               if 8 > len - dataOff then raise FormatError "truncated record float64"
               else
                 let
-                  val r = PackReal64Big.fromBytes (sliceVec (dataOff, 8))
+                  val r = BinaryFloat.getF64BE (bytes, dataOff)
                   val v = if Real.isNan r then SqliteValue.Null else SqliteValue.Real r
                 in
                   readValues (rest, dataOff + 8, v :: acc)

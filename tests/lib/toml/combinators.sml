@@ -104,6 +104,32 @@ struct
         val emitted = String.concat (List.rev (!outRef))
       in
         check ("stream writer round-trips semantically", Toml.equal (Toml.parse emitted, Toml.parse src))
+      end),
+
+    Test.it "TomlCursor O(N) sequential sibling traversal" (fn () =>
+      let
+        val n = 500
+        val arrSrc = "nums = [" ^ String.concatWith ", " (List.tabulate (n, Int.toString)) ^ "]\n"
+        val tblSrc = "[tbl]\n" ^ String.concat (List.tabulate (n, fn i => "k" ^ Int.toString i ^ " = " ^ Int.toString i ^ "\n"))
+        fun walkFwd (c, acc) =
+          case TomlCursor.nextSibling c of SOME c' => walkFwd (c', acc + 1) | NONE => (c, acc)
+        fun walkBack (c, acc) =
+          case TomlCursor.prevSibling c of SOME c' => walkBack (c', acc + 1) | NONE => (c, acc)
+        val cArr = valOf (TomlCursor.downKey (TomlCursor.fromDoc (TomlDoc.parse arrSrc), "nums"))
+        val (arrLast, arrFwd) = walkFwd (valOf (TomlCursor.firstChild cArr), 1)
+        val (arrFirst, arrBack) = walkBack (arrLast, 1)
+        val cTbl = valOf (TomlCursor.downKey (TomlCursor.fromDoc (TomlDoc.parse tblSrc), "tbl"))
+        val (tblLast, tblFwd) = walkFwd (valOf (TomlCursor.firstChild cTbl), 1)
+        val (tblFirst, tblBack) = walkBack (tblLast, 1)
+      in
+        check ("TomlCursor array O(N) siblings",
+          arrFwd = n andalso arrBack = n
+          andalso TomlCursor.currentIndex arrLast = SOME (n - 1)
+          andalso TomlCursor.currentIndex arrFirst = SOME 0);
+        check ("TomlCursor table O(N) siblings",
+          tblFwd = n andalso tblBack = n
+          andalso TomlCursor.currentKey tblLast = SOME ("k" ^ Int.toString (n - 1))
+          andalso TomlCursor.currentKey tblFirst = SOME "k0")
       end)
   ]
 

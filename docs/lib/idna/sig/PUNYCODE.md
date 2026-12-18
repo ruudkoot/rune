@@ -1,6 +1,6 @@
 # signature PUNYCODE
 
-[Internationalized domain names](../README.md) &rsaquo; IDNA &rsaquo; **PUNYCODE**
+[Internationalized domain names](../README.md) &rsaquo; XML and Web &rsaquo; **PUNYCODE**
 
 |  |  |
 | --- | --- |
