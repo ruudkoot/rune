@@ -196,7 +196,7 @@ struct
               foldArgs (args, 1, 0)
             end
 
-      val envList = VarMap.listItemsi env
+      val envList = VarMap.toList env
 
       val () =
         List.app
@@ -1936,7 +1936,7 @@ struct
                A true cross-theory cycle involves >= 1 OTHER variable, or a non-reproductive self loop
                in a non-BR theory. Only non-self edges are added to the dependency graph, while
                non-BR theories already ran occurs checks!) *)
-            val allDom = VarMap.listKeys env
+            val allDom = VarMap.keys env
             fun depsOf (v : Term.var) : Term.var list =
               case VarMap.find (env, v) of
                 NONE => []
@@ -2021,7 +2021,7 @@ struct
         (fn (c, acc) =>
            List.foldl (fn (v, a) => addForbid (v, c, a)) acc (reachableFrom c))
         VarMap.empty
-        (VarMap.listKeys direct)
+        (VarMap.keys direct)
     end
 
   fun baaderSchulzSolve
@@ -2116,7 +2116,7 @@ struct
 
       val () = List.app purifyEq eqs
       val bucketList : (th_tag * Term.equation list) list =
-        List.map (fn (tag, es) => (tag, List.rev es)) (ThTagMap.listItemsi (!buckets))
+        List.map (fn (tag, es) => (tag, List.rev es)) (ThTagMap.toList (!buckets))
 
       (* Find all variables occurring in >= 2 buckets *)
       val varBuckets : th_tag list VarMap.map =
@@ -2140,7 +2140,7 @@ struct
       val sharedVars : Term.var list =
         List.mapPartial
           (fn (v, ts) => if List.length ts >= 2 then SOME v else NONE)
-          (VarMap.listItemsi varBuckets)
+          (VarMap.toList varBuckets)
 
       (* Precompute free-head signature for each variable to prune impossible merges *)
       val freeHeadMap : Signature.symbol_id VarMap.map =
@@ -2392,7 +2392,7 @@ struct
                                  else if VarSet.member (frozen, v) then NONE
                                  else if VarMap.member (forcedMap, v) then NONE
                                  else SOME (v, ts))
-                              (VarMap.listItemsi pVarBuckets)
+                              (VarMap.toList pVarBuckets)
 
                           fun enumLabels ([], ownerMap) =
                                 solveWithLabels (repSub, partBuckets, ownerMap)

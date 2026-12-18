@@ -3,7 +3,7 @@
    Server-Sent Events (`text/event-stream`), HTTP `Basic`/`Bearer` auth
    helpers, RFC 9110 conditional preconditions, and `Range` slicing.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `HTTP_TYPES`, `HTTP_LIMITS` *)
 signature HTTP_BODY =

@@ -1,4 +1,4 @@
-libraries binary unicode xml relaxng color geom2d css opentype image png font draw svg pdf mathml end
+libraries binary unicode xml relaxng color geom2d css opentype image png font draw svg svg/draw pdf pdf/draw mathml end
 files
   parse_validate_and_render.sml
 end

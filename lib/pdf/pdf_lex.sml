@@ -223,7 +223,7 @@ struct
 
   fun encodeHexStringToBuf (b : buf, v : Word8Vector.vector) : unit = (
     bufPushIntByte (b, 0x3C); (* '<' *)
-    bufPushString (b, Hex.encodeBytesUpper v);
+    bufPushString (b, Hex.encodeUpper v);
     bufPushIntByte (b, 0x3E) (* '>' *)
   )
 

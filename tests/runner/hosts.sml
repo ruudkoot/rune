@@ -66,10 +66,10 @@ struct
     in List.mapPartial one (lines (read out)) end
   fun portable library = List.map #path (List.filter #host (manifest library))
   (* The FFI model's libraries on the hosts, each after the libraries its
-     library.build requires (json: collections, unicode, pretty and regex;
+     library.build requires (json: collections, unicode and pretty;
      language/c: collections). The hosts have no library.build, so every
      source list of the model names them in this order *)
-  val ffiModel = ["collections", "unicode", "pretty", "regex", "json", "language/c", "ffi/model"]
+  val ffiModel = ["collections", "unicode", "pretty", "binary", "source", "io", "json", "language/c", "ffi/model"]
 
   fun cleanEnv changes e =
     List.foldl (fn ((k, v), e) => setEnv (k, v) e) (unsetEnv ["FORCE_COLOR", "CLICOLOR_FORCE"] e) changes

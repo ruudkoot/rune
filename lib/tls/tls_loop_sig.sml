@@ -6,7 +6,7 @@
    multi-peer clients today, and runs deterministically inside `lib/net/sim`
    (`SimNet`).
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `TLS`, `TLS_ENGINE`, `NET_LOOP`, `SIM_NET` *)
 signature TLS_LOOP =

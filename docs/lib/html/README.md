@@ -28,20 +28,20 @@ structure, content models, forbidden descendants, duplicate IDs, and obsolete fe
 [`HtmlSanitize`](str/HtmlSanitize.md) provides an allowlist XSS sanitizer and policy builder operating directly
 on DOM trees with mXSS protection and idempotent serialization.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## XML and Web
 
 | Signature |  |
 | --- | --- |
-| [`HTML`](sig/HTML.md) | Pure immutable HTML Living Standard DOM tree ADT, §13.2 / §13.4 parser, §13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting, and XML interop. |
+| [`HTML`](sig/HTML.md) | Pure immutable HTML Living Standard DOM tree ADT, section 13.2 / section 13.4 parser, section 13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting, and XML interop. |
 | [`HTML_BUILD`](sig/HTML_BUILD.md) | Declarative combinator DSL for programmatic HTML document construction. Enforces void-element safety, breakout rejection, and structured pages. |
 | [`HTML_CONFIG`](sig/HTML_CONFIG.md) | Abstract parser and processor configuration with DoS resource limits and WHATWG parameter controls. |
 | [`HTML_CURSOR`](sig/HTML_CURSOR.md) | Pure Huet zipper cursor over HTML documents, elements, and inert `<template>` fragments with XPath axes, HTML contextual resolution, and functional edits. |
-| [`HTML_POS`](sig/HTML_POS.md) | Source positions, spans, error categories, and canonical WHATWG §13.2.2 parse error codes for HTML syntax processing. |
+| [`HTML_DOC`](sig/HTML_DOC.md) | Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff editing of HTML documents (`HtmlDoc.toString (HtmlDoc.parse s) = s` on zero edits). |
+| [`HTML_POS`](sig/HTML_POS.md) | Source positions, byte offsets, spans, and structured WHATWG parse/build diagnostics for HTML5 tokenization, tree building, and serialization (delegating to `SourcePos`). |
 | [`HTML_SANITIZE`](sig/HTML_SANITIZE.md) | Allowlist-based HTML sanitizer implementing safe rich-text filtering, DOM-based subtree dropping vs tag unwrapping, control-character URL stripping, and mXSS re-serialization protection. |
-| [`HTML_SELECT`](sig/HTML_SELECT.md) | CSS Selectors Level 3 and Level 4 matching over [`HtmlCursor`](str/HtmlCursor.md) adhering to HTML Living Standard §4.16.3 and quirks-mode case-insensitivity rules. |
-| [`HTML_STREAM`](sig/HTML_STREAM.md) | Full WHATWG HTML Living Standard §13.2.5 80-state streaming tokenizer (pull reader, pure incremental push decoder) and symmetric bounded-memory streaming writer. |
+| [`HTML_STREAM`](sig/HTML_STREAM.md) | Full WHATWG HTML Living Standard section 13.2.5 80-state streaming tokenizer (pull reader, pure incremental push decoder) and symmetric bounded-memory streaming writer. |
 | [`HTML_VALIDATE`](sig/HTML_VALIDATE.md) | Static HTML Living Standard conformance validator covering document structure, content models, transparent models, forbidden descendants, attribute types, duplicate IDs, obsolete features, and microsyntaxes. |
 
 ---

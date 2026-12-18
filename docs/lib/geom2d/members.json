@@ -97,6 +97,13 @@
     },
     {
      "kind": "val",
+     "name": "zeroVec",
+     "spec": "val zeroVec : vec",
+     "doc": "The zero 2D vector `(0.0, 0.0)`.\n\n**Example** `Real.== (#dx zeroVec, 0.0) andalso Real.== (#dy zeroVec, 0.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-zerovec"
+    },
+    {
+     "kind": "val",
      "name": "pt",
      "spec": "val pt : real * real -> point",
      "doc": "`pt (x, y)` constructs the point `{x = x, y = y}`.\n\n**Example** `Real.== (#x (pt (3.0, 4.0)), 3.0)`\n\n",
@@ -118,10 +125,38 @@
     },
     {
      "kind": "val",
+     "name": "subVec",
+     "spec": "val subVec : point * vec -> point",
+     "doc": "`subVec (p, v)` translates point `p` by the negation of vector `v`.\n\n**Example** `Real.== (#x (subVec (pt (5.0, 4.0), vec (2.0, 1.0))), 3.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-subvec"
+    },
+    {
+     "kind": "val",
      "name": "subPt",
      "spec": "val subPt : point * point -> vec",
      "doc": "`subPt (p1, p2)` is the displacement vector from `p2` to `p1`, `p1 - p2`.\n\n**Example** `Real.== (#dx (subPt (pt (5.0, 2.0), pt (2.0, 6.0))), 3.0)`\n\n",
      "page": "sig/GEOM2D.md#val-subpt"
+    },
+    {
+     "kind": "val",
+     "name": "addVecs",
+     "spec": "val addVecs : vec * vec -> vec",
+     "doc": "`addVecs (u, v)` is the componentwise vector sum `u + v`.\n\n**Example** `Real.== (#dx (addVecs (vec (1.0, 2.0), vec (3.0, 4.0))), 4.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-addvecs"
+    },
+    {
+     "kind": "val",
+     "name": "subVecs",
+     "spec": "val subVecs : vec * vec -> vec",
+     "doc": "`subVecs (u, v)` is the componentwise vector difference `u - v`.\n\n**Example** `Real.== (#dy (subVecs (vec (5.0, 7.0), vec (1.0, 2.0))), 5.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-subvecs"
+    },
+    {
+     "kind": "val",
+     "name": "negVec",
+     "spec": "val negVec : vec -> vec",
+     "doc": "`negVec v` negates both components of vector `v`.\n\n**Example** `Real.== (#dx (negVec (vec (3.0, ~4.0))), ~3.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-negvec"
     },
     {
      "kind": "val",
@@ -146,10 +181,24 @@
     },
     {
      "kind": "val",
+     "name": "normSq",
+     "spec": "val normSq : vec -> real",
+     "doc": "`normSq v` is the squared Euclidean length `dot (v, v)`.\n\n**Example** `Real.== (normSq (vec (3.0, 4.0)), 25.0)`\n\n",
+     "page": "sig/GEOM2D.md#val-normsq"
+    },
+    {
+     "kind": "val",
      "name": "norm",
      "spec": "val norm : vec -> real",
      "doc": "`norm v` is the Euclidean length of vector `v`.\n\n**Example** `Real.== (norm (vec (3.0, 4.0)), 5.0)`\n\n",
      "page": "sig/GEOM2D.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "normalize",
+     "spec": "val normalize : vec -> vec",
+     "doc": "`normalize v` returns the unit vector in the direction of `v`, or `zeroVec` when zero.\n\n**Example** `Real.abs (norm (normalize (vec (3.0, 4.0))) - 1.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM2D.md#val-normalize"
     },
     {
      "kind": "val",
@@ -164,6 +213,27 @@
      "spec": "val lerpPt : real -> point * point -> point",
      "doc": "`lerpPt t (p0, p1)` linearly interpolates between `p0` at `t = 0.0` and `p1` at `t = 1.0`.\n\n**Example** `Real.== (#x (lerpPt 0.25 (pt (0.0, 0.0), pt (8.0, 4.0))), 2.0)`\n\n",
      "page": "sig/GEOM2D.md#val-lerppt"
+    },
+    {
+     "kind": "val",
+     "name": "emptyBBox",
+     "spec": "val emptyBBox : bbox",
+     "doc": "The empty 2D bounding box `EmptyBox`, left and right identity of `unionBBox`.\n\n**Example** `case emptyBBox of EmptyBox => true | Box _ => false`\n\n",
+     "page": "sig/GEOM2D.md#val-emptybbox"
+    },
+    {
+     "kind": "val",
+     "name": "pointBBox",
+     "spec": "val pointBBox : point -> bbox",
+     "doc": "`pointBBox p` returns the degenerate `Box` whose minimum and maximum corners both equal `p`.\n\n**Example** `case pointBBox (pt (1.0, 2.0)) of Box b => Real.== (#minX b, 1.0) andalso Real.== (#maxY b, 2.0) | EmptyBox => false`\n\n",
+     "page": "sig/GEOM2D.md#val-pointbbox"
+    },
+    {
+     "kind": "val",
+     "name": "expandBBox",
+     "spec": "val expandBBox : bbox * point -> bbox",
+     "doc": "`expandBBox (bb, p)` returns the smallest `bbox` containing both `bb` and point `p`.\n\n**Example** `case expandBBox (emptyBBox, pt (4.0, 5.0)) of Box b => Real.== (#maxX b, 4.0) | EmptyBox => false`\n\n",
+     "page": "sig/GEOM2D.md#val-expandbbox"
     },
     {
      "kind": "val",

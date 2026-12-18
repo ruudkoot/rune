@@ -1,6 +1,6 @@
 # signature IDENTIFIER
 
-[Unicode](../README.md) &rsaquo; Unicode &rsaquo; **IDENTIFIER**
+[Unicode](../README.md) &rsaquo; Text and terminals &rsaquo; **IDENTIFIER**
 
 |  |  |
 | --- | --- |
@@ -167,7 +167,7 @@ val isAlphanumeric : string -> bool
 identifier of the profile: well-formed, an [`isStart`](#val-isstart) and then
 [`isContinue`](#val-iscontinue)s. ASCII costs no table.
 
-**Example** `isAlphanumeric "x\206\187'" andalso not (isAlphanumeric "a\226\128\141b")`, λ and a joiner
+**Example** `isAlphanumeric "x\206\187'" andalso not (isAlphanumeric "a\226\128\141b")`, lambda and a joiner
 
 ---
 

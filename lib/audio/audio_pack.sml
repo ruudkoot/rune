@@ -163,35 +163,16 @@ struct
     | F32 => BinaryFloat.getF32LE (v, off)
     | F64 => BinaryFloat.getF64LE (v, off)
 
-  fun arrGetI8 (a : Word8Array.array, off : int) : int =
-    let val u = Word8.toInt (Word8Array.sub (a, off))
-    in if u >= 128 then u - 256 else u end
-
-  fun arrGetI16LE (a : Word8Array.array, off : int) : int =
-    let val u = Word8.toInt (Word8Array.sub (a, off)) + Word8.toInt (Word8Array.sub (a, off + 1)) * 256
-    in if u >= 32768 then u - 65536 else u end
-
-  fun arrGetI24LE (a : Word8Array.array, off : int) : int =
-    let
-      val u =
-        Word8.toInt (Word8Array.sub (a, off))
-        + Word8.toInt (Word8Array.sub (a, off + 1)) * 256
-        + Word8.toInt (Word8Array.sub (a, off + 2)) * 65536
-    in if u >= 8388608 then u - 16777216 else u end
-
-  fun arrSubVec (a : Word8Array.array, off : int, n : int) : Word8Vector.vector =
-    Word8ArraySlice.vector (Word8ArraySlice.slice (a, off, SOME n))
-
   fun readSampleF64Arr (fmt : sample_format, a : Word8Array.array, off : int) : real =
     case fmt of
       U8 => (Real.fromInt (Word8.toInt (Word8Array.sub (a, off))) - 128.0) / 128.0
-    | S8 => Real.fromInt (arrGetI8 (a, off)) / 128.0
-    | S16 => Real.fromInt (arrGetI16LE (a, off)) / 32768.0
-    | S24 => Real.fromInt (arrGetI24LE (a, off)) / 8388608.0
-    | S24In32 => Real.fromInt (arrGetI24LE (a, off + 1)) / 8388608.0
-    | S32 => Real.fromLargeInt (Int32.toLarge (Binary.getI32LE (arrSubVec (a, off, 4), 0))) / 2147483648.0
-    | F32 => BinaryFloat.getF32LE (arrSubVec (a, off, 4), 0)
-    | F64 => BinaryFloat.getF64LE (arrSubVec (a, off, 8), 0)
+    | S8 => Real.fromInt (Binary.getI8Arr (a, off)) / 128.0
+    | S16 => Real.fromInt (Binary.getI16LEArr (a, off)) / 32768.0
+    | S24 => Real.fromInt (Binary.getI24LEArr (a, off)) / 8388608.0
+    | S24In32 => Real.fromInt (Binary.getI24LEArr (a, off + 1)) / 8388608.0
+    | S32 => Real.fromLargeInt (Int32.toLarge (Binary.getI32LEArr (a, off))) / 2147483648.0
+    | F32 => BinaryFloat.getF32LEArr (a, off)
+    | F64 => BinaryFloat.getF64LEArr (a, off)
 
   val minI32Inf = IntInf.fromString "~2147483648"
   val maxI32Inf = IntInf.fromString "2147483647"

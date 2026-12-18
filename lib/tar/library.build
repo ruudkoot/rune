@@ -6,7 +6,7 @@
    constant-memory streaming reader & writer, surgical updater with O(delta)
    append, and PEP 706 / CVE-2007-4559 hardened filesystem extraction over
    lib/compress, lib/unicode, lib/calendar, lib/pretty, and lib/archive. *)
-requires binary collections unicode calendar compress pretty archive end
+requires binary collections unicode calendar compress pretty io archive end
 exports (signature TAR_FORMAT, structure TarFormat,
          signature TAR_CODEC, structure TarCodec,
          signature TAR, structure Tar,

@@ -100,10 +100,10 @@ struct
       val b = Byte.stringToBytes "pw"
       val argCaught =
         (ignore (Kdf.argon2id Kdf.defaultLimits {password = b, salt = b, iterations = 3, memoryKiB = 4194304, lanes = 4, dkLen = 32}); false)
-        handle Kdf.KdfError {code = "KDF-LIMIT", ...} => true
+        handle CryptoError.CryptoError {code = "KDF-LIMIT", ...} => true
       val scrCaught =
         (ignore (Kdf.scrypt Kdf.defaultLimits {password = b, salt = b, n = 67108864, r = 8, p = 1, dkLen = 32}); false)
-        handle Kdf.KdfError {code = "KDF-LIMIT", ...} => true
+        handle CryptoError.CryptoError {code = "KDF-LIMIT", ...} => true
     in
       need (argCaught, "Argon2 4 GiB DoS not rejected");
       need (scrCaught, "scrypt 2^26 DoS not rejected")
@@ -116,7 +116,7 @@ struct
       val rsaPriv = Rsa.generateKey rng {bits = 1024, e = IntInf.fromInt 3}
       val rsaPub = Rsa.publicOf rsaPriv
       val fakeSig = BigIntCrypto.i2osp (IntInf.fromInt 1234567, 128)
-      val bleichRej = not (Rsa.verifyPkcs1v15 {key = rsaPub, hash = Rsa.Sha256, message = Byte.stringToBytes "forged", sigBytes = fakeSig})
+      val bleichRej = not (Rsa.verifyPkcs1v15 {key = rsaPub, hash = CryptoHash.Sha256, message = Byte.stringToBytes "forged", sigBytes = fakeSig})
 
       (* Degenerate ECDSA DER: zero r, trailing garbage, non-minimal leading zero *)
       val zeroR = Ec.ecdsaSigFromDer (Word8Vector.fromList [0wx30, 0wx06, 0wx02, 0wx01, 0wx00, 0wx02, 0wx01, 0wx01])

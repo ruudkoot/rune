@@ -1,16 +1,13 @@
 (* Explicitly quarantined legacy symmetric ciphers for decrypting historical
    PKCS#12 (`.p12`/`.pfx`), legacy PKCS#5/PKCS#8 encrypted keys, and legacy
-   ODF 1.0–1.2 archives: DES, Triple-DES (3DES-EDE-CBC), RC2-CBC, RC4, and
+   ODF 1.0-1.2 archives: DES, Triple-DES (3DES-EDE-CBC), RC2-CBC, RC4, and
    Blowfish-CFB-64 / Blowfish-CBC.
 
    NEVER use these algorithms for new encryption; prefer `Aes` or `ChaCha20`.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature LEGACY_CIPHER =
 sig
-  (* Raised on invalid key/IV length or invalid PKCS#7 padding. *)
-  exception LegacyCipherError of {code : string, message : string}
-
   (* ---- DES & Triple-DES (FIPS 46-3 / SP 800-67) ---- *)
 
   (* `desEncryptBlock (key8, block8)` encrypts one 8-byte DES block. *)
@@ -42,7 +39,7 @@ sig
 
   (* ---- Blowfish (Legacy ODF 1.0-1.2) ---- *)
 
-  (* `blowfishCfb64Encrypt {key, iv8, data}` encrypts `data` under 64-bit Blowfish-CFB (ODF 1.0–1.2 legacy profile). *)
+  (* `blowfishCfb64Encrypt {key, iv8, data}` encrypts `data` under 64-bit Blowfish-CFB (ODF 1.0-1.2 legacy profile). *)
   val blowfishCfb64Encrypt : {key : Word8Vector.vector, iv8 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
 
   (* `blowfishCfb64Decrypt {key, iv8, data}` decrypts 64-bit Blowfish-CFB ciphertext. *)

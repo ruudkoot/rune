@@ -1,6 +1,6 @@
 # structure TomlCursor
 
-[TOML](../README.md) &rsaquo; TOML &rsaquo; [Structures](../structures.md) &rsaquo; **TomlCursor**
+[TOML](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **TomlCursor**
 
 |  |  |
 | --- | --- |

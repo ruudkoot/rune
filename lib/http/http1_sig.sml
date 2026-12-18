@@ -2,7 +2,7 @@
    strict request-smuggling defenses (`CL+TE`, conflicting `Content-Length`,
    `obs-fold`, bare LF/CR, space before `:`) and 1-byte chunk invariance.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `HTTP_TYPES`, `HTTP_LIMITS`, `HTTP_CLIENT`, `HTTP_SERVER` *)
 signature HTTP1 =

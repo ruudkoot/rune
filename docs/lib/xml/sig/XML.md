@@ -1,12 +1,12 @@
 # signature XML
 
-[XML](../README.md) &rsaquo; XML &rsaquo; **XML**
+[XML](../README.md) &rsaquo; XML and Web &rsaquo; **XML**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 38 of 38 entries documented |
+| Documentation | 39 of 39 entries documented |
 | Tests | not listed |
 | Source | [lib/xml/xml\_sig.sml](../../../../lib/xml/xml_sig.sml) |
 
@@ -98,6 +98,7 @@ sig
   val <a href="#val-writefragment">writeFragment</a> : write_config -&gt; XmlName.version -&gt; node list -&gt; string
   val <a href="#val-writeto">writeTo</a> : write_config * TextIO.outstream * document -&gt; unit
   val <a href="#val-writebytes">writeBytes</a> : write_config * Encoding.scheme -&gt; document -&gt; Word8Vector.vector
+  val <a href="#val-writefile">writeFile</a> : write_config -&gt; string -&gt; document -&gt; unit
   val <a href="#val-attrval">attrVal</a> : element * string -&gt; string option
   val <a href="#val-attrvalq">attrValQ</a> : element * {<a href="#fld-attrvalq.uri">uri</a> : string option, <a href="#fld-attrvalq.localname">localName</a> : string} -&gt; string option
   val <a href="#val-childelements">childElements</a> : element -&gt; element list
@@ -415,6 +416,15 @@ val writeBytes : write_config * Encoding.scheme -> document -> Word8Vector.vecto
 
 `writeBytes (wcfg, enc) doc` serializes `doc` losslessly and encodes the
 output bytes using `enc` (emitting a BOM for UTF-16/UTF-32 schemes).
+
+### <a name="val-writefile"></a>`writeFile`
+
+```sml
+val writeFile : write_config -> string -> document -> unit
+```
+
+`writeFile wcfg path doc` atomically writes `write wcfg doc` to `path`
+via [`FileIo.writeTextAtomic`](../../io/sig/FILE_IO.md#val-writetextatomic).
 
 ## Namespace-aware element query helpers
 

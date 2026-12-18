@@ -163,6 +163,7 @@ struct
                     in
                       if fin then
                         (QuicConn.writeStream (Quic.loopConn c, sid, ByteBuf.toVector acc, true);
+                         ByteBuf.clear acc;
                          Quic.loopFlush c)
                       else ()
                     end
@@ -171,6 +172,7 @@ struct
                         val () = ByteBuf.pushBytes (acc, chunk)
                     in
                       QuicConn.writeStream (Quic.loopConn c, sid, ByteBuf.toVector acc, true);
+                      ByteBuf.clear acc;
                       Quic.loopFlush c
                     end
                 | _ => ()
@@ -195,12 +197,19 @@ struct
             maxBytes = 65536,
             deadline = NetDeadline.after (Time.fromSeconds (IntInf.fromInt 25))
           })
+          val sid2 = QuicConn.openBidiStream (Quic.clientConn cli)
+          val st = Quic.toStream (cli, sid2)
+          val () = NetStream.writeString (st, "via-toStream")
+          val () = NetStream.shutdownWrite st
+          val res2 = Byte.bytesToString (NetStream.readAll st)
+          val () = NetStream.close st
           val () = Quic.closeClient (cli, {isApp = false, errorCode = QuicTypes.noError, reason = "done"})
-        in res end)
+        in (res, res2) end)
+      val (echoed, echoed2) = echoed
       val () = NetDriver.using (SimNet.driver (w, srvHost), fn () => Quic.closeServer srv)
     in
       check ("SimNet 20% UDP packet loss + 25% reordering + stateless Retry: full stream echoed intact",
-             echoed = payload)
+             echoed = payload andalso echoed2 = "via-toStream")
     end
 
   val tests =

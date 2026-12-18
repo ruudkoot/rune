@@ -302,7 +302,7 @@ val dir : cursor -> string option
 val baseUri : cursor -> Uri.t option
 ```
 
-`baseUri c` returns the effective base URI at `c` per WHATWG §4.2.2 and RFC 3986.
+`baseUri c` returns the effective base URI at `c` per WHATWG section 4.2.2 and RFC 3986.
 
 ### <a name="val-resolvehref"></a>`resolveHref`
 

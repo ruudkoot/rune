@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ODF_ODS_STREAM`](../sig/ODF_ODS_STREAM.md) |
 | Status | required |
-| Members | 11 |
+| Members | 12 |
 | Tests | not listed |
 | Source | [lib/odf/odf\_ods\_stream.sml](../../../../lib/odf/odf_ods_stream.sml) |
 
@@ -26,15 +26,16 @@ What each means is on [`ODF_ODS_STREAM`](../sig/ODF_ODS_STREAM.md); the types ar
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`sheet_writer`](../sig/ODF_ODS_STREAM.md#type-sheet_writer) | *a type of its own* |
 | type | [`stream_cell`](../sig/ODF_ODS_STREAM.md#type-stream_cell) | `{col : int, displayText : string, formula : string option, value : OdfOds.cell_value}` |
 | type | [`stream_row`](../sig/ODF_ODS_STREAM.md#type-stream_row) | `{cells : stream_cell list, row : int, sheetName : string}` |
 | type | [`writer`](../sig/ODF_ODS_STREAM.md#type-writer) | *a type of its own* |
-| val | [`appRows`](../sig/ODF_ODS_STREAM.md#val-approws) | `{maxExpandedCells : int, maxExpandedRows : int} -> OdfPackage.package * (stream_row -> unit) -> unit` |
-| val | [`beginSheet`](../sig/ODF_ODS_STREAM.md#val-beginsheet) | `writer -> string -> unit` |
-| val | [`endSheet`](../sig/ODF_ODS_STREAM.md#val-endsheet) | `writer -> unit` |
+| val | [`appRows`](../sig/ODF_ODS_STREAM.md#val-approws) | `{maxExpandedCells : int, maxExpandedRows : int} -> OdfPackage.package -> (stream_row -> unit) -> unit` |
+| val | [`beginSheet`](../sig/ODF_ODS_STREAM.md#val-beginsheet) | `writer -> string -> sheet_writer` |
+| val | [`endSheet`](../sig/ODF_ODS_STREAM.md#val-endsheet) | `sheet_writer -> unit` |
 | val | [`finishWriter`](../sig/ODF_ODS_STREAM.md#val-finishwriter) | `writer -> unit` |
-| val | [`foldRows`](../sig/ODF_ODS_STREAM.md#val-foldrows) | `{maxExpandedCells : int, maxExpandedRows : int} -> OdfPackage.package * (stream_row * 'a -> 'a) * 'a -> 'a` |
-| val | [`writeRow`](../sig/ODF_ODS_STREAM.md#val-writerow) | `writer -> OdfOds.cell_value list -> unit` |
+| val | [`foldRows`](../sig/ODF_ODS_STREAM.md#val-foldrows) | `{maxExpandedCells : int, maxExpandedRows : int} -> OdfPackage.package -> (stream_row * 'a -> 'a) -> 'a -> 'a` |
+| val | [`writeRow`](../sig/ODF_ODS_STREAM.md#val-writerow) | `sheet_writer -> OdfOds.cell_value list -> unit` |
 | val | [`writeToBytes`](../sig/ODF_ODS_STREAM.md#val-writetobytes) | `{version : OdfNs.odf_version, zipOptions : {bzip2BlockSize : int, codecs : (int * {name : string, newDecoder : IntInf.int option -> {feed : Word8VectorSlice.slice -> {consumed : int, finished : bool, out : Word8Vector.vector}, finish : unit -> unit}, newEncoder : (Deflate.level -> {feed : Word8VectorSlice.slice -> Word8Vector.vector, finish : unit -> Word8Vector.vector}) option}) list, comment : string, defaultMethod : ZipFormat.method, deflateLevel : Deflate.level, emitExtendedTimestamp : bool, fixedTime : DateTime.instant option, forceZip64 : bool, lzmaProps : {dictSize : int, lc : int, lp : int, pb : int}, prefix : Word8Vector.vector, reproducible : bool, rngSeed : Word64.word option, sortEntries : bool, useDataDescriptor : bool, zstdOptions : {checksum : bool, level : Deflate.level, windowLog : int}}} -> writer * (unit -> Word8Vector.vector)` |
 | val | [`writeToFile`](../sig/ODF_ODS_STREAM.md#val-writetofile) | `{version : OdfNs.odf_version, zipOptions : {bzip2BlockSize : int, codecs : (int * {name : string, newDecoder : IntInf.int option -> {feed : Word8VectorSlice.slice -> {consumed : int, finished : bool, out : Word8Vector.vector}, finish : unit -> unit}, newEncoder : (Deflate.level -> {feed : Word8VectorSlice.slice -> Word8Vector.vector, finish : unit -> Word8Vector.vector}) option}) list, comment : string, defaultMethod : ZipFormat.method, deflateLevel : Deflate.level, emitExtendedTimestamp : bool, fixedTime : DateTime.instant option, forceZip64 : bool, lzmaProps : {dictSize : int, lc : int, lp : int, pb : int}, prefix : Word8Vector.vector, reproducible : bool, rngSeed : Word64.word option, sortEntries : bool, useDataDescriptor : bool, zstdOptions : {checksum : bool, level : Deflate.level, windowLog : int}}} -> string -> writer` |
 

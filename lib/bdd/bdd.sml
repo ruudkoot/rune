@@ -272,7 +272,7 @@ struct
        levelToVar = ref (Array.array (initVars, 0)),
        varIdxToExt = ref (Array.array (initVars, 0)),
        varTables = ref (Array.array (initVars, dummyVt)),
-       extMap = IntTable.create 16,
+       extMap = IntTable.new 16,
        reordered = ref false,
        iteCache = iteCacheCreate ()}
     end
@@ -780,7 +780,7 @@ struct
       else
         let
           val targetLvl = Array.sub (!(#varToLevel mgr), vi)
-          val memo : int IntTable.table = IntTable.create 16
+          val memo : int IntTable.table = IntTable.new 16
           fun go u =
             if u <= 1 then u
             else
@@ -839,7 +839,7 @@ struct
           if stopLvl < 0 then f
           else
             let
-              val memo : int IntTable.table = IntTable.create 16
+              val memo : int IntTable.table = IntTable.new 16
               fun go u =
                 if u <= 1 then u
                 else
@@ -896,7 +896,7 @@ struct
       let
         val nVars = !(#numVars mgr)
         val seenVar = Array.array (nVars, false)
-        val visited : unit IntTable.table = IntTable.create 16
+        val visited : unit IntTable.table = IntTable.new 16
         val nVar = !(#nodeVar mgr)
         val nLow = !(#nodeLow mgr)
         val nHigh = !(#nodeHigh mgr)
@@ -939,7 +939,7 @@ struct
         val skipDiff = Array.array (nVars + 1, 0)
         val hasLow = Array.array (nVars, false)
         val hasHigh = Array.array (nVars, false)
-        val visited : unit IntTable.table = IntTable.create 16
+        val visited : unit IntTable.table = IntTable.new 16
         fun childLevel c =
           if c = 1 then nVars else Array.sub (v2l, Array.sub (nVar, c))
         fun addSkip (ul, cl) =
@@ -1076,7 +1076,7 @@ struct
                 if u = 1 then nVars else Array.sub (v2l, Array.sub (nVar, u))
               val zeroInf = IntInf.fromInt 0
               val oneInf = IntInf.fromInt 1
-              val memo : IntInf.int IntTable.table = IntTable.create 16
+              val memo : IntInf.int IntTable.table = IntTable.new 16
               fun count u =
                 if u = 0 then zeroInf
                 else if u = 1 then oneInf
@@ -1177,7 +1177,7 @@ struct
             if u = 1 then nVars else Array.sub (v2l, Array.sub (nVar, u))
           fun skipGain (fromLvl, toLvl) =
             IntInf.- (Array.sub (posPrefix, toLvl), Array.sub (posPrefix, fromLvl))
-          val memo : (IntInf.int * bool) IntTable.table = IntTable.create 16
+          val memo : (IntInf.int * bool) IntTable.table = IntTable.new 16
           fun best u =
             if u = 1 then (zeroInf, false)
             else

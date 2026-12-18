@@ -1,4 +1,4 @@
-(* libraries: test/unit html uri *)
+(* libraries: test/unit html css uri *)
 (* Unit tests for HtmlCursor: Huet zipper navigation, XPath axes,
    inert <template> isolation/entry, contextual lang/dir/baseUri resolution,
    functional edits, and round-trip identity. *)
@@ -254,6 +254,63 @@ struct
       ()
     end
 
+  fun testHtmlDocAndCascade () =
+    let
+      val src =
+        "<!DOCTYPE html>\n" ^
+        "<html><head><style>:root { --brand: #123456; } body { color: var(--brand); } p.note { font-weight: bold; }</style></head>\n" ^
+        "<body>\n" ^
+        "  <div id=\"header\" class=\"bar\">Keep me untouched byte-for-byte</div>\n" ^
+        "  <p id=\"msg\" class=\"note\">Old text</p>\n" ^
+        "</body></html>\n"
+      val d0 = HtmlDoc.parse src
+      val pMsg = valOf (HtmlDoc.findById (d0, "msg"))
+      val d1 = HtmlDoc.setAttr (d0, pMsg, "data-x", "1")
+      val d2 = HtmlDoc.setText (d1, pMsg, "New text")
+      val d3 = HtmlDoc.removeAttr (d2, pMsg, "class")
+      val out = HtmlDoc.toString d3
+      val stats = HtmlDoc.diffStats d3
+
+      val () = check ("HtmlDoc CST edit preserves untouched header verbatim",
+                      String.isSubstring "<div id=\"header\" class=\"bar\">Keep me untouched byte-for-byte</div>" out)
+      val () = check ("HtmlDoc CST edit updates attr and text cleanly",
+                      String.isSubstring "data-x=\"1\"" out
+                      andalso String.isSubstring ">New text</p>" out
+                      andalso not (String.isSubstring "class=\"note\"" (HtmlDoc.toString (HtmlDoc.removeAttr (d0, pMsg, "class")))))
+      val () = check ("HtmlDoc diffStats counts preserved bytes and rewritten nodes",
+                      #totalBytes stats > 0 andalso #preservedBytes stats > 0
+                      andalso #rewrittenNodes stats >= 1 andalso #deletedNodes stats = 0)
+      val () = check ("HtmlDoc toBytes matches UTF-8 output",
+                      Byte.bytesToString (HtmlDoc.toBytes d3) = out)
+      val () = check ("HtmlDoc findElements locates p elements",
+                      length (HtmlDoc.findElements (d0, "p")) = 1)
+
+      val parsedDoc = HtmlDoc.toDocument d0
+      val msgCur = valOf (HtmlCursor.findById (parsedDoc, "msg"))
+      val baseCfg = CssCascade.defaultConfig
+      val sheetCfg : CssCascade.config = {
+        registry = #registry baseCfg,
+        media = #media baseCfg,
+        matchEnv = #matchEnv baseCfg,
+        userAgentSheets = [],
+        authorSheets = [CssSheet.parse ":root { --brand: #123456; } body { color: var(--brand); } p.note { font-weight: bold; }"],
+        importResolver = NONE,
+        presAttrNames = #presAttrNames baseCfg
+      }
+      val st = HtmlCascade.cascadeElement sheetCfg msgCur
+      val allStyles = HtmlCascade.cascadeDocument baseCfg parsedDoc
+      val docMsgStyle = Vector.sub (allStyles, Vector.length allStyles - 1)
+    in
+      check ("HtmlCascade.cascadeElement inherits CSS custom var(--brand) color",
+             CssCascade.get (st, "color") = SOME "#123456");
+      check ("HtmlCascade.cascadeElement resolves p.note font-weight",
+             CssCascade.get (st, "font-weight") = SOME "bold");
+      check ("HtmlCascade.cascadeDocument reads embedded <style> for all elements",
+             Vector.length allStyles >= 6
+             andalso CssCascade.get (docMsgStyle, "color") = SOME "#123456"
+             andalso CssCascade.get (docMsgStyle, "font-weight") = SOME "bold")
+    end
+
   val tests =
     Test.describe "html/cursor"
       [Test.it "navigation-and-axes" testNavigationAndAxes,
@@ -261,7 +318,8 @@ struct
        Test.it "inert-template-handling" testInertTemplateHandling,
        Test.it "contextual-resolution" testContextualResolution,
        Test.it "functional-edits" testFunctionalEdits,
-       Test.it "round-trip-identity" testRoundTripIdentity]
+       Test.it "round-trip-identity" testRoundTripIdentity,
+       Test.it "htmldoc-and-cascade" testHtmlDocAndCascade]
 end
 
 structure HtmlCursorTestsMain = Main (struct val name = "html/cursor" val tests = HtmlCursorTests.tests end)

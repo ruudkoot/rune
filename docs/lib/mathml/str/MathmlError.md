@@ -1,6 +1,6 @@
 # structure MathmlError
 
-[Mathematical Markup Language](../README.md) &rsaquo; XML &rsaquo; [Structures](../structures.md) &rsaquo; **MathmlError**
+[Mathematical Markup Language](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **MathmlError**
 
 |  |  |
 | --- | --- |
@@ -24,11 +24,11 @@ What each means is on [`MATHML_ERROR`](../sig/MATHML_ERROR.md); the types are th
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`error`](../sig/MATHML_ERROR.md#type-error) | `{code : string, kind : kind, message : string, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} option}` |
+| type | [`error`](../sig/MATHML_ERROR.md#type-error) | `{code : string, kind : kind, message : string, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} option}` |
 | datatype | [`kind`](../sig/MATHML_ERROR.md#type-kind) | `XmlError` &#124; `SchemaError` &#124; `AttributeError` &#124; `EntityError` &#124; `ContentError` &#124; `IntentError` &#124; `ShareCycle` &#124; `LayoutError` &#124; `EvalError` &#124; `LimitExceeded` |
 | exception | [`Error`](../sig/MATHML_ERROR.md#exn-error) | `of error` |
 | val | [`fail`](../sig/MATHML_ERROR.md#val-fail) | `kind * string * string -> 'a` |
-| val | [`failAt`](../sig/MATHML_ERROR.md#val-failat) | `kind * string * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} option * string -> 'a` |
+| val | [`failAt`](../sig/MATHML_ERROR.md#val-failat) | `kind * string * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} option * string -> 'a` |
 | val | [`toString`](../sig/MATHML_ERROR.md#val-tostring) | `error -> string` |
 
 ---

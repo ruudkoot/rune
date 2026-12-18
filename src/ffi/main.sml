@@ -8,7 +8,7 @@ struct
   type publication={files:ForeignGenerate.artifact list,pointer:string,revision:string,api:string}
   fun fail message=raise Usage message
   fun read path= #text (CFiles.read path)
-  fun hash text=Hex.fromBytes (Sha256.digest text)
+  fun hash text=Hex.encodeString (Sha256.digest text)
   fun exists path=(OS.FileSys.access(path,[]) handle OS.SysErr _=>false)
   fun mkdirs path=if path="" orelse path="." orelse exists path then () else
     (mkdirs(OS.Path.dir path); OS.FileSys.mkDir path handle OS.SysErr e=>if exists path then () else raise OS.SysErr e)

@@ -1,6 +1,6 @@
 # signature ARB
 
-[Property testing](../README.md) &rsaquo; Property testing &rsaquo; **ARB**
+[Property testing](../README.md) &rsaquo; Testing &rsaquo; **ARB**
 
 |  |  |
 | --- | --- |

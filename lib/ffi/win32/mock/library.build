@@ -1,5 +1,6 @@
 (* Deterministic in-memory GUI driver and shared semantics. *)
-libraries ffi/win32/model end
+requires ffi/win32/common ffi/win32/model end
+exports (signature WIN32_MOCK, structure Win32Mock)
 annotate "demand" in
   mock_sig.sml
   mock.sml

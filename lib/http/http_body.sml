@@ -133,8 +133,14 @@ struct
          | HttpTypes.Stream {read, close, ...} =>
              let
                val capInf = SOME (IntInf.fromInt maxBytes)
-               val outQueue = ByteBuf.new 4096
+               val emptyVec = Word8Vector.fromList []
+               val outCur = ref emptyVec
                val outPos = ref 0
+               val outTail = ref ([] : Word8Vector.vector list)
+               fun pushOut v =
+                 if Word8Vector.length v = 0 then ()
+                 else if !outPos >= Word8Vector.length (!outCur) then (outCur := v; outPos := 0)
+                 else outTail := !outTail @ [v]
                val finished = ref false
                datatype dec_state =
                    DGzip of Gzip.inflater
@@ -164,7 +170,7 @@ struct
                         (case st of
                            DGzip g => Gzip.finishInflate g
                          | DZlib z => Zlib.finishInflate z
-                         | DBr b => ByteBuf.pushBytes (outQueue, Brotli.finishInflate b)
+                         | DBr b => pushOut (Brotli.finishInflate b)
                          | DZstd zs => Zstd.finishInflate zs)
                         handle ex => mapCompressErr ex)
                      else
@@ -177,27 +183,37 @@ struct
                             | DBr b => #out (Brotli.inflateChunk (b, sl))
                             | DZstd zs => #out (Zstd.inflateChunk (zs, sl)))
                            handle ex => mapCompressErr ex
-                       in ByteBuf.pushBytes (outQueue, out) end
+                       in pushOut out end
                    end
+               fun advanceQueue () =
+                 if !outPos < Word8Vector.length (!outCur) then true
+                 else
+                   case !outTail of
+                     c :: rest => (outCur := c; outPos := 0; outTail := rest; true)
+                   | [] => false
                fun readDecoded n =
-                 let
-                   fun ensure () =
-                     if ByteBuf.length outQueue - !outPos > 0 orelse !finished then ()
-                     else (pullMore (); ensure ())
-                   val () = ensure ()
-                   val total = ByteBuf.length outQueue
-                   val avail = total - !outPos
-                 in
-                   if avail <= 0 then Word8Vector.fromList []
-                   else
-                     let
-                       val take = Int.min (n, avail)
-                       val v = ByteBuf.toVector outQueue
-                       val chunk = Word8VectorSlice.vector (Word8VectorSlice.slice (v, !outPos, SOME take))
-                       val np = !outPos + take
-                       val () = if np = total then (ByteBuf.clear outQueue; outPos := 0) else outPos := np
-                     in chunk end
-                 end
+                 if n <= 0 then emptyVec
+                 else
+                   let
+                     fun ensure () =
+                       if advanceQueue () orelse !finished then ()
+                       else (pullMore (); ensure ())
+                     val () = ensure ()
+                   in
+                     if not (advanceQueue ()) then emptyVec
+                     else
+                       let
+                         val cur = !outCur
+                         val p = !outPos
+                         val avail = Word8Vector.length cur - p
+                         val take = Int.min (n, avail)
+                         val chunk = Word8VectorSlice.vector (Word8VectorSlice.slice (cur, p, SOME take))
+                         val np = p + take
+                         val () =
+                           if np >= Word8Vector.length cur then (outCur := emptyVec; outPos := 0; ignore (advanceQueue ()))
+                           else outPos := np
+                       in chunk end
+                   end
              in HttpTypes.Stream {length = NONE, read = readDecoded, close = close} end)
 
   (* ---- URL Query / Form ---- *)
@@ -273,23 +289,12 @@ struct
   (* ---- Multipart/form-data (RFC 7578) ---- *)
 
   fun extractBoundary (ct : string) : string option =
-    let
-      fun find [] = NONE
-        | find (p :: ps) =
-            let val tp = trim p
-            in
-              if String.isPrefix "boundary=" (toLower tp) then
-                let
-                  val raw = trim (String.extract (tp, 9, NONE))
-                  val b =
-                    if String.size raw >= 2 andalso String.sub (raw, 0) = #"\""
-                       andalso String.sub (raw, String.size raw - 1) = #"\"" then
-                      String.substring (raw, 1, String.size raw - 2)
-                    else raw
-                in if b = "" then NONE else SOME b end
-              else find ps
-            end
-    in find (String.fields (fn c => c = #";") ct) end
+    case MediaType.parse ct of
+      SOME mt =>
+        (case MediaType.param (mt, "boundary") of
+           SOME b => if b = "" then NONE else SOME b
+         | NONE => NONE)
+    | NONE => NONE
 
   fun encodeMultipart {boundary, parts} : Word8Vector.vector =
     let
@@ -442,11 +447,18 @@ struct
     curRetry = ref NONE
   }
 
+  val maxSseLineBytes = 1048576
+
   fun feedSse (r : sse_reader, chunk : string) : sse_event list =
     let
+      val () =
+        if String.size (!(#lineBuf r)) + String.size chunk > maxSseLineBytes then
+          HttpError.fail (HttpError.LimitExceeded, "HTTP-SSE-LIMIT", "SSE line buffer exceeded maxSseLineBytes")
+        else ()
       val s = !(#lineBuf r) ^ chunk
       val n = String.size s
       val evsRev = ref ([] : sse_event list)
+      fun curDataLen () = List.foldl (fn (d, a) => a + String.size d + 1) 0 (!(#curData r))
       fun processLine (line : string) =
         if line = "" then
           if null (!(#curData r)) then
@@ -479,7 +491,10 @@ struct
                     val v1 = if String.size v0 > 0 andalso String.sub (v0, 0) = #" " then String.extract (v0, 1, NONE) else v0
                   in (String.substring (line, 0, cp), v1) end
           in
-            if field = "data" then #curData r := value :: !(#curData r)
+            if field = "data" then
+              (if curDataLen () + String.size value > maxSseLineBytes then
+                 HttpError.fail (HttpError.LimitExceeded, "HTTP-SSE-LIMIT", "SSE event data exceeded limit")
+               else #curData r := value :: !(#curData r))
             else if field = "event" then #curEvent r := SOME value
             else if field = "id" then #curId r := SOME value
             else if field = "retry" then

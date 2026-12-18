@@ -1,6 +1,6 @@
 # signature OGG
 
-[RFC 3533 Ogg Container and Vorbis Comment Metadata](../README.md) &rsaquo; Data formats &rsaquo; **OGG**
+[RFC 3533 Ogg Container and Vorbis Comment Metadata](../README.md) &rsaquo; Audio and MIDI &rsaquo; **OGG**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # signature XML_CURSOR
 
-[XML](../README.md) &rsaquo; XML &rsaquo; **XML_CURSOR**
+[XML](../README.md) &rsaquo; XML and Web &rsaquo; **XML_CURSOR**
 
 |  |  |
 | --- | --- |

@@ -29,7 +29,7 @@ struct
     | TlsRsaPssPssSha384
     | TlsRsaPssPssSha512
 
-  fun fail (k, c, m) = raise PkiConfig.PkiError {kind = k, code = c, message = m}
+  val fail = PkiAsn1.fail
 
   fun hashBytes (h, bv) =
     case h of
@@ -68,8 +68,8 @@ struct
     else if oid = PkiOid.idSha3_512 then SOME Sha3_512
     else NONE
 
-  fun oidTlv oid = Asn1.TlvPrimitive {tag = Asn1Tag.oidTag, bytes = Asn1Oid.encodeContent oid}
-  val nullTlv = Asn1.TlvPrimitive {tag = Asn1Tag.nullTag, bytes = Word8Vector.fromList []}
+  val oidTlv = PkiAsn1.oidTlv
+  val nullTlv = PkiAsn1.nullTlv
   fun isNullTlv (Asn1.TlvPrimitive {tag, bytes}) =
         #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 5 andalso Word8Vector.length bytes = 0
     | isNullTlv _ = false

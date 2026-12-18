@@ -1,6 +1,6 @@
 # structure Gzip
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **Gzip**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **Gzip**
 
 |  |  |
 | --- | --- |

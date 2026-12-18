@@ -1,6 +1,6 @@
 # structure Idna
 
-[Internationalized domain names](../README.md) &rsaquo; IDNA &rsaquo; [Structures](../structures.md) &rsaquo; **Idna**
+[Internationalized domain names](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **Idna**
 
 |  |  |
 | --- | --- |

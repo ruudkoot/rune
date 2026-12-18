@@ -1,6 +1,6 @@
 (* Extendable-Output Function (XOF) signature for FIPS 202 `SHAKE128` and `SHAKE256`.
 
-   Area: Digests *)
+   Area: Cryptography and digests *)
 signature XOF =
 sig
   (* The algorithm's standard name (`"SHAKE128"` or `"SHAKE256"`). *)

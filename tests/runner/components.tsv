@@ -288,6 +288,8 @@ lib/arj/*	arj
 tests/lib/arj/*	arj
 examples/arj/*	arj
 tests/runner/arj*	arj
+lib/asn1/xer/*	asn1/xer
+lib/asn1/jer/*	asn1/jer
 lib/asn1/*	asn1
 tests/lib/asn1/*	asn1
 examples/asn1/*	asn1
@@ -297,6 +299,13 @@ tests/lib/bdd/*	bdd
 lib/binary/*	binary
 tests/lib/binary/*	binary
 tests/runner/binary*	binary
+lib/source/*	source
+tests/lib/source/*	source
+lib/checksum/*	checksum
+tests/lib/checksum/*	checksum
+lib/io/*	io
+tests/lib/io/*	io
+tests/runner/io*	io
 lib/calendar/*	calendar
 tests/lib/calendar/*	calendar
 examples/calendar/*	calendar
@@ -336,6 +345,8 @@ lib/font/*	font
 tests/lib/font/*	font
 examples/font/*	font
 tests/runner/font*	font
+lib/formula/*	formula
+tests/lib/formula/*	formula
 lib/geom2d/*	geom2d
 tests/lib/geom2d/*	geom2d
 lib/geom3d/*	geom3d
@@ -363,6 +374,7 @@ tests/runner/ini*	ini
 lib/jpeg/*	jpeg
 tests/lib/jpeg/*	jpeg
 tests/runner/jpeg*	jpeg
+lib/json/path/*	json/path
 lib/json/*	json
 tests/lib/json/*	json
 examples/json/*	json
@@ -379,6 +391,7 @@ lib/logic/*	logic
 tests/lib/logic/*	logic
 examples/logic/*	logic
 tests/runner/logic*	logic
+lib/markdown/frontmatter/*	markdown/frontmatter
 lib/markdown/*	markdown
 tests/lib/markdown/*	markdown
 examples/markdown/*	markdown
@@ -391,6 +404,7 @@ lib/net/addr/*	net/addr
 tests/lib/net/addr/*	net/addr
 lib/net/sim/*	net/sim
 tests/lib/net/sim/*	net/sim
+lib/odf/package/*	odf/package
 lib/odf/*	odf
 tests/lib/odf/*	odf
 examples/odf/*	odf
@@ -404,6 +418,8 @@ tests/lib/opc/*	opc
 lib/opentype/*	opentype
 tests/lib/opentype/*	opentype
 examples/opentype/*	opentype
+lib/pdf/draw/*	pdf/draw
+lib/pdf/xmp/*	pdf/xmp
 lib/pdf/*	pdf
 tests/lib/pdf/*	pdf
 examples/pdf/*	pdf
@@ -448,6 +464,7 @@ lib/sqlite/*	sqlite
 tests/lib/sqlite/*	sqlite
 examples/sqlite/*	sqlite
 tests/runner/sqlite*	sqlite
+lib/svg/draw/*	svg/draw
 lib/svg/*	svg
 tests/lib/svg/*	svg
 examples/svg/*	svg

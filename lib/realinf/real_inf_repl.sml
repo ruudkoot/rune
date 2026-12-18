@@ -1,8 +1,6 @@
 (* REPL display precision controls and Compiler.addPrettyPrinter hooks for
    BigFloat.t, RealBall.t, ComplexBall.t, RealInf.t, and ComplexInf.t
-   (docs/plans/lib/realinf.md, D5, Section 14, M13).
-
-   Area: Mathematics *)
+   (docs/plans/lib/realinf.md, D5, Section 14, M13). *)
 
 structure RealInfRepl :> REAL_INF_REPL =
 struct

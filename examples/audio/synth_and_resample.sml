@@ -22,7 +22,7 @@ struct
               end
         in lp 0 end
       val shaped = AudioConvert.fadeOut {frames = 441, curve = AudioConvert.EqualPower}
-                     (AudioConvert.fadeIn {frames = 441, curve = AudioConvert.EqualPower} (Audio.Buffer.freeze buf))
+                     (AudioConvert.fadeIn {frames = 441, curve = AudioConvert.EqualPower} (Audio.Buffer.snapshot buf))
       val res48 = AudioResample.resample {targetRate = 48000, quality = AudioResample.mediumQuality} shaped
       val s24 = AudioConvert.convertFormat Audio.S24 res48
       val rf64 = Wav.encodeWith {container = SOME Wav.Rf64Wave, encoding = Wav.Pcm, extensible = SOME true, blockAlign = NONE, emitPeak = true, metadata = Wav.defaultMetadata} s24

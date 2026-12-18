@@ -1,6 +1,6 @@
 # signature PBKDF2
 
-[Digests](../README.md) &rsaquo; Digests &rsaquo; **PBKDF2**
+[Digests](../README.md) &rsaquo; Cryptography and digests &rsaquo; **PBKDF2**
 
 |  |  |
 | --- | --- |
@@ -58,7 +58,9 @@ val derive : {
 
 `derive {password, salt, iterations, dkLen}` derives a `dkLen`\-byte key.
 
-**Raises** [`Fail`](../../basis/sig/GENERAL.md#exn-fail) if `iterations <= 0` or `dkLen < 0`.
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `iterations <= 0`.
+
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `dkLen < 0`.
 
 **Example** `Word8Vector.length (Pbkdf2Sha256.derive {password = Byte.stringToBytes "password", salt = Byte.stringToBytes "salt", iterations = 1, dkLen = 20}) = 20`
 

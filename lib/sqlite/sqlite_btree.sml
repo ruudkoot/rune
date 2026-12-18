@@ -251,11 +251,9 @@ struct
           val bh = B.wrapFormat (fn () => SqliteFormat.decodePageHeader (page, hOff))
           val hdrSz = B.headerSize (#kind bh)
           val n = #cellCount bh
-          fun bsearch (lo : int, hi : int) : int =
-            if lo >= hi then lo
-            else
+          val idx =
+            BinarySearch.partitionPoint (fn mid =>
               let
-                val mid = lo + (hi - lo) div 2
                 val off = B.getCellPointer (page, hOff, hdrSz, mid)
                 val (mc, _) = B.decodeMemCell (#kind bh, u, page, off)
                 val k =
@@ -264,14 +262,12 @@ struct
                   | B.InteriorTableCell r => #rowid r
                   | _ => raise BtreeError "unexpected index cell in TableTree"
               in
-                if target <= k then bsearch (lo, mid)
-                else bsearch (mid + 1, hi)
-              end
+                Int64.< (k, target)
+              end) (0, n)
         in
           case #kind bh of
             SqliteFormat.InteriorTable =>
               let
-                val idx = bsearch (0, n)
                 val ch = B.getChildPgno (page, hOff, hdrSz, bh, idx)
               in
                 descend (ch, (pg, idx) :: parents)
@@ -279,18 +275,14 @@ struct
           | SqliteFormat.LeafTable =>
               if n = 0 then (Empty, (pg, 0) :: parents, 0)
               else
-                let
-                  val idx = bsearch (0, n)
-                in
-                  if idx < n then
-                    let val rid = cellRowidAt (p, u, pg, idx)
-                    in
-                      if rid = target then (Exact, (pg, idx) :: parents, idx)
-                      else (After, (pg, idx) :: parents, idx)
-                    end
-                  else
-                    (Before, (pg, n - 1) :: parents, n)
-                end
+                if idx < n then
+                  let val rid = cellRowidAt (p, u, pg, idx)
+                  in
+                    if rid = target then (Exact, (pg, idx) :: parents, idx)
+                    else (After, (pg, idx) :: parents, idx)
+                  end
+                else
+                  (Before, (pg, n - 1) :: parents, n)
           | _ => raise BtreeError "expected TableTree page kind"
         end
     in
@@ -312,19 +304,17 @@ struct
           val bh = B.wrapFormat (fn () => SqliteFormat.decodePageHeader (page, hOff))
           val hdrSz = B.headerSize (#kind bh)
           val n = #cellCount bh
-          fun bsearch (lo : int, hi : int) : int option * int =
-            if lo >= hi then (NONE, lo)
-            else
-              let
-                val mid = lo + (hi - lo) div 2
-                val vals = cellRecordAt (p, hdr, u, pg, mid)
+          val hitOpt = ref (NONE : int option)
+          val idx =
+            BinarySearch.partitionPoint (fn mid =>
+              let val vals = cellRecordAt (p, hdr, u, pg, mid)
               in
                 case cmpFn (vals, target) of
-                  EQUAL => (SOME mid, mid)
-                | LESS => bsearch (mid + 1, hi)
-                | GREATER => bsearch (lo, mid)
-              end
-          val (eqOpt, idx) = bsearch (0, n)
+                  EQUAL => (hitOpt := SOME mid; false)
+                | LESS => true
+                | GREATER => false
+              end) (0, n)
+          val eqOpt = !hitOpt
         in
           case #kind bh of
             SqliteFormat.InteriorIndex =>

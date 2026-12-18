@@ -13,7 +13,7 @@
    ended and its group has not, the rest of the group is killed and the job
    is said to have left processes behind.
 
-   Area: Running tests *)
+   Area: Testing *)
 signature SUPERVISOR =
 sig
   (* A command to run: the program and its arguments, its environment and

@@ -1,6 +1,6 @@
 # structure LineEdit
 
-[Terminal](../README.md) &rsaquo; Terminals &rsaquo; [Structures](../structures.md) &rsaquo; **LineEdit**
+[Terminal](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **LineEdit**
 
 |  |  |
 | --- | --- |
@@ -44,7 +44,7 @@ What each means is on [`LINE_EDIT`](../sig/LINE_EDIT.md); the types are this str
 | val | [`layout`](../sig/LINE_EDIT.md#val-layout) | `config * state * int -> frame` |
 | val | [`normal`](../sig/LINE_EDIT.md#val-normal) | `state -> bool` |
 | val | [`readKey`](../sig/LINE_EDIT.md#val-readkey) | `{basic : bool, escapeTimeout : Time.time, prompt : string, promptStyle : {bg : Style.color, bold : bool, faint : bool, fg : Style.color, italic : bool, reverse : bool, struck : bool, underline : bool}} -> key_result` |
-| val | [`readLine`](../sig/LINE_EDIT.md#val-readline) | `config * History.history option -> result` |
+| val | [`readLine`](../sig/LINE_EDIT.md#val-readline) | `config * PromptHistory.history option -> result` |
 | val | [`start`](../sig/LINE_EDIT.md#val-start) | `string vector * string -> state` |
 | val | [`step`](../sig/LINE_EDIT.md#val-step) | `config * state * Key.event -> state * outcome` |
 | val | [`terminal`](../sig/LINE_EDIT.md#val-terminal) | `unit -> {kitty : bool, policy : Grapheme.policy option}` |

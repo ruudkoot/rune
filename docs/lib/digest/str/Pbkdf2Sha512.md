@@ -1,6 +1,6 @@
 # structure Pbkdf2Sha512
 
-[Digests](../README.md) &rsaquo; Digests &rsaquo; [Structures](../structures.md) &rsaquo; **Pbkdf2Sha512**
+[Digests](../README.md) &rsaquo; Cryptography and digests &rsaquo; [Structures](../structures.md) &rsaquo; **Pbkdf2Sha512**
 
 |  |  |
 | --- | --- |

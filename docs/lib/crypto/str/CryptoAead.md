@@ -1,6 +1,6 @@
 # structure CryptoAead
 
-[Cryptographic Primitives](../README.md) &rsaquo; Cryptography &rsaquo; [Structures](../structures.md) &rsaquo; **CryptoAead**
+[Cryptographic Primitives](../README.md) &rsaquo; Cryptography and digests &rsaquo; [Structures](../structures.md) &rsaquo; **CryptoAead**
 
 |  |  |
 | --- | --- |

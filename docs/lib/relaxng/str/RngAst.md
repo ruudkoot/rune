@@ -1,6 +1,6 @@
 # structure RngAst
 
-[RELAX NG](../README.md) &rsaquo; RELAX NG &rsaquo; [Structures](../structures.md) &rsaquo; **RngAst**
+[RELAX NG](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **RngAst**
 
 |  |  |
 | --- | --- |
@@ -30,11 +30,11 @@ What each means is on [`RNG_AST`](../sig/RNG_AST.md); the types are this structu
 | type | [`annotations`](../sig/RNG_AST.md#type-annotations) | `{attrs : annotation_attr list, docComments : string list, elems : annotation_node list, followElems : annotation_node list}` |
 | datatype | [`combine`](../sig/RNG_AST.md#type-combine) | `CombineChoice` &#124; `CombineInterleave` |
 | datatype | [`grammar_content`](../sig/RNG_AST.md#type-grammar_content) | `GStart` &#124; `GDefine` &#124; `GDiv` &#124; `GInclude` |
-| type | [`meta`](../sig/RNG_AST.md#type-meta) | `{ann : annotations, baseUri : string option, datatypeLibrary : string option, ns : string option, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} option}` |
+| type | [`meta`](../sig/RNG_AST.md#type-meta) | `{ann : annotations, baseUri : string option, datatypeLibrary : string option, ns : string option, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} option}` |
 | datatype | [`name_class`](../sig/RNG_AST.md#type-name_class) | `NcName` &#124; `NcAnyName` &#124; `NcNsName` &#124; `NcChoice` |
 | datatype | [`pattern`](../sig/RNG_AST.md#type-pattern) | `PElement` &#124; `PAttribute` &#124; `PGroup` &#124; `PInterleave` &#124; `PChoice` &#124; `POptional` &#124; `PZeroOrMore` &#124; `POneOrMore` &#124; `PList` &#124; `PMixed` &#124; `PRef` &#124; `PParentRef` &#124; `PEmpty` &#124; `PText` &#124; `PNotAllowed` &#124; `PValue` &#124; `PData` &#124; `PExternalRef` &#124; `PGrammar` |
 | type | [`schema_doc`](../sig/RNG_AST.md#type-schema_doc) | `{baseUri : string option, datatypes : (string * string) list, defaultNs : string option, namespaces : (string * string) list, pattern : pattern}` |
-| exception | [`SchemaError`](../sig/RNG_AST.md#exn-schemaerror) | `of {code : string, message : string, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} option}` |
+| exception | [`SchemaError`](../sig/RNG_AST.md#exn-schemaerror) | `of {code : string, message : string, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} option}` |
 | val | [`compatNamespace`](../sig/RNG_AST.md#val-compatnamespace) | `string` |
 | val | [`emptyAnnotations`](../sig/RNG_AST.md#val-emptyannotations) | `annotations` |
 | val | [`emptyMeta`](../sig/RNG_AST.md#val-emptymeta) | `meta` |

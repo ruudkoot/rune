@@ -7,7 +7,7 @@
    chunk invariance, strict output caps, and Huffman/distance validation
    against decompression bombs.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ARJ_LZ =
 sig
   (* Mutable streaming ARJ decoder state. *)

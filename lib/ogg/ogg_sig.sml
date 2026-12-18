@@ -4,7 +4,7 @@
    Shared identically by `lib/flac` (native `VORBIS_COMMENT` and RFC 9639
    section 10 Ogg FLAC) and future Ogg audio codecs.
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `CRC32`, `BINARY`, `UTF8` *)
 signature OGG =

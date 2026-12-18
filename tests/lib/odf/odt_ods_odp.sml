@@ -1,4 +1,4 @@
-(* libraries: test/unit binary xml calendar color geom2d image png font zip relaxng *)
+(* libraries: test/unit binary xml calendar color geom2d image png font zip relaxng odf/package *)
 (* End-to-end tests for OdfOdt, OdfOds, OdfOdsStream, OdfFormula, OdfOdp,
    OdfDraw, OdfChart, OdfMath, OdfStyle, OdfDataStyle, OdfValidate (with
    pure-SML lib/relaxng!), and Odf facade (docs/plans/lib/odf.md, M4-M11). *)
@@ -96,13 +96,14 @@ struct
 
       (* O(1) Streaming writer + reader roundtrip *)
       val (sw, done) = OdfOdsStream.writeToBytes {version = OdfNs.V1_3, zipOptions = Zip.defaultWriteOptions}
-      val () = OdfOdsStream.beginSheet sw "Streamed"
-      val () = OdfOdsStream.writeRow sw [OdfOds.CellString "Key", OdfOds.CellString "Val"]
-      val () = OdfOdsStream.writeRow sw [OdfOds.CellString "A", OdfOds.CellFloat 123.5]
+      val shw = OdfOdsStream.beginSheet sw "Streamed"
+      val () = OdfOdsStream.writeRow shw [OdfOds.CellString "Key", OdfOds.CellString "Val"]
+      val () = OdfOdsStream.writeRow shw [OdfOds.CellString "A", OdfOds.CellFloat 123.5]
+      val () = OdfOdsStream.endSheet shw
       val () = OdfOdsStream.finishWriter sw
       val streamOds = done ()
       val sPkg = OdfPackage.openBytes streamOds
-      val rowCnt = OdfOdsStream.foldRows OdfOds.defaultReadLimits (sPkg, fn (_, n) => n + 1, 0)
+      val rowCnt = OdfOdsStream.foldRows OdfOds.defaultReadLimits sPkg (fn (_, n) => n + 1) 0
       val sMimeOk = OdfPackage.mimetypeOffset30Ok sPkg
       val () = OdfPackage.close sPkg
 

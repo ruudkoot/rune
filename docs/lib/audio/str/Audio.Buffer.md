@@ -1,6 +1,6 @@
 # structure Audio.Buffer
 
-[In-Memory Audio Containers, Format Conversion, and Resampling](../README.md) &rsaquo; Audio &rsaquo; [Structures](../structures.md) &rsaquo; **Audio.Buffer**
+[In-Memory Audio Containers, Format Conversion, and Resampling](../README.md) &rsaquo; Audio and MIDI &rsaquo; [Structures](../structures.md) &rsaquo; **Audio.Buffer**
 
 |  |  |
 | --- | --- |
@@ -23,7 +23,6 @@ What each means is on [`AUDIO`](../sig/AUDIO.md); the types are this structure's
 | val | [`create`](../sig/AUDIO.md#val-buffer.create) | `{format : Audio.sample_format, frames : int, layout : Audio.channel_layout, packing : Audio.packing, sampleRate : int} -> buffer` |
 | val | [`fillSilence`](../sig/AUDIO.md#val-buffer.fillsilence) | `buffer -> unit` |
 | val | [`frameCount`](../sig/AUDIO.md#val-buffer.framecount) | `buffer -> int` |
-| val | [`freeze`](../sig/AUDIO.md#val-buffer.freeze) | `buffer -> Audio.t` |
 | val | [`fromAudio`](../sig/AUDIO.md#val-buffer.fromaudio) | `Audio.t -> buffer` |
 | val | [`getSampleF64`](../sig/AUDIO.md#val-buffer.getsamplef64) | `buffer * int * int -> real` |
 | val | [`getSampleS16`](../sig/AUDIO.md#val-buffer.getsamples16) | `buffer * int * int -> int` |
@@ -35,6 +34,7 @@ What each means is on [`AUDIO`](../sig/AUDIO.md); the types are this structure's
 | val | [`setSampleF64`](../sig/AUDIO.md#val-buffer.setsamplef64) | `buffer * int * int * real -> unit` |
 | val | [`setSampleS16`](../sig/AUDIO.md#val-buffer.setsamples16) | `buffer * int * int * int -> unit` |
 | val | [`snapshot`](../sig/AUDIO.md#val-buffer.snapshot) | `buffer -> Audio.t` |
+| val | [`withBuffer`](../sig/AUDIO.md#val-buffer.withbuffer) | `{format : Audio.sample_format, frames : int, layout : Audio.channel_layout, packing : Audio.packing, sampleRate : int} -> (buffer -> unit) -> Audio.t` |
 
 ---
 

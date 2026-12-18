@@ -1,15 +1,11 @@
-(* Pure Standard ML compression library:
-   IEEE 802.3 CRC-32, RFC 1950 Adler-32 and ZLIB, RFC 1951 DEFLATE,
-   RFC 1952 GZIP, TIFF/PDF PackBits, MSB-first LZW, CCITT T.4/T.6 bilevel
-   facsimile, and TIFF/PNG row predictors; its files in load order, in the
-   form of lib/basis/library.build. *)
-requires binary collections digest end
-exports (structure Crc32, signature CRC32,
-         structure Crc8, signature CRC8,
-         structure Crc16, signature CRC16,
-         structure Crc64, signature CRC64,
-         structure Adler32, signature ADLER32,
-         structure Deflate, signature DEFLATE,
+(* Pure Standard ML compression, filter, facsimile, and row-predictor library:
+   RFC 1951 DEFLATE / Deflate64, RFC 1950 ZLIB, RFC 1952 GZIP, BZip2, LZMA1,
+   LZMA2, BCJ/BCJ2/Delta, PPMd7, XZ, LZ4, Zstandard, Brotli, ARJ Methods 1-4,
+   LHA/LHarc/LArc/PMarc, TIFF/PDF PackBits, LZW/Unix compress, CCITT T.4/T.6
+   bilevel facsimile, and TIFF/PNG row predictors; its files in load order, in
+   the form of lib/basis/library.build. *)
+requires binary collections digest checksum end
+exports (structure Deflate, signature DEFLATE,
          structure DeflateStream, signature DEFLATE_STREAM,
          structure Zlib, signature ZLIB,
          structure Gzip, signature GZIP,
@@ -29,16 +25,6 @@ exports (structure Crc32, signature CRC32,
          structure Ccitt, signature CCITT,
          structure Predictor, signature PREDICTOR)
 annotate "demand" in
-  crc32_sig.sml
-  crc32.sml
-  crc8_sig.sml
-  crc8.sml
-  crc16_sig.sml
-  crc16.sml
-  crc64_sig.sml
-  crc64.sml
-  adler32_sig.sml
-  adler32.sml
   deflate_huff.sml
   deflate_sig.sml
   deflate.sml
@@ -61,10 +47,8 @@ annotate "demand" in
   ppmd.sml
   xz_sig.sml
   xz.sml
-  lz4_xxh32.sml
   lz4_sig.sml
   lz4.sml
-  zstd_xxh64.sml
   zstd_fse.sml
   zstd_sig.sml
   zstd.sml

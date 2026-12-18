@@ -1,6 +1,6 @@
 # structure TlsConfig
 
-[Transport Layer Security](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **TlsConfig**
+[Transport Layer Security](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **TlsConfig**
 
 |  |  |
 | --- | --- |

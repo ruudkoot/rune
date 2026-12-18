@@ -2,7 +2,7 @@
    AppleMIDI UDP session handshake and clock sync, and MIDI 2.0 Network MIDI
    2.0 UDP UMP transport over `lib/net` and `lib/midi`.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `MIDI_WIRE`, `MIDI2`, `UDP` *)
 signature MIDI_NET =

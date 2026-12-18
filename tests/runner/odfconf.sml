@@ -220,10 +220,14 @@ struct
 
       (* Verify XMLDSig + XAdES-BES roundtrip *)
       val edS = OdfOdt.editBytes odt
-      val key = XmlDsig.EcdsaP256Key {d = IntInf.fromInt 123456789}
+      val scalar = IntInf.fromInt 123456789
+      val key = PkiKey.PrivEc {
+        curve = Ec.P256, d = scalar,
+        pub = Ec.publicFromScalar Ec.P256 scalar
+      }
       val cert = XmlDsig.makeSelfSignedCertDer {subjectCn = "Rune ODF Conf", privateKey = key}
       val () = OdfPackage.signEditor (OdfOdt.packageEditor edS) {
-        algorithm = XmlDsig.EcdsaSha256, privateKey = key, certificateDer = cert,
+        algorithm = PkiAlg.Ecdsa PkiAlg.Sha256, privateKey = key, certificateDer = cert,
         signingTime = NONE, includeXades = true
       }
       val signedBv = OdfOdt.commitToBytes OdfPackage.defaultWriteOptions edS

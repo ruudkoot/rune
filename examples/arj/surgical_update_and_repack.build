@@ -1,2 +1,2 @@
-libraries archive arj zip end
+libraries io arj zip end
 surgical_update_and_repack.sml

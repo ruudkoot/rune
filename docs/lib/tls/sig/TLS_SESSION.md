@@ -1,6 +1,6 @@
 # signature TLS_SESSION
 
-[Transport Layer Security](../README.md) &rsaquo; Protocols &rsaquo; **TLS_SESSION**
+[Transport Layer Security](../README.md) &rsaquo; Networking and protocols &rsaquo; **TLS_SESSION**
 
 |  |  |
 | --- | --- |

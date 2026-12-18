@@ -1,6 +1,6 @@
 # RFC 9639 Free Lossless Audio Codec (FLAC & Ogg FLAC)
 
-<!-- Area: Audio -->
+<!-- Area: Audio and MIDI -->
 
 Pure Standard ML '97 implementation of **IETF RFC 9639 (FLAC)** supporting both
 Native FLAC (`.flac`, `fLaC`) and RFC 9639 section 10 Ogg FLAC (`.oga`/`.ogg`)

@@ -3,18 +3,18 @@
    docs/plans/lib/odf.md, M1; docs/plans/lib/pki.md, M1):
    SHA-1, SHA-224, SHA-256, SHA-384, SHA-512 (FIPS 180-4), SHA3-224/256/384/512
    and SHAKE128/256 (FIPS 202), BLAKE2b/s (RFC 7693), MD5 (RFC 1321),
-   HMAC (RFC 2104), PBKDF2 (RFC 8018), HKDF (RFC 5869), constant-time
-   primitives, FNV-1a 32/64, and MurmurHash2. *)
+   HMAC (RFC 2104), PBKDF2 (RFC 8018), HKDF (RFC 5869), and constant-time
+   primitives. *)
 (* exports: by hand, not tools/migrate's: HmacFn, Pbkdf2Fn, and HkdfFn are
    part of the library's public API whether or not an in-tree source applies them *)
 exports (structure Blake2b, structure Blake2b256, structure Blake2b512,
          structure Blake2s, structure Blake2s256,
-         structure ConstantTime, structure Fnv1a,
+         structure ConstantTime,
          structure HkdfSha256, structure HkdfSha384, structure HkdfSha512,
          structure HmacMd5, structure HmacSha1, structure HmacSha224,
          structure HmacSha256, structure HmacSha384, structure HmacSha512,
          structure HmacSha3_256, structure HmacSha3_512,
-         structure Md5, structure Murmur2,
+         structure Md5,
          structure Pbkdf2Sha1, structure Pbkdf2Sha256, structure Pbkdf2Sha384,
          structure Pbkdf2Sha512,
          structure Sha1, structure Sha224, structure Sha256, structure Sha384,
@@ -22,7 +22,7 @@ exports (structure Blake2b, structure Blake2b256, structure Blake2b512,
          structure Sha3_384, structure Sha3_512, structure Shake128,
          structure Shake256,
          signature BLAKE2, signature CONSTANT_TIME, signature DIGEST,
-         signature FNV1A, signature HKDF, signature HMAC, signature MURMUR2,
+         signature HKDF, signature HMAC,
          signature PBKDF2, signature XOF,
          functor HkdfFn, functor HmacFn, functor Pbkdf2Fn)
 annotate "demand" in
@@ -43,8 +43,4 @@ annotate "demand" in
   pbkdf2_fn.sml
   hkdf_sig.sml
   hkdf_fn.sml
-  fnv1a_sig.sml
-  fnv1a.sml
-  murmur2_sig.sml
-  murmur2.sml
 end

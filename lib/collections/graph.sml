@@ -177,71 +177,11 @@ struct
         val () = loadAdj 0
 
         (* Min-index binary heap for deterministic Kahn tie-breaking. *)
-        val heap = Array.array (n, 0)
-        val heapLen = ref 0
-
-        fun siftUp i =
-          if i <= 0 then ()
-          else
-            let
-              val p = (i - 1) div 2
-              val vi = Array.sub (heap, i)
-              val vp = Array.sub (heap, p)
-            in
-              if vi < vp then
-                (Array.update (heap, i, vp); Array.update (heap, p, vi); siftUp p)
-              else ()
-            end
-
-        fun siftDown (i, limit) =
-          let
-            val left = 2 * i + 1
-          in
-            if left >= limit then ()
-            else
-              let
-                val right = left + 1
-                val smallest =
-                  if right < limit andalso Array.sub (heap, right) < Array.sub (heap, left) then
-                    right
-                  else
-                    left
-                val vi = Array.sub (heap, i)
-                val vs = Array.sub (heap, smallest)
-              in
-                if vs < vi then
-                  (Array.update (heap, i, vs);
-                   Array.update (heap, smallest, vi);
-                   siftDown (smallest, limit))
-                else ()
-              end
-          end
-
-        fun heapPush x =
-          let
-            val i = !heapLen
-          in
-            Array.update (heap, i, x);
-            heapLen := i + 1;
-            siftUp i
-          end
-
-        fun heapPop () =
-          let
-            val top = Array.sub (heap, 0)
-            val newLen = !heapLen - 1
-          in
-            heapLen := newLen;
-            if newLen > 0 then
-              (Array.update (heap, 0, Array.sub (heap, newLen));
-               siftDown (0, newLen))
-            else ();
-            top
-          end
+        val pq = PriorityQueue.new Int.compare
 
         fun seedHeap u =
           if u >= n then ()
-          else (if Array.sub (inDeg, u) = 0 then heapPush u else (); seedHeap (u + 1))
+          else (if Array.sub (inDeg, u) = 0 then PriorityQueue.push (pq, u) else (); seedHeap (u + 1))
 
         val () = seedHeap 0
 
@@ -251,20 +191,16 @@ struct
                 val d = Array.sub (inDeg, w) - 1
               in
                 Array.update (inDeg, w, d);
-                if d = 0 then heapPush w else ();
+                if d = 0 then PriorityQueue.push (pq, w) else ();
                 relax ws
               end
 
         fun kahn (visited, acc) =
-          if !heapLen = 0 then
-            (visited, acc)
-          else
-            let
-              val u = heapPop ()
-            in
-              relax (Array.sub (adj, u));
-              kahn (visited + 1, u :: acc)
-            end
+          case PriorityQueue.pop pq of
+            NONE => (visited, acc)
+          | SOME u =>
+              (relax (Array.sub (adj, u));
+               kahn (visited + 1, u :: acc))
 
         val (visited, orderRev) = kahn (0, [])
       in

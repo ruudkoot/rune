@@ -1,7 +1,7 @@
 (* TLS 1.3 and TLS 1.2 session resumption caches, stateless AES-256-GCM
    rotating ticket key rings, and bounded 0-RTT anti-replay strike registers.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `TLS_CONFIG`, `TLS_ENGINE`, `TLS` *)
 signature TLS_SESSION =

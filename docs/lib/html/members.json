@@ -1,7 +1,7 @@
 {
  "signatures": {
   "HTML": {
-   "doc": "Pure immutable HTML Living Standard DOM tree ADT, §13.2 / §13.4 parser,\n§13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting,\nand XML interop.\n\n",
+   "doc": "Pure immutable HTML Living Standard DOM tree ADT, section 13.2 / section 13.4 parser,\nsection 13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting,\nand XML interop.\n\n",
    "page": "sig/HTML.md",
    "members": [
     {
@@ -155,7 +155,7 @@
      "kind": "val",
      "name": "parseBytes",
      "spec": "val parseBytes : HtmlConfig.config -> Word8Vector.vector -> document",
-     "doc": "`parseBytes cfg bytes` parses raw byte vector `bytes` with automatic encoding detection.\n\nThe encoding comes from `HtmlConfig.withEncoding`, a BOM, the `<meta>`\nprescan of the first 1,024 bytes, or the fallback (WHATWG §13.2.3). A\nlater `<meta>` naming another encoding restarts the parse in it unless\nthe encoding was certain or `HtmlConfig.withAllowMetaEncodingChange false`; `#encoding` of the result is the encoding the document was\nfinally decoded with. `parseBytesWithErrors`, `parseBinStream`,\n`parseFile` and `parseFileWithErrors` do the same.\n\n",
+     "doc": "`parseBytes cfg bytes` parses raw byte vector `bytes` with automatic encoding detection.\n\nThe encoding comes from `HtmlConfig.withEncoding`, a BOM, the `<meta>`\nprescan of the first 1,024 bytes, or the fallback (WHATWG section 13.2.3). A\nlater `<meta>` naming another encoding restarts the parse in it unless\nthe encoding was certain or `HtmlConfig.withAllowMetaEncodingChange false`; `#encoding` of the result is the encoding the document was\nfinally decoded with. `parseBytesWithErrors`, `parseBinStream`,\n`parseFile` and `parseFileWithErrors` do the same.\n\n",
      "page": "sig/HTML.md#val-parsebytes"
     },
     {
@@ -190,7 +190,7 @@
      "kind": "val",
      "name": "parseFragment",
      "spec": "val parseFragment : HtmlConfig.config -> {contextNs : namespace, contextTag : string} -> string -> node list",
-     "doc": "`parseFragment cfg ctx s` parses HTML fragment `s` under context element `ctx` per WHATWG §13.4.\n\n",
+     "doc": "`parseFragment cfg ctx s` parses HTML fragment `s` under context element `ctx` per WHATWG section 13.4.\n\n",
      "page": "sig/HTML.md#val-parsefragment"
     },
     {
@@ -288,7 +288,7 @@
      "kind": "type",
      "name": "write_config",
      "spec": "type write_config = {\n  escapeNbsp : bool,\n  escapeNonAscii : bool,\n  minimizeBooleanAttrs : bool,\n  preservePreNewline : bool,\n  scripting : bool\n}",
-     "doc": "Configuration options for HTML serialization per WHATWG §13.3.\n\n",
+     "doc": "Configuration options for HTML serialization per WHATWG section 13.3.\n\n",
      "page": "sig/HTML.md#type-write_config"
     },
     {
@@ -339,6 +339,27 @@
      "spec": "val writeTo : write_config * TextIO.outstream * document -> unit",
      "doc": "`writeTo (cfg, out, doc)` writes serialized `doc` to text output stream `out`.\n\n",
      "page": "sig/HTML.md#val-writeto"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : document -> Word8Vector.vector",
+     "doc": "`toBytes doc` serializes `doc` with `defaultWriteConfig` and encodes the\noutput bytes using `#encoding doc`.\n\n",
+     "page": "sig/HTML.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "writeBytes",
+     "spec": "val writeBytes : write_config * WhatwgEncoding.encoding -> document -> Word8Vector.vector",
+     "doc": "`writeBytes (cfg, enc) doc` serializes `doc` with `cfg` and encodes the\noutput bytes using `enc`.\n\n",
+     "page": "sig/HTML.md#val-writebytes"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : write_config -> string -> document -> unit",
+     "doc": "`writeFile cfg path doc` atomically writes `doc` (encoded in\n`#encoding doc`) to `path` via `FileIo.writeBytesAtomic`.\n\n",
+     "page": "sig/HTML.md#val-writefile"
     },
     {
      "kind": "datatype",
@@ -840,7 +861,7 @@
      "kind": "val",
      "name": "rawHtml",
      "spec": "val rawHtml : string -> Html.node list",
-     "doc": "`rawHtml s` parses an HTML fragment via the §13.4 fragment parser in the context of `<body>`.\n\n",
+     "doc": "`rawHtml s` parses an HTML fragment via the section 13.4 fragment parser in the context of `<body>`.\n\n",
      "page": "sig/HTML_BUILD.md#val-rawhtml"
     },
     {
@@ -1539,7 +1560,7 @@
      "kind": "val",
      "name": "withAllowMetaEncodingChange",
      "spec": "val withAllowMetaEncodingChange : bool -> config -> config",
-     "doc": "`withAllowMetaEncodingChange allow cfg` enables late `<meta>` encoding changes.\n\nFollows WHATWG §13.2.3.4 (default: true). When `Html.parseBytes` and the\nother byte entry points sniffed the encoding with tentative confidence\n(no BOM, no `withEncoding`), a `<meta charset>` or `<meta http-equiv>`\nthat the 1,024-byte prescan did not reach and that names another\nencoding restarts the parse from the first byte in that encoding, which\nis then certain. UTF-16 labels mean UTF-8 and `x-user-defined` means\nwindows-1252. The standard allows switching in place when the bytes so\nfar decode the same; the parser always restarts, which gives the same\ndocument. String input is decoded as UTF-8 and never restarts, and\nneither does `HtmlStream`. With `false` the sniffed encoding is kept.\n\n**Example** `HtmlConfig.allowMetaEncodingChangeOf (HtmlConfig.withAllowMetaEncodingChange false HtmlConfig.default) = false`\n\n",
+     "doc": "`withAllowMetaEncodingChange allow cfg` enables late `<meta>` encoding changes.\n\nFollows WHATWG section 13.2.3.4 (default: true). When `Html.parseBytes` and the\nother byte entry points sniffed the encoding with tentative confidence\n(no BOM, no `withEncoding`), a `<meta charset>` or `<meta http-equiv>`\nthat the 1,024-byte prescan did not reach and that names another\nencoding restarts the parse from the first byte in that encoding, which\nis then certain. UTF-16 labels mean UTF-8 and `x-user-defined` means\nwindows-1252. The standard allows switching in place when the bytes so\nfar decode the same; the parser always restarts, which gives the same\ndocument. String input is decoded as UTF-8 and never restarts, and\nneither does `HtmlStream`. With `false` the sniffed encoding is kept.\n\n**Example** `HtmlConfig.allowMetaEncodingChangeOf (HtmlConfig.withAllowMetaEncodingChange false HtmlConfig.default) = false`\n\n",
      "page": "sig/HTML_CONFIG.md#val-withallowmetaencodingchange"
     },
     {
@@ -1832,7 +1853,7 @@
      "kind": "val",
      "name": "baseUri",
      "spec": "val baseUri : cursor -> Uri.t option",
-     "doc": "`baseUri c` returns the effective base URI at `c` per WHATWG §4.2.2 and RFC 3986.\n\n",
+     "doc": "`baseUri c` returns the effective base URI at `c` per WHATWG section 4.2.2 and RFC 3986.\n\n",
      "page": "sig/HTML_CURSOR.md#val-baseuri"
     },
     {
@@ -1928,51 +1949,253 @@
     }
    ]
   },
+  "HTML_DOC": {
+   "doc": "Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff\nediting of HTML documents (`HtmlDoc.toString (HtmlDoc.parse s) = s` on zero\nedits).\n\nUntouched elements, attributes, quote styles (`\"` vs `'`), unquoted\nattributes, minimized boolean attributes, character references, comments,\nprocessing instructions, DOCTYPE declarations, whitespace, indentation, and\nCRLF/LF line endings are preserved verbatim across surgical updates.\n\n",
+   "page": "sig/HTML_DOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "doc",
+     "spec": "type doc",
+     "doc": "Immutable lossless HTML Concrete Syntax Tree.\n\n",
+     "page": "sig/HTML_DOC.md#type-doc"
+    },
+    {
+     "kind": "type",
+     "name": "path",
+     "spec": "type path = int list",
+     "doc": "0-based child-element index path from the governing root element (`[]` is\nthe document's primary element).\n\n",
+     "page": "sig/HTML_DOC.md#type-path"
+    },
+    {
+     "kind": "type",
+     "name": "diff_stats",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenNodes : int,\n  insertedNodes : int,\n  deletedNodes : int\n}",
+     "doc": "Uniform diff summary reporting preserved-vs-rewritten bytes and node counts.\n\n",
+     "page": "sig/HTML_DOC.md#type-diff_stats"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> doc",
+     "doc": "`parse s` parses a lossless HTML CST from `s` under `HtmlConfig.default`.\n\nSatisfies `toString (parse s) = s` verbatim on zero edits.\n\n**Example** `let val s = \"<!DOCTYPE html>\\n<div id=\\\"x\\\" disabled>\\n  <!-- keep -->\\n  <p class='hi'>hello</p>\\n</div>\\n\" in HtmlDoc.toString (HtmlDoc.parse s) = s end`\n\n",
+     "page": "sig/HTML_DOC.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : HtmlConfig.config -> string -> doc",
+     "doc": "`parseWith cfg s` parses a lossless HTML CST under `cfg`.\n\n**Raises** `HtmlPos.HtmlError` when strict errors or resource limits are\nexceeded.\n\n",
+     "page": "sig/HTML_DOC.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : HtmlConfig.config -> Word8Vector.vector -> doc",
+     "doc": "`parseBytes cfg bytes` parses a lossless HTML CST from raw `bytes`,\npreserving original bytes on zero-edit `toBytes`.\n\n",
+     "page": "sig/HTML_DOC.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : HtmlConfig.config -> string -> doc",
+     "doc": "`parseFile cfg path` reads and parses a lossless HTML CST from `path` via\n`FileIo`, honoring `maxInputBytes`.\n\n",
+     "page": "sig/HTML_DOC.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "fromDocument",
+     "spec": "val fromDocument : Html.write_config -> Html.document -> doc",
+     "doc": "`fromDocument wcfg doc` constructs a fresh `doc` formatted via\n`Html.write wcfg doc`.\n\n",
+     "page": "sig/HTML_DOC.md#val-fromdocument"
+    },
+    {
+     "kind": "val",
+     "name": "toDocument",
+     "spec": "val toDocument : doc -> Html.document",
+     "doc": "`toDocument d` projects `d` to its current logical `Html.document`.\n\n",
+     "page": "sig/HTML_DOC.md#val-todocument"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : doc -> string",
+     "doc": "`toString d` renders `d` as UTF-8 text, copying untouched spans verbatim.\n\n",
+     "page": "sig/HTML_DOC.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : doc -> Word8Vector.vector",
+     "doc": "`toBytes d` renders `d` as raw bytes (preserving original bytes when\nparsed from bytes and unedited, otherwise encoding via `#encoding`).\n\n",
+     "page": "sig/HTML_DOC.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "diffStats",
+     "spec": "val diffStats : doc -> diff_stats",
+     "doc": "`diffStats d` reports preserved-vs-rewritten byte and node counts for `d`.\n\n",
+     "page": "sig/HTML_DOC.md#val-diffstats"
+    },
+    {
+     "kind": "val",
+     "name": "findById",
+     "spec": "val findById : doc * string -> path option",
+     "doc": "`findById (d, id)` returns the element path of the first element in `d`\ncarrying an `id` attribute equal to `id`, or `NONE`.\n\n",
+     "page": "sig/HTML_DOC.md#val-findbyid"
+    },
+    {
+     "kind": "val",
+     "name": "findElements",
+     "spec": "val findElements : doc * string -> path list",
+     "doc": "`findElements (d, tag)` returns paths of all elements in `d` matching\n`tag` ASCII case-insensitively in document order.\n\n",
+     "page": "sig/HTML_DOC.md#val-findelements"
+    },
+    {
+     "kind": "val",
+     "name": "setAttr",
+     "spec": "val setAttr : doc * path * string * string -> doc",
+     "doc": "`setAttr (d, p, name, value)` sets or updates attribute `name` on element `p`.\n\nPreserves quote style when updating and keeps all other attributes and\nelements verbatim.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) if `p` is invalid or `name`\nis empty.\n\n",
+     "page": "sig/HTML_DOC.md#val-setattr"
+    },
+    {
+     "kind": "val",
+     "name": "removeAttr",
+     "spec": "val removeAttr : doc * path * string -> doc",
+     "doc": "`removeAttr (d, p, name)` removes attribute `name` from the element at `p`.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) if `p` is invalid.\n\n",
+     "page": "sig/HTML_DOC.md#val-removeattr"
+    },
+    {
+     "kind": "val",
+     "name": "setText",
+     "spec": "val setText : doc * path * string -> doc",
+     "doc": "`setText (d, p, text)` replaces the content inside element `p` with\nescaped text `text` (raw text for raw-text elements).\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) if `p` is invalid or `p`\nnames a void element.\n\n",
+     "page": "sig/HTML_DOC.md#val-settext"
+    },
+    {
+     "kind": "val",
+     "name": "appendChild",
+     "spec": "val appendChild : doc * path * Html.node -> doc",
+     "doc": "`appendChild (d, p, node)` appends `node` as the last child of element `p`.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) if `p` is invalid or `p`\nnames a void element.\n\n",
+     "page": "sig/HTML_DOC.md#val-appendchild"
+    },
+    {
+     "kind": "val",
+     "name": "prependChild",
+     "spec": "val prependChild : doc * path * Html.node -> doc",
+     "doc": "`prependChild (d, p, node)` prepends `node` as the first child of element `p`.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) if `p` is invalid or `p`\nnames a void element.\n\n",
+     "page": "sig/HTML_DOC.md#val-prependchild"
+    },
+    {
+     "kind": "val",
+     "name": "insertBefore",
+     "spec": "val insertBefore : doc * path * Html.node -> doc",
+     "doc": "`insertBefore (d, p, node)` inserts `node` immediately before element `p`.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) at root path `[]` or if `p`\nis invalid.\n\n",
+     "page": "sig/HTML_DOC.md#val-insertbefore"
+    },
+    {
+     "kind": "val",
+     "name": "insertAfter",
+     "spec": "val insertAfter : doc * path * Html.node -> doc",
+     "doc": "`insertAfter (d, p, node)` inserts `node` immediately after element `p`.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) at root path `[]` or if `p`\nis invalid.\n\n",
+     "page": "sig/HTML_DOC.md#val-insertafter"
+    },
+    {
+     "kind": "val",
+     "name": "replaceNode",
+     "spec": "val replaceNode : doc * path * Html.node -> doc",
+     "doc": "`replaceNode (d, p, node)` replaces the element at `p` with `node`.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) if `p = []` and `node` is\nnot an `Html.Element`, or if `p` is invalid.\n\n",
+     "page": "sig/HTML_DOC.md#val-replacenode"
+    },
+    {
+     "kind": "val",
+     "name": "deleteNode",
+     "spec": "val deleteNode : doc * path -> doc",
+     "doc": "`deleteNode (d, p)` removes the element at `p` cleanly.\n\n**Raises** `HtmlPos.HtmlError` (`Serialization`) at root path `[]` or if `p`\nis invalid.\n\n",
+     "page": "sig/HTML_DOC.md#val-deletenode"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> doc -> unit",
+     "doc": "`writeFile path d` atomically writes `toBytes d` to `path` via\n`FileIo.writeBytesAtomic`.\n\n",
+     "page": "sig/HTML_DOC.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "updateFile",
+     "spec": "val updateFile : HtmlConfig.config -> string -> (doc -> doc) -> diff_stats",
+     "doc": "`updateFile cfg path f` parses `path` under `cfg`, applies pure edit `f`,\nand atomically writes back only when modified, returning `diffStats`.\n\n",
+     "page": "sig/HTML_DOC.md#val-updatefile"
+    }
+   ]
+  },
   "HTML_POS": {
-   "doc": "Source positions, spans, error categories, and canonical WHATWG §13.2.2\nparse error codes for HTML syntax processing.\n\n",
+   "doc": "Source positions, byte offsets, spans, and structured WHATWG parse/build\ndiagnostics for HTML5 tokenization, tree building, and serialization\n(delegating to `SourcePos`).\n\nByte offsets use `IntInf.int` for large-stream safety on both 31-bit and\n63-bit hosts. Line and column numbers are 1-based, with columns counted in\nUnicode scalar values.\n\n",
    "page": "sig/HTML_POS.md",
    "members": [
     {
      "kind": "type",
      "name": "pos",
-     "spec": "type pos = {byteOffset : int, line : int, column : int}",
-     "doc": "A point in an HTML input stream: 0-based byte offset and 1-based line\nand column numbers.\n\n",
+     "spec": "type pos = SourcePos.pos",
+     "doc": "A point in an HTML input stream: 0-based byte offset and 1-based line\nand column (delegating to `SourcePos`).\n\n",
      "page": "sig/HTML_POS.md#type-pos"
     },
     {
      "kind": "type",
      "name": "span",
-     "spec": "type span = {source : string option, startPos : pos, endPos : pos}",
-     "doc": "A source range between `startPos` and `endPos`, optionally tagged with\na file or resource name.\n\n",
+     "spec": "type span = SourcePos.span",
+     "doc": "A source range between `startPos` and `endPos`, optionally tagged with\na document URL or file name.\n\n",
      "page": "sig/HTML_POS.md#type-span"
     },
     {
      "kind": "datatype",
      "name": "error_category",
-     "spec": "datatype error_category =\n    Tokenize\n  | TreeBuild\n  | Encoding\n  | Limit\n  | Serialization\n  | Validation",
-     "doc": "Classification of an HTML processing diagnostic or error.\n\n",
+     "spec": "datatype error_category =\n    Tokenize\n  | TreeBuild\n  | Encoding\n  | Validation\n  | Limit\n  | Serialization",
+     "doc": "Classification of an HTML diagnostic.\n\n",
      "page": "sig/HTML_POS.md#type-error_category"
     },
     {
      "kind": "type",
      "name": "error",
-     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span\n}",
-     "doc": "A structured HTML error carrying classification, canonical WHATWG code,\nhuman message, and source span.\n\n",
+     "spec": "type error = error_category SourcePos.diagnostic",
+     "doc": "A structured diagnostic carrying its category, canonical WHATWG section 13.2.2\nkebab-case code, message, source span, and optional context.\n\n",
      "page": "sig/HTML_POS.md#type-error"
     },
     {
      "kind": "exception",
      "name": "HtmlError",
      "spec": "exception HtmlError of error",
-     "doc": "Raised by HTML parsers, validators, combinators, and serializers when\nconfigured in strict mode or encountering fatal limit violations.\n\n",
+     "doc": "Raised on strict parse errors, resource limit violations, or strict\nXML interop/serialization failures.\n\n",
      "page": "sig/HTML_POS.md#exn-htmlerror"
     },
     {
      "kind": "val",
      "name": "start",
      "spec": "val start : pos",
-     "doc": "The initial position at byte offset 0, line 1, column 1.\n\n**Example** `#line HtmlPos.start = 1 andalso #column HtmlPos.start = 1 andalso #byteOffset HtmlPos.start = 0`\n\n",
+     "doc": "The initial source position at byte 0, bit 0, line 1, column 1.\n\n**Example** `#line HtmlPos.start = 1 andalso #column HtmlPos.start = 1`\n\n",
      "page": "sig/HTML_POS.md#val-start"
+    },
+    {
+     "kind": "val",
+     "name": "emptySpan",
+     "spec": "val emptySpan : span",
+     "doc": "A synthetic empty span at `start` with no source name.\n\n**Example** `#source HtmlPos.emptySpan = NONE`\n\n",
+     "page": "sig/HTML_POS.md#val-emptyspan"
+    },
+    {
+     "kind": "val",
+     "name": "spanAt",
+     "spec": "val spanAt : string option * pos -> span",
+     "doc": "`spanAt (source, p)` constructs a zero-width span at position `p`.\n\n",
+     "page": "sig/HTML_POS.md#val-spanat"
+    },
+    {
+     "kind": "val",
+     "name": "spanBetween",
+     "spec": "val spanBetween : span * span -> span",
+     "doc": "`spanBetween (a, b)` merges spans `a` and `b` from `#startPos a` to `#endPos b`.\n\n",
+     "page": "sig/HTML_POS.md#val-spanbetween"
     },
     {
      "kind": "val",
@@ -1985,8 +2208,15 @@
      "kind": "val",
      "name": "formatError",
      "spec": "val formatError : error -> string",
-     "doc": "`formatError e` formats `e` as a single human-readable diagnostic line.\n\n**Example** `HtmlPos.formatError {category = HtmlPos.Tokenize, code = \"eof-in-tag\", message = \"unexpected EOF\", span = {source = SOME \"test.html\", startPos = HtmlPos.start, endPos = HtmlPos.start}} = \"test.html:1:1: [Tokenize/eof-in-tag] unexpected EOF\"`\n\n",
+     "doc": "`formatError e` formats `e` as a single diagnostic line.\n\n**Example** `HtmlPos.formatError {category = HtmlPos.Tokenize, code = \"eof-in-tag\", message = \"unexpected EOF\", span = {source = SOME \"test.html\", startPos = HtmlPos.start, endPos = HtmlPos.start}, context = NONE} = \"test.html:1:1: [Tokenize/eof-in-tag] unexpected EOF\"`\n\n",
      "page": "sig/HTML_POS.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "formatErrorWithSource",
+     "spec": "val formatErrorWithSource : string * error -> string",
+     "doc": "`formatErrorWithSource (src, e)` formats `e` followed by the offending\nsource line and caret underline.\n\n",
+     "page": "sig/HTML_POS.md#val-formaterrorwithsource"
     }
    ]
   },
@@ -2157,91 +2387,8 @@
     }
    ]
   },
-  "HTML_SELECT": {
-   "doc": "CSS Selectors Level 3 and Level 4 matching over `HtmlCursor` adhering to\nHTML Living Standard §4.16.3 and quirks-mode case-insensitivity rules.\n\n",
-   "page": "sig/HTML_SELECT.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "match_env",
-     "spec": "type match_env = {\n  namespaces : (string option * string) list,\n  targetId : string option,\n  activeStates : string list,\n  quirks : Html.quirks_mode option\n}",
-     "doc": "Matching environment: namespaces, target element ID, dynamic pseudo-class states, and quirks-mode override.\n\n",
-     "page": "sig/HTML_SELECT.md#type-match_env"
-    },
-    {
-     "kind": "val",
-     "name": "defaultMatchEnv",
-     "spec": "val defaultMatchEnv : match_env",
-     "doc": "Default matching environment with no namespaces, no target ID, no active states, and no quirks override.\n\n",
-     "page": "sig/HTML_SELECT.md#val-defaultmatchenv"
-    },
-    {
-     "kind": "val",
-     "name": "matches",
-     "spec": "val matches : match_env -> CssSelect.selector_list * HtmlCursor.cursor -> bool",
-     "doc": "`matches env (sels, cur)` evaluates whether focused element `cur` matches selector list `sels` under `env`.\n\n",
-     "page": "sig/HTML_SELECT.md#val-matches"
-    },
-    {
-     "kind": "val",
-     "name": "queryAll",
-     "spec": "val queryAll : match_env -> CssSelect.selector_list * Html.document -> HtmlCursor.cursor list",
-     "doc": "`queryAll env (sels, doc)` returns all element cursors in `doc` matching selector list `sels` under `env`.\n\n",
-     "page": "sig/HTML_SELECT.md#val-queryall"
-    },
-    {
-     "kind": "val",
-     "name": "queryFirst",
-     "spec": "val queryFirst : match_env -> CssSelect.selector_list * Html.document -> HtmlCursor.cursor option",
-     "doc": "`queryFirst env (sels, doc)` returns the first element cursor in `doc` matching `sels` under `env`, if any.\n\n",
-     "page": "sig/HTML_SELECT.md#val-queryfirst"
-    },
-    {
-     "kind": "val",
-     "name": "queryFrom",
-     "spec": "val queryFrom : match_env -> CssSelect.selector_list * HtmlCursor.cursor -> HtmlCursor.cursor list",
-     "doc": "`queryFrom env (sels, cur)` returns all matching element cursors in the subtree rooted at `cur`.\n\n",
-     "page": "sig/HTML_SELECT.md#val-queryfrom"
-    },
-    {
-     "kind": "val",
-     "name": "select",
-     "spec": "val select : string -> Html.document -> HtmlCursor.cursor list",
-     "doc": "`select selector doc` parses `selector` and queries all matching element cursors in `doc`.\n\n**Raises** `CssSelect.SelectorError` if `selector` is empty or has invalid CSS selector syntax.\n\n",
-     "page": "sig/HTML_SELECT.md#val-select"
-    },
-    {
-     "kind": "val",
-     "name": "selectFirst",
-     "spec": "val selectFirst : string -> Html.document -> HtmlCursor.cursor option",
-     "doc": "`selectFirst selector doc` parses `selector` and returns the first matching element cursor in `doc`.\n\n**Raises** `CssSelect.SelectorError` if `selector` is empty or has invalid CSS selector syntax.\n\n",
-     "page": "sig/HTML_SELECT.md#val-selectfirst"
-    },
-    {
-     "kind": "val",
-     "name": "selectCursor",
-     "spec": "val selectCursor : string -> HtmlCursor.cursor -> HtmlCursor.cursor list",
-     "doc": "`selectCursor selector cur` parses `selector` and queries all matching element cursors under `cur`.\n\n**Raises** `CssSelect.SelectorError` if `selector` is empty or has invalid CSS selector syntax.\n\n",
-     "page": "sig/HTML_SELECT.md#val-selectcursor"
-    },
-    {
-     "kind": "val",
-     "name": "selectFirstCursor",
-     "spec": "val selectFirstCursor : string -> HtmlCursor.cursor -> HtmlCursor.cursor option",
-     "doc": "`selectFirstCursor selector cur` parses `selector` and returns the first matching element cursor under `cur`.\n\n**Raises** `CssSelect.SelectorError` if `selector` is empty or has invalid CSS selector syntax.\n\n",
-     "page": "sig/HTML_SELECT.md#val-selectfirstcursor"
-    },
-    {
-     "kind": "val",
-     "name": "filter",
-     "spec": "val filter : string -> HtmlCursor.cursor list -> HtmlCursor.cursor list",
-     "doc": "`filter selector cursors` filters `cursors` keeping only element cursors matching `selector`.\n\n**Raises** `CssSelect.SelectorError` if `selector` is empty or has invalid CSS selector syntax.\n\n",
-     "page": "sig/HTML_SELECT.md#val-filter"
-    }
-   ]
-  },
   "HTML_STREAM": {
-   "doc": "Full WHATWG HTML Living Standard §13.2.5 80-state streaming tokenizer\n(pull reader, pure incremental push decoder) and symmetric bounded-memory\nstreaming writer.\n\n",
+   "doc": "Full WHATWG HTML Living Standard section 13.2.5 80-state streaming tokenizer\n(pull reader, pure incremental push decoder) and symmetric bounded-memory\nstreaming writer.\n\n",
    "page": "sig/HTML_STREAM.md",
    "members": [
     {
@@ -2255,7 +2402,7 @@
      "kind": "datatype",
      "name": "token_mode",
      "spec": "datatype token_mode =\n    TrackContext\n  | RawSpec of {\n      initialState : initial_state,\n      lastStartTag : string option,\n      allowCdata : bool\n    }",
-     "doc": "Tokenization mode controlling state switches and context awareness.\n\n`TrackContext` approximates tree construction from the tag names alone:\nafter the start tag of `script`, of an RCDATA element (`title`,\n`textarea`), of a raw text element (`style`, `xmp`, `iframe`, `noembed`,\n`noframes`, and `noscript` when scripting is enabled) or of `plaintext`\nthe tokenizer switches to that state, and a CDATA section is a bogus\ncomment. It does not know foreign content, so `<svg><style>` starts raw\ntext here. `Html.parse` does not use it: its tree construction drives the\ntokenizer itself (WHATWG §13.2.6), switching states and allowing CDATA\nsections in SVG and MathML exactly. `RawSpec` never switches and is the\nmode of the html5lib tokenizer tests.\n\n",
+     "doc": "Tokenization mode controlling state switches and context awareness.\n\n`TrackContext` approximates tree construction from the tag names alone:\nafter the start tag of `script`, of an RCDATA element (`title`,\n`textarea`), of a raw text element (`style`, `xmp`, `iframe`, `noembed`,\n`noframes`, and `noscript` when scripting is enabled) or of `plaintext`\nthe tokenizer switches to that state, and a CDATA section is a bogus\ncomment. It does not know foreign content, so `<svg><style>` starts raw\ntext here. `Html.parse` does not use it: its tree construction drives the\ntokenizer itself (WHATWG section 13.2.6), switching states and allowing CDATA\nsections in SVG and MathML exactly. `RawSpec` never switches and is the\nmode of the html5lib tokenizer tests.\n\n",
      "page": "sig/HTML_STREAM.md#type-token_mode"
     },
     {
@@ -2269,7 +2416,7 @@
      "kind": "datatype",
      "name": "token",
      "spec": "datatype token =\n    Doctype of {\n      name : string option,\n      publicId : string option,\n      systemId : string option,\n      forceQuirks : bool\n    }\n  | StartTag of {\n      name : string,\n      attributes : raw_attr list,\n      selfClosing : bool\n    }\n  | EndTag of {\n      name : string,\n      attributes : raw_attr list,\n      selfClosing : bool\n    }\n  | Comment of string\n  | ProcessingInstruction of {target : string, data : string}\n  | Characters of string\n  | Eof",
-     "doc": "Tokens emitted by the WHATWG §13.2.5 tokenizer.\n\n`ProcessingInstruction {target, data}` is `<?target data?>` (13.2.5.72 to\n13\\.2.5.76): the target is ASCII letters, digits, `-` and `_`, not\nstarting with a digit or `-`, and not `xml` or `xml-stylesheet` (those and\nany other `<?` are bogus comments); one cut off by the end of the input is\nnot emitted.\n\n",
+     "doc": "Tokens emitted by the WHATWG section 13.2.5 tokenizer.\n\n`ProcessingInstruction {target, data}` is `<?target data?>` (13.2.5.72 to\n13\\.2.5.76): the target is ASCII letters, digits, `-` and `_`, not\nstarting with a digit or `-`, and not `xml` or `xml-stylesheet` (those and\nany other `<?` are bogus comments); one cut off by the end of the input is\nnot emitted.\n\n",
      "page": "sig/HTML_STREAM.md#type-token"
     },
     {
@@ -2545,9 +2692,9 @@
   "HtmlBuild": "HTML_BUILD",
   "HtmlConfig": "HTML_CONFIG",
   "HtmlCursor": "HTML_CURSOR",
+  "HtmlDoc": "HTML_DOC",
   "HtmlPos": "HTML_POS",
   "HtmlSanitize": "HTML_SANITIZE",
-  "HtmlSelect": "HTML_SELECT",
   "HtmlStream": "HTML_STREAM",
   "HtmlValidate": "HTML_VALIDATE"
  }

@@ -6,17 +6,16 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`PDF`](sig/PDF.md) | 43 | 43 | 100% | 31 | 31 |
+| [`PDF`](sig/PDF.md) | 46 | 46 | 100% | 34 | 34 |
 | [`PDF_CONTENT`](sig/PDF_CONTENT.md) | 7 | 7 | 100% | 5 | 5 |
 | [`PDF_COS`](sig/PDF_COS.md) | 28 | 28 | 100% | 22 | 22 |
-| [`PDF_DRAW`](sig/PDF_DRAW.md) | 4 | 4 | 100% | 2 | 2 |
 | [`PDF_EDIT`](sig/PDF_EDIT.md) | 9 | 9 | 100% | 8 | 8 |
 | [`PDF_FILTER`](sig/PDF_FILTER.md) | 8 | 8 | 100% | 6 | 6 |
 | [`PDF_FONT`](sig/PDF_FONT.md) | 10 | 10 | 100% | 8 | 8 |
 | [`PDF_IMAGE`](sig/PDF_IMAGE.md) | 4 | 4 | 100% | 4 | 4 |
 | [`PDF_PAGE`](sig/PDF_PAGE.md) | 20 | 20 | 100% | 13 | 13 |
 | [`PDF_VALIDATE`](sig/PDF_VALIDATE.md) | 5 | 5 | 100% | 2 | 2 |
-| **all** | 138 | 138 | 100% | 101 | 101 |
+| **all** | 137 | 137 | 100% | 102 | 102 |
 
 ## Members a signature describes
 
@@ -25,12 +24,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-10 structures have a page, with 138 members, of which 138 (100%) are described by a signature.
+9 structures have a page, with 137 members, of which 137 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 36 of them, in [`PDF`](sig/PDF.md) (6), [`PDF_CONTENT`](sig/PDF_CONTENT.md) (4), [`PDF_COS`](sig/PDF_COS.md) (5), [`PDF_DRAW`](sig/PDF_DRAW.md) (3), [`PDF_EDIT`](sig/PDF_EDIT.md) (3), [`PDF_FILTER`](sig/PDF_FILTER.md) (4), [`PDF_FONT`](sig/PDF_FONT.md) (3), [`PDF_IMAGE`](sig/PDF_IMAGE.md) (2), [`PDF_PAGE`](sig/PDF_PAGE.md) (4), [`PDF_VALIDATE`](sig/PDF_VALIDATE.md) (2).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 36 of them, in [`PDF`](sig/PDF.md) (9), [`PDF_CONTENT`](sig/PDF_CONTENT.md) (4), [`PDF_COS`](sig/PDF_COS.md) (5), [`PDF_EDIT`](sig/PDF_EDIT.md) (3), [`PDF_FILTER`](sig/PDF_FILTER.md) (4), [`PDF_FONT`](sig/PDF_FONT.md) (3), [`PDF_IMAGE`](sig/PDF_IMAGE.md) (2), [`PDF_PAGE`](sig/PDF_PAGE.md) (4), [`PDF_VALIDATE`](sig/PDF_VALIDATE.md) (2).
 
 ---
 

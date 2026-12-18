@@ -1,6 +1,6 @@
 # structure TomlConfig
 
-[TOML](../README.md) &rsaquo; TOML &rsaquo; [Structures](../structures.md) &rsaquo; **TomlConfig**
+[TOML](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **TomlConfig**
 
 |  |  |
 | --- | --- |

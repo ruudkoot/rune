@@ -7,12 +7,12 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`ZIP`](sig/ZIP.md) | 55 | 55 | 100% | 33 | 33 |
-| [`ZIP_CRYPTO`](sig/ZIP_CRYPTO.md) | 11 | 11 | 100% | 9 | 9 |
-| [`ZIP_EDITOR`](sig/ZIP_EDITOR.md) | 30 | 30 | 100% | 25 | 25 |
+| [`ZIP_CRYPTO`](sig/ZIP_CRYPTO.md) | 13 | 13 | 100% | 11 | 11 |
+| [`ZIP_EDITOR`](sig/ZIP_EDITOR.md) | 33 | 33 | 100% | 28 | 28 |
 | [`ZIP_FORMAT`](sig/ZIP_FORMAT.md) | 27 | 27 | 100% | 17 | 17 |
 | [`ZIP_FS`](sig/ZIP_FS.md) | 12 | 12 | 100% | 4 | 4 |
-| [`ZIP_STREAM`](sig/ZIP_STREAM.md) | 29 | 29 | 100% | 23 | 23 |
-| **all** | 164 | 164 | 100% | 111 | 111 |
+| [`ZIP_STREAM`](sig/ZIP_STREAM.md) | 30 | 30 | 100% | 24 | 24 |
+| **all** | 170 | 170 | 100% | 117 | 117 |
 
 ## Members a signature describes
 
@@ -21,7 +21,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-6 structures have a page, with 164 members, of which 164 (100%) are described by a signature.
+6 structures have a page, with 170 members, of which 170 (100%) are described by a signature.
 
 ## Examples that are run
 

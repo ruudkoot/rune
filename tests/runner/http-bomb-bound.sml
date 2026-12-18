@@ -10,7 +10,7 @@ struct
       if rej then () else raise Fail ("http-bomb-bound: expected rejection for " ^ label)
     end
 
-  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.toBytes s))
+  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.decodeString s))
 
   fun run () =
     let

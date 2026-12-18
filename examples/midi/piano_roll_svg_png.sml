@@ -51,11 +51,10 @@ struct
         root = Draw.Group (gridNodes @ noteNodes)
       }
       val svgXml = Svg.toString (SvgDraw.fromDraw scene)
-      val book = FontBook.default ()
-      val img = DrawRaster.rasterize (book, {
+      val img = DrawRaster.rasterize {
         dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone,
         lcdText = false, clipRectPx = NONE, limits = DrawRaster.defaultLimits
-      }) scene
+      } scene
       val pngBytes = Png.encode img
     in
       if String.size svgXml < 200 orelse Word8Vector.length pngBytes < 100 then

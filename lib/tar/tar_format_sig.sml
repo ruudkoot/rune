@@ -5,7 +5,7 @@
    custom records), GNU `'L'`/`'K'` long names and links, and all four GNU
    sparse formats (OldGNU `'S'`, PAX 0.0, 0.1, 1.0).
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature TAR_FORMAT =
 sig
   (* Path-safety types shared with `ArchivePath`. *)

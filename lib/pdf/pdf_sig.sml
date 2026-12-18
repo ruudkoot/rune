@@ -110,6 +110,11 @@ sig
      Example: `pageCount (empty ()) = 0 andalso version (empty ()) = Pdf2_0` *)
   val empty : unit -> document
 
+  (* `emptyWith ver` creates a new empty document targeting PDF specification version `ver`.
+
+     Example: `pageCount (emptyWith Pdf1_7) = 0 andalso version (emptyWith Pdf1_7) = Pdf1_7` *)
+  val emptyWith : version -> document
+
   (* `parse bytes` parses a PDF 1.0-2.0 file from `bytes` under `defaultLimits`.
 
      Raises: `PdfCos.PdfError` on malformed headers, cross-references, cycles,
@@ -121,6 +126,16 @@ sig
      Raises: `PdfCos.PdfError` on invalid syntax, encryption, cycles, or any violation of `lim`. *)
   val parseWithLimits : limits -> Word8Vector.vector -> document
 
+  (* `openFile path` reads and parses a PDF document from `path` under `defaultLimits`.
+
+     Raises: `PdfCos.PdfError` on I/O error, malformed PDF syntax, encryption, or limit violations. *)
+  val openFile : string -> document
+
+  (* `openFileWithLimits lim path` reads and parses a PDF document from `path` under explicit resource bounds `lim`.
+
+     Raises: `PdfCos.PdfError` on I/O error, malformed PDF syntax, encryption, or limit violations. *)
+  val openFileWithLimits : limits -> string -> document
+
   (* `write doc` serializes `doc` as a PDF 2.0 byte vector using `defaultWriteOptions`.
 
      Example: `let val (d, _) = addBlankPage (empty (), PdfPage.a4) val d2 = parse (write d) in pageCount d2 = 1 end` *)
@@ -128,6 +143,21 @@ sig
 
   (* `writeWith opts doc` serializes `doc` according to `opts`. *)
   val writeWith : write_options -> document -> Word8Vector.vector
+
+  (* `writeFile (path, doc)` writes serialized `doc` bytes to `path`.
+
+     Raises: `PdfCos.PdfError` if writing fails. *)
+  val writeFile : string * document -> unit
+
+  (* `writeAtomic (path, doc)` crash-atomically replaces `path` with serialized `doc` bytes via `FileIo.writeBytesAtomic`.
+
+     Raises: `PdfCos.PdfError` if atomic replacement fails. *)
+  val writeAtomic : string * document -> unit
+
+  (* `toPretty doc` renders a concise `lib/pretty` summary of `doc` (version, page count, object count).
+
+     Example: `String.isSubstring "PDF 2.0" (Pretty.render 80 (toPretty (empty ())))` *)
+  val toPretty : document -> unit Pretty.doc
 
   (* `writeIncremental {original, modified}` appends an incremental update to `original` preserving its exact byte prefix.
 
@@ -219,20 +249,15 @@ sig
      Example: `#title (parseXmpPacket (buildXmpPacket {title = SOME "Rune PDF", authors = ["Alice"], subject = NONE, keywords = ["pdf"], creatorTool = NONE, producer = NONE, createDate = NONE, modifyDate = NONE, pdfaPart = SOME (4, "")})) = SOME "Rune PDF"` *)
   val buildXmpPacket : xmp_info -> Word8Vector.vector
 
-  (* `parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an `xmp_info` record via `lib/rdf`.
+  (* `parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an `xmp_info` record via `lib/xml`.
 
-     Raises: `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML or RDF/XML. *)
+     Raises: `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML. *)
   val parseXmpPacket : Word8Vector.vector -> xmp_info
 
-  (* `parseXmpRdfGraph bytes` parses an ISO 16684-1 XMP packet into a full `RdfGraph.graph` supporting arbitrary custom XMP schemas. *)
-  val parseXmpRdfGraph : Word8Vector.vector -> RdfGraph.graph
+  (* `wrapXmpPacket rdfRoot` wraps an `<rdf:RDF>` element in `<x:xmpmeta>` and ISO 16684-1 `<?xpacket ...?>` markers.
 
-  (* `buildXmpRdfPacket g` serializes an `RdfGraph.graph` into an ISO 16684-1 UTF-8 XMP packet wrapped in `<?xpacket ...?>`. *)
-  val buildXmpRdfPacket : RdfGraph.graph -> Word8Vector.vector
+     Raises: `PdfCos.PdfError` with `PdfCos.SyntaxError` if XML serialization fails.
 
-  (* `xmpRdfGraph doc` reads and parses the catalog `/Metadata` XMP stream of `doc` as an `RdfGraph.graph`, or returns `NONE` if absent. *)
-  val xmpRdfGraph : document -> RdfGraph.graph option
-
-  (* `withXmpRdfGraph g doc` attaches an uncompressed UTF-8 XMP `/Metadata` stream serialized from `RdfGraph.graph` `g` to `doc`. *)
-  val withXmpRdfGraph : RdfGraph.graph -> document -> document
+     Example: `let val r = XmlBuild.ns {prefix = SOME "rdf", uri = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"} in String.isSubstring "xpacket" (Byte.bytesToString (wrapXmpPacket (#el r "RDF" [#decl r] []))) end` *)
+  val wrapXmpPacket : Xml.element -> Word8Vector.vector
 end

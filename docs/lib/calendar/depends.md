@@ -23,10 +23,10 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Date and time<br>(20)"]
+  a0["Mathematics, time, and finance<br>(20)"]
 ```
 
-## Date and time
+## Mathematics, time, and finance
 
 ```mermaid
 flowchart TD

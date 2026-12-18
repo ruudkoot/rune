@@ -1,12 +1,14 @@
 name	kind	signature	realisations	status	origin	source
 QUIC	signature			required	declared	lib/quic/quic_sig.sml
 QUIC_CONN	signature			required	declared	lib/quic/quic_conn_sig.sml
+QUIC_CRYPTO	signature			required	declared	lib/quic/quic_crypto_sig.sml
 QUIC_FRAME	signature			required	declared	lib/quic/quic_frame_sig.sml
 QUIC_PACKET	signature			required	declared	lib/quic/quic_packet_sig.sml
 QUIC_RECOVERY	signature			required	declared	lib/quic/quic_recovery_sig.sml
 QUIC_TYPES	signature			required	declared	lib/quic/quic_types_sig.sml
 Quic	structure	QUIC		required	claimed	lib/quic/quic.sml
 QuicConn	structure	QUIC_CONN		required	claimed	lib/quic/quic_conn.sml
+QuicCrypto	structure	QUIC_CRYPTO		required	claimed	lib/quic/quic_crypto.sml
 QuicFrame	structure	QUIC_FRAME		required	claimed	lib/quic/quic_frame.sml
 QuicPacket	structure	QUIC_PACKET		required	claimed	lib/quic/quic_packet.sml
 QuicRecovery	structure	QUIC_RECOVERY		required	claimed	lib/quic/quic_recovery.sml

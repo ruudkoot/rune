@@ -739,7 +739,14 @@ struct
   fun toElement (c : cursor) : Html.element =
     case current (root c) of
       Html.Element el => el
-    | _ => raise Fail "HtmlCursor: root is not an element"
+    | _ =>
+        raise HtmlPos.HtmlError {
+          category = HtmlPos.Serialization,
+          code = "invalid-cursor-root",
+          message = "HtmlCursor: root is not an element",
+          span = HtmlPos.emptySpan,
+          context = NONE
+        }
 
   fun toDocument (c : cursor) : Html.document option =
     case #docContext c of

@@ -2,7 +2,7 @@
    and `ID`/`IDREF`/`IDREFS`) static compatibility checker and `XmlCursor`-based
    Infoset augmenter.
 
-   Area: RELAX NG *)
+   Area: XML and Web *)
 signature RNG_DTD_COMPAT =
 sig
   (* A declared `a:defaultValue` attribute rule for an expanded element name. *)

@@ -21,7 +21,7 @@ structure HtmlStream :> HTML_STREAM
 | --- | --- | --- |
 | [`HtmlStream`](../str/HtmlStream.md) |  | [lib/html/html\_stream.sml](../../../../lib/html/html_stream.sml) |
 
-Full WHATWG HTML Living Standard §13.2.5 80-state streaming tokenizer
+Full WHATWG HTML Living Standard section 13.2.5 80-state streaming tokenizer
 (pull reader, pure incremental push decoder) and symmetric bounded-memory
 streaming writer.
 
@@ -159,7 +159,7 @@ after the start tag of `script`, of an RCDATA element (`title`,
 the tokenizer switches to that state, and a CDATA section is a bogus
 comment. It does not know foreign content, so `<svg><style>` starts raw
 text here. [`Html.parse`](../sig/HTML.md#val-parse) does not use it: its tree construction drives the
-tokenizer itself (WHATWG §13.2.6), switching states and allowing CDATA
+tokenizer itself (WHATWG section 13.2.6), switching states and allowing CDATA
 sections in SVG and MathML exactly. [`RawSpec`](#con-rawspec) never switches and is the
 mode of the html5lib tokenizer tests.
 
@@ -210,7 +210,7 @@ datatype token =
   | Eof
 ```
 
-Tokens emitted by the WHATWG §13.2.5 tokenizer.
+Tokens emitted by the WHATWG section 13.2.5 tokenizer.
 
 `ProcessingInstruction {target, data}` is `<?target data?>` (13.2.5.72 to
 13\.2.5.76): the target is ASCII letters, digits, `-` and `_`, not

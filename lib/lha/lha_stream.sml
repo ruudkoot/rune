@@ -110,7 +110,7 @@ struct
 
   type writer = {
     opts : Lha.write_options,
-    sink : ArchiveIo.sink,
+    sink : ByteSink.sink,
     entryOpen : bool ref,
     finished : bool ref
   }
@@ -135,19 +135,22 @@ struct
     closed : bool ref
   }
 
-  fun newWriter (opts : Lha.write_options) (sink : ArchiveIo.sink) : writer =
+  fun newWriter (opts : Lha.write_options) (sink : ByteSink.sink) : writer =
     let
-      val () = if Word8Vector.length (#prefix opts) > 0 then ArchiveIo.writeBytes (sink, #prefix opts) else ()
+      val () = if Word8Vector.length (#prefix opts) > 0 then ByteSink.writeBytes (sink, #prefix opts) else ()
     in
       {opts = opts, sink = sink, entryOpen = ref false, finished = ref false}
     end
 
   fun writeToFile (opts : Lha.write_options) (path : string) : writer =
-    let val sink = ArchiveIo.toFile path handle ex => fail (Lha.IoError, NONE, NONE, exnMessage ex)
+    let val sink = ByteSink.toFile path handle ex => fail (Lha.IoError, NONE, NONE, exnMessage ex)
     in newWriter opts sink end
 
+  fun writeToOutstream (opts : Lha.write_options) (outs : BinIO.outstream) : writer =
+    newWriter opts (ByteSink.toOutstream outs)
+
   fun writeToBytes (opts : Lha.write_options) : writer * (unit -> Word8Vector.vector) =
-    let val (sink, done) = ArchiveIo.toBytes ()
+    let val (sink, done) = ByteSink.toBytes ()
     in (newWriter opts sink, done) end
 
   fun ensureWriterReady (w : writer) =
@@ -180,14 +183,14 @@ struct
                              "unsupported LHA method " ^ LhaFormat.methodToTag m))
       val sink = #sink w
       val mode =
-        if ArchiveIo.isSeekable sink then
+        if ByteSink.isSeekable sink then
           let
             val phWire = buildWireHeader (opts, eh, reqM, IntInf.fromInt 0, IntInf.fromInt 0, 0w0)
             val phBytes =
               LhaFormat.encodeHeader {header = phWire, encoding = #encoding opts}
               handle Fail msg => fail (Lha.CorruptHeader, SOME (#name eh), NONE, msg)
-            val off = ArchiveIo.position sink
-            val () = ArchiveIo.writeBytes (sink, phBytes)
+            val off = ByteSink.position sink
+            val () = ByteSink.writeBytes (sink, phBytes)
           in
             SeekPatch {hdrOff = off, hdrLen = Word8Vector.length phBytes}
           end
@@ -195,7 +198,7 @@ struct
       val () = #entryOpen w := true
     in
       {parent = w, eh = eh, method = reqM, engine = engine, mode = mode,
-       crc16 = ref Crc16.ibmInit, origSize = ref (IntInf.fromInt 0),
+       crc16 = ref Crc16Ibm.init, origSize = ref (IntInf.fromInt 0),
        compSize = ref (IntInf.fromInt 0), closed = ref false}
     end
 
@@ -209,7 +212,7 @@ struct
           val () = #compSize ew := nextC
         in
           case #mode ew of
-            SeekPatch _ => ArchiveIo.writeBytes (#sink (#parent ew), v)
+            SeekPatch _ => ByteSink.writeBytes (#sink (#parent ew), v)
           | BufferedPipe buf =>
               let val cap = #maxStreamBufferBytes (#opts (#parent ew))
               in
@@ -233,7 +236,7 @@ struct
           | LhaFormat.Symlink _ => ()
           | LhaFormat.File =>
               (#origSize ew := IntInf.+ (!(#origSize ew), IntInf.fromInt n);
-               #crc16 ew := Crc16.ibmUpdateSlice (!(#crc16 ew), sl);
+               #crc16 ew := Crc16Ibm.updateSlice (!(#crc16 ew), sl);
                case #engine ew of
                  EncStore => emitCompBytes (ew, Word8VectorSlice.vector sl)
                | EncLzh def => emitCompBytes (ew, Lzh.deflateChunk (def, sl)))
@@ -265,10 +268,10 @@ struct
               if Word8Vector.length hdrBytes <> hdrLen then
                 fail (Lha.IoError, SOME (#name (#eh ew)), SOME hdrOff,
                       "header length changed during seek-backpatch (enable emit64BitSizes for >= 4 GiB entries)")
-              else ArchiveIo.patchAt (#sink w, hdrOff, Word8VectorSlice.full hdrBytes)
+              else ByteSink.patchAt (#sink w, hdrOff, Word8VectorSlice.full hdrBytes)
           | BufferedPipe buf =>
-              (ArchiveIo.writeBytes (#sink w, hdrBytes);
-               ArchiveIo.writeBytes (#sink w, ByteBuf.toVector buf))
+              (ByteSink.writeBytes (#sink w, hdrBytes);
+               ByteSink.writeBytes (#sink w, ByteBuf.toVector buf))
         val () = #closed ew := true
         val () = #entryOpen w := false
       in () end
@@ -304,14 +307,14 @@ struct
                                 then (LhaFormat.Lh0, data) else (reqM, comp) end
                        | NONE => fail (Lha.UnsupportedMethod (LhaFormat.methodToTag reqM), SOME (#name eh), NONE,
                                        "unsupported LHA method " ^ LhaFormat.methodToTag reqM))
-              in (mU, c, IntInf.fromInt (Word8Vector.length data), Crc16.ibmCompute data) end
+              in (mU, c, IntInf.fromInt (Word8Vector.length data), Crc16Ibm.compute data) end
       val wire = buildWireHeader (opts, eh, mUsed, IntInf.fromInt (Word8Vector.length compBytes), origSz, crc16)
       val hdrBytes =
         LhaFormat.encodeHeader {header = wire, encoding = #encoding opts}
         handle Fail msg => fail (Lha.CorruptHeader, SOME (#name eh), NONE, msg)
     in
-      ArchiveIo.writeBytes (#sink w, hdrBytes);
-      ArchiveIo.writeBytes (#sink w, compBytes)
+      ByteSink.writeBytes (#sink w, hdrBytes);
+      ByteSink.writeBytes (#sink w, compBytes)
     end
 
   fun addDirectory (w : writer) (name : string) : unit =
@@ -381,8 +384,8 @@ struct
         LhaFormat.encodeHeader {header = newHdr, encoding = #encoding (#opts w)}
         handle Fail msg => fail (Lha.CorruptHeader, SOME (#name newHdr), NONE, msg)
     in
-      ArchiveIo.writeBytes (#sink w, hdrBytes);
-      Lha.streamRawCompressed (arch, e, fn sl => ArchiveIo.writeSlice (#sink w, sl))
+      ByteSink.writeBytes (#sink w, hdrBytes);
+      Lha.streamRawCompressed (arch, e, fn sl => ByteSink.writeSlice (#sink w, sl))
     end
 
   fun copyRawEntry (w : writer) (arch : Lha.archive, e : Lha.entry) : unit =
@@ -392,9 +395,9 @@ struct
     if !(#finished w) then ()
     else if !(#entryOpen w) then fail (Lha.IoError, NONE, NONE, "cannot finish LhaStream writer with open entry")
     else
-      (ArchiveIo.writeBytes (#sink w, LhaFormat.endOfArchiveByte);
-       ArchiveIo.flushSink (#sink w);
-       ArchiveIo.closeSink (#sink w);
+      (ByteSink.writeBytes (#sink w, LhaFormat.endOfArchiveByte);
+       ByteSink.flush (#sink w);
+       ByteSink.close (#sink w);
        #finished w := true)
 
   (* ===================================================================== *)
@@ -425,11 +428,7 @@ struct
 
   type reader = {
     opts : Lha.read_options,
-    pull : unit -> Word8Vector.vector,
-    buf : Word8Vector.vector ref,
-    pos : int ref,
-    eof : bool ref,
-    streamOff : IntInf.int ref,
+    pb : PullBuf.t,
     started : bool ref,
     atEoa : bool ref,
     entriesRead : int ref,
@@ -440,11 +439,12 @@ struct
 
   fun newReader (opts : Lha.read_options) (pull : unit -> Word8Vector.vector) : reader = {
     opts = opts,
-    pull = pull,
-    buf = ref (Word8Vector.fromList []),
-    pos = ref 0,
-    eof = ref false,
-    streamOff = ref (IntInf.fromInt 0),
+    pb = PullBuf.fromChunks {
+      nextChunk = fn () =>
+        let val v = pull ()
+        in if Word8Vector.length v = 0 then NONE else SOME (Word8VectorSlice.full v) end,
+      maxBytes = NONE
+    },
     started = ref false,
     atEoa = ref false,
     entriesRead = ref 0,
@@ -469,60 +469,28 @@ struct
           in off := !off + take; v end)
     end
 
-  fun avail (r : reader) = Word8Vector.length (!(#buf r)) - !(#pos r)
-
-  fun ensure (r : reader, want : int) : int =
-    if avail r >= want orelse !(#eof r) then avail r
-    else
-      let
-        val rem = avail r
-        val carry = if rem > 0 then [Word8VectorSlice.vector (Word8VectorSlice.slice (!(#buf r), !(#pos r), SOME rem))] else []
-        fun fill (got, chunks) =
-          if got >= want orelse !(#eof r) then
-            (if null chunks then #buf r := Word8Vector.fromList []
-             else #buf r := Word8Vector.concat (List.rev chunks);
-             #pos r := 0;
-             got)
-          else
-            let val c = (#pull r) ()
-                val cl = Word8Vector.length c
-            in
-              if cl = 0 then (#eof r := true; fill (got, chunks))
-              else fill (got + cl, c :: chunks)
-            end
-      in fill (rem, carry) end
+  fun ensure (r : reader, want : int) : int = PullBuf.ensure (#pb r, want)
 
   fun peekBytes (r : reader, n : int) : Word8Vector.vector =
-    let val got = ensure (r, n)
-        val take = Int.min (got, n)
-    in Word8VectorSlice.vector (Word8VectorSlice.slice (!(#buf r), !(#pos r), SOME take)) end
+    let
+      val got = PullBuf.ensure (#pb r, n)
+      val take = Int.min (got, n)
+    in
+      Word8Vector.tabulate (take, fn i => Option.valOf (PullBuf.peekByte (#pb r, i)))
+    end
 
   fun takeBytes (r : reader, n : int) : Word8Vector.vector =
-    let val got = ensure (r, n)
-    in
-      if got < n then fail (Lha.Truncated, NONE, SOME (!(#streamOff r)), "unexpected EOF in LhaStream")
-      else
-        let val v = Word8VectorSlice.vector (Word8VectorSlice.slice (!(#buf r), !(#pos r), SOME n))
-        in #pos r := !(#pos r) + n; #streamOff r := IntInf.+ (!(#streamOff r), IntInf.fromInt n); v end
-    end
+    PullBuf.takeExact (#pb r, n)
+    handle PullBuf.UnexpectedEof _ =>
+      fail (Lha.Truncated, NONE, SOME (PullBuf.totalRead (#pb r)), "unexpected EOF in LhaStream")
 
-  fun takeUpTo (r : reader, n : int) : Word8Vector.vector =
-    let val got = ensure (r, Int.min (n, 4096))
-        val take = Int.min (got, n)
-    in
-      if take = 0 then Word8Vector.fromList []
-      else
-        let val v = Word8VectorSlice.vector (Word8VectorSlice.slice (!(#buf r), !(#pos r), SOME take))
-        in #pos r := !(#pos r) + take; #streamOff r := IntInf.+ (!(#streamOff r), IntInf.fromInt take); v end
-    end
+  fun takeUpTo (r : reader, n : int) : Word8Vector.vector = PullBuf.takeUpTo (#pb r, n)
 
   fun skipN (r : reader, n : IntInf.int) : unit =
     if IntInf.<= (n, IntInf.fromInt 0) then ()
-    else
-      let
-        val take = if IntInf.< (n, IntInf.fromInt 32768) then IntInf.toInt n else 32768
-        val _ = takeBytes (r, take)
-      in skipN (r, IntInf.- (n, IntInf.fromInt take)) end
+    else if IntInf.< (PullBuf.drop (#pb r, n), n) then
+      fail (Lha.Truncated, NONE, SOME (PullBuf.totalRead (#pb r)), "unexpected EOF in LhaStream")
+    else ()
 
   fun looksLikeMethodTag (v : Word8Vector.vector, i : int) =
     Word8Vector.length v >= i + 5 andalso
@@ -593,7 +561,7 @@ struct
           in
             #outProd se := nextE;
             totR := nextT;
-            #crc16 se := Crc16.ibmUpdateSlice (!(#crc16 se), sl);
+            #crc16 se := Crc16Ibm.updateSlice (!(#crc16 se), sl);
             ByteBuf.pushSlice (#outBuf se, sl)
           end
 
@@ -695,7 +663,7 @@ struct
             (ignore (takeBytes (r, 1)); #atEoa r := true; NONE)
           else
             let
-              val off0 = !(#streamOff r)
+              val off0 = PullBuf.totalRead (#pb r)
               val got22 = ensure (r, 22)
             in
               if got22 < 22 then
@@ -848,7 +816,7 @@ struct
                   textErrorMode = #textErrorMode opts,
                   normalizeDosCase = #normalizeDosCase opts
                 }
-                handle Fail msg => fail (Lha.CorruptHeader, NONE, SOME (!(#streamOff r)), msg)
+                handle Fail msg => fail (Lha.CorruptHeader, NONE, SOME (PullBuf.totalRead (#pb r)), msg)
               val cnt = !(#entriesRead r) + 1
               val () = #entriesRead r := cnt
               val () =
@@ -900,7 +868,7 @@ struct
                 engine = engine,
                 compRem = ref (#compressedSize hdr),
                 outProd = ref (IntInf.fromInt 0),
-                crc16 = ref Crc16.ibmInit,
+                crc16 = ref Crc16Ibm.init,
                 outBuf = ByteBuf.new 256,
                 outPos = ref 0,
                 done = ref false,
@@ -931,7 +899,7 @@ struct
       val trailing = countTrailing (IntInf.fromInt 0)
       val () =
         if not (#allowTrailingBytes (#limits (#opts r))) andalso IntInf.> (trailing, IntInf.fromInt 0) then
-          fail (Lha.CorruptHeader, NONE, SOME (!(#streamOff r)), "unexpected trailing bytes in LhaStream")
+          fail (Lha.CorruptHeader, NONE, SOME (PullBuf.totalRead (#pb r)), "unexpected trailing bytes in LhaStream")
         else ()
     in
       {entriesRead = !(#entriesRead r), trailingBytes = trailing}

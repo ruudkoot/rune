@@ -5,7 +5,7 @@
    memory streaming, surgical lossless updating & header-level conversion, and
    Zip-Slip / symlink-jail defenses over lib/compress, lib/encoding,
    lib/calendar, and lib/archive. *)
-requires binary collections unicode encoding calendar compress pretty archive end
+requires binary collections unicode encoding calendar checksum compress pretty io archive end
 exports (signature LHA_FORMAT, structure LhaFormat,
          signature LHA, structure Lha,
          signature LHA_STREAM, structure LhaStream,

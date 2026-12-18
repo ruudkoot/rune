@@ -1,12 +1,12 @@
 # structure ChaCha20
 
-[Cryptographic Primitives](../README.md) &rsaquo; Cryptography &rsaquo; [Structures](../structures.md) &rsaquo; **ChaCha20**
+[Cryptographic Primitives](../README.md) &rsaquo; Cryptography and digests &rsaquo; [Structures](../structures.md) &rsaquo; **ChaCha20**
 
 |  |  |
 | --- | --- |
 | Signature | [`CHACHA20`](../sig/CHACHA20.md) |
 | Status | required |
-| Members | 8 |
+| Members | 7 |
 | Tests | not listed |
 | Source | [lib/crypto/chacha20.sml](../../../../lib/crypto/chacha20.sml) |
 
@@ -25,7 +25,6 @@ What each means is on [`CHACHA20`](../sig/CHACHA20.md); the types are this struc
 
 |  | Member | Is |
 | --- | --- | --- |
-| exception | [`ChaChaError`](../sig/CHACHA20.md#exn-chachaerror) | `of {code : string, message : string}` |
 | val | [`aeadDecrypt`](../sig/CHACHA20.md#val-aeaddecrypt) | `{aad : Word8Vector.vector, ciphertext : Word8Vector.vector, key : Word8Vector.vector, nonce12 : Word8Vector.vector, tag : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`aeadEncrypt`](../sig/CHACHA20.md#val-aeadencrypt) | `{aad : Word8Vector.vector, key : Word8Vector.vector, nonce12 : Word8Vector.vector, plaintext : Word8Vector.vector} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}` |
 | val | [`block`](../sig/CHACHA20.md#val-block) | `{counter : Word32.word, key : Word8Vector.vector, nonce12 : Word8Vector.vector} -> Word8Vector.vector` |

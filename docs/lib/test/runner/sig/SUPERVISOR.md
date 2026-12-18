@@ -1,6 +1,6 @@
 # signature SUPERVISOR
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; **SUPERVISOR**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; **SUPERVISOR**
 
 |  |  |
 | --- | --- |

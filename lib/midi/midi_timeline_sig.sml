@@ -2,7 +2,7 @@
    map across PPQN and SMPTE SMF files, and equal-temperament / MTS microtonal
    frequency conversion.
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `MIDI_SMF`, `MIDI_SYSEX`, `MIDI_EDIT`, `RATIONAL` *)
 signature MIDI_TIMELINE =

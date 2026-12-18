@@ -19,7 +19,7 @@
    Address Registries, transcribed in `registry` as they stood on
    2026-12-08 (IPv4) and 2025-10-09 (IPv6).
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `IP_PREFIX`, `SOCK_ADDR`, `HOST_PORT` *)
 signature IP_ADDR =

@@ -80,7 +80,7 @@ struct
         val maxIntInf =
           case Int.maxInt of
             SOME m => IntInf.fromInt m
-          | NONE => IntInf.fromInt 2147483647
+          | NONE => valOf (IntInf.fromString "2147483647")
         val memSize =
           if IntInf.< (rawMem, IntInf.fromInt minMemSize) then
             fail ("PPMD-HEADER", "PPMd7 memSize < 2048")
@@ -172,12 +172,10 @@ struct
 
   val dummySeeIdx = 400
 
-  fun getU8 (m : model, off : int) : int = Word8.toInt (Word8Array.sub (#base m, off))
+  fun getU8 (m : model, off : int) : int = Binary.getU8Arr (#base m, off)
   fun setU8 (m : model, off : int, v : int) : unit = Word8Array.update (#base m, off, Word8.fromInt (v mod 256))
 
-  fun getU16 (m : model, off : int) : int =
-    let val b = #base m
-    in Word8.toInt (Word8Array.sub (b, off)) + Word8.toInt (Word8Array.sub (b, off + 1)) * 256 end
+  fun getU16 (m : model, off : int) : int = Binary.getU16LEArr (#base m, off)
 
   fun setU16 (m : model, off : int, v : int) : unit =
     let val b = #base m
@@ -187,13 +185,7 @@ struct
       Word8Array.update (b, off + 1, Word8.fromInt ((vv div 256) mod 256))
     end
 
-  fun getU32 (m : model, off : int) : int =
-    let val b = #base m
-        val b0 = Word8.toInt (Word8Array.sub (b, off))
-        val b1 = Word8.toInt (Word8Array.sub (b, off + 1))
-        val b2 = Word8.toInt (Word8Array.sub (b, off + 2))
-        val b3 = Word8.toInt (Word8Array.sub (b, off + 3))
-    in b0 + b1 * 256 + b2 * 65536 + b3 * 16777216 end
+  fun getU32 (m : model, off : int) : int = Word32.toInt (Binary.getU32LEArr (#base m, off))
 
   fun setU32 (m : model, off : int, v : int) : unit =
     let val b = #base m

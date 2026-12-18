@@ -2,7 +2,7 @@
    (QUIC UDP), HTTPS (`TlsLoop`), and dual-stack TCP+UDP (`listenAll` with
    automatic `Alt-Svc`) server.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `HTTP_TYPES`, `HTTP_ROUTER`, `HTTP_CLIENT`, `HTTP`, `NET_LOOP` *)
 signature HTTP_SERVER =

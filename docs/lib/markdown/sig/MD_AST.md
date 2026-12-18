@@ -1,6 +1,6 @@
 # signature MD_AST
 
-[Markdown](../README.md) &rsaquo; Markdown &rsaquo; **MD_AST**
+[Markdown](../README.md) &rsaquo; Text and terminals &rsaquo; **MD_AST**
 
 |  |  |
 | --- | --- |
@@ -250,9 +250,9 @@ type frontmatter = {kind : fm_kind, raw : string, span : MdPos.span}
 
 Document frontmatter carrying delimiter kind, raw body text, and span.
 
-Parse YAML/TOML/JSON frontmatter into typed [`Yaml.value`](../../yaml/sig/YAML.md#type-value), [`Toml.value`](../../toml/sig/TOML.md#type-value), or
-[`Json.value`](../../json/sig/JSON.md#type-value) via [`MdDoc.yamlFrontmatter`](../sig/MD_DOC.md#val-yamlfrontmatter), [`MdDoc.tomlFrontmatter`](../sig/MD_DOC.md#val-tomlfrontmatter), and
-[`MdDoc.jsonFrontmatter`](../sig/MD_DOC.md#val-jsonfrontmatter), or directly with [`Yaml.parse`](../../yaml/sig/YAML.md#val-parse) / [`Toml.parse`](../../toml/sig/TOML.md#val-parse).
+Typed YAML/TOML/JSON frontmatter decoders and JSON AST conversion live in
+`lib/markdown/frontmatter` (`MdFrontmatter`), or the raw text can be passed
+to `lib/yaml`, `lib/toml`, or `lib/json`.
 
 | Field | Type | Description |
 | --- | --- | --- |

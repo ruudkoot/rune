@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode compress color icc exif image *)
+(* libraries: test/unit unicode checksum compress color icc exif image *)
 (* PNG M5-M6 bit-depth and layout tests: all 5 color types x bit depths 1/2/4/8/16,
    odd widths 1..17 with nonzero scanline padding bits, exact raw-sample tRNS
    promotion on 1/2/4/8/16-bit gray and 8/16-bit RGB, Indexed8 tRNS trimming,

@@ -4,7 +4,7 @@
    FCHECK mod 31, and rejecting preset dictionaries with `ZLIB-FDICT`) and the
    big-endian four-byte Adler-32 trailer.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ZLIB =
 sig
   (* Parsed RFC 1950 ZLIB header fields.

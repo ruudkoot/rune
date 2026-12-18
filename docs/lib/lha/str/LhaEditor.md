@@ -1,6 +1,6 @@
 # structure LhaEditor
 
-[LHA archives](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **LhaEditor**
+[LHA archives](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **LhaEditor**
 
 |  |  |
 | --- | --- |

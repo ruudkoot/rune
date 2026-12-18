@@ -8,10 +8,11 @@ struct
       val ed = OdfOdt.createEditor {version = OdfNs.V1_3}
       val () = OdfOdt.appendHeading ed {level = 1, text = "Signed OASIS ODF 1.3 Report", styleName = NONE}
       val () = OdfOdt.appendParagraph ed {text = "Verified by pure-SML XMLDSig/XAdES and lib/relaxng.", styleName = NONE}
-      val key = XmlDsig.EcdsaP256Key {d = IntInf.fromInt 314159265}
+      val d = IntInf.fromInt 314159265
+      val key = XmlDsig.PrivEc {curve = Ec.P256, d = d, pub = Ec.publicFromScalar Ec.P256 d}
       val cert = XmlDsig.makeSelfSignedCertDer {subjectCn = "Rune Example Signer", privateKey = key}
       val () = OdfPackage.signEditor (OdfOdt.packageEditor ed) {
-        algorithm = XmlDsig.EcdsaSha256, privateKey = key, certificateDer = cert,
+        algorithm = PkiAlg.Ecdsa PkiAlg.Sha256, privateKey = key, certificateDer = cert,
         signingTime = NONE, includeXades = true
       }
       val bytes = OdfOdt.commitToBytes OdfPackage.defaultWriteOptions ed

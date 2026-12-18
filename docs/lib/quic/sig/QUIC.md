@@ -1,12 +1,12 @@
 # signature QUIC
 
-[QUIC](../README.md) &rsaquo; Protocols &rsaquo; **QUIC**
+[QUIC](../README.md) &rsaquo; Networking and protocols &rsaquo; **QUIC**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 19 of 19 entries documented |
+| Documentation | 20 of 20 entries documented |
 | Tests | not listed |
 | Source | [lib/quic/quic\_sig.sml](../../../../lib/quic/quic_sig.sml) |
 
@@ -60,6 +60,7 @@ sig
   val <a href="#val-flush">flush</a> : client -&gt; unit
   val <a href="#val-step">step</a> : client * NetDeadline.t -&gt; QuicConn.event list
   val <a href="#val-readstreamall">readStreamAll</a> : client * QuicTypes.stream_id * {<a href="#fld-readstreamall.maxbytes">maxBytes</a> : int, <a href="#fld-readstreamall.deadline">deadline</a> : NetDeadline.t} -&gt; Word8Vector.vector
+  val <a href="#val-tostream">toStream</a> : client * QuicTypes.stream_id -&gt; NetStream.stream
   val <a href="#val-closeclient">closeClient</a> : client * {<a href="#fld-closeclient.isapp">isApp</a> : bool, <a href="#fld-closeclient.errorcode">errorCode</a> : IntInf.int, <a href="#fld-closeclient.reason">reason</a> : string} -&gt; unit
   val <a href="#val-loopconn">loopConn</a> : loop_conn -&gt; QuicConn.conn
   val <a href="#val-looppeer">loopPeer</a> : loop_conn -&gt; SockAddr.t
@@ -208,6 +209,14 @@ val readStreamAll : client * QuicTypes.stream_id * {maxBytes : int, deadline : N
 | --- | --- | --- |
 | <a name="fld-readstreamall.maxbytes"></a>`maxBytes` | `int` |  |
 | <a name="fld-readstreamall.deadline"></a>`deadline` | `NetDeadline.t` |  |
+
+### <a name="val-tostream"></a>`toStream`
+
+```sml
+val toStream : client * QuicTypes.stream_id -> NetStream.stream
+```
+
+`toStream (cli, sid)` projects stream `sid` on `cli` as a [`NetStream.stream`](../../net/sig/NET_STREAM.md#type-stream).
 
 ### <a name="val-closeclient"></a>`closeClient`
 

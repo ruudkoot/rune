@@ -10,12 +10,10 @@ struct
       val ommlEl = OoxmlMath.writeElement OoxmlNs.Strict omml
       val ommlBack = Option.valOf (OoxmlMath.parseElement ommlEl)
       val mmlFromOmml = OoxmlMath.toMathml ommlBack
-      val odfM = OdfMath.fromMathml mmlFromOmml
-      val odfXml = OdfMath.writeDocument odfM
+      val odfXml = OdfMath.writeDocument mmlFromOmml
       val odfRound = OdfMath.parseDocument odfXml
-      val finalMml = OdfMath.toMathml odfRound
     in
-      if not (MathmlValidate.isValid MathmlTypes.MathmlCore finalMml) then
+      if not (MathmlValidate.isValid MathmlTypes.MathmlCore odfRound) then
         raise Fail "office_omml_odf_bridge: invalid roundtrip MathML"
       else
         print ("mathml/office_omml_odf_bridge: omml=\"" ^ OoxmlMath.toPlainText ommlBack

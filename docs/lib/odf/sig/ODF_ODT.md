@@ -24,7 +24,7 @@ structure OdfOdt :> ODF_ODT
 OASIS ODF Part 3 Text Documents (`.odt`, `.ott`, `.fodt`, `.odm`):
 exact section 6.1.2 `<text:s>`/`<text:tab/>`/`<text:line-break/>` whitespace
 codec, rich block reader, RELAX-NG-valid creator, and preservation-first
-lossless surgical editor over [`OdfPackage.editor`](../sig/ODF_PACKAGE.md#type-editor).
+lossless surgical editor over [`OdfPackage.editor`](../../odf-package/sig/ODF_PACKAGE.md#type-editor).
 
 ## Contents
 
@@ -268,7 +268,7 @@ XML nodes using `<text:s text:c="..."/>`, `<text:tab/>`, and `<text:line-break/>
 val fromPackage : OdfPackage.package -> document
 ```
 
-`fromPackage pkg` wraps an opened [`OdfPackage.package`](../sig/ODF_PACKAGE.md#type-package) as a text document.
+`fromPackage pkg` wraps an opened [`OdfPackage.package`](../../odf-package/sig/ODF_PACKAGE.md#type-package) as a text document.
 
 ### <a name="val-openbytes"></a>`openBytes`
 
@@ -300,7 +300,7 @@ val close : document -> unit
 val packageOf : document -> OdfPackage.package
 ```
 
-`packageOf doc` returns the underlying [`OdfPackage.package`](../sig/ODF_PACKAGE.md#type-package).
+`packageOf doc` returns the underlying [`OdfPackage.package`](../../odf-package/sig/ODF_PACKAGE.md#type-package).
 
 ### <a name="val-stylesheet"></a>`styleSheet`
 
@@ -426,7 +426,7 @@ val closeEditor : editor -> unit
 val packageEditor : editor -> OdfPackage.editor
 ```
 
-`packageEditor ed` exposes the underlying [`OdfPackage.editor`](../sig/ODF_PACKAGE.md#type-editor) for metadata/signing/encryption.
+`packageEditor ed` exposes the underlying [`OdfPackage.editor`](../../odf-package/sig/ODF_PACKAGE.md#type-editor) for metadata/signing/encryption.
 
 ### <a name="val-appendheading"></a>`appendHeading`
 

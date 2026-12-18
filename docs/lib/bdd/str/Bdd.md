@@ -1,6 +1,6 @@
 # structure Bdd
 
-[Binary decision diagrams](../README.md) &rsaquo; Binary decision diagrams &rsaquo; [Structures](../structures.md) &rsaquo; **Bdd**
+[Binary decision diagrams](../README.md) &rsaquo; Logic and solvers &rsaquo; [Structures](../structures.md) &rsaquo; **Bdd**
 
 |  |  |
 | --- | --- |

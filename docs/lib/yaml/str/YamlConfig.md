@@ -1,6 +1,6 @@
 # structure YamlConfig
 
-[YAML](../README.md) &rsaquo; YAML &rsaquo; [Structures](../structures.md) &rsaquo; **YamlConfig**
+[YAML](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **YamlConfig**
 
 |  |  |
 | --- | --- |

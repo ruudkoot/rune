@@ -1,6 +1,6 @@
 # structure Deflate
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **Deflate**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **Deflate**
 
 |  |  |
 | --- | --- |

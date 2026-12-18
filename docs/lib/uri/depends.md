@@ -23,17 +23,17 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Protocols<br>(4)"]
+  a0["XML and Web<br>(4)"]
 ```
 
-## Protocols
+## XML and Web
 
 ```mermaid
 flowchart TD
   n0(["URI"])
   n1["Uri"]
-  n2(["BCP47"])
-  n3["Bcp47"]
+  n2(["MEDIA_TYPE"])
+  n3["MediaType"]
   n1 --> n0
   n3 --> n2
 ```

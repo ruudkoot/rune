@@ -4,7 +4,7 @@
    Enforces both `maxMemBytes` (checked prior to allocating the PPMd7 arena)
    and `maxOutput` (checked on every emitted symbol).
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature PPMD =
 sig
   (* Mutable streaming PPMd7 decoder state. *)

@@ -8,7 +8,7 @@
      "kind": "type",
      "name": "archive",
      "spec": "type archive",
-     "doc": "An open random-access single- or multi-volume ARJ archive backed by `ArchiveIo.source`.\n\n",
+     "doc": "An open random-access single- or multi-volume ARJ archive backed by `ByteSource.source`.\n\n",
      "page": "sig/ARJ.md#type-archive"
     },
     {
@@ -91,8 +91,8 @@
     {
      "kind": "datatype",
      "name": "issue_severity",
-     "spec": "datatype issue_severity = SeverityError | SeverityWarning",
-     "doc": "Severity of an archive validation finding.\n\n",
+     "spec": "datatype issue_severity = datatype ArchiveFs.issue_severity",
+     "doc": "Severity of an archive validation finding (shared with `ArchiveFs`).\n\n",
      "page": "sig/ARJ.md#type-issue_severity"
     },
     {
@@ -182,14 +182,14 @@
     {
      "kind": "val",
      "name": "openSource",
-     "spec": "val openSource : read_options -> ArchiveIo.source -> archive",
+     "spec": "val openSource : read_options -> ByteSource.source -> archive",
      "doc": "`openSource opts src` opens an ARJ archive backed by `src` under `opts`.\n\n",
      "page": "sig/ARJ.md#val-opensource"
     },
     {
      "kind": "val",
      "name": "openVolumes",
-     "spec": "val openVolumes : read_options -> ArchiveIo.source list -> archive",
+     "spec": "val openVolumes : read_options -> ByteSource.source list -> archive",
      "doc": "`openVolumes opts srcs` opens an ordered multi-volume ARJ archive sequence (`[.arj, .a01, .a02, ...]`).\n\n",
      "page": "sig/ARJ.md#val-openvolumes"
     },
@@ -211,7 +211,7 @@
      "kind": "val",
      "name": "close",
      "spec": "val close : archive -> unit",
-     "doc": "`close arch` closes all underlying `ArchiveIo.source` handles (idempotent).\n\n",
+     "doc": "`close arch` closes all underlying `ByteSource.source` handles (idempotent).\n\n",
      "page": "sig/ARJ.md#val-close"
     },
     {
@@ -461,7 +461,7 @@
     {
      "kind": "exception",
      "name": "CryptoError",
-     "spec": "exception CryptoError of string",
+     "spec": "exception CryptoError of {code : string, message : string}",
      "doc": "Raised on unsupported encryption modes or empty passwords.\n\n",
      "page": "sig/ARJ_CRYPTO.md#exn-cryptoerror"
     },
@@ -755,7 +755,7 @@
      "kind": "val",
      "name": "commitAtomic",
      "spec": "val commitAtomic : Arj.write_options -> editor -> string -> unit",
-     "doc": "`commitAtomic opts ed targetPath` commits via `ArchiveIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`).\n\n",
+     "doc": "`commitAtomic opts ed targetPath` commits via `FileIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`).\n\n",
      "page": "sig/ARJ_EDITOR.md#val-commitatomic"
     },
     {
@@ -1081,15 +1081,15 @@
     {
      "kind": "datatype",
      "name": "hardlink_extract_policy",
-     "spec": "datatype hardlink_extract_policy =\n    HardlinkReject\n  | HardlinkIgnore\n  | HardlinkExtractSafe",
-     "doc": "Policy for ARJ `'U'` UNIX hardlinks (`UXSB_HLNK`) encountered during extraction.\n\n",
+     "spec": "datatype hardlink_extract_policy = datatype ArchiveFs.hardlink_extract_policy",
+     "doc": "Policy for ARJ `'U'` UNIX hardlinks (`UXSB_HLNK`) encountered during extraction (shared with `ArchiveFs`).\n\n",
      "page": "sig/ARJ_FS.md#type-hardlink_extract_policy"
     },
     {
      "kind": "datatype",
      "name": "special_device_policy",
-     "spec": "datatype special_device_policy =\n    SpecialReject\n  | SpecialIgnore",
-     "doc": "Policy for ARJ `'U'` UNIX FIFOs and block/char device nodes encountered during extraction.\n\n",
+     "spec": "datatype special_device_policy = datatype ArchiveFs.special_file_policy",
+     "doc": "Policy for ARJ `'U'` UNIX FIFOs and block/char device nodes encountered during extraction (shared with `ArchiveFs`).\n\n",
      "page": "sig/ARJ_FS.md#type-special_device_policy"
     },
     {
@@ -1213,7 +1213,7 @@
     {
      "kind": "val",
      "name": "inspectSource",
-     "spec": "val inspectSource : ArchiveIo.source -> info option",
+     "spec": "val inspectSource : ByteSource.source -> info option",
      "doc": "`inspectSource src` locates and inspects any embedded ARJ-PROTECT trailer in `src`.\n\n",
      "page": "sig/ARJ_PROTECT.md#val-inspectsource"
     },
@@ -1303,7 +1303,7 @@
     {
      "kind": "val",
      "name": "newWriter",
-     "spec": "val newWriter : Arj.write_options -> ArchiveIo.sink -> writer",
+     "spec": "val newWriter : Arj.write_options -> ByteSink.sink -> writer",
      "doc": "`newWriter opts sink` creates a streaming ARJ writer targeting `sink`.\n\nBackpatches local headers on seekable sinks, or buffers one entry up to\n`maxStreamBufferBytes` on non-seekable pipes.\n\n",
      "page": "sig/ARJ_STREAM.md#val-newwriter"
     },
@@ -1313,6 +1313,13 @@
      "spec": "val writeToFile : Arj.write_options -> string -> writer",
      "doc": "`writeToFile opts path` opens `path` and returns a streaming ARJ writer.\n\n",
      "page": "sig/ARJ_STREAM.md#val-writetofile"
+    },
+    {
+     "kind": "val",
+     "name": "writeToOutstream",
+     "spec": "val writeToOutstream : Arj.write_options -> BinIO.outstream -> writer",
+     "doc": "`writeToOutstream opts outs` wraps a non-seekable `BinIO.outstream` as a streaming ARJ writer.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-writetooutstream"
     },
     {
      "kind": "val",
@@ -1394,7 +1401,7 @@
     {
      "kind": "val",
      "name": "writeVolumes",
-     "spec": "val writeVolumes : Arj.write_options -> {\n  maxVolumeBytes : IntInf.int,\n  openVolumeSink : int -> ArchiveIo.sink,\n  entries : Arj.entry_spec list\n} -> int",
+     "spec": "val writeVolumes : Arj.write_options -> {\n  maxVolumeBytes : IntInf.int,\n  openVolumeSink : int -> ByteSink.sink,\n  entries : Arj.entry_spec list\n} -> int",
      "doc": "`writeVolumes opts {maxVolumeBytes, openVolumeSink, entries}` streams entries across multiple volumes.\n\nInvokes `openVolumeSink volIndex` for each volume (`0, 1, 2, ...`) and returns the volume count.\n\n",
      "page": "sig/ARJ_STREAM.md#val-writevolumes"
     },

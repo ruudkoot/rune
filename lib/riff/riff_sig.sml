@@ -4,7 +4,7 @@
 
    Shared identically by `lib/wav` (`WAVE`) and `lib/midi` (`MidiRiff` `RMID`).
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `BINARY`, `BYTE_BUF`, `ENCODING` *)
 signature RIFF =

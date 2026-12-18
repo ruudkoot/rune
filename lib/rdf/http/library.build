@@ -1,7 +1,7 @@
 (* W3C SPARQL 1.1/1.2 Protocol, Graph Store HTTP Protocol, and JSON-LD HTTP
    document loader over lib/http and lib/rdf (docs/plans/lib/rdf.md, M11).
    Rune-only (AGENTS.md). *)
-requires binary collections unicode uri json xml http rdf end
+requires collections unicode uri json http rdf end
 exports (signature RDF_HTTP, structure RdfHttp)
 annotate "demand" in
   rdf_http_sig.sml

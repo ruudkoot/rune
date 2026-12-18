@@ -3,7 +3,7 @@
    QUIC-TLS (RFC 9001/9369) with a sans-I/O protocol core (TlsEngine) driving
    direct-style NetStream/Tcp (Tls), non-blocking NetLoop (TlsLoop), and QUIC
    CRYPTO frames (TlsQuic). Rune-only (AGENTS.md). *)
-requires binary collections unicode idna digest calendar pretty crypto pki net/addr net end
+requires binary unicode digest calendar pretty crypto pki net/addr net end
 exports (signature TLS_ERROR, structure TlsError,
          signature TLS_TYPES, structure TlsTypes,
          signature TLS_SESSION, structure TlsSession,

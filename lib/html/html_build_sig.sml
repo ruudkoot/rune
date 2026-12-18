@@ -209,7 +209,7 @@ sig
      sequence; raises `HtmlPos.HtmlError` on violation. *)
   val styleText : string -> Html.node
 
-  (* `rawHtml s` parses an HTML fragment via the §13.4 fragment parser in the context of `<body>`. *)
+  (* `rawHtml s` parses an HTML fragment via the section 13.4 fragment parser in the context of `<body>`. *)
   val rawHtml : string -> Html.node list
 
   (* `frag nodes` coalesces adjacent text nodes and eliminates empty text nodes. *)

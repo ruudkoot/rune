@@ -81,18 +81,26 @@ struct
                   dataBytesRef := SOME sz64
                 else if tag = "ds64" then
                   let
+                    val maxDs64 = IntInf.fromInt (Int.max (65536, #maxMetadataBytes lim))
+                    val () =
+                      if IntInf.< (sz64, IntInf.fromInt 28) orelse IntInf.> (sz64, maxDs64) then
+                        bail (Wav.LimitExceeded, "ds64 chunk size out of bounds")
+                      else ()
                     val sz = IntInf.toInt sz64
                     val body = readExact (ins, sz)
+                    val () = if Word8Vector.length body < sz then bail (Wav.TruncatedData, "truncated ds64 chunk") else ()
                     val () = if sz mod 2 = 1 then skipExact (ins, 1) else ()
+                    val ds = Riff.parseDs64 body handle Riff.RiffError {message, ...} => bail (Wav.InvalidHeader, message)
                   in
-                    ds64Ref := SOME (Riff.parseDs64 body);
+                    ds64Ref := SOME ds;
                     scanLoop (cnt + 1)
                   end
                 else if tag = "fmt " then
                   let
+                    val () = if IntInf.> (sz64, IntInf.fromInt 65536) then bail (Wav.InvalidFmt, "fmt chunk too large") else ()
                     val sz = IntInf.toInt sz64
-                    val () = if sz > 65536 then bail (Wav.InvalidFmt, "fmt chunk too large") else ()
                     val body = readExact (ins, sz)
+                    val () = if Word8Vector.length body < sz then bail (Wav.TruncatedData, "truncated fmt chunk") else ()
                     val () = if sz mod 2 = 1 then skipExact (ins, 1) else ()
                   in
                     fmtChunkRef := SOME body;
@@ -110,12 +118,14 @@ struct
       val fmtV = case !fmtChunkRef of SOME fv => fv | NONE => bail (Wav.MissingFmt, "missing 'fmt ' before 'data'")
       val dBytes = case !dataBytesRef of SOME db => db | NONE => bail (Wav.MissingData, "missing 'data' chunk")
       (* Reuse Wav.inspectHeader on a minimal synthetic 0-byte data WAV to validate fmt strictly! *)
-      val synth = Riff.encode {
-        kind = if isRf64 then Riff.Rf64 else Riff.Riff32,
-        formType = "WAVE",
-        ds64 = NONE,
-        chunks = [{fourcc = "fmt ", data = fmtV}, {fourcc = "data", data = Word8Vector.fromList []}]
-      }
+      val synth =
+        Riff.encode {
+          kind = if isRf64 then Riff.Rf64 else Riff.Riff32,
+          formType = "WAVE",
+          ds64 = NONE,
+          chunks = [{fourcc = "fmt ", data = fmtV}, {fourcc = "data", data = Word8Vector.fromList []}]
+        }
+        handle Riff.RiffError {message, ...} => bail (Wav.InvalidHeader, message)
       val baseHdr = Wav.inspectHeader synth handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
       val () =
         if #channels baseHdr > #maxChannels lim orelse #sampleRate baseHdr > #maxSampleRate lim then
@@ -226,7 +236,9 @@ struct
       val useExt = ch > 2 orelse vBits <> bps * 8 orelse isCustom
 
       val outs = BinIO.openOut path
+      fun bail (ex : exn) = (BinIO.closeOut outs handle _ => (); raise ex)
       val startPos = BinIO.getPosOut outs
+        handle ex => bail ex
 
       (* 12-byte RIFF/WAVE header + 36-byte JUNK placeholder (28-byte payload -> exact ds64 size!) *)
       val hdrBuf = ByteBuf.new 128
@@ -263,23 +275,25 @@ struct
           if isFloat then ByteBuf.pushU16LE (fmtBuf, 0) else ()
         )
       val () = Riff.pushChunk Binary.LittleEndian (hdrBuf, {fourcc = "fmt ", data = ByteBuf.toVector fmtBuf})
+        handle Riff.RiffError {message, ...} => (BinIO.closeOut outs handle _ => (); fail (Wav.InvalidHeader, message))
 
       (* Emit any provided metadata chunks (excluding fmt/data) via Wav.encodeWith on 0-frame clip *)
-      val metaBytes =
-        let
-          val emptyClip = Audio.silence {frames = 0, sampleRate = sampleRate, format = effFmt, layout = layout, packing = Audio.Interleaved}
-          val full = Wav.encodeWith {container = SOME Wav.RiffWave, encoding = if isFloat then Wav.IeeeFloat else Wav.Pcm, extensible = SOME useExt, blockAlign = NONE, emitPeak = false, metadata = metadata} emptyClip
-          val rdoc = Riff.parse Riff.defaultLimits full
-          val extras = List.filter (fn {fourcc, ...} => fourcc <> "fmt " andalso fourcc <> "fact" andalso fourcc <> "data") (#chunks rdoc)
-        in
-          List.app (fn c => Riff.pushChunk Binary.LittleEndian (hdrBuf, c)) extras
-        end
-      val () = metaBytes
+      val () =
+        (let
+           val emptyClip = Audio.silence {frames = 0, sampleRate = sampleRate, format = effFmt, layout = layout, packing = Audio.Interleaved}
+           val full = Wav.encodeWith {container = SOME Wav.RiffWave, encoding = if isFloat then Wav.IeeeFloat else Wav.Pcm, extensible = SOME useExt, blockAlign = NONE, emitPeak = false, metadata = metadata} emptyClip
+           val rdoc = Riff.parse Riff.defaultLimits full
+           val extras = List.filter (fn {fourcc, ...} => fourcc <> "fmt " andalso fourcc <> "fact" andalso fourcc <> "data") (#chunks rdoc)
+         in
+           List.app (fn c => Riff.pushChunk Binary.LittleEndian (hdrBuf, c)) extras
+         end)
+        handle Riff.RiffError {message, ...} => (BinIO.closeOut outs handle _ => (); fail (Wav.InvalidHeader, message))
+             | ex => bail ex
       val () = ByteBuf.pushString (hdrBuf, "data")
       val preVec = ByteBuf.toVector hdrBuf
-      val () = BinIO.output (outs, preVec)
-      val dataSizePos = BinIO.getPosOut outs
-      val () = BinIO.output (outs, Word8Vector.fromList [0w0, 0w0, 0w0, 0w0])
+      val () = BinIO.output (outs, preVec) handle ex => bail ex
+      val dataSizePos = BinIO.getPosOut outs handle ex => bail ex
+      val () = BinIO.output (outs, Word8Vector.fromList [0w0, 0w0, 0w0, 0w0]) handle ex => bail ex
     in {
       outs = outs, closed = ref false, startPos = startPos, dataSizePos = dataSizePos,
       sampleRate = sampleRate, format = effFmt, layout = layout, channels = ch,

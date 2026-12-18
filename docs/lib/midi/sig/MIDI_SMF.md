@@ -1,6 +1,6 @@
 # signature MIDI_SMF
 
-[Musical Instrument Digital Interface](../README.md) &rsaquo; Data formats &rsaquo; **MIDI_SMF**
+[Musical Instrument Digital Interface](../README.md) &rsaquo; Audio and MIDI &rsaquo; **MIDI_SMF**
 
 |  |  |
 | --- | --- |

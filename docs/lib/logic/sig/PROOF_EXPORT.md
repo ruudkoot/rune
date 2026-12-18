@@ -1,6 +1,6 @@
 # signature PROOF_EXPORT
 
-[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic &rsaquo; **PROOF_EXPORT**
+[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic and solvers &rsaquo; **PROOF_EXPORT**
 
 |  |  |
 | --- | --- |

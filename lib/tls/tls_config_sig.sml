@@ -2,7 +2,7 @@
    dynamic SNI/ALPN identity selection, mTLS policies, and opt-in NSS
    `SSLKEYLOGFILE` diagnostic hooks.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `TLS_TYPES`, `TLS_SESSION`, `TLS_ENGINE`, `TLS`, `TLS_LOOP` *)
 signature TLS_CONFIG =

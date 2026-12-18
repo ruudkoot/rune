@@ -2,7 +2,7 @@
    salt/IV/cycles property codec, UTF-16LE password `2^N`-round SHA-256 KDF
    with DoS cap, and zero-padded AES-256-CBC over `Aes`.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature SEVEN_ZIP_CRYPTO =
 sig
   (* Decoded `06 F1 07 01` `7zAES` coder properties. *)

@@ -10,7 +10,7 @@ struct
   datatype role = Keyword | Ident | Literal | Operator | Annotation | Comment
 
   fun mkSpan (line : int, col : int) : XmlPos.span option =
-    let val pos : XmlPos.pos = {byteOffset = 0, line = line, column = col}
+    let val pos : XmlPos.pos = {byteOffset = 0, bitOffset = 0, line = line, column = col}
     in SOME {source = NONE, startPos = pos, endPos = pos} end
 
   fun fail (code : string, msg : string, line : int, col : int) : 'a =
@@ -114,7 +114,7 @@ struct
           end
       val () = loop (0, 1, 1)
     in
-      (CharBuf.contents buf, DynArray.toVector escFlags)
+      (CharBuf.toString buf, DynArray.toVector escFlags)
     end
 
   (* ---- Lexer ---- *)
@@ -213,7 +213,7 @@ struct
                       if j + 3 < n andalso String.sub (src, j + 3) = q then
                         (CharBuf.pushChar (buf, q); loop (j + 1, l, c + 1))
                       else
-                        ({kind = TLiteral (CharBuf.contents buf), line = line, col = col}, j + 3, l, c + 3)
+                        ({kind = TLiteral (CharBuf.toString buf), line = line, col = col}, j + 3, l, c + 3)
                     else if ch = #"\n" then
                       (CharBuf.pushChar (buf, #"\n"); loop (j + 1, l + 1, 1))
                     else
@@ -232,7 +232,7 @@ struct
                   let val ch = String.sub (src, j)
                   in
                     if ch = q andalso not (isEsc j) then
-                      ({kind = TLiteral (CharBuf.contents buf), line = line, col = col}, j + 1, line, c + 1)
+                      ({kind = TLiteral (CharBuf.toString buf), line = line, col = col}, j + 1, line, c + 1)
                     else if ch = #"\n" andalso not (isEsc j) then
                       fail ("RNG-RNC-LEX", "Newline inside single-quoted string literal", line, c)
                     else
@@ -1379,7 +1379,7 @@ struct
           val buf = CharBuf.new (size str + 8)
           val n = size str
           fun loop i =
-            if i >= n then CharBuf.contents buf
+            if i >= n then CharBuf.toString buf
             else
               let val c = String.sub (str, i)
                   val code = Char.ord c

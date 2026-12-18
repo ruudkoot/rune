@@ -488,7 +488,7 @@ struct
       (* Row 4: 28 px Signed Distance Field (spreadPx = 4.0) across all 6 glyphs. *)
       val () = packRow (sdfBitmaps, 16, 326, 48, blitSdf)
 
-      val atlasImg = Image.Buffer.freeze buf
+      val atlasImg = Image.Buffer.snapshot buf
       val png1 = Png.encode atlasImg
       val png2 = Png.encode atlasImg
       val () = need (hasBytesPrefix (png1, [137, 80, 78, 71, 13, 10, 26, 10])

@@ -115,8 +115,8 @@ struct
           let
             val k4 =
               case maskKey of
-                SOME k => if Word8Vector.length k = 4 then k else Word8Vector.fromList [0w0, 0w0, 0w0, 0w0]
-              | NONE => Word8Vector.fromList [0w0, 0w0, 0w0, 0w0]
+                SOME k => if Word8Vector.length k = 4 then k else CryptoRandom.osBytes 4
+              | NONE => CryptoRandom.osBytes 4
           in
             ByteBuf.pushBytes (buf, k4);
             ByteBuf.pushBytes (buf, xorMask (payload, k4))
@@ -232,6 +232,9 @@ struct
                                 let
                                   val code = Binary.getU16BE (pay, 0)
                                   val rsn = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (pay, 2, NONE)))
+                                  val () =
+                                    if Utf8.isValid rsn then ()
+                                    else HttpError.fail (HttpError.WebSocketError, "WS-UTF8", "invalid UTF-8 in WebSocket close reason")
                                 in emit (CloseMsg {code = SOME code, reason = rsn}) end
                           | Continuation =>
                               (case !(#fragKind d) of
@@ -245,7 +248,13 @@ struct
                                         let val full = ByteBuf.toVector (#fragBuf d)
                                         in
                                           ByteBuf.clear (#fragBuf d); #fragKind d := NONE;
-                                          emit (if kind = Text then TextMsg (Byte.bytesToString full) else BinaryMsg full)
+                                          if kind = Text then
+                                            let val txt = Byte.bytesToString full
+                                            in
+                                              if Utf8.isValid txt then emit (TextMsg txt)
+                                              else HttpError.fail (HttpError.WebSocketError, "WS-UTF8", "invalid UTF-8 in WebSocket text frame")
+                                            end
+                                          else emit (BinaryMsg full)
                                         end
                                       else ()))
                           | _ =>
@@ -253,7 +262,13 @@ struct
                                  SOME _ => HttpError.fail (HttpError.WebSocketError, "WS-INTERLEAVE", "new data frame during unfinished fragmented message")
                                | NONE =>
                                    if fin then
-                                     emit (if op0 = Text then TextMsg (Byte.bytesToString pay) else BinaryMsg pay)
+                                     if op0 = Text then
+                                       let val txt = Byte.bytesToString pay
+                                       in
+                                         if Utf8.isValid txt then emit (TextMsg txt)
+                                         else HttpError.fail (HttpError.WebSocketError, "WS-UTF8", "invalid UTF-8 in WebSocket text frame")
+                                       end
+                                     else emit (BinaryMsg pay)
                                    else
                                      (ByteBuf.clear (#fragBuf d);
                                       ByteBuf.pushBytes (#fragBuf d, pay);

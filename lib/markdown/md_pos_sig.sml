@@ -1,20 +1,20 @@
 (* Source positions, spans, structured errors, and lint warnings for Markdown
    parsing, frontmatter decoding, linting, path queries, editing, and emission.
 
-   Byte offsets use Rune's 63-bit `int` so streaming multi-gigabyte Markdown
-   files works without overflow. Lines and columns are 1-based, with columns
-   counted in Unicode scalar values.
+   Byte offsets use `IntInf.int` (via `SourcePos`) so streaming multi-gigabyte
+   Markdown files works on both 32-bit and 64-bit hosts without overflow. Lines
+   and columns are 1-based, with columns counted in Unicode scalar values.
 
-   Area: Markdown *)
+   Area: Text and terminals *)
 signature MD_POS =
 sig
-  (* A point in a Markdown input stream: 0-based byte offset and 1-based line
-     and column. *)
-  type pos = {byteOffset : int, line : int, column : int}
+  (* A point in a Markdown input stream: 0-based `IntInf.int` byte offset,
+     0 bit offset, and 1-based line and column. *)
+  type pos = SourcePos.pos
 
   (* A source range between `startPos` and `endPos`, optionally tagged with
      a file or stream name. *)
-  type span = {source : string option, startPos : pos, endPos : pos}
+  type span = SourcePos.span
 
   (* Classification of a Markdown error. *)
   datatype error_category =
@@ -29,13 +29,7 @@ sig
 
   (* A structured Markdown error carrying category, short code, human message,
      source span, and optional context note. *)
-  type error = {
-    category : error_category,
-    code : string,
-    message : string,
-    span : span,
-    context : string option
-  }
+  type error = error_category SourcePos.diagnostic
 
   (* Classification of a non-fatal Markdown document lint warning. *)
   datatype warning_kind =

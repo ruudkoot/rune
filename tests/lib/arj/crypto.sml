@@ -6,7 +6,7 @@ structure ArjCryptoTests =
 struct
   val check = Expect.that
 
-  fun toHex v = Hex.fromBytes (Byte.bytesToString v)
+  fun toHex v = Hex.encodeString (Byte.bytesToString v)
 
   fun transformByChunks (st : ArjCrypto.state, v : Word8Vector.vector, chunkSz : int) =
     let

@@ -1,12 +1,12 @@
 # structure LegacyCipher
 
-[Cryptographic Primitives](../README.md) &rsaquo; Cryptography &rsaquo; [Structures](../structures.md) &rsaquo; **LegacyCipher**
+[Cryptographic Primitives](../README.md) &rsaquo; Cryptography and digests &rsaquo; [Structures](../structures.md) &rsaquo; **LegacyCipher**
 
 |  |  |
 | --- | --- |
 | Signature | [`LEGACY_CIPHER`](../sig/LEGACY_CIPHER.md) |
 | Status | required |
-| Members | 12 |
+| Members | 11 |
 | Tests | not listed |
 | Source | [lib/crypto/legacy\_cipher.sml](../../../../lib/crypto/legacy_cipher.sml) |
 
@@ -26,7 +26,6 @@ What each means is on [`LEGACY_CIPHER`](../sig/LEGACY_CIPHER.md); the types are 
 
 |  | Member | Is |
 | --- | --- | --- |
-| exception | [`LegacyCipherError`](../sig/LEGACY_CIPHER.md#exn-legacyciphererror) | `of {code : string, message : string}` |
 | val | [`blowfishCbcDecrypt`](../sig/LEGACY_CIPHER.md#val-blowfishcbcdecrypt) | `{data : Word8Vector.vector, iv8 : Word8Vector.vector, key : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`blowfishCbcEncrypt`](../sig/LEGACY_CIPHER.md#val-blowfishcbcencrypt) | `{data : Word8Vector.vector, iv8 : Word8Vector.vector, key : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`blowfishCfb64Decrypt`](../sig/LEGACY_CIPHER.md#val-blowfishcfb64decrypt) | `{data : Word8Vector.vector, iv8 : Word8Vector.vector, key : Word8Vector.vector} -> Word8Vector.vector` |

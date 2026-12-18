@@ -1,6 +1,6 @@
 # signature RNG_XML
 
-[RELAX NG](../README.md) &rsaquo; RELAX NG &rsaquo; **RNG_XML**
+[RELAX NG](../README.md) &rsaquo; XML and Web &rsaquo; **RNG_XML**
 
 |  |  |
 | --- | --- |

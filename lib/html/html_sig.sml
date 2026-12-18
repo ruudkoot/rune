@@ -1,5 +1,5 @@
-(* Pure immutable HTML Living Standard DOM tree ADT, §13.2 / §13.4 parser,
-   §13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting,
+(* Pure immutable HTML Living Standard DOM tree ADT, section 13.2 / section 13.4 parser,
+   section 13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting,
    and XML interop.
 
    Area: XML and Web *)
@@ -123,7 +123,7 @@ sig
   (* `parseBytes cfg bytes` parses raw byte vector `bytes` with automatic encoding detection.
 
      The encoding comes from `HtmlConfig.withEncoding`, a BOM, the `<meta>`
-     prescan of the first 1,024 bytes, or the fallback (WHATWG §13.2.3). A
+     prescan of the first 1,024 bytes, or the fallback (WHATWG section 13.2.3). A
      later `<meta>` naming another encoding restarts the parse in it unless
      the encoding was certain or `HtmlConfig.withAllowMetaEncodingChange
      false`; `#encoding` of the result is the encoding the document was
@@ -143,7 +143,7 @@ sig
   (* `parseFileWithErrors cfg path` parses `path`, returning document and errors. *)
   val parseFileWithErrors : HtmlConfig.config -> string -> parse_result
 
-  (* `parseFragment cfg ctx s` parses HTML fragment `s` under context element `ctx` per WHATWG §13.4. *)
+  (* `parseFragment cfg ctx s` parses HTML fragment `s` under context element `ctx` per WHATWG section 13.4. *)
   val parseFragment : HtmlConfig.config -> {contextNs : namespace, contextTag : string} -> string -> node list
 
   (* `parseFragmentWithErrors cfg ctx s` parses fragment `s`, returning nodes and accumulated errors. *)
@@ -189,7 +189,7 @@ sig
 
   (* ---- Serialization & Pretty Printing ---- *)
 
-  (* Configuration options for HTML serialization per WHATWG §13.3. *)
+  (* Configuration options for HTML serialization per WHATWG section 13.3. *)
   type write_config = {
     escapeNbsp : bool,
     escapeNonAscii : bool,
@@ -218,6 +218,18 @@ sig
 
   (* `writeTo (cfg, out, doc)` writes serialized `doc` to text output stream `out`. *)
   val writeTo : write_config * TextIO.outstream * document -> unit
+
+  (* `toBytes doc` serializes `doc` with `defaultWriteConfig` and encodes the
+     output bytes using `#encoding doc`. *)
+  val toBytes : document -> Word8Vector.vector
+
+  (* `writeBytes (cfg, enc) doc` serializes `doc` with `cfg` and encodes the
+     output bytes using `enc`. *)
+  val writeBytes : write_config * WhatwgEncoding.encoding -> document -> Word8Vector.vector
+
+  (* `writeFile cfg path doc` atomically writes `doc` (encoded in
+     `#encoding doc`) to `path` via `FileIo.writeBytesAtomic`. *)
+  val writeFile : write_config -> string -> document -> unit
 
   (* Syntactic roles for syntax highlighting in pretty-printed HTML. *)
   datatype role =

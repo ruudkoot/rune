@@ -547,7 +547,7 @@ struct
                                         "" => "." | relative => relative) (!Options.libDir)
     in
       CompilerPlan.make {project = project, libraries = libraries, lib = lib, mode = !Options.sourceMode, scope = scopeWith lib,
-                         windows = windows, read = readBuild, hash = Hex.fromBytes o Sha256.digest}
+                         windows = windows, read = readBuild, hash = Hex.encodeString o Sha256.digest}
       handle CompilerProject.Invalid message => raise Options.Usage message
     end
 

@@ -1,34 +1,38 @@
 # Archive foundations
 
-Shared pure Standard ML archive primitives factored out for `lib/zip`,
-`lib/arj`, `lib/lha`, `lib/7z`, and future archive libraries (`lib/tar`).
+Shared Standard ML archive primitives factored out for `lib/zip`, `lib/arj`,
+`lib/lha`, `lib/7z`, and `lib/tar` (with random-access I/O, bounded reads,
+and atomic file writes provided by `lib/io`).
 
-Provides four demand-loaded modules over `lib/binary`, `lib/collections`,
-`lib/unicode`, and `lib/calendar`:
+Provides five demand-loaded modules over `lib/binary`, `lib/collections`,
+`lib/unicode`, `lib/calendar`, `lib/io`, and `lib/pretty`:
 
-- [`ArchiveIo`](str/ArchiveIo.md): cross-platform 64-bit `BinPrimIO` random-access byte sources,
-  multi-volume concatenation (`concatSources`), seekable and streaming byte
-  sinks, zero-allocation chunked range copying (`copyRange`), and crash-atomic
-  sibling-temp replacement (`withAtomicFile`).
 - [`ArchivePath`](str/ArchivePath.md): separator normalization, Zip-Slip path validation
   (`validateSafePath`), relative symlink/hardlink containment
   (`isSafeRelativeSymlinkTarget`), segment splitting, and `filespecPosition`.
 - [`ArchiveTime`](str/ArchiveTime.md): MS-DOS 16+16 and packed 32-bit timestamps, Windows NTFS
   100-ns FILETIME ticks, and unsigned 32-bit Unix epoch seconds bridged
   directly to `lib/calendar`.
-- [`ArchiveFs`](str/ArchiveFs.md): canonical-containment `mkdirsSafe` (refusing symlink traversal),
-  POSIX mode conversion with setuid/setgid stripping, timestamp restoration,
-  and deterministic sorted directory traversal (`walkDirSorted`).
+- [`ArchiveFs`](str/ArchiveFs.md): canonical-containment `mkdirsSafe` and `createHardlinkSafe`
+  (refusing symlink traversal), `checkExisting` overwrite policies, POSIX
+  mode conversion with setuid/setgid stripping, timestamp restoration, and
+  deterministic sorted directory traversal (`walkDirSorted`).
+- [`ArchiveLimits`](str/ArchiveLimits.md): shared baseline resource limit presets and quota
+  validators (`checkEntryCount`, `checkEntrySize`, `checkTotalSize`,
+  `checkCompressionRatio`).
+- [`ArchivePretty`](str/ArchivePretty.md): shared tabular formatting and `Pretty` line-joining helpers
+  for archive listings.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [i](index/i.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Compression
+## Compression and archives
 
 | Signature |  |
 | --- | --- |
 | [`ARCHIVE_FS`](sig/ARCHIVE_FS.md) | Safe filesystem extraction and deterministic directory traversal primitives shared across Rune archive libraries. |
-| [`ARCHIVE_IO`](sig/ARCHIVE_IO.md) | Cross-platform 64-bit random-access byte sources, seekable/streaming byte sinks, zero-allocation raw range copying, and crash-atomic file replacement shared across Rune archive libraries. |
+| [`ARCHIVE_LIMITS`](sig/ARCHIVE_LIMITS.md) | Shared resource and security limits presets and quota validators for Rune archive libraries. |
 | [`ARCHIVE_PATH`](sig/ARCHIVE_PATH.md) | Archive member path normalization, Zip-Slip prevention, and relative symlink/hardlink jail verification shared across Rune archive libraries. |
+| [`ARCHIVE_PRETTY`](sig/ARCHIVE_PRETTY.md) | Shared tabular listing formatting helpers over `lib/pretty` and `lib/calendar` for Rune archive libraries. |
 | [`ARCHIVE_TIME`](sig/ARCHIVE_TIME.md) | Archive timestamp codecs bridging MS-DOS 16/32-bit timestamps, Windows NTFS 100-ns FILETIME ticks, and unsigned 32-bit Unix epoch seconds directly to `lib/calendar`. |
 
 ---

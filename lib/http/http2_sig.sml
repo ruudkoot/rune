@@ -3,7 +3,7 @@
    control, RFC 8441 Extended `CONNECT`, and CVE-2023-44487 Rapid Reset flood
    protection.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `HTTP_HPACK`, `HTTP_TYPES`, `HTTP_LIMITS`, `HTTP_CLIENT`, `HTTP_SERVER` *)
 signature HTTP2 =

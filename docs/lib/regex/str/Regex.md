@@ -1,6 +1,6 @@
 # structure Regex
 
-[Regular expressions](../README.md) &rsaquo; Regular expressions &rsaquo; [Structures](../structures.md) &rsaquo; **Regex**
+[Regular expressions](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **Regex**
 
 |  |  |
 | --- | --- |

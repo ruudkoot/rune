@@ -169,45 +169,18 @@ struct
           }
         in #streams sess := s :: !(#streams sess); s end
 
-  fun isAllLower s = CharVector.all (fn c => c < #"A" orelse c > #"Z") s
-  fun isForbiddenH3Header (k, v) =
-    k = "connection" orelse k = "keep-alive" orelse k = "proxy-connection"
-    orelse k = "transfer-encoding" orelse k = "upgrade"
-    orelse (k = "te" andalso String.map Char.toLower v <> "trailers")
-
   fun dispatchDecodedHeaders (sess : session, sb : stream_buf, pairs : (string * string) list, endStream : bool,
                               emit : event -> unit) =
     let
       val isTrailer = !(#headersSeen sb)
-      val pseudoDone = ref isTrailer
-      val methodOpt = ref (NONE : string option)
-      val schemeOpt = ref (NONE : string option)
-      val authOpt = ref (NONE : string option)
-      val pathOpt = ref (NONE : string option)
-      val statusOpt = ref (NONE : string option)
-      val regRev = ref ([] : (string * string) list)
-      val () = List.app (fn (k, v) =>
-        let
-          val () =
-            if String.size k = 0 orelse not (isAllLower k) orelse not (HttpTypes.isValidFieldValue v) then
-              failConn (sess, errMessageError, "invalid HTTP/3 header field: " ^ k)
-            else ()
-        in
-          if String.sub (k, 0) = #":" then
-            if !pseudoDone then failConn (sess, errMessageError, "pseudo-header out of order in HTTP/3")
-            else if k = ":method" andalso not (#isClient sess) then methodOpt := SOME v
-            else if k = ":scheme" andalso not (#isClient sess) then schemeOpt := SOME v
-            else if k = ":authority" andalso not (#isClient sess) then authOpt := SOME v
-            else if k = ":path" andalso not (#isClient sess) then pathOpt := SOME v
-            else if k = ":status" andalso #isClient sess then statusOpt := SOME v
-            else failConn (sess, errMessageError, "invalid HTTP/3 pseudo-header: " ^ k)
-          else
-            (pseudoDone := true;
-             if not (HttpTypes.isValidFieldName k) orelse isForbiddenH3Header (k, v) then
-               failConn (sess, errMessageError, "forbidden HTTP/3 header: " ^ k)
-             else regRev := (k, v) :: !regRev)
-        end) pairs
-      val hdrs = HttpTypes.headersFromList (List.rev (!regRev))
+      val {methodOpt, schemeOpt, authOpt, pathOpt, statusOpt, headers = hdrs, ...} =
+        HttpHeaders.decodeBlock {
+          isClient = #isClient sess,
+          isTrailer = isTrailer,
+          pairs = pairs,
+          allowProtocol = false,
+          onError = fn (code, msg) => failConn (sess, errMessageError, code ^ ": " ^ msg)
+        }
     in
       if isTrailer then
         emit (Trailers {streamId = #sid sb, headers = hdrs})
@@ -215,24 +188,29 @@ struct
         let val () = #headersSeen sb := true
         in
           if #isClient sess then
-            case !statusOpt of
+            case statusOpt of
               SOME stS =>
                 (case Int.fromString stS of
-                   SOME st => emit (ResponseHead {streamId = #sid sb, status = st, headers = hdrs, endStream = endStream})
+                   SOME st =>
+                     if st >= 100 andalso st <= 599 then
+                       emit (ResponseHead {streamId = #sid sb, status = st, headers = hdrs, endStream = endStream})
+                     else failConn (sess, errMessageError, "HTTP/3 :status out of range")
                  | NONE => failConn (sess, errMessageError, "invalid HTTP/3 :status"))
             | NONE => failConn (sess, errMessageError, "HTTP/3 response missing :status")
           else
-            case (!methodOpt, !schemeOpt, !pathOpt) of
+            case (methodOpt, schemeOpt, pathOpt) of
               (SOME ms, SOME sch, SOME path) =>
-                let
-                  val m = HttpTypes.methodFromString ms
-                  val auth = Option.getOpt (!authOpt, Option.getOpt (HttpTypes.getHeader (hdrs, "host"), ""))
-                in
-                  emit (RequestHead {
-                    streamId = #sid sb, method = m, scheme = sch, authority = auth,
-                    target = path, headers = hdrs, endStream = endStream
-                  })
-                end
+                if path = "" then failConn (sess, errMessageError, "HTTP/3 empty :path pseudo-header")
+                else
+                  let
+                    val m = HttpTypes.methodFromString ms
+                    val auth = Option.getOpt (authOpt, Option.getOpt (HttpTypes.getHeader (hdrs, "host"), ""))
+                  in
+                    emit (RequestHead {
+                      streamId = #sid sb, method = m, scheme = sch, authority = auth,
+                      target = path, headers = hdrs, endStream = endStream
+                    })
+                  end
             | _ => failConn (sess, errMessageError, "HTTP/3 request missing required pseudo-headers")
         end
     end
@@ -288,7 +266,7 @@ struct
                          val (id, p1) = QuicTypes.decodeVarInt (pay, off)
                          val (valInf, p2) = QuicTypes.decodeVarInt (pay, p1)
                        in
-                         (* RFC 9114 §7.2.4.1: HTTP/2-only setting IDs 0x02..0x05 are forbidden! *)
+                         (* RFC 9114 s.7.2.4.1: HTTP/2-only setting IDs 0x02..0x05 are forbidden! *)
                          if id = IntInf.fromInt 0x02 orelse id = IntInf.fromInt 0x03
                             orelse id = IntInf.fromInt 0x04 orelse id = IntInf.fromInt 0x05 then
                            failConn (sess, errSettingsError, "forbidden HTTP/2 setting ID in HTTP/3 SETTINGS")
@@ -308,7 +286,7 @@ struct
              else if ft = ftData orelse ft = ftHeaders orelse ft = ftPushPromise then
                failConn (sess, errFrameUnexpected, "illegal frame on HTTP/3 control stream")
              else
-               (* Ignore unknown/GREASE frames per RFC 9114 §7.2.8 *)
+               (* Ignore unknown/GREASE frames per RFC 9114 s.7.2.8 *)
                ();
              lp ())
       val () = lp ()
@@ -459,13 +437,8 @@ struct
         | _ => ()
     in List.rev (!evsRev) end
 
-  fun toLowerFields (hdrs : HttpTypes.headers) : HttpHpack.header_field list =
-    List.mapPartial (fn (k, v) =>
-      let val lk = String.map Char.toLower k
-      in
-        if lk = "host" orelse isForbiddenH3Header (lk, v) then NONE
-        else SOME {name = lk, value = v, sensitive = false}
-      end) (HttpTypes.headersToList hdrs)
+  val toLowerFields : HttpTypes.headers -> HttpHpack.header_field list =
+    HttpHeaders.toLowerFields {forbid = HttpHeaders.isForbiddenHopByHop}
 
   fun openRequest (sess : session, req : HttpTypes.request, {endStream}) : QuicTypes.stream_id =
     let

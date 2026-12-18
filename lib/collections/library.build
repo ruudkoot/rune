@@ -1,5 +1,5 @@
 (* Portable pure-SML data structures, sorting, searching, and graph algorithms
-   (docs/plans/lib/lib-refactor1.md). *)
+   (docs/plans/lib/lib-refactor2.md). *)
 exports (signature ORD_KEY, signature ORD_MAP, signature ORD_SET,
          functor OrdMapFn, functor OrdSetFn,
          structure StringMap, structure IntMap,
@@ -11,6 +11,9 @@ exports (signature ORD_KEY, signature ORD_MAP, signature ORD_SET,
          signature DYN_ARRAY, structure DynArray,
          signature CHAR_BUF, structure CharBuf,
          signature QUEUE, structure Queue,
+         signature PRIORITY_QUEUE, structure PriorityQueue,
+         signature LRU_CACHE, functor LruCacheFn,
+         signature GLOB, structure Glob,
          signature LIST_SORT, structure ListSort,
          signature ARRAY_SORT, structure ArraySort,
          signature VECTOR_SORT, structure VectorSort,
@@ -35,6 +38,12 @@ annotate "demand" in
   char_buf.sml
   queue_sig.sml
   queue.sml
+  priority_queue_sig.sml
+  priority_queue.sml
+  lru_cache_sig.sml
+  lru_cache.sml
+  glob_sig.sml
+  glob.sml
   list_sort_sig.sml
   list_sort.sml
   array_sort_sig.sml

@@ -1,6 +1,6 @@
 # structure ArjCrypto
 
-[ARJ archives](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **ArjCrypto**
+[ARJ archives](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **ArjCrypto**
 
 |  |  |
 | --- | --- |
@@ -27,7 +27,7 @@ What each means is on [`ARJ_CRYPTO`](../sig/ARJ_CRYPTO.md); the types are this s
 | --- | --- | --- |
 | type | [`init_params`](../sig/ARJ_CRYPTO.md#type-init_params) | `{mode : ArjFormat.encryption, password : string, passwordModifier : Word8.word, rawMtime : Word32.word}` |
 | type | [`state`](../sig/ARJ_CRYPTO.md#type-state) | *a type of its own* |
-| exception | [`CryptoError`](../sig/ARJ_CRYPTO.md#exn-cryptoerror) | `of string` |
+| exception | [`CryptoError`](../sig/ARJ_CRYPTO.md#exn-cryptoerror) | `of {code : string, message : string}` |
 | val | [`decryptBytes`](../sig/ARJ_CRYPTO.md#val-decryptbytes) | `init_params -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`encryptBytes`](../sig/ARJ_CRYPTO.md#val-encryptbytes) | `init_params -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`initDecrypt`](../sig/ARJ_CRYPTO.md#val-initdecrypt) | `init_params -> state` |

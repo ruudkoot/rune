@@ -44,7 +44,7 @@ struct
       val () = YamlStream.writeEvent (w, YamlStream.StreamEnd)
       val () = YamlStream.finishWriter w
     in
-      CharBuf.contents outCb
+      CharBuf.toString outCb
     end
 
   fun main () =

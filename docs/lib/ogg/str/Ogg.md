@@ -1,6 +1,6 @@
 # structure Ogg
 
-[RFC 3533 Ogg Container and Vorbis Comment Metadata](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **Ogg**
+[RFC 3533 Ogg Container and Vorbis Comment Metadata](../README.md) &rsaquo; Audio and MIDI &rsaquo; [Structures](../structures.md) &rsaquo; **Ogg**
 
 |  |  |
 | --- | --- |

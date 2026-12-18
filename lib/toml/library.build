@@ -3,7 +3,7 @@
    Standard ML '97 data model with JSON and toml-test bridges, validating
    creation combinators, path expressions, lossless span-preserving CST
    minimal-diff document editor, and pure Huet zipper cursor. *)
-requires collections unicode json pretty calendar end
+requires collections unicode json pretty calendar source io end
 exports (structure TomlPos, signature TOML_POS,
          structure TomlConfig, signature TOML_CONFIG,
          structure TomlDateTime, signature TOML_DATE_TIME,
@@ -11,6 +11,7 @@ exports (structure TomlPos, signature TOML_POS,
          structure Toml, signature TOML,
          structure TomlBuild, signature TOML_BUILD,
          structure TomlPath, signature TOML_PATH,
+         structure TomlPatch, signature TOML_PATCH,
          structure TomlDoc, signature TOML_DOC,
          structure TomlCursor, signature TOML_CURSOR)
 annotate "demand" in
@@ -32,6 +33,8 @@ annotate "demand" in
   toml_build.sml
   toml_path_sig.sml
   toml_path.sml
+  toml_patch_sig.sml
+  toml_patch.sml
   toml_cst.sml
   toml_doc_sig.sml
   toml_doc.sml

@@ -3,13 +3,52 @@
    Implements: DYN_ARRAY *)
 structure DynArray :> DYN_ARRAY =
 struct
-  type 'a t = {data : 'a array ref, len : int ref, dummy : 'a}
+  type 'a t = {
+    data : 'a array ref,
+    len : int ref,
+    dummy : 'a option ref,
+    pendingCap : int ref
+  }
 
   fun new (initialCap, dummy) =
     let
       val cap = if initialCap < 0 then 0 else initialCap
     in
-      {data = ref (Array.array (cap, dummy)), len = ref 0, dummy = dummy}
+      {data = ref (Array.array (cap, dummy)),
+       len = ref 0,
+       dummy = ref (SOME dummy),
+       pendingCap = ref 0}
+    end
+
+  fun fromList [] =
+        {data = ref (Array.fromList []),
+         len = ref 0,
+         dummy = ref NONE,
+         pendingCap = ref 0}
+    | fromList (xs as x :: _) =
+        let
+          val arr = Array.fromList xs
+        in
+          {data = ref arr,
+           len = ref (Array.length arr),
+           dummy = ref (SOME x),
+           pendingCap = ref 0}
+        end
+
+  fun fromVector v =
+    let
+      val n = Vector.length v
+    in
+      if n = 0 then
+        {data = ref (Array.fromList []),
+         len = ref 0,
+         dummy = ref NONE,
+         pendingCap = ref 0}
+      else
+        {data = ref (Array.tabulate (n, fn i => Vector.sub (v, i))),
+         len = ref n,
+         dummy = ref (SOME (Vector.sub (v, 0))),
+         pendingCap = ref 0}
     end
 
   fun length ({len, ...} : 'a t) = !len
@@ -24,7 +63,7 @@ struct
     if i < 0 orelse i >= !len then raise Subscript
     else Array.update (!data, i, x)
 
-  fun ensure ({data, len, dummy} : 'a t, minCap) =
+  fun ensure ({data, len, dummy, pendingCap} : 'a t, minCap) =
     let
       val arr = !data
       val cur = Array.length arr
@@ -34,23 +73,30 @@ struct
       else if minCap > Array.maxLen then
         raise Size
       else
-        let
-          fun nextCap c =
-            if c >= minCap then c
-            else if c <= Array.maxLen div 2 then nextCap (c * 2)
-            else Array.maxLen
-          val newCap = nextCap (Int.max (4, cur))
-          val newArr = Array.array (newCap, dummy)
-        in
-          ArraySlice.copy {src = ArraySlice.slice (arr, 0, SOME (!len)), dst = newArr, di = 0};
-          data := newArr
-        end
+        case !dummy of
+          NONE =>
+            if minCap > !pendingCap then pendingCap := minCap else ()
+        | SOME d =>
+            let
+              val needed = Int.max (minCap, !pendingCap)
+              fun nextCap c =
+                if c >= needed then c
+                else if c <= Array.maxLen div 2 then nextCap (c * 2)
+                else Array.maxLen
+              val newCap = nextCap (Int.max (4, cur))
+              val newArr = Array.array (newCap, d)
+            in
+              ArraySlice.copy {src = ArraySlice.slice (arr, 0, SOME (!len)), dst = newArr, di = 0};
+              data := newArr;
+              pendingCap := 0
+            end
     end
 
-  fun push (a as {data, len, ...} : 'a t, x) =
+  fun push (a as {data, len, dummy, ...} : 'a t, x) =
     let
       val n = !len
       val arr = !data
+      val () = case !dummy of NONE => dummy := SOME x | SOME _ => ()
     in
       if n < Array.length arr then
         (Array.update (arr, n, x); len := n + 1)
@@ -58,7 +104,7 @@ struct
         (ensure (a, n + 1); Array.update (!data, n, x); len := n + 1)
     end
 
-  fun pop ({data, len, dummy} : 'a t) =
+  fun pop ({data, len, dummy, ...} : 'a t) =
     let
       val n = !len
     in
@@ -69,24 +115,31 @@ struct
           val last = n - 1
           val arr = !data
           val x = Array.sub (arr, last)
+          val () = case !dummy of SOME d => Array.update (arr, last, d) | NONE => ()
         in
-          Array.update (arr, last, dummy);
           len := last;
           SOME x
         end
     end
 
-  fun truncate ({data, len, dummy} : 'a t, n) =
+  fun truncate ({data, len, dummy, ...} : 'a t, n) =
     let
       val oldLen = !len
       val target = if n < 0 then 0 else if n > oldLen then oldLen else n
       val arr = !data
-      fun zero i =
-        if i >= oldLen then ()
-        else (Array.update (arr, i, dummy); zero (i + 1))
     in
       if target < oldLen then
-        (zero target; len := target)
+        (case !dummy of
+           SOME d =>
+             let
+               fun zero i =
+                 if i >= oldLen then ()
+                 else (Array.update (arr, i, d); zero (i + 1))
+             in
+               zero target
+             end
+         | NONE => ();
+         len := target)
       else
         ()
     end
@@ -117,6 +170,17 @@ struct
       go 0
     end
 
+  fun appi f ({data, len, ...} : 'a t) =
+    let
+      val arr = !data
+      val n = !len
+      fun go i =
+        if i >= n then ()
+        else (f (i, Array.sub (arr, i)); go (i + 1))
+    in
+      go 0
+    end
+
   fun foldl f init ({data, len, ...} : 'a t) =
     let
       val arr = !data
@@ -126,5 +190,42 @@ struct
         else go (i + 1, f (Array.sub (arr, i), acc))
     in
       go (0, init)
+    end
+
+  fun foldli f init ({data, len, ...} : 'a t) =
+    let
+      val arr = !data
+      val n = !len
+      fun go (i, acc) =
+        if i >= n then acc
+        else go (i + 1, f (i, Array.sub (arr, i), acc))
+    in
+      go (0, init)
+    end
+
+  fun foldr f init ({data, len, ...} : 'a t) =
+    let
+      val arr = !data
+      fun go (i, acc) =
+        if i < 0 then acc
+        else go (i - 1, f (Array.sub (arr, i), acc))
+    in
+      go (!len - 1, init)
+    end
+
+  fun peek p ({data, len, ...} : 'a t) =
+    let
+      val arr = !data
+      val n = !len
+      fun go i =
+        if i >= n then NONE
+        else
+          let
+            val x = Array.sub (arr, i)
+          in
+            if p x then SOME x else go (i + 1)
+          end
+    in
+      go 0
     end
 end

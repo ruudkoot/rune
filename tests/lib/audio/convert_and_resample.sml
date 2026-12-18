@@ -25,6 +25,17 @@ struct
       val st = AudioConvert.toStereo s51
       val mn = AudioConvert.toMono st
 
+      (* Exact ITU-R BS.775 normalized coefficient matrix verification:
+         5.1 center-only signal (ch 2 = 0.5) -> Stereo L = R = 0.5 * k * sqrt(0.5) *)
+      val center51 = Audio.tabulate {frames = 4, sampleRate = 48000, format = Audio.F64, layout = Audio.Surround51, packing = Audio.Interleaved}
+        (fn (_, c) => if c = 2 then 0.5 else 0.0)
+      val centerSt = AudioConvert.remixChannels Audio.Stereo center51
+      val invSqrt2 = Math.sqrt 0.5
+      val bs775K = 1.0 / (1.0 + 2.0 * invSqrt2)
+      val bs775Ok =
+        Real.abs (Audio.getSampleF64 (centerSt, 0, 0) - 0.5 * bs775K * invSqrt2) < 1.0e~9
+        andalso Real.abs (Audio.getSampleF64 (centerSt, 0, 1) - 0.5 * bs775K * invSqrt2) < 1.0e~9
+
       (* Gain, normalize, DC offset, fade, mix, trim *)
       val biased = Audio.mapSamples (fn (_, _, x) => x + 0.25) src
       val debiased = AudioConvert.removeDcOffset biased
@@ -47,7 +58,8 @@ struct
              Audio.channelLayout s51 = Audio.Surround51
              andalso Audio.channelLayout st = Audio.Stereo
              andalso Audio.channelLayout mn = Audio.Mono
-             andalso Audio.peakAmplitude mn > 0.1);
+             andalso Audio.peakAmplitude mn > 0.1
+             andalso bs775Ok);
       check ("removeDcOffset, normalizePeak, fadeIn/Out, and trimSilence work accurately",
              Real.abs (Audio.dcOffset (debiased, 0)) < 1.0e~4
              andalso Real.abs (Audio.peakDbfs normed - ~6.0) < 0.05

@@ -1,6 +1,6 @@
 # signature HTTP2
 
-[HTTP](../README.md) &rsaquo; Protocols &rsaquo; **HTTP2**
+[HTTP](../README.md) &rsaquo; Networking and protocols &rsaquo; **HTTP2**
 
 |  |  |
 | --- | --- |

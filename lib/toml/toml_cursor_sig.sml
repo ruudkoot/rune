@@ -4,7 +4,7 @@
    lossless CST edits without mutable pointers, mirroring `XmlCursor` and
    `YamlCursor`.
 
-   Area: TOML *)
+   Area: Data formats *)
 signature TOML_CURSOR =
 sig
   (* A pure cursor focused on a table, array, or leaf value inside a `TomlDoc.doc`. *)

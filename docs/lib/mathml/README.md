@@ -17,20 +17,21 @@ Core, and W3C MathML 4.0 (`intent` and `arg` accessibility) built over
 - [`MathmlLatex`](str/MathmlLatex.md) — bidirectional LaTeX math \<-\> Presentation MathML converter.
 - [`MathmlLayout`](str/MathmlLayout.md), [`MathmlDraw`](str/MathmlDraw.md) — MathML Core &amp; MathML 3.0 OpenType `MATH` layout engine exporting to `Draw.scene`, `Svg.document`, `Image.t`, `FontMath.math_box`, and PDF (`PdfDraw`).
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [h](index/h.md) [i](index/i.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## XML
+## XML and Web
 
 | Signature |  |
 | --- | --- |
 | [`MATHML_BUILD`](sig/MATHML_BUILD.md) | Ergonomic combinator DSL for programmatic authoring of Presentation MathML, Content MathML, Parallel Markup (`<semantics>`), and MathML 4.0 `intent` annotations. |
 | [`MATHML_CONTENT`](sig/MATHML_CONTENT.md) | W3C MathML 3.0 Chapter 4 Content MathML engine: OpenMath 2.0 Content Dictionary registry, cycle-safe `<share>` expansion, normative section 4.6 Pragmatic-to-Strict (`toStrict`) and Strict-to-Pragmatic (`fromStrict`) rewrites, W3C `ctop` Content-to-Presentation rendering (`toPresentation`), and algebraic Presentation-to-Content lifting. |
+| [`MATHML_CSS`](sig/MATHML_CSS.md) | MathML Core CSS property registry and cascade defaults over `CssCascade` (docs/plans/lib/mathml.md). |
 | [`MATHML_DRAW`](sig/MATHML_DRAW.md) | Multi-backend renderer bridging [`MathmlLayout`](str/MathmlLayout.md) to `Draw.scene`, `Svg.document`, `Image.t` rasterization, `FontMath.math_box`, and downstream PDF 2.0 exporters. |
 | [`MATHML_ERROR`](sig/MATHML_ERROR.md) | Structured MathML parsing, validation, Content MathML, intent, layout, and evaluation errors. |
 | [`MATHML_EVAL`](sig/MATHML_EVAL.md) | Symbolic and certified multi-domain Content MathML evaluator bridging `lib/rational` (`Rational`), `lib/math` (`Complex`), `lib/realinf` (`RealBall` arbitrary-precision ball arithmetic), and boolean logic, plus symbolic differentiation and algebraic simplification. |
 | [`MATHML_INTENT`](sig/MATHML_INTENT.md) | W3C MathML 4.0 `intent` and `arg` expression parser, `$ref` binding validator, Core Intent Properties, and ClearSpeak / SimpleSpeak accessible speech synthesis. |
 | [`MATHML_LATEX`](sig/MATHML_LATEX.md) | Bidirectional LaTeX math \<-\> W3C Presentation MathML converter bridging `lib/font`'s `FontMath.math_ast` and `lib/mathml`. |
-| [`MATHML_LAYOUT`](sig/MATHML_LAYOUT.md) | W3C MathML Core and MathML 3.0 OpenType `MATH` layout engine built over `OpenTypeMath`, `FontBook`, `CssCascade.mathmlRegistry`, and [`MathmlOpDict`](str/MathmlOpDict.md). |
+| [`MATHML_LAYOUT`](sig/MATHML_LAYOUT.md) | W3C MathML Core and MathML 3.0 OpenType `MATH` layout engine built over `OpenTypeMath`, `FontBook`, [`MathmlCss.mathmlRegistry`](sig/MATHML_CSS.md#val-mathmlregistry), and [`MathmlOpDict`](str/MathmlOpDict.md). |
 | [`MATHML_LIMITS`](sig/MATHML_LIMITS.md) | Explicit memory, nesting, `<share>` DAG, table-cell, `<mstack>`, `intent`, and evaluation bounds enforced across `lib/mathml`. |
 | [`MATHML_OP_DICT`](sig/MATHML_OP_DICT.md) | W3C MathML 3.0 Appendix C and MathML Core Operator Dictionary, named mathspace resolution, and Unicode Mathematical Alphanumeric / Arabic `mathvariant` character transforms. |
 | [`MATHML_TYPES`](sig/MATHML_TYPES.md) | Complete W3C MathML 3.0 (Presentation, Strict &amp; Pragmatic Content, and Parallel Markup), MathML Core, and MathML 4.0 abstract syntax tree, length units, enclosure notations, and profile definitions. |

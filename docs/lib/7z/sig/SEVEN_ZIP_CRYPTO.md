@@ -1,6 +1,6 @@
 # signature SEVEN_ZIP_CRYPTO
 
-[7z archives](../README.md) &rsaquo; Compression &rsaquo; **SEVEN_ZIP_CRYPTO**
+[7z archives](../README.md) &rsaquo; Compression and archives &rsaquo; **SEVEN_ZIP_CRYPTO**
 
 |  |  |
 | --- | --- |

@@ -479,8 +479,19 @@ struct
         else [MLimUpp {base = mathmlNodeToOmml base, lim = mathmlNodeToOmml over}]
     | MathmlTypes.Munderover {base, under, over, ...} =>
         [MSubSup {base = mathmlNodeToOmml base, sub = mathmlNodeToOmml under, sup = mathmlNodeToOmml over}]
-    | MathmlTypes.Mmultiscripts {base, preScripts = (sb, sp) :: _, ...} =>
-        [MPre {sub = Option.getOpt (Option.map mathmlNodeToOmml sb, []), sup = Option.getOpt (Option.map mathmlNodeToOmml sp, []), base = mathmlNodeToOmml base}]
+    | MathmlTypes.Mmultiscripts {base, preScripts, postScripts, ...} =>
+        (case preScripts of
+           (sb, sp) :: _ =>
+             [MPre {sub = Option.getOpt (Option.map mathmlNodeToOmml sb, []), sup = Option.getOpt (Option.map mathmlNodeToOmml sp, []), base = mathmlNodeToOmml base}]
+         | [] =>
+             (case postScripts of
+                (SOME sb, SOME sp) :: _ =>
+                  [MSubSup {base = mathmlNodeToOmml base, sub = mathmlNodeToOmml sb, sup = mathmlNodeToOmml sp}]
+              | (SOME sb, NONE) :: _ =>
+                  [MSub {base = mathmlNodeToOmml base, sub = mathmlNodeToOmml sb}]
+              | (NONE, SOME sp) :: _ =>
+                  [MSup {base = mathmlNodeToOmml base, sup = mathmlNodeToOmml sp}]
+              | _ => mathmlNodeToOmml base))
     | MathmlTypes.Mfenced {openDelim, closeDelim, separators, children, ...} =>
         [MDelim {begChr = openDelim, sepChr = separators, endChr = closeDelim, items = List.map mathmlNodeToOmml children}]
     | MathmlTypes.Menclose {children, ...} => [MBorderBox (List.concat (List.map mathmlNodeToOmml children))]
@@ -492,8 +503,63 @@ struct
             | rowToOmml (MathmlTypes.Mlabeledtr {cells, ...}) = List.map cellToOmml cells
         in [MMatrix (List.map rowToOmml rows)] end
     | MathmlTypes.Mstyle {children, ...} => List.concat (List.map mathmlNodeToOmml children)
+    | MathmlTypes.Merror {children, ...} => List.concat (List.map mathmlNodeToOmml children)
+    | MathmlTypes.Mpadded {children, ...} => List.concat (List.map mathmlNodeToOmml children)
+    | MathmlTypes.Mspace _ => []
+    | MathmlTypes.Ms {parts, lquote, rquote, ...} =>
+        let
+          val lq = Option.getOpt (lquote, "\"")
+          val rq = Option.getOpt (rquote, "\"")
+        in
+          [MRun {text = lq ^ MathmlTypes.tokenText parts ^ rq, script = NONE, style = SOME "p", normal = true}]
+        end
+    | MathmlTypes.Mstack {children, ...} => List.concat (List.map mathmlNodeToOmml children)
+    | MathmlTypes.Mlongdiv {divisor, result, stackRows, ...} =>
+        List.concat (List.map mathmlNodeToOmml (result :: divisor :: stackRows))
+    | MathmlTypes.Msgroup {children, ...} => List.concat (List.map mathmlNodeToOmml children)
+    | MathmlTypes.Msrow {children, ...} => List.concat (List.map mathmlNodeToOmml children)
+    | MathmlTypes.Mscarries {children, ...} => List.concat (List.map mathmlNodeToOmml children)
+    | MathmlTypes.Mscarry {children, ...} => List.concat (List.map mathmlNodeToOmml children)
+    | MathmlTypes.Maction {children, selection, ...} =>
+        (case children of
+           [] => []
+         | _ =>
+             let
+               val idx = Int.max (0, Int.min (List.length children - 1, selection - 1))
+             in
+               mathmlNodeToOmml (List.nth (children, idx))
+             end)
+    | MathmlTypes.Maligngroup _ => []
+    | MathmlTypes.Malignmark _ => []
+    | MathmlTypes.Msline _ => []
+    | MathmlTypes.RawElem _ => []
     | MathmlTypes.Semantics {body, ...} => mathmlNodeToOmml body
-    | other => mathmlNodeToOmml (MathmlContent.toPresentation MathmlLimits.defaults other)
+    | (other as MathmlTypes.Cn _) => convertContent other
+    | (other as MathmlTypes.Ci _) => convertContent other
+    | (other as MathmlTypes.Cs {value, ...}) => [MRun {text = value, script = NONE, style = SOME "p", normal = true}]
+    | (other as MathmlTypes.Csymbol _) => convertContent other
+    | (other as MathmlTypes.Capply _) => convertContent other
+    | (other as MathmlTypes.Cbind _) => convertContent other
+    | (other as MathmlTypes.Cshare _) => convertContent other
+    | (other as MathmlTypes.Cerror _) => convertContent other
+    | (other as MathmlTypes.Cbytes _) => []
+    | (other as MathmlTypes.Cbuiltin _) => convertContent other
+    | (other as MathmlTypes.Ccontainer _) => convertContent other
+
+  and convertContent (node : MathmlTypes.node) : omml list =
+    case MathmlContent.toPresentation MathmlLimits.defaults node of
+      MathmlTypes.Cn {parts, ...} => [MRun {text = String.concat parts, script = NONE, style = SOME "p", normal = false}]
+    | MathmlTypes.Ci {name, ...} => [MRun {text = name, script = NONE, style = NONE, normal = false}]
+    | MathmlTypes.Cs {value, ...} => [MRun {text = value, script = NONE, style = SOME "p", normal = true}]
+    | MathmlTypes.Csymbol {name, ...} => [MRun {text = name, script = NONE, style = NONE, normal = false}]
+    | MathmlTypes.Capply _ => []
+    | MathmlTypes.Cbind _ => []
+    | MathmlTypes.Cshare {href, ...} => [MRun {text = href, script = NONE, style = NONE, normal = false}]
+    | MathmlTypes.Cerror {args, ...} => List.concat (List.map mathmlNodeToOmml args)
+    | MathmlTypes.Cbytes _ => []
+    | MathmlTypes.Cbuiltin {name, ...} => [MRun {text = name, script = NONE, style = SOME "p", normal = false}]
+    | MathmlTypes.Ccontainer {items, ...} => List.concat (List.map mathmlNodeToOmml items)
+    | pres => mathmlNodeToOmml pres
 
   fun fromMathml (doc : MathmlTypes.document) : math_expr = {
     isParagraph = (#display doc = MathmlTypes.Block),

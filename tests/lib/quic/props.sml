@@ -49,8 +49,8 @@ struct
   fun propPacketSealOpen () =
     let
       val dcid = Word8Vector.fromList [0w1, 0w2, 0w3, 0w4, 0w5, 0w6, 0w7, 0w8]
-      val {clientInitialSecret = sec, ...} = TlsQuic.deriveInitialSecrets {version = TlsQuic.quicVersion1, dcid = dcid}
-      val c = TlsQuic.preparePacketCipher {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = sec}
+      val {clientInitialSecret = sec, ...} = QuicCrypto.deriveInitialSecrets {version = TlsQuic.quicVersion1, dcid = dcid}
+      val c = QuicCrypto.preparePacketCipher {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = sec}
     in
       Expect.that ("1-RTT Short packet seal/open roundtrip",
         Check.passed (Check.check cfg "quic-short-pkt" (Prop.forAll arbSmallBytes (fn data =>

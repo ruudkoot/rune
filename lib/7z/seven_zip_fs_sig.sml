@@ -5,7 +5,7 @@
    `AntiItemPolicy` (`AntiIgnore` by default), setuid/setgid stripping,
    overwrite policies, and `SevenZip.limits` quotas.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature SEVEN_ZIP_FS =
 sig
   (* Policy when an extraction target path already exists on disk (shared with `ArchiveFs`). *)

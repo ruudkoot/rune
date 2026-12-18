@@ -20,7 +20,7 @@ struct
     rawSpkiDer : Word8Vector.vector
   }
 
-  fun fail (k, c, m) = raise PkiConfig.PkiError {kind = k, code = c, message = m}
+  val fail = PkiAsn1.fail
 
   fun parseTimeTlv (cfg : Asn1Config.config, tlv : Asn1.tlv) : DateTime.instant =
     case (Asn1.fromTlv cfg tlv handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, "PKI-TIME", message)) of
@@ -38,7 +38,7 @@ struct
           fail (PkiConfig.SecurityLimitExceeded, "PKI-CERT-SIZE", "certificate exceeds maxCertBytes")
         else ()
       val cfg = PkiConfig.asn1ConfigFor (policy, lim)
-      val doc = Asn1Doc.parseBytesWith cfg der
+      val doc = Asn1Doc.parseBytes cfg der
         handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, "PKI-CERT-DER", message)
       val rootTlv = Asn1Doc.toTlv doc
       val (tbsTlv, outerAlgTlv, sigBsTlv) =
@@ -264,7 +264,7 @@ struct
 
   fun toPretty (c : certificate) : unit Pretty.doc =
     let
-      val fp = Hex.fromBytes (Byte.bytesToString (fingerprintSha256 c))
+      val fp = Hex.encode (fingerprintSha256 c)
       val lines = [
         "X.509 v" ^ Int.toString (#version c) ^ " Certificate",
         "  Serial:    " ^ IntInf.toString (#serialNumber c),

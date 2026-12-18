@@ -18,11 +18,12 @@ struct
       val () = OdfOds.close wb
 
       val (sw, done) = OdfOdsStream.writeToBytes {version = OdfNs.V1_3, zipOptions = Zip.defaultWriteOptions}
-      val () = OdfOdsStream.beginSheet sw "Log"
-      val () = OdfOdsStream.writeRow sw [OdfOds.CellString "Entry", OdfOds.CellFloat 1.0]
+      val shw = OdfOdsStream.beginSheet sw "Log"
+      val () = OdfOdsStream.writeRow shw [OdfOds.CellString "Entry", OdfOds.CellFloat 1.0]
+      val () = OdfOdsStream.endSheet shw
       val () = OdfOdsStream.finishWriter sw
       val sp = OdfPackage.openBytes (done ())
-      val rows = OdfOdsStream.foldRows OdfOds.defaultReadLimits (sp, fn (_, k) => k + 1, 0)
+      val rows = OdfOdsStream.foldRows OdfOds.defaultReadLimits sp (fn (_, k) => k + 1) 0
       val () = OdfPackage.close sp
     in
       print ("recalc=" ^ Int.toString n ^ " sum=" ^

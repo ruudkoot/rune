@@ -1,1 +1,2 @@
+libraries binary json xml calendar asn1 asn1/xer asn1/jer end
 files cert_inspector_and_transcoder.sml end

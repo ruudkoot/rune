@@ -1,6 +1,6 @@
 # signature TIME_OF_DAY
 
-[Dates, times, and calendars](../README.md) &rsaquo; Date and time &rsaquo; **TIME_OF_DAY**
+[Dates, times, and calendars](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TIME_OF_DAY**
 
 |  |  |
 | --- | --- |

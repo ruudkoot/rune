@@ -29,6 +29,7 @@ exports (signature PKI_CONFIG, structure PkiConfig,
 annotate "demand" in
   pki_config_sig.sml
   pki_config.sml
+  pki_asn1.sml
   pki_oid_sig.sml
   pki_oid.sml
   pki_name_sig.sml

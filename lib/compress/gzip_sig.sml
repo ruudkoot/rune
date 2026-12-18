@@ -5,7 +5,7 @@
    IEEE 802.3 CRC-32 and `ISIZE mod 2^32` trailer verification, and bounded
    output across concatenated multi-member streams.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature GZIP =
 sig
   (* RFC 1952 GZIP member header metadata. *)

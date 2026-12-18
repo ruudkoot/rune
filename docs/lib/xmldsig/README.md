@@ -7,7 +7,7 @@ SHA-1/256/384/512 (`lib/digest`), and pure Standard ML '97 RSA PKCS\#1 v1.5 and
 deterministic RFC 6979 ECDSA P-256/P-384 signing and verification. Shared by
 `lib/opc` and `lib/odf`.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [m](index/m.md) [n](index/n.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [x](index/x.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## XML and Web
 

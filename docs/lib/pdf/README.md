@@ -30,7 +30,7 @@ merging, page extraction, reordering, rotation, Form XObject imposition and
 stamping, and unreachable-object garbage collection. [`PdfValidate`](str/PdfValidate.md) checks
 conformance against PDF 1.7, PDF 2.0, and PDF/A-4 profiles.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md) [z](index/z.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Graphics
 
@@ -39,7 +39,6 @@ conformance against PDF 1.7, PDF 2.0, and PDF/A-4 profiles.
 | [`PDF`](sig/PDF.md) | High-level PDF 1.7 and PDF 2.0 (ISO 32000-2:2020) document reader, author, XMP/OutputIntent/Outline/StructTree builder, and text extractor. |
 | [`PDF_CONTENT`](sig/PDF_CONTENT.md) | Bidirectional PDF page and Form XObject graphics content-stream AST. |
 | [`PDF_COS`](sig/PDF_COS.md) | Low-level PDF COS (Carousel Object System) object model, cycle-safe indirect object store, non-exponential number formatting, and text string codecs. |
-| [`PDF_DRAW`](sig/PDF_DRAW.md) | Demand-loaded one-way vector Draw.scene -\> PDF 2.0 exporter inside lib/pdf with subsetted OpenType Unicode font embedding and vector shading (lib/pdf -\> lib/draw; future PDF rendering adds toDraw / rasterizePage). |
 | [`PDF_EDIT`](sig/PDF_EDIT.md) | PDF structural modification: merging, splitting, reordering, Form XObject imposition/stamping, and unreachable-object garbage collection. |
 | [`PDF_FILTER`](sig/PDF_FILTER.md) | PDF 1.7 and PDF 2.0 stream filter pipelines with bounded output and chain-depth protection against decompression bombs. |
 | [`PDF_FONT`](sig/PDF_FONT.md) | PDF Standard 14 and subsetted OpenType Unicode /Type0 CIDFont embedding with /Identity-H and Adobe /ToUnicode CMap generation. |

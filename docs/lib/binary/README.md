@@ -1,27 +1,34 @@
 # Binary
 
 Portable zero-dependency binary integer and IEEE-754 floating-point codecs,
-growable bounded byte buffers, RFC 4648 Base64, and fast hexadecimal codecs.
+byte buffers and cursors, bit readers/writers, LEB128, PEM, Base64, and Hex.
 
-[`Binary`](str/Binary.md) provides bounds-checked big-endian and little-endian integer readers
-and writers, 31-bit-safe word conversions, byte swaps, and lookup-table bit
+[`Binary`](str/Binary.md) provides bounds-checked big-endian and little-endian vector and array
+integer codecs, 31-bit-safe word conversions, byte swaps, and lookup-table bit
 reversal. [`BinaryFloat`](str/BinaryFloat.md) packs and unpacks IEEE-754 binary32 and binary64 values
 in pure Standard ML so all hosts agree bit-for-bit. [`ByteBuf`](str/ByteBuf.md) implements a
-mutable growable `Word8Array` buffer with bomb-resistance caps, backpatching,
-alignment padding, and overlapping LZ77 self-copies. [`Base64`](str/Base64.md) and [`Hex`](str/Hex.md) encode
-and decode wire byte sequences with strict or configurable validation.
+mutable growable `Word8Array` buffer with bomb-resistance caps and backpatching,
+while [`ByteReader`](str/ByteReader.md) provides an immutable sequential slice cursor. [`BitReader`](str/BitReader.md)
+and [`BitWriter`](str/BitWriter.md) handle plain MSB-first and LSB-first bit packing. [`Leb128`](str/Leb128.md)
+encodes and decodes arbitrary-precision variable-length integers, and [`Base64`](str/Base64.md),
+[`Pem`](str/Pem.md), and [`Hex`](str/Hex.md) provide RFC 4648/7468 wire codecs.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [i](index/i.md) [l](index/l.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Data structures and binary
+## Data structures, binary, and I/O
 
 | Signature |  |
 | --- | --- |
 | [`BASE64`](sig/BASE64.md) | RFC 4648 Base64 and Base64url encoding and decoding with configurable strictness. |
 | [`BINARY`](sig/BINARY.md) | Portable big-endian and little-endian binary integer codecs, byte swaps, and bit reversal. |
 | [`BINARY_FLOAT`](sig/BINARY_FLOAT.md) | Portable IEEE-754 binary32 and binary64 big- and little-endian byte packing. |
+| [`BIT_READER`](sig/BIT_READER.md) | Plain MSB-first and LSB-first bit-level reader for byte slices (`lib/binary`). |
+| [`BIT_WRITER`](sig/BIT_WRITER.md) | Plain MSB-first and LSB-first bit-level writer backed by an internal byte buffer (`lib/binary`). |
 | [`BYTE_BUF`](sig/BYTE_BUF.md) | Growable mutable `Word8Array` byte buffer with bomb-resistance cap and backpatching. |
-| [`HEX`](sig/HEX.md) | Fast hexadecimal byte and digit codecs (moved from `lib/digest` into `lib/binary`). |
+| [`BYTE_READER`](sig/BYTE_READER.md) | Bounds-checked sequential cursor over `Word8VectorSlice.slice` (`lib/binary`). |
+| [`HEX`](sig/HEX.md) | Normalized hexadecimal codec (`lib/binary` [`HEX`](sig/HEX.md)) aligned with [`BASE64`](sig/BASE64.md): `Word8Vector.vector` primary (`encode`/`decode`), `string` suffixed (`encodeString`/`decodeString`). |
+| [`LEB128`](sig/LEB128.md) | Unsigned and signed LEB128 variable-length integer codecs (`lib/binary`). |
+| [`PEM`](sig/PEM.md) | RFC 7468 Privacy-Enhanced Mail (PEM) textual encapsulation codec (relocated out of `lib/asn1` into zero-dependency `lib/binary`). |
 
 ---
 

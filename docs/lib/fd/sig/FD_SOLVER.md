@@ -1,6 +1,6 @@
 # signature FD_SOLVER
 
-[Finite-domain constraint solver](../README.md) &rsaquo; Finite domains &rsaquo; **FD_SOLVER**
+[Finite-domain constraint solver](../README.md) &rsaquo; Logic and solvers &rsaquo; **FD_SOLVER**
 
 |  |  |
 | --- | --- |
@@ -232,7 +232,7 @@ val restore : store * int -> unit
 Undoes domain narrowings, newly allocated variables, posted propagators,
 entailment deactivations, failure flags, and internal propagator state.
 
-**Raises** [`Subscript`](../../basis/sig/GENERAL.md#exn-subscript) if `mark` is negative or past the current trail top.
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `mark` is negative or past the current trail top.
 
 ## Variables and propagation
 

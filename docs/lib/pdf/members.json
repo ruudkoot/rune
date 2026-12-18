@@ -97,6 +97,13 @@
     },
     {
      "kind": "val",
+     "name": "emptyWith",
+     "spec": "val emptyWith : version -> document",
+     "doc": "`emptyWith ver` creates a new empty document targeting PDF specification version `ver`.\n\n**Example** `pageCount (emptyWith Pdf1_7) = 0 andalso version (emptyWith Pdf1_7) = Pdf1_7`\n\n",
+     "page": "sig/PDF.md#val-emptywith"
+    },
+    {
+     "kind": "val",
      "name": "parse",
      "spec": "val parse : Word8Vector.vector -> document",
      "doc": "`parse bytes` parses a PDF 1.0-2.0 file from `bytes` under `defaultLimits`.\n\n**Raises** `PdfCos.PdfError` on malformed headers, cross-references, cycles,\n`/Encrypt` encryption, or exceeded limits.\n\n",
@@ -111,6 +118,20 @@
     },
     {
      "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> document",
+     "doc": "`openFile path` reads and parses a PDF document from `path` under `defaultLimits`.\n\n**Raises** `PdfCos.PdfError` on I/O error, malformed PDF syntax, encryption, or limit violations.\n\n",
+     "page": "sig/PDF.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "openFileWithLimits",
+     "spec": "val openFileWithLimits : limits -> string -> document",
+     "doc": "`openFileWithLimits lim path` reads and parses a PDF document from `path` under explicit resource bounds `lim`.\n\n**Raises** `PdfCos.PdfError` on I/O error, malformed PDF syntax, encryption, or limit violations.\n\n",
+     "page": "sig/PDF.md#val-openfilewithlimits"
+    },
+    {
+     "kind": "val",
      "name": "write",
      "spec": "val write : document -> Word8Vector.vector",
      "doc": "`write doc` serializes `doc` as a PDF 2.0 byte vector using `defaultWriteOptions`.\n\n**Example** `let val (d, _) = addBlankPage (empty (), PdfPage.a4) val d2 = parse (write d) in pageCount d2 = 1 end`\n\n",
@@ -122,6 +143,27 @@
      "spec": "val writeWith : write_options -> document -> Word8Vector.vector",
      "doc": "`writeWith opts doc` serializes `doc` according to `opts`.\n\n",
      "page": "sig/PDF.md#val-writewith"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string * document -> unit",
+     "doc": "`writeFile (path, doc)` writes serialized `doc` bytes to `path`.\n\n**Raises** `PdfCos.PdfError` if writing fails.\n\n",
+     "page": "sig/PDF.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "writeAtomic",
+     "spec": "val writeAtomic : string * document -> unit",
+     "doc": "`writeAtomic (path, doc)` crash-atomically replaces `path` with serialized `doc` bytes via `FileIo.writeBytesAtomic`.\n\n**Raises** `PdfCos.PdfError` if atomic replacement fails.\n\n",
+     "page": "sig/PDF.md#val-writeatomic"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : document -> unit Pretty.doc",
+     "doc": "`toPretty doc` renders a concise `lib/pretty` summary of `doc` (version, page count, object count).\n\n**Example** `String.isSubstring \"PDF 2.0\" (Pretty.render 80 (toPretty (empty ())))`\n\n",
+     "page": "sig/PDF.md#val-topretty"
     },
     {
      "kind": "val",
@@ -274,36 +316,15 @@
      "kind": "val",
      "name": "parseXmpPacket",
      "spec": "val parseXmpPacket : Word8Vector.vector -> xmp_info",
-     "doc": "`parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an `xmp_info` record via `lib/rdf`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML or RDF/XML.\n\n",
+     "doc": "`parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an `xmp_info` record via `lib/xml`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML.\n\n",
      "page": "sig/PDF.md#val-parsexmppacket"
     },
     {
      "kind": "val",
-     "name": "parseXmpRdfGraph",
-     "spec": "val parseXmpRdfGraph : Word8Vector.vector -> RdfGraph.graph",
-     "doc": "`parseXmpRdfGraph bytes` parses an ISO 16684-1 XMP packet into a full `RdfGraph.graph` supporting arbitrary custom XMP schemas.\n\n",
-     "page": "sig/PDF.md#val-parsexmprdfgraph"
-    },
-    {
-     "kind": "val",
-     "name": "buildXmpRdfPacket",
-     "spec": "val buildXmpRdfPacket : RdfGraph.graph -> Word8Vector.vector",
-     "doc": "`buildXmpRdfPacket g` serializes an `RdfGraph.graph` into an ISO 16684-1 UTF-8 XMP packet wrapped in `<?xpacket ...?>`.\n\n",
-     "page": "sig/PDF.md#val-buildxmprdfpacket"
-    },
-    {
-     "kind": "val",
-     "name": "xmpRdfGraph",
-     "spec": "val xmpRdfGraph : document -> RdfGraph.graph option",
-     "doc": "`xmpRdfGraph doc` reads and parses the catalog `/Metadata` XMP stream of `doc` as an `RdfGraph.graph`, or returns `NONE` if absent.\n\n",
-     "page": "sig/PDF.md#val-xmprdfgraph"
-    },
-    {
-     "kind": "val",
-     "name": "withXmpRdfGraph",
-     "spec": "val withXmpRdfGraph : RdfGraph.graph -> document -> document",
-     "doc": "`withXmpRdfGraph g doc` attaches an uncompressed UTF-8 XMP `/Metadata` stream serialized from `RdfGraph.graph` `g` to `doc`.\n\n",
-     "page": "sig/PDF.md#val-withxmprdfgraph"
+     "name": "wrapXmpPacket",
+     "spec": "val wrapXmpPacket : Xml.element -> Word8Vector.vector",
+     "doc": "`wrapXmpPacket rdfRoot` wraps an `<rdf:RDF>` element in `<x:xmpmeta>` and ISO 16684-1 `<?xpacket ...?>` markers.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.SyntaxError` if XML serialization fails.\n\n**Example** `let val r = XmlBuild.ns {prefix = SOME \"rdf\", uri = \"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"} in String.isSubstring \"xpacket\" (Byte.bytesToString (wrapXmpPacket (#el r \"RDF\" [#decl r] []))) end`\n\n",
+     "page": "sig/PDF.md#val-wrapxmppacket"
     }
    ]
   },
@@ -561,40 +582,6 @@
      "spec": "val serializeObject : obj -> Word8Vector.vector",
      "doc": "`serializeObject ob` serializes `ob` to canonical ASCII-safe PDF COS bytes.\n\n**Raises** `PdfError` with `SyntaxError` if `ob` contains a non-finite `Real`.\n\n",
      "page": "sig/PDF_COS.md#val-serializeobject"
-    }
-   ]
-  },
-  "PDF_DRAW": {
-   "doc": "Demand-loaded one-way vector Draw.scene -\\> PDF 2.0 exporter inside lib/pdf\nwith subsetted OpenType Unicode font embedding and vector shading\n(lib/pdf -\\> lib/draw; future PDF rendering adds toDraw / rasterizePage).\n\n",
-   "page": "sig/PDF_DRAW.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "options",
-     "spec": "type options = {\n  version : Pdf.version,\n  title : string option,\n  author : string option,\n  embedOutlineFallback : bool\n}",
-     "doc": "Configuration options controlling PDF version, XMP metadata, and text outline fallback.\n\n",
-     "page": "sig/PDF_DRAW.md#type-options"
-    },
-    {
-     "kind": "val",
-     "name": "defaultOptions",
-     "spec": "val defaultOptions : options",
-     "doc": "Default PDF export options: `Pdf.Pdf2_0`, no title or author, `embedOutlineFallback = false`.\n\n**Example** `#version defaultOptions = Pdf.Pdf2_0 andalso not (#embedOutlineFallback defaultOptions)`\n\n",
-     "page": "sig/PDF_DRAW.md#val-defaultoptions"
-    },
-    {
-     "kind": "val",
-     "name": "fromDraw",
-     "spec": "val fromDraw : FontBook.t * options -> Draw.scene -> Pdf.document",
-     "doc": "`fromDraw (book, opts) sc` exports 2D vector scene `sc` into a single-page `Pdf.document`.\n\nMaps top-down point coordinates to PDF bottom-up user space and emits vector paths,\nshadings, extended graphics states, embedded images, and subsetted OpenType Unicode fonts.\n\n**Raises** `PdfCos.PdfError` if scene dimensions are non-finite or non-positive.\n\n**Example** `let val b = FontBook.default () val sc : Draw.scene = {widthPt = 100.0, heightPt = 80.0, background = SOME Color.white, root = Draw.Fill {contours = DrawPath.rect {minX = 10.0, minY = 10.0, maxX = 50.0, maxY = 40.0}, rule = Draw.NonZero, paint = Draw.Solid Color.black}} val d = fromDraw (b, defaultOptions) sc in Pdf.pageCount d = 1 andalso PdfValidate.isValid PdfValidate.ProfilePdf2_0 d end`\n\n",
-     "page": "sig/PDF_DRAW.md#val-fromdraw"
-    },
-    {
-     "kind": "val",
-     "name": "fromDrawBytes",
-     "spec": "val fromDrawBytes : FontBook.t * options -> Draw.scene -> Word8Vector.vector",
-     "doc": "`fromDrawBytes (book, opts) sc` exports `sc` and serializes it to deterministic PDF bytes.\n\nHonors `#version opts` (`%PDF-2.0` or `%PDF-1.7`).\n\n**Raises** `PdfCos.PdfError` if scene dimensions are non-finite or non-positive.\n\n**Example** `let val b = FontBook.default () val sc : Draw.scene = {widthPt = 64.0, heightPt = 64.0, background = SOME Color.white, root = Draw.Empty} val bytes = fromDrawBytes (b, defaultOptions) sc in Pdf.pageCount (Pdf.parse bytes) = 1 end`\n\n",
-     "page": "sig/PDF_DRAW.md#val-fromdrawbytes"
     }
    ]
   },
@@ -1031,7 +1018,6 @@
   "Pdf": "PDF",
   "PdfContent": "PDF_CONTENT",
   "PdfCos": "PDF_COS",
-  "PdfDraw": "PDF_DRAW",
   "PdfEdit": "PDF_EDIT",
   "PdfFilter": "PDF_FILTER",
   "PdfFont": "PDF_FONT",

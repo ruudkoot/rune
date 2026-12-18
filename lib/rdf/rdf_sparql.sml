@@ -211,11 +211,7 @@ struct
   fun freshBlank (st : pstate) =
     let val k = !(#bCtr st) in #bCtr st := k + 1; "sp" ^ Int.toString k end
 
-  fun hexVal c =
-    if c >= #"0" andalso c <= #"9" then SOME (Char.ord c - 48)
-    else if c >= #"a" andalso c <= #"f" then SOME (Char.ord c - 87)
-    else if c >= #"A" andalso c <= #"F" then SOME (Char.ord c - 55)
-    else NONE
+  val hexVal = Ascii.hexVal
 
   fun readHexU (st : pstate, k : int) =
     let
@@ -1119,12 +1115,23 @@ struct
            SOME a =>
              (case #value a of
                 XdmAtomic.AInteger k => SOME (Real.fromLargeInt k)
-              | XdmAtomic.ADecimal d => Real.fromString (String.translate (fn #"-" => "~" | c => String.str c) (XdmDecimal.toString d))
+              | XdmAtomic.ADecimal d => SOME (XdmDecimal.toReal d)
               | XdmAtomic.ADouble r => SOME r
               | XdmAtomic.AFloat f => SOME (Real32.toLarge f)
               | _ => NONE)
          | NONE => NONE)
     | termToReal _ = NONE
+
+  fun decimalArith (opName : string, d1 : XdmDecimal.decimal, d2 : XdmDecimal.decimal) : T.term option =
+    ((case opName of
+        "+" => SOME (T.decimalLit (XdmDecimal.toString (XdmDecimal.add (d1, d2))))
+      | "-" => SOME (T.decimalLit (XdmDecimal.toString (XdmDecimal.sub (d1, d2))))
+      | "*" => SOME (T.decimalLit (XdmDecimal.toString (XdmDecimal.mul (d1, d2))))
+      | "/" =>
+          if XdmDecimal.compare (d2, XdmDecimal.zero) = EQUAL then NONE
+          else SOME (T.decimalLit (XdmDecimal.toString (XdmDecimal.divWithPrecision 18 (d1, d2))))
+      | _ => NONE)
+     handle XdmDecimal.DecimalOverflow => NONE | XdmDecimal.DivideByZero => NONE)
 
   fun numArith (opName : string, t1 : T.term, t2 : T.term) : T.term option =
     case (t1, t2) of
@@ -1137,8 +1144,11 @@ struct
                      "+" => SOME (T.intLit (IntInf.+ (i1, i2)))
                    | "-" => SOME (T.intLit (IntInf.- (i1, i2)))
                    | "*" => SOME (T.intLit (IntInf.* (i1, i2)))
-                   | "/" => if i2 = IntInf.fromInt 0 then NONE else SOME (T.doubleLit (Real.fromLargeInt i1 / Real.fromLargeInt i2))
+                   | "/" => decimalArith ("/", XdmDecimal.fromIntInf i1, XdmDecimal.fromIntInf i2)
                    | _ => NONE)
+              | (XdmAtomic.ADecimal d1, XdmAtomic.ADecimal d2) => decimalArith (opName, d1, d2)
+              | (XdmAtomic.ADecimal d1, XdmAtomic.AInteger i2) => decimalArith (opName, d1, XdmDecimal.fromIntInf i2)
+              | (XdmAtomic.AInteger i1, XdmAtomic.ADecimal d2) => decimalArith (opName, XdmDecimal.fromIntInf i1, d2)
               | _ =>
                   (case (termToReal t1, termToReal t2) of
                      (SOME r1, SOME r2) =>
@@ -1151,10 +1161,7 @@ struct
                            | "/" => if Real.== (r2, 0.0) then NONE else SOME (r1 / r2)
                            | _ => NONE
                        in
-                         Option.map (fn v =>
-                           if #datatypeIri l1 = V.xsdDecimal andalso #datatypeIri l2 = V.xsdDecimal then
-                             T.decimalLit (String.translate (fn #"~" => "-" | c => String.str c) (Real.toString v))
-                           else T.doubleLit v) res
+                         Option.map T.doubleLit res
                        end
                    | _ => NONE))
          | _ => NONE)
@@ -1473,12 +1480,10 @@ struct
              | _ => NONE)
         | ("strlen", [a]) =>
             (case evalExpr (gr, b, a) of
-               SOME (T.Literal {lex, ...}) =>
-                 let fun ulen (i, k) = if i >= String.size lex then k else case Utf8.decode (lex, i) of SOME (_, sz) => ulen (i + sz, k + 1) | NONE => ulen (i + 1, k + 1)
-                 in SOME (T.intLit (IntInf.fromInt (ulen (0, 0)))) end
+               SOME (T.Literal {lex, ...}) => SOME (T.intLit (IntInf.fromInt (Utf8.size lex)))
              | _ => NONE)
-        | ("ucase", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, datatypeIri, lang, dir}) => SOME (T.Literal {lex = Ascii.toUpper lex, datatypeIri = datatypeIri, lang = lang, dir = dir}) | _ => NONE)
-        | ("lcase", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, datatypeIri, lang, dir}) => SOME (T.Literal {lex = Ascii.toLower lex, datatypeIri = datatypeIri, lang = lang, dir = dir}) | _ => NONE)
+        | ("ucase", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, datatypeIri, lang, dir}) => SOME (T.Literal {lex = CaseFold.toUpperString lex, datatypeIri = datatypeIri, lang = lang, dir = dir}) | _ => NONE)
+        | ("lcase", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, datatypeIri, lang, dir}) => SOME (T.Literal {lex = CaseFold.toLowerString lex, datatypeIri = datatypeIri, lang = lang, dir = dir}) | _ => NONE)
         | ("contains", [a, c]) => (case (evalExpr (gr, b, a), evalExpr (gr, b, c)) of (SOME (T.Literal {lex = s1, ...}), SOME (T.Literal {lex = s2, ...})) => SOME (T.boolLit (String.isSubstring s2 s1)) | _ => NONE)
         | ("strstarts", [a, c]) => (case (evalExpr (gr, b, a), evalExpr (gr, b, c)) of (SOME (T.Literal {lex = s1, ...}), SOME (T.Literal {lex = s2, ...})) => SOME (T.boolLit (String.isPrefix s2 s1)) | _ => NONE)
         | ("strends", [a, c]) => (case (evalExpr (gr, b, a), evalExpr (gr, b, c)) of (SOME (T.Literal {lex = s1, ...}), SOME (T.Literal {lex = s2, ...})) => SOME (T.boolLit (String.isSuffix s2 s1)) | _ => NONE)
@@ -1490,17 +1495,42 @@ struct
             (case (evalExpr (gr, b, sE), Option.mapPartial termToReal (evalExpr (gr, b, stE))) of
                (SOME (T.Literal {lex, datatypeIri, lang, dir}), SOME startR) =>
                  let
-                   val st0 = Int.max (0, Real.round startR - 1)
-                   val n = String.size lex
-                   val out =
-                     if st0 >= n then ""
+                   val cps = Vector.fromList (Utf8.explode lex)
+                   val n = Vector.length cps
+                   fun takeSlice (fromIdx, cnt) =
+                     if fromIdx >= n orelse cnt <= 0 then ""
                      else
-                       case rest of
-                         [lenE] =>
-                           (case Option.mapPartial termToReal (evalExpr (gr, b, lenE)) of
-                              SOME lr => String.substring (lex, st0, Int.min (n - st0, Int.max (0, Real.round lr)))
-                            | NONE => "")
-                       | _ => String.extract (lex, st0, NONE)
+                       let val stop = Int.min (n, fromIdx + cnt)
+                       in Utf8.implode (List.tabulate (stop - fromIdx, fn k => Vector.sub (cps, fromIdx + k))) end
+                   val out =
+                     if Real.isNan startR orelse (not (Real.isFinite startR) andalso startR > 0.0) then ""
+                     else
+                       let
+                         val start1 =
+                           if not (Real.isFinite startR) then 1 - n
+                           else Real.round startR handle Overflow => n + 1
+                       in
+                         case rest of
+                           [lenE] =>
+                             (case Option.mapPartial termToReal (evalExpr (gr, b, lenE)) of
+                                SOME lr =>
+                                  if Real.isNan lr orelse lr <= 0.0 then ""
+                                  else if not (Real.isFinite lr) then
+                                    takeSlice (Int.max (0, start1 - 1), n)
+                                  else
+                                    let
+                                      val lenI = Real.round lr handle Overflow => n + 1
+                                      val end1 = start1 + lenI
+                                      val from0 = Int.max (0, start1 - 1)
+                                      val to0 = Int.max (0, end1 - 1)
+                                    in
+                                      takeSlice (from0, to0 - from0)
+                                    end
+                              | NONE => "")
+                         | _ =>
+                             let val from0 = Int.max (0, start1 - 1)
+                             in takeSlice (from0, n - from0) end
+                       end
                  in SOME (T.Literal {lex = out, datatypeIri = datatypeIri, lang = lang, dir = dir}) end
              | _ => NONE)
         | ("strbefore", [a, c]) =>
@@ -1549,19 +1579,47 @@ struct
                      val rx = Regex.compile {dialect = Regex.XPath3_1, flags = rf, maxSteps = SOME 100000} pat
                    in SOME (T.Literal {lex = Regex.replace (rx, s, rep), datatypeIri = datatypeIri, lang = lang, dir = dir}) end) handle _ => NONE)
              | _ => NONE)
-        | ("abs", [a]) => Option.map (T.doubleLit o Real.abs) (Option.mapPartial termToReal (evalExpr (gr, b, a)))
-        | ("ceil", [a]) => Option.map (fn r => T.intLit (IntInf.fromInt (Real.ceil r))) (Option.mapPartial termToReal (evalExpr (gr, b, a)))
-        | ("floor", [a]) => Option.map (fn r => T.intLit (IntInf.fromInt (Real.floor r))) (Option.mapPartial termToReal (evalExpr (gr, b, a)))
-        | ("round", [a]) => Option.map (fn r => T.intLit (IntInf.fromInt (Real.round r))) (Option.mapPartial termToReal (evalExpr (gr, b, a)))
+        | ("abs", [a]) =>
+            (case evalExpr (gr, b, a) of
+               SOME (t as T.Literal lit) =>
+                 (case T.literalToAtomic lit of
+                    SOME {value = XdmAtomic.ADecimal d, ...} => SOME (T.decimalLit (XdmDecimal.toString (XdmDecimal.abs d)))
+                  | SOME {value = XdmAtomic.AInteger k, ...} => SOME (T.intLit (IntInf.abs k))
+                  | _ => Option.map (T.doubleLit o Real.abs) (termToReal t))
+             | _ => NONE)
+        | ("ceil", [a]) =>
+            (case evalExpr (gr, b, a) of
+               SOME (t as T.Literal lit) =>
+                 (case T.literalToAtomic lit of
+                    SOME {value = XdmAtomic.ADecimal d, ...} => SOME (T.decimalLit (IntInf.toString (XdmDecimal.ceiling d)))
+                  | SOME {value = XdmAtomic.AInteger k, ...} => SOME (T.intLit k)
+                  | _ => Option.map (fn r => T.intLit (IntInf.fromInt (Real.ceil r))) (termToReal t))
+             | _ => NONE)
+        | ("floor", [a]) =>
+            (case evalExpr (gr, b, a) of
+               SOME (t as T.Literal lit) =>
+                 (case T.literalToAtomic lit of
+                    SOME {value = XdmAtomic.ADecimal d, ...} => SOME (T.decimalLit (IntInf.toString (XdmDecimal.floor d)))
+                  | SOME {value = XdmAtomic.AInteger k, ...} => SOME (T.intLit k)
+                  | _ => Option.map (fn r => T.intLit (IntInf.fromInt (Real.floor r))) (termToReal t))
+             | _ => NONE)
+        | ("round", [a]) =>
+            (case evalExpr (gr, b, a) of
+               SOME (t as T.Literal lit) =>
+                 (case T.literalToAtomic lit of
+                    SOME {value = XdmAtomic.ADecimal d, ...} => SOME (T.decimalLit (XdmDecimal.toString (XdmDecimal.round (d, 0))))
+                  | SOME {value = XdmAtomic.AInteger k, ...} => SOME (T.intLit k)
+                  | _ => Option.map (fn r => T.intLit (IntInf.fromInt (Real.round r))) (termToReal t))
+             | _ => NONE)
         | ("rand", []) => let val (r, next) = Random.real (!rngRef) in rngRef := next; SOME (T.doubleLit r) end
         | ("now", []) => SOME (T.Literal {lex = nowStr, datatypeIri = V.xsdDateTime, lang = NONE, dir = NONE})
         | ("uuid", []) => SOME (T.Iri ("urn:uuid:" ^ nextUuid ()))
         | ("struuid", []) => SOME (T.stringLit (nextUuid ()))
-        | ("md5", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.fromBytes (Md5.digest lex))) | _ => NONE)
-        | ("sha1", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.fromBytes (Sha1.digest lex))) | _ => NONE)
-        | ("sha256", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.fromBytes (Sha256.digest lex))) | _ => NONE)
-        | ("sha384", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.fromBytes (Sha384.digest lex))) | _ => NONE)
-        | ("sha512", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.fromBytes (Sha512.digest lex))) | _ => NONE)
+        | ("md5", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.encodeString (Md5.digest lex))) | _ => NONE)
+        | ("sha1", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.encodeString (Sha1.digest lex))) | _ => NONE)
+        | ("sha256", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.encodeString (Sha256.digest lex))) | _ => NONE)
+        | ("sha384", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.encodeString (Sha384.digest lex))) | _ => NONE)
+        | ("sha512", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.encodeString (Sha512.digest lex))) | _ => NONE)
         | ("year", [a]) => (case Option.mapPartial (fn T.Literal l => T.literalToAtomic l | _ => NONE) (evalExpr (gr, b, a)) of SOME {value = XdmAtomic.ADateTime {year = SOME y, ...}, ...} => SOME (T.intLit y) | SOME {value = XdmAtomic.ADate {year = SOME y, ...}, ...} => SOME (T.intLit y) | _ => NONE)
         | ("month", [a]) => (case Option.mapPartial (fn T.Literal l => T.literalToAtomic l | _ => NONE) (evalExpr (gr, b, a)) of SOME {value = XdmAtomic.ADateTime {month = SOME m, ...}, ...} => SOME (T.intLit (IntInf.fromInt m)) | SOME {value = XdmAtomic.ADate {month = SOME m, ...}, ...} => SOME (T.intLit (IntInf.fromInt m)) | _ => NONE)
         | ("day", [a]) => (case Option.mapPartial (fn T.Literal l => T.literalToAtomic l | _ => NONE) (evalExpr (gr, b, a)) of SOME {value = XdmAtomic.ADateTime {day = SOME d, ...}, ...} => SOME (T.intLit (IntInf.fromInt d)) | SOME {value = XdmAtomic.ADate {day = SOME d, ...}, ...} => SOME (T.intLit (IntInf.fromInt d)) | _ => NONE)
@@ -2059,7 +2117,7 @@ struct
 
   fun parseJsonResults (s : string) : query_result =
     let
-      val jv = J.decode s handle J.Syntax (_, m) => RdfError.fail (RdfError.SparqlError, "RDF-SPARQL-JSON", m)
+      val jv = J.decode s handle JsonPos.JsonError e => RdfError.fail (RdfError.SparqlError, "RDF-SPARQL-JSON", #message e)
     in
       case jv of
         J.Object fs =>

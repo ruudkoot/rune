@@ -1,6 +1,6 @@
 # structure MidiSysEx
 
-[Musical Instrument Digital Interface](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **MidiSysEx**
+[Musical Instrument Digital Interface](../README.md) &rsaquo; Audio and MIDI &rsaquo; [Structures](../structures.md) &rsaquo; **MidiSysEx**
 
 |  |  |
 | --- | --- |

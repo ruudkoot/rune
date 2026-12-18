@@ -15,8 +15,9 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`ArchiveFs`](str/ArchiveFs.md) | :> | [`ARCHIVE_FS`](sig/ARCHIVE_FS.md) |  |  | [lib/archive/archive\_fs.sml](../../../lib/archive/archive_fs.sml) |
-| [`ArchiveIo`](str/ArchiveIo.md) | :> | [`ARCHIVE_IO`](sig/ARCHIVE_IO.md) |  |  | [lib/archive/archive\_io.sml](../../../lib/archive/archive_io.sml) |
+| [`ArchiveLimits`](str/ArchiveLimits.md) | :> | [`ARCHIVE_LIMITS`](sig/ARCHIVE_LIMITS.md) |  |  | [lib/archive/archive\_limits.sml](../../../lib/archive/archive_limits.sml) |
 | [`ArchivePath`](str/ArchivePath.md) | :> | [`ARCHIVE_PATH`](sig/ARCHIVE_PATH.md) |  |  | [lib/archive/archive\_path.sml](../../../lib/archive/archive_path.sml) |
+| [`ArchivePretty`](str/ArchivePretty.md) | :> | [`ARCHIVE_PRETTY`](sig/ARCHIVE_PRETTY.md) |  |  | [lib/archive/archive\_pretty.sml](../../../lib/archive/archive_pretty.sml) |
 | [`ArchiveTime`](str/ArchiveTime.md) | :> | [`ARCHIVE_TIME`](sig/ARCHIVE_TIME.md) |  |  | [lib/archive/archive\_time.sml](../../../lib/archive/archive_time.sml) |
 
 ---

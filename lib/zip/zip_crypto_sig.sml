@@ -2,7 +2,7 @@
    (APPNOTE section 6.1) and WinZip AE-1 / AE-2 (AES-128/192/256-CTR +
    PBKDF2-HMAC-SHA1 + constant-time HMAC-SHA1-80 authentication).
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ZIP_CRYPTO =
 sig
   (* Raised on wrong password, failed HMAC authentication, or truncated cipher streams. *)
@@ -27,6 +27,11 @@ sig
     {password : string, checkByte : Word8.word, rng : Random.gen}
     -> {cipher : cipher, header12 : Word8Vector.vector, rng : Random.gen}
 
+  (* `newTraditionalEncryptorWith {password, checkByte, rng}` creates a ZipCrypto encryptor using `CryptoRandom.osBytes` when `rng = NONE`, or `rng` when `SOME`. *)
+  val newTraditionalEncryptorWith :
+    {password : string, checkByte : Word8.word, rng : Random.gen option}
+    -> {cipher : cipher, header12 : Word8Vector.vector, rng : Random.gen option}
+
   (* ---- WinZip AE-1 / AE-2 (AES-128 / 192 / 256 CTR + HMAC-SHA1-80) ---- *)
 
   (* `saltLength s` is `8` for `Aes128`, `12` for `Aes192`, and `16` for `Aes256`.
@@ -45,6 +50,11 @@ sig
   val newAesEncryptor :
     {password : string, strength : ZipFormat.aes_strength, rng : Random.gen}
     -> {cipher : cipher, salt : Word8Vector.vector, pwdVerify : Word8Vector.vector, rng : Random.gen}
+
+  (* `newAesEncryptorWith {password, strength, rng}` generates the AES salt using `CryptoRandom.osBytes` when `rng = NONE`, or `rng` when `SOME`. *)
+  val newAesEncryptorWith :
+    {password : string, strength : ZipFormat.aes_strength, rng : Random.gen option}
+    -> {cipher : cipher, salt : Word8Vector.vector, pwdVerify : Word8Vector.vector, rng : Random.gen option}
 
   (* `processChunk (c, sl)` encrypts or decrypts `sl`, updating running HMAC state on WinZip AES ciphers. *)
   val processChunk : cipher * Word8VectorSlice.slice -> Word8Vector.vector

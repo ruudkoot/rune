@@ -21,7 +21,7 @@ struct
   structure TermMap = OrdMapFn (TermKey)
   structure TermSet = OrdSetFn (TermKey)
   structure TripleSet = OrdSetFn (TripleKey)
-  structure StrSet = OrdSetFn (struct type ord_key = string val compare = String.compare end)
+  structure StrSet = StringSet
 
   (* SPO, POS, and OSP nested indexes give O(log N + K) pattern lookups *)
   type graph = {
@@ -53,7 +53,7 @@ struct
     case TermMap.find (m, k) of
       NONE => m
     | SOME cur =>
-        let val cur' = TripleSet.delete (cur, t) handle _ => cur
+        let val cur' = TripleSet.remove (cur, t) handle _ => cur
         in if TripleSet.isEmpty cur' then TermMap.remove (m, k) else TermMap.insert (m, k, cur') end
 
   fun add (t : T.triple, g : graph) : graph =
@@ -73,14 +73,14 @@ struct
   fun remove (t : T.triple, g : graph) : graph =
     if not (TripleSet.member (#all g, t)) then g
     else {
-      all = TripleSet.delete (#all g, t),
+      all = TripleSet.remove (#all g, t),
       spo = idxRemove (#s t, t, #spo g),
       pos = idxRemove (#p t, t, #pos g),
       osp = idxRemove (#obj t, t, #osp g)
     }
 
   fun contains (g : graph, t : T.triple) = TripleSet.member (#all g, t)
-  fun size (g : graph) = TripleSet.numItems (#all g)
+  fun size (g : graph) = TripleSet.size (#all g)
   fun isEmpty (g : graph) = TripleSet.isEmpty (#all g)
   fun triples (g : graph) = TripleSet.toList (#all g)
 
@@ -100,7 +100,7 @@ struct
           val best =
             case buckets of
               [] => #all g
-            | b :: bs => List.foldl (fn (x, m) => if TripleSet.numItems x < TripleSet.numItems m then x else m) b bs
+            | b :: bs => List.foldl (fn (x, m) => if TripleSet.size x < TripleSet.size m then x else m) b bs
           fun ok (t : T.triple) =
             (case s of NONE => true | SOME sv => T.sameTerm (#s t, sv))
             andalso (case p of NONE => true | SOME pv => T.sameTerm (#p t, pv))
@@ -109,9 +109,9 @@ struct
           List.filter ok (TripleSet.toList best)
         end
 
-  fun subjects (g : graph) = TermMap.listKeys (#spo g)
-  fun predicates (g : graph) = TermMap.listKeys (#pos g)
-  fun objects (g : graph) = TermMap.listKeys (#osp g)
+  fun subjects (g : graph) = TermMap.keys (#spo g)
+  fun predicates (g : graph) = TermMap.keys (#pos g)
+  fun objects (g : graph) = TermMap.keys (#osp g)
 
   fun objectsOf (g : graph, s : T.term, p : T.term) : T.term list =
     List.map #obj (match g {s = SOME s, p = SOME p, obj = NONE})
@@ -241,7 +241,7 @@ struct
 
   fun defaultGraph (ds : dataset) = #def ds
   fun namedGraph (ds : dataset, nm : T.term) = TermMap.find (#named ds, nm)
-  fun namedGraphNames (ds : dataset) = TermMap.listKeys (#named ds)
+  fun namedGraphNames (ds : dataset) = TermMap.keys (#named ds)
 
   fun withDefaultGraph (g, ds : dataset) : dataset = {def = g, named = #named ds}
 
@@ -298,7 +298,7 @@ struct
     let
       val defQs = List.map (fn {s, p, obj} => {s = s, p = p, obj = obj, g = T.DefaultGraph}) (triples (#def ds))
       val namedQs = List.concat (List.map (fn (nm, gr) =>
-        List.map (fn {s, p, obj} => {s = s, p = p, obj = obj, g = T.NamedGraph nm}) (triples gr)) (TermMap.listItemsi (#named ds)))
+        List.map (fn {s, p, obj} => {s = s, p = p, obj = obj, g = T.NamedGraph nm}) (triples gr)) (TermMap.toList (#named ds)))
     in defQs @ namedQs end
 
   fun matchQuads (ds : dataset) {s, p, obj, g} : T.quad list =
@@ -313,7 +313,7 @@ struct
         let
           val defQs = List.map (fn {s, p, obj} => {s = s, p = p, obj = obj, g = T.DefaultGraph}) (match (#def ds) {s = s, p = p, obj = obj})
           val namedQs = List.concat (List.map (fn (nm, gr) =>
-            List.map (fn {s, p, obj} => {s = s, p = p, obj = obj, g = T.NamedGraph nm}) (match gr {s = s, p = p, obj = obj})) (TermMap.listItemsi (#named ds)))
+            List.map (fn {s, p, obj} => {s = s, p = p, obj = obj, g = T.NamedGraph nm}) (match gr {s = s, p = p, obj = obj})) (TermMap.toList (#named ds)))
         in defQs @ namedQs end
 
   fun unionGraph (ds : dataset) : graph =

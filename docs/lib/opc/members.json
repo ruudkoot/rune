@@ -608,7 +608,7 @@
     {
      "kind": "val",
      "name": "openSource",
-     "spec": "val openSource : limits -> ArchiveIo.source -> cfb",
+     "spec": "val openSource : limits -> ByteSource.source -> cfb",
      "doc": "`openSource lim src` opens a CFB container backed by `src` under `lim`.\n\n",
      "page": "sig/OPC_CFB.md#val-opensource"
     },
@@ -975,36 +975,36 @@
     {
      "kind": "datatype",
      "name": "digest_alg",
-     "spec": "datatype digest_alg = DSha1 | DSha256 | DSha384 | DSha512",
+     "spec": "datatype digest_alg = datatype XmlDsig.digest_alg",
      "doc": "Digest algorithms supported in XMLDSig `<ds:DigestMethod>`.\n\n",
      "page": "sig/OPC_SIG.md#type-digest_alg"
     },
     {
      "kind": "datatype",
      "name": "sig_alg",
-     "spec": "datatype sig_alg =\n    RsaSha1\n  | RsaSha256\n  | RsaSha384\n  | RsaSha512\n  | EcdsaSha256\n  | EcdsaSha384",
+     "spec": "datatype sig_alg = datatype XmlDsig.sig_alg",
      "doc": "Signature algorithms supported in XMLDSig `<ds:SignatureMethod>`.\n\n",
      "page": "sig/OPC_SIG.md#type-sig_alg"
     },
     {
      "kind": "datatype",
      "name": "public_key",
-     "spec": "datatype public_key =\n    PubRsa of {n : IntInf.int, e : IntInf.int}\n  | PubEcdsaP256 of {x : IntInf.int, y : IntInf.int}\n  | PubEcdsaP384 of {x : IntInf.int, y : IntInf.int}\n  | PubUnknown of string",
-     "doc": "Decoded public key extracted from an X.509 `SubjectPublicKeyInfo`.\n\n",
+     "spec": "datatype public_key = datatype XmlDsig.public_key",
+     "doc": "Public key extracted from an X.509 `SubjectPublicKeyInfo`.\n\n",
      "page": "sig/OPC_SIG.md#type-public_key"
     },
     {
      "kind": "type",
      "name": "cert_info",
-     "spec": "type cert_info = {\n  subject : string,\n  issuer : string,\n  serialHex : string,\n  notBefore : DateTime.instant option,\n  notAfter : DateTime.instant option,\n  publicKey : public_key,\n  der : Word8Vector.vector\n}",
+     "spec": "type cert_info = XmlDsig.cert_info",
      "doc": "Parsed X.509 certificate summary extracted via `lib/asn1`.\n\n",
      "page": "sig/OPC_SIG.md#type-cert_info"
     },
     {
      "kind": "datatype",
      "name": "private_key",
-     "spec": "datatype private_key =\n    RsaKey of {n : IntInf.int, e : IntInf.int, d : IntInf.int}\n  | EcdsaP256Key of {d : IntInf.int}\n  | EcdsaP384Key of {d : IntInf.int}\n  | Pkcs8Der of Word8Vector.vector",
-     "doc": "Private key material for signing (`Pkcs8Der` parses unencrypted PKCS\\#8 DER via `lib/asn1`).\n\n",
+     "spec": "datatype private_key = datatype XmlDsig.private_key",
+     "doc": "Private key material for signing (from `lib/pki`).\n\n",
      "page": "sig/OPC_SIG.md#type-private_key"
     },
     {
@@ -1017,7 +1017,7 @@
     {
      "kind": "datatype",
      "name": "verify_status",
-     "spec": "datatype verify_status =\n    Valid\n  | DigestMismatch of {reference : string}\n  | SignatureInvalid of string\n  | UnsupportedAlgorithm of string\n  | MalformedSignature of string",
+     "spec": "datatype verify_status = datatype XmlDsig.verify_status",
      "doc": "Verification verdict for one OPC digital signature.\n\n",
      "page": "sig/OPC_SIG.md#type-verify_status"
     },

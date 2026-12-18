@@ -179,12 +179,20 @@ sig
      Example: `let val img = Image.fromBytes {width = 2, height = 2, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w64, 0w64, 0w64, 0w64]} val out = decodeWith defaultDecodeOptions (encode img) in Image.layout out = Image.Gray8 end` *)
   val decodeWith : decode_options -> Word8Vector.vector -> Image.t
 
+  (* `decodeWithLimits limits bytes` decodes a JPEG stream enforcing `limits` with default decoder options.
+
+     Raises: `JpegError` with `LimitExceeded` if dimensions, pixels, or metadata exceed `limits`, or on any JPEG decoding error. *)
+  val decodeWithLimits : limits -> Word8Vector.vector -> Image.t
+
   (* `decodeDocument {limits, upsampling, dct, applyExifOrientation} bytes` decodes both pixel image and full metadata.
 
      Raises: `JpegError` if the stream is malformed, truncated, violates `limits`, or uses unsupported modes.
 
      Example: `let val img = Image.fromBytes {width = 3, height = 2, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (18, fn _ => 0w120)} val doc = decodeDocument defaultDecodeOptions (encode img) in #width (#info doc) = 3 andalso Image.height (#image doc) = 2 end` *)
   val decodeDocument : decode_options -> Word8Vector.vector -> document
+
+  (* `decodeDocumentWithLimits limits bytes` decodes both pixel image and metadata enforcing `limits` with default decoder options. *)
+  val decodeDocumentWithLimits : limits -> Word8Vector.vector -> document
 
   (* ---- Encoding (Baseline SOF0 and Progressive SOF2) ---- *)
 
@@ -205,4 +213,49 @@ sig
 
      Example: `let val img = Image.fromBytes {width = 4, height = 4, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (48, fn _ => 0w128)} val opts = {quality = 90, subsampling = Sub444, progressive = true, optimizeHuffman = true, restartInterval = 0, dct = FastIntLlm, customQuantTables = NONE, metadata = defaultMetadata} in #mode (inspectHeader (encodeWith opts img)) = Progressive end` *)
   val encodeWith : encode_options -> Image.t -> Word8Vector.vector
+
+  (* ---- File I/O and lossless metadata editing ---- *)
+
+  (* `inspectHeaderFile path` reads JPEG header markers up to `SOS` from `path` in O(1) without reading entropy scan payloads. *)
+  val inspectHeaderFile : string -> header_info
+
+  (* `decodeFile path` reads `path` and decodes it using `defaultDecodeOptions`. *)
+  val decodeFile : string -> Image.t
+
+  (* `decodeFileWith opts path` reads `path` and decodes it with explicit `opts`. *)
+  val decodeFileWith : decode_options -> string -> Image.t
+
+  (* `decodeFileWithLimits limits path` reads `path` and decodes it enforcing `limits`. *)
+  val decodeFileWithLimits : limits -> string -> Image.t
+
+  (* `decodeDocumentFile opts path` reads `path` and decodes both pixels and metadata using `opts`. *)
+  val decodeDocumentFile : decode_options -> string -> document
+
+  (* `decodeDocumentFileWithLimits limits path` reads `path` and decodes both pixels and metadata enforcing `limits`. *)
+  val decodeDocumentFileWithLimits : limits -> string -> document
+
+  (* `writeFile path img` encodes `img` with `defaultEncodeOptions` and writes it to `path`. *)
+  val writeFile : string -> Image.t -> unit
+
+  (* `writeFileWith opts path img` encodes `img` with `opts` and writes it to `path`. *)
+  val writeFileWith : encode_options -> string -> Image.t -> unit
+
+  (* `writeAtomic path img` encodes `img` with `defaultEncodeOptions` and writes it atomically to `path` via `FileIo.withAtomicFile`. *)
+  val writeAtomic : string -> Image.t -> unit
+
+  (* `writeAtomicWith opts path img` encodes `img` with `opts` and writes it atomically to `path` via `FileIo.withAtomicFile`. *)
+  val writeAtomicWith : encode_options -> string -> Image.t -> unit
+
+  (* `updateMetadata f bytes` updates `APPn` and `COM` metadata markers in `bytes` by applying `f` without decoding or re-encoding DCT coefficients or Huffman scan data.
+
+     Raises: `JpegError` if `bytes` has invalid header markers or the updated metadata exceeds marker segment limits.
+
+     Example: `let val img = Image.fromBytes {width = 2, height = 2, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (12, fn _ => 0w100)} val b0 = encode img val b1 = updateMetadata (fn m => {jfif = #jfif m, exif = #exif m, icc = #icc m, adobe = #adobe m, comments = ["hi"], rawAppMarkers = #rawAppMarkers m}) b0 val info = inspectHeader b1 in #comments (#metadata info) = ["hi"] end` *)
+  val updateMetadata : (metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector
+
+  (* `updateMetadataFile f path` updates JPEG metadata in `path` without re-encoding image scans and writes back to `path`. *)
+  val updateMetadataFile : (metadata -> metadata) -> string -> unit
+
+  (* `updateMetadataAtomic f path` updates JPEG metadata in `path` without re-encoding image scans and replaces `path` atomically. *)
+  val updateMetadataAtomic : (metadata -> metadata) -> string -> unit
 end

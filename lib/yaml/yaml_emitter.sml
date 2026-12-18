@@ -48,7 +48,7 @@ struct
       val cb = CharBuf.new (n + 8)
       val () = CharBuf.pushChar (cb, #"\"")
       fun loop i =
-        if i >= n then (CharBuf.pushChar (cb, #"\""); CharBuf.contents cb)
+        if i >= n then (CharBuf.pushChar (cb, #"\""); CharBuf.toString cb)
         else
           let val b = Char.ord (String.sub (s, i)) in
             if b < 0x80 then
@@ -115,7 +115,7 @@ struct
       val cb = CharBuf.new (n + 4)
       val () = CharBuf.pushChar (cb, #"'")
       fun loop i =
-        if i >= n then (CharBuf.pushChar (cb, #"'"); CharBuf.contents cb)
+        if i >= n then (CharBuf.pushChar (cb, #"'"); CharBuf.toString cb)
         else
           let val c = String.sub (s, i) in
             if c = #"'" then CharBuf.pushString (cb, "''")
@@ -177,7 +177,7 @@ struct
              emitLines ls)
       val () = emitLines lines
     in
-      CharBuf.contents cb
+      CharBuf.toString cb
     end
 
   fun formatTag (tag : string) : string =

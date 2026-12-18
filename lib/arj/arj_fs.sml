@@ -9,14 +9,8 @@ struct
   datatype symlink_pack_policy = datatype ArchiveFs.symlink_pack_policy
   type extract_report = ArchiveFs.extract_report
 
-  datatype hardlink_extract_policy =
-      HardlinkReject
-    | HardlinkIgnore
-    | HardlinkExtractSafe
-
-  datatype special_device_policy =
-      SpecialReject
-    | SpecialIgnore
+  datatype hardlink_extract_policy = datatype ArchiveFs.hardlink_extract_policy
+  datatype special_device_policy = datatype ArchiveFs.special_file_policy
 
   type extract_options = {
     readOptions : Arj.read_options,
@@ -63,32 +57,62 @@ struct
   fun fail (kind, entry, msg) =
     raise Arj.ArjError {kind = kind, entry = entry, offset = NONE, message = msg}
 
+  fun mapFsError (entryName : string) (err : ArchiveFs.fs_error) =
+    case err of
+      ArchiveFs.EscapedRoot p =>
+        fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
+              "extracted path escaped destination root: " ^ p)
+    | ArchiveFs.SymlinkTraversal p =>
+        fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
+              "refusing to traverse symlink during extraction: " ^ p)
+    | ArchiveFs.BlockedByFile p =>
+        fail (Arj.IoError, SOME entryName,
+              "non-directory blocks directory creation: " ^ p)
+
+  fun mapExistingError (entryName : string) (err : ArchiveFs.existing_error) =
+    case err of
+      ArchiveFs.TargetExists p =>
+        fail (Arj.IoError, SOME entryName, "target already exists: " ^ p)
+    | ArchiveFs.ExistingSymlink p =>
+        fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
+              "refusing to overwrite existing symlink: " ^ p)
+    | ArchiveFs.CannotOverwriteDirectory p =>
+        fail (Arj.IoError, SOME entryName, "cannot overwrite directory: " ^ p)
+
+  fun mapHardlinkError (entryName : string) (err : ArchiveFs.hardlink_error) =
+    case err of
+      ArchiveFs.UnsafeTargetPath (iss, tgt) =>
+        fail (Arj.UnsafePath iss, SOME entryName, "unsafe hardlink target rejected: " ^ tgt)
+    | ArchiveFs.MissingTarget tgt =>
+        fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
+              "hardlink target missing or is symlink: " ^ tgt)
+    | ArchiveFs.SymlinkTarget tgt =>
+        fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
+              "hardlink target missing or is symlink: " ^ tgt)
+    | ArchiveFs.DirectoryTarget tgt =>
+        fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
+              "refusing hardlink to directory: " ^ tgt)
+    | ArchiveFs.EscapedTarget tgt =>
+        fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
+              "hardlink target escaped extraction root: " ^ tgt)
+    | ArchiveFs.HardlinkFsError fe => mapFsError entryName fe
+    | ArchiveFs.HardlinkExistingError ee => mapExistingError entryName ee
+
   fun mkdirsSafe (rootReal : string, relSegments : string list, entryName : string) : string * int =
     ArchiveFs.mkdirsSafe {
       rootReal = rootReal,
       relSegments = relSegments,
-      onError = fn err =>
-        case err of
-          ArchiveFs.EscapedRoot p =>
-            fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
-                  "extracted path escaped destination root: " ^ p)
-        | ArchiveFs.SymlinkTraversal p =>
-            fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
-                  "refusing to traverse symlink during extraction: " ^ p)
-        | ArchiveFs.BlockedByFile p =>
-            fail (Arj.IoError, SOME entryName,
-                  "non-directory blocks directory creation: " ^ p)
+      onError = mapFsError entryName
     }
 
   fun extractToDir (opts : extract_options) {archive : Arj.archive, destDir : string} : extract_report =
     let
-      val () =
-        if not (ArchiveFs.pathExists destDir) then OS.FileSys.mkDir destDir else ()
-      val rootReal = OS.FileSys.fullPath destDir
+      val rootReal = ArchiveFs.ensureDestRoot destDir
       val lims = #limits (#readOptions opts)
       val filesExtracted = ref 0
       val dirsCreated = ref 0
       val symlinksCreated = ref 0
+      val hardlinksCreated = ref 0
       val entriesSkipped = ref 0
       val bytesWritten = ref (IntInf.fromInt 0)
 
@@ -104,20 +128,13 @@ struct
         end
 
       fun checkExisting (destPath : string, nm : string) : bool =
-        if ArchiveFs.pathExists destPath then
-          if OS.FileSys.isLink destPath then
-            case #overwrite opts of
-              Overwrite => (OS.FileSys.remove destPath; false)
-            | SkipExisting => true
-            | FailIfExists =>
-                fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME nm,
-                      "refusing to overwrite existing symlink: " ^ destPath)
-          else
-            case #overwrite opts of
-              FailIfExists => fail (Arj.IoError, SOME nm, "target already exists: " ^ destPath)
-            | SkipExisting => true
-            | Overwrite => false
-        else false
+        case ArchiveFs.checkExisting {
+               overwrite = #overwrite opts,
+               targetPath = destPath,
+               onError = mapExistingError nm
+             } of
+          ArchiveFs.Proceed => false
+        | ArchiveFs.Skip => true
 
       fun extractOne (e : Arj.entry) =
         let
@@ -167,10 +184,8 @@ struct
                                         "symlink target escapes extraction root: " ^ target)
                                 else
                                   let
-                                    val (parentSegs, leaf) =
-                                      case List.rev segs of
-                                        l :: pRev => (List.rev pRev, l)
-                                      | [] => fail (Arj.UnsafePath ArjFormat.EmptyPath, SOME nm, "empty symlink path")
+                                    val (parentSegs, leaf) = ArchiveFs.splitParentAndLeaf segs
+                                    val () = if leaf = "" then fail (Arj.UnsafePath ArjFormat.EmptyPath, SOME nm, "empty symlink path") else ()
                                     val (parentDir, created) = mkdirsSafe (rootReal, parentSegs, nm)
                                     val () = dirsCreated := !dirsCreated + created
                                     val destPath = OS.Path.concat (parentDir, leaf)
@@ -178,8 +193,7 @@ struct
                                   in
                                     if skip then entriesSkipped := !entriesSkipped + 1
                                     else
-                                      (if ArchiveFs.pathExists destPath then OS.FileSys.remove destPath else ();
-                                       Posix.FileSys.symlink {old = target, new = destPath};
+                                      (Posix.FileSys.symlink {old = target, new = destPath};
                                        symlinksCreated := !symlinksCreated + 1)
                                   end)
                        | SOME (ArjFormat.UxHardlink target) =>
@@ -189,41 +203,22 @@ struct
                                       "hardlink extraction rejected by policy: " ^ nm)
                             | HardlinkIgnore => entriesSkipped := !entriesSkipped + 1
                             | HardlinkExtractSafe =>
-                                let
-                                  val cleanTarget =
-                                    case ArchivePath.validateSafePath target of
-                                      ArchivePath.SafePath p => p
-                                    | ArchivePath.UnsafePath iss =>
-                                        fail (Arj.UnsafePath iss, SOME nm, "unsafe hardlink target rejected: " ^ target)
-                                  val targetPath =
-                                    List.foldl (fn (seg, acc) => OS.Path.concat (acc, seg))
-                                               rootReal (ArchivePath.splitSegments cleanTarget)
-                                  val () =
-                                    if not (ArchiveFs.pathExists targetPath) orelse OS.FileSys.isLink targetPath then
-                                      fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME nm,
-                                            "hardlink target missing or is symlink: " ^ target)
-                                    else
-                                      let val canon = OS.FileSys.fullPath targetPath
-                                      in
-                                        if canon = rootReal orelse String.isPrefix (rootReal ^ "/") canon then ()
-                                        else fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME nm,
-                                                   "hardlink target escaped extraction root: " ^ target)
-                                      end
-                                  val (parentSegs, leaf) =
-                                    case List.rev segs of
-                                      l :: pRev => (List.rev pRev, l)
-                                    | [] => fail (Arj.UnsafePath ArjFormat.EmptyPath, SOME nm, "empty hardlink path")
-                                  val (parentDir, created) = mkdirsSafe (rootReal, parentSegs, nm)
-                                  val () = dirsCreated := !dirsCreated + created
-                                  val destPath = OS.Path.concat (parentDir, leaf)
-                                  val skip = checkExisting (destPath, nm)
-                                in
-                                  if skip then entriesSkipped := !entriesSkipped + 1
-                                  else
-                                    (if ArchiveFs.pathExists destPath then OS.FileSys.remove destPath else ();
-                                     Posix.FileSys.link {old = targetPath, new = destPath};
-                                     filesExtracted := !filesExtracted + 1)
-                                end)
+                                if null segs then fail (Arj.UnsafePath ArjFormat.EmptyPath, SOME nm, "empty hardlink path")
+                                else
+                                  let
+                                    val {dirsCreated = created, created = madeLink} =
+                                      ArchiveFs.createHardlinkSafe {
+                                        rootReal = rootReal,
+                                        entrySegments = segs,
+                                        targetRaw = target,
+                                        overwrite = #overwrite opts,
+                                        onError = mapHardlinkError nm
+                                      }
+                                    val () = dirsCreated := !dirsCreated + created
+                                  in
+                                    if madeLink then hardlinksCreated := !hardlinksCreated + 1
+                                    else entriesSkipped := !entriesSkipped + 1
+                                  end)
                        | _ =>
                            (case #specialDevices opts of
                               SpecialReject =>
@@ -284,6 +279,7 @@ struct
       {filesExtracted = !filesExtracted,
        dirsCreated = !dirsCreated,
        symlinksCreated = !symlinksCreated,
+       hardlinksCreated = !hardlinksCreated,
        entriesSkipped = !entriesSkipped,
        bytesWritten = !bytesWritten}
     end
@@ -345,7 +341,6 @@ struct
 
   fun packDir (opts : pack_options) {sourceDir : string, outArjPath : string} : unit =
     let
-      val w = ArjStream.writeToFile (#writeOptions opts) outArjPath
       val items =
         ArchiveFs.walkDirSorted {
           rootDir = sourceDir,
@@ -353,36 +348,44 @@ struct
           includeEmptyDirs = #includeEmptyDirs opts,
           filter = #filter opts
         }
-      fun emitOne it =
-        case it of
-          ArchiveFs.WalkEmptyDir {relPath, ...} => ArjStream.addDirectory w relPath
-        | ArchiveFs.WalkFile {relPath, fullPath} =>
-            streamFileIntoWriter (w, relPath, fullPath, #writeOptions opts)
-        | ArchiveFs.WalkSymlink {relPath, target, ...} =>
-            let
-              val mtime =
-                if #reproducible (#writeOptions opts) then #fixedTime (#writeOptions opts)
-                else NONE
-            in
-              ArjStream.addSymlink w {name = relPath, target = target, mtime = mtime}
-            end
     in
-      (List.app emitOne items; ArjStream.finishWriter w)
-      handle ex => (ArjStream.finishWriter w handle _ => (); raise ex)
+      FileIo.withAtomicFile outArjPath (fn sink =>
+        let
+          val w = ArjStream.newWriter (#writeOptions opts) sink
+          fun emitOne it =
+            case it of
+              ArchiveFs.WalkEmptyDir {relPath, ...} => ArjStream.addDirectory w relPath
+            | ArchiveFs.WalkFile {relPath, fullPath} =>
+                streamFileIntoWriter (w, relPath, fullPath, #writeOptions opts)
+            | ArchiveFs.WalkSymlink {relPath, target, ...} =>
+                let
+                  val mtime =
+                    if #reproducible (#writeOptions opts) then #fixedTime (#writeOptions opts)
+                    else NONE
+                in
+                  ArjStream.addSymlink w {name = relPath, target = target, mtime = mtime}
+                end
+        in
+          List.app emitOne items;
+          ArjStream.finishWriter w
+        end)
     end
 
   fun packPaths (opts : pack_options) {items : (string * string) list, outArjPath : string} : unit =
     let
-      val w = ArjStream.writeToFile (#writeOptions opts) outArjPath
       val ordered =
         if #sortEntries (#writeOptions opts) orelse #reproducible (#writeOptions opts) then
           ListSort.sort (fn ((a, _), (b, _)) => String.compare (a, b)) items
         else items
     in
-      (List.app (fn (arcName, diskPath) =>
-         if OS.FileSys.isDir diskPath then ArjStream.addDirectory w arcName
-         else streamFileIntoWriter (w, arcName, diskPath, #writeOptions opts)) ordered;
-       ArjStream.finishWriter w)
-      handle ex => (ArjStream.finishWriter w handle _ => (); raise ex)
+      FileIo.withAtomicFile outArjPath (fn sink =>
+        let
+          val w = ArjStream.newWriter (#writeOptions opts) sink
+        in
+          List.app (fn (arcName, diskPath) =>
+            if OS.FileSys.isDir diskPath then ArjStream.addDirectory w arcName
+            else streamFileIntoWriter (w, arcName, diskPath, #writeOptions opts)) ordered;
+          ArjStream.finishWriter w
+        end)
     end
 end

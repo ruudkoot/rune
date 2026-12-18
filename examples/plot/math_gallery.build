@@ -1,1 +1,2 @@
+libraries color geom2d math opentype image png tiff svg svg/draw pdf pdf/draw font draw plot end
 files math_gallery.sml end

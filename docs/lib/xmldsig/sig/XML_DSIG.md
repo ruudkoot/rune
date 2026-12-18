@@ -37,33 +37,11 @@ sig
   val <a href="#val-uric14n10">uriC14n10</a> : string
   val <a href="#val-uric14n11">uriC14n11</a> : string
   val <a href="#val-uriexcc14n">uriExcC14n</a> : string
-  datatype <a href="#type-digest_alg">digest_alg</a> = <a href="#con-dsha1">DSha1</a> | <a href="#con-dsha256">DSha256</a> | <a href="#con-dsha384">DSha384</a> | <a href="#con-dsha512">DSha512</a>
-  datatype <a href="#type-sig_alg">sig_alg</a> =
-      <a href="#con-rsasha1">RsaSha1</a>
-    | <a href="#con-rsasha256">RsaSha256</a>
-    | <a href="#con-rsasha384">RsaSha384</a>
-    | <a href="#con-rsasha512">RsaSha512</a>
-    | <a href="#con-ecdsasha256">EcdsaSha256</a>
-    | <a href="#con-ecdsasha384">EcdsaSha384</a>
-  datatype <a href="#type-public_key">public_key</a> =
-      <a href="#con-pubrsa">PubRsa</a> of {<a href="#fld-pubrsa.n">n</a> : IntInf.int, <a href="#fld-pubrsa.e">e</a> : IntInf.int}
-    | <a href="#con-pubecdsap256">PubEcdsaP256</a> of {<a href="#fld-pubecdsap256.x">x</a> : IntInf.int, <a href="#fld-pubecdsap256.y">y</a> : IntInf.int}
-    | <a href="#con-pubecdsap384">PubEcdsaP384</a> of {<a href="#fld-pubecdsap384.x">x</a> : IntInf.int, <a href="#fld-pubecdsap384.y">y</a> : IntInf.int}
-    | <a href="#con-pubunknown">PubUnknown</a> of string
-  type <a href="#type-cert_info">cert_info</a> = {
-    <a href="#fld-cert_info.subject">subject</a> : string,
-    <a href="#fld-cert_info.issuer">issuer</a> : string,
-    <a href="#fld-cert_info.serialhex">serialHex</a> : string,
-    <a href="#fld-cert_info.notbefore">notBefore</a> : DateTime.instant option,
-    <a href="#fld-cert_info.notafter">notAfter</a> : DateTime.instant option,
-    <a href="#fld-cert_info.publickey">publicKey</a> : public_key,
-    <a href="#fld-cert_info.der">der</a> : Word8Vector.vector
-  }
-  datatype <a href="#type-private_key">private_key</a> =
-      <a href="#con-rsakey">RsaKey</a> of {<a href="#fld-rsakey.n">n</a> : IntInf.int, <a href="#fld-rsakey.e">e</a> : IntInf.int, <a href="#fld-rsakey.d">d</a> : IntInf.int}
-    | <a href="#con-ecdsap256key">EcdsaP256Key</a> of {<a href="#fld-ecdsap256key.d">d</a> : IntInf.int}
-    | <a href="#con-ecdsap384key">EcdsaP384Key</a> of {<a href="#fld-ecdsap384key.d">d</a> : IntInf.int}
-    | <a href="#con-pkcs8der">Pkcs8Der</a> of Word8Vector.vector
+  type <a href="#type-digest_alg">digest_alg</a> = PkiAlg.hash_alg
+  type <a href="#type-sig_alg">sig_alg</a> = PkiAlg.sig_alg
+  datatype <a href="#type-public_key">public_key</a> = datatype PkiKey.public_key
+  type <a href="#type-cert_info">cert_info</a> = X509.certificate
+  datatype <a href="#type-private_key">private_key</a> = datatype PkiKey.private_key
   type <a href="#type-xades_info">xades_info</a> = {
     <a href="#fld-xades_info.signingtime">signingTime</a> : DateTime.instant option,
     <a href="#fld-xades_info.certdigesthex">certDigestHex</a> : string option
@@ -158,115 +136,42 @@ W3C Exclusive Canonical XML 1.0 (without comments) algorithm URI.
 ### <a name="type-digest_alg"></a>`digest_alg`
 
 ```sml
-datatype digest_alg = DSha1 | DSha256 | DSha384 | DSha512
+type digest_alg = PkiAlg.hash_alg
 ```
 
-Digest algorithms supported in XMLDSig `<ds:DigestMethod>`.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-dsha1"></a>`DSha1` |  |  |
-| <a name="con-dsha256"></a>`DSha256` |  |  |
-| <a name="con-dsha384"></a>`DSha384` |  |  |
-| <a name="con-dsha512"></a>`DSha512` |  |  |
+Digest algorithm in XMLDSig `<ds:DigestMethod>` (directly reusing [`PkiAlg.hash_alg`](../../pki/sig/PKI_ALG.md#type-hash_alg)).
 
 ### <a name="type-sig_alg"></a>`sig_alg`
 
 ```sml
-datatype sig_alg =
-    RsaSha1
-  | RsaSha256
-  | RsaSha384
-  | RsaSha512
-  | EcdsaSha256
-  | EcdsaSha384
+type sig_alg = PkiAlg.sig_alg
 ```
 
-Signature algorithms supported in XMLDSig `<ds:SignatureMethod>`.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-rsasha1"></a>`RsaSha1` |  |  |
-| <a name="con-rsasha256"></a>`RsaSha256` |  |  |
-| <a name="con-rsasha384"></a>`RsaSha384` |  |  |
-| <a name="con-rsasha512"></a>`RsaSha512` |  |  |
-| <a name="con-ecdsasha256"></a>`EcdsaSha256` |  |  |
-| <a name="con-ecdsasha384"></a>`EcdsaSha384` |  |  |
+Signature algorithm in XMLDSig `<ds:SignatureMethod>` (directly reusing [`PkiAlg.sig_alg`](../../pki/sig/PKI_ALG.md#type-sig_alg)).
 
 ### <a name="type-public_key"></a>`public_key`
 
 ```sml
-datatype public_key =
-    PubRsa of {n : IntInf.int, e : IntInf.int}
-  | PubEcdsaP256 of {x : IntInf.int, y : IntInf.int}
-  | PubEcdsaP384 of {x : IntInf.int, y : IntInf.int}
-  | PubUnknown of string
+datatype public_key = datatype PkiKey.public_key
 ```
 
-Decoded public key extracted from an X.509 `SubjectPublicKeyInfo`.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-pubrsa"></a>`PubRsa` | `{n : IntInf.int, e : IntInf.int}` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-pubrsa.n"></a>`n` | `IntInf.int` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-pubrsa.e"></a>`e` | `IntInf.int` |  |
-| <a name="con-pubecdsap256"></a>`PubEcdsaP256` | `{x : IntInf.int, y : IntInf.int}` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-pubecdsap256.x"></a>`x` | `IntInf.int` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-pubecdsap256.y"></a>`y` | `IntInf.int` |  |
-| <a name="con-pubecdsap384"></a>`PubEcdsaP384` | `{x : IntInf.int, y : IntInf.int}` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-pubecdsap384.x"></a>`x` | `IntInf.int` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-pubecdsap384.y"></a>`y` | `IntInf.int` |  |
-| <a name="con-pubunknown"></a>`PubUnknown` | `string` |  |
+Public key extracted from X.509 `SubjectPublicKeyInfo` ([`PkiKey.public_key`](../../pki/sig/PKI_KEY.md#type-public_key), including RSA, ECDSA P-256/P-384/P-521, Ed25519, Ed448).
 
 ### <a name="type-cert_info"></a>`cert_info`
 
 ```sml
-type cert_info = {
-  subject : string,
-  issuer : string,
-  serialHex : string,
-  notBefore : DateTime.instant option,
-  notAfter : DateTime.instant option,
-  publicKey : public_key,
-  der : Word8Vector.vector
-}
+type cert_info = X509.certificate
 ```
 
-Parsed X.509 certificate summary extracted via `lib/asn1`.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-cert_info.subject"></a>`subject` | `string` |  |
-| <a name="fld-cert_info.issuer"></a>`issuer` | `string` |  |
-| <a name="fld-cert_info.serialhex"></a>`serialHex` | `string` |  |
-| <a name="fld-cert_info.notbefore"></a>`notBefore` | `DateTime.instant option` |  |
-| <a name="fld-cert_info.notafter"></a>`notAfter` | `DateTime.instant option` |  |
-| <a name="fld-cert_info.publickey"></a>`publicKey` | `public_key` |  |
-| <a name="fld-cert_info.der"></a>`der` | `Word8Vector.vector` |  |
+Parsed X.509 certificate ([`X509.certificate`](../../pki/sig/X509.md#type-certificate)).
 
 ### <a name="type-private_key"></a>`private_key`
 
 ```sml
-datatype private_key =
-    RsaKey of {n : IntInf.int, e : IntInf.int, d : IntInf.int}
-  | EcdsaP256Key of {d : IntInf.int}
-  | EcdsaP384Key of {d : IntInf.int}
-  | Pkcs8Der of Word8Vector.vector
+datatype private_key = datatype PkiKey.private_key
 ```
 
-Private key material for signing ([`Pkcs8Der`](#con-pkcs8der) parses unencrypted PKCS\#8 DER via `lib/asn1`).
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-rsakey"></a>`RsaKey` | `{n : IntInf.int, e : IntInf.int, d : IntInf.int}` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rsakey.n"></a>`n` | `IntInf.int` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rsakey.e"></a>`e` | `IntInf.int` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rsakey.d"></a>`d` | `IntInf.int` |  |
-| <a name="con-ecdsap256key"></a>`EcdsaP256Key` | `{d : IntInf.int}` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-ecdsap256key.d"></a>`d` | `IntInf.int` |  |
-| <a name="con-ecdsap384key"></a>`EcdsaP384Key` | `{d : IntInf.int}` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-ecdsap384key.d"></a>`d` | `IntInf.int` |  |
-| <a name="con-pkcs8der"></a>`Pkcs8Der` | `Word8Vector.vector` |  |
+Private key material for signing ([`PkiKey.private_key`](../../pki/sig/PKI_KEY.md#type-private_key); decode PKCS\#8 DER via [`PkiKey.parsePrivateDer`](../../pki/sig/PKI_KEY.md#val-parseprivateder)).
 
 ### <a name="type-xades_info"></a>`xades_info`
 
@@ -356,7 +261,7 @@ val digestBytes : digest_alg * Word8Vector.vector -> Word8Vector.vector
 
 `digestBytes (alg, bv)` computes the cryptographic hash of `bv` under `alg`.
 
-**Example** `Word8Vector.length (digestBytes (DSha256, Byte.stringToBytes "abc")) = 32`
+**Example** `Word8Vector.length (digestBytes (PkiAlg.Sha256, Byte.stringToBytes "abc")) = 32`
 
 ### <a name="val-digesturi"></a>`digestUri`
 
@@ -374,7 +279,7 @@ val parseDigestUri : string -> digest_alg option
 
 `parseDigestUri uri` parses a W3C `<ds:DigestMethod>` algorithm URI.
 
-**Example** `parseDigestUri (digestUri DSha256) = SOME DSha256`
+**Example** `parseDigestUri (digestUri PkiAlg.Sha256) = SOME PkiAlg.Sha256`
 
 ### <a name="val-siguri"></a>`sigUri`
 
@@ -392,7 +297,7 @@ val parseSigUri : string -> sig_alg option
 
 `parseSigUri uri` parses a W3C `<ds:SignatureMethod>` algorithm URI.
 
-**Example** `parseSigUri (sigUri EcdsaSha256) = SOME EcdsaSha256`
+**Example** `parseSigUri (sigUri (PkiAlg.Ecdsa PkiAlg.Sha256)) = SOME (PkiAlg.Ecdsa PkiAlg.Sha256)`
 
 ### <a name="val-sigdigestalg"></a>`sigDigestAlg`
 
@@ -402,7 +307,7 @@ val sigDigestAlg : sig_alg -> digest_alg
 
 `sigDigestAlg alg` returns the digest algorithm paired with signature algorithm `alg`.
 
-**Example** `sigDigestAlg RsaSha256 = DSha256`
+**Example** `sigDigestAlg (PkiAlg.RsaPkcs1 PkiAlg.Sha256) = PkiAlg.Sha256`
 
 ### <a name="val-c14nformofuri"></a>`c14nFormOfUri`
 

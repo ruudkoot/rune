@@ -1,46 +1,38 @@
-(* HTML source positions, spans, and structured diagnostics. *)
+(* Source positions and structured errors for HTML5 (delegating to `SourcePos`). *)
 
 (* Implements: HTML_POS *)
 structure HtmlPos :> HTML_POS =
 struct
-  type pos = {byteOffset : int, line : int, column : int}
-  type span = {source : string option, startPos : pos, endPos : pos}
+  type pos = SourcePos.pos
+  type span = SourcePos.span
 
   datatype error_category =
       Tokenize
     | TreeBuild
     | Encoding
+    | Validation
     | Limit
     | Serialization
-    | Validation
 
-  type error = {
-    category : error_category,
-    code : string,
-    message : string,
-    span : span
-  }
+  type error = error_category SourcePos.diagnostic
 
   exception HtmlError of error
 
-  val start : pos = {byteOffset = 0, line = 1, column = 1}
-
-  fun formatPos ({line, column, ...} : pos) =
-    Int.toString line ^ ":" ^ Int.toString column
+  val start = SourcePos.start
+  val emptySpan = SourcePos.emptySpan
+  val spanAt = SourcePos.spanAt
+  val spanBetween = SourcePos.spanBetween
 
   fun categoryName c =
     case c of
-      Tokenize => "Tokenize"
-    | TreeBuild => "TreeBuild"
-    | Encoding => "Encoding"
-    | Limit => "Limit"
-    | Serialization => "Serialization"
-    | Validation => "Validation"
+        Tokenize => "Tokenize"
+      | TreeBuild => "TreeBuild"
+      | Encoding => "Encoding"
+      | Validation => "Validation"
+      | Limit => "Limit"
+      | Serialization => "Serialization"
 
-  fun formatError ({category, code, message, span} : error) =
-    let
-      val src = case #source span of SOME s => s ^ ":" | NONE => ""
-    in
-      src ^ formatPos (#startPos span) ^ ": [" ^ categoryName category ^ "/" ^ code ^ "] " ^ message
-    end
+  val formatPos = SourcePos.formatPos
+  fun formatError e = SourcePos.formatDiagnostic categoryName e
+  fun formatErrorWithSource (src, e) = SourcePos.formatDiagnosticWithSource categoryName (src, e)
 end

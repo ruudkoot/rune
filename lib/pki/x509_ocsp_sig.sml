@@ -2,7 +2,7 @@
    builder, response parser, responder verification, and TLS OCSP Stapling
    validator (transport-agnostic; zero socket/HTTP dependency).
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature X509_OCSP =
 sig
   (* Top-level RFC 6960 section 4.2.1 `OCSPResponseStatus`. *)

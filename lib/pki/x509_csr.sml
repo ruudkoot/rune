@@ -15,12 +15,12 @@ struct
     criDer : Word8Vector.vector
   }
 
-  fun fail (k, c, m) = raise PkiConfig.PkiError {kind = k, code = c, message = m}
+  val fail = PkiAsn1.fail
 
   fun parseDerWith (policy, lim) der =
     let
       val cfg = PkiConfig.asn1ConfigFor (policy, lim)
-      val doc = Asn1Doc.parseBytesWith cfg der
+      val doc = Asn1Doc.parseBytes cfg der
         handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, "PKI-CSR-DER", message)
       val (criTlv, algTlv, sigTlv) =
         case Asn1Doc.toTlv doc of

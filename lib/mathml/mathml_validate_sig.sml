@@ -2,7 +2,7 @@
    schemas (`lib/relaxng`) with semantic arity, `<share>` cycle, MathML 4.0
    `intent`/`$arg`, and unsafe-`href` checks.
 
-   Area: XML
+   Area: XML and Web
 
    See also: `MATHML_TYPES`, `MATHML_INTENT`, `RELAX_NG` *)
 signature MATHML_VALIDATE =

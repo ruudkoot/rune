@@ -6,16 +6,16 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`HTML`](sig/HTML.md) | 59 | 59 | 100% | 37 | 37 |
+| [`HTML`](sig/HTML.md) | 62 | 62 | 100% | 40 | 40 |
 | [`HTML_BUILD`](sig/HTML_BUILD.md) | 148 | 148 | 100% | 136 | 136 |
 | [`HTML_CONFIG`](sig/HTML_CONFIG.md) | 25 | 25 | 100% | 20 | 20 |
 | [`HTML_CURSOR`](sig/HTML_CURSOR.md) | 40 | 40 | 100% | 39 | 39 |
-| [`HTML_POS`](sig/HTML_POS.md) | 8 | 8 | 100% | 2 | 2 |
+| [`HTML_DOC`](sig/HTML_DOC.md) | 25 | 25 | 100% | 22 | 22 |
+| [`HTML_POS`](sig/HTML_POS.md) | 12 | 12 | 100% | 5 | 5 |
 | [`HTML_SANITIZE`](sig/HTML_SANITIZE.md) | 23 | 23 | 100% | 19 | 19 |
-| [`HTML_SELECT`](sig/HTML_SELECT.md) | 11 | 11 | 100% | 9 | 9 |
 | [`HTML_STREAM`](sig/HTML_STREAM.md) | 30 | 30 | 100% | 20 | 20 |
 | [`HTML_VALIDATE`](sig/HTML_VALIDATE.md) | 11 | 11 | 100% | 6 | 6 |
-| **all** | 355 | 355 | 100% | 288 | 288 |
+| **all** | 376 | 376 | 100% | 307 | 307 |
 
 ## Members a signature describes
 
@@ -24,12 +24,17 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-9 structures have a page, with 355 members, of which 355 (100%) are described by a signature.
+11 structures have a page, with 389 members, of which 376 (96%) are described by a signature.
+
+| Structure | Members | Described |  |
+| --- | --- | --- | --- |
+| [`HtmlCascade`](str/HtmlCascade.md) | 4 | 0 | 0% |
+| [`HtmlSelect`](str/HtmlSelect.md) | 9 | 0 | 0% |
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 25 of them, in [`HTML_BUILD`](sig/HTML_BUILD.md) (2), [`HTML_CONFIG`](sig/HTML_CONFIG.md) (13), [`HTML_POS`](sig/HTML_POS.md) (3), [`HTML_VALIDATE`](sig/HTML_VALIDATE.md) (7).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 27 of them, in [`HTML_BUILD`](sig/HTML_BUILD.md) (2), [`HTML_CONFIG`](sig/HTML_CONFIG.md) (13), [`HTML_DOC`](sig/HTML_DOC.md) (1), [`HTML_POS`](sig/HTML_POS.md) (4), [`HTML_VALIDATE`](sig/HTML_VALIDATE.md) (7).
 
 ---
 

@@ -1,6 +1,6 @@
 # signature STATS
 
-[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics &rsaquo; **STATS**
+[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **STATS**
 
 |  |  |
 | --- | --- |

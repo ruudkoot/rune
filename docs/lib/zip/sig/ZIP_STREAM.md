@@ -1,12 +1,12 @@
 # signature ZIP_STREAM
 
-[ZIP archives](../README.md) &rsaquo; Compression &rsaquo; **ZIP_STREAM**
+[ZIP archives](../README.md) &rsaquo; Compression and archives &rsaquo; **ZIP_STREAM**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 29 of 29 entries documented |
+| Documentation | 30 of 30 entries documented |
 | Tests | not listed |
 | Source | [lib/zip/zip\_stream\_sig.sml](../../../../lib/zip/zip_stream_sig.sml) |
 
@@ -62,8 +62,9 @@ sig
     <a href="#fld-stream_summary.comment">comment</a> : string,
     <a href="#fld-stream_summary.centraldirectoryverified">centralDirectoryVerified</a> : bool
   }
-  val <a href="#val-newwriter">newWriter</a> : Zip.write_options -&gt; ArchiveIo.sink -&gt; writer
+  val <a href="#val-newwriter">newWriter</a> : Zip.write_options -&gt; ByteSink.sink -&gt; writer
   val <a href="#val-writetofile">writeToFile</a> : Zip.write_options -&gt; string -&gt; writer
+  val <a href="#val-writetooutstream">writeToOutstream</a> : Zip.write_options -&gt; BinIO.outstream -&gt; writer
   val <a href="#val-writetobytes">writeToBytes</a> : Zip.write_options -&gt; writer * (unit -&gt; Word8Vector.vector)
   val <a href="#val-addentry">addEntry</a> : writer -&gt; Zip.entry_header * Word8Vector.vector -&gt; unit
   val <a href="#val-addstoredraw">addStoredRaw</a> : writer -&gt; {<a href="#fld-addstoredraw.name">name</a> : string, <a href="#fld-addstoredraw.data">data</a> : Word8Vector.vector, <a href="#fld-addstoredraw.dostime">dosTime</a> : DateTime.plain option} -&gt; unit
@@ -186,7 +187,7 @@ Summary returned by [`finishReader`](#val-finishreader) after reading the Centra
 ### <a name="val-newwriter"></a>`newWriter`
 
 ```sml
-val newWriter : Zip.write_options -> ArchiveIo.sink -> writer
+val newWriter : Zip.write_options -> ByteSink.sink -> writer
 ```
 
 `newWriter opts sink` creates a streaming ZIP archive writer writing to `sink`.
@@ -198,6 +199,14 @@ val writeToFile : Zip.write_options -> string -> writer
 ```
 
 `writeToFile opts path` opens `path` and returns a streaming ZIP archive writer.
+
+### <a name="val-writetooutstream"></a>`writeToOutstream`
+
+```sml
+val writeToOutstream : Zip.write_options -> BinIO.outstream -> writer
+```
+
+`writeToOutstream opts outs` wraps a non-seekable [`BinIO.outstream`](../../basis/sig/IMPERATIVE_IO.md#type-outstream) as a streaming ZIP archive writer.
 
 ### <a name="val-writetobytes"></a>`writeToBytes`
 

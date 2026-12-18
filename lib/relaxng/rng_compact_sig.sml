@@ -7,7 +7,7 @@
    triple-quoted literals with `~` concatenation, `##` documentation comments,
    `[...]` prefix annotations, and `>>` following annotations.
 
-   Area: RELAX NG *)
+   Area: XML and Web *)
 signature RNG_COMPACT =
 sig
   (* Syntax highlighting roles attached to `Pretty.doc` output. *)

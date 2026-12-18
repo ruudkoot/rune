@@ -503,7 +503,7 @@ struct
                       approxRel (1.0e~13, 1.0e~14, Special.besselJn (n, x), getRef ("bessel_" ^ Int.toString i)))
                       (ListPair.zip ([0,1,2,3,4,5,6,7,8], [(0,0.5),(0,5.5),(0,25.0),(0,55.0),(1,2.3),(1,45.0),(3,4.2),(7,12.5),(~4,6.0)]))
                     andalso List.all (fn (i, x) =>
-                      approxRel (1.0e~13, 1.0e~15, Special.sinc x, getRef ("sinc_" ^ Int.toString i)))
+                      approxRel (1.0e~13, 1.0e~15, Special.sincPi x, getRef ("sinc_" ^ Int.toString i)))
                       (ListPair.zip ([0,1,2,3,4,5], [~2.5, ~0.3, 0.0, 0.5, 1.25, 3.0]))
                   val () = recordBool (c, "math/special-vs-scipy", specOk,
                     "Special erf/erfc/erfinv/gamma/lgamma/digamma/lbeta/regGamma/regBeta/besselJn/sinc (<1e-13)")

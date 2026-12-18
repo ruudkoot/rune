@@ -80,7 +80,7 @@ sig
      Example: `resolveCatalog {publicId = SOME "-//W3C//ENTITIES Combined Set//EN//XML", systemId = ""} = SOME W3cAll` *)
   val resolveCatalog : {publicId : string option, systemId : string} -> set option
 
-  (* ---- WHATWG HTML5 §13.5 Character Reference Additions ---- *)
+  (* ---- WHATWG HTML5 section 13.5 Character Reference Additions ---- *)
 
   (* Result of matching an HTML5 named character reference after `&`. *)
   type html_match = {
@@ -106,7 +106,7 @@ sig
   (* `matchHtmlPrefix (s, offset)` finds the longest HTML5 named reference.
 
      Matches `s` starting at byte index `offset` (immediately after `&`),
-     checking all 2,231 WHATWG HTML §13.5 entries (2,125 semicolon-terminated
+     checking all 2,231 WHATWG HTML section 13.5 entries (2,125 semicolon-terminated
      and 106 legacy semicolon-less).
 
      Example: `case matchHtmlPrefix ("notit;rest", 0) of SOME m => #name m = "not" andalso not (#terminated m) andalso #consumed m = 3 | NONE => false` *)

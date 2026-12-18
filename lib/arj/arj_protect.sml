@@ -45,36 +45,31 @@ struct
   val maxSections = 494  (* (sectorSize - pad2Size) >> 1 *)
   val protSig : Word8Vector.vector = Word8Vector.fromList [0wx50, 0wx53, 0wx69, 0wx67, 0wx78, 0wx00] (* "PSigx\0" *)
 
-  (* Exact CRC-16-CCITT (0x1021) table from arj/crc16tab.c *)
-  val crc16Tab : Word32.word vector =
-    Vector.tabulate (256, fn i =>
-      let
-        fun step (k, r) =
-          if k >= 8 then r
-          else
-            let val hi = Word32.andb (r, 0wx8000)
-                val r1 = Word32.andb (Word32.<< (r, 0w1), 0wxFFFF)
-            in step (k + 1, if hi <> 0w0 then Word32.xorb (r1, 0wx1021) else r1) end
-      in
-        step (0, Word32.<< (Word32.fromInt i, 0w8))
-      end)
-
-  (* Matches arj/recovery.c crc16_for_block *)
+  (* Matches arj/recovery.c crc16_for_block using Crc16Ccitt (0x1021) + 0xAAAA *)
   fun crc16Block (arr : Word8Array.array, off : int, len : int) : Word32.word =
-    let
-      fun loop (i, acc) =
-        if i >= len then Word32.xorb (acc, 0wxAAAA)
-        else
-          let
-            val b = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, off + i)))
-            val idx = Word32.toInt (Word32.andb (Word32.>> (acc, 0w8), 0wxFF))
-            val shifted = Word32.andb (Word32.orb (Word32.<< (acc, 0w8), b), 0wxFFFF)
-          in
-            loop (i + 1, Word32.xorb (Vector.sub (crc16Tab, idx), shifted))
-          end
-    in
-      loop (0, 0w0)
-    end
+    if len < 2 then
+      let
+        fun loop (i, acc) =
+          if i >= len then Word32.xorb (acc, 0wxAAAA)
+          else
+            let
+              val b = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, off + i)))
+              val shifted = Word32.andb (Word32.orb (Word32.<< (acc, 0w8), b), 0wxFFFF)
+            in
+              loop (i + 1, shifted)
+            end
+      in
+        loop (0, 0w0)
+      end
+    else
+      let
+        val ccitt = Crc16Ccitt.updateArraySlice (Crc16Ccitt.init, Word8ArraySlice.slice (arr, off, SOME (len - 2)))
+        val bLast2 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, off + len - 2)))
+        val bLast1 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, off + len - 1)))
+        val tail16 = Word32.orb (Word32.<< (bLast2, 0w8), bLast1)
+      in
+        Word32.xorb (Word32.xorb (ccitt, tail16), 0wxAAAA)
+      end
 
   (* Raw uninverted CRC-32 accumulation matching arj/recovery.c crc32term *)
   fun rawCrc32Arr (initCrc : Word32.word, arr : Word8Array.array, off : int, len : int) : Word32.word =
@@ -177,13 +172,13 @@ struct
 
   fun inspectBytes (v : Word8Vector.vector) : info option = findProtSigInVec v
 
-  fun inspectSource (src : ArchiveIo.source) : info option =
+  fun inspectSource (src : ByteSource.source) : info option =
     let
-      val sz = ArchiveIo.size src
+      val sz = ByteSource.size src
       (* Check tail up to 16 MiB *)
       val winLen = IntInf.toInt (IntInf.min (sz, IntInf.fromInt (16 * 1024 * 1024)))
       val winStart = IntInf.- (sz, IntInf.fromInt winLen)
-      val tail = ArchiveIo.readExact (src, winStart, winLen)
+      val tail = ByteSource.readExact (src, winStart, winLen)
     in
       case findProtSigInVec tail of
         NONE => NONE
@@ -696,7 +691,7 @@ struct
       val aBytes = readFileAll archivePath
       val xOpt = Option.map readFileAll externalXrjPath
       val (repairedBytes, rep) = recoverBytes lims {archiveBytes = aBytes, externalXrj = xOpt}
-      val () = ArchiveIo.withAtomicFile outPath (fn sink => ArchiveIo.writeBytes (sink, repairedBytes))
+      val () = FileIo.writeBytesAtomic (outPath, repairedBytes)
     in
       rep
     end

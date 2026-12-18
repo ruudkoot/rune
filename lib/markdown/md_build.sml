@@ -75,15 +75,6 @@ struct
 
   val rule = MdAst.Rule sp
 
-  fun yamlFrontmatter v =
-    {kind = MdAst.FmYaml, raw = Yaml.encode v, span = sp}
-
-  fun tomlFrontmatter v =
-    {kind = MdAst.FmToml, raw = Toml.encode v, span = sp}
-
-  fun jsonFrontmatter v =
-    {kind = MdAst.FmJson, raw = Json.encodeIndented 2 v, span = sp}
-
   fun doc blocks =
     {frontmatter = NONE, blocks = blocks, linkDefs = [], footnotes = [], span = sp}
 

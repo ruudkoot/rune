@@ -6,13 +6,14 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`QUIC`](sig/QUIC.md) | 19 | 19 | 100% | 16 | 16 |
-| [`QUIC_CONN`](sig/QUIC_CONN.md) | 30 | 30 | 100% | 26 | 26 |
+| [`QUIC`](sig/QUIC.md) | 20 | 20 | 100% | 17 | 17 |
+| [`QUIC_CONN`](sig/QUIC_CONN.md) | 32 | 32 | 100% | 28 | 28 |
+| [`QUIC_CRYPTO`](sig/QUIC_CRYPTO.md) | 11 | 11 | 100% | 10 | 10 |
 | [`QUIC_FRAME`](sig/QUIC_FRAME.md) | 12 | 12 | 100% | 8 | 8 |
-| [`QUIC_PACKET`](sig/QUIC_PACKET.md) | 13 | 13 | 100% | 10 | 10 |
+| [`QUIC_PACKET`](sig/QUIC_PACKET.md) | 14 | 14 | 100% | 11 | 11 |
 | [`QUIC_RECOVERY`](sig/QUIC_RECOVERY.md) | 22 | 22 | 100% | 19 | 19 |
 | [`QUIC_TYPES`](sig/QUIC_TYPES.md) | 35 | 35 | 100% | 12 | 12 |
-| **all** | 131 | 131 | 100% | 91 | 91 |
+| **all** | 146 | 146 | 100% | 105 | 105 |
 
 ## Members a signature describes
 
@@ -21,12 +22,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-6 structures have a page, with 131 members, of which 131 (100%) are described by a signature.
+7 structures have a page, with 146 members, of which 146 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 7 of them, in [`QUIC_PACKET`](sig/QUIC_PACKET.md) (1), [`QUIC_TYPES`](sig/QUIC_TYPES.md) (6).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 8 of them, in [`QUIC_CRYPTO`](sig/QUIC_CRYPTO.md) (1), [`QUIC_PACKET`](sig/QUIC_PACKET.md) (1), [`QUIC_TYPES`](sig/QUIC_TYPES.md) (6).
 
 ---
 

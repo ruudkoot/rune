@@ -29,7 +29,7 @@ struct
 
   fun prepare (alg, key) =
     if Word8Vector.length key <> keyLen alg then
-      raise Aes.AesError {code = "AEAD-KEY-LEN", message = "invalid AEAD key length"}
+      raise CryptoError.CryptoError {code = "AEAD-KEY-LEN", message = "invalid AEAD key length"}
     else
       case alg of
         Aes128Gcm => CtxGcm (alg, Aes.expandGcmKey (Aes.expandKey key))
@@ -55,14 +55,12 @@ struct
      | CtxCcm (_, k, tl) =>
          if Word8Vector.length tag <> tl then NONE
          else SOME (Aes.ccmDecrypt {key = k, nonce = nonce, aad = aad, ciphertext = ciphertext, tag = tag}))
-    handle Aes.AesError _ => NONE
-         | ChaCha20.ChaChaError _ => NONE
+    handle CryptoError.CryptoError _ => NONE
 
   fun seal {alg, key, nonce, aad, plaintext} =
     sealCtx (prepare (alg, key), {nonce = nonce, aad = aad, plaintext = plaintext})
 
   fun openBox {alg, key, nonce, aad, ciphertext, tag} =
     (openCtx (prepare (alg, key), {nonce = nonce, aad = aad, ciphertext = ciphertext, tag = tag}))
-    handle Aes.AesError _ => NONE
-         | ChaCha20.ChaChaError _ => NONE
+    handle CryptoError.CryptoError _ => NONE
 end

@@ -187,8 +187,8 @@ struct
             category = XmlPos.WellFormedness,
             code = "WFC-NO-ROOT",
             message = "XML document has no root element",
-            span = {source = XmlConfig.sourceNameOf cfg, startPos = XmlPos.start, endPos = XmlPos.start},
-            entityStack = []
+            span = XmlPos.spanAt (XmlConfig.sourceNameOf cfg, XmlPos.start),
+            context = NONE
           }
     end
 
@@ -204,12 +204,20 @@ struct
         case XmlConfig.sourceNameOf cfg of
           SOME _ => cfg
         | NONE => XmlConfig.withSourceName (SOME path) cfg
-      val ins = BinIO.openIn path
-      val doc = parseBinStream cfg' ins
-        handle ex => (BinIO.closeIn ins; raise ex)
-      val () = BinIO.closeIn ins
+      val bytes =
+        (case #maxInputBytes (XmlConfig.limitsOf cfg') of
+           SOME lim => FileIo.readBytesBounded (IntInf.fromInt lim, path)
+         | NONE => FileIo.readBytes path)
+        handle FileIo.FileTooLarge {path = p, limit} =>
+          raise XmlPos.XmlError {
+            category = XmlPos.Limit,
+            code = "LIMIT-INPUT-BYTES",
+            message = "XML file '" ^ p ^ "' exceeded maxInputBytes limit of " ^ IntInf.toString limit ^ " bytes",
+            span = SourcePos.atByte (SOME p, limit),
+            context = NONE
+          }
     in
-      doc
+      parseBytes cfg' bytes
     end
 
   fun parseFragment cfg s =
@@ -442,12 +450,12 @@ struct
     let
       val bom =
         case enc of
-          Encoding.Utf16 => [Word8Vector.fromList [0wxFE, 0wxFF]]
-        | Encoding.Utf16BE => [Word8Vector.fromList [0wxFE, 0wxFF]]
-        | Encoding.Utf16LE => [Word8Vector.fromList [0wxFF, 0wxFE]]
-        | Encoding.Utf32 => [Word8Vector.fromList [0wx00, 0wx00, 0wxFE, 0wxFF]]
-        | Encoding.Utf32BE => [Word8Vector.fromList [0wx00, 0wx00, 0wxFE, 0wxFF]]
-        | Encoding.Utf32LE => [Word8Vector.fromList [0wxFF, 0wxFE, 0wx00, 0wx00]]
+          Encoding.Utf16 => [Encoding.bomBytes Encoding.BomUtf16BE]
+        | Encoding.Utf16BE => [Encoding.bomBytes Encoding.BomUtf16BE]
+        | Encoding.Utf16LE => [Encoding.bomBytes Encoding.BomUtf16LE]
+        | Encoding.Utf32 => [Encoding.bomBytes Encoding.BomUtf32BE]
+        | Encoding.Utf32BE => [Encoding.bomBytes Encoding.BomUtf32BE]
+        | Encoding.Utf32LE => [Encoding.bomBytes Encoding.BomUtf32LE]
         | _ => []
       val encForChunk =
         case enc of
@@ -470,6 +478,9 @@ struct
         [] => body
       | bs => Word8Vector.concat (bs @ [body])
     end
+
+  fun writeFile wcfg path doc =
+    FileIo.writeTextAtomic (path, write wcfg doc)
 
   (* ---- Namespace-aware element query helpers ---- *)
 

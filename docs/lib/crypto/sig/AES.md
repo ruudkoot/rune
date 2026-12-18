@@ -1,12 +1,12 @@
 # signature AES
 
-[Cryptographic Primitives](../README.md) &rsaquo; Cryptography &rsaquo; **AES**
+[Cryptographic Primitives](../README.md) &rsaquo; Cryptography and digests &rsaquo; **AES**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 35 of 35 entries documented |
+| Documentation | 34 of 34 entries documented |
 | Tests | not listed |
 | Source | [lib/crypto/aes\_sig.sml](../../../../lib/crypto/aes_sig.sml) |
 
@@ -42,7 +42,6 @@ sig
   type <a href="#type-key">key</a>
   type <a href="#type-gcm_key">gcm_key</a>
   type <a href="#type-cbc_state">cbc_state</a>
-  exception <a href="#exn-aeserror">AesError</a> of {<a href="#fld-aeserror.code">code</a> : string, <a href="#fld-aeserror.message">message</a> : string}
   val <a href="#val-expandkey">expandKey</a> : Word8Vector.vector -&gt; key
   val <a href="#val-encryptblock">encryptBlock</a> : key * Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decryptblock">decryptBlock</a> : key * Word8Vector.vector -&gt; Word8Vector.vector
@@ -140,19 +139,6 @@ type cbc_state
 
 Mutable streaming AES-CBC encryption or decryption state.
 
-### <a name="exn-aeserror"></a>`AesError`
-
-```sml
-exception AesError of {code : string, message : string}
-```
-
-Raised on invalid key/IV/nonce/tag length, non-block-aligned input, bad padding, or AEAD/KW authentication failure.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-aeserror.code"></a>`code` | `string` |  |
-| <a name="fld-aeserror.message"></a>`message` | `string` |  |
-
 ### <a name="val-expandkey"></a>`expandKey`
 
 ```sml
@@ -161,7 +147,7 @@ val expandKey : Word8Vector.vector -> key
 
 `expandKey rawKey` expands a 16-, 24-, or 32-byte key into an AES key schedule.
 
-**Raises** [`AesError`](#exn-aeserror) (`"AES-KEY-LEN"`) if length is not 16, 24, or 32.
+**Raises** [`CryptoError.CryptoError`](../sig/CRYPTO_ERROR.md#exn-cryptoerror) (`"AES-KEY-LEN"`) if length is not 16, 24, or 32.
 
 ### <a name="val-encryptblock"></a>`encryptBlock`
 
@@ -302,7 +288,7 @@ val cbcDecryptPkcs7 : {key : key, iv : Word8Vector.vector, data : Word8Vector.ve
 
 `cbcDecryptPkcs7 {key, iv, data}` decrypts PKCS\#7-padded AES-CBC ciphertext using constant-time padding validation.
 
-**Raises** [`AesError`](#exn-aeserror) (`"AES-PAD"`) if padding is invalid.
+**Raises** [`CryptoError.CryptoError`](../sig/CRYPTO_ERROR.md#exn-cryptoerror) (`"AES-PAD"`) if padding is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -338,7 +324,7 @@ val cbcDecryptW3cPad : {key : key, iv : Word8Vector.vector, data : Word8Vector.v
 
 `cbcDecryptW3cPad {key, iv, data}` decrypts W3C XML Encryption 1.1 padded AES-CBC ciphertext.
 
-**Raises** [`AesError`](#exn-aeserror) (`"AES-PAD"`) if the final length byte is outside `1..16`.
+**Raises** [`CryptoError.CryptoError`](../sig/CRYPTO_ERROR.md#exn-cryptoerror) (`"AES-PAD"`) if the final length byte is outside `1..16`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -449,7 +435,7 @@ val gcmDecryptWith : {
 
 `gcmDecryptWith {gcmKey, iv, aad, ciphertext, tag}` authenticates `tag` in constant time and decrypts using pre-expanded `gcmKey`.
 
-**Raises** [`AesError`](#exn-aeserror) (`"AES-GCM-TAG"`) on authentication failure without releasing plaintext.
+**Raises** [`CryptoError.CryptoError`](../sig/CRYPTO_ERROR.md#exn-cryptoerror) (`"AES-GCM-TAG"`) on authentication failure without releasing plaintext.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -493,7 +479,7 @@ val gcmDecrypt : {
 
 `gcmDecrypt {key, iv, aad, ciphertext, tag}` authenticates `tag` in constant time and decrypts AES-GCM ciphertext.
 
-**Raises** [`AesError`](#exn-aeserror) (`"AES-GCM-TAG"`) on authentication failure without releasing plaintext.
+**Raises** [`CryptoError.CryptoError`](../sig/CRYPTO_ERROR.md#exn-cryptoerror) (`"AES-GCM-TAG"`) on authentication failure without releasing plaintext.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -539,7 +525,7 @@ val ccmDecrypt : {
 
 `ccmDecrypt {key, nonce, aad, ciphertext, tag}` authenticates `tag` in constant time and decrypts RFC 3610 AES-CCM ciphertext.
 
-**Raises** [`AesError`](#exn-aeserror) (`"AES-CCM-TAG"`) on authentication failure without releasing plaintext.
+**Raises** [`CryptoError.CryptoError`](../sig/CRYPTO_ERROR.md#exn-cryptoerror) (`"AES-CCM-TAG"`) on authentication failure without releasing plaintext.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -572,7 +558,7 @@ val keyUnwrap : {kek : key, ciphertext : Word8Vector.vector} -> Word8Vector.vect
 
 `keyUnwrap {kek, ciphertext}` unwraps and verifies RFC 3394 AES Key Wrap ciphertext.
 
-**Raises** [`AesError`](#exn-aeserror) (`"AES-KW-TAG"`) if integrity check value does not match `0xA6A6A6A6A6A6A6A6`.
+**Raises** [`CryptoError.CryptoError`](../sig/CRYPTO_ERROR.md#exn-cryptoerror) (`"AES-KW-TAG"`) if integrity check value does not match `0xA6A6A6A6A6A6A6A6`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -600,7 +586,7 @@ val keyUnwrapPad : {kek : key, ciphertext : Word8Vector.vector} -> Word8Vector.v
 
 `keyUnwrapPad {kek, ciphertext}` unwraps and verifies RFC 5649 AES-KWP ciphertext.
 
-**Raises** [`AesError`](#exn-aeserror) (`"AES-KWP-TAG"`) if integrity check value or padding is invalid.
+**Raises** [`CryptoError.CryptoError`](../sig/CRYPTO_ERROR.md#exn-cryptoerror) (`"AES-KWP-TAG"`) if integrity check value or padding is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |

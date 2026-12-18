@@ -1,6 +1,6 @@
 # Network addresses
 
-<!-- Area: Protocols -->
+<!-- Area: Networking and protocols -->
 
 Network addresses as values: IPv4 and IPv6 addresses with their strict text
 and the IANA special-purpose registries (`IpAddr`), CIDR prefixes

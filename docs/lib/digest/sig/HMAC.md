@@ -1,12 +1,12 @@
 # signature HMAC
 
-[Digests](../README.md) &rsaquo; Digests &rsaquo; **HMAC**
+[Digests](../README.md) &rsaquo; Cryptography and digests &rsaquo; **HMAC**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 9 |
-| Documentation | 4 of 4 entries documented |
+| Documentation | 9 of 9 entries documented |
 | Tests | not listed |
 | Source | [lib/digest/hmac\_sig.sml](../../../../lib/digest/hmac_sig.sml) |
 
@@ -37,21 +37,33 @@ structure HmacSha512 : HMAC
 | [`HmacSha3_512`](../str/HmacSha3_512.md) | HmacSha3\_512: HMAC-SHA3-512. | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
 | [`HmacSha512`](../str/HmacSha512.md) | HmacSha512: HMAC-SHA-512, the code RFC 4231's vectors check. | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
 
-HMAC (RFC 2104): a message authenticated by a key, over a hash
-function, and the comparison of two of them in a time that does not
-depend on where they differ.
+RFC 2104 HMAC ([`HMAC`](HMAC.md)) with [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector) primary operations and
+incremental streaming state ([`init`](#val-init), [`updateSlice`](#val-updateslice), [`update`](#val-update), [`finish`](#val-finish)).
 
 ## Interface
 
 <pre>
 signature HMAC =
 sig
+  type <a href="#type-state">state</a>
   val <a href="#val-size">size</a> : int
-  val <a href="#val-mac">mac</a> : {<a href="#fld-mac.key">key</a> : string, <a href="#fld-mac.message">message</a> : string} -&gt; string
-  val <a href="#val-macparts">macParts</a> : {<a href="#fld-macparts.key">key</a> : string, <a href="#fld-macparts.parts">parts</a> : string list} -&gt; string
-  val <a href="#val-equal">equal</a> : string * string -&gt; bool
+  val <a href="#val-init">init</a> : Word8Vector.vector -&gt; state
+  val <a href="#val-updateslice">updateSlice</a> : state * Word8VectorSlice.slice -&gt; state
+  val <a href="#val-update">update</a> : state * Word8Vector.vector -&gt; state
+  val <a href="#val-finish">finish</a> : state -&gt; Word8Vector.vector
+  val <a href="#val-mac">mac</a> : {<a href="#fld-mac.key">key</a> : Word8Vector.vector, <a href="#fld-mac.message">message</a> : Word8Vector.vector} -&gt; Word8Vector.vector
+  val <a href="#val-macparts">macParts</a> : {<a href="#fld-macparts.key">key</a> : Word8Vector.vector, <a href="#fld-macparts.parts">parts</a> : Word8Vector.vector list} -&gt; Word8Vector.vector
+  val <a href="#val-macstring">macString</a> : {<a href="#fld-macstring.key">key</a> : string, <a href="#fld-macstring.message">message</a> : string} -&gt; string
 end
 </pre>
+
+### <a name="type-state"></a>`state`
+
+```sml
+type state
+```
+
+Streaming HMAC state.
 
 ### <a name="val-size"></a>`size`
 
@@ -59,52 +71,78 @@ end
 val size : int
 ```
 
-The bytes of a code: the hash's digest size.
+Output MAC length in bytes (equals the underlying digest size).
 
-**Example** `HmacSha256.size = 32`
+### <a name="val-init"></a>`init`
+
+```sml
+val init : Word8Vector.vector -> state
+```
+
+`init key` initializes a streaming HMAC state keyed by `key`.
+
+### <a name="val-updateslice"></a>`updateSlice`
+
+```sml
+val updateSlice : state * Word8VectorSlice.slice -> state
+```
+
+`updateSlice (st, sl)` absorbs slice `sl` into `st`.
+
+### <a name="val-update"></a>`update`
+
+```sml
+val update : state * Word8Vector.vector -> state
+```
+
+`update (st, v)` absorbs byte vector `v` into `st`.
+
+### <a name="val-finish"></a>`finish`
+
+```sml
+val finish : state -> Word8Vector.vector
+```
+
+`finish st` returns the finalized [`size`](#val-size)\-byte MAC.
 
 ### <a name="val-mac"></a>`mac`
 
 ```sml
-val mac : {key : string, message : string} -> string
+val mac : {key : Word8Vector.vector, message : Word8Vector.vector} -> Word8Vector.vector
 ```
 
-`mac {key, message}` is the code of `message` under `key`, raw bytes.
-
-**Example** `let val m = HmacSha256.mac {key = "Jefe", message = "what do ya want for nothing?"} in String.size m = 32 andalso Char.ord (String.sub (m, 0)) = 0x5b end`
+`mac {key, message}` computes the raw [`size`](#val-size)\-byte MAC of `message` under `key`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-mac.key"></a>`key` | `string` |  |
-| <a name="fld-mac.message"></a>`message` | `string` |  |
+| <a name="fld-mac.key"></a>`key` | `Word8Vector.vector` |  |
+| <a name="fld-mac.message"></a>`message` | `Word8Vector.vector` |  |
 
 ### <a name="val-macparts"></a>`macParts`
 
 ```sml
-val macParts : {key : string, parts : string list} -> string
+val macParts : {key : Word8Vector.vector, parts : Word8Vector.vector list} -> Word8Vector.vector
 ```
 
-`macParts {key, parts}` is the code of the parts joined, without
-joining them.
-
-**Law** `macParts {key = k, parts = ps} = mac {key = k, message = String.concat ps}` (for every `k : string`, `ps : string list`)
+`macParts {key, parts}` computes the MAC over the concatenation of `parts` without copying.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-macparts.key"></a>`key` | `string` |  |
-| <a name="fld-macparts.parts"></a>`parts` | `string list` |  |
+| <a name="fld-macparts.key"></a>`key` | `Word8Vector.vector` |  |
+| <a name="fld-macparts.parts"></a>`parts` | `Word8Vector.vector list` |  |
 
-### <a name="val-equal"></a>`equal`
+### <a name="val-macstring"></a>`macString`
 
 ```sml
-val equal : string * string -> bool
+val macString : {key : string, message : string} -> string
 ```
 
-`equal (a, b)` is whether `a` and `b` are the same bytes, looking at
-every byte whatever it finds, so that the time it takes says nothing
-of where two codes differ.
+`macString {key, message}` computes the MAC over raw byte strings.
 
-**Example** `HmacSha256.equal ("abc", "abc") andalso not (HmacSha256.equal ("abc", "abd"))`
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-macstring.key"></a>`key` | `string` |  |
+| <a name="fld-macstring.message"></a>`message` | `string` |  |
 
 ---
 

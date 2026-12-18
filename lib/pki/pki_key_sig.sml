@@ -2,7 +2,7 @@
    PBES2 encrypted PKCS#8, legacy OpenSSL encrypted PEM), JWK export, and
    unified signing/verification including TLS 1.3 `SignatureScheme` dispatch.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature PKI_KEY =
 sig
   (* Public key decoded from `SubjectPublicKeyInfo` or generated from a private key. *)

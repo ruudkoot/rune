@@ -64,7 +64,7 @@ struct
       val n = size s
       val buf = CharBuf.new n
       fun loop (i, inSp) =
-        if i >= n then (CharBuf.contents buf, inSp)
+        if i >= n then (CharBuf.toString buf, inSp)
         else
           let val c = String.sub (s, i)
           in
@@ -111,7 +111,7 @@ struct
         | _ :: rest => walk (rest, prevSp)
       val _ = walk (nodes, false)
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun encodeWhitespaceNodes (s : string) : Xml.node list =
@@ -122,7 +122,7 @@ struct
       val curBuf = CharBuf.new 64
       fun flushText () =
         if CharBuf.length curBuf > 0 then
-          (accRev := Xml.Text (CharBuf.contents curBuf) :: !accRev; CharBuf.clear curBuf)
+          (accRev := Xml.Text (CharBuf.toString curBuf) :: !accRev; CharBuf.clear curBuf)
         else ()
       fun emitSpaces (cnt : int, atStart : bool) =
         if cnt <= 0 then ()
@@ -616,7 +616,7 @@ struct
             in lp 0 end
           fun loop (i, cnt) =
             if i > hn - nn then
-              (CharBuf.pushString (buf, String.extract (hay, i, NONE)); (CharBuf.contents buf, cnt))
+              (CharBuf.pushString (buf, String.extract (hay, i, NONE)); (CharBuf.toString buf, cnt))
             else if matchAt i then
               (CharBuf.pushString (buf, rep); loop (i + nn, cnt + 1))
             else

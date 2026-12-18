@@ -7,11 +7,11 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`OPENTYPE`](sig/OPENTYPE.md) | 34 | 34 | 100% | 25 | 25 |
-| [`OPENTYPE_LAYOUT`](sig/OPENTYPE_LAYOUT.md) | 7 | 7 | 100% | 5 | 5 |
+| [`OPENTYPE_LAYOUT`](sig/OPENTYPE_LAYOUT.md) | 26 | 26 | 100% | 21 | 21 |
 | [`OPENTYPE_MATH`](sig/OPENTYPE_MATH.md) | 20 | 20 | 100% | 13 | 13 |
 | [`OPENTYPE_OUTLINE`](sig/OPENTYPE_OUTLINE.md) | 7 | 7 | 100% | 4 | 4 |
 | [`OPENTYPE_SUBSET`](sig/OPENTYPE_SUBSET.md) | 5 | 5 | 100% | 2 | 2 |
-| **all** | 73 | 73 | 100% | 49 | 49 |
+| **all** | 92 | 92 | 100% | 65 | 65 |
 
 ## Members a signature describes
 
@@ -20,7 +20,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-5 structures have a page, with 73 members, of which 73 (100%) are described by a signature.
+5 structures have a page, with 92 members, of which 92 (100%) are described by a signature.
 
 ## Examples that are run
 

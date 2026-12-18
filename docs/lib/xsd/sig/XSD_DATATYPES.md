@@ -1,6 +1,6 @@
 # signature XSD_DATATYPES
 
-[XML Schema](../README.md) &rsaquo; XML Schema &rsaquo; **XSD_DATATYPES**
+[XML Schema](../README.md) &rsaquo; XML and Web &rsaquo; **XSD_DATATYPES**
 
 |  |  |
 | --- | --- |

@@ -127,7 +127,7 @@
      "kind": "val",
      "name": "writeFile",
      "spec": "val writeFile : YamlConfig.emit_config -> string -> value -> unit",
-     "doc": "`writeFile opts path v` atomically writes `v` to `path` via temp file,\n`Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "doc": "`writeFile opts path v` atomically writes `v` to `path` via temp file\nand atomic rename (`FileIo.writeBytesAtomic`).\n\n",
      "page": "sig/YAML.md#val-writefile"
     },
     {
@@ -955,7 +955,7 @@
     {
      "kind": "type",
      "name": "diff_stats",
-     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenNodes : int,\n  touchedDocuments : int\n}",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenNodes : int,\n  insertedNodes : int,\n  deletedNodes : int\n}",
      "doc": "Diff summary reporting how much of the original source stayed verbatim.\n\n",
      "page": "sig/YAML_DOC.md#type-diff_stats"
     },
@@ -1299,7 +1299,7 @@
      "kind": "val",
      "name": "writeFile",
      "spec": "val writeFile : string -> stream -> unit",
-     "doc": "`writeFile path strm` atomically writes `strm` to `path` via sibling temp\nfile, `Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "doc": "`writeFile path strm` atomically writes `strm` to `path` via sibling temp\nfile and atomic rename (`FileIo.writeBytesAtomic`).\n\n",
      "page": "sig/YAML_DOC.md#val-writefile"
     },
     {
@@ -1492,6 +1492,61 @@
     }
    ]
   },
+  "YAML_PATCH": {
+   "doc": "Structural patch and minimal diff (RFC 6902 and RFC 7396 semantics) over\n`Yaml.value` and `YamlPath.path`.\n\n",
+   "page": "sig/YAML_PATCH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "operation",
+     "spec": "datatype operation =\n    Add of {path : YamlPath.path, value : Yaml.value}\n  | Remove of {path : YamlPath.path}\n  | Replace of {path : YamlPath.path, value : Yaml.value}\n  | Move of {from : YamlPath.path, path : YamlPath.path}\n  | Copy of {from : YamlPath.path, path : YamlPath.path}\n  | Test of {path : YamlPath.path, value : Yaml.value}",
+     "doc": "A single structural patch operation targeting a concrete `YamlPath.path`.\n\n",
+     "page": "sig/YAML_PATCH.md#type-operation"
+    },
+    {
+     "kind": "type",
+     "name": "patch",
+     "spec": "type patch = operation list",
+     "doc": "An ordered structural YAML patch.\n\n",
+     "page": "sig/YAML_PATCH.md#type-patch"
+    },
+    {
+     "kind": "val",
+     "name": "apply",
+     "spec": "val apply : patch * Yaml.value -> Yaml.value",
+     "doc": "`apply (p, doc)` atomically applies patch `p` to `doc`.\n\n**Raises** `YamlPos.YamlError` (`Patch`, `Path`, or `Limit`) on error.\n\n**Example** `Yaml.equal (YamlPatch.apply ([YamlPatch.Add {path = YamlPath.parseDot \".b\", value = Yaml.Int (IntInf.fromInt 2)}], Yaml.Map [(Yaml.String \"a\", Yaml.Int (IntInf.fromInt 1))]), Yaml.Map [(Yaml.String \"a\", Yaml.Int (IntInf.fromInt 1)), (Yaml.String \"b\", Yaml.Int (IntInf.fromInt 2))])`\n\n",
+     "page": "sig/YAML_PATCH.md#val-apply"
+    },
+    {
+     "kind": "val",
+     "name": "applyWithLimits",
+     "spec": "val applyWithLimits : YamlConfig.limits -> patch * Yaml.value -> Yaml.value",
+     "doc": "`applyWithLimits lim (p, doc)` applies `p` enforcing node/copy limits.\n\n",
+     "page": "sig/YAML_PATCH.md#val-applywithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "diff",
+     "spec": "val diff : Yaml.value * Yaml.value -> patch",
+     "doc": "`diff (beforeDoc, afterDoc)` computes a minimal structural patch such that\n`Yaml.equal (apply (diff (a, b), a), b)` holds for all `a`, `b`.\n\n",
+     "page": "sig/YAML_PATCH.md#val-diff"
+    },
+    {
+     "kind": "val",
+     "name": "applyMergePatch",
+     "spec": "val applyMergePatch : Yaml.value * Yaml.value -> Yaml.value",
+     "doc": "`applyMergePatch (mergePatch, target)` applies a merge patch to `target`.\n\n",
+     "page": "sig/YAML_PATCH.md#val-applymergepatch"
+    },
+    {
+     "kind": "val",
+     "name": "diffMergePatch",
+     "spec": "val diffMergePatch : Yaml.value * Yaml.value -> Yaml.value",
+     "doc": "`diffMergePatch (beforeDoc, afterDoc)` computes a merge patch transforming\n`beforeDoc` into `afterDoc`.\n\n",
+     "page": "sig/YAML_PATCH.md#val-diffmergepatch"
+    }
+   ]
+  },
   "YAML_PATH": {
    "doc": "Typed YAML path expressions supporting RFC 6901 JSON Pointer and dot/yq\nnavigation syntax for querying and surgically updating YAML documents.\n\n",
    "page": "sig/YAML_PATH.md",
@@ -1631,14 +1686,14 @@
     {
      "kind": "type",
      "name": "pos",
-     "spec": "type pos = {byteOffset : int, line : int, column : int}",
-     "doc": "A point in a YAML input stream: 0-based byte offset and 1-based line\nand column.\n\n",
+     "spec": "type pos = SourcePos.pos",
+     "doc": "A point in a YAML input stream: 0-based `IntInf.int` byte offset, 0 bit\noffset, and 1-based line and column.\n\n",
      "page": "sig/YAML_POS.md#type-pos"
     },
     {
      "kind": "type",
      "name": "span",
-     "spec": "type span = {source : string option, startPos : pos, endPos : pos}",
+     "spec": "type span = SourcePos.span",
      "doc": "A source range between `startPos` and `endPos`, optionally tagged with\na file or stream name.\n\n",
      "page": "sig/YAML_POS.md#type-span"
     },
@@ -1652,7 +1707,7 @@
     {
      "kind": "type",
      "name": "error",
-     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  context : string option\n}",
+     "spec": "type error = error_category SourcePos.diagnostic",
      "doc": "A structured YAML error carrying category, short machine code, human\nmessage, source span, and optional context note.\n\n",
      "page": "sig/YAML_POS.md#type-error"
     },
@@ -2133,6 +2188,7 @@
   "YamlCursor": "YAML_CURSOR",
   "YamlDoc": "YAML_DOC",
   "YamlNode": "YAML_NODE",
+  "YamlPatch": "YAML_PATCH",
   "YamlPath": "YAML_PATH",
   "YamlPos": "YAML_POS",
   "YamlSchema": "YAML_SCHEMA",

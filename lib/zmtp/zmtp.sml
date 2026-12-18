@@ -1,4 +1,6 @@
-(* Zmtp: ZeroMQ's sockets over the Basis's TCP sockets.
+(* Zmtp: ZeroMQ's sockets over ZMTP 3.1 on `lib/net` (`Tcp`, `NetConn`,
+   `NetLoop`, `NetDeadline`, `NetResolver`), supporting IPv4, IPv6, monotonic
+   deadlines, and deterministic `SimNet` testing.
 
    Implements: ZMTP *)
 structure Zmtp :> ZMTP =
@@ -9,85 +11,191 @@ struct
   fun kindName k =
     case k of Router => "ROUTER" | Dealer => "DEALER" | Rep => "REP" | Req => "REQ" | Pub => "PUB" | Sub => "SUB"
 
-  type active = (INetSock.inet, Socket.active Socket.stream) Socket.sock
-  type passive = (INetSock.inet, Socket.passive Socket.stream) Socket.sock
-
   datatype state = Greeting | Handshake | Ready | Closed
 
-  type peer = {sock : active, inbuf : string ref, out : string ref, state : state ref,
-               reader : ZmtpWire.reader ref, identity : string ref, topics : string list ref,
-               parts : string list ref}
+  type peer = {
+    conn : NetConn.conn,
+    readBuf : Word8Array.array,
+    greetBuf : ByteBuf.t,
+    outFront : Word8VectorSlice.slice list ref,
+    outBackRev : Word8VectorSlice.slice list ref,
+    state : state ref,
+    reader : ZmtpWire.reader ref,
+    identity : string ref,
+    topics : string list ref,
+    parts : string list ref
+  }
 
-  type socket = {kind : kind, listener : passive option, peers : peer list ref,
-                 inbox : string list list ref, counter : int ref, subscriptions : string list ref,
-                 last : (peer * string list) option ref, turn : int ref, identity : string option,
-                 port : int}
+  type socket = {
+    kind : kind,
+    listener : NetConn.listener option,
+    loop : NetLoop.loop,
+    peers : peer list ref,
+    inbox : string list list ref,
+    counter : int ref,
+    subscriptions : string list ref,
+    last : (peer * string list) option ref,
+    turn : int ref,
+    identity : string option,
+    port : int
+  }
 
-  fun fail (what, e) = raise Error (what ^ ": " ^ General.exnMessage e)
+  fun stripBrackets host =
+    let val n = size host in
+      if n >= 2 andalso String.sub (host, 0) = #"[" andalso String.sub (host, n - 1) = #"]" then
+        String.substring (host, 1, n - 2)
+      else host
+    end
 
-  fun bytes s = Word8VectorSlice.full (Byte.stringToBytes s)
+  fun queueBytes (p : peer, v : Word8Vector.vector) =
+    if Word8Vector.length v > 0 then
+      #outBackRev p := Word8VectorSlice.full v :: !(#outBackRev p)
+    else ()
 
-  fun address (host, port) =
-    if host = "*" orelse host = "" then INetSock.any port
-    else
-      case NetHostDB.fromString host of
-        SOME a => INetSock.toAddr (a, port)
-      | NONE =>
-          case NetHostDB.getByName host of
-            SOME e => INetSock.toAddr (NetHostDB.addr e, port)
-          | NONE => raise Error ("no such host: " ^ host)
+  fun queueString (p : peer, s : string) =
+    queueBytes (p, Byte.stringToBytes s)
 
-  fun newPeer (s : socket, sock : active) : peer =
+  fun hasOut (p : peer) =
+    not (List.null (!(#outFront p))) orelse not (List.null (!(#outBackRev p)))
+
+  fun normOut (p : peer) =
+    case (!(#outFront p), !(#outBackRev p)) of
+      (fs, []) => fs
+    | (fs, back) =>
+        let val all = fs @ List.rev back in
+          #outFront p := all;
+          #outBackRev p := [];
+          all
+        end
+
+  fun newPeer (s : socket, conn : NetConn.conn) : peer =
     let
       val props = [("Socket-Type", kindName (#kind s))]
                   @ (case #identity s of SOME i => [("Identity", i)] | NONE => [])
-      val p = {sock = sock, inbuf = ref "", state = ref Greeting, reader = ref ZmtpWire.reader,
-               out = ref (ZmtpWire.greeting {mechanism = "NULL", server = false}
-                          ^ ZmtpWire.encode (ZmtpWire.ready props)
-                          ^ (if #kind s = Sub
-                             then String.concat (map (fn t => ZmtpWire.encode (ZmtpWire.Command {name = "SUBSCRIBE", data = t}))
-                                                     (!(#subscriptions s)))
-                             else "")),
-               identity = ref "", topics = ref [], parts = ref []}
+      val initBuf = ByteBuf.new 128
+      val () = (
+        ByteBuf.pushString (initBuf, ZmtpWire.greeting {mechanism = "NULL", server = false});
+        ByteBuf.pushString (initBuf, ZmtpWire.encode (ZmtpWire.ready props));
+        if #kind s = Sub then
+          List.app (fn t => ByteBuf.pushString (initBuf, ZmtpWire.encode (ZmtpWire.Command {name = "SUBSCRIBE", data = t})))
+                   (!(#subscriptions s))
+        else ()
+      ) handle ZmtpWire.Malformed m => raise Error m
+      val p : peer = {
+        conn = conn,
+        readBuf = Word8Array.array (65536, 0w0),
+        greetBuf = ByteBuf.new 64,
+        outFront = ref [Word8VectorSlice.full (ByteBuf.toVector initBuf)],
+        outBackRev = ref [],
+        state = ref Greeting,
+        reader = ref ZmtpWire.reader,
+        identity = ref "",
+        topics = ref [],
+        parts = ref []
+      }
     in
-      (INetSock.TCP.setNODELAY (sock, true) handle _ => ());
+      (NetConn.set (conn, SockOpt.noDelay, true) handle NetError.Error _ => ());
       #peers s := !(#peers s) @ [p];
       p
     end
 
+  fun listenAddresses (host : string, port : int) : NetConn.listener =
+    if host = "*" orelse host = "" then
+      Tcp.listenAny port
+    else
+      let val h = stripBrackets host in
+        case IpAddr.fromString h of
+          SOME a => Tcp.listen (SockAddr.ip (a, port))
+        | NONE =>
+            let
+              val addrs = NetResolver.lookupHost h
+              fun tryListen [] = NetError.raiseKind (NetError.NameNotFound, "bind", NONE)
+                | tryListen [a] = Tcp.listen (SockAddr.ip (a, port))
+                | tryListen (a :: rest) =
+                    (Tcp.listen (SockAddr.ip (a, port))
+                     handle NetError.Error _ => tryListen rest)
+            in
+              tryListen addrs
+            end
+      end
+
   fun bind (k, {host, port}) =
     let
-      val l = INetSock.TCP.socket ()
-      val () = (Socket.Ctl.setREUSEADDR (l, true); Socket.bind (l, address (host, port)); Socket.listen (l, 16))
-               handle Error m => raise Error m | e => fail ("bind", e)
-      val (_, p) = INetSock.fromAddr (Socket.Ctl.getSockName l)
+      val l =
+        listenAddresses (host, port)
+        handle Error m => raise Error m
+             | NetError.Error e => raise Error ("bind: " ^ NetError.toString e)
+      val boundPort =
+        case NetConn.listenerAddresses l of
+          a :: _ => Option.getOpt (SockAddr.port a, port)
+        | [] => port
     in
-      {kind = k, listener = SOME l, peers = ref [], inbox = ref [], counter = ref 0, subscriptions = ref [],
-       last = ref NONE, turn = ref 0, identity = NONE, port = p}
+      {
+        kind = k,
+        listener = SOME l,
+        loop = NetLoop.create (),
+        peers = ref [],
+        inbox = ref [],
+        counter = ref 0,
+        subscriptions = ref [],
+        last = ref NONE,
+        turn = ref 0,
+        identity = NONE,
+        port = boundPort
+      }
     end
 
   fun connect (k, {host, port}, {identity}) =
     let
-      val sock = INetSock.TCP.socket ()
-      val () = Socket.connect (sock, address (host, port)) handle Error m => raise Error m | e => fail ("connect", e)
-      val s = {kind = k, listener = NONE, peers = ref [], inbox = ref [], counter = ref 0, subscriptions = ref [],
-               last = ref NONE, turn = ref 0, identity = identity, port = port}
+      val cleanHost = stripBrackets host
+      val conn =
+        Tcp.connectHost' {
+          host = cleanHost,
+          port = port,
+          resolver = NetResolver.system,
+          family = NetResolver.AnyFamily,
+          deadline = NetDeadline.never,
+          attemptDelay = Tcp.defaultAttemptDelay,
+          settings = [SockOpt.set (SockOpt.noDelay, true)]
+        }
+        handle NetError.Error e => raise Error ("connect: " ^ NetError.toString e)
+      val s = {
+        kind = k,
+        listener = NONE,
+        loop = NetLoop.create (),
+        peers = ref [],
+        inbox = ref [],
+        counter = ref 0,
+        subscriptions = ref [],
+        last = ref NONE,
+        turn = ref 0,
+        identity = identity,
+        port = port
+      }
     in
-      ignore (newPeer (s, sock));
+      ignore (newPeer (s, conn));
       s
     end
 
   fun port (s : socket) = #port s
 
-  fun queue (p : peer, bytes) = #out p := !(#out p) ^ bytes
-
   fun subscribe (s : socket, prefix) =
     if #kind s <> Sub then raise Error "subscribe: not a SUB socket"
     else
-      (#subscriptions s := !(#subscriptions s) @ [prefix];
-       List.app (fn p => queue (p, ZmtpWire.encode (ZmtpWire.Command {name = "SUBSCRIBE", data = prefix}))) (!(#peers s)))
+      let
+        val frame =
+          ZmtpWire.encode (ZmtpWire.Command {name = "SUBSCRIBE", data = prefix})
+          handle ZmtpWire.Malformed m => raise Error m
+      in
+        #subscriptions s := !(#subscriptions s) @ [prefix];
+        List.app (fn p => queueString (p, frame)) (!(#peers s))
+      end
 
   fun live (s : socket) = List.filter (fn p => !(#state p) <> Closed) (!(#peers s))
+
+  fun encodeMessage parts =
+    ZmtpWire.message parts
+    handle ZmtpWire.Malformed m => raise Error m
 
   fun send (s : socket, parts) =
     case #kind s of
@@ -95,28 +203,34 @@ struct
         (case parts of
            id :: rest =>
              (case List.find (fn p => !(#identity p) = id) (live s) of
-                SOME p => queue (p, ZmtpWire.message rest)
+                SOME p => queueString (p, encodeMessage rest)
               | NONE => ())
          | [] => ())
     | Dealer =>
         (case live s of
            [] => ()
-         | ps => let val p = List.nth (ps, !(#turn s) mod List.length ps)
-                 in #turn s := !(#turn s) + 1; queue (p, ZmtpWire.message parts) end)
+         | ps =>
+             let val p = List.nth (ps, !(#turn s) mod List.length ps) in
+               #turn s := !(#turn s) + 1;
+               queueString (p, encodeMessage parts)
+             end)
     | Req =>
         (case live s of
-           p :: _ => queue (p, ZmtpWire.message ("" :: parts))
+           p :: _ => queueString (p, encodeMessage ("" :: parts))
          | [] => ())
     | Rep =>
         (case !(#last s) of
-           SOME (p, envelope) => (#last s := NONE; queue (p, ZmtpWire.message (envelope @ parts)))
+           SOME (p, envelope) => (#last s := NONE; queueString (p, encodeMessage (envelope @ parts)))
          | NONE => raise Error "send: a REP socket has no request to answer")
     | Pub =>
-        let val first = case parts of x :: _ => x | [] => ""
+        let
+          val first = case parts of x :: _ => x | [] => ""
+          val msg = encodeMessage parts
         in
-          List.app (fn p => if List.exists (fn t => String.isPrefix t first) (!(#topics p))
-                            then queue (p, ZmtpWire.message parts) else ())
-                   (live s)
+          List.app (fn p =>
+            if List.exists (fn t => String.isPrefix t first) (!(#topics p)) then
+              queueString (p, msg)
+            else ()) (live s)
         end
     | Sub => raise Error "send: a SUB socket does not send"
 
@@ -125,12 +239,13 @@ struct
       [] => NONE
     | m :: rest => (#inbox s := rest; SOME m)
 
-  fun shut (p : peer) = (#state p := Closed; Socket.close (#sock p) handle _ => ())
+  fun shut (p : peer) =
+    if !(#state p) = Closed then ()
+    else (#state p := Closed; NetConn.close (#conn p) handle NetError.Error _ => ())
 
   (* a whole message from a peer, as the socket's kind receives it *)
   fun deliver (s : socket, p : peer, parts) =
-    let fun put m = #inbox s := !(#inbox s) @ [m]
-    in
+    let fun put m = #inbox s := !(#inbox s) @ [m] in
       case #kind s of
         Router => put (!(#identity p) :: parts)
       | Rep =>
@@ -147,10 +262,12 @@ struct
       | Pub =>
           (* a subscription of ZMTP 3.0: 1 or 0 and the prefix *)
           (case parts of
-             [m] => if size m > 0 andalso String.sub (m, 0) = #"\001" then #topics p := !(#topics p) @ [String.extract (m, 1, NONE)]
-                    else if size m > 0 andalso String.sub (m, 0) = #"\000"
-                    then #topics p := List.filter (fn t => t <> String.extract (m, 1, NONE)) (!(#topics p))
-                    else ()
+             [m] =>
+               if size m > 0 andalso String.sub (m, 0) = #"\001" then
+                 #topics p := !(#topics p) @ [String.extract (m, 1, NONE)]
+               else if size m > 0 andalso String.sub (m, 0) = #"\000" then
+                 #topics p := List.filter (fn t => t <> String.extract (m, 1, NONE)) (!(#topics p))
+               else ()
            | _ => ())
       | _ => put parts
     end
@@ -161,128 +278,186 @@ struct
         let
           val props = ZmtpWire.properties data handle ZmtpWire.Malformed _ => []
           val given = case List.find (fn (k, _) => k = "Identity") props of SOME (_, v) => v | NONE => ""
-          val id = if given <> "" then given
-                   else
-                     let
-                       val () = #counter s := !(#counter s) + 1
-                       val b = ByteBuf.new 5
-                     in
-                       ByteBuf.pushByte (b, 0w0);
-                       ByteBuf.pushU32BE (b, Word32.fromInt (!(#counter s)));
-                       Byte.bytesToString (ByteBuf.toVector b)
-                     end
+          val id =
+            if given <> "" then given
+            else
+              let
+                val () = #counter s := !(#counter s) + 1
+                val b = ByteBuf.new 5
+              in
+                ByteBuf.pushByte (b, 0w0);
+                ByteBuf.pushU32BE (b, Word32.fromInt (!(#counter s)));
+                Byte.bytesToString (ByteBuf.toVector b)
+              end
         in
-          #identity p := id; #state p := Ready
+          #identity p := id;
+          #state p := Ready
         end
     | (Ready, ZmtpWire.Data {more, body}) =>
         if more then #parts p := body :: !(#parts p)
         else (deliver (s, p, rev (body :: !(#parts p))); #parts p := [])
     | (Ready, ZmtpWire.Command {name = "PING", data}) =>
-        let val context = if size data >= 2 then String.extract (data, 2, NONE) else ""
-        in queue (p, ZmtpWire.encode (ZmtpWire.Command {name = "PONG", data = context})) end
-    | (Ready, ZmtpWire.Command {name = "SUBSCRIBE", data}) => #topics p := !(#topics p) @ [data]
-    | (Ready, ZmtpWire.Command {name = "CANCEL", data}) => #topics p := List.filter (fn t => t <> data) (!(#topics p))
+        let
+          val context = if size data >= 2 then String.extract (data, 2, NONE) else ""
+          val pong = ZmtpWire.encode (ZmtpWire.Command {name = "PONG", data = context})
+            handle ZmtpWire.Malformed _ => ""
+        in
+          if pong <> "" then queueString (p, pong) else ()
+        end
+    | (Ready, ZmtpWire.Command {name = "SUBSCRIBE", data}) =>
+        #topics p := !(#topics p) @ [data]
+    | (Ready, ZmtpWire.Command {name = "CANCEL", data}) =>
+        #topics p := List.filter (fn t => t <> data) (!(#topics p))
     | (_, ZmtpWire.Command {name = "ERROR", ...}) => shut p
     | _ => ()
 
-  (* what has come from a peer *)
-  fun absorb (s : socket, p : peer) =
-    (if !(#state p) = Greeting andalso size (!(#inbuf p)) >= 64 then
-       case ZmtpWire.readGreeting (String.substring (!(#inbuf p), 0, 64)) of
-         SOME {mechanism = "NULL", ...} => (#state p := Handshake; #inbuf p := String.extract (!(#inbuf p), 64, NONE))
-       | _ => shut p
-     else ();
-     if !(#state p) = Handshake orelse !(#state p) = Ready then
-       let val (frames, rest) = ZmtpWire.feed (!(#reader p), !(#inbuf p))
-       in #reader p := rest; #inbuf p := ""; List.app (fn f => handle' (s, p, f)) frames end
-       handle ZmtpWire.Malformed _ => shut p
-     else ())
-
-  fun readPeer (s : socket, p : peer) =
+  fun absorbSlice (s : socket, p : peer, sl : Word8ArraySlice.slice) =
     let
-      fun go () =
-        case (Socket.recvVecNB (#sock p, 65536) handle _ => SOME (Word8Vector.fromList [])) of
-          NONE => ()
-        | SOME v =>
-            if Word8Vector.length v = 0 then shut p
-            else (#inbuf p := !(#inbuf p) ^ Byte.bytesToString v; absorb (s, p); if !(#state p) <> Closed then go () else ())
+      val len = Word8ArraySlice.length sl
+      val off = ref 0
+      val () =
+        if !(#state p) = Greeting then
+          let
+            val have = ByteBuf.length (#greetBuf p)
+            val need = Int.min (64 - have, len)
+            val () =
+              if need > 0 then
+                let val piece = Word8ArraySlice.vector (Word8ArraySlice.subslice (sl, 0, SOME need)) in
+                  ByteBuf.pushBytes (#greetBuf p, piece);
+                  off := need
+                end
+              else ()
+          in
+            if ByteBuf.length (#greetBuf p) = 64 then
+              case ZmtpWire.readGreeting (Byte.bytesToString (ByteBuf.toVector (#greetBuf p))) of
+                SOME {mechanism = "NULL", ...} => #state p := Handshake
+              | _ => shut p
+            else ()
+          end
+        else ()
     in
-      if !(#state p) <> Closed then go () else ()
+      if (!(#state p) = Handshake orelse !(#state p) = Ready) andalso !off < len then
+        let
+          val rem = Byte.unpackString (Word8ArraySlice.subslice (sl, !off, NONE))
+          val (frames, rest) = ZmtpWire.feed (!(#reader p), rem)
+        in
+          #reader p := rest;
+          List.app (fn f => handle' (s, p, f)) frames
+        end
+        handle ZmtpWire.Malformed _ => shut p
+      else ()
     end
 
-  fun writePeer (p : peer) =
-    if !(#state p) = Closed orelse !(#out p) = "" then ()
-    else
-      case (Socket.sendVecNB (#sock p, bytes (!(#out p))) handle _ => (shut p; NONE)) of
-        SOME n => (#out p := String.extract (!(#out p), n, NONE); if n > 0 then writePeer p else ())
-      | NONE => ()
-
-  fun accept (s : socket) =
-    case #listener s of
-      NONE => ()
-    | SOME l =>
-        case (Socket.acceptNB l handle _ => NONE) of
-          SOME (sock, _) => (ignore (newPeer (s, sock)); accept s)
-        | NONE => ()
-
-  fun pump (s : socket) =
-    (accept s;
-     List.app (fn p => (readPeer (s, p); writePeer p)) (!(#peers s));
-     #peers s := List.filter (fn p => !(#state p) <> Closed) (!(#peers s)))
-
-  fun descriptors (ss : socket list) =
-    let
-      val rds = List.concat (map (fn s => (case #listener s of SOME l => [Socket.sockDesc l] | NONE => [])
-                                          @ map (fn p => Socket.sockDesc (#sock p)) (!(#peers s))) ss)
-      val wrs = List.concat (map (fn s => List.mapPartial (fn p => if !(#out p) <> "" then SOME (Socket.sockDesc (#sock p)) else NONE)
-                                                          (!(#peers s))) ss)
-    in
-      (rds, wrs)
+  fun takeAllOut (p : peer) : Word8VectorSlice.slice list =
+    let val fs = normOut p in
+      #outFront p := [];
+      #outBackRev p := [];
+      fs
     end
 
-  fun wait (ss, timeout) =
+  fun deadlineOfTimeout NONE = NetDeadline.never
+    | deadlineOfTimeout (SOME t) =
+        if Time.<= (t, Time.zeroTime) then NetDeadline.now () else NetDeadline.after t
+
+  fun runLoopUntil (loop : NetLoop.loop, ss : socket list, timeout : Time.time option, stopCond : unit -> bool) =
     let
-      val deadline = Option.map (fn t => Time.+ (Time.now (), t)) timeout
-      fun loop () =
-        (List.app pump ss;
-         case List.filter (fn s => not (null (!(#inbox s)))) ss of
-           [] =>
-             let
-               val left = Option.map (fn d => let val now = Time.now () in if Time.< (now, d) then Time.- (d, now) else Time.zeroTime end) deadline
-             in
-               if left = SOME Time.zeroTime then []
-               else
-                 let val (rds, wrs) = descriptors ss
-                 in
-                   ignore (Socket.select {rds = rds, wrs = wrs, exs = [], timeout = left}) handle _ => ();
-                   loop ()
-                 end
-             end
-         | ready => ready)
+      val deadline = deadlineOfTimeout timeout
+      val tickets : NetLoop.ticket list ref = ref []
+      fun checkStop () = if stopCond () then NetLoop.stop loop else ()
+
+      fun armWrite (p : peer) =
+        if !(#state p) = Closed then checkStop ()
+        else
+          case takeAllOut p of
+            [] => checkStop ()
+          | slices =>
+              let
+                val t =
+                  NetLoop.write (loop, #conn p, slices, fn out =>
+                    case out of
+                      NetError.Done () => armWrite p
+                    | NetError.Failed {kind = NetError.Cancelled, ...} =>
+                        (* Re-queue unsent slices if cancelled before completion *)
+                        #outFront p := slices @ normOut p
+                    | NetError.Failed _ => (shut p; checkStop ()))
+              in
+                tickets := t :: !tickets
+              end
+
+      fun armRead (s : socket, p : peer) =
+        if !(#state p) = Closed then ()
+        else
+          let
+            val t =
+              NetLoop.read (loop, #conn p, Word8ArraySlice.full (#readBuf p), fn out =>
+                case out of
+                  NetError.Done 0 => (shut p; checkStop ())
+                | NetError.Done n =>
+                    (absorbSlice (s, p, Word8ArraySlice.subslice (Word8ArraySlice.full (#readBuf p), 0, SOME n));
+                     if !(#state p) <> Closed andalso hasOut p then armWrite p else ();
+                     checkStop ();
+                     if !(#state p) <> Closed andalso not (stopCond ()) then armRead (s, p) else ())
+                | NetError.Failed {kind = NetError.Cancelled, ...} => ()
+                | NetError.Failed _ => (shut p; checkStop ()))
+          in
+            tickets := t :: !tickets
+          end
+
+      fun armSocket (s : socket) =
+        let
+          val () = #peers s := List.filter (fn p => !(#state p) <> Closed) (!(#peers s))
+          val () =
+            case #listener s of
+              NONE => ()
+            | SOME l =>
+                let
+                  val t =
+                    NetLoop.acceptEach (loop, l, fn out =>
+                      case out of
+                        NetError.Done conn =>
+                          ((NetConn.set (conn, SockOpt.noDelay, true) handle NetError.Error _ => ());
+                           let val p = newPeer (s, conn) in
+                             armWrite p;
+                             armRead (s, p)
+                           end)
+                      | NetError.Failed _ => ())
+                in
+                  tickets := t :: !tickets
+                end
+          val () = List.app (fn p => (armWrite p; armRead (s, p))) (!(#peers s))
+        in
+          ()
+        end
+
+      val () = List.app armSocket ss
+      val () = checkStop ()
+      val () =
+        NetLoop.runUntil (loop, deadline)
+        handle e => (List.app NetLoop.cancel (!tickets); raise e)
+      val () = List.app NetLoop.cancel (!tickets)
     in
-      loop ()
+      List.app (fn s => #peers s := List.filter (fn p => !(#state p) <> Closed) (!(#peers s))) ss
     end
 
-  fun flush (s, timeout) =
+  fun wait ([], _) = []
+    | wait (ss as (first :: _), timeout) =
+        let
+          fun hasInbox () = List.exists (fn s => not (null (!(#inbox s)))) ss
+        in
+          runLoopUntil (#loop first, ss, timeout, hasInbox);
+          List.filter (fn s => not (null (!(#inbox s)))) ss
+        end
+
+  fun flush (s : socket, timeout) =
     let
-      val deadline = Option.map (fn t => Time.+ (Time.now (), t)) timeout
-      fun loop () =
-        (pump s;
-         if List.all (fn p => !(#out p) = "") (!(#peers s)) then ()
-         else
-           let
-             val left = Option.map (fn d => let val now = Time.now () in if Time.< (now, d) then Time.- (d, now) else Time.zeroTime end) deadline
-           in
-             if left = SOME Time.zeroTime then ()
-             else
-               let val (rds, wrs) = descriptors [s]
-               in ignore (Socket.select {rds = rds, wrs = wrs, exs = [], timeout = left}) handle _ => (); loop () end
-           end)
+      fun allFlushed () =
+        List.all (fn p => !(#state p) = Closed orelse not (hasOut p)) (!(#peers s))
     in
-      loop ()
+      runLoopUntil (#loop s, [s], timeout, allFlushed)
     end
 
   fun close (s : socket) =
-    (List.app shut (!(#peers s)); #peers s := [];
-     case #listener s of SOME l => (Socket.close l handle _ => ()) | NONE => ())
+    (List.app shut (!(#peers s));
+     #peers s := [];
+     case #listener s of SOME l => (NetConn.closeListener l handle NetError.Error _ => ()) | NONE => ())
 end

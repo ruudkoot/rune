@@ -30,12 +30,16 @@ struct
       if #status resp < 200 orelse #status resp >= 300 then
         RdfError.fail (RdfError.IoError, "RDF-HTTP-STATUS", "SPARQL endpoint returned HTTP " ^ Int.toString (#status resp) ^ ": " ^ body)
       else
-        let val ct = Ascii.toLower (Option.getOpt (headerCi (#headers resp, "content-type"), "application/sparql-results+json"))
+        let
+          val ess =
+            case MediaType.parse (Option.getOpt (headerCi (#headers resp, "content-type"), "application/sparql-results+json")) of
+              SOME mt => MediaType.essence mt
+            | NONE => "application/sparql-results+json"
         in
-          if String.isSubstring "sparql-results+json" ct then RdfSparql.parseJsonResults body
-          else if String.isSubstring "sparql-results+xml" ct then RdfSparql.parseXmlResults body
+          if ess = "application/sparql-results+json" then RdfSparql.parseJsonResults body
+          else if ess = "application/sparql-results+xml" then RdfSparql.parseXmlResults body
           else
-            case RdfFormat.fromMimeType ct of
+            case RdfFormat.fromMimeType ess of
               SOME fmt => RdfSparql.GraphResult (RdfFormat.parseGraph {format = fmt, baseIri = SOME endpoint, profile = T.Rdf1_2, limits = RdfLimits.defaults} body)
             | NONE => RdfSparql.parseJsonResults body
         end
@@ -128,17 +132,27 @@ struct
 
   fun negotiateResult (acceptOpt : string option, res : RdfSparql.query_result) : string * string =
     let
-      val accepts = case acceptOpt of SOME a => HttpTypes.parseAccept a | NONE => []
-      fun wants sub = List.exists (fn (t, q) => q > 0 andalso String.isSubstring sub (Ascii.toLower t)) accepts
+      val accepts = case acceptOpt of SOME a => MediaType.parseAccept a | NONE => []
+      fun wants sub =
+        List.exists (fn {mediaType, q} =>
+          q > 0.0 andalso (MediaType.essence mediaType = sub orelse #subtype mediaType = "*" orelse String.isSubstring sub (MediaType.essence mediaType))) accepts
+      fun fmtOfMime ess =
+        if ess = "application/n-triples" then RdfFormat.NTriples
+        else if ess = "application/rdf+xml" then RdfFormat.RdfXml
+        else if ess = "application/ld+json" then RdfFormat.JsonLd
+        else RdfFormat.Turtle
     in
       case res of
         RdfSparql.GraphResult gr =>
           let
+            val offered = List.mapPartial (fn s => MediaType.parse s) ["text/turtle", "application/ld+json", "application/rdf+xml", "application/n-triples"]
             val fmt =
-              if wants "n-triples" then RdfFormat.NTriples
-              else if wants "rdf+xml" then RdfFormat.RdfXml
-              else if wants "ld+json" then RdfFormat.JsonLd
-              else RdfFormat.Turtle
+              case acceptOpt of
+                SOME a =>
+                  (case MediaType.negotiate {accept = a, offered = offered} of
+                     SOME mt => fmtOfMime (MediaType.essence mt)
+                   | NONE => RdfFormat.Turtle)
+              | NONE => RdfFormat.Turtle
           in
             (RdfFormat.mimeType fmt ^ "; charset=utf-8",
              RdfFormat.serializeDataset {format = fmt, baseIri = NONE, prefixes = RdfVocab.standardPrefixes} (G.fromGraph gr))
@@ -172,16 +186,19 @@ struct
 
       fun handleSparqlPost ({req, ...} : HttpRouter.route_ctx) =
         let
-          val ct = Ascii.toLower (Option.getOpt (headerCi (#headers req, "content-type"), ""))
+          val ess =
+            case Option.mapPartial MediaType.parse (headerCi (#headers req, "content-type")) of
+              SOME mt => MediaType.essence mt
+            | NONE => ""
           val body = HttpTypes.readBodyText {maxBytes = #maxInputBytes limits} (#body req)
         in
-          if String.isSubstring "sparql-update" ct then
+          if ess = "application/sparql-update" then
             if not allowUpdate then HttpTypes.textResponse (HttpTypes.statusForbidden, "SPARQL updates disabled")
             else
               ((dataset := RdfSparql.executeUpdate evalOpts (!dataset) body;
                 HttpTypes.makeResponse {status = HttpTypes.statusNoContent, headers = HttpTypes.emptyHeaders, body = HttpTypes.Empty})
                handle RdfError.Error e => HttpTypes.textResponse (HttpTypes.statusBadRequest, RdfError.toString e))
-          else if String.isSubstring "x-www-form-urlencoded" ct then
+          else if ess = "application/x-www-form-urlencoded" then
             let val ps = HttpBody.parseQuery body
             in
               case List.find (fn (k, _) => k = "query") ps of
@@ -268,32 +285,41 @@ struct
     end
 
   fun httpDocumentLoader {client, allowedHosts, maxBytes} : RdfJsonLd.document_loader =
-    fn url =>
-      let
-        val u = Uri.parse (Uri.Rfc3987, url)
-        val hostStr =
-          case Uri.authority u of
-            SOME {host = Uri.RegName h, ...} => Ascii.toLower h
-          | SOME {host = Uri.IPv4 h, ...} => h
-          | SOME {host = Uri.IPv6 h, ...} => h
-          | _ => ""
-      in
-        if not (List.exists (fn a => Ascii.toLower a = hostStr) allowedHosts) then NONE
+    let
+      fun isAllowedUrl (uStr : string) : bool =
+        (let
+           val u = Uri.parse (Uri.Rfc3987, uStr)
+           val scheme = Option.map Ascii.toLower (#scheme (Uri.components u))
+           val schemeOk = (scheme = SOME "http" orelse scheme = SOME "https")
+           val hostStr =
+             case Uri.authority u of
+               SOME {host = Uri.RegName h, ...} => Ascii.toLower h
+             | SOME {host = Uri.IPv4 h, ...} => h
+             | SOME {host = Uri.IPv6 h, ...} => h
+             | _ => ""
+         in
+           schemeOk andalso hostStr <> ""
+           andalso List.exists (fn a => Ascii.toLower a = hostStr) allowedHosts
+         end) handle _ => false
+    in
+      fn url =>
+        if not (isAllowedUrl url) then NONE
         else
-          let
-            val req = HttpTypes.makeRequest {
-              method = HttpTypes.Get, url = url,
-              headers = mkHeaders [("Accept", "application/ld+json, application/json;q=0.9")],
-              body = HttpTypes.Empty
-            }
-            val resp = HttpClient.send (client, req)
-          in
-            if #status resp >= 200 andalso #status resp < 300 then
-              let val txt = HttpTypes.readBodyText {maxBytes = maxBytes} (#body resp)
-              in SOME {documentUrl = url, document = Json.decode txt} end
-            else NONE
-          end
-      end handle _ => NONE
+          (let
+             val req = HttpTypes.makeRequest {
+               method = HttpTypes.Get, url = url,
+               headers = mkHeaders [("Accept", "application/ld+json, application/json;q=0.9")],
+               body = HttpTypes.Empty
+             }
+             (* Bug #7 SSRF fix: validate allowedHosts on initial URL AND every 3xx redirect hop! *)
+             val resp = HttpClient.sendWithRedirectCheck (client, isAllowedUrl, req)
+           in
+             if #status resp >= 200 andalso #status resp < 300 then
+               let val txt = HttpTypes.readBodyText {maxBytes = maxBytes} (#body resp)
+               in SOME {documentUrl = url, document = Json.decode txt} end
+             else NONE
+           end) handle _ => NONE
+    end
 
   fun httpServiceExecutor cli : RdfSparql.service_executor =
     fn {endpoint, query} =>

@@ -1,7 +1,35 @@
 rune-plan 1
 basis demand
 library unicode lib/unicode
-  form open
+  form header
+  export signature ASCII
+  export signature BCP47
+  export signature BIDI
+  export signature CODE_POINT
+  export signature DISPLAY_WIDTH
+  export signature GRAPHEME
+  export signature IDENTIFIER
+  export signature LINE_BREAK
+  export signature NORMALIZE
+  export signature SCRIPT
+  export signature UNICODE_CASE_FOLD
+  export signature UNICODE_CODE_POINT_DATA
+  export signature UNICODE_SECURITY
+  export signature UTF8
+  export structure Ascii
+  export structure Bcp47
+  export structure Bidi
+  export structure CaseFold
+  export structure CodePoint
+  export structure DisplayWidth
+  export structure Grapheme
+  export structure Identifier
+  export structure LineBreak
+  export structure Normalize
+  export structure Script
+  export structure UnicodeCodePointData
+  export structure UnicodeSecurity
+  export structure Utf8
   unit unicode:utf8_sig.sml lib/unicode/utf8_sig.sml ascii demand
   unit unicode:utf8.sml lib/unicode/utf8.sml ascii demand
   unit unicode:width_data.sml lib/unicode/width_data.sml ascii demand
@@ -19,6 +47,7 @@ library unicode lib/unicode
   unit unicode:security_data.sml lib/unicode/security_data.sml ascii demand
   unit unicode:security_sig.sml lib/unicode/security_sig.sml ascii demand
   unit unicode:security.sml lib/unicode/security.sml ascii demand
+  unit unicode:code_point_data_sig.sml lib/unicode/code_point_data_sig.sml ascii demand
   unit unicode:code_point_data.sml lib/unicode/code_point_data.sml ascii demand
   unit unicode:code_point_sig.sml lib/unicode/code_point_sig.sml ascii demand
   unit unicode:code_point.sml lib/unicode/code_point.sml ascii demand
@@ -27,6 +56,17 @@ library unicode lib/unicode
   unit unicode:case_fold.sml lib/unicode/case_fold.sml ascii demand
   unit unicode:ascii_sig.sml lib/unicode/ascii_sig.sml ascii demand
   unit unicode:ascii.sml lib/unicode/ascii.sml ascii demand
+  unit unicode:bidi_data.sml lib/unicode/bidi_data.sml ascii demand
+  unit unicode:bidi_sig.sml lib/unicode/bidi_sig.sml ascii demand
+  unit unicode:bidi.sml lib/unicode/bidi.sml ascii demand
+  unit unicode:line_break_data.sml lib/unicode/line_break_data.sml ascii demand
+  unit unicode:line_break_sig.sml lib/unicode/line_break_sig.sml ascii demand
+  unit unicode:line_break.sml lib/unicode/line_break.sml ascii demand
+  unit unicode:script_data.sml lib/unicode/script_data.sml ascii demand
+  unit unicode:script_sig.sml lib/unicode/script_sig.sml ascii demand
+  unit unicode:script.sml lib/unicode/script.sml ascii demand
+  unit unicode:bcp47_sig.sml lib/unicode/bcp47_sig.sml ascii demand
+  unit unicode:bcp47.sml lib/unicode/bcp47.sml ascii demand
 end
 library digest lib/digest
   form header
@@ -36,10 +76,8 @@ library digest lib/digest
   export signature BLAKE2
   export signature CONSTANT_TIME
   export signature DIGEST
-  export signature FNV1A
   export signature HKDF
   export signature HMAC
-  export signature MURMUR2
   export signature PBKDF2
   export signature XOF
   export structure Blake2b
@@ -48,7 +86,6 @@ library digest lib/digest
   export structure Blake2s
   export structure Blake2s256
   export structure ConstantTime
-  export structure Fnv1a
   export structure HkdfSha256
   export structure HkdfSha384
   export structure HkdfSha512
@@ -61,7 +98,6 @@ library digest lib/digest
   export structure HmacSha3_512
   export structure HmacSha512
   export structure Md5
-  export structure Murmur2
   export structure Pbkdf2Sha1
   export structure Pbkdf2Sha256
   export structure Pbkdf2Sha384
@@ -94,31 +130,47 @@ library digest lib/digest
   unit digest:pbkdf2_fn.sml lib/digest/pbkdf2_fn.sml ascii demand
   unit digest:hkdf_sig.sml lib/digest/hkdf_sig.sml ascii demand
   unit digest:hkdf_fn.sml lib/digest/hkdf_fn.sml ascii demand
-  unit digest:fnv1a_sig.sml lib/digest/fnv1a_sig.sml ascii demand
-  unit digest:fnv1a.sml lib/digest/fnv1a.sml ascii demand
-  unit digest:murmur2_sig.sml lib/digest/murmur2_sig.sml ascii demand
-  unit digest:murmur2.sml lib/digest/murmur2.sml ascii demand
 end
 library binary lib/binary
   form header
   export signature BASE64
   export signature BINARY
   export signature BINARY_FLOAT
+  export signature BIT_READER
+  export signature BIT_WRITER
   export signature BYTE_BUF
+  export signature BYTE_READER
   export signature HEX
+  export signature LEB128
+  export signature PEM
   export structure Base64
   export structure Binary
   export structure BinaryFloat
+  export structure BitReader
+  export structure BitWriter
   export structure ByteBuf
+  export structure ByteReader
   export structure Hex
+  export structure Leb128
+  export structure Pem
   unit binary:binary_sig.sml lib/binary/binary_sig.sml ascii demand
   unit binary:binary.sml lib/binary/binary.sml ascii demand
   unit binary:binary_float_sig.sml lib/binary/binary_float_sig.sml ascii demand
   unit binary:binary_float.sml lib/binary/binary_float.sml ascii demand
   unit binary:byte_buf_sig.sml lib/binary/byte_buf_sig.sml ascii demand
   unit binary:byte_buf.sml lib/binary/byte_buf.sml ascii demand
+  unit binary:byte_reader_sig.sml lib/binary/byte_reader_sig.sml ascii demand
+  unit binary:byte_reader.sml lib/binary/byte_reader.sml ascii demand
+  unit binary:bit_reader_sig.sml lib/binary/bit_reader_sig.sml ascii demand
+  unit binary:bit_reader.sml lib/binary/bit_reader.sml ascii demand
+  unit binary:bit_writer_sig.sml lib/binary/bit_writer_sig.sml ascii demand
+  unit binary:bit_writer.sml lib/binary/bit_writer.sml ascii demand
   unit binary:base64_sig.sml lib/binary/base64_sig.sml ascii demand
   unit binary:base64.sml lib/binary/base64.sml ascii demand
+  unit binary:pem_sig.sml lib/binary/pem_sig.sml ascii demand
+  unit binary:pem.sml lib/binary/pem.sml ascii demand
+  unit binary:leb128_sig.sml lib/binary/leb128_sig.sml ascii demand
+  unit binary:leb128.sml lib/binary/leb128.sml ascii demand
   unit binary:hex_sig.sml lib/binary/hex_sig.sml ascii demand
   unit binary:hex.sml lib/binary/hex.sml ascii demand
 end
@@ -242,7 +294,7 @@ provenance
   input lib/compiler/frontend.build 7a5119344cc494b5398efc5f23d1def1b248a3ea337cf6b0b6174eed17b0b0fb
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
   input lib/compiler/util.build 8e16c7714fe60569ae26f9cff7c702107c8a1bd883b1db8fba5e66f2ee201b1c
-  input lib/unicode/library.build 597631d855c1a46841d0147573ce25ab7dd960b4d685c80b423723e767c04637
-  input lib/digest/library.build c300dbbf072f946d1b2722ba011ff233b2f8b291bd03d17028ec3f53d941d8ed
-  input lib/binary/library.build e87761eadd62af71d8bf84aff82dc59e5c6b97f1809b4eb04e4e9a11d0985989
+  input lib/unicode/library.build 86e1774a08026a394859300bd9a1774f055a94401340d8da15e4e430f3584b8b
+  input lib/digest/library.build 422b03fb7e14a1fcf94311e2194d0209d622a62250c761426785566014d0cc59
+  input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
 end

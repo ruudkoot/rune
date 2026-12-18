@@ -28,7 +28,7 @@ struct
     | normal(CParse.Enum{tag,values})=CParse.Enum{tag=tag,values=Option.map(List.map(fn(n,ts)=>(n,tokens ts)))values}
     | normal ty=ty
   fun create{target,declarations} : environment =
-    let val types=StringTable.create 256 val enums=StringTable.create 256 val objects=StringTable.create 256
+    let val types=StringTable.new 256 val enums=StringTable.new 256 val objects=StringTable.new 256
         val typedefs=ref [] val serial=ref 0
         fun addType namespace name ty source=
           let val id=key namespace name val old=getOpt(get types id,[])
@@ -61,7 +61,7 @@ struct
                 else put objects name ctype)
           | declaration _=()
         val ()=List.app declaration declarations
-    in {target=target,types=types,enums=enums,objects=objects,typedefs= !typedefs,memo=StringTable.create 64} end
+    in {target=target,types=types,enums=enums,objects=objects,typedefs= !typedefs,memo=StringTable.new 64} end
   fun incomplete(CParse.Attributed(ty,_))=incomplete ty
     | incomplete(CParse.Record{fields=NONE,...})=true | incomplete(CParse.Enum{values=NONE,...})=true | incomplete _=false
   fun lookup(e:environment){namespace,name}=

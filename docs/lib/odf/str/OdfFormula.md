@@ -17,8 +17,8 @@ structure OdfFormula :> ODF_FORMULA
 ```
 
 OASIS ODF Part 4 OpenFormula (of:=...) lexer, parser, AST, serializer,
-relative shifter, Excel A1 bridge, and pure-SML evaluator
-(docs/plans/lib/odf.md, M7).
+relative shifter, Excel A1 bridge, and pure-SML evaluator delegating to
+shared `lib/formula` ([`Formula`](../../formula/str/Formula.md)).
 
 ## Members
 

@@ -257,7 +257,7 @@ Default safe spreadsheet expansion limits.
 val fromPackage : OdfPackage.package -> workbook
 ```
 
-`fromPackage pkg` wraps an opened [`OdfPackage.package`](../sig/ODF_PACKAGE.md#type-package) as a workbook.
+`fromPackage pkg` wraps an opened [`OdfPackage.package`](../../odf-package/sig/ODF_PACKAGE.md#type-package) as a workbook.
 
 ### <a name="val-openbytes"></a>`openBytes`
 
@@ -289,7 +289,7 @@ val close : workbook -> unit
 val packageOf : workbook -> OdfPackage.package
 ```
 
-`packageOf wb` returns the underlying [`OdfPackage.package`](../sig/ODF_PACKAGE.md#type-package).
+`packageOf wb` returns the underlying [`OdfPackage.package`](../../odf-package/sig/ODF_PACKAGE.md#type-package).
 
 ### <a name="val-nulldateof"></a>`nullDateOf`
 
@@ -431,7 +431,7 @@ val closeEditor : editor -> unit
 val packageEditor : editor -> OdfPackage.editor
 ```
 
-`packageEditor ed` returns the underlying [`OdfPackage.editor`](../sig/ODF_PACKAGE.md#type-editor).
+`packageEditor ed` returns the underlying [`OdfPackage.editor`](../../odf-package/sig/ODF_PACKAGE.md#type-editor).
 
 ### <a name="val-addsheet"></a>`addSheet`
 

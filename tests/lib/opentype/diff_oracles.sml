@@ -406,7 +406,7 @@ struct
             "            infos = hb.hb_buffer_get_glyph_infos(buf, ctypes.byref(n))\n",
             "            pos = hb.hb_buffer_get_glyph_positions(buf, ctypes.byref(n))\n",
             "            ok = (n.value == 2 and infos[0].codepoint == g1 and infos[1].codepoint == g2)\n",
-            "            adv = pos[0].x_advance if ok else None\n",
+            "            adv = (pos[0].x_advance + pos[1].x_advance) if ok else None\n",
             "            hb.hb_buffer_destroy(buf)\n",
             "            return adv\n",
             "        a1, a0 = run(1), run(0)\n",

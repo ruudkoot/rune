@@ -171,7 +171,11 @@ struct
         | (Audio.Stereo, Audio.Mono) =>
             remixMatrix {layout = Audio.Mono, matrix = [[0.5, 0.5]]} a
         | (Audio.Quad, Audio.Stereo) =>
-            remixMatrix {layout = Audio.Stereo, matrix = [[1.0, 0.0, invSqrt2, 0.0], [0.0, 1.0, 0.0, invSqrt2]]} a
+            let val k = 1.0 / (1.0 + invSqrt2)
+            in remixMatrix {layout = Audio.Stereo, matrix = [
+              [k, 0.0, k * invSqrt2, 0.0],
+              [0.0, k, 0.0, k * invSqrt2]
+            ]} a end
         | (Audio.Surround51, Audio.Stereo) =>
             (* Normative ITU-R BS.775-3 5.1 -> Stereo: L' = L + 0.707*C + 0.707*Ls, R' = R + 0.707*C + 0.707*Rs *)
             let val k = 1.0 / (1.0 + 2.0 * invSqrt2)
@@ -186,14 +190,14 @@ struct
               [0.0, k, k * invSqrt2, 0.0, 0.0, k * invSqrt2]
             ]} a end
         | (Audio.Surround71, Audio.Surround51) =>
-            (* 7.1 (FL,FR,FC,LFE,BL,BR,SL,SR) -> 5.1 (FL,FR,FC,LFE,BL+SL,BR+SR) *)
+            (* 7.1 (FL,FR,FC,LFE,BL,BR,SL,SR) -> 5.1 (FL,FR,FC,LFE,0.5*BL+0.5*SL,0.5*BR+0.5*SR) *)
             remixMatrix {layout = Audio.Surround51, matrix = [
               [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
               [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
               [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
               [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0],
-              [0.0, 0.0, 0.0, 0.0, invSqrt2, 0.0, invSqrt2, 0.0],
-              [0.0, 0.0, 0.0, 0.0, 0.0, invSqrt2, 0.0, invSqrt2]
+              [0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.5, 0.0],
+              [0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.5]
             ]} a
         | (Audio.Surround71, Audio.Stereo) =>
             remixChannels Audio.Stereo (remixChannels Audio.Surround51 a)
@@ -274,9 +278,30 @@ struct
               raise Audio.AudioError {code = Audio.IncompatibleSpec, message = "mix tracks must share sampleRate and channelCount"}
             else ()) tracks
           val maxFr = List.foldl (fn ((_, c), m) => Int.max (m, Audio.frameCount c)) 0 tracks
-          val buf = Audio.Buffer.create {frames = maxFr, sampleRate = sr, format = fmt, layout = lay, packing = pk}
-          val () = List.app (fn (g, c) => Audio.Buffer.mixInto {dst = buf, dstFrame = 0, gain = g, src = c}) tracks
-        in Audio.Buffer.freeze buf end
+          val acc = Array.array (maxFr * ch, 0.0)
+          val () =
+            List.app (fn (g, c) =>
+              let
+                val fr = Audio.frameCount c
+                fun lpF i =
+                  if i >= fr then ()
+                  else
+                    let
+                      val base = i * ch
+                      fun lpC chIdx =
+                        if chIdx >= ch then ()
+                        else
+                          let val idx = base + chIdx
+                          in
+                            Array.update (acc, idx, Array.sub (acc, idx) + g * Audio.getSampleF64 (c, i, chIdx));
+                            lpC (chIdx + 1)
+                          end
+                    in lpC 0; lpF (i + 1) end
+              in lpF 0 end) tracks
+        in
+          Audio.tabulate {frames = maxFr, sampleRate = sr, format = fmt, layout = lay, packing = pk}
+            (fn (i, chIdx) => Array.sub (acc, i * ch + chIdx))
+        end
 
   fun trimSilence {threshold} (a : Audio.t) : Audio.t =
     let

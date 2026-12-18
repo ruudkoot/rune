@@ -6,7 +6,7 @@
    copying all untouched, renamed, metadata-only, and re-garbled entries raw
    with zero decompression or recompression.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ARJ_EDITOR =
 sig
   (* Mutable transactional edit session over an existing (or empty) ARJ archive. *)
@@ -145,7 +145,7 @@ sig
   (* `commitToFile opts ed outPath` writes the updated archive to `outPath` (leaving the source intact). *)
   val commitToFile : Arj.write_options -> editor -> string -> unit
 
-  (* `commitAtomic opts ed targetPath` commits via `ArchiveIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`). *)
+  (* `commitAtomic opts ed targetPath` commits via `FileIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`). *)
   val commitAtomic : Arj.write_options -> editor -> string -> unit
 
   (* `appendToFile opts path additions` appends `additions` in O(new_bytes) over the trailing EOA marker.

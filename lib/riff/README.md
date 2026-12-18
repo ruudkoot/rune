@@ -1,6 +1,6 @@
 # RIFF, RIFX, and RF64 Container Framing
 
-<!-- Area: Data formats -->
+<!-- Area: Audio and MIDI -->
 
 Pure Standard ML '97 container codec for Microsoft **RIFF** (little-endian),
 **RIFX** (big-endian), and EBU Tech 3306 **RF64 / BW64** (`ds64` 64-bit size

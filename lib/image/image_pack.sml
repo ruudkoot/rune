@@ -74,47 +74,24 @@ struct
   (* ---- IEEE-754 binary32 little-endian readers and writers ---- *)
 
   fun readF32LeVec (v : Word8Vector.vector, off : int) : real =
-    if off mod 4 = 0 then
-      Real32.toLarge (PackReal32Little.subVec (v, off div 4))
-    else
-      BinaryFloat.getF32LE (v, off)
+    BinaryFloat.getF32LE (v, off)
 
   fun readF32LeArr (a : Word8Array.array, off : int) : real =
-    if off mod 4 = 0 then
-      Real32.toLarge (PackReal32Little.subArr (a, off div 4))
-    else
-      BinaryFloat.getF32LE (Word8ArraySlice.vector (Word8ArraySlice.slice (a, off, SOME 4)), 0)
+    BinaryFloat.getF32LEArr (a, off)
 
   fun writeF32LeArr (a : Word8Array.array, off : int, x : real) : unit =
-    if off mod 4 = 0 then
-      PackReal32Little.update (a, off div 4, Real32.fromLarge IEEEReal.TO_NEAREST x)
-    else
-      BinaryFloat.setF32LE (a, off, x)
+    BinaryFloat.setF32 Binary.LittleEndian (a, off, x)
 
   (* ---- IEEE-754 binary64 little-endian readers and writers ---- *)
 
   fun readF64LeVec (v : Word8Vector.vector, off : int) : real =
-    if off mod 8 = 0 then
-      PackReal64Little.subVec (v, off div 8)
-    else
-      PackReal64Little.fromBytes (Word8VectorSlice.vector (Word8VectorSlice.slice (v, off, SOME 8)))
+    BinaryFloat.getF64LE (v, off)
 
   fun readF64LeArr (a : Word8Array.array, off : int) : real =
-    if off mod 8 = 0 then
-      PackReal64Little.subArr (a, off div 8)
-    else
-      PackReal64Little.fromBytes (Word8ArraySlice.vector (Word8ArraySlice.slice (a, off, SOME 8)))
+    BinaryFloat.getF64LEArr (a, off)
 
   fun writeF64LeArr (a : Word8Array.array, off : int, x : real) : unit =
-    if off mod 8 = 0 then
-      PackReal64Little.update (a, off div 8, x)
-    else
-      let
-        val b = PackReal64Little.toBytes x
-        fun cp k =
-          if k = 8 then ()
-          else (Word8Array.update (a, off + k, Word8Vector.sub (b, k)); cp (k + 1))
-      in cp 0 end
+    BinaryFloat.setF64 Binary.LittleEndian (a, off, x)
 
   (* ---- Naive device CMYK <-> RGB helpers for getRgba8 / setRgba8 ---- *)
 

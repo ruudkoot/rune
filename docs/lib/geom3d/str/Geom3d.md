@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`GEOM3D`](../sig/GEOM3D.md) |
 | Status | required |
-| Members | 70 |
+| Members | 81 |
 | Tests | not listed |
 | Source | [lib/geom3d/geom3d.sml](../../../../lib/geom3d/geom3d.sml) |
 
@@ -35,10 +35,14 @@ What each means is on [`GEOM3D`](../sig/GEOM3D.md); the types are this structure
 | type | [`vec3`](../sig/GEOM3D.md#type-vec3) | `{dx : real, dy : real, dz : real}` |
 | val | [`add3`](../sig/GEOM3D.md#val-add3) | `point3 * vec3 -> point3` |
 | val | [`addVec3`](../sig/GEOM3D.md#val-addvec3) | `vec3 * vec3 -> vec3` |
+| val | [`applyPoint4`](../sig/GEOM3D.md#val-applypoint4) | `mat4 * point3 -> point3` |
+| val | [`applyVec4`](../sig/GEOM3D.md#val-applyvec4) | `mat4 * vec3 -> vec3` |
 | val | [`boxCenter3`](../sig/GEOM3D.md#val-boxcenter3) | `box3 -> point3` |
+| val | [`boxFromPoints3`](../sig/GEOM3D.md#val-boxfrompoints3) | `point3 list -> bbox3` |
 | val | [`clipPolygonFrustum`](../sig/GEOM3D.md#val-clippolygonfrustum) | `mat4 -> point3 list -> point3 list` |
 | val | [`clipSegmentFrustum`](../sig/GEOM3D.md#val-clipsegmentfrustum) | `mat4 -> point3 * point3 -> (point3 * point3) option` |
 | val | [`clipTriangleFrustum`](../sig/GEOM3D.md#val-cliptrianglefrustum) | `mat4 -> point3 * point3 * point3 -> (point3 * point3 * point3) list` |
+| val | [`containsPoint3`](../sig/GEOM3D.md#val-containspoint3) | `box3 * point3 -> bool` |
 | val | [`cross3`](../sig/GEOM3D.md#val-cross3) | `vec3 * vec3 -> vec3` |
 | val | [`diff3`](../sig/GEOM3D.md#val-diff3) | `point3 * point3 -> vec3` |
 | val | [`dist3`](../sig/GEOM3D.md#val-dist3) | `point3 * point3 -> real` |
@@ -46,8 +50,11 @@ What each means is on [`GEOM3D`](../sig/GEOM3D.md); the types are this structure
 | val | [`emptyBox3`](../sig/GEOM3D.md#val-emptybox3) | `bbox3` |
 | val | [`expandBox3`](../sig/GEOM3D.md#val-expandbox3) | `bbox3 * point3 -> bbox3` |
 | val | [`identity4`](../sig/GEOM3D.md#val-identity4) | `mat4` |
+| val | [`intersectBox3`](../sig/GEOM3D.md#val-intersectbox3) | `box3 * box3 -> box3 option` |
+| val | [`inverse4`](../sig/GEOM3D.md#val-inverse4) | `mat4 -> mat4 option` |
 | val | [`invert4`](../sig/GEOM3D.md#val-invert4) | `mat4 -> mat4 option` |
 | val | [`lerp3`](../sig/GEOM3D.md#val-lerp3) | `point3 * point3 * real -> point3` |
+| val | [`lerpPt3`](../sig/GEOM3D.md#val-lerppt3) | `real -> point3 * point3 -> point3` |
 | val | [`lookAt`](../sig/GEOM3D.md#val-lookat) | `{eye : point3, target : point3, up : vec3} -> mat4` |
 | val | [`mul4`](../sig/GEOM3D.md#val-mul4) | `mat4 * mat4 -> mat4` |
 | val | [`negVec3`](../sig/GEOM3D.md#val-negvec3) | `vec3 -> vec3` |
@@ -56,6 +63,8 @@ What each means is on [`GEOM3D`](../sig/GEOM3D.md); the types are this structure
 | val | [`normalize3`](../sig/GEOM3D.md#val-normalize3) | `vec3 -> vec3` |
 | val | [`orbitCamera`](../sig/GEOM3D.md#val-orbitcamera) | `{azimuthDeg : real, distance : real, elevationDeg : real, projection : projection, target : point3} -> camera` |
 | val | [`origin3`](../sig/GEOM3D.md#val-origin3) | `point3` |
+| val | [`padBBox3`](../sig/GEOM3D.md#val-padbbox3) | `real -> bbox3 -> bbox3` |
+| val | [`padBox3`](../sig/GEOM3D.md#val-padbox3) | `real -> box3 -> box3` |
 | val | [`planeFromTriangle`](../sig/GEOM3D.md#val-planefromtriangle) | `point3 * point3 * point3 -> plane3 option` |
 | val | [`pointBox3`](../sig/GEOM3D.md#val-pointbox3) | `point3 -> bbox3` |
 | val | [`projMatrix`](../sig/GEOM3D.md#val-projmatrix) | `camera -> mat4` |
@@ -78,11 +87,13 @@ What each means is on [`GEOM3D`](../sig/GEOM3D.md); the types are this structure
 | val | [`splitPolygonByPlane`](../sig/GEOM3D.md#val-splitpolygonbyplane) | `plane3 * real -> point3 list -> split_result` |
 | val | [`splitSegmentByPlane`](../sig/GEOM3D.md#val-splitsegmentbyplane) | `plane3 * real -> point3 * point3 -> {back : (point3 * point3) option, front : (point3 * point3) option}` |
 | val | [`sub3`](../sig/GEOM3D.md#val-sub3) | `point3 * vec3 -> point3` |
+| val | [`subPt3`](../sig/GEOM3D.md#val-subpt3) | `point3 * point3 -> vec3` |
 | val | [`subVec3`](../sig/GEOM3D.md#val-subvec3) | `vec3 * vec3 -> vec3` |
 | val | [`transformHomogeneous4`](../sig/GEOM3D.md#val-transformhomogeneous4) | `mat4 * point3 -> real * real * real * real` |
 | val | [`transformPoint4`](../sig/GEOM3D.md#val-transformpoint4) | `mat4 * point3 -> point3` |
 | val | [`transformVec4`](../sig/GEOM3D.md#val-transformvec4) | `mat4 * vec3 -> vec3` |
 | val | [`translate4`](../sig/GEOM3D.md#val-translate4) | `real * real * real -> mat4` |
+| val | [`unionBBox3`](../sig/GEOM3D.md#val-unionbbox3) | `bbox3 * bbox3 -> bbox3` |
 | val | [`unionBox3`](../sig/GEOM3D.md#val-unionbox3) | `bbox3 * bbox3 -> bbox3` |
 | val | [`unitX`](../sig/GEOM3D.md#val-unitx) | `vec3` |
 | val | [`unitY`](../sig/GEOM3D.md#val-unity) | `vec3` |

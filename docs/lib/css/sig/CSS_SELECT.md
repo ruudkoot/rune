@@ -1,12 +1,12 @@
 # signature CSS_SELECT
 
-[CSS](../README.md) &rsaquo; Text and terminals &rsaquo; **CSS_SELECT**
+[CSS](../README.md) &rsaquo; XML and Web &rsaquo; **CSS_SELECT**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 22 of 22 entries documented |
+| Documentation | 19 of 19 entries documented |
 | Tests | not listed |
 | Source | [lib/css/css\_select\_sig.sml](../../../../lib/css/css_select_sig.sml) |
 
@@ -22,20 +22,20 @@ structure CssSelect : CSS_SELECT
 | [`CssSelect`](../str/CssSelect.md) |  | [lib/css/css\_select.sml](../../../../lib/css/css_select.sml) |
 
 CSS Selectors Level 3 and Level 4 parsing, specificity calculation,
-formatting, and DOM matching over [`XmlCursor.cursor`](../../xml/sig/XML_CURSOR.md#type-cursor).
+formatting, and DOM-independent matching environments.
 
 Supports namespace prefixes, ID and class selectors, all seven attribute
 operators with `i`/`s` case flags, `An+B` microsyntax, structural and
 functional pseudo-classes (`:is`, `:where`, `:not`, `:has`, `:nth-child`
 with `of S`, `:lang`), combinators (``, `>`, `+`, `~`), and exact Level 4
-`(a, b, c)` specificity.
+`(a, b, c)` specificity. Instantiate [`CssSelectFn`](../fun/CssSelectFn.md) over a [`DOM_TREE`](../sig/DOM_TREE.md) to
+match and query documents.
 
 ## Contents
 
 [Specificity and selector AST](#specificity-and-selector-ast) &middot;
 [Matching environment and errors](#matching-environment-and-errors) &middot;
-[Parsing, formatting, and specificity](#parsing-formatting-and-specificity) &middot;
-[Matching and querying over XML](#matching-and-querying-over-xml)
+[Parsing, formatting, and specificity](#parsing-formatting-and-specificity)
 
 ## Interface
 
@@ -97,9 +97,6 @@ sig
   val <a href="#val-tostring">toString</a> : selector_list -&gt; string
   val <a href="#val-specificityof">specificityOf</a> : selector_list -&gt; specificity list
   val <a href="#val-comparespecificity">compareSpecificity</a> : specificity * specificity -&gt; order
-  val <a href="#val-matches">matches</a> : match_env -&gt; selector_list * XmlCursor.cursor -&gt; bool
-  val <a href="#val-queryall">queryAll</a> : match_env -&gt; selector_list * Xml.document -&gt; XmlCursor.cursor list
-  val <a href="#val-queryfirst">queryFirst</a> : match_env -&gt; selector_list * Xml.document -&gt; XmlCursor.cursor option
 end
 </pre>
 
@@ -419,41 +416,6 @@ val compareSpecificity : specificity * specificity -> order
 `(a, b, c)`.
 
 **Example** `compareSpecificity ({a = 1, b = 0, c = 0}, {a = 0, b = 9, c = 9}) = GREATER`
-
-## Matching and querying over XML
-
-### <a name="val-matches"></a>`matches`
-
-```sml
-val matches : match_env -> selector_list * XmlCursor.cursor -> bool
-```
-
-`matches env (sels, cursor)` is whether the element focused by `cursor`
-matches at least one complex selector in `sels` under `env`.
-
-**Example** `matches defaultMatchEnv (parse "g > rect.hi", hd (XmlCursor.childElements (XmlCursor.fromDocument (Xml.parse "<g><rect class=\"hi\"/></g>"))))`
-
-### <a name="val-queryall"></a>`queryAll`
-
-```sml
-val queryAll : match_env -> selector_list * Xml.document -> XmlCursor.cursor list
-```
-
-`queryAll env (sels, doc)` returns cursors for every element in `doc`
-matching `sels` under `env`, in preorder document order.
-
-**Example** `List.length (queryAll defaultMatchEnv (parse "rect", Xml.parse "<svg><rect/><g><rect/></g></svg>")) = 2`
-
-### <a name="val-queryfirst"></a>`queryFirst`
-
-```sml
-val queryFirst : match_env -> selector_list * Xml.document -> XmlCursor.cursor option
-```
-
-`queryFirst env (sels, doc)` returns the first element in `doc` (in
-preorder document order) matching `sels`, or `NONE` if none match.
-
-**Example** `Option.isSome (queryFirst defaultMatchEnv (parse "#x", Xml.parse "<svg><rect id=\"x\"/></svg>"))`
 
 ---
 

@@ -1,6 +1,6 @@
 # signature LSP_URI
 
-[Language Server Protocol](../README.md) &rsaquo; Protocols &rsaquo; **LSP_URI**
+[Language Server Protocol](../README.md) &rsaquo; Networking and protocols &rsaquo; **LSP_URI**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure LspUri :> LSP_URI
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`LspUri`](../str/LspUri.md) | Client URI identity and native file-path conversion. | [lib/lsp/uri.sml](../../../../lib/lsp/uri.sml) |
+| [`LspUri`](../str/LspUri.md) | Client URI identity and native file-path conversion, delegating RFC 3987 URI validation and percent-encoding/decoding to `Uri` (`lib/uri`). | [lib/lsp/uri.sml](../../../../lib/lsp/uri.sml) |
 
 Client document URIs and native filesystem paths.
 

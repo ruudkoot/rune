@@ -1,3 +1,5 @@
 name	kind	signature	realisations	status	origin	source
 TIFF	signature			required	declared	lib/tiff/tiff_sig.sml
+TIFF_STREAM	signature			required	declared	lib/tiff/tiff_stream_sig.sml
 Tiff	structure	TIFF		required	claimed	lib/tiff/tiff.sml
+TiffStream	structure	TIFF_STREAM		required	claimed	lib/tiff/tiff_stream.sml

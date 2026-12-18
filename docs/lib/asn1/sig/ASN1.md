@@ -132,7 +132,7 @@ sig
   val <a href="#val-parsevaluenotation">parseValueNotation</a> : string -&gt; value
   val <a href="#val-todoc">toDoc</a> : Asn1Config.emit_config -&gt; value -&gt; role Pretty.doc
   val <a href="#val-tlvtodoc">tlvToDoc</a> : Asn1Config.emit_config -&gt; tlv -&gt; role Pretty.doc
-  val <a href="#val-pretty">pretty</a> : value -&gt; string
+  val <a href="#val-pretty">pretty</a> : int -&gt; value -&gt; string
   val <a href="#val-prettywith">prettyWith</a> : Asn1Config.emit_config -&gt; value -&gt; string
   val <a href="#val-realfromieee">realFromIeee</a> : real -&gt; real_val
   val <a href="#val-realtoieee">realToIeee</a> : real_val -&gt; real
@@ -591,10 +591,10 @@ val tlvToDoc : Asn1Config.emit_config -> tlv -> role Pretty.doc
 ### <a name="val-pretty"></a>`pretty`
 
 ```sml
-val pretty : value -> string
+val pretty : int -> value -> string
 ```
 
-`pretty v` renders `v` in ASN.1 Value Notation at width 80.
+`pretty width v` renders `v` in ASN.1 Value Notation wrapped to line width `width`.
 
 ### <a name="val-prettywith"></a>`prettyWith`
 

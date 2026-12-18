@@ -26,42 +26,20 @@ sig
   (* W3C Exclusive Canonical XML 1.0 (without comments) algorithm URI. *)
   val uriExcC14n : string
 
-  (* Digest algorithms supported in XMLDSig `<ds:DigestMethod>`. *)
-  datatype digest_alg = DSha1 | DSha256 | DSha384 | DSha512
+  (* Digest algorithm in XMLDSig `<ds:DigestMethod>` (directly reusing `PkiAlg.hash_alg`). *)
+  type digest_alg = PkiAlg.hash_alg
 
-  (* Signature algorithms supported in XMLDSig `<ds:SignatureMethod>`. *)
-  datatype sig_alg =
-      RsaSha1
-    | RsaSha256
-    | RsaSha384
-    | RsaSha512
-    | EcdsaSha256
-    | EcdsaSha384
+  (* Signature algorithm in XMLDSig `<ds:SignatureMethod>` (directly reusing `PkiAlg.sig_alg`). *)
+  type sig_alg = PkiAlg.sig_alg
 
-  (* Decoded public key extracted from an X.509 `SubjectPublicKeyInfo`. *)
-  datatype public_key =
-      PubRsa of {n : IntInf.int, e : IntInf.int}
-    | PubEcdsaP256 of {x : IntInf.int, y : IntInf.int}
-    | PubEcdsaP384 of {x : IntInf.int, y : IntInf.int}
-    | PubUnknown of string
+  (* Public key extracted from X.509 `SubjectPublicKeyInfo` (`PkiKey.public_key`, including RSA, ECDSA P-256/P-384/P-521, Ed25519, Ed448). *)
+  datatype public_key = datatype PkiKey.public_key
 
-  (* Parsed X.509 certificate summary extracted via `lib/asn1`. *)
-  type cert_info = {
-    subject : string,
-    issuer : string,
-    serialHex : string,
-    notBefore : DateTime.instant option,
-    notAfter : DateTime.instant option,
-    publicKey : public_key,
-    der : Word8Vector.vector
-  }
+  (* Parsed X.509 certificate (`X509.certificate`). *)
+  type cert_info = X509.certificate
 
-  (* Private key material for signing (`Pkcs8Der` parses unencrypted PKCS#8 DER via `lib/asn1`). *)
-  datatype private_key =
-      RsaKey of {n : IntInf.int, e : IntInf.int, d : IntInf.int}
-    | EcdsaP256Key of {d : IntInf.int}
-    | EcdsaP384Key of {d : IntInf.int}
-    | Pkcs8Der of Word8Vector.vector
+  (* Private key material for signing (`PkiKey.private_key`; decode PKCS#8 DER via `PkiKey.parsePrivateDer`). *)
+  datatype private_key = datatype PkiKey.private_key
 
   (* Parsed ETSI XAdES-BES qualifying properties when present. *)
   type xades_info = {
@@ -96,7 +74,7 @@ sig
 
   (* `digestBytes (alg, bv)` computes the cryptographic hash of `bv` under `alg`.
 
-     Example: `Word8Vector.length (digestBytes (DSha256, Byte.stringToBytes "abc")) = 32` *)
+     Example: `Word8Vector.length (digestBytes (PkiAlg.Sha256, Byte.stringToBytes "abc")) = 32` *)
   val digestBytes : digest_alg * Word8Vector.vector -> Word8Vector.vector
 
   (* `digestUri alg` returns the W3C XMLDSig/XMLEnc URI for `alg`. *)
@@ -104,7 +82,7 @@ sig
 
   (* `parseDigestUri uri` parses a W3C `<ds:DigestMethod>` algorithm URI.
 
-     Example: `parseDigestUri (digestUri DSha256) = SOME DSha256` *)
+     Example: `parseDigestUri (digestUri PkiAlg.Sha256) = SOME PkiAlg.Sha256` *)
   val parseDigestUri : string -> digest_alg option
 
   (* `sigUri alg` returns the W3C XMLDSig `<ds:SignatureMethod>` algorithm URI. *)
@@ -112,12 +90,12 @@ sig
 
   (* `parseSigUri uri` parses a W3C `<ds:SignatureMethod>` algorithm URI.
 
-     Example: `parseSigUri (sigUri EcdsaSha256) = SOME EcdsaSha256` *)
+     Example: `parseSigUri (sigUri (PkiAlg.Ecdsa PkiAlg.Sha256)) = SOME (PkiAlg.Ecdsa PkiAlg.Sha256)` *)
   val parseSigUri : string -> sig_alg option
 
   (* `sigDigestAlg alg` returns the digest algorithm paired with signature algorithm `alg`.
 
-     Example: `sigDigestAlg RsaSha256 = DSha256` *)
+     Example: `sigDigestAlg (PkiAlg.RsaPkcs1 PkiAlg.Sha256) = PkiAlg.Sha256` *)
   val sigDigestAlg : sig_alg -> digest_alg
 
   (* `c14nFormOfUri (uri, incPrefs)` maps a W3C C14N algorithm URI to `Xml.canonical_form`. *)

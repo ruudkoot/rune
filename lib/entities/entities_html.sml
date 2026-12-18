@@ -1,4 +1,4 @@
-(* WHATWG HTML Living Standard §13.5 Named Character References.
+(* WHATWG HTML Living Standard section 13.5 Named Character References.
    Provides 106 legacy semicolon-less references and longest-prefix lookup
    over all 2,231 WHATWG character references.
 

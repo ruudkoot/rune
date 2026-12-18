@@ -1,6 +1,6 @@
 (* RFC 5869 HMAC-based Extract-and-Expand Key Derivation Function (HKDF).
 
-   Area: Digests *)
+   Area: Cryptography and digests *)
 signature HKDF =
 sig
   (* Underlying HMAC output length in bytes (`HashLen`). *)

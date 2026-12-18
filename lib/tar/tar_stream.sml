@@ -50,7 +50,7 @@ struct
 
   type writer = {
     opts : Tar.write_options,
-    sink : ArchiveIo.sink,
+    sink : ByteSink.sink,
     enc : TarCodec.encoder,
     openEntry : bool ref,
     finished : bool ref
@@ -64,7 +64,7 @@ struct
     closed : bool ref
   }
 
-  fun newWriter (opts : Tar.write_options) (sink : ArchiveIo.sink) : writer =
+  fun newWriter (opts : Tar.write_options) (sink : ByteSink.sink) : writer =
     {opts = opts,
      sink = sink,
      enc = TarCodec.newEncoder (#compression opts),
@@ -72,14 +72,14 @@ struct
      finished = ref false}
 
   fun writeToFile opts path =
-    newWriter opts (ArchiveIo.toFile path handle ex => mapEx (NONE, NONE) ex)
+    newWriter opts (ByteSink.toFile path handle ex => mapEx (NONE, NONE) ex)
 
   fun writeToOutstream opts outs =
-    newWriter opts (ArchiveIo.toOutstream outs)
+    newWriter opts (ByteSink.toOutstream outs)
 
   fun writeToBytes opts =
     let
-      val (sink, finish) = ArchiveIo.toBytes ()
+      val (sink, finish) = ByteSink.toBytes ()
     in
       (newWriter opts sink, finish)
     end
@@ -88,7 +88,7 @@ struct
     if Word8VectorSlice.length sl = 0 then ()
     else
       let val c = TarCodec.encodeChunk (#enc w, sl)
-      in if Word8Vector.length c > 0 then ArchiveIo.writeBytes (#sink w, c) else () end
+      in if Word8Vector.length c > 0 then ByteSink.writeBytes (#sink w, c) else () end
 
   fun emitVec (w : writer, v : Word8Vector.vector) : unit =
     emitSlice (w, Word8VectorSlice.full v)
@@ -459,10 +459,10 @@ struct
         val () = #finished w := true
         val () = emitVec (w, TarFormat.endOfArchiveBlocks)
         val tail = TarCodec.finishEncode (#enc w)
-        val () = if Word8Vector.length tail > 0 then ArchiveIo.writeBytes (#sink w, tail) else ()
-        val () = ArchiveIo.flushSink (#sink w)
+        val () = if Word8Vector.length tail > 0 then ByteSink.writeBytes (#sink w, tail) else ()
+        val () = ByteSink.flush (#sink w)
       in
-        ArchiveIo.closeSink (#sink w)
+        ByteSink.close (#sink w)
       end
 
   (* ---- Streaming Pull Reader (O(1) Memory, 1-Byte Chunk Invariant) ---- *)
@@ -484,15 +484,8 @@ struct
 
   type reader = {
     opts : Tar.read_options,
-    pullRaw : unit -> Word8Vector.vector,
-    rawEof : bool ref,
+    decPb : PullBuf.t,
     compDetected : TarCodec.compression option ref,
-    decoder : TarCodec.decoder option ref,
-    decDone : bool ref,
-    compIn : IntInf.int ref,
-    uncompOut : IntInf.int ref,
-    pendingBuf : Word8Vector.vector ref,
-    pendingPos : int ref,
     globalPax : (string * string) list ref,
     seenNames : StringSet.set ref,
     entriesRead : int ref,
@@ -509,23 +502,115 @@ struct
     finished : bool ref
   }
 
+  fun checkRatio (lims : Tar.limits, compIn : IntInf.int, outB : IntInf.int) : unit =
+    ArchiveLimits.checkCompressionRatio {
+      maxRatio = #maxCompressionRatio lims,
+      ratioMinBytes = #ratioMinBytes lims,
+      compressed = compIn,
+      uncompressed = outB,
+      onExceeded = fn _ =>
+        raiseErr (Tar.RatioLimitExceeded, NONE, NONE,
+                  "TAR stream compression ratio exceeds maxCompressionRatio")
+    }
+
   fun newReader (opts : Tar.read_options) (pullChunk : unit -> Word8Vector.vector) : reader =
-    {opts = opts,
-     pullRaw = pullChunk,
-     rawEof = ref false,
-     compDetected = ref NONE,
-     decoder = ref NONE,
-     decDone = ref false,
-     compIn = ref (IntInf.fromInt 0),
-     uncompOut = ref (IntInf.fromInt 0),
-     pendingBuf = ref (Word8Vector.fromList []),
-     pendingPos = ref 0,
-     globalPax = ref [],
-     seenNames = ref StringSet.empty,
-     entriesRead = ref 0,
-     totalLogical = ref (IntInf.fromInt 0),
-     atEoa = ref false,
-     activeSkip = ref NONE}
+    let
+      val lims = #limits opts
+      val rawPb = PullBuf.fromChunks {
+        nextChunk = fn () =>
+          let val v = pullChunk ()
+          in if Word8Vector.length v = 0 then NONE else SOME (Word8VectorSlice.full v) end,
+        maxBytes = NONE
+      }
+      val compDetected = ref (NONE : TarCodec.compression option)
+      val decoder = ref (NONE : TarCodec.decoder option)
+      val decDone = ref false
+      val compIn = ref (IntInf.fromInt 0)
+      val uncompOut = ref (IntInf.fromInt 0)
+
+      fun nextDecodedSlice () : Word8VectorSlice.slice option =
+        if !decDone then NONE
+        else
+          case !decoder of
+            NONE =>
+              let
+                val _ = PullBuf.ensure (rawPb, 512)
+                val initial = PullBuf.takeUpTo (rawPb, 512)
+                val comp =
+                  case #compressionOverride opts of
+                    SOME c => c
+                  | NONE => TarCodec.detectCompression initial
+                val () = compDetected := SOME comp
+                val dec = TarCodec.newDecoder {
+                  compression = comp,
+                  limits = {
+                    maxStreamBytes = #maxStreamBytes lims,
+                    maxDictSize = #maxDictSize lims,
+                    maxLz4BlockSize = #maxLz4BlockSize lims
+                  }
+                }
+                val () = decoder := SOME dec
+              in
+                if Word8Vector.length initial > 0 then
+                  let
+                    val () = compIn := IntInf.+ (!compIn, IntInf.fromInt (Word8Vector.length initial))
+                    val {out, ...} =
+                      TarCodec.decodeChunk (dec, Word8VectorSlice.full initial)
+                      handle ex => mapEx (NONE, NONE) ex
+                  in
+                    if Word8Vector.length out > 0 then
+                      (uncompOut := IntInf.+ (!uncompOut, IntInf.fromInt (Word8Vector.length out));
+                       checkRatio (lims, !compIn, !uncompOut);
+                       SOME (Word8VectorSlice.full out))
+                    else nextDecodedSlice ()
+                  end
+                else nextDecodedSlice ()
+              end
+          | SOME dec =>
+              let
+                val raw = PullBuf.takeUpTo (rawPb, 65536)
+              in
+                if Word8Vector.length raw = 0 then
+                  let
+                    val {out, ...} =
+                      TarCodec.decodeChunk (dec, Word8VectorSlice.full (Word8Vector.fromList []))
+                      handle ex => mapEx (NONE, NONE) ex
+                    val () = TarCodec.finishDecode dec handle ex => mapEx (NONE, NONE) ex
+                    val () = decDone := true
+                  in
+                    if Word8Vector.length out > 0 then
+                      (uncompOut := IntInf.+ (!uncompOut, IntInf.fromInt (Word8Vector.length out));
+                       checkRatio (lims, !compIn, !uncompOut);
+                       SOME (Word8VectorSlice.full out))
+                    else NONE
+                  end
+                else
+                  let
+                    val () = compIn := IntInf.+ (!compIn, IntInf.fromInt (Word8Vector.length raw))
+                    val {out, ...} =
+                      TarCodec.decodeChunk (dec, Word8VectorSlice.full raw)
+                      handle ex => mapEx (NONE, NONE) ex
+                  in
+                    if Word8Vector.length out > 0 then
+                      (uncompOut := IntInf.+ (!uncompOut, IntInf.fromInt (Word8Vector.length out));
+                       checkRatio (lims, !compIn, !uncompOut);
+                       SOME (Word8VectorSlice.full out))
+                    else nextDecodedSlice ()
+                  end
+              end
+
+      val decPb = PullBuf.fromChunks {nextChunk = nextDecodedSlice, maxBytes = NONE}
+    in
+      {opts = opts,
+       decPb = decPb,
+       compDetected = compDetected,
+       globalPax = ref [],
+       seenNames = ref StringSet.empty,
+       entriesRead = ref 0,
+       totalLogical = ref (IntInf.fromInt 0),
+       atEoa = ref false,
+       activeSkip = ref NONE}
+    end
 
   fun readFromInstream opts ins =
     newReader opts (fn () => BinIO.inputN (ins, 65536))
@@ -546,194 +631,32 @@ struct
           end)
     end
 
-  fun checkReaderRatio (r : reader) : unit =
-    let
-      val lims = #limits (#opts r)
-    in
-      case #maxCompressionRatio lims of
-        NONE => ()
-      | SOME maxR =>
-          let val outB = !(#uncompOut r)
-          in
-            if IntInf.>= (outB, #ratioMinBytes lims) then
-              let
-                val cin = !(#compIn r)
-                val denom = if IntInf.<= (cin, IntInf.fromInt 0) then IntInf.fromInt 1 else cin
-              in
-                if IntInf.> (outB, IntInf.* (denom, IntInf.fromInt maxR)) then
-                  raiseErr (Tar.RatioLimitExceeded, NONE, NONE,
-                            "TAR stream compression ratio exceeds maxCompressionRatio")
-                else ()
-              end
-            else ()
-          end
-    end
-
-  fun initDecoderIfNeeded (r : reader) : unit =
-    case !(#decoder r) of
-      SOME _ => ()
-    | NONE =>
-        let
-          val lims = #limits (#opts r)
-          val sniffBuf = ByteBuf.new 512
-          fun collectSniff () =
-            if ByteBuf.length sniffBuf >= 512 orelse !(#rawEof r) then ()
-            else
-              let val c = (#pullRaw r) ()
-              in
-                if Word8Vector.length c = 0 then #rawEof r := true
-                else (ByteBuf.pushBytes (sniffBuf, c); collectSniff ())
-              end
-          val () = collectSniff ()
-          val initial = ByteBuf.toVector sniffBuf
-          val comp =
-            case #compressionOverride (#opts r) of
-              SOME c => c
-            | NONE => TarCodec.detectCompression initial
-          val () = #compDetected r := SOME comp
-          val dec = TarCodec.newDecoder {
-            compression = comp,
-            limits = {
-              maxStreamBytes = #maxStreamBytes lims,
-              maxDictSize = #maxDictSize lims,
-              maxLz4BlockSize = #maxLz4BlockSize lims
-            }
-          }
-          val () = #decoder r := SOME dec
-          val () =
-            if Word8Vector.length initial > 0 then
-              let
-                val () = #compIn r := IntInf.+ (!(#compIn r), IntInf.fromInt (Word8Vector.length initial))
-                val {out, ...} =
-                  TarCodec.decodeChunk (dec, Word8VectorSlice.full initial)
-                  handle ex => mapEx (NONE, NONE) ex
-              in
-                if Word8Vector.length out > 0 then
-                  (#uncompOut r := IntInf.+ (!(#uncompOut r), IntInf.fromInt (Word8Vector.length out));
-                   checkReaderRatio r;
-                   #pendingBuf r := out;
-                   #pendingPos r := 0)
-                else ()
-              end
-            else ()
-        in
-          ()
-        end
-
-  fun refillPending (r : reader) : bool =
-    let
-      val () = initDecoderIfNeeded r
-      val dec = Option.valOf (!(#decoder r))
-      fun loop () =
-        let
-          val pLen = Word8Vector.length (!(#pendingBuf r))
-          val pPos = !(#pendingPos r)
-        in
-          if pPos < pLen then true
-          else if !(#decDone r) then false
-          else if !(#rawEof r) then
-            let
-              val {out, ...} =
-                TarCodec.decodeChunk (dec, Word8VectorSlice.full (Word8Vector.fromList []))
-                handle ex => mapEx (NONE, NONE) ex
-              val () = TarCodec.finishDecode dec handle ex => mapEx (NONE, NONE) ex
-              val () = #decDone r := true
-            in
-              if Word8Vector.length out > 0 then
-                (#uncompOut r := IntInf.+ (!(#uncompOut r), IntInf.fromInt (Word8Vector.length out));
-                 checkReaderRatio r;
-                 #pendingBuf r := out;
-                 #pendingPos r := 0;
-                 true)
-              else false
-            end
-          else
-            let
-              val raw = (#pullRaw r) ()
-            in
-              if Word8Vector.length raw = 0 then
-                (#rawEof r := true; loop ())
-              else
-                let
-                  val () = #compIn r := IntInf.+ (!(#compIn r), IntInf.fromInt (Word8Vector.length raw))
-                  val {out, ...} =
-                    TarCodec.decodeChunk (dec, Word8VectorSlice.full raw)
-                    handle ex => mapEx (NONE, NONE) ex
-                in
-                  if Word8Vector.length out > 0 then
-                    (#uncompOut r := IntInf.+ (!(#uncompOut r), IntInf.fromInt (Word8Vector.length out));
-                     checkReaderRatio r;
-                     #pendingBuf r := out;
-                     #pendingPos r := 0;
-                     true)
-                  else loop ()
-                end
-            end
-        end
-    in
-      loop ()
-    end
-
   fun pullDecoded (r : reader, maxBytes : int) : Word8Vector.vector =
     if maxBytes <= 0 then Word8Vector.fromList []
-    else if not (refillPending r) then Word8Vector.fromList []
-    else
-      let
-        val buf = !(#pendingBuf r)
-        val pos = !(#pendingPos r)
-        val avail = Word8Vector.length buf - pos
-        val take = Int.min (maxBytes, avail)
-        val out =
-          if pos = 0 andalso take = Word8Vector.length buf then buf
-          else Word8VectorSlice.vector (Word8VectorSlice.slice (buf, pos, SOME take))
-      in
-        #pendingPos r := pos + take;
-        out
-      end
+    else PullBuf.takeUpTo (#decPb r, maxBytes)
 
   fun readExactOpt (r : reader, n : int, what : string) : Word8Vector.vector option =
     if n = 0 then SOME (Word8Vector.fromList [])
     else
       let
-        val first = pullDecoded (r, n)
-        val got0 = Word8Vector.length first
+        val avail = PullBuf.ensure (#decPb r, n)
       in
-        if got0 = 0 then NONE
-        else if got0 = n then SOME first
+        if avail = 0 then NONE
+        else if avail < n then raiseErr (Tar.Truncated, NONE, NONE, "truncated " ^ what)
         else
-          let
-            val acc = ref [first]
-            fun loop rem =
-              if rem <= 0 then SOME (Word8Vector.concat (List.rev (!acc)))
-              else
-                let
-                  val ch = pullDecoded (r, rem)
-                  val g = Word8Vector.length ch
-                in
-                  if g = 0 then raiseErr (Tar.Truncated, NONE, NONE, "truncated " ^ what)
-                  else (acc := ch :: !acc; loop (rem - g))
-                end
-          in
-            loop (n - got0)
-          end
+          SOME (PullBuf.takeExact (#decPb r, n)
+            handle PullBuf.UnexpectedEof _ => raiseErr (Tar.Truncated, NONE, NONE, "truncated " ^ what))
       end
 
   fun readExact (r : reader, n : int, what : string) : Word8Vector.vector =
-    case readExactOpt (r, n, what) of
-      SOME v => v
-    | NONE => raiseErr (Tar.Truncated, NONE, NONE, "unexpected EOF reading " ^ what)
+    PullBuf.takeExact (#decPb r, n)
+    handle PullBuf.UnexpectedEof _ => raiseErr (Tar.Truncated, NONE, NONE, "unexpected EOF reading " ^ what)
 
   fun discardExact (r : reader, n : IntInf.int, what : string) : unit =
     if IntInf.<= (n, IntInf.fromInt 0) then ()
-    else
-      let
-        val take = if IntInf.< (n, IntInf.fromInt 65536) then IntInf.toInt n else 65536
-        val ch = pullDecoded (r, take)
-        val g = Word8Vector.length ch
-      in
-        if g = 0 then raiseErr (Tar.Truncated, NONE, NONE, "unexpected EOF skipping " ^ what)
-        else discardExact (r, IntInf.- (n, IntInf.fromInt g), what)
-      end
+    else if IntInf.< (PullBuf.drop (#decPb r, n), n) then
+      raiseErr (Tar.Truncated, NONE, NONE, "unexpected EOF skipping " ^ what)
+    else ()
 
   fun trimTrailingNuls (v : Word8Vector.vector) : string =
     let

@@ -1,6 +1,6 @@
 # signature MATHML_LAYOUT
 
-[Mathematical Markup Language](../README.md) &rsaquo; XML &rsaquo; **MATHML_LAYOUT**
+[Mathematical Markup Language](../README.md) &rsaquo; XML and Web &rsaquo; **MATHML_LAYOUT**
 
 |  |  |
 | --- | --- |
@@ -22,7 +22,7 @@ structure MathmlLayout :> MATHML_LAYOUT
 | [`MathmlLayout`](../str/MathmlLayout.md) | MathmlLayout: W3C MathML Core + MathML 3.0 OpenType MATH layout engine (docs/plans/lib/mathml.md, M9). | [lib/mathml/mathml\_layout.sml](../../../../lib/mathml/mathml_layout.sml) |
 
 W3C MathML Core and MathML 3.0 OpenType [`MATH`](../../basis/sig/MATH.md) layout engine built over
-[`OpenTypeMath`](../../opentype/str/OpenTypeMath.md), [`FontBook`](../../font/str/FontBook.md), [`CssCascade.mathmlRegistry`](../../css/sig/CSS_CASCADE.md#val-mathmlregistry), and
+[`OpenTypeMath`](../../opentype/str/OpenTypeMath.md), [`FontBook`](../../font/str/FontBook.md), [`MathmlCss.mathmlRegistry`](../sig/MATHML_CSS.md#val-mathmlregistry), and
 [`MathmlOpDict`](../str/MathmlOpDict.md).
 
 ## Interface

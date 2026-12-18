@@ -1,6 +1,6 @@
 # structure Xz
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **Xz**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **Xz**
 
 |  |  |
 | --- | --- |
@@ -17,7 +17,7 @@ structure Xz :> XZ
 ```
 
 Pure Standard ML XZ File Format v1.1.0 encoder and bounded streaming
-decoder composing [`Lzma2`](../str/Lzma2.md), [`Bcj`](../str/Bcj.md), [`Crc32`](../str/Crc32.md), [`Crc64`](../str/Crc64.md), and [`Sha256`](../../digest/str/Sha256.md).
+decoder composing [`Lzma2`](../str/Lzma2.md), [`Bcj`](../str/Bcj.md), [`Crc32`](../../checksum/str/Crc32.md), `Crc64`, and [`Sha256`](../../digest/str/Sha256.md).
 
 ## Members
 

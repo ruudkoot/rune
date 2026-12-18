@@ -482,8 +482,8 @@ val toBytes : write_config -> Encoding.scheme -> document -> Word8Vector.vector
 val writeFile : write_config -> string -> document -> unit
 ```
 
-`writeFile wcfg path d` atomically persists `d` to `path` via temp file,
-[`Posix.IO.fsync`](../../basis/sig/POSIX_IO.md#val-fsync), and [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename).
+`writeFile wcfg path d` atomically persists `d` to `path` via
+[`FileIo.writeBytesAtomic`](../../io/sig/FILE_IO.md#val-writebytesatomic).
 
 ## Syntax-annotated Wadler-Lindig Pretty layout (\`lib/pretty\`)
 

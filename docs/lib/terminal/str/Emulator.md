@@ -1,6 +1,6 @@
 # structure Emulator
 
-[Terminal](../README.md) &rsaquo; Terminals &rsaquo; [Structures](../structures.md) &rsaquo; **Emulator**
+[Terminal](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **Emulator**
 
 |  |  |
 | --- | --- |

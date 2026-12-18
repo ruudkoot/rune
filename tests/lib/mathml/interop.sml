@@ -1,6 +1,6 @@
 (* libraries: test/unit xml css color font markdown odf ooxml mathml *)
 (* Cross-library integration tests for M1, M9, and M10:
-   CssCascade.mathmlRegistry + linebreaking in MathmlLayout, Md.toHtmlWithMath,
+   MathmlCss.mathmlRegistry + linebreaking in MathmlLayout, Md.toHtmlWithMath,
    OdfMath delegation onto lib/mathml, and bidirectional OoxmlMath <-> MathML
    (docs/plans/lib/mathml.md, M1/M9/M10). *)
 structure MathmlInteropTests =
@@ -36,7 +36,7 @@ struct
         | hasBg (MathmlLayout.LTag {children, ...} :: rest) = hasBg children orelse hasBg rest
         | hasBg (_ :: rest) = hasBg rest
     in
-      check ("CssCascade.mathmlRegistry styles MathML glyph color and class background-color",
+      check ("MathmlCss.mathmlRegistry styles MathML glyph color and class background-color",
              hasBlue (#prims b1) andalso hasBg (#prims b1));
       check ("maxWidthPt linebreaking narrows formula width and increases vertical extent",
              #widthPt b2 < #widthPt b1 andalso (#ascentPt b2 + #descentPt b2) > (#ascentPt b1 + #descentPt b1))
@@ -57,11 +57,9 @@ struct
 
   fun testOdfAndOoxmlBridge () =
     let
-      (* ODF MathML delegation *)
+      (* ODF MathML delegation: OdfMath.fromLatex returns MathmlTypes.document directly *)
       val odfM = OdfMath.fromLatex "\\frac{x^2 + 1}{\\sqrt{y}}"
-      val mmlFromOdf = OdfMath.toMathml odfM
-      val odfBack = OdfMath.fromMathml mmlFromOdf
-      val odfXml = OdfMath.writeDocument odfBack
+      val odfXml = OdfMath.writeDocument odfM
       val odfParsed = OdfMath.parseDocument odfXml
 
       (* OOXML OMML <-> W3C MathML bidirectional bridge *)
@@ -78,7 +76,7 @@ struct
     in
       check ("OdfMath delegated to lib/mathml preserves structure and XML roundtrip",
              OdfMath.toPlainText odfM = OdfMath.toPlainText odfParsed
-             andalso MathmlValidate.isValid MathmlTypes.MathmlCore mmlFromOdf);
+             andalso MathmlValidate.isValid MathmlTypes.MathmlCore odfM);
       check ("OoxmlMath <-> MathML ISO/IEC 29500-1 roundtrip produces valid MathML Core",
              #isParagraph omml
              andalso String.isSubstring "a" (OoxmlMath.toPlainText ommlBack)

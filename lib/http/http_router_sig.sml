@@ -3,7 +3,7 @@
    `bearerAuth`, `securityHeaders`, `accessLog`, `recover`), and jail-checked
    static file server (`ETag`/`304`/`Range`/`206`).
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `HTTP_TYPES`, `HTTP_BODY`, `HTTP_SERVER`, `HTTP` *)
 signature HTTP_ROUTER =

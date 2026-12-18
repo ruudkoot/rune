@@ -1,6 +1,6 @@
 # signature RUN
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; **RUN**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; **RUN**
 
 |  |  |
 | --- | --- |

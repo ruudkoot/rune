@@ -81,14 +81,14 @@ sig
   val <a href="#val-withstrictstrings">withStrictStrings</a> : bool -&gt; config -&gt; config
   val <a href="#val-withutctimepivot">withUtcTimePivot</a> : int -&gt; config -&gt; config
   val <a href="#val-withlimits">withLimits</a> : limits -&gt; config -&gt; config
-  val <a href="#val-withsource">withSource</a> : string option -&gt; config -&gt; config
-  val <a href="#val-rule">rule</a> : config -&gt; encoding_rule
-  val <a href="#val-trailing">trailing</a> : config -&gt; trailing_policy
-  val <a href="#val-pemmode">pemMode</a> : config -&gt; pem_mode
-  val <a href="#val-strictstrings">strictStrings</a> : config -&gt; bool
-  val <a href="#val-utctimepivot">utcTimePivot</a> : config -&gt; int
-  val <a href="#val-limits">limits</a> : config -&gt; limits
-  val <a href="#val-source">source</a> : config -&gt; string option
+  val <a href="#val-withsourcename">withSourceName</a> : string option -&gt; config -&gt; config
+  val <a href="#val-ruleof">ruleOf</a> : config -&gt; encoding_rule
+  val <a href="#val-trailingof">trailingOf</a> : config -&gt; trailing_policy
+  val <a href="#val-pemmodeof">pemModeOf</a> : config -&gt; pem_mode
+  val <a href="#val-strictstringsof">strictStringsOf</a> : config -&gt; bool
+  val <a href="#val-utctimepivotof">utcTimePivotOf</a> : config -&gt; int
+  val <a href="#val-limitsof">limitsOf</a> : config -&gt; limits
+  val <a href="#val-sourcenameof">sourceNameOf</a> : config -&gt; string option
 end
 </pre>
 
@@ -257,7 +257,7 @@ val forRule : encoding_rule -> config
 
 `forRule r` constructs a preset configuration targeting transfer syntax `r`.
 
-**Example** `Asn1Config.rule (Asn1Config.forRule Asn1Config.Uper) = Asn1Config.Uper`
+**Example** `Asn1Config.ruleOf (Asn1Config.forRule Asn1Config.Uper) = Asn1Config.Uper`
 
 ### <a name="val-defaultlimits"></a>`defaultLimits`
 
@@ -332,69 +332,69 @@ val withLimits : limits -> config -> config
 
 `withLimits lim cfg` installs resource bounds `lim`.
 
-### <a name="val-withsource"></a>`withSource`
+### <a name="val-withsourcename"></a>`withSourceName`
 
 ```sml
-val withSource : string option -> config -> config
+val withSourceName : string option -> config -> config
 ```
 
-`withSource name cfg` attaches an optional source filename or label for diagnostics.
+`withSourceName name cfg` attaches an optional source filename or label for diagnostics.
 
-### <a name="val-rule"></a>`rule`
+### <a name="val-ruleof"></a>`ruleOf`
 
 ```sml
-val rule : config -> encoding_rule
+val ruleOf : config -> encoding_rule
 ```
 
-`rule cfg` returns the active transfer syntax of `cfg`.
+`ruleOf cfg` returns the active transfer syntax of `cfg`.
 
-### <a name="val-trailing"></a>`trailing`
+### <a name="val-trailingof"></a>`trailingOf`
 
 ```sml
-val trailing : config -> trailing_policy
+val trailingOf : config -> trailing_policy
 ```
 
-`trailing cfg` returns the trailing-bytes policy of `cfg`.
+`trailingOf cfg` returns the trailing-bytes policy of `cfg`.
 
-### <a name="val-pemmode"></a>`pemMode`
+### <a name="val-pemmodeof"></a>`pemModeOf`
 
 ```sml
-val pemMode : config -> pem_mode
+val pemModeOf : config -> pem_mode
 ```
 
-`pemMode cfg` returns the PEM strictness mode of `cfg`.
+`pemModeOf cfg` returns the PEM strictness mode of `cfg`.
 
-### <a name="val-strictstrings"></a>`strictStrings`
+### <a name="val-strictstringsof"></a>`strictStringsOf`
 
 ```sml
-val strictStrings : config -> bool
+val strictStringsOf : config -> bool
 ```
 
-`strictStrings cfg` returns whether restricted character-string sets are strictly validated.
+`strictStringsOf cfg` returns whether restricted character-string sets are strictly validated.
 
-### <a name="val-utctimepivot"></a>`utcTimePivot`
+### <a name="val-utctimepivotof"></a>`utcTimePivotOf`
 
 ```sml
-val utcTimePivot : config -> int
+val utcTimePivotOf : config -> int
 ```
 
-`utcTimePivot cfg` returns the 2-digit `UTCTime` pivot year.
+`utcTimePivotOf cfg` returns the 2-digit `UTCTime` pivot year.
 
-### <a name="val-limits"></a>`limits`
+### <a name="val-limitsof"></a>`limitsOf`
 
 ```sml
-val limits : config -> limits
+val limitsOf : config -> limits
 ```
 
-`limits cfg` returns the DoS resource bounds of `cfg`.
+`limitsOf cfg` returns the DoS resource bounds of `cfg`.
 
-### <a name="val-source"></a>`source`
+### <a name="val-sourcenameof"></a>`sourceNameOf`
 
 ```sml
-val source : config -> string option
+val sourceNameOf : config -> string option
 ```
 
-`source cfg` returns the optional source name attached to `cfg`.
+`sourceNameOf cfg` returns the optional source name attached to `cfg`.
 
 ---
 

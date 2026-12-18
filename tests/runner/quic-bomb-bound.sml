@@ -57,8 +57,8 @@ struct
 
       (* 7. 32 MiB O(1)-memory QUIC Short packet seal+open streaming inside 16 MiB fixed heap *)
       val dcid = Word8Vector.fromList [0w1, 0w2, 0w3, 0w4, 0w5, 0w6, 0w7, 0w8]
-      val {clientInitialSecret = sec, ...} = TlsQuic.deriveInitialSecrets {version = TlsQuic.quicVersion1, dcid = dcid}
-      val c = TlsQuic.preparePacketCipher {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = sec}
+      val {clientInitialSecret = sec, ...} = QuicCrypto.deriveInitialSecrets {version = TlsQuic.quicVersion1, dcid = dcid}
+      val c = QuicCrypto.preparePacketCipher {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = sec}
       val chunk1k = Word8Vector.tabulate (1024, fn i => Word8.fromInt (i mod 251))
       fun streamLoop (i, total) =
         if i = 8192 then total (* 8 MiB of full AEAD + HP protected QUIC packets in 16 MiB heap *)

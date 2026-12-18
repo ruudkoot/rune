@@ -31,33 +31,11 @@ RSA PKCS\#1 v1.5 and ECDSA P-256/P-384 verification and signing.
 <pre>
 signature OPC_SIG =
 sig
-  datatype <a href="#type-digest_alg">digest_alg</a> = <a href="#con-dsha1">DSha1</a> | <a href="#con-dsha256">DSha256</a> | <a href="#con-dsha384">DSha384</a> | <a href="#con-dsha512">DSha512</a>
-  datatype <a href="#type-sig_alg">sig_alg</a> =
-      <a href="#con-rsasha1">RsaSha1</a>
-    | <a href="#con-rsasha256">RsaSha256</a>
-    | <a href="#con-rsasha384">RsaSha384</a>
-    | <a href="#con-rsasha512">RsaSha512</a>
-    | <a href="#con-ecdsasha256">EcdsaSha256</a>
-    | <a href="#con-ecdsasha384">EcdsaSha384</a>
-  datatype <a href="#type-public_key">public_key</a> =
-      <a href="#con-pubrsa">PubRsa</a> of {<a href="#fld-pubrsa.n">n</a> : IntInf.int, <a href="#fld-pubrsa.e">e</a> : IntInf.int}
-    | <a href="#con-pubecdsap256">PubEcdsaP256</a> of {<a href="#fld-pubecdsap256.x">x</a> : IntInf.int, <a href="#fld-pubecdsap256.y">y</a> : IntInf.int}
-    | <a href="#con-pubecdsap384">PubEcdsaP384</a> of {<a href="#fld-pubecdsap384.x">x</a> : IntInf.int, <a href="#fld-pubecdsap384.y">y</a> : IntInf.int}
-    | <a href="#con-pubunknown">PubUnknown</a> of string
-  type <a href="#type-cert_info">cert_info</a> = {
-    <a href="#fld-cert_info.subject">subject</a> : string,
-    <a href="#fld-cert_info.issuer">issuer</a> : string,
-    <a href="#fld-cert_info.serialhex">serialHex</a> : string,
-    <a href="#fld-cert_info.notbefore">notBefore</a> : DateTime.instant option,
-    <a href="#fld-cert_info.notafter">notAfter</a> : DateTime.instant option,
-    <a href="#fld-cert_info.publickey">publicKey</a> : public_key,
-    <a href="#fld-cert_info.der">der</a> : Word8Vector.vector
-  }
-  datatype <a href="#type-private_key">private_key</a> =
-      <a href="#con-rsakey">RsaKey</a> of {<a href="#fld-rsakey.n">n</a> : IntInf.int, <a href="#fld-rsakey.e">e</a> : IntInf.int, <a href="#fld-rsakey.d">d</a> : IntInf.int}
-    | <a href="#con-ecdsap256key">EcdsaP256Key</a> of {<a href="#fld-ecdsap256key.d">d</a> : IntInf.int}
-    | <a href="#con-ecdsap384key">EcdsaP384Key</a> of {<a href="#fld-ecdsap384key.d">d</a> : IntInf.int}
-    | <a href="#con-pkcs8der">Pkcs8Der</a> of Word8Vector.vector
+  datatype <a href="#type-digest_alg">digest_alg</a> = datatype XmlDsig.digest_alg
+  datatype <a href="#type-sig_alg">sig_alg</a> = datatype XmlDsig.sig_alg
+  datatype <a href="#type-public_key">public_key</a> = datatype XmlDsig.public_key
+  type <a href="#type-cert_info">cert_info</a> = XmlDsig.cert_info
+  datatype <a href="#type-private_key">private_key</a> = datatype XmlDsig.private_key
   type <a href="#type-signature_info">signature_info</a> = {
     <a href="#fld-signature_info.partname">partName</a> : OpcUri.part_name,
     <a href="#fld-signature_info.signatureid">signatureId</a> : string option,
@@ -66,12 +44,7 @@ sig
     <a href="#fld-signature_info.signedparts">signedParts</a> : OpcUri.part_name list,
     <a href="#fld-signature_info.certificates">certificates</a> : cert_info list
   }
-  datatype <a href="#type-verify_status">verify_status</a> =
-      <a href="#con-valid">Valid</a>
-    | <a href="#con-digestmismatch">DigestMismatch</a> of {<a href="#fld-digestmismatch.reference">reference</a> : string}
-    | <a href="#con-signatureinvalid">SignatureInvalid</a> of string
-    | <a href="#con-unsupportedalgorithm">UnsupportedAlgorithm</a> of string
-    | <a href="#con-malformedsignature">MalformedSignature</a> of string
+  datatype <a href="#type-verify_status">verify_status</a> = datatype XmlDsig.verify_status
   type <a href="#type-verify_report">verify_report</a> = {
     <a href="#fld-verify_report.info">info</a> : signature_info,
     <a href="#fld-verify_report.status">status</a> : verify_status
@@ -105,115 +78,42 @@ end
 ### <a name="type-digest_alg"></a>`digest_alg`
 
 ```sml
-datatype digest_alg = DSha1 | DSha256 | DSha384 | DSha512
+datatype digest_alg = datatype XmlDsig.digest_alg
 ```
 
 Digest algorithms supported in XMLDSig `<ds:DigestMethod>`.
 
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-dsha1"></a>`DSha1` |  |  |
-| <a name="con-dsha256"></a>`DSha256` |  |  |
-| <a name="con-dsha384"></a>`DSha384` |  |  |
-| <a name="con-dsha512"></a>`DSha512` |  |  |
-
 ### <a name="type-sig_alg"></a>`sig_alg`
 
 ```sml
-datatype sig_alg =
-    RsaSha1
-  | RsaSha256
-  | RsaSha384
-  | RsaSha512
-  | EcdsaSha256
-  | EcdsaSha384
+datatype sig_alg = datatype XmlDsig.sig_alg
 ```
 
 Signature algorithms supported in XMLDSig `<ds:SignatureMethod>`.
 
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-rsasha1"></a>`RsaSha1` |  |  |
-| <a name="con-rsasha256"></a>`RsaSha256` |  |  |
-| <a name="con-rsasha384"></a>`RsaSha384` |  |  |
-| <a name="con-rsasha512"></a>`RsaSha512` |  |  |
-| <a name="con-ecdsasha256"></a>`EcdsaSha256` |  |  |
-| <a name="con-ecdsasha384"></a>`EcdsaSha384` |  |  |
-
 ### <a name="type-public_key"></a>`public_key`
 
 ```sml
-datatype public_key =
-    PubRsa of {n : IntInf.int, e : IntInf.int}
-  | PubEcdsaP256 of {x : IntInf.int, y : IntInf.int}
-  | PubEcdsaP384 of {x : IntInf.int, y : IntInf.int}
-  | PubUnknown of string
+datatype public_key = datatype XmlDsig.public_key
 ```
 
-Decoded public key extracted from an X.509 `SubjectPublicKeyInfo`.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-pubrsa"></a>`PubRsa` | `{n : IntInf.int, e : IntInf.int}` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-pubrsa.n"></a>`n` | `IntInf.int` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-pubrsa.e"></a>`e` | `IntInf.int` |  |
-| <a name="con-pubecdsap256"></a>`PubEcdsaP256` | `{x : IntInf.int, y : IntInf.int}` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-pubecdsap256.x"></a>`x` | `IntInf.int` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-pubecdsap256.y"></a>`y` | `IntInf.int` |  |
-| <a name="con-pubecdsap384"></a>`PubEcdsaP384` | `{x : IntInf.int, y : IntInf.int}` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-pubecdsap384.x"></a>`x` | `IntInf.int` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-pubecdsap384.y"></a>`y` | `IntInf.int` |  |
-| <a name="con-pubunknown"></a>`PubUnknown` | `string` |  |
+Public key extracted from an X.509 `SubjectPublicKeyInfo`.
 
 ### <a name="type-cert_info"></a>`cert_info`
 
 ```sml
-type cert_info = {
-  subject : string,
-  issuer : string,
-  serialHex : string,
-  notBefore : DateTime.instant option,
-  notAfter : DateTime.instant option,
-  publicKey : public_key,
-  der : Word8Vector.vector
-}
+type cert_info = XmlDsig.cert_info
 ```
 
 Parsed X.509 certificate summary extracted via `lib/asn1`.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-cert_info.subject"></a>`subject` | `string` |  |
-| <a name="fld-cert_info.issuer"></a>`issuer` | `string` |  |
-| <a name="fld-cert_info.serialhex"></a>`serialHex` | `string` |  |
-| <a name="fld-cert_info.notbefore"></a>`notBefore` | `DateTime.instant option` |  |
-| <a name="fld-cert_info.notafter"></a>`notAfter` | `DateTime.instant option` |  |
-| <a name="fld-cert_info.publickey"></a>`publicKey` | `public_key` |  |
-| <a name="fld-cert_info.der"></a>`der` | `Word8Vector.vector` |  |
-
 ### <a name="type-private_key"></a>`private_key`
 
 ```sml
-datatype private_key =
-    RsaKey of {n : IntInf.int, e : IntInf.int, d : IntInf.int}
-  | EcdsaP256Key of {d : IntInf.int}
-  | EcdsaP384Key of {d : IntInf.int}
-  | Pkcs8Der of Word8Vector.vector
+datatype private_key = datatype XmlDsig.private_key
 ```
 
-Private key material for signing ([`Pkcs8Der`](#con-pkcs8der) parses unencrypted PKCS\#8 DER via `lib/asn1`).
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-rsakey"></a>`RsaKey` | `{n : IntInf.int, e : IntInf.int, d : IntInf.int}` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rsakey.n"></a>`n` | `IntInf.int` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rsakey.e"></a>`e` | `IntInf.int` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rsakey.d"></a>`d` | `IntInf.int` |  |
-| <a name="con-ecdsap256key"></a>`EcdsaP256Key` | `{d : IntInf.int}` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-ecdsap256key.d"></a>`d` | `IntInf.int` |  |
-| <a name="con-ecdsap384key"></a>`EcdsaP384Key` | `{d : IntInf.int}` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-ecdsap384key.d"></a>`d` | `IntInf.int` |  |
-| <a name="con-pkcs8der"></a>`Pkcs8Der` | `Word8Vector.vector` |  |
+Private key material for signing (from `lib/pki`).
 
 ### <a name="type-signature_info"></a>`signature_info`
 
@@ -242,24 +142,10 @@ Summary metadata of one OPC digital signature part (`_xmlsignatures/sigN.xml`).
 ### <a name="type-verify_status"></a>`verify_status`
 
 ```sml
-datatype verify_status =
-    Valid
-  | DigestMismatch of {reference : string}
-  | SignatureInvalid of string
-  | UnsupportedAlgorithm of string
-  | MalformedSignature of string
+datatype verify_status = datatype XmlDsig.verify_status
 ```
 
 Verification verdict for one OPC digital signature.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-valid"></a>`Valid` |  |  |
-| <a name="con-digestmismatch"></a>`DigestMismatch` | `{reference : string}` |  |
-| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-digestmismatch.reference"></a>`reference` | `string` |  |
-| <a name="con-signatureinvalid"></a>`SignatureInvalid` | `string` |  |
-| <a name="con-unsupportedalgorithm"></a>`UnsupportedAlgorithm` | `string` |  |
-| <a name="con-malformedsignature"></a>`MalformedSignature` | `string` |  |
 
 ### <a name="type-verify_report"></a>`verify_report`
 

@@ -35,18 +35,18 @@ What each means is on [`ASN1_CONFIG`](../sig/ASN1_CONFIG.md); the types are this
 | val | [`defaultLimits`](../sig/ASN1_CONFIG.md#val-defaultlimits) | `limits` |
 | val | [`der`](../sig/ASN1_CONFIG.md#val-der) | `config` |
 | val | [`forRule`](../sig/ASN1_CONFIG.md#val-forrule) | `encoding_rule -> config` |
-| val | [`limits`](../sig/ASN1_CONFIG.md#val-limits) | `config -> limits` |
-| val | [`pemMode`](../sig/ASN1_CONFIG.md#val-pemmode) | `config -> pem_mode` |
-| val | [`rule`](../sig/ASN1_CONFIG.md#val-rule) | `config -> encoding_rule` |
-| val | [`source`](../sig/ASN1_CONFIG.md#val-source) | `config -> string option` |
-| val | [`strictStrings`](../sig/ASN1_CONFIG.md#val-strictstrings) | `config -> bool` |
-| val | [`trailing`](../sig/ASN1_CONFIG.md#val-trailing) | `config -> trailing_policy` |
+| val | [`limitsOf`](../sig/ASN1_CONFIG.md#val-limitsof) | `config -> limits` |
+| val | [`pemModeOf`](../sig/ASN1_CONFIG.md#val-pemmodeof) | `config -> pem_mode` |
+| val | [`ruleOf`](../sig/ASN1_CONFIG.md#val-ruleof) | `config -> encoding_rule` |
+| val | [`sourceNameOf`](../sig/ASN1_CONFIG.md#val-sourcenameof) | `config -> string option` |
+| val | [`strictStringsOf`](../sig/ASN1_CONFIG.md#val-strictstringsof) | `config -> bool` |
+| val | [`trailingOf`](../sig/ASN1_CONFIG.md#val-trailingof) | `config -> trailing_policy` |
 | val | [`unlimited`](../sig/ASN1_CONFIG.md#val-unlimited) | `limits` |
-| val | [`utcTimePivot`](../sig/ASN1_CONFIG.md#val-utctimepivot) | `config -> int` |
+| val | [`utcTimePivotOf`](../sig/ASN1_CONFIG.md#val-utctimepivotof) | `config -> int` |
 | val | [`withLimits`](../sig/ASN1_CONFIG.md#val-withlimits) | `limits -> config -> config` |
 | val | [`withPemMode`](../sig/ASN1_CONFIG.md#val-withpemmode) | `pem_mode -> config -> config` |
 | val | [`withRule`](../sig/ASN1_CONFIG.md#val-withrule) | `encoding_rule -> config -> config` |
-| val | [`withSource`](../sig/ASN1_CONFIG.md#val-withsource) | `string option -> config -> config` |
+| val | [`withSourceName`](../sig/ASN1_CONFIG.md#val-withsourcename) | `string option -> config -> config` |
 | val | [`withStrictStrings`](../sig/ASN1_CONFIG.md#val-withstrictstrings) | `bool -> config -> config` |
 | val | [`withTrailing`](../sig/ASN1_CONFIG.md#val-withtrailing) | `trailing_policy -> config -> config` |
 | val | [`withUtcTimePivot`](../sig/ASN1_CONFIG.md#val-withutctimepivot) | `int -> config -> config` |

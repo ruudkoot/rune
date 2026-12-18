@@ -2,7 +2,7 @@
    John Walker `midicsv` (`midicsv`/`csvmidi` compatible), JSON (`lib/json`),
    MMA MIDI-XML (`lib/xml`), and `lib/pretty` annotated score dumps.
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `MIDI_SMF`, `MIDI_TIMELINE`, `JSON`, `XML`, `PRETTY` *)
 signature MIDI_TEXT =

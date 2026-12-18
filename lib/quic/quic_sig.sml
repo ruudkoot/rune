@@ -2,7 +2,7 @@
    drivers built over the sans-I/O `QuicConn` core, compatible with both OS UDP
    sockets and deterministic `SimNet`.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `QUIC_CONN`, `UDP`, `NET_LOOP` *)
 signature QUIC =
@@ -55,6 +55,9 @@ sig
 
   (* `readStreamAll (cli, sid, {maxBytes, deadline})` drives `cli` until stream `sid` finishes (`FIN`) or exceeds `maxBytes`. *)
   val readStreamAll : client * QuicTypes.stream_id * {maxBytes : int, deadline : NetDeadline.t} -> Word8Vector.vector
+
+  (* `toStream (cli, sid)` projects stream `sid` on `cli` as a `NetStream.stream`. *)
+  val toStream : client * QuicTypes.stream_id -> NetStream.stream
 
   (* `closeClient (cli, spec)` queues and transmits `CONNECTION_CLOSE` and closes the UDP socket. *)
   val closeClient : client * {isApp : bool, errorCode : IntInf.int, reason : string} -> unit

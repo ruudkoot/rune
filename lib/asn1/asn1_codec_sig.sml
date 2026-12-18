@@ -1,7 +1,9 @@
 (* Schema-driven multi-transfer-syntax encoder, decoder, and transcoder
-   implementing ITU-T X.690 (DER/BER/CER), X.696 (OER/COER), X.691
-   (UPER/CUPER/APER/CAPER), X.693 (XER/CXER over `lib/xml`), and X.697
-   (JER over `lib/json`) over a compiled `Asn1Schema.schema`.
+   implementing ITU-T X.690 (DER/BER/CER), X.696 (OER/COER), and X.691
+   (UPER/CUPER/APER/CAPER) over a compiled `Asn1Schema.schema`.
+
+   See `lib/asn1/xer` (`Asn1Xer`) for XER/CXER and `lib/asn1/jer` (`Asn1Jer`)
+   for JER.
 
    Area: Data formats *)
 signature ASN1_CODEC =
@@ -42,12 +44,12 @@ sig
 
   (* ---- Generic Rule-Parameterized Decode and Encode ---- *)
 
-  (* `decode cfg target bytes` decodes `bytes` using `Asn1Config.rule cfg` into `typed_value`.
+  (* `decode cfg target bytes` decodes `bytes` using `Asn1Config.ruleOf cfg` into `typed_value`.
 
      Raises: `Asn1Pos.Asn1Error` on malformed wire bytes or schema mismatch. *)
   val decode : Asn1Config.config -> target -> Word8Vector.vector -> typed_value
 
-  (* `encode cfg target v` encodes `v` under `Asn1Config.rule cfg`.
+  (* `encode cfg target v` encodes `v` under `Asn1Config.ruleOf cfg`.
 
      Raises: `Asn1Pos.Asn1Error` on schema or constraint violation. *)
   val encode : Asn1Config.config -> target -> typed_value -> Word8Vector.vector
@@ -107,25 +109,6 @@ sig
 
   (* `encodeCaper target v` encodes `v` as ITU-T X.691 Canonical Aligned PER. *)
   val encodeCaper : target -> typed_value -> Word8Vector.vector
-
-  (* ---- ITU-T X.693 XER / CXER (`lib/xml` Bridge) ---- *)
-
-  (* `toXml target v` encodes `v` into an ITU-T X.693 XER `Xml.document`. *)
-  val toXml : target -> typed_value -> Xml.document
-
-  (* `toCanonicalXml target v` encodes `v` into an ITU-T X.693 CXER `Xml.document`. *)
-  val toCanonicalXml : target -> typed_value -> Xml.document
-
-  (* `fromXml target doc` decodes an XER/CXER `Xml.document` into `typed_value`. *)
-  val fromXml : target -> Xml.document -> typed_value
-
-  (* ---- ITU-T X.697 JER (`lib/json` Bridge) ---- *)
-
-  (* `toJson target v` encodes `v` into an ITU-T X.697 JER `Json.value`. *)
-  val toJson : target -> typed_value -> Json.value
-
-  (* `fromJson target j` decodes a JER `Json.value` into `typed_value`. *)
-  val fromJson : target -> Json.value -> typed_value
 
   (* ---- Cross-Syntax Transcoding, Value Notation and Equality ---- *)
 

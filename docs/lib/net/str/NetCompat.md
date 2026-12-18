@@ -1,6 +1,6 @@
 # structure NetCompat
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; [Structures](../structures.md) &rsaquo; **NetCompat**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **NetCompat**
 
 |  |  |
 | --- | --- |

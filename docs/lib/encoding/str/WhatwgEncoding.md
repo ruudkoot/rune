@@ -1,6 +1,6 @@
 # structure WhatwgEncoding
 
-[Character encodings](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **WhatwgEncoding**
+[Text encodings](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **WhatwgEncoding**
 
 |  |  |
 | --- | --- |

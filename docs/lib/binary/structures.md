@@ -17,8 +17,13 @@ the signature names and no others.
 | [`Base64`](str/Base64.md) | :> | [`BASE64`](sig/BASE64.md) |  |  | [lib/binary/base64.sml](../../../lib/binary/base64.sml) |
 | [`Binary`](str/Binary.md) | :> | [`BINARY`](sig/BINARY.md) |  |  | [lib/binary/binary.sml](../../../lib/binary/binary.sml) |
 | [`BinaryFloat`](str/BinaryFloat.md) | :> | [`BINARY_FLOAT`](sig/BINARY_FLOAT.md) |  |  | [lib/binary/binary\_float.sml](../../../lib/binary/binary_float.sml) |
+| [`BitReader`](str/BitReader.md) | :> | [`BIT_READER`](sig/BIT_READER.md) |  |  | [lib/binary/bit\_reader.sml](../../../lib/binary/bit_reader.sml) |
+| [`BitWriter`](str/BitWriter.md) | :> | [`BIT_WRITER`](sig/BIT_WRITER.md) |  |  | [lib/binary/bit\_writer.sml](../../../lib/binary/bit_writer.sml) |
 | [`ByteBuf`](str/ByteBuf.md) | :> | [`BYTE_BUF`](sig/BYTE_BUF.md) |  |  | [lib/binary/byte\_buf.sml](../../../lib/binary/byte_buf.sml) |
+| [`ByteReader`](str/ByteReader.md) | :> | [`BYTE_READER`](sig/BYTE_READER.md) |  |  | [lib/binary/byte\_reader.sml](../../../lib/binary/byte_reader.sml) |
 | [`Hex`](str/Hex.md) | :> | [`HEX`](sig/HEX.md) |  |  | [lib/binary/hex.sml](../../../lib/binary/hex.sml) |
+| [`Leb128`](str/Leb128.md) | :> | [`LEB128`](sig/LEB128.md) |  |  | [lib/binary/leb128.sml](../../../lib/binary/leb128.sml) |
+| [`Pem`](str/Pem.md) | :> | [`PEM`](sig/PEM.md) |  |  | [lib/binary/pem.sml](../../../lib/binary/pem.sml) |
 
 ---
 

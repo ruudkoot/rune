@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 10 requirements between the 10 files become 8 arrows.
+library and not a wall of lines: the 23 requirements between the 20 files become 18 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,10 +23,10 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Data structures and binary<br>(10)"]
+  a0["Data structures, binary, and I/O<br>(20)"]
 ```
 
-## Data structures and binary
+## Data structures, binary, and I/O
 
 ```mermaid
 flowchart TD
@@ -36,10 +36,20 @@ flowchart TD
   n3["BinaryFloat"]
   n4(["BYTE_BUF"])
   n5["ByteBuf"]
-  n6(["BASE64"])
-  n7["Base64"]
-  n8(["HEX"])
-  n9["Hex"]
+  n6(["BYTE_READER"])
+  n7["ByteReader"]
+  n8(["BIT_READER"])
+  n9["BitReader"]
+  n10(["BIT_WRITER"])
+  n11["BitWriter"]
+  n12(["BASE64"])
+  n13["Base64"]
+  n14(["PEM"])
+  n15["Pem"]
+  n16(["LEB128"])
+  n17["Leb128"]
+  n18(["HEX"])
+  n19["Hex"]
   n1 --> n0
   n2 --> n1
   n3 --> n2
@@ -47,7 +57,17 @@ flowchart TD
   n5 --> n4
   n5 --> n3
   n7 --> n6
+  n7 --> n3
   n9 --> n8
+  n10 --> n9
+  n11 --> n10
+  n11 --> n5
+  n13 --> n12
+  n15 --> n13
+  n15 --> n14
+  n16 --> n5
+  n17 --> n16
+  n19 --> n18
 ```
 
 ---

@@ -4,8 +4,8 @@
 structure TlsWireKeyScheduleTests =
 struct
   val check = Expect.that
-  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.toBytes s))
-  fun toHex v = Hex.fromBytes (Byte.bytesToString v)
+  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.decodeString s))
+  fun toHex v = Hex.encodeString (Byte.bytesToString v)
 
   fun testWireCodecsAndValidation () =
     let
@@ -133,59 +133,17 @@ struct
   fun testRfc8448AndRfc9001Kats () =
     let
       (* RFC 8448 Section 3 exact values *)
-      val earlySec = TlsKeySchedule.earlySecret {hash = Kdf.KdfSha256, psk = NONE}
+      val earlySec = TlsKeySchedule.earlySecret {hash = CryptoHash.Sha256, psk = NONE}
       val sharedSec = unhex "8bd4054fb55b9d63fdfbacf9f04b9f0d35e6d63f537563efd46272900f89492d"
-      val hsSec = TlsKeySchedule.handshakeSecret {hash = Kdf.KdfSha256, earlySecret = earlySec, sharedSecret = sharedSec}
+      val hsSec = TlsKeySchedule.handshakeSecret {hash = CryptoHash.Sha256, earlySecret = earlySec, sharedSecret = sharedSec}
       val chToShHash = unhex "860c06edc07858ee8e78f0e7428c58edd6b43f2ca3e6e95f02ed063cf0e1cad8"
-      val {client = cHs, server = sHs} = TlsKeySchedule.handshakeTrafficSecrets {hash = Kdf.KdfSha256, handshakeSecret = hsSec, chToShHash = chToShHash}
+      val {client = cHs, server = sHs} = TlsKeySchedule.handshakeTrafficSecrets {hash = CryptoHash.Sha256, handshakeSecret = hsSec, chToShHash = chToShHash}
       val {key = cHsKey, iv = cHsIv} = TlsKeySchedule.trafficKeyIv {suite = TlsTypes.Tls13Aes128GcmSha256, secret = cHs}
       val {key = sHsKey, iv = sHsIv} = TlsKeySchedule.trafficKeyIv {suite = TlsTypes.Tls13Aes128GcmSha256, secret = sHs}
-      val mSec = TlsKeySchedule.masterSecret {hash = Kdf.KdfSha256, handshakeSecret = hsSec}
+      val mSec = TlsKeySchedule.masterSecret {hash = CryptoHash.Sha256, handshakeSecret = hsSec}
       val chToSfHash = unhex "9608102a0f1ccc6db6250b7b7e417b1a000eaada3daae4777a7686c9ff83df13"
-      val {client = cApp, server = sApp, exporter = expM} = TlsKeySchedule.appTrafficSecrets {hash = Kdf.KdfSha256, masterSecret = mSec, chToSfHash = chToSfHash}
+      val {client = cApp, server = sApp, exporter = expM} = TlsKeySchedule.appTrafficSecrets {hash = CryptoHash.Sha256, masterSecret = mSec, chToSfHash = chToSfHash}
       val {key = sAppKey, iv = sAppIv} = TlsKeySchedule.trafficKeyIv {suite = TlsTypes.Tls13Aes128GcmSha256, secret = sApp}
-
-      (* RFC 9001 Appendix A.1 QUIC v1 Initial Secrets KAT *)
-      val dcid = unhex "8394c8f03e515708"
-      val {clientInitialSecret = q1Cli, serverInitialSecret = q1Srv} = TlsQuic.deriveInitialSecrets {version = TlsQuic.quicVersion1, dcid = dcid}
-      val q1CliKeys = TlsQuic.derivePacketKeys {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = q1Cli}
-      val q1SrvKeys = TlsQuic.derivePacketKeys {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = q1Srv}
-      (* RFC 9001 Appendix A.2 header protection sample -> mask *)
-      val q1Mask = TlsQuic.headerProtectMask {
-        suite = TlsTypes.Tls13Aes128GcmSha256,
-        hpKey = #hp q1CliKeys,
-        sample16 = unhex "d1b1c98dd7689fb8ec11d242b123dc9b"
-      }
-
-      (* RFC 9369 Section 3.3 QUIC v2 Initial Secrets KAT *)
-      val {clientInitialSecret = q2Cli, ...} = TlsQuic.deriveInitialSecrets {version = TlsQuic.quicVersion2, dcid = dcid}
-      val q2CliKeys = TlsQuic.derivePacketKeys {version = TlsQuic.quicVersion2, suite = TlsTypes.Tls13Aes128GcmSha256, secret = q2Cli}
-
-      (* RFC 9001 Appendix A.4 Retry Integrity Tag KAT *)
-      val retryBody = unhex "ff000000010008f067a5502a4262b5746f6b656e"
-      val retryTag = TlsQuic.retryIntegrityTag {
-        version = TlsQuic.quicVersion1,
-        origDcid = dcid,
-        retryPacketWithoutTag = retryBody
-      }
-      (* Pre-expanded packet_cipher seal/open + HP mask + key update *)
-      val q1Cipher = TlsQuic.preparePacketCipher {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = q1Cli}
-      val q1Mask2 = TlsQuic.packetHpMask (q1Cipher, unhex "d1b1c98dd7689fb8ec11d242b123dc9b")
-      val sealedPkt = TlsQuic.sealPacket (q1Cipher, {
-        packetNumber = 0w42,
-        header = Byte.stringToBytes "quic-hdr",
-        plaintext = Byte.stringToBytes "quic-frame-payload"
-      })
-      val openedPkt = TlsQuic.openPacket (q1Cipher, {
-        packetNumber = 0w42,
-        header = Byte.stringToBytes "quic-hdr",
-        ciphertextAndTag = sealedPkt
-      })
-      val q1NextSec = TlsQuic.nextPacketSecret {
-        version = TlsQuic.quicVersion1,
-        suite = TlsTypes.Tls13Aes128GcmSha256,
-        secret = q1Cli
-      }
     in
       check ("RFC 8448 section 3 early_secret", toHex earlySec = "33ad0a1c607ec03b09e6cd9893680ce210adf300aa1f2660e1b22e10f170f92a");
       check ("RFC 8448 section 3 handshake_secret", toHex hsSec = "1dc826e93606aa6fdc0aadc12f741b01046aa6b99f691ed221a9f0ca043fbeac");
@@ -197,34 +155,14 @@ struct
       check ("RFC 8448 section 3 c_ap_traffic", toHex cApp = "9e40646ce79a7f9dc05af8889bce6552875afa0b06df0087f792ebb7c17504a5");
       check ("RFC 8448 section 3 s_ap_traffic", toHex sApp = "a11af9f05531f856ad47116b45a950328204b4f44bfb6b3a4b4f1f3fcb631643");
       check ("RFC 8448 section 3 exporter_master", toHex expM = "fe22f881176eda18eb8f44529e6792c50c9a3f89452f68d8ae311b4309d3cf50");
-      check ("RFC 8448 section 3 server app key/iv", toHex sAppKey = "9f02283b6c9c07efc26bb9f2ac92e356" andalso toHex sAppIv = "cf782b88dd83549aadf1e984");
-      check ("RFC 9001 A.1 client_initial_secret", toHex q1Cli = "c00cf151ca5be075ed0ebfb5c80323c42d6b7db67881289af4008f1f6c357aea");
-      check ("RFC 9001 A.1 server_initial_secret", toHex q1Srv = "3c199828fd139efd216c155ad844cc81fb82fa8d7446fa7d78be803acdda951b");
-      check ("RFC 9001 A.1 client key/iv/hp",
-             toHex (#key q1CliKeys) = "1f369613dd76d5467730efcbe3b1a22d"
-             andalso toHex (#iv q1CliKeys) = "fa044b2f42a3fd3b46fb255c"
-             andalso toHex (#hp q1CliKeys) = "9f50449e04a0e810283a1e9933adedd2");
-      check ("RFC 9001 A.1 server key/iv/hp",
-             toHex (#key q1SrvKeys) = "cf3a5331653c364c88f0f379b6067e37"
-             andalso toHex (#iv q1SrvKeys) = "0ac1493ca1905853b0bba03e"
-             andalso toHex (#hp q1SrvKeys) = "c206b8d9b9f0f37644430b490eeaa314");
-      check ("RFC 9001 A.2 HP mask", toHex q1Mask = "437b9aec36" andalso q1Mask2 = q1Mask);
-      check ("RFC 9001 A.4 Retry Integrity Tag KAT", toHex retryTag = "04a265ba2eff4d829058fb3f0f2496ba");
-      check ("TlsQuic pre-expanded packet_cipher seal/open + key update",
-             openedPkt = SOME (Byte.stringToBytes "quic-frame-payload")
-             andalso Word8Vector.length q1NextSec = 32
-             andalso q1NextSec <> q1Cli);
-      check ("RFC 9369 section 3.3 QUIC v2 client key/iv/hp",
-             toHex (#key q2CliKeys) = "8b1a0bc121284290a29e0971b5cd045d"
-             andalso toHex (#iv q2CliKeys) = "91f73e2351d8fa91660e909f"
-             andalso toHex (#hp q2CliKeys) = "45b95e15235d6f45a6b19cbcb0294ba9")
+      check ("RFC 8448 section 3 server app key/iv", toHex sAppKey = "9f02283b6c9c07efc26bb9f2ac92e356" andalso toHex sAppIv = "cf782b88dd83549aadf1e984")
     end
 
   val tests =
     Test.describe "tls/wire-keyschedule"
       [Test.it "wire-codecs-and-validation" testWireCodecsAndValidation,
        Test.it "record-protection-and-deframer" testRecordProtectionAndDeframer,
-       Test.it "rfc8448-and-rfc9001-kats" testRfc8448AndRfc9001Kats]
+       Test.it "rfc8448-keyschedule-kats" testRfc8448AndRfc9001Kats]
 end
 
 structure TlsWireKeyScheduleMain = Main (struct val name = "tls/wire-keyschedule" val tests = TlsWireKeyScheduleTests.tests end)

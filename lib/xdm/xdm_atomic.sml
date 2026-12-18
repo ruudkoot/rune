@@ -911,12 +911,12 @@ struct
   (* ---- HexBinary and Base64Binary ---- *)
 
   fun parseHexBinary (raw : string) : Word8Vector.vector =
-    case Hex.decodeBytes (wsCollapse raw) of
+    case Hex.decode (wsCollapse raw) of
       SOME bv => bv
     | NONE => fail ("FORG0001", "invalid xs:hexBinary: " ^ raw)
 
   fun formatHexBinary (bv : Word8Vector.vector) : string =
-    Hex.encodeBytesUpper bv
+    Hex.encodeUpper bv
 
   fun parseBase64Binary (raw : string) : Word8Vector.vector =
     case Base64.decode raw of

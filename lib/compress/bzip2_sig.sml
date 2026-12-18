@@ -7,7 +7,7 @@
    decoding, MSB-first block and combined stream CRC-32 verification, and
    strict output caps enforced during RLE1 expansion against bzip2 bombs.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature BZIP2 =
 sig
   (* Mutable streaming BZip2 decoder state. *)

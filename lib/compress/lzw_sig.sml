@@ -4,7 +4,7 @@
    with configurable `earlyChange` width transitions, Clear (256), EOI (257),
    KwKwK handling, and bounded output against decompression bombs.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature LZW =
 sig
   (* Decompression options for MSB-first LZW streams.

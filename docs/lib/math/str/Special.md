@@ -1,12 +1,12 @@
 # structure Special
 
-[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Special**
+[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Special**
 
 |  |  |
 | --- | --- |
 | Signature | [`SPECIAL`](../sig/SPECIAL.md) |
 | Status | required |
-| Members | 16 |
+| Members | 17 |
 | Tests | not listed |
 | Source | [lib/math/special.sml](../../../../lib/math/special.sml) |
 
@@ -38,6 +38,7 @@ What each means is on [`SPECIAL`](../sig/SPECIAL.md); the types are this structu
 | val | [`regGammaP`](../sig/SPECIAL.md#val-reggammap) | `real * real -> real` |
 | val | [`regGammaQ`](../sig/SPECIAL.md#val-reggammaq) | `real * real -> real` |
 | val | [`sinc`](../sig/SPECIAL.md#val-sinc) | `real -> real` |
+| val | [`sincPi`](../sig/SPECIAL.md#val-sincpi) | `real -> real` |
 
 ---
 

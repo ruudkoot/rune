@@ -1,6 +1,6 @@
 # structure Riff
 
-[RIFF, RIFX, and RF64 Container Framing](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **Riff**
+[RIFF, RIFX, and RF64 Container Framing](../README.md) &rsaquo; Audio and MIDI &rsaquo; [Structures](../structures.md) &rsaquo; **Riff**
 
 |  |  |
 | --- | --- |

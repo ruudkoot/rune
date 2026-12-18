@@ -6,7 +6,7 @@
    of the structure of the same name with Arb after it: `Int8Arb.arb` for
    `Int8.int` (docs/plans/quickcheck.md, D4 and M6).
 
-   Area: Property testing *)
+   Area: Testing *)
 signature ARB_OF =
 sig
   (* The type. *)

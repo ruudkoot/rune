@@ -333,6 +333,140 @@ struct
         fn () => Encoding.encodeString (Encoding.ShiftJis, Utf8.encode 0x1F600))
     end
 
+  fun unifiedWhatwgAndBom () =
+    let
+      val uFFFD = Utf8.encode 0xFFFD
+      val allWhatwgInEncoding =
+        [Encoding.Utf8, Encoding.Ibm866,
+         Encoding.Iso8859_2, Encoding.Iso8859_3, Encoding.Iso8859_4,
+         Encoding.Iso8859_5, Encoding.Iso8859_6, Encoding.Iso8859_7,
+         Encoding.Iso8859_8, Encoding.Iso8859_8I, Encoding.Iso8859_10,
+         Encoding.Iso8859_13, Encoding.Iso8859_14, Encoding.Iso8859_15,
+         Encoding.Iso8859_16,
+         Encoding.Koi8R, Encoding.Koi8U, Encoding.Macintosh,
+         Encoding.Windows874,
+         Encoding.Windows1250, Encoding.Windows1251, Encoding.Windows1252,
+         Encoding.Windows1253, Encoding.Windows1254, Encoding.Windows1255,
+         Encoding.Windows1256, Encoding.Windows1257, Encoding.Windows1258,
+         Encoding.XMacCyrillic,
+         Encoding.Gbk, Encoding.Gb18030, Encoding.Big5,
+         Encoding.EucJp, Encoding.Iso2022Jp, Encoding.ShiftJis,
+         Encoding.EucKr,
+         Encoding.Replacement, Encoding.Utf16BE, Encoding.Utf16LE,
+         Encoding.XUserDefined]
+      val allCanonicalInName =
+        [Encoding.Utf16, Encoding.Utf32, Encoding.Utf32BE, Encoding.Utf32LE,
+         Encoding.Ascii, Encoding.Iso8859_1, Encoding.MacRoman, Encoding.Cp437]
+      val allBoms =
+        [(Encoding.BomUtf8, [0xEF, 0xBB, 0xBF]),
+         (Encoding.BomUtf16BE, [0xFE, 0xFF]),
+         (Encoding.BomUtf16LE, [0xFF, 0xFE]),
+         (Encoding.BomUtf32BE, [0x00, 0x00, 0xFE, 0xFF]),
+         (Encoding.BomUtf32LE, [0xFF, 0xFE, 0x00, 0x00])]
+    in
+      (* WHATWG label lookup vs strict IANA fromName *)
+      check ("fromWhatwgLabel trims and folds",
+             Encoding.fromWhatwgLabel "  \t\n\rlatin1 \012" = SOME Encoding.Windows1252 andalso
+             Encoding.fromWhatwgLabel "US-ASCII" = SOME Encoding.Windows1252 andalso
+             Encoding.fromWhatwgLabel "utf-16" = SOME Encoding.Utf16LE andalso
+             Encoding.fromWhatwgLabel "macintosh" = SOME Encoding.Macintosh andalso
+             Encoding.fromWhatwgLabel "gb2312" = SOME Encoding.Gbk andalso
+             Encoding.fromWhatwgLabel "iso-8859-9" = SOME Encoding.Windows1254 andalso
+             Encoding.fromWhatwgLabel "iso-8859-8-i" = SOME Encoding.Iso8859_8I andalso
+             Encoding.fromWhatwgLabel "hz-gb-2312" = SOME Encoding.Replacement andalso
+             Encoding.fromWhatwgLabel "x-user-defined" = SOME Encoding.XUserDefined andalso
+             Encoding.fromWhatwgLabel "unknown-charset" = NONE);
+      check ("fromWhatwgLabel round-trips all 40 WHATWG schemes",
+             List.all (fn s => Encoding.fromWhatwgLabel (Encoding.name s) = SOME s) allWhatwgInEncoding);
+      check ("fromName round-trips non-Macintosh unified schemes",
+             List.all (fn s => s = Encoding.Macintosh orelse Encoding.fromName (Encoding.name s) = SOME s)
+               (allCanonicalInName @ allWhatwgInEncoding));
+
+      (* isAsciiCompatible *)
+      check ("isAsciiCompatible false on UTF-16/32, ISO-2022-JP, replacement",
+             List.all (fn s => not (Encoding.isAsciiCompatible s))
+               [Encoding.Utf16, Encoding.Utf16BE, Encoding.Utf16LE,
+                Encoding.Utf32, Encoding.Utf32BE, Encoding.Utf32LE,
+                Encoding.Iso2022Jp, Encoding.Replacement]);
+      check ("isAsciiCompatible true on ASCII-compatible schemes",
+             List.all Encoding.isAsciiCompatible
+               [Encoding.Utf8, Encoding.Ascii, Encoding.Iso8859_1, Encoding.Iso8859_15,
+                Encoding.Windows1252, Encoding.MacRoman, Encoding.Macintosh, Encoding.Cp437,
+                Encoding.ShiftJis, Encoding.Gbk, Encoding.Gb18030, Encoding.Big5,
+                Encoding.EucJp, Encoding.EucKr, Encoding.XUserDefined, Encoding.Ibm866,
+                Encoding.Koi8R, Encoding.Windows1251]);
+
+      (* bomBytes & sniffBom round-trip *)
+      check ("bomBytes exact and round-trips sniffBom",
+             List.all (fn (b, expected) =>
+               let val bv = Encoding.bomBytes b
+               in
+                 bv = bytes expected andalso
+                 Encoding.sniffBom (Word8VectorSlice.full bv) = SOME (b, List.length expected)
+               end) allBoms);
+
+      (* decodeWithBom across all 5 BOMs + fallback + strictness *)
+      check ("decodeWithBom utf8",
+             Encoding.decodeWithBom (Encoding.ShiftJis, bytes [0xEF, 0xBB, 0xBF, 0x48, 0x69]) = (Encoding.Utf8, "Hi"));
+      check ("decodeWithBom utf16be",
+             Encoding.decodeWithBom (Encoding.Utf8, bytes [0xFE, 0xFF, 0x00, 0x41, 0x00, 0x42]) = (Encoding.Utf16BE, "AB"));
+      check ("decodeWithBom utf16le",
+             Encoding.decodeWithBom (Encoding.Utf8, bytes [0xFF, 0xFE, 0x41, 0x00, 0x42, 0x00]) = (Encoding.Utf16LE, "AB"));
+      check ("decodeWithBom utf32be",
+             Encoding.decodeWithBom (Encoding.Utf8, bytes [0x00, 0x00, 0xFE, 0xFF, 0x00, 0x00, 0x00, 0x41]) = (Encoding.Utf32BE, "A"));
+      check ("decodeWithBom utf32le precedence",
+             Encoding.decodeWithBom (Encoding.Utf8, bytes [0xFF, 0xFE, 0x00, 0x00, 0x41, 0x00, 0x00, 0x00]) = (Encoding.Utf32LE, "A"));
+      check ("decodeWithBom fallback",
+             Encoding.decodeWithBom (Encoding.Gbk, bytes [0xC4, 0xE3, 0xBA, 0xC3]) = (Encoding.Gbk, "\228\189\160\229\165\189"));
+      raisesEncoding ("decodeWithBom strict on invalid body",
+        fn () => Encoding.decodeWithBom (Encoding.ShiftJis, bytes [0xEF, 0xBB, 0xBF, 0x80]));
+
+      (* encodeStringWith EncodeFatal vs EncodeHtmlNumeric *)
+      raisesEncoding ("encodeStringWith fatal on emoji in GBK",
+        fn () => Encoding.encodeStringWith (Encoding.Gbk, Encoding.EncodeFatal, Utf8.encode 0x1F600));
+      check ("encodeStringWith html numeric on Ascii/Windows1252/Gbk/Cp437/MacRoman/ShiftJis",
+             Encoding.encodeStringWith (Encoding.Ascii, Encoding.EncodeHtmlNumeric, "A" ^ Utf8.encode 0x1F600)
+               = Byte.stringToBytes "A&#128512;" andalso
+             Encoding.encodeStringWith (Encoding.Windows1252, Encoding.EncodeHtmlNumeric, Utf8.encode 0x2603)
+               = Byte.stringToBytes "&#9731;" andalso
+             Encoding.encodeStringWith (Encoding.Gbk, Encoding.EncodeHtmlNumeric, Utf8.encode 0x1F600)
+               = Byte.stringToBytes "&#128512;" andalso
+             Encoding.encodeStringWith (Encoding.Cp437, Encoding.EncodeHtmlNumeric, Utf8.encode 0x20AC)
+               = Byte.stringToBytes "&#8364;" andalso
+             Encoding.encodeStringWith (Encoding.MacRoman, Encoding.EncodeHtmlNumeric, Utf8.encode 0x0100)
+               = Byte.stringToBytes "&#256;" andalso
+             Encoding.encodeStringWith (Encoding.ShiftJis, Encoding.EncodeHtmlNumeric, Utf8.encode 0x1F600)
+               = Byte.stringToBytes "&#128512;");
+
+      (* Unified Encoding WHATWG vectors *)
+      check ("Encoding.Gb18030 2-byte, 4-byte, euro",
+             Encoding.decodeBytes (Encoding.Gb18030, bytes [0x80, 0xC4, 0xE3, 0x81, 0x30, 0x81, 0x30, 0x90, 0x30, 0x81, 0x30])
+               = Utf8.encode 0x20AC ^ "\228\189\160" ^ Utf8.encode 0x80 ^ Utf8.encode 0x10000);
+      check ("Encoding.Big5 2-cp",
+             Encoding.decodeBytes (Encoding.Big5, bytes [0x88, 0x62]) = Utf8.encode 0x00CA ^ Utf8.encode 0x0304 andalso
+             Encoding.encodeString (Encoding.Big5, Utf8.encode 0x00CA ^ Utf8.encode 0x0304) = bytes [0x88, 0x62]);
+      check ("Encoding.EucJp + EucKr + Iso2022Jp",
+             Encoding.decodeBytes (Encoding.EucJp, bytes [0xA4, 0xA2, 0x8E, 0xA1]) = "\227\129\130" ^ Utf8.encode 0xFF61 andalso
+             Encoding.decodeBytes (Encoding.EucKr, bytes [0xB0, 0xA1]) = "\234\176\128" andalso
+             Encoding.decodeBytes (Encoding.Iso2022Jp, bytes [0x1B, 0x24, 0x42, 0x24, 0x22, 0x1B, 0x28, 0x42, 0x41]) = "\227\129\130A");
+      check ("Encoding.ShiftJis PUA and Yen encode",
+             Encoding.decodeBytes (Encoding.ShiftJis, bytes [0xED, 0x40]) = Utf8.encode 0xE000 andalso
+             Encoding.encodeString (Encoding.ShiftJis, Utf8.encode 0x00A5) = bytes [0x5C]);
+      check ("Encoding.Macintosh vs MacRoman 0xF0",
+             Encoding.decodeBytes (Encoding.MacRoman, bytes [0xF0]) = Utf8.encode 0xF8FF andalso
+             Encoding.decodeBytesWith (Encoding.Macintosh, Encoding.Replace, bytes [0xF0]) = uFFFD);
+      raisesEncoding ("Encoding.Macintosh 0xF0 strict rejects",
+        fn () => Encoding.decodeBytes (Encoding.Macintosh, bytes [0xF0]));
+      raisesEncoding ("Encoding.Replacement strict rejects",
+        fn () => Encoding.decodeBytes (Encoding.Replacement, bytes [0x41]));
+      check ("Encoding.Replacement replace collapses stream to single U+FFFD",
+             Encoding.decodeBytesWith (Encoding.Replacement, Encoding.Replace, bytes [0x41, 0x42, 0x43]) = uFFFD);
+      check ("Encoding.XUserDefined round-trip",
+             Encoding.decodeBytes (Encoding.XUserDefined, bytes [0x41, 0x80, 0xFF])
+               = "A" ^ Utf8.encode 0xF780 ^ Utf8.encode 0xF7FF andalso
+             Encoding.encodeString (Encoding.XUserDefined, Utf8.encode 0xF7A0) = bytes [0xA0])
+    end
+
   val tests =
     Test.describe "encoding/suite"
       [Test.it "iana-names" ianaNames,
@@ -344,7 +478,8 @@ struct
        Test.it "cp437" cp437Cases,
        Test.it "shift-jis" shiftJisCases,
        Test.it "replace-modes" replaceModes,
-       Test.it "one-byte-streaming" oneByteStreaming]
+       Test.it "one-byte-streaming" oneByteStreaming,
+       Test.it "unified-whatwg-and-bom" unifiedWhatwgAndBom]
 end
 
 structure EncodingSuiteMain = Main (struct val name = "encoding/suite" val tests = EncodingSuite.tests end)

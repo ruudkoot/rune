@@ -2,7 +2,7 @@
    validator, Core Intent Properties, and ClearSpeak / SimpleSpeak accessible
    speech synthesis.
 
-   Area: XML
+   Area: XML and Web
 
    See also: `MATHML_TYPES`, `MATHML_VALIDATE` *)
 signature MATHML_INTENT =

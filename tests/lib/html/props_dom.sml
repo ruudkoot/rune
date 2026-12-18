@@ -498,7 +498,7 @@ struct
         Prop.forAllGen (arb, showPair) (fn (doc, selStr) =>
           let
             val sels = CssSelect.parse selStr
-            val env = HtmlSelect.defaultMatchEnv
+            val env = CssSelect.defaultMatchEnv
             val qResults = HtmlSelect.queryAll env (sels, doc)
             val rootC = valOf (HtmlCursor.fromDocument doc)
             val allElems = List.filter (Option.isSome o HtmlCursor.currentElement) (HtmlCursor.descendantsOrSelf rootC)
@@ -518,7 +518,7 @@ struct
         Prop.forAllGen (arb, showPair) (fn (doc, selStr) =>
           let
             val sels = CssSelect.parse selStr
-            val env = HtmlSelect.defaultMatchEnv
+            val env = CssSelect.defaultMatchEnv
             val qFirst = HtmlSelect.queryFirst env (sels, doc)
             val qAll = HtmlSelect.queryAll env (sels, doc)
           in
@@ -615,15 +615,15 @@ struct
       val () = check ("noquirks-lower-cls-empty", List.null nqLowerCls)
       val () = check ("noquirks-exact-cls-matches", List.length nqExactCls = 1)
 
-      (* Under Quirks: case-insensitive *)
-      val qLowerId = HtmlSelect.select "#mixedcaseid" docQuirks
+      (* Under CSS Selectors: #id and .class are case-sensitive while [attr i] is case-insensitive *)
+      val qLowerId = HtmlSelect.select "[id=\"mixedcaseid\" i]" docQuirks
       val qExactId = HtmlSelect.select "#MixedCaseId" docQuirks
-      val qLowerCls = HtmlSelect.select ".mixedcaseclass" docQuirks
+      val qLowerCls = HtmlSelect.select "[class~=\"mixedcaseclass\" i]" docQuirks
       val qExactCls = HtmlSelect.select ".MixedCaseClass" docQuirks
 
-      val () = check ("quirks-lower-id-matches", List.length qLowerId = 1)
+      val () = check ("case-insensitive-attr-id-matches", List.length qLowerId = 1)
       val () = check ("quirks-exact-id-matches", List.length qExactId = 1)
-      val () = check ("quirks-lower-cls-matches", List.length qLowerCls = 1)
+      val () = check ("case-insensitive-attr-cls-matches", List.length qLowerCls = 1)
       val () = check ("quirks-exact-cls-matches", List.length qExactCls = 1)
     in
       check ("family7-quirks-case-sensitivity", true)

@@ -1,6 +1,6 @@
 # signature SEVEN_ZIP
 
-[7z archives](../README.md) &rsaquo; Compression &rsaquo; **SEVEN_ZIP**
+[7z archives](../README.md) &rsaquo; Compression and archives &rsaquo; **SEVEN_ZIP**
 
 |  |  |
 | --- | --- |
@@ -117,7 +117,7 @@ sig
     <a href="#fld-entry.winattrs">winAttrs</a> : Word32.word option,
     <a href="#fld-entry.posixmode">posixMode</a> : Word32.word option
   }
-  datatype <a href="#type-issue_severity">issue_severity</a> = <a href="#con-severityerror">SeverityError</a> | <a href="#con-severitywarning">SeverityWarning</a>
+  datatype <a href="#type-issue_severity">issue_severity</a> = datatype ArchiveFs.issue_severity
   type <a href="#type-validation_issue">validation_issue</a> = {
     <a href="#fld-validation_issue.severity">severity</a> : issue_severity,
     <a href="#fld-validation_issue.kind">kind</a> : error_kind,
@@ -180,7 +180,7 @@ sig
   val <a href="#val-openfile">openFile</a> : string -&gt; archive
   val <a href="#val-openfilewith">openFileWith</a> : read_options -&gt; string -&gt; archive
   val <a href="#val-openvolumes">openVolumes</a> : read_options -&gt; string list -&gt; archive
-  val <a href="#val-opensource">openSource</a> : read_options -&gt; ArchiveIo.source -&gt; archive
+  val <a href="#val-opensource">openSource</a> : read_options -&gt; ByteSource.source -&gt; archive
   val <a href="#val-close">close</a> : archive -&gt; unit
   val <a href="#val-witharchive">withArchive</a> : string -&gt; (archive -&gt; 'a) -&gt; 'a
   val <a href="#val-witharchivewith">withArchiveWith</a> : read_options -&gt; string -&gt; (archive -&gt; 'a) -&gt; 'a
@@ -216,7 +216,7 @@ end
 type archive
 ```
 
-An open random-access 7z archive backed by [`ArchiveIo.source`](../../archive/sig/ARCHIVE_IO.md#type-source).
+An open random-access 7z archive backed by [`ByteSource.source`](../../io/sig/BYTE_SOURCE.md#type-source).
 
 ### <a name="type-error_kind"></a>`error_kind`
 
@@ -450,15 +450,10 @@ Metadata for one member entry indexed in a 7z archive.
 ### <a name="type-issue_severity"></a>`issue_severity`
 
 ```sml
-datatype issue_severity = SeverityError | SeverityWarning
+datatype issue_severity = datatype ArchiveFs.issue_severity
 ```
 
-Severity of an archive validation finding.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-severityerror"></a>`SeverityError` |  |  |
-| <a name="con-severitywarning"></a>`SeverityWarning` |  |  |
+Severity of an archive validation finding (shared with [`ArchiveFs`](../../archive/str/ArchiveFs.md)).
 
 ### <a name="type-validation_issue"></a>`validation_issue`
 
@@ -710,7 +705,7 @@ val openVolumes : read_options -> string list -> archive
 ### <a name="val-opensource"></a>`openSource`
 
 ```sml
-val openSource : read_options -> ArchiveIo.source -> archive
+val openSource : read_options -> ByteSource.source -> archive
 ```
 
 `openSource opts src` opens a 7z archive backed by `src` under `opts`.
@@ -721,7 +716,7 @@ val openSource : read_options -> ArchiveIo.source -> archive
 val close : archive -> unit
 ```
 
-`close arch` closes the underlying [`ArchiveIo.source`](../../archive/sig/ARCHIVE_IO.md#type-source) (idempotent).
+`close arch` closes the underlying [`ByteSource.source`](../../io/sig/BYTE_SOURCE.md#type-source) (idempotent).
 
 ### <a name="val-witharchive"></a>`withArchive`
 

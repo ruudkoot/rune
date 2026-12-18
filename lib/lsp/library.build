@@ -1,5 +1,5 @@
 (* LSP protocol values and the pinned method/property inventory. *)
-requires jsonrpc json unicode end
+requires jsonrpc json unicode uri end
 (* exports: what the library's clients use (tools/migrate; docs/build.md, Migrating a tree) *)
 exports (structure LspMethods, structure LspPosition, structure LspProtocol, structure LspRequests,
          structure LspUri, signature LSP_METHODS, signature LSP_POSITION, signature LSP_PROTOCOL,

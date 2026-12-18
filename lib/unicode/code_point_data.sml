@@ -11,8 +11,9 @@
      0736451de439ae7b UnicodeData.txt
      f438f532e8737bb8 PropList.txt
 
-   Area: Unicode *)
-structure UnicodeCodePointData =
+   Area: Text and terminals *)
+(* Implements: UNICODE_CODE_POINT_DATA *)
+structure UnicodeCodePointData :> UNICODE_CODE_POINT_DATA =
 struct
   val version = "18.0.0"
 

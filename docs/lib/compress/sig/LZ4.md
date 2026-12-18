@@ -1,6 +1,6 @@
 # signature LZ4
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **LZ4**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **LZ4**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure Lz4 :> LZ4
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Lz4`](../str/Lz4.md) | Pure Standard ML LZ4 Frame Format v1.6.4 and raw block encoder and bounded streaming decoder over internal `Lz4Xxh32`. | [lib/compress/lz4.sml](../../../../lib/compress/lz4.sml) |
+| [`Lz4`](../str/Lz4.md) | Pure Standard ML LZ4 Frame Format v1.6.4 and raw block encoder and bounded streaming decoder over `Xxh32` (`lib/checksum`). | [lib/compress/lz4.sml](../../../../lib/compress/lz4.sml) |
 
 Pure Standard ML LZ4 Frame Format v1.6.4 (`.lz4` and `.tar.lz4`) and raw
 LZ4 block compression and bounded streaming decompression.

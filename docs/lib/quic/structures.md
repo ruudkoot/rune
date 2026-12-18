@@ -16,6 +16,7 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`Quic`](str/Quic.md) | :> | [`QUIC`](sig/QUIC.md) |  |  | [lib/quic/quic.sml](../../../lib/quic/quic.sml) |
 | [`QuicConn`](str/QuicConn.md) | :> | [`QUIC_CONN`](sig/QUIC_CONN.md) |  |  | [lib/quic/quic\_conn.sml](../../../lib/quic/quic_conn.sml) |
+| [`QuicCrypto`](str/QuicCrypto.md) | :> | [`QUIC_CRYPTO`](sig/QUIC_CRYPTO.md) |  |  | [lib/quic/quic\_crypto.sml](../../../lib/quic/quic_crypto.sml) |
 | [`QuicFrame`](str/QuicFrame.md) | :> | [`QUIC_FRAME`](sig/QUIC_FRAME.md) |  |  | [lib/quic/quic\_frame.sml](../../../lib/quic/quic_frame.sml) |
 | [`QuicPacket`](str/QuicPacket.md) | :> | [`QUIC_PACKET`](sig/QUIC_PACKET.md) |  |  | [lib/quic/quic\_packet.sml](../../../lib/quic/quic_packet.sml) |
 | [`QuicRecovery`](str/QuicRecovery.md) | :> | [`QUIC_RECOVERY`](sig/QUIC_RECOVERY.md) |  |  | [lib/quic/quic\_recovery.sml](../../../lib/quic/quic_recovery.sml) |

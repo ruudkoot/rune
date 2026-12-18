@@ -38,7 +38,7 @@ struct
   (* ---- ASCIIHexDecode / Encode (ISO 32000-2 section 7.4.2) ---- *)
 
   fun asciiHexEncode (v : Word8Vector.vector) : Word8Vector.vector =
-    Byte.stringToBytes (Hex.encodeBytesUpper v ^ ">")
+    Byte.stringToBytes (Hex.encodeUpper v ^ ">")
 
   fun asciiHexDecode (maxOut : int option) (v : Word8Vector.vector) : Word8Vector.vector =
     let

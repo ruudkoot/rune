@@ -1,6 +1,6 @@
 # structure WavStream
 
-[WAVE, WAVEFORMATEXTENSIBLE, RF64, and Broadcast Wave Codec](../README.md) &rsaquo; Audio &rsaquo; [Structures](../structures.md) &rsaquo; **WavStream**
+[WAVE, WAVEFORMATEXTENSIBLE, RF64, and Broadcast Wave Codec](../README.md) &rsaquo; Audio and MIDI &rsaquo; [Structures](../structures.md) &rsaquo; **WavStream**
 
 |  |  |
 | --- | --- |

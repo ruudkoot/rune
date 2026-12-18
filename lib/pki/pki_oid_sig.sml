@@ -1,7 +1,7 @@
 (* Comprehensive PKIX / X.509 / PKCS / CMS / OCSP / CT / TSA Object Identifier
    registry built over `lib/asn1` `Asn1Oid`.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature PKI_OID =
 sig
   (* ---- Key & Signature Algorithms ---- *)

@@ -1,6 +1,6 @@
 # signature CRYPTO_RANDOM
 
-[Cryptographic Primitives](../README.md) &rsaquo; Cryptography &rsaquo; **CRYPTO_RANDOM**
+[Cryptographic Primitives](../README.md) &rsaquo; Cryptography and digests &rsaquo; **CRYPTO_RANDOM**
 
 |  |  |
 | --- | --- |

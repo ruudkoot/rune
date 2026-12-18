@@ -1,6 +1,6 @@
 # signature MIDI_RIFF
 
-[Musical Instrument Digital Interface](../README.md) &rsaquo; Data formats &rsaquo; **MIDI_RIFF**
+[Musical Instrument Digital Interface](../README.md) &rsaquo; Audio and MIDI &rsaquo; **MIDI_RIFF**
 
 |  |  |
 | --- | --- |
@@ -30,16 +30,7 @@ auto-detection.
 <pre>
 signature MIDI_RIFF =
 sig
-  type <a href="#type-riff_info">riff_info</a> = {
-    <a href="#fld-riff_info.name">name</a> : string option,
-    <a href="#fld-riff_info.artist">artist</a> : string option,
-    <a href="#fld-riff_info.copyright">copyright</a> : string option,
-    <a href="#fld-riff_info.comment">comment</a> : string option,
-    <a href="#fld-riff_info.software">software</a> : string option,
-    <a href="#fld-riff_info.created">created</a> : string option,
-    <a href="#fld-riff_info.genre">genre</a> : string option,
-    <a href="#fld-riff_info.extrainfo">extraInfo</a> : (string * string) list
-  }
+  type <a href="#type-riff_info">riff_info</a> = Riff.info
   type <a href="#type-rmid">rmid</a> = {
     <a href="#fld-rmid.smf">smf</a> : MidiSmf.smf,
     <a href="#fld-rmid.info">info</a> : riff_info,
@@ -56,30 +47,10 @@ end
 ### <a name="type-riff_info"></a>`riff_info`
 
 ```sml
-type riff_info = {
-  name : string option,
-  artist : string option,
-  copyright : string option,
-  comment : string option,
-  software : string option,
-  created : string option,
-  genre : string option,
-  extraInfo : (string * string) list
-}
+type riff_info = Riff.info
 ```
 
-RIFF [`LIST`](../../basis/sig/LIST.md)/`INFO` metadata fields carried by `.rmi` files.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-riff_info.name"></a>`name` | `string option` | INAM |
-| <a name="fld-riff_info.artist"></a>`artist` | `string option` | IART |
-| <a name="fld-riff_info.copyright"></a>`copyright` | `string option` | ICOP |
-| <a name="fld-riff_info.comment"></a>`comment` | `string option` | ICMT |
-| <a name="fld-riff_info.software"></a>`software` | `string option` | ISFT |
-| <a name="fld-riff_info.created"></a>`created` | `string option` | ICRD |
-| <a name="fld-riff_info.genre"></a>`genre` | `string option` | IGNR |
-| <a name="fld-riff_info.extrainfo"></a>`extraInfo` | `(string * string) list` |  |
+RIFF [`LIST`](../../basis/sig/LIST.md)/`INFO` metadata fields carried by `.rmi` files (aliased to [`Riff.info`](../../riff/sig/RIFF.md#type-info)).
 
 ### <a name="type-rmid"></a>`rmid`
 

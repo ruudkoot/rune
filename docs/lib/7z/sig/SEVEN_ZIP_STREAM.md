@@ -1,6 +1,6 @@
 # signature SEVEN_ZIP_STREAM
 
-[7z archives](../README.md) &rsaquo; Compression &rsaquo; **SEVEN_ZIP_STREAM**
+[7z archives](../README.md) &rsaquo; Compression and archives &rsaquo; **SEVEN_ZIP_STREAM**
 
 |  |  |
 | --- | --- |
@@ -43,7 +43,7 @@ sig
     <a href="#fld-stream_summary.entriesread">entriesRead</a> : int,
     <a href="#fld-stream_summary.foldersdecoded">foldersDecoded</a> : int
   }
-  val <a href="#val-newwriter">newWriter</a> : SevenZip.write_options -&gt; ArchiveIo.sink -&gt; writer
+  val <a href="#val-newwriter">newWriter</a> : SevenZip.write_options -&gt; ByteSink.sink -&gt; writer
   val <a href="#val-writetofile">writeToFile</a> : SevenZip.write_options -&gt; string -&gt; writer
   val <a href="#val-writetobytes">writeToBytes</a> : SevenZip.write_options -&gt; writer * (unit -&gt; Word8Vector.vector)
   val <a href="#val-addentry">addEntry</a> : writer -&gt; SevenZip.entry_header * Word8Vector.vector -&gt; unit
@@ -125,7 +125,7 @@ Summary returned by [`finishReader`](#val-finishreader).
 ### <a name="val-newwriter"></a>`newWriter`
 
 ```sml
-val newWriter : SevenZip.write_options -> ArchiveIo.sink -> writer
+val newWriter : SevenZip.write_options -> ByteSink.sink -> writer
 ```
 
 `newWriter opts sink` creates a streaming 7z writer targeting `sink`.

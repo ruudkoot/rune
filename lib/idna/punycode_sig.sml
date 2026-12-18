@@ -12,7 +12,7 @@
    This module loads no Unicode tables and has zero runtime cost beyond
    `Utf8` scalar validation.
 
-   Area: IDNA *)
+   Area: XML and Web *)
 signature PUNYCODE =
 sig
   (* Why Punycode encoding or decoding failed. *)

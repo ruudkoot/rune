@@ -1,6 +1,6 @@
 # TAR Archives
 
-<!-- Area: Compression -->
+<!-- Area: Compression and archives -->
 
 Pure Standard ML TAR (`.tar`, `.tar.gz`/`.tgz`, `.tar.bz2`, `.tar.xz`/`.txz`,
 `.tar.zst`, `.tar.lz4`, `.tar.lzma`, `.tar.Z`) archive reader, constant-memory

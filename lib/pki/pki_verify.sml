@@ -72,7 +72,7 @@ struct
       in List.exists (fn pin => ConstantTime.equalBytes (fp, pin)) spkiPinsSha256 end) chain
 
   fun fpHex (c : X509.certificate) : string =
-    Hex.fromBytes (Byte.bytesToString (X509.fingerprintSha256 c))
+    Hex.encode (X509.fingerprintSha256 c)
 
   fun hasCriticalUnknownExt (cert : X509.certificate) : Asn1Oid.oid option =
     case List.find (fn e =>
@@ -111,8 +111,7 @@ struct
     case ekusOpt of
       NONE => true
     | SOME ekus =>
-        List.exists (fn o' => o' = reqEku orelse (#profile opts = PkixProfile andalso o' = PkiOid.ekuAny)
-                              orelse (o' = PkiOid.ekuAny)) ekus
+        List.exists (fn o' => o' = reqEku orelse (#profile opts = PkixProfile andalso o' = PkiOid.ekuAny)) ekus
 
   (* RFC 5280 section 6 policy tracking over a chain root -> ... -> leaf *)
   fun evaluatePolicies (opts : verify_options, rootToLeaf : X509.certificate list) : bool * Asn1Oid.oid list * string option =
@@ -329,49 +328,126 @@ struct
         else (true, [], NONE)
       val () = if not polOk then addE (PkiConfig.PolicyViolation, 0, Option.getOpt (polMsg, "policy error")) else ()
 
-      (* 6. Revocation: stapled OCSP + provided/fetched CRLs + TLS Feature Must-Staple *)
+      (* 6. Revocation: stapled/fetched OCSP + supplied/fetched CRLs + cRLSign + Must-Staple across chain *)
       val ocspStatusRef = ref (NONE : X509Ocsp.cert_status option)
       val () =
-        case (#stapledOcsp opts, issuerOpt) of
-          (SOME ocspDer, SOME iss) =>
-            (case X509Ocsp.verifyStapled {responseDer = ocspDer, subject = leaf, issuer = iss, verifyTime = #verifyTime opts, expectedNonce = NONE} of
-               SOME (st as X509Ocsp.Good) => ocspStatusRef := SOME st
-             | SOME (st as X509Ocsp.Revoked _) => (ocspStatusRef := SOME st; addE (PkiConfig.Revoked, 0, "leaf certificate revoked by OCSP response"))
-             | SOME (st as X509Ocsp.Unknown) =>
-                 (ocspStatusRef := SOME st;
-                  if #revocationMode opts = HardFail then addE (PkiConfig.OcspInvalid, 0, "OCSP status unknown under HardFail") else ())
-             | NONE =>
-                 if #revocationMode opts <> NoRevocation then addE (PkiConfig.OcspInvalid, 0, "stapled OCSP response failed cryptographic or freshness verification") else ())
-        | _ => ()
-
-      (* OCSP Must-Staple (RFC 7633 TLS Feature status_request = 5) *)
-      val () =
         if #revocationMode opts <> NoRevocation then
-          case X509.findExtension (leaf, PkiOid.extTlsFeature) of
-            SOME {parsed = X509Ext.ExtTlsFeature fs, ...} =>
-              if List.exists (fn f => f = 5) fs andalso !ocspStatusRef <> SOME X509Ocsp.Good then
-                addE (PkiConfig.OcspInvalid, 0, "certificate requires OCSP Must-Staple (TLS Feature 5) without valid Good stapled OCSP")
-              else ()
-          | _ => ()
-        else ()
-
-      (* CRL checks against supplied CRLs *)
-      val () =
-        if #revocationMode opts <> NoRevocation andalso not (null (#crls opts)) then
-          case issuerOpt of
-            SOME iss =>
+          let
+            fun checkLink (d : int, cert : X509.certificate, iss : X509.certificate) : unit =
               let
-                val matchingCrls = List.filter (fn c =>
-                  PkiName.equal (#issuer c, #subject iss)
-                  andalso X509Crl.isFreshAt (c, #verifyTime opts)
-                  andalso X509Crl.verifySignature {crl = c, issuerKey = #publicKey iss}) (#crls opts)
+                val certOcspOk = ref false
+                val certCrlOk = ref false
+                val () =
+                  if d = 0 then
+                    case #stapledOcsp opts of
+                      SOME ocspDer =>
+                        (case X509Ocsp.verifyStapled {responseDer = ocspDer, subject = cert, issuer = iss, verifyTime = #verifyTime opts, expectedNonce = NONE} of
+                           SOME (st as X509Ocsp.Good) => (ocspStatusRef := SOME st; certOcspOk := true)
+                         | SOME (st as X509Ocsp.Revoked _) => (ocspStatusRef := SOME st; addE (PkiConfig.Revoked, d, "leaf certificate revoked by OCSP response"))
+                         | SOME (st as X509Ocsp.Unknown) =>
+                             (ocspStatusRef := SOME st;
+                              if #revocationMode opts = HardFail then addE (PkiConfig.OcspInvalid, d, "OCSP status unknown under HardFail") else ())
+                         | NONE =>
+                             addE (PkiConfig.OcspInvalid, d, "stapled OCSP response failed cryptographic or freshness verification"))
+                    | NONE => ()
+                  else ()
+
+                val () =
+                  if not (!certOcspOk) then
+                    case #fetchOcsp opts of
+                      NONE => ()
+                    | SOME fetchFn =>
+                        let
+                          val reqDer = X509Ocsp.buildRequest {
+                            certIds = [X509Ocsp.makeCertId {hash = PkiAlg.Sha1, issuer = iss, subject = cert}],
+                            nonce = NONE
+                          }
+                          fun tryUrls [] = ()
+                            | tryUrls (url :: rest) =
+                                (case fetchFn {url = url, requestDer = reqDer} of
+                                   NONE => tryUrls rest
+                                 | SOME respDer =>
+                                     case X509Ocsp.verifyStapled {responseDer = respDer, subject = cert, issuer = iss, verifyTime = #verifyTime opts, expectedNonce = NONE} of
+                                       SOME (st as X509Ocsp.Good) =>
+                                         (if d = 0 then ocspStatusRef := SOME st else ();
+                                          certOcspOk := true)
+                                     | SOME (st as X509Ocsp.Revoked _) =>
+                                         (if d = 0 then ocspStatusRef := SOME st else ();
+                                          addE (PkiConfig.Revoked, d, "certificate revoked by fetched OCSP response"))
+                                     | SOME (st as X509Ocsp.Unknown) =>
+                                         (if d = 0 then ocspStatusRef := SOME st else ();
+                                          tryUrls rest)
+                                     | NONE =>
+                                         (if #revocationMode opts = HardFail then
+                                            addE (PkiConfig.OcspInvalid, d, "fetched OCSP response failed verification")
+                                          else ();
+                                          tryUrls rest))
+                        in
+                          tryUrls (X509.ocspUrls cert)
+                        end
+                  else ()
+
+                (* OCSP Must-Staple (RFC 7633 TLS Feature status_request = 5) on leaf *)
+                val () =
+                  if d = 0 then
+                    case X509.findExtension (cert, PkiOid.extTlsFeature) of
+                      SOME {parsed = X509Ext.ExtTlsFeature fs, ...} =>
+                        if List.exists (fn f => f = 5) fs andalso !ocspStatusRef <> SOME X509Ocsp.Good then
+                          addE (PkiConfig.OcspInvalid, 0, "certificate requires OCSP Must-Staple (TLS Feature 5) without valid Good stapled OCSP")
+                        else ()
+                    | _ => ()
+                  else ()
+
+                (* Supplied + fetched CRLs, enforcing issuer KeyUsage cRLSign *)
+                val fetchedCrls =
+                  case #fetchCrl opts of
+                    NONE => []
+                  | SOME fetchFn =>
+                      List.mapPartial (fn url =>
+                        case fetchFn url of
+                          NONE => NONE
+                        | SOME crlDer =>
+                            let
+                              val pol = if #profile opts = WebPkiProfile then PkiConfig.WebPkiCompat else PkiConfig.StrictDer
+                            in
+                              SOME (X509Crl.parseDerWith (pol, #limits opts) crlDer)
+                              handle PkiConfig.PkiError _ => NONE
+                            end) (X509.crlUrls cert)
+                val allCrls = #crls opts @ fetchedCrls
+                val matchingIssuerCrls =
+                  List.filter (fn c =>
+                    PkiName.equal (#issuer c, #subject iss)
+                    andalso X509Crl.verifySignature {crl = c, issuerKey = #publicKey iss}) allCrls
+                val issCanSignCrl =
+                  case X509.keyUsage iss of
+                    SOME ku => #cRLSign ku
+                  | NONE => (#profile opts = PkixProfile)
+                val () =
+                  if not (null matchingIssuerCrls) then
+                    if not issCanSignCrl then
+                      addE (PkiConfig.InvalidKeyUsage, d + 1, "CRL issuer certificate lacks cRLSign KeyUsage")
+                    else
+                      let
+                        val freshCrls = List.filter (fn c => X509Crl.isFreshAt (c, #verifyTime opts)) matchingIssuerCrls
+                      in
+                        List.app (fn c =>
+                          case X509Crl.checkCert (c, #serialNumber cert) of
+                            X509Crl.Revoked _ => addE (PkiConfig.Revoked, d, "certificate revoked by CRL")
+                          | X509Crl.NotRevoked => certCrlOk := true) freshCrls
+                      end
+                  else ()
               in
-                List.app (fn c =>
-                  case X509Crl.checkCert (c, #serialNumber leaf) of
-                    X509Crl.Revoked _ => addE (PkiConfig.Revoked, 0, "leaf certificate revoked by CRL")
-                  | X509Crl.NotRevoked => ()) matchingCrls
+                if #revocationMode opts = HardFail andalso not (!certOcspOk orelse !certCrlOk) then
+                  addE (PkiConfig.OcspInvalid, d, "no valid revocation status available under HardFail")
+                else ()
               end
-          | NONE => ()
+
+            fun checkChainLinks (d, cert :: (rest as iss :: _)) =
+                  (checkLink (d, cert, iss); checkChainLinks (d + 1, rest))
+              | checkChainLinks _ = ()
+          in
+            checkChainLinks (0, chain)
+          end
         else ()
 
       (* 7. Certificate Transparency SCTs *)

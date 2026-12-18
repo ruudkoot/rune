@@ -2,13 +2,18 @@
    atomic POSIX file persistence for lib/sgml. *)
 structure SgmlInput =
 struct
+  fun contextOf entStack =
+    case entStack of
+      [] => NONE
+    | xs => SOME ("entities: " ^ String.concatWith " -> " xs)
+
   fun mkError (cat, code, msg, srcOpt, pos, entStack) =
     SgmlPos.SgmlError {
       category = cat,
       code = code,
       message = msg,
       span = SgmlPos.spanAt (srcOpt, pos),
-      entityStack = entStack
+      context = contextOf entStack
     }
 
   (* Decode raw bytes with BOM sniffing or explicit Encoding.scheme.
@@ -47,7 +52,7 @@ struct
         Encoding.decodeBytes (scheme, vec)
         handle Encoding.EncodingError {offset, message, ...} =>
           raise mkError (SgmlPos.Encoding, "ENCODING", message, srcOpt,
-                         {byteOffset = offset, line = 1, column = 1}, [])
+                         {byteOffset = IntInf.fromInt offset, bitOffset = 0, line = 1, column = 1}, [])
     in
       (text, scheme, hadBom)
     end
@@ -58,21 +63,21 @@ struct
         Encoding.encodeString (scheme, text)
         handle Encoding.EncodingError {offset, message, ...} =>
           raise mkError (SgmlPos.Encoding, "ENCODE", message, NONE,
-                         {byteOffset = offset, line = 1, column = 1}, [])
+                         {byteOffset = IntInf.fromInt offset, bitOffset = 0, line = 1, column = 1}, [])
     in
       if not hadBom then body
       else
         case scheme of
           Encoding.Utf8 =>
-            Word8Vector.concat [Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF], body]
+            Word8Vector.concat [Encoding.bomBytes Encoding.BomUtf8, body]
         | Encoding.Utf16LE =>
-            Word8Vector.concat [Word8Vector.fromList [0wxFF, 0wxFE], body]
+            Word8Vector.concat [Encoding.bomBytes Encoding.BomUtf16LE, body]
         | Encoding.Utf16BE =>
-            Word8Vector.concat [Word8Vector.fromList [0wxFE, 0wxFF], body]
+            Word8Vector.concat [Encoding.bomBytes Encoding.BomUtf16BE, body]
         | Encoding.Utf32LE =>
-            Word8Vector.concat [Word8Vector.fromList [0wxFF, 0wxFE, 0wx00, 0wx00], body]
+            Word8Vector.concat [Encoding.bomBytes Encoding.BomUtf32LE, body]
         | Encoding.Utf32BE =>
-            Word8Vector.concat [Word8Vector.fromList [0wx00, 0wx00, 0wxFE, 0wxFF], body]
+            Word8Vector.concat [Encoding.bomBytes Encoding.BomUtf32BE, body]
         | _ => body
     end
 
@@ -105,14 +110,15 @@ struct
     else if cp >= 0xD800 andalso cp <= 0xDFFF then true
     else isUnusedInCharset (SgmlDecl.charsetOf decl, cp)
 
-  fun readAllBytes (path : string) : Word8Vector.vector option =
-    let
-      val ins = BinIO.openIn path
-      val data = BinIO.inputAll ins
-      val () = BinIO.closeIn ins
-    in
-      SOME data
-    end handle IO.Io _ => NONE
+  fun readAllBytes (maxOpt : IntInf.int option, path : string) : Word8Vector.vector option =
+    (case maxOpt of
+       SOME lim => SOME (FileIo.readBytesBounded (lim, path))
+     | NONE => SOME (FileIo.readBytes path))
+    handle IO.Io _ => NONE
+         | FileIo.FileTooLarge {path = p, limit} =>
+             raise mkError (SgmlPos.Limit, "LIMIT-INPUT-BYTES",
+               "SGML external entity '" ^ p ^ "' exceeded maxInputBytes limit of " ^ IntInf.toString limit ^ " bytes",
+               SOME p, {byteOffset = limit, bitOffset = 0, line = 0, column = 0}, [])
 
   fun resolveSystemPath (baseUriOpt : string option, sysId : string) : string =
     if String.size sysId > 0 andalso String.sub (sysId, 0) = #"/" then sysId
@@ -153,7 +159,7 @@ struct
          CharBuf.pushString (buf, "\">\n"))
       val () = Vector.app emitOne entries
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun decodeExternalBytes (encOpt : Encoding.scheme option, pathOpt : string option, bv : Word8Vector.vector)
@@ -245,12 +251,16 @@ struct
                 case resolvedPathOpt of
                   NONE => NONE
                 | SOME path =>
-                    (case readAllBytes path of
-                       SOME bv =>
-                         let val (txt, enc) = decodeExternalBytes (SgmlConfig.encodingOf cfg, SOME path, bv)
-                         in SOME (txt, enc, SOME path)
-                         end
-                     | NONE => NONE)
+                    let
+                      val maxOpt = Option.map IntInf.fromInt (#maxInputBytes (SgmlConfig.limitsOf cfg))
+                    in
+                      case readAllBytes (maxOpt, path) of
+                        SOME bv =>
+                          let val (txt, enc) = decodeExternalBytes (SgmlConfig.encodingOf cfg, SOME path, bv)
+                          in SOME (txt, enc, SOME path)
+                          end
+                      | NONE => NONE
+                    end
           in
             case tryFs () of
               SOME r => SOME r
@@ -274,26 +284,28 @@ struct
                end
            | SOME (SgmlConfig.Stream {stream, close, encoding, systemId}) =>
                let
-                 val bv = BinIO.inputAll stream
+                 val maxOpt = Option.map IntInf.fromInt (#maxInputBytes (SgmlConfig.limitsOf cfg))
+                 val pb = PullBuf.fromInstream {instream = stream, chunkSize = 16384, maxBytes = maxOpt}
+                 fun loop acc =
+                   let
+                     val v = PullBuf.takeUpTo (pb, 16384)
+                       handle PullBuf.StreamLimitExceeded {limit} =>
+                         raise mkError (SgmlPos.Limit, "LIMIT-INPUT-BYTES",
+                           "SGML external stream exceeded maxInputBytes limit of " ^ IntInf.toString limit ^ " bytes",
+                           systemId, {byteOffset = limit, bitOffset = 0, line = 0, column = 0}, [])
+                   in
+                     if Word8Vector.length v = 0 then Word8Vector.concat (List.rev acc)
+                     else loop (v :: acc)
+                   end
+                 val bv = loop []
+                   handle ex => (if close then BinIO.closeIn stream else (); raise ex)
                  val () = if close then BinIO.closeIn stream else ()
                  val (txt, enc) = decodeExternalBytes (encoding, systemId, bv)
                in SOME (txt, enc, systemId)
                end)
     end
 
-  (* Atomic POSIX write: write sibling temp file -> fsync -> rename. *)
-  fun writeBytesAtomic (path : string, data : Word8Vector.vector) : unit =
-    let
-      val pid = SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val tmpPath = path ^ ".tmp." ^ pid
-      val outs = BinIO.openOut tmpPath
-      val () = (BinIO.output (outs, data); BinIO.flushOut outs; BinIO.closeOut outs)
-        handle ex => (BinIO.closeOut outs handle _ => (); OS.FileSys.remove tmpPath handle _ => (); raise ex)
-      val fd = Posix.FileSys.openf (tmpPath, Posix.FileSys.O_RDONLY, Posix.FileSys.O.flags [])
-      val () = (Posix.IO.fsync fd; Posix.IO.close fd)
-        handle ex => (Posix.IO.close fd handle _ => (); OS.FileSys.remove tmpPath handle _ => (); raise ex)
-      val () = OS.FileSys.rename {old = tmpPath, new = path}
-    in
-      ()
-    end
+  (* Crash-atomic file replacement via `lib/io` (`FileIo`). *)
+  val writeBytesAtomic : string * Word8Vector.vector -> unit =
+    FileIo.writeBytesAtomic
 end

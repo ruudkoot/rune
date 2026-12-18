@@ -1,6 +1,6 @@
 # structure SevenZipStream
 
-[7z archives](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **SevenZipStream**
+[7z archives](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **SevenZipStream**
 
 |  |  |
 | --- | --- |
@@ -42,7 +42,7 @@ What each means is on [`SEVEN_ZIP_STREAM`](../sig/SEVEN_ZIP_STREAM.md); the type
 | val | [`finishWriter`](../sig/SEVEN_ZIP_STREAM.md#val-finishwriter) | `writer -> unit` |
 | val | [`flushSolidFolder`](../sig/SEVEN_ZIP_STREAM.md#val-flushsolidfolder) | `writer -> unit` |
 | val | [`newReader`](../sig/SEVEN_ZIP_STREAM.md#val-newreader) | `SevenZip.archive -> reader` |
-| val | [`newWriter`](../sig/SEVEN_ZIP_STREAM.md#val-newwriter) | `{compressHeaders : bool, deterministicCryptoSeed : Word64.word option, encryptHeaders : bool, filter : SevenZip.write_filter, fixedTime : DateTime.instant option, kdfCyclesPower : int, method : SevenZip.write_method, password : string option, prefix : Word8Vector.vector, reproducible : bool, solid : SevenZip.solid_mode, sortEntries : bool} -> ArchiveIo.sink -> writer` |
+| val | [`newWriter`](../sig/SEVEN_ZIP_STREAM.md#val-newwriter) | `{compressHeaders : bool, deterministicCryptoSeed : Word64.word option, encryptHeaders : bool, filter : SevenZip.write_filter, fixedTime : DateTime.instant option, kdfCyclesPower : int, method : SevenZip.write_method, password : string option, prefix : Word8Vector.vector, reproducible : bool, solid : SevenZip.solid_mode, sortEntries : bool} -> ByteSink.sink -> writer` |
 | val | [`nextEntry`](../sig/SEVEN_ZIP_STREAM.md#val-nextentry) | `reader -> stream_entry option` |
 | val | [`readAll`](../sig/SEVEN_ZIP_STREAM.md#val-readall) | `stream_entry -> Word8Vector.vector` |
 | val | [`readChunk`](../sig/SEVEN_ZIP_STREAM.md#val-readchunk) | `stream_entry * int -> Word8Vector.vector` |

@@ -1,6 +1,6 @@
 # structure Tls
 
-[Transport Layer Security](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **Tls**
+[Transport Layer Security](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **Tls**
 
 |  |  |
 | --- | --- |
@@ -64,7 +64,7 @@ What each means is on [`TLS`](../sig/TLS.md); the types are this structure's own
 | val | [`shutdownWrite`](../sig/TLS.md#val-shutdownwrite) | `conn -> unit` |
 | val | [`toStream`](../sig/TLS.md#val-tostream) | `conn -> NetStream.stream` |
 | val | [`wrapListener`](../sig/TLS.md#val-wraplistener) | `TlsConfig.server_config * Tcp.listener -> listener` |
-| val | [`write`](../sig/TLS.md#val-write) | `conn * Word8VectorSlice.slice -> int` |
+| val | [`write`](../sig/TLS.md#val-write) | `conn * Word8VectorSlice.slice list -> int` |
 | val | [`writeAll`](../sig/TLS.md#val-writeall) | `conn * Word8VectorSlice.slice list -> unit` |
 | val | [`writeEarlyData`](../sig/TLS.md#val-writeearlydata) | `conn * Word8VectorSlice.slice -> int` |
 | val | [`writeString`](../sig/TLS.md#val-writestring) | `conn * string -> unit` |

@@ -2,7 +2,7 @@
    solid & non-solid folder streaming, zero-recompression raw folder copying,
    and multi-volume splitting) and single-pass solid-block pull reader.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature SEVEN_ZIP_STREAM =
 sig
   (* Mutable streaming 7z archive writer. *)
@@ -30,7 +30,7 @@ sig
      Writes a placeholder 32-byte `SignatureHeader` on seekable sinks and
      backpatches it with the final footer header offset/size/CRCs in
      `finishWriter`. *)
-  val newWriter : SevenZip.write_options -> ArchiveIo.sink -> writer
+  val newWriter : SevenZip.write_options -> ByteSink.sink -> writer
 
   (* `writeToFile opts path` opens `path` and returns a streaming 7z writer. *)
   val writeToFile : SevenZip.write_options -> string -> writer

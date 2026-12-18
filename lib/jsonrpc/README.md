@@ -1,6 +1,6 @@
 # JSON-RPC
 
-<!-- Area: Protocols -->
+<!-- Area: Networking and protocols -->
 
 JSON-RPC 2.0. Requests, notifications and responses are values, read from
 JSON and written to it, and a framing cuts them out of a byte stream: a

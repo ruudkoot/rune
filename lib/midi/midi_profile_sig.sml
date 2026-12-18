@@ -1,7 +1,7 @@
 (* Stateful MIDI 1.0 Registered Parameter Number (RPN), Non-Registered Parameter
    Number (NRPN), and MIDI Polyphonic Expression (MPE, MMA 2018) state machines.
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `MIDI_MSG`, `MIDI_WIRE` *)
 signature MIDI_PROFILE =

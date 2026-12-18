@@ -1,6 +1,6 @@
 # structure TomlPos
 
-[TOML](../README.md) &rsaquo; TOML &rsaquo; [Structures](../structures.md) &rsaquo; **TomlPos**
+[TOML](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **TomlPos**
 
 |  |  |
 | --- | --- |
@@ -24,7 +24,7 @@ What each means is on [`TOML_POS`](../sig/TOML_POS.md); the types are this struc
 | --- | --- | --- |
 | type | [`error`](../sig/TOML_POS.md#type-error) | `{category : error_category, code : string, context : string option, message : string, span : span}` |
 | datatype | [`error_category`](../sig/TOML_POS.md#type-error_category) | `Lexical` &#124; `Syntax` &#124; `Utf8` &#124; `ControlChar` &#124; `DuplicateKey` &#124; `TableRedefinition` &#124; `ImmutableInlineTable` &#124; `VersionError` &#124; `IntegerOverflow` &#124; `DateTimeError` &#124; `Limit` &#124; `Path` &#124; `Patch` &#124; `Serialization` &#124; `Io` |
-| type | [`pos`](../sig/TOML_POS.md#type-pos) | `{byteOffset : int, column : int, line : int}` |
+| type | [`pos`](../sig/TOML_POS.md#type-pos) | `{bitOffset : int, byteOffset : IntInf.int, column : int, line : int}` |
 | type | [`span`](../sig/TOML_POS.md#type-span) | `{endPos : pos, source : string option, startPos : pos}` |
 | exception | [`TomlError`](../sig/TOML_POS.md#exn-tomlerror) | `of error` |
 | val | [`emptySpan`](../sig/TOML_POS.md#val-emptyspan) | `span` |

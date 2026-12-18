@@ -1,4 +1,4 @@
-(* Full WHATWG HTML Living Standard §13.2.5 80-state streaming tokenizer
+(* Full WHATWG HTML Living Standard section 13.2.5 80-state streaming tokenizer
    (pull reader, pure incremental push decoder) and symmetric bounded-memory
    streaming writer.
 
@@ -23,7 +23,7 @@ sig
      the tokenizer switches to that state, and a CDATA section is a bogus
      comment. It does not know foreign content, so `<svg><style>` starts raw
      text here. `Html.parse` does not use it: its tree construction drives the
-     tokenizer itself (WHATWG §13.2.6), switching states and allowing CDATA
+     tokenizer itself (WHATWG section 13.2.6), switching states and allowing CDATA
      sections in SVG and MathML exactly. `RawSpec` never switches and is the
      mode of the html5lib tokenizer tests. *)
   datatype token_mode =
@@ -37,7 +37,7 @@ sig
   (* An unescaped HTML element attribute name-value pair. *)
   type raw_attr = {name : string, value : string}
 
-  (* Tokens emitted by the WHATWG §13.2.5 tokenizer.
+  (* Tokens emitted by the WHATWG section 13.2.5 tokenizer.
 
      `ProcessingInstruction {target, data}` is `<?target data?>` (13.2.5.72 to
      13.2.5.76): the target is ASCII letters, digits, `-` and `_`, not

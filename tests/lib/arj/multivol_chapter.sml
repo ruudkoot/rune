@@ -1,4 +1,4 @@
-(* libraries: test/unit binary encoding archive *)
+(* libraries: test/unit binary encoding io archive *)
 (* Multi-volume splitting/reassembly and ARJ 2.50+ chapter archive tests. *)
 structure ArjMultiVolChapterTests =
 struct
@@ -33,7 +33,7 @@ struct
       ]
       val vols = Arj.createVolumes Arj.defaultWriteOptions {maxVolumeBytes = IntInf.fromInt 12000, specs = specs}
       val () = check ("split into >= 4 volumes", List.length vols >= 4)
-      val srcs = List.map ArchiveIo.fromBytes vols
+      val srcs = List.map ByteSource.fromBytes vols
       val arch = Arj.openVolumes Arj.defaultReadOptions srcs
       val () = check ("reassembled entryCount=2", Arj.entryCount arch = 2)
       val eA = Arj.entryAt (arch, 0)
@@ -46,7 +46,7 @@ struct
       (* Missing volume 1 must fail cleanly with CorruptMultiVolume *)
       val () = Expect.raises ("truncated volume set rejected",
         fn Arj.ArjError {kind = Arj.CorruptMultiVolume, ...} => true | _ => false,
-        fn () => ignore (Arj.openVolumes Arj.defaultReadOptions [ArchiveIo.fromBytes (hd vols)]))
+        fn () => ignore (Arj.openVolumes Arj.defaultReadOptions [ByteSource.fromBytes (hd vols)]))
     in () end
 
   fun testChapterArchives () =

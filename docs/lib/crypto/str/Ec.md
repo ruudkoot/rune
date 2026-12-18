@@ -1,12 +1,12 @@
 # structure Ec
 
-[Cryptographic Primitives](../README.md) &rsaquo; Cryptography &rsaquo; [Structures](../structures.md) &rsaquo; **Ec**
+[Cryptographic Primitives](../README.md) &rsaquo; Cryptography and digests &rsaquo; [Structures](../structures.md) &rsaquo; **Ec**
 
 |  |  |
 | --- | --- |
 | Signature | [`EC`](../sig/EC.md) |
 | Status | required |
-| Members | 38 |
+| Members | 36 |
 | Tests | not listed |
 | Source | [lib/crypto/ec.sml](../../../../lib/crypto/ec.sml) |
 
@@ -28,9 +28,7 @@ What each means is on [`EC`](../sig/EC.md); the types are this structure's own.
 | --- | --- | --- |
 | datatype | [`curve`](../sig/EC.md#type-curve) | `P256` &#124; `P384` &#124; `P521` &#124; `Secp256k1` |
 | datatype | [`ffdhe_group`](../sig/EC.md#type-ffdhe_group) | `Ffdhe2048` &#124; `Ffdhe3072` &#124; `Ffdhe4096` |
-| datatype | [`hash_alg`](../sig/EC.md#type-hash_alg) | `Sha1` &#124; `Sha224` &#124; `Sha256` &#124; `Sha384` &#124; `Sha512` |
 | type | [`point`](../sig/EC.md#type-point) | `{x : IntInf.int, y : IntInf.int}` |
-| exception | [`EcError`](../sig/EC.md#exn-ecerror) | `of {code : string, message : string}` |
 | val | [`coordByteLen`](../sig/EC.md#val-coordbytelen) | `curve -> int` |
 | val | [`curveOrder`](../sig/EC.md#val-curveorder) | `curve -> IntInf.int` |
 | val | [`decodePoint`](../sig/EC.md#val-decodepoint) | `curve -> Word8Vector.vector -> point option` |
@@ -39,8 +37,8 @@ What each means is on [`EC`](../sig/EC.md); the types are this structure's own.
 | val | [`ecdsaSigFromRaw`](../sig/EC.md#val-ecdsasigfromraw) | `curve -> Word8Vector.vector -> {r : IntInf.int, s : IntInf.int} option` |
 | val | [`ecdsaSigToDer`](../sig/EC.md#val-ecdsasigtoder) | `{r : IntInf.int, s : IntInf.int} -> Word8Vector.vector` |
 | val | [`ecdsaSigToRaw`](../sig/EC.md#val-ecdsasigtoraw) | `curve -> {r : IntInf.int, s : IntInf.int} -> Word8Vector.vector` |
-| val | [`ecdsaSign`](../sig/EC.md#val-ecdsasign) | `{curve : curve, hash : hash_alg, message : Word8Vector.vector, privateScalar : IntInf.int} -> {r : IntInf.int, s : IntInf.int}` |
-| val | [`ecdsaVerify`](../sig/EC.md#val-ecdsaverify) | `{curve : curve, hash : hash_alg, message : Word8Vector.vector, publicPoint : point, sigVal : {r : IntInf.int, s : IntInf.int}} -> bool` |
+| val | [`ecdsaSign`](../sig/EC.md#val-ecdsasign) | `{curve : curve, hash : CryptoHash.alg, message : Word8Vector.vector, privateScalar : IntInf.int} -> {r : IntInf.int, s : IntInf.int}` |
+| val | [`ecdsaVerify`](../sig/EC.md#val-ecdsaverify) | `{curve : curve, hash : CryptoHash.alg, message : Word8Vector.vector, publicPoint : point, sigVal : {r : IntInf.int, s : IntInf.int}} -> bool` |
 | val | [`ed25519CtxSign`](../sig/EC.md#val-ed25519ctxsign) | `{context : Word8Vector.vector, message : Word8Vector.vector, prehash : bool, seed32 : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`ed25519CtxVerify`](../sig/EC.md#val-ed25519ctxverify) | `{context : Word8Vector.vector, message : Word8Vector.vector, prehash : bool, publicKey32 : Word8Vector.vector, signature64 : Word8Vector.vector} -> bool` |
 | val | [`ed25519GenerateKey`](../sig/EC.md#val-ed25519generatekey) | `CryptoRandom.source -> {publicKey : Word8Vector.vector, seed : Word8Vector.vector}` |

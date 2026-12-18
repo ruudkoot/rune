@@ -1,12 +1,12 @@
 # signature ORD_SET
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; **ORD_SET**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; **ORD_SET**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 3 |
-| Documentation | 21 of 21 entries documented |
+| Documentation | 28 of 28 entries documented |
 | Tests | not listed |
 | Source | [lib/collections/ord\_set\_sig.sml](../../../../lib/collections/ord_set_sig.sml) |
 
@@ -39,10 +39,12 @@ sig
   val <a href="#val-singleton">singleton</a> : item -&gt; set
   val <a href="#val-add">add</a> : set * item -&gt; set
   val <a href="#val-member">member</a> : set * item -&gt; bool
-  val <a href="#val-delete">delete</a> : set * item -&gt; set
+  val <a href="#val-remove">remove</a> : set * item -&gt; set
   val <a href="#val-minview">minView</a> : set -&gt; (item * set) option
   val <a href="#val-maxview">maxView</a> : set -&gt; (item * set) option
-  val <a href="#val-numitems">numItems</a> : set -&gt; int
+  val <a href="#val-first">first</a> : set -&gt; item option
+  val <a href="#val-last">last</a> : set -&gt; item option
+  val <a href="#val-size">size</a> : set -&gt; int
   val <a href="#val-union">union</a> : set * set -&gt; set
   val <a href="#val-intersection">intersection</a> : set * set -&gt; set
   val <a href="#val-difference">difference</a> : set * set -&gt; set
@@ -53,6 +55,11 @@ sig
   val <a href="#val-filter">filter</a> : (item -&gt; bool) -&gt; set -&gt; set
   val <a href="#val-tolist">toList</a> : set -&gt; item list
   val <a href="#val-fromlist">fromList</a> : item list -&gt; set
+  val <a href="#val-equal">equal</a> : set * set -&gt; bool
+  val <a href="#val-compare">compare</a> : set * set -&gt; order
+  val <a href="#val-disjoint">disjoint</a> : set * set -&gt; bool
+  val <a href="#val-exists">exists</a> : (item -&gt; bool) -&gt; set -&gt; bool
+  val <a href="#val-all">all</a> : (item -&gt; bool) -&gt; set -&gt; bool
 end
 </pre>
 
@@ -116,13 +123,13 @@ val member : set * item -> bool
 
 `member (s, x)` is `true` iff `x` belongs to `s`.
 
-### <a name="val-delete"></a>`delete`
+### <a name="val-remove"></a>`remove`
 
 ```sml
-val delete : set * item -> set
+val remove : set * item -> set
 ```
 
-`delete (s, x)` removes `x` from `s` (unchanged if absent).
+`remove (s, x)` removes `x` from `s` (unchanged if absent).
 
 ### <a name="val-minview"></a>`minView`
 
@@ -140,13 +147,29 @@ val maxView : set -> (item * set) option
 
 `maxView s` removes and returns the greatest element and remaining set, or `NONE`.
 
-### <a name="val-numitems"></a>`numItems`
+### <a name="val-first"></a>`first`
 
 ```sml
-val numItems : set -> int
+val first : set -> item option
 ```
 
-`numItems s` returns the cardinality of `s` in O(1) time.
+`first s` returns the least element of `s`, or `NONE` if empty.
+
+### <a name="val-last"></a>`last`
+
+```sml
+val last : set -> item option
+```
+
+`last s` returns the greatest element of `s`, or `NONE` if empty.
+
+### <a name="val-size"></a>`size`
+
+```sml
+val size : set -> int
+```
+
+`size s` returns the cardinality of `s` in O(1) time.
 
 ### <a name="val-union"></a>`union`
 
@@ -227,6 +250,46 @@ val fromList : item list -> set
 ```
 
 `fromList xs` builds a set containing all elements of `xs`.
+
+### <a name="val-equal"></a>`equal`
+
+```sml
+val equal : set * set -> bool
+```
+
+`equal (s1, s2)` is `true` iff `s1` and `s2` contain the same elements.
+
+### <a name="val-compare"></a>`compare`
+
+```sml
+val compare : set * set -> order
+```
+
+`compare (s1, s2)` compares `s1` and `s2` lexicographically in ascending element order.
+
+### <a name="val-disjoint"></a>`disjoint`
+
+```sml
+val disjoint : set * set -> bool
+```
+
+`disjoint (s1, s2)` is `true` iff `s1` and `s2` have no elements in common.
+
+### <a name="val-exists"></a>`exists`
+
+```sml
+val exists : (item -> bool) -> set -> bool
+```
+
+`exists p s` is `true` iff `p x` holds for at least one element `x` in `s`.
+
+### <a name="val-all"></a>`all`
+
+```sml
+val all : (item -> bool) -> set -> bool
+```
+
+`all p s` is `true` iff `p x` holds for every element `x` in `s`.
 
 ---
 

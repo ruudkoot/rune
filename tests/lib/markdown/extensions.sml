@@ -1,4 +1,4 @@
-(* libraries: test/unit json yaml toml markdown *)
+(* libraries: test/unit json yaml toml markdown markdown/frontmatter *)
 (* Opt-in modern Markdown extensions: YAML/TOML/JSON frontmatter, footnotes,
    heading IDs/slugs, math, GitHub alerts, smart punctuation, definition lists,
    CommonMark XML, JSON AST, and MdAst.lint (docs/plans/lib/markdown.md, M9). *)
@@ -19,24 +19,24 @@ struct
         val dR = Md.parseWith MdConfig.full ruleOnly
       in
         check ("YAML frontmatter parsed",
-          case MdDoc.yamlFrontmatter dY of
+          case MdFrontmatter.yamlFrontmatter dY of
             SOME value =>
               (case Yaml.getField ("title", value) of SOME v => Yaml.equal (v, Yaml.String "Rune Guide") | NONE => false)
           | NONE => false);
         check ("TOML frontmatter parsed",
-          case MdDoc.tomlFrontmatter dT of
+          case MdFrontmatter.tomlFrontmatter dT of
             SOME value =>
               (case Toml.getField ("weight", value) of SOME v => Toml.equal (v, Toml.Int (IntInf.fromInt 10)) | NONE => false)
           | NONE => false);
         check ("JSON frontmatter parsed",
-          case MdDoc.jsonFrontmatter dJ of
+          case MdFrontmatter.jsonFrontmatter dJ of
             SOME value => Json.member ("title", value) = SOME (Json.String "Json Post")
           | NONE => false);
         check ("unclosed --- falls back to Rule",
           not (Option.isSome (#frontmatter dR))
           andalso (case #blocks dR of MdAst.Rule _ :: MdAst.Heading _ :: _ => true | _ => false));
         check ("invalid YAML frontmatter raises MdPos.Frontmatter",
-          (ignore (MdDoc.parse "---\na: [unclosed\n---\n"); false)
+          (ignore (MdFrontmatter.yamlFrontmatter (MdDoc.parse "---\na: [unclosed\n---\n")); false)
           handle MdPos.MdError e => #category e = MdPos.Frontmatter)
       end),
 
@@ -87,7 +87,7 @@ struct
           ^ "[dup]: https://b.example\n"
         val doc = Md.parseWith MdConfig.full src
         val xml = Md.toCommonMarkXml doc
-        val j = Md.toJson doc
+        val j = MdFrontmatter.toJson doc
         val warns = MdAst.lint doc
         val hasKind = fn k => List.exists (fn w => #kind w = k) warns
       in

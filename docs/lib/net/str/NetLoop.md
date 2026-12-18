@@ -1,6 +1,6 @@
 # structure NetLoop
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; [Structures](../structures.md) &rsaquo; **NetLoop**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **NetLoop**
 
 |  |  |
 | --- | --- |

@@ -28,9 +28,9 @@ element stubs, `<xs:assert>` on ancestor-isolated PSVI subtrees, and
 PSVI-annotated `Xdm.node` from `validateDocument`, single-pass `validateStream`,
 and `validateNode`.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [c](index/c.md) [d](index/d.md) [e](index/e.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [n](index/n.md) [o](index/o.md) [r](index/r.md) [s](index/s.md) [v](index/v.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## XML Schema
+## XML and Web
 
 | Signature |  |
 | --- | --- |

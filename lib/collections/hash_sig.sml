@@ -1,6 +1,6 @@
 (* Portable 31-bit-safe `Word32.word` non-cryptographic hash combinators for hash tables.
 
-   Area: Data structures and binary *)
+   Area: Data structures, binary, and I/O *)
 signature HASH =
 sig
   (* Initial FNV-1a 32-bit offset basis (`0wx811C9DC5`). *)

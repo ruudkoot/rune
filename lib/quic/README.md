@@ -1,6 +1,6 @@
 # QUIC
 
-<!-- Area: Protocols -->
+<!-- Area: Networking and protocols -->
 
 Pure Standard ML '97 implementation of the QUIC transport protocol
 (RFC 9000, RFC 9001, RFC 9002, RFC 9369 QUIC v2, and RFC 9221 Datagrams).

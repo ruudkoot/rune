@@ -16,9 +16,9 @@ conversion ([`AudioResample`](str/AudioResample.md)).
 - [`AudioConvert`](str/AudioConvert.md) ([`AUDIO_CONVERT`](sig/AUDIO_CONVERT.md)) — 64 sample-format conversions, deterministic dithering, ITU-R BS.775 channel remixing, gain/normalization/fading/mixing.
 - [`AudioResample`](str/AudioResample.md) ([`AUDIO_RESAMPLE`](sig/AUDIO_RESAMPLE.md)) — Zero-order, linear, cubic Hermite, and anti-aliased Kaiser-windowed sinc sample-rate conversion.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [z](index/z.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Audio
+## Audio and MIDI
 
 | Signature |  |
 | --- | --- |

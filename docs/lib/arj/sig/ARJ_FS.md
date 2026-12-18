@@ -1,6 +1,6 @@
 # signature ARJ_FS
 
-[ARJ archives](../README.md) &rsaquo; Compression &rsaquo; **ARJ_FS**
+[ARJ archives](../README.md) &rsaquo; Compression and archives &rsaquo; **ARJ_FS**
 
 |  |  |
 | --- | --- |
@@ -38,13 +38,8 @@ sig
   datatype <a href="#type-symlink_extract_policy">symlink_extract_policy</a> = datatype ArchiveFs.symlink_extract_policy
   datatype <a href="#type-symlink_pack_policy">symlink_pack_policy</a> = datatype ArchiveFs.symlink_pack_policy
   type <a href="#type-extract_report">extract_report</a> = ArchiveFs.extract_report
-  datatype <a href="#type-hardlink_extract_policy">hardlink_extract_policy</a> =
-      <a href="#con-hardlinkreject">HardlinkReject</a>
-    | <a href="#con-hardlinkignore">HardlinkIgnore</a>
-    | <a href="#con-hardlinkextractsafe">HardlinkExtractSafe</a>
-  datatype <a href="#type-special_device_policy">special_device_policy</a> =
-      <a href="#con-specialreject">SpecialReject</a>
-    | <a href="#con-specialignore">SpecialIgnore</a>
+  datatype <a href="#type-hardlink_extract_policy">hardlink_extract_policy</a> = datatype ArchiveFs.hardlink_extract_policy
+  datatype <a href="#type-special_device_policy">special_device_policy</a> = datatype ArchiveFs.special_file_policy
   type <a href="#type-extract_options">extract_options</a> = {
     <a href="#fld-extract_options.readoptions">readOptions</a> : Arj.read_options,
     <a href="#fld-extract_options.overwrite">overwrite</a> : overwrite_policy,
@@ -109,34 +104,18 @@ Summary returned by directory extraction routines (shared with [`ArchiveFs`](../
 ### <a name="type-hardlink_extract_policy"></a>`hardlink_extract_policy`
 
 ```sml
-datatype hardlink_extract_policy =
-    HardlinkReject
-  | HardlinkIgnore
-  | HardlinkExtractSafe
+datatype hardlink_extract_policy = datatype ArchiveFs.hardlink_extract_policy
 ```
 
-Policy for ARJ `'U'` UNIX hardlinks (`UXSB_HLNK`) encountered during extraction.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-hardlinkreject"></a>`HardlinkReject` |  |  |
-| <a name="con-hardlinkignore"></a>`HardlinkIgnore` |  |  |
-| <a name="con-hardlinkextractsafe"></a>`HardlinkExtractSafe` |  |  |
+Policy for ARJ `'U'` UNIX hardlinks (`UXSB_HLNK`) encountered during extraction (shared with [`ArchiveFs`](../../archive/str/ArchiveFs.md)).
 
 ### <a name="type-special_device_policy"></a>`special_device_policy`
 
 ```sml
-datatype special_device_policy =
-    SpecialReject
-  | SpecialIgnore
+datatype special_device_policy = datatype ArchiveFs.special_file_policy
 ```
 
-Policy for ARJ `'U'` UNIX FIFOs and block/char device nodes encountered during extraction.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-specialreject"></a>`SpecialReject` |  |  |
-| <a name="con-specialignore"></a>`SpecialIgnore` |  |  |
+Policy for ARJ `'U'` UNIX FIFOs and block/char device nodes encountered during extraction (shared with [`ArchiveFs`](../../archive/str/ArchiveFs.md)).
 
 ### <a name="type-extract_options"></a>`extract_options`
 
@@ -178,7 +157,7 @@ Options for extracting an ARJ archive to a directory.
 val defaultExtractOptions : extract_options
 ```
 
-Safe default extraction options: `FailIfExists`, `SymlinkReject`, [`HardlinkReject`](#con-hardlinkreject), [`SpecialReject`](#con-specialreject), timestamps restored, special mode bits stripped.
+Safe default extraction options: `FailIfExists`, `SymlinkReject`, `HardlinkReject`, `SpecialReject`, timestamps restored, special mode bits stripped.
 
 ### <a name="type-pack_options"></a>`pack_options`
 

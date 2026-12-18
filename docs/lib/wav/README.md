@@ -14,9 +14,9 @@ preservation, surgical metadata updates, and \$O(1)\$-memory streaming.
 - [`Wav`](str/Wav.md) ([`WAV`](sig/WAV.md)) — \$O(1)\$ header inspector, strict/lenient decoder, encoder, full metadata codec, and surgical metadata updater.
 - [`WavStream`](str/WavStream.md) ([`WAV_STREAM`](sig/WAV_STREAM.md)) — Constant-memory block-streaming WAV / RF64 file reader and writer with automatic `JUNK`\-to-`ds64` 64-bit promotion.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [m](index/m.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Audio
+## Audio and MIDI
 
 | Signature |  |
 | --- | --- |

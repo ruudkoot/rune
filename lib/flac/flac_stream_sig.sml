@@ -2,7 +2,7 @@
    sample-accurate seeking) and streaming FLAC writer with in-place
    `STREAMINFO` + MD5 backpatching (docs/plans/lib/flac.md, M6).
 
-   Area: Audio
+   Area: Audio and MIDI
 
    See also: `FLAC`, `AUDIO` *)
 signature FLAC_STREAM =

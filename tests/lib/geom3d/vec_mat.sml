@@ -246,12 +246,40 @@ struct
       check ("non-finite matrix returns NONE", not (isSome (Geom3d.invert4 nonFinite)))
     end
 
+  fun geom2dAlignedAliases () =
+    let
+      val p0 = Geom3d.pt3 (1.0, 2.0, 3.0)
+      val p1 = Geom3d.pt3 (5.0, 6.0, 7.0)
+      val bb = Geom3d.unionBBox3 (Geom3d.pointBox3 p0, Geom3d.boxFromPoints3 [p1])
+      val b1 = {minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 4.0, maxY = 4.0, maxZ = 4.0}
+      val b2 = {minX = 2.0, minY = 1.0, minZ = 3.0, maxX = 6.0, maxY = 3.0, maxZ = 5.0}
+      val t = Geom3d.translate4 (1.0, 2.0, 3.0)
+    in
+      check ("subPt3 and lerpPt3 aliases",
+        approxVec3 (1.0e~12, Geom3d.subPt3 (p1, p0), Geom3d.diff3 (p1, p0))
+        andalso approxPt3 (1.0e~12, Geom3d.lerpPt3 0.25 (p0, p1), Geom3d.pt3 (2.0, 3.0, 4.0)));
+      check ("boxFromPoints3, unionBBox3, intersectBox3, padBox3, padBBox3, containsPoint3",
+        (case bb of Geom3d.Box3 b => approxBox3 (1.0e~12, b, {minX = 1.0, minY = 2.0, minZ = 3.0, maxX = 5.0, maxY = 6.0, maxZ = 7.0})
+                  | Geom3d.EmptyBox3 => false)
+        andalso (case Geom3d.intersectBox3 (b1, b2) of
+                   SOME b => approxBox3 (1.0e~12, b, {minX = 2.0, minY = 1.0, minZ = 3.0, maxX = 4.0, maxY = 3.0, maxZ = 4.0})
+                 | NONE => false)
+        andalso approxBox3 (1.0e~12, Geom3d.padBox3 1.0 b1, {minX = ~1.0, minY = ~1.0, minZ = ~1.0, maxX = 5.0, maxY = 5.0, maxZ = 5.0})
+        andalso (case Geom3d.padBBox3 1.0 Geom3d.emptyBox3 of Geom3d.EmptyBox3 => true | Geom3d.Box3 _ => false)
+        andalso Geom3d.containsPoint3 (b1, Geom3d.pt3 (2.0, 4.0, 0.0)));
+      check ("inverse4, applyPoint4, applyVec4",
+        Option.isSome (Geom3d.inverse4 t)
+        andalso approxPt3 (1.0e~12, Geom3d.applyPoint4 (t, p0), Geom3d.pt3 (2.0, 4.0, 6.0))
+        andalso approxVec3 (1.0e~12, Geom3d.applyVec4 (t, Geom3d.unitX), Geom3d.unitX))
+    end
+
   val tests =
     Test.describe "geom3d/vec_mat"
       [Test.it "points-and-vectors" pointsAndVectors,
        Test.it "bounding-boxes" boundingBoxes,
        Test.it "matrices-and-transforms" matricesAndTransforms,
-       Test.it "matrix-inversion" matrixInversion]
+       Test.it "matrix-inversion" matrixInversion,
+       Test.it "geom2d-aligned-aliases" geom2dAlignedAliases]
 end
 
 structure Geom3dVecMatTestsMain =

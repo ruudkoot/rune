@@ -59,10 +59,27 @@ struct
     maxArgon2MemoryKiB = 262144
   }
 
-  fun asn1ConfigFor (policy : parse_policy, _ : limits) : Asn1Config.config =
-    case policy of
-      StrictDer => Asn1Config.der
-    | WebPkiCompat => Asn1Config.ber
+  fun asn1ConfigFor (policy : parse_policy, lim : limits) : Asn1Config.config =
+    let
+      val base =
+        case policy of
+          StrictDer => Asn1Config.der
+        | WebPkiCompat => Asn1Config.ber
+      val maxIn = Int.max (#maxCertBytes lim, #maxCrlBytes lim)
+      val dLim = Asn1Config.defaultLimits
+      val asn1Lim : Asn1Config.limits = {
+        maxDepth = #maxDepth dLim,
+        maxLengthBytes = SOME maxIn,
+        maxChildren = #maxChildren dLim,
+        maxOidArcs = #maxOidArcs dLim,
+        maxFragments = #maxFragments dLim,
+        maxPemBlocks = #maxPemBlocks dLim,
+        maxInputBytes = SOME maxIn,
+        maxSchemaExpansion = #maxSchemaExpansion dLim
+      }
+    in
+      Asn1Config.withLimits asn1Lim base
+    end
 
   fun errorKindToString k =
     case k of

@@ -1242,23 +1242,13 @@ struct
     if expectedSize = IntInf.fromInt 0 then Word8Vector.fromList []
     else
       let
-        val srcLen = Word8Vector.length src
-        val bytePos = ref 0
-        val bitsR = ref (0w0 : Word32.word)
-        val nbitsR = ref 0
+        val br = BitReader.fromVector (BitReader.MsbFirst, src)
 
         fun readBits k =
           if k = 0 then 0
           else
-            (while !nbitsR < k andalso !bytePos < srcLen do
-               let val b32 = Word32.fromLargeWord (Word8.toLargeWord (Word8Vector.sub (src, !bytePos)))
-               in bytePos := !bytePos + 1; bitsR := Word32.orb (Word32.<< (!bitsR, 0w8), b32); nbitsR := !nbitsR + 8 end;
-             if !nbitsR < k then fail ("TRUNCATED", "truncated -pm2- bitstream")
-             else
-               let val nb = !nbitsR
-                   val v = Word32.toInt (Word32.andb (Word32.>> (!bitsR, Word.fromInt (nb - k)), LzhHuff.mask32 k))
-                   val nb' = nb - k
-               in nbitsR := nb'; bitsR := Word32.andb (!bitsR, LzhHuff.mask32 nb'); v end)
+            Word32.toInt (BitReader.readBits (br, k))
+            handle BitReader.BitEof => fail ("TRUNCATED", "truncated -pm2- bitstream")
 
         fun readFromTree (tree : int array) =
           let

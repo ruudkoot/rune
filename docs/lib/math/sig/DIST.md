@@ -1,6 +1,6 @@
 # signature DIST
 
-[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics &rsaquo; **DIST**
+[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **DIST**
 
 |  |  |
 | --- | --- |

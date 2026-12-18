@@ -1,7 +1,7 @@
 (* RFC 9000 core QUIC primitives: 62-bit variable-length integers, stream ID
    classification, transport error codes, and transport parameters (`0x0039`).
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `QUIC_FRAME`, `QUIC_PACKET`, `QUIC_CONN` *)
 signature QUIC_TYPES =

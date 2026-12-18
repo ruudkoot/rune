@@ -343,18 +343,8 @@ struct
        memberIsize = ref 0w0}
     end
 
-  fun readU16LEArr (a : Word8Array.array, i : int) : int =
-    Word8.toInt (Word8Array.sub (a, i)) + 256 * Word8.toInt (Word8Array.sub (a, i + 1))
-
-  fun readU32LEArr (a : Word8Array.array, i : int) : Word32.word =
-    let
-      fun b k = Word32.fromInt (Word8.toInt (Word8Array.sub (a, i + k)))
-    in
-      Word32.orb (b 0,
-      Word32.orb (Word32.<< (b 1, 0w8),
-      Word32.orb (Word32.<< (b 2, 0w16),
-                  Word32.<< (b 3, 0w24))))
-    end
+  val readU16LEArr = Binary.getU16LEArr
+  val readU32LEArr = Binary.getU32LEArr
 
   fun infOffset (inf : inflater) : int =
     let val t = !(#totalIn inf)

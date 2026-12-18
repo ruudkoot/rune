@@ -16,6 +16,7 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`MathmlBuild`](str/MathmlBuild.md) | :> | [`MATHML_BUILD`](sig/MATHML_BUILD.md) |  |  | [lib/mathml/mathml\_build.sml](../../../lib/mathml/mathml_build.sml) |
 | [`MathmlContent`](str/MathmlContent.md) | :> | [`MATHML_CONTENT`](sig/MATHML_CONTENT.md) |  |  | [lib/mathml/mathml\_content.sml](../../../lib/mathml/mathml_content.sml) |
+| [`MathmlCss`](str/MathmlCss.md) | :> | [`MATHML_CSS`](sig/MATHML_CSS.md) |  |  | [lib/mathml/mathml\_css.sml](../../../lib/mathml/mathml_css.sml) |
 | [`MathmlDraw`](str/MathmlDraw.md) | :> | [`MATHML_DRAW`](sig/MATHML_DRAW.md) |  |  | [lib/mathml/mathml\_draw.sml](../../../lib/mathml/mathml_draw.sml) |
 | [`MathmlError`](str/MathmlError.md) | :> | [`MATHML_ERROR`](sig/MATHML_ERROR.md) |  |  | [lib/mathml/mathml\_error.sml](../../../lib/mathml/mathml_error.sml) |
 | [`MathmlEval`](str/MathmlEval.md) | :> | [`MATHML_EVAL`](sig/MATHML_EVAL.md) |  |  | [lib/mathml/mathml\_eval.sml](../../../lib/mathml/mathml_eval.sml) |

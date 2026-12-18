@@ -218,6 +218,86 @@ struct
   fun replaceBytes (ed : editor) (name, data) = replaceWithSrc (ed, name, SrcBytes data)
   fun replaceFile (ed : editor) (name, diskPath) = replaceWithSrc (ed, name, SrcFile diskPath)
 
+  fun shouldUpdateSlot (slot : orig_slot, hdr : Zip.entry_header, data : Word8Vector.vector) : bool =
+    let
+      val newSize = IntInf.fromInt (Word8Vector.length data)
+    in
+      case slot of
+        SlotKeep {entry, meta, ...} =>
+          let
+            val oldSize = #uncompressedSize entry
+            val oldMtime = case #mtime meta of SOME t => SOME t | NONE => #utcTime entry
+            val newer =
+              case (#mtime hdr, oldMtime) of
+                (SOME tNew, SOME tOld) => DateTime.compareInstant (tNew, tOld) = GREATER
+              | (SOME _, NONE) => true
+              | (NONE, _) => false
+          in
+            newer orelse newSize <> oldSize
+          end
+      | SlotReplace {meta, entry, payload, ...} =>
+          let
+            val oldSize =
+              case payload of
+                SrcBytes v => IntInf.fromInt (Word8Vector.length v)
+              | SrcFile _ => ~1
+            val oldMtime = case #mtime meta of SOME t => SOME t | NONE => #utcTime entry
+            val newer =
+              case (#mtime hdr, oldMtime) of
+                (SOME tNew, SOME tOld) => DateTime.compareInstant (tNew, tOld) = GREATER
+              | (SOME _, NONE) => true
+              | (NONE, _) => false
+          in
+            newer orelse newSize <> oldSize
+          end
+      | SlotRemove _ => false
+    end
+
+  fun replaceSlotWithHeader (ed : editor, i : int, entry : Zip.entry, hdr : Zip.entry_header, data : Word8Vector.vector) : unit =
+    let
+      val patch : metadata_patch = {
+        mtime = #mtime hdr,
+        unixMode = #unixMode hdr,
+        comment = SOME (#comment hdr),
+        extra = SOME (#extra hdr),
+        method = #method hdr,
+        deflateLevel = #deflateLevel hdr,
+        encryption = #encryption hdr
+      }
+    in
+      Array.update (#slots ed, i, SlotReplace {
+        entry = entry, name = #name hdr, meta = patch, payload = SrcBytes data
+      })
+    end
+
+  fun updateBytes (ed : editor) (hdr : Zip.entry_header, data : Word8Vector.vector) : bool =
+    case findLastSlotIndex (ed, #name hdr) of
+      NONE => (addBytes ed (hdr, data); true)
+    | SOME i =>
+        let val s = Array.sub (#slots ed, i)
+        in
+          if shouldUpdateSlot (s, hdr, data) then
+            (case s of
+               SlotKeep {entry, ...} => (replaceSlotWithHeader (ed, i, entry, hdr, data); true)
+             | SlotReplace {entry, ...} => (replaceSlotWithHeader (ed, i, entry, hdr, data); true)
+             | SlotRemove _ => false)
+          else false
+        end
+
+  fun freshenBytes (ed : editor) (hdr : Zip.entry_header, data : Word8Vector.vector) : bool =
+    case findLastSlotIndex (ed, #name hdr) of
+      NONE => false
+    | SOME i =>
+        let val s = Array.sub (#slots ed, i)
+        in
+          if shouldUpdateSlot (s, hdr, data) then
+            (case s of
+               SlotKeep {entry, ...} => (replaceSlotWithHeader (ed, i, entry, hdr, data); true)
+             | SlotReplace {entry, ...} => (replaceSlotWithHeader (ed, i, entry, hdr, data); true)
+             | SlotRemove _ => false)
+          else false
+        end
+
   fun remove (ed : editor) (name : string) : bool =
     let
       val slots = #slots ed
@@ -292,6 +372,49 @@ struct
                entry = entry, name = to, meta = meta, payload = payload
              })
          | SlotRemove _ => ())
+
+  fun stripName (s : string) : string =
+    let
+      val norm = ArchivePath.normalizeSeparators s
+      val pos = ArchivePath.filespecPosition norm
+    in
+      if pos = 0 then norm else String.substring (norm, pos, String.size norm - pos)
+    end
+
+  fun stripPaths (ed : editor) : int =
+    let
+      val slots = #slots ed
+      val n = Array.length slots
+      fun go (i, count) =
+        if i >= n then count
+        else
+          case Array.sub (slots, i) of
+            SlotRemove _ => go (i + 1, count)
+          | SlotKeep {entry, renamedTo, meta, metaTouched} =>
+              let
+                val cur = Option.getOpt (renamedTo, #name entry)
+                val next = stripName cur
+              in
+                if next <> cur andalso next <> "" then
+                  (Array.update (slots, i, SlotKeep {
+                     entry = entry, renamedTo = SOME next, meta = meta, metaTouched = metaTouched
+                   });
+                   go (i + 1, count + 1))
+                else go (i + 1, count)
+              end
+          | SlotReplace {entry, name, meta, payload} =>
+              let val next = stripName name
+              in
+                if next <> name andalso next <> "" then
+                  (Array.update (slots, i, SlotReplace {
+                     entry = entry, name = next, meta = meta, payload = payload
+                   });
+                   go (i + 1, count + 1))
+                else go (i + 1, count)
+              end
+    in
+      go (0, 0)
+    end
 
   fun setMetadata (ed : editor) (name : string, patch : metadata_patch) : unit =
     case findLastSlotIndex (ed, name) of
@@ -392,7 +515,7 @@ struct
             handle ex => (BinIO.closeIn ins; raise ex)
         in () end
 
-  fun commitToSink (opts : Zip.write_options, ed : editor, sink : ArchiveIo.sink) : unit =
+  fun commitToSink (opts : Zip.write_options, ed : editor, sink : ByteSink.sink) : unit =
     let
       val arch = #archive ed
       val effPrefix =
@@ -466,7 +589,7 @@ struct
 
   fun commitToBytes (opts : Zip.write_options) (ed : editor) : Word8Vector.vector =
     let
-      val (sink, done) = ArchiveIo.toBytes ()
+      val (sink, done) = ByteSink.toBytes ()
       val () = commitToSink (opts, ed, sink)
     in
       done ()
@@ -474,15 +597,15 @@ struct
 
   fun commitToFile (opts : Zip.write_options) (ed : editor) (outPath : string) : unit =
     let
-      val sink = ArchiveIo.toFile outPath
+      val sink = ByteSink.toFile outPath
         handle ex => fail (Zip.IoError, NONE, exnMessage ex)
     in
       commitToSink (opts, ed, sink)
-      handle ex => (ArchiveIo.closeSink sink; raise ex)
+      handle ex => (ByteSink.close sink; raise ex)
     end
 
   fun commitAtomic (opts : Zip.write_options) (ed : editor) (targetPath : string) : unit =
-    (ArchiveIo.withAtomicFile targetPath (fn sink =>
+    (FileIo.withAtomicFile targetPath (fn sink =>
        (commitToSink (opts, ed, sink);
         close ed)))
     handle ex as Zip.ZipError _ => raise ex
@@ -495,12 +618,12 @@ struct
     else
       let
         (* Locate EOCD & existing Central Directory directly from the tail of `path` *)
-        val src = ArchiveIo.fromFile path
+        val src = ByteSource.fromFile path
           handle ex => fail (Zip.IoError, NONE, exnMessage ex)
-        val fileSize = ArchiveIo.size src
+        val fileSize = ByteSource.size src
         val scanLen = IntInf.toInt (IntInf.min (fileSize, IntInf.fromInt 65557))
         val scanStart = IntInf.- (fileSize, IntInf.fromInt scanLen)
-        val tail = ArchiveIo.readExact (src, scanStart, scanLen)
+        val tail = ByteSource.readExact (src, scanStart, scanLen)
         val sigEocd : Word32.word = 0wx06054B50
         val sigZ64Loc : Word32.word = 0wx07064B50
         val sigZ64Eocd : Word32.word = 0wx06064B50
@@ -509,7 +632,7 @@ struct
 
         fun findEocd i =
           if i < 0 then
-            (ArchiveIo.closeSource src; fail (Zip.NotAZip, NONE, "EOCD not found in target file"))
+            (ByteSource.close src; fail (Zip.NotAZip, NONE, "EOCD not found in target file"))
           else if Binary.getU32LE (tail, i) = sigEocd then
             let
               val eocdOff = IntInf.+ (scanStart, IntInf.fromInt i)
@@ -525,12 +648,12 @@ struct
 
         val (oldIsZ64, oldCount, oldCdSize, oldCdOffDecl, cdEnd) =
           if IntInf.>= (eocdOff, 20) then
-            let val loc = ArchiveIo.readExact (src, IntInf.- (eocdOff, 20), 20)
+            let val loc = ByteSource.readExact (src, IntInf.- (eocdOff, 20), 20)
             in
               if Binary.getU32LE (loc, 0) = sigZ64Loc then
                 let
                   val zOff = Binary.getU64LE (loc, 8)
-                  val zHdr = ArchiveIo.readExact (src, zOff, 56)
+                  val zHdr = ByteSource.readExact (src, zOff, 56)
                 in
                   if Binary.getU32LE (zHdr, 0) = sigZ64Eocd then
                     (true, Binary.getU64LE (zHdr, 32), Binary.getU64LE (zHdr, 40), Binary.getU64LE (zHdr, 48), zOff)
@@ -553,8 +676,8 @@ struct
         val baseOff = IntInf.- (actualCdOff, oldCdOffDecl)
         val oldCdBytes =
           if oldCdSize = IntInf.fromInt 0 then Word8Vector.fromList []
-          else ArchiveIo.readExact (src, actualCdOff, IntInf.toInt oldCdSize)
-        val () = ArchiveIo.closeSource src
+          else ByteSource.readExact (src, actualCdOff, IntInf.toInt oldCdSize)
+        val () = ByteSource.close src
 
         (* Encode ONLY the new entries into a fresh temporary buffer, offsetting their local
            headers relative to `actualCdOff - baseOff`, and splice existing raw CD bytes ahead! *)
@@ -580,10 +703,10 @@ struct
         val writePos = ref actualCdOff
         val () = ignore (Posix.IO.lseek (fd, Position.fromLarge actualCdOff, Posix.IO.SEEK_SET))
 
-        (* Build a custom ArchiveIo.sink starting at logical offset `actualCdOff - baseOff` so
+        (* Build a custom ByteSink.sink starting at logical offset `actualCdOff - baseOff` so
            every new Central Directory localHeaderOffset is automatically exact! *)
         val newCdStartRef = ref (0 : IntInf.int)
-        val deltaSink = ArchiveIo.toWriter {
+        val deltaSink = ByteSink.toWriter {
           write = fn sl =>
             (writeAllFd sl;
              writePos := IntInf.+ (!writePos, IntInf.fromInt (Word8VectorSlice.length sl))),
@@ -606,22 +729,22 @@ struct
 
         (* Parse deltaArchive's EOCD to split [0 .. deltaCdOff) = new local entries,
            and [deltaCdOff .. deltaCdEnd) = new CD records! *)
-        val dSrc = ArchiveIo.fromBytes deltaArchive
-        val dSize = ArchiveIo.size dSrc
+        val dSrc = ByteSource.fromBytes deltaArchive
+        val dSize = ByteSource.size dSrc
         val dScanLen = IntInf.toInt (IntInf.min (dSize, IntInf.fromInt 65557))
         val dScanStart = IntInf.- (dSize, IntInf.fromInt dScanLen)
-        val dTail = ArchiveIo.readExact (dSrc, dScanStart, dScanLen)
+        val dTail = ByteSource.readExact (dSrc, dScanStart, dScanLen)
         fun findDEocd i =
           if Binary.getU32LE (dTail, i) = sigEocd then (i, IntInf.+ (dScanStart, IntInf.fromInt i))
           else findDEocd (i - 1)
         val (dIdx, dEocdOff) = findDEocd (dScanLen - 22)
         val (dIsZ64, dCount, dCdSize, dCdOff) =
           if IntInf.>= (dEocdOff, 20) andalso
-             Binary.getU32LE (ArchiveIo.readExact (dSrc, IntInf.- (dEocdOff, 20), 20), 0) = sigZ64Loc then
+             Binary.getU32LE (ByteSource.readExact (dSrc, IntInf.- (dEocdOff, 20), 20), 0) = sigZ64Loc then
             let
-              val loc = ArchiveIo.readExact (dSrc, IntInf.- (dEocdOff, 20), 20)
+              val loc = ByteSource.readExact (dSrc, IntInf.- (dEocdOff, 20), 20)
               val zOff = Binary.getU64LE (loc, 8)
-              val zHdr = ArchiveIo.readExact (dSrc, zOff, 56)
+              val zHdr = ByteSource.readExact (dSrc, zOff, 56)
             in
               (true, Binary.getU64LE (zHdr, 32), Binary.getU64LE (zHdr, 40), Binary.getU64LE (zHdr, 48))
             end

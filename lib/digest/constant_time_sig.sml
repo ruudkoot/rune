@@ -1,7 +1,7 @@
 (* Constant-time byte-sequence comparison and branchless selection primitives
    avoiding early-exit and secret-dependent branch timing leaks.
 
-   Area: Digests *)
+   Area: Cryptography and digests *)
 signature CONSTANT_TIME =
 sig
   (* `equal (a, b)` tests byte-string equality inspecting every byte when lengths match.
@@ -17,7 +17,7 @@ sig
      Example: `ConstantTime.isZeroByte 0w0 = 0w1 andalso ConstantTime.isZeroByte 0w7 = 0w0` *)
   val isZeroByte : Word8.word -> Word8.word
 
-  (* `isZeroInt n` returns `1` if `n = 0`, else `0` (for non-negative 31-bit safe values).
+  (* `isZeroInt n` returns `1` if `n = 0`, else `0` without secret-dependent branches.
 
      Example: `ConstantTime.isZeroInt 0 = 1 andalso ConstantTime.isZeroInt 5 = 0` *)
   val isZeroInt : int -> int

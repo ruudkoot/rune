@@ -454,10 +454,10 @@
     },
     {
      "kind": "val",
-     "name": "Buffer.freeze",
-     "spec": "val freeze : buffer -> t",
-     "doc": "`freeze buf` turns `buf` into an immutable compact `Audio.t`.\n\n",
-     "page": "sig/AUDIO.md#val-buffer.freeze"
+     "name": "Buffer.withBuffer",
+     "spec": "val withBuffer : {\n  frames : int, sampleRate : int, format : sample_format,\n  layout : channel_layout, packing : packing\n} -> (buffer -> unit) -> t",
+     "doc": "`withBuffer spec f` allocates a fresh mutable silent buffer for `spec`, invokes `f`, and returns the resulting compact immutable `Audio.t`.\n\n**Example** `let val a = withBuffer {frames = 4, sampleRate = 48000, format = S16, layout = Mono, packing = Interleaved} (fn b => setSampleF64 (b, 0, 0, 0.5)) in Audio.frameCount a = 4 end`\n\n",
+     "page": "sig/AUDIO.md#val-buffer.withbuffer"
     },
     {
      "kind": "val",
@@ -561,7 +561,7 @@
      "kind": "val",
      "name": "Buffer.mixInto",
      "spec": "val mixInto : {dst : buffer, dstFrame : int, gain : real, src : t} -> unit",
-     "doc": "`mixInto {dst, dstFrame, gain, src}` additively mixes `src * gain` into `dst` starting at `dstFrame`.\n\n",
+     "doc": "`mixInto {dst, dstFrame, gain, src}` additively mixes `src * gain` into `dst` starting at `dstFrame`.\n\n**Raises** `AudioError` (`IncompatibleSpec`) if `src` and `dst` have differing sample rates or channel counts.\n\n",
      "page": "sig/AUDIO.md#val-buffer.mixinto"
     }
    ]

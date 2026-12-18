@@ -35,7 +35,10 @@ struct
       val hasNonAscii = CharVector.exists (fn c => Char.ord c >= 128) stripped
     in
       if hasNonAscii then
-        (Idna.toAscii stripped handle Idna.InvalidDomain _ => Ascii.toLower stripped)
+        Idna.toAscii stripped
+        handle Idna.InvalidDomain errs =>
+          PkiAsn1.fail (PkiConfig.HostnameMismatch, "PKI-HOST-IDN",
+            "invalid IDNA domain name: " ^ String.concatWith "; " (List.map #message errs))
       else Ascii.toLower stripped
     end
 
@@ -138,27 +141,29 @@ struct
         | _ => false
     end
 
-  fun uriHostOf (u : string) : string option =
+  fun uriMatchesConstraint (u : string, constraint : string) : bool =
     let
       val parsed = Uri.parse (Uri.Rfc3986, u)
-      val comps = Uri.components parsed
     in
-      case #authority comps of
-        NONE => NONE
+      case Uri.authority parsed of
+        NONE => false
       | SOME auth =>
-          let
-            val noUser = case String.fields (fn c => c = #"@") auth of [_, h] => h | _ => auth
-            val noPort =
-              if String.size noUser > 0 andalso String.sub (noUser, 0) = #"[" then noUser
-              else case String.fields (fn c => c = #":") noUser of h :: _ => h | [] => noUser
-          in if noPort = "" then NONE else SOME noPort end
+          case #host auth of
+            Uri.RegName h => if h = "" then false else dnsMatchesConstraint (h, constraint)
+          | Uri.IPv4 ipStr =>
+              (case parseIpLiteral constraint of
+                 SOME (IpV4 cBytes) =>
+                   (case IpAddr.fromString ipStr of SOME ip => IpAddr.toBytes ip = cBytes | NONE => false)
+               | _ => dnsMatchesConstraint (ipStr, constraint))
+          | Uri.IPv6 ipStr =>
+              (case parseIpLiteral constraint of
+                 SOME (IpV6 cBytes) =>
+                   (case IpAddr.fromString ipStr of SOME ip => IpAddr.toBytes ip = cBytes | NONE => false)
+               | _ => dnsMatchesConstraint (ipStr, constraint))
+          | Uri.IPvFuture h => dnsMatchesConstraint (h, constraint)
     end
-    handle _ => NONE
-
-  fun uriMatchesConstraint (u : string, constraint : string) : bool =
-    case uriHostOf u of
-      NONE => false
-    | SOME h => dnsMatchesConstraint (h, constraint)
+    handle Uri.InvalidUri _ => false
+         | PkiConfig.PkiError _ => false
 
   fun gnMatchesSubtree (gn : PkiName.general_name, sub : X509Ext.general_subtree) : bool option =
     case (gn, #base sub) of

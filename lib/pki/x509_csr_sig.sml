@@ -2,7 +2,7 @@
    automation: DER/PEM parsing, Proof-of-Possession self-signature verification,
    `extensionRequest` extraction, and CSR creation.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature X509_CSR =
 sig
   (* A parsed or constructed PKCS#10 Certificate Signing Request. *)

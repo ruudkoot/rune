@@ -11,7 +11,7 @@
    standard recommends, so that the same bytes give the same characters in
    every program that follows it.
 
-   Area: Unicode *)
+   Area: Text and terminals *)
 signature UTF8 =
 sig
   (* The replacement character, U+FFFD, which the readers that never fail

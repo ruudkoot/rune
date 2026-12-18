@@ -492,7 +492,9 @@ struct
 
   fun recomputeDeltas (evs : track_event list) : track_event list =
     let
-      val indexed = List.tabulate (length evs, fn i => (i, List.nth (evs, i)))
+      fun addIdx (_, [], acc) = List.rev acc
+        | addIdx (i, e :: es, acc) = addIdx (i + 1, es, (i, e) :: acc)
+      val indexed = addIdx (0, evs, [])
       val sorted = ListSort.sort (fn ((i1, e1), (i2, e2)) =>
         case IntInf.compare (#tick e1, #tick e2) of
           EQUAL => Int.compare (i1, i2)

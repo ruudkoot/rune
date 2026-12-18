@@ -144,7 +144,9 @@ struct
           val () = if not (!sawEnd) then emit (tn ^ ", " ^ IntInf.toString (!lastT) ^ ", End_track") else ()
         in () end
 
-      val () = List.app emitTrack (List.tabulate (length (#tracks doc), fn i => (i + 1, List.nth (#tracks doc, i))))
+      fun emitAll (_, []) = ()
+        | emitAll (i, t :: ts) = (emitTrack (i, t); emitAll (i + 1, ts))
+      val () = emitAll (1, #tracks doc)
       val () = emit "0, 0, End_of_file"
     in String.concatWith "\n" (List.rev (!linesRev)) ^ "\n" end
 
@@ -351,6 +353,8 @@ struct
         in joinV (tHdr :: evDocs) end
 
       fun joinV [] = Pretty.empty | joinV [d] = d | joinV (d :: ds) = Pretty.concat [d, Pretty.hardline, joinV ds]
-      val all = hdr :: List.tabulate (length (#tracks doc), fn i => renderTrack (i, List.nth (#tracks doc, i)))
+      fun walk (_, [], acc) = List.rev acc
+        | walk (i, t :: ts, acc) = walk (i + 1, ts, renderTrack (i, t) :: acc)
+      val all = hdr :: walk (0, #tracks doc, [])
     in Pretty.render width (joinV all) ^ "\n" end
 end

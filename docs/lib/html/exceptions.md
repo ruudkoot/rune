@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `CssSelect.SelectorError`: [`select`](sig/HTML_SELECT.md#val-select) of HTML_SELECT, [`selectFirst`](sig/HTML_SELECT.md#val-selectfirst) of HTML_SELECT, [`selectCursor`](sig/HTML_SELECT.md#val-selectcursor) of HTML_SELECT, [`selectFirstCursor`](sig/HTML_SELECT.md#val-selectfirstcursor) of HTML_SELECT, [`filter`](sig/HTML_SELECT.md#val-filter) of HTML_SELECT
+- `HtmlPos.HtmlError`: [`parseWith`](sig/HTML_DOC.md#val-parsewith) of HTML_DOC, [`setAttr`](sig/HTML_DOC.md#val-setattr) of HTML_DOC, [`removeAttr`](sig/HTML_DOC.md#val-removeattr) of HTML_DOC, [`setText`](sig/HTML_DOC.md#val-settext) of HTML_DOC, [`appendChild`](sig/HTML_DOC.md#val-appendchild) of HTML_DOC, [`prependChild`](sig/HTML_DOC.md#val-prependchild) of HTML_DOC, [`insertBefore`](sig/HTML_DOC.md#val-insertbefore) of HTML_DOC, [`insertAfter`](sig/HTML_DOC.md#val-insertafter) of HTML_DOC, [`replaceNode`](sig/HTML_DOC.md#val-replacenode) of HTML_DOC, [`deleteNode`](sig/HTML_DOC.md#val-deletenode) of HTML_DOC
 
 ---
 

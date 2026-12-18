@@ -1,6 +1,6 @@
 # signature AUDIO
 
-[In-Memory Audio Containers, Format Conversion, and Resampling](../README.md) &rsaquo; Audio &rsaquo; **AUDIO**
+[In-Memory Audio Containers, Format Conversion, and Resampling](../README.md) &rsaquo; Audio and MIDI &rsaquo; **AUDIO**
 
 |  |  |
 | --- | --- |
@@ -163,7 +163,10 @@ sig
       <a href="#fld-buffer.create.layout">layout</a> : channel_layout, <a href="#fld-buffer.create.packing">packing</a> : packing
     } -&gt; buffer
     val <a href="#val-buffer.fromaudio">fromAudio</a> : t -&gt; buffer
-    val <a href="#val-buffer.freeze">freeze</a> : buffer -&gt; t
+    val <a href="#val-buffer.withbuffer">withBuffer</a> : {
+      <a href="#fld-buffer.withbuffer.frames">frames</a> : int, <a href="#fld-buffer.withbuffer.samplerate">sampleRate</a> : int, <a href="#fld-buffer.withbuffer.format">format</a> : sample_format,
+      <a href="#fld-buffer.withbuffer.layout">layout</a> : channel_layout, <a href="#fld-buffer.withbuffer.packing">packing</a> : packing
+    } -&gt; (buffer -&gt; unit) -&gt; t
     val <a href="#val-buffer.snapshot">snapshot</a> : buffer -&gt; t
     val <a href="#val-buffer.framecount">frameCount</a> : buffer -&gt; int
     val <a href="#val-buffer.samplerate">sampleRate</a> : buffer -&gt; int
@@ -909,13 +912,26 @@ val fromAudio : t -> buffer
 
 `fromAudio a` copies the active samples of `a` into a fresh compact mutable buffer.
 
-#### <a name="val-buffer.freeze"></a>`freeze`
+#### <a name="val-buffer.withbuffer"></a>`withBuffer`
 
 ```sml
-val freeze : buffer -> t
+val withBuffer : {
+  frames : int, sampleRate : int, format : sample_format,
+  layout : channel_layout, packing : packing
+} -> (buffer -> unit) -> t
 ```
 
-`freeze buf` turns `buf` into an immutable compact [`Audio.t`](#type-t).
+`withBuffer spec f` allocates a fresh mutable silent buffer for `spec`, invokes `f`, and returns the resulting compact immutable [`Audio.t`](#type-t).
+
+**Example** `let val a = withBuffer {frames = 4, sampleRate = 48000, format = S16, layout = Mono, packing = Interleaved} (fn b => setSampleF64 (b, 0, 0, 0.5)) in Audio.frameCount a = 4 end`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-buffer.withbuffer.frames"></a>`frames` | `int` |  |
+| <a name="fld-buffer.withbuffer.samplerate"></a>`sampleRate` | `int` |  |
+| <a name="fld-buffer.withbuffer.format"></a>`format` | `sample_format` |  |
+| <a name="fld-buffer.withbuffer.layout"></a>`layout` | `channel_layout` |  |
+| <a name="fld-buffer.withbuffer.packing"></a>`packing` | `packing` |  |
 
 #### <a name="val-buffer.snapshot"></a>`snapshot`
 
@@ -1042,6 +1058,8 @@ val mixInto : {dst : buffer, dstFrame : int, gain : real, src : t} -> unit
 ```
 
 `mixInto {dst, dstFrame, gain, src}` additively mixes `src * gain` into `dst` starting at `dstFrame`.
+
+**Raises** [`AudioError`](#exn-audioerror) ([`IncompatibleSpec`](#con-incompatiblespec)) if `src` and `dst` have differing sample rates or channel counts.
 
 | Field | Type | Description |
 | --- | --- | --- |

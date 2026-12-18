@@ -1,6 +1,6 @@
 # structure TlsSession
 
-[Transport Layer Security](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **TlsSession**
+[Transport Layer Security](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **TlsSession**
 
 |  |  |
 | --- | --- |

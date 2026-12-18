@@ -2,7 +2,7 @@
    FIFO table with size updates, 257-symbol Huffman codec, never-indexed
    sensitive fields, and header-bomb caps).
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `HTTP2`, `HTTP_QPACK`, `HTTP_LIMITS` *)
 signature HTTP_HPACK =
@@ -28,7 +28,7 @@ sig
 
   (* `huffmanEncode bytes` encodes `bytes` with the RFC 7541 Appendix B 257-symbol canonical Huffman table.
 
-     Example: `Hex.fromBytes (Byte.bytesToString (HttpHpack.huffmanEncode (Byte.stringToBytes "www.example.com"))) = "f1e3c2e5f23a6ba0ab90f4ff"` *)
+     Example: `Hex.encode (HttpHpack.huffmanEncode (Byte.stringToBytes "www.example.com")) = "f1e3c2e5f23a6ba0ab90f4ff"` *)
   val huffmanEncode : Word8Vector.vector -> Word8Vector.vector
 
   (* `huffmanDecode {maxOut} bytes` decodes RFC 7541 Appendix B Huffman-coded bytes enforcing strict EOS/padding rules and `maxOut` cap.

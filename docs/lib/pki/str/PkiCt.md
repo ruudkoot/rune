@@ -1,6 +1,6 @@
 # structure PkiCt
 
-[Public Key Infrastructure](../README.md) &rsaquo; Cryptography &rsaquo; [Structures](../structures.md) &rsaquo; **PkiCt**
+[Public Key Infrastructure](../README.md) &rsaquo; Cryptography and digests &rsaquo; [Structures](../structures.md) &rsaquo; **PkiCt**
 
 |  |  |
 | --- | --- |

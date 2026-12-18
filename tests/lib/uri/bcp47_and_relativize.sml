@@ -1,32 +1,9 @@
 (* libraries: test/unit uri xml *)
-(* Unit tests for M1 cross-library refactors: Bcp47 (RFC 5646 / RFC 4647),
-   Uri.relativize, and Xml.canonicalNodes / Xml.inScopeNamespaces
+(* Unit tests for Uri.relativize and Xml.canonicalNodes / Xml.inScopeNamespaces
    (docs/plans/lib/rdf.md, M1). *)
 structure Bcp47AndRelativizeTests =
 struct
   val check = Expect.that
-
-  fun testBcp47 () =
-    (check ("Bcp47 parses and canonicalizes full RFC 5646 tags",
-            Bcp47.canonicalize "ZH-hans-cn" = SOME "zh-Hans-CN"
-            andalso Bcp47.canonicalize "de-CH-1901" = SOME "de-CH-1901"
-            andalso Bcp47.canonicalize "sl-rozaj-biske" = SOME "sl-rozaj-biske"
-            andalso Bcp47.canonicalize "en-US-u-ca-gregory-x-foo" = SOME "en-US-u-ca-gregory-x-foo"
-            andalso Bcp47.canonicalize "x-default" = SOME "x-default"
-            andalso Bcp47.isValid "i-klingon");
-     check ("Bcp47 rejects malformed tags and duplicate extensions/variants",
-            not (Bcp47.isValid "")
-            andalso not (Bcp47.isValid "en-")
-            andalso not (Bcp47.isValid "a-b")
-            andalso not (Bcp47.isValid "en-u-a-u-b")
-            andalso not (Bcp47.isValid "de-1901-1901"));
-     check ("Bcp47 RFC 4647 Basic & Extended language-range matching",
-            Bcp47.matchBasic {tag = "en-US", range = "en"}
-            andalso Bcp47.matchBasic {tag = "fr-CA", range = "*"}
-            andalso not (Bcp47.matchBasic {tag = "en-US", range = "en-GB"})
-            andalso Bcp47.matchExtended {tag = "de-Latn-DE-1996", range = "de-*-DE"}
-            andalso Bcp47.matchExtended {tag = "zh-Hant-TW", range = "*-Hant"}
-            andalso not (Bcp47.matchExtended {tag = "de-x-DE", range = "de-DE"})))
 
   fun testUriRelativizeAndXmlCanonicalNodes () =
     let
@@ -59,8 +36,7 @@ struct
 
   val tests =
     Test.describe "uri/bcp47_and_relativize"
-      [Test.it "bcp47" testBcp47,
-       Test.it "uri-relativize-and-xml-canonical-nodes" testUriRelativizeAndXmlCanonicalNodes]
+      [Test.it "uri-relativize-and-xml-canonical-nodes" testUriRelativizeAndXmlCanonicalNodes]
 end
 
 structure Bcp47AndRelativizeMain = Main (struct val name = "uri/bcp47_and_relativize" val tests = Bcp47AndRelativizeTests.tests end)

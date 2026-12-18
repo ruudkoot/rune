@@ -204,35 +204,46 @@ struct
             case chain of
               [] => {valid = false, verifiedChain = [], validPolicies = [], ocspStatus = NONE, validScts = 0,
                      errors = [{kind = PkiConfig.UntrustedRoot, depth = 0, message = "empty server certificate chain"}]}
-            | leaf :: inters =>
-                let
-                  val hostIdOpt = Option.map PkiHost.parseHostId hostOpt
-                  val opts : PkiVerify.verify_options = {
-                    profile = PkiVerify.WebPkiProfile,
-                    verifyTime = now,
-                    trustStore = #trustStore cfg,
-                    intermediates = inters,
-                    requiredEku = SOME PkiOid.ekuServerAuth,
-                    host = hostIdOpt,
-                    allowCommonNameFallback = #allowCommonNameFallback cfg,
-                    minRsaBits = #minRsaBits cfg,
-                    allowSha1 = false,
-                    requireCtScts = #requireCtScts cfg,
-                    ctLogs = #ctLogs cfg,
-                    stapledOcsp = ocspOpt,
-                    tlsSctList = sctOpt,
-                    crls = #crls cfg,
-                    revocationMode = #revocationMode cfg,
-                    fetchCrl = NONE,
-                    fetchOcsp = NONE,
-                    spkiPinsSha256 = #spkiPinsSha256 cfg,
-                    initialPolicySet = [PkiOid.anyPolicy],
-                    requireExplicitPolicy = false,
-                    inhibitPolicyMapping = false,
-                    inhibitAnyPolicy = false,
-                    limits = #pkiLimits (#limits cfg)
-                  }
-                in PkiVerify.verify opts leaf end
+            | _ =>
+                case (hostOpt, not (#allowCommonNameFallback cfg), #minRsaBits cfg = 2048,
+                      null (#crls cfg), #revocationMode cfg = PkiVerify.StapledOcspOnly,
+                      #pkiLimits (#limits cfg) = PkiConfig.defaultLimits) of
+                  (SOME hn, true, true, true, true, true) =>
+                    Pki.verifyTlsServer {
+                      chain = chain, hostName = hn, trustStore = #trustStore cfg, verifyTime = now,
+                      stapledOcsp = ocspOpt, tlsSctList = sctOpt, ctLogs = #ctLogs cfg,
+                      requireCtScts = #requireCtScts cfg, spkiPinsSha256 = #spkiPinsSha256 cfg
+                    }
+                | _ =>
+                    let
+                      val (leaf, inters) = case chain of x :: xs => (x, xs) | [] => raise Fail "unreachable empty chain"
+                      val hostIdOpt = Option.map PkiHost.parseHostId hostOpt
+                      val opts : PkiVerify.verify_options = {
+                        profile = PkiVerify.WebPkiProfile,
+                        verifyTime = now,
+                        trustStore = #trustStore cfg,
+                        intermediates = inters,
+                        requiredEku = SOME PkiOid.ekuServerAuth,
+                        host = hostIdOpt,
+                        allowCommonNameFallback = #allowCommonNameFallback cfg,
+                        minRsaBits = #minRsaBits cfg,
+                        allowSha1 = false,
+                        requireCtScts = #requireCtScts cfg,
+                        ctLogs = #ctLogs cfg,
+                        stapledOcsp = ocspOpt,
+                        tlsSctList = sctOpt,
+                        crls = #crls cfg,
+                        revocationMode = #revocationMode cfg,
+                        fetchCrl = NONE,
+                        fetchOcsp = NONE,
+                        spkiPinsSha256 = #spkiPinsSha256 cfg,
+                        initialPolicySet = [PkiOid.anyPolicy],
+                        requireExplicitPolicy = false,
+                        inhibitPolicyMapping = false,
+                        inhibitAnyPolicy = false,
+                        limits = #pkiLimits (#limits cfg)
+                      }
+                    in PkiVerify.verify opts leaf end
       end
 
   fun runServerClientCertVerify (cfg : TlsConfig.server_view, chain : X509.certificate list) : PkiVerify.verify_result =
@@ -245,33 +256,36 @@ struct
             [] => {valid = false, verifiedChain = [], validPolicies = [], ocspStatus = NONE, validScts = 0,
                    errors = [{kind = PkiConfig.UntrustedRoot, depth = 0, message = "empty client certificate chain"}]}
           | leaf :: inters =>
-              let
-                val opts : PkiVerify.verify_options = {
-                  profile = PkiVerify.WebPkiProfile,
-                  verifyTime = now,
-                  trustStore = #clientTrustStore cfg,
-                  intermediates = inters,
-                  requiredEku = SOME PkiOid.ekuClientAuth,
-                  host = NONE,
-                  allowCommonNameFallback = false,
-                  minRsaBits = 2048,
-                  allowSha1 = false,
-                  requireCtScts = 0,
-                  ctLogs = [],
-                  stapledOcsp = NONE,
-                  tlsSctList = NONE,
-                  crls = [],
-                  revocationMode = PkiVerify.NoRevocation,
-                  fetchCrl = NONE,
-                  fetchOcsp = NONE,
-                  spkiPinsSha256 = [],
-                  initialPolicySet = [PkiOid.anyPolicy],
-                  requireExplicitPolicy = false,
-                  inhibitPolicyMapping = false,
-                  inhibitAnyPolicy = false,
-                  limits = #pkiLimits (#limits cfg)
-                }
-              in PkiVerify.verify opts leaf end
+              if #pkiLimits (#limits cfg) = PkiConfig.defaultLimits then
+                Pki.verifyTlsClient {chain = chain, trustStore = #clientTrustStore cfg, verifyTime = now}
+              else
+                let
+                  val opts : PkiVerify.verify_options = {
+                    profile = PkiVerify.WebPkiProfile,
+                    verifyTime = now,
+                    trustStore = #clientTrustStore cfg,
+                    intermediates = inters,
+                    requiredEku = SOME PkiOid.ekuClientAuth,
+                    host = NONE,
+                    allowCommonNameFallback = false,
+                    minRsaBits = 2048,
+                    allowSha1 = false,
+                    requireCtScts = 0,
+                    ctLogs = [],
+                    stapledOcsp = NONE,
+                    tlsSctList = NONE,
+                    crls = [],
+                    revocationMode = PkiVerify.NoRevocation,
+                    fetchCrl = NONE,
+                    fetchOcsp = NONE,
+                    spkiPinsSha256 = [],
+                    initialPolicySet = [PkiOid.anyPolicy],
+                    requireExplicitPolicy = false,
+                    inhibitPolicyMapping = false,
+                    inhibitAnyPolicy = false,
+                    limits = #pkiLimits (#limits cfg)
+                  }
+                in PkiVerify.verify opts leaf end
     end
 
   (* ---- Client & Server State Machine ---- *)

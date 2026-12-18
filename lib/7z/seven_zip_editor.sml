@@ -324,7 +324,7 @@ struct
       PayBytes v => v
     | PayFile p => readFileBytes (p, nm)
 
-  fun commitToSink (opts : SevenZip.write_options, ed : editor, sink : ArchiveIo.sink) : unit =
+  fun commitToSink (opts : SevenZip.write_options, ed : editor, sink : ByteSink.sink) : unit =
     let
       val pref =
         case !(#prefixOverride ed) of
@@ -442,16 +442,16 @@ struct
     in () end
 
   fun commitToBytes opts ed =
-    let val (sink, done) = ArchiveIo.toBytes ()
+    let val (sink, done) = ByteSink.toBytes ()
         val () = commitToSink (opts, ed, sink)
     in done () end
 
   fun commitToFile opts ed outPath =
-    let val sink = ArchiveIo.toFile outPath handle ex => fail (SevenZip.IoError, NONE, exnMessage ex)
-    in commitToSink (opts, ed, sink) handle ex => (ArchiveIo.closeSink sink handle _ => (); raise ex) end
+    let val sink = ByteSink.toFile outPath handle ex => fail (SevenZip.IoError, NONE, exnMessage ex)
+    in commitToSink (opts, ed, sink) handle ex => (ByteSink.close sink handle _ => (); raise ex) end
 
   fun commitAtomic opts ed targetPath =
-    (ArchiveIo.withAtomicFile targetPath (fn sink => commitToSink (opts, ed, sink)))
+    (FileIo.withAtomicFile targetPath (fn sink => commitToSink (opts, ed, sink)))
     handle ex as SevenZip.SevenZipError _ => raise ex
          | ex => fail (SevenZip.IoError, NONE, exnMessage ex)
 
@@ -467,28 +467,28 @@ struct
             val () = List.app (fn sp : SevenZip.entry_spec => addBytes ed (#header sp, #data sp)) additions
             val () = commitAtomic opts ed path handle ex => (close ed; raise ex)
           in close ed end
-        val src = ArchiveIo.fromFile path
-        val fSize = ArchiveIo.size src
+        val src = ByteSource.fromFile path
+        val fSize = ByteSource.size src
         val fastInfoOpt =
           if IntInf.< (fSize, IntInf.fromInt 32) orelse Word8Vector.length (#prefix opts) > 0
              orelse #encryptHeaders opts orelse #compressHeaders opts then NONE
           else
             (let
-               val sh = SevenZipFormat.decodeSignatureHeader (ArchiveIo.readExact (src, IntInf.fromInt 0, 32))
+               val sh = SevenZipFormat.decodeSignatureHeader (ByteSource.readExact (src, IntInf.fromInt 0, 32))
                val nhOff = IntInf.+ (IntInf.fromInt 32, #nextHeaderOffset sh)
                val nhEnd = IntInf.+ (nhOff, #nextHeaderSize sh)
              in
                if nhEnd <> fSize orelse #nextHeaderSize sh = IntInf.fromInt 0 then NONE
                else
                  let
-                   val rawNh = ArchiveIo.readExact (src, nhOff, IntInf.toInt (#nextHeaderSize sh))
+                   val rawNh = ByteSource.readExact (src, nhOff, IntInf.toInt (#nextHeaderSize sh))
                  in
                    case SevenZipFormat.decodeNextHeader {rawBytes = rawNh, maxEntries = SOME 1048576, maxCodersPerFolder = 32} of
                      SevenZipFormat.PlainHeader ph => SOME (nhOff, #nextHeaderOffset sh, ph)
                    | SevenZipFormat.EncodedHeader _ => NONE
                  end
              end handle _ => NONE)
-        val () = ArchiveIo.closeSource src
+        val () = ByteSource.close src
       in
         case fastInfoOpt of
           NONE => fallback ()

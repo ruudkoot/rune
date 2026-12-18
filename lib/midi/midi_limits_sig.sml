@@ -1,7 +1,7 @@
 (* Explicit adversarial DoS and memory bounds for SMF, RIFF-RMID, wire stream,
    SysEx, MIDI 2.0 UMP, and `.midi2` Clip File codecs.
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `MIDI_ERROR` *)
 signature MIDI_LIMITS =

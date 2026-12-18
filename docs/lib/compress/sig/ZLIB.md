@@ -1,6 +1,6 @@
 # signature ZLIB
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **ZLIB**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **ZLIB**
 
 |  |  |
 | --- | --- |

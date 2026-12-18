@@ -6,7 +6,7 @@
    skippable frames (`0x184D2A50..0x184D2A5F`), concatenated multi-frame `.lz4`
    streams, and `maxBlockSize` + `maxOutput` bomb caps.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature LZ4 =
 sig
   (* Mutable constant-memory streaming LZ4 Frame decoder state. *)

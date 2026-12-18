@@ -1,6 +1,6 @@
 # structure HttpQpack
 
-[HTTP](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **HttpQpack**
+[HTTP](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **HttpQpack**
 
 |  |  |
 | --- | --- |

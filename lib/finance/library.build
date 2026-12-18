@@ -1,7 +1,7 @@
 (* Financial instruments, multi-curve and volatility calibration, derivative
    contract combinators, Monte Carlo and PDE pricing, risk, and XVA
    (docs/plans/lib/finance.md). *)
-requires unicode random binary digest collections math calendar end
+requires unicode random binary digest checksum collections math calendar end
 exports (structure Money, signature MONEY,
          structure YieldCurve, signature YIELD_CURVE,
          structure CreditCurve, signature CREDIT_CURVE,

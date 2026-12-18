@@ -1,6 +1,6 @@
 # structure XsdDatatypes
 
-[XML Schema](../README.md) &rsaquo; XML Schema &rsaquo; [Structures](../structures.md) &rsaquo; **XsdDatatypes**
+[XML Schema](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **XsdDatatypes**
 
 |  |  |
 | --- | --- |

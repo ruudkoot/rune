@@ -1,6 +1,6 @@
 # structure FloatSimplex
 
-[Simplex linear solver](../README.md) &rsaquo; Linear programming &rsaquo; [Structures](../structures.md) &rsaquo; **FloatSimplex**
+[Simplex linear solver](../README.md) &rsaquo; Logic and solvers &rsaquo; [Structures](../structures.md) &rsaquo; **FloatSimplex**
 
 |  |  |
 | --- | --- |
@@ -29,9 +29,9 @@ What each means is on [`SIMPLEX`](../sig/SIMPLEX.md); the types are this structu
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`lin`](../sig/SIMPLEX.md#type-lin) | `(int * real) list * real` |
+| type | [`lin`](../sig/SIMPLEX.md#type-lin) | `(real * int) list * real` |
 | datatype | [`opt_result`](../sig/SIMPLEX.md#type-opt_result) | `Unbounded` &#124; `Infeasible` &#124; `Optimal` |
-| datatype | [`rel`](../sig/SIMPLEX.md#type-rel) | `EQ` &#124; `LE` &#124; `LT` &#124; `GE` &#124; `GT` |
+| datatype | [`rel`](../sig/SIMPLEX.md#type-rel) | `Eq` &#124; `Le` &#124; `Lt` &#124; `Ge` &#124; `Gt` |
 | type | [`state`](../sig/SIMPLEX.md#type-state) | *a type of its own* |
 | type | [`var`](../sig/SIMPLEX.md#type-var) | `int` |
 | val | [`addConstraint`](../sig/SIMPLEX.md#val-addconstraint) | `state * lin * rel -> bool` |

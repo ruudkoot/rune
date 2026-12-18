@@ -1,4 +1,4 @@
-(* libraries: test/unit binary xml color geom2d image png font opc *)
+(* libraries: test/unit binary xml color geom2d image png font opc mathml *)
 (* Unit tests for OoxmlNs, OoxmlUnit, OoxmlColor (themes + 28 transforms),
    OoxmlDrawing (preset/custom geom + PNG EMU probing), OoxmlMath (OMML <->
    FontMath/LaTeX), and OoxmlChart. *)
@@ -95,7 +95,24 @@ struct
              case #plots ch2Reparsed of
                (_, [ser]) :: _ =>
                  (case #values ser of SOME {values = (0, v0) :: _, ...} => Real.abs (v0 - 15.0) < 1e~9 | _ => false)
-             | _ => false)
+             | _ => false);
+      (* Bug #15: OoxmlMath.fromMathml terminates on all Presentation & Content variants *)
+      let
+        val edgeDoc = MathmlBuild.math MathmlTypes.Block [
+          MathmlBuild.mspace (MathmlTypes.Em 0.5),
+          MathmlTypes.Ms {attrs = MathmlTypes.emptyAttrs, parts = [MathmlTypes.TokText "lit"], lquote = NONE, rquote = NONE},
+          MathmlTypes.Merror {attrs = MathmlTypes.emptyAttrs, children = [MathmlBuild.mi "e"]},
+          MathmlTypes.Mpadded {attrs = MathmlTypes.emptyAttrs, width = NONE, height = NONE, depth = NONE, lspace = NONE, voffset = NONE, children = [MathmlBuild.mn "7"]},
+          MathmlTypes.Mmultiscripts {attrs = MathmlTypes.emptyAttrs, base = MathmlBuild.mi "x", postScripts = [(SOME (MathmlBuild.mn "1"), NONE)], preScripts = []},
+          MathmlTypes.Cs {attrs = MathmlTypes.emptyAttrs, value = "cs"},
+          MathmlTypes.Capply {attrs = MathmlTypes.emptyAttrs, operator = MathmlTypes.Cbuiltin {attrs = MathmlTypes.emptyAttrs, name = "plus"}, qualifiers = [], args = [MathmlBuild.mi "a", MathmlBuild.mi "b"]}
+        ]
+        val edgeOmml = OoxmlMath.fromMathml edgeDoc
+        val edgeTxt = OoxmlMath.toPlainText edgeOmml
+      in
+        check ("Bug #15 OoxmlMath.fromMathml terminates on all edge MathML nodes",
+               String.isSubstring "lit" edgeTxt andalso String.isSubstring "cs" edgeTxt)
+      end
     end
 
   val tests =

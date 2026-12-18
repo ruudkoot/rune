@@ -1,6 +1,6 @@
 # signature CHECK
 
-[Property testing](../README.md) &rsaquo; Property testing &rsaquo; **CHECK**
+[Property testing](../README.md) &rsaquo; Testing &rsaquo; **CHECK**
 
 |  |  |
 | --- | --- |

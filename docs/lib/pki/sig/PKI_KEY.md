@@ -1,6 +1,6 @@
 # signature PKI_KEY
 
-[Public Key Infrastructure](../README.md) &rsaquo; Cryptography &rsaquo; **PKI_KEY**
+[Public Key Infrastructure](../README.md) &rsaquo; Cryptography and digests &rsaquo; **PKI_KEY**
 
 |  |  |
 | --- | --- |

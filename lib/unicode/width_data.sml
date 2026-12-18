@@ -12,7 +12,7 @@
      a0cf29eacd00cfca EastAsianWidth.txt
      80d00f8e616a0ef2 emoji-data.txt
 
-   Area: Unicode *)
+   Area: Text and terminals *)
 structure UnicodeWidthData =
 struct
   val version = "18.0.0"

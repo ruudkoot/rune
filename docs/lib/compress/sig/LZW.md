@@ -1,6 +1,6 @@
 # signature LZW
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **LZW**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **LZW**
 
 |  |  |
 | --- | --- |

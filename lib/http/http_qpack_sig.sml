@@ -3,7 +3,7 @@
    encoder and decoder stream instructions, RFC 7541 Huffman coding, and
    bounded blocked-stream support.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `HTTP3`, `HTTP_HPACK`, `HTTP_LIMITS` *)
 signature HTTP_QPACK =

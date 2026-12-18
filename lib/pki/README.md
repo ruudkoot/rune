@@ -1,6 +1,6 @@
 # Public Key Infrastructure
 
-<!-- Area: Cryptography -->
+<!-- Area: Cryptography and digests -->
 
 Pure Standard ML '97 Public Key Infrastructure (PKI) library built over
 `lib/asn1`, `lib/crypto`, `lib/digest`, `lib/idna`, `lib/uri`, `lib/calendar`,

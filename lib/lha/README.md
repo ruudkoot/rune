@@ -1,6 +1,6 @@
 # LHA archives
 
-<!-- Area: Compression -->
+<!-- Area: Compression and archives -->
 
 Pure Standard ML LHA, LHarc, LArc, and PMarc archive reader, validator,
 constant-memory streamer, creator, surgical lossless updater, and safe

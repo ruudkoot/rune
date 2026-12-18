@@ -80,7 +80,7 @@ struct
             if i >= tn then false
             else
               let val c = Char.ord (String.sub (linkTarget, i))
-              in if c = 0 orelse c < 32 then true else hasBad (i + 1) end
+              in if c < 32 orelse c = 127 then true else hasBad (i + 1) end
         in
           if hasBad 0 then false
           else

@@ -1,7 +1,7 @@
 (* Explicit memory, nesting, `<share>` DAG, table-cell, `<mstack>`, `intent`,
    and evaluation bounds enforced across `lib/mathml`.
 
-   Area: XML
+   Area: XML and Web
 
    See also: `MATHML_ERROR`, `MATHML_XML`, `MATHML_CONTENT`, `MATHML_EVAL` *)
 signature MATHML_LIMITS =

@@ -1,6 +1,6 @@
 # signature PPMD
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **PPMD**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **PPMD**
 
 |  |  |
 | --- | --- |

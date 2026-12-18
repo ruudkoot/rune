@@ -4,7 +4,9 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `JpegError`: [`inspectHeader`](sig/JPEG.md#val-inspectheader) of JPEG, [`decode`](sig/JPEG.md#val-decode) of JPEG, [`decodeWith`](sig/JPEG.md#val-decodewith) of JPEG, [`decodeDocument`](sig/JPEG.md#val-decodedocument) of JPEG, [`encode`](sig/JPEG.md#val-encode) of JPEG, [`encodeWith`](sig/JPEG.md#val-encodewith) of JPEG
+- `Domain`: [`readRows`](sig/JPEG_STREAM.md#val-readrows) of JPEG_STREAM
+- `Jpeg.JpegError`: [`openReader`](sig/JPEG_STREAM.md#val-openreader) of JPEG_STREAM, [`openWriter`](sig/JPEG_STREAM.md#val-openwriter) of JPEG_STREAM, [`writeRows`](sig/JPEG_STREAM.md#val-writerows) of JPEG_STREAM, [`closeWriter`](sig/JPEG_STREAM.md#val-closewriter) of JPEG_STREAM
+- `JpegError`: [`inspectHeader`](sig/JPEG.md#val-inspectheader) of JPEG, [`decode`](sig/JPEG.md#val-decode) of JPEG, [`decodeWith`](sig/JPEG.md#val-decodewith) of JPEG, [`decodeWithLimits`](sig/JPEG.md#val-decodewithlimits) of JPEG, [`decodeDocument`](sig/JPEG.md#val-decodedocument) of JPEG, [`encode`](sig/JPEG.md#val-encode) of JPEG, [`encodeWith`](sig/JPEG.md#val-encodewith) of JPEG, [`updateMetadata`](sig/JPEG.md#val-updatemetadata) of JPEG
 
 ---
 

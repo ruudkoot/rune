@@ -322,7 +322,7 @@ struct
 
   fun checkAndRecordReplay ({windowSecs, maxEntries, entries} : anti_replay, key : Word8Vector.vector, nowMono : Time.time) : bool =
     let
-      val hexKey = Hex.fromBytes (Byte.bytesToString key)
+      val hexKey = Hex.encode key
       val win = Time.fromSeconds (LargeInt.fromInt windowSecs)
       val cutoff = if Time.> (nowMono, win) then Time.- (nowMono, win) else Time.zeroTime
       val live = List.filter (fn (_, t) => not (Time.< (t, cutoff))) (!entries)
@@ -341,7 +341,7 @@ struct
 
   fun serverCachePut ({maxEntries, entries, ...} : server_session_cache, sid : Word8Vector.vector, st : ticket_state) =
     let
-      val k = Hex.fromBytes (Byte.bytesToString sid)
+      val k = Hex.encode sid
       val rest = List.filter (fn (x, _) => x <> k) (!entries)
       val next = (k, st) :: rest
     in
@@ -350,7 +350,7 @@ struct
 
   fun serverCacheGet ({ttlSecs, entries, ...} : server_session_cache, sid : Word8Vector.vector, nowEpochSecs : IntInf.int) =
     let
-      val k = Hex.fromBytes (Byte.bytesToString sid)
+      val k = Hex.encode sid
       val maxTtl = IntInf.fromInt ttlSecs
       fun valid st =
         let
@@ -366,6 +366,6 @@ struct
     end
 
   fun serverCacheRemove ({entries, ...} : server_session_cache, sid : Word8Vector.vector) =
-    let val k = Hex.fromBytes (Byte.bytesToString sid)
+    let val k = Hex.encode sid
     in entries := List.filter (fn (x, _) => x <> k) (!entries) end
 end

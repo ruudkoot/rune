@@ -16,7 +16,7 @@
    rather than of the loop -- stops the whole loop while it waits. An
    exception a function raises leaves `run`, and the loop may be run again.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `NET_CONN`, `UDP`, `NET_DRIVER` *)
 signature NET_LOOP =

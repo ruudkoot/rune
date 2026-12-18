@@ -7,41 +7,19 @@
 signature OPC_SIG =
 sig
   (* Digest algorithms supported in XMLDSig `<ds:DigestMethod>`. *)
-  datatype digest_alg = DSha1 | DSha256 | DSha384 | DSha512
+  datatype digest_alg = datatype XmlDsig.digest_alg
 
   (* Signature algorithms supported in XMLDSig `<ds:SignatureMethod>`. *)
-  datatype sig_alg =
-      RsaSha1
-    | RsaSha256
-    | RsaSha384
-    | RsaSha512
-    | EcdsaSha256
-    | EcdsaSha384
+  datatype sig_alg = datatype XmlDsig.sig_alg
 
-  (* Decoded public key extracted from an X.509 `SubjectPublicKeyInfo`. *)
-  datatype public_key =
-      PubRsa of {n : IntInf.int, e : IntInf.int}
-    | PubEcdsaP256 of {x : IntInf.int, y : IntInf.int}
-    | PubEcdsaP384 of {x : IntInf.int, y : IntInf.int}
-    | PubUnknown of string
+  (* Public key extracted from an X.509 `SubjectPublicKeyInfo`. *)
+  datatype public_key = datatype XmlDsig.public_key
 
   (* Parsed X.509 certificate summary extracted via `lib/asn1`. *)
-  type cert_info = {
-    subject : string,
-    issuer : string,
-    serialHex : string,
-    notBefore : DateTime.instant option,
-    notAfter : DateTime.instant option,
-    publicKey : public_key,
-    der : Word8Vector.vector
-  }
+  type cert_info = XmlDsig.cert_info
 
-  (* Private key material for signing (`Pkcs8Der` parses unencrypted PKCS#8 DER via `lib/asn1`). *)
-  datatype private_key =
-      RsaKey of {n : IntInf.int, e : IntInf.int, d : IntInf.int}
-    | EcdsaP256Key of {d : IntInf.int}
-    | EcdsaP384Key of {d : IntInf.int}
-    | Pkcs8Der of Word8Vector.vector
+  (* Private key material for signing (from `lib/pki`). *)
+  datatype private_key = datatype XmlDsig.private_key
 
   (* Summary metadata of one OPC digital signature part (`_xmlsignatures/sigN.xml`). *)
   type signature_info = {
@@ -54,12 +32,7 @@ sig
   }
 
   (* Verification verdict for one OPC digital signature. *)
-  datatype verify_status =
-      Valid
-    | DigestMismatch of {reference : string}
-    | SignatureInvalid of string
-    | UnsupportedAlgorithm of string
-    | MalformedSignature of string
+  datatype verify_status = datatype XmlDsig.verify_status
 
   (* Full verification report for one signature part. *)
   type verify_report = {

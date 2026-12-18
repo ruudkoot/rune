@@ -13,10 +13,11 @@ struct
         modified = SOME DateTime.unixEpochInstant, revision = SOME "1", subject = NONE,
         title = SOME "Signed Document", version = NONE
       }
-      val key = OpcSig.EcdsaP256Key {d = IntInf.fromInt 20261213}
+      val d = IntInf.fromInt 20261213
+      val key = OpcSig.PrivEc {curve = Ec.P256, d = d, pub = Ec.publicFromScalar Ec.P256 d}
       val certDer = OpcSig.makeSelfSignedCertDer {subjectCn = "Rune Example Signer", privateKey = key}
       val () = Opc.signEditor (OoxmlDocx.opcEditorOf ed) {
-        algorithm = OpcSig.EcdsaSha256, privateKey = key,
+        algorithm = PkiAlg.Ecdsa PkiAlg.Sha256, privateKey = key,
         certificateDer = certDer, signingTime = SOME DateTime.unixEpochInstant
       }
       val signedBytes = OoxmlDocx.commitToBytes Opc.reproducibleWriteOptions ed

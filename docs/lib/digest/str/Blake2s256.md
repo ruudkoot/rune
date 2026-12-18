@@ -1,6 +1,6 @@
 # structure Blake2s256
 
-[Digests](../README.md) &rsaquo; Digests &rsaquo; [Structures](../structures.md) &rsaquo; **Blake2s256**
+[Digests](../README.md) &rsaquo; Cryptography and digests &rsaquo; [Structures](../structures.md) &rsaquo; **Blake2s256**
 
 |  |  |
 | --- | --- |

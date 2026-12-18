@@ -1,6 +1,6 @@
 # Musical Instrument Digital Interface
 
-<!-- Area: Data formats -->
+<!-- Area: Audio and MIDI -->
 
 Pure Standard ML '97 implementation of the complete MIDI 1.0 and MIDI 2.0
 specifications: MIDI 1.0 wire protocol, Standard MIDI Files (Formats 0, 1, and

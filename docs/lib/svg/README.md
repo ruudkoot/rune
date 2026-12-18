@@ -8,7 +8,7 @@ state-machine parsers for SVG numbers, point lists, path data (`d`) including
 packed signs, chained decimals and single-bit elliptical-arc flags, and
 SVG 1.1 / CSS Transforms 1 transform lists.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Graphics
 
@@ -16,7 +16,7 @@ SVG 1.1 / CSS Transforms 1 transform lists.
 | --- | --- |
 | [`SVG`](sig/SVG.md) | Typed W3C SVG 1.1 (Second Edition) and SVG 2 (Candidate Recommendation) DOM, dual-profile XML and `Pretty` codec, and native `.svgz` compression I/O. |
 | [`SVG_BUILD`](sig/SVG_BUILD.md) | Ergonomic plotting and diagram builder DSL for constructing typed [`Svg`](str/Svg.md) documents with composable attribute modifiers and a collision-free `<defs>` ID registry. |
-| [`SVG_DRAW`](sig/SVG_DRAW.md) | Demand-loaded bidirectional SVG 1.1/2 \<-\> Draw.scene bridge and pure-SML SVG software rasterizer inside lib/svg (lib/svg -\> lib/draw -\> lib/image). |
+| [`SVG_CSS`](sig/SVG_CSS.md) | SVG CSS property registry and cascade defaults over `CssCascade` (docs/plans/lib/svg.md). |
 | [`SVG_EDIT`](sig/SVG_EDIT.md) | Pure Huet zipper navigation, CSS selector querying, algebraic SVG transformations, analytical vector bounding boxes, and XSS/amplification sanitization over [`Svg.document`](sig/SVG.md#type-document). |
 | [`SVG_NUM`](sig/SVG_NUM.md) | Finite ASCII numeric formatting and SVG/CSS number and point-list parsing. |
 | [`SVG_PATH`](sig/SVG_PATH.md) | W3C SVG 1.1 and SVG 2 path data parsing, formatting, curve algebra, and shape-to-path constructors. |

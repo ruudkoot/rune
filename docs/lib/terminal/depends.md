@@ -23,10 +23,10 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Terminals<br>(17)"]
+  a0["Text and terminals<br>(17)"]
 ```
 
-## Terminals
+## Text and terminals
 
 ```mermaid
 flowchart TD
@@ -39,8 +39,8 @@ flowchart TD
   n6["PosixDevice"]
   n7(["EMULATOR"])
   n8["Emulator"]
-  n9(["HISTORY"])
-  n10["History"]
+  n9(["PROMPT_HISTORY"])
+  n10["PromptHistory"]
   n11(["LINE_EDIT"])
   n12["LineEditFn"]
   n13(["TERMINAL_SESSION"])
@@ -54,8 +54,8 @@ flowchart TD
   n7 --> n1
   n8 --> n7
   n10 --> n9
-  n11 --> n10
   n11 --> n3
+  n11 --> n10
   n11 --> n1
   n12 --> n4
   n12 --> n11

@@ -18,6 +18,8 @@ the signature names and no others.
 | [`BigIntCrypto`](str/BigIntCrypto.md) | :> | [`BIGINT_CRYPTO`](sig/BIGINT_CRYPTO.md) |  |  | [lib/crypto/bigint\_crypto.sml](../../../lib/crypto/bigint_crypto.sml) |
 | [`ChaCha20`](str/ChaCha20.md) | :> | [`CHACHA20`](sig/CHACHA20.md) |  |  | [lib/crypto/chacha20.sml](../../../lib/crypto/chacha20.sml) |
 | [`CryptoAead`](str/CryptoAead.md) | :> | [`CRYPTO_AEAD`](sig/CRYPTO_AEAD.md) |  |  | [lib/crypto/crypto\_aead.sml](../../../lib/crypto/crypto_aead.sml) |
+| [`CryptoError`](str/CryptoError.md) | :> | [`CRYPTO_ERROR`](sig/CRYPTO_ERROR.md) |  |  | [lib/crypto/crypto\_error.sml](../../../lib/crypto/crypto_error.sml) |
+| [`CryptoHash`](str/CryptoHash.md) | :> | [`CRYPTO_HASH`](sig/CRYPTO_HASH.md) |  |  | [lib/crypto/crypto\_hash.sml](../../../lib/crypto/crypto_hash.sml) |
 | [`CryptoRandom`](str/CryptoRandom.md) | :> | [`CRYPTO_RANDOM`](sig/CRYPTO_RANDOM.md) |  |  | [lib/crypto/crypto\_random.sml](../../../lib/crypto/crypto_random.sml) |
 | [`Ec`](str/Ec.md) | :> | [`EC`](sig/EC.md) |  |  | [lib/crypto/ec.sml](../../../lib/crypto/ec.sml) |
 | [`Kdf`](str/Kdf.md) | :> | [`KDF`](sig/KDF.md) |  |  | [lib/crypto/kdf.sml](../../../lib/crypto/kdf.sml) |

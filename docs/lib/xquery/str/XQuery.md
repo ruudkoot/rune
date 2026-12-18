@@ -1,6 +1,6 @@
 # structure XQuery
 
-[XQuery](../README.md) &rsaquo; XQuery &rsaquo; [Structures](../structures.md) &rsaquo; **XQuery**
+[XQuery](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **XQuery**
 
 |  |  |
 | --- | --- |
@@ -27,7 +27,7 @@ What each means is on [`XQUERY`](../sig/XQUERY.md); the types are this structure
 | type | [`eval_result`](../sig/XQUERY.md#type-eval_result) | `{updates : pul option, value : Xdm.seq}` |
 | type | [`ft_linguistic`](../sig/XQUERY.md#type-ft_linguistic) | `{stem : string * string -> string, stopWords : string -> string list, thesaurus : string * string -> string list}` |
 | type | [`pul`](../sig/XQUERY.md#type-pul) | *a type of its own* |
-| exception | [`XQueryError`](../sig/XQUERY.md#exn-xqueryerror) | `of {code : {localName : string, prefix : string option, uri : string option}, message : string, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} option}` |
+| exception | [`XQueryError`](../sig/XQUERY.md#exn-xqueryerror) | `of {code : {localName : string, prefix : string option, uri : string option}, message : string, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} option}` |
 | val | [`applyUpdates`](../sig/XQUERY.md#val-applyupdates) | `Xsd.schema option -> pul -> Xdm.node -> Xdm.node` |
 | val | [`compile`](../sig/XQUERY.md#val-compile) | `config -> string -> compiled_query` |
 | val | [`compileXQueryX`](../sig/XQUERY.md#val-compilexqueryx) | `config -> {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version} -> compiled_query` |

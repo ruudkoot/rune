@@ -1,6 +1,6 @@
 # signature PKI_PKCS12
 
-[Public Key Infrastructure](../README.md) &rsaquo; Cryptography &rsaquo; **PKI_PKCS12**
+[Public Key Infrastructure](../README.md) &rsaquo; Cryptography and digests &rsaquo; **PKI_PKCS12**
 
 |  |  |
 | --- | --- |

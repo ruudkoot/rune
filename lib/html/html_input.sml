@@ -24,15 +24,15 @@ struct
 
   fun advancePos (p : pos, c : char) : pos =
     if c = #"\n" then
-      {byteOffset = #byteOffset p + 1, line = #line p + 1, column = 1}
+      {byteOffset = #byteOffset p + 1, bitOffset = 0, line = #line p + 1, column = 1}
     else
-      {byteOffset = #byteOffset p + 1, line = #line p, column = #column p + 1}
+      {byteOffset = #byteOffset p + 1, bitOffset = 0, line = #line p, column = #column p + 1}
 
   fun advancePosCp (p : pos, cp : int, byteLen : int) : pos =
     if cp = 0x0A then
-      {byteOffset = #byteOffset p + byteLen, line = #line p + 1, column = 1}
+      {byteOffset = #byteOffset p + IntInf.fromInt byteLen, bitOffset = 0, line = #line p + 1, column = 1}
     else
-      {byteOffset = #byteOffset p + byteLen, line = #line p, column = #column p + 1}
+      {byteOffset = #byteOffset p + IntInf.fromInt byteLen, bitOffset = 0, line = #line p, column = #column p + 1}
 
   (* Preprocess a raw UTF-8 string into normalized characters with positions and errors. *)
   fun preprocessString (source : string option, s : string) : (string * (pos * pos) vector * HtmlPos.error list) =
@@ -44,7 +44,8 @@ struct
 
       fun addErr (cat, code, msg, p) =
         errs := {category = cat, code = code, message = msg,
-                 span = {source = source, startPos = p, endPos = p}} :: (!errs)
+                 span = {source = source, startPos = p, endPos = p},
+                 context = NONE} :: (!errs)
 
       fun loop (i, p : pos) =
         if i >= n then ()
@@ -57,7 +58,7 @@ struct
                 val nextIsLf = (i + 1 < n andalso String.sub (s, i + 1) = #"\n")
                 val skip = if nextIsLf then 2 else 1
                 val pStart = p
-                val pNext = {byteOffset = #byteOffset p + skip, line = #line p + 1, column = 1}
+                val pNext = {byteOffset = #byteOffset p + IntInf.fromInt skip, bitOffset = 0, line = #line p + 1, column = 1}
               in
                 CharBuf.pushChar (buf, #"\n");
                 posList := (pStart, pNext) :: (!posList);
@@ -89,6 +90,6 @@ struct
           end
     in
       loop (0, HtmlPos.start);
-      (CharBuf.contents buf, Vector.fromList (List.rev (!posList)), List.rev (!errs))
+      (CharBuf.toString buf, Vector.fromList (List.rev (!posList)), List.rev (!errs))
     end
 end

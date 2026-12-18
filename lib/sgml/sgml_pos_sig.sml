@@ -1,19 +1,20 @@
-(* Source positions, spans, and structured diagnostics for ISO 8879 SGML.
+(* Source positions, spans, and structured diagnostics for ISO 8879 SGML
+   (delegating to `SourcePos`).
 
-   Byte offsets use Rune's 63-bit `int` so streaming multi-gigabyte SGML
-   documents works without overflow or heap allocation. Line and column
-   numbers are 1-based, with columns counted in Unicode scalar values.
+   Byte offsets use `IntInf.int` for large-stream safety on both 31-bit and
+   63-bit hosts. Line and column numbers are 1-based, with columns counted in
+   Unicode scalar values.
 
    Area: XML and Web *)
 signature SGML_POS =
 sig
   (* A point in an SGML input stream: 0-based byte offset and 1-based line
-     and column. *)
-  type pos = {byteOffset : int, line : int, column : int}
+     and column (delegating to `SourcePos`). *)
+  type pos = SourcePos.pos
 
   (* A source range between `startPos` and `endPos`, optionally tagged with
      an entity or file name. *)
-  type span = {source : string option, startPos : pos, endPos : pos}
+  type span = SourcePos.span
 
   (* Classification of an SGML error. *)
   datatype error_category =
@@ -32,22 +33,21 @@ sig
     | Serialization
 
   (* A structured SGML diagnostic carrying category, machine code, human
-     message, source span, and active entity expansion stack. *)
-  type error = {
-    category : error_category,
-    code : string,
-    message : string,
-    span : span,
-    entityStack : string list
-  }
+     message, source span, and optional context (e.g. active entity stack). *)
+  type error = error_category SourcePos.diagnostic
 
   (* Raised by SGML parsers, validators, builders, CST updaters, and writers. *)
   exception SgmlError of error
 
-  (* The initial position at byte offset 0, line 1, column 1.
+  (* The initial position at byte offset 0, bit 0, line 1, column 1.
 
-     Example: `#byteOffset SgmlPos.start = 0 andalso #line SgmlPos.start = 1 andalso #column SgmlPos.start = 1` *)
+     Example: `#line SgmlPos.start = 1 andalso #column SgmlPos.start = 1` *)
   val start : pos
+
+  (* A synthetic empty span at `start` with no source name.
+
+     Example: `#source SgmlPos.emptySpan = NONE` *)
+  val emptySpan : span
 
   (* `spanAt (source, p)` builds a zero-width span at `p`. *)
   val spanAt : string option * pos -> span
@@ -62,7 +62,7 @@ sig
 
   (* `formatError e` formats `e` as a concise single-line diagnostic.
 
-     Example: `SgmlPos.formatError {category = SgmlPos.Syntax, code = "SYN", message = "bad", span = SgmlPos.spanAt (SOME "a.sgm", SgmlPos.start), entityStack = []} = "a.sgm:1:1: [Syntax/SYN] bad"` *)
+     Example: `SgmlPos.formatError {category = SgmlPos.Syntax, code = "SYN", message = "bad", span = SgmlPos.spanAt (SOME "a.sgm", SgmlPos.start), context = NONE} = "a.sgm:1:1: [Syntax/SYN] bad"` *)
   val formatError : error -> string
 
   (* `formatErrorWithSource src e` formats `e` with a caret snippet from `src`. *)

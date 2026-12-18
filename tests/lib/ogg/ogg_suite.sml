@@ -50,10 +50,49 @@ struct
              andalso null (Ogg.findAllTags ("GENRE", vc1)))
     end
 
+  fun testMultiStreamAndInvalidUtf8 () =
+    let
+      (* Bug #16: two interleaved logical bitstreams must reassemble independently *)
+      val seg1a = Word8Vector.tabulate (255, fn i => Word8.fromInt ((i + 1) mod 251))
+      val seg1b = Byte.stringToBytes "stream1-tail"
+      val seg2 = Byte.stringToBytes "stream2-whole"
+      val p1a = Ogg.encodePage {
+        continued = false, bos = true, eos = false,
+        granulePos = IntInf.fromInt 0, serial = 0wx11111111, pageSeq = 0w0,
+        segments = [seg1a]
+      }
+      val p2 = Ogg.encodePage {
+        continued = false, bos = true, eos = true,
+        granulePos = IntInf.fromInt 128, serial = 0wx22222222, pageSeq = 0w0,
+        segments = [seg2]
+      }
+      val p1b = Ogg.encodePage {
+        continued = true, bos = false, eos = true,
+        granulePos = IntInf.fromInt 256, serial = 0wx11111111, pageSeq = 0w1,
+        segments = [seg1b]
+      }
+      val pkts = Ogg.decodePackets Ogg.defaultLimits (Word8Vector.concat [p1a, p2, p1b])
+
+      (* Invalid UTF-8 bytes in Vorbis Comment vendor string MUST raise InvalidComment *)
+      val badUtf8 = Word8Vector.fromList [0w4,0w0,0w0,0w0, 0wxFF,0wxFE,0wxC3,0wx28, 0w0,0w0,0w0,0w0]
+      val utf8Rejected =
+        (ignore (Ogg.parseVorbisComment badUtf8); false)
+        handle Ogg.OggError {code = Ogg.InvalidComment, ...} => true | _ => false
+    in
+      check ("Bug #16 interleaved Ogg multi-serial packets do not cross-contaminate",
+             length pkts = 2
+             andalso #serial (List.nth (pkts, 0)) = 0wx22222222
+             andalso #data (List.nth (pkts, 0)) = seg2
+             andalso #serial (List.nth (pkts, 1)) = 0wx11111111
+             andalso #data (List.nth (pkts, 1)) = Word8Vector.concat [seg1a, seg1b]);
+      check ("Bug #16 Vorbis Comment rejects invalid UTF-8", utf8Rejected)
+    end
+
   val tests =
     Test.describe "ogg/ogg_suite"
       [Test.it "pages-packets-and-crc" testPagesPacketsAndCrc,
-       Test.it "vorbis-comment" testVorbisComment]
+       Test.it "vorbis-comment" testVorbisComment,
+       Test.it "multi-stream-and-invalid-utf8" testMultiStreamAndInvalidUtf8]
 end
 
 structure OggSuiteMain = Main (struct val name = "ogg/ogg_suite" val tests = OggSuiteTests.tests end)

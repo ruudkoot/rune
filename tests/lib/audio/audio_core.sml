@@ -48,13 +48,37 @@ struct
         in lp 0 end
       val snap = Audio.Buffer.snapshot buf
       val () = Audio.Buffer.fillSilence buf
-      val sil = Audio.Buffer.freeze buf
+      val sil = Audio.Buffer.snapshot buf
+      val scoped = Audio.Buffer.withBuffer {
+        frames = 4, sampleRate = 48000, format = Audio.F32,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      } (fn b => Audio.Buffer.setSampleF64 (b, 2, 0, 0.25))
 
       val cat = Audio.concat [snap, snap]
       val merged = Audio.mergeChannels {layout = Audio.Stereo, channels = [snap, sil]}
       val split = Audio.splitChannels merged
+
+      (* Bug #21: fromStridedBytes overflow/bounds + mixInto rate/channel incompatibility *)
+      val hugeFrames = Option.getOpt (Int.maxInt, 1073741823) div 2
+      val stridedOverflow =
+        (ignore (Audio.fromStridedBytes {
+          frames = hugeFrames, offset = 0, planeStride = 16,
+          sampleRate = 48000, format = Audio.F64, layout = Audio.Stereo,
+          packing = Audio.Planar, bytes = Word8Vector.fromList []
+        }); false)
+        handle Audio.AudioError _ => true
+      val mismatchRate = Audio.silence {frames = 4, sampleRate = 48000, format = Audio.F32, layout = Audio.Mono, packing = Audio.Interleaved}
+      val mixRateRejected =
+        (Audio.Buffer.mixInto {dst = buf, dstFrame = 0, gain = 1.0, src = mismatchRate}; false)
+        handle Audio.AudioError {code = Audio.IncompatibleSpec, ...} => true | _ => false
+      val mismatchCh = Audio.silence {frames = 4, sampleRate = 44100, format = Audio.F32, layout = Audio.Stereo, packing = Audio.Interleaved}
+      val mixChRejected =
+        (Audio.Buffer.mixInto {dst = buf, dstFrame = 0, gain = 1.0, src = mismatchCh}; false)
+        handle Audio.AudioError {code = Audio.IncompatibleSpec, ...} => true | _ => false
     in
       check ("WAVEFORMATEXTENSIBLE speaker masks and arbitrary discrete channel layouts", masksOk);
+      check ("fromStridedBytes integer overflow and mixInto rate/channel checks",
+             stridedOverflow andalso mixRateRejected andalso mixChRejected);
       check ("Audio.Buffer snapshot/freeze isolation, concat, mergeChannels/splitChannels, and metrics",
              Real.abs (Audio.peakAmplitude snap - 0.5) < 1e~6
              andalso Real.abs (Audio.rms snap - 0.5) < 1e~6
@@ -64,7 +88,8 @@ struct
              andalso Audio.durationRational (Audio.silence {frames = 44100, sampleRate = 44100, format = Audio.S16, layout = Audio.Mono, packing = Audio.Interleaved}) = Rational.one
              andalso Vector.length split = 2
              andalso Real.abs (Audio.peakAmplitude (Vector.sub (split, 0)) - 0.5) < 1e~6
-             andalso Audio.isSilent {threshold = 0.0} (Vector.sub (split, 1)))
+             andalso Audio.isSilent {threshold = 0.0} (Vector.sub (split, 1))
+             andalso Real.abs (Audio.peakAmplitude scoped - 0.25) < 1e~6)
     end
 
   val tests =

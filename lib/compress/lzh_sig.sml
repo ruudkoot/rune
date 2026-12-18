@@ -7,7 +7,7 @@
    `-lz5-` (LArc 4 KiB), plus bounded streaming decompression for `-pm2-`
    (PMarc2 8 KiB) and `-lk7-` (LHARK 64 KiB).
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature LZH =
 sig
   (* Mutable streaming LZH decoder state. *)

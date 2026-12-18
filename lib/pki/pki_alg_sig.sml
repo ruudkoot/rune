@@ -1,7 +1,7 @@
 (* PKIX `AlgorithmIdentifier` codecs for digest, signature, and PBE algorithms,
    plus exact 1-to-1 RFC 8446 TLS 1.3 `SignatureScheme` mappings.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature PKI_ALG =
 sig
   (* Cryptographic digest algorithms used across X.509, OCSP, CMS, and TLS. *)

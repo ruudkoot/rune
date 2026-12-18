@@ -1,6 +1,6 @@
 # signature INI_CONFIG
 
-[INI](../README.md) &rsaquo; INI &rsaquo; **INI_CONFIG**
+[INI](../README.md) &rsaquo; Data formats &rsaquo; **INI_CONFIG**
 
 |  |  |
 | --- | --- |

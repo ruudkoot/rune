@@ -2,7 +2,7 @@
    mathspace resolution, and Unicode Mathematical Alphanumeric / Arabic
    `mathvariant` character transforms.
 
-   Area: XML
+   Area: XML and Web
 
    See also: `MATHML_TYPES`, `MATHML_LAYOUT` *)
 signature MATHML_OP_DICT =

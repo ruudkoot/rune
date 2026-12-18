@@ -1,6 +1,6 @@
 # signature CONSTANT_TIME
 
-[Digests](../README.md) &rsaquo; Digests &rsaquo; **CONSTANT_TIME**
+[Digests](../README.md) &rsaquo; Cryptography and digests &rsaquo; **CONSTANT_TIME**
 
 |  |  |
 | --- | --- |
@@ -75,7 +75,7 @@ val isZeroByte : Word8.word -> Word8.word
 val isZeroInt : int -> int
 ```
 
-`isZeroInt n` returns `1` if `n = 0`, else `0` (for non-negative 31-bit safe values).
+`isZeroInt n` returns `1` if `n = 0`, else `0` without secret-dependent branches.
 
 **Example** `ConstantTime.isZeroInt 0 = 1 andalso ConstantTime.isZeroInt 5 = 0`
 

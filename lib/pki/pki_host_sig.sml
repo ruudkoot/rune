@@ -1,7 +1,7 @@
 (* RFC 9525 / RFC 6125 hostname, IDN (`lib/idna`), IPv4/IPv6 SAN matching and
    RFC 5280 section 4.2.1.10 `NameConstraints` enforcement.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature PKI_HOST =
 sig
   (* Normalized target service identity for TLS/HTTPS certificate verification. *)

@@ -6,7 +6,7 @@
    blocks) raw with zero decompression or recompression, repacking only
    modified solid folders.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature SEVEN_ZIP_EDITOR =
 sig
   (* Mutable transactional edit session over an existing 7z archive. *)
@@ -122,7 +122,7 @@ sig
   (* `commitToFile opts ed outPath` writes the updated archive to `outPath` (leaving the source intact). *)
   val commitToFile : SevenZip.write_options -> editor -> string -> unit
 
-  (* `commitAtomic opts ed targetPath` commits via `ArchiveIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`). *)
+  (* `commitAtomic opts ed targetPath` commits via `FileIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`). *)
   val commitAtomic : SevenZip.write_options -> editor -> string -> unit
 
   (* `appendToFile opts path additions` appends `additions` in O(delta + header) over the footer header.

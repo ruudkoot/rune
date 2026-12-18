@@ -4,7 +4,7 @@
    (with 4-bit Shoup GHASH table), RFC 3610 CCM / CCM_8, and RFC 3394 / 5649
    AES Key Wrap.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature AES =
 sig
   (* Expanded FIPS 197 AES round-key schedule (10, 12, or 14 rounds). *)
@@ -16,12 +16,9 @@ sig
   (* Mutable streaming AES-CBC encryption or decryption state. *)
   type cbc_state
 
-  (* Raised on invalid key/IV/nonce/tag length, non-block-aligned input, bad padding, or AEAD/KW authentication failure. *)
-  exception AesError of {code : string, message : string}
-
   (* `expandKey rawKey` expands a 16-, 24-, or 32-byte key into an AES key schedule.
 
-     Raises: `AesError` (`"AES-KEY-LEN"`) if length is not 16, 24, or 32. *)
+     Raises: `CryptoError.CryptoError` (`"AES-KEY-LEN"`) if length is not 16, 24, or 32. *)
   val expandKey : Word8Vector.vector -> key
 
   (* `encryptBlock (k, plain16)` encrypts one 16-byte block under `k` (FIPS 197 Cipher; also used for QUIC header protection). *)
@@ -63,7 +60,7 @@ sig
 
   (* `cbcDecryptPkcs7 {key, iv, data}` decrypts PKCS#7-padded AES-CBC ciphertext using constant-time padding validation.
 
-     Raises: `AesError` (`"AES-PAD"`) if padding is invalid. *)
+     Raises: `CryptoError.CryptoError` (`"AES-PAD"`) if padding is invalid. *)
   val cbcDecryptPkcs7 : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
 
   (* `cbcEncryptW3cPad {key, iv, padBytes, data}` encrypts `data` under AES-CBC with W3C XML Encryption 1.1 section 5.2 padding (OASIS ODF 1.2/1.3). *)
@@ -76,7 +73,7 @@ sig
 
   (* `cbcDecryptW3cPad {key, iv, data}` decrypts W3C XML Encryption 1.1 padded AES-CBC ciphertext.
 
-     Raises: `AesError` (`"AES-PAD"`) if the final length byte is outside `1..16`. *)
+     Raises: `CryptoError.CryptoError` (`"AES-PAD"`) if the final length byte is outside `1..16`. *)
   val cbcDecryptW3cPad : {key : key, iv : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
 
   (* `newCbcState {key, iv}` allocates streaming AES-CBC state initialized with 16-byte `iv`. *)
@@ -111,7 +108,7 @@ sig
 
   (* `gcmDecryptWith {gcmKey, iv, aad, ciphertext, tag}` authenticates `tag` in constant time and decrypts using pre-expanded `gcmKey`.
 
-     Raises: `AesError` (`"AES-GCM-TAG"`) on authentication failure without releasing plaintext. *)
+     Raises: `CryptoError.CryptoError` (`"AES-GCM-TAG"`) on authentication failure without releasing plaintext. *)
   val gcmDecryptWith : {
     gcmKey : gcm_key,
     iv : Word8Vector.vector,
@@ -130,7 +127,7 @@ sig
 
   (* `gcmDecrypt {key, iv, aad, ciphertext, tag}` authenticates `tag` in constant time and decrypts AES-GCM ciphertext.
 
-     Raises: `AesError` (`"AES-GCM-TAG"`) on authentication failure without releasing plaintext. *)
+     Raises: `CryptoError.CryptoError` (`"AES-GCM-TAG"`) on authentication failure without releasing plaintext. *)
   val gcmDecrypt : {
     key : key,
     iv : Word8Vector.vector,
@@ -150,7 +147,7 @@ sig
 
   (* `ccmDecrypt {key, nonce, aad, ciphertext, tag}` authenticates `tag` in constant time and decrypts RFC 3610 AES-CCM ciphertext.
 
-     Raises: `AesError` (`"AES-CCM-TAG"`) on authentication failure without releasing plaintext. *)
+     Raises: `CryptoError.CryptoError` (`"AES-CCM-TAG"`) on authentication failure without releasing plaintext. *)
   val ccmDecrypt : {
     key : key,
     nonce : Word8Vector.vector,
@@ -166,7 +163,7 @@ sig
 
   (* `keyUnwrap {kek, ciphertext}` unwraps and verifies RFC 3394 AES Key Wrap ciphertext.
 
-     Raises: `AesError` (`"AES-KW-TAG"`) if integrity check value does not match `0xA6A6A6A6A6A6A6A6`. *)
+     Raises: `CryptoError.CryptoError` (`"AES-KW-TAG"`) if integrity check value does not match `0xA6A6A6A6A6A6A6A6`. *)
   val keyUnwrap : {kek : key, ciphertext : Word8Vector.vector} -> Word8Vector.vector
 
   (* `keyWrapPad {kek, plaintext}` wraps arbitrary-length `plaintext` (`>= 1` byte) under RFC 5649 AES Key Wrap with Padding. *)
@@ -174,6 +171,6 @@ sig
 
   (* `keyUnwrapPad {kek, ciphertext}` unwraps and verifies RFC 5649 AES-KWP ciphertext.
 
-     Raises: `AesError` (`"AES-KWP-TAG"`) if integrity check value or padding is invalid. *)
+     Raises: `CryptoError.CryptoError` (`"AES-KWP-TAG"`) if integrity check value or padding is invalid. *)
   val keyUnwrapPad : {kek : key, ciphertext : Word8Vector.vector} -> Word8Vector.vector
 end

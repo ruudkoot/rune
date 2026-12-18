@@ -1,6 +1,6 @@
 # signature HTTP_COOKIE
 
-[HTTP](../README.md) &rsaquo; Protocols &rsaquo; **HTTP_COOKIE**
+[HTTP](../README.md) &rsaquo; Networking and protocols &rsaquo; **HTTP_COOKIE**
 
 |  |  |
 | --- | --- |

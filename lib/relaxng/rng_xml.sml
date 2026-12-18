@@ -927,7 +927,7 @@ struct
          List.app (fn a => scanQ (#name a)) (#attributes e);
          List.app (fn Xml.Element c => scanElem c | _ => ()) (#children e))
       val () = scanElem rootElem
-      val extras = List.map (fn (p, u) => {prefix = SOME p, uri = u}) (StringMap.listItemsi (!seen))
+      val extras = List.map (fn (p, u) => {prefix = SOME p, uri = u}) (StringMap.toList (!seen))
     in
       {prefix = NONE, uri = A.rngNamespace} :: extras
     end

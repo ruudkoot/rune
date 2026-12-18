@@ -160,10 +160,14 @@ struct
       val decAgile = OpcCrypto.decryptBytes OpcCrypto.defaultDecryptOptions {container = agile, password = "ooxml"}
       val () = ck ("agile-sha512-roundtrip", decAgile = dxT)
 
-      val ecKey = OpcSig.EcdsaP256Key {d = IntInf.fromInt 123456789}
+      val scalar = IntInf.fromInt 123456789
+      val ecKey = PkiKey.PrivEc {
+        curve = Ec.P256, d = scalar,
+        pub = Ec.publicFromScalar Ec.P256 scalar
+      }
       val cert = OpcSig.makeSelfSignedCertDer {subjectCn = "OoxmlConf", privateKey = ecKey}
       val sEd = Opc.editBytes dxT
-      val () = Opc.signEditor sEd {algorithm = OpcSig.EcdsaSha256, privateKey = ecKey, certificateDer = cert, signingTime = SOME DateTime.unixEpochInstant}
+      val () = Opc.signEditor sEd {algorithm = PkiAlg.Ecdsa PkiAlg.Sha256, privateKey = ecKey, certificateDer = cert, signingTime = SOME DateTime.unixEpochInstant}
       val signedPkg = Opc.openBytes (Opc.commitToBytes Opc.reproducibleWriteOptions sEd)
       val () = Opc.closeEditor sEd
       val () = ck ("xmldsig-ecdsa-valid", case Opc.verifySignatures signedPkg of [{status = OpcSig.Valid, ...}] => true | _ => false)

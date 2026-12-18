@@ -86,7 +86,7 @@ struct
       val () = check ("matching failure uses deviation", null (LibHosts.unused ls "mlton" ["random.kat"]))
       val () = check ("stale strict deviation", length (LibHosts.unused ls "mlton" []) = 1)
       val () = check ("another host's deviation", null (LibHosts.unused ls "smlnj32" []))
-      val () = check ("library inventory", length LibHosts.tests = 65)
+      val () = check ("library inventory", length LibHosts.tests = 87)
       val () = check ("C frontend host coverage", List.exists (fn t : LibHosts.test =>
         #label t = "language.c.frontend" andalso #libraries t = ["unit", "collections", "language/c"]
         andalso #source t = "tests/lib/language/c/frontend.sml") LibHosts.tests)
@@ -95,7 +95,7 @@ struct
         andalso #source t = "tests/lib/language/c/target.sml") LibHosts.tests)
       val () = check ("FFI model host coverage", List.exists (fn t : LibHosts.test =>
         #label t = "ffi.model.policy"
-        andalso #libraries t = ["unit", "collections", "unicode", "pretty", "regex", "json", "language/c", "ffi/model"]
+        andalso #libraries t = "unit" :: Hosts.ffiModel
         andalso #source t = "tests/lib/ffi/model/policy.sml") LibHosts.tests)
       val () = check ("C preprocessor host coverage", List.exists (fn t : LibHosts.test =>
         #label t = "language.cpp.cpp" andalso #libraries t = ["unit", "collections", "language/c", "language/cpp"]
@@ -121,7 +121,7 @@ struct
               | scan [] = []
         in if OS.FileSys.access (file, []) then scan (String.tokens Char.isSpace (uncomment (read file))) else [] end
       (* LibHosts.files: unit and property stand for the test libraries *)
-      fun named "unit" = ["random", "test/property", "test/unit"]
+      fun named "unit" = ["random", "test/property", "collections", "test/unit"]
         | named "property" = ["random", "test/property", "test/property/basis"]
         | named library = [library]
       fun misordered libraries =
@@ -134,7 +134,7 @@ struct
                   @ go (seen @ named l, rest)
         in go ([], libraries) end
       fun ordered (what, libraries) = List.app (fn m => say ("FAIL host-adapter: " ^ what ^ " " ^ m ^ "\n")) (misordered libraries)
-      val () = check ("the FFI model's requirements read", dependencies "json" = ["collections", "unicode", "pretty", "regex"]
+      val () = check ("the FFI model's requirements read", dependencies "json" = ["collections", "unicode", "pretty", "source", "io"]
                       andalso dependencies "ffi/model" = ["collections", "json", "language/c"])
       val () = check ("the shims' former list refused", not (null (misordered ["unicode", "json", "language/c", "ffi/model"])))
       val () = ordered ("Hosts.ffiModel", Hosts.ffiModel)
@@ -159,8 +159,7 @@ struct
       val () = List.app (fn t : LibHosts.test =>
         let
           val text = read (fromRoot (#source t))
-          val paths = List.filter (fn s => String.isSubstring "/" s andalso not (String.isPrefix "/" s)
-                                           andalso not (String.isSubstring ".." s) andalso exists (fromRoot s))
+          val paths = List.filter (fn s => HostOutputs.inTree s andalso exists (fromRoot s))
                         (HostOutputs.strings text)
           val missed = List.filter (fn p => not (List.all (fn f => keys (#label t, f)) (below p))) paths
           (* a compiler's session on lib finds libraries by paths it makes *)

@@ -1,7 +1,7 @@
 (* libraries: test/unit *)
 (* Json.decode against JSONTestSuite's parsing tests (tests/lib/json/parsing,
    README there), one test for each file: a file named y_ must be read, one
-   named n_ refused with Json.Syntax, and one named i_ either, but with no
+   named n_ refused with JsonPos.JsonError, and one named i_ either, but with no
    other exception. Run from the top of the tree. *)
 structure JsonSuite =
 struct
@@ -33,7 +33,7 @@ struct
 
   fun outcome text =
     (ignore (Json.decode text); Accepted)
-    handle Json.Syntax _ => Refused
+    handle JsonPos.JsonError _ => Refused
          | e => Raised (exnName e)
 
   fun judge name () =

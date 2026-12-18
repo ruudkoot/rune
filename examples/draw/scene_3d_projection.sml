@@ -446,7 +446,7 @@ struct
                      "3D BSP PDF 2.0 validation failed")
 
       (* 4. Software supersampled Z-buffer rasterizer -> Png.encode. *)
-      val zbufImg = Draw3d.rasterizeZBuffer (book, {dpi = 72.0, supersample = 2}) scene3d
+      val zbufImg = Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 2} scene3d
       val () = need (Image.width zbufImg = 360 andalso Image.height zbufImg = 260,
                      "Z-buffer raster dimensions mismatch")
       val zbufColors = countDistinctColors zbufImg
@@ -498,8 +498,8 @@ struct
         dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone,
         lcdText = false, clipRectPx = NONE, limits = DrawRaster.defaultLimits
       }
-      val cycBspImg = DrawRaster.rasterize (book, opts72) cycBsp
-      val cycZImg = Draw3d.rasterizeZBuffer (book, {dpi = 72.0, supersample = 2}) cycScene
+      val cycBspImg = DrawRaster.rasterize opts72 cycBsp
+      val cycZImg = Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 2} cycScene
       val cycVp = G3.viewProjMatrix cycCam
       val cycBox : G2.box = {minX = 0.0, minY = 0.0, maxX = 100.0, maxY = 100.0}
       fun cycPx (x, y) =

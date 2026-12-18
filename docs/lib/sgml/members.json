@@ -197,7 +197,7 @@
      "kind": "val",
      "name": "writeFile",
      "spec": "val writeFile : write_config -> string -> document -> unit",
-     "doc": "`writeFile wcfg path d` atomically persists `d` to `path` via temp file,\n`Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "doc": "`writeFile wcfg path d` atomically persists `d` to `path` via\n`FileIo.writeBytesAtomic`.\n\n",
      "page": "sig/SGML.md#val-writefile"
     },
     {
@@ -557,7 +557,7 @@
     {
      "kind": "type",
      "name": "limits",
-     "spec": "type limits = {\n  maxElementDepth : int option,\n  maxEntityDepth : int option,\n  maxEntityExpansions : int option,\n  maxExpandedBytes : int option,\n  maxAttributes : int option,\n  maxTokenBytes : int option,\n  maxDtdStates : int option,\n  maxSubdocDepth : int option,\n  maxConcurInstances : int option,\n  maxCatalogDepth : int option\n}",
+     "spec": "type limits = {\n  maxInputBytes : int option,\n  maxElementDepth : int option,\n  maxEntityDepth : int option,\n  maxEntityExpansions : int option,\n  maxExpandedBytes : int option,\n  maxAttributes : int option,\n  maxTokenBytes : int option,\n  maxDtdStates : int option,\n  maxSubdocDepth : int option,\n  maxConcurInstances : int option,\n  maxCatalogDepth : int option\n}",
      "doc": "Resource caps preventing entity/AND-model/recursion DoS attacks.\n\n",
      "page": "sig/SGML_CONFIG.md#type-limits"
     },
@@ -968,10 +968,24 @@
     },
     {
      "kind": "val",
+     "name": "ancestorsOrSelf",
+     "spec": "val ancestorsOrSelf : cursor -> cursor list",
+     "doc": "`ancestorsOrSelf c` lists `c` followed by `ancestors c`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-ancestorsorself"
+    },
+    {
+     "kind": "val",
      "name": "descendants",
      "spec": "val descendants : cursor -> cursor list",
      "doc": "`descendants c` lists cursors for every strict descendant in preorder.\n\n",
      "page": "sig/SGML_CURSOR.md#val-descendants"
+    },
+    {
+     "kind": "val",
+     "name": "descendantsOrSelf",
+     "spec": "val descendantsOrSelf : cursor -> cursor list",
+     "doc": "`descendantsOrSelf c` lists `c` followed by `descendants c` in preorder.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-descendantsorself"
     },
     {
      "kind": "val",
@@ -989,9 +1003,23 @@
     },
     {
      "kind": "val",
+     "name": "preceding",
+     "spec": "val preceding : cursor -> cursor list",
+     "doc": "`preceding c` lists all nodes preceding `c` in document order excluding\nancestors of `c`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-preceding"
+    },
+    {
+     "kind": "val",
+     "name": "following",
+     "spec": "val following : cursor -> cursor list",
+     "doc": "`following c` lists all nodes following `c` in document order excluding\ndescendants of `c`.\n\n",
+     "page": "sig/SGML_CURSOR.md#val-following"
+    },
+    {
+     "kind": "val",
      "name": "findById",
-     "spec": "val findById : cursor * string -> cursor option",
-     "doc": "`findById (c, id)` locates the first element carrying `ID` equal to `id`.\n\n",
+     "spec": "val findById : Sgml.document * string -> cursor option",
+     "doc": "`findById (doc, id)` locates the first element in `doc` carrying an\n`ID` attribute equal to `id`.\n\n**Example** `isSome (SgmlCursor.findById (Sgml.parse \"<!DOCTYPE a [<!ELEMENT a - - (#PCDATA)><!ATTLIST a id ID #REQUIRED>]><a id=\\\"x1\\\">hi</a>\", \"x1\"))`\n\n",
      "page": "sig/SGML_CURSOR.md#val-findbyid"
     },
     {
@@ -1471,8 +1499,8 @@
     {
      "kind": "type",
      "name": "diff_stats",
-     "spec": "type diff_stats = {\n  originalBytes : int,\n  updatedBytes : int,\n  preservedBytes : int,\n  changedSpans : int\n}",
-     "doc": "Exact byte-preservation statistics comparing rendered output to input.\n\n",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenNodes : int,\n  insertedNodes : int,\n  deletedNodes : int\n}",
+     "doc": "Uniform diff summary reporting preserved-vs-rewritten bytes and node counts.\n\n",
      "page": "sig/SGML_DOC.md#type-diff_stats"
     },
     {
@@ -1500,7 +1528,7 @@
      "kind": "val",
      "name": "parseFile",
      "spec": "val parseFile : SgmlConfig.config -> string -> doc",
-     "doc": "`parseFile cfg path` reads and parses `path` into a lossless CST.\n\n",
+     "doc": "`parseFile cfg path` reads and parses `path` into a lossless CST via\n`FileIo`.\n\n",
      "page": "sig/SGML_DOC.md#val-parsefile"
     },
     {
@@ -1528,7 +1556,7 @@
      "kind": "val",
      "name": "diffStats",
      "spec": "val diffStats : doc -> diff_stats",
-     "doc": "`diffStats d` computes preserved-vs-changed byte metrics for `d`.\n\n",
+     "doc": "`diffStats d` computes preserved-vs-rewritten byte and node metrics for `d`.\n\n",
      "page": "sig/SGML_DOC.md#val-diffstats"
     },
     {
@@ -1541,134 +1569,134 @@
     {
      "kind": "val",
      "name": "setAttr",
-     "spec": "val setAttr : SgmlPath.path -> string -> string -> doc -> doc",
-     "doc": "`setAttr p name value d` updates or inserts attribute `name` on the\nelement at `p`, preserving quote style, case, and sibling attributes.\n\n",
+     "spec": "val setAttr : doc * SgmlPath.path * string * string -> doc",
+     "doc": "`setAttr (d, p, name, value)` updates or inserts attribute `name` on the\nelement at `p`, preserving quote style, case, and sibling attributes.\n\n",
      "page": "sig/SGML_DOC.md#val-setattr"
     },
     {
      "kind": "val",
      "name": "setAttrWith",
-     "spec": "val setAttrWith : edit_options -> SgmlPath.path -> string -> string -> doc -> doc",
-     "doc": "`setAttrWith opts p name value d` updates attribute `name` under `opts`.\n\n",
+     "spec": "val setAttrWith : edit_options -> doc * SgmlPath.path * string * string -> doc",
+     "doc": "`setAttrWith opts (d, p, name, value)` updates attribute `name` under `opts`.\n\n",
      "page": "sig/SGML_DOC.md#val-setattrwith"
     },
     {
      "kind": "val",
      "name": "setBoolAttr",
-     "spec": "val setBoolAttr : SgmlPath.path -> string -> bool -> doc -> doc",
-     "doc": "`setBoolAttr p token present d` toggles a minimized boolean attribute.\n\n",
+     "spec": "val setBoolAttr : doc * SgmlPath.path * string * bool -> doc",
+     "doc": "`setBoolAttr (d, p, token, present)` toggles a minimized boolean attribute.\n\n",
      "page": "sig/SGML_DOC.md#val-setboolattr"
     },
     {
      "kind": "val",
      "name": "removeAttr",
-     "spec": "val removeAttr : SgmlPath.path -> string -> doc -> doc",
-     "doc": "`removeAttr p name d` removes attribute `name` from the element at `p`.\n\n",
+     "spec": "val removeAttr : doc * SgmlPath.path * string -> doc",
+     "doc": "`removeAttr (d, p, name)` removes attribute `name` from the element at `p`.\n\n",
      "page": "sig/SGML_DOC.md#val-removeattr"
     },
     {
      "kind": "val",
      "name": "setText",
-     "spec": "val setText : SgmlPath.path -> string -> doc -> doc",
-     "doc": "`setText p text d` replaces the direct text content of the element at `p`.\n\n",
+     "spec": "val setText : doc * SgmlPath.path * string -> doc",
+     "doc": "`setText (d, p, text)` replaces the direct text content of the element at `p`.\n\n",
      "page": "sig/SGML_DOC.md#val-settext"
     },
     {
      "kind": "val",
      "name": "appendChild",
-     "spec": "val appendChild : SgmlPath.path -> Sgml.node -> doc -> doc",
-     "doc": "`appendChild p n d` appends child node `n` inside the element at `p`.\n\n",
+     "spec": "val appendChild : doc * SgmlPath.path * Sgml.node -> doc",
+     "doc": "`appendChild (d, p, n)` appends child node `n` inside the element at `p`.\n\n",
      "page": "sig/SGML_DOC.md#val-appendchild"
     },
     {
      "kind": "val",
      "name": "prependChild",
-     "spec": "val prependChild : SgmlPath.path -> Sgml.node -> doc -> doc",
-     "doc": "`prependChild p n d` prepends child node `n` inside the element at `p`.\n\n",
+     "spec": "val prependChild : doc * SgmlPath.path * Sgml.node -> doc",
+     "doc": "`prependChild (d, p, n)` prepends child node `n` inside the element at `p`.\n\n",
      "page": "sig/SGML_DOC.md#val-prependchild"
     },
     {
      "kind": "val",
      "name": "insertBefore",
-     "spec": "val insertBefore : SgmlPath.path -> Sgml.node -> doc -> doc",
-     "doc": "`insertBefore p n d` inserts sibling `n` immediately before `p`.\n\n",
+     "spec": "val insertBefore : doc * SgmlPath.path * Sgml.node -> doc",
+     "doc": "`insertBefore (d, p, n)` inserts sibling `n` immediately before `p`.\n\n",
      "page": "sig/SGML_DOC.md#val-insertbefore"
     },
     {
      "kind": "val",
      "name": "insertAfter",
-     "spec": "val insertAfter : SgmlPath.path -> Sgml.node -> doc -> doc",
-     "doc": "`insertAfter p n d` inserts sibling `n` immediately after `p`.\n\n",
+     "spec": "val insertAfter : doc * SgmlPath.path * Sgml.node -> doc",
+     "doc": "`insertAfter (d, p, n)` inserts sibling `n` immediately after `p`.\n\n",
      "page": "sig/SGML_DOC.md#val-insertafter"
     },
     {
      "kind": "val",
      "name": "replaceNode",
-     "spec": "val replaceNode : SgmlPath.path -> Sgml.node -> doc -> doc",
-     "doc": "`replaceNode p n d` replaces the node at `p` with `n`.\n\n",
+     "spec": "val replaceNode : doc * SgmlPath.path * Sgml.node -> doc",
+     "doc": "`replaceNode (d, p, n)` replaces the node at `p` with `n`.\n\n",
      "page": "sig/SGML_DOC.md#val-replacenode"
     },
     {
      "kind": "val",
      "name": "deleteNode",
-     "spec": "val deleteNode : SgmlPath.path -> doc -> doc",
-     "doc": "`deleteNode p d` deletes the node at `p` cleanly.\n\n",
+     "spec": "val deleteNode : doc * SgmlPath.path -> doc",
+     "doc": "`deleteNode (d, p)` deletes the node at `p` cleanly.\n\n",
      "page": "sig/SGML_DOC.md#val-deletenode"
     },
     {
      "kind": "val",
      "name": "renameElement",
-     "spec": "val renameElement : SgmlPath.path -> string -> doc -> doc",
-     "doc": "`renameElement p newGi d` renames the element at `p`, keeping tags valid.\n\n",
+     "spec": "val renameElement : doc * SgmlPath.path * string -> doc",
+     "doc": "`renameElement (d, p, newGi)` renames the element at `p`, keeping tags valid.\n\n",
      "page": "sig/SGML_DOC.md#val-renameelement"
     },
     {
      "kind": "val",
      "name": "setComment",
-     "spec": "val setComment : int -> string -> doc -> doc",
-     "doc": "`setComment idx text d` updates the `idx`\\-th comment (0-based) in place.\n\n",
+     "spec": "val setComment : doc * int * string -> doc",
+     "doc": "`setComment (d, idx, text)` updates the `idx`\\-th comment (0-based) in place.\n\n",
      "page": "sig/SGML_DOC.md#val-setcomment"
     },
     {
      "kind": "val",
      "name": "setPI",
-     "spec": "val setPI : int -> string -> doc -> doc",
-     "doc": "`setPI idx data d` updates the `idx`\\-th processing instruction (0-based) in place.\n\n",
+     "spec": "val setPI : doc * int * string -> doc",
+     "doc": "`setPI (d, idx, data)` updates the `idx`\\-th processing instruction (0-based) in place.\n\n",
      "page": "sig/SGML_DOC.md#val-setpi"
     },
     {
      "kind": "val",
      "name": "setMarkedSectionStatus",
-     "spec": "val setMarkedSectionStatus : int -> SgmlStream.marked_section_status -> doc -> doc",
-     "doc": "`setMarkedSectionStatus idx status d` flips the status keyword of the\n`idx`\\-th marked section (0-based, e.g. `MsIgnore` \\<-\\> `MsInclude`) in place.\n\n",
+     "spec": "val setMarkedSectionStatus : doc * int * SgmlStream.marked_section_status -> doc",
+     "doc": "`setMarkedSectionStatus (d, idx, status)` flips the status keyword of the\n`idx`\\-th marked section (0-based, e.g. `MsIgnore` \\<-\\> `MsInclude`) in place.\n\n",
      "page": "sig/SGML_DOC.md#val-setmarkedsectionstatus"
     },
     {
      "kind": "val",
      "name": "setInternalEntity",
-     "spec": "val setInternalEntity : string -> string -> doc -> doc",
-     "doc": "`setInternalEntity name value d` updates internal `<!ENTITY name \"...\">`\nin the internal DTD subset in place while preserving quotes &amp; comments.\n\n",
+     "spec": "val setInternalEntity : doc * string * string -> doc",
+     "doc": "`setInternalEntity (d, name, value)` updates internal `<!ENTITY name \"...\">`\nin the internal DTD subset in place while preserving quotes &amp; comments.\n\n",
      "page": "sig/SGML_DOC.md#val-setinternalentity"
     },
     {
      "kind": "val",
      "name": "addInternalEntity",
-     "spec": "val addInternalEntity : string -> string -> doc -> doc",
-     "doc": "`addInternalEntity name value d` inserts `<!ENTITY name \"...\">` into the\ninternal DTD subset (creating `[ ... ]` cleanly if absent).\n\n",
+     "spec": "val addInternalEntity : doc * string * string -> doc",
+     "doc": "`addInternalEntity (d, name, value)` inserts `<!ENTITY name \"...\">` into the\ninternal DTD subset (creating `[ ... ]` cleanly if absent).\n\n",
      "page": "sig/SGML_DOC.md#val-addinternalentity"
     },
     {
      "kind": "val",
      "name": "deleteInternalEntity",
-     "spec": "val deleteInternalEntity : string -> doc -> doc",
-     "doc": "`deleteInternalEntity name d` removes `<!ENTITY name ...>` from the\ninternal DTD subset.\n\n",
+     "spec": "val deleteInternalEntity : doc * string -> doc",
+     "doc": "`deleteInternalEntity (d, name)` removes `<!ENTITY name ...>` from the\ninternal DTD subset.\n\n",
      "page": "sig/SGML_DOC.md#val-deleteinternalentity"
     },
     {
      "kind": "val",
      "name": "writeFile",
      "spec": "val writeFile : string -> doc -> unit",
-     "doc": "`writeFile path d` atomically writes `toBytes d` to `path` via sibling\ntemp file, `Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "doc": "`writeFile path d` atomically writes `toBytes d` to `path` via\n`FileIo.writeBytesAtomic`.\n\n",
      "page": "sig/SGML_DOC.md#val-writefile"
     },
     {
@@ -1951,6 +1979,27 @@
     },
     {
      "kind": "val",
+     "name": "get",
+     "spec": "val get : path * Sgml.document -> Sgml.element option",
+     "doc": "`get (p, doc)` returns the first element matching `p`, or `NONE`.\n\n",
+     "page": "sig/SGML_PATH.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "getAll",
+     "spec": "val getAll : path * Sgml.document -> Sgml.element list",
+     "doc": "`getAll (p, doc)` returns all elements matching `p` in document order.\n\n",
+     "page": "sig/SGML_PATH.md#val-getall"
+    },
+    {
+     "kind": "val",
+     "name": "exists",
+     "spec": "val exists : path * Sgml.document -> bool",
+     "doc": "`exists (p, doc)` is `true` iff `p` matches at least one element (or\nattribute when `p` ends in `@attr`) in `doc`.\n\n**Example** `SgmlPath.exists (SgmlPath.parse \"/doc/p\", Sgml.parseWith SgmlConfig.webSgml \"<doc><p>hi</p></doc>\")`\n\n",
+     "page": "sig/SGML_PATH.md#val-exists"
+    },
+    {
+     "kind": "val",
      "name": "findElements",
      "spec": "val findElements : path -> Sgml.document -> Sgml.element list",
      "doc": "`findElements p doc` returns all elements matching `p` in document order.\n\n",
@@ -1973,20 +2022,20 @@
    ]
   },
   "SGML_POS": {
-   "doc": "Source positions, spans, and structured diagnostics for ISO 8879 SGML.\n\nByte offsets use Rune's 63-bit `int` so streaming multi-gigabyte SGML\ndocuments works without overflow or heap allocation. Line and column\nnumbers are 1-based, with columns counted in Unicode scalar values.\n\n",
+   "doc": "Source positions, spans, and structured diagnostics for ISO 8879 SGML\n(delegating to `SourcePos`).\n\nByte offsets use `IntInf.int` for large-stream safety on both 31-bit and\n63-bit hosts. Line and column numbers are 1-based, with columns counted in\nUnicode scalar values.\n\n",
    "page": "sig/SGML_POS.md",
    "members": [
     {
      "kind": "type",
      "name": "pos",
-     "spec": "type pos = {byteOffset : int, line : int, column : int}",
-     "doc": "A point in an SGML input stream: 0-based byte offset and 1-based line\nand column.\n\n",
+     "spec": "type pos = SourcePos.pos",
+     "doc": "A point in an SGML input stream: 0-based byte offset and 1-based line\nand column (delegating to `SourcePos`).\n\n",
      "page": "sig/SGML_POS.md#type-pos"
     },
     {
      "kind": "type",
      "name": "span",
-     "spec": "type span = {source : string option, startPos : pos, endPos : pos}",
+     "spec": "type span = SourcePos.span",
      "doc": "A source range between `startPos` and `endPos`, optionally tagged with\nan entity or file name.\n\n",
      "page": "sig/SGML_POS.md#type-span"
     },
@@ -2000,8 +2049,8 @@
     {
      "kind": "type",
      "name": "error",
-     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  entityStack : string list\n}",
-     "doc": "A structured SGML diagnostic carrying category, machine code, human\nmessage, source span, and active entity expansion stack.\n\n",
+     "spec": "type error = error_category SourcePos.diagnostic",
+     "doc": "A structured SGML diagnostic carrying category, machine code, human\nmessage, source span, and optional context (e.g. active entity stack).\n\n",
      "page": "sig/SGML_POS.md#type-error"
     },
     {
@@ -2015,8 +2064,15 @@
      "kind": "val",
      "name": "start",
      "spec": "val start : pos",
-     "doc": "The initial position at byte offset 0, line 1, column 1.\n\n**Example** `#byteOffset SgmlPos.start = 0 andalso #line SgmlPos.start = 1 andalso #column SgmlPos.start = 1`\n\n",
+     "doc": "The initial position at byte offset 0, bit 0, line 1, column 1.\n\n**Example** `#line SgmlPos.start = 1 andalso #column SgmlPos.start = 1`\n\n",
      "page": "sig/SGML_POS.md#val-start"
+    },
+    {
+     "kind": "val",
+     "name": "emptySpan",
+     "spec": "val emptySpan : span",
+     "doc": "A synthetic empty span at `start` with no source name.\n\n**Example** `#source SgmlPos.emptySpan = NONE`\n\n",
+     "page": "sig/SGML_POS.md#val-emptyspan"
     },
     {
      "kind": "val",
@@ -2043,7 +2099,7 @@
      "kind": "val",
      "name": "formatError",
      "spec": "val formatError : error -> string",
-     "doc": "`formatError e` formats `e` as a concise single-line diagnostic.\n\n**Example** `SgmlPos.formatError {category = SgmlPos.Syntax, code = \"SYN\", message = \"bad\", span = SgmlPos.spanAt (SOME \"a.sgm\", SgmlPos.start), entityStack = []} = \"a.sgm:1:1: [Syntax/SYN] bad\"`\n\n",
+     "doc": "`formatError e` formats `e` as a concise single-line diagnostic.\n\n**Example** `SgmlPos.formatError {category = SgmlPos.Syntax, code = \"SYN\", message = \"bad\", span = SgmlPos.spanAt (SOME \"a.sgm\", SgmlPos.start), context = NONE} = \"a.sgm:1:1: [Syntax/SYN] bad\"`\n\n",
      "page": "sig/SGML_POS.md#val-formaterror"
     },
     {

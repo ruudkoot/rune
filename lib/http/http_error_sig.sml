@@ -1,7 +1,7 @@
 (* Structured HTTP/1.1, HTTP/2, HTTP/3, WebSocket, and client/server error
    classification.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `HTTP_LIMITS`, `HTTP_TYPES` *)
 signature HTTP_ERROR =

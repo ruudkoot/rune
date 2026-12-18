@@ -1,6 +1,6 @@
 # structure MidiWire
 
-[Musical Instrument Digital Interface](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **MidiWire**
+[Musical Instrument Digital Interface](../README.md) &rsaquo; Audio and MIDI &rsaquo; [Structures](../structures.md) &rsaquo; **MidiWire**
 
 |  |  |
 | --- | --- |

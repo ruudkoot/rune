@@ -168,8 +168,8 @@
     {
      "kind": "val",
      "name": "write",
-     "spec": "val write : conn * Word8VectorSlice.slice -> int",
-     "doc": "`write (c, slice)` encrypts and sends `slice`, returning the number of plaintext bytes written.\n\n",
+     "spec": "val write : conn * Word8VectorSlice.slice list -> int",
+     "doc": "`write (c, slices)` encrypts and sends all slices in order, returning total plaintext bytes written.\n\n",
      "page": "sig/TLS.md#val-write"
     },
     {
@@ -1088,91 +1088,91 @@
     {
      "kind": "val",
      "name": "transcriptHash",
-     "spec": "val transcriptHash : transcript * Kdf.kdf_hash -> Word8Vector.vector",
-     "doc": "`transcriptHash (tr, hash)` computes the current transcript digest under `hash` (`KdfSha256` or `KdfSha384`).\n\n",
+     "spec": "val transcriptHash : transcript * CryptoHash.alg -> Word8Vector.vector",
+     "doc": "`transcriptHash (tr, hash)` computes the current transcript digest under `hash` (`CryptoHash.Sha256` or `CryptoHash.Sha384`).\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-transcripthash"
     },
     {
      "kind": "val",
      "name": "replaceWithMessageHash",
-     "spec": "val replaceWithMessageHash : transcript * Kdf.kdf_hash -> transcript",
+     "spec": "val replaceWithMessageHash : transcript * CryptoHash.alg -> transcript",
      "doc": "`replaceWithMessageHash (tr, hash)` applies RFC 8446 section 4.4.1 `HelloRetryRequest` `message_hash` compression.\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-replacewithmessagehash"
     },
     {
      "kind": "val",
      "name": "emptyHash",
-     "spec": "val emptyHash : Kdf.kdf_hash -> Word8Vector.vector",
+     "spec": "val emptyHash : CryptoHash.alg -> Word8Vector.vector",
      "doc": "`emptyHash hash` returns `Hash(\"\")` for `hash`.\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-emptyhash"
     },
     {
      "kind": "val",
      "name": "earlySecret",
-     "spec": "val earlySecret : {hash : Kdf.kdf_hash, psk : Word8Vector.vector option} -> Word8Vector.vector",
+     "spec": "val earlySecret : {hash : CryptoHash.alg, psk : Word8Vector.vector option} -> Word8Vector.vector",
      "doc": "`earlySecret {hash, psk}` computes `HKDF-Extract(0, psk or 0)`.\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-earlysecret"
     },
     {
      "kind": "val",
      "name": "binderKey",
-     "spec": "val binderKey : {hash : Kdf.kdf_hash, earlySecret : Word8Vector.vector, external : bool} -> Word8Vector.vector",
+     "spec": "val binderKey : {hash : CryptoHash.alg, earlySecret : Word8Vector.vector, external : bool} -> Word8Vector.vector",
      "doc": "`binderKey {hash, earlySecret, external}` computes `Derive-Secret(earlySecret, \"ext binder\" | \"res binder\", \"\")`.\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-binderkey"
     },
     {
      "kind": "val",
      "name": "clientEarlyTrafficSecret",
-     "spec": "val clientEarlyTrafficSecret : {hash : Kdf.kdf_hash, earlySecret : Word8Vector.vector, chHash : Word8Vector.vector} -> Word8Vector.vector",
+     "spec": "val clientEarlyTrafficSecret : {hash : CryptoHash.alg, earlySecret : Word8Vector.vector, chHash : Word8Vector.vector} -> Word8Vector.vector",
      "doc": "`clientEarlyTrafficSecret {hash, earlySecret, chHash}` computes `Derive-Secret(earlySecret, \"c e traffic\", chHash)`.\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-clientearlytrafficsecret"
     },
     {
      "kind": "val",
      "name": "earlyExporterMasterSecret",
-     "spec": "val earlyExporterMasterSecret : {hash : Kdf.kdf_hash, earlySecret : Word8Vector.vector, chHash : Word8Vector.vector} -> Word8Vector.vector",
+     "spec": "val earlyExporterMasterSecret : {hash : CryptoHash.alg, earlySecret : Word8Vector.vector, chHash : Word8Vector.vector} -> Word8Vector.vector",
      "doc": "`earlyExporterMasterSecret {hash, earlySecret, chHash}` computes `Derive-Secret(earlySecret, \"e exp master\", chHash)`.\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-earlyexportermastersecret"
     },
     {
      "kind": "val",
      "name": "handshakeSecret",
-     "spec": "val handshakeSecret : {hash : Kdf.kdf_hash, earlySecret : Word8Vector.vector, sharedSecret : Word8Vector.vector} -> Word8Vector.vector",
+     "spec": "val handshakeSecret : {hash : CryptoHash.alg, earlySecret : Word8Vector.vector, sharedSecret : Word8Vector.vector} -> Word8Vector.vector",
      "doc": "`handshakeSecret {hash, earlySecret, sharedSecret}` computes `HKDF-Extract(Derive-Secret(earlySecret, \"derived\", \"\"), sharedSecret)`.\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-handshakesecret"
     },
     {
      "kind": "val",
      "name": "handshakeTrafficSecrets",
-     "spec": "val handshakeTrafficSecrets : {\n  hash : Kdf.kdf_hash,\n  handshakeSecret : Word8Vector.vector,\n  chToShHash : Word8Vector.vector\n} -> {client : Word8Vector.vector, server : Word8Vector.vector}",
+     "spec": "val handshakeTrafficSecrets : {\n  hash : CryptoHash.alg,\n  handshakeSecret : Word8Vector.vector,\n  chToShHash : Word8Vector.vector\n} -> {client : Word8Vector.vector, server : Word8Vector.vector}",
      "doc": "`handshakeTrafficSecrets {hash, handshakeSecret, chToShHash}` returns `{client, server}` handshake traffic secrets.\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-handshaketrafficsecrets"
     },
     {
      "kind": "val",
      "name": "masterSecret",
-     "spec": "val masterSecret : {hash : Kdf.kdf_hash, handshakeSecret : Word8Vector.vector} -> Word8Vector.vector",
+     "spec": "val masterSecret : {hash : CryptoHash.alg, handshakeSecret : Word8Vector.vector} -> Word8Vector.vector",
      "doc": "`masterSecret {hash, handshakeSecret}` computes `HKDF-Extract(Derive-Secret(handshakeSecret, \"derived\", \"\"), 0)`.\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-mastersecret"
     },
     {
      "kind": "val",
      "name": "appTrafficSecrets",
-     "spec": "val appTrafficSecrets : {\n  hash : Kdf.kdf_hash,\n  masterSecret : Word8Vector.vector,\n  chToSfHash : Word8Vector.vector\n} -> {client : Word8Vector.vector, server : Word8Vector.vector, exporter : Word8Vector.vector}",
+     "spec": "val appTrafficSecrets : {\n  hash : CryptoHash.alg,\n  masterSecret : Word8Vector.vector,\n  chToSfHash : Word8Vector.vector\n} -> {client : Word8Vector.vector, server : Word8Vector.vector, exporter : Word8Vector.vector}",
      "doc": "`appTrafficSecrets {hash, masterSecret, chToSfHash}` returns `{client, server, exporter}` application secrets.\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-apptrafficsecrets"
     },
     {
      "kind": "val",
      "name": "resumptionMasterSecret",
-     "spec": "val resumptionMasterSecret : {hash : Kdf.kdf_hash, masterSecret : Word8Vector.vector, chToCfHash : Word8Vector.vector} -> Word8Vector.vector",
+     "spec": "val resumptionMasterSecret : {hash : CryptoHash.alg, masterSecret : Word8Vector.vector, chToCfHash : Word8Vector.vector} -> Word8Vector.vector",
      "doc": "`resumptionMasterSecret {hash, masterSecret, chToCfHash}` computes `Derive-Secret(masterSecret, \"res master\", chToCfHash)`.\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-resumptionmastersecret"
     },
     {
      "kind": "val",
      "name": "resumptionPsk",
-     "spec": "val resumptionPsk : {hash : Kdf.kdf_hash, resumptionMaster : Word8Vector.vector, ticketNonce : Word8Vector.vector} -> Word8Vector.vector",
+     "spec": "val resumptionPsk : {hash : CryptoHash.alg, resumptionMaster : Word8Vector.vector, ticketNonce : Word8Vector.vector} -> Word8Vector.vector",
      "doc": "`resumptionPsk {hash, resumptionMaster, ticketNonce}` computes the per-ticket PSK (`\"resumption\"`).\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-resumptionpsk"
     },
@@ -1186,21 +1186,21 @@
     {
      "kind": "val",
      "name": "nextTrafficSecret",
-     "spec": "val nextTrafficSecret : {hash : Kdf.kdf_hash, secret : Word8Vector.vector} -> Word8Vector.vector",
+     "spec": "val nextTrafficSecret : {hash : CryptoHash.alg, secret : Word8Vector.vector} -> Word8Vector.vector",
      "doc": "`nextTrafficSecret {hash, secret}` rotates a TLS 1.3 application traffic secret (`\"traffic upd\"`).\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-nexttrafficsecret"
     },
     {
      "kind": "val",
      "name": "finishedKey",
-     "spec": "val finishedKey : {hash : Kdf.kdf_hash, baseKey : Word8Vector.vector} -> Word8Vector.vector",
+     "spec": "val finishedKey : {hash : CryptoHash.alg, baseKey : Word8Vector.vector} -> Word8Vector.vector",
      "doc": "`finishedKey {hash, baseKey}` computes `HKDF-Expand-Label(baseKey, \"finished\", \"\", Hash.length)`.\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-finishedkey"
     },
     {
      "kind": "val",
      "name": "finishedVerifyData",
-     "spec": "val finishedVerifyData : {hash : Kdf.kdf_hash, finishedKey : Word8Vector.vector, transcriptHash : Word8Vector.vector} -> Word8Vector.vector",
+     "spec": "val finishedVerifyData : {hash : CryptoHash.alg, finishedKey : Word8Vector.vector, transcriptHash : Word8Vector.vector} -> Word8Vector.vector",
      "doc": "`finishedVerifyData {hash, finishedKey, transcriptHash}` computes `HMAC(finishedKey, transcriptHash)`.\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-finishedverifydata"
     },
@@ -1214,21 +1214,21 @@
     {
      "kind": "val",
      "name": "exportKeyingMaterial13",
-     "spec": "val exportKeyingMaterial13 : {\n  hash : Kdf.kdf_hash,\n  exporterMaster : Word8Vector.vector,\n  label : string,\n  context : Word8Vector.vector,\n  length : int\n} -> Word8Vector.vector",
+     "spec": "val exportKeyingMaterial13 : {\n  hash : CryptoHash.alg,\n  exporterMaster : Word8Vector.vector,\n  label : string,\n  context : Word8Vector.vector,\n  length : int\n} -> Word8Vector.vector",
      "doc": "`exportKeyingMaterial13 spec` derives `length` bytes per RFC 8446 section 7.5 (`\"exporter\"`).\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-exportkeyingmaterial13"
     },
     {
      "kind": "val",
      "name": "tls12MasterSecret",
-     "spec": "val tls12MasterSecret : {\n  hash : Kdf.kdf_hash,\n  preMaster : Word8Vector.vector,\n  clientRandom : Word8Vector.vector,\n  serverRandom : Word8Vector.vector\n} -> Word8Vector.vector",
+     "spec": "val tls12MasterSecret : {\n  hash : CryptoHash.alg,\n  preMaster : Word8Vector.vector,\n  clientRandom : Word8Vector.vector,\n  serverRandom : Word8Vector.vector\n} -> Word8Vector.vector",
      "doc": "`tls12MasterSecret spec` derives the 48-byte TLS 1.2 master secret (`\"master secret\"`).\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-tls12mastersecret"
     },
     {
      "kind": "val",
      "name": "tls12ExtendedMasterSecret",
-     "spec": "val tls12ExtendedMasterSecret : {\n  hash : Kdf.kdf_hash,\n  preMaster : Word8Vector.vector,\n  sessionHash : Word8Vector.vector\n} -> Word8Vector.vector",
+     "spec": "val tls12ExtendedMasterSecret : {\n  hash : CryptoHash.alg,\n  preMaster : Word8Vector.vector,\n  sessionHash : Word8Vector.vector\n} -> Word8Vector.vector",
      "doc": "`tls12ExtendedMasterSecret spec` derives the 48-byte RFC 7627 Extended Master Secret (`\"extended master secret\"`).\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-tls12extendedmastersecret"
     },
@@ -1242,14 +1242,14 @@
     {
      "kind": "val",
      "name": "tls12VerifyData",
-     "spec": "val tls12VerifyData : {\n  hash : Kdf.kdf_hash,\n  masterSecret : Word8Vector.vector,\n  isClient : bool,\n  transcriptHash : Word8Vector.vector\n} -> Word8Vector.vector",
+     "spec": "val tls12VerifyData : {\n  hash : CryptoHash.alg,\n  masterSecret : Word8Vector.vector,\n  isClient : bool,\n  transcriptHash : Word8Vector.vector\n} -> Word8Vector.vector",
      "doc": "`tls12VerifyData spec` derives the 12-byte TLS 1.2 `Finished` `verify_data`.\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-tls12verifydata"
     },
     {
      "kind": "val",
      "name": "exportKeyingMaterial12",
-     "spec": "val exportKeyingMaterial12 : {\n  hash : Kdf.kdf_hash,\n  masterSecret : Word8Vector.vector,\n  clientRandom : Word8Vector.vector,\n  serverRandom : Word8Vector.vector,\n  label : string,\n  context : Word8Vector.vector option,\n  length : int\n} -> Word8Vector.vector",
+     "spec": "val exportKeyingMaterial12 : {\n  hash : CryptoHash.alg,\n  masterSecret : Word8Vector.vector,\n  clientRandom : Word8Vector.vector,\n  serverRandom : Word8Vector.vector,\n  label : string,\n  context : Word8Vector.vector option,\n  length : int\n} -> Word8Vector.vector",
      "doc": "`exportKeyingMaterial12 spec` derives `length` bytes per RFC 5705.\n\n",
      "page": "sig/TLS_KEY_SCHEDULE.md#val-exportkeyingmaterial12"
     },
@@ -1430,7 +1430,7 @@
    ]
   },
   "TLS_QUIC": {
-   "doc": "RFC 9001 (QUIC-TLS v1) and RFC 9369 (QUIC v2) TLS 1.3 handshake engine over\nQUIC `CRYPTO` frames, plus Initial secret, packet key/IV, and AES/ChaCha20\nheader-protection mask derivation for future HTTP/3 and QUIC stacks.\n\n**See also** `TLS_ENGINE`, `TLS_KEY_SCHEDULE`, `TLS_CONFIG`\n\n",
+   "doc": "RFC 9001 (QUIC-TLS v1) and RFC 9369 (QUIC v2) TLS 1.3 handshake engine over\nQUIC `CRYPTO` frames (QUIC packet protection lives in `lib/quic`).\n\n**See also** `TLS_ENGINE`, `TLS_KEY_SCHEDULE`, `TLS_CONFIG`\n\n",
    "page": "sig/TLS_QUIC.md",
    "members": [
     {
@@ -1516,76 +1516,6 @@
      "spec": "val exportKeyingMaterial : quic_engine * {label : string, context : Word8Vector.vector option, length : int} -> Word8Vector.vector",
      "doc": "`exportKeyingMaterial (q, spec)` derives RFC 8446 section 7.5 exporter keying material once established.\n\n",
      "page": "sig/TLS_QUIC.md#val-exportkeyingmaterial"
-    },
-    {
-     "kind": "val",
-     "name": "deriveInitialSecrets",
-     "spec": "val deriveInitialSecrets : {version : Word32.word, dcid : Word8Vector.vector} -> {\n  clientInitialSecret : Word8Vector.vector,\n  serverInitialSecret : Word8Vector.vector\n}",
-     "doc": "`deriveInitialSecrets {version, dcid}` derives `{clientInitialSecret, serverInitialSecret}` from destination connection ID `dcid` for QUIC v1 or v2.\n\n",
-     "page": "sig/TLS_QUIC.md#val-deriveinitialsecrets"
-    },
-    {
-     "kind": "val",
-     "name": "derivePacketKeys",
-     "spec": "val derivePacketKeys : {\n  version : Word32.word,\n  suite : TlsTypes.cipher_suite,\n  secret : Word8Vector.vector\n} -> {\n  key : Word8Vector.vector,\n  iv : Word8Vector.vector,\n  hp : Word8Vector.vector\n}",
-     "doc": "`derivePacketKeys {version, suite, secret}` derives QUIC packet `{key, iv, hp}` (`\"quic key\"`/`\"quic iv\"`/`\"quic hp\"`, or `\"quicv2 ...\"` for v2).\n\n",
-     "page": "sig/TLS_QUIC.md#val-derivepacketkeys"
-    },
-    {
-     "kind": "type",
-     "name": "packet_cipher",
-     "spec": "type packet_cipher",
-     "doc": "Pre-expanded QUIC per-encryption-level packet protection context (AEAD + header protection).\n\n",
-     "page": "sig/TLS_QUIC.md#type-packet_cipher"
-    },
-    {
-     "kind": "val",
-     "name": "headerProtectMask",
-     "spec": "val headerProtectMask : {\n  suite : TlsTypes.cipher_suite,\n  hpKey : Word8Vector.vector,\n  sample16 : Word8Vector.vector\n} -> Word8Vector.vector",
-     "doc": "`headerProtectMask {suite, hpKey, sample16}` computes the 5-byte QUIC header-protection mask over 16-byte `sample16` using `Aes.encryptBlock` or `ChaCha20.block`.\n\n",
-     "page": "sig/TLS_QUIC.md#val-headerprotectmask"
-    },
-    {
-     "kind": "val",
-     "name": "nextPacketSecret",
-     "spec": "val nextPacketSecret : {\n  version : Word32.word,\n  suite : TlsTypes.cipher_suite,\n  secret : Word8Vector.vector\n} -> Word8Vector.vector",
-     "doc": "`nextPacketSecret {version, suite, secret}` derives the next 1-RTT QUIC key-update secret (`\"quic ku\"` for v1, `\"quicv2 ku\"` for v2, RFC 9001 section 6.1).\n\n",
-     "page": "sig/TLS_QUIC.md#val-nextpacketsecret"
-    },
-    {
-     "kind": "val",
-     "name": "retryIntegrityTag",
-     "spec": "val retryIntegrityTag : {\n  version : Word32.word,\n  origDcid : Word8Vector.vector,\n  retryPacketWithoutTag : Word8Vector.vector\n} -> Word8Vector.vector",
-     "doc": "`retryIntegrityTag {version, origDcid, retryPacketWithoutTag}` computes the 16-byte RFC 9001 section 5.8 / RFC 9369 section 3.3.3 Retry Integrity Tag.\n\n",
-     "page": "sig/TLS_QUIC.md#val-retryintegritytag"
-    },
-    {
-     "kind": "val",
-     "name": "preparePacketCipher",
-     "spec": "val preparePacketCipher : {\n  version : Word32.word,\n  suite : TlsTypes.cipher_suite,\n  secret : Word8Vector.vector\n} -> packet_cipher",
-     "doc": "`preparePacketCipher {version, suite, secret}` pre-expands packet AEAD (`CryptoAead.ctx`) and header-protection key schedules once per key phase.\n\n",
-     "page": "sig/TLS_QUIC.md#val-preparepacketcipher"
-    },
-    {
-     "kind": "val",
-     "name": "sealPacket",
-     "spec": "val sealPacket : packet_cipher * {\n  packetNumber : Word64.word,\n  header : Word8Vector.vector,\n  plaintext : Word8Vector.vector\n} -> Word8Vector.vector",
-     "doc": "`sealPacket (c, {packetNumber, header, plaintext})` encrypts and authenticates a QUIC packet payload returning `ciphertext || tag`.\n\n",
-     "page": "sig/TLS_QUIC.md#val-sealpacket"
-    },
-    {
-     "kind": "val",
-     "name": "openPacket",
-     "spec": "val openPacket : packet_cipher * {\n  packetNumber : Word64.word,\n  header : Word8Vector.vector,\n  ciphertextAndTag : Word8Vector.vector\n} -> Word8Vector.vector option",
-     "doc": "`openPacket (c, {packetNumber, header, ciphertextAndTag})` verifies the AEAD tag and decrypts a QUIC packet payload, returning `NONE` on failure.\n\n",
-     "page": "sig/TLS_QUIC.md#val-openpacket"
-    },
-    {
-     "kind": "val",
-     "name": "packetHpMask",
-     "spec": "val packetHpMask : packet_cipher * Word8Vector.vector -> Word8Vector.vector",
-     "doc": "`packetHpMask (c, sample16)` computes the 5-byte QUIC header-protection mask using pre-expanded key schedules on `c`.\n\n",
-     "page": "sig/TLS_QUIC.md#val-packethpmask"
     }
    ]
   },
@@ -1986,8 +1916,8 @@
     {
      "kind": "val",
      "name": "suiteHash",
-     "spec": "val suiteHash : cipher_suite -> Kdf.kdf_hash",
-     "doc": "`suiteHash s` returns the transcript/PRF/HKDF digest algorithm for `s` (`KdfSha256` or `KdfSha384`).\n\n",
+     "spec": "val suiteHash : cipher_suite -> CryptoHash.alg",
+     "doc": "`suiteHash s` returns the transcript/PRF/HKDF digest algorithm for `s` (`CryptoHash.Sha256` or `CryptoHash.Sha384`).\n\n",
      "page": "sig/TLS_TYPES.md#val-suitehash"
     },
     {

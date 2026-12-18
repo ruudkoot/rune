@@ -1,6 +1,6 @@
 # structure IdnaSecurity
 
-[Internationalized domain names](../README.md) &rsaquo; IDNA &rsaquo; [Structures](../structures.md) &rsaquo; **IdnaSecurity**
+[Internationalized domain names](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **IdnaSecurity**
 
 |  |  |
 | --- | --- |

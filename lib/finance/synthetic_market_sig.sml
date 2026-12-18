@@ -3,7 +3,7 @@
    FX/IR smiles, rating-tiered CDS curves, PSD cross-asset correlation matrices,
    historical fixing paths, and a standard multi-currency environment.
 
-   Area: Finance *)
+   Area: Mathematics, time, and finance *)
 signature SYNTHETIC_MARKET =
 sig
   (* Parametric yield-curve regime shape for Nelson-Siegel-Svensson quote generation. *)

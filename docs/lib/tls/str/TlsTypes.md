@@ -1,6 +1,6 @@
 # structure TlsTypes
 
-[Transport Layer Security](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **TlsTypes**
+[Transport Layer Security](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **TlsTypes**
 
 |  |  |
 | --- | --- |
@@ -45,7 +45,7 @@ What each means is on [`TLS_TYPES`](../sig/TLS_TYPES.md); the types are this str
 | val | [`suiteAuth`](../sig/TLS_TYPES.md#val-suiteauth) | `cipher_suite -> auth_type` |
 | val | [`suiteCode`](../sig/TLS_TYPES.md#val-suitecode) | `cipher_suite -> Word16.word` |
 | val | [`suiteFromCode`](../sig/TLS_TYPES.md#val-suitefromcode) | `Word16.word -> cipher_suite option` |
-| val | [`suiteHash`](../sig/TLS_TYPES.md#val-suitehash) | `cipher_suite -> Kdf.kdf_hash` |
+| val | [`suiteHash`](../sig/TLS_TYPES.md#val-suitehash) | `cipher_suite -> CryptoHash.alg` |
 | val | [`suiteHashLen`](../sig/TLS_TYPES.md#val-suitehashlen) | `cipher_suite -> int` |
 | val | [`suiteToString`](../sig/TLS_TYPES.md#val-suitetostring) | `cipher_suite -> string` |
 | val | [`suiteVersion`](../sig/TLS_TYPES.md#val-suiteversion) | `cipher_suite -> version` |

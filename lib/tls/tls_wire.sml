@@ -62,13 +62,13 @@ struct
   type cert_request13 = {context : Word8Vector.vector, extensions : raw_ext list}
 
   val hrrMagic : Word8Vector.vector =
-    Byte.stringToBytes (Option.valOf (Hex.toBytes "cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c"))
+    Option.valOf (Hex.decode "cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c")
 
   val downgrade12Sentinel : Word8Vector.vector =
-    Byte.stringToBytes (Option.valOf (Hex.toBytes "444f574e47524401"))
+    Option.valOf (Hex.decode "444f574e47524401")
 
   val downgrade11Sentinel : Word8Vector.vector =
-    Byte.stringToBytes (Option.valOf (Hex.toBytes "444f574e47524400"))
+    Option.valOf (Hex.decode "444f574e47524400")
 
   val emptyRenegInfoScsv : Word16.word = 0wx00FF
   val fallbackScsv : Word16.word = 0wx5600

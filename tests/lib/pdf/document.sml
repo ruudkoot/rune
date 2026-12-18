@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode color geom2d icc image jpeg tiff opentype *)
+(* libraries: test/unit unicode color geom2d icc image jpeg tiff opentype pretty xml *)
 (* PDF M9 Document & Page tests: page geometry, inherited /Pages tree, multi-stream
    /Contents concatenation, XMP /Metadata via lib/xml (uncompressed + PDF/A-4
    pdfaid + RDF attribute shorthand), /OutputIntents, doubly-linked /Outlines,
@@ -278,13 +278,37 @@ struct
                       Pdf.extractPageText (d3, p0) = "AVA World\nSecond Line")
     in () end
 
+  fun testFileIoToPrettyAndWrapXmp () =
+    let
+      val tmpPath = OS.FileSys.tmpName ()
+      val (d1, _) = Pdf.addBlankPage (Pdf.empty (), PdfPage.a4)
+      val d2 = Pdf.withXmpMetadata {
+        title = SOME "FileIO PDF", authors = ["Rune"], subject = NONE, keywords = ["pdf"],
+        creatorTool = NONE, producer = NONE, createDate = NONE, modifyDate = NONE, pdfaPart = NONE
+      } d1
+      val () = Pdf.writeAtomic (tmpPath, d2)
+      val d3 = Pdf.openFile tmpPath
+      val () = (OS.FileSys.remove tmpPath) handle OS.SysErr _ => ()
+      val summary = Pretty.render 80 (Pdf.toPretty d3)
+      val rdfNs = XmlBuild.ns {prefix = SOME "rdf", uri = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"}
+      val pkt = Byte.bytesToString (Pdf.wrapXmpPacket (#el rdfNs "RDF" [#decl rdfNs] []))
+    in
+      check ("Pdf.writeAtomic + openFile roundtrip",
+             Pdf.pageCount d3 = 1 andalso #title (Option.valOf (Pdf.xmpMetadata d3)) = SOME "FileIO PDF");
+      check ("Pdf.toPretty includes version and page count",
+             String.isSubstring "PDF 2.0" summary andalso String.isSubstring "1 page" summary);
+      check ("Pdf.wrapXmpPacket emits xpacket wrapper",
+             String.isSubstring "<?xpacket begin=" pkt andalso String.isSubstring "<?xpacket end=\"w\"?>" pkt)
+    end
+
   val tests =
     Test.describe "pdf/document"
       [Test.it "page-boxes-and-rotation" testPageBoxesAndRotation,
        Test.it "inherited-pages-and-multi-contents" testInheritedPagesAndMultiContents,
        Test.it "xmp-uncompressed-and-attr-form" testXmpMetadataUncompressedAndAttrForm,
        Test.it "output-intents-outlines-links-structtree" testOutputIntentsOutlinesLinksAndStructTree,
-       Test.it "text-extraction-features" testTextExtractionFeatures]
+       Test.it "text-extraction-features" testTextExtractionFeatures,
+       Test.it "file-io-pretty-and-xmp-wrapper" testFileIoToPrettyAndWrapXmp]
 end
 
 structure PdfDocumentTestsMain =

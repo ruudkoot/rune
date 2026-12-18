@@ -76,7 +76,7 @@ sig
   val openFileWith : limits -> string -> cfb
 
   (* `openSource lim src` opens a CFB container backed by `src` under `lim`. *)
-  val openSource : limits -> ArchiveIo.source -> cfb
+  val openSource : limits -> ByteSource.source -> cfb
 
   (* `close c` closes the underlying source (idempotent). *)
   val close : cfb -> unit

@@ -4,7 +4,7 @@
    Events carry lexical representations and pure `eqtype` payloads so streaming
    runs in O(depth) live heap over multi-hundred-megabyte TOML inputs.
 
-   Area: TOML *)
+   Area: Data formats *)
 signature TOML_STREAM =
 sig
   (* Presentation style of a TOML string literal. *)

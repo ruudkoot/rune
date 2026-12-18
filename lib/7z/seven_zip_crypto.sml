@@ -112,9 +112,10 @@ struct
         fail ("KDF-LIMIT", "7zAES numCyclesPower (" ^ Int.toString cycles ^ ") exceeds maxCyclesPower (" ^ Int.toString maxCyclesPower ^ ")")
       else
         let
-          val totalRounds = Word.toInt (Word.<< (0w1, Word.fromInt cycles))
+          val totalRounds = IntInf.<< (IntInf.fromInt 1, Word.fromInt cycles)
           val unitLen = saltLen + pwdLen + 8
-          val batchSize = Int.min (totalRounds, 256)
+          val batchSize =
+            if IntInf.< (totalRounds, IntInf.fromInt 256) then IntInf.toInt totalRounds else 256
           val buf = Word8Array.array (batchSize * unitLen, 0w0)
           fun initSlot s =
             if s >= batchSize then ()
@@ -126,28 +127,32 @@ struct
               in cpS 0; cpP 0; initSlot (s + 1) end
           val () = initSlot 0
 
-          fun stampCounter (slotBase, roundNum) =
+          fun stampCounter (slotBase : int, roundNum : IntInf.int) =
             let
               val cOff = slotBase + saltLen + pwdLen
-              val w = Word32.fromInt roundNum
+              val w = Word64.fromLargeInt roundNum
+              fun putB (i, sh) =
+                Word8Array.update (buf, cOff + i,
+                  Word8.fromLargeWord (Word64.toLargeWord (Word64.andb (Word64.>> (w, sh), 0wxFF))))
             in
-              Word8Array.update (buf, cOff,     Word8.fromLargeWord (Word32.toLargeWord (Word32.andb (w, 0wxFF))));
-              Word8Array.update (buf, cOff + 1, Word8.fromLargeWord (Word32.toLargeWord (Word32.andb (Word32.>> (w, 0w8), 0wxFF))));
-              Word8Array.update (buf, cOff + 2, Word8.fromLargeWord (Word32.toLargeWord (Word32.andb (Word32.>> (w, 0w16), 0wxFF))));
-              Word8Array.update (buf, cOff + 3, Word8.fromLargeWord (Word32.toLargeWord (Word32.andb (Word32.>> (w, 0w24), 0wxFF))))
+              putB (0, 0w0);  putB (1, 0w8);  putB (2, 0w16); putB (3, 0w24);
+              putB (4, 0w32); putB (5, 0w40); putB (6, 0w48); putB (7, 0w56)
             end
 
-          fun runBatches (done, ctx) =
-            if done >= totalRounds then ctx
+          fun runBatches (done : IntInf.int, ctx) =
+            if IntInf.>= (done, totalRounds) then ctx
             else
               let
-                val count = Int.min (batchSize, totalRounds - done)
-                fun stamp j = if j >= count then () else (stampCounter (j * unitLen, done + j); stamp (j + 1))
+                val rem = IntInf.- (totalRounds, done)
+                val count = if IntInf.< (rem, IntInf.fromInt batchSize) then IntInf.toInt rem else batchSize
+                fun stamp j =
+                  if j >= count then ()
+                  else (stampCounter (j * unitLen, IntInf.+ (done, IntInf.fromInt j)); stamp (j + 1))
                 val () = stamp 0
                 val chunk = Word8ArraySlice.vector (Word8ArraySlice.slice (buf, 0, SOME (count * unitLen)))
                 val ctx' = Sha256.updateBytes (ctx, chunk)
-              in runBatches (done + count, ctx') end
-          val finalCtx = runBatches (0, Sha256.empty)
+              in runBatches (IntInf.+ (done, IntInf.fromInt count), ctx') end
+          val finalCtx = runBatches (IntInf.fromInt 0, Sha256.empty)
         in Sha256.finishBytes finalCtx end
     end
 
@@ -158,7 +163,7 @@ struct
       val iv = padIv16 (#iv props)
     in
       Aes.cbcEncryptZeroPad {key = key, iv = iv, data = data}
-      handle Aes.AesError {code, message} => fail (code, message)
+      handle CryptoError.CryptoError {code, message} => fail (code, message)
     end
 
   fun decrypt {password : string, props : aes_props, maxCyclesPower : int,
@@ -173,7 +178,7 @@ struct
         val iv = padIv16 (#iv props)
         val plainPad =
           Aes.cbcDecrypt {key = key, iv = iv, data = data}
-          handle Aes.AesError {code, message} => fail (code, message)
+          handle CryptoError.CryptoError {code, message} => fail (code, message)
         val pLen = Word8Vector.length plainPad
         val uLen = IntInf.toInt (IntInf.min (unpackSize, IntInf.fromInt pLen))
       in
@@ -181,34 +186,33 @@ struct
         else Word8VectorSlice.vector (Word8VectorSlice.slice (plainPad, 0, SOME uLen))
       end
 
-  val nonceSeq = ref (0w1 : Word64.word)
-
   fun makeRandomProps {cyclesPower : int, saltLen : int, ivLen : int, seed : Word64.word option} : aes_props =
     let
       val () = if cyclesPower < 0 orelse cyclesPower > 63 then fail ("CRYPTO-PROPS", "cyclesPower out of range") else ()
       val () = if saltLen < 0 orelse saltLen > 16 orelse ivLen < 0 orelse ivLen > 16 then
                  fail ("CRYPTO-PROPS", "saltLen/ivLen must be 0..16")
                else ()
-      val seedVal =
+      val (salt, ivRaw) =
         case seed of
-          SOME s => s
-        | NONE =>
+          NONE =>
+            (if saltLen = 0 then Word8Vector.fromList [] else CryptoRandom.osBytes saltLen,
+             if ivLen = 0 then Word8Vector.fromList [] else CryptoRandom.osBytes ivLen)
+        | SOME s =>
             let
-              val t = Word64.fromLargeInt (Time.toMicroseconds (Time.now ()))
-              val seq = !nonceSeq
-              val () = nonceSeq := Word64.+ (seq, 0w1)
-            in Word64.xorb (t, Word64.* (seq, 0wx9E3779B97F4A7C15)) end
-      val rng0 = Random.fromSeed seedVal
-      fun drawVec (0, g) = (Word8Vector.fromList [], g)
-        | drawVec (k, g) =
-            let
-              val arr = Word8Array.array (k, 0w0)
-              fun lp (i, r) =
-                if i >= k then r
-                else let val (b, r') = Random.int (0, 255) r in Word8Array.update (arr, i, Word8.fromInt b); lp (i + 1, r') end
-              val g' = lp (0, g)
-            in (Word8Array.vector arr, g') end
-      val (salt, rng1) = drawVec (saltLen, rng0)
-      val (ivRaw, _) = drawVec (ivLen, rng1)
+              val rng0 = Random.fromSeed s
+              fun drawVec (0, g) = (Word8Vector.fromList [], g)
+                | drawVec (k, g) =
+                    let
+                      val arr = Word8Array.array (k, 0w0)
+                      fun lp (i, r) =
+                        if i >= k then r
+                        else let val (b, r') = Random.int (0, 255) r in Word8Array.update (arr, i, Word8.fromInt b); lp (i + 1, r') end
+                      val g' = lp (0, g)
+                    in (Word8Array.vector arr, g') end
+              val (sv, rng1) = drawVec (saltLen, rng0)
+              val (ivV, _) = drawVec (ivLen, rng1)
+            in
+              (sv, ivV)
+            end
     in {numCyclesPower = cyclesPower, salt = salt, iv = padIv16 ivRaw} end
 end

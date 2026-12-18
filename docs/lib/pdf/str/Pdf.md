@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`PDF`](../sig/PDF.md) |
 | Status | required |
-| Members | 43 |
+| Members | 46 |
 | Tests | not listed |
 | Source | [lib/pdf/pdf.sml](../../../../lib/pdf/pdf.sml) |
 
@@ -37,21 +37,23 @@ What each means is on [`PDF`](../sig/PDF.md); the types are this structure's own
 | val | [`addJpeg`](../sig/PDF.md#val-addjpeg) | `document * string * Word8Vector.vector -> document * string` |
 | val | [`addTiffG4`](../sig/PDF.md#val-addtiffg4) | `document * string * Word8Vector.vector -> document * string` |
 | val | [`buildXmpPacket`](../sig/PDF.md#val-buildxmppacket) | `xmp_info -> Word8Vector.vector` |
-| val | [`buildXmpRdfPacket`](../sig/PDF.md#val-buildxmprdfpacket) | `RdfGraph.graph -> Word8Vector.vector` |
 | val | [`catalogRef`](../sig/PDF.md#val-catalogref) | `document -> {gen : int, objNum : int}` |
 | val | [`defaultLimits`](../sig/PDF.md#val-defaultlimits) | `limits` |
 | val | [`defaultWriteOptions`](../sig/PDF.md#val-defaultwriteoptions) | `write_options` |
 | val | [`empty`](../sig/PDF.md#val-empty) | `unit -> document` |
+| val | [`emptyWith`](../sig/PDF.md#val-emptywith) | `version -> document` |
 | val | [`emptyXmp`](../sig/PDF.md#val-emptyxmp) | `xmp_info` |
 | val | [`extractPageText`](../sig/PDF.md#val-extractpagetext) | `document * int -> string` |
 | val | [`getPage`](../sig/PDF.md#val-getpage) | `document * int -> PdfPage.page` |
+| val | [`openFile`](../sig/PDF.md#val-openfile) | `string -> document` |
+| val | [`openFileWithLimits`](../sig/PDF.md#val-openfilewithlimits) | `limits -> string -> document` |
 | val | [`pageCount`](../sig/PDF.md#val-pagecount) | `document -> int` |
 | val | [`pages`](../sig/PDF.md#val-pages) | `document -> PdfPage.page vector` |
 | val | [`parse`](../sig/PDF.md#val-parse) | `Word8Vector.vector -> document` |
 | val | [`parseWithLimits`](../sig/PDF.md#val-parsewithlimits) | `limits -> Word8Vector.vector -> document` |
 | val | [`parseXmpPacket`](../sig/PDF.md#val-parsexmppacket) | `Word8Vector.vector -> xmp_info` |
-| val | [`parseXmpRdfGraph`](../sig/PDF.md#val-parsexmprdfgraph) | `Word8Vector.vector -> RdfGraph.graph` |
 | val | [`store`](../sig/PDF.md#val-store) | `document -> PdfCos.store` |
+| val | [`toPretty`](../sig/PDF.md#val-topretty) | `document -> unit Pretty.doc` |
 | val | [`updatePage`](../sig/PDF.md#val-updatepage) | `document * int * (PdfPage.page -> PdfPage.page) -> document` |
 | val | [`version`](../sig/PDF.md#val-version) | `document -> version` |
 | val | [`withOutlines`](../sig/PDF.md#val-withoutlines) | `outline_item list -> document -> document` |
@@ -59,12 +61,13 @@ What each means is on [`PDF`](../sig/PDF.md); the types are this structure's own
 | val | [`withStore`](../sig/PDF.md#val-withstore) | `PdfCos.store -> document -> document` |
 | val | [`withStructTree`](../sig/PDF.md#val-withstructtree) | `struct_elem -> document -> document` |
 | val | [`withXmpMetadata`](../sig/PDF.md#val-withxmpmetadata) | `xmp_info -> document -> document` |
-| val | [`withXmpRdfGraph`](../sig/PDF.md#val-withxmprdfgraph) | `RdfGraph.graph -> document -> document` |
+| val | [`wrapXmpPacket`](../sig/PDF.md#val-wrapxmppacket) | `{attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list} -> Word8Vector.vector` |
 | val | [`write`](../sig/PDF.md#val-write) | `document -> Word8Vector.vector` |
+| val | [`writeAtomic`](../sig/PDF.md#val-writeatomic) | `string * document -> unit` |
+| val | [`writeFile`](../sig/PDF.md#val-writefile) | `string * document -> unit` |
 | val | [`writeIncremental`](../sig/PDF.md#val-writeincremental) | `{modified : document, original : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`writeWith`](../sig/PDF.md#val-writewith) | `write_options -> document -> Word8Vector.vector` |
 | val | [`xmpMetadata`](../sig/PDF.md#val-xmpmetadata) | `document -> xmp_info option` |
-| val | [`xmpRdfGraph`](../sig/PDF.md#val-xmprdfgraph) | `document -> RdfGraph.graph option` |
 
 ---
 

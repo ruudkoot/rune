@@ -22,6 +22,10 @@ struct
         let val b = Flac.encodeWith {container = Flac.NativeFlac, level = lvl, blockSize = NONE, bitsPerSample = NONE, emitSeekTable = true, verify = true, metadata = Flac.defaultMetadata} a
         in Audio.toCompactBytes (Flac.decodeWithLimits Flac.strictLimits b) = Audio.toCompactBytes a end
 
+      (* Bug #13: Full-scale 32-bit PCM alternating extreme samples (residuals exceed 31-bit int) *)
+      val s32Ext = Audio.tabulate {frames = 256, sampleRate = 48000, format = Audio.S32, layout = Audio.Mono, packing = Audio.Interleaved}
+        (fn (i, _) => if i mod 2 = 0 then 0.999999 else ~0.999999)
+
       (* Non-byte-multiple 12-bit and 20-bit FLAC streams *)
       val flac12 = Flac.encodeWith {container = Flac.NativeFlac, level = 5, blockSize = NONE, bitsPerSample = SOME 12, emitSeekTable = false, verify = true, metadata = Flac.defaultMetadata} s16
       val h12 = Flac.inspectHeader flac12
@@ -35,6 +39,7 @@ struct
       check ("Bit-exact lossless roundtrip across S8/S16/S24/S32, Mono/Stereo/5.1/7.1, and levels 0/3/5/8",
              rtStrict 0 s16 andalso rtStrict 3 s16 andalso rtStrict 5 s16 andalso rtStrict 8 s16
              andalso rtStrict 5 s8 andalso rtStrict 5 s24 andalso rtStrict 5 s32
+             andalso rtStrict 0 s32Ext andalso rtStrict 5 s32Ext
              andalso rtStrict 5 s51 andalso rtStrict 5 s71);
       check ("12-bit & 20-bit non-byte-aligned FLAC streams and RFC 9639 Ogg FLAC 5.1 roundtrip strictly",
              #bitsPerSample (#streamInfo h12) = 12

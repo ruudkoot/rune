@@ -1,4 +1,4 @@
-(* libraries: test/unit *)
+(* libraries: test/unit checksum *)
 (* Checksums: IEEE 802.3 CRC-32 (RFC 1952) and Adler-32 (RFC 1950) vectors,
    NMAX chunking boundaries, and incremental slice equivalence. *)
 structure CompressChecksumsTests =

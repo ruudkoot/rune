@@ -1,4 +1,4 @@
-(* Full WHATWG HTML Living Standard §13.2.5 80-state streaming tokenizer
+(* Full WHATWG HTML Living Standard section 13.2.5 80-state streaming tokenizer
    (pull reader, pure incremental push decoder) and symmetric bounded-memory
    streaming writer. *)
 
@@ -46,7 +46,7 @@ struct
       val n = size s
       val buf = CharBuf.new (n + 16)
       fun loop i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i) in
             if c = #"&" then (CharBuf.pushString (buf, "&amp;"); loop (i + 1))
@@ -74,7 +74,7 @@ struct
       val n = size s
       val buf = CharBuf.new (n + 16)
       fun loop i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i) in
             if c = #"&" then (CharBuf.pushString (buf, "&amp;"); loop (i + 1))
@@ -82,6 +82,13 @@ struct
             else if #escapeNbsp opts andalso i + 1 < n andalso
                     String.sub (s, i) = #"\194" andalso String.sub (s, i + 1) = #"\160" then
               (CharBuf.pushString (buf, "&nbsp;"); loop (i + 2))
+            else if #escapeNonAscii opts andalso ord c >= 128 then
+              let
+                val (cp, width) = case Utf8.decode (s, i) of SOME v => v | NONE => (ord c, 1)
+              in
+                CharBuf.pushString (buf, "&#x" ^ Int.fmt StringCvt.HEX cp ^ ";");
+                loop (i + width)
+              end
             else
               (CharBuf.pushChar (buf, c); loop (i + 1))
           end
@@ -107,7 +114,12 @@ struct
     writerToSink opts (fn s => TextIO.output (strm, s))
 
   fun writerToBinStream opts strm =
-    writerToSink opts (fn s => BinIO.output (strm, Byte.stringToBytes s))
+    let
+      val enc = #encoding opts
+    in
+      writerToSink opts (fn s =>
+        BinIO.output (strm, WhatwgEncoding.encodeString (enc, WhatwgEncoding.EncodeHtmlNumeric, s)))
+    end
 
   fun writeEvent (w : writer, ev : write_event) : unit =
     let
@@ -141,7 +153,8 @@ struct
                               category = HtmlPos.Serialization,
                               code = "unbalanced-tag",
                               message = "unexpected end tag: " ^ name,
-                              span = {source = NONE, startPos = HtmlPos.start, endPos = HtmlPos.start}
+                              span = HtmlPos.emptySpan,
+                              context = NONE
                             }
                     | top :: rest =>
                         if toLowerStr top <> toLowerStr name then
@@ -149,7 +162,8 @@ struct
                             category = HtmlPos.Serialization,
                             code = "unbalanced-tag",
                             message = "mismatched end tag: expected " ^ top ^ ", got " ^ name,
-                            span = {source = NONE, startPos = HtmlPos.start, endPos = HtmlPos.start}
+                            span = HtmlPos.emptySpan,
+                            context = NONE
                           }
                         else
                           stack := rest
@@ -162,9 +176,50 @@ struct
         | WriteRawText s =>
             emit s
         | WriteComment s =>
-            emit ("<!--" ^ s ^ "-->")
+            if String.isPrefix ">" s
+               orelse String.isPrefix "->" s
+               orelse String.isSubstring "<!--" s
+               orelse String.isSubstring "-->" s
+               orelse String.isSubstring "--!>" s
+               orelse String.isSuffix "<!-" s
+            then
+              raise HtmlPos.HtmlError {
+                category = HtmlPos.Serialization,
+                code = "combinator-breakout",
+                message = "HTML comment contains illegal sequence",
+                span = HtmlPos.emptySpan,
+                context = NONE
+              }
+            else emit ("<!--" ^ s ^ "-->")
         | WriteProcessingInstruction {target, data} =>
-            emit ("<?" ^ target ^ " " ^ data ^ "?>")
+            let
+              fun isStart c = Char.isAlpha c orelse c = #"_"
+              fun isRest c = Char.isAlphaNum c orelse c = #"-" orelse c = #"_"
+              val lowered = toLowerStr target
+              val validTarget =
+                String.size target > 0 andalso isStart (String.sub (target, 0))
+                andalso CharVector.all isRest target
+                andalso lowered <> "xml" andalso lowered <> "xml-stylesheet"
+            in
+              if not validTarget then
+                raise HtmlPos.HtmlError {
+                  category = HtmlPos.Serialization,
+                  code = "invalid-pi-target",
+                  message = "Not a valid HTML processing instruction target: " ^ target,
+                  span = HtmlPos.emptySpan,
+                  context = NONE
+                }
+              else if String.isSubstring ">" data then
+                raise HtmlPos.HtmlError {
+                  category = HtmlPos.Serialization,
+                  code = "combinator-breakout",
+                  message = "HTML processing instruction data cannot contain '>'",
+                  span = HtmlPos.emptySpan,
+                  context = NONE
+                }
+              else
+                emit ("<?" ^ target ^ " " ^ data ^ "?>")
+            end
     end
 
   fun finishWriter (w : writer) : unit =
@@ -177,7 +232,8 @@ struct
           category = HtmlPos.Serialization,
           code = "unclosed-tags",
           message = "unclosed tags remaining in writer: " ^ String.concatWith ", " (!stack),
-          span = {source = NONE, startPos = HtmlPos.start, endPos = HtmlPos.start}
+          span = HtmlPos.emptySpan,
+          context = NONE
         }
       else ()
     end

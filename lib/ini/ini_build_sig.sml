@@ -4,7 +4,7 @@
    Every combinator validates UTF-8 strings, dialect section/key naming rules,
    and duplicate policies eagerly.
 
-   Area: INI *)
+   Area: Data formats *)
 signature INI_BUILD =
 sig
   (* An entry item fragment inside a section or root block. *)

@@ -65,9 +65,9 @@ struct
   fun computePageCrc (v : Word8Vector.vector, start : int, pageLen : int) : Word32.word =
     let
       (* Ogg CRC-32 computed over entire page with bytes 22..25 zeroed *)
-      val c1 = Crc32.oggUpdateSlice (Crc32.oggInit, Word8VectorSlice.slice (v, start, SOME 22))
-      val c2 = Crc32.oggUpdate (c1, Word8Vector.fromList [0w0, 0w0, 0w0, 0w0])
-    in Crc32.oggUpdateSlice (c2, Word8VectorSlice.slice (v, start + 26, SOME (pageLen - 26))) end
+      val c1 = Crc32Ogg.updateSlice (Crc32Ogg.init, Word8VectorSlice.slice (v, start, SOME 22))
+      val c2 = Crc32Ogg.update (c1, Word8Vector.fromList [0w0, 0w0, 0w0, 0w0])
+    in Crc32Ogg.finish (Crc32Ogg.updateSlice (c2, Word8VectorSlice.slice (v, start + 26, SOME (pageLen - 26)))) end
 
   fun decodePages (lim : limits) (v : Word8Vector.vector) : page list =
     let
@@ -136,7 +136,7 @@ struct
         List.app (fn s => ByteBuf.pushBytes (buf, s)) segments
       )
       val raw0 = ByteBuf.toVector buf
-      val crc = Crc32.oggCompute raw0
+      val crc = Crc32Ogg.compute raw0
       val () = ByteBuf.setU32LE (buf, 22, crc)
     in ByteBuf.toVector buf end
 
@@ -145,30 +145,55 @@ struct
       val pages = decodePages lim v
       val maxB = #maxPacketBytes lim
       val outRev = ref ([] : packet list)
-      val curChunks = ref ([] : Word8Vector.vector list)
-      val curBytes = ref 0
-      val curBos = ref false
+      type stream_buf = {
+        serial : Word32.word,
+        chunks : Word8Vector.vector list ref,
+        bytes : int ref,
+        bos : bool ref
+      }
+      val streams = ref ([] : stream_buf list)
 
-      fun flushPacket (ser, gran, eos) =
-        let val pkt : packet = {serial = ser, granulePos = gran, bos = !curBos, eos = eos, data = Word8Vector.concat (List.rev (!curChunks))}
-        in outRev := pkt :: !outRev; curChunks := []; curBytes := 0; curBos := false end
+      fun getStream (ser : Word32.word) : stream_buf =
+        case List.find (fn s => #serial s = ser) (!streams) of
+          SOME s => s
+        | NONE =>
+            let val s : stream_buf = {serial = ser, chunks = ref [], bytes = ref 0, bos = ref false}
+            in streams := s :: !streams; s end
+
+      fun flushPacket (st : stream_buf, gran, eos) =
+        let
+          val pkt : packet = {
+            serial = #serial st, granulePos = gran, bos = !(#bos st), eos = eos,
+            data = Word8Vector.concat (List.rev (!(#chunks st)))
+          }
+        in
+          outRev := pkt :: !outRev;
+          #chunks st := [];
+          #bytes st := 0;
+          #bos st := false
+        end
 
       val () = List.app (fn pg =>
         let
+          val st = getStream (#serial pg)
+          val chunks = #chunks st
+          val bytes = #bytes st
+          val bos = #bos st
           val () =
-            if not (#continued pg) andalso not (null (!curChunks)) then
-              (curChunks := []; curBytes := 0; curBos := false)
+            if not (#continued pg) andalso not (null (!chunks)) then
+              (chunks := []; bytes := 0; bos := false)
             else ()
           fun procSegs ([], _) = ()
             | procSegs (seg :: rest, isFirstOnPage) =
                 let
                   val l = Word8Vector.length seg
-                  val () = if null (!curChunks) andalso isFirstOnPage andalso #bos pg then curBos := true else ()
-                  val () = curBytes := !curBytes + l
-                  val () = if !curBytes > maxB then fail (LimitExceeded, NONE, "Ogg packet exceeds maxPacketBytes") else ()
-                  val () = curChunks := seg :: !curChunks
+                  val () = if null (!chunks) andalso isFirstOnPage andalso #bos pg then bos := true else ()
+                  val () =
+                    if l > maxB - !bytes then fail (LimitExceeded, NONE, "Ogg packet exceeds maxPacketBytes")
+                    else bytes := !bytes + l
+                  val () = chunks := seg :: !chunks
                 in
-                  if l < 255 then (flushPacket (#serial pg, #granulePos pg, #eos pg andalso null rest); procSegs (rest, false))
+                  if l < 255 then (flushPacket (st, #granulePos pg, #eos pg andalso null rest); procSegs (rest, false))
                   else procSegs (rest, false)
                 end
         in procSegs (#segments pg, true) end) pages
@@ -242,24 +267,26 @@ struct
       val () = if n < 8 then fail (TruncatedData, SOME 0, "Vorbis comment shorter than 8 bytes") else ()
       val vLen =
         case Binary.u32ToInt (Binary.getU32LE (v, 0)) of
-          SOME k => if 4 + k + 4 > n then fail (TruncatedData, SOME 0, "truncated Vorbis vendor string") else k
+          SOME k => if k < 0 orelse k > n - 8 then fail (TruncatedData, SOME 0, "truncated Vorbis vendor string") else k
         | NONE => fail (InvalidComment, SOME 0, "Vorbis vendor length overflow")
       val vendor = Byte.bytesToString (subVec (v, 4, vLen))
+      val () = if not (Utf8.isValid vendor) then fail (InvalidComment, SOME 4, "invalid UTF-8 in Vorbis vendor string") else ()
       val cntOff = 4 + vLen
       val cnt =
         case Binary.u32ToInt (Binary.getU32LE (v, cntOff)) of
-          SOME k => if k > 65536 then fail (LimitExceeded, SOME cntOff, "Vorbis comment count exceeds 65536") else k
+          SOME k => if k < 0 orelse k > 65536 then fail (LimitExceeded, SOME cntOff, "Vorbis comment count exceeds 65536") else k
         | NONE => fail (InvalidComment, SOME cntOff, "Vorbis comment count overflow")
       fun lp (i, off, acc) =
         if i >= cnt then List.rev acc
-        else if off + 4 > n then fail (TruncatedData, SOME off, "truncated Vorbis comment entry length")
+        else if off > n - 4 then fail (TruncatedData, SOME off, "truncated Vorbis comment entry length")
         else
           let
             val elen =
               case Binary.u32ToInt (Binary.getU32LE (v, off)) of
-                SOME k => if off + 4 + k > n then fail (TruncatedData, SOME off, "truncated Vorbis comment entry") else k
+                SOME k => if k < 0 orelse k > n - off - 4 then fail (TruncatedData, SOME off, "truncated Vorbis comment entry") else k
               | NONE => fail (InvalidComment, SOME off, "Vorbis comment entry length overflow")
             val entry = Byte.bytesToString (subVec (v, off + 4, elen))
+            val () = if not (Utf8.isValid entry) then fail (InvalidComment, SOME (off + 4), "invalid UTF-8 in Vorbis comment") else ()
           in lp (i + 1, off + 4 + elen, splitEq entry :: acc) end
     in {vendor = vendor, comments = lp (0, cntOff + 4, [])} end
 

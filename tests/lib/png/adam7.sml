@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode compress color icc exif image *)
+(* libraries: test/unit unicode checksum compress color icc exif image *)
 (* PNG M5-M6 Adam7 7-pass interlacing tests: empty-pass edge dimensions
    (1x1, 2x1, 1x2, 1x3, 3x1, 3x5, 4x4, 5x3, 7x7, 8x8, 9x9, 13x17, 16x16),
    all native layouts, sub-byte 1/2/4-bit Adam7 decode, and strided subimage encode. *)

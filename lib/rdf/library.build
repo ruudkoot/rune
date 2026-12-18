@@ -1,6 +1,6 @@
 (* Pure Standard ML '97 W3C RDF 1.1/1.2, Serializations, RDFC-1.0, RDFS/OWL 2 RL,
    SHACL Core, and SPARQL 1.1/1.2 library (docs/plans/lib/rdf.md). Rune-only (AGENTS.md). *)
-requires binary collections unicode encoding uri entities pretty xml xdm xsd regex json digest random calendar end
+requires binary collections unicode uri pretty xml xdm xsd regex json digest random calendar end
 exports (signature RDF_ERROR, structure RdfError,
          signature RDF_LIMITS, structure RdfLimits,
          signature RDF_VOCAB, structure RdfVocab,

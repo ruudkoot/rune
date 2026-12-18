@@ -9,7 +9,7 @@
    or a colour of 24 bits; `downgrade` maps one a terminal does not have
    to the nearest it has.
 
-   Area: Terminals *)
+   Area: Text and terminals *)
 signature STYLE =
 sig
   (* A colour: the terminal's own, one of its 16 or of xterm's 256, or one

@@ -1,12 +1,12 @@
 # structure BinaryFloat
 
-[Binary](../README.md) &rsaquo; Data structures and binary &rsaquo; [Structures](../structures.md) &rsaquo; **BinaryFloat**
+[Binary](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; [Structures](../structures.md) &rsaquo; **BinaryFloat**
 
 |  |  |
 | --- | --- |
 | Signature | [`BINARY_FLOAT`](../sig/BINARY_FLOAT.md) |
 | Status | required |
-| Members | 12 |
+| Members | 20 |
 | Tests | not listed |
 | Source | [lib/binary/binary\_float.sml](../../../../lib/binary/binary_float.sml) |
 
@@ -29,13 +29,21 @@ What each means is on [`BINARY_FLOAT`](../sig/BINARY_FLOAT.md); the types are th
 | val | [`encodeF32`](../sig/BINARY_FLOAT.md#val-encodef32) | `Binary.order * real -> Word8Vector.vector` |
 | val | [`encodeF64`](../sig/BINARY_FLOAT.md#val-encodef64) | `Binary.order * real -> Word8Vector.vector` |
 | val | [`getF32`](../sig/BINARY_FLOAT.md#val-getf32) | `Binary.order -> Word8Vector.vector * int -> real` |
+| val | [`getF32Arr`](../sig/BINARY_FLOAT.md#val-getf32arr) | `Binary.order -> Word8Array.array * int -> real` |
 | val | [`getF32BE`](../sig/BINARY_FLOAT.md#val-getf32be) | `Word8Vector.vector * int -> real` |
+| val | [`getF32BEArr`](../sig/BINARY_FLOAT.md#val-getf32bearr) | `Word8Array.array * int -> real` |
 | val | [`getF32LE`](../sig/BINARY_FLOAT.md#val-getf32le) | `Word8Vector.vector * int -> real` |
+| val | [`getF32LEArr`](../sig/BINARY_FLOAT.md#val-getf32learr) | `Word8Array.array * int -> real` |
 | val | [`getF64`](../sig/BINARY_FLOAT.md#val-getf64) | `Binary.order -> Word8Vector.vector * int -> real` |
+| val | [`getF64Arr`](../sig/BINARY_FLOAT.md#val-getf64arr) | `Binary.order -> Word8Array.array * int -> real` |
 | val | [`getF64BE`](../sig/BINARY_FLOAT.md#val-getf64be) | `Word8Vector.vector * int -> real` |
+| val | [`getF64BEArr`](../sig/BINARY_FLOAT.md#val-getf64bearr) | `Word8Array.array * int -> real` |
 | val | [`getF64LE`](../sig/BINARY_FLOAT.md#val-getf64le) | `Word8Vector.vector * int -> real` |
+| val | [`getF64LEArr`](../sig/BINARY_FLOAT.md#val-getf64learr) | `Word8Array.array * int -> real` |
+| val | [`setF32`](../sig/BINARY_FLOAT.md#val-setf32) | `Binary.order -> Word8Array.array * int * real -> unit` |
 | val | [`setF32BE`](../sig/BINARY_FLOAT.md#val-setf32be) | `Word8Array.array * int * real -> unit` |
 | val | [`setF32LE`](../sig/BINARY_FLOAT.md#val-setf32le) | `Word8Array.array * int * real -> unit` |
+| val | [`setF64`](../sig/BINARY_FLOAT.md#val-setf64) | `Binary.order -> Word8Array.array * int * real -> unit` |
 | val | [`setF64BE`](../sig/BINARY_FLOAT.md#val-setf64be) | `Word8Array.array * int * real -> unit` |
 | val | [`setF64LE`](../sig/BINARY_FLOAT.md#val-setf64le) | `Word8Array.array * int * real -> unit` |
 

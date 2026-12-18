@@ -1,6 +1,6 @@
 # structure IpTrie
 
-[Network addresses](../README.md) &rsaquo; Networking &rsaquo; [Structures](../structures.md) &rsaquo; **IpTrie**
+[Network addresses](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **IpTrie**
 
 |  |  |
 | --- | --- |

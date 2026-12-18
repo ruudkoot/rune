@@ -48,12 +48,41 @@ struct
       val httpNoSecure = HttpCookie.cookiesForUrl (jar, {url = "http://sub.example.com/app", now = now})
       val exactHost = HttpCookie.cookiesForUrl (jar, {url = "https://api.example.com/v1/items", now = now})
       val otherHost = HttpCookie.cookiesForUrl (jar, {url = "https://other.com/", now = now})
+      val pslJar = HttpCookie.newJar ()
+      val () = HttpCookie.store (pslJar, {
+        requestUrl = "http://app.example.com./",
+        now = now,
+        setCookieHeaders = [
+          "tld=bad1; Domain=com.; Path=/",
+          "tlddot=bad2; Domain=.com.; Path=/",
+          "dbl=bad3; Domain=com..; Path=/"
+        ]
+      })
+      val () = HttpCookie.store (pslJar, {
+        requestUrl = "http://app.example.co.uk./",
+        now = now,
+        setCookieHeaders = [
+          "sld=bad4; Domain=co.uk.; Path=/",
+          "slddot=bad5; Domain=.co.uk.; Path=/"
+        ]
+      })
+      val pslOtherComDot = HttpCookie.cookiesForUrl (pslJar, {url = "http://other.com./", now = now})
+      val pslOtherCom = HttpCookie.cookiesForUrl (pslJar, {url = "http://other.com/", now = now})
+      val pslReqComDot = HttpCookie.cookiesForUrl (pslJar, {url = "http://app.example.com./", now = now})
+      val pslOtherCoUkDot = HttpCookie.cookiesForUrl (pslJar, {url = "http://other.co.uk./", now = now})
+      val pslReqCoUkDot = HttpCookie.cookiesForUrl (pslJar, {url = "http://app.example.co.uk./", now = now})
     in
       check ("Cookie jar enforces Domain, Path, Secure, host-only, and rejects foreign domains",
              httpsMatch = [("sid", "secret123")]
              andalso null httpNoSecure
              andalso length exactHost = 2
-             andalso null otherHost)
+             andalso null otherHost);
+      check ("Cookie jar rejects trailing-dot public suffix domains (com., co.uk.)",
+             null pslOtherComDot
+             andalso null pslOtherCom
+             andalso null pslReqComDot
+             andalso null pslOtherCoUkDot
+             andalso null pslReqCoUkDot)
     end
 
   fun testBodyEncodingsMultipartSse () =

@@ -28,8 +28,8 @@ struct
       val rawAfter = Arj.readRawCompressed (a1, Option.valOf (Arj.find (a1, "docs/keep.txt")))
       val () = if rawBefore <> rawAfter then raise Fail "expected zero-recompression raw copy" else ()
 
-      (* Repack every ARJ entry into a ZIP archive over shared ArchiveIo! *)
-      val (zipSink, finishZip) = ArchiveIo.toBytes ()
+      (* Repack every ARJ entry into a ZIP archive over shared ByteSink/ByteSource! *)
+      val (zipSink, finishZip) = ByteSink.toBytes ()
       val zw = ZipStream.newWriter Zip.reproducibleWriteOptions zipSink
       val () = List.app (fn e =>
         let
@@ -41,14 +41,14 @@ struct
       val () = ZipStream.finishWriter zw
       val () = Arj.close a1
 
-      val zipArch = Zip.openSource Zip.defaultReadOptions (ArchiveIo.fromBytes (finishZip ()))
+      val zipArch = Zip.openSource Zip.defaultReadOptions (ByteSource.fromBytes (finishZip ()))
       val zCount = Zip.entryCount zipArch
       val () = Zip.close zipArch
     in
       print ("Surgical edit: rawCopied=" ^ Int.toString (#rawCopied pl) ^
              " written=" ^ Int.toString (#written pl) ^
              " removed=" ^ Int.toString (#removed pl) ^
-             "; repacked " ^ Int.toString zCount ^ " entries into ZIP via lib/archive\n")
+             "; repacked " ^ Int.toString zCount ^ " entries into ZIP via lib/io\n")
     end
 end
 

@@ -13,12 +13,12 @@ struct
     signatureValid : bool
   }
 
-  fun fail (k, c, m) = raise PkiConfig.PkiError {kind = k, code = c, message = m}
-  fun oidTlv oid = Asn1.TlvPrimitive {tag = Asn1Tag.oidTag, bytes = Asn1Oid.encodeContent oid}
-  fun octTlv bs = Asn1.TlvPrimitive {tag = Asn1Tag.octetStringTag, bytes = bs}
-  fun intTlv n = Asn1.toTlv Asn1Config.der (Asn1.Integer (IntInf.fromInt n))
-  fun intInfTlv n = Asn1.toTlv Asn1Config.der (Asn1.Integer n)
-  val nullTlv = Asn1.TlvPrimitive {tag = Asn1Tag.nullTag, bytes = Word8Vector.fromList []}
+  val fail = PkiAsn1.fail
+  val oidTlv = PkiAsn1.oidTlv
+  val octTlv = PkiAsn1.octTlv
+  val intTlv = PkiAsn1.intTlv
+  val intInfTlv = PkiAsn1.intInfTlv
+  val nullTlv = PkiAsn1.nullTlv
 
   fun collectOctetBytes (Asn1.TlvPrimitive {bytes, ...}) = bytes
     | collectOctetBytes (Asn1.TlvConstructed {children, ...}) = Word8Vector.concat (List.map collectOctetBytes children)
@@ -254,7 +254,7 @@ struct
             (case Rsa.decryptPkcs1v15 rng {key = rsaPriv, ciphertext = ek} of
                SOME cek => cek
              | NONE =>
-                 (case Rsa.decryptOaep rng {key = rsaPriv, hash = Rsa.Sha256, mgfHash = Rsa.Sha256, label = Word8Vector.fromList [], ciphertext = ek} of
+                 (case Rsa.decryptOaep rng {key = rsaPriv, hash = CryptoHash.Sha256, mgfHash = CryptoHash.Sha256, label = Word8Vector.fromList [], ciphertext = ek} of
                     SOME cek => cek
                   | NONE => tryRecips rest))
         | tryRecips (_ :: rest) = tryRecips rest

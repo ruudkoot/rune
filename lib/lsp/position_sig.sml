@@ -1,6 +1,6 @@
 (* LSP positions over immutable UTF-8 document text.
 
-   Area: Protocols *)
+   Area: Networking and protocols *)
 signature LSP_POSITION =
 sig
   (* Text with a line index and sparse Unicode checkpoints. *)

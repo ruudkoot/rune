@@ -1,6 +1,6 @@
 # signature PKI_CT
 
-[Public Key Infrastructure](../README.md) &rsaquo; Cryptography &rsaquo; **PKI_CT**
+[Public Key Infrastructure](../README.md) &rsaquo; Cryptography and digests &rsaquo; **PKI_CT**
 
 |  |  |
 | --- | --- |

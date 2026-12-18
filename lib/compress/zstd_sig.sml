@@ -8,7 +8,7 @@
    repeat offsets, 32-bit XXH64 content checksums, concatenated multi-frame
    decoding, and pre-allocation window & output caps against Zstd bombs.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ZSTD =
 sig
   (* Mutable streaming Zstandard decoder state. *)

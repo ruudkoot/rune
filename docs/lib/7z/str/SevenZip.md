@@ -1,6 +1,6 @@
 # structure SevenZip
 
-[7z archives](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **SevenZip**
+[7z archives](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **SevenZip**
 
 |  |  |
 | --- | --- |
@@ -64,7 +64,7 @@ What each means is on [`SEVEN_ZIP`](../sig/SEVEN_ZIP.md); the types are this str
 | val | [`openBytesWith`](../sig/SEVEN_ZIP.md#val-openbyteswith) | `read_options -> Word8Vector.vector -> archive` |
 | val | [`openFile`](../sig/SEVEN_ZIP.md#val-openfile) | `string -> archive` |
 | val | [`openFileWith`](../sig/SEVEN_ZIP.md#val-openfilewith) | `read_options -> string -> archive` |
-| val | [`openSource`](../sig/SEVEN_ZIP.md#val-opensource) | `read_options -> ArchiveIo.source -> archive` |
+| val | [`openSource`](../sig/SEVEN_ZIP.md#val-opensource) | `read_options -> ByteSource.source -> archive` |
 | val | [`openVolumes`](../sig/SEVEN_ZIP.md#val-openvolumes) | `read_options -> string list -> archive` |
 | val | [`prefixBytes`](../sig/SEVEN_ZIP.md#val-prefixbytes) | `archive -> Word8Vector.vector` |
 | val | [`prefixLength`](../sig/SEVEN_ZIP.md#val-prefixlength) | `archive -> IntInf.int` |

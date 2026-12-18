@@ -1,6 +1,6 @@
 # signature ZIP_FORMAT
 
-[ZIP archives](../README.md) &rsaquo; Compression &rsaquo; **ZIP_FORMAT**
+[ZIP archives](../README.md) &rsaquo; Compression and archives &rsaquo; **ZIP_FORMAT**
 
 |  |  |
 | --- | --- |

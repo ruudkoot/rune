@@ -7,7 +7,7 @@
    Namespaces, disables implicit external entity I/O (`Deny`), and applies
    resource limits guarding against Billion Laughs and unbounded nesting.
 
-   Area: XML *)
+   Area: XML and Web *)
 signature XML_CONFIG =
 sig
   (* Parsing strictness mode; reserved for future lenient recovery. *)
@@ -62,6 +62,7 @@ sig
   (* Configurable resource limits preventing Billion Laughs and unbounded
      memory growth. `NONE` disables the corresponding limit. *)
   type limits = {
+    maxInputBytes : int option,
     maxElementDepth : int option,
     maxEntityDepth : int option,
     maxEntityExpansions : int option,

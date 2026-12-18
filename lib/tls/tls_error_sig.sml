@@ -1,7 +1,7 @@
 (* TLS alert descriptions (RFC 8446 section 6 & IANA TLS Alert Registry),
    structured TLS/PKI error reporting, and PKI-to-alert mappings.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `TLS_TYPES`, `TLS_ENGINE`, `TLS` *)
 signature TLS_ERROR =

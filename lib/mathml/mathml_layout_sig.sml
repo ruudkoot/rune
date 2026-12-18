@@ -1,8 +1,8 @@
 (* W3C MathML Core and MathML 3.0 OpenType `MATH` layout engine built over
-   `OpenTypeMath`, `FontBook`, `CssCascade.mathmlRegistry`, and
+   `OpenTypeMath`, `FontBook`, `MathmlCss.mathmlRegistry`, and
    `MathmlOpDict`.
 
-   Area: XML
+   Area: XML and Web
 
    See also: `MATHML_DRAW`, `MATHML_TYPES`, `OPENTYPE_MATH`, `FONT_BOOK` *)
 signature MATHML_LAYOUT =

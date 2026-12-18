@@ -3,7 +3,7 @@
    (`RealBall` arbitrary-precision ball arithmetic), and boolean logic, plus
    symbolic differentiation and algebraic simplification.
 
-   Area: XML
+   Area: XML and Web
 
    See also: `MATHML_CONTENT`, `MATHML_TYPES`, `RATIONAL`, `REAL_BALL` *)
 signature MATHML_EVAL =

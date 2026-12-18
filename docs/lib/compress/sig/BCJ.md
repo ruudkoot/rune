@@ -1,6 +1,6 @@
 # signature BCJ
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **BCJ**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **BCJ**
 
 |  |  |
 | --- | --- |

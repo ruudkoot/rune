@@ -6,7 +6,7 @@
    exact source `span`) so all 22 simplification rules and lossless
    `.rng <-> .rnc` transcoding work without losing information.
 
-   Area: RELAX NG *)
+   Area: XML and Web *)
 signature RNG_AST =
 sig
   (* The RELAX NG 1.0 structure namespace URI

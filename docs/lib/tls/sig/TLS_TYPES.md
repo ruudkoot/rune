@@ -1,6 +1,6 @@
 # signature TLS_TYPES
 
-[Transport Layer Security](../README.md) &rsaquo; Protocols &rsaquo; **TLS_TYPES**
+[Transport Layer Security](../README.md) &rsaquo; Networking and protocols &rsaquo; **TLS_TYPES**
 
 |  |  |
 | --- | --- |
@@ -82,7 +82,7 @@ sig
   val <a href="#val-suitecode">suiteCode</a> : cipher_suite -&gt; Word16.word
   val <a href="#val-suitefromcode">suiteFromCode</a> : Word16.word -&gt; cipher_suite option
   val <a href="#val-suiteversion">suiteVersion</a> : cipher_suite -&gt; version
-  val <a href="#val-suitehash">suiteHash</a> : cipher_suite -&gt; Kdf.kdf_hash
+  val <a href="#val-suitehash">suiteHash</a> : cipher_suite -&gt; CryptoHash.alg
   val <a href="#val-suitehashlen">suiteHashLen</a> : cipher_suite -&gt; int
   val <a href="#val-suiteaead">suiteAead</a> : cipher_suite -&gt; CryptoAead.alg
   val <a href="#val-suiteauth">suiteAuth</a> : cipher_suite -&gt; auth_type
@@ -335,10 +335,10 @@ val suiteVersion : cipher_suite -> version
 ### <a name="val-suitehash"></a>`suiteHash`
 
 ```sml
-val suiteHash : cipher_suite -> Kdf.kdf_hash
+val suiteHash : cipher_suite -> CryptoHash.alg
 ```
 
-`suiteHash s` returns the transcript/PRF/HKDF digest algorithm for `s` (`KdfSha256` or `KdfSha384`).
+`suiteHash s` returns the transcript/PRF/HKDF digest algorithm for `s` ([`CryptoHash.Sha256`](../../crypto/sig/CRYPTO_HASH.md#con-sha256) or [`CryptoHash.Sha384`](../../crypto/sig/CRYPTO_HASH.md#con-sha384)).
 
 ### <a name="val-suitehashlen"></a>`suiteHashLen`
 

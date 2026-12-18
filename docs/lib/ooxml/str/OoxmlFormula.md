@@ -18,7 +18,7 @@ structure OoxmlFormula :> OOXML_FORMULA
 
 ECMA-376 section 18.17 SpreadsheetML formula lexer, parser, AST,
 A1 \<-\> R1C1 codec, shared-formula shifter, and pure-SML evaluator
-(docs/plans/lib/ooxml.md, M7).
+delegating to shared `lib/formula` ([`Formula`](../../formula/str/Formula.md)).
 
 ## Members
 

@@ -1,12 +1,12 @@
 # structure Aes
 
-[Cryptographic Primitives](../README.md) &rsaquo; Cryptography &rsaquo; [Structures](../structures.md) &rsaquo; **Aes**
+[Cryptographic Primitives](../README.md) &rsaquo; Cryptography and digests &rsaquo; [Structures](../structures.md) &rsaquo; **Aes**
 
 |  |  |
 | --- | --- |
 | Signature | [`AES`](../sig/AES.md) |
 | Status | required |
-| Members | 35 |
+| Members | 34 |
 | Tests | not listed |
 | Source | [lib/crypto/aes.sml](../../../../lib/crypto/aes.sml) |
 
@@ -33,7 +33,6 @@ What each means is on [`AES`](../sig/AES.md); the types are this structure's own
 | type | [`cbc_state`](../sig/AES.md#type-cbc_state) | *a type of its own* |
 | type | [`gcm_key`](../sig/AES.md#type-gcm_key) | *a type of its own* |
 | type | [`key`](../sig/AES.md#type-key) | *a type of its own* |
-| exception | [`AesError`](../sig/AES.md#exn-aeserror) | `of {code : string, message : string}` |
 | val | [`cbcDecrypt`](../sig/AES.md#val-cbcdecrypt) | `{data : Word8Vector.vector, iv : Word8Vector.vector, key : key} -> Word8Vector.vector` |
 | val | [`cbcDecryptBlocks`](../sig/AES.md#val-cbcdecryptblocks) | `cbc_state * Word8VectorSlice.slice -> Word8Vector.vector` |
 | val | [`cbcDecryptPkcs7`](../sig/AES.md#val-cbcdecryptpkcs7) | `{data : Word8Vector.vector, iv : Word8Vector.vector, key : key} -> Word8Vector.vector` |

@@ -17,9 +17,9 @@ Step Library including `p:xinclude` (with custom `xpath()` scheme), `p:xslt`,
 encoding, default-deny sandboxed I/O (`p:load`, `p:store`, `p:http-request`,
 `p:os-exec`), and a pluggable `p:xsl-formatter` callback hook.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [b](index/b.md) [c](index/c.md) [d](index/d.md) [j](index/j.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [w](index/w.md) [x](index/x.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## XProc
+## XML and Web
 
 | Signature |  |
 | --- | --- |

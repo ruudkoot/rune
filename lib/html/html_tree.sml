@@ -1,4 +1,4 @@
-(* Tree construction conforming to WHATWG HTML Living Standard §13.2.6 & §13.4.
+(* Tree construction conforming to WHATWG HTML Living Standard section 13.2.6 & section 13.4.
    Uses an indexed node arena during parsing, frozen to immutable HtmlDom.document. *)
 
 structure HtmlTree =
@@ -21,7 +21,7 @@ struct
         children : node_id list ref,
         templateContent : node_id list ref option
       }
-    | AE_Text of string ref
+    | AE_Text of CharBuf.t
     | AE_Comment of string
     | AE_ProcessingInstruction of processing_instruction
     | AE_Doctype of doctype
@@ -73,14 +73,19 @@ struct
     errors : HtmlPos.error list ref,
     pendingSwitch : Tok.initial_state option ref,
     encTentative : bool ref,
-    curEncoding : WhatwgEncoding.encoding ref
+    curEncoding : WhatwgEncoding.encoding ref,
+    currentSpan : HtmlPos.span ref
   }
 
-  val dummySpan : HtmlPos.span = {
-    source = NONE,
-    startPos = HtmlPos.start,
-    endPos = HtmlPos.start
-  }
+  val dummySpan : HtmlPos.span = HtmlPos.emptySpan
+
+  fun newTextBuf (s : string) : CharBuf.t =
+    let
+      val b = CharBuf.new (Int.max (32, String.size s))
+    in
+      CharBuf.pushString (b, s);
+      b
+    end
 
   fun newArena () =
     let
@@ -96,6 +101,19 @@ struct
       val arrRef = #arena tb
       val countRef = #arenaCount tb
       val id = !countRef
+      val () =
+        case #maxNodes (HtmlConfig.limitsOf (#cfg tb)) of
+            SOME maxN =>
+              if id >= maxN then
+                raise HtmlPos.HtmlError {
+                  category = HtmlPos.Limit,
+                  code = "max-nodes-exceeded",
+                  message = "maximum DOM node count exceeded (" ^ Int.toString maxN ^ ")",
+                  span = !(#currentSpan tb),
+                  context = NONE
+                }
+              else ()
+          | NONE => ()
       val len = Array.length (!arrRef)
     in
       if id >= len then
@@ -125,21 +143,44 @@ struct
 
   fun addError (tb : tree_builder, code : string, msg : string) =
     let
+      val sp = !(#currentSpan tb)
       val err : HtmlPos.error = {
         category = HtmlPos.TreeBuild,
         code = code,
         message = msg,
-        span = dummySpan
+        span = sp,
+        context = NONE
       }
     in
-      #errors tb := err :: !(#errors tb)
+      if HtmlConfig.strictErrorsOf (#cfg tb) then
+        raise HtmlPos.HtmlError err
+      else if HtmlConfig.collectErrorsOf (#cfg tb) then
+        let
+          val curErrs = !(#errors tb)
+        in
+          case #maxErrors (HtmlConfig.limitsOf (#cfg tb)) of
+              SOME m =>
+                if List.length curErrs >= m then
+                  raise HtmlPos.HtmlError {
+                    category = HtmlPos.Limit,
+                    code = "max-errors-exceeded",
+                    message = "maximum parse errors exceeded",
+                    span = sp,
+                    context = NONE
+                  }
+                else
+                  #errors tb := err :: curErrs
+            | NONE =>
+                #errors tb := err :: curErrs
+        end
+      else ()
     end
 
   (* An attribute as the tokenizer gave it: no namespace, literal name. *)
   fun rawAttrToAttribute (raw : Tok.raw_attr) : attribute =
     {ns = NoNs, prefix = NONE, localName = #name raw, value = #value raw}
 
-  (* WHATWG §13.2.6.1 "adjust foreign attributes", for SVG and MathML elements. *)
+  (* WHATWG section 13.2.6.1 "adjust foreign attributes", for SVG and MathML elements. *)
   fun adjustForeignAttr (a : attribute) : attribute =
     let
       fun mk (ns, pfx, lname) = {ns = ns, prefix = pfx, localName = lname, value = #value a}
@@ -251,7 +292,7 @@ struct
     case !(#fragmentRoot tb) of SOME _ => true | NONE => false
 
   (* The fragment context element sits on the stack above the synthetic root
-     so it can serve as the adjusted current node, but per WHATWG §13.4 it is
+     so it can serve as the adjusted current node, but per WHATWG section 13.4 it is
      not on the stack of open elements: scope checks stop at it. *)
   fun isContextNode (tb : tree_builder, id : node_id) : bool =
     case !(#fragmentRoot tb) of SOME (_, cid) => id = cid | NONE => false
@@ -283,7 +324,7 @@ struct
   fun fosterPlace (tb : tree_builder, childId : node_id) =
     let
       val cur = currentElement tb
-      (* WHATWG §13.2.6.1 appropriate place for inserting a node, with
+      (* WHATWG section 13.2.6.1 appropriate place for inserting a node, with
          foster parenting: the fragment context is not on the stack. *)
       val stack = List.filter (fn id => not (isContextNode (tb, id))) (!(#openStack tb))
       fun findIdx (_, [], _) = NONE
@@ -365,7 +406,7 @@ struct
     if s = "" then ()
     else if !(#fosterParenting tb) then
       let
-        val tid = allocNode (tb, AE_Text (ref s))
+        val tid = allocNode (tb, AE_Text (newTextBuf s))
       in
         fosterInsertNode (tb, tid)
       end
@@ -381,16 +422,16 @@ struct
         case List.rev (!chRef) of
             lastId :: _ =>
               (case getNode (tb, lastId) of
-                   AE_Text strRef => strRef := !strRef ^ s
+                   AE_Text buf => CharBuf.pushString (buf, s)
                  | _ =>
                      let
-                       val tid = allocNode (tb, AE_Text (ref s))
+                       val tid = allocNode (tb, AE_Text (newTextBuf s))
                      in
                        chRef := !chRef @ [tid]
                      end)
           | [] =>
               let
-                val tid = allocNode (tb, AE_Text (ref s))
+                val tid = allocNode (tb, AE_Text (newTextBuf s))
               in
                 chRef := [tid]
               end
@@ -426,6 +467,25 @@ struct
       allocNode (tb, entry)
     end
 
+  fun pushOpenElement (tb : tree_builder, id : node_id) =
+    let
+      val () =
+        case #maxElementDepth (HtmlConfig.limitsOf (#cfg tb)) of
+            SOME maxD =>
+              if List.length (!(#openStack tb)) >= maxD then
+                raise HtmlPos.HtmlError {
+                  category = HtmlPos.Limit,
+                  code = "max-element-depth-exceeded",
+                  message = "maximum element nesting depth exceeded (" ^ Int.toString maxD ^ ")",
+                  span = !(#currentSpan tb),
+                  context = NONE
+                }
+              else ()
+          | NONE => ()
+    in
+      #openStack tb := id :: !(#openStack tb)
+    end
+
   fun insertElement (tb : tree_builder, ns : namespace, tag : string, rawAttrs : Tok.raw_attr list) : node_id =
     let
       val eid = createElement (tb, ns, tag, rawAttrs)
@@ -434,7 +494,7 @@ struct
         fosterInsertNode (tb, eid)
       else
         appendChild (tb, currentElement tb, eid);
-      #openStack tb := eid :: !(#openStack tb);
+      pushOpenElement (tb, eid);
       eid
     end
 
@@ -506,7 +566,7 @@ struct
               | _ => ()
     end
 
-  (* WHATWG §13.2.4.2 "has an element in scope": the element types that end
+  (* WHATWG section 13.2.4.2 "has an element in scope": the element types that end
      the search (the button and list item scopes add to these). *)
   fun isScopeBoundary (tb : tree_builder, id : node_id) : bool =
     let val t = elementTag (tb, id)
@@ -748,7 +808,7 @@ struct
       loop (!(#openStack tb))
     end
 
-  (* ---- WHATWG §13.2.6 stack helpers used by the "in body" rules ---- *)
+  (* ---- WHATWG section 13.2.6 stack helpers used by the "in body" rules ---- *)
 
   fun docQuirks (tb : tree_builder) : quirks_mode =
     case getNode (tb, #docId tb) of
@@ -817,7 +877,7 @@ struct
   fun hasHeadingInScope (tb : tree_builder) : bool =
     List.exists (fn h => hasElementInScope (tb, h, HtmlNs)) ["h1", "h2", "h3", "h4", "h5", "h6"]
 
-  (* §13.2.6.3 generate implied end tags, optionally excepting one tag name. *)
+  (* section 13.2.6.3 generate implied end tags, optionally excepting one tag name. *)
   fun generateImpliedEndTags (tb : tree_builder, except : string option) =
     let
       fun implied t =
@@ -838,7 +898,7 @@ struct
       loop ()
     end
 
-  (* §13.2.6.4.7 "any other end tag" in body. *)
+  (* section 13.2.6.4.7 "any other end tag" in body. *)
   fun anyOtherEndTag (tb : tree_builder, name : string) =
     let
       fun loop [] = ()
@@ -859,7 +919,7 @@ struct
     end
 
   (* Push onto the list of active formatting elements with the Noah's Ark
-     clause (WHATWG §13.2.4.3): at most three entries after the last marker
+     clause (WHATWG section 13.2.4.3): at most three entries after the last marker
      with the same tag name, namespace and attributes. *)
   fun pushActiveFormatting (tb : tree_builder, eid : node_id, attrs : Tok.raw_attr list) =
     let
@@ -1095,7 +1155,7 @@ struct
             let
               val tag = elementTag (tb, id)
               (* In the fragment case the context element stands in for the
-                 bottommost node of the stack (WHATWG §13.2.4.1). *)
+                 bottommost node of the stack (WHATWG section 13.2.4.1). *)
               val isLast = List.null rest orelse isContextNode (tb, id)
             in
               case tag of
@@ -1153,7 +1213,7 @@ struct
       loop 0
     end
 
-  (* ==== WHATWG §13.2.6 tree construction ==== *)
+  (* ==== WHATWG section 13.2.6 tree construction ==== *)
 
   exception Reparse of WhatwgEncoding.encoding
 
@@ -1206,7 +1266,7 @@ struct
         AE_Element {attributes, ...} => !attributes
       | _ => []
 
-  (* §13.2.6.5 HTML integration points and MathML text integration points. *)
+  (* section 13.2.6.5 HTML integration points and MathML text integration points. *)
   fun isHtmlIntegrationPoint (tb : tree_builder, id : node_id) : bool =
     case (elementNs (tb, id), elementTag (tb, id)) of
         (SvgNs, "foreignObject") => true
@@ -1226,7 +1286,7 @@ struct
          "mi" => true | "mo" => true | "mn" => true | "ms" => true | "mtext" => true
        | _ => false)
 
-  (* §13.2.6.2 generic raw text and RCDATA element parsing; the tokenizer switch
+  (* section 13.2.6.2 generic raw text and RCDATA element parsing; the tokenizer switch
      is applied by the driving sink after the token is processed. *)
   fun genericText (tb : tree_builder, name : string, attrs : Tok.raw_attr list, state : Tok.initial_state) =
     (ignore (insertElement (tb, HtmlNs, name, attrs));
@@ -1275,7 +1335,7 @@ struct
      #mode tb := InTemplate;
      pushTemplateMode (tb, InTemplate))
 
-  (* §13.2.3.4 changing the encoding while parsing. *)
+  (* section 13.2.3.4 changing the encoding while parsing. *)
   fun changeEncoding (tb : tree_builder, newEnc : WhatwgEncoding.encoding) =
     let
       val cur = !(#curEncoding tb)
@@ -1314,7 +1374,7 @@ struct
                    else ()
                | _ => ())
 
-  (* §13.2.6.4.1 quirks mode from the DOCTYPE token. *)
+  (* section 13.2.6.4.1 quirks mode from the DOCTYPE token. *)
   fun doctypeQuirks (name : string option, publicId : string option, systemId : string option, forceQuirks : bool) : quirks_mode =
     let
       val pub = Option.map HtmlTables.lowerStr publicId
@@ -1366,7 +1426,7 @@ struct
         AE_Doc {quirks, ...} => quirks := q
       | _ => ()
 
-  (* Insert a foreign element (§13.2.6.1 "insert a foreign element"); the
+  (* Insert a foreign element (section 13.2.6.1 "insert a foreign element"); the
      tag and attribute adjustments happen in createElement. *)
   fun insertForeign (tb : tree_builder, ns : namespace, name : string, attrs : Tok.raw_attr list, selfClosing : bool) =
     (ignore (insertElement (tb, ns, name, attrs));
@@ -1391,7 +1451,7 @@ struct
           else (case popElement tb of NONE => () | SOME _ => popToHtmlContent tb)
       | [] => ()
 
-  (* "in body" li / dd / dt start tags (§13.2.6.4.7). *)
+  (* "in body" li / dd / dt start tags (section 13.2.6.4.7). *)
   fun closeListItems (tb : tree_builder, targets : string list) =
     let
       fun loop [] = ()
@@ -1411,7 +1471,7 @@ struct
       loop (!(#openStack tb))
     end
 
-  (* §13.2.6.4.7 end tags in body for HTML elements (other than body, html, p). *)
+  (* section 13.2.6.4.7 end tags in body for HTML elements (other than body, html, p). *)
   fun htmlEndTag (tb : tree_builder, name : string) =
     let
       fun isBlockEnd n =
@@ -1498,7 +1558,7 @@ struct
     else
       dispatch (tb, tok)
 
-  (* §13.2.6 tree construction dispatcher: HTML content or foreign content. *)
+  (* section 13.2.6 tree construction dispatcher: HTML content or foreign content. *)
   and dispatch (tb : tree_builder, tok : Tok.token) : unit =
     let
       val acn = currentElement tb
@@ -1546,7 +1606,7 @@ struct
       | AfterAfterBody => afterAfterBody (tb, tok)
       | AfterAfterFrameset => afterAfterFrameset (tb, tok)
 
-  (* §13.2.6.5 the rules for parsing tokens in foreign content. *)
+  (* section 13.2.6.5 the rules for parsing tokens in foreign content. *)
   and inForeignContent (tb : tree_builder, tok : Tok.token) : unit =
     case tok of
         Tok.Characters s =>
@@ -1763,7 +1823,7 @@ struct
               (addError (tb, "unexpected-start-tag", "<" ^ name ^ "> after </head>");
                case !(#headId tb) of
                    SOME hid =>
-                     (#openStack tb := hid :: !(#openStack tb);
+                     (pushOpenElement (tb, hid);
                       inHead (tb, tok);
                       removeFromStack (tb, hid))
                  | NONE => inHead (tb, tok))
@@ -2422,7 +2482,7 @@ struct
       | Tok.Eof => ()
       | _ => addError (tb, "unexpected-token-after-frameset", "unexpected token after </html>")
 
-  (* ---- Customizable select: selectedcontent (WHATWG §4.10.17) ----
+  (* ---- Customizable select: selectedcontent (WHATWG section 4.10.17) ----
 
      The parser runs the option and select "children parsed" steps when it
      pops those elements; for a parse with no script the result is that each
@@ -2466,7 +2526,7 @@ struct
               templateContent = Option.map (fn r => ref (cloneList (!r))) templateContent
             })
           end
-      | AE_Text r => allocNode (tb, AE_Text (ref (!r)))
+      | AE_Text buf => allocNode (tb, AE_Text (newTextBuf (CharBuf.toString buf)))
       | AE_Comment s => allocNode (tb, AE_Comment s)
       | AE_ProcessingInstruction pi => allocNode (tb, AE_ProcessingInstruction pi)
       | other => allocNode (tb, other)
@@ -2558,7 +2618,7 @@ struct
       visit (root, [], false)
     end
 
-  (* The parser never leaves adjacent text siblings (WHATWG §13.2.6.1 inserts a
+  (* The parser never leaves adjacent text siblings (WHATWG section 13.2.6.1 inserts a
      character into a preceding Text node); foster parenting and adoption can
      place text runs side by side in the arena, so they are merged on freezing. *)
   fun coalesceTexts (ns : node list) : node list =
@@ -2573,7 +2633,7 @@ struct
       | AE_Doctype _ => NONE
       | AE_Comment s => SOME (Comment s)
       | AE_ProcessingInstruction pi => SOME (ProcessingInstruction pi)
-      | AE_Text strRef => SOME (Text (!strRef))
+      | AE_Text buf => SOME (Text (CharBuf.toString buf))
       | AE_Element {ns, tag, attributes, children, templateContent} =>
           let
             val frozenChildren = coalesceTexts (List.mapPartial (fn cid => freezeNode (tb, cid)) (!children))
@@ -2656,7 +2716,8 @@ struct
         errors = ref [],
         pendingSwitch = ref NONE,
         encTentative = ref false,
-        curEncoding = ref WhatwgEncoding.Utf8
+        curEncoding = ref WhatwgEncoding.Utf8,
+        currentSpan = ref (HtmlPos.spanAt (HtmlConfig.sourceNameOf cfg, HtmlPos.start))
       }
       val docEntry = AE_Doc {quirks = ref NoQuirks, children = ref []}
       val _ = allocNode (tb, docEntry)
@@ -2665,19 +2726,20 @@ struct
     end
 
   (* Runs the tokenizer with tree construction as its sink: after each token
-     the tree builder may switch the tokenizer state (§13.2.6.2 and friends),
+     the tree builder may switch the tokenizer state (section 13.2.6.2 and friends),
      and CDATA sections are allowed exactly when the adjusted current node is
-     not an HTML element (§13.2.5.42). *)
+     not an HTML element (section 13.2.5.42). *)
   fun runDriven (tb : tree_builder, initial : Tok.initial_state, input : Tok.drive_input) : HtmlPos.error list =
-    Tok.drive (#cfg tb, initial, input, fn (ctl : Tok.control) => fn (tok, _) =>
-      (processToken (tb, tok);
+    Tok.drive (#cfg tb, initial, input, fn (ctl : Tok.control) => fn (tok, sp) =>
+      (#currentSpan tb := sp;
+       processToken (tb, tok);
        (case !(#pendingSwitch tb) of
             SOME st => (#setState ctl st; #pendingSwitch tb := NONE)
           | NONE => ());
        #setAllowCdata ctl (not (List.null (!(#openStack tb))) andalso elementNs (tb, currentElement tb) <> HtmlNs)))
 
   (* String input is already decoded: its encoding confidence is irrelevant,
-     so a <meta> does not change anything (§13.2.3.4). The reported encoding
+     so a <meta> does not change anything (section 13.2.3.4). The reported encoding
      is what sniffing the bytes would give, as before. *)
   fun parseWithErrors (cfg : HtmlConfig.config) (s : string) : parse_result =
     let
@@ -2688,7 +2750,7 @@ struct
       {document = freezeDocument (tb, enc), errors = List.revAppend (!(#errors tb), tokErrors)}
     end
 
-  (* Byte input follows §13.2.3: sniffing gives the encoding and its
+  (* Byte input follows section 13.2.3: sniffing gives the encoding and its
      confidence; a <meta> seen while the confidence is tentative may change
      the encoding, in which case the bytes are parsed again with the new
      encoding and confidence certain. *)
@@ -2709,18 +2771,49 @@ struct
     end
 
   fun parseBinStreamWithErrors (cfg : HtmlConfig.config) (strm : BinIO.instream) : parse_result =
-    parseBytesWithErrors cfg (BinIO.inputAll strm)
+    let
+      val maxB = Option.map IntInf.fromInt (#maxInputBytes (HtmlConfig.limitsOf cfg))
+      val pb = PullBuf.fromInstream {instream = strm, chunkSize = 8192, maxBytes = maxB}
+      fun loop acc =
+        let
+          val v =
+            PullBuf.takeUpTo (pb, 65536)
+            handle PullBuf.StreamLimitExceeded {limit} =>
+              raise HtmlPos.HtmlError {
+                category = HtmlPos.Limit,
+                code = "max-input-bytes-exceeded",
+                message = "maximum input byte size exceeded (" ^ IntInf.toString limit ^ ")",
+                span = HtmlPos.spanAt (HtmlConfig.sourceNameOf cfg, HtmlPos.start),
+                context = NONE
+              }
+        in
+          if Word8Vector.length v = 0 then Word8Vector.concat (List.rev acc)
+          else loop (v :: acc)
+        end
+    in
+      parseBytesWithErrors cfg (loop [])
+    end
 
   fun parseFileWithErrors (cfg : HtmlConfig.config) (path : string) : parse_result =
     let
-      val ins = BinIO.openIn path
-      val res = parseBinStreamWithErrors cfg ins handle e => (BinIO.closeIn ins; raise e)
-      val () = BinIO.closeIn ins
+      val bytes =
+        case #maxInputBytes (HtmlConfig.limitsOf cfg) of
+            SOME maxB =>
+              (FileIo.readBytesBounded (IntInf.fromInt maxB, path)
+               handle FileIo.FileTooLarge {limit, ...} =>
+                 raise HtmlPos.HtmlError {
+                   category = HtmlPos.Limit,
+                   code = "max-input-bytes-exceeded",
+                   message = "maximum input byte size exceeded (" ^ IntInf.toString limit ^ ")",
+                   span = HtmlPos.spanAt (HtmlConfig.sourceNameOf cfg, HtmlPos.start),
+                   context = NONE
+                 })
+          | NONE => FileIo.readBytes path
     in
-      res
+      parseBytesWithErrors cfg bytes
     end
 
-  (* §13.4 the HTML fragment parsing algorithm. *)
+  (* section 13.4 the HTML fragment parsing algorithm. *)
   fun parseFragmentWithErrors (cfg : HtmlConfig.config) ({contextNs, contextTag} : {contextNs : namespace, contextTag : string}) (s : string) : fragment_result =
     let
       val tb = createBuilder cfg

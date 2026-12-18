@@ -1,6 +1,6 @@
 # signature LZMA
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **LZMA**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **LZMA**
 
 |  |  |
 | --- | --- |

@@ -67,7 +67,7 @@ struct
       val buf = CharBuf.new n
       fun isWs c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
       fun lp (i, prevWs, started) =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i)
           in
@@ -688,6 +688,7 @@ struct
           maxExpandedBytes = #maxExpandedBytes xmlLim,
           maxAttributes = #maxAttributes xmlLim,
           maxTokenBytes = SOME (Int.max (#maxTokenChars limits * 4, 65536)),
+          maxInputBytes = #maxInputBytes xmlLim,
           maxDtdStates = #maxDtdStates xmlLim
         } xCfg0
       val xCfg = if htmlEntities then XmlConfig.withPredefinedEntities htmlEntityList xCfg1 else xCfg1

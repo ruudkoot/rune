@@ -1,7 +1,7 @@
 (* RFC 6265bis HTTP `Set-Cookie` and `Cookie` codecs plus a scope-enforcing
    cookie jar (`Secure`, `Domain`, `Path`, `SameSite`, and expiration).
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `HTTP_TYPES`, `HTTP_CLIENT` *)
 signature HTTP_COOKIE =

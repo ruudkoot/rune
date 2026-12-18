@@ -41,7 +41,7 @@ struct
         gen = Gen.map (fn xs => Word8Vector.fromList (List.map Word8.fromInt xs))
                 (Gen.listOf (Gen.intRange (0, 128)) (Gen.intRange (0, 255))),
         co = Co.string o Byte.bytesToString,
-        show = fn v => Hex.fromBytes (Byte.bytesToString v),
+        show = fn v => Hex.encodeString (Byte.bytesToString v),
         eq = SOME (op=)
       }
       val padArb = Arb.intRange (0, 64)

@@ -7,7 +7,7 @@
    IPv4 and at most 128 for IPv6, and the prefixes of the two versions are
    never in one another.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `IP_ADDR`, `IP_SET`, `IP_TRIE` *)
 signature IP_PREFIX =

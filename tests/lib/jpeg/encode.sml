@@ -101,11 +101,67 @@ struct
              ImageConvert.psnr (rgb, decProgFloat) >= 38.0)
     end
 
+  fun testJpegStreamAndUpdateMetadata () =
+    let
+      val strip0 = Image.tabulate {
+        width = 16, height = 8, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque
+      } (fn (x, y) => (Real.fromInt x / 15.0, Real.fromInt y / 15.0, 0.4, 1.0))
+      val strip1 = Image.tabulate {
+        width = 16, height = 8, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque
+      } (fn (x, y) => (0.2, Real.fromInt x / 15.0, Real.fromInt (y + 8) / 15.0, 1.0))
+
+      val p = OS.FileSys.tmpName ()
+      val w = JpegStream.openWriter {
+        path = p, width = 16, height = 16, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, options = Jpeg.defaultEncodeOptions
+      }
+      val () = JpegStream.writeRows (w, strip0)
+      val () = JpegStream.writeRows (w, strip1)
+      val wrRows = JpegStream.rowsWritten w
+      val () = JpegStream.closeWriter w
+
+      val r = JpegStream.openReader Jpeg.defaultLimits p
+      val info = JpegStream.readerInfo r
+      val rem0 = JpegStream.rowsRemaining r
+      val r0 = Option.valOf (JpegStream.readRows (r, 8))
+      val r1 = Option.valOf (JpegStream.readRows (r, 8))
+      val rEnd = JpegStream.readRows (r, 8)
+      val () = JpegStream.closeReader r
+
+      val folded =
+        JpegStream.foldRows Jpeg.defaultLimits {path = p, stripHeight = 8}
+          (fn (img, acc) => acc + Image.height img) 0
+
+      val origBytes = Jpeg.decodeFile p
+      fun updCom (txt : string) (m : Jpeg.metadata) : Jpeg.metadata = {
+        jfif = #jfif m, exif = #exif m, icc = #icc m, adobe = #adobe m,
+        comments = [txt], rawAppMarkers = #rawAppMarkers m
+      }
+      val () = Jpeg.updateMetadataFile (updCom "meta-file") p
+      val infoF = Jpeg.inspectHeaderFile p
+      val () = Jpeg.updateMetadataAtomic (updCom "meta-atomic") p
+      val infoA = Jpeg.inspectHeaderFile p
+      val decA = Jpeg.decodeFile p
+      val () = OS.FileSys.remove p
+    in
+      check ("JpegStream strip writer/reader/foldRows match",
+             wrRows = 16 andalso #width info = 16 andalso #height info = 16
+             andalso rem0 = 16 andalso Image.height r0 = 8 andalso Image.height r1 = 8
+             andalso not (Option.isSome rEnd) andalso folded = 16);
+      check ("Jpeg.updateMetadataFile & updateMetadataAtomic preserve DCT scans",
+             #comments (#metadata infoF) = ["meta-file"]
+             andalso #comments (#metadata infoA) = ["meta-atomic"]
+             andalso Image.toCompactBytes decA = Image.toCompactBytes origBytes)
+    end
+
   val tests =
     Test.describe "jpeg/encode"
       [Test.it "all-14-pixel-layouts-encode" testAll14PixelLayoutsEncode,
        Test.it "strided-subimage-encode" testStridedSubimageEncode,
-       Test.it "rgb-to-grayscale-and-float-encoder" testRgbToGrayscaleAndFloatEncoder]
+       Test.it "rgb-to-grayscale-and-float-encoder" testRgbToGrayscaleAndFloatEncoder,
+       Test.it "jpeg-stream-and-update-metadata" testJpegStreamAndUpdateMetadata]
 end
 
 structure JpegEncodeMain =

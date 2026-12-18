@@ -1,4 +1,4 @@
-libraries binary calendar xml opc ooxml end
+libraries binary calendar xml opc ooxml crypto pki end
 files
   inspect_validate_and_sign.sml
 end

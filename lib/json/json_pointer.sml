@@ -43,7 +43,7 @@ struct
       val n = size s
       val buf = CharBuf.new n
       fun go i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i)
           in
@@ -66,7 +66,7 @@ struct
       val n = size s
       val buf = CharBuf.new n
       fun go i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i)
           in
@@ -104,7 +104,7 @@ struct
           val buf = CharBuf.new 32
           val () = List.app (fn t => (CharBuf.pushChar (buf, #"/"); CharBuf.pushString (buf, escapeToken t))) ts
         in
-          CharBuf.contents buf
+          CharBuf.toString buf
         end
 
   fun hexUpper n = if n < 10 then Char.chr (48 + n) else Char.chr (55 + n)
@@ -127,7 +127,7 @@ struct
         val n = size s
         val buf = CharBuf.new n
         fun go i =
-          if i >= n then CharBuf.contents buf
+          if i >= n then CharBuf.toString buf
           else
             let val c = String.sub (s, i)
             in
@@ -154,7 +154,7 @@ struct
       val buf = CharBuf.new (n + 1)
       val () = CharBuf.pushChar (buf, #"#")
       fun go i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (raw, i)
               val b = Char.ord c

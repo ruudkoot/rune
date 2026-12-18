@@ -1,10 +1,10 @@
 (* Safe-by-default random-access ARJ archive reader, validator, inspector,
    multi-volume and chapter query engine, and one-shot creator.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ARJ =
 sig
-  (* An open random-access single- or multi-volume ARJ archive backed by `ArchiveIo.source`. *)
+  (* An open random-access single- or multi-volume ARJ archive backed by `ByteSource.source`. *)
   type archive
 
   (* Structured failure categories raised by `Arj`, `ArjStream`, `ArjEditor`, and `ArjFs`. *)
@@ -133,8 +133,8 @@ sig
     entryCount : int
   }
 
-  (* Severity of an archive validation finding. *)
-  datatype issue_severity = SeverityError | SeverityWarning
+  (* Severity of an archive validation finding (shared with `ArchiveFs`). *)
+  datatype issue_severity = datatype ArchiveFs.issue_severity
 
   (* One structured finding returned by `validate` or `verifyAll`. *)
   type validation_issue = {
@@ -226,10 +226,10 @@ sig
   val openFileWith : read_options -> string -> archive
 
   (* `openSource opts src` opens an ARJ archive backed by `src` under `opts`. *)
-  val openSource : read_options -> ArchiveIo.source -> archive
+  val openSource : read_options -> ByteSource.source -> archive
 
   (* `openVolumes opts srcs` opens an ordered multi-volume ARJ archive sequence (`[.arj, .a01, .a02, ...]`). *)
-  val openVolumes : read_options -> ArchiveIo.source list -> archive
+  val openVolumes : read_options -> ByteSource.source list -> archive
 
   (* `openVolumeFiles opts paths` opens an ordered list of on-disk ARJ volume files. *)
   val openVolumeFiles : read_options -> string list -> archive
@@ -237,7 +237,7 @@ sig
   (* `discoverVolumePaths firstPath` locates `firstPath` and any consecutive sibling volumes (`.a01`, `.a02`, ..., `.a99`, `.b00`, ...). *)
   val discoverVolumePaths : string -> string list
 
-  (* `close arch` closes all underlying `ArchiveIo.source` handles (idempotent). *)
+  (* `close arch` closes all underlying `ByteSource.source` handles (idempotent). *)
   val close : archive -> unit
 
   (* `withArchive path f` opens `path`, applies `f`, and closes it even if `f` raises. *)

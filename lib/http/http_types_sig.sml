@@ -1,7 +1,7 @@
 (* Unified HTTP/1.1, HTTP/2, and HTTP/3 request, response, status, method,
    RFC 9110 validated headers, streaming bodies, and structured header helpers.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `HTTP_ERROR`, `HTTP_LIMITS`, `HTTP_COOKIE`, `HTTP_BODY` *)
 signature HTTP_TYPES =

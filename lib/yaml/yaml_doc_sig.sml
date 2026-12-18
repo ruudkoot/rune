@@ -7,7 +7,7 @@
    indentation, line endings, and `&anchor`/`*alias` references. Modified nodes
    re-render cleanly matching surrounding indentation and style.
 
-   Area: YAML *)
+   Area: Data formats *)
 signature YAML_DOC =
 sig
   (* An immutable lossless CST for a single YAML document. *)
@@ -29,7 +29,8 @@ sig
     totalBytes : int,
     preservedBytes : int,
     rewrittenNodes : int,
-    touchedDocuments : int
+    insertedNodes : int,
+    deletedNodes : int
   }
 
   (* ---- Parsing & construction ---- *)
@@ -208,7 +209,7 @@ sig
   val diffStats : stream -> diff_stats
 
   (* `writeFile path strm` atomically writes `strm` to `path` via sibling temp
-     file, `Posix.IO.fsync`, and `OS.FileSys.rename`. *)
+     file and atomic rename (`FileIo.writeBytesAtomic`). *)
   val writeFile : string -> stream -> unit
 
   (* `updateFile cfg path f` parses `path` under `cfg`, applies pure edit `f`,

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`PLOT`](../sig/PLOT.md) |
 | Status | required |
-| Members | 106 |
+| Members | 111 |
 | Tests | not listed |
 | Source | [lib/plot/plot.sml](../../../../lib/plot/plot.sml) |
 
@@ -109,6 +109,7 @@ What each means is on [`PLOT`](../sig/PLOT.md); the types are this structure's o
 | val | [`withLabel`](../sig/PLOT.md#val-withlabel) | `string -> layer2d -> layer2d` |
 | val | [`withLabel3d`](../sig/PLOT.md#val-withlabel3d) | `string -> layer3d -> layer3d` |
 | val | [`withLegend`](../sig/PLOT.md#val-withlegend) | `legend_pos -> plot2d -> plot2d` |
+| val | [`withLegend3d`](../sig/PLOT.md#val-withlegend3d) | `legend_pos -> plot3d -> plot3d` |
 | val | [`withLineWidth`](../sig/PLOT.md#val-withlinewidth) | `real -> layer2d -> layer2d` |
 | val | [`withMarker`](../sig/PLOT.md#val-withmarker) | `marker * real -> layer2d -> layer2d` |
 | val | [`withOpacity`](../sig/PLOT.md#val-withopacity) | `real -> layer2d -> layer2d` |
@@ -116,18 +117,22 @@ What each means is on [`PLOT`](../sig/PLOT.md); the types are this structure's o
 | val | [`withSizePt`](../sig/PLOT.md#val-withsizept) | `real * real -> plot2d -> plot2d` |
 | val | [`withSizePt3d`](../sig/PLOT.md#val-withsizept3d) | `real * real -> plot3d -> plot3d` |
 | val | [`withSubtitle`](../sig/PLOT.md#val-withsubtitle) | `string -> plot2d -> plot2d` |
+| val | [`withSubtitle3d`](../sig/PLOT.md#val-withsubtitle3d) | `string -> plot3d -> plot3d` |
 | val | [`withTheme`](../sig/PLOT.md#val-withtheme) | `{axisLabelSizePt : real, background : Color.t, colormap : (real * Color.t) list, foreground : Color.t, gridColor : Color.t, heightPt : real, legendSizePt : real, lineWidthPt : real, minorGridColor : Color.t option, name : string, palette : Color.t vector, panelBackground : Color.t, showMajorGrid : bool, showMinorGrid : bool, showTopRightSpines : bool, tickLabelSizePt : real, titleSizePt : real, typeface : {mathFamily : string, prose : {families : string list, monospace : bool, slant : FontBook.slant, stretch : FontBook.stretch, weight : int}, scaleMathToExHeight : bool}, widthPt : real} -> plot2d -> plot2d` |
 | val | [`withTheme3d`](../sig/PLOT.md#val-withtheme3d) | `{axisLabelSizePt : real, background : Color.t, colormap : (real * Color.t) list, foreground : Color.t, gridColor : Color.t, heightPt : real, legendSizePt : real, lineWidthPt : real, minorGridColor : Color.t option, name : string, palette : Color.t vector, panelBackground : Color.t, showMajorGrid : bool, showMinorGrid : bool, showTopRightSpines : bool, tickLabelSizePt : real, titleSizePt : real, typeface : {mathFamily : string, prose : {families : string list, monospace : bool, slant : FontBook.slant, stretch : FontBook.stretch, weight : int}, scaleMathToExHeight : bool}, widthPt : real} -> plot3d -> plot3d` |
 | val | [`withTitle`](../sig/PLOT.md#val-withtitle) | `string -> plot2d -> plot2d` |
 | val | [`withTitle3d`](../sig/PLOT.md#val-withtitle3d) | `string -> plot3d -> plot3d` |
 | val | [`withXLabel`](../sig/PLOT.md#val-withxlabel) | `string -> plot2d -> plot2d` |
 | val | [`withXLim`](../sig/PLOT.md#val-withxlim) | `real * real -> plot2d -> plot2d` |
+| val | [`withXLim3d`](../sig/PLOT.md#val-withxlim3d) | `real * real -> plot3d -> plot3d` |
 | val | [`withXScale`](../sig/PLOT.md#val-withxscale) | `PlotScale.continuous -> plot2d -> plot2d` |
 | val | [`withXTicks`](../sig/PLOT.md#val-withxticks) | `{label : string, major : bool, value : real} list option -> plot2d -> plot2d` |
 | val | [`withYLabel`](../sig/PLOT.md#val-withylabel) | `string -> plot2d -> plot2d` |
 | val | [`withYLim`](../sig/PLOT.md#val-withylim) | `real * real -> plot2d -> plot2d` |
+| val | [`withYLim3d`](../sig/PLOT.md#val-withylim3d) | `real * real -> plot3d -> plot3d` |
 | val | [`withYScale`](../sig/PLOT.md#val-withyscale) | `PlotScale.continuous -> plot2d -> plot2d` |
 | val | [`withYTicks`](../sig/PLOT.md#val-withyticks) | `{label : string, major : bool, value : real} list option -> plot2d -> plot2d` |
+| val | [`withZLim3d`](../sig/PLOT.md#val-withzlim3d) | `real * real -> plot3d -> plot3d` |
 
 ---
 

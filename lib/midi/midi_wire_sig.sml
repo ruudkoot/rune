@@ -2,7 +2,7 @@
    with Running Status, mid-message/mid-SysEx Real-Time interleaving, and
    SysEx length caps.
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `MIDI_MSG`, `MIDI_SYSEX`, `MIDI_PROFILE` *)
 signature MIDI_WIRE =

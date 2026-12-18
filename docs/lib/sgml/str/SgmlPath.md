@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SGML_PATH`](../sig/SGML_PATH.md) |
 | Status | required |
-| Members | 8 |
+| Members | 11 |
 | Tests | not listed |
 | Source | [lib/sgml/sgml\_path.sml](../../../../lib/sgml/sgml_path.sml) |
 
@@ -27,9 +27,12 @@ What each means is on [`SGML_PATH`](../sig/SGML_PATH.md); the types are this str
 | --- | --- | --- |
 | type | [`path`](../sig/SGML_PATH.md#type-path) | `step list` |
 | datatype | [`step`](../sig/SGML_PATH.md#type-step) | `ById` &#124; `ChildGi` &#124; `ChildIndex` &#124; `Attr` &#124; `TextNode` &#124; `CommentNode` &#124; `PINode` &#124; `Concur` |
+| val | [`exists`](../sig/SGML_PATH.md#val-exists) | `path * Sgml.document_rec -> bool` |
 | val | [`findAttr`](../sig/SGML_PATH.md#val-findattr) | `path -> Sgml.document_rec -> string option` |
 | val | [`findElements`](../sig/SGML_PATH.md#val-findelements) | `path -> Sgml.document_rec -> {attributes : {attrType : SgmlDtd.attr_type, name : string, specified : bool, value : string} list, children : Sgml.node list, gi : string, included : bool, linkAttributes : (string * {attrType : SgmlDtd.attr_type, name : string, specified : bool, value : string} list) list, omittedEnd : bool, omittedStart : bool} list` |
 | val | [`findFirst`](../sig/SGML_PATH.md#val-findfirst) | `path -> Sgml.document_rec -> {attributes : {attrType : SgmlDtd.attr_type, name : string, specified : bool, value : string} list, children : Sgml.node list, gi : string, included : bool, linkAttributes : (string * {attrType : SgmlDtd.attr_type, name : string, specified : bool, value : string} list) list, omittedEnd : bool, omittedStart : bool} option` |
+| val | [`get`](../sig/SGML_PATH.md#val-get) | `path * Sgml.document_rec -> {attributes : {attrType : SgmlDtd.attr_type, name : string, specified : bool, value : string} list, children : Sgml.node list, gi : string, included : bool, linkAttributes : (string * {attrType : SgmlDtd.attr_type, name : string, specified : bool, value : string} list) list, omittedEnd : bool, omittedStart : bool} option` |
+| val | [`getAll`](../sig/SGML_PATH.md#val-getall) | `path * Sgml.document_rec -> {attributes : {attrType : SgmlDtd.attr_type, name : string, specified : bool, value : string} list, children : Sgml.node list, gi : string, included : bool, linkAttributes : (string * {attrType : SgmlDtd.attr_type, name : string, specified : bool, value : string} list) list, omittedEnd : bool, omittedStart : bool} list` |
 | val | [`parse`](../sig/SGML_PATH.md#val-parse) | `string -> path` |
 | val | [`toString`](../sig/SGML_PATH.md#val-tostring) | `path -> string` |
 | val | [`treeLoc`](../sig/SGML_PATH.md#val-treeloc) | `int list -> path` |

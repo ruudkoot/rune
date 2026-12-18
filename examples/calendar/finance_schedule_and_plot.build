@@ -1,2 +1,2 @@
-libraries rational end
+libraries rational color opentype image png svg svg/draw pdf pdf/draw font draw calendar plot end
 files finance_schedule_and_plot.sml end

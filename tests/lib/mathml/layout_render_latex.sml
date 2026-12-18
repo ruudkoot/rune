@@ -1,4 +1,4 @@
-(* libraries: test/unit binary collections unicode encoding uri entities pretty xml relaxng color geom2d css opentype image font draw svg pdf rational math realinf logic mathml *)
+(* libraries: test/unit binary collections unicode encoding uri entities pretty xml relaxng color geom2d css opentype image font draw svg svg/draw pdf pdf/draw rational math realinf logic mathml *)
 (* Unit tests for MathmlLayout, MathmlDraw (Draw.scene -> SVG -> Image -> PDF),
    and MathmlLatex (docs/plans/lib/mathml.md, M8-M9). *)
 structure MathmlLayoutRenderLatexTests =

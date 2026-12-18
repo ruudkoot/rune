@@ -57,7 +57,7 @@ struct
     }
 
   fun curPos (LState s) : JsonPos.pos =
-    {byteOffset = #baseOff s + #pos s, line = #line s, column = #col s}
+    {byteOffset = IntInf.fromInt (#baseOff s + #pos s), bitOffset = 0, line = #line s, column = #col s}
 
   fun mkSpan (cfg : JsonConfig.config, p1 : JsonPos.pos, p2 : JsonPos.pos) : JsonPos.span =
     {source = JsonConfig.sourceNameOf cfg, startPos = p1, endPos = p2}
@@ -85,7 +85,7 @@ struct
     let
       val addLen = size chunk
       val newTotal = #totalBytes s + addLen
-      val curP = {byteOffset = #baseOff s + #pos s, line = #line s, column = #col s}
+      val curP : JsonPos.pos = {byteOffset = IntInf.fromInt (#baseOff s + #pos s), bitOffset = 0, line = #line s, column = #col s}
       val () = checkInputLimit (#cfg s, newTotal, curP)
     in
       if addLen = 0 then LState s
@@ -258,7 +258,7 @@ struct
       val baseOff = #baseOff s
       val limits = JsonConfig.limitsOf cfg
 
-      fun mkP (i, ln, cl) : JsonPos.pos = {byteOffset = baseOff + i, line = ln, column = cl}
+      fun mkP (i, ln, cl) : JsonPos.pos = {byteOffset = IntInf.fromInt (baseOff + i), bitOffset = 0, line = ln, column = cl}
 
       (* Step 0: Optional UTF-8 BOM at byte 0 *)
       fun handleStart () =
@@ -471,7 +471,7 @@ struct
               in
                 if c = quote then
                   let val endP = mkP (j + 1, curLn, curCl + 1)
-                  in Tok (TString (CharBuf.contents out), mkSpan (cfg, startP, endP),
+                  in Tok (TString (CharBuf.toString out), mkSpan (cfg, startP, endP),
                           withPos (st, j + 1, curLn, curCl + 1, true)) end
                 else if c = #"\\" then
                   if j + 1 >= n then
@@ -768,7 +768,7 @@ struct
                   if isFirst then
                     failAt (cfg, JsonPos.Lexical, "E_IDENT", "unexpected character", startP, mkP (j, ln, curCl))
                   else
-                    let val s = CharBuf.contents out
+                    let val s = CharBuf.toString out
                         val endP = mkP (j, ln, curCl)
                         val st' = withPos (st, j, ln, curCl, true)
                     in finishJson5Word (s, startP, endP, st') end
@@ -806,7 +806,7 @@ struct
                       failAt (cfg, JsonPos.Lexical, "E_UNEXPECTED_CHAR",
                               "unexpected character in JSON5 input", startP, mkP (j + k, ln, curCl + 1))
                     else
-                      let val s = CharBuf.contents out
+                      let val s = CharBuf.toString out
                           val endP = mkP (j, ln, curCl)
                           val st' = withPos (st, j, ln, curCl, true)
                       in finishJson5Word (s, startP, endP, st') end

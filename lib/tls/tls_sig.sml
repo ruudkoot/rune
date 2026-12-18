@@ -8,7 +8,7 @@
    `NetStream.stream` so higher-level protocols (`lib/http`) are written once
    over `NetStream.stream` (docs/plans/lib/net.md, D11).
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `TLS_CONFIG`, `TLS_LOOP`, `TLS_ENGINE`, `NET_STREAM`, `TCP` *)
 signature TLS =
@@ -104,8 +104,8 @@ sig
   (* `readExactly (c, slice)` fills all of `slice` with decrypted bytes, raising `NetError.UnexpectedEnd` on early EOF. *)
   val readExactly : conn * Word8ArraySlice.slice -> unit
 
-  (* `write (c, slice)` encrypts and sends `slice`, returning the number of plaintext bytes written. *)
-  val write : conn * Word8VectorSlice.slice -> int
+  (* `write (c, slices)` encrypts and sends all slices in order, returning total plaintext bytes written. *)
+  val write : conn * Word8VectorSlice.slice list -> int
 
   (* `writeAll (c, slices)` encrypts and sends all slices in order. *)
   val writeAll : conn * Word8VectorSlice.slice list -> unit

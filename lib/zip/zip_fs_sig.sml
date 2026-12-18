@@ -3,7 +3,7 @@
    Enforces Zip-Slip path containment, symlink-jail isolation, setuid/setgid
    stripping, overwrite policies, and `Zip.limits` quotas throughout.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ZIP_FS =
 sig
   (* Policy when an extraction target path already exists on disk (shared with `ArchiveFs`). *)

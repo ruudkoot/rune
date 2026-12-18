@@ -5,8 +5,7 @@
    Implements: LEGACY_CIPHER *)
 structure LegacyCipher :> LEGACY_CIPHER =
 struct
-  exception LegacyCipherError of {code : string, message : string}
-  fun fail (c, m) = raise LegacyCipherError {code = c, message = m}
+  fun fail (c, m) = raise CryptoError.CryptoError {code = c, message = m}
 
   (* ---- PKCS#7 8-byte block padding helpers ---- *)
 

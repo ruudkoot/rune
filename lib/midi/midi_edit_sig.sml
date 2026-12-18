@@ -2,7 +2,7 @@
    transposition, exact `Rational.t` quantization, Format 1 <-> Format 0 track
    merging/splitting, and exact PPQN resampling.
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `MIDI_SMF`, `MIDI_TIMELINE`, `MIDI_BUILD` *)
 signature MIDI_EDIT =

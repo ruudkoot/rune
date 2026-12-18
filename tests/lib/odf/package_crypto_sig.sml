@@ -1,11 +1,11 @@
-(* libraries: test/unit binary calendar xml zip xmldsig *)
+(* libraries: test/unit binary calendar xml zip crypto pki compress xmldsig odf/package *)
 (* Unit tests for OdfPackage, OdfMeta, OdfCrypto (RFC 9106 Argon2id KAT,
    Blowfish-CFB-64, AES-256-CBC W3C-pad, ODF 1.4 AES-256-GCM + Argon2id),
    and OdfSig (XMLDSig + ETSI XAdES-BES) (docs/plans/lib/odf.md, M2-M3, M11). *)
 structure OdfPackageCryptoSigTests =
 struct
   fun check msg b = Expect.that (msg, b)
-  fun hx s = Byte.stringToBytes (Option.valOf (Hex.toBytes s))
+  fun hx s = Byte.stringToBytes (Option.valOf (Hex.decodeString s))
 
   fun testRfc9106Argon2idKat () =
     let
@@ -85,10 +85,14 @@ struct
                        {name = "Score", value = OdfMeta.UserFloat 99.5}]
       }
       val () = OdfPackage.setMetadata (OdfOdt.packageEditor ed) meta0
-      val key = XmlDsig.EcdsaP256Key {d = IntInf.fromInt 987654321}
+      val scalar = IntInf.fromInt 987654321
+      val key = PkiKey.PrivEc {
+        curve = Ec.P256, d = scalar,
+        pub = Ec.publicFromScalar Ec.P256 scalar
+      }
       val certDer = XmlDsig.makeSelfSignedCertDer {subjectCn = "Rune ODF Signer", privateKey = key}
       val () = OdfPackage.signEditor (OdfOdt.packageEditor ed) {
-        algorithm = XmlDsig.EcdsaSha256, privateKey = key, certificateDer = certDer,
+        algorithm = PkiAlg.Ecdsa PkiAlg.Sha256, privateKey = key, certificateDer = certDer,
         signingTime = NONE, includeXades = true
       }
       val signedBytes = OdfOdt.commitToBytes OdfPackage.defaultWriteOptions ed
@@ -139,11 +143,81 @@ struct
       check "manifest.rdf roundtrip" (length rdfParts = 1 andalso #path (hd rdfParts) = "meta/custom.rdf")
     end
 
+  fun testBug2AndBug10Regressions () =
+    let
+      (* Bug #2: AES-GCM multi-entry encryption with fixed rngSeed derives distinct per-entry salts & IVs *)
+      val profDet : OdfCrypto.encrypt_profile = {
+        cipher = OdfCrypto.Aes256Gcm,
+        kdf = OdfCrypto.Pbkdf2Sha256 {iterations = 200},
+        rngSeed = SOME 0w42
+      }
+      val ed = OdfPackage.emptyEditor {kind = OdfNs.Text, version = OdfNs.V1_4}
+      val () = OdfPackage.setEntryBytes ed {path = "content.xml", mediaType = "text/xml", data = Byte.stringToBytes "<office:document-content/>"}
+      val () = OdfPackage.setEntryBytes ed {path = "styles.xml", mediaType = "text/xml", data = Byte.stringToBytes "<office:document-styles/>"}
+      val wOpts : OdfPackage.write_options = {
+        zipOptions = Zip.defaultWriteOptions,
+        xmlWriteConfig = Xml.defaultWriteConfig,
+        stripSignaturesOnEdit = true,
+        encrypt = SOME (profDet, "pw-secret")
+      }
+      val pkgBytes = OdfPackage.commitToBytes wOpts ed
+      val () = OdfPackage.closeEditor ed
+
+      val ro = OdfPackage.defaultReadOptions
+      val roPw : OdfPackage.read_options = {
+        zipLimits = #zipLimits ro, xmlConfig = #xmlConfig ro, forbidDoctype = true,
+        password = SOME "pw-secret", decryptLimits = #decryptLimits ro
+      }
+      val pkg = OdfPackage.openBytesWith roPw pkgBytes
+      val mfs = OdfPackage.manifestEntries pkg
+      val mfOpt = fn p => List.find (fn e => #fullPath e = p) mfs
+      val cEnc = Option.valOf (#encryption (Option.valOf (mfOpt "content.xml")))
+      val sEnc = Option.valOf (#encryption (Option.valOf (mfOpt "styles.xml")))
+      val () = OdfPackage.close pkg
+
+      val profRand : OdfCrypto.encrypt_profile = {
+        cipher = OdfCrypto.Aes256Gcm,
+        kdf = OdfCrypto.Pbkdf2Sha256 {iterations = 200},
+        rngSeed = NONE
+      }
+      val r1 = OdfCrypto.encryptEntry profRand {password = "pw", plaintext = Byte.stringToBytes "hello"}
+      val r2 = OdfCrypto.encryptEntry profRand {password = "pw", plaintext = Byte.stringToBytes "hello"}
+
+      (* Bug #10: malicious lied uncompressedSize bypassing pre-check caught by Deflate.decompressWithLimit *)
+      val profBomb : OdfCrypto.encrypt_profile = {
+        cipher = OdfCrypto.Aes256Gcm,
+        kdf = OdfCrypto.Pbkdf2Sha256 {iterations = 100},
+        rngSeed = SOME 0w99
+      }
+      val {ciphertext = bombCt, meta = realMeta} =
+        OdfCrypto.encryptEntry profBomb {password = "pw", plaintext = Word8Vector.tabulate (4096, fn _ => 0wx41)}
+      val liedMeta : OdfCrypto.entry_encryption = {
+        cipher = #cipher realMeta, kdf = #kdf realMeta, startKey = #startKey realMeta,
+        checksum = #checksum realMeta, checksumBytes = #checksumBytes realMeta,
+        salt = #salt realMeta, iv = #iv realMeta, keySize = #keySize realMeta,
+        uncompressedSize = IntInf.fromInt 16
+      }
+      val bombLim : OdfCrypto.decrypt_limits = {
+        maxPbkdf2Iterations = 2000000, maxArgon2MemoryKiB = 262144,
+        maxArgon2Iterations = 16, maxUncompressedBytes = SOME (IntInf.fromInt 512)
+      }
+      val bombBlocked =
+        (ignore (OdfCrypto.decryptEntry bombLim {password = "pw", ciphertext = bombCt, meta = liedMeta}); false)
+        handle OdfCrypto.OdfCryptoError {kind = OdfCrypto.LimitExceeded, ...} => true
+             | _ => false
+    in
+      check "Bug #2 distinct per-entry salts in encrypted package" (#salt cEnc <> #salt sEnc);
+      check "Bug #2 distinct per-entry AES-GCM IVs in encrypted package" (#iv cEnc <> #iv sEnc);
+      check "Bug #2 CSPRNG fresh IVs across repeated encryptions" (#iv (#meta r1) <> #iv (#meta r2));
+      check "Bug #10 DEFLATE bomb cap enforced despite lied manifest uncompressedSize" bombBlocked
+    end
+
   val tests =
     Test.describe "odf/package-crypto-sig"
       [Test.it "rfc9106-argon2id-kat" testRfc9106Argon2idKat,
        Test.it "all-three-encryption-eras" testAllThreeEncryptionEras,
-       Test.it "package-encryption-signing-flat-and-meta" testPackageEncryptionSigningFlatAndMeta]
+       Test.it "package-encryption-signing-flat-and-meta" testPackageEncryptionSigningFlatAndMeta,
+       Test.it "bug2-aes-gcm-distinct-iv-and-bug10-deflate-cap" testBug2AndBug10Regressions]
 end
 
 structure OdfPackageCryptoSigTestsMain = Main (struct val name = "odf/package-crypto-sig" val tests = OdfPackageCryptoSigTests.tests end)

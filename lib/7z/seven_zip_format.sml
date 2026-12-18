@@ -175,7 +175,7 @@ struct
     | BcjArm64 => "ARM64" | BcjRiscV => "RISCV" | Swap2 => "Swap2" | Swap4 => "Swap4"
     | Deflate => "Deflate" | Deflate64 => "Deflate64" | Bzip2 => "BZip2"
     | Zstd => "Zstd" | Aes256Sha256 => "7zAES"
-    | CustomMethod v => "Method(" ^ Hex.fromBytes (Byte.bytesToString v) ^ ")"
+    | CustomMethod v => "Method(" ^ Hex.encode v ^ ")"
 
   (* ---- REAL_UINT64 Codec ---- *)
 

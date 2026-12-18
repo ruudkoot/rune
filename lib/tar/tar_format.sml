@@ -609,53 +609,6 @@ struct
       Byte.bytesToString (ByteBuf.toVector out)
     end
 
-  fun base64Val c =
-    let val o1 = Char.ord c
-    in
-      if o1 >= 65 andalso o1 <= 90 then SOME (o1 - 65)
-      else if o1 >= 97 andalso o1 <= 122 then SOME (o1 - 71)
-      else if o1 >= 48 andalso o1 <= 57 then SOME (o1 + 4)
-      else if c = #"+" then SOME 62
-      else if c = #"/" then SOME 63
-      else NONE
-    end
-
-  fun decodeBase64Opt (s : string) : Word8Vector.vector option =
-    let
-      val n = String.size s
-      val out = ByteBuf.new ((n * 3) div 4 + 4)
-      fun step (i, acc, bits) =
-        if i >= n then SOME (ByteBuf.toVector out)
-        else
-          let val c = String.sub (s, i)
-          in
-            if c = #"=" then SOME (ByteBuf.toVector out)
-            else
-              case base64Val c of
-                NONE => NONE
-              | SOME v =>
-                  let
-                    val acc' = acc * 64 + v
-                    val bits' = bits + 6
-                  in
-                    if bits' >= 8 then
-                      let
-                        val rem = bits' - 8
-                        val shift = Word.fromInt rem
-                        val byte = Word.toInt (Word.andb (Word.>> (Word.fromInt acc', shift), 0wxFF))
-                        val mask = Word.- (Word.<< (0w1, shift), 0w1)
-                        val remAcc = Word.toInt (Word.andb (Word.fromInt acc', mask))
-                      in
-                        ByteBuf.pushIntByte (out, byte);
-                        step (i + 1, remAcc, rem)
-                      end
-                    else step (i + 1, acc', bits')
-                  end
-          end
-    in
-      step (0, 0, 0)
-    end
-
   (* ---- Sparse Validation & PAX 1.0 Map Prefix Codec ---- *)
 
   fun validateSparseMap {
@@ -985,7 +938,7 @@ struct
             let
               val rawKey = urlDecode (String.extract (k, String.size libarchPrefix, NONE))
               val rawVal =
-                case decodeBase64Opt v of
+                case Base64.decodeWith Base64.standardLenient v of
                   SOME bv => bv
                 | NONE => Byte.stringToBytes v
             in

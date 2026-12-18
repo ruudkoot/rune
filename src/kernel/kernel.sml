@@ -1,4 +1,4 @@
-(* libraries: jupyter jsonrpc *)
+(* libraries: jupyter jsonrpc checksum *)
 (* rune-kernel: a Jupyter kernel for Standard ML (docs/plans/repl.md, D21 and
    M11; docs/kernel.md). A bridge in SML: it owns Jupyter's five sockets
    (lib/jupyter, over lib/zmtp and lib/digest) and drives the REPL's engine
@@ -226,7 +226,7 @@ struct
           d ^ "/"
         end
   fun cellFile (code : string) : string =
-    cellDir () ^ Word32.fmt StringCvt.DEC (Murmur2.hash {seed = seed, data = code}) ^ ".sml"
+    cellDir () ^ Word32.fmt StringCvt.DEC (Murmur2.hashString {seed = seed, data = code}) ^ ".sml"
   fun dumpCell (code : string) : string =
     let
       val path = cellFile code

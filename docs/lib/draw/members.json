@@ -7,7 +7,7 @@
     {
      "kind": "datatype",
      "name": "fill_rule",
-     "spec": "datatype fill_rule =\n    NonZero\n  | EvenOdd",
+     "spec": "datatype fill_rule = datatype Geom2dRaster.fill_rule",
      "doc": "Winding rule determining interior regions of filled and clipped paths.\n\n",
      "page": "sig/DRAW.md#type-fill_rule"
     },
@@ -146,8 +146,8 @@
     {
      "kind": "val",
      "name": "rasterizeZBuffer",
-     "spec": "val rasterizeZBuffer : FontBook.t * {dpi : real, supersample : int} -> scene3d -> Image.t",
-     "doc": "`rasterizeZBuffer (book, cfg) sc` renders `sc` directly into an `Image.t` using a supersampled Z-buffer.\n\nPerforms 4D homogeneous frustum clipping, perspective-correct interpolation, depth-biased wireframes, and 2D billboard overlays.\n\n**Raises** `DrawRaster.RasterLimitError` if `dpi` or canvas dimensions violate raster safety limits.\n\n**Example** `let val b = FontBook.default () val cam = Geom3d.orbitCamera {target = Geom3d.origin3, distance = 5.0, azimuthDeg = 0.0, elevationDeg = 0.0, projection = Geom3d.Isometric {scale = 2.0, aspect = 1.0, near = 0.5, far = 20.0}} val sc = {widthPt = 16.0, heightPt = 16.0, background = SOME Color.white, camera = cam, lightDir = Geom3d.unitZ, ambient = 0.3, root = Empty3d} val img = rasterizeZBuffer (b, {dpi = 72.0, supersample = 1}) sc in Image.width img = 16 andalso Image.height img = 16 end`\n\n",
+     "spec": "val rasterizeZBuffer : {dpi : real, supersample : int} -> scene3d -> Image.t",
+     "doc": "`rasterizeZBuffer cfg sc` renders `sc` directly into an `Image.t` using a supersampled Z-buffer.\n\nPerforms 4D homogeneous frustum clipping, perspective-correct interpolation, depth-biased wireframes, and 2D billboard overlays.\n\n**Raises** `DrawRaster.RasterLimitError` if `dpi` or canvas dimensions violate raster safety limits.\n\n**Example** `let val cam = Geom3d.orbitCamera {target = Geom3d.origin3, distance = 5.0, azimuthDeg = 0.0, elevationDeg = 0.0, projection = Geom3d.Isometric {scale = 2.0, aspect = 1.0, near = 0.5, far = 20.0}} val sc = {widthPt = 16.0, heightPt = 16.0, background = SOME Color.white, camera = cam, lightDir = Geom3d.unitZ, ambient = 0.3, root = Empty3d} val img = rasterizeZBuffer {dpi = 72.0, supersample = 1} sc in Image.width img = 16 andalso Image.height img = 16 end`\n\n",
      "page": "sig/DRAW3D.md#val-rasterizezbuffer"
     }
    ]
@@ -319,7 +319,7 @@
     {
      "kind": "type",
      "name": "rect_px",
-     "spec": "type rect_px = {x : int, y : int, width : int, height : int}",
+     "spec": "type rect_px = Image.rect",
      "doc": "Integer pixel sub-rectangle for dirty-rect partial rasterization (`clipRectPx`).\n\n",
      "page": "sig/DRAW_RASTER.md#type-rect_px"
     },
@@ -354,15 +354,15 @@
     {
      "kind": "val",
      "name": "rasterize",
-     "spec": "val rasterize : FontBook.t * options -> Draw.scene -> Image.t",
-     "doc": "`rasterize (book, opts) sc` renders 2D vector scene `sc` to an `Image.Rgba8` `Image.SRgb` image.\n\nComposites all geometry, gradients, patterns, clips, masks, and text/math in premultiplied linear sRGB.\n\n**Raises** `RasterLimitError` if dimensions, pixel count, `clipRectPx`, or recursion depth violate `opts`.\n\n**Example** `let val b = FontBook.default () val sc = {widthPt = 16.0, heightPt = 16.0, background = SOME Color.white, root = Draw.Empty} val img = rasterize (b, {dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone, lcdText = false, clipRectPx = NONE, limits = defaultLimits}) sc in Image.width img = 16 andalso Image.height img = 16 end`\n\n",
+     "spec": "val rasterize : options -> Draw.scene -> Image.t",
+     "doc": "`rasterize opts sc` renders 2D vector scene `sc` to an `Image.Rgba8` `Image.SRgb` image.\n\nComposites all geometry, gradients, patterns, clips, masks, and text/math in premultiplied linear sRGB.\n\n**Raises** `RasterLimitError` if dimensions, pixel count, `clipRectPx`, or recursion depth violate `opts`.\n\n**Example** `let val sc = {widthPt = 16.0, heightPt = 16.0, background = SOME Color.white, root = Draw.Empty} val img = rasterize {dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone, lcdText = false, clipRectPx = NONE, limits = defaultLimits} sc in Image.width img = 16 andalso Image.height img = 16 end`\n\n",
      "page": "sig/DRAW_RASTER.md#val-rasterize"
     },
     {
      "kind": "val",
      "name": "rasterizeWithCache",
-     "spec": "val rasterizeWithCache : FontRaster.cache * FontBook.t * options -> Draw.scene -> Image.t",
-     "doc": "`rasterizeWithCache (cache, book, opts) sc` renders `sc` while reusing persistent glyph cache `cache`.\n\nIdentical pixel output to `rasterize`, retaining rasterized glyphs in `cache` across animation or hover frames.\n\n**Raises** `RasterLimitError` if dimensions, pixel count, `clipRectPx`, or recursion depth violate `opts`.\n\n**Example** `let val b = FontBook.default () val c = FontRaster.createCache {maxEntries = 32, maxBytes = 65536} val sc = {widthPt = 12.0, heightPt = 8.0, background = SOME Color.black, root = Draw.Empty} val img = rasterizeWithCache (c, b, {dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone, lcdText = false, clipRectPx = NONE, limits = defaultLimits}) sc in Image.width img = 12 andalso Image.height img = 8 end`\n\n",
+     "spec": "val rasterizeWithCache : FontRaster.cache * options -> Draw.scene -> Image.t",
+     "doc": "`rasterizeWithCache (cache, opts) sc` renders `sc` while reusing persistent glyph cache `cache`.\n\nIdentical pixel output to `rasterize`, retaining rasterized glyphs in `cache` across animation or hover frames.\n\n**Raises** `RasterLimitError` if dimensions, pixel count, `clipRectPx`, or recursion depth violate `opts`.\n\n**Example** `let val c = FontRaster.createCache {maxEntries = 32, maxBytes = 65536} val sc = {widthPt = 12.0, heightPt = 8.0, background = SOME Color.black, root = Draw.Empty} val img = rasterizeWithCache (c, {dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone, lcdText = false, clipRectPx = NONE, limits = defaultLimits}) sc in Image.width img = 12 andalso Image.height img = 8 end`\n\n",
      "page": "sig/DRAW_RASTER.md#val-rasterizewithcache"
     }
    ]

@@ -1,4 +1,4 @@
-(* libraries: xml zip *)
+(* libraries: xml zip odf/package *)
 (* Deterministic -O2 --count benchmark for lib/odf (docs/plans/lib/odf.md, M13):
    measures ODT create+edit+read, ODS 200-row streaming write+read, OpenFormula
    evaluation, ODP slide build, and ODF 1.4 AES-256-GCM + Argon2id roundtrip. *)
@@ -24,13 +24,14 @@ struct
 
       (* 2. ODS 200-row streaming write + streaming foldRows *)
       val (sw, done) = OdfOdsStream.writeToBytes {version = OdfNs.V1_3, zipOptions = Zip.defaultWriteOptions}
-      val () = OdfOdsStream.beginSheet sw "Bench"
+      val shw = OdfOdsStream.beginSheet sw "Bench"
       fun wRows 0 = ()
-        | wRows k = (OdfOdsStream.writeRow sw [OdfOds.CellFloat (Real.fromInt k), OdfOds.CellString "row", OdfOds.CellBool (k mod 2 = 0)]; wRows (k - 1))
+        | wRows k = (OdfOdsStream.writeRow shw [OdfOds.CellFloat (Real.fromInt k), OdfOds.CellString "row", OdfOds.CellBool (k mod 2 = 0)]; wRows (k - 1))
       val () = wRows 200
+      val () = OdfOdsStream.endSheet shw
       val () = OdfOdsStream.finishWriter sw
       val sp = OdfPackage.openBytes (done ())
-      val rows = OdfOdsStream.foldRows OdfOds.defaultReadLimits (sp, fn (_, n) => n + 1, 0)
+      val rows = OdfOdsStream.foldRows OdfOds.defaultReadLimits sp (fn (_, n) => n + 1) 0
       val () = OdfPackage.close sp
 
       (* 3. OpenFormula parse + eval x 100 *)

@@ -1,4 +1,4 @@
-(* libraries: test/unit yaml markdown *)
+(* libraries: test/unit yaml markdown markdown/frontmatter *)
 (* -O2 --count benchmarks for lib/markdown (docs/plans/lib/markdown.md, M12):
    stream fold, GFM parse+HTML, Markdown encode, and MdDoc surgical update. *)
 structure MdBenchTest =
@@ -44,11 +44,11 @@ struct
         val src = makeDoc 300
         val d0 = MdDoc.parse src
         val d1 = MdDoc.setTaskChecked (d0, 300, true)
-        val d2 = MdDoc.updateYamlFrontmatter (d1, fn yd => YamlDoc.set (yd, YamlPath.parseDot ".draft", Yaml.Bool false))
+        val d2 = MdFrontmatter.updateYamlFrontmatter (d1, fn yd => YamlDoc.set (yd, YamlPath.parseDot ".draft", Yaml.Bool false))
         val st = MdDoc.diffStats d2
       in
         check ("preserved > 98% of bytes", #preservedBytes st * 100 >= #totalBytes st * 98);
-        check ("only 1 Markdown block rewritten", #rewrittenBlocks st = 1 andalso #frontmatterTouched st)
+        check ("only 1 Markdown block rewritten", #rewrittenNodes st = 1 andalso #preservedBytes st < #totalBytes st)
       end)
   ]
 

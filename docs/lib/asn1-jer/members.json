@@ -1,0 +1,41 @@
+{
+ "signatures": {
+  "ASN1_JER": {
+   "doc": "ITU-T X.697 JSON Encoding Rules (JER) encoder, decoder, and `Json.value`\nbridge over a compiled `Asn1Schema.schema`.\n\n",
+   "page": "sig/ASN1_JER.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "toJson",
+     "spec": "val toJson : Asn1Codec.target -> Asn1Codec.typed_value -> Json.value",
+     "doc": "`toJson target v` encodes `v` into an ITU-T X.697 JER `Json.value`.\n\n**Raises** `Asn1Pos.Asn1Error` on schema or typed-value mismatch.\n\n",
+     "page": "sig/ASN1_JER.md#val-tojson"
+    },
+    {
+     "kind": "val",
+     "name": "fromJson",
+     "spec": "val fromJson : Asn1Codec.target -> Json.value -> Asn1Codec.typed_value",
+     "doc": "`fromJson target j` decodes a JER `Json.value` into `Asn1Codec.typed_value`.\n\n**Raises** `Asn1Pos.Asn1Error` on malformed JSON values or schema mismatch.\n\n",
+     "page": "sig/ASN1_JER.md#val-fromjson"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : Asn1Codec.target -> Asn1Codec.typed_value -> Word8Vector.vector",
+     "doc": "`encode target v` encodes `v` as UTF-8 JER JSON wire bytes.\n\n**Raises** `Asn1Pos.Asn1Error` on schema or typed-value mismatch.\n\n",
+     "page": "sig/ASN1_JER.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : Asn1Codec.target -> Word8Vector.vector -> Asn1Codec.typed_value",
+     "doc": "`decode target bytes` decodes UTF-8 JER JSON wire bytes against `target`.\n\n**Raises** `Asn1Pos.Asn1Error` on malformed JSON or schema mismatch.\n\n",
+     "page": "sig/ASN1_JER.md#val-decode"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Asn1Jer": "ASN1_JER"
+ }
+}

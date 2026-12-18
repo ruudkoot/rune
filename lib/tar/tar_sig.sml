@@ -4,10 +4,10 @@
    inspection and bounded hole expansion, `Pretty.doc` `tar -tv` listing, and
    reproducible creation across V7, USTAR, OldGNU, GNU, POSIX PAX, and STAR.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature TAR =
 sig
-  (* An open random-access TAR archive (backed by `ArchiveIo.source` for `.tar` or bounded decoded bytes for compressed tarballs). *)
+  (* An open random-access TAR archive (backed by `ByteSource.source` for `.tar` or bounded decoded bytes for compressed tarballs). *)
   type archive
 
   (* Structured failure categories raised by `Tar`, `TarStream`, `TarEditor`, and `TarFs`. *)
@@ -99,8 +99,8 @@ sig
     paxRecords : (string * string) list
   }
 
-  (* Severity of an archive validation finding. *)
-  datatype issue_severity = SeverityError | SeverityWarning
+  (* Severity of an archive validation finding (shared with `ArchiveFs`). *)
+  datatype issue_severity = datatype ArchiveFs.issue_severity
 
   (* One structured finding returned by `validate`. *)
   type validation_issue = {
@@ -178,9 +178,9 @@ sig
   val openFileWith : read_options -> string -> archive
 
   (* `openSource opts src` opens a tarball backed by `src` under `opts`. *)
-  val openSource : read_options -> ArchiveIo.source -> archive
+  val openSource : read_options -> ByteSource.source -> archive
 
-  (* `close arch` closes the underlying `ArchiveIo.source` (idempotent). *)
+  (* `close arch` closes the underlying `ByteSource.source` (idempotent). *)
   val close : archive -> unit
 
   (* `withArchive path f` opens `path`, applies `f`, and closes it even if `f` raises. *)

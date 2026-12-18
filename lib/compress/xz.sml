@@ -123,43 +123,9 @@ struct
       go (start, 0, IntInf.fromInt 0)
     end
 
-  fun readU32LEArr (a : Word8Array.array, i : int) : Word32.word =
-    let
-      fun b k = Word32.fromInt (Word8.toInt (Word8Array.sub (a, i + k)))
-    in
-      Word32.orb (b 0,
-      Word32.orb (Word32.<< (b 1, 0w8),
-      Word32.orb (Word32.<< (b 2, 0w16),
-                  Word32.<< (b 3, 0w24))))
-    end
-
-  fun readU64LEArr (a : Word8Array.array, i : int) : Word64.word =
-    let
-      fun b k = Word64.fromInt (Word8.toInt (Word8Array.sub (a, i + k)))
-    in
-      Word64.orb (b 0,
-      Word64.orb (Word64.<< (b 1, 0w8),
-      Word64.orb (Word64.<< (b 2, 0w16),
-      Word64.orb (Word64.<< (b 3, 0w24),
-      Word64.orb (Word64.<< (b 4, 0w32),
-      Word64.orb (Word64.<< (b 5, 0w40),
-      Word64.orb (Word64.<< (b 6, 0w48),
-                  Word64.<< (b 7, 0w56))))))))
-    end
-
-  fun pushU64LE (buf : ByteBuf.t, w : Word64.word) : unit =
-    let
-      fun b sh = Word8.fromInt (Word64.toInt (Word64.andb (Word64.>> (w, sh), 0wxFF)))
-    in
-      ByteBuf.pushByte (buf, b 0w0);
-      ByteBuf.pushByte (buf, b 0w8);
-      ByteBuf.pushByte (buf, b 0w16);
-      ByteBuf.pushByte (buf, b 0w24);
-      ByteBuf.pushByte (buf, b 0w32);
-      ByteBuf.pushByte (buf, b 0w40);
-      ByteBuf.pushByte (buf, b 0w48);
-      ByteBuf.pushByte (buf, b 0w56)
-    end
+  val readU32LEArr = Binary.getU32LEArr
+  val readU64LEArr = Binary.getU64LEWArr
+  val pushU64LE = ByteBuf.pushU64LEW
 
   (* ---- Running Integrity Check State ---- *)
 
@@ -171,14 +137,14 @@ struct
 
   fun newCheckState CheckNone = CsNone
     | newCheckState CheckCrc32 = CsCrc32 (ref Crc32.init)
-    | newCheckState CheckCrc64 = CsCrc64 (ref Crc64.xzInit)
+    | newCheckState CheckCrc64 = CsCrc64 (ref Crc64Xz.init)
     | newCheckState CheckSha256 = CsSha256 (ref Sha256.empty)
 
   fun updateCheckState (cs : check_state, sl : Word8VectorSlice.slice) : unit =
     case cs of
       CsNone => ()
     | CsCrc32 r => r := Crc32.updateSlice (!r, sl)
-    | CsCrc64 r => r := Crc64.xzUpdateSlice (!r, sl)
+    | CsCrc64 r => r := Crc64Xz.updateSlice (!r, sl)
     | CsSha256 r => r := Sha256.updateSlice (!r, sl)
 
   fun finalizeCheckBytes (cs : check_state) : Word8Vector.vector =
@@ -187,7 +153,7 @@ struct
     | CsCrc32 r =>
         let val b = ByteBuf.new 4 in ByteBuf.pushU32LE (b, Crc32.finish (!r)); ByteBuf.toVector b end
     | CsCrc64 r =>
-        let val b = ByteBuf.new 8 in pushU64LE (b, Crc64.xzFinalize (!r)); ByteBuf.toVector b end
+        let val b = ByteBuf.new 8 in pushU64LE (b, Crc64Xz.finish (!r)); ByteBuf.toVector b end
     | CsSha256 r => Sha256.finishBytes (!r)
 
   (* ---- XZ Filter Metadata ---- *)

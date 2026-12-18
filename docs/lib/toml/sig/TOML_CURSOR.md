@@ -1,6 +1,6 @@
 # signature TOML_CURSOR
 
-[TOML](../README.md) &rsaquo; TOML &rsaquo; **TOML_CURSOR**
+[TOML](../README.md) &rsaquo; Data formats &rsaquo; **TOML_CURSOR**
 
 |  |  |
 | --- | --- |

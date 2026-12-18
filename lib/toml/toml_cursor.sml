@@ -1,117 +1,174 @@
-(* Pure functional Huet zipper over TomlDoc.doc (docs/plans/lib/toml.md, M8). *)
+(* Genuine pure functional O(1) Huet zipper over TomlDoc.doc (docs/plans/lib/toml.md, M8). *)
 
 (* Implements: TOML_CURSOR *)
 structure TomlCursor :> TOML_CURSOR =
 struct
-  datatype step =
-      KeyStep of string
-    | IndexStep of int
-
-  type crumb = {
-    leftRev : step list,
-    cur : step,
-    right : step list
-  }
+  datatype frame =
+      TableFrame of {
+        key : string,
+        leftRev : (string * Toml.value) list,
+        right : (string * Toml.value) list
+      }
+    | ArrayFrame of {
+        index : int,
+        leftRev : Toml.value list,
+        right : Toml.value list
+      }
 
   type cursor = {
     doc : TomlDoc.doc,
-    crumbs : crumb list (* head is immediate parent crumb; tail goes up to root *)
+    focus : Toml.value,
+    frames : frame list (* head is immediate parent frame; tail goes up to root *)
   }
 
-  fun stepToSeg (KeyStep k) = TomlPath.Key k
-    | stepToSeg (IndexStep i) = TomlPath.Index i
+  fun frameSeg (TableFrame {key, ...}) = TomlPath.Key key
+    | frameSeg (ArrayFrame {index, ...}) = TomlPath.Index index
 
-  fun pathOfCrumbs (crumbs : crumb list) : TomlPath.path =
-    TomlPath.fromSegments (List.map (fn cr => stepToSeg (#cur cr)) (List.rev crumbs))
+  fun pathOfFrames (frames : frame list) : TomlPath.path =
+    TomlPath.fromSegments (List.map frameSeg (List.rev frames))
 
-  fun fromDoc d : cursor = {doc = d, crumbs = []}
+  fun fromDoc (d : TomlDoc.doc) : cursor =
+    {doc = d, focus = TomlDoc.toValue d, frames = []}
 
-  fun path (c : cursor) : TomlPath.path = pathOfCrumbs (#crumbs c)
+  fun path (c : cursor) : TomlPath.path = pathOfFrames (#frames c)
 
-  fun currentValue (c : cursor) : Toml.value =
-    case TomlDoc.get (#doc c, path c) of
-      SOME v => v
-    | NONE => Toml.Table []
+  fun currentValue (c : cursor) : Toml.value = #focus c
 
   fun currentKey (c : cursor) : string option =
-    case #crumbs c of
-      {cur = KeyStep k, ...} :: _ => SOME k
+    case #frames c of
+      TableFrame {key, ...} :: _ => SOME key
     | _ => NONE
 
   fun currentIndex (c : cursor) : int option =
-    case #crumbs c of
-      {cur = IndexStep i, ...} :: _ => SOME i
+    case #frames c of
+      ArrayFrame {index, ...} :: _ => SOME index
     | _ => NONE
 
-  fun parent (c : cursor) : cursor option =
-    case #crumbs c of
-      [] => NONE
-    | _ :: rest => SOME {doc = #doc c, crumbs = rest}
+  fun rebuildParent (focus : Toml.value, fr : frame) : Toml.value =
+    case fr of
+      TableFrame {key, leftRev, right} =>
+        Toml.Table (List.revAppend (leftRev, (key, focus) :: right))
+    | ArrayFrame {leftRev, right, ...} =>
+        Toml.Array (List.revAppend (leftRev, focus :: right))
 
-  fun root (c : cursor) : cursor = {doc = #doc c, crumbs = []}
+  fun parent ({frames = [], ...} : cursor) : cursor option = NONE
+    | parent ({doc, focus, frames = fr :: rest} : cursor) =
+        SOME {doc = doc, focus = rebuildParent (focus, fr), frames = rest}
 
-  fun childSteps (v : Toml.value) : step list =
-    case v of
-      Toml.Table kvs => List.map (fn (k, _) => KeyStep k) kvs
-    | Toml.Array xs => List.tabulate (List.length xs, IndexStep)
-    | _ => []
+  fun root (c : cursor) : cursor =
+    case parent c of
+      NONE => c
+    | SOME p => root p
 
-  fun splitAtStep (target : step, steps : step list) : (step list * step * step list) option =
-    let
-      fun loop (_, []) = NONE
-        | loop (leftRev, x :: xs) =
-            if x = target then SOME (leftRev, x, xs)
-            else loop (x :: leftRev, xs)
-    in
-      loop ([], steps)
-    end
-
-  fun downKey (c : cursor, k : string) : cursor option =
-    case currentValue c of
-      Toml.Table _ =>
-        (case splitAtStep (KeyStep k, childSteps (currentValue c)) of
-           SOME (lRev, cur, r) =>
-             SOME {doc = #doc c, crumbs = {leftRev = lRev, cur = cur, right = r} :: #crumbs c}
-         | NONE => NONE)
+  fun downKey (c : cursor, target : string) : cursor option =
+    case #focus c of
+      Toml.Table kvs =>
+        let
+          fun find ([], _) = NONE
+            | find ((k, v) :: rest, leftRev) =
+                if k = target then
+                  SOME {
+                    doc = #doc c,
+                    focus = v,
+                    frames = TableFrame {key = k, leftRev = leftRev, right = rest} :: #frames c
+                  }
+                else find (rest, (k, v) :: leftRev)
+        in
+          find (kvs, [])
+        end
     | _ => NONE
 
   fun downIndex (c : cursor, i : int) : cursor option =
-    case currentValue c of
+    case #focus c of
       Toml.Array xs =>
         let
           val n = List.length xs
-          val pos = if i < 0 then n + i else i
+          val target = if i < 0 then n + i else i
+          fun find (_, [], _) = NONE
+            | find (idx, x :: rest, leftRev) =
+                if idx = target then
+                  SOME {
+                    doc = #doc c,
+                    focus = x,
+                    frames = ArrayFrame {index = idx, leftRev = leftRev, right = rest} :: #frames c
+                  }
+                else find (idx + 1, rest, x :: leftRev)
         in
-          case splitAtStep (IndexStep pos, childSteps (Toml.Array xs)) of
-            SOME (lRev, cur, r) =>
-              SOME {doc = #doc c, crumbs = {leftRev = lRev, cur = cur, right = r} :: #crumbs c}
-          | NONE => NONE
+          if target < 0 orelse target >= n then NONE
+          else find (0, xs, [])
         end
     | _ => NONE
 
   fun firstChild (c : cursor) : cursor option =
-    case childSteps (currentValue c) of
-      [] => NONE
-    | x :: xs => SOME {doc = #doc c, crumbs = {leftRev = [], cur = x, right = xs} :: #crumbs c}
+    case #focus c of
+      Toml.Table ((k, v) :: rest) =>
+        SOME {
+          doc = #doc c,
+          focus = v,
+          frames = TableFrame {key = k, leftRev = [], right = rest} :: #frames c
+        }
+    | Toml.Array (v :: rest) =>
+        SOME {
+          doc = #doc c,
+          focus = v,
+          frames = ArrayFrame {index = 0, leftRev = [], right = rest} :: #frames c
+        }
+    | _ => NONE
 
   fun lastChild (c : cursor) : cursor option =
-    case List.rev (childSteps (currentValue c)) of
-      [] => NONE
-    | last :: restRev => SOME {doc = #doc c, crumbs = {leftRev = restRev, cur = last, right = []} :: #crumbs c}
+    case #focus c of
+      Toml.Table kvs =>
+        (case List.rev kvs of
+           [] => NONE
+         | (k, v) :: leftRev =>
+             SOME {
+               doc = #doc c,
+               focus = v,
+               frames = TableFrame {key = k, leftRev = leftRev, right = []} :: #frames c
+             })
+    | Toml.Array xs =>
+        let val n = List.length xs
+        in
+          case List.rev xs of
+            [] => NONE
+          | v :: leftRev =>
+              SOME {
+                doc = #doc c,
+                focus = v,
+                frames = ArrayFrame {index = n - 1, leftRev = leftRev, right = []} :: #frames c
+              }
+        end
+    | _ => NONE
 
-  fun nextSibling (c : cursor) : cursor option =
-    case #crumbs c of
-      [] => NONE
-    | {leftRev, cur, right = nxt :: restR} :: up =>
-        SOME {doc = #doc c, crumbs = {leftRev = cur :: leftRev, cur = nxt, right = restR} :: up}
-    | {right = [], ...} :: _ => NONE
+  fun nextSibling ({frames = [], ...} : cursor) : cursor option = NONE
+    | nextSibling ({doc, focus, frames = TableFrame {key, leftRev, right = (nk, nv) :: rs} :: up} : cursor) =
+        SOME {
+          doc = doc,
+          focus = nv,
+          frames = TableFrame {key = nk, leftRev = (key, focus) :: leftRev, right = rs} :: up
+        }
+    | nextSibling ({doc, focus, frames = ArrayFrame {index, leftRev, right = nv :: rs} :: up} : cursor) =
+        SOME {
+          doc = doc,
+          focus = nv,
+          frames = ArrayFrame {index = index + 1, leftRev = focus :: leftRev, right = rs} :: up
+        }
+    | nextSibling _ = NONE
 
-  fun prevSibling (c : cursor) : cursor option =
-    case #crumbs c of
-      [] => NONE
-    | {leftRev = prev :: restL, cur, right} :: up =>
-        SOME {doc = #doc c, crumbs = {leftRev = restL, cur = prev, right = cur :: right} :: up}
-    | {leftRev = [], ...} :: _ => NONE
+  fun prevSibling ({frames = [], ...} : cursor) : cursor option = NONE
+    | prevSibling ({doc, focus, frames = TableFrame {key, leftRev = (pk, pv) :: ls, right} :: up} : cursor) =
+        SOME {
+          doc = doc,
+          focus = pv,
+          frames = TableFrame {key = pk, leftRev = ls, right = (key, focus) :: right} :: up
+        }
+    | prevSibling ({doc, focus, frames = ArrayFrame {index, leftRev = pv :: ls, right} :: up} : cursor) =
+        SOME {
+          doc = doc,
+          focus = pv,
+          frames = ArrayFrame {index = index - 1, leftRev = ls, right = focus :: right} :: up
+        }
+    | prevSibling _ = NONE
 
   fun children (c : cursor) : cursor list =
     case firstChild c of
@@ -127,34 +184,35 @@ struct
         end
 
   fun replaceValue (v : Toml.value) (c : cursor) : cursor =
-    {doc = TomlDoc.set (#doc c, path c, v), crumbs = #crumbs c}
+    {doc = TomlDoc.set (#doc c, path c, v), focus = v, frames = #frames c}
 
   fun modifyValue (f : Toml.value -> Toml.value) (c : cursor) : cursor =
-    {doc = TomlDoc.modify (#doc c, path c, f), crumbs = #crumbs c}
+    replaceValue (f (#focus c)) c
 
-  fun delete (c : cursor) : cursor option =
-    case #crumbs c of
-      [] => NONE
-    | _ :: up =>
+  fun delete ({frames = [], ...} : cursor) : cursor option = NONE
+    | delete (c as {doc, focus = _, frames = fr :: up}) =
         let
-          val d' = TomlDoc.delete (#doc c, path c)
+          val d' = TomlDoc.delete (doc, path c)
+          val parentFocus =
+            case fr of
+              TableFrame {leftRev, right, ...} => Toml.Table (List.revAppend (leftRev, right))
+            | ArrayFrame {leftRev, right, ...} => Toml.Array (List.revAppend (leftRev, right))
         in
-          SOME {doc = d', crumbs = up}
+          SOME {doc = d', focus = parentFocus, frames = up}
         end
 
   fun insertAfterArray (v : Toml.value) (c : cursor) : cursor =
-    case #crumbs c of
-      {leftRev, cur = IndexStep i, right} :: up =>
+    case #frames c of
+      ArrayFrame {index, leftRev, right} :: up =>
         let
-          val parentPath = pathOfCrumbs up
-          val d' = TomlDoc.insertArrayAt (#doc c, parentPath, i + 1, v)
-          val n =
-            case TomlDoc.get (d', parentPath) of
-              SOME (Toml.Array xs) => List.length xs
-            | _ => i + 2
-          val newRight = List.tabulate (n - (i + 1), fn k => IndexStep (i + 1 + k))
+          val parentPath = pathOfFrames up
+          val d' = TomlDoc.insertArrayAt (#doc c, parentPath, index + 1, v)
         in
-          {doc = d', crumbs = {leftRev = leftRev, cur = IndexStep i, right = newRight} :: up}
+          {
+            doc = d',
+            focus = #focus c,
+            frames = ArrayFrame {index = index, leftRev = leftRev, right = v :: right} :: up
+          }
         end
     | _ =>
         raise TomlPos.TomlError {
@@ -166,13 +224,17 @@ struct
         }
 
   fun insertAfterKey (k : string, v : Toml.value) (c : cursor) : cursor =
-    case #crumbs c of
-      {leftRev, cur = KeyStep curK, right} :: up =>
+    case #frames c of
+      TableFrame {key = curK, leftRev, right} :: up =>
         let
-          val parentPath = pathOfCrumbs up
+          val parentPath = pathOfFrames up
           val d' = TomlDoc.insertAfter (#doc c, parentPath, curK, k, v)
         in
-          {doc = d', crumbs = {leftRev = leftRev, cur = KeyStep curK, right = KeyStep k :: right} :: up}
+          {
+            doc = d',
+            focus = #focus c,
+            frames = TableFrame {key = curK, leftRev = leftRev, right = (k, v) :: right} :: up
+          }
         end
     | _ =>
         raise TomlPos.TomlError {
@@ -184,10 +246,10 @@ struct
         }
 
   fun setHeaderComment (opt : string option) (c : cursor) : cursor =
-    {doc = TomlDoc.setHeaderComment (#doc c, path c, opt), crumbs = #crumbs c}
+    {doc = TomlDoc.setHeaderComment (#doc c, path c, opt), focus = #focus c, frames = #frames c}
 
   fun setInlineComment (opt : string option) (c : cursor) : cursor =
-    {doc = TomlDoc.setInlineComment (#doc c, path c, opt), crumbs = #crumbs c}
+    {doc = TomlDoc.setInlineComment (#doc c, path c, opt), focus = #focus c, frames = #frames c}
 
   fun toDoc (c : cursor) : TomlDoc.doc = #doc c
 end

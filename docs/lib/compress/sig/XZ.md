@@ -1,6 +1,6 @@
 # signature XZ
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **XZ**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **XZ**
 
 |  |  |
 | --- | --- |
@@ -19,13 +19,13 @@ structure Xz :> XZ
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Xz`](../str/Xz.md) | Pure Standard ML XZ File Format v1.1.0 encoder and bounded streaming decoder composing [`Lzma2`](../str/Lzma2.md), [`Bcj`](../str/Bcj.md), [`Crc32`](../str/Crc32.md), [`Crc64`](../str/Crc64.md), and `Sha256`. | [lib/compress/xz.sml](../../../../lib/compress/xz.sml) |
+| [`Xz`](../str/Xz.md) | Pure Standard ML XZ File Format v1.1.0 encoder and bounded streaming decoder composing [`Lzma2`](../str/Lzma2.md), [`Bcj`](../str/Bcj.md), `Crc32`, `Crc64`, and `Sha256`. | [lib/compress/xz.sml](../../../../lib/compress/xz.sml) |
 
 XZ File Format v1.1.0 compression and bounded streaming decompression.
 
-Composes [`Lzma2`](../str/Lzma2.md), [`Bcj`](../str/Bcj.md), [`Crc32`](../str/Crc32.md), [`Crc64`](../str/Crc64.md), and [`Sha256`](../../digest/str/Sha256.md), supporting
+Composes [`Lzma2`](../str/Lzma2.md), [`Bcj`](../str/Bcj.md), [`Crc32`](../../checksum/str/Crc32.md), `Crc64`, and [`Sha256`](../../digest/str/Sha256.md), supporting
 single-stream and concatenated multi-stream `.xz` files, all four XZ
-integrity check types (`None`, [`Crc32`](../str/Crc32.md), [`Crc64`](../str/Crc64.md), [`Sha256`](../../digest/str/Sha256.md)), chained filter
+integrity check types (`None`, [`Crc32`](../../checksum/str/Crc32.md), `Crc64`, [`Sha256`](../../digest/str/Sha256.md)), chained filter
 pipelines (up to 4 filters: BCJ/Delta + LZMA2), Stream Padding, strict Index
 verification, and pre-allocation `maxDictSize` \+ `maxOutput` bomb caps.
 

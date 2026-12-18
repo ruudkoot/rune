@@ -67,8 +67,8 @@ struct
 
   fun mkSpan (src : string option, byteBase : int, line : int, colStart : int, colEnd : int) : IniPos.span = {
     source = src,
-    startPos = {byteOffset = byteBase + Int.max (0, colStart - 1), line = line, column = colStart},
-    endPos = {byteOffset = byteBase + Int.max (0, colEnd - 1), line = line, column = colEnd}
+    startPos = {byteOffset = IntInf.fromInt (byteBase + Int.max (0, colStart - 1)), bitOffset = 0, line = line, column = colStart},
+    endPos = {byteOffset = IntInf.fromInt (byteBase + Int.max (0, colEnd - 1)), bitOffset = 0, line = line, column = colEnd}
   }
 
   fun fail (src, byteBase, line, col, cat, code, msg) =
@@ -247,7 +247,7 @@ struct
         in
           LineSection {
             name = rawSec,
-            subsection = SOME (CharBuf.contents buf),
+            subsection = SOME (CharBuf.toString buf),
             rawHeader = rawHeader,
             inlineComment = ic
           }
@@ -405,11 +405,11 @@ struct
       (* Track last index written inside quotes vs trailing unquoted spaces *)
       val trailingSpaces = CharBuf.new 64
       fun flushSpaces () =
-        let val sp = CharBuf.contents trailingSpaces
+        let val sp = CharBuf.toString trailingSpaces
         in if String.size sp > 0 then (CharBuf.pushString (buf, sp); CharBuf.clear trailingSpaces) else () end
       fun loop (i, inQ) =
         if i >= n then
-          (CharBuf.contents buf, NONE, inQ)
+          (CharBuf.toString buf, NONE, inQ)
         else
           let val c = String.sub (raw, i)
           in
@@ -436,7 +436,7 @@ struct
               if c = #"\"" then (flushSpaces (); loop (i + 1, true))
               else if charIn (c, IniConfig.inlineCommentPrefixesOf cfg)
                       andalso IniConfig.inlineCommentModeOf cfg <> IniConfig.NoInlineComments then
-                (CharBuf.contents buf,
+                (CharBuf.toString buf,
                  SOME {prefix = c, text = String.substring (raw, i + 1, n - i - 1), startCol = baseCol + i},
                  false)
               else if isHspace c then
@@ -473,7 +473,7 @@ struct
       val startIdx = skipHspace (raw, 0)
       val buf = CharBuf.new 64
       fun loop i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (raw, i)
           in
@@ -510,7 +510,7 @@ struct
         let
           val buf = CharBuf.new 64
           fun scan i =
-            if i >= n then (CharBuf.contents buf, NONE, true)
+            if i >= n then (CharBuf.toString buf, NONE, true)
             else
               let val c = String.sub (raw, i)
               in
@@ -518,7 +518,7 @@ struct
                   let
                     val rest = skipHspace (raw, i + 1)
                   in
-                    if rest >= n then (CharBuf.contents buf, NONE, false)
+                    if rest >= n then (CharBuf.toString buf, NONE, false)
                     else
                       let
                         val rc = String.sub (raw, rest)
@@ -527,7 +527,7 @@ struct
                           andalso charIn (rc, IniConfig.inlineCommentPrefixesOf cfg)
                       in
                         if allowIc then
-                          (CharBuf.contents buf,
+                          (CharBuf.toString buf,
                            SOME {prefix = rc, text = String.substring (raw, rest + 1, n - rest - 1), startCol = baseCol + rest},
                            false)
                         else
@@ -556,7 +556,7 @@ struct
         let
           val buf = CharBuf.new 64
           fun scan i =
-            if i >= n then (CharBuf.contents buf, NONE, true)
+            if i >= n then (CharBuf.toString buf, NONE, true)
             else
               let val c = String.sub (raw, i)
               in
@@ -564,7 +564,7 @@ struct
                   let
                     val rest = skipHspace (raw, i + 1)
                   in
-                    if rest >= n then (CharBuf.contents buf, NONE, false)
+                    if rest >= n then (CharBuf.toString buf, NONE, false)
                     else
                       let
                         val rc = String.sub (raw, rest)
@@ -573,7 +573,7 @@ struct
                           andalso charIn (rc, IniConfig.inlineCommentPrefixesOf cfg)
                       in
                         if allowIc then
-                          (CharBuf.contents buf,
+                          (CharBuf.toString buf,
                            SOME {prefix = rc, text = String.substring (raw, rest + 1, n - rest - 1), startCol = baseCol + rest},
                            false)
                         else

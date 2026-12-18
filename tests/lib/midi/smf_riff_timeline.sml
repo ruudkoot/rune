@@ -38,8 +38,11 @@ struct
       val rmid : MidiRiff.rmid = {
         smf = parsed,
         info = {
-          name = SOME "Test Piece", artist = SOME "Rune Composer", copyright = SOME "2026",
-          comment = NONE, software = SOME "lib/midi", created = NONE, genre = SOME "Classical", extraInfo = []
+          name = SOME "Test Piece", artist = SOME "Rune Composer", product = NONE,
+          subject = NONE, copyright = SOME "2026", comment = NONE,
+          software = SOME "lib/midi", created = NONE, genre = SOME "Classical",
+          keywords = NONE, engineer = NONE, technician = NONE, source = NONE,
+          medium = NONE, commissioned = NONE, track = NONE, extra = []
         },
         extraChunks = [{fourcc = "XTRA", data = Byte.stringToBytes "preserved"}]
       }
@@ -108,10 +111,38 @@ struct
       check ("Strict mode rejects missing EOT while Lenient mode recovers cleanly", strictRej andalso lenientOk)
     end
 
+  fun testLargeTrackOnAndRiffErrorWrap () =
+    let
+      (* Bug #29: O(N) large-track delta recompute + encode/parse *)
+      val evs = List.tabulate (10000, fn i => {
+        delta = 0,
+        tick = IntInf.fromInt (i * 12),
+        event = M.SmfChannel (M.NoteOn {channel = 0, key = 60 + (i mod 24), velocity = 80})
+      })
+      val withDeltas = S.recomputeDeltas (evs @ [{delta = 0, tick = IntInf.fromInt 120000, event = M.SmfMeta M.MetaEndOfTrack}])
+      val doc : S.smf = {
+        format = S.Format0, division = S.Ppqn 480,
+        tracks = [S.makeTrack withDeltas],
+        extraChunks = []
+      }
+      val parsed = S.parseBytes S.defaultParseOptions (S.encodeBytes S.defaultWriteOptions doc)
+
+      (* Bug #31: malformed RIFF wraps RiffError cleanly into MidiError.Error *)
+      val badRiff = Word8Vector.fromList [0wx52, 0wx49, 0wx46, 0wx46, 0wxFF, 0wxFF, 0wxFF, 0wxFF]
+      val riffErrWrapped =
+        (ignore (MidiRiff.parseRmid S.strictParseOptions badRiff); false)
+        handle MidiError.Error _ => true
+    in
+      check ("10,000-event SMF track recomputeDeltas/encode/parse preserves event count",
+             length (#events (hd (#tracks parsed))) = 10001);
+      check ("Malformed RIFF-RMID raises MidiError.Error cleanly", riffErrWrapped)
+    end
+
   val tests =
     Test.describe "midi/smf_riff_timeline"
       [Test.it "smf-riff-and-multi-tempo-timeline" testSmfRiffAndMultiTempoTimeline,
-       Test.it "shiftjis-meta-and-strict-vs-lenient" testShiftJisMetaAndStrictVsLenient]
+       Test.it "shiftjis-meta-and-strict-vs-lenient" testShiftJisMetaAndStrictVsLenient,
+       Test.it "large-track-and-riff-error-wrap" testLargeTrackOnAndRiffErrorWrap]
 end
 
 structure MidiSmfRiffTimelineMain = Main (struct val name = "midi/smf_riff_timeline" val tests = MidiSmfRiffTimelineTests.tests end)

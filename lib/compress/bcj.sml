@@ -34,11 +34,7 @@ struct
   fun w32ToW8 (w : Word32.word) : Word8.word =
     Word8.fromLargeWord (Word32.toLargeWord (Word32.andb (w, 0wxFF)))
 
-  fun getU32LE (a : Word8Array.array, i : int) : Word32.word =
-    Word32.orb (w8ToW32 (Word8Array.sub (a, i)),
-    Word32.orb (Word32.<< (w8ToW32 (Word8Array.sub (a, i + 1)), 0w8),
-    Word32.orb (Word32.<< (w8ToW32 (Word8Array.sub (a, i + 2)), 0w16),
-                Word32.<< (w8ToW32 (Word8Array.sub (a, i + 3)), 0w24))))
+  val getU32LE = Binary.getU32LEArr
 
   fun setU32LE (a : Word8Array.array, i : int, v : Word32.word) : unit =
     (Word8Array.update (a, i, w32ToW8 v);
@@ -46,11 +42,7 @@ struct
      Word8Array.update (a, i + 2, w32ToW8 (Word32.>> (v, 0w16)));
      Word8Array.update (a, i + 3, w32ToW8 (Word32.>> (v, 0w24))))
 
-  fun getU32BE (a : Word8Array.array, i : int) : Word32.word =
-    Word32.orb (Word32.<< (w8ToW32 (Word8Array.sub (a, i)), 0w24),
-    Word32.orb (Word32.<< (w8ToW32 (Word8Array.sub (a, i + 1)), 0w16),
-    Word32.orb (Word32.<< (w8ToW32 (Word8Array.sub (a, i + 2)), 0w8),
-                w8ToW32 (Word8Array.sub (a, i + 3)))))
+  val getU32BE = Binary.getU32BEArr
 
   fun setU32BE (a : Word8Array.array, i : int, v : Word32.word) : unit =
     (Word8Array.update (a, i, w32ToW8 (Word32.>> (v, 0w24)));

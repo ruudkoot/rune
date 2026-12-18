@@ -2,7 +2,7 @@
    machine (zero sockets, explicit monotonic clock instants, explicit
    `CryptoRandom.source`, bounded buffers).
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `QUIC`, `QUIC_TYPES`, `QUIC_FRAME`, `QUIC_PACKET`, `QUIC_RECOVERY` *)
 signature QUIC_CONN =
@@ -119,4 +119,10 @@ sig
 
   (* `bytesSentUnvalidated c` returns total bytes sent while peer address validation was incomplete (for 3x anti-amplification testing). *)
   val bytesSentUnvalidated : conn -> int
+
+  (* `authenticatedPackets c` returns the count of newly authenticated QUIC packets accepted on `c`. *)
+  val authenticatedPackets : conn -> int
+
+  (* `popPathResponses c` drains all `PATH_RESPONSE` 8-byte tokens received on `c` since the last call. *)
+  val popPathResponses : conn -> Word8Vector.vector list
 end

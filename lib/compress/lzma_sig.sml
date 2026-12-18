@@ -5,7 +5,7 @@
    `maxOutput` (checked during every literal and match copy) against LZMA
    decompression and allocation bombs.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature LZMA =
 sig
   (* Mutable streaming LZMA1 decoder state. *)

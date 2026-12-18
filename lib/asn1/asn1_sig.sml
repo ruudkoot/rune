@@ -181,8 +181,8 @@ sig
   (* `tlvToDoc emit t` builds a syntax-annotated diagnostic `role Pretty.doc` of raw `tlv`. *)
   val tlvToDoc : Asn1Config.emit_config -> tlv -> role Pretty.doc
 
-  (* `pretty v` renders `v` in ASN.1 Value Notation at width 80. *)
-  val pretty : value -> string
+  (* `pretty width v` renders `v` in ASN.1 Value Notation wrapped to line width `width`. *)
+  val pretty : int -> value -> string
 
   (* `prettyWith emit v` renders `v` in ASN.1 Value Notation using `emit`. *)
   val prettyWith : Asn1Config.emit_config -> value -> string

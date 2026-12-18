@@ -1,6 +1,6 @@
 # structure Arj
 
-[ARJ archives](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **Arj**
+[ARJ archives](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **Arj**
 
 |  |  |
 | --- | --- |
@@ -67,9 +67,9 @@ What each means is on [`ARJ`](../sig/ARJ.md); the types are this structure's own
 | val | [`openBytesWith`](../sig/ARJ.md#val-openbyteswith) | `read_options -> Word8Vector.vector -> archive` |
 | val | [`openFile`](../sig/ARJ.md#val-openfile) | `string -> archive` |
 | val | [`openFileWith`](../sig/ARJ.md#val-openfilewith) | `read_options -> string -> archive` |
-| val | [`openSource`](../sig/ARJ.md#val-opensource) | `read_options -> ArchiveIo.source -> archive` |
+| val | [`openSource`](../sig/ARJ.md#val-opensource) | `read_options -> ByteSource.source -> archive` |
 | val | [`openVolumeFiles`](../sig/ARJ.md#val-openvolumefiles) | `read_options -> string list -> archive` |
-| val | [`openVolumes`](../sig/ARJ.md#val-openvolumes) | `read_options -> ArchiveIo.source list -> archive` |
+| val | [`openVolumes`](../sig/ARJ.md#val-openvolumes) | `read_options -> ByteSource.source list -> archive` |
 | val | [`prefixBytes`](../sig/ARJ.md#val-prefixbytes) | `archive -> Word8Vector.vector` |
 | val | [`prefixLength`](../sig/ARJ.md#val-prefixlength) | `archive -> IntInf.int` |
 | val | [`protectionInfo`](../sig/ARJ.md#val-protectioninfo) | `archive -> {dataOffset : IntInf.int, protectedArchiveSize : IntInf.int, protectionBytes : IntInf.int, sectorSize : int, signatureOffset : IntInf.int, totalBlocks : int} option` |

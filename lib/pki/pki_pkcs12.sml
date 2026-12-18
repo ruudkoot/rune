@@ -12,26 +12,24 @@ struct
     friendlyName : string option
   }
 
-  fun fail (k, c, m) = raise PkiConfig.PkiError {kind = k, code = c, message = m}
-  fun oidTlv oid = Asn1.TlvPrimitive {tag = Asn1Tag.oidTag, bytes = Asn1Oid.encodeContent oid}
-  fun octTlv bs = Asn1.TlvPrimitive {tag = Asn1Tag.octetStringTag, bytes = bs}
-  fun intTlv n = Asn1.toTlv Asn1Config.der (Asn1.Integer (IntInf.fromInt n))
-  val nullTlv = Asn1.TlvPrimitive {tag = Asn1Tag.nullTag, bytes = Word8Vector.fromList []}
+  val fail = PkiAsn1.fail
+  val oidTlv = PkiAsn1.oidTlv
+  val octTlv = PkiAsn1.octTlv
+  val intTlv = PkiAsn1.intTlv
+  val nullTlv = PkiAsn1.nullTlv
 
   fun collectOctetBytes (tlv : Asn1.tlv) : Word8Vector.vector =
     case tlv of
       Asn1.TlvPrimitive {bytes, ...} => bytes
     | Asn1.TlvConstructed {children, ...} => Word8Vector.concat (List.map collectOctetBytes children)
 
-  fun hmacVerify (h : Kdf.kdf_hash, key : Word8Vector.vector, data : Word8Vector.vector, expected : Word8Vector.vector) : bool =
+  fun hmacVerify (h : CryptoHash.alg, key : Word8Vector.vector, data : Word8Vector.vector, expected : Word8Vector.vector) : bool =
     let
-      val ks = Byte.bytesToString key
-      val ds = Byte.bytesToString data
-      val actual = Byte.stringToBytes (case h of
-        Kdf.KdfSha1   => HmacSha1.mac {key = ks, message = ds}
-      | Kdf.KdfSha256 => HmacSha256.mac {key = ks, message = ds}
-      | Kdf.KdfSha384 => HmacSha384.mac {key = ks, message = ds}
-      | Kdf.KdfSha512 => HmacSha512.mac {key = ks, message = ds})
+      val actual = case h of
+        CryptoHash.Sha1   => HmacSha1.mac {key = key, message = data}
+      | CryptoHash.Sha256 => HmacSha256.mac {key = key, message = data}
+      | CryptoHash.Sha384 => HmacSha384.mac {key = key, message = data}
+      | _                 => HmacSha512.mac {key = key, message = data}
     in ConstantTime.equalBytes (actual, expected) end
 
   fun decryptPbeContent (lim : PkiConfig.limits, password : string, algTlv : Asn1.tlv, ct : Word8Vector.vector) : Word8Vector.vector =
@@ -75,10 +73,10 @@ struct
                  in
                    if encOid = PkiOid.desEde3Cbc then
                      (LegacyCipher.tripleDesCbcDecrypt {key24 = derivedKey, iv8 = iv, data = ct}
-                      handle LegacyCipher.LegacyCipherError _ => fail (PkiConfig.WrongPassword, "PKI-P12-DEC", "PKCS#12 decryption failed"))
+                      handle CryptoError.CryptoError _ => fail (PkiConfig.WrongPassword, "PKI-P12-DEC", "PKCS#12 decryption failed"))
                    else
                      (Aes.cbcDecryptPkcs7 {key = Aes.expandKey derivedKey, iv = iv, data = ct}
-                      handle Aes.AesError _ => fail (PkiConfig.WrongPassword, "PKI-P12-DEC", "PKCS#12 decryption failed"))
+                      handle CryptoError.CryptoError _ => fail (PkiConfig.WrongPassword, "PKI-P12-DEC", "PKCS#12 decryption failed"))
                  end
              | _ => fail (PkiConfig.MalformedDer, "PKI-P12-PBES2", "malformed PBES2-params"))
           else
@@ -93,18 +91,18 @@ struct
             in
               if oid = PkiOid.pbeWithShaAnd3KeyTripleDesCbc then
                 let
-                  val k = Kdf.pkcs12Derive {hash = Kdf.KdfSha1, password = password, salt = salt, iterations = iters, id = Kdf.Pkcs12Key, dkLen = 24}
-                  val iv = Kdf.pkcs12Derive {hash = Kdf.KdfSha1, password = password, salt = salt, iterations = iters, id = Kdf.Pkcs12Iv, dkLen = 8}
+                  val k = PkiAsn1.pkcs12Derive {hash = CryptoHash.Sha1, password = password, salt = salt, iterations = iters, id = PkiAsn1.Pkcs12Key, dkLen = 24}
+                  val iv = PkiAsn1.pkcs12Derive {hash = CryptoHash.Sha1, password = password, salt = salt, iterations = iters, id = PkiAsn1.Pkcs12Iv, dkLen = 8}
                 in LegacyCipher.tripleDesCbcDecrypt {key24 = k, iv8 = iv, data = ct}
-                   handle LegacyCipher.LegacyCipherError _ => fail (PkiConfig.WrongPassword, "PKI-P12-DEC", "3DES decrypt failed") end
+                   handle CryptoError.CryptoError _ => fail (PkiConfig.WrongPassword, "PKI-P12-DEC", "3DES decrypt failed") end
               else if oid = PkiOid.pbeWithShaAnd40BitRc2Cbc then
                 let
-                  val k = Kdf.pkcs12Derive {hash = Kdf.KdfSha1, password = password, salt = salt, iterations = iters, id = Kdf.Pkcs12Key, dkLen = 5}
-                  val iv = Kdf.pkcs12Derive {hash = Kdf.KdfSha1, password = password, salt = salt, iterations = iters, id = Kdf.Pkcs12Iv, dkLen = 8}
+                  val k = PkiAsn1.pkcs12Derive {hash = CryptoHash.Sha1, password = password, salt = salt, iterations = iters, id = PkiAsn1.Pkcs12Key, dkLen = 5}
+                  val iv = PkiAsn1.pkcs12Derive {hash = CryptoHash.Sha1, password = password, salt = salt, iterations = iters, id = PkiAsn1.Pkcs12Iv, dkLen = 8}
                 in LegacyCipher.rc2CbcDecrypt {key = k, effectiveBits = 40, iv8 = iv, data = ct}
-                   handle LegacyCipher.LegacyCipherError _ => fail (PkiConfig.WrongPassword, "PKI-P12-DEC", "RC2 decrypt failed") end
+                   handle CryptoError.CryptoError _ => fail (PkiConfig.WrongPassword, "PKI-P12-DEC", "RC2 decrypt failed") end
               else if oid = PkiOid.pbeWithShaAnd128BitRc4 then
-                let val k = Kdf.pkcs12Derive {hash = Kdf.KdfSha1, password = password, salt = salt, iterations = iters, id = Kdf.Pkcs12Key, dkLen = 16}
+                let val k = PkiAsn1.pkcs12Derive {hash = CryptoHash.Sha1, password = password, salt = salt, iterations = iters, id = PkiAsn1.Pkcs12Key, dkLen = 16}
                 in LegacyCipher.rc4Crypt {key = k, data = ct} end
               else fail (PkiConfig.UnsupportedAlgorithm, "PKI-P12-ALG", "unsupported PKCS#12 PBE OID " ^ Asn1Oid.toString oid)
             end
@@ -142,12 +140,12 @@ struct
               val hAlg = PkiAlg.parseHashAlgId digAlgTlv
               val (kdfH, macKeyLen) =
                 case hAlg of
-                  PkiAlg.Sha1 => (Kdf.KdfSha1, 20)
-                | PkiAlg.Sha256 => (Kdf.KdfSha256, 32)
-                | PkiAlg.Sha384 => (Kdf.KdfSha384, 48)
-                | PkiAlg.Sha512 => (Kdf.KdfSha512, 64)
+                  PkiAlg.Sha1 => (CryptoHash.Sha1, 20)
+                | PkiAlg.Sha256 => (CryptoHash.Sha256, 32)
+                | PkiAlg.Sha384 => (CryptoHash.Sha384, 48)
+                | PkiAlg.Sha512 => (CryptoHash.Sha512, 64)
                 | _ => fail (PkiConfig.UnsupportedAlgorithm, "PKI-P12-MAC", "unsupported PKCS#12 MAC hash")
-              val macKey = Kdf.pkcs12Derive {hash = kdfH, password = password, salt = macSalt, iterations = iters, id = Kdf.Pkcs12Mac, dkLen = macKeyLen}
+              val macKey = PkiAsn1.pkcs12Derive {hash = kdfH, password = password, salt = macSalt, iterations = iters, id = PkiAsn1.Pkcs12Mac, dkLen = macKeyLen}
             in
               if not (hmacVerify (kdfH, macKey, authSafeBytes, expDig)) then
                 fail (PkiConfig.WrongPassword, "PKI-P12-MAC", "PKCS#12 MAC verification failed (wrong password or corrupt file)")
@@ -309,8 +307,8 @@ struct
                 in (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.idPbes2, Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [kdfTlv, eTlv]}]}, c) end
               else
                 let
-                  val k = Kdf.pkcs12Derive {hash = Kdf.KdfSha1, password = password, salt = salt, iterations = iters, id = Kdf.Pkcs12Key, dkLen = 5}
-                  val iv = Kdf.pkcs12Derive {hash = Kdf.KdfSha1, password = password, salt = salt, iterations = iters, id = Kdf.Pkcs12Iv, dkLen = 8}
+                  val k = PkiAsn1.pkcs12Derive {hash = CryptoHash.Sha1, password = password, salt = salt, iterations = iters, id = PkiAsn1.Pkcs12Key, dkLen = 5}
+                  val iv = PkiAsn1.pkcs12Derive {hash = CryptoHash.Sha1, password = password, salt = salt, iterations = iters, id = PkiAsn1.Pkcs12Iv, dkLen = 8}
                   val c = LegacyCipher.rc2CbcEncrypt {key = k, effectiveBits = 40, iv8 = iv, data = scDer}
                   val pbeAlg = Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [
                     oidTlv PkiOid.pbeWithShaAnd40BitRc2Cbc,
@@ -336,11 +334,11 @@ struct
       }
       val macSalt = CryptoRandom.bytes rng 16
       val macIters = 2048
-      val (macH, macKdfH, macLen) = if modernPbes2 then (PkiAlg.Sha256, Kdf.KdfSha256, 32) else (PkiAlg.Sha1, Kdf.KdfSha1, 20)
-      val macKey = Kdf.pkcs12Derive {hash = macKdfH, password = password, salt = macSalt, iterations = macIters, id = Kdf.Pkcs12Mac, dkLen = macLen}
-      val macDigest = Byte.stringToBytes (
-        if modernPbes2 then HmacSha256.mac {key = Byte.bytesToString macKey, message = Byte.bytesToString authSafeBytes}
-        else HmacSha1.mac {key = Byte.bytesToString macKey, message = Byte.bytesToString authSafeBytes})
+      val (macH, macKdfH, macLen) = if modernPbes2 then (PkiAlg.Sha256, CryptoHash.Sha256, 32) else (PkiAlg.Sha1, CryptoHash.Sha1, 20)
+      val macKey = PkiAsn1.pkcs12Derive {hash = macKdfH, password = password, salt = macSalt, iterations = macIters, id = PkiAsn1.Pkcs12Mac, dkLen = macLen}
+      val macDigest =
+        if modernPbes2 then HmacSha256.mac {key = macKey, message = authSafeBytes}
+        else HmacSha1.mac {key = macKey, message = authSafeBytes}
       val macDataTlv = Asn1.TlvConstructed {
         tag = Asn1Tag.sequenceTag,
         children = [

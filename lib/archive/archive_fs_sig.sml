@@ -1,7 +1,7 @@
 (* Safe filesystem extraction and deterministic directory traversal primitives
    shared across Rune archive libraries.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ARCHIVE_FS =
 sig
   (* Policy when an extraction target path already exists on disk. *)
@@ -16,17 +16,34 @@ sig
     | SymlinkIgnore
     | SymlinkExtractSafe
 
+  (* Policy for hard links encountered during extraction. *)
+  datatype hardlink_extract_policy =
+      HardlinkReject
+    | HardlinkIgnore
+    | HardlinkExtractSafe
+
+  (* Policy for device nodes, FIFOs, and special files encountered during extraction. *)
+  datatype special_file_policy =
+      SpecialReject
+    | SpecialIgnore
+
   (* Policy for symbolic links encountered during directory packing. *)
   datatype symlink_pack_policy =
       PackFollow
     | PackStoreLink
     | PackSkip
 
+  (* Severity of an archive validation finding shared across archive formats. *)
+  datatype issue_severity =
+      SeverityError
+    | SeverityWarning
+
   (* Summary returned by directory extraction routines. *)
   type extract_report = {
     filesExtracted : int,
     dirsCreated : int,
     symlinksCreated : int,
+    hardlinksCreated : int,
     entriesSkipped : int,
     bytesWritten : IntInf.int
   }
@@ -37,8 +54,42 @@ sig
     | SymlinkTraversal of string
     | BlockedByFile of string
 
+  (* Failure categories reported by `checkExisting` via caller error callbacks. *)
+  datatype existing_error =
+      TargetExists of string
+    | ExistingSymlink of string
+    | CannotOverwriteDirectory of string
+
+  (* Decision returned by `checkExisting` for an extraction target path. *)
+  datatype existing_action =
+      Proceed
+    | Skip
+
+  (* Failure categories reported by `createHardlinkSafe` via caller error callbacks. *)
+  datatype hardlink_error =
+      UnsafeTargetPath of ArchivePath.path_issue * string
+    | MissingTarget of string
+    | SymlinkTarget of string
+    | DirectoryTarget of string
+    | EscapedTarget of string
+    | HardlinkFsError of fs_error
+    | HardlinkExistingError of existing_error
+
   (* `pathExists path` is `true` if `path` exists as a regular file, directory, or symlink (including dangling symlinks). *)
   val pathExists : string -> bool
+
+  (* `isContained {rootReal, canonicalPath}` checks whether `canonicalPath` equals `rootReal` or lies strictly beneath `rootReal` (handling `rootReal = "/"` safely).
+
+     Example: `isContained {rootReal = "/", canonicalPath = "/tmp/a"} andalso not (isContained {rootReal = "/tmp/a", canonicalPath = "/tmp/ab"})` *)
+  val isContained : {rootReal : string, canonicalPath : string} -> bool
+
+  (* `ensureDestRoot destDir` ensures `destDir` exists as a directory and returns its canonical `OS.FileSys.fullPath`. *)
+  val ensureDestRoot : string -> string
+
+  (* `splitParentAndLeaf segs` splits non-empty path segments into `(parentSegs, leafName)`.
+
+     Example: `splitParentAndLeaf ["a", "b", "c.txt"] = (["a", "b"], "c.txt")` *)
+  val splitParentAndLeaf : string list -> string list * string
 
   (* `mkdirsSafe {rootReal, relSegments, onError}` safely creates directories under `rootReal`.
 
@@ -49,6 +100,28 @@ sig
     relSegments : string list,
     onError : fs_error -> 'a
   } -> string * int
+
+  (* `checkExisting {overwrite, targetPath, onError}` enforces `overwrite` on
+     an existing extraction target.
+
+     Removes any pre-existing file or symlink when `overwrite = Overwrite`. *)
+  val checkExisting : {
+    overwrite : overwrite_policy,
+    targetPath : string,
+    onError : existing_error -> 'a
+  } -> existing_action
+
+  (* `createHardlinkSafe {rootReal, entrySegments, targetRaw, overwrite, onError}`
+     safely creates a hard link inside `rootReal`.
+
+     Links only to an already-extracted regular file inside `rootReal`. *)
+  val createHardlinkSafe : {
+    rootReal : string,
+    entrySegments : string list,
+    targetRaw : string,
+    overwrite : overwrite_policy,
+    onError : hardlink_error -> 'a
+  } -> {dirsCreated : int, created : bool}
 
   (* `modeBitsToPosix {mode, stripSpecial}` converts Unix permission bits (`0o0000..0o7777`) to `Posix.FileSys.S.mode`, stripping setuid/setgid when `stripSpecial = true`. *)
   val modeBitsToPosix : {mode : Word32.word, stripSpecial : bool} -> Posix.FileSys.S.mode

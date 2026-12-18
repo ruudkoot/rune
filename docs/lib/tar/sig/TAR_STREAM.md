@@ -1,6 +1,6 @@
 # signature TAR_STREAM
 
-[TAR Archives](../README.md) &rsaquo; Compression &rsaquo; **TAR_STREAM**
+[TAR Archives](../README.md) &rsaquo; Compression and archives &rsaquo; **TAR_STREAM**
 
 |  |  |
 | --- | --- |
@@ -44,7 +44,7 @@ sig
     <a href="#fld-stream_summary.entriesread">entriesRead</a> : int,
     <a href="#fld-stream_summary.compression">compression</a> : TarCodec.compression
   }
-  val <a href="#val-newwriter">newWriter</a> : Tar.write_options -&gt; ArchiveIo.sink -&gt; writer
+  val <a href="#val-newwriter">newWriter</a> : Tar.write_options -&gt; ByteSink.sink -&gt; writer
   val <a href="#val-writetofile">writeToFile</a> : Tar.write_options -&gt; string -&gt; writer
   val <a href="#val-writetooutstream">writeToOutstream</a> : Tar.write_options -&gt; BinIO.outstream -&gt; writer
   val <a href="#val-writetobytes">writeToBytes</a> : Tar.write_options -&gt; writer * (unit -&gt; Word8Vector.vector)
@@ -128,7 +128,7 @@ Summary returned by [`finishReader`](#val-finishreader).
 ### <a name="val-newwriter"></a>`newWriter`
 
 ```sml
-val newWriter : Tar.write_options -> ArchiveIo.sink -> writer
+val newWriter : Tar.write_options -> ByteSink.sink -> writer
 ```
 
 `newWriter opts sink` creates a constant-memory streaming TAR writer targeting `sink` (seekable or non-seekable pipe).

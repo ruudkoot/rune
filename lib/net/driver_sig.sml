@@ -17,7 +17,7 @@
    This signature is for those who write drivers; a program uses `Tcp`,
    `Udp`, `UnixSocket`, `NetConn` and `NetLoop`.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `NET_CONN`, `NET_LOOP`, `NET_DEADLINE` *)
 signature NET_DRIVER =

@@ -1,6 +1,6 @@
 # structure LspMethods
 
-[Language Server Protocol](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **LspMethods**
+[Language Server Protocol](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **LspMethods**
 
 |  |  |
 | --- | --- |

@@ -4,7 +4,7 @@
    in one call where the system can; and multicast groups, any source or one
    (RFC 3678).
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `SOCK_OPT`, `NET_LOOP` *)
 signature UDP =

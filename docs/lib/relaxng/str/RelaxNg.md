@@ -1,6 +1,6 @@
 # structure RelaxNg
 
-[RELAX NG](../README.md) &rsaquo; RELAX NG &rsaquo; [Structures](../structures.md) &rsaquo; **RelaxNg**
+[RELAX NG](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **RelaxNg**
 
 |  |  |
 | --- | --- |
@@ -27,9 +27,9 @@ What each means is on [`RELAX_NG`](../sig/RELAX_NG.md); the types are this struc
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`schema`](../sig/RELAX_NG.md#type-schema) | *a type of its own* |
-| type | [`validation_error`](../sig/RELAX_NG.md#type-validation_error) | `{code : string, expected : string list, message : string, path : string, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} option}` |
+| type | [`validation_error`](../sig/RELAX_NG.md#type-validation_error) | `{code : string, expected : string list, message : string, path : string, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} option}` |
 | type | [`validation_result`](../sig/RELAX_NG.md#type-validation_result) | `{augmented : {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version} option, errors : validation_error list, valid : bool, warnings : validation_error list}` |
-| exception | [`SchemaError`](../sig/RELAX_NG.md#exn-schemaerror) | `of {code : string, message : string, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} option}` |
+| exception | [`SchemaError`](../sig/RELAX_NG.md#exn-schemaerror) | `of {code : string, message : string, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} option}` |
 | val | [`compileAst`](../sig/RELAX_NG.md#val-compileast) | `RngConfig.config -> {baseUri : string option, datatypes : (string * string) list, defaultNs : string option, namespaces : (string * string) list, pattern : RngAst.pattern} -> schema` |
 | val | [`compileCompactString`](../sig/RELAX_NG.md#val-compilecompactstring) | `RngConfig.config -> string -> schema` |
 | val | [`compileFile`](../sig/RELAX_NG.md#val-compilefile) | `RngConfig.config -> string -> schema` |

@@ -2,22 +2,13 @@
    metadata tags, lossless extra chunk preservation, and unified SMF/RMID
    auto-detection.
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `MIDI_SMF`, `MIDI_EDIT` *)
 signature MIDI_RIFF =
 sig
-  (* RIFF `LIST`/`INFO` metadata fields carried by `.rmi` files. *)
-  type riff_info = {
-    name : string option,       (* INAM *)
-    artist : string option,     (* IART *)
-    copyright : string option,  (* ICOP *)
-    comment : string option,    (* ICMT *)
-    software : string option,   (* ISFT *)
-    created : string option,    (* ICRD *)
-    genre : string option,      (* IGNR *)
-    extraInfo : (string * string) list
-  }
+  (* RIFF `LIST`/`INFO` metadata fields carried by `.rmi` files (aliased to `Riff.info`). *)
+  type riff_info = Riff.info
 
   (* Complete RIFF-RMID document wrapping an `MidiSmf.smf` plus `INFO` and extra chunks. *)
   type rmid = {

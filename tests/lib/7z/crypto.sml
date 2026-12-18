@@ -47,10 +47,42 @@ struct
       check ("7zAES KDF DoS (cycles=30 > 24) rejected", kdfDosBlocked)
     end
 
+  fun testDefaultAesDistinctSaltsAnd64BitKdfBug11 () =
+    let
+      val msg = Byte.stringToBytes "Bug #11 7zAES distinct salt/IV and 64-bit KDF roundtrip!"
+      val d0 = SevenZip.defaultWriteOptions
+      fun mkOpts cycles : SevenZip.write_options = {
+        method = #method d0, filter = #filter d0, solid = #solid d0,
+        compressHeaders = #compressHeaders d0, password = SOME "same-7z-pw",
+        encryptHeaders = false, kdfCyclesPower = cycles,
+        prefix = #prefix d0, reproducible = false, fixedTime = #fixedTime d0,
+        sortEntries = false, deterministicCryptoSeed = NONE
+      }
+      val spec = [{header = SevenZip.makeEntryHeader "secret.txt", data = msg}]
+      val z1 = SevenZip.createBytes (mkOpts 8) spec
+      val z2 = SevenZip.createBytes (mkOpts 8) spec
+      val rOpts : SevenZip.read_options = {limits = SevenZip.defaultLimits, password = SOME "same-7z-pw"}
+      val a1 = SevenZip.openBytesWith rOpts z1
+      val a2 = SevenZip.openBytesWith rOpts z2
+      val p1 = SevenZip.readEntry (a1, Option.valOf (SevenZip.find (a1, "secret.txt")))
+      val p2 = SevenZip.readEntry (a2, Option.valOf (SevenZip.find (a2, "secret.txt")))
+      val () = (SevenZip.close a1; SevenZip.close a2)
+
+      val z63 = SevenZip.createBytes (mkOpts 63) spec
+      val a63 = SevenZip.openBytesWith rOpts z63
+      val p63 = SevenZip.readEntry (a63, Option.valOf (SevenZip.find (a63, "secret.txt")))
+      val () = SevenZip.close a63
+    in
+      check ("Bug #11: two default-encrypted 7z AES entries have distinct salts/IVs", z1 <> z2);
+      check ("Bug #11: both default-encrypted 7z archives decrypt cleanly", p1 = msg andalso p2 = msg);
+      check ("Bug #11: kdfCyclesPower=63 (64-bit KDF) archive roundtrip succeeds", p63 = msg)
+    end
+
   val tests =
     Test.describe "7z/crypto" [
       Test.it "props-codec" testPropsCodec,
-      Test.it "encrypt-decrypt-and-kdf-limit" testEncryptDecryptAndKdfLimit
+      Test.it "encrypt-decrypt-and-kdf-limit" testEncryptDecryptAndKdfLimit,
+      Test.it "default-aes-distinct-salts-and-64bit-kdf-bug11" testDefaultAesDistinctSaltsAnd64BitKdfBug11
     ]
 end
 

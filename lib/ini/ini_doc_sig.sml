@@ -9,7 +9,7 @@
    `IniDoc.toString (IniDoc.parse s) = s` and
    `IniDoc.toBytes (IniDoc.parseBytes cfg b) = b`.
 
-   Area: INI *)
+   Area: Data formats *)
 signature INI_DOC =
 sig
   (* An immutable lossless CST for an INI document. *)
@@ -19,9 +19,9 @@ sig
   type diff_stats = {
     totalBytes : int,
     preservedBytes : int,
-    rewrittenItems : int,
-    insertedItems : int,
-    deletedItems : int
+    rewrittenNodes : int,
+    insertedNodes : int,
+    deletedNodes : int
   }
 
   (* ---- Parsing & construction ---- *)
@@ -177,7 +177,7 @@ sig
   val diffStats : doc -> diff_stats
 
   (* `writeFile path d` atomically writes `toBytes d` to `path` via sibling
-     temp file, `Posix.IO.fsync`, and `OS.FileSys.rename`. *)
+     temp file and atomic rename (`FileIo.writeBytesAtomic`). *)
   val writeFile : string -> doc -> unit
 
   (* `updateFile cfg path f` reads `path` via `parseFile cfg`, applies pure

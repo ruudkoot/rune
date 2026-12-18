@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 62 requirements between the 48 files become 49 arrows.
+library and not a wall of lines: the 53 requirements between the 38 files become 40 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,110 +23,91 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Compression<br>(48)"]
+  a0["Compression and archives<br>(38)"]
 ```
 
-## Compression
+## Compression and archives
 
 ```mermaid
 flowchart TD
-  n0(["CRC32"])
-  n1["Crc32"]
-  n2(["CRC8"])
-  n3["Crc8"]
-  n4(["CRC16"])
-  n5["Crc16"]
-  n6(["CRC64"])
-  n7["Crc64"]
-  n8(["ADLER32"])
-  n9["Adler32"]
-  n10(["DEFLATE"])
-  n11["Deflate"]
-  n12(["DEFLATE_STREAM"])
-  n13["DeflateStream"]
-  n14(["ZLIB"])
-  n15["Zlib"]
-  n16(["GZIP"])
-  n17["Gzip"]
-  n18(["BZIP2"])
-  n19["Bzip2"]
-  n20(["LZMA"])
-  n21["Lzma"]
-  n22(["LZMA2"])
-  n23["Lzma2"]
-  n24(["BCJ"])
-  n25["Bcj"]
-  n26(["PPMD"])
-  n27["Ppmd"]
-  n28(["XZ"])
-  n29["Xz"]
-  n30(["LZ4"])
-  n31["Lz4"]
-  n32(["ZSTD"])
-  n33["Zstd"]
-  n34(["BROTLI"])
-  n35["Brotli"]
-  n36(["ARJ_LZ"])
-  n37["ArjLz"]
-  n38(["LZH"])
-  n39["Lzh"]
-  n40(["PACK_BITS"])
-  n41["PackBits"]
-  n42(["LZW"])
-  n43["Lzw"]
-  n44(["CCITT"])
-  n45["Ccitt"]
-  n46(["PREDICTOR"])
-  n47["Predictor"]
+  n0(["DEFLATE"])
+  n1["Deflate"]
+  n2(["DEFLATE_STREAM"])
+  n3["DeflateStream"]
+  n4(["ZLIB"])
+  n5["Zlib"]
+  n6(["GZIP"])
+  n7["Gzip"]
+  n8(["BZIP2"])
+  n9["Bzip2"]
+  n10(["LZMA"])
+  n11["Lzma"]
+  n12(["LZMA2"])
+  n13["Lzma2"]
+  n14(["BCJ"])
+  n15["Bcj"]
+  n16(["PPMD"])
+  n17["Ppmd"]
+  n18(["XZ"])
+  n19["Xz"]
+  n20(["LZ4"])
+  n21["Lz4"]
+  n22(["ZSTD"])
+  n23["Zstd"]
+  n24(["BROTLI"])
+  n25["Brotli"]
+  n26(["ARJ_LZ"])
+  n27["ArjLz"]
+  n28(["LZH"])
+  n29["Lzh"]
+  n30(["PACK_BITS"])
+  n31["PackBits"]
+  n32(["LZW"])
+  n33["Lzw"]
+  n34(["CCITT"])
+  n35["Ccitt"]
+  n36(["PREDICTOR"])
+  n37["Predictor"]
   n1 --> n0
+  n2 --> n1
   n3 --> n2
+  n4 --> n1
+  n5 --> n3
   n5 --> n4
+  n6 --> n1
+  n7 --> n3
   n7 --> n6
   n9 --> n8
+  n9 --> n1
+  n10 --> n1
   n11 --> n10
   n12 --> n11
   n13 --> n12
-  n14 --> n11
-  n15 --> n9
-  n15 --> n13
   n15 --> n14
-  n16 --> n11
+  n15 --> n1
   n17 --> n1
-  n17 --> n13
   n17 --> n16
+  n18 --> n15
+  n18 --> n13
   n19 --> n18
-  n19 --> n11
-  n20 --> n11
+  n21 --> n1
   n21 --> n20
-  n22 --> n21
+  n22 --> n1
   n23 --> n22
+  n24 --> n1
   n25 --> n24
-  n25 --> n11
-  n27 --> n11
   n27 --> n26
-  n28 --> n25
-  n28 --> n23
+  n27 --> n1
   n29 --> n1
-  n29 --> n7
   n29 --> n28
-  n31 --> n11
+  n31 --> n1
   n31 --> n30
-  n32 --> n11
+  n33 --> n1
   n33 --> n32
-  n34 --> n11
   n35 --> n34
+  n35 --> n1
+  n37 --> n1
   n37 --> n36
-  n37 --> n11
-  n39 --> n11
-  n39 --> n38
-  n41 --> n11
-  n41 --> n40
-  n43 --> n11
-  n43 --> n42
-  n45 --> n44
-  n45 --> n11
-  n47 --> n11
-  n47 --> n46
 ```
 
 ---

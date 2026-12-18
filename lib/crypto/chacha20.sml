@@ -4,8 +4,7 @@
    Implements: CHACHA20 *)
 structure ChaCha20 :> CHACHA20 =
 struct
-  exception ChaChaError of {code : string, message : string}
-  fun fail (c, m) = raise ChaChaError {code = c, message = m}
+  fun fail (c, m) = raise CryptoError.CryptoError {code = c, message = m}
 
   fun rotl32 (x : Word32.word, n : word) : Word32.word =
     Word32.orb (Word32.<< (x, n), Word32.>> (x, Word.- (0w32, n)))

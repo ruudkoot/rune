@@ -1,6 +1,6 @@
 # structure IniPos
 
-[INI](../README.md) &rsaquo; INI &rsaquo; [Structures](../structures.md) &rsaquo; **IniPos**
+[INI](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **IniPos**
 
 |  |  |
 | --- | --- |
@@ -24,7 +24,7 @@ What each means is on [`INI_POS`](../sig/INI_POS.md); the types are this structu
 | --- | --- | --- |
 | type | [`error`](../sig/INI_POS.md#type-error) | `{category : error_category, code : string, context : string option, message : string, span : span}` |
 | datatype | [`error_category`](../sig/INI_POS.md#type-error_category) | `Lexical` &#124; `Syntax` &#124; `Utf8` &#124; `Encoding` &#124; `DuplicateSection` &#124; `DuplicateKey` &#124; `MissingSectionHeader` &#124; `InvalidSectionName` &#124; `InvalidKeyName` &#124; `InterpolationCycle` &#124; `InterpolationSyntax` &#124; `InterpolationMissing` &#124; `TypeMismatch` &#124; `Limit` &#124; `Path` &#124; `Patch` &#124; `Serialization` &#124; `Io` |
-| type | [`pos`](../sig/INI_POS.md#type-pos) | `{byteOffset : int, column : int, line : int}` |
+| type | [`pos`](../sig/INI_POS.md#type-pos) | `{bitOffset : int, byteOffset : IntInf.int, column : int, line : int}` |
 | type | [`span`](../sig/INI_POS.md#type-span) | `{endPos : pos, source : string option, startPos : pos}` |
 | exception | [`IniError`](../sig/INI_POS.md#exn-inierror) | `of error` |
 | val | [`emptySpan`](../sig/INI_POS.md#val-emptyspan) | `span` |

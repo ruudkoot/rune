@@ -1,6 +1,6 @@
 # structure HttpWs
 
-[HTTP](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **HttpWs**
+[HTTP](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **HttpWs**
 
 |  |  |
 | --- | --- |

@@ -1,4 +1,9 @@
 (* Shared types and pure policy; no native runtime dependency. *)
+exports (signature WIN32_VALUES, structure Win32Values,
+         signature WIN32_TYPES,
+         signature WIN32_COMMON, structure Win32Common,
+         signature WIN32_GUI_DRIVER,
+         signature WIN32)
 annotate "demand" in
   values_sig.sml
   values.sml

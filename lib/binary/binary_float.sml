@@ -308,6 +308,24 @@ struct
   fun getF64 Binary.BigEndian = getF64BE
     | getF64 Binary.LittleEndian = getF64LE
 
+  fun getF32BEArr (a, i) = bits32ToReal (Binary.getU32BEArr (a, i))
+
+  fun getF32LEArr (a, i) = bits32ToReal (Binary.getU32LEArr (a, i))
+
+  fun getF64BEArr (a, i) =
+    (checkArr8 (a, i);
+     bits64ToReal (Binary.getU32BEArr (a, i), Binary.getU32BEArr (a, i + 4)))
+
+  fun getF64LEArr (a, i) =
+    (checkArr8 (a, i);
+     bits64ToReal (Binary.getU32LEArr (a, i + 4), Binary.getU32LEArr (a, i)))
+
+  fun getF32Arr Binary.BigEndian = getF32BEArr
+    | getF32Arr Binary.LittleEndian = getF32LEArr
+
+  fun getF64Arr Binary.BigEndian = getF64BEArr
+    | getF64Arr Binary.LittleEndian = getF64LEArr
+
   fun setF32BE (a, i, x) = Binary.setU32BE (a, i, realToBits32 x)
 
   fun setF32LE (a, i, x) = Binary.setU32LE (a, i, realToBits32 x)
@@ -329,6 +347,12 @@ struct
       Binary.setU32LE (a, i, lo);
       Binary.setU32LE (a, i + 4, hi)
     end
+
+  fun setF32 Binary.BigEndian = setF32BE
+    | setF32 Binary.LittleEndian = setF32LE
+
+  fun setF64 Binary.BigEndian = setF64BE
+    | setF64 Binary.LittleEndian = setF64LE
 
   fun encodeF32 (ord, x) =
     let

@@ -1,7 +1,7 @@
 (* RELAX NG pluggable datatype library interface, built-in `""` library
    (`string`, `token`), and W3C XML Schema Part 2 libraries over `XsdDatatypes`.
 
-   Area: RELAX NG *)
+   Area: XML and Web *)
 signature RNG_DATATYPE =
 sig
   (* DTD-Compatibility ID classification for a datatype. *)

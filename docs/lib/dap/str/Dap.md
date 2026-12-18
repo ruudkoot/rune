@@ -1,6 +1,6 @@
 # structure Dap
 
-[Debug Adapter Protocol](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **Dap**
+[Debug Adapter Protocol](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **Dap**
 
 |  |  |
 | --- | --- |

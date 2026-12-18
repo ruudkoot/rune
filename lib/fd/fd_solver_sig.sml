@@ -10,7 +10,7 @@
    configurable variable selection, value ordering, and branch-and-bound
    optimization.
 
-   Area: Finite domains *)
+   Area: Logic and solvers *)
 signature FD_SOLVER =
 sig
   (* ---- Types ---- *)
@@ -63,7 +63,7 @@ sig
      Undoes domain narrowings, newly allocated variables, posted propagators,
      entailment deactivations, failure flags, and internal propagator state.
 
-     Raises: `Subscript` if `mark` is negative or past the current trail top. *)
+     Raises: `Domain` if `mark` is negative or past the current trail top. *)
   val restore : store * int -> unit
 
   (* ---- Variables and propagation ---- *)

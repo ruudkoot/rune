@@ -6,7 +6,7 @@
    committing crash-atomically, and supporting O(delta) append onto
    uncompressed `.tar` files.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature TAR_EDITOR =
 sig
   (* Mutable transactional edit session over an existing TAR archive. *)
@@ -120,7 +120,7 @@ sig
   (* `commitToFile opts ed outPath` writes the updated tarball to `outPath` (leaving source intact). *)
   val commitToFile : Tar.write_options -> editor -> string -> unit
 
-  (* `commitAtomic opts ed targetPath` commits via `ArchiveIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`). *)
+  (* `commitAtomic opts ed targetPath` commits via `FileIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`). *)
   val commitAtomic : Tar.write_options -> editor -> string -> unit
 
   (* `appendToFile opts path additions` appends `additions` in O(delta) over the trailing zero EOA blocks of an uncompressed `.tar`.

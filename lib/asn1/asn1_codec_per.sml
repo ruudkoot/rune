@@ -5,7 +5,319 @@ structure Asn1CodecPer =
 struct
   structure P = Asn1Schema
   structure T = Asn1CodecTypes
-  structure B = Asn1BitBuf
+
+  structure B =
+  struct
+    val zeroInf = IntInf.fromInt 0
+    val oneInf = IntInf.fromInt 1
+    val mask24 = IntInf.fromInt 16777215
+    val maxSmallRange = IntInf.fromInt 1073741823
+    val mask24Table = Vector.tabulate (25, fn n => IntInf.- (IntInf.<< (oneInf, Word.fromInt n), oneInf))
+
+    fun perFail (code, msg, byteOff, bitOff) =
+      raise Asn1Pos.Asn1Error {
+        category = Asn1Pos.Per, code = code, message = msg,
+        span = Asn1Pos.bitSpan (NONE, byteOff, bitOff), context = NONE
+      }
+
+    type writer = {
+      buf : ByteBuf.t,
+      acc : Word32.word ref,
+      cnt : int ref
+    }
+
+    fun newWriter cap : writer =
+      {buf = ByteBuf.new cap, acc = ref 0w0, cnt = ref 0}
+
+    fun writeBit ({buf, acc, cnt} : writer, b : bool) : unit =
+      let
+        val a = Word32.orb (Word32.<< (!acc, 0w1), if b then 0w1 else 0w0)
+        val c = !cnt + 1
+      in
+        if c = 8 then
+          (ByteBuf.pushByte (buf, Word8.fromInt (Word32.toInt a));
+           acc := 0w0;
+           cnt := 0)
+        else
+          (acc := a; cnt := c)
+      end
+
+    fun writeBitsWord32 ({buf, acc, cnt} : writer, nBits : int, v : Word32.word) : unit =
+      if nBits <= 0 then ()
+      else
+        let
+          val mask = Word32.- (Word32.<< (0w1, Word.fromInt nBits), 0w1)
+          val masked = Word32.andb (v, mask)
+          val a0 = Word32.orb (Word32.<< (!acc, Word.fromInt nBits), masked)
+          val c0 = !cnt + nBits
+          fun flush (a, c) =
+            if c >= 8 then
+              let
+                val c' = c - 8
+                val b = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (a, Word.fromInt c'), 0wxFF)))
+              in
+                ByteBuf.pushByte (buf, b);
+                flush (a, c')
+              end
+            else
+              let
+                val remMask = if c = 0 then 0w0 else Word32.- (Word32.<< (0w1, Word.fromInt c), 0w1)
+              in
+                acc := Word32.andb (a, remMask);
+                cnt := c
+              end
+        in
+          flush (a0, c0)
+        end
+
+    fun writeBitsIntInf (w : writer, v : IntInf.int, nBits : int) : unit =
+      if nBits <= 0 then ()
+      else if nBits <= 24 then
+        let
+          val mask = Vector.sub (mask24Table, nBits)
+          val low = IntInf.toInt (IntInf.andb (v, mask))
+        in
+          writeBitsWord32 (w, nBits, Word32.fromInt low)
+        end
+      else
+        let
+          val hiBits = nBits - 24
+          val hiVal = IntInf.~>> (v, 0w24)
+          val loVal = IntInf.toInt (IntInf.andb (v, mask24))
+        in
+          writeBitsIntInf (w, hiVal, hiBits);
+          writeBitsWord32 (w, 24, Word32.fromInt loVal)
+        end
+
+    fun writeBitsInt (w : writer, v : int, nBits : int) : unit =
+      if nBits <= 0 then ()
+      else if nBits <= 24 andalso v >= 0 then writeBitsWord32 (w, nBits, Word32.fromInt v)
+      else writeBitsIntInf (w, IntInf.fromInt v, nBits)
+
+    fun alignWrite ({buf, acc, cnt} : writer) : unit =
+      let val c = !cnt
+      in
+        if c = 0 then ()
+        else
+          let val b = Word8.fromInt (Word32.toInt (Word32.<< (!acc, Word.fromInt (8 - c))))
+          in
+            ByteBuf.pushByte (buf, b);
+            acc := 0w0;
+            cnt := 0
+          end
+      end
+
+    fun writeBytes ({buf, acc, cnt} : writer, bv : Word8Vector.vector) : unit =
+      let val c = !cnt
+      in
+        if c = 0 then ByteBuf.pushBytes (buf, bv)
+        else
+          let
+            val sh = Word.fromInt c
+            val remMask = Word32.- (Word32.<< (0w1, sh), 0w1)
+            val n = Word8Vector.length bv
+            fun lp (i, a) =
+              if i >= n then acc := a
+              else
+                let
+                  val b = Word32.fromInt (Word8.toInt (Word8Vector.sub (bv, i)))
+                  val a' = Word32.orb (Word32.<< (a, 0w8), b)
+                  val out = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (a', sh), 0wxFF)))
+                in
+                  ByteBuf.pushByte (buf, out);
+                  lp (i + 1, Word32.andb (a', remMask))
+                end
+          in
+            lp (0, !acc)
+          end
+      end
+
+    fun finishWriter (w : writer) =
+      let
+        val () = alignWrite w
+        val v = ByteBuf.toVector (#buf w)
+      in
+        (* ITU-T X.691 section 10.1.3: empty outer PDU is padded to one zero octet. *)
+        if Word8Vector.length v = 0 then Word8Vector.fromList [0wx00]
+        else v
+      end
+
+    fun finishInnerWriter (w : writer) =
+      (alignWrite w; ByteBuf.toVector (#buf w))
+
+    type reader = {
+      vec : Word8Vector.vector,
+      len : int,
+      bytePos : int ref,
+      acc : Word32.word ref,
+      cnt : int ref
+    }
+
+    fun newReader bv : reader =
+      {vec = bv, len = Word8Vector.length bv, bytePos = ref 0, acc = ref 0w0, cnt = ref 0}
+
+    fun bitPos (r : reader) = !(#bytePos r) * 8 - !(#cnt r)
+    fun remainingBits (r : reader) = (#len r - !(#bytePos r)) * 8 + !(#cnt r)
+
+    fun readBit ({vec, len, bytePos, acc, cnt} : reader) : bool =
+      let val c = !cnt
+      in
+        if c = 0 then
+          let val bp = !bytePos
+          in
+            if bp >= len then
+              perFail ("E_PER_EOF", "unexpected end of PER bit stream", bp, 0)
+            else
+              let val b = Word8.toInt (Word8Vector.sub (vec, bp))
+              in
+                bytePos := bp + 1;
+                acc := Word32.fromInt (b mod 128);
+                cnt := 7;
+                b >= 128
+              end
+          end
+        else
+          let
+            val c' = c - 1
+            val a = !acc
+            val res =
+              if c' = 0 then (acc := 0w0; Word32.andb (a, 0w1) <> 0w0)
+              else
+                let
+                  val remMask = Word32.- (Word32.<< (0w1, Word.fromInt c'), 0w1)
+                  val bit = Word32.andb (Word32.>> (a, Word.fromInt c'), 0w1) <> 0w0
+                in
+                  acc := Word32.andb (a, remMask);
+                  bit
+                end
+          in
+            cnt := c';
+            res
+          end
+      end
+
+    fun readBitsWord32 (r as {vec, len, bytePos, acc, cnt} : reader, nBits : int) : Word32.word =
+      if nBits <= 0 then 0w0
+      else if (len - !bytePos) * 8 + !cnt < nBits then
+        let val p = bitPos r
+        in perFail ("E_PER_EOF", "truncated PER bit stream", p div 8, p mod 8) end
+      else
+        let
+          fun refill (a, c, bp) =
+            if c >= nBits then (a, c, bp)
+            else
+              let val b = Word32.fromInt (Word8.toInt (Word8Vector.sub (vec, bp)))
+              in refill (Word32.orb (Word32.<< (a, 0w8), b), c + 8, bp + 1) end
+          val (a, c, bp) = refill (!acc, !cnt, !bytePos)
+          val c' = c - nBits
+          val mask = Word32.- (Word32.<< (0w1, Word.fromInt nBits), 0w1)
+          val res = Word32.andb (if c' = 0 then a else Word32.>> (a, Word.fromInt c'), mask)
+          val remMask = if c' = 0 then 0w0 else Word32.- (Word32.<< (0w1, Word.fromInt c'), 0w1)
+        in
+          bytePos := bp;
+          acc := Word32.andb (a, remMask);
+          cnt := c';
+          res
+        end
+
+    fun readBitsIntInf (r : reader, nBits : int) : IntInf.int =
+      if nBits <= 0 then zeroInf
+      else if nBits <= 24 then IntInf.fromInt (Word32.toInt (readBitsWord32 (r, nBits)))
+      else
+        let
+          fun loop k acc =
+            if k <= 0 then acc
+            else
+              let
+                val chunk = Int.min (24, k)
+                val w = readBitsWord32 (r, chunk)
+                val b = IntInf.fromInt (Word32.toInt w)
+              in
+                loop (k - chunk) (IntInf.+ (IntInf.<< (acc, Word.fromInt chunk), b))
+              end
+        in
+          loop nBits zeroInf
+        end
+
+    fun readBitsInt (r : reader, nBits) =
+      if nBits <= 0 then 0
+      else if nBits <= 24 then Word32.toInt (readBitsWord32 (r, nBits))
+      else IntInf.toInt (readBitsIntInf (r, nBits))
+
+    fun alignRead (canonical : bool, r as {acc, cnt, ...} : reader) =
+      let val c = !cnt
+      in
+        if c = 0 then ()
+        else
+          let val pad = !acc
+          in
+            if canonical andalso pad <> 0w0 then
+              let val p = bitPos r
+              in perFail ("E_CPER_PAD", "non-zero canonical PER alignment padding bits", p div 8, p mod 8) end
+            else
+              (acc := 0w0; cnt := 0)
+          end
+      end
+
+    fun readBytes (r as {vec, len, bytePos, acc, cnt} : reader, nBytes : int) =
+      if nBytes < 0 then
+        let val p = bitPos r
+        in perFail ("E_PER_LEN", "negative PER byte read", p div 8, p mod 8) end
+      else if nBytes = 0 then Word8Vector.fromList []
+      else if nBytes > ((len - !bytePos) * 8 + !cnt) div 8 then
+        let val p = bitPos r
+        in perFail ("E_PER_EOF", "truncated PER octet sequence", p div 8, p mod 8) end
+      else if !cnt = 0 then
+        let val bp = !bytePos
+        in
+          bytePos := bp + nBytes;
+          Asn1Util.sliceBytes (vec, bp, nBytes)
+        end
+      else
+        let
+          val bp0 = !bytePos
+          val sh = Word.fromInt (!cnt)
+          val remMask = Word32.- (Word32.<< (0w1, sh), 0w1)
+          val arr = Word8Array.array (nBytes, 0w0)
+          fun lp (i, a) =
+            if i >= nBytes then (bytePos := bp0 + nBytes; acc := a; Word8Array.vector arr)
+            else
+              let
+                val b = Word32.fromInt (Word8.toInt (Word8Vector.sub (vec, bp0 + i)))
+                val a' = Word32.orb (Word32.<< (a, 0w8), b)
+                val out = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (a', sh), 0wxFF)))
+              in
+                Word8Array.update (arr, i, out);
+                lp (i + 1, Word32.andb (a', remMask))
+              end
+        in
+          lp (0, !acc)
+        end
+
+    fun bitsForRange (range : IntInf.int) : int =
+      if IntInf.<= (range, oneInf) then 0
+      else if IntInf.<= (range, maxSmallRange) then
+        let
+          val m = IntInf.toInt range - 1
+          fun lp k acc = if k = 0 then acc else lp (k div 2) (acc + 1)
+        in lp m 0 end
+      else
+        let
+          val m = IntInf.- (range, oneInf)
+          fun lp k acc =
+            if k = zeroInf then acc
+            else lp (IntInf.~>> (k, 0w1)) (acc + 1)
+        in lp m 0 end
+
+    fun octetsForUnsigned (maxVal : IntInf.int) : int =
+      if IntInf.<= (maxVal, zeroInf) then 1
+      else
+        let
+          fun lp k acc =
+            if k = zeroInf then acc
+            else lp (IntInf.~>> (k, 0w8)) (acc + 1)
+        in lp maxVal 0 end
+  end
 
   type per_mode = {aligned : bool, canonical : bool}
 
@@ -179,8 +491,8 @@ struct
 
   fun readFragmentedOctets (cfg, mode as {aligned, canonical}, r) =
     let
-      val maxFrags = #maxFragments (Asn1Config.limits cfg)
-      val maxLen = #maxLengthBytes (Asn1Config.limits cfg)
+      val maxFrags = #maxFragments (Asn1Config.limitsOf cfg)
+      val maxLen = #maxLengthBytes (Asn1Config.limitsOf cfg)
       fun loop (accRev, totalBytes, frags) =
         let
           val () =
@@ -209,17 +521,22 @@ struct
 
   (* ---- Known-Multiplier Character Strings & Alphabet Remapping (X.691 section 30) ---- *)
 
+  val numericChars = [32, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57]
+  val printableChars =
+    let
+      fun range (a, b) = if a > b then [] else a :: range (a + 1, b)
+    in
+      ListSort.sortUnique Int.compare
+        ([32, 39, 40, 41, 43, 44, 45, 46, 47, 58, 61, 63]
+         @ range (48, 57) @ range (65, 90) @ range (97, 122))
+    end
+
   fun baseAlphabetInfo (tg : Asn1Tag.tag) : (int list option * int * bool) =
     (* (sorted base codepoints or NONE if contiguous range, bitsPerChar, isKnownMultiplier) *)
     if Asn1Tag.sameIdentity (tg, Asn1Tag.numericStringTag) then
-      (SOME [32, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57], 4, true)
+      (SOME numericChars, 4, true)
     else if Asn1Tag.sameIdentity (tg, Asn1Tag.printableStringTag) then
-      let
-        fun range (a, b) = if a > b then [] else a :: range (a + 1, b)
-        val chars = ListSort.sortUnique Int.compare
-          ([32, 39, 40, 41, 43, 44, 45, 46, 47, 58, 61, 63]
-           @ range (48, 57) @ range (65, 90) @ range (97, 122))
-      in (SOME chars, 7, true) end
+      (SOME printableChars, 7, true)
     else if Asn1Tag.sameIdentity (tg, Asn1Tag.visibleStringTag) then
       (NONE, 7, true)
     else if Asn1Tag.sameIdentity (tg, Asn1Tag.ia5StringTag) then
@@ -648,8 +965,8 @@ struct
 
   fun readFragmentedBits (cfg, mode as {aligned, canonical}, r) : Asn1.bit_string =
     let
-      val maxFrags = #maxFragments (Asn1Config.limits cfg)
-      val maxLen = #maxLengthBytes (Asn1Config.limits cfg)
+      val maxFrags = #maxFragments (Asn1Config.limitsOf cfg)
+      val maxLen = #maxLengthBytes (Asn1Config.limitsOf cfg)
       fun loop (bitsRev, totalBits, frags) =
         let
           val () =
@@ -682,7 +999,7 @@ struct
   fun decodeFrom (cfg, mode as {aligned, canonical}, schema, ty, r, depth) : T.typed_value =
     let
       val () =
-        case #maxDepth (Asn1Config.limits cfg) of
+        case #maxDepth (Asn1Config.limitsOf cfg) of
             SOME lim => if depth > lim then T.codecFail (Asn1Pos.Limit, "E_MAX_DEPTH", "PER nesting depth exceeded") else ()
           | NONE => ()
       val ty0 = T.derefType (schema, ty)
@@ -797,7 +1114,7 @@ struct
                   fun readChars n =
                     let
                       val buf = CharBuf.new n
-                      fun lp 0 = CharBuf.contents buf
+                      fun lp 0 = CharBuf.toString buf
                         | lp k =
                             let
                               val raw = B.readBitsInt (r, bpc)
@@ -810,7 +1127,8 @@ struct
                                     | NONE => raw
                                 else raw
                             in
-                              CharBuf.pushString (buf, Utf8.encode cp);
+                              if cp < 128 then CharBuf.pushChar (buf, Char.chr cp)
+                              else CharBuf.pushString (buf, Utf8.encode cp);
                               lp (k - 1)
                             end
                     in lp n end
@@ -935,7 +1253,7 @@ struct
 
   and decodeListOf (cfg, mode, schema, ty0, elemType, r, depth) =
     let
-      val maxCh = #maxChildren (Asn1Config.limits cfg)
+      val maxCh = #maxChildren (Asn1Config.limitsOf cfg)
       val b = Asn1Schema.effectiveBounds (schema, ty0)
       val isExt = #extensible b andalso B.readBit r
       val cnt =
@@ -968,7 +1286,7 @@ struct
       val v = decodeFrom (cfg, mode, schema, T.lookupRoot target, r, 0)
       val () = B.alignRead (canonical, r)
       val () =
-        if Asn1Config.trailing cfg = Asn1Config.RejectTrailing andalso B.remainingBits r > 0 then
+        if Asn1Config.trailingOf cfg = Asn1Config.RejectTrailing andalso B.remainingBits r > 0 then
           (* Allow single 0x00 padding byte for 0-bit outer PDUs like NULL *)
           if B.bitPos r = 0 andalso Word8Vector.length bytes = 1 andalso Word8Vector.sub (bytes, 0) = 0wx00 then ()
           else fail ("E_PER_TRAILING", "trailing bytes after PER value")

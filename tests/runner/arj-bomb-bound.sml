@@ -145,7 +145,7 @@ struct
         specs = [{header = Arj.makeEntryHeader "big.bin", data = Word8Vector.tabulate (15000, fn i => Word8.fromInt ((i * 73) mod 256))}]
       }
       val () = expectReject ("13. multi-volume missing continuation", fn () =>
-        Arj.openVolumes Arj.defaultReadOptions [ArchiveIo.fromBytes (hd mv)])
+        Arj.openVolumes Arj.defaultReadOptions [ByteSource.fromBytes (hd mv)])
 
       (* 14. Crafted ARJ-PROTECT header claiming 65535 blocks / 4 GiB OOM bomb *)
       val fakeProt =
@@ -156,7 +156,7 @@ struct
           val () = (Word8Array.update (pad, 8, 0wx00); Word8Array.update (pad, 9, 0wx04)) (* sectorSize = 1024 *)
           val () = (Word8Array.update (pad, 10, 0wxFF); Word8Array.update (pad, 11, 0wxFF))
           val () = (Word8Array.update (pad, 12, 0wxFF); Word8Array.update (pad, 13, 0wx7F)) (* origSize = 2 GiB *)
-          val crc = Crc32.updateArraySlice (Crc32.init, Word8ArraySlice.slice (pad, 4, SOME 1020))
+          val crc = Crc32.finish (Crc32.updateArraySlice (Crc32.init, Word8ArraySlice.slice (pad, 4, SOME 1020)))
           val () = Word8Array.update (pad, 0, Word8.fromInt (Word32.toInt (Word32.andb (crc, 0wxFF))))
           val () = Word8Array.update (pad, 1, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (crc, 0w8), 0wxFF))))
           val () = Word8Array.update (pad, 2, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (crc, 0w16), 0wxFF))))

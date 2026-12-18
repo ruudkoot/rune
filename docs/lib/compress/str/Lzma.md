@@ -1,6 +1,6 @@
 # structure Lzma
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **Lzma**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **Lzma**
 
 |  |  |
 | --- | --- |

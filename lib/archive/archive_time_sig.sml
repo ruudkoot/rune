@@ -2,7 +2,7 @@
    NTFS 100-ns FILETIME ticks, and unsigned 32-bit Unix epoch seconds directly
    to `lib/calendar`.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ARCHIVE_TIME =
 sig
   (* MS-DOS epoch `1980-01-01 00:00:00`. *)

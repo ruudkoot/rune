@@ -7,7 +7,7 @@ struct
   structure G = Geom2d
   structure K = DrawKurbo
 
-  datatype fill_rule = NonZero | EvenOdd
+  datatype fill_rule = datatype Geom2dRaster.fill_rule
 
   datatype blend_mode =
       SrcOver

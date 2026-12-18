@@ -1,6 +1,6 @@
 # signature AUDIO_CONVERT
 
-[In-Memory Audio Containers, Format Conversion, and Resampling](../README.md) &rsaquo; Audio &rsaquo; **AUDIO_CONVERT**
+[In-Memory Audio Containers, Format Conversion, and Resampling](../README.md) &rsaquo; Audio and MIDI &rsaquo; **AUDIO_CONVERT**
 
 |  |  |
 | --- | --- |

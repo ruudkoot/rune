@@ -7,7 +7,7 @@
    version lock as `lib/unicode`, stored as compact base-32 delta-run strings,
    and decoded lazily on first lookup.
 
-   Area: IDNA *)
+   Area: XML and Web *)
 signature IDNA_TABLE =
 sig
   (* The version of Unicode and UTS #46 whose tables are embedded.

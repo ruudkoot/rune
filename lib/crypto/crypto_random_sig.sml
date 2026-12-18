@@ -1,7 +1,7 @@
 (* Fail-closed operating-system CSPRNG (`Runtime.randomBytes`) and deterministic
    NIST SP 800-90A `HMAC_DRBG(SHA-256)` for reproducible tests and KATs.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature CRYPTO_RANDOM =
 sig
   (* Mutable deterministic NIST SP 800-90A `HMAC_DRBG(SHA-256)` state. *)

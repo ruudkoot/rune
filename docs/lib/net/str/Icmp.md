@@ -1,6 +1,6 @@
 # structure Icmp
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; [Structures](../structures.md) &rsaquo; **Icmp**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **Icmp**
 
 |  |  |
 | --- | --- |

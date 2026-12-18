@@ -28,11 +28,7 @@ struct
   fun posOf (line, col, off) : RdfError.pos = {line = line, col = col, offset = off}
   fun failAt (kind, code, line, col, msg) = RdfError.failAt (kind, code, SOME (posOf (line, col, col - 1)), msg)
 
-  fun hexVal c =
-    if c >= #"0" andalso c <= #"9" then SOME (Char.ord c - 48)
-    else if c >= #"a" andalso c <= #"f" then SOME (Char.ord c - 87)
-    else if c >= #"A" andalso c <= #"F" then SOME (Char.ord c - 55)
-    else NONE
+  val hexVal = Ascii.hexVal
 
   fun readHex (s, i, count, line) : int * int =
     let

@@ -10,14 +10,14 @@ documented when a comment describes it, alone or together with the entry before 
 | [`SGML_BUILD`](sig/SGML_BUILD.md) | 16 | 16 | 100% | 16 | 16 |
 | [`SGML_CATALOG`](sig/SGML_CATALOG.md) | 15 | 15 | 100% | 9 | 9 |
 | [`SGML_CONFIG`](sig/SGML_CONFIG.md) | 48 | 48 | 100% | 33 | 33 |
-| [`SGML_CURSOR`](sig/SGML_CURSOR.md) | 31 | 31 | 100% | 30 | 30 |
+| [`SGML_CURSOR`](sig/SGML_CURSOR.md) | 35 | 35 | 100% | 34 | 34 |
 | [`SGML_DECL`](sig/SGML_DECL.md) | 50 | 50 | 100% | 19 | 19 |
 | [`SGML_DOC`](sig/SGML_DOC.md) | 33 | 33 | 100% | 29 | 29 |
 | [`SGML_DTD`](sig/SGML_DTD.md) | 32 | 32 | 100% | 13 | 13 |
-| [`SGML_PATH`](sig/SGML_PATH.md) | 8 | 8 | 100% | 6 | 6 |
-| [`SGML_POS`](sig/SGML_POS.md) | 11 | 11 | 100% | 5 | 5 |
+| [`SGML_PATH`](sig/SGML_PATH.md) | 11 | 11 | 100% | 9 | 9 |
+| [`SGML_POS`](sig/SGML_POS.md) | 12 | 12 | 100% | 5 | 5 |
 | [`SGML_STREAM`](sig/SGML_STREAM.md) | 26 | 26 | 100% | 18 | 18 |
-| **all** | 311 | 311 | 100% | 203 | 203 |
+| **all** | 319 | 319 | 100% | 210 | 210 |
 
 ## Members a signature describes
 
@@ -26,12 +26,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-11 structures have a page, with 311 members, of which 311 (100%) are described by a signature.
+11 structures have a page, with 319 members, of which 319 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 24 of them, in [`SGML`](sig/SGML.md) (1), [`SGML_BUILD`](sig/SGML_BUILD.md) (2), [`SGML_CATALOG`](sig/SGML_CATALOG.md) (3), [`SGML_CONFIG`](sig/SGML_CONFIG.md) (1), [`SGML_CURSOR`](sig/SGML_CURSOR.md) (1), [`SGML_DECL`](sig/SGML_DECL.md) (7), [`SGML_DOC`](sig/SGML_DOC.md) (1), [`SGML_DTD`](sig/SGML_DTD.md) (2), [`SGML_PATH`](sig/SGML_PATH.md) (2), [`SGML_POS`](sig/SGML_POS.md) (3), [`SGML_STREAM`](sig/SGML_STREAM.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 27 of them, in [`SGML`](sig/SGML.md) (1), [`SGML_BUILD`](sig/SGML_BUILD.md) (2), [`SGML_CATALOG`](sig/SGML_CATALOG.md) (3), [`SGML_CONFIG`](sig/SGML_CONFIG.md) (1), [`SGML_CURSOR`](sig/SGML_CURSOR.md) (2), [`SGML_DECL`](sig/SGML_DECL.md) (7), [`SGML_DOC`](sig/SGML_DOC.md) (1), [`SGML_DTD`](sig/SGML_DTD.md) (2), [`SGML_PATH`](sig/SGML_PATH.md) (3), [`SGML_POS`](sig/SGML_POS.md) (4), [`SGML_STREAM`](sig/SGML_STREAM.md) (1).
 
 ---
 

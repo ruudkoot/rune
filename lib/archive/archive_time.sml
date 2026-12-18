@@ -58,7 +58,7 @@ struct
     end
 
   val ntfsEpochDeltaTicks : IntInf.int =
-    IntInf.* (IntInf.fromInt 11644473600, IntInf.fromInt 10000000)
+    valOf (IntInf.fromString "116444736000000000")
 
   fun ntfsTicksToInstant (ticks : IntInf.int) : DateTime.instant =
     let

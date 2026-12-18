@@ -19,8 +19,9 @@ the signature names and no others.
 | [`Asn1Codec`](str/Asn1Codec.md) | :> | [`ASN1_CODEC`](sig/ASN1_CODEC.md) |  |  | [lib/asn1/asn1\_codec.sml](../../../lib/asn1/asn1_codec.sml) |
 | [`Asn1Config`](str/Asn1Config.md) | :> | [`ASN1_CONFIG`](sig/ASN1_CONFIG.md) |  |  | [lib/asn1/asn1\_config.sml](../../../lib/asn1/asn1_config.sml) |
 | [`Asn1Cursor`](str/Asn1Cursor.md) | :> | [`ASN1_CURSOR`](sig/ASN1_CURSOR.md) |  |  | [lib/asn1/asn1\_cursor.sml](../../../lib/asn1/asn1_cursor.sml) |
-| [`Asn1Doc`](str/Asn1Doc.md) | :> | [`ASN1_DOC`](sig/ASN1_DOC.md) |  |  | [lib/asn1/asn1\_doc.sml](../../../lib/asn1/asn1_doc.sml) |
+| [`Asn1Doc`](str/Asn1Doc.md) | : | [`ASN1_DOC`](sig/ASN1_DOC.md) |  |  | [lib/asn1/asn1\_doc.sml](../../../lib/asn1/asn1_doc.sml) |
 | [`Asn1Oid`](str/Asn1Oid.md) | :> | [`ASN1_OID`](sig/ASN1_OID.md) |  |  | [lib/asn1/asn1\_oid.sml](../../../lib/asn1/asn1_oid.sml) |
+| [`Asn1Patch`](str/Asn1Patch.md) | :> | [`ASN1_PATCH`](sig/ASN1_PATCH.md) |  |  | [lib/asn1/asn1\_patch.sml](../../../lib/asn1/asn1_patch.sml) |
 | [`Asn1Path`](str/Asn1Path.md) | :> | [`ASN1_PATH`](sig/ASN1_PATH.md) |  |  | [lib/asn1/asn1\_path.sml](../../../lib/asn1/asn1_path.sml) |
 | [`Asn1Pos`](str/Asn1Pos.md) | :> | [`ASN1_POS`](sig/ASN1_POS.md) |  |  | [lib/asn1/asn1\_pos.sml](../../../lib/asn1/asn1_pos.sml) |
 | [`Asn1Schema`](str/Asn1Schema.md) | :> | [`ASN1_SCHEMA`](sig/ASN1_SCHEMA.md) |  |  | [lib/asn1/asn1\_schema.sml](../../../lib/asn1/asn1_schema.sml) |

@@ -1,12 +1,12 @@
 # structure HmacSha3_256
 
-[Digests](../README.md) &rsaquo; Digests &rsaquo; [Structures](../structures.md) &rsaquo; **HmacSha3_256**
+[Digests](../README.md) &rsaquo; Cryptography and digests &rsaquo; [Structures](../structures.md) &rsaquo; **HmacSha3_256**
 
 |  |  |
 | --- | --- |
 | Signature | [`HMAC`](../sig/HMAC.md) |
 | Status | required |
-| Members | 4 |
+| Members | 9 |
 | Tests | not listed |
 | Source | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
 
@@ -24,10 +24,15 @@ What each means is on [`HMAC`](../sig/HMAC.md); the types are this structure's o
 
 |  | Member | Is |
 | --- | --- | --- |
-| val | [`equal`](../sig/HMAC.md#val-equal) | `string * string -> bool` |
-| val | [`mac`](../sig/HMAC.md#val-mac) | `{key : string, message : string} -> string` |
-| val | [`macParts`](../sig/HMAC.md#val-macparts) | `{key : string, parts : string list} -> string` |
+| type | [`state`](../sig/HMAC.md#type-state) | *a type of its own* |
+| val | [`finish`](../sig/HMAC.md#val-finish) | `state -> Word8Vector.vector` |
+| val | [`init`](../sig/HMAC.md#val-init) | `Word8Vector.vector -> state` |
+| val | [`mac`](../sig/HMAC.md#val-mac) | `{key : Word8Vector.vector, message : Word8Vector.vector} -> Word8Vector.vector` |
+| val | [`macParts`](../sig/HMAC.md#val-macparts) | `{key : Word8Vector.vector, parts : Word8Vector.vector list} -> Word8Vector.vector` |
+| val | [`macString`](../sig/HMAC.md#val-macstring) | `{key : string, message : string} -> string` |
 | val | [`size`](../sig/HMAC.md#val-size) | `int` |
+| val | [`update`](../sig/HMAC.md#val-update) | `state * Word8Vector.vector -> state` |
+| val | [`updateSlice`](../sig/HMAC.md#val-updateslice) | `state * Word8VectorSlice.slice -> state` |
 
 ---
 

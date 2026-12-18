@@ -7,7 +7,7 @@ struct
   val check = Expect.that
 
   fun hexBytes (s : string) : Word8Vector.vector =
-    Byte.stringToBytes (Option.valOf (Hex.toBytes s))
+    Byte.stringToBytes (Option.valOf (Hex.decodeString s))
 
   fun testMethodOsLevelCodecs () =
     let

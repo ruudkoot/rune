@@ -1,6 +1,6 @@
 # signature BALL_SERIES
 
-[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics &rsaquo; **BALL_SERIES**
+[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **BALL_SERIES**
 
 |  |  |
 | --- | --- |

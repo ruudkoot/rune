@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 59 of 59 entries documented |
+| Documentation | 62 of 62 entries documented |
 | Tests | not listed |
 | Source | [lib/html/html\_sig.sml](../../../../lib/html/html_sig.sml) |
 
@@ -19,10 +19,10 @@ structure Html :> HTML
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Html`](../str/Html.md) | Pure immutable HTML Living Standard DOM tree ADT, §13.2 / §13.4 parser, §13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting, and XML interop. | [lib/html/html.sml](../../../../lib/html/html.sml) |
+| [`Html`](../str/Html.md) | Pure immutable HTML Living Standard DOM tree ADT, section 13.2 / section 13.4 parser, section 13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting, and XML interop. | [lib/html/html.sml](../../../../lib/html/html.sml) |
 
-Pure immutable HTML Living Standard DOM tree ADT, §13.2 / §13.4 parser,
-§13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting,
+Pure immutable HTML Living Standard DOM tree ADT, section 13.2 / section 13.4 parser,
+section 13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting,
 and XML interop.
 
 ## Contents
@@ -137,6 +137,9 @@ sig
   val <a href="#val-writenode">writeNode</a> : write_config -&gt; node -&gt; string
   val <a href="#val-writefragment">writeFragment</a> : write_config -&gt; node list -&gt; string
   val <a href="#val-writeto">writeTo</a> : write_config * TextIO.outstream * document -&gt; unit
+  val <a href="#val-tobytes">toBytes</a> : document -&gt; Word8Vector.vector
+  val <a href="#val-writebytes">writeBytes</a> : write_config * WhatwgEncoding.encoding -&gt; document -&gt; Word8Vector.vector
+  val <a href="#val-writefile">writeFile</a> : write_config -&gt; string -&gt; document -&gt; unit
   datatype <a href="#type-role">role</a> =
       <a href="#con-tagrole">TagRole</a>
     | <a href="#con-attrnamerole">AttrNameRole</a>
@@ -468,7 +471,7 @@ val parseBytes : HtmlConfig.config -> Word8Vector.vector -> document
 `parseBytes cfg bytes` parses raw byte vector `bytes` with automatic encoding detection.
 
 The encoding comes from [`HtmlConfig.withEncoding`](../sig/HTML_CONFIG.md#val-withencoding), a BOM, the `<meta>`
-prescan of the first 1,024 bytes, or the fallback (WHATWG §13.2.3). A
+prescan of the first 1,024 bytes, or the fallback (WHATWG section 13.2.3). A
 later `<meta>` naming another encoding restarts the parse in it unless
 the encoding was certain or `HtmlConfig.withAllowMetaEncodingChange false`; `#encoding` of the result is the encoding the document was
 finally decoded with. [`parseBytesWithErrors`](#val-parsebyteswitherrors), [`parseBinStream`](#val-parsebinstream),
@@ -512,7 +515,7 @@ val parseFileWithErrors : HtmlConfig.config -> string -> parse_result
 val parseFragment : HtmlConfig.config -> {contextNs : namespace, contextTag : string} -> string -> node list
 ```
 
-`parseFragment cfg ctx s` parses HTML fragment `s` under context element `ctx` per WHATWG §13.4.
+`parseFragment cfg ctx s` parses HTML fragment `s` under context element `ctx` per WHATWG section 13.4.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -644,7 +647,7 @@ type write_config = {
 }
 ```
 
-Configuration options for HTML serialization per WHATWG §13.3.
+Configuration options for HTML serialization per WHATWG section 13.3.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -709,6 +712,33 @@ val writeTo : write_config * TextIO.outstream * document -> unit
 ```
 
 `writeTo (cfg, out, doc)` writes serialized `doc` to text output stream `out`.
+
+### <a name="val-tobytes"></a>`toBytes`
+
+```sml
+val toBytes : document -> Word8Vector.vector
+```
+
+`toBytes doc` serializes `doc` with [`defaultWriteConfig`](#val-defaultwriteconfig) and encodes the
+output bytes using `#encoding doc`.
+
+### <a name="val-writebytes"></a>`writeBytes`
+
+```sml
+val writeBytes : write_config * WhatwgEncoding.encoding -> document -> Word8Vector.vector
+```
+
+`writeBytes (cfg, enc) doc` serializes `doc` with `cfg` and encodes the
+output bytes using `enc`.
+
+### <a name="val-writefile"></a>`writeFile`
+
+```sml
+val writeFile : write_config -> string -> document -> unit
+```
+
+`writeFile cfg path doc` atomically writes `doc` (encoded in
+`#encoding doc`) to `path` via [`FileIo.writeBytesAtomic`](../../io/sig/FILE_IO.md#val-writebytesatomic).
 
 ### <a name="type-role"></a>`role`
 

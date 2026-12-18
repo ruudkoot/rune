@@ -65,7 +65,7 @@ struct
         HtmlStream.fold
           (fn (tok, sp, (n, off)) =>
             let
-              val off' = Int.max (off, #byteOffset (#endPos sp))
+              val off' = IntInf.max (off, #byteOffset (#endPos sp))
               val () =
                 case tok of
                     HtmlStream.Doctype {name, publicId, systemId, ...} =>
@@ -91,16 +91,16 @@ struct
             in
               (n + 1, off')
             end)
-          (0, 0) r
+          (0, IntInf.fromInt 0) r
       val ok =
         tokens > targetChunks * 120 * 5
         andalso !totalBytes >= targetBytes
-        andalso maxOff >= targetBytes
+        andalso maxOff >= IntInf.fromInt targetBytes
         andalso !writtenBytes > 0
     in
       print ((if ok then "PASS" else "FAIL") ^ " html-stream-bound: bytes=" ^
              Int.toString (!totalBytes) ^ " tokens=" ^ Int.toString tokens ^
-             " maxOffset=" ^ Int.toString maxOff ^ "\n");
+             " maxOffset=" ^ IntInf.toString maxOff ^ "\n");
       if ok then () else OS.Process.exit OS.Process.failure
     end
 end

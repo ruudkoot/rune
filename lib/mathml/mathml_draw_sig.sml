@@ -2,7 +2,7 @@
    `Svg.document`, `Image.t` rasterization, `FontMath.math_box`, and downstream
    PDF 2.0 exporters.
 
-   Area: XML
+   Area: XML and Web
 
    See also: `MATHML_LAYOUT`, `DRAW`, `SVG_DRAW`, `DRAW_RASTER` *)
 signature MATHML_DRAW =

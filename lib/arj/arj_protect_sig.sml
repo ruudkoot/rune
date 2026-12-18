@@ -6,7 +6,7 @@
    detecting and mathematically repairing up to two damaged 1024-byte sectors
    per recovery stripe.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ARJ_PROTECT =
 sig
   (* Resource limits guarding ARJ-PROTECT inspection and repair against crafted OOM headers. *)
@@ -49,7 +49,7 @@ sig
   val inspectBytes : Word8Vector.vector -> info option
 
   (* `inspectSource src` locates and inspects any embedded ARJ-PROTECT trailer in `src`. *)
-  val inspectSource : ArchiveIo.source -> info option
+  val inspectSource : ByteSource.source -> info option
 
   (* `createProtectionBytes {archiveBytes, factor}` builds standalone `.xrj` recovery bytes for `archiveBytes`.
 

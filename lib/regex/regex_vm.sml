@@ -445,7 +445,7 @@ struct
       (* Bounded failure memo table keyed by (pc, pos, referencedGroupSlots)
          queried/inserted ONLY when epsVisited is empty for exact soundness. *)
       val memoCap = 65536
-      val memoTable : unit MemoTable.table = MemoTable.create 256
+      val memoTable : unit MemoTable.table = MemoTable.new 256
 
       fun captureRefKey () : int vector =
         Vector.tabulate (2 * numRefGroups, fn idx =>

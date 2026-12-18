@@ -1,13 +1,30 @@
 name	kind	signature	realisations	status	origin	source
+CSS_BUILD	signature			required	declared	lib/css/css_build_sig.sml
 CSS_CASCADE	signature			required	declared	lib/css/css_cascade_sig.sml
+CSS_CASCADE_DOM	signature			required	declared	lib/css/css_cascade_dom_sig.sml
+CSS_CONFIG	signature			required	declared	lib/css/css_config_sig.sml
+CSS_CURSOR	signature			required	declared	lib/css/css_cursor_sig.sml
+CSS_DOC	signature			required	declared	lib/css/css_doc_sig.sml
 CSS_MEDIA	signature			required	declared	lib/css/css_media_sig.sml
+CSS_POS	signature			required	declared	lib/css/css_pos_sig.sml
 CSS_SELECT	signature			required	declared	lib/css/css_select_sig.sml
+CSS_SELECT_DOM	signature			required	declared	lib/css/css_select_dom_sig.sml
 CSS_SHEET	signature			required	declared	lib/css/css_sheet_sig.sml
+CSS_STREAM	signature			required	declared	lib/css/css_stream_sig.sml
 CSS_SYNTAX	signature			required	declared	lib/css/css_syntax_sig.sml
 CSS_VALUE	signature			required	declared	lib/css/css_value_sig.sml
+DOM_TREE	signature			required	declared	lib/css/dom_tree_sig.sml
+CssBuild	structure	CSS_BUILD		required	claimed	lib/css/css_build.sml
 CssCascade	structure	CSS_CASCADE		required	claimed	lib/css/css_cascade.sml
+CssCascadeFn	functor	CSS_CASCADE_DOM		required	claimed	lib/css/css_cascade_fn.sml
+CssConfig	structure	CSS_CONFIG		required	claimed	lib/css/css_config.sml
+CssCursor	structure	CSS_CURSOR		required	claimed	lib/css/css_cursor.sml
+CssDoc	structure	CSS_DOC		required	claimed	lib/css/css_doc.sml
 CssMedia	structure	CSS_MEDIA		required	claimed	lib/css/css_media.sml
+CssPos	structure	CSS_POS		required	claimed	lib/css/css_pos.sml
 CssSelect	structure	CSS_SELECT		required	claimed	lib/css/css_select.sml
+CssSelectFn	functor	CSS_SELECT_DOM		required	claimed	lib/css/css_select_fn.sml
 CssSheet	structure	CSS_SHEET		required	claimed	lib/css/css_sheet.sml
+CssStream	structure	CSS_STREAM		required	claimed	lib/css/css_stream.sml
 CssSyntax	structure	CSS_SYNTAX		required	claimed	lib/css/css_syntax.sml
 CssValue	structure	CSS_VALUE		required	claimed	lib/css/css_value.sml

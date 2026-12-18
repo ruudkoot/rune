@@ -1,4 +1,7 @@
-libraries ffi/marshal end
+requires ffi/marshal end
+exports (signature FOREIGN_OWNER, structure ForeignOwner,
+         signature FOREIGN_MEMORY, structure ForeignMemory,
+         signature FOREIGN_GENERATED, structure ForeignGenerated)
 annotate "demand" in
   owner_sig.sml
   owner.sml

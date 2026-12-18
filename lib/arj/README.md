@@ -1,6 +1,6 @@
 # ARJ archives
 
-<!-- Area: Compression -->
+<!-- Area: Compression and archives -->
 
 Pure Standard ML ARJ archive reader, validator, constant-memory streamer,
 creator, surgical lossless updater, fault-tolerant recovery engine, and safe

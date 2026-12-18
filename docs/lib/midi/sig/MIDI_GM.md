@@ -1,6 +1,6 @@
 # signature MIDI_GM
 
-[Musical Instrument Digital Interface](../README.md) &rsaquo; Data formats &rsaquo; **MIDI_GM**
+[Musical Instrument Digital Interface](../README.md) &rsaquo; Audio and MIDI &rsaquo; **MIDI_GM**
 
 |  |  |
 | --- | --- |

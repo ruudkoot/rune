@@ -131,7 +131,7 @@ One parsed `<draw:page>` slide or drawing page.
 val fromPackage : OdfPackage.package -> deck
 ```
 
-`fromPackage pkg` wraps an opened [`OdfPackage.package`](../sig/ODF_PACKAGE.md#type-package) as a presentation/drawing deck.
+`fromPackage pkg` wraps an opened [`OdfPackage.package`](../../odf-package/sig/ODF_PACKAGE.md#type-package) as a presentation/drawing deck.
 
 ### <a name="val-openbytes"></a>`openBytes`
 
@@ -163,7 +163,7 @@ val close : deck -> unit
 val packageOf : deck -> OdfPackage.package
 ```
 
-`packageOf d` returns the underlying [`OdfPackage.package`](../sig/ODF_PACKAGE.md#type-package).
+`packageOf d` returns the underlying [`OdfPackage.package`](../../odf-package/sig/ODF_PACKAGE.md#type-package).
 
 ### <a name="val-isdrawing"></a>`isDrawing`
 
@@ -269,7 +269,7 @@ val closeEditor : editor -> unit
 val packageEditor : editor -> OdfPackage.editor
 ```
 
-`packageEditor ed` returns the underlying [`OdfPackage.editor`](../sig/ODF_PACKAGE.md#type-editor).
+`packageEditor ed` returns the underlying [`OdfPackage.editor`](../../odf-package/sig/ODF_PACKAGE.md#type-editor).
 
 ### <a name="val-addblankpage"></a>`addBlankPage`
 

@@ -1,6 +1,6 @@
 # signature WAV_STREAM
 
-[WAVE, WAVEFORMATEXTENSIBLE, RF64, and Broadcast Wave Codec](../README.md) &rsaquo; Audio &rsaquo; **WAV_STREAM**
+[WAVE, WAVEFORMATEXTENSIBLE, RF64, and Broadcast Wave Codec](../README.md) &rsaquo; Audio and MIDI &rsaquo; **WAV_STREAM**
 
 |  |  |
 | --- | --- |

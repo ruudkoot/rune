@@ -1,6 +1,6 @@
 # signature SEVEN_ZIP_EDITOR
 
-[7z archives](../README.md) &rsaquo; Compression &rsaquo; **SEVEN_ZIP_EDITOR**
+[7z archives](../README.md) &rsaquo; Compression and archives &rsaquo; **SEVEN_ZIP_EDITOR**
 
 |  |  |
 | --- | --- |
@@ -400,7 +400,7 @@ val commitToFile : SevenZip.write_options -> editor -> string -> unit
 val commitAtomic : SevenZip.write_options -> editor -> string -> unit
 ```
 
-`commitAtomic opts ed targetPath` commits via [`ArchiveIo.withAtomicFile`](../../archive/sig/ARCHIVE_IO.md#val-withatomicfile) (sibling temp + atomic [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename)).
+`commitAtomic opts ed targetPath` commits via [`FileIo.withAtomicFile`](../../io/sig/FILE_IO.md#val-withatomicfile) (sibling temp + atomic [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename)).
 
 ### <a name="val-appendtofile"></a>`appendToFile`
 

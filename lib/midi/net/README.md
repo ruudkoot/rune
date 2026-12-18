@@ -1,6 +1,6 @@
 # Network MIDI (RTP-MIDI & Network MIDI 2.0)
 
-<!-- Area: Protocols -->
+<!-- Area: Networking and protocols -->
 
 Pure Standard ML '97 implementation of **IETF RFC 6295 RTP-MIDI** (command
 section + section 4 Recovery Journal for automatic packet-loss recovery),

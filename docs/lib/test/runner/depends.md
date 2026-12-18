@@ -23,10 +23,10 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Running tests<br>(24)"]
+  a0["Testing<br>(24)"]
 ```
 
-## Running tests
+## Testing
 
 ```mermaid
 flowchart TD
@@ -34,8 +34,8 @@ flowchart TD
   n1["Scheduler"]
   n2(["SUPERVISOR"])
   n3["Supervisor"]
-  n4(["HISTORY"])
-  n5["History"]
+  n4(["TEST_HISTORY"])
+  n5["TestHistory"]
   n6(["EXPECTATIONS"])
   n7["Expectations"]
   n8(["REQUIREMENTS"])
@@ -72,8 +72,8 @@ flowchart TD
   n20 --> n9
   n20 --> n3
   n21 --> n15
-  n21 --> n5
   n21 --> n20
+  n21 --> n5
   n22 --> n17
   n22 --> n21
   n23 --> n22

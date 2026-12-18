@@ -127,7 +127,7 @@ struct
       val out = ByteBuf.new (Int.min (maxOut, n * 2))
       fun walk (byteIdx, bitIdx, node, depth, allOnes) =
         if byteIdx >= n then
-          (* RFC 7541 §5.2: trailing padding must be <= 7 bits and all 1s *)
+          (* RFC 7541 s.5.2: trailing padding must be <= 7 bits and all 1s *)
           if depth = 0 then ByteBuf.toVector out
           else if depth <= 7 andalso allOnes then ByteBuf.toVector out
           else HttpError.fail (HttpError.HpackError, "HPACK-HUFF-PAD", "invalid HPACK Huffman padding")

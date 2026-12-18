@@ -5,8 +5,8 @@
 structure CryptoRandom :> CRYPTO_RANDOM =
 struct
   type drbg = {
-    k : string ref,
-    v : string ref,
+    k : Word8Vector.vector ref,
+    v : Word8Vector.vector ref,
     reseedCounter : int ref
   }
 
@@ -15,6 +15,9 @@ struct
     | Drbg of drbg
 
   exception EntropyUnavailable of string
+
+  val zero1 = Word8Vector.fromList [0w0]
+  val one1 = Word8Vector.fromList [0w1]
 
   fun osBytes (n : int) : Word8Vector.vector =
     if n < 0 then raise Size
@@ -28,21 +31,21 @@ struct
         else Byte.stringToBytes s
       end
 
-  fun hmac (key : string, parts : string list) : string =
+  fun hmac (key : Word8Vector.vector, parts : Word8Vector.vector list) : Word8Vector.vector =
     HmacSha256.macParts {key = key, parts = parts}
 
   (* NIST SP 800-90A section 10.1.2.2 HMAC_DRBG_Update *)
-  fun drbgUpdate (d : drbg, provided : string list) : unit =
+  fun drbgUpdate (d : drbg, provided : Word8Vector.vector list) : unit =
     let
-      val nonEmpty = List.exists (fn s => String.size s > 0) provided
-      val k1 = hmac (!(#k d), !(#v d) :: "\000" :: provided)
+      val nonEmpty = List.exists (fn bv => Word8Vector.length bv > 0) provided
+      val k1 = hmac (!(#k d), !(#v d) :: zero1 :: provided)
       val v1 = hmac (k1, [!(#v d)])
     in
       if not nonEmpty then
         (#k d := k1; #v d := v1)
       else
         let
-          val k2 = hmac (k1, v1 :: "\001" :: provided)
+          val k2 = hmac (k1, v1 :: one1 :: provided)
           val v2 = hmac (k2, [v1])
         in
           #k d := k2;
@@ -55,11 +58,11 @@ struct
     else
       let
         val d : drbg = {
-          k = ref (CharVector.tabulate (32, fn _ => #"\000")),
-          v = ref (CharVector.tabulate (32, fn _ => #"\001")),
+          k = ref (Word8Vector.tabulate (32, fn _ => 0w0)),
+          v = ref (Word8Vector.tabulate (32, fn _ => 0w1)),
           reseedCounter = ref 1
         }
-        val () = drbgUpdate (d, [Byte.bytesToString entropy, Byte.bytesToString nonce, Byte.bytesToString personalization])
+        val () = drbgUpdate (d, [entropy, nonce, personalization])
       in
         d
       end
@@ -74,7 +77,7 @@ struct
   fun reseedDrbg (d : drbg, entropy : Word8Vector.vector, additional : Word8Vector.vector) : unit =
     if Word8Vector.length entropy < 16 then raise Size
     else
-      (drbgUpdate (d, [Byte.bytesToString entropy, Byte.bytesToString additional]);
+      (drbgUpdate (d, [entropy, additional]);
        #reseedCounter d := 1)
 
   fun drbgGenerate (d : drbg, n : int) : Word8Vector.vector =
@@ -97,7 +100,7 @@ struct
                 val v' = hmac (!(#k d), [!(#v d)])
                 val () = #v d := v'
               in
-                loop (rem - 1, Byte.stringToBytes v' :: accRev)
+                loop (rem - 1, v' :: accRev)
               end
       in
         loop (chunks, [])

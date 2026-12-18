@@ -7,7 +7,7 @@
     {
      "kind": "datatype",
      "name": "byte_order",
-     "spec": "datatype byte_order =\n    LittleEndian\n  | BigEndian",
+     "spec": "datatype byte_order = datatype Binary.order",
      "doc": "Byte order of a TIFF or BigTIFF binary container.\n\n",
      "page": "sig/TIFF.md#type-byte_order"
     },
@@ -66,6 +66,13 @@
      "spec": "type limits = {\n  maxWidth : int,\n  maxHeight : int,\n  maxPixels : int,\n  maxPages : int,\n  maxMetadataBytes : int\n}",
      "doc": "Pre-allocation resource bounds enforced during TIFF inspection and decoding.\n\n",
      "page": "sig/TIFF.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "metadata",
+     "spec": "type metadata = {\n  dpi : {x : real, y : real} option,\n  orientation : int option,\n  exif : Exif.t option,\n  icc : Icc.profile option,\n  extraTags : raw_tag list\n}",
+     "doc": "Page-level TIFF metadata updated losslessly by `updateMetadata`.\n\n",
+     "page": "sig/TIFF.md#type-metadata"
     },
     {
      "kind": "type",
@@ -164,11 +171,228 @@
      "spec": "val encodeDocument : (encode_options * Image.t) list -> Word8Vector.vector",
      "doc": "`encodeDocument pages` encodes a non-empty list of `(encode_options, Image.t)` pairs into one multi-page TIFF or BigTIFF file.\n\nUses the first page's `byteOrder` and emits BigTIFF if any page specifies `bigTiff = true`, while applying each page's own compression, predictor, storage, and metadata options independently.\n\n**Raises** `TiffError` if `pages` is empty or any page's options are invalid.\n\n",
      "page": "sig/TIFF.md#val-encodedocument"
+    },
+    {
+     "kind": "val",
+     "name": "inspectHeadersFile",
+     "spec": "val inspectHeadersFile : string -> page_info vector",
+     "doc": "`inspectHeadersFile path` reads every IFD header in `path` via `ByteSource.fromFile` in O(IFDs) without reading strip or tile pixel payloads.\n\n",
+     "page": "sig/TIFF.md#val-inspectheadersfile"
+    },
+    {
+     "kind": "val",
+     "name": "decodeFile",
+     "spec": "val decodeFile : string -> Image.t",
+     "doc": "`decodeFile path` reads `path` and decodes its first page using `defaultLimits`.\n\n",
+     "page": "sig/TIFF.md#val-decodefile"
+    },
+    {
+     "kind": "val",
+     "name": "decodeFileWithLimits",
+     "spec": "val decodeFileWithLimits : limits -> string -> Image.t",
+     "doc": "`decodeFileWithLimits lim path` reads `path` and decodes its first page under explicit `lim`.\n\n",
+     "page": "sig/TIFF.md#val-decodefilewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocumentFile",
+     "spec": "val decodeDocumentFile : string -> document",
+     "doc": "`decodeDocumentFile path` reads `path` and decodes every page and metadata using `defaultLimits`.\n\n",
+     "page": "sig/TIFF.md#val-decodedocumentfile"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocumentFileWithLimits",
+     "spec": "val decodeDocumentFileWithLimits : limits -> string -> document",
+     "doc": "`decodeDocumentFileWithLimits lim path` reads `path` and decodes every page and metadata under explicit `lim`.\n\n",
+     "page": "sig/TIFF.md#val-decodedocumentfilewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> Image.t -> unit",
+     "doc": "`writeFile path img` encodes `img` with `defaultEncodeOptions` and writes it to `path`.\n\n",
+     "page": "sig/TIFF.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFileWith",
+     "spec": "val writeFileWith : encode_options -> string -> Image.t -> unit",
+     "doc": "`writeFileWith opts path img` encodes `img` with `opts` and writes it to `path`.\n\n",
+     "page": "sig/TIFF.md#val-writefilewith"
+    },
+    {
+     "kind": "val",
+     "name": "writeAtomic",
+     "spec": "val writeAtomic : string -> Image.t -> unit",
+     "doc": "`writeAtomic path img` encodes `img` with `defaultEncodeOptions` and writes it atomically to `path` via `FileIo.withAtomicFile`.\n\n",
+     "page": "sig/TIFF.md#val-writeatomic"
+    },
+    {
+     "kind": "val",
+     "name": "writeAtomicWith",
+     "spec": "val writeAtomicWith : encode_options -> string -> Image.t -> unit",
+     "doc": "`writeAtomicWith opts path img` encodes `img` with `opts` and writes it atomically to `path` via `FileIo.withAtomicFile`.\n\n",
+     "page": "sig/TIFF.md#val-writeatomicwith"
+    },
+    {
+     "kind": "val",
+     "name": "writeDocumentFile",
+     "spec": "val writeDocumentFile : string -> (encode_options * Image.t) list -> unit",
+     "doc": "`writeDocumentFile path pages` encodes a multi-page document and writes it to `path`.\n\n",
+     "page": "sig/TIFF.md#val-writedocumentfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeDocumentAtomic",
+     "spec": "val writeDocumentAtomic : string -> (encode_options * Image.t) list -> unit",
+     "doc": "`writeDocumentAtomic path pages` encodes a multi-page document and writes it atomically to `path`.\n\n",
+     "page": "sig/TIFF.md#val-writedocumentatomic"
+    },
+    {
+     "kind": "val",
+     "name": "updateMetadata",
+     "spec": "val updateMetadata : (metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`updateMetadata f bytes` updates IFD0 metadata in `bytes` without\nrecompressing strip or tile pixel data.\n\nUpdates `dpi`, `orientation`, `exif`, `icc`, and `extraTags` across any\npage.\n\n**Raises** `TiffError` if `bytes` has invalid IFDs/offsets or if updated metadata values (such as DPI or orientation) are invalid.\n\n**Example** `let val img = Image.fromBytes {width = 2, height = 2, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w1, 0w2, 0w3, 0w4]} val b0 = encode img val b1 = updateMetadata (fn m => {dpi = SOME {x = 300.0, y = 300.0}, orientation = SOME 6, exif = #exif m, icc = #icc m, extraTags = #extraTags m}) b0 val doc = decodeDocument b1 in #orientation (#info (Vector.sub (#pages doc, 0))) = SOME 6 andalso Option.isSome (#dpi (Vector.sub (#pages doc, 0))) end`\n\n",
+     "page": "sig/TIFF.md#val-updatemetadata"
+    },
+    {
+     "kind": "val",
+     "name": "updateMetadataFile",
+     "spec": "val updateMetadataFile : (metadata -> metadata) -> string -> unit",
+     "doc": "`updateMetadataFile f path` updates IFD0 metadata in `path` without recompressing pixel data and writes back to `path`.\n\n",
+     "page": "sig/TIFF.md#val-updatemetadatafile"
+    },
+    {
+     "kind": "val",
+     "name": "updateMetadataAtomic",
+     "spec": "val updateMetadataAtomic : (metadata -> metadata) -> string -> unit",
+     "doc": "`updateMetadataAtomic f path` updates IFD0 metadata in `path` without recompressing pixel data and replaces `path` atomically.\n\n",
+     "page": "sig/TIFF.md#val-updatemetadataatomic"
+    }
+   ]
+  },
+  "TIFF_STREAM": {
+   "doc": "Constant-memory strip-streaming TIFF 6.0 and BigTIFF file reader and writer.\n\nStreams single-plane strip-based TIFF and BigTIFF files strip-by-strip in\nO(rowsPerStrip \\* width) memory over `ByteSource` and `ByteSink`. Tiled,\nplanar, or subsampled YCbCr inputs are decoded seamlessly via\n`Tiff.decodeDocumentFileWithLimits` on `openReader` and yielded in\nhorizontal strips.\n\n**See also** `TIFF`, `IMAGE`\n\n",
+   "page": "sig/TIFF_STREAM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Streaming TIFF/BigTIFF file reader positioned at IFD0 image strips.\n\n",
+     "page": "sig/TIFF_STREAM.md#type-reader"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Streaming TIFF/BigTIFF file writer supporting incremental strip writes.\n\n",
+     "page": "sig/TIFF_STREAM.md#type-writer"
+    },
+    {
+     "kind": "val",
+     "name": "openReader",
+     "spec": "val openReader : Tiff.limits -> string -> reader",
+     "doc": "`openReader limits path` opens a TIFF or BigTIFF file via `ByteSource.fromFile`\nand validates IFD0 and strip bounds.\n\nAvoids loading strip payloads eagerly.\n\n**Raises** `Tiff.TiffError` on malformed headers, cyclic IFDs, missing tags, or limit violations.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-openreader"
+    },
+    {
+     "kind": "val",
+     "name": "readerInfo",
+     "spec": "val readerInfo : reader -> Tiff.page_info",
+     "doc": "`readerInfo r` returns the `Tiff.page_info` parsed from IFD0 when `r` was opened.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-readerinfo"
+    },
+    {
+     "kind": "val",
+     "name": "readerByteOrder",
+     "spec": "val readerByteOrder : reader -> Tiff.byte_order",
+     "doc": "`readerByteOrder r` returns the container byte order (`LittleEndian` or `BigEndian`).\n\n",
+     "page": "sig/TIFF_STREAM.md#val-readerbyteorder"
+    },
+    {
+     "kind": "val",
+     "name": "readerExif",
+     "spec": "val readerExif : reader -> Exif.t option",
+     "doc": "`readerExif r` returns the parsed Exif metadata attached to IFD0, if any.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-readerexif"
+    },
+    {
+     "kind": "val",
+     "name": "readerIcc",
+     "spec": "val readerIcc : reader -> Icc.profile option",
+     "doc": "`readerIcc r` returns the parsed ICC profile attached to IFD0, if any.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-readericc"
+    },
+    {
+     "kind": "val",
+     "name": "readerDpi",
+     "spec": "val readerDpi : reader -> {x : real, y : real} option",
+     "doc": "`readerDpi r` returns the resolved physical DPI from IFD0, if present.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-readerdpi"
+    },
+    {
+     "kind": "val",
+     "name": "stripsRemaining",
+     "spec": "val stripsRemaining : reader -> int",
+     "doc": "`stripsRemaining r` returns the number of unread horizontal strips remaining in `r`.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-stripsremaining"
+    },
+    {
+     "kind": "val",
+     "name": "readStrip",
+     "spec": "val readStrip : reader -> Image.t option",
+     "doc": "`readStrip r` reads, decompresses, and unpacks the next horizontal strip into an `Image.t`, returning `NONE` when all strips have been read.\n\n**Raises** `Tiff.TiffError` on truncated/corrupt strip data or decompression failure.\n\n**Example** `let val img = Image.fromBytes {width = 2, height = 4, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.tabulate (8, Word8.fromInt)} val opts = {byteOrder = Tiff.LittleEndian, bigTiff = false, compression = Tiff.Deflate, predictor = Tiff.PredNone, storage = Tiff.Strips 2, jpegQuality = 85, dpi = NONE, orientation = NONE, exif = NONE, icc = NONE, extraTags = []} val p = \"/tmp/rune_tiff_stream_ex.tif\" val () = Tiff.writeFileWith opts p img val r = openReader Tiff.defaultLimits p val s1 = readStrip r val s2 = readStrip r val s3 = readStrip r val () = closeReader r val () = OS.FileSys.remove p handle _ => () in Option.isSome s1 andalso Image.height (Option.valOf s1) = 2 andalso Option.isSome s2 andalso Image.height (Option.valOf s2) = 2 andalso not (Option.isSome s3) end`\n\n",
+     "page": "sig/TIFF_STREAM.md#val-readstrip"
+    },
+    {
+     "kind": "val",
+     "name": "closeReader",
+     "spec": "val closeReader : reader -> unit",
+     "doc": "`closeReader r` closes the underlying `ByteSource.source` handle (idempotent).\n\n",
+     "page": "sig/TIFF_STREAM.md#val-closereader"
+    },
+    {
+     "kind": "val",
+     "name": "foldStrips",
+     "spec": "val foldStrips : Tiff.limits -> string -> (Image.t * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldStrips limits path f init` folds `f (strip, acc)` over every strip of page 0 of `path` and always closes the file.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-foldstrips"
+    },
+    {
+     "kind": "val",
+     "name": "openWriter",
+     "spec": "val openWriter : {\n  path : string,\n  width : int,\n  height : int,\n  layout : Image.pixel_layout,\n  colorSpace : Image.color_space,\n  alpha : Image.alpha_mode,\n  options : Tiff.encode_options\n} -> writer",
+     "doc": "`openWriter spec` opens `path` via `ByteSink.toFile` for streaming strip-based TIFF or BigTIFF output.\n\nWrites the header placeholder immediately, streams each compressed strip directly to disk in O(rowsPerStrip \\* width) memory, and emits IFD0 plus patches the first-IFD offset on `closeWriter`.\n\n**Raises** `Tiff.TiffError` if dimensions are non-positive or `#storage (#options spec)` specifies `Tiles` instead of `Strips`.\n\n**Example** `let val p = \"/tmp/rune_tiff_stream_wr.tif\" val strip = Image.fromBytes {width = 2, height = 2, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (12, Word8.fromInt)} val opts = {byteOrder = Tiff.LittleEndian, bigTiff = false, compression = Tiff.Uncompressed, predictor = Tiff.PredNone, storage = Tiff.Strips 2, jpegQuality = 85, dpi = NONE, orientation = NONE, exif = NONE, icc = NONE, extraTags = []} val w = openWriter {path = p, width = 2, height = 4, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, options = opts} val () = writeStrip (w, strip) val () = writeStrip (w, strip) val () = closeWriter w val out = Tiff.decodeFile p val () = OS.FileSys.remove p handle _ => () in Image.height out = 4 andalso Image.width out = 2 end`\n\n",
+     "page": "sig/TIFF_STREAM.md#val-openwriter"
+    },
+    {
+     "kind": "val",
+     "name": "writeStrip",
+     "spec": "val writeStrip : writer * Image.t -> unit",
+     "doc": "`writeStrip (w, strip)` buffers/compresses `strip` rows and writes complete strips directly to disk.\n\n**Raises** `Tiff.TiffError` if `strip` width differs from `w`, remaining height is exceeded, or `w` is closed.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-writestrip"
+    },
+    {
+     "kind": "val",
+     "name": "rowsWritten",
+     "spec": "val rowsWritten : writer -> int",
+     "doc": "`rowsWritten w` returns the total scanline rows passed to `w` so far.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-rowswritten"
+    },
+    {
+     "kind": "val",
+     "name": "closeWriter",
+     "spec": "val closeWriter : writer -> unit",
+     "doc": "`closeWriter w` flushes any trailing partial strip, writes IFD0 (and optional Exif sub-IFDs), patches the header first-IFD offset, and closes `w`.\n\n**Raises** `Tiff.TiffError` (`TruncatedData`) if fewer than `height` rows were written before closing.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-closewriter"
     }
    ]
   }
  },
  "structures": {
-  "Tiff": "TIFF"
+  "Tiff": "TIFF",
+  "TiffStream": "TIFF_STREAM"
  }
 }

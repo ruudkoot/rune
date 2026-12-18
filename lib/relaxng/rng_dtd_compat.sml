@@ -169,7 +169,7 @@ struct
 
       fun checkElemBody (elemNc : NC.name_class, body : S.simple_pat) : unit =
         let
-          val seen = IntTable.create 64 : unit IntTable.table
+          val seen = IntTable.new 64 : unit IntTable.table
           fun walk (p : S.simple_pat) : unit =
             let val id = S.spId p
             in
@@ -306,7 +306,7 @@ struct
       if not (null (!errs)) then Xsd.Err (List.rev (!errs))
       else
         let
-          val defList = StringMap.listItems (!defMap)
+          val defList = StringMap.values (!defMap)
           val byElem =
             List.foldl (fn (da : default_attr, m) =>
               let

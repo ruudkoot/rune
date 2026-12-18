@@ -5,11 +5,9 @@
    Implements: EC *)
 structure Ec :> EC =
 struct
-  exception EcError of {code : string, message : string}
-  fun fail (c, m) = raise EcError {code = c, message = m}
+  fun fail (c, m) = raise CryptoError.CryptoError {code = c, message = m}
 
   datatype curve = P256 | P384 | P521 | Secp256k1
-  datatype hash_alg = Sha1 | Sha224 | Sha256 | Sha384 | Sha512
   datatype ffdhe_group = Ffdhe2048 | Ffdhe3072 | Ffdhe4096
   type point = {x : IntInf.int, y : IntInf.int}
 
@@ -253,24 +251,11 @@ struct
 
   (* ---- RFC 6979 Deterministic ECDSA ---- *)
 
-  fun hashMsg (h : hash_alg, msg : Word8Vector.vector) : Word8Vector.vector =
-    case h of
-      Sha1   => Sha1.digestBytes msg
-    | Sha224 => Sha224.digestBytes msg
-    | Sha256 => Sha256.digestBytes msg
-    | Sha384 => Sha384.digestBytes msg
-    | Sha512 => Sha512.digestBytes msg
+  fun hashMsg (h : CryptoHash.alg, msg : Word8Vector.vector) : Word8Vector.vector =
+    CryptoHash.digest (h, msg)
 
-  fun hmacMsg (h : hash_alg, key : Word8Vector.vector, msg : Word8Vector.vector) : Word8Vector.vector =
-    let val k = Byte.bytesToString key val m = Byte.bytesToString msg
-    in
-      Byte.stringToBytes (case h of
-        Sha1   => HmacSha1.mac {key = k, message = m}
-      | Sha224 => HmacSha224.mac {key = k, message = m}
-      | Sha256 => HmacSha256.mac {key = k, message = m}
-      | Sha384 => HmacSha384.mac {key = k, message = m}
-      | Sha512 => HmacSha512.mac {key = k, message = m})
-    end
+  fun hmacMsg (h : CryptoHash.alg, key : Word8Vector.vector, msg : Word8Vector.vector) : Word8Vector.vector =
+    CryptoHash.hmac (h, {key = key, message = msg})
 
   fun bits2int (cp : curve_params, hBytes : Word8Vector.vector) : IntInf.int =
     let
@@ -281,7 +266,7 @@ struct
       else v
     end
 
-  fun rfc6979Nonce (cp : curve_params, h : hash_alg, d : IntInf.int, hBytes : Word8Vector.vector) : IntInf.int =
+  fun rfc6979Nonce (cp : curve_params, h : CryptoHash.alg, d : IntInf.int, hBytes : Word8Vector.vector) : IntInf.int =
     let
       val q = #n cp
       val qLen = #coordBytes cp
@@ -452,7 +437,14 @@ struct
   fun montgomeryLadder (p : IntInf.int, a24 : IntInf.int, bits : int, k : IntInf.int, u : IntInf.int) : IntInf.int =
     let
       fun m x = IntInf.mod (x, p)
-      fun cswap (swap, (a, b)) = if swap = 1 then (b, a) else (a, b)
+      (* Constant-time conditional swap via two's-complement mask (no branch on secret bit). *)
+      fun cswap (swap : int, (a : IntInf.int, b : IntInf.int)) : IntInf.int * IntInf.int =
+        let
+          val mask = IntInf.~ (IntInf.fromInt swap)
+          val d = IntInf.andb (mask, IntInf.xorb (a, b))
+        in
+          (IntInf.xorb (a, d), IntInf.xorb (b, d))
+        end
       fun lp (t, x2, z2, x3, z3, swap) =
         if t < 0 then
           let
@@ -462,8 +454,8 @@ struct
           in m (IntInf.* (x2f, zInv)) end
         else
           let
-            val kt = if IntInf.andb (IntInf.~>> (k, Word.fromInt t), i1) <> i0 then 1 else 0
-            val sw = if swap <> kt then 1 else 0
+            val kt = IntInf.toInt (IntInf.andb (IntInf.~>> (k, Word.fromInt t), i1))
+            val sw = Word.toInt (Word.xorb (Word.fromInt swap, Word.fromInt kt))
             val (x2a, x3a) = cswap (sw, (x2, x3))
             val (z2a, z3a) = cswap (sw, (z2, z3))
             val A = m (IntInf.+ (x2a, z2a))

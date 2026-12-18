@@ -5,8 +5,8 @@
 structure HttpH2H3WsTests =
 struct
   val check = Expect.that
-  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.toBytes s))
-  fun toHex v = Hex.fromBytes (Byte.bytesToString v)
+  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.decodeString s))
+  fun toHex v = Hex.encodeString (Byte.bytesToString v)
 
   fun testHpackKats () =
     let

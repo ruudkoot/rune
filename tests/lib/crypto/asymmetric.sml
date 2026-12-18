@@ -7,8 +7,8 @@
 structure CryptoAsymmetricTests =
 struct
   fun check msg b = Expect.that (msg, b)
-  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.toBytes s))
-  fun toHex v = Hex.fromBytes (Byte.bytesToString v)
+  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.decodeString s))
+  fun toHex v = Hex.encodeString (Byte.bytesToString v)
 
   fun testRfc7748AndRfc8032 () =
     let
@@ -89,10 +89,10 @@ struct
       (* RSA 1024-bit fast test keygen + PKCS#1 v1.5 + PSS + OAEP + RSAES-PKCS1v15 *)
       val rsaPriv = Rsa.generateKey rng {bits = 1024, e = IntInf.fromInt 65537}
       val rsaPub = Rsa.publicOf rsaPriv
-      val sigV15 = Rsa.signPkcs1v15 rng {key = rsaPriv, hash = Rsa.Sha256, message = msg}
-      val sigPss = Rsa.signPss rng {key = rsaPriv, hash = Rsa.Sha256, mgfHash = Rsa.Sha256, saltLen = 32, message = msg}
-      val ctOaep = Rsa.encryptOaep rng {key = rsaPub, hash = Rsa.Sha256, mgfHash = Rsa.Sha256, label = Word8Vector.fromList [], plaintext = msg}
-      val ptOaep = Rsa.decryptOaep rng {key = rsaPriv, hash = Rsa.Sha256, mgfHash = Rsa.Sha256, label = Word8Vector.fromList [], ciphertext = ctOaep}
+      val sigV15 = Rsa.signPkcs1v15 rng {key = rsaPriv, hash = CryptoHash.Sha256, message = msg}
+      val sigPss = Rsa.signPss rng {key = rsaPriv, hash = CryptoHash.Sha256, mgfHash = CryptoHash.Sha256, saltLen = 32, message = msg}
+      val ctOaep = Rsa.encryptOaep rng {key = rsaPub, hash = CryptoHash.Sha256, mgfHash = CryptoHash.Sha256, label = Word8Vector.fromList [], plaintext = msg}
+      val ptOaep = Rsa.decryptOaep rng {key = rsaPriv, hash = CryptoHash.Sha256, mgfHash = CryptoHash.Sha256, label = Word8Vector.fromList [], ciphertext = ctOaep}
       val ctV15 = Rsa.encryptPkcs1v15 rng {key = rsaPub, plaintext = msg}
       val ptV15 = Rsa.decryptPkcs1v15 rng {key = rsaPriv, ciphertext = ctV15}
 
@@ -102,17 +102,33 @@ struct
       val dhSsA = Ec.ffdheAgree Ec.Ffdhe2048 {privateKey = #privateKey dhA, peerPublicBytes = #publicKeyBytes dhB}
       val dhSsB = Ec.ffdheAgree Ec.Ffdhe2048 {privateKey = #privateKey dhB, peerPublicBytes = #publicKeyBytes dhA}
     in
-      check "NIST P-256 compressed/ECDH/ECDSA/DER" (checkCurve (Ec.P256, Ec.Sha256));
-      check "NIST P-384 compressed/ECDH/ECDSA/DER" (checkCurve (Ec.P384, Ec.Sha384));
-      check "NIST P-521 compressed/ECDH/ECDSA/DER" (checkCurve (Ec.P521, Ec.Sha512));
-      check "secp256k1 compressed/ECDH/ECDSA/DER" (checkCurve (Ec.Secp256k1, Ec.Sha256));
+      check "NIST P-256 compressed/ECDH/ECDSA/DER" (checkCurve (Ec.P256, CryptoHash.Sha256));
+      check "NIST P-384 compressed/ECDH/ECDSA/DER" (checkCurve (Ec.P384, CryptoHash.Sha384));
+      check "NIST P-521 compressed/ECDH/ECDSA/DER" (checkCurve (Ec.P521, CryptoHash.Sha512));
+      check "secp256k1 compressed/ECDH/ECDSA/DER" (checkCurve (Ec.Secp256k1, CryptoHash.Sha256));
       check "RSA CRT valid & PKCS#1v1.5 verify"
-        (Rsa.validatePrivateKey rsaPriv andalso Rsa.verifyPkcs1v15 {key = rsaPub, hash = Rsa.Sha256, message = msg, sigBytes = sigV15});
+        (Rsa.validatePrivateKey rsaPriv andalso Rsa.verifyPkcs1v15 {key = rsaPub, hash = CryptoHash.Sha256, message = msg, sigBytes = sigV15});
       check "RSA-PSS verify (exact & auto saltLen)"
-        (Rsa.verifyPss {key = rsaPub, hash = Rsa.Sha256, mgfHash = Rsa.Sha256, saltLen = SOME 32, message = msg, sigBytes = sigPss}
-         andalso Rsa.verifyPss {key = rsaPub, hash = Rsa.Sha256, mgfHash = Rsa.Sha256, saltLen = NONE, message = msg, sigBytes = sigPss});
+        (Rsa.verifyPss {key = rsaPub, hash = CryptoHash.Sha256, mgfHash = CryptoHash.Sha256, saltLen = SOME 32, message = msg, sigBytes = sigPss}
+         andalso Rsa.verifyPss {key = rsaPub, hash = CryptoHash.Sha256, mgfHash = CryptoHash.Sha256, saltLen = NONE, message = msg, sigBytes = sigPss});
       check "RSA-OAEP & RSAES-PKCS1v15 roundtrip" (ptOaep = SOME msg andalso ptV15 = SOME msg);
-      check "RFC 7919 FFDHE-2048 shared secret parity" (dhSsA = dhSsB andalso isSome dhSsA)
+      check "RFC 7919 FFDHE-2048 shared secret parity" (dhSsA = dhSsB andalso isSome dhSsA);
+      let
+        val emptyV = Word8Vector.fromList []
+        fun raisesCryptoErr f = (ignore (f ()); false) handle CryptoError.CryptoError _ => true | _ => false
+        val sig1 = Rsa.signPkcs1v15 rng {key = rsaPriv, hash = CryptoHash.Sha1, message = msg}
+        val sig224 = Rsa.signPkcs1v15 rng {key = rsaPriv, hash = CryptoHash.Sha224, message = msg}
+        val sig384 = Rsa.signPkcs1v15 rng {key = rsaPriv, hash = CryptoHash.Sha384, message = msg}
+        val sig512 = Rsa.signPkcs1v15 rng {key = rsaPriv, hash = CryptoHash.Sha512, message = msg}
+      in
+        check "CryptoHash all algs in RSA & CryptoError unified across Rsa/Ec"
+          (Rsa.verifyPkcs1v15 {key = rsaPub, hash = CryptoHash.Sha1, message = msg, sigBytes = sig1}
+           andalso Rsa.verifyPkcs1v15 {key = rsaPub, hash = CryptoHash.Sha224, message = msg, sigBytes = sig224}
+           andalso Rsa.verifyPkcs1v15 {key = rsaPub, hash = CryptoHash.Sha384, message = msg, sigBytes = sig384}
+           andalso Rsa.verifyPkcs1v15 {key = rsaPub, hash = CryptoHash.Sha512, message = msg, sigBytes = sig512}
+           andalso raisesCryptoErr (fn () => Rsa.generateKey rng {bits = 64, e = IntInf.fromInt 65537})
+           andalso raisesCryptoErr (fn () => Ec.x25519 {scalar32 = emptyV, peerPub32 = emptyV}))
+      end
     end
 
   val tests =

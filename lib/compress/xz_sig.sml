@@ -6,7 +6,7 @@
    pipelines (up to 4 filters: BCJ/Delta + LZMA2), Stream Padding, strict Index
    verification, and pre-allocation `maxDictSize` + `maxOutput` bomb caps.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature XZ =
 sig
   (* Mutable constant-memory streaming XZ decoder state. *)

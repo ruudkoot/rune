@@ -7,7 +7,7 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`BALL_CALC`](sig/BALL_CALC.md) | 14 | 14 | 100% | 9 | 9 |
-| [`BALL_LINALG`](sig/BALL_LINALG.md) | 57 | 57 | 100% | 53 | 53 |
+| [`BALL_LINALG`](sig/BALL_LINALG.md) | 61 | 61 | 100% | 57 | 57 |
 | [`BALL_SERIES`](sig/BALL_SERIES.md) | 54 | 54 | 100% | 50 | 50 |
 | [`BIG_FLOAT`](sig/BIG_FLOAT.md) | 59 | 59 | 100% | 47 | 47 |
 | [`COMPLEX_BALL`](sig/COMPLEX_BALL.md) | 52 | 52 | 100% | 47 | 47 |
@@ -20,7 +20,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`REAL_INF`](sig/REAL_INF.md) | 161 | 161 | 100% | 138 | 138 |
 | [`REAL_INF_REPL`](sig/REAL_INF_REPL.md) | 14 | 14 | 100% | 14 | 14 |
 | [`SPECIAL_BALL`](sig/SPECIAL_BALL.md) | 95 | 95 | 100% | 95 | 95 |
-| **all** | 835 | 835 | 100% | 765 | 765 |
+| **all** | 839 | 839 | 100% | 769 | 769 |
 
 ## Members a signature describes
 
@@ -29,12 +29,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-14 structures have a page, with 835 members, of which 835 (100%) are described by a signature.
+14 structures have a page, with 839 members, of which 839 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 16 of them, in [`BALL_CALC`](sig/BALL_CALC.md) (1), [`BALL_LINALG`](sig/BALL_LINALG.md) (1), [`BALL_SERIES`](sig/BALL_SERIES.md) (1), [`BIG_FLOAT`](sig/BIG_FLOAT.md) (1), [`COMPLEX_BALL`](sig/COMPLEX_BALL.md) (1), [`COMPLEX_ELEM`](sig/COMPLEX_ELEM.md) (1), [`COMPLEX_INF`](sig/COMPLEX_INF.md) (1), [`MAG`](sig/MAG.md) (2), [`REAL_BALL`](sig/REAL_BALL.md) (1), [`REAL_CONST`](sig/REAL_CONST.md) (1), [`REAL_ELEM`](sig/REAL_ELEM.md) (1), [`REAL_INF`](sig/REAL_INF.md) (2), [`REAL_INF_REPL`](sig/REAL_INF_REPL.md) (1), [`SPECIAL_BALL`](sig/SPECIAL_BALL.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 18 of them, in [`BALL_CALC`](sig/BALL_CALC.md) (1), [`BALL_LINALG`](sig/BALL_LINALG.md) (3), [`BALL_SERIES`](sig/BALL_SERIES.md) (1), [`BIG_FLOAT`](sig/BIG_FLOAT.md) (1), [`COMPLEX_BALL`](sig/COMPLEX_BALL.md) (1), [`COMPLEX_ELEM`](sig/COMPLEX_ELEM.md) (1), [`COMPLEX_INF`](sig/COMPLEX_INF.md) (1), [`MAG`](sig/MAG.md) (2), [`REAL_BALL`](sig/REAL_BALL.md) (1), [`REAL_CONST`](sig/REAL_CONST.md) (1), [`REAL_ELEM`](sig/REAL_ELEM.md) (1), [`REAL_INF`](sig/REAL_INF.md) (2), [`REAL_INF_REPL`](sig/REAL_INF_REPL.md) (1), [`SPECIAL_BALL`](sig/SPECIAL_BALL.md) (1).
 
 ---
 

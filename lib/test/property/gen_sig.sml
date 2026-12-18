@@ -8,7 +8,7 @@
    anywhere in their range, a third each; a list's length is up to the size,
    often 0 or 1. The size grows from 0 over the cases of a run.
 
-   Area: Property testing *)
+   Area: Testing *)
 signature GEN =
 sig
   (* A generator of values of type `'a`. *)

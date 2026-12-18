@@ -1,4 +1,4 @@
-(* HTML character encoding sniffing (§13.2.3.2): BOM sniffing, 1024-byte <meta>
+(* HTML character encoding sniffing (section 13.2.3.2): BOM sniffing, 1024-byte <meta>
    prescan, and fallback handling. *)
 
 structure HtmlEncoding =

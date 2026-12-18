@@ -1,6 +1,6 @@
 (* PKI parsing policies, resource and DoS limits, and structured error reporting.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature PKI_CONFIG =
 sig
   (* ASN.1 DER parsing strictness mode. *)

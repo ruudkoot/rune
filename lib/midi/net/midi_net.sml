@@ -434,18 +434,24 @@ struct
                          token = Binary.getU32BE (v, 8), ssrc = Binary.getU32BE (v, 12), name = readNullStr 16}
           else MidiError.fail (MidiError.TruncatedInput, "MIDI-APPLE-OK", "truncated OK frame")
       | "NO" =>
-          AppleReject {version = Option.getOpt (Binary.u32ToInt (Binary.getU32BE (v, 4)), 2),
-                       token = Binary.getU32BE (v, 8), ssrc = Binary.getU32BE (v, 12)}
+          if n >= 16 then
+            AppleReject {version = Option.getOpt (Binary.u32ToInt (Binary.getU32BE (v, 4)), 2),
+                         token = Binary.getU32BE (v, 8), ssrc = Binary.getU32BE (v, 12)}
+          else MidiError.fail (MidiError.TruncatedInput, "MIDI-APPLE-NO", "truncated NO frame")
       | "BY" =>
-          AppleExit {version = Option.getOpt (Binary.u32ToInt (Binary.getU32BE (v, 4)), 2),
-                     token = Binary.getU32BE (v, 8), ssrc = Binary.getU32BE (v, 12)}
+          if n >= 16 then
+            AppleExit {version = Option.getOpt (Binary.u32ToInt (Binary.getU32BE (v, 4)), 2),
+                       token = Binary.getU32BE (v, 8), ssrc = Binary.getU32BE (v, 12)}
+          else MidiError.fail (MidiError.TruncatedInput, "MIDI-APPLE-BY", "truncated BY frame")
       | "CK" =>
           if n >= 36 then
             AppleSync {ssrc = Binary.getU32BE (v, 4), count = bAt (v, 8),
                        ts1 = Binary.getU64BE (v, 12), ts2 = Binary.getU64BE (v, 20), ts3 = Binary.getU64BE (v, 28)}
           else MidiError.fail (MidiError.TruncatedInput, "MIDI-APPLE-CK", "truncated CK frame")
       | "RS" =>
-          AppleFeedback {ssrc = Binary.getU32BE (v, 4), journalSeq = Binary.getU16BE (v, 8)}
+          if n >= 12 then
+            AppleFeedback {ssrc = Binary.getU32BE (v, 4), journalSeq = Binary.getU16BE (v, 8)}
+          else MidiError.fail (MidiError.TruncatedInput, "MIDI-APPLE-RS", "truncated RS frame")
       | _ => MidiError.fail (MidiError.InvalidChunk, "MIDI-APPLE-CMD", "unknown AppleMIDI command " ^ cmd)
     end
 

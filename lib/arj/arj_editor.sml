@@ -512,7 +512,7 @@ struct
   }
 
   (* Write raw compressed bytes while optionally decrypting old cipher and/or encrypting with new cipher *)
-  fun writeReEncryptedRaw (sink : ArchiveIo.sink, encScheme : Encoding.scheme, arch : Arj.archive,
+  fun writeReEncryptedRaw (sink : ByteSink.sink, encScheme : Encoding.scheme, arch : Arj.archive,
                            e : Arj.entry, nm : string, meta : metadata_patch,
                            reEnc : reencrypt_spec, fc : int, lc : int) : ArjFormat.encryption =
     let
@@ -528,8 +528,8 @@ struct
                 password = pw,
                 passwordModifier = #passwordModifier e,
                 rawMtime = #rawMtime e
-              } handle ArjCrypto.CryptoError msg =>
-                  fail (Arj.UnsupportedEncryption (ArjFormat.encryptionToCode (#encryption e)), SOME (#name e), msg))
+              } handle ArjCrypto.CryptoError {message, ...} =>
+                  fail (Arj.UnsupportedEncryption (ArjFormat.encryptionToCode (#encryption e)), SOME (#name e), message))
       val (isNewGarb, newEncMode, encOpt) =
         case #newEncryption reEnc of
           NONE => (false, ArjFormat.NoEncryption, NONE)
@@ -541,8 +541,8 @@ struct
                password = pw,
                passwordModifier = #passwordModifier e,
                rawMtime = #rawMtime e
-             } handle ArjCrypto.CryptoError msg =>
-                 fail (Arj.UnsupportedEncryption (ArjFormat.encryptionToCode mode), SOME (#name e), msg)))
+             } handle ArjCrypto.CryptoError {message, ...} =>
+                 fail (Arj.UnsupportedEncryption (ArjFormat.encryptionToCode mode), SOME (#name e), message)))
       val fl0 = #flags e
       val fl : ArjFormat.local_flags = {
         raw = #raw fl0,
@@ -591,7 +591,7 @@ struct
         headerCrc32 = 0w0,
         extendedHeaders = Option.getOpt (#extendedHeaders meta, #extendedHeaders e)
       }
-      val () = ArchiveIo.writeBytes (sink, ArjFormat.encodeLocalHeader {header = lh, encoding = encScheme})
+      val () = ByteSink.writeBytes (sink, ArjFormat.encodeLocalHeader {header = lh, encoding = encScheme})
       val () = Arj.streamRawCompressed (arch, e, fn sl =>
         let
           val s1 =
@@ -603,7 +603,7 @@ struct
               NONE => s1
             | SOME st => Word8VectorSlice.full (ArjCrypto.transformSlice (st, s1))
         in
-          ArchiveIo.writeSlice (sink, s2)
+          ByteSink.writeSlice (sink, s2)
         end)
     in
       newEncMode
@@ -665,7 +665,7 @@ struct
       val newChapOpt =
         if !(#asNewChapter ed) then SOME (Int.max (1, Arj.chapterCount arch + 1)) else NONE
       val encScheme = if #ansiCodepage effOpts then Encoding.Windows1252 else #encoding effOpts
-      val (sink, done) = ArchiveIo.toBytes ()
+      val (sink, done) = ByteSink.toBytes ()
       (* Don't auto-encrypt newly added entries with dummy "" password *)
       val streamOpts : Arj.write_options = {
         archiveName = #archiveName effOpts,
@@ -807,13 +807,13 @@ struct
   fun commitToFile (opts : Arj.write_options) (ed : editor) (outPath : string) : unit =
     let
       val bytes = commitToBytes opts ed
-      val sink = ArchiveIo.toFile outPath
+      val sink = ByteSink.toFile outPath
         handle ex => fail (Arj.IoError, NONE, exnMessage ex)
     in
-      (ArchiveIo.writeBytes (sink, bytes);
-       ArchiveIo.flushSink sink;
-       ArchiveIo.closeSink sink)
-      handle ex => (ArchiveIo.closeSink sink; raise ex)
+      (ByteSink.writeBytes (sink, bytes);
+       ByteSink.flush sink;
+       ByteSink.close sink)
+      handle ex => (ByteSink.close sink; raise ex)
     end
 
   fun commitAtomic (opts : Arj.write_options) (ed : editor) (targetPath : string) : unit =
@@ -821,7 +821,7 @@ struct
       val bytes = commitToBytes opts ed
       val () = close ed
     in
-      (ArchiveIo.withAtomicFile targetPath (fn sink => ArchiveIo.writeBytes (sink, bytes)))
+      FileIo.writeBytesAtomic (targetPath, bytes)
       handle ex as Arj.ArjError _ => raise ex
            | ex => fail (Arj.IoError, NONE, exnMessage ex)
     end
@@ -851,13 +851,13 @@ struct
         else
           let
             (* Verify trailing 4 bytes are the EOA marker 0x60 0xEA 0x00 0x00 *)
-            val src = ArchiveIo.fromFile path
-            val fSize = ArchiveIo.size src
+            val src = ByteSource.fromFile path
+            val fSize = ByteSource.size src
             val tail4 =
               if IntInf.>= (fSize, IntInf.fromInt 4) then
-                ArchiveIo.readExact (src, IntInf.- (fSize, IntInf.fromInt 4), 4)
+                ByteSource.readExact (src, IntInf.- (fSize, IntInf.fromInt 4), 4)
               else Word8Vector.fromList []
-            val () = ArchiveIo.closeSource src
+            val () = ByteSource.close src
           in
             if tail4 <> ArjFormat.endOfArchiveMarker then
               let

@@ -34,7 +34,7 @@ struct
 
   datatype check_result = NotRevoked | Revoked of revoked_entry
 
-  fun fail (k, c, m) = raise PkiConfig.PkiError {kind = k, code = c, message = m}
+  val fail = PkiAsn1.fail
 
   fun reasonFromInt 0 = SOME Unspecified | reasonFromInt 1 = SOME KeyCompromise
     | reasonFromInt 2 = SOME CaCompromise | reasonFromInt 3 = SOME AffiliationChanged
@@ -100,7 +100,7 @@ struct
     let
       val () = if Word8Vector.length der > #maxCrlBytes lim then fail (PkiConfig.SecurityLimitExceeded, "PKI-CRL-SIZE", "CRL exceeds maxCrlBytes") else ()
       val cfg = PkiConfig.asn1ConfigFor (policy, lim)
-      val doc = Asn1Doc.parseBytesWith cfg der
+      val doc = Asn1Doc.parseBytes cfg der
         handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, "PKI-CRL-DER", message)
       val (tbsTlv, outerAlgTlv, sigBsTlv) =
         case Asn1Doc.toTlv doc of
@@ -197,7 +197,7 @@ struct
     in
       {version = #version delta, signatureAlgorithm = #signatureAlgorithm delta, issuer = #issuer delta,
        thisUpdate = #thisUpdate delta, nextUpdate = #nextUpdate delta,
-       revoked = StringMap.listItems (!tbl),
+       revoked = StringMap.values (!tbl),
        crlNumber = #crlNumber delta, deltaCrlIndicator = NONE,
        authorityKeyId = #authorityKeyId delta, extensions = #extensions delta,
        signatureBytes = #signatureBytes delta, rawDer = #rawDer delta, tbsDer = #tbsDer delta}

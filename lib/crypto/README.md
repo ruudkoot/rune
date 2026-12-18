@@ -1,6 +1,6 @@
 # Cryptographic Primitives
 
-<!-- Area: Cryptography -->
+<!-- Area: Cryptography and digests -->
 
 Pure Standard ML '97 cryptographic primitives built over `lib/digest`,
 `lib/binary`, and `Runtime.randomBytes`: fail-closed OS CSPRNG and NIST SP

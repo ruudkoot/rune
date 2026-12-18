@@ -30,8 +30,8 @@ struct
   }
 
   type level_state = {
-    sendCipher : TlsQuic.packet_cipher option ref,
-    recvCipher : TlsQuic.packet_cipher option ref,
+    sendCipher : QuicCrypto.packet_cipher option ref,
+    recvCipher : QuicCrypto.packet_cipher option ref,
     nextSendPn : IntInf.int ref,
     largestRecvPn : IntInf.int option ref,
     largestRecvTime : Time.time option ref,
@@ -87,7 +87,7 @@ struct
     appReadSecret : Word8Vector.vector option ref,
     appSuite : TlsTypes.cipher_suite option ref,
     appKeyPhase : bool ref,
-    appPrevRecvCipher : TlsQuic.packet_cipher option ref,
+    appPrevRecvCipher : QuicCrypto.packet_cipher option ref,
     recovery : QuicRecovery.state,
     streams : stream_state list ref,
     nextBidiSeq : IntInf.int ref,
@@ -115,7 +115,9 @@ struct
     bytesSentUnval : int ref,
     lastActivity : Time.time option ref,
     ptoProbeSpace : QuicFrame.pn_space option ref,
-    ptoProbesLeft : int ref
+    ptoProbesLeft : int ref,
+    recvAuthCount : int ref,
+    recvPathResponses : Word8Vector.vector list ref
   }
 
   val i0 = IntInf.fromInt 0
@@ -165,14 +167,14 @@ struct
   fun installInitialKeys (c : conn, dcid : Word8Vector.vector) =
     let
       val {clientInitialSecret, serverInitialSecret} =
-        TlsQuic.deriveInitialSecrets {version = #version c, dcid = dcid}
+        QuicCrypto.deriveInitialSecrets {version = #version c, dcid = dcid}
       val (sendSec, recvSec) =
         if #isClient c then (clientInitialSecret, serverInitialSecret)
         else (serverInitialSecret, clientInitialSecret)
-      val sc = TlsQuic.preparePacketCipher {
+      val sc = QuicCrypto.preparePacketCipher {
         version = #version c, suite = TlsTypes.Tls13Aes128GcmSha256, secret = sendSec
       }
-      val rc = TlsQuic.preparePacketCipher {
+      val rc = QuicCrypto.preparePacketCipher {
         version = #version c, suite = TlsTypes.Tls13Aes128GcmSha256, secret = recvSec
       }
     in
@@ -207,7 +209,7 @@ struct
         | TlsQuic.WriteSecret (encLvl, suite, sec) =>
             let
               val lvl = levelOf (c, spaceOfEnc encLvl)
-              val pc = TlsQuic.preparePacketCipher {version = #version c, suite = suite, secret = sec}
+              val pc = QuicCrypto.preparePacketCipher {version = #version c, suite = suite, secret = sec}
             in
               #sendCipher lvl := SOME pc;
               case encLvl of
@@ -217,7 +219,7 @@ struct
         | TlsQuic.ReadSecret (encLvl, suite, sec) =>
             let
               val lvl = levelOf (c, spaceOfEnc encLvl)
-              val pc = TlsQuic.preparePacketCipher {version = #version c, suite = suite, secret = sec}
+              val pc = QuicCrypto.preparePacketCipher {version = #version c, suite = suite, secret = sec}
             in
               #recvCipher lvl := SOME pc;
               case encLvl of
@@ -294,7 +296,9 @@ struct
         bytesSentUnval = ref 0,
         lastActivity = ref NONE,
         ptoProbeSpace = ref NONE,
-        ptoProbesLeft = ref 0
+        ptoProbesLeft = ref 0,
+        recvAuthCount = ref 0,
+        recvPathResponses = ref []
       }
       val () = installInitialKeys (c, origDcid)
       val () = drainTlsEvents c
@@ -691,7 +695,8 @@ struct
           (if IntInf.> (maxStreams, !(#peerMaxUniStreams c)) then #peerMaxUniStreams c := maxStreams else ())
     | QuicFrame.PathChallenge d =>
         #pendingAppCtrl c := !(#pendingAppCtrl c) @ [QuicFrame.PathResponse d]
-    | QuicFrame.PathResponse _ => ()
+    | QuicFrame.PathResponse d =>
+        #recvPathResponses c := !(#recvPathResponses c) @ [d]
     | QuicFrame.HandshakeDone =>
         if #isClient c then
           (#handshakeConfirmed c := true;
@@ -730,15 +735,15 @@ struct
              cipher = rc, bytes = pktBytes, shortDcidLen = scidLen, largestPn = !(#largestRecvPn lvl)
            } of
              SOME opkt =>
-               (* Check 1-RTT key phase update from peer! *)
+               (* Check 1-RTT key phase update from peer, keeping header-protection key constant (RFC 9001 s6.1) *)
                (if sp = QuicFrame.AppSpace andalso #keyPhase opkt <> !(#appKeyPhase c) then
-                  (case (!(#appReadSecret c), !(#appWriteSecret c), !(#appSuite c)) of
-                     (SOME rs, SOME ws, SOME suite) =>
+                  (case (!(#appReadSecret c), !(#appWriteSecret c), !(#appSuite c), !(#sendCipher lvl)) of
+                     (SOME rs, SOME ws, SOME suite, SOME wc) =>
                        let
-                         val nextRs = TlsQuic.nextPacketSecret {version = #version c, suite = suite, secret = rs}
-                         val nextWs = TlsQuic.nextPacketSecret {version = #version c, suite = suite, secret = ws}
-                         val nextRc = TlsQuic.preparePacketCipher {version = #version c, suite = suite, secret = nextRs}
-                         val nextWc = TlsQuic.preparePacketCipher {version = #version c, suite = suite, secret = nextWs}
+                         val nextRs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = rs}
+                         val nextWs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = ws}
+                         val nextRc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextRs, keepHpFrom = rc}
+                         val nextWc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextWs, keepHpFrom = wc}
                        in
                          #appPrevRecvCipher c := SOME rc;
                          #appReadSecret c := SOME nextRs;
@@ -751,38 +756,47 @@ struct
                 else ();
                 SOME opkt)
            | NONE =>
-               (* Try next key phase or previous key phase on 1-RTT Short packet *)
+               (* Try next key phase ONLY when unprotected key-phase bit differs (RFC 9001 s6.1, no CPU amplification) *)
                if sp = QuicFrame.AppSpace then
-                 (case (!(#appReadSecret c), !(#appWriteSecret c), !(#appSuite c)) of
-                    (SOME rs, SOME ws, SOME suite) =>
-                      let
-                        val nextRs = TlsQuic.nextPacketSecret {version = #version c, suite = suite, secret = rs}
-                        val nextRc = TlsQuic.preparePacketCipher {version = #version c, suite = suite, secret = nextRs}
-                      in
-                        case QuicPacket.openProtectedPacket {
-                          cipher = nextRc, bytes = pktBytes, shortDcidLen = scidLen, largestPn = !(#largestRecvPn lvl)
-                        } of
-                          SOME opkt =>
-                            let
-                              val nextWs = TlsQuic.nextPacketSecret {version = #version c, suite = suite, secret = ws}
-                              val nextWc = TlsQuic.preparePacketCipher {version = #version c, suite = suite, secret = nextWs}
-                            in
-                              #appPrevRecvCipher c := SOME rc;
-                              #appReadSecret c := SOME nextRs;
-                              #appWriteSecret c := SOME nextWs;
-                              #recvCipher lvl := SOME nextRc;
-                              #sendCipher lvl := SOME nextWc;
-                              #appKeyPhase c := #keyPhase opkt;
-                              SOME opkt
-                            end
-                        | NONE =>
-                            (case !(#appPrevRecvCipher c) of
-                               SOME prc => QuicPacket.openProtectedPacket {
-                                 cipher = prc, bytes = pktBytes, shortDcidLen = scidLen, largestPn = !(#largestRecvPn lvl)
-                               }
-                             | NONE => NONE)
-                      end
-                  | _ => NONE)
+                 let
+                   fun tryPrev () =
+                     case !(#appPrevRecvCipher c) of
+                       SOME prc => QuicPacket.openProtectedPacket {
+                         cipher = prc, bytes = pktBytes, shortDcidLen = scidLen, largestPn = !(#largestRecvPn lvl)
+                       }
+                     | NONE => NONE
+                 in
+                   case QuicPacket.peekUnprotectedKeyPhase {cipher = rc, bytes = pktBytes, shortDcidLen = scidLen} of
+                     SOME pktKp =>
+                       if pktKp <> !(#appKeyPhase c) then
+                         (case (!(#appReadSecret c), !(#appWriteSecret c), !(#appSuite c), !(#sendCipher lvl)) of
+                            (SOME rs, SOME ws, SOME suite, SOME wc) =>
+                              let
+                                val nextRs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = rs}
+                                val nextRc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextRs, keepHpFrom = rc}
+                              in
+                                case QuicPacket.openProtectedPacket {
+                                  cipher = nextRc, bytes = pktBytes, shortDcidLen = scidLen, largestPn = !(#largestRecvPn lvl)
+                                } of
+                                  SOME opkt =>
+                                    let
+                                      val nextWs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = ws}
+                                      val nextWc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextWs, keepHpFrom = wc}
+                                    in
+                                      #appPrevRecvCipher c := SOME rc;
+                                      #appReadSecret c := SOME nextRs;
+                                      #appWriteSecret c := SOME nextWs;
+                                      #recvCipher lvl := SOME nextRc;
+                                      #sendCipher lvl := SOME nextWc;
+                                      #appKeyPhase c := #keyPhase opkt;
+                                      SOME opkt
+                                    end
+                                | NONE => tryPrev ()
+                              end
+                          | _ => tryPrev ())
+                       else tryPrev ()
+                   | NONE => NONE
+                 end
                else NONE)
     end
 
@@ -845,6 +859,7 @@ struct
                                   (case #scid opkt of SOME s => #remoteCid c := s | NONE => ())
                                 else ()
                               val isNew = recordRecvPn (lvl, #packetNumber opkt, now)
+                              val () = if isNew then #recvAuthCount c := !(#recvAuthCount c) + 1 else ()
                             in
                               if not isNew then ()
                               else
@@ -1341,15 +1356,16 @@ struct
       #pendingAppCtrl c := !(#pendingAppCtrl c) @ [QuicFrame.PathChallenge data8]
 
   fun initiateKeyUpdate (c : conn) : unit =
-    case (!(#appWriteSecret c), !(#appReadSecret c), !(#appSuite c)) of
-      (SOME ws, SOME rs, SOME suite) =>
+    case (!(#appWriteSecret c), !(#appReadSecret c), !(#appSuite c),
+          !(#sendCipher (#appLvl c)), !(#recvCipher (#appLvl c))) of
+      (SOME ws, SOME rs, SOME suite, SOME wc, SOME rc) =>
         let
-          val nextWs = TlsQuic.nextPacketSecret {version = #version c, suite = suite, secret = ws}
-          val nextRs = TlsQuic.nextPacketSecret {version = #version c, suite = suite, secret = rs}
-          val nextWc = TlsQuic.preparePacketCipher {version = #version c, suite = suite, secret = nextWs}
-          val nextRc = TlsQuic.preparePacketCipher {version = #version c, suite = suite, secret = nextRs}
+          val nextWs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = ws}
+          val nextRs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = rs}
+          val nextWc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextWs, keepHpFrom = wc}
+          val nextRc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextRs, keepHpFrom = rc}
         in
-          #appPrevRecvCipher c := !(#recvCipher (#appLvl c));
+          #appPrevRecvCipher c := SOME rc;
           #appWriteSecret c := SOME nextWs;
           #appReadSecret c := SOME nextRs;
           #sendCipher (#appLvl c) := SOME nextWc;
@@ -1370,4 +1386,8 @@ struct
   fun connectionInfo (c : conn) = TlsQuic.connectionInfo (#tls c)
   fun peerTransportParams (c : conn) = !(#peerParams c)
   fun bytesSentUnvalidated (c : conn) = !(#bytesSentUnval c)
+  fun authenticatedPackets (c : conn) = !(#recvAuthCount c)
+  fun popPathResponses (c : conn) =
+    let val rs = !(#recvPathResponses c)
+    in #recvPathResponses c := []; rs end
 end

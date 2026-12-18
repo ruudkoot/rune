@@ -46,13 +46,13 @@ struct
 
   val defaultLimits : limits = {
     maxEntries = SOME 65536,
-    maxEntryUncompressed = SOME (IntInf.fromInt (256 * 1024 * 1024)),
-    maxTotalUncompressed = SOME (IntInf.* (IntInf.fromInt 1024, IntInf.fromInt (1024 * 1024))),
+    maxEntryUncompressed = SOME ArchiveLimits.twoFiftySixMiB,
+    maxTotalUncompressed = SOME ArchiveLimits.oneGiB,
     maxCompressionRatio = SOME 1000,
-    ratioMinBytes = IntInf.fromInt (1024 * 1024),
+    ratioMinBytes = ArchiveLimits.oneMiB,
     maxHeaderBytes = 65536,
     maxExtendedHeaders = 64,
-    maxScanBytes = IntInf.fromInt (1024 * 1024),
+    maxScanBytes = ArchiveLimits.oneMiB,
     allowPrefixBytes = true,
     allowTrailingBytes = true,
     allowDuplicateNames = true
@@ -60,10 +60,10 @@ struct
 
   val strictLimits : limits = {
     maxEntries = SOME 65536,
-    maxEntryUncompressed = SOME (IntInf.fromInt (256 * 1024 * 1024)),
-    maxTotalUncompressed = SOME (IntInf.* (IntInf.fromInt 1024, IntInf.fromInt (1024 * 1024))),
+    maxEntryUncompressed = SOME ArchiveLimits.twoFiftySixMiB,
+    maxTotalUncompressed = SOME ArchiveLimits.oneGiB,
     maxCompressionRatio = SOME 1000,
-    ratioMinBytes = IntInf.fromInt (1024 * 1024),
+    ratioMinBytes = ArchiveLimits.oneMiB,
     maxHeaderBytes = 65536,
     maxExtendedHeaders = 64,
     maxScanBytes = IntInf.fromInt 0,
@@ -74,13 +74,13 @@ struct
 
   val lenientLimits : limits = {
     maxEntries = SOME 262144,
-    maxEntryUncompressed = SOME (IntInf.fromInt (512 * 1024 * 1024)),
-    maxTotalUncompressed = SOME (IntInf.* (IntInf.fromInt 2048, IntInf.fromInt (1024 * 1024))),
+    maxEntryUncompressed = SOME (IntInf.* (IntInf.fromInt 512, ArchiveLimits.oneMiB)),
+    maxTotalUncompressed = SOME (IntInf.* (IntInf.fromInt 2, ArchiveLimits.oneGiB)),
     maxCompressionRatio = SOME 10000,
-    ratioMinBytes = IntInf.fromInt (1024 * 1024),
+    ratioMinBytes = ArchiveLimits.oneMiB,
     maxHeaderBytes = 1024 * 1024,
     maxExtendedHeaders = 128,
-    maxScanBytes = IntInf.fromInt (16 * 1024 * 1024),
+    maxScanBytes = ArchiveLimits.sixteenMiB,
     allowPrefixBytes = true,
     allowTrailingBytes = true,
     allowDuplicateNames = true
@@ -127,7 +127,7 @@ struct
     comment : string
   }
 
-  datatype issue_severity = SeverityError | SeverityWarning
+  datatype issue_severity = datatype ArchiveFs.issue_severity
 
   type validation_issue = {
     severity : issue_severity,
@@ -236,7 +236,7 @@ struct
   }
 
   type archive = {
-    source : ArchiveIo.source,
+    source : ByteSource.source,
     opts : read_options,
     prefixLen : IntInf.int,
     eoaOffset : IntInf.int,
@@ -244,19 +244,19 @@ struct
     entriesVec : entry vector
   }
 
-  (* ---- Reading a Single Raw LHA Header Block From ArchiveIo.source ---- *)
+  (* ---- Reading a Single Raw LHA Header Block From ByteSource.source ---- *)
 
-  fun readOneRawHeader (src : ArchiveIo.source, off : IntInf.int, lims : limits)
+  fun readOneRawHeader (src : ByteSource.source, off : IntInf.int, lims : limits)
       : Word8Vector.vector * IntInf.int =
     let
-      val fSize = ArchiveIo.size src
+      val fSize = ByteSource.size src
       val maxH = #maxHeaderBytes lims
       val maxExt = #maxExtendedHeaders lims
       val () =
         if IntInf.+ (off, IntInf.fromInt 22) > fSize then
           fail (Truncated, NONE, SOME off, "truncated LHA header (< 22 bytes)")
         else ()
-      val lead22 = ArchiveIo.readExact (src, off, 22)
+      val lead22 = ByteSource.readExact (src, off, 22)
       val lvl = Word8.toInt (Word8Vector.sub (lead22, 20))
     in
       case lvl of
@@ -268,7 +268,7 @@ struct
             val () = if totalLen > maxH then fail (HeaderLimitExceeded, NONE, SOME off, "header exceeds maxHeaderBytes") else ()
             val () = if IntInf.+ (off, IntInf.fromInt totalLen) > fSize then fail (Truncated, NONE, SOME off, "truncated Level 0 header") else ()
           in
-            (ArchiveIo.readExact (src, off, totalLen), IntInf.+ (off, IntInf.fromInt totalLen))
+            (ByteSource.readExact (src, off, totalLen), IntInf.+ (off, IntInf.fromInt totalLen))
           end
       | 1 =>
           let
@@ -277,7 +277,7 @@ struct
             val () = if hLen < 25 then fail (CorruptHeader, NONE, SOME off, "Level 1 header_len < 25") else ()
             val () = if baseLen > maxH then fail (HeaderLimitExceeded, NONE, SOME off, "header exceeds maxHeaderBytes") else ()
             val () = if IntInf.+ (off, IntInf.fromInt baseLen) > fSize then fail (Truncated, NONE, SOME off, "truncated Level 1 base header") else ()
-            val base = ArchiveIo.readExact (src, off, baseLen)
+            val base = ByteSource.readExact (src, off, baseLen)
             val acc = ByteBuf.new (baseLen + 64)
             val () = ByteBuf.pushBytes (acc, base)
             val skipLeft = ref (Word32.toLargeInt (Binary.getU32LE (base, 7)))
@@ -295,7 +295,7 @@ struct
                 fail (Truncated, NONE, SOME curOff, "truncated Level 1 extended header")
               else
                 let
-                  val chunk = ArchiveIo.readExact (src, curOff, nextLen)
+                  val chunk = ByteSource.readExact (src, curOff, nextLen)
                   val () = ByteBuf.pushBytes (acc, chunk)
                   val () = skipLeft := IntInf.- (!skipLeft, IntInf.fromInt nextLen)
                   val nxt = Binary.getU16LE (chunk, nextLen - 2)
@@ -311,12 +311,12 @@ struct
             val hLen0 = Binary.getU16LE (lead22, 0)
             val () = if hLen0 < 26 then fail (CorruptHeader, NONE, SOME off, "Level 2 header_len < 26") else ()
             val () = if IntInf.+ (off, IntInf.fromInt 26) > fSize then fail (Truncated, NONE, SOME off, "truncated Level 2 base header") else ()
-            val base26 = ArchiveIo.readExact (src, off, 26)
+            val base26 = ByteSource.readExact (src, off, 26)
             (* Compensate for OS-9/68k off-by-2 Level 2 total length *)
             val hLen = if Word8Vector.sub (base26, 23) = 0wx4B then hLen0 + 2 else hLen0
             val () = if hLen > maxH then fail (HeaderLimitExceeded, NONE, SOME off, "Level 2 header exceeds maxHeaderBytes") else ()
             val () = if IntInf.+ (off, IntInf.fromInt hLen) > fSize then fail (Truncated, NONE, SOME off, "truncated Level 2 header") else ()
-            val raw = ArchiveIo.readExact (src, off, hLen)
+            val raw = ByteSource.readExact (src, off, hLen)
             (* Bound extended header count before returning *)
             fun countExts (pos, cnt) =
               if pos + 2 > hLen then ()
@@ -337,7 +337,7 @@ struct
             val wordSz = Binary.getU16LE (lead22, 0)
             val () = if wordSz <> 4 then fail (CorruptHeader, NONE, SOME off, "Level 3 word size <> 4") else ()
             val () = if IntInf.+ (off, IntInf.fromInt 32) > fSize then fail (Truncated, NONE, SOME off, "truncated Level 3 base header") else ()
-            val base32 = ArchiveIo.readExact (src, off, 32)
+            val base32 = ByteSource.readExact (src, off, 32)
             val hLenInf = Word32.toLargeInt (Binary.getU32LE (base32, 24))
             val () =
               if IntInf.< (hLenInf, IntInf.fromInt 32) then
@@ -348,7 +348,7 @@ struct
                 fail (Truncated, NONE, SOME off, "truncated Level 3 header")
               else ()
             val hLen = IntInf.toInt hLenInf
-            val raw = ArchiveIo.readExact (src, off, hLen)
+            val raw = ByteSource.readExact (src, off, hLen)
             fun countExts (pos, cnt) =
               if pos + 4 > hLen then ()
               else
@@ -372,9 +372,9 @@ struct
     let val tag = Byte.unpackStringVec (Word8VectorSlice.slice (buf, i, SOME 5))
     in LhaFormat.isKnownMethodTag tag end
 
-  fun locateFirstHeader (src : ArchiveIo.source, opts : read_options) : IntInf.int option =
+  fun locateFirstHeader (src : ByteSource.source, opts : read_options) : IntInf.int option =
     let
-      val fSize = ArchiveIo.size src
+      val fSize = ByteSource.size src
       val lims = #limits opts
       fun validAt pos =
         if IntInf.+ (pos, IntInf.fromInt 22) > fSize then false
@@ -393,7 +393,7 @@ struct
            end handle _ => false)
     in
       if fSize = IntInf.fromInt 0 then NONE
-      else if fSize = IntInf.fromInt 1 andalso Word8Vector.sub (ArchiveIo.readExact (src, IntInf.fromInt 0, 1), 0) = 0w0 then
+      else if fSize = IntInf.fromInt 1 andalso Word8Vector.sub (ByteSource.readExact (src, IntInf.fromInt 0, 1), 0) = 0w0 then
         SOME (IntInf.fromInt 0)
       else if validAt (IntInf.fromInt 0) then SOME (IntInf.fromInt 0)
       else if not (#allowPrefixBytes lims) orelse IntInf.<= (#maxScanBytes lims, IntInf.fromInt 0) then
@@ -409,7 +409,7 @@ struct
                 val rem = IntInf.+ (IntInf.- (maxScan, baseOff), IntInf.fromInt 7)
                 val avail = IntInf.- (fSize, baseOff)
                 val take = IntInf.toInt (IntInf.min (IntInf.fromInt chunkSz, IntInf.min (rem, avail)))
-                val buf = ArchiveIo.readExact (src, baseOff, take)
+                val buf = ByteSource.readExact (src, baseOff, take)
                 fun search i =
                   if i + 6 >= take then NONE
                   else if looksLikeMethodBytes (buf, i + 2) then
@@ -428,22 +428,22 @@ struct
         end
     end
 
-  fun openSource (opts : read_options) (src : ArchiveIo.source) : archive =
+  fun openSource (opts : read_options) (src : ByteSource.source) : archive =
     let
-      val fSize = ArchiveIo.size src
+      val fSize = ByteSource.size src
       val lims = #limits opts
       val () =
         if fSize = IntInf.fromInt 0 then fail (NotAnLha, NONE, SOME (IntInf.fromInt 0), "empty input is not an LHA archive")
         else ()
       val startOff =
-        if Word8Vector.sub (ArchiveIo.readExact (src, IntInf.fromInt 0, 1), 0) = 0w0 andalso fSize = IntInf.fromInt 1 then
+        if Word8Vector.sub (ByteSource.readExact (src, IntInf.fromInt 0, 1), 0) = 0w0 andalso fSize = IntInf.fromInt 1 then
           IntInf.fromInt 0
         else
           case locateFirstHeader (src, opts) of
             SOME pos => pos
           | NONE =>
               (* Give precise diagnostic when byte 2..6 already had an LHA method tag at offset 0 *)
-              if IntInf.>= (fSize, IntInf.fromInt 7) andalso looksLikeMethodBytes (ArchiveIo.readExact (src, IntInf.fromInt 0, 7), 2) then
+              if IntInf.>= (fSize, IntInf.fromInt 7) andalso looksLikeMethodBytes (ByteSource.readExact (src, IntInf.fromInt 0, 7), 2) then
                 let
                   val (raw, dataOff) = readOneRawHeader (src, IntInf.fromInt 0, lims)
                   val hdr =
@@ -475,10 +475,10 @@ struct
       fun scanEntries (off : IntInf.int) : IntInf.int * IntInf.int =
         if IntInf.>= (off, fSize) then (off, IntInf.fromInt 0)
         else
-          let val b0 = Word8Vector.sub (ArchiveIo.readExact (src, off, 1), 0)
+          let val b0 = Word8Vector.sub (ByteSource.readExact (src, off, 1), 0)
               val isUnpaddedLvl2 =
                 b0 = 0w0 andalso IntInf.+ (off, IntInf.fromInt 26) <= fSize andalso
-                looksLikeMethodBytes (ArchiveIo.readExact (src, off, 7), 2)
+                looksLikeMethodBytes (ByteSource.readExact (src, off, 7), 2)
           in
             if b0 = 0w0 andalso not isUnpaddedLvl2 then
               (* Level-0/1/2/3 EOA terminator byte 0x00 *)
@@ -567,15 +567,15 @@ struct
        entriesVec = Vector.fromList (List.rev (!entriesRev))}
     end
 
-  fun openBytesWith opts v = openSource opts (ArchiveIo.fromBytes v)
+  fun openBytesWith opts v = openSource opts (ByteSource.fromBytes v)
   fun openBytes v = openBytesWith defaultReadOptions v
 
   fun openFileWith opts path =
-    let val src = ArchiveIo.fromFile path handle ex => fail (IoError, NONE, NONE, exnMessage ex)
-    in openSource opts src handle ex => (ArchiveIo.closeSource src; raise ex) end
+    let val src = ByteSource.fromFile path handle ex => fail (IoError, NONE, NONE, exnMessage ex)
+    in openSource opts src handle ex => (ByteSource.close src; raise ex) end
 
   fun openFile path = openFileWith defaultReadOptions path
-  fun close (a : archive) = ArchiveIo.closeSource (#source a)
+  fun close (a : archive) = ByteSource.close (#source a)
 
   fun withArchiveWith opts path f =
     let val a = openFileWith opts path
@@ -588,7 +588,7 @@ struct
   fun prefixLength (a : archive) = #prefixLen a
   fun prefixBytes (a : archive) =
     if IntInf.<= (#prefixLen a, IntInf.fromInt 0) then Word8Vector.fromList []
-    else ArchiveIo.readExact (#source a, IntInf.fromInt 0, IntInf.toInt (#prefixLen a))
+    else ByteSource.readExact (#source a, IntInf.fromInt 0, IntInf.toInt (#prefixLen a))
 
   fun entryCount (a : archive) = Vector.length (#entriesVec a)
   fun entries (a : archive) = Vector.foldr op:: [] (#entriesVec a)
@@ -608,16 +608,18 @@ struct
   (* ---- Reading & Streaming Payloads ---- *)
 
   fun checkRatioAndSize (lims : limits, nm : string, compSz : IntInf.int, uncompSz : IntInf.int) =
-    (case #maxEntryUncompressed lims of
-       SOME m => if IntInf.> (uncompSz, m) then fail (OutputLimitExceeded, SOME nm, NONE, "LHA entry exceeds maxEntryUncompressed") else ()
-     | NONE => ();
-     case #maxCompressionRatio lims of
-       SOME r =>
-         if IntInf.>= (uncompSz, #ratioMinBytes lims) then
-           let val denom = if IntInf.<= (compSz, IntInf.fromInt 0) then IntInf.fromInt 1 else compSz
-           in if IntInf.> (uncompSz, IntInf.* (denom, IntInf.fromInt r)) then fail (RatioLimitExceeded, SOME nm, NONE, "LHA compression ratio exceeds limit") else () end
-         else ()
-     | NONE => ())
+    (ArchiveLimits.checkEntrySize {
+       maxEntryUncompressed = #maxEntryUncompressed lims,
+       size = uncompSz,
+       onExceeded = fn _ => fail (OutputLimitExceeded, SOME nm, NONE, "LHA entry exceeds maxEntryUncompressed")
+     };
+     ArchiveLimits.checkCompressionRatio {
+       maxRatio = #maxCompressionRatio lims,
+       ratioMinBytes = #ratioMinBytes lims,
+       compressed = compSz,
+       uncompressed = uncompSz,
+       onExceeded = fn _ => fail (RatioLimitExceeded, SOME nm, NONE, "LHA compression ratio exceeds limit")
+     })
 
   fun mapToLzhMethod m =
     case m of
@@ -650,7 +652,7 @@ struct
           if uSz = IntInf.fromInt 0 then ()
           else
             let
-              val crcR = ref Crc16.ibmInit
+              val crcR = ref Crc16Ibm.init
               val outCnt = ref (IntInf.fromInt 0)
               fun onOut sl =
                 let
@@ -661,7 +663,7 @@ struct
                     | NONE => ()
                 in
                   outCnt := next;
-                  crcR := Crc16.ibmUpdateSlice (!crcR, sl);
+                  crcR := Crc16Ibm.updateSlice (!crcR, sl);
                   emit sl
                 end
               fun feedChunks onIn =
@@ -671,7 +673,7 @@ struct
                     else
                       let
                         val take = if IntInf.< (rem, IntInf.fromInt 32768) then IntInf.toInt rem else 32768
-                        val chunk = ArchiveIo.readExact (src, off, take)
+                        val chunk = ByteSource.readExact (src, off, take)
                       in
                         onIn (Word8VectorSlice.full chunk);
                         lp (IntInf.+ (off, IntInf.fromInt take), IntInf.- (rem, IntInf.fromInt take))
@@ -726,7 +728,7 @@ struct
         if IntInf.<= (rem, IntInf.fromInt 0) then ()
         else
           let val take = if IntInf.< (rem, IntInf.fromInt 65536) then IntInf.toInt rem else 65536
-              val chunk = ArchiveIo.readExact (src, off, take)
+              val chunk = ByteSource.readExact (src, off, take)
           in emit (Word8VectorSlice.full chunk); lp (IntInf.+ (off, IntInf.fromInt take), IntInf.- (rem, IntInf.fromInt take)) end
     in lp (#dataOffset e, #compressedSize e) end
 
@@ -783,39 +785,25 @@ struct
       List.rev (!issues)
     end
 
-  fun padL (s, w) = if String.size s >= w then s else String.implode (List.tabulate (w - String.size s, fn _ => #" ")) ^ s
-  fun padR (s, w) = if String.size s >= w then s else s ^ String.implode (List.tabulate (w - String.size s, fn _ => #" "))
-
-  fun fmtInst inst =
-    let
-      val p = DateTime.instantToUtcPlain inst
-      val {year, month, day} = CivilDate.toYmd (DateTime.plainDate p)
-      val {hour, minute, second, ...} = TimeOfDay.toHmsNano (DateTime.plainTime p)
-      fun d2 n = if n < 10 then "0" ^ Int.toString n else Int.toString n
-    in padL (Int.toString year, 4) ^ "-" ^ d2 month ^ "-" ^ d2 day ^ " " ^ d2 hour ^ ":" ^ d2 minute ^ ":" ^ d2 second end
-
   fun toPretty (a : archive) : unit Pretty.doc =
     let
       val hdr = "LHA Archive: " ^ Int.toString (entryCount a) ^ " entries" ^
-                (if IntInf.> (#prefixLen a, IntInf.fromInt 0) then " (SFX prefix " ^ IntInf.toString (#prefixLen a) ^ " B)" else "")
+                (if IntInf.> (#prefixLen a, IntInf.fromInt 0) then " (SFX prefix " ^ ArchivePretty.fmtIntInf (#prefixLen a) ^ " B)" else "")
       val col = "Method Lv   Original Compressed Date/Time           Name"
       val sep = "------ -- ---------- ---------- ------------------- ----------------"
       fun fmtE (e : entry) =
-        padR (LhaFormat.methodToTag (#method e), 6) ^ " L" ^
+        ArchivePretty.padRight (6, LhaFormat.methodToTag (#method e)) ^ " L" ^
         Int.toString (LhaFormat.levelToInt (#level e)) ^ " " ^
-        padL (IntInf.toString (#uncompressedSize e), 10) ^ " " ^
-        padL (IntInf.toString (#compressedSize e), 10) ^ " " ^
-        fmtInst (effectiveUtcTime e) ^ " " ^
+        ArchivePretty.padLeft (10, ArchivePretty.fmtIntInf (#uncompressedSize e)) ^ " " ^
+        ArchivePretty.padLeft (10, ArchivePretty.fmtIntInf (#compressedSize e)) ^ " " ^
+        ArchivePretty.fmtInstant (effectiveUtcTime e) ^ " " ^
         #name e ^
         (case #kind e of LhaFormat.Symlink t => " -> " ^ t | _ => "")
-      fun joinLines [] = Pretty.empty
-        | joinLines [d] = d
-        | joinLines (d :: ds) = Pretty.concat [d, Pretty.hardline, joinLines ds]
     in
-      joinLines (List.map Pretty.text (hdr :: col :: sep :: List.map fmtE (entries a)))
+      ArchivePretty.renderTextLines (hdr :: col :: sep :: List.map fmtE (entries a))
     end
 
-  fun formatListing a = Pretty.render 80 (toPretty a)
+  fun formatListing a = ArchivePretty.render80 (toPretty a)
 
   (* ---- One-Shot Archive Creation ---- *)
 
@@ -932,7 +920,7 @@ struct
                 let
                   val reqM = Option.getOpt (#method eh, #defaultMethod opts)
                   val (mU, c) = compressPayload (reqM, #fallbackToStore opts, #data sp)
-                in (mU, c, IntInf.fromInt (Word8Vector.length (#data sp)), Crc16.ibmCompute (#data sp)) end
+                in (mU, c, IntInf.fromInt (Word8Vector.length (#data sp)), Crc16Ibm.compute (#data sp)) end
           val hdr = buildWireHeader (opts, eh, mUsed, IntInf.fromInt (Word8Vector.length compBytes), origSz, crc16)
         in
           ByteBuf.pushBytes (out, LhaFormat.encodeHeader {header = hdr, encoding = #encoding opts});
@@ -947,9 +935,8 @@ struct
   fun createFile (opts : write_options) (path : string) (specs : entry_spec list) : unit =
     let
       val bytes = createBytes opts specs
-      val sink = ArchiveIo.toFile path handle ex => fail (IoError, NONE, NONE, exnMessage ex)
     in
-      (ArchiveIo.writeBytes (sink, bytes); ArchiveIo.flushSink sink; ArchiveIo.closeSink sink)
-      handle ex => (ArchiveIo.closeSink sink; raise ex)
+      FileIo.writeBytesAtomic (path, bytes)
+      handle ex => fail (IoError, NONE, NONE, exnMessage ex)
     end
 end

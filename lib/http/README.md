@@ -1,6 +1,6 @@
 # HTTP
 
-<!-- Area: Protocols -->
+<!-- Area: Networking and protocols -->
 
 Pure Standard ML '97 unified HTTP/1.1 (RFC 9110 / RFC 9112), HTTP/2 (RFC 9113 /
 HPACK RFC 7541), HTTP/3 (RFC 9114 / QPACK RFC 9204), HTTPS (via `lib/tls`),

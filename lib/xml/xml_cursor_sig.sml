@@ -5,7 +5,7 @@
    `baseUri`, `xmlLang`, `preserveSpace`), ID lookup and immutable tree edits
    without introducing cyclic `ref` pointers into `Xml.node`.
 
-   Area: XML *)
+   Area: XML and Web *)
 signature XML_CURSOR =
 sig
   (* A pure cursor focused on a node inside an XML tree. *)

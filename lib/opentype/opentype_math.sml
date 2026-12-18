@@ -4,6 +4,8 @@
    Implements: OPENTYPE_MATH *)
 structure OpenTypeMath :> OPENTYPE_MATH =
 struct
+  structure B = OtBin
+  structure L = OpenTypeLayout
   type math_constants = {
     scriptPercentScaleDown : int,
     scriptScriptPercentScaleDown : int,
@@ -97,64 +99,9 @@ struct
     let val len = Word8Vector.length v
     in off >= 0 andalso n >= 0 andalso off <= len andalso n <= len - off end
 
-  fun u16 (v : Word8Vector.vector, off : int) : int =
-    if inBounds (v, off, 2) then
-      Word8.toInt (Word8Vector.sub (v, off)) * 256 + Word8.toInt (Word8Vector.sub (v, off + 1))
-    else 0
-
-  fun i16 (v : Word8Vector.vector, off : int) : int =
-    let val x = u16 (v, off)
-    in if x >= 32768 then x - 65536 else x end
-
-  fun putU16 (x : int) : Word8.word list =
-    let val u = Word.andb (Word.fromInt x, 0wxFFFF)
-    in [Word8.fromInt (Word.toInt (Word.>> (u, 0w8))),
-        Word8.fromInt (Word.toInt (Word.andb (u, 0wxFF)))] end
-
-  fun putI16 (x : int) : Word8.word list =
-    putU16 (if x < 0 then x + 65536 else x)
-
-  fun putU32 (x : int) : Word8.word list =
-    let val u = Word32.fromInt x
-    in
-      [Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (u, 0w24), 0wxFF))),
-       Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (u, 0w16), 0wxFF))),
-       Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (u, 0w8), 0wxFF))),
-       Word8.fromInt (Word32.toInt (Word32.andb (u, 0wxFF)))]
-    end
-
-  fun lookupCoverage (v : Word8Vector.vector, covOff : int, gid : int) : int option =
-    let val len = Word8Vector.length v
-    in
-      if covOff <= 0 orelse covOff + 4 > len then NONE
-      else
-        let val fmt = u16 (v, covOff)
-        in
-          if fmt = 1 then
-            let val cnt = u16 (v, covOff + 2)
-            in
-              if covOff + 4 + cnt * 2 > len then NONE
-              else
-                let val idx = BinarySearch.partitionPoint (fn i => u16 (v, covOff + 4 + i * 2) < gid) (0, cnt)
-                in if idx < cnt andalso u16 (v, covOff + 4 + idx * 2) = gid then SOME idx else NONE end
-            end
-          else if fmt = 2 then
-            let val cnt = u16 (v, covOff + 2)
-            in
-              if covOff + 4 + cnt * 6 > len then NONE
-              else
-                let val idx = BinarySearch.partitionPoint (fn i => u16 (v, covOff + 4 + i * 6 + 2) < gid) (0, cnt)
-                in
-                  if idx < cnt then
-                    let val rOff = covOff + 4 + idx * 6
-                        val sg = u16 (v, rOff)
-                    in if gid >= sg then SOME (u16 (v, rOff + 4) + (gid - sg)) else NONE end
-                  else NONE
-                end
-            end
-          else NONE
-        end
-    end
+  val u16 = B.u16
+  val i16 = B.i16
+  val lookupCoverage = L.lookupCoverage
 
   fun fallbackConstants (upm : int) : math_constants =
     let fun s (pct : int) = (upm * pct) div 1000
@@ -509,76 +456,115 @@ struct
     let
       fun sortByGid xs = ListSort.sortUnique (fn ((g1, _), (g2, _)) => Int.compare (g1, g2)) (List.rev xs)
       fun sortConstructions xs = ListSort.sortUnique (fn ((g1, _, _), (g2, _, _)) => Int.compare (g1, g2)) (List.rev xs)
-      fun mvrBytes v = putI16 v @ putU16 0
-      val mcBytes =
-        putI16 (#scriptPercentScaleDown mc)
-        @ putI16 (#scriptScriptPercentScaleDown mc)
-        @ putU16 (#delimitedSubFormulaMinHeight mc)
-        @ putU16 (#displayOperatorMinHeight mc)
-        @ mvrBytes (#mathLeading mc) @ mvrBytes (#axisHeight mc)
-        @ mvrBytes (#accentBaseHeight mc) @ mvrBytes (#flattenedAccentBaseHeight mc)
-        @ mvrBytes (#subscriptShiftDown mc) @ mvrBytes (#subscriptTopMax mc)
-        @ mvrBytes (#subscriptBaselineDropMin mc) @ mvrBytes (#superscriptShiftUp mc)
-        @ mvrBytes (#superscriptShiftUpCramped mc) @ mvrBytes (#superscriptBottomMin mc)
-        @ mvrBytes (#superscriptBaselineDropMax mc) @ mvrBytes (#subSuperscriptGapMin mc)
-        @ mvrBytes (#superscriptBottomMaxWithSubscript mc) @ mvrBytes (#spaceAfterScript mc)
-        @ mvrBytes (#upperLimitGapMin mc) @ mvrBytes (#upperLimitBaselineRiseMin mc)
-        @ mvrBytes (#lowerLimitGapMin mc) @ mvrBytes (#lowerLimitBaselineDropMin mc)
-        @ mvrBytes (#stackTopShiftUp mc) @ mvrBytes (#stackTopDisplayStyleShiftUp mc)
-        @ mvrBytes (#stackBottomShiftDown mc) @ mvrBytes (#stackBottomDisplayStyleShiftDown mc)
-        @ mvrBytes (#stackGapMin mc) @ mvrBytes (#stackDisplayStyleGapMin mc)
-        @ mvrBytes (#stretchStackTopShiftUp mc) @ mvrBytes (#stretchStackBottomShiftDown mc)
-        @ mvrBytes (#stretchStackGapAboveMin mc) @ mvrBytes (#stretchStackGapBelowMin mc)
-        @ mvrBytes (#fractionNumeratorShiftUp mc) @ mvrBytes (#fractionNumeratorDisplayStyleShiftUp mc)
-        @ mvrBytes (#fractionDenominatorShiftDown mc) @ mvrBytes (#fractionDenominatorDisplayStyleShiftDown mc)
-        @ mvrBytes (#fractionNumeratorGapMin mc) @ mvrBytes (#fractionNumDisplayStyleGapMin mc)
-        @ mvrBytes (#fractionRuleThickness mc) @ mvrBytes (#fractionDenominatorGapMin mc)
-        @ mvrBytes (#fractionDenomDisplayStyleGapMin mc) @ mvrBytes (#skewedFractionHorizontalGap mc)
-        @ mvrBytes (#skewedFractionVerticalGap mc) @ mvrBytes (#overbarVerticalGap mc)
-        @ mvrBytes (#overbarRuleThickness mc) @ mvrBytes (#overbarExtraAscender mc)
-        @ mvrBytes (#underbarVerticalGap mc) @ mvrBytes (#underbarRuleThickness mc)
-        @ mvrBytes (#underbarExtraDescender mc) @ mvrBytes (#radicalVerticalGap mc)
-        @ mvrBytes (#radicalDisplayStyleVerticalGap mc) @ mvrBytes (#radicalRuleThickness mc)
-        @ mvrBytes (#radicalExtraAscender mc) @ mvrBytes (#radicalKernBeforeDegree mc)
-        @ mvrBytes (#radicalKernAfterDegree mc) @ putI16 (#radicalDegreeBottomRaisePercent mc)
-      fun covFmt1 (gids : int list) : Word8.word list =
-        putU16 1 @ putU16 (List.length gids) @ List.concat (List.map putU16 gids)
+      fun putMvr (b, v) = (B.putI16 (b, v); B.putU16 (b, 0))
+      fun putCovFmt1 (b, gids : int list) =
+        (B.putU16 (b, 1);
+         B.putU16 (b, List.length gids);
+         List.app (fn g => B.putU16 (b, g)) gids)
+      fun buildMvrMap pairs =
+        let
+          val b = B.newBuf 64
+          val n = List.length pairs
+        in
+          B.putU16 (b, 4 + n * 4);
+          B.putU16 (b, n);
+          List.app (fn (_, v) => putMvr (b, v)) pairs;
+          putCovFmt1 (b, List.map #1 pairs);
+          B.toVector b
+        end
       val icSorted = sortByGid italicsCorrections
       val taSorted = sortByGid topAccents
-      fun buildMvrMap pairs =
-        let val n = List.length pairs
-        in putU16 (4 + n * 4) @ putU16 n @ List.concat (List.map (fn (_, v) => mvrBytes v) pairs) @ covFmt1 (List.map #1 pairs) end
-      val icBytes = if List.null icSorted then [] else buildMvrMap icSorted
-      val taBytes = if List.null taSorted then [] else buildMvrMap taSorted
-      val icOffInGi = if List.null icBytes then 0 else 8
-      val taOffInGi = if List.null taBytes then 0 else 8 + List.length icBytes
-      val giBytes = putU16 icOffInGi @ putU16 taOffInGi @ putU16 0 @ putU16 0 @ icBytes @ taBytes
+      val icBytes = if List.null icSorted then Word8Vector.fromList [] else buildMvrMap icSorted
+      val taBytes = if List.null taSorted then Word8Vector.fromList [] else buildMvrMap taSorted
       val vvSorted = sortConstructions vertVariants
       val vCnt = List.length vvSorted
-      val vCovBytes = if vCnt = 0 then [] else covFmt1 (List.map #1 vvSorted)
+      val vCovBytes =
+        if vCnt = 0 then Word8Vector.fromList []
+        else
+          let val b = B.newBuf (4 + vCnt * 2)
+          in putCovFmt1 (b, List.map #1 vvSorted); B.toVector b end
       fun buildOneConstruction (_, vars, parts) =
         let
-          val varsBytes = List.concat (List.map (fn (g, adv) => putU16 g @ putU16 adv) vars)
-          val asmBytes =
-            if List.null parts then []
-            else mvrBytes 0 @ putU16 (List.length parts)
-                 @ List.concat (List.map (fn (g, sc, ec, fa, ext) =>
-                     putU16 g @ putU16 sc @ putU16 ec @ putU16 fa @ putU16 (if ext then 1 else 0)) parts)
-          val asmRel = if List.null asmBytes then 0 else 4 + List.length varsBytes
-        in putU16 asmRel @ putU16 (List.length vars) @ varsBytes @ asmBytes end
+          val b = B.newBuf 64
+          val asmRel = if List.null parts then 0 else 4 + List.length vars * 4
+        in
+          B.putU16 (b, asmRel);
+          B.putU16 (b, List.length vars);
+          List.app (fn (g, adv) => (B.putU16 (b, g); B.putU16 (b, adv))) vars;
+          if not (List.null parts) then
+            (putMvr (b, 0);
+             B.putU16 (b, List.length parts);
+             List.app (fn (g, sc, ec, fa, ext) =>
+               (B.putU16 (b, g); B.putU16 (b, sc); B.putU16 (b, ec);
+                B.putU16 (b, fa); B.putU16 (b, if ext then 1 else 0))) parts)
+          else ();
+          B.toVector b
+        end
       val constrBlobs = List.map buildOneConstruction vvSorted
       val mvHeaderLen = 10 + vCnt * 2
       val vCovOffInMv = if vCnt = 0 then 0 else mvHeaderLen
       fun calcOffs ([], _, acc) = List.rev acc
-        | calcOffs (b :: br, cur, acc) = calcOffs (br, cur + List.length b, cur :: acc)
-      val constrOffs = calcOffs (constrBlobs, mvHeaderLen + List.length vCovBytes, [])
-      val mvBytes =
-        putU16 minConnectorOverlap @ putU16 vCovOffInMv @ putU16 0 @ putU16 vCnt @ putU16 0
-        @ List.concat (List.map putU16 constrOffs) @ vCovBytes @ List.concat constrBlobs
+        | calcOffs (blob :: br, cur, acc) = calcOffs (br, cur + Word8Vector.length blob, cur :: acc)
+      val constrOffs = calcOffs (constrBlobs, mvHeaderLen + Word8Vector.length vCovBytes, [])
+      val mcLen = 214
+      val giLen = 8 + Word8Vector.length icBytes + Word8Vector.length taBytes
       val mcOff = 10
-      val giOff = mcOff + List.length mcBytes
-      val mvOff = giOff + List.length giBytes
+      val giOff = mcOff + mcLen
+      val mvOff = giOff + giLen
+      val out = B.newBuf (mvOff + mvHeaderLen + Word8Vector.length vCovBytes + 64)
     in
-      Word8Vector.fromList (putU32 0x00010000 @ putU16 mcOff @ putU16 giOff @ putU16 mvOff @ mcBytes @ giBytes @ mvBytes)
+      B.putU32w (out, 0wx00010000);
+      B.putU16 (out, mcOff);
+      B.putU16 (out, giOff);
+      B.putU16 (out, mvOff);
+      (* MathConstants *)
+      B.putI16 (out, #scriptPercentScaleDown mc);
+      B.putI16 (out, #scriptScriptPercentScaleDown mc);
+      B.putU16 (out, #delimitedSubFormulaMinHeight mc);
+      B.putU16 (out, #displayOperatorMinHeight mc);
+      putMvr (out, #mathLeading mc); putMvr (out, #axisHeight mc);
+      putMvr (out, #accentBaseHeight mc); putMvr (out, #flattenedAccentBaseHeight mc);
+      putMvr (out, #subscriptShiftDown mc); putMvr (out, #subscriptTopMax mc);
+      putMvr (out, #subscriptBaselineDropMin mc); putMvr (out, #superscriptShiftUp mc);
+      putMvr (out, #superscriptShiftUpCramped mc); putMvr (out, #superscriptBottomMin mc);
+      putMvr (out, #superscriptBaselineDropMax mc); putMvr (out, #subSuperscriptGapMin mc);
+      putMvr (out, #superscriptBottomMaxWithSubscript mc); putMvr (out, #spaceAfterScript mc);
+      putMvr (out, #upperLimitGapMin mc); putMvr (out, #upperLimitBaselineRiseMin mc);
+      putMvr (out, #lowerLimitGapMin mc); putMvr (out, #lowerLimitBaselineDropMin mc);
+      putMvr (out, #stackTopShiftUp mc); putMvr (out, #stackTopDisplayStyleShiftUp mc);
+      putMvr (out, #stackBottomShiftDown mc); putMvr (out, #stackBottomDisplayStyleShiftDown mc);
+      putMvr (out, #stackGapMin mc); putMvr (out, #stackDisplayStyleGapMin mc);
+      putMvr (out, #stretchStackTopShiftUp mc); putMvr (out, #stretchStackBottomShiftDown mc);
+      putMvr (out, #stretchStackGapAboveMin mc); putMvr (out, #stretchStackGapBelowMin mc);
+      putMvr (out, #fractionNumeratorShiftUp mc); putMvr (out, #fractionNumeratorDisplayStyleShiftUp mc);
+      putMvr (out, #fractionDenominatorShiftDown mc); putMvr (out, #fractionDenominatorDisplayStyleShiftDown mc);
+      putMvr (out, #fractionNumeratorGapMin mc); putMvr (out, #fractionNumDisplayStyleGapMin mc);
+      putMvr (out, #fractionRuleThickness mc); putMvr (out, #fractionDenominatorGapMin mc);
+      putMvr (out, #fractionDenomDisplayStyleGapMin mc); putMvr (out, #skewedFractionHorizontalGap mc);
+      putMvr (out, #skewedFractionVerticalGap mc); putMvr (out, #overbarVerticalGap mc);
+      putMvr (out, #overbarRuleThickness mc); putMvr (out, #overbarExtraAscender mc);
+      putMvr (out, #underbarVerticalGap mc); putMvr (out, #underbarRuleThickness mc);
+      putMvr (out, #underbarExtraDescender mc); putMvr (out, #radicalVerticalGap mc);
+      putMvr (out, #radicalDisplayStyleVerticalGap mc); putMvr (out, #radicalRuleThickness mc);
+      putMvr (out, #radicalExtraAscender mc); putMvr (out, #radicalKernBeforeDegree mc);
+      putMvr (out, #radicalKernAfterDegree mc);
+      B.putI16 (out, #radicalDegreeBottomRaisePercent mc);
+      (* MathGlyphInfo *)
+      B.putU16 (out, if Word8Vector.length icBytes = 0 then 0 else 8);
+      B.putU16 (out, if Word8Vector.length taBytes = 0 then 0 else 8 + Word8Vector.length icBytes);
+      B.putU16 (out, 0);
+      B.putU16 (out, 0);
+      B.putBytes (out, icBytes);
+      B.putBytes (out, taBytes);
+      (* MathVariants *)
+      B.putU16 (out, minConnectorOverlap);
+      B.putU16 (out, vCovOffInMv);
+      B.putU16 (out, 0);
+      B.putU16 (out, vCnt);
+      B.putU16 (out, 0);
+      List.app (fn off => B.putU16 (out, off)) constrOffs;
+      B.putBytes (out, vCovBytes);
+      List.app (fn blob => B.putBytes (out, blob)) constrBlobs;
+      B.toVector out
     end
 end

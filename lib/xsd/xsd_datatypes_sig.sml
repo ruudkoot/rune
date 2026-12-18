@@ -8,7 +8,7 @@
    (conjunctive `pattern` parameters, per-type facet applicability, and
    rejecting `whiteSpace`/`enumeration` parameters).
 
-   Area: XML Schema *)
+   Area: XML and Web *)
 signature XSD_DATATYPES =
 sig
   (* The W3C XML Schema Part 2 datatype library URI

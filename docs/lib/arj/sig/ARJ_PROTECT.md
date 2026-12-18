@@ -1,6 +1,6 @@
 # signature ARJ_PROTECT
 
-[ARJ archives](../README.md) &rsaquo; Compression &rsaquo; **ARJ_PROTECT**
+[ARJ archives](../README.md) &rsaquo; Compression and archives &rsaquo; **ARJ_PROTECT**
 
 |  |  |
 | --- | --- |
@@ -59,7 +59,7 @@ sig
   }
   exception <a href="#exn-protecterror">ProtectError</a> of string
   val <a href="#val-inspectbytes">inspectBytes</a> : Word8Vector.vector -&gt; info option
-  val <a href="#val-inspectsource">inspectSource</a> : ArchiveIo.source -&gt; info option
+  val <a href="#val-inspectsource">inspectSource</a> : ByteSource.source -&gt; info option
   val <a href="#val-createprotectionbytes">createProtectionBytes</a> : {<a href="#fld-createprotectionbytes.archivebytes">archiveBytes</a> : Word8Vector.vector, <a href="#fld-createprotectionbytes.factor">factor</a> : int} -&gt; Word8Vector.vector
   val <a href="#val-attachbytes">attachBytes</a> : {<a href="#fld-attachbytes.archivebytes">archiveBytes</a> : Word8Vector.vector, <a href="#fld-attachbytes.factor">factor</a> : int} -&gt; Word8Vector.vector
   val <a href="#val-stripbytes">stripBytes</a> : Word8Vector.vector -&gt; Word8Vector.vector
@@ -184,7 +184,7 @@ val inspectBytes : Word8Vector.vector -> info option
 ### <a name="val-inspectsource"></a>`inspectSource`
 
 ```sml
-val inspectSource : ArchiveIo.source -> info option
+val inspectSource : ByteSource.source -> info option
 ```
 
 `inspectSource src` locates and inspects any embedded ARJ-PROTECT trailer in `src`.

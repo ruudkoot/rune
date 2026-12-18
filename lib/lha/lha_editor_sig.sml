@@ -6,7 +6,7 @@
    renamed, metadata-only, and level-converted entries raw with zero
    decompression or recompression.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature LHA_EDITOR =
 sig
   (* Mutable transactional edit session over an existing LHA archive. *)
@@ -124,7 +124,7 @@ sig
   (* `commitToFile opts ed outPath` writes the updated archive to `outPath` (leaving the source intact). *)
   val commitToFile : Lha.write_options -> editor -> string -> unit
 
-  (* `commitAtomic opts ed targetPath` commits via `ArchiveIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`). *)
+  (* `commitAtomic opts ed targetPath` commits via `FileIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`). *)
   val commitAtomic : Lha.write_options -> editor -> string -> unit
 
   (* `appendToFile opts path additions` appends `additions` in O(new_bytes) directly over the trailing `0x00` EOA byte.

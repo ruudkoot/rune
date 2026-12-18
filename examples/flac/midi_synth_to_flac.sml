@@ -33,7 +33,7 @@ struct
                 lp (i + 1)
               end
         in lp 0 end) notes
-      val s24 = AudioConvert.convertFormat Audio.S24 (Audio.Buffer.freeze buf)
+      val s24 = AudioConvert.convertFormat Audio.S24 (Audio.Buffer.snapshot buf)
       val flacB = Flac.encodeWith {
         container = Flac.NativeFlac, level = 5, blockSize = NONE, bitsPerSample = SOME 24, emitSeekTable = true, verify = true,
         metadata = {vorbisComment = SOME {vendor = "Rune", comments = [("TITLE", "MIDI to FLAC")]}, seekTable = [], pictures = [], cuesheet = NONE, applications = [], paddingBytes = 0, rawBlocks = []}

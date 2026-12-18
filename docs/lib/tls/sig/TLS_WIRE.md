@@ -1,6 +1,6 @@
 # signature TLS_WIRE
 
-[Transport Layer Security](../README.md) &rsaquo; Protocols &rsaquo; **TLS_WIRE**
+[Transport Layer Security](../README.md) &rsaquo; Networking and protocols &rsaquo; **TLS_WIRE**
 
 |  |  |
 | --- | --- |

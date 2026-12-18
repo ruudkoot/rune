@@ -121,7 +121,7 @@ struct
     case #maxLineBytes (IniConfig.limitsOf cfg) of
       SOME lim =>
         if len > lim then
-          let val p = {byteOffset = byteOff, line = line, column = 1}
+          let val p : IniPos.pos = {byteOffset = IntInf.fromInt byteOff, bitOffset = 0, line = line, column = 1}
           in failSpan (cfg, mkSpan (cfg, p, p), IniPos.Limit, "L002",
                        "line length exceeds maxLineBytes (" ^ Int.toString lim ^ ")")
           end
@@ -233,8 +233,8 @@ struct
       : bool * int * int * pending * (event * IniPos.span) list =
     let
       val len = String.size lineText
-      val sPos = {byteOffset = lineStartByte, line = lineNo, column = 1}
-      val ePos = {byteOffset = lineStartByte + len, line = lineNo, column = len + 1}
+      val sPos : IniPos.pos = {byteOffset = IntInf.fromInt lineStartByte, bitOffset = 0, line = lineNo, column = 1}
+      val ePos : IniPos.pos = {byteOffset = IntInf.fromInt (lineStartByte + len), bitOffset = 0, line = lineNo, column = len + 1}
       val sp = mkSpan (cfg, sPos, ePos)
       val lk = IniLexer.lexLine (cfg, IniConfig.sourceNameOf cfg, lineStartByte, lineNo, lineText)
     in
@@ -377,8 +377,8 @@ struct
     let
       val cfg = #cfg st
       val len = String.size lineText
-      val sPos = {byteOffset = lineStartByte, line = lineNo, column = 1}
-      val ePos = {byteOffset = lineStartByte + len, line = lineNo, column = len + 1}
+      val sPos : IniPos.pos = {byteOffset = IntInf.fromInt lineStartByte, bitOffset = 0, line = lineNo, column = 1}
+      val ePos : IniPos.pos = {byteOffset = IntInf.fromInt (lineStartByte + len), bitOffset = 0, line = lineNo, column = len + 1}
       val sp = mkSpan (cfg, sPos, ePos)
     in
       case #pending st of
@@ -691,7 +691,7 @@ struct
           | PendingQuoted pq =>
               let val sp = mkSpan (cfg, #startPos pq, #endPos pq)
               in failSpan (cfg, sp, IniPos.Syntax, "Q001", "unterminated multi-line quoted string at EOF") end
-        val endPos = {byteOffset = #curByte st2, line = #curLine st2, column = 1}
+        val endPos : IniPos.pos = {byteOffset = IntInf.fromInt (#curByte st2), bitOffset = 0, line = #curLine st2, column = 1}
         val endSp = mkSpan (cfg, endPos, endPos)
       in
         List.rev ((EndDocument, endSp) :: outRev3)

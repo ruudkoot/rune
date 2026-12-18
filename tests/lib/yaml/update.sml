@@ -117,7 +117,7 @@ struct
         val stats = YamlDoc.diffStats strm1
       in
         check ("2 documents", YamlDoc.documentCount strm1 = 2);
-        check ("1 touched document", #touchedDocuments stats = 1);
+        check ("1 rewritten document", #rewrittenNodes stats = 1);
         check ("high preserved byte ratio", #preservedBytes stats * 100 >= #totalBytes stats * 90);
         check ("replicas updated with inline comment kept",
           String.isSubstring "  replicas: 5  # scale count\n" out);
@@ -225,8 +225,42 @@ struct
         val out = YamlDoc.streamToString after
         val () = OS.FileSys.remove tmpPath handle _ => ()
       in
-        check ("touched 1 doc", #touchedDocuments stats = 1);
+        check ("rewritten 1 node", #rewrittenNodes stats = 1);
         check ("exact updated file content", out = "# file header\nversion: 2  # current\n")
+      end),
+
+    Test.it "YamlPatch structural diff, apply, applyWithLimits, merge patch & Test failures" (fn () =>
+      let
+        val a = Yaml.parse "a: 1\nb:\n  x: 10\n  y: 20\narr: [1, 2]\n"
+        val b = Yaml.parse "a: 1\nb:\n  y: 25\n  z: 30\narr: [1, 3, 4]\nc: moved\n"
+        val p = YamlPatch.diff (a, b)
+        val applied = YamlPatch.apply (p, a)
+        val manual = [
+          YamlPatch.Test {path = YamlPath.parseDot ".a", value = Yaml.Int (IntInf.fromInt 1)},
+          YamlPatch.Copy {from = YamlPath.parseDot ".b.x", path = YamlPath.parseDot ".xCopy"},
+          YamlPatch.Move {from = YamlPath.parseDot ".b.x", path = YamlPath.parseDot ".xMoved"},
+          YamlPatch.Add {path = YamlPath.parseDot ".added", value = Yaml.Bool true},
+          YamlPatch.Replace {path = YamlPath.parseDot ".a", value = Yaml.Int (IntInf.fromInt 2)},
+          YamlPatch.Remove {path = YamlPath.parseDot ".b.y"}
+        ]
+        val manuallyPatched = YamlPatch.applyWithLimits YamlConfig.defaultLimits (manual, a)
+        val mp = YamlPatch.diffMergePatch (a, b)
+        val merged = YamlPatch.applyMergePatch (mp, a)
+        val testFailed =
+          raisesCat YamlPos.Patch (fn () =>
+            YamlPatch.apply ([YamlPatch.Test {path = YamlPath.parseDot ".a", value = Yaml.Int (IntInf.fromInt 999)}], a))
+      in
+        check ("YamlPatch.diff/apply roundtrip", Yaml.equal (applied, b));
+        check ("YamlPatch manual ops with Test/Copy/Move/Add/Replace/Remove",
+          case (YamlPath.get (YamlPath.parseDot ".xCopy", manuallyPatched),
+                YamlPath.get (YamlPath.parseDot ".xMoved", manuallyPatched),
+                YamlPath.get (YamlPath.parseDot ".b.x", manuallyPatched),
+                YamlPath.get (YamlPath.parseDot ".a", manuallyPatched)) of
+            (SOME (Yaml.Int x1), SOME (Yaml.Int x2), NONE, SOME (Yaml.Int a2)) =>
+              x1 = IntInf.fromInt 10 andalso x2 = IntInf.fromInt 10 andalso a2 = IntInf.fromInt 2
+          | _ => false);
+        check ("YamlPatch merge patch roundtrip", Yaml.equal (merged, b));
+        check ("YamlPatch.Test mismatch raises PatchTestFailed", testFailed)
       end)
   ]
 end

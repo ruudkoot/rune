@@ -1,6 +1,6 @@
 # signature TOML_PATH
 
-[TOML](../README.md) &rsaquo; TOML &rsaquo; **TOML_PATH**
+[TOML](../README.md) &rsaquo; Data formats &rsaquo; **TOML_PATH**
 
 |  |  |
 | --- | --- |

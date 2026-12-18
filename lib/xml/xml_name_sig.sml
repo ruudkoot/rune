@@ -5,7 +5,7 @@
    so both versions share one 24-range name grammar while differing in `Char`
    and `RestrictedChar`.
 
-   Area: XML *)
+   Area: XML and Web *)
 signature XML_NAME =
 sig
   (* XML specification version. *)

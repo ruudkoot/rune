@@ -76,6 +76,30 @@
     "IdentifierType.txt": [
       "security/IdentifierType.txt",
       "fa24851acc669e58670e354e7b98a4ec8f52a809ec4f80524b6a60efdb868831"
+    ],
+    "DerivedBidiClass.txt": [
+      "ucd/extracted/DerivedBidiClass.txt",
+      "d9e23222522551348ea1ccfbb4f62efbf98982afb95840f8959c08ed992c5607"
+    ],
+    "DerivedJoiningType.txt": [
+      "ucd/extracted/DerivedJoiningType.txt",
+      "e2408ff2c92b175b0f7bf62c989bbb54c7b077528fe31f8d69b96fa09e7d61ed"
+    ],
+    "Blocks.txt": [
+      "ucd/Blocks.txt",
+      "a58f8d322f3c5e254f9f97b1cbf76a454a7e02de6ac35619a5e4f27aaabfd553"
+    ],
+    "LineBreak.txt": [
+      "ucd/LineBreak.txt",
+      "ae8cf1970c73f3f1a12d77852df96c4b2b1723ca8b388e36bb5739250c6849de"
+    ],
+    "BidiBrackets.txt": [
+      "ucd/BidiBrackets.txt",
+      "4b3b62e4a14b84ee752808c810c602534921c09a4a1bf78cfbee566d66c125b3"
+    ],
+    "BidiMirroring.txt": [
+      "ucd/BidiMirroring.txt",
+      "cd54810ebf52f0e61a730c8b9cb25975de6c85f6d788a559b416afd548923fd6"
     ]
   },
   "TEST_DATA": [
@@ -90,7 +114,13 @@
     "PropertyValueAliases.txt",
     "UnicodeData.txt",
     "CaseFolding.txt",
-    "SpecialCasing.txt"
+    "SpecialCasing.txt",
+    "DerivedBidiClass.txt",
+    "DerivedJoiningType.txt",
+    "Blocks.txt",
+    "LineBreak.txt",
+    "BidiBrackets.txt",
+    "BidiMirroring.txt"
   ],
   "CATEGORIES": [
     "Lu",
@@ -507,14 +537,6 @@
       "idna/IdnaTestV2.txt",
       "0236b75c5b20dfd857b3b5cf75509887959d6ab00d6c7bda9b7dc3df518c1fde"
     ],
-    "DerivedBidiClass.txt": [
-      "ucd/extracted/DerivedBidiClass.txt",
-      "d9e23222522551348ea1ccfbb4f62efbf98982afb95840f8959c08ed992c5607"
-    ],
-    "DerivedJoiningType.txt": [
-      "ucd/extracted/DerivedJoiningType.txt",
-      "e2408ff2c92b175b0f7bf62c989bbb54c7b077528fe31f8d69b96fa09e7d61ed"
-    ],
     "PropList.txt": [
       "ucd/PropList.txt",
       "f438f532e8737bb8a2702126cdf9c4af5e357c58c7acf9d9eb2fc7c1a1d955d6"
@@ -522,10 +544,6 @@
     "HangulSyllableType.txt": [
       "ucd/HangulSyllableType.txt",
       "0468ce5e735a6e3f0e9d12ec006410e86cedc515c34706704c756808a6cf740e"
-    ],
-    "Blocks.txt": [
-      "ucd/Blocks.txt",
-      "a58f8d322f3c5e254f9f97b1cbf76a454a7e02de6ac35619a5e4f27aaabfd553"
     ]
   }
 }

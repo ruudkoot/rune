@@ -1,7 +1,7 @@
 (* Constant-memory sequential ARJ streaming writer (including multi-volume
    splitting and zero-recompression raw entry copying) and pull-based reader.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ARJ_STREAM =
 sig
   (* Mutable streaming single-volume ARJ writer. *)
@@ -29,10 +29,13 @@ sig
 
      Backpatches local headers on seekable sinks, or buffers one entry up to
      `maxStreamBufferBytes` on non-seekable pipes. *)
-  val newWriter : Arj.write_options -> ArchiveIo.sink -> writer
+  val newWriter : Arj.write_options -> ByteSink.sink -> writer
 
   (* `writeToFile opts path` opens `path` and returns a streaming ARJ writer. *)
   val writeToFile : Arj.write_options -> string -> writer
+
+  (* `writeToOutstream opts outs` wraps a non-seekable `BinIO.outstream` as a streaming ARJ writer. *)
+  val writeToOutstream : Arj.write_options -> BinIO.outstream -> writer
 
   (* `writeToBytes opts` creates an in-memory streaming writer and a finalizer returning the ARJ bytes.
 
@@ -83,7 +86,7 @@ sig
      Invokes `openVolumeSink volIndex` for each volume (`0, 1, 2, ...`) and returns the volume count. *)
   val writeVolumes : Arj.write_options -> {
     maxVolumeBytes : IntInf.int,
-    openVolumeSink : int -> ArchiveIo.sink,
+    openVolumeSink : int -> ByteSink.sink,
     entries : Arj.entry_spec list
   } -> int
 

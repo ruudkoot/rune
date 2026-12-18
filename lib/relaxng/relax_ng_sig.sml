@@ -3,7 +3,7 @@
    restriction checking, OASIS DTD Compatibility 1.0, and hash-consed memoized
    Brzozowski derivative validation over documents, streams, and XDM trees.
 
-   Area: RELAX NG *)
+   Area: XML and Web *)
 signature RELAX_NG =
 sig
   (* A compiled, immutable, hash-consed RELAX NG schema ready for repeated validation. *)

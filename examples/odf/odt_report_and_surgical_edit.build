@@ -1,4 +1,4 @@
-libraries binary calendar image png xml zip odf end
+libraries binary calendar image png xml zip odf/package odf end
 files
   odt_report_and_surgical_edit.sml
 end

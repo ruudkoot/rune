@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 19 requirements between the 18 files become 16 arrows.
+library and not a wall of lines: the 32 requirements between the 22 files become 26 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,47 +23,61 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Cryptography<br>(18)"]
+  a0["Cryptography and digests<br>(22)"]
 ```
 
-## Cryptography
+## Cryptography and digests
 
 ```mermaid
 flowchart TD
-  n0(["CRYPTO_RANDOM"])
-  n1["CryptoRandom"]
-  n2(["AES"])
-  n3["Aes"]
-  n4(["CHACHA20"])
-  n5["ChaCha20"]
-  n6(["CRYPTO_AEAD"])
-  n7["CryptoAead"]
-  n8(["KDF"])
-  n9["Kdf"]
-  n10(["LEGACY_CIPHER"])
-  n11["LegacyCipher"]
-  n12(["BIGINT_CRYPTO"])
-  n13["BigIntCrypto"]
-  n14(["RSA"])
-  n15["Rsa"]
-  n16(["EC"])
-  n17["Ec"]
+  n0(["CRYPTO_ERROR"])
+  n1["CryptoError"]
+  n2(["CRYPTO_HASH"])
+  n3["CryptoHash"]
+  n4(["CRYPTO_RANDOM"])
+  n5["CryptoRandom"]
+  n6(["AES"])
+  n7["Aes"]
+  n8(["CHACHA20"])
+  n9["ChaCha20"]
+  n10(["CRYPTO_AEAD"])
+  n11["CryptoAead"]
+  n12(["KDF"])
+  n13["Kdf"]
+  n14(["LEGACY_CIPHER"])
+  n15["LegacyCipher"]
+  n16(["BIGINT_CRYPTO"])
+  n17["BigIntCrypto"]
+  n18(["RSA"])
+  n19["Rsa"]
+  n20(["EC"])
+  n21["Ec"]
   n1 --> n0
   n3 --> n2
   n5 --> n4
-  n7 --> n3
   n7 --> n6
-  n7 --> n5
+  n7 --> n1
   n9 --> n8
+  n9 --> n1
+  n11 --> n7
   n11 --> n10
-  n12 --> n1
+  n11 --> n9
+  n13 --> n1
   n13 --> n12
-  n14 --> n1
-  n15 --> n13
+  n15 --> n1
   n15 --> n14
-  n16 --> n1
-  n17 --> n13
+  n16 --> n5
   n17 --> n16
+  n18 --> n3
+  n18 --> n5
+  n19 --> n17
+  n19 --> n1
+  n19 --> n18
+  n20 --> n3
+  n20 --> n5
+  n21 --> n17
+  n21 --> n1
+  n21 --> n20
 ```
 
 ---

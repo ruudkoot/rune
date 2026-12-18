@@ -9,7 +9,7 @@
    constraints (`unique`, `key`, `keyref`), and PSVI-annotated `Xdm.node`
    output over documents, streams and XDM trees.
 
-   Area: XML Schema *)
+   Area: XML and Web *)
 signature XSD =
 sig
   (* Result of validating a lexical value against a simple type: either the

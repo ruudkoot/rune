@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ASN1_CURSOR`](../sig/ASN1_CURSOR.md) |
 | Status | required |
-| Members | 26 |
+| Members | 30 |
 | Tests | not listed |
 | Source | [lib/asn1/asn1\_cursor.sml](../../../../lib/asn1/asn1_cursor.sml) |
 
@@ -24,8 +24,10 @@ What each means is on [`ASN1_CURSOR`](../sig/ASN1_CURSOR.md); the types are this
 | --- | --- | --- |
 | type | [`cursor`](../sig/ASN1_CURSOR.md#type-cursor) | *a type of its own* |
 | val | [`appendChild`](../sig/ASN1_CURSOR.md#val-appendchild) | `cursor * Asn1.tlv -> cursor` |
+| val | [`current`](../sig/ASN1_CURSOR.md#val-current) | `cursor -> Asn1.tlv` |
 | val | [`delete`](../sig/ASN1_CURSOR.md#val-delete) | `cursor -> cursor option` |
 | val | [`depth`](../sig/ASN1_CURSOR.md#val-depth) | `cursor -> int` |
+| val | [`downIndex`](../sig/ASN1_CURSOR.md#val-downindex) | `cursor * int -> cursor option` |
 | val | [`findTag`](../sig/ASN1_CURSOR.md#val-findtag) | `cursor * {constructed : bool, number : IntInf.int, tagClass : Asn1Tag.tag_class} -> cursor option` |
 | val | [`firstChild`](../sig/ASN1_CURSOR.md#val-firstchild) | `cursor -> cursor option` |
 | val | [`fromDoc`](../sig/ASN1_CURSOR.md#val-fromdoc) | `Asn1Doc.doc -> cursor` |
@@ -38,12 +40,14 @@ What each means is on [`ASN1_CURSOR`](../sig/ASN1_CURSOR.md); the types are this
 | val | [`nextSibling`](../sig/ASN1_CURSOR.md#val-nextsibling) | `cursor -> cursor option` |
 | val | [`node`](../sig/ASN1_CURSOR.md#val-node) | `cursor -> Asn1.tlv` |
 | val | [`nthChild`](../sig/ASN1_CURSOR.md#val-nthchild) | `cursor * int -> cursor option` |
+| val | [`parent`](../sig/ASN1_CURSOR.md#val-parent) | `cursor -> cursor option` |
 | val | [`path`](../sig/ASN1_CURSOR.md#val-path) | `cursor -> Asn1Path.path` |
 | val | [`prevSibling`](../sig/ASN1_CURSOR.md#val-prevsibling) | `cursor -> cursor option` |
 | val | [`rawBytes`](../sig/ASN1_CURSOR.md#val-rawbytes) | `cursor -> Word8Vector.vector` |
 | val | [`reencodeDer`](../sig/ASN1_CURSOR.md#val-reencodeder) | `cursor -> cursor` |
 | val | [`replaceTlv`](../sig/ASN1_CURSOR.md#val-replacetlv) | `cursor * Asn1.tlv -> cursor` |
 | val | [`replaceValue`](../sig/ASN1_CURSOR.md#val-replacevalue) | `cursor * Asn1.value -> cursor` |
+| val | [`root`](../sig/ASN1_CURSOR.md#val-root) | `cursor -> cursor` |
 | val | [`tag`](../sig/ASN1_CURSOR.md#val-tag) | `cursor -> {constructed : bool, number : IntInf.int, tagClass : Asn1Tag.tag_class}` |
 | val | [`toDoc`](../sig/ASN1_CURSOR.md#val-todoc) | `cursor -> Asn1Doc.doc` |
 | val | [`top`](../sig/ASN1_CURSOR.md#val-top) | `cursor -> cursor` |

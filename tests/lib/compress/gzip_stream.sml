@@ -1,4 +1,4 @@
-(* libraries: test/unit binary *)
+(* libraries: test/unit binary checksum *)
 (* Unit tests for streaming Gzip (single & multi-member, 1-byte chunk invariance, header flags, bomb cap). *)
 structure CompressGzipStreamTests =
 struct

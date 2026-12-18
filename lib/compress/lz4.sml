@@ -1,5 +1,5 @@
 (* Pure Standard ML LZ4 Frame Format v1.6.4 and raw block encoder and bounded
-   streaming decoder over internal `Lz4Xxh32`.
+   streaming decoder over `Xxh32` (`lib/checksum`).
 
    Implements: LZ4 *)
 structure Lz4 :> LZ4 =
@@ -71,26 +71,8 @@ struct
         m = 0wx184D2204 orelse (m >= 0wx184D2A50 andalso m <= 0wx184D2A5F)
       end
 
-  fun readU32LEArr (a : Word8Array.array, i : int) : Word32.word =
-    let
-      fun b k = Word32.fromInt (Word8.toInt (Word8Array.sub (a, i + k)))
-    in
-      Word32.orb (b 0,
-      Word32.orb (Word32.<< (b 1, 0w8),
-      Word32.orb (Word32.<< (b 2, 0w16),
-                  Word32.<< (b 3, 0w24))))
-    end
-
-  fun readU64LEInfArr (a : Word8Array.array, i : int) : IntInf.int =
-    let
-      fun go (k, acc) =
-        if k < 0 then acc
-        else
-          let val b = IntInf.fromInt (Word8.toInt (Word8Array.sub (a, i + k)))
-          in go (k - 1, IntInf.+ (IntInf.* (acc, IntInf.fromInt 256), b)) end
-    in
-      go (7, IntInf.fromInt 0)
-    end
+  val readU32LEArr = Binary.getU32LEArr
+  val readU64LEInfArr = Binary.getU64LEArr
 
   (* ---- Raw LZ4 Block Codec (with optional 64 KiB prefix history) ---- *)
 
@@ -349,7 +331,7 @@ struct
     contentChecksum : bool,
     expectedContentSize : IntInf.int option,
     blockMaxSize : int,
-    contentHash : Lz4Xxh32.state,
+    contentHash : Xxh32.state ref,
     frameOutBytes : IntInf.int ref,
     history : Word8Vector.vector ref
   }
@@ -448,7 +430,7 @@ struct
           val () = #totalOut inf := IntInf.+ (!(#totalOut inf), IntInf.fromInt dn)
           val () = #frameOutBytes fr := IntInf.+ (!(#frameOutBytes fr), IntInf.fromInt dn)
           val () =
-            if #contentChecksum fr then Lz4Xxh32.updateSlice (#contentHash fr, Word8VectorSlice.full decoded)
+            if #contentChecksum fr then #contentHash fr := Xxh32.updateSlice (!(#contentHash fr), Word8VectorSlice.full decoded)
             else ()
           val () =
             if not (#blockIndep fr) andalso dn > 0 then
@@ -574,7 +556,7 @@ struct
                     val descLen = 2 + needExtra
                     val descVec = Word8Vector.tabulate (descLen, fn k => Word8Array.sub (#smallBuf inf, k))
                     val storedHc = Word8.toInt b
-                    val calcHc = Word32.toInt (Word32.andb (Word32.>> (Lz4Xxh32.compute (0w0, descVec), 0w8), 0wxFF))
+                    val calcHc = Word32.toInt (Word32.andb (Word32.>> (Xxh32.hash (0w0, descVec), 0w8), 0wxFF))
                     val () =
                       if #verifyChecksums (#opts inf) andalso calcHc <> storedHc then
                         fail ("LZ4-HEADER", "LZ4 header XXH32 checksum mismatch", infOffset inf - 1)
@@ -602,7 +584,7 @@ struct
                       contentChecksum = ((flg div 4) mod 2) = 1,
                       expectedContentSize = cSizeOpt,
                       blockMaxSize = bMax,
-                      contentHash = Lz4Xxh32.new 0w0,
+                      contentHash = ref (Xxh32.init 0w0),
                       frameOutBytes = ref (IntInf.fromInt 0),
                       history = ref (Word8Vector.fromList [])
                     }
@@ -699,7 +681,7 @@ struct
                 if bl + 1 = 4 then
                   let
                     val stored = readU32LEArr (#smallBuf inf, 0)
-                    val actual = Lz4Xxh32.compute (0w0, blockVec)
+                    val actual = Xxh32.hash (0w0, blockVec)
                     val () =
                       if #verifyChecksums (#opts inf) andalso stored <> actual then
                         fail ("LZ4-CHECKSUM", "LZ4 block XXH32 checksum mismatch", infOffset inf - 4)
@@ -723,7 +705,7 @@ struct
                 if bl + 1 = 4 then
                   let
                     val stored = readU32LEArr (#smallBuf inf, 0)
-                    val actual = Lz4Xxh32.finish (#contentHash fr)
+                    val actual = Xxh32.finish (!(#contentHash fr))
                     val () =
                       if #verifyChecksums (#opts inf) andalso stored <> actual then
                         fail ("LZ4-CHECKSUM", "LZ4 content XXH32 checksum mismatch", infOffset inf - 4)
@@ -784,7 +766,7 @@ struct
     pendingBuf : Word8Array.array,
     pendingLen : int ref,
     history : Word8Vector.vector ref,
-    contentHash : Lz4Xxh32.state,
+    contentHash : Xxh32.state ref,
     totalIn : IntInf.int ref,
     totalOut : IntInf.int ref,
     finished : bool ref
@@ -800,7 +782,7 @@ struct
        pendingBuf = Word8Array.array (bMax, 0w0),
        pendingLen = ref 0,
        history = ref (Word8Vector.fromList []),
-       contentHash = Lz4Xxh32.new 0w0,
+       contentHash = ref (Xxh32.init 0w0),
        totalIn = ref (IntInf.fromInt 0),
        totalOut = ref (IntInf.fromInt 0),
        finished = ref false}
@@ -818,7 +800,7 @@ struct
           (if #contentChecksum opts then 4 else 0)
         val bd = blockSizeId (#blockMaxSize opts) * 16
         val desc = Word8Vector.fromList [Word8.fromInt flg, Word8.fromInt bd]
-        val hc = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (Lz4Xxh32.compute (0w0, desc), 0w8), 0wxFF)))
+        val hc = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (Xxh32.hash (0w0, desc), 0w8), 0wxFF)))
       in
         ByteBuf.pushU32LE (out, 0wx184D2204);
         ByteBuf.pushBytes (out, desc);
@@ -850,7 +832,7 @@ struct
           ByteBuf.pushU32LE (out, sizeWord);
           ByteBuf.pushBytes (out, payload);
           if #blockChecksum (#opts d) then
-            ByteBuf.pushU32LE (out, Lz4Xxh32.compute (0w0, payload))
+            ByteBuf.pushU32LE (out, Xxh32.hash (0w0, payload))
           else ()
         end
     end
@@ -867,7 +849,7 @@ struct
         val () =
           if len > 0 then
             (#totalIn d := IntInf.+ (!(#totalIn d), IntInf.fromInt len);
-             if #contentChecksum (#opts d) then Lz4Xxh32.updateSlice (#contentHash d, sl) else ())
+             if #contentChecksum (#opts d) then #contentHash d := Xxh32.updateSlice (!(#contentHash d), sl) else ())
           else ()
 
         fun feed pos =
@@ -908,7 +890,7 @@ struct
         val () = ByteBuf.pushU32LE (out, 0w0) (* EndMark *)
         val () =
           if #contentChecksum (#opts d) then
-            ByteBuf.pushU32LE (out, Lz4Xxh32.finish (#contentHash d))
+            ByteBuf.pushU32LE (out, Xxh32.finish (!(#contentHash d)))
           else ()
         val outVec = ByteBuf.toVector out
         val () = #totalOut d := IntInf.+ (!(#totalOut d), IntInf.fromInt (Word8Vector.length outVec))

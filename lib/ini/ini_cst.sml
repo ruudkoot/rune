@@ -75,9 +75,9 @@ struct
     hasBom : bool,
     lineEnding : string,
     blocks : block list,
-    rewrittenItems : int,
-    insertedItems : int,
-    deletedItems : int
+    rewrittenNodes : int,
+    insertedNodes : int,
+    deletedNodes : int
   }
 
   fun spanLen (source : string, st : span_text) : int =
@@ -481,9 +481,9 @@ struct
         hasBom = hasBom,
         lineEnding = domEol,
         blocks = blocks,
-        rewrittenItems = 0,
-        insertedItems = 0,
-        deletedItems = 0
+        rewrittenNodes = 0,
+        insertedNodes = 0,
+        deletedNodes = 0
       }
     end
 
@@ -507,7 +507,7 @@ struct
         end
       val () = List.app emitBlock (#blocks d)
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun computeDiffStats (d : doc) =
@@ -534,9 +534,9 @@ struct
       {
         totalBytes = !total,
         preservedBytes = !preserved,
-        rewrittenItems = #rewrittenItems d,
-        insertedItems = #insertedItems d,
-        deletedItems = #deletedItems d
+        rewrittenNodes = #rewrittenNodes d,
+        insertedNodes = #insertedNodes d,
+        deletedNodes = #deletedNodes d
       }
     end
 

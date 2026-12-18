@@ -152,6 +152,43 @@ struct
         trustStore = store, verifyTime = tNow, stapledOcsp = NONE, tlsSctList = NONE,
         ctLogs = [], requireCtScts = 0, spkiPinsSha256 = []
       }
+
+      (* Bug #6: HardFail revocation with empty CRL/OCSP must fail closed *)
+      val hardOpts0 = PkiVerify.defaultWebPkiOptions {trustStore = store, verifyTime = tNow}
+      val hardOpts : PkiVerify.verify_options = {
+        profile = #profile hardOpts0, verifyTime = #verifyTime hardOpts0,
+        trustStore = #trustStore hardOpts0, intermediates = [interCert],
+        requiredEku = #requiredEku hardOpts0, host = SOME (PkiHost.parseHostId "api.example.com"),
+        allowCommonNameFallback = #allowCommonNameFallback hardOpts0,
+        minRsaBits = #minRsaBits hardOpts0, allowSha1 = #allowSha1 hardOpts0,
+        requireCtScts = #requireCtScts hardOpts0, ctLogs = [],
+        stapledOcsp = NONE, tlsSctList = NONE, crls = [],
+        revocationMode = PkiVerify.HardFail, fetchCrl = NONE, fetchOcsp = NONE,
+        spkiPinsSha256 = [], initialPolicySet = [],
+        requireExplicitPolicy = false, inhibitPolicyMapping = false, inhibitAnyPolicy = false,
+        limits = #limits hardOpts0
+      }
+      val rHardNoRev = PkiVerify.verify hardOpts leafCert
+
+      (* Bug #20: IPv6 URI SAN [2001:db8::1]:8080 under DNS permitted NameConstraints *)
+      val ipv6UriLeaf = X509Builder.issueTlsClient rng {
+        issuerCert = interCert, issuerKey = interKey,
+        subject = PkiName.fromRfc4514 "CN=api.example.com",
+        subjectPublicKey = PkiKey.publicOf leafKey, sigAlg = PkiAlg.Ecdsa PkiAlg.Sha256,
+        notBefore = t0, notAfter = t1,
+        sans = [PkiName.GnDnsName "api.example.com", PkiName.GnUri "https://[2001:db8::1]:8080/v1"],
+        extraExtensions = []
+      }
+      val ncUriPerm : X509Ext.name_constraints = {
+        permitted = [{base = PkiName.GnUri "2001:db8:0:0::1", minimum = 0, maximum = NONE}],
+        excluded = []
+      }
+      val ncUriDeny : X509Ext.name_constraints = {
+        permitted = [{base = PkiName.GnUri "example.com", minimum = 0, maximum = NONE}],
+        excluded = []
+      }
+      val (ncUriOk, _) = PkiHost.checkNameConstraints {constraints = [ncUriPerm], cert = ipv6UriLeaf, maxChecks = 64}
+      val (ncUriBlocked, _) = PkiHost.checkNameConstraints {constraints = [ncUriDeny], cert = ipv6UriLeaf, maxChecks = 64}
     in
       check "WebPKI cross-signed DAG & SPKI pin passes" (#valid rOk andalso length (#verifiedChain rOk) = 3);
       check "WebPKI wildcard passes" (#valid rWild);
@@ -160,7 +197,9 @@ struct
       check "WebPKI wrong SPKI pin rejected" (not (#valid rBadPin));
       check "NameConstraints excluded subtree rejected" (not (#valid rBadNc));
       check "Critical unknown extension rejected" (not (#valid rCritUnk));
-      check "mTLS clientAuth passes, rejected as serverAuth" (#valid rClient andalso not (#valid rClientAsServer))
+      check "mTLS clientAuth passes, rejected as serverAuth" (#valid rClient andalso not (#valid rClientAsServer));
+      check "HardFail revocation with no CRL/OCSP fails closed" (not (#valid rHardNoRev));
+      check "IPv6 URI SAN under GnUri NameConstraints strips brackets & port" (ncUriOk andalso not ncUriBlocked)
     end
 
   val tests =

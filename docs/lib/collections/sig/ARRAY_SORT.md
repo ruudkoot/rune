@@ -1,6 +1,6 @@
 # signature ARRAY_SORT
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; **ARRAY_SORT**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; **ARRAY_SORT**
 
 |  |  |
 | --- | --- |

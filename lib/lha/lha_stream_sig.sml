@@ -2,7 +2,7 @@
    bounded pipe buffering, and zero-recompression raw entry copying) and
    1-byte-chunk-invariant pull-based reader.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature LHA_STREAM =
 sig
   (* Mutable streaming LHA archive writer. *)
@@ -29,10 +29,13 @@ sig
 
      Backpatches headers on seekable sinks, or buffers one entry up to
      `maxStreamBufferBytes` on non-seekable pipes. *)
-  val newWriter : Lha.write_options -> ArchiveIo.sink -> writer
+  val newWriter : Lha.write_options -> ByteSink.sink -> writer
 
   (* `writeToFile opts path` opens `path` and returns a streaming LHA writer. *)
   val writeToFile : Lha.write_options -> string -> writer
+
+  (* `writeToOutstream opts outs` wraps a non-seekable `BinIO.outstream` as a streaming LHA writer. *)
+  val writeToOutstream : Lha.write_options -> BinIO.outstream -> writer
 
   (* `writeToBytes opts` creates an in-memory streaming writer and a finalizer returning the LHA bytes.
 

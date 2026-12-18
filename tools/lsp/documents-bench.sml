@@ -3,7 +3,7 @@ structure LspDocumentsBench =
 struct
   structure M=LspPosition
   exception Failed of string
-  fun hash text=Hex.fromBytes (Sha256.digest text)
+  fun hash text=Hex.encodeString (Sha256.digest text)
   fun write (file,text)=let val out=TextIO.openOut file in TextIO.output (out,text);TextIO.closeOut out end
   fun sample label repetition phase action =
     let val stats=Runtime.stats ()

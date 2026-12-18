@@ -1,4 +1,4 @@
-(* libraries: test/unit binary unicode xml json calendar asn1 *)
+(* libraries: test/unit binary unicode xml json calendar asn1 asn1/xer asn1/jer *)
 (* Schema-driven multi-transfer-syntax tests: DER, BER, CER, OER, COER, UPER,
    CUPER, APER, CAPER, XER/CXER (lib/xml), JER (lib/json), ITU-T X.691
    PersonnelRecord golden, 16K/32K PER fragmentation, and 10-way transcoding. *)
@@ -46,12 +46,12 @@ struct
           ("flag", Asn1Codec.VBool true),
           ("status", Asn1Codec.VEnum {name = SOME "active", value = IntInf.fromInt 1}),
           ("code", Asn1Codec.VString "AB12"),
-          ("payload", Asn1Codec.VOctetString (valOf (Hex.decodeBytes "0102030405"))),
+          ("payload", Asn1Codec.VOctetString (valOf (Hex.decode "0102030405"))),
           ("mask", Asn1Codec.VBitString {bytes = Word8Vector.fromList [0wxA8], unusedBits = 3}),
           ("optNote", Asn1Codec.VString "hello"),
           ("defVer", Asn1Codec.VInt (IntInf.fromInt 1)),
           ("items", Asn1Codec.VSequenceOf [Asn1Codec.VInt (IntInf.fromInt 5), Asn1Codec.VInt (IntInf.fromInt 99)]),
-          ("choice", Asn1Codec.VChoice {alternative = "beta", value = Asn1Codec.VOctetString (valOf (Hex.decodeBytes "BEEF"))}),
+          ("choice", Asn1Codec.VChoice {alternative = "beta", value = Asn1Codec.VOctetString (valOf (Hex.decode "BEEF"))}),
           ("extTag", Asn1Codec.VInt (IntInf.fromInt 777))
         ],
         unknownExtensions = []
@@ -60,9 +60,7 @@ struct
         ("DER", Asn1Config.Der), ("BER", Asn1Config.Ber), ("CER", Asn1Config.Cer),
         ("OER", Asn1Config.Oer), ("COER", Asn1Config.Coer),
         ("UPER", Asn1Config.Uper), ("CUPER", Asn1Config.Cuper),
-        ("APER", Asn1Config.Aper), ("CAPER", Asn1Config.Caper),
-        ("XER", Asn1Config.Xer), ("CXER", Asn1Config.Cxer),
-        ("JER", Asn1Config.Jer)
+        ("APER", Asn1Config.Aper), ("CAPER", Asn1Config.Caper)
       ]
     in
       List.app (fn (name, r) =>
@@ -73,18 +71,24 @@ struct
         in
           check ("roundtrip under " ^ name, Asn1Codec.equal (decoded, sample))
         end) rules;
+      check ("roundtrip under XER",
+             Asn1Codec.equal (Asn1Xer.decode tgt (Asn1Xer.encode tgt sample), sample));
+      check ("roundtrip under CXER",
+             Asn1Codec.equal (Asn1Xer.decode tgt (Asn1Xer.encodeCanonical tgt sample), sample));
+      check ("roundtrip under JER",
+             Asn1Codec.equal (Asn1Jer.decode tgt (Asn1Jer.encode tgt sample), sample));
       (* Cross-syntax transcode: DER -> UPER -> COER -> CXER -> JER -> APER -> DER *)
       let
         val der0 = Asn1Codec.encodeDer tgt sample
         val uper = Asn1Codec.transcode {target = tgt, from = Asn1Config.der, to = Asn1Config.forRule Asn1Config.Uper, bytes = der0}
         val coer = Asn1Codec.transcode {target = tgt, from = Asn1Config.forRule Asn1Config.Uper, to = Asn1Config.forRule Asn1Config.Coer, bytes = uper}
-        val cxer = Asn1Codec.transcode {target = tgt, from = Asn1Config.forRule Asn1Config.Coer, to = Asn1Config.forRule Asn1Config.Cxer, bytes = coer}
-        val jer  = Asn1Codec.transcode {target = tgt, from = Asn1Config.forRule Asn1Config.Cxer, to = Asn1Config.forRule Asn1Config.Jer, bytes = cxer}
-        val aper = Asn1Codec.transcode {target = tgt, from = Asn1Config.forRule Asn1Config.Jer, to = Asn1Config.forRule Asn1Config.Aper, bytes = jer}
+        val cxer = Asn1Xer.encodeCanonical tgt (Asn1Codec.decodeCoer tgt coer)
+        val jer  = Asn1Jer.encode tgt (Asn1Xer.decode tgt cxer)
+        val aper = Asn1Codec.encodeAper tgt (Asn1Jer.decode tgt jer)
         val der1 = Asn1Codec.transcode {target = tgt, from = Asn1Config.forRule Asn1Config.Aper, to = Asn1Config.der, bytes = aper}
       in
         check ("7-hop transcode DER->UPER->COER->CXER->JER->APER->DER byte-identical",
-               Hex.encodeBytes der0 = Hex.encodeBytes der1);
+               Hex.encode der0 = Hex.encode der1);
         check ("UPER is strictly more compact than DER",
                Word8Vector.length uper < Word8Vector.length der0)
       end;
@@ -113,10 +117,10 @@ struct
       val lst = Asn1Codec.encodeCoer {schema = s, typeName = "ListU8"}
                   (Asn1Codec.VSequenceOf [Asn1Codec.VInt (IntInf.fromInt 10), Asn1Codec.VInt (IntInf.fromInt 20)])
     in
-      check ("COER U8 200 = C8", Hex.encodeBytesUpper u8 = "C8");
-      check ("COER U16 0x1234 = 1234", Hex.encodeBytesUpper u16 = "1234");
-      check ("COER S8 -1 = FF", Hex.encodeBytesUpper s8 = "FF");
-      check ("COER SEQUENCE OF quantity encoding = 01 02 0A 14", Hex.encodeBytesUpper lst = "01020A14")
+      check ("COER U8 200 = C8", Hex.encodeUpper u8 = "C8");
+      check ("COER U16 0x1234 = 1234", Hex.encodeUpper u16 = "1234");
+      check ("COER S8 -1 = FF", Hex.encodeUpper s8 = "FF");
+      check ("COER SEQUENCE OF quantity encoding = 01 02 0A 14", Hex.encodeUpper lst = "01020A14")
     end
 
   fun testPerFragmentationAndExtChoice () =
@@ -158,10 +162,63 @@ struct
              Asn1Codec.equal (Asn1Codec.decodeCoer pktTgt (Asn1Codec.encodeCoer pktTgt extCh), extCh))
     end
 
+  fun testJerXerRealStrictFormatting () =
+    let
+      val realSchema =
+        Asn1Schema.compileString Asn1Config.der
+          "RealMod DEFINITIONS AUTOMATIC TAGS ::= BEGIN Box ::= SEQUENCE { x REAL } END\n"
+      val tgt = {schema = realSchema, typeName = "Box"}
+      fun box r = Asn1Codec.VSequence {fields = [("x", Asn1Codec.VReal r)], unknownExtensions = []}
+      val negDec = box (Asn1.RealDecimal "~12.5")
+      val negIeee = box (Asn1.realFromIeee ~1.5)
+      val zero = box Asn1.RealZero
+      val negZero = box Asn1.RealNegZero
+      val posInf = box Asn1.RealPosInf
+      val negInf = box Asn1.RealNegInf
+      val nanVal = box Asn1.RealNaN
+      val jerNegDec = Byte.bytesToString (Asn1Jer.encode tgt negDec)
+      val xerNegDec = Byte.bytesToString (Asn1Xer.encode tgt negDec)
+      val jerNegIeee = Byte.bytesToString (Asn1Jer.encode tgt negIeee)
+      val xerNegIeee = Byte.bytesToString (Asn1Xer.encode tgt negIeee)
+      val jerNegZero = Byte.bytesToString (Asn1Jer.encode tgt negZero)
+      val xerPosInf = Byte.bytesToString (Asn1Xer.encode tgt posInf)
+      val xerNegInf = Byte.bytesToString (Asn1Xer.encode tgt negInf)
+      val xerNan = Byte.bytesToString (Asn1Xer.encode tgt nanVal)
+      val jerPosInf = Byte.bytesToString (Asn1Jer.encode tgt posInf)
+      val jerNegInf = Byte.bytesToString (Asn1Jer.encode tgt negInf)
+      val jerNan = Byte.bytesToString (Asn1Jer.encode tgt nanVal)
+    in
+      check ("JER REAL formats negative values with '-' never '~'",
+             String.isSubstring "-12.5" jerNegDec andalso not (String.isSubstring "~" jerNegDec)
+             andalso String.isSubstring "-1.5" jerNegIeee andalso not (String.isSubstring "~" jerNegIeee));
+      check ("XER REAL formats negative values with '-' never '~'",
+             String.isSubstring ">-12.5<" xerNegDec andalso not (String.isSubstring "~" xerNegDec)
+             andalso String.isSubstring ">-1.5<" xerNegIeee andalso not (String.isSubstring "~" xerNegIeee));
+      check ("JER REAL special values (-0, INF, -INF, NaN) and roundtrip",
+             String.isSubstring "\"-0\"" jerNegZero
+             andalso String.isSubstring "\"INF\"" jerPosInf
+             andalso String.isSubstring "\"-INF\"" jerNegInf
+             andalso String.isSubstring "\"NaN\"" jerNan
+             andalso Asn1Codec.equal (Asn1Jer.decode tgt (Asn1Jer.encode tgt zero), zero)
+             andalso Asn1Codec.equal (Asn1Jer.decode tgt (Asn1Jer.encode tgt negZero), negZero)
+             andalso Asn1Codec.equal (Asn1Jer.decode tgt (Asn1Jer.encode tgt posInf), posInf)
+             andalso Asn1Codec.equal (Asn1Jer.decode tgt (Asn1Jer.encode tgt negInf), negInf)
+             andalso Asn1Codec.equal (Asn1Jer.decode tgt (Asn1Jer.encode tgt nanVal), nanVal));
+      check ("XER REAL special values (<PLUS-INFINITY/>, <MINUS-INFINITY/>, <NOT-A-NUMBER/>) and roundtrip",
+             String.isSubstring "<PLUS-INFINITY" xerPosInf
+             andalso String.isSubstring "<MINUS-INFINITY" xerNegInf
+             andalso String.isSubstring "<NOT-A-NUMBER" xerNan
+             andalso Asn1Codec.equal (Asn1Xer.decode tgt (Asn1Xer.encode tgt zero), zero)
+             andalso Asn1Codec.equal (Asn1Xer.decode tgt (Asn1Xer.encode tgt posInf), posInf)
+             andalso Asn1Codec.equal (Asn1Xer.decode tgt (Asn1Xer.encode tgt negInf), negInf)
+             andalso Asn1Codec.equal (Asn1Xer.decode tgt (Asn1Xer.encode tgt nanVal), nanVal))
+    end
+
   val suite = Test.describe "asn1/packed" [
     Test.it "all-12-transfer-syntaxes-and-transcode" testAllTransferSyntaxesAndTranscode,
     Test.it "oer-fixed-width-and-quantity" testOerFixedWidthAndQuantity,
-    Test.it "per-fragmentation-and-extensions" testPerFragmentationAndExtChoice
+    Test.it "per-fragmentation-and-extensions" testPerFragmentationAndExtChoice,
+    Test.it "jer-xer-real-strict-formatting" testJerXerRealStrictFormatting
   ]
 end
 

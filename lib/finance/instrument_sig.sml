@@ -3,7 +3,7 @@
    `CustomContract` payoffs, with lossless lowering to `Contract.t`, directed
    `trade` perspective, and `portfolio` containers.
 
-   Area: Finance *)
+   Area: Mathematics, time, and finance *)
 signature INSTRUMENT =
 sig
   (* Option payoff parity (call vs. put). *)

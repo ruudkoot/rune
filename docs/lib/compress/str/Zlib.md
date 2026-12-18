@@ -1,6 +1,6 @@
 # structure Zlib
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **Zlib**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **Zlib**
 
 |  |  |
 | --- | --- |

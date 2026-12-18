@@ -16,11 +16,13 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`Html`](str/Html.md) | :> | [`HTML`](sig/HTML.md) |  |  | [lib/html/html.sml](../../../lib/html/html.sml) |
 | [`HtmlBuild`](str/HtmlBuild.md) | :> | [`HTML_BUILD`](sig/HTML_BUILD.md) |  |  | [lib/html/html\_build.sml](../../../lib/html/html_build.sml) |
+| [`HtmlCascade`](str/HtmlCascade.md) |  | *none* |  | an application of `CssCascadeFn` | [lib/html/html\_select.sml](../../../lib/html/html_select.sml) |
 | [`HtmlConfig`](str/HtmlConfig.md) | :> | [`HTML_CONFIG`](sig/HTML_CONFIG.md) |  |  | [lib/html/html\_config.sml](../../../lib/html/html_config.sml) |
 | [`HtmlCursor`](str/HtmlCursor.md) | :> | [`HTML_CURSOR`](sig/HTML_CURSOR.md) |  |  | [lib/html/html\_cursor.sml](../../../lib/html/html_cursor.sml) |
+| [`HtmlDoc`](str/HtmlDoc.md) | :> | [`HTML_DOC`](sig/HTML_DOC.md) |  |  | [lib/html/html\_doc.sml](../../../lib/html/html_doc.sml) |
 | [`HtmlPos`](str/HtmlPos.md) | :> | [`HTML_POS`](sig/HTML_POS.md) |  |  | [lib/html/html\_pos.sml](../../../lib/html/html_pos.sml) |
 | [`HtmlSanitize`](str/HtmlSanitize.md) | :> | [`HTML_SANITIZE`](sig/HTML_SANITIZE.md) |  |  | [lib/html/html\_sanitize.sml](../../../lib/html/html_sanitize.sml) |
-| [`HtmlSelect`](str/HtmlSelect.md) | :> | [`HTML_SELECT`](sig/HTML_SELECT.md) |  |  | [lib/html/html\_select.sml](../../../lib/html/html_select.sml) |
+| [`HtmlSelect`](str/HtmlSelect.md) |  | *none* |  | an application of `CssSelectFn` | [lib/html/html\_select.sml](../../../lib/html/html_select.sml) |
 | [`HtmlStream`](str/HtmlStream.md) | :> | [`HTML_STREAM`](sig/HTML_STREAM.md) |  |  | [lib/html/html\_stream.sml](../../../lib/html/html_stream.sml) |
 | [`HtmlValidate`](str/HtmlValidate.md) | :> | [`HTML_VALIDATE`](sig/HTML_VALIDATE.md) |  |  | [lib/html/html\_validate.sml](../../../lib/html/html_validate.sml) |
 

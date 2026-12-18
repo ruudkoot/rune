@@ -184,21 +184,19 @@ struct
       | _ => Disallowed2008
 
   fun bidiClass (cp : int) : bidi_class =
-    if cp < 0 orelse cp > 0x10FFFF then BidiL
-    else
-      case lookupRange (D.bidi ()) cp of
-        0 => BidiL
-      | 1 => BidiR
-      | 2 => BidiAL
-      | 3 => BidiEN
-      | 4 => BidiES
-      | 5 => BidiCS
-      | 6 => BidiET
-      | 7 => BidiON
-      | 8 => BidiBN
-      | 9 => BidiNSM
-      | 10 => BidiAN
-      | _ => BidiOther
+    case Bidi.bidiClass cp of
+      Bidi.L => BidiL
+    | Bidi.R => BidiR
+    | Bidi.AL => BidiAL
+    | Bidi.EN => BidiEN
+    | Bidi.ES => BidiES
+    | Bidi.CS => BidiCS
+    | Bidi.ET => BidiET
+    | Bidi.ON => BidiON
+    | Bidi.BN => BidiBN
+    | Bidi.NSM => BidiNSM
+    | Bidi.AN => BidiAN
+    | _ => BidiOther
 
   fun isBidiDomainChar (cp : int) : bool =
     if cp < 0x0590 then false
@@ -210,24 +208,19 @@ struct
       | _ => false
 
   fun joiningType (cp : int) : joining_type =
-    if cp < 0x00AD orelse cp > 0x10FFFF then JoinU
-    else
-      case lookupRange (D.joining ()) cp of
-        0 => JoinU
-      | 1 => JoinC
-      | 2 => JoinT
-      | 3 => JoinL
-      | 4 => JoinR
-      | 5 => JoinD
-      | _ => JoinU
+    case Script.joiningType cp of
+      Script.JoinU => JoinU
+    | Script.JoinC => JoinC
+    | Script.JoinT => JoinT
+    | Script.JoinL => JoinL
+    | Script.JoinR => JoinR
+    | Script.JoinD => JoinD
 
-  fun scriptCode (cp : int) : int =
-    if cp < 0x0370 orelse cp > 0x10FFFF then 0
-    else lookupRange (D.contextoScript ()) cp
-
-  fun isGreekScript cp = scriptCode cp = 1
-  fun isHebrewScript cp = scriptCode cp = 2
-  fun isJapaneseOrHanScript cp = scriptCode cp = 3
+  fun isGreekScript cp = Script.script cp = "Grek"
+  fun isHebrewScript cp = Script.script cp = "Hebr"
+  fun isJapaneseOrHanScript cp =
+    let val sc = Script.script cp
+    in sc = "Hira" orelse sc = "Kana" orelse sc = "Hani" end
 
   fun decimalZeroBase (cp : int) : int option =
     if cp >= 0x30 andalso cp <= 0x39 then SOME 0x30

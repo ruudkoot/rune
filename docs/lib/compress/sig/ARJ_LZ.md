@@ -1,6 +1,6 @@
 # signature ARJ_LZ
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **ARJ_LZ**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **ARJ_LZ**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # signature PKI_VERIFY
 
-[Public Key Infrastructure](../README.md) &rsaquo; Cryptography &rsaquo; **PKI_VERIFY**
+[Public Key Infrastructure](../README.md) &rsaquo; Cryptography and digests &rsaquo; **PKI_VERIFY**
 
 |  |  |
 | --- | --- |

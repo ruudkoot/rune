@@ -1,6 +1,6 @@
 # structure HkdfSha512
 
-[Digests](../README.md) &rsaquo; Digests &rsaquo; [Structures](../structures.md) &rsaquo; **HkdfSha512**
+[Digests](../README.md) &rsaquo; Cryptography and digests &rsaquo; [Structures](../structures.md) &rsaquo; **HkdfSha512**
 
 |  |  |
 | --- | --- |

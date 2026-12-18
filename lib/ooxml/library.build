@@ -3,7 +3,7 @@
    and losslessly surgically updating WordprocessingML (.docx), SpreadsheetML
    (.xlsx), and PresentationML (.pptx), DrawingML, OMML math, Charts, and
    formulas (docs/plans/lib/ooxml.md, M4-M10). *)
-requires binary collections unicode encoding uri digest calendar pretty xml xdm xpath xsd color geom2d geom3d image png jpeg tiff math finance font archive zip opc mathml end
+requires collections unicode encoding calendar pretty xml xsd color geom2d image font zip opc mathml formula end
 exports (signature OOXML_NS, structure OoxmlNs,
          signature OOXML_UNIT, structure OoxmlUnit,
          signature OOXML_COLOR, structure OoxmlColor,

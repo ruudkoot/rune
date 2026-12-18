@@ -104,7 +104,7 @@ struct
       | 0x9E => SOME 0x017E
       | 0x9F => SOME 0x0178
       | _ => NONE
-  (* WHATWG §13.2.6.5: the 37 SVG element names whose case the parser restores. *)
+  (* WHATWG section 13.2.6.5: the 37 SVG element names whose case the parser restores. *)
   fun adjustSvgTagName (n : string) : string =
     case n of
         "altglyph" => "altGlyph"
@@ -146,7 +146,7 @@ struct
       | "textpath" => "textPath"
       | _ => n
 
-  (* WHATWG §13.2.6.5 "adjust SVG attributes": the 58 SVG attribute names whose case the parser restores. *)
+  (* WHATWG section 13.2.6.5 "adjust SVG attributes": the 58 SVG attribute names whose case the parser restores. *)
   fun adjustSvgAttrName (n : string) : string =
     case n of
         "attributename" => "attributeName"

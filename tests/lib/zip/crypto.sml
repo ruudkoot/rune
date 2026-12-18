@@ -1,4 +1,4 @@
-(* libraries: test/unit binary random encoding compress *)
+(* libraries: test/unit binary random encoding checksum compress *)
 (* ZipCrypto: RFC 6070 PBKDF2-HMAC-SHA1 KATs, Traditional PKWARE ZipCrypto
    (CRC & bit-3 dosTime check bytes), WinZip AE-1/AE-2 AES-128/192/256 CTR +
    constant-time HMAC-SHA1-80 verification, wrong-password and tamper tests,
@@ -19,10 +19,10 @@ struct
         iterations = 4096, dkLen = 25
       }
     in
-      check ("RFC 6070 c=1", Hex.encodeBytes dk1 = "0c60c80f961f0e71f3a9b524af6012062fe037a6");
-      check ("RFC 6070 c=2", Hex.encodeBytes dk2 = "ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957");
-      check ("RFC 6070 c=4096", Hex.encodeBytes dk4096 = "4b007901b765489abead49d926f721d065a429c1");
-      check ("RFC 6070 multi-block 25 bytes", Hex.encodeBytes dk25 = "3d2eec4fe41c849b80c8d83662c0e44a8b291a964cf2f07038")
+      check ("RFC 6070 c=1", Hex.encode dk1 = "0c60c80f961f0e71f3a9b524af6012062fe037a6");
+      check ("RFC 6070 c=2", Hex.encode dk2 = "ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957");
+      check ("RFC 6070 c=4096", Hex.encode dk4096 = "4b007901b765489abead49d926f721d065a429c1");
+      check ("RFC 6070 multi-block 25 bytes", Hex.encode dk25 = "3d2eec4fe41c849b80c8d83662c0e44a8b291a964cf2f07038")
     end
 
   fun testTraditionalAndAesCiphers () =
@@ -123,11 +123,33 @@ struct
       Zip.close a
     end
 
+  fun testDefaultAesDistinctSaltsBug1 () =
+    let
+      val h = Zip.makeEntryHeader "secret.txt"
+      val hdr : Zip.entry_header = {
+        name = #name h, kind = #kind h, method = SOME ZipFormat.Deflate, deflateLevel = NONE,
+        mtime = #mtime h, dosTime = #dosTime h, unixMode = #unixMode h, externalAttrs = #externalAttrs h,
+        comment = "", extra = [], encryption = SOME (ZipFormat.WinZipAe2 ZipFormat.Aes256, "same-pw")
+      }
+      val payload = Byte.stringToBytes "Deterministic Bug #1 salt regression payload!"
+      val z1 = Zip.createBytes Zip.defaultWriteOptions [{header = hdr, data = payload}]
+      val z2 = Zip.createBytes Zip.defaultWriteOptions [{header = hdr, data = payload}]
+      val a1 = Zip.openBytes z1
+      val a2 = Zip.openBytes z2
+      val p1 = Zip.readEntryWithPassword (a1, Option.valOf (Zip.find (a1, "secret.txt")), "same-pw")
+      val p2 = Zip.readEntryWithPassword (a2, Option.valOf (Zip.find (a2, "secret.txt")), "same-pw")
+      val () = (Zip.close a1; Zip.close a2)
+    in
+      check ("Bug #1: rngSeed = NONE produces distinct AES salts/ciphertexts", z1 <> z2);
+      check ("Bug #1: both distinct AES ZIPs decrypt cleanly", p1 = payload andalso p2 = payload)
+    end
+
   val tests =
     Test.describe "zip/crypto"
       [Test.it "pbkdf2-rfc6070" testPbkdf2Rfc6070,
        Test.it "traditional-and-aes-ciphers" testTraditionalAndAesCiphers,
-       Test.it "encrypted-zip-archives" testEncryptedZipArchives]
+       Test.it "encrypted-zip-archives" testEncryptedZipArchives,
+       Test.it "default-aes-distinct-salts-bug1" testDefaultAesDistinctSaltsBug1]
 end
 
 structure ZipCryptoMain =

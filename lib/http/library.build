@@ -1,6 +1,6 @@
 (* Pure Standard ML '97 HTTP/1.1, HTTP/2, HTTP/3, HTTPS, WebSocket, and SSE
    client and server library (docs/plans/lib/http.md, M4-M9). Rune-only (AGENTS.md). *)
-requires binary collections unicode encoding idna uri digest calendar pretty json compress crypto pki net/addr net tls quic end
+requires binary unicode encoding uri digest calendar json compress crypto net/addr net tls quic end
 exports (signature HTTP_ERROR, structure HttpError,
          signature HTTP_LIMITS, structure HttpLimits,
          signature HTTP_TYPES, structure HttpTypes,
@@ -31,6 +31,7 @@ annotate "demand" in
   http1.sml
   http_hpack_sig.sml
   http_hpack.sml
+  http_headers.sml
   http2_sig.sml
   http2.sml
   http_qpack_sig.sml

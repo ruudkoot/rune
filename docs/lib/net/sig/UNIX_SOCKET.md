@@ -1,6 +1,6 @@
 # signature UNIX_SOCKET
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; **UNIX_SOCKET**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; **UNIX_SOCKET**
 
 |  |  |
 | --- | --- |

@@ -3,7 +3,7 @@
    Supports raw `.tar` and streaming `.tar.{gz,bz2,xz,zst,lz4}`, PAX 1.0 sparse
    entries, raw entry copying, and sequential pull reading directly off pipes.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature TAR_STREAM =
 sig
   (* Mutable streaming TAR writer. *)
@@ -27,7 +27,7 @@ sig
   (* ---- Streaming Writer ---- *)
 
   (* `newWriter opts sink` creates a constant-memory streaming TAR writer targeting `sink` (seekable or non-seekable pipe). *)
-  val newWriter : Tar.write_options -> ArchiveIo.sink -> writer
+  val newWriter : Tar.write_options -> ByteSink.sink -> writer
 
   (* `writeToFile opts path` opens `path` and returns a streaming TAR writer. *)
   val writeToFile : Tar.write_options -> string -> writer

@@ -1,7 +1,7 @@
 (* RFC 9000 section 19 and RFC 9221 QUIC frame codecs and packet-number-space
    legality checks.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `QUIC_TYPES`, `QUIC_PACKET`, `QUIC_CONN` *)
 signature QUIC_FRAME =

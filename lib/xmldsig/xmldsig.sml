@@ -13,37 +13,11 @@ struct
   val uriExcC14n = "http://www.w3.org/2001/10/xml-exc-c14n#"
   val uriExcC14nCom = "http://www.w3.org/2001/10/xml-exc-c14n#WithComments"
 
-  datatype digest_alg = DSha1 | DSha256 | DSha384 | DSha512
-
-  datatype sig_alg =
-      RsaSha1
-    | RsaSha256
-    | RsaSha384
-    | RsaSha512
-    | EcdsaSha256
-    | EcdsaSha384
-
-  datatype public_key =
-      PubRsa of {n : IntInf.int, e : IntInf.int}
-    | PubEcdsaP256 of {x : IntInf.int, y : IntInf.int}
-    | PubEcdsaP384 of {x : IntInf.int, y : IntInf.int}
-    | PubUnknown of string
-
-  type cert_info = {
-    subject : string,
-    issuer : string,
-    serialHex : string,
-    notBefore : DateTime.instant option,
-    notAfter : DateTime.instant option,
-    publicKey : public_key,
-    der : Word8Vector.vector
-  }
-
-  datatype private_key =
-      RsaKey of {n : IntInf.int, e : IntInf.int, d : IntInf.int}
-    | EcdsaP256Key of {d : IntInf.int}
-    | EcdsaP384Key of {d : IntInf.int}
-    | Pkcs8Der of Word8Vector.vector
+  type digest_alg = PkiAlg.hash_alg
+  type sig_alg = PkiAlg.sig_alg
+  datatype public_key = datatype PkiKey.public_key
+  type cert_info = X509.certificate
+  datatype private_key = datatype PkiKey.private_key
 
   type xades_info = {
     signingTime : DateTime.instant option,
@@ -73,49 +47,71 @@ struct
 
   (* ---- Digest & Algorithm URIs ---- *)
 
-  fun digestBytes (alg : digest_alg, bv : Word8Vector.vector) : Word8Vector.vector =
-    case alg of
-      DSha1 => Sha1.digestBytes bv
-    | DSha256 => Sha256.digestBytes bv
-    | DSha384 => Sha384.digestBytes bv
-    | DSha512 => Sha512.digestBytes bv
+  val uriEnveloped = "http://www.w3.org/2000/09/xmldsig#enveloped-signature"
 
-  fun digestUri DSha1 = "http://www.w3.org/2000/09/xmldsig#sha1"
-    | digestUri DSha256 = "http://www.w3.org/2001/04/xmlenc#sha256"
-    | digestUri DSha384 = "http://www.w3.org/2001/04/xmldsig-more#sha384"
-    | digestUri DSha512 = "http://www.w3.org/2001/04/xmlenc#sha512"
+  fun digestBytes (alg : digest_alg, bv : Word8Vector.vector) : Word8Vector.vector =
+    PkiAlg.hashBytes (alg, bv)
+
+  fun digestUri PkiAlg.Sha1 = "http://www.w3.org/2000/09/xmldsig#sha1"
+    | digestUri PkiAlg.Sha224 = "http://www.w3.org/2001/04/xmldsig-more#sha224"
+    | digestUri PkiAlg.Sha256 = "http://www.w3.org/2001/04/xmlenc#sha256"
+    | digestUri PkiAlg.Sha384 = "http://www.w3.org/2001/04/xmldsig-more#sha384"
+    | digestUri PkiAlg.Sha512 = "http://www.w3.org/2001/04/xmlenc#sha512"
+    | digestUri PkiAlg.Sha3_256 = "http://www.w3.org/2007/05/xmldsig-more#sha3-256"
+    | digestUri PkiAlg.Sha3_384 = "http://www.w3.org/2007/05/xmldsig-more#sha3-384"
+    | digestUri PkiAlg.Sha3_512 = "http://www.w3.org/2007/05/xmldsig-more#sha3-512"
+    | digestUri PkiAlg.Md5 = raise SigError "MD5 is not supported for XMLDSig DigestMethod"
 
   fun parseDigestUri s =
     case s of
-      "http://www.w3.org/2000/09/xmldsig#sha1" => SOME DSha1
-    | "http://www.w3.org/2001/04/xmlenc#sha256" => SOME DSha256
-    | "http://www.w3.org/2001/04/xmldsig-more#sha384" => SOME DSha384
-    | "http://www.w3.org/2001/04/xmlenc#sha512" => SOME DSha512
+      "http://www.w3.org/2000/09/xmldsig#sha1" => SOME PkiAlg.Sha1
+    | "http://www.w3.org/2001/04/xmldsig-more#sha224" => SOME PkiAlg.Sha224
+    | "http://www.w3.org/2001/04/xmlenc#sha256" => SOME PkiAlg.Sha256
+    | "http://www.w3.org/2001/04/xmldsig-more#sha384" => SOME PkiAlg.Sha384
+    | "http://www.w3.org/2001/04/xmlenc#sha512" => SOME PkiAlg.Sha512
+    | "http://www.w3.org/2007/05/xmldsig-more#sha3-256" => SOME PkiAlg.Sha3_256
+    | "http://www.w3.org/2007/05/xmldsig-more#sha3-384" => SOME PkiAlg.Sha3_384
+    | "http://www.w3.org/2007/05/xmldsig-more#sha3-512" => SOME PkiAlg.Sha3_512
     | _ => NONE
 
-  fun sigUri RsaSha1 = "http://www.w3.org/2000/09/xmldsig#rsa-sha1"
-    | sigUri RsaSha256 = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"
-    | sigUri RsaSha384 = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha384"
-    | sigUri RsaSha512 = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha512"
-    | sigUri EcdsaSha256 = "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256"
-    | sigUri EcdsaSha384 = "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384"
+  fun sigUri (PkiAlg.RsaPkcs1 PkiAlg.Sha1) = "http://www.w3.org/2000/09/xmldsig#rsa-sha1"
+    | sigUri (PkiAlg.RsaPkcs1 PkiAlg.Sha256) = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"
+    | sigUri (PkiAlg.RsaPkcs1 PkiAlg.Sha384) = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha384"
+    | sigUri (PkiAlg.RsaPkcs1 PkiAlg.Sha512) = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha512"
+    | sigUri (PkiAlg.Ecdsa PkiAlg.Sha256) = "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256"
+    | sigUri (PkiAlg.Ecdsa PkiAlg.Sha384) = "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384"
+    | sigUri (PkiAlg.Ecdsa PkiAlg.Sha512) = "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha512"
+    | sigUri (PkiAlg.RsaPss {hash = PkiAlg.Sha256, ...}) = "http://www.w3.org/2007/05/xmldsig-more#sha256-rsa-MGF1"
+    | sigUri (PkiAlg.RsaPss {hash = PkiAlg.Sha384, ...}) = "http://www.w3.org/2007/05/xmldsig-more#sha384-rsa-MGF1"
+    | sigUri (PkiAlg.RsaPss {hash = PkiAlg.Sha512, ...}) = "http://www.w3.org/2007/05/xmldsig-more#sha512-rsa-MGF1"
+    | sigUri PkiAlg.Ed25519 = "http://www.w3.org/2021/04/xmldsig-more#eddsa-ed25519"
+    | sigUri PkiAlg.Ed448 = "http://www.w3.org/2021/04/xmldsig-more#eddsa-ed448"
+    | sigUri _ = raise SigError "unsupported XMLDSig SignatureMethod algorithm"
 
   fun parseSigUri s =
     case s of
-      "http://www.w3.org/2000/09/xmldsig#rsa-sha1" => SOME RsaSha1
-    | "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256" => SOME RsaSha256
-    | "http://www.w3.org/2001/04/xmldsig-more#rsa-sha384" => SOME RsaSha384
-    | "http://www.w3.org/2001/04/xmldsig-more#rsa-sha512" => SOME RsaSha512
-    | "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256" => SOME EcdsaSha256
-    | "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384" => SOME EcdsaSha384
+      "http://www.w3.org/2000/09/xmldsig#rsa-sha1" => SOME (PkiAlg.RsaPkcs1 PkiAlg.Sha1)
+    | "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256" => SOME (PkiAlg.RsaPkcs1 PkiAlg.Sha256)
+    | "http://www.w3.org/2001/04/xmldsig-more#rsa-sha384" => SOME (PkiAlg.RsaPkcs1 PkiAlg.Sha384)
+    | "http://www.w3.org/2001/04/xmldsig-more#rsa-sha512" => SOME (PkiAlg.RsaPkcs1 PkiAlg.Sha512)
+    | "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256" => SOME (PkiAlg.Ecdsa PkiAlg.Sha256)
+    | "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384" => SOME (PkiAlg.Ecdsa PkiAlg.Sha384)
+    | "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha512" => SOME (PkiAlg.Ecdsa PkiAlg.Sha512)
+    | "http://www.w3.org/2007/05/xmldsig-more#sha256-rsa-MGF1" =>
+        SOME (PkiAlg.RsaPss {hash = PkiAlg.Sha256, mgfHash = PkiAlg.Sha256, saltLen = 32})
+    | "http://www.w3.org/2007/05/xmldsig-more#sha384-rsa-MGF1" =>
+        SOME (PkiAlg.RsaPss {hash = PkiAlg.Sha384, mgfHash = PkiAlg.Sha384, saltLen = 48})
+    | "http://www.w3.org/2007/05/xmldsig-more#sha512-rsa-MGF1" =>
+        SOME (PkiAlg.RsaPss {hash = PkiAlg.Sha512, mgfHash = PkiAlg.Sha512, saltLen = 64})
+    | "http://www.w3.org/2021/04/xmldsig-more#eddsa-ed25519" => SOME PkiAlg.Ed25519
+    | "http://www.w3.org/2021/04/xmldsig-more#eddsa-ed448" => SOME PkiAlg.Ed448
     | _ => NONE
 
-  fun sigDigestAlg RsaSha1 = DSha1
-    | sigDigestAlg RsaSha256 = DSha256
-    | sigDigestAlg RsaSha384 = DSha384
-    | sigDigestAlg RsaSha512 = DSha512
-    | sigDigestAlg EcdsaSha256 = DSha256
-    | sigDigestAlg EcdsaSha384 = DSha384
+  fun sigDigestAlg (PkiAlg.RsaPkcs1 h) = h
+    | sigDigestAlg (PkiAlg.RsaPss {hash, ...}) = hash
+    | sigDigestAlg (PkiAlg.Ecdsa h) = h
+    | sigDigestAlg PkiAlg.Ed25519 = PkiAlg.Sha512
+    | sigDigestAlg PkiAlg.Ed448 = PkiAlg.Sha512
 
   fun c14nFormOfUri (uri : string, incPrefs : string list) : Xml.canonical_form option =
     if uri = uriC14n10 then SOME (Xml.W3cC14n1_0 {withComments = false})
@@ -128,82 +124,25 @@ struct
 
   (* ---- Bridge to lib/crypto & lib/pki ---- *)
 
-  fun toPkiSigAlg alg =
-    case alg of
-      RsaSha1 => PkiAlg.RsaPkcs1 PkiAlg.Sha1
-    | RsaSha256 => PkiAlg.RsaPkcs1 PkiAlg.Sha256
-    | RsaSha384 => PkiAlg.RsaPkcs1 PkiAlg.Sha384
-    | RsaSha512 => PkiAlg.RsaPkcs1 PkiAlg.Sha512
-    | EcdsaSha256 => PkiAlg.Ecdsa PkiAlg.Sha256
-    | EcdsaSha384 => PkiAlg.Ecdsa PkiAlg.Sha384
-
-  fun toPkiPriv (k : private_key) : PkiKey.private_key =
-    (case k of
-       RsaKey {n, e, d} =>
-         PkiKey.PrivRsa {n = n, e = e, d = d, p = NONE, q = NONE, dP = NONE, dQ = NONE, qInv = NONE}
-     | EcdsaP256Key {d} => PkiKey.PrivEc {curve = Ec.P256, d = d, pub = Ec.publicFromScalar Ec.P256 d}
-     | EcdsaP384Key {d} => PkiKey.PrivEc {curve = Ec.P384, d = d, pub = Ec.publicFromScalar Ec.P384 d}
-     | Pkcs8Der der => PkiKey.parsePrivateDer PkiConfig.defaultLimits der)
-    handle PkiConfig.PkiError {message, ...} => raise SigError message
-         | Ec.EcError {message, ...} => raise SigError message
-
-  fun fromPkiPub (pk : PkiKey.public_key) : public_key =
-    case pk of
-      PkiKey.PubRsa {n, e} => PubRsa {n = n, e = e}
-    | PkiKey.PubEc {curve = Ec.P256, point = {x, y}} => PubEcdsaP256 {x = x, y = y}
-    | PkiKey.PubEc {curve = Ec.P384, point = {x, y}} => PubEcdsaP384 {x = x, y = y}
-    | _ => PubUnknown "other-pki-key"
-
-  fun toPkiPub (pk : public_key) : PkiKey.public_key option =
-    case pk of
-      PubRsa {n, e} => SOME (PkiKey.PubRsa {n = n, e = e})
-    | PubEcdsaP256 {x, y} => SOME (PkiKey.PubEc {curve = Ec.P256, point = {x = x, y = y}})
-    | PubEcdsaP384 {x, y} => SOME (PkiKey.PubEc {curve = Ec.P384, point = {x = x, y = y}})
-    | PubUnknown _ => NONE
-
   fun signBytes (alg : sig_alg, priv : private_key, data : Word8Vector.vector) : Word8Vector.vector =
-    let
-      val pk = toPkiPriv priv
-      val rng = CryptoRandom.drbgFromSeed (Sha256.digestBytes data)
-    in
-      PkiKey.signRaw rng {key = pk, alg = toPkiSigAlg alg, data = data}
-      handle PkiConfig.PkiError {message, ...} => raise SigError message
-           | Rsa.RsaError {message, ...} => raise SigError message
-           | Ec.EcError {message, ...} => raise SigError message
-    end
+    PkiKey.signRaw CryptoRandom.OsRandom {key = priv, alg = alg, data = data}
+    handle PkiConfig.PkiError {message, ...} => raise SigError message
+         | CryptoError.CryptoError {message, ...} => raise SigError message
+         | CryptoRandom.EntropyUnavailable m => raise SigError m
 
   fun verifyBytes (alg : sig_alg, pub : public_key, data : Word8Vector.vector, sigBytes : Word8Vector.vector) : bool =
-    case toPkiPub pub of
-      NONE => false
-    | SOME pk => PkiKey.verifyRaw {key = pk, alg = toPkiSigAlg alg, data = data, sigBytes = sigBytes}
+    PkiKey.verifyRaw {key = pub, alg = alg, data = data, sigBytes = sigBytes}
 
   fun parseCertDer (der : Word8Vector.vector) : cert_info =
-    let
-      val c = X509.parseDerWith (PkiConfig.WebPkiCompat, PkiConfig.defaultLimits) der
-        handle PkiConfig.PkiError {message, ...} => raise SigError ("X.509 DER error: " ^ message)
-      val serBytes =
-        let val s = #serialNumber c
-            val sPos = if IntInf.< (s, IntInf.fromInt 0) then IntInf.fromInt 0 else s
-            val bl = Int.max (1, BigIntCrypto.byteLength sPos)
-        in BigIntCrypto.i2osp (sPos, bl) end
-    in
-      {
-        subject = PkiName.toRfc4514 (#subject c),
-        issuer = PkiName.toRfc4514 (#issuer c),
-        serialHex = Hex.fromBytes (Byte.bytesToString serBytes),
-        notBefore = SOME (#notBefore c),
-        notAfter = SOME (#notAfter c),
-        publicKey = fromPkiPub (#publicKey c),
-        der = der
-      }
-    end
+    X509.parseDerWith (PkiConfig.WebPkiCompat, PkiConfig.defaultLimits) der
+    handle PkiConfig.PkiError {message, ...} => raise SigError ("X.509 DER error: " ^ message)
 
   fun makeSelfSignedCertDer {subjectCn : string, privateKey : private_key} : Word8Vector.vector =
     let
-      val pk = toPkiPriv privateKey
       val sigAlg =
-        case pk of
+        case privateKey of
           PkiKey.PrivRsa _ => PkiAlg.RsaPkcs1 PkiAlg.Sha256
+        | PkiKey.PrivEc {curve = Ec.P521, ...} => PkiAlg.Ecdsa PkiAlg.Sha512
         | PkiKey.PrivEc {curve = Ec.P384, ...} => PkiAlg.Ecdsa PkiAlg.Sha384
         | PkiKey.PrivEc _ => PkiAlg.Ecdsa PkiAlg.Sha256
         | PkiKey.PrivEd25519 _ => PkiAlg.Ed25519
@@ -211,13 +150,12 @@ struct
         | _ => raise SigError "unsupported signing key for self-signed certificate"
       val nb = CalendarFormat.fromRfc3339 {leapMode = DateTime.RejectLeapSecond, leapTable = DateTime.defaultIersLeapTable} "2026-01-01T00:00:00Z"
       val na = CalendarFormat.fromRfc3339 {leapMode = DateTime.RejectLeapSecond, leapTable = DateTime.defaultIersLeapTable} "2036-01-01T00:00:00Z"
-      val rng = CryptoRandom.drbgFromSeed (Byte.stringToBytes ("xmldsig-cert:" ^ subjectCn))
-      val cert = X509Builder.issue rng {
+      val cert = X509Builder.issue CryptoRandom.OsRandom {
         serialNumber = SOME (IntInf.fromInt 1),
         issuer = PkiName.fromCommonName subjectCn,
-        issuerKey = pk, issuerCert = NONE,
+        issuerKey = privateKey, issuerCert = NONE,
         subject = PkiName.fromCommonName subjectCn,
-        subjectPublicKey = PkiKey.publicOf pk,
+        subjectPublicKey = PkiKey.publicOf privateKey,
         sigAlg = sigAlg, notBefore = nb, notAfter = na, extensions = []
       }
     in #rawDer cert end
@@ -254,7 +192,35 @@ struct
         end
     in search (rootInh, root) end
 
-  fun extractXades (sigRoot : Xml.element) : xades_info option =
+  type xades_cert_check = {
+    algUri : string option,
+    digestBytes : Word8Vector.vector option,
+    digestMalformed : bool,
+    serialText : string option
+  }
+
+  fun inclusivePrefixesOf (el : Xml.element) : string list =
+    case List.find (fn ch => #localName (#name ch) = "InclusiveNamespaces") (Xml.childElements el) of
+      SOME incEl =>
+        (case Xml.attrVal (incEl, "PrefixList") of SOME pl => String.tokens Char.isSpace pl | NONE => [])
+    | NONE => []
+
+  fun stripEnveloped (el : Xml.element) : Xml.element =
+    let
+      fun isSig (e : Xml.element) =
+        #localName (#name e) = "Signature"
+        andalso (case #uri (#name e) of SOME u => u = nsDs | NONE => false)
+      fun stripNode (Xml.Element ch) =
+            if isSig ch then NONE else SOME (Xml.Element (stripEl ch))
+        | stripNode n = SOME n
+      and stripEl (e : Xml.element) : Xml.element =
+        {name = #name e, attributes = #attributes e, namespaces = #namespaces e,
+         children = List.mapPartial stripNode (#children e)}
+    in
+      stripEl el
+    end
+
+  fun extractXadesFull (sigRoot : Xml.element) : (xades_info * xades_cert_check option) option =
     let
       fun findQp [] = NONE
         | findQp (ob :: rest) =
@@ -280,24 +246,48 @@ struct
                                      {leapMode = DateTime.RejectLeapSecond, leapTable = DateTime.defaultIersLeapTable}
                                      (Ascii.trim (Xml.textContent stEl)))
                              handle _ => NONE)
-                      val certDigOpt =
+                      val (certDigOpt, certCheckOpt) =
                         case Xml.findChild (ssp, {uri = SOME nsXades, localName = "SigningCertificate"}) of
-                          NONE => NONE
+                          NONE => (NONE, NONE)
                         | SOME sc =>
                             (case Xml.findChild (sc, {uri = SOME nsXades, localName = "Cert"}) of
-                               NONE => NONE
+                               NONE => (NONE, SOME {algUri = NONE, digestBytes = NONE, digestMalformed = true, serialText = NONE})
                              | SOME c =>
-                                 (case Xml.findChild (c, {uri = SOME nsXades, localName = "CertDigest"}) of
-                                    NONE => NONE
-                                  | SOME cd =>
-                                      (case Xml.findChild (cd, {uri = SOME nsDs, localName = "DigestValue"}) of
-                                         NONE => NONE
-                                       | SOME dv =>
-                                           Option.map (Hex.fromBytes o Byte.bytesToString) (Base64.decode (stripWhitespace (Xml.textContent dv))))))
+                                 let
+                                   val (algU, digBytes, digBad) =
+                                     case Xml.findChild (c, {uri = SOME nsXades, localName = "CertDigest"}) of
+                                       NONE => (NONE, NONE, true)
+                                     | SOME cd =>
+                                         let
+                                           val aU =
+                                             case Xml.findChild (cd, {uri = SOME nsDs, localName = "DigestMethod"}) of
+                                               SOME dm => Xml.attrVal (dm, "Algorithm")
+                                             | NONE => NONE
+                                           val (db, bad) =
+                                             case Xml.findChild (cd, {uri = SOME nsDs, localName = "DigestValue"}) of
+                                               NONE => (NONE, true)
+                                             | SOME dv =>
+                                                 (case Base64.decode (stripWhitespace (Xml.textContent dv)) of
+                                                    SOME bs => (SOME bs, false)
+                                                  | NONE => (NONE, true))
+                                         in (aU, db, bad) end
+                                   val serText =
+                                     case Xml.findChild (c, {uri = SOME nsXades, localName = "IssuerSerial"}) of
+                                       NONE => NONE
+                                     | SOME isEl =>
+                                         (case Xml.findChild (isEl, {uri = SOME nsDs, localName = "X509SerialNumber"}) of
+                                            NONE => NONE
+                                          | SOME snEl => SOME (Ascii.trim (Xml.textContent snEl)))
+                                 in
+                                   (Option.map Hex.encode digBytes,
+                                    SOME {algUri = algU, digestBytes = digBytes, digestMalformed = digBad, serialText = serText})
+                                 end)
                     in
-                      SOME {signingTime = stOpt, certDigestHex = certDigOpt}
+                      SOME ({signingTime = stOpt, certDigestHex = certDigOpt}, certCheckOpt)
                     end))
     end
+
+  exception UnsupportedTransform of string
 
   fun verifyReference (sigRoot : Xml.element, rootInh : (string option * string) list,
                        resolveUri : string -> Word8Vector.vector option,
@@ -317,6 +307,9 @@ struct
         case Xml.findChild (refElem, {uri = SOME nsDs, localName = "Transforms"}) of
           NONE => []
         | SOME ts => Xml.findChildren (ts, {uri = SOME nsDs, localName = "Transform"})
+      fun runHook [] _ = NONE
+        | runHook (h :: hs) args =
+            (case h args of SOME bs => SOME bs | NONE => runHook hs args)
     in
       case (dmOpt, dvOpt) of
         (NONE, _) => (UnsupportedAlgorithm ("unsupported DigestMethod on reference '" ^ uri ^ "'"), NONE)
@@ -328,17 +321,55 @@ struct
               case findElemById (sigRoot, rootInh, id) of
                 NONE => (DigestMismatch {reference = uri}, NONE)
               | SOME (targetEl, inhNs) =>
-                  let
-                    fun pickForm [] = Xml.W3cC14n1_0 {withComments = false}
-                      | pickForm (t :: rest) =
-                          (case Option.mapPartial (fn a => c14nFormOfUri (a, [])) (Xml.attrVal (t, "Algorithm")) of
-                             SOME f => f | NONE => pickForm rest)
-                    val bytes = Byte.stringToBytes (Xml.canonicalElement (pickForm transforms, inhNs) targetEl)
-                    val actual = digestBytes (dAlg, bytes)
-                  in
-                    if ConstantTime.equalBytes (actual, expectedDigest) then (Valid, NONE)
-                    else (DigestMismatch {reference = uri}, NONE)
-                  end
+                  (let
+                     datatype ref_state = ElemState of Xml.element | OctetState of Word8Vector.vector
+                     fun applyIdTransforms (st, []) =
+                           (case st of
+                              ElemState el => Byte.stringToBytes (Xml.canonicalElement (Xml.W3cC14n1_0 {withComments = false}, inhNs) el)
+                            | OctetState bs => bs)
+                       | applyIdTransforms (st, tr :: rest) =
+                           let val algUri = Option.getOpt (Xml.attrVal (tr, "Algorithm"), "")
+                               val incPrefs = inclusivePrefixesOf tr
+                           in
+                             if algUri = uriEnveloped then
+                               case st of
+                                 ElemState el => applyIdTransforms (ElemState (stripEnveloped el), rest)
+                               | OctetState bs =>
+                                   let val doc = Xml.parseBytes XmlConfig.default bs
+                                       val el' = stripEnveloped (#root doc)
+                                       val bs' = Byte.stringToBytes (Xml.canonicalElement (Xml.W3cC14n1_0 {withComments = false}, []) el')
+                                   in applyIdTransforms (OctetState bs', rest) end
+                             else
+                               case c14nFormOfUri (algUri, incPrefs) of
+                                 SOME form =>
+                                   let
+                                     val bs' =
+                                       case st of
+                                         ElemState el => Byte.stringToBytes (Xml.canonicalElement (form, inhNs) el)
+                                       | OctetState bs =>
+                                           let val doc = Xml.parseBytes XmlConfig.default bs
+                                           in Byte.stringToBytes (Xml.canonical form doc) end
+                                   in applyIdTransforms (OctetState bs', rest) end
+                               | NONE =>
+                                   let
+                                     val bsIn =
+                                       case st of
+                                         ElemState el => Byte.stringToBytes (Xml.canonicalElement (Xml.W3cC14n1_0 {withComments = false}, inhNs) el)
+                                       | OctetState bs => bs
+                                   in
+                                     case runHook customTransforms (algUri, tr, bsIn) of
+                                       SOME bs' => applyIdTransforms (OctetState bs', rest)
+                                     | NONE => raise UnsupportedTransform algUri
+                                   end
+                           end
+                     val bytes = applyIdTransforms (ElemState targetEl, transforms)
+                     val actual = digestBytes (dAlg, bytes)
+                   in
+                     if ConstantTime.equalBytes (actual, expectedDigest) then (Valid, NONE)
+                     else (DigestMismatch {reference = uri}, NONE)
+                   end
+                   handle UnsupportedTransform u => (UnsupportedAlgorithm ("unsupported Transform: " ^ u), NONE)
+                        | _ => (MalformedSignature ("transform failed for '" ^ uri ^ "'"), NONE))
             end
           else
             (case resolveUri uri of
@@ -348,45 +379,112 @@ struct
                     fun applyTransforms (bs : Word8Vector.vector, []) : Word8Vector.vector = bs
                       | applyTransforms (bs, tr :: rest) =
                           let val algUri = Option.getOpt (Xml.attrVal (tr, "Algorithm"), "")
-                              fun tryHooks [] =
-                                    (case c14nFormOfUri (algUri, []) of
-                                       SOME form =>
-                                         let val doc = Xml.parseBytes XmlConfig.default bs
-                                         in Byte.stringToBytes (Xml.canonical form doc) end
-                                     | NONE => bs)
-                                | tryHooks (h :: hs) =
-                                    (case h (algUri, tr, bs) of
-                                       SOME bs' => bs'
-                                     | NONE => tryHooks hs)
-                          in applyTransforms (tryHooks customTransforms, rest) end
+                              val incPrefs = inclusivePrefixesOf tr
+                          in
+                            case runHook customTransforms (algUri, tr, bs) of
+                              SOME bs' => applyTransforms (bs', rest)
+                            | NONE =>
+                                if algUri = uriEnveloped then
+                                  let val doc = Xml.parseBytes XmlConfig.default bs
+                                      val el' = stripEnveloped (#root doc)
+                                      val bs' = Byte.stringToBytes (Xml.canonicalElement (Xml.W3cC14n1_0 {withComments = false}, []) el')
+                                  in applyTransforms (bs', rest) end
+                                else
+                                  (case c14nFormOfUri (algUri, incPrefs) of
+                                     SOME form =>
+                                       let val doc = Xml.parseBytes XmlConfig.default bs
+                                       in applyTransforms (Byte.stringToBytes (Xml.canonical form doc), rest) end
+                                   | NONE => raise UnsupportedTransform algUri)
+                          end
                     val finalBytes = applyTransforms (rawBytes, transforms)
                     val actual = digestBytes (dAlg, finalBytes)
                   in
                     if ConstantTime.equalBytes (actual, expectedDigest) then (Valid, SOME uri)
                     else (DigestMismatch {reference = uri}, SOME uri)
                   end
-                  handle _ => (MalformedSignature ("transform failed for '" ^ uri ^ "'"), SOME uri)))
+                  handle UnsupportedTransform u => (UnsupportedAlgorithm ("unsupported Transform: " ^ u), SOME uri)
+                       | _ => (MalformedSignature ("transform failed for '" ^ uri ^ "'"), SOME uri)))
     end
 
   fun verifySignatureElement {sigElem, inheritedNs, resolveUri, customTransforms} : verify_result =
     let
       val sigId = Xml.attrVal (sigElem, "Id")
-      val certs =
+      datatype cert_parse = CertsOk of cert_info list | CertsBad of string
+      val certParse =
         case Xml.findChild (sigElem, {uri = SOME nsDs, localName = "KeyInfo"}) of
-          NONE => []
+          NONE => CertsOk []
         | SOME ki =>
-            List.concat (List.map (fn xd =>
-              List.mapPartial (fn cEl =>
-                case Base64.decode (stripWhitespace (Xml.textContent cEl)) of
-                  SOME der => (SOME (parseCertDer der) handle SigError _ => NONE)
-                | NONE => NONE)
-                (Xml.findChildren (xd, {uri = SOME nsDs, localName = "X509Certificate"})))
-              (Xml.findChildren (ki, {uri = SOME nsDs, localName = "X509Data"})))
+            let
+              val xds = Xml.findChildren (ki, {uri = SOME nsDs, localName = "X509Data"})
+              fun parseAll ([], acc) = CertsOk (List.rev acc)
+                | parseAll (cEl :: rest, acc) =
+                    (case Base64.decode (stripWhitespace (Xml.textContent cEl)) of
+                       NONE => CertsBad "invalid X509Certificate base64"
+                     | SOME der =>
+                         (parseAll (rest, parseCertDer der :: acc)
+                          handle SigError msg => CertsBad msg))
+              val certEls = List.concat (List.map (fn xd =>
+                Xml.findChildren (xd, {uri = SOME nsDs, localName = "X509Certificate"})) xds)
+            in
+              parseAll (certEls, [])
+            end
+      val certs = case certParse of CertsOk cs => cs | CertsBad _ => []
 
-      val xadesOpt = extractXades sigElem
+      val (xadesOpt, xadesCheckOpt) =
+        case extractXadesFull sigElem of
+          NONE => (NONE, NONE)
+        | SOME (xi, chk) => (SOME xi, chk)
       val signingTime = case xadesOpt of SOME {signingTime = SOME t, ...} => SOME t | _ => NONE
       val signedInfoOpt = Xml.findChild (sigElem, {uri = SOME nsDs, localName = "SignedInfo"})
       val sigValOpt = Xml.findChild (sigElem, {uri = SOME nsDs, localName = "SignatureValue"})
+
+      fun verifyEmbeddedCerts (cert :: rest) =
+            let
+              val selfOk =
+                if X509.isSelfIssued cert then
+                  if X509.verifySignature {cert = cert, issuerKey = #publicKey cert} then NONE
+                  else SOME (SignatureInvalid "self-issued X509Certificate signature invalid")
+                else NONE
+              fun checkLinks ([], _) = NONE
+                | checkLinks ([_], _) = NONE
+                | checkLinks (c :: iss :: more, ()) =
+                    if PkiName.equal (#issuer c, #subject iss) then
+                      if X509.verifySignature {cert = c, issuerKey = #publicKey iss} then
+                        checkLinks (iss :: more, ())
+                      else SOME (SignatureInvalid "embedded X509Certificate chain signature invalid")
+                    else checkLinks (iss :: more, ())
+            in
+              case selfOk of
+                SOME e => SOME e
+              | NONE => checkLinks (cert :: rest, ())
+            end
+        | verifyEmbeddedCerts [] = NONE
+
+      fun checkXadesCert (cert : cert_info) : verify_status option =
+        case xadesCheckOpt of
+          NONE => NONE
+        | SOME {digestMalformed = true, ...} =>
+            SOME (MalformedSignature "malformed XAdES SigningCertificate CertDigest")
+        | SOME {algUri = NONE, ...} =>
+            SOME (MalformedSignature "missing XAdES SigningCertificate DigestMethod")
+        | SOME {algUri = SOME aU, digestBytes = SOME expDig, serialText, ...} =>
+            (case parseDigestUri aU of
+               NONE => SOME (UnsupportedAlgorithm ("unsupported XAdES SigningCertificate DigestMethod: " ^ aU))
+             | SOME dAlg =>
+                 let
+                   val actual = digestBytes (dAlg, #rawDer cert)
+                 in
+                   if not (ConstantTime.equalBytes (actual, expDig)) then
+                     SOME (SignatureInvalid "XAdES SigningCertificate CertDigest mismatch")
+                   else
+                     case serialText of
+                       NONE => NONE
+                     | SOME st =>
+                         if st = IntInf.toString (#serialNumber cert) then NONE
+                         else SOME (SignatureInvalid "XAdES SigningCertificate X509SerialNumber mismatch")
+                 end)
+        | SOME {digestBytes = NONE, ...} =>
+            SOME (MalformedSignature "missing XAdES SigningCertificate DigestValue")
     in
       case (signedInfoOpt, sigValOpt) of
         (SOME si, SOME svEl) =>
@@ -400,13 +498,9 @@ struct
             val incPrefs =
               case c14nMethodEl of
                 NONE => []
-              | SOME cm =>
-                  (case List.find (fn ch => #localName (#name ch) = "InclusiveNamespaces") (Xml.childElements cm) of
-                     SOME incEl =>
-                       (case Xml.attrVal (incEl, "PrefixList") of SOME pl => String.tokens Char.isSpace pl | NONE => [])
-                   | NONE => [])
+              | SOME cm => inclusivePrefixesOf cm
             val sigAlgOpt = parseSigUri sigMethodUri
-            val algForInfo = Option.getOpt (sigAlgOpt, RsaSha256)
+            val algForInfo = Option.getOpt (sigAlgOpt, PkiAlg.RsaPkcs1 PkiAlg.Sha256)
 
             val siRefs = Xml.findChildren (si, {uri = SOME nsDs, localName = "Reference"})
             val manifestRefs =
@@ -420,30 +514,39 @@ struct
             val firstBadRef = List.find (fn (st, _) => st <> Valid) refResults
 
             val status =
-              case firstBadRef of
-                SOME (badStatus, _) => badStatus
-              | NONE =>
-                  (case (sigAlgOpt, c14nFormOfUri (c14nUri, incPrefs), Base64.decode (stripWhitespace (Xml.textContent svEl))) of
-                     (NONE, _, _) => UnsupportedAlgorithm sigMethodUri
-                   | (_, NONE, _) => UnsupportedAlgorithm c14nUri
-                   | (_, _, NONE) => MalformedSignature "invalid SignatureValue base64"
-                   | (SOME sAlg, SOME c14nForm, SOME sigBytes) =>
-                       (case certs of
-                          [] => MalformedSignature "no X509Certificate found in KeyInfo"
-                        | cert :: _ =>
-                            let
-                              val siInh = mergeInh (inheritedNs, sigElem)
-                              val siBytes = Byte.stringToBytes (Xml.canonicalElement (c14nForm, siInh) si)
-                              val ok = verifyBytes (sAlg, #publicKey cert, siBytes, sigBytes)
-                            in
-                              if ok then Valid else SignatureInvalid "cryptographic signature verification failed"
-                            end))
+              case certParse of
+                CertsBad msg => MalformedSignature msg
+              | CertsOk _ =>
+                  (case firstBadRef of
+                     SOME (badStatus, _) => badStatus
+                   | NONE =>
+                       (case (sigAlgOpt, c14nFormOfUri (c14nUri, incPrefs), Base64.decode (stripWhitespace (Xml.textContent svEl))) of
+                          (NONE, _, _) => UnsupportedAlgorithm sigMethodUri
+                        | (_, NONE, _) => UnsupportedAlgorithm c14nUri
+                        | (_, _, NONE) => MalformedSignature "invalid SignatureValue base64"
+                        | (SOME sAlg, SOME c14nForm, SOME sigBytes) =>
+                            (case certs of
+                               [] => MalformedSignature "no X509Certificate found in KeyInfo"
+                             | cert :: _ =>
+                                 (case verifyEmbeddedCerts certs of
+                                    SOME errSt => errSt
+                                  | NONE =>
+                                      (case checkXadesCert cert of
+                                         SOME errSt => errSt
+                                       | NONE =>
+                                           let
+                                             val siInh = mergeInh (inheritedNs, sigElem)
+                                             val siBytes = Byte.stringToBytes (Xml.canonicalElement (c14nForm, siInh) si)
+                                             val ok = verifyBytes (sAlg, #publicKey cert, siBytes, sigBytes)
+                                           in
+                                             if ok then Valid else SignatureInvalid "cryptographic signature verification failed"
+                                           end)))))
           in
             {signatureId = sigId, algorithm = algForInfo, signingTime = signingTime,
              xades = xadesOpt, signedUris = signedUris, certificates = certs, status = status}
           end
       | _ =>
-          {signatureId = sigId, algorithm = RsaSha256, signingTime = signingTime,
+          {signatureId = sigId, algorithm = PkiAlg.RsaPkcs1 PkiAlg.Sha256, signingTime = signingTime,
            xades = xadesOpt, signedUris = [], certificates = certs,
            status = MalformedSignature "missing SignedInfo or SignatureValue"}
     end
@@ -455,6 +558,8 @@ struct
       val spId = signatureId ^ "_SignedProperties"
       val certDigB64 = Base64.encode (digestBytes (digestAlg, certificateDer))
       val certInfo = parseCertDer certificateDer
+      val issuerStr = PkiName.toRfc4514 (#issuer certInfo)
+      val serialStr = IntInf.toString (#serialNumber certInfo)
       val objEl =
         #el ds "Object" [#decl ds] [
           #node xd "QualifyingProperties" [#decl xd, XmlBuild.attr ("Target", "#" ^ signatureId)] [
@@ -468,8 +573,8 @@ struct
                       #node ds "DigestValue" [] [XmlBuild.txt certDigB64]
                     ],
                     #node xd "IssuerSerial" [] [
-                      #node ds "X509IssuerName" [] [XmlBuild.txt (#issuer certInfo)],
-                      #node ds "X509SerialNumber" [] [XmlBuild.txt "1"]
+                      #node ds "X509IssuerName" [] [XmlBuild.txt issuerStr],
+                      #node ds "X509SerialNumber" [] [XmlBuild.txt serialStr]
                     ]
                   ]
                 ]

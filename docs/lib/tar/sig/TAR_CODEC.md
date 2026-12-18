@@ -1,6 +1,6 @@
 # signature TAR_CODEC
 
-[TAR Archives](../README.md) &rsaquo; Compression &rsaquo; **TAR_CODEC**
+[TAR Archives](../README.md) &rsaquo; Compression and archives &rsaquo; **TAR_CODEC**
 
 |  |  |
 | --- | --- |

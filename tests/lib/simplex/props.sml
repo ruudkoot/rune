@@ -42,20 +42,20 @@ struct
           (* Build Primal *)
           val pSt = RS.create ()
           val xs = List.tabulate (n, fn _ => RS.freshVar pSt)
-          val () = List.app (fn x => ignore (RS.addConstraint (pSt, ([(x, qi 1)], qi 0), RS.GE))) xs
+          val () = List.app (fn x => ignore (RS.addConstraint (pSt, ([(qi 1, x)], qi 0), RS.Ge))) xs
           val _ =
             ListPair.app
               (fn (rowA, bi) =>
-                let val terms = ListPair.map (fn (x, aij) => (x, qi aij)) (xs, rowA)
-                in ignore (RS.addConstraint (pSt, (terms, qi (~bi)), RS.LE)) end)
+                let val terms = ListPair.map (fn (x, aij) => (qi aij, x)) (xs, rowA)
+                in ignore (RS.addConstraint (pSt, (terms, qi (~bi)), RS.Le)) end)
               (aMat, bVec)
-          val pObj = (ListPair.map (fn (x, cj) => (x, qi cj)) (xs, cVec), qi 0)
+          val pObj = (ListPair.map (fn (x, cj) => (qi cj, x)) (xs, cVec), qi 0)
           val pRes = RS.sup (pSt, pObj)
 
           (* Build Dual *)
           val dSt = RS.create ()
           val ys = List.tabulate (m, fn _ => RS.freshVar dSt)
-          val () = List.app (fn y => ignore (RS.addConstraint (dSt, ([(y, qi 1)], qi 0), RS.GE))) ys
+          val () = List.app (fn y => ignore (RS.addConstraint (dSt, ([(qi 1, y)], qi 0), RS.Ge))) ys
           val () =
             let
               fun addDualCol j =
@@ -64,15 +64,15 @@ struct
                   let
                     val cj = List.nth (cVec, j)
                     val terms =
-                      ListPair.map (fn (y, rowA) => (y, qi (List.nth (rowA, j)))) (ys, aMat)
+                      ListPair.map (fn (y, rowA) => (qi (List.nth (rowA, j)), y)) (ys, aMat)
                   in
-                    ignore (RS.addConstraint (dSt, (terms, qi (~cj)), RS.GE));
+                    ignore (RS.addConstraint (dSt, (terms, qi (~cj)), RS.Ge));
                     addDualCol (j + 1)
                   end
             in
               addDualCol 0
             end
-          val dObj = (ListPair.map (fn (y, bi) => (y, qi bi)) (ys, bVec), qi 0)
+          val dObj = (ListPair.map (fn (y, bi) => (qi bi, y)) (ys, bVec), qi 0)
           val dRes = RS.inf (dSt, dObj)
         in
           Prop.holds
@@ -118,13 +118,13 @@ struct
                   val (c', strict) =
                     if wantStrict then (R.- (shift, R.one), true)
                     else (shift, false)
-                  val lin = (ListPair.map (fn (x, a) => (x, qi a)) (vs, coeffs), c')
+                  val lin = (ListPair.map (fn (x, a) => (qi a, x)) (vs, coeffs), c')
                 in
                   (lin, strict)
                 end)
               rawCs
           val allSat =
-            List.all (fn (lin, strict) => RS.addConstraint (st, lin, if strict then RS.LT else RS.LE)) cs
+            List.all (fn (lin, strict) => RS.addConstraint (st, lin, if strict then RS.Lt else RS.Le)) cs
           (* Sum of all asserted constraints must be entailed (strict if any is strict) *)
           val sumTerms =
             List.foldl
@@ -133,20 +133,20 @@ struct
               cs
           val sumConst = List.foldl (fn (((_, c), _), acc) => R.+ (c, acc)) R.zero cs
           val anyStrict = List.exists #2 cs
-          val sumEntailed = RS.entailed (st, (sumTerms, sumConst), if anyStrict then RS.LT else RS.LE)
+          val sumEntailed = RS.entailed (st, (sumTerms, sumConst), if anyStrict then RS.Lt else RS.Le)
           val witnessInBounds =
             ListPair.all
               (fn (v, w) =>
                 let
                   val wr = qi w
                   val loOk =
-                    case RS.inf (st, ([(v, qi 1)], qi 0)) of
+                    case RS.inf (st, ([(qi 1, v)], qi 0)) of
                       RS.Unbounded => true
                     | RS.Optimal (lo, false) => R.<= (lo, wr)
                     | RS.Optimal (lo, true) => R.< (lo, wr)
                     | RS.Infeasible => false
                   val hiOk =
-                    case RS.sup (st, ([(v, qi 1)], qi 0)) of
+                    case RS.sup (st, ([(qi 1, v)], qi 0)) of
                       RS.Unbounded => true
                     | RS.Optimal (hi, false) => R.<= (wr, hi)
                     | RS.Optimal (hi, true) => R.< (wr, hi)
@@ -165,7 +165,7 @@ struct
   fun propCheckpointRestore () =
     let
       val genCoeff = Gen.intRange (~3, 3)
-      val genRel = Gen.elements (Vector.fromList [RS.EQ, RS.LE, RS.LT, RS.GE, RS.GT])
+      val genRel = Gen.elements (Vector.fromList [RS.Eq, RS.Le, RS.Lt, RS.Ge, RS.Gt])
       val genCon3 = Gen.triple (Gen.listOf (Gen.return 3) genCoeff, genCoeff, genRel)
       val genCon4 = Gen.triple (Gen.listOf (Gen.return 4) genCoeff, genCoeff, genRel)
       val genCase =
@@ -183,13 +183,13 @@ struct
           val () =
             List.app
               (fn (cs, k, rel) =>
-                ignore (RS.addConstraint (st, (ListPair.map (fn (v, a) => (v, qi a)) (baseVs, cs), qi k), rel)))
+                ignore (RS.addConstraint (st, (ListPair.map (fn (v, a) => (qi a, v)) (baseVs, cs), qi k), rel)))
               baseCs
           val probes =
-            [([(v0, qi 1)], qi 0),
-             ([(v1, qi 1)], qi 0),
-             ([(v2, qi 1)], qi 0),
-             ([(v0, qi 1), (v1, qi 1), (v2, qi ~1)], qi 0)]
+            [([(qi 1, v0)], qi 0),
+             ([(qi 1, v1)], qi 0),
+             ([(qi 1, v2)], qi 0),
+             ([(qi 1, v0), (qi 1, v1), (qi ~1, v2)], qi 0)]
           val beforeRes = List.map (fn l => (RS.inf (st, l), RS.sup (st, l))) probes
           val m = RS.checkpoint st
           val v3 = RS.freshVar st
@@ -197,9 +197,9 @@ struct
           val () =
             List.app
               (fn (cs, k, rel) =>
-                ignore (RS.addConstraint (st, (ListPair.map (fn (v, a) => (v, qi a)) (extVs, cs), qi k), rel)))
+                ignore (RS.addConstraint (st, (ListPair.map (fn (v, a) => (qi a, v)) (extVs, cs), qi k), rel)))
               extraCs
-          val () = ignore (RS.inf (st, ([(v0, qi 1), (v3, qi ~1)], qi 0)))
+          val () = ignore (RS.inf (st, ([(qi 1, v0), (qi ~1, v3)], qi 0)))
           val () = RS.restore (st, m)
           val afterRes = List.map (fn l => (RS.inf (st, l), RS.sup (st, l))) probes
         in
@@ -217,7 +217,7 @@ struct
   fun propProjectEquivalence () =
     let
       val genCoeff = Gen.intRange (~2, 2)
-      val genRel = Gen.elements (Vector.fromList [RS.LE, RS.LT, RS.GE, RS.GT, RS.EQ])
+      val genRel = Gen.elements (Vector.fromList [RS.Le, RS.Lt, RS.Ge, RS.Gt, RS.Eq])
       val genCon = Gen.triple (Gen.listOf (Gen.return 4) genCoeff, Gen.intRange (~3, 3), genRel)
       val genCase = Gen.listOf (Gen.intRange (1, 5)) genCon
     in
@@ -232,18 +232,18 @@ struct
           val () =
             List.app
               (fn (cs, k, rel) =>
-                ignore (RS.addConstraint (st, (ListPair.map (fn (v, a) => (v, qi a)) (allVs, cs), qi k), rel)))
+                ignore (RS.addConstraint (st, (ListPair.map (fn (v, a) => (qi a, v)) (allVs, cs), qi k), rel)))
               rawCs
           val projected = RS.project (st, [v0, v1])
           val onlyKept =
-            List.all (fn ((ts, _), _) => List.all (fn (v, _) => v = v0 orelse v = v1) ts) projected
+            List.all (fn ((ts, _), _) => List.all (fn (_, v) => v = v0 orelse v = v1) ts) projected
           val allEntailedByOrig =
             List.all (fn (l, r) => RS.entailed (st, l, r)) projected
 
           val pSt = RS.create ()
           val p0 = RS.freshVar pSt
           val p1 = RS.freshVar pSt
-          fun remap (ts, c) = (List.map (fn (v, a) => (if v = v0 then p0 else p1, a)) ts, c)
+          fun remap (ts, c) = (List.map (fn (a, v) => (a, if v = v0 then p0 else p1)) ts, c)
           val () = List.app (fn (l, r) => ignore (RS.addConstraint (pSt, remap l, r))) projected
 
           val dirs =
@@ -252,8 +252,8 @@ struct
             List.all
               (fn (a, b) =>
                 let
-                  val origL = ([(v0, qi a), (v1, qi b)], qi 0)
-                  val projL = ([(p0, qi a), (p1, qi b)], qi 0)
+                  val origL = ([(qi a, v0), (qi b, v1)], qi 0)
+                  val projL = ([(qi a, p0), (qi b, p1)], qi 0)
                 in
                   eqROpt (RS.inf (st, origL), RS.inf (pSt, projL))
                   andalso eqROpt (RS.sup (st, origL), RS.sup (pSt, projL))
@@ -274,7 +274,7 @@ struct
                         val tmp = RS.create ()
                         val t0 = RS.freshVar tmp
                         val t1 = RS.freshVar tmp
-                        fun rm (ts, c) = (List.map (fn (v, a) => (if v = v0 then t0 else t1, a)) ts, c)
+                        fun rm (ts, c) = (List.map (fn (a, v) => (a, if v = v0 then t0 else t1)) ts, c)
                         fun addOthers (i, []) = ()
                           | addOthers (i, (l, r) :: rest) =
                               (if i <> idx then ignore (RS.addConstraint (tmp, rm l, r)) else ();
@@ -295,7 +295,7 @@ struct
   fun propBbInfMatchesBruteForce () =
     let
       val genCoeff = Gen.intRange (~3, 3)
-      val genRel = Gen.elements (Vector.fromList [RS.LE, RS.LT, RS.GE, RS.GT])
+      val genRel = Gen.elements (Vector.fromList [RS.Le, RS.Lt, RS.Ge, RS.Gt])
       val genCon = Gen.triple (genCoeff, genCoeff, Gen.pair (Gen.intRange (~8, 8), genRel))
       val genCase = Gen.triple (Gen.listOf (Gen.intRange (1, 4)) genCon, genCoeff, genCoeff)
     in
@@ -304,27 +304,27 @@ struct
           val st = RS.create ()
           val x = RS.freshVar st
           val y = RS.freshVar st
-          val () = ignore (RS.addConstraint (st, ([(x, qi 1)], qi 4), RS.GE))
-          val () = ignore (RS.addConstraint (st, ([(x, qi 1)], qi ~4), RS.LE))
-          val () = ignore (RS.addConstraint (st, ([(y, qi 1)], qi 4), RS.GE))
-          val () = ignore (RS.addConstraint (st, ([(y, qi 1)], qi ~4), RS.LE))
+          val () = ignore (RS.addConstraint (st, ([(qi 1, x)], qi 4), RS.Ge))
+          val () = ignore (RS.addConstraint (st, ([(qi 1, x)], qi ~4), RS.Le))
+          val () = ignore (RS.addConstraint (st, ([(qi 1, y)], qi 4), RS.Ge))
+          val () = ignore (RS.addConstraint (st, ([(qi 1, y)], qi ~4), RS.Le))
           val () =
             List.app
               (fn (a, b, (k, rel)) =>
-                ignore (RS.addConstraint (st, ([(x, qi a), (y, qi b)], qi k), rel)))
+                ignore (RS.addConstraint (st, ([(qi a, x), (qi b, y)], qi k), rel)))
               cs
-          val obj = ([(x, qi c0), (y, qi c1)], qi 0)
+          val obj = ([(qi c0, x), (qi c1, y)], qi 0)
           val bbRes = RS.bbInf (st, [x, y], obj, qi 0)
 
           fun satCon (xv, yv) (a, b, (k, rel)) =
             let val v = a * xv + b * yv + k
             in
               case rel of
-                RS.LE => v <= 0
-              | RS.LT => v < 0
-              | RS.GE => v >= 0
-              | RS.GT => v > 0
-              | RS.EQ => v = 0
+                RS.Le => v <= 0
+              | RS.Lt => v < 0
+              | RS.Ge => v >= 0
+              | RS.Gt => v > 0
+              | RS.Eq => v = 0
             end
 
           fun bruteMin (xv, yv, best) =
@@ -385,24 +385,24 @@ struct
           val fx = FS.freshVar fSt
           val fy = FS.freshVar fSt
           val () =
-            (ignore (RS.addConstraint (rSt, ([(rx, qi 1)], qi 0), RS.GE));
-             ignore (RS.addConstraint (rSt, ([(ry, qi 1)], qi 0), RS.GE));
-             ignore (RS.addConstraint (rSt, ([(rx, qi 1)], qi ~10), RS.LE));
-             ignore (RS.addConstraint (rSt, ([(ry, qi 1)], qi ~10), RS.LE));
-             ignore (FS.addConstraint (fSt, ([(fx, 1.0)], 0.0), FS.GE));
-             ignore (FS.addConstraint (fSt, ([(fy, 1.0)], 0.0), FS.GE));
-             ignore (FS.addConstraint (fSt, ([(fx, 1.0)], ~10.0), FS.LE));
-             ignore (FS.addConstraint (fSt, ([(fy, 1.0)], ~10.0), FS.LE)))
+            (ignore (RS.addConstraint (rSt, ([(qi 1, rx)], qi 0), RS.Ge));
+             ignore (RS.addConstraint (rSt, ([(qi 1, ry)], qi 0), RS.Ge));
+             ignore (RS.addConstraint (rSt, ([(qi 1, rx)], qi ~10), RS.Le));
+             ignore (RS.addConstraint (rSt, ([(qi 1, ry)], qi ~10), RS.Le));
+             ignore (FS.addConstraint (fSt, ([(1.0, fx)], 0.0), FS.Ge));
+             ignore (FS.addConstraint (fSt, ([(1.0, fy)], 0.0), FS.Ge));
+             ignore (FS.addConstraint (fSt, ([(1.0, fx)], ~10.0), FS.Le));
+             ignore (FS.addConstraint (fSt, ([(1.0, fy)], ~10.0), FS.Le)))
           val () =
             List.app
               (fn (a, b, rhs) =>
-                (ignore (RS.addConstraint (rSt, ([(rx, qi a), (ry, qi b)], qi (~rhs)), RS.LE));
-                 ignore (FS.addConstraint (fSt, ([(fx, Real.fromInt a), (fy, Real.fromInt b)], Real.fromInt (~rhs)), FS.LE))))
+                (ignore (RS.addConstraint (rSt, ([(qi a, rx), (qi b, ry)], qi (~rhs)), RS.Le));
+                 ignore (FS.addConstraint (fSt, ([(Real.fromInt a, fx), (Real.fromInt b, fy)], Real.fromInt (~rhs)), FS.Le))))
               cs
-          val rInf = RS.inf (rSt, ([(rx, qi c0), (ry, qi c1)], qi 0))
-          val fInf = FS.inf (fSt, ([(fx, Real.fromInt c0), (fy, Real.fromInt c1)], 0.0))
-          val rSup = RS.sup (rSt, ([(rx, qi c0), (ry, qi c1)], qi 0))
-          val fSup = FS.sup (fSt, ([(fx, Real.fromInt c0), (fy, Real.fromInt c1)], 0.0))
+          val rInf = RS.inf (rSt, ([(qi c0, rx), (qi c1, ry)], qi 0))
+          val fInf = FS.inf (fSt, ([(Real.fromInt c0, fx), (Real.fromInt c1, fy)], 0.0))
+          val rSup = RS.sup (rSt, ([(qi c0, rx), (qi c1, ry)], qi 0))
+          val fSup = FS.sup (fSt, ([(Real.fromInt c0, fx), (Real.fromInt c1, fy)], 0.0))
           fun agree (RS.Infeasible, FS.Infeasible) = true
             | agree (RS.Unbounded, FS.Unbounded) = true
             | agree (RS.Optimal (rv, rs), FS.Optimal (fv, fs)) =

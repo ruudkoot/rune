@@ -193,91 +193,66 @@ struct
 
   datatype huff =
       HuffSingle of int
-    | HuffTable of {
-        maxBits : int,
-        sym : int vector,
-        len : int vector
-      }
-
-  fun bitRev (code : int, nbits : int) : int =
-    let
-      fun lp (0, _, acc) = acc
-        | lp (k, c, acc) = lp (k - 1, c div 2, acc * 2 + (c mod 2))
-    in lp (nbits, code, 0) end
+    | HuffTable of DeflateHuff.decode_table
 
   fun buildHuff (lengths : int array, numSyms : int, maxAllowed : int) : huff =
     let
-      val count = Array.array (maxAllowed + 1, 0)
-      val maxL = ref 0
       val nonZero = ref 0
       val lastSym = ref 0
       fun scan i =
         if i = numSyms then ()
         else
-          let val l = Array.sub (lengths, i)
-          in
-            if l < 0 orelse l > maxAllowed then fail ("BROTLI-HUFF", "invalid huffman code length", 0)
-            else (if l > 0 then (Array.update (count, l, Array.sub (count, l) + 1);
-                                 if l > !maxL then maxL := l else ();
-                                 nonZero := !nonZero + 1; lastSym := i) else ();
-                  scan (i + 1))
-          end
+          (if Array.sub (lengths, i) > 0 then (nonZero := !nonZero + 1; lastSym := i) else ();
+           scan (i + 1))
       val () = scan 0
     in
       if !nonZero = 0 then HuffSingle 0
       else if !nonZero = 1 then HuffSingle (!lastSym)
       else
-        let
-          val mb = !maxL
-          val sz = Word.toInt (Word.<< (0w1, Word.fromInt mb))
-          val nextCode = Array.array (mb + 1, 0)
-          fun compCode (bits, c) =
-            if bits > mb then ()
-            else
-              let val c' = (c + Array.sub (count, bits - 1)) * 2
-              in Array.update (nextCode, bits, c'); compCode (bits + 1, c') end
-          val () = compCode (1, 0)
-          (* Verify Kraft sum == 2^mb (complete prefix tree) *)
-          val kraft = ref 0
-          fun checkK bits =
-            if bits > mb then ()
-            else
-              let val weight = Word.toInt (Word.<< (0w1, Word.fromInt (mb - bits)))
-              in kraft := !kraft + Array.sub (count, bits) * weight; checkK (bits + 1) end
-          val () = checkK 1
-          val () = if !kraft <> sz then fail ("BROTLI-HUFF", "incomplete or oversubscribed brotli Huffman tree", 0) else ()
-          val symArr = Array.array (sz, 0)
-          val lenArr = Array.array (sz, 0)
-          fun fill i =
-            if i = numSyms then ()
-            else
-              let val l = Array.sub (lengths, i)
-              in
-                if l > 0 then
-                  let
-                    val c = Array.sub (nextCode, l)
-                    val () = Array.update (nextCode, l, c + 1)
-                    val rev = bitRev (c, l)
-                    val step = Word.toInt (Word.<< (0w1, Word.fromInt l))
-                    fun mark idx =
-                      if idx >= sz then ()
-                      else (Array.update (symArr, idx, i); Array.update (lenArr, idx, l); mark (idx + step))
-                  in mark rev; fill (i + 1) end
-                else fill (i + 1)
-              end
-          val () = fill 0
-        in HuffTable {maxBits = mb, sym = Array.vector symArr, len = Array.vector lenArr} end
+        case DeflateHuff.buildDecodeTable {
+               lens = lengths,
+               start = 0,
+               count = numSyms,
+               maxBits = maxAllowed,
+               allowEmpty = false,
+               allowIncompleteSingle = false
+             } of
+          DeflateHuff.Ok t => HuffTable t
+        | DeflateHuff.Err DeflateHuff.InvalidLength =>
+            fail ("BROTLI-HUFF", "invalid huffman code length", 0)
+        | DeflateHuff.Err _ =>
+            fail ("BROTLI-HUFF", "incomplete or oversubscribed brotli Huffman tree", 0)
     end
 
   fun readSym (r : br, h : huff) : int =
     case h of
       HuffSingle s => s
-    | HuffTable {maxBits, sym, len} =>
+    | HuffTable {primary, sub, ...} =>
         let
-          val idx = peekBits (r, maxBits)
-          val l = Vector.sub (len, idx)
-          val () = dropBits (r, l)
-        in Vector.sub (sym, idx) end
+          val idx = peekBits (r, 9)
+          val entry = Vector.sub (primary, idx)
+        in
+          if entry > 0 then
+            let val l = entry mod 16
+            in dropBits (r, l); entry div 16 end
+          else if entry = 0 then
+            fail ("BROTLI-HUFF", "invalid huffman code", !(#pos r))
+          else
+            let
+              val raw = ~(entry + 1)
+              val subBits = raw mod 16
+              val subOff = raw div 16
+              val p = peekBits (r, 9 + subBits)
+              val subIdx = p div 512
+              val subEntry = Vector.sub (sub, subOff + subIdx)
+            in
+              if subEntry = 0 then
+                fail ("BROTLI-HUFF", "invalid long huffman code", !(#pos r))
+              else
+                let val l = subEntry mod 16
+                in dropBits (r, l); subEntry div 16 end
+            end
+        end
 
   fun ceilLog2 (n : int) : int =
     let
@@ -786,7 +761,7 @@ struct
   fun bwPushBytes (w : bw, v : Word8Vector.vector, off : int, len : int) =
     (bwAlign w; ByteBuf.pushSlice (#buf w, Word8VectorSlice.slice (v, off, SOME len)))
 
-  (* Write an uncompressed non-last meta-block of 1..65536 bytes (exact RFC 7932 §9.2) *)
+  (* Write an uncompressed non-last meta-block of 1..65536 bytes (exact RFC 7932 s.9.2) *)
   fun emitUncompressedMetaBlock (w : bw, data : Word8Vector.vector, off : int, len : int) =
     (writeBits (w, 0, 1);           (* ISLAST = 0 *)
      writeBits (w, 0, 2);           (* MNIBBLES = 0 -> 4 nibbles = 16 bits *)
@@ -798,84 +773,6 @@ struct
     (writeBits (w, 1, 1); (* ISLAST = 1 *)
      writeBits (w, 1, 1); (* ISLASTEMPTY = 1 *)
      bwAlign w)
-
-  (* Build canonical Huffman code lengths (max 15 bits) from symbol frequencies *)
-  fun buildCodeLengths (freqs : int array, alphaSize : int, maxLen : int) : int array =
-    let
-      val lens = Array.array (alphaSize, 0)
-      val syms = ref ([] : (int * int) list)
-      fun collect i =
-        if i = alphaSize then ()
-        else (if Array.sub (freqs, i) > 0 then syms := (Array.sub (freqs, i), i) :: !syms else (); collect (i + 1))
-      val () = collect 0
-    in
-      case !syms of
-        [] => lens
-      | [(_, s)] => (Array.update (lens, s, 1); lens)
-      | items =>
-          (* Simple Kraft-valid binary Huffman tree with package-merge/depth-clamp fallback *)
-          let
-            datatype node = Leaf of int | Branch of node * node
-            fun insert (x as (f, _), []) = [x]
-              | insert (x as (f, _), (y as (g, _)) :: rest) =
-                  if f <= g then x :: y :: rest else y :: insert (x, rest)
-            val initQ = List.foldl (fn ((f, s), acc) => insert ((f, Leaf s), acc)) [] items
-            fun buildTree [(_, t)] = t
-              | buildTree ((f1, t1) :: (f2, t2) :: rest) = buildTree (insert ((f1 + f2, Branch (t1, t2)), rest))
-              | buildTree [] = Leaf 0
-            val root = buildTree initQ
-            fun assign (Leaf s, d) = Array.update (lens, s, Int.min (maxLen, Int.max (1, d)))
-              | assign (Branch (l, r), d) = (assign (l, d + 1); assign (r, d + 1))
-            val () = assign (root, 0)
-            (* Check Kraft sum; if clamped > 2^maxLen, fall back to balanced flat code lengths *)
-            val budget = Word.toInt (Word.<< (0w1, Word.fromInt maxLen))
-            val sum = ref 0
-            fun calc i =
-              if i = alphaSize then ()
-              else
-                let val l = Array.sub (lens, i)
-                in if l > 0 then sum := !sum + Word.toInt (Word.<< (0w1, Word.fromInt (maxLen - l))) else (); calc (i + 1) end
-            val () = calc 0
-            val () =
-              if !sum <> budget then
-                (* Exact Kraft-complete balanced lengths for k active symbols: floor(log2 k) and ceil(log2 k) *)
-                let
-                  val active = List.map #2 items
-                  val k = length active
-                  val hi = ceilLog2 k
-                  val lo = hi - 1
-                  val full = Word.toInt (Word.<< (0w1, Word.fromInt hi))
-                  val numLo = full - k
-                  fun setAll (_, []) = ()
-                    | setAll (idx, s :: rest) =
-                        (Array.update (lens, s, if idx < numLo then lo else hi); setAll (idx + 1, rest))
-                in setAll (0, active) end
-              else ()
-          in lens end
-    end
-
-  fun buildEncCodes (lens : int array, alphaSize : int) : int array =
-    let
-      val maxL = 15
-      val count = Array.array (maxL + 1, 0)
-      fun c i = if i = alphaSize then () else (let val l = Array.sub (lens, i) in if l > 0 then Array.update (count, l, Array.sub (count, l) + 1) else () end; c (i + 1))
-      val () = c 0
-      val nextCode = Array.array (maxL + 1, 0)
-      fun nc (b, v) = if b > maxL then () else (let val v' = (v + Array.sub (count, b - 1)) * 2 in Array.update (nextCode, b, v'); nc (b + 1, v') end)
-      val () = nc (1, 0)
-      val codes = Array.array (alphaSize, 0)
-      fun fill i =
-        if i = alphaSize then ()
-        else
-          let val l = Array.sub (lens, i)
-          in
-            if l > 0 then
-              let val code = Array.sub (nextCode, l)
-              in Array.update (nextCode, l, code + 1); Array.update (codes, i, bitRev (code, l)); fill (i + 1) end
-            else fill (i + 1)
-          end
-      val () = fill 0
-    in codes end
 
   (* Write an RFC 7932 prefix code (simple for 1..4 symbols, complex with flat CL code otherwise) *)
   fun writePrefixCode (w : bw, lens : int array, alphaSize : int) =
@@ -942,7 +839,7 @@ struct
             else
               let val l = Array.sub (lens, i)
               in
-                writeBits (w, bitRev (l, 4), 4);
+                writeBits (w, DeflateHuff.reverseBits (l, 4), 4);
                 if l > 0 then symSpace := !symSpace - Word.toInt (Word.>> (0w32768, Word.fromInt l)) else ();
                 emitSymLens (i + 1)
               end
@@ -1059,9 +956,9 @@ struct
               else ()
           in () end) tokens
 
-        val litLens = buildCodeLengths (litFreq, 256, 15)
-        val cmdLens = buildCodeLengths (cmdFreq, 704, 15)
-        val distLens = buildCodeLengths (distFreq, 64, 15)
+        val litLens = DeflateHuff.buildCodeLengths (litFreq, 15)
+        val cmdLens = DeflateHuff.buildCodeLengths (cmdFreq, 15)
+        val distLens = DeflateHuff.buildCodeLengths (distFreq, 15)
 
         (* Measure into a temporary bit writer; if larger than uncompressed, fall back! *)
         val tmp = newBw (len + 64)
@@ -1080,9 +977,9 @@ struct
         val () = writePrefixCode (tmp, litLens, 256)
         val () = writePrefixCode (tmp, cmdLens, 704)
         val () = writePrefixCode (tmp, distLens, 64)
-        val litCodes = buildEncCodes (litLens, 256)
-        val cmdCodes = buildEncCodes (cmdLens, 704)
-        val distCodes = buildEncCodes (distLens, 64)
+        val litCodes = DeflateHuff.buildEncodeCodes (litLens, 15)
+        val cmdCodes = DeflateHuff.buildEncodeCodes (cmdLens, 15)
+        val distCodes = DeflateHuff.buildEncodeCodes (distLens, 15)
 
         val () = List.app (fn Tok {litOff, litLen, copyLen, dist} =>
           let

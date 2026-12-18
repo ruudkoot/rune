@@ -1,7 +1,7 @@
 (* Ergonomic one-shot HTTP/1.1, HTTP/2, HTTP/3, and HTTPS client and server
    facade.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `HTTP_CLIENT`, `HTTP_SERVER`, `HTTP_ROUTER`, `HTTP_TYPES` *)
 signature HTTP =

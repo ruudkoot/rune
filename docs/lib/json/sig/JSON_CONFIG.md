@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 26 of 26 entries documented |
+| Documentation | 27 of 27 entries documented |
 | Tests | not listed |
 | Source | [lib/json/json\_config\_sig.sml](../../../../lib/json/json_config_sig.sml) |
 
@@ -63,6 +63,7 @@ sig
   val <a href="#val-json5">json5</a> : config
   val <a href="#val-defaultlimits">defaultLimits</a> : limits
   val <a href="#val-unlimited">unlimited</a> : limits
+  val <a href="#val-defaultemit">defaultEmit</a> : emit_config
   val <a href="#val-compactemit">compactEmit</a> : emit_config
   val <a href="#val-prettyemit">prettyEmit</a> : emit_config
   val <a href="#val-canonicalemit">canonicalEmit</a> : emit_config
@@ -224,6 +225,14 @@ val unlimited : limits
 ```
 
 Unbounded limits for trusted large streaming inputs ([`JsonStream`](../str/JsonStream.md)).
+
+### <a name="val-defaultemit"></a>`defaultEmit`
+
+```sml
+val defaultEmit : emit_config
+```
+
+Default JSON emission options (alias for [`compactEmit`](#val-compactemit)).
 
 ### <a name="val-compactemit"></a>`compactEmit`
 

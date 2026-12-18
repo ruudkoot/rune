@@ -392,7 +392,7 @@ struct
       (* the run's directory and the tree's, as a job finds them *)
       val absRun = OS.FileSys.fullPath runDir
       val absRoot = OS.FileSys.fullPath root
-      val hist = ref (History.read history)
+      val hist = ref (TestHistory.read history)
       val (pending, runnable) = List.partition (fn (_, m : Test.meta, _) => isSome (#pending m)) tests
       val runnable = Vector.fromList runnable
       val n = Vector.length runnable
@@ -455,9 +455,9 @@ struct
                          dir = case #dir c of NONE => jobDir i | SOME d => place d,
                          stdin = getOpt (#stdin c, "/dev/null"), stdout = jobDir i ^ "/stdout",
                          stderr = jobDir i ^ "/stderr", timeout = getOpt (#timeout meta, #timeout c), cap = #cap c,
-                         cost = getOpt (History.cost (!hist, path), 1.0), cpus = n,
+                         cost = getOpt (TestHistory.cost (!hist, path), 1.0), cpus = n,
                          memory = getOpt (#memory meta, #memory c), pools = #pools c, exclusive = #exclusive c,
-                         failedLast = History.failedLast (!hist, path),
+                         failedLast = TestHistory.failedLast (!hist, path),
                          deps = List.mapPartial index (#after c)} : Supervisor.command
                        end)
                     runnable
@@ -516,7 +516,7 @@ struct
           val {suite, tags} = Vector.sub (labels, i)
         in
           if cancelled then ()
-          else hist := History.record (!hist, {path = path, wall = Time.toReal (#wall r), passed = not (failing v)});
+          else hist := TestHistory.record (!hist, {path = path, wall = Time.toReal (#wall r), passed = not (failing v)});
           (if not (isSome verdict) orelse v = "FLAKY" then Supervisor.Passed else Supervisor.NotPassed) before Report.test (report, {path = path, suite = suite, tags = tags, verdict = v, reason = reason, wall = #wall r, user = #user r,
                                 system = #system r, peakResident = #peakResident r, outputBytes = #outputBytes r,
                                 kept = keptDirs,
@@ -531,7 +531,7 @@ struct
         ((Supervisor.run {commands = commands, cpus = cpus, memory = memory, finished = finished,
                           tick = fn running => Report.tick (report, running)}; false)
          handle SML90.Interrupt => true)
-      val () = History.write (history, !hist) handle IO.Io _ => () | OS.SysErr _ => ()
+      val () = TestHistory.write (history, !hist) handle IO.Io _ => () | OS.SysErr _ => ()
       val ok = Report.finish (report, {cpus = cpus, freed = !freed, keptBytes = !kept})
       val () = if interrupted then () else
         OS.FileSys.rename {old = runDir ^ "/running", new = runDir ^ "/complete"}

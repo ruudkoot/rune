@@ -2,10 +2,10 @@
    validator, inspector, and one-shot creator (Levels 0-3, all standard and
    classic codecs, Shift_JIS-safe filenames, SFX stubs, 64-bit sizes).
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature LHA =
 sig
-  (* An open random-access LHA archive backed by `ArchiveIo.source`. *)
+  (* An open random-access LHA archive backed by `ByteSource.source`. *)
   type archive
 
   (* Structured failure categories raised by `Lha`, `LhaStream`, `LhaEditor`, and `LhaFs`. *)
@@ -95,8 +95,8 @@ sig
     comment : string
   }
 
-  (* Severity of an archive validation finding. *)
-  datatype issue_severity = SeverityError | SeverityWarning
+  (* Severity of an archive validation finding (shared with `ArchiveFs`). *)
+  datatype issue_severity = datatype ArchiveFs.issue_severity
 
   (* One structured finding returned by `validate` or `verifyAll`. *)
   type validation_issue = {
@@ -183,9 +183,9 @@ sig
   val openFileWith : read_options -> string -> archive
 
   (* `openSource opts src` opens an LHA archive backed by `src` under `opts`. *)
-  val openSource : read_options -> ArchiveIo.source -> archive
+  val openSource : read_options -> ByteSource.source -> archive
 
-  (* `close arch` closes the underlying `ArchiveIo.source` (idempotent). *)
+  (* `close arch` closes the underlying `ByteSource.source` (idempotent). *)
   val close : archive -> unit
 
   (* `withArchive path f` opens `path`, applies `f`, and closes it even if `f` raises. *)

@@ -1,6 +1,6 @@
 # signature BIGINT_CRYPTO
 
-[Cryptographic Primitives](../README.md) &rsaquo; Cryptography &rsaquo; **BIGINT_CRYPTO**
+[Cryptographic Primitives](../README.md) &rsaquo; Cryptography and digests &rsaquo; **BIGINT_CRYPTO**
 
 |  |  |
 | --- | --- |

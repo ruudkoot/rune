@@ -28,63 +28,25 @@ struct
       context = NONE
     }
 
-  val tmpSeq = ref 0
-
-  fun writeAllFd (fd : Posix.IO.file_desc, bytes : Word8Vector.vector) : unit =
-    let
-      val len = Word8Vector.length bytes
-      fun loop off =
-        if off >= len then ()
-        else
-          let val wrote = Posix.IO.writeVec (fd, Word8VectorSlice.slice (bytes, off, NONE)) in
-            if wrote <= 0 then ioErr ("IO02", "short write to file")
-            else loop (off + wrote)
-          end
-    in
-      loop 0
-    end
-
   fun atomicWriteBytes (path : string, bytes : Word8Vector.vector) : unit =
-    let
-      val seq = !tmpSeq
-      val () = tmpSeq := seq + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val tmpPath = path ^ ".md.tmp." ^ Int.toString pid ^ "." ^ Int.toString seq
-      val mode = Posix.FileSys.S.flags [
-        Posix.FileSys.S.irusr, Posix.FileSys.S.iwusr,
-        Posix.FileSys.S.irgrp, Posix.FileSys.S.iroth
-      ]
-      val fd =
-        Posix.FileSys.createf (
-          tmpPath,
-          Posix.FileSys.O_WRONLY,
-          Posix.FileSys.O.flags [Posix.FileSys.O.trunc, Posix.FileSys.O.excl],
-          mode
-        )
-        handle OS.SysErr (msg, _) => ioErr ("IO03", "cannot create temp file " ^ tmpPath ^ ": " ^ msg)
-      fun cleanup () =
-        (Posix.IO.close fd handle _ => ();
-         OS.FileSys.remove tmpPath handle _ => ())
-      val () =
-        (writeAllFd (fd, bytes);
-         Posix.IO.fsync fd;
-         Posix.IO.close fd;
-         OS.FileSys.rename {old = tmpPath, new = path})
-        handle MdPos.MdError e => (cleanup (); raise MdPos.MdError e)
-             | OS.SysErr (msg, _) => (cleanup (); ioErr ("IO04", "atomic write failed for " ^ path ^ ": " ^ msg))
-             | ex => (cleanup (); raise ex)
-    in
-      ()
-    end
+    FileIo.writeBytesAtomic (path, bytes)
+    handle IO.Io {name, ...} => ioErr ("IO04", "atomic write failed for " ^ name)
+         | OS.SysErr (msg, _) => ioErr ("IO04", "atomic write failed for " ^ path ^ ": " ^ msg)
 
-  fun readFileBytes (path : string) : Word8Vector.vector =
-    let
-      val ins = BinIO.openIn path handle IO.Io {name, ...} => ioErr ("IO01", "cannot open file: " ^ name)
-      val bytes = (BinIO.inputAll ins before BinIO.closeIn ins)
-                  handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
-    in
-      bytes
-    end
+  fun readFileBytes (cfg : MdConfig.config, path : string) : Word8Vector.vector =
+    (case #maxInputBytes (MdConfig.limitsOf cfg) of
+       SOME m => FileIo.readBytesBounded (IntInf.fromInt m, path)
+     | NONE => FileIo.readBytes path)
+    handle FileIo.FileTooLarge _ =>
+             raise MdPos.MdError {
+               category = MdPos.Limit,
+               code = "L001",
+               message = "input exceeds maxInputBytes limit",
+               span = MdPos.emptySpan,
+               context = NONE
+             }
+         | IO.Io {name, ...} => ioErr ("IO01", "cannot open file: " ^ name)
+         | OS.SysErr (msg, _) => ioErr ("IO01", "cannot open file: " ^ path ^ ": " ^ msg)
 
   val parseWith = MdBlocks.parseDocument
   fun parse s = parseWith MdConfig.default s
@@ -97,7 +59,7 @@ struct
           SOME _ => cfg
         | NONE => MdConfig.withSourceName (SOME path) cfg
     in
-      parseBytes cfg' (readFileBytes path)
+      parseBytes cfg' (readFileBytes (cfg', path))
     end
 
   val encodeWith = MdEmit.encodeDocument
@@ -110,7 +72,6 @@ struct
   val toHtmlWithMath = MdHtml.renderHtmlWithMath
   fun toHtml d = toHtmlWith MdConfig.gfmHtml d
   val toCommonMarkXml = MdHtml.toCommonMarkXml
-  val toJson = MdHtml.toJson
 
   (* ---- lib/pretty syntax-annotated layout ---- *)
   structure P = Pretty
@@ -172,7 +133,7 @@ struct
           val n = String.size html
           val buf = CharBuf.new n
           fun strip i =
-            if i >= n then CharBuf.contents buf
+            if i >= n then CharBuf.toString buf
             else if String.sub (html, i) = #"<" then
               let fun close j = if j >= n then j else if String.sub (html, j) = #">" then j + 1 else close (j + 1)
               in strip (close (i + 1)) end

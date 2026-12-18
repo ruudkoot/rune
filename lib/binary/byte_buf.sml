@@ -35,6 +35,8 @@ struct
 
   fun length ({len, ...} : t) : int = !len
 
+  fun isEmpty ({len, ...} : t) : bool = !len = 0
+
   fun nextCap (curCap : int, needed : int, maxCap : int) : int =
     let
       val start = if curCap < 16 then 16 else curCap
@@ -199,14 +201,38 @@ struct
       len := cur + 8
     end
 
+  fun pushU64BEW (b as {buf, len, ...} : t, w : Word64.word) : unit =
+    let
+      val cur = !len
+      val () = ensure (b, 8)
+    in
+      Binary.setU64BEW (!buf, cur, w);
+      len := cur + 8
+    end
+
+  fun pushU64LEW (b as {buf, len, ...} : t, w : Word64.word) : unit =
+    let
+      val cur = !len
+      val () = ensure (b, 8)
+    in
+      Binary.setU64LEW (!buf, cur, w);
+      len := cur + 8
+    end
+
   fun pushU16 Binary.BigEndian = pushU16BE
     | pushU16 Binary.LittleEndian = pushU16LE
+
+  fun pushU24 Binary.BigEndian = pushU24BE
+    | pushU24 Binary.LittleEndian = pushU24LE
 
   fun pushU32 Binary.BigEndian = pushU32BE
     | pushU32 Binary.LittleEndian = pushU32LE
 
   fun pushU64 Binary.BigEndian = pushU64BE
     | pushU64 Binary.LittleEndian = pushU64LE
+
+  fun pushU64W Binary.BigEndian = pushU64BEW
+    | pushU64W Binary.LittleEndian = pushU64LEW
 
   fun pushF32BE (b as {buf, len, ...} : t, x : real) : unit =
     let val cur = !len val () = ensure (b, 4)
@@ -223,6 +249,12 @@ struct
   fun pushF64LE (b as {buf, len, ...} : t, x : real) : unit =
     let val cur = !len val () = ensure (b, 8)
     in BinaryFloat.setF64LE (!buf, cur, x); len := cur + 8 end
+
+  fun pushF32 Binary.BigEndian = pushF32BE
+    | pushF32 Binary.LittleEndian = pushF32LE
+
+  fun pushF64 Binary.BigEndian = pushF64BE
+    | pushF64 Binary.LittleEndian = pushF64LE
 
   fun pushBytes (b as {buf, len, ...} : t, v : Word8Vector.vector) : unit =
     let
@@ -254,8 +286,27 @@ struct
         end
     end
 
+  fun pushArraySlice (b as {buf, len, ...} : t, sl : Word8ArraySlice.slice) : unit =
+    let
+      val n = Word8ArraySlice.length sl
+    in
+      if n = 0 then ()
+      else
+        let
+          val cur = !len
+          val () = ensure (b, n)
+        in
+          Word8ArraySlice.copy {src = sl, dst = !buf, di = cur};
+          len := cur + n
+        end
+    end
+
   fun pushString (b : t, s : string) : unit =
     pushBytes (b, Byte.stringToBytes s)
+
+  fun pushFourcc (b : t, tag : string) : unit =
+    if String.size tag <> 4 then raise Domain
+    else pushString (b, tag)
 
   fun pushZeros (b as {buf, len, ...} : t, n : int) : unit =
     if n < 0 then raise Domain
@@ -377,9 +428,23 @@ struct
         end
     end
 
+  fun truncate ({len, ...} : t, n : int) : unit =
+    let
+      val cur = !len
+      val target = if n < 0 then 0 else if n > cur then cur else n
+    in
+      len := target
+    end
+
   fun clear ({len, ...} : t) : unit =
     len := 0
 
   fun toVector ({buf, len, ...} : t) : Word8Vector.vector =
     Word8ArraySlice.vector (Word8ArraySlice.slice (!buf, 0, SOME (!len)))
+
+  fun toSlice (b : t) : Word8VectorSlice.slice =
+    Word8VectorSlice.full (toVector b)
+
+  fun toString ({buf, len, ...} : t) : string =
+    Byte.unpackString (Word8ArraySlice.slice (!buf, 0, SOME (!len)))
 end

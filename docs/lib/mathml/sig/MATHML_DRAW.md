@@ -1,6 +1,6 @@
 # signature MATHML_DRAW
 
-[Mathematical Markup Language](../README.md) &rsaquo; XML &rsaquo; **MATHML_DRAW**
+[Mathematical Markup Language](../README.md) &rsaquo; XML and Web &rsaquo; **MATHML_DRAW**
 
 |  |  |
 | --- | --- |
@@ -57,7 +57,7 @@ val boxToDraw : {paddingPt : real, background : Color.t option} -> MathmlLayout.
 val toDraw : FontBook.t * MathmlLayout.layout_config -> MathmlTypes.document -> Draw.scene
 ```
 
-`toDraw (book, cfg) doc` lays out `doc` and builds a [`Draw.scene`](../../draw/sig/DRAW.md#type-scene) ready for [`SvgDraw`](../../svg/str/SvgDraw.md), [`DrawRaster`](../../draw/str/DrawRaster.md), or downstream PDF exporters.
+`toDraw (book, cfg) doc` lays out `doc` and builds a [`Draw.scene`](../../draw/sig/DRAW.md#type-scene) ready for [`SvgDraw`](../../svg-draw/str/SvgDraw.md), [`DrawRaster`](../../draw/str/DrawRaster.md), or downstream PDF exporters.
 
 ### <a name="val-tosvg"></a>`toSvg`
 

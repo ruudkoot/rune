@@ -1,7 +1,7 @@
 (* RFC 5280 X.509 v1/v2/v3 certificate parser, inspector, and signature verifier
    preserving exact verbatim `TBSCertificate` wire bytes via `Asn1Doc.rawSlice`.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature X509 =
 sig
   (* A parsed X.509 certificate retaining exact verbatim wire DER slices. *)

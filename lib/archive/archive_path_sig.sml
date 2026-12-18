@@ -1,7 +1,7 @@
 (* Archive member path normalization, Zip-Slip prevention, and relative
    symlink/hardlink jail verification shared across Rune archive libraries.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ARCHIVE_PATH =
 sig
   (* Path-safety violation reasons detected by `validateSafePath`. *)

@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 95 requirements between the 36 files become 52 arrows.
+library and not a wall of lines: the 35 requirements between the 24 files become 25 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,101 +23,62 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Data formats<br>(36)"]
+  a0["Data formats<br>(24)"]
 ```
 
 ## Data formats
 
 ```mermaid
 flowchart TD
-  n0(["ODF_NS"])
-  n1["OdfNs"]
-  n2(["ODF_UNIT"])
-  n3["OdfUnit"]
-  n4(["ODF_META"])
-  n5["OdfMeta"]
-  n6(["ODF_CRYPTO"])
-  n7["OdfCrypto"]
-  n8(["ODF_SIG"])
-  n9["OdfSig"]
-  n10(["ODF_PACKAGE"])
-  n11["OdfPackage"]
-  n12(["ODF_STYLE"])
-  n13["OdfStyle"]
-  n14(["ODF_DATA_STYLE"])
-  n15["OdfDataStyle"]
-  n16(["ODF_MATH"])
-  n17["OdfMath"]
-  n18(["ODF_CHART"])
-  n19["OdfChart"]
-  n20(["ODF_DRAW"])
-  n21["OdfDraw"]
-  n22(["ODF_FORMULA"])
-  n23["OdfFormula"]
-  n24(["ODF_ODT"])
-  n25["OdfOdt"]
-  n26(["ODF_ODS"])
-  n27["OdfOds"]
-  n28(["ODF_ODS_STREAM"])
-  n29["OdfOdsStream"]
-  n30(["ODF_ODP"])
-  n31["OdfOdp"]
-  n32(["ODF_VALIDATE"])
-  n33["OdfValidate"]
-  n34(["ODF"])
-  n35["Odf"]
+  n0(["ODF_STYLE"])
+  n1["OdfStyle"]
+  n2(["ODF_DATA_STYLE"])
+  n3["OdfDataStyle"]
+  n4(["ODF_MATH"])
+  n5["OdfMath"]
+  n6(["ODF_CHART"])
+  n7["OdfChart"]
+  n8(["ODF_DRAW"])
+  n9["OdfDraw"]
+  n10(["ODF_FORMULA"])
+  n11["OdfFormula"]
+  n12(["ODF_ODT"])
+  n13["OdfOdt"]
+  n14(["ODF_ODS"])
+  n15["OdfOds"]
+  n16(["ODF_ODS_STREAM"])
+  n17["OdfOdsStream"]
+  n18(["ODF_ODP"])
+  n19["OdfOdp"]
+  n20(["ODF_VALIDATE"])
+  n21["OdfValidate"]
+  n22(["ODF"])
+  n23["Odf"]
   n1 --> n0
   n3 --> n2
-  n4 --> n1
   n5 --> n4
-  n5 --> n3
   n7 --> n6
-  n7 --> n1
-  n8 --> n1
   n9 --> n8
-  n10 --> n7
-  n10 --> n5
   n11 --> n10
-  n11 --> n9
+  n12 --> n5
+  n12 --> n1
   n13 --> n12
-  n13 --> n1
-  n13 --> n3
+  n13 --> n9
+  n14 --> n3
+  n14 --> n11
+  n14 --> n1
   n15 --> n14
-  n15 --> n1
-  n15 --> n3
+  n15 --> n13
+  n16 --> n15
   n17 --> n16
+  n18 --> n9
   n18 --> n1
   n19 --> n18
-  n19 --> n3
+  n19 --> n13
   n21 --> n20
-  n21 --> n1
-  n21 --> n3
   n23 --> n22
-  n23 --> n3
-  n24 --> n17
-  n24 --> n11
-  n24 --> n13
-  n25 --> n24
-  n25 --> n21
-  n26 --> n15
-  n26 --> n23
-  n26 --> n11
-  n26 --> n13
-  n27 --> n26
-  n27 --> n25
-  n28 --> n27
-  n29 --> n28
-  n30 --> n21
-  n30 --> n11
-  n30 --> n13
-  n31 --> n30
-  n31 --> n25
-  n32 --> n11
-  n33 --> n32
-  n34 --> n11
-  n35 --> n34
-  n35 --> n31
-  n35 --> n27
+  n23 --> n19
+  n23 --> n15
 ```
 
 ---

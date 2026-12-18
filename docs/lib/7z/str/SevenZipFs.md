@@ -1,6 +1,6 @@
 # structure SevenZipFs
 
-[7z archives](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **SevenZipFs**
+[7z archives](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **SevenZipFs**
 
 |  |  |
 | --- | --- |
@@ -28,7 +28,7 @@ What each means is on [`SEVEN_ZIP_FS`](../sig/SEVEN_ZIP_FS.md); the types are th
 | --- | --- | --- |
 | datatype | [`anti_item_policy`](../sig/SEVEN_ZIP_FS.md#type-anti_item_policy) | `AntiIgnore` &#124; `AntiReject` &#124; `AntiDeleteSafe` |
 | type | [`extract_options`](../sig/SEVEN_ZIP_FS.md#type-extract_options) | `{antiItems : anti_item_policy, filter : ({atime : DateTime.instant option, crc32 : Word32.word option, ctime : DateTime.instant option, encrypted : bool, folderIndex : int option, index : int, kind : SevenZipFormat.entry_kind, methods : SevenZipFormat.method_id list, mtime : DateTime.instant option, name : string, offsetInFolder : IntInf.int, posixMode : Word32.word option, size : IntInf.int, winAttrs : Word32.word option} -> bool) option, overwrite : ArchiveFs.overwrite_policy, readOptions : {limits : {allowDuplicateNames : bool, allowPrefixBytes : bool, allowTrailingBytes : bool, maxCodersPerFolder : int, maxCompressionRatio : int option, maxDictSize : int, maxEntries : int option, maxEntryUncompressed : IntInf.int option, maxFolderUncompressed : IntInf.int option, maxHeaderBytes : int, maxHeaderChainDepth : int, maxKdfCyclesPower : int, maxPpmdMemBytes : int, maxScanBytes : IntInf.int, maxTotalUncompressed : IntInf.int option, ratioMinBytes : IntInf.int}, password : string option}, restorePermissions : bool, restoreTimestamps : bool, stripSpecialModeBits : bool, symlinks : ArchiveFs.symlink_extract_policy}` |
-| type | [`extract_report`](../sig/SEVEN_ZIP_FS.md#type-extract_report) | `{bytesWritten : IntInf.int, dirsCreated : int, entriesSkipped : int, filesExtracted : int, symlinksCreated : int}` |
+| type | [`extract_report`](../sig/SEVEN_ZIP_FS.md#type-extract_report) | `{bytesWritten : IntInf.int, dirsCreated : int, entriesSkipped : int, filesExtracted : int, hardlinksCreated : int, symlinksCreated : int}` |
 | datatype | [`overwrite_policy`](../sig/SEVEN_ZIP_FS.md#type-overwrite_policy) | `FailIfExists` &#124; `Overwrite` &#124; `SkipExisting` |
 | type | [`pack_options`](../sig/SEVEN_ZIP_FS.md#type-pack_options) | `{filter : (string -> bool) option, includeEmptyDirs : bool, symlinks : ArchiveFs.symlink_pack_policy, writeOptions : {compressHeaders : bool, deterministicCryptoSeed : Word64.word option, encryptHeaders : bool, filter : SevenZip.write_filter, fixedTime : DateTime.instant option, kdfCyclesPower : int, method : SevenZip.write_method, password : string option, prefix : Word8Vector.vector, reproducible : bool, solid : SevenZip.solid_mode, sortEntries : bool}}` |
 | datatype | [`symlink_extract_policy`](../sig/SEVEN_ZIP_FS.md#type-symlink_extract_policy) | `SymlinkReject` &#124; `SymlinkIgnore` &#124; `SymlinkExtractSafe` |

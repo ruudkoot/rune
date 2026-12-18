@@ -56,18 +56,18 @@ struct
 
   val defaultLimits : limits = {
     maxEntries = SOME 65536,
-    maxEntryUncompressed = SOME (IntInf.fromInt (256 * 1024 * 1024)),
-    maxFolderUncompressed = SOME (IntInf.fromInt (256 * 1024 * 1024)),
-    maxTotalUncompressed = SOME (IntInf.* (IntInf.fromInt 1024, IntInf.fromInt (1024 * 1024))),
+    maxEntryUncompressed = SOME ArchiveLimits.twoFiftySixMiB,
+    maxFolderUncompressed = SOME ArchiveLimits.twoFiftySixMiB,
+    maxTotalUncompressed = SOME ArchiveLimits.oneGiB,
     maxCompressionRatio = SOME 1000,
-    ratioMinBytes = IntInf.fromInt (1024 * 1024),
+    ratioMinBytes = ArchiveLimits.oneMiB,
     maxHeaderBytes = 16 * 1024 * 1024,
     maxHeaderChainDepth = 4,
     maxCodersPerFolder = 16,
     maxDictSize = 67108864,
     maxPpmdMemBytes = 67108864,
     maxKdfCyclesPower = SevenZipCrypto.defaultMaxCyclesPower,
-    maxScanBytes = IntInf.fromInt (4 * 1024 * 1024),
+    maxScanBytes = IntInf.* (IntInf.fromInt 4, ArchiveLimits.oneMiB),
     allowPrefixBytes = true,
     allowTrailingBytes = true,
     allowDuplicateNames = true
@@ -75,11 +75,11 @@ struct
 
   val strictLimits : limits = {
     maxEntries = SOME 65536,
-    maxEntryUncompressed = SOME (IntInf.fromInt (256 * 1024 * 1024)),
-    maxFolderUncompressed = SOME (IntInf.fromInt (256 * 1024 * 1024)),
-    maxTotalUncompressed = SOME (IntInf.* (IntInf.fromInt 1024, IntInf.fromInt (1024 * 1024))),
+    maxEntryUncompressed = SOME ArchiveLimits.twoFiftySixMiB,
+    maxFolderUncompressed = SOME ArchiveLimits.twoFiftySixMiB,
+    maxTotalUncompressed = SOME ArchiveLimits.oneGiB,
     maxCompressionRatio = SOME 1000,
-    ratioMinBytes = IntInf.fromInt (1024 * 1024),
+    ratioMinBytes = ArchiveLimits.oneMiB,
     maxHeaderBytes = 16 * 1024 * 1024,
     maxHeaderChainDepth = 4,
     maxCodersPerFolder = 16,
@@ -94,18 +94,18 @@ struct
 
   val lenientLimits : limits = {
     maxEntries = SOME 262144,
-    maxEntryUncompressed = SOME (IntInf.fromInt (512 * 1024 * 1024)),
-    maxFolderUncompressed = SOME (IntInf.fromInt (512 * 1024 * 1024)),
-    maxTotalUncompressed = SOME (IntInf.* (IntInf.fromInt 2048, IntInf.fromInt (1024 * 1024))),
+    maxEntryUncompressed = SOME (IntInf.* (IntInf.fromInt 512, ArchiveLimits.oneMiB)),
+    maxFolderUncompressed = SOME (IntInf.* (IntInf.fromInt 512, ArchiveLimits.oneMiB)),
+    maxTotalUncompressed = SOME (IntInf.* (IntInf.fromInt 2, ArchiveLimits.oneGiB)),
     maxCompressionRatio = SOME 10000,
-    ratioMinBytes = IntInf.fromInt (1024 * 1024),
+    ratioMinBytes = ArchiveLimits.oneMiB,
     maxHeaderBytes = 32 * 1024 * 1024,
     maxHeaderChainDepth = 6,
     maxCodersPerFolder = 32,
     maxDictSize = 134217728,
     maxPpmdMemBytes = 134217728,
     maxKdfCyclesPower = SevenZipCrypto.defaultMaxCyclesPower,
-    maxScanBytes = IntInf.fromInt (16 * 1024 * 1024),
+    maxScanBytes = ArchiveLimits.sixteenMiB,
     allowPrefixBytes = true,
     allowTrailingBytes = true,
     allowDuplicateNames = true
@@ -150,7 +150,7 @@ struct
     posixMode : Word32.word option
   }
 
-  datatype issue_severity = SeverityError | SeverityWarning
+  datatype issue_severity = datatype ArchiveFs.issue_severity
 
   type validation_issue = {
     severity : issue_severity,
@@ -258,7 +258,7 @@ struct
   }
 
   type archive = {
-    source : ArchiveIo.source,
+    source : ByteSource.source,
     opts : read_options,
     prefixLen : IntInf.int,
     headerEnc : bool,
@@ -490,14 +490,14 @@ struct
   (* Opening, SFX Scanning, EncodedHeader Resolution & Multi-Volume        *)
   (* ===================================================================== *)
 
-  fun locateSignatureHeader (src : ArchiveIo.source, lims : limits) : (IntInf.int * SevenZipFormat.signature_header) option =
+  fun locateSignatureHeader (src : ByteSource.source, lims : limits) : (IntInf.int * SevenZipFormat.signature_header) option =
     let
-      val fSize = ArchiveIo.size src
+      val fSize = ByteSource.size src
       fun tryAt pos =
         if IntInf.+ (pos, IntInf.fromInt 32) > fSize then NONE
         else
           (let
-             val hdr32 = ArchiveIo.readExact (src, pos, 32)
+             val hdr32 = ByteSource.readExact (src, pos, 32)
              val sh = SevenZipFormat.decodeSignatureHeader hdr32
              val nhStart = IntInf.+ (IntInf.+ (pos, IntInf.fromInt 32), #nextHeaderOffset sh)
              val nhEnd = IntInf.+ (nhStart, #nextHeaderSize sh)
@@ -507,7 +507,7 @@ struct
              else if IntInf.> (#nextHeaderSize sh, IntInf.fromInt (#maxHeaderBytes lims)) then
                fail (HeaderLimitExceeded, NONE, SOME pos, "7z NextHeader exceeds maxHeaderBytes")
              else
-               let val nhBytes = ArchiveIo.readExact (src, nhStart, IntInf.toInt (#nextHeaderSize sh))
+               let val nhBytes = ByteSource.readExact (src, nhStart, IntInf.toInt (#nextHeaderSize sh))
                in if Crc32.compute nhBytes = #nextHeaderCrc sh then SOME (pos, sh) else NONE end
            end handle ex as SevenZipError {kind = HeaderLimitExceeded, ...} => raise ex
                     | _ => NONE)
@@ -529,7 +529,7 @@ struct
                       val rem = IntInf.+ (IntInf.- (maxScan, baseOff), IntInf.fromInt 6)
                       val avail = IntInf.- (fSize, baseOff)
                       val take = IntInf.toInt (IntInf.min (IntInf.fromInt chunkSz, IntInf.min (rem, avail)))
-                      val buf = ArchiveIo.readExact (src, baseOff, take)
+                      val buf = ByteSource.readExact (src, baseOff, take)
                       fun find i =
                         if i + 6 > take then NONE
                         else if Word8Vector.sub (buf, i) = 0wx37 andalso Word8Vector.sub (buf, i + 1) = 0wx7A
@@ -546,9 +546,9 @@ struct
               in if IntInf.< (maxScan, IntInf.fromInt 1) then NONE else scan (IntInf.fromInt 1) end
     end
 
-  fun openSource (opts : read_options) (src : ArchiveIo.source) : archive =
+  fun openSource (opts : read_options) (src : ByteSource.source) : archive =
     let
-      val fSize = ArchiveIo.size src
+      val fSize = ByteSource.size src
       val lims = #limits opts
       val (startOff, sigHdr) =
         case locateSignatureHeader (src, lims) of
@@ -556,11 +556,11 @@ struct
         | NONE =>
             (* Provide precise diagnostics when offset 0 starts with 7z magic *)
             if IntInf.>= (fSize, IntInf.fromInt 6) andalso
-               ArchiveIo.readExact (src, IntInf.fromInt 0, 6) = SevenZipFormat.signatureMagic then
+               ByteSource.readExact (src, IntInf.fromInt 0, 6) = SevenZipFormat.signatureMagic then
               if IntInf.< (fSize, IntInf.fromInt 32) then fail (Truncated, NONE, SOME (IntInf.fromInt 0), "truncated 7z SignatureHeader")
               else
                 let
-                  val sh = SevenZipFormat.decodeSignatureHeader (ArchiveIo.readExact (src, IntInf.fromInt 0, 32))
+                  val sh = SevenZipFormat.decodeSignatureHeader (ByteSource.readExact (src, IntInf.fromInt 0, 32))
                            handle Fail msg => fail (CorruptHeader, NONE, SOME (IntInf.fromInt 0), msg)
                   val nhStart = IntInf.+ (IntInf.fromInt 32, #nextHeaderOffset sh)
                   val nhEnd = IntInf.+ (nhStart, #nextHeaderSize sh)
@@ -568,7 +568,7 @@ struct
                   val () = if IntInf.> (#nextHeaderSize sh, IntInf.fromInt (#maxHeaderBytes lims)) then
                              fail (HeaderLimitExceeded, NONE, SOME nhStart, "7z NextHeader exceeds maxHeaderBytes")
                            else ()
-                  val nhBytes = ArchiveIo.readExact (src, nhStart, IntInf.toInt (#nextHeaderSize sh))
+                  val nhBytes = ByteSource.readExact (src, nhStart, IntInf.toInt (#nextHeaderSize sh))
                   val () = if Crc32.compute nhBytes <> #nextHeaderCrc sh then
                              fail (ChecksumMismatch, NONE, SOME nhStart, "7z NextHeader CRC-32 mismatch")
                            else ()
@@ -589,7 +589,7 @@ struct
 
       val rawNext0 =
         if #nextHeaderSize sigHdr = IntInf.fromInt 0 then Word8Vector.fromList []
-        else ArchiveIo.readExact (src, nhStart, IntInf.toInt (#nextHeaderSize sigHdr))
+        else ByteSource.readExact (src, nhStart, IntInf.toInt (#nextHeaderSize sigHdr))
 
       val headerEncR = ref false
 
@@ -623,7 +623,7 @@ struct
                              fail (Truncated, NONE, SOME off, "7z EncodedHeader packed stream out of bounds")
                            else if IntInf.> (sz, IntInf.fromInt (#maxHeaderBytes lims)) then
                              fail (HeaderLimitExceeded, NONE, SOME off, "7z EncodedHeader packed stream exceeds maxHeaderBytes")
-                           else (ArchiveIo.readExact (src, off, IntInf.toInt sz) :: acc, IntInf.+ (off, sz)))
+                           else (ByteSource.readExact (src, off, IntInf.toInt sz) :: acc, IntInf.+ (off, sz)))
                            ([], packStart) (#packSizes si)
                        val decoded =
                          decodeFolderBytes {
@@ -733,7 +733,7 @@ struct
        foldersVec = foldersVec, entriesVec = entriesVec}
     end
 
-  fun openBytesWith opts data = openSource opts (ArchiveIo.fromBytes data)
+  fun openBytesWith opts data = openSource opts (ByteSource.fromBytes data)
   fun openBytes data = openBytesWith defaultReadOptions data
 
   fun pad3 n =
@@ -759,22 +759,22 @@ struct
     else
       let
         val srcs =
-          List.map (fn p => ArchiveIo.fromFile p handle ex => fail (IoError, NONE, NONE, exnMessage ex)) paths
-        val cat = ArchiveIo.concatSources srcs
-      in openSource opts cat handle ex => (ArchiveIo.closeSource cat; raise ex) end
+          List.map (fn p => ByteSource.fromFile p handle ex => fail (IoError, NONE, NONE, exnMessage ex)) paths
+        val cat = ByteSource.concatSources srcs
+      in openSource opts cat handle ex => (ByteSource.close cat; raise ex) end
 
   fun openFileWith (opts : read_options) (path : string) : archive =
     let val vols = discoverSplitVolumes path
     in
       case vols of
         [only] =>
-          let val src = ArchiveIo.fromFile only handle ex => fail (IoError, NONE, NONE, exnMessage ex)
-          in openSource opts src handle ex => (ArchiveIo.closeSource src; raise ex) end
+          let val src = ByteSource.fromFile only handle ex => fail (IoError, NONE, NONE, exnMessage ex)
+          in openSource opts src handle ex => (ByteSource.close src; raise ex) end
       | many => openVolumes opts many
     end
 
   fun openFile path = openFileWith defaultReadOptions path
-  fun close (a : archive) = ArchiveIo.closeSource (#source a)
+  fun close (a : archive) = ByteSource.close (#source a)
 
   fun withArchiveWith opts path f =
     let val a = openFileWith opts path
@@ -788,7 +788,7 @@ struct
   fun prefixLength (a : archive) = #prefixLen a
   fun prefixBytes (a : archive) =
     if IntInf.<= (#prefixLen a, IntInf.fromInt 0) then Word8Vector.fromList []
-    else ArchiveIo.readExact (#source a, IntInf.fromInt 0, IntInf.toInt (#prefixLen a))
+    else ByteSource.readExact (#source a, IntInf.fromInt 0, IntInf.toInt (#prefixLen a))
 
   fun folderCount (a : archive) = Vector.length (#foldersVec a)
   fun folders (a : archive) = Vector.foldr op:: [] (#foldersVec a)
@@ -808,7 +808,7 @@ struct
       val src = #source a
       fun lp ([], _, acc) = List.rev acc
         | lp (sz :: sr, off, acc) =
-            let val v = ArchiveIo.readExact (src, off, IntInf.toInt sz)
+            let val v = ByteSource.readExact (src, off, IntInf.toInt sz)
             in lp (sr, IntInf.+ (off, sz), v :: acc) end
     in lp (#packSizes fi, #packOffset fi, []) end
 
@@ -927,7 +927,7 @@ struct
         if IntInf.<= (rem, IntInf.fromInt 0) then ()
         else
           let val take = if IntInf.< (rem, IntInf.fromInt 65536) then IntInf.toInt rem else 65536
-              val chunk = ArchiveIo.readExact (src, off, take)
+              val chunk = ByteSource.readExact (src, off, take)
           in emit (Word8VectorSlice.full chunk); lp (IntInf.+ (off, IntInf.fromInt take), IntInf.- (rem, IntInf.fromInt take)) end
     in lp (#packOffset fi, #totalPackSize fi) end
 
@@ -994,24 +994,12 @@ struct
       val () = checkFolder 0
     in List.rev (!issues) end
 
-  fun padL (s, w) = if String.size s >= w then s else String.implode (List.tabulate (w - String.size s, fn _ => #" ")) ^ s
-  fun padR (s, w) = if String.size s >= w then s else s ^ String.implode (List.tabulate (w - String.size s, fn _ => #" "))
-
-  fun fmtInstOpt NONE = "                   "
-    | fmtInstOpt (SOME inst) =
-        let
-          val p = DateTime.instantToUtcPlain inst
-          val {year, month, day} = CivilDate.toYmd (DateTime.plainDate p)
-          val {hour, minute, second, ...} = TimeOfDay.toHmsNano (DateTime.plainTime p)
-          fun d2 n = if n < 10 then "0" ^ Int.toString n else Int.toString n
-        in padL (Int.toString year, 4) ^ "-" ^ d2 month ^ "-" ^ d2 day ^ " " ^ d2 hour ^ ":" ^ d2 minute ^ ":" ^ d2 second end
-
   fun toPretty (a : archive) : unit Pretty.doc =
     let
       val hdr = "7z Archive: " ^ Int.toString (entryCount a) ^ " entries, " ^
                 Int.toString (folderCount a) ^ " folders" ^
                 (if headerEncrypted a then " [Encrypted Headers]" else "") ^
-                (if IntInf.> (#prefixLen a, IntInf.fromInt 0) then " (SFX prefix " ^ IntInf.toString (#prefixLen a) ^ " B)" else "")
+                (if IntInf.> (#prefixLen a, IntInf.fromInt 0) then " (SFX prefix " ^ ArchivePretty.fmtIntInf (#prefixLen a) ^ " B)" else "")
       val col = "Date/Time           Attr          Size Method          Name"
       val sep = "------------------- ----- ------------ --------------- ----------------"
       fun fmtE (e : entry) =
@@ -1024,17 +1012,14 @@ struct
             | SevenZipFormat.File => if #encrypted e then "....E" else "....A"
           val meths = String.concatWith "+" (List.map SevenZipFormat.methodName (#methods e))
         in
-          fmtInstOpt (#mtime e) ^ " " ^ attr ^ " " ^
-          padL (IntInf.toString (#size e), 12) ^ " " ^
-          padR (if meths = "" then "-" else meths, 15) ^ " " ^
+          ArchivePretty.fmtInstantOpt (#mtime e) ^ " " ^ attr ^ " " ^
+          ArchivePretty.padLeft (12, ArchivePretty.fmtIntInf (#size e)) ^ " " ^
+          ArchivePretty.padRight (15, if meths = "" then "-" else meths) ^ " " ^
           #name e
         end
-      fun joinLines [] = Pretty.empty
-        | joinLines [d] = d
-        | joinLines (d :: ds) = Pretty.concat [d, Pretty.hardline, joinLines ds]
-    in joinLines (List.map Pretty.text (hdr :: col :: sep :: List.map fmtE (entries a))) end
+    in ArchivePretty.renderTextLines (hdr :: col :: sep :: List.map fmtE (entries a)) end
 
-  fun formatListing a = Pretty.render 80 (toPretty a)
+  fun formatListing a = ArchivePretty.render80 (toPretty a)
 
   (* ===================================================================== *)
   (* Folder Encoding & One-Shot Archive Creation                           *)
@@ -1181,7 +1166,7 @@ struct
               let val k = fileExt (#name h)
                   val cur = Option.getOpt (StringMap.find (mp, k), [])
               in StringMap.insert (mp, k, it :: cur) end) StringMap.empty items
-          in List.map List.rev (StringMap.listItems m) end
+          in List.map List.rev (StringMap.values m) end
       | SolidLimit {maxFiles, maxBytes} =>
           let
             val limF = Int.max (1, maxFiles)
@@ -1366,10 +1351,9 @@ struct
   fun createFile (opts : write_options) (path : string) (specs : entry_spec list) : unit =
     let
       val bytes = createBytes opts specs
-      val sink = ArchiveIo.toFile path handle ex => fail (IoError, NONE, NONE, exnMessage ex)
     in
-      (ArchiveIo.writeBytes (sink, bytes); ArchiveIo.flushSink sink; ArchiveIo.closeSink sink)
-      handle ex => (ArchiveIo.closeSink sink; raise ex)
+      FileIo.writeBytesAtomic (path, bytes)
+      handle ex => fail (IoError, NONE, NONE, exnMessage ex)
     end
 
   fun createVolumes (opts : write_options) {basePath : string, volumeSize : IntInf.int} (specs : entry_spec list) : string list =
@@ -1386,10 +1370,9 @@ struct
               val p = basePath ^ "." ^ pad3 idx
               val take = Int.min (vSz, total - off)
               val chunk = Word8VectorSlice.vector (Word8VectorSlice.slice (full, off, SOME take))
-              val sink = ArchiveIo.toFile p handle ex => fail (IoError, NONE, NONE, exnMessage ex)
               val () =
-                (ArchiveIo.writeBytes (sink, chunk); ArchiveIo.flushSink sink; ArchiveIo.closeSink sink)
-                handle ex => (ArchiveIo.closeSink sink; raise ex)
+                FileIo.writeBytesAtomic (p, chunk)
+                handle ex => fail (IoError, NONE, NONE, exnMessage ex)
             in
               if off + take >= total then List.rev (p :: acc)
               else writePart (off + take, idx + 1, p :: acc)

@@ -82,7 +82,7 @@ struct
         dpi = dpi, tolerancePx = 0.05, hintText = FontRaster.HintNone,
         lcdText = false, clipRectPx = NONE, limits = DrawRaster.defaultLimits
       }
-    in DrawRaster.rasterize (book, opts) sc end
+    in DrawRaster.rasterize opts sc end
 
   fun toFontMathBox (box : ML.layout_box) : FontMath.math_box =
     let

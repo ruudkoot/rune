@@ -2,7 +2,7 @@
    System Real-Time, System Exclusive, all 16+ Standard MIDI File Meta Events,
    14-bit value packing, and pitch-name helpers.
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `MIDI_GM`, `MIDI_SYSEX`, `MIDI_WIRE`, `MIDI_SMF` *)
 signature MIDI_MSG =

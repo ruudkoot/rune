@@ -1,6 +1,6 @@
 # signature BASIS_DATA_ARB
 
-[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Property testing &rsaquo; **BASIS_DATA_ARB**
+[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Testing &rsaquo; **BASIS_DATA_ARB**
 
 |  |  |
 | --- | --- |

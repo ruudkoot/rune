@@ -1,6 +1,6 @@
 # signature MD_STREAM
 
-[Markdown](../README.md) &rsaquo; Markdown &rsaquo; **MD_STREAM**
+[Markdown](../README.md) &rsaquo; Text and terminals &rsaquo; **MD_STREAM**
 
 |  |  |
 | --- | --- |
@@ -38,10 +38,7 @@ Markdown inputs.
 <pre>
 signature MD_STREAM =
 sig
-  datatype <a href="#type-fm_kind">fm_kind</a> =
-      <a href="#con-fmyaml">FmYaml</a>
-    | <a href="#con-fmtoml">FmToml</a>
-    | <a href="#con-fmjson">FmJson</a>
+  datatype <a href="#type-fm_kind">fm_kind</a> = datatype MdAst.fm_kind
   datatype <a href="#type-event">event</a> =
       <a href="#con-documentstart">DocumentStart</a>
     | <a href="#con-documentend">DocumentEnd</a>
@@ -118,19 +115,10 @@ end
 ### <a name="type-fm_kind"></a>`fm_kind`
 
 ```sml
-datatype fm_kind =
-    FmYaml
-  | FmToml
-  | FmJson
+datatype fm_kind = datatype MdAst.fm_kind
 ```
 
 Kind of frontmatter delimiter encountered at byte offset 0.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-fmyaml"></a>`FmYaml` |  |  |
-| <a name="con-fmtoml"></a>`FmToml` |  |  |
-| <a name="con-fmjson"></a>`FmJson` |  |  |
 
 ### <a name="type-event"></a>`event`
 

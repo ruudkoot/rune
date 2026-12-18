@@ -1,6 +1,6 @@
 # signature BROTLI
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **BROTLI**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **BROTLI**
 
 |  |  |
 | --- | --- |

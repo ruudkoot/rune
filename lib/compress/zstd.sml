@@ -238,7 +238,7 @@ struct
           val winPos = ref 0
           val winFilled = ref 0
           val frameOut = ref (0 : IntInf.int)
-          val xxh = if #hasChecksum hdr then SOME (ZstdXxh64.new 0w0) else NONE
+          val xxh = if #hasChecksum hdr then SOME (ref (Xxh64.init 0w0)) else NONE
 
           (* Persistent per-frame state across compressed blocks *)
           val prevHuff : ZstdFse.huff_dtable option ref = ref NONE
@@ -284,7 +284,7 @@ struct
               val () = checkOut (n, errOff)
               val () =
                 case xxh of
-                  SOME st => ZstdXxh64.updateSlice (st, Word8VectorSlice.full v)
+                  SOME st => st := Xxh64.updateSlice (!st, Word8VectorSlice.full v)
                 | NONE => ()
               fun pushToWin i =
                 if i >= n then ()
@@ -654,7 +654,7 @@ struct
                   val outVec = ByteBuf.toVector blkOut
                   val () =
                     case xxh of
-                      SOME st => ZstdXxh64.updateSlice (st, Word8VectorSlice.full outVec)
+                      SOME st => st := Xxh64.updateSlice (!st, Word8VectorSlice.full outVec)
                     | NONE => ()
                 in
                   if Word8Vector.length outVec > 0 then emit outVec else ()
@@ -725,7 +725,7 @@ struct
                 else
                   let
                     val expected = Binary.getU32LE (vec, afterBlocks)
-                    val actual = ZstdXxh64.checksum32 (ZstdXxh64.finish st)
+                    val actual = Word32.fromLarge (Word64.toLarge (Word64.andb (Xxh64.finish (!st), Word64.fromLarge (Word32.toLarge 0wxFFFFFFFF))))
                   in
                     if actual <> expected then
                       fail ("ZSTD-CHECKSUM", "Zstd XXH64 content checksum mismatch", afterBlocks)
@@ -1236,7 +1236,7 @@ struct
       val () = emitBlocks 0
       val () =
         if #checksum opts then
-          ByteBuf.pushU32LE (out, ZstdXxh64.checksum32 (ZstdXxh64.hash64 data))
+          ByteBuf.pushU32LE (out, Word32.fromLarge (Word64.toLarge (Word64.andb (Xxh64.hash (0w0, data), Word64.fromLarge (Word32.toLarge 0wxFFFFFFFF)))))
         else ()
     in
       ByteBuf.toVector out
@@ -1333,7 +1333,7 @@ struct
     opts : encode_options,
     headerWritten : bool ref,
     pending : ByteBuf.t,
-    xxh : ZstdXxh64.state option,
+    xxh : Xxh64.state ref option,
     rep1 : int ref,
     rep2 : int ref,
     rep3 : int ref,
@@ -1345,7 +1345,7 @@ struct
      {opts = opts,
       headerWritten = ref false,
       pending = ByteBuf.new maxBlockSize,
-      xxh = if #checksum opts then SOME (ZstdXxh64.new 0w0) else NONE,
+      xxh = if #checksum opts then SOME (ref (Xxh64.init 0w0)) else NONE,
       rep1 = ref 1,
       rep2 = ref 4,
       rep3 = ref 8,
@@ -1385,7 +1385,7 @@ struct
         val (srcVec, baseOff, len) = Word8VectorSlice.base sl
         val () =
           case #xxh d of
-            SOME st => ZstdXxh64.updateSlice (st, sl)
+            SOME st => st := Xxh64.updateSlice (!st, sl)
           | NONE => ()
         val out = ByteBuf.new (Int.max (64, len div 2 + 32))
         fun feed off =
@@ -1416,7 +1416,7 @@ struct
         val () = emitPendingBlock (d, out, true)
         val () =
           case #xxh d of
-            SOME st => ByteBuf.pushU32LE (out, ZstdXxh64.checksum32 (ZstdXxh64.finish st))
+            SOME st => ByteBuf.pushU32LE (out, Word32.fromLarge (Word64.toLarge (Word64.andb (Xxh64.finish (!st), Word64.fromLarge (Word32.toLarge 0wxFFFFFFFF)))))
           | NONE => ()
         val () = #finished d := true
       in

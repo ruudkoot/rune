@@ -1,6 +1,6 @@
 # RFC 3533 Ogg Container and Vorbis Comment Metadata
 
-<!-- Area: Data formats -->
+<!-- Area: Audio and MIDI -->
 
 Pure Standard ML '97 implementation of **IETF RFC 3533 Ogg** page and logical
 bitstream packet framing (`OggS`, 64-bit granule position, segment lacing,

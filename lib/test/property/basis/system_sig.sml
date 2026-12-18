@@ -7,7 +7,7 @@
    Standard ML that makes it again is shown as a comment that says what it
    is.
 
-   Area: Property testing *)
+   Area: Testing *)
 signature SYSTEM_ARB =
 sig
   (* The arbitrary of binary input streams over drawn bytes, shown as the

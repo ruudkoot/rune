@@ -1,6 +1,6 @@
 # WAVE, WAVEFORMATEXTENSIBLE, RF64, and Broadcast Wave Codec
 
-<!-- Area: Audio -->
+<!-- Area: Audio and MIDI -->
 
 Pure Standard ML '97 audio file codec counterpart to `lib/png`, built over
 `lib/riff` and `lib/audio`. Supports standard RIFF `WAVE`, Microsoft

@@ -1,6 +1,6 @@
 # structure RngDatatype
 
-[RELAX NG](../README.md) &rsaquo; RELAX NG &rsaquo; [Structures](../structures.md) &rsaquo; **RngDatatype**
+[RELAX NG](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **RngDatatype**
 
 |  |  |
 | --- | --- |

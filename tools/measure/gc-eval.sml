@@ -144,7 +144,7 @@ struct
            val planText=String.concat (List.map (fn (job:job) => String.concatWith "\t" (#fields job) ^ "\n") plan)
            val identity=Json.Object [("schema",Json.Number "2"),("candidate_sha256",Json.String (hash candidate)),("baseline_sha256",Json.String (hash baseline)),
                     ("compiler_sha256",Json.String (hash (fromRoot "bin/rune.rbc"))),("candidate_options",Json.String (!candidateOptions)),
-                    ("baseline_options",Json.String (!baselineOptions)),("plan_sha256",Json.String (Hex.fromBytes (Sha256.digest planText)))]
+                    ("baseline_options",Json.String (!baselineOptions)),("plan_sha256",Json.String (Hex.encodeString (Sha256.digest planText)))]
            val spec=output ^ "/run-spec.json"
            val ()=if !resume andalso exists (output ^ "/runs") then
                      need (exists spec andalso readJson spec=identity,"resume identities/options differ or were not recorded; use a fresh output directory") else ()

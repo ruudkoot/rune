@@ -937,6 +937,6 @@ struct
           end
     in
       fillRow 0;
-      Image.Buffer.freeze buf
+      Image.Buffer.snapshot buf
     end
 end

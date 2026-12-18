@@ -295,7 +295,7 @@ val stringLit : string -> term
 val langLit : string * string -> term
 ```
 
-`langLit (s, tag)` constructs an `rdf:langString` literal after validating `tag` with [`Bcp47`](../../uri/str/Bcp47.md).
+`langLit (s, tag)` constructs an `rdf:langString` literal after validating `tag` with [`Bcp47`](../../unicode/str/Bcp47.md).
 
 **Raises** [`RdfError.Error`](../sig/RDF_ERROR.md#exn-error) (`LangTagError`) if `tag` is not a valid BCP 47 tag.
 

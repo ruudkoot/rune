@@ -30,7 +30,7 @@ struct
   }
 
   fun lexFail (srcName, msg, off, ln, col) =
-    let val p = {byteOffset = off, bitOffset = 0, line = ln, column = col}
+    let val p : Asn1Pos.pos = {byteOffset = IntInf.fromInt off, bitOffset = 0, line = ln, column = col}
     in
       raise Asn1Pos.Asn1Error {
         category = Asn1Pos.Lexical, code = "E_SCHEMA_LEX", message = msg,
@@ -52,7 +52,7 @@ struct
             else lexFail (srcName, "illegal char in ASN.1 bit string literal", off, ln, col)
           end
       val () = filt 0
-      val s = CharBuf.contents cleaned
+      val s = CharBuf.toString cleaned
       val nb = size s
       val nBytes = (nb + 7) div 8
       val unused = if nb = 0 then 0 else nBytes * 8 - nb
@@ -86,10 +86,10 @@ struct
             else lexFail (srcName, "illegal char in ASN.1 hex string literal", off, ln, col)
           end
       val () = filt 0
-      val s = CharBuf.contents cleaned
+      val s = CharBuf.toString cleaned
       val padded = if size s mod 2 = 1 then s ^ "0" else s
     in
-      case Hex.decodeBytes padded of
+      case Hex.decode padded of
           SOME bv => bv
         | NONE => lexFail (srcName, "malformed ASN.1 hex string literal", off, ln, col)
     end
@@ -109,10 +109,10 @@ struct
 
   fun lex (cfg, src) : token list =
     let
-      val srcName = Asn1Config.source cfg
+      val srcName = Asn1Config.sourceNameOf cfg
       val n = size src
       val () =
-        case #maxInputBytes (Asn1Config.limits cfg) of
+        case #maxInputBytes (Asn1Config.limitsOf cfg) of
             SOME lim =>
               if n > lim then
                 raise Asn1Pos.Asn1Error {
@@ -245,7 +245,7 @@ struct
                       end
                   val (j', l', c') = scanS (i + 1) ln (col + 1)
                 in
-                  loop (j', l', c', mk (KString (CharBuf.contents buf), i, j', ln, col) :: acc)
+                  loop (j', l', c', mk (KString (CharBuf.toString buf), i, j', ln, col) :: acc)
                 end
               else if c = #"'" then
                 let

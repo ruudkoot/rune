@@ -110,21 +110,21 @@ struct
     (runProp ("roundtrip standard", 60, genRawDoc genSafeVal, fn raw =>
        let
          val d = buildIni (IniConfig.default, raw)
-         val s = Ini.toString d
+         val s = Ini.encode d
        in
          Ini.equal (Ini.parse s, d)
        end);
      runProp ("roundtrip git tricky values", 60, genRawDoc genTrickyVal, fn raw =>
        let
          val d = buildIni (IniConfig.git, raw)
-         val s = Ini.toString d
+         val s = Ini.encode d
        in
          Ini.equal (Ini.parseWith IniConfig.git s, d)
        end);
      runProp ("roundtrip freedesktop tricky values", 60, genRawDoc genTrickyVal, fn raw =>
        let
          val d = buildIni (IniConfig.freedesktop, raw)
-         val s = Ini.toString d
+         val s = Ini.encode d
        in
          Ini.equal (Ini.parseWith IniConfig.freedesktop s, d)
        end))
@@ -180,7 +180,7 @@ struct
              val cKey = valOf (IniCursor.downKey (cSec, kName))
              val dCur = IniCursor.toDoc (IniCursor.replaceValue "UPDATED" cKey)
            in
-             #rewrittenItems st = 1
+             #rewrittenNodes st = 1
              andalso #preservedBytes st > 0
              andalso IniDoc.get (d1, IniPath.key (Ini.sec sName, kName)) = SOME "UPDATED"
              andalso IniDoc.toString dCur = IniDoc.toString d1

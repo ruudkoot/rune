@@ -1,6 +1,6 @@
 # structure DateRange
 
-[Dates, times, and calendars](../README.md) &rsaquo; Date and time &rsaquo; [Structures](../structures.md) &rsaquo; **DateRange**
+[Dates, times, and calendars](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **DateRange**
 
 |  |  |
 | --- | --- |

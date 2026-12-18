@@ -1,0 +1,69 @@
+{
+ "signatures": {
+  "JSON_PATH": {
+   "doc": "RFC 9535 JSONPath (February 2024) query compiler and evaluator supporting\nchild/index/slice/wildcard/union/recursive-descent selectors, typed filter\nexpressions, RFC 9485 I-Regexp `match`/`search` via `lib/regex`, built-in\nfunctions, and RFC 9535 normalized paths.\n\n",
+   "page": "sig/JSON_PATH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "query",
+     "spec": "type query",
+     "doc": "A compiled RFC 9535 JSONPath query.\n\n",
+     "page": "sig/JSON_PATH.md#type-query"
+    },
+    {
+     "kind": "type",
+     "name": "node",
+     "spec": "type node = {normalizedPath : string, value : Json.value}",
+     "doc": "A matched node paired with its RFC 9535 section 2.7 normalized path.\n\n",
+     "page": "sig/JSON_PATH.md#type-node"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> query",
+     "doc": "`parse s` compiles an RFC 9535 JSONPath query string (must begin with `$`).\n\n**Raises** `JsonPos.JsonError` (`Path`) on syntax or filter type errors.\n\n**Example** `JsonPath.query (JsonPath.parse \"$.a[1]\", Json.Object [(\"a\", Json.Array [Json.int 10, Json.int 20])]) = [Json.int 20]`\n\n",
+     "page": "sig/JSON_PATH.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : query -> string",
+     "doc": "`toString q` returns the canonical source form of `q`.\n\n",
+     "page": "sig/JSON_PATH.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "query",
+     "spec": "val query : query * Json.value -> Json.value list",
+     "doc": "`query (q, doc)` evaluates `q` against `doc` and returns matched values.\n\n",
+     "page": "sig/JSON_PATH.md#val-query"
+    },
+    {
+     "kind": "val",
+     "name": "queryNodes",
+     "spec": "val queryNodes : query * Json.value -> node list",
+     "doc": "`queryNodes (q, doc)` evaluates `q` against `doc` and returns matched nodes\nwith their RFC 9535 normalized paths (`$['a'][1]`).\n\n",
+     "page": "sig/JSON_PATH.md#val-querynodes"
+    },
+    {
+     "kind": "val",
+     "name": "queryFirst",
+     "spec": "val queryFirst : query * Json.value -> Json.value option",
+     "doc": "`queryFirst (q, doc)` returns the first matched value, or `NONE`.\n\n",
+     "page": "sig/JSON_PATH.md#val-queryfirst"
+    },
+    {
+     "kind": "val",
+     "name": "exists",
+     "spec": "val exists : query * Json.value -> bool",
+     "doc": "`exists (q, doc)` is `true` iff `q` matches at least one node in `doc`.\n\n",
+     "page": "sig/JSON_PATH.md#val-exists"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "JsonPath": "JSON_PATH"
+ }
+}

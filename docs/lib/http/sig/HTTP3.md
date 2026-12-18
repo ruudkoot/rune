@@ -1,6 +1,6 @@
 # signature HTTP3
 
-[HTTP](../README.md) &rsaquo; Protocols &rsaquo; **HTTP3**
+[HTTP](../README.md) &rsaquo; Networking and protocols &rsaquo; **HTTP3**
 
 |  |  |
 | --- | --- |

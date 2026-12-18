@@ -4,14 +4,8 @@
    Schema (Styles, Data Styles, MathML, Charts, Drawings, ODT, ODS, O(1)
    OdfOdsStream, ODP/ODG), Part 4 OpenFormula, lossless surgical editing, and
    three-tier validation over lib/relaxng. *)
-requires binary collections unicode encoding uri digest random calendar compress pretty xml xlink svg css color geom2d geom3d image png jpeg tiff math finance font archive crypto zip asn1 xmldsig relaxng mathml rdf end
-exports (signature ODF_NS, structure OdfNs,
-         signature ODF_UNIT, structure OdfUnit,
-         signature ODF_META, structure OdfMeta,
-         signature ODF_CRYPTO, structure OdfCrypto,
-         signature ODF_SIG, structure OdfSig,
-         signature ODF_PACKAGE, structure OdfPackage,
-         signature ODF_STYLE, structure OdfStyle,
+requires collections unicode calendar pretty xml svg color geom2d geom3d image font zip xmldsig relaxng mathml formula odf/package end
+exports (signature ODF_STYLE, structure OdfStyle,
          signature ODF_DATA_STYLE, structure OdfDataStyle,
          signature ODF_MATH, structure OdfMath,
          signature ODF_CHART, structure OdfChart,
@@ -24,18 +18,6 @@ exports (signature ODF_NS, structure OdfNs,
          signature ODF_VALIDATE, structure OdfValidate,
          signature ODF, structure Odf)
 annotate "demand" in
-  odf_ns_sig.sml
-  odf_ns.sml
-  odf_unit_sig.sml
-  odf_unit.sml
-  odf_meta_sig.sml
-  odf_meta.sml
-  odf_crypto_sig.sml
-  odf_crypto.sml
-  odf_sig_sig.sml
-  odf_sig.sml
-  odf_package_sig.sml
-  odf_package.sml
   odf_style_sig.sml
   odf_style.sml
   odf_data_style_sig.sml

@@ -1,7 +1,7 @@
 (* TLS protocol versions, cipher suites, named key-exchange groups, signature
    schemes, and established connection metadata for TLS 1.3 and TLS 1.2.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `TLS_ERROR`, `TLS_CONFIG`, `TLS_ENGINE`, `TLS` *)
 signature TLS_TYPES =
@@ -99,8 +99,8 @@ sig
   (* `suiteVersion s` returns `Tls13` for TLS 1.3 suites and `Tls12` for TLS 1.2 suites. *)
   val suiteVersion : cipher_suite -> version
 
-  (* `suiteHash s` returns the transcript/PRF/HKDF digest algorithm for `s` (`KdfSha256` or `KdfSha384`). *)
-  val suiteHash : cipher_suite -> Kdf.kdf_hash
+  (* `suiteHash s` returns the transcript/PRF/HKDF digest algorithm for `s` (`CryptoHash.Sha256` or `CryptoHash.Sha384`). *)
+  val suiteHash : cipher_suite -> CryptoHash.alg
 
   (* `suiteHashLen s` returns the digest length in bytes (`32` or `48`). *)
   val suiteHashLen : cipher_suite -> int

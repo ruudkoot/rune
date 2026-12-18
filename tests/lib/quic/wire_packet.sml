@@ -4,8 +4,8 @@
 structure QuicWirePacketTests =
 struct
   val check = Expect.that
-  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.toBytes s))
-  fun toHex v = Hex.fromBytes (Byte.bytesToString v)
+  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.decodeString s))
+  fun toHex v = Hex.encodeString (Byte.bytesToString v)
 
   fun testVarIntAndTransportParams () =
     let
@@ -121,10 +121,47 @@ struct
       }
       val dcid = unhex "8394c8f03e515708"
       val scid = unhex "0102030405060708"
-      val {clientInitialSecret = sec1, ...} = TlsQuic.deriveInitialSecrets {version = TlsQuic.quicVersion1, dcid = dcid}
-      val {clientInitialSecret = sec2, ...} = TlsQuic.deriveInitialSecrets {version = TlsQuic.quicVersion2, dcid = dcid}
-      val c1 = TlsQuic.preparePacketCipher {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = sec1}
-      val c2 = TlsQuic.preparePacketCipher {version = TlsQuic.quicVersion2, suite = TlsTypes.Tls13Aes128GcmSha256, secret = sec2}
+      val {clientInitialSecret = sec1, serverInitialSecret = srvSec1} =
+        QuicCrypto.deriveInitialSecrets {version = TlsQuic.quicVersion1, dcid = dcid}
+      val {clientInitialSecret = sec2, ...} =
+        QuicCrypto.deriveInitialSecrets {version = TlsQuic.quicVersion2, dcid = dcid}
+      val k1Cli = QuicCrypto.derivePacketKeys {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = sec1}
+      val k1Srv = QuicCrypto.derivePacketKeys {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = srvSec1}
+      val k2Cli = QuicCrypto.derivePacketKeys {version = TlsQuic.quicVersion2, suite = TlsTypes.Tls13Aes128GcmSha256, secret = sec2}
+      val q1Mask = QuicCrypto.headerProtectMask {
+        suite = TlsTypes.Tls13Aes128GcmSha256,
+        hpKey = #hp k1Cli,
+        sample16 = unhex "d1b1c98dd7689fb8ec11d242b123dc9b"
+      }
+      val c1 = QuicCrypto.preparePacketCipher {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = sec1}
+      val c2 = QuicCrypto.preparePacketCipher {version = TlsQuic.quicVersion2, suite = TlsTypes.Tls13Aes128GcmSha256, secret = sec2}
+      val q1Mask2 = QuicCrypto.packetHpMask (c1, unhex "d1b1c98dd7689fb8ec11d242b123dc9b")
+      val nextSec1 = QuicCrypto.nextPacketSecret {
+        version = TlsQuic.quicVersion1,
+        suite = TlsTypes.Tls13Aes128GcmSha256,
+        secret = sec1
+      }
+      val c1Rot = QuicCrypto.rotatePacketCipher {
+        version = TlsQuic.quicVersion1,
+        suite = TlsTypes.Tls13Aes128GcmSha256,
+        secret = nextSec1,
+        keepHpFrom = c1
+      }
+      val () = check ("QuicCrypto RFC 9001 A.1/A.2 & RFC 9369 v2 KATs + key rotation",
+        toHex sec1 = "c00cf151ca5be075ed0ebfb5c80323c42d6b7db67881289af4008f1f6c357aea"
+        andalso toHex srvSec1 = "3c199828fd139efd216c155ad844cc81fb82fa8d7446fa7d78be803acdda951b"
+        andalso toHex (#key k1Cli) = "1f369613dd76d5467730efcbe3b1a22d"
+        andalso toHex (#iv k1Cli) = "fa044b2f42a3fd3b46fb255c"
+        andalso toHex (#hp k1Cli) = "9f50449e04a0e810283a1e9933adedd2"
+        andalso toHex (#key k1Srv) = "cf3a5331653c364c88f0f379b6067e37"
+        andalso toHex (#iv k1Srv) = "0ac1493ca1905853b0bba03e"
+        andalso toHex (#hp k1Srv) = "c206b8d9b9f0f37644430b490eeaa314"
+        andalso toHex q1Mask = "437b9aec36" andalso q1Mask2 = q1Mask
+        andalso QuicCrypto.packetHpMask (c1Rot, unhex "d1b1c98dd7689fb8ec11d242b123dc9b") = q1Mask
+        andalso toHex (#key k2Cli) = "8b1a0bc121284290a29e0971b5cd045d"
+        andalso toHex (#iv k2Cli) = "91f73e2351d8fa91660e909f"
+        andalso toHex (#hp k2Cli) = "45b95e15235d6f45a6b19cbcb0294ba9"
+        andalso nextSec1 <> sec1)
       val pay = QuicFrame.encodeFrames [QuicFrame.Ping, QuicFrame.Crypto {offset = IntInf.fromInt 0, data = Byte.stringToBytes "CH"}]
 
       val p1 = QuicPacket.sealProtectedPacket {

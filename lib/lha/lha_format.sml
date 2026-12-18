@@ -128,7 +128,7 @@ struct
     | Os68k => "OS-9/68k" | Os386 => "OS-386" | Human68k => "Human68k" | Unix => "UNIX"
     | Cpm => "CP/M" | Flex => "FLEX" | MacOs => "Mac OS" | Runser => "Runser"
     | Java => "Java" | Windows95 => "Win95" | WindowsNt => "WinNT" | Amiga => "Amiga"
-    | Atari => "Atari" | Lhark => "LHARK" | OtherOs b => "OS(0x" ^ Hex.fromBytes (String.str (Char.chr (Word8.toInt b))) ^ ")"
+    | Atari => "Atari" | Lhark => "LHARK" | OtherOs b => "OS(0x" ^ Hex.encodeString (String.str (Char.chr (Word8.toInt b))) ^ ")"
 
   fun codepageToEncoding cp =
     case cp of
@@ -494,7 +494,7 @@ struct
             let
               val tmp = Word8Array.tabulate (total, fn i =>
                 if i = crcOff orelse i = crcOff + 1 then 0w0 else Word8Vector.sub (rawBytes, i))
-              val gotCrc = Crc16.ibmUpdateArraySlice (Crc16.ibmInit, Word8ArraySlice.full tmp)
+              val gotCrc = Crc16Ibm.updateArraySlice (Crc16Ibm.init, Word8ArraySlice.full tmp)
             in
               if gotCrc <> wantCrc then raise Fail "LHA common header (0x00) CRC-16 mismatch" else ()
             end
@@ -760,7 +760,7 @@ struct
 
       fun patchCommonCrc (v : Word8Vector.vector, crcOff : int) : Word8Vector.vector =
         let
-          val crc = Crc16.ibmCompute v
+          val crc = Crc16Ibm.compute v
           val arr = Word8Array.tabulate (Word8Vector.length v, fn i => Word8Vector.sub (v, i))
           val () = Word8Array.update (arr, crcOff, Word8.fromInt (Word32.toInt (Word32.andb (crc, 0wxFF))))
           val () = Word8Array.update (arr, crcOff + 1, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (crc, 0w8), 0wxFF))))

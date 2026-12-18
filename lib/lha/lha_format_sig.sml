@@ -2,7 +2,7 @@
    extended header sub-blocks (0x00..0xCC + ExtUnknown), Shift_JIS-safe path
    decoding, Unix symlinks, and `ArchiveTime` / `ArchivePath` bridges.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature LHA_FORMAT =
 sig
   (* Path-safety types shared with `ArchivePath`. *)

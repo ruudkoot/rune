@@ -96,6 +96,11 @@ sig
      Example: `Real.== (#x origin, 0.0) andalso Real.== (#y origin, 0.0)` *)
   val origin : point
 
+  (* The zero 2D vector `(0.0, 0.0)`.
+
+     Example: `Real.== (#dx zeroVec, 0.0) andalso Real.== (#dy zeroVec, 0.0)` *)
+  val zeroVec : vec
+
   (* `pt (x, y)` constructs the point `{x = x, y = y}`.
 
      Example: `Real.== (#x (pt (3.0, 4.0)), 3.0)` *)
@@ -111,10 +116,30 @@ sig
      Example: `Real.== (#x (addVec (pt (1.0, 2.0), vec (3.0, 4.0))), 4.0)` *)
   val addVec : point * vec -> point
 
+  (* `subVec (p, v)` translates point `p` by the negation of vector `v`.
+
+     Example: `Real.== (#x (subVec (pt (5.0, 4.0), vec (2.0, 1.0))), 3.0)` *)
+  val subVec : point * vec -> point
+
   (* `subPt (p1, p2)` is the displacement vector from `p2` to `p1`, `p1 - p2`.
 
      Example: `Real.== (#dx (subPt (pt (5.0, 2.0), pt (2.0, 6.0))), 3.0)` *)
   val subPt : point * point -> vec
+
+  (* `addVecs (u, v)` is the componentwise vector sum `u + v`.
+
+     Example: `Real.== (#dx (addVecs (vec (1.0, 2.0), vec (3.0, 4.0))), 4.0)` *)
+  val addVecs : vec * vec -> vec
+
+  (* `subVecs (u, v)` is the componentwise vector difference `u - v`.
+
+     Example: `Real.== (#dy (subVecs (vec (5.0, 7.0), vec (1.0, 2.0))), 5.0)` *)
+  val subVecs : vec * vec -> vec
+
+  (* `negVec v` negates both components of vector `v`.
+
+     Example: `Real.== (#dx (negVec (vec (3.0, ~4.0))), ~3.0)` *)
+  val negVec : vec -> vec
 
   (* `scaleVec (s, v)` multiplies both components of vector `v` by scalar `s`.
 
@@ -131,10 +156,20 @@ sig
      Example: `Real.== (cross (vec (1.0, 0.0), vec (0.0, 1.0)), 1.0)` *)
   val cross : vec * vec -> real
 
+  (* `normSq v` is the squared Euclidean length `dot (v, v)`.
+
+     Example: `Real.== (normSq (vec (3.0, 4.0)), 25.0)` *)
+  val normSq : vec -> real
+
   (* `norm v` is the Euclidean length of vector `v`.
 
      Example: `Real.== (norm (vec (3.0, 4.0)), 5.0)` *)
   val norm : vec -> real
+
+  (* `normalize v` returns the unit vector in the direction of `v`, or `zeroVec` when zero.
+
+     Example: `Real.abs (norm (normalize (vec (3.0, 4.0))) - 1.0) < 1.0e~12` *)
+  val normalize : vec -> vec
 
   (* `dist (p1, p2)` is the Euclidean distance between `p1` and `p2`.
 
@@ -147,6 +182,21 @@ sig
   val lerpPt : real -> point * point -> point
 
   (* ---- Axis-aligned bounding boxes ---- *)
+
+  (* The empty 2D bounding box `EmptyBox`, left and right identity of `unionBBox`.
+
+     Example: `case emptyBBox of EmptyBox => true | Box _ => false` *)
+  val emptyBBox : bbox
+
+  (* `pointBBox p` returns the degenerate `Box` whose minimum and maximum corners both equal `p`.
+
+     Example: `case pointBBox (pt (1.0, 2.0)) of Box b => Real.== (#minX b, 1.0) andalso Real.== (#maxY b, 2.0) | EmptyBox => false` *)
+  val pointBBox : point -> bbox
+
+  (* `expandBBox (bb, p)` returns the smallest `bbox` containing both `bb` and point `p`.
+
+     Example: `case expandBBox (emptyBBox, pt (4.0, 5.0)) of Box b => Real.== (#maxX b, 4.0) | EmptyBox => false` *)
+  val expandBBox : bbox * point -> bbox
 
   (* `boxFromPoints pts` is the tight bounding box of `pts`, or `EmptyBox` if `pts` is empty.
 

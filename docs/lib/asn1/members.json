@@ -252,8 +252,8 @@
     {
      "kind": "val",
      "name": "pretty",
-     "spec": "val pretty : value -> string",
-     "doc": "`pretty v` renders `v` in ASN.1 Value Notation at width 80.\n\n",
+     "spec": "val pretty : int -> value -> string",
+     "doc": "`pretty width v` renders `v` in ASN.1 Value Notation wrapped to line width `width`.\n\n",
      "page": "sig/ASN1.md#val-pretty"
     },
     {
@@ -643,7 +643,7 @@
    ]
   },
   "ASN1_CODEC": {
-   "doc": "Schema-driven multi-transfer-syntax encoder, decoder, and transcoder\nimplementing ITU-T X.690 (DER/BER/CER), X.696 (OER/COER), X.691\n(UPER/CUPER/APER/CAPER), X.693 (XER/CXER over `lib/xml`), and X.697\n(JER over `lib/json`) over a compiled `Asn1Schema.schema`.\n\n",
+   "doc": "Schema-driven multi-transfer-syntax encoder, decoder, and transcoder\nimplementing ITU-T X.690 (DER/BER/CER), X.696 (OER/COER), and X.691\n(UPER/CUPER/APER/CAPER) over a compiled `Asn1Schema.schema`.\n\nSee `lib/asn1/xer` (`Asn1Xer`) for XER/CXER and `lib/asn1/jer` (`Asn1Jer`)\nfor JER.\n\n",
    "page": "sig/ASN1_CODEC.md",
    "members": [
     {
@@ -664,14 +664,14 @@
      "kind": "val",
      "name": "decode",
      "spec": "val decode : Asn1Config.config -> target -> Word8Vector.vector -> typed_value",
-     "doc": "`decode cfg target bytes` decodes `bytes` using `Asn1Config.rule cfg` into `typed_value`.\n\n**Raises** `Asn1Pos.Asn1Error` on malformed wire bytes or schema mismatch.\n\n",
+     "doc": "`decode cfg target bytes` decodes `bytes` using `Asn1Config.ruleOf cfg` into `typed_value`.\n\n**Raises** `Asn1Pos.Asn1Error` on malformed wire bytes or schema mismatch.\n\n",
      "page": "sig/ASN1_CODEC.md#val-decode"
     },
     {
      "kind": "val",
      "name": "encode",
      "spec": "val encode : Asn1Config.config -> target -> typed_value -> Word8Vector.vector",
-     "doc": "`encode cfg target v` encodes `v` under `Asn1Config.rule cfg`.\n\n**Raises** `Asn1Pos.Asn1Error` on schema or constraint violation.\n\n",
+     "doc": "`encode cfg target v` encodes `v` under `Asn1Config.ruleOf cfg`.\n\n**Raises** `Asn1Pos.Asn1Error` on schema or constraint violation.\n\n",
      "page": "sig/ASN1_CODEC.md#val-encode"
     },
     {
@@ -802,41 +802,6 @@
     },
     {
      "kind": "val",
-     "name": "toXml",
-     "spec": "val toXml : target -> typed_value -> Xml.document",
-     "doc": "`toXml target v` encodes `v` into an ITU-T X.693 XER `Xml.document`.\n\n",
-     "page": "sig/ASN1_CODEC.md#val-toxml"
-    },
-    {
-     "kind": "val",
-     "name": "toCanonicalXml",
-     "spec": "val toCanonicalXml : target -> typed_value -> Xml.document",
-     "doc": "`toCanonicalXml target v` encodes `v` into an ITU-T X.693 CXER `Xml.document`.\n\n",
-     "page": "sig/ASN1_CODEC.md#val-tocanonicalxml"
-    },
-    {
-     "kind": "val",
-     "name": "fromXml",
-     "spec": "val fromXml : target -> Xml.document -> typed_value",
-     "doc": "`fromXml target doc` decodes an XER/CXER `Xml.document` into `typed_value`.\n\n",
-     "page": "sig/ASN1_CODEC.md#val-fromxml"
-    },
-    {
-     "kind": "val",
-     "name": "toJson",
-     "spec": "val toJson : target -> typed_value -> Json.value",
-     "doc": "`toJson target v` encodes `v` into an ITU-T X.697 JER `Json.value`.\n\n",
-     "page": "sig/ASN1_CODEC.md#val-tojson"
-    },
-    {
-     "kind": "val",
-     "name": "fromJson",
-     "spec": "val fromJson : target -> Json.value -> typed_value",
-     "doc": "`fromJson target j` decodes a JER `Json.value` into `typed_value`.\n\n",
-     "page": "sig/ASN1_CODEC.md#val-fromjson"
-    },
-    {
-     "kind": "val",
      "name": "transcode",
      "spec": "val transcode : {\n  target : target,\n  from : Asn1Config.config,\n  to : Asn1Config.config,\n  bytes : Word8Vector.vector\n} -> Word8Vector.vector",
      "doc": "`transcode {target, from, to, bytes}` decodes `bytes` under `from` and\nre-encodes under `to` across any pair of transfer syntaxes.\n\n",
@@ -943,7 +908,7 @@
      "kind": "val",
      "name": "forRule",
      "spec": "val forRule : encoding_rule -> config",
-     "doc": "`forRule r` constructs a preset configuration targeting transfer syntax `r`.\n\n**Example** `Asn1Config.rule (Asn1Config.forRule Asn1Config.Uper) = Asn1Config.Uper`\n\n",
+     "doc": "`forRule r` constructs a preset configuration targeting transfer syntax `r`.\n\n**Example** `Asn1Config.ruleOf (Asn1Config.forRule Asn1Config.Uper) = Asn1Config.Uper`\n\n",
      "page": "sig/ASN1_CONFIG.md#val-forrule"
     },
     {
@@ -1011,59 +976,59 @@
     },
     {
      "kind": "val",
-     "name": "withSource",
-     "spec": "val withSource : string option -> config -> config",
-     "doc": "`withSource name cfg` attaches an optional source filename or label for diagnostics.\n\n",
-     "page": "sig/ASN1_CONFIG.md#val-withsource"
+     "name": "withSourceName",
+     "spec": "val withSourceName : string option -> config -> config",
+     "doc": "`withSourceName name cfg` attaches an optional source filename or label for diagnostics.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-withsourcename"
     },
     {
      "kind": "val",
-     "name": "rule",
-     "spec": "val rule : config -> encoding_rule",
-     "doc": "`rule cfg` returns the active transfer syntax of `cfg`.\n\n",
-     "page": "sig/ASN1_CONFIG.md#val-rule"
+     "name": "ruleOf",
+     "spec": "val ruleOf : config -> encoding_rule",
+     "doc": "`ruleOf cfg` returns the active transfer syntax of `cfg`.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-ruleof"
     },
     {
      "kind": "val",
-     "name": "trailing",
-     "spec": "val trailing : config -> trailing_policy",
-     "doc": "`trailing cfg` returns the trailing-bytes policy of `cfg`.\n\n",
-     "page": "sig/ASN1_CONFIG.md#val-trailing"
+     "name": "trailingOf",
+     "spec": "val trailingOf : config -> trailing_policy",
+     "doc": "`trailingOf cfg` returns the trailing-bytes policy of `cfg`.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-trailingof"
     },
     {
      "kind": "val",
-     "name": "pemMode",
-     "spec": "val pemMode : config -> pem_mode",
-     "doc": "`pemMode cfg` returns the PEM strictness mode of `cfg`.\n\n",
-     "page": "sig/ASN1_CONFIG.md#val-pemmode"
+     "name": "pemModeOf",
+     "spec": "val pemModeOf : config -> pem_mode",
+     "doc": "`pemModeOf cfg` returns the PEM strictness mode of `cfg`.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-pemmodeof"
     },
     {
      "kind": "val",
-     "name": "strictStrings",
-     "spec": "val strictStrings : config -> bool",
-     "doc": "`strictStrings cfg` returns whether restricted character-string sets are strictly validated.\n\n",
-     "page": "sig/ASN1_CONFIG.md#val-strictstrings"
+     "name": "strictStringsOf",
+     "spec": "val strictStringsOf : config -> bool",
+     "doc": "`strictStringsOf cfg` returns whether restricted character-string sets are strictly validated.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-strictstringsof"
     },
     {
      "kind": "val",
-     "name": "utcTimePivot",
-     "spec": "val utcTimePivot : config -> int",
-     "doc": "`utcTimePivot cfg` returns the 2-digit `UTCTime` pivot year.\n\n",
-     "page": "sig/ASN1_CONFIG.md#val-utctimepivot"
+     "name": "utcTimePivotOf",
+     "spec": "val utcTimePivotOf : config -> int",
+     "doc": "`utcTimePivotOf cfg` returns the 2-digit `UTCTime` pivot year.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-utctimepivotof"
     },
     {
      "kind": "val",
-     "name": "limits",
-     "spec": "val limits : config -> limits",
-     "doc": "`limits cfg` returns the DoS resource bounds of `cfg`.\n\n",
-     "page": "sig/ASN1_CONFIG.md#val-limits"
+     "name": "limitsOf",
+     "spec": "val limitsOf : config -> limits",
+     "doc": "`limitsOf cfg` returns the DoS resource bounds of `cfg`.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-limitsof"
     },
     {
      "kind": "val",
-     "name": "source",
-     "spec": "val source : config -> string option",
-     "doc": "`source cfg` returns the optional source name attached to `cfg`.\n\n",
-     "page": "sig/ASN1_CONFIG.md#val-source"
+     "name": "sourceNameOf",
+     "spec": "val sourceNameOf : config -> string option",
+     "doc": "`sourceNameOf cfg` returns the optional source name attached to `cfg`.\n\n",
+     "page": "sig/ASN1_CONFIG.md#val-sourcenameof"
     }
    ]
   },
@@ -1108,6 +1073,13 @@
     },
     {
      "kind": "val",
+     "name": "current",
+     "spec": "val current : cursor -> Asn1.tlv",
+     "doc": "`current c` returns the `Asn1.tlv` currently under focus (alias for `node`).\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-current"
+    },
+    {
+     "kind": "val",
      "name": "tag",
      "spec": "val tag : cursor -> Asn1Tag.tag",
      "doc": "`tag c` returns the `Asn1Tag.tag` of the focused TLV.\n\n",
@@ -1143,10 +1115,24 @@
     },
     {
      "kind": "val",
+     "name": "parent",
+     "spec": "val parent : cursor -> cursor option",
+     "doc": "`parent c` moves focus to the parent container, or `NONE` at root (alias for `up`).\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-parent"
+    },
+    {
+     "kind": "val",
      "name": "top",
      "spec": "val top : cursor -> cursor",
      "doc": "`top c` moves focus to the root TLV.\n\n",
      "page": "sig/ASN1_CURSOR.md#val-top"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : cursor -> cursor",
+     "doc": "`root c` moves focus to the root TLV (alias for `top`).\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-root"
     },
     {
      "kind": "val",
@@ -1168,6 +1154,13 @@
      "spec": "val nthChild : cursor * int -> cursor option",
      "doc": "`nthChild (c, i)` moves focus to child `i` (0-based or negative from end), or `NONE`.\n\n",
      "page": "sig/ASN1_CURSOR.md#val-nthchild"
+    },
+    {
+     "kind": "val",
+     "name": "downIndex",
+     "spec": "val downIndex : cursor * int -> cursor option",
+     "doc": "`downIndex (c, i)` moves focus to child `i` (0-based or negative from end), or `NONE` (alias for `nthChild`).\n\n",
+     "page": "sig/ASN1_CURSOR.md#val-downindex"
     },
     {
      "kind": "val",
@@ -1269,7 +1262,7 @@
     {
      "kind": "type",
      "name": "diff_stats",
-     "spec": "type diff_stats = {\n  originalBytes : int,\n  emittedBytes : int,\n  untouchedBytes : int,\n  modifiedNodes : int,\n  ancestorLengthsRecomputed : int\n}",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenNodes : int,\n  insertedNodes : int,\n  deletedNodes : int\n}",
      "doc": "Summary of byte preservation across surgical edits.\n\n",
      "page": "sig/ASN1_DOC.md#type-diff_stats"
     },
@@ -1289,10 +1282,10 @@
     },
     {
      "kind": "val",
-     "name": "parseBytesWith",
-     "spec": "val parseBytesWith : Asn1Config.config -> Word8Vector.vector -> doc",
-     "doc": "`parseBytesWith cfg bytes` parses binary DER/BER/CER under `cfg`.\n\n",
-     "page": "sig/ASN1_DOC.md#val-parsebyteswith"
+     "name": "parseBytes",
+     "spec": "val parseBytes : Asn1Config.config -> Word8Vector.vector -> doc",
+     "doc": "`parseBytes cfg bytes` parses binary DER/BER/CER under `cfg`.\n\n",
+     "page": "sig/ASN1_DOC.md#val-parsebytes"
     },
     {
      "kind": "val",
@@ -1472,22 +1465,22 @@
     {
      "kind": "val",
      "name": "writeFile",
-     "spec": "val writeFile : string * doc -> unit",
-     "doc": "`writeFile (path, d)` writes `d` (binary or PEM) atomically via temp, `fsync`, and `rename`.\n\n",
+     "spec": "val writeFile : string -> doc -> unit",
+     "doc": "`writeFile path d` writes `d` (binary or PEM) atomically via `FileIo.writeBytesAtomic` / `FileIo.writeTextAtomic`.\n\n",
      "page": "sig/ASN1_DOC.md#val-writefile"
     },
     {
      "kind": "val",
      "name": "updateFile",
-     "spec": "val updateFile : Asn1Config.config * string * (doc -> doc) -> diff_stats",
-     "doc": "`updateFile (cfg, path, f)` parses binary `path`, applies `f`, and atomically commits.\n\n",
+     "spec": "val updateFile : Asn1Config.config -> string -> (doc -> doc) -> diff_stats",
+     "doc": "`updateFile cfg path f` parses binary `path`, applies `f`, and atomically commits.\n\n",
      "page": "sig/ASN1_DOC.md#val-updatefile"
     },
     {
      "kind": "val",
      "name": "updatePemFile",
-     "spec": "val updatePemFile : Asn1Config.config * string * (doc -> doc) -> diff_stats",
-     "doc": "`updatePemFile (cfg, path, f)` parses PEM `path`, applies `f`, and atomically commits.\n\n",
+     "spec": "val updatePemFile : Asn1Config.config -> string -> (doc -> doc) -> diff_stats",
+     "doc": "`updatePemFile cfg path f` parses PEM `path`, applies `f`, and atomically commits.\n\n",
      "page": "sig/ASN1_DOC.md#val-updatepemfile"
     }
    ]
@@ -1680,6 +1673,68 @@
     }
    ]
   },
+  "ASN1_PATCH": {
+   "doc": "Structural ASN.1 diff and atomic patch engine over `Asn1.tlv`, `Asn1.value`,\nand lossless `Asn1Doc.doc` trees (`Add`, `Remove`, `Replace`, `Move`, `Copy`,\nand `Test`).\n\n",
+   "page": "sig/ASN1_PATCH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "operation",
+     "spec": "datatype operation =\n    Add of {path : Asn1Path.path, tlv : Asn1.tlv}\n  | Remove of {path : Asn1Path.path}\n  | Replace of {path : Asn1Path.path, tlv : Asn1.tlv}\n  | Move of {from : Asn1Path.path, path : Asn1Path.path}\n  | Copy of {from : Asn1Path.path, path : Asn1Path.path}\n  | Test of {path : Asn1Path.path, tlv : Asn1.tlv}",
+     "doc": "A single structural ASN.1 patch operation targeting a concrete `Asn1Path.path`.\n\n",
+     "page": "sig/ASN1_PATCH.md#type-operation"
+    },
+    {
+     "kind": "type",
+     "name": "patch",
+     "spec": "type patch = operation list",
+     "doc": "An ordered sequence of patch operations applied atomically.\n\n",
+     "page": "sig/ASN1_PATCH.md#type-patch"
+    },
+    {
+     "kind": "val",
+     "name": "apply",
+     "spec": "val apply : patch * Asn1.tlv -> Asn1.tlv",
+     "doc": "`apply (p, t)` applies patch `p` to raw TLV tree `t`.\n\n**Raises** `Asn1Pos.Asn1Error` (`Path`) if any target/source path or `Test` assertion fails.\n\n**Example** `let val a = Asn1.toTlv Asn1Config.der (Asn1.Sequence [Asn1Build.int 1]) val b = Asn1.toTlv Asn1Config.der (Asn1.Sequence [Asn1Build.int 2]) val p = Asn1Patch.diff (a, b) in Asn1.equalTlv (Asn1Patch.apply (p, a), b) end`\n\n",
+     "page": "sig/ASN1_PATCH.md#val-apply"
+    },
+    {
+     "kind": "val",
+     "name": "diff",
+     "spec": "val diff : Asn1.tlv * Asn1.tlv -> patch",
+     "doc": "`diff (beforeTlv, afterTlv)` computes a minimal structural TLV patch transforming `beforeTlv` into `afterTlv`.\n\n",
+     "page": "sig/ASN1_PATCH.md#val-diff"
+    },
+    {
+     "kind": "val",
+     "name": "applyDoc",
+     "spec": "val applyDoc : patch * Asn1Doc.doc -> Asn1Doc.doc",
+     "doc": "`applyDoc (p, d)` applies patch `p` losslessly to `d`, preserving untouched spans.\n\n**Raises** `Asn1Pos.Asn1Error` (`Path`) on invalid target path or failed `Test` assertion.\n\n",
+     "page": "sig/ASN1_PATCH.md#val-applydoc"
+    },
+    {
+     "kind": "val",
+     "name": "diffDoc",
+     "spec": "val diffDoc : Asn1Doc.doc * Asn1Doc.doc -> patch",
+     "doc": "`diffDoc (beforeDoc, afterDoc)` computes a structural patch transforming `beforeDoc` into `afterDoc`.\n\n",
+     "page": "sig/ASN1_PATCH.md#val-diffdoc"
+    },
+    {
+     "kind": "val",
+     "name": "applyValue",
+     "spec": "val applyValue : Asn1Config.config -> patch * Asn1.value -> Asn1.value",
+     "doc": "`applyValue cfg (p, v)` applies patch `p` to `Asn1.value` `v` under `cfg`.\n\n**Raises** `Asn1Pos.Asn1Error` on path failure or invalid TLV decoding.\n\n",
+     "page": "sig/ASN1_PATCH.md#val-applyvalue"
+    },
+    {
+     "kind": "val",
+     "name": "diffValue",
+     "spec": "val diffValue : Asn1Config.config -> Asn1.value * Asn1.value -> patch",
+     "doc": "`diffValue cfg (beforeVal, afterVal)` computes a structural patch between values under `cfg`.\n\n",
+     "page": "sig/ASN1_PATCH.md#val-diffvalue"
+    }
+   ]
+  },
   "ASN1_PATH": {
    "doc": "Structural path expressions for addressing and updating both untyped TLV\ntrees (`[0]/[3]/@ctx(1)`) and schema-resolved ASN.1 trees\n(`/tbsCertificate/validity/notAfter`).\n\n",
    "page": "sig/ASN1_PATH.md",
@@ -1779,8 +1834,50 @@
      "kind": "val",
      "name": "existsTlv",
      "spec": "val existsTlv : path * Asn1.tlv -> bool",
-     "doc": "`existsTlv (p, t)` is `true` iff `getTlv (p, t)` finds a node.\n\n",
+     "doc": "`existsTlv (p, t)` is `true` iff `getAllTlv (p, t)` matches at least one node.\n\n",
      "page": "sig/ASN1_PATH.md#val-existstlv"
+    },
+    {
+     "kind": "val",
+     "name": "getTyped",
+     "spec": "val getTyped : path * Asn1Codec.typed_value -> Asn1Codec.typed_value option",
+     "doc": "`getTyped (p, v)` resolves concrete path `p` (including `Field`, `Index`, `Wildcard`\\-free steps) against schema-resolved `v`.\n\n",
+     "page": "sig/ASN1_PATH.md#val-gettyped"
+    },
+    {
+     "kind": "val",
+     "name": "getAllTyped",
+     "spec": "val getAllTyped : path * Asn1Codec.typed_value -> Asn1Codec.typed_value list",
+     "doc": "`getAllTyped (p, v)` evaluates general path `p` (including `Field`, `Wildcard`, `Recursive`) against `v` in document order.\n\n",
+     "page": "sig/ASN1_PATH.md#val-getalltyped"
+    },
+    {
+     "kind": "val",
+     "name": "existsTyped",
+     "spec": "val existsTyped : path * Asn1Codec.typed_value -> bool",
+     "doc": "`existsTyped (p, v)` is `true` iff `getAllTyped (p, v)` matches at least one value.\n\n",
+     "page": "sig/ASN1_PATH.md#val-existstyped"
+    },
+    {
+     "kind": "val",
+     "name": "getTlvWithTarget",
+     "spec": "val getTlvWithTarget : path * Asn1Codec.target * Asn1.tlv -> Asn1.tlv option",
+     "doc": "`getTlvWithTarget (p, target, t)` resolves concrete path `p` (including `Field`) over raw `t` guided by `target`.\n\n",
+     "page": "sig/ASN1_PATH.md#val-gettlvwithtarget"
+    },
+    {
+     "kind": "val",
+     "name": "getAllTlvWithTarget",
+     "spec": "val getAllTlvWithTarget : path * Asn1Codec.target * Asn1.tlv -> Asn1.tlv list",
+     "doc": "`getAllTlvWithTarget (p, target, t)` evaluates general path `p` (including `Field`, `Wildcard`, `Recursive`) over `t` guided by `target`.\n\n",
+     "page": "sig/ASN1_PATH.md#val-getalltlvwithtarget"
+    },
+    {
+     "kind": "val",
+     "name": "existsTlvWithTarget",
+     "spec": "val existsTlvWithTarget : path * Asn1Codec.target * Asn1.tlv -> bool",
+     "doc": "`existsTlvWithTarget (p, target, t)` is `true` iff `getAllTlvWithTarget (p, target, t)` matches at least one node.\n\n",
+     "page": "sig/ASN1_PATH.md#val-existstlvwithtarget"
     },
     {
      "kind": "val",
@@ -1798,14 +1895,14 @@
     {
      "kind": "type",
      "name": "pos",
-     "spec": "type pos = {\n  byteOffset : int,\n  bitOffset : int,\n  line : int,\n  column : int\n}",
+     "spec": "type pos = SourcePos.pos",
      "doc": "A position in a binary or textual ASN.1 input stream.\n\n",
      "page": "sig/ASN1_POS.md#type-pos"
     },
     {
      "kind": "type",
      "name": "span",
-     "spec": "type span = {\n  source : string option,\n  startPos : pos,\n  endPos : pos\n}",
+     "spec": "type span = SourcePos.span",
      "doc": "A source range between `startPos` and `endPos`, optionally tagged with\na file, PEM label, or module name.\n\n",
      "page": "sig/ASN1_POS.md#type-span"
     },
@@ -1819,7 +1916,7 @@
     {
      "kind": "type",
      "name": "error",
-     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  context : string option\n}",
+     "spec": "type error = error_category SourcePos.diagnostic",
      "doc": "A structured ASN.1 error carrying category, short machine code, human\nmessage, source span, and optional context note.\n\n",
      "page": "sig/ASN1_POS.md#type-error"
     },
@@ -1834,7 +1931,7 @@
      "kind": "val",
      "name": "start",
      "spec": "val start : pos",
-     "doc": "The initial position at byte offset 0, bit offset 0, line 1, column 1.\n\n**Example** `#byteOffset Asn1Pos.start = 0 andalso #line Asn1Pos.start = 1`\n\n",
+     "doc": "The initial position at byte offset 0, bit offset 0, line 1, column 1.\n\n**Example** `#line Asn1Pos.start = 1 andalso #column Asn1Pos.start = 1`\n\n",
      "page": "sig/ASN1_POS.md#val-start"
     },
     {
@@ -1862,7 +1959,7 @@
      "kind": "val",
      "name": "formatPos",
      "spec": "val formatPos : pos -> string",
-     "doc": "`formatPos p` formats text positions as `\"line:column\"` or binary offsets\nas `\"@0xHEX\"` (with `\":bit\"` when `bitOffset > 0`).\n\n**Example** `Asn1Pos.formatPos Asn1Pos.start = \"1:1\"`\n\n",
+     "doc": "`formatPos p` formats text positions as `\"line:column\"` or binary offsets\nvia `SourcePos.formatPos`.\n\n**Example** `Asn1Pos.formatPos Asn1Pos.start = \"1:1\"`\n\n",
      "page": "sig/ASN1_POS.md#val-formatpos"
     },
     {
@@ -2243,7 +2340,7 @@
     {
      "kind": "type",
      "name": "diff_stats",
-     "spec": "type diff_stats = {\n  originalBytes : int,\n  emittedBytes : int,\n  untouchedBytes : int,\n  modifiedAssignments : int\n}",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenNodes : int,\n  insertedNodes : int,\n  deletedNodes : int\n}",
      "doc": "Summary of source preservation across surgical schema edits.\n\n",
      "page": "sig/ASN1_SCHEMA_DOC.md#type-diff_stats"
     },
@@ -2389,7 +2486,7 @@
     {
      "kind": "datatype",
      "name": "event",
-     "spec": "datatype event =\n    StartConstructed of {tag : Asn1Tag.tag, length : length_form, span : Asn1Pos.span}\n  | EndConstructed of {tag : Asn1Tag.tag, span : Asn1Pos.span}\n  | Primitive of {tag : Asn1Tag.tag, bytes : Word8Vector.vector, span : Asn1Pos.span}\n  | PrimitiveChunk of {tag : Asn1Tag.tag, bytes : Word8Vector.vector, final : bool, span : Asn1Pos.span}\n  | PemStart of {label : string, headers : (string * string) list, span : Asn1Pos.span}\n  | PemEnd of {label : string, span : Asn1Pos.span}",
+     "spec": "datatype event =\n    StartConstructed of {tag : Asn1Tag.tag, length : length_form}\n  | EndConstructed of {tag : Asn1Tag.tag}\n  | Primitive of {tag : Asn1Tag.tag, bytes : Word8Vector.vector}\n  | PrimitiveChunk of {tag : Asn1Tag.tag, bytes : Word8Vector.vector, final : bool}\n  | PemStart of {label : string, headers : (string * string) list}\n  | PemEnd of {label : string}",
      "doc": "A streaming X.690 TLV or PEM framing event.\n\n",
      "page": "sig/ASN1_STREAM.md#type-event"
     },
@@ -2431,8 +2528,8 @@
     {
      "kind": "val",
      "name": "fromChunks",
-     "spec": "val fromChunks : Asn1Config.config -> (unit -> Word8Vector.vector option) -> reader",
-     "doc": "`fromChunks cfg nextChunk` creates a streaming reader pulling byte chunks until `NONE`.\n\n",
+     "spec": "val fromChunks : Asn1Config.config -> (unit -> Word8VectorSlice.slice option) -> reader",
+     "doc": "`fromChunks cfg nextChunk` creates a streaming reader pulling byte slices until `NONE`.\n\n",
      "page": "sig/ASN1_STREAM.md#val-fromchunks"
     },
     {
@@ -2445,23 +2542,30 @@
     {
      "kind": "val",
      "name": "next",
-     "spec": "val next : reader -> event option",
-     "doc": "`next r` pulls the next event from `r`, or `NONE` at clean EOF.\n\n**Raises** `Asn1Pos.Asn1Error` on malformed tag/length/EOC/PEM or limit breach.\n\n",
+     "spec": "val next : reader -> (event * Asn1Pos.span) option",
+     "doc": "`next r` pulls the next `(event, span)` pair from `r`, or `NONE` at clean EOF.\n\n**Raises** `Asn1Pos.Asn1Error` on malformed tag/length/EOC/PEM or limit breach.\n\n",
      "page": "sig/ASN1_STREAM.md#val-next"
     },
     {
      "kind": "val",
      "name": "fold",
-     "spec": "val fold : (event * 'a -> 'a) -> 'a -> reader -> 'a",
-     "doc": "`fold f init r` folds all events of `r` strictly in O(depth) heap space.\n\n",
+     "spec": "val fold : (event * Asn1Pos.span * 'a -> 'a) -> 'a -> reader -> 'a",
+     "doc": "`fold f init r` folds `f` over every `(event, span)` of `r` strictly in O(depth) heap space.\n\n",
      "page": "sig/ASN1_STREAM.md#val-fold"
     },
     {
      "kind": "val",
      "name": "app",
-     "spec": "val app : (event -> unit) -> reader -> unit",
-     "doc": "`app f r` visits every event of `r` in order.\n\n",
+     "spec": "val app : (event * Asn1Pos.span -> unit) -> reader -> unit",
+     "doc": "`app f r` visits every `(event, span)` of `r` in order.\n\n",
      "page": "sig/ASN1_STREAM.md#val-app"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : reader -> (event * Asn1Pos.span) list",
+     "doc": "`toList r` drains all remaining `(event, span)` pairs from `r` into a list.\n\n",
+     "page": "sig/ASN1_STREAM.md#val-tolist"
     },
     {
      "kind": "val",
@@ -2473,14 +2577,14 @@
     {
      "kind": "val",
      "name": "feed",
-     "spec": "val feed : push_decoder * Word8VectorSlice.slice -> event list * push_decoder",
-     "doc": "`feed (d, chunk)` consumes `chunk`, returning completed events and the next state.\n\n**Raises** `Asn1Pos.Asn1Error` on malformed tag/length/EOC or limit breach.\n\n",
+     "spec": "val feed : push_decoder * Word8VectorSlice.slice -> (event * Asn1Pos.span) list * push_decoder",
+     "doc": "`feed (d, chunk)` consumes `chunk`, returning completed `(event, span)` pairs and the next state.\n\n**Raises** `Asn1Pos.Asn1Error` on malformed tag/length/EOC or limit breach.\n\n",
      "page": "sig/ASN1_STREAM.md#val-feed"
     },
     {
      "kind": "val",
      "name": "finishPush",
-     "spec": "val finishPush : push_decoder -> event list",
+     "spec": "val finishPush : push_decoder -> (event * Asn1Pos.span) list",
      "doc": "`finishPush d` signals EOF and validates all open containers are cleanly closed.\n\n**Raises** `Asn1Pos.Asn1Error` on truncated TLV or unclosed container.\n\n",
      "page": "sig/ASN1_STREAM.md#val-finishpush"
     },
@@ -3032,6 +3136,7 @@
   "Asn1Cursor": "ASN1_CURSOR",
   "Asn1Doc": "ASN1_DOC",
   "Asn1Oid": "ASN1_OID",
+  "Asn1Patch": "ASN1_PATCH",
   "Asn1Path": "ASN1_PATH",
   "Asn1Pos": "ASN1_POS",
   "Asn1Schema": "ASN1_SCHEMA",

@@ -35,7 +35,7 @@ sig
     message : string
   }
 
-  (* `fromLabel label` resolves `label` per WHATWG Encoding §4.2 by trimming
+  (* `fromLabel label` resolves `label` per WHATWG Encoding s.4.2 by trimming
      leading/trailing ASCII whitespace and ASCII lowercasing across all ~215
      official labels.
 
@@ -54,7 +54,7 @@ sig
 
   (* `sniffBom slice` inspects `slice` for a UTF-8 or UTF-16 BOM.
 
-     Follows WHATWG Encoding §6; returns the detected encoding and the byte
+     Follows WHATWG Encoding s.6; returns the detected encoding and the byte
      count to skip (3 for UTF-8, 2 for UTF-16).
 
      Example: `sniffBom (Word8VectorSlice.full (Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF, 0wx61])) = SOME (Utf8, 3)` *)
@@ -83,7 +83,7 @@ sig
   (* `decodeBytesWith (enc, mode, bytes)` decodes `bytes` in `mode`. *)
   val decodeBytesWith : encoding * error_mode * Word8Vector.vector -> string
 
-  (* `decodeWithBom (enc, bytes)` implements WHATWG §6 `decode`: checks for BOM,
+  (* `decodeWithBom (enc, bytes)` implements WHATWG s.6 `decode`: checks for BOM,
      overrides `enc` if found, strips BOM, and decodes the remainder. *)
   val decodeWithBom : encoding * Word8Vector.vector -> encoding * string
 

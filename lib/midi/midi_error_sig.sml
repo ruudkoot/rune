@@ -1,6 +1,6 @@
 (* Structured error kinds, byte/track/tick context, and exception helpers for `lib/midi`.
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `MIDI_LIMITS`, `MIDI_SMF` *)
 signature MIDI_ERROR =

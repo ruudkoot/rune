@@ -7,7 +7,7 @@
    quiet mode temporarily while user code reads standard input or runs an
    external command.
 
-   Area: Terminals *)
+   Area: Text and terminals *)
 signature TERMINAL_SESSION =
 sig
   (* Mutable state of an interactive terminal session. *)

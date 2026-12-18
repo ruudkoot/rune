@@ -1,6 +1,6 @@
 # signature SYSTEM_ARB
 
-[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Property testing &rsaquo; **SYSTEM_ARB**
+[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Testing &rsaquo; **SYSTEM_ARB**
 
 |  |  |
 | --- | --- |

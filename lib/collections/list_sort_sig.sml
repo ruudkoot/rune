@@ -1,6 +1,6 @@
 (* Stable natural bottom-up mergesort and sorted-list utilities for `'a list`.
 
-   Area: Data structures and binary *)
+   Area: Data structures, binary, and I/O *)
 signature LIST_SORT =
 sig
   (* `sort cmp xs` sorts `xs` stably in ascending order under `cmp`.

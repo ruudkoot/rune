@@ -189,7 +189,7 @@ val withAllowMetaEncodingChange : bool -> config -> config
 
 `withAllowMetaEncodingChange allow cfg` enables late `<meta>` encoding changes.
 
-Follows WHATWG §13.2.3.4 (default: true). When [`Html.parseBytes`](../sig/HTML.md#val-parsebytes) and the
+Follows WHATWG section 13.2.3.4 (default: true). When [`Html.parseBytes`](../sig/HTML.md#val-parsebytes) and the
 other byte entry points sniffed the encoding with tentative confidence
 (no BOM, no [`withEncoding`](#val-withencoding)), a `<meta charset>` or `<meta http-equiv>`
 that the 1,024-byte prescan did not reach and that names another

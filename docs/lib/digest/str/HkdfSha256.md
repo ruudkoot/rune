@@ -1,6 +1,6 @@
 # structure HkdfSha256
 
-[Digests](../README.md) &rsaquo; Digests &rsaquo; [Structures](../structures.md) &rsaquo; **HkdfSha256**
+[Digests](../README.md) &rsaquo; Cryptography and digests &rsaquo; [Structures](../structures.md) &rsaquo; **HkdfSha256**
 
 |  |  |
 | --- | --- |

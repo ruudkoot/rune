@@ -5,7 +5,7 @@
 structure LhaClassicCodecsTests =
 struct
   val check = Expect.that
-  fun hexBytes s = Byte.stringToBytes (Option.valOf (Hex.toBytes s))
+  fun hexBytes s = Byte.stringToBytes (Option.valOf (Hex.decodeString s))
 
   val expFile1 = "                          file 1 contents\nhello\nhello\nhello\n"
   val expFile2 = "                          file 2 contents\nhello\nhello\nhello\nhello\nhello\nhello\n"

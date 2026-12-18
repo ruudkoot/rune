@@ -4,7 +4,7 @@
    Implements: ARJ_CRYPTO *)
 structure ArjCrypto :> ARJ_CRYPTO =
 struct
-  exception CryptoError of string
+  exception CryptoError of {code : string, message : string}
 
   type init_params = {
     mode : ArjFormat.encryption,
@@ -156,7 +156,7 @@ struct
       : Word32.word vector * Word8Array.array =
     let
       val pwLen = String.size pw
-      val () = if pwLen = 0 then raise CryptoError "empty ARJ encryption password" else ()
+      val () = if pwLen = 0 then raise CryptoError {code = "EMPTY-PASSWORD", message = "empty ARJ encryption password"} else ()
       val mod0 = rawMtime
       val mod1 = signExtendByte modByte
       val keyBytes = Word8Array.array (64, 0w0)
@@ -228,7 +228,7 @@ struct
   fun initState (encrypting : bool) (params : init_params) : state =
     let
       val pw = #password params
-      val () = if String.size pw = 0 then raise CryptoError "empty ARJ encryption password" else ()
+      val () = if String.size pw = 0 then raise CryptoError {code = "EMPTY-PASSWORD", message = "empty ARJ encryption password"} else ()
     in
       case #mode params of
         ArjFormat.StandardGarble =>
@@ -246,8 +246,8 @@ struct
       | ArjFormat.Gost256Long =>
           let val (key, bc) = deriveGostKey (ArjFormat.Gost256Long, pw, #passwordModifier params, #rawMtime params)
           in StateGost {key = key, backCode = bc, pos = ref 0, encrypting = encrypting} end
-      | ArjFormat.NoEncryption => raise CryptoError "NoEncryption passed to ArjCrypto"
-      | ArjFormat.UnknownEncryption n => raise CryptoError ("unsupported ARJ encryption version " ^ Int.toString n)
+      | ArjFormat.NoEncryption => raise CryptoError {code = "UNSUPPORTED-MODE", message = "NoEncryption passed to ArjCrypto"}
+      | ArjFormat.UnknownEncryption n => raise CryptoError {code = "UNSUPPORTED-MODE", message = "unsupported ARJ encryption version " ^ Int.toString n}
     end
 
   val initEncrypt = initState true

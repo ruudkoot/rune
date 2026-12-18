@@ -706,7 +706,7 @@ sequence; raises [`HtmlPos.HtmlError`](../sig/HTML_POS.md#exn-htmlerror) on viol
 val rawHtml : string -> Html.node list
 ```
 
-`rawHtml s` parses an HTML fragment via the §13.4 fragment parser in the context of `<body>`.
+`rawHtml s` parses an HTML fragment via the section 13.4 fragment parser in the context of `<body>`.
 
 ### <a name="val-frag"></a>`frag`
 

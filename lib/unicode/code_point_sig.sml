@@ -11,10 +11,10 @@
    A simple case mapping maps a code point to one code point, its
    uppercase, lowercase or titlecase, or to itself where it has none. The
    full mappings of SpecialCasing.txt, which map one code point to
-   several, as ß to SS, and depend on the language or the letters around,
+   several, as U+00DF to SS, and depend on the language or the letters around,
    are not here; nor is case folding. The simple mappings are not
    inverses of each other: `toLower 0x130` is `0x69`, i, whose uppercase
-   is I and not İ.
+   is I and not U+0130.
 
    White space is the property White_Space, which PropList.txt gives: the
    characters Unicode defines as white space, whatever their category.
@@ -22,7 +22,7 @@
    The data is that of the version `version`, and changes with it: a code
    point unassigned today may be a letter in a later version.
 
-   Area: Unicode *)
+   Area: Text and terminals *)
 signature CODE_POINT =
 sig
   (* The version of Unicode whose data is followed.
@@ -75,7 +75,7 @@ sig
 
      Example: `category 0x41 = UppercaseLetter andalso category 0x3BB = LowercaseLetter`
 
-     Example: `category 0x4E2D = OtherLetter andalso category 0x1C5 = TitlecaseLetter`, 中 and ǅ
+     Example: `category 0x4E2D = OtherLetter andalso category 0x1C5 = TitlecaseLetter`, U+4E2D and U+01C5
 
      Example: `category 0x2B = MathSymbol andalso category 0x5F = ConnectorPunctuation`
 
@@ -122,11 +122,11 @@ sig
 
      Example: `toUpper 0x61 = 0x41 andalso toUpper 0xFF = 0x178 andalso toUpper 0x41 = 0x41`
 
-     Example: `toUpper 0xDF = 0xDF`, ß, whose full uppercase is SS
+     Example: `toUpper 0xDF = 0xDF`, U+00DF, whose full uppercase is SS
 
-     Example: `toUpper 0x1C6 = 0x1C4 andalso toUpper 0x10D0 = 0x1C90`, ǆ and Georgian ა
+     Example: `toUpper 0x1C6 = 0x1C4 andalso toUpper 0x10D0 = 0x1C90`, U+01C6 and Georgian U+10D0
 
-     Counterexample: `toUpper (toLower 0x130) = 0x130`, İ, whose lowercase is i *)
+     Counterexample: `toUpper (toLower 0x130) = 0x130`, U+0130, whose lowercase is i *)
   val toUpper : int -> int
 
   (* `toLower c` is the property Simple_Lowercase_Mapping of the code point

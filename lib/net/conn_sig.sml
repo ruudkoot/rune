@@ -10,7 +10,7 @@
    `close` ends both. A closed connection raises `NetError.Closed` and never
    reaches a descriptor the system has given to another socket since.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `TCP`, `UNIX_SOCKET`, `NET_STREAM`, `NET_LOOP` *)
 signature NET_CONN =

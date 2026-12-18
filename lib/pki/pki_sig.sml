@@ -2,7 +2,7 @@
    server/client verification entry points (for `lib/tls` and `lib/http`),
    identity bundle loading (PEM and PKCS#12), and `Pretty.doc` inspection.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature PKI =
 sig
   (* Loaded TLS server or mTLS client identity (private key + leaf-first certificate chain). *)

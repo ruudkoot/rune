@@ -1,6 +1,6 @@
 # signature HASH_TABLE
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; **HASH_TABLE**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; **HASH_TABLE**
 
 |  |  |
 | --- | --- |
@@ -38,7 +38,7 @@ sig
   type <a href="#type-key">key</a>
   type 'a <a href="#type-table">table</a>
   exception <a href="#exn-notfound">NotFound</a>
-  val <a href="#val-create">create</a> : int -&gt; 'a table
+  val <a href="#val-new">new</a> : int -&gt; 'a table
   val <a href="#val-size">size</a> : 'a table -&gt; int
   val <a href="#val-isempty">isEmpty</a> : 'a table -&gt; bool
   val <a href="#val-find">find</a> : 'a table * key -&gt; 'a option
@@ -76,15 +76,15 @@ exception NotFound
 
 Raised by [`lookup`](#val-lookup) when a key is absent.
 
-### <a name="val-create"></a>`create`
+### <a name="val-new"></a>`new`
 
 ```sml
-val create : int -> 'a table
+val new : int -> 'a table
 ```
 
-`create hint` allocates an empty table sized for roughly `hint` entries.
+`new hint` allocates an empty table sized for roughly `hint` entries.
 
-**Example** `let val t = StringTable.create 16 in StringTable.insert (t, "k", 7); StringTable.find (t, "k") = SOME 7 end`
+**Example** `let val t = StringTable.new 16 in StringTable.insert (t, "k", 7); StringTable.find (t, "k") = SOME 7 end`
 
 ### <a name="val-size"></a>`size`
 

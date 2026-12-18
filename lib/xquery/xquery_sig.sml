@@ -10,7 +10,7 @@
    3.0 with immutable snapshot tree rebuilding, and gated Full Text 3.0
    positional algebra with Porter2 stemming and BM25 relevance scoring.
 
-   Area: XQuery *)
+   Area: XML and Web *)
 signature XQUERY =
 sig
   (* Immutable compiler configuration controlling Update 3.0, Full Text 3.0,

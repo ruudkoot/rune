@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`JSON_CONFIG`](../sig/JSON_CONFIG.md) |
 | Status | required |
-| Members | 26 |
+| Members | 27 |
 | Tests | not listed |
 | Source | [lib/json/json\_config.sml](../../../../lib/json/json_config.sml) |
 
@@ -31,6 +31,7 @@ What each means is on [`JSON_CONFIG`](../sig/JSON_CONFIG.md); the types are this
 | val | [`canonicalEmit`](../sig/JSON_CONFIG.md#val-canonicalemit) | `emit_config` |
 | val | [`compactEmit`](../sig/JSON_CONFIG.md#val-compactemit) | `emit_config` |
 | val | [`default`](../sig/JSON_CONFIG.md#val-default) | `config` |
+| val | [`defaultEmit`](../sig/JSON_CONFIG.md#val-defaultemit) | `emit_config` |
 | val | [`defaultLimits`](../sig/JSON_CONFIG.md#val-defaultlimits) | `limits` |
 | val | [`dialectOf`](../sig/JSON_CONFIG.md#val-dialectof) | `config -> dialect` |
 | val | [`duplicateKeysOf`](../sig/JSON_CONFIG.md#val-duplicatekeysof) | `config -> duplicate_key_policy` |

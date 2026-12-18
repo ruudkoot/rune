@@ -1,12 +1,12 @@
 # signature ARJ_STREAM
 
-[ARJ archives](../README.md) &rsaquo; Compression &rsaquo; **ARJ_STREAM**
+[ARJ archives](../README.md) &rsaquo; Compression and archives &rsaquo; **ARJ_STREAM**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 30 of 30 entries documented |
+| Documentation | 31 of 31 entries documented |
 | Tests | not listed |
 | Source | [lib/arj/arj\_stream\_sig.sml](../../../../lib/arj/arj_stream_sig.sml) |
 
@@ -43,8 +43,9 @@ sig
     <a href="#fld-stream_summary.mainheader">mainHeader</a> : ArjFormat.main_header,
     <a href="#fld-stream_summary.trailingbytes">trailingBytes</a> : IntInf.int
   }
-  val <a href="#val-newwriter">newWriter</a> : Arj.write_options -&gt; ArchiveIo.sink -&gt; writer
+  val <a href="#val-newwriter">newWriter</a> : Arj.write_options -&gt; ByteSink.sink -&gt; writer
   val <a href="#val-writetofile">writeToFile</a> : Arj.write_options -&gt; string -&gt; writer
+  val <a href="#val-writetooutstream">writeToOutstream</a> : Arj.write_options -&gt; BinIO.outstream -&gt; writer
   val <a href="#val-writetobytes">writeToBytes</a> : Arj.write_options -&gt; writer * (unit -&gt; Word8Vector.vector)
   val <a href="#val-addentry">addEntry</a> : writer -&gt; Arj.entry_header * Word8Vector.vector -&gt; unit
   val <a href="#val-adddirectory">addDirectory</a> : writer -&gt; string -&gt; unit
@@ -67,7 +68,7 @@ sig
   val <a href="#val-finishwriter">finishWriter</a> : writer -&gt; unit
   val <a href="#val-writevolumes">writeVolumes</a> : Arj.write_options -&gt; {
     <a href="#fld-writevolumes.maxvolumebytes">maxVolumeBytes</a> : IntInf.int,
-    <a href="#fld-writevolumes.openvolumesink">openVolumeSink</a> : int -&gt; ArchiveIo.sink,
+    <a href="#fld-writevolumes.openvolumesink">openVolumeSink</a> : int -&gt; ByteSink.sink,
     <a href="#fld-writevolumes.entries">entries</a> : Arj.entry_spec list
   } -&gt; int
   val <a href="#val-newreader">newReader</a> : Arj.read_options -&gt; (unit -&gt; Word8Vector.vector) -&gt; reader
@@ -139,7 +140,7 @@ Summary returned by [`finishReader`](#val-finishreader) after consuming the End-
 ### <a name="val-newwriter"></a>`newWriter`
 
 ```sml
-val newWriter : Arj.write_options -> ArchiveIo.sink -> writer
+val newWriter : Arj.write_options -> ByteSink.sink -> writer
 ```
 
 `newWriter opts sink` creates a streaming ARJ writer targeting `sink`.
@@ -154,6 +155,14 @@ val writeToFile : Arj.write_options -> string -> writer
 ```
 
 `writeToFile opts path` opens `path` and returns a streaming ARJ writer.
+
+### <a name="val-writetooutstream"></a>`writeToOutstream`
+
+```sml
+val writeToOutstream : Arj.write_options -> BinIO.outstream -> writer
+```
+
+`writeToOutstream opts outs` wraps a non-seekable [`BinIO.outstream`](../../basis/sig/IMPERATIVE_IO.md#type-outstream) as a streaming ARJ writer.
 
 ### <a name="val-writetobytes"></a>`writeToBytes`
 
@@ -280,7 +289,7 @@ val finishWriter : writer -> unit
 ```sml
 val writeVolumes : Arj.write_options -> {
   maxVolumeBytes : IntInf.int,
-  openVolumeSink : int -> ArchiveIo.sink,
+  openVolumeSink : int -> ByteSink.sink,
   entries : Arj.entry_spec list
 } -> int
 ```
@@ -292,7 +301,7 @@ Invokes `openVolumeSink volIndex` for each volume (`0, 1, 2, ...`) and returns t
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-writevolumes.maxvolumebytes"></a>`maxVolumeBytes` | `IntInf.int` |  |
-| <a name="fld-writevolumes.openvolumesink"></a>`openVolumeSink` | `int -> ArchiveIo.sink` |  |
+| <a name="fld-writevolumes.openvolumesink"></a>`openVolumeSink` | `int -> ByteSink.sink` |  |
 | <a name="fld-writevolumes.entries"></a>`entries` | `Arj.entry_spec list` |  |
 
 ## Streaming Pull Reader

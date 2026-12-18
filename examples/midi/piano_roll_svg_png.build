@@ -1,4 +1,4 @@
-libraries binary color geom2d image png font draw svg rational midi end
+libraries binary color geom2d image png font draw svg svg/draw rational midi end
 files
   piano_roll_svg_png.sml
 end

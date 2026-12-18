@@ -8,7 +8,7 @@ SPARQL `SERVICE` executor over `lib/http` and `lib/rdf`.
 
 - [`RdfHttp`](str/RdfHttp.md) ([`RDF_HTTP`](sig/RDF_HTTP.md)) — remote SPARQL Query/Update client, Graph Store HTTP Protocol client, embeddable `/sparql` &amp; `/graph-store` `HttpRouter`, `httpDocumentLoader`, and `httpServiceExecutor`.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [g](index/g.md) [h](index/h.md) [q](index/q.md) [s](index/s.md) [u](index/u.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## XML and Web
 

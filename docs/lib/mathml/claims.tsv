@@ -1,6 +1,7 @@
 name	kind	signature	realisations	status	origin	source
 MATHML_BUILD	signature			required	declared	lib/mathml/mathml_build_sig.sml
 MATHML_CONTENT	signature			required	declared	lib/mathml/mathml_content_sig.sml
+MATHML_CSS	signature			required	declared	lib/mathml/mathml_css_sig.sml
 MATHML_DRAW	signature			required	declared	lib/mathml/mathml_draw_sig.sml
 MATHML_ERROR	signature			required	declared	lib/mathml/mathml_error_sig.sml
 MATHML_EVAL	signature			required	declared	lib/mathml/mathml_eval_sig.sml
@@ -14,6 +15,7 @@ MATHML_VALIDATE	signature			required	declared	lib/mathml/mathml_validate_sig.sml
 MATHML_XML	signature			required	declared	lib/mathml/mathml_xml_sig.sml
 MathmlBuild	structure	MATHML_BUILD		required	claimed	lib/mathml/mathml_build.sml
 MathmlContent	structure	MATHML_CONTENT		required	claimed	lib/mathml/mathml_content.sml
+MathmlCss	structure	MATHML_CSS		required	ascribed	lib/mathml/mathml_css.sml
 MathmlDraw	structure	MATHML_DRAW		required	claimed	lib/mathml/mathml_draw.sml
 MathmlError	structure	MATHML_ERROR		required	claimed	lib/mathml/mathml_error.sml
 MathmlEval	structure	MATHML_EVAL		required	claimed	lib/mathml/mathml_eval.sml

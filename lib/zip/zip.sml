@@ -76,10 +76,10 @@ struct
 
   val defaultLimits : limits = {
     maxEntries = SOME 65536,
-    maxEntryUncompressed = SOME (IntInf.fromInt 268435456),
-    maxTotalUncompressed = SOME (IntInf.fromInt 1073741824),
+    maxEntryUncompressed = SOME ArchiveLimits.twoFiftySixMiB,
+    maxTotalUncompressed = SOME ArchiveLimits.oneGiB,
     maxCompressionRatio = SOME 1000,
-    ratioMinBytes = IntInf.fromInt 1048576,
+    ratioMinBytes = ArchiveLimits.oneMiB,
     maxLzmaDictBytes = SOME Lzma.defaultMaxDictSize,
     maxZstdWindowBytes = SOME Zstd.defaultMaxWindowBytes,
     maxExtraBytes = 65536,
@@ -94,10 +94,10 @@ struct
 
   val strictLimits : limits = {
     maxEntries = SOME 65536,
-    maxEntryUncompressed = SOME (IntInf.fromInt 268435456),
-    maxTotalUncompressed = SOME (IntInf.fromInt 1073741824),
+    maxEntryUncompressed = SOME ArchiveLimits.twoFiftySixMiB,
+    maxTotalUncompressed = SOME ArchiveLimits.oneGiB,
     maxCompressionRatio = SOME 1000,
-    ratioMinBytes = IntInf.fromInt 1048576,
+    ratioMinBytes = ArchiveLimits.oneMiB,
     maxLzmaDictBytes = SOME Lzma.defaultMaxDictSize,
     maxZstdWindowBytes = SOME Zstd.defaultMaxWindowBytes,
     maxExtraBytes = 65536,
@@ -112,10 +112,10 @@ struct
 
   val iso21320Limits : limits = {
     maxEntries = SOME 65536,
-    maxEntryUncompressed = SOME (IntInf.fromInt 268435456),
-    maxTotalUncompressed = SOME (IntInf.fromInt 1073741824),
+    maxEntryUncompressed = SOME ArchiveLimits.twoFiftySixMiB,
+    maxTotalUncompressed = SOME ArchiveLimits.oneGiB,
     maxCompressionRatio = SOME 1000,
-    ratioMinBytes = IntInf.fromInt 1048576,
+    ratioMinBytes = ArchiveLimits.oneMiB,
     maxLzmaDictBytes = SOME Lzma.defaultMaxDictSize,
     maxZstdWindowBytes = SOME Zstd.defaultMaxWindowBytes,
     maxExtraBytes = 65536,
@@ -130,10 +130,10 @@ struct
 
   val lenientLimits : limits = {
     maxEntries = SOME 1048576,
-    maxEntryUncompressed = SOME (IntInf.fromInt 268435456),
-    maxTotalUncompressed = SOME (IntInf.fromInt 1073741824),
+    maxEntryUncompressed = SOME ArchiveLimits.twoFiftySixMiB,
+    maxTotalUncompressed = SOME ArchiveLimits.oneGiB,
     maxCompressionRatio = NONE,
-    ratioMinBytes = IntInf.fromInt 1048576,
+    ratioMinBytes = ArchiveLimits.oneMiB,
     maxLzmaDictBytes = SOME Lzma.defaultMaxDictSize,
     maxZstdWindowBytes = SOME Zstd.defaultMaxWindowBytes,
     maxExtraBytes = 65536,
@@ -189,7 +189,7 @@ struct
     isZip64 : bool
   }
 
-  datatype issue_severity = SeverityError | SeverityWarning
+  datatype issue_severity = datatype ArchiveFs.issue_severity
 
   type validation_issue = {
     severity : issue_severity,
@@ -291,7 +291,7 @@ struct
   }
 
   type archive = {
-    source : ArchiveIo.source,
+    source : ByteSource.source,
     opts : read_options,
     rawComment : Word8Vector.vector,
     comment : string,
@@ -380,9 +380,9 @@ struct
 
   (* ---- EOCD & Central Directory Opening ---- *)
 
-  fun locateEocd (src : ArchiveIo.source, opts : read_options) =
+  fun locateEocd (src : ByteSource.source, opts : read_options) =
     let
-      val fileSize = ArchiveIo.size src
+      val fileSize = ByteSource.size src
       val lims = #limits opts
       val () =
         if IntInf.< (fileSize, 22) then
@@ -395,7 +395,7 @@ struct
           IntInf.min (fileSize, IntInf.fromInt (22 + #maxCommentBytes lims))
       val winLen = IntInf.toInt maxScan
       val winStart = IntInf.- (fileSize, maxScan)
-      val tail = ArchiveIo.readExact (src, winStart, winLen)
+      val tail = ByteSource.readExact (src, winStart, winLen)
 
       fun checkCandidate (i : int) =
         let
@@ -415,7 +415,7 @@ struct
               val looksReal =
                 totalEntries > 0 andalso IntInf.>= (candCdOff, 0) andalso
                 IntInf.+ (candCdOff, 4) <= eocdOff andalso
-                Binary.getU32LE (ArchiveIo.readExact (src, candCdOff, 4), 0) = sigCd
+                Binary.getU32LE (ByteSource.readExact (src, candCdOff, 4), 0) = sigCd
             in
               if looksReal then
                 fail (Truncated, NONE, SOME eocdOff, "truncated ZIP EOCD archive comment")
@@ -430,7 +430,7 @@ struct
                 if IntInf.>= (eocdOff, 20) then
                   let
                     val locOff = IntInf.- (eocdOff, 20)
-                    val locBytes = ArchiveIo.readExact (src, locOff, 20)
+                    val locBytes = ByteSource.readExact (src, locOff, 20)
                   in
                     if Binary.getU32LE (locBytes, 0) = sigZ64Loc then
                       let
@@ -446,7 +446,7 @@ struct
                             val candOff = IntInf.- (locOff, 56)
                           in
                             if IntInf.>= (candOff, 0) then
-                              let val b = ArchiveIo.readExact (src, candOff, 56)
+                              let val b = ByteSource.readExact (src, candOff, 56)
                               in
                                 if Binary.getU32LE (b, 0) = sigZ64Eocd then SOME (candOff, b)
                                 else NONE
@@ -454,7 +454,7 @@ struct
                             else NONE
                           end
                         else
-                          let val b = ArchiveIo.readExact (src, z64OffDecl, 56)
+                          let val b = ByteSource.readExact (src, z64OffDecl, 56)
                           in
                             if Binary.getU32LE (b, 0) = sigZ64Eocd then SOME (z64OffDecl, b)
                             else
@@ -462,7 +462,7 @@ struct
                               let val candOff = IntInf.- (locOff, 56)
                               in
                                 if IntInf.>= (candOff, 0) then
-                                  let val b2 = ArchiveIo.readExact (src, candOff, 56)
+                                  let val b2 = ByteSource.readExact (src, candOff, 56)
                                   in if Binary.getU32LE (b2, 0) = sigZ64Eocd then SOME (candOff, b2) else NONE end
                                 else NONE
                               end
@@ -501,7 +501,7 @@ struct
                     else if IntInf.< (candSize, 46) then NONE
                     else
                       let
-                        val hdr46 = ArchiveIo.readExact (src, candOff, 46)
+                        val hdr46 = ByteSource.readExact (src, candOff, 46)
                       in
                         if Binary.getU32LE (hdr46, 0) <> sigCd then NONE
                         else
@@ -513,7 +513,7 @@ struct
                                 let val absLfh = IntInf.+ (lfh0, candBase)
                                 in
                                   IntInf.>= (absLfh, 0) andalso IntInf.+ (absLfh, 4) <= candOff andalso
-                                  Binary.getU32LE (ArchiveIo.readExact (src, absLfh, 4), 0) = sigLfh
+                                  Binary.getU32LE (ByteSource.readExact (src, absLfh, 4), 0) = sigLfh
                                 end
                           in
                             if lfhOk then SOME (candOff, candSize, candBase) else NONE
@@ -604,7 +604,7 @@ struct
       check sorted
     end
 
-  fun openSource (opts : read_options) (src : ArchiveIo.source) : archive =
+  fun openSource (opts : read_options) (src : ByteSource.source) : archive =
     let
       val lims = #limits opts
       val {isZip64 = eocdZ64, totalEntries, cdOffset, cdSize, baseOffset, rawComment, ...} =
@@ -631,7 +631,7 @@ struct
 
       val cdBytes =
         if cdSize = IntInf.fromInt 0 then Word8Vector.fromList []
-        else ArchiveIo.readExact (src, cdOffset, IntInf.toInt cdSize)
+        else ByteSource.readExact (src, cdOffset, IntInf.toInt cdSize)
       val cdLen = Word8Vector.length cdBytes
       val nEntries = IntInf.toInt totalEntries
       val anyZ64 = ref eocdZ64
@@ -836,18 +836,18 @@ struct
        nameMap = nameMap}
     end
 
-  fun openBytesWith opts v = openSource opts (ArchiveIo.fromBytes v)
+  fun openBytesWith opts v = openSource opts (ByteSource.fromBytes v)
   fun openBytes v = openBytesWith defaultReadOptions v
   fun openFileWith opts path =
     let
-      val src = ArchiveIo.fromFile path
+      val src = ByteSource.fromFile path
         handle ex => fail (IoError, NONE, NONE, exnMessage ex)
     in
       openSource opts src
-      handle ex => (ArchiveIo.closeSource src; raise ex)
+      handle ex => (ByteSource.close src; raise ex)
     end
   fun openFile path = openFileWith defaultReadOptions path
-  fun close (a : archive) = ArchiveIo.closeSource (#source a)
+  fun close (a : archive) = ByteSource.close (#source a)
 
   fun withArchiveWith opts path f =
     let
@@ -864,7 +864,7 @@ struct
   fun prefixLength (a : archive) = #prefixLen a
   fun prefixBytes (a : archive) =
     if #prefixLen a = IntInf.fromInt 0 then Word8Vector.fromList []
-    else ArchiveIo.readExact (#source a, IntInf.fromInt 0, IntInf.toInt (#prefixLen a))
+    else ByteSource.readExact (#source a, IntInf.fromInt 0, IntInf.toInt (#prefixLen a))
   fun isZip64 (a : archive) = #isZip64 a
   fun entryCount (a : archive) = Vector.length (#entriesVec a)
   fun entries (a : archive) = Vector.foldr (op ::) [] (#entriesVec a)
@@ -881,12 +881,12 @@ struct
       val src = #source a
       val lims = #limits (#opts a)
       val off = #localHeaderOffset e
-      val fileSize = ArchiveIo.size src
+      val fileSize = ByteSource.size src
       val () =
         if IntInf.< (off, 0) orelse IntInf.+ (off, 30) > fileSize then
           fail (Truncated, SOME (#name e), SOME off, "local file header offset out of archive bounds")
         else ()
-      val lfh = ArchiveIo.readExact (src, off, 30)
+      val lfh = ByteSource.readExact (src, off, 30)
       val () =
         if Binary.getU32LE (lfh, 0) <> sigLfh then
           fail (CorruptHeader, SOME (#name e), SOME off, "invalid local file header signature")
@@ -913,7 +913,7 @@ struct
       val () =
         if #checkLocalCentralConsistency lims then
           let
-            val lRawName = ArchiveIo.readExact (src, IntInf.+ (off, 30), lNameLen)
+            val lRawName = ByteSource.readExact (src, IntInf.+ (off, 30), lNameLen)
             val expectedMeth =
               case #encryption e of
                 ZipFormat.WinZipAe1 _ => 99
@@ -946,7 +946,7 @@ struct
                       fail (LocalCentralMismatch, SOME (#name e), SOME off,
                             "local file header CRC-32 disagrees with Central Directory")
                     else ()
-                  val lExtra = ArchiveIo.readExact (src, IntInf.+ (off, IntInf.fromInt (30 + lNameLen)), lExtraLen)
+                  val lExtra = ByteSource.readExact (src, IntInf.+ (off, IntInf.fromInt (30 + lNameLen)), lExtraLen)
                   val need64 = (lComp32 = sentinel32 orelse lUncomp32 = sentinel32)
                   val lFields = ZipFormat.parseExtraFields {
                     raw = lExtra, isCentral = false,
@@ -1093,7 +1093,7 @@ struct
         else
           let
             val take = if IntInf.< (rem, IntInf.fromInt 65536) then IntInf.toInt rem else 65536
-            val chunk = ArchiveIo.readExact (src, off, take)
+            val chunk = ByteSource.readExact (src, off, take)
           in
             emit (Word8VectorSlice.full chunk);
             loop (IntInf.+ (off, IntInf.fromInt take), IntInf.- (rem, IntInf.fromInt take))
@@ -1162,7 +1162,7 @@ struct
                    fail (Truncated, SOME (#name e), SOME dataStart, "truncated Traditional ZipCrypto header")
                  else
                    let
-                     val hdr12 = ArchiveIo.readExact (src, dataStart, 12)
+                     val hdr12 = ByteSource.readExact (src, dataStart, 12)
                      val checkByte =
                        if #dataDescriptor (#flags e) then
                          let val {dosTime, ...} = ZipFormat.encodeDosDateTime (#dosTime e)
@@ -1186,11 +1186,11 @@ struct
                      if IntInf.< (compSize, IntInf.fromInt overhead) then
                        fail (Truncated, SOME (#name e), SOME dataStart, "truncated WinZip AES payload")
                      else ()
-                   val salt = ArchiveIo.readExact (src, dataStart, sLen)
-                   val pv = ArchiveIo.readExact (src, IntInf.+ (dataStart, IntInf.fromInt sLen), 2)
+                   val salt = ByteSource.readExact (src, dataStart, sLen)
+                   val pv = ByteSource.readExact (src, IntInf.+ (dataStart, IntInf.fromInt sLen), 2)
                    val cLen = IntInf.- (compSize, IntInf.fromInt overhead)
                    val tagOff = IntInf.+ (dataStart, IntInf.+ (IntInf.fromInt (sLen + 2), cLen))
-                   val tag10 = ArchiveIo.readExact (src, tagOff, 10)
+                   val tag10 = ByteSource.readExact (src, tagOff, 10)
                    val c = ZipCrypto.newAesDecryptor {password = pw, strength = strength, salt = salt, pwdVerify = pv}
                      handle ZipCrypto.CryptoError {message, ...} =>
                        fail (WrongPassword, SOME (#name e), SOME dataStart, message)
@@ -1209,11 +1209,11 @@ struct
                      if IntInf.< (compSize, IntInf.fromInt overhead) then
                        fail (Truncated, SOME (#name e), SOME dataStart, "truncated WinZip AES payload")
                      else ()
-                   val salt = ArchiveIo.readExact (src, dataStart, sLen)
-                   val pv = ArchiveIo.readExact (src, IntInf.+ (dataStart, IntInf.fromInt sLen), 2)
+                   val salt = ByteSource.readExact (src, dataStart, sLen)
+                   val pv = ByteSource.readExact (src, IntInf.+ (dataStart, IntInf.fromInt sLen), 2)
                    val cLen = IntInf.- (compSize, IntInf.fromInt overhead)
                    val tagOff = IntInf.+ (dataStart, IntInf.+ (IntInf.fromInt (sLen + 2), cLen))
-                   val tag10 = ArchiveIo.readExact (src, tagOff, 10)
+                   val tag10 = ByteSource.readExact (src, tagOff, 10)
                    val c = ZipCrypto.newAesDecryptor {password = pw, strength = strength, salt = salt, pwdVerify = pv}
                      handle ZipCrypto.CryptoError {message, ...} =>
                        fail (WrongPassword, SOME (#name e), SOME dataStart, message)
@@ -1231,7 +1231,7 @@ struct
         else
           let
             val take = if IntInf.< (rem, IntInf.fromInt 65536) then IntInf.toInt rem else 65536
-            val rawChunk = ArchiveIo.readExact (src, pOff, take)
+            val rawChunk = ByteSource.readExact (src, pOff, take)
             val compChunk =
               case cipherOpt of
                 NONE => rawChunk
@@ -1386,22 +1386,6 @@ struct
       List.rev (!issues)
     end
 
-  fun padLeft (w : int, s : string) : string =
-    let val n = String.size s
-    in if n >= w then s else CharVector.tabulate (w - n, fn _ => #" ") ^ s end
-
-  fun padRight (w : int, s : string) : string =
-    let val n = String.size s
-    in if n >= w then s else s ^ CharVector.tabulate (w - n, fn _ => #" ") end
-
-  fun hexWord32 (w : Word32.word) : string =
-    let
-      val digits = "0123456789abcdef"
-      fun d shift = String.sub (digits, Word32.toInt (Word32.andb (Word32.>> (w, shift), 0wxF)))
-    in
-      String.implode [d 0w28, d 0w24, d 0w20, d 0w16, d 0w12, d 0w8, d 0w4, d 0w0]
-    end
-
   fun toPretty (a : archive) : unit Pretty.doc =
     let
       val es = entries a
@@ -1418,23 +1402,20 @@ struct
               ZipFormat.NoEncryption => ""
             | _ => "*"
           val line =
-            padLeft (8, IntInf.toString (#uncompressedSize e)) ^ "  " ^
-            padLeft (8, IntInf.toString (#compressedSize e)) ^ "  " ^
-            padRight (9, ZipFormat.methodName (#method e) ^ encTag) ^ "  " ^
-            hexWord32 (#crc32 e) ^ " " ^ #name e
+            ArchivePretty.padLeft (8, ArchivePretty.fmtIntInf (#uncompressedSize e)) ^ "  " ^
+            ArchivePretty.padLeft (8, ArchivePretty.fmtIntInf (#compressedSize e)) ^ "  " ^
+            ArchivePretty.padRight (9, ZipFormat.methodName (#method e) ^ encTag) ^ "  " ^
+            ArchivePretty.hexWord32 (#crc32 e) ^ " " ^ #name e
         in
           Pretty.text line
         end
       val rows = header :: colHdr :: List.map fmtEntry es
-      fun joinLines [] = Pretty.empty
-        | joinLines [d] = d
-        | joinLines (d :: ds) = Pretty.concat [d, Pretty.hardline, joinLines ds]
     in
-      joinLines rows
+      ArchivePretty.joinLines rows
     end
 
   fun formatListing (a : archive) : string =
-    Pretty.render 80 (toPretty a)
+    ArchivePretty.render80 (toPretty a)
 
   (* ---- One-Shot Archive Creation ---- *)
 
@@ -1507,7 +1488,7 @@ struct
           | ZipFormat.Zstd => 63
           | _ => 20
 
-  fun writeArchiveToSink (opts : write_options, sink : ArchiveIo.sink, specs : entry_spec list) : unit =
+  fun writeArchiveToSink (opts : write_options, sink : ByteSink.sink, specs : entry_spec list) : unit =
     let
       val orderedSpecs =
         if #sortEntries opts orelse #reproducible opts then
@@ -1517,10 +1498,10 @@ struct
 
       val () =
         if Word8Vector.length (#prefix opts) > 0 then
-          ArchiveIo.writeBytes (sink, #prefix opts)
+          ByteSink.writeBytes (sink, #prefix opts)
         else ()
-      val baseOff = ArchiveIo.position sink
-      val rngRef = ref (Random.fromSeed (case #rngSeed opts of SOME s => s | NONE => 0w20261212))
+      val baseOff = ByteSink.position sink
+      val rngRef = ref (Option.map Random.fromSeed (#rngSeed opts))
 
       val cdBuf = ByteBuf.new 1024
       val entryCount = ref 0
@@ -1567,7 +1548,7 @@ struct
                 let
                   val checkByte = Word8.fromInt (Word32.toInt (Word32.>> (crc, 0w24)))
                   val {cipher, header12, rng} =
-                    ZipCrypto.newTraditionalEncryptor {password = pw, checkByte = checkByte, rng = !rngRef}
+                    ZipCrypto.newTraditionalEncryptorWith {password = pw, checkByte = checkByte, rng = !rngRef}
                   val () = rngRef := rng
                   val ct = ZipCrypto.processChunk (cipher, Word8VectorSlice.full compRaw)
                 in
@@ -1576,7 +1557,7 @@ struct
             | SOME (ZipFormat.WinZipAe1 strength, pw) =>
                 let
                   val {cipher, salt, pwdVerify, rng} =
-                    ZipCrypto.newAesEncryptor {password = pw, strength = strength, rng = !rngRef}
+                    ZipCrypto.newAesEncryptorWith {password = pw, strength = strength, rng = !rngRef}
                   val () = rngRef := rng
                   val ct = ZipCrypto.processChunk (cipher, Word8VectorSlice.full compRaw)
                   val tag10 = ZipCrypto.finishAuthTag cipher
@@ -1588,7 +1569,7 @@ struct
             | SOME (ZipFormat.WinZipAe2 strength, pw) =>
                 let
                   val {cipher, salt, pwdVerify, rng} =
-                    ZipCrypto.newAesEncryptor {password = pw, strength = strength, rng = !rngRef}
+                    ZipCrypto.newAesEncryptorWith {password = pw, strength = strength, rng = !rngRef}
                   val () = rngRef := rng
                   val ct = ZipCrypto.processChunk (cipher, Word8VectorSlice.full compRaw)
                   val tag10 = ZipCrypto.finishAuthTag cipher
@@ -1599,7 +1580,7 @@ struct
             | SOME _ => fail (UnsupportedEncryption, SOME name, NONE, "unsupported encryption for writing")
 
           val compSize = IntInf.fromInt (Word8Vector.length wirePayload)
-          val relOffset = IntInf.- (ArchiveIo.position sink, baseOff)
+          val relOffset = IntInf.- (ByteSink.position sink, baseOff)
           val needZ64Entry =
             #forceZip64 opts orelse
             IntInf.>= (uncompSize, sentinel32Inf) orelse
@@ -1686,8 +1667,8 @@ struct
             ByteBuf.pushBytes (lfh, nameBytes);
             ByteBuf.pushBytes (lfh, lfhExtraBytes)
           )
-          val () = ArchiveIo.writeBytes (sink, ByteBuf.toVector lfh)
-          val () = ArchiveIo.writeBytes (sink, wirePayload)
+          val () = ByteSink.writeBytes (sink, ByteBuf.toVector lfh)
+          val () = ByteSink.writeBytes (sink, wirePayload)
 
           val () =
             if useDd then
@@ -1701,7 +1682,7 @@ struct
                 else
                   (ByteBuf.pushU32LE (dd, Word32.fromLargeInt compSize);
                    ByteBuf.pushU32LE (dd, Word32.fromLargeInt uncompSize));
-                ArchiveIo.writeBytes (sink, ByteBuf.toVector dd)
+                ByteSink.writeBytes (sink, ByteBuf.toVector dd)
               end
             else ()
 
@@ -1736,10 +1717,10 @@ struct
 
       val () = List.app writeOne orderedSpecs
 
-      val cdStartRel = IntInf.- (ArchiveIo.position sink, baseOff)
+      val cdStartRel = IntInf.- (ByteSink.position sink, baseOff)
       val cdBytes = ByteBuf.toVector cdBuf
       val cdSize = IntInf.fromInt (Word8Vector.length cdBytes)
-      val () = ArchiveIo.writeBytes (sink, cdBytes)
+      val () = ByteSink.writeBytes (sink, cdBytes)
 
       val nEnt = !entryCount
       val useZ64Eocd =
@@ -1749,7 +1730,7 @@ struct
       val () =
         if useZ64Eocd then
           let
-            val z64OffRel = IntInf.- (ArchiveIo.position sink, baseOff)
+            val z64OffRel = IntInf.- (ByteSink.position sink, baseOff)
             val z64 = ByteBuf.new 76
           in
             (* ZIP64 End of Central Directory Record (56 bytes) *)
@@ -1768,7 +1749,7 @@ struct
             ByteBuf.pushU32LE (z64, 0w0);
             ByteBuf.pushU64LE (z64, z64OffRel);
             ByteBuf.pushU32LE (z64, 0w1);
-            ArchiveIo.writeBytes (sink, ByteBuf.toVector z64)
+            ByteSink.writeBytes (sink, ByteBuf.toVector z64)
           end
         else ()
 
@@ -1787,30 +1768,22 @@ struct
         ByteBuf.pushU32LE (eocd, eocdCdOff);
         ByteBuf.pushU16LE (eocd, Word8Vector.length commBytes);
         ByteBuf.pushBytes (eocd, commBytes);
-        ArchiveIo.writeBytes (sink, ByteBuf.toVector eocd)
+        ByteSink.writeBytes (sink, ByteBuf.toVector eocd)
       )
     in
-      ArchiveIo.flushSink sink
+      ByteSink.flush sink
     end
 
   fun createBytes (opts : write_options) (specs : entry_spec list) : Word8Vector.vector =
     let
-      val (sink, finish) = ArchiveIo.toBytes ()
+      val (sink, finish) = ByteSink.toBytes ()
       val () = writeArchiveToSink (opts, sink, specs)
-      val () = ArchiveIo.closeSink sink
+      val () = ByteSink.close sink
     in
       finish ()
     end
 
   fun createFile (opts : write_options) (path : string) (specs : entry_spec list) : unit =
-    let
-      val sink = ArchiveIo.toFile path
-        handle ex => fail (IoError, NONE, NONE, exnMessage ex)
-      val () =
-        (writeArchiveToSink (opts, sink, specs);
-         ArchiveIo.closeSink sink)
-        handle ex => (ArchiveIo.closeSink sink; raise ex)
-    in
-      ()
-    end
+    FileIo.withAtomicFile path (fn sink => writeArchiveToSink (opts, sink, specs))
+    handle ex => fail (IoError, NONE, NONE, exnMessage ex)
 end

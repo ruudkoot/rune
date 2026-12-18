@@ -15,9 +15,9 @@ struct
   type diff_stats = {
     totalBytes : int,
     preservedBytes : int,
-    rewrittenItems : int,
-    insertedItems : int,
-    deletedItems : int
+    rewrittenNodes : int,
+    insertedNodes : int,
+    deletedNodes : int
   }
 
   type byte_span = int * int
@@ -817,7 +817,7 @@ struct
           SOME (lo, hi) => CharBuf.pushString (buf, slice (#source d, lo, hi))
         | NONE => CharBuf.pushString (buf, #footerTrivia d)
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun toBytes (d : doc) : Word8Vector.vector =
@@ -867,9 +867,9 @@ struct
       {
         totalBytes = total,
         preservedBytes = !preserved,
-        rewrittenItems = !rewritten,
-        insertedItems = #insertedCount d,
-        deletedItems = #deletedCount d
+        rewrittenNodes = !rewritten,
+        insertedNodes = #insertedCount d,
+        deletedNodes = #deletedCount d
       }
     end
 

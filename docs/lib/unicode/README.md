@@ -5,8 +5,11 @@ grapheme clusters as Unicode Standard Annex \#29 defines them, the
 normalisation forms NFC and NFD of Annex \#15, the identifiers of Annex \#31
 with the profile that Rune takes for Standard ML, the security mechanisms
 of Unicode Technical Standard \#39, the general category, the simple
-case mappings and the white space of a code point, and full Unicode case
-folding and special casing.
+case mappings and the white space of a code point, full Unicode case
+folding and special casing, the bidirectional algorithm of Annex \#9
+([`Bidi`](str/Bidi.md)), the line breaking algorithm of Annex \#14 ([`LineBreak`](str/LineBreak.md)), the
+scripts, script extensions, joining types and blocks of Annex \#24
+([`Script`](str/Script.md)), and IETF BCP 47 / RFC 5646 language tags ([`Bcp47`](str/Bcp47.md)).
 
 The tables are made from the Unicode Character Database by
 `bin/rune-generate unicode`, all of one version. The profile of
@@ -17,19 +20,24 @@ suit warnings rather than rules. The categories, case mappings and white
 space of [`CodePoint`](str/CodePoint.md), and the foldings of [`CaseFold`](str/CaseFold.md), are those of the
 version too.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [y](index/y.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Unicode
+## Text and terminals
 
 | Signature |  |
 | --- | --- |
 | [`ASCII`](sig/ASCII.md) | Locale-independent US-ASCII character classification, case folding, and trimming. |
+| [`BCP47`](sig/BCP47.md) | IETF BCP 47 (RFC 5646) language tag validation, parsing, canonicalization, and RFC 4647 Basic / Extended language-range filtering. |
+| [`BIDI`](sig/BIDI.md) | Unicode Bidirectional Algorithm (UAX \#9) properties and text reordering: Bidi\_Class, Bidi\_Paired\_Bracket, Bidi\_Mirroring\_Glyph, paragraph level resolution (P2-P3, X1-X10, W1-W7, N0-N2, I1-I2, L1), and line visual reordering (L2). |
 | [`CODE_POINT`](sig/CODE_POINT.md) | Code points: the general category of each, its simple case mappings, and whether it is white space, by the Unicode Character Database. |
 | [`DISPLAY_WIDTH`](sig/DISPLAY_WIDTH.md) | Display widths: how many columns of a terminal a code point takes. |
 | [`GRAPHEME`](sig/GRAPHEME.md) | Grapheme clusters: the characters a reader sees, by the rules of Unicode Standard Annex \#29. |
 | [`IDENTIFIER`](sig/IDENTIFIER.md) | Identifiers: which code points may make a name, by Unicode Standard Annex \#31, and the profile of it that Rune takes for Standard ML. |
+| [`LINE_BREAK`](sig/LINE_BREAK.md) | Unicode Line Breaking Algorithm (UAX \#14): `Line_Break` property values and line-break opportunity classification over UTF-8 text. |
 | [`NORMALIZE`](sig/NORMALIZE.md) | Normalisation: the canonical forms of Unicode Standard Annex \#15. |
+| [`SCRIPT`](sig/SCRIPT.md) | Unicode UAX \#24 Script, Script\_Extensions, Arabic Joining\_Type, and Unicode Blocks property lookups and script-run resolution. |
 | [`UNICODE_CASE_FOLD`](sig/UNICODE_CASE_FOLD.md) | Case folding and full Unicode case mappings (Unicode Standard section 3\.13, CaseFolding.txt, SpecialCasing.txt). |
+| [`UNICODE_CODE_POINT_DATA`](sig/UNICODE_CODE_POINT_DATA.md) | Generated Unicode 18.0.0 raw lookup tables for [`CodePoint`](str/CodePoint.md) and external language runtimes. |
 | [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) | The security mechanisms of Unicode Technical Standard \#39 for identifiers: which code points the standard allows in identifiers and of what type they are, the scripts of a string and how far they mix, and the skeletons by which two strings are confusable. |
 | [`UTF8`](sig/UTF8.md) | UTF-8: code points written as bytes and read back, strictly. |
 

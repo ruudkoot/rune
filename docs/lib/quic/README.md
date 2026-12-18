@@ -12,14 +12,15 @@ Pure Standard ML '97 implementation of the QUIC transport protocol
 - [`QuicConn`](str/QuicConn.md) — 100% sans-I/O client and server QUIC connection state machine driving `TlsQuic` over explicit monotonic clock instants and `CryptoRandom.source`.
 - [`Quic`](str/Quic.md) — direct-style client (`Udp`) and concurrent event-loop client/server (`NetLoop`) drivers compatible with both OS sockets and `SimNet`.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [h](index/h.md) [i](index/i.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [v](index/v.md) [w](index/w.md) [z](index/z.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Protocols
+## Networking and protocols
 
 | Signature |  |
 | --- | --- |
 | [`QUIC`](sig/QUIC.md) | Direct-style (`Udp`) and event-loop (`NetLoop`) QUIC client and server drivers built over the sans-I/O [`QuicConn`](str/QuicConn.md) core, compatible with both OS UDP sockets and deterministic `SimNet`. |
 | [`QUIC_CONN`](sig/QUIC_CONN.md) | Pure sans-I/O RFC 9000 / 9001 / 9002 / 9369 / 9221 QUIC connection state machine (zero sockets, explicit monotonic clock instants, explicit `CryptoRandom.source`, bounded buffers). |
+| [`QUIC_CRYPTO`](sig/QUIC_CRYPTO.md) | RFC 9001 (QUIC-TLS v1) and RFC 9369 (QUIC v2) Initial secrets, packet AEAD ciphers, header-protection masks, 1-RTT key updates, and Retry Integrity Tag computation. |
 | [`QUIC_FRAME`](sig/QUIC_FRAME.md) | RFC 9000 section 19 and RFC 9221 QUIC frame codecs and packet-number-space legality checks. |
 | [`QUIC_PACKET`](sig/QUIC_PACKET.md) | RFC 9000, RFC 9001, and RFC 9369 QUIC v1/v2 packet headers, packet number encoding/reconstruction, AEAD + header protection sealing/opening, coalesced datagram splitting, Version Negotiation, and Retry Integrity Tags. |
 | [`QUIC_RECOVERY`](sig/QUIC_RECOVERY.md) | RFC 9002 QUIC RTT estimation, packet- and time-threshold loss detection, Probe Timeout (PTO) scheduling, and NewReno congestion control. |

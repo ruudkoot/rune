@@ -1,6 +1,6 @@
 # structure HttpHpack
 
-[HTTP](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **HttpHpack**
+[HTTP](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **HttpHpack**
 
 |  |  |
 | --- | --- |

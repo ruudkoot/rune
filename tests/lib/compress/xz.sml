@@ -1,4 +1,4 @@
-(* libraries: test/unit binary *)
+(* libraries: test/unit binary checksum *)
 (* Unit tests for Xz (XZ File Format v1.1.0 over Lzma2, Bcj, Crc32, Crc64, Sha256). *)
 structure CompressXzTests =
 struct

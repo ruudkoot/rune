@@ -4,7 +4,7 @@
 (* Implements: EXIF *)
 structure Exif :> EXIF =
 struct
-  datatype byte_order = LittleEndian | BigEndian
+  datatype byte_order = datatype Binary.order
 
   datatype ifd_kind =
       Ifd0
@@ -80,15 +80,12 @@ struct
 
   (* ---- Endian binary helpers (via lib/binary) ---- *)
 
-  fun toBinOrder LittleEndian = Binary.LittleEndian
-    | toBinOrder BigEndian = Binary.BigEndian
-
-  fun readU16 (order, v, off) = Binary.getU16 (toBinOrder order) (v, off)
-  fun readI16 (order, v, off) = Binary.getI16 (toBinOrder order) (v, off)
-  fun readU32 (order, v, off) = Binary.getU32 (toBinOrder order) (v, off)
-  fun readI32 (order, v, off) = Binary.getI32 (toBinOrder order) (v, off)
-  fun writeU16 (order, arr, off, n) = Binary.setU16 (toBinOrder order) (arr, off, n)
-  fun writeU32 (order, arr, off, w) = Binary.setU32 (toBinOrder order) (arr, off, w)
+  fun readU16 (order, v, off) = Binary.getU16 order (v, off)
+  fun readI16 (order, v, off) = Binary.getI16 order (v, off)
+  fun readU32 (order, v, off) = Binary.getU32 order (v, off)
+  fun readI32 (order, v, off) = Binary.getI32 order (v, off)
+  fun writeU16 (order, arr, off, n) = Binary.setU16 order (arr, off, n)
+  fun writeU32 (order, arr, off, w) = Binary.setU32 order (arr, off, w)
 
   fun validateTag tag =
     if tag < 0 orelse tag > 65535 then
@@ -140,28 +137,35 @@ struct
       CharVector.tabulate (kept, fn k => Byte.byteToChar (Word8Vector.sub (bytes, dataOff + k)))
     end
 
-  fun decodeValue (order, bytes, fieldType, dataOff, count) =
+  val fieldTypeSize = typeElemSize
+
+  fun decodeField (order : byte_order) ({fieldType, count, bytes, offset = dataOff} : {fieldType : int, count : int, bytes : Word8Vector.vector, offset : int}) : value option =
     case fieldType of
-      1 => Bytes (Word8Vector.tabulate (count, fn k => Word8Vector.sub (bytes, dataOff + k)))
-    | 2 => Ascii (decodeAscii (bytes, dataOff, count))
-    | 3 => Shorts (Vector.tabulate (count, fn k => readU16 (order, bytes, dataOff + 2 * k)))
-    | 4 => Longs (Vector.tabulate (count, fn k => readU32 (order, bytes, dataOff + 4 * k)))
+      1 => SOME (Bytes (Word8Vector.tabulate (count, fn k => Word8Vector.sub (bytes, dataOff + k))))
+    | 2 => SOME (Ascii (decodeAscii (bytes, dataOff, count)))
+    | 3 => SOME (Shorts (Vector.tabulate (count, fn k => readU16 (order, bytes, dataOff + 2 * k))))
+    | 4 => SOME (Longs (Vector.tabulate (count, fn k => readU32 (order, bytes, dataOff + 4 * k))))
     | 5 =>
-        Rationals (Vector.tabulate (count, fn k =>
+        SOME (Rationals (Vector.tabulate (count, fn k =>
           (readU32 (order, bytes, dataOff + 8 * k),
-           readU32 (order, bytes, dataOff + 8 * k + 4))))
+           readU32 (order, bytes, dataOff + 8 * k + 4)))))
     | 6 =>
-        SBytes (Vector.tabulate (count, fn k =>
-          Binary.getI8 (bytes, dataOff + k)))
-    | 7 => Undefined (Word8Vector.tabulate (count, fn k => Word8Vector.sub (bytes, dataOff + k)))
-    | 8 => SShorts (Vector.tabulate (count, fn k => readI16 (order, bytes, dataOff + 2 * k)))
-    | 9 => SLongs (Vector.tabulate (count, fn k => readI32 (order, bytes, dataOff + 4 * k)))
+        SOME (SBytes (Vector.tabulate (count, fn k =>
+          Binary.getI8 (bytes, dataOff + k))))
+    | 7 => SOME (Undefined (Word8Vector.tabulate (count, fn k => Word8Vector.sub (bytes, dataOff + k))))
+    | 8 => SOME (SShorts (Vector.tabulate (count, fn k => readI16 (order, bytes, dataOff + 2 * k))))
+    | 9 => SOME (SLongs (Vector.tabulate (count, fn k => readI32 (order, bytes, dataOff + 4 * k))))
     | 10 =>
-        SRationals (Vector.tabulate (count, fn k =>
+        SOME (SRationals (Vector.tabulate (count, fn k =>
           (readI32 (order, bytes, dataOff + 8 * k),
-           readI32 (order, bytes, dataOff + 8 * k + 4))))
-    | 13 => Longs (Vector.tabulate (count, fn k => readU32 (order, bytes, dataOff + 4 * k)))
-    | _ => fail (InvalidHeader, SOME dataOff, "unexpected TIFF field type")
+           readI32 (order, bytes, dataOff + 8 * k + 4)))))
+    | 13 => SOME (Longs (Vector.tabulate (count, fn k => readU32 (order, bytes, dataOff + 4 * k))))
+    | _ => NONE
+
+  fun decodeValue (order, bytes, fieldType, dataOff, count) =
+    case decodeField order {fieldType = fieldType, count = count, bytes = bytes, offset = dataOff} of
+      SOME v => v
+    | NONE => fail (InvalidHeader, SOME dataOff, "unexpected TIFF field type")
 
   fun subIfdTarget (Ifd0, tag) =
         if tag = tagExifIfd then SOME ExifIfd
@@ -435,6 +439,15 @@ struct
           (writeU32 (order, arr, off + 8 * k, Binary.int32ToWord32 num);
            writeU32 (order, arr, off + 8 * k + 4, Binary.int32ToWord32 den))) vec
 
+  fun encodeField (order : byte_order) (v : value) : {fieldType : int, count : int, bytes : Word8Vector.vector} =
+    let
+      val (fieldType, count, byteLen) = valueMeta v
+      val arr = Word8Array.array (byteLen, 0w0)
+      val () = writeValuePayload (order, arr, 0, v)
+    in
+      {fieldType = fieldType, count = count, bytes = Word8Array.vector arr}
+    end
+
   fun outOfLineSize items =
     List.foldl (fn ((_, v), acc) =>
       let val (_, _, byteLen) = valueMeta v
@@ -486,11 +499,11 @@ struct
       val gpsMap = collect (GpsIfd, [])
       val interopMap = collect (InteropIfd, [])
 
-      val ifd0Raw = IntMap.listItemsi ifd0Map
-      val ifd1Raw = IntMap.listItemsi ifd1Map
-      val exifRaw = IntMap.listItemsi exifMap
-      val gpsRaw = IntMap.listItemsi gpsMap
-      val interopRaw = IntMap.listItemsi interopMap
+      val ifd0Raw = IntMap.toList ifd0Map
+      val ifd1Raw = IntMap.toList ifd1Map
+      val exifRaw = IntMap.toList exifMap
+      val gpsRaw = IntMap.toList gpsMap
+      val interopRaw = IntMap.toList interopMap
 
       val hasInterop = not (IntMap.isEmpty interopMap)
       val hasExif = not (IntMap.isEmpty exifMap) orelse hasInterop
@@ -498,11 +511,11 @@ struct
       val hasIfd1 = not (IntMap.isEmpty ifd1Map)
 
       val ifd0Count =
-        IntMap.numItems ifd0Map +
+        IntMap.size ifd0Map +
         (if hasExif then 1 else 0) +
         (if hasGps then 1 else 0)
       val exifCount =
-        IntMap.numItems exifMap + (if hasInterop then 1 else 0)
+        IntMap.size exifMap + (if hasInterop then 1 else 0)
 
       val ifd0Off = 8
       val ifd0Size = ifdBlockSize (ifd0Count, ifd0Raw)
@@ -512,15 +525,15 @@ struct
 
       val interopOff = exifOff + exifSize
       val interopSize =
-        if hasInterop then ifdBlockSize (IntMap.numItems interopMap, interopRaw) else 0
+        if hasInterop then ifdBlockSize (IntMap.size interopMap, interopRaw) else 0
 
       val gpsOff = interopOff + interopSize
       val gpsSize =
-        if hasGps then ifdBlockSize (IntMap.numItems gpsMap, gpsRaw) else 0
+        if hasGps then ifdBlockSize (IntMap.size gpsMap, gpsRaw) else 0
 
       val ifd1Off = gpsOff + gpsSize
       val ifd1Size =
-        if hasIfd1 then ifdBlockSize (IntMap.numItems ifd1Map, ifd1Raw) else 0
+        if hasIfd1 then ifdBlockSize (IntMap.size ifd1Map, ifd1Raw) else 0
 
       val totalSize = ifd1Off + ifd1Size
       val () =
@@ -539,12 +552,12 @@ struct
               IntMap.insert (m1, tagGpsIfd, Longs (Vector.fromList [Word32.fromInt gpsOff]))
             else m1
         in
-          IntMap.listItemsi m2
+          IntMap.toList m2
         end
 
       val exifItems =
         if hasInterop then
-          IntMap.listItemsi (IntMap.insert (exifMap, tagInteropIfd, Longs (Vector.fromList [Word32.fromInt interopOff])))
+          IntMap.toList (IntMap.insert (exifMap, tagInteropIfd, Longs (Vector.fromList [Word32.fromInt interopOff])))
         else exifRaw
 
       val arr = Word8Array.array (totalSize, 0w0)
@@ -578,7 +591,7 @@ struct
   fun byteOrder ({order, ...} : t) = order
 
   fun entries ({entries, ...} : t) =
-    List.map (fn ((ifd, tag), value) => {ifd = ifd, tag = tag, value = value}) (EntryMap.listItemsi entries)
+    List.map (fn ((ifd, tag), value) => {ifd = ifd, tag = tag, value = value}) (EntryMap.toList entries)
 
   fun lookup ({entries, ...} : t, ifd, tag) =
     EntryMap.find (entries, (ifd, tag))

@@ -88,7 +88,7 @@ struct
             val buf = CharBuf.new 64
             val n = String.size s
             fun loop i =
-              if i >= n then CharBuf.contents buf
+              if i >= n then CharBuf.toString buf
               else
                 let val c = String.sub (s, i)
                 in
@@ -168,7 +168,7 @@ struct
       val () = IniStream.writeEvent (w, IniStream.EndDocument)
       val () = IniStream.finishWriter w
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun build (cfg : IniConfig.config) (blocks : block list) : Ini.document =

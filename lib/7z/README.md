@@ -1,6 +1,6 @@
 # 7z archives
 
-<!-- Area: Compression -->
+<!-- Area: Compression and archives -->
 
 Pure Standard ML 7z (`.7z`) archive reader, validator, single-pass solid-block
 extractor, streaming writer/reader, surgical lossless updater, and safe

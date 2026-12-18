@@ -28,7 +28,7 @@ What each means is on [`DRAW3D`](../sig/DRAW3D.md); the types are this structure
 | datatype | [`shading`](../sig/DRAW3D.md#type-shading) | `Unlit` &#124; `FlatDirectional` &#124; `HemisphereSmooth` &#124; `ShadedWireframe` |
 | val | [`defaultHsr`](../sig/DRAW3D.md#val-defaulthsr) | `hsr_mode` |
 | val | [`projectTo2d`](../sig/DRAW3D.md#val-projectto2d) | `hsr_mode -> scene3d -> {background : Color.t option, heightPt : real, root : Draw.node, widthPt : real}` |
-| val | [`rasterizeZBuffer`](../sig/DRAW3D.md#val-rasterizezbuffer) | `FontBook.t * {dpi : real, supersample : int} -> scene3d -> Image.t` |
+| val | [`rasterizeZBuffer`](../sig/DRAW3D.md#val-rasterizezbuffer) | `{dpi : real, supersample : int} -> scene3d -> Image.t` |
 
 ---
 

@@ -2,7 +2,7 @@
    Extended Master Secret, RFC 5705 Keying Material Exporter) key schedules and
    immutable streaming handshake transcripts.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `TLS_TYPES`, `TLS_RECORD`, `TLS_ENGINE`, `TLS_QUIC` *)
 signature TLS_KEY_SCHEDULE =
@@ -16,73 +16,73 @@ sig
   (* `updateTranscript (tr, msgBytes)` appends a framed handshake message into `tr`. *)
   val updateTranscript : transcript * Word8Vector.vector -> transcript
 
-  (* `transcriptHash (tr, hash)` computes the current transcript digest under `hash` (`KdfSha256` or `KdfSha384`). *)
-  val transcriptHash : transcript * Kdf.kdf_hash -> Word8Vector.vector
+  (* `transcriptHash (tr, hash)` computes the current transcript digest under `hash` (`CryptoHash.Sha256` or `CryptoHash.Sha384`). *)
+  val transcriptHash : transcript * CryptoHash.alg -> Word8Vector.vector
 
   (* `replaceWithMessageHash (tr, hash)` applies RFC 8446 section 4.4.1 `HelloRetryRequest` `message_hash` compression. *)
-  val replaceWithMessageHash : transcript * Kdf.kdf_hash -> transcript
+  val replaceWithMessageHash : transcript * CryptoHash.alg -> transcript
 
   (* ---- TLS 1.3 Key Schedule (RFC 8446 sections 7.1-7.5) ---- *)
 
   (* `emptyHash hash` returns `Hash("")` for `hash`. *)
-  val emptyHash : Kdf.kdf_hash -> Word8Vector.vector
+  val emptyHash : CryptoHash.alg -> Word8Vector.vector
 
   (* `earlySecret {hash, psk}` computes `HKDF-Extract(0, psk or 0)`. *)
-  val earlySecret : {hash : Kdf.kdf_hash, psk : Word8Vector.vector option} -> Word8Vector.vector
+  val earlySecret : {hash : CryptoHash.alg, psk : Word8Vector.vector option} -> Word8Vector.vector
 
   (* `binderKey {hash, earlySecret, external}` computes `Derive-Secret(earlySecret, "ext binder" | "res binder", "")`. *)
-  val binderKey : {hash : Kdf.kdf_hash, earlySecret : Word8Vector.vector, external : bool} -> Word8Vector.vector
+  val binderKey : {hash : CryptoHash.alg, earlySecret : Word8Vector.vector, external : bool} -> Word8Vector.vector
 
   (* `clientEarlyTrafficSecret {hash, earlySecret, chHash}` computes `Derive-Secret(earlySecret, "c e traffic", chHash)`. *)
-  val clientEarlyTrafficSecret : {hash : Kdf.kdf_hash, earlySecret : Word8Vector.vector, chHash : Word8Vector.vector} -> Word8Vector.vector
+  val clientEarlyTrafficSecret : {hash : CryptoHash.alg, earlySecret : Word8Vector.vector, chHash : Word8Vector.vector} -> Word8Vector.vector
 
   (* `earlyExporterMasterSecret {hash, earlySecret, chHash}` computes `Derive-Secret(earlySecret, "e exp master", chHash)`. *)
-  val earlyExporterMasterSecret : {hash : Kdf.kdf_hash, earlySecret : Word8Vector.vector, chHash : Word8Vector.vector} -> Word8Vector.vector
+  val earlyExporterMasterSecret : {hash : CryptoHash.alg, earlySecret : Word8Vector.vector, chHash : Word8Vector.vector} -> Word8Vector.vector
 
   (* `handshakeSecret {hash, earlySecret, sharedSecret}` computes `HKDF-Extract(Derive-Secret(earlySecret, "derived", ""), sharedSecret)`. *)
-  val handshakeSecret : {hash : Kdf.kdf_hash, earlySecret : Word8Vector.vector, sharedSecret : Word8Vector.vector} -> Word8Vector.vector
+  val handshakeSecret : {hash : CryptoHash.alg, earlySecret : Word8Vector.vector, sharedSecret : Word8Vector.vector} -> Word8Vector.vector
 
   (* `handshakeTrafficSecrets {hash, handshakeSecret, chToShHash}` returns `{client, server}` handshake traffic secrets. *)
   val handshakeTrafficSecrets : {
-    hash : Kdf.kdf_hash,
+    hash : CryptoHash.alg,
     handshakeSecret : Word8Vector.vector,
     chToShHash : Word8Vector.vector
   } -> {client : Word8Vector.vector, server : Word8Vector.vector}
 
   (* `masterSecret {hash, handshakeSecret}` computes `HKDF-Extract(Derive-Secret(handshakeSecret, "derived", ""), 0)`. *)
-  val masterSecret : {hash : Kdf.kdf_hash, handshakeSecret : Word8Vector.vector} -> Word8Vector.vector
+  val masterSecret : {hash : CryptoHash.alg, handshakeSecret : Word8Vector.vector} -> Word8Vector.vector
 
   (* `appTrafficSecrets {hash, masterSecret, chToSfHash}` returns `{client, server, exporter}` application secrets. *)
   val appTrafficSecrets : {
-    hash : Kdf.kdf_hash,
+    hash : CryptoHash.alg,
     masterSecret : Word8Vector.vector,
     chToSfHash : Word8Vector.vector
   } -> {client : Word8Vector.vector, server : Word8Vector.vector, exporter : Word8Vector.vector}
 
   (* `resumptionMasterSecret {hash, masterSecret, chToCfHash}` computes `Derive-Secret(masterSecret, "res master", chToCfHash)`. *)
-  val resumptionMasterSecret : {hash : Kdf.kdf_hash, masterSecret : Word8Vector.vector, chToCfHash : Word8Vector.vector} -> Word8Vector.vector
+  val resumptionMasterSecret : {hash : CryptoHash.alg, masterSecret : Word8Vector.vector, chToCfHash : Word8Vector.vector} -> Word8Vector.vector
 
   (* `resumptionPsk {hash, resumptionMaster, ticketNonce}` computes the per-ticket PSK (`"resumption"`). *)
-  val resumptionPsk : {hash : Kdf.kdf_hash, resumptionMaster : Word8Vector.vector, ticketNonce : Word8Vector.vector} -> Word8Vector.vector
+  val resumptionPsk : {hash : CryptoHash.alg, resumptionMaster : Word8Vector.vector, ticketNonce : Word8Vector.vector} -> Word8Vector.vector
 
   (* `trafficKeyIv {suite, secret}` expands TLS 1.3 AEAD `{key, iv}` (`"key"`, `"iv"`). *)
   val trafficKeyIv : {suite : TlsTypes.cipher_suite, secret : Word8Vector.vector} -> {key : Word8Vector.vector, iv : Word8Vector.vector}
 
   (* `nextTrafficSecret {hash, secret}` rotates a TLS 1.3 application traffic secret (`"traffic upd"`). *)
-  val nextTrafficSecret : {hash : Kdf.kdf_hash, secret : Word8Vector.vector} -> Word8Vector.vector
+  val nextTrafficSecret : {hash : CryptoHash.alg, secret : Word8Vector.vector} -> Word8Vector.vector
 
   (* `finishedKey {hash, baseKey}` computes `HKDF-Expand-Label(baseKey, "finished", "", Hash.length)`. *)
-  val finishedKey : {hash : Kdf.kdf_hash, baseKey : Word8Vector.vector} -> Word8Vector.vector
+  val finishedKey : {hash : CryptoHash.alg, baseKey : Word8Vector.vector} -> Word8Vector.vector
 
   (* `finishedVerifyData {hash, finishedKey, transcriptHash}` computes `HMAC(finishedKey, transcriptHash)`. *)
-  val finishedVerifyData : {hash : Kdf.kdf_hash, finishedKey : Word8Vector.vector, transcriptHash : Word8Vector.vector} -> Word8Vector.vector
+  val finishedVerifyData : {hash : CryptoHash.alg, finishedKey : Word8Vector.vector, transcriptHash : Word8Vector.vector} -> Word8Vector.vector
 
   (* `certVerifyInput {isServer, transcriptHash}` constructs the exact RFC 8446 section 4.4.3 `CertificateVerify` signing input. *)
   val certVerifyInput : {isServer : bool, transcriptHash : Word8Vector.vector} -> Word8Vector.vector
 
   (* `exportKeyingMaterial13 spec` derives `length` bytes per RFC 8446 section 7.5 (`"exporter"`). *)
   val exportKeyingMaterial13 : {
-    hash : Kdf.kdf_hash,
+    hash : CryptoHash.alg,
     exporterMaster : Word8Vector.vector,
     label : string,
     context : Word8Vector.vector,
@@ -93,7 +93,7 @@ sig
 
   (* `tls12MasterSecret spec` derives the 48-byte TLS 1.2 master secret (`"master secret"`). *)
   val tls12MasterSecret : {
-    hash : Kdf.kdf_hash,
+    hash : CryptoHash.alg,
     preMaster : Word8Vector.vector,
     clientRandom : Word8Vector.vector,
     serverRandom : Word8Vector.vector
@@ -101,7 +101,7 @@ sig
 
   (* `tls12ExtendedMasterSecret spec` derives the 48-byte RFC 7627 Extended Master Secret (`"extended master secret"`). *)
   val tls12ExtendedMasterSecret : {
-    hash : Kdf.kdf_hash,
+    hash : CryptoHash.alg,
     preMaster : Word8Vector.vector,
     sessionHash : Word8Vector.vector
   } -> Word8Vector.vector
@@ -121,7 +121,7 @@ sig
 
   (* `tls12VerifyData spec` derives the 12-byte TLS 1.2 `Finished` `verify_data`. *)
   val tls12VerifyData : {
-    hash : Kdf.kdf_hash,
+    hash : CryptoHash.alg,
     masterSecret : Word8Vector.vector,
     isClient : bool,
     transcriptHash : Word8Vector.vector
@@ -129,7 +129,7 @@ sig
 
   (* `exportKeyingMaterial12 spec` derives `length` bytes per RFC 5705. *)
   val exportKeyingMaterial12 : {
-    hash : Kdf.kdf_hash,
+    hash : CryptoHash.alg,
     masterSecret : Word8Vector.vector,
     clientRandom : Word8Vector.vector,
     serverRandom : Word8Vector.vector,

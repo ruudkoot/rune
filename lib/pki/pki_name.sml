@@ -22,7 +22,7 @@ struct
     | GnIpAddress of Word8Vector.vector
     | GnRegisteredId of Asn1Oid.oid
 
-  fun fail (k, code, msg) = raise PkiConfig.PkiError {kind = k, code = code, message = msg}
+  val fail = PkiAsn1.fail
 
   val empty : name = {rdns = [], rawDer = NONE}
   fun make rdns : name = {rdns = rdns, rawDer = NONE}
@@ -125,7 +125,7 @@ struct
         c = #"," orelse c = #"+" orelse c = #"\"" orelse c = #"\\"
         orelse c = #"<" orelse c = #">" orelse c = #";"
       fun lp i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i)
           in
@@ -171,14 +171,14 @@ struct
       val n = String.size s
       val cur = CharBuf.new 32
       fun lp (i, esc, acc) =
-        if i >= n then List.rev (CharBuf.contents cur :: acc)
+        if i >= n then List.rev (CharBuf.toString cur :: acc)
         else
           let val c = String.sub (s, i)
           in
             if esc then (CharBuf.pushChar (cur, #"\\"); CharBuf.pushChar (cur, c); lp (i + 1, false, acc))
             else if c = #"\\" then lp (i + 1, true, acc)
             else if c = sep then
-              let val piece = CharBuf.contents cur val () = CharBuf.clear cur
+              let val piece = CharBuf.toString cur val () = CharBuf.clear cur
               in lp (i + 1, false, piece :: acc) end
             else (CharBuf.pushChar (cur, c); lp (i + 1, false, acc))
           end
@@ -190,7 +190,7 @@ struct
       val n = String.size t
       val buf = CharBuf.new n
       fun lp (i, esc) =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (t, i)
           in
@@ -241,7 +241,7 @@ struct
       val lo = skipLeading 0
       val hi = trimTrailing n
       fun lp (i, prevSp) =
-        if i >= hi then CharBuf.contents buf
+        if i >= hi then CharBuf.toString buf
         else
           let val c = String.sub (folded, i)
           in
@@ -290,7 +290,7 @@ struct
       val sha = Sha1.digestBytes (Word8Vector.concat canonRdnTlvs)
       val hBytes = Word8Vector.fromList [
         Word8Vector.sub (sha, 3), Word8Vector.sub (sha, 2), Word8Vector.sub (sha, 1), Word8Vector.sub (sha, 0)]
-    in Hex.fromBytes (Byte.bytesToString hBytes) end
+    in Hex.encode hBytes end
 
   (* ---- RFC 5280 GeneralName Codecs ---- *)
 

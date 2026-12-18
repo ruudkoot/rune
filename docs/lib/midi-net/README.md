@@ -10,9 +10,9 @@ M2-124-UM) over `lib/net` and `lib/midi`.
 
 - [`MidiNet`](str/MidiNet.md) ([`MIDI_NET`](sig/MIDI_NET.md)) — RTP-MIDI packet &amp; recovery journal codec, sender/receiver session state machines, AppleMIDI control frames, and Network MIDI 2.0 UDP UMP framing.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [n](index/n.md) [r](index/r.md) [s](index/s.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Protocols
+## Networking and protocols
 
 | Signature |  |
 | --- | --- |

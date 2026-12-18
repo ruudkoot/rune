@@ -1,6 +1,6 @@
 # structure HttpBody
 
-[HTTP](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **HttpBody**
+[HTTP](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **HttpBody**
 
 |  |  |
 | --- | --- |

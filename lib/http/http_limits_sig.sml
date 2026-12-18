@@ -1,7 +1,7 @@
 (* Explicit memory, header, framing, decompression, and DoS bounds enforced
    across HTTP/1.1, HTTP/2, HTTP/3, WebSocket, client, and server engines.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `HTTP_ERROR`, `HTTP_TYPES` *)
 signature HTTP_LIMITS =

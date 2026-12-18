@@ -1,6 +1,6 @@
 # structure IniPath
 
-[INI](../README.md) &rsaquo; INI &rsaquo; [Structures](../structures.md) &rsaquo; **IniPath**
+[INI](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **IniPath**
 
 |  |  |
 | --- | --- |

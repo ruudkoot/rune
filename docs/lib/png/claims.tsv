@@ -1,3 +1,5 @@
 name	kind	signature	realisations	status	origin	source
 PNG	signature			required	declared	lib/png/png_sig.sml
+PNG_STREAM	signature			required	declared	lib/png/png_stream_sig.sml
 Png	structure	PNG		required	claimed	lib/png/png.sml
+PngStream	structure	PNG_STREAM		required	claimed	lib/png/png_stream.sml

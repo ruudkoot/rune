@@ -1,12 +1,12 @@
 # structure QuicPacket
 
-[QUIC](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **QuicPacket**
+[QUIC](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **QuicPacket**
 
 |  |  |
 | --- | --- |
 | Signature | [`QUIC_PACKET`](../sig/QUIC_PACKET.md) |
 | Status | required |
-| Members | 13 |
+| Members | 14 |
 | Tests | not listed |
 | Source | [lib/quic/quic\_packet.sml](../../../../lib/quic/quic_packet.sml) |
 
@@ -34,10 +34,11 @@ What each means is on [`QUIC_PACKET`](../sig/QUIC_PACKET.md); the types are this
 | val | [`encodePacketNumber`](../sig/QUIC_PACKET.md#val-encodepacketnumber) | `{largestAcked : IntInf.int option, pn : IntInf.int} -> Word32.word * int` |
 | val | [`encodeRetry`](../sig/QUIC_PACKET.md#val-encoderetry) | `{dcid : Word8Vector.vector, origDcid : Word8Vector.vector, scid : Word8Vector.vector, token : Word8Vector.vector, version : Word32.word} -> Word8Vector.vector` |
 | val | [`encodeVersionNegotiation`](../sig/QUIC_PACKET.md#val-encodeversionnegotiation) | `{dcid : Word8Vector.vector, scid : Word8Vector.vector, versions : Word32.word list} -> Word8Vector.vector` |
-| val | [`openProtectedPacket`](../sig/QUIC_PACKET.md#val-openprotectedpacket) | `{bytes : Word8Vector.vector, cipher : TlsQuic.packet_cipher, largestPn : IntInf.int option, shortDcidLen : int} -> opened_packet option` |
+| val | [`openProtectedPacket`](../sig/QUIC_PACKET.md#val-openprotectedpacket) | `{bytes : Word8Vector.vector, cipher : QuicCrypto.packet_cipher, largestPn : IntInf.int option, shortDcidLen : int} -> opened_packet option` |
 | val | [`peekHeader`](../sig/QUIC_PACKET.md#val-peekheader) | `{bytes : Word8Vector.vector, shortDcidLen : int} -> header_peek option` |
+| val | [`peekUnprotectedKeyPhase`](../sig/QUIC_PACKET.md#val-peekunprotectedkeyphase) | `{bytes : Word8Vector.vector, cipher : QuicCrypto.packet_cipher, shortDcidLen : int} -> bool option` |
 | val | [`reconstructPacketNumber`](../sig/QUIC_PACKET.md#val-reconstructpacketnumber) | `{largestPn : IntInf.int, pnLen : int, truncatedPn : Word32.word} -> IntInf.int` |
-| val | [`sealProtectedPacket`](../sig/QUIC_PACKET.md#val-sealprotectedpacket) | `{cipher : TlsQuic.packet_cipher, dcid : Word8Vector.vector, keyPhase : bool, largestAcked : IntInf.int option, minTotalSize : int option, packetNumber : IntInf.int, payload : Word8Vector.vector, pktType : packet_type, scid : Word8Vector.vector, spinBit : bool, token : Word8Vector.vector, version : Word32.word} -> Word8Vector.vector` |
+| val | [`sealProtectedPacket`](../sig/QUIC_PACKET.md#val-sealprotectedpacket) | `{cipher : QuicCrypto.packet_cipher, dcid : Word8Vector.vector, keyPhase : bool, largestAcked : IntInf.int option, minTotalSize : int option, packetNumber : IntInf.int, payload : Word8Vector.vector, pktType : packet_type, scid : Word8Vector.vector, spinBit : bool, token : Word8Vector.vector, version : Word32.word} -> Word8Vector.vector` |
 | val | [`splitCoalescedDatagram`](../sig/QUIC_PACKET.md#val-splitcoalesceddatagram) | `{datagram : Word8Vector.vector, shortDcidLen : int} -> Word8Vector.vector list` |
 | val | [`verifyRetry`](../sig/QUIC_PACKET.md#val-verifyretry) | `{bytes : Word8Vector.vector, origDcid : Word8Vector.vector} -> {dcid : Word8Vector.vector, scid : Word8Vector.vector, token : Word8Vector.vector, version : Word32.word} option` |
 

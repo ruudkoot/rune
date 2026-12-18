@@ -1,6 +1,6 @@
 # signature HTTP_HPACK
 
-[HTTP](../README.md) &rsaquo; Protocols &rsaquo; **HTTP_HPACK**
+[HTTP](../README.md) &rsaquo; Networking and protocols &rsaquo; **HTTP_HPACK**
 
 |  |  |
 | --- | --- |
@@ -109,7 +109,7 @@ val huffmanEncode : Word8Vector.vector -> Word8Vector.vector
 
 `huffmanEncode bytes` encodes `bytes` with the RFC 7541 Appendix B 257-symbol canonical Huffman table.
 
-**Example** `Hex.fromBytes (Byte.bytesToString (HttpHpack.huffmanEncode (Byte.stringToBytes "www.example.com"))) = "f1e3c2e5f23a6ba0ab90f4ff"`
+**Example** `Hex.encode (HttpHpack.huffmanEncode (Byte.stringToBytes "www.example.com")) = "f1e3c2e5f23a6ba0ab90f4ff"`
 
 ### <a name="val-huffmandecode"></a>`huffmanDecode`
 

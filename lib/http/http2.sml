@@ -272,127 +272,73 @@ struct
 
   (* ---- RFC 9113 Section 8.1.2 / 8.3 Header Block Validation ---- *)
 
-  fun isAllLower (s : string) : bool =
-    CharVector.all (fn ch => ch < #"A" orelse ch > #"Z") s
-
-  fun isForbiddenH2Header (k : string, v : string) : bool =
-    k = "connection" orelse k = "keep-alive" orelse k = "proxy-connection"
-    orelse k = "transfer-encoding" orelse k = "upgrade"
-    orelse (k = "te" andalso String.map Char.toLower v <> "trailers")
-
   fun validateAndDispatchHeaders (c : conn, sid : int, endStream : bool, rawPairs : (string * string) list,
                                   emit : event -> unit) : unit =
     let
-      val s =
-        case findStream (c, sid) of
-          SOME st => st
-        | NONE =>
-            let
-              val active = length (List.filter (fn st => not (!(#remoteClosed st) andalso !(#localClosed st))) (!(#streams c)))
-            in
-              if active >= #maxH2ConcurrentStreams (#limits c) then
-                (pushFrame (#outBuf c, ftRstStream, 0, sid, let val b = ByteBuf.new 4 in ByteBuf.pushU32BE (b, Word32.fromLargeInt errRefusedStream); ByteBuf.toVector b end);
-                 createStream (c, sid))
-              else createStream (c, sid)
-            end
-      val isTrailer = !(#headersSeen s)
-      val pseudoDone = ref isTrailer
-      val methodOpt = ref (NONE : string option)
-      val schemeOpt = ref (NONE : string option)
-      val authOpt = ref (NONE : string option)
-      val pathOpt = ref (NONE : string option)
-      val protoOpt = ref (NONE : string option)
-      val statusOpt = ref (NONE : string option)
-      val regRev = ref ([] : (string * string) list)
-      val () = List.app (fn (k, v) =>
-        let
-          val () =
-            if String.size k = 0 orelse not (isAllLower k) then
-              connError (c, errProtocolError, "H2-UPPER-HDR", "uppercase or empty HTTP/2 header name: " ^ k)
-            else if not (HttpTypes.isValidFieldValue v) then
-              connError (c, errProtocolError, "H2-BAD-VAL", "illegal HTTP/2 header value for " ^ k)
-            else ()
-        in
-          if String.sub (k, 0) = #":" then
-            if !pseudoDone then
-              connError (c, errProtocolError, "H2-PSEUDO-ORDER", "pseudo-header after regular header or in trailers")
-            else if k = ":method" andalso not (#isClient c) then
-              (if isSome (!methodOpt) then connError (c, errProtocolError, "H2-DUP-PSEUDO", "duplicate :method") else methodOpt := SOME v)
-            else if k = ":scheme" andalso not (#isClient c) then
-              (if isSome (!schemeOpt) then connError (c, errProtocolError, "H2-DUP-PSEUDO", "duplicate :scheme") else schemeOpt := SOME v)
-            else if k = ":authority" andalso not (#isClient c) then
-              (if isSome (!authOpt) then connError (c, errProtocolError, "H2-DUP-PSEUDO", "duplicate :authority") else authOpt := SOME v)
-            else if k = ":path" andalso not (#isClient c) then
-              (if isSome (!pathOpt) then connError (c, errProtocolError, "H2-DUP-PSEUDO", "duplicate :path") else pathOpt := SOME v)
-            else if k = ":protocol" andalso not (#isClient c) then
-              (if isSome (!protoOpt) then connError (c, errProtocolError, "H2-DUP-PSEUDO", "duplicate :protocol") else protoOpt := SOME v)
-            else if k = ":status" andalso #isClient c then
-              (if isSome (!statusOpt) then connError (c, errProtocolError, "H2-DUP-PSEUDO", "duplicate :status") else statusOpt := SOME v)
-            else
-              connError (c, errProtocolError, "H2-UNKNOWN-PSEUDO", "invalid pseudo-header: " ^ k)
-          else
-            (pseudoDone := true;
-             if not (HttpTypes.isValidFieldName k) orelse isForbiddenH2Header (k, v) then
-               connError (c, errProtocolError, "H2-FORBIDDEN-HDR", "forbidden HTTP/2 header: " ^ k)
-             else regRev := (k, v) :: !regRev)
-        end) rawPairs
-      val hdrs = HttpTypes.headersFromList (List.rev (!regRev))
-      val () = if endStream then #remoteClosed s := true else ()
+      val existingOpt = findStream (c, sid)
+      val active = length (List.filter (fn st => not (!(#remoteClosed st) andalso !(#localClosed st))) (!(#streams c)))
     in
-      if isTrailer then
-        (if not endStream then connError (c, errProtocolError, "H2-TRAILER-NO-ES", "HTTP/2 trailers must set END_STREAM")
-         else emit (Trailers {streamId = sid, headers = hdrs}))
+      if not (isSome existingOpt) andalso active >= #maxH2ConcurrentStreams (#limits c) then
+        pushFrame (#outBuf c, ftRstStream, 0, sid,
+          let val b = ByteBuf.new 4 in ByteBuf.pushU32BE (b, Word32.fromLargeInt errRefusedStream); ByteBuf.toVector b end)
       else
         let
-          val () = #headersSeen s := true
-          (* Validate Content-Length if present *)
-          val () =
-            case HttpTypes.getAllHeaders (hdrs, "content-length") of
-              [] => ()
-            | cl :: rest =>
-                (if not (List.all (fn x => x = cl) rest) then
-                   connError (c, errProtocolError, "H2-DUP-CL", "conflicting Content-Length in HTTP/2")
-                 else
-                   case IntInf.fromString cl of
-                     SOME n => if IntInf.< (n, IntInf.fromInt 0) then connError (c, errProtocolError, "H2-NEG-CL", "negative Content-Length")
-                               else #expectedContentLen s := SOME n
-                   | NONE => connError (c, errProtocolError, "H2-BAD-CL", "invalid Content-Length"))
+          val s = case existingOpt of SOME st => st | NONE => createStream (c, sid)
+          val isTrailer = !(#headersSeen s)
+          val {methodOpt, schemeOpt, authOpt, pathOpt, protoOpt, statusOpt, headers = hdrs, contentLen} =
+            HttpHeaders.decodeBlock {
+              isClient = #isClient c,
+              isTrailer = isTrailer,
+              pairs = rawPairs,
+              allowProtocol = true,
+              onError = fn (code, msg) => connError (c, errProtocolError, code, msg)
+            }
+          val () = if endStream then #remoteClosed s := true else ()
         in
-          if #isClient c then
-            case !statusOpt of
-              NONE => connError (c, errProtocolError, "H2-NO-STATUS", "HTTP/2 response missing :status")
-            | SOME stStr =>
-                (case Int.fromString stStr of
-                   SOME st =>
-                     if st >= 100 andalso st <= 599 then
-                       emit (ResponseHead {streamId = sid, status = st, headers = hdrs, endStream = endStream})
-                     else connError (c, errProtocolError, "H2-BAD-STATUS", "HTTP/2 :status out of range")
-                 | NONE => connError (c, errProtocolError, "H2-BAD-STATUS", "non-numeric :status"))
+          if isTrailer then
+            (if not endStream then connError (c, errProtocolError, "H2-TRAILER-NO-ES", "HTTP/2 trailers must set END_STREAM")
+             else emit (Trailers {streamId = sid, headers = hdrs}))
           else
-            case (!methodOpt, !schemeOpt, !pathOpt) of
-              (SOME mStr, SOME sch, SOME path) =>
-                if path = "" then connError (c, errProtocolError, "H2-EMPTY-PATH", "empty :path pseudo-header")
-                else
-                  let
-                    val m = HttpTypes.methodFromString mStr
-                    val auth = Option.getOpt (!authOpt, Option.getOpt (HttpTypes.getHeader (hdrs, "host"), ""))
-                  in
-                    emit (RequestHead {
-                      streamId = sid, method = m, scheme = sch, authority = auth,
-                      target = path, protocol = !protoOpt, headers = hdrs, endStream = endStream
-                    })
-                  end
-            | (SOME "CONNECT", NONE, NONE) =>
-                let val auth = Option.getOpt (!authOpt, "")
-                in
-                  if auth = "" then connError (c, errProtocolError, "H2-CONNECT-AUTH", "CONNECT missing :authority")
-                  else
-                    emit (RequestHead {
-                      streamId = sid, method = HttpTypes.Connect, scheme = "", authority = auth,
-                      target = auth, protocol = NONE, headers = hdrs, endStream = endStream
-                    })
-                end
-            | _ => connError (c, errProtocolError, "H2-MISSING-PSEUDO", "HTTP/2 request missing required pseudo-headers")
+            let
+              val () = #headersSeen s := true
+              val () = case contentLen of SOME n => #expectedContentLen s := SOME n | NONE => ()
+            in
+              if #isClient c then
+                case statusOpt of
+                  NONE => connError (c, errProtocolError, "H2-NO-STATUS", "HTTP/2 response missing :status")
+                | SOME stStr =>
+                    (case Int.fromString stStr of
+                       SOME st =>
+                         if st >= 100 andalso st <= 599 then
+                           emit (ResponseHead {streamId = sid, status = st, headers = hdrs, endStream = endStream})
+                         else connError (c, errProtocolError, "H2-BAD-STATUS", "HTTP/2 :status out of range")
+                     | NONE => connError (c, errProtocolError, "H2-BAD-STATUS", "non-numeric :status"))
+              else
+                case (methodOpt, schemeOpt, pathOpt) of
+                  (SOME mStr, SOME sch, SOME path) =>
+                    if path = "" then connError (c, errProtocolError, "H2-EMPTY-PATH", "empty :path pseudo-header")
+                    else
+                      let
+                        val m = HttpTypes.methodFromString mStr
+                        val auth = Option.getOpt (authOpt, Option.getOpt (HttpTypes.getHeader (hdrs, "host"), ""))
+                      in
+                        emit (RequestHead {
+                          streamId = sid, method = m, scheme = sch, authority = auth,
+                          target = path, protocol = protoOpt, headers = hdrs, endStream = endStream
+                        })
+                      end
+                | (SOME "CONNECT", NONE, NONE) =>
+                    let val auth = Option.getOpt (authOpt, "")
+                    in
+                      if auth = "" then connError (c, errProtocolError, "H2-CONNECT-AUTH", "CONNECT missing :authority")
+                      else
+                        emit (RequestHead {
+                          streamId = sid, method = HttpTypes.Connect, scheme = "", authority = auth,
+                          target = auth, protocol = NONE, headers = hdrs, endStream = endStream
+                        })
+                    end
+                | _ => connError (c, errProtocolError, "H2-MISSING-PSEUDO", "HTTP/2 request missing required pseudo-headers")
+            end
         end
     end
 
@@ -642,7 +588,7 @@ struct
       else if ftype = ftPushPromise then
         connError (c, errProtocolError, "H2-PUSH-DISABLED", "PUSH_PROMISE received while SETTINGS_ENABLE_PUSH = 0")
       else
-        (* RFC 9113 §4.1: ignore unknown extension frame types *)
+        (* RFC 9113 s.4.1: ignore unknown extension frame types *)
         ()
     end
 
@@ -711,13 +657,8 @@ struct
     let val v = ByteBuf.toVector (#outBuf c)
     in ByteBuf.clear (#outBuf c); v end
 
-  fun toLowerFields (hdrs : HttpTypes.headers) : HttpHpack.header_field list =
-    List.mapPartial (fn (k, v) =>
-      let val lk = String.map Char.toLower k
-      in
-        if lk = "host" orelse isForbiddenH2Header (lk, v) then NONE
-        else SOME {name = lk, value = v, sensitive = false}
-      end) (HttpTypes.headersToList hdrs)
+  val toLowerFields : HttpTypes.headers -> HttpHpack.header_field list =
+    HttpHeaders.toLowerFields {forbid = HttpHeaders.isForbiddenHopByHop}
 
   fun openRequest (c : conn, req : HttpTypes.request, {protocol, endStream}) : int =
     let

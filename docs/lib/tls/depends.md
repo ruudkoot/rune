@@ -23,10 +23,10 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Protocols<br>(22)"]
+  a0["Networking and protocols<br>(22)"]
 ```
 
-## Protocols
+## Networking and protocols
 
 ```mermaid
 flowchart TD

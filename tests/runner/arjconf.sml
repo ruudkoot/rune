@@ -178,13 +178,13 @@ struct
       (* 3. GOST-40 / GOST-256 / GOST-256-Long KATs *)
       val plain = Byte.stringToBytes "Hello ARJ GOST test 0123456789!"
       val () = assertOk ("GOST-40 KAT",
-        Hex.fromBytes (Byte.bytesToString (ArjCrypto.encryptBytes {mode = ArjFormat.Gost40, password = "secret", passwordModifier = 0wxA5, rawMtime = 0wx58210000} plain))
+        Hex.encodeString (Byte.bytesToString (ArjCrypto.encryptBytes {mode = ArjFormat.Gost40, password = "secret", passwordModifier = 0wxA5, rawMtime = 0wx58210000} plain))
         = "c4f95e9011321732da4e4916aaa3789481765790083c6523554756589aff92")
       val () = assertOk ("GOST-256 KAT",
-        Hex.fromBytes (Byte.bytesToString (ArjCrypto.encryptBytes {mode = ArjFormat.Gost256, password = "secret", passwordModifier = 0wxA5, rawMtime = 0wx58210000} plain))
+        Hex.encodeString (Byte.bytesToString (ArjCrypto.encryptBytes {mode = ArjFormat.Gost256, password = "secret", passwordModifier = 0wxA5, rawMtime = 0wx58210000} plain))
         = "588503db27c8b0c9dc90566370a483f32a76aa283dce8604ede578618de637")
       val () = assertOk ("GOST-256-Long KAT",
-        Hex.fromBytes (Byte.bytesToString (ArjCrypto.encryptBytes {mode = ArjFormat.Gost256Long, password = "0123456789abcdefghijklmnopqrstuvwxyzABCD", passwordModifier = 0wxA5, rawMtime = 0wx58210000} plain))
+        Hex.encodeString (Byte.bytesToString (ArjCrypto.encryptBytes {mode = ArjFormat.Gost256Long, password = "0123456789abcdefghijklmnopqrstuvwxyzABCD", passwordModifier = 0wxA5, rawMtime = 0wx58210000} plain))
         = "41ab7db75f7321cd0e7712abe68ccd3a3dd96c951a564ab165d30bdd6e8689")
 
       (* 4. All 17 Apache Commons Compress truncation boundaries *)

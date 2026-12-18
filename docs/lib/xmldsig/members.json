@@ -40,38 +40,38 @@
      "page": "sig/XML_DSIG.md#val-uriexcc14n"
     },
     {
-     "kind": "datatype",
+     "kind": "type",
      "name": "digest_alg",
-     "spec": "datatype digest_alg = DSha1 | DSha256 | DSha384 | DSha512",
-     "doc": "Digest algorithms supported in XMLDSig `<ds:DigestMethod>`.\n\n",
+     "spec": "type digest_alg = PkiAlg.hash_alg",
+     "doc": "Digest algorithm in XMLDSig `<ds:DigestMethod>` (directly reusing `PkiAlg.hash_alg`).\n\n",
      "page": "sig/XML_DSIG.md#type-digest_alg"
     },
     {
-     "kind": "datatype",
+     "kind": "type",
      "name": "sig_alg",
-     "spec": "datatype sig_alg =\n    RsaSha1\n  | RsaSha256\n  | RsaSha384\n  | RsaSha512\n  | EcdsaSha256\n  | EcdsaSha384",
-     "doc": "Signature algorithms supported in XMLDSig `<ds:SignatureMethod>`.\n\n",
+     "spec": "type sig_alg = PkiAlg.sig_alg",
+     "doc": "Signature algorithm in XMLDSig `<ds:SignatureMethod>` (directly reusing `PkiAlg.sig_alg`).\n\n",
      "page": "sig/XML_DSIG.md#type-sig_alg"
     },
     {
      "kind": "datatype",
      "name": "public_key",
-     "spec": "datatype public_key =\n    PubRsa of {n : IntInf.int, e : IntInf.int}\n  | PubEcdsaP256 of {x : IntInf.int, y : IntInf.int}\n  | PubEcdsaP384 of {x : IntInf.int, y : IntInf.int}\n  | PubUnknown of string",
-     "doc": "Decoded public key extracted from an X.509 `SubjectPublicKeyInfo`.\n\n",
+     "spec": "datatype public_key = datatype PkiKey.public_key",
+     "doc": "Public key extracted from X.509 `SubjectPublicKeyInfo` (`PkiKey.public_key`, including RSA, ECDSA P-256/P-384/P-521, Ed25519, Ed448).\n\n",
      "page": "sig/XML_DSIG.md#type-public_key"
     },
     {
      "kind": "type",
      "name": "cert_info",
-     "spec": "type cert_info = {\n  subject : string,\n  issuer : string,\n  serialHex : string,\n  notBefore : DateTime.instant option,\n  notAfter : DateTime.instant option,\n  publicKey : public_key,\n  der : Word8Vector.vector\n}",
-     "doc": "Parsed X.509 certificate summary extracted via `lib/asn1`.\n\n",
+     "spec": "type cert_info = X509.certificate",
+     "doc": "Parsed X.509 certificate (`X509.certificate`).\n\n",
      "page": "sig/XML_DSIG.md#type-cert_info"
     },
     {
      "kind": "datatype",
      "name": "private_key",
-     "spec": "datatype private_key =\n    RsaKey of {n : IntInf.int, e : IntInf.int, d : IntInf.int}\n  | EcdsaP256Key of {d : IntInf.int}\n  | EcdsaP384Key of {d : IntInf.int}\n  | Pkcs8Der of Word8Vector.vector",
-     "doc": "Private key material for signing (`Pkcs8Der` parses unencrypted PKCS\\#8 DER via `lib/asn1`).\n\n",
+     "spec": "datatype private_key = datatype PkiKey.private_key",
+     "doc": "Private key material for signing (`PkiKey.private_key`; decode PKCS\\#8 DER via `PkiKey.parsePrivateDer`).\n\n",
      "page": "sig/XML_DSIG.md#type-private_key"
     },
     {
@@ -113,7 +113,7 @@
      "kind": "val",
      "name": "digestBytes",
      "spec": "val digestBytes : digest_alg * Word8Vector.vector -> Word8Vector.vector",
-     "doc": "`digestBytes (alg, bv)` computes the cryptographic hash of `bv` under `alg`.\n\n**Example** `Word8Vector.length (digestBytes (DSha256, Byte.stringToBytes \"abc\")) = 32`\n\n",
+     "doc": "`digestBytes (alg, bv)` computes the cryptographic hash of `bv` under `alg`.\n\n**Example** `Word8Vector.length (digestBytes (PkiAlg.Sha256, Byte.stringToBytes \"abc\")) = 32`\n\n",
      "page": "sig/XML_DSIG.md#val-digestbytes"
     },
     {
@@ -127,7 +127,7 @@
      "kind": "val",
      "name": "parseDigestUri",
      "spec": "val parseDigestUri : string -> digest_alg option",
-     "doc": "`parseDigestUri uri` parses a W3C `<ds:DigestMethod>` algorithm URI.\n\n**Example** `parseDigestUri (digestUri DSha256) = SOME DSha256`\n\n",
+     "doc": "`parseDigestUri uri` parses a W3C `<ds:DigestMethod>` algorithm URI.\n\n**Example** `parseDigestUri (digestUri PkiAlg.Sha256) = SOME PkiAlg.Sha256`\n\n",
      "page": "sig/XML_DSIG.md#val-parsedigesturi"
     },
     {
@@ -141,14 +141,14 @@
      "kind": "val",
      "name": "parseSigUri",
      "spec": "val parseSigUri : string -> sig_alg option",
-     "doc": "`parseSigUri uri` parses a W3C `<ds:SignatureMethod>` algorithm URI.\n\n**Example** `parseSigUri (sigUri EcdsaSha256) = SOME EcdsaSha256`\n\n",
+     "doc": "`parseSigUri uri` parses a W3C `<ds:SignatureMethod>` algorithm URI.\n\n**Example** `parseSigUri (sigUri (PkiAlg.Ecdsa PkiAlg.Sha256)) = SOME (PkiAlg.Ecdsa PkiAlg.Sha256)`\n\n",
      "page": "sig/XML_DSIG.md#val-parsesiguri"
     },
     {
      "kind": "val",
      "name": "sigDigestAlg",
      "spec": "val sigDigestAlg : sig_alg -> digest_alg",
-     "doc": "`sigDigestAlg alg` returns the digest algorithm paired with signature algorithm `alg`.\n\n**Example** `sigDigestAlg RsaSha256 = DSha256`\n\n",
+     "doc": "`sigDigestAlg alg` returns the digest algorithm paired with signature algorithm `alg`.\n\n**Example** `sigDigestAlg (PkiAlg.RsaPkcs1 PkiAlg.Sha256) = PkiAlg.Sha256`\n\n",
      "page": "sig/XML_DSIG.md#val-sigdigestalg"
     },
     {

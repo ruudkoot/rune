@@ -1,6 +1,6 @@
 (* Extended streaming cryptographic digest signature supporting both `string` and `Word8Vector.vector`.
 
-   Area: Digests *)
+   Area: Cryptography and digests *)
 signature DIGEST =
 sig
   (* The algorithm's standard name (e.g. `"SHA-256"`, `"MD5"`). *)

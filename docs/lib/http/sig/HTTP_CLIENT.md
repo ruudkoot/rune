@@ -1,12 +1,12 @@
 # signature HTTP_CLIENT
 
-[HTTP](../README.md) &rsaquo; Protocols &rsaquo; **HTTP_CLIENT**
+[HTTP](../README.md) &rsaquo; Networking and protocols &rsaquo; **HTTP_CLIENT**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 11 of 11 entries documented |
+| Documentation | 12 of 12 entries documented |
 | Tests | not listed |
 | Source | [lib/http/http\_client\_sig.sml](../../../../lib/http/http_client_sig.sml) |
 
@@ -61,6 +61,7 @@ sig
   val <a href="#val-defaultconfig">defaultConfig</a> : unit -&gt; client_config
   val <a href="#val-new">new</a> : client_config -&gt; client
   val <a href="#val-send">send</a> : client * HttpTypes.request -&gt; HttpTypes.response
+  val <a href="#val-sendwithredirectcheck">sendWithRedirectCheck</a> : client * (string -&gt; bool) * HttpTypes.request -&gt; HttpTypes.response
   val <a href="#val-get">get</a> : client * string -&gt; HttpTypes.response
   val <a href="#val-post">post</a> : client * {<a href="#fld-post.url">url</a> : string, <a href="#fld-post.contenttype">contentType</a> : string, <a href="#fld-post.body">body</a> : HttpTypes.body} -&gt; HttpTypes.response
   val <a href="#val-close">close</a> : client -&gt; unit
@@ -184,6 +185,14 @@ val send : client * HttpTypes.request -> HttpTypes.response
 
 `send (cli, req)` executes `req` (following redirects, applying cookies, handling Alt-Svc upgrades and automatic decompression) and returns the final `response`.
 
+### <a name="val-sendwithredirectcheck"></a>`sendWithRedirectCheck`
+
+```sml
+val sendWithRedirectCheck : client * (string -> bool) * HttpTypes.request -> HttpTypes.response
+```
+
+`sendWithRedirectCheck (cli, allowUrl, req)` executes `req` while validating `allowUrl` on the initial URL and every redirect hop before following it.
+
 ### <a name="val-get"></a>`get`
 
 ```sml
@@ -223,7 +232,7 @@ val makePkiRevocationFetchers : client -> {
 }
 ```
 
-`makePkiRevocationFetchers cli` builds HTTP `fetchCrl` and `fetchOcsp` callbacks ready to pass into [`PkiVerify`](../../pki/str/PkiVerify.md) revocation checks.
+`makePkiRevocationFetchers cli` builds HTTP `fetchCrl` and `fetchOcsp` callbacks ready to pass into `PkiVerify` revocation checks.
 
 | Field | Type | Description |
 | --- | --- | --- |

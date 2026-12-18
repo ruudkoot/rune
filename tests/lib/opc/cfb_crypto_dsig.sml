@@ -1,4 +1,4 @@
-(* libraries: test/unit binary xml asn1 zip calendar *)
+(* libraries: test/unit binary xml asn1 zip calendar crypto pki *)
 (* Unit tests for OpcCfb (v3/v4, MiniStream + regular stream + nested storages +
    FAT cycle rejection), OpcCrypto (Agile SHA-512/SHA-256/SHA-1 + Standard
    AES-128/256 + wrong-password + tampered-HMAC + spinCount DoS), and OpcSig
@@ -97,7 +97,11 @@ struct
   fun testOpcDigitalSignatures () =
     let
       (* Deterministic ECDSA P-256 test key *)
-      val ecKey = OpcSig.EcdsaP256Key {d = IntInf.fromInt 987654321}
+      val scalar = IntInf.fromInt 987654321
+      val ecKey = PkiKey.PrivEc {
+        curve = Ec.P256, d = scalar,
+        pub = Ec.publicFromScalar Ec.P256 scalar
+      }
       val certDer = OpcSig.makeSelfSignedCertDer {subjectCn = "Rune OOXML Test", privateKey = ecKey}
       val certInfo = OpcSig.parseCertDer certDer
 
@@ -118,7 +122,7 @@ struct
         target = "word/document.xml", targetMode = Opc.Internal
       })
       val () = Opc.signEditor ed {
-        algorithm = OpcSig.EcdsaSha256,
+        algorithm = PkiAlg.Ecdsa PkiAlg.Sha256,
         privateKey = ecKey,
         certificateDer = certDer,
         signingTime = SOME DateTime.unixEpochInstant
@@ -141,7 +145,7 @@ struct
       val editedPkg = Opc.openBytes (Opc.commitToBytes Opc.defaultWriteOptions edEdit)
       val () = Opc.closeEditor edEdit
     in
-      check ("X.509 cert subject extracted via lib/asn1", #subject certInfo = "CN=Rune OOXML Test");
+      check ("X.509 cert subject extracted via lib/asn1", PkiName.toRfc4514 (#subject certInfo) = "CN=Rune OOXML Test");
       check ("OPC Relationship Transform filters & inserts TargetMode=Internal",
              String.isSubstring "Id=\"rId1\"" tr
              andalso String.isSubstring "TargetMode=\"Internal\"" tr

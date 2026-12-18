@@ -198,13 +198,34 @@ struct
                       String.isSubstring "<?c d?>" (Html.pretty 80 doc) andalso String.isSubstring "<?a b?>" (Html.pretty 80 doc));
       val () = check ("html5lib tree dump",
                       Html.html5libTreeFormat (Html.parse "<?a b?>") = "| <?a b>\n| <html>\n|   <head>\n|   <body>\n");
-      val () = check ("the streaming writer",
+      val () = check ("writerToBinStream escapes attributes and streams PI/comments",
                       let
-                        val buf = ref ""
-                        val w = HtmlStream.writerToSink HtmlStream.defaultWriteOptions (fn s => buf := !buf ^ s)
-                        val () = HtmlStream.writeEvent (w, HtmlStream.WriteProcessingInstruction {target = "t", data = "d"})
+                        val tmp = OS.FileSys.tmpName ()
+                        val bos = BinIO.openOut tmp
+                        val w = HtmlStream.writerToBinStream HtmlStream.defaultWriteOptions bos
+                        val () = HtmlStream.writeEvent (w, HtmlStream.WriteDoctype {name = SOME "html", publicId = NONE, systemId = NONE})
+                        val () = HtmlStream.writeEvent (w, HtmlStream.WriteStartTag {name = "p", attributes = [("data-q", "a\"b&c<d>e")]})
+                        val () = HtmlStream.writeEvent (w, HtmlStream.WriteComment "c")
+                        val () = HtmlStream.writeEvent (w, HtmlStream.WriteProcessingInstruction {target = "pi", data = "v"})
+                        val () = HtmlStream.writeEvent (w, HtmlStream.WriteText "hi")
+                        val () = HtmlStream.writeEvent (w, HtmlStream.WriteEndTag "p")
                         val () = HtmlStream.finishWriter w
-                      in !buf = "<?t d?>" end);
+                        val () = BinIO.closeOut bos
+                        val bis = BinIO.openIn tmp
+                        val bytes = BinIO.inputAll bis
+                        val () = BinIO.closeIn bis
+                        val () = OS.FileSys.remove tmp
+                        val txt = Byte.bytesToString bytes
+                        val rep = Html.parseBytes HtmlConfig.default bytes
+                        val pEl = hd (case Html.bodyElement rep of SOME b => #children b | NONE => [])
+                        val attrV = case pEl of Html.Element e => Html.getAttr (e, "data-q") | _ => NONE
+                      in
+                        String.isSubstring "&quot;" txt
+                        andalso String.isSubstring "&amp;" txt
+                        andalso String.isSubstring "<!--c-->" txt
+                        andalso String.isSubstring "<?pi v?>" txt
+                        andalso attrV = SOME "a\"b&c<d>e"
+                      end);
       (* XML bridge *)
       val xdoc = Html.toXml (Html.parse "<?a b?><p>x<?c d?></p></html><?e f?>")
       val () = check ("the prolog and epilog carry processing instructions",
@@ -239,6 +260,93 @@ struct
       ()
     end
 
+  fun testCommentBreakoutRejection () =
+    let
+      fun rejects f =
+        (f (); false) handle HtmlPos.HtmlError _ => true
+      val badPayloads = [
+        ">",
+        ">x",
+        "->",
+        "->x",
+        "<!--",
+        "<!--x",
+        "x<!--y",
+        "-->",
+        "x-->y",
+        "--!>",
+        "x--!>y",
+        "<!-",
+        "x<!-"
+      ]
+      val safePayloads = [
+        "",
+        " hello ",
+        "-",
+        "--",
+        "<!",
+        "x > y",
+        "a -> b"
+      ]
+      fun checkBadStream s =
+        let
+          val out = ref []
+          val w = HtmlStream.writerToSink HtmlStream.defaultWriteOptions (fn chunk => out := chunk :: !out)
+        in
+          rejects (fn () => HtmlStream.writeEvent (w, HtmlStream.WriteComment s))
+          andalso null (!out)
+        end
+      fun checkBadNode s =
+        rejects (fn () => Html.writeNode Html.defaultWriteConfig (Html.Comment s))
+      fun checkBadDoc s =
+        let
+          val doc = {
+            quirks = Html.NoQuirks,
+            encoding = WhatwgEncoding.Utf8,
+            baseUri = NONE,
+            nodes = [Html.DocComment s]
+          }
+        in
+          rejects (fn () => Html.toString doc)
+        end
+      fun checkSafeStream s =
+        let
+          val out = ref []
+          val w = HtmlStream.writerToSink HtmlStream.defaultWriteOptions (fn chunk => out := chunk :: !out)
+          val () = HtmlStream.writeEvent (w, HtmlStream.WriteComment s)
+          val () = HtmlStream.finishWriter w
+        in
+          String.concat (List.rev (!out)) = ("<!--" ^ s ^ "-->")
+        end
+      fun checkSafeDoc s =
+        let
+          val doc = {
+            quirks = Html.NoQuirks,
+            encoding = WhatwgEncoding.Utf8,
+            baseUri = NONE,
+            nodes = [Html.DocComment s]
+          }
+        in
+          Html.writeNode Html.defaultWriteConfig (Html.Comment s) = ("<!--" ^ s ^ "-->")
+          andalso Html.toString doc = ("<!--" ^ s ^ "-->")
+        end
+      val () =
+        List.app
+          (fn s =>
+            (check ("HtmlStream.WriteComment rejects unsafe payload: " ^ s, checkBadStream s);
+             check ("Html.writeNode rejects unsafe Comment: " ^ s, checkBadNode s);
+             check ("Html.toString rejects unsafe DocComment: " ^ s, checkBadDoc s)))
+          badPayloads
+      val () =
+        List.app
+          (fn s =>
+            (check ("HtmlStream.WriteComment allows safe payload: " ^ s, checkSafeStream s);
+             check ("HtmlPrint allows safe Comment/DocComment: " ^ s, checkSafeDoc s)))
+          safePayloads
+    in
+      ()
+    end
+
   val tests =
     Test.describe "html/print"
       [Test.it "serialization-basic" testSerializationBasic,
@@ -250,7 +358,8 @@ struct
        Test.it "whitespace-sensitive-elements" testWhitespaceSensitiveElements,
        Test.it "inline-phrasing-whitespace" testInlinePhrasingWhitespace,
        Test.it "xml-comment-and-attr-sanitization" testXmlCommentAndAttrSanitization,
-       Test.it "processing-instructions" testProcessingInstructions]
+       Test.it "processing-instructions" testProcessingInstructions,
+       Test.it "comment-breakout-rejection" testCommentBreakoutRejection]
 end
 
 structure HtmlPrintTestsMain = Main (struct val name = "html/print" val tests = HtmlPrintTests.tests end)

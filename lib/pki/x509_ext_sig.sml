@@ -1,7 +1,7 @@
 (* RFC 5280, CA/B Forum WebPKI, RFC 6962 (CT), and RFC 7633 (TLS Feature)
    X.509 v3 extension codecs.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature X509_EXT =
 sig
   (* RFC 5280 section 4.2.1.3 `KeyUsage` bit flags. *)

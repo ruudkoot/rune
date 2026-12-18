@@ -6,7 +6,7 @@
    dictionary-preserving state and property resets), bounded dictionary
    allocation (`maxDictSize`), and bounded output (`maxOutput`).
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature LZMA2 =
 sig
   (* Mutable streaming LZMA2 decoder state. *)

@@ -2,7 +2,7 @@
    MS-DOS / Info-ZIP / NTFS `lib/calendar` timestamp codecs, POSIX/DOS file
    attributes, and Zip-Slip path hygiene.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ZIP_FORMAT =
 sig
   (* ZIP compression method identifiers (APPNOTE section 4.4.5). *)

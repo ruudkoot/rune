@@ -1,12 +1,12 @@
 # signature LEGACY_CIPHER
 
-[Cryptographic Primitives](../README.md) &rsaquo; Cryptography &rsaquo; **LEGACY_CIPHER**
+[Cryptographic Primitives](../README.md) &rsaquo; Cryptography and digests &rsaquo; **LEGACY_CIPHER**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 12 of 12 entries documented |
+| Documentation | 11 of 11 entries documented |
 | Tests | not listed |
 | Source | [lib/crypto/legacy\_cipher\_sig.sml](../../../../lib/crypto/legacy_cipher_sig.sml) |
 
@@ -23,7 +23,7 @@ structure LegacyCipher :> LEGACY_CIPHER
 
 Explicitly quarantined legacy symmetric ciphers for decrypting historical
 PKCS\#12 (`.p12`/`.pfx`), legacy PKCS\#5/PKCS\#8 encrypted keys, and legacy
-ODF 1.0–1.2 archives: DES, Triple-DES (3DES-EDE-CBC), RC2-CBC, RC4, and
+ODF 1.0-1.2 archives: DES, Triple-DES (3DES-EDE-CBC), RC2-CBC, RC4, and
 Blowfish-CFB-64 / Blowfish-CBC.
 
 NEVER use these algorithms for new encryption; prefer [`Aes`](../str/Aes.md) or [`ChaCha20`](../str/ChaCha20.md).
@@ -40,7 +40,6 @@ NEVER use these algorithms for new encryption; prefer [`Aes`](../str/Aes.md) or 
 <pre>
 signature LEGACY_CIPHER =
 sig
-  exception <a href="#exn-legacyciphererror">LegacyCipherError</a> of {<a href="#fld-legacyciphererror.code">code</a> : string, <a href="#fld-legacyciphererror.message">message</a> : string}
   val <a href="#val-desencryptblock">desEncryptBlock</a> : Word8Vector.vector * Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-desdecryptblock">desDecryptBlock</a> : Word8Vector.vector * Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-tripledescbcencrypt">tripleDesCbcEncrypt</a> : {<a href="#fld-tripledescbcencrypt.key24">key24</a> : Word8Vector.vector, <a href="#fld-tripledescbcencrypt.iv8">iv8</a> : Word8Vector.vector, <a href="#fld-tripledescbcencrypt.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
@@ -54,19 +53,6 @@ sig
   val <a href="#val-blowfishcbcdecrypt">blowfishCbcDecrypt</a> : {<a href="#fld-blowfishcbcdecrypt.key">key</a> : Word8Vector.vector, <a href="#fld-blowfishcbcdecrypt.iv8">iv8</a> : Word8Vector.vector, <a href="#fld-blowfishcbcdecrypt.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
 end
 </pre>
-
-### <a name="exn-legacyciphererror"></a>`LegacyCipherError`
-
-```sml
-exception LegacyCipherError of {code : string, message : string}
-```
-
-Raised on invalid key/IV length or invalid PKCS\#7 padding.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-legacyciphererror.code"></a>`code` | `string` |  |
-| <a name="fld-legacyciphererror.message"></a>`message` | `string` |  |
 
 ## DES &amp; Triple-DES (FIPS 46-3 / SP 800-67)
 
@@ -171,7 +157,7 @@ val rc4Crypt : {key : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vec
 val blowfishCfb64Encrypt : {key : Word8Vector.vector, iv8 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
 ```
 
-`blowfishCfb64Encrypt {key, iv8, data}` encrypts `data` under 64-bit Blowfish-CFB (ODF 1.0–1.2 legacy profile).
+`blowfishCfb64Encrypt {key, iv8, data}` encrypts `data` under 64-bit Blowfish-CFB (ODF 1.0-1.2 legacy profile).
 
 | Field | Type | Description |
 | --- | --- | --- |

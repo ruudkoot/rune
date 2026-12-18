@@ -240,7 +240,7 @@ struct
     let
       val baseRep = validate pkg
       val conf = OoxmlNs.detectConformance pkg
-      val mCfg = OpcMce.defaultConfig (List.map #1 (StringMap.listItemsi (#byTargetNs schemas)))
+      val mCfg = OpcMce.defaultConfig (List.map #1 (StringMap.toList (#byTargetNs schemas)))
       val xsdFindingsRev = ref ([] : finding list)
       val () =
         List.app (fn pinfo =>

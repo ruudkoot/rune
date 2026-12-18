@@ -4,7 +4,7 @@
 structure BrotliAndZlibStreamTests =
 struct
   val check = Expect.that
-  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.toBytes s))
+  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.decodeString s))
 
   fun testBrotliRoundtripAndVectors () =
     let

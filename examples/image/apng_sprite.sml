@@ -92,7 +92,7 @@ struct
           end
       val () = row 0
     in
-      Image.Buffer.freeze buf
+      Image.Buffer.snapshot buf
     end
 
   fun main () =

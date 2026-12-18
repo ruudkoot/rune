@@ -1,12 +1,12 @@
 # signature QUIC_PACKET
 
-[QUIC](../README.md) &rsaquo; Protocols &rsaquo; **QUIC_PACKET**
+[QUIC](../README.md) &rsaquo; Networking and protocols &rsaquo; **QUIC_PACKET**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 13 of 13 entries documented |
+| Documentation | 14 of 14 entries documented |
 | Tests | not listed |
 | Source | [lib/quic/quic\_packet\_sig.sml](../../../../lib/quic/quic_packet_sig.sml) |
 
@@ -56,7 +56,7 @@ sig
   val <a href="#val-peekheader">peekHeader</a> : {<a href="#fld-peekheader.bytes">bytes</a> : Word8Vector.vector, <a href="#fld-peekheader.shortdcidlen">shortDcidLen</a> : int} -&gt; header_peek option
   val <a href="#val-splitcoalesceddatagram">splitCoalescedDatagram</a> : {<a href="#fld-splitcoalesceddatagram.datagram">datagram</a> : Word8Vector.vector, <a href="#fld-splitcoalesceddatagram.shortdcidlen">shortDcidLen</a> : int} -&gt; Word8Vector.vector list
   val <a href="#val-sealprotectedpacket">sealProtectedPacket</a> : {
-    <a href="#fld-sealprotectedpacket.cipher">cipher</a> : TlsQuic.packet_cipher,
+    <a href="#fld-sealprotectedpacket.cipher">cipher</a> : QuicCrypto.packet_cipher,
     <a href="#fld-sealprotectedpacket.pkttype">pktType</a> : packet_type,
     <a href="#fld-sealprotectedpacket.version">version</a> : Word32.word,
     <a href="#fld-sealprotectedpacket.dcid">dcid</a> : Word8Vector.vector,
@@ -69,8 +69,13 @@ sig
     <a href="#fld-sealprotectedpacket.payload">payload</a> : Word8Vector.vector,
     <a href="#fld-sealprotectedpacket.mintotalsize">minTotalSize</a> : int option
   } -&gt; Word8Vector.vector
+  val <a href="#val-peekunprotectedkeyphase">peekUnprotectedKeyPhase</a> : {
+    <a href="#fld-peekunprotectedkeyphase.cipher">cipher</a> : QuicCrypto.packet_cipher,
+    <a href="#fld-peekunprotectedkeyphase.bytes">bytes</a> : Word8Vector.vector,
+    <a href="#fld-peekunprotectedkeyphase.shortdcidlen">shortDcidLen</a> : int
+  } -&gt; bool option
   val <a href="#val-openprotectedpacket">openProtectedPacket</a> : {
-    <a href="#fld-openprotectedpacket.cipher">cipher</a> : TlsQuic.packet_cipher,
+    <a href="#fld-openprotectedpacket.cipher">cipher</a> : QuicCrypto.packet_cipher,
     <a href="#fld-openprotectedpacket.bytes">bytes</a> : Word8Vector.vector,
     <a href="#fld-openprotectedpacket.shortdcidlen">shortDcidLen</a> : int,
     <a href="#fld-openprotectedpacket.largestpn">largestPn</a> : IntInf.int option
@@ -236,7 +241,7 @@ val splitCoalescedDatagram : {datagram : Word8Vector.vector, shortDcidLen : int}
 
 ```sml
 val sealProtectedPacket : {
-  cipher : TlsQuic.packet_cipher,
+  cipher : QuicCrypto.packet_cipher,
   pktType : packet_type,
   version : Word32.word,
   dcid : Word8Vector.vector,
@@ -251,11 +256,11 @@ val sealProtectedPacket : {
 } -> Word8Vector.vector
 ```
 
-`sealProtectedPacket spec` constructs, AEAD-seals, and header-protects a QUIC v1 or v2 packet using pre-expanded [`TlsQuic.packet_cipher`](../../tls/sig/TLS_QUIC.md#type-packet_cipher).
+`sealProtectedPacket spec` constructs, AEAD-seals, and header-protects a QUIC v1 or v2 packet using pre-expanded [`QuicCrypto.packet_cipher`](../sig/QUIC_CRYPTO.md#type-packet_cipher).
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-sealprotectedpacket.cipher"></a>`cipher` | `TlsQuic.packet_cipher` |  |
+| <a name="fld-sealprotectedpacket.cipher"></a>`cipher` | `QuicCrypto.packet_cipher` |  |
 | <a name="fld-sealprotectedpacket.pkttype"></a>`pktType` | `packet_type` |  |
 | <a name="fld-sealprotectedpacket.version"></a>`version` | `Word32.word` |  |
 | <a name="fld-sealprotectedpacket.dcid"></a>`dcid` | `Word8Vector.vector` |  |
@@ -268,11 +273,29 @@ val sealProtectedPacket : {
 | <a name="fld-sealprotectedpacket.payload"></a>`payload` | `Word8Vector.vector` |  |
 | <a name="fld-sealprotectedpacket.mintotalsize"></a>`minTotalSize` | `int option` |  |
 
+### <a name="val-peekunprotectedkeyphase"></a>`peekUnprotectedKeyPhase`
+
+```sml
+val peekUnprotectedKeyPhase : {
+  cipher : QuicCrypto.packet_cipher,
+  bytes : Word8Vector.vector,
+  shortDcidLen : int
+} -> bool option
+```
+
+`peekUnprotectedKeyPhase spec` unmasks the Short packet header's key-phase bit using `cipher` without running AEAD decryption.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-peekunprotectedkeyphase.cipher"></a>`cipher` | `QuicCrypto.packet_cipher` |  |
+| <a name="fld-peekunprotectedkeyphase.bytes"></a>`bytes` | `Word8Vector.vector` |  |
+| <a name="fld-peekunprotectedkeyphase.shortdcidlen"></a>`shortDcidLen` | `int` |  |
+
 ### <a name="val-openprotectedpacket"></a>`openProtectedPacket`
 
 ```sml
 val openProtectedPacket : {
-  cipher : TlsQuic.packet_cipher,
+  cipher : QuicCrypto.packet_cipher,
   bytes : Word8Vector.vector,
   shortDcidLen : int,
   largestPn : IntInf.int option
@@ -283,7 +306,7 @@ val openProtectedPacket : {
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-openprotectedpacket.cipher"></a>`cipher` | `TlsQuic.packet_cipher` |  |
+| <a name="fld-openprotectedpacket.cipher"></a>`cipher` | `QuicCrypto.packet_cipher` |  |
 | <a name="fld-openprotectedpacket.bytes"></a>`bytes` | `Word8Vector.vector` |  |
 | <a name="fld-openprotectedpacket.shortdcidlen"></a>`shortDcidLen` | `int` |  |
 | <a name="fld-openprotectedpacket.largestpn"></a>`largestPn` | `IntInf.int option` |  |

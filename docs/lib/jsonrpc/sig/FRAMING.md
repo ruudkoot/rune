@@ -1,6 +1,6 @@
 # signature FRAMING
 
-[JSON-RPC](../README.md) &rsaquo; Data formats &rsaquo; **FRAMING**
+[JSON-RPC](../README.md) &rsaquo; Networking and protocols &rsaquo; **FRAMING**
 
 |  |  |
 | --- | --- |

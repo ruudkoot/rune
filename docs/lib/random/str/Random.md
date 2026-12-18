@@ -1,6 +1,6 @@
 # structure Random
 
-[Random numbers](../README.md) &rsaquo; Random numbers &rsaquo; [Structures](../structures.md) &rsaquo; **Random**
+[Random numbers](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **Random**
 
 |  |  |
 | --- | --- |

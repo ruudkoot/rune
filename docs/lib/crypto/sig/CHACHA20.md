@@ -1,12 +1,12 @@
 # signature CHACHA20
 
-[Cryptographic Primitives](../README.md) &rsaquo; Cryptography &rsaquo; **CHACHA20**
+[Cryptographic Primitives](../README.md) &rsaquo; Cryptography and digests &rsaquo; **CHACHA20**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 8 of 8 entries documented |
+| Documentation | 7 of 7 entries documented |
 | Tests | not listed |
 | Source | [lib/crypto/chacha20\_sig.sml](../../../../lib/crypto/chacha20_sig.sml) |
 
@@ -29,7 +29,6 @@ one-time authenticator, and ChaCha20-Poly1305 AEAD (`TLS_CHACHA20_POLY1305_SHA25
 <pre>
 signature CHACHA20 =
 sig
-  exception <a href="#exn-chachaerror">ChaChaError</a> of {<a href="#fld-chachaerror.code">code</a> : string, <a href="#fld-chachaerror.message">message</a> : string}
   val <a href="#val-block">block</a> : {<a href="#fld-block.key">key</a> : Word8Vector.vector, <a href="#fld-block.counter">counter</a> : Word32.word, <a href="#fld-block.nonce12">nonce12</a> : Word8Vector.vector} -&gt; Word8Vector.vector
   val <a href="#val-crypt">crypt</a> : {<a href="#fld-crypt.key">key</a> : Word8Vector.vector, <a href="#fld-crypt.counter">counter</a> : Word32.word, <a href="#fld-crypt.nonce12">nonce12</a> : Word8Vector.vector, <a href="#fld-crypt.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
   val <a href="#val-hchacha20">hchacha20</a> : {<a href="#fld-hchacha20.key">key</a> : Word8Vector.vector, <a href="#fld-hchacha20.nonce16">nonce16</a> : Word8Vector.vector} -&gt; Word8Vector.vector
@@ -50,19 +49,6 @@ sig
   } -&gt; Word8Vector.vector
 end
 </pre>
-
-### <a name="exn-chachaerror"></a>`ChaChaError`
-
-```sml
-exception ChaChaError of {code : string, message : string}
-```
-
-Raised on invalid key/nonce/tag length or AEAD authentication failure.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-chachaerror.code"></a>`code` | `string` |  |
-| <a name="fld-chachaerror.message"></a>`message` | `string` |  |
 
 ### <a name="val-block"></a>`block`
 
@@ -170,7 +156,7 @@ val aeadDecrypt : {
 
 `aeadDecrypt {key, nonce12, aad, ciphertext, tag}` authenticates `tag` in constant time and decrypts ChaCha20-Poly1305 ciphertext.
 
-**Raises** [`ChaChaError`](#exn-chachaerror) (`"CHACHA-TAG"`) on authentication failure without releasing plaintext.
+**Raises** [`CryptoError.CryptoError`](../sig/CRYPTO_ERROR.md#exn-cryptoerror) (`"CHACHA-TAG"`) on authentication failure without releasing plaintext.
 
 | Field | Type | Description |
 | --- | --- | --- |

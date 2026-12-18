@@ -2,7 +2,7 @@
    (`'U'` UNIX special, `'O'`/`'o'` owner, `'E'` OS/2 EA, lossless `ExtUnknown`),
    DOS/Unix timestamp dispatch via `ArchiveTime`, and path safety via `ArchivePath`.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ARJ_FORMAT =
 sig
   (* Path-safety violation reasons shared with `ArchivePath`. *)

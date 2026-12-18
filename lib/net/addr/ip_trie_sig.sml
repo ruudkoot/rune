@@ -10,7 +10,7 @@
    steps as there are prefixes on its path, at most the bits of the
    address, whatever the size of the map.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `IP_PREFIX`, `IP_SET` *)
 signature IP_TRIE =

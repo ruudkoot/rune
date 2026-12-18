@@ -150,26 +150,23 @@ struct
   fun probeImageMm (bv : Word8Vector.vector) : {mediaType : string, extension : string, widthMm : real, heightMm : real} option =
     let
       fun pxToMm px = Real.fromInt px * (25.4 / 96.0)
-      val n = Word8Vector.length bv
     in
-      if n >= 8 andalso Word8Vector.sub (bv, 0) = 0wx89 andalso Word8Vector.sub (bv, 1) = 0wx50 then
-        (let val h = Png.inspectHeader bv
-         in SOME {mediaType = "image/png", extension = "png", widthMm = pxToMm (#width h), heightMm = pxToMm (#height h)} end
-         handle _ => NONE)
-      else if n >= 2 andalso Word8Vector.sub (bv, 0) = 0wxFF andalso Word8Vector.sub (bv, 1) = 0wxD8 then
-        (let val h = Jpeg.inspectHeader bv
-         in SOME {mediaType = "image/jpeg", extension = "jpg", widthMm = pxToMm (#width h), heightMm = pxToMm (#height h)} end
-         handle _ => NONE)
-      else if n >= 4 andalso ((Word8Vector.sub (bv, 0) = 0wx49 andalso Word8Vector.sub (bv, 1) = 0wx49)
-                              orelse (Word8Vector.sub (bv, 0) = 0wx4D andalso Word8Vector.sub (bv, 1) = 0wx4D)) then
-        (let val hs = Tiff.inspectHeaders bv
-         in
-           if Vector.length hs > 0 then
-             let val h = Vector.sub (hs, 0)
-             in SOME {mediaType = "image/tiff", extension = "tif", widthMm = pxToMm (#width h), heightMm = pxToMm (#height h)} end
-           else NONE
-         end
-         handle _ => NONE)
-      else NONE
+      case ImageProbe.probe bv of
+        NONE => NONE
+      | SOME info =>
+          let
+            val (mediaType, extension) =
+              case #format info of
+                ImageProbe.FormatPng => ("image/png", "png")
+              | ImageProbe.FormatJpeg => ("image/jpeg", "jpg")
+              | ImageProbe.FormatTiff => ("image/tiff", "tif")
+          in
+            SOME {
+              mediaType = mediaType,
+              extension = extension,
+              widthMm = pxToMm (#width info),
+              heightMm = pxToMm (#height info)
+            }
+          end
     end
 end

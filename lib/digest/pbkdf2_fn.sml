@@ -5,35 +5,35 @@
    Implements: PBKDF2 *)
 functor Pbkdf2Fn (structure Hmac : HMAC) :> PBKDF2 =
 struct
-  fun int32BEStr (n : int) : string =
+  fun int32BEBytes (n : int) : Word8Vector.vector =
     let
       val w = Word32.fromInt n
-      fun b shift = Char.chr (Word32.toInt (Word32.andb (Word32.>> (w, shift), 0wxFF)))
+      fun b shift = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, shift), 0wxFF)))
     in
-      String.implode [b 0w24, b 0w16, b 0w8, b 0w0]
+      Word8Vector.fromList [b 0w24, b 0w16, b 0w8, b 0w0]
     end
 
   fun derive {password, salt, iterations, dkLen} : Word8Vector.vector =
     if iterations <= 0 then
-      raise Fail "PBKDF2 iterations must be positive"
+      raise Domain
     else if dkLen < 0 then
-      raise Fail "PBKDF2 dkLen must be non-negative"
+      raise Size
     else if dkLen = 0 then
       Word8Vector.fromList []
     else
       let
         val hLen = Hmac.size
-        val pwStr = Byte.bytesToString password
-        val saltStr = Byte.bytesToString salt
-        val numBlocks = (dkLen + hLen - 1) div hLen
+        val baseSt = Hmac.init password
+        val saltSt = Hmac.update (baseSt, salt)
+        val numBlocks = (dkLen - 1) div hLen + 1
         val acc = Word8Array.array (hLen, 0w0)
 
-        fun xorInto (u : string) =
+        fun xorInto (u : Word8Vector.vector) =
           let
             fun loop i =
               if i >= hLen then ()
               else
-                let val b = Word8.fromInt (Char.ord (String.sub (u, i)))
+                let val b = Word8Vector.sub (u, i)
                 in
                   Word8Array.update (acc, i, Word8.xorb (Word8Array.sub (acc, i), b));
                   loop (i + 1)
@@ -44,17 +44,17 @@ struct
 
         fun computeBlock (blkIdx : int) : Word8Vector.vector =
           let
-            val u1 = Hmac.macParts {key = pwStr, parts = [saltStr, int32BEStr blkIdx]}
+            val u1 = Hmac.finish (Hmac.update (saltSt, int32BEBytes blkIdx))
             fun init i =
               if i >= hLen then ()
               else
-                (Word8Array.update (acc, i, Word8.fromInt (Char.ord (String.sub (u1, i))));
+                (Word8Array.update (acc, i, Word8Vector.sub (u1, i));
                  init (i + 1))
             val () = init 0
             fun iter (k, prevU) =
               if k >= iterations then ()
               else
-                let val nextU = Hmac.mac {key = pwStr, message = prevU}
+                let val nextU = Hmac.finish (Hmac.update (baseSt, prevU))
                 in xorInto nextU; iter (k + 1, nextU) end
             val () = iter (1, u1)
           in

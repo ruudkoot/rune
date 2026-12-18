@@ -8,7 +8,7 @@
    `extractChannel` for `Planar` buffers. Multi-byte PCM and IEEE-754 formats
    are stored in little-endian byte order.
 
-   Area: Audio
+   Area: Audio and MIDI
 
    See also: `AUDIO_CONVERT`, `AUDIO_RESAMPLE`, `RATIONAL` *)
 signature AUDIO =
@@ -295,8 +295,13 @@ sig
     (* `fromAudio a` copies the active samples of `a` into a fresh compact mutable buffer. *)
     val fromAudio : t -> buffer
 
-    (* `freeze buf` turns `buf` into an immutable compact `Audio.t`. *)
-    val freeze : buffer -> t
+    (* `withBuffer spec f` allocates a fresh mutable silent buffer for `spec`, invokes `f`, and returns the resulting compact immutable `Audio.t`.
+
+       Example: `let val a = withBuffer {frames = 4, sampleRate = 48000, format = S16, layout = Mono, packing = Interleaved} (fn b => setSampleF64 (b, 0, 0, 0.5)) in Audio.frameCount a = 4 end` *)
+    val withBuffer : {
+      frames : int, sampleRate : int, format : sample_format,
+      layout : channel_layout, packing : packing
+    } -> (buffer -> unit) -> t
 
     (* `snapshot buf` copies `buf` into an immutable `Audio.t` while leaving `buf` writable. *)
     val snapshot : buffer -> t
@@ -340,7 +345,9 @@ sig
     (* `copyFrameRangeFrom (buf, dstStart, slice)` copies raw interleaved frame bytes into `buf` starting at frame `dstStart`. *)
     val copyFrameRangeFrom : buffer * int * Word8VectorSlice.slice -> unit
 
-    (* `mixInto {dst, dstFrame, gain, src}` additively mixes `src * gain` into `dst` starting at `dstFrame`. *)
+    (* `mixInto {dst, dstFrame, gain, src}` additively mixes `src * gain` into `dst` starting at `dstFrame`.
+
+       Raises: `AudioError` (`IncompatibleSpec`) if `src` and `dst` have differing sample rates or channel counts. *)
     val mixInto : {dst : buffer, dstFrame : int, gain : real, src : t} -> unit
   end
 end

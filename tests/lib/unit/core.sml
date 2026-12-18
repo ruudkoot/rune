@@ -1,4 +1,4 @@
-(* libraries: test/unit *)
+(* libraries: test/unit test/property *)
 (* The unit-testing library's own tests (docs/plans/unit-testing.md, M1 and
    Testing the tester): run under a harness of their own, a dozen lines that
    do not use the library, as HSpec's hspec-meta tests HSpec. The tree and

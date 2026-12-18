@@ -2,7 +2,7 @@
    mini-CA supporting Root CAs, Intermediate CAs, TLS Server & mTLS Client
    certificates, OCSP Responders, and PKCS#10 CSR signing.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature X509_BUILDER =
 sig
   (* Full specification for issuing an X.509 v3 certificate. *)

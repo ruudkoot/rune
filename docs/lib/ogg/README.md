@@ -10,9 +10,9 @@ future Ogg Vorbis / Ogg Opus codecs.
 
 - [`Ogg`](str/Ogg.md) ([`OGG`](sig/OGG.md)) — Ogg page parser/encoder, multi-page packet reassembly &amp; segmentation, and Vorbis Comment codec.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [b](index/b.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [i](index/i.md) [l](index/l.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [v](index/v.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Data formats
+## Audio and MIDI
 
 | Signature |  |
 | --- | --- |

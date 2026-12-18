@@ -38,8 +38,7 @@ struct
         val ()=ignore(command true [env("CC","cc"),"-std=c17","-Wall","-Wextra","-Werror","-shared","-fPIC",
           "tests/ffi/generator/scalars.c","-o",subject])
         val bytecode=directory ^ "/client.rbc"
-        val ()=ignore(command true ([env("RUNE","bin/rune"),"--library","ffi/runtime",
-          "lib/ffi/runtime/generated_sig.sml","lib/ffi/runtime/generated.sml"] @
+        val ()=ignore(command true ([env("RUNE","bin/rune"),"--library","ffi/marshal","--library","ffi/runtime"] @
           List.map(fn file=>set ^ "/" ^ file)["raw_sig.sml","raw.sml","public_sig.sml","public.sml"] @
           ["tests/ffi/generator/client.sml","-o",bytecode]))
         val ()=say(command true [env("RUNEVM","bin/runevm"),"--gc-stress","7","--gc-verify",bytecode,subject])
@@ -56,11 +55,9 @@ struct
         val cache=directory ^ "/cache"
         val nativeBytecode=directory ^ "/native-build.rbc"
         val mockBytecode=directory ^ "/mock-build.rbc"
-        val support=["lib/ffi/runtime/generated_sig.sml","lib/ffi/runtime/generated.sml"]
-        val ()=write(nativeBuild,String.concat(List.map(fn f=>fromRoot f ^ "\n")support) ^ "use generated/current.build\n" ^ client ^ "\n")
-        val ()=ignore(command true[env("RUNE","bin/rune"),"--library","ffi/runtime","--cache-dir",cache,"--build",nativeBuild,"-o",nativeBytecode])
+        val ()=ignore(command true[env("RUNE","bin/rune"),"--library","ffi/marshal","--library","ffi/runtime","--cache-dir",cache,"--build",nativeBuild,"-o",nativeBytecode])
         val ()=say(command true[env("RUNEVM","bin/runevm"),nativeBytecode,subject])
-        val ()=ignore(command true[env("RUNE","bin/rune"),"--library","ffi/runtime","--cache-dir",cache,"--build",mockBuild,"--explain-rebuild","-o",mockBytecode])
+        val ()=ignore(command true[env("RUNE","bin/rune"),"--library","ffi/marshal","--library","ffi/runtime","--cache-dir",cache,"--build",mockBuild,"--explain-rebuild","-o",mockBytecode])
         val explanation=read(directory ^ "/command-" ^ Int.toString(!counter-1) ^ ".err")
         val ()=need(String.isSubstring("from the cache " ^ client)explanation,"implementation switch recompiled the unchanged virtual client: " ^ explanation)
         val ()=say(command true[env("RUNEVM","bin/runevm"),mockBytecode,"unused-mock-library"])
@@ -239,12 +236,12 @@ struct
         val ()=ignore(command true([env("CC","cc"),"-std=c17","-Wall","-Wextra","-Werror","-shared","-fPIC","-Itests/ffi/generator",
           "tests/ffi/generator/safe.c"] @ (if exists shim then [shim] else []) @
           (if mode="asan" then ["-fsanitize=address,undefined","-fno-omit-frame-pointer"] else []) @ ["-o",subject]))
-        val support=["lib/ffi/marshal/bytes_sig.sml","lib/ffi/marshal/bytes.sml","lib/ffi/runtime/owner_sig.sml","lib/ffi/runtime/owner.sml",
+        val support=["lib/ffi/marshal/scope_sig.sml","lib/ffi/marshal/scope.sml","lib/ffi/marshal/bytes_sig.sml","lib/ffi/marshal/bytes.sml","lib/ffi/runtime/owner_sig.sml","lib/ffi/runtime/owner.sml",
           "lib/ffi/runtime/generated_sig.sml","lib/ffi/runtime/generated.sml"]
         val sources=support @ List.map(fn file=>selected ^ "/" ^ file)["raw_sig.sml","raw.sml","public_sig.sml","public.sml"] @ ["tests/ffi/generator/safe-client.sml"]
         fun one target vm options=
           let val bytecode=directory ^ "/safe-" ^ target ^ ".rbc"
-              val ()=ignore(command true([env("RUNE","bin/rune"),"--target=" ^ target,"--library","binary","--library","ffi/runtime"] @ sources @ ["-o",bytecode]))
+              val ()=ignore(command true([env("RUNE","bin/rune"),"--target=" ^ target,"--library","binary","--library","ffi/marshal","--library","ffi/runtime"] @ sources @ ["-o",bytecode]))
               val output=command true(vm::options @ ["--gc-stress","7","--gc-verify",bytecode,subject])
               val ()=need(String.isSubstring "PASS generated safe registry cleanup" output,"generated safe fixture did not complete")
           in say output;bytecode end

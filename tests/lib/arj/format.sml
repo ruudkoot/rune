@@ -1,4 +1,4 @@
-(* libraries: test/unit binary encoding calendar archive compress *)
+(* libraries: test/unit binary encoding calendar checksum archive compress *)
 (* ArjFormat: main & local header codecs, version-aware flags, DOS/Unix
    timestamps, DUAL_NAME_FLAG, extended headers ('U'/'O'/'o'/'E'/unknown),
    and Apache Commons Compress truncation & small-header edge cases. *)

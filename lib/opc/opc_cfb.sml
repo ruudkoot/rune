@@ -108,7 +108,7 @@ struct
   }
 
   type cfb = {
-    src : ArchiveIo.source,
+    src : ByteSource.source,
     closed : bool ref,
     limits : limits,
     version : version,
@@ -124,17 +124,17 @@ struct
     validationNotes : string list
   }
 
-  fun readSector (src : ArchiveIo.source, sectorSize : int, secIdx : int) : Word8Vector.vector =
+  fun readSector (src : ByteSource.source, sectorSize : int, secIdx : int) : Word8Vector.vector =
     let
       val off = IntInf.* (IntInf.fromInt (secIdx + 1), IntInf.fromInt sectorSize)
-      val fileSz = ArchiveIo.size src
+      val fileSz = ByteSource.size src
     in
       if IntInf.< (off, IntInf.fromInt 0) orelse IntInf.>= (off, fileSz) then
         fail (Truncated, "CFB sector " ^ Int.toString secIdx ^ " lies past end of file")
       else
         let
           val avail = IntInf.min (IntInf.fromInt sectorSize, IntInf.- (fileSz, off))
-          val raw = ArchiveIo.readExact (src, off, IntInf.toInt avail)
+          val raw = ByteSource.readExact (src, off, IntInf.toInt avail)
         in
           if Word8Vector.length raw = sectorSize then raw
           else Word8Vector.tabulate (sectorSize, fn i =>
@@ -187,14 +187,14 @@ struct
       Encoding.decodeBytesWith (Encoding.Utf16LE, Encoding.Replace, Word8VectorSlice.vector slice)
     end
 
-  fun openSource (lim : limits) (src : ArchiveIo.source) : cfb =
+  fun openSource (lim : limits) (src : ByteSource.source) : cfb =
     let
-      val totalSz = ArchiveIo.size src
+      val totalSz = ByteSource.size src
       val () =
         if IntInf.< (totalSz, IntInf.fromInt 512) then fail (Truncated, "CFB file shorter than 512-byte header")
         else ()
       val hdr =
-        ArchiveIo.readExact (src, IntInf.fromInt 0, 512)
+        ByteSource.readExact (src, IntInf.fromInt 0, 512)
         handle IO.Io {name, ...} => fail (IoError, "I/O error on " ^ name)
              | OS.SysErr (msg, _) => fail (IoError, msg)
       val () = if not (isCfb hdr) then fail (NotACfb, "missing OLE2 CFB header signature") else ()
@@ -469,17 +469,17 @@ struct
       }
     end
 
-  fun openBytesWith lim data = openSource lim (ArchiveIo.fromBytes data)
+  fun openBytesWith lim data = openSource lim (ByteSource.fromBytes data)
   fun openBytes data = openBytesWith defaultLimits data
   fun openFileWith lim path =
-    openSource lim (ArchiveIo.fromFile path
+    openSource lim (ByteSource.fromFile path
       handle IO.Io {name, ...} => fail (IoError, "cannot open " ^ name)
            | OS.SysErr (m, _) => fail (IoError, m))
   fun openFile path = openFileWith defaultLimits path
 
   fun close (c : cfb) =
     if !(#closed c) then ()
-    else (#closed c := true; ArchiveIo.closeSource (#src c))
+    else (#closed c := true; ByteSource.close (#src c))
 
   fun versionOf (c : cfb) = #version c
   fun entries (c : cfb) = List.map #info (#entryList c)
@@ -1001,7 +1001,7 @@ struct
   fun createFile opts path specs =
     let val bv = createBytes opts specs
     in
-      ArchiveIo.withAtomicFile path (fn sink => ArchiveIo.writeBytes (sink, bv))
+      FileIo.writeBytesAtomic (path, bv)
       handle IO.Io {name, ...} => fail (IoError, "cannot write " ^ name)
            | OS.SysErr (msg, _) => fail (IoError, msg)
     end

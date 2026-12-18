@@ -490,8 +490,8 @@ keep these invariants:
   `make test-lib-hosts`, the host builds and `make check-cross` leave them
   out. The same Rune-only policy applies to `lib/geom3d`, `lib/math`,
   `lib/font`, `lib/draw`, `lib/calendar`, `lib/plot`, `lib/finance`,
-  `lib/logic`, `lib/realinf`, `lib/html`, `lib/yaml`, `lib/toml`, `lib/markdown`, `lib/asn1`, `lib/ini`, `lib/sgml`, `lib/idna`, `lib/archive`, `lib/zip`, `lib/arj`, `lib/lha`, `lib/7z`, `lib/tar`, `lib/crypto`, `lib/pki`, `lib/tls`, `lib/quic`, `lib/http`, `lib/xmldsig`, `lib/opc`, `lib/ooxml`, `lib/relaxng`, `lib/odf`, `lib/mathml`, `lib/rdf`, `lib/rdf/http`, `lib/rdf/sqlite`, `lib/riff`, `lib/ogg`, `lib/midi`, `lib/midi/net`, `lib/audio`, `lib/wav`, `lib/flac`, and their `RuneOnly` examples under
-  `examples/{font,draw,calendar,plot,finance,logic,realinf,html,yaml,toml,markdown,asn1,ini,sgml,idna,zip,arj,lha,7z,tar,ooxml,relaxng,odf,crypto,pki,tls,quic,http,mathml,rdf,midi,audio,flac}/`
+  `lib/logic`, `lib/realinf`, `lib/html`, `lib/yaml`, `lib/toml`, `lib/markdown/frontmatter`, `lib/asn1`, `lib/asn1/xer`, `lib/asn1/jer`, `lib/ini`, `lib/sgml`, `lib/archive`, `lib/zip`, `lib/arj`, `lib/lha`, `lib/7z`, `lib/tar`, `lib/crypto`, `lib/pki`, `lib/tls`, `lib/quic`, `lib/http`, `lib/zmtp`, `lib/jupyter`, `lib/xmldsig`, `lib/formula`, `lib/opc`, `lib/ooxml`, `lib/relaxng`, `lib/odf/package`, `lib/odf`, `lib/mathml`, `lib/rdf`, `lib/rdf/http`, `lib/rdf/sqlite`, `lib/sqlite`, `lib/svg/draw`, `lib/pdf/draw`, `lib/pdf/xmp`, `lib/riff`, `lib/ogg`, `lib/midi`, `lib/midi/net`, `lib/audio`, `lib/wav`, `lib/flac`, and their `RuneOnly` examples under
+  `examples/{font,draw,calendar,plot,finance,logic,realinf,html,yaml,toml,markdown,asn1,ini,sgml,zip,arj,lha,7z,tar,ooxml,relaxng,odf,crypto,pki,tls,quic,http,mathml,rdf,midi,audio,flac,sqlite,net}/`
   (`docs/plans/lib/plot.md`, D9; `docs/plans/lib/calendar.md`, D9;
   `docs/plans/lib/finance.md`, D11; `docs/plans/lib/logic.md`, D11;
   `docs/plans/lib/realinf.md`, D13; `docs/plans/lib/html.md`, D13;

@@ -4,10 +4,10 @@
    11 BCJ/Delta/Swap filters + 4-stream BCJ2, 7zAES encrypted payloads &
    headers, POSIX symlinks, SFX stubs, reproducible builds).
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature SEVEN_ZIP =
 sig
-  (* An open random-access 7z archive backed by `ArchiveIo.source`. *)
+  (* An open random-access 7z archive backed by `ByteSource.source`. *)
   type archive
 
   (* Structured failure categories raised by `SevenZip`, `SevenZipStream`, `SevenZipEditor`, and `SevenZipFs`. *)
@@ -108,8 +108,8 @@ sig
     posixMode : Word32.word option
   }
 
-  (* Severity of an archive validation finding. *)
-  datatype issue_severity = SeverityError | SeverityWarning
+  (* Severity of an archive validation finding (shared with `ArchiveFs`). *)
+  datatype issue_severity = datatype ArchiveFs.issue_severity
 
   (* One structured finding returned by `validate` or `verifyAll`. *)
   type validation_issue = {
@@ -212,9 +212,9 @@ sig
   val openVolumes : read_options -> string list -> archive
 
   (* `openSource opts src` opens a 7z archive backed by `src` under `opts`. *)
-  val openSource : read_options -> ArchiveIo.source -> archive
+  val openSource : read_options -> ByteSource.source -> archive
 
-  (* `close arch` closes the underlying `ArchiveIo.source` (idempotent). *)
+  (* `close arch` closes the underlying `ByteSource.source` (idempotent). *)
   val close : archive -> unit
 
   (* `withArchive path f` opens `path`, applies `f`, and closes it even if `f` raises. *)

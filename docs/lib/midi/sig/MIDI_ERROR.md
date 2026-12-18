@@ -1,6 +1,6 @@
 # signature MIDI_ERROR
 
-[Musical Instrument Digital Interface](../README.md) &rsaquo; Data formats &rsaquo; **MIDI_ERROR**
+[Musical Instrument Digital Interface](../README.md) &rsaquo; Audio and MIDI &rsaquo; **MIDI_ERROR**
 
 |  |  |
 | --- | --- |

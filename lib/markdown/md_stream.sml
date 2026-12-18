@@ -1,14 +1,17 @@
 (* Bounded-memory O(depth) CommonMark / GFM streaming reader, pure incremental
-   push decoder, and symmetric streaming HTML & Markdown writers (M3).
+   push decoder, and symmetric streaming HTML & Markdown writers.
 
-   Uses a rolling line-window chunked reader that flushes completed top-level
-   blocks on blank lines / block boundaries (dropping consumed prefix bytes
-   continuously) so streaming >= 256 MiB Markdown runs in constant <= 16 MiB heap! *)
+   Pull readers (`fromChunks`, `fromBinStream`, `fromTextStream`) and the pure
+   `pushDecoder` share one incremental `stream_state` machine that isolates
+   frontmatter across arbitrary chunk boundaries, flushes completed top-level
+   blocks every ~16 KiB without splitting fences, math blocks, or indented
+   continuations, and carries accumulated link reference definitions and
+   footnote names across chunk boundaries in O(defs + depth) live memory. *)
 
 (* Implements: MD_STREAM *)
 structure MdStream :> MD_STREAM =
 struct
-  datatype fm_kind = FmYaml | FmToml | FmJson
+  datatype fm_kind = datatype MdAst.fm_kind
 
   datatype event =
       DocumentStart
@@ -59,15 +62,23 @@ struct
     | SoftBreak
     | HardBreak
 
-  fun shiftSpan (baseOff : int, baseLine : int) ({source, startPos, endPos} : MdPos.span) : MdPos.span =
+  fun shiftPos (baseOff : IntInf.int, baseLine : int) ({byteOffset, bitOffset, line, column} : MdPos.pos) : MdPos.pos =
+    {
+      byteOffset = IntInf.+ (baseOff, byteOffset),
+      bitOffset = bitOffset,
+      line = baseLine - 1 + line,
+      column = column
+    }
+
+  fun shiftSpan (baseOff : IntInf.int, baseLine : int) ({source, startPos, endPos} : MdPos.span) : MdPos.span =
     {
       source = source,
-      startPos = {byteOffset = baseOff + #byteOffset startPos, line = baseLine - 1 + #line startPos, column = #column startPos},
-      endPos = {byteOffset = baseOff + #byteOffset endPos, line = baseLine - 1 + #line endPos, column = #column endPos}
+      startPos = shiftPos (baseOff, baseLine) startPos,
+      endPos = shiftPos (baseOff, baseLine) endPos
     }
 
   (* Flatten a parsed MdAst.document (from one chunk/section) into (event * span) list *)
-  fun docToEvents (baseOff : int, baseLine : int, doc : MdAst.document) : (event * MdPos.span) list =
+  fun docToEvents (baseOff : IntInf.int, baseLine : int, doc : MdAst.document) : (event * MdPos.span) list =
     let
       val acc = ref ([] : (event * MdPos.span) list)
       fun emit (ev, sp) = acc := (ev, shiftSpan (baseOff, baseLine) sp) :: !acc
@@ -138,9 +149,7 @@ struct
       val () =
         case #frontmatter doc of
           NONE => ()
-        | SOME {kind = MdAst.FmYaml, raw, span} => emit (Frontmatter {kind = FmYaml, raw = raw}, span)
-        | SOME {kind = MdAst.FmToml, raw, span} => emit (Frontmatter {kind = FmToml, raw = raw}, span)
-        | SOME {kind = MdAst.FmJson, raw, span} => emit (Frontmatter {kind = FmJson, raw = raw}, span)
+        | SOME {kind, raw, span} => emit (Frontmatter {kind = kind, raw = raw}, span)
       val () = List.app emitBlock (#blocks doc)
       val () =
         List.app (fn ld =>
@@ -154,79 +163,690 @@ struct
       List.rev (!acc)
     end
 
-  (* ---- Bounded-memory chunk-boundary scanner (flushes on top-level blank lines outside fences) ---- *)
-  type fence_state = (char * int) option
+  (* ---- Bounded-memory incremental chunk-boundary & frontmatter scanner ---- *)
+  type fence_state = (char * int * string) option
 
-  fun updateFence (st : fence_state, lineText : string) : fence_state =
-    let val expanded = MdBlocks.expandLead lineText in
-      case st of
-        NONE =>
-          (case MdBlocks.fence expanded of
-             SOME (ch, n, _, _) => SOME (ch, n)
-           | NONE => NONE)
-      | SOME (ch, n) =>
-          if MdBlocks.closesFence ((ch, n, 0, ""), expanded) then NONE
-          else SOME (ch, n)
+  fun joinRev (xsRev : string list, totalBytes : int) : string =
+    case xsRev of
+      [] => ""
+    | [x] => x
+    | _ =>
+        let
+          val buf = CharBuf.new totalBytes
+          fun push [] = ()
+            | push (x :: xs) = (push xs; CharBuf.pushString (buf, x))
+          val () = push xsRev
+        in
+          CharBuf.toString buf
+        end
+
+  fun firstNonSpaceChar (s : string, a : int, b : int) : char option =
+    let
+      fun loop i =
+        if i >= b then NONE
+        else
+          let val c = String.sub (s, i) in
+            if c = #" " orelse c = #"\t" then loop (i + 1) else SOME c
+          end
+    in
+      loop a
     end
 
-  (* Finds a safe flush cut in `buf` (at a blank line when not inside a fence or frontmatter)
-     ONLY when buf has grown past threshold so normal small docs parse as one coherent document
-     while multi-hundred-MiB streams flush every ~16 KiB in constant O(depth) memory! *)
-  fun findSafeFlushCut (buf : string, inFm : bool, threshold : int) : (int * int) option =
+  fun stripUtf8Bom (s : string) : string =
+    let val n = String.size s in
+      if n >= 3 andalso Char.ord (String.sub (s, 0)) = 0xEF
+         andalso Char.ord (String.sub (s, 1)) = 0xBB
+         andalso Char.ord (String.sub (s, 2)) = 0xBF
+      then String.extract (s, 3, NONE)
+      else s
+    end
+
+  datatype fm_scan =
+      FmScanStart
+    | FmScanYaml
+    | FmScanToml
+    | FmScanJson of int
+
+  val maxFrontmatterWaitBytes = 1048576
+  val safeFlushThreshold = 16384
+  val forcedFlushThreshold = 32768
+  val hardFlushThreshold = 65536
+  val maxSingleLineBytes = 65536
+
+  (* ---- Shared incremental stream_state for both pull reader & push decoder ---- *)
+  type stream_state = {
+    cfg : MdConfig.config,
+    linesRev : string list,
+    linesBytes : int,
+    linesCount : int,
+    tailRev : string list,
+    tailBytes : int,
+    pendingCr : bool,
+    pastFm : bool,
+    fmScan : fm_scan,
+    fence : fence_state,
+    contFence : fence_state,
+    inMath : bool,
+    contMath : bool,
+    prevBlank : bool,
+    baseOff : IntInf.int,
+    baseLine : int,
+    started : bool,
+    totalBytes : IntInf.int,
+    defs : MdBlocks.stream_defs,
+    lastEndPos : MdPos.pos
+  }
+
+  fun initState (cfg : MdConfig.config) : stream_state =
+    {
+      cfg = cfg,
+      linesRev = [],
+      linesBytes = 0,
+      linesCount = 0,
+      tailRev = [],
+      tailBytes = 0,
+      pendingCr = false,
+      pastFm = not (MdConfig.frontmatterOf cfg),
+      fmScan = FmScanStart,
+      fence = NONE,
+      contFence = NONE,
+      inMath = false,
+      contMath = false,
+      prevBlank = false,
+      baseOff = 0,
+      baseLine = 1,
+      started = false,
+      totalBytes = 0,
+      defs = MdBlocks.emptyStreamDefs,
+      lastEndPos = MdPos.start
+    }
+
+  fun limitErr () =
+    raise MdPos.MdError {
+      category = MdPos.Limit, code = "L001",
+      message = "input exceeds maxInputBytes limit",
+      span = MdPos.emptySpan, context = NONE
+    }
+
+  fun checkLimit (cfg : MdConfig.config, nt : IntInf.int) : unit =
+    case #maxInputBytes (MdConfig.limitsOf cfg) of
+      SOME m => if IntInf.> (nt, IntInf.fromInt m) then limitErr () else ()
+    | NONE => ()
+
+  fun makeEndPos (baseOff : IntInf.int, byteLen : int, baseLine : int, lineCount : int) : MdPos.pos =
+    {
+      byteOffset = IntInf.+ (baseOff, IntInf.fromInt byteLen),
+      bitOffset = 0,
+      line = baseLine + lineCount,
+      column = 1
+    }
+
+  fun feedChunk (st : stream_state, chunk : string) : (event * MdPos.span) list * stream_state =
     let
-      val n = String.size buf
+      val chunkLen = String.size chunk
+      val nt = IntInf.+ (#totalBytes st, IntInf.fromInt chunkLen)
+      val () = checkLimit (#cfg st, nt)
+      val cfg = #cfg st
+      val srcName = MdConfig.sourceNameOf cfg
+      val mathEnabled = MdConfig.mathOf cfg
+      val startEv =
+        if #started st then []
+        else [(DocumentStart, {source = srcName, startPos = MdPos.start, endPos = MdPos.start})]
     in
-      if n < threshold orelse inFm then NONE
+      if chunkLen = 0 then
+        (startEv, {
+          cfg = cfg,
+          linesRev = #linesRev st,
+          linesBytes = #linesBytes st,
+          linesCount = #linesCount st,
+          tailRev = #tailRev st,
+          tailBytes = #tailBytes st,
+          pendingCr = #pendingCr st,
+          pastFm = #pastFm st,
+          fmScan = #fmScan st,
+          fence = #fence st,
+          contFence = #contFence st,
+          inMath = #inMath st,
+          contMath = #contMath st,
+          prevBlank = #prevBlank st,
+          baseOff = #baseOff st,
+          baseLine = #baseLine st,
+          started = true,
+          totalBytes = nt,
+          defs = #defs st,
+          lastEndPos = #lastEndPos st
+        })
       else
         let
-          fun scan (i, lineCount, fst : fence_state, prevBlank : bool) =
-            if i >= n then NONE
+          val linesRevR = ref (#linesRev st)
+          val linesBytesR = ref (#linesBytes st)
+          val linesCountR = ref (#linesCount st)
+          val tailRevR = ref (#tailRev st)
+          val tailBytesR = ref (#tailBytes st)
+          val pendingCrR = ref (#pendingCr st)
+          val pastFmR = ref (#pastFm st)
+          val fmScanR = ref (#fmScan st)
+          val fenceR = ref (#fence st)
+          val contFenceR = ref (#contFence st)
+          val inMathR = ref (#inMath st)
+          val contMathR = ref (#contMath st)
+          val prevBlankR = ref (#prevBlank st)
+          val baseOffR = ref (#baseOff st)
+          val baseLineR = ref (#baseLine st)
+          val defsR = ref (#defs st)
+          val lastEndPosR = ref (#lastEndPos st)
+          val evChunksRevR = ref ([] : (event * MdPos.span) list list)
+
+          (* Contiguous completed-line slice in `chunk` [segStart .. segEnd) not yet pushed to linesRevR *)
+          val segStartR = ref 0
+
+          fun pushCompletedChunk (s : string, bytes : int) =
+            if bytes = 0 then ()
+            else
+              (linesRevR := s :: !linesRevR;
+               linesBytesR := !linesBytesR + bytes)
+
+          fun pushChunkSeg upTo =
+            let val ss = !segStartR in
+              if upTo > ss then
+                let
+                  val part =
+                    if ss = 0 andalso upTo = chunkLen then chunk
+                    else String.substring (chunk, ss, upTo - ss)
+                in
+                  pushCompletedChunk (part, upTo - ss);
+                  segStartR := upTo
+                end
+              else ()
+            end
+
+          fun flushPendingLines (allowFm : bool) =
+            let
+              val totalLen = !linesBytesR
+              val lineCnt = !linesCountR
+            in
+              if totalLen = 0 then ()
+              else
+                let
+                  val s = joinRev (!linesRevR, totalLen)
+                  val bOff = !baseOffR
+                  val bLine = !baseLineR
+                in
+                  linesRevR := [];
+                  linesBytesR := 0;
+                  linesCountR := 0;
+                  case !contFenceR of
+                    SOME (_, _, info) =>
+                      let
+                        val spStart : MdPos.pos = {byteOffset = bOff, bitOffset = 0, line = bLine, column = 1}
+                        val spEnd = makeEndPos (bOff, totalLen, bLine, lineCnt)
+                        val sp : MdPos.span = {source = srcName, startPos = spStart, endPos = spEnd}
+                      in
+                        evChunksRevR := [(CodeBlock {info = info, fenced = true, text = s}, sp)] :: !evChunksRevR;
+                        lastEndPosR := spEnd
+                      end
+                  | NONE =>
+                      if !contMathR then
+                        let
+                          val spStart : MdPos.pos = {byteOffset = bOff, bitOffset = 0, line = bLine, column = 1}
+                          val spEnd = makeEndPos (bOff, totalLen, bLine, lineCnt)
+                          val sp : MdPos.span = {source = srcName, startPos = spStart, endPos = spEnd}
+                        in
+                          evChunksRevR := [(MathBlock s, sp)] :: !evChunksRevR;
+                          lastEndPosR := spEnd
+                        end
+                      else
+                        let
+                          val cfgEff = if allowFm then cfg else MdConfig.withFrontmatter false cfg
+                          val (doc, defs') = MdBlocks.parseDocumentWithDefs (cfgEff, !defsR) s
+                          val evs = docToEvents (bOff, bLine, doc)
+                          val docEndSp = shiftSpan (bOff, bLine) (#span doc)
+                        in
+                          defsR := defs';
+                          lastEndPosR := #endPos docEndSp;
+                          evChunksRevR := evs :: !evChunksRevR
+                        end;
+                  baseOffR := IntInf.+ (bOff, IntInf.fromInt totalLen);
+                  baseLineR := bLine + lineCnt
+                end
+            end
+
+          fun flushSingleLongTail () =
+            let
+              val totalLen = !tailBytesR
+            in
+              if totalLen = 0 then ()
+              else
+                let
+                  val s = joinRev (!tailRevR, totalLen)
+                  val bOff = !baseOffR
+                  val bLine = !baseLineR
+                  val spStart : MdPos.pos = {byteOffset = bOff, bitOffset = 0, line = bLine, column = 1}
+                  val spEnd : MdPos.pos = {byteOffset = IntInf.+ (bOff, IntInf.fromInt totalLen), bitOffset = 0, line = bLine, column = totalLen + 1}
+                  val sp : MdPos.span = {source = srcName, startPos = spStart, endPos = spEnd}
+                  val evs =
+                    case !contFenceR of
+                      SOME (_, _, info) => [(CodeBlock {info = info, fenced = true, text = s}, sp)]
+                    | NONE =>
+                        if !contMathR then [(MathBlock s, sp)]
+                        else [(ParagraphStart, sp), (Text s, sp), (ParagraphEnd, sp)]
+                in
+                  tailRevR := [];
+                  tailBytesR := 0;
+                  pendingCrR := false;
+                  evChunksRevR := evs :: !evChunksRevR;
+                  lastEndPosR := spEnd;
+                  baseOffR := IntInf.+ (bOff, IntInf.fromInt totalLen)
+                end
+            end
+
+          (* Decide whether to flush completed lines accumulated BEFORE the current line
+             [lineNoEolStart..lineNoEolEnd) when `lineSlice` is appended; also returns whether
+             the current line itself was consumed as a closing delimiter of an already-flushed
+             continuation fence/math block. *)
+          fun processNormalLine (src : string, a : int, b : int, lineWithEolOpt : string option, afterLineIdx : int) : unit =
+            let
+              val firstCh = firstNonSpaceChar (src, a, b)
+              val blank = not (Option.isSome firstCh)
+              val indented =
+                if b > a then
+                  let val c0 = String.sub (src, a) in c0 = #" " orelse c0 = #"\t" end
+                else false
+
+              fun getLineStr () =
+                if a = 0 andalso b = String.size src then src
+                else String.substring (src, a, b - a)
+
+              val (fenceOpenOpt, toggledMath) =
+                if not (Option.isSome (!fenceR) orelse !inMathR) andalso
+                   not (firstCh = SOME #"`" orelse firstCh = SOME #"~" orelse (mathEnabled andalso firstCh = SOME #"$"))
+                then (NONE, false)
+                else
+                  case !fenceR of
+                    SOME (ch, cnt, _) =>
+                      if firstCh = SOME ch then
+                        if MdBlocks.closesFence ((ch, cnt, 0, ""), MdBlocks.expandLead (getLineStr ())) then (SOME false, false)
+                        else (NONE, false)
+                      else (NONE, false)
+                  | NONE =>
+                      if !inMathR then
+                        if mathEnabled andalso firstCh = SOME #"$" andalso MdBlocks.isMathFence (MdBlocks.expandLead (getLineStr ()))
+                        then (NONE, true)
+                        else (NONE, false)
+                      else
+                        case firstCh of
+                          SOME #"`" =>
+                            (case MdBlocks.fence (MdBlocks.expandLead (getLineStr ())) of
+                               SOME _ => (SOME true, false)
+                             | NONE => (NONE, false))
+                        | SOME #"~" =>
+                            (case MdBlocks.fence (MdBlocks.expandLead (getLineStr ())) of
+                               SOME _ => (SOME true, false)
+                             | NONE => (NONE, false))
+                        | SOME #"$" =>
+                            if mathEnabled andalso MdBlocks.isMathFence (MdBlocks.expandLead (getLineStr ()))
+                            then (NONE, true)
+                            else (NONE, false)
+                        | _ => (NONE, false)
+
+              fun openFenceVal () =
+                case MdBlocks.fence (MdBlocks.expandLead (getLineStr ())) of
+                  SOME (ch, cnt, _, info) => SOME (ch, cnt, info)
+                | NONE => NONE
+            in
+              (* 1. If we are closing a continuation fence or continuation math block whose opener
+                    was already flushed in an earlier 64 KiB chunk: *)
+              if (Option.isSome (!contFenceR) andalso fenceOpenOpt = SOME false) orelse (!contMathR andalso toggledMath) then
+                let
+                  val lineBytes =
+                    case lineWithEolOpt of
+                      SOME s => (pushChunkSeg (!segStartR); String.size s)
+                    | NONE =>
+                        let val prevSeg = !segStartR
+                            val () = if a > prevSeg then pushChunkSeg a else ()
+                            val () = segStartR := afterLineIdx
+                        in afterLineIdx - a end
+                in
+                  flushPendingLines false;
+                  fenceR := NONE;
+                  contFenceR := NONE;
+                  inMathR := false;
+                  contMathR := false;
+                  prevBlankR := false;
+                  baseOffR := IntInf.+ (!baseOffR, IntInf.fromInt lineBytes);
+                  baseLineR := !baseLineR + 1
+                end
+              else
+                let
+                  val curLinesBytes =
+                    case lineWithEolOpt of
+                      SOME _ => !linesBytesR
+                    | NONE => !linesBytesR + (a - !segStartR)
+                  (* Flush BEFORE appending this line if safe cut or bounded buffer limit reached *)
+                  val shouldFlushBefore =
+                    if Option.isSome (!fenceR) orelse !inMathR then
+                      curLinesBytes >= hardFlushThreshold
+                    else if !prevBlankR andalso curLinesBytes >= safeFlushThreshold andalso not indented then
+                      true
+                    else if curLinesBytes >= forcedFlushThreshold andalso not indented then
+                      true
+                    else
+                      curLinesBytes >= hardFlushThreshold
+                  val () =
+                    if shouldFlushBefore then
+                      let
+                        val () =
+                          case lineWithEolOpt of
+                            SOME _ => ()
+                          | NONE => pushChunkSeg a
+                        val wasFence = !fenceR
+                        val wasMath = !inMathR
+                      in
+                        flushPendingLines false;
+                        if Option.isSome wasFence andalso not (Option.isSome (!contFenceR)) then
+                          contFenceR := wasFence
+                        else ();
+                        if wasMath andalso not (!contMathR) then
+                          contMathR := true
+                        else ()
+                      end
+                    else ()
+                in
+                  (case lineWithEolOpt of
+                     SOME fullLine => pushCompletedChunk (fullLine, String.size fullLine)
+                   | NONE => ());
+                  linesCountR := !linesCountR + 1;
+                  (case fenceOpenOpt of
+                     SOME true => fenceR := openFenceVal ()
+                   | SOME false => fenceR := NONE
+                   | NONE => ());
+                  if toggledMath then inMathR := not (!inMathR) else ();
+                  prevBlankR := blank
+                end
+            end
+
+          fun processCompleteLine (src : string, a : int, b : int, lineWithEolOpt : string option, afterLineIdx : int) : unit =
+            if !pastFmR then
+              processNormalLine (src, a, b, lineWithEolOpt, afterLineIdx)
             else
               let
-                fun findEol j =
-                  if j >= n then NONE
-                  else if String.sub (buf, j) = #"\n" then SOME (j, j + 1)
-                  else if String.sub (buf, j) = #"\r" then
-                    if j + 1 < n andalso String.sub (buf, j + 1) = #"\n" then SOME (j, j + 2)
-                    else if j + 1 < n then SOME (j, j + 1)
-                    else NONE
-                  else findEol (j + 1)
+                val rawNoEol = if a = 0 andalso b = String.size src then src else String.substring (src, a, b - a)
+                val lineWithBytes =
+                  case lineWithEolOpt of
+                    SOME s => String.size s
+                  | NONE => afterLineIdx - a
               in
-                case findEol i of
-                  NONE => NONE
-                | SOME (ce, nextI) =>
-                    let
-                      val line = String.substring (buf, i, ce - i)
-                      val fst' = updateFence (fst, line)
-                      val blank = MdBlocks.isBlank line
-                    in
-                      if not (Option.isSome fst') andalso blank andalso nextI >= 4096 andalso not prevBlank then
-                        (* Check that the following line (if present) isn't indented >= 4 (list continuation) *)
-                        if nextI < n andalso (String.sub (buf, nextI) = #" " orelse String.sub (buf, nextI) = #"\t") then
-                          scan (nextI, lineCount + 1, fst', true)
-                        else
-                          SOME (nextI, lineCount + 1)
+                case !fmScanR of
+                  FmScanStart =>
+                    let val tFirst = MdBlocks.trimRight (stripUtf8Bom rawNoEol) in
+                      if tFirst = "---" then
+                        (case lineWithEolOpt of SOME s => pushCompletedChunk (s, lineWithBytes) | NONE => ();
+                         linesCountR := !linesCountR + 1;
+                         fmScanR := FmScanYaml)
+                      else if tFirst = "+++" then
+                        (case lineWithEolOpt of SOME s => pushCompletedChunk (s, lineWithBytes) | NONE => ();
+                         linesCountR := !linesCountR + 1;
+                         fmScanR := FmScanToml)
+                      else if tFirst = "{" then
+                        (case lineWithEolOpt of SOME s => pushCompletedChunk (s, lineWithBytes) | NONE => ();
+                         linesCountR := !linesCountR + 1;
+                         fmScanR := FmScanJson 1)
                       else
-                        scan (nextI, lineCount + 1, fst', blank)
+                        (pastFmR := true;
+                         processNormalLine (src, a, b, lineWithEolOpt, afterLineIdx))
+                    end
+                | FmScanYaml =>
+                    let val tl = MdBlocks.trimRight rawNoEol in
+                      (case lineWithEolOpt of SOME s => pushCompletedChunk (s, lineWithBytes) | NONE => pushChunkSeg afterLineIdx);
+                      linesCountR := !linesCountR + 1;
+                      if tl = "---" orelse tl = "..." then
+                        (flushPendingLines true; pastFmR := true; fmScanR := FmScanStart; prevBlankR := false)
+                      else if !linesBytesR >= maxFrontmatterWaitBytes then
+                        (flushPendingLines false; pastFmR := true; fmScanR := FmScanStart)
+                      else ()
+                    end
+                | FmScanToml =>
+                    let val tl = MdBlocks.trimRight rawNoEol in
+                      (case lineWithEolOpt of SOME s => pushCompletedChunk (s, lineWithBytes) | NONE => pushChunkSeg afterLineIdx);
+                      linesCountR := !linesCountR + 1;
+                      if tl = "+++" then
+                        (flushPendingLines true; pastFmR := true; fmScanR := FmScanStart; prevBlankR := false)
+                      else if !linesBytesR >= maxFrontmatterWaitBytes then
+                        (flushPendingLines false; pastFmR := true; fmScanR := FmScanStart)
+                      else ()
+                    end
+                | FmScanJson depth =>
+                    let
+                      val tl = MdBlocks.trim rawNoEol
+                      val d' = CharVector.foldl (fn (#"{", d) => d + 1 | (#"}", d) => d - 1 | (_, d) => d) depth rawNoEol
+                    in
+                      (case lineWithEolOpt of SOME s => pushCompletedChunk (s, lineWithBytes) | NONE => pushChunkSeg afterLineIdx);
+                      linesCountR := !linesCountR + 1;
+                      if d' = 0 andalso tl = "}" then
+                        (flushPendingLines true; pastFmR := true; fmScanR := FmScanStart; prevBlankR := false)
+                      else if !linesBytesR >= maxFrontmatterWaitBytes then
+                        (flushPendingLines false; pastFmR := true; fmScanR := FmScanStart)
+                      else fmScanR := FmScanJson d'
                     end
               end
+
+          (* Resolve any trailing bare '\r' left at the end of previous chunk's tailRev *)
+          val scanStartIdx =
+            if !pendingCrR then
+              let
+                val tailStr = joinRev (!tailRevR, !tailBytesR)
+                val noCrStr =
+                  if String.size tailStr > 0 andalso String.sub (tailStr, String.size tailStr - 1) = #"\r" then
+                    String.substring (tailStr, 0, String.size tailStr - 1)
+                  else tailStr
+              in
+                tailRevR := [];
+                tailBytesR := 0;
+                pendingCrR := false;
+                if String.sub (chunk, 0) = #"\n" then
+                  (processCompleteLine (noCrStr, 0, String.size noCrStr, SOME (tailStr ^ "\n"), 1);
+                   segStartR := 1;
+                   1)
+                else
+                  (processCompleteLine (noCrStr, 0, String.size noCrStr, SOME tailStr, 0);
+                   segStartR := 0;
+                   0)
+              end
+            else 0
+
+          fun scanChunk (i : int, lineStartInChunk : int) =
+            if i >= chunkLen then
+              if lineStartInChunk < chunkLen then
+                (* Incomplete trailing line or trailing bare '\r' at chunk end *)
+                let
+                  val () = pushChunkSeg lineStartInChunk
+                  val rem =
+                    if lineStartInChunk = 0 then chunk
+                    else String.extract (chunk, lineStartInChunk, NONE)
+                  val remLen = chunkLen - lineStartInChunk
+                  val lastIsCr = String.sub (chunk, chunkLen - 1) = #"\r"
+                in
+                  segStartR := chunkLen;
+                  tailRevR := rem :: !tailRevR;
+                  tailBytesR := !tailBytesR + remLen;
+                  pendingCrR := lastIsCr;
+                  if not lastIsCr andalso !tailBytesR >= maxSingleLineBytes then
+                    (flushPendingLines false;
+                     if Option.isSome (!fenceR) andalso not (Option.isSome (!contFenceR)) then
+                       contFenceR := !fenceR
+                     else ();
+                     if !inMathR andalso not (!contMathR) then
+                       contMathR := true
+                     else ();
+                     flushSingleLongTail ())
+                  else ()
+                end
+              else
+                pushChunkSeg chunkLen
+            else
+              let val c = String.sub (chunk, i) in
+                if c = #"\n" then
+                  let val after = i + 1 in
+                    if !tailBytesR > 0 then
+                      let
+                        val tailPrefix = joinRev (!tailRevR, !tailBytesR)
+                        val chunkHead = String.substring (chunk, lineStartInChunk, i - lineStartInChunk)
+                        val noEol = tailPrefix ^ chunkHead
+                        val withEol = noEol ^ "\n"
+                      in
+                        tailRevR := [];
+                        tailBytesR := 0;
+                        pendingCrR := false;
+                        segStartR := after;
+                        processCompleteLine (noEol, 0, String.size noEol, SOME withEol, after)
+                      end
+                    else
+                      processCompleteLine (chunk, lineStartInChunk, i, NONE, after);
+                    scanChunk (after, after)
+                  end
+                else if c = #"\r" then
+                  if i + 1 >= chunkLen then
+                    (* Ends with '\r' at end of chunk: defer until next chunk or EOF *)
+                    let
+                      val rem =
+                        if lineStartInChunk = 0 then chunk
+                        else String.extract (chunk, lineStartInChunk, NONE)
+                    in
+                      pushChunkSeg lineStartInChunk;
+                      segStartR := chunkLen;
+                      tailRevR := rem :: !tailRevR;
+                      tailBytesR := !tailBytesR + (chunkLen - lineStartInChunk);
+                      pendingCrR := true
+                    end
+                  else
+                    let
+                      val eolLen = if String.sub (chunk, i + 1) = #"\n" then 2 else 1
+                      val after = i + eolLen
+                      val eolStr = if eolLen = 2 then "\r\n" else "\r"
+                    in
+                      if !tailBytesR > 0 then
+                        let
+                          val tailPrefix = joinRev (!tailRevR, !tailBytesR)
+                          val chunkHead = String.substring (chunk, lineStartInChunk, i - lineStartInChunk)
+                          val noEol = tailPrefix ^ chunkHead
+                          val withEol = noEol ^ eolStr
+                        in
+                          tailRevR := [];
+                          tailBytesR := 0;
+                          pendingCrR := false;
+                          segStartR := after;
+                          processCompleteLine (noEol, 0, String.size noEol, SOME withEol, after)
+                        end
+                      else
+                        processCompleteLine (chunk, lineStartInChunk, i, NONE, after);
+                      scanChunk (after, after)
+                    end
+                else
+                  scanChunk (i + 1, lineStartInChunk)
+              end
+
+          val () =
+            if scanStartIdx < chunkLen then
+              scanChunk (scanStartIdx, scanStartIdx)
+            else ()
+
+          (* Suppress unused warning on helper *)
+          val _ = scanStartIdx
+          val st' : stream_state = {
+            cfg = cfg,
+            linesRev = !linesRevR,
+            linesBytes = !linesBytesR,
+            linesCount = !linesCountR,
+            tailRev = !tailRevR,
+            tailBytes = !tailBytesR,
+            pendingCr = !pendingCrR,
+            pastFm = !pastFmR,
+            fmScan = !fmScanR,
+            fence = !fenceR,
+            contFence = !contFenceR,
+            inMath = !inMathR,
+            contMath = !contMathR,
+            prevBlank = !prevBlankR,
+            baseOff = !baseOffR,
+            baseLine = !baseLineR,
+            started = true,
+            totalBytes = nt,
+            defs = !defsR,
+            lastEndPos = !lastEndPosR
+          }
         in
-          scan (0, 0, NONE, false)
+          (startEv @ List.concat (List.rev (!evChunksRevR)), st')
+        end
+    end
+
+  fun finishState (st : stream_state) : (event * MdPos.span) list =
+    let
+      val cfg = #cfg st
+      val srcName = MdConfig.sourceNameOf cfg
+      val startEv =
+        if #started st then []
+        else [(DocumentStart, {source = srcName, startPos = MdPos.start, endPos = MdPos.start})]
+      val totalRem = #linesBytes st + #tailBytes st
+      val cfgEff = if #pastFm st orelse IntInf.> (#baseOff st, 0) then MdConfig.withFrontmatter false cfg else cfg
+    in
+      if totalRem = 0 then
+        let
+          val endSp = {source = srcName, startPos = #lastEndPos st, endPos = #lastEndPos st}
+        in
+          startEv @ [(DocumentEnd, endSp)]
+        end
+      else
+        let
+          val buf = CharBuf.new totalRem
+          fun push [] = ()
+            | push (x :: xs) = (push xs; CharBuf.pushString (buf, x))
+          val () = push (#linesRev st)
+          val () = push (#tailRev st)
+          val rem = CharBuf.toString buf
+        in
+          case #contFence st of
+            SOME (_, _, info) =>
+              let
+                val bOff = #baseOff st
+                val bLine = #baseLine st
+                val spStart : MdPos.pos = {byteOffset = bOff, bitOffset = 0, line = bLine, column = 1}
+                val spEnd = makeEndPos (bOff, totalRem, bLine, #linesCount st)
+                val sp : MdPos.span = {source = srcName, startPos = spStart, endPos = spEnd}
+                val endSp = {source = srcName, startPos = spEnd, endPos = spEnd}
+              in
+                startEv @ [(CodeBlock {info = info, fenced = true, text = rem}, sp), (DocumentEnd, endSp)]
+              end
+          | NONE =>
+              if #contMath st then
+                let
+                  val bOff = #baseOff st
+                  val bLine = #baseLine st
+                  val spStart : MdPos.pos = {byteOffset = bOff, bitOffset = 0, line = bLine, column = 1}
+                  val spEnd = makeEndPos (bOff, totalRem, bLine, #linesCount st)
+                  val sp : MdPos.span = {source = srcName, startPos = spStart, endPos = spEnd}
+                  val endSp = {source = srcName, startPos = spEnd, endPos = spEnd}
+                in
+                  startEv @ [(MathBlock rem, sp), (DocumentEnd, endSp)]
+                end
+              else
+                let
+                  val (doc, _) = MdBlocks.parseDocumentWithDefs (cfgEff, #defs st) rem
+                  val evs = docToEvents (#baseOff st, #baseLine st, doc)
+                  val docEndSp = shiftSpan (#baseOff st, #baseLine st) (#span doc)
+                  val endSp = {source = srcName, startPos = #endPos docEndSp, endPos = #endPos docEndSp}
+                in
+                  startEv @ evs @ [(DocumentEnd, endSp)]
+                end
         end
     end
 
   (* ---- Pull reader ---- *)
   type reader = {
-    cfg : MdConfig.config,
     refill : unit -> string option,
-    started : bool ref,
+    state : stream_state ref,
     eof : bool ref,
     done : bool ref,
-    pending : string ref,
-    baseOff : int ref,
-    baseLine : int ref,
-    queue : (event * MdPos.span) list ref,
-    totalBytes : int ref
+    queue : (event * MdPos.span) list ref
   }
 
   fun makePullReader (cfg : MdConfig.config, refill : unit -> string option, wholeOpt : string option) : reader =
@@ -240,30 +860,20 @@ struct
           val all = (DocumentStart, startSp) :: docToEvents (0, 1, doc) @ [(DocumentEnd, endSp)]
         in
           {
-            cfg = cfg,
             refill = fn () => NONE,
-            started = ref true,
+            state = ref (initState cfg),
             eof = ref true,
             done = ref true,
-            pending = ref "",
-            baseOff = ref 0,
-            baseLine = ref 1,
-            queue = ref all,
-            totalBytes = ref (String.size s)
+            queue = ref all
           }
         end
     | NONE =>
         {
-          cfg = cfg,
           refill = refill,
-          started = ref false,
+          state = ref (initState cfg),
           eof = ref false,
           done = ref false,
-          pending = ref "",
-          baseOff = ref 0,
-          baseLine = ref 1,
-          queue = ref [],
-          totalBytes = ref 0
+          queue = ref []
         }
 
   fun fromString cfg s = makePullReader (cfg, fn () => NONE, SOME s)
@@ -277,10 +887,18 @@ struct
       | SOME sl => SOME (Byte.unpackStringVec sl), NONE)
 
   fun fromBinStream cfg ins =
-    makePullReader (cfg, fn () =>
-      let val v = BinIO.inputN (ins, 16384) in
-        if Word8Vector.length v = 0 then NONE else SOME (Byte.bytesToString v)
-      end, NONE)
+    let
+      val lim = Option.map IntInf.fromInt (#maxInputBytes (MdConfig.limitsOf cfg))
+      val pb = PullBuf.fromInstream {instream = ins, chunkSize = 16384, maxBytes = lim}
+    in
+      makePullReader (cfg, fn () =>
+        let
+          val v = PullBuf.takeUpTo (pb, 16384)
+            handle PullBuf.StreamLimitExceeded _ => limitErr ()
+        in
+          if Word8Vector.length v = 0 then NONE else SOME (Byte.bytesToString v)
+        end, NONE)
+    end
 
   fun fromTextStream cfg ins =
     makePullReader (cfg, fn () =>
@@ -293,78 +911,27 @@ struct
       ev :: rest => (#queue r := rest; SOME ev)
     | [] =>
         if !(#done r) then NONE
-        else if not (!(#started r)) then
-          let
-            val sp = {source = MdConfig.sourceNameOf (#cfg r), startPos = MdPos.start, endPos = MdPos.start}
-          in
-            #started r := true;
-            SOME (DocumentStart, sp)
-          end
         else
           let
-            val lim = MdConfig.limitsOf (#cfg r)
             fun pump () =
               if !(#eof r) then
                 let
-                  val rem = !(#pending r)
-                  val bOff = !(#baseOff r)
-                  val bLine = !(#baseLine r)
-                  val () = #pending r := ""
+                  val evs = finishState (!(#state r))
                   val () = #done r := true
-                  val cfgEff = if bOff > 0 then MdConfig.withFrontmatter false (#cfg r) else #cfg r
-                  val evs =
-                    if String.size rem = 0 then []
-                    else docToEvents (bOff, bLine, MdBlocks.parseDocument cfgEff rem)
-                  val endOff = bOff + String.size rem
-                  val endSp = {source = MdConfig.sourceNameOf (#cfg r),
-                               startPos = {byteOffset = endOff, line = bLine, column = 1},
-                               endPos = {byteOffset = endOff, line = bLine, column = 1}}
                 in
-                  #queue r := evs @ [(DocumentEnd, endSp)];
+                  #queue r := evs;
                   next r
                 end
               else
-                case findSafeFlushCut (!(#pending r), false, 16384) of
-                  SOME (cutBytes, cutLines) =>
-                    let
-                      val buf = !(#pending r)
-                      val chunk = String.substring (buf, 0, cutBytes)
-                      val restBuf = String.extract (buf, cutBytes, NONE)
-                      val bOff = !(#baseOff r)
-                      val bLine = !(#baseLine r)
-                      val cfgEff = if bOff > 0 then MdConfig.withFrontmatter false (#cfg r) else #cfg r
-                      val evs = docToEvents (bOff, bLine, MdBlocks.parseDocument cfgEff chunk)
-                    in
-                      #pending r := restBuf;
-                      #baseOff r := bOff + cutBytes;
-                      #baseLine r := bLine + cutLines;
-                      #queue r := evs;
-                      next r
+                case (#refill r) () of
+                  NONE => (#eof r := true; pump ())
+                | SOME chunk =>
+                    let val (evs, st') = feedChunk (!(#state r), chunk) in
+                      #state r := st';
+                      case evs of
+                        [] => pump ()
+                      | _ => (#queue r := evs; next r)
                     end
-                | NONE =>
-                    (case (#refill r) () of
-                       NONE => (#eof r := true; pump ())
-                     | SOME more =>
-                         if String.size more = 0 then pump ()
-                         else
-                           let
-                             val nt = !(#totalBytes r) + String.size more
-                             val () =
-                               case #maxInputBytes lim of
-                                 SOME m =>
-                                   if nt > m then
-                                     raise MdPos.MdError {
-                                       category = MdPos.Limit, code = "L001",
-                                       message = "input exceeds maxInputBytes limit",
-                                       span = MdPos.emptySpan, context = NONE
-                                     }
-                                   else ()
-                               | NONE => ()
-                           in
-                             #totalBytes r := nt;
-                             #pending r := !(#pending r) ^ more;
-                             pump ()
-                           end)
           in
             pump ()
           end
@@ -392,57 +959,17 @@ struct
   fun toList r =
     List.rev (fold (fn (ev, sp, acc) => (ev, sp) :: acc) [] r)
 
-  (* ---- Pure incremental push decoder (guaranteed identical to fromBytes!) ---- *)
-  type push_decoder = {
-    cfg : MdConfig.config,
-    chunksRev : string list,
-    totalBytes : int,
-    started : bool
-  }
+  (* ---- Pure bounded-memory incremental push decoder ---- *)
+  type push_decoder = stream_state
 
   fun pushDecoder (cfg : MdConfig.config) : push_decoder =
-    {cfg = cfg, chunksRev = [], totalBytes = 0, started = false}
+    initState cfg
 
   fun feed (dec : push_decoder, slice : Word8VectorSlice.slice) : ((event * MdPos.span) list * push_decoder) =
-    let
-      val chunk = Byte.unpackStringVec slice
-      val nt = #totalBytes dec + String.size chunk
-      val () =
-        case #maxInputBytes (MdConfig.limitsOf (#cfg dec)) of
-          SOME m =>
-            if nt > m then
-              raise MdPos.MdError {
-                category = MdPos.Limit, code = "L001",
-                message = "input exceeds maxInputBytes limit",
-                span = MdPos.emptySpan, context = NONE
-              }
-            else ()
-        | NONE => ()
-      val startEv =
-        if #started dec then []
-        else [(DocumentStart, {source = MdConfig.sourceNameOf (#cfg dec), startPos = MdPos.start, endPos = MdPos.start})]
-      val dec' : push_decoder = {
-        cfg = #cfg dec,
-        chunksRev = if String.size chunk = 0 then #chunksRev dec else chunk :: #chunksRev dec,
-        totalBytes = nt,
-        started = true
-      }
-    in
-      (startEv, dec')
-    end
+    feedChunk (dec, Byte.unpackStringVec slice)
 
   fun finishPush (dec : push_decoder) : (event * MdPos.span) list =
-    let
-      val full = String.concat (List.rev (#chunksRev dec))
-      val doc = MdBlocks.parseDocument (#cfg dec) full
-      val srcName = MdConfig.sourceNameOf (#cfg dec)
-      val startEv =
-        if #started dec then []
-        else [(DocumentStart, {source = srcName, startPos = MdPos.start, endPos = MdPos.start})]
-      val endSp = {source = srcName, startPos = #endPos (#span doc), endPos = #endPos (#span doc)}
-    in
-      startEv @ docToEvents (0, 1, doc) @ [(DocumentEnd, endSp)]
-    end
+    finishState dec
 
   (* ---- Symmetric streaming HTML & Markdown writers ---- *)
   datatype writer_mode =
@@ -560,9 +1087,9 @@ struct
             case ev of
               DocumentStart => ()
             | DocumentEnd => ()
-            | Frontmatter {kind = FmYaml, raw} => out ("---" ^ nl ^ raw ^ "---" ^ nl ^ nl)
-            | Frontmatter {kind = FmToml, raw} => out ("+++" ^ nl ^ raw ^ "+++" ^ nl ^ nl)
-            | Frontmatter {kind = FmJson, raw} => out (raw ^ nl ^ nl)
+            | Frontmatter {kind = MdAst.FmYaml, raw} => out ("---" ^ nl ^ raw ^ "---" ^ nl ^ nl)
+            | Frontmatter {kind = MdAst.FmToml, raw} => out ("+++" ^ nl ^ raw ^ "+++" ^ nl ^ nl)
+            | Frontmatter {kind = MdAst.FmJson, raw} => out (raw ^ nl ^ nl)
             | HeadingStart {level, ...} => out (CharVector.tabulate (level, fn _ => #"#") ^ " ")
             | HeadingEnd _ => out (nl ^ nl)
             | ParagraphStart => ()

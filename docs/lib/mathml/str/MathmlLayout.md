@@ -1,6 +1,6 @@
 # structure MathmlLayout
 
-[Mathematical Markup Language](../README.md) &rsaquo; XML &rsaquo; [Structures](../structures.md) &rsaquo; **MathmlLayout**
+[Mathematical Markup Language](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **MathmlLayout**
 
 |  |  |
 | --- | --- |

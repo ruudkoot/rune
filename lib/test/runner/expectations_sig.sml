@@ -27,7 +27,7 @@
      nothing until the date the reason begins with (`QUARANTINE`, with
      `until YYYY-MM-DD:`); after it the line is stale.
 
-   Area: Running tests *)
+   Area: Testing *)
 signature EXPECTATIONS =
 sig
   (* What a category means. *)

@@ -40,7 +40,7 @@ struct
         (ignore (OdfOds.readSheetCells (OdfOds.fromPackage pkg, "Bomb")); false)
         handle OdfPackage.OdfError {kind = OdfPackage.SecurityLimitExceeded, ...} => true
       val caughtStream =
-        (OdfOdsStream.appRows OdfOds.defaultReadLimits (pkg, fn _ => ()); false)
+        (OdfOdsStream.appRows OdfOds.defaultReadLimits pkg (fn _ => ()); false)
         handle OdfPackage.OdfError {kind = OdfPackage.SecurityLimitExceeded, ...} => true
       val () = OdfPackage.close pkg
     in
@@ -183,10 +183,17 @@ struct
 
       val ed = OdfOdt.createEditor {version = OdfNs.V1_3}
       val () = OdfOdt.appendParagraph ed {text = "original", styleName = NONE}
-      val key = XmlDsig.EcdsaP256Key {d = IntInf.fromInt 424242}
+      fun hexBytes s =
+        Word8Vector.tabulate (String.size s div 2, fn i =>
+          valOf (Word8.fromString (String.substring (s, i * 2, 2))))
+      val key = XmlDsig.PrivEd25519 {
+        seed = hexBytes "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+        pub = hexBytes "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+      }
       val cert = XmlDsig.makeSelfSignedCertDer {subjectCn = "BombTest", privateKey = key}
+      val alg = Option.valOf (XmlDsig.parseSigUri "http://www.w3.org/2021/04/xmldsig-more#eddsa-ed25519")
       val () = OdfPackage.signEditor (OdfOdt.packageEditor ed) {
-        algorithm = XmlDsig.EcdsaSha256, privateKey = key, certificateDer = cert,
+        algorithm = alg, privateKey = key, certificateDer = cert,
         signingTime = NONE, includeXades = true
       }
       val signed = OdfOdt.commitToBytes OdfPackage.defaultWriteOptions ed
@@ -213,11 +220,11 @@ struct
     let
       val tmpPath = OS.FileSys.tmpName ()
       val w = OdfOdsStream.writeToFile {version = OdfNs.V1_3, zipOptions = Zip.defaultWriteOptions} tmpPath
-      val () = OdfOdsStream.beginSheet w "Big10K"
+      val shw = OdfOdsStream.beginSheet w "Big10K"
       fun writeRows i =
         if i >= 10000 then ()
         else
-          (OdfOdsStream.writeRow w [
+          (OdfOdsStream.writeRow shw [
              OdfOds.CellFloat (Real.fromInt i),
              OdfOds.CellString ("Row-" ^ Int.toString i),
              OdfOds.CellFloat (Real.fromInt i * 1.25),
@@ -227,18 +234,46 @@ struct
            ];
            writeRows (i + 1))
       val () = writeRows 0
+      val () = OdfOdsStream.endSheet shw
       val () = OdfOdsStream.finishWriter w
 
       val pkg = OdfPackage.openFile tmpPath
       val ok30 = OdfPackage.mimetypeOffset30Ok pkg
       val (rowsSeen, cellsSeen) =
-        OdfOdsStream.foldRows OdfOds.defaultReadLimits (pkg, fn (r, (rs, cs)) => (rs + 1, cs + length (#cells r)), (0, 0))
+        OdfOdsStream.foldRows OdfOds.defaultReadLimits pkg (fn (r, (rs, cs)) => (rs + 1, cs + length (#cells r))) (0, 0)
       val () = OdfPackage.close pkg
       val () = (OS.FileSys.remove tmpPath) handle OS.SysErr _ => ()
     in
       need (ok30, "streamed 10k .ods missing offset-30 mimetype");
       need (rowsSeen = 10000 andalso cellsSeen = 60000,
         "streamed 10k .ods expected 10000 rows / 60000 cells, got " ^ Int.toString rowsSeen ^ "/" ^ Int.toString cellsSeen)
+    end
+
+  (* 11. Bug #10: Encrypted entry claiming small uncompressedSize (16) but compressing 256 KiB bomb *)
+  fun testEncryptedDeflateBomb () =
+    let
+      val prof : OdfCrypto.encrypt_profile = {
+        cipher = OdfCrypto.Aes256Gcm,
+        kdf = OdfCrypto.Pbkdf2Sha256 {iterations = 50},
+        rngSeed = SOME 0w11
+      }
+      val payload = Word8Vector.tabulate (262144, fn _ => 0wx00)
+      val {ciphertext, meta} = OdfCrypto.encryptEntry prof {password = "pw", plaintext = payload}
+      val liedMeta : OdfCrypto.entry_encryption = {
+        cipher = #cipher meta, kdf = #kdf meta, startKey = #startKey meta,
+        checksum = #checksum meta, checksumBytes = #checksumBytes meta,
+        salt = #salt meta, iv = #iv meta, keySize = #keySize meta,
+        uncompressedSize = IntInf.fromInt 16
+      }
+      val lim : OdfCrypto.decrypt_limits = {
+        maxPbkdf2Iterations = 2000000, maxArgon2MemoryKiB = 262144,
+        maxArgon2Iterations = 16, maxUncompressedBytes = SOME (IntInf.fromInt 4096)
+      }
+      val caught =
+        (ignore (OdfCrypto.decryptEntry lim {password = "pw", ciphertext = ciphertext, meta = liedMeta}); false)
+        handle OdfCrypto.OdfCryptoError {kind = OdfCrypto.LimitExceeded, ...} => true
+    in
+      need (caught, "encrypted DEFLATE bomb bypassing manifest uncompressedSize not blocked")
     end
 
   fun main () =
@@ -250,7 +285,8 @@ struct
      testKdfDosCaps ();
      testTamperGuards ();
      testStreaming10kRows ();
-     print "PASS odf-bomb-bound: 9/9 adversarial bomb guards + 10000x6 streaming .ods inside 16 MiB fixed heap\n")
+     testEncryptedDeflateBomb ();
+     print "PASS odf-bomb-bound: 10/10 adversarial bomb guards + 10000x6 streaming .ods inside 16 MiB fixed heap\n")
 end
 
 val () = OdfBombBound.main ()

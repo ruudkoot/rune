@@ -4,8 +4,8 @@
 structure CryptoSymmetricTests =
 struct
   fun check msg b = Expect.that (msg, b)
-  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.toBytes s))
-  fun toHex v = Hex.fromBytes (Byte.bytesToString v)
+  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.decodeString s))
+  fun toHex v = Hex.encodeString (Byte.bytesToString v)
 
   fun testAesFips197AndModes () =
     let
@@ -57,7 +57,7 @@ struct
         if i = Word8Vector.length cbcCt - 1 then Word8.xorb (Word8Vector.sub (cbcCt, i), 0w1) else Word8Vector.sub (cbcCt, i))
       val badPadCaught =
         (ignore (Aes.cbcDecryptPkcs7 {key = k128, iv = iv16, data = cbcBad}); false)
-        handle Aes.AesError {code = "AES-PAD", ...} => true
+        handle CryptoError.CryptoError {code = "AES-PAD", ...} => true
     in
       check "FIPS 197 AES-128 enc/dec" (toHex c128 = "3925841d02dc09fbdc118597196a0b32" andalso d128 = p128);
       check "FIPS 197 AES-256 enc/dec" (toHex c256 = "8ea2b7ca516745bfeafc49904b496089" andalso d256 = p256);
@@ -125,13 +125,8 @@ struct
         "77d6576238657b203b19ca42c18a0497f16b4844e3074ae8dfdffa3fede21442" ^
         "fcd0069ded0948f8326a753a0fc81f17e8d3e0fb2e0d3628cf35e20c38d18906"
 
-      (* RFC 8448 Section 3 TLS 1.3 HKDF-Expand-Label KAT *)
+      (* RFC 8448 Section 3 HKDF-Extract early secret check *)
       val earlySecret = HkdfSha256.extract {salt = Word8Vector.fromList [], ikm = Word8Vector.tabulate (32, fn _ => 0w0)}
-      val earlySecret = Kdf.tls13Extract {hash = Kdf.KdfSha256, salt = Word8Vector.fromList [], ikm = Word8Vector.tabulate (32, fn _ => 0w0)}
-      val derived = Kdf.tls13DeriveSecret {
-        hash = Kdf.KdfSha256, secret = earlySecret, label = "derived",
-        transcriptHash = Sha256.digestBytes (Word8Vector.fromList [])
-      }
       (* Pre-expanded CryptoAead.ctx + Aes.gcm_key multi-record roundtrip *)
       val ctxKey = unhex "000102030405060708090a0b0c0d0e0f"
       val ctxNonce = unhex "000102030405060708090a0b"
@@ -158,7 +153,7 @@ struct
     in
       check "RFC 9106 Argon2id KAT" (toHex a2 = "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659");
       check "RFC 7914 scrypt TV1" (toHex sc1 = expSc1);
-      check "RFC 8448 TLS 1.3 Derive-Secret('derived')" (toHex derived = "6f2615a108c702c5678f54fc9dbab69716c076189c48250cebeac3576c3611ba");
+      check "RFC 8448 Section 3 early_secret" (toHex earlySecret = "33ad0a1c607ec03b09e6cd9893680ce210adf300aa1f2660e1b22e10f170f92a");
       check "Pre-expanded CryptoAead.ctx roundtrip" (ctxOpened = SOME (Byte.stringToBytes "pre-expanded gcm") andalso CryptoAead.algOf aeadCtx = CryptoAead.Aes128Gcm);
       check "FIPS 46-3 DES KAT" (toHex desC = "85e813540f0ab405" andalso desD = desP);
       check "3DES-EDE-CBC roundtrip" (tdesRt = msg);
@@ -167,11 +162,29 @@ struct
       check "Blowfish-CFB-64 roundtrip" (bfRt = msg)
     end
 
+  fun testUnifiedCryptoErrorAndHash () =
+    let
+      val emptyV = Word8Vector.fromList []
+      fun raisesCryptoErr f = (ignore (f ()); false) handle CryptoError.CryptoError _ => true | _ => false
+    in
+      check "CryptoError unified across Aes/ChaCha20/CryptoAead/Kdf/LegacyCipher"
+        (raisesCryptoErr (fn () => Aes.expandKey emptyV)
+         andalso raisesCryptoErr (fn () => ChaCha20.crypt {key = emptyV, nonce12 = emptyV, counter = 0w0, data = emptyV})
+         andalso raisesCryptoErr (fn () => CryptoAead.seal {alg = CryptoAead.Aes128Gcm, key = emptyV, nonce = emptyV, aad = emptyV, plaintext = emptyV})
+         andalso raisesCryptoErr (fn () => Kdf.argon2 Kdf.defaultLimits {variant = Kdf.Argon2id, password = emptyV, salt = emptyV, secret = emptyV, associatedData = emptyV, iterations = 1, memoryKiB = 1, lanes = 1, dkLen = 32})
+         andalso raisesCryptoErr (fn () => LegacyCipher.desEncryptBlock (emptyV, emptyV)));
+      check "CryptoHash digestSize consistent"
+        (CryptoHash.digestSize CryptoHash.Sha256 = 32
+         andalso CryptoHash.digestSize CryptoHash.Sha384 = 48
+         andalso CryptoHash.digestSize CryptoHash.Sha512 = 64)
+    end
+
   val tests =
     Test.describe "crypto/symmetric"
       [Test.it "aes-fips197-gcm-ccm-kw" testAesFips197AndModes,
        Test.it "chacha20-poly1305-and-aead" testChaCha20Poly1305AndAead,
-       Test.it "kdfs-and-legacy-ciphers" testKdfsAndLegacyCiphers]
+       Test.it "kdfs-and-legacy-ciphers" testKdfsAndLegacyCiphers,
+       Test.it "unified-crypto-error-and-hash" testUnifiedCryptoErrorAndHash]
 end
 
 structure CryptoSymmetricTestsMain = Main (struct val name = "crypto/symmetric" val tests = CryptoSymmetricTests.tests end)

@@ -5,17 +5,17 @@ terminal sends, the device in raw mode, and an emulator for tests. The
 history of a prompt is kept in a file several sessions share, and the
 editor draws one line or many.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [h](index/h.md) [i](index/i.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [y](index/y.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Terminals
+## Text and terminals
 
 | Signature |  |
 | --- | --- |
 | [`DEVICE`](sig/DEVICE.md) | The terminal as the line editor uses it: the standard input and output, put in raw mode and read key by key, the window's size, and how the terminal measures what it draws. |
 | [`EMULATOR`](sig/EMULATOR.md) | A terminal emulated in memory: what a screen shows after a program has written to it, for testing what a program draws without a terminal. |
-| [`HISTORY`](sig/HISTORY.md) | The history of what was typed at a prompt, kept in a file that several sessions share. |
 | [`KEY`](sig/KEY.md) | Keys: the bytes a terminal sends turned into the keys that were pressed. |
 | [`LINE_EDIT`](sig/LINE_EDIT.md) | A line editor: what is typed at a prompt, edited with Emacs's keys, drawn on a terminal, of one line or many. |
+| [`PROMPT_HISTORY`](sig/PROMPT_HISTORY.md) | The history of what was typed at a prompt, kept in a file that several sessions share. |
 | [`STYLE`](sig/STYLE.md) | The look of text on a terminal: colours and attributes, the escapes of ECMA-48's SGR that give them, and whether a program should use them at all. |
 | [`TERMINAL_SESSION`](sig/TERMINAL_SESSION.md) | Terminal session state shared by interactive loops: OSC 133 marks, partial-line markers, terminal width, and holding the terminal quiet. |
 

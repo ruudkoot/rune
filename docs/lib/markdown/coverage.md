@@ -6,16 +6,16 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`MD`](sig/MD.md) | 15 | 15 | 100% | 14 | 14 |
+| [`MD`](sig/MD.md) | 14 | 14 | 100% | 13 | 13 |
 | [`MD_AST`](sig/MD_AST.md) | 33 | 33 | 100% | 15 | 15 |
-| [`MD_BUILD`](sig/MD_BUILD.md) | 31 | 31 | 100% | 28 | 28 |
+| [`MD_BUILD`](sig/MD_BUILD.md) | 28 | 28 | 100% | 25 | 25 |
 | [`MD_CONFIG`](sig/MD_CONFIG.md) | 46 | 46 | 100% | 28 | 28 |
 | [`MD_CURSOR`](sig/MD_CURSOR.md) | 19 | 19 | 100% | 18 | 18 |
-| [`MD_DOC`](sig/MD_DOC.md) | 43 | 43 | 100% | 41 | 41 |
+| [`MD_DOC`](sig/MD_DOC.md) | 39 | 39 | 100% | 37 | 37 |
 | [`MD_PATH`](sig/MD_PATH.md) | 14 | 14 | 100% | 11 | 11 |
 | [`MD_POS`](sig/MD_POS.md) | 14 | 14 | 100% | 5 | 5 |
 | [`MD_STREAM`](sig/MD_STREAM.md) | 24 | 24 | 100% | 19 | 19 |
-| **all** | 239 | 239 | 100% | 179 | 179 |
+| **all** | 231 | 231 | 100% | 171 | 171 |
 
 ## Members a signature describes
 
@@ -24,7 +24,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-9 structures have a page, with 239 members, of which 239 (100%) are described by a signature.
+9 structures have a page, with 231 members, of which 231 (100%) are described by a signature.
 
 ## Examples that are run
 

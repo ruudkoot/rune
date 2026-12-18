@@ -46,34 +46,6 @@ struct
   fun idx (cols : int, r : int, c : int) : int =
     Int.+ (Int.* (r, cols), c)
 
-  fun listMergeSort (cmp : 'a * 'a -> order) (xs : 'a list) : 'a list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs', []) = xs'
-        | merge (l1 as (x :: xs'), l2 as (y :: ys')) =
-            if cmp (x, y) = GREATER then y :: merge (l1, ys')
-            else x :: merge (xs', l2)
-      fun split (xs, n) =
-        let
-          fun go (0, left, rest) = (List.rev left, rest)
-            | go (k, left, x :: rest) = go (Int.- (k, 1), x :: left, rest)
-            | go (_, left, []) = (List.rev left, [])
-        in
-          go (n, [], xs)
-        end
-      fun sort (xs, n) =
-        if Int.<= (n, 1) then xs
-        else
-          let
-            val m = Int.div (n, 2)
-            val (l, r) = split (xs, m)
-          in
-            merge (sort (l, m), sort (r, Int.- (n, m)))
-          end
-    in
-      sort (xs, List.length xs)
-    end
-
   fun realRoundBall (prec : int, x : RealBall.t) : RealBall.t =
     RealBall.add prec (x, RealBall.zero)
 
@@ -122,6 +94,28 @@ struct
       end
 
   (* ---- Generic array/vector matrix helpers ---- *)
+
+  fun matFromRows (rows : 'a vector vector) : int * int * 'a vector =
+    let
+      val numRows = Vector.length rows
+    in
+      if numRows = 0 then raise LinAlgError "BallLinAlg: empty matrix row vector"
+      else
+        let
+          val numCols = Vector.length (Vector.sub (rows, 0))
+          val () = checkDims (numRows, numCols)
+          fun checkRagged i =
+            if Int.>= (i, numRows) then ()
+            else if op <> (Vector.length (Vector.sub (rows, i)), numCols) then
+              raise LinAlgError "BallLinAlg: ragged matrix rows"
+            else checkRagged (Int.+ (i, 1))
+          val () = checkRagged 1
+          val flat = Vector.tabulate (Int.* (numRows, numCols), fn k =>
+            Vector.sub (Vector.sub (rows, Int.div (k, numCols)), Int.mod (k, numCols)))
+        in
+          (numRows, numCols, flat)
+        end
+    end
 
   fun matFromLists (rows : 'a list list) : int * int * 'a vector =
     case rows of
@@ -203,9 +197,15 @@ struct
 
   (* ---- Real dense matrices: constructors, inspectors, norms, arithmetic ---- *)
 
-  fun realMat (rows : RealBall.t list list) : real_mat =
+  fun realFromRows (rows : RealBall.t vector vector) : real_mat =
+    let val (r, c, d) = matFromRows rows
+    in {rows = r, cols = c, data = d} end
+
+  fun realFromLists (rows : RealBall.t list list) : real_mat =
     let val (r, c, d) = matFromLists rows
     in {rows = r, cols = c, data = d} end
+
+  val realMat = realFromLists
 
   fun realIdentity (n : int) : real_mat =
     let
@@ -406,9 +406,15 @@ struct
 
   (* ---- Complex dense matrices: constructors, inspectors, norms, arithmetic ---- *)
 
-  fun complexMat (rows : ComplexBall.t list list) : complex_mat =
+  fun complexFromRows (rows : ComplexBall.t vector vector) : complex_mat =
+    let val (r, c, d) = matFromRows rows
+    in {rows = r, cols = c, data = d} end
+
+  fun complexFromLists (rows : ComplexBall.t list list) : complex_mat =
     let val (r, c, d) = matFromLists rows
     in {rows = r, cols = c, data = d} end
+
+  val complexMat = complexFromLists
 
   fun complexIdentity (n : int) : complex_mat =
     let
@@ -2652,7 +2658,7 @@ struct
             in
               (RealBall.lower wp eigA, RealBall.upper wp eigA)
             end)
-          val sorted = listMergeSort (fn ((l1, _), (l2, _)) => BigFloat.compare (l1, l2)) rawIntervals
+          val sorted = ListSort.sort (fn ((l1, _), (l2, _)) => BigFloat.compare (l1, l2)) rawIntervals
           fun mergeComps ([], acc) = List.rev acc
             | mergeComps ((lo, hi) :: rest, acc) =
                 let
@@ -3033,7 +3039,7 @@ struct
           EQUAL => BigFloat.compare (RealBall.mid (ComplexBall.im z1), RealBall.mid (ComplexBall.im z2))
         | ord => ord
     in
-      listMergeSort cmpComplex merged
+      ListSort.sort cmpComplex merged
     end
 
   fun complexEigenvalues (prec : int) (a : complex_mat) : ComplexBall.t list =
@@ -3830,7 +3836,7 @@ struct
 
                         fun scanRelations () : IntInf.int list option =
                           let
-                            val order = listMergeSort (fn (i, j) =>
+                            val order = ListSort.sort (fn (i, j) =>
                               BigFloat.compare (BigFloat.abs (Array.sub (yArr, i)),
                                                 BigFloat.abs (Array.sub (yArr, j))))
                               (List.tabulate (n, fn i => i))

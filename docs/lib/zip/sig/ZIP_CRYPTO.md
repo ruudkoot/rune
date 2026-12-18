@@ -1,12 +1,12 @@
 # signature ZIP_CRYPTO
 
-[ZIP archives](../README.md) &rsaquo; Compression &rsaquo; **ZIP_CRYPTO**
+[ZIP archives](../README.md) &rsaquo; Compression and archives &rsaquo; **ZIP_CRYPTO**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 11 of 11 entries documented |
+| Documentation | 13 of 13 entries documented |
 | Tests | not listed |
 | Source | [lib/zip/zip\_crypto\_sig.sml](../../../../lib/zip/zip_crypto_sig.sml) |
 
@@ -43,6 +43,9 @@ sig
   val <a href="#val-newtraditionalencryptor">newTraditionalEncryptor</a> :
     {<a href="#fld-newtraditionalencryptor.password">password</a> : string, <a href="#fld-newtraditionalencryptor.checkbyte">checkByte</a> : Word8.word, <a href="#fld-newtraditionalencryptor.rng">rng</a> : Random.gen}
     -&gt; {cipher : cipher, header12 : Word8Vector.vector, rng : Random.gen}
+  val <a href="#val-newtraditionalencryptorwith">newTraditionalEncryptorWith</a> :
+    {<a href="#fld-newtraditionalencryptorwith.password">password</a> : string, <a href="#fld-newtraditionalencryptorwith.checkbyte">checkByte</a> : Word8.word, <a href="#fld-newtraditionalencryptorwith.rng">rng</a> : Random.gen option}
+    -&gt; {cipher : cipher, header12 : Word8Vector.vector, rng : Random.gen option}
   val <a href="#val-saltlength">saltLength</a> : ZipFormat.aes_strength -&gt; int
   val <a href="#val-newaesdecryptor">newAesDecryptor</a> :
     {<a href="#fld-newaesdecryptor.password">password</a> : string, <a href="#fld-newaesdecryptor.strength">strength</a> : ZipFormat.aes_strength, <a href="#fld-newaesdecryptor.salt">salt</a> : Word8Vector.vector, <a href="#fld-newaesdecryptor.pwdverify">pwdVerify</a> : Word8Vector.vector}
@@ -50,6 +53,9 @@ sig
   val <a href="#val-newaesencryptor">newAesEncryptor</a> :
     {<a href="#fld-newaesencryptor.password">password</a> : string, <a href="#fld-newaesencryptor.strength">strength</a> : ZipFormat.aes_strength, <a href="#fld-newaesencryptor.rng">rng</a> : Random.gen}
     -&gt; {cipher : cipher, salt : Word8Vector.vector, pwdVerify : Word8Vector.vector, rng : Random.gen}
+  val <a href="#val-newaesencryptorwith">newAesEncryptorWith</a> :
+    {<a href="#fld-newaesencryptorwith.password">password</a> : string, <a href="#fld-newaesencryptorwith.strength">strength</a> : ZipFormat.aes_strength, <a href="#fld-newaesencryptorwith.rng">rng</a> : Random.gen option}
+    -&gt; {cipher : cipher, salt : Word8Vector.vector, pwdVerify : Word8Vector.vector, rng : Random.gen option}
   val <a href="#val-processchunk">processChunk</a> : cipher * Word8VectorSlice.slice -&gt; Word8Vector.vector
   val <a href="#val-finishauthtag">finishAuthTag</a> : cipher -&gt; Word8Vector.vector
   val <a href="#val-verifyauthtag">verifyAuthTag</a> : cipher * Word8Vector.vector -&gt; unit
@@ -116,6 +122,22 @@ val newTraditionalEncryptor :
 | <a name="fld-newtraditionalencryptor.checkbyte"></a>`checkByte` | `Word8.word` |  |
 | <a name="fld-newtraditionalencryptor.rng"></a>`rng` | `Random.gen` |  |
 
+### <a name="val-newtraditionalencryptorwith"></a>`newTraditionalEncryptorWith`
+
+```sml
+val newTraditionalEncryptorWith :
+  {password : string, checkByte : Word8.word, rng : Random.gen option}
+  -> {cipher : cipher, header12 : Word8Vector.vector, rng : Random.gen option}
+```
+
+`newTraditionalEncryptorWith {password, checkByte, rng}` creates a ZipCrypto encryptor using [`CryptoRandom.osBytes`](../../crypto/sig/CRYPTO_RANDOM.md#val-osbytes) when `rng = NONE`, or `rng` when `SOME`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-newtraditionalencryptorwith.password"></a>`password` | `string` |  |
+| <a name="fld-newtraditionalencryptorwith.checkbyte"></a>`checkByte` | `Word8.word` |  |
+| <a name="fld-newtraditionalencryptorwith.rng"></a>`rng` | `Random.gen option` |  |
+
 ## WinZip AE-1 / AE-2 (AES-128 / 192 / 256 CTR + HMAC-SHA1-80)
 
 ### <a name="val-saltlength"></a>`saltLength`
@@ -162,6 +184,22 @@ val newAesEncryptor :
 | <a name="fld-newaesencryptor.password"></a>`password` | `string` |  |
 | <a name="fld-newaesencryptor.strength"></a>`strength` | `ZipFormat.aes_strength` |  |
 | <a name="fld-newaesencryptor.rng"></a>`rng` | `Random.gen` |  |
+
+### <a name="val-newaesencryptorwith"></a>`newAesEncryptorWith`
+
+```sml
+val newAesEncryptorWith :
+  {password : string, strength : ZipFormat.aes_strength, rng : Random.gen option}
+  -> {cipher : cipher, salt : Word8Vector.vector, pwdVerify : Word8Vector.vector, rng : Random.gen option}
+```
+
+`newAesEncryptorWith {password, strength, rng}` generates the AES salt using [`CryptoRandom.osBytes`](../../crypto/sig/CRYPTO_RANDOM.md#val-osbytes) when `rng = NONE`, or `rng` when `SOME`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-newaesencryptorwith.password"></a>`password` | `string` |  |
+| <a name="fld-newaesencryptorwith.strength"></a>`strength` | `ZipFormat.aes_strength` |  |
+| <a name="fld-newaesencryptorwith.rng"></a>`rng` | `Random.gen option` |  |
 
 ### <a name="val-processchunk"></a>`processChunk`
 

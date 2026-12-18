@@ -2,7 +2,7 @@
    (whole, half, quarter, eighth, tuplets, dotted notes), sequential & parallel
    combinators, tempo/key/time signatures, and lyrics.
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `MIDI_SMF`, `MIDI_EDIT`, `MIDI_TIMELINE`, `RATIONAL` *)
 signature MIDI_BUILD =

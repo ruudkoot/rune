@@ -198,7 +198,7 @@ struct
           SOME tNew => DateTime.compareInstant (tNew, Lha.effectiveUtcTime e) = GREATER
         | NONE => false
       val diffSize = IntInf.fromInt (Word8Vector.length data) <> #uncompressedSize e
-      val diffCrc = Crc16.ibmCompute data <> #crc16 e
+      val diffCrc = Crc16Ibm.compute data <> #crc16 e
     in newer orelse diffSize orelse diffCrc end
 
   fun updateBytes (ed : editor) (hdr : Lha.entry_header, data : Word8Vector.vector) : bool =
@@ -416,7 +416,7 @@ struct
           handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
         end
 
-  fun commitToSink (opts : Lha.write_options, ed : editor, sink : ArchiveIo.sink) : unit =
+  fun commitToSink (opts : Lha.write_options, ed : editor, sink : ByteSink.sink) : unit =
     let
       val pref =
         case !(#prefixOverride ed) of
@@ -518,19 +518,19 @@ struct
     in () end
 
   fun commitToBytes (opts : Lha.write_options) (ed : editor) : Word8Vector.vector =
-    let val (sink, done) = ArchiveIo.toBytes ()
+    let val (sink, done) = ByteSink.toBytes ()
         val () = commitToSink (opts, ed, sink)
     in done () end
 
   fun commitToFile (opts : Lha.write_options) (ed : editor) (outPath : string) : unit =
-    let val sink = ArchiveIo.toFile outPath handle ex => fail (Lha.IoError, NONE, exnMessage ex)
+    let val sink = ByteSink.toFile outPath handle ex => fail (Lha.IoError, NONE, exnMessage ex)
     in
       commitToSink (opts, ed, sink)
-      handle ex => (ArchiveIo.closeSink sink handle _ => (); raise ex)
+      handle ex => (ByteSink.close sink handle _ => (); raise ex)
     end
 
   fun commitAtomic (opts : Lha.write_options) (ed : editor) (targetPath : string) : unit =
-    (ArchiveIo.withAtomicFile targetPath (fn sink => commitToSink (opts, ed, sink)))
+    (FileIo.withAtomicFile targetPath (fn sink => commitToSink (opts, ed, sink)))
     handle ex as Lha.LhaError _ => raise ex
          | ex => fail (Lha.IoError, NONE, exnMessage ex)
 
@@ -547,12 +547,12 @@ struct
             [] => Lha.prefixLength arch
           | last :: _ => IntInf.+ (#dataOffset last, #compressedSize last)
         val () = Lha.close arch
-        val src = ArchiveIo.fromFile path
-        val fSize = ArchiveIo.size src
+        val src = ByteSource.fromFile path
+        val fSize = ByteSource.size src
         val cleanEoa =
           fSize = IntInf.+ (eoaPos, IntInf.fromInt 1) andalso
-          Word8Vector.sub (ArchiveIo.readExact (src, eoaPos, 1), 0) = 0w0
-        val () = ArchiveIo.closeSource src
+          Word8Vector.sub (ByteSource.readExact (src, eoaPos, 1), 0) = 0w0
+        val () = ByteSource.close src
       in
         if not cleanEoa then
           let

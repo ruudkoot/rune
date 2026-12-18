@@ -23,10 +23,10 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Audio<br>(6)"]
+  a0["Audio and MIDI<br>(6)"]
 ```
 
-## Audio
+## Audio and MIDI
 
 ```mermaid
 flowchart TD

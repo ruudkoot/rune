@@ -90,7 +90,7 @@ sig
   (* `dir c` returns the effective inherited text directionality (`"ltr"`, `"rtl"`, or `"auto"`) at `c`, or `NONE` if unspecified. *)
   val dir : cursor -> string option
 
-  (* `baseUri c` returns the effective base URI at `c` per WHATWG §4.2.2 and RFC 3986. *)
+  (* `baseUri c` returns the effective base URI at `c` per WHATWG section 4.2.2 and RFC 3986. *)
   val baseUri : cursor -> Uri.t option
 
   (* `resolveHref (c, href)` resolves a relative or absolute URL reference against the effective `baseUri c`. *)

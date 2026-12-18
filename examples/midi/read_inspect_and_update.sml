@@ -18,7 +18,12 @@ struct
       }
       val rmiBytes = MidiRiff.encodeRmid MidiSmf.defaultWriteOptions {
         smf = orig,
-        info = {name = SOME "Example", artist = SOME "Rune", copyright = NONE, comment = NONE, software = SOME "lib/midi", created = NONE, genre = NONE, extraInfo = []},
+        info = {
+          name = SOME "Example", artist = SOME "Rune", copyright = NONE, comment = NONE,
+          software = SOME "lib/midi", created = NONE, genre = NONE, subject = NONE,
+          source = NONE, product = NONE, technician = NONE, engineer = NONE,
+          commissioned = NONE, keywords = NONE, medium = NONE, track = NONE, extra = []
+        },
         extraChunks = []
       }
       val loaded = MidiRiff.parseAny MidiSmf.defaultParseOptions rmiBytes

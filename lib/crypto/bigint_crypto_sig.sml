@@ -2,7 +2,7 @@
    Tonelli-Shanks modular square roots, and strong Miller-Rabin prime
    generation over Rune's GMP-backed `IntInf.int`.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature BIGINT_CRYPTO =
 sig
   (* `bitLength n` returns the minimum number of bits required to represent non-negative `n` (`0` for `0`).

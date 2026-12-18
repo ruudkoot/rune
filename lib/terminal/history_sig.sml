@@ -10,8 +10,8 @@
    the limit of entries by writing the last of them to a new file and
    renaming it over the old.
 
-   Area: Terminals *)
-signature HISTORY =
+   Area: Text and terminals *)
+signature PROMPT_HISTORY =
 sig
   (* A history: its entries, and the file they are kept in, if any. *)
   type history

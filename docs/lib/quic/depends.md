@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 20 requirements between the 12 files become 13 arrows.
+library and not a wall of lines: the 24 requirements between the 14 files become 15 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,38 +23,42 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Protocols<br>(12)"]
+  a0["Networking and protocols<br>(14)"]
 ```
 
-## Protocols
+## Networking and protocols
 
 ```mermaid
 flowchart TD
   n0(["QUIC_TYPES"])
   n1["QuicTypes"]
-  n2(["QUIC_FRAME"])
-  n3["QuicFrame"]
-  n4(["QUIC_PACKET"])
-  n5["QuicPacket"]
-  n6(["QUIC_RECOVERY"])
-  n7["QuicRecovery"]
-  n8(["QUIC_CONN"])
-  n9["QuicConn"]
-  n10(["QUIC"])
-  n11["Quic"]
+  n2(["QUIC_CRYPTO"])
+  n3["QuicCrypto"]
+  n4(["QUIC_FRAME"])
+  n5["QuicFrame"]
+  n6(["QUIC_PACKET"])
+  n7["QuicPacket"]
+  n8(["QUIC_RECOVERY"])
+  n9["QuicRecovery"]
+  n10(["QUIC_CONN"])
+  n11["QuicConn"]
+  n12(["QUIC"])
+  n13["Quic"]
   n1 --> n0
   n3 --> n2
-  n3 --> n1
   n5 --> n4
   n5 --> n1
   n6 --> n3
   n7 --> n6
-  n8 --> n1
+  n7 --> n1
+  n8 --> n5
   n9 --> n8
-  n9 --> n5
-  n9 --> n7
-  n10 --> n9
+  n10 --> n1
   n11 --> n10
+  n11 --> n7
+  n11 --> n9
+  n12 --> n11
+  n13 --> n12
 ```
 
 ---

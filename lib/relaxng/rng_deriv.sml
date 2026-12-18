@@ -140,7 +140,7 @@ struct
         nullable = nullable,
         needsTextBuf = needsTextBuf,
         hasAttr = hasAttr,
-        intern = TriTable.create 256,
+        intern = TriTable.new 256,
         maxNodes = maxNodes,
         limitHit = ref false
       }
@@ -154,7 +154,7 @@ struct
       val nullable = DynArray.new (cap, false)
       val needsTextBuf = DynArray.new (cap, false)
       val hasAttr = DynArray.new (cap, false)
-      val intern = TriTable.create (Int.max (256, n * 2))
+      val intern = TriTable.new (Int.max (256, n * 2))
       fun copy i =
         if i >= n then ()
         else
@@ -292,7 +292,7 @@ struct
     let
       val dtReg = RngConfig.datatypeRegistryOf cfg
       val ar = newArena (#maxPatternNodes (RngConfig.limitsOf cfg))
-      val cache = IntTable.create 256 : int IntTable.table
+      val cache = IntTable.new 256 : int IntTable.table
 
       fun lower (p : S.simple_pat) : int =
         let val sid = S.spId p
@@ -406,17 +406,17 @@ struct
         maxTextBytes = #maxTextBytes lim,
         maxIdEntries = #maxIdEntries lim,
         maxErrors = #maxErrors lim,
-        qnameIntern = StringTable.create 64,
+        qnameIntern = StringTable.new 64,
         nextQId = ref 0,
-        startTagMemo = ref (PairTable.create 256),
+        startTagMemo = ref (PairTable.new 256),
         startTagMemoCount = ref 0,
-        closeTagMemo = ref (IntTable.create 256),
+        closeTagMemo = ref (IntTable.new 256),
         closeTagMemoCount = ref 0,
-        endTagMemo = ref (IntTable.create 256),
+        endTagMemo = ref (IntTable.new 256),
         endTagMemoCount = ref 0,
         errorsRev = ref [],
         errorCount = ref 0,
-        declaredIds = StringTable.create 64,
+        declaredIds = StringTable.new 64,
         declaredIdCount = ref 0,
         referencedIdsRev = ref [],
         unparsedEntities = ref [],
@@ -450,11 +450,11 @@ struct
     let
       val ar = #ar st
       val elems = #elems (#schema st)
-      val seen = IntTable.create 32 : unit IntTable.table
+      val seen = IntTable.new 32 : unit IntTable.table
       val acc = ref StringSet.empty
       fun add s = acc := StringSet.add (!acc, s)
       fun walk (id : int) : unit =
-        if isSome (IntTable.find (seen, id)) orelse StringSet.numItems (!acc) >= 12 then ()
+        if isSome (IntTable.find (seen, id)) orelse StringSet.size (!acc) >= 12 then ()
         else
           (IntTable.insert (seen, id, ());
            case nodeOf (ar, id) of
@@ -530,7 +530,7 @@ struct
                     | _ => idNotAllowed
                   val () =
                     if ! (#startTagMemoCount st) >= #maxMemo st then
-                      (#startTagMemo st := PairTable.create 256; #startTagMemoCount st := 0)
+                      (#startTagMemo st := PairTable.new 256; #startTagMemoCount st := 0)
                     else ()
                   val () =
                     if not (! (#limitHit ar)) then
@@ -705,7 +705,7 @@ struct
                      | _ => p
                    val () =
                      if ! (#closeTagMemoCount st) >= #maxMemo st then
-                       (#closeTagMemo st := IntTable.create 256; #closeTagMemoCount st := 0)
+                       (#closeTagMemo st := IntTable.new 256; #closeTagMemoCount st := 0)
                      else ()
                    val () =
                      if not (! (#limitHit ar)) then
@@ -731,7 +731,7 @@ struct
               | _ => idNotAllowed
             val () =
               if ! (#endTagMemoCount st) >= #maxMemo st then
-                (#endTagMemo st := IntTable.create 256; #endTagMemoCount st := 0)
+                (#endTagMemo st := IntTable.new 256; #endTagMemoCount st := 0)
               else ()
             val () =
               if not (! (#limitHit ar)) then
@@ -894,7 +894,7 @@ struct
               let
                 val s =
                   case #textBuf fr of
-                    SOME buf => CharBuf.contents buf
+                    SOME buf => CharBuf.toString buf
                   | NONE => if #nonWsSeen fr then "x" else ""
                 val p1 =
                   if isXmlWhitespace s then
@@ -917,7 +917,7 @@ struct
               let
                 val s =
                   case #textBuf fr of
-                    SOME buf => CharBuf.contents buf
+                    SOME buf => CharBuf.toString buf
                   | NONE => if #nonWsSeen fr then "x" else ""
               in
                 if isXmlWhitespace s then ()

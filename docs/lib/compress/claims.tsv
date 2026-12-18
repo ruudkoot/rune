@@ -1,14 +1,9 @@
 name	kind	signature	realisations	status	origin	source
-ADLER32	signature			required	declared	lib/compress/adler32_sig.sml
 ARJ_LZ	signature			required	declared	lib/compress/arj_lz_sig.sml
 BCJ	signature			required	declared	lib/compress/bcj_sig.sml
 BROTLI	signature			required	declared	lib/compress/brotli_sig.sml
 BZIP2	signature			required	declared	lib/compress/bzip2_sig.sml
 CCITT	signature			required	declared	lib/compress/ccitt_sig.sml
-CRC16	signature			required	declared	lib/compress/crc16_sig.sml
-CRC32	signature			required	declared	lib/compress/crc32_sig.sml
-CRC64	signature			required	declared	lib/compress/crc64_sig.sml
-CRC8	signature			required	declared	lib/compress/crc8_sig.sml
 DEFLATE	signature			required	declared	lib/compress/deflate_sig.sml
 DEFLATE_STREAM	signature			required	declared	lib/compress/deflate_stream_sig.sml
 GZIP	signature			required	declared	lib/compress/gzip_sig.sml
@@ -23,16 +18,11 @@ PREDICTOR	signature			required	declared	lib/compress/predictor_sig.sml
 XZ	signature			required	declared	lib/compress/xz_sig.sml
 ZLIB	signature			required	declared	lib/compress/zlib_sig.sml
 ZSTD	signature			required	declared	lib/compress/zstd_sig.sml
-Adler32	structure	ADLER32		required	claimed	lib/compress/adler32.sml
 ArjLz	structure	ARJ_LZ		required	claimed	lib/compress/arj_lz.sml
 Bcj	structure	BCJ		required	claimed	lib/compress/bcj.sml
 Brotli	structure	BROTLI		required	claimed	lib/compress/brotli.sml
 Bzip2	structure	BZIP2		required	claimed	lib/compress/bzip2.sml
 Ccitt	structure	CCITT		required	claimed	lib/compress/ccitt.sml
-Crc16	structure	CRC16		required	claimed	lib/compress/crc16.sml
-Crc32	structure	CRC32		required	claimed	lib/compress/crc32.sml
-Crc64	structure	CRC64		required	claimed	lib/compress/crc64.sml
-Crc8	structure	CRC8		required	claimed	lib/compress/crc8.sml
 Deflate	structure	DEFLATE		required	claimed	lib/compress/deflate.sml
 DeflateStream	structure	DEFLATE_STREAM		required	claimed	lib/compress/deflate_stream.sml
 Gzip	structure	GZIP		required	claimed	lib/compress/gzip.sml

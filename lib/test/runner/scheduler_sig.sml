@@ -15,7 +15,7 @@
    little at each start and end: the jobs each waits for are counted down,
    and the jobs that may start are kept in the order of their priorities.
 
-   Area: Running tests *)
+   Area: Testing *)
 signature SCHEDULER =
 sig
   (* A job as the scheduler sees it: its cost, what it takes and holds, and

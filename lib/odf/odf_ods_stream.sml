@@ -26,7 +26,7 @@ struct
       SOME a => SOME (#value a)
     | NONE => NONE
 
-  fun foldRows (lim : OdfOds.read_limits) (pkg : OdfPackage.package, f : stream_row * 'a -> 'a, init : 'a) : 'a =
+  fun foldRows (lim : OdfOds.read_limits) (pkg : OdfPackage.package) (f : stream_row * 'a -> 'a) (init : 'a) : 'a =
     let
       val accRef = ref init
       val decRef = ref (XmlStream.pushDecoder XmlConfig.default)
@@ -53,7 +53,7 @@ struct
 
       fun decodeCurCell () : OdfOds.cell_value * string =
         let
-          val disp = CharBuf.contents textBuf
+          val disp = CharBuf.toString textBuf
           val v =
             case !cellVtRef of
               NONE => if disp = "" then OdfOds.CellEmpty else OdfOds.CellString disp
@@ -205,7 +205,7 @@ struct
       !accRef
     end
 
-  fun appRows lim (pkg, f) = foldRows lim (pkg, fn (r, ()) => f r, ())
+  fun appRows lim pkg f = foldRows lim pkg (fn (r, ()) => f r) ()
 
   (* ---- O(1)-Memory Streaming .ods Writer ---- *)
 
@@ -217,6 +217,8 @@ struct
     inSheet : bool ref,
     finished : bool ref
   }
+
+  type sheet_writer = writer
 
   fun qn (ns, pref, loc) : XmlName.qname = {uri = SOME ns, prefix = SOME pref, localName = loc}
   fun rawA (ns, pref, loc, v) : XmlStream.raw_attr =
@@ -259,15 +261,17 @@ struct
     let val (zw, done) = ZipStream.writeToBytes zipOptions
     in (initWriter (version, zw), done) end
 
-  fun endSheet (w : writer) : unit =
+  fun closeActiveSheet (w : writer) : unit =
     if !(#inSheet w) then
       (#inSheet w := false;
        XmlStream.writeEvent (#xmlWriter w, XmlStream.EndElement (qn (OdfNs.nsTable, "table", "table"))))
     else ()
 
-  fun beginSheet (w : writer) (name : string) : unit =
+  fun endSheet (sw : sheet_writer) : unit = closeActiveSheet sw
+
+  fun beginSheet (w : writer) (name : string) : sheet_writer =
     let
-      val () = endSheet w
+      val () = closeActiveSheet w
       val xw = #xmlWriter w
     in
       #inSheet w := true;
@@ -281,12 +285,13 @@ struct
         name = qn (OdfNs.nsTable, "table", "table-column"),
         namespaces = [], attributes = [], empty = true
       });
-      XmlStream.writeEvent (xw, XmlStream.EndElement (qn (OdfNs.nsTable, "table", "table-column")))
+      XmlStream.writeEvent (xw, XmlStream.EndElement (qn (OdfNs.nsTable, "table", "table-column")));
+      w
     end
 
-  fun writeRow (w : writer) (cells : OdfOds.cell_value list) : unit =
+  fun writeRow (sw : sheet_writer) (cells : OdfOds.cell_value list) : unit =
     let
-      val xw = #xmlWriter w
+      val xw = #xmlWriter sw
       val () = XmlStream.writeEvent (xw, XmlStream.StartElement {
         name = qn (OdfNs.nsTable, "table", "table-row"), namespaces = [], attributes = [], empty = false
       })
@@ -340,7 +345,7 @@ struct
     else
       let
         val () = #finished w := true
-        val () = endSheet w
+        val () = closeActiveSheet w
         val xw = #xmlWriter w
         val () = XmlStream.writeEvent (xw, XmlStream.EndElement (qn (OdfNs.nsOffice, "office", "spreadsheet")))
         val () = XmlStream.writeEvent (xw, XmlStream.EndElement (qn (OdfNs.nsOffice, "office", "body")))

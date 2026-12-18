@@ -902,8 +902,8 @@
     {
      "kind": "type",
      "name": "riff_info",
-     "spec": "type riff_info = {\n  name : string option,\n  artist : string option,\n  copyright : string option,\n  comment : string option,\n  software : string option,\n  created : string option,\n  genre : string option,\n  extraInfo : (string * string) list\n}",
-     "doc": "RIFF `LIST`/`INFO` metadata fields carried by `.rmi` files.\n\n",
+     "spec": "type riff_info = Riff.info",
+     "doc": "RIFF `LIST`/`INFO` metadata fields carried by `.rmi` files (aliased to `Riff.info`).\n\n",
      "page": "sig/MIDI_RIFF.md#type-riff_info"
     },
     {

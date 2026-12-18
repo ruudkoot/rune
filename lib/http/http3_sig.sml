@@ -3,7 +3,7 @@
    request/response bidirectional stream `HEADERS`/`DATA`/trailers framing, and
    strict pseudo-header validation.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `HTTP_QPACK`, `QUIC_CONN`, `HTTP_TYPES`, `HTTP_CLIENT`, `HTTP_SERVER` *)
 signature HTTP3 =

@@ -1,4 +1,4 @@
-libraries xml zip odf end
+libraries xml zip odf/package odf end
 files
   ods_stream_and_formula_eval.sml
 end

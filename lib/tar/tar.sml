@@ -51,11 +51,11 @@ struct
 
   val defaultLimits : limits = {
     maxEntries = SOME 65536,
-    maxEntryUncompressed = SOME (IntInf.fromInt 268435456),    (* 256 MiB *)
-    maxTotalUncompressed = SOME (IntInf.fromInt 1073741824),   (* 1 GiB *)
-    maxStreamBytes = SOME (IntInf.fromInt 1073741824),         (* 1 GiB *)
+    maxEntryUncompressed = SOME ArchiveLimits.twoFiftySixMiB,
+    maxTotalUncompressed = SOME ArchiveLimits.oneGiB,
+    maxStreamBytes = SOME ArchiveLimits.oneGiB,
     maxCompressionRatio = SOME 1000,
-    ratioMinBytes = IntInf.fromInt 1048576,                    (* 1 MiB *)
+    ratioMinBytes = ArchiveLimits.oneMiB,
     maxMetaBytes = 1048576,                                    (* 1 MiB *)
     maxPaxRecords = 4096,
     maxSparseEntries = 4096,
@@ -68,11 +68,11 @@ struct
 
   val strictLimits : limits = {
     maxEntries = SOME 65536,
-    maxEntryUncompressed = SOME (IntInf.fromInt 268435456),
-    maxTotalUncompressed = SOME (IntInf.fromInt 1073741824),
-    maxStreamBytes = SOME (IntInf.fromInt 1073741824),
+    maxEntryUncompressed = SOME ArchiveLimits.twoFiftySixMiB,
+    maxTotalUncompressed = SOME ArchiveLimits.oneGiB,
+    maxStreamBytes = SOME ArchiveLimits.oneGiB,
     maxCompressionRatio = SOME 1000,
-    ratioMinBytes = IntInf.fromInt 1048576,
+    ratioMinBytes = ArchiveLimits.oneMiB,
     maxMetaBytes = 1048576,
     maxPaxRecords = 4096,
     maxSparseEntries = 4096,
@@ -85,11 +85,11 @@ struct
 
   val lenientLimits : limits = {
     maxEntries = SOME 262144,
-    maxEntryUncompressed = SOME (IntInf.* (IntInf.fromInt 4, IntInf.fromInt 1073741824)),
-    maxTotalUncompressed = SOME (IntInf.* (IntInf.fromInt 16, IntInf.fromInt 1073741824)),
-    maxStreamBytes = SOME (IntInf.* (IntInf.fromInt 16, IntInf.fromInt 1073741824)),
+    maxEntryUncompressed = SOME ArchiveLimits.fourGiB,
+    maxTotalUncompressed = SOME (IntInf.* (IntInf.fromInt 16, ArchiveLimits.oneGiB)),
+    maxStreamBytes = SOME (IntInf.* (IntInf.fromInt 16, ArchiveLimits.oneGiB)),
     maxCompressionRatio = SOME 5000,
-    ratioMinBytes = IntInf.fromInt 4194304,
+    ratioMinBytes = IntInf.* (IntInf.fromInt 4, ArchiveLimits.oneMiB),
     maxMetaBytes = 4194304,
     maxPaxRecords = 16384,
     maxSparseEntries = 16384,
@@ -136,6 +136,8 @@ struct
   }
 
   datatype issue_severity = SeverityError | SeverityWarning
+
+  datatype issue_severity = datatype ArchiveFs.issue_severity
 
   type validation_issue = {
     severity : issue_severity,
@@ -214,8 +216,8 @@ struct
   }
 
   type archive = {
-    rawSrc : ArchiveIo.source,
-    ownedOuterSrc : ArchiveIo.source option,
+    rawSrc : ByteSource.source,
+    ownedOuterSrc : ByteSource.source option,
     comp : TarCodec.compression,
     limits : limits,
     entriesVec : entry vector,
@@ -259,22 +261,17 @@ struct
     | _ => raise ex
 
   fun checkRatio (lims : limits, compIn : IntInf.int, outBytes : IntInf.int) : unit =
-    case #maxCompressionRatio lims of
-      NONE => ()
-    | SOME maxR =>
-        if IntInf.>= (outBytes, #ratioMinBytes lims) then
-          let
-            val denom = if IntInf.<= (compIn, IntInf.fromInt 0) then IntInf.fromInt 1 else compIn
-          in
-            if IntInf.> (outBytes, IntInf.* (denom, IntInf.fromInt maxR)) then
-              raiseErr (RatioLimitExceeded, NONE, NONE, "tarball compression ratio exceeds maxCompressionRatio")
-            else ()
-          end
-        else ()
+    ArchiveLimits.checkCompressionRatio {
+      maxRatio = #maxCompressionRatio lims,
+      ratioMinBytes = #ratioMinBytes lims,
+      compressed = compIn,
+      uncompressed = outBytes,
+      onExceeded = fn _ => raiseErr (RatioLimitExceeded, NONE, NONE, "tarball compression ratio exceeds maxCompressionRatio")
+    }
 
-  fun decodeOuterSource (comp : TarCodec.compression, lims : limits, src : ArchiveIo.source) : ArchiveIo.source =
+  fun decodeOuterSource (comp : TarCodec.compression, lims : limits, src : ByteSource.source) : ByteSource.source =
     let
-      val srcSz = ArchiveIo.size src
+      val srcSz = ByteSource.size src
       val dec = TarCodec.newDecoder {
         compression = comp,
         limits = {
@@ -304,7 +301,7 @@ struct
           let
             val rem = IntInf.- (srcSz, off)
             val take = if IntInf.< (rem, IntInf.fromInt 65536) then IntInf.toInt rem else 65536
-            val chunk = ArchiveIo.readExact (src, off, take)
+            val chunk = ByteSource.readExact (src, off, take)
             val () = compIn := IntInf.+ (!compIn, IntInf.fromInt take)
             val {out, ...} = TarCodec.decodeChunk (dec, Word8VectorSlice.full chunk)
             val () =
@@ -318,7 +315,7 @@ struct
           end
       val () = loop (IntInf.fromInt 0) handle ex => mapFormatError (NONE, NONE) ex
     in
-      ArchiveIo.fromBytes (ByteBuf.toVector outBuf)
+      ByteSource.fromBytes (ByteBuf.toVector outBuf)
     end
 
   fun trimTrailingNuls (v : Word8Vector.vector) : string =
@@ -332,12 +329,12 @@ struct
       Byte.unpackStringVec (Word8VectorSlice.slice (v, 0, SOME len))
     end
 
-  fun openSource (opts : read_options) (src : ArchiveIo.source) : archive =
+  fun openSource (opts : read_options) (src : ByteSource.source) : archive =
     let
       val lims = #limits opts
-      val srcSz = ArchiveIo.size src
+      val srcSz = ByteSource.size src
       val sniffLen = if IntInf.< (srcSz, IntInf.fromInt 512) then IntInf.toInt srcSz else 512
-      val sniff = if sniffLen > 0 then ArchiveIo.readAt (src, IntInf.fromInt 0, sniffLen) else Word8Vector.fromList []
+      val sniff = if sniffLen > 0 then ByteSource.readAt (src, IntInf.fromInt 0, sniffLen) else Word8Vector.fromList []
       val comp =
         case #compressionOverride opts of
           SOME c => c
@@ -359,7 +356,7 @@ struct
             end
         | _ => (decodeOuterSource (comp, lims, src), SOME src)
 
-      val rawSize = ArchiveIo.size rawSrc
+      val rawSize = ByteSource.size rawSrc
       val globalPax = ref ([] : (string * string) list)
       val sawGlobal = ref false
       val seenNames = ref (StringSet.empty)
@@ -380,7 +377,7 @@ struct
             else ()
           val v =
             if sz = IntInf.fromInt 0 then Word8Vector.fromList []
-            else ArchiveIo.readExact (rawSrc, pos, IntInf.toInt sz)
+            else ByteSource.readExact (rawSrc, pos, IntInf.toInt sz)
         in
           (v, IntInf.+ (pos, padded))
         end
@@ -398,7 +395,7 @@ struct
             end
           fun growBlocks curLen =
             let
-              val chunk = ArchiveIo.readExact (rawSrc, pos, curLen)
+              val chunk = ByteSource.readExact (rawSrc, pos, curLen)
             in
               TarFormat.parsePaxSparse10Prefix {data = chunk, maxEntries = #maxSparseEntries lims}
               handle ex as TarFormat.FormatError {kind, message} =>
@@ -425,7 +422,7 @@ struct
           raiseErr (Truncated, NONE, SOME pos, "truncated 512-byte TAR header block")
         else
           let
-            val blk = ArchiveIo.readExact (rawSrc, pos, 512)
+            val blk = ByteSource.readExact (rawSrc, pos, 512)
             val parsed = TarFormat.parseRawBlock blk handle ex => mapFormatError (SOME pos, NONE) ex
             val nextPos = IntInf.+ (pos, IntInf.fromInt 512)
             val startOff = case pendingStart of SOME s => s | NONE => pos
@@ -443,7 +440,7 @@ struct
                       if IntInf.> (IntInf.+ (nextPos, IntInf.fromInt 512), rawSize) then
                         raiseErr (Truncated, NONE, SOME nextPos, "TAR archive missing second zero EOA block")
                       else
-                        let val blk2 = ArchiveIo.readExact (rawSrc, nextPos, 512)
+                        let val blk2 = ByteSource.readExact (rawSrc, nextPos, 512)
                         in
                           if not (TarFormat.isZeroBlock blk2) then
                             raiseErr (CorruptHeader, NONE, SOME nextPos, "non-zero second TAR EOA block")
@@ -459,7 +456,7 @@ struct
                             let
                               val rem = IntInf.- (rawSize, p)
                               val take = if IntInf.< (rem, IntInf.fromInt 65536) then IntInf.toInt rem else 65536
-                              val ch = ArchiveIo.readExact (rawSrc, p, take)
+                              val ch = ByteSource.readExact (rawSrc, p, take)
                               fun allZ i =
                                 if i >= take then true
                                 else if Word8Vector.sub (ch, i) <> 0w0 then false
@@ -526,7 +523,7 @@ struct
                       raiseErr (Truncated, SOME (#name baseHdr), SOME p, "truncated OldGNU sparse extension block")
                     else
                       let
-                        val eb = ArchiveIo.readExact (rawSrc, p, 512)
+                        val eb = ByteSource.readExact (rawSrc, p, 512)
                         val {entries = more, extended} =
                           TarFormat.parseOldGnuSparseExt eb handle ex => mapFormatError (SOME p, SOME (#name baseHdr)) ex
                       in
@@ -659,23 +656,23 @@ struct
        eoaPos = !eoaPosRef}
     end
 
-  fun openBytesWith opts data = openSource opts (ArchiveIo.fromBytes data)
+  fun openBytesWith opts data = openSource opts (ByteSource.fromBytes data)
   fun openBytes data = openBytesWith defaultReadOptions data
 
   fun openFileWith opts path =
     let
-      val src = ArchiveIo.fromFile path handle ex => mapFormatError (NONE, NONE) ex
+      val src = ByteSource.fromFile path handle ex => mapFormatError (NONE, NONE) ex
     in
       openSource opts src
-      handle ex => (ArchiveIo.closeSource src handle _ => (); raise ex)
+      handle ex => (ByteSource.close src handle _ => (); raise ex)
     end
 
   fun openFile path = openFileWith defaultReadOptions path
 
   fun close (a : archive) : unit =
-    (ArchiveIo.closeSource (#rawSrc a) handle _ => ();
+    (ByteSource.close (#rawSrc a) handle _ => ();
      case #ownedOuterSrc a of
-       SOME s => (ArchiveIo.closeSource s handle _ => ())
+       SOME s => (ByteSource.close s handle _ => ())
      | NONE => ())
 
   fun withArchiveWith opts path f =
@@ -691,7 +688,7 @@ struct
   fun compression (a : archive) = #comp a
   fun hasGlobalPax (a : archive) = #hasGlobal a
   fun eoaOffset (a : archive) = #eoaPos a
-  fun uncompressedSize (a : archive) = ArchiveIo.size (#rawSrc a)
+  fun uncompressedSize (a : archive) = ByteSource.size (#rawSrc a)
   fun entryCount (a : archive) = Vector.length (#entriesVec a)
   fun entries (a : archive) = Vector.foldr (op ::) [] (#entriesVec a)
 
@@ -781,34 +778,14 @@ struct
       ]
     end
 
-  fun pad2 n = if n < 10 then "0" ^ Int.toString n else Int.toString n
-  fun pad4 n =
-    let val s = Int.toString n
-    in if String.size s >= 4 then s else String.implode (List.tabulate (4 - String.size s, fn _ => #"0")) ^ s end
-
-  fun padLeft (w : int, s : string) : string =
-    if String.size s >= w then s
-    else String.implode (List.tabulate (w - String.size s, fn _ => #" ")) ^ s
-
-  fun formatInstant (inst : DateTime.instant) : string =
-    let
-      val p = DateTime.instantToUtcPlain inst
-      val {year, month, day} = CivilDate.toYmd (DateTime.plainDate p)
-      val {hour, minute, ...} = TimeOfDay.toHmsNano (DateTime.plainTime p)
-    in
-      pad4 year ^ "-" ^ pad2 month ^ "-" ^ pad2 day ^
-      " " ^ pad2 hour ^ ":" ^ pad2 minute
-    end
-    handle _ => "1970-01-01 00:00"
-
   fun toPretty (a : archive) : unit Pretty.doc =
     let
       val lines =
         List.map (fn e =>
           let
             val owner =
-              (if #uname e <> "" then #uname e else IntInf.toString (#uid e)) ^ "/" ^
-              (if #gname e <> "" then #gname e else IntInf.toString (#gid e))
+              (if #uname e <> "" then #uname e else ArchivePretty.fmtIntInf (#uid e)) ^ "/" ^
+              (if #gname e <> "" then #gname e else ArchivePretty.fmtIntInf (#gid e))
             val suffix =
               case #entryType e of
                 TarFormat.TypeSymlink => " -> " ^ #linkName e
@@ -816,22 +793,19 @@ struct
               | _ => ""
             val line =
               modeString (#entryType e, #mode e) ^ " " ^
-              padLeft (12, owner) ^ " " ^
-              padLeft (10, IntInf.toString (#size e)) ^ " " ^
-              formatInstant (#mtime e) ^ " " ^
+              ArchivePretty.padLeft (12, owner) ^ " " ^
+              ArchivePretty.padLeft (10, ArchivePretty.fmtIntInf (#size e)) ^ " " ^
+              ArchivePretty.fmtInstant (#mtime e) ^ " " ^
               #name e ^ suffix
           in
             Pretty.text line
           end) (entries a)
-      fun joinLines [] = Pretty.empty
-        | joinLines [d] = d
-        | joinLines (d :: ds) = Pretty.concat [d, Pretty.hardline, joinLines ds]
     in
-      joinLines lines
+      ArchivePretty.joinLines lines
     end
 
   fun formatListing (a : archive) : string =
-    Pretty.render 80 (toPretty a)
+    ArchivePretty.render80 (toPretty a)
 
   (* ---- Reading & Streaming Entry Payloads ---- *)
 
@@ -847,13 +821,13 @@ struct
         emitZeros (IntInf.- (count, IntInf.fromInt take), emit)
       end
 
-  fun streamRange (src : ArchiveIo.source, off : IntInf.int, len : IntInf.int,
+  fun streamRange (src : ByteSource.source, off : IntInf.int, len : IntInf.int,
                    emit : Word8VectorSlice.slice -> unit) : unit =
     if IntInf.<= (len, IntInf.fromInt 0) then ()
     else
       let
         val take = if IntInf.< (len, IntInf.fromInt 65536) then IntInf.toInt len else 65536
-        val v = ArchiveIo.readExact (src, off, take)
+        val v = ByteSource.readExact (src, off, take)
       in
         emit (Word8VectorSlice.full v);
         streamRange (src, IntInf.+ (off, IntInf.fromInt take), IntInf.- (len, IntInf.fromInt take), emit)
@@ -966,7 +940,7 @@ struct
        paxRecords = #paxRecords eh}
     end
 
-  fun createToSink (opts : write_options) (sink : ArchiveIo.sink) (specs : entry_spec list) : unit =
+  fun createToSink (opts : write_options) (sink : ByteSink.sink) (specs : entry_spec list) : unit =
     let
       val ordered =
         if #sortEntries opts orelse #reproducible opts then
@@ -978,7 +952,7 @@ struct
         if Word8Vector.length v = 0 then ()
         else
           let val c = TarCodec.encodeChunk (enc, Word8VectorSlice.full v)
-          in if Word8Vector.length c > 0 then ArchiveIo.writeBytes (sink, c) else () end
+          in if Word8Vector.length c > 0 then ByteSink.writeBytes (sink, c) else () end
       val () =
         List.app (fn {header = eh, data} =>
           let
@@ -1003,21 +977,21 @@ struct
           end) ordered
       val () = emitRaw TarFormat.endOfArchiveBlocks
       val tail = TarCodec.finishEncode enc
-      val () = if Word8Vector.length tail > 0 then ArchiveIo.writeBytes (sink, tail) else ()
+      val () = if Word8Vector.length tail > 0 then ByteSink.writeBytes (sink, tail) else ()
     in
       ()
     end
 
   fun createBytes opts specs =
     let
-      val (sink, finish) = ArchiveIo.toBytes ()
+      val (sink, finish) = ByteSink.toBytes ()
       val () = createToSink opts sink specs
-      val () = ArchiveIo.closeSink sink
+      val () = ByteSink.close sink
     in
       finish ()
     end
 
   fun createFile opts path specs =
-    ArchiveIo.withAtomicFile path (fn sink => createToSink opts sink specs)
+    FileIo.withAtomicFile path (fn sink => createToSink opts sink specs)
     handle ex => mapFormatError (NONE, NONE) ex
 end

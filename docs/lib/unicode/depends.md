@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 26 requirements between the 25 files become 24 arrows.
+library and not a wall of lines: the 30 requirements between the 28 files become 28 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,62 +23,69 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Unicode<br>(25)"]
+  a0["Text and terminals<br>(28)"]
 ```
 
-## Unicode
+## Text and terminals
 
 ```mermaid
 flowchart TD
   n0(["UTF8"])
   n1["Utf8"]
-  n2["UnicodeWidthData"]
-  n3(["DISPLAY_WIDTH"])
-  n4["DisplayWidth"]
-  n5["UnicodeGraphemeData"]
-  n6(["GRAPHEME"])
-  n7["Grapheme"]
-  n8["UnicodeNormalizeData"]
-  n9(["NORMALIZE"])
-  n10["Normalize"]
-  n11["UnicodeIdentifierData"]
-  n12(["IDENTIFIER"])
-  n13["Identifier"]
-  n14["UnicodeSecurityData"]
-  n15(["UNICODE_SECURITY"])
-  n16["UnicodeSecurity"]
-  n17["UnicodeCodePointData"]
-  n18(["CODE_POINT"])
-  n19["CodePoint"]
-  n20["UnicodeCaseFoldData"]
-  n21(["UNICODE_CASE_FOLD"])
-  n22["CaseFold"]
-  n23(["ASCII"])
-  n24["Ascii"]
+  n2(["DISPLAY_WIDTH"])
+  n3["DisplayWidth"]
+  n4(["GRAPHEME"])
+  n5["Grapheme"]
+  n6(["NORMALIZE"])
+  n7["Normalize"]
+  n8(["IDENTIFIER"])
+  n9["Identifier"]
+  n10(["UNICODE_SECURITY"])
+  n11["UnicodeSecurity"]
+  n12(["UNICODE_CODE_POINT_DATA"])
+  n13["UnicodeCodePointData"]
+  n14(["CODE_POINT"])
+  n15["CodePoint"]
+  n16(["UNICODE_CASE_FOLD"])
+  n17["CaseFold"]
+  n18(["ASCII"])
+  n19["Ascii"]
+  n20(["BIDI"])
+  n21["Bidi"]
+  n22(["LINE_BREAK"])
+  n23["LineBreak"]
+  n24(["SCRIPT"])
+  n25["Script"]
+  n26(["BCP47"])
+  n27["Bcp47"]
   n1 --> n0
-  n4 --> n3
-  n4 --> n2
-  n4 --> n1
-  n7 --> n4
+  n3 --> n2
+  n3 --> n1
+  n5 --> n3
+  n5 --> n4
   n7 --> n6
-  n7 --> n5
-  n10 --> n9
-  n10 --> n8
-  n10 --> n1
+  n7 --> n1
+  n9 --> n8
+  n9 --> n1
+  n11 --> n9
+  n11 --> n7
+  n11 --> n10
   n13 --> n12
-  n13 --> n11
-  n13 --> n1
-  n16 --> n13
-  n16 --> n10
-  n16 --> n15
-  n16 --> n14
+  n15 --> n14
+  n15 --> n13
+  n17 --> n15
+  n17 --> n16
+  n17 --> n1
   n19 --> n18
-  n19 --> n17
-  n22 --> n19
-  n22 --> n21
-  n22 --> n20
-  n22 --> n1
-  n24 --> n23
+  n21 --> n20
+  n21 --> n1
+  n23 --> n22
+  n23 --> n1
+  n25 --> n19
+  n25 --> n21
+  n25 --> n24
+  n27 --> n19
+  n27 --> n26
 ```
 
 ---

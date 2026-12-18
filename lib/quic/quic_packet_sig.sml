@@ -2,7 +2,7 @@
    encoding/reconstruction, AEAD + header protection sealing/opening, coalesced
    datagram splitting, Version Negotiation, and Retry Integrity Tags.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `QUIC_TYPES`, `QUIC_FRAME`, `TLS_QUIC` *)
 signature QUIC_PACKET =
@@ -48,9 +48,9 @@ sig
   (* `splitCoalescedDatagram {datagram, shortDcidLen}` splits a UDP datagram containing one or more coalesced QUIC packets (RFC 9000 section 12.2). *)
   val splitCoalescedDatagram : {datagram : Word8Vector.vector, shortDcidLen : int} -> Word8Vector.vector list
 
-  (* `sealProtectedPacket spec` constructs, AEAD-seals, and header-protects a QUIC v1 or v2 packet using pre-expanded `TlsQuic.packet_cipher`. *)
+  (* `sealProtectedPacket spec` constructs, AEAD-seals, and header-protects a QUIC v1 or v2 packet using pre-expanded `QuicCrypto.packet_cipher`. *)
   val sealProtectedPacket : {
-    cipher : TlsQuic.packet_cipher,
+    cipher : QuicCrypto.packet_cipher,
     pktType : packet_type,
     version : Word32.word,
     dcid : Word8Vector.vector,
@@ -64,9 +64,16 @@ sig
     minTotalSize : int option
   } -> Word8Vector.vector
 
+  (* `peekUnprotectedKeyPhase spec` unmasks the Short packet header's key-phase bit using `cipher` without running AEAD decryption. *)
+  val peekUnprotectedKeyPhase : {
+    cipher : QuicCrypto.packet_cipher,
+    bytes : Word8Vector.vector,
+    shortDcidLen : int
+  } -> bool option
+
   (* `openProtectedPacket spec` removes RFC 9001 header protection, reconstructs the packet number, checks reserved bits, and AEAD-decrypts the payload. *)
   val openProtectedPacket : {
-    cipher : TlsQuic.packet_cipher,
+    cipher : QuicCrypto.packet_cipher,
     bytes : Word8Vector.vector,
     shortDcidLen : int,
     largestPn : IntInf.int option

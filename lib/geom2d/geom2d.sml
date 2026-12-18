@@ -88,6 +88,7 @@ struct
   (* ---- Points and vectors ---- *)
 
   val origin : point = {x = 0.0, y = 0.0}
+  val zeroVec : vec = {dx = 0.0, dy = 0.0}
 
   fun pt (x, y) : point = {x = x, y = y}
 
@@ -96,8 +97,20 @@ struct
   fun addVec ({x, y} : point, {dx, dy} : vec) : point =
     {x = x + dx, y = y + dy}
 
+  fun subVec ({x, y} : point, {dx, dy} : vec) : point =
+    {x = x - dx, y = y - dy}
+
   fun subPt ({x = x1, y = y1} : point, {x = x2, y = y2} : point) : vec =
     {dx = x1 - x2, dy = y1 - y2}
+
+  fun addVecs ({dx = x1, dy = y1} : vec, {dx = x2, dy = y2} : vec) : vec =
+    {dx = x1 + x2, dy = y1 + y2}
+
+  fun subVecs ({dx = x1, dy = y1} : vec, {dx = x2, dy = y2} : vec) : vec =
+    {dx = x1 - x2, dy = y1 - y2}
+
+  fun negVec ({dx, dy} : vec) : vec =
+    {dx = ~dx, dy = ~dy}
 
   fun scaleVec (s, {dx, dy} : vec) : vec =
     {dx = s * dx, dy = s * dy}
@@ -108,7 +121,16 @@ struct
   fun cross ({dx = x1, dy = y1} : vec, {dx = x2, dy = y2} : vec) : real =
     x1 * y2 - y1 * x2
 
+  fun normSq (v : vec) : real = dot (v, v)
+
   fun norm ({dx, dy} : vec) : real = hypot (dx, dy)
+
+  fun normalize (v : vec) : vec =
+    let val n = norm v
+    in
+      if Real.== (n, 0.0) orelse not (Real.isFinite n) then zeroVec
+      else {dx = #dx v / n, dy = #dy v / n}
+    end
 
   fun dist (p1, p2) : real = norm (subPt (p1, p2))
 
@@ -117,6 +139,20 @@ struct
     in {x = u * x0 + t * x1, y = u * y0 + t * y1} end
 
   (* ---- Axis-aligned bounding boxes ---- *)
+
+  val emptyBBox : bbox = EmptyBox
+
+  fun pointBBox ({x, y} : point) : bbox =
+    Box {minX = x, minY = y, maxX = x, maxY = y}
+
+  fun expandBBox (EmptyBox, p) = pointBBox p
+    | expandBBox (Box b, {x, y}) =
+        Box {
+          minX = Real.min (#minX b, x),
+          minY = Real.min (#minY b, y),
+          maxX = Real.max (#maxX b, x),
+          maxY = Real.max (#maxY b, y)
+        }
 
   fun boxFromPoints [] = EmptyBox
     | boxFromPoints ({x, y} :: rest) =

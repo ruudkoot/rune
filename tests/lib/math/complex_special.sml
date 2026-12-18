@@ -206,11 +206,15 @@ struct
       check ("besselI0(5) matches reference", approx (1.0e~12, Special.besselI0 5.0, 27.239871823604442));
       check ("besselI0(25) matches asymptotic reference",
         Real.abs (Special.besselI0 25.0 - 5774560606.4663105) / 5774560606.4663105 < 1.0e~12);
+      check ("sincPi 0 = 1", approx (0.0, Special.sincPi 0.0, 1.0));
+      check ("sincPi 1 = 0", approx (1.0e~15, Special.sincPi 1.0, 0.0));
+      check ("sincPi -3 = 0", approx (1.0e~15, Special.sincPi ~3.0, 0.0));
+      check ("sincPi 0.5 = 2/pi", approx (1.0e~15, Special.sincPi 0.5, 2.0 / Math.pi));
+      check ("sincPi tiny", approx (1.0e~15, Special.sincPi 1.0e~6, 1.0 - (Math.pi * Math.pi * 1.0e~12) / 6.0));
       check ("sinc 0 = 1", approx (0.0, Special.sinc 0.0, 1.0));
-      check ("sinc 1 = 0", approx (1.0e~15, Special.sinc 1.0, 0.0));
-      check ("sinc -3 = 0", approx (1.0e~15, Special.sinc ~3.0, 0.0));
-      check ("sinc 0.5 = 2/pi", approx (1.0e~15, Special.sinc 0.5, 2.0 / Math.pi));
-      check ("sinc tiny", approx (1.0e~15, Special.sinc 1.0e~6, 1.0 - (Math.pi * Math.pi * 1.0e~12) / 6.0))
+      check ("sinc pi = 0", approx (1.0e~15, Special.sinc Math.pi, 0.0));
+      check ("sinc (pi/2) = 2/pi", approx (1.0e~15, Special.sinc (0.5 * Math.pi), 2.0 / Math.pi));
+      check ("sinc tiny", approx (1.0e~15, Special.sinc 1.0e~6, 1.0 - 1.0e~12 / 6.0))
     end
 
   val tests =

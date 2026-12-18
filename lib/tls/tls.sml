@@ -184,32 +184,26 @@ struct
           | n => lp (k + n)
     in lp 0 end
 
-  fun write (c : conn, sl : Word8VectorSlice.slice) : int =
+  fun write (c : conn, slices : Word8VectorSlice.slice list) : int =
     if !(#closed c) then TlsError.raiseError (TlsError.Closed, "TLS-WRITE-CLOSED", "TLS connection is closed")
     else
       let
         val () = ensureHandshake c
-        val n = Word8VectorSlice.length sl
-      in
-        if n = 0 then 0
-        else
-          let
-            val k = TlsEngine.writeApp (#engine c, sl)
-            val () = flushWire c
-          in k end
-      end
+        fun lp ([], total) = total
+          | lp (sl :: rest, total) =
+              let val n = Word8VectorSlice.length sl
+              in
+                if n = 0 then lp (rest, total)
+                else
+                  let
+                    val k = TlsEngine.writeApp (#engine c, sl)
+                    val () = flushWire c
+                  in lp (rest, total + k) end
+              end
+      in lp (slices, 0) end
 
   fun writeAll (c : conn, slices : Word8VectorSlice.slice list) =
-    let
-      val () = ensureHandshake c
-      fun lp [] = ()
-        | lp (sl :: rest) =
-            let val n = Word8VectorSlice.length sl
-            in
-              if n = 0 then lp rest
-              else (ignore (TlsEngine.writeApp (#engine c, sl)); flushWire c; lp rest)
-            end
-    in lp slices end
+    ignore (write (c, slices))
 
   fun writeString (c : conn, text : string) =
     writeAll (c, [Word8VectorSlice.full (Byte.stringToBytes text)])
@@ -276,10 +270,9 @@ struct
       write = fn slices =>
         let
           val nonEmpty = List.filter (fn s => Word8VectorSlice.length s > 0) slices
-          val total = List.foldl (fn (s, acc) => acc + Word8VectorSlice.length s) 0 nonEmpty
         in
-          if total = 0 then 0
-          else (writeAll (c, nonEmpty); total)
+          if null nonEmpty then 0
+          else write (c, nonEmpty)
         end,
       shutdownWrite = fn () => shutdownWrite c,
       close = fn () => close c,

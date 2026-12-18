@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 40 of 40 entries documented |
+| Documentation | 39 of 39 entries documented |
 | Tests | not listed |
 | Source | [lib/json/json\_sig.sml](../../../../lib/json/json_sig.sml) |
 
@@ -56,7 +56,6 @@ sig
     | <a href="#con-nullrole">NullRole</a>
     | <a href="#con-commentrole">CommentRole</a>
     | <a href="#con-punctrole">PunctRole</a>
-  exception <a href="#exn-syntax">Syntax</a> of int * string
   val <a href="#val-maxdepth">maxDepth</a> : int
   val <a href="#val-decode">decode</a> : string -&gt; value
   val <a href="#val-encode">encode</a> : value -&gt; string
@@ -145,15 +144,6 @@ Semantic syntax roles for `lib/pretty`\-annotated JSON rendering.
 | <a name="con-commentrole"></a>`CommentRole` |  |  |
 | <a name="con-punctrole"></a>`PunctRole` |  |  |
 
-### <a name="exn-syntax"></a>`Syntax`
-
-```sml
-exception Syntax of int * string
-```
-
-What [`decode`](#val-decode) raises: the byte offset where the text stops being JSON,
-and what is wrong there.
-
 ### <a name="val-maxdepth"></a>`maxDepth`
 
 ```sml
@@ -174,8 +164,8 @@ val decode : string -> value
 
 `decode s` is the value the JSON text `s` is.
 
-**Raises** [`Syntax`](#exn-syntax) if `s` is not one JSON value with only blanks around
-it, or nests deeper than [`maxDepth`](#val-maxdepth).
+**Raises** [`JsonPos.JsonError`](../sig/JSON_POS.md#exn-jsonerror) if `s` is not one JSON value with only blanks
+around it, or nests deeper than [`maxDepth`](#val-maxdepth).
 
 **Example** `Json.decode " [1, \"two\", null] " = Json.Array [Json.Number "1", Json.String "two", Json.Null]`
 
@@ -194,7 +184,8 @@ character of the same number, `\u00XX`, as Latin-1 would read it: JSON
 text holds characters, not bytes, and so a file name or a message in
 another encoding can still be written.
 
-**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if a [`Number`](#con-number) is not a number of the RFC's grammar.
+**Raises** [`JsonPos.JsonError`](../sig/JSON_POS.md#exn-jsonerror) (`Serialization`) if a [`Number`](#con-number) is not a
+number of the RFC's grammar.
 
 **Example** `Json.encode (Json.Object [("a", Json.Array [Json.Bool true, Json.String "\n"])]) = "{\"a\":[true,\"\\n\"]}"`
 
@@ -209,7 +200,7 @@ val encodeIndented : int -> value -> string
 `encodeIndented n v` is `v` written as JSON text with each element and
 member on a line of its own, indented by `n` blanks a level.
 
-**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) where [`encode`](#val-encode) would.
+**Raises** [`JsonPos.JsonError`](../sig/JSON_POS.md#exn-jsonerror) (`Serialization`) where [`encode`](#val-encode) would.
 
 **Example** `Json.encodeIndented 2 (Json.Array [Json.Null]) = "[\n  null\n]"`
 
@@ -366,7 +357,7 @@ val writeFile : JsonConfig.emit_config -> string -> value -> unit
 ```
 
 `writeFile opts path v` atomically writes `v` to `path` via a sibling
-temporary file, [`BinIO.flushOut`](../../basis/sig/IMPERATIVE_IO.md#val-flushout), and [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename).
+temporary file and atomic rename ([`FileIo.writeBytesAtomic`](../../io/sig/FILE_IO.md#val-writebytesatomic)).
 
 ### <a name="val-todoc"></a>`toDoc`
 

@@ -2,7 +2,7 @@
    Parallel Markup), MathML Core, and MathML 4.0 abstract syntax tree, length
    units, enclosure notations, and profile definitions.
 
-   Area: XML
+   Area: XML and Web
 
    See also: `MATHML_OP_DICT`, `MATHML_XML`, `MATHML_CONTENT`, `MATHML_VALIDATE` *)
 signature MATHML_TYPES =

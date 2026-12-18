@@ -1,5 +1,5 @@
-(* Pure immutable HTML Living Standard DOM tree ADT, §13.2 / §13.4 parser,
-   §13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting,
+(* Pure immutable HTML Living Standard DOM tree ADT, section 13.2 / section 13.4 parser,
+   section 13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting,
    and XML interop.
 
    Implements: HTML *)
@@ -45,7 +45,10 @@ struct
   val defaultWriteConfig = HtmlPrint.defaultWriteConfig
 
   val toString = HtmlPrint.toString
+  val toBytes = HtmlPrint.toBytes
   val write = HtmlPrint.write
+  val writeBytes = HtmlPrint.writeBytes
+  val writeFile = HtmlPrint.writeFile
   val writeElement = HtmlPrint.writeElement
   val writeNode = HtmlPrint.writeNode
   val writeFragment = HtmlPrint.writeFragment

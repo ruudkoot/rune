@@ -1,6 +1,6 @@
 # signature PKI_TRUST_STORE
 
-[Public Key Infrastructure](../README.md) &rsaquo; Cryptography &rsaquo; **PKI_TRUST_STORE**
+[Public Key Infrastructure](../README.md) &rsaquo; Cryptography and digests &rsaquo; **PKI_TRUST_STORE**
 
 |  |  |
 | --- | --- |

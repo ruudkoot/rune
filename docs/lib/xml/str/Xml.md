@@ -1,12 +1,12 @@
 # structure Xml
 
-[XML](../README.md) &rsaquo; XML &rsaquo; [Structures](../structures.md) &rsaquo; **Xml**
+[XML](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **Xml**
 
 |  |  |
 | --- | --- |
 | Signature | [`XML`](../sig/XML.md) |
 | Status | required |
-| Members | 38 |
+| Members | 39 |
 | Tests | not listed |
 | Source | [lib/xml/xml.sml](../../../../lib/xml/xml.sml) |
 
@@ -58,6 +58,7 @@ What each means is on [`XML`](../sig/XML.md); the types are this structure's own
 | val | [`toString`](../sig/XML.md#val-tostring) | `document -> string` |
 | val | [`write`](../sig/XML.md#val-write) | `write_config -> document -> string` |
 | val | [`writeBytes`](../sig/XML.md#val-writebytes) | `write_config * Encoding.scheme -> document -> Word8Vector.vector` |
+| val | [`writeFile`](../sig/XML.md#val-writefile) | `write_config -> string -> document -> unit` |
 | val | [`writeFragment`](../sig/XML.md#val-writefragment) | `write_config -> XmlName.version -> node list -> string` |
 | val | [`writeTo`](../sig/XML.md#val-writeto) | `write_config * TextIO.outstream * document -> unit` |
 

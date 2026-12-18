@@ -20,11 +20,11 @@ struct
     cmsInfo : PkiCms.signed_data_info option
   }
 
-  fun fail (k, c, m) = raise PkiConfig.PkiError {kind = k, code = c, message = m}
-  fun oidTlv oid = Asn1.TlvPrimitive {tag = Asn1Tag.oidTag, bytes = Asn1Oid.encodeContent oid}
-  fun octTlv bs = Asn1.TlvPrimitive {tag = Asn1Tag.octetStringTag, bytes = bs}
-  fun intInfTlv n = Asn1.toTlv Asn1Config.der (Asn1.Integer n)
-  fun boolTlv b = Asn1.TlvPrimitive {tag = Asn1Tag.boolTag, bytes = Word8Vector.fromList [if b then 0wxFF else 0w0]}
+  val fail = PkiAsn1.fail
+  val oidTlv = PkiAsn1.oidTlv
+  val octTlv = PkiAsn1.octTlv
+  val intInfTlv = PkiAsn1.intInfTlv
+  val boolTlv = PkiAsn1.boolTlv
 
   fun buildRequest {hash, message, nonce, certReq} : Word8Vector.vector =
     let

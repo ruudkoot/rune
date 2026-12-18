@@ -1,6 +1,6 @@
 # signature XPROC
 
-[XProc](../README.md) &rsaquo; XProc &rsaquo; **XPROC**
+[XProc](../README.md) &rsaquo; XML and Web &rsaquo; **XPROC**
 
 |  |  |
 | --- | --- |

@@ -2,7 +2,7 @@
    layer protection, pre-expanded `CryptoAead.ctx` cipher state, automatic
    record-limit tracking, and bounded 1-byte streaming record deframing.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `TLS_WIRE`, `TLS_KEY_SCHEDULE`, `TLS_ENGINE` *)
 signature TLS_RECORD =

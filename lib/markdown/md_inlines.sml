@@ -257,7 +257,7 @@ struct
           fun flush acc =
             if CharBuf.length buf = 0 then acc
             else
-              let val t = CharBuf.contents buf in
+              let val t = CharBuf.toString buf in
                 CharBuf.clear buf;
                 MdAst.Text {text = t, span = sp} :: acc
               end
@@ -451,7 +451,7 @@ struct
           val n = String.size s
           val buf = CharBuf.new (n + 8)
           fun go i =
-            if i >= n then CharBuf.contents buf
+            if i >= n then CharBuf.toString buf
             else if startsWith (s, i, "---") then
               (CharBuf.pushString (buf, "\226\128\148"); go (i + 3)) (* em-dash U+2014 *)
             else if startsWith (s, i, "--") then
@@ -519,7 +519,7 @@ struct
 
       fun flush () =
         if CharBuf.length txtBuf > 0 then
-          let val t = CharBuf.contents txtBuf in
+          let val t = CharBuf.toString txtBuf in
             CharBuf.clear txtBuf;
             add (Lit (MdAst.Text {text = t, span = sp}))
           end
@@ -970,7 +970,7 @@ struct
                 fun stripTrailingSpaces () =
                   if CharBuf.length txtBuf > 0 then
                     let
-                      val cur = CharBuf.contents txtBuf
+                      val cur = CharBuf.toString txtBuf
                       val m = String.size cur
                       fun trailing k = if k > 0 andalso String.sub (cur, k - 1) = #" " then trailing (k - 1) else k
                       val endPos = trailing m

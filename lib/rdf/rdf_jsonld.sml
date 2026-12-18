@@ -32,7 +32,7 @@ struct
     limits = RdfLimits.defaults
   }
 
-  structure StrMap = OrdMapFn (struct type ord_key = string val compare = String.compare end)
+  structure StrMap = StringMap
 
   type term_def = {
     iri : string option,
@@ -811,7 +811,7 @@ struct
     end
 
   fun parseDataset opts s =
-    let val j = J.decode s handle J.Syntax (_, m) => fail "RDF-JLD-JSON" ("JSON parse error: " ^ m)
+    let val j = J.decode s handle JsonPos.JsonError e => fail "RDF-JLD-JSON" ("JSON parse error: " ^ #message e)
     in toRdf opts j end
 
   fun toString opts ds = J.encode (fromRdf opts ds)

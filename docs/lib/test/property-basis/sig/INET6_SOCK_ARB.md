@@ -1,6 +1,6 @@
 # signature INET6_SOCK_ARB
 
-[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Property testing &rsaquo; **INET6_SOCK_ARB**
+[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Testing &rsaquo; **INET6_SOCK_ARB**
 
 |  |  |
 | --- | --- |

@@ -6,7 +6,7 @@
    emitted as bounded UTF-8 chunks unless `XmlConfig.withCoalesceText true`
    is set.
 
-   Area: XML *)
+   Area: XML and Web *)
 signature XML_STREAM =
 sig
   (* A namespace declaration (`xmlns="uri"` or `xmlns:p="uri"`).

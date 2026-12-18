@@ -1,12 +1,12 @@
 # structure ZipCrypto
 
-[ZIP archives](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **ZipCrypto**
+[ZIP archives](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **ZipCrypto**
 
 |  |  |
 | --- | --- |
 | Signature | [`ZIP_CRYPTO`](../sig/ZIP_CRYPTO.md) |
 | Status | required |
-| Members | 11 |
+| Members | 13 |
 | Tests | not listed |
 | Source | [lib/zip/zip\_crypto.sml](../../../../lib/zip/zip_crypto.sml) |
 
@@ -32,8 +32,10 @@ What each means is on [`ZIP_CRYPTO`](../sig/ZIP_CRYPTO.md); the types are this s
 | val | [`finishAuthTag`](../sig/ZIP_CRYPTO.md#val-finishauthtag) | `cipher -> Word8Vector.vector` |
 | val | [`newAesDecryptor`](../sig/ZIP_CRYPTO.md#val-newaesdecryptor) | `{password : string, pwdVerify : Word8Vector.vector, salt : Word8Vector.vector, strength : ZipFormat.aes_strength} -> cipher` |
 | val | [`newAesEncryptor`](../sig/ZIP_CRYPTO.md#val-newaesencryptor) | `{password : string, rng : Random.gen, strength : ZipFormat.aes_strength} -> {cipher : cipher, pwdVerify : Word8Vector.vector, rng : Random.gen, salt : Word8Vector.vector}` |
+| val | [`newAesEncryptorWith`](../sig/ZIP_CRYPTO.md#val-newaesencryptorwith) | `{password : string, rng : Random.gen option, strength : ZipFormat.aes_strength} -> {cipher : cipher, pwdVerify : Word8Vector.vector, rng : Random.gen option, salt : Word8Vector.vector}` |
 | val | [`newTraditionalDecryptor`](../sig/ZIP_CRYPTO.md#val-newtraditionaldecryptor) | `{checkByte : Word8.word, header12 : Word8Vector.vector, password : string} -> cipher` |
 | val | [`newTraditionalEncryptor`](../sig/ZIP_CRYPTO.md#val-newtraditionalencryptor) | `{checkByte : Word8.word, password : string, rng : Random.gen} -> {cipher : cipher, header12 : Word8Vector.vector, rng : Random.gen}` |
+| val | [`newTraditionalEncryptorWith`](../sig/ZIP_CRYPTO.md#val-newtraditionalencryptorwith) | `{checkByte : Word8.word, password : string, rng : Random.gen option} -> {cipher : cipher, header12 : Word8Vector.vector, rng : Random.gen option}` |
 | val | [`pbkdf2HmacSha1`](../sig/ZIP_CRYPTO.md#val-pbkdf2hmacsha1) | `{dkLen : int, iterations : int, password : string, salt : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`processChunk`](../sig/ZIP_CRYPTO.md#val-processchunk) | `cipher * Word8VectorSlice.slice -> Word8Vector.vector` |
 | val | [`saltLength`](../sig/ZIP_CRYPTO.md#val-saltlength) | `ZipFormat.aes_strength -> int` |

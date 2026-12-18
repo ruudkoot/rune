@@ -21,7 +21,7 @@ struct
     | PrivX25519 of {priv : Word8Vector.vector, pub : Word8Vector.vector}
     | PrivX448 of {priv : Word8Vector.vector, pub : Word8Vector.vector}
 
-  fun fail (k, c, m) = raise PkiConfig.PkiError {kind = k, code = c, message = m}
+  val fail = PkiAsn1.fail
 
   fun publicOf priv =
     case priv of
@@ -54,13 +54,11 @@ struct
     | (PubX448 x, PubX448 y) => x = y
     | _ => false
 
-  fun oidTlv oid = Asn1.TlvPrimitive {tag = Asn1Tag.oidTag, bytes = Asn1Oid.encodeContent oid}
-  val nullTlv = Asn1.TlvPrimitive {tag = Asn1Tag.nullTag, bytes = Word8Vector.fromList []}
-  fun bitStringTlv (bs : Word8Vector.vector) =
-    Asn1.TlvPrimitive {tag = Asn1Tag.bitStringTag, bytes = Word8Vector.concat [Word8Vector.fromList [0w0], bs]}
-  fun octetStringTlv (bs : Word8Vector.vector) =
-    Asn1.TlvPrimitive {tag = Asn1Tag.octetStringTag, bytes = bs}
-  fun intTlv (n : IntInf.int) = Asn1.toTlv Asn1Config.der (Asn1.Integer n)
+  val oidTlv = PkiAsn1.oidTlv
+  val nullTlv = PkiAsn1.nullTlv
+  val bitStringTlv = PkiAsn1.bitStringTlv
+  val octetStringTlv = PkiAsn1.octTlv
+  val intTlv = PkiAsn1.intInfTlv
 
   fun curveFromOid oid =
     if oid = PkiOid.secp256r1 then SOME Ec.P256
@@ -235,7 +233,7 @@ struct
               let
                 val d = BigIntCrypto.os2ip privBytes
                 val pub = Ec.publicFromScalar c d
-                  handle Ec.EcError {message, ...} => fail (PkiConfig.MalformedDer, "PKI-EC-SCALAR", message)
+                  handle CryptoError.CryptoError {message, ...} => fail (PkiConfig.MalformedDer, "PKI-EC-SCALAR", message)
               in PrivEc {curve = c, d = d, pub = pub} end
         end
     | _ => fail (PkiConfig.MalformedDer, "PKI-EC-PRIV", "malformed SEC 1 ECPrivateKey")
@@ -373,8 +371,8 @@ struct
                      val dkLen = case rest of kT :: _ => toI kT | [] => defaultKeyLen
                    in
                      Kdf.scrypt kLim {password = pwBytes, salt = salt, n = toI nT, r = toI rT, p = toI pT, dkLen = dkLen}
-                     handle Kdf.KdfError {code = "KDF-LIMIT", message} => fail (PkiConfig.SecurityLimitExceeded, "PKI-SCRYPT-LIMIT", message)
-                          | Kdf.KdfError {message, ...} => fail (PkiConfig.MalformedDer, "PKI-SCRYPT", message)
+                     handle CryptoError.CryptoError {code = "KDF-LIMIT", message} => fail (PkiConfig.SecurityLimitExceeded, "PKI-SCRYPT-LIMIT", message)
+                          | CryptoError.CryptoError {message, ...} => fail (PkiConfig.MalformedDer, "PKI-SCRYPT", message)
                    end
                | _ => fail (PkiConfig.MalformedDer, "PKI-SCRYPT", "malformed scrypt-params"))
             else fail (PkiConfig.UnsupportedAlgorithm, "PKI-PBES2-KDF", "unsupported PBES2 KDF OID " ^ Asn1Oid.toString kdfOid)
@@ -383,13 +381,13 @@ struct
             (case encParam of
                Asn1.TlvPrimitive {bytes = iv, ...} =>
                  (Aes.cbcDecryptPkcs7 {key = Aes.expandKey derivedKey, iv = iv, data = ciphertext}
-                  handle Aes.AesError _ => fail (PkiConfig.WrongPassword, "PKI-PBES2-DEC", "PBES2 AES-CBC decryption failed (wrong password)"))
+                  handle CryptoError.CryptoError _ => fail (PkiConfig.WrongPassword, "PKI-PBES2-DEC", "PBES2 AES-CBC decryption failed (wrong password)"))
              | _ => fail (PkiConfig.MalformedDer, "PKI-PBES2-IV", "expected OCTET STRING IV"))
           else if encOid = PkiOid.desEde3Cbc then
             (case encParam of
                Asn1.TlvPrimitive {bytes = iv, ...} =>
                  (LegacyCipher.tripleDesCbcDecrypt {key24 = derivedKey, iv8 = iv, data = ciphertext}
-                  handle LegacyCipher.LegacyCipherError _ => fail (PkiConfig.WrongPassword, "PKI-PBES2-DEC", "PBES2 3DES-CBC decryption failed"))
+                  handle CryptoError.CryptoError _ => fail (PkiConfig.WrongPassword, "PKI-PBES2-DEC", "PBES2 3DES-CBC decryption failed"))
              | _ => fail (PkiConfig.MalformedDer, "PKI-PBES2-IV", "expected OCTET STRING IV"))
           else if encOid = PkiOid.aes128Gcm orelse encOid = PkiOid.aes256Gcm then
             (case encParam of
@@ -403,7 +401,7 @@ struct
                        ciphertext = Word8VectorSlice.vector (Word8VectorSlice.slice (ciphertext, 0, SOME (n - 16))),
                        tag = Word8VectorSlice.vector (Word8VectorSlice.slice (ciphertext, n - 16, SOME 16))
                      }
-                     handle Aes.AesError _ => fail (PkiConfig.WrongPassword, "PKI-PBES2-GCM", "PBES2 AES-GCM authentication failed")
+                     handle CryptoError.CryptoError _ => fail (PkiConfig.WrongPassword, "PKI-PBES2-GCM", "PBES2 AES-GCM authentication failed")
                  end
              | _ => fail (PkiConfig.MalformedDer, "PKI-PBES2-GCM", "malformed GCMParameters"))
           else fail (PkiConfig.UnsupportedAlgorithm, "PKI-PBES2-CIPHER", "unsupported PBES2 cipher")
@@ -423,10 +421,10 @@ struct
                  let
                    val iters = case Asn1.fromTlv Asn1Config.der iterTlv of Asn1.Integer x => IntInf.toInt x | _ => 2048
                    val () = if iters > #maxPbkdf2Iterations limits then fail (PkiConfig.SecurityLimitExceeded, "PKI-PBE-LIMIT", "PKCS#12 PBE iterations exceed limit") else ()
-                   val k24 = Kdf.pkcs12Derive {hash = Kdf.KdfSha1, password = password, salt = salt, iterations = iters, id = Kdf.Pkcs12Key, dkLen = 24}
-                   val iv8 = Kdf.pkcs12Derive {hash = Kdf.KdfSha1, password = password, salt = salt, iterations = iters, id = Kdf.Pkcs12Iv, dkLen = 8}
+                   val k24 = PkiAsn1.pkcs12Derive {hash = CryptoHash.Sha1, password = password, salt = salt, iterations = iters, id = PkiAsn1.Pkcs12Key, dkLen = 24}
+                   val iv8 = PkiAsn1.pkcs12Derive {hash = CryptoHash.Sha1, password = password, salt = salt, iterations = iters, id = PkiAsn1.Pkcs12Iv, dkLen = 8}
                    val pt = LegacyCipher.tripleDesCbcDecrypt {key24 = k24, iv8 = iv8, data = ct}
-                     handle LegacyCipher.LegacyCipherError _ => fail (PkiConfig.WrongPassword, "PKI-PBE-DEC", "PKCS#12 3DES decryption failed")
+                     handle CryptoError.CryptoError _ => fail (PkiConfig.WrongPassword, "PKI-PBE-DEC", "PKCS#12 3DES decryption failed")
                  in parsePrivateDer limits pt end
              | _ => fail (PkiConfig.MalformedDer, "PKI-PBE", "malformed PKCS#12 PBE parameters"))
           else fail (PkiConfig.UnsupportedAlgorithm, "PKI-EPK8-ALG", "unsupported EncryptedPrivateKeyInfo OID " ^ Asn1Oid.toString algOid)
@@ -466,7 +464,7 @@ struct
                  (case String.fields (fn c => c = #",") (Ascii.trim dek) of
                     [cipherName, ivHex] =>
                       (let
-                         val iv = case Hex.toBytes (Ascii.trim ivHex) of SOME s => Byte.stringToBytes s | NONE => fail (PkiConfig.MalformedPem, "PKI-DEK-IV", "invalid DEK-Info IV hex")
+                         val iv = case Hex.decode (Ascii.trim ivHex) of SOME v => v | NONE => fail (PkiConfig.MalformedPem, "PKI-DEK-IV", "invalid DEK-Info IV hex")
                          val salt8 = Word8VectorSlice.vector (Word8VectorSlice.slice (iv, 0, SOME (Int.min (8, Word8Vector.length iv))))
                          val cn = Ascii.toUpper (Ascii.trim cipherName)
                          val pt =
@@ -476,8 +474,7 @@ struct
                            else if cn = "DES-EDE3-CBC" then LegacyCipher.tripleDesCbcDecrypt {key24 = evpBytesToKeyMd5 (pw, salt8, 24), iv8 = iv, data = #bytes blk}
                            else fail (PkiConfig.UnsupportedAlgorithm, "PKI-DEK-ALG", "unsupported PEM DEK-Info cipher " ^ cipherName)
                        in parsePrivateDer limits pt end
-                       handle Aes.AesError _ => fail (PkiConfig.WrongPassword, "PKI-DEK-DEC", "encrypted PEM decryption failed")
-                            | LegacyCipher.LegacyCipherError _ => fail (PkiConfig.WrongPassword, "PKI-DEK-DEC", "encrypted PEM decryption failed"))
+                       handle CryptoError.CryptoError _ => fail (PkiConfig.WrongPassword, "PKI-DEK-DEC", "encrypted PEM decryption failed"))
                   | _ => fail (PkiConfig.MalformedPem, "PKI-DEK", "malformed DEK-Info header")))
         | NONE =>
             if lbl = "PRIVATE KEY" orelse lbl = "RSA PRIVATE KEY" orelse lbl = "EC PRIVATE KEY" then
@@ -568,14 +565,14 @@ struct
 
   fun toRsaHash h =
     case h of
-      PkiAlg.Sha1 => Rsa.Sha1 | PkiAlg.Sha224 => Rsa.Sha224 | PkiAlg.Sha256 => Rsa.Sha256
-    | PkiAlg.Sha384 => Rsa.Sha384 | PkiAlg.Sha512 => Rsa.Sha512
+      PkiAlg.Sha1 => CryptoHash.Sha1 | PkiAlg.Sha224 => CryptoHash.Sha224 | PkiAlg.Sha256 => CryptoHash.Sha256
+    | PkiAlg.Sha384 => CryptoHash.Sha384 | PkiAlg.Sha512 => CryptoHash.Sha512
     | _ => fail (PkiConfig.UnsupportedAlgorithm, "PKI-RSA-HASH", "unsupported hash for RSA")
 
   fun toEcHash h =
     case h of
-      PkiAlg.Sha1 => Ec.Sha1 | PkiAlg.Sha224 => Ec.Sha224 | PkiAlg.Sha256 => Ec.Sha256
-    | PkiAlg.Sha384 => Ec.Sha384 | PkiAlg.Sha512 => Ec.Sha512
+      PkiAlg.Sha1 => CryptoHash.Sha1 | PkiAlg.Sha224 => CryptoHash.Sha224 | PkiAlg.Sha256 => CryptoHash.Sha256
+    | PkiAlg.Sha384 => CryptoHash.Sha384 | PkiAlg.Sha512 => CryptoHash.Sha512
     | _ => fail (PkiConfig.UnsupportedAlgorithm, "PKI-EC-HASH", "unsupported hash for ECDSA")
 
   fun signCore (derEcdsa : bool) (rng : CryptoRandom.source) {key, alg, data} =
@@ -603,7 +600,7 @@ struct
                val s = BigIntCrypto.os2ip sigBytes
                val m = BigIntCrypto.modPow (s, #e r, #n r)
                val emGot = BigIntCrypto.i2osp (m, kLen)
-               val prefix = Byte.stringToBytes (Option.valOf (Hex.toBytes "3020300c06082a864886f70d020505000410"))
+               val prefix = Option.valOf (Hex.decode "3020300c06082a864886f70d020505000410")
                val t = Word8Vector.concat [prefix, Md5.digestBytes data]
                val psLen = kLen - Word8Vector.length t - 3
                val emExp = Word8Vector.concat [Word8Vector.fromList [0w0, 0w1], Word8Vector.tabulate (psLen, fn _ => 0wxFF), Word8Vector.fromList [0w0], t]

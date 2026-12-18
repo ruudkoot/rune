@@ -12,7 +12,7 @@ struct
         handle SevenZip.SevenZipError _ => true
              | SevenZipCrypto.CryptoError _ => true
              | Deflate.CompressError _ => true
-             | Aes.AesError _ => true
+             | CryptoError.CryptoError _ => true
              | Fail _ => true
     in
       if rejected then passed := !passed + 1

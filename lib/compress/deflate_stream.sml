@@ -147,7 +147,7 @@ struct
           val maxIntInf =
             case Int.maxInt of
               SOME m => IntInf.fromInt m
-            | NONE => IntInf.fromInt 2147483647
+            | NONE => valOf (IntInf.fromString "2147483647")
         in
           if IntInf.< (raw, 0) then 0
           else if IntInf.> (raw, maxIntInf) then IntInf.toInt maxIntInf
@@ -788,38 +788,16 @@ struct
       val win = #win d
       val rawStart = !(#blockStart d)
       val rawLen = rawEnd - rawStart
-      val bitBuf = #bitBuf d
-      val bitCount = #bitCount d
-
-      fun flushBits () =
-        if !bitCount >= 8 then
-          (ByteBuf.pushByte (out, Word8.fromInt (Word32.toInt (Word32.andb (!bitBuf, 0wxFF))));
-           bitBuf := Word32.>> (!bitBuf, 0w8);
-           bitCount := !bitCount - 8;
-           flushBits ())
-        else ()
-
-      fun writeBits (v, n) =
-        if n <= 0 then ()
-        else
-          (bitBuf := Word32.orb (!bitBuf, Word32.<< (Word32.fromInt v, Word.fromInt (!bitCount)));
-           bitCount := !bitCount + n;
-           flushBits ())
-
-      fun alignByte () =
-        if !bitCount > 0 then
-          (ByteBuf.pushByte (out, Word8.fromInt (Word32.toInt (Word32.andb (!bitBuf, 0wxFF))));
-           bitBuf := 0w0;
-           bitCount := 0)
-        else ()
+      val bw : DeflateHuff.bit_writer =
+        {out = out, bitBuf = #bitBuf d, bitCount = #bitCount d}
 
       fun emitStoredRange (off, len, fin) =
         let
           val nlen = 65535 - len
         in
-          writeBits (if fin then 1 else 0, 1);
-          writeBits (0, 2);
-          alignByte ();
+          DeflateHuff.writeBits (bw, if fin then 1 else 0, 1);
+          DeflateHuff.writeBits (bw, 0, 2);
+          DeflateHuff.alignByte bw;
           ByteBuf.pushU16LE (out, len);
           ByteBuf.pushU16LE (out, nlen);
           if len > 0 then
@@ -849,10 +827,10 @@ struct
         Deflate.Store => emitStoredAll ()
       | lvl =>
           if rawLen = 0 then
-            (writeBits (if isFinal then 1 else 0, 1);
-             writeBits (1, 2);
-             writeBits (Vector.sub (DeflateHuff.fixedLitCodes, 256),
-                        Vector.sub (DeflateHuff.fixedLitLens, 256)))
+            (DeflateHuff.writeBits (bw, if isFinal then 1 else 0, 1);
+             DeflateHuff.writeBits (bw, 1, 2);
+             DeflateHuff.writeBits (bw, Vector.sub (DeflateHuff.fixedLitCodes, 256),
+                                    Vector.sub (DeflateHuff.fixedLitLens, 256)))
           else
             let
               val (maxChain, goodLen, useLazy) =
@@ -990,217 +968,18 @@ struct
                   end
 
               val () = scan rawStart
-              val () = Array.update (litFreq, 256, 1)
-
-              fun emitTokens (litLensFn, litCodesFn, distLensFn, distCodesFn) =
-                let
-                  val cnt = !tokCount
-                  fun go i =
-                    if i >= cnt then ()
-                    else
-                      let
-                        val tl = Array.sub (tokLen, i)
-                        val tv = Array.sub (tokVal, i)
-                      in
-                        if tl = 0 then
-                          writeBits (litCodesFn tv, litLensFn tv)
-                        else
-                          let
-                            val lsym = Vector.sub (DeflateHuff.lenToSym, tl)
-                            val li = lsym - 257
-                            val lextra = Vector.sub (DeflateHuff.lenExtra, li)
-                            val lbase = Vector.sub (DeflateHuff.lenBase, li)
-                            val dsym = DeflateHuff.distToSym tv
-                            val dextra = Vector.sub (DeflateHuff.distExtra, dsym)
-                            val dbase = Vector.sub (DeflateHuff.distBase, dsym)
-                          in
-                            writeBits (litCodesFn lsym, litLensFn lsym);
-                            if lextra > 0 then writeBits (tl - lbase, lextra) else ();
-                            writeBits (distCodesFn dsym, distLensFn dsym);
-                            if dextra > 0 then writeBits (tv - dbase, dextra) else ()
-                          end;
-                        go (i + 1)
-                      end
-                  val () = go 0
-                in
-                  writeBits (litCodesFn 256, litLensFn 256)
-                end
-
-              val padBits = (8 - ((!bitCount + 3) mod 8)) mod 8
-              val storedBits =
-                if rawLen <= 65535 then 3 + padBits + 32 + 8 * rawLen
-                else 1000000000
-
-              fun sumExtra () =
-                let
-                  fun sl (i, a) =
-                    if i >= 29 then a
-                    else sl (i + 1, a + Array.sub (litFreq, 257 + i) * Vector.sub (DeflateHuff.lenExtra, i))
-                  fun sd (i, a) =
-                    if i >= 30 then a
-                    else sd (i + 1, a + Array.sub (distFreq, i) * Vector.sub (DeflateHuff.distExtra, i))
-                in
-                  sl (0, 0) + sd (0, 0)
-                end
-              val extraTotal = sumExtra ()
-
-              fun payloadBits (llFn, dlFn) =
-                let
-                  fun sl (i, a) =
-                    if i >= 286 then a
-                    else let val f = Array.sub (litFreq, i)
-                         in sl (i + 1, if f > 0 then a + f * llFn i else a) end
-                  fun sd (i, a) =
-                    if i >= 30 then a
-                    else let val f = Array.sub (distFreq, i)
-                         in sd (i + 1, if f > 0 then a + f * dlFn i else a) end
-                in
-                  sl (0, 0) + sd (0, 0) + extraTotal
-                end
-
-              val fixedBits =
-                3 + payloadBits (fn i => Vector.sub (DeflateHuff.fixedLitLens, i), fn _ => 5)
-
-              val litLens = DeflateHuff.buildCodeLengths (litFreq, 15)
-              val distLens = DeflateHuff.buildCodeLengths (distFreq, 15)
-
-              fun trimLen (arr, minKeep, i) =
-                if i < minKeep then minKeep
-                else if Array.sub (arr, i) > 0 then i + 1
-                else trimLen (arr, minKeep, i - 1)
-
-              val numLit = trimLen (litLens, 257, 285)
-              val numDist = trimLen (distLens, 1, 29)
-              val totalCodes = numLit + numDist
-              val combined = Array.tabulate (totalCodes, fn i =>
-                if i < numLit then Array.sub (litLens, i) else Array.sub (distLens, i - numLit))
-
-              val rleSym = Array.array (totalCodes, 0)
-              val rleExt = Array.array (totalCodes, 0)
-              val rleExtBits = Array.array (totalCodes, 0)
-              val rleCount = ref 0
-              val clFreq = Array.array (19, 0)
-              val rleExtraSum = ref 0
-
-              fun addRle (sym, ext, ebits) =
-                let val idx = !rleCount
-                in
-                  Array.update (rleSym, idx, sym);
-                  Array.update (rleExt, idx, ext);
-                  Array.update (rleExtBits, idx, ebits);
-                  rleCount := idx + 1;
-                  Array.update (clFreq, sym, Array.sub (clFreq, sym) + 1);
-                  rleExtraSum := !rleExtraSum + ebits
-                end
-
-              fun encodeRle i =
-                if i >= totalCodes then ()
-                else
-                  let
-                    val v = Array.sub (combined, i)
-                    fun runLen j =
-                      if j < totalCodes andalso Array.sub (combined, j) = v then runLen (j + 1)
-                      else j - i
-                    val r = runLen (i + 1)
-                  in
-                    if v = 0 then
-                      let
-                        fun ez rem =
-                          if rem >= 11 then
-                            let val take = Int.min (138, rem)
-                            in addRle (18, take - 11, 7); ez (rem - take) end
-                          else if rem >= 3 then addRle (17, rem - 3, 3)
-                          else if rem > 0 then (addRle (0, 0, 0); ez (rem - 1))
-                          else ()
-                      in ez r end
-                    else
-                      let
-                        val () = addRle (v, 0, 0)
-                        fun enz rem =
-                          if rem >= 3 then
-                            let val take = Int.min (6, rem)
-                            in addRle (16, take - 3, 2); enz (rem - take) end
-                          else if rem > 0 then (addRle (v, 0, 0); enz (rem - 1))
-                          else ()
-                      in enz (r - 1) end;
-                    encodeRle (i + r)
-                  end
-              val () = encodeRle 0
-
-              val clLens = DeflateHuff.buildCodeLengths (clFreq, 7)
-              fun countActiveCl (i, acc) =
-                if i >= 19 then acc
-                else countActiveCl (i + 1, if Array.sub (clLens, i) > 0 then acc + 1 else acc)
-              val () =
-                if countActiveCl (0, 0) = 1 then
-                  let
-                    val other = if Array.sub (clLens, 0) = 0 then 0 else 1
-                  in
-                    Array.update (clLens, other, 1)
-                  end
-                else ()
-
-              fun trimCl i =
-                if i < 4 then 4
-                else if Array.sub (clLens, Vector.sub (DeflateHuff.codeLenOrder, i)) > 0 then i + 1
-                else trimCl (i - 1)
-              val numCl = trimCl 18
-
-              fun clPayloadBits (i, acc) =
-                if i >= 19 then acc
-                else clPayloadBits (i + 1, acc + Array.sub (clFreq, i) * Array.sub (clLens, i))
-
-              val dynBits =
-                3 + 14 + 3 * numCl + clPayloadBits (0, 0) + !rleExtraSum +
-                payloadBits (fn i => Array.sub (litLens, i), fn i => Array.sub (distLens, i))
-
-              val finalBit = if isFinal then 1 else 0
             in
-              if storedBits <= fixedBits andalso storedBits <= dynBits then
-                emitStoredAll ()
-              else if fixedBits <= dynBits then
-                (writeBits (finalBit, 1);
-                 writeBits (1, 2);
-                 emitTokens (
-                   fn i => Vector.sub (DeflateHuff.fixedLitLens, i),
-                   fn i => Vector.sub (DeflateHuff.fixedLitCodes, i),
-                   fn _ => 5,
-                   fn i => Vector.sub (DeflateHuff.fixedDistCodes, i)))
-              else
-                let
-                  val clCodes = DeflateHuff.buildEncodeCodes (clLens, 7)
-                  val litCodes = DeflateHuff.buildEncodeCodes (litLens, 15)
-                  val distCodes = DeflateHuff.buildEncodeCodes (distLens, 15)
-                  fun emitClHdr i =
-                    if i >= numCl then ()
-                    else
-                      (writeBits (Array.sub (clLens, Vector.sub (DeflateHuff.codeLenOrder, i)), 3);
-                       emitClHdr (i + 1))
-                  fun emitRle i =
-                    if i >= !rleCount then ()
-                    else
-                      let
-                        val sym = Array.sub (rleSym, i)
-                        val eb = Array.sub (rleExtBits, i)
-                      in
-                        writeBits (Array.sub (clCodes, sym), Array.sub (clLens, sym));
-                        if eb > 0 then writeBits (Array.sub (rleExt, i), eb) else ();
-                        emitRle (i + 1)
-                      end
-                in
-                  writeBits (finalBit, 1);
-                  writeBits (2, 2);
-                  writeBits (numLit - 257, 5);
-                  writeBits (numDist - 1, 5);
-                  writeBits (numCl - 4, 4);
-                  emitClHdr 0;
-                  emitRle 0;
-                  emitTokens (
-                    fn i => Array.sub (litLens, i),
-                    fn i => Array.sub (litCodes, i),
-                    fn i => Array.sub (distLens, i),
-                    fn i => Array.sub (distCodes, i))
-                end
+              DeflateHuff.emitDeflateBlock {
+                bw = bw,
+                isFinal = isFinal,
+                rawLen = rawLen,
+                emitStored = emitStoredAll,
+                tokLen = tokLen,
+                tokVal = tokVal,
+                tokCount = !tokCount,
+                litFreq = litFreq,
+                distFreq = distFreq
+              }
             end
     end
 

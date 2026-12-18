@@ -4,7 +4,7 @@
    rewrites, W3C `ctop` Content-to-Presentation rendering (`toPresentation`),
    and algebraic Presentation-to-Content lifting.
 
-   Area: XML
+   Area: XML and Web
 
    See also: `MATHML_TYPES`, `MATHML_EVAL`, `MATHML_XML` *)
 signature MATHML_CONTENT =

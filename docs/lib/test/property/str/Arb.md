@@ -1,6 +1,6 @@
 # structure Arb
 
-[Property testing](../README.md) &rsaquo; Property testing &rsaquo; [Structures](../structures.md) &rsaquo; **Arb**
+[Property testing](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **Arb**
 
 |  |  |
 | --- | --- |

@@ -3,7 +3,137 @@
    for lib/flac (docs/plans/lib/flac.md, M3-M4). *)
 structure FlacFrame =
 struct
-  structure B = FlacBits
+  structure B =
+  struct
+    exception BitEof = BitReader.BitEof
+    exception BitFormat of string
+
+    type reader = {br : BitReader.t, start : int}
+    type writer = BitWriter.t
+
+    fun newReader (v : Word8Vector.vector, start : int, len : int) : reader =
+      let
+        val n = Word8Vector.length v
+        val s = Int.min (n, Int.max (0, start))
+        val l = Int.min (n - s, Int.max (0, len))
+      in
+        {br = BitReader.fromSlice (BitReader.MsbFirst, Word8VectorSlice.slice (v, s, SOME l)), start = s}
+      end
+
+    fun byteOffset ({br, start} : reader) : int =
+      start + (BitReader.bitPosition br div 8)
+
+    fun alignToByte ({br, ...} : reader) : unit = BitReader.alignToByte br
+
+    fun readByteAligned ({br, ...} : reader) : Word8.word =
+      Word8.fromInt (Word32.toInt (BitReader.readBits (br, 8)))
+
+    fun readBitsU ({br, ...} : reader, n : int) : int =
+      if n <= 0 then 0 else Word32.toInt (BitReader.readBits (br, n))
+
+    fun readBitsUInf ({br, ...} : reader, n : int) : IntInf.int =
+      if n <= 0 then IntInf.fromInt 0 else Word64.toLargeInt (BitReader.readBits64 (br, n))
+
+    fun readBitsS ({br, ...} : reader, n : int) : int =
+      IntInf.toInt (BitReader.readSigned (br, n))
+
+    fun readBitsSInf ({br, ...} : reader, n : int) : IntInf.int =
+      BitReader.readSigned (br, n)
+
+    fun readUnary ({br, ...} : reader) : int =
+      let
+        val maxZeros = 1048576
+        fun lp acc =
+          if acc > maxZeros then raise BitFormat "unary Rice quotient exceeded bound"
+          else if BitReader.readBit br <> 0 then acc
+          else lp (acc + 1)
+      in lp 0 end
+
+    fun readUtf8U64 (r : reader) : IntInf.int =
+      let
+        val b0 = Word8.toInt (readByteAligned r)
+        fun readCont (rem, acc : IntInf.int) =
+          if rem <= 0 then acc
+          else
+            let val b = Word8.toInt (readByteAligned r)
+            in
+              if b < 0x80 orelse b >= 0xC0 then raise BitFormat "invalid UTF-8 continuation byte in frame header"
+              else readCont (rem - 1, IntInf.+ (IntInf.* (acc, IntInf.fromInt 64), IntInf.fromInt (b - 0x80)))
+            end
+      in
+        if b0 < 0x80 then IntInf.fromInt b0
+        else if b0 >= 0xC0 andalso b0 < 0xE0 then readCont (1, IntInf.fromInt (b0 - 0xC0))
+        else if b0 >= 0xE0 andalso b0 < 0xF0 then readCont (2, IntInf.fromInt (b0 - 0xE0))
+        else if b0 >= 0xF0 andalso b0 < 0xF8 then readCont (3, IntInf.fromInt (b0 - 0xF0))
+        else if b0 >= 0xF8 andalso b0 < 0xFC then readCont (4, IntInf.fromInt (b0 - 0xF8))
+        else if b0 >= 0xFC andalso b0 < 0xFE then readCont (5, IntInf.fromInt (b0 - 0xFC))
+        else if b0 = 0xFE then readCont (6, IntInf.fromInt 0)
+        else raise BitFormat "invalid UTF-8 leading byte 0xFF in frame header"
+      end
+
+    fun zigzagDecode (u : int) : int =
+      if u mod 2 = 0 then u div 2 else ~(u div 2) - 1
+
+    fun zigzagDecodeInf (u : IntInf.int) : IntInf.int =
+      let val (q, r) = IntInf.quotRem (u, IntInf.fromInt 2)
+      in if r = IntInf.fromInt 0 then q else IntInf.- (IntInf.~ q, IntInf.fromInt 1) end
+
+    fun zigzagEncodeInf (s : IntInf.int) : IntInf.int =
+      if IntInf.>= (s, IntInf.fromInt 0) then IntInf.* (s, IntInf.fromInt 2)
+      else IntInf.- (IntInf.* (IntInf.~ s, IntInf.fromInt 2), IntInf.fromInt 1)
+
+    fun newWriter (cap : int) : writer = BitWriter.new (BitReader.MsbFirst, cap)
+
+    fun writeBitsU (w : writer, n : int, v : int) : unit =
+      if n <= 0 then () else BitWriter.writeBits (w, n, Word32.fromInt v)
+
+    fun writeBitsUInf (w : writer, n : int, v : IntInf.int) : unit =
+      if n <= 0 then () else BitWriter.writeBits64 (w, n, Word64.fromLargeInt v)
+
+    fun writeBitsS (w : writer, n : int, v : int) : unit =
+      if n <= 0 then () else BitWriter.writeBits (w, n, Word32.fromInt v)
+
+    fun writeBitsSInf (w : writer, n : int, v : IntInf.int) : unit =
+      if n <= 0 then () else BitWriter.writeBits64 (w, n, Word64.fromLargeInt v)
+
+    fun writeUnary (w : writer, zeros : int) : unit =
+      let
+        fun emitZ k =
+          if k <= 0 then BitWriter.writeBit (w, 1)
+          else if k >= 32 then (BitWriter.writeBits (w, 32, 0w0); emitZ (k - 32))
+          else (BitWriter.writeBits (w, k, 0w0); BitWriter.writeBit (w, 1))
+      in emitZ zeros end
+
+    fun padToByte (w : writer) : unit = BitWriter.alignToByte w
+
+    fun writeUtf8U64 (w : writer, n : IntInf.int) : unit =
+      let
+        fun pushB b = writeBitsU (w, 8, b)
+        fun emitRest (k, v) =
+          if k <= 0 then ()
+          else
+            let
+              val shift = IntInf.pow (IntInf.fromInt 64, k - 1)
+              val d = IntInf.toInt (IntInf.mod (IntInf.div (v, shift), IntInf.fromInt 64))
+            in pushB (0x80 + d); emitRest (k - 1, v) end
+      in
+        if IntInf.< (n, IntInf.fromInt 0x80) then pushB (IntInf.toInt n)
+        else if IntInf.< (n, IntInf.fromInt 0x800) then
+          (pushB (0xC0 + IntInf.toInt (IntInf.div (n, IntInf.fromInt 64))); emitRest (1, n))
+        else if IntInf.< (n, IntInf.fromInt 0x10000) then
+          (pushB (0xE0 + IntInf.toInt (IntInf.div (n, IntInf.fromInt 4096))); emitRest (2, n))
+        else if IntInf.< (n, IntInf.fromInt 0x200000) then
+          (pushB (0xF0 + IntInf.toInt (IntInf.div (n, IntInf.fromInt 262144))); emitRest (3, n))
+        else if IntInf.< (n, IntInf.fromInt 0x4000000) then
+          (pushB (0xF8 + IntInf.toInt (IntInf.div (n, IntInf.fromInt 16777216))); emitRest (4, n))
+        else if IntInf.< (n, IntInf.pow (IntInf.fromInt 2, 31)) then
+          (pushB (0xFC + IntInf.toInt (IntInf.div (n, IntInf.pow (IntInf.fromInt 2, 30)))); emitRest (5, n))
+        else
+          (pushB 0xFE; emitRest (6, n))
+      end
+
+    fun toVector (w : writer) : Word8Vector.vector = BitWriter.finish w
+  end
 
   exception FrameError of string
 
@@ -386,7 +516,7 @@ struct
       val hiCrc = Word8.toInt (B.readByteAligned r)
       val loCrc = Word8.toInt (B.readByteAligned r)
       val storedCrc16 = Word32.fromInt (hiCrc * 256 + loCrc)
-      val calcCrc16 = Crc16.buypassComputeSlice (Word8VectorSlice.slice (v, start, SOME (footerOff - start)))
+      val calcCrc16 = Crc16Buypass.computeSlice (Word8VectorSlice.slice (v, start, SOME (footerOff - start)))
       val () =
         if strict andalso calcCrc16 <> storedCrc16 then
           raise FrameError "FLAC frame footer CRC-16 mismatch"
@@ -498,7 +628,7 @@ struct
               scan (i + 1)
             end
         val () = scan 0
-        val rawBits = Int.min (31, !maxRawBits)
+        val rawBits = !maxRawBits
         val rawCost = 5 + n * rawBits
         val meanR = IntInf.toLarge (!sumU)
         val estK =
@@ -859,37 +989,39 @@ struct
         else
           (channels - 1, List.tabulate (channels, fn c => (bitsPerSample, chooseSubframe (Vector.sub (samples, c), bitsPerSample, cfg))))
 
-      val w = B.newWriter (Int.max (64, bs * channels * ((bitsPerSample + 7) div 8)))
+      val hdrW = B.newWriter 16
       val (bsC, extraBsBits, extraBsVal) = blockSizeCode bs
       val srC = sampleRateCode sampleRate
       val bpsC = bpsCode bitsPerSample
 
       val () = (
-        B.writeBitsU (w, 14, 0x3FFE);
-        B.writeBitsU (w, 1, 0); (* reserved *)
-        B.writeBitsU (w, 1, 0); (* fixed blocksize strategy *)
-        B.writeBitsU (w, 4, bsC);
-        B.writeBitsU (w, 4, srC);
-        B.writeBitsU (w, 4, chCode);
-        B.writeBitsU (w, 3, bpsC);
-        B.writeBitsU (w, 1, 0); (* reserved *)
-        B.writeUtf8U64 (w, frameIndex);
-        if extraBsBits > 0 then B.writeBitsU (w, extraBsBits, extraBsVal) else ();
-        B.padToByte w
+        B.writeBitsU (hdrW, 14, 0x3FFE);
+        B.writeBitsU (hdrW, 1, 0); (* reserved *)
+        B.writeBitsU (hdrW, 1, 0); (* fixed blocksize strategy *)
+        B.writeBitsU (hdrW, 4, bsC);
+        B.writeBitsU (hdrW, 4, srC);
+        B.writeBitsU (hdrW, 4, chCode);
+        B.writeBitsU (hdrW, 3, bpsC);
+        B.writeBitsU (hdrW, 1, 0); (* reserved *)
+        B.writeUtf8U64 (hdrW, frameIndex);
+        if extraBsBits > 0 then B.writeBitsU (hdrW, extraBsBits, extraBsVal) else ()
       )
-      val hdrVec = ByteBuf.toVector (B.writerBuf w)
+      val hdrVec = B.toVector hdrW
       val crc8 = Crc8.compute hdrVec
-      val () = B.writeBitsU (w, 8, Word8.toInt crc8)
 
+      val subW = B.newWriter (Int.max (64, bs * channels * ((bitsPerSample + 7) div 8)))
       val () = List.app (fn (sBps, (wasted, arr, choice, _)) =>
-        writeSubframe (w, sBps, wasted, arr, choice)) chosenSubframes
+        writeSubframe (subW, sBps, wasted, arr, choice)) chosenSubframes
+      val subBody = B.toVector subW
 
-      val body = B.toVector w
-      val crc16 = Crc16.buypassCompute body
-      val bFinal = ByteBuf.new (Word8Vector.length body + 2)
+      val bFinal = ByteBuf.new (Word8Vector.length hdrVec + 1 + Word8Vector.length subBody + 2)
       val () = (
-        ByteBuf.pushBytes (bFinal, body);
-        ByteBuf.pushU16BE (bFinal, Word32.toInt crc16)
+        ByteBuf.pushBytes (bFinal, hdrVec);
+        ByteBuf.pushByte (bFinal, crc8);
+        ByteBuf.pushBytes (bFinal, subBody)
       )
+      val body = ByteBuf.toVector bFinal
+      val crc16 = Crc16Buypass.compute body
+      val () = ByteBuf.pushU16BE (bFinal, Word32.toInt crc16)
     in ByteBuf.toVector bFinal end
 end

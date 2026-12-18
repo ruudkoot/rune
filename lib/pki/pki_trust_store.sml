@@ -16,7 +16,7 @@ struct
   fun roots ({all, ...} : store) = all
 
   fun fpHex (c : X509.certificate) : string =
-    Hex.fromBytes (Byte.bytesToString (X509.fingerprintSha256 c))
+    Hex.encode (X509.fingerprintSha256 c)
 
   fun addCert (st as {byDn, byFp, all} : store, cert : X509.certificate) : store =
     let val fp = fpHex cert

@@ -25,45 +25,69 @@ struct
       val delta = if earlyChange then 1 else 0
       val n = Word8Vector.length data
       val initCap = Int.max (16, n + 16)
-      val out = ByteBuf.new initCap
+      val outArr = ref (Word8Array.array (initCap, 0w0))
+      val outCap = ref initCap
+      val outPos = ref 0
 
-      fun emitByte b = ByteBuf.pushByte (out, b)
+      fun growOut need =
+        let
+          val old = !outArr
+          val pos = !outPos
+          val newCap = Int.max (pos + need, !outCap * 2)
+          val next = Word8Array.array (newCap, 0w0)
+        in
+          Word8ArraySlice.copy {src = Word8ArraySlice.slice (old, 0, SOME pos), dst = next, di = 0};
+          outArr := next;
+          outCap := newCap
+        end
 
-      val bitBuf = ref (0w0 : Word32.word)
-      val bitCount = ref 0
+      fun emitByte (b : Word.word) : unit =
+        let
+          val p = !outPos
+        in
+          if p >= !outCap then growOut 1 else ();
+          Word8Array.update (!outArr, p, Word8.fromInt (Word.toInt (Word.andb (b, 0wxFF))));
+          outPos := p + 1
+        end
 
-      fun flushFullBytes () =
-        if !bitCount >= 8 then
-          let
-            val shift = !bitCount - 8
-            val b = Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (!bitBuf, Word.fromInt shift), 0wxFF)))
-          in
-            emitByte b;
-            bitCount := shift;
-            if shift = 0 then bitBuf := 0w0
-            else
-              let val mask = Word32.- (Word32.<< (0w1, Word.fromInt shift), 0w1)
-              in bitBuf := Word32.andb (!bitBuf, mask) end;
-            flushFullBytes ()
-          end
-        else ()
+      val bitBuf = ref 0w0
+      val bitLen = ref 0
 
-      fun writeCode (code, w) =
-        (bitBuf := Word32.orb (Word32.<< (!bitBuf, Word.fromInt w), Word32.fromInt code);
-         bitCount := !bitCount + w;
-         flushFullBytes ())
+      fun writeCode (code : int, w : int) : unit =
+        let
+          val acc = Word.orb (Word.<< (!bitBuf, Word.fromInt w), Word.fromInt code)
+          val bl = !bitLen + w
+        in
+          (* w >= 9 and old bitLen <= 7, so 9 <= bl <= 19 *)
+          if bl >= 16 then
+            let
+              val rem = bl - 16
+              val b0 = Word.>> (acc, Word.fromInt (bl - 8))
+              val b1 = Word.>> (acc, Word.fromInt rem)
+              val mask = Word.- (Word.<< (0w1, Word.fromInt rem), 0w1)
+            in
+              emitByte b0;
+              emitByte b1;
+              bitBuf := Word.andb (acc, mask);
+              bitLen := rem
+            end
+          else
+            let
+              val rem = bl - 8
+              val b0 = Word.>> (acc, Word.fromInt rem)
+              val mask = Word.- (Word.<< (0w1, Word.fromInt rem), 0w1)
+            in
+              emitByte b0;
+              bitBuf := Word.andb (acc, mask);
+              bitLen := rem
+            end
+        end
 
-      fun finishBits () =
-        if !bitCount > 0 then
-          let
-            val shift = 8 - !bitCount
-            val b = Word8.fromInt (Word32.toInt (Word32.andb (Word32.<< (!bitBuf, Word.fromInt shift), 0wxFF)))
-          in
-            emitByte b;
-            bitBuf := 0w0;
-            bitCount := 0
-          end
-        else ()
+      fun finishBits () : Word8Vector.vector =
+        (if !bitLen > 0 then
+           emitByte (Word.<< (!bitBuf, Word.fromInt (8 - !bitLen)))
+         else ();
+         Word8ArraySlice.vector (Word8ArraySlice.slice (!outArr, 0, SOME (!outPos))))
 
       val htGen = Array.array (htSize, 0)
       val htKey = Array.array (htSize, 0)
@@ -77,7 +101,8 @@ struct
         else
           gen := !gen + 1
 
-      fun hashKey (p, c) = (p * 131 + c * 977) mod htSize
+      fun hashKey (p, c) =
+        Word.toInt (Word.andb (Word.fromInt (p * 131 + c * 977), 0wx1FFF))
 
       fun lookupOrSlot (p, c) =
         let
@@ -106,8 +131,7 @@ struct
     in
       if n = 0 then
         (writeCode (eoiCode, 9);
-         finishBits ();
-         ByteBuf.toVector out)
+         finishBits ())
       else
         let
           val prefix = ref (Word8.toInt (Word8Vector.sub (data, 0)))
@@ -152,9 +176,8 @@ struct
              before reading EOI. *)
           val () = maybeBumpWidth (!nextCode + 1)
           val () = writeCode (eoiCode, !width)
-          val () = finishBits ()
         in
-          ByteBuf.toVector out
+          finishBits ()
         end
     end
 
@@ -169,42 +192,36 @@ struct
 
       val delta = if earlyChange then 1 else 0
       val inLen = Word8Vector.length data
-      val pos = ref 0
-      val bitBuf = ref (0w0 : Word32.word)
-      val bitCount = ref 0
+      val inPos = ref 0
+      val bitBuf = ref 0w0
+      val bitLen = ref 0
 
-      fun byteOffset () =
-        let val off = !pos - (!bitCount div 8)
-        in if off < 0 then 0 else off end
+      fun byteOffset () = !inPos - (!bitLen div 8)
 
-      fun fillBits w =
-        if !bitCount >= w orelse !pos >= inLen then ()
-        else
-          let
-            val b = Word32.fromInt (Word8.toInt (Word8Vector.sub (data, !pos)))
-          in
-            bitBuf := Word32.orb (Word32.<< (!bitBuf, 0w8), b);
-            bitCount := !bitCount + 8;
-            pos := !pos + 1;
-            fillBits w
-          end
-
-      fun readCodeOpt w =
+      fun readCodeOpt (w : int) : int option =
         let
-          val () = fillBits w
+          fun fill (pos, buf, bl) =
+            if bl >= w then (pos, buf, bl, true)
+            else if pos >= inLen then (pos, buf, bl, false)
+            else
+              let
+                val b = Word.fromInt (Word8.toInt (Word8Vector.sub (data, pos)))
+              in
+                fill (pos + 1, Word.orb (Word.<< (buf, 0w8), b), bl + 8)
+              end
+          val (pos', buf', bl', ok) = fill (!inPos, !bitBuf, !bitLen)
         in
-          if !bitCount < w then NONE
+          if not ok then
+            (inPos := pos'; bitBuf := buf'; bitLen := bl'; NONE)
           else
             let
-              val shift = !bitCount - w
-              val mask = Word32.- (Word32.<< (0w1, Word.fromInt w), 0w1)
-              val code = Word32.toInt (Word32.andb (Word32.>> (!bitBuf, Word.fromInt shift), mask))
+              val rem = bl' - w
+              val code = Word.toInt (Word.>> (buf', Word.fromInt rem))
+              val mask = Word.- (Word.<< (0w1, Word.fromInt rem), 0w1)
             in
-              bitCount := shift;
-              if shift = 0 then bitBuf := 0w0
-              else
-                let val remMask = Word32.- (Word32.<< (0w1, Word.fromInt shift), 0w1)
-                in bitBuf := Word32.andb (!bitBuf, remMask) end;
+              inPos := pos';
+              bitBuf := Word.andb (buf', mask);
+              bitLen := rem;
               SOME code
             end
         end
@@ -217,18 +234,40 @@ struct
             SOME m => Int.min (guess, m)
           | NONE => guess
         end
-      val out =
-        case maxOutput of
-          SOME m => ByteBuf.newBounded {initial = initCap, maxBytes = m}
-        | NONE => ByteBuf.new initCap
+      val outArr = ref (Word8Array.array (initCap, 0w0))
+      val outCap = ref initCap
+      val outPos = ref 0
+
+      fun growOut need =
+        let
+          val old = !outArr
+          val pos = !outPos
+          val rawCap = Int.max (pos + need, Int.max (16, !outCap * 2))
+          val newCap =
+            case maxOutput of
+              SOME m => Int.min (m, rawCap)
+            | NONE => rawCap
+          val next = Word8Array.array (newCap, 0w0)
+        in
+          Word8ArraySlice.copy {src = Word8ArraySlice.slice (old, 0, SOME pos), dst = next, di = 0};
+          outArr := next;
+          outCap := newCap
+        end
 
       fun allocSpan need =
         let
-          val base = ByteBuf.length out
+          val base = !outPos
+          val nextPos = base + need
+          val () =
+            case maxOutput of
+              SOME m =>
+                if nextPos > m orelse nextPos < base then
+                  fail ("OUTPUT-LIMIT", "LZW output exceeds maxOutput limit", byteOffset ())
+                else ()
+            | NONE => ()
+          val () = if nextPos > !outCap then growOut need else ()
         in
-          ByteBuf.pushZeros (out, need)
-          handle ByteBuf.CapacityExceeded =>
-            fail ("OUTPUT-LIMIT", "LZW output exceeds maxOutput limit", byteOffset ());
+          outPos := nextPos;
           base
         end
 
@@ -250,11 +289,11 @@ struct
           end
       val () = initBase 0
 
-      fun writeChain (base, k, cur) =
+      fun writeChain (arr, base, k, cur) =
         if k < 0 then ()
         else
-          (ByteBuf.update (out, base + k, Word8Array.sub (suffixArr, cur));
-           writeChain (base, k - 1, Array.sub (prefixArr, cur)))
+          (Word8Array.update (arr, base + k, Word8Array.sub (suffixArr, cur));
+           writeChain (arr, base, k - 1, Array.sub (prefixArr, cur)))
 
       val nextCode = ref firstCode
       val width = ref 9
@@ -299,7 +338,7 @@ struct
                   let
                     val segLen = Array.sub (lenArr, code)
                     val base = allocSpan segLen
-                    val () = writeChain (base, segLen - 1, code)
+                    val () = writeChain (!outArr, base, segLen - 1, code)
                     val fb = Word8Array.sub (firstArr, code)
                   in
                     if p >= 0 then addEntry (p, fb) else ();
@@ -311,9 +350,10 @@ struct
                     val pLen = Array.sub (lenArr, p)
                     val segLen = pLen + 1
                     val base = allocSpan segLen
+                    val arr = !outArr
                     val fb = Word8Array.sub (firstArr, p)
-                    val () = ByteBuf.update (out, base + pLen, fb)
-                    val () = writeChain (base, pLen - 1, p)
+                    val () = Word8Array.update (arr, base + pLen, fb)
+                    val () = writeChain (arr, base, pLen - 1, p)
                   in
                     addEntry (p, fb);
                     prev := code;
@@ -325,7 +365,7 @@ struct
 
       val () = decodeLoop ()
     in
-      ByteBuf.toVector out
+      Word8ArraySlice.vector (Word8ArraySlice.slice (!outArr, 0, SOME (!outPos)))
     end
 
   (* ---- Unix `compress` `.Z` (`1F 9D` LSB-First 9..16-Bit LZW) ---- *)

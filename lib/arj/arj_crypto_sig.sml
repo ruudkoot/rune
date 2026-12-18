@@ -3,7 +3,7 @@
    GOST-256 / GOST-256-Long (version 2/3, `ARJCRYPT` `-hg`) over pure
    `Word32` GOST 28147-89 CFB with ARJ's exact S-boxes and 2048-round KDF.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ARJ_CRYPTO =
 sig
   (* Mutable streaming cipher state (chunk-invariant across 1-byte and multi-byte calls). *)
@@ -24,7 +24,7 @@ sig
   }
 
   (* Raised on unsupported encryption modes or empty passwords. *)
-  exception CryptoError of string
+  exception CryptoError of {code : string, message : string}
 
   (* `initEncrypt params` creates a fresh streaming encryption state. *)
   val initEncrypt : init_params -> state

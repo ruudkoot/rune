@@ -1,6 +1,6 @@
 # signature ARCHIVE_TIME
 
-[Archive foundations](../README.md) &rsaquo; Compression &rsaquo; **ARCHIVE_TIME**
+[Archive foundations](../README.md) &rsaquo; Compression and archives &rsaquo; **ARCHIVE_TIME**
 
 |  |  |
 | --- | --- |

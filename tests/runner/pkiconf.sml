@@ -86,8 +86,8 @@ struct
     let val (code, out) = shellCapture ("command -v " ^ shQuote name)
     in if code = 0 andalso trim out <> "" then SOME (trim out) else NONE end
 
-  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.toBytes s))
-  fun toHex v = Hex.fromBytes (Byte.bytesToString v)
+  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.decodeString s))
+  fun toHex v = Hex.encodeString (Byte.bytesToString v)
   fun inst s = CalendarFormat.fromRfc3339 {leapMode = DateTime.RejectLeapSecond, leapTable = DateTime.defaultIersLeapTable} s
 
   (* ---- Tier 1: offline-golden ---- *)
@@ -491,7 +491,7 @@ struct
                                 val msg = unhex (getStr ("msg", t))
                                 val gotOk =
                                   (Aes.gcmDecrypt {key = Aes.expandKey key, iv = iv, aad = aad, ciphertext = ct, tag = tag} = msg)
-                                  handle Aes.AesError _ => false
+                                  handle CryptoError.CryptoError _ => false
                               in
                                 count := !count + 1;
                                 if res = "valid" andalso not gotOk then errs := ("Wycheproof GCM valid case failed") :: !errs

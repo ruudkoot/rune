@@ -36,7 +36,7 @@ for XML 1.1 full-normalization safety.
 
 ## Contents
 
-[WHATWG HTML5 §13.5 Character Reference Additions](#whatwg-html5-ua7135-character-reference-additions)
+[WHATWG HTML5 section 13.5 Character Reference Additions](#whatwg-html5-section-135-character-reference-additions)
 
 ## Interface
 
@@ -223,7 +223,7 @@ Recognises W3C Public IDs and `http://www.w3.org/2003/entities/2007/*.ent`
 | <a name="fld-resolvecatalog.publicid"></a>`publicId` | `string option` |  |
 | <a name="fld-resolvecatalog.systemid"></a>`systemId` | `string` |  |
 
-## WHATWG HTML5 §13.5 Character Reference Additions
+## WHATWG HTML5 section 13.5 Character Reference Additions
 
 ### <a name="type-html_match"></a>`html_match`
 
@@ -277,7 +277,7 @@ val matchHtmlPrefix : string * int -> html_match option
 `matchHtmlPrefix (s, offset)` finds the longest HTML5 named reference.
 
 Matches `s` starting at byte index `offset` (immediately after `&`),
-checking all 2,231 WHATWG HTML §13.5 entries (2,125 semicolon-terminated
+checking all 2,231 WHATWG HTML section 13.5 entries (2,125 semicolon-terminated
 and 106 legacy semicolon-less).
 
 **Example** `case matchHtmlPrefix ("notit;rest", 0) of SOME m => #name m = "not" andalso not (#terminated m) andalso #consumed m = 3 | NONE => false`

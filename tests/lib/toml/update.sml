@@ -32,7 +32,7 @@ struct
       in
         check ("exact string identity", TomlDoc.toString d = cargoSample);
         check ("100% preserved bytes", #preservedBytes stats = #totalBytes stats);
-        check ("0 rewritten items", #rewrittenItems stats = 0)
+        check ("0 rewritten items", #rewrittenNodes stats = 0)
       end),
 
     Test.it "minimal 1-line version bump preserves alignment, comments & split [package.metadata]" (fn () =>
@@ -48,7 +48,7 @@ struct
         check ("split metadata untouched", String.isSubstring "[package.metadata]\nmsrv = \"1.85\"\n" out);
         check ("footer untouched", String.isSubstring "# EOF footer comment\n" out);
         check ("high preserved ratio", #preservedBytes stats * 100 >= #totalBytes stats * 80);
-        check ("1 rewritten item", #rewrittenItems stats = 1)
+        check ("1 rewritten item", #rewrittenNodes stats = 1)
       end),
 
     Test.it "surgical edit inside inline table and nested array" (fn () =>
@@ -142,6 +142,39 @@ struct
         check ("dotted key patched with CRLF", out = "# win\r\n[s]\r\na.b = 99  # keep\r\nc = 2\r\n");
         check ("atomic updateFile persisted", someEq (TomlDoc.get (reloaded, TomlPath.parse "s.c"), Toml.Int (IntInf.fromInt 200)));
         check ("updateFile preserved bytes", #preservedBytes stats > 0)
+      end),
+
+    Test.it "TomlPatch structural diff, apply, applyWithLimits, merge patch & Test failures" (fn () =>
+      let
+        val a = Toml.parse "a = 1\narr = [1, 2]\n[b]\nx = 10\ny = 20\n"
+        val b = Toml.parse "a = 1\narr = [1, 3, 4]\nc = \"hi\"\n[b]\ny = 25\nz = 30\n"
+        val p = TomlPatch.diff (a, b)
+        val applied = TomlPatch.apply (p, a)
+        val manual = [
+          TomlPatch.Test {path = TomlPath.parse "a", value = Toml.Int (IntInf.fromInt 1)},
+          TomlPatch.Copy {from = TomlPath.parse "b.x", path = TomlPath.parse "xCopy"},
+          TomlPatch.Move {from = TomlPath.parse "b.x", path = TomlPath.parse "xMoved"},
+          TomlPatch.Add {path = TomlPath.parse "added", value = Toml.Bool true},
+          TomlPatch.Replace {path = TomlPath.parse "a", value = Toml.Int (IntInf.fromInt 2)},
+          TomlPatch.Remove {path = TomlPath.parse "b.y"}
+        ]
+        val manuallyPatched = TomlPatch.applyWithLimits TomlConfig.defaultLimits (manual, a)
+        val mpBase = Toml.parse "a = 1\narr = [1, 2]\n[b]\nx = 10\ny = 20\n"
+        val mpAfter = Toml.parse "a = 1\narr = [1, 3, 4]\nc = \"hi\"\n[b]\nx = 10\ny = 25\nz = 30\n"
+        val mp = TomlPatch.diffMergePatch (mpBase, mpAfter)
+        val merged = TomlPatch.applyMergePatch (mp, mpBase)
+        val testFailed =
+          (ignore (TomlPatch.apply ([TomlPatch.Test {path = TomlPath.parse "a", value = Toml.Int (IntInf.fromInt 999)}], a)); false)
+          handle TomlPos.TomlError _ => true
+      in
+        check ("TomlPatch.diff/apply roundtrip", Toml.equal (applied, b));
+        check ("TomlPatch manual ops",
+          someEq (TomlPath.get (TomlPath.parse "xCopy", manuallyPatched), Toml.Int (IntInf.fromInt 10))
+          andalso someEq (TomlPath.get (TomlPath.parse "xMoved", manuallyPatched), Toml.Int (IntInf.fromInt 10))
+          andalso (case TomlPath.get (TomlPath.parse "b.x", manuallyPatched) of NONE => true | SOME _ => false)
+          andalso someEq (TomlPath.get (TomlPath.parse "a", manuallyPatched), Toml.Int (IntInf.fromInt 2)));
+        check ("TomlPatch merge patch roundtrip", Toml.equal (merged, mpAfter));
+        check ("TomlPatch.Test failure raises TomlError", testFailed)
       end)
   ]
 

@@ -6,17 +6,11 @@
    - RFC 8032 Twisted Edwards Ed25519 (Pure/ctx/ph) and Ed448
    - RFC 7919 FFDHE 2048 / 3072 / 4096
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature EC =
 sig
-  (* Raised on invalid points, scalars, keys, or curve parameters. *)
-  exception EcError of {code : string, message : string}
-
   (* Short Weierstrass prime-field curves. *)
   datatype curve = P256 | P384 | P521 | Secp256k1
-
-  (* Hash algorithms for RFC 6979 deterministic ECDSA nonce derivation. *)
-  datatype hash_alg = Sha1 | Sha224 | Sha256 | Sha384 | Sha512
 
   (* RFC 7919 Finite-Field Diffie-Hellman groups (`ffdhe2048`/`3072`/`4096`). *)
   datatype ffdhe_group = Ffdhe2048 | Ffdhe3072 | Ffdhe4096
@@ -53,7 +47,7 @@ sig
   (* `ecdsaSign {curve, hash, privateScalar, message}` computes a deterministic RFC 6979 ECDSA signature `{r, s}`. *)
   val ecdsaSign : {
     curve : curve,
-    hash : hash_alg,
+    hash : CryptoHash.alg,
     privateScalar : IntInf.int,
     message : Word8Vector.vector
   } -> {r : IntInf.int, s : IntInf.int}
@@ -61,7 +55,7 @@ sig
   (* `ecdsaVerify {curve, hash, publicPoint, message, sigVal}` verifies an ECDSA signature `{r, s}` (rejecting `r` or `s` outside `[1, n - 1]`). *)
   val ecdsaVerify : {
     curve : curve,
-    hash : hash_alg,
+    hash : CryptoHash.alg,
     publicPoint : point,
     message : Word8Vector.vector,
     sigVal : {r : IntInf.int, s : IntInf.int}

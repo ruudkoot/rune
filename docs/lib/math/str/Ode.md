@@ -1,6 +1,6 @@
 # structure Ode
 
-[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Ode**
+[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Ode**
 
 |  |  |
 | --- | --- |

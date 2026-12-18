@@ -1,6 +1,6 @@
 # structure TarStream
 
-[TAR Archives](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **TarStream**
+[TAR Archives](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **TarStream**
 
 |  |  |
 | --- | --- |
@@ -42,7 +42,7 @@ What each means is on [`TAR_STREAM`](../sig/TAR_STREAM.md); the types are this s
 | val | [`finishReader`](../sig/TAR_STREAM.md#val-finishreader) | `reader -> stream_summary` |
 | val | [`finishWriter`](../sig/TAR_STREAM.md#val-finishwriter) | `writer -> unit` |
 | val | [`newReader`](../sig/TAR_STREAM.md#val-newreader) | `{compressionOverride : TarCodec.compression option, limits : {allowDuplicateNames : bool, allowTrailingBytes : bool, maxCompressionRatio : int option, maxDictSize : int, maxEntries : int option, maxEntryUncompressed : IntInf.int option, maxLz4BlockSize : int, maxMetaBytes : int, maxPaxRecords : int, maxSparseEntries : int, maxStreamBytes : IntInf.int option, maxTotalUncompressed : IntInf.int option, ratioMinBytes : IntInf.int, requireTwoZeroBlocks : bool}} -> (unit -> Word8Vector.vector) -> reader` |
-| val | [`newWriter`](../sig/TAR_STREAM.md#val-newwriter) | `{compression : TarCodec.compression, fixedTime : DateTime.instant option, format : TarFormat.format, reproducible : bool, sortEntries : bool} -> ArchiveIo.sink -> writer` |
+| val | [`newWriter`](../sig/TAR_STREAM.md#val-newwriter) | `{compression : TarCodec.compression, fixedTime : DateTime.instant option, format : TarFormat.format, reproducible : bool, sortEntries : bool} -> ByteSink.sink -> writer` |
 | val | [`nextEntry`](../sig/TAR_STREAM.md#val-nextentry) | `reader -> stream_entry option` |
 | val | [`readAll`](../sig/TAR_STREAM.md#val-readall) | `stream_entry -> Word8Vector.vector` |
 | val | [`readChunk`](../sig/TAR_STREAM.md#val-readchunk) | `stream_entry * int -> Word8Vector.vector` |

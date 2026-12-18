@@ -3,26 +3,41 @@
    Implements: HMAC *)
 functor HmacFn (structure Hash : DIGEST) :> HMAC =
 struct
+  type state = {inner : Hash.context, opadCtx : Hash.context}
+
   val size = Hash.size
 
-  fun pad (key, byte) =
+  fun init (key : Word8Vector.vector) : state =
     let
-      val key = if String.size key > Hash.blockSize then Hash.digest key else key
-      val key = key ^ CharVector.tabulate (Hash.blockSize - String.size key, fn _ => #"\000")
+      val key' =
+        if Word8Vector.length key > Hash.blockSize then Hash.digestBytes key
+        else key
+      val kLen = Word8Vector.length key'
+      val ipad = Word8Vector.tabulate (Hash.blockSize, fn i =>
+        Word8.xorb (if i < kLen then Word8Vector.sub (key', i) else 0w0, 0wx36))
+      val opad = Word8Vector.tabulate (Hash.blockSize, fn i =>
+        Word8.xorb (if i < kLen then Word8Vector.sub (key', i) else 0w0, 0wx5c))
     in
-      String.map (fn c => Char.chr (Word.toInt (Word.xorb (Word.fromInt (Char.ord c), byte)))) key
+      {inner = Hash.updateBytes (Hash.empty, ipad),
+       opadCtx = Hash.updateBytes (Hash.empty, opad)}
     end
+
+  fun updateSlice ({inner, opadCtx} : state, sl : Word8VectorSlice.slice) : state =
+    {inner = Hash.updateSlice (inner, sl), opadCtx = opadCtx}
+
+  fun update ({inner, opadCtx} : state, v : Word8Vector.vector) : state =
+    {inner = Hash.updateBytes (inner, v), opadCtx = opadCtx}
+
+  fun finish ({inner, opadCtx} : state) : Word8Vector.vector =
+    Hash.finishBytes (Hash.updateBytes (opadCtx, Hash.finishBytes inner))
+
+  fun mac {key, message} = finish (update (init key, message))
 
   fun macParts {key, parts} =
-    let
-      val inner = Hash.finish (foldl (fn (p, c) => Hash.update (c, p)) (Hash.update (Hash.empty, pad (key, 0wx36))) parts)
-    in
-      Hash.finish (Hash.update (Hash.update (Hash.empty, pad (key, 0wx5c)), inner))
-    end
+    finish (foldl (fn (p, st) => update (st, p)) (init key) parts)
 
-  fun mac {key, message} = macParts {key = key, parts = [message]}
-
-  val equal = ConstantTime.equal
+  fun macString {key, message} =
+    Byte.bytesToString (mac {key = Byte.stringToBytes key, message = Byte.stringToBytes message})
 end
 
 (* HmacSha1: HMAC-SHA-1, the code RFC 2202's vectors check.

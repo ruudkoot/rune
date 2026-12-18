@@ -168,13 +168,70 @@ struct
                  end)
     end
 
-  fun maxBodySize limit next req =
-    case HttpTypes.bodyLength (#body req) of
-      SOME n =>
-        if IntInf.> (n, IntInf.fromInt limit) then
-          HttpTypes.textResponse (HttpTypes.statusPayloadTooLarge, "Payload Too Large")
-        else next req
-    | NONE => next req
+  local
+    exception BodyLimitHit
+  in
+    fun maxBodySize limit next req =
+      case HttpTypes.bodyLength (#body req) of
+        SOME n =>
+          if IntInf.> (n, IntInf.fromInt limit) then
+            (HttpTypes.closeBody (#body req);
+             HttpTypes.textResponse (HttpTypes.statusPayloadTooLarge, "Payload Too Large"))
+          else
+            (case #body req of
+               HttpTypes.Stream {length, read, close} =>
+                 let
+                   val seen = ref (IntInf.fromInt 0)
+                   val limInf = IntInf.fromInt limit
+                   fun cappedRead k =
+                     let val v = read k
+                         val nextSeen = IntInf.+ (!seen, IntInf.fromInt (Word8Vector.length v))
+                     in
+                       seen := nextSeen;
+                       if IntInf.> (nextSeen, limInf) then (close () handle _ => (); raise BodyLimitHit)
+                       else v
+                     end
+                   val wrappedReq : HttpTypes.request = {
+                     version = #version req, method = #method req, scheme = #scheme req,
+                     authority = #authority req, target = #target req, headers = #headers req,
+                     body = HttpTypes.Stream {length = length, read = cappedRead, close = close},
+                     trailers = #trailers req, remoteAddr = #remoteAddr req, tlsInfo = #tlsInfo req
+                   }
+                 in
+                   next wrappedReq
+                   handle BodyLimitHit =>
+                     (close () handle _ => ();
+                      HttpTypes.textResponse (HttpTypes.statusPayloadTooLarge, "Payload Too Large"))
+                 end
+             | _ => next req)
+      | NONE =>
+          (case #body req of
+             HttpTypes.Stream {length, read, close} =>
+               let
+                 val seen = ref (IntInf.fromInt 0)
+                 val limInf = IntInf.fromInt limit
+                 fun cappedRead k =
+                   let val v = read k
+                       val nextSeen = IntInf.+ (!seen, IntInf.fromInt (Word8Vector.length v))
+                   in
+                     seen := nextSeen;
+                     if IntInf.> (nextSeen, limInf) then (close () handle _ => (); raise BodyLimitHit)
+                     else v
+                   end
+                 val wrappedReq : HttpTypes.request = {
+                   version = #version req, method = #method req, scheme = #scheme req,
+                   authority = #authority req, target = #target req, headers = #headers req,
+                   body = HttpTypes.Stream {length = length, read = cappedRead, close = close},
+                   trailers = #trailers req, remoteAddr = #remoteAddr req, tlsInfo = #tlsInfo req
+                 }
+               in
+                 next wrappedReq
+                 handle BodyLimitHit =>
+                   (close () handle _ => ();
+                    HttpTypes.textResponse (HttpTypes.statusPayloadTooLarge, "Payload Too Large"))
+               end
+           | _ => next req)
+  end
 
   fun basicAuth {realm, verify} next req =
     let
@@ -251,6 +308,7 @@ struct
       val lower = String.map Char.toLower raw
     in
       if CharVector.exists (fn c => c = #"\\" orelse Char.ord c = 0) raw
+         orelse String.isSubstring "%00" lower
          orelse String.isSubstring "%2e" lower orelse String.isSubstring "%2f" lower orelse String.isSubstring "%5c" lower then
         NONE
       else
@@ -292,67 +350,125 @@ struct
             if null segs then HttpTypes.textResponse (HttpTypes.statusNotFound, "Not Found")
             else
               let
-                val exists = (OS.FileSys.access (fullPath, [OS.FileSys.A_READ]) andalso not (OS.FileSys.isDir fullPath))
-                             handle _ => false
+                val realRootOpt = SOME (OS.FileSys.fullPath root) handle OS.SysErr _ => NONE
+                val realFileOpt = SOME (OS.FileSys.fullPath fullPath) handle OS.SysErr _ => NONE
+                val inJail =
+                  case (realRootOpt, realFileOpt) of
+                    (SOME rr, SOME rf) =>
+                      let val pfx = if rr = "/" then "/" else rr ^ "/"
+                      in rf = rr orelse String.isPrefix pfx rf end
+                  | _ => true
               in
-                if not exists then HttpTypes.textResponse (HttpTypes.statusNotFound, "Not Found")
+                if not inJail then HttpTypes.textResponse (HttpTypes.statusForbidden, "Forbidden")
                 else
                   let
-                    val ins = BinIO.openIn fullPath
-                    val bytes = (BinIO.inputAll ins handle ex => (BinIO.closeIn ins; raise ex))
-                    val () = BinIO.closeIn ins
-                    val total = Word8Vector.length bytes
-                    val hash = Hex.fromBytes (Sha256.digest (Byte.bytesToString bytes))
-                    val etag = "\"" ^ String.substring (hash, 0, 16) ^ "\""
-                    val pre = HttpBody.checkPreconditions {
-                      method = #method (#req ctx),
-                      headers = #headers (#req ctx),
-                      etag = SOME etag,
-                      lastModified = NONE
-                    }
-                    val baseHdrs = HttpTypes.headersFromList [
-                      ("Content-Type", mimeForPath fullPath),
-                      ("ETag", etag),
-                      ("Accept-Ranges", "bytes")
-                    ]
+                    val exists =
+                      case realFileOpt of
+                        SOME rf => (OS.FileSys.access (rf, [OS.FileSys.A_READ]) andalso not (OS.FileSys.isDir rf) handle _ => false)
+                      | NONE => false
                   in
-                    case pre of
-                      HttpBody.NotModified304 =>
-                        HttpTypes.makeResponse {status = HttpTypes.statusNotModified, headers = baseHdrs, body = HttpTypes.Empty}
-                    | HttpBody.PreconditionFailed412 =>
-                        HttpTypes.textResponse (HttpTypes.statusPreconditionFailed, "Precondition Failed")
-                    | HttpBody.Proceed =>
-                        (case HttpTypes.getHeader (#headers (#req ctx), "range") of
-                           NONE =>
-                             HttpTypes.makeResponse {
-                               status = HttpTypes.statusOk,
-                               headers = HttpTypes.addHeader (baseHdrs, "Content-Length", Int.toString total),
-                               body = HttpTypes.Bytes bytes
-                             }
-                         | SOME rHdr =>
-                             (case HttpBody.applyByteRange {rangeHeader = rHdr, totalLength = IntInf.fromInt total} of
-                                NONE =>
-                                  HttpTypes.makeResponse {
-                                    status = HttpTypes.statusRangeNotSatisfiable,
-                                    headers = HttpTypes.addHeader (baseHdrs, "Content-Range", "bytes */" ^ Int.toString total),
-                                    body = HttpTypes.Empty
-                                  }
-                              | SOME (loInf, hiInf) =>
-                                  let
-                                    val lo = IntInf.toInt loInf
-                                    val hi = IntInf.toInt hiInf
-                                    val sliceLen = hi - lo + 1
-                                    val sub = Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, lo, SOME sliceLen))
-                                    val cr = "bytes " ^ Int.toString lo ^ "-" ^ Int.toString hi ^ "/" ^ Int.toString total
-                                    val h1 = HttpTypes.addHeader (baseHdrs, "Content-Range", cr)
-                                    val h2 = HttpTypes.addHeader (h1, "Content-Length", Int.toString sliceLen)
+                    if not exists then HttpTypes.textResponse (HttpTypes.statusNotFound, "Not Found")
+                    else
+                      let
+                        val targetPath = Option.valOf realFileOpt
+                        (* Stream file in 16 KiB chunks to compute size & ETag without unbounded BinIO.inputAll *)
+                        val (totalInf, shaCtx) =
+                          let
+                            val ins = BinIO.openIn targetPath
+                            fun scan (sz : IntInf.int, h) =
+                              let val ch = BinIO.inputN (ins, 16384)
+                              in
+                                if Word8Vector.length ch = 0 then (sz, h)
+                                else scan (IntInf.+ (sz, IntInf.fromInt (Word8Vector.length ch)), Sha256.updateBytes (h, ch))
+                              end
+                            val r = scan (IntInf.fromInt 0, Sha256.empty) handle ex => (BinIO.closeIn ins; raise ex)
+                            val () = BinIO.closeIn ins
+                          in r end
+                        val hash = Hex.encode (Sha256.finishBytes shaCtx)
+                        val etag = "\"" ^ String.substring (hash, 0, 16) ^ "\""
+                        val pre = HttpBody.checkPreconditions {
+                          method = #method (#req ctx),
+                          headers = #headers (#req ctx),
+                          etag = SOME etag,
+                          lastModified = NONE
+                        }
+                        val baseHdrs = HttpTypes.headersFromList [
+                          ("Content-Type", mimeForPath targetPath),
+                          ("ETag", etag),
+                          ("Accept-Ranges", "bytes")
+                        ]
+                        fun openRangeStream (offset : IntInf.int, len : IntInf.int) : HttpTypes.body =
+                          let
+                            val ins = BinIO.openIn targetPath
+                            fun skip 0 = ()
+                              | skip rem =
+                                  let val chunk = BinIO.inputN (ins, Int.min (16384, rem))
                                   in
-                                    HttpTypes.makeResponse {
-                                      status = HttpTypes.statusPartialContent,
-                                      headers = h2,
-                                      body = HttpTypes.Bytes sub
-                                    }
-                                  end))
+                                    if Word8Vector.length chunk = 0 then ()
+                                    else skip (rem - Word8Vector.length chunk)
+                                  end
+                            fun skipInf r =
+                              if IntInf.<= (r, IntInf.fromInt 0) then ()
+                              else if IntInf.> (r, IntInf.fromInt 16384) then
+                                (skip 16384; skipInf (IntInf.- (r, IntInf.fromInt 16384)))
+                              else skip (IntInf.toInt r)
+                            val () = skipInf offset handle ex => (BinIO.closeIn ins; raise ex)
+                            val left = ref len
+                            val closed = ref false
+                            fun doClose () = if !closed then () else (closed := true; BinIO.closeIn ins handle _ => ())
+                            fun doRead reqN =
+                              if !closed orelse IntInf.<= (!left, IntInf.fromInt 0) then (doClose (); Word8Vector.fromList [])
+                              else
+                                let
+                                  val takeInf = if IntInf.< (IntInf.fromInt reqN, !left) then IntInf.fromInt reqN else !left
+                                  val take = Int.max (1, IntInf.toInt takeInf)
+                                  val v = BinIO.inputN (ins, take)
+                                  val got = Word8Vector.length v
+                                in
+                                  if got = 0 then (doClose (); v)
+                                  else (left := IntInf.- (!left, IntInf.fromInt got);
+                                        if IntInf.<= (!left, IntInf.fromInt 0) then doClose () else ();
+                                        v)
+                                end
+                          in
+                            HttpTypes.Stream {length = SOME len, read = doRead, close = doClose}
+                          end
+                      in
+                        case pre of
+                          HttpBody.NotModified304 =>
+                            HttpTypes.makeResponse {status = HttpTypes.statusNotModified, headers = baseHdrs, body = HttpTypes.Empty}
+                        | HttpBody.PreconditionFailed412 =>
+                            HttpTypes.textResponse (HttpTypes.statusPreconditionFailed, "Precondition Failed")
+                        | HttpBody.Proceed =>
+                            (case HttpTypes.getHeader (#headers (#req ctx), "range") of
+                               NONE =>
+                                 HttpTypes.makeResponse {
+                                   status = HttpTypes.statusOk,
+                                   headers = HttpTypes.addHeader (baseHdrs, "Content-Length", IntInf.toString totalInf),
+                                   body = openRangeStream (IntInf.fromInt 0, totalInf)
+                                 }
+                             | SOME rHdr =>
+                                 (case HttpBody.applyByteRange {rangeHeader = rHdr, totalLength = totalInf} of
+                                    NONE =>
+                                      HttpTypes.makeResponse {
+                                        status = HttpTypes.statusRangeNotSatisfiable,
+                                        headers = HttpTypes.addHeader (baseHdrs, "Content-Range", "bytes */" ^ IntInf.toString totalInf),
+                                        body = HttpTypes.Empty
+                                      }
+                                  | SOME (loInf, hiInf) =>
+                                      let
+                                        val sliceLen = IntInf.+ (IntInf.- (hiInf, loInf), IntInf.fromInt 1)
+                                        val cr = "bytes " ^ IntInf.toString loInf ^ "-" ^ IntInf.toString hiInf ^ "/" ^ IntInf.toString totalInf
+                                        val h1 = HttpTypes.addHeader (baseHdrs, "Content-Range", cr)
+                                        val h2 = HttpTypes.addHeader (h1, "Content-Length", IntInf.toString sliceLen)
+                                      in
+                                        HttpTypes.makeResponse {
+                                          status = HttpTypes.statusPartialContent,
+                                          headers = h2,
+                                          body = openRangeStream (loInf, sliceLen)
+                                        }
+                                      end))
+                      end
                   end
               end
           end

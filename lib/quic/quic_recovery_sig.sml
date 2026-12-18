@@ -1,7 +1,7 @@
 (* RFC 9002 QUIC RTT estimation, packet- and time-threshold loss detection,
    Probe Timeout (PTO) scheduling, and NewReno congestion control.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `QUIC_FRAME`, `QUIC_CONN` *)
 signature QUIC_RECOVERY =

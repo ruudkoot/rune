@@ -1,6 +1,6 @@
 # signature HKDF
 
-[Digests](../README.md) &rsaquo; Digests &rsaquo; **HKDF**
+[Digests](../README.md) &rsaquo; Cryptography and digests &rsaquo; **HKDF**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # signature QUIC_TYPES
 
-[QUIC](../README.md) &rsaquo; Protocols &rsaquo; **QUIC_TYPES**
+[QUIC](../README.md) &rsaquo; Networking and protocols &rsaquo; **QUIC_TYPES**
 
 |  |  |
 | --- | --- |
@@ -274,7 +274,7 @@ val noViablePath : IntInf.int
 val cryptoError : Word8.word -> IntInf.int
 ```
 
-`cryptoError alertByte` constructs the RFC 9001 `CRYPTO_ERROR` transport error code (`0x0100 + alertByte`).
+`cryptoError alertByte` constructs the RFC 9001 [`CRYPTO_ERROR`](../../crypto/sig/CRYPTO_ERROR.md) transport error code (`0x0100 + alertByte`).
 
 ## RFC 9000 Section 16 Variable-Length Integers
 

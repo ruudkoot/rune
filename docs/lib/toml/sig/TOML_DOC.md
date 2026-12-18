@@ -1,6 +1,6 @@
 # signature TOML_DOC
 
-[TOML](../README.md) &rsaquo; TOML &rsaquo; **TOML_DOC**
+[TOML](../README.md) &rsaquo; Data formats &rsaquo; **TOML_DOC**
 
 |  |  |
 | --- | --- |
@@ -55,9 +55,9 @@ sig
   type <a href="#type-diff_stats">diff_stats</a> = {
     <a href="#fld-diff_stats.totalbytes">totalBytes</a> : int,
     <a href="#fld-diff_stats.preservedbytes">preservedBytes</a> : int,
-    <a href="#fld-diff_stats.rewrittenitems">rewrittenItems</a> : int,
-    <a href="#fld-diff_stats.inserteditems">insertedItems</a> : int,
-    <a href="#fld-diff_stats.deleteditems">deletedItems</a> : int
+    <a href="#fld-diff_stats.rewrittennodes">rewrittenNodes</a> : int,
+    <a href="#fld-diff_stats.insertednodes">insertedNodes</a> : int,
+    <a href="#fld-diff_stats.deletednodes">deletedNodes</a> : int
   }
   val <a href="#val-parse">parse</a> : string -&gt; doc
   val <a href="#val-parsewith">parseWith</a> : TomlConfig.config -&gt; string -&gt; doc
@@ -147,9 +147,9 @@ Physical presentation layout of an array literal.
 type diff_stats = {
   totalBytes : int,
   preservedBytes : int,
-  rewrittenItems : int,
-  insertedItems : int,
-  deletedItems : int
+  rewrittenNodes : int,
+  insertedNodes : int,
+  deletedNodes : int
 }
 ```
 
@@ -159,9 +159,9 @@ Diff summary reporting how much of the original source stayed verbatim.
 | --- | --- | --- |
 | <a name="fld-diff_stats.totalbytes"></a>`totalBytes` | `int` |  |
 | <a name="fld-diff_stats.preservedbytes"></a>`preservedBytes` | `int` |  |
-| <a name="fld-diff_stats.rewrittenitems"></a>`rewrittenItems` | `int` |  |
-| <a name="fld-diff_stats.inserteditems"></a>`insertedItems` | `int` |  |
-| <a name="fld-diff_stats.deleteditems"></a>`deletedItems` | `int` |  |
+| <a name="fld-diff_stats.rewrittennodes"></a>`rewrittenNodes` | `int` |  |
+| <a name="fld-diff_stats.insertednodes"></a>`insertedNodes` | `int` |  |
+| <a name="fld-diff_stats.deletednodes"></a>`deletedNodes` | `int` |  |
 
 ## Parsing &amp; construction
 
@@ -476,8 +476,8 @@ val diffStats : doc -> diff_stats
 val writeFile : string -> doc -> unit
 ```
 
-`writeFile path d` atomically writes `d` to `path` via sibling temp file,
-[`Posix.IO.fsync`](../../basis/sig/POSIX_IO.md#val-fsync), and [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename).
+`writeFile path d` atomically writes `d` to `path` via sibling temp file
+and atomic rename ([`FileIo.writeBytesAtomic`](../../io/sig/FILE_IO.md#val-writebytesatomic)).
 
 ### <a name="val-updatefile"></a>`updateFile`
 

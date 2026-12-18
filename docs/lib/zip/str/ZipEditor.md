@@ -1,12 +1,12 @@
 # structure ZipEditor
 
-[ZIP archives](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **ZipEditor**
+[ZIP archives](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **ZipEditor**
 
 |  |  |
 | --- | --- |
 | Signature | [`ZIP_EDITOR`](../sig/ZIP_EDITOR.md) |
 | Status | required |
-| Members | 30 |
+| Members | 33 |
 | Tests | not listed |
 | Source | [lib/zip/zip\_editor.sml](../../../../lib/zip/zip_editor.sml) |
 
@@ -38,6 +38,7 @@ What each means is on [`ZIP_EDITOR`](../sig/ZIP_EDITOR.md); the types are this s
 | val | [`commitToBytes`](../sig/ZIP_EDITOR.md#val-committobytes) | `{bzip2BlockSize : int, codecs : (int * {name : string, newDecoder : IntInf.int option -> {feed : Word8VectorSlice.slice -> {consumed : int, finished : bool, out : Word8Vector.vector}, finish : unit -> unit}, newEncoder : (Deflate.level -> {feed : Word8VectorSlice.slice -> Word8Vector.vector, finish : unit -> Word8Vector.vector}) option}) list, comment : string, defaultMethod : ZipFormat.method, deflateLevel : Deflate.level, emitExtendedTimestamp : bool, fixedTime : DateTime.instant option, forceZip64 : bool, lzmaProps : {dictSize : int, lc : int, lp : int, pb : int}, prefix : Word8Vector.vector, reproducible : bool, rngSeed : Word64.word option, sortEntries : bool, useDataDescriptor : bool, zstdOptions : {checksum : bool, level : Deflate.level, windowLog : int}} -> editor -> Word8Vector.vector` |
 | val | [`commitToFile`](../sig/ZIP_EDITOR.md#val-committofile) | `{bzip2BlockSize : int, codecs : (int * {name : string, newDecoder : IntInf.int option -> {feed : Word8VectorSlice.slice -> {consumed : int, finished : bool, out : Word8Vector.vector}, finish : unit -> unit}, newEncoder : (Deflate.level -> {feed : Word8VectorSlice.slice -> Word8Vector.vector, finish : unit -> Word8Vector.vector}) option}) list, comment : string, defaultMethod : ZipFormat.method, deflateLevel : Deflate.level, emitExtendedTimestamp : bool, fixedTime : DateTime.instant option, forceZip64 : bool, lzmaProps : {dictSize : int, lc : int, lp : int, pb : int}, prefix : Word8Vector.vector, reproducible : bool, rngSeed : Word64.word option, sortEntries : bool, useDataDescriptor : bool, zstdOptions : {checksum : bool, level : Deflate.level, windowLog : int}} -> editor -> string -> unit` |
 | val | [`emptyMetadataPatch`](../sig/ZIP_EDITOR.md#val-emptymetadatapatch) | `metadata_patch` |
+| val | [`freshenBytes`](../sig/ZIP_EDITOR.md#val-freshenbytes) | `editor -> {comment : string, deflateLevel : Deflate.level option, dosTime : DateTime.plain option, encryption : (ZipFormat.encryption * string) option, externalAttrs : Word32.word option, extra : ZipFormat.extra_field list, kind : ZipFormat.entry_kind, method : ZipFormat.method option, mtime : DateTime.instant option, name : string, unixMode : Word32.word option} * Word8Vector.vector -> bool` |
 | val | [`openArchive`](../sig/ZIP_EDITOR.md#val-openarchive) | `Zip.archive -> editor` |
 | val | [`openBytes`](../sig/ZIP_EDITOR.md#val-openbytes) | `Word8Vector.vector -> editor` |
 | val | [`openBytesWith`](../sig/ZIP_EDITOR.md#val-openbyteswith) | `{codecs : (int * {name : string, newDecoder : IntInf.int option -> {feed : Word8VectorSlice.slice -> {consumed : int, finished : bool, out : Word8Vector.vector}, finish : unit -> unit}, newEncoder : (Deflate.level -> {feed : Word8VectorSlice.slice -> Word8Vector.vector, finish : unit -> Word8Vector.vector}) option}) list, legacyEncoding : Encoding.scheme, limits : {allowDuplicateNames : bool, allowOverlappingEntries : bool, allowPrefixBytes : bool, allowTrailingBytes : bool, checkLocalCentralConsistency : bool, iso21320Only : bool, maxCommentBytes : int, maxCompressionRatio : int option, maxEntries : int option, maxEntryUncompressed : IntInf.int option, maxExtraBytes : int, maxLzmaDictBytes : int option, maxTotalUncompressed : IntInf.int option, maxZstdWindowBytes : IntInf.int option, ratioMinBytes : IntInf.int}, utf8Mode : Encoding.error_mode} -> Word8Vector.vector -> editor` |
@@ -54,6 +55,8 @@ What each means is on [`ZIP_EDITOR`](../sig/ZIP_EDITOR.md); the types are this s
 | val | [`setArchiveComment`](../sig/ZIP_EDITOR.md#val-setarchivecomment) | `editor -> string -> unit` |
 | val | [`setMetadata`](../sig/ZIP_EDITOR.md#val-setmetadata) | `editor -> string * metadata_patch -> unit` |
 | val | [`setPrefix`](../sig/ZIP_EDITOR.md#val-setprefix) | `editor -> Word8Vector.vector -> unit` |
+| val | [`stripPaths`](../sig/ZIP_EDITOR.md#val-strippaths) | `editor -> int` |
+| val | [`updateBytes`](../sig/ZIP_EDITOR.md#val-updatebytes) | `editor -> {comment : string, deflateLevel : Deflate.level option, dosTime : DateTime.plain option, encryption : (ZipFormat.encryption * string) option, externalAttrs : Word32.word option, extra : ZipFormat.extra_field list, kind : ZipFormat.entry_kind, method : ZipFormat.method option, mtime : DateTime.instant option, name : string, unixMode : Word32.word option} * Word8Vector.vector -> bool` |
 
 ---
 

@@ -1,6 +1,6 @@
 # signature COMPLEX_ELEM
 
-[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics &rsaquo; **COMPLEX_ELEM**
+[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **COMPLEX_ELEM**
 
 |  |  |
 | --- | --- |

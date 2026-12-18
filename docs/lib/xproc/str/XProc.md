@@ -1,6 +1,6 @@
 # structure XProc
 
-[XProc](../README.md) &rsaquo; XProc &rsaquo; [Structures](../structures.md) &rsaquo; **XProc**
+[XProc](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **XProc**
 
 |  |  |
 | --- | --- |
@@ -27,7 +27,7 @@ What each means is on [`XPROC`](../sig/XPROC.md); the types are this structure's
 | datatype | [`payload`](../sig/XPROC.md#type-payload) | `XmlPayload` &#124; `JsonPayload` &#124; `TextPayload` &#124; `BinaryPayload` |
 | type | [`port_doc`](../sig/XPROC.md#type-port_doc) | `{contentType : string, payload : payload, properties : Xdm.xdm_map}` |
 | type | [`step_handler`](../sig/XPROC.md#type-step_handler) | `{inputs : (string * port_doc list) list, options : ({localName : string, prefix : string option, uri : string option} * Xdm.seq) list} -> (string * port_doc list) list` |
-| exception | [`XProcError`](../sig/XPROC.md#exn-xprocerror) | `of {code : {localName : string, prefix : string option, uri : string option}, message : string, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} option}` |
+| exception | [`XProcError`](../sig/XPROC.md#exn-xprocerror) | `of {code : {localName : string, prefix : string option, uri : string option}, message : string, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} option}` |
 | val | [`binaryDoc`](../sig/XPROC.md#val-binarydoc) | `Word8Vector.vector -> port_doc` |
 | val | [`compile`](../sig/XPROC.md#val-compile) | `config -> {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version} -> compiled_pipeline` |
 | val | [`defaultConfig`](../sig/XPROC.md#val-defaultconfig) | `config` |

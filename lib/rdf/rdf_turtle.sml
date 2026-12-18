@@ -40,7 +40,7 @@ struct
     width = 80
   }
 
-  structure StrMap = OrdMapFn (struct type ord_key = string val compare = String.compare end)
+  structure StrMap = StringMap
 
   (* ---- Mutable Scanner State ---- *)
   type state = {
@@ -121,11 +121,7 @@ struct
       else #quadsRev st := q :: !(#quadsRev st)
     end
 
-  fun hexVal c =
-    if c >= #"0" andalso c <= #"9" then SOME (Char.ord c - 48)
-    else if c >= #"a" andalso c <= #"f" then SOME (Char.ord c - 87)
-    else if c >= #"A" andalso c <= #"F" then SOME (Char.ord c - 55)
-    else NONE
+  val hexVal = Ascii.hexVal
 
   fun readHexU (st : state, count : int) : int =
     let

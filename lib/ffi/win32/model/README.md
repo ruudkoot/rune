@@ -1,6 +1,6 @@
 # Win32 GUI semantics
 
-Area: Foreign interfaces
+<!-- Area: Foreign interfaces -->
 
 `Win32ModelFn` implements the agreed Win32 GUI subset over a thin drawing,
 window, event and clock driver. SDL3 and deterministic mocks use the same

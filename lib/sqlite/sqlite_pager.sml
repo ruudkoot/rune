@@ -758,7 +758,7 @@ struct
          origChangeCounter = ref NONE,
          lastFileVers = ref NONE,
          lastKnownPages = ref 0w0,
-         cacheMap = PageTable.create (Int.max (16, Int.min (256, #cachePages cfg))),
+         cacheMap = PageTable.new (Int.max (16, Int.min (256, #cachePages cfg))),
          lruHead = ref NONE,
          lruTail = ref NONE,
          cacheCount = ref 0,
@@ -1057,7 +1057,7 @@ struct
           let
             val orig = readPageForPreImage (p, pgno)
             val totalMem =
-              List.foldl (fn (f, acc) => acc + PageMap.numItems (!(#preImages f))) 0 (!(#savepoints p))
+              List.foldl (fn (f, acc) => acc + PageMap.size (!(#preImages f))) 0 (!(#savepoints p))
             val spillLimit = Int.max (!(#cachePages p) * 2, 64)
           in
             if totalMem >= spillLimit andalso not (SqliteJournal.isMemPath (#path p)) then

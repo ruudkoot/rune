@@ -1,4 +1,4 @@
-(* W3C MathML 2.0/3.0 Presentation Markup codec for ODF delegated onto
+(* W3C MathML 2.0/3.0 Presentation Markup codec for ODF delegated directly onto
    lib/mathml (docs/plans/lib/odf.md, M4; docs/plans/lib/mathml.md, M10).
 
    Implements: ODF_MATH *)
@@ -7,137 +7,112 @@ struct
   structure MT = MathmlTypes
   structure MB = MathmlBuild
 
-  datatype mathml =
-      Mi of string
-    | Mn of string
-    | Mo of string
-    | Mtext of string
-    | Mspace
-    | Mrow of mathml list
-    | Mfrac of {num : mathml, den : mathml, linethickness : string option}
-    | Msqrt of mathml list
-    | Mroot of {base : mathml, index : mathml}
-    | Msub of {base : mathml, sub : mathml}
-    | Msup of {base : mathml, sup : mathml}
-    | Msubsup of {base : mathml, sub : mathml, sup : mathml}
-    | Munder of {base : mathml, under : mathml}
-    | Mover of {base : mathml, over : mathml}
-    | Munderover of {base : mathml, under : mathml, over : mathml}
-    | Mfenced of {openDelim : string, closeDelim : string, separators : string, items : mathml list}
-    | Mtable of mathml list list
-    | Mstyle of {variant : string option, children : mathml list}
-    | MRaw of Xml.element
+  type mathml = MT.document
 
-  fun toNode (m : mathml) : MT.node =
-    case m of
-      Mi s => MB.mi s
-    | Mn s => MB.mn s
-    | Mo s => MB.mo s
-    | Mtext s => MB.mtext s
-    | Mspace => MB.mspace (MT.Em 0.25)
-    | Mrow xs => MB.mrow (List.map toNode xs)
-    | Mfrac {num, den, linethickness} =>
-        MT.Mfrac {
-          attrs = MT.emptyAttrs, num = toNode num, den = toNode den,
-          linethickness = Option.mapPartial MT.parseLength linethickness,
-          numalign = NONE, denomalign = NONE, bevelled = false
-        }
-    | Msqrt xs => MB.msqrt (List.map toNode xs)
-    | Mroot {base, index} => MB.mroot (toNode base, toNode index)
-    | Msub {base, sub} => MB.msub (toNode base, toNode sub)
-    | Msup {base, sup} => MB.msup (toNode base, toNode sup)
-    | Msubsup {base, sub, sup} => MB.msubsup (toNode base, toNode sub, toNode sup)
-    | Munder {base, under} => MB.munder (toNode base, toNode under)
-    | Mover {base, over} => MB.mover (toNode base, toNode over)
-    | Munderover {base, under, over} => MB.munderover (toNode base, toNode under, toNode over)
-    | Mfenced {openDelim, closeDelim, separators, items} =>
-        MB.mfenced {openDelim = openDelim, closeDelim = closeDelim, separators = separators} (List.map toNode items)
-    | Mtable rows => MB.mtable (List.map (List.map toNode) rows)
-    | Mstyle {variant, children} =>
-        let
-          val a =
-            case Option.mapPartial MathmlOpDict.parseVariant variant of
-              NONE => MT.emptyAttrs
-            | SOME v => {
-                id = NONE, xref = NONE, class = NONE, style = NONE, href = NONE, dir = NONE,
-                mathcolor = NONE, mathbackground = NONE, mathsize = NONE, mathvariant = SOME v,
-                displaystyle = NONE, scriptlevel = NONE, intent = NONE, arg = NONE, extraAttrs = []
-              }
-        in MT.Mstyle {attrs = a, children = List.map toNode children} end
-    | MRaw el => MT.RawElem el
+  fun parseDocument (doc : Xml.document) : MT.document =
+    MathmlXml.parseXml MathmlLimits.defaults doc
 
-  fun fromNode (n : MT.node) : mathml =
+  fun writeDocument (m : MT.document) : Xml.document =
+    MathmlXml.toXml {namespaceMode = MathmlXml.DefaultNamespace} m
+
+  fun firstNonEmptyBodyNode (xs : MT.node list) : MT.node =
+    case xs of
+      [one] => one
+    | _ => MB.mrow xs
+
+  fun nodeToPlainText (n : MT.node) : string =
     case n of
-      MT.Mi {parts, ...} => Mi (MT.tokenText parts)
-    | MT.Mn {parts, ...} => Mn (MT.tokenText parts)
-    | MT.Mo {parts, ...} => Mo (MT.tokenText parts)
-    | MT.Mtext {parts, ...} => Mtext (MT.tokenText parts)
-    | MT.Mspace _ => Mspace
-    | MT.Mrow {children, ...} => Mrow (List.map fromNode children)
-    | MT.Mfrac {num, den, linethickness, ...} =>
-        Mfrac {num = fromNode num, den = fromNode den, linethickness = Option.map MT.formatLength linethickness}
-    | MT.Msqrt {children, ...} => Msqrt (List.map fromNode children)
-    | MT.Mroot {base, index, ...} => Mroot {base = fromNode base, index = fromNode index}
-    | MT.Msub {base, sub, ...} => Msub {base = fromNode base, sub = fromNode sub}
-    | MT.Msup {base, sup, ...} => Msup {base = fromNode base, sup = fromNode sup}
-    | MT.Msubsup {base, sub, sup, ...} => Msubsup {base = fromNode base, sub = fromNode sub, sup = fromNode sup}
-    | MT.Munder {base, under, ...} => Munder {base = fromNode base, under = fromNode under}
-    | MT.Mover {base, over, ...} => Mover {base = fromNode base, over = fromNode over}
-    | MT.Munderover {base, under, over, ...} => Munderover {base = fromNode base, under = fromNode under, over = fromNode over}
+      MT.Mi {parts, ...} => MT.tokenText parts
+    | MT.Mn {parts, ...} => MT.tokenText parts
+    | MT.Mo {parts, ...} => MT.tokenText parts
+    | MT.Mtext {parts, ...} => MT.tokenText parts
+    | MT.Mspace _ => " "
+    | MT.Ms {parts, lquote, rquote, ...} =>
+        Option.getOpt (lquote, "\"") ^ MT.tokenText parts ^ Option.getOpt (rquote, "\"")
+    | MT.Mrow {children, ...} => String.concat (List.map nodeToPlainText children)
+    | MT.Mfrac {num, den, ...} => "(" ^ nodeToPlainText num ^ ")/(" ^ nodeToPlainText den ^ ")"
+    | MT.Msqrt {children, ...} => "sqrt(" ^ String.concat (List.map nodeToPlainText children) ^ ")"
+    | MT.Mroot {base, index, ...} => "root(" ^ nodeToPlainText index ^ ", " ^ nodeToPlainText base ^ ")"
+    | MT.Msub {base, sub, ...} => nodeToPlainText base ^ "_" ^ nodeToPlainText sub
+    | MT.Msup {base, sup, ...} => nodeToPlainText base ^ "^" ^ nodeToPlainText sup
+    | MT.Msubsup {base, sub, sup, ...} =>
+        nodeToPlainText base ^ "_" ^ nodeToPlainText sub ^ "^" ^ nodeToPlainText sup
+    | MT.Munder {base, under, ...} => nodeToPlainText base ^ "_" ^ nodeToPlainText under
+    | MT.Mover {base, over, ...} => nodeToPlainText base ^ "^" ^ nodeToPlainText over
+    | MT.Munderover {base, under, over, ...} =>
+        nodeToPlainText base ^ "_" ^ nodeToPlainText under ^ "^" ^ nodeToPlainText over
+    | MT.Mmultiscripts {base, postScripts, ...} =>
+        let
+          fun fmtPair (sb, sp) =
+            (case sb of SOME x => "_" ^ nodeToPlainText x | NONE => "") ^
+            (case sp of SOME x => "^" ^ nodeToPlainText x | NONE => "")
+        in
+          nodeToPlainText base ^ String.concat (List.map fmtPair postScripts)
+        end
     | MT.Mfenced {openDelim, closeDelim, separators, children, ...} =>
-        Mfenced {openDelim = openDelim, closeDelim = closeDelim, separators = separators, items = List.map fromNode children}
+        let
+          val sep =
+            if String.size separators > 0 then String.substring (separators, 0, 1) ^ " "
+            else ", "
+        in
+          openDelim ^ String.concatWith sep (List.map nodeToPlainText children) ^ closeDelim
+        end
+    | MT.Menclose {children, ...} => String.concat (List.map nodeToPlainText children)
+    | MT.Mphantom {children, ...} => String.concat (List.map nodeToPlainText children)
     | MT.Mtable {rows, ...} =>
         let
-          fun rowC (MT.Mtr {cells, ...}) = List.map (fn MT.Mtd {children = [c], ...} => fromNode c | MT.Mtd {children, ...} => Mrow (List.map fromNode children)) cells
-            | rowC (MT.Mlabeledtr {cells, ...}) = List.map (fn MT.Mtd {children = [c], ...} => fromNode c | MT.Mtd {children, ...} => Mrow (List.map fromNode children)) cells
-        in Mtable (List.map rowC rows) end
-    | MT.Mstyle {attrs, children} =>
-        Mstyle {variant = Option.map MathmlOpDict.variantToString (#mathvariant attrs), children = List.map fromNode children}
-    | MT.Semantics {body, ...} => fromNode body
-    | MT.RawElem el => MRaw el
-    | other =>
-        let val xdoc = MathmlXml.toXml {namespaceMode = MathmlXml.DefaultNamespace} (MB.math MT.Inline [other])
+          fun fmtCell (MT.Mtd {children, ...}) = String.concat (List.map nodeToPlainText children)
+          fun fmtRow (MT.Mtr {cells, ...}) = String.concatWith ", " (List.map fmtCell cells)
+            | fmtRow (MT.Mlabeledtr {cells, ...}) = String.concatWith ", " (List.map fmtCell cells)
         in
-          case Xml.childElements (#root xdoc) of
-            el :: _ => MRaw el
-          | [] => Mrow []
+          "[" ^ String.concatWith "; " (List.map fmtRow rows) ^ "]"
         end
+    | MT.Mstyle {children, ...} => String.concat (List.map nodeToPlainText children)
+    | MT.Merror {children, ...} => String.concat (List.map nodeToPlainText children)
+    | MT.Mpadded {children, ...} => String.concat (List.map nodeToPlainText children)
+    | MT.Maction {children, selection, ...} =>
+        (case children of
+           [] => ""
+         | _ =>
+             let val idx = Int.max (0, Int.min (List.length children - 1, selection - 1))
+             in nodeToPlainText (List.nth (children, idx)) end)
+    | MT.Mstack {children, ...} => String.concat (List.map nodeToPlainText children)
+    | MT.Mlongdiv {divisor, result, stackRows, ...} =>
+        String.concat (List.map nodeToPlainText (result :: divisor :: stackRows))
+    | MT.Msgroup {children, ...} => String.concat (List.map nodeToPlainText children)
+    | MT.Msrow {children, ...} => String.concat (List.map nodeToPlainText children)
+    | MT.Mscarries {children, ...} => String.concat (List.map nodeToPlainText children)
+    | MT.Mscarry {children, ...} => String.concat (List.map nodeToPlainText children)
+    | MT.Maligngroup _ => ""
+    | MT.Malignmark _ => ""
+    | MT.Msline _ => ""
+    | MT.Semantics {body, ...} => nodeToPlainText body
+    | MT.RawElem el => Xml.textContent el
+    | MT.Cn {parts, ...} => String.concat parts
+    | MT.Ci {name, ...} => name
+    | MT.Cs {value, ...} => value
+    | MT.Csymbol {name, ...} => name
+    | MT.Cbuiltin {name, ...} => name
+    | MT.Cshare {href, ...} => href
+    | MT.Cbytes _ => ""
+    | MT.Capply {operator, args, ...} =>
+        nodeToPlainText operator ^ "(" ^ String.concatWith ", " (List.map nodeToPlainText args) ^ ")"
+    | MT.Cbind {operator, body, ...} =>
+        nodeToPlainText operator ^ "(" ^ nodeToPlainText body ^ ")"
+    | MT.Cerror {operator, args, ...} =>
+        nodeToPlainText operator ^ "(" ^ String.concatWith ", " (List.map nodeToPlainText args) ^ ")"
+    | MT.Ccontainer {items, ...} =>
+        String.concatWith ", " (List.map nodeToPlainText items)
 
-  fun toMathml (m : mathml) : MT.document = MB.math MT.Block [toNode m]
+  fun toPlainText (m : MT.document) : string =
+    String.concat (List.map nodeToPlainText (#body m))
 
-  fun fromMathml (doc : MT.document) : mathml =
-    case #body doc of
-      [one] => fromNode one
-    | many => Mrow (List.map fromNode many)
+  fun toFontMath (m : MT.document) : FontMath.math_ast =
+    MathmlLatex.toFontMath (firstNonEmptyBodyNode (#body m))
 
-  fun parseDocument (doc : Xml.document) : mathml =
-    fromMathml (MathmlXml.parseXml MathmlLimits.defaults doc)
+  fun fromFontMath (ast : FontMath.math_ast) : MT.document =
+    MB.math MT.Block [MathmlLatex.fromFontMath ast]
 
-  fun writeDocument (m : mathml) : Xml.document =
-    MathmlXml.toXml {namespaceMode = MathmlXml.DefaultNamespace} (toMathml m)
-
-  fun toPlainText (m : mathml) : string =
-    case m of
-      Mi s => s | Mn s => s | Mo s => s | Mtext s => s | Mspace => " "
-    | Mrow xs => String.concat (List.map toPlainText xs)
-    | Mfrac {num, den, ...} => "(" ^ toPlainText num ^ ")/(" ^ toPlainText den ^ ")"
-    | Msqrt xs => "sqrt(" ^ String.concat (List.map toPlainText xs) ^ ")"
-    | Mroot {base, index} => "root(" ^ toPlainText index ^ ", " ^ toPlainText base ^ ")"
-    | Msub {base, sub} => toPlainText base ^ "_" ^ toPlainText sub
-    | Msup {base, sup} => toPlainText base ^ "^" ^ toPlainText sup
-    | Msubsup {base, sub, sup} => toPlainText base ^ "_" ^ toPlainText sub ^ "^" ^ toPlainText sup
-    | Munder {base, under} => toPlainText base ^ "_" ^ toPlainText under
-    | Mover {base, over} => toPlainText base ^ "^" ^ toPlainText over
-    | Munderover {base, under, over} => toPlainText base ^ "_" ^ toPlainText under ^ "^" ^ toPlainText over
-    | Mfenced {openDelim, closeDelim, separators, items} =>
-        let val sep = if String.size separators > 0 then String.substring (separators, 0, 1) ^ " " else ", "
-        in openDelim ^ String.concatWith sep (List.map toPlainText items) ^ closeDelim end
-    | Mtable rows =>
-        "[" ^ String.concatWith "; " (List.map (fn r => String.concatWith ", " (List.map toPlainText r)) rows) ^ "]"
-    | Mstyle {children, ...} => String.concat (List.map toPlainText children)
-    | MRaw el => Xml.textContent el
-
-  fun toFontMath (m : mathml) : FontMath.math_ast = MathmlLatex.toFontMath (toNode m)
-  fun fromFontMath (ast : FontMath.math_ast) : mathml = fromNode (MathmlLatex.fromFontMath ast)
-  fun fromLatex (src : string) : mathml = fromMathml (MathmlLatex.fromLatex {display = true} src)
+  fun fromLatex (src : string) : MT.document =
+    MathmlLatex.fromLatex {display = true} src
 end

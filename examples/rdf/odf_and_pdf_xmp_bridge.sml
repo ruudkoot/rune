@@ -13,7 +13,7 @@ struct
         keywords = ["rdf", "pdf"], creatorTool = SOME "Rune", producer = SOME "Rune PDF",
         createDate = NONE, modifyDate = NONE, pdfaPart = SOME (4, "")
       }
-      val pdfG = Pdf.parseXmpRdfGraph pkt
+      val pdfG = PdfXmp.parseXmpRdfGraph pkt
       val res = RdfSparql.queryGraph RdfSparql.defaultOptions pdfG
         "PREFIX pdfaid: <http://www.aiim.org/pdfa/ns/id/> SELECT ?part WHERE { ?s pdfaid:part ?part }"
     in

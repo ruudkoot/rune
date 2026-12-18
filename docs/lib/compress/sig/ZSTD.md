@@ -1,6 +1,6 @@
 # signature ZSTD
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **ZSTD**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **ZSTD**
 
 |  |  |
 | --- | --- |

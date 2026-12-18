@@ -1,13 +1,14 @@
 (* CSS Selectors Level 3 and Level 4 parsing, specificity calculation,
-   formatting, and DOM matching over `XmlCursor.cursor`.
+   formatting, and DOM-independent matching environments.
 
    Supports namespace prefixes, ID and class selectors, all seven attribute
    operators with `i`/`s` case flags, `An+B` microsyntax, structural and
    functional pseudo-classes (`:is`, `:where`, `:not`, `:has`, `:nth-child`
    with `of S`, `:lang`), combinators (` `, `>`, `+`, `~`), and exact Level 4
-   `(a, b, c)` specificity.
+   `(a, b, c)` specificity. Instantiate `CssSelectFn` over a `DOM_TREE` to
+   match and query documents.
 
-   Area: Text and terminals *)
+   Area: XML and Web *)
 signature CSS_SELECT =
 sig
   (* ---- Specificity and selector AST ---- *)
@@ -138,24 +139,4 @@ sig
 
      Example: `compareSpecificity ({a = 1, b = 0, c = 0}, {a = 0, b = 9, c = 9}) = GREATER` *)
   val compareSpecificity : specificity * specificity -> order
-
-  (* ---- Matching and querying over XML ---- *)
-
-  (* `matches env (sels, cursor)` is whether the element focused by `cursor`
-     matches at least one complex selector in `sels` under `env`.
-
-     Example: `matches defaultMatchEnv (parse "g > rect.hi", hd (XmlCursor.childElements (XmlCursor.fromDocument (Xml.parse "<g><rect class=\"hi\"/></g>"))))` *)
-  val matches : match_env -> selector_list * XmlCursor.cursor -> bool
-
-  (* `queryAll env (sels, doc)` returns cursors for every element in `doc`
-     matching `sels` under `env`, in preorder document order.
-
-     Example: `List.length (queryAll defaultMatchEnv (parse "rect", Xml.parse "<svg><rect/><g><rect/></g></svg>")) = 2` *)
-  val queryAll : match_env -> selector_list * Xml.document -> XmlCursor.cursor list
-
-  (* `queryFirst env (sels, doc)` returns the first element in `doc` (in
-     preorder document order) matching `sels`, or `NONE` if none match.
-
-     Example: `Option.isSome (queryFirst defaultMatchEnv (parse "#x", Xml.parse "<svg><rect id=\"x\"/></svg>"))` *)
-  val queryFirst : match_env -> selector_list * Xml.document -> XmlCursor.cursor option
 end

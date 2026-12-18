@@ -1,6 +1,6 @@
 (* Special mathematical functions: Cody erf/erfc, Halley erfinv, Lanczos
    gamma/lgamma, Bernoulli digamma, Stirling lbeta, series + modified Lentz
-   regularized incomplete gamma and beta, Miller + Hankel Bessel J, and sinc. *)
+   regularized incomplete gamma and beta, Miller + Hankel Bessel J, and sinc/sincPi. *)
 
 (* Implements: SPECIAL *)
 structure Special :> SPECIAL =
@@ -570,9 +570,21 @@ struct
           in (Math.exp ax / Math.sqrt (2.0 * Math.pi * ax)) * s end
       end
 
-  (* ---- Normalized cardinal sine sin(pi * x) / (pi * x) ---- *)
+  (* ---- Unnormalized cardinal sine sin(x) / x ---- *)
 
   fun sinc x =
+    if Real.isNan x then nan
+    else if not (Real.isFinite x) then 0.0
+    else if Real.== (x, 0.0) then 1.0
+    else if Real.abs x < 1.0e~4 then
+      let val x2 = x * x
+      in 1.0 - x2 * (1.0 / 6.0 - x2 * (1.0 / 120.0 - x2 / 5040.0)) end
+    else
+      Math.sin x / x
+
+  (* ---- Normalized cardinal sine sin(pi * x) / (pi * x) ---- *)
+
+  fun sincPi x =
     if Real.isNan x then nan
     else if not (Real.isFinite x) then 0.0
     else if Real.== (x, 0.0) then 1.0

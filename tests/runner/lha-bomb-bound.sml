@@ -98,7 +98,7 @@ struct
         Lzh.decompress (Lzh.Lh5, IntInf.fromInt 16) badTree)
 
       (* 6. Crafted -pm2- num_codes > 29 (GHSA-j2m3-h278-rrg9) *)
-      val evilPm2 = Byte.stringToBytes (Option.valOf (Hex.toBytes
+      val evilPm2 = Byte.stringToBytes (Option.valOf (Hex.decodeString
         "17ee2d706d322d1300000000100000000000002000014100007c00000000000000000000000000000000000000"))
       val () = expectReject ("6. -pm2- GHSA-j2m3-h278-rrg9 num_codes>29", fn () =>
         let val a = Lha.openBytes evilPm2 in Lha.readEntry (a, Lha.entryAt (a, 0)) end)

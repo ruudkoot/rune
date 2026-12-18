@@ -1,6 +1,6 @@
 # signature GROEBNER
 
-[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic &rsaquo; **GROEBNER**
+[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic and solvers &rsaquo; **GROEBNER**
 
 |  |  |
 | --- | --- |

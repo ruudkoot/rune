@@ -1,6 +1,6 @@
 # structure ArchiveTime
 
-[Archive foundations](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **ArchiveTime**
+[Archive foundations](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **ArchiveTime**
 
 |  |  |
 | --- | --- |

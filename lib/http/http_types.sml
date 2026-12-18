@@ -310,37 +310,37 @@ struct
                              andalso String.sub (authRaw, String.size authRaw - 1) = #"\"" then
                             String.substring (authRaw, 1, String.size authRaw - 2)
                           else authRaw
-                        (* Split host:port (from right colon) *)
-                        val an = String.size auth
-                        fun findLastColon i = if i < 0 then NONE else if String.sub (auth, i) = #":" then SOME i else findLastColon (i - 1)
-                      in
-                        case findLastColon (an - 1) of
-                          NONE => NONE
-                        | SOME cpos =>
-                            let
-                              val hostPart = String.substring (auth, 0, cpos)
-                              val portStr = String.extract (auth, cpos + 1, NONE)
-                              val ma =
-                                List.foldl (fn (p, acc) =>
-                                  let val tp = trimOws p
-                                  in
-                                    if String.isPrefix "ma=" (toLowerAscii tp) then
-                                      Option.getOpt (Int.fromString (String.extract (tp, 3, NONE)), acc)
-                                    else acc
-                                  end) 86400 params
+                        val ma =
+                          List.foldl (fn (p, acc) =>
+                            let val tp = trimOws p
                             in
-                              case Int.fromString portStr of
-                                SOME port =>
-                                  if port > 0 andalso port <= 65535 then
-                                    SOME {
-                                      protocol = proto,
-                                      host = if hostPart = "" then NONE else SOME hostPart,
-                                      port = port,
-                                      maxAgeSec = ma
-                                    }
-                                  else NONE
-                              | NONE => NONE
-                            end
+                              if String.isPrefix "ma=" (toLowerAscii tp) then
+                                Option.getOpt (Int.fromString (String.extract (tp, 3, NONE)), acc)
+                              else acc
+                            end) 86400 params
+                      in
+                        if String.isPrefix ":" auth then
+                          (case Int.fromString (String.extract (auth, 1, NONE)) of
+                             SOME port =>
+                               if port > 0 andalso port <= 65535 then
+                                 SOME {protocol = proto, host = NONE, port = port, maxAgeSec = ma}
+                               else NONE
+                           | NONE => NONE)
+                        else
+                          case HostPort.fromString auth of
+                            SOME {host = h, port = SOME port} =>
+                              if port > 0 andalso port <= 65535 then
+                                let
+                                  val hStr =
+                                    case h of
+                                      HostPort.Name s => s
+                                    | HostPort.Addr (ip, NONE) => IpAddr.toString ip
+                                    | HostPort.Addr (ip, SOME z) => IpAddr.toString ip ^ "%" ^ z
+                                in
+                                  SOME {protocol = proto, host = SOME hStr, port = port, maxAgeSec = ma}
+                                end
+                              else NONE
+                          | _ => NONE
                       end
                 end
         in List.mapPartial parseOne (String.fields (fn c => c = #",") t) end
@@ -393,14 +393,18 @@ struct
 
   (* ---- Request, Response, and Body Helpers ---- *)
 
-  fun stripUserinfo (auth : string) : string =
+  fun formatUriAuthority ({host, port, ...} : Uri.authority_parts) : string =
     let
-      val n = String.size auth
-      fun findAt i = if i >= n then NONE else if String.sub (auth, i) = #"@" then SOME i else findAt (i + 1)
+      val hStr =
+        case host of
+          Uri.RegName s => s
+        | Uri.IPv4 s => s
+        | Uri.IPv6 s => "[" ^ s ^ "]"
+        | Uri.IPvFuture s => "[" ^ s ^ "]"
     in
-      case findAt 0 of
-        SOME pos => String.extract (auth, pos + 1, NONE)
-      | NONE => auth
+      case port of
+        SOME p => hStr ^ ":" ^ Int.toString p
+      | NONE => hStr
     end
 
   fun makeRequest {method, url, headers, body} : request =
@@ -418,11 +422,12 @@ struct
           HttpError.fail (HttpError.InvalidUri, "HTTP-URI-SCHEME", "unsupported URL scheme: " ^ scheme)
         else ()
       val auth =
-        case #authority c of
-          SOME a =>
-            let val hp = stripUserinfo a
-            in if hp = "" then HttpError.fail (HttpError.InvalidUri, "HTTP-URI-HOST", "URL missing host: " ^ url) else hp end
-        | NONE => HttpError.fail (HttpError.InvalidUri, "HTTP-URI-HOST", "URL missing host: " ^ url)
+        (case Uri.authority u of
+           SOME ap =>
+             let val hp = formatUriAuthority ap
+             in if hp = "" orelse hp = ":" then HttpError.fail (HttpError.InvalidUri, "HTTP-URI-HOST", "URL missing host: " ^ url) else hp end
+         | NONE => HttpError.fail (HttpError.InvalidUri, "HTTP-URI-HOST", "URL missing host: " ^ url))
+        handle Uri.InvalidUri (_, m) => HttpError.fail (HttpError.InvalidUri, "HTTP-URI-AUTH", m)
       val path0 = #path c
       val path = if path0 = "" then "/" else path0
       val target =

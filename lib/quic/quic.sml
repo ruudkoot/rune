@@ -16,6 +16,7 @@ struct
     sock : Udp.socket,
     ownsSock : bool,
     peer : SockAddr.t ref,
+    pendingMigration : {peer : SockAddr.t, challenge : Word8Vector.vector} option ref,
     conn : QuicConn.conn,
     timer : NetLoop.ticket option ref,
     rxTicket : NetLoop.ticket option ref,
@@ -142,6 +143,81 @@ struct
      (flush cli handle _ => ());
      Udp.close (#sock cli))
 
+  fun toStream (cli : client, sid : QuicTypes.stream_id) : NetStream.stream =
+    let
+      val rdDl = ref NetDeadline.never
+      val wrDl = ref NetDeadline.never
+      val eof = ref false
+      val finSent = ref false
+      val closedStream = ref false
+      fun readFn (sl : Word8ArraySlice.slice) : int =
+        let val cap = Word8ArraySlice.length sl
+        in
+          if cap = 0 orelse !eof orelse !closedStream then 0
+          else
+            let
+              fun lp () =
+                let val (chunk, fin) = QuicConn.readStream (#conn cli, sid, cap)
+                in
+                  if Word8Vector.length chunk > 0 then
+                    let
+                      val n = Word8Vector.length chunk
+                      val (dst, di, _) = Word8ArraySlice.base sl
+                      val () = Word8ArraySlice.copyVec {
+                        src = Word8VectorSlice.slice (chunk, 0, SOME n),
+                        dst = dst,
+                        di = di
+                      }
+                      val () = if fin then eof := true else ()
+                    in n end
+                  else if fin then (eof := true; 0)
+                  else if QuicConn.isClosed (#conn cli) then (eof := true; 0)
+                  else if NetDeadline.expired (!rdDl) then
+                    raise NetError.Error {kind = NetError.TimedOut, operation = "Quic.toStream.read", address = SOME (#remote cli), transferred = 0}
+                  else (ignore (step (cli, !rdDl)); lp ())
+                end
+            in lp () end
+        end
+      fun writeFn (slices : Word8VectorSlice.slice list) : int =
+        if !closedStream orelse !finSent orelse QuicConn.isClosed (#conn cli) then
+          raise NetError.Error {kind = NetError.Closed, operation = "Quic.toStream.write", address = SOME (#remote cli), transferred = 0}
+        else if NetDeadline.expired (!wrDl) then
+          raise NetError.Error {kind = NetError.TimedOut, operation = "Quic.toStream.write", address = SOME (#remote cli), transferred = 0}
+        else
+          let
+            val nonEmpty = List.filter (fn s => Word8VectorSlice.length s > 0) slices
+            val payload = Word8Vector.concat (List.map Word8VectorSlice.vector nonEmpty)
+            val total = Word8Vector.length payload
+          in
+            if total = 0 then 0
+            else (QuicConn.writeStream (#conn cli, sid, payload, false); flush cli; total)
+          end
+      fun shutdownWriteFn () =
+        if !finSent orelse !closedStream then ()
+        else
+          (finSent := true;
+           QuicConn.writeStream (#conn cli, sid, Word8Vector.fromList [], true);
+           flush cli)
+      fun closeFn () =
+        if !closedStream then ()
+        else
+          (if not (!finSent) andalso not (QuicConn.isClosed (#conn cli)) then
+             (shutdownWriteFn () handle _ => ())
+           else ();
+           closedStream := true;
+           eof := true)
+    in
+      NetStream.make {
+        name = "quic-stream(" ^ IntInf.toString sid ^ ")",
+        read = readFn,
+        write = writeFn,
+        shutdownWrite = shutdownWriteFn,
+        close = closeFn,
+        setReadDeadline = fn d => rdDl := d,
+        setWriteDeadline = fn d => wrDl := d
+      }
+    end
+
   (* ---- Event-Loop Client & Multi-Connection Server ---- *)
 
   fun loopConn (LoopConn lc) = #conn lc
@@ -208,7 +284,7 @@ struct
       }
       val rxBuf = Word8Array.array (maxUdpRead, 0w0)
       val r = {
-        lp = lp, sock = sock, ownsSock = true, peer = ref remote,
+        lp = lp, sock = sock, ownsSock = true, peer = ref remote, pendingMigration = ref NONE,
         conn = conn, timer = ref NONE, rxTicket = ref NONE,
         closed = ref false, onEvent = ref onEvent
       }
@@ -235,25 +311,76 @@ struct
       val () = recvLoop ()
     in lc end
 
-  (* Stateless Retry Token: HMAC-SHA256(secret, addrString || origDcid) || origDcid *)
-  fun makeRetryToken (secret : Word8Vector.vector, peer : SockAddr.t, origDcid : Word8Vector.vector) : Word8Vector.vector =
+  val retryTokenTtlMs : IntInf.int = IntInf.fromInt 30000
+
+  fun encodeU64BE (v : IntInf.int) : Word8Vector.vector =
+    let val w = Word64.fromLargeInt v
+    in
+      Word8Vector.tabulate (8, fn i =>
+        Word8.fromInt (Word64.toInt (Word64.andb (Word64.>> (w, Word.fromInt ((7 - i) * 8)), 0wxFF))))
+    end
+
+  fun decodeU64BE (bv : Word8Vector.vector, off : int) : IntInf.int =
+    let
+      fun lp (i, acc) =
+        if i = 8 then Word64.toLargeInt acc
+        else
+          let val b = Word64.fromInt (Word8.toInt (Word8Vector.sub (bv, off + i)))
+          in lp (i + 1, Word64.orb (Word64.<< (acc, 0w8), b)) end
+    in lp (0, Word64.fromInt 0) end
+
+  (* Length-framed & timestamped Stateless Retry Token (RFC 9000 s8.1.3):
+     token = issuedMs(8) || origDcidLen(1) || origDcid || mac(32)
+     mac   = HMAC-SHA256(secret, peerLen(2) || peerBytes || origDcidLen(1) || origDcid || issuedMs(8)) *)
+  fun makeRetryToken (secret : Word8Vector.vector, peer : SockAddr.t, origDcid : Word8Vector.vector, now : Time.time) : Word8Vector.vector =
     let
       val peerBytes = Byte.stringToBytes (SockAddr.toString peer)
-      val msg = Word8Vector.concat [peerBytes, origDcid]
-      val mac = Byte.stringToBytes (HmacSha256.mac {key = Byte.bytesToString secret, message = Byte.bytesToString msg})
-    in Word8Vector.concat [mac, origDcid] end
+      val plen = Word8Vector.length peerBytes
+      val dlen = Word8Vector.length origDcid
+      val issuedBytes = encodeU64BE (Time.toMilliseconds now)
+      val msg = Word8Vector.concat [
+        Word8Vector.fromList [Word8.fromInt ((plen div 256) mod 256), Word8.fromInt (plen mod 256)],
+        peerBytes,
+        Word8Vector.fromList [Word8.fromInt (dlen mod 256)],
+        origDcid,
+        issuedBytes
+      ]
+      val mac = HmacSha256.mac {key = secret, message = msg}
+    in
+      Word8Vector.concat [issuedBytes, Word8Vector.fromList [Word8.fromInt (dlen mod 256)], origDcid, mac]
+    end
 
-  fun verifyRetryToken (secret : Word8Vector.vector, peer : SockAddr.t, token : Word8Vector.vector) : Word8Vector.vector option =
+  fun verifyRetryToken (secret : Word8Vector.vector, peer : SockAddr.t, token : Word8Vector.vector, now : Time.time) : Word8Vector.vector option =
     let val len = Word8Vector.length token
     in
-      if len < 32 then NONE
+      if len < 41 then NONE
       else
         let
-          val mac = Word8VectorSlice.vector (Word8VectorSlice.slice (token, 0, SOME 32))
-          val origDcid = Word8VectorSlice.vector (Word8VectorSlice.slice (token, 32, NONE))
-          val peerBytes = Byte.stringToBytes (SockAddr.toString peer)
-          val expMac = HmacSha256.mac {key = Byte.bytesToString secret, message = Byte.bytesToString (Word8Vector.concat [peerBytes, origDcid])}
-        in if HmacSha256.equal (Byte.bytesToString mac, expMac) then SOME origDcid else NONE end
+          val issuedMs = decodeU64BE (token, 0)
+          val issuedBytes = Word8VectorSlice.vector (Word8VectorSlice.slice (token, 0, SOME 8))
+          val dlen = Word8.toInt (Word8Vector.sub (token, 8))
+        in
+          if dlen > 20 orelse 9 + dlen + 32 <> len then NONE
+          else
+            let
+              val origDcid = Word8VectorSlice.vector (Word8VectorSlice.slice (token, 9, SOME dlen))
+              val mac = Word8VectorSlice.vector (Word8VectorSlice.slice (token, 9 + dlen, SOME 32))
+              val peerBytes = Byte.stringToBytes (SockAddr.toString peer)
+              val plen = Word8Vector.length peerBytes
+              val msg = Word8Vector.concat [
+                Word8Vector.fromList [Word8.fromInt ((plen div 256) mod 256), Word8.fromInt (plen mod 256)],
+                peerBytes,
+                Word8Vector.fromList [Word8.fromInt dlen],
+                origDcid,
+                issuedBytes
+              ]
+              val expMac = HmacSha256.mac {key = secret, message = msg}
+              val nowMs = Time.toMilliseconds now
+              val fresh = IntInf.>= (nowMs, issuedMs) andalso IntInf.<= (IntInf.- (nowMs, issuedMs), retryTokenTtlMs)
+            in
+              if fresh andalso ConstantTime.equalBytes (mac, expMac) then SOME origDcid else NONE
+            end
+        end
     end
 
   fun listen (lp : NetLoop.loop, {addr, tls, versions, transportParams, requireRetry, onConn}) : server =
@@ -271,22 +398,60 @@ struct
         List.find (fn LoopConn r => not (!(#closed r)) andalso QuicConn.localCid (#conn r) = dcid) (!(#conns srv))
 
       fun handleIncoming (dgram : Word8Vector.vector, from : SockAddr.t) =
+        let val now = NetDeadline.clock ()
+        in
         case QuicPacket.peekHeader {bytes = dgram, shortDcidLen = cidLen} of
           NONE => ()
         | SOME hdr =>
             (case findByDcid (#dcid hdr) of
                SOME (lc as LoopConn r) =>
-                 (* Active connection migration: update peer address on valid packets *)
+                 (* Bug #3 fix: authenticate datagram and validate path with PATH_CHALLENGE/PATH_RESPONSE BEFORE migrating #peer *)
                  let
-                   val () = #peer r := from
-                   val () = QuicConn.feedDatagram (#conn r, dgram, NetDeadline.clock ())
-                   val () = dispatchEvents lc
-                   val () = loopFlush lc
-                 in () end
+                   val beforeAuth = QuicConn.authenticatedPackets (#conn r)
+                   val () = QuicConn.feedDatagram (#conn r, dgram, now)
+                   val afterAuth = QuicConn.authenticatedPackets (#conn r)
+                 in
+                   if afterAuth <= beforeAuth then ()
+                   else
+                     let
+                       val resps = QuicConn.popPathResponses (#conn r)
+                       val samePeer = SockAddr.toString from = SockAddr.toString (!(#peer r))
+                       val () =
+                         if samePeer then ()
+                         else
+                           case !(#pendingMigration r) of
+                             SOME {peer = pPeer, challenge} =>
+                               if SockAddr.toString pPeer = SockAddr.toString from
+                                  andalso List.exists (fn d => ConstantTime.equalBytes (d, challenge)) resps then
+                                 (#peer r := from; #pendingMigration r := NONE)
+                               else ()
+                           | NONE =>
+                               let
+                                 val canMigrate =
+                                   QuicConn.isEstablished (#conn r)
+                                   andalso (case QuicConn.peerTransportParams (#conn r) of
+                                              SOME tp => not (#disableActiveMigration tp)
+                                            | NONE => true)
+                               in
+                                 if canMigrate then
+                                   let
+                                     val chal = CryptoRandom.bytes rng 8
+                                     val () = QuicConn.sendPathChallenge (#conn r, chal)
+                                     val () = #pendingMigration r := SOME {peer = from, challenge = chal}
+                                     val probeDgrams = QuicConn.pollDatagrams (#conn r, now)
+                                   in
+                                     List.app (fn d => ignore (NetLoop.sendTo (lp, sock, from, Word8VectorSlice.full d, fn _ => ()))) probeDgrams
+                                   end
+                                 else ()
+                               end
+                       val () = dispatchEvents lc
+                       val () = loopFlush lc
+                     in () end
+                 end
              | NONE =>
                  (case (#pktType hdr, #version hdr, #scid hdr) of
                     (QuicPacket.Initial, SOME ver, SOME clientScid) =>
-                      if Word8Vector.length dgram < 1200 then () (* RFC 9000 §14.1 ignore under-padded Initials *)
+                      if Word8Vector.length dgram < 1200 then () (* RFC 9000 s.14.1 ignore under-padded Initials *)
                       else if not (List.exists (fn v => v = ver) versions) then
                         let val vn = QuicPacket.encodeVersionNegotiation {dcid = clientScid, scid = #dcid hdr, versions = versions}
                         in ignore (NetLoop.sendTo (lp, sock, from, Word8VectorSlice.full vn, fn _ => ())) end
@@ -297,14 +462,14 @@ struct
                             if not requireRetry then SOME (#dcid hdr)
                             else
                               case tokOpt of
-                                SOME tok => verifyRetryToken (retrySecret, from, tok)
+                                SOME tok => verifyRetryToken (retrySecret, from, tok, now)
                               | NONE => NONE
                         in
                           case validated of
                             NONE =>
                               let
                                 val retryScid = CryptoRandom.bytes rng 8
-                                val tok = makeRetryToken (retrySecret, from, #dcid hdr)
+                                val tok = makeRetryToken (retrySecret, from, #dcid hdr, now)
                                 val retryPkt = QuicPacket.encodeRetry {
                                   version = ver, dcid = clientScid, scid = retryScid,
                                   origDcid = #dcid hdr, token = tok
@@ -336,7 +501,7 @@ struct
                                   rng = rng, addrValidated = requireRetry
                                 }, {clientDcid = #dcid hdr, clientScid = clientScid})
                                 val r = {
-                                  lp = lp, sock = sock, ownsSock = false, peer = ref from,
+                                  lp = lp, sock = sock, ownsSock = false, peer = ref from, pendingMigration = ref NONE,
                                   conn = conn, timer = ref NONE, rxTicket = ref NONE,
                                   closed = ref false, onEvent = ref (fn _ => ())
                                 }
@@ -344,12 +509,13 @@ struct
                                 val handler = onConn lc
                                 val () = #onEvent r := handler
                                 val () = #conns srv := lc :: !(#conns srv)
-                                val () = QuicConn.feedDatagram (conn, dgram, NetDeadline.clock ())
+                                val () = QuicConn.feedDatagram (conn, dgram, now)
                                 val () = dispatchEvents lc
                                 val () = loopFlush lc
                               in () end
                         end
                   | _ => ()))
+        end
 
       fun recvLoop () =
         if !(#closed srv) orelse Udp.isClosed sock then ()

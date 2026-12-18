@@ -1,6 +1,6 @@
 # signature TLS_LOOP
 
-[Transport Layer Security](../README.md) &rsaquo; Protocols &rsaquo; **TLS_LOOP**
+[Transport Layer Security](../README.md) &rsaquo; Networking and protocols &rsaquo; **TLS_LOOP**
 
 |  |  |
 | --- | --- |

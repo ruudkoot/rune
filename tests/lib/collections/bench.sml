@@ -87,7 +87,7 @@ struct
           end
       val mHalf = delHalf (0, 0w12345, m)
     in
-      IntMap.numItems mHalf + (hits mod 1000)
+      IntMap.size mHalf + (hits mod 1000)
     end
 
   fun workListSort (n : int) : int =
@@ -121,7 +121,7 @@ struct
 
   fun workHashAndIntern (n : int) : int =
     let
-      val tbl = IntTable.create n
+      val tbl = IntTable.new n
       fun fill i =
         if i >= n then ()
         else (IntTable.insert (tbl, i * 31, i); fill (i + 1))
@@ -135,7 +135,7 @@ struct
             lookupAll (i + 1, acc + (v mod 7))
           end
       val sum = lookupAll (0, 0)
-      val intern = StringIntern.create (n div 4)
+      val intern = StringIntern.new (n div 4)
       val poolSize = Int.max (1, n div 4)
       fun internLoop (i, acc) =
         if i >= n then acc
@@ -147,7 +147,7 @@ struct
           end
       val iSum = internLoop (0, 0)
     in
-      IntTable.size tbl + StringIntern.count intern + ((sum + iSum) mod 100)
+      IntTable.size tbl + StringIntern.size intern + ((sum + iSum) mod 100)
     end
 
   fun workCharBufAndDynArray (n : int) : int =
@@ -157,7 +157,7 @@ struct
         if i >= n then ()
         else (CharBuf.pushString (buf, "abcdefghij"); CharBuf.pushChar (buf, #"\n"); appendLoop (i + 1))
       val () = appendLoop 0
-      val s = CharBuf.contents buf
+      val s = CharBuf.toString buf
       val da = DynArray.new (16, 0)
       fun pushLoop i = if i >= n then () else (DynArray.push (da, i); pushLoop (i + 1))
       val () = pushLoop 0

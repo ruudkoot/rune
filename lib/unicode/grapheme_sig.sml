@@ -9,7 +9,7 @@
    The rules are those of the Annex for the version `version` of Unicode;
    the test data of that version (GraphemeBreakTest.txt) passes.
 
-   Area: Unicode *)
+   Area: Text and terminals *)
 signature GRAPHEME =
 sig
   (* The version of Unicode whose rules and properties are followed.

@@ -78,7 +78,7 @@
      "kind": "val",
      "name": "matchHtmlPrefix",
      "spec": "val matchHtmlPrefix : string * int -> html_match option",
-     "doc": "`matchHtmlPrefix (s, offset)` finds the longest HTML5 named reference.\n\nMatches `s` starting at byte index `offset` (immediately after `&`),\nchecking all 2,231 WHATWG HTML §13.5 entries (2,125 semicolon-terminated\nand 106 legacy semicolon-less).\n\n**Example** `case matchHtmlPrefix (\"notit;rest\", 0) of SOME m => #name m = \"not\" andalso not (#terminated m) andalso #consumed m = 3 | NONE => false`\n\n",
+     "doc": "`matchHtmlPrefix (s, offset)` finds the longest HTML5 named reference.\n\nMatches `s` starting at byte index `offset` (immediately after `&`),\nchecking all 2,231 WHATWG HTML section 13.5 entries (2,125 semicolon-terminated\nand 106 legacy semicolon-less).\n\n**Example** `case matchHtmlPrefix (\"notit;rest\", 0) of SOME m => #name m = \"not\" andalso not (#terminated m) andalso #consumed m = 3 | NONE => false`\n\n",
      "page": "sig/ENTITIES.md#val-matchhtmlprefix"
     }
    ]

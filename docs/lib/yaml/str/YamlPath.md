@@ -1,6 +1,6 @@
 # structure YamlPath
 
-[YAML](../README.md) &rsaquo; YAML &rsaquo; [Structures](../structures.md) &rsaquo; **YamlPath**
+[YAML](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **YamlPath**
 
 |  |  |
 | --- | --- |

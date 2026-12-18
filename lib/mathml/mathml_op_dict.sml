@@ -277,7 +277,7 @@ struct
           val n = String.size text
           val buf = CharBuf.new (n + 8)
           fun lp i =
-            if i >= n then CharBuf.contents buf
+            if i >= n then CharBuf.toString buf
             else
               case Utf8.decode (text, i) of
                 NONE => (CharBuf.pushChar (buf, String.sub (text, i)); lp (i + 1))

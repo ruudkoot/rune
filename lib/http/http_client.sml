@@ -68,33 +68,18 @@ struct
   fun splitHostPort (scheme : string, authority : string) : string * int =
     let
       val defPort = if scheme = "https" orelse scheme = "wss" then 443 else 80
-      val n = String.size authority
     in
-      if n > 0 andalso String.sub (authority, 0) = #"[" then
-        (* IPv6 literal [::1]:port *)
-        let
-          fun findR i = if i >= n then NONE else if String.sub (authority, i) = #"]" then SOME i else findR (i + 1)
-        in
-          case findR 0 of
-            NONE => (authority, defPort)
-          | SOME rb =>
-              let val h = String.substring (authority, 1, rb - 1)
-              in
-                if rb + 1 < n andalso String.sub (authority, rb + 1) = #":" then
-                  (h, Option.getOpt (Int.fromString (String.extract (authority, rb + 2, NONE)), defPort))
-                else (h, defPort)
-              end
-        end
-      else
-        let
-          fun findC i = if i < 0 then NONE else if String.sub (authority, i) = #":" then SOME i else findC (i - 1)
-        in
-          case findC (n - 1) of
-            NONE => (authority, defPort)
-          | SOME cp =>
-              (String.substring (authority, 0, cp),
-               Option.getOpt (Int.fromString (String.extract (authority, cp + 1, NONE)), defPort))
-        end
+      case HostPort.fromString authority of
+        SOME hp =>
+          let
+            val {host, port} = HostPort.withDefaultPort (hp, defPort)
+            val hStr =
+              case host of
+                HostPort.Name s => s
+              | HostPort.Addr (ip, NONE) => IpAddr.toString ip
+              | HostPort.Addr (ip, SOME z) => IpAddr.toString ip ^ "%" ^ z
+          in (hStr, port) end
+      | NONE => (authority, defPort)
     end
 
   fun originKey (scheme : string, authority : string) : string =
@@ -436,42 +421,107 @@ struct
               }
             in exchangeHttp1 (stream, proxyReq, #limits cfg) end
         | (HttpProxy {host = pHost, port = pPort, auth}, true) =>
-            (* HTTPS over HTTP CONNECT tunnel, then layer Tls.clientConn over the tunnel! *)
+            (* HTTPS over HTTP CONNECT tunnel, preserving deadlines and buffered bytes into Tls.clientStream *)
             let
               val conn = Tcp.connectHost' {
                 host = pHost, port = pPort, resolver = #resolver cfg,
                 family = NetResolver.AnyFamily, deadline = connDl,
                 attemptDelay = Tcp.defaultAttemptDelay, settings = [SockOpt.set (SockOpt.noDelay, true)]
               }
-              val () = NetConn.setDeadline (conn, reqDl)
+              val () = NetConn.setDeadline (conn, connDl)
               val rawStream = NetConn.toStream conn
-              val targetAuth = host ^ ":" ^ Int.toString port
+              val targetAuth =
+                if String.isSubstring ":" host andalso not (String.isPrefix "[" host) then
+                  "[" ^ host ^ "]:" ^ Int.toString port
+                else host ^ ":" ^ Int.toString port
               val authLine = case auth of SOME a => "Proxy-Authorization: " ^ a ^ "\r\n" | NONE => ""
               val connectBytes = Byte.stringToBytes ("CONNECT " ^ targetAuth ^ " HTTP/1.1\r\nHost: " ^ targetAuth ^ "\r\n" ^ authLine ^ "\r\n")
               val () = NetStream.writeAll (rawStream, [Word8VectorSlice.full connectBytes])
-              (* Read CONNECT response head *)
+              (* Read CONNECT response head byte-buffered, preserving any trailing bytes past \r\n\r\n *)
               val p1 = Http1.newResponseParser (#limits cfg, {requestMethod = HttpTypes.Connect})
               val rx = Word8Array.array (4096, 0w0)
+              val leftover = ref (Word8Vector.fromList [])
+              fun findHeaderEnd (v : Word8Vector.vector) : int option =
+                let val n = Word8Vector.length v
+                    fun chk i =
+                      if i + 4 > n then NONE
+                      else if Word8Vector.sub (v, i) = 0w13 andalso Word8Vector.sub (v, i + 1) = 0w10
+                              andalso Word8Vector.sub (v, i + 2) = 0w13 andalso Word8Vector.sub (v, i + 3) = 0w10 then
+                        SOME (i + 4)
+                      else chk (i + 1)
+                in chk 0 end
+              val acc = ByteBuf.new 512
               fun waitConn () =
                 let val n = NetStream.read (rawStream, Word8ArraySlice.full rx)
                 in
                   if n = 0 then HttpError.fail (HttpError.UnexpectedEof, "HTTP-PROXY-EOF", "proxy closed during CONNECT")
                   else
-                    let val evs = Http1.feedResponse (p1, Word8VectorSlice.full (Word8ArraySlice.vector (Word8ArraySlice.slice (rx, 0, SOME n))))
+                    let
+                      val chunk = Word8ArraySlice.vector (Word8ArraySlice.slice (rx, 0, SOME n))
+                      val () = ByteBuf.pushBytes (acc, chunk)
+                      val () =
+                        if ByteBuf.length acc > #maxHeaderBytes (#limits cfg) then
+                          HttpError.fail (HttpError.LimitExceeded, "HTTP-PROXY-HDR-LIMIT", "proxy CONNECT headers exceeded limit")
+                        else ()
+                      val all = ByteBuf.toVector acc
                     in
-                      case List.find (fn Http1.Head _ => true | _ => false) evs of
-                        SOME (Http1.Head h) =>
-                          if #status h >= 200 andalso #status h < 300 then ()
-                          else HttpError.fail (HttpError.ProtocolError, "HTTP-PROXY-CONNECT", "proxy CONNECT failed with status " ^ Int.toString (#status h))
-                      | _ => waitConn ()
+                      case findHeaderEnd all of
+                        NONE =>
+                          let val _ = Http1.feedResponse (p1, Word8VectorSlice.full chunk)
+                          in waitConn () end
+                      | SOME endPos =>
+                          let
+                            val headSlice = Word8VectorSlice.slice (all, 0, SOME endPos)
+                            val () =
+                              if endPos < Word8Vector.length all then
+                                leftover := Word8VectorSlice.vector (Word8VectorSlice.slice (all, endPos, NONE))
+                              else ()
+                            val pFresh = Http1.newResponseParser (#limits cfg, {requestMethod = HttpTypes.Connect})
+                            val evs = Http1.feedResponse (pFresh, headSlice)
+                          in
+                            case List.find (fn Http1.Head _ => true | _ => false) evs of
+                              SOME (Http1.Head h) =>
+                                if #status h >= 200 andalso #status h < 300 then ()
+                                else HttpError.fail (HttpError.ProtocolError, "HTTP-PROXY-CONNECT", "proxy CONNECT failed with status " ^ Int.toString (#status h))
+                            | _ => HttpError.fail (HttpError.InvalidFraming, "HTTP-PROXY-HEAD", "malformed proxy CONNECT response")
+                          end
                     end
                 end
               val () = waitConn ()
+              val tunnelStream =
+                if Word8Vector.length (!leftover) = 0 then rawStream
+                else
+                  let
+                    val bufRef = leftover
+                  in
+                    NetStream.make {
+                      name = "connect(" ^ NetStream.name rawStream ^ ")",
+                      read = fn sl =>
+                        if Word8Vector.length (!bufRef) > 0 then
+                          let
+                            val cur = !bufRef
+                            val take = Int.min (Word8ArraySlice.length sl, Word8Vector.length cur)
+                            val (dst, di, _) = Word8ArraySlice.base sl
+                            val () = Word8ArraySlice.copyVec {src = Word8VectorSlice.slice (cur, 0, SOME take), dst = dst, di = di}
+                            val () =
+                              if take >= Word8Vector.length cur then bufRef := Word8Vector.fromList []
+                              else bufRef := Word8VectorSlice.vector (Word8VectorSlice.slice (cur, take, NONE))
+                          in take end
+                        else NetStream.read (rawStream, sl),
+                      write = fn slices => NetStream.write (rawStream, slices),
+                      shutdownWrite = fn () => NetStream.shutdownWrite rawStream,
+                      close = fn () => NetStream.close rawStream,
+                      setReadDeadline = fn d => NetStream.setReadDeadline (rawStream, d),
+                      setWriteDeadline = fn d => NetStream.setWriteDeadline (rawStream, d)
+                    }
+                  end
               val alpn = case #protocolPolicy cfg of Http1Only => ["http/1.1"] | Http2Only => ["h2"] | _ => ["h2", "http/1.1"]
-              val tlsConn = Tls.clientConn (getTlsConfig (cfg, alpn), {host = SOME host, conn = conn})
+              val tlsConn = Tls.clientStream (getTlsConfig (cfg, alpn), {host = SOME host, stream = tunnelStream})
               val () = Tls.handshake' (tlsConn, connDl)
               val info = Tls.connectionInfo tlsConn
               val stream = Tls.toStream tlsConn
+              val () = NetStream.setReadDeadline (stream, reqDl)
+              val () = NetStream.setWriteDeadline (stream, reqDl)
             in
               if #alpnProtocol info = SOME "h2" then exchangeHttp2 (stream, req, #limits cfg)
               else exchangeHttp1 (stream, req, #limits cfg)
@@ -520,9 +570,15 @@ struct
 
   (* ---- Public Send with Redirects, Cookies, Alt-Svc & Auto-Decompression ---- *)
 
-  fun send (cli : client, initialReq : HttpTypes.request) : HttpTypes.response =
+  fun sendWithRedirectCheck (cli : client, allowUrl : string -> bool, initialReq : HttpTypes.request) : HttpTypes.response =
     let
       val cfg = #cfg cli
+      val () =
+        let val u0 = fullUrlOf initialReq
+        in
+          if allowUrl u0 then ()
+          else HttpError.fail (HttpError.InvalidUri, "HTTP-URL-POLICY", "request URL blocked by policy: " ^ u0)
+        end
       fun prepareReq (req : HttpTypes.request) : HttpTypes.request =
         let
           (* Merge defaultHeaders without clobbering caller's headers *)
@@ -606,6 +662,9 @@ struct
                     val relU = Uri.parse (Uri.Rfc3986, loc)
                       handle _ => HttpError.fail (HttpError.InvalidUri, "HTTP-REDIRECT-LOC", "invalid redirect Location: " ^ loc)
                     val nextUrl = Uri.toString (Uri.resolve {base = baseU, reference = relU})
+                    val () =
+                      if allowUrl nextUrl then ()
+                      else HttpError.fail (HttpError.InvalidUri, "HTTP-REDIRECT-POLICY", "redirect target blocked by policy: " ^ nextUrl)
                     val nextBase = HttpTypes.makeRequest {method = #method req, url = nextUrl, headers = #headers req, body = #body req}
                     val nextOrig = originKey (#scheme nextBase, #authority nextBase)
                     val sameOrigin = (curOrig = nextOrig)
@@ -627,6 +686,8 @@ struct
                   in loop (nextReq, hops + 1) end
         end
     in loop (initialReq, 0) end
+
+  fun send (cli, req) = sendWithRedirectCheck (cli, fn _ => true, req)
 
   fun get (cli, url) =
     send (cli, HttpTypes.makeRequest {method = HttpTypes.Get, url = url, headers = HttpTypes.emptyHeaders, body = HttpTypes.Empty})

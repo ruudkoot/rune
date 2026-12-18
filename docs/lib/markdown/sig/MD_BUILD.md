@@ -1,12 +1,12 @@
 # signature MD_BUILD
 
-[Markdown](../README.md) &rsaquo; Markdown &rsaquo; **MD_BUILD**
+[Markdown](../README.md) &rsaquo; Text and terminals &rsaquo; **MD_BUILD**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 31 of 31 entries documented |
+| Documentation | 28 of 28 entries documented |
 | Tests | not listed |
 | Source | [lib/markdown/md\_build\_sig.sml](../../../../lib/markdown/md_build_sig.sml) |
 
@@ -28,7 +28,7 @@ frontmatter Markdown documents guaranteed to emit valid Markdown and HTML.
 
 [Inline combinators](#inline-combinators) &middot;
 [Block combinators](#block-combinators) &middot;
-[Frontmatter &amp; document constructors](#frontmatter--document-constructors)
+[Document constructors](#document-constructors)
 
 ## Interface
 
@@ -65,9 +65,6 @@ sig
   } -&gt; MdAst.block
   val <a href="#val-deflist">defList</a> : (MdAst.inline list * MdAst.block list list) list -&gt; MdAst.block
   val <a href="#val-rule">rule</a> : MdAst.block
-  val <a href="#val-yamlfrontmatter">yamlFrontmatter</a> : Yaml.value -&gt; MdAst.frontmatter
-  val <a href="#val-tomlfrontmatter">tomlFrontmatter</a> : Toml.value -&gt; MdAst.frontmatter
-  val <a href="#val-jsonfrontmatter">jsonFrontmatter</a> : Json.value -&gt; MdAst.frontmatter
   val <a href="#val-doc">doc</a> : MdAst.block list -&gt; MdAst.document
   val <a href="#val-docwith">docWith</a> : {
     <a href="#fld-docwith.frontmatter">frontmatter</a> : MdAst.frontmatter option,
@@ -324,31 +321,7 @@ val rule : MdAst.block
 
 A thematic break (`---`) block.
 
-## Frontmatter &amp; document constructors
-
-### <a name="val-yamlfrontmatter"></a>`yamlFrontmatter`
-
-```sml
-val yamlFrontmatter : Yaml.value -> MdAst.frontmatter
-```
-
-`yamlFrontmatter v` constructs a YAML frontmatter block from [`Yaml.value`](../../yaml/sig/YAML.md#type-value).
-
-### <a name="val-tomlfrontmatter"></a>`tomlFrontmatter`
-
-```sml
-val tomlFrontmatter : Toml.value -> MdAst.frontmatter
-```
-
-`tomlFrontmatter v` constructs a TOML frontmatter block from [`Toml.value`](../../toml/sig/TOML.md#type-value).
-
-### <a name="val-jsonfrontmatter"></a>`jsonFrontmatter`
-
-```sml
-val jsonFrontmatter : Json.value -> MdAst.frontmatter
-```
-
-`jsonFrontmatter v` constructs a JSON frontmatter block from [`Json.value`](../../json/sig/JSON.md#type-value).
+## Document constructors
 
 ### <a name="val-doc"></a>`doc`
 

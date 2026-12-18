@@ -1,4 +1,4 @@
-(* libraries: test/unit binary archive encoding *)
+(* libraries: test/unit binary io archive encoding *)
 (* Unit tests for LhaStream (seek-backpatch + pipe buffering + 1-byte pull),
    LhaEditor (raw copy, convertHeaderLevel, unknown-method preservation,
    commitAtomic, O(delta) appendToFile), and LhaFs (pack/extract + Zip-Slip +
@@ -48,7 +48,7 @@ struct
 
       (* 2. Non-seekable pipe sink *)
       val pipeBuf = ByteBuf.new 512
-      val pipeSink = ArchiveIo.toWriter {
+      val pipeSink = ByteSink.toWriter {
         write = fn sl => ByteBuf.pushSlice (pipeBuf, sl),
         seekAndWrite = NONE,
         flush = fn () => (),
@@ -197,9 +197,25 @@ struct
       check ("symlink escape blocked", symBlocked)
     end
 
+  fun testWriteToOutstream () =
+    let
+      val tmp = OS.FileSys.tmpName ()
+      val outs = BinIO.openOut tmp
+      val w = LhaStream.writeToOutstream Lha.defaultWriteOptions outs
+      val () = LhaStream.addEntry w (Lha.makeEntryHeader "out.txt", Byte.stringToBytes "lha-writeToOutstream")
+      val () = LhaStream.finishWriter w
+      val () = BinIO.closeOut outs
+      val a = Lha.openFile tmp
+      val got = Lha.readEntry (a, Option.valOf (Lha.find (a, "out.txt")))
+      val () = (Lha.close a; OS.FileSys.remove tmp handle _ => ())
+    in
+      check ("LhaStream.writeToOutstream roundtrip", got = Byte.stringToBytes "lha-writeToOutstream")
+    end
+
   val tests =
     Test.describe "lha/stream_editor_fs" [
       Test.it "stream-seekable-pipe-and-1byte-pull" testStreamSeekablePipeAnd1BytePull,
+      Test.it "write-to-outstream" testWriteToOutstream,
       Test.it "editor-surgical-convert-and-append" testEditorSurgicalConvertAndAppend,
       Test.it "fs-pack-extract-and-security" testFsPackExtractAndSecurity
     ]

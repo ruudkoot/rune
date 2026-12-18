@@ -18,7 +18,8 @@ struct
     totalBytes : int,
     preservedBytes : int,
     rewrittenNodes : int,
-    touchedDocuments : int
+    insertedNodes : int,
+    deletedNodes : int
   }
 
   datatype cst_kind =
@@ -83,6 +84,8 @@ struct
     headerSpan : (int * int) option,(* leading comments/directives/--- before root *)
     footerSpan : (int * int) option,(* trailing comments/... after root *)
     root : cst_node,
+    inserted : int,
+    deleted : int,
     dirty : bool
   }
 
@@ -93,6 +96,8 @@ struct
     cfg : YamlConfig.config,
     lineEnding : string,
     docs : cst_doc list,
+    inserted : int,
+    deleted : int,
     dirty : bool
   }
 
@@ -241,7 +246,7 @@ struct
     end
 
   fun spanRange (sp : YamlPos.span) : int * int =
-    (#byteOffset (#startPos sp), #byteOffset (#endPos sp))
+    (IntInf.toInt (#byteOffset (#startPos sp)), IntInf.toInt (#byteOffset (#endPos sp)))
 
   fun indentOfSpan (sp : YamlPos.span) : int =
     Int.max (0, #column (#startPos sp) - 1)
@@ -289,7 +294,7 @@ struct
               case items of
                 first :: _ =>
                   let
-                    val fLo = #byteOffset (#startPos (YamlNode.spanOf first))
+                    val fLo = IntInf.toInt (#byteOffset (#startPos (YamlNode.spanOf first)))
                     val lStart = lineStartOf (src, fLo)
                     fun findDash i =
                       if i < fLo andalso (String.sub (src, i) = #" " orelse String.sub (src, i) = #"\t") then
@@ -383,7 +388,7 @@ struct
       fun loop [] = []
         | loop [x] = [buildOne (x, NONE)]
         | loop (x :: y :: rest) =
-            let val nextLo = #byteOffset (#startPos (YamlNode.spanOf y)) in
+            let val nextLo = IntInf.toInt (#byteOffset (#startPos (YamlNode.spanOf y))) in
               buildOne (x, SOME nextLo) :: loop (y :: rest)
             end
     in
@@ -453,7 +458,7 @@ struct
       fun loop [] = []
         | loop [e] = [buildOne (e, NONE)]
         | loop (e1 :: e2 :: rest) =
-            let val nextLo = #byteOffset (#startPos (YamlNode.spanOf (#key e2))) in
+            let val nextLo = IntInf.toInt (#byteOffset (#startPos (YamlNode.spanOf (#key e2)))) in
               buildOne (e1, SOME nextLo) :: loop (e2 :: rest)
             end
     in
@@ -523,13 +528,13 @@ struct
               val hdrEnd =
                 case #root d of
                   YamlNode.Map {style = YamlSchema.Block, entries = first :: _, ...} =>
-                    let val fl = lineStartOf (src, #byteOffset (#startPos (YamlNode.spanOf (#key first)))) in
+                    let val fl = lineStartOf (src, IntInf.toInt (#byteOffset (#startPos (YamlNode.spanOf (#key first))))) in
                       case extractHeaderComment (src, fl) of
                         SOME (_, hLo) => Int.max (thisStart, hLo)
                       | NONE => Int.max (thisStart, fl)
                     end
                 | YamlNode.Seq {style = YamlSchema.Block, items = first :: _, ...} =>
-                    Int.max (thisStart, lineStartOf (src, #byteOffset (#startPos (YamlNode.spanOf first))))
+                    Int.max (thisStart, lineStartOf (src, IntInf.toInt (#byteOffset (#startPos (YamlNode.spanOf first)))))
                 | _ => Int.max (thisStart, rLo)
               val ftrStart =
                 case rootCst of
@@ -556,6 +561,8 @@ struct
                 headerSpan = SOME (thisStart, Int.min (thisEnd, hdrEnd)),
                 footerSpan = SOME (Int.min (thisEnd, ftrStart), thisEnd),
                 root = rootCst,
+                inserted = 0,
+                deleted = 0,
                 dirty = false
               }
             in
@@ -580,7 +587,7 @@ struct
               lineEnding = eol, defaultIndent = 2,
               version = NONE, tags = [], explicitStart = false, explicitEnd = false,
               docSpan = SOME (0, n), headerSpan = SOME (0, 0), footerSpan = SOME (n, n),
-              root = emptyRoot, dirty = false
+              root = emptyRoot, inserted = 0, deleted = 0, dirty = false
             }]
           end
         else buildDocs (docs, 0, [])
@@ -592,6 +599,8 @@ struct
         cfg = cfg,
         lineEnding = eol,
         docs = builtDocs,
+        inserted = 0,
+        deleted = 0,
         dirty = false
       }
     end
@@ -658,6 +667,8 @@ struct
         headerSpan = NONE,
         footerSpan = NONE,
         root = mkNode (0, #root ndoc),
+        inserted = 0,
+        deleted = 0,
         dirty = true
       }
     end
@@ -772,7 +783,7 @@ struct
                   | loop (i, x :: xs) = (emitItem (i, x); loop (i + 1, xs))
                 val () = loop (0, items)
               in
-                CharBuf.contents cb
+                CharBuf.toString cb
               end
           end
       | CstMap {anchor, tag, style, entries, ...} =>
@@ -821,7 +832,7 @@ struct
                   | loop (i, x :: xs) = (emitEntry (i, x); loop (i + 1, xs))
                 val () = loop (0, entries)
               in
-                CharBuf.contents cb
+                CharBuf.toString cb
               end
           end
     end
@@ -972,7 +983,7 @@ struct
               SOME fc => CharBuf.pushString (cb, formatCommentBlock (indent, eol, fc))
             | NONE => ()
         in
-          CharBuf.contents cb
+          CharBuf.toString cb
         end
 
       and renderBlockMap (indent : int, entries : cst_entry list) : string =
@@ -1080,15 +1091,17 @@ struct
       val cb = CharBuf.new (Int.max (64, String.size (#source strm)))
       val totalPres = ref 0
       val totalRew = ref 0
-      val touchedDocs = ref 0
+      val totalIns = ref (#inserted strm)
+      val totalDel = ref (#deleted strm)
 
       fun loop (_, []) = ()
         | loop (idx, d :: rest) =
             let
               val (txt, pres, rew) = renderDocWithStats d
-              val () = if #dirty d then touchedDocs := !touchedDocs + 1 else ()
               val () = totalPres := !totalPres + pres
               val () = totalRew := !totalRew + rew
+              val () = totalIns := !totalIns + #inserted d
+              val () = totalDel := !totalDel + #deleted d
               val () =
                 if idx > 0 andalso not (String.isPrefix "---" (Ascii.trimLeft txt))
                    andalso (case #docSpan d of NONE => true | SOME _ => false) then
@@ -1099,13 +1112,14 @@ struct
               loop (idx + 1, rest)
             end
       val () = loop (0, #docs strm)
-      val out = CharBuf.contents cb
+      val out = CharBuf.toString cb
     in
       (out, {
         totalBytes = String.size out,
         preservedBytes = !totalPres,
         rewrittenNodes = !totalRew,
-        touchedDocuments = !touchedDocs
+        insertedNodes = !totalIns,
+        deletedNodes = !totalDel
       })
     end
 

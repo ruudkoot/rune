@@ -2,7 +2,7 @@
    binary list parser, precertificate TBS reconstruction, and signature
    verification for X.509 embedded SCTs, TLS extension 18, and OCSP SCTs.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature PKI_CT =
 sig
   (* A trusted CT log operator key descriptor (`logId = SHA-256(SPKI)`). *)

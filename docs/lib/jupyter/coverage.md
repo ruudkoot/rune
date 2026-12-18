@@ -6,8 +6,8 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`JUPYTER`](sig/JUPYTER.md) | 15 | 15 | 100% | 9 | 9 |
-| **all** | 15 | 15 | 100% | 9 | 9 |
+| [`JUPYTER`](sig/JUPYTER.md) | 18 | 18 | 100% | 12 | 12 |
+| **all** | 18 | 18 | 100% | 12 | 12 |
 
 ## Members a signature describes
 
@@ -16,7 +16,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 15 members, of which 15 (100%) are described by a signature.
+1 structures have a page, with 18 members, of which 18 (100%) are described by a signature.
 
 ## Examples that are run
 

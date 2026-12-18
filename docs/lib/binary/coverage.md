@@ -7,11 +7,16 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`BASE64`](sig/BASE64.md) | 11 | 11 | 100% | 6 | 6 |
-| [`BINARY`](sig/BINARY.md) | 47 | 47 | 100% | 46 | 46 |
-| [`BINARY_FLOAT`](sig/BINARY_FLOAT.md) | 12 | 12 | 100% | 12 | 12 |
-| [`BYTE_BUF`](sig/BYTE_BUF.md) | 40 | 40 | 100% | 38 | 38 |
+| [`BINARY`](sig/BINARY.md) | 100 | 100 | 100% | 99 | 99 |
+| [`BINARY_FLOAT`](sig/BINARY_FLOAT.md) | 20 | 20 | 100% | 20 | 20 |
+| [`BIT_READER`](sig/BIT_READER.md) | 12 | 12 | 100% | 9 | 9 |
+| [`BIT_WRITER`](sig/BIT_WRITER.md) | 8 | 8 | 100% | 7 | 7 |
+| [`BYTE_BUF`](sig/BYTE_BUF.md) | 53 | 53 | 100% | 51 | 51 |
+| [`BYTE_READER`](sig/BYTE_READER.md) | 21 | 21 | 100% | 19 | 19 |
 | [`HEX`](sig/HEX.md) | 8 | 8 | 100% | 8 | 8 |
-| **all** | 118 | 118 | 100% | 110 | 110 |
+| [`LEB128`](sig/LEB128.md) | 6 | 6 | 100% | 6 | 6 |
+| [`PEM`](sig/PEM.md) | 9 | 9 | 100% | 5 | 5 |
+| **all** | 248 | 248 | 100% | 230 | 230 |
 
 ## Members a signature describes
 
@@ -20,17 +25,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-5 structures have a page, with 118 members, of which 118 (100%) are described by a signature.
+10 structures have a page, with 248 members, of which 248 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 22 of them, in [`BASE64`](sig/BASE64.md) (2), [`BINARY`](sig/BINARY.md) (9), [`BINARY_FLOAT`](sig/BINARY_FLOAT.md) (2), [`BYTE_BUF`](sig/BYTE_BUF.md) (5), [`HEX`](sig/HEX.md) (4).
-
-## Laws that are run
-
-Every law is elaborated when these pages are made, with its variables typed and given an arbitrary
-to draw them from, and `make test-laws` holds it at every structure that implements its signature: 1 of them, in [`HEX`](sig/HEX.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 25 of them, in [`BASE64`](sig/BASE64.md) (2), [`BINARY`](sig/BINARY.md) (9), [`BINARY_FLOAT`](sig/BINARY_FLOAT.md) (2), [`BIT_READER`](sig/BIT_READER.md) (1), [`BIT_WRITER`](sig/BIT_WRITER.md) (1), [`BYTE_BUF`](sig/BYTE_BUF.md) (5), [`BYTE_READER`](sig/BYTE_READER.md) (1), [`HEX`](sig/HEX.md) (2), [`LEB128`](sig/LEB128.md) (1), [`PEM`](sig/PEM.md) (1).
 
 ---
 

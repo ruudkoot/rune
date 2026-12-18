@@ -1,13 +1,13 @@
 {
  "signatures": {
   "ENCODING": {
-   "doc": "Character encodings: streaming and whole-buffer byte codecs over `lib/unicode`,\nBOM detection, and IANA charset alias lookup.\n\nDecoders are immutable values: `decodeChunk` reads a slice of bytes and\nreturns the UTF-8 decoded so far together with the updated decoder holding\nany incomplete trailing bytes or pending UTF-16 high surrogate. In `Strict`\nmode (the default), all malformed byte sequences, overlong UTF-8 forms, lone\nsurrogates, code points above 0x10FFFF, non-ASCII bytes in `Ascii`, undefined\nWindows-1252 bytes and truncated trailing sequences raise `EncodingError`. In\n`Replace` mode (`decoderWith`, `decodeBytesWith`), each ill-formed maximal\nsubpart or unpaired code unit is replaced with U+FFFD.\n\n",
+   "doc": "Character encodings: streaming and whole-buffer byte codecs over `lib/unicode`,\nBOM detection, IANA charset lookup, and WHATWG Encoding Standard support.\n\nDecoders are immutable values: `decodeChunk` reads a slice of bytes and\nreturns the UTF-8 decoded so far together with the updated decoder holding\nany incomplete trailing bytes or pending UTF-16 high surrogate. In `Strict`\nmode (the default), all malformed byte sequences, overlong UTF-8 forms, lone\nsurrogates, code points above 0x10FFFF, unmapped bytes, and truncated trailing\nsequences raise `EncodingError`. In `Replace` mode (`decoderWith`,\n`decodeBytesWith`), each ill-formed maximal subpart or unpaired code unit is\nreplaced with U+FFFD.\n\n",
    "page": "sig/ENCODING.md",
    "members": [
     {
      "kind": "datatype",
      "name": "scheme",
-     "spec": "datatype scheme =\n    Utf8\n  | Utf16\n  | Utf16BE\n  | Utf16LE\n  | Utf32\n  | Utf32BE\n  | Utf32LE\n  | Ascii\n  | Iso8859_1\n  | Iso8859_15\n  | Windows1252\n  | MacRoman\n  | Cp437\n  | ShiftJis",
+     "spec": "datatype scheme =\n    Utf8\n  | Utf16\n  | Utf16BE\n  | Utf16LE\n  | Utf32\n  | Utf32BE\n  | Utf32LE\n  | Ascii\n  | Iso8859_1\n  | Iso8859_15\n  | Windows1252\n  | MacRoman\n  | Cp437\n  | ShiftJis\n  | Ibm866\n  | Iso8859_2\n  | Iso8859_3\n  | Iso8859_4\n  | Iso8859_5\n  | Iso8859_6\n  | Iso8859_7\n  | Iso8859_8\n  | Iso8859_8I\n  | Iso8859_10\n  | Iso8859_13\n  | Iso8859_14\n  | Iso8859_16\n  | Koi8R\n  | Koi8U\n  | Macintosh\n  | Windows874\n  | Windows1250\n  | Windows1251\n  | Windows1253\n  | Windows1254\n  | Windows1255\n  | Windows1256\n  | Windows1257\n  | Windows1258\n  | XMacCyrillic\n  | Gbk\n  | Gb18030\n  | Big5\n  | EucJp\n  | Iso2022Jp\n  | EucKr\n  | Replacement\n  | XUserDefined",
      "doc": "A character encoding scheme.\n\n`Utf16` and `Utf32` strip a leading BOM if present and default to\nbig-endian otherwise (RFC 2781); the explicit `BE` and `LE` variants\nnever strip a BOM.\n\n",
      "page": "sig/ENCODING.md#type-scheme"
     },
@@ -17,6 +17,13 @@
      "spec": "datatype error_mode = Strict | Replace",
      "doc": "Error handling policy for byte decoding.\n\n",
      "page": "sig/ENCODING.md#type-error_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "encode_error_mode",
+     "spec": "datatype encode_error_mode = EncodeFatal | EncodeHtmlNumeric",
+     "doc": "Error handling policy for unrepresentable scalar values during encoding.\n\n",
+     "page": "sig/ENCODING.md#type-encode_error_mode"
     },
     {
      "kind": "datatype",
@@ -41,10 +48,24 @@
     },
     {
      "kind": "val",
+     "name": "fromWhatwgLabel",
+     "spec": "val fromWhatwgLabel : string -> scheme option",
+     "doc": "`fromWhatwgLabel label` resolves a WHATWG Encoding Standard label\nwith ASCII whitespace trimming and case-folding, or `NONE` if unrecognised.\n\n**Example** `fromWhatwgLabel \"  latin1 \\n\" = SOME Windows1252 andalso fromWhatwgLabel \"gb2312\" = SOME Gbk`\n\n",
+     "page": "sig/ENCODING.md#val-fromwhatwglabel"
+    },
+    {
+     "kind": "val",
      "name": "name",
      "spec": "val name : scheme -> string",
-     "doc": "`name s` is the canonical IANA charset name of `s`.\n\n**Example** `name Utf8 = \"UTF-8\" andalso name Iso8859_1 = \"ISO-8859-1\"`\n\n",
+     "doc": "`name s` is the canonical charset name of `s`.\n\n**Example** `name Utf8 = \"UTF-8\" andalso name Iso8859_1 = \"ISO-8859-1\"`\n\n",
      "page": "sig/ENCODING.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "isAsciiCompatible",
+     "spec": "val isAsciiCompatible : scheme -> bool",
+     "doc": "`isAsciiCompatible s` is true when ASCII bytes 0x00..0x7F map directly to\nU+0000..U+007F under `s`.\n\n**Example** `isAsciiCompatible Utf8 andalso isAsciiCompatible Windows1252 andalso not (isAsciiCompatible Utf16BE)`\n\n",
+     "page": "sig/ENCODING.md#val-isasciicompatible"
     },
     {
      "kind": "val",
@@ -52,6 +73,13 @@
      "spec": "val sniffBom : Word8VectorSlice.slice -> (bom * int) option",
      "doc": "`sniffBom slice` is `SOME (b, n)` if `slice` begins with the `n`\\-byte\nUnicode Byte Order Mark `b`, or `NONE` otherwise.\n\nFour-byte UTF-32 BOMs are checked before two-byte UTF-16 BOMs.\n\n**Example** `sniffBom (Word8VectorSlice.full (Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF, 0wx41])) = SOME (BomUtf8, 3)`\n\n**Example** `sniffBom (Word8VectorSlice.full (Word8Vector.fromList [0wxFF, 0wxFE, 0wx00, 0wx00])) = SOME (BomUtf32LE, 4)`\n\n",
      "page": "sig/ENCODING.md#val-sniffbom"
+    },
+    {
+     "kind": "val",
+     "name": "bomBytes",
+     "spec": "val bomBytes : bom -> Word8Vector.vector",
+     "doc": "`bomBytes b` is the canonical byte sequence for Byte Order Mark `b`.\n\n**Example** `bomBytes BomUtf8 = Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF]`\n\n",
+     "page": "sig/ENCODING.md#val-bombytes"
     },
     {
      "kind": "type",
@@ -104,10 +132,24 @@
     },
     {
      "kind": "val",
+     "name": "decodeWithBom",
+     "spec": "val decodeWithBom : scheme * Word8Vector.vector -> scheme * string",
+     "doc": "`decodeWithBom (fallback, bytes)` strips a leading BOM if present and\ndecodes `bytes` strictly under the detected scheme, falling back to `fallback`.\n\n**Raises** `EncodingError` if the payload contains an ill-formed byte sequence.\n\n**Example** `decodeWithBom (ShiftJis, Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF, 0wx48, 0wx69]) = (Utf8, \"Hi\")`\n\n",
+     "page": "sig/ENCODING.md#val-decodewithbom"
+    },
+    {
+     "kind": "val",
      "name": "encodeString",
      "spec": "val encodeString : scheme * string -> Word8Vector.vector",
      "doc": "`encodeString (s, text)` encodes the strict UTF-8 string `text` as bytes\nunder `s`.\n\n`Utf16` emits a big-endian BOM (`FE FF`) and `Utf32` emits a big-endian\nBOM (`00 00 FE FF`).\n\n**Raises** `EncodingError` if `text` is ill-formed UTF-8 or contains a\nscalar value that `s` cannot represent.\n\n**Example** `decodeBytes (Utf16, encodeString (Utf16, \"caf\\195\\169\")) = \"caf\\195\\169\"`\n\n",
      "page": "sig/ENCODING.md#val-encodestring"
+    },
+    {
+     "kind": "val",
+     "name": "encodeStringWith",
+     "spec": "val encodeStringWith : scheme * encode_error_mode * string -> Word8Vector.vector",
+     "doc": "`encodeStringWith (s, mode, text)` encodes `text` under `s` using `mode`\nfor unrepresentable scalar values.\n\n**Raises** `EncodingError` when `mode = EncodeFatal` and a scalar value cannot be represented.\n\n**Example** `encodeStringWith (Ascii, EncodeHtmlNumeric, \"A\\240\\159\\152\\128\") = Byte.stringToBytes \"A&#128512;\"`\n\n",
+     "page": "sig/ENCODING.md#val-encodestringwith"
     }
    ]
   },
@@ -147,7 +189,7 @@
      "kind": "val",
      "name": "fromLabel",
      "spec": "val fromLabel : string -> encoding option",
-     "doc": "`fromLabel label` resolves `label` per WHATWG Encoding §4.2 by trimming\nleading/trailing ASCII whitespace and ASCII lowercasing across all \\~215\nofficial labels.\n\n**Example** `fromLabel \"  latin1\\n\" = SOME Windows1252 andalso fromLabel \"gb2312\" = SOME Gbk`\n\n",
+     "doc": "`fromLabel label` resolves `label` per WHATWG Encoding s.4.2 by trimming\nleading/trailing ASCII whitespace and ASCII lowercasing across all \\~215\nofficial labels.\n\n**Example** `fromLabel \"  latin1\\n\" = SOME Windows1252 andalso fromLabel \"gb2312\" = SOME Gbk`\n\n",
      "page": "sig/WHATWG_ENCODING.md#val-fromlabel"
     },
     {
@@ -168,7 +210,7 @@
      "kind": "val",
      "name": "sniffBom",
      "spec": "val sniffBom : Word8VectorSlice.slice -> (encoding * int) option",
-     "doc": "`sniffBom slice` inspects `slice` for a UTF-8 or UTF-16 BOM.\n\nFollows WHATWG Encoding §6; returns the detected encoding and the byte\ncount to skip (3 for UTF-8, 2 for UTF-16).\n\n**Example** `sniffBom (Word8VectorSlice.full (Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF, 0wx61])) = SOME (Utf8, 3)`\n\n",
+     "doc": "`sniffBom slice` inspects `slice` for a UTF-8 or UTF-16 BOM.\n\nFollows WHATWG Encoding s.6; returns the detected encoding and the byte\ncount to skip (3 for UTF-8, 2 for UTF-16).\n\n**Example** `sniffBom (Word8VectorSlice.full (Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF, 0wx61])) = SOME (Utf8, 3)`\n\n",
      "page": "sig/WHATWG_ENCODING.md#val-sniffbom"
     },
     {
@@ -224,7 +266,7 @@
      "kind": "val",
      "name": "decodeWithBom",
      "spec": "val decodeWithBom : encoding * Word8Vector.vector -> encoding * string",
-     "doc": "`decodeWithBom (enc, bytes)` implements WHATWG §6 `decode`: checks for BOM,\noverrides `enc` if found, strips BOM, and decodes the remainder.\n\n",
+     "doc": "`decodeWithBom (enc, bytes)` implements WHATWG s.6 `decode`: checks for BOM,\noverrides `enc` if found, strips BOM, and decodes the remainder.\n\n",
      "page": "sig/WHATWG_ENCODING.md#val-decodewithbom"
     },
     {

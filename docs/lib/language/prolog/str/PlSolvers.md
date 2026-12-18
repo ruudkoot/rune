@@ -75,26 +75,26 @@ What each means is on [`PL_SOLVERS`](../sig/PL_SOLVERS.md); the types are this s
 | val | [`clpfdReifyDomain`](../sig/PL_SOLVERS.md#val-clpfdreifydomain) | `state * int * int * FdDomain.t -> bool` |
 | val | [`clpfdReifyLinear`](../sig/PL_SOLVERS.md#val-clpfdreifylinear) | `state * int * (IntInf.int * int) list * FdSolver.rel * IntInf.int -> bool` |
 | val | [`clpfdTuplesIn`](../sig/PL_SOLVERS.md#val-clpfdtuplesin) | `state * int list list * IntInf.int list list -> bool` |
-| val | [`clpqAdd`](../sig/PL_SOLVERS.md#val-clpqadd) | `state * ((int * Rational.t) list * Rational.t) * RationalSimplex.rel -> bool` |
-| val | [`clpqBbInf`](../sig/PL_SOLVERS.md#val-clpqbbinf) | `state * int list * ((int * Rational.t) list * Rational.t) * Rational.t -> (Rational.t * (int * Rational.t) list) option` |
-| val | [`clpqEntailed`](../sig/PL_SOLVERS.md#val-clpqentailed) | `state * ((int * Rational.t) list * Rational.t) * RationalSimplex.rel -> bool` |
+| val | [`clpqAdd`](../sig/PL_SOLVERS.md#val-clpqadd) | `state * ((Rational.t * int) list * Rational.t) * RationalSimplex.rel -> bool` |
+| val | [`clpqBbInf`](../sig/PL_SOLVERS.md#val-clpqbbinf) | `state * int list * ((Rational.t * int) list * Rational.t) * Rational.t -> (Rational.t * (int * Rational.t) list) option` |
+| val | [`clpqEntailed`](../sig/PL_SOLVERS.md#val-clpqentailed) | `state * ((Rational.t * int) list * Rational.t) * RationalSimplex.rel -> bool` |
 | val | [`clpqFixed`](../sig/PL_SOLVERS.md#val-clpqfixed) | `state * int -> Rational.t option` |
 | val | [`clpqFreshVar`](../sig/PL_SOLVERS.md#val-clpqfreshvar) | `state -> int` |
-| val | [`clpqInf`](../sig/PL_SOLVERS.md#val-clpqinf) | `state * ((int * Rational.t) list * Rational.t) -> RationalSimplex.opt_result` |
-| val | [`clpqMaximize`](../sig/PL_SOLVERS.md#val-clpqmaximize) | `state * ((int * Rational.t) list * Rational.t) -> bool` |
-| val | [`clpqMinimize`](../sig/PL_SOLVERS.md#val-clpqminimize) | `state * ((int * Rational.t) list * Rational.t) -> bool` |
-| val | [`clpqProject`](../sig/PL_SOLVERS.md#val-clpqproject) | `state * int list -> (((int * Rational.t) list * Rational.t) * RationalSimplex.rel) list` |
-| val | [`clpqSup`](../sig/PL_SOLVERS.md#val-clpqsup) | `state * ((int * Rational.t) list * Rational.t) -> RationalSimplex.opt_result` |
-| val | [`clprAdd`](../sig/PL_SOLVERS.md#val-clpradd) | `state * ((int * real) list * real) * FloatSimplex.rel -> bool` |
-| val | [`clprBbInf`](../sig/PL_SOLVERS.md#val-clprbbinf) | `state * int list * ((int * real) list * real) * real -> (real * (int * real) list) option` |
-| val | [`clprEntailed`](../sig/PL_SOLVERS.md#val-clprentailed) | `state * ((int * real) list * real) * FloatSimplex.rel -> bool` |
+| val | [`clpqInf`](../sig/PL_SOLVERS.md#val-clpqinf) | `state * ((Rational.t * int) list * Rational.t) -> RationalSimplex.opt_result` |
+| val | [`clpqMaximize`](../sig/PL_SOLVERS.md#val-clpqmaximize) | `state * ((Rational.t * int) list * Rational.t) -> bool` |
+| val | [`clpqMinimize`](../sig/PL_SOLVERS.md#val-clpqminimize) | `state * ((Rational.t * int) list * Rational.t) -> bool` |
+| val | [`clpqProject`](../sig/PL_SOLVERS.md#val-clpqproject) | `state * int list -> (((Rational.t * int) list * Rational.t) * RationalSimplex.rel) list` |
+| val | [`clpqSup`](../sig/PL_SOLVERS.md#val-clpqsup) | `state * ((Rational.t * int) list * Rational.t) -> RationalSimplex.opt_result` |
+| val | [`clprAdd`](../sig/PL_SOLVERS.md#val-clpradd) | `state * ((real * int) list * real) * FloatSimplex.rel -> bool` |
+| val | [`clprBbInf`](../sig/PL_SOLVERS.md#val-clprbbinf) | `state * int list * ((real * int) list * real) * real -> (real * (int * real) list) option` |
+| val | [`clprEntailed`](../sig/PL_SOLVERS.md#val-clprentailed) | `state * ((real * int) list * real) * FloatSimplex.rel -> bool` |
 | val | [`clprFixed`](../sig/PL_SOLVERS.md#val-clprfixed) | `state * int -> real option` |
 | val | [`clprFreshVar`](../sig/PL_SOLVERS.md#val-clprfreshvar) | `state -> int` |
-| val | [`clprInf`](../sig/PL_SOLVERS.md#val-clprinf) | `state * ((int * real) list * real) -> FloatSimplex.opt_result` |
-| val | [`clprMaximize`](../sig/PL_SOLVERS.md#val-clprmaximize) | `state * ((int * real) list * real) -> bool` |
-| val | [`clprMinimize`](../sig/PL_SOLVERS.md#val-clprminimize) | `state * ((int * real) list * real) -> bool` |
-| val | [`clprProject`](../sig/PL_SOLVERS.md#val-clprproject) | `state * int list -> (((int * real) list * real) * FloatSimplex.rel) list` |
-| val | [`clprSup`](../sig/PL_SOLVERS.md#val-clprsup) | `state * ((int * real) list * real) -> FloatSimplex.opt_result` |
+| val | [`clprInf`](../sig/PL_SOLVERS.md#val-clprinf) | `state * ((real * int) list * real) -> FloatSimplex.opt_result` |
+| val | [`clprMaximize`](../sig/PL_SOLVERS.md#val-clprmaximize) | `state * ((real * int) list * real) -> bool` |
+| val | [`clprMinimize`](../sig/PL_SOLVERS.md#val-clprminimize) | `state * ((real * int) list * real) -> bool` |
+| val | [`clprProject`](../sig/PL_SOLVERS.md#val-clprproject) | `state * int list -> (((real * int) list * real) * FloatSimplex.rel) list` |
+| val | [`clprSup`](../sig/PL_SOLVERS.md#val-clprsup) | `state * ((real * int) list * real) -> FloatSimplex.opt_result` |
 | val | [`create`](../sig/PL_SOLVERS.md#val-create) | `unit -> state` |
 | val | [`isActive`](../sig/PL_SOLVERS.md#val-isactive) | `state -> bool` |
 | val | [`restoreAll`](../sig/PL_SOLVERS.md#val-restoreall) | `state * mark -> unit` |

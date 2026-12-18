@@ -5,7 +5,7 @@
    splitting), symlink-jail isolation on `-lhd-` `S_IFLNK` symlinks,
    setuid/setgid stripping, overwrite policies, and `Lha.limits` quotas.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature LHA_FS =
 sig
   (* Policy when an extraction target already exists on disk (shared with `ArchiveFs`). *)

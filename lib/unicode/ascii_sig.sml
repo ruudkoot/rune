@@ -1,6 +1,6 @@
 (* Locale-independent US-ASCII character classification, case folding, and trimming.
 
-   Area: Unicode *)
+   Area: Text and terminals *)
 signature ASCII =
 sig
   (* `isSpace c` is `true` for ASCII space, tab, LF, FF, or CR (`" \t\n\012\r"`). *)

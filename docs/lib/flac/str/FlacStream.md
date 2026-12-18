@@ -1,6 +1,6 @@
 # structure FlacStream
 
-[RFC 9639 Free Lossless Audio Codec (FLAC &amp; Ogg FLAC)](../README.md) &rsaquo; Audio &rsaquo; [Structures](../structures.md) &rsaquo; **FlacStream**
+[RFC 9639 Free Lossless Audio Codec (FLAC &amp; Ogg FLAC)](../README.md) &rsaquo; Audio and MIDI &rsaquo; [Structures](../structures.md) &rsaquo; **FlacStream**
 
 |  |  |
 | --- | --- |

@@ -6,7 +6,7 @@
    promoting it to `RF64` + `ds64` automatically when requested or when the
    payload exceeds 4 GiB.
 
-   Area: Audio
+   Area: Audio and MIDI
 
    See also: `WAV`, `AUDIO` *)
 signature WAV_STREAM =

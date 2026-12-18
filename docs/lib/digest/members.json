@@ -98,7 +98,7 @@
      "kind": "val",
      "name": "isZeroInt",
      "spec": "val isZeroInt : int -> int",
-     "doc": "`isZeroInt n` returns `1` if `n = 0`, else `0` (for non-negative 31-bit safe values).\n\n**Example** `ConstantTime.isZeroInt 0 = 1 andalso ConstantTime.isZeroInt 5 = 0`\n\n",
+     "doc": "`isZeroInt n` returns `1` if `n = 0`, else `0` without secret-dependent branches.\n\n**Example** `ConstantTime.isZeroInt 0 = 1 andalso ConstantTime.isZeroInt 5 = 0`\n\n",
      "page": "sig/CONSTANT_TIME.md#val-iszeroint"
     },
     {
@@ -228,103 +228,6 @@
     }
    ]
   },
-  "FNV1A": {
-   "doc": "Portable 32-bit and 64-bit FNV-1a non-cryptographic hash functions.\n\nUses explicit `Word32.word` and `Word64.word` arithmetic so 31-bit and\n63-bit Standard ML hosts produce identical hash values.\n\n",
-   "page": "sig/FNV1A.md",
-   "members": [
-    {
-     "kind": "val",
-     "name": "init32",
-     "spec": "val init32 : Word32.word",
-     "doc": "Standard 32-bit FNV-1a offset basis (`0wx811C9DC5`).\n\n",
-     "page": "sig/FNV1A.md#val-init32"
-    },
-    {
-     "kind": "val",
-     "name": "updateByte32",
-     "spec": "val updateByte32 : Word32.word * Word8.word -> Word32.word",
-     "doc": "`updateByte32 (h, b)` folds one byte `b` into 32-bit FNV-1a state `h`.\n\n",
-     "page": "sig/FNV1A.md#val-updatebyte32"
-    },
-    {
-     "kind": "val",
-     "name": "updateString32",
-     "spec": "val updateString32 : Word32.word * string -> Word32.word",
-     "doc": "`updateString32 (h, s)` folds all bytes of `s` into 32-bit FNV-1a state `h`.\n\n",
-     "page": "sig/FNV1A.md#val-updatestring32"
-    },
-    {
-     "kind": "val",
-     "name": "updateBytes32",
-     "spec": "val updateBytes32 : Word32.word * Word8Vector.vector -> Word32.word",
-     "doc": "`updateBytes32 (h, v)` folds all bytes of `v` into 32-bit FNV-1a state `h`.\n\n",
-     "page": "sig/FNV1A.md#val-updatebytes32"
-    },
-    {
-     "kind": "val",
-     "name": "updateInt32",
-     "spec": "val updateInt32 : Word32.word * int -> Word32.word",
-     "doc": "`updateInt32 (h, n)` folds integer `n` into 32-bit FNV-1a state `h`.\n\n",
-     "page": "sig/FNV1A.md#val-updateint32"
-    },
-    {
-     "kind": "val",
-     "name": "hash32",
-     "spec": "val hash32 : string -> Word32.word",
-     "doc": "`hash32 s` computes the 32-bit FNV-1a hash of string `s`.\n\n**Example** `Fnv1a.hash32 \"\" = Fnv1a.init32`\n\n",
-     "page": "sig/FNV1A.md#val-hash32"
-    },
-    {
-     "kind": "val",
-     "name": "hashBytes32",
-     "spec": "val hashBytes32 : Word8Vector.vector -> Word32.word",
-     "doc": "`hashBytes32 v` computes the 32-bit FNV-1a hash of `v`.\n\n",
-     "page": "sig/FNV1A.md#val-hashbytes32"
-    },
-    {
-     "kind": "val",
-     "name": "init64",
-     "spec": "val init64 : Word64.word",
-     "doc": "Standard 64-bit FNV-1a offset basis (`0wxCBF29CE484222325`).\n\n",
-     "page": "sig/FNV1A.md#val-init64"
-    },
-    {
-     "kind": "val",
-     "name": "updateByte64",
-     "spec": "val updateByte64 : Word64.word * Word8.word -> Word64.word",
-     "doc": "`updateByte64 (h, b)` folds one byte `b` into 64-bit FNV-1a state `h`.\n\n",
-     "page": "sig/FNV1A.md#val-updatebyte64"
-    },
-    {
-     "kind": "val",
-     "name": "updateString64",
-     "spec": "val updateString64 : Word64.word * string -> Word64.word",
-     "doc": "`updateString64 (h, s)` folds all bytes of `s` into 64-bit FNV-1a state `h`.\n\n",
-     "page": "sig/FNV1A.md#val-updatestring64"
-    },
-    {
-     "kind": "val",
-     "name": "updateBytes64",
-     "spec": "val updateBytes64 : Word64.word * Word8Vector.vector -> Word64.word",
-     "doc": "`updateBytes64 (h, v)` folds all bytes of `v` into 64-bit FNV-1a state `h`.\n\n",
-     "page": "sig/FNV1A.md#val-updatebytes64"
-    },
-    {
-     "kind": "val",
-     "name": "hash64",
-     "spec": "val hash64 : string -> Word64.word",
-     "doc": "`hash64 s` computes the 64-bit FNV-1a hash of string `s`.\n\n**Example** `Fnv1a.hash64 \"\" = Fnv1a.init64`\n\n",
-     "page": "sig/FNV1A.md#val-hash64"
-    },
-    {
-     "kind": "val",
-     "name": "hashBytes64",
-     "spec": "val hashBytes64 : Word8Vector.vector -> Word64.word",
-     "doc": "`hashBytes64 v` computes the 64-bit FNV-1a hash of `v`.\n\n",
-     "page": "sig/FNV1A.md#val-hashbytes64"
-    }
-   ]
-  },
   "HKDF": {
    "doc": "RFC 5869 HMAC-based Extract-and-Expand Key Derivation Function (HKDF).\n\n",
    "page": "sig/HKDF.md",
@@ -360,49 +263,71 @@
    ]
   },
   "HMAC": {
-   "doc": "HMAC (RFC 2104): a message authenticated by a key, over a hash\nfunction, and the comparison of two of them in a time that does not\ndepend on where they differ.\n\n",
+   "doc": "RFC 2104 HMAC (`HMAC`) with `Word8Vector.vector` primary operations and\nincremental streaming state (`init`, `updateSlice`, `update`, `finish`).\n\n",
    "page": "sig/HMAC.md",
    "members": [
+    {
+     "kind": "type",
+     "name": "state",
+     "spec": "type state",
+     "doc": "Streaming HMAC state.\n\n",
+     "page": "sig/HMAC.md#type-state"
+    },
     {
      "kind": "val",
      "name": "size",
      "spec": "val size : int",
-     "doc": "The bytes of a code: the hash's digest size.\n\n**Example** `HmacSha256.size = 32`\n\n",
+     "doc": "Output MAC length in bytes (equals the underlying digest size).\n\n",
      "page": "sig/HMAC.md#val-size"
     },
     {
      "kind": "val",
+     "name": "init",
+     "spec": "val init : Word8Vector.vector -> state",
+     "doc": "`init key` initializes a streaming HMAC state keyed by `key`.\n\n",
+     "page": "sig/HMAC.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "updateSlice",
+     "spec": "val updateSlice : state * Word8VectorSlice.slice -> state",
+     "doc": "`updateSlice (st, sl)` absorbs slice `sl` into `st`.\n\n",
+     "page": "sig/HMAC.md#val-updateslice"
+    },
+    {
+     "kind": "val",
+     "name": "update",
+     "spec": "val update : state * Word8Vector.vector -> state",
+     "doc": "`update (st, v)` absorbs byte vector `v` into `st`.\n\n",
+     "page": "sig/HMAC.md#val-update"
+    },
+    {
+     "kind": "val",
+     "name": "finish",
+     "spec": "val finish : state -> Word8Vector.vector",
+     "doc": "`finish st` returns the finalized `size`\\-byte MAC.\n\n",
+     "page": "sig/HMAC.md#val-finish"
+    },
+    {
+     "kind": "val",
      "name": "mac",
-     "spec": "val mac : {key : string, message : string} -> string",
-     "doc": "`mac {key, message}` is the code of `message` under `key`, raw bytes.\n\n**Example** `let val m = HmacSha256.mac {key = \"Jefe\", message = \"what do ya want for nothing?\"} in String.size m = 32 andalso Char.ord (String.sub (m, 0)) = 0x5b end`\n\n",
+     "spec": "val mac : {key : Word8Vector.vector, message : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`mac {key, message}` computes the raw `size`\\-byte MAC of `message` under `key`.\n\n",
      "page": "sig/HMAC.md#val-mac"
     },
     {
      "kind": "val",
      "name": "macParts",
-     "spec": "val macParts : {key : string, parts : string list} -> string",
-     "doc": "`macParts {key, parts}` is the code of the parts joined, without\njoining them.\n\n**Law** `macParts {key = k, parts = ps} = mac {key = k, message = String.concat ps}`\n\n",
+     "spec": "val macParts : {key : Word8Vector.vector, parts : Word8Vector.vector list} -> Word8Vector.vector",
+     "doc": "`macParts {key, parts}` computes the MAC over the concatenation of `parts` without copying.\n\n",
      "page": "sig/HMAC.md#val-macparts"
     },
     {
      "kind": "val",
-     "name": "equal",
-     "spec": "val equal : string * string -> bool",
-     "doc": "`equal (a, b)` is whether `a` and `b` are the same bytes, looking at\nevery byte whatever it finds, so that the time it takes says nothing\nof where two codes differ.\n\n**Example** `HmacSha256.equal (\"abc\", \"abc\") andalso not (HmacSha256.equal (\"abc\", \"abd\"))`\n\n",
-     "page": "sig/HMAC.md#val-equal"
-    }
-   ]
-  },
-  "MURMUR2": {
-   "doc": "MurmurHash2, 32 bits (Austin Appleby's, on x86): a fast hash that is no\ndigest -- it resists no adversary -- which tools agree on by name, as\nJupyterLab's debugger names a notebook's cell by the hash of its code.\n\n",
-   "page": "sig/MURMUR2.md",
-   "members": [
-    {
-     "kind": "val",
-     "name": "hash",
-     "spec": "val hash : {seed : Word32.word, data : string} -> Word32.word",
-     "doc": "`hash {seed, data}` is the hash of the bytes of `data` (a string of\nbytes: text as its UTF-8) from `seed`.\n\n**Example** `hash {seed = 0w0, data = \"a\"} = 0w2456313694`\n\n",
-     "page": "sig/MURMUR2.md#val-hash"
+     "name": "macString",
+     "spec": "val macString : {key : string, message : string} -> string",
+     "doc": "`macString {key, message}` computes the MAC over raw byte strings.\n\n",
+     "page": "sig/HMAC.md#val-macstring"
     }
    ]
   },
@@ -414,7 +339,7 @@
      "kind": "val",
      "name": "derive",
      "spec": "val derive : {\n  password : Word8Vector.vector,\n  salt : Word8Vector.vector,\n  iterations : int,\n  dkLen : int\n} -> Word8Vector.vector",
-     "doc": "`derive {password, salt, iterations, dkLen}` derives a `dkLen`\\-byte key.\n\n**Raises** `Fail` if `iterations <= 0` or `dkLen < 0`.\n\n**Example** `Word8Vector.length (Pbkdf2Sha256.derive {password = Byte.stringToBytes \"password\", salt = Byte.stringToBytes \"salt\", iterations = 1, dkLen = 20}) = 20`\n\n",
+     "doc": "`derive {password, salt, iterations, dkLen}` derives a `dkLen`\\-byte key.\n\n**Raises** `Domain` if `iterations <= 0`.\n\n**Raises** `Size` if `dkLen < 0`.\n\n**Example** `Word8Vector.length (Pbkdf2Sha256.derive {password = Byte.stringToBytes \"password\", salt = Byte.stringToBytes \"salt\", iterations = 1, dkLen = 20}) = 20`\n\n",
      "page": "sig/PBKDF2.md#val-derive"
     }
    ]
@@ -496,7 +421,6 @@
   "Blake2s": "BLAKE2",
   "Blake2s256": "DIGEST",
   "ConstantTime": "CONSTANT_TIME",
-  "Fnv1a": "FNV1A",
   "HkdfFn": "HKDF",
   "HkdfSha256": "HKDF",
   "HkdfSha384": "HKDF",
@@ -511,7 +435,6 @@
   "HmacSha3_512": "HMAC",
   "HmacSha512": "HMAC",
   "Md5": "DIGEST",
-  "Murmur2": "MURMUR2",
   "Pbkdf2Fn": "PBKDF2",
   "Pbkdf2Sha1": "PBKDF2",
   "Pbkdf2Sha256": "PBKDF2",

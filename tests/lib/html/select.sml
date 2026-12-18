@@ -72,36 +72,16 @@ struct
       val () = check ("std .BAR matches", idsOf (HtmlSelect.select ".BAR" stdDoc) = ["myId"])
       val () = check ("std .bar rejects wrong case", idsOf (HtmlSelect.select ".bar" stdDoc) = [])
 
-      (* Quirks mode document: ASCII case-insensitive *)
+      (* Quirks mode document parses as Quirks; selector #id/.class stay case-sensitive while [id=... i]/[class~=... i] match case-insensitively *)
       val quirksSrc = "<!DOCTYPE quirks><html><body><div id=\"myId\" class=\"foo BAR baz\"><span id=\"s1\" class=\"foo\">Text</span></div></body></html>"
       val quirksDoc = Html.parse quirksSrc
       val () = check ("doc is quirks mode", #quirks quirksDoc = Html.Quirks)
 
       val () = check ("quirks #myId matches", idsOf (HtmlSelect.select "#myId" quirksDoc) = ["myId"])
-      val () = check ("quirks #MYID matches case-insensitively", idsOf (HtmlSelect.select "#MYID" quirksDoc) = ["myId"])
-      val () = check ("quirks #myid matches case-insensitively", idsOf (HtmlSelect.select "#myid" quirksDoc) = ["myId"])
-      val () = check ("quirks .bar matches BAR", idsOf (HtmlSelect.select ".bar" quirksDoc) = ["myId"])
-      val () = check ("quirks .BAR matches BAR", idsOf (HtmlSelect.select ".BAR" quirksDoc) = ["myId"])
-      val () = check ("quirks .FOO matches foo", idsOf (HtmlSelect.select ".FOO" quirksDoc) = ["myId", "s1"])
-
-      (* Explicit quirks mode override via match_env *)
-      val envQuirks = {
-        namespaces = [],
-        targetId = NONE,
-        activeStates = [],
-        quirks = SOME Html.Quirks
-      }
-      val envStd = {
-        namespaces = [],
-        targetId = NONE,
-        activeStates = [],
-        quirks = SOME Html.NoQuirks
-      }
-      val selsBar = CssSelect.parse ".bar"
-      val () = check ("env override to Quirks matches .bar on stdDoc",
-                      idsOf (HtmlSelect.queryAll envQuirks (selsBar, stdDoc)) = ["myId"])
-      val () = check ("env override to NoQuirks rejects .bar on quirksDoc",
-                      idsOf (HtmlSelect.queryAll envStd (selsBar, quirksDoc)) = [])
+      val () = check ("quirks [id=\"MYID\" i] matches case-insensitively", idsOf (HtmlSelect.select "[id=\"MYID\" i]" quirksDoc) = ["myId"])
+      val () = check ("quirks .BAR matches", idsOf (HtmlSelect.select ".BAR" quirksDoc) = ["myId"])
+      val () = check ("quirks [class~=\"bar\" i] matches BAR", idsOf (HtmlSelect.select "[class~=\"bar\" i]" quirksDoc) = ["myId"])
+      val () = check ("quirks [class~=\"FOO\" i] matches foo", idsOf (HtmlSelect.select "[class~=\"FOO\" i]" quirksDoc) = ["myId", "s1"])
     in
       ()
     end
@@ -189,7 +169,7 @@ struct
       (* :root *)
       val () = check (":root matches html", idsOf (HtmlSelect.select ":root" doc) = [])
       val rootCur = valOf (HtmlCursor.fromDocument doc)
-      val () = check (":root matches root cursor", HtmlSelect.matches HtmlSelect.defaultMatchEnv (CssSelect.parse ":root", rootCur))
+      val () = check (":root matches root cursor", HtmlSelect.matches CssSelect.defaultMatchEnv (CssSelect.parse ":root", rootCur))
 
       (* :empty *)
       val () = check (":empty matches empty div ignoring comments", idsOf (HtmlSelect.select "div:empty" doc) = ["empty1"])
@@ -209,11 +189,10 @@ struct
 
       (* Link pseudo-classes: :link, :visited *)
       val () = check (":link matches unvisited a[href]", idsOf (HtmlSelect.select ":link" doc) = ["link1"])
-      val envVisited = {
+      val envVisited : CssSelect.match_env = {
         namespaces = [],
         targetId = NONE,
-        activeStates = ["visited"],
-        quirks = NONE
+        activeStates = ["visited"]
       }
       val () = check (":visited matches when visited active",
                       idsOf (HtmlSelect.queryAll envVisited (CssSelect.parse ":visited", doc)) = ["link1"])
@@ -221,11 +200,10 @@ struct
                       idsOf (HtmlSelect.queryAll envVisited (CssSelect.parse ":link", doc)) = [])
 
       (* :target *)
-      val envTarget = {
+      val envTarget : CssSelect.match_env = {
         namespaces = [],
         targetId = SOME "target1",
-        activeStates = [],
-        quirks = NONE
+        activeStates = []
       }
       val () = check (":target matches targetId",
                       idsOf (HtmlSelect.queryAll envTarget (CssSelect.parse ":target", doc)) = ["target1"])
@@ -262,12 +240,12 @@ struct
       val insideCur = valOf insideCurOpt
       val () = check ("insideCur is tplRoot", idOf insideCur = SOME "tplRoot")
 
-      (* Query inside template using queryFrom / selectCursor *)
-      val insideMatches = HtmlSelect.selectCursor "p" insideCur
-      val () = check ("queryFrom inside template finds pIn", idsOf insideMatches = ["pIn"])
+      (* Query inside template using queryAllFrom *)
+      val insideMatches = HtmlSelect.queryAllFrom CssSelect.defaultMatchEnv (CssSelect.parse "p", insideCur)
+      val () = check ("queryAllFrom inside template finds pIn", idsOf insideMatches = ["pIn"])
 
-      val spanMatches = HtmlSelect.selectCursor "span" insideCur
-      val () = check ("queryFrom inside template finds sIn", idsOf spanMatches = ["sIn"])
+      val spanMatches = HtmlSelect.queryAllFrom CssSelect.defaultMatchEnv (CssSelect.parse "span", insideCur)
+      val () = check ("queryAllFrom inside template finds sIn", idsOf spanMatches = ["sIn"])
     in
       ()
     end
@@ -323,16 +301,16 @@ struct
       val () = check ("selectFirst returns NONE on no match",
                       not (Option.isSome (HtmlSelect.selectFirst ".nonexistent" doc)))
 
-      (* selectFirstCursor *)
+      (* queryFirstFrom *)
       val d1Cur = valOf firstBox
-      val firstP = HtmlSelect.selectFirstCursor "p" d1Cur
-      val () = check ("selectFirstCursor returns p1",
+      val firstP = HtmlSelect.queryFirstFrom CssSelect.defaultMatchEnv (CssSelect.parse "p", d1Cur)
+      val () = check ("queryFirstFrom returns p1",
                       Option.isSome firstP andalso idOf (valOf firstP) = SOME "p1")
 
       (* filter *)
       val allBoxes = HtmlSelect.select ".box" doc
-      val redBoxes = HtmlSelect.filter ".red" allBoxes
-      val () = check ("filter keeps matching cursors", idsOf redBoxes = ["d1"])
+      val redBoxes = List.filter (fn c => HtmlSelect.matches CssSelect.defaultMatchEnv (CssSelect.parse ".red", c)) allBoxes
+      val () = check ("matches filter keeps matching cursors", idsOf redBoxes = ["d1"])
 
       (* Error propagation: empty selector *)
       val emptyRaised =
@@ -355,10 +333,10 @@ struct
       val () = check ("selectFirst unclosed attr raises SelectorError", unclosedRaised)
 
       val filterSyntaxRaised =
-        (HtmlSelect.filter "::invalid-pseudo(" allBoxes; false)
+        (ignore (CssSelect.parse "::invalid-pseudo("); false)
         handle CssSelect.SelectorError _ => true
              | _ => false
-      val () = check ("filter invalid syntax raises SelectorError", filterSyntaxRaised)
+      val () = check ("CssSelect.parse invalid syntax raises SelectorError", filterSyntaxRaised)
     in
       ()
     end

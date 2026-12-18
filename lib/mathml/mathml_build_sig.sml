@@ -2,7 +2,7 @@
    Content MathML, Parallel Markup (`<semantics>`), and MathML 4.0 `intent`
    annotations.
 
-   Area: XML
+   Area: XML and Web
 
    See also: `MATHML_TYPES`, `MATHML_XML`, `MATHML_INTENT` *)
 signature MATHML_BUILD =

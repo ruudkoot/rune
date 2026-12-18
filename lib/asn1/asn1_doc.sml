@@ -1,20 +1,20 @@
 (* Implements: ASN1_DOC *)
-structure Asn1Doc :> ASN1_DOC =
+structure Asn1Doc : ASN1_DOC =
 struct
   structure C = Asn1Cst
   type doc = C.doc
   type diff_stats = C.diff_stats
 
-  fun parseBytesWith cfg bytes = C.DocBinary (C.parseBinary (cfg, bytes))
-  fun parseDer bytes = parseBytesWith Asn1Config.der bytes
-  fun parseBer bytes = parseBytesWith Asn1Config.ber bytes
+  fun parseBytes cfg bytes = C.DocBinary (C.parseBinary (cfg, bytes))
+  fun parseDer bytes = parseBytes Asn1Config.der bytes
+  fun parseBer bytes = parseBytes Asn1Config.ber bytes
   fun parsePemWith cfg text = C.parsePem (cfg, text)
   fun parsePem text = parsePemWith (Asn1Config.withPemMode Asn1Config.PemLenient Asn1Config.der) text
-  fun parseFile cfg path = parseBytesWith (Asn1Config.withSource (SOME path) cfg) (Asn1Util.readAllBytes path)
-  fun parsePemFile cfg path = parsePemWith (Asn1Config.withSource (SOME path) cfg) (Asn1Util.readAllText path)
+  fun parseFile cfg path = parseBytes (Asn1Config.withSourceName (SOME path) cfg) (Asn1Util.readAllBytes path)
+  fun parsePemFile cfg path = parsePemWith (Asn1Config.withSourceName (SOME path) cfg) (Asn1Util.readAllText path)
 
   fun fromTlv t =
-    C.DocBinary {source = Word8Vector.fromList [], root = C.cstFromTlv t}
+    C.DocBinary {source = Word8Vector.fromList [], root = C.cstFromTlv t, inserted = 0, deleted = 0}
 
   fun fromPemBlocks blocks =
     let
@@ -29,7 +29,7 @@ struct
             binDoc = C.parseBinary (Asn1Config.ber, #bytes blk)
           }) blocks
     in
-      C.DocPem {originalLen = 0, items = items}
+      C.DocPem {originalLen = 0, items = items, inserted = 0, deleted = 0}
     end
 
   fun isPem (C.DocPem _) = true
@@ -79,7 +79,7 @@ struct
 
   fun rawSlice (d, p) =
     case d of
-        C.DocBinary {source, root} =>
+        C.DocBinary {source, root, ...} =>
           Option.map (fn nd => C.emitNode (source, nd)) (C.getCstAt (Asn1Path.segments p, root))
       | C.DocPem {items, ...} =>
           let val (idx, rest) = splitPemPath p
@@ -87,7 +87,7 @@ struct
             case getPemEntry (items, idx) of
                 NONE => NONE
               | SOME e =>
-                  let val {source, root} = #binDoc e
+                  let val {source, root, ...} = #binDoc e
                   in Option.map (fn nd => C.emitNode (source, nd)) (C.getCstAt (rest, root)) end
           end
 
@@ -105,53 +105,57 @@ struct
   fun diffStats d =
     case d of
         C.DocBinary bd => C.statsOfBinary bd
-      | C.DocPem {originalLen, items} =>
+      | C.DocPem {items, inserted, deleted, ...} =>
           let
             val emitted = size (toPem d)
-            fun addItem (it, (u, m, a)) =
+            fun addItem (it, (p, r, i, del)) =
               case it of
-                  C.PemTrivia s => (u + size s, m, a)
-                | C.PemEntry {rawText = SOME s, ...} => (u + size s, m, a)
+                  C.PemTrivia s => (p + size s, r, i, del)
+                | C.PemEntry {rawText = SOME s, ...} => (p + size s, r, i, del)
                 | C.PemEntry {rawText = NONE, binDoc, ...} =>
                     let val st = C.statsOfBinary binDoc
-                    in (u, m + Int.max (1, #modifiedNodes st), a + #ancestorLengthsRecomputed st) end
-            val (u, m, a) = List.foldl addItem (0, 0, 0) items
+                    in (p, r + Int.max (1, #rewrittenNodes st), i + #insertedNodes st, del + #deletedNodes st) end
+            val (preserved, rewritten, insN, delN) = List.foldl addItem (0, 0, inserted, deleted) items
           in
-            {originalBytes = originalLen, emittedBytes = emitted,
-             untouchedBytes = u, modifiedNodes = m, ancestorLengthsRecomputed = a}
+            {totalBytes = emitted,
+             preservedBytes = preserved,
+             rewrittenNodes = rewritten,
+             insertedNodes = insN,
+             deletedNodes = delN}
           end
 
-  fun editDoc (d, p, editBin) =
+  fun editDoc (d, p, insDelta, delDelta, editBin) =
     case d of
-        C.DocBinary {source, root} =>
-          C.DocBinary {source = source, root = editBin (source, Asn1Path.segments p, root)}
-      | C.DocPem {originalLen, items} =>
+        C.DocBinary {source, root, inserted, deleted} =>
+          C.DocBinary {source = source, root = editBin (source, Asn1Path.segments p, root),
+                       inserted = inserted + insDelta, deleted = deleted + delDelta}
+      | C.DocPem {originalLen, items, inserted, deleted} =>
           let
             val (idx, rest) = splitPemPath p
             val items' = mapPemEntry (items, idx, fn e =>
               let
-                val {source, root} = #binDoc e
+                val {source, root, inserted = bi, deleted = bd} = #binDoc e
                 val root' = editBin (source, rest, root)
               in
                 {label = #label e, headers = #headers e, rawText = NONE,
                  lineWidth = #lineWidth e, lineEnding = #lineEnding e,
-                 binDoc = {source = source, root = root'}}
+                 binDoc = {source = source, root = root', inserted = bi + insDelta, deleted = bd + delDelta}}
               end)
-          in C.DocPem {originalLen = originalLen, items = items'} end
+          in C.DocPem {originalLen = originalLen, items = items', inserted = inserted, deleted = deleted} end
 
   fun setTlv (d, p, t) =
-    editDoc (d, p, fn (_, segs, root) => C.updateCstAt (segs, root, fn _ => C.cstFromTlv t))
+    editDoc (d, p, 0, 0, fn (_, segs, root) => C.updateCstAt (segs, root, fn _ => C.cstFromTlv t))
 
   fun setValue (d, p, v) = setTlv (d, p, Asn1.toTlv Asn1Config.der v)
 
   fun modifyTlv (d, p, f) =
-    editDoc (d, p, fn (_, segs, root) => C.updateCstAt (segs, root, fn nd => C.cstFromTlv (f (C.cstToTlv nd))))
+    editDoc (d, p, 0, 0, fn (_, segs, root) => C.updateCstAt (segs, root, fn nd => C.cstFromTlv (f (C.cstToTlv nd))))
 
   fun delete (d, p) =
-    editDoc (d, p, fn (_, segs, root) => C.deleteCstAt (segs, root))
+    editDoc (d, p, 0, 1, fn (_, segs, root) => C.deleteCstAt (segs, root))
 
   fun insertAt (d, parentPath, idx, t) =
-    editDoc (d, parentPath, fn (_, segs, root) =>
+    editDoc (d, parentPath, 1, 0, fn (_, segs, root) =>
       C.updateCstAt (segs, root, fn nd =>
         case nd of
             C.CstConstr {tag, indefinite, children, ...} =>
@@ -169,7 +173,7 @@ struct
   fun appendChild (d, parentPath, t) = insertAt (d, parentPath, 1073741823, t)
 
   fun reencodeDerAt (d, p) =
-    editDoc (d, p, fn (src, segs, root) => C.updateCstAt (segs, root, fn nd => C.reencodeNodeDer (src, nd)))
+    editDoc (d, p, 0, 0, fn (src, segs, root) => C.updateCstAt (segs, root, fn nd => C.reencodeNodeDer (src, nd)))
 
   (* ---- Multi-Block PEM Operations ---- *)
 
@@ -188,57 +192,57 @@ struct
   fun setPemBlock (d, idx, blk : Asn1.pem_block) =
     case d of
         C.DocBinary _ => C.cstFail (Asn1Pos.Pem, "E_NOT_PEM", "document is not a PEM bundle", 0)
-      | C.DocPem {originalLen, items} =>
+      | C.DocPem {originalLen, items, inserted, deleted} =>
           let
             val items' = mapPemEntry (items, idx, fn e =>
               {label = #label blk, headers = #headers blk, rawText = NONE,
                lineWidth = #lineWidth e, lineEnding = #lineEnding e,
                binDoc = C.parseBinary (Asn1Config.ber, #bytes blk)})
-          in C.DocPem {originalLen = originalLen, items = items'} end
+          in C.DocPem {originalLen = originalLen, items = items', inserted = inserted, deleted = deleted} end
 
   fun appendPemBlock (d, blk : Asn1.pem_block) =
     case d of
         C.DocBinary _ => C.cstFail (Asn1Pos.Pem, "E_NOT_PEM", "document is not a PEM bundle", 0)
-      | C.DocPem {originalLen, items} =>
+      | C.DocPem {originalLen, items, inserted, deleted} =>
           let
             val entry = C.PemEntry {
               label = #label blk, headers = #headers blk, rawText = NONE,
               lineWidth = 64, lineEnding = "\n",
               binDoc = C.parseBinary (Asn1Config.ber, #bytes blk)
             }
-          in C.DocPem {originalLen = originalLen, items = items @ [entry]} end
+          in C.DocPem {originalLen = originalLen, items = items @ [entry], inserted = inserted + 1, deleted = deleted} end
 
   fun deletePemBlock (d, idx) =
     case d of
         C.DocBinary _ => C.cstFail (Asn1Pos.Pem, "E_NOT_PEM", "document is not a PEM bundle", 0)
-      | C.DocPem {originalLen, items} =>
+      | C.DocPem {originalLen, items, inserted, deleted} =>
           let
             fun drop (_, []) = C.cstFail (Asn1Pos.Path, "E_PEM_INDEX", "PEM block index out of range", 0)
               | drop (k, C.PemEntry e :: rest) =
                   if k = idx then rest else C.PemEntry e :: drop (k + 1, rest)
               | drop (k, C.PemTrivia t :: rest) = C.PemTrivia t :: drop (k, rest)
-          in C.DocPem {originalLen = originalLen, items = drop (0, items)} end
+          in C.DocPem {originalLen = originalLen, items = drop (0, items), inserted = inserted, deleted = deleted + 1} end
 
   (* ---- Atomic File I/O ---- *)
 
-  fun writeFile (path, d) =
+  fun writeFile path d =
     case d of
         C.DocBinary _ => Asn1Util.writeBytesAtomic (path, toBytes d)
       | C.DocPem _ => Asn1Util.writeTextAtomic (path, toPem d)
 
-  fun updateFile (cfg, path, f) =
+  fun updateFile cfg path f =
     let
       val d0 = parseFile cfg path
       val d1 = f d0
       val st = diffStats d1
-      val () = writeFile (path, d1)
+      val () = writeFile path d1
     in st end
 
-  fun updatePemFile (cfg, path, f) =
+  fun updatePemFile cfg path f =
     let
       val d0 = parsePemFile cfg path
       val d1 = f d0
       val st = diffStats d1
-      val () = writeFile (path, d1)
+      val () = writeFile path d1
     in st end
 end

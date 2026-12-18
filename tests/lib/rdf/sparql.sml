@@ -95,10 +95,47 @@ struct
              andalso null (RdfGraph.namedGraphNames ds2))
     end
 
+  fun testSparqlDecimalAndUnicode () =
+    let
+      val ds = RdfGraph.emptyDataset
+      val decAddOk =
+        case RdfSparql.query RdfSparql.defaultOptions ds
+               "ASK { BIND(0.1 + 0.2 AS ?s) FILTER(?s = 0.3) }" of
+          RdfSparql.AskResult true => true
+        | _ => false
+      val decDivOk =
+        case RdfSparql.query RdfSparql.defaultOptions ds
+               "ASK { BIND(1.0 / 4 AS ?q) FILTER(?q = 0.25) }" of
+          RdfSparql.AskResult true => true
+        | _ => false
+      val ucaseOk =
+        case RdfSparql.query RdfSparql.defaultOptions ds
+               "SELECT (UCASE(\"fu\195\159\") AS ?u) (LCASE(\"\195\132\195\150\195\156\") AS ?l) WHERE {}" of
+          RdfSparql.SelectResult {rows = [row], ...} =>
+            List.exists (fn (k, v) => k = "u" andalso v = RdfTerm.stringLit "FUSS") row
+            andalso List.exists (fn (k, v) => k = "l" andalso v = RdfTerm.stringLit "\195\164\195\182\195\188") row
+        | _ => false
+      val substrOk =
+        case RdfSparql.query RdfSparql.defaultOptions ds
+               "SELECT (STRLEN(\"\195\169\240\159\152\128a\") AS ?n) (SUBSTR(\"\195\169\240\159\152\128a\", 2, 1) AS ?s) WHERE {}" of
+          RdfSparql.SelectResult {rows = [row], ...} =>
+            List.exists (fn (k, v) => k = "n" andalso v = RdfTerm.intLit (IntInf.fromInt 3)) row
+            andalso List.exists (fn (k, v) => k = "s" andalso v = RdfTerm.stringLit "\240\159\152\128") row
+        | _ => false
+    in
+      check ("SPARQL xsd:decimal exact arithmetic (0.1 + 0.2 = 0.3, 1.0 / 4 = 0.25)",
+             decAddOk andalso decDivOk);
+      check ("SPARQL Unicode case folding UCASE(eszett)=SS and LCASE(umlauts)",
+             ucaseOk);
+      check ("SPARQL UTF-8 codepoint STRLEN and SUBSTR",
+             substrOk)
+    end
+
   val tests =
     Test.describe "rdf/sparql"
       [Test.it "query-paths-aggregates-and-results" testSparqlQueryPathsAggregatesAndResults,
-       Test.it "sparql-update" testSparqlUpdate]
+       Test.it "sparql-update" testSparqlUpdate,
+       Test.it "decimal-and-unicode" testSparqlDecimalAndUnicode]
 end
 
 structure RdfSparqlMain = Main (struct val name = "rdf/sparql" val tests = RdfSparqlTests.tests end)

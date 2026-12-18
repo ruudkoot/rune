@@ -16,7 +16,7 @@ struct
     | ObjPublicKey of PkiKey.public_key
     | ObjPrivateKey of PkiKey.private_key
 
-  fun fail (k, c, m) = raise PkiConfig.PkiError {kind = k, code = c, message = m}
+  val fail = PkiAsn1.fail
 
   fun verifyTlsServer {chain, hostName, trustStore, verifyTime, stapledOcsp, tlsSctList, ctLogs, requireCtScts, spkiPinsSha256} =
     case chain of
@@ -100,6 +100,6 @@ struct
       ObjCertificate c => X509.toPretty c
     | ObjCsr c => Pretty.text ("PKCS#10 CSR: " ^ PkiName.toRfc4514 (#subject c) ^ " (PoP=" ^ Bool.toString (X509Csr.verifyPop c) ^ ")")
     | ObjCrl c => Pretty.text ("X.509 v" ^ Int.toString (#version c) ^ " CRL: issuer=" ^ PkiName.toRfc4514 (#issuer c) ^ " revoked=" ^ Int.toString (length (#revoked c)))
-    | ObjPublicKey pk => Pretty.text ("Public Key (" ^ Int.toString (PkiKey.keyBits pk) ^ " bits, SPKI SHA-256=" ^ Hex.fromBytes (Byte.bytesToString (PkiKey.spkiSha256 pk)) ^ ")")
+    | ObjPublicKey pk => Pretty.text ("Public Key (" ^ Int.toString (PkiKey.keyBits pk) ^ " bits, SPKI SHA-256=" ^ Hex.encode (PkiKey.spkiSha256 pk) ^ ")")
     | ObjPrivateKey sk => Pretty.text ("Private Key (" ^ Int.toString (PkiKey.keyBits (PkiKey.publicOf sk)) ^ " bits)")
 end

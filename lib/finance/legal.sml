@@ -68,8 +68,8 @@ struct
   type 'a smap = 'a StringMap.map
   val smapInsert = StringMap.insert
   val smapFind = StringMap.find
-  val smapToList = StringMap.listItemsi
-  val smapValues = StringMap.listItems
+  val smapToList = StringMap.toList
+  val smapValues = StringMap.values
 
   type book = {
     parties : party smap,

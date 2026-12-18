@@ -92,7 +92,7 @@
      "kind": "val",
      "name": "writeFile",
      "spec": "val writeFile : TomlConfig.emit_config -> string -> value -> unit",
-     "doc": "`writeFile opts path v` atomically writes `v` to `path` via sibling temp\nfile, `Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "doc": "`writeFile opts path v` atomically writes `v` to `path` via sibling temp\nfile and atomic rename (`FileIo.writeBytesAtomic`).\n\n",
      "page": "sig/TOML.md#val-writefile"
     },
     {
@@ -940,7 +940,7 @@
     {
      "kind": "type",
      "name": "diff_stats",
-     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenItems : int,\n  insertedItems : int,\n  deletedItems : int\n}",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenNodes : int,\n  insertedNodes : int,\n  deletedNodes : int\n}",
      "doc": "Diff summary reporting how much of the original source stayed verbatim.\n\n",
      "page": "sig/TOML_DOC.md#type-diff_stats"
     },
@@ -1193,7 +1193,7 @@
      "kind": "val",
      "name": "writeFile",
      "spec": "val writeFile : string -> doc -> unit",
-     "doc": "`writeFile path d` atomically writes `d` to `path` via sibling temp file,\n`Posix.IO.fsync`, and `OS.FileSys.rename`.\n\n",
+     "doc": "`writeFile path d` atomically writes `d` to `path` via sibling temp file\nand atomic rename (`FileIo.writeBytesAtomic`).\n\n",
      "page": "sig/TOML_DOC.md#val-writefile"
     },
     {
@@ -1202,6 +1202,61 @@
      "spec": "val updateFile : TomlConfig.config -> string -> (doc -> doc) -> diff_stats",
      "doc": "`updateFile cfg path f` parses `path` under `cfg`, applies pure edit `f`,\nand atomically writes back only if modified.\n\n",
      "page": "sig/TOML_DOC.md#val-updatefile"
+    }
+   ]
+  },
+  "TOML_PATCH": {
+   "doc": "Structural patch and minimal diff over `Toml.value` and `TomlPath.path`.\n\n",
+   "page": "sig/TOML_PATCH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "operation",
+     "spec": "datatype operation =\n    Add of {path : TomlPath.path, value : Toml.value}\n  | Remove of {path : TomlPath.path}\n  | Replace of {path : TomlPath.path, value : Toml.value}\n  | Move of {from : TomlPath.path, path : TomlPath.path}\n  | Copy of {from : TomlPath.path, path : TomlPath.path}\n  | Test of {path : TomlPath.path, value : Toml.value}",
+     "doc": "A single structural patch operation targeting a concrete `TomlPath.path`.\n\n",
+     "page": "sig/TOML_PATCH.md#type-operation"
+    },
+    {
+     "kind": "type",
+     "name": "patch",
+     "spec": "type patch = operation list",
+     "doc": "An ordered structural TOML patch.\n\n",
+     "page": "sig/TOML_PATCH.md#type-patch"
+    },
+    {
+     "kind": "val",
+     "name": "apply",
+     "spec": "val apply : patch * Toml.value -> Toml.value",
+     "doc": "`apply (p, doc)` atomically applies patch `p` to `doc`.\n\n**Raises** `TomlPos.TomlError` (`Patch`, `Path`, or `Limit`) on error.\n\n**Example** `Toml.equal (TomlPatch.apply ([TomlPatch.Add {path = TomlPath.parse \"b\", value = Toml.Int (IntInf.fromInt 2)}], Toml.Table [(\"a\", Toml.Int (IntInf.fromInt 1))]), Toml.Table [(\"a\", Toml.Int (IntInf.fromInt 1)), (\"b\", Toml.Int (IntInf.fromInt 2))])`\n\n",
+     "page": "sig/TOML_PATCH.md#val-apply"
+    },
+    {
+     "kind": "val",
+     "name": "applyWithLimits",
+     "spec": "val applyWithLimits : TomlConfig.limits -> patch * Toml.value -> Toml.value",
+     "doc": "`applyWithLimits lim (p, doc)` applies `p` enforcing node/copy limits.\n\n",
+     "page": "sig/TOML_PATCH.md#val-applywithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "diff",
+     "spec": "val diff : Toml.value * Toml.value -> patch",
+     "doc": "`diff (beforeDoc, afterDoc)` computes a minimal structural patch such that\n`Toml.equal (apply (diff (a, b), a), b)` holds for all `a`, `b`.\n\n",
+     "page": "sig/TOML_PATCH.md#val-diff"
+    },
+    {
+     "kind": "val",
+     "name": "applyMergePatch",
+     "spec": "val applyMergePatch : Toml.value * Toml.value -> Toml.value",
+     "doc": "`applyMergePatch (mergePatch, target)` recursively merges `mergePatch`\ninto `target` (tables merge recursively by key; scalars/arrays replace).\n\n",
+     "page": "sig/TOML_PATCH.md#val-applymergepatch"
+    },
+    {
+     "kind": "val",
+     "name": "diffMergePatch",
+     "spec": "val diffMergePatch : Toml.value * Toml.value -> Toml.value",
+     "doc": "`diffMergePatch (beforeDoc, afterDoc)` computes a table-recursive merge\ndiff from `beforeDoc` to `afterDoc`.\n\n",
+     "page": "sig/TOML_PATCH.md#val-diffmergepatch"
     }
    ]
   },
@@ -1344,14 +1399,14 @@
     {
      "kind": "type",
      "name": "pos",
-     "spec": "type pos = {byteOffset : int, line : int, column : int}",
-     "doc": "A point in a TOML input stream: 0-based byte offset and 1-based line\nand column.\n\n",
+     "spec": "type pos = SourcePos.pos",
+     "doc": "A point in a TOML input stream: 0-based `IntInf.int` byte offset, 0 bit\noffset, and 1-based line and column.\n\n",
      "page": "sig/TOML_POS.md#type-pos"
     },
     {
      "kind": "type",
      "name": "span",
-     "spec": "type span = {source : string option, startPos : pos, endPos : pos}",
+     "spec": "type span = SourcePos.span",
      "doc": "A source range between `startPos` and `endPos`, optionally tagged with\na file or stream name.\n\n",
      "page": "sig/TOML_POS.md#type-span"
     },
@@ -1365,7 +1420,7 @@
     {
      "kind": "type",
      "name": "error",
-     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  context : string option\n}",
+     "spec": "type error = error_category SourcePos.diagnostic",
      "doc": "A structured TOML error carrying category, short machine code, human\nmessage, source span, and optional context note.\n\n",
      "page": "sig/TOML_POS.md#type-error"
     },
@@ -1609,6 +1664,7 @@
   "TomlCursor": "TOML_CURSOR",
   "TomlDateTime": "TOML_DATE_TIME",
   "TomlDoc": "TOML_DOC",
+  "TomlPatch": "TOML_PATCH",
   "TomlPath": "TOML_PATH",
   "TomlPos": "TOML_POS",
   "TomlStream": "TOML_STREAM"

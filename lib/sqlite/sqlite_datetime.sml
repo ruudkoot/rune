@@ -1006,7 +1006,7 @@ struct
             else CharBuf.pushChar (buf, c)) s
         end
       fun loop i =
-        if i >= n then SOME (CharBuf.contents buf)
+        if i >= n then SOME (CharBuf.toString buf)
         else
           let
             val c = String.sub (fmt, i)

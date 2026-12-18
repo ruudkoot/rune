@@ -2,7 +2,7 @@
    whitespace normalizer, `<mfenced>` expander, and parallel-markup `id`/`xref`
    navigator built over `lib/xml` and `lib/entities`.
 
-   Area: XML
+   Area: XML and Web
 
    See also: `MATHML_TYPES`, `MATHML_BUILD`, `XML`, `ENTITIES` *)
 signature MATHML_XML =

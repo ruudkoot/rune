@@ -265,7 +265,7 @@ struct
         {path="layout_sig.sml",text=layoutSignature},{path="layout.sml",text=layoutStructure},
         {path="public_sig.sml",text=publicSignature},{path="public.sml",text=publicStructure},
         {path="ffi-manifest.json",text=Json.encodeIndented 2 manifest ^ "\n"},
-        {path="library.build",text="libraries ffi/runtime end\nannotate \"demand\" in\n  raw_sig.sml\n  raw.sml\n  layout_sig.sml\n  layout.sml\n  public_sig.sml\n  public.sml\nend\n"},
+        {path="library.build",text="libraries ffi/marshal ffi/runtime end\nannotate \"demand\" in\n  raw_sig.sml\n  raw.sml\n  layout_sig.sml\n  layout.sml\n  public_sig.sml\n  public.sml\nend\n"},
         {path="README.md",text="# " ^ name ^ " generated bindings\n\nGenerated from original C declarations and version-one sidecar policy.\n\n" ^
           "Raw calls return the native status and captured error unchanged. Sessions open libraries lazily.\n" ^
           "Target: `" ^ #name profile ^ "`. Public adapters: " ^ String.concatWith ", " (List.map(fn f=> #name (#policy f)) adapters) ^ ".\n"}]

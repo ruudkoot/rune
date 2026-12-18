@@ -8,7 +8,7 @@
    `bext` v0/v1/v2, `cue `+`LIST/adtl`, `smpl`, `inst`, `PEAK`, `iXML`, `aXML`,
    `_PMX` (XMP), `id3 `, and preserved unknown chunks.
 
-   Area: Audio
+   Area: Audio and MIDI
 
    See also: `AUDIO`, `RIFF`, `WAV_STREAM` *)
 signature WAV =

@@ -15,6 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Png`](str/Png.md) | :> | [`PNG`](sig/PNG.md) |  |  | [lib/png/png.sml](../../../lib/png/png.sml) |
+| [`PngStream`](str/PngStream.md) | :> | [`PNG_STREAM`](sig/PNG_STREAM.md) |  |  | [lib/png/png\_stream.sml](../../../lib/png/png_stream.sml) |
 
 ---
 

@@ -1,12 +1,24 @@
 (* The Unicode library (docs/plans/repl.md, The libraries; docs/plans/utf8.md,
-   M5): UTF-8, the display widths of code points, grapheme clusters,
-   normalisation, identifiers, the security mechanisms of UTS #39, and the
-   general categories, simple case mappings and white space of code points
-   (docs/plans/language/haskell98.md, D21; haskell2010.md, D26), from the
-   tables that bin/rune-generate unicode writes; its files in load order,
-   in the form of lib/basis/library.build. The compiler shares every file
-   (rune.build): its lexer reads identifiers by Identifier and Normalize,
-   and warns by UnicodeSecurity. *)
+   M5; docs/plans/lib/lib-refactor2.md, M3): UTF-8, display widths, grapheme
+   clusters, normalisation, identifiers, UTS #39 security, general categories,
+   case folding, UAX #9 BiDi, UAX #14 line breaking, UAX #24 scripts/blocks/
+   joining types, and BCP 47 language tags, from tables made by
+   bin/rune-generate unicode; its files in load order, in the form of
+   lib/basis/library.build. *)
+exports (signature UTF8, structure Utf8,
+         signature DISPLAY_WIDTH, structure DisplayWidth,
+         signature GRAPHEME, structure Grapheme,
+         signature NORMALIZE, structure Normalize,
+         signature IDENTIFIER, structure Identifier,
+         signature UNICODE_SECURITY, structure UnicodeSecurity,
+         signature CODE_POINT, structure CodePoint,
+         signature UNICODE_CODE_POINT_DATA, structure UnicodeCodePointData,
+         signature UNICODE_CASE_FOLD, structure CaseFold,
+         signature ASCII, structure Ascii,
+         signature BIDI, structure Bidi,
+         signature LINE_BREAK, structure LineBreak,
+         signature SCRIPT, structure Script,
+         signature BCP47, structure Bcp47)
 annotate "demand" in
   utf8_sig.sml
   utf8.sml
@@ -25,6 +37,7 @@ annotate "demand" in
   security_data.sml
   security_sig.sml
   security.sml
+  code_point_data_sig.sml
   code_point_data.sml
   code_point_sig.sml
   code_point.sml
@@ -33,4 +46,15 @@ annotate "demand" in
   case_fold.sml
   ascii_sig.sml
   ascii.sml
+  bidi_data.sml
+  bidi_sig.sml
+  bidi.sml
+  line_break_data.sml
+  line_break_sig.sml
+  line_break.sml
+  script_data.sml
+  script_sig.sml
+  script.sml
+  bcp47_sig.sml
+  bcp47.sml
 end

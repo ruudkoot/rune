@@ -1,4 +1,4 @@
-(* libraries: test/unit binary encoding calendar archive *)
+(* libraries: test/unit binary encoding calendar io archive *)
 (* ArjStream, ArjEditor & ArjFs: seekable vs pipe streaming, 1-byte pull
    reader, zero-recompression surgical raw updates (incl. unknown method 77
    and raw setEncryption without decompression), commitAtomic, O(delta)
@@ -15,7 +15,7 @@ struct
       val tmp = OS.FileSys.tmpName ()
       val out = BinIO.openOut tmp
       (* Non-seekable outstream exercises single-entry pipe buffering *)
-      val w = ArjStream.newWriter Arj.defaultWriteOptions (ArchiveIo.toOutstream out)
+      val w = ArjStream.newWriter Arj.defaultWriteOptions (ByteSink.toOutstream out)
       val big = Byte.stringToBytes (repeatStr (150, "streamed ARJ entry payload 0123456789!\n"))
       fun addM (nm, m) =
         let
@@ -200,9 +200,25 @@ struct
       val () = OS.FileSys.remove arjFile handle _ => ()
     in () end
 
+  fun testWriteToOutstream () =
+    let
+      val tmp = OS.FileSys.tmpName ()
+      val outs = BinIO.openOut tmp
+      val w = ArjStream.writeToOutstream Arj.defaultWriteOptions outs
+      val () = ArjStream.addEntry w (Arj.makeEntryHeader "out.txt", Byte.stringToBytes "arj-writeToOutstream")
+      val () = ArjStream.finishWriter w
+      val () = BinIO.closeOut outs
+      val a = Arj.openFile tmp
+      val got = Arj.readEntry (a, Option.valOf (Arj.find (a, "out.txt")))
+      val () = (Arj.close a; OS.FileSys.remove tmp handle _ => ())
+    in
+      check ("ArjStream.writeToOutstream roundtrip", got = Byte.stringToBytes "arj-writeToOutstream")
+    end
+
   val tests =
     Test.describe "arj/stream_editor_fs" [
       Test.it "streaming-write-and-1byte-pull" testStreamingWriteAndPull,
+      Test.it "write-to-outstream" testWriteToOutstream,
       Test.it "surgical-editor-raw-copy-and-append" testSurgicalEditorAndAppend,
       Test.it "arj-fs-pack-extract-and-jails" testArjFsAndSecurity
     ]

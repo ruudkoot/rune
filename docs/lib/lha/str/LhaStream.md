@@ -1,12 +1,12 @@
 # structure LhaStream
 
-[LHA archives](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **LhaStream**
+[LHA archives](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **LhaStream**
 
 |  |  |
 | --- | --- |
 | Signature | [`LHA_STREAM`](../sig/LHA_STREAM.md) |
 | Status | required |
-| Members | 26 |
+| Members | 27 |
 | Tests | not listed |
 | Source | [lib/lha/lha\_stream.sml](../../../../lib/lha/lha_stream.sml) |
 
@@ -41,7 +41,7 @@ What each means is on [`LHA_STREAM`](../sig/LHA_STREAM.md); the types are this s
 | val | [`finishReader`](../sig/LHA_STREAM.md#val-finishreader) | `reader -> stream_summary` |
 | val | [`finishWriter`](../sig/LHA_STREAM.md#val-finishwriter) | `writer -> unit` |
 | val | [`newReader`](../sig/LHA_STREAM.md#val-newreader) | `{defaultEncoding : Encoding.scheme, encodingOverride : Encoding.scheme option, limits : {allowDuplicateNames : bool, allowPrefixBytes : bool, allowTrailingBytes : bool, maxCompressionRatio : int option, maxEntries : int option, maxEntryUncompressed : IntInf.int option, maxExtendedHeaders : int, maxHeaderBytes : int, maxScanBytes : IntInf.int, maxTotalUncompressed : IntInf.int option, ratioMinBytes : IntInf.int}, normalizeDosCase : bool, textErrorMode : Encoding.error_mode} -> (unit -> Word8Vector.vector) -> reader` |
-| val | [`newWriter`](../sig/LHA_STREAM.md#val-newwriter) | `{defaultMethod : LhaFormat.method, emit64BitSizes : bool, emitCodepage : bool, emitWindowsTimestamps : bool, encoding : Encoding.scheme, fallbackToStore : bool, fixedTime : DateTime.instant option, headerLevel : LhaFormat.header_level, hostOs : LhaFormat.host_os, maxStreamBufferBytes : int, prefix : Word8Vector.vector, reproducible : bool, sortEntries : bool} -> ArchiveIo.sink -> writer` |
+| val | [`newWriter`](../sig/LHA_STREAM.md#val-newwriter) | `{defaultMethod : LhaFormat.method, emit64BitSizes : bool, emitCodepage : bool, emitWindowsTimestamps : bool, encoding : Encoding.scheme, fallbackToStore : bool, fixedTime : DateTime.instant option, headerLevel : LhaFormat.header_level, hostOs : LhaFormat.host_os, maxStreamBufferBytes : int, prefix : Word8Vector.vector, reproducible : bool, sortEntries : bool} -> ByteSink.sink -> writer` |
 | val | [`nextEntry`](../sig/LHA_STREAM.md#val-nextentry) | `reader -> stream_entry option` |
 | val | [`readAll`](../sig/LHA_STREAM.md#val-readall) | `stream_entry -> Word8Vector.vector` |
 | val | [`readChunk`](../sig/LHA_STREAM.md#val-readchunk) | `stream_entry * int -> Word8Vector.vector` |
@@ -51,6 +51,7 @@ What each means is on [`LHA_STREAM`](../sig/LHA_STREAM.md); the types are this s
 | val | [`writeChunk`](../sig/LHA_STREAM.md#val-writechunk) | `entry_writer * Word8VectorSlice.slice -> unit` |
 | val | [`writeToBytes`](../sig/LHA_STREAM.md#val-writetobytes) | `{defaultMethod : LhaFormat.method, emit64BitSizes : bool, emitCodepage : bool, emitWindowsTimestamps : bool, encoding : Encoding.scheme, fallbackToStore : bool, fixedTime : DateTime.instant option, headerLevel : LhaFormat.header_level, hostOs : LhaFormat.host_os, maxStreamBufferBytes : int, prefix : Word8Vector.vector, reproducible : bool, sortEntries : bool} -> writer * (unit -> Word8Vector.vector)` |
 | val | [`writeToFile`](../sig/LHA_STREAM.md#val-writetofile) | `{defaultMethod : LhaFormat.method, emit64BitSizes : bool, emitCodepage : bool, emitWindowsTimestamps : bool, encoding : Encoding.scheme, fallbackToStore : bool, fixedTime : DateTime.instant option, headerLevel : LhaFormat.header_level, hostOs : LhaFormat.host_os, maxStreamBufferBytes : int, prefix : Word8Vector.vector, reproducible : bool, sortEntries : bool} -> string -> writer` |
+| val | [`writeToOutstream`](../sig/LHA_STREAM.md#val-writetooutstream) | `{defaultMethod : LhaFormat.method, emit64BitSizes : bool, emitCodepage : bool, emitWindowsTimestamps : bool, encoding : Encoding.scheme, fallbackToStore : bool, fixedTime : DateTime.instant option, headerLevel : LhaFormat.header_level, hostOs : LhaFormat.host_os, maxStreamBufferBytes : int, prefix : Word8Vector.vector, reproducible : bool, sortEntries : bool} -> BinIO.outstream -> writer` |
 
 ---
 

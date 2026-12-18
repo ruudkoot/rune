@@ -2,7 +2,7 @@
    compiler, multi-calendar pretty-printer and parser, and fast-path ISO 8601,
    RFC 3339, and RFC 9557 IXDTF codecs.
 
-   Area: Date and time *)
+   Area: Mathematics, time, and finance *)
 signature CALENDAR_FORMAT =
 sig
   (* Extensible locale table for weekday, month, quarter, era, and AM/PM names. *)

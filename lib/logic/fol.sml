@@ -662,7 +662,7 @@ struct
             | FFalse => FFalse
             | FAtom a =>
                 let
-                  val sub = Term.substFromList (VarMap.listItemsi env)
+                  val sub = Term.substFromList (VarMap.toList env)
                 in
                   FAtom (applySubstAtom (sub, a))
                 end
@@ -3511,7 +3511,7 @@ struct
           let
             val gId = #id (#clause given)
             val gLits = #literals (#clause given)
-            val activeList = IntMap.listItems (!activeRef)
+            val activeList = IntMap.values (!activeRef)
             val () =
               List.app
                 (fn ac =>
@@ -3524,7 +3524,7 @@ struct
                      else ()
                    end)
                 activeList
-            val passiveList = IntMap.listItems (!passiveByAgeRef)
+            val passiveList = IntMap.values (!passiveByAgeRef)
             val () =
               List.app
                 (fn pc =>
@@ -3554,7 +3554,7 @@ struct
                 | SOME rule =>
                     let
                       val () = demodsRef := rule :: !demodsRef
-                      val activeList = IntMap.listItems (!activeRef)
+                      val activeList = IntMap.values (!activeRef)
                     in
                       List.app
                         (fn ac =>
@@ -3614,7 +3614,7 @@ struct
                 else
                   Saturated {
                     sign = sig0,
-                    clauses = List.map #clause (IntMap.listItems (!activeRef))
+                    clauses = List.map #clause (IntMap.values (!activeRef))
                   }
             | SOME given =>
                 let
@@ -3652,7 +3652,7 @@ struct
                           val () = runEqResolution given'
                           val () = runFactoring given'
                           val () = runEqFactoring given'
-                          val snapshot = IntMap.listItems (!activeRef)
+                          val snapshot = IntMap.values (!activeRef)
                           val () =
                             List.app
                               (fn act =>

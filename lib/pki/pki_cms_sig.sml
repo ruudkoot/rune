@@ -2,7 +2,7 @@
    `SignedData` signing and verification (with canonical DER `signedAttrs`),
    certs-only `.p7b` bundles, and `EnvelopedData` (RSA-OAEP/PKCS1v15 + AES).
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature PKI_CMS =
 sig
   (* Verification result for one `SignedData` structure. *)

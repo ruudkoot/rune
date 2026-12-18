@@ -1,6 +1,6 @@
 # structure PkiConfig
 
-[Public Key Infrastructure](../README.md) &rsaquo; Cryptography &rsaquo; [Structures](../structures.md) &rsaquo; **PkiConfig**
+[Public Key Infrastructure](../README.md) &rsaquo; Cryptography and digests &rsaquo; [Structures](../structures.md) &rsaquo; **PkiConfig**
 
 |  |  |
 | --- | --- |

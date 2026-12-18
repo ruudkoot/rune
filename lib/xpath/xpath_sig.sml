@@ -7,7 +7,7 @@
    `array:`, `xs:`). External resource resolution defaults to `Deny` with
    configurable step, call depth and regex limits.
 
-   Area: XPath *)
+   Area: XML and Web *)
 signature XPATH =
 sig
   (* Immutable static context holding namespaces, base URI, default collation

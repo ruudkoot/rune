@@ -1,6 +1,6 @@
 # signature TAR_FS
 
-[TAR Archives](../README.md) &rsaquo; Compression &rsaquo; **TAR_FS**
+[TAR Archives](../README.md) &rsaquo; Compression and archives &rsaquo; **TAR_FS**
 
 |  |  |
 | --- | --- |
@@ -37,21 +37,9 @@ sig
   datatype <a href="#type-overwrite_policy">overwrite_policy</a> = datatype ArchiveFs.overwrite_policy
   datatype <a href="#type-symlink_extract_policy">symlink_extract_policy</a> = datatype ArchiveFs.symlink_extract_policy
   datatype <a href="#type-symlink_pack_policy">symlink_pack_policy</a> = datatype ArchiveFs.symlink_pack_policy
-  datatype <a href="#type-hardlink_extract_policy">hardlink_extract_policy</a> =
-      <a href="#con-hardlinkreject">HardlinkReject</a>
-    | <a href="#con-hardlinkignore">HardlinkIgnore</a>
-    | <a href="#con-hardlinkextractsafe">HardlinkExtractSafe</a>
-  datatype <a href="#type-special_file_policy">special_file_policy</a> =
-      <a href="#con-specialreject">SpecialReject</a>
-    | <a href="#con-specialignore">SpecialIgnore</a>
-  type <a href="#type-extract_report">extract_report</a> = {
-    <a href="#fld-extract_report.filesextracted">filesExtracted</a> : int,
-    <a href="#fld-extract_report.dirscreated">dirsCreated</a> : int,
-    <a href="#fld-extract_report.symlinkscreated">symlinksCreated</a> : int,
-    <a href="#fld-extract_report.hardlinkscreated">hardlinksCreated</a> : int,
-    <a href="#fld-extract_report.entriesskipped">entriesSkipped</a> : int,
-    <a href="#fld-extract_report.byteswritten">bytesWritten</a> : IntInf.int
-  }
+  datatype <a href="#type-hardlink_extract_policy">hardlink_extract_policy</a> = datatype ArchiveFs.hardlink_extract_policy
+  datatype <a href="#type-special_file_policy">special_file_policy</a> = datatype ArchiveFs.special_file_policy
+  type <a href="#type-extract_report">extract_report</a> = ArchiveFs.extract_report
   type <a href="#type-extract_options">extract_options</a> = {
     <a href="#fld-extract_options.readoptions">readOptions</a> : Tar.read_options,
     <a href="#fld-extract_options.overwrite">overwrite</a> : overwrite_policy,
@@ -107,58 +95,26 @@ Policy for symbolic links encountered during directory packing (shared with [`Ar
 ### <a name="type-hardlink_extract_policy"></a>`hardlink_extract_policy`
 
 ```sml
-datatype hardlink_extract_policy =
-    HardlinkReject
-  | HardlinkIgnore
-  | HardlinkExtractSafe
+datatype hardlink_extract_policy = datatype ArchiveFs.hardlink_extract_policy
 ```
 
-Policy for hard links (`TypeHardlink`) encountered during extraction.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-hardlinkreject"></a>`HardlinkReject` |  |  |
-| <a name="con-hardlinkignore"></a>`HardlinkIgnore` |  |  |
-| <a name="con-hardlinkextractsafe"></a>`HardlinkExtractSafe` |  |  |
+Policy for hard links (`TypeHardlink`) encountered during extraction (shared with [`ArchiveFs`](../../archive/str/ArchiveFs.md)).
 
 ### <a name="type-special_file_policy"></a>`special_file_policy`
 
 ```sml
-datatype special_file_policy =
-    SpecialReject
-  | SpecialIgnore
+datatype special_file_policy = datatype ArchiveFs.special_file_policy
 ```
 
-Policy for device nodes and FIFOs (`TypeCharDev`, `TypeBlockDev`, `TypeFifo`) during extraction.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-specialreject"></a>`SpecialReject` |  |  |
-| <a name="con-specialignore"></a>`SpecialIgnore` |  |  |
+Policy for device nodes and FIFOs (`TypeCharDev`, `TypeBlockDev`, `TypeFifo`) during extraction (shared with [`ArchiveFs`](../../archive/str/ArchiveFs.md)).
 
 ### <a name="type-extract_report"></a>`extract_report`
 
 ```sml
-type extract_report = {
-  filesExtracted : int,
-  dirsCreated : int,
-  symlinksCreated : int,
-  hardlinksCreated : int,
-  entriesSkipped : int,
-  bytesWritten : IntInf.int
-}
+type extract_report = ArchiveFs.extract_report
 ```
 
-Summary returned by TAR directory extraction routines.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-extract_report.filesextracted"></a>`filesExtracted` | `int` |  |
-| <a name="fld-extract_report.dirscreated"></a>`dirsCreated` | `int` |  |
-| <a name="fld-extract_report.symlinkscreated"></a>`symlinksCreated` | `int` |  |
-| <a name="fld-extract_report.hardlinkscreated"></a>`hardlinksCreated` | `int` |  |
-| <a name="fld-extract_report.entriesskipped"></a>`entriesSkipped` | `int` |  |
-| <a name="fld-extract_report.byteswritten"></a>`bytesWritten` | `IntInf.int` |  |
+Summary returned by TAR directory extraction routines (shared with [`ArchiveFs`](../../archive/str/ArchiveFs.md)).
 
 ### <a name="type-extract_options"></a>`extract_options`
 
@@ -196,7 +152,7 @@ Options for extracting a tarball to a directory.
 val defaultExtractOptions : extract_options
 ```
 
-Safe default extraction options: `FailIfExists`, `SymlinkReject`, [`HardlinkReject`](#con-hardlinkreject), [`SpecialReject`](#con-specialreject), special mode bits stripped.
+Safe default extraction options: `FailIfExists`, `SymlinkReject`, `HardlinkReject`, `SpecialReject`, special mode bits stripped.
 
 ### <a name="type-pack_options"></a>`pack_options`
 

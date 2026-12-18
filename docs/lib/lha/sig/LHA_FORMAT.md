@@ -1,6 +1,6 @@
 # signature LHA_FORMAT
 
-[LHA archives](../README.md) &rsaquo; Compression &rsaquo; **LHA_FORMAT**
+[LHA archives](../README.md) &rsaquo; Compression and archives &rsaquo; **LHA_FORMAT**
 
 |  |  |
 | --- | --- |

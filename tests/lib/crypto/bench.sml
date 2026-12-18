@@ -27,8 +27,8 @@ struct
       val edOk = Ec.ed25519Verify {publicKey32 = #publicKey ed, message = aad, signature64 = edSig}
 
       val ec = Ec.generateKey rng Ec.P256
-      val ecSig = Ec.ecdsaSign {curve = Ec.P256, hash = Ec.Sha256, privateScalar = #d ec, message = aad}
-      val ecOk = Ec.ecdsaVerify {curve = Ec.P256, hash = Ec.Sha256, publicPoint = #pub ec, message = aad, sigVal = ecSig}
+      val ecSig = Ec.ecdsaSign {curve = Ec.P256, hash = CryptoHash.Sha256, privateScalar = #d ec, message = aad}
+      val ecOk = Ec.ecdsaVerify {curve = Ec.P256, hash = CryptoHash.Sha256, publicPoint = #pub ec, message = aad, sigVal = ecSig}
     in
       if gOk andalso cOk andalso xOk andalso edOk andalso ecOk then
         print "PASS crypto/bench: 64KiB AES-256-GCM + 64KiB ChaCha20-Poly1305 + X25519 + Ed25519 + P-256 ECDSA\n"

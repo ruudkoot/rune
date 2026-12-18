@@ -3,7 +3,7 @@
    Supports `Uncompressed`, `Gzip`, `Bzip2`, `Xz`, `Zstd`, `Lz4`, `Lzma`, and
    Unix `.Z` (`compress`) with unified bomb caps.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature TAR_CODEC =
 sig
   (* Outer compression format wrapping a TAR byte stream. *)

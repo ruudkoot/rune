@@ -1,6 +1,6 @@
 # signature THEORIES
 
-[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic &rsaquo; **THEORIES**
+[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic and solvers &rsaquo; **THEORIES**
 
 |  |  |
 | --- | --- |

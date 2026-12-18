@@ -1,12 +1,12 @@
 # signature XML_POS
 
-[XML](../README.md) &rsaquo; XML &rsaquo; **XML_POS**
+[XML](../README.md) &rsaquo; XML and Web &rsaquo; **XML_POS**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 8 of 8 entries documented |
+| Documentation | 12 of 12 entries documented |
 | Tests | not listed |
 | Source | [lib/xml/xml\_pos\_sig.sml](../../../../lib/xml/xml_pos_sig.sml) |
 
@@ -22,19 +22,19 @@ structure XmlPos :> XML_POS
 | [`XmlPos`](../str/XmlPos.md) |  | [lib/xml/xml\_pos.sml](../../../../lib/xml/xml_pos.sml) |
 
 Source positions, spans and structured diagnostics for XML parsing,
-validation and serialization.
+validation and serialization (delegating to [`SourcePos`](../../source/str/SourcePos.md)).
 
-Byte offsets use Rune's 63-bit `int` so streaming multi-gigabyte documents
-works without overflow or heap allocation. Line and column numbers are
-1-based, with columns counted in Unicode scalar values.
+Byte offsets use [`IntInf.int`](../../basis/sig/INTEGER.md#type-int) for large-stream safety on both 31-bit and
+63-bit hosts. Line and column numbers are 1-based, with columns counted in
+Unicode scalar values.
 
 ## Interface
 
 <pre>
 signature XML_POS =
 sig
-  type <a href="#type-pos">pos</a> = {<a href="#fld-pos.byteoffset">byteOffset</a> : int, <a href="#fld-pos.line">line</a> : int, <a href="#fld-pos.column">column</a> : int}
-  type <a href="#type-span">span</a> = {<a href="#fld-span.source">source</a> : string option, <a href="#fld-span.startpos">startPos</a> : pos, <a href="#fld-span.endpos">endPos</a> : pos}
+  type <a href="#type-pos">pos</a> = SourcePos.pos
+  type <a href="#type-span">span</a> = SourcePos.span
   datatype <a href="#type-error_category">error_category</a> =
       <a href="#con-lexical">Lexical</a>
     | <a href="#con-wellformedness">WellFormedness</a>
@@ -45,49 +45,35 @@ sig
     | <a href="#con-limit">Limit</a>
     | <a href="#con-externalentity">ExternalEntity</a>
     | <a href="#con-serialization">Serialization</a>
-  type <a href="#type-error">error</a> = {
-    <a href="#fld-error.category">category</a> : error_category,
-    <a href="#fld-error.code">code</a> : string,
-    <a href="#fld-error.message">message</a> : string,
-    <a href="#fld-error.span">span</a> : span,
-    <a href="#fld-error.entitystack">entityStack</a> : string list
-  }
+  type <a href="#type-error">error</a> = error_category SourcePos.diagnostic
   exception <a href="#exn-xmlerror">XmlError</a> of error
   val <a href="#val-start">start</a> : pos
+  val <a href="#val-emptyspan">emptySpan</a> : span
+  val <a href="#val-spanat">spanAt</a> : string option * pos -&gt; span
+  val <a href="#val-spanbetween">spanBetween</a> : span * span -&gt; span
   val <a href="#val-formatpos">formatPos</a> : pos -&gt; string
   val <a href="#val-formaterror">formatError</a> : error -&gt; string
+  val <a href="#val-formaterrorwithsource">formatErrorWithSource</a> : string * error -&gt; string
 end
 </pre>
 
 ### <a name="type-pos"></a>`pos`
 
 ```sml
-type pos = {byteOffset : int, line : int, column : int}
+type pos = SourcePos.pos
 ```
 
 A point in an XML input stream: 0-based byte offset and 1-based line
-and column.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-pos.byteoffset"></a>`byteOffset` | `int` |  |
-| <a name="fld-pos.line"></a>`line` | `int` |  |
-| <a name="fld-pos.column"></a>`column` | `int` |  |
+and column (delegating to [`SourcePos`](../../source/str/SourcePos.md)).
 
 ### <a name="type-span"></a>`span`
 
 ```sml
-type span = {source : string option, startPos : pos, endPos : pos}
+type span = SourcePos.span
 ```
 
 A source range between `startPos` and `endPos`, optionally tagged with
 an entity or file name.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-span.source"></a>`source` | `string option` |  |
-| <a name="fld-span.startpos"></a>`startPos` | `pos` |  |
-| <a name="fld-span.endpos"></a>`endPos` | `pos` |  |
 
 ### <a name="type-error_category"></a>`error_category`
 
@@ -121,25 +107,11 @@ Classification of an XML error.
 ### <a name="type-error"></a>`error`
 
 ```sml
-type error = {
-  category : error_category,
-  code : string,
-  message : string,
-  span : span,
-  entityStack : string list
-}
+type error = error_category SourcePos.diagnostic
 ```
 
 A structured XML error carrying category, short machine code, human
-message, source span and active entity expansion stack.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-error.category"></a>`category` | `error_category` |  |
-| <a name="fld-error.code"></a>`code` | `string` |  |
-| <a name="fld-error.message"></a>`message` | `string` |  |
-| <a name="fld-error.span"></a>`span` | `span` |  |
-| <a name="fld-error.entitystack"></a>`entityStack` | `string list` |  |
+message, source span and optional context (e.g. active entity stack).
 
 ### <a name="exn-xmlerror"></a>`XmlError`
 
@@ -155,9 +127,35 @@ Raised by XML parsers, validators, combinators and serializers.
 val start : pos
 ```
 
-The initial position at byte offset 0, line 1, column 1.
+The initial position at byte offset 0, bit 0, line 1, column 1.
 
-**Example** `#line start = 1 andalso #column start = 1`
+**Example** `#line XmlPos.start = 1 andalso #column XmlPos.start = 1`
+
+### <a name="val-emptyspan"></a>`emptySpan`
+
+```sml
+val emptySpan : span
+```
+
+A synthetic empty span at [`start`](#val-start) with no source name.
+
+**Example** `#source XmlPos.emptySpan = NONE`
+
+### <a name="val-spanat"></a>`spanAt`
+
+```sml
+val spanAt : string option * pos -> span
+```
+
+`spanAt (source, p)` constructs a zero-width span at position `p`.
+
+### <a name="val-spanbetween"></a>`spanBetween`
+
+```sml
+val spanBetween : span * span -> span
+```
+
+`spanBetween (a, b)` merges spans `a` and `b` from `#startPos a` to `#endPos b`.
 
 ### <a name="val-formatpos"></a>`formatPos`
 
@@ -167,7 +165,7 @@ val formatPos : pos -> string
 
 `formatPos p` formats `p` as `"line:column"`.
 
-**Example** `formatPos start = "1:1"`
+**Example** `XmlPos.formatPos XmlPos.start = "1:1"`
 
 ### <a name="val-formaterror"></a>`formatError`
 
@@ -177,7 +175,16 @@ val formatError : error -> string
 
 `formatError e` formats `e` as a single human-readable diagnostic line.
 
-**Example** `formatError {category = WellFormedness, code = "WFC", message = "bad", span = {source = SOME "a.xml", startPos = start, endPos = start}, entityStack = []} = "a.xml:1:1: [WellFormedness/WFC] bad"`
+**Example** `XmlPos.formatError {category = XmlPos.WellFormedness, code = "WFC", message = "bad", span = {source = SOME "a.xml", startPos = XmlPos.start, endPos = XmlPos.start}, context = NONE} = "a.xml:1:1: [WellFormedness/WFC] bad"`
+
+### <a name="val-formaterrorwithsource"></a>`formatErrorWithSource`
+
+```sml
+val formatErrorWithSource : string * error -> string
+```
+
+`formatErrorWithSource (src, e)` formats `e` followed by the offending line
+and caret underline from `src`.
 
 ---
 

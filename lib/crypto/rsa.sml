@@ -4,10 +4,7 @@
    Implements: RSA *)
 structure Rsa :> RSA =
 struct
-  exception RsaError of {code : string, message : string}
-  fun fail (c, m) = raise RsaError {code = c, message = m}
-
-  datatype hash_alg = Sha1 | Sha224 | Sha256 | Sha384 | Sha512
+  fun fail (c, m) = raise CryptoError.CryptoError {code = c, message = m}
 
   type public_key = {n : IntInf.int, e : IntInf.int}
   type private_key = {
@@ -80,15 +77,10 @@ struct
         end
     in gen () end
 
-  fun hashBytes (h : hash_alg, data : Word8Vector.vector) : Word8Vector.vector =
-    case h of
-      Sha1   => Sha1.digestBytes data
-    | Sha224 => Sha224.digestBytes data
-    | Sha256 => Sha256.digestBytes data
-    | Sha384 => Sha384.digestBytes data
-    | Sha512 => Sha512.digestBytes data
+  fun hashBytes (h : CryptoHash.alg, data : Word8Vector.vector) : Word8Vector.vector =
+    CryptoHash.digest (h, data)
 
-  fun hashLen Sha1 = 20 | hashLen Sha224 = 28 | hashLen Sha256 = 32 | hashLen Sha384 = 48 | hashLen Sha512 = 64
+  val hashLen = CryptoHash.digestSize
 
   (* CRT-accelerated private-key exponentiation with random blinding r^e * c mod n *)
   fun rsaPrivateOp (rng : CryptoRandom.source, priv : private_key, c : IntInf.int) : IntInf.int =
@@ -116,7 +108,7 @@ struct
 
   (* ---- MGF1 (RFC 8017 Appendix B.2.1) ---- *)
 
-  fun mgf1 (h : hash_alg, seed : Word8Vector.vector, maskLen : int) : Word8Vector.vector =
+  fun mgf1 (h : CryptoHash.alg, seed : Word8Vector.vector, maskLen : int) : Word8Vector.vector =
     let
       val hLen = hashLen h
       val count = (maskLen + hLen - 1) div hLen
@@ -142,18 +134,18 @@ struct
 
   (* ---- RSASSA-PKCS1-v1_5 ---- *)
 
-  fun digestInfoPrefix (h : hash_alg) : Word8Vector.vector =
+  fun digestInfoPrefix (h : CryptoHash.alg) : Word8Vector.vector =
     let
       val hexStr =
         case h of
-          Sha1   => "3021300906052b0e03021a05000414"
-        | Sha224 => "302d300d06096086480165030402040500041c"
-        | Sha256 => "3031300d060960864801650304020105000420"
-        | Sha384 => "3041300d060960864801650304020205000430"
-        | Sha512 => "3051300d060960864801650304020305000440"
-    in Byte.stringToBytes (Option.valOf (Hex.toBytes hexStr)) end
+          CryptoHash.Sha1   => "3021300906052b0e03021a05000414"
+        | CryptoHash.Sha224 => "302d300d06096086480165030402040500041c"
+        | CryptoHash.Sha256 => "3031300d060960864801650304020105000420"
+        | CryptoHash.Sha384 => "3041300d060960864801650304020205000430"
+        | CryptoHash.Sha512 => "3051300d060960864801650304020305000440"
+    in Option.valOf (Hex.decode hexStr) end
 
-  fun emsaPkcs1v15 (h : hash_alg, msg : Word8Vector.vector, kLen : int) : Word8Vector.vector =
+  fun emsaPkcs1v15 (h : CryptoHash.alg, msg : Word8Vector.vector, kLen : int) : Word8Vector.vector =
     let
       val t = Word8Vector.concat [digestInfoPrefix h, hashBytes (h, msg)]
       val tLen = Word8Vector.length t
@@ -197,7 +189,7 @@ struct
 
   (* ---- RSASSA-PSS (RFC 8017 section 8.1 & 9.1) ---- *)
 
-  fun emsaPssEncode (rng : CryptoRandom.source, h : hash_alg, mgfH : hash_alg, sLen : int,
+  fun emsaPssEncode (rng : CryptoRandom.source, h : CryptoHash.alg, mgfH : CryptoHash.alg, sLen : int,
                      msg : Word8Vector.vector, emBits : int) : Word8Vector.vector =
     let
       val hLen = hashLen h
@@ -220,7 +212,7 @@ struct
     end
   and mgfH_or_h (h, _) = h
 
-  fun emsaPssVerify (h : hash_alg, mgfH : hash_alg, sLenOpt : int option,
+  fun emsaPssVerify (h : CryptoHash.alg, mgfH : CryptoHash.alg, sLenOpt : int option,
                      msg : Word8Vector.vector, em : Word8Vector.vector, emBits : int) : bool =
     let
       val hLen = hashLen h

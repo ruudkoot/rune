@@ -1,12 +1,12 @@
 # signature SPECIAL
 
-[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics &rsaquo; **SPECIAL**
+[Numerical mathematics and statistics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPECIAL**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 16 of 16 entries documented |
+| Documentation | 17 of 17 entries documented |
 | Tests | not listed |
 | Source | [lib/math/special\_sig.sml](../../../../lib/math/special_sig.sml) |
 
@@ -45,6 +45,7 @@ sig
   val <a href="#val-besseljn">besselJn</a> : int * real -&gt; real
   val <a href="#val-besseli0">besselI0</a> : real -&gt; real
   val <a href="#val-sinc">sinc</a> : real -&gt; real
+  val <a href="#val-sincpi">sincPi</a> : real -&gt; real
 end
 </pre>
 
@@ -190,9 +191,19 @@ val besselI0 : real -> real
 val sinc : real -> real
 ```
 
-`sinc x` evaluates the normalized cardinal sine `sin(pi * x) / (pi * x)` with `sinc 0.0 = 1.0`.
+`sinc x` evaluates the unnormalized cardinal sine `sin(x) / x` with `sinc 0.0 = 1.0`.
 
-**Example** `Real.== (sinc 0.0, 1.0) andalso Real.abs (sinc 0.5 - 2.0 / Math.pi) < 1.0e~15`
+**Example** `Real.== (sinc 0.0, 1.0) andalso Real.abs (sinc (Math.pi * 0.5) - 2.0 / Math.pi) < 1.0e~15`
+
+### <a name="val-sincpi"></a>`sincPi`
+
+```sml
+val sincPi : real -> real
+```
+
+`sincPi x` evaluates the normalized cardinal sine `sin(pi * x) / (pi * x)` with `sincPi 0.0 = 1.0`.
+
+**Example** `Real.== (sincPi 0.0, 1.0) andalso Real.abs (sincPi 0.5 - 2.0 / Math.pi) < 1.0e~15`
 
 ---
 

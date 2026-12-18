@@ -169,7 +169,7 @@ struct
   fun checkOfflineRfc () : bool * string =
     let
       val h1 = HttpHpack.decode (HttpHpack.newDecoder HttpLimits.defaults,
-                 Byte.stringToBytes (Option.valOf (Hex.toBytes "828684418cf1e3c2e5f23a6ba0ab90f4ff")))
+                 Byte.stringToBytes (Option.valOf (Hex.decodeString "828684418cf1e3c2e5f23a6ba0ab90f4ff")))
       val wsAcc = HttpWs.computeAcceptKey "dGhlIHNhbXBsZSBub25jZQ=="
       val smugRej =
         (ignore (Http1.feedRequest (Http1.newRequestParser HttpLimits.defaults,

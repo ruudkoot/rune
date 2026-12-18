@@ -1,6 +1,6 @@
 # structure Tar
 
-[TAR Archives](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **Tar**
+[TAR Archives](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **Tar**
 
 |  |  |
 | --- | --- |
@@ -58,7 +58,7 @@ What each means is on [`TAR`](../sig/TAR.md); the types are this structure's own
 | val | [`openBytesWith`](../sig/TAR.md#val-openbyteswith) | `read_options -> Word8Vector.vector -> archive` |
 | val | [`openFile`](../sig/TAR.md#val-openfile) | `string -> archive` |
 | val | [`openFileWith`](../sig/TAR.md#val-openfilewith) | `read_options -> string -> archive` |
-| val | [`openSource`](../sig/TAR.md#val-opensource) | `read_options -> ArchiveIo.source -> archive` |
+| val | [`openSource`](../sig/TAR.md#val-opensource) | `read_options -> ByteSource.source -> archive` |
 | val | [`readEntry`](../sig/TAR.md#val-readentry) | `archive * entry -> Word8Vector.vector` |
 | val | [`readEntryText`](../sig/TAR.md#val-readentrytext) | `archive * entry -> string` |
 | val | [`reproducibleWriteOptions`](../sig/TAR.md#val-reproduciblewriteoptions) | `write_options` |

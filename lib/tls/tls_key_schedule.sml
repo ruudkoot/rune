@@ -26,40 +26,105 @@ struct
     s384 = Sha384.updateBytes (s384, msg)
   }
 
-  fun hashLen Kdf.KdfSha384 = 48
+  fun hashLen CryptoHash.Sha384 = 48
     | hashLen _ = 32
 
-  fun hashBytes (Kdf.KdfSha384, v) = Sha384.digestBytes v
+  fun hashBytes (CryptoHash.Sha384, v) = Sha384.digestBytes v
     | hashBytes (_, v) = Sha256.digestBytes v
 
-  fun emptyHash Kdf.KdfSha384 = emptySha384
+  fun emptyHash CryptoHash.Sha384 = emptySha384
     | emptyHash _ = emptySha256
 
-  fun zeroHash Kdf.KdfSha384 = zeros48
+  fun zeroHash CryptoHash.Sha384 = zeros48
     | zeroHash _ = zeros32
 
-  fun transcriptHash ({s256, s384} : transcript, h : Kdf.kdf_hash) : Word8Vector.vector =
+  fun transcriptHash ({s256, s384} : transcript, h : CryptoHash.alg) : Word8Vector.vector =
     case h of
-      Kdf.KdfSha384 => Sha384.finishBytes s384
+      CryptoHash.Sha384 => Sha384.finishBytes s384
     | _ => Sha256.finishBytes s256
 
   (* RFC 8446 section 4.4.1: synthetic handshake message_hash(254) || 00 00 len || Hash(CH1) *)
-  fun replaceWithMessageHash (tr : transcript, h : Kdf.kdf_hash) : transcript =
+  fun replaceWithMessageHash (tr : transcript, h : CryptoHash.alg) : transcript =
     let
       val d = transcriptHash (tr, h)
       val hdr = Word8Vector.fromList [0w254, 0w0, 0w0, Word8.fromInt (Word8Vector.length d)]
       val synth = Word8Vector.concat [hdr, d]
     in updateTranscript (emptyTranscript, synth) end
 
+  fun hmacFor (CryptoHash.Sha1, k, m) = HmacSha1.mac {key = k, message = m}
+    | hmacFor (CryptoHash.Sha224, k, m) = HmacSha224.mac {key = k, message = m}
+    | hmacFor (CryptoHash.Sha256, k, m) = HmacSha256.mac {key = k, message = m}
+    | hmacFor (CryptoHash.Sha384, k, m) = HmacSha384.mac {key = k, message = m}
+    | hmacFor (CryptoHash.Sha512, k, m) = HmacSha512.mac {key = k, message = m}
+
+  fun hkdfExtract {hash : CryptoHash.alg, salt : Word8Vector.vector, ikm : Word8Vector.vector} : Word8Vector.vector =
+    hmacFor (hash, if Word8Vector.length salt = 0 then Word8Vector.tabulate (hashLen hash, fn _ => 0w0) else salt, ikm)
+
+  fun hkdfExpand {hash : CryptoHash.alg, prk : Word8Vector.vector, info : Word8Vector.vector, length : int} : Word8Vector.vector =
+    if length < 0 then raise Size
+    else if length = 0 then emptyBytes
+    else
+      let
+        val hLen = CryptoHash.digestSize hash
+        val () = if length > 255 * hLen then raise Size else ()
+        fun loop (counter : int, prev : Word8Vector.vector, acc : Word8Vector.vector list, rem : int) =
+          if rem <= 0 then
+            let val all = Word8Vector.concat (List.rev acc)
+            in Word8VectorSlice.vector (Word8VectorSlice.slice (all, 0, SOME length)) end
+          else
+            let
+              val msg = Word8Vector.concat [prev, info, Word8Vector.fromList [Word8.fromInt counter]]
+              val t = hmacFor (hash, prk, msg)
+            in loop (counter + 1, t, t :: acc, rem - hLen) end
+      in loop (1, emptyBytes, [], length) end
+
+  (* RFC 8446 section 7.1 HKDF-Expand-Label *)
+  fun tls13ExpandLabel {hash : CryptoHash.alg, secret : Word8Vector.vector, label : string, context : Word8Vector.vector, length : int} =
+    let
+      val fullLabel = Byte.stringToBytes ("tls13 " ^ label)
+      val llen = Word8Vector.length fullLabel
+      val clen = Word8Vector.length context
+      val info = Word8Vector.concat [
+        Word8Vector.fromList [
+          Word8.fromInt ((length div 256) mod 256), Word8.fromInt (length mod 256),
+          Word8.fromInt llen
+        ],
+        fullLabel,
+        Word8Vector.fromList [Word8.fromInt clen],
+        context
+      ]
+    in hkdfExpand {hash = hash, prk = secret, info = info, length = length} end
+
+  fun tls13DeriveSecret {hash : CryptoHash.alg, secret : Word8Vector.vector, label : string, transcriptHash : Word8Vector.vector} =
+    tls13ExpandLabel {hash = hash, secret = secret, label = label, context = transcriptHash, length = CryptoHash.digestSize hash}
+
+  (* RFC 5246 section 5 P_hash TLS 1.2 PRF *)
+  fun tls12Prf {hash : CryptoHash.alg, secret : Word8Vector.vector, label : string, seed : Word8Vector.vector, length : int} =
+    if length < 0 then raise Size
+    else if length = 0 then emptyBytes
+    else
+      let
+        val lblSeed = Word8Vector.concat [Byte.stringToBytes label, seed]
+        fun loop (a : Word8Vector.vector, acc : Word8Vector.vector list, total : int) =
+          if total >= length then
+            let val all = Word8Vector.concat (List.rev acc)
+            in Word8VectorSlice.vector (Word8VectorSlice.slice (all, 0, SOME length)) end
+          else
+            let
+              val blk = hmacFor (hash, secret, Word8Vector.concat [a, lblSeed])
+              val nextA = hmacFor (hash, secret, a)
+            in loop (nextA, blk :: acc, total + Word8Vector.length blk) end
+      in loop (hmacFor (hash, secret, lblSeed), [], 0) end
+
   (* ---- TLS 1.3 Key Schedule ---- *)
 
   fun earlySecret {hash, psk} =
     let
       val ikm = case psk of SOME p => p | NONE => zeroHash hash
-    in Kdf.tls13Extract {hash = hash, salt = zeroHash hash, ikm = ikm} end
+    in hkdfExtract {hash = hash, salt = zeroHash hash, ikm = ikm} end
 
   fun binderKey {hash, earlySecret, external} =
-    Kdf.tls13DeriveSecret {
+    tls13DeriveSecret {
       hash = hash,
       secret = earlySecret,
       label = if external then "ext binder" else "res binder",
@@ -67,37 +132,37 @@ struct
     }
 
   fun clientEarlyTrafficSecret {hash, earlySecret, chHash} =
-    Kdf.tls13DeriveSecret {hash = hash, secret = earlySecret, label = "c e traffic", transcriptHash = chHash}
+    tls13DeriveSecret {hash = hash, secret = earlySecret, label = "c e traffic", transcriptHash = chHash}
 
   fun earlyExporterMasterSecret {hash, earlySecret, chHash} =
-    Kdf.tls13DeriveSecret {hash = hash, secret = earlySecret, label = "e exp master", transcriptHash = chHash}
+    tls13DeriveSecret {hash = hash, secret = earlySecret, label = "e exp master", transcriptHash = chHash}
 
   fun handshakeSecret {hash, earlySecret, sharedSecret} =
     let
-      val derived = Kdf.tls13DeriveSecret {hash = hash, secret = earlySecret, label = "derived", transcriptHash = emptyHash hash}
-    in Kdf.tls13Extract {hash = hash, salt = derived, ikm = sharedSecret} end
+      val derived = tls13DeriveSecret {hash = hash, secret = earlySecret, label = "derived", transcriptHash = emptyHash hash}
+    in hkdfExtract {hash = hash, salt = derived, ikm = sharedSecret} end
 
   fun handshakeTrafficSecrets {hash, handshakeSecret, chToShHash} = {
-    client = Kdf.tls13DeriveSecret {hash = hash, secret = handshakeSecret, label = "c hs traffic", transcriptHash = chToShHash},
-    server = Kdf.tls13DeriveSecret {hash = hash, secret = handshakeSecret, label = "s hs traffic", transcriptHash = chToShHash}
+    client = tls13DeriveSecret {hash = hash, secret = handshakeSecret, label = "c hs traffic", transcriptHash = chToShHash},
+    server = tls13DeriveSecret {hash = hash, secret = handshakeSecret, label = "s hs traffic", transcriptHash = chToShHash}
   }
 
   fun masterSecret {hash, handshakeSecret} =
     let
-      val derived = Kdf.tls13DeriveSecret {hash = hash, secret = handshakeSecret, label = "derived", transcriptHash = emptyHash hash}
-    in Kdf.tls13Extract {hash = hash, salt = derived, ikm = zeroHash hash} end
+      val derived = tls13DeriveSecret {hash = hash, secret = handshakeSecret, label = "derived", transcriptHash = emptyHash hash}
+    in hkdfExtract {hash = hash, salt = derived, ikm = zeroHash hash} end
 
   fun appTrafficSecrets {hash, masterSecret, chToSfHash} = {
-    client = Kdf.tls13DeriveSecret {hash = hash, secret = masterSecret, label = "c ap traffic", transcriptHash = chToSfHash},
-    server = Kdf.tls13DeriveSecret {hash = hash, secret = masterSecret, label = "s ap traffic", transcriptHash = chToSfHash},
-    exporter = Kdf.tls13DeriveSecret {hash = hash, secret = masterSecret, label = "exp master", transcriptHash = chToSfHash}
+    client = tls13DeriveSecret {hash = hash, secret = masterSecret, label = "c ap traffic", transcriptHash = chToSfHash},
+    server = tls13DeriveSecret {hash = hash, secret = masterSecret, label = "s ap traffic", transcriptHash = chToSfHash},
+    exporter = tls13DeriveSecret {hash = hash, secret = masterSecret, label = "exp master", transcriptHash = chToSfHash}
   }
 
   fun resumptionMasterSecret {hash, masterSecret, chToCfHash} =
-    Kdf.tls13DeriveSecret {hash = hash, secret = masterSecret, label = "res master", transcriptHash = chToCfHash}
+    tls13DeriveSecret {hash = hash, secret = masterSecret, label = "res master", transcriptHash = chToCfHash}
 
   fun resumptionPsk {hash, resumptionMaster, ticketNonce} =
-    Kdf.tls13ExpandLabel {
+    tls13ExpandLabel {
       hash = hash, secret = resumptionMaster, label = "resumption",
       context = ticketNonce, length = hashLen hash
     }
@@ -107,25 +172,20 @@ struct
       val h = TlsTypes.suiteHash suite
       val kLen = CryptoAead.keyLen (TlsTypes.suiteAead suite)
     in {
-      key = Kdf.tls13ExpandLabel {hash = h, secret = secret, label = "key", context = emptyBytes, length = kLen},
-      iv = Kdf.tls13ExpandLabel {hash = h, secret = secret, label = "iv", context = emptyBytes, length = 12}
+      key = tls13ExpandLabel {hash = h, secret = secret, label = "key", context = emptyBytes, length = kLen},
+      iv = tls13ExpandLabel {hash = h, secret = secret, label = "iv", context = emptyBytes, length = 12}
     } end
 
   fun nextTrafficSecret {hash, secret} =
-    Kdf.tls13ExpandLabel {hash = hash, secret = secret, label = "traffic upd", context = emptyBytes, length = hashLen hash}
+    tls13ExpandLabel {hash = hash, secret = secret, label = "traffic upd", context = emptyBytes, length = hashLen hash}
 
   fun finishedKey {hash, baseKey} =
-    Kdf.tls13ExpandLabel {hash = hash, secret = baseKey, label = "finished", context = emptyBytes, length = hashLen hash}
+    tls13ExpandLabel {hash = hash, secret = baseKey, label = "finished", context = emptyBytes, length = hashLen hash}
 
   fun finishedVerifyData {hash, finishedKey, transcriptHash} =
-    let
-      val k = Byte.bytesToString finishedKey
-      val m = Byte.bytesToString transcriptHash
-    in
-      Byte.stringToBytes (case hash of
-        Kdf.KdfSha384 => HmacSha384.mac {key = k, message = m}
-      | _ => HmacSha256.mac {key = k, message = m})
-    end
+    case hash of
+      CryptoHash.Sha384 => HmacSha384.mac {key = finishedKey, message = transcriptHash}
+    | _ => HmacSha256.mac {key = finishedKey, message = transcriptHash}
 
   val spaces64 = Word8Vector.tabulate (64, fn _ => 0wx20)
   val serverCvCtx = Byte.stringToBytes "TLS 1.3, server CertificateVerify\000"
@@ -136,24 +196,24 @@ struct
 
   fun exportKeyingMaterial13 {hash, exporterMaster, label, context, length} =
     let
-      val derived = Kdf.tls13DeriveSecret {
+      val derived = tls13DeriveSecret {
         hash = hash, secret = exporterMaster, label = label, transcriptHash = emptyHash hash
       }
       val ctxHash = hashBytes (hash, context)
     in
-      Kdf.tls13ExpandLabel {hash = hash, secret = derived, label = "exporter", context = ctxHash, length = length}
+      tls13ExpandLabel {hash = hash, secret = derived, label = "exporter", context = ctxHash, length = length}
     end
 
   (* ---- TLS 1.2 Key Schedule ---- *)
 
   fun tls12MasterSecret {hash, preMaster, clientRandom, serverRandom} =
-    Kdf.tls12Prf {
+    tls12Prf {
       hash = hash, secret = preMaster, label = "master secret",
       seed = Word8Vector.concat [clientRandom, serverRandom], length = 48
     }
 
   fun tls12ExtendedMasterSecret {hash, preMaster, sessionHash} =
-    Kdf.tls12Prf {
+    tls12Prf {
       hash = hash, secret = preMaster, label = "extended master secret",
       seed = sessionHash, length = 48
     }
@@ -164,7 +224,7 @@ struct
       val aead = TlsTypes.suiteAead suite
       val kLen = CryptoAead.keyLen aead
       val ivLen = case aead of CryptoAead.ChaCha20Poly1305 => 12 | _ => 4
-      val raw = Kdf.tls12Prf {
+      val raw = tls12Prf {
         hash = h, secret = masterSecret, label = "key expansion",
         seed = Word8Vector.concat [serverRandom, clientRandom],
         length = 2 * (kLen + ivLen)
@@ -178,7 +238,7 @@ struct
     } end
 
   fun tls12VerifyData {hash, masterSecret, isClient, transcriptHash} =
-    Kdf.tls12Prf {
+    tls12Prf {
       hash = hash, secret = masterSecret,
       label = if isClient then "client finished" else "server finished",
       seed = transcriptHash, length = 12
@@ -193,9 +253,9 @@ struct
             let val n = Word8Vector.length ctx
             in Word8Vector.concat [clientRandom, serverRandom, Word8Vector.fromList [Word8.fromInt (n div 256), Word8.fromInt (n mod 256)], ctx] end
     in
-      Kdf.tls12Prf {hash = hash, secret = masterSecret, label = label, seed = seed, length = length}
+      tls12Prf {hash = hash, secret = masterSecret, label = label, seed = seed, length = length}
     end
 
   fun formatKeyLogLine {label, clientRandom, secret} =
-    label ^ " " ^ Hex.fromBytes (Byte.bytesToString clientRandom) ^ " " ^ Hex.fromBytes (Byte.bytesToString secret)
+    label ^ " " ^ Hex.encode clientRandom ^ " " ^ Hex.encode secret
 end

@@ -206,7 +206,10 @@ struct
       else ()
     end
 
-  (* The overview of several libraries, docs/lib/README.md. *)
+  (* The overview of several libraries, docs/lib/README.md and docs/lib/index/*.md,
+     including cross-library merging, modules/aliases/nested structures/functors/symbols,
+     stale index pruning without touching sibling library dirs, and automatic
+     2-character range splitting when a letter exceeds the 150 KB page limit. *)
   fun docOverview () =
     let
       val out = docOut ^ "/overview"
@@ -222,10 +225,153 @@ struct
           fail ("doc: overview: runedoc failed: " ^ firstLine err)
         else ()
       val () = sameDoc ("overview.md", out ^ "/README.md", "tests/doc/overview.md")
+      val indexFiles = sort (entries (out ^ "/index"))
+      val () =
+        if indexFiles = ["b.md", "g.md", "r.md", "x.md", "y.md"] then ()
+        else fail ("doc: overview: unexpected index files: " ^ String.concatWith ", " indexFiles)
+      val () =
+        if contains (out ^ "/index/x.md", "- `x` (val): [BLUE](../blue/sig/BLUE.md#val-x) (`blue`), [RED](../red/sig/RED.md#val-x) (`red`)") then ()
+        else fail ("doc: overview: index/x.md missing merged cross-library entry")
+      val () =
+        if contains (out ^ "/index/b.md", "- `BLUE` (sig): [`blue`](../blue/sig/BLUE.md)") then ()
+        else fail ("doc: overview: index/b.md missing signature module entry")
       val code2 = exec {cmd = args @ ["--check"], dir = NONE, stdin = "", stdout = "", stderr = err, timeout = 0}
+      val () =
+        if code2 <> 0 orelse size (read err) > 0 then
+          fail ("doc: overview: --check failed: " ^ firstLine err)
+        else ()
+      (* Stale cleanup inside index/ leaves sibling library directories untouched. *)
+      val () = mkdirs (out ^ "/red")
+      val () = write (out ^ "/red/keep.md", "keep\n")
+      val () = write (out ^ "/index/stale.md", "stale\n")
+      val codeStale = exec {cmd = args @ ["--check"], dir = NONE, stdin = "", stdout = "", stderr = err, timeout = 0}
+      val () =
+        if codeStale <> 0 andalso contains (err, "stale.md is no longer generated") then ()
+        else fail ("doc: overview: --check did not reject stale index file")
+      val codeClean = exec {cmd = args, dir = NONE, stdin = "", stdout = "", stderr = err, timeout = 0}
+      val () =
+        if codeClean = 0 andalso not (exists (out ^ "/index/stale.md")) andalso exists (out ^ "/red/keep.md") then ()
+        else fail ("doc: overview: stale index pruning failed or touched sibling dir")
+      (* Modules (signatures, nested structures, aliases, functors), collisions,
+         inline substructure members, constructors, and symbolic identifiers. *)
+      val richRoot = docOut ^ "/overview-rich-lib"
+      val richOut = docOut ^ "/overview-rich-out"
+      val richErr = docOut ^ "/overview-rich.err"
+      val () = (rmTree richRoot; rmTree richOut; mkdirs (richRoot ^ "/alpha"); mkdirs (richRoot ^ "/beta"))
+      val () = write (richRoot ^ "/alpha/README.md", "# Alpha\n\n<!-- Area: Core -->\n\nAlpha library.\n")
+      val () = write (richRoot ^ "/alpha/library.build", "alpha.sml\n")
+      val () = write (richRoot ^ "/alpha/alpha.sml",
+        "(* Shared sig in alpha. *)\n"
+        ^ "signature SHARED =\n"
+        ^ "sig\n"
+        ^ "  (* A tree. *)\n"
+        ^ "  datatype t = Leaf | Node of t * t\n"
+        ^ "  (* Nested substructure. *)\n"
+        ^ "  structure Sub : sig\n"
+        ^ "    (* `item x` returns `x`. *)\n"
+        ^ "    val item : int -> int\n"
+        ^ "  end\n"
+        ^ "  (* `a ++ b` combines `a` and `b`. *)\n"
+        ^ "  val ++ : int * int -> int\n"
+        ^ "end\n"
+        ^ "(* Shared impl in alpha.\n\n   Implements: SHARED *)\n"
+        ^ "structure Shared =\n"
+        ^ "struct\n"
+        ^ "  datatype t = Leaf | Node of t * t\n"
+        ^ "  structure Sub = struct fun item x = x end\n"
+        ^ "  fun ++ (a, b) = a + b\n"
+        ^ "end\n"
+        ^ "(* Outer structure.\n\n   Implements: SHARED *)\n"
+        ^ "structure Outer =\n"
+        ^ "struct\n"
+        ^ "  datatype t = Leaf | Node of t * t\n"
+        ^ "  structure Sub = struct fun item x = x end\n"
+        ^ "  fun ++ (a, b) = a + b\n"
+        ^ "end\n"
+        ^ "(* Alias for Outer. *)\n"
+        ^ "structure Alias = Outer\n"
+        ^ "(* A functor. *)\n"
+        ^ "functor MakeFn (S : SHARED) = struct open S end\n")
+      val () = write (richRoot ^ "/beta/README.md", "# Beta\n\n<!-- Area: Core -->\n\nBeta library.\n")
+      val () = write (richRoot ^ "/beta/library.build", "beta.sml\n")
+      val () = write (richRoot ^ "/beta/beta.sml",
+        "(* Shared sig in beta. *)\n"
+        ^ "signature SHARED =\n"
+        ^ "sig\n"
+        ^ "  (* A value. *)\n"
+        ^ "  val v : int\n"
+        ^ "end\n"
+        ^ "(* Shared impl in beta.\n\n   Implements: SHARED *)\n"
+        ^ "structure Shared = struct val v = 1 end\n")
+      val richArgs = ["bin/runedoc", "--lib", richRoot, "--overview", richOut,
+                      "--library-page", "alpha", "alpha-docs",
+                      "--library-page", "beta"]
+      val richCode = exec {cmd = richArgs, dir = NONE, stdin = "", stdout = "", stderr = richErr, timeout = 0}
+      val () =
+        if richCode = 0 andalso size (read richErr) = 0 then ()
+        else fail ("doc: overview-rich: runedoc failed: " ^ firstLine richErr)
+      val () =
+        if contains (richOut ^ "/index/s.md", "- `SHARED` (sig): [`alpha`](../alpha-docs/sig/SHARED.md), [`beta`](../beta/sig/SHARED.md)")
+           andalso contains (richOut ^ "/index/s.md", "- `Shared` (str): [`alpha`](../alpha-docs/str/Shared.md), [`beta`](../beta/str/Shared.md)")
+           andalso contains (richOut ^ "/index/a.md", "- `Alias` (str): [`alpha`](../alpha-docs/str/Outer.md)")
+           andalso contains (richOut ^ "/index/o.md", "- `Outer.Sub` (str): [`alpha`](../alpha-docs/str/Outer.Sub.md)")
+           andalso contains (richOut ^ "/index/i.md", "- `Sub.item` (val): [SHARED](../alpha-docs/sig/SHARED.md#val-sub.item) (`alpha`)")
+           andalso contains (richOut ^ "/index/l.md", "- `Leaf` (con): [SHARED](../alpha-docs/sig/SHARED.md#con-leaf) (`alpha`)")
+           andalso contains (richOut ^ "/index/m.md", "- `MakeFn` (fun): [`alpha`](../alpha-docs/fun/MakeFn.md)")
+           andalso contains (richOut ^ "/index/symbols.md", "- `++` (val): [SHARED](../alpha-docs/sig/SHARED.md#val-op-plus-plus) (`alpha`)")
+        then ()
+        else fail ("doc: overview-rich: generated global index entries did not match expected format/bucketing")
+      (* Automatic 2-character range splitting when a letter exceeds 150 KB. *)
+      val splitRoot = docOut ^ "/overview-split-lib"
+      val splitOut = docOut ^ "/overview-split-out"
+      val splitErr = docOut ^ "/overview-split.err"
+      val () = (rmTree splitRoot; rmTree splitOut; mkdirs (splitRoot ^ "/big"))
+      val () = write (splitRoot ^ "/big/README.md", "# Big\n\n<!-- Area: Core -->\n\nBig library for split test.\n")
+      val () = write (splitRoot ^ "/big/library.build", "big.sml\n")
+      val bigVals =
+        let
+          val letters = List.tabulate (26, fn i => String.str (Char.chr (Char.ord #"a" + i)))
+          fun forLetter ch =
+            String.concat (List.tabulate (90, fn i =>
+              "  (* Value. *)\n  val s" ^ ch ^ "VeryLongIdentifierName_" ^ Int.toString i ^ " : int\n"))
+        in
+          "(* Big signature. *)\nsignature BIG_INDEX_TEST =\nsig\n"
+          ^ "  (* Single-char value. *)\n  val s : int\n"
+          ^ "  (* Underscore second char. *)\n  val s_zero : int\n"
+          ^ String.concat (List.map forLetter letters)
+          ^ "end\n"
+        end
+      val () = write (splitRoot ^ "/big/big.sml", bigVals)
+      val splitArgs = ["bin/runedoc", "--lib", splitRoot, "--overview", splitOut, "--library-page", "big"]
+      val splitCode = exec {cmd = splitArgs, dir = NONE, stdin = "", stdout = "", stderr = splitErr, timeout = 0}
+      val () =
+        if splitCode = 0 andalso size (read splitErr) = 0 then ()
+        else fail ("doc: overview-split: runedoc failed: " ^ firstLine splitErr)
+      val splitPages = sort (entries (splitOut ^ "/index"))
+      val sPages = List.filter (fn f => String.isPrefix "s" f andalso f <> "symbols.md") splitPages
+      val () =
+        if length sPages >= 2 andalso not (exists (splitOut ^ "/index/s.md")) then ()
+        else fail ("doc: overview-split: expected 's' to split into >=2 range pages, got: " ^ String.concatWith ", " sPages)
+      val () =
+        List.app (fn f =>
+                    let val sz = size (read (splitOut ^ "/index/" ^ f))
+                    in if sz <= 150000 then ()
+                       else fail ("doc: overview-split: " ^ f ^ " exceeded 150000 bytes (" ^ Int.toString sz ^ ")") end)
+                 splitPages
+      val firstS = splitOut ^ "/index/" ^ hd sPages
+      val lastS = splitOut ^ "/index/" ^ List.last sPages
+      val () =
+        if contains (firstS, "- `s` (val):") andalso contains (firstS, "- `s_zero` (val):")
+           andalso contains (firstS, "- `saVeryLongIdentifierName_0` (val):")
+           andalso contains (lastS, "- `szVeryLongIdentifierName_89` (val):")
+           andalso contains (splitOut ^ "/README.md", "(index/" ^ hd sPages ^ ")")
+           andalso contains (splitOut ^ "/README.md", "(index/" ^ List.last sPages ^ ")")
+        then ()
+        else fail ("doc: overview-split: split pages missing expected boundary entries or README links")
+      val splitCheck = exec {cmd = splitArgs @ ["--check"], dir = NONE, stdin = "", stdout = "", stderr = splitErr, timeout = 0}
     in
-      if code2 <> 0 orelse size (read err) > 0 then
-        fail ("doc: overview: --check failed: " ^ firstLine err)
+      if splitCheck <> 0 orelse size (read splitErr) > 0 then
+        fail ("doc: overview-split: --check failed: " ^ firstLine splitErr)
       else ()
     end
 
@@ -733,6 +879,23 @@ struct
       else fail ("lib.html: bounded-memory streaming check failed: " ^ firstLine out)
     end
 
+  fun libHtmlBombBound () =
+    let
+      val rbc = libOut ^ "/html-bomb-bound.rbc"
+      val cerr = libOut ^ "/html-bomb-bound.cerr"
+      val out = libOut ^ "/html-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2", "--library", "html", fromRoot "tests/runner/html-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.html: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.html: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
   fun runHtml5libConf () =
     let
       val out = libOut ^ "/html5lib.out"
@@ -799,7 +962,7 @@ struct
                       "--library", "geom2d", "--library", "geom3d", "--library", "math",
                       "--library", "opentype", "--library", "image",
                       "--library", "font", "--library", "draw",
-                      "--library", "svg", "--library", "pdf", "--library", "plot",
+                      "--library", "svg", "--library", "svg/draw", "--library", "pdf", "--library", "pdf/draw", "--library", "plot",
                       fromRoot "tests/runner/plot-bomb-bound.sml", "-o", rbc],
                dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
       then fail ("lib.plot: bomb-bound failed to compile: " ^ firstLine cerr)
@@ -846,6 +1009,25 @@ struct
               andalso String.isPrefix "PASS " (firstLine out)
       then ()
       else fail ("lib.binary: bounded-memory bomb check failed: " ^ firstLine out)
+    end
+
+  fun libIoBombBound () =
+    let
+      val rbc = libOut ^ "/io-bomb-bound.rbc"
+      val cerr = libOut ^ "/io-bomb-bound.cerr"
+      val out = libOut ^ "/io-bomb-bound.out"
+    in
+      mkdirs libOut;
+      if exec {cmd = [fromRoot "bin/rune", "-O2",
+                      "--library", "binary", "--library", "io",
+                      fromRoot "tests/runner/io-bomb-bound.sml", "-o", rbc],
+               dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
+      then fail ("lib.io: bomb-bound failed to compile: " ^ firstLine cerr)
+      else if exec {cmd = [fromRoot "bin/runevm", "--heap-size", "16777216", "--heap-limit", "16777216", rbc],
+                    dir = NONE, stdin = "", stdout = out, stderr = out, timeout = 0} = 0
+              andalso String.isPrefix "PASS " (firstLine out)
+      then ()
+      else fail ("lib.io: bounded-memory bomb check failed: " ^ firstLine out)
     end
 
   fun libFinanceBombBound () =
@@ -1011,7 +1193,7 @@ struct
     in
       mkdirs libOut;
       if exec {cmd = [fromRoot "bin/rune", "-O2",
-                      "--library", "markdown",
+                      "--library", "yaml", "--library", "toml", "--library", "markdown", "--library", "markdown/frontmatter",
                       fromRoot "tests/runner/md-bomb-bound.sml", "-o", rbc],
                dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
       then fail ("lib.markdown: bomb-bound failed to compile: " ^ firstLine cerr)
@@ -1049,7 +1231,7 @@ struct
     in
       mkdirs libOut;
       if exec {cmd = [fromRoot "bin/rune", "-O2",
-                      "--library", "json",
+                      "--library", "json", "--library", "json/path",
                       fromRoot "tests/runner/json-bomb-bound.sml", "-o", rbc],
                dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
       then fail ("lib.json: bomb-bound failed to compile: " ^ firstLine cerr)
@@ -1220,7 +1402,7 @@ struct
     in
       mkdirs libOut;
       if exec {cmd = [fromRoot "bin/rune", "-O2",
-                      "--library", "binary", "--library", "encoding",
+                      "--library", "binary", "--library", "checksum", "--library", "encoding",
                       "--library", "compress", "--library", "archive", "--library", "zip",
                       fromRoot "tests/runner/zip-bomb-bound.sml", "-o", rbc],
                dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
@@ -1240,7 +1422,7 @@ struct
     in
       mkdirs libOut;
       if exec {cmd = [fromRoot "bin/rune", "-O2",
-                      "--library", "binary", "--library", "encoding",
+                      "--library", "binary", "--library", "checksum", "--library", "io", "--library", "encoding",
                       "--library", "compress", "--library", "archive", "--library", "arj",
                       fromRoot "tests/runner/arj-bomb-bound.sml", "-o", rbc],
                dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
@@ -1280,7 +1462,7 @@ struct
     in
       mkdirs libOut;
       if exec {cmd = [fromRoot "bin/rune", "-O2",
-                      "--library", "binary", "--library", "encoding",
+                      "--library", "binary", "--library", "checksum", "--library", "encoding",
                       "--library", "compress", "--library", "archive", "--library", "crypto", "--library", "7z",
                       fromRoot "tests/runner/7z-bomb-bound.sml", "-o", rbc],
                dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
@@ -1300,7 +1482,7 @@ struct
     in
       mkdirs libOut;
       if exec {cmd = [fromRoot "bin/rune", "-O2",
-                      "--library", "binary", "--library", "calendar",
+                      "--library", "binary", "--library", "checksum", "--library", "calendar",
                       "--library", "compress", "--library", "archive", "--library", "tar",
                       fromRoot "tests/runner/tar-bomb-bound.sml", "-o", rbc],
                dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
@@ -1359,7 +1541,7 @@ struct
     in
       mkdirs libOut;
       if exec {cmd = [fromRoot "bin/rune", "-O2",
-                      "--library", "xml", "--library", "zip", "--library", "xmldsig", "--library", "odf",
+                      "--library", "xml", "--library", "zip", "--library", "xmldsig", "--library", "odf/package", "--library", "odf",
                       fromRoot "tests/runner/odf-bomb-bound.sml", "-o", rbc],
                dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 0} <> 0
       then fail ("lib.odf: bomb-bound failed to compile: " ^ firstLine cerr)
@@ -2959,7 +3141,7 @@ struct
        compile of Win32ContractFn that make check has *)
     | ["lib-win32-contract"] =>
         SOME (fn () => libCheck ("passes", "ffi-win32-mock-contract",
-                                 ["--library", "ffi/win32/mock", "--library", "test/unit", "tests/ffi/win32/contract.sml"],
+                                 ["--library", "ffi/win32/common", "--library", "ffi/win32/mock", "--library", "test/unit", "tests/ffi/win32/contract.sml"],
                                  "tests/ffi/win32/mock-contract-main.sml"))
     | ["lib-basis-check", lib] => SOME (fn () => libBasisCheck lib)
     | "lib-examples" :: lib :: guarded :: others => SOME (fn () => libExamples (lib, guarded = "guarded", others))
@@ -2977,12 +3159,14 @@ struct
     | ["lib-xml-stream-bound"] => SOME libXmlStreamBound
     | ["lib-xslt-stream-bound"] => SOME libXsltStreamBound
     | ["lib-html-stream-bound"] => SOME libHtmlStreamBound
+    | ["lib-html-bomb-bound"] => SOME libHtmlBombBound
     | ["html5lib"] => SOME runHtml5libConf
     | ["lib-image-bomb-bound"] => SOME libImageBombBound
     | ["lib-pdf-bomb-bound"] => SOME libPdfBombBound
     | ["lib-plot-bomb-bound"] => SOME libPlotBombBound
     | ["lib-calendar-bomb-bound"] => SOME libCalendarBombBound
     | ["lib-binary-bomb-bound"] => SOME libBinaryBombBound
+    | ["lib-io-bomb-bound"] => SOME libIoBombBound
     | ["lib-finance-bomb-bound"] => SOME libFinanceBombBound
     | ["lib-logic-bomb-bound"] => SOME libLogicBombBound
     | ["lib-sqlite-bomb-bound"] => SOME libSqliteBombBound
@@ -3065,38 +3249,38 @@ struct
   fun exampleLibraries lib =
     case lib of
       "terminal" => ["collections", "unicode"]
-    | "json" => ["collections", "unicode", "pretty", "regex"]
+    | "json" => ["collections", "unicode", "pretty", "source", "io"]
     | "jsonrpc" => ["json"]
-    | "dap" => ["json"]
-    | "lsp" => ["json"]
-    | "xml" => ["collections", "unicode", "encoding", "uri", "entities", "pretty"]
+    | "dap" => ["jsonrpc", "json"]
+    | "lsp" => ["jsonrpc", "json", "unicode", "uri"]
+    | "xml" => ["collections", "unicode", "encoding", "uri", "entities", "pretty", "source", "io", "css"]
     | "xlink" => ["uri", "xml"]
     | "xinclude" => ["unicode", "encoding", "uri", "xml"]
-    | "xdm" => ["collections", "binary", "unicode", "regex", "encoding", "uri", "entities", "json", "pretty", "xml"]
-    | "xpath" => ["collections", "unicode", "regex", "digest", "random", "uri", "encoding", "json", "xml", "xdm"]
-    | "xsd" => ["collections", "unicode", "regex", "uri", "encoding", "xml", "xdm", "xpath"]
-    | "relaxng" => ["collections", "binary", "unicode", "regex", "encoding", "uri", "pretty", "xml", "xdm", "xpath", "xsd"]
-    | "xquery" => ["collections", "unicode", "regex", "digest", "random", "uri", "encoding", "json", "xml", "xdm", "xpath", "xsd"]
-    | "xslt" => ["collections", "unicode", "regex", "uri", "encoding", "json", "xml", "xdm", "xpath", "xsd"]
+    | "xdm" => ["collections", "binary", "unicode", "encoding", "uri", "entities", "json", "xml"]
+    | "xpath" => ["collections", "unicode", "regex", "random", "uri", "encoding", "json", "xml", "xdm"]
+    | "xsd" => ["collections", "unicode", "regex", "uri", "xml", "xdm", "xpath"]
+    | "relaxng" => ["collections", "binary", "unicode", "uri", "pretty", "xml", "xdm", "xsd"]
+    | "xquery" => ["collections", "unicode", "uri", "xml", "xdm", "xpath", "xsd"]
+    | "xslt" => ["collections", "unicode", "regex", "uri", "json", "xml", "xdm", "xpath", "xsd"]
     | "xproc" => ["collections", "unicode", "regex", "binary", "digest", "encoding", "uri", "json", "xml", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt"]
-    | "color" => ["collections", "unicode"]
+    | "color" => ["unicode", "collections"]
     | "geom3d" => ["geom2d"]
-    | "math" => ["collections", "unicode"]
-    | "css" => ["collections", "unicode", "uri", "pretty", "color", "xml"]
-    | "svg" => ["binary", "collections", "unicode", "digest", "encoding", "uri", "pretty", "compress", "xml", "xlink", "color", "geom2d", "css", "icc", "image", "png", "opentype", "font", "draw"]
-    | "icc" => ["binary", "collections", "digest", "encoding", "unicode", "color"]
-    | "image" => ["binary", "collections", "unicode", "color", "icc"]
-    | "png" => ["binary", "unicode", "compress", "color", "icc", "exif", "image"]
-    | "jpeg" => ["binary", "unicode", "color", "icc", "exif", "image"]
-    | "tiff" => ["binary", "collections", "unicode", "compress", "color", "icc", "exif", "image", "jpeg"]
-    | "opentype" => ["binary", "collections", "encoding", "unicode", "compress", "geom2d"]
-    | "font" => ["collections", "unicode", "color", "geom2d", "opentype", "icc", "image"]
-    | "draw" => ["collections", "unicode", "color", "geom2d", "geom3d", "opentype", "font", "icc", "image"]
-    | "pdf" => ["binary", "collections", "unicode", "encoding", "digest", "compress", "pretty", "xml", "color", "geom2d", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "rdf"]
-    | "calendar" => ["collections", "binary", "rational", "unicode"]
-    | "plot" => ["collections", "random", "unicode", "color", "geom2d", "geom3d", "math", "opentype", "font", "icc", "image", "draw", "calendar"]
-    | "finance" => ["collections", "unicode", "random", "binary", "digest", "math", "calendar"]
-    | "logic" => ["collections", "unicode", "pretty", "random", "binary", "digest", "rational", "bdd"]
+    | "math" => ["collections"]
+    | "css" => ["collections", "unicode", "pretty", "color", "source", "io"]
+    | "svg" => ["collections", "unicode", "uri", "pretty", "compress", "xml", "xlink", "color", "geom2d", "css"]
+    | "icc" => ["binary", "collections", "digest", "color", "encoding"]
+    | "image" => ["binary", "collections", "color", "icc"]
+    | "png" => ["binary", "checksum", "compress", "icc", "exif", "image", "io"]
+    | "jpeg" => ["binary", "icc", "exif", "image", "io"]
+    | "tiff" => ["binary", "collections", "compress", "icc", "exif", "image", "io", "jpeg"]
+    | "opentype" => ["binary", "collections", "encoding", "unicode", "geom2d"]
+    | "font" => ["unicode", "collections", "binary", "checksum", "color", "geom2d", "opentype", "image"]
+    | "draw" => ["collections", "color", "geom2d", "geom3d", "opentype", "font", "image"]
+    | "pdf" => ["binary", "collections", "unicode", "encoding", "digest", "compress", "xml", "color", "geom2d", "icc", "image", "jpeg", "tiff", "opentype", "pretty", "io"]
+    | "calendar" => ["unicode", "rational", "binary", "collections"]
+    | "plot" => ["collections", "random", "color", "geom2d", "geom3d", "math", "font", "image", "draw", "calendar"]
+    | "finance" => ["unicode", "random", "binary", "digest", "checksum", "collections", "math", "calendar"]
+    | "logic" => ["collections", "binary", "unicode", "pretty", "digest", "rational", "bdd"]
     | "jupyter" => ["zmtp", "json", "binary", "digest"]
     | "bdd" => ["collections"]
     | "fd" => ["collections"]
@@ -3104,52 +3288,75 @@ struct
     | "language/prolog" => ["collections", "binary", "unicode", "digest", "rational", "bdd", "simplex", "fd"]
     | "language/scheme" => ["collections", "binary", "unicode", "digest", "rational", "math", "random"]
     | "language/c" => ["collections"]
-    | "language/cpp" => ["collections", "language/c"]
+    | "language/cpp" => ["language/c"]
+    | "language/haskell" => ["unicode", "language/cpp"]
     | "ffi/model" => ["collections", "json", "language/c"]
     | "ffi/marshal" => ["unicode", "binary"]
-    | "zmtp" => ["binary"]
-    | "compress" => ["binary", "collections", "digest"]
+    | "ffi/runtime" => ["ffi/marshal"]
+    | "ffi/win32/model" => ["unicode", "ffi/win32/common"]
+    | "ffi/win32/mock" => ["ffi/win32/common", "ffi/win32/model"]
+    | "sdl" => ["ffi/marshal", "ffi/runtime"]
+    | "ffi/win32/sdldriver" => ["ffi/marshal", "ffi/win32/common", "sdl"]
+    | "ffi/win32/native" => ["ffi/marshal", "ffi/runtime", "ffi/win32/common"]
+    | "zmtp" => ["binary", "net/addr", "net"]
+    | "io" => ["binary"]
+    | "encoding" => ["unicode"]
+    | "pretty" => ["unicode"]
+    | "compress" => ["binary", "collections", "digest", "checksum"]
     | "exif" => ["binary", "collections"]
-    | "markdown" => ["collections", "pretty", "unicode", "entities", "uri", "json", "yaml", "toml"]
+    | "markdown" => ["collections", "pretty", "unicode", "entities", "source", "io"]
     | "regex" => ["collections", "unicode"]
-    | "sqlite" => ["pretty"]
-    | "realinf" => ["rational"]
-    | "yaml" => ["collections", "binary", "unicode", "encoding", "json", "pretty", "calendar"]
-    | "toml" => ["collections", "unicode", "json", "pretty", "calendar"]
-    | "ini" => ["collections", "unicode", "encoding", "pretty", "json"]
-    | "asn1" => ["binary", "collections", "unicode", "encoding", "pretty", "json", "xml", "calendar"]
-    | "sgml" => ["collections", "unicode", "encoding", "uri", "entities", "pretty", "xml"]
+    | "sqlite" => ["collections", "binary", "unicode", "encoding", "json", "calendar", "random", "pretty", "regex"]
+    | "realinf" => ["rational", "collections"]
+    | "yaml" => ["collections", "binary", "unicode", "encoding", "json", "pretty", "calendar", "source", "io"]
+    | "toml" => ["collections", "unicode", "json", "pretty", "calendar", "source", "io"]
+    | "ini" => ["collections", "unicode", "encoding", "pretty", "json", "source", "io"]
+    | "asn1" => ["source", "io", "binary", "collections", "unicode", "encoding", "pretty", "calendar"]
+    | "sgml" => ["collections", "unicode", "encoding", "uri", "entities", "pretty", "source", "io", "xml"]
     | "idna" => ["unicode"]
-    | "uri" => ["unicode", "idna"]
-    | "crypto" => ["binary", "collections", "unicode", "digest", "random"]
+    | "uri" => ["unicode", "idna", "net/addr"]
+    | "crypto" => ["binary", "digest"]
     | "pki" => ["binary", "collections", "unicode", "encoding", "uri", "idna", "digest", "calendar", "pretty", "asn1", "crypto", "net/addr"]
-    | "tls" => ["binary", "collections", "unicode", "idna", "digest", "calendar", "pretty", "crypto", "pki", "net/addr", "net"]
-    | "quic" => ["binary", "collections", "unicode", "digest", "calendar", "pretty", "crypto", "pki", "net/addr", "net", "tls"]
-    | "http" => ["binary", "collections", "unicode", "encoding", "idna", "uri", "digest", "calendar", "pretty", "json", "compress", "crypto", "pki", "net/addr", "net", "tls", "quic"]
-    | "archive" => ["binary", "collections", "unicode", "calendar"]
-    | "zip" => ["binary", "collections", "unicode", "encoding", "digest", "random", "calendar", "compress", "pretty", "archive", "crypto"]
-    | "arj" => ["binary", "collections", "unicode", "encoding", "calendar", "compress", "pretty", "archive"]
-    | "lha" => ["binary", "collections", "unicode", "encoding", "calendar", "compress", "pretty", "archive"]
-    | "7z" => ["binary", "collections", "unicode", "encoding", "digest", "random", "calendar", "compress", "pretty", "archive", "crypto"]
-    | "tar" => ["binary", "collections", "unicode", "calendar", "compress", "pretty", "archive"]
-    | "xmldsig" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "calendar", "xml", "asn1", "crypto", "pki"]
-    | "opc" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "random", "calendar", "compress", "pretty", "archive", "crypto", "zip", "xml", "asn1", "xmldsig"]
-    | "ooxml" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "calendar", "pretty", "xml", "xdm", "xpath", "xsd", "color", "geom2d", "geom3d", "image", "png", "jpeg", "tiff", "math", "finance", "font", "archive", "zip", "xmldsig", "opc", "mathml"]
-    | "odf" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "random", "calendar", "compress", "pretty", "xml", "xlink", "svg", "css", "color", "geom2d", "geom3d", "image", "png", "jpeg", "tiff", "math", "finance", "font", "archive", "crypto", "zip", "asn1", "xmldsig", "relaxng", "mathml", "rdf"]
-    | "mathml" => ["binary", "collections", "unicode", "encoding", "uri", "entities", "pretty", "xml", "relaxng", "color", "geom2d", "css", "opentype", "image", "font", "draw", "svg", "rational", "math", "realinf", "logic"]
-    | "rdf" => ["binary", "collections", "unicode", "encoding", "uri", "entities", "pretty", "xml", "xdm", "xsd", "regex", "json", "digest", "random", "calendar"]
-    | "rdf/http" => ["binary", "collections", "unicode", "uri", "json", "xml", "http", "rdf"]
-    | "rdf/sqlite" => ["collections", "binary", "unicode", "sqlite", "rdf"]
-    | "riff" => ["binary", "collections", "unicode", "encoding"]
-    | "ogg" => ["binary", "collections", "unicode", "compress"]
+    | "tls" => ["binary", "unicode", "digest", "calendar", "pretty", "crypto", "pki", "net/addr", "net"]
+    | "quic" => ["binary", "digest", "crypto", "net/addr", "net", "tls"]
+    | "http" => ["binary", "unicode", "encoding", "uri", "digest", "calendar", "json", "compress", "crypto", "net/addr", "net", "tls", "quic"]
+    | "archive" => ["collections", "unicode", "calendar", "pretty"]
+    | "zip" => ["binary", "collections", "unicode", "encoding", "digest", "random", "checksum", "calendar", "compress", "pretty", "io", "archive", "crypto"]
+    | "arj" => ["binary", "collections", "unicode", "encoding", "calendar", "checksum", "compress", "pretty", "io", "archive"]
+    | "lha" => ["binary", "collections", "unicode", "encoding", "calendar", "checksum", "compress", "pretty", "io", "archive"]
+    | "7z" => ["binary", "collections", "unicode", "encoding", "digest", "random", "calendar", "checksum", "compress", "pretty", "io", "archive", "crypto"]
+    | "tar" => ["binary", "collections", "unicode", "calendar", "compress", "pretty", "io", "archive"]
+    | "xmldsig" => ["binary", "unicode", "uri", "digest", "calendar", "xml", "crypto", "pki"]
+    | "formula" => ["collections", "unicode", "calendar", "math"]
+    | "opc" => ["binary", "collections", "unicode", "encoding", "uri", "digest", "random", "calendar", "pretty", "io", "crypto", "zip", "xml", "xmldsig"]
+    | "ooxml" => ["collections", "unicode", "encoding", "calendar", "pretty", "xml", "xsd", "color", "geom2d", "image", "font", "zip", "opc", "mathml", "formula"]
+    | "json/path" => ["collections", "unicode", "regex", "json"]
+    | "asn1/xer" => ["binary", "collections", "unicode", "xml", "asn1"]
+    | "asn1/jer" => ["binary", "unicode", "json", "asn1"]
+    | "markdown/frontmatter" => ["unicode", "json", "yaml", "toml", "markdown"]
+    | "svg/draw" => ["binary", "collections", "unicode", "checksum", "color", "geom2d", "css", "opentype", "image", "png", "font", "draw", "svg"]
+    | "pdf/draw" => ["collections", "digest", "compress", "color", "geom2d", "opentype", "image", "font", "draw", "pdf"]
+    | "pdf/xmp" => ["unicode", "xml", "rdf", "pdf"]
+    | "odf/package" => ["binary", "collections", "unicode", "encoding", "digest", "calendar", "compress", "pretty", "xml", "color", "io", "crypto", "zip", "xmldsig", "rdf"]
+    | "odf" => ["collections", "unicode", "calendar", "pretty", "xml", "svg", "color", "geom2d", "geom3d", "image", "font", "zip", "xmldsig", "relaxng", "mathml", "formula", "odf/package"]
+    | "mathml" => ["binary", "collections", "unicode", "entities", "pretty", "xml", "relaxng", "color", "geom2d", "css", "opentype", "image", "font", "draw", "svg", "svg/draw", "rational", "math", "realinf"]
+    | "rdf" => ["binary", "collections", "unicode", "uri", "pretty", "xml", "xdm", "xsd", "regex", "json", "digest", "random", "calendar"]
+    | "rdf/http" => ["collections", "unicode", "uri", "json", "http", "rdf"]
+    | "rdf/sqlite" => ["sqlite", "rdf"]
+    | "riff" => ["binary", "unicode", "encoding"]
+    | "ogg" => ["binary", "unicode", "checksum"]
     | "midi" => ["binary", "collections", "unicode", "encoding", "pretty", "json", "xml", "rational", "riff"]
-    | "midi/net" => ["binary", "collections", "unicode", "net/addr", "net", "midi"]
-    | "audio" => ["binary", "collections", "random", "rational"]
-    | "wav" => ["binary", "collections", "unicode", "encoding", "rational", "riff", "audio"]
-    | "flac" => ["binary", "collections", "unicode", "encoding", "digest", "compress", "rational", "ogg", "audio"]
+    | "midi/net" => ["binary", "net/addr", "net", "midi"]
+    | "audio" => ["binary", "random", "rational", "math"]
+    | "wav" => ["binary", "riff", "audio"]
+    | "flac" => ["binary", "unicode", "digest", "checksum", "ogg", "audio"]
     | "net" => ["net/addr"]
     | "net/sim" => ["net/addr", "net", "random"]
-    | "html" => ["unicode", "entities", "encoding", "xml", "css", "pretty", "uri"]
+    | "html" => ["collections", "unicode", "encoding", "entities", "pretty", "xml", "uri", "css", "source", "io"]
+    | "test/property" => ["random"]
+    | "test/property/basis" => ["random", "test/property"]
+    | "test/unit" => ["collections", "test/property"]
+    | "test/runner" => ["collections", "json", "test/unit", "terminal"]
     | _ => []
   (* the libraries' tests that took over a minute of CPU under make check's
      load (2026-12-12) and are not in parts: nightly, and the campaign's
@@ -3179,7 +3386,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["collections", "binary", "unicode", "encoding", "idna", "uri", "entities", "json", "yaml", "toml", "ini", "asn1", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "opc", "ooxml", "odf", "mathml", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "pdf", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html"]
+  val replLibs = ["collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "plot", "finance", "logic", "sqlite", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which
@@ -3272,7 +3479,8 @@ struct
                                            else if lib="xslt"
                                            then [job ("xslt/@stream-bound", ["lib-xslt-stream-bound"], [], 300, 600)]
                                            else if lib="html"
-                                           then [job ("html/@stream-bound", ["lib-html-stream-bound"], [], 300, 600)]
+                                           then [job ("html/@bomb-bound", ["lib-html-bomb-bound"], [], 300, 600),
+                                                 job ("html/@stream-bound", ["lib-html-stream-bound"], [], 300, 600)]
                                            else if lib="image"
                                            then [job ("image/@bomb-bound", ["lib-image-bomb-bound"], [], 300, 600)]
                                            else if lib="pdf"
@@ -3285,6 +3493,8 @@ struct
                                            then [job ("finance/@bomb-bound", ["lib-finance-bomb-bound"], [], 300, 600)]
                                            else if lib="binary"
                                            then [job ("binary/@bomb-bound", ["lib-binary-bomb-bound"], [], 300, 600)]
+                                           else if lib="io"
+                                           then [job ("io/@bomb-bound", ["lib-io-bomb-bound"], [], 300, 600)]
                                            else if lib="logic"
                                            then [job ("logic/@bomb-bound", ["lib-logic-bomb-bound"], [], 300, 600)]
                                            else if lib="sqlite"

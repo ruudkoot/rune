@@ -1,6 +1,6 @@
 # structure SevenZipFormat
 
-[7z archives](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **SevenZipFormat**
+[7z archives](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **SevenZipFormat**
 
 |  |  |
 | --- | --- |

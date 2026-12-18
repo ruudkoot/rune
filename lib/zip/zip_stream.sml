@@ -98,9 +98,9 @@ struct
 
   type writer = {
     opts : Zip.write_options,
-    sink : ArchiveIo.sink,
+    sink : ByteSink.sink,
     baseOff : IntInf.int,
-    rng : Random.gen ref,
+    rng : Random.gen option ref,
     cdBuf : ByteBuf.t,
     entryCount : int ref,
     needZ64Archive : bool ref,
@@ -134,18 +134,18 @@ struct
     closed : bool ref
   }
 
-  fun newWriter (opts : Zip.write_options) (sink : ArchiveIo.sink) : writer =
+  fun newWriter (opts : Zip.write_options) (sink : ByteSink.sink) : writer =
     let
       val () =
         if Word8Vector.length (#prefix opts) > 0 then
-          ArchiveIo.writeBytes (sink, #prefix opts)
+          ByteSink.writeBytes (sink, #prefix opts)
         else ()
-      val baseOff = ArchiveIo.position sink
+      val baseOff = ByteSink.position sink
     in
       {opts = opts,
        sink = sink,
        baseOff = baseOff,
-       rng = ref (Random.fromSeed (case #rngSeed opts of SOME s => s | NONE => 0w20261212)),
+       rng = ref (Option.map Random.fromSeed (#rngSeed opts)),
        cdBuf = ByteBuf.new 1024,
        entryCount = ref 0,
        needZ64Archive = ref (#forceZip64 opts),
@@ -154,11 +154,14 @@ struct
     end
 
   fun writeToFile opts path =
-    newWriter opts (ArchiveIo.toFile path
+    newWriter opts (ByteSink.toFile path
       handle ex => fail (Zip.IoError, NONE, NONE, exnMessage ex))
 
+  fun writeToOutstream opts out =
+    newWriter opts (ByteSink.toOutstream out)
+
   fun writeToBytes opts =
-    let val (sink, done) = ArchiveIo.toBytes ()
+    let val (sink, done) = ByteSink.toBytes ()
     in (newWriter opts sink, done) end
 
   fun appendCdRecord (w : writer, {verMadeBy, verNeeded, flagsInt, wireMethod, dosTime, dosDate,
@@ -216,7 +219,7 @@ struct
         if !(#finished w) then fail (Zip.IoError, SOME name, NONE, "writer already finished")
         else if !(#activeEntry w) then fail (Zip.IoError, SOME name, NONE, "previous entry not ended")
         else ()
-      val relOffset = IntInf.- (ArchiveIo.position (#sink w), #baseOff w)
+      val relOffset = IntInf.- (ByteSink.position (#sink w), #baseOff w)
       val nameBytes = Byte.stringToBytes name
       val isAscii = CharVector.all (fn c => Char.ord c < 128) name
       val flagsInt = if isAscii then 0 else 0x0800
@@ -240,8 +243,8 @@ struct
         ByteBuf.pushU16LE (lfh, 0); (* zero extra fields! *)
         ByteBuf.pushBytes (lfh, nameBytes)
       )
-      val () = ArchiveIo.writeBytes (#sink w, ByteBuf.toVector lfh)
-      val () = if sz > 0 then ArchiveIo.writeBytes (#sink w, data) else ()
+      val () = ByteSink.writeBytes (#sink w, ByteBuf.toVector lfh)
+      val () = if sz > 0 then ByteSink.writeBytes (#sink w, data) else ()
       val szInf = IntInf.fromInt sz
     in
       appendCdRecord (w, {
@@ -292,9 +295,9 @@ struct
       val (encoder, lzmaEos) = makeEncoderFor (opts, method, lvl, name)
 
       val sink = #sink w
-      val lfhPos = ArchiveIo.position sink
+      val lfhPos = ByteSink.position sink
       val relOffset = IntInf.- (lfhPos, #baseOff w)
-      val useDd = #useDataDescriptor opts orelse not (ArchiveIo.isSeekable sink) orelse
+      val useDd = #useDataDescriptor opts orelse not (ByteSink.isSeekable sink) orelse
                   (enc = ZipFormat.TraditionalZipCrypto)
       val useZ64Lfh = #forceZip64 opts orelse IntInf.>= (relOffset, sentinel32Inf)
 
@@ -307,7 +310,7 @@ struct
               (* Under Data Descriptor bit 3, ZipCrypto checkByte is (dosTime >> 8) & 0xFF! *)
               val checkByte = Word8.fromInt ((dosTime div 256) mod 256)
               val {cipher, header12, rng} =
-                ZipCrypto.newTraditionalEncryptor {password = pw, checkByte = checkByte, rng = !(#rng w)}
+                ZipCrypto.newTraditionalEncryptorWith {password = pw, checkByte = checkByte, rng = !(#rng w)}
               val () = #rng w := rng
             in
               (method, SOME cipher, header12, NONE, 0)
@@ -315,7 +318,7 @@ struct
         | SOME (ZipFormat.WinZipAe1 strength, pw) =>
             let
               val {cipher, salt, pwdVerify, rng} =
-                ZipCrypto.newAesEncryptor {password = pw, strength = strength, rng = !(#rng w)}
+                ZipCrypto.newAesEncryptorWith {password = pw, strength = strength, rng = !(#rng w)}
               val () = #rng w := rng
             in
               (ZipFormat.WinZipAes, SOME cipher, Word8Vector.concat [salt, pwdVerify],
@@ -324,7 +327,7 @@ struct
         | SOME (ZipFormat.WinZipAe2 strength, pw) =>
             let
               val {cipher, salt, pwdVerify, rng} =
-                ZipCrypto.newAesEncryptor {password = pw, strength = strength, rng = !(#rng w)}
+                ZipCrypto.newAesEncryptorWith {password = pw, strength = strength, rng = !(#rng w)}
               val () = #rng w := rng
             in
               (ZipFormat.WinZipAes, SOME cipher, Word8Vector.concat [salt, pwdVerify],
@@ -389,10 +392,10 @@ struct
         ByteBuf.pushBytes (lfh, nameBytes);
         ByteBuf.pushBytes (lfh, lfhExtraBytes)
       )
-      val () = ArchiveIo.writeBytes (sink, ByteBuf.toVector lfh)
+      val () = ByteSink.writeBytes (sink, ByteBuf.toVector lfh)
       val () =
         if Word8Vector.length encPrefix > 0 then
-          ArchiveIo.writeBytes (sink, encPrefix)
+          ByteSink.writeBytes (sink, encPrefix)
         else ()
       val () = #activeEntry w := true
     in
@@ -430,7 +433,7 @@ struct
             NONE => comp
           | SOME c => ZipCrypto.processChunk (c, Word8VectorSlice.full comp)
       in
-        ArchiveIo.writeBytes (#sink (#w ew), wire);
+        ByteSink.writeBytes (#sink (#w ew), wire);
         #compSize ew := IntInf.+ (!(#compSize ew), IntInf.fromInt (Word8Vector.length wire))
       end
 
@@ -458,7 +461,7 @@ struct
               let val tag = ZipCrypto.finishAuthTag c
               in
                 if Word8Vector.length tag > 0 then
-                  (ArchiveIo.writeBytes (#sink (#w ew), tag);
+                  (ByteSink.writeBytes (#sink (#w ew), tag);
                    #compSize ew := IntInf.+ (!(#compSize ew), IntInf.fromInt (Word8Vector.length tag)))
                 else ()
               end
@@ -485,7 +488,7 @@ struct
               else
                 (ByteBuf.pushU32LE (dd, Word32.fromLargeInt compSize);
                  ByteBuf.pushU32LE (dd, Word32.fromLargeInt uncompSize));
-              ArchiveIo.writeBytes (sink, ByteBuf.toVector dd)
+              ByteSink.writeBytes (sink, ByteBuf.toVector dd)
             end
           else if #useZ64Lfh ew then
             let
@@ -493,13 +496,13 @@ struct
               val () = (ByteBuf.pushU32LE (patch12, wireCrc);
                         ByteBuf.pushU32LE (patch12, sentinel32);
                         ByteBuf.pushU32LE (patch12, sentinel32))
-              val () = ArchiveIo.patchAt (sink, IntInf.+ (#lfhPos ew, 14), Word8VectorSlice.full (ByteBuf.toVector patch12))
+              val () = ByteSink.patchAt (sink, IntInf.+ (#lfhPos ew, 14), Word8VectorSlice.full (ByteBuf.toVector patch12))
               val z64Patch = ByteBuf.new 16
               val () = (ByteBuf.pushU64LE (z64Patch, uncompSize);
                         ByteBuf.pushU64LE (z64Patch, compSize))
               val z64Off = IntInf.+ (#lfhPos ew, IntInf.fromInt (30 + Word8Vector.length (#nameBytes ew) + 4))
             in
-              ArchiveIo.patchAt (sink, z64Off, Word8VectorSlice.full (ByteBuf.toVector z64Patch))
+              ByteSink.patchAt (sink, z64Off, Word8VectorSlice.full (ByteBuf.toVector z64Patch))
             end
           else if overflow32 then
             fail (Zip.SizeMismatch, SOME (#name ew), SOME (#lfhPos ew),
@@ -511,7 +514,7 @@ struct
                         ByteBuf.pushU32LE (patch12, Word32.fromLargeInt compSize);
                         ByteBuf.pushU32LE (patch12, Word32.fromLargeInt uncompSize))
             in
-              ArchiveIo.patchAt (sink, IntInf.+ (#lfhPos ew, 14), Word8VectorSlice.full (ByteBuf.toVector patch12))
+              ByteSink.patchAt (sink, IntInf.+ (#lfhPos ew, 14), Word8VectorSlice.full (ByteBuf.toVector patch12))
             end
 
         val () = appendCdRecord (#w ew, {
@@ -597,7 +600,7 @@ struct
         else if !(#activeEntry w) then fail (Zip.IoError, SOME (#name e), NONE, "previous entry not ended")
         else ()
       val sink = #sink w
-      val lfhPos = ArchiveIo.position sink
+      val lfhPos = ByteSink.position sink
       val relOffset = IntInf.- (lfhPos, #baseOff w)
 
       val (nameBytes, nameChanged) =
@@ -689,9 +692,9 @@ struct
         ByteBuf.pushBytes (lfh, nameBytes);
         ByteBuf.pushBytes (lfh, lfhExtraBytes)
       )
-      val () = ArchiveIo.writeBytes (sink, ByteBuf.toVector lfh)
+      val () = ByteSink.writeBytes (sink, ByteBuf.toVector lfh)
       (* Zero-recompression raw payload streaming copy! *)
-      val () = Zip.streamRawCompressed (arch, e, fn sl => ArchiveIo.writeSlice (sink, sl))
+      val () = Zip.streamRawCompressed (arch, e, fn sl => ByteSink.writeSlice (sink, sl))
 
       val () =
         if keepDd then
@@ -701,7 +704,7 @@ struct
             ByteBuf.pushU32LE (dd, #crc32 e);
             if needZ64Lfh then (ByteBuf.pushU64LE (dd, compSize); ByteBuf.pushU64LE (dd, uncompSize))
             else (ByteBuf.pushU32LE (dd, Word32.fromLargeInt compSize); ByteBuf.pushU32LE (dd, Word32.fromLargeInt uncompSize));
-            ArchiveIo.writeBytes (sink, ByteBuf.toVector dd)
+            ByteSink.writeBytes (sink, ByteBuf.toVector dd)
           end
         else ()
     in
@@ -733,10 +736,10 @@ struct
       let
         val sink = #sink w
         val opts = #opts w
-        val cdStartRel = IntInf.- (ArchiveIo.position sink, #baseOff w)
+        val cdStartRel = IntInf.- (ByteSink.position sink, #baseOff w)
         val cdBytes = ByteBuf.toVector (#cdBuf w)
         val cdSize = IntInf.fromInt (Word8Vector.length cdBytes)
-        val () = ArchiveIo.writeBytes (sink, cdBytes)
+        val () = ByteSink.writeBytes (sink, cdBytes)
 
         val nEnt = !(#entryCount w)
         val useZ64 =
@@ -746,7 +749,7 @@ struct
         val () =
           if useZ64 then
             let
-              val z64OffRel = IntInf.- (ArchiveIo.position sink, #baseOff w)
+              val z64OffRel = IntInf.- (ByteSink.position sink, #baseOff w)
               val z64 = ByteBuf.new 76
             in
               ByteBuf.pushU32LE (z64, sigZ64Eocd);
@@ -763,7 +766,7 @@ struct
               ByteBuf.pushU32LE (z64, 0w0);
               ByteBuf.pushU64LE (z64, z64OffRel);
               ByteBuf.pushU32LE (z64, 0w1);
-              ArchiveIo.writeBytes (sink, ByteBuf.toVector z64)
+              ByteSink.writeBytes (sink, ByteBuf.toVector z64)
             end
           else ()
 
@@ -782,11 +785,11 @@ struct
           ByteBuf.pushU32LE (eocd, eocdCdOff);
           ByteBuf.pushU16LE (eocd, Word8Vector.length commBytes);
           ByteBuf.pushBytes (eocd, commBytes);
-          ArchiveIo.writeBytes (sink, ByteBuf.toVector eocd)
+          ByteSink.writeBytes (sink, ByteBuf.toVector eocd)
         )
         val () = #finished w := true
       in
-        ArchiveIo.closeSink sink
+        ByteSink.close sink
       end
 
   (* ---- Pull-Based Sequential Streaming Reader ---- *)
@@ -822,11 +825,7 @@ struct
 
   type reader = {
     opts : Zip.read_options,
-    pull : unit -> Word8Vector.vector,
-    buf : Word8Vector.vector ref,
-    pos : int ref,
-    eof : bool ref,
-    totalRead : IntInf.int ref,
+    pb : PullBuf.t,
     entriesSeen : seen_entry list ref,
     atCd : bool ref,
     active : bool ref
@@ -850,67 +849,48 @@ struct
 
   fun newReader (opts : Zip.read_options) (pull : unit -> Word8Vector.vector) : reader =
     {opts = opts,
-     pull = pull,
-     buf = ref (Word8Vector.fromList []),
-     pos = ref 0,
-     eof = ref false,
-     totalRead = ref 0,
+     pb = PullBuf.fromChunks {
+       maxBytes = NONE,
+       nextChunk = fn () =>
+         let val v = pull ()
+         in if Word8Vector.length v = 0 then NONE else SOME (Word8VectorSlice.full v) end
+     },
      entriesSeen = ref [],
      atCd = ref false,
      active = ref false}
 
   fun readFromInstream opts ins =
-    newReader opts (fn () => BinIO.inputN (ins, 16384))
+    {opts = opts,
+     pb = PullBuf.fromInstream {instream = ins, chunkSize = 16384, maxBytes = NONE},
+     entriesSeen = ref [],
+     atCd = ref false,
+     active = ref false}
 
   fun readFromBytes opts data =
-    let val sent = ref false
-    in
-      newReader opts (fn () =>
-        if !sent then Word8Vector.fromList []
-        else (sent := true; data))
-    end
-
-  fun availBytes (r : reader) : int =
-    Word8Vector.length (!(#buf r)) - !(#pos r)
+    {opts = opts,
+     pb = PullBuf.fromBytes data,
+     entriesSeen = ref [],
+     atCd = ref false,
+     active = ref false}
 
   fun ensureAvail (r : reader, need : int) : bool =
-    if availBytes r >= need then true
-    else if !(#eof r) then false
-    else
-      let
-        val rem = Word8VectorSlice.vector (Word8VectorSlice.slice (!(#buf r), !(#pos r), NONE))
-        fun pullMore acc =
-          let val c = #pull r ()
-          in
-            if Word8Vector.length c = 0 then (#eof r := true; Word8Vector.concat (List.rev acc))
-            else
-              let val next = Word8Vector.concat (List.rev (c :: acc))
-              in if Word8Vector.length next >= need then next else pullMore [next] end
-          end
-        val combined = pullMore (if Word8Vector.length rem > 0 then [rem] else [])
-      in
-        #buf r := combined;
-        #pos r := 0;
-        Word8Vector.length combined >= need
-      end
+    PullBuf.ensure (#pb r, need) >= need
 
   fun takeExact (r : reader, n : int, whereMsg : string) : Word8Vector.vector =
     if n = 0 then Word8Vector.fromList []
-    else if not (ensureAvail (r, n)) then
-      fail (Zip.Truncated, NONE, SOME (!(#totalRead r)), "truncated " ^ whereMsg)
     else
-      let
-        val p = !(#pos r)
-        val v = Word8VectorSlice.vector (Word8VectorSlice.slice (!(#buf r), p, SOME n))
-      in
-        #pos r := p + n;
-        #totalRead r := IntInf.+ (!(#totalRead r), IntInf.fromInt n);
-        v
-      end
+      PullBuf.takeExact (#pb r, n)
+      handle PullBuf.UnexpectedEof _ =>
+        fail (Zip.Truncated, NONE, SOME (PullBuf.totalRead (#pb r)), "truncated " ^ whereMsg)
 
   fun peekU32 (r : reader) : Word32.word option =
     if not (ensureAvail (r, 4)) then NONE
-    else SOME (Binary.getU32LE (!(#buf r), !(#pos r)))
+    else
+      let
+        val v = Word8Vector.tabulate (4, fn i => Option.valOf (PullBuf.peekByte (#pb r, i)))
+      in
+        SOME (Binary.getU32LE (v, 0))
+      end
 
   fun decodeLocalExtra (rawExtra : Word8Vector.vector, need64 : bool) =
     let
@@ -939,15 +919,15 @@ struct
   fun nextEntry (r : reader) : stream_entry option =
     if !(#atCd r) then NONE
     else if !(#active r) then
-      fail (Zip.IoError, NONE, SOME (!(#totalRead r)), "previous stream_entry must be drained or skipped first")
+      fail (Zip.IoError, NONE, SOME (PullBuf.totalRead (#pb r)), "previous stream_entry must be drained or skipped first")
     else
       case peekU32 r of
-        NONE => fail (Zip.Truncated, NONE, SOME (!(#totalRead r)), "unexpected EOF before Central Directory")
+        NONE => fail (Zip.Truncated, NONE, SOME (PullBuf.totalRead (#pb r)), "unexpected EOF before Central Directory")
       | SOME s =>
           if s = sigCd orelse s = sigEocd orelse s = sigZ64Eocd then
             (#atCd r := true; NONE)
           else if s <> sigLfh then
-            fail (Zip.CorruptHeader, NONE, SOME (!(#totalRead r)), "expected Local File Header signature in stream")
+            fail (Zip.CorruptHeader, NONE, SOME (PullBuf.totalRead (#pb r)), "expected Local File Header signature in stream")
           else
             let
               val lfh = takeExact (r, 30, "Local File Header")
@@ -963,7 +943,7 @@ struct
               val lims = #limits (#opts r)
               val () =
                 if extraLen > #maxExtraBytes lims then
-                  fail (Zip.CorruptExtraField, NONE, SOME (!(#totalRead r)), "local extra field exceeds maxExtraBytes")
+                  fail (Zip.CorruptExtraField, NONE, SOME (PullBuf.totalRead (#pb r)), "local extra field exceeds maxExtraBytes")
                 else ()
               val rawName = takeExact (r, nameLen, "Local File Header name")
               val rawExtra = takeExact (r, extraLen, "Local File Header extra")
@@ -1311,26 +1291,23 @@ struct
                     fail (Zip.Truncated, SOME (#name info), NONE, "unexpected EOF in streamed entry")
                   else
                     let
-                      val p = !(#pos r)
-                      val b = !(#buf r)
-                      val avail = Int.min (16384, Word8Vector.length b - p)
-                      val rawSl = Word8VectorSlice.slice (b, p, SOME avail)
-                      val (feedSl, isCipher) =
+                      val avail = Int.min (16384, PullBuf.available (#pb r))
+                      val (feedVec, isCipher) =
                         case !(#cipherOpt se) of
-                          NONE => (rawSl, false)
+                          NONE =>
+                            (Word8Vector.tabulate (avail, fn i => Option.valOf (PullBuf.peekByte (#pb r, i))), false)
                         | SOME _ =>
                             (* Under streaming cipher + Data Descriptor, feed 1 byte at a time
-                               near termination or decrypt chunk? Wait: decrypting beyond stream end
-                               would advance cipher state! So for encrypted DD streams, feed 1 byte! *)
-                            (Word8VectorSlice.slice (b, p, SOME 1), true)
+                               so decrypting beyond stream end does not advance cipher state! *)
+                            (Word8Vector.fromList [Option.valOf (PullBuf.peekByte (#pb r, 0))], true)
+                      val feedSl = Word8VectorSlice.full feedVec
                       val compSl =
                         case !(#cipherOpt se) of
                           NONE => feedSl
                         | SOME c => Word8VectorSlice.full (ZipCrypto.processChunk (c, feedSl))
                       val {out, consumed, finished} = #feed dec compSl
-                      val advance = if isCipher then Word8VectorSlice.length feedSl else consumed
-                      val () = #pos r := p + advance
-                      val () = #totalRead r := IntInf.+ (!(#totalRead r), IntInf.fromInt advance)
+                      val advance = if isCipher then 1 else consumed
+                      val _ = PullBuf.drop (#pb r, IntInf.fromInt advance)
                       val () = #compRead se := IntInf.+ (!(#compRead se), IntInf.fromInt advance)
                       val outLen = Word8Vector.length out
                       val () =
@@ -1416,14 +1393,14 @@ struct
     let
       val () =
         if !(#active r) then
-          fail (Zip.IoError, NONE, SOME (!(#totalRead r)), "cannot finishReader while an entry is still active")
+          fail (Zip.IoError, NONE, SOME (PullBuf.totalRead (#pb r)), "cannot finishReader while an entry is still active")
         else ()
       val seen = List.rev (!(#entriesSeen r))
       val expectedCount = List.length seen
 
       fun auditCd (remSeen : seen_entry list) : bool =
         case peekU32 r of
-          NONE => fail (Zip.Truncated, NONE, SOME (!(#totalRead r)), "unexpected EOF in Central Directory")
+          NONE => fail (Zip.Truncated, NONE, SOME (PullBuf.totalRead (#pb r)), "unexpected EOF in Central Directory")
         | SOME s =>
             if s = sigCd then
               let
@@ -1449,19 +1426,19 @@ struct
                 val comp = case z64Opt of SOME {compressedSize = SOME x, ...} => x | _ => Word32.toLargeInt comp32
               in
                 case remSeen of
-                  [] => fail (Zip.LocalCentralMismatch, NONE, SOME (!(#totalRead r)),
+                  [] => fail (Zip.LocalCentralMismatch, NONE, SOME (PullBuf.totalRead (#pb r)),
                               "Central Directory has more entries than Local File Headers")
                 | exp :: rest =>
                     if #checkLocalCentralConsistency (#limits (#opts r)) andalso
                        (rawName <> #rawName exp orelse crc32 <> #crc32 exp orelse
                         comp <> #compSize exp orelse uncomp <> #uncompSize exp) then
-                      fail (Zip.LocalCentralMismatch, SOME (#name exp), SOME (!(#totalRead r)),
+                      fail (Zip.LocalCentralMismatch, SOME (#name exp), SOME (PullBuf.totalRead (#pb r)),
                             "Central Directory entry disagrees with streamed Local File Header")
                     else auditCd rest
               end
             else
               (if not (null remSeen) andalso #checkLocalCentralConsistency (#limits (#opts r)) then
-                 fail (Zip.LocalCentralMismatch, NONE, SOME (!(#totalRead r)),
+                 fail (Zip.LocalCentralMismatch, NONE, SOME (PullBuf.totalRead (#pb r)),
                        "Central Directory has fewer entries than streamed Local File Headers")
                else ();
                true)

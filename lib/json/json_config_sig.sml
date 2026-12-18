@@ -60,6 +60,9 @@ sig
   (* Unbounded limits for trusted large streaming inputs (`JsonStream`). *)
   val unlimited : limits
 
+  (* Default JSON emission options (alias for `compactEmit`). *)
+  val defaultEmit : emit_config
+
   (* Compact RFC 8259 emission options (`indent = NONE`). *)
   val compactEmit : emit_config
 

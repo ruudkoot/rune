@@ -809,7 +809,7 @@ struct
 
       (* ---- Sections 4.20 & 4.21: DAG-memoized <notAllowed/> and <empty/> folding ---- *)
 
-      val foldCache = IntTable.create 256 : simple_pat IntTable.table
+      val foldCache = IntTable.new 256 : simple_pat IntTable.table
       fun foldPat (p as SP (id, node) : simple_pat) : simple_pat =
         case IntTable.find (foldCache, id) of
           SOME r => r
@@ -897,7 +897,7 @@ struct
 
       (* Prune unreachable element definitions using DAG-visited set *)
       val reachableElems = ref IntSet.empty
-      val visitedPats = IntTable.create 256 : unit IntTable.table
+      val visitedPats = IntTable.new 256 : unit IntTable.table
       fun markReach (SP (id, node) : simple_pat) : unit =
         if isSome (IntTable.find (visitedPats, id)) then ()
         else
@@ -921,7 +921,7 @@ struct
 
       val () = markReach foldedStart
 
-      val oldToNew = IntTable.create 64 : int IntTable.table
+      val oldToNew = IntTable.new 64 : int IntTable.table
       val orderedOld = IntSet.toList (!reachableElems)
       val () =
         let
@@ -932,7 +932,7 @@ struct
           assign (orderedOld, 0)
         end
 
-      val remapCache = IntTable.create 256 : simple_pat IntTable.table
+      val remapCache = IntTable.new 256 : simple_pat IntTable.table
       fun remapPat (p as SP (id, node) : simple_pat) : simple_pat =
         case IntTable.find (remapCache, id) of
           SOME r => r
@@ -981,7 +981,7 @@ struct
       fun setBit (mask : int, bit : int) : int =
         Word.toInt (Word.orb (Word.fromInt mask, Word.<< (0w1, Word.fromInt bit)))
 
-      val pathSeen = IntTable.create 512 : unit IntTable.table
+      val pathSeen = IntTable.new 512 : unit IntTable.table
       fun checkPaths (mask : int, SP (id, node) : simple_pat) : unit =
         let
           val key = id * 64 + mask
@@ -1106,7 +1106,7 @@ struct
         | ctGroupable (CtComplex, CtComplex) = SOME CtComplex
         | ctGroupable _ = NONE
 
-      val ctCache = IntTable.create 256 : content_type IntTable.table
+      val ctCache = IntTable.new 256 : content_type IntTable.table
       fun checkContentType (SP (id, node) : simple_pat) : content_type =
         case IntTable.find (ctCache, id) of
           SOME r => r
@@ -1213,7 +1213,7 @@ struct
       val emptySummary : content_summary = {attrs = emptyNcSet, elems = emptyNcSet, hasText = false}
 
       val elemNcSets = Vector.map (fn ed => ncToSet (#nc ed)) finalDefs
-      val ovCache = IntTable.create 256 : content_summary IntTable.table
+      val ovCache = IntTable.new 256 : content_summary IntTable.table
 
       fun checkOverlaps (SP (id, node) : simple_pat) : content_summary =
         case IntTable.find (ovCache, id) of

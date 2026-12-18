@@ -124,11 +124,11 @@ struct
           (NONE, NONE) => NONE
         | (cfgOpt, stOpt) =>
             let
-              val ccfg = Option.getOpt (cfgOpt, CssCascade.defaultMathmlConfig)
+              val ccfg = Option.getOpt (cfgOpt, MathmlCss.defaultMathmlConfig)
               fun optA (k, SOME v) = [XmlBuild.attr (k, v)] | optA (_, NONE) = []
               val attrs = optA ("id", #id a) @ optA ("class", #class a) @ optA ("style", stOpt)
               val xdoc = XmlBuild.doc (XmlBuild.el tagName attrs [])
-              val vec = CssCascade.cascadeDocument ccfg xdoc
+              val vec = XmlCssCascade.cascadeDocument ccfg xdoc
             in if Vector.length vec > 0 then SOME (Vector.sub (vec, 0)) else NONE end
       fun cssProp nm =
         case cssStyleOpt of
@@ -225,7 +225,7 @@ struct
       val cssCfgOpt : CssCascade.config option =
         if null (#cssSheets cfg) then NONE
         else
-          let val dc = CssCascade.defaultMathmlConfig
+          let val dc = MathmlCss.defaultMathmlConfig
           in SOME {
             registry = #registry dc, media = #media dc, matchEnv = #matchEnv dc,
             userAgentSheets = #userAgentSheets dc, authorSheets = #cssSheets cfg,
@@ -242,24 +242,42 @@ struct
 
       fun lastGlyphId ps = firstGlyphId (List.rev ps)
 
+      fun boxMetricsOf (b : layout_box) : FontMath.box_metrics = {
+        widthPt = #widthPt b, ascentPt = #ascentPt b,
+        descentPt = #descentPt b, italicCorrPt = #italicCorrPt b
+      }
+
+      fun liftMathBox (col : Color.t) (mb : FontMath.math_box) : layout_box =
+        let
+          fun convPrim (FontMath.MathGlyph g) =
+                LGlyph {
+                  font = #font g, glyphId = #glyphId g, codepoint = #codepoint g,
+                  sizePt = #sizePt g, xPt = #xPt g, yPt = #yPt g, color = col
+                }
+            | convPrim (FontMath.MathRule r) =
+                LRule {
+                  xPt = #xPt r, yPt = #yPt r,
+                  widthPt = #widthPt r, heightPt = #heightPt r, color = col
+                }
+        in
+          {
+            widthPt = #widthPt mb,
+            ascentPt = #ascentPt mb,
+            descentPt = #descentPt mb,
+            italicCorrPt = #italicCorrPt mb,
+            prims = List.map convPrim (#prims mb)
+          }
+        end
+
       fun glyphMetrics (font : OpenType.font, gid : int, sizePt : real) : {adv : real, asc : real, desc : real} =
         let
-          val m = OpenType.metrics font
-          val fUpm = Real.fromInt (Int.max (1, #unitsPerEm m))
-          val advFu = #advanceWidth (OpenType.horizontalMetric (font, gid))
-          val adv = Real.fromInt advFu * sizePt / fUpm
-          val (asc, desc) =
-            (case #bbox (OpenTypeOutline.glyphOutline (font, gid)) of
-               G.Box {minY, maxY, ...} =>
-                 (Real.max (0.0, maxY * sizePt / fUpm),
-                  Real.max (0.0, (~minY) * sizePt / fUpm))
-             | G.EmptyBox =>
-                 (Real.fromInt (#ascender m) * sizePt / fUpm * 0.72,
-                  Real.fromInt (Int.abs (#descender m)) * sizePt / fUpm * 0.25))
-            handle _ =>
-              (Real.fromInt (#ascender m) * sizePt / fUpm * 0.72,
-               Real.fromInt (Int.abs (#descender m)) * sizePt / fUpm * 0.25)
-        in {adv = adv, asc = asc, desc = desc} end
+          val gm = FontMath.glyphMetricsPt {
+            font = font, mathTable = NONE, glyphId = gid,
+            sizePt = sizePt, emptyAscDescFallback = true
+          }
+        in
+          {adv = #advancePt gm, asc = #ascentPt gm, desc = #descentPt gm}
+        end
 
       fun measureGlyphRun (font : OpenType.font, text : string, sizePt : real, col : Color.t) : layout_box =
         let
@@ -277,19 +295,21 @@ struct
                       | NONE =>
                           let val fb = FontBook.resolveForCodepoint (book, FontBook.mathQuery, cp)
                           in (fb, Option.getOpt (OpenType.glyphId (fb, cp), 0)) end
-                    val {adv, asc, desc} = glyphMetrics (useFont, gid, sizePt)
-                    val ic =
-                      case OT.italicCorrection (mt, gid) of
-                        SOME v => fuToPt (sizePt, v)
-                      | NONE => 0.0
+                    val gm = FontMath.glyphMetricsPt {
+                      font = useFont, mathTable = SOME mt, glyphId = gid,
+                      sizePt = sizePt, emptyAscDescFallback = true
+                    }
                     val gPrim = LGlyph {
                       font = useFont, glyphId = gid, codepoint = SOME cp,
                       sizePt = sizePt, xPt = x, yPt = 0.0, color = col
                     }
-                  in lp (rest, x + adv, Real.max (maxA, asc), Real.max (maxD, desc), ic, gPrim :: acc) end
+                  in
+                    lp (rest, x + #advancePt gm, Real.max (maxA, #ascentPt gm),
+                        Real.max (maxD, #descentPt gm), #italicCorrPt gm, gPrim :: acc)
+                  end
         in lp (cps, 0.0, sizePt * 0.45, 0.0, 0.0, []) end
 
-      (* Vertical or horizontal stretchy operator using OpenType MATH MathVariants + GlyphAssembly *)
+      (* Vertical or horizontal stretchy operator via shared FontMath.stretchGlyph *)
       fun stretchOp (opText : string, isVert : bool, targetPt : real, c : ctx) : layout_box =
         let
           val cps = utf8CodePoints opText
@@ -302,77 +322,17 @@ struct
                | SOME baseGid =>
                    case OT.construction (mt, isVert, baseGid) of
                      NONE => baseBox
-                   | SOME {variants, assembly} =>
-                       let
-                         val targetFu = Real.round (targetPt * upm / Real.max (1.0, #sizePt c))
-                         (* First look for a discrete variant >= targetFu *)
-                         fun findVar [] = NONE
-                           | findVar (v :: vs) =
-                               if #advanceMeasurement v >= targetFu then SOME v
-                               else if null vs then SOME v
-                               else findVar vs
-                         val bestVar = findVar variants
-                       in
-                         case (bestVar, assembly) of
-                           (SOME v, _) =>
-                             if #advanceMeasurement v >= targetFu orelse not (Option.isSome assembly) then
-                               let
-                                 val g = #variantGlyph v
-                                 val {adv, asc, desc} = glyphMetrics (mathFont, g, #sizePt c)
-                                 val axisPt = fuToPt (#sizePt c, #axisHeight mc)
-                                 val dy = if isVert then axisPt - (asc - desc) * 0.5 else 0.0
-                                 val ic = case OT.italicCorrection (mt, g) of SOME k => fuToPt (#sizePt c, k) | NONE => 0.0
-                               in
-                                 {
-                                   widthPt = adv,
-                                   ascentPt = Real.max (0.0, asc + dy),
-                                   descentPt = Real.max (0.0, desc - dy),
-                                   italicCorrPt = ic,
-                                   prims = [LGlyph {font = mathFont, glyphId = g, codepoint = SOME cp, sizePt = #sizePt c, xPt = 0.0, yPt = dy, color = #color c}]
-                                 }
-                               end
-                             else
-                               (* Multi-part GlyphAssembly *)
-                               (case assembly of
-                                  NONE => baseBox
-                                | SOME {italicsCorrection, parts} =>
-                                    if null parts then baseBox
-                                    else
-                                      let
-                                        val mco = Real.fromInt (OT.minConnectorOverlap mt)
-                                        val nonExt = List.filter (fn p => not (#isExtender p)) parts
-                                        val exts = List.filter #isExtender parts
-                                        val nonExtAdv = List.foldl (fn (p, a) => a + Real.fromInt (#fullAdvance p)) 0.0 nonExt
-                                        val extAdv = List.foldl (fn (p, a) => a + Real.fromInt (#fullAdvance p)) 0.0 exts
-                                        val k =
-                                          if extAdv <= mco then 0
-                                          else Int.min (32, Int.max (0, Real.ceil ((Real.fromInt targetFu - nonExtAdv) / Real.max (1.0, extAdv - mco))))
-                                        val expanded = List.concat (List.map (fn p => if #isExtender p then List.tabulate (k, fn _ => p) else [p]) parts)
-                                        val stepOverlap = mco
-                                        fun placeParts ([], pos, maxW, acc) = (pos, maxW, List.rev acc)
-                                          | placeParts (p :: ps, pos, maxW, acc) =
-                                              let
-                                                val fa = fuToPt (#sizePt c, #fullAdvance p)
-                                                val {adv, ...} = glyphMetrics (mathFont, #glyph p, #sizePt c)
-                                                val gp =
-                                                  if isVert then LGlyph {font = mathFont, glyphId = #glyph p, codepoint = NONE, sizePt = #sizePt c, xPt = 0.0, yPt = pos, color = #color c}
-                                                  else LGlyph {font = mathFont, glyphId = #glyph p, codepoint = NONE, sizePt = #sizePt c, xPt = pos, yPt = 0.0, color = #color c}
-                                                val ov = if null ps then 0.0 else fuToPt (#sizePt c, Real.round stepOverlap)
-                                              in placeParts (ps, pos + Real.max (0.1, fa - ov), Real.max (maxW, adv), gp :: acc) end
-                                        val (spanPt, maxW, rawPrims) = placeParts (expanded, 0.0, 0.0, [])
-                                        val axisPt = fuToPt (#sizePt c, #axisHeight mc)
-                                      in
-                                        if isVert then
-                                          let val dy = axisPt - spanPt * 0.5
-                                          in {widthPt = maxW, ascentPt = spanPt * 0.5 + axisPt, descentPt = Real.max (0.0, spanPt * 0.5 - axisPt),
-                                              italicCorrPt = fuToPt (#sizePt c, italicsCorrection),
-                                              prims = List.map (shiftPrim (0.0, dy)) rawPrims} end
-                                        else
-                                          {widthPt = spanPt, ascentPt = #sizePt c * 0.4, descentPt = 0.0,
-                                           italicCorrPt = fuToPt (#sizePt c, italicsCorrection), prims = rawPrims}
-                                      end)
-                         | _ => baseBox
-                       end)
+                   | SOME _ =>
+                       liftMathBox (#color c) (FontMath.stretchGlyph {
+                         mathFont = mathFont,
+                         mathTable = mt,
+                         codepoint = cp,
+                         glyphId = baseGid,
+                         sizePt = #sizePt c,
+                         isVertical = isVert,
+                         targetPt = targetPt,
+                         centerOnAxis = isVert
+                       }))
           | _ => baseBox
         end
 
@@ -539,32 +499,36 @@ struct
                         case linethickness of
                           NONE => ruleTh
                         | SOME l => Real.max (0.0, T.lengthToPt {emPt = sz, exPt = sz * 0.5, refPt = ruleTh} l)
-                      val pad = sz * 0.1
-                      val maxW = Real.max (#widthPt nb, #widthPt db)
-                      val totW = maxW + 2.0 * pad
-                      fun alignX (bw, alOpt) =
-                        case Option.getOpt (alOpt, T.AlignCenter) of
-                          T.AlignLeft => pad
-                        | T.AlignRight => pad + (maxW - bw)
-                        | T.AlignCenter => pad + (maxW - bw) * 0.5
-                      val numGap = fuToPt (sz, if #display c then #fractionNumDisplayStyleGapMin mc else #fractionNumeratorGapMin mc)
-                      val denGap = fuToPt (sz, if #display c then #fractionDenomDisplayStyleGapMin mc else #fractionDenominatorGapMin mc)
-                      val numShift0 = fuToPt (sz, if #display c then #fractionNumeratorDisplayStyleShiftUp mc else #fractionNumeratorShiftUp mc)
-                      val denShift0 = fuToPt (sz, if #display c then #fractionDenominatorDisplayStyleShiftDown mc else #fractionDenominatorShiftDown mc)
-                      val numY = Real.max (numShift0, axisPt + th * 0.5 + numGap + #descentPt nb)
-                      val denY = ~(Real.max (denShift0, #ascentPt db + denGap + th * 0.5 - axisPt))
+                      fun alignInt NONE = 0
+                        | alignInt (SOME T.AlignLeft) = ~1
+                        | alignInt (SOME T.AlignCenter) = 0
+                        | alignInt (SOME T.AlignRight) = 1
+                      val g = FontMath.layoutFractionGeom {
+                        mathTable = mt,
+                        unitsPerEm = Real.round upm,
+                        sizePt = sz,
+                        display = #display c,
+                        ruleThicknessPt = SOME th,
+                        padXPt = sz * 0.1,
+                        numAlign = alignInt numalign,
+                        denAlign = alignInt denomalign,
+                        num = boxMetricsOf nb,
+                        den = boxMetricsOf db
+                      }
                       val barPrims =
-                        if th <= 0.001 then []
-                        else [LRule {xPt = pad * 0.5, yPt = axisPt - th * 0.5, widthPt = maxW + pad, heightPt = th, color = #color c}]
+                        case #rule g of
+                          NONE => []
+                        | SOME r => [LRule {xPt = #xPt r, yPt = #yPt r, widthPt = #widthPt r,
+                                            heightPt = #heightPt r, color = #color c}]
                     in
                       wrapBgAndTag ("mfrac", a, {
-                        widthPt = totW,
-                        ascentPt = numY + #ascentPt nb,
-                        descentPt = Real.max (0.0, ~denY + #descentPt db),
+                        widthPt = #widthPt g,
+                        ascentPt = #ascentPt g,
+                        descentPt = #descentPt g,
                         italicCorrPt = 0.0,
-                        prims = shiftBox (alignX (#widthPt nb, numalign), numY, nb)
+                        prims = shiftBox (#numX g, #numY g, nb)
                                 @ barPrims
-                                @ shiftBox (alignX (#widthPt db, denomalign), denY, db)
+                                @ shiftBox (#denX g, #denY g, db)
                       })
                     end
                 end
@@ -635,39 +599,47 @@ struct
                 let val d = MathmlOpDict.resolve (T.tokenText parts, Option.getOpt (#form moAttrs, MathmlOpDict.inferForm {index = idx, count = count}))
                 in Option.getOpt (#stretchy moAttrs, #stretchy d) andalso not (#accent d) end
             | isVertStretchy _ = false
-          val firstPass = List.tabulate (count, fn i =>
-            let val ch = List.nth (children, i)
-            in if isVertStretchy (ch, i) then NONE else SOME (lay (depth + 1, c, ch)) end)
-          val maxNonStretchAsc = List.foldl (fn (SOME b, m) => Real.max (m, #ascentPt b) | (NONE, m) => m) (#sizePt c * 0.5) firstPass
-          val maxNonStretchDesc = List.foldl (fn (SOME b, m) => Real.max (m, #descentPt b) | (NONE, m) => m) (#sizePt c * 0.15) firstPass
+          val firstPass =
+            let
+              fun build (i, [], acc) = List.rev acc
+                | build (i, ch :: rest, acc) =
+                    let val v = if isVertStretchy (ch, i) then NONE else SOME (lay (depth + 1, c, ch))
+                    in build (i + 1, rest, (ch, v) :: acc) end
+            in build (0, children, []) end
+          val maxNonStretchAsc = List.foldl (fn ((_, SOME b), m) => Real.max (m, #ascentPt b) | ((_, NONE), m) => m) (#sizePt c * 0.5) firstPass
+          val maxNonStretchDesc = List.foldl (fn ((_, SOME b), m) => Real.max (m, #descentPt b) | ((_, NONE), m) => m) (#sizePt c * 0.15) firstPass
           val targetH = maxNonStretchAsc + maxNonStretchDesc
 
           (* Pass 2: measure each item with Operator Dictionary lspace/rspace and linebreak hints *)
-          val items = List.tabulate (count, fn i =>
-            let val ch = List.nth (children, i)
-            in
-              case ch of
-                T.Mo {moAttrs, parts, ...} =>
-                  let
-                    val raw0 = T.tokenText parts
-                    val raw = if #dir c = T.Rtl then mirrorRtl raw0 else raw0
-                    val form = Option.getOpt (#form moAttrs, MathmlOpDict.inferForm {index = i, count = count})
-                    val dict = MathmlOpDict.resolve (raw, form)
-                    val envL = {emPt = #sizePt c, exPt = #sizePt c * 0.5, refPt = #sizePt c}
-                    val ls = if #depth c > 0 then 0.0
-                             else Option.getOpt (Option.map (T.lengthToPt envL) (#lspace moAttrs), MathmlOpDict.mathspaceEm (#lspace dict) * #sizePt c)
-                    val rs = if #depth c > 0 then 0.0
-                             else Option.getOpt (Option.map (T.lengthToPt envL) (#rspace moAttrs), MathmlOpDict.mathspaceEm (#rspace dict) * #sizePt c)
-                    val b =
-                      case List.nth (firstPass, i) of
-                        SOME bx => bx
-                      | NONE => stretchOp (raw, true, targetH, c)
-                    val lb = #linebreak moAttrs
-                    val canBreak = lb <> SOME "nobreak" andalso lb <> SOME "badbreak"
-                    val forceBreak = lb = SOME "newline"
-                  in (ls, rs, b, canBreak, forceBreak) end
-              | _ => (0.0, 0.0, Option.getOpt (List.nth (firstPass, i), emptyBox), false, false)
-            end)
+          val items =
+            let
+              fun build (i, [], acc) = List.rev acc
+                | build (i, (ch, bOpt) :: rest, acc) =
+                    let
+                      val item =
+                        case ch of
+                          T.Mo {moAttrs, parts, ...} =>
+                            let
+                              val raw0 = T.tokenText parts
+                              val raw = if #dir c = T.Rtl then mirrorRtl raw0 else raw0
+                              val form = Option.getOpt (#form moAttrs, MathmlOpDict.inferForm {index = i, count = count})
+                              val dict = MathmlOpDict.resolve (raw, form)
+                              val envL = {emPt = #sizePt c, exPt = #sizePt c * 0.5, refPt = #sizePt c}
+                              val ls = if #depth c > 0 then 0.0
+                                       else Option.getOpt (Option.map (T.lengthToPt envL) (#lspace moAttrs), MathmlOpDict.mathspaceEm (#lspace dict) * #sizePt c)
+                              val rs = if #depth c > 0 then 0.0
+                                       else Option.getOpt (Option.map (T.lengthToPt envL) (#rspace moAttrs), MathmlOpDict.mathspaceEm (#rspace dict) * #sizePt c)
+                              val b =
+                                case bOpt of
+                                  SOME bx => bx
+                                | NONE => stretchOp (raw, true, targetH, c)
+                              val lb = #linebreak moAttrs
+                              val canBreak = lb <> SOME "nobreak" andalso lb <> SOME "badbreak"
+                              val forceBreak = lb = SOME "newline"
+                            in (ls, rs, b, canBreak, forceBreak) end
+                        | _ => (0.0, 0.0, Option.getOpt (bOpt, emptyBox), false, false)
+                    in build (i + 1, rest, item :: acc) end
+            in build (0, firstPass, []) end
 
           fun buildLine (lineItems : (real * real * layout_box * bool * bool) list) : layout_box =
             let
@@ -720,33 +692,36 @@ struct
           val bodyB = layRow (depth + 1, role ^ "-body", T.emptyAttrs, radC, radKids)
           val gap = fuToPt (sz, if #display c then #radicalDisplayStyleVerticalGap mc else #radicalVerticalGap mc)
           val th = Real.max (0.4, fuToPt (sz, #radicalRuleThickness mc))
-          val extra = fuToPt (sz, #radicalExtraAscender mc)
-          val topY = #ascentPt bodyB + gap + th
-          val radH = topY + #descentPt bodyB
+          val radH = #ascentPt bodyB + gap + th + #descentPt bodyB
           val surdB = stretchOp ("\226\136\154", true, radH, c)
-          val surdW = Real.max (#widthPt surdB, sz * 0.55)
-          val (idxPrims, idxW, idxAsc) =
-            case idxOpt of
-              NONE => ([], 0.0, 0.0)
-            | SOME idxNode =>
-                let
-                  val ic = {display = false, cramped = false, depth = 2, sizePt = baseSize * scriptScale (mc, 2),
-                            color = #color c, variant = #variant c, dir = #dir c}
-                  val ib = lay (depth + 1, ic, idxNode)
-                  val kb = fuToPt (sz, #radicalKernBeforeDegree mc)
-                  val ka = fuToPt (sz, #radicalKernAfterDegree mc)
-                  val raiseY = (Real.fromInt (#radicalDegreeBottomRaisePercent mc) / 100.0) * radH - #descentPt bodyB
-                  val w = Real.max (0.0, kb + #widthPt ib + ka)
-                in (shiftBox (kb, raiseY + #descentPt ib, ib), w, raiseY + #ascentPt ib + #descentPt ib) end
-          val xBody = idxW + surdW
-          val vinc = LRule {xPt = xBody - th * 0.5, yPt = topY - th, widthPt = #widthPt bodyB + sz * 0.08, heightPt = th, color = #color c}
+          val degBoxOpt =
+            Option.map (fn idxNode =>
+              let
+                val ic = {display = false, cramped = false, depth = 2, sizePt = baseSize * scriptScale (mc, 2),
+                          color = #color c, variant = #variant c, dir = #dir c}
+              in lay (depth + 1, ic, idxNode) end) idxOpt
+          val g = FontMath.layoutRadicalGeom {
+            mathTable = mt,
+            unitsPerEm = Real.round upm,
+            sizePt = sz,
+            display = #display c,
+            radicand = boxMetricsOf bodyB,
+            surd = boxMetricsOf surdB,
+            degree = Option.map boxMetricsOf degBoxOpt,
+            ruleOverhangPt = sz * 0.08
+          }
+          val degPrims = case degBoxOpt of NONE => [] | SOME db => shiftBox (#degX g, #degY g, db)
+          val vinc = LRule {
+            xPt = #xPt (#rule g), yPt = #yPt (#rule g),
+            widthPt = #widthPt (#rule g), heightPt = #heightPt (#rule g), color = #color c
+          }
         in
           wrapBgAndTag (role, a, {
-            widthPt = xBody + #widthPt bodyB + sz * 0.08,
-            ascentPt = Real.max (topY + extra, Real.max (#ascentPt surdB, idxAsc)),
-            descentPt = Real.max (#descentPt bodyB, #descentPt surdB),
+            widthPt = #widthPt g,
+            ascentPt = #ascentPt g,
+            descentPt = #descentPt g,
             italicCorrPt = 0.0,
-            prims = idxPrims @ shiftBox (idxW, 0.0, surdB) @ [vinc] @ shiftBox (xBody, 0.0, bodyB)
+            prims = degPrims @ shiftBox (#surdX g, #surdY g, surdB) @ [vinc] @ shiftBox (#radX g, 0.0, bodyB)
           })
         end
 
@@ -756,62 +731,39 @@ struct
           val baseB = lay (depth + 1, c, baseNode)
           val subC = scriptCtx (baseSize, mc, c, true)
           val supC = scriptCtx (baseSize, mc, c, #cramped c)
-          val subShift0 = fuToPt (sz, #subscriptShiftDown mc)
-          val supShift0 = fuToPt (sz, if #cramped c then #superscriptShiftUpCramped mc else #superscriptShiftUp mc)
-          val gapMin = fuToPt (sz, #subSuperscriptGapMin mc)
-          val afterSp = fuToPt (sz, #spaceAfterScript mc)
-
           val baseLastGid = lastGlyphId (#prims baseB)
           val baseFirstGid = firstGlyphId (#prims baseB)
+          val isSingle =
+            case #prims baseB of
+              [LGlyph _] => true
+            | _ => false
 
-          fun cornerKern (gidOpt : int option, corner : OT.math_kern_corner, yPt : real) : real =
-            case gidOpt of
-              NONE => 0.0
-            | SOME gid => fuToPt (sz, OT.kern (mt, gid, corner, ptToFu (sz, yPt)))
-
-          fun layoutPair (isPre : bool, sbOpt, spOpt, baseAsc, baseDesc, ic) : layout_box =
+          fun layoutPair (isPre : bool, sbOpt, spOpt) : layout_box =
             let
               val sbB = Option.map (fn n => lay (depth + 1, subC, n)) sbOpt
               val spB = Option.map (fn n => lay (depth + 1, supC, n)) spOpt
-              val (subY, supY) =
-                case (sbB, spB) of
-                  (SOME sb, SOME sp) =>
-                    let
-                      val u0 = Real.max (supShift0, Real.max (baseAsc - fuToPt (sz, #superscriptBaselineDropMax mc), fuToPt (sz, #superscriptBottomMin mc) + #descentPt sp))
-                      val v0 = Real.max (subShift0, Real.max (baseDesc + fuToPt (sz, #subscriptBaselineDropMin mc), #ascentPt sb - fuToPt (sz, #subscriptTopMax mc)))
-                      val curGap = (u0 - #descentPt sp) - (~v0 + #ascentPt sb)
-                      val adj = if curGap < gapMin then (gapMin - curGap) * 0.5 else 0.0
-                    in (~(v0 + adj), u0 + adj) end
-                | (SOME sb, NONE) =>
-                    (~(Real.max (subShift0, Real.max (baseDesc + fuToPt (sz, #subscriptBaselineDropMin mc), #ascentPt sb - fuToPt (sz, #subscriptTopMax mc)))), 0.0)
-                | (NONE, SOME sp) =>
-                    (0.0, Real.max (supShift0, Real.max (baseAsc - fuToPt (sz, #superscriptBaselineDropMax mc), fuToPt (sz, #superscriptBottomMin mc) + #descentPt sp)))
-                | (NONE, NONE) => (0.0, 0.0)
-              val subK =
-                case sbB of
-                  NONE => 0.0
-                | SOME sb =>
-                    if isPre then cornerKern (baseFirstGid, OT.KernBottomLeft, subY + #ascentPt sb)
-                    else cornerKern (baseLastGid, OT.KernBottomRight, subY + #ascentPt sb)
-              val supK =
-                case spB of
-                  NONE => 0.0
-                | SOME sp =>
-                    if isPre then cornerKern (baseFirstGid, OT.KernTopLeft, supY - #descentPt sp)
-                    else cornerKern (baseLastGid, OT.KernTopRight, supY - #descentPt sp)
-              val subX = if isPre then 0.0 else subK
-              val supX = if isPre then 0.0 else ic + supK
-              val w = Real.max (0.0, Real.max (Option.getOpt (Option.map (fn sb => subX + #widthPt sb) sbB, 0.0),
-                                               Option.getOpt (Option.map (fn sp => supX + #widthPt sp) spB, 0.0))) + afterSp
-              val asc = Real.max (0.0, Option.getOpt (Option.map (fn sp => supY + #ascentPt sp) spB, 0.0))
-              val desc = Real.max (0.0, Option.getOpt (Option.map (fn sb => ~subY + #descentPt sb) sbB, 0.0))
+              val g = FontMath.layoutScriptsGeom {
+                mathTable = mt,
+                unitsPerEm = Real.round upm,
+                sizePt = sz,
+                cramped = #cramped c,
+                isPre = isPre,
+                singleChar = isSingle,
+                baseFirstGid = baseFirstGid,
+                baseLastGid = baseLastGid,
+                base = boxMetricsOf baseB,
+                sub = Option.map boxMetricsOf sbB,
+                sup = Option.map boxMetricsOf spB
+              }
               val ps =
-                (case sbB of SOME sb => shiftBox (subX, subY, sb) | NONE => [])
-                @ (case spB of SOME sp => shiftBox (supX, supY, sp) | NONE => [])
-            in {widthPt = w, ascentPt = asc, descentPt = desc, italicCorrPt = 0.0, prims = ps} end
+                (case sbB of SOME sb => shiftBox (#subX g, #subY g, sb) | NONE => [])
+                @ (case spB of SOME sp => shiftBox (#supX g, #supY g, sp) | NONE => [])
+            in
+              {widthPt = #widthPt g, ascentPt = #ascentPt g, descentPt = #descentPt g, italicCorrPt = 0.0, prims = ps}
+            end
 
-          val preBoxes = List.map (fn (sb, sp) => layoutPair (true, sb, sp, #ascentPt baseB, #descentPt baseB, 0.0)) prePairs
-          val postBoxes = List.map (fn (sb, sp) => layoutPair (false, sb, sp, #ascentPt baseB, #descentPt baseB, #italicCorrPt baseB)) postPairs
+          val preBoxes = List.map (fn (sb, sp) => layoutPair (true, sb, sp)) prePairs
+          val postBoxes = List.map (fn (sb, sp) => layoutPair (false, sb, sp)) postPairs
           val all = preBoxes @ [baseB] @ postBoxes
           fun concatH ([], x, ma, md, acc) = {widthPt = x, ascentPt = ma, descentPt = md, italicCorrPt = 0.0, prims = List.rev acc}
             | concatH (b :: bs, x, ma, md, acc) =
@@ -849,18 +801,20 @@ struct
                 | SOME n => SOME (lay (depth + 1, sc, n))
               val underB = layStretchable underOpt
               val overB = layStretchable overOpt
-              val maxW = Real.max (#widthPt baseB, Real.max (Option.getOpt (Option.map #widthPt underB, 0.0), Option.getOpt (Option.map #widthPt overB, 0.0)))
-              val uGap = fuToPt (sz, if isAccent then #overbarVerticalGap mc * 1 div 2 else #upperLimitGapMin mc)
-              val lGap = fuToPt (sz, #lowerLimitGapMin mc)
-              val overY = case overB of SOME ob => #ascentPt baseB + uGap + #descentPt ob | NONE => 0.0
-              val underY = case underB of SOME ub => ~(#descentPt baseB + lGap + #ascentPt ub) | NONE => 0.0
-              val asc = case overB of SOME ob => overY + #ascentPt ob | NONE => #ascentPt baseB
-              val desc = case underB of SOME ub => ~underY + #descentPt ub | NONE => #descentPt baseB
+              val g = FontMath.layoutLimitsGeom {
+                mathTable = mt,
+                unitsPerEm = Real.round upm,
+                sizePt = sz,
+                isAccent = isAccent,
+                base = boxMetricsOf baseB,
+                under = Option.map boxMetricsOf underB,
+                over = Option.map boxMetricsOf overB
+              }
               val ps =
-                shiftBox ((maxW - #widthPt baseB) * 0.5, 0.0, baseB)
-                @ (case overB of SOME ob => shiftBox ((maxW - #widthPt ob) * 0.5, overY, ob) | NONE => [])
-                @ (case underB of SOME ub => shiftBox ((maxW - #widthPt ub) * 0.5, underY, ub) | NONE => [])
-            in wrapBgAndTag (role, a, {widthPt = maxW, ascentPt = asc, descentPt = desc, italicCorrPt = 0.0, prims = ps}) end
+                shiftBox (#baseX g, 0.0, baseB)
+                @ (case overB of SOME ob => shiftBox (#overX g, #overY g, ob) | NONE => [])
+                @ (case underB of SOME ub => shiftBox (#underX g, #underY g, ub) | NONE => [])
+            in wrapBgAndTag (role, a, {widthPt = #widthPt g, ascentPt = #ascentPt g, descentPt = #descentPt g, italicCorrPt = 0.0, prims = ps}) end
         end
 
       and layEnclose (depth, a, c, notations, children) : layout_box =
@@ -911,8 +865,18 @@ struct
           val grid = List.map (fn r => List.map (fn T.Mtd {children, columnalign, ...} =>
             (layRow (depth + 1, "mtd", T.emptyAttrs, cellC, children), columnalign)) (rowCells r)) rows
           val nCols = List.foldl (fn (r, m) => Int.max (m, length r)) 0 grid
-          val colWidths = List.tabulate (nCols, fn j =>
-            List.foldl (fn (r, m) => if j < length r then Real.max (m, #widthPt (#1 (List.nth (r, j)))) else m) 0.0 grid)
+          val colWidthArr = Array.array (nCols, 0.0)
+          val () =
+            List.app (fn r =>
+              let
+                fun upd (_, []) = ()
+                  | upd (j, (b, _) :: br) =
+                      (if #widthPt b > Array.sub (colWidthArr, j) then
+                         Array.update (colWidthArr, j, #widthPt b)
+                       else ();
+                       upd (j + 1, br))
+              in upd (0, r) end) grid
+          val colWidths = Array.foldr (op ::) [] colWidthArr
           val colGap = sz * 0.8
           val rowGap = sz * 0.4
           val pad = if #frame ta = T.LineNone then 0.0 else sz * 0.3

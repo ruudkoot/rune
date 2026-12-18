@@ -1,7 +1,7 @@
 (* Structured MathML parsing, validation, Content MathML, intent, layout, and
    evaluation errors.
 
-   Area: XML
+   Area: XML and Web
 
    See also: `MATHML_LIMITS`, `MATHML_TYPES`, `MATHML_VALIDATE` *)
 signature MATHML_ERROR =

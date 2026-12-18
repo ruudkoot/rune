@@ -1,7 +1,7 @@
 (* ISO/IEC 19757-2 RELAX NG Name Classes with exact Boolean algebra
    (`contains`, `overlap`, `isInfinite`) and human-readable formatting.
 
-   Area: RELAX NG *)
+   Area: XML and Web *)
 signature RNG_NAME_CLASS =
 sig
   (* A simplified RELAX NG name class (ISO/IEC 19757-2 section 6.1). *)

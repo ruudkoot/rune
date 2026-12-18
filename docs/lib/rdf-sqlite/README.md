@@ -8,7 +8,7 @@ direct SPARQL 1.1/1.2 query and update execution.
 
 - [`RdfSqlite`](str/RdfSqlite.md) ([`RDF_SQLITE`](sig/RDF_SQLITE.md)) — persistent and in-memory SQLite-backed quadstore over `Sqlite` and `lib/rdf`.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [c](index/c.md) [d](index/d.md) [l](index/l.md) [m](index/m.md) [o](index/o.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Databases
 

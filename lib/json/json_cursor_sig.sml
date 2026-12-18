@@ -69,11 +69,12 @@ sig
      focused on its parent (or `NONE` if deleting the document root). *)
   val delete : cursor -> cursor option
 
-  (* `insertAfterArray v c` inserts `v` immediately after the focused array element. *)
+  (* `insertAfterArray v c` inserts `v` immediately after the focused array
+     element while keeping focus on the original element. *)
   val insertAfterArray : Json.value -> cursor -> cursor
 
   (* `insertAfterKey (k, v) c` inserts `(k, v)` immediately after the focused
-     object member. *)
+     object member while keeping focus on the original member. *)
   val insertAfterKey : string * Json.value -> cursor -> cursor
 
   (* `setHeaderComment opt c` sets or clears the header comment of the focused node. *)

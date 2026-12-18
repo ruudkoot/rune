@@ -1,6 +1,6 @@
 # signature HTTP_WS
 
-[HTTP](../README.md) &rsaquo; Protocols &rsaquo; **HTTP_WS**
+[HTTP](../README.md) &rsaquo; Networking and protocols &rsaquo; **HTTP_WS**
 
 |  |  |
 | --- | --- |

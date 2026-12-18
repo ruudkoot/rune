@@ -324,7 +324,7 @@ struct
               end
         end) fields
 
-      (* RFC 9204 §4.5.1 Field Section Prefix: Encoded Insert Count + S/Delta Base *)
+      (* RFC 9204 s.4.5.1 Field Section Prefix: Encoded Insert Count + S/Delta Base *)
       val hdr = ByteBuf.new (ByteBuf.length body + 8)
       val ric = !reqInsertCount
       val () =
@@ -455,7 +455,7 @@ struct
         else ()
     in () end
 
-  (* RFC 9204 §4.5.1.1 Decoding Required Insert Count *)
+  (* RFC 9204 s.4.5.1.1 Decoding Required Insert Count *)
   fun decodeRequiredInsertCount (encRic : int, maxTableCap : int, totalInserted : int) : int =
     if encRic = 0 then 0
     else

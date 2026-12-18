@@ -16,21 +16,15 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`Odf`](str/Odf.md) | :> | [`ODF`](sig/ODF.md) |  |  | [lib/odf/odf\_facade.sml](../../../lib/odf/odf_facade.sml) |
 | [`OdfChart`](str/OdfChart.md) | :> | [`ODF_CHART`](sig/ODF_CHART.md) |  |  | [lib/odf/odf\_chart.sml](../../../lib/odf/odf_chart.sml) |
-| [`OdfCrypto`](str/OdfCrypto.md) | :> | [`ODF_CRYPTO`](sig/ODF_CRYPTO.md) |  |  | [lib/odf/odf\_crypto.sml](../../../lib/odf/odf_crypto.sml) |
 | [`OdfDataStyle`](str/OdfDataStyle.md) | :> | [`ODF_DATA_STYLE`](sig/ODF_DATA_STYLE.md) |  |  | [lib/odf/odf\_data\_style.sml](../../../lib/odf/odf_data_style.sml) |
 | [`OdfDraw`](str/OdfDraw.md) | :> | [`ODF_DRAW`](sig/ODF_DRAW.md) |  |  | [lib/odf/odf\_draw.sml](../../../lib/odf/odf_draw.sml) |
 | [`OdfFormula`](str/OdfFormula.md) | :> | [`ODF_FORMULA`](sig/ODF_FORMULA.md) |  |  | [lib/odf/odf\_formula.sml](../../../lib/odf/odf_formula.sml) |
 | [`OdfMath`](str/OdfMath.md) | :> | [`ODF_MATH`](sig/ODF_MATH.md) |  |  | [lib/odf/odf\_math.sml](../../../lib/odf/odf_math.sml) |
-| [`OdfMeta`](str/OdfMeta.md) | :> | [`ODF_META`](sig/ODF_META.md) |  |  | [lib/odf/odf\_meta.sml](../../../lib/odf/odf_meta.sml) |
-| [`OdfNs`](str/OdfNs.md) | :> | [`ODF_NS`](sig/ODF_NS.md) |  |  | [lib/odf/odf\_ns.sml](../../../lib/odf/odf_ns.sml) |
 | [`OdfOdp`](str/OdfOdp.md) | :> | [`ODF_ODP`](sig/ODF_ODP.md) |  |  | [lib/odf/odf\_odp.sml](../../../lib/odf/odf_odp.sml) |
 | [`OdfOds`](str/OdfOds.md) | :> | [`ODF_ODS`](sig/ODF_ODS.md) |  |  | [lib/odf/odf\_ods.sml](../../../lib/odf/odf_ods.sml) |
 | [`OdfOdsStream`](str/OdfOdsStream.md) | :> | [`ODF_ODS_STREAM`](sig/ODF_ODS_STREAM.md) |  |  | [lib/odf/odf\_ods\_stream.sml](../../../lib/odf/odf_ods_stream.sml) |
 | [`OdfOdt`](str/OdfOdt.md) | :> | [`ODF_ODT`](sig/ODF_ODT.md) |  |  | [lib/odf/odf\_odt.sml](../../../lib/odf/odf_odt.sml) |
-| [`OdfPackage`](str/OdfPackage.md) | :> | [`ODF_PACKAGE`](sig/ODF_PACKAGE.md) |  |  | [lib/odf/odf\_package.sml](../../../lib/odf/odf_package.sml) |
-| [`OdfSig`](str/OdfSig.md) | :> | [`ODF_SIG`](sig/ODF_SIG.md) |  |  | [lib/odf/odf\_sig.sml](../../../lib/odf/odf_sig.sml) |
 | [`OdfStyle`](str/OdfStyle.md) | :> | [`ODF_STYLE`](sig/ODF_STYLE.md) |  |  | [lib/odf/odf\_style.sml](../../../lib/odf/odf_style.sml) |
-| [`OdfUnit`](str/OdfUnit.md) | :> | [`ODF_UNIT`](sig/ODF_UNIT.md) |  |  | [lib/odf/odf\_unit.sml](../../../lib/odf/odf_unit.sml) |
 | [`OdfValidate`](str/OdfValidate.md) | :> | [`ODF_VALIDATE`](sig/ODF_VALIDATE.md) |  |  | [lib/odf/odf\_validate.sml](../../../lib/odf/odf_validate.sml) |
 
 ---

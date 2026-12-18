@@ -1,12 +1,12 @@
 # structure Rsa
 
-[Cryptographic Primitives](../README.md) &rsaquo; Cryptography &rsaquo; [Structures](../structures.md) &rsaquo; **Rsa**
+[Cryptographic Primitives](../README.md) &rsaquo; Cryptography and digests &rsaquo; [Structures](../structures.md) &rsaquo; **Rsa**
 
 |  |  |
 | --- | --- |
 | Signature | [`RSA`](../sig/RSA.md) |
 | Status | required |
-| Members | 18 |
+| Members | 16 |
 | Tests | not listed |
 | Source | [lib/crypto/rsa.sml](../../../../lib/crypto/rsa.sml) |
 
@@ -25,24 +25,22 @@ What each means is on [`RSA`](../sig/RSA.md); the types are this structure's own
 
 |  | Member | Is |
 | --- | --- | --- |
-| datatype | [`hash_alg`](../sig/RSA.md#type-hash_alg) | `Sha1` &#124; `Sha224` &#124; `Sha256` &#124; `Sha384` &#124; `Sha512` |
 | type | [`private_key`](../sig/RSA.md#type-private_key) | `{d : IntInf.int, dP : IntInf.int option, dQ : IntInf.int option, e : IntInf.int, n : IntInf.int, p : IntInf.int option, q : IntInf.int option, qInv : IntInf.int option}` |
 | type | [`public_key`](../sig/RSA.md#type-public_key) | `{e : IntInf.int, n : IntInf.int}` |
-| exception | [`RsaError`](../sig/RSA.md#exn-rsaerror) | `of {code : string, message : string}` |
-| val | [`decryptOaep`](../sig/RSA.md#val-decryptoaep) | `CryptoRandom.source -> {ciphertext : Word8Vector.vector, hash : hash_alg, key : private_key, label : Word8Vector.vector, mgfHash : hash_alg} -> Word8Vector.vector option` |
+| val | [`decryptOaep`](../sig/RSA.md#val-decryptoaep) | `CryptoRandom.source -> {ciphertext : Word8Vector.vector, hash : CryptoHash.alg, key : private_key, label : Word8Vector.vector, mgfHash : CryptoHash.alg} -> Word8Vector.vector option` |
 | val | [`decryptPkcs1v15`](../sig/RSA.md#val-decryptpkcs1v15) | `CryptoRandom.source -> {ciphertext : Word8Vector.vector, key : private_key} -> Word8Vector.vector option` |
-| val | [`encryptOaep`](../sig/RSA.md#val-encryptoaep) | `CryptoRandom.source -> {hash : hash_alg, key : public_key, label : Word8Vector.vector, mgfHash : hash_alg, plaintext : Word8Vector.vector} -> Word8Vector.vector` |
+| val | [`encryptOaep`](../sig/RSA.md#val-encryptoaep) | `CryptoRandom.source -> {hash : CryptoHash.alg, key : public_key, label : Word8Vector.vector, mgfHash : CryptoHash.alg, plaintext : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`encryptPkcs1v15`](../sig/RSA.md#val-encryptpkcs1v15) | `CryptoRandom.source -> {key : public_key, plaintext : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`fromCrt`](../sig/RSA.md#val-fromcrt) | `{d : IntInf.int, e : IntInf.int, n : IntInf.int, p : IntInf.int, q : IntInf.int} -> private_key` |
 | val | [`generateKey`](../sig/RSA.md#val-generatekey) | `CryptoRandom.source -> {bits : int, e : IntInf.int} -> private_key` |
 | val | [`keyBits`](../sig/RSA.md#val-keybits) | `public_key -> int` |
 | val | [`publicOf`](../sig/RSA.md#val-publicof) | `private_key -> public_key` |
-| val | [`signPkcs1v15`](../sig/RSA.md#val-signpkcs1v15) | `CryptoRandom.source -> {hash : hash_alg, key : private_key, message : Word8Vector.vector} -> Word8Vector.vector` |
-| val | [`signPss`](../sig/RSA.md#val-signpss) | `CryptoRandom.source -> {hash : hash_alg, key : private_key, message : Word8Vector.vector, mgfHash : hash_alg, saltLen : int} -> Word8Vector.vector` |
+| val | [`signPkcs1v15`](../sig/RSA.md#val-signpkcs1v15) | `CryptoRandom.source -> {hash : CryptoHash.alg, key : private_key, message : Word8Vector.vector} -> Word8Vector.vector` |
+| val | [`signPss`](../sig/RSA.md#val-signpss) | `CryptoRandom.source -> {hash : CryptoHash.alg, key : private_key, message : Word8Vector.vector, mgfHash : CryptoHash.alg, saltLen : int} -> Word8Vector.vector` |
 | val | [`validatePrivateKey`](../sig/RSA.md#val-validateprivatekey) | `private_key -> bool` |
 | val | [`validatePublicKey`](../sig/RSA.md#val-validatepublickey) | `{maxBits : int, minBits : int} -> public_key -> bool` |
-| val | [`verifyPkcs1v15`](../sig/RSA.md#val-verifypkcs1v15) | `{hash : hash_alg, key : public_key, message : Word8Vector.vector, sigBytes : Word8Vector.vector} -> bool` |
-| val | [`verifyPss`](../sig/RSA.md#val-verifypss) | `{hash : hash_alg, key : public_key, message : Word8Vector.vector, mgfHash : hash_alg, saltLen : int option, sigBytes : Word8Vector.vector} -> bool` |
+| val | [`verifyPkcs1v15`](../sig/RSA.md#val-verifypkcs1v15) | `{hash : CryptoHash.alg, key : public_key, message : Word8Vector.vector, sigBytes : Word8Vector.vector} -> bool` |
+| val | [`verifyPss`](../sig/RSA.md#val-verifypss) | `{hash : CryptoHash.alg, key : public_key, message : Word8Vector.vector, mgfHash : CryptoHash.alg, saltLen : int option, sigBytes : Word8Vector.vector} -> bool` |
 
 ---
 

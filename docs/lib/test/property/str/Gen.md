@@ -1,6 +1,6 @@
 # structure Gen
 
-[Property testing](../README.md) &rsaquo; Property testing &rsaquo; [Structures](../structures.md) &rsaquo; **Gen**
+[Property testing](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **Gen**
 
 |  |  |
 | --- | --- |

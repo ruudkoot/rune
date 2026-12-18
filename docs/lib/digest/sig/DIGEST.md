@@ -1,6 +1,6 @@
 # signature DIGEST
 
-[Digests](../README.md) &rsaquo; Digests &rsaquo; **DIGEST**
+[Digests](../README.md) &rsaquo; Cryptography and digests &rsaquo; **DIGEST**
 
 |  |  |
 | --- | --- |

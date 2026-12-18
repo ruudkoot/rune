@@ -356,7 +356,7 @@ struct
             let fun lp k = k >= nn orelse (String.sub (hay, i + k) = String.sub (needle, k) andalso lp (k + 1))
             in lp 0 end
           fun loop (i, cnt) =
-            if i > hn - nn then (CharBuf.pushString (buf, String.extract (hay, i, NONE)); (CharBuf.contents buf, cnt))
+            if i > hn - nn then (CharBuf.pushString (buf, String.extract (hay, i, NONE)); (CharBuf.toString buf, cnt))
             else if matchAt i then (CharBuf.pushString (buf, rep); loop (i + nn, cnt + 1))
             else (CharBuf.pushChar (buf, String.sub (hay, i)); loop (i + 1, cnt))
         in loop (0, 0) end

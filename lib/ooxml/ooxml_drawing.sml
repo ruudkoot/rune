@@ -482,27 +482,25 @@ struct
       | _ => SOME (rect ())
     end
 
-  (* ---- Image dimension probing via lib/png, lib/jpeg, lib/tiff ---- *)
+  (* ---- Image dimension probing via lib/image ImageProbe ---- *)
 
   fun probeImageEmu (bytes : Word8Vector.vector) =
     let
       (* Default 96 DPI: 1 pixel = 9525 EMU *)
       fun pxToEmu px = IntInf.* (IntInf.fromInt px, IntInf.fromInt 9525)
     in
-      let val h = Png.inspectHeader bytes
-      in SOME {contentType = "image/png", extension = "png", cx = pxToEmu (#width h), cy = pxToEmu (#height h)} end
-      handle _ =>
-        (let val h = Jpeg.inspectHeader bytes
-         in SOME {contentType = "image/jpeg", extension = "jpeg", cx = pxToEmu (#width h), cy = pxToEmu (#height h)} end
-         handle _ =>
-           (let val ps = Tiff.inspectHeaders bytes
-            in
-              if Vector.length ps > 0 then
-                let val p0 = Vector.sub (ps, 0)
-                in SOME {contentType = "image/tiff", extension = "tiff", cx = pxToEmu (#width p0), cy = pxToEmu (#height p0)} end
-              else NONE
-            end
-            handle _ => NONE))
+      case ImageProbe.probe bytes of
+        NONE => NONE
+      | SOME h =>
+          let
+            val (ct, ext) =
+              case #format h of
+                ImageProbe.FormatPng => ("image/png", "png")
+              | ImageProbe.FormatJpeg => ("image/jpeg", "jpeg")
+              | ImageProbe.FormatTiff => ("image/tiff", "tiff")
+          in
+            SOME {contentType = ct, extension = ext, cx = pxToEmu (#width h), cy = pxToEmu (#height h)}
+          end
     end
 
   (* ---- WordprocessingDrawing (wp:inline / wp:anchor) ---- *)

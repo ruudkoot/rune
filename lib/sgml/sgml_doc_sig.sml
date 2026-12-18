@@ -25,12 +25,13 @@ sig
      false`), materialize omitted tags only when required, preserve quotes. *)
   val defaultEditOptions : edit_options
 
-  (* Exact byte-preservation statistics comparing rendered output to input. *)
+  (* Uniform diff summary reporting preserved-vs-rewritten bytes and node counts. *)
   type diff_stats = {
-    originalBytes : int,
-    updatedBytes : int,
+    totalBytes : int,
     preservedBytes : int,
-    changedSpans : int
+    rewrittenNodes : int,
+    insertedNodes : int,
+    deletedNodes : int
   }
 
   (* ---- Lossless parsing & verbatim serialization ---- *)
@@ -46,7 +47,8 @@ sig
   (* `parseBytes cfg bv` parses raw bytes `bv`, recording BOM & encoding. *)
   val parseBytes : SgmlConfig.config -> Word8Vector.vector -> doc
 
-  (* `parseFile cfg path` reads and parses `path` into a lossless CST. *)
+  (* `parseFile cfg path` reads and parses `path` into a lossless CST via
+     `FileIo`. *)
   val parseFile : SgmlConfig.config -> string -> doc
 
   (* `toString d` renders `d` as UTF-8, copying every untouched byte verbatim. *)
@@ -58,7 +60,7 @@ sig
   (* `toSgml d` projects `d` to its current logical `Sgml.document`. *)
   val toSgml : doc -> Sgml.document
 
-  (* `diffStats d` computes preserved-vs-changed byte metrics for `d`. *)
+  (* `diffStats d` computes preserved-vs-rewritten byte and node metrics for `d`. *)
   val diffStats : doc -> diff_stats
 
   (* `validate d` re-validates the rendered CST against its declaration & DTD. *)
@@ -66,71 +68,71 @@ sig
 
   (* ---- Surgical minimal-diff updates ---- *)
 
-  (* `setAttr p name value d` updates or inserts attribute `name` on the
+  (* `setAttr (d, p, name, value)` updates or inserts attribute `name` on the
      element at `p`, preserving quote style, case, and sibling attributes. *)
-  val setAttr : SgmlPath.path -> string -> string -> doc -> doc
+  val setAttr : doc * SgmlPath.path * string * string -> doc
 
-  (* `setAttrWith opts p name value d` updates attribute `name` under `opts`. *)
-  val setAttrWith : edit_options -> SgmlPath.path -> string -> string -> doc -> doc
+  (* `setAttrWith opts (d, p, name, value)` updates attribute `name` under `opts`. *)
+  val setAttrWith : edit_options -> doc * SgmlPath.path * string * string -> doc
 
-  (* `setBoolAttr p token present d` toggles a minimized boolean attribute. *)
-  val setBoolAttr : SgmlPath.path -> string -> bool -> doc -> doc
+  (* `setBoolAttr (d, p, token, present)` toggles a minimized boolean attribute. *)
+  val setBoolAttr : doc * SgmlPath.path * string * bool -> doc
 
-  (* `removeAttr p name d` removes attribute `name` from the element at `p`. *)
-  val removeAttr : SgmlPath.path -> string -> doc -> doc
+  (* `removeAttr (d, p, name)` removes attribute `name` from the element at `p`. *)
+  val removeAttr : doc * SgmlPath.path * string -> doc
 
-  (* `setText p text d` replaces the direct text content of the element at `p`. *)
-  val setText : SgmlPath.path -> string -> doc -> doc
+  (* `setText (d, p, text)` replaces the direct text content of the element at `p`. *)
+  val setText : doc * SgmlPath.path * string -> doc
 
-  (* `appendChild p n d` appends child node `n` inside the element at `p`. *)
-  val appendChild : SgmlPath.path -> Sgml.node -> doc -> doc
+  (* `appendChild (d, p, n)` appends child node `n` inside the element at `p`. *)
+  val appendChild : doc * SgmlPath.path * Sgml.node -> doc
 
-  (* `prependChild p n d` prepends child node `n` inside the element at `p`. *)
-  val prependChild : SgmlPath.path -> Sgml.node -> doc -> doc
+  (* `prependChild (d, p, n)` prepends child node `n` inside the element at `p`. *)
+  val prependChild : doc * SgmlPath.path * Sgml.node -> doc
 
-  (* `insertBefore p n d` inserts sibling `n` immediately before `p`. *)
-  val insertBefore : SgmlPath.path -> Sgml.node -> doc -> doc
+  (* `insertBefore (d, p, n)` inserts sibling `n` immediately before `p`. *)
+  val insertBefore : doc * SgmlPath.path * Sgml.node -> doc
 
-  (* `insertAfter p n d` inserts sibling `n` immediately after `p`. *)
-  val insertAfter : SgmlPath.path -> Sgml.node -> doc -> doc
+  (* `insertAfter (d, p, n)` inserts sibling `n` immediately after `p`. *)
+  val insertAfter : doc * SgmlPath.path * Sgml.node -> doc
 
-  (* `replaceNode p n d` replaces the node at `p` with `n`. *)
-  val replaceNode : SgmlPath.path -> Sgml.node -> doc -> doc
+  (* `replaceNode (d, p, n)` replaces the node at `p` with `n`. *)
+  val replaceNode : doc * SgmlPath.path * Sgml.node -> doc
 
-  (* `deleteNode p d` deletes the node at `p` cleanly. *)
-  val deleteNode : SgmlPath.path -> doc -> doc
+  (* `deleteNode (d, p)` deletes the node at `p` cleanly. *)
+  val deleteNode : doc * SgmlPath.path -> doc
 
-  (* `renameElement p newGi d` renames the element at `p`, keeping tags valid. *)
-  val renameElement : SgmlPath.path -> string -> doc -> doc
+  (* `renameElement (d, p, newGi)` renames the element at `p`, keeping tags valid. *)
+  val renameElement : doc * SgmlPath.path * string -> doc
 
   (* ---- Prolog, comment, marked-section, and internal DTD subset edits ---- *)
 
-  (* `setComment idx text d` updates the `idx`-th comment (0-based) in place. *)
-  val setComment : int -> string -> doc -> doc
+  (* `setComment (d, idx, text)` updates the `idx`-th comment (0-based) in place. *)
+  val setComment : doc * int * string -> doc
 
-  (* `setPI idx data d` updates the `idx`-th processing instruction (0-based) in place. *)
-  val setPI : int -> string -> doc -> doc
+  (* `setPI (d, idx, data)` updates the `idx`-th processing instruction (0-based) in place. *)
+  val setPI : doc * int * string -> doc
 
-  (* `setMarkedSectionStatus idx status d` flips the status keyword of the
+  (* `setMarkedSectionStatus (d, idx, status)` flips the status keyword of the
      `idx`-th marked section (0-based, e.g. `MsIgnore` <-> `MsInclude`) in place. *)
-  val setMarkedSectionStatus : int -> SgmlStream.marked_section_status -> doc -> doc
+  val setMarkedSectionStatus : doc * int * SgmlStream.marked_section_status -> doc
 
-  (* `setInternalEntity name value d` updates internal `<!ENTITY name "...">`
+  (* `setInternalEntity (d, name, value)` updates internal `<!ENTITY name "...">`
      in the internal DTD subset in place while preserving quotes & comments. *)
-  val setInternalEntity : string -> string -> doc -> doc
+  val setInternalEntity : doc * string * string -> doc
 
-  (* `addInternalEntity name value d` inserts `<!ENTITY name "...">` into the
+  (* `addInternalEntity (d, name, value)` inserts `<!ENTITY name "...">` into the
      internal DTD subset (creating `[ ... ]` cleanly if absent). *)
-  val addInternalEntity : string -> string -> doc -> doc
+  val addInternalEntity : doc * string * string -> doc
 
-  (* `deleteInternalEntity name d` removes `<!ENTITY name ...>` from the
+  (* `deleteInternalEntity (d, name)` removes `<!ENTITY name ...>` from the
      internal DTD subset. *)
-  val deleteInternalEntity : string -> doc -> doc
+  val deleteInternalEntity : doc * string -> doc
 
-  (* ---- Atomic POSIX persistence ---- *)
+  (* ---- Atomic file persistence ---- *)
 
-  (* `writeFile path d` atomically writes `toBytes d` to `path` via sibling
-     temp file, `Posix.IO.fsync`, and `OS.FileSys.rename`. *)
+  (* `writeFile path d` atomically writes `toBytes d` to `path` via
+     `FileIo.writeBytesAtomic`. *)
   val writeFile : string -> doc -> unit
 
   (* `updateFile cfg path f` parses `path`, applies `f`, and atomically writes

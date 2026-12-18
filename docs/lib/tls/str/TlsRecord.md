@@ -1,6 +1,6 @@
 # structure TlsRecord
 
-[Transport Layer Security](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **TlsRecord**
+[Transport Layer Security](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **TlsRecord**
 
 |  |  |
 | --- | --- |

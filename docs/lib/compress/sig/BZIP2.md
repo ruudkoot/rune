@@ -1,6 +1,6 @@
 # signature BZIP2
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **BZIP2**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **BZIP2**
 
 |  |  |
 | --- | --- |

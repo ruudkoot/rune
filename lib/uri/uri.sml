@@ -115,88 +115,14 @@ struct
   fun isSchemeChar c = isAlpha c orelse isDigit c orelse c = #"+" orelse c = #"-" orelse c = #"."
 
   fun validateIPv4 (s, start, stop) =
-    let
-      fun parseOctet (i, count) =
-        if i >= stop then false
-        else
-          let
-            fun digits (j, acc, n) =
-              if j < stop andalso isDigit (String.sub (s, j)) then
-                if n >= 3 then (j, ~1, n + 1)
-                else digits (j + 1, acc * 10 + (Char.ord (String.sub (s, j)) - Char.ord #"0"), n + 1)
-              else (j, acc, n)
-            val (j, v, n) = digits (i, 0, 0)
-            val leadingZero = n > 1 andalso String.sub (s, i) = #"0"
-          in
-            if n = 0 orelse n > 3 orelse v < 0 orelse v > 255 orelse leadingZero then false
-            else if count = 3 then j = stop
-            else if j < stop andalso String.sub (s, j) = #"." then parseOctet (j + 1, count + 1)
-            else false
-          end
-    in
-      parseOctet (start, 0)
-    end
+    case IpAddr.fromString (String.substring (s, start, stop - start)) of
+      SOME ip => IpAddr.version ip = IpAddr.V4
+    | NONE => false
 
   fun validateIPv6 (s, start, stop) =
-    let
-      val sub = String.substring (s, start, stop - start)
-      val n = size sub
-      fun splitDoubleColon () =
-        let
-          fun find (i, found) =
-            if i + 1 >= n then found
-            else if String.sub (sub, i) = #":" andalso String.sub (sub, i + 1) = #":" then
-              case found of
-                NONE => find (i + 2, SOME i)
-              | SOME _ => SOME ~1
-            else find (i + 1, found)
-        in
-          find (0, NONE)
-        end
-
-      fun isH16 tok =
-        let val m = size tok
-        in m >= 1 andalso m <= 4 andalso CharVector.all isHex tok end
-
-      fun countPart (part, allowV4) =
-        if part = "" then SOME 0
-        else
-          let
-            val toks = String.fields (fn c => c = #":") part
-            fun check [] = SOME 0
-              | check [last] =
-                  if allowV4 andalso CharVector.exists (fn c => c = #".") last then
-                    if validateIPv4 (last, 0, size last) then SOME 2 else NONE
-                  else if isH16 last then SOME 1
-                  else NONE
-              | check (t :: rest) =
-                  if isH16 t then
-                    case check rest of SOME k => SOME (k + 1) | NONE => NONE
-                  else NONE
-          in
-            check toks
-          end
-    in
-      if n = 0 then false
-      else
-        case splitDoubleColon () of
-          SOME ~1 => false
-        | NONE =>
-            (case countPart (sub, true) of SOME 8 => true | _ => false)
-        | SOME idx =>
-            let
-              val left = String.substring (sub, 0, idx)
-              val right = String.extract (sub, idx + 2, NONE)
-            in
-              if (left <> "" andalso String.sub (left, 0) = #":")
-                 orelse (right <> "" andalso String.sub (right, size right - 1) = #":")
-              then false
-              else
-                case (countPart (left, false), countPart (right, true)) of
-                  (SOME l, SOME r) => l + r <= 7
-                | _ => false
-            end
-    end
+    case IpAddr.fromString (String.substring (s, start, stop - start)) of
+      SOME ip => IpAddr.version ip = IpAddr.V6
+    | NONE => false
 
   fun validateIPvFuture (s, start, stop) =
     if start >= stop orelse (String.sub (s, start) <> #"v" andalso String.sub (s, start) <> #"V") then false
@@ -501,6 +427,32 @@ struct
           recompose {scheme = tScheme, authority = tAuth, path = tPath,
                      query = tQuery, fragment = #fragment reference}
         end
+
+  fun resolveSchemeless {base : t, reference : t} : t =
+    if Option.isSome (#scheme base) then
+      resolve {base = base, reference = reference}
+    else
+      case #scheme reference of
+        SOME _ => reference
+      | NONE =>
+          let
+            val (tAuth, tPath, tQuery) =
+              case #authority reference of
+                SOME ra => (SOME ra, removeDotSegments (#path reference), #query reference)
+              | NONE =>
+                  if #path reference = "" then
+                    (#authority base, #path base,
+                     case #query reference of SOME rq => SOME rq | NONE => #query base)
+                  else if String.sub (#path reference, 0) = #"/" then
+                    (#authority base, removeDotSegments (#path reference), #query reference)
+                  else
+                    (#authority base,
+                     removeDotSegments (mergePaths (#authority base, #path base, #path reference)),
+                     #query reference)
+          in
+            recompose {scheme = NONE, authority = tAuth, path = tPath,
+                       query = tQuery, fragment = #fragment reference}
+          end
 
   fun relativize {base : t, target : t} : t =
     if #scheme base <> #scheme target orelse #authority base <> #authority target orelse not (Option.isSome (#scheme base)) then

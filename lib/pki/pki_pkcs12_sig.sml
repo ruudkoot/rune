@@ -2,7 +2,7 @@
    reader and writer supporting both modern OpenSSL 3 PBES2 + AES-256-CBC +
    HMAC-SHA256 and legacy 3DES-CBC / RC2-40-CBC + HMAC-SHA1.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature PKI_PKCS12 =
 sig
   (* Decoded contents of a PKCS#12 keystore bundle. *)

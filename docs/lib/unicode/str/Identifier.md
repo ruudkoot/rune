@@ -1,6 +1,6 @@
 # structure Identifier
 
-[Unicode](../README.md) &rsaquo; Unicode &rsaquo; [Structures](../structures.md) &rsaquo; **Identifier**
+[Unicode](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **Identifier**
 
 |  |  |
 | --- | --- |

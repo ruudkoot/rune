@@ -58,7 +58,7 @@ What each means is on [`ASN1`](../sig/ASN1.md); the types are this structure's o
 | val | [`parseTlvWith`](../sig/ASN1.md#val-parsetlvwith) | `Asn1Config.config -> Word8Vector.vector -> tlv` |
 | val | [`parseValueNotation`](../sig/ASN1.md#val-parsevaluenotation) | `string -> value` |
 | val | [`parseWith`](../sig/ASN1.md#val-parsewith) | `Asn1Config.config -> Word8Vector.vector -> value` |
-| val | [`pretty`](../sig/ASN1.md#val-pretty) | `value -> string` |
+| val | [`pretty`](../sig/ASN1.md#val-pretty) | `int -> value -> string` |
 | val | [`prettyWith`](../sig/ASN1.md#val-prettywith) | `{hexUppercase : bool, indent : int, lineEnding : string, pemLineWidth : int, resolveOidNames : bool, width : int} -> value -> string` |
 | val | [`realFromIeee`](../sig/ASN1.md#val-realfromieee) | `real -> real_val` |
 | val | [`realToIeee`](../sig/ASN1.md#val-realtoieee) | `real_val -> real` |

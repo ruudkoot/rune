@@ -1,6 +1,6 @@
 # signature ARJ
 
-[ARJ archives](../README.md) &rsaquo; Compression &rsaquo; **ARJ**
+[ARJ archives](../README.md) &rsaquo; Compression and archives &rsaquo; **ARJ**
 
 |  |  |
 | --- | --- |
@@ -140,7 +140,7 @@ sig
     <a href="#fld-chapter_info.timestamp">timestamp</a> : DateTime.instant option,
     <a href="#fld-chapter_info.entrycount">entryCount</a> : int
   }
-  datatype <a href="#type-issue_severity">issue_severity</a> = <a href="#con-severityerror">SeverityError</a> | <a href="#con-severitywarning">SeverityWarning</a>
+  datatype <a href="#type-issue_severity">issue_severity</a> = datatype ArchiveFs.issue_severity
   type <a href="#type-validation_issue">validation_issue</a> = {
     <a href="#fld-validation_issue.severity">severity</a> : issue_severity,
     <a href="#fld-validation_issue.kind">kind</a> : error_kind,
@@ -200,8 +200,8 @@ sig
   val <a href="#val-openbyteswith">openBytesWith</a> : read_options -&gt; Word8Vector.vector -&gt; archive
   val <a href="#val-openfile">openFile</a> : string -&gt; archive
   val <a href="#val-openfilewith">openFileWith</a> : read_options -&gt; string -&gt; archive
-  val <a href="#val-opensource">openSource</a> : read_options -&gt; ArchiveIo.source -&gt; archive
-  val <a href="#val-openvolumes">openVolumes</a> : read_options -&gt; ArchiveIo.source list -&gt; archive
+  val <a href="#val-opensource">openSource</a> : read_options -&gt; ByteSource.source -&gt; archive
+  val <a href="#val-openvolumes">openVolumes</a> : read_options -&gt; ByteSource.source list -&gt; archive
   val <a href="#val-openvolumefiles">openVolumeFiles</a> : read_options -&gt; string list -&gt; archive
   val <a href="#val-discovervolumepaths">discoverVolumePaths</a> : string -&gt; string list
   val <a href="#val-close">close</a> : archive -&gt; unit
@@ -246,7 +246,7 @@ end
 type archive
 ```
 
-An open random-access single- or multi-volume ARJ archive backed by [`ArchiveIo.source`](../../archive/sig/ARCHIVE_IO.md#type-source).
+An open random-access single- or multi-volume ARJ archive backed by [`ByteSource.source`](../../io/sig/BYTE_SOURCE.md#type-source).
 
 ### <a name="type-error_kind"></a>`error_kind`
 
@@ -540,15 +540,10 @@ Chapter metadata recorded in an ARJ 2.50+ chapter archive.
 ### <a name="type-issue_severity"></a>`issue_severity`
 
 ```sml
-datatype issue_severity = SeverityError | SeverityWarning
+datatype issue_severity = datatype ArchiveFs.issue_severity
 ```
 
-Severity of an archive validation finding.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-severityerror"></a>`SeverityError` |  |  |
-| <a name="con-severitywarning"></a>`SeverityWarning` |  |  |
+Severity of an archive validation finding (shared with [`ArchiveFs`](../../archive/str/ArchiveFs.md)).
 
 ### <a name="type-validation_issue"></a>`validation_issue`
 
@@ -759,7 +754,7 @@ val openFileWith : read_options -> string -> archive
 ### <a name="val-opensource"></a>`openSource`
 
 ```sml
-val openSource : read_options -> ArchiveIo.source -> archive
+val openSource : read_options -> ByteSource.source -> archive
 ```
 
 `openSource opts src` opens an ARJ archive backed by `src` under `opts`.
@@ -767,7 +762,7 @@ val openSource : read_options -> ArchiveIo.source -> archive
 ### <a name="val-openvolumes"></a>`openVolumes`
 
 ```sml
-val openVolumes : read_options -> ArchiveIo.source list -> archive
+val openVolumes : read_options -> ByteSource.source list -> archive
 ```
 
 `openVolumes opts srcs` opens an ordered multi-volume ARJ archive sequence (`[.arj, .a01, .a02, ...]`).
@@ -794,7 +789,7 @@ val discoverVolumePaths : string -> string list
 val close : archive -> unit
 ```
 
-`close arch` closes all underlying [`ArchiveIo.source`](../../archive/sig/ARCHIVE_IO.md#type-source) handles (idempotent).
+`close arch` closes all underlying [`ByteSource.source`](../../io/sig/BYTE_SOURCE.md#type-source) handles (idempotent).
 
 ### <a name="val-witharchive"></a>`withArchive`
 

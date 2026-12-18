@@ -1,6 +1,6 @@
-(* libraries: test/unit binary calendar *)
-(* Unit tests for shared archive foundation lib/archive:
-   ArchiveIo, ArchivePath, ArchiveTime, and ArchiveFs. *)
+(* libraries: test/unit binary calendar io *)
+(* Unit tests for shared archive foundation lib/archive (with lib/io):
+   ByteSource/ByteSink/FileIo, ArchivePath, ArchiveTime, and ArchiveFs. *)
 structure ArchiveSuiteTests =
 struct
   val check = Expect.that
@@ -8,40 +8,40 @@ struct
   fun testArchiveIo () =
     let
       val data = Byte.stringToBytes "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-      val sBytes = ArchiveIo.fromBytes data
-      val () = check ("fromBytes size", ArchiveIo.size sBytes = IntInf.fromInt 36)
+      val sBytes = ByteSource.fromBytes data
+      val () = check ("fromBytes size", ByteSource.size sBytes = IntInf.fromInt 36)
       val () = check ("fromBytes readExact",
-        Byte.bytesToString (ArchiveIo.readExact (sBytes, IntInf.fromInt 10, 6)) = "ABCDEF")
+        Byte.bytesToString (ByteSource.readExact (sBytes, IntInf.fromInt 10, 6)) = "ABCDEF")
       val () = Expect.raises ("readExact past EOF raises IO.Io",
         fn IO.Io _ => true | _ => false,
-        fn () => ignore (ArchiveIo.readExact (sBytes, IntInf.fromInt 32, 10)))
+        fn () => ignore (ByteSource.readExact (sBytes, IntInf.fromInt 32, 10)))
 
       (* Seekable bytes sink + patchAt + copyRange *)
-      val (sk, done) = ArchiveIo.toBytes ()
-      val () = check ("toBytes seekable", ArchiveIo.isSeekable sk)
-      val () = ArchiveIo.writeBytes (sk, Byte.stringToBytes "hello ")
-      val () = ArchiveIo.copyRange {src = sBytes, offset = IntInf.fromInt 10, length = IntInf.fromInt 5, dst = sk}
-      val () = ArchiveIo.patchAt (sk, IntInf.fromInt 0, Word8VectorSlice.full (Byte.stringToBytes "H"))
-      val () = ArchiveIo.closeSink sk
+      val (sk, done) = ByteSink.toBytes ()
+      val () = check ("toBytes seekable", ByteSink.isSeekable sk)
+      val () = ByteSink.writeBytes (sk, Byte.stringToBytes "hello ")
+      val () = ByteSink.copyRange {src = sBytes, offset = IntInf.fromInt 10, length = IntInf.fromInt 5, dst = sk}
+      val () = ByteSink.patchAt (sk, IntInf.fromInt 0, Word8VectorSlice.full (Byte.stringToBytes "H"))
+      val () = ByteSink.close sk
       val () = check ("patchAt and copyRange", Byte.bytesToString (done ()) = "Hello ABCDE")
 
       (* Disk file + withAtomicFile *)
       val tmp = OS.FileSys.tmpName ()
-      val () = ArchiveIo.withAtomicFile tmp (fn s =>
-        ArchiveIo.writeBytes (s, Byte.stringToBytes "atomic-payload-v1"))
-      val fSrc = ArchiveIo.fromFile tmp
-      val got1 = Byte.bytesToString (ArchiveIo.readExact (fSrc, IntInf.fromInt 0, 17))
-      val () = ArchiveIo.closeSource fSrc
+      val () = FileIo.withAtomicFile tmp (fn s =>
+        ByteSink.writeBytes (s, Byte.stringToBytes "atomic-payload-v1"))
+      val fSrc = ByteSource.fromFile tmp
+      val got1 = Byte.bytesToString (ByteSource.readExact (fSrc, IntInf.fromInt 0, 17))
+      val () = ByteSource.close fSrc
       val () = check ("withAtomicFile v1", got1 = "atomic-payload-v1")
 
       (* Atomic failure preserves original file *)
       val () = Expect.raises ("withAtomicFile exception keeps old file",
         fn Fail _ => true | _ => false,
-        fn () => ArchiveIo.withAtomicFile tmp (fn s =>
-          (ArchiveIo.writeBytes (s, Byte.stringToBytes "partial"); raise Fail "boom")))
-      val fSrc2 = ArchiveIo.fromFile tmp
-      val got2 = Byte.bytesToString (ArchiveIo.readExact (fSrc2, IntInf.fromInt 0, 17))
-      val () = ArchiveIo.closeSource fSrc2
+        fn () => FileIo.withAtomicFile tmp (fn s =>
+          (ByteSink.writeBytes (s, Byte.stringToBytes "partial"); raise Fail "boom")))
+      val fSrc2 = ByteSource.fromFile tmp
+      val got2 = Byte.bytesToString (ByteSource.readExact (fSrc2, IntInf.fromInt 0, 17))
+      val () = ByteSource.close fSrc2
       val () = OS.FileSys.remove tmp handle _ => ()
     in
       check ("original preserved after atomic abort", got2 = "atomic-payload-v1")
@@ -60,6 +60,7 @@ struct
      check ("reject traversal", ArchivePath.validateSafePath "a/../../evil" = ArchivePath.UnsafePath ArchivePath.ParentTraversal);
      check ("reject nul", ArchivePath.validateSafePath "a\000b" = ArchivePath.UnsafePath ArchivePath.NulByte);
      check ("reject control", ArchivePath.validateSafePath "a\nb" = ArchivePath.UnsafePath ArchivePath.ControlCharacter);
+     check ("reject DEL chr 127", ArchivePath.validateSafePath ("a" ^ String.str (chr 127) ^ "b") = ArchivePath.UnsafePath ArchivePath.ControlCharacter);
      check ("safe symlink", ArchivePath.isSafeRelativeSymlinkTarget {entryPath = "a/b/link", linkTarget = "../c.txt"});
      check ("unsafe symlink escape", not (ArchivePath.isSafeRelativeSymlinkTarget {entryPath = "a/link", linkTarget = "../../etc/passwd"}));
      check ("unsafe symlink abs", not (ArchivePath.isSafeRelativeSymlinkTarget {entryPath = "a/link", linkTarget = "/etc/passwd"})))
@@ -111,12 +112,29 @@ struct
           includeEmptyDirs = true,
           filter = NONE
         }
+      val targetFile = OS.Path.concat (dirPath, "orig.txt")
+      val () = FileIo.writeText (targetFile, "hardlink-target")
+      val hlRes = ArchiveFs.createHardlinkSafe {
+        rootReal = rootReal,
+        entrySegments = ["sub", "nested", "link.txt"],
+        targetRaw = "sub/nested/orig.txt",
+        overwrite = ArchiveFs.FailIfExists,
+        onError = fn _ => raise Fail "unexpected hardlink error"
+      }
+      val hlText = FileIo.readText (OS.Path.concat (dirPath, "link.txt"))
+      val () = OS.FileSys.remove (OS.Path.concat (dirPath, "link.txt")) handle _ => ()
+      val () = OS.FileSys.remove targetFile handle _ => ()
       val () = OS.FileSys.remove linkPath handle _ => ()
       val () = OS.FileSys.rmDir dirPath handle _ => ()
       val () = OS.FileSys.rmDir (OS.Path.concat (rootReal, "sub")) handle _ => ()
       val () = OS.FileSys.rmDir rootReal handle _ => ()
     in
-      check ("walkDirSorted finds symlink and empty dir", List.length items = 2)
+      check ("walkDirSorted finds symlink and empty dir", List.length items = 2);
+      check ("isContained handles rootReal = '/' safely",
+        ArchiveFs.isContained {rootReal = "/", canonicalPath = "/tmp/a"}
+        andalso not (ArchiveFs.isContained {rootReal = "/tmp/a", canonicalPath = "/tmp/ab"}));
+      check ("createHardlinkSafe creates link inside root",
+        #created hlRes andalso hlText = "hardlink-target")
     end
 
   val tests =

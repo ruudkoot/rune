@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 8 of 8 entries documented |
+| Documentation | 11 of 11 entries documented |
 | Tests | not listed |
 | Source | [lib/sgml/sgml\_path\_sig.sml](../../../../lib/sgml/sgml_path_sig.sml) |
 
@@ -43,6 +43,9 @@ sig
   val <a href="#val-parse">parse</a> : string -&gt; path
   val <a href="#val-tostring">toString</a> : path -&gt; string
   val <a href="#val-treeloc">treeLoc</a> : int list -&gt; path
+  val <a href="#val-get">get</a> : path * Sgml.document -&gt; Sgml.element option
+  val <a href="#val-getall">getAll</a> : path * Sgml.document -&gt; Sgml.element list
+  val <a href="#val-exists">exists</a> : path * Sgml.document -&gt; bool
   val <a href="#val-findelements">findElements</a> : path -&gt; Sgml.document -&gt; Sgml.element list
   val <a href="#val-findfirst">findFirst</a> : path -&gt; Sgml.document -&gt; Sgml.element option
   val <a href="#val-findattr">findAttr</a> : path -&gt; Sgml.document -&gt; string option
@@ -112,6 +115,33 @@ val treeLoc : int list -> path
 `treeLoc coords` builds a HyTime-compatible 1-based child-index path.
 
 **Example** `SgmlPath.treeLoc [1, 2] = [SgmlPath.ChildIndex 1, SgmlPath.ChildIndex 2]`
+
+### <a name="val-get"></a>`get`
+
+```sml
+val get : path * Sgml.document -> Sgml.element option
+```
+
+`get (p, doc)` returns the first element matching `p`, or `NONE`.
+
+### <a name="val-getall"></a>`getAll`
+
+```sml
+val getAll : path * Sgml.document -> Sgml.element list
+```
+
+`getAll (p, doc)` returns all elements matching `p` in document order.
+
+### <a name="val-exists"></a>`exists`
+
+```sml
+val exists : path * Sgml.document -> bool
+```
+
+`exists (p, doc)` is `true` iff `p` matches at least one element (or
+attribute when `p` ends in `@attr`) in `doc`.
+
+**Example** `SgmlPath.exists (SgmlPath.parse "/doc/p", Sgml.parseWith SgmlConfig.webSgml "<doc><p>hi</p></doc>")`
 
 ### <a name="val-findelements"></a>`findElements`
 

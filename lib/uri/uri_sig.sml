@@ -9,7 +9,7 @@
    with dot-segment removal, as required by XML Base (`xml:base`) and
    external entity `SYSTEM` identifier resolution.
 
-   Area: Protocols *)
+   Area: XML and Web *)
 signature URI =
 sig
   (* Grammar mode: RFC 3986 ASCII URI references or RFC 3987 UTF-8 IRI
@@ -74,6 +74,13 @@ sig
 
      Example: `toString (resolve {base = parse (Rfc3986, "http://a/b/c/d;p?q"), reference = parse (Rfc3986, "../g")}) = "http://a/b/g"` *)
   val resolve : {base : t, reference : t} -> t
+
+  (* `resolveSchemeless {base, reference}` resolves `reference` against `base`
+     per RFC 3986 section 5.2, also permitting a schemeless `base` (such as a
+     relative `xml:base`).
+
+     Example: `toString (resolveSchemeless {base = parse (Rfc3987, "sub/nested/file.xml"), reference = parse (Rfc3987, "../top.xml")}) = "sub/top.xml"` *)
+  val resolveSchemeless : {base : t, reference : t} -> t
 
   (* `relativize {base, target}` computes a relative URI/IRI reference from
      `base` to `target` when scheme and authority match, else returns `target`.

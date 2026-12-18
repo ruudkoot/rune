@@ -285,6 +285,26 @@
     }
    ]
   },
+  "MATHML_CSS": {
+   "doc": "MathML Core CSS property registry and cascade defaults over `CssCascade`\n(docs/plans/lib/mathml.md).\n\n",
+   "page": "sig/MATHML_CSS.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "mathmlRegistry",
+     "spec": "val mathmlRegistry : CssCascade.registry",
+     "doc": "CSS property registry extending `CssCascade.coreRegistry` with MathML Core\ninherited styling properties (`math-style`, `math-shift`, `math-depth`,\n`direction`).\n\n**Example** `case CssCascade.lookupProperty (MathmlCss.mathmlRegistry, \"math-style\") of SOME s => #inherited s andalso #initial s = \"compact\" | NONE => false`\n\n",
+     "page": "sig/MATHML_CSS.md#val-mathmlregistry"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMathmlConfig",
+     "spec": "val defaultMathmlConfig : CssCascade.config",
+     "doc": "Default cascade configuration for MathML documents using `mathmlRegistry`.\n\n**Example** `not (Option.isSome (#importResolver MathmlCss.defaultMathmlConfig))`\n\n",
+     "page": "sig/MATHML_CSS.md#val-defaultmathmlconfig"
+    }
+   ]
+  },
   "MATHML_DRAW": {
    "doc": "Multi-backend renderer bridging `MathmlLayout` to `Draw.scene`,\n`Svg.document`, `Image.t` rasterization, `FontMath.math_box`, and downstream\nPDF 2.0 exporters.\n\n**See also** `MATHML_LAYOUT`, `DRAW`, `SVG_DRAW`, `DRAW_RASTER`\n\n",
    "page": "sig/MATHML_DRAW.md",
@@ -554,7 +574,7 @@
    ]
   },
   "MATHML_LAYOUT": {
-   "doc": "W3C MathML Core and MathML 3.0 OpenType `MATH` layout engine built over\n`OpenTypeMath`, `FontBook`, `CssCascade.mathmlRegistry`, and\n`MathmlOpDict`.\n\n**See also** `MATHML_DRAW`, `MATHML_TYPES`, `OPENTYPE_MATH`, `FONT_BOOK`\n\n",
+   "doc": "W3C MathML Core and MathML 3.0 OpenType `MATH` layout engine built over\n`OpenTypeMath`, `FontBook`, `MathmlCss.mathmlRegistry`, and\n`MathmlOpDict`.\n\n**See also** `MATHML_DRAW`, `MATHML_TYPES`, `OPENTYPE_MATH`, `FONT_BOOK`\n\n",
    "page": "sig/MATHML_LAYOUT.md",
    "members": [
     {
@@ -1167,6 +1187,7 @@
  "structures": {
   "MathmlBuild": "MATHML_BUILD",
   "MathmlContent": "MATHML_CONTENT",
+  "MathmlCss": "MATHML_CSS",
   "MathmlDraw": "MATHML_DRAW",
   "MathmlError": "MATHML_ERROR",
   "MathmlEval": "MATHML_EVAL",

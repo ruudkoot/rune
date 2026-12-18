@@ -8,7 +8,7 @@
    IDNA2008 rules, otherwise falling back to its `"xn--"` A-label) together
    with domain-level confusable skeletons.
 
-   Area: IDNA *)
+   Area: XML and Web *)
 signature IDNA_SECURITY =
 sig
   (* Policy controlling when `safeDisplay` renders a label in Unicode versus

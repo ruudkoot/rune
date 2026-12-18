@@ -135,7 +135,7 @@ struct
 
   type writer = {
     opts : SevenZip.write_options,
-    sink : ArchiveIo.sink,
+    sink : ByteSink.sink,
     seekable : bool,
     sigOff : IntInf.int,
     pipePackBuf : ByteBuf.t option,
@@ -162,14 +162,14 @@ struct
     closed : bool ref
   }
 
-  fun newWriter (opts : SevenZip.write_options) (sink : ArchiveIo.sink) : writer =
+  fun newWriter (opts : SevenZip.write_options) (sink : ByteSink.sink) : writer =
     let
-      val () = if Word8Vector.length (#prefix opts) > 0 then ArchiveIo.writeBytes (sink, #prefix opts) else ()
-      val seekable = ArchiveIo.isSeekable sink
-      val sigOff = ArchiveIo.position sink
+      val () = if Word8Vector.length (#prefix opts) > 0 then ByteSink.writeBytes (sink, #prefix opts) else ()
+      val seekable = ByteSink.isSeekable sink
+      val sigOff = ByteSink.position sink
       val () =
         if seekable then
-          ArchiveIo.writeBytes (sink, SevenZipFormat.encodeSignatureHeader {
+          ByteSink.writeBytes (sink, SevenZipFormat.encodeSignatureHeader {
             nextHeaderOffset = IntInf.fromInt 0, nextHeaderSize = IntInf.fromInt 0, nextHeaderCrc = 0w0
           })
         else ()
@@ -185,11 +185,11 @@ struct
     end
 
   fun writeToFile opts path =
-    let val sink = ArchiveIo.toFile path handle ex => fail (SevenZip.IoError, NONE, exnMessage ex)
+    let val sink = ByteSink.toFile path handle ex => fail (SevenZip.IoError, NONE, exnMessage ex)
     in newWriter opts sink end
 
   fun writeToBytes opts =
-    let val (sink, done) = ArchiveIo.toBytes ()
+    let val (sink, done) = ByteSink.toBytes ()
     in (newWriter opts sink, done) end
 
   fun ensureReady (w : writer) =
@@ -204,7 +204,7 @@ struct
       else
         (#packedWritten w := IntInf.+ (!(#packedWritten w), IntInf.fromInt n);
          case #pipePackBuf w of
-           NONE => ArchiveIo.writeSlice (#sink w, sl)
+           NONE => ByteSink.writeSlice (#sink w, sl)
          | SOME pb => ByteBuf.pushSlice (pb, sl))
     end
 
@@ -399,15 +399,15 @@ struct
         val () =
           case #pipePackBuf w of
             NONE =>
-              (ArchiveIo.writeBytes (#sink w, nextHeaderBytes);
-               ArchiveIo.patchAt (#sink w, #sigOff w, Word8VectorSlice.full sigHdr))
+              (ByteSink.writeBytes (#sink w, nextHeaderBytes);
+               ByteSink.patchAt (#sink w, #sigOff w, Word8VectorSlice.full sigHdr))
           | SOME pb =>
-              (ArchiveIo.writeBytes (#sink w, sigHdr);
-               ArchiveIo.writeBytes (#sink w, ByteBuf.toVector pb);
+              (ByteSink.writeBytes (#sink w, sigHdr);
+               ByteSink.writeBytes (#sink w, ByteBuf.toVector pb);
                ByteBuf.clear pb;
-               ArchiveIo.writeBytes (#sink w, nextHeaderBytes))
-        val () = ArchiveIo.flushSink (#sink w)
-        val () = ArchiveIo.closeSink (#sink w)
+               ByteSink.writeBytes (#sink w, nextHeaderBytes))
+        val () = ByteSink.flush (#sink w)
+        val () = ByteSink.close (#sink w)
         val () = #finished w := true
       in () end
 

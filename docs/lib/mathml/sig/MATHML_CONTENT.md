@@ -1,6 +1,6 @@
 # signature MATHML_CONTENT
 
-[Mathematical Markup Language](../README.md) &rsaquo; XML &rsaquo; **MATHML_CONTENT**
+[Mathematical Markup Language](../README.md) &rsaquo; XML and Web &rsaquo; **MATHML_CONTENT**
 
 |  |  |
 | --- | --- |

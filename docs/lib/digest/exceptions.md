@@ -4,8 +4,8 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `Fail`: [`derive`](sig/PBKDF2.md#val-derive) of PBKDF2
-- `Size`: [`init`](sig/BLAKE2.md#val-init) of BLAKE2, [`expand`](sig/HKDF.md#val-expand) of HKDF, [`squeeze`](sig/XOF.md#val-squeeze) of XOF
+- `Domain`: [`derive`](sig/PBKDF2.md#val-derive) of PBKDF2
+- `Size`: [`init`](sig/BLAKE2.md#val-init) of BLAKE2, [`expand`](sig/HKDF.md#val-expand) of HKDF, [`derive`](sig/PBKDF2.md#val-derive) of PBKDF2, [`squeeze`](sig/XOF.md#val-squeeze) of XOF
 
 ---
 

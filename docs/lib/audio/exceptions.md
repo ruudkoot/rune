@@ -5,7 +5,7 @@
 From the **Raises** paragraphs of the documented entries.
 
 - `Audio.AudioError`: [`remixMatrix`](sig/AUDIO_CONVERT.md#val-remixmatrix) of AUDIO_CONVERT, [`mix`](sig/AUDIO_CONVERT.md#val-mix) of AUDIO_CONVERT, [`resample`](sig/AUDIO_RESAMPLE.md#val-resample) of AUDIO_RESAMPLE
-- `AudioError`: [`fromBytes`](sig/AUDIO.md#val-frombytes) of AUDIO, [`frameSlice`](sig/AUDIO.md#val-frameslice) of AUDIO, [`channelPlaneSlice`](sig/AUDIO.md#val-channelplaneslice) of AUDIO, [`getSampleF64`](sig/AUDIO.md#val-getsamplef64) of AUDIO, [`sliceFrames`](sig/AUDIO.md#val-sliceframes) of AUDIO, [`concat`](sig/AUDIO.md#val-concat) of AUDIO
+- `AudioError`: [`fromBytes`](sig/AUDIO.md#val-frombytes) of AUDIO, [`frameSlice`](sig/AUDIO.md#val-frameslice) of AUDIO, [`channelPlaneSlice`](sig/AUDIO.md#val-channelplaneslice) of AUDIO, [`getSampleF64`](sig/AUDIO.md#val-getsamplef64) of AUDIO, [`sliceFrames`](sig/AUDIO.md#val-sliceframes) of AUDIO, [`concat`](sig/AUDIO.md#val-concat) of AUDIO, [`Buffer.mixInto`](sig/AUDIO.md#val-buffer.mixinto) of AUDIO
 
 ---
 

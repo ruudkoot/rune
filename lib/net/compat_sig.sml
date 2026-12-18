@@ -4,7 +4,7 @@
    they belong to the driver of the system (`NetDriver.sync`). The family
    and kind of a socket the library gives the Basis are the caller's word.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `NET_CONN`, `UDP`, `SOCKET` *)
 signature NET_COMPAT =

@@ -419,7 +419,7 @@ struct
           val pushOk = oneBytePushEq (IniConfig.python, bs)
           val d1 = IniDoc.set (d0, Ini.sec "metadata", "license", "apache2")
           val st = IniDoc.diffStats d1
-          val pctOk = #rewrittenItems st = 1 andalso #preservedBytes st * 100 >= #totalBytes st * 95
+          val pctOk = #rewrittenNodes st = 1 andalso #preservedBytes st * 100 >= #totalBytes st * 95
           val valOk = IniDoc.get (d1, IniPath.parse "metadata.license") = SOME "apache2"
                       andalso IniDoc.get (d1, IniPath.parse "options.package_dir") = SOME "\n=src"
         in

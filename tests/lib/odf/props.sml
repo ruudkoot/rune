@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property xml calendar *)
+(* libraries: test/unit test/property xml calendar odf/package *)
 (* QuickCheck property tests for lib/odf invariants:
    - OdfOdt section 6.1.2 whitespace encode/decode inverse law
    - OdfFormula parse (toString e), Excel A1 roundtrip, and shift inverse law

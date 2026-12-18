@@ -1,6 +1,6 @@
 # signature HTTP_TYPES
 
-[HTTP](../README.md) &rsaquo; Protocols &rsaquo; **HTTP_TYPES**
+[HTTP](../README.md) &rsaquo; Networking and protocols &rsaquo; **HTTP_TYPES**
 
 |  |  |
 | --- | --- |

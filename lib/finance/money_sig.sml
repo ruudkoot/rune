@@ -2,7 +2,7 @@
    market dependency identifiers, structured risk-factor pillar keys, and
    ISDA SIMM / Basel III FRTB risk-class taxonomy.
 
-   Area: Finance *)
+   Area: Mathematics, time, and finance *)
 signature MONEY =
 sig
   (* Unified domain, calibration, pricing, currency-mismatch, and DoS-guard exception. *)

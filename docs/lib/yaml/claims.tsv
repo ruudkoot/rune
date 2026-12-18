@@ -5,6 +5,7 @@ YAML_CONFIG	signature			required	declared	lib/yaml/yaml_config_sig.sml
 YAML_CURSOR	signature			required	declared	lib/yaml/yaml_cursor_sig.sml
 YAML_DOC	signature			required	declared	lib/yaml/yaml_doc_sig.sml
 YAML_NODE	signature			required	declared	lib/yaml/yaml_node_sig.sml
+YAML_PATCH	signature			required	declared	lib/yaml/yaml_patch_sig.sml
 YAML_PATH	signature			required	declared	lib/yaml/yaml_path_sig.sml
 YAML_POS	signature			required	declared	lib/yaml/yaml_pos_sig.sml
 YAML_SCHEMA	signature			required	declared	lib/yaml/yaml_schema_sig.sml
@@ -15,6 +16,7 @@ YamlConfig	structure	YAML_CONFIG		required	claimed	lib/yaml/yaml_config.sml
 YamlCursor	structure	YAML_CURSOR		required	claimed	lib/yaml/yaml_cursor.sml
 YamlDoc	structure	YAML_DOC		required	claimed	lib/yaml/yaml_doc.sml
 YamlNode	structure	YAML_NODE		required	claimed	lib/yaml/yaml_node.sml
+YamlPatch	structure	YAML_PATCH		required	claimed	lib/yaml/yaml_patch.sml
 YamlPath	structure	YAML_PATH		required	claimed	lib/yaml/yaml_path.sml
 YamlPos	structure	YAML_POS		required	claimed	lib/yaml/yaml_pos.sml
 YamlSchema	structure	YAML_SCHEMA		required	claimed	lib/yaml/yaml_schema.sml

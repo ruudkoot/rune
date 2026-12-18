@@ -1,6 +1,6 @@
 # structure Lha
 
-[LHA archives](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **Lha**
+[LHA archives](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **Lha**
 
 |  |  |
 | --- | --- |
@@ -56,7 +56,7 @@ What each means is on [`LHA`](../sig/LHA.md); the types are this structure's own
 | val | [`openBytesWith`](../sig/LHA.md#val-openbyteswith) | `read_options -> Word8Vector.vector -> archive` |
 | val | [`openFile`](../sig/LHA.md#val-openfile) | `string -> archive` |
 | val | [`openFileWith`](../sig/LHA.md#val-openfilewith) | `read_options -> string -> archive` |
-| val | [`openSource`](../sig/LHA.md#val-opensource) | `read_options -> ArchiveIo.source -> archive` |
+| val | [`openSource`](../sig/LHA.md#val-opensource) | `read_options -> ByteSource.source -> archive` |
 | val | [`prefixBytes`](../sig/LHA.md#val-prefixbytes) | `archive -> Word8Vector.vector` |
 | val | [`prefixLength`](../sig/LHA.md#val-prefixlength) | `archive -> IntInf.int` |
 | val | [`readEntry`](../sig/LHA.md#val-readentry) | `archive * entry -> Word8Vector.vector` |

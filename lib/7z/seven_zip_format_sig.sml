@@ -3,7 +3,7 @@
    StreamsInfo / FilesInfo property trees, UTF-16LE names, POSIX mode /
    symlink attributes, and `ArchivePath` / `ArchiveTime` bridges.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature SEVEN_ZIP_FORMAT =
 sig
   (* Path-safety types shared with `ArchivePath`. *)

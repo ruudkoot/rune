@@ -1,6 +1,6 @@
 # structure CssSyntax
 
-[CSS](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **CssSyntax**
+[CSS](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **CssSyntax**
 
 |  |  |
 | --- | --- |

@@ -407,6 +407,10 @@ struct
         cp <= 0x7F orelse
         ((ignore (Encoding.encodeString (Encoding.ShiftJis, Utf8.encode cp)); true)
          handle Encoding.EncodingError _ => false)
+    | s =>
+        cp <= 0x7F orelse
+        ((ignore (Encoding.encodeString (s, Utf8.encode cp)); true)
+         handle Encoding.EncodingError _ => false)
 
   fun applyNormForm (nfOpt : string option, s : string) : string =
     case nfOpt of

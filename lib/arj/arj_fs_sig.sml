@@ -6,7 +6,7 @@
    `UXSB_CHR` / `UXSB_FIFO`), setuid/setgid stripping, overwrite policies,
    and `Arj.limits` quotas throughout.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ARJ_FS =
 sig
   (* Policy when an extraction target path already exists on disk (shared with `ArchiveFs`). *)
@@ -21,16 +21,11 @@ sig
   (* Summary returned by directory extraction routines (shared with `ArchiveFs`). *)
   type extract_report = ArchiveFs.extract_report
 
-  (* Policy for ARJ `'U'` UNIX hardlinks (`UXSB_HLNK`) encountered during extraction. *)
-  datatype hardlink_extract_policy =
-      HardlinkReject
-    | HardlinkIgnore
-    | HardlinkExtractSafe
+  (* Policy for ARJ `'U'` UNIX hardlinks (`UXSB_HLNK`) encountered during extraction (shared with `ArchiveFs`). *)
+  datatype hardlink_extract_policy = datatype ArchiveFs.hardlink_extract_policy
 
-  (* Policy for ARJ `'U'` UNIX FIFOs and block/char device nodes encountered during extraction. *)
-  datatype special_device_policy =
-      SpecialReject
-    | SpecialIgnore
+  (* Policy for ARJ `'U'` UNIX FIFOs and block/char device nodes encountered during extraction (shared with `ArchiveFs`). *)
+  datatype special_device_policy = datatype ArchiveFs.special_file_policy
 
   (* Options for extracting an ARJ archive to a directory. *)
   type extract_options = {

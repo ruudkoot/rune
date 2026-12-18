@@ -43,7 +43,7 @@ struct
                 lp (i + 1)
               end
         in lp 0 end) notes
-      val audio = AudioConvert.convertFormat Audio.S16 (AudioConvert.normalizePeak {targetDbfs = ~3.0} (Audio.Buffer.freeze buf))
+      val audio = AudioConvert.convertFormat Audio.S16 (AudioConvert.normalizePeak {targetDbfs = ~3.0} (Audio.Buffer.snapshot buf))
       val wavBytes = Wav.encodeWith {
         container = NONE, encoding = Wav.Pcm, extensible = NONE, blockAlign = NONE, emitPeak = true,
         metadata = {

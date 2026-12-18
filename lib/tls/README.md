@@ -1,6 +1,6 @@
 # Transport Layer Security
 
-<!-- Area: Protocols -->
+<!-- Area: Networking and protocols -->
 
 Pure Standard ML '97 Transport Layer Security (TLS 1.3 RFC 8446, TLS 1.2
 PFS+AEAD RFC 5246/7627/5746, and QUIC-TLS RFC 9001/9369) library built over

@@ -1,6 +1,6 @@
 # structure QuicRecovery
 
-[QUIC](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **QuicRecovery**
+[QUIC](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **QuicRecovery**
 
 |  |  |
 | --- | --- |

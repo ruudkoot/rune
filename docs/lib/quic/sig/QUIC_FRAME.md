@@ -1,6 +1,6 @@
 # signature QUIC_FRAME
 
-[QUIC](../README.md) &rsaquo; Protocols &rsaquo; **QUIC_FRAME**
+[QUIC](../README.md) &rsaquo; Networking and protocols &rsaquo; **QUIC_FRAME**
 
 |  |  |
 | --- | --- |

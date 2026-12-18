@@ -21,7 +21,7 @@ struct
   }
 
   val defaultDecodeLimits : decode_limits = {
-    maxStreamBytes = SOME (IntInf.fromInt 1073741824),
+    maxStreamBytes = SOME ArchiveLimits.oneGiB,
     maxDictSize = Lzma.defaultMaxDictSize,
     maxLz4BlockSize = 4194304
   }

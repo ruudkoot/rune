@@ -1,6 +1,6 @@
 # signature MATHML_OP_DICT
 
-[Mathematical Markup Language](../README.md) &rsaquo; XML &rsaquo; **MATHML_OP_DICT**
+[Mathematical Markup Language](../README.md) &rsaquo; XML and Web &rsaquo; **MATHML_OP_DICT**
 
 |  |  |
 | --- | --- |

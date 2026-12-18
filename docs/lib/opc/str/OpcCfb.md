@@ -45,7 +45,7 @@ What each means is on [`OPC_CFB`](../sig/OPC_CFB.md); the types are this structu
 | val | [`openBytesWith`](../sig/OPC_CFB.md#val-openbyteswith) | `limits -> Word8Vector.vector -> cfb` |
 | val | [`openFile`](../sig/OPC_CFB.md#val-openfile) | `string -> cfb` |
 | val | [`openFileWith`](../sig/OPC_CFB.md#val-openfilewith) | `limits -> string -> cfb` |
-| val | [`openSource`](../sig/OPC_CFB.md#val-opensource) | `limits -> ArchiveIo.source -> cfb` |
+| val | [`openSource`](../sig/OPC_CFB.md#val-opensource) | `limits -> ByteSource.source -> cfb` |
 | val | [`readStream`](../sig/OPC_CFB.md#val-readstream) | `cfb * string -> Word8Vector.vector` |
 | val | [`streamStream`](../sig/OPC_CFB.md#val-streamstream) | `cfb * string * (Word8VectorSlice.slice -> unit) -> unit` |
 | val | [`validate`](../sig/OPC_CFB.md#val-validate) | `cfb -> string list` |

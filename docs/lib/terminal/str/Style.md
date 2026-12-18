@@ -1,6 +1,6 @@
 # structure Style
 
-[Terminal](../README.md) &rsaquo; Terminals &rsaquo; [Structures](../structures.md) &rsaquo; **Style**
+[Terminal](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **Style**
 
 |  |  |
 | --- | --- |

@@ -5,7 +5,7 @@
    polymorphic equality (`=`). Text nodes satisfy XDM 3.1 section 6.7
    invariants: no empty `Text ""` nodes and no adjacent `Text` siblings.
 
-   Area: XML *)
+   Area: XML and Web *)
 signature XML =
 sig
   (* An ordinary element attribute (excluding `xmlns` declarations, which live
@@ -128,6 +128,10 @@ sig
   (* `writeBytes (wcfg, enc) doc` serializes `doc` losslessly and encodes the
      output bytes using `enc` (emitting a BOM for UTF-16/UTF-32 schemes). *)
   val writeBytes : write_config * Encoding.scheme -> document -> Word8Vector.vector
+
+  (* `writeFile wcfg path doc` atomically writes `write wcfg doc` to `path`
+     via `FileIo.writeTextAtomic`. *)
+  val writeFile : write_config -> string -> document -> unit
 
   (* ---- Namespace-aware element query helpers ---- *)
 

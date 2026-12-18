@@ -1,6 +1,6 @@
 # signature FLAC
 
-[RFC 9639 Free Lossless Audio Codec (FLAC &amp; Ogg FLAC)](../README.md) &rsaquo; Audio &rsaquo; **FLAC**
+[RFC 9639 Free Lossless Audio Codec (FLAC &amp; Ogg FLAC)](../README.md) &rsaquo; Audio and MIDI &rsaquo; **FLAC**
 
 |  |  |
 | --- | --- |

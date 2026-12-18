@@ -65,8 +65,7 @@ struct
 
   fun extractToDir (opts : extract_options) {archive : Lha.archive, destDir : string} : extract_report =
     let
-      val () = if not (ArchiveFs.pathExists destDir) then OS.FileSys.mkDir destDir else ()
-      val rootReal = OS.FileSys.fullPath destDir
+      val rootReal = ArchiveFs.ensureDestRoot destDir
       val lims = #limits (#readOptions opts)
       val filesExtracted = ref 0
       val dirsCreated = ref 0
@@ -86,20 +85,21 @@ struct
         end
 
       fun checkExisting (destPath : string, nm : string) : bool =
-        if ArchiveFs.pathExists destPath then
-          if OS.FileSys.isLink destPath then
-            case #overwrite opts of
-              Overwrite => (OS.FileSys.remove destPath; false)
-            | SkipExisting => true
-            | FailIfExists =>
-                fail (Lha.UnsafePath LhaFormat.ParentTraversal, SOME nm,
-                      "refusing to overwrite existing symlink: " ^ destPath)
-          else
-            case #overwrite opts of
-              FailIfExists => fail (Lha.IoError, SOME nm, "target already exists: " ^ destPath)
-            | SkipExisting => true
-            | Overwrite => false
-        else false
+        case ArchiveFs.checkExisting {
+               overwrite = #overwrite opts,
+               targetPath = destPath,
+               onError = fn err =>
+                 case err of
+                   ArchiveFs.TargetExists p =>
+                     fail (Lha.IoError, SOME nm, "target already exists: " ^ p)
+                 | ArchiveFs.ExistingSymlink p =>
+                     fail (Lha.UnsafePath LhaFormat.ParentTraversal, SOME nm,
+                           "refusing to overwrite existing symlink: " ^ p)
+                 | ArchiveFs.CannotOverwriteDirectory p =>
+                     fail (Lha.IoError, SOME nm, "cannot overwrite directory: " ^ p)
+             } of
+          ArchiveFs.Proceed => false
+        | ArchiveFs.Skip => true
 
       fun applyMeta (destPath : string, e : Lha.entry) =
         (if #restorePermissions opts then
@@ -110,11 +110,6 @@ struct
          if #restoreTimestamps opts then
            ArchiveFs.applyMtime {path = destPath, instant = Lha.effectiveUtcTime e}
          else ())
-
-      fun splitParentAndLeaf segs =
-        case List.rev segs of
-          [] => ([], "")
-        | leaf :: revP => (List.rev revP, leaf)
 
       fun handleEntry (e : Lha.entry) =
         let
@@ -150,7 +145,7 @@ struct
                                "unsafe symlink target escapes root: " ^ nm ^ " -> " ^ tgt)
                        else
                          let
-                           val (parentSegs, leaf) = splitParentAndLeaf segs
+                           val (parentSegs, leaf) = ArchiveFs.splitParentAndLeaf segs
                            val (parentDir, created) = mkdirsSafe (rootReal, parentSegs, nm)
                            val () = dirsCreated := !dirsCreated + created
                            val destPath = OS.Path.concat (parentDir, leaf)
@@ -163,7 +158,7 @@ struct
                          end)
               | LhaFormat.File =>
                   let
-                    val (parentSegs, leaf) = splitParentAndLeaf segs
+                    val (parentSegs, leaf) = ArchiveFs.splitParentAndLeaf segs
                     val (parentDir, created) = mkdirsSafe (rootReal, parentSegs, nm)
                     val () = dirsCreated := !dirsCreated + created
                     val destPath = OS.Path.concat (parentDir, leaf)
@@ -192,8 +187,8 @@ struct
       val () = List.app handleEntry (Lha.entries archive)
     in
       {filesExtracted = !filesExtracted, dirsCreated = !dirsCreated,
-       symlinksCreated = !symlinksCreated, entriesSkipped = !entriesSkipped,
-       bytesWritten = !bytesWritten}
+       symlinksCreated = !symlinksCreated, hardlinksCreated = 0,
+       entriesSkipped = !entriesSkipped, bytesWritten = !bytesWritten}
     end
 
   fun extractFileToDir (opts : extract_options) {lhaPath : string, destDir : string} : extract_report =
@@ -239,30 +234,43 @@ struct
         includeEmptyDirs = #includeEmptyDirs opts,
         filter = #filter opts
       }
-      val w = LhaStream.writeToFile (#writeOptions opts) outLhaPath
-      val () =
-        (List.app (fn item =>
-           case item of
-             ArchiveFs.WalkFile {relPath, fullPath} => streamDiskFile (w, relPath, fullPath)
-           | ArchiveFs.WalkEmptyDir {relPath, ...} => LhaStream.addDirectory w relPath
-           | ArchiveFs.WalkSymlink {relPath, target, ...} =>
-               LhaStream.addSymlink w {name = relPath, target = target, mtime = NONE}) items;
-         LhaStream.finishWriter w)
-        handle ex => (LhaStream.finishWriter w handle _ => (); raise ex)
-    in () end
+    in
+      FileIo.withAtomicFile outLhaPath (fn sink =>
+        let
+          val w = LhaStream.newWriter (#writeOptions opts) sink
+          val () =
+            List.app (fn item =>
+              case item of
+                ArchiveFs.WalkFile {relPath, fullPath} => streamDiskFile (w, relPath, fullPath)
+              | ArchiveFs.WalkEmptyDir {relPath, ...} => LhaStream.addDirectory w relPath
+              | ArchiveFs.WalkSymlink {relPath, target, ...} =>
+                  LhaStream.addSymlink w {name = relPath, target = target, mtime = NONE}) items
+        in
+          LhaStream.finishWriter w
+        end)
+    end
 
   fun packPaths (opts : pack_options) {items : (string * string) list, outLhaPath : string} : unit =
     let
-      val w = LhaStream.writeToFile (#writeOptions opts) outLhaPath
-      val () =
-        (List.app (fn (archName, diskPath) =>
-           if OS.FileSys.isLink diskPath andalso #symlinks opts = PackStoreLink then
-             LhaStream.addSymlink w {name = archName, target = OS.FileSys.readLink diskPath, mtime = NONE}
-           else if OS.FileSys.isDir diskPath then
-             LhaStream.addDirectory w archName
-           else
-             streamDiskFile (w, archName, diskPath)) items;
-         LhaStream.finishWriter w)
-        handle ex => (LhaStream.finishWriter w handle _ => (); raise ex)
-    in () end
+      val wopts = #writeOptions opts
+      val ordered =
+        if #sortEntries wopts orelse #reproducible wopts then
+          ListSort.sort (fn ((a, _), (b, _)) => String.compare (a, b)) items
+        else items
+    in
+      FileIo.withAtomicFile outLhaPath (fn sink =>
+        let
+          val w = LhaStream.newWriter wopts sink
+          val () =
+            List.app (fn (archName, diskPath) =>
+              if OS.FileSys.isLink diskPath andalso #symlinks opts = PackStoreLink then
+                LhaStream.addSymlink w {name = archName, target = OS.FileSys.readLink diskPath, mtime = NONE}
+              else if OS.FileSys.isDir diskPath then
+                LhaStream.addDirectory w archName
+              else
+                streamDiskFile (w, archName, diskPath)) ordered
+        in
+          LhaStream.finishWriter w
+        end)
+    end
 end

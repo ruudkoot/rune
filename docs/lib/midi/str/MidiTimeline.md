@@ -1,6 +1,6 @@
 # structure MidiTimeline
 
-[Musical Instrument Digital Interface](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **MidiTimeline**
+[Musical Instrument Digital Interface](../README.md) &rsaquo; Audio and MIDI &rsaquo; [Structures](../structures.md) &rsaquo; **MidiTimeline**
 
 |  |  |
 | --- | --- |

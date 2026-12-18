@@ -1,6 +1,6 @@
 # signature MIDI_LIMITS
 
-[Musical Instrument Digital Interface](../README.md) &rsaquo; Data formats &rsaquo; **MIDI_LIMITS**
+[Musical Instrument Digital Interface](../README.md) &rsaquo; Audio and MIDI &rsaquo; **MIDI_LIMITS**
 
 |  |  |
 | --- | --- |

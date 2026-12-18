@@ -1,6 +1,6 @@
 # Mathematical Markup Language
 
-<!-- Area: XML -->
+<!-- Area: XML and Web -->
 
 Pure Standard ML '97 implementation of W3C MathML 3.0 (2nd Edition), W3C MathML
 Core, and W3C MathML 4.0 (`intent` and `arg` accessibility) built over

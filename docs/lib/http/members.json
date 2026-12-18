@@ -834,6 +834,13 @@
     },
     {
      "kind": "val",
+     "name": "sendWithRedirectCheck",
+     "spec": "val sendWithRedirectCheck : client * (string -> bool) * HttpTypes.request -> HttpTypes.response",
+     "doc": "`sendWithRedirectCheck (cli, allowUrl, req)` executes `req` while validating `allowUrl` on the initial URL and every redirect hop before following it.\n\n",
+     "page": "sig/HTTP_CLIENT.md#val-sendwithredirectcheck"
+    },
+    {
+     "kind": "val",
      "name": "get",
      "spec": "val get : client * string -> HttpTypes.response",
      "doc": "`get (cli, url)` executes a `GET` request to `url`.\n\n",
@@ -1036,7 +1043,7 @@
      "kind": "val",
      "name": "huffmanEncode",
      "spec": "val huffmanEncode : Word8Vector.vector -> Word8Vector.vector",
-     "doc": "`huffmanEncode bytes` encodes `bytes` with the RFC 7541 Appendix B 257-symbol canonical Huffman table.\n\n**Example** `Hex.fromBytes (Byte.bytesToString (HttpHpack.huffmanEncode (Byte.stringToBytes \"www.example.com\"))) = \"f1e3c2e5f23a6ba0ab90f4ff\"`\n\n",
+     "doc": "`huffmanEncode bytes` encodes `bytes` with the RFC 7541 Appendix B 257-symbol canonical Huffman table.\n\n**Example** `Hex.encode (HttpHpack.huffmanEncode (Byte.stringToBytes \"www.example.com\")) = \"f1e3c2e5f23a6ba0ab90f4ff\"`\n\n",
      "page": "sig/HTTP_HPACK.md#val-huffmanencode"
     },
     {

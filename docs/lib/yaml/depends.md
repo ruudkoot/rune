@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 70 requirements between the 20 files become 19 arrows.
+library and not a wall of lines: the 78 requirements between the 22 files become 21 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,10 +23,10 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["YAML<br>(20)"]
+  a0["Data formats<br>(22)"]
 ```
 
-## YAML
+## Data formats
 
 ```mermaid
 flowchart TD
@@ -46,10 +46,12 @@ flowchart TD
   n13["YamlBuild"]
   n14(["YAML_PATH"])
   n15["YamlPath"]
-  n16(["YAML_DOC"])
-  n17["YamlDoc"]
-  n18(["YAML_CURSOR"])
-  n19["YamlCursor"]
+  n16(["YAML_PATCH"])
+  n17["YamlPatch"]
+  n18(["YAML_DOC"])
+  n19["YamlDoc"]
+  n20(["YAML_CURSOR"])
+  n21["YamlCursor"]
   n1 --> n0
   n3 --> n2
   n3 --> n1
@@ -67,8 +69,10 @@ flowchart TD
   n15 --> n14
   n16 --> n15
   n17 --> n16
-  n18 --> n17
+  n18 --> n15
   n19 --> n18
+  n20 --> n19
+  n21 --> n20
 ```
 
 ---

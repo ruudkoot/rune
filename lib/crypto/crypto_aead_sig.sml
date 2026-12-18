@@ -1,7 +1,7 @@
 (* Unified Authenticated Encryption with Associated Data (AEAD) facade covering
    all five TLS 1.3 RFC 8446 section B.4 cipher suites.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature CRYPTO_AEAD =
 sig
   (* All five TLS 1.3 RFC 8446 AEAD algorithms. *)
@@ -26,7 +26,9 @@ sig
   (* Pre-expanded per-key AEAD context amortizing AES key expansion and GHASH tables across records. *)
   type ctx
 
-  (* `prepare (alg, key)` validates `key` length and pre-expands per-key state for `alg`. *)
+  (* `prepare (alg, key)` validates `key` length and pre-expands per-key state for `alg`.
+
+     Raises: `CryptoError.CryptoError` (`"AEAD-KEY-LEN"`) if key length is invalid. *)
   val prepare : alg * Word8Vector.vector -> ctx
 
   (* `algOf c` returns the AEAD algorithm bound to `c`. *)

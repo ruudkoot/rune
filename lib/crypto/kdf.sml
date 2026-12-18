@@ -1,16 +1,12 @@
-(* Kdf: RFC 9106 Argon2 (over lib/digest Blake2b), RFC 7914 scrypt, RFC 7292
-   PKCS#12 KDF, RFC 5246 TLS 1.2 PRF, and RFC 8446 TLS 1.3 HKDF-Expand-Label
+(* Kdf: RFC 9106 Argon2 (over lib/digest Blake2b) and RFC 7914 scrypt
    (docs/plans/lib/pki.md, M2).
 
    Implements: KDF *)
 structure Kdf :> KDF =
 struct
-  exception KdfError of {code : string, message : string}
-  fun fail (c, m) = raise KdfError {code = c, message = m}
+  fun fail (c, m) = raise CryptoError.CryptoError {code = c, message = m}
 
   datatype argon2_variant = Argon2d | Argon2i | Argon2id
-  datatype kdf_hash = KdfSha1 | KdfSha256 | KdfSha384 | KdfSha512
-  datatype pkcs12_id = Pkcs12Key | Pkcs12Iv | Pkcs12Mac
 
   type kdf_limits = {
     maxArgon2MemoryKiB : int,
@@ -411,159 +407,5 @@ struct
         in Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, sh), 0wxFF))) end)
     in
       Pbkdf2Sha256.derive {password = password, salt = outSalt, iterations = 1, dkLen = dkLen}
-    end
-
-  (* ---- RFC 7292 Appendix B PKCS#12 KDF ---- *)
-
-  fun hashProps h =
-    case h of
-      KdfSha1   => (20, 64, Sha1.digestBytes)
-    | KdfSha256 => (32, 64, Sha256.digestBytes)
-    | KdfSha384 => (48, 128, Sha384.digestBytes)
-    | KdfSha512 => (64, 128, Sha512.digestBytes)
-
-  fun encodeBmpPassword (pw : string) : Word8Vector.vector =
-    if pw = "" then emptyBytes
-    else
-      let
-        val buf = ByteBuf.new (String.size pw * 2 + 2)
-        val () = Utf8.foldl (fn (cp, ()) =>
-          (ByteBuf.pushByte (buf, Word8.fromInt ((cp div 256) mod 256));
-           ByteBuf.pushByte (buf, Word8.fromInt (cp mod 256)))) () pw
-        val () = (ByteBuf.pushByte (buf, 0w0); ByteBuf.pushByte (buf, 0w0))
-      in ByteBuf.toVector buf end
-
-  fun pkcs12Derive {hash, password, salt, iterations, id, dkLen} : Word8Vector.vector =
-    if iterations < 1 orelse dkLen < 0 then fail ("KDF-PARAM", "invalid PKCS#12 KDF parameters")
-    else if dkLen = 0 then emptyBytes
-    else
-      let
-        val (u, v, doHash) = hashProps hash
-        val idByte = case id of Pkcs12Key => 0w1 | Pkcs12Iv => 0w2 | Pkcs12Mac => 0w3
-        val D = Word8Vector.tabulate (v, fn _ => idByte)
-        fun tile (src : Word8Vector.vector) : Word8Vector.vector =
-          let val len = Word8Vector.length src
-          in
-            if len = 0 then emptyBytes
-            else
-              let val padded = ((len + v - 1) div v) * v
-              in Word8Vector.tabulate (padded, fn i => Word8Vector.sub (src, i mod len)) end
-          end
-        val S = tile salt
-        val P = tile (encodeBmpPassword password)
-        val I = Word8Array.tabulate (Word8Vector.length S + Word8Vector.length P, fn i =>
-          if i < Word8Vector.length S then Word8Vector.sub (S, i) else Word8Vector.sub (P, i - Word8Vector.length S))
-        val c = (dkLen + u - 1) div u
-        val out = ByteBuf.new (c * u)
-
-        fun addOneBlock (bVec : Word8Vector.vector, blockOff : int) =
-          let
-            fun lp (k, carry) =
-              if k < 0 then ()
-              else
-                let
-                  val s = Word8.toInt (Word8Array.sub (I, blockOff + k)) + Word8.toInt (Word8Vector.sub (bVec, k)) + carry
-                in
-                  Word8Array.update (I, blockOff + k, Word8.fromInt (s mod 256));
-                  lp (k - 1, s div 256)
-                end
-          in lp (v - 1, 1) end
-
-        fun iterHash (0, cur) = cur
-          | iterHash (k, cur) = iterHash (k - 1, doHash cur)
-
-        fun step i =
-          if i >= c then ()
-          else
-            let
-              val ai = iterHash (iterations - 1, doHash (Word8Vector.concat [D, Word8Array.vector I]))
-              val () = ByteBuf.pushBytes (out, ai)
-              val () =
-                if i + 1 < c then
-                  let
-                    val B = Word8Vector.tabulate (v, fn j => Word8Vector.sub (ai, j mod u))
-                    val iLen = Word8Array.length I
-                    fun upd off = if off >= iLen then () else (addOneBlock (B, off); upd (off + v))
-                  in upd 0 end
-                else ()
-            in step (i + 1) end
-        val () = step 0
-        val full = ByteBuf.toVector out
-      in
-        if Word8Vector.length full = dkLen then full
-        else Word8VectorSlice.vector (Word8VectorSlice.slice (full, 0, SOME dkLen))
-      end
-
-  (* ---- RFC 5246 TLS 1.2 PRF & RFC 8446 TLS 1.3 HKDF-Expand-Label ---- *)
-
-  fun hmacBytes (h : kdf_hash, key : Word8Vector.vector, msg : Word8Vector.vector) : Word8Vector.vector =
-    let
-      val k = Byte.bytesToString key
-      val m = Byte.bytesToString msg
-    in
-      Byte.stringToBytes (case h of
-        KdfSha1   => HmacSha1.mac {key = k, message = m}
-      | KdfSha256 => HmacSha256.mac {key = k, message = m}
-      | KdfSha384 => HmacSha384.mac {key = k, message = m}
-      | KdfSha512 => HmacSha512.mac {key = k, message = m})
-    end
-
-  fun tls12Prf {hash, secret, label, seed, length} : Word8Vector.vector =
-    if length < 0 then fail ("KDF-PARAM", "negative TLS 1.2 PRF length")
-    else if length = 0 then emptyBytes
-    else
-      let
-        val fullSeed = Word8Vector.concat [Byte.stringToBytes label, seed]
-        val buf = ByteBuf.new length
-        fun lp aPrev =
-          if ByteBuf.length buf >= length then
-            let val v = ByteBuf.toVector buf
-            in Word8VectorSlice.vector (Word8VectorSlice.slice (v, 0, SOME length)) end
-          else
-            let
-              val aNext = hmacBytes (hash, secret, aPrev)
-              val chunk = hmacBytes (hash, secret, Word8Vector.concat [aNext, fullSeed])
-            in ByteBuf.pushBytes (buf, chunk); lp aNext end
-      in lp fullSeed end
-
-  fun tls13Extract {hash, salt, ikm} : Word8Vector.vector =
-    case hash of
-      KdfSha256 => HkdfSha256.extract {salt = salt, ikm = ikm}
-    | KdfSha384 => HkdfSha384.extract {salt = salt, ikm = ikm}
-    | KdfSha512 => HkdfSha512.extract {salt = salt, ikm = ikm}
-    | KdfSha1   => fail ("KDF-PARAM", "SHA-1 is forbidden in TLS 1.3 HKDF-Extract")
-
-  fun tls13ExpandLabel {hash, secret, label, context, length} : Word8Vector.vector =
-    let
-      val fullLabel = "tls13 " ^ label
-      val lLen = String.size fullLabel
-      val cLen = Word8Vector.length context
-      val () = if length < 0 orelse length > 65535 orelse lLen > 255 orelse cLen > 255 then
-                 fail ("KDF-PARAM", "invalid TLS 1.3 HkdfLabel lengths")
-               else ()
-      val hkdfLabel = Word8Vector.concat [
-        Word8Vector.fromList [Word8.fromInt (length div 256), Word8.fromInt (length mod 256), Word8.fromInt lLen],
-        Byte.stringToBytes fullLabel,
-        Word8Vector.fromList [Word8.fromInt cLen],
-        context
-      ]
-    in
-      case hash of
-        KdfSha256 => HkdfSha256.expand {prk = secret, info = hkdfLabel, length = length}
-      | KdfSha384 => HkdfSha384.expand {prk = secret, info = hkdfLabel, length = length}
-      | KdfSha512 => HkdfSha512.expand {prk = secret, info = hkdfLabel, length = length}
-      | KdfSha1   => fail ("KDF-PARAM", "SHA-1 is forbidden in TLS 1.3 HKDF-Expand-Label")
-    end
-
-  fun tls13DeriveSecret {hash, secret, label, transcriptHash} : Word8Vector.vector =
-    let
-      val hLen =
-        case hash of
-          KdfSha256 => 32
-        | KdfSha384 => 48
-        | KdfSha512 => 64
-        | KdfSha1   => fail ("KDF-PARAM", "SHA-1 is forbidden in TLS 1.3 Derive-Secret")
-    in
-      tls13ExpandLabel {hash = hash, secret = secret, label = label, context = transcriptHash, length = hLen}
     end
 end

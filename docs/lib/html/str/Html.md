@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HTML`](../sig/HTML.md) |
 | Status | required |
-| Members | 59 |
+| Members | 62 |
 | Tests | not listed |
 | Source | [lib/html/html.sml](../../../../lib/html/html.sml) |
 
@@ -16,8 +16,8 @@
 structure Html :> HTML
 ```
 
-Pure immutable HTML Living Standard DOM tree ADT, §13.2 / §13.4 parser,
-§13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting,
+Pure immutable HTML Living Standard DOM tree ADT, section 13.2 / section 13.4 parser,
+section 13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting,
 and XML interop.
 
 ## Members
@@ -33,10 +33,10 @@ What each means is on [`HTML`](../sig/HTML.md); the types are this structure's o
 | type | [`document`](../sig/HTML.md#type-document) | `{baseUri : string option, encoding : WhatwgEncoding.encoding, nodes : doc_node list, quirks : quirks_mode}` |
 | type | [`element`](../sig/HTML.md#type-element) | `{attributes : attribute list, children : node list, ns : namespace, tag : string, templateContent : node list option}` |
 | type | [`element_data`](../sig/HTML.md#type-element_data) | `{attributes : attribute list, children : 'a list, ns : namespace, tag : string, templateContent : 'a list option}` |
-| type | [`fragment_result`](../sig/HTML.md#type-fragment_result) | `{errors : {category : HtmlPos.error_category, code : string, message : string, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}} list, nodes : node list}` |
+| type | [`fragment_result`](../sig/HTML.md#type-fragment_result) | `{errors : {category : HtmlPos.error_category, code : string, context : string option, message : string, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}} list, nodes : node list}` |
 | datatype | [`namespace`](../sig/HTML.md#type-namespace) | `HtmlNs` &#124; `SvgNs` &#124; `MathMlNs` |
 | datatype | [`node`](../sig/HTML.md#type-node) | `Element` &#124; `Text` &#124; `Comment` &#124; `ProcessingInstruction` |
-| type | [`parse_result`](../sig/HTML.md#type-parse_result) | `{document : document, errors : {category : HtmlPos.error_category, code : string, message : string, span : {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}} list}` |
+| type | [`parse_result`](../sig/HTML.md#type-parse_result) | `{document : document, errors : {category : HtmlPos.error_category, code : string, context : string option, message : string, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}} list}` |
 | type | [`pretty_config`](../sig/HTML.md#type-pretty_config) | `{escapeNbsp : bool, indent : int, minimizeBooleanAttrs : bool, trimIgnorableWhitespace : bool}` |
 | type | [`processing_instruction`](../sig/HTML.md#type-processing_instruction) | `{data : string, target : string}` |
 | datatype | [`quirks_mode`](../sig/HTML.md#type-quirks_mode) | `NoQuirks` &#124; `LimitedQuirks` &#124; `Quirks` |
@@ -75,12 +75,15 @@ What each means is on [`HTML`](../sig/HTML.md); the types are this structure's o
 | val | [`svgNamespace`](../sig/HTML.md#val-svgnamespace) | `string` |
 | val | [`textContent`](../sig/HTML.md#val-textcontent) | `node -> string` |
 | val | [`titleText`](../sig/HTML.md#val-titletext) | `document -> string option` |
+| val | [`toBytes`](../sig/HTML.md#val-tobytes) | `document -> Word8Vector.vector` |
 | val | [`toDoc`](../sig/HTML.md#val-todoc) | `pretty_config -> document -> role Pretty.doc` |
 | val | [`toString`](../sig/HTML.md#val-tostring) | `document -> string` |
 | val | [`toXml`](../sig/HTML.md#val-toxml) | `document -> {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version}` |
 | val | [`toXmlCoerce`](../sig/HTML.md#val-toxmlcoerce) | `document -> {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version}` |
 | val | [`write`](../sig/HTML.md#val-write) | `write_config -> document -> string` |
+| val | [`writeBytes`](../sig/HTML.md#val-writebytes) | `write_config * WhatwgEncoding.encoding -> document -> Word8Vector.vector` |
 | val | [`writeElement`](../sig/HTML.md#val-writeelement) | `write_config -> element -> string` |
+| val | [`writeFile`](../sig/HTML.md#val-writefile) | `write_config -> string -> document -> unit` |
 | val | [`writeFragment`](../sig/HTML.md#val-writefragment) | `write_config -> node list -> string` |
 | val | [`writeNode`](../sig/HTML.md#val-writenode) | `write_config -> node -> string` |
 | val | [`writeTo`](../sig/HTML.md#val-writeto) | `write_config * TextIO.outstream * document -> unit` |

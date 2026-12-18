@@ -1,6 +1,6 @@
 # structure MathmlOpDict
 
-[Mathematical Markup Language](../README.md) &rsaquo; XML &rsaquo; [Structures](../structures.md) &rsaquo; **MathmlOpDict**
+[Mathematical Markup Language](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **MathmlOpDict**
 
 |  |  |
 | --- | --- |

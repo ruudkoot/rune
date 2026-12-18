@@ -11,7 +11,7 @@
    121 Appendix B transforms, and pre-allocation window and output caps against
    Brotli decompression bombs.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature BROTLI =
 sig
   (* Mutable streaming Brotli decoder state. *)

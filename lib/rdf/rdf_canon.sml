@@ -25,24 +25,15 @@ struct
     limits = RdfLimits.defaults
   }
 
-  structure StrMap = OrdMapFn (struct type ord_key = string val compare = String.compare end)
+  structure StrMap = StringMap
 
   fun hashHex (alg : hash_alg) (s : string) : string =
     case alg of
-      Sha256 => Hex.fromBytes (Sha256.digest s)
-    | Sha384 => Hex.fromBytes (Sha384.digest s)
-
-  fun hexDigit n = String.sub ("0123456789ABCDEF", n)
+      Sha256 => Hex.encodeString (Sha256.digest s)
+    | Sha384 => Hex.encodeString (Sha384.digest s)
 
   fun u4Escape (cp : int) : string =
-    let
-      val d3 = (cp div 4096) mod 16
-      val d2 = (cp div 256) mod 16
-      val d1 = (cp div 16) mod 16
-      val d0 = cp mod 16
-    in
-      String.implode [#"\\", #"u", hexDigit d3, hexDigit d2, hexDigit d1, hexDigit d0]
-    end
+    "\\u" ^ Hex.encodeUpper (Word8Vector.fromList [Word8.fromInt (cp div 256), Word8.fromInt (cp mod 256)])
 
   (* Canonical N-Quads string escaping per W3C RDF 1.1 N-Quads / RDFC-1.0 *)
   fun escapeString (s : string) : string =
@@ -215,7 +206,7 @@ struct
             let val cur = Option.getOpt (StrMap.find (acc, bid), [])
             in StrMap.insert (acc, bid, q :: cur) end) m (blanksInQuad q)) StrMap.empty allQuads
 
-      val allBlankIds = StrMap.listKeys bToQ
+      val allBlankIds = StrMap.keys bToQ
       val () =
         if length allBlankIds > #maxBlankNodes limits then
           RdfError.fail (RdfError.LimitExceeded, "RDF-CANON-BNODES", "blank node limit exceeded")
@@ -294,7 +285,7 @@ struct
                 val m3 = case #g q of T.DefaultGraph => m2 | T.NamedGraph gt => addRel ("g", gt, q, m2)
               in m3 end) StrMap.empty qs
 
-          val sortedRelGroups = StrMap.listItemsi hashToRelated
+          val sortedRelGroups = StrMap.toList hashToRelated
 
           fun processGroups ([], issCur, dataAcc) =
                 (H (String.concat (List.rev dataAcc)), issCur)
@@ -399,7 +390,7 @@ struct
       val canonQuads = List.map (substQuad lookupFinal) allQuads
       val canonLines = dedupSorted (ListSort.sort cmpCodePoint (List.map formatCanonicalQuad canonQuads))
       val canonDs = G.fromQuads canonQuads
-      val mapping = StrMap.listItemsi (#issued finalIss)
+      val mapping = StrMap.toList (#issued finalIss)
     in
       {nquads = String.concat canonLines, mapping = mapping, dataset = canonDs}
     end

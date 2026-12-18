@@ -6,15 +6,6 @@ struct
 
   val all = All
 
-  fun glob (p, s) =
-    let
-      fun m ([], []) = true
-        | m (#"*" :: ps, cs) = m (ps, cs) orelse (case cs of [] => false | _ :: cs' => m (#"*" :: ps, cs'))
-        | m (#"?" :: ps, _ :: cs) = m (ps, cs)
-        | m (c :: ps, c' :: cs) = c = c' andalso m (ps, cs)
-        | m _ = false
-    in m (explode p, explode s) end
-
   fun tokens s =
     let
       fun flush ([], acc) = acc
@@ -51,7 +42,7 @@ struct
   fun matches f {path, tags} =
     case f of
       All => true
-    | Word p => if CharVector.exists (fn c => c = #"*" orelse c = #"?") p then glob (p, path)
+    | Word p => if CharVector.exists (fn c => c = #"*" orelse c = #"?") p then Glob.matches (p, path)
                 else String.isSubstring p path
     | Tag t => List.exists (fn x => x = t) tags
     | Not f => not (matches f {path = path, tags = tags})

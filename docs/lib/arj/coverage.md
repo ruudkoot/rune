@@ -12,8 +12,8 @@ documented when a comment describes it, alone or together with the entry before 
 | [`ARJ_FORMAT`](sig/ARJ_FORMAT.md) | 39 | 39 | 100% | 21 | 21 |
 | [`ARJ_FS`](sig/ARJ_FS.md) | 15 | 15 | 100% | 5 | 5 |
 | [`ARJ_PROTECT`](sig/ARJ_PROTECT.md) | 14 | 14 | 100% | 8 | 8 |
-| [`ARJ_STREAM`](sig/ARJ_STREAM.md) | 30 | 30 | 100% | 25 | 25 |
-| **all** | 205 | 205 | 100% | 138 | 138 |
+| [`ARJ_STREAM`](sig/ARJ_STREAM.md) | 31 | 31 | 100% | 26 | 26 |
+| **all** | 206 | 206 | 100% | 139 | 139 |
 
 ## Members a signature describes
 
@@ -22,7 +22,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-7 structures have a page, with 205 members, of which 205 (100%) are described by a signature.
+7 structures have a page, with 206 members, of which 206 (100%) are described by a signature.
 
 ## Examples that are run
 

@@ -547,7 +547,7 @@ struct
         clipRectPx = NONE,
         limits = DrawRaster.defaultLimits
       }
-      val rasterImg = DrawRaster.rasterize (book, rasterOpts) drawScene
+      val rasterImg = DrawRaster.rasterize rasterOpts drawScene
       val pngBytes = Png.encode rasterImg
       val () = need (hasBytesPrefix (pngBytes, [0w137, 0w80, 0w78, 0w71, 0w13, 0w10, 0w26, 0w10]),
                      "invalid PNG magic signature")

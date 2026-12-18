@@ -4,7 +4,7 @@
    `config` is abstract so future Markdown extensions or rendering options can
    be added without breaking SML '97 callers.
 
-   Area: Markdown *)
+   Area: Text and terminals *)
 signature MD_CONFIG =
 sig
   (* Preferred heading syntax when serializing Markdown. *)

@@ -1,6 +1,6 @@
 # signature RIFF
 
-[RIFF, RIFX, and RF64 Container Framing](../README.md) &rsaquo; Data formats &rsaquo; **RIFF**
+[RIFF, RIFX, and RF64 Container Framing](../README.md) &rsaquo; Audio and MIDI &rsaquo; **RIFF**
 
 |  |  |
 | --- | --- |

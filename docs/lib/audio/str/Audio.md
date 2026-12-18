@@ -1,6 +1,6 @@
 # structure Audio
 
-[In-Memory Audio Containers, Format Conversion, and Resampling](../README.md) &rsaquo; Audio &rsaquo; [Structures](../structures.md) &rsaquo; **Audio**
+[In-Memory Audio Containers, Format Conversion, and Resampling](../README.md) &rsaquo; Audio and MIDI &rsaquo; [Structures](../structures.md) &rsaquo; **Audio**
 
 |  |  |
 | --- | --- |

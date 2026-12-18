@@ -19,7 +19,7 @@ and JSON/XML/CSV/TSV Results) built over `lib/xml`, `lib/uri`, `lib/xdm`,
 - [`RdfReason`](str/RdfReason.md), [`RdfShacl`](str/RdfShacl.md) — W3C RDF/RDFS/D-entailment &amp; OWL 2 RL fixpoint reasoner and SHACL Core validator.
 - [`RdfSparql`](str/RdfSparql.md), [`RdfFormat`](str/RdfFormat.md) — W3C SPARQL 1.1/1.2 Query, Update, JSON/XML/CSV/TSV result formats, and unified format detection facade.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## XML and Web
 

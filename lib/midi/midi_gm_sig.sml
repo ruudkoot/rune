@@ -2,7 +2,7 @@
    keys), General MIDI Level 2 bank catalog, and standard MIDI 1.0 Control
    Change (`0..127`) name tables.
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `MIDI_MSG`, `MIDI_SYSEX` *)
 signature MIDI_GM =

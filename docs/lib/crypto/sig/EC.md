@@ -1,12 +1,12 @@
 # signature EC
 
-[Cryptographic Primitives](../README.md) &rsaquo; Cryptography &rsaquo; **EC**
+[Cryptographic Primitives](../README.md) &rsaquo; Cryptography and digests &rsaquo; **EC**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 38 of 38 entries documented |
+| Documentation | 36 of 36 entries documented |
 | Tests | not listed |
 | Source | [lib/crypto/ec\_sig.sml](../../../../lib/crypto/ec_sig.sml) |
 
@@ -41,9 +41,7 @@ Elliptic curves &amp; Diffie-Hellman primitives for PKI and TLS 1.3 / 1.2:
 <pre>
 signature EC =
 sig
-  exception <a href="#exn-ecerror">EcError</a> of {<a href="#fld-ecerror.code">code</a> : string, <a href="#fld-ecerror.message">message</a> : string}
   datatype <a href="#type-curve">curve</a> = <a href="#con-p256">P256</a> | <a href="#con-p384">P384</a> | <a href="#con-p521">P521</a> | <a href="#con-secp256k1">Secp256k1</a>
-  datatype <a href="#type-hash_alg">hash_alg</a> = <a href="#con-sha1">Sha1</a> | <a href="#con-sha224">Sha224</a> | <a href="#con-sha256">Sha256</a> | <a href="#con-sha384">Sha384</a> | <a href="#con-sha512">Sha512</a>
   datatype <a href="#type-ffdhe_group">ffdhe_group</a> = <a href="#con-ffdhe2048">Ffdhe2048</a> | <a href="#con-ffdhe3072">Ffdhe3072</a> | <a href="#con-ffdhe4096">Ffdhe4096</a>
   type <a href="#type-point">point</a> = {<a href="#fld-point.x">x</a> : IntInf.int, <a href="#fld-point.y">y</a> : IntInf.int}
   val <a href="#val-coordbytelen">coordByteLen</a> : curve -&gt; int
@@ -56,13 +54,13 @@ sig
   val <a href="#val-ecdh">ecdh</a> : curve -&gt; {<a href="#fld-ecdh.privatescalar">privateScalar</a> : IntInf.int, <a href="#fld-ecdh.peerpublicbytes">peerPublicBytes</a> : Word8Vector.vector} -&gt; Word8Vector.vector option
   val <a href="#val-ecdsasign">ecdsaSign</a> : {
     <a href="#fld-ecdsasign.curve">curve</a> : curve,
-    <a href="#fld-ecdsasign.hash">hash</a> : hash_alg,
+    <a href="#fld-ecdsasign.hash">hash</a> : CryptoHash.alg,
     <a href="#fld-ecdsasign.privatescalar">privateScalar</a> : IntInf.int,
     <a href="#fld-ecdsasign.message">message</a> : Word8Vector.vector
   } -&gt; {r : IntInf.int, s : IntInf.int}
   val <a href="#val-ecdsaverify">ecdsaVerify</a> : {
     <a href="#fld-ecdsaverify.curve">curve</a> : curve,
-    <a href="#fld-ecdsaverify.hash">hash</a> : hash_alg,
+    <a href="#fld-ecdsaverify.hash">hash</a> : CryptoHash.alg,
     <a href="#fld-ecdsaverify.publicpoint">publicPoint</a> : point,
     <a href="#fld-ecdsaverify.message">message</a> : Word8Vector.vector,
     <a href="#fld-ecdsaverify.sigval">sigVal</a> : {r : IntInf.int, s : IntInf.int}
@@ -93,19 +91,6 @@ sig
 end
 </pre>
 
-### <a name="exn-ecerror"></a>`EcError`
-
-```sml
-exception EcError of {code : string, message : string}
-```
-
-Raised on invalid points, scalars, keys, or curve parameters.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-ecerror.code"></a>`code` | `string` |  |
-| <a name="fld-ecerror.message"></a>`message` | `string` |  |
-
 ### <a name="type-curve"></a>`curve`
 
 ```sml
@@ -120,22 +105,6 @@ Short Weierstrass prime-field curves.
 | <a name="con-p384"></a>`P384` |  |  |
 | <a name="con-p521"></a>`P521` |  |  |
 | <a name="con-secp256k1"></a>`Secp256k1` |  |  |
-
-### <a name="type-hash_alg"></a>`hash_alg`
-
-```sml
-datatype hash_alg = Sha1 | Sha224 | Sha256 | Sha384 | Sha512
-```
-
-Hash algorithms for RFC 6979 deterministic ECDSA nonce derivation.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-sha1"></a>`Sha1` |  |  |
-| <a name="con-sha224"></a>`Sha224` |  |  |
-| <a name="con-sha256"></a>`Sha256` |  |  |
-| <a name="con-sha384"></a>`Sha384` |  |  |
-| <a name="con-sha512"></a>`Sha512` |  |  |
 
 ### <a name="type-ffdhe_group"></a>`ffdhe_group`
 
@@ -249,7 +218,7 @@ val ecdh : curve -> {privateScalar : IntInf.int, peerPublicBytes : Word8Vector.v
 ```sml
 val ecdsaSign : {
   curve : curve,
-  hash : hash_alg,
+  hash : CryptoHash.alg,
   privateScalar : IntInf.int,
   message : Word8Vector.vector
 } -> {r : IntInf.int, s : IntInf.int}
@@ -260,7 +229,7 @@ val ecdsaSign : {
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-ecdsasign.curve"></a>`curve` | `curve` |  |
-| <a name="fld-ecdsasign.hash"></a>`hash` | `hash_alg` |  |
+| <a name="fld-ecdsasign.hash"></a>`hash` | `CryptoHash.alg` |  |
 | <a name="fld-ecdsasign.privatescalar"></a>`privateScalar` | `IntInf.int` |  |
 | <a name="fld-ecdsasign.message"></a>`message` | `Word8Vector.vector` |  |
 
@@ -269,7 +238,7 @@ val ecdsaSign : {
 ```sml
 val ecdsaVerify : {
   curve : curve,
-  hash : hash_alg,
+  hash : CryptoHash.alg,
   publicPoint : point,
   message : Word8Vector.vector,
   sigVal : {r : IntInf.int, s : IntInf.int}
@@ -281,7 +250,7 @@ val ecdsaVerify : {
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-ecdsaverify.curve"></a>`curve` | `curve` |  |
-| <a name="fld-ecdsaverify.hash"></a>`hash` | `hash_alg` |  |
+| <a name="fld-ecdsaverify.hash"></a>`hash` | `CryptoHash.alg` |  |
 | <a name="fld-ecdsaverify.publicpoint"></a>`publicPoint` | `point` |  |
 | <a name="fld-ecdsaverify.message"></a>`message` | `Word8Vector.vector` |  |
 | <a name="fld-ecdsaverify.sigval"></a>`sigVal` | `{r : IntInf.int, s : IntInf.int}` |  |

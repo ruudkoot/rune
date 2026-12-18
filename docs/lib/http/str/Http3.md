@@ -1,6 +1,6 @@
 # structure Http3
 
-[HTTP](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **Http3**
+[HTTP](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **Http3**
 
 |  |  |
 | --- | --- |

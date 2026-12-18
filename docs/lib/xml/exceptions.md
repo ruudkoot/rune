@@ -4,6 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
+- `XmlPos.XmlError`: [`parseWith`](sig/XML_DOC.md#val-parsewith) of XML_DOC, [`setAttr`](sig/XML_DOC.md#val-setattr) of XML_DOC, [`insertBefore`](sig/XML_DOC.md#val-insertbefore) of XML_DOC, [`insertAfter`](sig/XML_DOC.md#val-insertafter) of XML_DOC, [`replaceNode`](sig/XML_DOC.md#val-replacenode) of XML_DOC, [`deleteNode`](sig/XML_DOC.md#val-deletenode) of XML_DOC
 
 ---
 

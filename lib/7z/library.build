@@ -6,7 +6,7 @@
    streaming, surgical zero-recompression updating, and Zip-Slip / POSIX
    symlink-jail / anti-item defenses over lib/compress, lib/encoding,
    lib/digest, lib/random, lib/calendar, and lib/archive. *)
-requires binary collections unicode encoding digest random calendar compress pretty archive crypto end
+requires binary collections unicode encoding digest random calendar checksum compress pretty io archive crypto end
 exports (signature SEVEN_ZIP_FORMAT, structure SevenZipFormat,
          signature SEVEN_ZIP_CRYPTO, structure SevenZipCrypto,
          signature SEVEN_ZIP, structure SevenZip,

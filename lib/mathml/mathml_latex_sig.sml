@@ -1,7 +1,7 @@
 (* Bidirectional LaTeX math <-> W3C Presentation MathML converter bridging
    `lib/font`'s `FontMath.math_ast` and `lib/mathml`.
 
-   Area: XML
+   Area: XML and Web
 
    See also: `MATHML_TYPES`, `MATHML_BUILD`, `FONT_MATH` *)
 signature MATHML_LATEX =

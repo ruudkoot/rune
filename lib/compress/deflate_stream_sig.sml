@@ -6,7 +6,7 @@
    so framed formats such as ZIP Data Descriptors can locate trailing metadata
    without seeking.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature DEFLATE_STREAM =
 sig
   (* Mutable streaming inflate state with a 32 KiB (or 64 KiB for Deflate64) window. *)

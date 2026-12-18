@@ -50,6 +50,7 @@ struct
     | Custom of external_request -> external_input option
 
   type limits = {
+    maxInputBytes : int option,
     maxElementDepth : int option,
     maxEntityDepth : int option,
     maxEntityExpansions : int option,
@@ -82,6 +83,7 @@ struct
   }
 
   val defaultLimits : limits = {
+    maxInputBytes = SOME (64 * 1024 * 1024),
     maxElementDepth = SOME 256,
     maxEntityDepth = SOME 32,
     maxEntityExpansions = SOME 100000,
@@ -95,6 +97,7 @@ struct
   }
 
   val unlimited : limits = {
+    maxInputBytes = NONE,
     maxElementDepth = NONE,
     maxEntityDepth = NONE,
     maxEntityExpansions = NONE,

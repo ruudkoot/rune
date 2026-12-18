@@ -34,21 +34,21 @@ struct
       val r = TomlStream.fromChunks cfg refill
       val (tables, keys, maxOff) =
         TomlStream.fold
-          (fn (TomlStream.ArrayTableHeader _, sp, (t, k, _)) => (t + 1, k, #byteOffset (#endPos sp))
-            | (TomlStream.Key _, sp, (t, k, _)) => (t, k + 1, #byteOffset (#endPos sp))
-            | (_, sp, (t, k, _)) => (t, k, #byteOffset (#endPos sp)))
-          (0, 0, 0) r
+          (fn (TomlStream.ArrayTableHeader _, sp, (t, k, m)) => (t + 1, k, IntInf.max (m, #byteOffset (#endPos sp)))
+            | (TomlStream.Key _, sp, (t, k, m)) => (t, k + 1, IntInf.max (m, #byteOffset (#endPos sp)))
+            | (_, sp, (t, k, m)) => (t, k, IntInf.max (m, #byteOffset (#endPos sp))))
+          (0, 0, IntInf.fromInt 0) r
       val expectedTables = targetChunks * 160
       val ok =
         tables = expectedTables
         andalso keys = expectedTables * 4
         andalso !totalBytes >= targetBytes
-        andalso maxOff >= targetBytes - 64
+        andalso IntInf.>= (maxOff, IntInf.fromInt (targetBytes - 64))
     in
       print ((if ok then "PASS" else "FAIL") ^ " toml-stream-bound: bytes="
              ^ Int.toString (!totalBytes) ^ " tables=" ^ Int.toString tables
              ^ " keys=" ^ Int.toString keys
-             ^ " maxOffset=" ^ Int.toString maxOff ^ "\n");
+             ^ " maxOffset=" ^ IntInf.toString maxOff ^ "\n");
       if ok then () else OS.Process.exit OS.Process.failure
     end
 end

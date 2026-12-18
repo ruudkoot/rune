@@ -3,7 +3,7 @@
 
    Counterpart to `IMAGE_CONVERT`.
 
-   Area: Audio
+   Area: Audio and MIDI
 
    See also: `AUDIO`, `AUDIO_RESAMPLE`, `RANDOM` *)
 signature AUDIO_CONVERT =

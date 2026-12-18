@@ -2,7 +2,7 @@
    `TimeStampResp` and `TSTInfo` parser, and cryptographic timestamp token
    verification over `PkiCms`.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature PKI_TSA =
 sig
   (* Decoded RFC 3161 section 2.4.2 `TSTInfo` payload. *)

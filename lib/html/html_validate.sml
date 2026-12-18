@@ -1,5 +1,5 @@
 (* Static HTML Living Standard conformance validator.
-   Implements HTML Living Standard §3.2, §4, §13.1, and §16 conformance rules. *)
+   Implements HTML Living Standard section 3.2, section 4, section 13.1, and section 16 conformance rules. *)
 
 structure HtmlValidate :> HTML_VALIDATE =
 struct

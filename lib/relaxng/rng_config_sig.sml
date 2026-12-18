@@ -1,6 +1,6 @@
 (* Immutable configuration for RELAX NG schema compilation and validation.
 
-   Area: RELAX NG *)
+   Area: XML and Web *)
 signature RNG_CONFIG =
 sig
   (* Schema syntax hint for resolved external schemas. *)

@@ -85,7 +85,7 @@ struct
         val p = trim out
     in if ok andalso p <> "" then SOME p else NONE end
 
-  fun hexBytes s = Byte.stringToBytes (Option.valOf (Hex.toBytes s))
+  fun hexBytes s = Byte.stringToBytes (Option.valOf (Hex.decodeString s))
 
   fun mkRepeat (s, n) = Byte.stringToBytes (String.concat (List.tabulate (n, fn _ => s)))
 

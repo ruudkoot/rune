@@ -2,7 +2,7 @@
    reassembly, and HTTP/1.1 `Upgrade` + HTTP/2 Extended `CONNECT` handshake
    helpers.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `HTTP_TYPES`, `HTTP1`, `HTTP2`, `HTTP_LIMITS` *)
 signature HTTP_WS =

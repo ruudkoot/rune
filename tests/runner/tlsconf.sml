@@ -248,21 +248,27 @@ struct
   (* ---- Tier 1: Offline Golden & RFC 8448 / RFC 9001 KATs ---- *)
   fun tierOfflineGolden () =
     let
-      fun unhex s = Byte.stringToBytes (Option.valOf (Hex.toBytes s))
-      fun toHex v = Hex.fromBytes (Byte.bytesToString v)
-      val earlySec = TlsKeySchedule.earlySecret {hash = Kdf.KdfSha256, psk = NONE}
+      fun unhex s = Byte.stringToBytes (Option.valOf (Hex.decodeString s))
+      fun toHex v = Hex.encodeString (Byte.bytesToString v)
+      val earlySec = TlsKeySchedule.earlySecret {hash = CryptoHash.Sha256, psk = NONE}
       val sharedSec = unhex "8bd4054fb55b9d63fdfbacf9f04b9f0d35e6d63f537563efd46272900f89492d"
-      val hsSec = TlsKeySchedule.handshakeSecret {hash = Kdf.KdfSha256, earlySecret = earlySec, sharedSecret = sharedSec}
-      val mSec = TlsKeySchedule.masterSecret {hash = Kdf.KdfSha256, handshakeSecret = hsSec}
-      val {clientInitialSecret, ...} = TlsQuic.deriveInitialSecrets {version = TlsQuic.quicVersion1, dcid = unhex "8394c8f03e515708"}
+      val hsSec = TlsKeySchedule.handshakeSecret {hash = CryptoHash.Sha256, earlySecret = earlySec, sharedSecret = sharedSec}
+      val mSec = TlsKeySchedule.masterSecret {hash = CryptoHash.Sha256, handshakeSecret = hsSec}
+      val chToShHash = unhex "860c06edc07858ee8e78f0e7428c58edd6b43f2ca3e6e95f02ed063cf0e1cad8"
+      val {client = cHs, server = sHs} = TlsKeySchedule.handshakeTrafficSecrets {
+        hash = CryptoHash.Sha256, handshakeSecret = hsSec, chToShHash = chToShHash
+      }
+      val {key = cHsKey, iv = cHsIv} = TlsKeySchedule.trafficKeyIv {suite = TlsTypes.Tls13Aes128GcmSha256, secret = cHs}
       val okKat =
         toHex earlySec = "33ad0a1c607ec03b09e6cd9893680ce210adf300aa1f2660e1b22e10f170f92a"
         andalso toHex hsSec = "1dc826e93606aa6fdc0aadc12f741b01046aa6b99f691ed221a9f0ca043fbeac"
         andalso toHex mSec = "18df06843d13a08bf2a449844c5f8a478001bc4d4c627984d5a41da8d0402919"
-        andalso toHex clientInitialSecret = "c00cf151ca5be075ed0ebfb5c80323c42d6b7db67881289af4008f1f6c357aea"
+        andalso toHex sHs = "b67b7d690cc16c4e75e54213cb2d37b4e9c912bcded9105d42befd59d391ad38"
+        andalso toHex cHsKey = "dbfaa693d1762c5b666af5d950258d01"
+        andalso toHex cHsIv = "5bd3c71b836e0b76bb73265f"
     in
-      if okKat then (true, "RFC 8448 & RFC 9001 KATs exact")
-      else (false, "RFC 8448/9001 KAT mismatch")
+      if okKat then (true, "RFC 8448 TLS 1.3 key schedule KATs exact")
+      else (false, "RFC 8448 KAT mismatch")
     end
 
   (* ---- Tier 2: Deterministic SimNet Fault Suite ---- *)

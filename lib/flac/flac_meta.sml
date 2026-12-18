@@ -92,11 +92,11 @@ struct
         val maxB = Binary.getU16BE (v, 2)
         val minF = Binary.getU24BE (v, 4)
         val maxF = Binary.getU24BE (v, 7)
-        val r = FlacBits.newReader (v, 10, 8)
-        val sr = FlacBits.readBitsU (r, 20)
-        val ch = FlacBits.readBitsU (r, 3) + 1
-        val bps = FlacBits.readBitsU (r, 5) + 1
-        val tot = FlacBits.readBitsUInf (r, 36)
+        val r = BitReader.fromSlice (BitReader.MsbFirst, Word8VectorSlice.slice (v, 10, SOME 8))
+        val sr = Word32.toInt (BitReader.readBits (r, 20))
+        val ch = Word32.toInt (BitReader.readBits (r, 3)) + 1
+        val bps = Word32.toInt (BitReader.readBits (r, 5)) + 1
+        val tot = Word64.toLargeInt (BitReader.readBits64 (r, 36))
         val md5 = subVec (v, 18, 16)
       in
         SOME {
@@ -109,18 +109,18 @@ struct
 
   fun encodeStreamInfo (si : stream_info) : Word8Vector.vector =
     let
-      val w = FlacBits.newWriter 34
+      val w = BitWriter.new (BitReader.MsbFirst, 18)
       val () = (
-        FlacBits.writeBitsU (w, 16, #minBlockSize si);
-        FlacBits.writeBitsU (w, 16, #maxBlockSize si);
-        FlacBits.writeBitsU (w, 24, #minFrameSize si);
-        FlacBits.writeBitsU (w, 24, #maxFrameSize si);
-        FlacBits.writeBitsU (w, 20, #sampleRate si);
-        FlacBits.writeBitsU (w, 3, #channels si - 1);
-        FlacBits.writeBitsU (w, 5, #bitsPerSample si - 1);
-        FlacBits.writeBitsUInf (w, 36, #totalSamples si)
+        BitWriter.writeBits (w, 16, Word32.fromInt (#minBlockSize si));
+        BitWriter.writeBits (w, 16, Word32.fromInt (#maxBlockSize si));
+        BitWriter.writeBits (w, 24, Word32.fromInt (#minFrameSize si));
+        BitWriter.writeBits (w, 24, Word32.fromInt (#maxFrameSize si));
+        BitWriter.writeBits (w, 20, Word32.fromInt (#sampleRate si));
+        BitWriter.writeBits (w, 3, Word32.fromInt (#channels si - 1));
+        BitWriter.writeBits (w, 5, Word32.fromInt (#bitsPerSample si - 1));
+        BitWriter.writeBits64 (w, 36, Word64.fromLargeInt (#totalSamples si))
       )
-      val head18 = FlacBits.toVector w
+      val head18 = BitWriter.finish w
       val md5 =
         if Word8Vector.length (#md5 si) = 16 then #md5 si
         else Word8Vector.tabulate (16, fn _ => 0w0)

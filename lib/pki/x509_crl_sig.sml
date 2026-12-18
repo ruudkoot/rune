@@ -1,7 +1,7 @@
 (* RFC 5280 section 5 X.509 v2 Certificate Revocation Lists (CRLs), delta CRL
    merging, reason codes, signature verification, and CRL issuance.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature X509_CRL =
 sig
   (* RFC 5280 section 5.3.1 CRL revocation reason codes. *)

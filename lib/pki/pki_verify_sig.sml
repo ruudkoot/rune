@@ -3,7 +3,7 @@
    validation, with bounded multi-path DAG search, explicit `verifyTime`,
    `NameConstraints`, CRL/OCSP stapling, CT SCTs, and SPKI pinning.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature PKI_VERIFY =
 sig
   (* Validation profile: modern WebPKI (TLS/HTTPS) or full RFC 5280 PKIX. *)

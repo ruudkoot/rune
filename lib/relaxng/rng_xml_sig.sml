@@ -5,7 +5,7 @@
    lossless foreign-annotation (`a:documentation`, `a:defaultValue`, custom
    elements/attributes) preservation.
 
-   Area: RELAX NG *)
+   Area: XML and Web *)
 signature RNG_XML =
 sig
   (* `parseDocument doc` parses a RELAX NG XML syntax `Xml.document` into an

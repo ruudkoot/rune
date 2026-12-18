@@ -11,7 +11,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HTTP2`](sig/HTTP2.md) | 30 | 30 | 100% | 13 | 13 |
 | [`HTTP3`](sig/HTTP3.md) | 29 | 29 | 100% | 9 | 9 |
 | [`HTTP_BODY`](sig/HTTP_BODY.md) | 25 | 25 | 100% | 20 | 20 |
-| [`HTTP_CLIENT`](sig/HTTP_CLIENT.md) | 11 | 11 | 100% | 7 | 7 |
+| [`HTTP_CLIENT`](sig/HTTP_CLIENT.md) | 12 | 12 | 100% | 8 | 8 |
 | [`HTTP_COOKIE`](sig/HTTP_COOKIE.md) | 12 | 12 | 100% | 9 | 9 |
 | [`HTTP_ERROR`](sig/HTTP_ERROR.md) | 5 | 5 | 100% | 2 | 2 |
 | [`HTTP_HPACK`](sig/HTTP_HPACK.md) | 13 | 13 | 100% | 10 | 10 |
@@ -21,7 +21,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HTTP_SERVER`](sig/HTTP_SERVER.md) | 11 | 11 | 100% | 8 | 8 |
 | [`HTTP_TYPES`](sig/HTTP_TYPES.md) | 78 | 78 | 100% | 35 | 35 |
 | [`HTTP_WS`](sig/HTTP_WS.md) | 13 | 13 | 100% | 9 | 9 |
-| **all** | 293 | 293 | 100% | 172 | 172 |
+| **all** | 294 | 294 | 100% | 173 | 173 |
 
 ## Members a signature describes
 
@@ -30,7 +30,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-15 structures have a page, with 293 members, of which 293 (100%) are described by a signature.
+15 structures have a page, with 294 members, of which 294 (100%) are described by a signature.
 
 ## Examples that are run
 

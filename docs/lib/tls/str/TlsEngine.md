@@ -1,6 +1,6 @@
 # structure TlsEngine
 
-[Transport Layer Security](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **TlsEngine**
+[Transport Layer Security](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **TlsEngine**
 
 |  |  |
 | --- | --- |

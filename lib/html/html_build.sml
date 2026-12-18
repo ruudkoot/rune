@@ -114,7 +114,8 @@ struct
         category = HtmlPos.Validation,
         code = "non-void-element",
         message = "Tag <" ^ tag ^ "> is not an HTML5 void element",
-        span = {source = NONE, startPos = HtmlPos.start, endPos = HtmlPos.start}
+        span = HtmlPos.emptySpan,
+        context = NONE
       }
     else
       Html.Element {
@@ -173,7 +174,8 @@ struct
         category = HtmlPos.Validation,
         code = "combinator-breakout",
         message = "HTML comment cannot contain '-->' or '--!>'",
-        span = {source = NONE, startPos = HtmlPos.start, endPos = HtmlPos.start}
+        span = HtmlPos.emptySpan,
+        context = NONE
       }
     else
       Html.Comment text
@@ -193,14 +195,16 @@ struct
           category = HtmlPos.Validation,
           code = "invalid-pi-target",
           message = "Not a valid HTML processing instruction target: " ^ target,
-          span = {source = NONE, startPos = HtmlPos.start, endPos = HtmlPos.start}
+          span = HtmlPos.emptySpan,
+          context = NONE
         }
       else if String.isSubstring ">" data then
         raise HtmlPos.HtmlError {
           category = HtmlPos.Validation,
           code = "combinator-breakout",
           message = "HTML processing instruction data cannot contain '>'",
-          span = {source = NONE, startPos = HtmlPos.start, endPos = HtmlPos.start}
+          span = HtmlPos.emptySpan,
+          context = NONE
         }
       else
         Html.ProcessingInstruction {target = target, data = data}
@@ -212,7 +216,8 @@ struct
         category = HtmlPos.Validation,
         code = "combinator-breakout",
         message = "Script content cannot contain '</script'",
-        span = {source = NONE, startPos = HtmlPos.start, endPos = HtmlPos.start}
+        span = HtmlPos.emptySpan,
+        context = NONE
       }
     else
       Html.Text text
@@ -223,7 +228,8 @@ struct
         category = HtmlPos.Validation,
         code = "combinator-breakout",
         message = "Style content cannot contain '</style'",
-        span = {source = NONE, startPos = HtmlPos.start, endPos = HtmlPos.start}
+        span = HtmlPos.emptySpan,
+        context = NONE
       }
     else
       Html.Text text

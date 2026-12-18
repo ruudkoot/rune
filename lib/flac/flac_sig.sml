@@ -3,7 +3,7 @@
    complete metadata codec, and surgical metadata updater over `lib/audio`,
    `lib/ogg`, `lib/compress`, and `lib/digest`.
 
-   Area: Audio
+   Area: Audio and MIDI
 
    See also: `AUDIO`, `OGG`, `FLAC_STREAM`, `MD5` *)
 signature FLAC =

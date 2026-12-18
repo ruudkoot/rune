@@ -34,10 +34,10 @@ struct
 
   type response = {status : response_status, basic : basic_response option}
 
-  fun fail (k, c, m) = raise PkiConfig.PkiError {kind = k, code = c, message = m}
-  fun octTlv bs = Asn1.TlvPrimitive {tag = Asn1Tag.octetStringTag, bytes = bs}
-  fun oidTlv oid = Asn1.TlvPrimitive {tag = Asn1Tag.oidTag, bytes = Asn1Oid.encodeContent oid}
-  fun intInfTlv n = Asn1.toTlv Asn1Config.der (Asn1.Integer n)
+  val fail = PkiAsn1.fail
+  val octTlv = PkiAsn1.octTlv
+  val oidTlv = PkiAsn1.oidTlv
+  val intInfTlv = PkiAsn1.intInfTlv
   fun genTimeTlv inst = Asn1.toTlv Asn1Config.der (Asn1.GeneralizedTime (Asn1Time.generalizedTimeFromInstant inst))
 
   fun spkiBitBytes (cert : X509.certificate) : Word8Vector.vector =
@@ -121,7 +121,7 @@ struct
 
   fun parseBasicResponse (der : Word8Vector.vector) : basic_response =
     let
-      val doc = Asn1Doc.parseBytesWith Asn1Config.ber der
+      val doc = Asn1Doc.parseBytes Asn1Config.ber der
         handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.OcspInvalid, "PKI-OCSP-BASIC", message)
       val (tbsTlv, algTlv, sigBsTlv, certsOpt) =
         case Asn1Doc.toTlv doc of

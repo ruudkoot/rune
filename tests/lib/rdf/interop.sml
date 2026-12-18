@@ -1,4 +1,4 @@
-(* libraries: test/unit xml odf pdf rdf *)
+(* libraries: test/unit xml odf/package odf pdf/xmp pdf rdf *)
 (* Cross-library unification tests for M12: OdfMeta (manifest.rdf + RDF/XML +
    RDFa) and Pdf (ISO 16684-1 XMP packet + xmpRdfGraph + SPARQL over XMP)
    (docs/plans/lib/rdf.md, M12). *)
@@ -46,7 +46,7 @@ struct
       }
       val pkt = Pdf.buildXmpPacket xmp
       val parsed = Pdf.parseXmpPacket pkt
-      val xmpG = Pdf.parseXmpRdfGraph pkt
+      val xmpG = PdfXmp.parseXmpRdfGraph pkt
       val qRes = RdfSparql.queryGraph RdfSparql.defaultOptions xmpG
         "PREFIX pdf: <http://ns.adobe.com/pdf/1.3/> SELECT ?prod WHERE { ?s pdf:Producer ?prod }"
 
@@ -54,8 +54,8 @@ struct
       val customG = RdfTurtle.parseTurtle RdfTurtle.defaultParseOptions
         "@prefix ex: <http://example.org/xmp/> . <urn:xmp:document> ex:reviewer \"Grace Hopper\" ."
       val doc0 = Pdf.empty ()
-      val doc1 = Pdf.withXmpRdfGraph customG doc0
-      val backG = Option.valOf (Pdf.xmpRdfGraph doc1)
+      val doc1 = PdfXmp.withXmpRdfGraph customG doc0
+      val backG = Option.valOf (PdfXmp.xmpRdfGraph doc1)
     in
       check ("Pdf.parseXmpPacket delegated onto lib/rdf roundtrips xmp_info identically",
              #title parsed = SOME "Semantic PDF"

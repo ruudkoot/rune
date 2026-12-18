@@ -2,7 +2,7 @@
    subsections, keys, and multi-valued entry occurrences in INI documents,
    with RFC 6901 JSON Pointer interoperability.
 
-   Area: INI *)
+   Area: Data formats *)
 signature INI_PATH =
 sig
   (* A concrete or indexed target inside an INI document. Pure `eqtype`. *)

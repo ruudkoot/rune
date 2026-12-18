@@ -472,7 +472,7 @@ struct
           TarStream.endEntry ew
         end
 
-  fun commitToSink (opts : Tar.write_options) (ed : editor) (sink : ArchiveIo.sink) : unit =
+  fun commitToSink (opts : Tar.write_options) (ed : editor) (sink : ByteSink.sink) : unit =
     let
       val w = TarStream.newWriter opts sink
       val n = Array.length (#origStates ed)
@@ -495,7 +495,7 @@ struct
 
   fun commitToBytes opts ed =
     let
-      val (sink, finish) = ArchiveIo.toBytes ()
+      val (sink, finish) = ByteSink.toBytes ()
       val () = commitToSink opts ed sink
     in
       finish ()
@@ -503,16 +503,16 @@ struct
 
   fun commitToFile opts ed outPath =
     let
-      val sink = ArchiveIo.toFile outPath
+      val sink = ByteSink.toFile outPath
       val () =
         commitToSink opts ed sink
-        handle ex => (ArchiveIo.closeSink sink handle _ => (); raise ex)
+        handle ex => (ByteSink.close sink handle _ => (); raise ex)
     in
       ()
     end
 
   fun commitAtomic opts ed targetPath =
-    ArchiveIo.withAtomicFile targetPath (fn sink => commitToSink opts ed sink)
+    FileIo.withAtomicFile targetPath (fn sink => commitToSink opts ed sink)
 
   fun writeAllFd (fd : Posix.FileSys.file_desc, v : Word8Vector.vector) : unit =
     let
@@ -532,14 +532,14 @@ struct
 
   fun allZerosFrom (path : string, startOff : IntInf.int, totalSz : IntInf.int) : bool =
     let
-      val src = ArchiveIo.fromFile path
+      val src = ByteSource.fromFile path
       fun check pos =
         if IntInf.>= (pos, totalSz) then true
         else
           let
             val rem = IntInf.- (totalSz, pos)
             val take = if IntInf.< (rem, IntInf.fromInt 65536) then IntInf.toInt rem else 65536
-            val ch = ArchiveIo.readExact (src, pos, take)
+            val ch = ByteSource.readExact (src, pos, take)
             fun ok i =
               if i >= take then true
               else if Word8Vector.sub (ch, i) <> 0w0 then false
@@ -548,7 +548,7 @@ struct
             if ok 0 then check (IntInf.+ (pos, IntInf.fromInt take)) else false
           end
       val res = check startOff handle _ => false
-      val () = ArchiveIo.closeSource src handle _ => ()
+      val () = ByteSource.close src handle _ => ()
     in
       res
     end

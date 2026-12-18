@@ -3,7 +3,7 @@
    cookie jar, HTTP/HTTPS CONNECT proxies, automatic `gzip`/`deflate`/`br`/`zstd`
    decompression, and `lib/pki` OCSP/CRL revocation fetchers.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `HTTP_TYPES`, `HTTP_COOKIE`, `HTTP_BODY`, `HTTP_SERVER`, `HTTP` *)
 signature HTTP_CLIENT =
@@ -51,6 +51,9 @@ sig
 
   (* `send (cli, req)` executes `req` (following redirects, applying cookies, handling Alt-Svc upgrades and automatic decompression) and returns the final `response`. *)
   val send : client * HttpTypes.request -> HttpTypes.response
+
+  (* `sendWithRedirectCheck (cli, allowUrl, req)` executes `req` while validating `allowUrl` on the initial URL and every redirect hop before following it. *)
+  val sendWithRedirectCheck : client * (string -> bool) * HttpTypes.request -> HttpTypes.response
 
   (* `get (cli, url)` executes a `GET` request to `url`. *)
   val get : client * string -> HttpTypes.response

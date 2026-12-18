@@ -2,7 +2,7 @@
    representation, RFC 4518 canonical matching, OpenSSL `X509_NAME_hash`, and
    all nine RFC 5280 `GeneralName` variants.
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature PKI_NAME =
 sig
   (* ASN.1 directory string tag preserved across round-trips. *)

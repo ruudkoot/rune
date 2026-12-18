@@ -153,7 +153,11 @@ struct
           let
             val ticksPerSec = M.smpteRateFps rate * Real.fromInt ticksPerFrame
             val secs = Real.fromLargeInt tick / ticksPerSec
-          in IntInf.fromInt (Real.round (secs * 1000000.0)) end
+            val us = secs * 1000000.0
+          in
+            if Real.isFinite us then Real.toLargeInt IEEEReal.TO_NEAREST us
+            else IntInf.fromInt 0
+          end
 
   fun tickToSeconds (tl : timeline, tick : IntInf.int) : real =
     Real.fromLargeInt (tickToMicros (tl, tick)) / 1000000.0
@@ -164,7 +168,10 @@ struct
       case #divVal tl of
         S.Ppqn ppqn =>
           let
-            val targetUs = IntInf.fromInt (Real.round (secs * 1000000.0))
+            val usR = secs * 1000000.0
+            val targetUs =
+              if Real.isFinite usR then Real.toLargeInt IEEEReal.TO_NEAREST usR
+              else IntInf.fromInt 0
             fun findByUs ([], last) = last
               | findByUs (tp :: rest, last) =
                   if IntInf.<= (#atMicros tp, targetUs) then findByUs (rest, tp) else last
@@ -176,7 +183,8 @@ struct
             val addTicks = IntInf.div (IntInf.+ (IntInf.* (remUs, IntInf.fromInt ppqn), IntInf.fromInt (#microsPerQuarter tp div 2)), IntInf.fromInt (#microsPerQuarter tp))
           in IntInf.+ (#tick tp, addTicks) end
       | S.Smpte {rate, ticksPerFrame} =>
-          IntInf.fromInt (Real.round (secs * M.smpteRateFps rate * Real.fromInt ticksPerFrame))
+          let val tR = secs * M.smpteRateFps rate * Real.fromInt ticksPerFrame
+          in if Real.isFinite tR then Real.toLargeInt IEEEReal.TO_NEAREST tR else IntInf.fromInt 0 end
 
   fun durationSeconds tl = tickToSeconds (tl, #maxTick tl)
 

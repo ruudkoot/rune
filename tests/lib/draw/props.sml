@@ -130,7 +130,6 @@ struct
   (* Law 3: clipRectPx sub-rect equals Image.crop of full-frame raster pixel-for-pixel *)
   fun lawClipRectPxExactParity () =
     let
-      val book = FontBook.default ()
       val fullOpts : DrawRaster.options = {
         dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone,
         lcdText = false, clipRectPx = NONE, limits = DrawRaster.defaultLimits
@@ -168,8 +167,8 @@ struct
               dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone,
               lcdText = false, clipRectPx = SOME clipR, limits = DrawRaster.defaultLimits
             }
-            val fullImg = DrawRaster.rasterize (book, fullOpts) sc
-            val subImg = DrawRaster.rasterize (book, subOpts) sc
+            val fullImg = DrawRaster.rasterize fullOpts sc
+            val subImg = DrawRaster.rasterize subOpts sc
             val cropped = Image.crop (fullImg, clipR)
           in
             Prop.holds (ImageConvert.maxChannelDiff (subImg, cropped) = 0)
@@ -195,8 +194,8 @@ struct
               widthPt = 48.0, heightPt = 36.0, background = SOME Color.white,
               root = Draw.GlyphRun {origin = G2.pt (ox, oy), glyphs = glyphs, paint = Draw.Solid Color.black}
             }
-            val a = DrawRaster.rasterize (book, opts) sc
-            val b = DrawRaster.rasterizeWithCache (cache, book, opts) sc
+            val a = DrawRaster.rasterize opts sc
+            val b = DrawRaster.rasterizeWithCache (cache, opts) sc
           in
             Prop.holds (Image.toCompactBytes a = Image.toCompactBytes b)
           end))

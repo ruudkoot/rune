@@ -99,18 +99,11 @@ struct
     | Sha512 => Sha512.finishBytes (Sha512.updateBytes (Sha512.updateBytes (Sha512.empty, a), b))
 
   fun hmacBytes (alg : hash_alg, key : Word8Vector.vector, msg : Word8Vector.vector) : Word8Vector.vector =
-    let
-      val ks = Byte.bytesToString key
-      val ms = Byte.bytesToString msg
-      val res =
-        case alg of
-          Sha1 => HmacSha1.mac {key = ks, message = ms}
-        | Sha256 => HmacSha256.mac {key = ks, message = ms}
-        | Sha384 => HmacSha384.mac {key = ks, message = ms}
-        | Sha512 => HmacSha512.mac {key = ks, message = ms}
-    in
-      Byte.stringToBytes res
-    end
+    case alg of
+      Sha1 => HmacSha1.mac {key = key, message = msg}
+    | Sha256 => HmacSha256.mac {key = key, message = msg}
+    | Sha384 => HmacSha384.mac {key = key, message = msg}
+    | Sha512 => HmacSha512.mac {key = key, message = msg}
 
   fun le32Bytes (n : int) : Word8Vector.vector =
     let
@@ -467,13 +460,7 @@ struct
     end
 
   fun decryptFile opts {path, password} =
-    let
-      val ins = BinIO.openIn path
-      val bv = BinIO.inputAll ins handle ex => (BinIO.closeIn ins; raise ex)
-      val () = BinIO.closeIn ins
-    in
-      decryptBytes opts {container = bv, password = password}
-    end
+    decryptBytes opts {container = FileIo.readBytes path, password = password}
 
   fun encryptBytes (opts : encrypt_options) {packageBytes : Word8Vector.vector, password : string} : Word8Vector.vector =
     let
@@ -635,5 +622,5 @@ struct
 
   fun encryptFile opts {packageBytes, password, outPath} =
     let val bv = encryptBytes opts {packageBytes = packageBytes, password = password}
-    in ArchiveIo.withAtomicFile outPath (fn sink => ArchiveIo.writeBytes (sink, bv)) end
+    in FileIo.writeBytesAtomic (outPath, bv) end
 end

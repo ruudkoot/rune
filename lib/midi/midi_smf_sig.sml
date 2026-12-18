@@ -3,7 +3,7 @@
    Running Status, multi-packet SysEx, `lib/encoding` text decoding, and
    unknown chunk preservation.
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `MIDI_MSG`, `MIDI_RIFF`, `MIDI_TIMELINE`, `MIDI_EDIT` *)
 signature MIDI_SMF =

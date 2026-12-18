@@ -1,12 +1,12 @@
 # signature QUIC_CONN
 
-[QUIC](../README.md) &rsaquo; Protocols &rsaquo; **QUIC_CONN**
+[QUIC](../README.md) &rsaquo; Networking and protocols &rsaquo; **QUIC_CONN**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 30 of 30 entries documented |
+| Documentation | 32 of 32 entries documented |
 | Tests | not listed |
 | Source | [lib/quic/quic\_conn\_sig.sml](../../../../lib/quic/quic_conn_sig.sml) |
 
@@ -79,6 +79,8 @@ sig
   val <a href="#val-connectioninfo">connectionInfo</a> : conn -&gt; TlsTypes.connection_info option
   val <a href="#val-peertransportparams">peerTransportParams</a> : conn -&gt; QuicTypes.transport_params option
   val <a href="#val-bytessentunvalidated">bytesSentUnvalidated</a> : conn -&gt; int
+  val <a href="#val-authenticatedpackets">authenticatedPackets</a> : conn -&gt; int
+  val <a href="#val-poppathresponses">popPathResponses</a> : conn -&gt; Word8Vector.vector list
 end
 </pre>
 
@@ -384,6 +386,22 @@ val bytesSentUnvalidated : conn -> int
 ```
 
 `bytesSentUnvalidated c` returns total bytes sent while peer address validation was incomplete (for 3x anti-amplification testing).
+
+### <a name="val-authenticatedpackets"></a>`authenticatedPackets`
+
+```sml
+val authenticatedPackets : conn -> int
+```
+
+`authenticatedPackets c` returns the count of newly authenticated QUIC packets accepted on `c`.
+
+### <a name="val-poppathresponses"></a>`popPathResponses`
+
+```sml
+val popPathResponses : conn -> Word8Vector.vector list
+```
+
+`popPathResponses c` drains all `PATH_RESPONSE` 8-byte tokens received on `c` since the last call.
 
 ## See also
 

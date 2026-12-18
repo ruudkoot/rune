@@ -28,11 +28,11 @@ What each means is on [`JSON_STREAM`](../sig/JSON_STREAM.md); the types are this
 | type | [`reader`](../sig/JSON_STREAM.md#type-reader) | *a type of its own* |
 | datatype | [`stream_mode`](../sig/JSON_STREAM.md#type-stream_mode) | `SingleValue` &#124; `Ndjson` &#124; `Rfc7464Seq` |
 | type | [`writer`](../sig/JSON_STREAM.md#type-writer) | *a type of its own* |
-| val | [`app`](../sig/JSON_STREAM.md#val-app) | `(event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} -> unit) -> reader -> unit` |
-| val | [`feed`](../sig/JSON_STREAM.md#val-feed) | `push_decoder * Word8VectorSlice.slice -> (event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}) list * push_decoder` |
-| val | [`finishPush`](../sig/JSON_STREAM.md#val-finishpush) | `push_decoder -> (event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}) list` |
+| val | [`app`](../sig/JSON_STREAM.md#val-app) | `(event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} -> unit) -> reader -> unit` |
+| val | [`feed`](../sig/JSON_STREAM.md#val-feed) | `push_decoder * Word8VectorSlice.slice -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) list * push_decoder` |
+| val | [`finishPush`](../sig/JSON_STREAM.md#val-finishpush) | `push_decoder -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) list` |
 | val | [`finishWriter`](../sig/JSON_STREAM.md#val-finishwriter) | `writer -> unit` |
-| val | [`fold`](../sig/JSON_STREAM.md#val-fold) | `(event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} * 'a -> 'a) -> 'a -> reader -> 'a` |
+| val | [`fold`](../sig/JSON_STREAM.md#val-fold) | `(event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} * 'a -> 'a) -> 'a -> reader -> 'a` |
 | val | [`fromBinStream`](../sig/JSON_STREAM.md#val-frombinstream) | `JsonConfig.config -> BinIO.instream -> reader` |
 | val | [`fromBytes`](../sig/JSON_STREAM.md#val-frombytes) | `JsonConfig.config -> Word8Vector.vector -> reader` |
 | val | [`fromChunks`](../sig/JSON_STREAM.md#val-fromchunks) | `JsonConfig.config -> (unit -> Word8VectorSlice.slice option) -> reader` |
@@ -41,10 +41,10 @@ What each means is on [`JSON_STREAM`](../sig/JSON_STREAM.md); the types are this
 | val | [`fromStringMode`](../sig/JSON_STREAM.md#val-fromstringmode) | `stream_mode -> JsonConfig.config -> string -> reader` |
 | val | [`fromSubstring`](../sig/JSON_STREAM.md#val-fromsubstring) | `JsonConfig.config -> Substring.substring -> reader` |
 | val | [`fromTextStream`](../sig/JSON_STREAM.md#val-fromtextstream) | `JsonConfig.config -> TextIO.instream -> reader` |
-| val | [`next`](../sig/JSON_STREAM.md#val-next) | `reader -> (event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}) option` |
+| val | [`next`](../sig/JSON_STREAM.md#val-next) | `reader -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) option` |
 | val | [`pushDecoder`](../sig/JSON_STREAM.md#val-pushdecoder) | `JsonConfig.config -> push_decoder` |
 | val | [`pushDecoderMode`](../sig/JSON_STREAM.md#val-pushdecodermode) | `stream_mode -> JsonConfig.config -> push_decoder` |
-| val | [`toList`](../sig/JSON_STREAM.md#val-tolist) | `reader -> (event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}) list` |
+| val | [`toList`](../sig/JSON_STREAM.md#val-tolist) | `reader -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) list` |
 | val | [`writeEvent`](../sig/JSON_STREAM.md#val-writeevent) | `writer * event -> unit` |
 | val | [`writerToBinStream`](../sig/JSON_STREAM.md#val-writertobinstream) | `{asciiOnly : bool, canonical : bool, indent : int option, lineEnding : string, sortKeys : bool, trailingComma : bool, width : int} -> BinIO.outstream -> writer` |
 | val | [`writerToSink`](../sig/JSON_STREAM.md#val-writertosink) | `{asciiOnly : bool, canonical : bool, indent : int option, lineEnding : string, sortKeys : bool, trailingComma : bool, width : int} -> (string -> unit) -> writer` |

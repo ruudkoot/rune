@@ -7,9 +7,7 @@ sig
   (* ---- Types ---- *)
 
   (* Winding rule determining interior regions of filled and clipped paths. *)
-  datatype fill_rule =
-      NonZero (* Interior where signed winding number is nonzero. *)
-    | EvenOdd (* Interior where ray crossing parity is odd. *)
+  datatype fill_rule = datatype Geom2dRaster.fill_rule
 
   (* Compositing and W3C SVG separable blend modes evaluated in linear sRGB. *)
   datatype blend_mode =

@@ -1,6 +1,6 @@
 # structure Zstd
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **Zstd**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **Zstd**
 
 |  |  |
 | --- | --- |

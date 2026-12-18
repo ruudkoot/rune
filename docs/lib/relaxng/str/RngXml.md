@@ -1,6 +1,6 @@
 # structure RngXml
 
-[RELAX NG](../README.md) &rsaquo; RELAX NG &rsaquo; [Structures](../structures.md) &rsaquo; **RngXml**
+[RELAX NG](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **RngXml**
 
 |  |  |
 | --- | --- |

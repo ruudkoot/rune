@@ -1,6 +1,6 @@
 (* RFC 7693 BLAKE2 cryptographic hash and keyed MAC (`Blake2b` and `Blake2s`).
 
-   Area: Digests *)
+   Area: Cryptography and digests *)
 signature BLAKE2 =
 sig
   (* Maximum output digest size in bytes (`64` for BLAKE2b, `32` for BLAKE2s). *)

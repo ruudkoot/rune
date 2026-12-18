@@ -1,6 +1,6 @@
 # structure MidiNet
 
-[Network MIDI (RTP-MIDI &amp; Network MIDI 2.0)](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **MidiNet**
+[Network MIDI (RTP-MIDI &amp; Network MIDI 2.0)](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **MidiNet**
 
 |  |  |
 | --- | --- |

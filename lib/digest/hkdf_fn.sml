@@ -8,11 +8,11 @@ struct
 
   fun extract {salt : Word8Vector.vector, ikm : Word8Vector.vector} : Word8Vector.vector =
     let
-      val keyStr =
-        if Word8Vector.length salt = 0 then CharVector.tabulate (hashLen, fn _ => #"\000")
-        else Byte.bytesToString salt
+      val key =
+        if Word8Vector.length salt = 0 then Word8Vector.tabulate (hashLen, fn _ => 0w0)
+        else salt
     in
-      Byte.stringToBytes (Hmac.mac {key = keyStr, message = Byte.bytesToString ikm})
+      Hmac.mac {key = key, message = ikm}
     end
 
   fun expand {prk : Word8Vector.vector, info : Word8Vector.vector, length : int} : Word8Vector.vector =
@@ -20,8 +20,7 @@ struct
     else if length = 0 then Word8Vector.fromList []
     else
       let
-        val prkStr = Byte.bytesToString prk
-        val infoStr = Byte.bytesToString info
+        val baseSt = Hmac.init prk
         val n = (length + hashLen - 1) div hashLen
         fun go (i, prevT, accRev) =
           if i > n then
@@ -32,12 +31,14 @@ struct
             end
           else
             let
-              val t = Hmac.macParts {key = prkStr, parts = [prevT, infoStr, String.str (Char.chr i)]}
+              val st1 = Hmac.update (baseSt, prevT)
+              val st2 = Hmac.update (st1, info)
+              val t = Hmac.finish (Hmac.update (st2, Word8Vector.fromList [Word8.fromInt i]))
             in
-              go (i + 1, t, Byte.stringToBytes t :: accRev)
+              go (i + 1, t, t :: accRev)
             end
       in
-        go (1, "", [])
+        go (1, Word8Vector.fromList [], [])
       end
 
   fun derive {salt, ikm, info, length} =

@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 32 requirements between the 18 files become 18 arrows.
+library and not a wall of lines: the 36 requirements between the 19 files become 19 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -24,6 +24,8 @@ one need a file of the other.
 ```mermaid
 flowchart LR
   a0["XML and Web<br>(18)"]
+  a1["Not in an area<br>(1)"]
+  a1 -- 1 --> a0
 ```
 
 ## XML and Web
@@ -42,12 +44,12 @@ flowchart TD
   n9["HtmlBuild"]
   n10(["HTML_CURSOR"])
   n11["HtmlCursor"]
-  n12(["HTML_SELECT"])
-  n13["HtmlSelect"]
-  n14(["HTML_VALIDATE"])
-  n15["HtmlValidate"]
-  n16(["HTML_SANITIZE"])
-  n17["HtmlSanitize"]
+  n12(["HTML_DOC"])
+  n13["HtmlDoc"]
+  n15(["HTML_VALIDATE"])
+  n16["HtmlValidate"]
+  n17(["HTML_SANITIZE"])
+  n18["HtmlSanitize"]
   n1 --> n0
   n3 --> n2
   n4 --> n3
@@ -60,13 +62,22 @@ flowchart TD
   n9 --> n8
   n10 --> n7
   n11 --> n10
-  n12 --> n11
+  n12 --> n7
   n13 --> n12
-  n14 --> n7
-  n15 --> n14
-  n16 --> n7
-  n17 --> n16
+  n15 --> n7
+  n16 --> n15
+  n17 --> n7
+  n18 --> n17
 ```
+
+## Not in an area
+
+```mermaid
+flowchart TD
+  n14["HtmlSelect<br>HtmlCascade"]
+```
+
+It also needs XML and Web (1).
 
 ---
 

@@ -11,37 +11,6 @@ struct
   fun fail (code, message, byteOffset) =
     raise Deflate.CompressError {code = code, message = message, byteOffset = byteOffset}
 
-  (* ---- BZip2 MSB-first IEEE 802.3 CRC-32 (polynomial 0x04C11DB7) ---- *)
-
-  val bzPoly : Word32.word = 0wx04C11DB7
-
-  val bzCrcTable : Word32.word vector =
-    let
-      fun entry i =
-        let
-          fun step (0, c) = c
-            | step (k, c) =
-                if Word32.andb (c, 0wx80000000) <> 0w0 then
-                  step (k - 1, Word32.xorb (Word32.<< (c, 0w1), bzPoly))
-                else
-                  step (k - 1, Word32.<< (c, 0w1))
-        in
-          step (8, Word32.<< (Word32.fromInt i, 0w24))
-        end
-    in
-      Vector.tabulate (256, entry)
-    end
-
-  fun bzCrcUpdateByte (crc : Word32.word, b : int) : Word32.word =
-    let
-      val idx = Word32.toInt (Word32.andb (Word32.xorb (Word32.>> (crc, 0w24), Word32.fromInt b), 0wxFF))
-    in
-      Word32.xorb (Word32.<< (crc, 0w8), Vector.sub (bzCrcTable, idx))
-    end
-
-  fun bzCrcFinish (crc : Word32.word) : Word32.word =
-    Word32.xorb (crc, 0wxFFFFFFFF)
-
   fun combineCrc (combined : Word32.word, blockCrc : Word32.word) : Word32.word =
     let
       val rot = Word32.orb (Word32.<< (combined, 0w1), Word32.>> (combined, 0w31))
@@ -344,58 +313,6 @@ struct
       in
         (out, !origPtr)
       end
-
-  (* ---- BZip2 MSB-First Bit Writer ---- *)
-
-  fun makeMsbBitWriter (out : ByteBuf.t) =
-    let
-      val bitBuf = ref (0w0 : Word64.word)
-      val bitCount = ref 0
-
-      fun flushBytes () =
-        if !bitCount >= 8 then
-          let
-            val shift = Word.fromInt (!bitCount - 8)
-            val b = Word8.fromInt (Word64.toInt (Word64.andb (Word64.>> (!bitBuf, shift), 0wxFF)))
-          in
-            ByteBuf.pushByte (out, b);
-            bitCount := !bitCount - 8;
-            if !bitCount = 0 then bitBuf := 0w0
-            else
-              let val mask = Word64.- (Word64.<< (0w1, Word.fromInt (!bitCount)), 0w1)
-              in bitBuf := Word64.andb (!bitBuf, mask) end;
-            flushBytes ()
-          end
-        else ()
-
-      fun writeBitsW (v : Word32.word, n : int) =
-        if n <= 0 then ()
-        else
-          let
-            val mask = if n = 32 then 0wxFFFFFFFF else Word64.- (Word64.<< (0w1, Word.fromInt n), 0w1)
-            val vw = Word64.andb (Word64.fromLarge (Word32.toLarge v), mask)
-          in
-            bitBuf := Word64.orb (Word64.<< (!bitBuf, Word.fromInt n), vw);
-            bitCount := !bitCount + n;
-            flushBytes ()
-          end
-
-      fun writeBits (v : int, n : int) = writeBitsW (Word32.fromInt v, n)
-
-      fun alignZero () =
-        if !bitCount > 0 then
-          let
-            val pad = 8 - !bitCount
-            val b = Word8.fromInt (Word64.toInt (Word64.andb (Word64.<< (!bitBuf, Word.fromInt pad), 0wxFF)))
-          in
-            ByteBuf.pushByte (out, b);
-            bitBuf := 0w0;
-            bitCount := 0
-          end
-        else ()
-    in
-      {writeBits = writeBits, writeBitsW = writeBitsW, alignZero = alignZero}
-    end
 
   (* Build canonical MSB-first Huffman encode codes from code lengths *)
   fun buildMsbEncodeCodes (lens : int array, alphaSize : int) : int array =
@@ -777,7 +694,7 @@ struct
          maxBlockLen = cap - 20,
          blockBuf = Word8Array.array (cap, 0w0),
          blockLen = ref 0,
-         blockCrc = ref 0wxFFFFFFFF,
+         blockCrc = ref Crc32Bzip2.init,
          combinedCrc = ref 0w0,
          runChar = ref ~1,
          runLen = ref 0,
@@ -858,7 +775,7 @@ struct
       else
         let
           fun addCrc 0 = ()
-            | addCrc k = (crc := bzCrcUpdateByte (!crc, rc); addCrc (k - 1))
+            | addCrc k = (crc := Crc32Bzip2.updateByte (!crc, Word8.fromInt rc); addCrc (k - 1))
           val () = addCrc rl
           val b = Word8.fromInt rc
           fun put x = (Word8Array.update (buf, !bl, x); bl := !bl + 1)
@@ -882,12 +799,12 @@ struct
         let
           val () = ensureStreamHeader (d, out)
           val bw = makePersistentBw (d, out)
-          val bcrc = bzCrcFinish (!(#blockCrc d))
+          val bcrc = Crc32Bzip2.finish (!(#blockCrc d))
         in
           emitBzip2Block (bw, #blockBuf d, bl, bcrc);
           #combinedCrc d := combineCrc (!(#combinedCrc d), bcrc);
           #blockLen d := 0;
-          #blockCrc d := 0wxFFFFFFFF
+          #blockCrc d := Crc32Bzip2.init
         end
     end
 
@@ -1038,66 +955,43 @@ struct
                        maxOut : IntInf.int option, outTotal : IntInf.int ref,
                        emit : Word8Vector.vector -> unit) : int =
     let
-      val pos = ref startOff
-      val bitBuf = ref (0w0 : Word64.word)
-      val bitCount = ref 0
+      val br = BitReader.fromSlice (BitReader.MsbFirst,
+                 Word8VectorSlice.slice (srcVec, startOff, SOME (stopOff - startOff)))
+      fun byteOff () = BitReader.bitPosition br div 8
 
-      fun ensureBits n =
-        if !bitCount >= n orelse !pos >= stopOff then ()
-        else
-          let val b = Word64.fromInt (Word8.toInt (Word8Vector.sub (srcVec, !pos)))
-          in
-            bitBuf := Word64.orb (Word64.<< (!bitBuf, 0w8), b);
-            bitCount := !bitCount + 8;
-            pos := !pos + 1;
-            ensureBits n
-          end
+      fun readBit () =
+        BitReader.readBit br
+        handle BitReader.BitEof =>
+          fail ("TRUNCATED", "unexpected end of bzip2 stream", byteOff ())
 
       fun readBits n =
         if n = 0 then 0
+        else if n = 1 then readBit ()
         else
-          let val () = ensureBits n
-          in
-            if !bitCount < n then
-              fail ("TRUNCATED", "unexpected end of bzip2 stream", !pos - startOff)
-            else
-              let
-                val shift = Word.fromInt (!bitCount - n)
-                val mask = Word64.- (Word64.<< (0w1, Word.fromInt n), 0w1)
-                val v = Word64.toInt (Word64.andb (Word64.>> (!bitBuf, shift), mask))
-              in
-                bitCount := !bitCount - n;
-                if !bitCount = 0 then bitBuf := 0w0
-                else
-                  let val keep = Word64.- (Word64.<< (0w1, Word.fromInt (!bitCount)), 0w1)
-                  in bitBuf := Word64.andb (!bitBuf, keep) end;
-                v
-              end
-          end
+          Word32.toInt (BitReader.readBits (br, n))
+          handle BitReader.BitEof =>
+            fail ("TRUNCATED", "unexpected end of bzip2 stream", byteOff ())
 
       fun readBitsW32 () =
-        let
-          val hi = Word32.fromInt (readBits 16)
-          val lo = Word32.fromInt (readBits 16)
-        in
-          Word32.orb (Word32.<< (hi, 0w16), lo)
-        end
+        BitReader.readBits (br, 32)
+        handle BitReader.BitEof =>
+          fail ("TRUNCATED", "unexpected end of bzip2 stream", byteOff ())
 
       fun decodeBzSym ({minLen, maxLen, limit, base, perm} : bz_huff_table) : int =
         let
           fun go (l, code) =
             if l > maxLen then
-              fail ("BZIP2-HUFFMAN", "invalid bzip2 Huffman code", !pos - startOff)
+              fail ("BZIP2-HUFFMAN", "invalid bzip2 Huffman code", byteOff ())
             else if code <= Array.sub (limit, l) then
               let val idx = code - Array.sub (base, l)
               in
                 if idx < 0 orelse idx >= Array.length perm then
-                  fail ("BZIP2-HUFFMAN", "bzip2 Huffman index out of range", !pos - startOff)
+                  fail ("BZIP2-HUFFMAN", "bzip2 Huffman index out of range", byteOff ())
                 else
                   Array.sub (perm, idx)
               end
             else
-              go (l + 1, code * 2 + readBits 1)
+              go (l + 1, code * 2 + readBit ())
         in
           go (minLen, readBits minLen)
         end
@@ -1119,7 +1013,7 @@ struct
           NONE => ()
         | SOME lim =>
             if IntInf.> (IntInf.+ (!outTotal, IntInf.fromInt addN), lim) then
-              fail ("OUTPUT-LIMIT", "bzip2 decompressed output exceeds maxOutput limit", !pos - startOff)
+              fail ("OUTPUT-LIMIT", "bzip2 decompressed output exceeds maxOutput limit", byteOff ())
             else ()
 
       fun decodeBlocks () =
@@ -1132,12 +1026,10 @@ struct
               val expectedCombined = readBitsW32 ()
               val () =
                 if expectedCombined <> !combinedCrc then
-                  fail ("BZIP2-CRC", "bzip2 combined stream CRC mismatch", !pos - startOff)
+                  fail ("BZIP2-CRC", "bzip2 combined stream CRC mismatch", byteOff ())
                 else ()
-              (* Return whole unconsumed bytes from bitBuf back to pos *)
-              val whole = !bitCount div 8
             in
-              !pos - whole
+              startOff + (BitReader.bitPosition br + 7) div 8
             end
           else if mHi = 0x314159 andalso mLo = 0x265359 then
             let
@@ -1177,7 +1069,7 @@ struct
               val nInUse = !nInUseRef
               val () =
                 if nInUse = 0 then
-                  fail ("BZIP2-BLOCK", "empty bzip2 symbol map", !pos - startOff)
+                  fail ("BZIP2-BLOCK", "empty bzip2 symbol map", byteOff ())
                 else ()
               val alphaSize = nInUse + 2
               val eobSym = nInUse + 1
@@ -1185,12 +1077,12 @@ struct
               val nGroups = readBits 3
               val () =
                 if nGroups < 2 orelse nGroups > 6 then
-                  fail ("BZIP2-BLOCK", "invalid bzip2 Huffman group count", !pos - startOff)
+                  fail ("BZIP2-BLOCK", "invalid bzip2 Huffman group count", byteOff ())
                 else ()
               val nSelectors = readBits 15
               val () =
                 if nSelectors < 1 then
-                  fail ("BZIP2-BLOCK", "invalid bzip2 selector count", !pos - startOff)
+                  fail ("BZIP2-BLOCK", "invalid bzip2 selector count", byteOff ())
                 else ()
 
               val selectors = Array.array (nSelectors, 0)
@@ -1202,7 +1094,7 @@ struct
                     fun readUnary cnt =
                       if readBits 1 = 1 then
                         if cnt + 1 >= nGroups then
-                          fail ("BZIP2-BLOCK", "bzip2 selector MTF index out of range", !pos - startOff)
+                          fail ("BZIP2-BLOCK", "bzip2 selector MTF index out of range", byteOff ())
                         else readUnary (cnt + 1)
                       else cnt
                     val idx = readUnary 0
@@ -1227,7 +1119,7 @@ struct
                       let
                         fun delta () =
                           if !curr < 1 orelse !curr > 20 then
-                            fail ("BZIP2-HUFFMAN", "bzip2 code length out of range 1..20", !pos - startOff)
+                            fail ("BZIP2-HUFFMAN", "bzip2 code length out of range 1..20", byteOff ())
                           else if readBits 1 = 1 then
                             (curr := !curr + (if readBits 1 = 0 then 1 else ~1);
                              delta ())
@@ -1255,7 +1147,7 @@ struct
                   val () =
                     if !groupPos = 0 then
                       (if !groupNo >= nSelectors then
-                         fail ("BZIP2-BLOCK", "bzip2 block exceeds selector count", !pos - startOff)
+                         fail ("BZIP2-BLOCK", "bzip2 block exceeds selector count", byteOff ())
                        else ();
                        curTable := Array.sub (tables, Array.sub (selectors, !groupNo));
                        groupNo := !groupNo + 1;
@@ -1273,7 +1165,7 @@ struct
                     val total' = runTotal + add
                   in
                     if total' > maxBlockLen - !bwtLen then
-                      fail ("BZIP2-BLOCK", "bzip2 RLE2 run exceeds block size", !pos - startOff)
+                      fail ("BZIP2-BLOCK", "bzip2 RLE2 run exceeds block size", byteOff ())
                     else
                       decodeBwt (nextSym (), runWeight * 2, total')
                   end
@@ -1305,21 +1197,21 @@ struct
                         val bl = !bwtLen
                       in
                         if bl >= maxBlockLen then
-                          fail ("BZIP2-BLOCK", "bzip2 block exceeds declared block size", !pos - startOff)
+                          fail ("BZIP2-BLOCK", "bzip2 block exceeds declared block size", byteOff ())
                         else
                           (Word8Array.update (bwtBuf, bl, Word8.fromInt v);
                            bwtLen := bl + 1;
                            decodeBwt (nextSym (), 1, 0))
                       end
                     else
-                      fail ("BZIP2-HUFFMAN", "bzip2 symbol out of alphabet range", !pos - startOff)
+                      fail ("BZIP2-HUFFMAN", "bzip2 symbol out of alphabet range", byteOff ())
                   end
               val () = decodeBwt (nextSym (), 1, 0)
 
               val n = !bwtLen
               val () =
                 if n = 0 orelse origPtr < 0 orelse origPtr >= n then
-                  fail ("BZIP2-BLOCK", "bzip2 origPtr out of block bounds", !pos - startOff)
+                  fail ("BZIP2-BLOCK", "bzip2 origPtr out of block bounds", byteOff ())
                 else ()
 
               (* O(N) inverse BWT *)
@@ -1351,7 +1243,7 @@ struct
 
               (* Walk inverse BWT + optional legacy randomization + RLE1 expansion with maxOut check *)
               val outBuf = ByteBuf.new (Int.min (65536, n))
-              val blockCrc = ref (0wxFFFFFFFF : Word32.word)
+              val blockCrc = ref Crc32Bzip2.init
               val rPos = ref 0
               val rToGo = ref 0
 
@@ -1381,7 +1273,7 @@ struct
                   fun go 0 = ()
                     | go k =
                         (ByteBuf.pushByte (outBuf, wb);
-                         blockCrc := bzCrcUpdateByte (!blockCrc, b);
+                         blockCrc := Crc32Bzip2.updateByte (!blockCrc, wb);
                          go (k - 1))
                 in
                   go count;
@@ -1407,10 +1299,10 @@ struct
                   end
               val () = walkRle1 (n, origPtr, ~1, 0)
 
-              val actualBlockCrc = bzCrcFinish (!blockCrc)
+              val actualBlockCrc = Crc32Bzip2.finish (!blockCrc)
               val () =
                 if actualBlockCrc <> expectedBlockCrc then
-                  fail ("BZIP2-CRC", "bzip2 block CRC mismatch", !pos - startOff)
+                  fail ("BZIP2-CRC", "bzip2 block CRC mismatch", byteOff ())
                 else ()
               val () = combinedCrc := combineCrc (!combinedCrc, actualBlockCrc)
               val () = emit (ByteBuf.toVector outBuf)
@@ -1418,7 +1310,7 @@ struct
               decodeBlocks ()
             end
           else
-            fail ("BZIP2-MAGIC", "invalid bzip2 block magic", !pos - startOff)
+            fail ("BZIP2-MAGIC", "invalid bzip2 block magic", byteOff ())
         end
     in
       decodeBlocks ()

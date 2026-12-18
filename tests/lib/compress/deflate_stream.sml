@@ -1,4 +1,4 @@
-(* libraries: test/unit *)
+(* libraries: test/unit checksum *)
 (* DeflateStream & Crc32 extensions: 1-byte chunk invariance, >64 KiB sliding
    windows, flushDeflate, exact consumed byte boundary with trailing data,
    Deflate64 (Method 9) 64 KiB window + distance codes 30/31 + len 285 extra,

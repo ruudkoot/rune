@@ -23,12 +23,12 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Property testing<br>(113)"]
+  a0["Testing<br>(113)"]
   a1["Not in an area<br>(1)"]
   a1 -- 1 --> a0
 ```
 
-## Property testing
+## Testing
 
 ```mermaid
 flowchart TD
@@ -264,7 +264,7 @@ flowchart TD
   n19["WideTextArb"]
 ```
 
-It also needs Property testing (1).
+It also needs Testing (1).
 
 ---
 

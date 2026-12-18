@@ -1,6 +1,6 @@
 # SDL3
 
-Area: Foreign interfaces
+<!-- Area: Foreign interfaces -->
 
 `SDLFn` implements Rune's core SDL3 signature over generated declarations and
 layout facts. It covers all 53 entries of `ffi/sdl/inventory.json`: startup,

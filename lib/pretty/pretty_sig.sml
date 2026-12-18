@@ -11,7 +11,7 @@
    REPL does with `printDepth` and `printLength`. Text is measured in
    display columns (`DisplayWidth`), so a CJK character takes two.
 
-   Area: Text *)
+   Area: Text and terminals *)
 signature PRETTY =
 sig
   (* A document whose annotations are of type `'a`. *)

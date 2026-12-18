@@ -4,7 +4,7 @@
    balanced by a cost that is the same in every job, so that each job
    computes the same parts and together they run every test once.
 
-   Area: Running tests *)
+   Area: Testing *)
 signature SHARDS =
 sig
   (* `parse text` is the shard that `I/N` names: its number `I`, counted

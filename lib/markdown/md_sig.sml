@@ -1,7 +1,7 @@
 (* High-level CommonMark 0.31.2, GFM 0.29, and extension parser, context-safe
    Markdown serializer, HTML & CommonMark XML renderers, and JSON/Pretty bridges.
 
-   Area: Markdown *)
+   Area: Text and terminals *)
 signature MD =
 sig
   (* Semantic syntax roles for `lib/pretty`-annotated terminal rendering. *)
@@ -50,7 +50,7 @@ sig
   val encodeWith : MdConfig.emit_config -> MdAst.document -> string
 
   (* `writeFile opts path doc` atomically writes `doc` to `path` via sibling
-     temp file, `Posix.IO.fsync`, and `OS.FileSys.rename`. *)
+     temp file and atomic rename (`FileIo.writeBytesAtomic`). *)
   val writeFile : MdConfig.emit_config -> string -> MdAst.document -> unit
 
   (* ---- HTML, CommonMark XML, JSON & Pretty rendering ---- *)
@@ -72,9 +72,6 @@ sig
   (* `toCommonMarkXml doc` renders `doc` in official CommonMark XML DTD format
      (`http://commonmark.org/xml/1.0`, matching `cmark --to xml`). *)
   val toCommonMarkXml : MdAst.document -> string
-
-  (* `toJson doc` exports `doc` as a structured `Json.value` AST. *)
-  val toJson : MdAst.document -> Json.value
 
   (* `toDoc doc` builds a syntax-annotated `Pretty.doc` for terminal display. *)
   val toDoc : MdAst.document -> role Pretty.doc

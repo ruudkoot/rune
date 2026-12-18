@@ -1,7 +1,7 @@
 (* High-quality sample-rate conversion over `Audio.t`: zero-order hold, linear,
    cubic Hermite, and anti-aliased polyphase Kaiser-windowed sinc resampling.
 
-   Area: Audio
+   Area: Audio and MIDI
 
    See also: `AUDIO`, `AUDIO_CONVERT`, `RATIONAL` *)
 signature AUDIO_RESAMPLE =

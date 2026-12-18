@@ -1,7 +1,7 @@
 (* Typed TOML path expressions supporting native TOML dotted-key + index syntax
    and RFC 6901 JSON Pointer for querying and surgically updating TOML documents.
 
-   Area: TOML *)
+   Area: Data formats *)
 signature TOML_PATH =
 sig
   (* A single navigation step in a TOML path. *)

@@ -30,12 +30,12 @@ struct
   fun main () =
     let
       val dY0 = MdDoc.parse yamlPost
-      val dY1 = MdDoc.updateYamlFrontmatter (dY0, fn yd =>
+      val dY1 = MdFrontmatter.updateYamlFrontmatter (dY0, fn yd =>
         YamlDoc.set (yd, YamlPath.parseDot ".draft", Yaml.Bool false))
       val dY2 = MdDoc.updateToc (dY1, 2)
 
       val dT0 = MdDoc.parse tomlPost
-      val dT1 = MdDoc.updateTomlFrontmatter (dT0, fn td =>
+      val dT1 = MdFrontmatter.updateTomlFrontmatter (dT0, fn td =>
         TomlDoc.set (td, TomlPath.parse "draft", Toml.Bool false))
       val html = Md.toHtml (MdDoc.toAst dT1)
       val xml = Md.toCommonMarkXml (MdDoc.toAst dT1)

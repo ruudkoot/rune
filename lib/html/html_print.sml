@@ -1,4 +1,4 @@
-(* WHATWG HTML Living Standard §13.3 serialization, Wadler-Lindig pretty printing,
+(* WHATWG HTML Living Standard section 13.3 serialization, Wadler-Lindig pretty printing,
    and html5lib test tree formatting. *)
 
 structure HtmlPrint =
@@ -80,6 +80,25 @@ struct
         " " ^ name ^ "=\"" ^ escapeAttrValue cfg v ^ "\""
     end
 
+  (* A comment serializes as `<!--s-->` after checking WHATWG section 13.1.2/13.2.5.42 breakout rules. *)
+  fun serializeComment (s : string) : string =
+    if String.isPrefix ">" s
+       orelse String.isPrefix "->" s
+       orelse String.isSubstring "<!--" s
+       orelse String.isSubstring "-->" s
+       orelse String.isSubstring "--!>" s
+       orelse String.isSuffix "<!-" s
+    then
+      raise HtmlPos.HtmlError {
+        category = HtmlPos.Serialization,
+        code = "combinator-breakout",
+        message = "HTML comment contains illegal sequence",
+        span = HtmlPos.emptySpan,
+        context = NONE
+      }
+    else
+      "<!--" ^ s ^ "-->"
+
   (* A processing instruction serializes as `<?target data?>` (WHATWG 13.3). *)
   fun serializePi ({target, data} : processing_instruction) : string =
     "<?" ^ target ^ " " ^ data ^ "?>"
@@ -103,7 +122,7 @@ struct
             else
               #children el
           fun serChild (Text s) = if rawContent then s else escapeText cfg s
-            | serChild (Comment s) = "<!--" ^ s ^ "-->"
+            | serChild (Comment s) = serializeComment s
             | serChild (ProcessingInstruction pi) = serializePi pi
             | serChild (Element cel) = serializeElement cfg cel
           val body = String.concat (List.map serChild childrenToSerialize)
@@ -115,7 +134,7 @@ struct
   fun serializeNode (cfg : write_config) (n : node) : string =
     case n of
         Text s => escapeText cfg s
-      | Comment s => "<!--" ^ s ^ "-->"
+      | Comment s => serializeComment s
       | ProcessingInstruction pi => serializePi pi
       | Element el => serializeElement cfg el
 
@@ -135,7 +154,7 @@ struct
   fun serializeDocNode (cfg : write_config) (dn : doc_node) : string =
     case dn of
         DocDoctype dt => serializeDoctype dt
-      | DocComment s => "<!--" ^ s ^ "-->"
+      | DocComment s => serializeComment s
       | DocProcessingInstruction pi => serializePi pi
       | DocElement el => serializeElement cfg el
 
@@ -144,6 +163,15 @@ struct
 
   fun toString (doc : document) : string =
     write defaultWriteConfig doc
+
+  fun writeBytes (cfg : write_config, enc : WhatwgEncoding.encoding) (doc : document) : Word8Vector.vector =
+    WhatwgEncoding.encodeString (enc, WhatwgEncoding.EncodeHtmlNumeric, write cfg doc)
+
+  fun toBytes (doc : document) : Word8Vector.vector =
+    writeBytes (defaultWriteConfig, #encoding doc) doc
+
+  fun writeFile (cfg : write_config) (path : string) (doc : document) : unit =
+    FileIo.writeBytesAtomic (path, writeBytes (cfg, #encoding doc) doc)
 
   fun writeElement (cfg : write_config) (el : element) : string =
     serializeElement cfg el
@@ -384,7 +412,7 @@ struct
               else
                 Pretty.text (escapeText wcfg s)
           | Comment s =>
-              Pretty.annotate (CommentRole, Pretty.text ("<!--" ^ s ^ "-->"))
+              Pretty.annotate (CommentRole, Pretty.text (serializeComment s))
           | ProcessingInstruction pi =>
               Pretty.annotate (ProcessingInstructionRole, Pretty.text (serializePi pi))
           | Element el =>
@@ -395,7 +423,7 @@ struct
             DocDoctype dt =>
               Pretty.annotate (DoctypeRole, Pretty.text (serializeDoctype dt))
           | DocComment s =>
-              Pretty.annotate (CommentRole, Pretty.text ("<!--" ^ s ^ "-->"))
+              Pretty.annotate (CommentRole, Pretty.text (serializeComment s))
           | DocProcessingInstruction pi =>
               Pretty.annotate (ProcessingInstructionRole, Pretty.text (serializePi pi))
           | DocElement el =>

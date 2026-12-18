@@ -15,7 +15,7 @@ struct
         gen = Gen.map (fn ws => Word8Vector.fromList (List.map Word8.fromInt ws))
                 (Gen.listOf (Gen.intRange (0, 64)) (Gen.intRange (0, 255))),
         co = fn v => Co.string (Byte.bytesToString v),
-        show = fn v => Hex.fromBytes (Byte.bytesToString v),
+        show = fn v => Hex.encodeString (Byte.bytesToString v),
         eq = SOME (op=)
       }
       val k16 = Word8Vector.tabulate (16, fn i => Word8.fromInt (i * 11 + 3))
@@ -55,8 +55,8 @@ struct
           let
             val s1 = Ec.ed25519Sign {seed32 = #seed edKp, message = msg}
             val ok1 = Ec.ed25519Verify {publicKey32 = #publicKey edKp, message = msg, signature64 = s1}
-            val s2 = Ec.ecdsaSign {curve = Ec.P256, hash = Ec.Sha256, privateScalar = #d ecKp, message = msg}
-            val ok2 = Ec.ecdsaVerify {curve = Ec.P256, hash = Ec.Sha256, publicPoint = #pub ecKp, message = msg, sigVal = s2}
+            val s2 = Ec.ecdsaSign {curve = Ec.P256, hash = CryptoHash.Sha256, privateScalar = #d ecKp, message = msg}
+            val ok2 = Ec.ecdsaVerify {curve = Ec.P256, hash = CryptoHash.Sha256, publicPoint = #pub ecKp, message = msg, sigVal = s2}
           in Prop.holds (ok1 andalso ok2) end))
     in () end
 

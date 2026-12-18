@@ -49,6 +49,14 @@ struct
     extraTags : raw_tag list
   }
 
+  type metadata = {
+    dpi : {x : real, y : real} option,
+    orientation : int option,
+    exif : Exif.t option,
+    icc : Icc.profile option,
+    extraTags : raw_tag list
+  }
+
   datatype error_code =
       InvalidHeader
     | InvalidIfd
@@ -111,96 +119,9 @@ struct
 
   (* ---- Header inspection helpers ---- *)
 
-  fun requireUInt (order : byte_order, tags : raw_tag list, tagId : int, name : string) : int =
-    case TiffIfd.findTag (tags, tagId) of
-      NONE => TiffIfd.fail (TiffIfd.EMissingRequiredTag, NONE,
-                            "missing required TIFF tag " ^ name ^ " (" ^ Int.toString tagId ^ ")")
-    | SOME rt =>
-        (case TiffIfd.readUIntOne (order, rt, TiffIfd.maxIntVal) of
-           SOME v => v
-         | NONE => TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
-                                 "empty TIFF tag " ^ name ^ " (" ^ Int.toString tagId ^ ")"))
-
-  fun optUInt (order : byte_order, tags : raw_tag list, tagId : int, default : int) : int =
-    case TiffIfd.findTag (tags, tagId) of
-      NONE => default
-    | SOME rt =>
-        (case TiffIfd.readUIntOne (order, rt, TiffIfd.maxIntVal) of
-           SOME v => v
-         | NONE => default)
-
-  fun inspectPageInfo (order : byte_order, tags : raw_tag list) : page_info =
-    let
-      val w = requireUInt (order, tags, TiffIfd.tagImageWidth, "ImageWidth")
-      val h = requireUInt (order, tags, TiffIfd.tagImageLength, "ImageLength")
-      val () =
-        if w <= 0 orelse h <= 0 then
-          TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "ImageWidth and ImageLength must be positive")
-        else ()
-      val photo = requireUInt (order, tags, TiffIfd.tagPhotometric, "PhotometricInterpretation")
-      val spp = optUInt (order, tags, TiffIfd.tagSamplesPerPixel, 1)
-      val () =
-        if spp <= 0 then
-          TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "SamplesPerPixel must be positive")
-        else ()
-      val bpsList0 =
-        case TiffIfd.findTag (tags, TiffIfd.tagBitsPerSample) of
-          NONE => List.tabulate (spp, fn _ => 1)
-        | SOME rt => TiffIfd.readUIntList (order, rt, 65535)
-      val bpsList =
-        case bpsList0 of
-          [] => TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "empty BitsPerSample tag")
-        | [single] => List.tabulate (spp, fn _ => single)
-        | xs =>
-            if List.length xs < spp then
-              TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
-                            "BitsPerSample count smaller than SamplesPerPixel")
-            else List.take (xs, spp)
-      val sfList =
-        case TiffIfd.findTag (tags, TiffIfd.tagSampleFormat) of
-          NONE => [1]
-        | SOME rt => TiffIfd.readUIntList (order, rt, 65535)
-      val sf =
-        case sfList of
-          [] => 1
-        | s0 :: rest =>
-            if List.exists (fn s => s <> s0) rest then
-              TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
-                            "mixed SampleFormat values across samples are unsupported")
-            else s0
-      val compCode = optUInt (order, tags, TiffIfd.tagCompression, 1)
-      val comp = TiffSample.compressionFromCode compCode
-      val planarCode = optUInt (order, tags, TiffIfd.tagPlanarConfig, 1)
-      val planar =
-        case planarCode of
-          1 => false
-        | 2 => true
-        | _ => TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
-                             "invalid PlanarConfiguration " ^ Int.toString planarCode)
-      val tiled =
-        Option.isSome (TiffIfd.findTag (tags, TiffIfd.tagTileWidth))
-        orelse Option.isSome (TiffIfd.findTag (tags, TiffIfd.tagTileLength))
-      val orientation =
-        case TiffIfd.findTag (tags, TiffIfd.tagOrientation) of
-          NONE => NONE
-        | SOME rt =>
-            (case TiffIfd.readUIntOne (order, rt, 65535) of
-               SOME n => if n >= 1 andalso n <= 8 then SOME n else NONE
-             | NONE => NONE)
-    in
-      {
-        width = w,
-        height = h,
-        samplesPerPixel = spp,
-        bitsPerSample = Vector.fromList bpsList,
-        sampleFormat = sf,
-        photometric = photo,
-        compression = comp,
-        planar = planar,
-        tiled = tiled,
-        orientation = orientation
-      }
-    end
+  val requireUInt = TiffSample.requireUInt
+  val optUInt = TiffSample.optUInt
+  val inspectPageInfo = TiffSample.inspectPageInfo
 
   fun inspectHeaders (bytes : Word8Vector.vector) : page_info vector =
     wrap (fn () =>
@@ -593,7 +514,7 @@ struct
               end
     in
       {
-        image = Image.Buffer.freeze buf,
+        image = Image.Buffer.snapshot buf,
         info = info,
         exif = exifOpt,
         icc = iccOpt,
@@ -857,4 +778,187 @@ struct
 
   fun encode (img : Image.t) : Word8Vector.vector =
     encodeWith defaultEncodeOptions img
+
+  (* ---- File I/O and lossless metadata editing ---- *)
+
+  fun inspectHeadersFile (path : string) : page_info vector =
+    wrap (fn () =>
+      let
+        val src = ByteSource.fromFile path
+        val res =
+          (let
+             val {order, ifds, ...} =
+               TiffIfd.parseAllIfdsFromSource (
+                 src, #maxPages defaultLimits, #maxMetadataBytes defaultLimits)
+           in
+             Vector.map (fn ifd => inspectPageInfo (order, #tags ifd)) ifds
+           end)
+          handle e => (ByteSource.close src handle _ => (); raise e)
+        val () = ByteSource.close src handle _ => ()
+      in
+        res
+      end)
+
+  fun decodeFileWithLimits (lim : limits) (path : string) : Image.t =
+    decodeWithLimits lim (FileIo.readBytes path)
+
+  fun decodeFile (path : string) : Image.t =
+    decodeFileWithLimits defaultLimits path
+
+  fun decodeDocumentFileWithLimits (lim : limits) (path : string) : document =
+    decodeDocumentWithLimits lim (FileIo.readBytes path)
+
+  fun decodeDocumentFile (path : string) : document =
+    decodeDocumentFileWithLimits defaultLimits path
+
+  fun writeFileWith (opts : encode_options) (path : string) (img : Image.t) : unit =
+    FileIo.writeBytes (path, encodeWith opts img)
+
+  fun writeFile (path : string) (img : Image.t) : unit =
+    writeFileWith defaultEncodeOptions path img
+
+  fun writeAtomicWith (opts : encode_options) (path : string) (img : Image.t) : unit =
+    FileIo.writeBytesAtomic (path, encodeWith opts img)
+
+  fun writeAtomic (path : string) (img : Image.t) : unit =
+    writeAtomicWith defaultEncodeOptions path img
+
+  fun writeDocumentFile (path : string) (pages : (encode_options * Image.t) list) : unit =
+    FileIo.writeBytes (path, encodeDocument pages)
+
+  fun writeDocumentAtomic (path : string) (pages : (encode_options * Image.t) list) : unit =
+    FileIo.writeBytesAtomic (path, encodeDocument pages)
+
+  fun updateMetadata (f : metadata -> metadata) (bytes : Word8Vector.vector) : Word8Vector.vector =
+    wrap (fn () =>
+      let
+        val lim = defaultLimits
+        val fileLen = Word8Vector.length bytes
+        val {order, bigTiff, headerSize, ifds, visitedRef, metaBytesRef} =
+          TiffIfd.parseAllIfds (bytes, #maxPages lim, #maxMetadataBytes lim)
+        val nPages = Vector.length ifds
+        fun buildOne idx =
+          let
+            val ifd = Vector.sub (ifds, idx)
+            val tags = #tags ifd
+            val tiled =
+              Option.isSome (TiffIfd.findTag (tags, TiffIfd.tagTileWidth))
+              orelse Option.isSome (TiffIfd.findTag (tags, TiffIfd.tagTileLength))
+            val offsTag = if tiled then TiffIfd.tagTileOffsets else TiffIfd.tagStripOffsets
+            val cntsTag = if tiled then TiffIfd.tagTileByteCounts else TiffIfd.tagStripByteCounts
+            fun readList tagId name =
+              case TiffIfd.findTag (tags, tagId) of
+                NONE => TiffIfd.fail (TiffIfd.EMissingRequiredTag, SOME (#offset ifd),
+                                      "missing required TIFF tag " ^ name)
+              | SOME rt => TiffIfd.readUIntList (order, rt, TiffIfd.maxIntVal)
+            val offs = readList offsTag (if tiled then "TileOffsets" else "StripOffsets")
+            val cnts = readList cntsTag (if tiled then "TileByteCounts" else "StripByteCounts")
+            val () =
+              if List.length offs <> List.length cnts then
+                TiffIfd.fail (TiffIfd.EInvalidIfd, SOME (#offset ifd),
+                              "strip/tile offsets and byte counts length mismatch")
+              else ()
+            val chunks = ListPair.map (fn (off, cnt) =>
+              if cnt < 0 orelse off < headerSize orelse off > fileLen - cnt then
+                TiffIfd.fail (TiffIfd.ETruncatedData, SOME off, "TIFF strip/tile extends out of bounds")
+              else TiffIfd.sliceBytes (bytes, off, cnt)) (offs, cnts)
+            val ori =
+              case TiffIfd.findTag (tags, TiffIfd.tagOrientation) of
+                NONE => NONE
+              | SOME rt =>
+                  (case TiffIfd.readUIntOne (order, rt, 65535) of
+                     SOME n => if n >= 1 andalso n <= 8 then SOME n else NONE
+                   | NONE => NONE)
+            val icc =
+              case TiffIfd.findTag (tags, TiffIfd.tagIccProfile) of
+                NONE => NONE
+              | SOME rt => ((SOME (Icc.parse (#bytes rt))) handle Icc.IccError _ => NONE)
+            val pageVisited = ref (!visitedRef)
+            val exif = TiffIfd.parseExifFromIfd {
+              order = order, bigTiff = bigTiff, headerSize = headerSize,
+              bytes = bytes, mainTags = tags, visitedRef = pageVisited,
+              metaBytesRef = metaBytesRef, maxMetadataBytes = #maxMetadataBytes lim
+            }
+            val dpi = TiffIfd.readDpi (order, tags)
+            val extra =
+              List.filter (fn (t : raw_tag) =>
+                not (TiffIfd.isStructuralTag (#tag t))
+                andalso not (TiffIfd.isDedicatedMetadataTag (#tag t))
+                andalso #tag t <> TiffIfd.tagJpegTables) tags
+            val m0 : metadata = {
+              dpi = dpi,
+              orientation = ori,
+              exif = exif,
+              icc = icc,
+              extraTags = extra
+            }
+            val m1 = if idx = 0 then f m0 else m0
+            val () =
+              case #orientation m1 of
+                NONE => ()
+              | SOME n =>
+                  if n < 1 orelse n > 8 then
+                    TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "TIFF orientation must be in 1..8")
+                  else ()
+            val structural =
+              List.filter (fn (t : raw_tag) =>
+                (TiffIfd.isStructuralTag (#tag t) orelse #tag t = TiffIfd.tagJpegTables)
+                andalso #tag t <> TiffIfd.tagOrientation
+                andalso #tag t <> TiffIfd.tagStripOffsets
+                andalso #tag t <> TiffIfd.tagTileOffsets) tags
+            val (exifIfd0Tags, exifSub, interopSub, gpsSub) =
+              case #exif m1 of
+                NONE => ([], NONE, NONE, NONE)
+              | SOME ex =>
+                  let
+                    val skipIfd0 =
+                      (if Option.isSome (#dpi m1) then
+                         [TiffIfd.tagXResolution, TiffIfd.tagYResolution, TiffIfd.tagResolutionUnit]
+                       else [])
+                      @ (if Option.isSome (#orientation m1) then [TiffIfd.tagOrientation] else [])
+                    val r = TiffIfd.buildExifSubIfds (order, ex, skipIfd0)
+                  in
+                    (#ifd0Tags r, #exifSub r, #interopSub r, #gpsSub r)
+                  end
+            val dpiTags =
+              case #dpi m1 of
+                NONE => []
+              | SOME {x, y} =>
+                  [TiffIfd.makeRationalTag (order, TiffIfd.tagXResolution, [TiffIfd.realToPositiveRational x]),
+                   TiffIfd.makeRationalTag (order, TiffIfd.tagYResolution, [TiffIfd.realToPositiveRational y]),
+                   TiffIfd.makeShortTag (order, TiffIfd.tagResolutionUnit, [2])]
+            val oriTags =
+              case #orientation m1 of
+                NONE => []
+              | SOME n => [TiffIfd.makeShortTag (order, TiffIfd.tagOrientation, [n])]
+            val iccTags =
+              case #icc m1 of
+                NONE => []
+              | SOME prof => [TiffIfd.makeUndefTag (TiffIfd.tagIccProfile, Icc.toBytes prof)]
+            val safeExtra =
+              List.filter (fn (t : raw_tag) =>
+                not (TiffIfd.isStructuralTag (#tag t))
+                andalso #tag t <> TiffIfd.tagExifIfd
+                andalso #tag t <> TiffIfd.tagGpsIfd
+                andalso #tag t <> TiffIfd.tagIccProfile) (#extraTags m1)
+          in
+            {
+              tags = safeExtra @ exifIfd0Tags @ dpiTags @ oriTags @ iccTags @ structural,
+              chunkOffsetsTag = offsTag,
+              chunks = chunks,
+              exifSub = exifSub,
+              interopSub = interopSub,
+              gpsSub = gpsSub
+            }
+          end
+        val pageWrites = List.tabulate (nPages, buildOne)
+      in
+        TiffIfd.writeDocument (order, bigTiff, pageWrites)
+      end)
+
+  fun updateMetadataFile (f : metadata -> metadata) (path : string) : unit =
+    FileIo.writeBytes (path, updateMetadata f (FileIo.readBytes path))
+
+  fun updateMetadataAtomic (f : metadata -> metadata) (path : string) : unit =
+    FileIo.writeBytesAtomic (path, updateMetadata f (FileIo.readBytes path))
 end

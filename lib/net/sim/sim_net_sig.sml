@@ -70,7 +70,7 @@
    which reads and writes instead; `TIME_WAIT`, congestion and
    fragmentation. A datagram's headers do not count against the MTU.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `NET_DRIVER`, `NET_LOOP`, `NET_DEADLINE` *)
 signature SIM_NET =

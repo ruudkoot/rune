@@ -224,7 +224,7 @@ struct
 
   fun decodeContentWith cfg bytes =
     let
-      val lim = #maxOidArcs (Asn1Config.limits cfg)
+      val lim = #maxOidArcs (Asn1Config.limitsOf cfg)
       val maxSub = Option.map (fn m => Int.max (1, m - 1)) lim
       val subs = decodeVlqs (maxSub, bytes)
     in
@@ -245,7 +245,7 @@ struct
 
   fun decodeRelContentWith cfg bytes =
     let
-      val lim = #maxOidArcs (Asn1Config.limits cfg)
+      val lim = #maxOidArcs (Asn1Config.limitsOf cfg)
     in
       decodeVlqs (lim, bytes)
     end

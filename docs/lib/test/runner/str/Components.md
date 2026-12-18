@@ -1,6 +1,6 @@
 # structure Components
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; [Structures](../structures.md) &rsaquo; **Components**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **Components**
 
 |  |  |
 | --- | --- |

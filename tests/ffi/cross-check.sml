@@ -14,7 +14,7 @@ struct
         val status=Children.exec Subprocess.unlimited(fn e=>e){cmd=arguments,dir=SOME root,stdin="",stdout=output ^ ".out",stderr=output ^ ".err",timeout=600}
         val ()=need(status=0,name ^ " exited " ^ Int.toString status ^ ": " ^ read(output ^ ".err") ^ read(output ^ ".out"))
     in read(output ^ ".out") end
-  fun digest path=Hex.fromBytes(Sha256.digest(read path))
+  fun digest path=Hex.encodeString(Sha256.digest(read path))
   fun field name value=case Json.member(name,value) of SOME v=>v | NONE=>raise Failed("missing fact " ^ name)
   fun text(Json.String value)=value | text _=raise Failed "string fact"
   fun number(Json.Number value)=valOf(Int.fromString value) | number _=raise Failed "integer fact"
@@ -63,8 +63,8 @@ struct
           let val output=directory ^ "/" ^ bytecode ^ "-" ^ OS.Path.file source ^ ".rbc"
               val ()=compile bytecode source output libraries
           in List.app(fn(engine,options)=>if engine=bytecode then execute bytecode options output [subject] completion else ())engines end)["stack","registers"])
-          [("tests/ffi/calls.sml","PASS foreign calls:",[]),("tests/ffi/memory.sml","PASS native memory marshalling:",["ffi/runtime"]),
-           ("tests/ffi/owner.sml","PASS explicit native owners:",["ffi/runtime"]),("tests/ffi/callbacks.sml","PASS foreign callbacks:",[]),
+          [("tests/ffi/calls.sml","PASS foreign calls:",[]),("tests/ffi/memory.sml","PASS native memory marshalling:",["ffi/marshal","ffi/runtime"]),
+           ("tests/ffi/owner.sml","PASS explicit native owners:",["ffi/marshal","ffi/runtime"]),("tests/ffi/callbacks.sml","PASS foreign callbacks:",[]),
            ("tests/ffi/address.mid","PASS raw addresses:",[])]
         val ()=List.app(fn(source,completion)=>List.app(fn bytecode=>let val output=directory ^ "/" ^ bytecode ^ "-" ^ OS.Path.file source ^ ".rbc"
           val ()=compile bytecode source output []
@@ -80,7 +80,7 @@ struct
         val ()=need(length layout=6,"shim layout oracle")
         val shimSubject=c "shim-subject.so" ["-shared","-fPIC","tests/ffi/fixture.c",adapters] []
         val ()=List.app(fn bytecode=>let val code=directory ^ "/shims-" ^ bytecode ^ ".rbc"
-            val ()=compile bytecode "tests/ffi/shims.sml" code ["ffi/runtime"]
+            val ()=compile bytecode "tests/ffi/shims.sml" code ["ffi/marshal","ffi/runtime"]
           in List.app(fn(engine,options)=>if engine=bytecode then execute bytecode options code (shimSubject::layout) "PASS generated C adapters:" else ())engines end)["stack","registers"]
         val generated=directory ^ "/safe"
         val generator=env("RUNEFFI","bin/runeffi")
@@ -93,11 +93,11 @@ struct
         val relative=case List.find(String.isPrefix "use ")(lines pointer) of SOME line=>OS.Path.dir(String.extract(line,4,NONE)) | NONE=>raise Failed "generation pointer"
         val selected=generated ^ "/" ^ relative
         val safeSubject=c "safe.so" ["-shared","-fPIC","-Itests/ffi/generator","tests/ffi/generator/safe.c",selected ^ "/shims.c"] []
-        val support=["lib/ffi/marshal/bytes_sig.sml","lib/ffi/marshal/bytes.sml","lib/ffi/runtime/owner_sig.sml","lib/ffi/runtime/owner.sml",
+        val support=["lib/ffi/marshal/scope_sig.sml","lib/ffi/marshal/scope.sml","lib/ffi/marshal/bytes_sig.sml","lib/ffi/marshal/bytes.sml","lib/ffi/runtime/owner_sig.sml","lib/ffi/runtime/owner.sml",
           "lib/ffi/runtime/generated_sig.sml","lib/ffi/runtime/generated.sml"]
         val sources=support @ List.map(fn name=>selected ^ "/" ^ name)["raw_sig.sml","raw.sml","public_sig.sml","public.sml"] @ ["tests/ffi/generator/safe-client.sml"]
         val ()=List.app(fn bytecode=>let val code=directory ^ "/safe-" ^ bytecode ^ ".rbc"
-          val ()=ignore(command("compile-safe-" ^ bytecode)([rune,"--target=" ^ bytecode,"--library","binary","--library","ffi/runtime"] @ sources @ ["-o",code]))
+          val ()=ignore(command("compile-safe-" ^ bytecode)([rune,"--target=" ^ bytecode,"--library","binary","--library","ffi/marshal","--library","ffi/runtime"] @ sources @ ["-o",code]))
           in List.app(fn(engine,options)=>if engine=bytecode then execute bytecode options code [safeSubject] "PASS generated safe registry cleanup" else ())engines end)["stack","registers"]
         val toolchain=command "compiler-version" (cc @ ["--version"])
         val emulator=if null runner then "native Linux32 process" else command "runner-version" [hd runner,"--version"]

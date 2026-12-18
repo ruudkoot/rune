@@ -84,7 +84,7 @@ High-level summary of an ODF file or package.
 val detectKind : Word8Vector.vector -> OdfNs.doc_kind option
 ```
 
-`detectKind bv` inspects bytes `bv` (ZIP or Flat XML) and returns its [`OdfNs.doc_kind`](../sig/ODF_NS.md#type-doc_kind).
+`detectKind bv` inspects bytes `bv` (ZIP or Flat XML) and returns its [`OdfNs.doc_kind`](../../odf-package/sig/ODF_NS.md#type-doc_kind).
 
 ### <a name="val-summarize"></a>`summarize`
 
@@ -116,7 +116,7 @@ val toFlatXml : OdfPackage.package -> Xml.document
 val fromFlatXml : Xml.document -> OdfPackage.package
 ```
 
-`fromFlatXml doc` converts a Flat XML ODF document into an [`OdfPackage.package`](../sig/ODF_PACKAGE.md#type-package).
+`fromFlatXml doc` converts a Flat XML ODF document into an [`OdfPackage.package`](../../odf-package/sig/ODF_PACKAGE.md#type-package).
 
 ### <a name="val-topretty"></a>`toPretty`
 

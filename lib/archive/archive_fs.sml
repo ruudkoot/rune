@@ -13,15 +13,29 @@ struct
     | SymlinkIgnore
     | SymlinkExtractSafe
 
+  datatype hardlink_extract_policy =
+      HardlinkReject
+    | HardlinkIgnore
+    | HardlinkExtractSafe
+
+  datatype special_file_policy =
+      SpecialReject
+    | SpecialIgnore
+
   datatype symlink_pack_policy =
       PackFollow
     | PackStoreLink
     | PackSkip
 
+  datatype issue_severity =
+      SeverityError
+    | SeverityWarning
+
   type extract_report = {
     filesExtracted : int,
     dirsCreated : int,
     symlinksCreated : int,
+    hardlinksCreated : int,
     entriesSkipped : int,
     bytesWritten : IntInf.int
   }
@@ -31,6 +45,24 @@ struct
     | SymlinkTraversal of string
     | BlockedByFile of string
 
+  datatype existing_error =
+      TargetExists of string
+    | ExistingSymlink of string
+    | CannotOverwriteDirectory of string
+
+  datatype existing_action =
+      Proceed
+    | Skip
+
+  datatype hardlink_error =
+      UnsafeTargetPath of ArchivePath.path_issue * string
+    | MissingTarget of string
+    | SymlinkTarget of string
+    | DirectoryTarget of string
+    | EscapedTarget of string
+    | HardlinkFsError of fs_error
+    | HardlinkExistingError of existing_error
+
   datatype walk_item =
       WalkFile of {relPath : string, fullPath : string}
     | WalkEmptyDir of {relPath : string, fullPath : string}
@@ -39,12 +71,29 @@ struct
   fun pathExists (p : string) : bool =
     (OS.FileSys.isLink p; true) handle OS.SysErr _ => OS.FileSys.access (p, [])
 
+  fun isContained {rootReal : string, canonicalPath : string} : bool =
+    canonicalPath = rootReal orelse
+    (if rootReal = "/" then String.isPrefix "/" canonicalPath
+     else String.isPrefix (rootReal ^ "/") canonicalPath)
+
+  fun ensureDestRoot (destDir : string) : string =
+    let
+      val () = if pathExists destDir then () else OS.FileSys.mkDir destDir
+    in
+      OS.FileSys.fullPath destDir
+    end
+
+  fun splitParentAndLeaf (segs : string list) : string list * string =
+    case List.rev segs of
+      [] => ([], "")
+    | leaf :: parentRev => (List.rev parentRev, leaf)
+
   fun mkdirsSafe {rootReal : string, relSegments : string list, onError : fs_error -> 'a} : string * int =
     let
       fun verifyContained (p : string) =
         let val canon = OS.FileSys.fullPath p
         in
-          if canon = rootReal orelse String.isPrefix (rootReal ^ "/") canon then ()
+          if isContained {rootReal = rootReal, canonicalPath = canon} then ()
           else (ignore (onError (EscapedRoot p)); raise Fail ("escaped root: " ^ p))
         end
       fun step ([], cur, created) = (cur, created)
@@ -65,6 +114,76 @@ struct
             end
     in
       step (relSegments, rootReal, 0)
+    end
+
+  fun checkExisting {overwrite : overwrite_policy, targetPath : string,
+                     onError : existing_error -> 'a} : existing_action =
+    if not (pathExists targetPath) then Proceed
+    else
+      case overwrite of
+        SkipExisting => Skip
+      | FailIfExists =>
+          let
+            val isLnk = OS.FileSys.isLink targetPath handle OS.SysErr _ => false
+            val err = if isLnk then ExistingSymlink targetPath else TargetExists targetPath
+          in
+            ignore (onError err);
+            raise Fail ("target already exists: " ^ targetPath)
+          end
+      | Overwrite =>
+          let
+            val isLnk = OS.FileSys.isLink targetPath handle OS.SysErr _ => false
+          in
+            if isLnk then (OS.FileSys.remove targetPath; Proceed)
+            else if (OS.FileSys.isDir targetPath handle OS.SysErr _ => false) then
+              (ignore (onError (CannotOverwriteDirectory targetPath));
+               raise Fail ("cannot overwrite directory: " ^ targetPath))
+            else (OS.FileSys.remove targetPath; Proceed)
+          end
+
+  fun createHardlinkSafe {rootReal : string, entrySegments : string list,
+                          targetRaw : string, overwrite : overwrite_policy,
+                          onError : hardlink_error -> 'a}
+      : {dirsCreated : int, created : bool} =
+    let
+      val targetClean =
+        case ArchivePath.validateSafePath targetRaw of
+          ArchivePath.SafePath p => p
+        | ArchivePath.UnsafePath iss =>
+            (ignore (onError (UnsafeTargetPath (iss, targetRaw)));
+             raise Fail ("unsafe hardlink target: " ^ targetRaw))
+      val targetSegs = ArchivePath.splitSegments targetClean
+      val targetPath =
+        List.foldl (fn (seg, acc) => OS.Path.concat (acc, seg)) rootReal targetSegs
+      val () =
+        if not (pathExists targetPath) then
+          (ignore (onError (MissingTarget targetClean));
+           raise Fail ("hardlink target does not exist: " ^ targetClean))
+        else if (OS.FileSys.isLink targetPath handle OS.SysErr _ => false) then
+          (ignore (onError (SymlinkTarget targetClean));
+           raise Fail ("refusing hardlink to symlink: " ^ targetClean))
+        else if (OS.FileSys.isDir targetPath handle OS.SysErr _ => false) then
+          (ignore (onError (DirectoryTarget targetClean));
+           raise Fail ("refusing hardlink to directory: " ^ targetClean))
+        else
+          let val canon = OS.FileSys.fullPath targetPath
+          in
+            if isContained {rootReal = rootReal, canonicalPath = canon} then ()
+            else (ignore (onError (EscapedTarget targetClean));
+                  raise Fail ("hardlink target escaped root: " ^ targetClean))
+          end
+      val (parentSegs, leaf) = splitParentAndLeaf entrySegments
+      val (parentDir, dirsCreated) =
+        mkdirsSafe {rootReal = rootReal, relSegments = parentSegs,
+                    onError = fn fe => onError (HardlinkFsError fe)}
+      val destPath = OS.Path.concat (parentDir, leaf)
+    in
+      case checkExisting {overwrite = overwrite, targetPath = destPath,
+                          onError = fn ee => onError (HardlinkExistingError ee)} of
+        Skip => {dirsCreated = dirsCreated, created = false}
+      | Proceed =>
+          (Posix.FileSys.link {old = targetPath, new = destPath};
+           {dirsCreated = dirsCreated, created = true})
     end
 
   fun modeBitsToPosix {mode : Word32.word, stripSpecial : bool} : Posix.FileSys.S.mode =

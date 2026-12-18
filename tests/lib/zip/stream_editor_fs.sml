@@ -1,4 +1,4 @@
-(* libraries: test/unit binary calendar compress archive *)
+(* libraries: test/unit binary calendar io compress archive *)
 (* ZipStream, ZipEditor & ZipFs: streaming write/read with Data Descriptors
    (all methods, 1-byte chunk pull), surgical lossless raw-copy updating
    (preserving unknown compression method 77 byte-for-byte), commitAtomic,
@@ -14,7 +14,7 @@ struct
       val tmp = OS.FileSys.tmpName ()
       val out = BinIO.openOut tmp
       (* Non-seekable outstream forces Data Descriptors (bit 3)! *)
-      val w = ZipStream.newWriter Zip.defaultWriteOptions (ArchiveIo.toOutstream out)
+      val w = ZipStream.newWriter Zip.defaultWriteOptions (ByteSink.toOutstream out)
       val big = Byte.stringToBytes (repeatStr (120, "streamed data descriptor payload! "))
       fun addM (nm, m) =
         let
@@ -260,11 +260,59 @@ struct
       check ("bytes 38.. = MIME string", mimeAt38 = mime)
     end
 
+  fun testUpdateFreshenStripAndWriteToOutstream () =
+    let
+      val tOld = DateTime.instantFromEpochSeconds (IntInf.fromInt 1700000000, 0)
+      val tNew = DateTime.instantFromEpochSeconds (IntInf.fromInt 1700003600, 0)
+      fun mkHdr (nm, tm) : Zip.entry_header =
+        let val h = Zip.makeEntryHeader nm
+        in {
+          name = nm, kind = #kind h, method = #method h, deflateLevel = #deflateLevel h,
+          mtime = SOME tm, dosTime = NONE, unixMode = #unixMode h, externalAttrs = #externalAttrs h,
+          comment = "", extra = [], encryption = NONE
+        } end
+      val z0 = Zip.createBytes Zip.defaultWriteOptions [
+        {header = mkHdr ("dir/sub/a.txt", tNew), data = Byte.stringToBytes "aaa"},
+        {header = mkHdr ("dir/b.txt", tOld), data = Byte.stringToBytes "old-b"}
+      ]
+      val ed = ZipEditor.openBytes z0
+      val freshAbsent = ZipEditor.freshenBytes ed (mkHdr ("absent.txt", tNew), Byte.stringToBytes "x")
+      val freshOlder = ZipEditor.freshenBytes ed (mkHdr ("dir/sub/a.txt", tOld), Byte.stringToBytes "aaa")
+      val updNewer = ZipEditor.updateBytes ed (mkHdr ("dir/b.txt", tNew), Byte.stringToBytes "new-b-updated")
+      val updNew = ZipEditor.updateBytes ed (mkHdr ("dir/c.txt", tNew), Byte.stringToBytes "added-c")
+      val stripped = ZipEditor.stripPaths ed
+      val z1 = ZipEditor.commitToBytes Zip.defaultWriteOptions ed
+      val () = ZipEditor.close ed
+      val a1 = Zip.openBytes z1
+
+      val tmp = OS.FileSys.tmpName ()
+      val outs = BinIO.openOut tmp
+      val wOut = ZipStream.writeToOutstream Zip.defaultWriteOptions outs
+      val () = ZipStream.addEntry wOut (Zip.makeEntryHeader "pipe.txt", Byte.stringToBytes "via-writeToOutstream")
+      val () = ZipStream.finishWriter wOut
+      val () = BinIO.closeOut outs
+      val aOut = Zip.openFile tmp
+      val outData = Zip.readEntry (aOut, Option.valOf (Zip.find (aOut, "pipe.txt")))
+      val () = (Zip.close aOut; OS.FileSys.remove tmp handle _ => ())
+    in
+      check ("freshenBytes skips absent and non-newer same-size", not freshAbsent andalso not freshOlder);
+      check ("updateBytes replaces modified and adds absent", updNewer andalso updNew);
+      check ("stripPaths renames dir entries", stripped >= 2);
+      check ("stripped entry readable at basename",
+        Option.isSome (Zip.find (a1, "a.txt"))
+        andalso Option.isSome (Zip.find (a1, "b.txt"))
+        andalso Zip.readEntry (a1, Option.valOf (Zip.find (a1, "b.txt"))) = Byte.stringToBytes "new-b-updated"
+        andalso Zip.readEntry (a1, Option.valOf (Zip.find (a1, "dir/c.txt"))) = Byte.stringToBytes "added-c");
+      Zip.close a1;
+      check ("ZipStream.writeToOutstream writes valid archive", outData = Byte.stringToBytes "via-writeToOutstream")
+    end
+
   val tests =
     Test.describe "zip/stream_editor_fs"
       [Test.it "streaming-data-descriptors" testStreamingDataDescriptors,
        Test.it "surgical-lossless-updater" testSurgicalLosslessUpdater,
        Test.it "prepend-stored-raw-mimetype" testPrependStoredRawMimetype,
+       Test.it "update-freshen-strip-and-write-to-outstream" testUpdateFreshenStripAndWriteToOutstream,
        Test.it "zipfs-pack-extract-and-security" testZipFsPackExtractAndSecurity]
 end
 

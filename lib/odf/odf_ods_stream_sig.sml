@@ -27,11 +27,14 @@ sig
   (* Mutable constant-memory streaming `.ods` writer. *)
   type writer
 
-  (* `foldRows lim (pkg, f, init)` streams every non-empty row across all sheets of `pkg` in $O(1)$ memory. *)
-  val foldRows : OdfOds.read_limits -> OdfPackage.package * (stream_row * 'a -> 'a) * 'a -> 'a
+  (* Active streaming worksheet handle inside a `writer`. *)
+  type sheet_writer
 
-  (* `appRows lim (pkg, f)` streams every non-empty row across all sheets of `pkg` to `f`. *)
-  val appRows : OdfOds.read_limits -> OdfPackage.package * (stream_row -> unit) -> unit
+  (* `foldRows lim pkg f init` streams every non-empty row across all sheets of `pkg` in $O(1)$ memory. *)
+  val foldRows : OdfOds.read_limits -> OdfPackage.package -> (stream_row * 'a -> 'a) -> 'a -> 'a
+
+  (* `appRows lim pkg f` streams every non-empty row across all sheets of `pkg` to `f`. *)
+  val appRows : OdfOds.read_limits -> OdfPackage.package -> (stream_row -> unit) -> unit
 
   (* `writeToFile {version, zipOptions} path` opens a constant-memory streaming `.ods` writer to `path`. *)
   val writeToFile : {version : OdfNs.odf_version, zipOptions : Zip.write_options} -> string -> writer
@@ -39,14 +42,14 @@ sig
   (* `writeToBytes {version, zipOptions}` creates an in-memory streaming `.ods` writer and finalizer. *)
   val writeToBytes : {version : OdfNs.odf_version, zipOptions : Zip.write_options} -> writer * (unit -> Word8Vector.vector)
 
-  (* `beginSheet w name` opens a new `<table:table>` worksheet in `w`. *)
-  val beginSheet : writer -> string -> unit
+  (* `beginSheet w name` opens a new `<table:table>` worksheet in `w` and returns its `sheet_writer`. *)
+  val beginSheet : writer -> string -> sheet_writer
 
-  (* `writeRow w cells` streams one `<table:table-row>` of typed cell values into the current worksheet. *)
-  val writeRow : writer -> OdfOds.cell_value list -> unit
+  (* `writeRow sw cells` streams one `<table:table-row>` of typed cell values into `sw`. *)
+  val writeRow : sheet_writer -> OdfOds.cell_value list -> unit
 
-  (* `endSheet w` closes the current worksheet. *)
-  val endSheet : writer -> unit
+  (* `endSheet sw` closes the active worksheet. *)
+  val endSheet : sheet_writer -> unit
 
   (* `finishWriter w` closes content.xml, writes `META-INF/manifest.xml`, and finalizes the `.ods` ZIP archive. *)
   val finishWriter : writer -> unit

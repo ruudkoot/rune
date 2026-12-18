@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d image font draw *)
+(* libraries: test/unit color geom2d image font draw svg/draw *)
 (* Unit and live differential tests for SvgDraw (M11):
    - Bidirectional Draw.scene <-> Svg.document round-trip (shapes, cubic Beziers,
      EvenOdd/NonZero, dashes/caps/joins, linear & radial gradients, ImagePattern,
@@ -205,7 +205,7 @@ struct
       val hitStarArm = Draw.hitTest (rtScene, G.pt (118.0, 18.0), 0.5)
       val hitStarCenter = Draw.hitTest (rtScene, G.pt (118.0, 34.0), 0.0)
 
-      val imgOrig = DrawRaster.rasterize (book, opts72) origScene
+      val imgOrig = DrawRaster.rasterize opts72 origScene
       val imgRt = SvgDraw.rasterize (book, opts72) reparsedSvg
       val mae = imageMaeRgb (imgOrig, imgRt)
     in

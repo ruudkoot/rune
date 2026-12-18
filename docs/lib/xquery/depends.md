@@ -23,10 +23,10 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["XQuery<br>(2)"]
+  a0["XML and Web<br>(2)"]
 ```
 
-## XQuery
+## XML and Web
 
 ```mermaid
 flowchart TD

@@ -2,7 +2,7 @@
    and tanh-sinh quadrature, Euler-Maclaurin summation, interval Newton /
    Krawczyk root finding, and exact-polynomial root isolation and polishing.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature BALL_CALC =
 sig
   (* ---- Configuration types ---- *)

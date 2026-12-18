@@ -1,6 +1,6 @@
 # signature RANDOM
 
-[Random numbers](../README.md) &rsaquo; Random numbers &rsaquo; **RANDOM**
+[Random numbers](../README.md) &rsaquo; Testing &rsaquo; **RANDOM**
 
 |  |  |
 | --- | --- |

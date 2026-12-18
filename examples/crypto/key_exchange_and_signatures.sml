@@ -10,9 +10,8 @@ struct
       val ssA = Option.valOf (Ec.x25519 {scalar32 = #privateKey alice, peerPub32 = #publicKey bob})
       val ssB = Option.valOf (Ec.x25519 {scalar32 = #privateKey bob, peerPub32 = #publicKey alice})
       val prk = HkdfSha256.extract {salt = Word8Vector.fromList [], ikm = ssA}
-      val trafficKey = Kdf.tls13ExpandLabel {
-        hash = Kdf.KdfSha256, secret = prk, label = "key",
-        context = Word8Vector.fromList [], length = 16
+      val trafficKey = HkdfSha256.expand {
+        prk = prk, info = Byte.stringToBytes "tls13 key", length = 16
       }
       val ed = Ec.ed25519GenerateKey rng
       val sigBytes = Ec.ed25519Sign {seed32 = #seed ed, message = trafficKey}

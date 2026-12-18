@@ -1,6 +1,6 @@
 (* Bounded RFC 5545 RRULE recurrence parser, serializer, and schedule iterator.
 
-   Area: Date and time *)
+   Area: Mathematics, time, and finance *)
 signature CALENDAR_RECURRENCE =
 sig
   (* Recurrence base frequency (`FREQ`). *)

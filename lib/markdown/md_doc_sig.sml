@@ -5,7 +5,7 @@
    HTML comments, blank lines, line endings, and frontmatter comments re-emit
    byte-for-byte verbatim (`MdDoc.toString (MdDoc.parse s) = s`).
 
-   Area: Markdown *)
+   Area: Text and terminals *)
 signature MD_DOC =
 sig
   (* An immutable lossless CST for a Markdown document. *)
@@ -15,10 +15,9 @@ sig
   type diff_stats = {
     totalBytes : int,
     preservedBytes : int,
-    rewrittenBlocks : int,
-    insertedBlocks : int,
-    deletedBlocks : int,
-    frontmatterTouched : bool
+    rewrittenNodes : int,
+    insertedNodes : int,
+    deletedNodes : int
   }
 
   (* ---- Parsing & construction ---- *)
@@ -52,15 +51,6 @@ sig
   (* `frontmatter d` returns the raw frontmatter record of `d`, if present. *)
   val frontmatter : doc -> MdAst.frontmatter option
 
-  (* `yamlFrontmatter d` parses `d`'s YAML frontmatter into a `Yaml.value`, or `NONE`. *)
-  val yamlFrontmatter : doc -> Yaml.value option
-
-  (* `tomlFrontmatter d` parses `d`'s TOML frontmatter into a `Toml.value`, or `NONE`. *)
-  val tomlFrontmatter : doc -> Toml.value option
-
-  (* `jsonFrontmatter d` parses `d`'s JSON frontmatter into a `Json.value`, or `NONE`. *)
-  val jsonFrontmatter : doc -> Json.value option
-
   (* `blockCount d` returns the number of top-level blocks in `d`. *)
   val blockCount : doc -> int
 
@@ -70,19 +60,16 @@ sig
   (* `toc d` extracts deduplicated TOC entries from `d`. *)
   val toc : doc -> MdAst.toc_entry list
 
-  (* ---- Lossless frontmatter edits (direct YamlDoc & TomlDoc bridges) ---- *)
+  (* ---- Frontmatter editing primitives ---- *)
 
-  (* `updateYamlFrontmatter (d, f)` applies lossless `YamlDoc` edit `f` to `d`'s
-     `---` YAML frontmatter, preserving frontmatter comments and 100% of body bytes.
+  (* `updateFrontmatterRaw (d, kind, f)` transforms `d`'s frontmatter of `kind`,
+     preserving fences and 100% of body bytes.
 
-     Raises: `MdPos.MdError` (`Frontmatter`) if `d` lacks YAML frontmatter. *)
-  val updateYamlFrontmatter : doc * (YamlDoc.doc -> YamlDoc.doc) -> doc
+     `f` receives the existing frontmatter body string and returns
+     `(newBody, preservedBodyBytes)` for diff statistics.
 
-  (* `updateTomlFrontmatter (d, f)` applies lossless `TomlDoc` edit `f` to `d`'s
-     `+++` TOML frontmatter, preserving frontmatter comments and 100% of body bytes.
-
-     Raises: `MdPos.MdError` (`Frontmatter`) if `d` lacks TOML frontmatter. *)
-  val updateTomlFrontmatter : doc * (TomlDoc.doc -> TomlDoc.doc) -> doc
+     Raises: `MdPos.MdError` (`Frontmatter`) if `d` lacks frontmatter of `kind`. *)
+  val updateFrontmatterRaw : doc * MdAst.fm_kind * (string -> string * int) -> doc
 
   (* `setFrontmatter (d, fm)` replaces or inserts typed frontmatter `fm` at top. *)
   val setFrontmatter : doc * MdAst.frontmatter -> doc
@@ -173,8 +160,8 @@ sig
   (* `diffStats d` reports preserved-vs-rewritten byte and block counts for `d`. *)
   val diffStats : doc -> diff_stats
 
-  (* `writeFile path d` atomically writes `d` to `path` via sibling temp file,
-     `Posix.IO.fsync`, and `OS.FileSys.rename`. *)
+  (* `writeFile path d` atomically writes `d` to `path` via sibling temp file
+     and atomic rename (`FileIo.writeBytesAtomic`). *)
   val writeFile : string -> doc -> unit
 
   (* `updateFile cfg path f` parses `path` under `cfg`, applies pure edit `f`,

@@ -1,6 +1,6 @@
 # signature TIME_ZONE
 
-[Dates, times, and calendars](../README.md) &rsaquo; Date and time &rsaquo; **TIME_ZONE**
+[Dates, times, and calendars](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TIME_ZONE**
 
 |  |  |
 | --- | --- |

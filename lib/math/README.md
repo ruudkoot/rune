@@ -1,6 +1,6 @@
 # Numerical mathematics and statistics
 
-<!-- Area: Mathematics -->
+<!-- Area: Mathematics, time, and finance -->
 
 Pure Standard ML numerical analysis, special mathematical functions, dense
 linear algebra, piecewise cubic and monotone splines, adaptive stiff and
@@ -10,8 +10,8 @@ statistical computing.
 Provides `Complex` for overflow-safe complex arithmetic, principal elementary
 functions, Lanczos complex Gamma, and Borwein complex Riemann Zeta; `Special`
 for Cody `erf`/`erfc`, `erfinv`, `gamma`/`lgamma`/`digamma`/`beta`/`lbeta`,
-regularized incomplete gamma and beta functions, Bessel `J0`/`J1`/`Jn`, and
-normalized `sinc`; `LinAlg` for partial-pivot LU, SPD Cholesky, Householder QR
+regularized incomplete gamma and beta functions, Bessel `J0`/`J1`/`Jn`, `sinc`, and
+normalized `sincPi`; `LinAlg` for partial-pivot LU, SPD Cholesky, Householder QR
 least squares, exact 2x2 SVD, and Jacobi symmetric 3x3 eigendecomposition;
 `Spline` for natural, clamped, and not-a-knot cubic splines, monotone
 Fritsch-Carlson PCHIP, and Akima interpolation; `Ode` for FSAL Dormand-Prince

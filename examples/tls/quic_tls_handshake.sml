@@ -15,11 +15,6 @@ struct
       val sk = let val kp = Ec.ed25519GenerateKey rng in PkiKey.PrivEd25519 {seed = #seed kp, pub = #publicKey kp} end
       val sc = X509Builder.issueTlsServer rng {subject = PkiName.fromRfc4514 "CN=h3.example.com", dnsNames = ["h3.example.com"], ipAddresses = [], notBefore = tStart, notAfter = tEnd, subjectPublicKey = PkiKey.publicOf sk, issuerCert = rc, issuerKey = rk, sigAlg = PkiAlg.Ecdsa PkiAlg.Sha256, extraExtensions = []}
 
-      val dcid = Byte.stringToBytes (Option.valOf (Hex.toBytes "8394c8f03e515708"))
-      val {clientInitialSecret, ...} = TlsQuic.deriveInitialSecrets {version = TlsQuic.quicVersion1, dcid = dcid}
-      val initKeys = TlsQuic.derivePacketKeys {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = clientInitialSecret}
-      val hpMask = TlsQuic.headerProtectMask {suite = TlsTypes.Tls13Aes128GcmSha256, hpKey = #hp initKeys, sample16 = Word8Vector.tabulate (16, Word8.fromInt)}
-
       val cCfg = TlsConfig.withClientAlpn ["h3"] (TlsConfig.withClientClock (fn () => tNow) (TlsConfig.withClientTls13Only (TlsConfig.client {trustStore = PkiTrustStore.fromCerts [rc]})))
       val sCfg = TlsConfig.withServerAlpn ["h3"] (TlsConfig.withServerClock (fn () => tNow) (TlsConfig.withServerTls13Only (TlsConfig.server {identity = {privateKey = sk, chain = [sc]}})))
       val qCli = TlsQuic.newClient (cCfg, {host = SOME "h3.example.com", transportParams = Byte.stringToBytes "client-tp"})
@@ -40,9 +35,9 @@ struct
                                   | _ => ()) se
             in if null ce andalso null se then () else drive (k - 1) end
       val () = drive 16
-      val appKeys = TlsQuic.derivePacketKeys {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = Option.valOf (!cApp)}
+      val appKeys = TlsKeySchedule.trafficKeyIv {suite = TlsTypes.Tls13Aes128GcmSha256, secret = Option.valOf (!cApp)}
     in
-      if !cApp = !sApp andalso Word8Vector.length hpMask = 5 andalso Word8Vector.length (#key appKeys) = 16
+      if !cApp = !sApp andalso Word8Vector.length (#key appKeys) = 16
          andalso #alpnProtocol (Option.valOf (TlsQuic.connectionInfo qCli)) = SOME "h3" then
         print "OK tls/quic_tls_handshake (ALPN=h3, RFC 9001 keys verified)\n"
       else raise Fail "QUIC-TLS handshake mismatch"

@@ -76,6 +76,13 @@
     },
     {
      "kind": "val",
+     "name": "toStream",
+     "spec": "val toStream : client * QuicTypes.stream_id -> NetStream.stream",
+     "doc": "`toStream (cli, sid)` projects stream `sid` on `cli` as a `NetStream.stream`.\n\n",
+     "page": "sig/QUIC.md#val-tostream"
+    },
+    {
+     "kind": "val",
      "name": "closeClient",
      "spec": "val closeClient : client * {isApp : bool, errorCode : IntInf.int, reason : string} -> unit",
      "doc": "`closeClient (cli, spec)` queues and transmits `CONNECTION_CLOSE` and closes the UDP socket.\n\n",
@@ -352,6 +359,103 @@
      "spec": "val bytesSentUnvalidated : conn -> int",
      "doc": "`bytesSentUnvalidated c` returns total bytes sent while peer address validation was incomplete (for 3x anti-amplification testing).\n\n",
      "page": "sig/QUIC_CONN.md#val-bytessentunvalidated"
+    },
+    {
+     "kind": "val",
+     "name": "authenticatedPackets",
+     "spec": "val authenticatedPackets : conn -> int",
+     "doc": "`authenticatedPackets c` returns the count of newly authenticated QUIC packets accepted on `c`.\n\n",
+     "page": "sig/QUIC_CONN.md#val-authenticatedpackets"
+    },
+    {
+     "kind": "val",
+     "name": "popPathResponses",
+     "spec": "val popPathResponses : conn -> Word8Vector.vector list",
+     "doc": "`popPathResponses c` drains all `PATH_RESPONSE` 8-byte tokens received on `c` since the last call.\n\n",
+     "page": "sig/QUIC_CONN.md#val-poppathresponses"
+    }
+   ]
+  },
+  "QUIC_CRYPTO": {
+   "doc": "RFC 9001 (QUIC-TLS v1) and RFC 9369 (QUIC v2) Initial secrets, packet\nAEAD ciphers, header-protection masks, 1-RTT key updates, and Retry\nIntegrity Tag computation.\n\n**See also** `QUIC_PACKET`, `QUIC_CONN`, `TLS_QUIC`\n\n",
+   "page": "sig/QUIC_CRYPTO.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "packet_cipher",
+     "spec": "type packet_cipher",
+     "doc": "Pre-expanded QUIC per-encryption-level packet protection context (AEAD + header protection).\n\n",
+     "page": "sig/QUIC_CRYPTO.md#type-packet_cipher"
+    },
+    {
+     "kind": "val",
+     "name": "deriveInitialSecrets",
+     "spec": "val deriveInitialSecrets : {version : Word32.word, dcid : Word8Vector.vector} -> {\n  clientInitialSecret : Word8Vector.vector,\n  serverInitialSecret : Word8Vector.vector\n}",
+     "doc": "`deriveInitialSecrets {version, dcid}` derives `{clientInitialSecret, serverInitialSecret}` from destination connection ID `dcid` for QUIC v1 or v2.\n\n",
+     "page": "sig/QUIC_CRYPTO.md#val-deriveinitialsecrets"
+    },
+    {
+     "kind": "val",
+     "name": "derivePacketKeys",
+     "spec": "val derivePacketKeys : {\n  version : Word32.word,\n  suite : TlsTypes.cipher_suite,\n  secret : Word8Vector.vector\n} -> {\n  key : Word8Vector.vector,\n  iv : Word8Vector.vector,\n  hp : Word8Vector.vector\n}",
+     "doc": "`derivePacketKeys {version, suite, secret}` derives QUIC packet `{key, iv, hp}` (`\"quic key\"`/`\"quic iv\"`/`\"quic hp\"`, or `\"quicv2 ...\"` for v2).\n\n",
+     "page": "sig/QUIC_CRYPTO.md#val-derivepacketkeys"
+    },
+    {
+     "kind": "val",
+     "name": "headerProtectMask",
+     "spec": "val headerProtectMask : {\n  suite : TlsTypes.cipher_suite,\n  hpKey : Word8Vector.vector,\n  sample16 : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`headerProtectMask {suite, hpKey, sample16}` computes the 5-byte QUIC header-protection mask over 16-byte `sample16` using `Aes.encryptBlock` or `ChaCha20.block`.\n\n**Example** `Word8Vector.length (QuicCrypto.headerProtectMask {suite = TlsTypes.Tls13Aes128GcmSha256, hpKey = Word8Vector.tabulate (16, fn _ => 0w0), sample16 = Word8Vector.tabulate (16, fn _ => 0w0)}) = 5`\n\n",
+     "page": "sig/QUIC_CRYPTO.md#val-headerprotectmask"
+    },
+    {
+     "kind": "val",
+     "name": "nextPacketSecret",
+     "spec": "val nextPacketSecret : {\n  version : Word32.word,\n  suite : TlsTypes.cipher_suite,\n  secret : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`nextPacketSecret {version, suite, secret}` derives the next 1-RTT QUIC key-update secret (`\"quic ku\"` for v1, `\"quicv2 ku\"` for v2, RFC 9001 section 6.1).\n\n",
+     "page": "sig/QUIC_CRYPTO.md#val-nextpacketsecret"
+    },
+    {
+     "kind": "val",
+     "name": "retryIntegrityTag",
+     "spec": "val retryIntegrityTag : {\n  version : Word32.word,\n  origDcid : Word8Vector.vector,\n  retryPacketWithoutTag : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`retryIntegrityTag {version, origDcid, retryPacketWithoutTag}` computes the 16-byte RFC 9001 section 5.8 / RFC 9369 section 3.3.3 Retry Integrity Tag.\n\n",
+     "page": "sig/QUIC_CRYPTO.md#val-retryintegritytag"
+    },
+    {
+     "kind": "val",
+     "name": "preparePacketCipher",
+     "spec": "val preparePacketCipher : {\n  version : Word32.word,\n  suite : TlsTypes.cipher_suite,\n  secret : Word8Vector.vector\n} -> packet_cipher",
+     "doc": "`preparePacketCipher {version, suite, secret}` pre-expands packet AEAD (`CryptoAead.ctx`) and header-protection key schedules once per key phase.\n\n",
+     "page": "sig/QUIC_CRYPTO.md#val-preparepacketcipher"
+    },
+    {
+     "kind": "val",
+     "name": "rotatePacketCipher",
+     "spec": "val rotatePacketCipher : {\n  version : Word32.word,\n  suite : TlsTypes.cipher_suite,\n  secret : Word8Vector.vector,\n  keepHpFrom : packet_cipher\n} -> packet_cipher",
+     "doc": "`rotatePacketCipher {version, suite, secret, keepHpFrom}` builds the next 1-RTT AEAD cipher while keeping header-protection `hp` constant per RFC 9001 section 6.1.\n\n",
+     "page": "sig/QUIC_CRYPTO.md#val-rotatepacketcipher"
+    },
+    {
+     "kind": "val",
+     "name": "sealPacket",
+     "spec": "val sealPacket : packet_cipher * {\n  packetNumber : Word64.word,\n  header : Word8Vector.vector,\n  plaintext : Word8Vector.vector\n} -> Word8Vector.vector",
+     "doc": "`sealPacket (c, {packetNumber, header, plaintext})` encrypts and authenticates a QUIC packet payload returning `ciphertext || tag`.\n\n",
+     "page": "sig/QUIC_CRYPTO.md#val-sealpacket"
+    },
+    {
+     "kind": "val",
+     "name": "openPacket",
+     "spec": "val openPacket : packet_cipher * {\n  packetNumber : Word64.word,\n  header : Word8Vector.vector,\n  ciphertextAndTag : Word8Vector.vector\n} -> Word8Vector.vector option",
+     "doc": "`openPacket (c, {packetNumber, header, ciphertextAndTag})` verifies the AEAD tag and decrypts a QUIC packet payload, returning `NONE` on failure.\n\n",
+     "page": "sig/QUIC_CRYPTO.md#val-openpacket"
+    },
+    {
+     "kind": "val",
+     "name": "packetHpMask",
+     "spec": "val packetHpMask : packet_cipher * Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`packetHpMask (c, sample16)` computes the 5-byte QUIC header-protection mask using pre-expanded key schedules on `c`.\n\n",
+     "page": "sig/QUIC_CRYPTO.md#val-packethpmask"
     }
    ]
   },
@@ -501,14 +605,21 @@
     {
      "kind": "val",
      "name": "sealProtectedPacket",
-     "spec": "val sealProtectedPacket : {\n  cipher : TlsQuic.packet_cipher,\n  pktType : packet_type,\n  version : Word32.word,\n  dcid : Word8Vector.vector,\n  scid : Word8Vector.vector,\n  token : Word8Vector.vector,\n  packetNumber : IntInf.int,\n  largestAcked : IntInf.int option,\n  keyPhase : bool,\n  spinBit : bool,\n  payload : Word8Vector.vector,\n  minTotalSize : int option\n} -> Word8Vector.vector",
-     "doc": "`sealProtectedPacket spec` constructs, AEAD-seals, and header-protects a QUIC v1 or v2 packet using pre-expanded `TlsQuic.packet_cipher`.\n\n",
+     "spec": "val sealProtectedPacket : {\n  cipher : QuicCrypto.packet_cipher,\n  pktType : packet_type,\n  version : Word32.word,\n  dcid : Word8Vector.vector,\n  scid : Word8Vector.vector,\n  token : Word8Vector.vector,\n  packetNumber : IntInf.int,\n  largestAcked : IntInf.int option,\n  keyPhase : bool,\n  spinBit : bool,\n  payload : Word8Vector.vector,\n  minTotalSize : int option\n} -> Word8Vector.vector",
+     "doc": "`sealProtectedPacket spec` constructs, AEAD-seals, and header-protects a QUIC v1 or v2 packet using pre-expanded `QuicCrypto.packet_cipher`.\n\n",
      "page": "sig/QUIC_PACKET.md#val-sealprotectedpacket"
     },
     {
      "kind": "val",
+     "name": "peekUnprotectedKeyPhase",
+     "spec": "val peekUnprotectedKeyPhase : {\n  cipher : QuicCrypto.packet_cipher,\n  bytes : Word8Vector.vector,\n  shortDcidLen : int\n} -> bool option",
+     "doc": "`peekUnprotectedKeyPhase spec` unmasks the Short packet header's key-phase bit using `cipher` without running AEAD decryption.\n\n",
+     "page": "sig/QUIC_PACKET.md#val-peekunprotectedkeyphase"
+    },
+    {
+     "kind": "val",
      "name": "openProtectedPacket",
-     "spec": "val openProtectedPacket : {\n  cipher : TlsQuic.packet_cipher,\n  bytes : Word8Vector.vector,\n  shortDcidLen : int,\n  largestPn : IntInf.int option\n} -> opened_packet option",
+     "spec": "val openProtectedPacket : {\n  cipher : QuicCrypto.packet_cipher,\n  bytes : Word8Vector.vector,\n  shortDcidLen : int,\n  largestPn : IntInf.int option\n} -> opened_packet option",
      "doc": "`openProtectedPacket spec` removes RFC 9001 header protection, reconstructs the packet number, checks reserved bits, and AEAD-decrypts the payload.\n\n",
      "page": "sig/QUIC_PACKET.md#val-openprotectedpacket"
     },
@@ -957,6 +1068,7 @@
  "structures": {
   "Quic": "QUIC",
   "QuicConn": "QUIC_CONN",
+  "QuicCrypto": "QUIC_CRYPTO",
   "QuicFrame": "QUIC_FRAME",
   "QuicPacket": "QUIC_PACKET",
   "QuicRecovery": "QUIC_RECOVERY",

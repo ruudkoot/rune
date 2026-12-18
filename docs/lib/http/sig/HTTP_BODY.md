@@ -1,6 +1,6 @@
 # signature HTTP_BODY
 
-[HTTP](../README.md) &rsaquo; Protocols &rsaquo; **HTTP_BODY**
+[HTTP](../README.md) &rsaquo; Networking and protocols &rsaquo; **HTTP_BODY**
 
 |  |  |
 | --- | --- |

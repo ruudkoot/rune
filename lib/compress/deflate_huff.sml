@@ -414,4 +414,318 @@ struct
                            allowEmpty = false, allowIncompleteSingle = false} of
       Ok t => t
     | Err _ => raise Fail "DeflateHuff: invalid fixed distance table"
+
+  (* ---- Shared LSB-First Deflate Bit Writer & Block Emitter ---- *)
+
+  type bit_writer = {
+    out : ByteBuf.t,
+    bitBuf : Word32.word ref,
+    bitCount : int ref
+  }
+
+  fun flushBitBytes (out : ByteBuf.t, bitBuf : Word32.word ref, bitCount : int ref) : unit =
+    if !bitCount >= 8 then
+      (ByteBuf.pushByte (out, Word8.fromInt (Word32.toInt (Word32.andb (!bitBuf, 0wxFF))));
+       bitBuf := Word32.>> (!bitBuf, 0w8);
+       bitCount := !bitCount - 8;
+       flushBitBytes (out, bitBuf, bitCount))
+    else ()
+
+  fun writeBits ({out, bitBuf, bitCount} : bit_writer, v : int, n : int) : unit =
+    if n <= 0 then ()
+    else
+      (bitBuf := Word32.orb (!bitBuf, Word32.<< (Word32.fromInt v, Word.fromInt (!bitCount)));
+       bitCount := !bitCount + n;
+       if !bitCount >= 8 then flushBitBytes (out, bitBuf, bitCount) else ())
+
+  fun alignByte ({out, bitBuf, bitCount} : bit_writer) : unit =
+    if !bitCount > 0 then
+      (ByteBuf.pushByte (out, Word8.fromInt (Word32.toInt (Word32.andb (!bitBuf, 0wxFF))));
+       bitBuf := 0w0;
+       bitCount := 0)
+    else ()
+
+  fun emitDeflateBlock {
+        bw : bit_writer,
+        isFinal : bool,
+        rawLen : int,
+        emitStored : unit -> unit,
+        tokLen : int array,
+        tokVal : int array,
+        tokCount : int,
+        litFreq : int array,
+        distFreq : int array
+      } : unit =
+    let
+      val finalBit = if isFinal then 1 else 0
+      val () = Array.update (litFreq, 256, 1)
+
+      val curBit = !(#bitCount bw)
+      val padBits = (8 - ((curBit + 3) mod 8)) mod 8
+      val storedBits =
+        if rawLen <= 65535 then 3 + padBits + 32 + 8 * rawLen
+        else 1000000000
+
+      fun sumExtraBits () =
+        let
+          fun sumL (i, acc) =
+            if i >= 29 then acc
+            else sumL (i + 1, acc + Array.sub (litFreq, 257 + i) * Vector.sub (lenExtra, i))
+          fun sumD (i, acc) =
+            if i >= 30 then acc
+            else sumD (i + 1, acc + Array.sub (distFreq, i) * Vector.sub (distExtra, i))
+        in
+          sumL (0, 0) + sumD (0, 0)
+        end
+      val extraTotal = sumExtraBits ()
+
+      fun fixedPayloadBits () =
+        let
+          fun sumL (i, acc) =
+            if i >= 286 then acc
+            else
+              let val f = Array.sub (litFreq, i)
+              in sumL (i + 1, if f > 0 then acc + f * Vector.sub (fixedLitLens, i) else acc) end
+          fun sumD (i, acc) =
+            if i >= 30 then acc
+            else sumD (i + 1, acc + Array.sub (distFreq, i))
+        in
+          sumL (0, 0) + 5 * sumD (0, 0) + extraTotal
+        end
+
+      val fixedBits = 3 + fixedPayloadBits ()
+
+      val litLens = buildCodeLengths (litFreq, 15)
+      val distLens = buildCodeLengths (distFreq, 15)
+
+      fun dynPayloadBits () =
+        let
+          fun sumL (i, acc) =
+            if i >= 286 then acc
+            else
+              let val f = Array.sub (litFreq, i)
+              in sumL (i + 1, if f > 0 then acc + f * Array.sub (litLens, i) else acc) end
+          fun sumD (i, acc) =
+            if i >= 30 then acc
+            else
+              let val f = Array.sub (distFreq, i)
+              in sumD (i + 1, if f > 0 then acc + f * Array.sub (distLens, i) else acc) end
+        in
+          sumL (0, 0) + sumD (0, 0) + extraTotal
+        end
+
+      fun trimLen (arr, minKeep, i) =
+        if i < minKeep then minKeep
+        else if Array.sub (arr, i) > 0 then i + 1
+        else trimLen (arr, minKeep, i - 1)
+
+      val numLit = trimLen (litLens, 257, 285)
+      val numDist = trimLen (distLens, 1, 29)
+      val totalCodes = numLit + numDist
+
+      val combined = Array.tabulate (totalCodes, fn i =>
+        if i < numLit then Array.sub (litLens, i)
+        else Array.sub (distLens, i - numLit))
+
+      val rleSym = Array.array (totalCodes, 0)
+      val rleExt = Array.array (totalCodes, 0)
+      val rleExtBits = Array.array (totalCodes, 0)
+      val rleCount = ref 0
+      val clFreq = Array.array (19, 0)
+      val rleExtraSum = ref 0
+
+      fun addRle (sym, ext, ebits) =
+        let val idx = !rleCount
+        in
+          Array.update (rleSym, idx, sym);
+          Array.update (rleExt, idx, ext);
+          Array.update (rleExtBits, idx, ebits);
+          rleCount := idx + 1;
+          Array.update (clFreq, sym, Array.sub (clFreq, sym) + 1);
+          rleExtraSum := !rleExtraSum + ebits
+        end
+
+      fun encodeRle i =
+        if i >= totalCodes then ()
+        else
+          let
+            val v = Array.sub (combined, i)
+            fun runLen j =
+              if j < totalCodes andalso Array.sub (combined, j) = v then runLen (j + 1)
+              else j - i
+            val r = runLen (i + 1)
+          in
+            if v = 0 then
+              let
+                fun emitZeros rem =
+                  if rem >= 11 then
+                    let val take = Int.min (138, rem)
+                    in addRle (18, take - 11, 7); emitZeros (rem - take) end
+                  else if rem >= 3 then
+                    addRle (17, rem - 3, 3)
+                  else if rem > 0 then
+                    (addRle (0, 0, 0); emitZeros (rem - 1))
+                  else ()
+              in
+                emitZeros r
+              end
+            else
+              let
+                val () = addRle (v, 0, 0)
+                fun emitNonZeros rem =
+                  if rem >= 3 then
+                    let val take = Int.min (6, rem)
+                    in addRle (16, take - 3, 2); emitNonZeros (rem - take) end
+                  else if rem > 0 then
+                    (addRle (v, 0, 0); emitNonZeros (rem - 1))
+                  else ()
+              in
+                emitNonZeros (r - 1)
+              end;
+            encodeRle (i + r)
+          end
+      val () = encodeRle 0
+
+      (* Ensure code-length tree has >= 2 active symbols so it is always complete *)
+      val () =
+        let
+          fun countActive (i, n, first) =
+            if i >= 19 then (n, first)
+            else if Array.sub (clFreq, i) > 0 then
+              countActive (i + 1, n + 1, if first < 0 then i else first)
+            else countActive (i + 1, n, first)
+          val (cnt, first) = countActive (0, 0, ~1)
+        in
+          if cnt = 1 then
+            let val other = if first = 0 then 1 else 0
+            in Array.update (clFreq, other, 1) end
+          else ()
+        end
+
+      val clLens = buildCodeLengths (clFreq, 7)
+
+      fun trimCl k =
+        if k < 4 then 4
+        else if Array.sub (clLens, Vector.sub (codeLenOrder, k)) > 0 then k + 1
+        else trimCl (k - 1)
+      val numCl = trimCl 18
+
+      val clPayloadBits =
+        let
+          fun go (i, acc) =
+            if i >= 19 then acc
+            else
+              let val f = Array.sub (clFreq, i)
+              in go (i + 1, if f > 0 then acc + f * Array.sub (clLens, i) else acc) end
+        in
+          go (0, 0) + !rleExtraSum
+        end
+
+      val dynBits = 3 + 14 + 3 * numCl + clPayloadBits + dynPayloadBits ()
+
+      fun emitTokensVec () =
+        let
+          fun go i =
+            if i >= tokCount then ()
+            else
+              let
+                val tl = Array.sub (tokLen, i)
+                val tv = Array.sub (tokVal, i)
+              in
+                if tl = 0 then
+                  writeBits (bw, Vector.sub (fixedLitCodes, tv), Vector.sub (fixedLitLens, tv))
+                else
+                  let
+                    val lsym = Vector.sub (lenToSym, tl)
+                    val li = lsym - 257
+                    val lextra = Vector.sub (lenExtra, li)
+                    val lbase = Vector.sub (lenBase, li)
+                    val dsym = distToSym tv
+                    val dextra = Vector.sub (distExtra, dsym)
+                    val dbase = Vector.sub (distBase, dsym)
+                  in
+                    writeBits (bw, Vector.sub (fixedLitCodes, lsym), Vector.sub (fixedLitLens, lsym));
+                    if lextra > 0 then writeBits (bw, tl - lbase, lextra) else ();
+                    writeBits (bw, Vector.sub (fixedDistCodes, dsym), 5);
+                    if dextra > 0 then writeBits (bw, tv - dbase, dextra) else ()
+                  end;
+                go (i + 1)
+              end
+          val () = go 0
+        in
+          writeBits (bw, Vector.sub (fixedLitCodes, 256), Vector.sub (fixedLitLens, 256))
+        end
+
+      fun emitTokensArr (litCodes : int array, distCodes : int array) =
+        let
+          fun go i =
+            if i >= tokCount then ()
+            else
+              let
+                val tl = Array.sub (tokLen, i)
+                val tv = Array.sub (tokVal, i)
+              in
+                if tl = 0 then
+                  writeBits (bw, Array.sub (litCodes, tv), Array.sub (litLens, tv))
+                else
+                  let
+                    val lsym = Vector.sub (lenToSym, tl)
+                    val li = lsym - 257
+                    val lextra = Vector.sub (lenExtra, li)
+                    val lbase = Vector.sub (lenBase, li)
+                    val dsym = distToSym tv
+                    val dextra = Vector.sub (distExtra, dsym)
+                    val dbase = Vector.sub (distBase, dsym)
+                  in
+                    writeBits (bw, Array.sub (litCodes, lsym), Array.sub (litLens, lsym));
+                    if lextra > 0 then writeBits (bw, tl - lbase, lextra) else ();
+                    writeBits (bw, Array.sub (distCodes, dsym), Array.sub (distLens, dsym));
+                    if dextra > 0 then writeBits (bw, tv - dbase, dextra) else ()
+                  end;
+                go (i + 1)
+              end
+          val () = go 0
+        in
+          writeBits (bw, Array.sub (litCodes, 256), Array.sub (litLens, 256))
+        end
+    in
+      if storedBits <= fixedBits andalso storedBits <= dynBits then
+        emitStored ()
+      else if fixedBits <= dynBits then
+        (writeBits (bw, finalBit, 1);
+         writeBits (bw, 1, 2);
+         emitTokensVec ())
+      else
+        let
+          val clCodes = buildEncodeCodes (clLens, 7)
+          val litCodes = buildEncodeCodes (litLens, 15)
+          val distCodes = buildEncodeCodes (distLens, 15)
+          fun writeClLens k =
+            if k >= numCl then ()
+            else
+              (writeBits (bw, Array.sub (clLens, Vector.sub (codeLenOrder, k)), 3);
+               writeClLens (k + 1))
+          val rc = !rleCount
+          fun writeRle k =
+            if k >= rc then ()
+            else
+              let
+                val s = Array.sub (rleSym, k)
+                val eb = Array.sub (rleExtBits, k)
+              in
+                writeBits (bw, Array.sub (clCodes, s), Array.sub (clLens, s));
+                if eb > 0 then writeBits (bw, Array.sub (rleExt, k), eb) else ();
+                writeRle (k + 1)
+              end
+        in
+          writeBits (bw, finalBit, 1);
+          writeBits (bw, 2, 2);
+          writeBits (bw, numLit - 257, 5);
+          writeBits (bw, numDist - 1, 5);
+          writeBits (bw, numCl - 4, 4);
+          writeClLens 0;
+          writeRle 0;
+          emitTokensArr (litCodes, distCodes)
+        end
+    end
 end

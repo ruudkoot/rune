@@ -1,6 +1,6 @@
 # structure ArjProtect
 
-[ARJ archives](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **ArjProtect**
+[ARJ archives](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **ArjProtect**
 
 |  |  |
 | --- | --- |
@@ -34,7 +34,7 @@ What each means is on [`ARJ_PROTECT`](../sig/ARJ_PROTECT.md); the types are this
 | val | [`createProtectionBytes`](../sig/ARJ_PROTECT.md#val-createprotectionbytes) | `{archiveBytes : Word8Vector.vector, factor : int} -> Word8Vector.vector` |
 | val | [`defaultLimits`](../sig/ARJ_PROTECT.md#val-defaultlimits) | `limits` |
 | val | [`inspectBytes`](../sig/ARJ_PROTECT.md#val-inspectbytes) | `Word8Vector.vector -> info option` |
-| val | [`inspectSource`](../sig/ARJ_PROTECT.md#val-inspectsource) | `ArchiveIo.source -> info option` |
+| val | [`inspectSource`](../sig/ARJ_PROTECT.md#val-inspectsource) | `ByteSource.source -> info option` |
 | val | [`recoverBytes`](../sig/ARJ_PROTECT.md#val-recoverbytes) | `limits -> {archiveBytes : Word8Vector.vector, externalXrj : Word8Vector.vector option} -> Word8Vector.vector * recovery_report` |
 | val | [`recoverFile`](../sig/ARJ_PROTECT.md#val-recoverfile) | `limits -> {archivePath : string, externalXrjPath : string option, outPath : string} -> recovery_report` |
 | val | [`stripBytes`](../sig/ARJ_PROTECT.md#val-stripbytes) | `Word8Vector.vector -> Word8Vector.vector` |

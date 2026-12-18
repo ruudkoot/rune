@@ -81,8 +81,8 @@ struct
     let
       val crcOk =
         Crc8.compute (Byte.stringToBytes "123456789") = 0wxF4
-        andalso Crc16.buypassCompute (Byte.stringToBytes "123456789") = 0wxFEE8
-        andalso Crc32.oggCompute (Byte.stringToBytes "123456789") = 0wx89A1897F
+        andalso Crc16Buypass.compute (Byte.stringToBytes "123456789") = 0wxFEE8
+        andalso Crc32Ogg.compute (Byte.stringToBytes "123456789") = 0wx89A1897F
       val s16 = makeTone (1024, 48000, Audio.S16, Audio.Stereo)
       val s32 = AudioConvert.convertFormat Audio.S32 s16
       val fNative = Flac.encodeWith {container = Flac.NativeFlac, level = 8, blockSize = NONE, bitsPerSample = NONE, emitSeekTable = true, verify = true, metadata = Flac.defaultMetadata} s16

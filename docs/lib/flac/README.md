@@ -19,9 +19,9 @@ and \$O(1)\$-memory streaming and seeking ([`FlacStream`](str/FlacStream.md)).
 - [`Flac`](str/Flac.md) ([`FLAC`](sig/FLAC.md)) — \$O(1)\$ header inspector, strict/lenient Native &amp; Ogg FLAC decoder, compression-level `0..8` lossless encoder, full metadata codec, and surgical metadata updater.
 - [`FlacStream`](str/FlacStream.md) ([`FLAC_STREAM`](sig/FLAC_STREAM.md)) — \$O(1)\$-memory frame-by-frame streaming reader with `SEEKTABLE` sample-accurate seeking and streaming writer with in-place `STREAMINFO` \+ MD5 backpatching.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [w](index/w.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Audio
+## Audio and MIDI
 
 | Signature |  |
 | --- | --- |

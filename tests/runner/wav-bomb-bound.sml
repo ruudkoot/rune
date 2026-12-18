@@ -66,6 +66,32 @@ struct
       val chunkBomb = Riff.encode {kind = Riff.Riff32, formType = "WAVE", ds64 = NONE, chunks = manyChunks}
       val () = expectReject ("200-chunk flood bomb", fn () => ignore (Wav.decodeWithLimits lim chunkBomb))
 
+      (* 8b. Bug #14: Forged 64-bit ds64 sizes overflowing 32-bit/host limits *)
+      val ds64Bomb = Riff.encode {
+        kind = Riff.Rf64, formType = "WAVE",
+        ds64 = SOME {riffSize = IntInf.fromInt 1000000 * IntInf.fromInt 1000000,
+                     dataSize = IntInf.fromInt 1000000 * IntInf.fromInt 1000000,
+                     sampleCount = IntInf.fromInt 1000000 * IntInf.fromInt 1000000,
+                     table = []},
+        chunks = [
+          {fourcc = "fmt ", data = Word8Vector.fromList [0w1,0w0, 0w2,0w0, 0wx80,0wxBB,0w0,0w0, 0w0,0wxEE,0w2,0w0, 0w4,0w0, 0w16,0w0]},
+          {fourcc = "data", data = Word8Vector.fromList []}
+        ]
+      }
+      val () = expectReject ("forged 1 TB ds64 RF64 sizes", fn () => ignore (Wav.decodeWithLimits lim ds64Bomb))
+
+      (* 8c. Bug #14: Repeated failed WavStream.openReader calls must not leak FDs *)
+      val badPath = OS.FileSys.tmpName ()
+      val bos = BinIO.openOut badPath
+      val () = BinIO.output (bos, zeroCh)
+      val () = BinIO.closeOut bos
+      fun openFailLoop 0 = ()
+        | openFailLoop k =
+            (expectReject ("stream open error FD cleanup", fn () => ignore (WavStream.openReader lim badPath));
+             openFailLoop (k - 1))
+      val () = openFailLoop 128
+      val () = OS.FileSys.remove badPath
+
       (* 9. O(1)-memory streaming proof: write & read 1,048,576 stereo S16 frames (4 MiB) inside 16 MiB fixed heap! *)
       val tmpP = OS.FileSys.tmpName ()
       val blk = Audio.silence {frames = 4096, sampleRate = 48000, format = Audio.S16, layout = Audio.Stereo, packing = Audio.Interleaved}

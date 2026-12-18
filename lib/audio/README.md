@@ -1,6 +1,6 @@
 # In-Memory Audio Containers, Format Conversion, and Resampling
 
-<!-- Area: Audio -->
+<!-- Area: Audio and MIDI -->
 
 Pure Standard ML '97 audio counterpart to `lib/image`: immutable unboxed strided
 `Word8Vector.vector` audio clips (`Audio.t`), scoped mutable sample buffers

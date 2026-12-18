@@ -70,7 +70,7 @@ sig
   val <a href="#val-openbyteswith">openBytesWith</a> : limits -&gt; Word8Vector.vector -&gt; cfb
   val <a href="#val-openfile">openFile</a> : string -&gt; cfb
   val <a href="#val-openfilewith">openFileWith</a> : limits -&gt; string -&gt; cfb
-  val <a href="#val-opensource">openSource</a> : limits -&gt; ArchiveIo.source -&gt; cfb
+  val <a href="#val-opensource">openSource</a> : limits -&gt; ByteSource.source -&gt; cfb
   val <a href="#val-close">close</a> : cfb -&gt; unit
   val <a href="#val-versionof">versionOf</a> : cfb -&gt; version
   val <a href="#val-entries">entries</a> : cfb -&gt; dir_entry list
@@ -275,7 +275,7 @@ val openFileWith : limits -> string -> cfb
 ### <a name="val-opensource"></a>`openSource`
 
 ```sml
-val openSource : limits -> ArchiveIo.source -> cfb
+val openSource : limits -> ByteSource.source -> cfb
 ```
 
 `openSource lim src` opens a CFB container backed by `src` under `lim`.

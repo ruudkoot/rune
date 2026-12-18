@@ -20,7 +20,7 @@ struct
 
   type writer = {
     opts : Arj.write_options,
-    sink : ArchiveIo.sink,
+    sink : ByteSink.sink,
     encoding : Encoding.scheme,
     mainHdrPos : IntInf.int,
     mainHdr : ArjFormat.main_header ref,
@@ -138,7 +138,7 @@ struct
        extendedHeaders = []}
     end
 
-  fun newWriter (opts : Arj.write_options) (sink : ArchiveIo.sink) : writer =
+  fun newWriter (opts : Arj.write_options) (sink : ByteSink.sink) : writer =
     let
       val encScheme = if #ansiCodepage opts then Encoding.Windows1252 else #encoding opts
       val initEnc =
@@ -146,10 +146,10 @@ struct
           SOME (e, _) => e
         | NONE => ArjFormat.NoEncryption
       val () =
-        if Word8Vector.length (#prefix opts) > 0 then ArchiveIo.writeBytes (sink, #prefix opts) else ()
-      val mainPos = ArchiveIo.position sink
+        if Word8Vector.length (#prefix opts) > 0 then ByteSink.writeBytes (sink, #prefix opts) else ()
+      val mainPos = ByteSink.position sink
       val mHdr = makeMainHeader (opts, initEnc, 0)
-      val () = ArchiveIo.writeBytes (sink, ArjFormat.encodeMainHeader {header = mHdr, encoding = encScheme})
+      val () = ByteSink.writeBytes (sink, ArjFormat.encodeMainHeader {header = mHdr, encoding = encScheme})
     in
       {opts = opts,
        sink = sink,
@@ -164,15 +164,18 @@ struct
 
   fun writeToFile (opts : Arj.write_options) (path : string) : writer =
     let
-      val sink = ArchiveIo.toFile path
+      val sink = ByteSink.toFile path
         handle ex => fail (Arj.IoError, NONE, NONE, exnMessage ex)
     in
       newWriter opts sink
     end
 
+  fun writeToOutstream (opts : Arj.write_options) (outs : BinIO.outstream) : writer =
+    newWriter opts (ByteSink.toOutstream outs)
+
   fun writeToBytes (opts : Arj.write_options) : writer * (unit -> Word8Vector.vector) =
     let
-      val (sink, done) = ArchiveIo.toBytes ()
+      val (sink, done) = ByteSink.toBytes ()
       val w = newWriter opts sink
       fun finalize () =
         let val raw = done ()
@@ -299,8 +302,8 @@ struct
                 (true,
                  SOME (ArjCrypto.initEncrypt {
                    mode = encMode, password = pw, passwordModifier = pwMod, rawMtime = rawMt
-                 } handle ArjCrypto.CryptoError msg =>
-                     fail (Arj.UnsupportedEncryption (ArjFormat.encryptionToCode encMode), SOME (#name hdr), NONE, msg)))
+                 } handle ArjCrypto.CryptoError {message, ...} =>
+                     fail (Arj.UnsupportedEncryption (ArjFormat.encryptionToCode encMode), SOME (#name hdr), NONE, message)))
 
         val comp =
           if isSpecial then CompHollow
@@ -319,10 +322,10 @@ struct
         val tmpl = makeTemplateLocalHeader (w, hdr, reqM, isGarb, pwMod)
         val sink = #sink w
         val (hdrPos, pipeBufOpt) =
-          if ArchiveIo.isSeekable sink then
+          if ByteSink.isSeekable sink then
             let
-              val pos = ArchiveIo.position sink
-              val () = ArchiveIo.writeBytes (sink, ArjFormat.encodeLocalHeader {header = tmpl, encoding = #encoding w})
+              val pos = ByteSink.position sink
+              val () = ByteSink.writeBytes (sink, ArjFormat.encodeLocalHeader {header = tmpl, encoding = #encoding w})
             in (pos, NONE) end
           else
             (IntInf.fromInt 0,
@@ -358,7 +361,7 @@ struct
              handle ByteBuf.CapacityExceeded =>
                fail (Arj.OutputLimitExceeded, SOME (#name (#hdrTemplate ew)), NONE,
                      "non-seekable stream entry exceeds maxStreamBufferBytes"))
-        | NONE => ArchiveIo.writeBytes (#sink (#w ew), wire)
+        | NONE => ByteSink.writeBytes (#sink (#w ew), wire)
       end
 
   fun writeChunk (ew : entry_writer, sl : Word8VectorSlice.slice) : unit =
@@ -449,10 +452,10 @@ struct
       in
         case #pipeBuf ew of
           SOME buf =>
-            (ArchiveIo.writeBytes (sink, hdrBytes);
-             ArchiveIo.writeBytes (sink, ByteBuf.toVector buf))
+            (ByteSink.writeBytes (sink, hdrBytes);
+             ByteSink.writeBytes (sink, ByteBuf.toVector buf))
         | NONE =>
-            ArchiveIo.patchAt (sink, #hdrPos ew, Word8VectorSlice.full hdrBytes)
+            ByteSink.patchAt (sink, #hdrPos ew, Word8VectorSlice.full hdrBytes)
       end
 
   fun addEntry (w : writer) (hdr : Arj.entry_header, data : Word8Vector.vector) : unit =
@@ -544,8 +547,8 @@ struct
           extendedHeaders = #extendedHeaders tmpl
         }
       in
-        ArchiveIo.writeBytes (#sink w, ArjFormat.encodeLocalHeader {header = lh, encoding = #encoding w});
-        ArchiveIo.writeBytes (#sink w, wire)
+        ByteSink.writeBytes (#sink w, ArjFormat.encodeLocalHeader {header = lh, encoding = #encoding w});
+        ByteSink.writeBytes (#sink w, wire)
       end
 
   fun addDirectory (w : writer) (name : string) : unit =
@@ -657,8 +660,8 @@ struct
         }
         val sink = #sink w
       in
-        ArchiveIo.writeBytes (sink, ArjFormat.encodeLocalHeader {header = lh, encoding = encScheme});
-        Arj.streamRawCompressed (arch, e, fn sl => ArchiveIo.writeSlice (sink, sl))
+        ByteSink.writeBytes (sink, ArjFormat.encodeLocalHeader {header = lh, encoding = encScheme});
+        Arj.streamRawCompressed (arch, e, fn sl => ByteSink.writeSlice (sink, sl))
       end
 
   fun copyRawEntry (w : writer) (arch : Arj.archive, e : Arj.entry) : unit =
@@ -674,9 +677,9 @@ struct
       let
         val () = #finished w := true
         val sink = #sink w
-        val () = ArchiveIo.writeBytes (sink, ArjFormat.endOfArchiveMarker)
+        val () = ByteSink.writeBytes (sink, ArjFormat.endOfArchiveMarker)
         val () =
-          if ArchiveIo.isSeekable sink then
+          if ByteSink.isSeekable sink then
             let
               val oldM = !(#mainHdr w)
               val curChap = !(#maxChap w)
@@ -687,13 +690,13 @@ struct
                   val updated = makeMainHeader (#opts w, curEnc, curChap)
                   val bytes = ArjFormat.encodeMainHeader {header = updated, encoding = #encoding w}
                 in
-                  ArchiveIo.patchAt (sink, #mainHdrPos w, Word8VectorSlice.full bytes)
+                  ByteSink.patchAt (sink, #mainHdrPos w, Word8VectorSlice.full bytes)
                 end
               else ()
             end
           else ()
-        val () = ArchiveIo.flushSink sink
-        val () = ArchiveIo.closeSink sink
+        val () = ByteSink.flush sink
+        val () = ByteSink.close sink
       in
         ()
       end
@@ -706,10 +709,10 @@ struct
             let
               val sink = openVolumeSink idx
               val () =
-                (ArchiveIo.writeBytes (sink, v);
-                 ArchiveIo.flushSink sink;
-                 ArchiveIo.closeSink sink)
-                handle ex => (ArchiveIo.closeSink sink; raise ex)
+                (ByteSink.writeBytes (sink, v);
+                 ByteSink.flush sink;
+                 ByteSink.close sink)
+                handle ex => (ByteSink.close sink; raise ex)
             in
               emitAll (idx + 1, rest)
             end
@@ -719,100 +722,12 @@ struct
 
   (* ---- Streaming Pull Reader ---- *)
 
-  type pull_buf = {
-    pull : unit -> Word8Vector.vector,
-    buf : Word8Vector.vector ref,
-    pos : int ref,
-    eof : bool ref,
-    totalRead : IntInf.int ref
-  }
+  fun pullTakeExact (pb : PullBuf.t, n : int, errMsg : string) : Word8Vector.vector =
+    PullBuf.takeExact (pb, n)
+    handle PullBuf.UnexpectedEof _ =>
+      fail (Arj.Truncated, NONE, SOME (PullBuf.totalRead pb), errMsg)
 
-  fun newPullBuf (pull : unit -> Word8Vector.vector) : pull_buf = {
-    pull = pull,
-    buf = ref (Word8Vector.fromList []),
-    pos = ref 0,
-    eof = ref false,
-    totalRead = ref (IntInf.fromInt 0)
-  }
-
-  fun pullAvailable (pb : pull_buf) : int =
-    Word8Vector.length (!(#buf pb)) - !(#pos pb)
-
-  fun pullEnsure (pb : pull_buf, need : int) : bool =
-    let
-      fun loop () =
-        let val avail = pullAvailable pb
-        in
-          if avail >= need then true
-          else if !(#eof pb) then false
-          else
-            let
-              val chunk = #pull pb ()
-              val cn = Word8Vector.length chunk
-            in
-              if cn = 0 then (#eof pb := true; avail >= need)
-              else
-                let
-                  val rem =
-                    if avail = 0 then chunk
-                    else
-                      Word8Vector.concat [
-                        Word8VectorSlice.vector (Word8VectorSlice.slice (!(#buf pb), !(#pos pb), NONE)),
-                        chunk
-                      ]
-                in
-                  #buf pb := rem;
-                  #pos pb := 0;
-                  loop ()
-                end
-            end
-        end
-    in
-      loop ()
-    end
-
-  fun pullTakeExact (pb : pull_buf, n : int, errMsg : string) : Word8Vector.vector =
-    if n = 0 then Word8Vector.fromList []
-    else if not (pullEnsure (pb, n)) then
-      fail (Arj.Truncated, NONE, SOME (!(#totalRead pb)), errMsg)
-    else
-      let
-        val p = !(#pos pb)
-        val out = Word8VectorSlice.vector (Word8VectorSlice.slice (!(#buf pb), p, SOME n))
-      in
-        #pos pb := p + n;
-        #totalRead pb := IntInf.+ (!(#totalRead pb), IntInf.fromInt n);
-        out
-      end
-
-  fun pullTakeUpTo (pb : pull_buf, maxN : int) : Word8Vector.vector =
-    if maxN <= 0 then Word8Vector.fromList []
-    else
-      let
-        val _ = if pullAvailable pb = 0 then ignore (pullEnsure (pb, 1)) else ()
-        val avail = pullAvailable pb
-      in
-        if avail = 0 then Word8Vector.fromList []
-        else
-          let
-            val take = Int.min (maxN, avail)
-            val p = !(#pos pb)
-            val out = Word8VectorSlice.vector (Word8VectorSlice.slice (!(#buf pb), p, SOME take))
-          in
-            #pos pb := p + take;
-            #totalRead pb := IntInf.+ (!(#totalRead pb), IntInf.fromInt take);
-            out
-          end
-      end
-
-  fun pullPeekByte (pb : pull_buf, off : int) : Word8.word =
-    Word8Vector.sub (!(#buf pb), !(#pos pb) + off)
-
-  fun pullDrop (pb : pull_buf, n : int) : unit =
-    (#pos pb := !(#pos pb) + n;
-     #totalRead pb := IntInf.+ (!(#totalRead pb), IntInf.fromInt n))
-
-  fun readExtHeadersPull (pb : pull_buf, lims : Arj.limits) : ArjFormat.ext_header list =
+  fun readExtHeadersPull (pb : PullBuf.t, lims : Arj.limits) : ArjFormat.ext_header list =
     let
       val maxCnt = #maxExtendedHeaders lims
       val maxBytes = #maxExtendedHeaderBytes lims
@@ -831,13 +746,13 @@ struct
               val bytes' = bytesAcc + extLen
               val () =
                 if cnt' > maxCnt orelse bytes' > maxBytes then
-                  fail (Arj.HeaderLimitExceeded, NONE, SOME (!(#totalRead pb)), "extended headers exceed limits")
+                  fail (Arj.HeaderLimitExceeded, NONE, SOME (PullBuf.totalRead pb), "extended headers exceed limits")
                 else ()
               val blk = pullTakeExact (pb, extLen, "truncated extended header block")
               val crc4 = pullTakeExact (pb, 4, "truncated extended header CRC-32")
               val () =
                 if Binary.getU32LE (crc4, 0) <> Crc32.compute blk then
-                  fail (Arj.CorruptExtendedHeader, NONE, SOME (!(#totalRead pb)), "extended header CRC-32 mismatch")
+                  fail (Arj.CorruptExtendedHeader, NONE, SOME (PullBuf.totalRead pb), "extended header CRC-32 mismatch")
                 else ()
             in
               if extLen < 2 then
@@ -874,7 +789,7 @@ struct
 
   type reader = {
     opts : Arj.read_options,
-    pb : pull_buf,
+    pb : PullBuf.t,
     mainHdr : ArjFormat.main_header,
     entriesRead : int ref,
     eoaReached : bool ref,
@@ -900,35 +815,40 @@ struct
   fun newReader (opts : Arj.read_options) (pull : unit -> Word8Vector.vector) : reader =
     let
       val lims = #limits opts
-      val pb = newPullBuf pull
+      val pb = PullBuf.fromChunks {
+        nextChunk = fn () =>
+          let val v = pull ()
+          in if Word8Vector.length v = 0 then NONE else SOME (Word8VectorSlice.full v) end,
+        maxBytes = NONE
+      }
       val maxH = #maxHeaderBytes lims
       val maxScan = if #allowPrefixBytes lims then #maxScanBytes lims else IntInf.fromInt 0
 
       fun tryReadMain (scanned : IntInf.int) : ArjFormat.main_header =
-        if not (pullEnsure (pb, 4)) then
+        if PullBuf.ensure (pb, 4) < 4 then
           fail (Arj.Truncated, NONE, SOME scanned, "truncated ARJ main header")
         else
           let
-            val b0 = pullPeekByte (pb, 0)
-            val b1 = pullPeekByte (pb, 1)
-            val bSz = Word8.toInt (pullPeekByte (pb, 2)) + 256 * Word8.toInt (pullPeekByte (pb, 3))
+            val b0 = Option.valOf (PullBuf.peekByte (pb, 0))
+            val b1 = Option.valOf (PullBuf.peekByte (pb, 1))
+            val bSz = Word8.toInt (Option.valOf (PullBuf.peekByte (pb, 2))) +
+                      256 * Word8.toInt (Option.valOf (PullBuf.peekByte (pb, 3)))
           in
             if b0 = 0wx60 andalso b1 = 0wxEA andalso bSz >= ArjFormat.minFirstHeaderSize + 2 andalso bSz <= maxH then
-              if not (pullEnsure (pb, 4 + bSz + 4)) then
+              if PullBuf.ensure (pb, 4 + bSz + 4) < 4 + bSz + 4 then
                 fail (Arj.Truncated, NONE, SOME scanned, "truncated ARJ main header body")
               else
                 let
-                  val p = !(#pos pb)
-                  val v = !(#buf pb)
-                  val basic = Word8VectorSlice.vector (Word8VectorSlice.slice (v, p + 4, SOME bSz))
+                  val basic = Word8Vector.tabulate (bSz, fn i => Option.valOf (PullBuf.peekByte (pb, 4 + i)))
+                  val crc4 = Word8Vector.tabulate (4, fn i => Option.valOf (PullBuf.peekByte (pb, 4 + bSz + i)))
                   val firstSz = Word8.toInt (Word8Vector.sub (basic, 0))
                   val fType = Word8.toInt (Word8Vector.sub (basic, 6))
-                  val storedCrc = Binary.getU32LE (v, p + 4 + bSz)
+                  val storedCrc = Binary.getU32LE (crc4, 0)
                 in
                   if firstSz >= ArjFormat.minFirstHeaderSize andalso firstSz <= bSz - 2
                      andalso fType = 2 andalso Crc32.compute basic = storedCrc then
                     let
-                      val () = pullDrop (pb, 4 + bSz + 4)
+                      val _ = PullBuf.drop (pb, IntInf.fromInt (4 + bSz + 4))
                       val exts = readExtHeadersPull (pb, lims)
                     in
                       ArjFormat.parseMainHeaderBasic {
@@ -940,12 +860,12 @@ struct
                       }
                     end
                   else if IntInf.< (scanned, maxScan) then
-                    (pullDrop (pb, 1); tryReadMain (IntInf.+ (scanned, IntInf.fromInt 1)))
+                    (ignore (PullBuf.drop (pb, IntInf.fromInt 1)); tryReadMain (IntInf.+ (scanned, IntInf.fromInt 1)))
                   else
                     fail (Arj.CorruptHeader, NONE, SOME scanned, "invalid ARJ main header")
                 end
             else if IntInf.< (scanned, maxScan) then
-              (pullDrop (pb, 1); tryReadMain (IntInf.+ (scanned, IntInf.fromInt 1)))
+              (ignore (PullBuf.drop (pb, IntInf.fromInt 1)); tryReadMain (IntInf.+ (scanned, IntInf.fromInt 1)))
             else if b0 = 0wx60 andalso b1 = 0wxEA andalso bSz = 0 then
               fail (Arj.CorruptHeader, NONE, SOME scanned, "missing ARJ main header (starts with EOA)")
             else
@@ -1017,24 +937,24 @@ struct
           val bSz = Binary.getU16LE (sig4, 2)
         in
           if id <> ArjFormat.headerId then
-            fail (Arj.CorruptHeader, NONE, SOME (!(#totalRead pb)), "invalid ARJ local header signature")
+            fail (Arj.CorruptHeader, NONE, SOME (PullBuf.totalRead pb), "invalid ARJ local header signature")
           else if bSz = 0 then
             (#eoaReached r := true; NONE)
           else if bSz < ArjFormat.minFirstHeaderSize + 2 orelse bSz > maxH then
-            fail (Arj.CorruptHeader, NONE, SOME (!(#totalRead pb)), "ARJ local header size out of bounds")
+            fail (Arj.CorruptHeader, NONE, SOME (PullBuf.totalRead pb), "ARJ local header size out of bounds")
           else
             let
               val basic = pullTakeExact (pb, bSz, "truncated ARJ local header body")
               val firstSz = Word8.toInt (Word8Vector.sub (basic, 0))
               val () =
                 if firstSz < ArjFormat.minFirstHeaderSize orelse firstSz > bSz - 2 then
-                  fail (Arj.CorruptHeader, NONE, SOME (!(#totalRead pb)), "ARJ local first_hdr_size out of bounds")
+                  fail (Arj.CorruptHeader, NONE, SOME (PullBuf.totalRead pb), "ARJ local first_hdr_size out of bounds")
                 else ()
               val crc4 = pullTakeExact (pb, 4, "truncated ARJ local header CRC-32")
               val storedCrc = Binary.getU32LE (crc4, 0)
               val () =
                 if Crc32.compute basic <> storedCrc then
-                  fail (Arj.CorruptHeader, NONE, SOME (!(#totalRead pb)), "ARJ local header CRC-32 mismatch")
+                  fail (Arj.CorruptHeader, NONE, SOME (PullBuf.totalRead pb), "ARJ local header CRC-32 mismatch")
                 else ()
               val exts = readExtHeadersPull (pb, lims)
               val mHdr = #mainHdr r
@@ -1110,8 +1030,8 @@ struct
               password = Option.valOf (!(#pw se)),
               passwordModifier = #passwordModifier lh,
               rawMtime = #rawMtime lh
-            } handle ArjCrypto.CryptoError msg =>
-                fail (Arj.UnsupportedEncryption (ArjFormat.encryptionToCode (#encryption se)), SOME nm, NONE, msg))
+            } handle ArjCrypto.CryptoError {message, ...} =>
+                fail (Arj.UnsupportedEncryption (ArjFormat.encryptionToCode (#encryption se)), SOME nm, NONE, message))
           else ()
         val isSpecial =
           case #fileType lh of
@@ -1293,7 +1213,7 @@ struct
       val () = drainEntries ()
       val pb = #pb r
       fun countTail acc =
-        let val chunk = pullTakeUpTo (pb, 32768)
+        let val chunk = PullBuf.takeUpTo (pb, 32768)
             val n = Word8Vector.length chunk
         in
           if n = 0 then acc else countTail (IntInf.+ (acc, IntInf.fromInt n))

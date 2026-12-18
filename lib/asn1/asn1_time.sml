@@ -30,7 +30,7 @@ struct
     }
 
   fun isCanonicalRule cfg =
-    case Asn1Config.rule cfg of
+    case Asn1Config.ruleOf cfg of
         Asn1Config.Der => true
       | Asn1Config.Cer => true
       | _ => false
@@ -115,7 +115,7 @@ struct
           fail (Asn1Pos.Canonical, "E_UTCTIME_NOSEC", "DER/CER UTCTime requires seconds")
         else (0, false, 10)
       val z = parseZone (s, zIdx, false, isDer)
-      val year = expandTwoDigitYear (Asn1Config.utcTimePivot cfg, yy)
+      val year = expandTwoDigitYear (Asn1Config.utcTimePivotOf cfg, yy)
       val date =
         case CivilDate.fromYmdOpt {year = year, month = mo, day = dd} of
             SOME d => d
@@ -457,7 +457,7 @@ struct
           end
         else ()
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun compareUtcTime (a, b) =

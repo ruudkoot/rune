@@ -8,7 +8,7 @@
      "kind": "type",
      "name": "archive",
      "spec": "type archive",
-     "doc": "An open random-access ZIP archive backed by `ArchiveIo.source`.\n\n",
+     "doc": "An open random-access ZIP archive backed by `ByteSource.source`.\n\n",
      "page": "sig/ZIP.md#type-archive"
     },
     {
@@ -105,8 +105,8 @@
     {
      "kind": "datatype",
      "name": "issue_severity",
-     "spec": "datatype issue_severity = SeverityError | SeverityWarning",
-     "doc": "Severity of an archive validation finding.\n\n",
+     "spec": "datatype issue_severity = datatype ArchiveFs.issue_severity",
+     "doc": "Severity of an archive validation finding (shared with `ArchiveFs`).\n\n",
      "page": "sig/ZIP.md#type-issue_severity"
     },
     {
@@ -196,7 +196,7 @@
     {
      "kind": "val",
      "name": "openSource",
-     "spec": "val openSource : read_options -> ArchiveIo.source -> archive",
+     "spec": "val openSource : read_options -> ByteSource.source -> archive",
      "doc": "`openSource opts src` opens a ZIP archive backed by `src` under `opts`.\n\n",
      "page": "sig/ZIP.md#val-opensource"
     },
@@ -204,7 +204,7 @@
      "kind": "val",
      "name": "close",
      "spec": "val close : archive -> unit",
-     "doc": "`close arch` closes the underlying `ArchiveIo.source` of `arch` (idempotent).\n\n",
+     "doc": "`close arch` closes the underlying `ByteSource.source` of `arch` (idempotent).\n\n",
      "page": "sig/ZIP.md#val-close"
     },
     {
@@ -425,6 +425,13 @@
     },
     {
      "kind": "val",
+     "name": "newTraditionalEncryptorWith",
+     "spec": "val newTraditionalEncryptorWith :\n  {password : string, checkByte : Word8.word, rng : Random.gen option}\n  -> {cipher : cipher, header12 : Word8Vector.vector, rng : Random.gen option}",
+     "doc": "`newTraditionalEncryptorWith {password, checkByte, rng}` creates a ZipCrypto encryptor using `CryptoRandom.osBytes` when `rng = NONE`, or `rng` when `SOME`.\n\n",
+     "page": "sig/ZIP_CRYPTO.md#val-newtraditionalencryptorwith"
+    },
+    {
+     "kind": "val",
      "name": "saltLength",
      "spec": "val saltLength : ZipFormat.aes_strength -> int",
      "doc": "`saltLength s` is `8` for `Aes128`, `12` for `Aes192`, and `16` for `Aes256`.\n\n**Example** `saltLength ZipFormat.Aes256 = 16`\n\n",
@@ -443,6 +450,13 @@
      "spec": "val newAesEncryptor :\n  {password : string, strength : ZipFormat.aes_strength, rng : Random.gen}\n  -> {cipher : cipher, salt : Word8Vector.vector, pwdVerify : Word8Vector.vector, rng : Random.gen}",
      "doc": "`newAesEncryptor {password, strength, rng}` generates a salt, derives keys, and returns the streaming encryptor + salt + 2-byte password verifier.\n\n",
      "page": "sig/ZIP_CRYPTO.md#val-newaesencryptor"
+    },
+    {
+     "kind": "val",
+     "name": "newAesEncryptorWith",
+     "spec": "val newAesEncryptorWith :\n  {password : string, strength : ZipFormat.aes_strength, rng : Random.gen option}\n  -> {cipher : cipher, salt : Word8Vector.vector, pwdVerify : Word8Vector.vector, rng : Random.gen option}",
+     "doc": "`newAesEncryptorWith {password, strength, rng}` generates the AES salt using `CryptoRandom.osBytes` when `rng = NONE`, or `rng` when `SOME`.\n\n",
+     "page": "sig/ZIP_CRYPTO.md#val-newaesencryptorwith"
     },
     {
      "kind": "val",
@@ -606,6 +620,20 @@
     },
     {
      "kind": "val",
+     "name": "updateBytes",
+     "spec": "val updateBytes : editor -> Zip.entry_header * Word8Vector.vector -> bool",
+     "doc": "`updateBytes ed (hdr, data)` adds `hdr` or replaces an existing entry only when `hdr` is newer or differs in size, returning `true` iff modified.\n\n",
+     "page": "sig/ZIP_EDITOR.md#val-updatebytes"
+    },
+    {
+     "kind": "val",
+     "name": "freshenBytes",
+     "spec": "val freshenBytes : editor -> Zip.entry_header * Word8Vector.vector -> bool",
+     "doc": "`freshenBytes ed (hdr, data)` replaces an existing entry only when `hdr` is newer or differs in size (no-op if absent), returning `true` iff modified.\n\n",
+     "page": "sig/ZIP_EDITOR.md#val-freshenbytes"
+    },
+    {
+     "kind": "val",
      "name": "remove",
      "spec": "val remove : editor -> string -> bool",
      "doc": "`remove ed name` queues removing all entries named `name`, returning `true` if any matched.\n\n",
@@ -631,6 +659,13 @@
      "spec": "val rename : editor -> {from : string, to : string} -> unit",
      "doc": "`rename ed {from, to}` queues renaming entry `from` to `to` (copying compressed payload raw without recompression).\n\n",
      "page": "sig/ZIP_EDITOR.md#val-rename"
+    },
+    {
+     "kind": "val",
+     "name": "stripPaths",
+     "spec": "val stripPaths : editor -> int",
+     "doc": "`stripPaths ed` strips directory prefixes from all non-removed original/replaced entries, returning the count renamed.\n\n",
+     "page": "sig/ZIP_EDITOR.md#val-strippaths"
     },
     {
      "kind": "val",
@@ -678,7 +713,7 @@
      "kind": "val",
      "name": "commitAtomic",
      "spec": "val commitAtomic : Zip.write_options -> editor -> string -> unit",
-     "doc": "`commitAtomic opts ed targetPath` writes to a sibling temporary file in `targetPath`'s directory and atomically replaces `targetPath` via `OS.FileSys.rename`.\n\n",
+     "doc": "`commitAtomic opts ed targetPath` commits via `FileIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`).\n\n",
      "page": "sig/ZIP_EDITOR.md#val-commitatomic"
     },
     {
@@ -1024,7 +1059,7 @@
     {
      "kind": "val",
      "name": "newWriter",
-     "spec": "val newWriter : Zip.write_options -> ArchiveIo.sink -> writer",
+     "spec": "val newWriter : Zip.write_options -> ByteSink.sink -> writer",
      "doc": "`newWriter opts sink` creates a streaming ZIP archive writer writing to `sink`.\n\n",
      "page": "sig/ZIP_STREAM.md#val-newwriter"
     },
@@ -1034,6 +1069,13 @@
      "spec": "val writeToFile : Zip.write_options -> string -> writer",
      "doc": "`writeToFile opts path` opens `path` and returns a streaming ZIP archive writer.\n\n",
      "page": "sig/ZIP_STREAM.md#val-writetofile"
+    },
+    {
+     "kind": "val",
+     "name": "writeToOutstream",
+     "spec": "val writeToOutstream : Zip.write_options -> BinIO.outstream -> writer",
+     "doc": "`writeToOutstream opts outs` wraps a non-seekable `BinIO.outstream` as a streaming ZIP archive writer.\n\n",
+     "page": "sig/ZIP_STREAM.md#val-writetooutstream"
     },
     {
      "kind": "val",

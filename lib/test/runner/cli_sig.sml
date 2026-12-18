@@ -63,7 +63,7 @@
 
    The level quick, and `--informed`, add every test that failed last
    time or whose verdict changed among its last five runs, by the history
-   (`History.shaky`).
+   (`TestHistory.shaky`).
 
    `--set FILE` keeps, of what is selected, the tests whose paths `FILE`
    lists, one to a line (`#` begins a comment line): a set of thousands
@@ -101,7 +101,7 @@
    nothing run. So is a word beginning `-` that is none of the options
    above. `--help` or `-h`, anywhere, prints the usage and runs nothing.
 
-   Area: Running tests *)
+   Area: Testing *)
 signature CLI =
 sig
   (* `main tests` runs the command line's command over `tests`. *)

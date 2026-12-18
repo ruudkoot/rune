@@ -5,7 +5,7 @@
    Drives direct-style `Tls`, non-blocking `TlsLoop`, and deterministic
    `SimNet` or scripted tests through one unified state machine.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `TLS_CONFIG`, `TLS`, `TLS_LOOP`, `TLS_QUIC` *)
 signature TLS_ENGINE =

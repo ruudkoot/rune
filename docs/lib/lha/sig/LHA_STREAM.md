@@ -1,12 +1,12 @@
 # signature LHA_STREAM
 
-[LHA archives](../README.md) &rsaquo; Compression &rsaquo; **LHA_STREAM**
+[LHA archives](../README.md) &rsaquo; Compression and archives &rsaquo; **LHA_STREAM**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 26 of 26 entries documented |
+| Documentation | 27 of 27 entries documented |
 | Tests | not listed |
 | Source | [lib/lha/lha\_stream\_sig.sml](../../../../lib/lha/lha_stream_sig.sml) |
 
@@ -43,8 +43,9 @@ sig
     <a href="#fld-stream_summary.entriesread">entriesRead</a> : int,
     <a href="#fld-stream_summary.trailingbytes">trailingBytes</a> : IntInf.int
   }
-  val <a href="#val-newwriter">newWriter</a> : Lha.write_options -&gt; ArchiveIo.sink -&gt; writer
+  val <a href="#val-newwriter">newWriter</a> : Lha.write_options -&gt; ByteSink.sink -&gt; writer
   val <a href="#val-writetofile">writeToFile</a> : Lha.write_options -&gt; string -&gt; writer
+  val <a href="#val-writetooutstream">writeToOutstream</a> : Lha.write_options -&gt; BinIO.outstream -&gt; writer
   val <a href="#val-writetobytes">writeToBytes</a> : Lha.write_options -&gt; writer * (unit -&gt; Word8Vector.vector)
   val <a href="#val-addentry">addEntry</a> : writer -&gt; Lha.entry_header * Word8Vector.vector -&gt; unit
   val <a href="#val-adddirectory">addDirectory</a> : writer -&gt; string -&gt; unit
@@ -128,7 +129,7 @@ Summary returned by [`finishReader`](#val-finishreader) after reaching the End-O
 ### <a name="val-newwriter"></a>`newWriter`
 
 ```sml
-val newWriter : Lha.write_options -> ArchiveIo.sink -> writer
+val newWriter : Lha.write_options -> ByteSink.sink -> writer
 ```
 
 `newWriter opts sink` creates a streaming LHA writer targeting `sink`.
@@ -143,6 +144,14 @@ val writeToFile : Lha.write_options -> string -> writer
 ```
 
 `writeToFile opts path` opens `path` and returns a streaming LHA writer.
+
+### <a name="val-writetooutstream"></a>`writeToOutstream`
+
+```sml
+val writeToOutstream : Lha.write_options -> BinIO.outstream -> writer
+```
+
+`writeToOutstream opts outs` wraps a non-seekable [`BinIO.outstream`](../../basis/sig/IMPERATIVE_IO.md#type-outstream) as a streaming LHA writer.
 
 ### <a name="val-writetobytes"></a>`writeToBytes`
 

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HTML_POS`](../sig/HTML_POS.md) |
 | Status | required |
-| Members | 8 |
+| Members | 12 |
 | Tests | not listed |
 | Source | [lib/html/html\_pos.sml](../../../../lib/html/html_pos.sml) |
 
@@ -22,13 +22,17 @@ What each means is on [`HTML_POS`](../sig/HTML_POS.md); the types are this struc
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`error`](../sig/HTML_POS.md#type-error) | `{category : error_category, code : string, message : string, span : span}` |
-| datatype | [`error_category`](../sig/HTML_POS.md#type-error_category) | `Tokenize` &#124; `TreeBuild` &#124; `Encoding` &#124; `Limit` &#124; `Serialization` &#124; `Validation` |
-| type | [`pos`](../sig/HTML_POS.md#type-pos) | `{byteOffset : int, column : int, line : int}` |
+| type | [`error`](../sig/HTML_POS.md#type-error) | `{category : error_category, code : string, context : string option, message : string, span : span}` |
+| datatype | [`error_category`](../sig/HTML_POS.md#type-error_category) | `Tokenize` &#124; `TreeBuild` &#124; `Encoding` &#124; `Validation` &#124; `Limit` &#124; `Serialization` |
+| type | [`pos`](../sig/HTML_POS.md#type-pos) | `{bitOffset : int, byteOffset : IntInf.int, column : int, line : int}` |
 | type | [`span`](../sig/HTML_POS.md#type-span) | `{endPos : pos, source : string option, startPos : pos}` |
 | exception | [`HtmlError`](../sig/HTML_POS.md#exn-htmlerror) | `of error` |
+| val | [`emptySpan`](../sig/HTML_POS.md#val-emptyspan) | `span` |
 | val | [`formatError`](../sig/HTML_POS.md#val-formaterror) | `error -> string` |
+| val | [`formatErrorWithSource`](../sig/HTML_POS.md#val-formaterrorwithsource) | `string * error -> string` |
 | val | [`formatPos`](../sig/HTML_POS.md#val-formatpos) | `pos -> string` |
+| val | [`spanAt`](../sig/HTML_POS.md#val-spanat) | `string option * pos -> span` |
+| val | [`spanBetween`](../sig/HTML_POS.md#val-spanbetween) | `span * span -> span` |
 | val | [`start`](../sig/HTML_POS.md#val-start) | `pos` |
 
 ---

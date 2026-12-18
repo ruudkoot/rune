@@ -365,7 +365,7 @@ struct
           (fn (_, (pn, pcs)) =>
             let val sorted = ListSort.sort (fn ((a, _, _), (b, _, _)) => Int.compare (a, b)) pcs
             in addPartEntry (pn, ZipPieces (List.map #3 sorted), true) end)
-          (StringMap.listItemsi (!piecesMap))
+          (StringMap.toList (!piecesMap))
 
       val order = List.rev (!pOrderRev)
       val shadows = OpcUri.checkPrefixShadowing order
@@ -1105,10 +1105,10 @@ struct
     let
       val defs =
         List.map (fn (ext, ct) => CtDefault {extension = ext, contentType = ct})
-          (StringMap.listItemsi (!(#defaults ed)))
+          (StringMap.toList (!(#defaults ed)))
       val ovs =
         List.map (fn (_, (pn, ct)) => CtOverride {partName = pn, contentType = ct})
-          (StringMap.listItemsi (!(#overrides ed)))
+          (StringMap.toList (!(#overrides ed)))
     in
       defs @ ovs
     end
@@ -1144,7 +1144,7 @@ struct
         | _ => ()
 
       (* Apply relsEdits *)
-      val relsEditsList = StringMap.listItemsi (!(#relsEdits ed))
+      val relsEditsList = StringMap.toList (!(#relsEdits ed))
       val () =
         List.app
           (fn (rk, rels) =>
@@ -1194,7 +1194,7 @@ struct
                     EditRemove => removedKeys := StringSet.add (!removedKeys, k)
                   | EditBytes {name, data, ...} => collectPart (name, data)
                   | EditXml {name, doc, ...} => collectPart (name, encodeXml doc))
-                  (StringMap.listItemsi (!(#partEdits ed)))
+                  (StringMap.toList (!(#partEdits ed)))
               val () =
                 case #basePkg ed of
                   NONE => ()
@@ -1318,14 +1318,14 @@ struct
               EditRemove => removeExistingForKey k
             | EditBytes {name, data, ...} => putEntry (name, data)
             | EditXml {name, doc, ...} => putEntry (name, encodeXml doc))
-          (StringMap.listItemsi (!(#partEdits ed)))
+          (StringMap.toList (!(#partEdits ed)))
 
       (* Apply materialized .rels & signature parts (later entries win on duplicate keys like /_rels/.rels) *)
       val extraMap =
         List.foldl (fn ((pn, _, bv), m) => StringMap.insert (m, OpcUri.canonicalKey pn, (pn, bv)))
           StringMap.empty (List.rev (!extraPartsRev))
       val () =
-        List.app (fn (_, (pn, bv)) => putEntry (pn, bv)) (StringMap.listItemsi extraMap)
+        List.app (fn (_, (pn, bv)) => putEntry (pn, bv)) (StringMap.toList extraMap)
 
       (* Always write reconciled /[Content_Types].xml *)
       val ctXml = serializeContentTypes (buildFinalContentTypes ed)

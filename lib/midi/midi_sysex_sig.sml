@@ -3,7 +3,7 @@
    Reset, Master Volume/Balance/Tuning, MTC Full Frame & Quarter-Frame
    assembler, MMC, MTS microtonal tuning with XOR checksum, MSC, and SDS).
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `MIDI_MSG`, `MIDI_WIRE`, `MIDI_TIMELINE` *)
 signature MIDI_SYSEX =

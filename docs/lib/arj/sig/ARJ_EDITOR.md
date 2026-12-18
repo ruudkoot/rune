@@ -1,6 +1,6 @@
 # signature ARJ_EDITOR
 
-[ARJ archives](../README.md) &rsaquo; Compression &rsaquo; **ARJ_EDITOR**
+[ARJ archives](../README.md) &rsaquo; Compression and archives &rsaquo; **ARJ_EDITOR**
 
 |  |  |
 | --- | --- |
@@ -471,7 +471,7 @@ val commitToFile : Arj.write_options -> editor -> string -> unit
 val commitAtomic : Arj.write_options -> editor -> string -> unit
 ```
 
-`commitAtomic opts ed targetPath` commits via [`ArchiveIo.withAtomicFile`](../../archive/sig/ARCHIVE_IO.md#val-withatomicfile) (sibling temp + atomic [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename)).
+`commitAtomic opts ed targetPath` commits via [`FileIo.withAtomicFile`](../../io/sig/FILE_IO.md#val-withatomicfile) (sibling temp + atomic [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename)).
 
 ### <a name="val-appendtofile"></a>`appendToFile`
 

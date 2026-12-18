@@ -1,6 +1,6 @@
 # signature ARJ_CRYPTO
 
-[ARJ archives](../README.md) &rsaquo; Compression &rsaquo; **ARJ_CRYPTO**
+[ARJ archives](../README.md) &rsaquo; Compression and archives &rsaquo; **ARJ_CRYPTO**
 
 |  |  |
 | --- | --- |
@@ -38,7 +38,7 @@ sig
     <a href="#fld-init_params.passwordmodifier">passwordModifier</a> : Word8.word,
     <a href="#fld-init_params.rawmtime">rawMtime</a> : Word32.word
   }
-  exception <a href="#exn-cryptoerror">CryptoError</a> of string
+  exception <a href="#exn-cryptoerror">CryptoError</a> of {<a href="#fld-cryptoerror.code">code</a> : string, <a href="#fld-cryptoerror.message">message</a> : string}
   val <a href="#val-initencrypt">initEncrypt</a> : init_params -&gt; state
   val <a href="#val-initdecrypt">initDecrypt</a> : init_params -&gt; state
   val <a href="#val-transformslice">transformSlice</a> : state * Word8VectorSlice.slice -&gt; Word8Vector.vector
@@ -84,10 +84,15 @@ by GOST-40 and GOST-256 key derivation).
 ### <a name="exn-cryptoerror"></a>`CryptoError`
 
 ```sml
-exception CryptoError of string
+exception CryptoError of {code : string, message : string}
 ```
 
 Raised on unsupported encryption modes or empty passwords.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-cryptoerror.code"></a>`code` | `string` |  |
+| <a name="fld-cryptoerror.message"></a>`message` | `string` |  |
 
 ### <a name="val-initencrypt"></a>`initEncrypt`
 

@@ -139,11 +139,36 @@ struct
 
   fun newJar () : jar = ref []
 
-  (* RFC 6265 section 5.1.3 domain matching *)
+  (* RFC 6265 section 5.1.3 domain matching, rejecting IP literals and TLD/public supercookies *)
+  fun isPublicSuffix (dom : string) : bool =
+    let
+      val ld0 = toLower dom
+      fun stripTrailingDots n =
+        if n > 0 andalso String.sub (ld0, n - 1) = #"." then stripTrailingDots (n - 1)
+        else n
+      val n1 = stripTrailingDots (String.size ld0)
+      val i0 = if n1 > 0 andalso String.sub (ld0, 0) = #"." then 1 else 0
+      val ld = if n1 <= i0 then "" else String.substring (ld0, i0, n1 - i0)
+      val twoLabelPublic = [
+        "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk",
+        "com.au", "net.au", "org.au", "edu.au", "gov.au",
+        "co.jp", "ne.jp", "or.jp", "ac.jp", "go.jp",
+        "com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn",
+        "com.br", "net.br", "org.br", "co.in", "net.in", "org.in",
+        "co.nz", "org.nz", "co.za", "co.kr", "com.mx", "com.tw", "com.hk", "com.sg"
+      ]
+    in
+      ld = ""
+      orelse not (CharVector.exists (fn c => c = #".") ld)
+      orelse List.exists (fn p => p = ld) twoLabelPublic
+    end
+
   fun domainMatches (host : string, dom : string, hostOnly : bool) : bool =
     let val lh = toLower host val ld = toLower dom
     in
       if hostOnly then lh = ld
+      else if isSome (IpAddr.fromString lh) orelse isSome (IpAddr.fromString ld) then false
+      else if isPublicSuffix ld then false
       else lh = ld orelse String.isSuffix ("." ^ ld) lh
     end
 
@@ -172,30 +197,23 @@ struct
   fun clearExpired (j : jar, now : DateTime.instant) : unit =
     j := List.filter (fn st => not (isExpired (#expiry st, now))) (!j)
 
-  fun extractHostFromAuth (auth : string) : string =
-    let
-      val n = String.size auth
-      fun findAt i = if i >= n then ~1 else if String.sub (auth, i) = #"@" then i else findAt (i + 1)
-      val hp = let val p = findAt 0 in if p >= 0 then String.extract (auth, p + 1, NONE) else auth end
-      val hn = String.size hp
-    in
-      if hn > 0 andalso String.sub (hp, 0) = #"[" then
-        let fun findR i = if i >= hn then hn else if String.sub (hp, i) = #"]" then i + 1 else findR (i + 1)
-        in String.substring (hp, 0, findR 0) end
-      else
-        let fun findC i = if i >= hn then hn else if String.sub (hp, i) = #":" then i else findC (i + 1)
-        in String.substring (hp, 0, findC 0) end
-    end
+  fun hostFromUri (u : Uri.t) : string option =
+    case Uri.authority u of
+      NONE => NONE
+    | SOME {host = Uri.RegName h, ...} => if h = "" then NONE else SOME (toLower h)
+    | SOME {host = Uri.IPv4 h, ...} => SOME h
+    | SOME {host = Uri.IPv6 h, ...} => SOME (toLower h)
+    | SOME {host = Uri.IPvFuture h, ...} => SOME (toLower h)
 
   fun store (j : jar, {requestUrl, now, setCookieHeaders}) : unit =
-    case (SOME (Uri.components (Uri.parse (Uri.Rfc3986, requestUrl))) handle _ => NONE) of
+    case (SOME (Uri.parse (Uri.Rfc3986, requestUrl)) handle _ => NONE) of
       NONE => ()
-    | SOME comp =>
-        (case #authority comp of
+    | SOME u =>
+        (case (hostFromUri u handle _ => NONE) of
            NONE => ()
-         | SOME auth =>
+         | SOME reqHostL =>
              let
-               val reqHostL = toLower (extractHostFromAuth auth)
+               val comp = Uri.components u
                val reqPath = let val p = #path comp in if p = "" then "/" else p end
              in
                List.app (fn hdr =>
@@ -231,14 +249,14 @@ struct
              end)
 
   fun cookiesForUrl (j : jar, {url, now}) : (string * string) list =
-    case (SOME (Uri.components (Uri.parse (Uri.Rfc3986, url))) handle _ => NONE) of
+    case (SOME (Uri.parse (Uri.Rfc3986, url)) handle _ => NONE) of
       NONE => []
-    | SOME comp =>
-        (case #authority comp of
+    | SOME u =>
+        (case (hostFromUri u handle _ => NONE) of
            NONE => []
-         | SOME auth =>
+         | SOME host =>
              let
-               val host = extractHostFromAuth auth
+               val comp = Uri.components u
                val isSecure =
                  case #scheme comp of
                    SOME s => let val ls = toLower s in ls = "https" orelse ls = "wss" end

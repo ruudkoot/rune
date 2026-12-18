@@ -7,8 +7,8 @@
      --list              List available check groups *)
 structure QuicConf : sig val run : string list -> unit end =
 struct
-  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.toBytes s))
-  fun toHex v = Hex.fromBytes (Byte.bytesToString v)
+  fun unhex s = Byte.stringToBytes (Option.valOf (Hex.decodeString s))
+  fun toHex v = Hex.encodeString (Byte.bytesToString v)
 
   fun makePki host =
     let
@@ -36,11 +36,11 @@ struct
   fun checkRfcKats () : bool * string =
     let
       val dcid = unhex "8394c8f03e515708"
-      val {clientInitialSecret = c1, serverInitialSecret = s1} = TlsQuic.deriveInitialSecrets {version = TlsQuic.quicVersion1, dcid = dcid}
-      val k1 = TlsQuic.derivePacketKeys {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = c1}
-      val {clientInitialSecret = c2, ...} = TlsQuic.deriveInitialSecrets {version = TlsQuic.quicVersion2, dcid = dcid}
-      val k2 = TlsQuic.derivePacketKeys {version = TlsQuic.quicVersion2, suite = TlsTypes.Tls13Aes128GcmSha256, secret = c2}
-      val mask = TlsQuic.headerProtectMask {
+      val {clientInitialSecret = c1, serverInitialSecret = s1} = QuicCrypto.deriveInitialSecrets {version = TlsQuic.quicVersion1, dcid = dcid}
+      val k1 = QuicCrypto.derivePacketKeys {version = TlsQuic.quicVersion1, suite = TlsTypes.Tls13Aes128GcmSha256, secret = c1}
+      val {clientInitialSecret = c2, ...} = QuicCrypto.deriveInitialSecrets {version = TlsQuic.quicVersion2, dcid = dcid}
+      val k2 = QuicCrypto.derivePacketKeys {version = TlsQuic.quicVersion2, suite = TlsTypes.Tls13Aes128GcmSha256, secret = c2}
+      val mask = QuicCrypto.headerProtectMask {
         suite = TlsTypes.Tls13Aes128GcmSha256, hpKey = #hp k1,
         sample16 = unhex "d1b1c98dd7689fb8ec11d242b123dc9b"
       }

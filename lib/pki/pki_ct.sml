@@ -172,7 +172,7 @@ struct
     let
       val seenLogs = ref StringSet.empty
       fun trySct (origin, s : sct) =
-        let val lidHex = Hex.fromBytes (Byte.bytesToString (#logId s))
+        let val lidHex = Hex.encode (#logId s)
         in
           if not (StringSet.member (!seenLogs, lidHex))
              andalso verifySct {sct = s, cert = cert, origin = origin, logs = logs} then

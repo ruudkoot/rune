@@ -1,6 +1,6 @@
 # structure MdConfig
 
-[Markdown](../README.md) &rsaquo; Markdown &rsaquo; [Structures](../structures.md) &rsaquo; **MdConfig**
+[Markdown](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **MdConfig**
 
 |  |  |
 | --- | --- |

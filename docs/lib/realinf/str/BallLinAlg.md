@@ -1,12 +1,12 @@
 # structure BallLinAlg
 
-[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **BallLinAlg**
+[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **BallLinAlg**
 
 |  |  |
 | --- | --- |
 | Signature | [`BALL_LINALG`](../sig/BALL_LINALG.md) |
 | Status | required |
-| Members | 57 |
+| Members | 61 |
 | Tests | not listed |
 | Source | [lib/realinf/ball\_linalg.sml](../../../../lib/realinf/ball_linalg.sml) |
 
@@ -34,6 +34,8 @@ What each means is on [`BALL_LINALG`](../sig/BALL_LINALG.md); the types are this
 | val | [`complexEigenvalues`](../sig/BALL_LINALG.md#val-complexeigenvalues) | `int -> complex_mat -> ComplexBall.t list` |
 | val | [`complexExpMat`](../sig/BALL_LINALG.md#val-complexexpmat) | `int -> complex_mat -> complex_mat` |
 | val | [`complexFrobeniusNorm`](../sig/BALL_LINALG.md#val-complexfrobeniusnorm) | `int -> complex_mat -> RealBall.t` |
+| val | [`complexFromLists`](../sig/BALL_LINALG.md#val-complexfromlists) | `ComplexBall.t list list -> complex_mat` |
+| val | [`complexFromRows`](../sig/BALL_LINALG.md#val-complexfromrows) | `ComplexBall.t vector vector -> complex_mat` |
 | val | [`complexIdentity`](../sig/BALL_LINALG.md#val-complexidentity) | `int -> complex_mat` |
 | val | [`complexInfNorm`](../sig/BALL_LINALG.md#val-complexinfnorm) | `int -> complex_mat -> RealBall.t` |
 | val | [`complexInv`](../sig/BALL_LINALG.md#val-complexinv) | `int -> complex_mat -> complex_mat option` |
@@ -62,6 +64,8 @@ What each means is on [`BALL_LINALG`](../sig/BALL_LINALG.md); the types are this
 | val | [`realEigenvaluesSym`](../sig/BALL_LINALG.md#val-realeigenvaluessym) | `int -> real_mat -> RealBall.t list` |
 | val | [`realExpMat`](../sig/BALL_LINALG.md#val-realexpmat) | `int -> real_mat -> real_mat` |
 | val | [`realFrobeniusNorm`](../sig/BALL_LINALG.md#val-realfrobeniusnorm) | `int -> real_mat -> RealBall.t` |
+| val | [`realFromLists`](../sig/BALL_LINALG.md#val-realfromlists) | `RealBall.t list list -> real_mat` |
+| val | [`realFromRows`](../sig/BALL_LINALG.md#val-realfromrows) | `RealBall.t vector vector -> real_mat` |
 | val | [`realIdentity`](../sig/BALL_LINALG.md#val-realidentity) | `int -> real_mat` |
 | val | [`realInfNorm`](../sig/BALL_LINALG.md#val-realinfnorm) | `int -> real_mat -> RealBall.t` |
 | val | [`realInv`](../sig/BALL_LINALG.md#val-realinv) | `int -> real_mat -> real_mat option` |

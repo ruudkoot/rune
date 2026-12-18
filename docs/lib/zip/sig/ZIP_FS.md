@@ -1,6 +1,6 @@
 # signature ZIP_FS
 
-[ZIP archives](../README.md) &rsaquo; Compression &rsaquo; **ZIP_FS**
+[ZIP archives](../README.md) &rsaquo; Compression and archives &rsaquo; **ZIP_FS**
 
 |  |  |
 | --- | --- |

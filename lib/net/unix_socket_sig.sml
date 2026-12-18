@@ -2,7 +2,7 @@
    whose connections are `NetConn`'s, a connected pair, the peer's
    credentials, and datagrams. Windows 10 has the streams of paths alone.
 
-   Area: Networking
+   Area: Networking and protocols
 
    See also: `NET_CONN`, `TCP` *)
 signature UNIX_SOCKET =

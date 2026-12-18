@@ -1,6 +1,6 @@
 # signature GZIP
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **GZIP**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **GZIP**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # signature LHA_EDITOR
 
-[LHA archives](../README.md) &rsaquo; Compression &rsaquo; **LHA_EDITOR**
+[LHA archives](../README.md) &rsaquo; Compression and archives &rsaquo; **LHA_EDITOR**
 
 |  |  |
 | --- | --- |
@@ -408,7 +408,7 @@ val commitToFile : Lha.write_options -> editor -> string -> unit
 val commitAtomic : Lha.write_options -> editor -> string -> unit
 ```
 
-`commitAtomic opts ed targetPath` commits via [`ArchiveIo.withAtomicFile`](../../archive/sig/ARCHIVE_IO.md#val-withatomicfile) (sibling temp + atomic [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename)).
+`commitAtomic opts ed targetPath` commits via [`FileIo.withAtomicFile`](../../io/sig/FILE_IO.md#val-withatomicfile) (sibling temp + atomic [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename)).
 
 ### <a name="val-appendtofile"></a>`appendToFile`
 

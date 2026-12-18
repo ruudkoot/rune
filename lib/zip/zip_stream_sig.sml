@@ -6,7 +6,7 @@
    streams including signatured and signatureless 32/64-bit Data Descriptors
    across Store, Deflate, Deflate64, BZip2, LZMA (EOPM), and Zstd.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ZIP_STREAM =
 sig
   (* Mutable streaming archive writer. *)
@@ -47,10 +47,13 @@ sig
   (* ---- Streaming Writer ---- *)
 
   (* `newWriter opts sink` creates a streaming ZIP archive writer writing to `sink`. *)
-  val newWriter : Zip.write_options -> ArchiveIo.sink -> writer
+  val newWriter : Zip.write_options -> ByteSink.sink -> writer
 
   (* `writeToFile opts path` opens `path` and returns a streaming ZIP archive writer. *)
   val writeToFile : Zip.write_options -> string -> writer
+
+  (* `writeToOutstream opts outs` wraps a non-seekable `BinIO.outstream` as a streaming ZIP archive writer. *)
+  val writeToOutstream : Zip.write_options -> BinIO.outstream -> writer
 
   (* `writeToBytes opts` creates an in-memory streaming writer and a finalizer returning the written ZIP bytes.
 

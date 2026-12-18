@@ -1,6 +1,6 @@
 # signature HTTP_QPACK
 
-[HTTP](../README.md) &rsaquo; Protocols &rsaquo; **HTTP_QPACK**
+[HTTP](../README.md) &rsaquo; Networking and protocols &rsaquo; **HTTP_QPACK**
 
 |  |  |
 | --- | --- |

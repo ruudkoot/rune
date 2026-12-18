@@ -1,12 +1,12 @@
 # signature ORD_MAP
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; **ORD_MAP**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; **ORD_MAP**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 3 |
-| Documentation | 39 of 39 entries documented |
+| Documentation | 43 of 43 entries documented |
 | Tests | not listed |
 | Source | [lib/collections/ord\_map\_sig.sml](../../../../lib/collections/ord_map_sig.sml) |
 
@@ -51,10 +51,10 @@ sig
   val <a href="#val-lasti">lasti</a> : 'a map -&gt; (key * 'a) option
   val <a href="#val-firstnot">firstNot</a> : (key -&gt; bool) -&gt; 'a map -&gt; key option
   val <a href="#val-lastwhere">lastWhere</a> : (key -&gt; bool) -&gt; 'a map -&gt; key option
-  val <a href="#val-numitems">numItems</a> : 'a map -&gt; int
-  val <a href="#val-listitems">listItems</a> : 'a map -&gt; 'a list
-  val <a href="#val-listitemsi">listItemsi</a> : 'a map -&gt; (key * 'a) list
-  val <a href="#val-listkeys">listKeys</a> : 'a map -&gt; key list
+  val <a href="#val-size">size</a> : 'a map -&gt; int
+  val <a href="#val-values">values</a> : 'a map -&gt; 'a list
+  val <a href="#val-tolist">toList</a> : 'a map -&gt; (key * 'a) list
+  val <a href="#val-keys">keys</a> : 'a map -&gt; key list
   val <a href="#val-foldl">foldl</a> : ('a * 'b -&gt; 'b) -&gt; 'b -&gt; 'a map -&gt; 'b
   val <a href="#val-foldli">foldli</a> : (key * 'a * 'b -&gt; 'b) -&gt; 'b -&gt; 'a map -&gt; 'b
   val <a href="#val-foldr">foldr</a> : ('a * 'b -&gt; 'b) -&gt; 'b -&gt; 'a map -&gt; 'b
@@ -71,6 +71,10 @@ sig
   val <a href="#val-interwith">interWith</a> : ('a * 'b -&gt; 'c) -&gt; 'a map * 'b map -&gt; 'c map
   val <a href="#val-diff">diff</a> : 'a map * 'b map -&gt; 'a map
   val <a href="#val-fromlist">fromList</a> : (key * 'a) list -&gt; 'a map
+  val <a href="#val-equal">equal</a> : ('a * 'a -&gt; bool) -&gt; 'a map * 'a map -&gt; bool
+  val <a href="#val-collate">collate</a> : ('a * 'a -&gt; order) -&gt; 'a map * 'a map -&gt; order
+  val <a href="#val-exists">exists</a> : ('a -&gt; bool) -&gt; 'a map -&gt; bool
+  val <a href="#val-all">all</a> : ('a -&gt; bool) -&gt; 'a map -&gt; bool
 end
 </pre>
 
@@ -124,7 +128,7 @@ val singleton : key * 'a -> 'a map
 
 `singleton (k, v)` is the one-entry map binding `k` to `v`.
 
-**Example** `StringMap.numItems (StringMap.singleton ("a", 1)) = 1`
+**Example** `StringMap.size (StringMap.singleton ("a", 1)) = 1`
 
 ### <a name="val-insert"></a>`insert`
 
@@ -234,37 +238,37 @@ val lastWhere : (key -> bool) -> 'a map -> key option
 
 `lastWhere p m` finds the greatest key where monotonic predicate `p` is `true` in O(log n).
 
-### <a name="val-numitems"></a>`numItems`
+### <a name="val-size"></a>`size`
 
 ```sml
-val numItems : 'a map -> int
+val size : 'a map -> int
 ```
 
-`numItems m` returns the number of bindings in `m` in O(1) time.
+`size m` returns the number of bindings in `m` in O(1) time.
 
-### <a name="val-listitems"></a>`listItems`
+### <a name="val-values"></a>`values`
 
 ```sml
-val listItems : 'a map -> 'a list
+val values : 'a map -> 'a list
 ```
 
-`listItems m` returns all bound values in ascending key order.
+`values m` returns all bound values in ascending key order.
 
-### <a name="val-listitemsi"></a>`listItemsi`
+### <a name="val-tolist"></a>`toList`
 
 ```sml
-val listItemsi : 'a map -> (key * 'a) list
+val toList : 'a map -> (key * 'a) list
 ```
 
-`listItemsi m` returns all `(key, value)` bindings in ascending key order.
+`toList m` returns all `(key, value)` bindings in ascending key order.
 
-### <a name="val-listkeys"></a>`listKeys`
+### <a name="val-keys"></a>`keys`
 
 ```sml
-val listKeys : 'a map -> key list
+val keys : 'a map -> key list
 ```
 
-`listKeys m` returns all keys in ascending order.
+`keys m` returns all keys in ascending order.
 
 ### <a name="val-foldl"></a>`foldl`
 
@@ -393,6 +397,38 @@ val fromList : (key * 'a) list -> 'a map
 ```
 
 `fromList kvs` builds a map from `kvs` with later duplicate keys overriding earlier ones.
+
+### <a name="val-equal"></a>`equal`
+
+```sml
+val equal : ('a * 'a -> bool) -> 'a map * 'a map -> bool
+```
+
+`equal eqV (m1, m2)` is `true` iff `m1` and `m2` have the same keys and `eqV` holds on every pair of bound values.
+
+### <a name="val-collate"></a>`collate`
+
+```sml
+val collate : ('a * 'a -> order) -> 'a map * 'a map -> order
+```
+
+`collate cmpV (m1, m2)` compares `m1` and `m2` lexicographically in ascending key order using `cmpV` on values.
+
+### <a name="val-exists"></a>`exists`
+
+```sml
+val exists : ('a -> bool) -> 'a map -> bool
+```
+
+`exists p m` is `true` iff `p v` holds for at least one bound value `v` in `m`.
+
+### <a name="val-all"></a>`all`
+
+```sml
+val all : ('a -> bool) -> 'a map -> bool
+```
+
+`all p m` is `true` iff `p v` holds for every bound value `v` in `m`.
 
 ---
 

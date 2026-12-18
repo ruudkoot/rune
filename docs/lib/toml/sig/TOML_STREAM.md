@@ -1,6 +1,6 @@
 # signature TOML_STREAM
 
-[TOML](../README.md) &rsaquo; TOML &rsaquo; **TOML_STREAM**
+[TOML](../README.md) &rsaquo; Data formats &rsaquo; **TOML_STREAM**
 
 |  |  |
 | --- | --- |

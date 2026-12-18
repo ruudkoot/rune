@@ -292,12 +292,12 @@ struct
           end
       val () = loop 0
       val () = CharBuf.pushChar (buf, #"\"")
-    in CharBuf.contents buf end
+    in CharBuf.toString buf end
 
   fun typedToDoc (emit : Asn1Config.emit_config) v =
     let
       val ind = #indent emit
-      fun hexStr bv = if #hexUppercase emit then Hex.encodeBytesUpper bv else Hex.encodeBytes bv
+      fun hexStr bv = if #hexUppercase emit then Hex.encodeUpper bv else Hex.encode bv
       fun seqDocs items =
         if null items then Pretty.text "{}"
         else
@@ -330,14 +330,14 @@ struct
                   fun lp i = if i >= tot then () else (CharBuf.pushChar (buf, if Asn1.getBit (bs, i) then #"1" else #"0"); lp (i + 1))
                   val () = lp 0
                   val () = CharBuf.pushString (buf, "'B")
-                in Pretty.text (CharBuf.contents buf) end
+                in Pretty.text (CharBuf.toString buf) end
               else Pretty.text ("'" ^ hexStr (#bytes bs) ^ "'H")
             end
         | VOctetString bv => Pretty.text ("'" ^ hexStr bv ^ "'H")
         | VNull => Pretty.text "NULL"
         | VOid o' => Pretty.text (Asn1Oid.toBraceNotation o')
         | VRelOid r => Pretty.text ("{ " ^ String.concatWith " " (List.map IntInf.toString (Asn1Oid.relToArcs r)) ^ " }")
-        | VReal r => Pretty.text (Asn1.pretty (Asn1.Real r))
+        | VReal r => Pretty.text (Asn1.pretty 80 (Asn1.Real r))
         | VString s => Pretty.text (quoteStr s)
         | VRawString bv => Pretty.text ("'" ^ hexStr bv ^ "'H")
         | VUtcTime u => Pretty.text (quoteStr (Asn1Time.formatUtcTimeBer u))

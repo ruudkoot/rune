@@ -1,6 +1,6 @@
 # structure MidiRiff
 
-[Musical Instrument Digital Interface](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **MidiRiff**
+[Musical Instrument Digital Interface](../README.md) &rsaquo; Audio and MIDI &rsaquo; [Structures](../structures.md) &rsaquo; **MidiRiff**
 
 |  |  |
 | --- | --- |
@@ -25,7 +25,7 @@ What each means is on [`MIDI_RIFF`](../sig/MIDI_RIFF.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`riff_info`](../sig/MIDI_RIFF.md#type-riff_info) | `{artist : string option, comment : string option, copyright : string option, created : string option, extraInfo : (string * string) list, genre : string option, name : string option, software : string option}` |
+| type | [`riff_info`](../sig/MIDI_RIFF.md#type-riff_info) | `{artist : string option, comment : string option, commissioned : string option, copyright : string option, created : string option, engineer : string option, extra : (string * string) list, genre : string option, keywords : string option, medium : string option, name : string option, product : string option, software : string option, source : string option, subject : string option, technician : string option, track : string option}` |
 | type | [`rmid`](../sig/MIDI_RIFF.md#type-rmid) | `{extraChunks : {data : Word8Vector.vector, fourcc : string} list, info : riff_info, smf : {division : MidiSmf.division, extraChunks : {data : Word8Vector.vector, fourcc : string} list, format : MidiSmf.smf_format, tracks : {events : {delta : int, event : MidiMsg.smf_event, tick : IntInf.int} list, rawBytes : Word8Vector.vector option} list}}` |
 | val | [`emptyInfo`](../sig/MIDI_RIFF.md#val-emptyinfo) | `riff_info` |
 | val | [`encodeRmid`](../sig/MIDI_RIFF.md#val-encodermid) | `{ensureEndOfTrack : bool, runningStatus : bool} -> rmid -> Word8Vector.vector` |

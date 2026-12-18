@@ -1,6 +1,6 @@
 # signature YAML_STREAM
 
-[YAML](../README.md) &rsaquo; YAML &rsaquo; **YAML_STREAM**
+[YAML](../README.md) &rsaquo; Data formats &rsaquo; **YAML_STREAM**
 
 |  |  |
 | --- | --- |

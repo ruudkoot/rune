@@ -8,7 +8,7 @@
      "kind": "type",
      "name": "archive",
      "spec": "type archive",
-     "doc": "An open random-access LHA archive backed by `ArchiveIo.source`.\n\n",
+     "doc": "An open random-access LHA archive backed by `ByteSource.source`.\n\n",
      "page": "sig/LHA.md#type-archive"
     },
     {
@@ -77,8 +77,8 @@
     {
      "kind": "datatype",
      "name": "issue_severity",
-     "spec": "datatype issue_severity = SeverityError | SeverityWarning",
-     "doc": "Severity of an archive validation finding.\n\n",
+     "spec": "datatype issue_severity = datatype ArchiveFs.issue_severity",
+     "doc": "Severity of an archive validation finding (shared with `ArchiveFs`).\n\n",
      "page": "sig/LHA.md#type-issue_severity"
     },
     {
@@ -168,7 +168,7 @@
     {
      "kind": "val",
      "name": "openSource",
-     "spec": "val openSource : read_options -> ArchiveIo.source -> archive",
+     "spec": "val openSource : read_options -> ByteSource.source -> archive",
      "doc": "`openSource opts src` opens an LHA archive backed by `src` under `opts`.\n\n",
      "page": "sig/LHA.md#val-opensource"
     },
@@ -176,7 +176,7 @@
      "kind": "val",
      "name": "close",
      "spec": "val close : archive -> unit",
-     "doc": "`close arch` closes the underlying `ArchiveIo.source` (idempotent).\n\n",
+     "doc": "`close arch` closes the underlying `ByteSource.source` (idempotent).\n\n",
      "page": "sig/LHA.md#val-close"
     },
     {
@@ -546,7 +546,7 @@
      "kind": "val",
      "name": "commitAtomic",
      "spec": "val commitAtomic : Lha.write_options -> editor -> string -> unit",
-     "doc": "`commitAtomic opts ed targetPath` commits via `ArchiveIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`).\n\n",
+     "doc": "`commitAtomic opts ed targetPath` commits via `FileIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`).\n\n",
      "page": "sig/LHA_EDITOR.md#val-commitatomic"
     },
     {
@@ -850,7 +850,7 @@
     {
      "kind": "val",
      "name": "newWriter",
-     "spec": "val newWriter : Lha.write_options -> ArchiveIo.sink -> writer",
+     "spec": "val newWriter : Lha.write_options -> ByteSink.sink -> writer",
      "doc": "`newWriter opts sink` creates a streaming LHA writer targeting `sink`.\n\nBackpatches headers on seekable sinks, or buffers one entry up to\n`maxStreamBufferBytes` on non-seekable pipes.\n\n",
      "page": "sig/LHA_STREAM.md#val-newwriter"
     },
@@ -860,6 +860,13 @@
      "spec": "val writeToFile : Lha.write_options -> string -> writer",
      "doc": "`writeToFile opts path` opens `path` and returns a streaming LHA writer.\n\n",
      "page": "sig/LHA_STREAM.md#val-writetofile"
+    },
+    {
+     "kind": "val",
+     "name": "writeToOutstream",
+     "spec": "val writeToOutstream : Lha.write_options -> BinIO.outstream -> writer",
+     "doc": "`writeToOutstream opts outs` wraps a non-seekable `BinIO.outstream` as a streaming LHA writer.\n\n",
+     "page": "sig/LHA_STREAM.md#val-writetooutstream"
     },
     {
      "kind": "val",

@@ -1,6 +1,6 @@
 # structure NetResolver
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; [Structures](../structures.md) &rsaquo; **NetResolver**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **NetResolver**
 
 |  |  |
 | --- | --- |

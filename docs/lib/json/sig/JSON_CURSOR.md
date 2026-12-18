@@ -222,7 +222,8 @@ focused on its parent (or `NONE` if deleting the document root).
 val insertAfterArray : Json.value -> cursor -> cursor
 ```
 
-`insertAfterArray v c` inserts `v` immediately after the focused array element.
+`insertAfterArray v c` inserts `v` immediately after the focused array
+element while keeping focus on the original element.
 
 ### <a name="val-insertafterkey"></a>`insertAfterKey`
 
@@ -231,7 +232,7 @@ val insertAfterKey : string * Json.value -> cursor -> cursor
 ```
 
 `insertAfterKey (k, v) c` inserts `(k, v)` immediately after the focused
-object member.
+object member while keeping focus on the original member.
 
 ### <a name="val-setheadercomment"></a>`setHeaderComment`
 

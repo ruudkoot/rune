@@ -13,25 +13,6 @@ struct
   val highQuality : quality = KaiserSinc {halfTaps = 32, beta = 9.0}
   val mediumQuality : quality = KaiserSinc {halfTaps = 16, beta = 7.0}
 
-  (* Self-contained modified Bessel I_0(x) so lib/audio has zero dependency on lib/math. *)
-  fun besselI0 (x : real) : real =
-    let
-      val ax = Real.abs x
-      val h = 0.25 * ax * ax
-      fun series (k, term, sum) =
-        if k > 60 then sum
-        else
-          let
-            val rk = Real.fromInt k
-            val term' = term * h / (rk * rk)
-            val sum' = sum + term'
-          in if term' <= 1.0e~15 * sum' then sum' else series (k + 1, term', sum') end
-    in series (1, 1.0, 1.0) end
-
-  fun sinc (x : real) : real =
-    if Real.abs x < 1.0e~8 then 1.0
-    else let val px = Math.pi * x in Math.sin px / px end
-
   fun resampleCore (dstRate : int, dstFrames : int, step : real, qual : quality, a : Audio.t) : Audio.t =
     let
       val srcFrames = Audio.frameCount a
@@ -86,7 +67,7 @@ struct
                 let
                   val ht = Int.max (4, halfTaps)
                   val b = if beta > 0.0 then beta else 7.0
-                  val invI0 = 1.0 / besselI0 b
+                  val invI0 = 1.0 / Special.besselI0 b
                   (* Cutoff ratio prevents aliasing when downsampling (step > 1.0) *)
                   val fc = if step > 1.0 then 0.94 / step else 0.98
                   val halfW = if step > 1.0 then Real.ceil (Real.fromInt ht * step) else ht
@@ -112,8 +93,8 @@ struct
                                 else
                                   let
                                     val arg = 1.0 - u * u
-                                    val win = besselI0 (b * Math.sqrt (if arg > 0.0 then arg else 0.0)) * invI0
-                                  in fc * sinc (fc * d) * win end
+                                    val win = Special.besselI0 (b * Math.sqrt (if arg > 0.0 then arg else 0.0)) * invI0
+                                  in fc * Special.sincPi (fc * d) * win end
                             in
                               Array.update (ws, k, w);
                               sumW := !sumW + w;

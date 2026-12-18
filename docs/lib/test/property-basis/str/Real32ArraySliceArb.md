@@ -1,6 +1,6 @@
 # structure Real32ArraySliceArb
 
-[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Property testing &rsaquo; [Structures](../structures.md) &rsaquo; **Real32ArraySliceArb**
+[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **Real32ArraySliceArb**
 
 |  |  |
 | --- | --- |

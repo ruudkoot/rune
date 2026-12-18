@@ -1,6 +1,6 @@
 # structure Lz4
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **Lz4**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **Lz4**
 
 |  |  |
 | --- | --- |
@@ -17,7 +17,7 @@ structure Lz4 :> LZ4
 ```
 
 Pure Standard ML LZ4 Frame Format v1.6.4 and raw block encoder and bounded
-streaming decoder over internal `Lz4Xxh32`.
+streaming decoder over [`Xxh32`](../../checksum/str/Xxh32.md) (`lib/checksum`).
 
 ## Members
 

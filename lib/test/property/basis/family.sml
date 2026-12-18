@@ -7,7 +7,7 @@
    generator principles P1 and P2: small, on an edge, or anywhere in the
    range, a third each; an `IntInf` without bounds by `Gen.intInf`.
 
-   Area: Property testing *)
+   Area: Testing *)
 functor IntegerArbFn (I : INTEGER) : ARB_OF where type t = I.int =
 struct
   type t = I.int
@@ -35,7 +35,7 @@ end
    principle P3: small, on an edge (0, 1, the largest, powers of two and their
    neighbours), or anywhere, a third each. The words are at most 64 bits.
 
-   Area: Property testing *)
+   Area: Testing *)
 functor WordArbFn (W : WORD) : ARB_OF where type t = W.word =
 struct
   type t = W.word
@@ -58,7 +58,7 @@ end
    uniform over those of its format, subnormal, normal or not finite, and a
    uniform significand. Its equality is identity, as `Arb.real`'s is.
 
-   Area: Property testing *)
+   Area: Testing *)
 functor RealArbFn (R : REAL) : ARB_OF where type t = R.real =
 struct
   structure S = PropertySource
@@ -133,7 +133,7 @@ end
 (* The arbitrary of the characters of a structure of `CHAR`, by the generator
    principle P5, as `Gen.code` draws their codes.
 
-   Area: Property testing *)
+   Area: Testing *)
 functor CharArbFn (C : CHAR) : ARB_OF where type t = C.char =
 struct
   type t = C.char
@@ -146,7 +146,7 @@ end
 (* The arbitrary of the strings of a structure of `STRING`: lists of the
    characters of `char`, by the generator principle P6.
 
-   Area: Property testing *)
+   Area: Testing *)
 functor StringArbFn (structure S : STRING val char : S.char Arb.arb) : ARB_OF where type t = S.string =
 struct
   type t = S.string
@@ -180,7 +180,7 @@ end
    Two substrings are equal when their strings are and their starts and
    lengths are the same (docs/plans/quickcheck.md, D6).
 
-   Area: Property testing *)
+   Area: Testing *)
 functor SubstringArbFn (structure S : SUBSTRING val string : S.string Arb.arb val name : string)
   : ARB_OF where type t = S.substring =
 struct
@@ -200,7 +200,7 @@ end
    `elem`, by the generator principle P6. `name` is the structure's name,
    which the printer writes.
 
-   Area: Property testing *)
+   Area: Testing *)
 functor MonoVectorArbFn (structure V : MONO_VECTOR val elem : V.elem Arb.arb val name : string)
   : ARB_OF where type t = V.vector =
 struct
@@ -218,7 +218,7 @@ end
    `MonoVectorArbFn` draws vectors: a fresh array at every draw, compared by
    its elements.
 
-   Area: Property testing *)
+   Area: Testing *)
 functor MonoArrayArbFn (structure A : MONO_ARRAY val elem : A.elem Arb.arb val name : string)
   : ARB_OF where type t = A.array =
 struct
@@ -236,7 +236,7 @@ end
    vector of `vector`, and a start and a length within it, compared as
    `Arb.vectorSlice` compares slices. `name` is the structure's name.
 
-   Area: Property testing *)
+   Area: Testing *)
 functor MonoVectorSliceArbFn (structure S : MONO_VECTOR_SLICE val vector : S.vector Arb.arb val name : string)
   : ARB_OF where type t = S.slice =
 struct
@@ -256,7 +256,7 @@ end
    `MonoVectorSliceArbFn` draws them, over a fresh array of `array` at every
    draw. `name` is the structure's name.
 
-   Area: Property testing *)
+   Area: Testing *)
 functor MonoArraySliceArbFn (structure S : MONO_ARRAY_SLICE val array : S.array Arb.arb val name : string)
   : ARB_OF where type t = S.slice =
 struct
@@ -275,7 +275,7 @@ end
 (* The arbitrary of the two-dimensional arrays of a structure of
    `MONO_ARRAY2`, as `Arb.array2` draws them. `name` is the structure's name.
 
-   Area: Property testing *)
+   Area: Testing *)
 functor MonoArray2ArbFn (structure A : MONO_ARRAY2 val elem : A.elem Arb.arb val name : string)
   : ARB_OF where type t = A.array =
 struct

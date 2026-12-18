@@ -144,7 +144,8 @@ struct
       else
         let
           fun isBusy ch = List.exists (fn (c, _) => c = ch) active
-          val rotated = List.tabulate (n, fn i => List.nth (chans, (rrCursor + i) mod n))
+          val r = rrCursor mod n
+          val rotated = List.drop (chans, r) @ List.take (chans, r)
           val chosen =
             case List.find (not o isBusy) rotated of
               SOME c => c

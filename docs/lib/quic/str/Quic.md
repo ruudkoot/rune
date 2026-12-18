@@ -1,12 +1,12 @@
 # structure Quic
 
-[QUIC](../README.md) &rsaquo; Protocols &rsaquo; [Structures](../structures.md) &rsaquo; **Quic**
+[QUIC](../README.md) &rsaquo; Networking and protocols &rsaquo; [Structures](../structures.md) &rsaquo; **Quic**
 
 |  |  |
 | --- | --- |
 | Signature | [`QUIC`](../sig/QUIC.md) |
 | Status | required |
-| Members | 19 |
+| Members | 20 |
 | Tests | not listed |
 | Source | [lib/quic/quic.sml](../../../../lib/quic/quic.sml) |
 
@@ -44,6 +44,7 @@ What each means is on [`QUIC`](../sig/QUIC.md); the types are this structure's o
 | val | [`readStreamAll`](../sig/QUIC.md#val-readstreamall) | `client * IntInf.int * {deadline : NetDeadline.t, maxBytes : int} -> Word8Vector.vector` |
 | val | [`serverAddr`](../sig/QUIC.md#val-serveraddr) | `server -> SockAddr.t` |
 | val | [`step`](../sig/QUIC.md#val-step) | `client * NetDeadline.t -> QuicConn.event list` |
+| val | [`toStream`](../sig/QUIC.md#val-tostream) | `client * IntInf.int -> NetStream.stream` |
 
 ---
 

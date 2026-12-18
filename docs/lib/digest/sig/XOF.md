@@ -1,6 +1,6 @@
 # signature XOF
 
-[Digests](../README.md) &rsaquo; Digests &rsaquo; **XOF**
+[Digests](../README.md) &rsaquo; Cryptography and digests &rsaquo; **XOF**
 
 |  |  |
 | --- | --- |

@@ -3,7 +3,7 @@
    MIDI 1.0 <-> MIDI 2.0 translation, MIDI-CI (MMA M2-101-UM), and MIDI 2.0
    Clip Files (`.midi2` `SMF2CLIP`, MMA M2-116-UM).
 
-   Area: Data formats
+   Area: Audio and MIDI
 
    See also: `MIDI_MSG`, `MIDI_SMF`, `MIDI_SYSEX`, `JSON` *)
 signature MIDI2 =

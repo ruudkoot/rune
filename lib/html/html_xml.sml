@@ -18,7 +18,8 @@ struct
         category = HtmlPos.Validation,
         code = "invalid-xml-name",
         message = "Element or attribute name is not a valid XML NCName: " ^ name,
-        span = dummySpan
+        span = dummySpan,
+        context = NONE
       }
 
   fun validateXmlText (s : string) : unit =
@@ -37,7 +38,8 @@ struct
                 category = HtmlPos.Validation,
                 code = "invalid-xml-char",
                 message = "Invalid XML 1.0 character code point: " ^ Int.toString cp,
-                span = dummySpan
+                span = dummySpan,
+                context = NONE
               }
           end
     in
@@ -53,7 +55,8 @@ struct
             category = HtmlPos.Validation,
             code = "invalid-xml-comment",
             message = "XML comment contains '--': " ^ s,
-            span = dummySpan
+            span = dummySpan,
+            context = NONE
           }
         else ()
       val () =
@@ -62,7 +65,8 @@ struct
             category = HtmlPos.Validation,
             code = "invalid-xml-comment",
             message = "XML comment ends with '-': " ^ s,
-            span = dummySpan
+            span = dummySpan,
+            context = NONE
           }
         else ()
     in
@@ -132,7 +136,8 @@ struct
             category = HtmlPos.Validation,
             code = "invalid-xml-pi-target",
             message = "Not a valid XML processing instruction target: " ^ target,
-            span = dummySpan
+            span = dummySpan,
+            context = NONE
           }
       val () = validateXmlText data
     in
@@ -141,7 +146,8 @@ struct
           category = HtmlPos.Validation,
           code = "invalid-xml-pi-data",
           message = "XML processing instruction data contains '?>': " ^ data,
-          span = dummySpan
+          span = dummySpan,
+          context = NONE
         }
       else ()
     end
@@ -265,7 +271,8 @@ struct
                   category = HtmlPos.Validation,
                   code = "duplicate-xml-attribute",
                   message = "Duplicate attribute on XML element: " ^ qstr,
-                  span = dummySpan
+                  span = dummySpan,
+                  context = NONE
                 }
               else
                 checkDups (rest, qstr :: expKey :: seen)

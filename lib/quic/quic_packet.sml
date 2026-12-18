@@ -288,7 +288,7 @@ struct
       val header = ByteBuf.toVector prefixBuf
 
       val pnW64 = Word64.fromLargeInt packetNumber
-      val ctAndTag = TlsQuic.sealPacket (cipher, {
+      val ctAndTag = QuicCrypto.sealPacket (cipher, {
         packetNumber = pnW64,
         header = header,
         plaintext = finalPayload
@@ -302,7 +302,7 @@ struct
       val () = Word8Array.copyVec {src = ctAndTag, dst = pktArr, di = hdrLen}
       val sampleOff = pnOffset + 4
       val sample16 = Word8ArraySlice.vector (Word8ArraySlice.slice (pktArr, sampleOff, SOME 16))
-      val mask = TlsQuic.packetHpMask (cipher, sample16)
+      val mask = QuicCrypto.packetHpMask (cipher, sample16)
       val m0 = Word8.andb (Word8Vector.sub (mask, 0), if isLong then 0wx0F else 0wx1F)
       val () = Word8Array.update (pktArr, 0, Word8.xorb (Word8Array.sub (pktArr, 0), m0))
       fun maskPn i =
@@ -314,8 +314,32 @@ struct
       val () = maskPn 0
     in Word8Array.vector pktArr end
 
+  fun peekUnprotectedKeyPhase {
+    cipher : QuicCrypto.packet_cipher,
+    bytes : Word8Vector.vector,
+    shortDcidLen : int
+  } : bool option =
+    case peekHeader {bytes = bytes, shortDcidLen = shortDcidLen} of
+      SOME {pktType = Short, pnOffset, payloadEnd, ...} =>
+        let val sampleOff = pnOffset + 4
+        in
+          if sampleOff + 16 > payloadEnd then NONE
+          else
+            let
+              val sample16 = sliceVec (bytes, sampleOff, 16)
+              val mask = QuicCrypto.packetHpMask (cipher, sample16)
+              val m0 = Word8.andb (Word8Vector.sub (mask, 0), 0wx1F)
+              val b0i = Word8.toInt (Word8.xorb (Word8Vector.sub (bytes, 0), m0))
+              val reservedOk = (b0i div 8) mod 4 = 0
+            in
+              if reservedOk then SOME ((b0i div 4) mod 2 = 1)
+              else NONE
+            end
+        end
+    | _ => NONE
+
   fun openProtectedPacket {
-    cipher : TlsQuic.packet_cipher,
+    cipher : QuicCrypto.packet_cipher,
     bytes : Word8Vector.vector,
     shortDcidLen : int,
     largestPn : IntInf.int option
@@ -337,7 +361,7 @@ struct
               else
                 let
                   val sample16 = sliceVec (bytes, sampleOff, 16)
-                  val mask = TlsQuic.packetHpMask (cipher, sample16)
+                  val mask = QuicCrypto.packetHpMask (cipher, sample16)
                   val m0 = Word8.andb (Word8Vector.sub (mask, 0), if isLong then 0wx0F else 0wx1F)
                   val b0 = Word8.xorb (Word8Vector.sub (bytes, 0), m0)
                   val b0i = Word8.toInt b0
@@ -375,7 +399,7 @@ struct
                           val keyPhase = (not isLong) andalso ((b0i div 4) mod 2 = 1)
                           val spinBit = (not isLong) andalso ((b0i div 32) mod 2 = 1)
                         in
-                          case TlsQuic.openPacket (cipher, {
+                          case QuicCrypto.openPacket (cipher, {
                             packetNumber = Word64.fromLargeInt fullPn,
                             header = unprotHdr,
                             ciphertextAndTag = ctAndTag
@@ -442,7 +466,7 @@ struct
       val () = ByteBuf.pushBytes (buf, scid)
       val () = ByteBuf.pushBytes (buf, token)
       val withoutTag = ByteBuf.toVector buf
-      val tag = TlsQuic.retryIntegrityTag {
+      val tag = QuicCrypto.retryIntegrityTag {
         version = version,
         origDcid = origDcid,
         retryPacketWithoutTag = withoutTag
@@ -458,13 +482,13 @@ struct
           let
             val withoutTag = sliceVec (bytes, 0, payloadEnd - 16)
             val gotTag = sliceVec (bytes, payloadEnd - 16, 16)
-            val expTag = TlsQuic.retryIntegrityTag {
+            val expTag = QuicCrypto.retryIntegrityTag {
               version = ver,
               origDcid = origDcid,
               retryPacketWithoutTag = withoutTag
             }
           in
-            if HmacSha256.equal (Byte.bytesToString gotTag, Byte.bytesToString expTag) then
+            if ConstantTime.equalBytes (gotTag, expTag) then
               SOME {
                 version = ver,
                 dcid = dcid,

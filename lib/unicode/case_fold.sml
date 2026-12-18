@@ -268,4 +268,178 @@ struct
     else String.compare (foldString a, foldString b)
 
   fun equalCI (a, b) = compareCI (a, b) = EQUAL
+
+  (* ---- Simple case-folding equivalence classes (CaseFolding.txt C + S) ---- *)
+
+  fun once (build : unit -> 'a) : unit -> 'a =
+    let val made = ref NONE
+    in fn () => case !made of SOME v => v | NONE => let val v = build () in made := SOME v; v end end
+
+  fun sortBy (lessEq : 'a * 'a -> bool) (xs : 'a list) : 'a list =
+    let
+      fun merge ([], ys) = ys
+        | merge (xs, []) = xs
+        | merge (x :: xs, y :: ys) =
+            if lessEq (x, y) then x :: merge (xs, y :: ys)
+            else y :: merge (x :: xs, ys)
+      fun sort [] = []
+        | sort [x] = [x]
+        | sort ys =
+            let
+              fun split ([], a, b) = (a, b)
+                | split ([x], a, b) = (x :: a, b)
+                | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
+              val (a, b) = split (ys, [], [])
+            in
+              merge (sort a, sort b)
+            end
+    in
+      sort xs
+    end
+
+  fun dedupSorted [] = []
+    | dedupSorted [x] = [x]
+    | dedupSorted (x :: (rest as y :: _)) = if x = y then dedupSorted rest else x :: dedupSorted rest
+
+  val equivTable : unit -> (int * int list) vector = once (fn () =>
+    let
+      val runs = D.simpleFold ()
+      val nRuns = Vector.length runs div 4
+      fun expandRun (lo, hi, step, d, acc) =
+        if lo > hi then acc
+        else expandRun (lo + step, hi, step, d, (lo + d, lo) :: acc)
+      fun collectRuns (i, acc) =
+        if i >= nRuns then acc
+        else
+          let
+            val lo = Vector.sub (runs, 4 * i)
+            val hi = Vector.sub (runs, 4 * i + 1)
+            val step = Vector.sub (runs, 4 * i + 2)
+            val d = Vector.sub (runs, 4 * i + 3)
+          in
+            collectRuns (i + 1, expandRun (lo, hi, step, d, acc))
+          end
+      val pairs = sortBy (fn ((d1, s1), (d2, s2)) =>
+        d1 < d2 orelse (d1 = d2 andalso s1 <= s2)) (collectRuns (0, []))
+      fun group ([], acc) = List.rev acc
+        | group ((dst, src) :: rest, acc) =
+            let
+              fun takeSame ([], ms) = ([], ms)
+                | takeSame ((d, s) :: xs, ms) =
+                    if d = dst then takeSame (xs, s :: ms)
+                    else ((d, s) :: xs, ms)
+              val (rem, ms) = takeSame (rest, [src])
+              val members = dedupSorted (sortBy (op <=) (dst :: ms))
+            in
+              group (rem, (dst, members) :: acc)
+            end
+    in
+      Vector.fromList (group (pairs, []))
+    end)
+
+  val allCaseMembers : unit -> (int * int) vector = once (fn () =>
+    let
+      val eqs = equivTable ()
+      val n = Vector.length eqs
+      fun collect (i, acc) =
+        if i >= n then acc
+        else
+          let
+            val (dst, ms) = Vector.sub (eqs, i)
+            val acc' = List.foldl (fn (m, a) => (m, dst) :: a) acc ms
+          in
+            collect (i + 1, acc')
+          end
+    in
+      Vector.fromList (sortBy (fn ((m1, _), (m2, _)) => m1 <= m2) (collect (0, [])))
+    end)
+
+  fun lookupEquivByCanon (canon : int) : int list option =
+    let
+      val tbl = equivTable ()
+      fun go (lo, hi) =
+        if lo >= hi then NONE
+        else
+          let
+            val m = (lo + hi) div 2
+            val (k, ms) = Vector.sub (tbl, m)
+          in
+            if canon < k then go (lo, m)
+            else if canon > k then go (m + 1, hi)
+            else SOME ms
+          end
+    in
+      go (0, Vector.length tbl)
+    end
+
+  fun equivClass (cp : int) : int list =
+    if cp < 0 orelse cp > 0x10FFFF then [cp]
+    else
+      case lookupEquivByCanon (foldCodePoint cp) of
+        SOME ms => ms
+      | NONE => [cp]
+
+  fun hasCaseVariants (cp : int) : bool =
+    if cp < 0 orelse cp > 0x10FFFF then false
+    else Option.isSome (lookupEquivByCanon (foldCodePoint cp))
+
+  fun normalizeRanges (rs : (int * int) list) : (int * int) list =
+    let
+      val sorted = sortBy (fn ((a1, b1), (a2, b2)) =>
+        a1 < a2 orelse (a1 = a2 andalso b1 <= b2)) rs
+      fun merge ([], acc) = List.rev acc
+        | merge ((lo, hi) :: rest, []) = merge (rest, [(lo, hi)])
+        | merge ((lo, hi) :: rest, (plo, phi) :: acc) =
+            if lo <= phi + 1 then merge (rest, (plo, Int.max (phi, hi)) :: acc)
+            else merge (rest, (lo, hi) :: (plo, phi) :: acc)
+    in
+      merge (sorted, [])
+    end
+
+  fun lowerBoundMembers (tbl : (int * int) vector, target : int) : int =
+    let
+      fun go (lo, hi) =
+        if lo >= hi then lo
+        else
+          let
+            val m = (lo + hi) div 2
+            val (k, _) = Vector.sub (tbl, m)
+          in
+            if k < target then go (m + 1, hi)
+            else go (lo, m)
+          end
+    in
+      go (0, Vector.length tbl)
+    end
+
+  fun expandCaseRanges (rs : (int * int) list) : (int * int) list =
+    let
+      val norm = normalizeRanges rs
+      val members = allCaseMembers ()
+      val n = Vector.length members
+      fun addForRange ((lo, hi), acc) =
+        let
+          fun scan (i, a) =
+            if i >= n then a
+            else
+              let val (m, canon) = Vector.sub (members, i)
+              in
+                if m > hi then a
+                else
+                  let
+                    val a' =
+                      case lookupEquivByCanon canon of
+                        SOME ms => List.foldl (fn (c, x) => (c, c) :: x) a ms
+                      | NONE => a
+                  in
+                    scan (i + 1, a')
+                  end
+              end
+        in
+          scan (lowerBoundMembers (members, lo), acc)
+        end
+      val extra = List.foldl addForRange norm norm
+    in
+      normalizeRanges extra
+    end
 end

@@ -81,7 +81,9 @@ struct
 
   fun allNotes (doc : S.smf) : note_event list =
     let
-      val nested = List.tabulate (length (#tracks doc), fn i => notesOfTrack (i, List.nth (#tracks doc, i)))
+      fun collect (_, [], acc) = List.rev acc
+        | collect (i, trk :: trks, acc) = collect (i + 1, trks, notesOfTrack (i, trk) :: acc)
+      val nested = collect (0, #tracks doc, [])
     in
       ListSort.sort (fn (a, b) =>
         case IntInf.compare (#onTick a, #onTick b) of
@@ -96,7 +98,9 @@ struct
         if idx < 0 orelse idx >= n then
           MidiError.fail (MidiError.InvalidEdit, "MIDI-EDIT-TRK", "track index out of range")
         else ()
-      val tracks' = List.tabulate (n, fn i => if i = idx then f (List.nth (#tracks doc, i)) else List.nth (#tracks doc, i))
+      fun walk (_, [], acc) = List.rev acc
+        | walk (i, t :: ts, acc) = walk (i + 1, ts, (if i = idx then f t else t) :: acc)
+      val tracks' = walk (0, #tracks doc, [])
     in {format = #format doc, division = #division doc, tracks = tracks', extraChunks = #extraChunks doc} end
 
   fun replaceTrackNotes (idx : int, notes : note_event list, doc : S.smf) : S.smf =
@@ -125,7 +129,9 @@ struct
     let
       val n = length (#tracks doc)
       val () = if idx < 0 orelse idx >= n then MidiError.fail (MidiError.InvalidEdit, "MIDI-EDIT-TRK", "track index out of range") else ()
-      val tracks' = List.mapPartial (fn i => if i = idx then NONE else SOME (List.nth (#tracks doc, i))) (List.tabulate (n, fn i => i))
+      fun walk (_, [], acc) = List.rev acc
+        | walk (i, t :: ts, acc) = walk (i + 1, ts, if i = idx then acc else t :: acc)
+      val tracks' = walk (0, #tracks doc, [])
     in {format = #format doc, division = #division doc, tracks = tracks', extraChunks = #extraChunks doc} end
 
   fun setMetaAt (idx : int, tick : IntInf.int, isSameMeta : M.meta_event -> bool, newMeta : M.meta_event, doc : S.smf) : S.smf =
@@ -202,20 +208,21 @@ struct
           val swingOff = if stepIdx mod 2 = 1 then sw * gR else 0.0
           val targetR = Real.fromInt stepIdx * gR + swingOff
           val blended = tR + str * (targetR - tR)
-        in IntInf.max (IntInf.fromInt 0, IntInf.fromInt (Real.round blended)) end
-      val n = length (#tracks doc)
-      val tracks' = List.tabulate (n, fn i =>
-        let
-          val trk = List.nth (#tracks doc, i)
-          val ns = notesOfTrack (i, trk)
-          val qns = List.map (fn nt => {
-            track = #track nt, channel = #channel nt, key = #key nt,
-            onTick = snapTick (#onTick nt),
-            durationTicks = IntInf.max (IntInf.fromInt 1, #durationTicks nt),
-            onVelocity = #onVelocity nt, offVelocity = #offVelocity nt
-          }) ns
-          val tmpDoc = replaceTrackNotes (0, qns, {format = S.Format0, division = #division doc, tracks = [trk], extraChunks = []})
-        in hd (#tracks tmpDoc) end)
+          val rR = Real.round blended
+        in IntInf.max (IntInf.fromInt 0, IntInf.fromInt rR) end
+      fun walkTracks (_, [], acc) = List.rev acc
+        | walkTracks (i, trk :: trks, acc) =
+            let
+              val ns = notesOfTrack (i, trk)
+              val qns = List.map (fn nt => {
+                track = #track nt, channel = #channel nt, key = #key nt,
+                onTick = snapTick (#onTick nt),
+                durationTicks = IntInf.max (IntInf.fromInt 1, #durationTicks nt),
+                onVelocity = #onVelocity nt, offVelocity = #offVelocity nt
+              }) ns
+              val tmpDoc = replaceTrackNotes (0, qns, {format = S.Format0, division = #division doc, tracks = [trk], extraChunks = []})
+            in walkTracks (i + 1, trks, hd (#tracks tmpDoc) :: acc) end
+      val tracks' = walkTracks (0, #tracks doc, [])
     in {format = #format doc, division = #division doc, tracks = tracks', extraChunks = #extraChunks doc} end
 
   fun crop {startTick, endTick} (doc : S.smf) : S.smf =
@@ -281,14 +288,13 @@ struct
       val b = case #division a of S.Ppqn p => resamplePpqn p b0 | S.Smpte _ => b0
       val endA = MidiTimeline.totalTicks (MidiTimeline.fromSmf a)
       val bShifted = shiftTicks endA b
-      val na = length (#tracks a)
-      val nb = length (#tracks bShifted)
-      val maxN = Int.max (na, nb)
-      val tracks' = List.tabulate (maxN, fn i =>
-        let
-          val evA = if i < na then stripEot (#events (List.nth (#tracks a, i))) else []
-          val evB = if i < nb then stripEot (#events (List.nth (#tracks bShifted, i))) else []
-        in finishTrack (evA @ evB) end)
+      fun zipTracks ([], [], acc) = List.rev acc
+        | zipTracks (ta :: as', [], acc) = zipTracks (as', [], finishTrack (stripEot (#events ta)) :: acc)
+        | zipTracks ([], tb :: bs', acc) = zipTracks ([], bs', finishTrack (stripEot (#events tb)) :: acc)
+        | zipTracks (ta :: as', tb :: bs', acc) =
+            zipTracks (as', bs', finishTrack (stripEot (#events ta) @ stripEot (#events tb)) :: acc)
+      val tracks' = zipTracks (#tracks a, #tracks bShifted, [])
+      val maxN = length tracks'
       val fmt' = if maxN > 1 andalso #format a = S.Format0 then S.Format1 else #format a
     in {format = fmt', division = #division a, tracks = tracks', extraChunks = #extraChunks a} end
 

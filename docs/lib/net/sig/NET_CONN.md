@@ -1,6 +1,6 @@
 # signature NET_CONN
 
-[Networking](../README.md) &rsaquo; Networking &rsaquo; **NET_CONN**
+[Networking](../README.md) &rsaquo; Networking and protocols &rsaquo; **NET_CONN**
 
 |  |  |
 | --- | --- |

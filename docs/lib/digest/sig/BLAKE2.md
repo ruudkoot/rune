@@ -1,6 +1,6 @@
 # signature BLAKE2
 
-[Digests](../README.md) &rsaquo; Digests &rsaquo; **BLAKE2**
+[Digests](../README.md) &rsaquo; Cryptography and digests &rsaquo; **BLAKE2**
 
 |  |  |
 | --- | --- |

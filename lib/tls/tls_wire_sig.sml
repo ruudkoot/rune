@@ -1,7 +1,7 @@
 (* Strict binary wire codecs for TLS 1.3 (RFC 8446) and TLS 1.2 (RFC 5246)
    records, handshake messages, and all 21 supported extensions.
 
-   Area: Protocols
+   Area: Networking and protocols
 
    See also: `TLS_RECORD`, `TLS_KEY_SCHEDULE`, `TLS_ENGINE` *)
 signature TLS_WIRE =

@@ -1,6 +1,6 @@
 # structure Bcj
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **Bcj**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **Bcj**
 
 |  |  |
 | --- | --- |

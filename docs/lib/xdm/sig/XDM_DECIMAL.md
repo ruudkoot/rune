@@ -1,6 +1,6 @@
 # signature XDM_DECIMAL
 
-[XDM](../README.md) &rsaquo; XDM &rsaquo; **XDM_DECIMAL**
+[XDM](../README.md) &rsaquo; XML and Web &rsaquo; **XDM_DECIMAL**
 
 |  |  |
 | --- | --- |

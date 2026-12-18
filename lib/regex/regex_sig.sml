@@ -16,7 +16,7 @@
    catastrophic backtracking; patterns with backreferences run on a step-bounded
    memoized backtracking VM.
 
-   Area: Regular expressions *)
+   Area: XML and Web *)
 signature REGEX =
 sig
   (* The regular expression dialect selecting syntax and anchoring rules. *)

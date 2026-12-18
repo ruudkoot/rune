@@ -106,7 +106,62 @@ struct
       check ("SimNet + CryptoRandom DRBG produces bit-for-bit identical traces",
              l1 = l2 andalso b1 = b2 andalso a1 = a2 andalso tr1 = tr2 andalso not (null tr1));
       check ("SimNet survives 15% TCP packet loss during TLS 1.3 handshake + transfer",
-             l3 = "HTTP/1.1 200 OK" andalso b3 = req andalso a3 = SOME "http/1.1")
+             l3 = "HTTP/1.1 200 OK" andalso b3 = req andalso a3 = SOME "http/1.1");
+      (* Scatter-gather Tls.write across multiple slices *)
+      let
+        val w = SimNet.world {seed = 0w5555, latency = (Time.fromMilliseconds 2, Time.fromMilliseconds 5), loss = 0.0, reorder = 0.0, mtu = 1500}
+        val srvHost = SimNet.host (w, {name = "api.sim.test", addresses = [IpAddr.v4 (0w10, 0w0, 0w2, 0w1)]})
+        val cliHost = SimNet.host (w, {name = "sgcli.sim.test", addresses = [IpAddr.v4 (0w10, 0w0, 0w2, 0w2)]})
+        val loop = SimNet.loop w
+        val sCfg =
+          TlsConfig.withServerClock fixedClock
+            (TlsConfig.withServerRng (CryptoRandom.drbgFromSeed (Byte.stringToBytes "sg-srv"))
+              (TlsConfig.server {identity = #srvId fix}))
+        val cCfg =
+          TlsConfig.withClientClock fixedClock
+            (TlsConfig.withClientRng (CryptoRandom.drbgFromSeed (Byte.stringToBytes "sg-cli"))
+              (TlsConfig.client {trustStore = #store fix}))
+        val listener = NetDriver.using (SimNet.driver (w, srvHost), fn () =>
+          Tcp.listen (SockAddr.ip (IpAddr.v4 (0w10, 0w0, 0w2, 0w1), 443)))
+        val srvRec = ByteBuf.new 64
+        val _ = TlsLoop.accept (loop, sCfg, listener, {handshakeDeadline = NetDeadline.never}, fn out =>
+          case out of
+            TlsLoop.Done tc =>
+              let
+                val buf = Word8Array.array (256, 0w0)
+                fun rdLoop () =
+                  ignore (TlsLoop.read (loop, tc, Word8ArraySlice.full buf, fn rout =>
+                    case rout of
+                      TlsLoop.Done 0 =>
+                        ignore (TlsLoop.write (loop, tc, [Word8VectorSlice.full (ByteBuf.toVector srvRec)], fn _ =>
+                          ignore (TlsLoop.shutdownWrite (loop, tc, fn _ => TlsLoop.close tc))))
+                    | TlsLoop.Done n =>
+                        (ByteBuf.pushBytes (srvRec, Word8ArraySlice.vector (Word8ArraySlice.slice (buf, 0, SOME n)));
+                         rdLoop ())
+                    | _ => TlsLoop.close tc))
+              in rdLoop () end
+          | _ => ())
+        val sgEcho = SimNet.run (w, fn () =>
+          NetDriver.using (SimNet.driver (w, cliHost), fn () =>
+            let
+              val conn = Tls.connectHost' (cCfg, {
+                host = "api.sim.test", port = 443, resolver = SimNet.resolver w,
+                family = NetResolver.AnyFamily, deadline = NetDeadline.after (Time.fromSeconds 10),
+                attemptDelay = Tcp.defaultAttemptDelay, settings = []
+              })
+              val n = Tls.write (conn, [
+                Word8VectorSlice.full (Byte.stringToBytes "part1-"),
+                Word8VectorSlice.full (Byte.stringToBytes "part2-"),
+                Word8VectorSlice.full (Byte.stringToBytes "part3")
+              ])
+              val () = Tls.shutdownWrite conn
+              val got = Byte.bytesToString (NetStream.readAll (Tls.toStream conn))
+              val () = Tls.close conn
+            in (n, got) end))
+        val () = NetConn.closeListener listener
+      in
+        check ("Tls.write scatter-gather slice list", sgEcho = (17, "part1-part2-part3"))
+      end
     end
 
   fun testSimNetPartitionAndTimeout () =

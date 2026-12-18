@@ -8,6 +8,7 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`MATHML_BUILD`](sig/MATHML_BUILD.md) | 30 | 30 | 100% | 30 | 30 |
 | [`MATHML_CONTENT`](sig/MATHML_CONTENT.md) | 9 | 9 | 100% | 9 | 9 |
+| [`MATHML_CSS`](sig/MATHML_CSS.md) | 2 | 2 | 100% | 0 | 0 |
 | [`MATHML_DRAW`](sig/MATHML_DRAW.md) | 5 | 5 | 100% | 5 | 5 |
 | [`MATHML_ERROR`](sig/MATHML_ERROR.md) | 6 | 6 | 100% | 3 | 3 |
 | [`MATHML_EVAL`](sig/MATHML_EVAL.md) | 8 | 8 | 100% | 5 | 5 |
@@ -19,7 +20,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`MATHML_TYPES`](sig/MATHML_TYPES.md) | 39 | 39 | 100% | 11 | 11 |
 | [`MATHML_VALIDATE`](sig/MATHML_VALIDATE.md) | 5 | 5 | 100% | 3 | 3 |
 | [`MATHML_XML`](sig/MATHML_XML.md) | 16 | 16 | 100% | 12 | 12 |
-| **all** | 155 | 155 | 100% | 103 | 103 |
+| **all** | 157 | 157 | 100% | 103 | 103 |
 
 ## Members a signature describes
 
@@ -28,12 +29,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-13 structures have a page, with 155 members, of which 155 (100%) are described by a signature.
+14 structures have a page, with 157 members, of which 157 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 20 of them, in [`MATHML_CONTENT`](sig/MATHML_CONTENT.md) (2), [`MATHML_ERROR`](sig/MATHML_ERROR.md) (1), [`MATHML_INTENT`](sig/MATHML_INTENT.md) (2), [`MATHML_LATEX`](sig/MATHML_LATEX.md) (2), [`MATHML_LIMITS`](sig/MATHML_LIMITS.md) (2), [`MATHML_OP_DICT`](sig/MATHML_OP_DICT.md) (7), [`MATHML_TYPES`](sig/MATHML_TYPES.md) (2), [`MATHML_VALIDATE`](sig/MATHML_VALIDATE.md) (1), [`MATHML_XML`](sig/MATHML_XML.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 22 of them, in [`MATHML_CONTENT`](sig/MATHML_CONTENT.md) (2), [`MATHML_CSS`](sig/MATHML_CSS.md) (2), [`MATHML_ERROR`](sig/MATHML_ERROR.md) (1), [`MATHML_INTENT`](sig/MATHML_INTENT.md) (2), [`MATHML_LATEX`](sig/MATHML_LATEX.md) (2), [`MATHML_LIMITS`](sig/MATHML_LIMITS.md) (2), [`MATHML_OP_DICT`](sig/MATHML_OP_DICT.md) (7), [`MATHML_TYPES`](sig/MATHML_TYPES.md) (2), [`MATHML_VALIDATE`](sig/MATHML_VALIDATE.md) (1), [`MATHML_XML`](sig/MATHML_XML.md) (1).
 
 ---
 

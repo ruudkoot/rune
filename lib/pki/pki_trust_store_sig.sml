@@ -2,7 +2,7 @@
    CA directories (`<8-hex-hash>.0`), and cross-platform system CA discovery
    (`SSL_CERT_FILE`, `SSL_CERT_DIR`, `/etc/ssl/certs/ca-certificates.crt`).
 
-   Area: Cryptography *)
+   Area: Cryptography and digests *)
 signature PKI_TRUST_STORE =
 sig
   (* Persistent trust anchor store indexed by normalized Subject DN and SKID for O(1) lookup. *)

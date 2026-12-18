@@ -9,7 +9,7 @@
    try/catch, keys, numbering, regex analysis, serialization maps, and
    sandbox-gated `<xsl:evaluate>`.
 
-   Area: XSLT *)
+   Area: XML and Web *)
 signature XSLT =
 sig
   (* Immutable stylesheet and package compilation configuration. *)

@@ -1,6 +1,6 @@
 # signature DEFLATE_STREAM
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **DEFLATE_STREAM**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **DEFLATE_STREAM**
 
 |  |  |
 | --- | --- |

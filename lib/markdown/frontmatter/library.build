@@ -1,0 +1,7 @@
+(* Typed YAML/TOML/JSON frontmatter bridges and JSON AST export for lib/markdown. *)
+requires unicode json yaml toml markdown end
+exports (structure MdFrontmatter, signature MD_FRONTMATTER)
+annotate "demand" in
+  md_frontmatter_sig.sml
+  md_frontmatter.sml
+end

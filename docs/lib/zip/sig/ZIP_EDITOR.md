@@ -1,12 +1,12 @@
 # signature ZIP_EDITOR
 
-[ZIP archives](../README.md) &rsaquo; Compression &rsaquo; **ZIP_EDITOR**
+[ZIP archives](../README.md) &rsaquo; Compression and archives &rsaquo; **ZIP_EDITOR**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 30 of 30 entries documented |
+| Documentation | 33 of 33 entries documented |
 | Tests | not listed |
 | Source | [lib/zip/zip\_editor\_sig.sml](../../../../lib/zip/zip_editor_sig.sml) |
 
@@ -73,10 +73,13 @@ sig
   val <a href="#val-addsymlink">addSymlink</a> : editor -&gt; {<a href="#fld-addsymlink.name">name</a> : string, <a href="#fld-addsymlink.target">target</a> : string, <a href="#fld-addsymlink.mtime">mtime</a> : DateTime.instant option} -&gt; unit
   val <a href="#val-replacebytes">replaceBytes</a> : editor -&gt; string * Word8Vector.vector -&gt; unit
   val <a href="#val-replacefile">replaceFile</a> : editor -&gt; string * string -&gt; unit
+  val <a href="#val-updatebytes">updateBytes</a> : editor -&gt; Zip.entry_header * Word8Vector.vector -&gt; bool
+  val <a href="#val-freshenbytes">freshenBytes</a> : editor -&gt; Zip.entry_header * Word8Vector.vector -&gt; bool
   val <a href="#val-remove">remove</a> : editor -&gt; string -&gt; bool
   val <a href="#val-removebyindex">removeByIndex</a> : editor -&gt; int -&gt; unit
   val <a href="#val-removematching">removeMatching</a> : editor -&gt; (Zip.entry -&gt; bool) -&gt; int
   val <a href="#val-rename">rename</a> : editor -&gt; {<a href="#fld-rename.from">from</a> : string, <a href="#fld-rename.to">to</a> : string} -&gt; unit
+  val <a href="#val-strippaths">stripPaths</a> : editor -&gt; int
   val <a href="#val-setmetadata">setMetadata</a> : editor -&gt; string * metadata_patch -&gt; unit
   val <a href="#val-setarchivecomment">setArchiveComment</a> : editor -&gt; string -&gt; unit
   val <a href="#val-setprefix">setPrefix</a> : editor -&gt; Word8Vector.vector -&gt; unit
@@ -297,6 +300,22 @@ val replaceFile : editor -> string * string -> unit
 
 `replaceFile ed (name, diskPath)` queues replacing an existing entry's content streamed from `diskPath`.
 
+### <a name="val-updatebytes"></a>`updateBytes`
+
+```sml
+val updateBytes : editor -> Zip.entry_header * Word8Vector.vector -> bool
+```
+
+`updateBytes ed (hdr, data)` adds `hdr` or replaces an existing entry only when `hdr` is newer or differs in size, returning `true` iff modified.
+
+### <a name="val-freshenbytes"></a>`freshenBytes`
+
+```sml
+val freshenBytes : editor -> Zip.entry_header * Word8Vector.vector -> bool
+```
+
+`freshenBytes ed (hdr, data)` replaces an existing entry only when `hdr` is newer or differs in size (no-op if absent), returning `true` iff modified.
+
 ### <a name="val-remove"></a>`remove`
 
 ```sml
@@ -333,6 +352,14 @@ val rename : editor -> {from : string, to : string} -> unit
 | --- | --- | --- |
 | <a name="fld-rename.from"></a>`from` | `string` |  |
 | <a name="fld-rename.to"></a>`to` | `string` |  |
+
+### <a name="val-strippaths"></a>`stripPaths`
+
+```sml
+val stripPaths : editor -> int
+```
+
+`stripPaths ed` strips directory prefixes from all non-removed original/replaced entries, returning the count renamed.
 
 ### <a name="val-setmetadata"></a>`setMetadata`
 
@@ -390,7 +417,7 @@ val commitToFile : Zip.write_options -> editor -> string -> unit
 val commitAtomic : Zip.write_options -> editor -> string -> unit
 ```
 
-`commitAtomic opts ed targetPath` writes to a sibling temporary file in `targetPath`'s directory and atomically replaces `targetPath` via [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename).
+`commitAtomic opts ed targetPath` commits via [`FileIo.withAtomicFile`](../../io/sig/FILE_IO.md#val-withatomicfile) (sibling temp + atomic [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename)).
 
 ### <a name="val-appendtofile"></a>`appendToFile`
 

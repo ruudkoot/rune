@@ -195,7 +195,7 @@ struct
       (case (lang, dir) of (SOME tg, SOME _) => Bcp47.isValid tg | _ => false)
     else if Option.isSome lang orelse Option.isSome dir then false
     else if datatypeIri = RdfVocab.rdfJson then
-      ((ignore (Json.decode lex); true) handle Json.Syntax _ => false)
+      ((ignore (Json.decode lex); true) handle JsonPos.JsonError _ => false)
     else if datatypeIri = RdfVocab.rdfXmlLiteral then
       ((ignore (Xml.parseFragment XmlConfig.default lex); true) handle XmlPos.XmlError _ => false)
     else if datatypeIri = RdfVocab.rdfHtml then true

@@ -9,13 +9,11 @@ documented when a comment describes it, alone or together with the entry before 
 | [`BLAKE2`](sig/BLAKE2.md) | 9 | 9 | 100% | 5 | 5 |
 | [`CONSTANT_TIME`](sig/CONSTANT_TIME.md) | 9 | 9 | 100% | 9 | 9 |
 | [`DIGEST`](sig/DIGEST.md) | 12 | 12 | 100% | 7 | 7 |
-| [`FNV1A`](sig/FNV1A.md) | 13 | 13 | 100% | 11 | 11 |
 | [`HKDF`](sig/HKDF.md) | 4 | 4 | 100% | 3 | 3 |
-| [`HMAC`](sig/HMAC.md) | 4 | 4 | 100% | 3 | 3 |
-| [`MURMUR2`](sig/MURMUR2.md) | 1 | 1 | 100% | 1 | 1 |
+| [`HMAC`](sig/HMAC.md) | 9 | 9 | 100% | 7 | 7 |
 | [`PBKDF2`](sig/PBKDF2.md) | 1 | 1 | 100% | 1 | 1 |
 | [`XOF`](sig/XOF.md) | 9 | 9 | 100% | 5 | 5 |
-| **all** | 62 | 62 | 100% | 45 | 45 |
+| **all** | 53 | 53 | 100% | 37 | 37 |
 
 ## Members a signature describes
 
@@ -24,17 +22,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-35 structures have a page, with 263 members, of which 263 (100%) are described by a signature.
+33 structures have a page, with 289 members, of which 289 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 20 of them, in [`BLAKE2`](sig/BLAKE2.md) (1), [`CONSTANT_TIME`](sig/CONSTANT_TIME.md) (8), [`DIGEST`](sig/DIGEST.md) (1), [`FNV1A`](sig/FNV1A.md) (2), [`HKDF`](sig/HKDF.md) (1), [`HMAC`](sig/HMAC.md) (3), [`MURMUR2`](sig/MURMUR2.md) (1), [`PBKDF2`](sig/PBKDF2.md) (1), [`XOF`](sig/XOF.md) (2).
-
-## Laws that are run
-
-Every law is elaborated when these pages are made, with its variables typed and given an arbitrary
-to draw them from, and `make test-laws` holds it at every structure that implements its signature: 1 of them, in [`HMAC`](sig/HMAC.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 14 of them, in [`BLAKE2`](sig/BLAKE2.md) (1), [`CONSTANT_TIME`](sig/CONSTANT_TIME.md) (8), [`DIGEST`](sig/DIGEST.md) (1), [`HKDF`](sig/HKDF.md) (1), [`PBKDF2`](sig/PBKDF2.md) (1), [`XOF`](sig/XOF.md) (2).
 
 ---
 

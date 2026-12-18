@@ -5,7 +5,7 @@
    copying all untouched, renamed, and metadata-only entries raw with zero
    decompression or recompression.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature ZIP_EDITOR =
 sig
   (* Mutable transactional edit session over an existing (or empty) archive. *)
@@ -84,6 +84,12 @@ sig
   (* `replaceFile ed (name, diskPath)` queues replacing an existing entry's content streamed from `diskPath`. *)
   val replaceFile : editor -> string * string -> unit
 
+  (* `updateBytes ed (hdr, data)` adds `hdr` or replaces an existing entry only when `hdr` is newer or differs in size, returning `true` iff modified. *)
+  val updateBytes : editor -> Zip.entry_header * Word8Vector.vector -> bool
+
+  (* `freshenBytes ed (hdr, data)` replaces an existing entry only when `hdr` is newer or differs in size (no-op if absent), returning `true` iff modified. *)
+  val freshenBytes : editor -> Zip.entry_header * Word8Vector.vector -> bool
+
   (* `remove ed name` queues removing all entries named `name`, returning `true` if any matched. *)
   val remove : editor -> string -> bool
 
@@ -95,6 +101,9 @@ sig
 
   (* `rename ed {from, to}` queues renaming entry `from` to `to` (copying compressed payload raw without recompression). *)
   val rename : editor -> {from : string, to : string} -> unit
+
+  (* `stripPaths ed` strips directory prefixes from all non-removed original/replaced entries, returning the count renamed. *)
+  val stripPaths : editor -> int
 
   (* `setMetadata ed (name, patch)` queues updating metadata on entry `name` (raw copy when compression/encryption is unchanged). *)
   val setMetadata : editor -> string * metadata_patch -> unit
@@ -116,7 +125,7 @@ sig
   (* `commitToFile opts ed outPath` writes the updated archive to `outPath` (leaving the source intact). *)
   val commitToFile : Zip.write_options -> editor -> string -> unit
 
-  (* `commitAtomic opts ed targetPath` writes to a sibling temporary file in `targetPath`'s directory and atomically replaces `targetPath` via `OS.FileSys.rename`. *)
+  (* `commitAtomic opts ed targetPath` commits via `FileIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`). *)
   val commitAtomic : Zip.write_options -> editor -> string -> unit
 
   (* `appendToFile opts path additions` appends `additions` in O(new_bytes + CD_size) without copying existing payloads.

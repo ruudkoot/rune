@@ -10,36 +10,6 @@ struct
 
   fun fail (code, msg) = raise CryptoError {code = code, message = msg}
 
-  (* Streaming HMAC-SHA1 over lib/digest's Sha1 for chunked WinZip AE-1/AE-2 authentication *)
-  type hmac_stream = {
-    inner : Sha1.context ref,
-    opadKey : Word8Vector.vector
-  }
-
-  fun newHmacStream (key : Word8Vector.vector) : hmac_stream =
-    let
-      val kNorm =
-        if Word8Vector.length key > 64 then Sha1.digestBytes key else key
-      val kLen = Word8Vector.length kNorm
-      fun keyByte i = if i < kLen then Word8Vector.sub (kNorm, i) else 0w0
-      val ipad = Word8Vector.tabulate (64, fn i => Word8.xorb (keyByte i, 0wx36))
-      val opad = Word8Vector.tabulate (64, fn i => Word8.xorb (keyByte i, 0wx5C))
-    in
-      {inner = ref (Sha1.updateBytes (Sha1.empty, ipad)),
-       opadKey = opad}
-    end
-
-  fun updateHmacStream ({inner, ...} : hmac_stream, sl : Word8VectorSlice.slice) : unit =
-    inner := Sha1.updateSlice (!inner, sl)
-
-  fun finishHmacStream ({inner, opadKey} : hmac_stream) : Word8Vector.vector =
-    let
-      val innerDig = Sha1.finishBytes (!inner)
-      val outerCtx = Sha1.updateBytes (Sha1.updateBytes (Sha1.empty, opadKey), innerDig)
-    in
-      Sha1.finishBytes outerCtx
-    end
-
   (* ---- PBKDF2-HMAC-SHA1 (delegated to lib/digest Pbkdf2Sha1) ---- *)
 
   fun pbkdf2HmacSha1 {password, salt, iterations, dkLen} : Word8Vector.vector =
@@ -68,7 +38,7 @@ struct
         ctr : Word8Array.array,
         ks : Word8Array.array,
         ksPos : int ref,
-        hmac : hmac_stream
+        hmac : HmacSha1.state ref
       }
 
   fun tradUpdateKeys (k0 : Word32.word ref, k1 : Word32.word ref, k2 : Word32.word ref, b : Word8.word) =
@@ -128,30 +98,52 @@ struct
           TradCipher {encrypting = false, k0 = k0, k1 = k1, k2 = k2}
       end
 
-  fun newTraditionalEncryptor {password, checkByte, rng} =
+  fun newTraditionalEncryptorWith {password : string, checkByte : Word8.word, rng : Random.gen option} =
     let
       val (k0, k1, k2) = initTradKeys password
       val hdr = Word8Array.array (12, 0w0)
-      fun fill (i, g) =
-        if i >= 11 then g
+      val (randBytes, rng') =
+        case rng of
+          NONE => (CryptoRandom.osBytes 11, NONE)
+        | SOME g0 =>
+            let
+              val a = Word8Array.array (11, 0w0)
+              fun draw (i, g) =
+                if i >= 11 then g
+                else
+                  let val (r, g') = Random.int (0, 255) g
+                  in Word8Array.update (a, i, Word8.fromInt r); draw (i + 1, g') end
+              val g1 = draw (0, g0)
+            in
+              (Word8Array.vector a, SOME g1)
+            end
+      fun fill i =
+        if i >= 11 then ()
         else
           let
-            val (r, g') = Random.int (0, 255) g
-            val p = Word8.fromInt r
+            val p = Word8Vector.sub (randBytes, i)
             val c = Word8.xorb (p, tradKeyByte (!k2))
           in
             tradUpdateKeys (k0, k1, k2, p);
             Word8Array.update (hdr, i, c);
-            fill (i + 1, g')
+            fill (i + 1)
           end
-      val g' = fill (0, rng)
+      val () = fill 0
       val c11 = Word8.xorb (checkByte, tradKeyByte (!k2))
       val () = tradUpdateKeys (k0, k1, k2, checkByte)
       val () = Word8Array.update (hdr, 11, c11)
     in
       {cipher = TradCipher {encrypting = true, k0 = k0, k1 = k1, k2 = k2},
        header12 = Word8Array.vector hdr,
-       rng = g'}
+       rng = rng'}
+    end
+
+  fun newTraditionalEncryptor {password, checkByte, rng} =
+    let
+      val {cipher, header12, rng = rOpt} =
+        newTraditionalEncryptorWith {password = password, checkByte = checkByte, rng = SOME rng}
+    in
+      {cipher = cipher, header12 = header12, rng = Option.valOf rOpt}
     end
 
   fun saltLength s =
@@ -206,22 +198,29 @@ struct
           ctr = initCtr (),
           ks = Word8Array.array (16, 0w0),
           ksPos = ref 16,
-          hmac = newHmacStream macKey
+          hmac = ref (HmacSha1.init macKey)
         }
     end
 
-  fun newAesEncryptor {password, strength, rng} =
+  fun newAesEncryptorWith {password : string, strength : ZipFormat.aes_strength, rng : Random.gen option} =
     let
       val sLen = saltLength strength
       val kLen = keyLength strength
-      val saltArr = Word8Array.array (sLen, 0w0)
-      fun drawSalt (i, g) =
-        if i >= sLen then g
-        else
-          let val (r, g') = Random.int (0, 255) g
-          in Word8Array.update (saltArr, i, Word8.fromInt r); drawSalt (i + 1, g') end
-      val rng' = drawSalt (0, rng)
-      val salt = Word8Array.vector saltArr
+      val (salt, rng') =
+        case rng of
+          NONE => (CryptoRandom.osBytes sLen, NONE)
+        | SOME g0 =>
+            let
+              val saltArr = Word8Array.array (sLen, 0w0)
+              fun drawSalt (i, g) =
+                if i >= sLen then g
+                else
+                  let val (r, g') = Random.int (0, 255) g
+                  in Word8Array.update (saltArr, i, Word8.fromInt r); drawSalt (i + 1, g') end
+              val g1 = drawSalt (0, g0)
+            in
+              (Word8Array.vector saltArr, SOME g1)
+            end
       val dk = pbkdf2HmacSha1 {password = password, salt = salt, iterations = 1000, dkLen = 2 * kLen + 2}
       val encKey = Word8VectorSlice.vector (Word8VectorSlice.slice (dk, 0, SOME kLen))
       val macKey = Word8VectorSlice.vector (Word8VectorSlice.slice (dk, kLen, SOME kLen))
@@ -233,11 +232,19 @@ struct
          ctr = initCtr (),
          ks = Word8Array.array (16, 0w0),
          ksPos = ref 16,
-         hmac = newHmacStream macKey
+         hmac = ref (HmacSha1.init macKey)
        },
        salt = salt,
        pwdVerify = pwdVerify,
        rng = rng'}
+    end
+
+  fun newAesEncryptor {password, strength, rng} =
+    let
+      val {cipher, salt, pwdVerify, rng = rOpt} =
+        newAesEncryptorWith {password = password, strength = strength, rng = SOME rng}
+    in
+      {cipher = cipher, salt = salt, pwdVerify = pwdVerify, rng = Option.valOf rOpt}
     end
 
   fun processChunk (c : cipher, sl : Word8VectorSlice.slice) : Word8Vector.vector =
@@ -269,7 +276,7 @@ struct
         | AesCipher {encrypting, key, ctr, ks, ksPos, hmac} =>
             let
               (* On decrypt, authenticate incoming ciphertext BEFORE decrypting *)
-              val () = if not encrypting then updateHmacStream (hmac, sl) else ()
+              val () = if not encrypting then hmac := HmacSha1.updateSlice (!hmac, sl) else ()
               val out = Word8Array.array (len, 0w0)
               fun loop i =
                 if i >= len then ()
@@ -291,7 +298,7 @@ struct
               val () = loop 0
               val outVec = Word8Array.vector out
               (* On encrypt, authenticate outgoing ciphertext *)
-              val () = if encrypting then updateHmacStream (hmac, Word8VectorSlice.full outVec) else ()
+              val () = if encrypting then hmac := HmacSha1.updateSlice (!hmac, Word8VectorSlice.full outVec) else ()
             in
               outVec
             end
@@ -301,7 +308,7 @@ struct
     case c of
       TradCipher _ => Word8Vector.fromList []
     | AesCipher {hmac, ...} =>
-        let val full20 = finishHmacStream hmac
+        let val full20 = HmacSha1.finish (!hmac)
         in Word8VectorSlice.vector (Word8VectorSlice.slice (full20, 0, SOME 10)) end
 
   fun verifyAuthTag (c : cipher, expectedTag10 : Word8Vector.vector) : unit =

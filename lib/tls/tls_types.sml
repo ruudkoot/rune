@@ -142,15 +142,15 @@ struct
 
   fun suiteHash s =
     case s of
-      Tls13Aes256GcmSha384           => Kdf.KdfSha384
-    | Tls12EcdheEcdsaAes256GcmSha384 => Kdf.KdfSha384
-    | Tls12EcdheRsaAes256GcmSha384   => Kdf.KdfSha384
-    | _                              => Kdf.KdfSha256
+      Tls13Aes256GcmSha384           => CryptoHash.Sha384
+    | Tls12EcdheEcdsaAes256GcmSha384 => CryptoHash.Sha384
+    | Tls12EcdheRsaAes256GcmSha384   => CryptoHash.Sha384
+    | _                              => CryptoHash.Sha256
 
   fun suiteHashLen s =
     case suiteHash s of
-      Kdf.KdfSha384 => 48
-    | _             => 32
+      CryptoHash.Sha384 => 48
+    | _                 => 32
 
   fun suiteAead s =
     case s of

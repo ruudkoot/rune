@@ -151,17 +151,24 @@ struct
       val (ch, _, _, planeMin, total) = validateSpec (frames, sampleRate, format, layout)
       val n = Word8Vector.length bytes
       val () = if offset < 0 then fail (InvalidBufferSize, "negative byte offset") else ()
+      val nInf = IntInf.fromInt n
+      val offInf = IntInf.fromInt offset
       val effStride =
         case packing of
           Interleaved =>
-            (if offset + total > n then fail (InvalidBufferSize, "backing buffer too small for interleaved audio") else (); 0)
+            (if IntInf.> (IntInf.+ (offInf, IntInf.fromInt total), nInf) then
+               fail (InvalidBufferSize, "backing buffer too small for interleaved audio")
+             else (); 0)
         | Planar =>
             let
               val () = if planeStride < planeMin then fail (InvalidStride, "planeStride smaller than plane byte length") else ()
-              val needed =
-                if ch = 0 orelse frames = 0 then 0
-                else (ch - 1) * planeStride + planeMin
-              val () = if offset + needed > n then fail (InvalidBufferSize, "backing buffer too small for planar audio") else ()
+              val neededInf =
+                if ch = 0 orelse frames = 0 then IntInf.fromInt 0
+                else IntInf.+ (IntInf.* (IntInf.fromInt (ch - 1), IntInf.fromInt planeStride), IntInf.fromInt planeMin)
+              val () =
+                if IntInf.> (IntInf.+ (offInf, neededInf), nInf) then
+                  fail (InvalidBufferSize, "backing buffer too small for planar audio")
+                else ()
             in planeStride end
     in {
       bytes = bytes, offset = offset, planeStride = effStride,
@@ -202,7 +209,7 @@ struct
     case #packing a of
       Planar => fail (IncompatibleSpec, "frameSlice requires Interleaved packing")
     | Interleaved =>
-        if start < 0 orelse length < 0 orelse start + length > #frames a then
+        if start < 0 orelse length < 0 orelse start > #frames a orelse length > #frames a - start then
           fail (OutOfBounds, "frameSlice range out of bounds")
         else
           let val bpf = bytesPerFrame a
@@ -291,7 +298,7 @@ struct
   (* ---- Lossless Discrete Structural Operations ---- *)
 
   fun sliceFrames (a : t, {start, length}) : t =
-    if start < 0 orelse length < 0 orelse start + length > #frames a then
+    if start < 0 orelse length < 0 orelse start > #frames a orelse length > #frames a - start then
       fail (OutOfBounds, "sliceFrames range out of bounds")
     else
       case #packing a of
@@ -752,7 +759,15 @@ struct
       layout = #layout b, channels = #channels b, packing = #packing b
     }
 
-    val freeze = snapshot
+    fun withBuffer spec (f : buffer -> unit) : t =
+      let
+        val b = create spec
+        val () = f b
+      in
+        {bytes = Word8Array.vector (#bytes b), offset = 0, planeStride = #planeStride b,
+         frames = #frames b, sampleRate = #sampleRate b, format = #format b,
+         layout = #layout b, channels = #channels b, packing = #packing b}
+      end
 
     fun getSampleF64 (b : buffer, fr : int, ch : int) : real =
       if fr < 0 orelse fr >= #frames b orelse ch < 0 orelse ch >= #channels b then
@@ -769,7 +784,7 @@ struct
         fail (OutOfBounds, "buffer sample coordinate out of bounds")
       else
         case #format b of
-          S16 => P.arrGetI16LE (#bytes b, bufOffset (b, fr, ch))
+          S16 => Binary.getI16LEArr (#bytes b, bufOffset (b, fr, ch))
         | _ => P.clampInt (~32768, 32767, P.roundToInt (P.clampReal (~1.0, 1.0, getSampleF64 (b, fr, ch)) * 32768.0))
 
     fun setSampleS16 (b : buffer, fr : int, ch : int, s : int) : unit =
@@ -792,7 +807,7 @@ struct
             val byteLen = Word8VectorSlice.length sl
             val () = if byteLen mod bpf <> 0 then fail (InvalidBufferSize, "slice byte length not a multiple of bytesPerFrame") else ()
             val nFr = byteLen div bpf
-            val () = if dstStart < 0 orelse dstStart + nFr > #frames b then fail (OutOfBounds, "destination frame range out of bounds") else ()
+            val () = if dstStart < 0 orelse dstStart > #frames b orelse nFr > #frames b - dstStart then fail (OutOfBounds, "destination frame range out of bounds") else ()
           in
             Word8ArraySlice.copyVec {src = sl, dst = #bytes b, di = dstStart * bpf}
           end
@@ -801,25 +816,35 @@ struct
       let
         val ch = #channels dst
         val () =
-          if #channels src <> ch then fail (IncompatibleSpec, "mixInto channel count mismatch")
+          if #sampleRate src <> #sampleRate dst orelse #channels src <> ch then
+            fail (IncompatibleSpec, "mixInto sampleRate or channel count mismatch")
           else ()
-        val srcFr = #frames src
-        val dstMax = #frames dst
-        val startSrc = if dstFrame < 0 then ~dstFrame else 0
-        val startDst = if dstFrame < 0 then 0 else dstFrame
-        val count = Int.min (srcFr - startSrc, dstMax - startDst)
-        fun lp i =
-          if i >= count then ()
-          else
-            let
-              fun lpC c =
-                if c >= ch then ()
-                else
-                  let
-                    val cur = getSampleF64 (dst, startDst + i, c)
-                    val add = outerGetSampleF64 (src, startSrc + i, c) * gain
-                  in setSampleF64 (dst, startDst + i, c, cur + add); lpC (c + 1) end
-            in lpC 0; lp (i + 1) end
-      in if count > 0 then lp 0 else () end
+        val srcFr = IntInf.fromInt (#frames src)
+        val dstMax = IntInf.fromInt (#frames dst)
+        val dstF = IntInf.fromInt dstFrame
+        val startSrcInf = if dstFrame < 0 then IntInf.~ dstF else IntInf.fromInt 0
+        val startDstInf = if dstFrame < 0 then IntInf.fromInt 0 else dstF
+        val countInf = IntInf.min (IntInf.- (srcFr, startSrcInf), IntInf.- (dstMax, startDstInf))
+      in
+        if IntInf.<= (countInf, IntInf.fromInt 0) then ()
+        else
+          let
+            val count = IntInf.toInt countInf
+            val startSrc = IntInf.toInt startSrcInf
+            val startDst = IntInf.toInt startDstInf
+            fun lp i =
+              if i >= count then ()
+              else
+                let
+                  fun lpC c =
+                    if c >= ch then ()
+                    else
+                      let
+                        val cur = getSampleF64 (dst, startDst + i, c)
+                        val add = outerGetSampleF64 (src, startSrc + i, c) * gain
+                      in setSampleF64 (dst, startDst + i, c, cur + add); lpC (c + 1) end
+                in lpC 0; lp (i + 1) end
+          in lp 0 end
+      end
   end
 end

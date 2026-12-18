@@ -6,7 +6,7 @@
    device/FIFO rejection, setuid/setgid stripping, and `Tar.limits` quotas
    across regular files and expanded sparse holes.
 
-   Area: Compression *)
+   Area: Compression and archives *)
 signature TAR_FS =
 sig
   (* Policy when an extraction target path already exists on disk (shared with `ArchiveFs`). *)
@@ -18,26 +18,14 @@ sig
   (* Policy for symbolic links encountered during directory packing (shared with `ArchiveFs`). *)
   datatype symlink_pack_policy = datatype ArchiveFs.symlink_pack_policy
 
-  (* Policy for hard links (`TypeHardlink`) encountered during extraction. *)
-  datatype hardlink_extract_policy =
-      HardlinkReject
-    | HardlinkIgnore
-    | HardlinkExtractSafe
+  (* Policy for hard links (`TypeHardlink`) encountered during extraction (shared with `ArchiveFs`). *)
+  datatype hardlink_extract_policy = datatype ArchiveFs.hardlink_extract_policy
 
-  (* Policy for device nodes and FIFOs (`TypeCharDev`, `TypeBlockDev`, `TypeFifo`) during extraction. *)
-  datatype special_file_policy =
-      SpecialReject
-    | SpecialIgnore
+  (* Policy for device nodes and FIFOs (`TypeCharDev`, `TypeBlockDev`, `TypeFifo`) during extraction (shared with `ArchiveFs`). *)
+  datatype special_file_policy = datatype ArchiveFs.special_file_policy
 
-  (* Summary returned by TAR directory extraction routines. *)
-  type extract_report = {
-    filesExtracted : int,
-    dirsCreated : int,
-    symlinksCreated : int,
-    hardlinksCreated : int,
-    entriesSkipped : int,
-    bytesWritten : IntInf.int
-  }
+  (* Summary returned by TAR directory extraction routines (shared with `ArchiveFs`). *)
+  type extract_report = ArchiveFs.extract_report
 
   (* Options for extracting a tarball to a directory. *)
   type extract_options = {

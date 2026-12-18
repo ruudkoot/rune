@@ -1,6 +1,6 @@
 # signature CRYPTO_AEAD
 
-[Cryptographic Primitives](../README.md) &rsaquo; Cryptography &rsaquo; **CRYPTO_AEAD**
+[Cryptographic Primitives](../README.md) &rsaquo; Cryptography and digests &rsaquo; **CRYPTO_AEAD**
 
 |  |  |
 | --- | --- |
@@ -132,6 +132,8 @@ val prepare : alg * Word8Vector.vector -> ctx
 ```
 
 `prepare (alg, key)` validates `key` length and pre-expands per-key state for `alg`.
+
+**Raises** [`CryptoError.CryptoError`](../sig/CRYPTO_ERROR.md#exn-cryptoerror) (`"AEAD-KEY-LEN"`) if key length is invalid.
 
 ### <a name="val-algof"></a>`algOf`
 

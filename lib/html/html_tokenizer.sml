@@ -1,6 +1,6 @@
-(* WHATWG HTML Living Standard §13.2.5 tokenizer state machine, push decoder and
+(* WHATWG HTML Living Standard section 13.2.5 tokenizer state machine, push decoder and
    pull reader, shared by HtmlStream (streaming tokenization) and HtmlTree,
-   which drives the tokenizer state from tree construction (§13.2.6) through the
+   which drives the tokenizer state from tree construction (section 13.2.6) through the
    synchronous sink of `drive`. Internal to the library. *)
 
 structure HtmlTokenizer =
@@ -177,26 +177,36 @@ struct
     sawCR : bool ref,
     pendingTokens : (token * HtmlPos.span) list ref,
     errors : HtmlPos.error list ref,
-    curTagName : string ref,
+    curTagName : CharBuf.t,
     curIsEndTag : bool ref,
     curAttrs : (string * string) list ref,
-    curAttrName : string ref,
-    curAttrVal : string ref,
+    curAttrCount : int ref,
+    curAttrName : CharBuf.t,
+    curAttrVal : CharBuf.t,
     curSelfClosing : bool ref,
-    curComment : string ref,
+    curComment : CharBuf.t,
     curDoctypeName : string option ref,
     curPublicId : string option ref,
     curSystemId : string option ref,
     curForceQuirks : bool ref,
-    tempBuffer : string ref,
-    charBuf : string ref,
+    tempBuffer : CharBuf.t,
+    charBuf : CharBuf.t,
     numRefCode : int ref,
     lastStartTag : string option ref,
     allowCdata : bool ref,
     inHead : bool ref,
-    bytesProcessed : int ref,
+    bytesProcessed : IntInf.int ref,
     sink : (token * HtmlPos.span -> unit) option ref
   }
+
+  fun cloneBuf (b : CharBuf.t) : CharBuf.t =
+    let
+      val n = CharBuf.length b
+      val b' = CharBuf.new (Int.max (32, n))
+      val () = if n > 0 then CharBuf.pushString (b', CharBuf.toString b) else ()
+    in
+      b'
+    end
 
   fun cloneDecoder (dec : push_decoder) : push_decoder =
     {
@@ -211,19 +221,20 @@ struct
       sawCR = ref (!(#sawCR dec)),
       pendingTokens = ref (!(#pendingTokens dec)),
       errors = ref (!(#errors dec)),
-      curTagName = ref (!(#curTagName dec)),
+      curTagName = cloneBuf (#curTagName dec),
       curIsEndTag = ref (!(#curIsEndTag dec)),
       curAttrs = ref (!(#curAttrs dec)),
-      curAttrName = ref (!(#curAttrName dec)),
-      curAttrVal = ref (!(#curAttrVal dec)),
+      curAttrCount = ref (!(#curAttrCount dec)),
+      curAttrName = cloneBuf (#curAttrName dec),
+      curAttrVal = cloneBuf (#curAttrVal dec),
       curSelfClosing = ref (!(#curSelfClosing dec)),
-      curComment = ref (!(#curComment dec)),
+      curComment = cloneBuf (#curComment dec),
       curDoctypeName = ref (!(#curDoctypeName dec)),
       curPublicId = ref (!(#curPublicId dec)),
       curSystemId = ref (!(#curSystemId dec)),
       curForceQuirks = ref (!(#curForceQuirks dec)),
-      tempBuffer = ref (!(#tempBuffer dec)),
-      charBuf = ref (!(#charBuf dec)),
+      tempBuffer = cloneBuf (#tempBuffer dec),
+      charBuf = cloneBuf (#charBuf dec),
       numRefCode = ref (!(#numRefCode dec)),
       lastStartTag = ref (!(#lastStartTag dec)),
       allowCdata = ref (!(#allowCdata dec)),
@@ -259,30 +270,75 @@ struct
         sawCR = ref false,
         pendingTokens = ref [],
         errors = ref [],
-        curTagName = ref "",
+        curTagName = CharBuf.new 32,
         curIsEndTag = ref false,
         curAttrs = ref [],
-        curAttrName = ref "",
-        curAttrVal = ref "",
+        curAttrCount = ref 0,
+        curAttrName = CharBuf.new 32,
+        curAttrVal = CharBuf.new 64,
         curSelfClosing = ref false,
-        curComment = ref "",
+        curComment = CharBuf.new 64,
         curDoctypeName = ref NONE,
         curPublicId = ref NONE,
         curSystemId = ref NONE,
         curForceQuirks = ref false,
-        tempBuffer = ref "",
-        charBuf = ref "",
+        tempBuffer = CharBuf.new 32,
+        charBuf = CharBuf.new 256,
         numRefCode = ref 0,
         lastStartTag = ref lTag,
         allowCdata = ref cdata,
         inHead = ref false,
-        bytesProcessed = ref 0,
+        bytesProcessed = ref (IntInf.fromInt 0),
         sink = ref NONE
       }
     end
 
   fun pushDecoder cfg = initialDecoder (cfg, TrackContext)
   fun pushDecoderWith cfg mode = initialDecoder (cfg, mode)
+
+  fun checkTokenBytes (dec : push_decoder, b : CharBuf.t, extra : int) : unit =
+    case #maxTokenBytes (HtmlConfig.limitsOf (#cfg dec)) of
+        SOME maxB =>
+          if CharBuf.length b + extra > maxB then
+            raise HtmlPos.HtmlError {
+              category = HtmlPos.Limit,
+              code = "max-token-bytes-exceeded",
+              message = "maximum token byte size exceeded (" ^ Int.toString maxB ^ ")",
+              span = makeSpan (HtmlConfig.sourceNameOf (#cfg dec), !(#spanStart dec), !(#pos dec)),
+              context = NONE
+            }
+          else ()
+      | NONE => ()
+
+  fun pushCharBuf (dec : push_decoder, b : CharBuf.t, c : char) : unit =
+    (checkTokenBytes (dec, b, 1); CharBuf.pushChar (b, c))
+
+  fun pushStrBuf (dec : push_decoder, b : CharBuf.t, s : string) : unit =
+    (checkTokenBytes (dec, b, String.size s); CharBuf.pushString (b, s))
+
+  fun setCharBuf (dec : push_decoder, b : CharBuf.t, c : char) : unit =
+    (CharBuf.clear b; checkTokenBytes (dec, b, 1); CharBuf.pushChar (b, c))
+
+  fun setStrBuf (dec : push_decoder, b : CharBuf.t, s : string) : unit =
+    (CharBuf.clear b; checkTokenBytes (dec, b, String.size s); CharBuf.pushString (b, s))
+
+  fun pushCpBuf (dec : push_decoder, b : CharBuf.t, cp : int) : unit =
+    if cp < 128 then pushCharBuf (dec, b, chr cp)
+    else pushStrBuf (dec, b, Utf8.encode cp)
+
+  fun checkInputBytes (dec : push_decoder) : unit =
+    case #maxInputBytes (HtmlConfig.limitsOf (#cfg dec)) of
+        SOME maxB =>
+          if !(#bytesProcessed dec) > IntInf.fromInt maxB then
+            raise HtmlPos.HtmlError {
+              category = HtmlPos.Limit,
+              code = "max-input-bytes-exceeded",
+              message = "maximum input byte size exceeded (" ^ Int.toString maxB ^ ")",
+              span = makeSpan (HtmlConfig.sourceNameOf (#cfg dec), !(#pos dec), !(#pos dec)),
+              context = NONE
+            }
+          else ()
+      | NONE => ()
 
   fun addError (dec : push_decoder, code, msg) : unit =
     let
@@ -292,7 +348,8 @@ struct
         category = HtmlPos.Tokenize,
         code = code,
         message = msg,
-        span = sp
+        span = sp,
+        context = NONE
       }
     in
       if HtmlConfig.strictErrorsOf (#cfg dec) then
@@ -309,7 +366,8 @@ struct
                     category = HtmlPos.Limit,
                     code = "max-errors-exceeded",
                     message = "maximum parse errors exceeded",
-                    span = sp
+                    span = sp,
+                    context = NONE
                   }
                 else
                   #errors dec := err :: curErrs
@@ -326,31 +384,29 @@ struct
       | NONE => #pendingTokens dec := item :: !(#pendingTokens dec)
 
   fun flushChars (dec : push_decoder) : unit =
-    if size (!(#charBuf dec)) = 0 then ()
-    else
-      let
-        val tok = Characters (!(#charBuf dec))
-        val sp = makeSpan (HtmlConfig.sourceNameOf (#cfg dec), !(#spanStart dec), !(#pos dec))
-      in
-        #charBuf dec := "";
-        #spanStart dec := !(#pos dec);
-        deliver (dec, (tok, sp))
-      end
+    let val b = #charBuf dec in
+      if CharBuf.isEmpty b then ()
+      else
+        let
+          val tok = Characters (CharBuf.toString b)
+          val sp = makeSpan (HtmlConfig.sourceNameOf (#cfg dec), !(#spanStart dec), !(#pos dec))
+        in
+          CharBuf.clear b;
+          #spanStart dec := !(#pos dec);
+          deliver (dec, (tok, sp))
+        end
+    end
 
   fun appendChar (dec : push_decoder, c : char) : unit =
-    let
-      val s = !(#charBuf dec)
-    in
-      if size s = 0 then #spanStart dec := !(#pos dec) else ();
-      #charBuf dec := s ^ str c
+    let val b = #charBuf dec in
+      if CharBuf.isEmpty b then #spanStart dec := !(#pos dec) else ();
+      pushCharBuf (dec, b, c)
     end
 
   fun appendString (dec : push_decoder, strVal : string) : unit =
-    let
-      val s = !(#charBuf dec)
-    in
-      if size s = 0 then #spanStart dec := !(#pos dec) else ();
-      #charBuf dec := s ^ strVal
+    let val b = #charBuf dec in
+      if CharBuf.isEmpty b then #spanStart dec := !(#pos dec) else ();
+      pushStrBuf (dec, b, strVal)
     end
 
   fun emitToken (dec : push_decoder, tok : token) : unit =
@@ -363,15 +419,29 @@ struct
     end
 
   fun commitCurrentAttr (dec : push_decoder) : unit =
-    if !(#curAttrName dec) = "" then ()
+    if CharBuf.isEmpty (#curAttrName dec) then ()
     else
       let
-        val name = !(#curAttrName dec)
-        val value = !(#curAttrVal dec)
+        val () =
+          case #maxAttributes (HtmlConfig.limitsOf (#cfg dec)) of
+              SOME maxA =>
+                if !(#curAttrCount dec) >= maxA then
+                  raise HtmlPos.HtmlError {
+                    category = HtmlPos.Limit,
+                    code = "max-attributes-exceeded",
+                    message = "maximum attribute count exceeded (" ^ Int.toString maxA ^ ")",
+                    span = makeSpan (HtmlConfig.sourceNameOf (#cfg dec), !(#spanStart dec), !(#pos dec)),
+                    context = NONE
+                  }
+                else ()
+            | NONE => ()
+        val name = CharBuf.toString (#curAttrName dec)
+        val value = CharBuf.toString (#curAttrVal dec)
       in
         #curAttrs dec := (name, value) :: !(#curAttrs dec);
-        #curAttrName dec := "";
-        #curAttrVal dec := ""
+        #curAttrCount dec := !(#curAttrCount dec) + 1;
+        CharBuf.clear (#curAttrName dec);
+        CharBuf.clear (#curAttrVal dec)
       end
 
   fun finishTagToken (dec : push_decoder) : unit =
@@ -388,7 +458,7 @@ struct
             end
       val (attrs, hadDup) = filterDup (rawAttrs, [], [])
       val () = if hadDup then addError (dec, "duplicate-attribute", "duplicate attribute name") else ()
-      val tagName = !(#curTagName dec)
+      val tagName = CharBuf.toString (#curTagName dec)
       val isEnd = !(#curIsEndTag dec)
       val tok =
         if isEnd then
@@ -398,7 +468,7 @@ struct
 
       (* The next state and the last start tag are settled before the token is
          delivered, so a driving sink (tree construction) can override the
-         state the tokenizer continues in (WHATWG §13.2.6). *)
+         state the tokenizer continues in (WHATWG section 13.2.6). *)
       val () =
         if tagName = "head" then #inHead dec := not isEnd
         else if tagName = "body" andalso not isEnd then #inHead dec := false
@@ -417,20 +487,21 @@ struct
           | _ => S_Data
     in
       #state dec := nextState;
-      #curTagName dec := "";
+      CharBuf.clear (#curTagName dec);
       #curIsEndTag dec := false;
       #curAttrs dec := [];
-      #curAttrName dec := "";
-      #curAttrVal dec := "";
+      #curAttrCount dec := 0;
+      CharBuf.clear (#curAttrName dec);
+      CharBuf.clear (#curAttrVal dec);
       #curSelfClosing dec := false;
-      #tempBuffer dec := "";
+      CharBuf.clear (#tempBuffer dec);
       if not isEnd then #lastStartTag dec := SOME tagName else ();
       emitToken (dec, tok)
     end
 
   fun isAppropriateEndTag (dec : push_decoder) : bool =
     case !(#lastStartTag dec) of
-        SOME lTag => toLowerStr (!(#curTagName dec)) = toLowerStr lTag
+        SOME lTag => toLowerStr (CharBuf.toString (#curTagName dec)) = toLowerStr lTag
       | NONE => false
 
   (* Appends code point `cp` as script data text: NULL becomes U+FFFD with an
@@ -456,10 +527,10 @@ struct
      the data in `curComment`. *)
   fun emitProcessingInstruction (dec : push_decoder) : unit =
     let
-      val tok = ProcessingInstruction {target = !(#curTagName dec), data = !(#curComment dec)}
+      val tok = ProcessingInstruction {target = CharBuf.toString (#curTagName dec), data = CharBuf.toString (#curComment dec)}
     in
-      #curTagName dec := "";
-      #curComment dec := "";
+      CharBuf.clear (#curTagName dec);
+      CharBuf.clear (#curComment dec);
       emitToken (dec, tok)
     end
 
@@ -539,14 +610,15 @@ struct
               (#state dec := S_EndTagOpen; false)
             else if isAlpha ch then
               (#state dec := S_TagName;
-               #curTagName dec := str (toLowerChar ch);
+               setCharBuf (dec, #curTagName dec, toLowerChar ch);
                #curIsEndTag dec := false;
                #curAttrs dec := [];
-               #curAttrName dec := "";
-               #curAttrVal dec := "";
+               #curAttrCount dec := 0;
+               CharBuf.clear (#curAttrName dec);
+               CharBuf.clear (#curAttrVal dec);
                #curSelfClosing dec := false; false)
             else if ch = #"?" then
-              (#tempBuffer dec := "";
+              (CharBuf.clear (#tempBuffer dec);
                #state dec := S_ProcessingInstructionOpen; false)
             else
               (addError (dec, "invalid-first-character-of-tag-name", "invalid first char of tag name");
@@ -563,16 +635,17 @@ struct
                #state dec := S_Data; false)
             else if isAlpha ch then
               (#state dec := S_TagName;
-               #curTagName dec := str (toLowerChar ch);
+               setCharBuf (dec, #curTagName dec, toLowerChar ch);
                #curIsEndTag dec := true;
                #curAttrs dec := [];
-               #curAttrName dec := "";
-               #curAttrVal dec := "";
+               #curAttrCount dec := 0;
+               CharBuf.clear (#curAttrName dec);
+               CharBuf.clear (#curAttrVal dec);
                #curSelfClosing dec := false; false)
             else
               (addError (dec, "invalid-first-character-of-tag-name", "invalid char after end tag");
                #state dec := S_BogusComment;
-               #curComment dec := ""; true)
+               CharBuf.clear (#curComment dec); true)
 
         | S_TagName =>
             if isEof then
@@ -585,32 +658,32 @@ struct
             else if ch = #">" then
               (finishTagToken dec; false)
             else if isAlpha ch then
-              (#curTagName dec := !(#curTagName dec) ^ str (toLowerChar ch); false)
+              (pushCharBuf (dec, #curTagName dec, toLowerChar ch); false)
             else if cp = 0 then
               (addError (dec, "unexpected-null-character", "null character in tag name");
-               #curTagName dec := !(#curTagName dec) ^ "\239\191\189"; false)
+               pushStrBuf (dec, #curTagName dec, "\239\191\189"); false)
             else
-              (#curTagName dec := !(#curTagName dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+              (pushCpBuf (dec, #curTagName dec, cp); false)
 
         | S_RcdataLessThanSign =>
             if ch = #"/" then
-              (#state dec := S_RcdataEndTagOpen; #tempBuffer dec := ""; false)
+              (#state dec := S_RcdataEndTagOpen; CharBuf.clear (#tempBuffer dec); false)
             else
               (appendChar (dec, #"<"); #state dec := S_Rcdata; true)
 
         | S_RcdataEndTagOpen =>
             if isAlpha ch then
               (#state dec := S_RcdataEndTagName;
-               #curTagName dec := str (toLowerChar ch);
+               setCharBuf (dec, #curTagName dec, toLowerChar ch);
                #curIsEndTag dec := true;
-               #tempBuffer dec := str ch; false)
+               setCharBuf (dec, #tempBuffer dec, ch); false)
             else
               (appendString (dec, "</"); #state dec := S_Rcdata; true)
 
         | S_RcdataEndTagName =>
             if isAlpha ch then
-              (#curTagName dec := !(#curTagName dec) ^ str (toLowerChar ch);
-               #tempBuffer dec := !(#tempBuffer dec) ^ str ch; false)
+              (pushCharBuf (dec, #curTagName dec, toLowerChar ch);
+               pushCharBuf (dec, #tempBuffer dec, ch); false)
             else if isAppropriateEndTag dec andalso isWhitespace ch then
               (#state dec := S_BeforeAttributeName; false)
             else if isAppropriateEndTag dec andalso ch = #"/" then
@@ -618,27 +691,27 @@ struct
             else if isAppropriateEndTag dec andalso ch = #">" then
               (finishTagToken dec; false)
             else
-              (appendString (dec, "</" ^ !(#tempBuffer dec)); #state dec := S_Rcdata; true)
+              (appendString (dec, "</" ^ CharBuf.toString (#tempBuffer dec)); #state dec := S_Rcdata; true)
 
         | S_RawtextLessThanSign =>
             if ch = #"/" then
-              (#state dec := S_RawtextEndTagOpen; #tempBuffer dec := ""; false)
+              (#state dec := S_RawtextEndTagOpen; CharBuf.clear (#tempBuffer dec); false)
             else
               (appendChar (dec, #"<"); #state dec := S_Rawtext; true)
 
         | S_RawtextEndTagOpen =>
             if isAlpha ch then
               (#state dec := S_RawtextEndTagName;
-               #curTagName dec := str (toLowerChar ch);
+               setCharBuf (dec, #curTagName dec, toLowerChar ch);
                #curIsEndTag dec := true;
-               #tempBuffer dec := str ch; false)
+               setCharBuf (dec, #tempBuffer dec, ch); false)
             else
               (appendString (dec, "</"); #state dec := S_Rawtext; true)
 
         | S_RawtextEndTagName =>
             if isAlpha ch then
-              (#curTagName dec := !(#curTagName dec) ^ str (toLowerChar ch);
-               #tempBuffer dec := !(#tempBuffer dec) ^ str ch; false)
+              (pushCharBuf (dec, #curTagName dec, toLowerChar ch);
+               pushCharBuf (dec, #tempBuffer dec, ch); false)
             else if isAppropriateEndTag dec andalso isWhitespace ch then
               (#state dec := S_BeforeAttributeName; false)
             else if isAppropriateEndTag dec andalso ch = #"/" then
@@ -646,11 +719,11 @@ struct
             else if isAppropriateEndTag dec andalso ch = #">" then
               (finishTagToken dec; false)
             else
-              (appendString (dec, "</" ^ !(#tempBuffer dec)); #state dec := S_Rawtext; true)
+              (appendString (dec, "</" ^ CharBuf.toString (#tempBuffer dec)); #state dec := S_Rawtext; true)
 
         | S_ScriptDataLessThanSign =>
             if ch = #"/" then
-              (#state dec := S_ScriptDataEndTagOpen; #tempBuffer dec := ""; false)
+              (#state dec := S_ScriptDataEndTagOpen; CharBuf.clear (#tempBuffer dec); false)
             else if ch = #"!" then
               (appendString (dec, "<!"); #state dec := S_ScriptDataEscapeStart; false)
             else
@@ -659,16 +732,16 @@ struct
         | S_ScriptDataEndTagOpen =>
             if isAlpha ch then
               (#state dec := S_ScriptDataEndTagName;
-               #curTagName dec := str (toLowerChar ch);
+               setCharBuf (dec, #curTagName dec, toLowerChar ch);
                #curIsEndTag dec := true;
-               #tempBuffer dec := str ch; false)
+               setCharBuf (dec, #tempBuffer dec, ch); false)
             else
               (appendString (dec, "</"); #state dec := S_ScriptData; true)
 
         | S_ScriptDataEndTagName =>
             if isAlpha ch then
-              (#curTagName dec := !(#curTagName dec) ^ str (toLowerChar ch);
-               #tempBuffer dec := !(#tempBuffer dec) ^ str ch; false)
+              (pushCharBuf (dec, #curTagName dec, toLowerChar ch);
+               pushCharBuf (dec, #tempBuffer dec, ch); false)
             else if isAppropriateEndTag dec andalso isWhitespace ch then
               (#state dec := S_BeforeAttributeName; false)
             else if isAppropriateEndTag dec andalso ch = #"/" then
@@ -676,7 +749,7 @@ struct
             else if isAppropriateEndTag dec andalso ch = #">" then
               (finishTagToken dec; false)
             else
-              (appendString (dec, "</" ^ !(#tempBuffer dec)); #state dec := S_ScriptData; true)
+              (appendString (dec, "</" ^ CharBuf.toString (#tempBuffer dec)); #state dec := S_ScriptData; true)
 
         | S_ScriptDataEscapeStart =>
             if ch = #"-" then
@@ -730,27 +803,27 @@ struct
 
         | S_ScriptDataEscapedLessThanSign =>
             if ch = #"/" then
-              (#state dec := S_ScriptDataEscapedEndTagOpen; #tempBuffer dec := ""; false)
+              (#state dec := S_ScriptDataEscapedEndTagOpen; CharBuf.clear (#tempBuffer dec); false)
             else if isAlpha ch then
               (appendString (dec, "<" ^ str ch);
                #state dec := S_ScriptDataDoubleEscapeStart;
-               #tempBuffer dec := str (toLowerChar ch); false)
+               setCharBuf (dec, #tempBuffer dec, toLowerChar ch); false)
             else
               (appendChar (dec, #"<"); #state dec := S_ScriptDataEscaped; true)
 
         | S_ScriptDataEscapedEndTagOpen =>
             if isAlpha ch then
               (#state dec := S_ScriptDataEscapedEndTagName;
-               #curTagName dec := str (toLowerChar ch);
+               setCharBuf (dec, #curTagName dec, toLowerChar ch);
                #curIsEndTag dec := true;
-               #tempBuffer dec := str ch; false)
+               setCharBuf (dec, #tempBuffer dec, ch); false)
             else
               (appendString (dec, "</"); #state dec := S_ScriptDataEscaped; true)
 
         | S_ScriptDataEscapedEndTagName =>
             if isAlpha ch then
-              (#curTagName dec := !(#curTagName dec) ^ str (toLowerChar ch);
-               #tempBuffer dec := !(#tempBuffer dec) ^ str ch; false)
+              (pushCharBuf (dec, #curTagName dec, toLowerChar ch);
+               pushCharBuf (dec, #tempBuffer dec, ch); false)
             else if isAppropriateEndTag dec andalso isWhitespace ch then
               (#state dec := S_BeforeAttributeName; false)
             else if isAppropriateEndTag dec andalso ch = #"/" then
@@ -758,14 +831,14 @@ struct
             else if isAppropriateEndTag dec andalso ch = #">" then
               (finishTagToken dec; false)
             else
-              (appendString (dec, "</" ^ !(#tempBuffer dec)); #state dec := S_ScriptDataEscaped; true)
+              (appendString (dec, "</" ^ CharBuf.toString (#tempBuffer dec)); #state dec := S_ScriptDataEscaped; true)
 
         | S_ScriptDataDoubleEscapeStart =>
             if isWhitespace ch orelse ch = #"/" orelse ch = #">" then
-              let val st = if !(#tempBuffer dec) = "script" then S_ScriptDataDoubleEscaped else S_ScriptDataEscaped
+              let val st = if CharBuf.toString (#tempBuffer dec) = "script" then S_ScriptDataDoubleEscaped else S_ScriptDataEscaped
               in appendChar (dec, ch); #state dec := st; false end
             else if isAlpha ch then
-              (appendChar (dec, ch); #tempBuffer dec := !(#tempBuffer dec) ^ str (toLowerChar ch); false)
+              (appendChar (dec, ch); pushCharBuf (dec, #tempBuffer dec, toLowerChar ch); false)
             else
               (#state dec := S_ScriptDataEscaped; true)
 
@@ -806,16 +879,16 @@ struct
 
         | S_ScriptDataDoubleEscapedLessThanSign =>
             if ch = #"/" then
-              (appendChar (dec, #"/"); #state dec := S_ScriptDataDoubleEscapeEnd; #tempBuffer dec := ""; false)
+              (appendChar (dec, #"/"); #state dec := S_ScriptDataDoubleEscapeEnd; CharBuf.clear (#tempBuffer dec); false)
             else
               (#state dec := S_ScriptDataDoubleEscaped; true)
 
         | S_ScriptDataDoubleEscapeEnd =>
             if isWhitespace ch orelse ch = #"/" orelse ch = #">" then
-              let val st = if !(#tempBuffer dec) = "script" then S_ScriptDataEscaped else S_ScriptDataDoubleEscaped
+              let val st = if CharBuf.toString (#tempBuffer dec) = "script" then S_ScriptDataEscaped else S_ScriptDataDoubleEscaped
               in appendChar (dec, ch); #state dec := st; false end
             else if isAlpha ch then
-              (appendChar (dec, ch); #tempBuffer dec := !(#tempBuffer dec) ^ str (toLowerChar ch); false)
+              (appendChar (dec, ch); pushCharBuf (dec, #tempBuffer dec, toLowerChar ch); false)
             else
               (#state dec := S_ScriptDataDoubleEscaped; true)
 
@@ -827,13 +900,13 @@ struct
             else if ch = #"=" then
               (addError (dec, "unexpected-equals-sign-before-attribute-name", "unexpected = before attr");
                #state dec := S_AttributeName;
-               #curAttrName dec := "=";
-               #curAttrVal dec := ""; false)
+               setCharBuf (dec, #curAttrName dec, #"=");
+               CharBuf.clear (#curAttrVal dec); false)
             else
               (commitCurrentAttr dec;
                #state dec := S_AttributeName;
-               #curAttrName dec := "";
-               #curAttrVal dec := ""; true)
+               CharBuf.clear (#curAttrName dec);
+               CharBuf.clear (#curAttrVal dec); true)
 
         | S_AttributeName =>
             if isEof orelse isWhitespace ch orelse ch = #"/" orelse ch = #">" then
@@ -841,15 +914,15 @@ struct
             else if ch = #"=" then
               (#state dec := S_BeforeAttributeValue; false)
             else if isAlpha ch then
-              (#curAttrName dec := !(#curAttrName dec) ^ str (toLowerChar ch); false)
+              (pushCharBuf (dec, #curAttrName dec, toLowerChar ch); false)
             else if cp = 0 then
               (addError (dec, "unexpected-null-character", "null character in attr name");
-               #curAttrName dec := !(#curAttrName dec) ^ "\239\191\189"; false)
+               pushStrBuf (dec, #curAttrName dec, "\239\191\189"); false)
             else if ch = #"\"" orelse ch = #"'" orelse ch = #"<" then
               (addError (dec, "unexpected-character-in-attribute-name", "unexpected char in attr name");
-               #curAttrName dec := !(#curAttrName dec) ^ str ch; false)
+               pushCharBuf (dec, #curAttrName dec, ch); false)
             else
-              (#curAttrName dec := !(#curAttrName dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+              (pushCpBuf (dec, #curAttrName dec, cp); false)
 
         | S_AfterAttributeName =>
             if isWhitespace ch then
@@ -865,8 +938,8 @@ struct
             else
               (commitCurrentAttr dec;
                #state dec := S_AttributeName;
-               #curAttrName dec := "";
-               #curAttrVal dec := ""; true)
+               CharBuf.clear (#curAttrName dec);
+               CharBuf.clear (#curAttrVal dec); true)
 
         | S_BeforeAttributeValue =>
             if isWhitespace ch then
@@ -890,9 +963,9 @@ struct
               (#returnState dec := S_AttributeValueDoubleQuoted; #state dec := S_CharacterReference; false)
             else if cp = 0 then
               (addError (dec, "unexpected-null-character", "null in attr value");
-               #curAttrVal dec := !(#curAttrVal dec) ^ "\239\191\189"; false)
+               pushStrBuf (dec, #curAttrVal dec, "\239\191\189"); false)
             else
-              (#curAttrVal dec := !(#curAttrVal dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+              (pushCpBuf (dec, #curAttrVal dec, cp); false)
 
         | S_AttributeValueSingleQuoted =>
             if isEof then
@@ -903,9 +976,9 @@ struct
               (#returnState dec := S_AttributeValueSingleQuoted; #state dec := S_CharacterReference; false)
             else if cp = 0 then
               (addError (dec, "unexpected-null-character", "null in attr value");
-               #curAttrVal dec := !(#curAttrVal dec) ^ "\239\191\189"; false)
+               pushStrBuf (dec, #curAttrVal dec, "\239\191\189"); false)
             else
-              (#curAttrVal dec := !(#curAttrVal dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+              (pushCpBuf (dec, #curAttrVal dec, cp); false)
 
         | S_AttributeValueUnquoted =>
             if isWhitespace ch then
@@ -918,12 +991,12 @@ struct
               (addError (dec, "eof-in-tag", "EOF in attr value"); emitToken (dec, Eof); false)
             else if cp = 0 then
               (addError (dec, "unexpected-null-character", "null in attr value");
-               #curAttrVal dec := !(#curAttrVal dec) ^ "\239\191\189"; false)
+               pushStrBuf (dec, #curAttrVal dec, "\239\191\189"); false)
             else if ch = #"\"" orelse ch = #"'" orelse ch = #"<" orelse ch = #"=" orelse ch = #"`" then
               (addError (dec, "unexpected-character-in-unquoted-attribute-value", "unexpected char in unquoted attr");
-               #curAttrVal dec := !(#curAttrVal dec) ^ str ch; false)
+               pushCharBuf (dec, #curAttrVal dec, ch); false)
             else
-              (#curAttrVal dec := !(#curAttrVal dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+              (pushCpBuf (dec, #curAttrVal dec, cp); false)
 
         | S_AfterAttributeValueQuoted =>
             if isWhitespace ch then
@@ -949,15 +1022,15 @@ struct
 
         | S_BogusComment =>
             if isEof then
-              (emitToken (dec, Comment (!(#curComment dec))); emitToken (dec, Eof); false)
+              (emitToken (dec, Comment (CharBuf.toString (#curComment dec))); emitToken (dec, Eof); false)
             else if ch = #">" then
-              (emitToken (dec, Comment (!(#curComment dec)));
-               #state dec := S_Data; #curComment dec := ""; false)
+              (emitToken (dec, Comment (CharBuf.toString (#curComment dec)));
+               #state dec := S_Data; CharBuf.clear (#curComment dec); false)
             else if cp = 0 then
               (addError (dec, "unexpected-null-character", "null in comment");
-               #curComment dec := !(#curComment dec) ^ "\239\191\189"; false)
+               pushStrBuf (dec, #curComment dec, "\239\191\189"); false)
             else
-              (#curComment dec := !(#curComment dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+              (pushCpBuf (dec, #curComment dec, cp); false)
 
         (* 13.2.5.72 to 13.2.5.76. The target is kept in `curTagName` and the
            data in `curComment`, which no other state uses meanwhile. *)
@@ -969,8 +1042,8 @@ struct
                emitToken (dec, Eof); false)
             else
               (addError (dec, "invalid-first-character-of-processing-instruction-target", "invalid first character of processing instruction target");
-               #curComment dec := "?" ^ !(#tempBuffer dec);
-               #tempBuffer dec := "";
+               setStrBuf (dec, #curComment dec, "?" ^ CharBuf.toString (#tempBuffer dec));
+               CharBuf.clear (#tempBuffer dec);
                #state dec := S_BogusComment; true)
 
         | S_ProcessingInstructionTarget =>
@@ -978,26 +1051,26 @@ struct
               (addError (dec, "eof-in-processing-instruction", "EOF in processing instruction");
                emitToken (dec, Eof); false)
             else if isAlpha ch orelse isDigit ch orelse ch = #"-" orelse ch = #"_" then
-              (#tempBuffer dec := !(#tempBuffer dec) ^ str ch; false)
+              (pushCharBuf (dec, #tempBuffer dec, ch); false)
             else if isWhitespace ch orelse ch = #"?" orelse ch = #">" then
               let
-                val target = !(#tempBuffer dec)
+                val target = CharBuf.toString (#tempBuffer dec)
                 val lowered = toLowerStr target
               in
-                #tempBuffer dec := "";
+                CharBuf.clear (#tempBuffer dec);
                 if lowered = "xml" orelse lowered = "xml-stylesheet" then
                   (addError (dec, "disallowed-processing-instruction-target", "disallowed processing instruction target");
-                   #curComment dec := "?" ^ target;
+                   setStrBuf (dec, #curComment dec, "?" ^ target);
                    #state dec := S_BogusComment; true)
                 else
-                  (#curTagName dec := target;
-                   #curComment dec := "";
+                  (setStrBuf (dec, #curTagName dec, target);
+                   CharBuf.clear (#curComment dec);
                    #state dec := S_AfterProcessingInstructionTarget; true)
               end
             else
               (addError (dec, "invalid-processing-instruction-target", "invalid processing instruction target");
-               #curComment dec := "?" ^ !(#tempBuffer dec);
-               #tempBuffer dec := "";
+               setStrBuf (dec, #curComment dec, "?" ^ CharBuf.toString (#tempBuffer dec));
+               CharBuf.clear (#tempBuffer dec);
                #state dec := S_BogusComment; true)
 
         | S_AfterProcessingInstructionTarget =>
@@ -1007,7 +1080,7 @@ struct
         | S_ProcessingInstructionData =>
             if isEof then
               (addError (dec, "eof-in-processing-instruction", "EOF in processing instruction");
-               #curTagName dec := ""; #curComment dec := "";
+               CharBuf.clear (#curTagName dec); CharBuf.clear (#curComment dec);
                emitToken (dec, Eof); false)
             else if ch = #"?" then
               (#state dec := S_ProcessingInstructionQuestionable; false)
@@ -1019,57 +1092,57 @@ struct
                  and the input stream rules (NULL is replaced "for security
                  reasons") give U+FFFD. *)
               (addError (dec, "unexpected-null-character", "null character in processing instruction");
-               #curComment dec := !(#curComment dec) ^ "\239\191\189"; false)
+               pushStrBuf (dec, #curComment dec, "\239\191\189"); false)
             else
-              (#curComment dec := !(#curComment dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+              (pushCpBuf (dec, #curComment dec, cp); false)
 
         | S_ProcessingInstructionQuestionable =>
             if isEof then
               (addError (dec, "eof-in-processing-instruction", "EOF in processing instruction");
-               #curTagName dec := ""; #curComment dec := "";
+               CharBuf.clear (#curTagName dec); CharBuf.clear (#curComment dec);
                emitToken (dec, Eof); false)
             else if ch = #">" then
               (emitProcessingInstruction dec; #state dec := S_Data; false)
             else
-              (#curComment dec := !(#curComment dec) ^ "?";
+              (pushCharBuf (dec, #curComment dec, #"?");
                #state dec := S_ProcessingInstructionData; true)
 
         | S_MarkupDeclarationOpen =>
             (* The spec looks ahead without consuming: `--`, `DOCTYPE` (ASCII
                case-insensitive) or `[CDATA[` (case-sensitive). On a mismatch
                the characters looked at become the bogus comment's data. *)
-            if ch = #"-" andalso (!(#tempBuffer dec) = "" orelse !(#tempBuffer dec) = "-") then
-              if !(#tempBuffer dec) = "-" then
-                (#state dec := S_CommentStart; #tempBuffer dec := ""; #curComment dec := ""; false)
+            if ch = #"-" andalso (CharBuf.isEmpty (#tempBuffer dec) orelse CharBuf.toString (#tempBuffer dec) = "-") then
+              if CharBuf.toString (#tempBuffer dec) = "-" then
+                (#state dec := S_CommentStart; CharBuf.clear (#tempBuffer dec); CharBuf.clear (#curComment dec); false)
               else
-                (#tempBuffer dec := "-"; false)
-            else if not isEof andalso (ch = #"[" orelse isAlpha ch) andalso !(#tempBuffer dec) <> "-" then
+                (setCharBuf (dec, #tempBuffer dec, #"-"); false)
+            else if not isEof andalso (ch = #"[" orelse isAlpha ch) andalso CharBuf.toString (#tempBuffer dec) <> "-" then
               let
-                val buf = !(#tempBuffer dec) ^ str ch
-                val () = #tempBuffer dec := buf
+                val () = pushCharBuf (dec, #tempBuffer dec, ch)
+                val buf = CharBuf.toString (#tempBuffer dec)
               in
                 if toLowerStr buf = "doctype" then
-                  (#state dec := S_Doctype; #tempBuffer dec := ""; false)
+                  (#state dec := S_Doctype; CharBuf.clear (#tempBuffer dec); false)
                 else if buf = "[CDATA[" then
                   (* A driving sink must have seen every earlier token before it
                      decides whether CDATA is allowed here. *)
                   (if Option.isSome (!(#sink dec)) then flushChars dec else ();
                    if !(#allowCdata dec) then
-                     (#state dec := S_CdataSection; #tempBuffer dec := ""; false)
+                     (#state dec := S_CdataSection; CharBuf.clear (#tempBuffer dec); false)
                    else
                      (addError (dec, "cdata-in-html-content", "cdata in html");
-                      #state dec := S_BogusComment; #curComment dec := "[CDATA["; #tempBuffer dec := ""; false))
+                      #state dec := S_BogusComment; setStrBuf (dec, #curComment dec, "[CDATA["); CharBuf.clear (#tempBuffer dec); false))
                 else if String.isPrefix (toLowerStr buf) "doctype" orelse String.isPrefix buf "[CDATA[" then
                   false
                 else
                   (addError (dec, "incorrectly-opened-comment", "incorrect comment opening");
                    #state dec := S_BogusComment;
-                   #curComment dec := String.substring (buf, 0, size buf - 1);
-                   #tempBuffer dec := ""; true)
+                   setStrBuf (dec, #curComment dec, String.substring (buf, 0, size buf - 1));
+                   CharBuf.clear (#tempBuffer dec); true)
               end
             else
               (addError (dec, "incorrectly-opened-comment", "incorrect comment opening");
-               #state dec := S_BogusComment; #curComment dec := !(#tempBuffer dec); #tempBuffer dec := ""; true)
+               #state dec := S_BogusComment; setStrBuf (dec, #curComment dec, CharBuf.toString (#tempBuffer dec)); CharBuf.clear (#tempBuffer dec); true)
 
         | S_CommentStart =>
             if ch = #"-" then
@@ -1090,34 +1163,34 @@ struct
                #state dec := S_Data; false)
             else if isEof then
               (addError (dec, "eof-in-comment", "EOF in comment");
-               emitToken (dec, Comment (!(#curComment dec)));
+               emitToken (dec, Comment (CharBuf.toString (#curComment dec)));
                emitToken (dec, Eof); false)
             else
-              (#curComment dec := !(#curComment dec) ^ "-";
+              (pushCharBuf (dec, #curComment dec, #"-");
                #state dec := S_Comment; true)
 
         | S_Comment =>
             if isEof then
               (addError (dec, "eof-in-comment", "EOF in comment");
-               emitToken (dec, Comment (!(#curComment dec)));
+               emitToken (dec, Comment (CharBuf.toString (#curComment dec)));
                emitToken (dec, Eof); false)
             else if ch = #"<" then
-              (#curComment dec := !(#curComment dec) ^ "<";
+              (pushCharBuf (dec, #curComment dec, #"<");
                #state dec := S_CommentLessThanSign; false)
             else if ch = #"-" then
               (#state dec := S_CommentEndDash; false)
             else if cp = 0 then
               (addError (dec, "unexpected-null-character", "null in comment");
-               #curComment dec := !(#curComment dec) ^ "\239\191\189"; false)
+               pushStrBuf (dec, #curComment dec, "\239\191\189"); false)
             else
-              (#curComment dec := !(#curComment dec) ^ (if cp < 128 then str ch else Utf8.encode cp); false)
+              (pushCpBuf (dec, #curComment dec, cp); false)
 
         | S_CommentLessThanSign =>
             if ch = #"!" then
-              (#curComment dec := !(#curComment dec) ^ "!";
+              (pushCharBuf (dec, #curComment dec, #"!");
                #state dec := S_CommentLessThanSignBang; false)
             else if ch = #"<" then
-              (#curComment dec := !(#curComment dec) ^ "<"; false)
+              (pushCharBuf (dec, #curComment dec, #"<"); false)
             else
               (#state dec := S_Comment; true)
 
@@ -1145,42 +1218,42 @@ struct
               (#state dec := S_CommentEnd; false)
             else if isEof then
               (addError (dec, "eof-in-comment", "EOF in comment");
-               emitToken (dec, Comment (!(#curComment dec)));
+               emitToken (dec, Comment (CharBuf.toString (#curComment dec)));
                emitToken (dec, Eof); false)
             else
-              (#curComment dec := !(#curComment dec) ^ "-";
+              (pushCharBuf (dec, #curComment dec, #"-");
                #state dec := S_Comment; true)
 
         | S_CommentEnd =>
             if ch = #">" then
-              (emitToken (dec, Comment (!(#curComment dec)));
-               #state dec := S_Data; #curComment dec := ""; false)
+              (emitToken (dec, Comment (CharBuf.toString (#curComment dec)));
+               #state dec := S_Data; CharBuf.clear (#curComment dec); false)
             else if ch = #"!" then
               (#state dec := S_CommentEndBang; false)
             else if ch = #"-" then
-              (#curComment dec := !(#curComment dec) ^ "-"; false)
+              (pushCharBuf (dec, #curComment dec, #"-"); false)
             else if isEof then
               (addError (dec, "eof-in-comment", "EOF in comment");
-               emitToken (dec, Comment (!(#curComment dec)));
+               emitToken (dec, Comment (CharBuf.toString (#curComment dec)));
                emitToken (dec, Eof); false)
             else
-              (#curComment dec := !(#curComment dec) ^ "--";
+              (pushStrBuf (dec, #curComment dec, "--");
                #state dec := S_Comment; true)
 
         | S_CommentEndBang =>
             if ch = #"-" then
-              (#curComment dec := !(#curComment dec) ^ "--!";
+              (pushStrBuf (dec, #curComment dec, "--!");
                #state dec := S_CommentEndDash; false)
             else if ch = #">" then
               (addError (dec, "incorrectly-closed-comment", "incorrect comment closing");
-               emitToken (dec, Comment (!(#curComment dec)));
-               #state dec := S_Data; #curComment dec := ""; false)
+               emitToken (dec, Comment (CharBuf.toString (#curComment dec)));
+               #state dec := S_Data; CharBuf.clear (#curComment dec); false)
             else if isEof then
               (addError (dec, "eof-in-comment", "EOF in comment");
-               emitToken (dec, Comment (!(#curComment dec)));
+               emitToken (dec, Comment (CharBuf.toString (#curComment dec)));
                emitToken (dec, Eof); false)
             else
-              (#curComment dec := !(#curComment dec) ^ "--!";
+              (pushStrBuf (dec, #curComment dec, "--!");
                #state dec := S_Comment; true)
 
         | S_Doctype =>
@@ -1253,13 +1326,13 @@ struct
                emitToken (dec, Eof); false)
             else if isAlpha ch then
               let
-                val buf = !(#tempBuffer dec) ^ str (toLowerChar ch)
-                val () = #tempBuffer dec := buf
+                val () = pushCharBuf (dec, #tempBuffer dec, toLowerChar ch)
+                val buf = CharBuf.toString (#tempBuffer dec)
               in
                 if buf = "public" then
-                  (#state dec := S_AfterDoctypePublicKeyword; #tempBuffer dec := ""; false)
+                  (#state dec := S_AfterDoctypePublicKeyword; CharBuf.clear (#tempBuffer dec); false)
                 else if buf = "system" then
-                  (#state dec := S_AfterDoctypeSystemKeyword; #tempBuffer dec := ""; false)
+                  (#state dec := S_AfterDoctypeSystemKeyword; CharBuf.clear (#tempBuffer dec); false)
                 else if String.isPrefix buf "public" orelse String.isPrefix buf "system" then
                   false
                 else
@@ -1516,16 +1589,16 @@ struct
 
         | S_CharacterReference =>
             if ch = #"#" then
-              (#state dec := S_NumericCharacterReference; #tempBuffer dec := ""; false)
+              (#state dec := S_NumericCharacterReference; CharBuf.clear (#tempBuffer dec); false)
             else if isAlpha ch orelse isDigit ch then
-              (#state dec := S_NamedCharacterReference; #tempBuffer dec := str ch; false)
+              (#state dec := S_NamedCharacterReference; setCharBuf (dec, #tempBuffer dec, ch); false)
             else
               let val targetState = !(#returnState dec)
                   fun appendAmp () =
                     case targetState of
-                        S_AttributeValueDoubleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ "&"
-                      | S_AttributeValueSingleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ "&"
-                      | S_AttributeValueUnquoted => #curAttrVal dec := !(#curAttrVal dec) ^ "&"
+                        S_AttributeValueDoubleQuoted => pushStrBuf (dec, #curAttrVal dec, "&")
+                      | S_AttributeValueSingleQuoted => pushStrBuf (dec, #curAttrVal dec, "&")
+                      | S_AttributeValueUnquoted => pushStrBuf (dec, #curAttrVal dec, "&")
                       | _ => appendChar (dec, #"&")
               in
                 appendAmp ();
@@ -1534,7 +1607,7 @@ struct
 
         | S_NamedCharacterReference =>
             let
-              val currentBuf = !(#tempBuffer dec)
+              val currentBuf = CharBuf.toString (#tempBuffer dec)
               val targetState = !(#returnState dec)
               val inAttr =
                 case targetState of
@@ -1545,15 +1618,15 @@ struct
 
               fun appendTarget s =
                 case targetState of
-                    S_AttributeValueDoubleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
-                  | S_AttributeValueSingleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
-                  | S_AttributeValueUnquoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                    S_AttributeValueDoubleQuoted => pushStrBuf (dec, #curAttrVal dec, s)
+                  | S_AttributeValueSingleQuoted => pushStrBuf (dec, #curAttrVal dec, s)
+                  | S_AttributeValueUnquoted => pushStrBuf (dec, #curAttrVal dec, s)
                   | _ => appendString (dec, s)
             in
               if ch = #";" then
                 case Entities.lookup currentBuf of
                     SOME repl =>
-                      (appendTarget repl; #state dec := targetState; #tempBuffer dec := ""; false)
+                      (appendTarget repl; #state dec := targetState; CharBuf.clear (#tempBuffer dec); false)
                   | NONE =>
                       (case Entities.matchHtmlPrefix (currentBuf ^ ";", 0) of
                            SOME m =>
@@ -1570,18 +1643,18 @@ struct
                                else
                                  (addError (dec, "missing-semicolon-after-character-reference", "missing ;");
                                   appendTarget (#value m ^ rest));
-                               #state dec := targetState; #tempBuffer dec := ""; false
+                               #state dec := targetState; CharBuf.clear (#tempBuffer dec); false
                              end
                          | NONE =>
                              (case Entities.lookupHtmlLegacy currentBuf of
                                   SOME repl =>
-                                    (appendTarget repl; #state dec := targetState; #tempBuffer dec := ""; false)
+                                    (appendTarget repl; #state dec := targetState; CharBuf.clear (#tempBuffer dec); false)
                                 | NONE =>
                                     (addError (dec, "unknown-named-character-reference", "unknown entity");
                                      appendTarget ("&" ^ currentBuf ^ ";");
-                                     #state dec := targetState; #tempBuffer dec := ""; false)))
+                                     #state dec := targetState; CharBuf.clear (#tempBuffer dec); false)))
               else if isAlpha ch orelse isDigit ch then
-                (#tempBuffer dec := currentBuf ^ str ch; false)
+                (pushCharBuf (dec, #tempBuffer dec, ch); false)
               else
                 case Entities.matchHtmlPrefix (currentBuf, 0) of
                     SOME m =>
@@ -1591,7 +1664,7 @@ struct
                       in
                       if inAttr andalso not (#terminated m) andalso (next = #"=" orelse isAlpha next orelse isDigit next) then
                         (appendTarget ("&" ^ currentBuf);
-                         #state dec := targetState; #tempBuffer dec := ""; true)
+                         #state dec := targetState; CharBuf.clear (#tempBuffer dec); true)
                       else
                         let
                           val matchedVal = #value m
@@ -1601,7 +1674,7 @@ struct
                             addError (dec, "missing-semicolon-after-character-reference", "missing ;")
                           else ();
                           appendTarget (matchedVal ^ remainder);
-                          #state dec := targetState; #tempBuffer dec := ""; true
+                          #state dec := targetState; CharBuf.clear (#tempBuffer dec); true
                         end
                       end
                   | NONE =>
@@ -1609,17 +1682,17 @@ struct
                           SOME repl =>
                             if inAttr andalso (ch = #"=" orelse isAlpha ch orelse isDigit ch) then
                               (appendTarget ("&" ^ currentBuf);
-                               #state dec := targetState; #tempBuffer dec := ""; true)
+                               #state dec := targetState; CharBuf.clear (#tempBuffer dec); true)
                             else
                               (addError (dec, "missing-semicolon-after-character-reference", "missing ;");
                                appendTarget repl;
-                               #state dec := targetState; #tempBuffer dec := ""; true)
+                               #state dec := targetState; CharBuf.clear (#tempBuffer dec); true)
                         | NONE =>
                             let
                               val () = appendTarget ("&" ^ currentBuf)
                               val nextSt = if inAttr andalso (isAlpha ch orelse isDigit ch) then S_AmbiguousAmpersand else targetState
                             in
-                              #state dec := nextSt; #tempBuffer dec := ""; true
+                              #state dec := nextSt; CharBuf.clear (#tempBuffer dec); true
                             end
             end
 
@@ -1629,9 +1702,9 @@ struct
                 val targetState = !(#returnState dec)
                 fun appendTarget s =
                   case targetState of
-                      S_AttributeValueDoubleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
-                    | S_AttributeValueSingleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
-                    | S_AttributeValueUnquoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                      S_AttributeValueDoubleQuoted => pushStrBuf (dec, #curAttrVal dec, s)
+                    | S_AttributeValueSingleQuoted => pushStrBuf (dec, #curAttrVal dec, s)
+                    | S_AttributeValueUnquoted => pushStrBuf (dec, #curAttrVal dec, s)
                     | _ => appendString (dec, s)
               in
                 appendTarget (str ch); false
@@ -1644,26 +1717,26 @@ struct
 
         | S_NumericCharacterReference =>
             if ch = #"x" orelse ch = #"X" then
-              (#state dec := S_HexCharacterReferenceStart; #numRefCode dec := 0; #tempBuffer dec := str ch; false)
+              (#state dec := S_HexCharacterReferenceStart; #numRefCode dec := 0; setCharBuf (dec, #tempBuffer dec, ch); false)
             else
               (#state dec := S_DecCharacterReferenceStart; #numRefCode dec := 0; true)
 
         | S_HexCharacterReferenceStart =>
             if isHexDigit ch then
-              (#tempBuffer dec := ""; #state dec := S_HexCharacterReference; true)
+              (CharBuf.clear (#tempBuffer dec); #state dec := S_HexCharacterReference; true)
             else
               let
                 val targetState = !(#returnState dec)
                 fun appendTarget s =
                   case targetState of
-                      S_AttributeValueDoubleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
-                    | S_AttributeValueSingleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
-                    | S_AttributeValueUnquoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                      S_AttributeValueDoubleQuoted => pushStrBuf (dec, #curAttrVal dec, s)
+                    | S_AttributeValueSingleQuoted => pushStrBuf (dec, #curAttrVal dec, s)
+                    | S_AttributeValueUnquoted => pushStrBuf (dec, #curAttrVal dec, s)
                     | _ => appendString (dec, s)
               in
                 addError (dec, "absence-of-digits-in-numeric-character-reference", "missing hex digits");
-                appendTarget ("&#" ^ !(#tempBuffer dec));
-                #tempBuffer dec := "";
+                appendTarget ("&#" ^ CharBuf.toString (#tempBuffer dec));
+                CharBuf.clear (#tempBuffer dec);
                 #state dec := targetState; true
               end
 
@@ -1675,9 +1748,9 @@ struct
                 val targetState = !(#returnState dec)
                 fun appendTarget s =
                   case targetState of
-                      S_AttributeValueDoubleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
-                    | S_AttributeValueSingleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
-                    | S_AttributeValueUnquoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                      S_AttributeValueDoubleQuoted => pushStrBuf (dec, #curAttrVal dec, s)
+                    | S_AttributeValueSingleQuoted => pushStrBuf (dec, #curAttrVal dec, s)
+                    | S_AttributeValueUnquoted => pushStrBuf (dec, #curAttrVal dec, s)
                     | _ => appendString (dec, s)
               in
                 addError (dec, "absence-of-digits-in-numeric-character-reference", "missing digits");
@@ -1730,9 +1803,9 @@ struct
               val replStr = Utf8.encode finalCp
               fun appendTarget s =
                 case targetState of
-                    S_AttributeValueDoubleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
-                  | S_AttributeValueSingleQuoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
-                  | S_AttributeValueUnquoted => #curAttrVal dec := !(#curAttrVal dec) ^ s
+                    S_AttributeValueDoubleQuoted => pushStrBuf (dec, #curAttrVal dec, s)
+                  | S_AttributeValueSingleQuoted => pushStrBuf (dec, #curAttrVal dec, s)
+                  | S_AttributeValueUnquoted => pushStrBuf (dec, #curAttrVal dec, s)
                   | _ => appendString (dec, s)
             in
               appendTarget replStr;
@@ -1751,55 +1824,169 @@ struct
   fun feedDecodedString (dec : push_decoder, text : string) : unit =
     let
       val n = size text
+      fun advanceAsciiRun (runLen : int) : unit =
+        let val p = !(#pos dec)
+        in
+          #pos dec := {
+            byteOffset = IntInf.+ (#byteOffset p, IntInf.fromInt runLen),
+            bitOffset = 0,
+            line = #line p,
+            column = #column p + runLen
+          };
+          #sawCR dec := false
+        end
+
+      fun scanDoubleQuoted (j : int) : int =
+        if j >= n then j
+        else
+          let val ch = String.sub (text, j); val oc = ord ch
+          in if oc >= 0x20 andalso oc <= 0x7E andalso ch <> #"\"" andalso ch <> #"&" then scanDoubleQuoted (j + 1) else j end
+
+      fun scanSingleQuoted (j : int) : int =
+        if j >= n then j
+        else
+          let val ch = String.sub (text, j); val oc = ord ch
+          in if oc >= 0x20 andalso oc <= 0x7E andalso ch <> #"'" andalso ch <> #"&" then scanSingleQuoted (j + 1) else j end
+
+      fun scanComment (j : int) : int =
+        if j >= n then j
+        else
+          let val ch = String.sub (text, j); val oc = ord ch
+          in if oc >= 0x20 andalso oc <= 0x7E andalso ch <> #"<" andalso ch <> #"-" then scanComment (j + 1) else j end
+
+      fun scanData (j : int) : int =
+        if j >= n then j
+        else
+          let val ch = String.sub (text, j); val oc = ord ch
+          in if oc >= 0x20 andalso oc <= 0x7E andalso ch <> #"<" andalso ch <> #"&" then scanData (j + 1) else j end
+
       fun loop i =
         if i >= n then ()
         else
-          let val c = String.sub (text, i) in
-            if c = #"\r" then
-              let
-                val nextIsLf = (i + 1 < n andalso String.sub (text, i + 1) = #"\n")
-                val skip = if nextIsLf then 2 else 1
-                val p = !(#pos dec)
-                val pNext = {byteOffset = #byteOffset p + skip, line = #line p + 1, column = 1}
-              in
-                #pos dec := pNext;
-                #sawCR dec := not nextIsLf;
-                stepCodepoint (dec, ord #"\n");
-                loop (i + skip)
-              end
-            else if c = #"\n" then
-              if !(#sawCR dec) then
-                let
-                  val p = !(#pos dec)
-                  val pNext = {byteOffset = #byteOffset p + 1, line = #line p, column = #column p}
-                in
-                  #pos dec := pNext;
-                  #sawCR dec := false;
-                  loop (i + 1)
-                end
-              else
-                let
-                  val p = !(#pos dec)
-                  val pNext = {byteOffset = #byteOffset p + 1, line = #line p + 1, column = 1}
-                in
-                  #pos dec := pNext;
-                  #sawCR dec := false;
-                  stepCodepoint (dec, ord #"\n");
-                  loop (i + 1)
-                end
+          let
+            val fastEnd =
+              case !(#state dec) of
+                S_AttributeValueDoubleQuoted =>
+                  let val j = scanDoubleQuoted i
+                  in
+                    if j > i then
+                      let val runLen = j - i
+                      in
+                        checkTokenBytes (dec, #curAttrVal dec, runLen);
+                        CharBuf.pushSubstring (#curAttrVal dec, Substring.substring (text, i, runLen));
+                        advanceAsciiRun runLen;
+                        j
+                      end
+                    else i
+                  end
+              | S_AttributeValueSingleQuoted =>
+                  let val j = scanSingleQuoted i
+                  in
+                    if j > i then
+                      let val runLen = j - i
+                      in
+                        checkTokenBytes (dec, #curAttrVal dec, runLen);
+                        CharBuf.pushSubstring (#curAttrVal dec, Substring.substring (text, i, runLen));
+                        advanceAsciiRun runLen;
+                        j
+                      end
+                    else i
+                  end
+              | S_Comment =>
+                  let val j = scanComment i
+                  in
+                    if j > i then
+                      let val runLen = j - i
+                      in
+                        checkTokenBytes (dec, #curComment dec, runLen);
+                        CharBuf.pushSubstring (#curComment dec, Substring.substring (text, i, runLen));
+                        advanceAsciiRun runLen;
+                        j
+                      end
+                    else i
+                  end
+              | S_Data =>
+                  let val j = scanData i
+                  in
+                    if j > i then
+                      let
+                        val runLen = j - i
+                        val b = #charBuf dec
+                      in
+                        if CharBuf.isEmpty b then #spanStart dec := !(#pos dec) else ();
+                        checkTokenBytes (dec, b, runLen);
+                        CharBuf.pushSubstring (b, Substring.substring (text, i, runLen));
+                        advanceAsciiRun runLen;
+                        j
+                      end
+                    else i
+                  end
+              | _ => i
+          in
+            if fastEnd > i then loop fastEnd
             else
-              let
-                val (cp, width) =
-                  case Utf8.decode (text, i) of
-                      SOME (v, w) => (v, w)
-                    | NONE => (Utf8.replacement, 1)
-                val p = !(#pos dec)
-                val pNext = HtmlInput.advancePosCp (p, cp, width)
-              in
-                #pos dec := pNext;
-                #sawCR dec := false;
-                stepCodepoint (dec, cp);
-                loop (i + width)
+              let val c = String.sub (text, i) in
+                if c = #"\r" then
+                  let
+                    val nextIsLf = (i + 1 < n andalso String.sub (text, i + 1) = #"\n")
+                    val skip = if nextIsLf then 2 else 1
+                    val p = !(#pos dec)
+                    val pNext = {byteOffset = #byteOffset p + IntInf.fromInt skip, bitOffset = 0, line = #line p + 1, column = 1}
+                  in
+                    #pos dec := pNext;
+                    #sawCR dec := not nextIsLf;
+                    stepCodepoint (dec, ord #"\n");
+                    loop (i + skip)
+                  end
+                else if c = #"\n" then
+                  if !(#sawCR dec) then
+                    let
+                      val p = !(#pos dec)
+                      val pNext = {byteOffset = #byteOffset p + 1, bitOffset = 0, line = #line p, column = #column p}
+                    in
+                      #pos dec := pNext;
+                      #sawCR dec := false;
+                      loop (i + 1)
+                    end
+                  else
+                    let
+                      val p = !(#pos dec)
+                      val pNext = {byteOffset = #byteOffset p + 1, bitOffset = 0, line = #line p + 1, column = 1}
+                    in
+                      #pos dec := pNext;
+                      #sawCR dec := false;
+                      stepCodepoint (dec, ord #"\n");
+                      loop (i + 1)
+                    end
+                else
+                  let
+                    val oc = ord c
+                  in
+                    if oc < 0x80 then
+                      let
+                        val p = !(#pos dec)
+                        val pNext = {byteOffset = IntInf.+ (#byteOffset p, 1), bitOffset = 0, line = #line p, column = #column p + 1}
+                      in
+                        #pos dec := pNext;
+                        #sawCR dec := false;
+                        stepCodepoint (dec, oc);
+                        loop (i + 1)
+                      end
+                    else
+                      let
+                        val (cp, width) =
+                          case Utf8.decode (text, i) of
+                              SOME (v, w) => (v, w)
+                            | NONE => (Utf8.replacement, 1)
+                        val p = !(#pos dec)
+                        val pNext = HtmlInput.advancePosCp (p, cp, width)
+                      in
+                        #pos dec := pNext;
+                        #sawCR dec := false;
+                        stepCodepoint (dec, cp);
+                        loop (i + width)
+                      end
+                  end
               end
           end
     in
@@ -1809,9 +1996,10 @@ struct
   fun feed (dec : push_decoder, slice : Word8VectorSlice.slice) : (token * HtmlPos.span) list * push_decoder =
     let
       val dec' = cloneDecoder dec
+      val () = #bytesProcessed dec' := !(#bytesProcessed dec') + IntInf.fromInt (Word8VectorSlice.length slice)
+      val () = checkInputBytes dec'
       val (chunkText, nextByteDec) = WhatwgEncoding.decodeChunk (! (#byteDecoder dec'), slice)
       val () = #byteDecoder dec' := nextByteDec
-      val () = #bytesProcessed dec' := !(#bytesProcessed dec') + Word8VectorSlice.length slice
       val () = #pendingTokens dec' := []
       val () = feedDecodedString (dec', chunkText)
       val tokens = List.rev (! (#pendingTokens dec'))
@@ -1858,6 +2046,19 @@ struct
 
   fun fromBytes cfg bytes =
     let
+      val () =
+        case #maxInputBytes (HtmlConfig.limitsOf cfg) of
+            SOME maxB =>
+              if IntInf.fromInt (Word8Vector.length bytes) > IntInf.fromInt maxB then
+                raise HtmlPos.HtmlError {
+                  category = HtmlPos.Limit,
+                  code = "max-input-bytes-exceeded",
+                  message = "maximum input byte size exceeded (" ^ Int.toString maxB ^ ")",
+                  span = HtmlPos.spanAt (HtmlConfig.sourceNameOf cfg, HtmlPos.start),
+                  context = NONE
+                }
+              else ()
+          | NONE => ()
       val sniffRes = HtmlEncoding.sniff (cfg, bytes)
       val enc = #encoding sniffRes
       val skip = #skipBytes sniffRes
@@ -1906,8 +2107,21 @@ struct
 
   fun fromBinStream cfg strm =
     let
+      val maxBytes = Option.map IntInf.fromInt (#maxInputBytes (HtmlConfig.limitsOf cfg))
+      val pb = PullBuf.fromInstream {instream = strm, chunkSize = 4096, maxBytes = maxBytes}
       fun getChunk () =
-        let val v = BinIO.inputN (strm, 4096) in
+        let
+          val v =
+            PullBuf.takeUpTo (pb, 4096)
+            handle PullBuf.StreamLimitExceeded {limit} =>
+              raise HtmlPos.HtmlError {
+                category = HtmlPos.Limit,
+                code = "max-input-bytes-exceeded",
+                message = "maximum input byte size exceeded (" ^ IntInf.toString limit ^ ")",
+                span = HtmlPos.spanAt (HtmlConfig.sourceNameOf cfg, HtmlPos.start),
+                context = NONE
+              }
+        in
           if Word8Vector.length v = 0 then NONE
           else SOME (Word8VectorSlice.full v)
         end
@@ -1994,14 +2208,15 @@ struct
         setAllowCdata = fn b => #allowCdata dec := b
       }
       val () = #sink dec := SOME (sink ctl)
-      val (bytes, enc) =
+      val (totalBytes, bytes, enc) =
         case input of
-            DriveString s => (Word8VectorSlice.full (Byte.stringToBytes s), WhatwgEncoding.Utf8)
+            DriveString s => (Word8Vector.length (Byte.stringToBytes s), Word8VectorSlice.full (Byte.stringToBytes s), WhatwgEncoding.Utf8)
           | DriveBytes {bytes, encoding, skipBytes} =>
-              (Word8VectorSlice.slice (bytes, skipBytes, NONE), encoding)
+              (Word8Vector.length bytes, Word8VectorSlice.slice (bytes, skipBytes, NONE), encoding)
       val () = #enc dec := enc
+      val () = #bytesProcessed dec := IntInf.fromInt totalBytes
+      val () = checkInputBytes dec
       val (text, byteDec) = WhatwgEncoding.decodeChunk (WhatwgEncoding.decoder enc, bytes)
-      val () = #bytesProcessed dec := Word8VectorSlice.length bytes
       val () = feedDecodedString (dec, text)
       val () = feedDecodedString (dec, WhatwgEncoding.finishDecode byteDec)
       val () = stepCodepoint (dec, ~1)

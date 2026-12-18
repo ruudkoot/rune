@@ -56,18 +56,18 @@ struct
 
   fun isZeroInt (n : int) : int =
     let
-      val w = Word32.fromInt n
-      val nz = Word32.>> (Word32.orb (w, Word32.- (0w0, w)), 0w31)
+      val w = Word64.fromInt n
+      val nz = Word64.>> (Word64.orb (w, Word64.- (0w0, w)), 0w63)
     in
-      Word32.toInt (Word32.xorb (nz, 0w1))
+      Word64.toInt (Word64.xorb (nz, 0w1))
     end
 
   fun isNonZeroInt (n : int) : int =
     let
-      val w = Word32.fromInt n
-      val nz = Word32.>> (Word32.orb (w, Word32.- (0w0, w)), 0w31)
+      val w = Word64.fromInt n
+      val nz = Word64.>> (Word64.orb (w, Word64.- (0w0, w)), 0w63)
     in
-      Word32.toInt nz
+      Word64.toInt nz
     end
 
   fun selectByte (cond : Word8.word, a : Word8.word, b : Word8.word) : Word8.word =

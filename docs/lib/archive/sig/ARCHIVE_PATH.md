@@ -1,6 +1,6 @@
 # signature ARCHIVE_PATH
 
-[Archive foundations](../README.md) &rsaquo; Compression &rsaquo; **ARCHIVE_PATH**
+[Archive foundations](../README.md) &rsaquo; Compression and archives &rsaquo; **ARCHIVE_PATH**
 
 |  |  |
 | --- | --- |

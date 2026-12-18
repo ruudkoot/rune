@@ -3,7 +3,7 @@
    linear algebra (with LLL/PSLQ), certified numerical calculus, demand-driven
    exact real and complex numbers, and REPL pretty-printers
    (docs/plans/lib/realinf.md). *)
-requires rational end
+requires rational collections end
 exports (signature MAG, structure Mag,
          signature BIG_FLOAT, structure BigFloat,
          signature REAL_BALL, structure RealBall,

@@ -15,9 +15,9 @@ A pure sans-I/O protocol state machine ([`TlsEngine`](str/TlsEngine.md)) drives:
 
 `lib/tls` is a Rune-only library (`AGENTS.md`).
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Protocols
+## Networking and protocols
 
 | Signature |  |
 | --- | --- |
@@ -27,7 +27,7 @@ A pure sans-I/O protocol state machine ([`TlsEngine`](str/TlsEngine.md)) drives:
 | [`TLS_ERROR`](sig/TLS_ERROR.md) | TLS alert descriptions (RFC 8446 section 6 &amp; IANA TLS Alert Registry), structured TLS/PKI error reporting, and PKI-to-alert mappings. |
 | [`TLS_KEY_SCHEDULE`](sig/TLS_KEY_SCHEDULE.md) | Pure TLS 1.3 (RFC 8446 section 7) and TLS 1.2 (RFC 5246 section 5, RFC 7627 Extended Master Secret, RFC 5705 Keying Material Exporter) key schedules and immutable streaming handshake transcripts. |
 | [`TLS_LOOP`](sig/TLS_LOOP.md) | Non-blocking concurrent TLS 1.3 and TLS 1.2 client and server driver built over `NetLoop` and [`TlsEngine`](str/TlsEngine.md) (docs/plans/lib/net.md, D12; docs/plans/lib/tls.md, M9). |
-| [`TLS_QUIC`](sig/TLS_QUIC.md) | RFC 9001 (QUIC-TLS v1) and RFC 9369 (QUIC v2) TLS 1.3 handshake engine over QUIC `CRYPTO` frames, plus Initial secret, packet key/IV, and AES/ChaCha20 header-protection mask derivation for future HTTP/3 and QUIC stacks. |
+| [`TLS_QUIC`](sig/TLS_QUIC.md) | RFC 9001 (QUIC-TLS v1) and RFC 9369 (QUIC v2) TLS 1.3 handshake engine over QUIC `CRYPTO` frames (QUIC packet protection lives in `lib/quic`). |
 | [`TLS_RECORD`](sig/TLS_RECORD.md) | TLS 1.3 (RFC 8446 section 5) and TLS 1.2 AEAD (RFC 5246/5288/7905) record layer protection, pre-expanded `CryptoAead.ctx` cipher state, automatic record-limit tracking, and bounded 1-byte streaming record deframing. |
 | [`TLS_SESSION`](sig/TLS_SESSION.md) | TLS 1.3 and TLS 1.2 session resumption caches, stateless AES-256-GCM rotating ticket key rings, and bounded 0-RTT anti-replay strike registers. |
 | [`TLS_TYPES`](sig/TLS_TYPES.md) | TLS protocol versions, cipher suites, named key-exchange groups, signature schemes, and established connection metadata for TLS 1.3 and TLS 1.2. |

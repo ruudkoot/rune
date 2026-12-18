@@ -1,6 +1,6 @@
 # signature HTTP_LIMITS
 
-[HTTP](../README.md) &rsaquo; Protocols &rsaquo; **HTTP_LIMITS**
+[HTTP](../README.md) &rsaquo; Networking and protocols &rsaquo; **HTTP_LIMITS**
 
 |  |  |
 | --- | --- |
