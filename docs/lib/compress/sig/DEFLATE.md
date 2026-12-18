@@ -1,6 +1,6 @@
 # signature DEFLATE
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **DEFLATE**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **DEFLATE**
 
 |  |  |
 | --- | --- |

@@ -1,0 +1,2 @@
+Main.hs:7:16: error: the variable `_000` is not in scope
+status 1

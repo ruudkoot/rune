@@ -223,6 +223,7 @@ tests/deps/run.sh	shell	P2.8	retired	bab704b294fe50b192be9eb1e03abbcbc6d8173d	te
 tests/dist/run.sh	shell	P2.8	retired	4318b951160e52bab975ba7bf0062c7b85b3f763	tests/runner/scenariojobs.sml	p2.8/acceptance/checks.json+events.jsonl+install.old.log+dist.old.log
 tests/dynamic/run.sh	shell	P2.8	retired	942108eea8b84b1510f5795b36b1a33a8aa6e689	tests/runner/scenariojobs.sml	p2.8/acceptance/checks.json+events.jsonl+install.old.log+dist.old.log
 tests/external/mlton-bench/gen-fxp-input.sh	shell	P2.15	retired	c6c2a2ed7165cabcbb0b8cd09f6fa73573fe8f9d	tools/generate/fxp.sml	P2.15-full-shadow-pins-hosts-and-faults; CLI=bin/rune-generate fxp
+tests/external/ooxml/make_sandbox_wsb.py	python	Retain: independent oracles/peers	retained	9bab2a3d9ced119a425936d33c46040d7a0b145a	-	independent Windows Sandbox .wsb generator for OOXML oracle-office365
 tests/external/probe-host-basis.sh	shell	P2.9	retired	069ac4cc16bd2485bff7bbf2a2a86fd907c47494	tests/runner/externalchecks.sml	p2.9/acceptance+mlton-shadow.json+regression-shadow.json+generator replay+probe-shadow.json
 tests/external/run-mlton-bench.sh	shell	P2.9	retired	9215f583f3ea7b8d14fa8bd9cb3eff12263308cc	tests/runner/externalchecks.sml	p2.9/acceptance+mlton-shadow.json+regression-shadow.json+generator replay+probe-shadow.json
 tests/external/run-mlton.sh	shell	P2.9	retired	fc5f9a52ef49546bd627e48ba99f63150d66bf8b	tests/runner/externalchecks.sml	p2.9/acceptance+mlton-shadow.json+regression-shadow.json+generator replay+probe-shadow.json
@@ -267,6 +268,8 @@ tests/layouts/tables.py	python	P2.14	retired	83f48bc289683fb39410d16bc5bf444efad
 tests/lib/digest/gen-vectors.py	python	P2.15	retired	a80fe5f2b55adc0af85e58b5ccc96701a5827696	tools/generate/fixtures.sml	P2.15-full-shadow-pins-hosts-and-faults; CLI=bin/rune-generate digest-vectors
 tests/lib/jupyter/interop.sh	shell	P2.12	retired	7d9b70aa15ed2a98baf0b900a40f8d015823779b	tests/runner/protocolchecks.sml	p2.12/root-final.log+kernel-windows-new.log+dap-windows-new.log+faults.log
 tests/lib/jupyter/interop/client.py	python	Retain: independent oracles/peers	retained	ac40165b11ea2b033bdd40a8bd8bd1d0f97eeaff	-	independent oracles/peers
+tests/lib/net/addr/gen_vectors.py	python	Retain: independent oracles/peers	retained	ec03dd8471ba9cd059167a589bfc71a0f9f23664	-	independent oracles/peers
+tests/lib/net/interop/peer.py	python	Retain: independent oracles/peers	retained	18fe89a77b2fd71da1b7efe2488fda1c46deaa5c	-	independent oracles/peers
 tests/lib/sqlite/z3_planner.py	python	Retain: independent oracles/peers	retained	e712621bbcb0f6b6ca56cfc875d50e4c5464f218	-	independent Z3 proof of SqlitePlan rewrites (3-valued logic, value order, affinities); sqliteconf --z3-check
 tests/lib/zmtp/interop.sh	shell	P2.12	retired	1a5b3e8fe95ce694de03c59e03da088877325f38	tests/runner/protocolchecks.sml	p2.12/root-final.log+kernel-windows-new.log+dap-windows-new.log+faults.log
 tests/lib/zmtp/interop/peer.py	python	Retain: independent oracles/peers	retained	6b7878b38144398b68557d7dc66bd40aec9b6a56	-	independent oracles/peers

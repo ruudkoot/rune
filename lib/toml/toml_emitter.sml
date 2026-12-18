@@ -97,7 +97,7 @@ struct
       val () = loop 0
       val () = CharBuf.pushChar (buf, #"\"")
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun canBeLiteralString (s : string) : bool =
@@ -195,7 +195,7 @@ struct
       val () = loop (0, 0)
       val () = CharBuf.pushString (buf, "\"\"\"")
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun formatStringWithStyle (ver : TomlConfig.version, nl : string, style : TomlLexer.string_style, s : string) : string =

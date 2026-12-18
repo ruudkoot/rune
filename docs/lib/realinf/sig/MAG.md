@@ -1,6 +1,6 @@
 # signature MAG
 
-[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics &rsaquo; **MAG**
+[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MAG**
 
 |  |  |
 | --- | --- |

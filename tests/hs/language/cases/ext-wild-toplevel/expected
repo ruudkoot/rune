@@ -1,0 +1,2 @@
+Main.hs:9:15: error: a record's `..` in a pattern binding of the top level, a class or an instance, which rhc does not support: what it binds is the module's own (RecordWildCards)
+status 1

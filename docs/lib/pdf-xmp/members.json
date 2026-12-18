@@ -1,0 +1,69 @@
+{
+ "signatures": {
+  "PDF_XMP": {
+   "doc": "ISO 16684-1 XMP packet and RDF/XML graph bridge over `lib/pdf` and `lib/rdf`.\n\nProvides full `RdfGraph.graph` round-tripping for arbitrary custom XMP\nschemas alongside Dublin Core, Adobe PDF, XMP Basic, and PDF/A-4 (`pdfaid`)\nproperties in PDF `/Metadata` streams.\n\n",
+   "page": "sig/PDF_XMP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "xmp_info",
+     "spec": "type xmp_info = Pdf.xmp_info",
+     "doc": "Alias for `Pdf.xmp_info` document XMP metadata properties.\n\n",
+     "page": "sig/PDF_XMP.md#type-xmp_info"
+    },
+    {
+     "kind": "val",
+     "name": "emptyXmp",
+     "spec": "val emptyXmp : xmp_info",
+     "doc": "Empty XMP metadata record with all optional fields `NONE` and empty lists.\n\n**Example** `not (Option.isSome (#title emptyXmp)) andalso List.null (#authors emptyXmp)`\n\n",
+     "page": "sig/PDF_XMP.md#val-emptyxmp"
+    },
+    {
+     "kind": "val",
+     "name": "buildXmpPacket",
+     "spec": "val buildXmpPacket : xmp_info -> Word8Vector.vector",
+     "doc": "`buildXmpPacket xmp` serializes `xmp` into an ISO 16684-1 UTF-8 XMP packet wrapped in `<?xpacket ...?>`.\n\n**Example** `#title (parseXmpPacket (buildXmpPacket {title = SOME \"Rune PDF\", authors = [\"Alice\"], subject = NONE, keywords = [\"pdf\"], creatorTool = NONE, producer = NONE, createDate = NONE, modifyDate = NONE, pdfaPart = SOME (4, \"\")})) = SOME \"Rune PDF\"`\n\n",
+     "page": "sig/PDF_XMP.md#val-buildxmppacket"
+    },
+    {
+     "kind": "val",
+     "name": "parseXmpPacket",
+     "spec": "val parseXmpPacket : Word8Vector.vector -> xmp_info",
+     "doc": "`parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an `xmp_info` record via `lib/rdf`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML or RDF/XML.\n\n",
+     "page": "sig/PDF_XMP.md#val-parsexmppacket"
+    },
+    {
+     "kind": "val",
+     "name": "parseXmpRdfGraph",
+     "spec": "val parseXmpRdfGraph : Word8Vector.vector -> RdfGraph.graph",
+     "doc": "`parseXmpRdfGraph bytes` parses an ISO 16684-1 XMP packet into a full `RdfGraph.graph` supporting arbitrary custom XMP schemas.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML or RDF/XML.\n\n**Example** `RdfGraph.size (parseXmpRdfGraph (buildXmpPacket {title = SOME \"Doc\", authors = [], subject = NONE, keywords = [], creatorTool = NONE, producer = NONE, createDate = NONE, modifyDate = NONE, pdfaPart = NONE})) >= 1`\n\n",
+     "page": "sig/PDF_XMP.md#val-parsexmprdfgraph"
+    },
+    {
+     "kind": "val",
+     "name": "buildXmpRdfPacket",
+     "spec": "val buildXmpRdfPacket : RdfGraph.graph -> Word8Vector.vector",
+     "doc": "`buildXmpRdfPacket g` serializes an `RdfGraph.graph` into an ISO 16684-1 UTF-8 XMP packet wrapped in `<?xpacket ...?>`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.SyntaxError` if XML serialization fails.\n\n**Example** `RdfGraph.size (parseXmpRdfGraph (buildXmpRdfPacket RdfGraph.empty)) >= 0`\n\n",
+     "page": "sig/PDF_XMP.md#val-buildxmprdfpacket"
+    },
+    {
+     "kind": "val",
+     "name": "xmpRdfGraph",
+     "spec": "val xmpRdfGraph : Pdf.document -> RdfGraph.graph option",
+     "doc": "`xmpRdfGraph doc` reads and parses the catalog `/Metadata` XMP stream of `doc` as an `RdfGraph.graph`, or returns `NONE` if absent.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML or RDF/XML.\n\n",
+     "page": "sig/PDF_XMP.md#val-xmprdfgraph"
+    },
+    {
+     "kind": "val",
+     "name": "withXmpRdfGraph",
+     "spec": "val withXmpRdfGraph : RdfGraph.graph -> Pdf.document -> Pdf.document",
+     "doc": "`withXmpRdfGraph g doc` attaches an uncompressed UTF-8 XMP `/Metadata` stream serialized from `RdfGraph.graph` `g` to `doc`.\n\n**Example** `Option.isSome (xmpRdfGraph (withXmpRdfGraph RdfGraph.empty (Pdf.empty ())))`\n\n",
+     "page": "sig/PDF_XMP.md#val-withxmprdfgraph"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "PdfXmp": "PDF_XMP"
+ }
+}

@@ -4,7 +4,7 @@
    exact zero tests and comparisons, whereas floating-point instantiations
    (such as `FloatSimplex` over `real`) incorporate an epsilon tolerance.
 
-   Area: Linear programming *)
+   Area: Logic and solvers *)
 signature SIMPLEX_FIELD =
 sig
   (* The scalar coefficient type of the linear solver. *)

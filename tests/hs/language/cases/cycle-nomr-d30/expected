@@ -1,0 +1,3 @@
+./A.hs:5:5: error: `y` of B, which its restriction leaves monomorphic (4.5.5), takes its type from a use in A, while Rule 2 closes it at the end of its own module (D30; --cycle-default=scc closes it at the end of the cycle)
+hint: `NoMonomorphismRestriction` would allow it: {-# LANGUAGE NoMonomorphismRestriction #-} or -XNoMonomorphismRestriction
+status 1

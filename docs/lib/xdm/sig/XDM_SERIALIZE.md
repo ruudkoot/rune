@@ -1,6 +1,6 @@
 # signature XDM_SERIALIZE
 
-[XDM](../README.md) &rsaquo; XDM &rsaquo; **XDM_SERIALIZE**
+[XDM](../README.md) &rsaquo; XML and Web &rsaquo; **XDM_SERIALIZE**
 
 |  |  |
 | --- | --- |

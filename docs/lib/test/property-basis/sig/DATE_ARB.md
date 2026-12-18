@@ -1,6 +1,6 @@
 # signature DATE_ARB
 
-[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Property testing &rsaquo; **DATE_ARB**
+[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Testing &rsaquo; **DATE_ARB**
 
 |  |  |
 | --- | --- |

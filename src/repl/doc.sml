@@ -41,7 +41,7 @@ struct
                                    StringMap.empty strs
       | _ => ()
     end
-    handle IO.Io _ => () | Json.Syntax _ => ()
+    handle IO.Io _ => () | JsonPos.JsonError _ => ()
 
   (* Markdown for the terminal, at the REPL's width and in its styles *)
   fun render (markdown : string) : string =

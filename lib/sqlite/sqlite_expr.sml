@@ -199,16 +199,114 @@ struct
       SqliteValue.Null => SqliteValue.Null
     | other => boolToVal (not (SqliteValue.isTruthy other))
 
-  (* Pattern matching: LIKE & GLOB over UTF-8 code points *)
-  fun foldAsciiCodePoint (cp : int) : int =
+  (* Pattern matching: ASCII fast path via lib/collections Glob, UTF-8 codepoint path via Utf8.explode *)
+  datatype cp_part =
+      CpChar of int
+    | CpOne
+    | CpRun
+    | CpClass of bool * (int * int) list
+
+  fun isAsciiStr (s : string) : bool =
+    let
+      val n = String.size s
+      fun lp i =
+        if i >= n then true
+        else if Char.ord (String.sub (s, i)) >= 128 then false
+        else lp (i + 1)
+    in
+      lp 0
+    end
+
+  fun asciiLowerCp (cp : int) : int =
     if cp >= 65 andalso cp <= 90 then cp + 32 else cp
 
-  datatype like_tok =
-      LikeAnySeq
-    | LikeAnyOne
-    | LikeLit of int
+  fun flipAsciiCaseCp (cp : int) : int =
+    if cp >= 65 andalso cp <= 90 then cp + 32
+    else if cp >= 97 andalso cp <= 122 then cp - 32
+    else cp
 
-  fun compileLikePattern (pat : string, escOpt : string option, caseSens : bool) : like_tok list =
+  fun compileGlobCp (g : int vector) : cp_part vector =
+    let
+      val n = Vector.length g
+      fun parseClass i =
+        let
+          fun go (k, acc) =
+            if k >= n then NONE
+            else if Vector.sub (g, k) = 93 (* ']' *) andalso k > i then SOME (List.rev acc, k + 1)
+            else if k + 2 < n andalso Vector.sub (g, k + 1) = 45 (* '-' *)
+                    andalso Vector.sub (g, k + 2) <> 93 (* ']' *) then
+              go (k + 3, (Vector.sub (g, k), Vector.sub (g, k + 2)) :: acc)
+            else
+              go (k + 1, (Vector.sub (g, k), Vector.sub (g, k)) :: acc)
+        in
+          go (i, [])
+        end
+      fun go i =
+        if i >= n then []
+        else
+          case Vector.sub (g, i) of
+            42 (* '*' *) => CpRun :: go (i + 1)
+          | 63 (* '?' *) => CpOne :: go (i + 1)
+          | 91 (* '[' *) =>
+              let
+                val neg =
+                  i + 1 < n
+                  andalso (Vector.sub (g, i + 1) = 33 (* '!' *) orelse Vector.sub (g, i + 1) = 94 (* '^' *))
+              in
+                case parseClass (if neg then i + 2 else i + 1) of
+                  SOME (ranges, k) => CpClass (neg, ranges) :: go k
+                | NONE => CpChar 91 :: go (i + 1)
+              end
+          | c => CpChar c :: go (i + 1)
+    in
+      Vector.fromList (go 0)
+    end
+
+  fun matchCpParts (ps : cp_part vector, s : int vector, caseInsensitive : bool) : bool =
+    let
+      val n = Vector.length ps
+      val m = Vector.length s
+      fun inRange x (a, b) =
+        if caseInsensitive then
+          let
+            val x' = flipAsciiCaseCp x
+          in
+            (a <= x andalso x <= b) orelse (a <= x' andalso x' <= b)
+          end
+        else
+          a <= x andalso x <= b
+      fun one (CpChar c, x) =
+            if caseInsensitive then asciiLowerCp c = asciiLowerCp x else c = x
+        | one (CpOne, _) = true
+        | one (CpClass (neg, ranges), x) =
+            neg <> List.exists (inRange x) ranges
+        | one (CpRun, _) = false
+      fun allRuns k =
+        if k = n then true
+        else
+          case Vector.sub (ps, k) of
+            CpRun => allRuns (k + 1)
+          | _ => false
+      fun isRunAt k =
+        case Vector.sub (ps, k) of
+          CpRun => true
+        | _ => false
+      fun go (i, j, star) =
+        if j = m then
+          allRuns i
+        else if i < n andalso one (Vector.sub (ps, i), Vector.sub (s, j)) then
+          go (i + 1, j + 1, star)
+        else if i < n andalso isRunAt i then
+          go (i + 1, j, SOME (i + 1, j))
+        else
+          case star of
+            SOME (si, sj) => go (si, sj + 1, SOME (si, sj + 1))
+          | NONE => false
+    in
+      go (0, 0, NONE)
+    end
+
+  fun likeToGlob (pat : string, escOpt : string option) : string option =
     let
       val escCpOpt : int option =
         case escOpt of
@@ -217,179 +315,77 @@ struct
             (case Utf8.explode es of
                [cp] => SOME cp
              | _ => raise ExprError "ESCAPE expression must be a single character")
-      val patCps = Utf8.explode pat
-      val foldCp = if caseSens then (fn x => x) else foldAsciiCodePoint
-      fun loop (xs, acc) =
-        case xs of
-          [] => SOME (List.rev acc)
-        | cp :: rest =>
+      val buf = CharBuf.new (String.size pat * 2)
+      fun pushLit cp =
+        if cp = 42 (* '*' *) then CharBuf.pushString (buf, "[*]")
+        else if cp = 63 (* '?' *) then CharBuf.pushString (buf, "[?]")
+        else if cp = 91 (* '[' *) then CharBuf.pushString (buf, "[[]")
+        else CharBuf.pushString (buf, Utf8.encode cp)
+      fun loop [] = SOME (CharBuf.toString buf)
+        | loop (cp :: rest) =
             if escCpOpt = SOME cp then
-              (case rest of
-                 [] => NONE (* trailing escape never matches *)
-               | nextCp :: rest2 => loop (rest2, LikeLit (foldCp nextCp) :: acc))
+              case rest of
+                [] => NONE (* trailing escape never matches *)
+              | nextCp :: rest2 => (pushLit nextCp; loop rest2)
             else if cp = 37 (* '%' *) then
-              case acc of
-                LikeAnySeq :: _ => loop (rest, acc)
-              | _ => loop (rest, LikeAnySeq :: acc)
+              (CharBuf.pushChar (buf, #"*"); loop rest)
             else if cp = 95 (* '_' *) then
-              loop (rest, LikeAnyOne :: acc)
+              (CharBuf.pushChar (buf, #"?"); loop rest)
             else
-              loop (rest, LikeLit (foldCp cp) :: acc)
+              (pushLit cp; loop rest)
     in
-      case loop (patCps, []) of
-        SOME toks => toks
-      | NONE => [LikeLit ~1]
+      loop (Utf8.explode pat)
     end
 
-  fun matchLikeToks (toks : like_tok list, s : string, caseSens : bool) : bool =
+  fun likeToCpParts (pat : string, escOpt : string option) : cp_part vector option =
     let
-      val patVec = Vector.fromList toks
-      val plen = Vector.length patVec
-      val foldCp = if caseSens then (fn x => x) else foldAsciiCodePoint
-      val strVec = Vector.fromList (List.map foldCp (Utf8.explode s))
-      val slen = Vector.length strVec
-      fun step (pi : int, si : int, starPi : int, starSi : int) : bool =
-        if si < slen then
-          if pi < plen then
-            case Vector.sub (patVec, pi) of
-              LikeAnySeq => step (pi + 1, si, pi + 1, si)
-            | LikeAnyOne => step (pi + 1, si + 1, starPi, starSi)
-            | LikeLit cp =>
-                if Vector.sub (strVec, si) = cp then step (pi + 1, si + 1, starPi, starSi)
-                else if starPi >= 0 then step (starPi, starSi + 1, starPi, starSi + 1)
-                else false
-          else if starPi >= 0 then
-            step (starPi, starSi + 1, starPi, starSi + 1)
-          else false
-        else
-          let
-            fun restAllWild i =
-              if i >= plen then true
-              else
-                case Vector.sub (patVec, i) of
-                  LikeAnySeq => restAllWild (i + 1)
-                | _ => false
-          in
-            restAllWild pi
-          end
-    in
-      step (0, 0, ~1, ~1)
-    end
-
-  fun likeMatch {text : string, pattern : string, escape : string option, caseSensitive : bool} : bool =
-    let
-      val toks = compileLikePattern (pattern, escape, caseSensitive)
-    in
-      matchLikeToks (toks, text, caseSensitive)
-    end
-
-  datatype glob_tok =
-      GlobStar
-    | GlobQMark
-    | GlobLit of int
-    | GlobClass of {negated : bool, ranges : (int * int) list}
-    | GlobInvalid
-
-  fun parseGlobClass (cps : int list) : (glob_tok * int list) =
-    let
-      val (neg, rest0) =
-        case cps of
-          94 (* '^' *) :: r => (true, r)
-        | _ => (false, cps)
-      val (firstClose, rest1) =
-        case rest0 of
-          93 (* ']' *) :: r => ([(93, 93)], r)
-        | _ => ([], rest0)
-      fun loop (xs, ranges) =
-        case xs of
-          [] => (GlobInvalid, [])
-        | 93 (* ']' *) :: r =>
-            (GlobClass {negated = neg, ranges = List.rev ranges}, r)
-        | c1 :: 45 (* '-' *) :: c2 :: r =>
-            if c2 = 93 then
-              (GlobClass {negated = neg, ranges = List.rev ((45, 45) :: (c1, c1) :: ranges)}, r)
+      val escCpOpt : int option =
+        case escOpt of
+          NONE => NONE
+        | SOME es =>
+            (case Utf8.explode es of
+               [cp] => SOME cp
+             | _ => raise ExprError "ESCAPE expression must be a single character")
+      fun loop ([], acc) = SOME (Vector.fromList (List.rev acc))
+        | loop (cp :: rest, acc) =
+            if escCpOpt = SOME cp then
+              case rest of
+                [] => NONE
+              | nextCp :: rest2 => loop (rest2, CpChar nextCp :: acc)
+            else if cp = 37 (* '%' *) then
+              loop (rest, CpRun :: acc)
+            else if cp = 95 (* '_' *) then
+              loop (rest, CpOne :: acc)
             else
-              loop (r, (c1, c2) :: ranges)
-        | c1 :: r => loop (r, (c1, c1) :: ranges)
-    in
-      loop (rest1, firstClose)
-    end
-
-  fun compileGlob (pat : string) : glob_tok list =
-    let
-      fun loop (cps, acc) =
-        case cps of
-          [] => List.rev acc
-        | 42 (* '*' *) :: r =>
-            (case acc of
-               GlobStar :: _ => loop (r, acc)
-             | _ => loop (r, GlobStar :: acc))
-        | 63 (* '?' *) :: r => loop (r, GlobQMark :: acc)
-        | 91 (* '[' *) :: r =>
-            let val (tok, r') = parseGlobClass r
-            in
-              case tok of
-                GlobInvalid => [GlobInvalid]
-              | _ => loop (r', tok :: acc)
-            end
-        | c :: r => loop (r, GlobLit c :: acc)
+              loop (rest, CpChar cp :: acc)
     in
       loop (Utf8.explode pat, [])
     end
 
-  fun matchGlobClass (negated : bool, ranges : (int * int) list, cp : int) : bool =
+  fun likeMatch {text : string, pattern : string, escape : string option, caseSensitive : bool} : bool =
     let
-      val hit = List.exists (fn (lo, hi) => cp >= lo andalso cp <= hi) ranges
+      val escAscii = case escape of NONE => true | SOME e => isAsciiStr e
     in
-      if negated then not hit else hit
+      if isAsciiStr pattern andalso isAsciiStr text andalso escAscii then
+        case likeToGlob (pattern, escape) of
+          NONE => false
+        | SOME gPat =>
+            if caseSensitive then Glob.matches (gPat, text)
+            else Glob.matchesCaseInsensitive (gPat, text)
+      else
+        case likeToCpParts (pattern, escape) of
+          NONE => false
+        | SOME parts =>
+            matchCpParts (parts, Vector.fromList (Utf8.explode text), not caseSensitive)
     end
 
   fun globMatch {text : string, pattern : string} : bool =
-    let
-      val toks = compileGlob pattern
-    in
-      if List.exists (fn t => case t of GlobInvalid => true | _ => false) toks then false
-      else
-        let
-          val patVec = Vector.fromList toks
-          val plen = Vector.length patVec
-          val strVec = Vector.fromList (Utf8.explode text)
-          val slen = Vector.length strVec
-          fun step (pi : int, si : int, starPi : int, starSi : int) : bool =
-            if si < slen then
-              if pi < plen then
-                case Vector.sub (patVec, pi) of
-                  GlobStar => step (pi + 1, si, pi + 1, si)
-                | GlobQMark => step (pi + 1, si + 1, starPi, starSi)
-                | GlobLit cp =>
-                    if Vector.sub (strVec, si) = cp then step (pi + 1, si + 1, starPi, starSi)
-                    else if starPi >= 0 then step (starPi, starSi + 1, starPi, starSi + 1)
-                    else false
-                | GlobClass {negated, ranges} =>
-                    if matchGlobClass (negated, ranges, Vector.sub (strVec, si)) then
-                      step (pi + 1, si + 1, starPi, starSi)
-                    else if starPi >= 0 then
-                      step (starPi, starSi + 1, starPi, starSi + 1)
-                    else false
-                | GlobInvalid => false
-              else if starPi >= 0 then
-                step (starPi, starSi + 1, starPi, starSi + 1)
-              else false
-            else
-              let
-                fun restAllStar i =
-                  if i >= plen then true
-                  else
-                    case Vector.sub (patVec, i) of
-                      GlobStar => restAllStar (i + 1)
-                    | _ => false
-              in
-                restAllStar pi
-              end
-        in
-          step (0, 0, ~1, ~1)
-        end
-    end
+    if isAsciiStr pattern andalso isAsciiStr text then
+      Glob.matches (pattern, text)
+    else
+      matchCpParts (compileGlobCp (Vector.fromList (Utf8.explode pattern)),
+                    Vector.fromList (Utf8.explode text),
+                    false)
 
   (* Basic JSON1 -> / ->> support for defaultHooks *)
   fun parseJsonPath (p : string) : string list =
@@ -509,7 +505,7 @@ struct
           val pathStr = SqliteValue.toText rhs
           val jv =
             Json.decode jsonStr
-            handle Json.Syntax (_, msg) => raise ExprError ("malformed JSON: " ^ msg)
+            handle JsonPos.JsonError e => raise ExprError ("malformed JSON: " ^ #message e)
           val segs = parseJsonPath pathStr
         in
           case jsonLookup (jv, segs) of
@@ -589,8 +585,8 @@ struct
     | ("hex", [v]) =>
         (case normVal v of
            SqliteValue.Null => SqliteValue.Text ""
-         | SqliteValue.Blob b => SqliteValue.Text (Hex.encodeBytesUpper b)
-         | other => SqliteValue.Text (Hex.encodeBytesUpper (Byte.stringToBytes (SqliteValue.toText other))))
+         | SqliteValue.Blob b => SqliteValue.Text (Hex.encodeUpper b)
+         | other => SqliteValue.Text (Hex.encodeUpper (Byte.stringToBytes (SqliteValue.toText other))))
     | ("unicode", [v]) =>
         (case normVal v of
            SqliteValue.Null => SqliteValue.Null

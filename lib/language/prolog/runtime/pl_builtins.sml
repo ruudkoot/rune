@@ -1109,7 +1109,7 @@ struct
   (* ---- SWI-7 Dict helpers ---- *)
 
   fun sortDictPairs (pairs : (int * PlTerm.term) list) : (int * PlTerm.term) vector =
-    Vector.fromList (IntMap.listItemsi (IntMap.fromList pairs))
+    Vector.fromList (IntMap.toList (IntMap.fromList pairs))
 
   fun sortDictPairsByName (st : PlTerm.state, pairs : (int * PlTerm.term) list) : (int * PlTerm.term) list =
     ListSort.sort (fn ((k1, _), (k2, _)) => String.compare (atomStr (st, k1), atomStr (st, k2))) pairs
@@ -1217,51 +1217,51 @@ struct
 
   fun parseSimplexRel (st : PlTerm.state, t : PlTerm.term, ctx : string) : RationalSimplex.rel =
     case #2 (expectAtom (st, t, ctx)) of
-      "eq" => RationalSimplex.EQ
-    | "=" => RationalSimplex.EQ
-    | "le" => RationalSimplex.LE
-    | "=<" => RationalSimplex.LE
-    | "lt" => RationalSimplex.LT
-    | "<" => RationalSimplex.LT
-    | "ge" => RationalSimplex.GE
-    | ">=" => RationalSimplex.GE
-    | "gt" => RationalSimplex.GT
-    | ">" => RationalSimplex.GT
+      "eq" => RationalSimplex.Eq
+    | "=" => RationalSimplex.Eq
+    | "le" => RationalSimplex.Le
+    | "=<" => RationalSimplex.Le
+    | "lt" => RationalSimplex.Lt
+    | "<" => RationalSimplex.Lt
+    | "ge" => RationalSimplex.Ge
+    | ">=" => RationalSimplex.Ge
+    | "gt" => RationalSimplex.Gt
+    | ">" => RationalSimplex.Gt
     | _ => errDomain (st, "relation", t, ctx)
 
   fun parseFloatSimplexRel (st : PlTerm.state, t : PlTerm.term, ctx : string) : FloatSimplex.rel =
     case #2 (expectAtom (st, t, ctx)) of
-      "eq" => FloatSimplex.EQ
-    | "=" => FloatSimplex.EQ
-    | "le" => FloatSimplex.LE
-    | "=<" => FloatSimplex.LE
-    | "lt" => FloatSimplex.LT
-    | "<" => FloatSimplex.LT
-    | "ge" => FloatSimplex.GE
-    | ">=" => FloatSimplex.GE
-    | "gt" => FloatSimplex.GT
-    | ">" => FloatSimplex.GT
+      "eq" => FloatSimplex.Eq
+    | "=" => FloatSimplex.Eq
+    | "le" => FloatSimplex.Le
+    | "=<" => FloatSimplex.Le
+    | "lt" => FloatSimplex.Lt
+    | "<" => FloatSimplex.Lt
+    | "ge" => FloatSimplex.Ge
+    | ">=" => FloatSimplex.Ge
+    | "gt" => FloatSimplex.Gt
+    | ">" => FloatSimplex.Gt
     | _ => errDomain (st, "relation", t, ctx)
 
-  fun simplexRelToAtom RationalSimplex.EQ = "="
-    | simplexRelToAtom RationalSimplex.LE = "=<"
-    | simplexRelToAtom RationalSimplex.LT = "<"
-    | simplexRelToAtom RationalSimplex.GE = ">="
-    | simplexRelToAtom RationalSimplex.GT = ">"
+  fun simplexRelToAtom RationalSimplex.Eq = "="
+    | simplexRelToAtom RationalSimplex.Le = "=<"
+    | simplexRelToAtom RationalSimplex.Lt = "<"
+    | simplexRelToAtom RationalSimplex.Ge = ">="
+    | simplexRelToAtom RationalSimplex.Gt = ">"
 
-  fun floatSimplexRelToAtom FloatSimplex.EQ = "="
-    | floatSimplexRelToAtom FloatSimplex.LE = "=<"
-    | floatSimplexRelToAtom FloatSimplex.LT = "<"
-    | floatSimplexRelToAtom FloatSimplex.GE = ">="
-    | floatSimplexRelToAtom FloatSimplex.GT = ">"
+  fun floatSimplexRelToAtom FloatSimplex.Eq = "="
+    | floatSimplexRelToAtom FloatSimplex.Le = "=<"
+    | floatSimplexRelToAtom FloatSimplex.Lt = "<"
+    | floatSimplexRelToAtom FloatSimplex.Ge = ">="
+    | floatSimplexRelToAtom FloatSimplex.Gt = ">"
 
   fun parseRatLin (st : PlTerm.state, termsT : PlTerm.term, constT : PlTerm.term, ctx : string) : RationalSimplex.lin =
     let
       val pairs =
         List.map (fn p =>
           case compoundParts (st, p) of
-            SOME (_, "-", 2, [vT, cT]) => (expectSmallInt (st, vT, ctx), termToRat (st, cT, ctx))
-          | SOME (_, "*", 2, [cT, vT]) => (expectSmallInt (st, vT, ctx), termToRat (st, cT, ctx))
+            SOME (_, "-", 2, [vT, cT]) => (termToRat (st, cT, ctx), expectSmallInt (st, vT, ctx))
+          | SOME (_, "*", 2, [cT, vT]) => (termToRat (st, cT, ctx), expectSmallInt (st, vT, ctx))
           | _ => errDomain (st, "linear_term", p, ctx)) (listToSml (st, termsT, ctx))
     in
       (pairs, termToRat (st, constT, ctx))
@@ -1272,8 +1272,8 @@ struct
       val pairs =
         List.map (fn p =>
           case compoundParts (st, p) of
-            SOME (_, "-", 2, [vT, cT]) => (expectSmallInt (st, vT, ctx), termToReal (st, cT, ctx))
-          | SOME (_, "*", 2, [cT, vT]) => (expectSmallInt (st, vT, ctx), termToReal (st, cT, ctx))
+            SOME (_, "-", 2, [vT, cT]) => (termToReal (st, cT, ctx), expectSmallInt (st, vT, ctx))
+          | SOME (_, "*", 2, [cT, vT]) => (termToReal (st, cT, ctx), expectSmallInt (st, vT, ctx))
           | _ => errDomain (st, "linear_term", p, ctx)) (listToSml (st, termsT, ctx))
     in
       (pairs, termToReal (st, constT, ctx))
@@ -3583,7 +3583,7 @@ struct
             val terms =
               List.map (fn ((ts, c), rel) =>
                 str3 (st, "lin",
-                  PlTerm.makeList (List.map (fn (v, q) => str2 (st, "-", PlTerm.Int (IntInf.fromInt v), ratToTerm q)) ts),
+                  PlTerm.makeList (List.map (fn (q, v) => str2 (st, "-", PlTerm.Int (IntInf.fromInt v), ratToTerm q)) ts),
                   ratToTerm c,
                   atomT (st, simplexRelToAtom rel))) proj
           in
@@ -3654,7 +3654,7 @@ struct
             val terms =
               List.map (fn ((ts, c), rel) =>
                 str3 (st, "lin",
-                  PlTerm.makeList (List.map (fn (v, r) => str2 (st, "-", PlTerm.Int (IntInf.fromInt v), PlTerm.Float r)) ts),
+                  PlTerm.makeList (List.map (fn (r, v) => str2 (st, "-", PlTerm.Int (IntInf.fromInt v), PlTerm.Float r)) ts),
                   PlTerm.Float c,
                   atomT (st, floatSimplexRelToAtom rel))) proj
           in

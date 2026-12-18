@@ -1,10 +1,11 @@
 (* The Markdown library (docs/plans/lib/markdown.md): CommonMark 0.31.2, full
-   GFM 0.29, opt-in frontmatter (YAML/TOML/JSON), footnotes, heading IDs, math,
-   GitHub alerts, smart punctuation, and definition lists; bounded-memory
-   streaming, context-safe emission, HTML/XML/JSON/Pretty output, validating
-   builders, structural paths, lossless CST minimal-diff updating, and a pure
-   Huet zipper cursor. *)
-requires collections pretty unicode entities uri json yaml toml end
+   GFM 0.29, frontmatter splitting (YAML/TOML/JSON raw extraction; typed bridges
+   and JSON AST export live in lib/markdown/frontmatter), footnotes, heading
+   IDs, math, GitHub alerts, smart punctuation, and definition lists;
+   bounded-memory streaming, context-safe emission, HTML/XML/Pretty output,
+   validating builders, structural paths, lossless CST minimal-diff updating,
+   and a pure Huet zipper cursor. Fully 6-host portable. *)
+requires collections pretty unicode entities source io end
 exports (structure MdPos, signature MD_POS,
          structure MdConfig, signature MD_CONFIG,
          structure MdAst, signature MD_AST,

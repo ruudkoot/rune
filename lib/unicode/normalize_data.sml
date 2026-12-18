@@ -11,7 +11,7 @@
      c759b100e9ae8960 CompositionExclusions.txt
      98ac7f67d985fe78 DerivedNormalizationProps.txt
 
-   Area: Unicode *)
+   Area: Text and terminals *)
 structure UnicodeNormalizeData =
 struct
   val version = "18.0.0"

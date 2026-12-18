@@ -1,6 +1,6 @@
 (* Client document URIs and native filesystem paths.
 
-   Area: Protocols *)
+   Area: Networking and protocols *)
 signature LSP_URI =
 sig
   (* The filesystem convention used by the adapter, independent of the

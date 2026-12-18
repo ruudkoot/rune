@@ -1,6 +1,6 @@
 # signature SUITE
 
-[Unit testing](../README.md) &rsaquo; Unit testing &rsaquo; **SUITE**
+[Unit testing](../README.md) &rsaquo; Testing &rsaquo; **SUITE**
 
 |  |  |
 | --- | --- |

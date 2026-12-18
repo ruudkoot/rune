@@ -62,7 +62,7 @@ struct
 
   fun totalBytes (st : store) : int = #totalBytes st
 
-  fun cuboidCount (st : store) : int = StoreMap.numItems (#cuboids st)
+  fun cuboidCount (st : store) : int = StoreMap.size (#cuboids st)
 
   fun statsOfCuboid (c : cuboid) : cuboid_stats = {
     id = #id c,
@@ -75,7 +75,7 @@ struct
   }
 
   fun listStats (st : store) : cuboid_stats list =
-    List.map statsOfCuboid (StoreMap.listItems (#cuboids st))
+    List.map statsOfCuboid (StoreMap.values (#cuboids st))
 
   fun adviseHru spec : hru_plan =
     CubeMolap.adviseHru spec
@@ -194,7 +194,7 @@ struct
     let
       val _ = measures
       val mgLow = lowerAscii measureGroup
-      val items = StoreMap.listItemsi (#cuboids st)
+      val items = StoreMap.toList (#cuboids st)
       fun step ((key, c), (mpAcc, bytesAcc)) =
         if lowerAscii (#measureGroup c) <> mgLow then
           (StoreMap.insert (mpAcc, key, c), bytesAcc + #memoryBytes c)

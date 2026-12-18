@@ -1,5 +1,7 @@
-(* The history of runs: a table by path, read and written as TSV. *)
-structure History :> HISTORY =
+(* The history of runs: a table by path, read and written as TSV.
+
+   Implements: TEST_HISTORY *)
+structure TestHistory :> TEST_HISTORY =
 struct
   type entry = {path : string, walls : real list, passed : bool, flips : int, verdicts : bool list}
 
@@ -14,7 +16,7 @@ struct
 
   fun insert (h, e : entry) = StringMap.insert (h, #path e, e)
 
-  fun entries h = StringMap.listItems h
+  fun entries h = StringMap.values h
 
   fun record (h, {path, wall, passed}) =
     case find (h, path) of

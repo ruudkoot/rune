@@ -623,7 +623,7 @@ struct
     else
       let
         val maxDict = Int.min (n div 2, 16384)
-        val tbl = StringIntern.create (Int.min (maxDict, 256))
+        val tbl = StringIntern.new (Int.min (maxDict, 256))
         val codes = Array.array (n, 0)
         fun loop i =
           if i >= n then true
@@ -632,7 +632,7 @@ struct
               val s = Vector.sub (rawVec, i)
               val code = StringIntern.intern (tbl, s)
             in
-              if StringIntern.count tbl > maxDict then false
+              if StringIntern.size tbl > maxDict then false
               else (Array.update (codes, i, code); loop (i + 1))
             end
       in

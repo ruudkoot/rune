@@ -1,6 +1,6 @@
 # signature HO_TERM
 
-[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic &rsaquo; **HO_TERM**
+[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic and solvers &rsaquo; **HO_TERM**
 
 |  |  |
 | --- | --- |

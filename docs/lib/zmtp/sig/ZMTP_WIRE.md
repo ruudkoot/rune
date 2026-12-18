@@ -1,6 +1,6 @@
 # signature ZMTP_WIRE
 
-[ZMTP](../README.md) &rsaquo; Networking &rsaquo; **ZMTP_WIRE**
+[ZMTP](../README.md) &rsaquo; Networking and protocols &rsaquo; **ZMTP_WIRE**
 
 |  |  |
 | --- | --- |
@@ -61,6 +61,8 @@ connection.
 They say ZMTP 3.1, the mechanism's name, and whether this side is the
 server of the mechanism (NULL has none).
 
+**Raises** [`Malformed`](#exn-malformed) when `mechanism` exceeds 20 bytes.
+
 **Example** `size (greeting {mechanism = "NULL", server = false}) = 64`
 
 | Field | Type | Description |
@@ -89,7 +91,7 @@ What a peer's greeting says.
 val readGreeting : string -> peer option
 ```
 
-`readGreeting s` is what the greeting `s`, 64 bytes, says, or `NONE`
+`readGreeting s` is what the greeting `s`, 64 bytes, says, or [`NONE`](../../net/sig/NET_DEADLINE.md#val-never)
 when it is not one: its signature wrong, or a version before 3.
 
 **Example** `readGreeting (greeting {mechanism = "NULL", server = true}) = SOME {major = 3, minor = 1, mechanism = "NULL", server = true}`
@@ -121,6 +123,9 @@ val encode : frame -> string
 `encode f` is the bytes of `f`: its flags, its size in one byte or
 eight, and its body.
 
+**Raises** [`Malformed`](#exn-malformed) when a command name exceeds 255 bytes or the frame
+exceeds the maximum frame size (16 MiB).
+
 **Example** `encode (Data {more = true, body = "ab"}) = "\001\002ab"`
 
 ### <a name="val-message"></a>`message`
@@ -139,8 +144,8 @@ val message : string list -> string
 exception Malformed of string
 ```
 
-What [`feed`](#val-feed) raises for bytes that are no frame: a size past what a
-string holds, or a command whose name runs past its body.
+What [`greeting`](#val-greeting), [`encode`](#val-encode), [`ready`](#val-ready), [`feed`](#val-feed), and [`properties`](#val-properties) raise for
+invalid lengths, oversized frames (\> 16 MiB), or malformed bytes.
 
 ### <a name="type-reader"></a>`reader`
 
@@ -177,6 +182,9 @@ val ready : (string * string) list -> frame
 
 `ready props` is NULL's READY command with the metadata `props`,
 such as `("Socket-Type", "ROUTER")`.
+
+**Raises** [`Malformed`](#exn-malformed) when a property name exceeds 255 bytes or a value
+exceeds the maximum frame size.
 
 ### <a name="val-properties"></a>`properties`
 

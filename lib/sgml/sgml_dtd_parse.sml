@@ -65,8 +65,11 @@ struct
         category = cat,
         code = code,
         message = msg,
-        span = SgmlPos.spanAt (srcOpt, {byteOffset = off, line = 1, column = 1}),
-        entityStack = stack
+        span = SgmlPos.spanAt (srcOpt, {byteOffset = IntInf.fromInt off, bitOffset = 0, line = 1, column = 1}),
+        context =
+          case stack of
+            [] => NONE
+          | xs => SOME ("entities: " ^ String.concatWith " -> " xs)
       }
     end
 
@@ -268,7 +271,7 @@ struct
          if null (!(#frames env)) then
            dtdErr (env, SgmlPos.Dtd, "UNCLOSED-LIT", "unterminated literal in DTD")
          else if length (!(#frames env)) = startDepth andalso consumeMatch (env, qDelim) then
-           CharBuf.contents buf
+           CharBuf.toString buf
          else if expandPe andalso tryReadPer env then
            loop ()
          else if matchHere (env, #cro syn) then
@@ -296,7 +299,7 @@ struct
                        checkTok ();
                        loop ())
                 end
-            | [] => CharBuf.contents buf)
+            | [] => CharBuf.toString buf)
          else
            case bumpChar env of
              SOME c => (CharBuf.pushChar (buf, c); checkTok (); loop ())

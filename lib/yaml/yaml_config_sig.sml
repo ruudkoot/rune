@@ -4,7 +4,7 @@
    `config` is abstract so future options (such as custom tag hooks or lenient
    recovery policies) can be added without breaking SML '97 callers.
 
-   Area: YAML *)
+   Area: Data formats *)
 signature YAML_CONFIG =
 sig
   (* Policy for `%YAML` directives and version-specific grammar rules. *)

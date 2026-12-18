@@ -365,11 +365,11 @@ struct
         clipRectPx = NONE,
         limits = DrawRaster.defaultLimits
       }
-      val imgFull = DrawRaster.rasterize (book, optsFull) scene
+      val imgFull = DrawRaster.rasterize optsFull scene
       val glyphCache = FontRaster.createCache {maxEntries = 256, maxBytes = 1048576}
-      val imgCached1 = DrawRaster.rasterizeWithCache (glyphCache, book, optsFull) scene
+      val imgCached1 = DrawRaster.rasterizeWithCache (glyphCache, optsFull) scene
       val stats1 = FontRaster.cacheStats glyphCache
-      val imgCached2 = DrawRaster.rasterizeWithCache (glyphCache, book, optsFull) scene
+      val imgCached2 = DrawRaster.rasterizeWithCache (glyphCache, optsFull) scene
       val stats2 = FontRaster.cacheStats glyphCache
       val () = need (bytesEqual (Image.toCompactBytes imgFull, Image.toCompactBytes imgCached1)
                      andalso bytesEqual (Image.toCompactBytes imgFull, Image.toCompactBytes imgCached2),
@@ -386,7 +386,7 @@ struct
         clipRectPx = SOME dirtyClip,
         limits = DrawRaster.defaultLimits
       }
-      val imgDirty = DrawRaster.rasterize (book, optsDirty) scene
+      val imgDirty = DrawRaster.rasterize optsDirty scene
       val dirtyOk = verifyClipRectMatch (imgFull, imgDirty, dirtyClip)
       val () = need (dirtyOk, "clipRectPx dirty-rect sub-rectangle pixels differ from full raster")
 

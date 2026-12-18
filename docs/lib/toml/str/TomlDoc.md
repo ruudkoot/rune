@@ -1,6 +1,6 @@
 # structure TomlDoc
 
-[TOML](../README.md) &rsaquo; TOML &rsaquo; [Structures](../structures.md) &rsaquo; **TomlDoc**
+[TOML](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **TomlDoc**
 
 |  |  |
 | --- | --- |
@@ -23,7 +23,7 @@ What each means is on [`TOML_DOC`](../sig/TOML_DOC.md); the types are this struc
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`array_layout`](../sig/TOML_DOC.md#type-array_layout) | `SingleLine` &#124; `MultiLine` |
-| type | [`diff_stats`](../sig/TOML_DOC.md#type-diff_stats) | `{deletedItems : int, insertedItems : int, preservedBytes : int, rewrittenItems : int, totalBytes : int}` |
+| type | [`diff_stats`](../sig/TOML_DOC.md#type-diff_stats) | `{deletedNodes : int, insertedNodes : int, preservedBytes : int, rewrittenNodes : int, totalBytes : int}` |
 | type | [`doc`](../sig/TOML_DOC.md#type-doc) | *a type of its own* |
 | datatype | [`table_form`](../sig/TOML_DOC.md#type-table_form) | `StandardHeader` &#124; `DottedKeys` &#124; `InlineTable` &#124; `MultilineInlineTable` |
 | val | [`appendArray`](../sig/TOML_DOC.md#val-appendarray) | `doc * TomlPath.path * Toml.value -> doc` |

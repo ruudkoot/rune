@@ -193,7 +193,7 @@ struct
       (* the programs, the CPU of each by its line or the mean of the lines;
          what their tests wait for outside the rest (a suite's @setup), once *)
       val progs = programs places
-      val progIdx = List.concat (StringMap.listItems progs)
+      val progIdx = List.concat (StringMap.values progs)
       val sharedIdx = closure (fixedIdx @ waitedIdx @ progIdx, progIdx)
       val waitedCpu = sum (List.map predict waitedIdx)
       val sharedCpu = sum (List.map predict sharedIdx)
@@ -214,7 +214,7 @@ struct
       val inFile = StringSet.union (inOrder, StringSet.fromList (List.map #1 (#rotate r)))
       val ring = Vector.fromList (List.filter (fn p => StringMap.member (progs, p) andalso not (StringSet.member (inOrder, p)))
                                               (List.map #1 (#rotate r))
-                                  @ List.filter (fn p => not (StringSet.member (inFile, p))) (StringMap.listKeys progs))
+                                  @ List.filter (fn p => not (StringSet.member (inFile, p))) (StringMap.keys progs))
       val m = Vector.length ring
       val cpus = Vector.map progCpu ring
       (* the most CPU any window of k programs of the ring takes *)
@@ -489,7 +489,7 @@ struct
                                        ([], []) (#rotate r)
       val known = StringSet.union (inOrder, StringSet.fromList rotateOld)
       val rotate = List.map (fn p => (p, progCpu p))
-                            (rotateOld @ List.filter (fn p => not (StringSet.member (known, p))) (StringMap.listKeys progs))
+                            (rotateOld @ List.filter (fn p => not (StringSet.member (known, p))) (StringMap.keys progs))
       fun line fields = String.concatWith "\t" fields ^ "\n"
       val unmeasured = length (List.filter (fn i => checkOf i andalso kindOf i = Small andalso not (isSome (cpuOf i))) idx)
       val text =
@@ -500,7 +500,7 @@ struct
         ^ "# their CPU\n"
         ^ String.concat (List.map (fn (s, {baseTests, baseCpu, tests, cpu}) =>
                                      line ["suite", s, Int.toString baseTests, fix baseCpu, Int.toString tests, fix cpu])
-                                  (StringMap.listItemsi suites))
+                                  (StringMap.toList suites))
         ^ "# slow PATH CPU: a small test of check out of the base: its CPU, with what it waits for outside the base, is\n"
         ^ "# the threshold or more\n"
         ^ String.concat (List.map (fn i => line ["slow", pathOf i, fix (own i)])

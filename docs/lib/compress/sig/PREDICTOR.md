@@ -1,12 +1,12 @@
 # signature PREDICTOR
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **PREDICTOR**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **PREDICTOR**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 6 of 6 entries documented |
+| Documentation | 8 of 8 entries documented |
 | Tests | not listed |
 | Source | [lib/compress/predictor\_sig.sml](../../../../lib/compress/predictor_sig.sml) |
 
@@ -53,6 +53,27 @@ sig
   val <a href="#val-topdfcode">toPdfCode</a> : kind -&gt; int
   val <a href="#val-apply">apply</a> : params -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-unapply">unapply</a> : params -&gt; Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-unfilterpngrow">unfilterPngRow</a> : {
+    <a href="#fld-unfilterpngrow.src">src</a> : Word8Vector.vector,
+    <a href="#fld-unfilterpngrow.srcoff">srcOff</a> : int,
+    <a href="#fld-unfilterpngrow.prev">prev</a> : Word8Array.array,
+    <a href="#fld-unfilterpngrow.hasprev">hasPrev</a> : bool,
+    <a href="#fld-unfilterpngrow.dst">dst</a> : Word8Array.array,
+    <a href="#fld-unfilterpngrow.rowbytes">rowBytes</a> : int,
+    <a href="#fld-unfilterpngrow.bpp">bpp</a> : int
+  } -&gt; unit
+  val <a href="#val-filterpngrow">filterPngRow</a> : {
+    <a href="#fld-filterpngrow.kind">kind</a> : kind,
+    <a href="#fld-filterpngrow.cur">cur</a> : Word8Array.array,
+    <a href="#fld-filterpngrow.prev">prev</a> : Word8Array.array,
+    <a href="#fld-filterpngrow.hasprev">hasPrev</a> : bool,
+    <a href="#fld-filterpngrow.out">out</a> : Word8Array.array,
+    <a href="#fld-filterpngrow.outoff">outOff</a> : int,
+    <a href="#fld-filterpngrow.rowbytes">rowBytes</a> : int,
+    <a href="#fld-filterpngrow.bpp">bpp</a> : int,
+    <a href="#fld-filterpngrow.trial">trial</a> : Word8Array.array,
+    <a href="#fld-filterpngrow.best">best</a> : Word8Array.array
+  } -&gt; unit
 end
 </pre>
 
@@ -164,6 +185,75 @@ filter tag (`0..4`) followed by the filtered row bytes.
 **Raises** [`Deflate.CompressError`](../sig/DEFLATE.md#exn-compresserror) on invalid parameters (`"PREDICTOR-PARAM"`),
 mismatched row size (`"PREDICTOR-SIZE"`), or invalid PNG filter tags
 (`"PREDICTOR-FILTER"`).
+
+### <a name="val-unfilterpngrow"></a>`unfilterPngRow`
+
+```sml
+val unfilterPngRow : {
+  src : Word8Vector.vector,
+  srcOff : int,
+  prev : Word8Array.array,
+  hasPrev : bool,
+  dst : Word8Array.array,
+  rowBytes : int,
+  bpp : int
+} -> unit
+```
+
+`unfilterPngRow {src, srcOff, prev, hasPrev, dst, rowBytes, bpp}` reverses
+one PNG filter-prefixed row at `src[srcOff .. srcOff + rowBytes]`.
+
+Writes raw scanline bytes into `dst[0 .. rowBytes - 1]`.
+
+**Raises** [`Deflate.CompressError`](../sig/DEFLATE.md#exn-compresserror) with `"PREDICTOR-FILTER"` on an invalid filter byte (`>= 5`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-unfilterpngrow.src"></a>`src` | `Word8Vector.vector` |  |
+| <a name="fld-unfilterpngrow.srcoff"></a>`srcOff` | `int` |  |
+| <a name="fld-unfilterpngrow.prev"></a>`prev` | `Word8Array.array` |  |
+| <a name="fld-unfilterpngrow.hasprev"></a>`hasPrev` | `bool` |  |
+| <a name="fld-unfilterpngrow.dst"></a>`dst` | `Word8Array.array` |  |
+| <a name="fld-unfilterpngrow.rowbytes"></a>`rowBytes` | `int` |  |
+| <a name="fld-unfilterpngrow.bpp"></a>`bpp` | `int` |  |
+
+### <a name="val-filterpngrow"></a>`filterPngRow`
+
+```sml
+val filterPngRow : {
+  kind : kind,
+  cur : Word8Array.array,
+  prev : Word8Array.array,
+  hasPrev : bool,
+  out : Word8Array.array,
+  outOff : int,
+  rowBytes : int,
+  bpp : int,
+  trial : Word8Array.array,
+  best : Word8Array.array
+} -> unit
+```
+
+`filterPngRow {kind, cur, prev, hasPrev, out, outOff, rowBytes, bpp, trial, best}`
+filters `cur[0 .. rowBytes - 1]` using `kind`.
+
+Writes the 1-byte filter tag and filtered bytes into
+`out[outOff .. outOff + rowBytes]`.
+
+**Example** `let val cur = Word8Array.tabulate (4, fn i => Word8.fromInt (i + 1)) val prev = Word8Array.array (4, 0w0) val out = Word8Array.array (5, 0w0) val dst = Word8Array.array (4, 0w0) val tr = Word8Array.array (4, 0w0) val bs = Word8Array.array (4, 0w0) val () = filterPngRow {kind = PngOptimum, cur = cur, prev = prev, hasPrev = false, out = out, outOff = 0, rowBytes = 4, bpp = 1, trial = tr, best = bs} val () = unfilterPngRow {src = Word8Array.vector out, srcOff = 0, prev = prev, hasPrev = false, dst = dst, rowBytes = 4, bpp = 1} in Word8Array.vector dst = Word8Array.vector cur end`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-filterpngrow.kind"></a>`kind` | `kind` |  |
+| <a name="fld-filterpngrow.cur"></a>`cur` | `Word8Array.array` |  |
+| <a name="fld-filterpngrow.prev"></a>`prev` | `Word8Array.array` |  |
+| <a name="fld-filterpngrow.hasprev"></a>`hasPrev` | `bool` |  |
+| <a name="fld-filterpngrow.out"></a>`out` | `Word8Array.array` |  |
+| <a name="fld-filterpngrow.outoff"></a>`outOff` | `int` |  |
+| <a name="fld-filterpngrow.rowbytes"></a>`rowBytes` | `int` |  |
+| <a name="fld-filterpngrow.bpp"></a>`bpp` | `int` |  |
+| <a name="fld-filterpngrow.trial"></a>`trial` | `Word8Array.array` |  |
+| <a name="fld-filterpngrow.best"></a>`best` | `Word8Array.array` |  |
 
 ---
 

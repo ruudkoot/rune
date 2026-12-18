@@ -41,7 +41,7 @@ sig
     <a href="#fld-limits.maxpixels">maxPixels</a> : int,
     <a href="#fld-limits.maxdepth">maxDepth</a> : int
   }
-  type <a href="#type-rect_px">rect_px</a> = {<a href="#fld-rect_px.x">x</a> : int, <a href="#fld-rect_px.y">y</a> : int, <a href="#fld-rect_px.width">width</a> : int, <a href="#fld-rect_px.height">height</a> : int}
+  type <a href="#type-rect_px">rect_px</a> = Image.rect
   type <a href="#type-options">options</a> = {
     <a href="#fld-options.dpi">dpi</a> : real,
     <a href="#fld-options.tolerancepx">tolerancePx</a> : real,
@@ -53,8 +53,8 @@ sig
   exception <a href="#exn-rasterlimiterror">RasterLimitError</a> of string
   val <a href="#val-defaultlimits">defaultLimits</a> : limits
   val <a href="#val-defaultoptions">defaultOptions</a> : options
-  val <a href="#val-rasterize">rasterize</a> : FontBook.t * options -&gt; Draw.scene -&gt; Image.t
-  val <a href="#val-rasterizewithcache">rasterizeWithCache</a> : FontRaster.cache * FontBook.t * options -&gt; Draw.scene -&gt; Image.t
+  val <a href="#val-rasterize">rasterize</a> : options -&gt; Draw.scene -&gt; Image.t
+  val <a href="#val-rasterizewithcache">rasterizeWithCache</a> : FontRaster.cache * options -&gt; Draw.scene -&gt; Image.t
 end
 </pre>
 
@@ -83,17 +83,10 @@ Hard safety caps bounding output dimensions, total pixels, and scene recursion d
 ### <a name="type-rect_px"></a>`rect_px`
 
 ```sml
-type rect_px = {x : int, y : int, width : int, height : int}
+type rect_px = Image.rect
 ```
 
 Integer pixel sub-rectangle for dirty-rect partial rasterization (`clipRectPx`).
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-rect_px.x"></a>`x` | `int` |  |
-| <a name="fld-rect_px.y"></a>`y` | `int` |  |
-| <a name="fld-rect_px.width"></a>`width` | `int` |  |
-| <a name="fld-rect_px.height"></a>`height` | `int` |  |
 
 ### <a name="type-options"></a>`options`
 
@@ -152,30 +145,30 @@ Default options: `96.0` DPI, `0.05` px flatness, [`FontRaster.HintNone`](../../f
 ### <a name="val-rasterize"></a>`rasterize`
 
 ```sml
-val rasterize : FontBook.t * options -> Draw.scene -> Image.t
+val rasterize : options -> Draw.scene -> Image.t
 ```
 
-`rasterize (book, opts) sc` renders 2D vector scene `sc` to an [`Image.Rgba8`](../../image/sig/IMAGE.md#con-rgba8) [`Image.SRgb`](../../image/sig/IMAGE.md#con-srgb) image.
+`rasterize opts sc` renders 2D vector scene `sc` to an [`Image.Rgba8`](../../image/sig/IMAGE.md#con-rgba8) [`Image.SRgb`](../../image/sig/IMAGE.md#con-srgb) image.
 
 Composites all geometry, gradients, patterns, clips, masks, and text/math in premultiplied linear sRGB.
 
 **Raises** [`RasterLimitError`](#exn-rasterlimiterror) if dimensions, pixel count, `clipRectPx`, or recursion depth violate `opts`.
 
-**Example** `let val b = FontBook.default () val sc = {widthPt = 16.0, heightPt = 16.0, background = SOME Color.white, root = Draw.Empty} val img = rasterize (b, {dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone, lcdText = false, clipRectPx = NONE, limits = defaultLimits}) sc in Image.width img = 16 andalso Image.height img = 16 end`
+**Example** `let val sc = {widthPt = 16.0, heightPt = 16.0, background = SOME Color.white, root = Draw.Empty} val img = rasterize {dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone, lcdText = false, clipRectPx = NONE, limits = defaultLimits} sc in Image.width img = 16 andalso Image.height img = 16 end`
 
 ### <a name="val-rasterizewithcache"></a>`rasterizeWithCache`
 
 ```sml
-val rasterizeWithCache : FontRaster.cache * FontBook.t * options -> Draw.scene -> Image.t
+val rasterizeWithCache : FontRaster.cache * options -> Draw.scene -> Image.t
 ```
 
-`rasterizeWithCache (cache, book, opts) sc` renders `sc` while reusing persistent glyph cache `cache`.
+`rasterizeWithCache (cache, opts) sc` renders `sc` while reusing persistent glyph cache `cache`.
 
 Identical pixel output to [`rasterize`](#val-rasterize), retaining rasterized glyphs in `cache` across animation or hover frames.
 
 **Raises** [`RasterLimitError`](#exn-rasterlimiterror) if dimensions, pixel count, `clipRectPx`, or recursion depth violate `opts`.
 
-**Example** `let val b = FontBook.default () val c = FontRaster.createCache {maxEntries = 32, maxBytes = 65536} val sc = {widthPt = 12.0, heightPt = 8.0, background = SOME Color.black, root = Draw.Empty} val img = rasterizeWithCache (c, b, {dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone, lcdText = false, clipRectPx = NONE, limits = defaultLimits}) sc in Image.width img = 12 andalso Image.height img = 8 end`
+**Example** `let val c = FontRaster.createCache {maxEntries = 32, maxBytes = 65536} val sc = {widthPt = 12.0, heightPt = 8.0, background = SOME Color.black, root = Draw.Empty} val img = rasterizeWithCache (c, {dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone, lcdText = false, clipRectPx = NONE, limits = defaultLimits}) sc in Image.width img = 12 andalso Image.height img = 8 end`
 
 ---
 

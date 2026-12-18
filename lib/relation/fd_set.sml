@@ -135,7 +135,7 @@ struct
       let
         val m = List.length fds
         val attrNames : string DynArray.t = DynArray.new (16, "")
-        val attrIds : int StringTable.table = StringTable.create 32
+        val attrIds : int StringTable.table = StringTable.new 32
 
         fun intern (a : attr) : int =
           case StringTable.find (attrIds, a) of
@@ -391,7 +391,7 @@ struct
                 val keepLen = Vector.length keepVec
 
                 (* Map attribute -> bit in keepVec (0..keepLen-1) *)
-                val keepBitTbl : int StringTable.table = StringTable.create (keepLen * 2 + 1)
+                val keepBitTbl : int StringTable.table = StringTable.new (keepLen * 2 + 1)
                 val () =
                   Vector.appi (fn (i, a) => StringTable.insert (keepBitTbl, a, i)) keepVec
 
@@ -432,7 +432,7 @@ struct
                 val overflowed = ref false
 
                 (* Map mask -> closure keepMask for current level *)
-                val levelMap : word IntTable.table ref = ref (IntTable.create 32)
+                val levelMap : word IntTable.table ref = ref (IntTable.new 32)
                 val frontier : (word * int) list ref = ref []
 
                 (* Seed size 1 *)
@@ -507,7 +507,7 @@ struct
                     let
                       val prevFrontier = List.rev (!frontier)
                       val prevMap = !levelMap
-                      val nextMap = IntTable.create (List.length prevFrontier * 2 + 16)
+                      val nextMap = IntTable.new (List.length prevFrontier * 2 + 16)
                       val nextFrontier : (word * int) list ref = ref []
 
                       fun expandItem (prevMask, maxIdx) =
@@ -739,7 +739,7 @@ struct
     if List.null mapping orelse List.null fds then fds
     else
       let
-        val tbl : attr StringTable.table = StringTable.create (List.length mapping * 2 + 4)
+        val tbl : attr StringTable.table = StringTable.new (List.length mapping * 2 + 4)
         val () = List.app (fn (oldN, newN) => StringTable.insert (tbl, oldN, newN)) mapping
         fun ren a =
           case StringTable.find (tbl, a) of
@@ -818,7 +818,7 @@ struct
             fun checkFd (fd as {lhs, rhs} : fd) : (fd * 'r * 'r) option =
               let
                 val tbl : ('r * string list) StringTable.table =
-                  StringTable.create (Int.min (List.length rows * 2 + 4, 4096))
+                  StringTable.new (Int.min (List.length rows * 2 + 4, 4096))
                 fun visit [] = NONE
                   | visit (r :: rest) =
                       let

@@ -132,7 +132,7 @@ val trigramTokenizer : {caseSensitive : bool} -> tokenizer
 ```
 
 `trigramTokenizer {caseSensitive}` builds the FTS5 3-character substring
-tokenizer supporting `LIKE` and `GLOB` acceleration.
+tokenizer supporting `LIKE` and [`GLOB`](../../collections/sig/GLOB.md) acceleration.
 
 **Example** `#name (SqliteFts5.trigramTokenizer {caseSensitive = false}) = "trigram"`
 

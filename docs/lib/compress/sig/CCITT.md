@@ -1,6 +1,6 @@
 # signature CCITT
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **CCITT**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **CCITT**
 
 |  |  |
 | --- | --- |

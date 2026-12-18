@@ -247,11 +247,16 @@ struct
                    (case SgmlConfig.baseUriOf cfg of
                       SOME _ => cfg
                     | NONE => SgmlConfig.withBaseUri (SOME path) cfg)
-      val ins = BinIO.openIn path
-      val doc = parseBinStream cfg' ins
-        handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
-      val () = BinIO.closeIn ins
-    in doc
+      val bytes =
+        (case #maxInputBytes (SgmlConfig.limitsOf cfg') of
+           SOME lim => FileIo.readBytesBounded (IntInf.fromInt lim, path)
+         | NONE => FileIo.readBytes path)
+        handle FileIo.FileTooLarge {path = p, limit} =>
+          raise SgmlInput.mkError (SgmlPos.Limit, "LIMIT-INPUT-BYTES",
+            "SGML file '" ^ p ^ "' exceeded maxInputBytes limit of " ^ IntInf.toString limit ^ " bytes",
+            SOME p, {byteOffset = limit, bitOffset = 0, line = 0, column = 0}, [])
+    in
+      parseBytes cfg' bytes
     end
 
   fun declOf (DocumentRec d) = #decl d

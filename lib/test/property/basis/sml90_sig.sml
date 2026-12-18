@@ -1,7 +1,7 @@
 (* The arbitrary of the input streams of the optional structure `SML90`,
    apart from `SYSTEM_ARB` because not every compiler has that structure.
 
-   Area: Property testing *)
+   Area: Testing *)
 signature SML90_ARB =
 sig
   (* The arbitrary of SML '90 input streams: a file in a scratch directory

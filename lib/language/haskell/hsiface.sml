@@ -4,11 +4,33 @@
    the text begins with, each written once, in the order the interface
    first names it, so that the keys and names an interface repeats cost a
    number each to write and to read, and are one string each once read; a
-   list is its length and its items; a choice is a byte. *)
+   list is its length and its items; a choice is a byte.
+
+   A predicate of one argument, a class of one parameter whose
+   superclasses are at it, and an instance whose head has Haskell 98's
+   shape are written as Haskell 98's are, so that a Haskell 98 module's
+   interface keeps its bytes: another predicate's arguments, another
+   class's kinds and superclasses, follow a mark, `#`, which no type and
+   no kind begins with, and another instance's head and how it may overlap
+   another follow the empty type constructor and the module that declares
+   it. A value whose type's variables a type argument may name (the
+   haskell2010 roadmap's M24) writes the number of its scheme's variables
+   less one, negated, which no Haskell 98 module's value writes. *)
 structure HsIface :> HS_IFACE =
 struct
   structure T = HsTypes
   structure Mo = HsModules
+
+  fun overlapCode HsClasses.Exclusive = 0
+    | overlapCode HsClasses.Overlappable = 1
+    | overlapCode HsClasses.Overlapping = 2
+    | overlapCode HsClasses.Overlaps = 3
+    | overlapCode HsClasses.Incoherent = 4
+  fun overlapOf 1 = HsClasses.Overlappable
+    | overlapOf 2 = HsClasses.Overlapping
+    | overlapOf 3 = HsClasses.Overlaps
+    | overlapOf 4 = HsClasses.Incoherent
+    | overlapOf _ = HsClasses.Exclusive
 
   type t = {modules : HsModIface.t list, unfoldings : string list, strictness : (string * string) list}
 
@@ -55,36 +77,73 @@ struct
     | T.KFun (a, b) => (tag (w, #"F"); kind (w, a); kind (w, b))
     | T.KVar (ref (T.KLink k')) => kind (w, k')
     | T.KVar (ref (T.KFree _)) => tag (w, #"*")   (* Haskell 98 defaults an unsolved kind to * (4.6) *)
-  fun ty (w, t : T.ty) =
+  (* a polytype (M26), `P`: its variables' names and kinds, its context and
+     its type, a variable of its own `B` and its place among those bound,
+     innermost first; written only where a type has one, so that no
+     interface without one moves (D9) *)
+  fun tyIn bound (w, t : T.ty) =
     case t of
       T.TCon c => (tag (w, #"C"); str (w, c))
-    | T.TAp (a, b) => (tag (w, #"A"); ty (w, a); ty (w, b))
+    | T.TAp (a, b) => (tag (w, #"A"); tyIn bound (w, a); tyIn bound (w, b))
     | T.TGen i => (tag (w, #"G"); int (w, i))
-    | T.TMeta (ref (T.Link t')) => ty (w, t')
+    | T.TMeta (ref (T.Link t')) => tyIn bound (w, t')
     | T.TMeta (ref (T.Free {id, ...})) => raise Bad ("an interface's type holds the unsolved variable " ^ Int.toString id)
-    | T.TRigid {id, name} => (tag (w, #"R"); int (w, id); str (w, name))
-  fun pred (w, {cls, ty = t} : T.pred) = (str (w, cls); ty (w, t))
+    | T.TRigid {id, name} =>
+        (case List.find (fn (i, _) => i = id) (ListPair.zip (bound, List.tabulate (length bound, fn i => i))) of
+           SOME (_, k) => (tag (w, #"B"); int (w, k))
+         | NONE => (tag (w, #"R"); int (w, id); str (w, name)))
+    | T.TForall (vs, ps, b) =>
+        let val bound' = List.rev (List.map (fn ({id, ...}, _) => id) vs) @ bound
+        in
+          tag (w, #"P");
+          list (fn (w, ({name, ...} : T.rigid, k)) => (str (w, name); kind (w, k))) (w, vs);
+          list (predIn bound') (w, ps);
+          tyIn bound' (w, b)
+        end
+  and predIn bound (w, {cls, tys} : T.pred) =
+    (str (w, cls);
+     case tys of
+       [t] => tyIn bound (w, t)
+     | _ => (tag (w, #"#"); list (tyIn bound) (w, tys)))
+  fun ty (w, t) = tyIn [] (w, t)
+  fun pred (w, p) = predIn [] (w, p)
   fun scheme (w, {vars, ctx, ty = t} : T.scheme) = (int (w, vars); list pred (w, ctx); ty (w, t))
   fun space (w, s) = tag (w, case s of Mo.Value => #"v" | Mo.Type => #"t")
   fun entity (w, {space = sp, home, name} : Mo.entity) = (space (w, sp); str (w, home); str (w, name))
   fun sort (w, s) =
-    tag (w, case s of Mo.Var => #"v" | Mo.Con => #"c" | Mo.Field => #"f" | Mo.Method => #"m" | Mo.TyCon => #"t"
-                    | Mo.Synonym => #"s" | Mo.Class => #"k")
+    tag (w, case s of Mo.Var => #"v" | Mo.Con => #"c" | Mo.Field => #"f" | Mo.Label => #"l" | Mo.Method => #"m"
+                    | Mo.TyCon => #"t" | Mo.Synonym => #"s" | Mo.Class => #"k")
   fun def (w, {entity = e, sort = s, parent, arity, span = {file, start, stop}} : Mo.def) =
     (entity (w, e); sort (w, s); option entity (w, parent); int (w, arity); str (w, file); int (w, start); int (w, stop))
   fun fixity (w, (k, (f, p))) =
     (str (w, k); tag (w, case f of HsAst.Infix => #"n" | HsAst.Infixl => #"l" | HsAst.Infixr => #"r"); int (w, p))
 
-  fun part (w, {values, tycons, classes, instances, cons, fields, methods} : HsInfer.part) =
-    (list (fn (w, (k, s)) => (str (w, k); scheme (w, s))) (w, values);
+  fun part (w, {values, tycons, classes, instances, cons, fields, methods, specified} : HsInfer.part) =
+    let val spec = List.foldl (fn (k, m) => HsStringMap.insert (m, k, ())) HsStringMap.empty specified in
+    list (fn (w, (k, s as {vars, ctx, ty = t})) =>
+            (str (w, k);
+             if HsStringMap.member (spec, k) then (int (w, ~1 - vars); list pred (w, ctx); ty (w, t))
+             else scheme (w, s)))
+         (w, values);
      list (fn (w, {key, kind = k, params, synonym, cons, newtype}) =>
              (str (w, key); kind (w, k); int (w, params); option ty (w, synonym); list str (w, cons); bool (w, newtype)))
           (w, tycons);
-     list (fn (w, {key, supers, methods, kind = k, defaults}) =>
-             (str (w, key); list str (w, supers); list str (w, methods); kind (w, k); list str (w, defaults)))
+     list (fn (w, c as {key, supers, methods, kinds, defaults, fundeps}) =>
+             (str (w, key);
+              (case (kinds, List.all (fn {tys, ...} => case tys of [T.TGen 0] => true | _ => false) supers, fundeps) of
+                 ([k], true, []) => (list str (w, HsClasses.superNames c); list str (w, methods); kind (w, k))
+               | (_, _, []) =>
+                   (list str (w, []); list str (w, methods); tag (w, #"#"); list kind (w, kinds); list pred (w, supers))
+               | _ =>
+                   (* a class with functional dependencies (M23): its mark
+                      `|`, one of none keeping its bytes *)
+                   (list str (w, []); list str (w, methods); tag (w, #"|"); list kind (w, kinds); list pred (w, supers);
+                    list (fn (w, (xs, ys)) => (list int (w, xs); list int (w, ys))) (w, fundeps)));
+              list str (w, defaults)))
           (w, classes);
-     list (fn (w, {id, cls, tycon, vars, ctx, derived, home}) =>
-             (str (w, id); str (w, cls); str (w, tycon); int (w, vars); list pred (w, ctx); bool (w, derived); str (w, home)))
+     list (fn (w, {id, cls, tycon, vars, head, ctx, derived, home, overlap}) =>
+             (str (w, id); str (w, cls); str (w, tycon); int (w, vars); list pred (w, ctx); bool (w, derived); str (w, home);
+              if tycon = "" then (list ty (w, head); int (w, overlapCode overlap)) else ()))
           (w, instances);
      list (fn (w, (k, {tycon, arity, fields, strict})) =>
              (str (w, k); str (w, tycon); int (w, arity); list str (w, fields); list bool (w, strict)))
@@ -92,7 +151,8 @@ struct
      list (fn (w, (k, {tycon, ty = t, cons})) =>
              (str (w, k); str (w, tycon); ty (w, t); list (fn (w, (c, i)) => (str (w, c); int (w, i))) (w, cons)))
           (w, fields);
-     list (fn (w, (k, {cls, scheme = s})) => (str (w, k); str (w, cls); scheme (w, s))) (w, methods))
+     list (fn (w, (k, {cls, scheme = s})) => (str (w, k); str (w, cls); scheme (w, s))) (w, methods)
+    end
 
   fun moduleTo (w, {id, exports, defs, fixities, checked} : HsModIface.t) =
     (str (w, id); list entity (w, exports); list def (w, defs); list fixity (w, fixities); part (w, checked))
@@ -135,6 +195,9 @@ struct
     let val i = rnat r
     in if i < Vector.length strings then Vector.sub (strings, i) else bad (r, "a string of the table") end
   fun rtag r = Char.chr (rbyte r)
+  (* the next byte as a tag, read where it is `c` *)
+  fun rmark (r as {s, pos, ...} : r, c : char) =
+    if !pos < size s andalso String.sub (s, !pos) = c then (pos := !pos + 1; true) else false
   fun rbool r = case rtag r of #"t" => true | #"f" => false | _ => bad (r, "t or f")
   fun rlist f r =
     let
@@ -149,21 +212,33 @@ struct
       #"*" => T.KStar
     | #"F" => let val a = rkind r in T.KFun (a, rkind r) end
     | _ => bad (r, "a kind")
-  fun rty r =
+  fun rtyIn bound r =
     case rtag r of
       #"C" => T.TCon (rstr r)
-    | #"A" => let val a = rty r in T.TAp (a, rty r) end
+    | #"A" => let val a = rtyIn bound r in T.TAp (a, rtyIn bound r) end
     | #"G" => T.TGen (rint r)
     | #"R" => let val i = rint r in T.TRigid {id = i, name = rstr r} end
+    | #"B" => let val i = rint r in if i < length bound then T.TRigid (List.nth (bound, i)) else bad (r, "a bound variable") end
+    | #"P" =>
+        let
+          val vs = rlist (fn r => let val n = rstr r in (T.newBound n, rkind r) end) r
+          val bound' = List.rev (List.map #1 vs) @ bound
+          val ps = rlist (rpredIn bound') r
+        in
+          T.TForall (vs, ps, rtyIn bound' r)
+        end
     | _ => bad (r, "a type")
-  fun rpred r = let val c = rstr r in {cls = c, ty = rty r} end
+  and rpredIn bound r =
+    let val c = rstr r in {cls = c, tys = if rmark (r, #"#") then rlist (rtyIn bound) r else [rtyIn bound r]} end
+  fun rty r = rtyIn [] r
+  fun rpred r = rpredIn [] r
   fun rscheme r = let val v = rint r val c = rlist rpred r in {vars = v, ctx = c, ty = rty r} end
   fun rspace r = case rtag r of #"v" => Mo.Value | #"t" => Mo.Type | _ => bad (r, "v or t")
   fun rentity r = let val sp = rspace r val h = rstr r in {space = sp, home = h, name = rstr r} end
   fun rsort r =
     case rtag r of
-      #"v" => Mo.Var | #"c" => Mo.Con | #"f" => Mo.Field | #"m" => Mo.Method | #"t" => Mo.TyCon | #"s" => Mo.Synonym
-    | #"k" => Mo.Class | _ => bad (r, "a sort")
+      #"v" => Mo.Var | #"c" => Mo.Con | #"f" => Mo.Field | #"l" => Mo.Label | #"m" => Mo.Method | #"t" => Mo.TyCon
+    | #"s" => Mo.Synonym | #"k" => Mo.Class | _ => bad (r, "a sort")
   fun rdef r =
     let
       val e = rentity r val s = rsort r val p = roption rentity r val a = rint r
@@ -176,17 +251,38 @@ struct
     in (k, (f, rint r)) end
   fun rpart r : HsInfer.part =
     let
-      val values = rlist (fn r => let val k = rstr r in (k, rscheme r) end) r
+      val marked = ref []
+      val values = rlist (fn r => let
+                                    val k = rstr r
+                                    val v = rint r
+                                    val c = rlist rpred r
+                                  in
+                                    if v < 0 then marked := k :: !marked else ();
+                                    (k, {vars = if v < 0 then ~1 - v else v, ctx = c, ty = rty r})
+                                  end) r
       val tycons = rlist (fn r => let val key = rstr r val k = rkind r val params = rint r val syn = roption rty r
                                       val cons = rlist rstr r
                                   in {key = key, kind = k, params = params, synonym = syn, cons = cons, newtype = rbool r} end) r
-      val classes = rlist (fn r => let val key = rstr r val supers = rlist rstr r val methods = rlist rstr r
-                                       val k = rkind r
-                                   in {key = key, supers = supers, methods = methods, kind = k, defaults = rlist rstr r} end) r
+      val classes = rlist (fn r => let val key = rstr r val names = rlist rstr r val methods = rlist rstr r
+                                       val (kinds, supers, fundeps) =
+                                         if rmark (r, #"#") then let val ks = rlist rkind r in (ks, rlist rpred r, []) end
+                                         else if rmark (r, #"|") then
+                                           let
+                                             val ks = rlist rkind r
+                                             val sps = rlist rpred r
+                                           in
+                                             (ks, sps, rlist (fn r => let val xs = rlist rint r in (xs, rlist rint r) end) r)
+                                           end
+                                         else ([rkind r], List.map (fn s => {cls = s, tys = [T.TGen 0]}) names, [])
+                                   in {key = key, supers = supers, methods = methods, kinds = kinds, defaults = rlist rstr r,
+                                       fundeps = fundeps} end) r
       val instances = rlist (fn r => let val id = rstr r val cls = rstr r val tycon = rstr r val vars = rint r
-                                         val ctx = rlist rpred r val derived = rbool r
-                                     in {id = id, cls = cls, tycon = tycon, vars = vars, ctx = ctx, derived = derived,
-                                         home = rstr r} end) r
+                                         val ctx = rlist rpred r val derived = rbool r val home = rstr r
+                                         val (head, overlap) =
+                                           if tycon = "" then let val h = rlist rty r in (h, overlapOf (rint r)) end
+                                           else (HsClasses.simpleHead (tycon, vars), HsClasses.Exclusive)
+                                     in {id = id, cls = cls, tycon = tycon, vars = vars, head = head, ctx = ctx, derived = derived,
+                                         home = home, overlap = overlap} end) r
       val cons = rlist (fn r => let val k = rstr r val tycon = rstr r val arity = rint r val fields = rlist rstr r
                                 in (k, {tycon = tycon, arity = arity, fields = fields, strict = rlist rbool r}) end) r
       val fields = rlist (fn r => let val k = rstr r val tycon = rstr r val t = rty r
@@ -195,7 +291,7 @@ struct
       val methods = rlist (fn r => let val k = rstr r val cls = rstr r in (k, {cls = cls, scheme = rscheme r}) end) r
     in
       {values = values, tycons = tycons, classes = classes, instances = instances, cons = cons, fields = fields,
-       methods = methods}
+       methods = methods, specified = List.rev (!marked)}
     end
   fun rmodule r : HsModIface.t =
     let

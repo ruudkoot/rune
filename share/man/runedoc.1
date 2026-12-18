@@ -37,11 +37,14 @@ makes cross-linked Markdown pages from the signatures of a library and the
 comments in them: a page for every signature with an entry for each type,
 value, exception and substructure it specifies, a page for every functor, an
 overview, the structures with the signatures they implement, the exceptions
-and who raises them, an index of identifiers and how much is documented. The
+and who raises them, and how much is documented. The
 Basis Library also has the top-level environment, the types that are one
 type, and how it reads its specification. How to read a page is one
 .I conventions.md
-for the whole tree. It uses the lexer, the parser and the elaborator of
+for the whole tree, and
+.B \-\-overview
+writes the top-level overview and a single global index of identifiers across
+all libraries. It uses the lexer, the parser and the elaborator of
 .BR rune (1).
 .PP
 A library is a directory with a
@@ -161,12 +164,17 @@ When both are given they have to be the same.
 .TP
 .BI \-\-overview " DIR"
 Write
-.IB DIR /README.md\fR,
-the overview of the libraries named with
+.IB DIR /README.md
+and
+.IB DIR /index/*.md\fR,
+the overview and global identifier index of the libraries named with
 .BR \-\-library-page ,
 and stop. With
 .BR \-\-check ,
-fail if that page is not what would be written. The libraries are grouped by
+fail if those pages are not what would be written (pruning stale files only
+inside
+.IB DIR /index\fR).
+The libraries are grouped by
 the
 .B Area:
 of each library's

@@ -61,6 +61,7 @@ sig
 
   (* Resource caps preventing entity/AND-model/recursion DoS attacks. *)
   type limits = {
+    maxInputBytes : int option,
     maxElementDepth : int option,
     maxEntityDepth : int option,
     maxEntityExpansions : int option,

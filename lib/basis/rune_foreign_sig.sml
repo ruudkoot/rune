@@ -47,7 +47,23 @@ sig
 
      Raises: `Error` for unavailable support or a loader failure. *)
   val openLibrary : string -> resource
+  (* `openProgram ()` opens the running program's own namespace as a library.
+
+     Its symbols are those of the executable and of the libraries it loaded
+     at start-up. On POSIX the libraries `openLibrary` opened are not part of
+     it, since they are opened with local scope; on Windows every module
+     loaded when a name is resolved is, in load order after the executable.
+     A function a C library keeps in its static part, as glibc keeps
+     `atexit`, is in no namespace a loader sees.
+
+     Raises: `Error` for unavailable support, or where the system has no
+     dynamic loader. *)
+  val openProgram : unit -> resource
   (* `symbol (library, name)` resolves one symbol and retains its library.
+
+     A symbol is a function to `prepare`, or the storage of a C variable,
+     which `read`, `write` and `view` take with no extent known, as a pointer
+     native code returned.
 
      Raises: `Error` for missing symbols or invalid resources. *)
   val symbol : resource * string -> resource
@@ -59,7 +75,8 @@ sig
 
      Allocations and views have checked bounds. A pointer returned by native
      code inherits known allocation bounds when possible; other returned
-     pointers require the calling library to establish the readable extent.
+     pointers, and symbols, require the calling library to establish the
+     readable extent.
 
      Raises: `Error` for stale resources or out-of-bounds runs. *)
   val read : resource * Word64.word * int -> string
@@ -73,9 +90,12 @@ sig
   val view : resource * Word64.word * Word64.word -> resource
   (* `prepare {symbol, abi, result, arguments}` prepares a fixed call.
 
-     ABI 0 is the target default; ABI 1 is Windows x86 stdcall.
+     The function is a symbol, a pointer native code returned, or a
+     callback, which is called by its own signature alone. The prepared call
+     retains it. ABI 0 is the target default; ABI 1 is Windows x86 stdcall.
 
-     Raises: `Error` for unsupported interfaces or invalid resources. *)
+     Raises: `Error` for unsupported interfaces, invalid resources, or a
+     callback prepared with another signature than its own. *)
   val prepare : {symbol : resource, abi : int, result : scalar, arguments : scalar list} -> resource
   (* `prepareVariadic {symbol, abi, result, arguments, fixedCount}` prepares an outgoing C variadic call.
 

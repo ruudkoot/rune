@@ -1,6 +1,6 @@
 # structure TomlDateTime
 
-[TOML](../README.md) &rsaquo; TOML &rsaquo; [Structures](../structures.md) &rsaquo; **TomlDateTime**
+[TOML](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **TomlDateTime**
 
 |  |  |
 | --- | --- |

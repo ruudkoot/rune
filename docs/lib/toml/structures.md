@@ -20,6 +20,7 @@ the signature names and no others.
 | [`TomlCursor`](str/TomlCursor.md) | :> | [`TOML_CURSOR`](sig/TOML_CURSOR.md) |  |  | [lib/toml/toml\_cursor.sml](../../../lib/toml/toml_cursor.sml) |
 | [`TomlDateTime`](str/TomlDateTime.md) | :> | [`TOML_DATE_TIME`](sig/TOML_DATE_TIME.md) |  |  | [lib/toml/toml\_datetime.sml](../../../lib/toml/toml_datetime.sml) |
 | [`TomlDoc`](str/TomlDoc.md) | :> | [`TOML_DOC`](sig/TOML_DOC.md) |  |  | [lib/toml/toml\_doc.sml](../../../lib/toml/toml_doc.sml) |
+| [`TomlPatch`](str/TomlPatch.md) | :> | [`TOML_PATCH`](sig/TOML_PATCH.md) |  |  | [lib/toml/toml\_patch.sml](../../../lib/toml/toml_patch.sml) |
 | [`TomlPath`](str/TomlPath.md) | :> | [`TOML_PATH`](sig/TOML_PATH.md) |  |  | [lib/toml/toml\_path.sml](../../../lib/toml/toml_path.sml) |
 | [`TomlPos`](str/TomlPos.md) | :> | [`TOML_POS`](sig/TOML_POS.md) |  |  | [lib/toml/toml\_pos.sml](../../../lib/toml/toml_pos.sml) |
 | [`TomlStream`](str/TomlStream.md) | :> | [`TOML_STREAM`](sig/TOML_STREAM.md) |  |  | [lib/toml/toml\_stream.sml](../../../lib/toml/toml_stream.sml) |

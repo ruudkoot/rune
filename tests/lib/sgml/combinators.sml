@@ -96,7 +96,7 @@ struct
       val c = SgmlCursor.fromDocument d
       val () = check ("children count = 3", length (SgmlCursor.children c) = 3)
       val () = check ("descendants count = 4", length (SgmlCursor.descendants c) = 4)
-      val b = valOf (SgmlCursor.findById (c, "b1"))
+      val b = valOf (SgmlCursor.findById (d, "b1"))
       val () = check ("precedingSiblings of b = 1", length (SgmlCursor.precedingSiblings b) = 1)
       val () = check ("followingSiblings of b = 1", length (SgmlCursor.followingSiblings b) = 1)
       val () = check ("ancestors of c = 2",

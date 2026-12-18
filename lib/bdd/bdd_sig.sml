@@ -10,7 +10,7 @@
    updating nodes in place, preserving the identity and boolean semantics of
    every live handle.
 
-   Area: Binary decision diagrams *)
+   Area: Logic and solvers *)
 signature BDD =
 sig
   (* ---- Types ---- *)

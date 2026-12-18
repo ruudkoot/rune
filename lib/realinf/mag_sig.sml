@@ -4,7 +4,7 @@
    Upper-bound operations round strictly upward in O(1) time; `*Lower` helpers
    round strictly downward for denominator bounds and separation checks.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature MAG =
 sig
   (* ---- Types ---- *)

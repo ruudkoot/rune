@@ -8,7 +8,7 @@
    commas, so that what a machine without them gets can be seen on one
    that has them.
 
-   Area: Running tests *)
+   Area: Testing *)
 signature REQUIREMENTS =
 sig
   (* A capability: its name, a command of the shell that exits with 0 when

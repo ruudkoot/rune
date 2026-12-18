@@ -3,7 +3,7 @@
    PSD correlation matrices (Higham 2002 repair), Sha256 component fingerprints,
    and selective incremental recalibration on factor bumps.
 
-   Area: Finance *)
+   Area: Mathematics, time, and finance *)
 signature MARKET =
 sig
   (* Immutable store of past rate/FX/equity fixings and past credit default events strictly prior to `asOf`. *)

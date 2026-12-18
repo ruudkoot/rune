@@ -34,21 +34,21 @@ struct
       val r = IniStream.fromChunks cfg refill
       val (secs, ents, maxOff) =
         IniStream.fold
-          (fn (IniStream.SectionHeader _, sp, (s, e, _)) => (s + 1, e, #byteOffset (#endPos sp))
-            | (IniStream.Entry _, sp, (s, e, _)) => (s, e + 1, #byteOffset (#endPos sp))
-            | (_, sp, (s, e, _)) => (s, e, #byteOffset (#endPos sp)))
-          (0, 0, 0) r
+          (fn (IniStream.SectionHeader _, sp, (s, e, m)) => (s + 1, e, IntInf.max (m, #byteOffset (#endPos sp)))
+            | (IniStream.Entry _, sp, (s, e, m)) => (s, e + 1, IntInf.max (m, #byteOffset (#endPos sp)))
+            | (_, sp, (s, e, m)) => (s, e, IntInf.max (m, #byteOffset (#endPos sp))))
+          (0, 0, IntInf.fromInt 0) r
       val expectedSecs = targetChunks * 256
       val ok =
         secs = expectedSecs
         andalso ents = expectedSecs * 4
         andalso !totalBytes >= targetBytes
-        andalso maxOff >= targetBytes - 64
+        andalso IntInf.>= (maxOff, IntInf.fromInt (targetBytes - 64))
     in
       print ((if ok then "PASS" else "FAIL") ^ " ini-stream-bound: bytes="
              ^ Int.toString (!totalBytes) ^ " sections=" ^ Int.toString secs
              ^ " entries=" ^ Int.toString ents
-             ^ " maxOffset=" ^ Int.toString maxOff ^ "\n");
+             ^ " maxOffset=" ^ IntInf.toString maxOff ^ "\n");
       if ok then () else OS.Process.exit OS.Process.failure
     end
 end

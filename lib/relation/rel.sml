@@ -295,7 +295,7 @@ struct
     let
       val colVec = Vector.fromList cols
       val nc = Vector.length colVec
-      val tbl = StringTable.create (nc * 2 + 4)
+      val tbl = StringTable.new (nc * 2 + 4)
       val lenOpt = ref (NONE : int option)
       val () =
         Vector.appi (fn (i, c) =>
@@ -475,7 +475,7 @@ struct
     else
       let
         val kv = Vector.fromList keyCols
-        val tbl : int list IntTable.table = IntTable.create (Int.min (nrows * 2, 65536) + 8)
+        val tbl : int list IntTable.table = IntTable.new (Int.min (nrows * 2, 65536) + 8)
         val out = DynArray.new (Int.min (nrows, 64), 0)
         fun loop r =
           if r >= nrows then ()
@@ -507,7 +507,7 @@ struct
     else
       let
         val kv = Vector.fromList keyCols
-        val tbl : (int * int) list IntTable.table = IntTable.create (Int.min (nrows * 2, 65536) + 8)
+        val tbl : (int * int) list IntTable.table = IntTable.new (Int.min (nrows * 2, 65536) + 8)
         val reps = DynArray.new (Int.min (nrows, 64), 0)
         val groupLists = DynArray.new (Int.min (nrows, 64), [] : int list)
         fun loop r =
@@ -556,7 +556,7 @@ struct
           case (#repr (RelColInternal.inspect d), RelCol.nullCount d) of
             (RelColInternal.RInt v, 0) =>
               let
-                val tbl : unit IntTable.table = IntTable.create (Int.min (nrows * 2, 65536) + 8)
+                val tbl : unit IntTable.table = IntTable.new (Int.min (nrows * 2, 65536) + 8)
                 fun loop r =
                   if r >= nrows then ()
                   else
@@ -571,7 +571,7 @@ struct
               end
           | (RelColInternal.RDate v, 0) =>
               let
-                val tbl : unit IntTable.table = IntTable.create (Int.min (nrows * 2, 65536) + 8)
+                val tbl : unit IntTable.table = IntTable.new (Int.min (nrows * 2, 65536) + 8)
                 fun loop r =
                   if r >= nrows then ()
                   else
@@ -586,7 +586,7 @@ struct
               end
           | (RelColInternal.RStrFlat v, 0) =>
               let
-                val tbl : unit StringTable.table = StringTable.create (Int.min (nrows * 2, 65536) + 8)
+                val tbl : unit StringTable.table = StringTable.new (Int.min (nrows * 2, 65536) + 8)
                 fun loop r =
                   if r >= nrows then ()
                   else
@@ -602,7 +602,7 @@ struct
           | _ =>
               let
                 val kv = Vector.fromList [d]
-                val tbl : int list IntTable.table = IntTable.create (Int.min (nrows * 2, 65536) + 8)
+                val tbl : int list IntTable.table = IntTable.new (Int.min (nrows * 2, 65536) + 8)
                 fun loop r =
                   if r >= nrows then ()
                   else
@@ -621,7 +621,7 @@ struct
       else
         let
           val kv = Vector.fromList keyData
-          val tbl : int list IntTable.table = IntTable.create (Int.min (nrows * 2, 65536) + 8)
+          val tbl : int list IntTable.table = IntTable.new (Int.min (nrows * 2, 65536) + 8)
           fun loop r =
             if r >= nrows then ()
             else
@@ -642,7 +642,7 @@ struct
 
   fun empty (cols : RelCol.any_col list) : t =
     let
-      val seen = StringTable.create (List.length cols * 2 + 4)
+      val seen = StringTable.new (List.length cols * 2 + 4)
       val () =
         List.app (fn c =>
           let val nm = RelCol.anyName c
@@ -664,7 +664,7 @@ struct
   fun emptyFromSpec {cols : RelCol.any_col list, keyCols : RelCol.any_col list,
                      fds : FdSet.t, rejectNaN : bool} : t =
     let
-      val seen = StringTable.create (List.length cols * 2 + 4)
+      val seen = StringTable.new (List.length cols * 2 + 4)
       val () =
         List.app (fn c =>
           let val nm = RelCol.anyName c
@@ -728,7 +728,7 @@ struct
         rejectNaN = true,
         telemetry = RelPlanInternal.emptyTelemetry
       }
-      val keySeen = StringTable.create (List.length keys * 2 + 4)
+      val keySeen = StringTable.new (List.length keys * 2 + 4)
       val keyDatas =
         List.map (fn k =>
           let
@@ -947,7 +947,7 @@ struct
               let
                 val lVec = Vector.fromList lhsCols
                 val rVec = Vector.fromList rhsCols
-                val tbl : int list IntTable.table = IntTable.create (Int.min (nr * 2, 65536) + 8)
+                val tbl : int list IntTable.table = IntTable.new (Int.min (nr * 2, 65536) + 8)
                 fun loop i =
                   if i >= nr then ()
                   else
@@ -1101,7 +1101,7 @@ struct
   fun project (cols : RelCol.any_col list) (r : t) : t =
     let
       val sch = schemaOfLazyOrMat r
-      val seen = StringTable.create (List.length cols * 2 + 4)
+      val seen = StringTable.new (List.length cols * 2 + 4)
       val () =
         List.app (fn c =>
           let
@@ -1136,7 +1136,7 @@ struct
   fun projectDroppingKeys (cols : RelCol.any_col list) (r : t) : t =
     let
       val sch = schemaOfLazyOrMat r
-      val seen = StringTable.create (List.length cols * 2 + 4)
+      val seen = StringTable.new (List.length cols * 2 + 4)
       val () =
         List.app (fn c =>
           let
@@ -1161,7 +1161,7 @@ struct
   fun projectNames (names : string list) (r : t) : t =
     let
       val sch = schemaOfLazyOrMat r
-      val seen = StringTable.create (List.length names * 2 + 4)
+      val seen = StringTable.new (List.length names * 2 + 4)
       val () =
         List.app (fn nm =>
           let
@@ -1218,9 +1218,9 @@ struct
     let
       val sch = schemaOfLazyOrMat r
       val () = List.app (fn (oldN, _) => ignore (lookupSchemaKind (sch, oldN))) mapping
-      val tbl = StringTable.create (List.length mapping * 2 + 4)
+      val tbl = StringTable.new (List.length mapping * 2 + 4)
       val () = List.app (fn (oldN, newN) => StringTable.insert (tbl, oldN, newN)) mapping
-      val seen = StringTable.create (List.length sch * 2 + 4)
+      val seen = StringTable.new (List.length sch * 2 + 4)
       val () =
         List.app (fn (nm, _) =>
           let
@@ -1259,7 +1259,7 @@ struct
 
   fun withCols (items : RelPlan.proj_item list) (r : t) : t =
     let
-      val seen = StringTable.create (List.length items * 2 + 4)
+      val seen = StringTable.new (List.length items * 2 + 4)
       val writtenList =
         List.map (fn RelPlanInternal.ProjItem ir =>
           let val nm = RelCol.anyName (#outCol ir)
@@ -1483,7 +1483,7 @@ struct
         List.map (fn (ln, _) => if hasSchemaName (rSch, ln) then ln ^ leftSuffix else ln) lSch
       val rNames' =
         List.map (fn (rn, _) => if hasSchemaName (lSch, rn) then rn ^ rightSuffix else rn) rSch
-      val seen = StringTable.create ((List.length lNames' + List.length rNames') * 2 + 4)
+      val seen = StringTable.new ((List.length lNames' + List.length rNames') * 2 + 4)
       val () =
         List.app (fn nm =>
           if StringTable.member (seen, nm) then
@@ -1585,7 +1585,7 @@ struct
   fun groupBy (keys : RelCol.any_col list) (aggs : RelExpr.agg list) (r : t) : t =
     let
       val sch = schemaOfLazyOrMat r
-      val seenOut = StringTable.create ((List.length keys + List.length aggs) * 2 + 4)
+      val seenOut = StringTable.new ((List.length keys + List.length aggs) * 2 + 4)
       val () =
         List.app (fn c =>
           let
@@ -1621,7 +1621,7 @@ struct
 
   fun aggAll (aggs : RelExpr.agg list) (r : t) : t =
     let
-      val seenOut = StringTable.create (List.length aggs * 2 + 4)
+      val seenOut = StringTable.new (List.length aggs * 2 + 4)
       val () =
         List.app (fn a =>
           let val nm = RelCol.anyName (RelExprInternal.Agg.outCol a)
@@ -1650,7 +1650,7 @@ struct
           raise ExecError ("cube: dimension count " ^ Int.toString (List.length allKeyCols)
                            ^ " exceeds maxCubeDims = " ^ Int.toString RelPlanInternal.maxCubeDims)
         else ()
-      val seenOut = StringTable.create ((List.length allKeyCols + List.length aggs) * 2 + 4)
+      val seenOut = StringTable.new ((List.length allKeyCols + List.length aggs) * 2 + 4)
       val () =
         List.app (fn c =>
           let
@@ -1854,7 +1854,7 @@ struct
               | RelColInternal.RStrDict {dict, codes} =>
                   let
                     val nd = Vector.length dict
-                    val strToCode = StringTable.create (nd * 2 + 4)
+                    val strToCode = StringTable.new (nd * 2 + 4)
                     val () = Vector.appi (fn (code, s) => StringTable.insert (strToCode, s, code)) dict
                     val buckets = Array.array (nd, [] : int list)
                     val hasNulls = RelCol.nullCount d > 0
@@ -1872,7 +1872,7 @@ struct
                   end
               | RelColInternal.RStrFlat v =>
                   let
-                    val tbl : int list StringTable.table = StringTable.create (Int.min (nr * 2, 65536) + 8)
+                    val tbl : int list StringTable.table = StringTable.new (Int.min (nr * 2, 65536) + 8)
                     val hasNulls = RelCol.nullCount d > 0
                     fun build r =
                       if r < 0 then ()
@@ -1893,7 +1893,7 @@ struct
               | _ =>
                   let
                     val kv = Vector.fromList [d]
-                    val tbl : int list IntTable.table = IntTable.create (Int.min (nr * 2, 65536) + 8)
+                    val tbl : int list IntTable.table = IntTable.new (Int.min (nr * 2, 65536) + 8)
                     val hasNulls = RelCol.nullCount d > 0
                     fun build r =
                       if r < 0 then ()
@@ -2874,7 +2874,7 @@ struct
                 val kv = Vector.fromList colDatas
                 val nKeys = Vector.length kv
                 val nr = #nrows m
-                val tbl : int list IntTable.table = IntTable.create (Int.min (nr * 2, 65536) + 8)
+                val tbl : int list IntTable.table = IntTable.new (Int.min (nr * 2, 65536) + 8)
                 fun hasNullRow idx =
                   let
                     fun loop k =
@@ -3024,7 +3024,7 @@ struct
 
   fun mergeWinColumns (baseCols : RelCol.col_data list, winCols : RelCol.col_data list) : RelCol.col_data list =
     let
-      val tbl = StringTable.create (List.length winCols * 2 + 4)
+      val tbl = StringTable.new (List.length winCols * 2 + 4)
       val () = List.app (fn wc => StringTable.insert (tbl, RelCol.dataName wc, wc)) winCols
       val replaced =
         List.map (fn bc =>
@@ -3041,7 +3041,7 @@ struct
   fun validateWinSpecs (specs : RelExpr.win_spec list, colMap : int StringTable.table,
                         colVec : RelCol.col_data vector) : unit =
     let
-      val seenOut = StringTable.create (List.length specs * 2 + 4)
+      val seenOut = StringTable.new (List.length specs * 2 + 4)
     in
       List.app (fn sp =>
         let
@@ -3283,7 +3283,7 @@ struct
               val allDeps =
                 List.foldl (fn (sp, acc) => FdSet.setUnion (RelExprInternal.winDeps sp, acc))
                   FdSet.setEmpty specs
-              val permColTbl = StringTable.create (List.length (FdSet.setToList allDeps) * 2 + 4)
+              val permColTbl = StringTable.new (List.length (FdSet.setToList allDeps) * 2 + 4)
               val () =
                 List.app (fn nm =>
                   let val d = Vector.sub (#colVec ord, findColIdxInCtx (#rowCtx ord, nm))
@@ -3749,7 +3749,7 @@ struct
                   case (#repr (RelColInternal.inspect lb), #repr (RelColInternal.inspect rb)) of
                     (RelColInternal.RInt lbv, RelColInternal.RInt rbv) =>
                       let
-                        val tbl : int IntTable.table = IntTable.create (Int.min (rN * 2, 65536) + 8)
+                        val tbl : int IntTable.table = IntTable.new (Int.min (rN * 2, 65536) + 8)
                         fun build r =
                           if r >= rN then ()
                           else
@@ -3774,7 +3774,7 @@ struct
                   | (RelColInternal.RStrDict {dict = ld, codes = lc},
                      RelColInternal.RStrDict {dict = rd, codes = rc}) =>
                       let
-                        val tbl : int StringTable.table = StringTable.create (Vector.length rd * 2 + 8)
+                        val tbl : int StringTable.table = StringTable.new (Vector.length rd * 2 + 8)
                         val rCodeToGid = Array.array (Vector.length rd, ~1)
                         fun build r =
                           if r >= rN then ()
@@ -3812,7 +3812,7 @@ struct
                       end
                   | _ =>
                       let
-                        val tbl : (int * int) list IntTable.table = IntTable.create (Int.min (rN * 2, 65536) + 8)
+                        val tbl : (int * int) list IntTable.table = IntTable.new (Int.min (rN * 2, 65536) + 8)
                         fun build r =
                           if r >= rN then ()
                           else
@@ -3848,7 +3848,7 @@ struct
                 end
               else
                 let
-                  val tbl : (int * int) list IntTable.table = IntTable.create (Int.min (rN * 2, 65536) + 8)
+                  val tbl : (int * int) list IntTable.table = IntTable.new (Int.min (rN * 2, 65536) + 8)
                   fun build r =
                     if r >= rN then ()
                     else
@@ -4385,7 +4385,7 @@ struct
              values : RelCol.any_col, agg : pivot_agg} (r : t) : t =
     let
       val m = ensureMat r
-      val seenIdx = StringTable.create (List.length index * 2 + 4)
+      val seenIdx = StringTable.new (List.length index * 2 + 4)
       val idxDatas =
         List.map (fn c =>
           let val nm = RelCol.anyName c
@@ -4401,7 +4401,7 @@ struct
 
       (* Collect unique non-null pivot column values sorted deterministically *)
       val pivRepsDyn = DynArray.new (16, 0)
-      val pivTbl : int list IntTable.table = IntTable.create 64
+      val pivTbl : int list IntTable.table = IntTable.new 64
       val () =
         let
           fun scan i =
@@ -4436,7 +4436,7 @@ struct
               raise SchemaError ("pivot: pivoted column name '" ^ nm ^ "' collides with index column")
             else nm
           end)
-      val pivNameSeen = StringTable.create (nPiv * 2 + 4)
+      val pivNameSeen = StringTable.new (nPiv * 2 + 4)
       val () =
         Vector.app (fn nm =>
           if StringTable.member (pivNameSeen, nm) then
@@ -4444,7 +4444,7 @@ struct
           else StringTable.insert (pivNameSeen, nm, ())) pivNames
 
       (* Map pivot value -> pivot index p in [0, nPiv - 1] *)
-      val pivIdxTbl : int list IntTable.table = IntTable.create (nPiv * 2 + 8)
+      val pivIdxTbl : int list IntTable.table = IntTable.new (nPiv * 2 + 8)
       val () =
         Vector.appi (fn (p, repRow) =>
           let
@@ -4699,7 +4699,7 @@ struct
         if varName = valName then
           raise SchemaError ("melt: varName and valName must be distinct ('" ^ varName ^ "')")
         else ()
-      val seenId = StringTable.create (List.length idVars * 2 + 4)
+      val seenId = StringTable.new (List.length idVars * 2 + 4)
       val idDatas =
         List.map (fn c =>
           let val nm = RelCol.anyName c
@@ -4887,7 +4887,7 @@ struct
       else
         let
           (* Robert Floyd's O(n)-time, O(n)-space uniform subset sampling *)
-          val chosen : unit IntTable.table = IntTable.create (n * 2 + 8)
+          val chosen : unit IntTable.table = IntTable.new (n * 2 + 8)
           val out = Array.array (n, 0)
           val g0 = Random.fromSeed (Word64.fromInt seed)
           fun floyd (j, outIdx, g) =
@@ -4968,7 +4968,7 @@ struct
                                       ^ " differs from expected " ^ Int.toString nr0)
               else ()) ms
           val allCols = List.concat (List.map #cols ms)
-          val seen = StringTable.create (List.length allCols * 2 + 4)
+          val seen = StringTable.new (List.length allCols * 2 + 4)
           val () =
             List.app (fn d =>
               let val nm = RelCol.dataName d

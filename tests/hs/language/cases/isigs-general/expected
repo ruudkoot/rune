@@ -1,0 +1,2 @@
+Main.hs:12:3: error: the instance's signature of `size`, `Box a -> Int`, is not the method's type at the instance, `Box Int -> Int`, up to its variables' names: one more general is refused, where GHC takes it (InstanceSigs)
+status 1

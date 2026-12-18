@@ -1,12 +1,12 @@
 # signature HS_MODULES
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_MODULES**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_MODULES**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 14 of 14 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/modules\_sig.sml](../../../../../lib/language/haskell/modules_sig.sml) |
 
@@ -30,10 +30,11 @@ that defines it, by that module's identity, and its name. A name stands
 for zero, one or several entities, and is an error only where it is used
 and stands for other than one, in the manner of Diatchki, Jones and
 Hallgren 2002. Within a strongly connected group of modules the exports
-and the scopes are defined by each other, and are solved by iteration:
-from nothing, the least fixpoint (D29's A, the default), or from
-everything, the greatest. Instances are not names, and every instance a
-program declares is visible in all of it.
+and the scopes are defined by each other, and are solved by iteration
+from nothing: the least fixpoint, rhc's one reading of chapter 5 (D29's
+A; the haskell2010 roadmap's D8 and tests/hs/readings.md's R161), where
+no export justifies itself. Instances are not names, and every instance
+a program declares is visible in all of it.
 
 ## Interface
 
@@ -48,21 +49,24 @@ sig
       <a href="#con-var">Var</a>
     | <a href="#con-con">Con</a>
     | <a href="#con-field">Field</a>
+    | <a href="#con-label">Label</a>
     | <a href="#con-method">Method</a>
     | <a href="#con-tycon">TyCon</a>
     | <a href="#con-synonym">Synonym</a>
     | <a href="#con-class">Class</a>
   type <a href="#type-def">def</a> = {<a href="#fld-def.entity">entity</a> : entity, <a href="#fld-def.sort">sort</a> : sort, <a href="#fld-def.parent">parent</a> : entity option, <a href="#fld-def.arity">arity</a> : int, <a href="#fld-def.span">span</a> : HsSource.span}
-  val <a href="#val-defs">defs</a> : string * HsAst.module -&gt; def list
-  type <a href="#type-unit_">unit_</a> = {<a href="#fld-unit_.id">id</a> : string, <a href="#fld-unit_.name">name</a> : string, <a href="#fld-unit_.ast">ast</a> : HsAst.module, <a href="#fld-unit_.imports">imports</a> : (HsAst.import * string) list}
+  val <a href="#val-defs">defs</a> : string * HsLanguage.t * HsAst.module -&gt; def list
+  val <a href="#val-fieldname">fieldName</a> : string * string -&gt; string
+  val <a href="#val-label">label</a> : string -&gt; string
+  val <a href="#val-recordfields">recordFields</a> : string * HsLanguage.t * HsAst.module -&gt; (string * string list) list
+  type <a href="#type-unit_">unit_</a> = {<a href="#fld-unit_.id">id</a> : string, <a href="#fld-unit_.name">name</a> : string, <a href="#fld-unit_.language">language</a> : HsLanguage.t, <a href="#fld-unit_.ast">ast</a> : HsAst.module,
+                <a href="#fld-unit_.imports">imports</a> : (HsAst.import * string) list}
   type <a href="#type-scope">scope</a> = entity list HsStringMap.map
   val <a href="#val-scopekey">scopeKey</a> : space * string * string -&gt; string
   val <a href="#val-lookup">lookup</a> : scope * space * string * string -&gt; entity list
-  datatype <a href="#type-fixpoint">fixpoint</a> = <a href="#con-least">Least</a> | <a href="#con-greatest">Greatest</a>
   type <a href="#type-solved">solved</a> = {<a href="#fld-solved.exports">exports</a> : entity list HsStringMap.map, <a href="#fld-solved.scopes">scopes</a> : scope HsStringMap.map,
                  <a href="#fld-solved.errors">errors</a> : (HsSource.span * string) list}
-  val <a href="#val-solve">solve</a> : {<a href="#fld-solve.group">group</a> : unit_ list, <a href="#fld-solve.exportsof">exportsOf</a> : string -&gt; entity list, <a href="#fld-solve.defof">defOf</a> : string -&gt; def option,
-               <a href="#fld-solve.universe">universe</a> : unit -&gt; entity list, <a href="#fld-solve.fixpoint">fixpoint</a> : fixpoint} -&gt; solved
+  val <a href="#val-solve">solve</a> : {<a href="#fld-solve.group">group</a> : unit_ list, <a href="#fld-solve.exportsof">exportsOf</a> : string -&gt; entity list, <a href="#fld-solve.defof">defOf</a> : string -&gt; def option} -&gt; solved
 end
 </pre>
 
@@ -123,6 +127,7 @@ datatype sort =
     Var
   | Con
   | Field
+  | Label
   | Method
   | TyCon
   | Synonym
@@ -136,6 +141,7 @@ What a top-level definition is.
 | <a name="con-var"></a>`Var` |  | a variable |
 | <a name="con-con"></a>`Con` |  | a data constructor |
 | <a name="con-field"></a>`Field` |  | a field of a record |
+| <a name="con-label"></a>`Label` |  | a field of a record without its selector, which names no value but in a record (NoFieldSelectors) |
 | <a name="con-method"></a>`Method` |  | a class's method |
 | <a name="con-tycon"></a>`TyCon` |  | a type constructor of `data` or `newtype` |
 | <a name="con-synonym"></a>`Synonym` |  | a type synonym |
@@ -163,20 +169,58 @@ or a method, and the number of arguments a constructor takes.
 ### <a name="val-defs"></a>`defs`
 
 ```sml
-val defs : string * HsAst.module -> def list
+val defs : string * HsLanguage.t * HsAst.module -> def list
 ```
 
-`defs (id, m)` is what the module `m` of identity `id` defines at its
-top level, each once, in the order of the source.
+`defs (id, language, m)` is what the module `m` of identity `id`,
+read under `language`, defines at its top level, each once, in the
+order of the source.
+
+A field's entity has the field's name, unless a field of another type
+of the module has it too, under DuplicateRecordFields, or another
+value of the module, under NoFieldSelectors: then [`fieldName`](#val-fieldname) of the
+name and its type's.
+
+### <a name="val-fieldname"></a>`fieldName`
+
+```sml
+val fieldName : string * string -> string
+```
+
+`fieldName (label, tycon)` is the name of the entity of the field
+`label` of the type `tycon` where its own is another's: no name of the
+source has it.
+
+### <a name="val-label"></a>`label`
+
+```sml
+val label : string -> string
+```
+
+`label name` is the name of an entity as the source writes it: a
+field's own, where it is [`fieldName`](#val-fieldname)'s; any other name itself.
+
+### <a name="val-recordfields"></a>`recordFields`
+
+```sml
+val recordFields : string * HsLanguage.t * HsAst.module -> (string * string list) list
+```
+
+`recordFields (id, language, m)` is the fields of each constructor
+of `m` declared with fields, `C {...}`, by its key.
+
+Each constructor's fields are in order, each named as [`defs`](#val-defs) names
+it; `m` is the module of identity `id`.
 
 ### <a name="type-unit_"></a>`unit_`
 
 ```sml
-type unit_ = {id : string, name : string, ast : HsAst.module, imports : (HsAst.import * string) list}
+type unit_ = {id : string, name : string, language : HsLanguage.t, ast : HsAst.module,
+              imports : (HsAst.import * string) list}
 ```
 
-A module as resolution reads it: its identity, its name, its tree,
-and its imports.
+A module as resolution reads it: its identity, its name, its
+language, its tree, and its imports.
 
 Each import has the identity of the module it names, the implicit
 import of the Prelude among them where the module has one.
@@ -185,6 +229,7 @@ import of the Prelude among them where the module has one.
 | --- | --- | --- |
 | <a name="fld-unit_.id"></a>`id` | `string` |  |
 | <a name="fld-unit_.name"></a>`name` | `string` |  |
+| <a name="fld-unit_.language"></a>`language` | `HsLanguage.t` |  |
 | <a name="fld-unit_.ast"></a>`ast` | `HsAst.module` |  |
 | <a name="fld-unit_.imports"></a>`imports` | `(HsAst.import * string) list` |  |
 
@@ -215,19 +260,6 @@ val lookup : scope * space * string * string -> entity list
 `lookup (scope, space, qual, name)` is the entities the name stands
 for: none, one, or several.
 
-### <a name="type-fixpoint"></a>`fixpoint`
-
-```sml
-datatype fixpoint = Least | Greatest
-```
-
-The fixpoint to take where a group's exports admit several.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-least"></a>`Least` |  |  |
-| <a name="con-greatest"></a>`Greatest` |  |  |
-
 ### <a name="type-solved"></a>`solved`
 
 ```sml
@@ -247,30 +279,25 @@ identity, and the errors of the group's export and import lists.
 ### <a name="val-solve"></a>`solve`
 
 ```sml
-val solve : {group : unit_ list, exportsOf : string -> entity list, defOf : string -> def option,
-             universe : unit -> entity list, fixpoint : fixpoint} -> solved
+val solve : {group : unit_ list, exportsOf : string -> entity list, defOf : string -> def option} -> solved
 ```
 
-`solve {group, exportsOf, defOf, universe, fixpoint}` solves the
-exports and the scopes of the strongly connected group of modules
-`group`.
+`solve {group, exportsOf, defOf}` solves the exports and the scopes
+of the strongly connected group of modules `group`, at the least
+fixpoint.
 
 `exportsOf id` gives the exports of a module outside the group,
-solved before it, `defOf` gives the definition of every entity of the
-program, by [`key`](#val-key), and `universe` gives every entity of the program,
-from which the greatest fixpoint starts: it is asked for there alone,
-so that the least fixpoint does not pay for it. The errors are
-those of chapter 5: an export of what is not in scope, of a module
-that is not imported, two entities exported under one name, an import
-of what a module does not export.
+solved before it, and `defOf` gives the definition of every entity of
+the program, by [`key`](#val-key). The errors are those of chapter 5: an export
+of what is not in scope, of a module that is not imported, two
+entities exported under one name, an import of what a module does not
+export.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-solve.group"></a>`group` | `unit_ list` |  |
 | <a name="fld-solve.exportsof"></a>`exportsOf` | `string -> entity list` |  |
 | <a name="fld-solve.defof"></a>`defOf` | `string -> def option` |  |
-| <a name="fld-solve.universe"></a>`universe` | `unit -> entity list` |  |
-| <a name="fld-solve.fixpoint"></a>`fixpoint` | `fixpoint` |  |
 
 ---
 

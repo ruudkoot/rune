@@ -1479,7 +1479,7 @@ struct
 
       (* Cache lowerAscii(measName) + measMap lookup *)
       val measRawTbl : (string * (CubeSchema.measure_def * string) option) StringTable.table =
-        StringTable.create 32
+        StringTable.new 32
 
       fun resolveMeasRaw (mName : string) : string * (CubeSchema.measure_def * string) option =
         case StringTable.find (measRawTbl, mName) of
@@ -1494,7 +1494,7 @@ struct
               res
             end
 
-      val pass0MemoTbl : CubeVal.cell_val StringTable.table = StringTable.create 256
+      val pass0MemoTbl : CubeVal.cell_val StringTable.table = StringTable.new 256
 
       (* Helper: Base Pass 0 cell lookup (with dynamic fallback if outside pre-fetched batch) *)
       fun lookupPass0With (mLow : string, measOpt : (CubeSchema.measure_def * string) option, cKey : string, ctx : CubeMdxFns.coord_ctx) : CubeVal.cell_val =
@@ -1640,14 +1640,14 @@ struct
               v
             end
 
-      val nSlots = CubeMdxFns.HierMap.numItems slotMap
+      val nSlots = CubeMdxFns.HierMap.size slotMap
 
       (* Compact Context Key & Rule Evaluator *)
       fun ctxCoordKeyWith (mLow : string, ctx : CubeMdxFns.coord_ctx) : string =
         let
           val idList = CubeMdxFns.HierMap.foldr (fn (id, acc) => id :: acc) [] (#coords ctx)
         in
-          if CubeMdxFns.HierMap.numItems (#coords ctx) = nSlots then
+          if CubeMdxFns.HierMap.size (#coords ctx) = nSlots then
             (case idList of
                [] => mLow ^ "@"
              | [a] => mLow ^ "@" ^ Int.toString a
@@ -1842,9 +1842,9 @@ struct
         | NONE => NONE
 
       val calcPassesRunRef = ref 0
-      val munMemoTbl : CubeMdxFns.mdx_val StringTable.table = StringTable.create 64
+      val munMemoTbl : CubeMdxFns.mdx_val StringTable.table = StringTable.new 64
       val cellMemoRef : ((CubeVal.cell_val * string option * int) * int) StringTable.table ref =
-        ref (StringTable.create 512)
+        ref (StringTable.new 512)
       val cycleOrLimitHitRef = ref 0
       val maxDepthReachedRef = ref 0
       val maxRecDepth = #maxRecursionDepth (#limits cube)
@@ -2445,7 +2445,7 @@ struct
                     end) t
               | [] => ()
             val () = rebuildEnv ()
-            val () = cellMemoRef := StringTable.create 512
+            val () = cellMemoRef := StringTable.new 512
             val envAfter = !curEnvRef
             val filteredHaving =
               case #having ax of

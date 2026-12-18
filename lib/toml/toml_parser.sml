@@ -450,8 +450,8 @@ struct
                 code = "L001",
                 message = "input exceeds maxInputBytes limit",
                 span = {source = TomlConfig.sourceNameOf (#cfg dec),
-                        startPos = {byteOffset = #baseOffset dec, line = #line dec, column = #col dec},
-                        endPos = {byteOffset = #baseOffset dec, line = #line dec, column = #col dec}},
+                        startPos = {byteOffset = IntInf.fromInt (#baseOffset dec), bitOffset = 0, line = #line dec, column = #col dec},
+                        endPos = {byteOffset = IntInf.fromInt (#baseOffset dec), bitOffset = 0, line = #line dec, column = #col dec}},
                 context = NONE
               }
             else ()

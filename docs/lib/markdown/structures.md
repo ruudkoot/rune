@@ -19,7 +19,7 @@ the signature names and no others.
 | [`MdBuild`](str/MdBuild.md) | :> | [`MD_BUILD`](sig/MD_BUILD.md) |  |  | [lib/markdown/md\_build.sml](../../../lib/markdown/md_build.sml) |
 | [`MdConfig`](str/MdConfig.md) | :> | [`MD_CONFIG`](sig/MD_CONFIG.md) |  |  | [lib/markdown/md\_config.sml](../../../lib/markdown/md_config.sml) |
 | [`MdCursor`](str/MdCursor.md) | :> | [`MD_CURSOR`](sig/MD_CURSOR.md) |  |  | [lib/markdown/md\_cursor.sml](../../../lib/markdown/md_cursor.sml) |
-| [`MdDoc`](str/MdDoc.md) | :> | [`MD_DOC`](sig/MD_DOC.md) |  |  | [lib/markdown/md\_doc.sml](../../../lib/markdown/md_doc.sml) |
+| [`MdDoc`](str/MdDoc.md) | : | [`MD_DOC`](sig/MD_DOC.md) |  |  | [lib/markdown/md\_doc.sml](../../../lib/markdown/md_doc.sml) |
 | [`MdPath`](str/MdPath.md) | :> | [`MD_PATH`](sig/MD_PATH.md) |  |  | [lib/markdown/md\_path.sml](../../../lib/markdown/md_path.sml) |
 | [`MdPos`](str/MdPos.md) | :> | [`MD_POS`](sig/MD_POS.md) |  |  | [lib/markdown/md\_pos.sml](../../../lib/markdown/md_pos.sml) |
 | [`MdStream`](str/MdStream.md) | :> | [`MD_STREAM`](sig/MD_STREAM.md) |  |  | [lib/markdown/md\_stream.sml](../../../lib/markdown/md_stream.sml) |

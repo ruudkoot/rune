@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode compress color icc exif image *)
+(* libraries: test/unit unicode checksum compress color icc exif image *)
 (* PNG M5-M6 chunk framing, CRC-32 validation, O(1) inspectHeader, ordering
    rules, split/empty IDATs, PLTE, pHYs, tIME, sBIT, bKGD, tEXt/zTXt/iTXt,
    and unknown ancillary/critical chunk handling. *)
@@ -268,12 +268,101 @@ struct
       ()
     end
 
+  fun testPngStreamAndUpdateMetadataFiles () =
+    let
+      val strip0 = Image.fromBytes {
+        width = 4, height = 2, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (24, fn i => Word8.fromInt ((i * 7 + 1) mod 256))
+      }
+      val strip1 = Image.fromBytes {
+        width = 4, height = 3, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (36, fn i => Word8.fromInt ((i * 11 + 5) mod 256))
+      }
+      val p = OS.FileSys.tmpName ()
+      val w = PngStream.openWriter {
+        path = p, width = 4, height = 5, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque, options = Png.defaultEncodeOptions
+      }
+      val () = PngStream.writeRows (w, strip0)
+      val () = PngStream.writeRows (w, strip1)
+      val writtenN = PngStream.rowsWritten w
+      val () = PngStream.closeWriter w
+
+      val r = PngStream.openReader Png.defaultLimits p
+      val hdr = PngStream.readerHeader r
+      val _ = PngStream.readerMetadata r
+      val rem0 = PngStream.rowsRemaining r
+      val sA = Option.valOf (PngStream.readRows (r, 2))
+      val rem1 = PngStream.rowsRemaining r
+      val sB = Option.valOf (PngStream.readRows (r, 10))
+      val sNone = PngStream.readRows (r, 1)
+      val domExn = (ignore (PngStream.readRows (r, 0)); false) handle Domain => true | _ => false
+      val () = PngStream.closeReader r
+
+      val foldTotal =
+        PngStream.foldRows Png.defaultLimits {path = p, stripHeight = 2}
+          (fn (img, acc) => acc + Image.height img) 0
+
+      (* Adam7 interlaced PNG streamed transparently via PngStream *)
+      val adamOpts : Png.encode_options = {
+        compression = #compression Png.defaultEncodeOptions,
+        filter = #filter Png.defaultEncodeOptions,
+        interlace = true,
+        metadata = #metadata Png.defaultEncodeOptions
+      }
+      val fullImg = Png.decodeFile p
+      val pAdam = OS.FileSys.tmpName ()
+      val () = Png.writeFileWith adamOpts pAdam fullImg
+      val adamRows =
+        PngStream.foldRows Png.defaultLimits {path = pAdam, stripHeight = 2}
+          (fn (s, acc) => acc + Image.height s) 0
+      val () = OS.FileSys.remove pAdam
+
+      (* Lossless updateMetadataFile & updateMetadataAtomic preserve exact decoded pixels *)
+      fun setTxt (m : Png.metadata) : Png.metadata = {
+        cicp = #cicp m, iccp = #iccp m, srgbIntent = #srgbIntent m, chrm = #chrm m,
+        gamma = #gamma m, mdcv = #mdcv m, clli = #clli m, exif = #exif m,
+        phys = #phys m, time = #time m, sbit = #sbit m, background = #background m,
+        trnsKey = #trnsKey m,
+        texts = [{keyword = "Title", text = "Streamed", compressed = false, languageTag = NONE, translatedKeyword = NONE}],
+        rawChunks = #rawChunks m
+      }
+      val () = Png.updateMetadataFile setTxt p
+      val docF = Png.decodeDocumentFile p
+      val () = Png.updateMetadataAtomic (fn m => {
+        cicp = #cicp m, iccp = #iccp m, srgbIntent = #srgbIntent m, chrm = #chrm m,
+        gamma = #gamma m, mdcv = #mdcv m, clli = #clli m, exif = #exif m,
+        phys = #phys m, time = #time m, sbit = #sbit m, background = #background m,
+        trnsKey = #trnsKey m,
+        texts = [{keyword = "Author", text = "Rune", compressed = false, languageTag = NONE, translatedKeyword = NONE}],
+        rawChunks = #rawChunks m
+      }) p
+      val docA = Png.decodeDocumentFile p
+      val () = OS.FileSys.remove p
+    in
+      check ("PngStream writer/reader strip accounting",
+             writtenN = 5 andalso #width hdr = 4 andalso #height hdr = 5
+             andalso rem0 = 5 andalso rem1 = 3 andalso PngStream.rowsRemaining r = 0
+             andalso Image.toCompactBytes sA = Image.toCompactBytes strip0
+             andalso Image.toCompactBytes sB = Image.toCompactBytes strip1
+             andalso not (Option.isSome sNone)
+             andalso domExn andalso foldTotal = 5 andalso adamRows = 5);
+      check ("Png.updateMetadataFile & updateMetadataAtomic preserve IDAT pixels",
+             length (#texts (#metadata docF)) = 1
+             andalso length (#texts (#metadata docA)) = 1
+             andalso #keyword (hd (#texts (#metadata docA))) = "Author"
+             andalso Image.toCompactBytes (#image docA) = Image.toCompactBytes fullImg)
+    end
+
   val tests =
     Test.describe "png/chunks"
       [Test.it "inspectHeader-O1" testInspectHeaderO1,
        Test.it "split-and-empty-IDAT" testSplitAndEmptyIdat,
        Test.it "ancillary-metadata-roundtrip" testAncillaryMetadataRoundTrip,
-       Test.it "ordering-and-validation-errors" testOrderingAndValidationErrors]
+       Test.it "ordering-and-validation-errors" testOrderingAndValidationErrors,
+       Test.it "png-stream-and-update-metadata-files" testPngStreamAndUpdateMetadataFiles]
 end
 
 structure PngChunksTestsMain =

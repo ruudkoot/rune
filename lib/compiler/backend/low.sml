@@ -20,8 +20,10 @@ struct
      docs/plans/jit.md M8, M9) needs to know. Any is a variable of a
      polymorphic type, or one nothing is known of; Con0 a datatype of
      nullary constructors only (bool, order: a T_CON0 value); Ptr a value
-     always in the heap (a tuple, a string, an array, a ref, a closure, an
-     exception, a datatype of non-nullary constructors only); Con a datatype
+     in the heap (a tuple, a string, an array, a ref, a closure, an
+     exception, a datatype of non-nullary constructors only), or any word
+     where a front end's unsafe_cast made a datatype's value of another
+     type's, as rhc's transparent newtype's is its field's; Con a datatype
      with both kinds of constructor (a list). The numbers are the file's
      (docs/bytecode.md, The representations). *)
   datatype rep = RAny | RInt | RWord | RReal | RChar | RCon0 | RPtr | RCon | RUnit | RInt64 | RWord64
@@ -45,6 +47,9 @@ struct
     | Global of int
     | Slot of int                         (* a global read here, not again where it is used: a result a
                                              known call left there (Lower, performance M8) *)
+    | Extra of int                        (* place i of the return area, from 1: a value the known call
+                                             just before returned beside its first (ReturnN), read at
+                                             once (Lower, mid-proposals M6; the register target only) *)
     | SetGlobal of int * var              (* unit *)
     | Env of int                          (* a value the running closure captured *)
     | Self                                (* the running closure *)
@@ -87,6 +92,9 @@ struct
                                                         (big-adts M9) *)
     | SwitchWord of var * (int * label) list * label  (* the same of a word's (big-adts F3) *)
     | Return of var
+    | ReturnN of var list                 (* two to 16 values: the first as Return returns it, the
+                                             others into the return area, at 1 to n - 1, for the
+                                             caller's Extras (mid-proposals M6; the register target only) *)
     | TailCall of var * var
     | TailCallN of var * var list          (* closure, two or more arguments (D15 C) *)
     | TailCallK of int * var list
@@ -149,6 +157,7 @@ struct
     | SwitchInt (v, _, _) => [v]
     | SwitchWord (v, _, _) => [v]
     | Return v => [v]
+    | ReturnN vs => vs
     | TailCall (f, a) => [f, a]
     | TailCallN (f, xs) => f :: xs
     | TailCallK (_, vs) => vs
@@ -162,6 +171,7 @@ struct
     | Con0 t => Con0 t
     | Global g => Global g
     | Slot g => Slot g
+    | Extra i => Extra i
     | SetGlobal (g, v) => SetGlobal (g, f v)
     | Env i => Env i
     | Self => Self
@@ -191,6 +201,7 @@ struct
     | SwitchInt (v, cases, d) => SwitchInt (f v, cases, d)
     | SwitchWord (v, cases, d) => SwitchWord (f v, cases, d)
     | Return v => Return (f v)
+    | ReturnN vs => ReturnN (List.map f vs)
     | TailCall (c, a) => TailCall (f c, f a)
     | TailCallN (c, xs) => TailCallN (f c, List.map f xs)
     | TailCallK (k, vs) => TailCallK (k, List.map f vs)
@@ -282,6 +293,7 @@ struct
         | Con0 t => "con0 " ^ Int.toString t
         | Global x => "global " ^ g x
         | Slot x => "slot " ^ g x
+        | Extra i => "extra " ^ Int.toString i
         | SetGlobal (y, x) => let val y = g y in "setglobal " ^ y ^ " " ^ v x end
         | Env i => "env " ^ Int.toString i
         | Self => "self"
@@ -321,6 +333,7 @@ struct
         | SwitchWord (x, cases, d) =>
             "    switchword " ^ v x ^ String.concat (List.map (fn (k, b) => " " ^ Int.toString k ^ ":" ^ l b) cases) ^ " else " ^ l d
         | Return x => "    return " ^ v x
+        | ReturnN xs => "    returnn " ^ vs xs
         | TailCall (f, a) => "    tailcall " ^ vs [f, a]
         | TailCallN (f, xs) => "    tailcalln " ^ vs (f :: xs)
         | TailCallK (f, xs) => "    tailcallk f" ^ Int.toString f ^ (if null xs then "" else " " ^ vs xs)

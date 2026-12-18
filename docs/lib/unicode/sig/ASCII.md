@@ -1,6 +1,6 @@
 # signature ASCII
 
-[Unicode](../README.md) &rsaquo; Unicode &rsaquo; **ASCII**
+[Unicode](../README.md) &rsaquo; Text and terminals &rsaquo; **ASCII**
 
 |  |  |
 | --- | --- |

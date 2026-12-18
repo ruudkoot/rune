@@ -1,6 +1,6 @@
 # signature HS_LEXER
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_LEXER**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_LEXER**
 
 |  |  |
 | --- | --- |
@@ -54,7 +54,7 @@ roadmap's evidence:
 <pre>
 signature HS_LEXER =
 sig
-  type <a href="#type-options">options</a> = {<a href="#fld-options.hierarchical">hierarchical</a> : bool}
+  type <a href="#type-options">options</a> = {<a href="#fld-options.language">language</a> : HsLanguage.t}
   val <a href="#val-defaults">defaults</a> : options
   val <a href="#val-tokens">tokens</a> : options * string * string -&gt; HsToken.item vector
 end
@@ -63,18 +63,29 @@ end
 ### <a name="type-options"></a>`options`
 
 ```sml
-type options = {hierarchical : bool}
+type options = {language : HsLanguage.t}
 ```
 
-How to read: whether dotted module names are read.
+How to read: the language of the module read (HsLanguage).
 
-`hierarchical` reads a dotted module name, such as Data.List, as one
-qualifier, which Haskell 98's `modid` is not (the roadmap's D35,
-refused by default).
+The lexer tests its HierarchicalModules: a dotted module name, such as
+Data.List, read as one qualifier, which Haskell 98's `modid` is not
+(the haskell98 roadmap's D35, Haskell 2010's 5.1); and GHC's lexical
+extensions (the haskell2010 roadmap's M19), as GHC 9.14.1's
+GHC/Parser/Lexer.x has them: BinaryLiterals' `0b`, HexFloatLiterals' `0x1.8p4`,
+NumericUnderscores' `1_000`; NegativeLiterals' and LexicalNegation's
+negative literal, a `-` and a digit after no closing token, its value
+and its text with the sign; LexicalNegation's `PREFIXMINUS`, the
+other `-` a `VARSYM`; MultilineStrings' `"""`; and UnicodeSyntax's
+symbols for `::`, `=>`, `->` and `<-`, and for `forall` where
+ExplicitForAll is on (refused where it is off), refusing that for the
+linear arrow, which rhc does not support. Each changes how some valid
+program of the Report is read, so a module without it is read as the
+Report reads it.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-options.hierarchical"></a>`hierarchical` | `bool` |  |
+| <a name="fld-options.language"></a>`language` | `HsLanguage.t` |  |
 
 ### <a name="val-defaults"></a>`defaults`
 
@@ -82,7 +93,7 @@ refused by default).
 val defaults : options
 ```
 
-Haskell 98's: no dotted module names.
+Haskell 98's.
 
 ### <a name="val-tokens"></a>`tokens`
 

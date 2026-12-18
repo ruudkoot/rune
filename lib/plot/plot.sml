@@ -169,9 +169,14 @@ struct
   type plot3d = {
     layers : layer3d list,
     title : string option,
+    subtitle : string option,
     axisLabels : string * string * string,
+    xLim : (real * real) option,
+    yLim : (real * real) option,
+    zLim : (real * real) option,
     cameraCfg : {azimuthDeg : real, elevationDeg : real, distance : real},
     hsr : Draw3d.hsr_mode,
+    legend : legend_pos,
     theme : PlotTheme.t,
     sizePt : (real * real) option
   }
@@ -321,9 +326,14 @@ struct
   fun plot3d layers : plot3d = {
     layers = layers,
     title = NONE,
+    subtitle = NONE,
     axisLabels = ("$x$", "$y$", "$z$"),
+    xLim = NONE,
+    yLim = NONE,
+    zLim = NONE,
     cameraCfg = {azimuthDeg = 42.0, elevationDeg = 28.0, distance = 4.2},
     hsr = Draw3d.defaultHsr,
+    legend = LegendAuto,
     theme = PlotTheme.publication,
     sizePt = NONE
   }
@@ -343,12 +353,22 @@ struct
   fun withTheme th (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, xTicks = #xTicks p, yTicks = #yTicks p, aspectEqual = #aspectEqual p, legend = #legend p, theme = th, sizePt = #sizePt p}
   fun withSizePt sz (p : plot2d) : plot2d = {layers = #layers p, title = #title p, subtitle = #subtitle p, xLabel = #xLabel p, yLabel = #yLabel p, xLim = #xLim p, yLim = #yLim p, xScale = #xScale p, yScale = #yScale p, xTicks = #xTicks p, yTicks = #yTicks p, aspectEqual = #aspectEqual p, legend = #legend p, theme = #theme p, sizePt = SOME sz}
 
-  fun withTitle3d s (p : plot3d) : plot3d = {layers = #layers p, title = SOME s, axisLabels = #axisLabels p, cameraCfg = #cameraCfg p, hsr = #hsr p, theme = #theme p, sizePt = #sizePt p}
-  fun withAxisLabels3d ls (p : plot3d) : plot3d = {layers = #layers p, title = #title p, axisLabels = ls, cameraCfg = #cameraCfg p, hsr = #hsr p, theme = #theme p, sizePt = #sizePt p}
-  fun withCamera3d c (p : plot3d) : plot3d = {layers = #layers p, title = #title p, axisLabels = #axisLabels p, cameraCfg = c, hsr = #hsr p, theme = #theme p, sizePt = #sizePt p}
-  fun withHsr3d h (p : plot3d) : plot3d = {layers = #layers p, title = #title p, axisLabels = #axisLabels p, cameraCfg = #cameraCfg p, hsr = h, theme = #theme p, sizePt = #sizePt p}
-  fun withTheme3d th (p : plot3d) : plot3d = {layers = #layers p, title = #title p, axisLabels = #axisLabels p, cameraCfg = #cameraCfg p, hsr = #hsr p, theme = th, sizePt = #sizePt p}
-  fun withSizePt3d sz (p : plot3d) : plot3d = {layers = #layers p, title = #title p, axisLabels = #axisLabels p, cameraCfg = #cameraCfg p, hsr = #hsr p, theme = #theme p, sizePt = SOME sz}
+  fun setPlot3d {layers, title, subtitle, axisLabels, xLim, yLim, zLim, cameraCfg, hsr, legend, theme, sizePt} : plot3d =
+    {layers = layers, title = title, subtitle = subtitle, axisLabels = axisLabels,
+     xLim = xLim, yLim = yLim, zLim = zLim, cameraCfg = cameraCfg, hsr = hsr,
+     legend = legend, theme = theme, sizePt = sizePt}
+
+  fun withTitle3d s (p : plot3d) : plot3d = setPlot3d {layers = #layers p, title = SOME s, subtitle = #subtitle p, axisLabels = #axisLabels p, xLim = #xLim p, yLim = #yLim p, zLim = #zLim p, cameraCfg = #cameraCfg p, hsr = #hsr p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withSubtitle3d s (p : plot3d) : plot3d = setPlot3d {layers = #layers p, title = #title p, subtitle = SOME s, axisLabels = #axisLabels p, xLim = #xLim p, yLim = #yLim p, zLim = #zLim p, cameraCfg = #cameraCfg p, hsr = #hsr p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withAxisLabels3d ls (p : plot3d) : plot3d = setPlot3d {layers = #layers p, title = #title p, subtitle = #subtitle p, axisLabels = ls, xLim = #xLim p, yLim = #yLim p, zLim = #zLim p, cameraCfg = #cameraCfg p, hsr = #hsr p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withXLim3d lim (p : plot3d) : plot3d = setPlot3d {layers = #layers p, title = #title p, subtitle = #subtitle p, axisLabels = #axisLabels p, xLim = SOME lim, yLim = #yLim p, zLim = #zLim p, cameraCfg = #cameraCfg p, hsr = #hsr p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withYLim3d lim (p : plot3d) : plot3d = setPlot3d {layers = #layers p, title = #title p, subtitle = #subtitle p, axisLabels = #axisLabels p, xLim = #xLim p, yLim = SOME lim, zLim = #zLim p, cameraCfg = #cameraCfg p, hsr = #hsr p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withZLim3d lim (p : plot3d) : plot3d = setPlot3d {layers = #layers p, title = #title p, subtitle = #subtitle p, axisLabels = #axisLabels p, xLim = #xLim p, yLim = #yLim p, zLim = SOME lim, cameraCfg = #cameraCfg p, hsr = #hsr p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withCamera3d c (p : plot3d) : plot3d = setPlot3d {layers = #layers p, title = #title p, subtitle = #subtitle p, axisLabels = #axisLabels p, xLim = #xLim p, yLim = #yLim p, zLim = #zLim p, cameraCfg = c, hsr = #hsr p, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withHsr3d h (p : plot3d) : plot3d = setPlot3d {layers = #layers p, title = #title p, subtitle = #subtitle p, axisLabels = #axisLabels p, xLim = #xLim p, yLim = #yLim p, zLim = #zLim p, cameraCfg = #cameraCfg p, hsr = h, legend = #legend p, theme = #theme p, sizePt = #sizePt p}
+  fun withLegend3d pos (p : plot3d) : plot3d = setPlot3d {layers = #layers p, title = #title p, subtitle = #subtitle p, axisLabels = #axisLabels p, xLim = #xLim p, yLim = #yLim p, zLim = #zLim p, cameraCfg = #cameraCfg p, hsr = #hsr p, legend = pos, theme = #theme p, sizePt = #sizePt p}
+  fun withTheme3d th (p : plot3d) : plot3d = setPlot3d {layers = #layers p, title = #title p, subtitle = #subtitle p, axisLabels = #axisLabels p, xLim = #xLim p, yLim = #yLim p, zLim = #zLim p, cameraCfg = #cameraCfg p, hsr = #hsr p, legend = #legend p, theme = th, sizePt = #sizePt p}
+  fun withSizePt3d sz (p : plot3d) : plot3d = setPlot3d {layers = #layers p, title = #title p, subtitle = #subtitle p, axisLabels = #axisLabels p, xLim = #xLim p, yLim = #yLim p, zLim = #zLim p, cameraCfg = #cameraCfg p, hsr = #hsr p, legend = #legend p, theme = #theme p, sizePt = SOME sz}
 
   fun single p = Fig2d p
   fun single3d p = Fig3d p
@@ -3038,18 +3058,152 @@ struct
           (prep, style)
         end) (#layers p)
 
-      val dataBox =
+      val rawDataBox =
         case !bbR of
           G3.Box3 b => Plot3dHelper.padBox3 b
         | G3.EmptyBox3 => {minX = ~1.0, maxX = 1.0, minY = ~1.0, maxY = 1.0, minZ = ~1.0, maxZ = 1.0}
+      fun overrideLim (opt : (real * real) option, lo, hi) =
+        case opt of
+          SOME (a, b) =>
+            if Real.isFinite a andalso Real.isFinite b andalso a < b then (a, b)
+            else (lo, hi)
+        | NONE => (lo, hi)
+      val (bx0, bx1) = overrideLim (#xLim p, #minX rawDataBox, #maxX rawDataBox)
+      val (by0, by1) = overrideLim (#yLim p, #minY rawDataBox, #maxY rawDataBox)
+      val (bz0, bz1) = overrideLim (#zLim p, #minZ rawDataBox, #maxZ rawDataBox)
+      val dataBox = {minX = bx0, maxX = bx1, minY = by0, maxY = by1, minZ = bz0, maxZ = bz1}
 
       val titlePara =
         case #title p of
           SOME t => if String.size t > 0 then SOME (L.layoutText (book, theme, #titleSizePt theme, SOME (safeW - 24.0), FontLayout.AlignCenter, t)) else NONE
         | NONE => NONE
-      val topOffset = case titlePara of SOME tp => #heightPt tp + 10.0 | NONE => 4.0
+      val subPara =
+        case #subtitle p of
+          SOME t => if String.size t > 0 then SOME (L.layoutText (book, theme, #axisLabelSizePt theme, SOME (safeW - 24.0), FontLayout.AlignCenter, t)) else NONE
+        | NONE => NONE
+      val titleH = case titlePara of SOME tp => #heightPt tp + 6.0 | NONE => 0.0
+      val subH = case subPara of SOME sp => #heightPt sp + 6.0 | NONE => 0.0
+      val topOffset = if titleH + subH > 0.0 then 6.0 + titleH + subH else 4.0
+
+      (* Collect legend entries sequentially without List.nth *)
+      val legEntriesRev : L.legend_entry list ref = ref []
+      val wireCol = Color.withAlpha 0.35 (#foreground theme)
+      fun buildPrepared ([], _, acc) = List.rev acc
+        | buildPrepared ((prep, style) :: rest, idx, acc) =
+            let
+              val col = Option.getOpt (#color style, paletteColor (theme, idx))
+              val cmap = Option.getOpt (#colormap style, #colormap theme)
+              val opac = L.clamp01 (Option.getOpt (#opacity style, 0.94))
+              val seriesName = Option.getOpt (#label style, "series3d-" ^ Int.toString idx)
+              val () =
+                case #label style of
+                  NONE => ()
+                | SOME lbl =>
+                    let
+                      val isPatch =
+                        case prep of
+                          P3Surface _ => true
+                        | P3ParamSurf _ => true
+                        | P3ComplexSurf _ => true
+                        | _ => false
+                      val mkCode =
+                        case prep of
+                          P3Scatter _ => 0
+                        | _ => 6
+                      val ltid = allocTag (HitLegendItem {panelId = panelId, series = lbl})
+                    in
+                      legEntriesRev := {
+                        label = lbl,
+                        color = col,
+                        dash = [],
+                        isPatch = isPatch,
+                        markerCode = mkCode,
+                        tagId = ltid
+                      } :: !legEntriesRev
+                    end
+              val node =
+                case prep of
+                  P3Curve runs =>
+                    Draw3d.Group3d (List.map (fn pts =>
+                      Draw3d.Polyline3d {
+                        points = Vector.map (Plot3dHelper.normPt dataBox) pts,
+                        color = col, widthPt = #lineWidthPt theme, dash = []
+                      }) runs)
+                | P3Surface (cfg, f) =>
+                    let val tid = allocTag (HitSurface3d {panelId = panelId, series = seriesName})
+                    in
+                      Plot3dHelper.buildSurface3d {
+                        xRange = #xRange cfg, yRange = #yRange cfg, grid = #grid cfg,
+                        wireframe = #wireframe cfg, floorContours = #floorContours cfg,
+                        cmap = cmap, opacity = opac, dataBox = dataBox,
+                        wireColor = wireCol, tagId = tid, f = f
+                      }
+                    end
+                | P3ParamSurf (cfg, f) =>
+                    let val tid = allocTag (HitSurface3d {panelId = panelId, series = seriesName})
+                    in
+                      Plot3dHelper.buildParametricSurface3d {
+                        uRange = #uRange cfg, vRange = #vRange cfg, grid = #grid cfg,
+                        wireframe = #wireframe cfg, cmap = cmap, opacity = opac,
+                        dataBox = dataBox, wireColor = wireCol, tagId = tid, f = f
+                      }
+                    end
+                | P3ComplexSurf (cfg, f) =>
+                    let val tid = allocTag (HitSurface3d {panelId = panelId, series = seriesName})
+                    in
+                      Plot3dHelper.buildComplexSurface3d {
+                        reRange = #reRange cfg, imRange = #imRange cfg, grid = #grid cfg,
+                        maxModulus = #maxModulus cfg, opacity = opac, dataBox = dataBox,
+                        tagId = tid, f = f
+                      }
+                    end
+                | P3Scatter pts =>
+                    let
+                      val n = Vector.length pts
+                      val tagEach = n <= 500
+                    in
+                      if tagEach then
+                        Draw3d.Group3d (List.tabulate (n, fn i =>
+                          let val pt = Vector.sub (pts, i)
+                          in
+                            if Plot3dHelper.isFinitePt3 pt then
+                              let val tid = allocTag (HitPoint3d {panelId = panelId, series = seriesName, index = i, point = pt})
+                              in
+                                Draw3d.Tagged3d {
+                                  id = tid, role = "point3d",
+                                  child = Draw3d.Points3d {points = Vector.fromList [(Plot3dHelper.normPt dataBox pt, col, 3.0)]}
+                                }
+                              end
+                            else Draw3d.Empty3d
+                          end))
+                      else
+                        let
+                          val clean = List.mapPartial (fn i =>
+                            let val pt = Vector.sub (pts, i)
+                            in if Plot3dHelper.isFinitePt3 pt then SOME (Plot3dHelper.normPt dataBox pt, col, 2.5) else NONE end)
+                            (List.tabulate (n, fn i => i))
+                        in Draw3d.Points3d {points = Vector.fromList clean} end
+                    end
+                | P3Quiver (cfg, f) =>
+                    Plot3dHelper.buildQuiver3d {box = #box cfg, grid = #grid cfg, color = col, dataBox = dataBox, f = f}
+                | P3OdeTraj trajs =>
+                    Draw3d.Group3d (List.map (fn pts =>
+                      Draw3d.Polyline3d {
+                        points = Vector.map (Plot3dHelper.normPt dataBox) pts,
+                        color = col, widthPt = #lineWidthPt theme * 0.9, dash = []
+                      }) trajs)
+            in
+              buildPrepared (rest, idx + 1, node :: acc)
+            end
+      val layerNodes3d = buildPrepared (prepared, 0, [])
+      val legEntries = List.rev (!legEntriesRev)
+      val (legBoxW, legBoxH, legMeasured) =
+        if #legend p = LegendNone orelse List.null legEntries then (0.0, 0.0, [])
+        else L.measureLegend (book, theme, legEntries)
+      val outsideRight = (#legend p = LegendOutsideRight) andalso not (List.null legMeasured)
+      val vpW = if outsideRight then Real.max (60.0, safeW - legBoxW - 14.0) else safeW
       val vpH = Real.max (40.0, safeH - topOffset)
-      val aspect = safeW / vpH
+      val aspect = vpW / vpH
       val camCfg = #cameraCfg p
       val dist = if Real.isFinite (#distance camCfg) andalso #distance camCfg > 0.5 then #distance camCfg else 4.2
       val camera = G3.orbitCamera {
@@ -3071,89 +3225,8 @@ struct
         xLabel = xLab, yLabel = yLab, zLabel = zLab
       }
 
-      val wireCol = Color.withAlpha 0.35 (#foreground theme)
-      val layerNodes3d = List.tabulate (List.length prepared, fn idx =>
-        let
-          val (prep, style) = List.nth (prepared, idx)
-          val col = Option.getOpt (#color style, paletteColor (theme, idx))
-          val cmap = Option.getOpt (#colormap style, #colormap theme)
-          val opac = L.clamp01 (Option.getOpt (#opacity style, 0.94))
-          val seriesName = Option.getOpt (#label style, "series3d-" ^ Int.toString idx)
-        in
-          case prep of
-            P3Curve runs =>
-              Draw3d.Group3d (List.map (fn pts =>
-                Draw3d.Polyline3d {
-                  points = Vector.map (Plot3dHelper.normPt dataBox) pts,
-                  color = col, widthPt = #lineWidthPt theme, dash = []
-                }) runs)
-          | P3Surface (cfg, f) =>
-              let val tid = allocTag (HitSurface3d {panelId = panelId, series = seriesName})
-              in
-                Plot3dHelper.buildSurface3d {
-                  xRange = #xRange cfg, yRange = #yRange cfg, grid = #grid cfg,
-                  wireframe = #wireframe cfg, floorContours = #floorContours cfg,
-                  cmap = cmap, opacity = opac, dataBox = dataBox,
-                  wireColor = wireCol, tagId = tid, f = f
-                }
-              end
-          | P3ParamSurf (cfg, f) =>
-              let val tid = allocTag (HitSurface3d {panelId = panelId, series = seriesName})
-              in
-                Plot3dHelper.buildParametricSurface3d {
-                  uRange = #uRange cfg, vRange = #vRange cfg, grid = #grid cfg,
-                  wireframe = #wireframe cfg, cmap = cmap, opacity = opac,
-                  dataBox = dataBox, wireColor = wireCol, tagId = tid, f = f
-                }
-              end
-          | P3ComplexSurf (cfg, f) =>
-              let val tid = allocTag (HitSurface3d {panelId = panelId, series = seriesName})
-              in
-                Plot3dHelper.buildComplexSurface3d {
-                  reRange = #reRange cfg, imRange = #imRange cfg, grid = #grid cfg,
-                  maxModulus = #maxModulus cfg, opacity = opac, dataBox = dataBox,
-                  tagId = tid, f = f
-                }
-              end
-          | P3Scatter pts =>
-              let
-                val n = Vector.length pts
-                val tagEach = n <= 500
-              in
-                if tagEach then
-                  Draw3d.Group3d (List.tabulate (n, fn i =>
-                    let val pt = Vector.sub (pts, i)
-                    in
-                      if Plot3dHelper.isFinitePt3 pt then
-                        let val tid = allocTag (HitPoint3d {panelId = panelId, series = seriesName, index = i, point = pt})
-                        in
-                          Draw3d.Tagged3d {
-                            id = tid, role = "point3d",
-                            child = Draw3d.Points3d {points = Vector.fromList [(Plot3dHelper.normPt dataBox pt, col, 3.0)]}
-                          }
-                        end
-                      else Draw3d.Empty3d
-                    end))
-                else
-                  let
-                    val clean = List.mapPartial (fn i =>
-                      let val pt = Vector.sub (pts, i)
-                      in if Plot3dHelper.isFinitePt3 pt then SOME (Plot3dHelper.normPt dataBox pt, col, 2.5) else NONE end)
-                      (List.tabulate (n, fn i => i))
-                  in Draw3d.Points3d {points = Vector.fromList clean} end
-              end
-          | P3Quiver (cfg, f) =>
-              Plot3dHelper.buildQuiver3d {box = #box cfg, grid = #grid cfg, color = col, dataBox = dataBox, f = f}
-          | P3OdeTraj trajs =>
-              Draw3d.Group3d (List.map (fn pts =>
-                Draw3d.Polyline3d {
-                  points = Vector.map (Plot3dHelper.normPt dataBox) pts,
-                  color = col, widthPt = #lineWidthPt theme * 0.9, dash = []
-                }) trajs)
-        end)
-
       val sc3d : Draw3d.scene3d = {
-        widthPt = safeW,
+        widthPt = vpW,
         heightPt = vpH,
         background = NONE,
         camera = camera,
@@ -3172,17 +3245,40 @@ struct
               id = ~1, role = "title",
               child = L.textNode (G2.pt (0.5 * (safeW - #widthPt tp), 6.0), tp, #foreground theme)
             }
+      val subNode =
+        case subPara of
+          NONE => Draw.Empty
+        | SOME sp =>
+            Draw.Tagged {
+              id = ~1, role = "subtitle",
+              child = L.textNode (G2.pt (0.5 * (safeW - #widthPt sp), 6.0 + titleH), sp, #foreground theme)
+            }
+      val legNode =
+        if List.null legMeasured then Draw.Empty
+        else
+          let
+            val margin = 8.0
+            val orig =
+              case #legend p of
+                LegendOutsideRight => G2.pt (vpW + 6.0, topOffset + margin)
+              | LegendTopLeft => G2.pt (margin, topOffset + margin)
+              | LegendBottomRight => G2.pt (Real.max (margin, vpW - legBoxW - margin), Real.max (topOffset, topOffset + vpH - legBoxH - margin))
+              | LegendBottomLeft => G2.pt (margin, Real.max (topOffset, topOffset + vpH - legBoxH - margin))
+              | _ => G2.pt (Real.max (margin, vpW - legBoxW - margin), topOffset + margin)
+          in
+            L.buildLegend (theme, orig, legBoxW, legBoxH, legMeasured)
+          end
 
       val scene : Draw.scene = {
         widthPt = rawW,
         heightPt = rawH,
         background = SOME (#background theme),
-        root = Draw.Group [shifted3d, titleNode]
+        root = Draw.Group [shifted3d, titleNode, subNode, legNode]
       }
 
       val view3 : panel3d_view = {
         panelId = panelId,
-        screenRectPt = {minX = 0.0, minY = topOffset, maxX = safeW, maxY = topOffset + vpH},
+        screenRectPt = {minX = 0.0, minY = topOffset, maxX = vpW, maxY = topOffset + vpH},
         camera = camera,
         dataBox = dataBox
       }
@@ -3534,6 +3630,6 @@ struct
         limits = DrawRaster.defaultLimits
       }
     in
-      DrawRaster.rasterize (book, opts) sc
+      DrawRaster.rasterize opts sc
     end
 end

@@ -15,6 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Tiff`](str/Tiff.md) | :> | [`TIFF`](sig/TIFF.md) |  |  | [lib/tiff/tiff.sml](../../../lib/tiff/tiff.sml) |
+| [`TiffStream`](str/TiffStream.md) | :> | [`TIFF_STREAM`](sig/TIFF_STREAM.md) |  |  | [lib/tiff/tiff\_stream.sml](../../../lib/tiff/tiff_stream.sml) |
 
 ---
 

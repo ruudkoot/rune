@@ -13,7 +13,7 @@
    receives; a `Pub` sends to every peer that subscribed to a prefix of a
    message's first part, and a `Sub` subscribes.
 
-   Area: Networking *)
+   Area: Networking and protocols *)
 signature ZMTP =
 sig
   (* The kinds of socket. *)

@@ -365,7 +365,25 @@ struct
      "  (case (prim real_world) w",
      "    (_ (let (b rtBuffer (con rtBuffer \"\" 0)) (case (prim ref_new @rtBuffer b w) r ((utuple _ c) c))))))",
      "",
+     "; the characters of standard input read ahead and not yet given, by",
+     "; hLookAhead, hIsEOF, isEOF and hReady: PreludeRuntime's stdin holds this",
+     "; cell as its read-ahead, and getChar and getContents take them first",
+     "; (the haskell2010 roadmap's D45)",
+     "(val rtStdinAhead (Ref ([] Char))",
+     "  (case (prim real_world) w",
+     "    (_ (let (nil ([] Char) (con [] @Char)) (case (prim ref_new @([] Char) nil w) r ((utuple _ c) c))))))",
+     "",
      "(val primGetChar (-> World (utuple World Char))",
+     "  (\\ ((w World))",
+     "    (case rtStdinAhead a",
+     "      (_ (case (prim ref_get @([] Char) a w) g",
+     "           ((utuple w1 ahead)",
+     "             (case ahead cs",
+     "               ((: c rest) (case (prim ref_set @([] Char) a rest w1) w2 (_ (utuple w2 c))))",
+     "               (([]) (rtGetChar w1)))))))))",
+     "",
+     "; the next character of standard input's buffer",
+     "(val rtGetChar (-> World (utuple World Char))",
      "  (\\ ((w World))",
      "    (case rtStdin r",
      "      (_ (case (prim ref_get @rtBuffer r w) g",
@@ -406,11 +424,30 @@ struct
      "                         (_ (case (prim str_concat rest chunk) s2",
      "                              (_ (let (b rtBuffer (con rtBuffer s2 0))",
      "                                   (case (prim ref_set @rtBuffer r b w2) w3",
-     "                                     (_ (primGetChar w3))))))))))))))))))",
+     "                                     (_ (rtGetChar w3))))))))))))))))))",
      "",
-     "; the rest of standard input, read as the list is (D25's one interleaving",
-     "; primitive); what getChar left in the buffer comes first",
+     "; the rest of standard input: the characters read ahead, then the buffer's",
+     "; (D45)",
      "(val primGetContents (-> World (utuple World ([] Char)))",
+     "  (\\ ((w World))",
+     "    (case rtStdinAhead a",
+     "      (_ (case (prim ref_get @([] Char) a w) g",
+     "           ((utuple w1 ahead)",
+     "             (let (nil ([] Char) (con [] @Char))",
+     "               (case (prim ref_set @([] Char) a nil w1) w2",
+     "                 (_ (case (rtGetContents w2) rc",
+     "                      ((utuple w3 rest) (let (cs ([] Char) (rtAppendChars ahead rest)) (utuple w3 cs)))))))))))))",
+     "",
+     "; the characters of one list before another's",
+     "(val rtAppendChars (-> ([] Char) ([] Char) ([] Char))",
+     "  (\\ ((xs ([] Char)) (ys ([] Char)))",
+     "    (case xs zs",
+     "      (([]) ys)",
+     "      ((: c rest) (let (more ([] Char) (rtAppendChars rest ys)) (con : @Char c more))))))",
+     "",
+     "; the rest of standard input's buffer, read as the list is (D25's one",
+     "; interleaving primitive); what getChar left in the buffer comes first",
+     "(val rtGetContents (-> World (utuple World ([] Char)))",
      "  (\\ ((w World))",
      "    (case rtStdin r",
      "      (_ (case (prim ref_get @rtBuffer r w) g",
@@ -660,6 +697,26 @@ struct
      "(val primUnicodeToLower (-> Char Char)",
      "  (\\ ((c Char)) (case rtLower t (_ (rtCase t 65 90 32 c)))))",
      "",
+     "; ---- UnicodePrims of the 2010 library's Data.Char (the haskell2010 roadmap's",
+     "; D26, M13): the general category as its number (rtCategory's), the title",
+     "; case of lib/unicode's simple mapping, and Unicode's White_Space property;",
+     "; rtWhite is ranges of nine bytes as rtCategories', each of category 1, so",
+     "; that rtSearch answers 1 inside a range and 29 outside",
+     "",
+     "(val primUnicodeGeneralCategory (-> Char Int) (\\ ((c Char)) (rtCategoryOf c)))",
+     "",
+     "(val primUnicodeToTitle (-> Char Char)",
+     "  (\\ ((c Char)) (case rtTitle t (_ (rtCase t 97 122 -32 c)))))",
+     "",
+     "(val primUnicodeIsWhiteSpace (-> Char Bool)",
+     "  (\\ ((c Char))",
+     "    (case c d",
+     "      (_ (case (prim char_ord d) i",
+     "           (_ (case rtWhite t",
+     "                (_ (case (prim str_size t) n",
+     "                     (_ (case (prim int_quot n 9) m",
+     "                          (_ (case (rtSearch t i 0 m) g (1 (con True)) (_ (con False)))))))))))))))",
+     "",
      "; ---- What the library names beside the Report's (L's PreludeRuntime)",
      "",
      "; decodeFloat's halves, which Haskell cannot take from an unboxed pair",
@@ -761,6 +818,16 @@ struct
           in go (i + 4, (digits (4, lo) ^ digits (4, hi) ^ digits (1, step) ^ digits (4, d + 8388608)) :: acc) end
     in go (0, []) end
 
+  (* the ranges of White_Space, for the 2010 library's isSpace: first,
+     last, and 1 (rtSearch's answer inside a range) *)
+  fun whiteSpaces () =
+    let
+      val v = D.whiteSpace ()
+      fun go (i, acc) =
+        if i + 1 >= Vector.length v then String.concat (List.rev acc)
+        else go (i + 2, (digits (4, Vector.sub (v, i)) ^ digits (4, Vector.sub (v, i + 1)) ^ digits (1, 1)) :: acc)
+    in go (0, []) end
+
   fun table (name, s) = Val (name, TCon "Str", Atom (Lit (LStr s)))
 
   (* the whole runtime, read once for each way of making literals *)
@@ -772,7 +839,8 @@ struct
         let
           val p = CoreText.parse (text ^ "\n" ^ unpacking strings ^ "\n")
                   @ [table ("rtLatin1", D.latin1), table ("rtCategories", categories ()),
-                     table ("rtUpper", runs (D.upper ())), table ("rtLower", runs (D.lower ()))]
+                     table ("rtUpper", runs (D.upper ())), table ("rtLower", runs (D.lower ())),
+                     table ("rtTitle", runs (D.title ())), table ("rtWhite", whiteSpaces ())]
         in made := (strings, p) :: !made; p end
 
   (* ---- Linking ---- *)
@@ -805,6 +873,7 @@ struct
   and altNames (alt, acc) =
     case alt of
       AltCon (c, _, rhs) => c :: expNames (rhs, acc)
+    | AltConEx (c, _, _, rhs) => c :: expNames (rhs, acc)
     | AltLit (_, rhs) => expNames (rhs, acc)
     | AltUTuple (_, rhs) => expNames (rhs, acc)
     | AltDefault rhs => expNames (rhs, acc)

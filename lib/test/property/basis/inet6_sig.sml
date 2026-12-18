@@ -1,7 +1,7 @@
 (* The arbitraries of Rune's IPv6 sockets and addresses (docs/plans/quickcheck.md,
    M6), apart from `SYSTEM_ARB` because `INet6Sock` is Rune's own.
 
-   Area: Property testing *)
+   Area: Testing *)
 signature INET6_SOCK_ARB =
 sig
   (* The arbitrary of IPv6 addresses: eight groups of 16 bits, each drawn as

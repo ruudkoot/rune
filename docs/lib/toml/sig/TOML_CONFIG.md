@@ -1,6 +1,6 @@
 # signature TOML_CONFIG
 
-[TOML](../README.md) &rsaquo; TOML &rsaquo; **TOML_CONFIG**
+[TOML](../README.md) &rsaquo; Data formats &rsaquo; **TOML_CONFIG**
 
 |  |  |
 | --- | --- |

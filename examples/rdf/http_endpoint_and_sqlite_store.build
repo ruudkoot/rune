@@ -1,0 +1,4 @@
+libraries uri http sqlite rdf rdf/http rdf/sqlite end
+files
+  http_endpoint_and_sqlite_store.sml
+end

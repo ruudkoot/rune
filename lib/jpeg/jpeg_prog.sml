@@ -748,6 +748,58 @@ struct
     Array.update (freq, sym, Array.sub (freq, sym) + 1)
 
   (* Encode (or count frequencies for) a Baseline SOF0 interleaved scan. *)
+  fun encodeSeqBlock (
+    coeffs : int array,
+    off : int,
+    pred : int ref,
+    dcEnc : JpegHuff.enc_table,
+    acEnc : JpegHuff.enc_table,
+    bw : JpegBits.bit_writer
+  ) : unit =
+    let
+      val dc = Array.sub (coeffs, off)
+      val diff = dc - !pred
+      val () = pred := dc
+      val (dcCat, dcBits) = JpegHuff.encodeCategory diff
+      val () = (
+        JpegHuff.encodeSym (dcEnc, bw, dcCat);
+        if dcCat > 0 then JpegBits.bwWriteBits (bw, dcBits, dcCat) else ()
+      )
+
+      fun findLast k =
+        if k < 1 then 0
+        else if Array.sub (coeffs, off + Vector.sub (JpegDct.zigzagToNatural, k)) <> 0 then k
+        else findLast (k - 1)
+      val lastNz = findLast 63
+
+      fun emitAcSym (sym : int, bits : int, nbits : int) : unit = (
+        JpegHuff.encodeSym (acEnc, bw, sym);
+        if nbits > 0 then JpegBits.bwWriteBits (bw, bits, nbits) else ()
+      )
+
+      fun acLoop (k : int, zeroRun : int) : unit =
+        if k > lastNz then
+          if lastNz < 63 then emitAcSym (0x00, 0, 0) else ()
+        else
+          let val v = Array.sub (coeffs, off + Vector.sub (JpegDct.zigzagToNatural, k))
+          in
+            if v = 0 then acLoop (k + 1, zeroRun + 1)
+            else
+              let
+                fun emitZrl r =
+                  if r < 16 then r
+                  else (emitAcSym (0xF0, 0, 0); emitZrl (r - 16))
+                val r = emitZrl zeroRun
+                val (s, b) = JpegHuff.encodeCategory v
+              in
+                emitAcSym (r * 16 + s, b, s);
+                acLoop (k + 1, 0)
+              end
+          end
+    in
+      acLoop (1, 0)
+    end
+
   fun encodeBaselineScan (
     mcuCols : int, mcuRows : int,
     frameComps : frame_comp vector,
@@ -773,58 +825,49 @@ struct
         let
           val coeffs = Vector.sub (compCoeffs, ci)
           val pred = Vector.sub (dcPreds, ci)
-          val dc = Array.sub (coeffs, off)
-          val diff = dc - !pred
-          val () = pred := dc
-          val (dcCat, dcBits) = JpegHuff.encodeCategory diff
           val td = Vector.sub (dcTblIds, ci)
           val ta = Vector.sub (acTblIds, ci)
-          val () =
-            if countOnly then incFreq (Vector.sub (dcFreqs, td), dcCat)
-            else
-              let val bw = valOf bwOpt
-              in
-                JpegHuff.encodeSym (Vector.sub (dcEncs, td), bw, dcCat);
-                if dcCat > 0 then JpegBits.bwWriteBits (bw, dcBits, dcCat) else ()
-              end
-
-          (* Find last nonzero AC in zigzag order 1..63 *)
-          fun findLast k =
-            if k < 1 then 0
-            else if Array.sub (coeffs, off + Vector.sub (JpegDct.zigzagToNatural, k)) <> 0 then k
-            else findLast (k - 1)
-          val lastNz = findLast 63
-
-          fun emitAcSym (sym : int, bits : int, nbits : int) : unit =
-            if countOnly then incFreq (Vector.sub (acFreqs, ta), sym)
-            else
-              let val bw = valOf bwOpt
-              in
-                JpegHuff.encodeSym (Vector.sub (acEncs, ta), bw, sym);
-                if nbits > 0 then JpegBits.bwWriteBits (bw, bits, nbits) else ()
-              end
-
-          fun acLoop (k : int, zeroRun : int) : unit =
-            if k > lastNz then
-              if lastNz < 63 then emitAcSym (0x00, 0, 0) else ()
-            else
-              let val v = Array.sub (coeffs, off + Vector.sub (JpegDct.zigzagToNatural, k))
-              in
-                if v = 0 then acLoop (k + 1, zeroRun + 1)
-                else
-                  let
-                    fun emitZrl r =
-                      if r < 16 then r
-                      else (emitAcSym (0xF0, 0, 0); emitZrl (r - 16))
-                    val r = emitZrl zeroRun
-                    val (s, b) = JpegHuff.encodeCategory v
-                  in
-                    emitAcSym (r * 16 + s, b, s);
-                    acLoop (k + 1, 0)
-                  end
-              end
         in
-          acLoop (1, 0)
+          if not countOnly then
+            encodeSeqBlock (
+              coeffs, off, pred,
+              Vector.sub (dcEncs, td), Vector.sub (acEncs, ta), valOf bwOpt)
+          else
+            let
+              val dc = Array.sub (coeffs, off)
+              val diff = dc - !pred
+              val () = pred := dc
+              val (dcCat, _) = JpegHuff.encodeCategory diff
+              val () = incFreq (Vector.sub (dcFreqs, td), dcCat)
+
+              fun findLast k =
+                if k < 1 then 0
+                else if Array.sub (coeffs, off + Vector.sub (JpegDct.zigzagToNatural, k)) <> 0 then k
+                else findLast (k - 1)
+              val lastNz = findLast 63
+
+              fun acLoop (k : int, zeroRun : int) : unit =
+                if k > lastNz then
+                  if lastNz < 63 then incFreq (Vector.sub (acFreqs, ta), 0x00) else ()
+                else
+                  let val v = Array.sub (coeffs, off + Vector.sub (JpegDct.zigzagToNatural, k))
+                  in
+                    if v = 0 then acLoop (k + 1, zeroRun + 1)
+                    else
+                      let
+                        fun emitZrl r =
+                          if r < 16 then r
+                          else (incFreq (Vector.sub (acFreqs, ta), 0xF0); emitZrl (r - 16))
+                        val r = emitZrl zeroRun
+                        val (s, _) = JpegHuff.encodeCategory v
+                      in
+                        incFreq (Vector.sub (acFreqs, ta), r * 16 + s);
+                        acLoop (k + 1, 0)
+                      end
+                  end
+            in
+              acLoop (1, 0)
+            end
         end
 
       fun checkRestart () =

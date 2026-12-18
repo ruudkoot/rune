@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`OPENTYPE_LAYOUT`](../sig/OPENTYPE_LAYOUT.md) |
 | Status | required |
-| Members | 7 |
+| Members | 26 |
 | Tests | not listed |
 | Source | [lib/opentype/opentype\_layout.sml](../../../../lib/opentype/opentype_layout.sml) |
 
@@ -22,12 +22,31 @@ What each means is on [`OPENTYPE_LAYOUT`](../sig/OPENTYPE_LAYOUT.md); the types 
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`gdef_info`](../sig/OPENTYPE_LAYOUT.md#type-gdef_info) | *a type of its own* |
 | datatype | [`glyph_class`](../sig/OPENTYPE_LAYOUT.md#type-glyph_class) | `ClassUnassigned` &#124; `ClassBase` &#124; `ClassLigature` &#124; `ClassMark` &#124; `ClassComponent` |
+| type | [`lookup_header`](../sig/OPENTYPE_LAYOUT.md#type-lookup_header) | `{lookupFlag : int, lookupType : int, markFilteringSet : int option, subtableOffsets : int list}` |
+| type | [`value_record`](../sig/OPENTYPE_LAYOUT.md#type-value_record) | `{xAdv : int, xPos : int, yAdv : int, yPos : int}` |
 | type | [`variation_axis`](../sig/OPENTYPE_LAYOUT.md#type-variation_axis) | `{defaultValue : real, maxValue : real, minValue : real, nameId : int, tag : string}` |
+| val | [`applyGlyphFeature`](../sig/OPENTYPE_LAYOUT.md#val-applyglyphfeature) | `OpenType.font * string list * string option * string * int * int -> int` |
 | val | [`applySimpleSubstitutions`](../sig/OPENTYPE_LAYOUT.md#val-applysimplesubstitutions) | `OpenType.font * string list * int list -> int list` |
+| val | [`collectActiveLookups`](../sig/OPENTYPE_LAYOUT.md#val-collectactivelookups) | `Word8Vector.vector * string list * string option * (string * int) list -> (int * int) list` |
 | val | [`featureTags`](../sig/OPENTYPE_LAYOUT.md#val-featuretags) | `OpenType.font -> {gpos : string list, gsub : string list}` |
+| val | [`gdefGlyphClass`](../sig/OPENTYPE_LAYOUT.md#val-gdefglyphclass) | `gdef_info * int -> glyph_class` |
+| val | [`gdefInMarkGlyphSet`](../sig/OPENTYPE_LAYOUT.md#val-gdefinmarkglyphset) | `gdef_info * int * int -> bool` |
+| val | [`gdefMarkAttachClass`](../sig/OPENTYPE_LAYOUT.md#val-gdefmarkattachclass) | `gdef_info * int -> int` |
 | val | [`glyphClass`](../sig/OPENTYPE_LAYOUT.md#val-glyphclass) | `OpenType.font * int -> glyph_class` |
+| val | [`isFixedPitch`](../sig/OPENTYPE_LAYOUT.md#val-isfixedpitch) | `OpenType.font -> bool` |
 | val | [`kerningPair`](../sig/OPENTYPE_LAYOUT.md#val-kerningpair) | `OpenType.font * int * int -> int` |
+| val | [`lookupClassDef`](../sig/OPENTYPE_LAYOUT.md#val-lookupclassdef) | `Word8Vector.vector * int * int -> int` |
+| val | [`lookupCoverage`](../sig/OPENTYPE_LAYOUT.md#val-lookupcoverage) | `Word8Vector.vector * int * int -> int option` |
+| val | [`opticalSizeFromGpos`](../sig/OPENTYPE_LAYOUT.md#val-opticalsizefromgpos) | `OpenType.font -> real option` |
+| val | [`queryLegacyKern`](../sig/OPENTYPE_LAYOUT.md#val-querylegacykern) | `Word8Vector.vector * int * int -> int` |
+| val | [`queryPairPosSubtable`](../sig/OPENTYPE_LAYOUT.md#val-querypairpossubtable) | `Word8Vector.vector * int * int * int -> {hasSecond : bool, value1 : value_record, value2 : value_record} option` |
+| val | [`readExtensionSubtable`](../sig/OPENTYPE_LAYOUT.md#val-readextensionsubtable) | `Word8Vector.vector * int -> {lookupType : int, subtableOffset : int} option` |
+| val | [`readGdef`](../sig/OPENTYPE_LAYOUT.md#val-readgdef) | `OpenType.font -> gdef_info` |
+| val | [`readLookupHeader`](../sig/OPENTYPE_LAYOUT.md#val-readlookupheader) | `Word8Vector.vector * int * int -> lookup_header option` |
+| val | [`readValueRecord`](../sig/OPENTYPE_LAYOUT.md#val-readvaluerecord) | `Word8Vector.vector * int * int -> value_record` |
+| val | [`valueRecordSize`](../sig/OPENTYPE_LAYOUT.md#val-valuerecordsize) | `int -> int` |
 | val | [`variationAxes`](../sig/OPENTYPE_LAYOUT.md#val-variationaxes) | `OpenType.font -> variation_axis list` |
 
 ---

@@ -1,6 +1,6 @@
 # signature BINARY_SEARCH
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; **BINARY_SEARCH**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; **BINARY_SEARCH**
 
 |  |  |
 | --- | --- |

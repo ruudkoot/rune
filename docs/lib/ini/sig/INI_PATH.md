@@ -1,6 +1,6 @@
 # signature INI_PATH
 
-[INI](../README.md) &rsaquo; INI &rsaquo; **INI_PATH**
+[INI](../README.md) &rsaquo; Data formats &rsaquo; **INI_PATH**
 
 |  |  |
 | --- | --- |

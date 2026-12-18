@@ -1,6 +1,6 @@
 # signature DISPLAY_WIDTH
 
-[Unicode](../README.md) &rsaquo; Unicode &rsaquo; **DISPLAY_WIDTH**
+[Unicode](../README.md) &rsaquo; Text and terminals &rsaquo; **DISPLAY_WIDTH**
 
 |  |  |
 | --- | --- |

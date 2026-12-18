@@ -1,4 +1,4 @@
-(* libraries: test/runner *)
+(* libraries: test/runner test/unit test/property *)
 (* What lib/test/runner's scheduler promises (docs/plans/unit-testing.md,
    D12 and Testing the tester), on random runs of up to a dozen jobs with
    edges, pools, exclusive jobs and jobs too big for the machine: that a
@@ -148,14 +148,14 @@ struct
   fun historyRoundTrip entries =
     let
       val file = OS.FileSys.tmpName ()
-      val h = List.foldl (fn ((p, w, ok), h) => History.record (h, {path = p, wall = real w / 8.0, passed = ok})) History.empty entries
-      val () = History.write (file, h)
-      val back = History.read file
+      val h = List.foldl (fn ((p, w, ok), h) => TestHistory.record (h, {path = p, wall = real w / 8.0, passed = ok})) TestHistory.empty entries
+      val () = TestHistory.write (file, h)
+      val back = TestHistory.read file
       val () = OS.FileSys.remove file
-      fun same (a : History.entry, b : History.entry) =
+      fun same (a : TestHistory.entry, b : TestHistory.entry) =
         #path a = #path b andalso #passed a = #passed b andalso #flips a = #flips b andalso #verdicts a = #verdicts b
         andalso ListPair.allEq (fn (x, y) => Real.abs (x - y) < 0.001) (#walls a, #walls b)
-    in ListPair.allEq same (History.entries h, History.entries back) end
+    in ListPair.allEq same (TestHistory.entries h, TestHistory.entries back) end
 
   val pathGen = Gen.map (fn k => "suite/" ^ Int.toString k) (Gen.intRange (0, 5))
   val showEntries = Show.list (Show.triple (Show.string, Show.int, Show.bool))
@@ -799,21 +799,21 @@ struct
            Expect.that ("the chain of 1 and 5", Real.== (Scheduler.priority (p, 0), 6.0));
            Expect.that ("alone", Real.== (Scheduler.priority (p, 2), 2.0))
          end),
-       Test.it "History.record/many-in-order" (fn () =>
+       Test.it "TestHistory.record/many-in-order" (fn () =>
          (* 5000 paths in order, which a tree that is not balanced makes a list *)
          let
            val paths = List.tabulate (5000, fn i => "t/" ^ StringCvt.padLeft #"0" 5 (Int.toString i))
-           val h = List.foldl (fn (p, h) => History.record (h, {path = p, wall = 1.0, passed = p <> "t/02500"})) History.empty paths
+           val h = List.foldl (fn (p, h) => TestHistory.record (h, {path = p, wall = 1.0, passed = p <> "t/02500"})) TestHistory.empty paths
          in
-           Expect.that ("every one found", List.all (fn p => isSome (History.cost (h, p))) paths);
-           Expect.that ("the failed one", History.failedLast (h, "t/02500") andalso not (History.failedLast (h, "t/02501")));
-           Expect.that ("in order", List.map #path (History.entries h) = paths)
+           Expect.that ("every one found", List.all (fn p => isSome (TestHistory.cost (h, p))) paths);
+           Expect.that ("the failed one", TestHistory.failedLast (h, "t/02500") andalso not (TestHistory.failedLast (h, "t/02501")));
+           Expect.that ("in order", List.map #path (TestHistory.entries h) = paths)
          end),
-       Test.it "History.shaky/a-flip-older-than-five-runs-is-not-added" (fn () =>
+       Test.it "TestHistory.shaky/a-flip-older-than-five-runs-is-not-added" (fn () =>
          let
-           fun runs verdicts = List.foldl (fn (ok, h) => History.record (h, {path = "t", wall = 1.0, passed = ok})) History.empty verdicts
-           fun shaky verdicts = List.exists History.shaky (History.entries (runs verdicts))
-           fun flips verdicts = List.foldl (fn (e, _) => #flips e) 0 (History.entries (runs verdicts))
+           fun runs verdicts = List.foldl (fn (ok, h) => TestHistory.record (h, {path = "t", wall = 1.0, passed = ok})) TestHistory.empty verdicts
+           fun shaky verdicts = List.exists TestHistory.shaky (TestHistory.entries (runs verdicts))
+           fun flips verdicts = List.foldl (fn (e, _) => #flips e) 0 (TestHistory.entries (runs verdicts))
          in
            Expect.that ("a failure, then five passes: not added, its flip still counted",
                         not (shaky [false, true, true, true, true, true]) andalso flips [false, true, true, true, true, true] = 1);
@@ -821,20 +821,20 @@ struct
            Expect.that ("failed last: added", shaky [true, true, true, true, true, true, false]);
            Expect.that ("never changed: not added", not (shaky [true, true, true]))
          end),
-       Test.it "History.read/a-file-of-before-the-verdicts" (fn () =>
+       Test.it "TestHistory.read/a-file-of-before-the-verdicts" (fn () =>
          let
            val file = OS.FileSys.tmpName ()
            val s = TextIO.openOut file
            val () = TextIO.output (s, "a/old\t1.000,2.000\t1\t3\nb/old\t1.000\t0\t1\n")
            val () = TextIO.closeOut s
-           val es = History.entries (History.read file)
+           val es = TestHistory.entries (TestHistory.read file)
            val () = OS.FileSys.remove file
          in
            Expect.that ("both read", List.map #path es = ["a/old", "b/old"]);
            Expect.that ("the last verdict alone", List.map #verdicts es = [[true], [false]] andalso List.map #flips es = [3, 1]);
-           Expect.that ("a pass of old flips is not added, a failure is", List.map History.shaky es = [false, true])
+           Expect.that ("a pass of old flips is not added, a failure is", List.map TestHistory.shaky es = [false, true])
          end),
-       Test.property "History.write/read-back" (fn () =>
+       Test.property "TestHistory.write/read-back" (fn () =>
          Prop.forAllGen (Gen.list (Gen.triple (pathGen, Gen.intRange (0, 4000), Gen.bool)), showEntries)
                         (Prop.holds o historyRoundTrip))])
 end

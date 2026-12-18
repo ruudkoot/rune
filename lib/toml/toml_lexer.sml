@@ -139,7 +139,7 @@ struct
      #bomChecked inp := #bomChecked cp)
 
   fun curPos (inp : input) : TomlPos.pos =
-    {byteOffset = !(#baseOffset inp) + !(#pos inp), line = !(#line inp), column = !(#col inp)}
+    {byteOffset = IntInf.fromInt (!(#baseOffset inp) + !(#pos inp)), bitOffset = 0, line = !(#line inp), column = !(#col inp)}
 
   fun makeSpan (inp : input, startP : TomlPos.pos) : TomlPos.span =
     {source = TomlConfig.sourceNameOf (#cfg inp), startPos = startP, endPos = curPos inp}
@@ -337,11 +337,11 @@ struct
       val buf = CharBuf.new 64
       fun loop () =
         case peek inp of
-          NONE => (CharBuf.contents buf, makeSpan (inp, startP))
-        | SOME #"\n" => (CharBuf.contents buf, makeSpan (inp, startP))
+          NONE => (CharBuf.toString buf, makeSpan (inp, startP))
+        | SOME #"\n" => (CharBuf.toString buf, makeSpan (inp, startP))
         | SOME #"\r" =>
             (case peekAt (inp, 1) of
-               SOME #"\n" => (CharBuf.contents buf, makeSpan (inp, startP))
+               SOME #"\n" => (CharBuf.toString buf, makeSpan (inp, startP))
              | _ => failHere (inp, TomlPos.ControlChar, "C001", "bare CR in comment is not allowed"))
         | SOME c =>
             let
@@ -470,7 +470,7 @@ struct
            NONE => failAt (inp, startP, TomlPos.Lexical, "S001", "unterminated basic string")
          | SOME #"\"" =>
              (ignore (advanceAscii inp);
-              (CharBuf.contents buf, makeSpan (inp, startP)))
+              (CharBuf.toString buf, makeSpan (inp, startP)))
          | SOME #"\\" =>
              (scanEscape (inp, buf, false); loop ())
          | SOME c =>
@@ -500,7 +500,7 @@ struct
            NONE => failAt (inp, startP, TomlPos.Lexical, "S002", "unterminated literal string")
          | SOME #"'" =>
              (ignore (advanceAscii inp);
-              (CharBuf.contents buf, makeSpan (inp, startP)))
+              (CharBuf.toString buf, makeSpan (inp, startP)))
          | SOME c =>
              let
                val ord = Char.ord c
@@ -555,16 +555,16 @@ struct
                   loop ())
                else if qn = 3 then
                  (ignore (advanceAscii inp); ignore (advanceAscii inp); ignore (advanceAscii inp);
-                  (CharBuf.contents buf, makeSpan (inp, startP)))
+                  (CharBuf.toString buf, makeSpan (inp, startP)))
                else if qn = 4 then
                  (CharBuf.pushChar (buf, advanceAscii inp);
                   ignore (advanceAscii inp); ignore (advanceAscii inp); ignore (advanceAscii inp);
-                  (CharBuf.contents buf, makeSpan (inp, startP)))
+                  (CharBuf.toString buf, makeSpan (inp, startP)))
                else if qn = 5 then
                  (CharBuf.pushChar (buf, advanceAscii inp);
                   CharBuf.pushChar (buf, advanceAscii inp);
                   ignore (advanceAscii inp); ignore (advanceAscii inp); ignore (advanceAscii inp);
-                  (CharBuf.contents buf, makeSpan (inp, startP)))
+                  (CharBuf.toString buf, makeSpan (inp, startP)))
                else
                  failHere (inp, TomlPos.Syntax, "S004", "three or more unescaped quotes in multi-line basic string")
              end
@@ -614,16 +614,16 @@ struct
                   loop ())
                else if qn = 3 then
                  (ignore (advanceAscii inp); ignore (advanceAscii inp); ignore (advanceAscii inp);
-                  (CharBuf.contents buf, makeSpan (inp, startP)))
+                  (CharBuf.toString buf, makeSpan (inp, startP)))
                else if qn = 4 then
                  (CharBuf.pushChar (buf, advanceAscii inp);
                   ignore (advanceAscii inp); ignore (advanceAscii inp); ignore (advanceAscii inp);
-                  (CharBuf.contents buf, makeSpan (inp, startP)))
+                  (CharBuf.toString buf, makeSpan (inp, startP)))
                else if qn = 5 then
                  (CharBuf.pushChar (buf, advanceAscii inp);
                   CharBuf.pushChar (buf, advanceAscii inp);
                   ignore (advanceAscii inp); ignore (advanceAscii inp); ignore (advanceAscii inp);
-                  (CharBuf.contents buf, makeSpan (inp, startP)))
+                  (CharBuf.toString buf, makeSpan (inp, startP)))
                else
                  failHere (inp, TomlPos.Syntax, "S006", "three or more quotes in multi-line literal string")
              end
@@ -698,8 +698,8 @@ struct
                  case peek inp of
                    SOME ch =>
                      if isBareKeyChar ch then (CharBuf.pushChar (buf, advanceAscii inp); loop ())
-                     else ({name = CharBuf.contents buf, style = BareKey}, makeSpan (inp, startP))
-                 | NONE => ({name = CharBuf.contents buf, style = BareKey}, makeSpan (inp, startP)))
+                     else ({name = CharBuf.toString buf, style = BareKey}, makeSpan (inp, startP))
+                 | NONE => ({name = CharBuf.toString buf, style = BareKey}, makeSpan (inp, startP)))
             in
               loop ()
             end
@@ -1010,7 +1010,7 @@ struct
                   failHere (inp, TomlPos.Syntax, "V003", "unexpected non-ASCII character in unquoted value")
               end
       val () = scanChunk ()
-      val tok1 = CharBuf.contents buf
+      val tok1 = CharBuf.toString buf
       (* Handle RFC 3339 / TOML space separator between YYYY-MM-DD and HH:MM... *)
       val () =
         if isDatePrefix tok1 then
@@ -1024,7 +1024,7 @@ struct
                | NONE => ())
           | _ => ()
         else ()
-      val full = CharBuf.contents buf
+      val full = CharBuf.toString buf
       val ev = classifyRawValue (inp, startP, full)
     in
       (ev, makeSpan (inp, startP))

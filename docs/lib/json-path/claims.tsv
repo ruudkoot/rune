@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+JSON_PATH	signature			required	declared	lib/json/path/json_path_sig.sml
+JsonPath	structure	JSON_PATH		required	claimed	lib/json/path/json_path.sml

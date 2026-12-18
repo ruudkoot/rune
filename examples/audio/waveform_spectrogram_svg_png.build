@@ -1,0 +1,4 @@
+libraries binary color geom2d image png font draw svg svg/draw audio wav end
+files
+  waveform_spectrogram_svg_png.sml
+end

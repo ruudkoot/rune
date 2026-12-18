@@ -445,7 +445,7 @@ struct
 
       fun finalizeQuotedCell () =
         let
-          val s = CharBuf.contents cellBuf
+          val s = CharBuf.toString cellBuf
         in
           CharBuf.clear cellBuf;
           lastNonSpaceLen := 0;
@@ -465,9 +465,9 @@ struct
                 if keepLen = 0 then
                   ""
                 else if keepLen = rawLen then
-                  CharBuf.contents cellBuf
+                  CharBuf.toString cellBuf
                 else
-                  String.substring (CharBuf.contents cellBuf, 0, keepLen)
+                  String.substring (CharBuf.toString cellBuf, 0, keepLen)
             in
               CharBuf.clear cellBuf;
               lastNonSpaceLen := 0;
@@ -1027,7 +1027,7 @@ struct
         else (writeRow (buf, opts, Vector.sub (rows, i)); go (i + 1))
     in
       go 0;
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun toFile (opts : options) (path : string) ({headers, rows} : table) : unit =
@@ -1037,7 +1037,7 @@ struct
       val buf = CharBuf.new 4096
       fun flushIfLarge () =
         if CharBuf.length buf >= 65536 then
-          (TextIO.output (strm, CharBuf.contents buf);
+          (TextIO.output (strm, CharBuf.toString buf);
            CharBuf.clear buf)
         else
           ()
@@ -1052,7 +1052,7 @@ struct
          ();
        go 0;
        if CharBuf.length buf > 0 then
-         TextIO.output (strm, CharBuf.contents buf)
+         TextIO.output (strm, CharBuf.toString buf)
        else
          ();
        TextIO.closeOut strm)

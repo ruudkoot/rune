@@ -1,6 +1,6 @@
 (* Persistent amortized O(1) two-list FIFO queues.
 
-   Area: Data structures and binary *)
+   Area: Data structures, binary, and I/O *)
 signature QUEUE =
 sig
   (* An immutable FIFO queue of `'a` elements. *)

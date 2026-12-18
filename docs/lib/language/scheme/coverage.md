@@ -32,10 +32,10 @@ documented when a comment describes it, alone or together with the entry before 
 | [`SCM_RECORDS`](sig/SCM_RECORDS.md) | 61 | 61 | 100% | 32 | 32 |
 | [`SCM_SCOPES`](sig/SCM_SCOPES.md) | 29 | 29 | 100% | 25 | 25 |
 | [`SCM_SOURCE`](sig/SCM_SOURCE.md) | 10 | 10 | 100% | 6 | 6 |
-| [`SCM_SUPPORT`](sig/SCM_SUPPORT.md) | 61 | 61 | 100% | 53 | 53 |
+| [`SCM_SUPPORT`](sig/SCM_SUPPORT.md) | 62 | 62 | 100% | 54 | 54 |
 | [`SCM_SYNTAX_OBJ`](sig/SCM_SYNTAX_OBJ.md) | 30 | 30 | 100% | 28 | 28 |
 | [`SCM_VAL`](sig/SCM_VAL.md) | 52 | 52 | 100% | 29 | 29 |
-| **all** | 793 | 793 | 100% | 620 | 620 |
+| **all** | 794 | 794 | 100% | 621 | 621 |
 
 ## Members a signature describes
 
@@ -44,7 +44,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-29 structures have a page, with 793 members, of which 793 (100%) are described by a signature.
+29 structures have a page, with 794 members, of which 794 (100%) are described by a signature.
 
 ---
 

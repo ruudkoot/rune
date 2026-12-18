@@ -5,6 +5,8 @@ directory of `lib/` with a library.build, documented from the signatures it is
 built from. A program asks for one by name, `rune --library NAME`; the Basis
 Library is what every program starts with.
 
+Index: [b](index/b.md) [g](index/g.md) [r](index/r.md) [x](index/x.md) [y](index/y.md)
+
 ## Colour
 
 | Library |  |

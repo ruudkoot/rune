@@ -1,6 +1,6 @@
 # signature PACK_BITS
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **PACK_BITS**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **PACK_BITS**
 
 |  |  |
 | --- | --- |

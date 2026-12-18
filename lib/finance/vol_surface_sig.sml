@@ -3,7 +3,7 @@
    risk-reversal/butterfly smile inversion, Dupire local volatility, and
    calendar/butterfly no-arbitrage checks.
 
-   Area: Finance *)
+   Area: Mathematics, time, and finance *)
 signature VOL_SURFACE =
 sig
   (* Immutable calibrated implied volatility surface. *)

@@ -4,6 +4,7 @@ struct
   structure F : RUNE_FOREIGN = RuneForeign
   val () = T.check ("RuneForeign:RUNE_FOREIGN/interface", fn () =>
     let val _ : unit -> bool = F.available
+        val _ : unit -> F.resource = F.openProgram
         val _ : unit -> {pointerBytes:int,littleEndian:bool,stdcall:bool} = F.target
         val _ : unit -> {architecture:string,charBits:int,charSigned:bool,
           scalars:{name:string,size:int,alignment:int}list} = F.abiFacts

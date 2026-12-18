@@ -1,0 +1,3 @@
+Main.hs:6:20: error: expected `)` to close an expression in parentheses, found `@`
+hint: `TypeApplications` would allow it: {-# LANGUAGE TypeApplications #-} or -XTypeApplications
+status 1

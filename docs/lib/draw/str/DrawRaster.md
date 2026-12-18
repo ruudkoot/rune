@@ -28,8 +28,8 @@ What each means is on [`DRAW_RASTER`](../sig/DRAW_RASTER.md); the types are this
 | exception | [`RasterLimitError`](../sig/DRAW_RASTER.md#exn-rasterlimiterror) | `of string` |
 | val | [`defaultLimits`](../sig/DRAW_RASTER.md#val-defaultlimits) | `limits` |
 | val | [`defaultOptions`](../sig/DRAW_RASTER.md#val-defaultoptions) | `options` |
-| val | [`rasterize`](../sig/DRAW_RASTER.md#val-rasterize) | `FontBook.t * options -> {background : Color.t option, heightPt : real, root : Draw.node, widthPt : real} -> Image.t` |
-| val | [`rasterizeWithCache`](../sig/DRAW_RASTER.md#val-rasterizewithcache) | `FontRaster.cache * FontBook.t * options -> {background : Color.t option, heightPt : real, root : Draw.node, widthPt : real} -> Image.t` |
+| val | [`rasterize`](../sig/DRAW_RASTER.md#val-rasterize) | `options -> {background : Color.t option, heightPt : real, root : Draw.node, widthPt : real} -> Image.t` |
+| val | [`rasterizeWithCache`](../sig/DRAW_RASTER.md#val-rasterizewithcache) | `FontRaster.cache * options -> {background : Color.t option, heightPt : real, root : Draw.node, widthPt : real} -> Image.t` |
 
 ---
 

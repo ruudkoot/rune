@@ -18,9 +18,9 @@ arrays, and higher-order function items. [`XdmSerialize`](str/XdmSerialize.md) i
 and all six output methods (`xml`, `xhtml`, `html`, `text`, `json` and
 `adaptive`).
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [w](index/w.md) [x](index/x.md) [y](index/y.md) [z](index/z.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## XDM
+## XML and Web
 
 | Signature |  |
 | --- | --- |

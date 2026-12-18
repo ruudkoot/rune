@@ -1,0 +1,1497 @@
+{
+ "signatures": {
+  "ARJ": {
+   "doc": "Safe-by-default random-access ARJ archive reader, validator, inspector,\nmulti-volume and chapter query engine, and one-shot creator.\n\n",
+   "page": "sig/ARJ.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "archive",
+     "spec": "type archive",
+     "doc": "An open random-access single- or multi-volume ARJ archive backed by `ByteSource.source`.\n\n",
+     "page": "sig/ARJ.md#type-archive"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_kind",
+     "spec": "datatype error_kind =\n    NotAnArj\n  | Truncated\n  | CorruptHeader\n  | CorruptExtendedHeader\n  | CorruptMultiVolume\n  | CorruptChapter\n  | DuplicateEntry\n  | UnsafePath of ArjFormat.path_issue\n  | OutputLimitExceeded\n  | RatioLimitExceeded\n  | EntryLimitExceeded\n  | HeaderLimitExceeded\n  | ChecksumMismatch\n  | SizeMismatch\n  | UnsupportedMethod of int\n  | UnsupportedEncryption of int\n  | PasswordRequired\n  | WrongPassword\n  | SecurityEnvelopeError\n  | ProtectErrorKind\n  | IoError",
+     "doc": "Structured failure categories raised by `Arj`, `ArjStream`, `ArjEditor`, and `ArjFs`.\n\n",
+     "page": "sig/ARJ.md#type-error_kind"
+    },
+    {
+     "kind": "exception",
+     "name": "ArjError",
+     "spec": "exception ArjError of {\n  kind : error_kind,\n  entry : string option,\n  offset : IntInf.int option,\n  message : string\n}",
+     "doc": "Raised on malformed archives, security-limit violations, or I/O errors.\n\n",
+     "page": "sig/ARJ.md#exn-arjerror"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxEntries : int option,\n  maxEntryUncompressed : IntInf.int option,\n  maxTotalUncompressed : IntInf.int option,\n  maxCompressionRatio : int option,\n  ratioMinBytes : IntInf.int,\n  maxHeaderBytes : int,\n  maxExtendedHeaders : int,\n  maxExtendedHeaderBytes : int,\n  maxScanBytes : IntInf.int,\n  allowPrefixBytes : bool,\n  allowTrailingBytes : bool,\n  allowDuplicateNames : bool,\n  allowEncrypted : bool,\n  strictLzssDistances : bool\n}",
+     "doc": "Resource and security limits enforced during open, read, stream, and extraction.\n\n",
+     "page": "sig/ARJ.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Safe general-purpose default limits (allows SFX scan \\<= 1 MiB, caps sizes/ratio/headers).\n\n",
+     "page": "sig/ARJ.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "strictLimits",
+     "spec": "val strictLimits : limits",
+     "doc": "Strict limits (forbids SFX prefix, trailing bytes, and non-chapter duplicate names).\n\n",
+     "page": "sig/ARJ.md#val-strictlimits"
+    },
+    {
+     "kind": "val",
+     "name": "lenientLimits",
+     "spec": "val lenientLimits : limits",
+     "doc": "Lenient forensic/legacy recovery limits (larger SFX scan, allows trailing junk and legacy quirks while keeping memory caps).\n\n",
+     "page": "sig/ARJ.md#val-lenientlimits"
+    },
+    {
+     "kind": "type",
+     "name": "read_options",
+     "spec": "type read_options = {\n  limits : limits,\n  encodingOverride : Encoding.scheme option,\n  textErrorMode : Encoding.error_mode,\n  normalizeTextMode : bool\n}",
+     "doc": "Options for opening and reading an ARJ archive.\n\n",
+     "page": "sig/ARJ.md#type-read_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadOptions",
+     "spec": "val defaultReadOptions : read_options",
+     "doc": "Default read options: `defaultLimits`, auto CP437/Windows-1252 per `ANSICP_FLAG`, `Encoding.Strict`, raw bytes by default.\n\n",
+     "page": "sig/ARJ.md#val-defaultreadoptions"
+    },
+    {
+     "kind": "type",
+     "name": "fragment",
+     "spec": "type fragment = {\n  volumeIndex : int,\n  headerOffset : IntInf.int,\n  dataOffset : IntInf.int,\n  compressedSize : IntInf.int,\n  uncompressedSize : IntInf.int,\n  extFilePos : IntInf.int,\n  crc32 : Word32.word,\n  continuedFromPrev : bool,\n  continuedToNext : bool\n}",
+     "doc": "One physical volume fragment of a (possibly split) archive entry.\n\n",
+     "page": "sig/ARJ.md#type-fragment"
+    },
+    {
+     "kind": "type",
+     "name": "entry",
+     "spec": "type entry = {\n  index : int,\n  name : string,\n  rawName : Word8Vector.vector,\n  altName : string option,\n  comment : string,\n  rawComment : Word8Vector.vector,\n  fileType : ArjFormat.file_type,\n  method : ArjFormat.method,\n  encryption : ArjFormat.encryption,\n  flags : ArjFormat.local_flags,\n  hostOs : ArjFormat.host_os,\n  archiverVer : int,\n  minVerToExtract : int,\n  passwordModifier : Word8.word,\n  rawMtime : Word32.word,\n  mtimeDos : DateTime.plain option,\n  mtimeUtc : DateTime.instant option,\n  atimeUtc : DateTime.instant option,\n  ctimeUtc : DateTime.instant option,\n  crc32 : Word32.word,\n  compressedSize : IntInf.int,\n  uncompressedSize : IntInf.int,\n  fileMode : Word32.word,\n  unixMode : Word32.word option,\n  firstChapter : int,\n  lastChapter : int,\n  extendedHeaders : ArjFormat.ext_header list,\n  unixSpecial : ArjFormat.ux_special option,\n  ownerName : {user : string, group : string option} option,\n  ownerNumeric : {uid : Word32.word, gid : Word32.word} option,\n  fragments : fragment list\n}",
+     "doc": "One logical entry in an ARJ archive (reassembled across volumes when split).\n\n",
+     "page": "sig/ARJ.md#type-entry"
+    },
+    {
+     "kind": "type",
+     "name": "chapter_info",
+     "spec": "type chapter_info = {\n  chapter : int,\n  label : string,\n  timestamp : DateTime.instant option,\n  entryCount : int\n}",
+     "doc": "Chapter metadata recorded in an ARJ 2.50+ chapter archive.\n\n",
+     "page": "sig/ARJ.md#type-chapter_info"
+    },
+    {
+     "kind": "datatype",
+     "name": "issue_severity",
+     "spec": "datatype issue_severity = datatype ArchiveFs.issue_severity",
+     "doc": "Severity of an archive validation finding (shared with `ArchiveFs`).\n\n",
+     "page": "sig/ARJ.md#type-issue_severity"
+    },
+    {
+     "kind": "type",
+     "name": "validation_issue",
+     "spec": "type validation_issue = {\n  severity : issue_severity,\n  kind : error_kind,\n  entry : string option,\n  message : string\n}",
+     "doc": "One structured finding returned by `validate` or `verifyAll`.\n\n",
+     "page": "sig/ARJ.md#type-validation_issue"
+    },
+    {
+     "kind": "type",
+     "name": "validation_report",
+     "spec": "type validation_report = {\n  valid : bool,\n  hasProtection : bool,\n  hasSecurityEnvelope : bool,\n  volumeCount : int,\n  chapterCount : int,\n  issues : validation_issue list\n}",
+     "doc": "Summary returned by `validate`.\n\n",
+     "page": "sig/ARJ.md#type-validation_report"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  archiveName : string,\n  comment : string,\n  defaultMethod : ArjFormat.method,\n  fallbackToStore : bool,\n  hostOs : ArjFormat.host_os,\n  encoding : Encoding.scheme,\n  ansiCodepage : bool,\n  emitR9Timestamps : bool,\n  prefix : Word8Vector.vector,\n  reproducible : bool,\n  fixedTime : DateTime.instant option,\n  sortEntries : bool,\n  encryption : (ArjFormat.encryption * string) option,\n  passwordModifier : Word8.word option,\n  protectionFactor : int option,\n  maxStreamBufferBytes : int\n}",
+     "doc": "Options for creating or writing an ARJ archive.\n\n",
+     "page": "sig/ARJ.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default write options: `CompressedMost` (Method 1), `fallbackToStore = true`, `Unix` host OS, `R9_HDR_SIZE` timestamps.\n\n",
+     "page": "sig/ARJ.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "reproducibleWriteOptions",
+     "spec": "val reproducibleWriteOptions : write_options",
+     "doc": "Deterministic reproducible write options: sorted entries, pinned 1980-01-01 DOS epoch, canonical permissions, deterministic modifier.\n\n",
+     "page": "sig/ARJ.md#val-reproduciblewriteoptions"
+    },
+    {
+     "kind": "type",
+     "name": "entry_header",
+     "spec": "type entry_header = {\n  name : string,\n  fileType : ArjFormat.file_type,\n  method : ArjFormat.method option,\n  mtime : DateTime.instant option,\n  atime : DateTime.instant option,\n  ctime : DateTime.instant option,\n  dosTime : DateTime.plain option,\n  fileMode : Word32.word option,\n  comment : string,\n  extendedHeaders : ArjFormat.ext_header list,\n  firstChapter : int,\n  lastChapter : int,\n  encryption : (ArjFormat.encryption * string) option,\n  passwordModifier : Word8.word option\n}",
+     "doc": "Per-entry metadata for creation, streaming, and editing.\n\n",
+     "page": "sig/ARJ.md#type-entry_header"
+    },
+    {
+     "kind": "val",
+     "name": "makeEntryHeader",
+     "spec": "val makeEntryHeader : string -> entry_header",
+     "doc": "`makeEntryHeader name` builds a default binary-file `entry_header` for `name`.\n\n**Example** `#name (makeEntryHeader \"docs/readme.txt\") = \"docs/readme.txt\"`\n\n",
+     "page": "sig/ARJ.md#val-makeentryheader"
+    },
+    {
+     "kind": "type",
+     "name": "entry_spec",
+     "spec": "type entry_spec = {\n  header : entry_header,\n  data : Word8Vector.vector\n}",
+     "doc": "One entry specification for one-shot `createBytes` / `createFile` / `createVolumes`.\n\n",
+     "page": "sig/ARJ.md#type-entry_spec"
+    },
+    {
+     "kind": "val",
+     "name": "openBytes",
+     "spec": "val openBytes : Word8Vector.vector -> archive",
+     "doc": "`openBytes data` opens an in-memory ARJ archive under `defaultReadOptions`.\n\n**Example** `entryCount (openBytes (createBytes defaultWriteOptions [])) = 0`\n\n",
+     "page": "sig/ARJ.md#val-openbytes"
+    },
+    {
+     "kind": "val",
+     "name": "openBytesWith",
+     "spec": "val openBytesWith : read_options -> Word8Vector.vector -> archive",
+     "doc": "`openBytesWith opts data` opens an in-memory ARJ archive under `opts`.\n\n",
+     "page": "sig/ARJ.md#val-openbyteswith"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> archive",
+     "doc": "`openFile path` opens a single-volume on-disk ARJ archive under `defaultReadOptions`.\n\n",
+     "page": "sig/ARJ.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "openFileWith",
+     "spec": "val openFileWith : read_options -> string -> archive",
+     "doc": "`openFileWith opts path` opens a single-volume on-disk ARJ archive under `opts`.\n\n",
+     "page": "sig/ARJ.md#val-openfilewith"
+    },
+    {
+     "kind": "val",
+     "name": "openSource",
+     "spec": "val openSource : read_options -> ByteSource.source -> archive",
+     "doc": "`openSource opts src` opens an ARJ archive backed by `src` under `opts`.\n\n",
+     "page": "sig/ARJ.md#val-opensource"
+    },
+    {
+     "kind": "val",
+     "name": "openVolumes",
+     "spec": "val openVolumes : read_options -> ByteSource.source list -> archive",
+     "doc": "`openVolumes opts srcs` opens an ordered multi-volume ARJ archive sequence (`[.arj, .a01, .a02, ...]`).\n\n",
+     "page": "sig/ARJ.md#val-openvolumes"
+    },
+    {
+     "kind": "val",
+     "name": "openVolumeFiles",
+     "spec": "val openVolumeFiles : read_options -> string list -> archive",
+     "doc": "`openVolumeFiles opts paths` opens an ordered list of on-disk ARJ volume files.\n\n",
+     "page": "sig/ARJ.md#val-openvolumefiles"
+    },
+    {
+     "kind": "val",
+     "name": "discoverVolumePaths",
+     "spec": "val discoverVolumePaths : string -> string list",
+     "doc": "`discoverVolumePaths firstPath` locates `firstPath` and any consecutive sibling volumes (`.a01`, `.a02`, ..., `.a99`, `.b00`, ...).\n\n",
+     "page": "sig/ARJ.md#val-discovervolumepaths"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : archive -> unit",
+     "doc": "`close arch` closes all underlying `ByteSource.source` handles (idempotent).\n\n",
+     "page": "sig/ARJ.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "withArchive",
+     "spec": "val withArchive : string -> (archive -> 'a) -> 'a",
+     "doc": "`withArchive path f` opens `path`, applies `f`, and closes it even if `f` raises.\n\n",
+     "page": "sig/ARJ.md#val-witharchive"
+    },
+    {
+     "kind": "val",
+     "name": "withArchiveWith",
+     "spec": "val withArchiveWith : read_options -> string -> (archive -> 'a) -> 'a",
+     "doc": "`withArchiveWith opts path f` opens `path` under `opts`, applies `f`, and closes cleanly.\n\n",
+     "page": "sig/ARJ.md#val-witharchivewith"
+    },
+    {
+     "kind": "val",
+     "name": "mainHeader",
+     "spec": "val mainHeader : archive -> ArjFormat.main_header",
+     "doc": "`mainHeader arch` returns the parsed Archive Main Header of volume 0.\n\n",
+     "page": "sig/ARJ.md#val-mainheader"
+    },
+    {
+     "kind": "val",
+     "name": "volumeMainHeaders",
+     "spec": "val volumeMainHeaders : archive -> ArjFormat.main_header list",
+     "doc": "`volumeMainHeaders arch` returns the parsed Main Headers of all opened volumes in order.\n\n",
+     "page": "sig/ARJ.md#val-volumemainheaders"
+    },
+    {
+     "kind": "val",
+     "name": "archiveName",
+     "spec": "val archiveName : archive -> string",
+     "doc": "`archiveName arch` returns the archive filename recorded in the Main Header.\n\n",
+     "page": "sig/ARJ.md#val-archivename"
+    },
+    {
+     "kind": "val",
+     "name": "comment",
+     "spec": "val comment : archive -> string",
+     "doc": "`comment arch` returns the decoded archive comment from the Main Header.\n\n",
+     "page": "sig/ARJ.md#val-comment"
+    },
+    {
+     "kind": "val",
+     "name": "prefixLength",
+     "spec": "val prefixLength : archive -> IntInf.int",
+     "doc": "`prefixLength arch` returns the byte length of any prepended SFX stub before the Main Header.\n\n",
+     "page": "sig/ARJ.md#val-prefixlength"
+    },
+    {
+     "kind": "val",
+     "name": "prefixBytes",
+     "spec": "val prefixBytes : archive -> Word8Vector.vector",
+     "doc": "`prefixBytes arch` returns any prepended SFX stub bytes.\n\n",
+     "page": "sig/ARJ.md#val-prefixbytes"
+    },
+    {
+     "kind": "val",
+     "name": "protectionInfo",
+     "spec": "val protectionInfo : archive -> ArjProtect.info option",
+     "doc": "`protectionInfo arch` inspects any embedded ARJ-PROTECT recovery record on volume 0.\n\n",
+     "page": "sig/ARJ.md#val-protectioninfo"
+    },
+    {
+     "kind": "val",
+     "name": "chapterCount",
+     "spec": "val chapterCount : archive -> int",
+     "doc": "`chapterCount arch` returns the number of chapters recorded in `arch` (`0` for non-chapter archives).\n\n",
+     "page": "sig/ARJ.md#val-chaptercount"
+    },
+    {
+     "kind": "val",
+     "name": "chapters",
+     "spec": "val chapters : archive -> chapter_info list",
+     "doc": "`chapters arch` returns metadata for each chapter present in `arch`.\n\n",
+     "page": "sig/ARJ.md#val-chapters"
+    },
+    {
+     "kind": "val",
+     "name": "entryCount",
+     "spec": "val entryCount : archive -> int",
+     "doc": "`entryCount arch` returns the number of logical entries in `arch` in O(1).\n\n",
+     "page": "sig/ARJ.md#val-entrycount"
+    },
+    {
+     "kind": "val",
+     "name": "entries",
+     "spec": "val entries : archive -> entry list",
+     "doc": "`entries arch` returns all logical entries of `arch` in archive order.\n\n",
+     "page": "sig/ARJ.md#val-entries"
+    },
+    {
+     "kind": "val",
+     "name": "entriesInChapter",
+     "spec": "val entriesInChapter : archive * int -> entry list",
+     "doc": "`entriesInChapter (arch, chap)` returns all logical entries active in chapter `chap`.\n\n",
+     "page": "sig/ARJ.md#val-entriesinchapter"
+    },
+    {
+     "kind": "val",
+     "name": "entryAt",
+     "spec": "val entryAt : archive * int -> entry",
+     "doc": "`entryAt (arch, i)` returns the `i`\\-th logical entry (0-based).\n\n**Raises** `Subscript` if `i < 0` or `i >= entryCount arch`.\n\n",
+     "page": "sig/ARJ.md#val-entryat"
+    },
+    {
+     "kind": "val",
+     "name": "find",
+     "spec": "val find : archive * string -> entry option",
+     "doc": "`find (arch, name)` returns the last logical entry named `name`, or `NONE`.\n\n",
+     "page": "sig/ARJ.md#val-find"
+    },
+    {
+     "kind": "val",
+     "name": "findAll",
+     "spec": "val findAll : archive * string -> entry list",
+     "doc": "`findAll (arch, name)` returns all logical entries named `name` in order.\n\n",
+     "page": "sig/ARJ.md#val-findall"
+    },
+    {
+     "kind": "val",
+     "name": "effectiveUtcTime",
+     "spec": "val effectiveUtcTime : entry -> DateTime.instant",
+     "doc": "`effectiveUtcTime e` returns `#mtimeUtc e` if present, otherwise interprets `#mtimeDos e` as UTC (falling back to DOS epoch).\n\n",
+     "page": "sig/ARJ.md#val-effectiveutctime"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : archive -> validation_report",
+     "doc": "`validate arch` performs a non-throwing structural, multi-volume, chapter, and security audit of `arch`.\n\n",
+     "page": "sig/ARJ.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "verifyAll",
+     "spec": "val verifyAll : archive -> validation_issue list",
+     "doc": "`verifyAll arch` streams and verifies CRC-32 and sizes for every unencrypted entry in `arch`.\n\n",
+     "page": "sig/ARJ.md#val-verifyall"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : archive -> unit Pretty.doc",
+     "doc": "`toPretty arch` renders an `arj v`\\-style inspection listing as a `unit Pretty.doc`.\n\n",
+     "page": "sig/ARJ.md#val-topretty"
+    },
+    {
+     "kind": "val",
+     "name": "formatListing",
+     "spec": "val formatListing : archive -> string",
+     "doc": "`formatListing arch` renders `toPretty arch` to an 80-column string.\n\n",
+     "page": "sig/ARJ.md#val-formatlisting"
+    },
+    {
+     "kind": "val",
+     "name": "readEntry",
+     "spec": "val readEntry : archive * entry -> Word8Vector.vector",
+     "doc": "`readEntry (arch, e)` decompresses, reassembles fragments if multi-volume, verifies CRC-32 and size, and returns the payload of `e`.\n\n**Example** `let val a = openBytes (createBytes defaultWriteOptions [{header = makeEntryHeader \"a.txt\", data = Byte.stringToBytes \"hi\"}]) in Byte.bytesToString (readEntry (a, entryAt (a, 0))) end = \"hi\"`\n\n",
+     "page": "sig/ARJ.md#val-readentry"
+    },
+    {
+     "kind": "val",
+     "name": "readEntryWithPassword",
+     "spec": "val readEntryWithPassword : archive * entry * string -> Word8Vector.vector",
+     "doc": "`readEntryWithPassword (arch, e, pw)` decrypts, decompresses, and verifies `e` with password `pw`.\n\n",
+     "page": "sig/ARJ.md#val-readentrywithpassword"
+    },
+    {
+     "kind": "val",
+     "name": "readEntryText",
+     "spec": "val readEntryText : archive * entry -> string",
+     "doc": "`readEntryText (arch, e)` reads `e`, applies CRLF-\\>LF normalization when `#fileType e = ArjFormat.Text`, and returns UTF-8 text.\n\n",
+     "page": "sig/ARJ.md#val-readentrytext"
+    },
+    {
+     "kind": "val",
+     "name": "streamEntry",
+     "spec": "val streamEntry : archive * entry * (Word8VectorSlice.slice -> unit) -> unit",
+     "doc": "`streamEntry (arch, e, emit)` streams decompressed chunks of `e` to `emit` in constant memory, verifying CRC-32 at completion.\n\n",
+     "page": "sig/ARJ.md#val-streamentry"
+    },
+    {
+     "kind": "val",
+     "name": "streamEntryWithPassword",
+     "spec": "val streamEntryWithPassword : archive * entry * string * (Word8VectorSlice.slice -> unit) -> unit",
+     "doc": "`streamEntryWithPassword (arch, e, pw, emit)` decrypts and streams `e` to `emit` in constant memory.\n\n",
+     "page": "sig/ARJ.md#val-streamentrywithpassword"
+    },
+    {
+     "kind": "val",
+     "name": "readRawCompressed",
+     "spec": "val readRawCompressed : archive * entry -> Word8Vector.vector",
+     "doc": "`readRawCompressed (arch, e)` returns the raw compressed (and possibly encrypted) payload bytes of a single-fragment entry `e`.\n\n",
+     "page": "sig/ARJ.md#val-readrawcompressed"
+    },
+    {
+     "kind": "val",
+     "name": "streamRawCompressed",
+     "spec": "val streamRawCompressed : archive * entry * (Word8VectorSlice.slice -> unit) -> unit",
+     "doc": "`streamRawCompressed (arch, e, emit)` streams the raw compressed payload bytes of `e` in constant memory.\n\n",
+     "page": "sig/ARJ.md#val-streamrawcompressed"
+    },
+    {
+     "kind": "val",
+     "name": "createBytes",
+     "spec": "val createBytes : write_options -> entry_spec list -> Word8Vector.vector",
+     "doc": "`createBytes opts specs` builds a complete single-volume ARJ archive in memory.\n\n",
+     "page": "sig/ARJ.md#val-createbytes"
+    },
+    {
+     "kind": "val",
+     "name": "createFile",
+     "spec": "val createFile : write_options -> string -> entry_spec list -> unit",
+     "doc": "`createFile opts path specs` writes a complete single-volume ARJ archive directly to `path`.\n\n",
+     "page": "sig/ARJ.md#val-createfile"
+    },
+    {
+     "kind": "val",
+     "name": "createVolumes",
+     "spec": "val createVolumes : write_options -> {maxVolumeBytes : IntInf.int, specs : entry_spec list} -> Word8Vector.vector list",
+     "doc": "`createVolumes opts {maxVolumeBytes, specs}` builds a multi-volume ARJ archive split at `maxVolumeBytes` (`>= 10000`).\n\nReturns the ordered volume byte vectors `[vol0, vol1, ...]`.\n\n",
+     "page": "sig/ARJ.md#val-createvolumes"
+    }
+   ]
+  },
+  "ARJ_CRYPTO": {
+   "doc": "Pure Standard ML ARJ entry encryption and decryption codecs:\nStandard ARJ Garble (version 0/1), GOST-40 (version 4, `-hg!`), and\nGOST-256 / GOST-256-Long (version 2/3, `ARJCRYPT` `-hg`) over pure\n`Word32` GOST 28147-89 CFB with ARJ's exact S-boxes and 2048-round KDF.\n\n",
+   "page": "sig/ARJ_CRYPTO.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "state",
+     "spec": "type state",
+     "doc": "Mutable streaming cipher state (chunk-invariant across 1-byte and multi-byte calls).\n\n",
+     "page": "sig/ARJ_CRYPTO.md#type-state"
+    },
+    {
+     "kind": "type",
+     "name": "init_params",
+     "spec": "type init_params = {\n  mode : ArjFormat.encryption,\n  password : string,\n  passwordModifier : Word8.word,\n  rawMtime : Word32.word\n}",
+     "doc": "Parameters initializing an ARJ entry cipher.\n\n`mode` selects Standard Garble, GOST-40, GOST-256, or GOST-256-Long.\n`password` is the raw password string.\n`passwordModifier` is the 1-byte local-header modifier (`header[11]`).\n`rawMtime` is the raw 32-bit local-header timestamp (`garble_ftime`, used\nby GOST-40 and GOST-256 key derivation).\n\n",
+     "page": "sig/ARJ_CRYPTO.md#type-init_params"
+    },
+    {
+     "kind": "exception",
+     "name": "CryptoError",
+     "spec": "exception CryptoError of {code : string, message : string}",
+     "doc": "Raised on unsupported encryption modes or empty passwords.\n\n",
+     "page": "sig/ARJ_CRYPTO.md#exn-cryptoerror"
+    },
+    {
+     "kind": "val",
+     "name": "initEncrypt",
+     "spec": "val initEncrypt : init_params -> state",
+     "doc": "`initEncrypt params` creates a fresh streaming encryption state.\n\n",
+     "page": "sig/ARJ_CRYPTO.md#val-initencrypt"
+    },
+    {
+     "kind": "val",
+     "name": "initDecrypt",
+     "spec": "val initDecrypt : init_params -> state",
+     "doc": "`initDecrypt params` creates a fresh streaming decryption state.\n\n",
+     "page": "sig/ARJ_CRYPTO.md#val-initdecrypt"
+    },
+    {
+     "kind": "val",
+     "name": "transformSlice",
+     "spec": "val transformSlice : state * Word8VectorSlice.slice -> Word8Vector.vector",
+     "doc": "`transformSlice (st, sl)` encrypts or decrypts slice `sl`, advancing `st`.\n\n",
+     "page": "sig/ARJ_CRYPTO.md#val-transformslice"
+    },
+    {
+     "kind": "val",
+     "name": "encryptBytes",
+     "spec": "val encryptBytes : init_params -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`encryptBytes params data` encrypts `data` in one shot.\n\n**Example** `let val p = {mode = ArjFormat.StandardGarble, password = \"secret\", passwordModifier = 0wx2A, rawMtime = 0wx58210000} val plain = Byte.stringToBytes \"hello arj\" in decryptBytes p (encryptBytes p plain) = plain end`\n\n",
+     "page": "sig/ARJ_CRYPTO.md#val-encryptbytes"
+    },
+    {
+     "kind": "val",
+     "name": "decryptBytes",
+     "spec": "val decryptBytes : init_params -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decryptBytes params data` decrypts `data` in one shot.\n\n",
+     "page": "sig/ARJ_CRYPTO.md#val-decryptbytes"
+    }
+   ]
+  },
+  "ARJ_EDITOR": {
+   "doc": "Surgical lossless ARJ archive updater.\n\nApplies transactional additions, replacements, updates, freshening,\ndeletions, renames, path stripping, metadata updates, raw garble/ungarble,\nchapter operations, comment/prefix edits, and ARJ-PROTECT updates while\ncopying all untouched, renamed, metadata-only, and re-garbled entries raw\nwith zero decompression or recompression.\n\n",
+   "page": "sig/ARJ_EDITOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "editor",
+     "spec": "type editor",
+     "doc": "Mutable transactional edit session over an existing (or empty) ARJ archive.\n\n",
+     "page": "sig/ARJ_EDITOR.md#type-editor"
+    },
+    {
+     "kind": "datatype",
+     "name": "edit_action",
+     "spec": "datatype edit_action =\n    KeepRaw of string\n  | RenameRaw of {from : string, to : string}\n  | UpdateMetaRaw of string\n  | ReEncryptRaw of string\n  | Recompress of string\n  | Replace of string\n  | Add of string\n  | Remove of string",
+     "doc": "Planned action for one entry in `plan`.\n\n",
+     "page": "sig/ARJ_EDITOR.md#type-edit_action"
+    },
+    {
+     "kind": "type",
+     "name": "edit_plan",
+     "spec": "type edit_plan = {\n  actions : edit_action list,\n  rawCopied : int,\n  written : int,\n  removed : int,\n  commentChanged : bool,\n  prefixChanged : bool,\n  securityEnvelopeCleared : bool,\n  newChapter : int option\n}",
+     "doc": "Summary of queued edits before committing.\n\n",
+     "page": "sig/ARJ_EDITOR.md#type-edit_plan"
+    },
+    {
+     "kind": "type",
+     "name": "metadata_patch",
+     "spec": "type metadata_patch = {\n  mtime : DateTime.instant option,\n  atime : DateTime.instant option,\n  ctime : DateTime.instant option,\n  fileMode : Word32.word option,\n  comment : string option,\n  extendedHeaders : ArjFormat.ext_header list option,\n  method : ArjFormat.method option\n}",
+     "doc": "Metadata patch for `setMetadata`.\n\n",
+     "page": "sig/ARJ_EDITOR.md#type-metadata_patch"
+    },
+    {
+     "kind": "val",
+     "name": "emptyMetadataPatch",
+     "spec": "val emptyMetadataPatch : metadata_patch",
+     "doc": "No-op metadata patch with all fields set to `NONE`.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-emptymetadatapatch"
+    },
+    {
+     "kind": "val",
+     "name": "openBytes",
+     "spec": "val openBytes : Word8Vector.vector -> editor",
+     "doc": "`openBytes data` opens an in-memory ARJ archive for surgical editing under `Arj.defaultReadOptions`.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-openbytes"
+    },
+    {
+     "kind": "val",
+     "name": "openBytesWith",
+     "spec": "val openBytesWith : Arj.read_options -> Word8Vector.vector -> editor",
+     "doc": "`openBytesWith opts data` opens an in-memory ARJ archive for editing under `opts`.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-openbyteswith"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> editor",
+     "doc": "`openFile path` opens an on-disk ARJ archive for surgical editing under `Arj.defaultReadOptions`.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "openFileWith",
+     "spec": "val openFileWith : Arj.read_options -> string -> editor",
+     "doc": "`openFileWith opts path` opens an on-disk ARJ archive for editing under `opts`.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-openfilewith"
+    },
+    {
+     "kind": "val",
+     "name": "openArchive",
+     "spec": "val openArchive : Arj.archive -> editor",
+     "doc": "`openArchive arch` creates an edit session borrowing an already-open `Arj.archive` (does not close `arch`).\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-openarchive"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : editor -> unit",
+     "doc": "`close ed` closes the underlying archive if owned by `ed` (idempotent).\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "addBytes",
+     "spec": "val addBytes : editor -> Arj.entry_header * Word8Vector.vector -> unit",
+     "doc": "`addBytes ed (hdr, data)` queues adding a new entry with bytes `data`.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-addbytes"
+    },
+    {
+     "kind": "val",
+     "name": "addFile",
+     "spec": "val addFile : editor -> Arj.entry_header * string -> unit",
+     "doc": "`addFile ed (hdr, diskPath)` queues adding a new entry streamed from `diskPath`.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-addfile"
+    },
+    {
+     "kind": "val",
+     "name": "addDirectory",
+     "spec": "val addDirectory : editor -> string -> unit",
+     "doc": "`addDirectory ed name` queues adding a directory entry.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-adddirectory"
+    },
+    {
+     "kind": "val",
+     "name": "addSymlink",
+     "spec": "val addSymlink : editor -> {name : string, target : string, mtime : DateTime.instant option} -> unit",
+     "doc": "`addSymlink ed {name, target, mtime}` queues adding a UNIX symlink entry.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-addsymlink"
+    },
+    {
+     "kind": "val",
+     "name": "replaceBytes",
+     "spec": "val replaceBytes : editor -> string * Word8Vector.vector -> unit",
+     "doc": "`replaceBytes ed (name, data)` queues replacing an existing entry's payload while preserving metadata.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-replacebytes"
+    },
+    {
+     "kind": "val",
+     "name": "replaceFile",
+     "spec": "val replaceFile : editor -> string * string -> unit",
+     "doc": "`replaceFile ed (name, diskPath)` queues replacing an existing entry streamed from `diskPath`.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-replacefile"
+    },
+    {
+     "kind": "val",
+     "name": "updateBytes",
+     "spec": "val updateBytes : editor -> Arj.entry_header * Word8Vector.vector -> bool",
+     "doc": "`updateBytes ed (hdr, data)` adds `hdr` if absent or replaces it if newer or different in size/CRC (mirroring `arj u`).\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-updatebytes"
+    },
+    {
+     "kind": "val",
+     "name": "freshenBytes",
+     "spec": "val freshenBytes : editor -> Arj.entry_header * Word8Vector.vector -> bool",
+     "doc": "`freshenBytes ed (hdr, data)` replaces an existing entry only if newer or different, never adding new entries (mirroring `arj f`).\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-freshenbytes"
+    },
+    {
+     "kind": "val",
+     "name": "remove",
+     "spec": "val remove : editor -> string -> bool",
+     "doc": "`remove ed name` queues removing all entries named `name`, returning `true` if any matched.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-remove"
+    },
+    {
+     "kind": "val",
+     "name": "removeByIndex",
+     "spec": "val removeByIndex : editor -> int -> unit",
+     "doc": "`removeByIndex ed idx` queues removing original entry `idx` (0-based).\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-removebyindex"
+    },
+    {
+     "kind": "val",
+     "name": "removeMatching",
+     "spec": "val removeMatching : editor -> (Arj.entry -> bool) -> int",
+     "doc": "`removeMatching ed pred` queues removing every original entry matching `pred`, returning count removed.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-removematching"
+    },
+    {
+     "kind": "val",
+     "name": "rename",
+     "spec": "val rename : editor -> {from : string, to : string} -> unit",
+     "doc": "`rename ed {from, to}` queues renaming `from` to `to` (zero-recompression raw copy).\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-rename"
+    },
+    {
+     "kind": "val",
+     "name": "stripPaths",
+     "spec": "val stripPaths : editor -> int",
+     "doc": "`stripPaths ed` strips directory prefixes from all entries (mirroring `arj r`, zero-recompression raw copy).\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-strippaths"
+    },
+    {
+     "kind": "val",
+     "name": "setMetadata",
+     "spec": "val setMetadata : editor -> string * metadata_patch -> unit",
+     "doc": "`setMetadata ed (name, patch)` queues updating metadata on `name` (raw copy when compression method is unchanged).\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-setmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "setEncryption",
+     "spec": "val setEncryption : editor -> {\n  name : string,\n  oldPassword : string option,\n  newEncryption : (ArjFormat.encryption * string) option\n} -> unit",
+     "doc": "`setEncryption ed {name, oldPassword, newEncryption}` encrypts, decrypts, or re-encrypts `name`'s raw compressed bytes without decompressing (mirroring `arj g`).\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-setencryption"
+    },
+    {
+     "kind": "val",
+     "name": "setArchiveComment",
+     "spec": "val setArchiveComment : editor -> string -> unit",
+     "doc": "`setArchiveComment ed comment` updates the Main Header archive comment.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-setarchivecomment"
+    },
+    {
+     "kind": "val",
+     "name": "setArchiveName",
+     "spec": "val setArchiveName : editor -> string -> unit",
+     "doc": "`setArchiveName ed name` updates the Main Header archive filename.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-setarchivename"
+    },
+    {
+     "kind": "val",
+     "name": "setPrefix",
+     "spec": "val setPrefix : editor -> Word8Vector.vector -> unit",
+     "doc": "`setPrefix ed prefix` sets, replaces, or clears (`empty`) any prepended SFX prefix bytes.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-setprefix"
+    },
+    {
+     "kind": "val",
+     "name": "setProtectionFactor",
+     "spec": "val setProtectionFactor : editor -> int option -> unit",
+     "doc": "`setProtectionFactor ed factorOpt` attaches/updates (`SOME 1..10`) or strips (`NONE`) an embedded `ARJ-PROTECT` trailer on commit.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-setprotectionfactor"
+    },
+    {
+     "kind": "val",
+     "name": "commitAsNewChapter",
+     "spec": "val commitAsNewChapter : editor -> unit",
+     "doc": "`commitAsNewChapter ed` marks this edit session to append a new ARJ 2.50+ chapter (`arj ac` semantics) rather than deleting prior versions.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-commitasnewchapter"
+    },
+    {
+     "kind": "val",
+     "name": "deleteChapter",
+     "spec": "val deleteChapter : editor -> int -> unit",
+     "doc": "`deleteChapter ed chap` queues removing chapter `chap` and any entries belonging exclusively to it (`arj dc` semantics).\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-deletechapter"
+    },
+    {
+     "kind": "val",
+     "name": "plan",
+     "spec": "val plan : editor -> edit_plan",
+     "doc": "`plan ed` returns a non-mutating summary of all queued actions before committing.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-plan"
+    },
+    {
+     "kind": "val",
+     "name": "commitToBytes",
+     "spec": "val commitToBytes : Arj.write_options -> editor -> Word8Vector.vector",
+     "doc": "`commitToBytes opts ed` writes the updated ARJ archive into a new byte vector.\n\n**Example** `let val a0 = Arj.createBytes Arj.defaultWriteOptions [{header = Arj.makeEntryHeader \"a.txt\", data = Byte.stringToBytes \"one\"}] val ed = openBytes a0 val () = addBytes ed (Arj.makeEntryHeader \"b.txt\", Byte.stringToBytes \"two\") val a1 = commitToBytes Arj.defaultWriteOptions ed in Arj.entryCount (Arj.openBytes a1) end = 2`\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-committobytes"
+    },
+    {
+     "kind": "val",
+     "name": "commitToFile",
+     "spec": "val commitToFile : Arj.write_options -> editor -> string -> unit",
+     "doc": "`commitToFile opts ed outPath` writes the updated archive to `outPath` (leaving the source intact).\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-committofile"
+    },
+    {
+     "kind": "val",
+     "name": "commitAtomic",
+     "spec": "val commitAtomic : Arj.write_options -> editor -> string -> unit",
+     "doc": "`commitAtomic opts ed targetPath` commits via `FileIo.withAtomicFile` (sibling temp + atomic `OS.FileSys.rename`).\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-commitatomic"
+    },
+    {
+     "kind": "val",
+     "name": "appendToFile",
+     "spec": "val appendToFile : Arj.write_options -> string -> Arj.entry_spec list -> unit",
+     "doc": "`appendToFile opts path additions` appends `additions` in O(new\\_bytes) over the trailing EOA marker.\n\nFalls back automatically to `commitAtomic` if `ARJ-PROTECT` or `SECURED_FLAG` is present.\n\n",
+     "page": "sig/ARJ_EDITOR.md#val-appendtofile"
+    }
+   ]
+  },
+  "ARJ_FORMAT": {
+   "doc": "ARJ wire-format types, main/local header codecs, extended header sub-blocks\n(`'U'` UNIX special, `'O'`/`'o'` owner, `'E'` OS/2 EA, lossless `ExtUnknown`),\nDOS/Unix timestamp dispatch via `ArchiveTime`, and path safety via `ArchivePath`.\n\n",
+   "page": "sig/ARJ_FORMAT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "path_issue",
+     "spec": "datatype path_issue = datatype ArchivePath.path_issue",
+     "doc": "Path-safety violation reasons shared with `ArchivePath`.\n\n",
+     "page": "sig/ARJ_FORMAT.md#type-path_issue"
+    },
+    {
+     "kind": "datatype",
+     "name": "path_check",
+     "spec": "datatype path_check = datatype ArchivePath.path_check",
+     "doc": "Result of validating and normalizing an archive member path.\n\n",
+     "page": "sig/ARJ_FORMAT.md#type-path_check"
+    },
+    {
+     "kind": "val",
+     "name": "headerId",
+     "spec": "val headerId : int",
+     "doc": "ARJ header signature `0xEA60` (`0x60 0xEA` little-endian).\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-headerid"
+    },
+    {
+     "kind": "val",
+     "name": "minFirstHeaderSize",
+     "spec": "val minFirstHeaderSize : int",
+     "doc": "Minimum valid `first_hdr_size` (`30` bytes).\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-minfirstheadersize"
+    },
+    {
+     "kind": "val",
+     "name": "extendedMainFirstHeaderSize",
+     "spec": "val extendedMainFirstHeaderSize : int",
+     "doc": "Extended main header `first_hdr_size` (`34` bytes, ARJ 2.62+/3.x).\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-extendedmainfirstheadersize"
+    },
+    {
+     "kind": "val",
+     "name": "r9LocalFirstHeaderSize",
+     "spec": "val r9LocalFirstHeaderSize : int",
+     "doc": "Extended local header `first_hdr_size` (`46` bytes, `R9_HDR_SIZE` with atime/ctime).\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-r9localfirstheadersize"
+    },
+    {
+     "kind": "val",
+     "name": "maxBasicHeaderSize",
+     "spec": "val maxBasicHeaderSize : int",
+     "doc": "Maximum valid `basic_hdr_size` (`2600` bytes per ARJTECH.DOC).\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-maxbasicheadersize"
+    },
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    Store\n  | CompressedMost\n  | Compressed\n  | CompressedFaster\n  | CompressedFastest\n  | NoDataNoCrc\n  | NoData\n  | UnknownMethod of int",
+     "doc": "ARJ compression method identifiers.\n\n",
+     "page": "sig/ARJ_FORMAT.md#type-method"
+    },
+    {
+     "kind": "datatype",
+     "name": "file_type",
+     "spec": "datatype file_type =\n    Binary\n  | Text\n  | CommentHeader\n  | Directory\n  | VolumeLabel\n  | ChapterLabel\n  | UnixSpecial\n  | OtherFileType of int",
+     "doc": "ARJ file type identifiers (`header[10]`).\n\n",
+     "page": "sig/ARJ_FORMAT.md#type-file_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "host_os",
+     "spec": "datatype host_os =\n    Dos\n  | Primos\n  | Unix\n  | Amiga\n  | MacOs\n  | Os2\n  | AppleGs\n  | AtariSt\n  | NeXt\n  | Vms\n  | Win95\n  | Win32\n  | OtherOs of int",
+     "doc": "ARJ host operating system identifiers (`header[7]`).\n\n",
+     "page": "sig/ARJ_FORMAT.md#type-host_os"
+    },
+    {
+     "kind": "datatype",
+     "name": "encryption",
+     "spec": "datatype encryption =\n    NoEncryption\n  | StandardGarble\n  | Gost256\n  | Gost256Long\n  | Gost40\n  | UnknownEncryption of int",
+     "doc": "ARJ encryption version recorded in the Main Header when `GARBLED_FLAG` is set.\n\n",
+     "page": "sig/ARJ_FORMAT.md#type-encryption"
+    },
+    {
+     "kind": "type",
+     "name": "main_flags",
+     "spec": "type main_flags = {\n  raw : Word8.word,\n  garbled : bool,\n  oldSecured : bool,\n  ansiCodepage : bool,\n  volume : bool,\n  arjProtect : bool,\n  pathSym : bool,\n  backup : bool,\n  secured : bool,\n  dualName : bool\n}",
+     "doc": "Decoded Main Archive Header flags (`header[8]`).\n\n",
+     "page": "sig/ARJ_FORMAT.md#type-main_flags"
+    },
+    {
+     "kind": "type",
+     "name": "local_flags",
+     "spec": "type local_flags = {\n  raw : Word8.word,\n  garbled : bool,\n  volume : bool,\n  extFile : bool,\n  pathSym : bool,\n  backup : bool,\n  dualName : bool\n}",
+     "doc": "Decoded Local File Header flags (`header[8]`).\n\n",
+     "page": "sig/ARJ_FORMAT.md#type-local_flags"
+    },
+    {
+     "kind": "datatype",
+     "name": "ux_special",
+     "spec": "datatype ux_special =\n    UxFifo\n  | UxHardlink of string\n  | UxSymlink of string\n  | UxBlockDev of Word8Vector.vector\n  | UxCharDev of Word8Vector.vector\n  | UxUnknown of {id : int, data : Word8Vector.vector}",
+     "doc": "Decoded ARJ `'U'` UNIX special file extended header (matching ARJ uxspec).\n\n",
+     "page": "sig/ARJ_FORMAT.md#type-ux_special"
+    },
+    {
+     "kind": "datatype",
+     "name": "ext_header",
+     "spec": "datatype ext_header =\n    ExtUnixSpecial of ux_special\n  | ExtOwnerName of {user : string, group : string option}\n  | ExtOwnerNumeric of {uid : Word32.word, gid : Word32.word}\n  | ExtOs2Ea of {method : int, uncompressedSize : int, data : Word8Vector.vector}\n  | ExtUnknown of {id : Word8.word, data : Word8Vector.vector}",
+     "doc": "Decoded ARJ extended header sub-block.\n\n",
+     "page": "sig/ARJ_FORMAT.md#type-ext_header"
+    },
+    {
+     "kind": "type",
+     "name": "main_header",
+     "spec": "type main_header = {\n  firstHeaderSize : int,\n  archiverVer : int,\n  minVerToExtract : int,\n  hostOs : host_os,\n  flags : main_flags,\n  securityVer : int,\n  reserved : Word8.word,\n  rawCreatedTime : Word32.word,\n  rawModifiedTime : Word32.word,\n  createdDos : DateTime.plain option,\n  createdUtc : DateTime.instant option,\n  modifiedDos : DateTime.plain option,\n  modifiedUtc : DateTime.instant option,\n  archiveSize : IntInf.int,\n  securityEnvelopePos : IntInf.int,\n  filespecPos : int,\n  securityEnvelopeLen : int,\n  encryption : encryption,\n  lastChapter : int,\n  protectionFactor : int,\n  flags2 : Word8.word,\n  rawExtraData : Word8Vector.vector,\n  archiveName : string,\n  rawArchiveName : Word8Vector.vector,\n  comment : string,\n  rawComment : Word8Vector.vector,\n  headerCrc32 : Word32.word,\n  extendedHeaders : ext_header list\n}",
+     "doc": "Decoded ARJ Archive Main Header (`fileType = CommentHeader = 2`).\n\n",
+     "page": "sig/ARJ_FORMAT.md#type-main_header"
+    },
+    {
+     "kind": "type",
+     "name": "local_header",
+     "spec": "type local_header = {\n  firstHeaderSize : int,\n  archiverVer : int,\n  minVerToExtract : int,\n  hostOs : host_os,\n  flags : local_flags,\n  method : method,\n  fileType : file_type,\n  passwordModifier : Word8.word,\n  rawMtime : Word32.word,\n  mtimeDos : DateTime.plain option,\n  mtimeUtc : DateTime.instant option,\n  atimeDos : DateTime.plain option,\n  atimeUtc : DateTime.instant option,\n  ctimeDos : DateTime.plain option,\n  ctimeUtc : DateTime.instant option,\n  compressedSize : IntInf.int,\n  uncompressedSize : IntInf.int,\n  crc32 : Word32.word,\n  filespecPos : int,\n  fileMode : Word32.word,\n  firstChapter : int,\n  lastChapter : int,\n  extFilePos : IntInf.int,\n  origSizeFull : IntInf.int option,\n  rawExtraData : Word8Vector.vector,\n  name : string,\n  rawName : Word8Vector.vector,\n  altName : string option,\n  comment : string,\n  rawComment : Word8Vector.vector,\n  headerCrc32 : Word32.word,\n  extendedHeaders : ext_header list\n}",
+     "doc": "Decoded ARJ Local File / Entry Header.\n\n",
+     "page": "sig/ARJ_FORMAT.md#type-local_header"
+    },
+    {
+     "kind": "val",
+     "name": "methodToCode",
+     "spec": "val methodToCode : method -> int",
+     "doc": "`methodToCode m` returns the 8-bit ARJ method code (`0..9`).\n\n**Example** `methodToCode CompressedMost = 1 andalso methodToCode CompressedFastest = 4`\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-methodtocode"
+    },
+    {
+     "kind": "val",
+     "name": "methodFromCode",
+     "spec": "val methodFromCode : int -> method",
+     "doc": "`methodFromCode c` maps an 8-bit ARJ method code to `method`.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-methodfromcode"
+    },
+    {
+     "kind": "val",
+     "name": "methodName",
+     "spec": "val methodName : method -> string",
+     "doc": "`methodName m` returns a human-readable ARJ method label.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-methodname"
+    },
+    {
+     "kind": "val",
+     "name": "fileTypeToCode",
+     "spec": "val fileTypeToCode : file_type -> int",
+     "doc": "`fileTypeToCode ft` returns the 8-bit ARJ file type identifier.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-filetypetocode"
+    },
+    {
+     "kind": "val",
+     "name": "fileTypeFromCode",
+     "spec": "val fileTypeFromCode : int -> file_type",
+     "doc": "`fileTypeFromCode c` maps an 8-bit ARJ file type byte to `file_type`.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-filetypefromcode"
+    },
+    {
+     "kind": "val",
+     "name": "hostOsToCode",
+     "spec": "val hostOsToCode : host_os -> int",
+     "doc": "`hostOsToCode os` maps `host_os` to its 8-bit ARJ OS code (`0..11`).\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-hostostocode"
+    },
+    {
+     "kind": "val",
+     "name": "hostOsFromCode",
+     "spec": "val hostOsFromCode : int -> host_os",
+     "doc": "`hostOsFromCode c` maps an 8-bit ARJ OS code to `host_os`.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-hostosfromcode"
+    },
+    {
+     "kind": "val",
+     "name": "hostOsName",
+     "spec": "val hostOsName : host_os -> string",
+     "doc": "`hostOsName os` returns a human-readable OS name matching `arj v`.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-hostosname"
+    },
+    {
+     "kind": "val",
+     "name": "usesUnixTimestamps",
+     "spec": "val usesUnixTimestamps : {hostOs : host_os, archiverVer : int} -> bool",
+     "doc": "`usesUnixTimestamps {hostOs, archiverVer}` is `true` iff timestamps use unsigned 32-bit Unix epoch seconds (open-source ARJ `11..49` on `Unix`/`NeXt`).\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-usesunixtimestamps"
+    },
+    {
+     "kind": "val",
+     "name": "encryptionToCode",
+     "spec": "val encryptionToCode : encryption -> int",
+     "doc": "`encryptionToCode enc` returns the ARJ main-header `encryptionVer` nibble (`0..4`).\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-encryptiontocode"
+    },
+    {
+     "kind": "val",
+     "name": "encryptionFromCode",
+     "spec": "val encryptionFromCode : int -> encryption",
+     "doc": "`encryptionFromCode c` maps an `encryptionVer` nibble to `encryption`.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-encryptionfromcode"
+    },
+    {
+     "kind": "val",
+     "name": "parseMainFlags",
+     "spec": "val parseMainFlags : {raw : Word8.word, archiverVer : int} -> main_flags",
+     "doc": "`parseMainFlags {raw, archiverVer}` decodes a Main Header flag byte with version-aware `OLD_SECURED` vs `ANSICP` handling.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-parsemainflags"
+    },
+    {
+     "kind": "val",
+     "name": "parseLocalFlags",
+     "spec": "val parseLocalFlags : Word8.word -> local_flags",
+     "doc": "`parseLocalFlags raw` decodes a Local File Header flag byte.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-parselocalflags"
+    },
+    {
+     "kind": "val",
+     "name": "encodeExtHeader",
+     "spec": "val encodeExtHeader : ext_header -> Word8.word * Word8Vector.vector",
+     "doc": "`encodeExtHeader eh` serializes a structured extended header into its wire `(id, payload)` bytes.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-encodeextheader"
+    },
+    {
+     "kind": "val",
+     "name": "decodeExtHeader",
+     "spec": "val decodeExtHeader : Word8.word * Word8Vector.vector -> ext_header",
+     "doc": "`decodeExtHeader (id, payload)` parses a reassembled extended header payload into a structured `ext_header`.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-decodeextheader"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMainHeader",
+     "spec": "val encodeMainHeader : {header : main_header, encoding : Encoding.scheme} -> Word8Vector.vector",
+     "doc": "`encodeMainHeader {header, encoding}` serializes a complete Main Archive Header block (signature, basic header, CRC-32, extended headers, and `0x0000` terminator).\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-encodemainheader"
+    },
+    {
+     "kind": "val",
+     "name": "encodeLocalHeader",
+     "spec": "val encodeLocalHeader : {header : local_header, encoding : Encoding.scheme} -> Word8Vector.vector",
+     "doc": "`encodeLocalHeader {header, encoding}` serializes a complete Local File Header block (signature, basic header, CRC-32, extended headers, and `0x0000` terminator).\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-encodelocalheader"
+    },
+    {
+     "kind": "val",
+     "name": "parseMainHeaderBasic",
+     "spec": "val parseMainHeaderBasic : {\n  basicBytes : Word8Vector.vector,\n  headerCrc32 : Word32.word,\n  extendedHeaders : ext_header list,\n  encodingOverride : Encoding.scheme option,\n  textErrorMode : Encoding.error_mode\n} -> main_header",
+     "doc": "`parseMainHeaderBasic {basicBytes, headerCrc32, extendedHeaders, encodingOverride, textErrorMode}` parses a CRC-verified Main Header body.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-parsemainheaderbasic"
+    },
+    {
+     "kind": "val",
+     "name": "parseLocalHeaderBasic",
+     "spec": "val parseLocalHeaderBasic : {\n  basicBytes : Word8Vector.vector,\n  headerCrc32 : Word32.word,\n  extendedHeaders : ext_header list,\n  mainAnsiCodepage : bool,\n  mainDualName : bool,\n  encodingOverride : Encoding.scheme option,\n  textErrorMode : Encoding.error_mode\n} -> local_header",
+     "doc": "`parseLocalHeaderBasic {basicBytes, headerCrc32, extendedHeaders, mainAnsiCodepage, mainDualName, encodingOverride, textErrorMode}` parses a Local Header.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-parselocalheaderbasic"
+    },
+    {
+     "kind": "val",
+     "name": "endOfArchiveMarker",
+     "spec": "val endOfArchiveMarker : Word8Vector.vector",
+     "doc": "`endOfArchiveMarker` is the 4-byte ARJ End-Of-Archive marker `0x60 0xEA 0x00 0x00`.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-endofarchivemarker"
+    },
+    {
+     "kind": "val",
+     "name": "validateSafePath",
+     "spec": "val validateSafePath : string -> path_check",
+     "doc": "`validateSafePath name` validates and normalizes an ARJ member path via `ArchivePath.validateSafePath`.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-validatesafepath"
+    },
+    {
+     "kind": "val",
+     "name": "isSafeRelativeSymlinkTarget",
+     "spec": "val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool",
+     "doc": "`isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies symlink containment via `ArchivePath`.\n\n",
+     "page": "sig/ARJ_FORMAT.md#val-issaferelativesymlinktarget"
+    }
+   ]
+  },
+  "ARJ_FS": {
+   "doc": "Safe filesystem extraction and deterministic directory packing for `lib/arj`\nbuilt over `ArchiveFs`.\n\nEnforces Zip-Slip containment, symlink-jail isolation, hardlink-jail\nisolation (`'U'` `UXSB_HLNK`), special-device rejection (`UXSB_BLK` /\n`UXSB_CHR` / `UXSB_FIFO`), setuid/setgid stripping, overwrite policies,\nand `Arj.limits` quotas throughout.\n\n",
+   "page": "sig/ARJ_FS.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "overwrite_policy",
+     "spec": "datatype overwrite_policy = datatype ArchiveFs.overwrite_policy",
+     "doc": "Policy when an extraction target path already exists on disk (shared with `ArchiveFs`).\n\n",
+     "page": "sig/ARJ_FS.md#type-overwrite_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "symlink_extract_policy",
+     "spec": "datatype symlink_extract_policy = datatype ArchiveFs.symlink_extract_policy",
+     "doc": "Policy for symbolic links encountered during extraction (shared with `ArchiveFs`).\n\n",
+     "page": "sig/ARJ_FS.md#type-symlink_extract_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "symlink_pack_policy",
+     "spec": "datatype symlink_pack_policy = datatype ArchiveFs.symlink_pack_policy",
+     "doc": "Policy for symbolic links encountered during directory packing (shared with `ArchiveFs`).\n\n",
+     "page": "sig/ARJ_FS.md#type-symlink_pack_policy"
+    },
+    {
+     "kind": "type",
+     "name": "extract_report",
+     "spec": "type extract_report = ArchiveFs.extract_report",
+     "doc": "Summary returned by directory extraction routines (shared with `ArchiveFs`).\n\n",
+     "page": "sig/ARJ_FS.md#type-extract_report"
+    },
+    {
+     "kind": "datatype",
+     "name": "hardlink_extract_policy",
+     "spec": "datatype hardlink_extract_policy = datatype ArchiveFs.hardlink_extract_policy",
+     "doc": "Policy for ARJ `'U'` UNIX hardlinks (`UXSB_HLNK`) encountered during extraction (shared with `ArchiveFs`).\n\n",
+     "page": "sig/ARJ_FS.md#type-hardlink_extract_policy"
+    },
+    {
+     "kind": "datatype",
+     "name": "special_device_policy",
+     "spec": "datatype special_device_policy = datatype ArchiveFs.special_file_policy",
+     "doc": "Policy for ARJ `'U'` UNIX FIFOs and block/char device nodes encountered during extraction (shared with `ArchiveFs`).\n\n",
+     "page": "sig/ARJ_FS.md#type-special_device_policy"
+    },
+    {
+     "kind": "type",
+     "name": "extract_options",
+     "spec": "type extract_options = {\n  readOptions : Arj.read_options,\n  overwrite : overwrite_policy,\n  symlinks : symlink_extract_policy,\n  hardlinks : hardlink_extract_policy,\n  specialDevices : special_device_policy,\n  restoreTimestamps : bool,\n  restorePermissions : bool,\n  stripSpecialModeBits : bool,\n  password : string option,\n  chapter : int option,\n  filter : (Arj.entry -> bool) option\n}",
+     "doc": "Options for extracting an ARJ archive to a directory.\n\n",
+     "page": "sig/ARJ_FS.md#type-extract_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultExtractOptions",
+     "spec": "val defaultExtractOptions : extract_options",
+     "doc": "Safe default extraction options: `FailIfExists`, `SymlinkReject`, `HardlinkReject`, `SpecialReject`, timestamps restored, special mode bits stripped.\n\n",
+     "page": "sig/ARJ_FS.md#val-defaultextractoptions"
+    },
+    {
+     "kind": "type",
+     "name": "pack_options",
+     "spec": "type pack_options = {\n  writeOptions : Arj.write_options,\n  symlinks : symlink_pack_policy,\n  includeEmptyDirs : bool,\n  filter : (string -> bool) option\n}",
+     "doc": "Options for recursively packing a directory into an ARJ archive.\n\n",
+     "page": "sig/ARJ_FS.md#type-pack_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPackOptions",
+     "spec": "val defaultPackOptions : pack_options",
+     "doc": "Default pack options: `Arj.defaultWriteOptions`, `PackFollow`, empty dirs included.\n\n",
+     "page": "sig/ARJ_FS.md#val-defaultpackoptions"
+    },
+    {
+     "kind": "val",
+     "name": "extractToDir",
+     "spec": "val extractToDir : extract_options -> {archive : Arj.archive, destDir : string} -> extract_report",
+     "doc": "`extractToDir opts {archive, destDir}` safely extracts `archive` into `destDir`.\n\n",
+     "page": "sig/ARJ_FS.md#val-extracttodir"
+    },
+    {
+     "kind": "val",
+     "name": "extractFileToDir",
+     "spec": "val extractFileToDir : extract_options -> {arjPath : string, destDir : string} -> extract_report",
+     "doc": "`extractFileToDir opts {arjPath, destDir}` opens `arjPath`, extracts safely to `destDir`, and closes it.\n\n",
+     "page": "sig/ARJ_FS.md#val-extractfiletodir"
+    },
+    {
+     "kind": "val",
+     "name": "extractVolumesToDir",
+     "spec": "val extractVolumesToDir : extract_options -> {firstVolumePath : string, destDir : string} -> extract_report",
+     "doc": "`extractVolumesToDir opts {firstVolumePath, destDir}` extracts a multi-volume ARJ archive into `destDir`.\n\nDiscovers and opens consecutive sibling volumes starting from `firstVolumePath` and closes them on completion.\n\n",
+     "page": "sig/ARJ_FS.md#val-extractvolumestodir"
+    },
+    {
+     "kind": "val",
+     "name": "packDir",
+     "spec": "val packDir : pack_options -> {sourceDir : string, outArjPath : string} -> unit",
+     "doc": "`packDir opts {sourceDir, outArjPath}` deterministically packs `sourceDir` into `outArjPath` in O(1) memory.\n\n",
+     "page": "sig/ARJ_FS.md#val-packdir"
+    },
+    {
+     "kind": "val",
+     "name": "packPaths",
+     "spec": "val packPaths : pack_options -> {items : (string * string) list, outArjPath : string} -> unit",
+     "doc": "`packPaths opts {items, outArjPath}` packs explicit `(archiveName, diskPath)` pairs into `outArjPath`.\n\n",
+     "page": "sig/ARJ_FS.md#val-packpaths"
+    }
+   ]
+  },
+  "ARJ_PROTECT": {
+   "doc": "Pure Standard ML ARJ-PROTECT (`\"PSigx\\0\"` trailer and standalone `.xrj`)\ndual-parity error-correcting recovery records.\n\nImplements the exact prime-1031 horizontal XOR + cyclically-rotated diagonal\nXOR parity algorithm of open-source ARJ 3.10.22 (recovery module), capable of\ndetecting and mathematically repairing up to two damaged 1024-byte sectors\nper recovery stripe.\n\n",
+   "page": "sig/ARJ_PROTECT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxProtectionBlocks : int,\n  maxRecoverBytes : IntInf.int\n}",
+     "doc": "Resource limits guarding ARJ-PROTECT inspection and repair against crafted OOM headers.\n\n",
+     "page": "sig/ARJ_PROTECT.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Safe default limits: `maxProtectionBlocks = 4096`, `maxRecoverBytes = 256 MiB`.\n\n",
+     "page": "sig/ARJ_PROTECT.md#val-defaultlimits"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {\n  signatureOffset : IntInf.int,\n  dataOffset : IntInf.int,\n  totalBlocks : int,\n  sectorSize : int,\n  protectedArchiveSize : IntInf.int,\n  protectionBytes : IntInf.int\n}",
+     "doc": "Parsed ARJ-PROTECT recovery header summary.\n\n",
+     "page": "sig/ARJ_PROTECT.md#type-info"
+    },
+    {
+     "kind": "datatype",
+     "name": "verify_status",
+     "spec": "datatype verify_status =\n    Intact\n  | DamagedRecoverable of {damagedSectors : int}\n  | DamagedUnrecoverable of string\n  | NoProtectionRecord",
+     "doc": "Verification status of an archive against its embedded or external `.xrj` recovery record.\n\n",
+     "page": "sig/ARJ_PROTECT.md#type-verify_status"
+    },
+    {
+     "kind": "type",
+     "name": "recovery_report",
+     "spec": "type recovery_report = {\n  repaired : bool,\n  sectorsRecovered : int,\n  originalSize : IntInf.int\n}",
+     "doc": "Outcome of `recoverBytes` / `recoverFile`.\n\n",
+     "page": "sig/ARJ_PROTECT.md#type-recovery_report"
+    },
+    {
+     "kind": "exception",
+     "name": "ProtectError",
+     "spec": "exception ProtectError of string",
+     "doc": "Raised on malformed recovery records, unrecoverable corruption, or resource-limit breaches.\n\n",
+     "page": "sig/ARJ_PROTECT.md#exn-protecterror"
+    },
+    {
+     "kind": "val",
+     "name": "inspectBytes",
+     "spec": "val inspectBytes : Word8Vector.vector -> info option",
+     "doc": "`inspectBytes archiveBytes` locates and inspects any embedded `\"PSigx\\0\"` ARJ-PROTECT trailer.\n\n",
+     "page": "sig/ARJ_PROTECT.md#val-inspectbytes"
+    },
+    {
+     "kind": "val",
+     "name": "inspectSource",
+     "spec": "val inspectSource : ByteSource.source -> info option",
+     "doc": "`inspectSource src` locates and inspects any embedded ARJ-PROTECT trailer in `src`.\n\n",
+     "page": "sig/ARJ_PROTECT.md#val-inspectsource"
+    },
+    {
+     "kind": "val",
+     "name": "createProtectionBytes",
+     "spec": "val createProtectionBytes : {archiveBytes : Word8Vector.vector, factor : int} -> Word8Vector.vector",
+     "doc": "`createProtectionBytes {archiveBytes, factor}` builds standalone `.xrj` recovery bytes for `archiveBytes`.\n\n`factor` is in `1..10`, where `1` adds roughly 1% recovery parity overhead.\n\n",
+     "page": "sig/ARJ_PROTECT.md#val-createprotectionbytes"
+    },
+    {
+     "kind": "val",
+     "name": "attachBytes",
+     "spec": "val attachBytes : {archiveBytes : Word8Vector.vector, factor : int} -> Word8Vector.vector",
+     "doc": "`attachBytes {archiveBytes, factor}` appends a `\"PSigx\\0\"` ARJ-PROTECT trailer and updates the Main Header `PROT_FLAG`, `protectionFactor`, and `headerCrc32`.\n\n",
+     "page": "sig/ARJ_PROTECT.md#val-attachbytes"
+    },
+    {
+     "kind": "val",
+     "name": "stripBytes",
+     "spec": "val stripBytes : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`stripBytes archiveBytes` removes any embedded ARJ-PROTECT trailer and clears `PROT_FLAG` in the Main Header.\n\n",
+     "page": "sig/ARJ_PROTECT.md#val-stripbytes"
+    },
+    {
+     "kind": "val",
+     "name": "verifyBytes",
+     "spec": "val verifyBytes : limits -> {\n  archiveBytes : Word8Vector.vector,\n  externalXrj : Word8Vector.vector option\n} -> verify_status",
+     "doc": "`verifyBytes limits {archiveBytes, externalXrj}` checks sector integrity against an embedded trailer (when `externalXrj = NONE`) or standalone `.xrj` bytes.\n\n",
+     "page": "sig/ARJ_PROTECT.md#val-verifybytes"
+    },
+    {
+     "kind": "val",
+     "name": "recoverBytes",
+     "spec": "val recoverBytes : limits -> {\n  archiveBytes : Word8Vector.vector,\n  externalXrj : Word8Vector.vector option\n} -> Word8Vector.vector * recovery_report",
+     "doc": "`recoverBytes limits {archiveBytes, externalXrj}` repairs up to two damaged sectors per stripe.\n\nReturns the restored archive bytes together with a `recovery_report`.\n\n",
+     "page": "sig/ARJ_PROTECT.md#val-recoverbytes"
+    },
+    {
+     "kind": "val",
+     "name": "recoverFile",
+     "spec": "val recoverFile : limits -> {\n  archivePath : string,\n  externalXrjPath : string option,\n  outPath : string\n} -> recovery_report",
+     "doc": "`recoverFile limits {archivePath, externalXrjPath, outPath}` repairs a damaged on-disk archive into `outPath`.\n\n",
+     "page": "sig/ARJ_PROTECT.md#val-recoverfile"
+    }
+   ]
+  },
+  "ARJ_STREAM": {
+   "doc": "Constant-memory sequential ARJ streaming writer (including multi-volume\nsplitting and zero-recompression raw entry copying) and pull-based reader.\n\n",
+   "page": "sig/ARJ_STREAM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Mutable streaming single-volume ARJ writer.\n\n",
+     "page": "sig/ARJ_STREAM.md#type-writer"
+    },
+    {
+     "kind": "type",
+     "name": "entry_writer",
+     "spec": "type entry_writer",
+     "doc": "Mutable streaming handle for writing one entry's chunks.\n\n",
+     "page": "sig/ARJ_STREAM.md#type-entry_writer"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Mutable pull-based sequential ARJ reader.\n\n",
+     "page": "sig/ARJ_STREAM.md#type-reader"
+    },
+    {
+     "kind": "type",
+     "name": "stream_entry",
+     "spec": "type stream_entry",
+     "doc": "Handle for reading one streamed entry's chunks sequentially.\n\n",
+     "page": "sig/ARJ_STREAM.md#type-stream_entry"
+    },
+    {
+     "kind": "type",
+     "name": "stream_summary",
+     "spec": "type stream_summary = {\n  entriesRead : int,\n  mainHeader : ArjFormat.main_header,\n  trailingBytes : IntInf.int\n}",
+     "doc": "Summary returned by `finishReader` after consuming the End-Of-Archive marker.\n\n",
+     "page": "sig/ARJ_STREAM.md#type-stream_summary"
+    },
+    {
+     "kind": "val",
+     "name": "newWriter",
+     "spec": "val newWriter : Arj.write_options -> ByteSink.sink -> writer",
+     "doc": "`newWriter opts sink` creates a streaming ARJ writer targeting `sink`.\n\nBackpatches local headers on seekable sinks, or buffers one entry up to\n`maxStreamBufferBytes` on non-seekable pipes.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-newwriter"
+    },
+    {
+     "kind": "val",
+     "name": "writeToFile",
+     "spec": "val writeToFile : Arj.write_options -> string -> writer",
+     "doc": "`writeToFile opts path` opens `path` and returns a streaming ARJ writer.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-writetofile"
+    },
+    {
+     "kind": "val",
+     "name": "writeToOutstream",
+     "spec": "val writeToOutstream : Arj.write_options -> BinIO.outstream -> writer",
+     "doc": "`writeToOutstream opts outs` wraps a non-seekable `BinIO.outstream` as a streaming ARJ writer.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-writetooutstream"
+    },
+    {
+     "kind": "val",
+     "name": "writeToBytes",
+     "spec": "val writeToBytes : Arj.write_options -> writer * (unit -> Word8Vector.vector)",
+     "doc": "`writeToBytes opts` creates an in-memory streaming writer and a finalizer returning the ARJ bytes.\n\n**Example** `let val (w, done) = writeToBytes Arj.defaultWriteOptions in addEntry w (Arj.makeEntryHeader \"x.txt\", Byte.stringToBytes \"ok\"); finishWriter w; Arj.entryCount (Arj.openBytes (done ())) end = 1`\n\n",
+     "page": "sig/ARJ_STREAM.md#val-writetobytes"
+    },
+    {
+     "kind": "val",
+     "name": "addEntry",
+     "spec": "val addEntry : writer -> Arj.entry_header * Word8Vector.vector -> unit",
+     "doc": "`addEntry w (hdr, data)` writes one whole entry to `w`.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-addentry"
+    },
+    {
+     "kind": "val",
+     "name": "addDirectory",
+     "spec": "val addDirectory : writer -> string -> unit",
+     "doc": "`addDirectory w name` writes an `ArjFormat.Directory` entry.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-adddirectory"
+    },
+    {
+     "kind": "val",
+     "name": "addSymlink",
+     "spec": "val addSymlink : writer -> {name : string, target : string, mtime : DateTime.instant option} -> unit",
+     "doc": "`addSymlink w {name, target, mtime}` writes an `ArjFormat.UnixSpecial` entry carrying a `'U'` `UxSymlink` extended header.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-addsymlink"
+    },
+    {
+     "kind": "val",
+     "name": "addChapterMark",
+     "spec": "val addChapterMark : writer -> {chapter : int, mtime : DateTime.instant option} -> unit",
+     "doc": "`addChapterMark w {chapter, mtime}` writes an ARJ 2.50+ `<<<NNN>>>` chapter marker header.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-addchaptermark"
+    },
+    {
+     "kind": "val",
+     "name": "beginEntry",
+     "spec": "val beginEntry : writer -> Arj.entry_header -> entry_writer",
+     "doc": "`beginEntry w hdr` begins streaming a new entry into `w`.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-beginentry"
+    },
+    {
+     "kind": "val",
+     "name": "writeChunk",
+     "spec": "val writeChunk : entry_writer * Word8VectorSlice.slice -> unit",
+     "doc": "`writeChunk (ew, sl)` compresses (and encrypts if configured) slice `sl` into `ew`.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-writechunk"
+    },
+    {
+     "kind": "val",
+     "name": "endEntry",
+     "spec": "val endEntry : entry_writer -> unit",
+     "doc": "`endEntry ew` finalizes the entry's stream, writes/backpatches its local header and CRC-32, and closes `ew`.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-endentry"
+    },
+    {
+     "kind": "val",
+     "name": "copyRawEntry",
+     "spec": "val copyRawEntry : writer -> Arj.archive * Arj.entry -> unit",
+     "doc": "`copyRawEntry w (arch, e)` copies compressed bytes of single-fragment entry `e` directly from `arch` into `w` with zero decompression or recompression.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-copyrawentry"
+    },
+    {
+     "kind": "val",
+     "name": "copyRawEntryWith",
+     "spec": "val copyRawEntryWith :\n  writer -> Arj.archive * Arj.entry * {\n    name : string option,\n    comment : string option,\n    mtime : DateTime.instant option,\n    fileMode : Word32.word option,\n    firstChapter : int option,\n    lastChapter : int option,\n    extendedHeaders : ArjFormat.ext_header list option\n  } -> unit",
+     "doc": "`copyRawEntryWith w (arch, e, override)` copies compressed bytes raw while updating name, comment, timestamps, mode, chapter range, or extended headers.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-copyrawentrywith"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` writes the 4-byte EOA marker, backpatches main-header metadata on seekable sinks, flushes, and closes the sink.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-finishwriter"
+    },
+    {
+     "kind": "val",
+     "name": "writeVolumes",
+     "spec": "val writeVolumes : Arj.write_options -> {\n  maxVolumeBytes : IntInf.int,\n  openVolumeSink : int -> ByteSink.sink,\n  entries : Arj.entry_spec list\n} -> int",
+     "doc": "`writeVolumes opts {maxVolumeBytes, openVolumeSink, entries}` streams entries across multiple volumes.\n\nInvokes `openVolumeSink volIndex` for each volume (`0, 1, 2, ...`) and returns the volume count.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-writevolumes"
+    },
+    {
+     "kind": "val",
+     "name": "newReader",
+     "spec": "val newReader : Arj.read_options -> (unit -> Word8Vector.vector) -> reader",
+     "doc": "`newReader opts pullChunk` creates a sequential pull-based ARJ reader over `pullChunk`.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-newreader"
+    },
+    {
+     "kind": "val",
+     "name": "readFromInstream",
+     "spec": "val readFromInstream : Arj.read_options -> BinIO.instream -> reader",
+     "doc": "`readFromInstream opts ins` creates a sequential pull-based ARJ reader over `BinIO.instream`.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-readfrominstream"
+    },
+    {
+     "kind": "val",
+     "name": "readFromBytes",
+     "spec": "val readFromBytes : Arj.read_options -> Word8Vector.vector -> reader",
+     "doc": "`readFromBytes opts data` creates a sequential pull-based ARJ reader over `data`.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-readfrombytes"
+    },
+    {
+     "kind": "val",
+     "name": "mainHeader",
+     "spec": "val mainHeader : reader -> ArjFormat.main_header",
+     "doc": "`mainHeader r` returns the parsed Archive Main Header of `r`.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-mainheader"
+    },
+    {
+     "kind": "val",
+     "name": "nextEntry",
+     "spec": "val nextEntry : reader -> stream_entry option",
+     "doc": "`nextEntry r` advances to the next Local File Header in `r`, returning `NONE` at the EOA marker.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-nextentry"
+    },
+    {
+     "kind": "val",
+     "name": "entryInfo",
+     "spec": "val entryInfo : stream_entry -> ArjFormat.local_header",
+     "doc": "`entryInfo se` returns the parsed Local File Header of `se`.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-entryinfo"
+    },
+    {
+     "kind": "val",
+     "name": "setPassword",
+     "spec": "val setPassword : stream_entry * string -> unit",
+     "doc": "`setPassword (se, pw)` supplies the decryption password for encrypted stream entry `se` prior to reading chunks.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-setpassword"
+    },
+    {
+     "kind": "val",
+     "name": "readChunk",
+     "spec": "val readChunk : stream_entry * int -> Word8Vector.vector",
+     "doc": "`readChunk (se, maxBytes)` reads up to `maxBytes` decompressed bytes from `se` (empty vector at entry EOF, verifying CRC-32 and exact size).\n\n",
+     "page": "sig/ARJ_STREAM.md#val-readchunk"
+    },
+    {
+     "kind": "val",
+     "name": "readAll",
+     "spec": "val readAll : stream_entry -> Word8Vector.vector",
+     "doc": "`readAll se` drains and verifies all remaining bytes of `se`.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-readall"
+    },
+    {
+     "kind": "val",
+     "name": "skipEntry",
+     "spec": "val skipEntry : stream_entry -> unit",
+     "doc": "`skipEntry se` skips any unread compressed bytes of `se`.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-skipentry"
+    },
+    {
+     "kind": "val",
+     "name": "finishReader",
+     "spec": "val finishReader : reader -> stream_summary",
+     "doc": "`finishReader r` asserts the EOA marker was reached and returns `stream_summary`.\n\n",
+     "page": "sig/ARJ_STREAM.md#val-finishreader"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Arj": "ARJ",
+  "ArjCrypto": "ARJ_CRYPTO",
+  "ArjEditor": "ARJ_EDITOR",
+  "ArjFormat": "ARJ_FORMAT",
+  "ArjFs": "ARJ_FS",
+  "ArjProtect": "ARJ_PROTECT",
+  "ArjStream": "ARJ_STREAM"
+ }
+}

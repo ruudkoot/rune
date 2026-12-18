@@ -12,7 +12,8 @@ struct
                              minorCollections, majorCollections, promoted} = s
                         val n : int = instructions + bytes + objects + collections + live + heapSize
                                       + minorCollections + majorCollections + promoted
+                        val rb : string = Runtime.randomBytes 8
                       in
-                        n > 0
+                        n > 0 andalso String.size rb = 8
                       end)
 end

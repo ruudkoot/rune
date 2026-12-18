@@ -1,0 +1,55 @@
+(* The networking library (docs/plans/lib/net.md, M3 to M12): sockets of
+   TCP, UDP and the file system through a driver that decides how to wait,
+   names, interfaces, streams of bytes, an event loop and echoes of ICMP; its
+   files in load order, in the form of lib/basis/library.build. It is
+   written on the Basis Library's NetSys extension and on net/addr, and is
+   Rune's alone (AGENTS.md). *)
+requires net/addr end
+exports (signature NET_ERROR, structure NetError,
+         signature NET_DEADLINE, structure NetDeadline,
+         signature NET_DRIVER, structure NetDriver,
+         signature SOCK_OPT, structure SockOpt,
+         signature NET_BUFFER, structure NetBuffer,
+         signature NET_RESOLVER, structure NetResolver,
+         signature NET_INTERFACE, structure NetInterface,
+         signature NET_STREAM, structure NetStream,
+         signature NET_CONN, structure NetConn,
+         signature TCP, structure Tcp,
+         signature UDP, structure Udp,
+         signature UNIX_SOCKET, structure UnixSocket,
+         signature NET_LOOP, structure NetLoop,
+         signature NET_COMPAT, structure NetCompat,
+         signature ICMP, structure Icmp)
+annotate "demand" in
+  error_sig.sml
+  error.sml
+  deadline_sig.sml
+  deadline.sml
+  codec.sml
+  driver_sig.sml
+  driver.sml
+  sockopt_sig.sml
+  sockopt.sml
+  buffer_sig.sml
+  buffer.sml
+  resolver_sig.sml
+  resolver.sml
+  interface_sig.sml
+  interface.sml
+  stream_sig.sml
+  stream.sml
+  conn_sig.sml
+  conn.sml
+  tcp_sig.sml
+  tcp.sml
+  udp_sig.sml
+  udp.sml
+  unix_socket_sig.sml
+  unix_socket.sml
+  loop_sig.sml
+  loop.sml
+  compat_sig.sml
+  compat.sml
+  icmp_sig.sml
+  icmp.sml
+end

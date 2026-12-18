@@ -5,7 +5,7 @@
    unbounded `exp : IntInf.int`. Arithmetic operations never rely on hidden
    global precision state.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature BIG_FLOAT =
 sig
   (* ---- Types and exceptions ---- *)

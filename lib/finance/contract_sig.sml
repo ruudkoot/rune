@@ -4,7 +4,7 @@
    static market-dependency extraction, algebraic simplification, and
    path-step residual reduction.
 
-   Area: Finance *)
+   Area: Mathematics, time, and finance *)
 signature CONTRACT =
 sig
   (* Maximum nesting depth permitted in a validated contract or observable AST (`512`). *)

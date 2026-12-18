@@ -15,6 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Jpeg`](str/Jpeg.md) | :> | [`JPEG`](sig/JPEG.md) |  |  | [lib/jpeg/jpeg.sml](../../../lib/jpeg/jpeg.sml) |
+| [`JpegStream`](str/JpegStream.md) | :> | [`JPEG_STREAM`](sig/JPEG_STREAM.md) |  |  | [lib/jpeg/jpeg\_stream.sml](../../../lib/jpeg/jpeg_stream.sml) |
 
 ---
 

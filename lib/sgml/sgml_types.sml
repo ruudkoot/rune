@@ -70,6 +70,6 @@ struct
         | Element child => List.app walkNode (#children child)
         | _ => ()
       val () = List.app walkNode (#children e)
-    in CharBuf.contents buf
+    in CharBuf.toString buf
     end
 end

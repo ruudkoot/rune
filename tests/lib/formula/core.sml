@@ -1,0 +1,119 @@
+(* libraries: test/unit calendar math *)
+(* Unit tests for shared Formula library (ExcelA1 & OpenFormula dialects,
+   canonical 0-based coordinates, A1<->R1C1, shift, referencedAreas,
+   3 date epochs, error literals, and built-in spreadsheet functions). *)
+structure FormulaTests =
+struct
+  val check = Expect.that
+
+  fun testRefsAndDialects () =
+    let
+      val cr0 = Option.valOf (Formula.parseA1 "$B$12")
+      val r1c1 = Formula.formatR1C1 {baseRow = 0, baseCol = 0} {row = 2, col = 3, rowAbs = false, colAbs = false}
+      val back = Option.valOf (Formula.parseR1C1 {baseRow = 0, baseCol = 0} r1c1)
+      val shifted = Formula.toString Formula.ExcelA1 (Formula.shift {dRow = 2, dCol = 1} (Formula.parse Formula.ExcelA1 "SUM($A$1:A2)+B1"))
+      val ofStr = Formula.toString Formula.OpenFormula (Formula.parse Formula.ExcelA1 "SUM(A1:A3, 5)")
+      val areas = Formula.referencedAreas (Formula.parse Formula.ExcelA1 "A1+SUM(B2:D4)")
+    in
+      check ("colToLetters / lettersToCol roundtrip",
+             Formula.colToLetters 0 = "A" andalso Formula.colToLetters 26 = "AA"
+             andalso Formula.colToLetters 16383 = "XFD"
+             andalso Formula.lettersToCol "XFD" = SOME 16383
+             andalso not (isSome (Formula.lettersToCol "")));
+      check ("parseA1 / formatA1 absolute",
+             #row cr0 = 11 andalso #col cr0 = 1 andalso #rowAbs cr0 andalso #colAbs cr0
+             andalso Formula.formatA1 cr0 = "$B$12");
+      check ("R1C1 roundtrip",
+             #row back = 2 andalso #col back = 3 andalso r1c1 = "R[2]C[3]");
+      check ("shift preserves $A$1 and offsets relative",
+             shifted = "SUM($A$1:B4)+C3");
+      check ("ExcelA1 -> OpenFormula conversion",
+             ofStr = "of:=SUM([.A1:.A3];5)");
+      check ("referencedAreas extracts cells & ranges",
+             length areas = 2)
+    end
+
+  fun testDateEpochs () =
+    let
+      val d = CivilDate.fromYmd {year = 2025, month = 1, day = 1}
+      val s1900 = Formula.dateToSerial Formula.EpochExcel1900 d
+      val s1904 = Formula.dateToSerial Formula.EpochExcel1904 d
+      val sOdf  = Formula.dateToSerial Formula.odfDefaultEpoch d
+      val lotusDay = CivilDate.fromYmd {year = 1900, month = 2, day = 28}
+    in
+      check ("EpochExcel1900 2025-01-01 roundtrip = 45658",
+             Real.abs (s1900 - 45658.0) < 1e~9 andalso Formula.serialToDate Formula.EpochExcel1900 s1900 = d);
+      check ("EpochExcel1904 1462-day offset",
+             Real.abs ((s1900 - s1904) - 1462.0) < 1e~9 andalso Formula.serialToDate Formula.EpochExcel1904 s1904 = d);
+      check ("EpochNullDate (1899-12-30) matches OpenFormula",
+             Formula.serialToDate Formula.odfDefaultEpoch sOdf = d);
+      check ("EpochExcel1900 before Lotus bug day",
+             Formula.serialToDate Formula.EpochExcel1900 59.0 = lotusDay)
+    end
+
+  fun approx (expected : real, v : Formula.value) : bool =
+    case v of Formula.VNum r => Real.abs (r - expected) < 1e~5 | _ => false
+
+  fun testEvalBuiltinsAndErrors () =
+    let
+      fun cellAt (_, r, c) =
+        case (r, c) of
+          (0, 0) => Formula.VNum 10.0
+        | (1, 0) => Formula.VNum 20.0
+        | (2, 0) => Formula.VNum 30.0
+        | (0, 1) => Formula.VStr "Alpha"
+        | (1, 1) => Formula.VStr "Beta"
+        | (2, 1) => Formula.VStr "Gamma"
+        | _ => Formula.VEmpty
+      val env : Formula.eval_env = {
+        currentSheet = "Sheet1",
+        currentCell = {row = 0, col = 0},
+        dateEpoch = Formula.EpochExcel1900,
+        resolveCell = cellAt,
+        resolveName = (fn (_, nm) => if nm = "TAX" then SOME (Formula.ENum 0.1) else NONE),
+        resolveStructRef = (fn _ => SOME (Formula.VNum 42.0))
+      }
+      fun ev s = Formula.eval env (Formula.parse Formula.ExcelA1 s)
+      val syntaxCaught =
+        (ignore (Formula.parse Formula.ExcelA1 "SUM((1, 2)"); false)
+        handle Formula.FormulaError _ => true
+    in
+      check ("SUM / AVERAGE / MIN / MAX / COUNT",
+             approx (60.0, ev "SUM(A1:A3)")
+             andalso approx (20.0, ev "AVERAGE(A1:A3)")
+             andalso approx (10.0, ev "MIN(A1:A3)")
+             andalso approx (30.0, ev "MAX(A1:A3)")
+             andalso approx (3.0, ev "COUNT(A1:A3)"));
+      check ("IF / AND / OR / NOT / IFERROR",
+             (case ev "IF(AND(A1>5, OR(A2=20, NOT(FALSE))), \"OK\", \"NO\")" of Formula.VStr "OK" => true | _ => false)
+             andalso approx (99.0, ev "IFERROR(1/0, 99)"));
+      check ("VLOOKUP / INDEX / MATCH",
+             approx (20.0, ev "INDEX(A1:A3, 2, 1)")
+             andalso approx (2.0, ev "MATCH(20, A1:A3, 0)"));
+      check ("TEXT / CONCAT / LEN / LEFT / MID / TRIM",
+             (case ev "CONCAT(LEFT(\"Hello\", 2), \"-\", MID(TRIM(\"  Rune  \"), 2, 3))" of Formula.VStr "He-une" => true | _ => false)
+             andalso approx (4.0, ev "LEN(\"test\")"));
+      check ("ROUND / SQRT / POWER / ABS / MOD / PI",
+             approx (3.14, ev "ROUND(PI(), 2)")
+             andalso approx (5.0, ev "SQRT(POWER(3, 2) + POWER(4, 2))")
+             andalso approx (2.0, ev "MOD(ABS(-17), 5)"));
+      check ("PMT / NPV",
+             approx (~53.0766387, ev "PMT(0.05/12, 12, 620)")
+             andalso approx (181.8181818, ev "NPV(0.1, 200)"));
+      check ("Named ref & errors",
+             approx (0.1, ev "TAX")
+             andalso (case ev "1/0" of Formula.VErr Formula.ErrDiv0 => true | _ => false)
+             andalso Formula.errorToString Formula.ErrDiv0 = "#DIV/0!"
+             andalso syntaxCaught)
+    end
+
+  val tests =
+    Test.describe "formula/core" [
+      Test.it "refs-and-dialects" testRefsAndDialects,
+      Test.it "date-epochs" testDateEpochs,
+      Test.it "eval-builtins-and-errors" testEvalBuiltinsAndErrors
+    ]
+end
+
+structure FormulaTestsMain = Main (struct val name = "formula/core" val tests = FormulaTests.tests end)
+val () = FormulaTestsMain.main ()

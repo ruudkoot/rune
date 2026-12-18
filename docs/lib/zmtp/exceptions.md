@@ -5,7 +5,7 @@
 From the **Raises** paragraphs of the documented entries.
 
 - `Error`: [`bind`](sig/ZMTP.md#val-bind) of ZMTP, [`connect`](sig/ZMTP.md#val-connect) of ZMTP, [`subscribe`](sig/ZMTP.md#val-subscribe) of ZMTP, [`send`](sig/ZMTP.md#val-send) of ZMTP
-- `Malformed`: [`feed`](sig/ZMTP_WIRE.md#val-feed) of ZMTP_WIRE, [`properties`](sig/ZMTP_WIRE.md#val-properties) of ZMTP_WIRE
+- `Malformed`: [`greeting`](sig/ZMTP_WIRE.md#val-greeting) of ZMTP_WIRE, [`encode`](sig/ZMTP_WIRE.md#val-encode) of ZMTP_WIRE, [`feed`](sig/ZMTP_WIRE.md#val-feed) of ZMTP_WIRE, [`ready`](sig/ZMTP_WIRE.md#val-ready) of ZMTP_WIRE, [`properties`](sig/ZMTP_WIRE.md#val-properties) of ZMTP_WIRE
 
 ---
 

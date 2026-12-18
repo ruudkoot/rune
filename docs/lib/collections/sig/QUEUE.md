@@ -1,6 +1,6 @@
 # signature QUEUE
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; **QUEUE**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; **QUEUE**
 
 |  |  |
 | --- | --- |

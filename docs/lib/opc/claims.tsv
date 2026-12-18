@@ -1,0 +1,15 @@
+name	kind	signature	realisations	status	origin	source
+OPC	signature			required	declared	lib/opc/opc_sig.sml
+OPC_CFB	signature			required	declared	lib/opc/opc_cfb_sig.sml
+OPC_CRYPTO	signature			required	declared	lib/opc/opc_crypto_sig.sml
+OPC_MCE	signature			required	declared	lib/opc/opc_mce_sig.sml
+OPC_PROPS	signature			required	declared	lib/opc/opc_props_sig.sml
+OPC_SIG	signature			required	declared	lib/opc/opc_dsig_sig.sml
+OPC_URI	signature			required	declared	lib/opc/opc_uri_sig.sml
+Opc	structure	OPC		required	claimed	lib/opc/opc.sml
+OpcCfb	structure	OPC_CFB		required	claimed	lib/opc/opc_cfb.sml
+OpcCrypto	structure	OPC_CRYPTO		required	claimed	lib/opc/opc_crypto.sml
+OpcMce	structure	OPC_MCE		required	claimed	lib/opc/opc_mce.sml
+OpcProps	structure	OPC_PROPS		required	claimed	lib/opc/opc_props.sml
+OpcSig	structure	OPC_SIG		required	claimed	lib/opc/opc_dsig.sml
+OpcUri	structure	OPC_URI		required	claimed	lib/opc/opc_uri.sml

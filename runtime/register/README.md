@@ -197,7 +197,14 @@ scan, to the frame that runs again, and, since the caller goes on at a
 over the `RESULT` (one instruction fewer per call in `--count`); where the
 instruction at `ret_pc` is not a `RESULT` -- a program resumed from an
 image stops at one with its value on the stack -- the value is pushed and
-`RESULT` takes it. A raise (`vm_raise`) resets the frame, the stack and
+`RESULT` takes it. `RETN n s...` is a `RET` of its first register that
+first writes the others into the VM's return area (`VM.rets`, places 1
+to `n-1`), which the caller's `RESULTX d i` after its `RESULT` read, each
+an instruction of its own, counted, in the loop and in compiled code
+(where the area is `OFF(rets)` from the VM's register: a store and a
+load). The area is the collector's roots, `unit` at the start and after
+an image is loaded (docs/bytecode.md, *Calls*; mid-proposals M6). A
+raise (`vm_raise`) resets the frame, the stack and
 the handlers to the innermost handler's, pushes the exception and enters
 the handler's code, which begins with `CATCH d`.
 
@@ -260,7 +267,8 @@ elsewhere, and with `-DRUNE_SWITCH`, a `switch`.
 `PRIM p d a...` first asks `prim_fast` (`runtime/register/fastprim.h`) to do the
 primitive from the registers: the common case of the primitives `runeopt`
 does in line -- the arithmetic and comparisons of ints, words, reals and
-chars, `=` on values not in the heap, `!` and `:=`, the length and elements
+chars (an int's arithmetic modulo its bits and its bit operations, Haskell's
+`Int`, among them), `=` on values not in the heap, `!` and `:=`, the length and elements
 of strings, vectors and arrays. It gives the result `runtime/prims.c` gives or
 declines (an overflow, a divisor of zero or of `~1`, an index out of
 bounds, an argument of the wrong kind), and then the arguments are pushed,

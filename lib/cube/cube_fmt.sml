@@ -77,7 +77,7 @@ struct
               end
         in
           loop 0;
-          CharBuf.contents buf
+          CharBuf.toString buf
         end
     end
 
@@ -122,7 +122,7 @@ struct
           else (CharBuf.pushString (buf, unitStr); loop (i + 1))
       in
         loop 0;
-        CharBuf.contents buf
+        CharBuf.toString buf
       end
 
   fun padLeft (s : string, w : int, targetW : int) : string =
@@ -664,7 +664,7 @@ struct
                 else ()
               val () = CharBuf.pushString (buf, #tr box)
             in
-              ann (RoleBorder, CharBuf.contents buf)
+              ann (RoleBorder, CharBuf.toString buf)
             end
 
           fun headerBetweenSep (lvl : int) : role Pretty.doc =
@@ -720,7 +720,7 @@ struct
                 if elidedCols then CharBuf.pushString (buf, repeatStr (#hz box, 5))
                 else ()
               val () = CharBuf.pushString (buf, #mr box)
-              val () = emit (ann (RoleBorder, CharBuf.contents buf))
+              val () = emit (ann (RoleBorder, CharBuf.toString buf))
             in
               Pretty.concat (List.rev (!parts))
             end

@@ -1,0 +1,49 @@
+(* Pure Standard ML '97 MIDI 1.0 & MIDI 2.0 library: Wire Protocol, SMF 0/1/2,
+   RIFF-RMID, Universal SysEx, GM1/GM2, RPN/NRPN/MPE, Exact Rational Timeline,
+   Surgical Editing, Composition DSL, UMP, MIDI-CI, .midi2 Clip Files, and
+   midicsv/JSON/MIDI-XML interchange (docs/plans/lib/midi.md). Rune-only (AGENTS.md). *)
+requires binary collections unicode encoding pretty json xml rational riff end
+exports (signature MIDI_ERROR, structure MidiError,
+         signature MIDI_LIMITS, structure MidiLimits,
+         signature MIDI_GM, structure MidiGm,
+         signature MIDI_MSG, structure MidiMsg,
+         signature MIDI_SYSEX, structure MidiSysEx,
+         signature MIDI_WIRE, structure MidiWire,
+         signature MIDI_PROFILE, structure MidiProfile,
+         signature MIDI_SMF, structure MidiSmf,
+         signature MIDI_RIFF, structure MidiRiff,
+         signature MIDI_TIMELINE, structure MidiTimeline,
+         signature MIDI_EDIT, structure MidiEdit,
+         signature MIDI_BUILD, structure MidiBuild,
+         signature MIDI2, structure Midi2,
+         signature MIDI_TEXT, structure MidiText)
+annotate "demand" in
+  midi_error_sig.sml
+  midi_error.sml
+  midi_limits_sig.sml
+  midi_limits.sml
+  midi_gm_sig.sml
+  midi_gm.sml
+  midi_msg_sig.sml
+  midi_msg.sml
+  midi_sysex_sig.sml
+  midi_sysex.sml
+  midi_wire_sig.sml
+  midi_wire.sml
+  midi_profile_sig.sml
+  midi_profile.sml
+  midi_smf_sig.sml
+  midi_smf.sml
+  midi_riff_sig.sml
+  midi_riff.sml
+  midi_timeline_sig.sml
+  midi_timeline.sml
+  midi_edit_sig.sml
+  midi_edit.sml
+  midi_build_sig.sml
+  midi_build.sml
+  midi2_sig.sml
+  midi2.sml
+  midi_text_sig.sml
+  midi_text.sml
+end

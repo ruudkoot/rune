@@ -1,12 +1,12 @@
 # signature XML_CURSOR
 
-[XML](../README.md) &rsaquo; XML &rsaquo; **XML_CURSOR**
+[XML](../README.md) &rsaquo; XML and Web &rsaquo; **XML_CURSOR**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 30 of 30 entries documented |
+| Documentation | 40 of 40 entries documented |
 | Tests | not listed |
 | Source | [lib/xml/xml\_cursor\_sig.sml](../../../../lib/xml/xml_cursor_sig.sml) |
 
@@ -69,7 +69,17 @@ sig
   val <a href="#val-preservespace">preserveSpace</a> : cursor -&gt; bool
   val <a href="#val-findbyid">findById</a> : Xml.document * string -&gt; cursor option
   val <a href="#val-replace">replace</a> : Xml.node -&gt; cursor -&gt; cursor
+  val <a href="#val-insertbefore">insertBefore</a> : Xml.node -&gt; cursor -&gt; cursor
+  val <a href="#val-insertafter">insertAfter</a> : Xml.node -&gt; cursor -&gt; cursor
+  val <a href="#val-prependchild">prependChild</a> : Xml.node -&gt; cursor -&gt; cursor
+  val <a href="#val-appendchild">appendChild</a> : Xml.node -&gt; cursor -&gt; cursor
+  val <a href="#val-delete">delete</a> : cursor -&gt; cursor option
+  val <a href="#val-modifyelement">modifyElement</a> : (Xml.element -&gt; Xml.element) -&gt; cursor -&gt; cursor
+  val <a href="#val-setattr">setAttr</a> : XmlName.qname * string -&gt; cursor -&gt; cursor
+  val <a href="#val-removeattr">removeAttr</a> : XmlName.qname -&gt; cursor -&gt; cursor
+  val <a href="#val-setnamespaces">setNamespaces</a> : XmlStream.ns_decl list -&gt; cursor -&gt; cursor
   val <a href="#val-toelement">toElement</a> : cursor -&gt; Xml.element
+  val <a href="#val-todocument">toDocument</a> : Xml.document * cursor -&gt; Xml.document
 end
 </pre>
 
@@ -336,6 +346,86 @@ val replace : Xml.node -> cursor -> cursor
 
 `replace n c` returns a new cursor with [`current`](#val-current) replaced by `n`.
 
+### <a name="val-insertbefore"></a>`insertBefore`
+
+```sml
+val insertBefore : Xml.node -> cursor -> cursor
+```
+
+`insertBefore n c` inserts sibling `n` immediately before `current c`,
+keeping focus on `current c`. Raises [`XmlPos.XmlError`](../sig/XML_POS.md#exn-xmlerror) at the root.
+
+### <a name="val-insertafter"></a>`insertAfter`
+
+```sml
+val insertAfter : Xml.node -> cursor -> cursor
+```
+
+`insertAfter n c` inserts sibling `n` immediately after `current c`,
+keeping focus on `current c`. Raises [`XmlPos.XmlError`](../sig/XML_POS.md#exn-xmlerror) at the root.
+
+### <a name="val-prependchild"></a>`prependChild`
+
+```sml
+val prependChild : Xml.node -> cursor -> cursor
+```
+
+`prependChild n c` prepends `n` to the children of the focused element
+(keeping focus on the element). Raises [`XmlPos.XmlError`](../sig/XML_POS.md#exn-xmlerror) if focus is not an element.
+
+### <a name="val-appendchild"></a>`appendChild`
+
+```sml
+val appendChild : Xml.node -> cursor -> cursor
+```
+
+`appendChild n c` appends `n` to the children of the focused element
+(keeping focus on the element). Raises [`XmlPos.XmlError`](../sig/XML_POS.md#exn-xmlerror) if focus is not an element.
+
+### <a name="val-delete"></a>`delete`
+
+```sml
+val delete : cursor -> cursor option
+```
+
+`delete c` removes the focused node and returns a cursor focused on its
+next sibling, previous sibling, or parent (or `NONE` if `c` is at the root).
+
+### <a name="val-modifyelement"></a>`modifyElement`
+
+```sml
+val modifyElement : (Xml.element -> Xml.element) -> cursor -> cursor
+```
+
+`modifyElement f c` applies `f` to the focused element, raising
+[`XmlPos.XmlError`](../sig/XML_POS.md#exn-xmlerror) if focus is not an [`Xml.Element`](../sig/XML.md#con-element).
+
+### <a name="val-setattr"></a>`setAttr`
+
+```sml
+val setAttr : XmlName.qname * string -> cursor -> cursor
+```
+
+`setAttr (q, v) c` sets or replaces attribute `q` to value `v` on the
+focused element (matching by expanded name `(uri, localName)`).
+
+### <a name="val-removeattr"></a>`removeAttr`
+
+```sml
+val removeAttr : XmlName.qname -> cursor -> cursor
+```
+
+`removeAttr q c` removes any attribute matching expanded name `q` from the
+focused element.
+
+### <a name="val-setnamespaces"></a>`setNamespaces`
+
+```sml
+val setNamespaces : XmlStream.ns_decl list -> cursor -> cursor
+```
+
+`setNamespaces ns c` replaces the namespace declarations on the focused element.
+
 ### <a name="val-toelement"></a>`toElement`
 
 ```sml
@@ -344,6 +434,15 @@ val toElement : cursor -> Xml.element
 
 `toElement c` zips back to the root and returns the reconstructed root
 [`Xml.element`](../sig/XML.md#type-element).
+
+### <a name="val-todocument"></a>`toDocument`
+
+```sml
+val toDocument : Xml.document * cursor -> Xml.document
+```
+
+`toDocument (origDoc, c)` zips `c` back to the root and updates `#root origDoc`,
+preserving version, encoding, standalone, baseUri, prolog, doctype, and epilog.
 
 ---
 

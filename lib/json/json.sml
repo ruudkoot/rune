@@ -22,8 +22,6 @@ struct
     | CommentRole
     | PunctRole
 
-  exception Syntax of int * string
-
   val maxDepth = 512
 
   (* ---- Stream-to-value builder (respects duplicate_key_policy) ---- *)
@@ -129,7 +127,7 @@ struct
         case JsonConfig.sourceNameOf cfg of
           SOME _ => cfg
         | NONE => JsonConfig.withSourceName (SOME path) cfg
-      val bytes = JsonUtil.readFileBytes path
+      val bytes = JsonUtil.readFileBytesBounded (#maxInputBytes (JsonConfig.limitsOf cfg'), path)
     in
       parseBytes cfg' bytes
     end
@@ -140,14 +138,11 @@ struct
   fun parseSeq (cfg : JsonConfig.config) (s : string) : value list =
     collectStream (cfg, JsonStream.fromStringMode JsonStream.Rfc7464Seq cfg s)
 
-  fun decode (s : string) : value =
-    parseWith JsonConfig.rfc8259 s
-    handle JsonPos.JsonError e =>
-      raise Syntax (#byteOffset (#startPos (#span e)), #message e)
+  val decode = parse
 
   (* ---- Encoding, RFC 8785 JCS, NDJSON, RFC 7464 & Pretty ---- *)
 
-  fun encodeInternal (opts : JsonConfig.emit_config, latin1Fallback : bool, raiseDomain : bool) (v : value) : string =
+  fun encodeInternal (opts : JsonConfig.emit_config, latin1Fallback : bool) (v : value) : string =
     let
       val buf = CharBuf.new 64
       val escOpts = {canonical = #canonical opts, asciiOnly = #asciiOnly opts, latin1Fallback = latin1Fallback}
@@ -182,8 +177,6 @@ struct
                })
         else if JsonUtil.isValidRfcNumber raw then
           CharBuf.pushString (buf, raw)
-        else if raiseDomain then
-          raise Domain
         else
           raise JsonPos.JsonError {
             category = JsonPos.Serialization,
@@ -248,10 +241,10 @@ struct
             in () end
       val () = emit (0, v)
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
-  fun encode v = encodeInternal (JsonConfig.compactEmit, true, true) v
+  fun encode v = encodeInternal (JsonConfig.compactEmit, true) v
 
   fun encodeIndented step v =
     let
@@ -265,12 +258,12 @@ struct
         lineEnding = "\n"
       }
     in
-      encodeInternal (opts, true, true) v
+      encodeInternal (opts, true) v
     end
 
-  fun encodeWith opts v = encodeInternal (opts, false, false) v
+  fun encodeWith opts v = encodeInternal (opts, false) v
 
-  fun encodeCanonical v = encodeInternal (JsonConfig.canonicalEmit, false, false) v
+  fun encodeCanonical v = encodeInternal (JsonConfig.canonicalEmit, false) v
 
   fun encodeLines vs =
     let
@@ -279,7 +272,7 @@ struct
         (CharBuf.pushString (buf, encodeWith JsonConfig.compactEmit v);
          CharBuf.pushChar (buf, #"\n"))) vs
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun encodeSeq vs =
@@ -290,7 +283,7 @@ struct
          CharBuf.pushString (buf, encodeWith JsonConfig.compactEmit v);
          CharBuf.pushChar (buf, #"\n"))) vs
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun writeFile opts path v =

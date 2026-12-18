@@ -24,7 +24,7 @@ What each means is on [`ASN1_POS`](../sig/ASN1_POS.md); the types are this struc
 | --- | --- | --- |
 | type | [`error`](../sig/ASN1_POS.md#type-error) | `{category : error_category, code : string, context : string option, message : string, span : span}` |
 | datatype | [`error_category`](../sig/ASN1_POS.md#type-error_category) | `Lexical` &#124; `Tag` &#124; `Length` &#124; `Content` &#124; `Canonical` &#124; `Indefinite` &#124; `Pem` &#124; `Schema` &#124; `Constraint` &#124; `Per` &#124; `Oer` &#124; `Xer` &#124; `Jer` &#124; `Path` &#124; `Limit` &#124; `Serialization` &#124; `Io` |
-| type | [`pos`](../sig/ASN1_POS.md#type-pos) | `{bitOffset : int, byteOffset : int, column : int, line : int}` |
+| type | [`pos`](../sig/ASN1_POS.md#type-pos) | `{bitOffset : int, byteOffset : IntInf.int, column : int, line : int}` |
 | type | [`span`](../sig/ASN1_POS.md#type-span) | `{endPos : pos, source : string option, startPos : pos}` |
 | exception | [`Asn1Error`](../sig/ASN1_POS.md#exn-asn1error) | `of error` |
 | val | [`bitSpan`](../sig/ASN1_POS.md#val-bitspan) | `string option * int * int -> span` |

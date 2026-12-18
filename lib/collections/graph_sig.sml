@@ -1,6 +1,6 @@
 (* Iterative stack-safe Tarjan strongly connected components and deterministic topological sort.
 
-   Area: Data structures and binary *)
+   Area: Data structures, binary, and I/O *)
 signature GRAPH =
 sig
   (* Result of a topological sort: a dependency-respecting order or a witness cycle. *)

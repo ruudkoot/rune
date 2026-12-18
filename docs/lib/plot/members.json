@@ -608,10 +608,38 @@
     },
     {
      "kind": "val",
+     "name": "withSubtitle3d",
+     "spec": "val withSubtitle3d : string -> plot3d -> plot3d",
+     "doc": "`withSubtitle3d txt p` sets the subtitle below the main title of 3D plot `p`.\n\n",
+     "page": "sig/PLOT.md#val-withsubtitle3d"
+    },
+    {
+     "kind": "val",
      "name": "withAxisLabels3d",
      "spec": "val withAxisLabels3d : string * string * string -> plot3d -> plot3d",
      "doc": "`withAxisLabels3d (xl, yl, zl) p` sets the X, Y, and Z axis labels of 3D plot `p`.\n\n",
      "page": "sig/PLOT.md#val-withaxislabels3d"
+    },
+    {
+     "kind": "val",
+     "name": "withXLim3d",
+     "spec": "val withXLim3d : real * real -> plot3d -> plot3d",
+     "doc": "`withXLim3d (lo, hi) p` locks the explicit X data limits of 3D plot `p` to `[lo, hi]`.\n\n",
+     "page": "sig/PLOT.md#val-withxlim3d"
+    },
+    {
+     "kind": "val",
+     "name": "withYLim3d",
+     "spec": "val withYLim3d : real * real -> plot3d -> plot3d",
+     "doc": "`withYLim3d (lo, hi) p` locks the explicit Y data limits of 3D plot `p` to `[lo, hi]`.\n\n",
+     "page": "sig/PLOT.md#val-withylim3d"
+    },
+    {
+     "kind": "val",
+     "name": "withZLim3d",
+     "spec": "val withZLim3d : real * real -> plot3d -> plot3d",
+     "doc": "`withZLim3d (lo, hi) p` locks the explicit Z data limits of 3D plot `p` to `[lo, hi]`.\n\n",
+     "page": "sig/PLOT.md#val-withzlim3d"
     },
     {
      "kind": "val",
@@ -626,6 +654,13 @@
      "spec": "val withHsr3d : Draw3d.hsr_mode -> plot3d -> plot3d",
      "doc": "`withHsr3d mode p` selects the hidden-surface removal mode (`BspExactVector` or `DepthSortPainter`) for `p`.\n\n",
      "page": "sig/PLOT.md#val-withhsr3d"
+    },
+    {
+     "kind": "val",
+     "name": "withLegend3d",
+     "spec": "val withLegend3d : legend_pos -> plot3d -> plot3d",
+     "doc": "`withLegend3d pos p` sets legend placement `pos` on 3D plot `p`.\n\n",
+     "page": "sig/PLOT.md#val-withlegend3d"
     },
     {
      "kind": "val",

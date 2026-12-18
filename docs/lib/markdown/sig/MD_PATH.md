@@ -1,6 +1,6 @@
 # signature MD_PATH
 
-[Markdown](../README.md) &rsaquo; Markdown &rsaquo; **MD_PATH**
+[Markdown](../README.md) &rsaquo; Text and terminals &rsaquo; **MD_PATH**
 
 |  |  |
 | --- | --- |

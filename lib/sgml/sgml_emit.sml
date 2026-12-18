@@ -125,7 +125,7 @@ struct
       val () = emitElem (#root doc)
       val () = List.app emitPrologItem (#epilog doc)
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun toString doc = write defaultWriteConfig doc

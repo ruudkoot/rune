@@ -1,7 +1,7 @@
 (* Polymorphic pivot-table temporal aggregations, OHLC resampling, rolling
    windows, as-of joins, and multi-scale hierarchical calendar ticks.
 
-   Area: Date and time *)
+   Area: Mathematics, time, and finance *)
 signature CALENDAR_SERIES =
 sig
   (* Observation stamped with a civil date. *)

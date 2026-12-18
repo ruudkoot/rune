@@ -1,0 +1,19 @@
+name	kind	signature	realisations	status	origin	source
+CHECKSUM	signature			required	declared	lib/checksum/checksum_sig.sml
+CRC32	signature			required	declared	lib/checksum/crc32_sig.sml
+FNV1A	signature			required	declared	lib/checksum/fnv1a_sig.sml
+MURMUR2	signature			required	declared	lib/checksum/murmur2_sig.sml
+XXHASH	signature			required	declared	lib/checksum/xxhash_sig.sml
+Adler32	structure	CHECKSUM	where type value = Word32.word	required	claimed	lib/checksum/adler32.sml
+Crc16Buypass	structure	CHECKSUM	where type value = Word32.word	required	claimed	lib/checksum/crc16.sml
+Crc16Ccitt	structure	CHECKSUM	where type value = Word32.word	required	claimed	lib/checksum/crc16.sml
+Crc16Ibm	structure	CHECKSUM	where type value = Word32.word	required	claimed	lib/checksum/crc16.sml
+Crc32	structure	CRC32		required	claimed	lib/checksum/crc32.sml
+Crc32Bzip2	structure	CHECKSUM	where type value = Word32.word	required	claimed	lib/checksum/crc32.sml
+Crc32Ogg	structure	CHECKSUM	where type value = Word32.word	required	claimed	lib/checksum/crc32.sml
+Crc64Xz	structure	CHECKSUM	where type value = Word64.word	required	claimed	lib/checksum/crc64.sml
+Crc8	structure	CHECKSUM	where type value = Word8.word	required	claimed	lib/checksum/crc8.sml
+Fnv1a	structure	FNV1A		required	claimed	lib/checksum/fnv1a.sml
+Murmur2	structure	MURMUR2		required	claimed	lib/checksum/murmur2.sml
+Xxh32	structure	XXHASH	where type digest = Word32.word	required	claimed	lib/checksum/xxh32.sml
+Xxh64	structure	XXHASH	where type digest = Word64.word	required	claimed	lib/checksum/xxh64.sml

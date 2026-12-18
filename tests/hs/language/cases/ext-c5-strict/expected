@@ -1,0 +1,3 @@
+Main.hs:6:12: error: a field marked lazy, `~t`, which only StrictData allows, a field then being strict unless so marked (Strict is on, and StrictData, which it implies, is off after it)
+hint: `StrictData` would allow it: -XStrictData on the command line (a module of Haskell 98 reads no extension from its header)
+status 1

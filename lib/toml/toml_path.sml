@@ -47,7 +47,7 @@ struct
             if j >= n then pathErr ("P001", "unterminated quoted key in TOML path")
             else
               let val c = String.sub (s, j) in
-                if c = q then (CharBuf.contents buf, j + 1)
+                if c = q then (CharBuf.toString buf, j + 1)
                 else if q = #"\"" andalso c = #"\\" then
                   if j + 1 >= n then pathErr ("P002", "truncated escape in TOML path")
                   else
@@ -104,10 +104,11 @@ struct
                 end
               val idxOpt =
                 if String.size trimmed > 0 andalso String.sub (trimmed, 0) = #"-" then
-                  (case Int.fromString (String.extract (trimmed, 1, NONE)) of
-                     SOME v => SOME (~v)
-                   | NONE => NONE)
-                else Int.fromString trimmed
+                  ((case Int.fromString (String.extract (trimmed, 1, NONE)) of
+                      SOME v => SOME (~v)
+                    | NONE => NONE)
+                   handle Overflow => NONE)
+                else (Int.fromString trimmed handle Overflow => NONE)
             in
               case idxOpt of
                 SOME idx => (Index idx, closeIdx + 1)
@@ -168,7 +169,7 @@ struct
             end
         | Index i =>
             let
-              val istr = if i < 0 then "-" ^ Int.toString (~i) else Int.toString i
+              val istr = String.translate (fn #"~" => "-" | c => String.str c) (Int.toString i)
             in
               (buf ^ "[" ^ istr ^ "]", false)
             end
@@ -181,29 +182,8 @@ struct
       #1 (List.foldl step ("", true) p)
     end
 
-  fun unescapePtr (s : string) : string =
-    let
-      val n = String.size s
-      val buf = CharBuf.new n
-      fun loop i =
-        if i >= n then CharBuf.contents buf
-        else
-          let val c = String.sub (s, i) in
-            if c = #"~" then
-              if i + 1 >= n then pathErr ("P010", "dangling '~' in JSON Pointer")
-              else
-                case String.sub (s, i + 1) of
-                  #"0" => (CharBuf.pushChar (buf, #"~"); loop (i + 2))
-                | #"1" => (CharBuf.pushChar (buf, #"/"); loop (i + 2))
-                | _ => pathErr ("P010", "invalid '~' escape in JSON Pointer")
-            else (CharBuf.pushChar (buf, c); loop (i + 1))
-          end
-    in
-      loop 0
-    end
-
-  fun escapePtr (s : string) : string =
-    String.translate (fn #"~" => "~0" | #"/" => "~1" | c => String.str c) s
+  fun formatSignedInt (i : int) : string =
+    String.translate (fn #"~" => "-" | c => String.str c) (Int.toString i)
 
   fun isNonNegIntTok (s : string) : int option =
     let
@@ -220,42 +200,39 @@ struct
               let val c = String.sub (s, i)
               in c >= #"0" andalso c <= #"9" andalso allDigits (i + 1) end
         in
-          if allDigits 0 then Int.fromString s else NONE
+          if allDigits 0 then (Int.fromString s handle Overflow => NONE) else NONE
         end
     end
 
   fun parseJsonPointer (s : string) : path =
-    if s = "" then []
-    else if String.sub (s, 0) <> #"/" then
-      pathErr ("P011", "RFC 6901 JSON Pointer must be empty or begin with '/'")
-    else
-      let
-        val parts = String.fields (fn c => c = #"/") (String.extract (s, 1, NONE))
-        fun toSeg raw =
-          let val u = unescapePtr raw in
-            if u = "-" then Append
-            else
-              case isNonNegIntTok u of
-                SOME idx => Index idx
-              | NONE => Key u
-          end
-      in
-        List.map toSeg parts
-      end
+    let
+      val ptr =
+        JsonPointer.parse s
+        handle JsonPos.JsonError e =>
+          pathErr (if String.size s = 0 orelse String.sub (s, 0) = #"/" then "P010" else "P011", #message e)
+      fun toSeg tok =
+        if tok = "-" then Append
+        else
+          case isNonNegIntTok tok of
+            SOME idx => Index idx
+          | NONE => Key tok
+    in
+      List.map toSeg (JsonPointer.tokens ptr)
+    end
 
   fun toJsonPointer (p : path) : string =
     let
-      fun segStr seg =
+      fun segTok seg =
         case seg of
-          Key k => "/" ^ escapePtr k
+          Key k => k
         | Index i =>
             if i < 0 then pathErr ("P012", "RFC 6901 JSON Pointer does not allow negative index")
-            else "/" ^ Int.toString i
-        | Append => "/-"
+            else Int.toString i
+        | Append => "-"
         | Wildcard => pathErr ("P013", "RFC 6901 JSON Pointer does not support wildcards")
         | Recursive => pathErr ("P013", "RFC 6901 JSON Pointer does not support recursive descent")
     in
-      String.concat (List.map segStr p)
+      JsonPointer.toString (JsonPointer.fromTokens (List.map segTok p))
     end
 
   fun resolveIndex (i : int, xs : 'a list) : 'a option =
@@ -277,7 +254,7 @@ struct
         (case resolveIndex (i, xs) of SOME vv => [vv] | NONE => [])
     | (Index i, Toml.Table kvs) =>
         (* Allow RFC 6901 numeric key access on tables *)
-        let val k = Int.toString i in
+        let val k = formatSignedInt i in
           case List.find (fn (kk, _) => kk = k) kvs of
             SOME (_, vv) => [vv]
           | NONE => []

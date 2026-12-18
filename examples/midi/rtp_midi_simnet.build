@@ -1,0 +1,4 @@
+libraries binary net/addr net net/sim midi midi/net end
+files
+  rtp_midi_simnet.sml
+end

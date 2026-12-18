@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`JSON`](../sig/JSON.md) |
 | Status | required |
-| Members | 40 |
+| Members | 39 |
 | Tests | not listed |
 | Source | [lib/json/json.sml](../../../../lib/json/json.sml) |
 
@@ -24,7 +24,6 @@ What each means is on [`JSON`](../sig/JSON.md); the types are this structure's o
 | --- | --- | --- |
 | datatype | [`role`](../sig/JSON.md#type-role) | `KeyRole` &#124; `StringRole` &#124; `NumberRole` &#124; `BoolRole` &#124; `NullRole` &#124; `CommentRole` &#124; `PunctRole` |
 | datatype | [`value`](../sig/JSON.md#type-value) | `Null` &#124; `Bool` &#124; `Number` &#124; `String` &#124; `Array` &#124; `Object` |
-| exception | [`Syntax`](../sig/JSON.md#exn-syntax) | `of int * string` |
 | val | [`compare`](../sig/JSON.md#val-compare) | `value * value -> order` |
 | val | [`compareNumber`](../sig/JSON.md#val-comparenumber) | `string * string -> order` |
 | val | [`decode`](../sig/JSON.md#val-decode) | `string -> value` |

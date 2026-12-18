@@ -229,6 +229,10 @@ struct
           | L.Con0 t => op' (R.CON0, [d, t])
           | L.Global g => (expectRead (C.globalIdx g, regRepOf x); op' (R.GLOBAL, [d, C.globalIdx g]))
           | L.Slot g => (expectRead (C.globalIdx g, regRepOf x); op' (R.GLOBAL, [d, C.globalIdx g]))
+          (* a place of the return area, which the RETN of the known call
+             just before wrote: LowLint has checked that only its RESULT and
+             other RESULTXs come between (mid-proposals M6) *)
+          | L.Extra i => op' (R.RESULTX, [d, i])
           | L.SetGlobal (g, v) => (op' (R.SETGLOBAL, [C.globalIdx g, reg v]); if usesOf x > 0 then op' (R.UNIT, [d]) else ())
           | L.Env i => op' (R.ENV, [d, i])
           | L.Self => op' (R.SELF, [d])
@@ -376,6 +380,7 @@ struct
          | L.SwitchInt (v, cases, d) => valueSwitch (i, R.SWITCHINT, v, cases, d)
          | L.SwitchWord (v, cases, d) => valueSwitch (i, R.SWITCHWORD, v, cases, d)
          | L.Return v => op' (R.RET, [reg v])
+         | L.ReturnN vs => op' (R.RETN, List.length vs :: List.map reg vs)
          | L.TailCall (fv, a) => op' (R.TAILCALL, [reg fv, reg a])
          | L.TailCallN (fv, vs) => op' (R.TAILCALLN, reg fv :: List.length vs :: List.map reg vs)
          | L.TailCallK (fid, vs) =>

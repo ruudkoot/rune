@@ -1,0 +1,61 @@
+{
+  "tests": [
+    {
+      "description": "DOCTYPE serialization",
+      "input": [
+        ["Doctype", "html"]
+      ],
+      "expected": [
+        "<!DOCTYPE html>"
+      ]
+    },
+    {
+      "description": "Void elements",
+      "input": [
+        ["StartTag", "img", {"src": "foo.png", "alt": "test"}],
+        ["StartTag", "br", {}],
+        ["StartTag", "input", {"type": "text", "value": "val"}]
+      ],
+      "expected": [
+        "<img src=\"foo.png\" alt=\"test\"><br><input type=\"text\" value=\"val\">"
+      ]
+    },
+    {
+      "description": "Attribute escaping",
+      "input": [
+        ["StartTag", "div", {"title": "a & \"b\" & <c>"}],
+        ["EndTag", "div"]
+      ],
+      "expected": [
+        "<div title=\"a &amp; &quot;b&quot; &amp; <c>\"></div>"
+      ]
+    },
+    {
+      "description": "Rawtext elements (script and style)",
+      "input": [
+        ["StartTag", "script", {}],
+        ["Characters", "if (a < b && c > d) {}"],
+        ["EndTag", "script"],
+        ["StartTag", "style", {}],
+        ["Characters", "body > p { color: red; }"],
+        ["EndTag", "style"]
+      ],
+      "expected": [
+        "<script>if (a < b && c > d) {}</script><style>body > p { color: red; }</style>"
+      ]
+    },
+    {
+      "description": "Comments and text escaping",
+      "input": [
+        ["Comment", " a simple comment "],
+        ["StartTag", "p", {}],
+        ["Characters", "1 < 2 & 3 > 0"],
+        ["EndTag", "p"]
+      ],
+      "expected": [
+        "<!-- a simple comment --><p>1 &lt; 2 &amp; 3 &gt; 0</p>",
+        "<!-- a simple comment --><p>1 &lt; 2 &amp; 3 > 0</p>"
+      ]
+    }
+  ]
+}

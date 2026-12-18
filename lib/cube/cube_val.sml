@@ -525,7 +525,7 @@ struct
       fun loop (i, acc) =
         if i >= n then
           let
-            val last = CharBuf.contents buf
+            val last = CharBuf.toString buf
             val res = List.rev (last :: acc)
           in
             if List.length res > 4 then
@@ -577,7 +577,7 @@ struct
                 end
             | #";" =>
                 let
-                  val sec = CharBuf.contents buf
+                  val sec = CharBuf.toString buf
                   val () = CharBuf.clear buf
                 in
                   if List.length acc >= 3 then
@@ -631,7 +631,7 @@ struct
                       let val ch = String.sub (sec, j)
                       in
                         if ch = #"\"" then
-                          loop (j + 1, TokLit (CharBuf.contents buf) :: acc)
+                          loop (j + 1, TokLit (CharBuf.toString buf) :: acc)
                         else
                           (CharBuf.pushChar (buf, ch); scanQ (j + 1))
                       end
@@ -653,7 +653,7 @@ struct
                       let val ch = String.sub (sec, j)
                       in
                         if ch = #"]" then
-                          case parseBracketTag (CharBuf.contents buf) of
+                          case parseBracketTag (CharBuf.toString buf) of
                             SOME tok => loop (j + 1, tok :: acc)
                           | NONE => loop (j + 1, acc)
                         else
@@ -744,7 +744,7 @@ struct
         | _ => ()
     in
       List.app add toks;
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun compileNumericSection (toks : sec_token list) : numeric_section =
@@ -963,7 +963,7 @@ struct
                 end
           in
             loop 0;
-            CharBuf.contents buf
+            CharBuf.toString buf
           end
       end
 
@@ -1066,7 +1066,7 @@ struct
                   | walk (_ :: rest, dIdx) = walk (rest, dIdx)
               in
                 walk (#fracSlots spec, 0);
-                CharBuf.contents buf
+                CharBuf.toString buf
               end
           end
       end
@@ -1127,7 +1127,7 @@ struct
             in
               if emitMinus andalso not isRoundedZero then CharBuf.pushChar (buf, #"-") else ();
               formatMantissaAndExp (buf, intStrRaw, fracPart, spec, NONE);
-              CharBuf.contents buf
+              CharBuf.toString buf
             end
         | SOME _ =>
             let
@@ -1167,7 +1167,7 @@ struct
             in
               if emitMinus andalso not isRoundedZero then CharBuf.pushChar (buf, #"-") else ();
               formatMantissaAndExp (buf, intStrRaw, fracPart, spec, SOME finalE);
-              CharBuf.contents buf
+              CharBuf.toString buf
             end
       end
   end
@@ -1205,7 +1205,7 @@ struct
         else if Char.toLower (String.sub (pat, i)) = ch then 1 + runLen (i + 1, ch)
         else 0
       fun loop i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let
             val c = String.sub (pat, i)
@@ -1254,7 +1254,7 @@ struct
         | _ => ()
     in
       List.app emit toks;
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun formatSectionRational (sec : compiled_section, emitMinus : bool, mag : Rational.t) : string =

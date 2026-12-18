@@ -104,7 +104,7 @@ struct
      build file); view=NAME marks the seals of a view of the Basis Library,
      and preprocess=NAME puts a file in the class of a preprocessor *)
   fun knownAnnotation (a : string) : bool =
-    List.exists (fn k => k = a) ["allowPrim", "noWarnings", "always", "demand", "seal", "final", "host=swap", "host=no", "host=only", "prelude"]
+    List.exists (fn k => k = a) ["allowPrim", "allowAddress", "noWarnings", "always", "demand", "seal", "final", "host=swap", "host=no", "host=only", "prelude"]
     orelse isSome (Source.modeNamed a)
     orelse (String.isPrefix "view=" a andalso BasisManifest.identifier (String.extract (a, 5, NONE)))
     orelse (String.isPrefix "preprocess=" a andalso BasisManifest.identifier (String.extract (a, 11, NONE)))

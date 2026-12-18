@@ -611,7 +611,7 @@ struct
                 case RelCol.showOptAt (cd, r) of
                   NONE => "\001NULL"
                 | SOME s => "\002" ^ s) colList)
-          val delCounts : int ref StringTable.table = StringTable.create (Int.max (8, nDel * 2))
+          val delCounts : int ref StringTable.table = StringTable.new (Int.max (8, nDel * 2))
           val () =
             let
               fun scanDel r =

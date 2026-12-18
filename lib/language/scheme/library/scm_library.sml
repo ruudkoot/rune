@@ -509,7 +509,7 @@ struct
                   val prev = Option.getOpt (StringMap.find (!outOrigins, outNm), StringSet.empty)
                   val updated = StringSet.add (prev, origNm)
                 in
-                  if StringSet.numItems updated > 1 then
+                  if StringSet.size updated > 1 then
                     fail (sp, "import rename: collision on target identifier \"" ^ outNm ^ "\"")
                   else
                     outOrigins := StringMap.insert (!outOrigins, outNm, updated)
@@ -1033,7 +1033,7 @@ struct
         | C.RaiseContinuable (ex, _) => walk ex
       val () = walk e
     in
-      StringMap.listItems (!seen)
+      StringMap.values (!seen)
     end
 
   fun substPromotedVars (promoted : (C.lib_ref * int * string) IntMap.map, exp : C.core_exp) : C.core_exp =
@@ -1480,7 +1480,7 @@ struct
                     else ()
               end) matches
         in
-          List.map #1 (IntMap.listItems (!byPhase))
+          List.map #1 (IntMap.values (!byPhase))
         end
 
       fun probeDefineStamp (nm : string) : int option =
@@ -1918,7 +1918,7 @@ struct
             else ()
           end) rootImports
 
-      val allLibs = StringMap.listItems (!loadedLibs)
+      val allLibs = StringMap.values (!loadedLibs)
       (* Keep only libs that are actually loaded as source libraries (exclude builtins from topoSort) *)
       val filteredRootDeps = List.rev (!rootDepNamesRev)
     in

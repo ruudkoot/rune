@@ -3,7 +3,7 @@
    Margin Period of Risk (MPoR), exposure profiles (EPE/ENE/EffEPE/PFE),
    CVA/DVA/FCA/FBA/ColVA/MVA, and pre-deal marginal incremental XVA.
 
-   Area: Finance *)
+   Area: Mathematics, time, and finance *)
 signature XVA =
 sig
   (* Linearized XVA valuation scope controlling bilateral survival conditioning and funding terms. *)

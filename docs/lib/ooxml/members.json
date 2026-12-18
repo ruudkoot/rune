@@ -1,0 +1,2386 @@
+{
+ "signatures": {
+  "OOXML": {
+   "doc": "Unified high-level facade over `lib/opc` and `lib/ooxml` for auto-detecting,\ninspecting, extracting text from, converting conformance classes, and\npretty-printing `.docx`, `.xlsx`, `.pptx`, macro-enabled, template, and\nFlat OPC packages.\n\n",
+   "page": "sig/OOXML.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "doc_kind",
+     "spec": "datatype doc_kind =\n    WordDocument\n  | WordMacroDocument\n  | WordTemplate\n  | WordMacroTemplate\n  | ExcelWorkbook\n  | ExcelMacroWorkbook\n  | ExcelTemplate\n  | ExcelMacroTemplate\n  | PowerPointPresentation\n  | PowerPointMacroPresentation\n  | PowerPointTemplate\n  | PowerPointSlideshow\n  | OtherOpc of string",
+     "doc": "Detected OOXML document family and macro/template kind.\n\n",
+     "page": "sig/OOXML.md#type-doc_kind"
+    },
+    {
+     "kind": "type",
+     "name": "summary",
+     "spec": "type summary = {\n  kind : doc_kind,\n  conformance : OoxmlNs.conformance,\n  hasMacros : bool,\n  signed : bool,\n  partCount : int,\n  coreProperties : OpcProps.core_properties option,\n  appProperties : OpcProps.app_properties option\n}",
+     "doc": "High-level package summary returned by `summarize`.\n\n",
+     "page": "sig/OOXML.md#type-summary"
+    },
+    {
+     "kind": "val",
+     "name": "detectKind",
+     "spec": "val detectKind : Opc.package -> doc_kind",
+     "doc": "`detectKind pkg` inspects the main document part's Content Type to classify `pkg`.\n\n",
+     "page": "sig/OOXML.md#val-detectkind"
+    },
+    {
+     "kind": "val",
+     "name": "kindName",
+     "spec": "val kindName : doc_kind -> string",
+     "doc": "`kindName k` returns a readable label for `k`.\n\n",
+     "page": "sig/OOXML.md#val-kindname"
+    },
+    {
+     "kind": "val",
+     "name": "summarize",
+     "spec": "val summarize : Opc.package -> summary",
+     "doc": "`summarize pkg` returns a structured overview of `pkg`.\n\n",
+     "page": "sig/OOXML.md#val-summarize"
+    },
+    {
+     "kind": "val",
+     "name": "extractText",
+     "spec": "val extractText : Opc.package -> string",
+     "doc": "`extractText pkg` extracts readable plain text from any `.docx`, `.xlsx`, or `.pptx` package.\n\n",
+     "page": "sig/OOXML.md#val-extracttext"
+    },
+    {
+     "kind": "val",
+     "name": "convertConformance",
+     "spec": "val convertConformance : OoxmlNs.conformance -> Opc.package -> Word8Vector.vector",
+     "doc": "`convertConformance target pkg` converts `pkg` between Strict and Transitional conformance.\n\nRewrites all OOXML namespace and relationship URIs to `target` and returns the new ZIP bytes.\n\n",
+     "page": "sig/OOXML.md#val-convertconformance"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : Opc.package -> unit Pretty.doc",
+     "doc": "`toPretty pkg` renders a readable summary and content overview as a `unit Pretty.doc`.\n\n",
+     "page": "sig/OOXML.md#val-topretty"
+    }
+   ]
+  },
+  "OOXML_CHART": {
+   "doc": "DrawingML Charts (`c:`, ISO/IEC 29500-1 section 21.2) and Office 2016+\nChartEx (`cx:`) reader, creator, and updater.\n\n",
+   "page": "sig/OOXML_CHART.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "chart_kind",
+     "spec": "datatype chart_kind =\n    BarChart of {direction : string, grouping : string}\n  | Bar3dChart\n  | LineChart of {grouping : string}\n  | Line3dChart\n  | PieChart\n  | Pie3dChart\n  | DoughnutChart\n  | OfPieChart\n  | AreaChart of {grouping : string}\n  | Area3dChart\n  | ScatterChart of {style : string}\n  | BubbleChart\n  | RadarChart\n  | StockChart\n  | SurfaceChart\n  | Surface3dChart\n  | ChartEx of string",
+     "doc": "All 16 ECMA-376 standard chart families plus Office 2016+ ChartEx (`cx:`).\n\n",
+     "page": "sig/OOXML_CHART.md#type-chart_kind"
+    },
+    {
+     "kind": "type",
+     "name": "string_data",
+     "spec": "type string_data = {\n  formula : string option,\n  values : (int * string) list\n}",
+     "doc": "String series reference / cache (`c:strRef` / `c:strLit` / `c:strCache`).\n\n",
+     "page": "sig/OOXML_CHART.md#type-string_data"
+    },
+    {
+     "kind": "type",
+     "name": "num_data",
+     "spec": "type num_data = {\n  formula : string option,\n  formatCode : string option,\n  values : (int * real) list\n}",
+     "doc": "Numeric series reference / cache (`c:numRef` / `c:numLit` / `c:numCache`).\n\n",
+     "page": "sig/OOXML_CHART.md#type-num_data"
+    },
+    {
+     "kind": "type",
+     "name": "series",
+     "spec": "type series = {\n  idx : int,\n  order : int,\n  name : string_data option,\n  categories : string_data option,\n  values : num_data option,\n  xValues : num_data option,\n  bubbleSizes : num_data option,\n  raw : Xml.element option\n}",
+     "doc": "One chart data series (`c:ser`).\n\n",
+     "page": "sig/OOXML_CHART.md#type-series"
+    },
+    {
+     "kind": "type",
+     "name": "axis",
+     "spec": "type axis = {\n  id : int,\n  kind : string,\n  position : string,\n  title : string option,\n  numFmt : string option,\n  crossAx : int,\n  minVal : real option,\n  maxVal : real option,\n  raw : Xml.element option\n}",
+     "doc": "One chart axis (`c:catAx`, `c:valAx`, `c:dateAx`, `c:serAx`).\n\n",
+     "page": "sig/OOXML_CHART.md#type-axis"
+    },
+    {
+     "kind": "type",
+     "name": "chart",
+     "spec": "type chart = {\n  title : string option,\n  plots : (chart_kind * series list) list,\n  axes : axis list,\n  legendPos : string option,\n  externalDataRelId : string option,\n  raw : Xml.document option\n}",
+     "doc": "Parsed DrawingML ChartSpace (`c:chartSpace` or `cx:chartSpace`).\n\n",
+     "page": "sig/OOXML_CHART.md#type-chart"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : Xml.document -> chart",
+     "doc": "`parse doc` parses a `c:chartSpace` or `cx:chartSpace` XML document.\n\n",
+     "page": "sig/OOXML_CHART.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "write",
+     "spec": "val write : OoxmlNs.conformance -> chart -> Xml.document",
+     "doc": "`write conf ch` serializes `ch` into a schema-valid `c:chartSpace` XML document.\n\n",
+     "page": "sig/OOXML_CHART.md#val-write"
+    },
+    {
+     "kind": "val",
+     "name": "updateSeriesValues",
+     "spec": "val updateSeriesValues : {seriesIdx : int, values : real list, formula : string option} -> chart -> chart",
+     "doc": "`updateSeriesValues spec ch` updates cached values and optional formula on series `seriesIdx`.\n\n",
+     "page": "sig/OOXML_CHART.md#val-updateseriesvalues"
+    }
+   ]
+  },
+  "OOXML_COLOR": {
+   "doc": "DrawingML, WordprocessingML, and SpreadsheetML color model, all 28 DrawingML\ncolor transforms, Theme color/font/format schemes, and `lib/color` bridge.\n\n",
+   "page": "sig/OOXML_COLOR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "scheme_slot",
+     "spec": "datatype scheme_slot =\n    Dk1 | Lt1 | Dk2 | Lt2\n  | Accent1 | Accent2 | Accent3 | Accent4 | Accent5 | Accent6\n  | Hlink | FolHlink\n  | Bg1 | Tx1 | Bg2 | Tx2 | PhClr",
+     "doc": "DrawingML Theme color scheme slots (`ST_SchemeColorVal`).\n\n",
+     "page": "sig/OOXML_COLOR.md#type-scheme_slot"
+    },
+    {
+     "kind": "datatype",
+     "name": "color_transform",
+     "spec": "datatype color_transform =\n    Tint of real | Shade of real\n  | Alpha of real | AlphaMod of real | AlphaOff of real\n  | Hue of real | HueMod of real | HueOff of real\n  | Sat of real | SatMod of real | SatOff of real\n  | Lum of real | LumMod of real | LumOff of real\n  | Red of real | RedMod of real | RedOff of real\n  | Green of real | GreenMod of real | GreenOff of real\n  | Blue of real | BlueMod of real | BlueOff of real\n  | Comp | Inv | Gray | Gamma | InvGamma",
+     "doc": "All 28 ECMA-376 section 20.1.2.3 DrawingML color transform modifiers.\n\n",
+     "page": "sig/OOXML_COLOR.md#type-color_transform"
+    },
+    {
+     "kind": "datatype",
+     "name": "color_spec",
+     "spec": "datatype color_spec =\n    Srgb of string * color_transform list\n  | Scrgb of {r : real, g : real, b : real, transforms : color_transform list}\n  | Hsl of {h : real, s : real, l : real, transforms : color_transform list}\n  | Preset of string * color_transform list\n  | System of {name : string, lastClr : string option, transforms : color_transform list}\n  | Scheme of scheme_slot * color_transform list\n  | ExcelIndexed of int * real option",
+     "doc": "Unified OOXML color specification.\n\n",
+     "page": "sig/OOXML_COLOR.md#type-color_spec"
+    },
+    {
+     "kind": "type",
+     "name": "font_collection",
+     "spec": "type font_collection = {\n  latin : string,\n  eastAsia : string,\n  complexScript : string,\n  scripts : (string * string) list\n}",
+     "doc": "Major or minor font collection inside `theme/theme1.xml`.\n\n",
+     "page": "sig/OOXML_COLOR.md#type-font_collection"
+    },
+    {
+     "kind": "type",
+     "name": "theme",
+     "spec": "type theme = {\n  name : string,\n  clrSchemeName : string,\n  colors : (scheme_slot * color_spec) list,\n  fontSchemeName : string,\n  majorFont : font_collection,\n  minorFont : font_collection,\n  raw : Xml.document option\n}",
+     "doc": "Parsed DrawingML Theme (`a:theme`).\n\n",
+     "page": "sig/OOXML_COLOR.md#type-theme"
+    },
+    {
+     "kind": "type",
+     "name": "color_map",
+     "spec": "type color_map = (scheme_slot * scheme_slot) list",
+     "doc": "Color map remapping logical `bg1`/`tx1`/`bg2`/`tx2` slots onto theme slots.\n\n",
+     "page": "sig/OOXML_COLOR.md#type-color_map"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOfficeTheme",
+     "spec": "val defaultOfficeTheme : theme",
+     "doc": "Standard Office theme (`Office` palette + `Calibri`/`Calibri Light`).\n\n",
+     "page": "sig/OOXML_COLOR.md#val-defaultofficetheme"
+    },
+    {
+     "kind": "val",
+     "name": "parseTheme",
+     "spec": "val parseTheme : Xml.document -> theme",
+     "doc": "`parseTheme doc` parses `a:theme` (`theme/theme1.xml`).\n\n",
+     "page": "sig/OOXML_COLOR.md#val-parsetheme"
+    },
+    {
+     "kind": "val",
+     "name": "writeTheme",
+     "spec": "val writeTheme : OoxmlNs.conformance -> theme -> Xml.document",
+     "doc": "`writeTheme conf th` serializes `th` into a schema-valid `a:theme` XML document.\n\n",
+     "page": "sig/OOXML_COLOR.md#val-writetheme"
+    },
+    {
+     "kind": "val",
+     "name": "parseColorElement",
+     "spec": "val parseColorElement : Xml.element -> color_spec option",
+     "doc": "`parseColorElement el` parses any DrawingML color element (`a:srgbClr`, `a:schemeClr`, `a:prstClr`, etc.).\n\n",
+     "page": "sig/OOXML_COLOR.md#val-parsecolorelement"
+    },
+    {
+     "kind": "val",
+     "name": "writeColorElement",
+     "spec": "val writeColorElement : OoxmlNs.conformance -> color_spec -> Xml.element",
+     "doc": "`writeColorElement conf spec` serializes `spec` into a DrawingML color element.\n\n",
+     "page": "sig/OOXML_COLOR.md#val-writecolorelement"
+    },
+    {
+     "kind": "val",
+     "name": "resolve",
+     "spec": "val resolve : {theme : theme option, colorMap : color_map, phClr : Color.t option} -> color_spec -> Color.t",
+     "doc": "`resolve ctx spec` evaluates theme lookup, color mapping, Excel tinting,\nand all 28 DrawingML transforms directly into `lib/color` `Color.t`.\n\n**Example** `Color.toHex6 (resolve {theme = NONE, colorMap = [], phClr = NONE} (Srgb (\"4472C4\", []))) = \"#4472c4\"`\n\n",
+     "page": "sig/OOXML_COLOR.md#val-resolve"
+    },
+    {
+     "kind": "val",
+     "name": "presetColor",
+     "spec": "val presetColor : string -> Color.t option",
+     "doc": "`presetColor name` resolves any of the 140 DrawingML `ST_PresetColorVal` names to `Color.t`.\n\n",
+     "page": "sig/OOXML_COLOR.md#val-presetcolor"
+    },
+    {
+     "kind": "val",
+     "name": "excelIndexedColor",
+     "spec": "val excelIndexedColor : int -> Color.t option",
+     "doc": "`excelIndexedColor idx` resolves legacy 64-entry Excel indexed color palette (`0..63`) to `Color.t`.\n\n",
+     "page": "sig/OOXML_COLOR.md#val-excelindexedcolor"
+    }
+   ]
+  },
+  "OOXML_DOCX": {
+   "doc": "ISO/IEC 29500-1 section 17 &amp; Part 4 WordprocessingML (`.docx`, `.docm`,\n`.dotx`, `.dotm`) reader, style/numbering cascade resolver, creator, and\nlossless surgical updater (`editor`).\n\n",
+   "page": "sig/OOXML_DOCX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document",
+     "doc": "An open WordprocessingML document.\n\n",
+     "page": "sig/OOXML_DOCX.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "editor",
+     "spec": "type editor",
+     "doc": "Mutable lossless surgical editor for creating or updating `.docx`/`.docm` files.\n\n",
+     "page": "sig/OOXML_DOCX.md#type-editor"
+    },
+    {
+     "kind": "type",
+     "name": "run_props",
+     "spec": "type run_props = {\n  styleId : string option,\n  bold : bool option,\n  italic : bool option,\n  underline : string option,\n  strike : bool option,\n  smallCaps : bool option,\n  allCaps : bool option,\n  vanish : bool option,\n  fontAscii : string option,\n  fontHAnsi : string option,\n  fontEastAsia : string option,\n  fontCs : string option,\n  sizeHalfPt : int option,\n  color : string option,\n  highlight : string option,\n  vertAlign : string option,\n  lang : string option,\n  rtl : bool option,\n  raw : Xml.element option\n}",
+     "doc": "Run formatting properties (`w:rPr`).\n\n",
+     "page": "sig/OOXML_DOCX.md#type-run_props"
+    },
+    {
+     "kind": "val",
+     "name": "emptyRunProps",
+     "spec": "val emptyRunProps : run_props",
+     "doc": "Default empty `run_props` record with all fields `NONE`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-emptyrunprops"
+    },
+    {
+     "kind": "datatype",
+     "name": "run_item",
+     "spec": "datatype run_item =\n    RText of string\n  | RTab\n  | RBreak of string\n  | RCr\n  | RSoftHyphen\n  | RNoBreakHyphen\n  | RSym of {font : string, charHex : string}\n  | RDrawing of OoxmlDrawing.word_drawing\n  | RPict of OoxmlDrawing.vml_shape\n  | RFootnoteRef of int\n  | REndnoteRef of int\n  | RCommentRef of int\n  | RFldChar of {kind : string, dirty : bool}\n  | RInstrText of string\n  | RDelText of string\n  | RPageNum\n  | RRaw of Xml.element",
+     "doc": "One child item inside a WordprocessingML run (`w:r`).\n\n",
+     "page": "sig/OOXML_DOCX.md#type-run_item"
+    },
+    {
+     "kind": "type",
+     "name": "run",
+     "spec": "type run = {\n  props : run_props,\n  items : run_item list,\n  raw : Xml.element option\n}",
+     "doc": "A WordprocessingML run (`w:r`).\n\n",
+     "page": "sig/OOXML_DOCX.md#type-run"
+    },
+    {
+     "kind": "datatype",
+     "name": "inline_node",
+     "spec": "datatype inline_node =\n    IRun of run\n  | IHyperlink of {relId : string option, anchor : string option, tooltip : string option, children : inline_node list, raw : Xml.element option}\n  | ISimpleField of {instr : string, children : inline_node list, raw : Xml.element option}\n  | IMath of OoxmlMath.math_expr\n  | IBookmarkStart of {id : int, name : string}\n  | IBookmarkEnd of int\n  | ICommentRangeStart of int\n  | ICommentRangeEnd of int\n  | IIns of {id : int, author : string, date : string option, children : inline_node list}\n  | IDel of {id : int, author : string, date : string option, children : inline_node list}\n  | ISdtInline of {tag : string option, alias : string option, xpathBinding : string option, children : inline_node list, raw : Xml.element option}\n  | IRaw of Xml.element",
+     "doc": "Inline child inside a WordprocessingML paragraph (`w:p`).\n\n",
+     "page": "sig/OOXML_DOCX.md#type-inline_node"
+    },
+    {
+     "kind": "type",
+     "name": "para_props",
+     "spec": "type para_props = {\n  styleId : string option,\n  align : string option,\n  outlineLvl : int option,\n  numId : int option,\n  ilvl : int option,\n  spaceBeforeTwip : int option,\n  spaceAfterTwip : int option,\n  lineSpacingTwip : int option,\n  indentLeftTwip : int option,\n  indentRightTwip : int option,\n  indentFirstLineTwip : int option,\n  keepNext : bool option,\n  keepLines : bool option,\n  pageBreakBefore : bool option,\n  bidi : bool option,\n  raw : Xml.element option\n}",
+     "doc": "Paragraph formatting properties (`w:pPr`).\n\n",
+     "page": "sig/OOXML_DOCX.md#type-para_props"
+    },
+    {
+     "kind": "val",
+     "name": "emptyParaProps",
+     "spec": "val emptyParaProps : para_props",
+     "doc": "Default empty `para_props` record with all fields `NONE`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-emptyparaprops"
+    },
+    {
+     "kind": "type",
+     "name": "paragraph",
+     "spec": "type paragraph = {\n  props : para_props,\n  inlines : inline_node list,\n  raw : Xml.element option\n}",
+     "doc": "A WordprocessingML paragraph (`w:p`).\n\n",
+     "page": "sig/OOXML_DOCX.md#type-paragraph"
+    },
+    {
+     "kind": "type",
+     "name": "table_cell_data",
+     "spec": "type 'b table_cell_data = {\n  gridSpan : int,\n  vMerge : string option,\n  widthTwip : int option,\n  blocks : 'b list,\n  raw : Xml.element option\n}",
+     "doc": "Parameterized table cell record (`SML '97` forbids `withtype` inside signatures).\n\n",
+     "page": "sig/OOXML_DOCX.md#type-table_cell_data"
+    },
+    {
+     "kind": "type",
+     "name": "table_row_data",
+     "spec": "type 'b table_row_data = {\n  isHeader : bool,\n  cantSplit : bool,\n  cells : 'b table_cell_data list,\n  raw : Xml.element option\n}",
+     "doc": "Parameterized table row record.\n\n",
+     "page": "sig/OOXML_DOCX.md#type-table_row_data"
+    },
+    {
+     "kind": "type",
+     "name": "table_data",
+     "spec": "type 'b table_data = {\n  styleId : string option,\n  gridColsTwip : int list,\n  rows : 'b table_row_data list,\n  raw : Xml.element option\n}",
+     "doc": "Parameterized table record.\n\n",
+     "page": "sig/OOXML_DOCX.md#type-table_data"
+    },
+    {
+     "kind": "datatype",
+     "name": "block",
+     "spec": "datatype block =\n    BParagraph of paragraph\n  | BTable of block table_data\n  | BSdtBlock of {tag : string option, alias : string option, xpathBinding : string option, blocks : block list, raw : Xml.element option}\n  | BRaw of Xml.element",
+     "doc": "Block-level element inside a WordprocessingML body, table cell, header, footer, or note.\n\n",
+     "page": "sig/OOXML_DOCX.md#type-block"
+    },
+    {
+     "kind": "type",
+     "name": "table_cell",
+     "spec": "type table_cell = block table_cell_data",
+     "doc": "A WordprocessingML table cell (`w:tc`).\n\n",
+     "page": "sig/OOXML_DOCX.md#type-table_cell"
+    },
+    {
+     "kind": "type",
+     "name": "table_row",
+     "spec": "type table_row = block table_row_data",
+     "doc": "A WordprocessingML table row (`w:tr`).\n\n",
+     "page": "sig/OOXML_DOCX.md#type-table_row"
+    },
+    {
+     "kind": "type",
+     "name": "table",
+     "spec": "type table = block table_data",
+     "doc": "A WordprocessingML table (`w:tbl`).\n\n",
+     "page": "sig/OOXML_DOCX.md#type-table"
+    },
+    {
+     "kind": "type",
+     "name": "section_props",
+     "spec": "type section_props = {\n  pageWidthTwip : int,\n  pageHeightTwip : int,\n  landscape : bool,\n  marginTopTwip : int,\n  marginBottomTwip : int,\n  marginLeftTwip : int,\n  marginRightTwip : int,\n  differentFirstPage : bool,\n  headerRels : (string * string) list,\n  footerRels : (string * string) list,\n  raw : Xml.element option\n}",
+     "doc": "Page section properties (`w:sectPr`).\n\n",
+     "page": "sig/OOXML_DOCX.md#type-section_props"
+    },
+    {
+     "kind": "type",
+     "name": "comment",
+     "spec": "type comment = {\n  id : int,\n  author : string,\n  initials : string option,\n  date : DateTime.instant option,\n  paraId : string option,\n  parentParaId : string option,\n  resolved : bool,\n  blocks : block list\n}",
+     "doc": "Comment or Office 365 threaded comment (`word/comments.xml` and extended comments).\n\n",
+     "page": "sig/OOXML_DOCX.md#type-comment"
+    },
+    {
+     "kind": "type",
+     "name": "note",
+     "spec": "type note = {id : int, noteType : string option, blocks : block list}",
+     "doc": "Footnote or endnote (`word/footnotes.xml` / `word/endnotes.xml`).\n\n",
+     "page": "sig/OOXML_DOCX.md#type-note"
+    },
+    {
+     "kind": "type",
+     "name": "style_def",
+     "spec": "type style_def = {\n  id : string,\n  kind : string,\n  name : string option,\n  basedOn : string option,\n  isDefault : bool,\n  pPr : para_props option,\n  rPr : run_props option\n}",
+     "doc": "Style definition from `word/styles.xml`.\n\n",
+     "page": "sig/OOXML_DOCX.md#type-style_def"
+    },
+    {
+     "kind": "val",
+     "name": "fromPackage",
+     "spec": "val fromPackage : Opc.package -> document",
+     "doc": "`fromPackage pkg` wraps an open OPC package as a WordprocessingML document.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-frompackage"
+    },
+    {
+     "kind": "val",
+     "name": "openBytes",
+     "spec": "val openBytes : Word8Vector.vector -> document",
+     "doc": "`openBytes data` opens a `.docx`/`.docm` document from raw ZIP bytes.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-openbytes"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> document",
+     "doc": "`openFile path` opens a `.docx`/`.docm` document from disk.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : document -> unit",
+     "doc": "`close doc` closes any owned underlying package handle.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "packageOf",
+     "spec": "val packageOf : document -> Opc.package",
+     "doc": "`packageOf doc` returns the underlying `Opc.package`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-packageof"
+    },
+    {
+     "kind": "val",
+     "name": "conformanceOf",
+     "spec": "val conformanceOf : document -> OoxmlNs.conformance",
+     "doc": "`conformanceOf doc` returns whether `doc` is `Strict` or `Transitional`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-conformanceof"
+    },
+    {
+     "kind": "val",
+     "name": "bodyBlocks",
+     "spec": "val bodyBlocks : document -> block list",
+     "doc": "`bodyBlocks doc` returns all top-level block elements in `w:body`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-bodyblocks"
+    },
+    {
+     "kind": "val",
+     "name": "finalSection",
+     "spec": "val finalSection : document -> section_props",
+     "doc": "`finalSection doc` returns the trailing document `w:sectPr` page layout.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-finalsection"
+    },
+    {
+     "kind": "val",
+     "name": "styles",
+     "spec": "val styles : document -> style_def list",
+     "doc": "`styles doc` returns all style definitions parsed from `word/styles.xml`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-styles"
+    },
+    {
+     "kind": "val",
+     "name": "resolveParaProps",
+     "spec": "val resolveParaProps : document -> paragraph -> para_props",
+     "doc": "`resolveParaProps doc p` resolves effective paragraph properties through the style cascade.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-resolveparaprops"
+    },
+    {
+     "kind": "val",
+     "name": "resolveRunProps",
+     "spec": "val resolveRunProps : document -> paragraph * run -> run_props",
+     "doc": "`resolveRunProps doc (p, r)` resolves effective run properties through character, paragraph, and default styles.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-resolverunprops"
+    },
+    {
+     "kind": "val",
+     "name": "resolveNumberLabel",
+     "spec": "val resolveNumberLabel : document -> {numId : int, ilvl : int, counters : int list} -> string option",
+     "doc": "`resolveNumberLabel doc spec` formats the list counter label for `numId`/`ilvl`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-resolvenumberlabel"
+    },
+    {
+     "kind": "val",
+     "name": "headers",
+     "spec": "val headers : document -> (string * block list) list",
+     "doc": "`headers doc` returns all linked `(kind, blocks)` headers for the final section.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-headers"
+    },
+    {
+     "kind": "val",
+     "name": "footers",
+     "spec": "val footers : document -> (string * block list) list",
+     "doc": "`footers doc` returns all linked `(kind, blocks)` footers for the final section.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-footers"
+    },
+    {
+     "kind": "val",
+     "name": "footnotes",
+     "spec": "val footnotes : document -> note list",
+     "doc": "`footnotes doc` returns all footnotes from `word/footnotes.xml`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-footnotes"
+    },
+    {
+     "kind": "val",
+     "name": "endnotes",
+     "spec": "val endnotes : document -> note list",
+     "doc": "`endnotes doc` returns all endnotes from `word/endnotes.xml`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-endnotes"
+    },
+    {
+     "kind": "val",
+     "name": "comments",
+     "spec": "val comments : document -> comment list",
+     "doc": "`comments doc` returns all comments and Office 365 threaded comments.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-comments"
+    },
+    {
+     "kind": "val",
+     "name": "theme",
+     "spec": "val theme : document -> OoxmlColor.theme option",
+     "doc": "`theme doc` parses the document theme if present.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-theme"
+    },
+    {
+     "kind": "val",
+     "name": "charts",
+     "spec": "val charts : document -> (OpcUri.part_name * OoxmlChart.chart) list",
+     "doc": "`charts doc` returns all DrawingML charts linked from the main document part.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-charts"
+    },
+    {
+     "kind": "val",
+     "name": "hasMacros",
+     "spec": "val hasMacros : document -> bool",
+     "doc": "`hasMacros doc` is `true` iff a VBA macro project part is linked.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-hasmacros"
+    },
+    {
+     "kind": "val",
+     "name": "extractText",
+     "spec": "val extractText : document -> string",
+     "doc": "`extractText doc` extracts readable plain text from all body paragraphs, tables, and math.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-extracttext"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : document -> unit Pretty.doc",
+     "doc": "`toPretty doc` renders a human-readable document summary as a `unit Pretty.doc`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-topretty"
+    },
+    {
+     "kind": "val",
+     "name": "simpleParagraph",
+     "spec": "val simpleParagraph : string -> paragraph",
+     "doc": "`simpleParagraph s` builds a plain unstyled paragraph containing text `s`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-simpleparagraph"
+    },
+    {
+     "kind": "val",
+     "name": "styledParagraph",
+     "spec": "val styledParagraph : {styleId : string option, runs : run list} -> paragraph",
+     "doc": "`styledParagraph spec` builds a paragraph with optional `styleId` and explicit `runs`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-styledparagraph"
+    },
+    {
+     "kind": "val",
+     "name": "simpleRun",
+     "spec": "val simpleRun : string -> run",
+     "doc": "`simpleRun s` builds a plain unstyled text run containing `s`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-simplerun"
+    },
+    {
+     "kind": "val",
+     "name": "simpleTable",
+     "spec": "val simpleTable : string list list -> table",
+     "doc": "`simpleTable rows` builds a simple bordered table from string rows.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-simpletable"
+    },
+    {
+     "kind": "val",
+     "name": "createEditor",
+     "spec": "val createEditor : {conformance : OoxmlNs.conformance} -> editor",
+     "doc": "`createEditor {conformance}` creates a fresh schema-valid WordprocessingML editor.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-createeditor"
+    },
+    {
+     "kind": "val",
+     "name": "editDocument",
+     "spec": "val editDocument : document -> editor",
+     "doc": "`editDocument doc` opens a lossless surgical edit session over `doc`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-editdocument"
+    },
+    {
+     "kind": "val",
+     "name": "editBytes",
+     "spec": "val editBytes : Word8Vector.vector -> editor",
+     "doc": "`editBytes data` opens a lossless surgical edit session from raw `.docx` bytes.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-editbytes"
+    },
+    {
+     "kind": "val",
+     "name": "editFile",
+     "spec": "val editFile : string -> editor",
+     "doc": "`editFile path` opens a lossless surgical edit session over an on-disk `.docx` file.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-editfile"
+    },
+    {
+     "kind": "val",
+     "name": "closeEditor",
+     "spec": "val closeEditor : editor -> unit",
+     "doc": "`closeEditor ed` releases any owned package handle.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-closeeditor"
+    },
+    {
+     "kind": "val",
+     "name": "opcEditorOf",
+     "spec": "val opcEditorOf : editor -> Opc.editor",
+     "doc": "`opcEditorOf ed` returns the underlying `Opc.editor` for properties, signing, or custom parts.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-opceditorof"
+    },
+    {
+     "kind": "val",
+     "name": "appendParagraph",
+     "spec": "val appendParagraph : editor -> paragraph -> unit",
+     "doc": "`appendParagraph ed p` appends `p` before the trailing `w:sectPr`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-appendparagraph"
+    },
+    {
+     "kind": "val",
+     "name": "insertParagraphAt",
+     "spec": "val insertParagraphAt : editor -> int * paragraph -> unit",
+     "doc": "`insertParagraphAt ed (idx, p)` inserts `p` at 0-based body index `idx`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-insertparagraphat"
+    },
+    {
+     "kind": "val",
+     "name": "appendTable",
+     "spec": "val appendTable : editor -> table -> unit",
+     "doc": "`appendTable ed t` appends table `t` before the trailing `w:sectPr`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-appendtable"
+    },
+    {
+     "kind": "val",
+     "name": "setTableCellText",
+     "spec": "val setTableCellText : editor -> {tableIndex : int, row : int, col : int, text : string} -> unit",
+     "doc": "`setTableCellText ed spec` replaces the text of `(row, col)` in table `tableIndex`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-settablecelltext"
+    },
+    {
+     "kind": "val",
+     "name": "replaceText",
+     "spec": "val replaceText : editor -> {find : string, replace : string} -> int",
+     "doc": "`replaceText ed {find, replace}` replaces all occurrences of `find` in text runs, returning the replacement count.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-replacetext"
+    },
+    {
+     "kind": "val",
+     "name": "fillMergeFields",
+     "spec": "val fillMergeFields : editor -> (string * string) list -> int",
+     "doc": "`fillMergeFields ed bindings` populates `MERGEFIELD` fields matching `bindings`, returning the count filled.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-fillmergefields"
+    },
+    {
+     "kind": "val",
+     "name": "setSdtTextByTag",
+     "spec": "val setSdtTextByTag : editor -> {tag : string, text : string} -> int",
+     "doc": "`setSdtTextByTag ed {tag, text}` updates content controls tagged `tag`, returning the count updated.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-setsdttextbytag"
+    },
+    {
+     "kind": "val",
+     "name": "addImage",
+     "spec": "val addImage : editor -> {bytes : Word8Vector.vector, name : string, descr : string, cx : OoxmlUnit.emu option, cy : OoxmlUnit.emu option} -> OoxmlDrawing.word_drawing",
+     "doc": "`addImage ed spec` embeds PNG/JPEG/TIFF bytes into `word/media/` and returns an inline `word_drawing`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-addimage"
+    },
+    {
+     "kind": "val",
+     "name": "addComment",
+     "spec": "val addComment : editor -> {author : string, initials : string option, date : DateTime.instant option, text : string} -> int",
+     "doc": "`addComment ed spec` adds a comment to `word/comments.xml` and returns its allocated ID.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-addcomment"
+    },
+    {
+     "kind": "val",
+     "name": "addFootnote",
+     "spec": "val addFootnote : editor -> string -> int",
+     "doc": "`addFootnote ed text` adds a footnote to `word/footnotes.xml` and returns its allocated ID.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-addfootnote"
+    },
+    {
+     "kind": "val",
+     "name": "setHeader",
+     "spec": "val setHeader : editor -> {kind : string, blocks : block list} -> unit",
+     "doc": "`setHeader ed {kind, blocks}` writes and links a section header (`\"default\"`, `\"first\"`, or `\"even\"`).\n\n",
+     "page": "sig/OOXML_DOCX.md#val-setheader"
+    },
+    {
+     "kind": "val",
+     "name": "setFooter",
+     "spec": "val setFooter : editor -> {kind : string, blocks : block list} -> unit",
+     "doc": "`setFooter ed {kind, blocks}` writes and links a section footer (`\"default\"`, `\"first\"`, or `\"even\"`).\n\n",
+     "page": "sig/OOXML_DOCX.md#val-setfooter"
+    },
+    {
+     "kind": "val",
+     "name": "acceptAllRevisions",
+     "spec": "val acceptAllRevisions : editor -> int",
+     "doc": "`acceptAllRevisions ed` unwraps all `w:ins` and deletes all `w:del` tracked changes, returning the count.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-acceptallrevisions"
+    },
+    {
+     "kind": "val",
+     "name": "rejectAllRevisions",
+     "spec": "val rejectAllRevisions : editor -> int",
+     "doc": "`rejectAllRevisions ed` deletes all `w:ins` and restores all `w:del` tracked changes, returning the count.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-rejectallrevisions"
+    },
+    {
+     "kind": "val",
+     "name": "commitToBytes",
+     "spec": "val commitToBytes : Opc.write_options -> editor -> Word8Vector.vector",
+     "doc": "`commitToBytes opts ed` writes the updated `.docx` package to a byte vector.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-committobytes"
+    },
+    {
+     "kind": "val",
+     "name": "commitToFile",
+     "spec": "val commitToFile : Opc.write_options -> editor -> string -> unit",
+     "doc": "`commitToFile opts ed path` writes the updated `.docx` package to `path`.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-committofile"
+    },
+    {
+     "kind": "val",
+     "name": "commitAtomic",
+     "spec": "val commitAtomic : Opc.write_options -> editor -> string -> unit",
+     "doc": "`commitAtomic opts ed path` atomically replaces `path` with the updated `.docx` package.\n\n",
+     "page": "sig/OOXML_DOCX.md#val-commitatomic"
+    }
+   ]
+  },
+  "OOXML_DRAWING": {
+   "doc": "DrawingML (ISO/IEC 29500-1 sections 20.1, 20.4, 20.5, 21.4) and Part 4 VML:\nfills, lines, effects, transforms, preset &amp; custom geometry (`lib/geom2d`),\n3D scene flags, text bodies, shapes, pictures (`lib/png`/`jpeg`/`tiff` EMU\nprobing), groups, connectors, DrawingML tables, SmartArt, Word/Excel\nanchors, and legacy VML.\n\n",
+   "page": "sig/OOXML_DRAWING.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "xfrm",
+     "spec": "type xfrm = {\n  offX : OoxmlUnit.emu,\n  offY : OoxmlUnit.emu,\n  extCx : OoxmlUnit.emu,\n  extCy : OoxmlUnit.emu,\n  rotDeg : real,\n  flipH : bool,\n  flipV : bool\n}",
+     "doc": "2D shape transform (`a:xfrm` / `p:xfrm`).\n\n",
+     "page": "sig/OOXML_DRAWING.md#type-xfrm"
+    },
+    {
+     "kind": "datatype",
+     "name": "fill",
+     "spec": "datatype fill =\n    NoFill\n  | SolidFill of OoxmlColor.color_spec\n  | GradFill of {\n      stops : (real * OoxmlColor.color_spec) list,\n      angleDeg : real option,\n      pathKind : string option\n    }\n  | BlipFill of {\n      embedRelId : string option,\n      linkRelId : string option,\n      svgRelId : string option,\n      stretch : bool\n    }\n  | PattFill of {preset : string, fg : OoxmlColor.color_spec option, bg : OoxmlColor.color_spec option}\n  | GrpFill",
+     "doc": "DrawingML fill properties (`noFill`, `solidFill`, `gradFill`, `blipFill`, `pattFill`, `grpFill`).\n\n",
+     "page": "sig/OOXML_DRAWING.md#type-fill"
+    },
+    {
+     "kind": "type",
+     "name": "line_props",
+     "spec": "type line_props = {\n  width : OoxmlUnit.emu option,\n  fill : fill option,\n  dash : string option,\n  cap : string option,\n  join : string option,\n  headEnd : string option,\n  tailEnd : string option\n}",
+     "doc": "DrawingML stroke/line properties (`a:ln`).\n\n",
+     "page": "sig/OOXML_DRAWING.md#type-line_props"
+    },
+    {
+     "kind": "datatype",
+     "name": "geometry",
+     "spec": "datatype geometry =\n    PresetGeom of {name : string, guides : (string * IntInf.int) list}\n  | CustomGeom of {paths : Geom2d.segment list list, raw : Xml.element}",
+     "doc": "Shape geometry (`a:prstGeom` or `a:custGeom` bridged to `lib/geom2d`).\n\n",
+     "page": "sig/OOXML_DRAWING.md#type-geometry"
+    },
+    {
+     "kind": "type",
+     "name": "shape_props",
+     "spec": "type shape_props = {\n  xfrm : xfrm option,\n  geometry : geometry option,\n  fill : fill option,\n  line : line_props option,\n  has3d : bool,\n  raw : Xml.element option\n}",
+     "doc": "Shape visual properties (`spPr`).\n\n",
+     "page": "sig/OOXML_DRAWING.md#type-shape_props"
+    },
+    {
+     "kind": "type",
+     "name": "text_run",
+     "spec": "type text_run = {\n  text : string,\n  bold : bool option,\n  italic : bool option,\n  underline : string option,\n  fontSizePt : real option,\n  fontLatin : string option,\n  color : OoxmlColor.color_spec option,\n  hyperlinkRelId : string option,\n  raw : Xml.element option\n}",
+     "doc": "One text run inside a DrawingML text body (`a:r` / `a:fld`).\n\n",
+     "page": "sig/OOXML_DRAWING.md#type-text_run"
+    },
+    {
+     "kind": "type",
+     "name": "text_para",
+     "spec": "type text_para = {\n  align : string option,\n  level : int,\n  runs : text_run list,\n  raw : Xml.element option\n}",
+     "doc": "One paragraph inside a DrawingML text body (`a:p`).\n\n",
+     "page": "sig/OOXML_DRAWING.md#type-text_para"
+    },
+    {
+     "kind": "type",
+     "name": "text_body",
+     "spec": "type text_body = {\n  paragraphs : text_para list,\n  raw : Xml.element option\n}",
+     "doc": "DrawingML text body (`a:txBody` / `p:txBody`).\n\n",
+     "page": "sig/OOXML_DRAWING.md#type-text_body"
+    },
+    {
+     "kind": "datatype",
+     "name": "shape_node",
+     "spec": "datatype shape_node =\n    Shape of {id : int, name : string, descr : string, spPr : shape_props, txBody : text_body option, raw : Xml.element option}\n  | Picture of {id : int, name : string, descr : string, blip : fill, spPr : shape_props, raw : Xml.element option}\n  | Connector of {id : int, name : string, spPr : shape_props, raw : Xml.element option}\n  | Group of {id : int, name : string, xfrm : xfrm option, children : shape_node list, raw : Xml.element option}\n  | TableGraphic of {id : int, name : string, xfrm : xfrm option, rows : text_body list list, raw : Xml.element option}\n  | ChartGraphic of {id : int, name : string, xfrm : xfrm option, chartRelId : string, raw : Xml.element option}\n  | SmartArtGraphic of {id : int, name : string, xfrm : xfrm option, dataRelId : string option, layoutRelId : string option, raw : Xml.element option}\n  | OtherGraphic of {id : int, name : string, xfrm : xfrm option, raw : Xml.element}",
+     "doc": "A node in a DrawingML / PresentationML / SpreadsheetDrawing shape tree.\n\n",
+     "page": "sig/OOXML_DRAWING.md#type-shape_node"
+    },
+    {
+     "kind": "datatype",
+     "name": "word_drawing",
+     "spec": "datatype word_drawing =\n    WpInline of {cx : OoxmlUnit.emu, cy : OoxmlUnit.emu, id : int, name : string, descr : string, content : shape_node, raw : Xml.element option}\n  | WpAnchor of {cx : OoxmlUnit.emu, cy : OoxmlUnit.emu, behindDoc : bool, wrapKind : string, id : int, name : string, descr : string, content : shape_node, raw : Xml.element option}",
+     "doc": "WordprocessingDrawing inline or anchored drawing (`wp:inline` / `wp:anchor`).\n\n",
+     "page": "sig/OOXML_DRAWING.md#type-word_drawing"
+    },
+    {
+     "kind": "type",
+     "name": "cell_marker",
+     "spec": "type cell_marker = {col : int, colOff : OoxmlUnit.emu, row : int, rowOff : OoxmlUnit.emu}",
+     "doc": "SpreadsheetDrawing cell anchor coordinate.\n\n",
+     "page": "sig/OOXML_DRAWING.md#type-cell_marker"
+    },
+    {
+     "kind": "datatype",
+     "name": "sheet_anchor",
+     "spec": "datatype sheet_anchor =\n    TwoCellAnchor of {from : cell_marker, to : cell_marker, content : shape_node, raw : Xml.element option}\n  | OneCellAnchor of {from : cell_marker, cx : OoxmlUnit.emu, cy : OoxmlUnit.emu, content : shape_node, raw : Xml.element option}\n  | AbsoluteAnchor of {x : OoxmlUnit.emu, y : OoxmlUnit.emu, cx : OoxmlUnit.emu, cy : OoxmlUnit.emu, content : shape_node, raw : Xml.element option}",
+     "doc": "SpreadsheetDrawing anchor (`xdr:twoCellAnchor`, `oneCellAnchor`, `absoluteAnchor`).\n\n",
+     "page": "sig/OOXML_DRAWING.md#type-sheet_anchor"
+    },
+    {
+     "kind": "type",
+     "name": "vml_shape",
+     "spec": "type vml_shape = {\n  id : string option,\n  shapeType : string option,\n  style : string option,\n  text : string option,\n  raw : Xml.element\n}",
+     "doc": "Part 4 Legacy VML shape representation (e.g. Excel legacy comments and Word `w:pict`).\n\n",
+     "page": "sig/OOXML_DRAWING.md#type-vml_shape"
+    },
+    {
+     "kind": "val",
+     "name": "evalPresetGeometry",
+     "spec": "val evalPresetGeometry : {name : string, guides : (string * IntInf.int) list, width : real, height : real} -> Geom2d.segment list list option",
+     "doc": "`evalPresetGeometry spec` evaluates DrawingML preset geometry into `Geom2d.segment list list`.\n\n",
+     "page": "sig/OOXML_DRAWING.md#val-evalpresetgeometry"
+    },
+    {
+     "kind": "val",
+     "name": "probeImageEmu",
+     "spec": "val probeImageEmu : Word8Vector.vector -> {contentType : string, extension : string, cx : OoxmlUnit.emu, cy : OoxmlUnit.emu} option",
+     "doc": "`probeImageEmu bytes` inspects PNG, JPEG, or TIFF bytes via `lib/png`/`lib/jpeg`/`lib/tiff` to compute EMU extents.\n\n",
+     "page": "sig/OOXML_DRAWING.md#val-probeimageemu"
+    },
+    {
+     "kind": "val",
+     "name": "parseXfrm",
+     "spec": "val parseXfrm : Xml.element -> xfrm",
+     "doc": "`parseXfrm el` parses `a:xfrm` / `p:xfrm`.\n\n",
+     "page": "sig/OOXML_DRAWING.md#val-parsexfrm"
+    },
+    {
+     "kind": "val",
+     "name": "parseShapeProps",
+     "spec": "val parseShapeProps : Xml.element -> shape_props",
+     "doc": "`parseShapeProps el` parses `spPr`.\n\n",
+     "page": "sig/OOXML_DRAWING.md#val-parseshapeprops"
+    },
+    {
+     "kind": "val",
+     "name": "parseTextBody",
+     "spec": "val parseTextBody : Xml.element -> text_body",
+     "doc": "`parseTextBody el` parses `a:txBody` / `p:txBody`.\n\n",
+     "page": "sig/OOXML_DRAWING.md#val-parsetextbody"
+    },
+    {
+     "kind": "val",
+     "name": "parseShapeNode",
+     "spec": "val parseShapeNode : Xml.element -> shape_node option",
+     "doc": "`parseShapeNode el` parses one `sp`/`pic`/`cxnSp`/`grpSp`/`graphicFrame` element.\n\n",
+     "page": "sig/OOXML_DRAWING.md#val-parseshapenode"
+    },
+    {
+     "kind": "val",
+     "name": "parseWordDrawing",
+     "spec": "val parseWordDrawing : Xml.element -> word_drawing option",
+     "doc": "`parseWordDrawing el` parses `w:drawing` / `wp:inline` / `wp:anchor`.\n\n",
+     "page": "sig/OOXML_DRAWING.md#val-parseworddrawing"
+    },
+    {
+     "kind": "val",
+     "name": "writeWordDrawing",
+     "spec": "val writeWordDrawing : OoxmlNs.conformance -> word_drawing -> Xml.element",
+     "doc": "`writeWordDrawing conf wd` serializes `wd` into a schema-valid `<w:drawing>` element.\n\n",
+     "page": "sig/OOXML_DRAWING.md#val-writeworddrawing"
+    },
+    {
+     "kind": "val",
+     "name": "parseSheetDrawing",
+     "spec": "val parseSheetDrawing : Xml.document -> sheet_anchor list",
+     "doc": "`parseSheetDrawing doc` parses `xl/drawings/drawingN.xml`.\n\n",
+     "page": "sig/OOXML_DRAWING.md#val-parsesheetdrawing"
+    },
+    {
+     "kind": "val",
+     "name": "writeSheetDrawing",
+     "spec": "val writeSheetDrawing : OoxmlNs.conformance -> sheet_anchor list -> Xml.document",
+     "doc": "`writeSheetDrawing conf anchors` serializes `anchors` into `xdr:wsDr`.\n\n",
+     "page": "sig/OOXML_DRAWING.md#val-writesheetdrawing"
+    },
+    {
+     "kind": "val",
+     "name": "parseVmlShapes",
+     "spec": "val parseVmlShapes : Xml.document -> vml_shape list",
+     "doc": "`parseVmlShapes doc` extracts legacy Part 4 VML shapes from `.vml` or `<w:pict>`.\n\n",
+     "page": "sig/OOXML_DRAWING.md#val-parsevmlshapes"
+    },
+    {
+     "kind": "val",
+     "name": "extractText",
+     "spec": "val extractText : text_body -> string",
+     "doc": "`extractText body` extracts plain text paragraphs joined by newlines from `body`.\n\n",
+     "page": "sig/OOXML_DRAWING.md#val-extracttext"
+    }
+   ]
+  },
+  "OOXML_FORMULA": {
+   "doc": "ECMA-376 section 18.17 SpreadsheetML formula lexer, parser, AST,\nA1 \\<-\\> R1C1 reference codec, shared-formula relative shifter, dependency\nextractor, and pure-SML evaluator over `calendar`, `math`, and `finance`.\n\n",
+   "page": "sig/OOXML_FORMULA.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cell_ref",
+     "spec": "type cell_ref = {\n  col : int,\n  row : int,\n  colAbs : bool,\n  rowAbs : bool\n}",
+     "doc": "A single worksheet cell coordinate (`col` 0-based `A=0..XFD=16383`, `row` 0-based `1=0..1048575`).\n\n",
+     "page": "sig/OOXML_FORMULA.md#type-cell_ref"
+    },
+    {
+     "kind": "datatype",
+     "name": "area_ref",
+     "spec": "datatype area_ref =\n    SingleCell of {sheet : string option, endSheet : string option, cell : cell_ref}\n  | CellRange of {sheet : string option, endSheet : string option, topLeft : cell_ref, bottomRight : cell_ref}\n  | ColRange of {sheet : string option, col1 : int, abs1 : bool, col2 : int, abs2 : bool}\n  | RowRange of {sheet : string option, row1 : int, abs1 : bool, row2 : int, abs2 : bool}\n  | StructRef of {table : string option, spec : string}",
+     "doc": "Worksheet cell, range, 3D sheet range, full row/column, or structured table reference.\n\n",
+     "page": "sig/OOXML_FORMULA.md#type-area_ref"
+    },
+    {
+     "kind": "datatype",
+     "name": "excel_error",
+     "spec": "datatype excel_error =\n    ErrNull | ErrDiv0 | ErrValue | ErrRef | ErrName | ErrNum | ErrNA\n  | ErrGettingData | ErrSpill | ErrCalc",
+     "doc": "Standard Excel / OOXML error literals.\n\n",
+     "page": "sig/OOXML_FORMULA.md#type-excel_error"
+    },
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value =\n    VEmpty\n  | VNum of real\n  | VStr of string\n  | VBool of bool\n  | VErr of excel_error\n  | VArray of value list list",
+     "doc": "Runtime value produced by formula evaluation.\n\n",
+     "page": "sig/OOXML_FORMULA.md#type-value"
+    },
+    {
+     "kind": "datatype",
+     "name": "expr",
+     "spec": "datatype expr =\n    ENum of real\n  | EStr of string\n  | EBool of bool\n  | EErr of excel_error\n  | ERef of area_ref\n  | EName of {sheet : string option, name : string}\n  | EArray of expr list list\n  | EUnary of string * expr\n  | EBinary of string * expr * expr\n  | EPostfix of string * expr\n  | ECall of string * expr list\n  | EMissingArg",
+     "doc": "ECMA-376 section 18.17 formula abstract syntax tree.\n\n",
+     "page": "sig/OOXML_FORMULA.md#type-expr"
+    },
+    {
+     "kind": "exception",
+     "name": "FormulaError",
+     "spec": "exception FormulaError of {offset : int, message : string}",
+     "doc": "Raised on formula syntax errors.\n\n",
+     "page": "sig/OOXML_FORMULA.md#exn-formulaerror"
+    },
+    {
+     "kind": "val",
+     "name": "colToLetters",
+     "spec": "val colToLetters : int -> string",
+     "doc": "`colToLetters col` converts 0-based column index `col` to Excel letters (`0 -> \"A\"`, `26 -> \"AA\"`, `16383 -> \"XFD\"`).\n\n**Example** `colToLetters 0 = \"A\" andalso colToLetters 26 = \"AA\" andalso colToLetters 16383 = \"XFD\"`\n\n",
+     "page": "sig/OOXML_FORMULA.md#val-coltoletters"
+    },
+    {
+     "kind": "val",
+     "name": "lettersToCol",
+     "spec": "val lettersToCol : string -> int option",
+     "doc": "`lettersToCol s` parses Excel column letters to a 0-based column index.\n\n**Example** `lettersToCol \"XFD\" = SOME 16383`\n\n",
+     "page": "sig/OOXML_FORMULA.md#val-letterstocol"
+    },
+    {
+     "kind": "val",
+     "name": "parseA1",
+     "spec": "val parseA1 : string -> cell_ref option",
+     "doc": "`parseA1 s` parses an A1 cell reference such as `\"$B$12\"` or `\"AA1\"`.\n\n",
+     "page": "sig/OOXML_FORMULA.md#val-parsea1"
+    },
+    {
+     "kind": "val",
+     "name": "formatA1",
+     "spec": "val formatA1 : cell_ref -> string",
+     "doc": "`formatA1 ref` formats `ref` in A1 notation.\n\n",
+     "page": "sig/OOXML_FORMULA.md#val-formata1"
+    },
+    {
+     "kind": "val",
+     "name": "parseR1C1",
+     "spec": "val parseR1C1 : {baseRow : int, baseCol : int} -> string -> cell_ref option",
+     "doc": "`parseR1C1 {baseRow, baseCol} s` resolves an R1C1 reference relative to `(baseRow, baseCol)`.\n\n",
+     "page": "sig/OOXML_FORMULA.md#val-parser1c1"
+    },
+    {
+     "kind": "val",
+     "name": "formatR1C1",
+     "spec": "val formatR1C1 : {baseRow : int, baseCol : int} -> cell_ref -> string",
+     "doc": "`formatR1C1 {baseRow, baseCol} ref` formats `ref` in R1C1 notation relative to `(baseRow, baseCol)`.\n\n",
+     "page": "sig/OOXML_FORMULA.md#val-formatr1c1"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> expr",
+     "doc": "`parse s` parses an ECMA-376 formula string (with or without leading `'='`) into `expr`.\n\n**Example** `toString (parse \"SUM(A1:A10) + 1\") = \"SUM(A1:A10)+1\"`\n\n",
+     "page": "sig/OOXML_FORMULA.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : expr -> string",
+     "doc": "`toString e` serializes `e` into a canonical Excel formula string (without leading `'='`).\n\n",
+     "page": "sig/OOXML_FORMULA.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "shift",
+     "spec": "val shift : {dRow : int, dCol : int} -> expr -> expr",
+     "doc": "`shift {dRow, dCol} e` translates all relative cell references in `e` by `(dRow, dCol)` (shared-formula expansion).\n\n",
+     "page": "sig/OOXML_FORMULA.md#val-shift"
+    },
+    {
+     "kind": "val",
+     "name": "referencedAreas",
+     "spec": "val referencedAreas : expr -> area_ref list",
+     "doc": "`referencedAreas e` returns all `area_ref`s referenced inside `e`.\n\n",
+     "page": "sig/OOXML_FORMULA.md#val-referencedareas"
+    },
+    {
+     "kind": "type",
+     "name": "eval_env",
+     "spec": "type eval_env = {\n  currentSheet : string,\n  currentCell : {row : int, col : int},\n  dateSystem : OoxmlNumFmt.date_system,\n  resolveCell : string * int * int -> value,\n  resolveName : string option * string -> expr option,\n  resolveStructRef : string option * string -> value option\n}",
+     "doc": "Pure evaluation context for `eval`.\n\n",
+     "page": "sig/OOXML_FORMULA.md#type-eval_env"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : eval_env -> expr -> value",
+     "doc": "`eval env e` evaluates `e` under `env`.\n\n",
+     "page": "sig/OOXML_FORMULA.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "errorToString",
+     "spec": "val errorToString : excel_error -> string",
+     "doc": "`errorToString err` returns the Excel literal (`\"#DIV/0!\"`, `\"#N/A\"`, etc.).\n\n",
+     "page": "sig/OOXML_FORMULA.md#val-errortostring"
+    },
+    {
+     "kind": "val",
+     "name": "parseError",
+     "spec": "val parseError : string -> excel_error option",
+     "doc": "`parseError s` parses an Excel error literal.\n\n",
+     "page": "sig/OOXML_FORMULA.md#val-parseerror"
+    }
+   ]
+  },
+  "OOXML_MATH": {
+   "doc": "ISO/IEC 29500-1 section 22.1 Office Math Markup Language (OMML `m:`)\nparser, AST, serializer, plain-text linearization, and bidirectional\nbridge to `lib/font` `FontMath.math_ast` (and LaTeX math).\n\n",
+   "page": "sig/OOXML_MATH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "frac_type",
+     "spec": "datatype frac_type = BarFrac | SkewedFrac | LinearFrac | NoBarFrac",
+     "doc": "OMML fraction bar style (`m:type`).\n\n",
+     "page": "sig/OOXML_MATH.md#type-frac_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "omml",
+     "spec": "datatype omml =\n    MRun of {text : string, script : string option, style : string option, normal : bool}\n  | MFrac of {kind : frac_type, num : omml list, den : omml list}\n  | MRad of {deg : omml list option, base : omml list}\n  | MNary of {chr : string, limLoc : string option, sub : omml list option, sup : omml list option, base : omml list}\n  | MSub of {base : omml list, sub : omml list}\n  | MSup of {base : omml list, sup : omml list}\n  | MSubSup of {base : omml list, sub : omml list, sup : omml list}\n  | MPre of {sub : omml list, sup : omml list, base : omml list}\n  | MDelim of {begChr : string, sepChr : string, endChr : string, items : omml list list}\n  | MMatrix of omml list list list\n  | MEqArr of omml list list\n  | MFunc of {name : omml list, base : omml list}\n  | MAcc of {chr : string, base : omml list}\n  | MBar of {pos : string, base : omml list}\n  | MBox of omml list\n  | MBorderBox of omml list\n  | MGroupChr of {chr : string, pos : string option, base : omml list}\n  | MLimLow of {base : omml list, lim : omml list}\n  | MLimUpp of {base : omml list, lim : omml list}\n  | MPhant of omml list\n  | MRaw of Xml.element",
+     "doc": "Full ISO/IEC 29500-1 section 22.1 OMML expression AST.\n\n",
+     "page": "sig/OOXML_MATH.md#type-omml"
+    },
+    {
+     "kind": "type",
+     "name": "math_expr",
+     "spec": "type math_expr = {\n  isParagraph : bool,\n  nodes : omml list,\n  raw : Xml.element option\n}",
+     "doc": "Top-level OMML equation (`m:oMath` inline or `m:oMathPara` display paragraph).\n\n",
+     "page": "sig/OOXML_MATH.md#type-math_expr"
+    },
+    {
+     "kind": "val",
+     "name": "parseElement",
+     "spec": "val parseElement : Xml.element -> math_expr option",
+     "doc": "`parseElement el` parses an `<m:oMath>` or `<m:oMathPara>` element.\n\n",
+     "page": "sig/OOXML_MATH.md#val-parseelement"
+    },
+    {
+     "kind": "val",
+     "name": "writeElement",
+     "spec": "val writeElement : OoxmlNs.conformance -> math_expr -> Xml.element",
+     "doc": "`writeElement conf expr` serializes `expr` into `<m:oMath>` or `<m:oMathPara>`.\n\n",
+     "page": "sig/OOXML_MATH.md#val-writeelement"
+    },
+    {
+     "kind": "val",
+     "name": "toPlainText",
+     "spec": "val toPlainText : math_expr -> string",
+     "doc": "`toPlainText expr` linearizes `expr` into readable ASCII/Unicode mathematical text.\n\n",
+     "page": "sig/OOXML_MATH.md#val-toplaintext"
+    },
+    {
+     "kind": "val",
+     "name": "toFontMath",
+     "spec": "val toFontMath : math_expr -> FontMath.math_ast",
+     "doc": "`toFontMath expr` converts an OMML expression into `lib/font`'s `FontMath.math_ast`.\n\n",
+     "page": "sig/OOXML_MATH.md#val-tofontmath"
+    },
+    {
+     "kind": "val",
+     "name": "fromFontMath",
+     "spec": "val fromFontMath : {isParagraph : bool} -> FontMath.math_ast -> math_expr",
+     "doc": "`fromFontMath {isParagraph} ast` converts `FontMath.math_ast` into OMML `math_expr`.\n\n",
+     "page": "sig/OOXML_MATH.md#val-fromfontmath"
+    },
+    {
+     "kind": "val",
+     "name": "fromLatex",
+     "spec": "val fromLatex : {isParagraph : bool} -> string -> math_expr",
+     "doc": "`fromLatex {isParagraph} latex` parses LaTeX math via `FontMath.parseLatex` into OMML `math_expr`.\n\n**Example** `toPlainText (fromLatex {isParagraph = false} \"\\\\frac{a}{b}\") = \"(a)/(b)\"`\n\n",
+     "page": "sig/OOXML_MATH.md#val-fromlatex"
+    },
+    {
+     "kind": "val",
+     "name": "toMathml",
+     "spec": "val toMathml : math_expr -> MathmlTypes.document",
+     "doc": "`toMathml expr` converts ISO/IEC 29500-1 OMML `expr` into a W3C `MathmlTypes.document`.\n\n",
+     "page": "sig/OOXML_MATH.md#val-tomathml"
+    },
+    {
+     "kind": "val",
+     "name": "fromMathml",
+     "spec": "val fromMathml : MathmlTypes.document -> math_expr",
+     "doc": "`fromMathml doc` converts a W3C `MathmlTypes.document` into ISO/IEC 29500-1 OMML `math_expr`.\n\n",
+     "page": "sig/OOXML_MATH.md#val-frommathml"
+    }
+   ]
+  },
+  "OOXML_NS": {
+   "doc": "Unified ISO/IEC 29500-1 (Strict), ISO/IEC 29500-4 (Transitional), and\nOffice 2010-365 namespace, relationship-type, content-type, and ST\\_Xstring\n(`_xHHHH_`) registry.\n\n",
+   "page": "sig/OOXML_NS.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "conformance",
+     "spec": "datatype conformance = Transitional | Strict",
+     "doc": "ISO/IEC 29500 conformance class (`Transitional` \\= Part 4, `Strict` \\= Part 1).\n\n",
+     "page": "sig/OOXML_NS.md#type-conformance"
+    },
+    {
+     "kind": "datatype",
+     "name": "ns_family",
+     "spec": "datatype ns_family =\n    NsWml\n  | NsSml\n  | NsPml\n  | NsDml\n  | NsDmlChart\n  | NsDmlDiagram\n  | NsDmlPic\n  | NsDmlWp\n  | NsDmlXdr\n  | NsDmlLocked\n  | NsMath\n  | NsRel\n  | NsPkgRel\n  | NsMce\n  | NsExtProps\n  | NsCustomProps\n  | NsVt\n  | NsVml\n  | NsOffice\n  | NsVmlWord\n  | NsVmlExcel\n  | NsW14 | NsW15 | NsW16Se | NsW16Cid\n  | NsX14 | NsX15 | NsXr | NsXltc | NsXlda\n  | NsP14 | NsP15 | NsP159\n  | NsA14 | NsA16 | NsAsvg | NsChartEx",
+     "doc": "Logical OOXML namespace families mapped cleanly across Strict, Transitional,\nand Office 2010-365 extension URIs.\n\n",
+     "page": "sig/OOXML_NS.md#type-ns_family"
+    },
+    {
+     "kind": "datatype",
+     "name": "rel_kind",
+     "spec": "datatype rel_kind =\n    RelOfficeDocument\n  | RelCoreProperties\n  | RelExtendedProperties\n  | RelCustomProperties\n  | RelThumbnail\n  | RelStyles\n  | RelNumbering\n  | RelSettings\n  | RelWebSettings\n  | RelFontTable\n  | RelFootnotes\n  | RelEndnotes\n  | RelComments\n  | RelCommentsExtended\n  | RelHeader\n  | RelFooter\n  | RelHyperlink\n  | RelImage\n  | RelChart\n  | RelChartEx\n  | RelTheme\n  | RelWorksheet\n  | RelChartsheet\n  | RelSharedStrings\n  | RelCalcChain\n  | RelTable\n  | RelPivotTable\n  | RelPivotCacheDef\n  | RelPivotCacheRecs\n  | RelDrawing\n  | RelVmlDrawing\n  | RelExternalLink\n  | RelThreadedComments\n  | RelPersons\n  | RelMetadata\n  | RelSlide\n  | RelSlideLayout\n  | RelSlideMaster\n  | RelNotesSlide\n  | RelNotesMaster\n  | RelHandoutMaster\n  | RelPresProps\n  | RelViewProps\n  | RelTableStyles\n  | RelCommentAuthors\n  | RelVbaProject\n  | RelCustomXml\n  | RelPackage\n  | RelOleObject\n  | RelAudio\n  | RelVideo\n  | RelDigitalSignatureOrigin\n  | RelDigitalSignature",
+     "doc": "Logical OPC/OOXML relationship types mapped across Strict and Transitional URIs.\n\n",
+     "page": "sig/OOXML_NS.md#type-rel_kind"
+    },
+    {
+     "kind": "val",
+     "name": "nsUri",
+     "spec": "val nsUri : conformance * ns_family -> string",
+     "doc": "`nsUri (conf, fam)` returns the canonical namespace URI for `fam` under `conf`.\n\n**Example** `nsUri (Strict, NsWml) = \"http://purl.oclc.org/ooxml/wordprocessingml/main\"`\n\n",
+     "page": "sig/OOXML_NS.md#val-nsuri"
+    },
+    {
+     "kind": "val",
+     "name": "nsPrefix",
+     "spec": "val nsPrefix : ns_family -> string",
+     "doc": "`nsPrefix fam` returns the conventional Office XML prefix for `fam`.\n\n",
+     "page": "sig/OOXML_NS.md#val-nsprefix"
+    },
+    {
+     "kind": "val",
+     "name": "classifyNs",
+     "spec": "val classifyNs : string -> (ns_family * conformance option) option",
+     "doc": "`classifyNs uri` maps any Strict, Transitional, or Office extension URI to its family and optional conformance class.\n\n",
+     "page": "sig/OOXML_NS.md#val-classifyns"
+    },
+    {
+     "kind": "val",
+     "name": "isFamily",
+     "spec": "val isFamily : ns_family -> XmlName.qname -> bool",
+     "doc": "`isFamily fam qn` is `true` iff expanded name `qn` belongs to logical namespace family `fam` (Strict or Transitional).\n\n",
+     "page": "sig/OOXML_NS.md#val-isfamily"
+    },
+    {
+     "kind": "val",
+     "name": "isElem",
+     "spec": "val isElem : ns_family * string -> Xml.element -> bool",
+     "doc": "`isElem (fam, localName) el` is `true` iff `el` matches logical namespace family `fam` and `localName`.\n\n",
+     "page": "sig/OOXML_NS.md#val-iselem"
+    },
+    {
+     "kind": "val",
+     "name": "relUri",
+     "spec": "val relUri : conformance * rel_kind -> string",
+     "doc": "`relUri (conf, kind)` returns the canonical relationship Type URI for `kind` under `conf`.\n\n",
+     "page": "sig/OOXML_NS.md#val-reluri"
+    },
+    {
+     "kind": "val",
+     "name": "classifyRel",
+     "spec": "val classifyRel : string -> (rel_kind * conformance option) option",
+     "doc": "`classifyRel uri` maps any Strict or Transitional relationship Type URI to its `rel_kind`.\n\n",
+     "page": "sig/OOXML_NS.md#val-classifyrel"
+    },
+    {
+     "kind": "val",
+     "name": "detectConformance",
+     "spec": "val detectConformance : Opc.package -> conformance",
+     "doc": "`detectConformance pkg` inspects root relationships and main document XML to determine `Strict` vs `Transitional`.\n\n",
+     "page": "sig/OOXML_NS.md#val-detectconformance"
+    },
+    {
+     "kind": "val",
+     "name": "convertXmlConformance",
+     "spec": "val convertXmlConformance : conformance -> Xml.document -> Xml.document",
+     "doc": "`convertXmlConformance target doc` rewrites all Strict/Transitional namespace URIs in `doc` to `target`.\n\n",
+     "page": "sig/OOXML_NS.md#val-convertxmlconformance"
+    },
+    {
+     "kind": "val",
+     "name": "decodeXstring",
+     "spec": "val decodeXstring : string -> string",
+     "doc": "`decodeXstring s` decodes ECMA-376 section 22.9.2.19 `_xHHHH_` escapes in `s`.\n\n**Example** `decodeXstring \"a_x000D_b\" = \"a\\rb\"`\n\n",
+     "page": "sig/OOXML_NS.md#val-decodexstring"
+    },
+    {
+     "kind": "val",
+     "name": "encodeXstring",
+     "spec": "val encodeXstring : string -> string",
+     "doc": "`encodeXstring s` encodes XML-invalid control characters and literal `_xHHHH_` patterns per ECMA-376 section 22.9.2.19.\n\n**Example** `decodeXstring (encodeXstring \"a_x0041_\\001b\") = \"a_x0041_\\001b\"`\n\n",
+     "page": "sig/OOXML_NS.md#val-encodexstring"
+    }
+   ]
+  },
+  "OOXML_NUM_FMT": {
+   "doc": "SpreadsheetML Excel date serials (1900 with Lotus 1900-02-29 bug, and 1904)\nbridged to `lib/calendar`, plus full 4-section Excel custom number-format\ncompiler and formatter (built-in IDs 0..49 and custom format strings).\n\n",
+   "page": "sig/OOXML_NUM_FMT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "date_system",
+     "spec": "datatype date_system = Date1900 | Date1904",
+     "doc": "Workbook date system (`workbookPr/@date1904`).\n\n",
+     "page": "sig/OOXML_NUM_FMT.md#type-date_system"
+    },
+    {
+     "kind": "type",
+     "name": "compiled_format",
+     "spec": "type compiled_format",
+     "doc": "Compiled 4-section Excel number format (`pos;neg;zero;text`).\n\n",
+     "page": "sig/OOXML_NUM_FMT.md#type-compiled_format"
+    },
+    {
+     "kind": "val",
+     "name": "builtinCode",
+     "spec": "val builtinCode : int -> string option",
+     "doc": "`builtinCode id` returns the ECMA-376 section 18.8.30 built-in format code for IDs `0..49`.\n\n**Example** `builtinCode 14 = SOME \"mm-dd-yy\"`\n\n",
+     "page": "sig/OOXML_NUM_FMT.md#val-builtincode"
+    },
+    {
+     "kind": "val",
+     "name": "isDateFormat",
+     "spec": "val isDateFormat : string -> bool",
+     "doc": "`isDateFormat code` heuristically detects whether Excel format string `code` displays dates or times.\n\n**Example** `isDateFormat \"yyyy-mm-dd\" andalso not (isDateFormat \"#,##0.00\")`\n\n",
+     "page": "sig/OOXML_NUM_FMT.md#val-isdateformat"
+    },
+    {
+     "kind": "val",
+     "name": "compile",
+     "spec": "val compile : string -> compiled_format",
+     "doc": "`compile code` compiles an Excel 4-section format string (`pos;neg;zero;text`).\n\n",
+     "page": "sig/OOXML_NUM_FMT.md#val-compile"
+    },
+    {
+     "kind": "val",
+     "name": "formatNumber",
+     "spec": "val formatNumber : {dateSystem : date_system} -> compiled_format -> real -> string",
+     "doc": "`formatNumber {dateSystem} fmt v` formats numeric value `v` under `fmt` and `dateSystem`.\n\n**Example** `formatNumber {dateSystem = Date1900} (compile \"#,##0.00\") 1234.5 = \"1,234.50\"`\n\n",
+     "page": "sig/OOXML_NUM_FMT.md#val-formatnumber"
+    },
+    {
+     "kind": "val",
+     "name": "formatText",
+     "spec": "val formatText : compiled_format -> string -> string",
+     "doc": "`formatText fmt s` formats text value `s` under `fmt`.\n\n",
+     "page": "sig/OOXML_NUM_FMT.md#val-formattext"
+    },
+    {
+     "kind": "val",
+     "name": "serialToDateTime",
+     "spec": "val serialToDateTime : date_system -> real -> DateTime.plain option",
+     "doc": "`serialToDateTime sys serial` converts an Excel serial number to `DateTime.plain`.\n\nReturns `NONE` for negative serials or the fictional Lotus 1900-02-29 serial `60` in `Date1900`.\n\n",
+     "page": "sig/OOXML_NUM_FMT.md#val-serialtodatetime"
+    },
+    {
+     "kind": "val",
+     "name": "isLotusLeapBugSerial",
+     "spec": "val isLotusLeapBugSerial : date_system -> real -> bool",
+     "doc": "`isLotusLeapBugSerial sys serial` is `true` iff `sys = Date1900` and `floor serial = 60` (`1900-02-29`).\n\n**Example** `isLotusLeapBugSerial Date1900 60.5 andalso not (isLotusLeapBugSerial Date1904 60.5)`\n\n",
+     "page": "sig/OOXML_NUM_FMT.md#val-islotusleapbugserial"
+    },
+    {
+     "kind": "val",
+     "name": "dateTimeToSerial",
+     "spec": "val dateTimeToSerial : date_system -> DateTime.plain -> real",
+     "doc": "`dateTimeToSerial sys plain` converts `DateTime.plain` into an Excel serial number.\n\n",
+     "page": "sig/OOXML_NUM_FMT.md#val-datetimetoserial"
+    }
+   ]
+  },
+  "OOXML_PPTX": {
+   "doc": "ISO/IEC 29500-1 section 19 &amp; Part 4 PresentationML (`.pptx`, `.pptm`,\n`.potx`, `.potm`, `.ppsx`, `.ppsm`) reader with 3-tier Master -\\> Layout -\\>\nSlide placeholder inheritance, creator, and lossless surgical updater.\n\n",
+   "page": "sig/OOXML_PPTX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "presentation",
+     "spec": "type presentation",
+     "doc": "An open PresentationML deck.\n\n",
+     "page": "sig/OOXML_PPTX.md#type-presentation"
+    },
+    {
+     "kind": "type",
+     "name": "editor",
+     "spec": "type editor",
+     "doc": "Mutable lossless surgical presentation editor.\n\n",
+     "page": "sig/OOXML_PPTX.md#type-editor"
+    },
+    {
+     "kind": "type",
+     "name": "placeholder_ref",
+     "spec": "type placeholder_ref = {\n  phType : string option,\n  idx : int option\n}",
+     "doc": "Placeholder binding (`p:ph`) matching across Slide -\\> Layout -\\> Master.\n\n",
+     "page": "sig/OOXML_PPTX.md#type-placeholder_ref"
+    },
+    {
+     "kind": "type",
+     "name": "slide_shape",
+     "spec": "type slide_shape = {\n  placeholder : placeholder_ref option,\n  node : OoxmlDrawing.shape_node\n}",
+     "doc": "One shape on a slide, layout, or master with optional placeholder binding.\n\n",
+     "page": "sig/OOXML_PPTX.md#type-slide_shape"
+    },
+    {
+     "kind": "type",
+     "name": "slide_transition",
+     "spec": "type slide_transition = {\n  kind : string,\n  speed : string option,\n  advanceOnClick : bool,\n  advanceAfterMs : int option,\n  raw : Xml.element\n}",
+     "doc": "Slide transition (`p:transition`, including Office 365 `p159:morph`).\n\n",
+     "page": "sig/OOXML_PPTX.md#type-slide_transition"
+    },
+    {
+     "kind": "type",
+     "name": "slide_comment",
+     "spec": "type slide_comment = {\n  authorId : int,\n  authorName : string option,\n  text : string,\n  date : DateTime.instant option\n}",
+     "doc": "Slide comment (`ppt/comments/commentN.xml`).\n\n",
+     "page": "sig/OOXML_PPTX.md#type-slide_comment"
+    },
+    {
+     "kind": "type",
+     "name": "slide_layout",
+     "spec": "type slide_layout = {\n  partName : OpcUri.part_name,\n  name : string,\n  layoutType : string option,\n  shapes : slide_shape list\n}",
+     "doc": "Slide Layout (`ppt/slideLayouts/slideLayoutN.xml`).\n\n",
+     "page": "sig/OOXML_PPTX.md#type-slide_layout"
+    },
+    {
+     "kind": "type",
+     "name": "slide_master",
+     "spec": "type slide_master = {\n  partName : OpcUri.part_name,\n  theme : OoxmlColor.theme option,\n  colorMap : OoxmlColor.color_map,\n  layouts : slide_layout list,\n  shapes : slide_shape list\n}",
+     "doc": "Slide Master (`ppt/slideMasters/slideMasterN.xml`).\n\n",
+     "page": "sig/OOXML_PPTX.md#type-slide_master"
+    },
+    {
+     "kind": "type",
+     "name": "slide",
+     "spec": "type slide = {\n  index : int,\n  slideId : int,\n  partName : OpcUri.part_name,\n  layoutPart : OpcUri.part_name option,\n  hidden : bool,\n  shapes : slide_shape list,\n  notesText : string option,\n  comments : slide_comment list,\n  transition : slide_transition option,\n  hasAnimations : bool\n}",
+     "doc": "One presentation slide (`ppt/slides/slideN.xml`).\n\n",
+     "page": "sig/OOXML_PPTX.md#type-slide"
+    },
+    {
+     "kind": "val",
+     "name": "size16x9",
+     "spec": "val size16x9 : {width : OoxmlUnit.emu, height : OoxmlUnit.emu}",
+     "doc": "Standard widescreen 16:9 slide size (`12192000 x 6858000 EMU` \\= `13.333 x 7.5 in`).\n\n",
+     "page": "sig/OOXML_PPTX.md#val-size16x9"
+    },
+    {
+     "kind": "val",
+     "name": "size4x3",
+     "spec": "val size4x3 : {width : OoxmlUnit.emu, height : OoxmlUnit.emu}",
+     "doc": "Standard 4:3 slide size (`9144000 x 6858000 EMU` \\= `10 x 7.5 in`).\n\n",
+     "page": "sig/OOXML_PPTX.md#val-size4x3"
+    },
+    {
+     "kind": "val",
+     "name": "fromPackage",
+     "spec": "val fromPackage : Opc.package -> presentation",
+     "doc": "`fromPackage pkg` wraps an open OPC package as a PresentationML deck.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-frompackage"
+    },
+    {
+     "kind": "val",
+     "name": "openBytes",
+     "spec": "val openBytes : Word8Vector.vector -> presentation",
+     "doc": "`openBytes data` opens a `.pptx`/`.pptm` deck from raw ZIP bytes.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-openbytes"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> presentation",
+     "doc": "`openFile path` opens a `.pptx`/`.pptm` deck from disk.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : presentation -> unit",
+     "doc": "`close pres` closes any owned underlying package handle.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "packageOf",
+     "spec": "val packageOf : presentation -> Opc.package",
+     "doc": "`packageOf pres` returns the underlying `Opc.package`.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-packageof"
+    },
+    {
+     "kind": "val",
+     "name": "conformanceOf",
+     "spec": "val conformanceOf : presentation -> OoxmlNs.conformance",
+     "doc": "`conformanceOf pres` returns whether `pres` is `Strict` or `Transitional`.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-conformanceof"
+    },
+    {
+     "kind": "val",
+     "name": "slideSize",
+     "spec": "val slideSize : presentation -> {cx : OoxmlUnit.emu, cy : OoxmlUnit.emu}",
+     "doc": "`slideSize pres` returns the deck slide dimensions in EMU.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-slidesize"
+    },
+    {
+     "kind": "val",
+     "name": "hasMacros",
+     "spec": "val hasMacros : presentation -> bool",
+     "doc": "`hasMacros pres` is `true` iff a VBA macro project part is linked.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-hasmacros"
+    },
+    {
+     "kind": "val",
+     "name": "masters",
+     "spec": "val masters : presentation -> slide_master list",
+     "doc": "`masters pres` returns all slide masters with their themes, color maps, and layouts.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-masters"
+    },
+    {
+     "kind": "val",
+     "name": "slides",
+     "spec": "val slides : presentation -> slide list",
+     "doc": "`slides pres` returns all slides in presentation `sldIdLst` order.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-slides"
+    },
+    {
+     "kind": "val",
+     "name": "resolveShapeXfrm",
+     "spec": "val resolveShapeXfrm : presentation * slide * slide_shape -> OoxmlDrawing.xfrm option",
+     "doc": "`resolveShapeXfrm (pres, sld, sh)` resolves effective shape geometry via Slide -\\> Layout -\\> Master inheritance.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-resolveshapexfrm"
+    },
+    {
+     "kind": "val",
+     "name": "extractText",
+     "spec": "val extractText : presentation -> string",
+     "doc": "`extractText pres` extracts readable plain text across all slides in presentation order.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-extracttext"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : presentation -> unit Pretty.doc",
+     "doc": "`toPretty pres` renders a readable slide-deck overview as a `unit Pretty.doc`.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-topretty"
+    },
+    {
+     "kind": "val",
+     "name": "createEditor",
+     "spec": "val createEditor : {conformance : OoxmlNs.conformance, width : OoxmlUnit.emu, height : OoxmlUnit.emu} -> editor",
+     "doc": "`createEditor spec` creates a fresh schema-valid PresentationML deck editor.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-createeditor"
+    },
+    {
+     "kind": "val",
+     "name": "editPresentation",
+     "spec": "val editPresentation : presentation -> editor",
+     "doc": "`editPresentation pres` opens a lossless surgical edit session over `pres`.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-editpresentation"
+    },
+    {
+     "kind": "val",
+     "name": "editBytes",
+     "spec": "val editBytes : Word8Vector.vector -> editor",
+     "doc": "`editBytes data` opens a lossless surgical edit session from raw `.pptx` bytes.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-editbytes"
+    },
+    {
+     "kind": "val",
+     "name": "editFile",
+     "spec": "val editFile : string -> editor",
+     "doc": "`editFile path` opens a lossless surgical edit session over an on-disk `.pptx` file.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-editfile"
+    },
+    {
+     "kind": "val",
+     "name": "closeEditor",
+     "spec": "val closeEditor : editor -> unit",
+     "doc": "`closeEditor ed` releases any owned package handle.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-closeeditor"
+    },
+    {
+     "kind": "val",
+     "name": "opcEditorOf",
+     "spec": "val opcEditorOf : editor -> Opc.editor",
+     "doc": "`opcEditorOf ed` returns the underlying `Opc.editor`.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-opceditorof"
+    },
+    {
+     "kind": "val",
+     "name": "addBlankSlide",
+     "spec": "val addBlankSlide : editor -> int",
+     "doc": "`addBlankSlide ed` appends a blank slide and returns its 0-based index.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-addblankslide"
+    },
+    {
+     "kind": "val",
+     "name": "addTitleAndBodySlide",
+     "spec": "val addTitleAndBodySlide : editor -> {title : string, body : string list} -> int",
+     "doc": "`addTitleAndBodySlide ed {title, body}` appends a title-and-content slide and returns its 0-based index.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-addtitleandbodyslide"
+    },
+    {
+     "kind": "val",
+     "name": "cloneSlide",
+     "spec": "val cloneSlide : editor -> int -> int",
+     "doc": "`cloneSlide ed idx` clones slide `idx` with a fresh unique `sldId` and returns the new slide index.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-cloneslide"
+    },
+    {
+     "kind": "val",
+     "name": "removeSlide",
+     "spec": "val removeSlide : editor -> int -> bool",
+     "doc": "`removeSlide ed idx` deletes slide `idx`, returning whether it existed.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-removeslide"
+    },
+    {
+     "kind": "val",
+     "name": "reorderSlides",
+     "spec": "val reorderSlides : editor -> int list -> unit",
+     "doc": "`reorderSlides ed perm` reorders slides according to 0-based index permutation `perm`.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-reorderslides"
+    },
+    {
+     "kind": "val",
+     "name": "setSlideNotes",
+     "spec": "val setSlideNotes : editor -> {slideIndex : int, notes : string} -> unit",
+     "doc": "`setSlideNotes ed {slideIndex, notes}` creates or replaces the notes slide for `slideIndex`.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-setslidenotes"
+    },
+    {
+     "kind": "val",
+     "name": "replaceText",
+     "spec": "val replaceText : editor -> {find : string, replace : string} -> int",
+     "doc": "`replaceText ed {find, replace}` replaces all occurrences of `find` across slides, returning the replacement count.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-replacetext"
+    },
+    {
+     "kind": "val",
+     "name": "replaceSlidePlaceholder",
+     "spec": "val replaceSlidePlaceholder : editor -> {slideIndex : int, phType : string, text : string} -> bool",
+     "doc": "`replaceSlidePlaceholder ed {slideIndex, phType, text}` replaces the text of placeholder `phType` on `slideIndex`.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-replaceslideplaceholder"
+    },
+    {
+     "kind": "val",
+     "name": "addSlideImage",
+     "spec": "val addSlideImage : editor -> {slideIndex : int, bytes : Word8Vector.vector, name : string, xfrm : OoxmlDrawing.xfrm} -> unit",
+     "doc": "`addSlideImage ed spec` embeds PNG/JPEG/TIFF bytes into `ppt/media/` and places a picture shape on `slideIndex`.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-addslideimage"
+    },
+    {
+     "kind": "val",
+     "name": "commitToBytes",
+     "spec": "val commitToBytes : Opc.write_options -> editor -> Word8Vector.vector",
+     "doc": "`commitToBytes opts ed` writes the updated `.pptx` package to a byte vector.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-committobytes"
+    },
+    {
+     "kind": "val",
+     "name": "commitToFile",
+     "spec": "val commitToFile : Opc.write_options -> editor -> string -> unit",
+     "doc": "`commitToFile opts ed path` writes the updated `.pptx` package to `path`.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-committofile"
+    },
+    {
+     "kind": "val",
+     "name": "commitAtomic",
+     "spec": "val commitAtomic : Opc.write_options -> editor -> string -> unit",
+     "doc": "`commitAtomic opts ed path` atomically replaces `path` with the updated `.pptx` package.\n\n",
+     "page": "sig/OOXML_PPTX.md#val-commitatomic"
+    }
+   ]
+  },
+  "OOXML_UNIT": {
+   "doc": "Exact typed OOXML measurement, coordinate, percentage, and angle codecs.\n1 inch = 914400 EMU = 72 pt = 1440 twips (dxa) = 144 half-points.\n\n",
+   "page": "sig/OOXML_UNIT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "emu",
+     "spec": "type emu = IntInf.int",
+     "doc": "English Metric Units (`1 inch = 914400 EMU`).\n\n",
+     "page": "sig/OOXML_UNIT.md#type-emu"
+    },
+    {
+     "kind": "type",
+     "name": "twip",
+     "spec": "type twip = IntInf.int",
+     "doc": "Twentieths of a typographic point (`1 pt = 20 twips`, `1 twip = 635 EMU`).\n\n",
+     "page": "sig/OOXML_UNIT.md#type-twip"
+    },
+    {
+     "kind": "val",
+     "name": "emuPerInch",
+     "spec": "val emuPerInch : emu",
+     "doc": "English Metric Units per inch (`914400`).\n\n",
+     "page": "sig/OOXML_UNIT.md#val-emuperinch"
+    },
+    {
+     "kind": "val",
+     "name": "emuPerPt",
+     "spec": "val emuPerPt : emu",
+     "doc": "English Metric Units per typographic point (`12700`).\n\n",
+     "page": "sig/OOXML_UNIT.md#val-emuperpt"
+    },
+    {
+     "kind": "val",
+     "name": "emuPerCm",
+     "spec": "val emuPerCm : emu",
+     "doc": "English Metric Units per centimeter (`360000`).\n\n",
+     "page": "sig/OOXML_UNIT.md#val-emupercm"
+    },
+    {
+     "kind": "val",
+     "name": "emuPerMm",
+     "spec": "val emuPerMm : emu",
+     "doc": "English Metric Units per millimeter (`36000`).\n\n",
+     "page": "sig/OOXML_UNIT.md#val-emupermm"
+    },
+    {
+     "kind": "val",
+     "name": "emuPerTwip",
+     "spec": "val emuPerTwip : emu",
+     "doc": "English Metric Units per twip (`635`).\n\n",
+     "page": "sig/OOXML_UNIT.md#val-emupertwip"
+    },
+    {
+     "kind": "val",
+     "name": "ptToEmu",
+     "spec": "val ptToEmu : real -> emu",
+     "doc": "`ptToEmu pt` converts typographic points `pt` to EMU.\n\n",
+     "page": "sig/OOXML_UNIT.md#val-pttoemu"
+    },
+    {
+     "kind": "val",
+     "name": "emuToPt",
+     "spec": "val emuToPt : emu -> real",
+     "doc": "`emuToPt e` converts EMU `e` to typographic points.\n\n",
+     "page": "sig/OOXML_UNIT.md#val-emutopt"
+    },
+    {
+     "kind": "val",
+     "name": "inchToEmu",
+     "spec": "val inchToEmu : real -> emu",
+     "doc": "`inchToEmu i` converts inches `i` to EMU.\n\n",
+     "page": "sig/OOXML_UNIT.md#val-inchtoemu"
+    },
+    {
+     "kind": "val",
+     "name": "emuToInch",
+     "spec": "val emuToInch : emu -> real",
+     "doc": "`emuToInch e` converts EMU `e` to inches.\n\n",
+     "page": "sig/OOXML_UNIT.md#val-emutoinch"
+    },
+    {
+     "kind": "val",
+     "name": "mmToEmu",
+     "spec": "val mmToEmu : real -> emu",
+     "doc": "`mmToEmu m` converts millimeters `m` to EMU.\n\n",
+     "page": "sig/OOXML_UNIT.md#val-mmtoemu"
+    },
+    {
+     "kind": "val",
+     "name": "emuToMm",
+     "spec": "val emuToMm : emu -> real",
+     "doc": "`emuToMm e` converts EMU `e` to millimeters.\n\n",
+     "page": "sig/OOXML_UNIT.md#val-emutomm"
+    },
+    {
+     "kind": "val",
+     "name": "twipToEmu",
+     "spec": "val twipToEmu : twip -> emu",
+     "doc": "`twipToEmu tw` converts twips `tw` to EMU.\n\n",
+     "page": "sig/OOXML_UNIT.md#val-twiptoemu"
+    },
+    {
+     "kind": "val",
+     "name": "emuToTwip",
+     "spec": "val emuToTwip : emu -> twip",
+     "doc": "`emuToTwip e` converts EMU `e` to twips.\n\n",
+     "page": "sig/OOXML_UNIT.md#val-emutotwip"
+    },
+    {
+     "kind": "val",
+     "name": "halfPtToPt",
+     "spec": "val halfPtToPt : int -> real",
+     "doc": "`halfPtToPt hp` converts WordprocessingML half-points `hp` to points.\n\n",
+     "page": "sig/OOXML_UNIT.md#val-halfpttopt"
+    },
+    {
+     "kind": "val",
+     "name": "ptToHalfPt",
+     "spec": "val ptToHalfPt : real -> int",
+     "doc": "`ptToHalfPt pt` converts points `pt` to WordprocessingML half-points.\n\n",
+     "page": "sig/OOXML_UNIT.md#val-pttohalfpt"
+    },
+    {
+     "kind": "val",
+     "name": "degToAngle60000",
+     "spec": "val degToAngle60000 : real -> IntInf.int",
+     "doc": "`degToAngle60000 deg` converts degrees `deg` to DrawingML `1/60000`\\-degree angle units.\n\n",
+     "page": "sig/OOXML_UNIT.md#val-degtoangle60000"
+    },
+    {
+     "kind": "val",
+     "name": "angle60000ToDeg",
+     "spec": "val angle60000ToDeg : IntInf.int -> real",
+     "doc": "`angle60000ToDeg a` converts DrawingML `1/60000`\\-degree angle units `a` to degrees.\n\n",
+     "page": "sig/OOXML_UNIT.md#val-angle60000todeg"
+    },
+    {
+     "kind": "val",
+     "name": "fracToPct1000",
+     "spec": "val fracToPct1000 : real -> IntInf.int",
+     "doc": "`fracToPct1000 f` converts a fraction `f` (`1.0` \\= 100%) to DrawingML `1/1000`\\-percent units.\n\n",
+     "page": "sig/OOXML_UNIT.md#val-fractopct1000"
+    },
+    {
+     "kind": "val",
+     "name": "pct1000ToFrac",
+     "spec": "val pct1000ToFrac : IntInf.int -> real",
+     "doc": "`pct1000ToFrac p` converts DrawingML `1/1000`\\-percent units `p` to a fraction.\n\n",
+     "page": "sig/OOXML_UNIT.md#val-pct1000tofrac"
+    },
+    {
+     "kind": "val",
+     "name": "parseUniversalMeasure",
+     "spec": "val parseUniversalMeasure : string -> emu option",
+     "doc": "`parseUniversalMeasure s` parses `ST_UniversalMeasure` (e.g. `\"12.5pt\"`, `\"1.5in\"`, `\"20mm\"`) to EMU.\n\n**Example** `parseUniversalMeasure \"1in\" = SOME emuPerInch`\n\n",
+     "page": "sig/OOXML_UNIT.md#val-parseuniversalmeasure"
+    },
+    {
+     "kind": "val",
+     "name": "parseOnOff",
+     "spec": "val parseOnOff : string -> bool option",
+     "doc": "`parseOnOff s` parses `ST_OnOff` across Transitional (`\"1\"`/`\"0\"`/`\"true\"`/`\"false\"`/`\"on\"`/`\"off\"`) and Strict (`\"true\"`/`\"false\"`).\n\n**Example** `parseOnOff \"1\" = SOME true andalso parseOnOff \"false\" = SOME false`\n\n",
+     "page": "sig/OOXML_UNIT.md#val-parseonoff"
+    },
+    {
+     "kind": "val",
+     "name": "formatOnOff",
+     "spec": "val formatOnOff : OoxmlNs.conformance -> bool -> string",
+     "doc": "`formatOnOff conf b` formats `b` for conformance class `conf`.\n\n",
+     "page": "sig/OOXML_UNIT.md#val-formatonoff"
+    }
+   ]
+  },
+  "OOXML_VALIDATE": {
+   "doc": "Three-tier OOXML validator:\n(1) OPC/MCE/security audit (XXE, external links, macros, signatures),\n(2) Office semantic constraint checker (matching Microsoft OpenXmlValidator),\n(3) Full ISO/IEC 29500-1/2/4 XSD schema validation via `lib/xsd`.\n\n",
+   "page": "sig/OOXML_VALIDATE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "tier",
+     "spec": "datatype tier = TierOpc | TierSemantic | TierXsd | TierSecurity",
+     "doc": "Which validation tier reported a finding.\n\n",
+     "page": "sig/OOXML_VALIDATE.md#type-tier"
+    },
+    {
+     "kind": "datatype",
+     "name": "severity",
+     "spec": "datatype severity = Error | Warning | Info",
+     "doc": "Finding severity level.\n\n",
+     "page": "sig/OOXML_VALIDATE.md#type-severity"
+    },
+    {
+     "kind": "type",
+     "name": "finding",
+     "spec": "type finding = {\n  tier : tier,\n  severity : severity,\n  part : OpcUri.part_name option,\n  path : string option,\n  code : string,\n  message : string\n}",
+     "doc": "One structured validation finding.\n\n",
+     "page": "sig/OOXML_VALIDATE.md#type-finding"
+    },
+    {
+     "kind": "type",
+     "name": "report",
+     "spec": "type report = {\n  valid : bool,\n  findings : finding list\n}",
+     "doc": "Aggregated validation report (`valid = true` iff zero `Error` findings).\n\n",
+     "page": "sig/OOXML_VALIDATE.md#type-report"
+    },
+    {
+     "kind": "type",
+     "name": "security_audit",
+     "spec": "type security_audit = {\n  externalRelationships : (OpcUri.part_name option * Opc.relationship) list,\n  hasMacros : bool,\n  macroStreams : string list,\n  hasActiveX : bool,\n  hasExternalDataConnections : bool,\n  signatures : OpcSig.verify_report list\n}",
+     "doc": "Security audit summary for untrusted OOXML packages.\n\n",
+     "page": "sig/OOXML_VALIDATE.md#type-security_audit"
+    },
+    {
+     "kind": "type",
+     "name": "schema_set",
+     "spec": "type schema_set",
+     "doc": "Compiled ISO/IEC 29500 XSD schema bundle loaded via `lib/xsd`.\n\n",
+     "page": "sig/OOXML_VALIDATE.md#type-schema_set"
+    },
+    {
+     "kind": "val",
+     "name": "loadSchemaDir",
+     "spec": "val loadSchemaDir : string -> schema_set",
+     "doc": "`loadSchemaDir dir` loads and compiles official ECMA-376 / ISO/IEC 29500 `.xsd`\nfiles from `dir` using `lib/xsd` (`Xsd.withXsdVersion1_0 true`).\n\n",
+     "page": "sig/OOXML_VALIDATE.md#val-loadschemadir"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : Opc.package -> report",
+     "doc": "`validate pkg` runs Tier 1 (OPC) + Tier 2 (Office semantic rules) validation.\n\n",
+     "page": "sig/OOXML_VALIDATE.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "validateWithSchemas",
+     "spec": "val validateWithSchemas : schema_set -> Opc.package -> report",
+     "doc": "`validateWithSchemas schemas pkg` runs all three tiers including MCE-preprocessed\nISO/IEC 29500 XSD validation via `lib/xsd`.\n\n",
+     "page": "sig/OOXML_VALIDATE.md#val-validatewithschemas"
+    },
+    {
+     "kind": "val",
+     "name": "auditSecurity",
+     "spec": "val auditSecurity : Opc.package -> security_audit",
+     "doc": "`auditSecurity pkg` inspects external links, VBA macro streams (via `OpcCfb`),\nActiveX controls, external data connections, and XMLDSig signatures.\n\n",
+     "page": "sig/OOXML_VALIDATE.md#val-auditsecurity"
+    }
+   ]
+  },
+  "OOXML_XLSX": {
+   "doc": "ISO/IEC 29500-1 section 18 &amp; Part 4 SpreadsheetML (`.xlsx`, `.xlsm`,\n`.xltx`, `.xltm`) random-access reader, style/formula resolver, creator,\nand lossless surgical updater (`editor`).\n\n",
+   "page": "sig/OOXML_XLSX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "workbook",
+     "spec": "type workbook",
+     "doc": "An open SpreadsheetML workbook.\n\n",
+     "page": "sig/OOXML_XLSX.md#type-workbook"
+    },
+    {
+     "kind": "type",
+     "name": "editor",
+     "spec": "type editor",
+     "doc": "Mutable lossless surgical workbook editor.\n\n",
+     "page": "sig/OOXML_XLSX.md#type-editor"
+    },
+    {
+     "kind": "datatype",
+     "name": "sheet_state",
+     "spec": "datatype sheet_state = Visible | Hidden | VeryHidden",
+     "doc": "Worksheet visibility state (`sheet/@state`).\n\n",
+     "page": "sig/OOXML_XLSX.md#type-sheet_state"
+    },
+    {
+     "kind": "datatype",
+     "name": "cell_value",
+     "spec": "datatype cell_value =\n    CEmpty\n  | CNumber of real\n  | CString of string\n  | CBool of bool\n  | CError of OoxmlFormula.excel_error\n  | CDate of DateTime.plain",
+     "doc": "Typed cell value.\n\n",
+     "page": "sig/OOXML_XLSX.md#type-cell_value"
+    },
+    {
+     "kind": "datatype",
+     "name": "formula_kind",
+     "spec": "datatype formula_kind =\n    FNormal\n  | FArray of string\n  | FSharedMaster of {si : int, refRange : string}\n  | FSharedRef of int\n  | FDataTable of string",
+     "doc": "Formula kind on `<c><f ...>`.\n\n",
+     "page": "sig/OOXML_XLSX.md#type-formula_kind"
+    },
+    {
+     "kind": "type",
+     "name": "cell_formula",
+     "spec": "type cell_formula = {\n  text : string,\n  kind : formula_kind\n}",
+     "doc": "Formula attached to a cell.\n\n",
+     "page": "sig/OOXML_XLSX.md#type-cell_formula"
+    },
+    {
+     "kind": "type",
+     "name": "cell",
+     "spec": "type cell = {\n  row : int,\n  col : int,\n  value : cell_value,\n  styleIdx : int option,\n  formula : cell_formula option,\n  raw : Xml.element option\n}",
+     "doc": "One worksheet cell (`row` and `col` are 0-based).\n\n",
+     "page": "sig/OOXML_XLSX.md#type-cell"
+    },
+    {
+     "kind": "type",
+     "name": "sheet_info",
+     "spec": "type sheet_info = {\n  name : string,\n  sheetId : int,\n  relId : string,\n  partName : OpcUri.part_name,\n  state : sheet_state,\n  isChartsheet : bool\n}",
+     "doc": "Metadata for one sheet or chartsheet in `xl/workbook.xml`.\n\n",
+     "page": "sig/OOXML_XLSX.md#type-sheet_info"
+    },
+    {
+     "kind": "type",
+     "name": "defined_name",
+     "spec": "type defined_name = {\n  name : string,\n  formula : string,\n  localSheetId : int option,\n  hidden : bool\n}",
+     "doc": "Workbook- or sheet-scoped defined name (`definedName`).\n\n",
+     "page": "sig/OOXML_XLSX.md#type-defined_name"
+    },
+    {
+     "kind": "type",
+     "name": "table_def",
+     "spec": "type table_def = {\n  id : int,\n  name : string,\n  displayName : string,\n  refRange : string,\n  columns : string list,\n  totalsRowShown : bool,\n  styleName : string option\n}",
+     "doc": "Structured Table / ListObject (`xl/tables/tableN.xml`).\n\n",
+     "page": "sig/OOXML_XLSX.md#type-table_def"
+    },
+    {
+     "kind": "type",
+     "name": "comment_entry",
+     "spec": "type comment_entry = {\n  cellRef : string,\n  author : string,\n  text : string,\n  isThreaded : bool,\n  parentId : string option\n}",
+     "doc": "Legacy or Office 365 threaded worksheet comment.\n\n",
+     "page": "sig/OOXML_XLSX.md#type-comment_entry"
+    },
+    {
+     "kind": "type",
+     "name": "cell_style",
+     "spec": "type cell_style = {\n  numFmtId : int,\n  numFmtCode : string option,\n  fontName : string option,\n  fontSizePt : real option,\n  bold : bool,\n  italic : bool,\n  fontColor : OoxmlColor.color_spec option,\n  fillColor : OoxmlColor.color_spec option,\n  hAlign : string option,\n  vAlign : string option,\n  wrapText : bool\n}",
+     "doc": "Resolved cell style summary from `xl/styles.xml`.\n\n",
+     "page": "sig/OOXML_XLSX.md#type-cell_style"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCellStyle",
+     "spec": "val defaultCellStyle : cell_style",
+     "doc": "Default unstyled `cell_style`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-defaultcellstyle"
+    },
+    {
+     "kind": "val",
+     "name": "fromPackage",
+     "spec": "val fromPackage : Opc.package -> workbook",
+     "doc": "`fromPackage pkg` wraps an open OPC package as a SpreadsheetML workbook.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-frompackage"
+    },
+    {
+     "kind": "val",
+     "name": "openBytes",
+     "spec": "val openBytes : Word8Vector.vector -> workbook",
+     "doc": "`openBytes data` opens a `.xlsx`/`.xlsm` workbook from raw ZIP bytes.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-openbytes"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> workbook",
+     "doc": "`openFile path` opens a `.xlsx`/`.xlsm` workbook from disk.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : workbook -> unit",
+     "doc": "`close wb` closes any owned underlying package handle.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "packageOf",
+     "spec": "val packageOf : workbook -> Opc.package",
+     "doc": "`packageOf wb` returns the underlying `Opc.package`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-packageof"
+    },
+    {
+     "kind": "val",
+     "name": "conformanceOf",
+     "spec": "val conformanceOf : workbook -> OoxmlNs.conformance",
+     "doc": "`conformanceOf wb` returns whether `wb` is `Strict` or `Transitional`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-conformanceof"
+    },
+    {
+     "kind": "val",
+     "name": "dateSystemOf",
+     "spec": "val dateSystemOf : workbook -> OoxmlNumFmt.date_system",
+     "doc": "`dateSystemOf wb` returns whether `wb` uses the 1900 or 1904 date system.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-datesystemof"
+    },
+    {
+     "kind": "val",
+     "name": "hasMacros",
+     "spec": "val hasMacros : workbook -> bool",
+     "doc": "`hasMacros wb` is `true` iff a VBA macro project part is linked.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-hasmacros"
+    },
+    {
+     "kind": "val",
+     "name": "sheets",
+     "spec": "val sheets : workbook -> sheet_info list",
+     "doc": "`sheets wb` returns all worksheets and chartsheets in workbook order.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-sheets"
+    },
+    {
+     "kind": "val",
+     "name": "findSheet",
+     "spec": "val findSheet : workbook * string -> sheet_info option",
+     "doc": "`findSheet (wb, name)` locates a sheet case-insensitively by `name`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-findsheet"
+    },
+    {
+     "kind": "val",
+     "name": "definedNames",
+     "spec": "val definedNames : workbook -> defined_name list",
+     "doc": "`definedNames wb` returns all workbook- and sheet-scoped defined names.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-definednames"
+    },
+    {
+     "kind": "val",
+     "name": "sharedStrings",
+     "spec": "val sharedStrings : workbook -> string vector",
+     "doc": "`sharedStrings wb` returns the decoded `xl/sharedStrings.xml` table.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-sharedstrings"
+    },
+    {
+     "kind": "val",
+     "name": "styleOf",
+     "spec": "val styleOf : workbook * int -> cell_style option",
+     "doc": "`styleOf (wb, idx)` returns the resolved `cell_style` at `cellXfs` index `idx`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-styleof"
+    },
+    {
+     "kind": "val",
+     "name": "theme",
+     "spec": "val theme : workbook -> OoxmlColor.theme option",
+     "doc": "`theme wb` parses the workbook theme if present.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-theme"
+    },
+    {
+     "kind": "val",
+     "name": "readSheetCells",
+     "spec": "val readSheetCells : workbook * sheet_info -> cell list",
+     "doc": "`readSheetCells (wb, sh)` reads all cells of `sh`, expanding shared formulas.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-readsheetcells"
+    },
+    {
+     "kind": "val",
+     "name": "readCell",
+     "spec": "val readCell : workbook * sheet_info * {row : int, col : int} -> cell option",
+     "doc": "`readCell (wb, sh, pos)` reads the cell at 0-based `(row, col)` if present.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-readcell"
+    },
+    {
+     "kind": "val",
+     "name": "formatCell",
+     "spec": "val formatCell : workbook -> cell -> string",
+     "doc": "`formatCell wb c` formats cell `c` according to its number format and workbook date system.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-formatcell"
+    },
+    {
+     "kind": "val",
+     "name": "mergedRanges",
+     "spec": "val mergedRanges : workbook * sheet_info -> string list",
+     "doc": "`mergedRanges (wb, sh)` returns all merged range references on `sh`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-mergedranges"
+    },
+    {
+     "kind": "val",
+     "name": "sheetTables",
+     "spec": "val sheetTables : workbook * sheet_info -> table_def list",
+     "doc": "`sheetTables (wb, sh)` returns all ListObject table definitions linked from `sh`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-sheettables"
+    },
+    {
+     "kind": "val",
+     "name": "sheetComments",
+     "spec": "val sheetComments : workbook * sheet_info -> comment_entry list",
+     "doc": "`sheetComments (wb, sh)` returns all legacy and threaded comments on `sh`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-sheetcomments"
+    },
+    {
+     "kind": "val",
+     "name": "sheetDrawings",
+     "spec": "val sheetDrawings : workbook * sheet_info -> OoxmlDrawing.sheet_anchor list",
+     "doc": "`sheetDrawings (wb, sh)` returns all DrawingML anchors linked from `sh`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-sheetdrawings"
+    },
+    {
+     "kind": "val",
+     "name": "sheetCharts",
+     "spec": "val sheetCharts : workbook * sheet_info -> (OpcUri.part_name * OoxmlChart.chart) list",
+     "doc": "`sheetCharts (wb, sh)` returns all DrawingML charts linked via drawings on `sh`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-sheetcharts"
+    },
+    {
+     "kind": "val",
+     "name": "pivotTableParts",
+     "spec": "val pivotTableParts : workbook * sheet_info -> OpcUri.part_name list",
+     "doc": "`pivotTableParts (wb, sh)` returns the OPC part names of any PivotTables linked from `sh`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-pivottableparts"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateCell",
+     "spec": "val evaluateCell : workbook * string * {row : int, col : int} -> OoxmlFormula.value",
+     "doc": "`evaluateCell (wb, sheet, pos)` evaluates `(row, col)` on `sheet` via `OoxmlFormula` with cycle detection.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-evaluatecell"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : workbook -> unit Pretty.doc",
+     "doc": "`toPretty wb` renders a readable workbook summary as a `unit Pretty.doc`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-topretty"
+    },
+    {
+     "kind": "val",
+     "name": "createEditor",
+     "spec": "val createEditor : {conformance : OoxmlNs.conformance, dateSystem : OoxmlNumFmt.date_system} -> editor",
+     "doc": "`createEditor spec` creates a fresh schema-valid SpreadsheetML editor.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-createeditor"
+    },
+    {
+     "kind": "val",
+     "name": "editWorkbook",
+     "spec": "val editWorkbook : workbook -> editor",
+     "doc": "`editWorkbook wb` opens a lossless surgical edit session over `wb`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-editworkbook"
+    },
+    {
+     "kind": "val",
+     "name": "editBytes",
+     "spec": "val editBytes : Word8Vector.vector -> editor",
+     "doc": "`editBytes data` opens a lossless surgical edit session from raw `.xlsx` bytes.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-editbytes"
+    },
+    {
+     "kind": "val",
+     "name": "editFile",
+     "spec": "val editFile : string -> editor",
+     "doc": "`editFile path` opens a lossless surgical edit session over an on-disk `.xlsx` file.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-editfile"
+    },
+    {
+     "kind": "val",
+     "name": "closeEditor",
+     "spec": "val closeEditor : editor -> unit",
+     "doc": "`closeEditor ed` releases any owned package handle.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-closeeditor"
+    },
+    {
+     "kind": "val",
+     "name": "opcEditorOf",
+     "spec": "val opcEditorOf : editor -> Opc.editor",
+     "doc": "`opcEditorOf ed` returns the underlying `Opc.editor`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-opceditorof"
+    },
+    {
+     "kind": "val",
+     "name": "addSheet",
+     "spec": "val addSheet : editor -> string -> unit",
+     "doc": "`addSheet ed name` adds a new empty worksheet named `name`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-addsheet"
+    },
+    {
+     "kind": "val",
+     "name": "renameSheet",
+     "spec": "val renameSheet : editor -> {from : string, to : string} -> unit",
+     "doc": "`renameSheet ed {from, to}` renames worksheet `from` to `to`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-renamesheet"
+    },
+    {
+     "kind": "val",
+     "name": "removeSheet",
+     "spec": "val removeSheet : editor -> string -> bool",
+     "doc": "`removeSheet ed name` deletes worksheet `name`, returning whether it existed.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-removesheet"
+    },
+    {
+     "kind": "val",
+     "name": "setCell",
+     "spec": "val setCell : editor -> {sheet : string, row : int, col : int, value : cell_value, styleIdx : int option} -> unit",
+     "doc": "`setCell ed spec` sets a cell value and optional style index on `sheet`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-setcell"
+    },
+    {
+     "kind": "val",
+     "name": "setFormula",
+     "spec": "val setFormula : editor -> {sheet : string, row : int, col : int, formula : string, cachedValue : cell_value option, styleIdx : int option} -> unit",
+     "doc": "`setFormula ed spec` sets a cell formula with optional cached value and style index.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-setformula"
+    },
+    {
+     "kind": "val",
+     "name": "clearCell",
+     "spec": "val clearCell : editor -> {sheet : string, row : int, col : int} -> unit",
+     "doc": "`clearCell ed spec` removes the cell at `(row, col)` on `sheet`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-clearcell"
+    },
+    {
+     "kind": "val",
+     "name": "mergeCells",
+     "spec": "val mergeCells : editor -> {sheet : string, refRange : string} -> unit",
+     "doc": "`mergeCells ed {sheet, refRange}` appends a `<mergeCell>` range to `sheet`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-mergecells"
+    },
+    {
+     "kind": "val",
+     "name": "setDefinedName",
+     "spec": "val setDefinedName : editor -> defined_name -> unit",
+     "doc": "`setDefinedName ed dn` inserts or replaces a defined name in `xl/workbook.xml`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-setdefinedname"
+    },
+    {
+     "kind": "val",
+     "name": "addStyle",
+     "spec": "val addStyle : editor -> cell_style -> int",
+     "doc": "`addStyle ed st` appends a cell style to `xl/styles.xml` and returns its `cellXfs` index.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-addstyle"
+    },
+    {
+     "kind": "val",
+     "name": "addComment",
+     "spec": "val addComment : editor -> {sheet : string, cellRef : string, author : string, text : string} -> unit",
+     "doc": "`addComment ed spec` adds a worksheet comment part and relationship for `cellRef`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-addcomment"
+    },
+    {
+     "kind": "val",
+     "name": "recalculate",
+     "spec": "val recalculate : editor -> unit",
+     "doc": "`recalculate ed` evaluates all formulas via `OoxmlFormula` and updates their cached `<v>` values.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-recalculate"
+    },
+    {
+     "kind": "val",
+     "name": "commitToBytes",
+     "spec": "val commitToBytes : Opc.write_options -> editor -> Word8Vector.vector",
+     "doc": "`commitToBytes opts ed` writes the updated `.xlsx` package to a byte vector, invalidating any stale calculation chain.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-committobytes"
+    },
+    {
+     "kind": "val",
+     "name": "commitToFile",
+     "spec": "val commitToFile : Opc.write_options -> editor -> string -> unit",
+     "doc": "`commitToFile opts ed path` writes the updated `.xlsx` package to `path`.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-committofile"
+    },
+    {
+     "kind": "val",
+     "name": "commitAtomic",
+     "spec": "val commitAtomic : Opc.write_options -> editor -> string -> unit",
+     "doc": "`commitAtomic opts ed path` atomically replaces `path` with the updated `.xlsx` package.\n\n",
+     "page": "sig/OOXML_XLSX.md#val-commitatomic"
+    }
+   ]
+  },
+  "OOXML_XLSX_STREAM": {
+   "doc": "Constant-memory O(1)-per-row streaming SpreadsheetML worksheet reader and\nwriter coupling `Opc.streamPart` \\-\\> `XmlStream.pushDecoder` on read and\n`XmlStream.writerToByteSink` \\-\\> `ZipStream.beginEntry`/`writeChunk` on write.\n\n",
+   "page": "sig/OOXML_XLSX_STREAM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "streamed_row",
+     "spec": "type streamed_row = {\n  rowIndex : int,\n  cells : OoxmlXlsx.cell list\n}",
+     "doc": "One streamed worksheet row (`rowIndex` is 0-based).\n\n",
+     "page": "sig/OOXML_XLSX_STREAM.md#type-streamed_row"
+    },
+    {
+     "kind": "val",
+     "name": "foldRows",
+     "spec": "val foldRows : OoxmlXlsx.workbook * OoxmlXlsx.sheet_info -> (streamed_row * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldRows (wb, sheet) f init` streams `sheet` in O(1) memory per row.\n\n",
+     "page": "sig/OOXML_XLSX_STREAM.md#val-foldrows"
+    },
+    {
+     "kind": "val",
+     "name": "appRows",
+     "spec": "val appRows : OoxmlXlsx.workbook * OoxmlXlsx.sheet_info -> (streamed_row -> unit) -> unit",
+     "doc": "`appRows (wb, sheet) f` streams every row of `sheet` to `f` in O(1) memory.\n\n",
+     "page": "sig/OOXML_XLSX_STREAM.md#val-approws"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Constant-memory streaming `.xlsx` workbook writer.\n\n",
+     "page": "sig/OOXML_XLSX_STREAM.md#type-writer"
+    },
+    {
+     "kind": "type",
+     "name": "sheet_writer",
+     "spec": "type sheet_writer",
+     "doc": "Active streaming worksheet handle inside a `writer`.\n\n",
+     "page": "sig/OOXML_XLSX_STREAM.md#type-sheet_writer"
+    },
+    {
+     "kind": "val",
+     "name": "writeToFile",
+     "spec": "val writeToFile : {\n  conformance : OoxmlNs.conformance,\n  dateSystem : OoxmlNumFmt.date_system,\n  zipOptions : Zip.write_options\n} -> string -> writer",
+     "doc": "`writeToFile opts path` opens `path` for O(1)-memory streaming `.xlsx` creation.\n\n",
+     "page": "sig/OOXML_XLSX_STREAM.md#val-writetofile"
+    },
+    {
+     "kind": "val",
+     "name": "writeToBytes",
+     "spec": "val writeToBytes : {\n  conformance : OoxmlNs.conformance,\n  dateSystem : OoxmlNumFmt.date_system,\n  zipOptions : Zip.write_options\n} -> writer * (unit -> Word8Vector.vector)",
+     "doc": "`writeToBytes opts` creates an in-memory streaming `.xlsx` writer and finalizer.\n\n",
+     "page": "sig/OOXML_XLSX_STREAM.md#val-writetobytes"
+    },
+    {
+     "kind": "val",
+     "name": "beginSheet",
+     "spec": "val beginSheet : writer -> string -> sheet_writer",
+     "doc": "`beginSheet w name` opens a new worksheet stream named `name`.\n\n",
+     "page": "sig/OOXML_XLSX_STREAM.md#val-beginsheet"
+    },
+    {
+     "kind": "val",
+     "name": "writeRow",
+     "spec": "val writeRow : sheet_writer -> {rowIndex : int, cells : (int * OoxmlXlsx.cell_value) list} -> unit",
+     "doc": "`writeRow sw {rowIndex, cells}` streams one row (`rowIndex` and column indices 0-based) directly to DEFLATE.\n\n",
+     "page": "sig/OOXML_XLSX_STREAM.md#val-writerow"
+    },
+    {
+     "kind": "val",
+     "name": "endSheet",
+     "spec": "val endSheet : sheet_writer -> unit",
+     "doc": "`endSheet sw` closes the active worksheet XML and its ZIP entry.\n\n",
+     "page": "sig/OOXML_XLSX_STREAM.md#val-endsheet"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` emits `xl/workbook.xml`, `xl/styles.xml`, `.rels`, `[Content_Types].xml`, and the ZIP Central Directory.\n\n",
+     "page": "sig/OOXML_XLSX_STREAM.md#val-finishwriter"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Ooxml": "OOXML",
+  "OoxmlChart": "OOXML_CHART",
+  "OoxmlColor": "OOXML_COLOR",
+  "OoxmlDocx": "OOXML_DOCX",
+  "OoxmlDrawing": "OOXML_DRAWING",
+  "OoxmlFormula": "OOXML_FORMULA",
+  "OoxmlMath": "OOXML_MATH",
+  "OoxmlNs": "OOXML_NS",
+  "OoxmlNumFmt": "OOXML_NUM_FMT",
+  "OoxmlPptx": "OOXML_PPTX",
+  "OoxmlUnit": "OOXML_UNIT",
+  "OoxmlValidate": "OOXML_VALIDATE",
+  "OoxmlXlsx": "OOXML_XLSX",
+  "OoxmlXlsxStream": "OOXML_XLSX_STREAM"
+ }
+}

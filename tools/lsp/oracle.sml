@@ -108,7 +108,7 @@ struct
               {name=name,repetitions=valOf (Int.fromString repetitions),edits=[{suffix=suffix,kind=kind,arguments=arguments}]}::all
           | _ => raise Fail ("not a scenario: " ^ text)
     in List.rev (List.foldl line [] (fields (#"\n",text))):scenario list end
-  fun hex text=Hex.fromBytes (Sha256.digest text)
+  fun hex text=Hex.encodeString (Sha256.digest text)
   fun location (NONE:A.location option)="-"
     | location (SOME {file,start,stop})=file ^ ":" ^ num start ^ ":" ^ num stop
   fun occurrenceText (o':A.occurrence)=String.concatWith "|" [#unit o',#file o',num (#start o'),num (#stop o'),#kind o',#name o',

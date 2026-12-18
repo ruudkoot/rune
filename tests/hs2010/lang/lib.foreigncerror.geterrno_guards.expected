@@ -1,0 +1,35 @@
+fopen True True False
+strtol True True False
+resetErrno True True 12 True
+isValidErrno [True,True,False,False]
+Eq True False False False True
+throwErrnoIfMinus1 raised doesNotExist Nothing 1
+throwErrnoIfMinus1 ok returned 3 1
+throwErrnoIfMinus1_ raised doesNotExist Nothing 1
+throwErrnoIf raised doesNotExist Nothing 0
+throwErrnoIf_ raised doesNotExist Nothing 0
+throwErrnoIf ok returned 4 0
+throwErrno raised doesNotExist Nothing 0
+throwErrnoPath raised doesNotExist Just "/nonexistent/rhc-foreign-c-error" 0
+throwErrnoPathIf raised doesNotExist Just "/nonexistent/rhc-foreign-c-error" 0
+throwErrnoPathIf_ raised doesNotExist Just "/nonexistent/rhc-foreign-c-error" 0
+throwErrnoPathIfMinus1 raised doesNotExist Just "/nonexistent/rhc-foreign-c-error" 1
+throwErrnoPathIfMinus1_ raised doesNotExist Just "/nonexistent/rhc-foreign-c-error" 1
+throwErrnoIfNull raised doesNotExist Nothing 0
+throwErrnoIfNull ok returned True 1
+throwErrnoPathIfNull raised doesNotExist Just "/nonexistent/rhc-foreign-c-error" 0
+throwErrnoIfMinus1Retry raised doesNotExist Nothing 1
+throwErrnoIfMinus1Retry ok returned 7 1
+throwErrnoIfMinus1Retry_ raised doesNotExist Nothing 1
+throwErrnoIfRetry raised doesNotExist Nothing 1
+throwErrnoIfRetry_ raised doesNotExist Nothing 1
+throwErrnoIfNullRetry raised doesNotExist Nothing 1
+throwErrnoIfNullRetry ok returned True 1
+throwErrnoIfMinus1RetryMayBlock raised doesNotExist Nothing 1
+throwErrnoIfMinus1RetryMayBlock ok returned 11 1
+throwErrnoIfMinus1RetryMayBlock_ raised doesNotExist Nothing 1
+throwErrnoIfRetryMayBlock raised doesNotExist Nothing 1
+throwErrnoIfRetryMayBlock_ raised doesNotExist Nothing 1
+throwErrnoIfNullRetryMayBlock raised doesNotExist Nothing 1
+onBlock 0
+errnoToIOError doesNotExist permission alreadyExists alreadyInUse full other Just "file"

@@ -1077,7 +1077,7 @@ struct
               let
                 val basePath = #path (List.hd diskRollbackEntries)
                 val rnd = SqliteVfs.randomBytes (#vfs st, 4)
-                val mjPath = basePath ^ "-mj" ^ Hex.encodeBytesUpper rnd
+                val mjPath = basePath ^ "-mj" ^ Hex.encodeUpper rnd
                 val jPaths = List.map (fn (d : db_entry) => SqliteJournal.journalPath (#path d)) diskRollbackEntries
                 val mjData = Byte.stringToBytes (String.concatWith "\000" jPaths ^ "\000")
                 val mjf = SqliteVfs.openFile

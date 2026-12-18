@@ -1,0 +1,4 @@
+libraries binary riff audio wav end
+files
+  bwf_metadata_update.sml
+end

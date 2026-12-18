@@ -300,12 +300,22 @@ struct
 
   (* ---- Hash Helpers for SparseCsr & Grouping ---- *)
 
+  fun fnvUpdateInt32 (h : Word32.word, x : int) : Word32.word =
+    let
+      val w = Word32.fromInt x
+      val h1 = Fnv1a.updateByte32 (h, Word8.fromLargeWord (Word32.toLargeWord w))
+      val h2 = Fnv1a.updateByte32 (h1, Word8.fromLargeWord (Word32.toLargeWord (Word32.>> (w, 0w8))))
+      val h3 = Fnv1a.updateByte32 (h2, Word8.fromLargeWord (Word32.toLargeWord (Word32.>> (w, 0w16))))
+    in
+      Fnv1a.updateByte32 (h3, Word8.fromLargeWord (Word32.toLargeWord (Word32.>> (w, 0w24))))
+    end
+
   fun hashIntVec (v : int vector) : Word32.word =
     let
       val k = Vector.length v
       fun loop (i, h) =
         if i >= k then h
-        else loop (i + 1, Fnv1a.updateInt32 (h, Vector.sub (v, i)))
+        else loop (i + 1, fnvUpdateInt32 (h, Vector.sub (v, i)))
     in
       loop (0, Fnv1a.init32)
     end
@@ -313,7 +323,7 @@ struct
   fun hashIntList (xs : int list) : Word32.word =
     let
       fun loop ([], h) = h
-        | loop (x :: rest, h) = loop (rest, Fnv1a.updateInt32 (h, x))
+        | loop (x :: rest, h) = loop (rest, fnvUpdateInt32 (h, x))
     in
       loop (xs, Fnv1a.init32)
     end
@@ -323,7 +333,7 @@ struct
       val k = Vector.length dimCols
       fun loop (i, h) =
         if i >= k then h
-        else loop (i + 1, Fnv1a.updateInt32 (h, Vector.sub (Vector.sub (dimCols, i), r)))
+        else loop (i + 1, fnvUpdateInt32 (h, Vector.sub (Vector.sub (dimCols, i), r)))
     in
       loop (0, Fnv1a.init32)
     end
@@ -528,7 +538,7 @@ struct
            | CubeSchema.PrecInt64 => AccAvgInt64 (ref (0 : Int64.int), ref (0 : Int64.int))
            | CubeSchema.PrecRational => AccAvgRat (ref Rational.zero, ref (0 : Int64.int)))
       | CubeSchema.AggDistinctCount =>
-          AccDistinct (StringTable.create 8, p)
+          AccDistinct (StringTable.new 8, p)
       | _ =>
           (case p of
              CubeSchema.PrecReal => AccSumReal (ref 0.0, ref 0)
@@ -694,7 +704,7 @@ struct
         accs = Vector.fromList []
       })
       val bucketTbl : int list IntTable.table =
-        IntTable.create (Int.min (Int.max (nRows, 16), 65536))
+        IntTable.new (Int.min (Int.max (nRows, 16), 65536))
 
       fun findOrAddGroup (coords : int vector) : group_entry =
         let
@@ -1649,7 +1659,7 @@ struct
           let
             val setRef = ref IdSet.empty
             fun addCand cid =
-              if IdSet.numItems (!setRef) >= maxLatticeExact then ()
+              if IdSet.size (!setRef) >= maxLatticeExact then ()
               else setRef := IdSet.add (!setRef, normalizeId cid)
             val () = addCand []
             (* Finest cuboid *)
@@ -1702,12 +1712,12 @@ struct
             val () =
               let
                 fun loopI i =
-                  if i >= nDims orelse IdSet.numItems (!setRef) >= maxLatticeExact then ()
+                  if i >= nDims orelse IdSet.size (!setRef) >= maxLatticeExact then ()
                   else
                     let
                       val (d1, opts1) = Vector.sub (optVec, i)
                       fun loopJ j =
-                        if j >= nDims orelse IdSet.numItems (!setRef) >= maxLatticeExact then ()
+                        if j >= nDims orelse IdSet.size (!setRef) >= maxLatticeExact then ()
                         else
                           let val (d2, opts2) = Vector.sub (optVec, j)
                           in
@@ -1741,19 +1751,19 @@ struct
                     | x :: _ => [x, List.last nonAll]
                   end
                 fun loopI i =
-                  if i >= nDims orelse IdSet.numItems (!setRef) >= maxLatticeExact then ()
+                  if i >= nDims orelse IdSet.size (!setRef) >= maxLatticeExact then ()
                   else
                     let
                       val (d1, opts1) = Vector.sub (optVec, i)
                       val r1 = pickReps opts1
                       fun loopJ j =
-                        if j >= nDims orelse IdSet.numItems (!setRef) >= maxLatticeExact then ()
+                        if j >= nDims orelse IdSet.size (!setRef) >= maxLatticeExact then ()
                         else
                           let
                             val (d2, opts2) = Vector.sub (optVec, j)
                             val r2 = pickReps opts2
                             fun loopK k =
-                              if k >= nDims orelse IdSet.numItems (!setRef) >= maxLatticeExact then ()
+                              if k >= nDims orelse IdSet.size (!setRef) >= maxLatticeExact then ()
                               else
                                 let
                                   val (d3, opts3) = Vector.sub (optVec, k)
@@ -1801,7 +1811,7 @@ struct
               val m = List.foldl (fn (cid, acc) =>
                 IdMap.insertWith (op +) (acc, cid, 1)) IdMap.empty ws
             in
-              IdMap.listItemsi m
+              IdMap.toList m
             end
 
       val wVec = Vector.fromList workloadItems
@@ -2153,7 +2163,7 @@ struct
               states = Vector.fromList []
             })
           val deltaBucket : int list IntTable.table =
-            IntTable.create (Int.min (Int.max (nIns + nDel, 8), 16384))
+            IntTable.new (Int.min (Int.max (nIns + nDel, 8), 16384))
 
           fun findOrAddDelta (coords : int vector) : delta_entry =
             let

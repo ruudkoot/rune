@@ -5,7 +5,7 @@
    and `num r = 0` implies `den r = 1`. Because the representation is canonical,
    structural equality `=` on `t` agrees with mathematical equality.
 
-   Area: Rational numbers *)
+   Area: Mathematics, time, and finance *)
 signature RATIONAL =
 sig
   (* ---- Types and exceptions ---- *)

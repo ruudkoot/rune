@@ -1,6 +1,6 @@
 # structure TerminalSession
 
-[Terminal](../README.md) &rsaquo; Terminals &rsaquo; [Structures](../structures.md) &rsaquo; **TerminalSession**
+[Terminal](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **TerminalSession**
 
 |  |  |
 | --- | --- |

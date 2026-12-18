@@ -4,7 +4,7 @@ Pure-SML '97 relational algebra, unboxed columnar DataFrames, ROLAP, SQLite push
 
 Provides [`OrdHash`](str/OrdHash.md) (IEEE-754 `totalOrder` and deterministic hashing), [`FdSet`](str/FdSet.md) (Armstrong closure, canonical cover, Lucchesi–Osborn candidate keys, BCNF/3NF, and Darwen 1998 propagation), [`RelCol`](str/RelCol.md), [`RelExpr`](str/RelExpr.md), [`RelPlan`](str/RelPlan.md), [`Rel`](str/Rel.md), [`RelRecord`](str/RelRecord.md), [`RelTableFn`](fun/RelTableFn.md), [`RelOltp`](str/RelOltp.md), [`RelWcoj`](str/RelWcoj.md), [`KRelFn`](fun/KRelFn.md)/[`RelIvm`](str/RelIvm.md), [`RelSqlite`](str/RelSqlite.md), [`RelIo`](str/RelIo.md), [`RelFmt`](str/RelFmt.md), and [`RelRepl`](str/RelRepl.md).
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [z](index/z.md) [symbols](index/symbols.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Databases
 

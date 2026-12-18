@@ -62,7 +62,7 @@ struct
         ^ "e: &e [*d,*d,*d,*d,*d,*d,*d,*d,*d,*d]\n"
         ^ "f: &f [*e,*e,*e,*e,*e,*e,*e,*e,*e,*e]\n"
         ^ "---\n# Body\n"
-      val p20 = raisesLimit (fn () => MdDoc.parse yamlLol)
+      val p20 = raisesLimit (fn () => MdFrontmatter.yamlFrontmatter (MdDoc.parse yamlLol))
 
       val checks = [
         ("nested-strong-emph", p1),

@@ -68,6 +68,127 @@ sig
   (* Raised by `parseLatex` and `typeset` on syntax errors or excessive nesting depth (`> 64`). *)
   exception MathParseError of {offset : int, message : string}
 
+  (* ---- Shared OpenType MATH metrics, stretching, and layout combinators ---- *)
+
+  (* 4-field formula box extents in points, relative to baseline `y = 0`. *)
+  type box_metrics = {
+    widthPt : real,
+    ascentPt : real,
+    descentPt : real,
+    italicCorrPt : real
+  }
+
+  (* `glyphMetricsPt cfg` measures glyph `glyphId` of `font` at `sizePt` points,
+     including optional `OpenTypeMath` italic correction. *)
+  val glyphMetricsPt : {
+    font : OpenType.font,
+    mathTable : OpenTypeMath.math_table option,
+    glyphId : int,
+    sizePt : real,
+    emptyAscDescFallback : bool
+  } -> {advancePt : real, ascentPt : real, descentPt : real, italicCorrPt : real}
+
+  (* `stretchGlyph cfg` selects a discrete size variant or builds a multi-part
+     `GlyphAssembly` from `mathTable` for `glyphId` (horizontal or vertical) to cover `targetPt`. *)
+  val stretchGlyph : {
+    mathFont : OpenType.font,
+    mathTable : OpenTypeMath.math_table,
+    codepoint : int,
+    glyphId : int,
+    sizePt : real,
+    isVertical : bool,
+    targetPt : real,
+    centerOnAxis : bool
+  } -> math_box
+
+  (* `layoutFractionGeom cfg` computes OpenType `MATH` / TeX Appendix G numerator, denominator, and bar coordinates. *)
+  val layoutFractionGeom : {
+    mathTable : OpenTypeMath.math_table,
+    unitsPerEm : int,
+    sizePt : real,
+    display : bool,
+    ruleThicknessPt : real option,
+    padXPt : real,
+    numAlign : int,
+    denAlign : int,
+    num : box_metrics,
+    den : box_metrics
+  } -> {
+    widthPt : real,
+    ascentPt : real,
+    descentPt : real,
+    numX : real,
+    numY : real,
+    denX : real,
+    denY : real,
+    rule : {xPt : real, yPt : real, widthPt : real, heightPt : real} option
+  }
+
+  (* `layoutScriptsGeom cfg` computes Appendix G side-script offsets with `OpenTypeMath` cut-in kerning. *)
+  val layoutScriptsGeom : {
+    mathTable : OpenTypeMath.math_table,
+    unitsPerEm : int,
+    sizePt : real,
+    cramped : bool,
+    isPre : bool,
+    singleChar : bool,
+    baseFirstGid : int option,
+    baseLastGid : int option,
+    base : box_metrics,
+    sub : box_metrics option,
+    sup : box_metrics option
+  } -> {
+    widthPt : real,
+    ascentPt : real,
+    descentPt : real,
+    subX : real,
+    subY : real,
+    supX : real,
+    supY : real
+  }
+
+  (* `layoutLimitsGeom cfg` computes stacked upper/lower limit offsets centered above/below `base`. *)
+  val layoutLimitsGeom : {
+    mathTable : OpenTypeMath.math_table,
+    unitsPerEm : int,
+    sizePt : real,
+    isAccent : bool,
+    base : box_metrics,
+    under : box_metrics option,
+    over : box_metrics option
+  } -> {
+    widthPt : real,
+    ascentPt : real,
+    descentPt : real,
+    baseX : real,
+    underX : real,
+    underY : real,
+    overX : real,
+    overY : real
+  }
+
+  (* `layoutRadicalGeom cfg` computes OpenType `MATH` radical surd, degree index, and vinculum coordinates. *)
+  val layoutRadicalGeom : {
+    mathTable : OpenTypeMath.math_table,
+    unitsPerEm : int,
+    sizePt : real,
+    display : bool,
+    radicand : box_metrics,
+    surd : box_metrics,
+    degree : box_metrics option,
+    ruleOverhangPt : real
+  } -> {
+    widthPt : real,
+    ascentPt : real,
+    descentPt : real,
+    surdX : real,
+    surdY : real,
+    radX : real,
+    degX : real,
+    degY : real,
+    rule : {xPt : real, yPt : real, widthPt : real, heightPt : real}
+  }
+
   (* ---- Parsing, layout, and vector outline export ---- *)
 
   (* `parseLatex src` parses LaTeX math source `src` into a `math_ast`.

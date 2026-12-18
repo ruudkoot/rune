@@ -1,6 +1,6 @@
 # structure StringArb
 
-[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Property testing &rsaquo; [Structures](../structures.md) &rsaquo; **StringArb**
+[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **StringArb**
 
 |  |  |
 | --- | --- |

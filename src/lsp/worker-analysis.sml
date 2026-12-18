@@ -723,7 +723,7 @@ struct
               ("severity",Json.int 3),("source",Json.String "runelsp"),("code",Json.String "rune.analysis.blocked"),
               ("message",Json.String "analysis is unavailable because an earlier source could not be checked")] @
               (if relatedSupported then [("relatedInformation",Json.Array related)] else []))] end
-        val resultId=Hex.fromBytes (Sha256.digest (A.context (#snapshot view) ^ "\000" ^ uri ^ "\000" ^ Json.encode (Json.Array items)))
+        val resultId=Hex.encodeString (Sha256.digest (A.context (#snapshot view) ^ "\000" ^ uri ^ "\000" ^ Json.encode (Json.Array items)))
     in if previous=SOME resultId then Json.Object [("kind",Json.String "unchanged"),("resultId",Json.String resultId)]
        else Json.Object [("kind",Json.String "full"),("resultId",Json.String resultId),("items",Json.Array items)] end
   fun reports (view:view) =
@@ -788,7 +788,7 @@ struct
         val state=M.capture(workspace,documents)
         val semanticState=V.Object(List.filter(fn (name,_)=>name<>"documents" andalso name<>"generation")(V.object state))
         val hashes=ref 0 val skipped=ref 0
-        fun hash text=Hex.fromBytes(Sha256.digest text)
+        fun hash text=Hex.encodeString(Sha256.digest text)
         val key=hash(V.encode(V.Array[semanticState,V.Bytes(LspProtocol.encodingName encoding),V.json capabilities]))
         fun disk (file,mode)=let val text=readFile(file,mode) in hashes:= !hashes+1;SOME(hash text) end
           handle OS.SysErr _=>NONE | IO.Io _=>NONE
@@ -860,7 +860,7 @@ struct
                 List.filter(fn (name,_)=>name<>"kind" andalso name<>"items")fields) | _=>report)
           | _=>report end
     in Json.Object [("items",Json.Array(List.map reuse reports))] end
-  fun symbolToken symbol=Hex.fromBytes (Sha256.digest (Json.encode symbol))
+  fun symbolToken symbol=Hex.encodeString (Sha256.digest (Json.encode symbol))
   fun workspaceSymbols (worker as Worker {symbolMemo,...},{state,encoding,capabilities,cancelled,query}) =
     let val generation=V.integer (V.field (state,"generation"))
         (* A closed unit opens to say its symbols: once, while it stays as it is. *)

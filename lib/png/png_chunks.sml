@@ -19,7 +19,7 @@ struct
       BlendSource
     | BlendOver
 
-  type cicp = {primaries : int, transfer : int, matrix : int, fullRange : bool}
+  type cicp = Icc.cicp_info
 
   type mdcv = {
     rx : real, ry : real, gx : real, gy : real,

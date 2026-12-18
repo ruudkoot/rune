@@ -1,0 +1,43 @@
+# Index: symbolic identifiers
+
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [d](d.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) **symbols**
+
+- `!` (val): [GENERAL](../basis/sig/GENERAL.md#val-op-bang) (`basis`)
+- `!=` (val): [REAL](../basis/sig/REAL.md#val-op-bang-eq) (`basis`)
+- `Ops.!~` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-ops.op-bang-tilde) (`relation`)
+- `Ops.&&~` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-ops.op-amp-amp-tilde) (`relation`)
+- `*` (val): [COMPLEX_INF](../realinf/sig/COMPLEX_INF.md#val-op-star) (`realinf`), [INTEGER](../basis/sig/INTEGER.md#val-op-star) (`basis`), [RATIONAL](../rational/sig/RATIONAL.md#val-op-star) (`rational`), [REAL](../basis/sig/REAL.md#val-op-star) (`basis`), [REAL_INF](../realinf/sig/REAL_INF.md#val-op-star) (`realinf`), [WORD](../basis/sig/WORD.md#val-op-star) (`basis`)
+- `*+` (val): [REAL](../basis/sig/REAL.md#val-op-star-plus) (`basis`)
+- `*-` (val): [REAL](../basis/sig/REAL.md#val-op-star-minus) (`basis`)
+- `Ops.*~` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-ops.op-star-tilde) (`relation`)
+- `+` (val): [COMPLEX_INF](../realinf/sig/COMPLEX_INF.md#val-op-plus) (`realinf`), [INTEGER](../basis/sig/INTEGER.md#val-op-plus) (`basis`), [RATIONAL](../rational/sig/RATIONAL.md#val-op-plus) (`rational`), [REAL](../basis/sig/REAL.md#val-op-plus) (`basis`), [REAL_INF](../realinf/sig/REAL_INF.md#val-op-plus) (`realinf`), [TIME](../basis/sig/TIME.md#val-op-plus) (`basis`), [WORD](../basis/sig/WORD.md#val-op-plus) (`basis`)
+- `Ops.+~` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-ops.op-plus-tilde) (`relation`)
+- `-` (val): [COMPLEX_INF](../realinf/sig/COMPLEX_INF.md#val-op-minus) (`realinf`), [INTEGER](../basis/sig/INTEGER.md#val-op-minus) (`basis`), [RATIONAL](../rational/sig/RATIONAL.md#val-op-minus) (`rational`), [REAL](../basis/sig/REAL.md#val-op-minus) (`basis`), [REAL_INF](../realinf/sig/REAL_INF.md#val-op-minus) (`realinf`), [TIME](../basis/sig/TIME.md#val-op-minus) (`basis`), [WORD](../basis/sig/WORD.md#val-op-minus) (`basis`)
+- `Ops.-~` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-ops.op-minus-tilde) (`relation`)
+- `/` (val): [COMPLEX_INF](../realinf/sig/COMPLEX_INF.md#val-op-slash) (`realinf`), [RATIONAL](../rational/sig/RATIONAL.md#val-op-slash) (`rational`), [REAL](../basis/sig/REAL.md#val-op-slash) (`basis`), [REAL_INF](../realinf/sig/REAL_INF.md#val-op-slash) (`realinf`)
+- `Ops./~` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-ops.op-slash-tilde) (`relation`)
+- `:=` (val): [GENERAL](../basis/sig/GENERAL.md#val-op-colon-eq) (`basis`)
+- `<` (val): [CHAR](../basis/sig/CHAR.md#val-op-lt) (`basis`), [INTEGER](../basis/sig/INTEGER.md#val-op-lt) (`basis`), [RATIONAL](../rational/sig/RATIONAL.md#val-op-lt) (`rational`), [REAL](../basis/sig/REAL.md#val-op-lt) (`basis`), [STRING](../basis/sig/STRING.md#val-op-lt) (`basis`), [TIME](../basis/sig/TIME.md#val-op-lt) (`basis`), [WORD](../basis/sig/WORD.md#val-op-lt) (`basis`)
+- `<<` (val): [INT_INF](../basis/sig/INT_INF.md#val-op-lt-lt) (`basis`), [WORD](../basis/sig/WORD.md#val-op-lt-lt) (`basis`)
+- `<=` (val): [CHAR](../basis/sig/CHAR.md#val-op-lt-eq) (`basis`), [INTEGER](../basis/sig/INTEGER.md#val-op-lt-eq) (`basis`), [RATIONAL](../rational/sig/RATIONAL.md#val-op-lt-eq) (`rational`), [REAL](../basis/sig/REAL.md#val-op-lt-eq) (`basis`), [STRING](../basis/sig/STRING.md#val-op-lt-eq) (`basis`), [TIME](../basis/sig/TIME.md#val-op-lt-eq) (`basis`), [WORD](../basis/sig/WORD.md#val-op-lt-eq) (`basis`)
+- `Ops.<=~` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-ops.op-lt-eq-tilde) (`relation`)
+- `Ops.<>~` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-ops.op-lt-gt-tilde) (`relation`)
+- `Ops.<~` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-ops.op-lt-tilde) (`relation`)
+- `==` (val): [REAL](../basis/sig/REAL.md#val-op-eq-eq) (`basis`)
+- `==>` (val): [PROP](../test/property/sig/PROP.md#val-op-eq-eq-gt) (`test/property`)
+- `Ops.=~` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-ops.op-eq-tilde) (`relation`)
+- `>` (val): [CHAR](../basis/sig/CHAR.md#val-op-gt) (`basis`), [INTEGER](../basis/sig/INTEGER.md#val-op-gt) (`basis`), [RATIONAL](../rational/sig/RATIONAL.md#val-op-gt) (`rational`), [REAL](../basis/sig/REAL.md#val-op-gt) (`basis`), [STRING](../basis/sig/STRING.md#val-op-gt) (`basis`), [TIME](../basis/sig/TIME.md#val-op-gt) (`basis`), [WORD](../basis/sig/WORD.md#val-op-gt) (`basis`)
+- `>=` (val): [CHAR](../basis/sig/CHAR.md#val-op-gt-eq) (`basis`), [INTEGER](../basis/sig/INTEGER.md#val-op-gt-eq) (`basis`), [RATIONAL](../rational/sig/RATIONAL.md#val-op-gt-eq) (`rational`), [REAL](../basis/sig/REAL.md#val-op-gt-eq) (`basis`), [STRING](../basis/sig/STRING.md#val-op-gt-eq) (`basis`), [TIME](../basis/sig/TIME.md#val-op-gt-eq) (`basis`), [WORD](../basis/sig/WORD.md#val-op-gt-eq) (`basis`)
+- `Ops.>=~` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-ops.op-gt-eq-tilde) (`relation`)
+- `>>` (val): [WORD](../basis/sig/WORD.md#val-op-gt-gt) (`basis`)
+- `Ops.>~` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-ops.op-gt-tilde) (`relation`)
+- `?=` (val): [REAL](../basis/sig/REAL.md#val-op-question-eq) (`basis`)
+- `@` (val): [LIST](../basis/sig/LIST.md#val-op-at) (`basis`)
+- `^` (val): [STRING](../basis/sig/STRING.md#val-op-caret) (`basis`)
+- `Ops.||~` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-ops.op-bar-bar-tilde) (`relation`)
+- `~` (val): [COMPLEX_INF](../realinf/sig/COMPLEX_INF.md#val-op-tilde) (`realinf`), [INTEGER](../basis/sig/INTEGER.md#val-op-tilde) (`basis`), [RATIONAL](../rational/sig/RATIONAL.md#val-op-tilde) (`rational`), [REAL](../basis/sig/REAL.md#val-op-tilde) (`basis`), [REAL_INF](../realinf/sig/REAL_INF.md#val-op-tilde) (`realinf`), [WORD](../basis/sig/WORD.md#val-op-tilde) (`basis`)
+- `~>>` (val): [INT_INF](../basis/sig/INT_INF.md#val-op-tilde-gt-gt) (`basis`), [WORD](../basis/sig/WORD.md#val-op-tilde-gt-gt) (`basis`)
+
+---
+
+<sub>Generated by runedoc; do not edit.</sub>

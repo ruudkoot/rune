@@ -3,7 +3,7 @@
    typed SML '97 data ADT with JSON and Calendar bridges, validating creation
    combinators, path queries, lossless span-preserving CST minimal-diff
    document editor, and pure Huet zipper cursor. *)
-requires collections binary unicode encoding json pretty calendar end
+requires collections binary unicode encoding json pretty calendar source io end
 exports (structure YamlPos, signature YAML_POS,
          structure YamlSchema, signature YAML_SCHEMA,
          structure YamlConfig, signature YAML_CONFIG,
@@ -12,6 +12,7 @@ exports (structure YamlPos, signature YAML_POS,
          structure Yaml, signature YAML,
          structure YamlBuild, signature YAML_BUILD,
          structure YamlPath, signature YAML_PATH,
+         structure YamlPatch, signature YAML_PATCH,
          structure YamlDoc, signature YAML_DOC,
          structure YamlCursor, signature YAML_CURSOR)
 annotate "demand" in
@@ -28,14 +29,16 @@ annotate "demand" in
   yaml_stream_sig.sml
   yaml_stream.sml
   yaml_node_sig.sml
-  yaml_node.sml
   yaml_merge.sml
+  yaml_node.sml
   yaml_sig.sml
   yaml.sml
   yaml_build_sig.sml
   yaml_build.sml
   yaml_path_sig.sml
   yaml_path.sml
+  yaml_patch_sig.sml
+  yaml_patch.sml
   yaml_cst.sml
   yaml_doc_sig.sml
   yaml_doc.sml

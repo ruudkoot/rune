@@ -14,7 +14,7 @@
    `GITHUB_STEP_SUMMARY` names when it names one; and every test's verdict
    as JUnit's XML to junit.xml, for the tools of CI.
 
-   Area: Running tests *)
+   Area: Testing *)
 signature REPORT =
 sig
   (* Who reads: a person at a terminal, a log, or an agent. *)

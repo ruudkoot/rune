@@ -16,9 +16,7 @@ sig
   (* ---- Types ---- *)
 
   (* Byte order of a TIFF or BigTIFF binary container. *)
-  datatype byte_order =
-      LittleEndian  (* Intel byte order ('II', 0x4949). *)
-    | BigEndian     (* Motorola byte order ('MM', 0x4D4D). *)
+  datatype byte_order = datatype Binary.order
 
   (* Supported TIFF compression schemes (Tag 259). *)
   datatype compression =
@@ -88,6 +86,15 @@ sig
     maxPixels : int,
     maxPages : int,
     maxMetadataBytes : int
+  }
+
+  (* Page-level TIFF metadata updated losslessly by `updateMetadata`. *)
+  type metadata = {
+    dpi : {x : real, y : real} option,
+    orientation : int option,
+    exif : Exif.t option,
+    icc : Icc.profile option,
+    extraTags : raw_tag list
   }
 
   (* Configurable container, compression, predictor, storage, and metadata options for encoding TIFF pages. *)
@@ -200,4 +207,56 @@ sig
 
      Raises: `TiffError` if `pages` is empty or any page's options are invalid. *)
   val encodeDocument : (encode_options * Image.t) list -> Word8Vector.vector
+
+  (* ---- File I/O and lossless metadata editing ---- *)
+
+  (* `inspectHeadersFile path` reads every IFD header in `path` via `ByteSource.fromFile` in O(IFDs) without reading strip or tile pixel payloads. *)
+  val inspectHeadersFile : string -> page_info vector
+
+  (* `decodeFile path` reads `path` and decodes its first page using `defaultLimits`. *)
+  val decodeFile : string -> Image.t
+
+  (* `decodeFileWithLimits lim path` reads `path` and decodes its first page under explicit `lim`. *)
+  val decodeFileWithLimits : limits -> string -> Image.t
+
+  (* `decodeDocumentFile path` reads `path` and decodes every page and metadata using `defaultLimits`. *)
+  val decodeDocumentFile : string -> document
+
+  (* `decodeDocumentFileWithLimits lim path` reads `path` and decodes every page and metadata under explicit `lim`. *)
+  val decodeDocumentFileWithLimits : limits -> string -> document
+
+  (* `writeFile path img` encodes `img` with `defaultEncodeOptions` and writes it to `path`. *)
+  val writeFile : string -> Image.t -> unit
+
+  (* `writeFileWith opts path img` encodes `img` with `opts` and writes it to `path`. *)
+  val writeFileWith : encode_options -> string -> Image.t -> unit
+
+  (* `writeAtomic path img` encodes `img` with `defaultEncodeOptions` and writes it atomically to `path` via `FileIo.withAtomicFile`. *)
+  val writeAtomic : string -> Image.t -> unit
+
+  (* `writeAtomicWith opts path img` encodes `img` with `opts` and writes it atomically to `path` via `FileIo.withAtomicFile`. *)
+  val writeAtomicWith : encode_options -> string -> Image.t -> unit
+
+  (* `writeDocumentFile path pages` encodes a multi-page document and writes it to `path`. *)
+  val writeDocumentFile : string -> (encode_options * Image.t) list -> unit
+
+  (* `writeDocumentAtomic path pages` encodes a multi-page document and writes it atomically to `path`. *)
+  val writeDocumentAtomic : string -> (encode_options * Image.t) list -> unit
+
+  (* `updateMetadata f bytes` updates IFD0 metadata in `bytes` without
+     recompressing strip or tile pixel data.
+
+     Updates `dpi`, `orientation`, `exif`, `icc`, and `extraTags` across any
+     page.
+
+     Raises: `TiffError` if `bytes` has invalid IFDs/offsets or if updated metadata values (such as DPI or orientation) are invalid.
+
+     Example: `let val img = Image.fromBytes {width = 2, height = 2, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w1, 0w2, 0w3, 0w4]} val b0 = encode img val b1 = updateMetadata (fn m => {dpi = SOME {x = 300.0, y = 300.0}, orientation = SOME 6, exif = #exif m, icc = #icc m, extraTags = #extraTags m}) b0 val doc = decodeDocument b1 in #orientation (#info (Vector.sub (#pages doc, 0))) = SOME 6 andalso Option.isSome (#dpi (Vector.sub (#pages doc, 0))) end` *)
+  val updateMetadata : (metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector
+
+  (* `updateMetadataFile f path` updates IFD0 metadata in `path` without recompressing pixel data and writes back to `path`. *)
+  val updateMetadataFile : (metadata -> metadata) -> string -> unit
+
+  (* `updateMetadataAtomic f path` updates IFD0 metadata in `path` without recompressing pixel data and replaces `path` atomically. *)
+  val updateMetadataAtomic : (metadata -> metadata) -> string -> unit
 end

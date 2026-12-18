@@ -4,7 +4,8 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `TiffError`: [`inspectHeaders`](sig/TIFF.md#val-inspectheaders) of TIFF, [`decode`](sig/TIFF.md#val-decode) of TIFF, [`decodeWithLimits`](sig/TIFF.md#val-decodewithlimits) of TIFF, [`decodeDocument`](sig/TIFF.md#val-decodedocument) of TIFF, [`decodeDocumentWithLimits`](sig/TIFF.md#val-decodedocumentwithlimits) of TIFF, [`encode`](sig/TIFF.md#val-encode) of TIFF, [`encodeWith`](sig/TIFF.md#val-encodewith) of TIFF, [`encodeDocument`](sig/TIFF.md#val-encodedocument) of TIFF
+- `Tiff.TiffError`: [`openReader`](sig/TIFF_STREAM.md#val-openreader) of TIFF_STREAM, [`readStrip`](sig/TIFF_STREAM.md#val-readstrip) of TIFF_STREAM, [`openWriter`](sig/TIFF_STREAM.md#val-openwriter) of TIFF_STREAM, [`writeStrip`](sig/TIFF_STREAM.md#val-writestrip) of TIFF_STREAM, [`closeWriter`](sig/TIFF_STREAM.md#val-closewriter) of TIFF_STREAM
+- `TiffError`: [`inspectHeaders`](sig/TIFF.md#val-inspectheaders) of TIFF, [`decode`](sig/TIFF.md#val-decode) of TIFF, [`decodeWithLimits`](sig/TIFF.md#val-decodewithlimits) of TIFF, [`decodeDocument`](sig/TIFF.md#val-decodedocument) of TIFF, [`decodeDocumentWithLimits`](sig/TIFF.md#val-decodedocumentwithlimits) of TIFF, [`encode`](sig/TIFF.md#val-encode) of TIFF, [`encodeWith`](sig/TIFF.md#val-encodewith) of TIFF, [`encodeDocument`](sig/TIFF.md#val-encodedocument) of TIFF, [`updateMetadata`](sig/TIFF.md#val-updatemetadata) of TIFF
 
 ---
 

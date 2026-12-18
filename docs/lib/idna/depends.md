@@ -23,10 +23,10 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["IDNA<br>(8)"]
+  a0["XML and Web<br>(8)"]
 ```
 
-## IDNA
+## XML and Web
 
 ```mermaid
 flowchart TD

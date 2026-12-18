@@ -65,7 +65,7 @@ struct
               end
         in
           loop 0;
-          CharBuf.contents buf
+          CharBuf.toString buf
         end
     end
 
@@ -126,7 +126,7 @@ struct
           else (CharBuf.pushString (buf, unitStr); loop (i + 1))
       in
         loop 0;
-        CharBuf.contents buf
+        CharBuf.toString buf
       end
 
   fun padLeft (s : string, w : int, targetW : int) : string =

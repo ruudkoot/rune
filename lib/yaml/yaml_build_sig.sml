@@ -4,7 +4,7 @@
    Every combinator validates UTF-8 scalar text, anchor names, and tag syntax
    so emitted YAML is guaranteed well-formed.
 
-   Area: YAML *)
+   Area: Data formats *)
 signature YAML_BUILD =
 sig
   (* ---- Yaml.value combinators ---- *)

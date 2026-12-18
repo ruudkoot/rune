@@ -7,7 +7,7 @@
    comparison and rounding operations are exact with no binary floating-point
    rounding drift.
 
-   Area: XDM *)
+   Area: XML and Web *)
 signature XDM_DECIMAL =
 sig
   (* An exact normalized base-10 decimal value (`unscaled * 10^(-scale)`). *)

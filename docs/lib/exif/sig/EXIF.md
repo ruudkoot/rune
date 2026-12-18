@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 25 of 25 entries documented |
+| Documentation | 28 of 28 entries documented |
 | Tests | not listed |
 | Source | [lib/exif/exif\_sig.sml](../../../../lib/exif/exif_sig.sml) |
 
@@ -34,7 +34,8 @@ and entry-count guards.
 [Types](#types) &middot;
 [Parsing and serialization](#parsing-and-serialization) &middot;
 [Inspection and editing](#inspection-and-editing) &middot;
-[Common camera and geometry tag helpers](#common-camera-and-geometry-tag-helpers)
+[Common camera and geometry tag helpers](#common-camera-and-geometry-tag-helpers) &middot;
+[Shared TIFF 6.0 Field Codecs (used by \`lib/tiff\`)](#shared-tiff-60-field-codecs-used-by-libtiff)
 
 ## Interface
 
@@ -42,9 +43,7 @@ and entry-count guards.
 signature EXIF =
 sig
   type <a href="#type-t">t</a>
-  datatype <a href="#type-byte_order">byte_order</a> =
-      <a href="#con-littleendian">LittleEndian</a>
-    | <a href="#con-bigendian">BigEndian</a>
+  datatype <a href="#type-byte_order">byte_order</a> = datatype Binary.order
   datatype <a href="#type-ifd_kind">ifd_kind</a> =
       <a href="#con-ifd0">Ifd0</a>
     | <a href="#con-ifd1">Ifd1</a>
@@ -90,6 +89,9 @@ sig
   val <a href="#val-make">make</a> : t -&gt; string option
   val <a href="#val-model">model</a> : t -&gt; string option
   val <a href="#val-software">software</a> : t -&gt; string option
+  val <a href="#val-fieldtypesize">fieldTypeSize</a> : int -&gt; int option
+  val <a href="#val-decodefield">decodeField</a> : byte_order -&gt; {<a href="#fld-decodefield.fieldtype">fieldType</a> : int, <a href="#fld-decodefield.count">count</a> : int, <a href="#fld-decodefield.bytes">bytes</a> : Word8Vector.vector, <a href="#fld-decodefield.offset">offset</a> : int} -&gt; value option
+  val <a href="#val-encodefield">encodeField</a> : byte_order -&gt; value -&gt; {<a href="#fld-encodefield.fieldtype">fieldType</a> : int, <a href="#fld-encodefield.count">count</a> : int, <a href="#fld-encodefield.bytes">bytes</a> : Word8Vector.vector}
 end
 </pre>
 
@@ -106,17 +108,10 @@ An immutable collection of TIFF/Exif metadata entries and its byte order.
 ### <a name="type-byte_order"></a>`byte_order`
 
 ```sml
-datatype byte_order =
-    LittleEndian
-  | BigEndian
+datatype byte_order = datatype Binary.order
 ```
 
-Byte order of a serialized TIFF/Exif payload.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-littleendian"></a>`LittleEndian` |  | Intel byte order ('II', 0x4949). |
-| <a name="con-bigendian"></a>`BigEndian` |  | Motorola byte order ('MM', 0x4D4D). |
+Byte order of a serialized TIFF/Exif payload (aliased to [`Binary.order`](../../binary/sig/BINARY.md#type-order)).
 
 ### <a name="type-ifd_kind"></a>`ifd_kind`
 
@@ -232,7 +227,7 @@ tag arguments.
 val empty : t
 ```
 
-An empty metadata set with default [`LittleEndian`](#con-littleendian) byte order.
+An empty metadata set with default `LittleEndian` byte order.
 
 **Example** `entries empty = [] andalso byteOrder empty = LittleEndian`
 
@@ -468,6 +463,52 @@ val software : t -> string option
 present.
 
 **Example** `software (set (empty, {ifd = Ifd0, tag = 0x0131, value = Ascii "Rune 1.0"})) = SOME "Rune 1.0"`
+
+## Shared TIFF 6.0 Field Codecs (used by \`lib/tiff\`)
+
+### <a name="val-fieldtypesize"></a>`fieldTypeSize`
+
+```sml
+val fieldTypeSize : int -> int option
+```
+
+`fieldTypeSize fieldType` returns the byte width of one element of TIFF field type `fieldType` (`1..10`, `13`), or `NONE` if unknown.
+
+**Example** `fieldTypeSize 3 = SOME 2 andalso fieldTypeSize 5 = SOME 8 andalso fieldTypeSize 99 = NONE`
+
+### <a name="val-decodefield"></a>`decodeField`
+
+```sml
+val decodeField : byte_order -> {fieldType : int, count : int, bytes : Word8Vector.vector, offset : int} -> value option
+```
+
+`decodeField order {fieldType, count, bytes, offset}` decodes `count` TIFF
+field elements starting at `offset` in byte order `order`.
+
+Returns `NONE` if `fieldType` is not in `{1..10, 13}`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-decodefield.fieldtype"></a>`fieldType` | `int` |  |
+| <a name="fld-decodefield.count"></a>`count` | `int` |  |
+| <a name="fld-decodefield.bytes"></a>`bytes` | `Word8Vector.vector` |  |
+| <a name="fld-decodefield.offset"></a>`offset` | `int` |  |
+
+### <a name="val-encodefield"></a>`encodeField`
+
+```sml
+val encodeField : byte_order -> value -> {fieldType : int, count : int, bytes : Word8Vector.vector}
+```
+
+`encodeField order v` encodes `v` into its TIFF `(fieldType, count, bytes)` representation in byte order `order`.
+
+**Example** `decodeField LittleEndian {fieldType = 3, count = 1, bytes = #bytes (encodeField LittleEndian (Shorts (Vector.fromList [6]))), offset = 0} = SOME (Shorts (Vector.fromList [6]))`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-encodefield.fieldtype"></a>`fieldType` | `int` |  |
+| <a name="fld-encodefield.count"></a>`count` | `int` |  |
+| <a name="fld-encodefield.bytes"></a>`bytes` | `Word8Vector.vector` |  |
 
 ---
 

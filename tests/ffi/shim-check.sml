@@ -11,7 +11,7 @@ struct
     in need(status=0,name ^ " exited " ^ Int.toString status ^ ": " ^ read err ^ read out);read out end
   fun generate()=
     let val code=directory ^ "/generate.rbc" val output=directory ^ "/adapters.c"
-        val ()=ignore(command "compile-generator"[env("RUNE","bin/rune"),"--library","ffi/model","tests/ffi/generate-shims.sml","-o",code])
+        val ()=ignore(command "compile-generator"[env("RUNE","bin/rune"),"--library","language/c","--library","ffi/model","tests/ffi/generate-shims.sml","-o",code])
         val ()=ignore(command "generate"["bin/runevm",code,"--runeffi-output",output])
         val ()=ignore(command "generate-again"["bin/runevm",code,"--runeffi-output",output ^ ".again"])
         val ()=need(read output=read(output ^ ".again"),"adapter generation is not deterministic")
@@ -52,7 +52,7 @@ struct
                   (if windows then ["-shared","-Wl,--kill-at"] else ["-shared","-fPIC"]) @ ["-o",library]))
                 fun one(bytecode,vm)=
                   let val output=directory ^ "/" ^ bytecode ^ ".rbc"
-                      val ()=ignore(command("compile-" ^ bytecode)[env("RUNE","bin/rune"),"--library","ffi/runtime",
+                      val ()=ignore(command("compile-" ^ bytecode)[env("RUNE","bin/rune"),"--library","ffi/marshal","--library","ffi/runtime",
                         "--target=" ^ bytecode,"tests/ffi/shims.sml","-o",output])
                       val ()=execute vm ["--gc-stress","7","--gc-verify"] output library
                   in if windows orelse bytecode="stack" then () else

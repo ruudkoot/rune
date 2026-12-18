@@ -33,10 +33,9 @@ struct
 
   fun testWindingAndAreaConservation () =
     let
-      val book = FontBook.default ()
       val star = starContours (40.0, 40.0, 32.0)
       fun renderStar rule =
-        DrawRaster.rasterize (book, opts72) {
+        DrawRaster.rasterize opts72 {
           widthPt = 80.0, heightPt = 80.0, background = SOME Color.white,
           root = Draw.Fill {contours = star, rule = rule, paint = Draw.Solid Color.black}
         }
@@ -51,7 +50,7 @@ struct
       (* Subpixel-shifted 10.5 x 10.5 square on transparent background:
          alpha channel stores exact linear analytical coverage! *)
       val subSq = P.rect {minX = 5.25, minY = 5.25, maxX = 15.75, maxY = 15.75}
-      val imgSub = DrawRaster.rasterize (book, opts72) {
+      val imgSub = DrawRaster.rasterize opts72 {
         widthPt = 24.0, heightPt = 24.0, background = NONE,
         root = Draw.Fill {contours = subSq, rule = Draw.NonZero, paint = Draw.Solid Color.black}
       }
@@ -123,12 +122,11 @@ struct
 
   fun testGradientsPatternsAndBlends () =
     let
-      val book = FontBook.default ()
       val blue = Color.fromRgb8 (0, 64, 255)
       val yellow = Color.fromRgb8 (255, 230, 0)
       val stops = [{offset = 0.0, color = blue}, {offset = 1.0, color = yellow}]
       fun renderGrad sp =
-        DrawRaster.rasterize (book, opts72) {
+        DrawRaster.rasterize opts72 {
           widthPt = 100.0, heightPt = 10.0, background = SOME Color.white,
           root = Draw.Fill {
             contours = P.rect {minX = 0.0, minY = 0.0, maxX = 100.0, maxY = 10.0},
@@ -146,7 +144,7 @@ struct
       val (rEnd, gEnd, bEnd, _) = Image.getRgba8 (gOk, 99, 5)
 
       (* Radial gradient with off-center focal point *)
-      val imgRad = DrawRaster.rasterize (book, opts72) {
+      val imgRad = DrawRaster.rasterize opts72 {
         widthPt = 60.0, heightPt = 60.0, background = SOME Color.black,
         root = Draw.Fill {
           contours = P.rect {minX = 0.0, minY = 0.0, maxX = 60.0, maxY = 60.0},
@@ -170,7 +168,7 @@ struct
           0w0, 0w0, 0w255, 0w255,   0w255, 0w0, 0w0, 0w255
         ]
       }
-      val imgPat = DrawRaster.rasterize (book, opts72) {
+      val imgPat = DrawRaster.rasterize opts72 {
         widthPt = 16.0, heightPt = 16.0, background = SOME Color.white,
         root = Draw.Fill {
           contours = P.rect {minX = 0.0, minY = 0.0, maxX = 16.0, maxY = 16.0},
@@ -187,7 +185,7 @@ struct
       val fgCol = Color.fromLinearRgb {r = 0.50, g = 0.50, b = 0.25, a = 1.0}
       fun blendResult mode =
         let
-          val img = DrawRaster.rasterize (book, opts72) {
+          val img = DrawRaster.rasterize opts72 {
             widthPt = 8.0, heightPt = 8.0, background = SOME bgCol,
             root = Draw.Blend (mode,
               Draw.Fill {
@@ -232,7 +230,7 @@ struct
       (* Isolated Opacity (0.5) on two overlapping opaque black squares on white:
          must give single 50% linear blend (~188 sRGB), NOT 75% double blend (~137)! *)
       val sq = P.rect {minX = 4.0, minY = 4.0, maxX = 20.0, maxY = 20.0}
-      val imgOp = DrawRaster.rasterize (book, opts72) {
+      val imgOp = DrawRaster.rasterize opts72 {
         widthPt = 24.0, heightPt = 24.0, background = SOME Color.white,
         root = Draw.Opacity (0.5, Draw.Group [
           Draw.Fill {contours = sq, rule = Draw.NonZero, paint = Draw.Solid Color.black},
@@ -252,7 +250,7 @@ struct
         Draw.Fill {contours = P.rect {minX = 20.0, minY = 0.0, maxX = 40.0, maxY = 20.0},
                    rule = Draw.NonZero, paint = Draw.Solid (Color.fromRgb8 (0, 0, 255))}
       ]
-      val imgMask = DrawRaster.rasterize (book, opts72) {
+      val imgMask = DrawRaster.rasterize opts72 {
         widthPt = 40.0, heightPt = 20.0, background = SOME Color.black,
         root = Draw.Mask {mode = Draw.MaskLuminance, mask = lumMask, child = redFill}
       }
@@ -291,7 +289,7 @@ struct
             Draw.GlyphRun {origin = G.origin, glyphs = glyphs, paint = Draw.Solid (Color.fromRgb8 (160, 20, 20))}))
         ]
       }
-      val fullImg = DrawRaster.rasterize (book, opts72) richScene
+      val fullImg = DrawRaster.rasterize opts72 richScene
 
       (* Dirty-rect clipRectPx parity against Image.crop *)
       val rect1 : DrawRaster.rect_px = {x = 8, y = 12, width = 70, height = 45}
@@ -300,16 +298,16 @@ struct
         dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone,
         lcdText = false, clipRectPx = SOME r, limits = DrawRaster.defaultLimits
       }
-      val sub1 = DrawRaster.rasterize (book, optsWithClip rect1) richScene
-      val sub2 = DrawRaster.rasterize (book, optsWithClip rect2) richScene
+      val sub1 = DrawRaster.rasterize (optsWithClip rect1) richScene
+      val sub2 = DrawRaster.rasterize (optsWithClip rect2) richScene
       val diff1 = ImageConvert.maxChannelDiff (sub1, Image.crop (fullImg, rect1))
       val diff2 = ImageConvert.maxChannelDiff (sub2, Image.crop (fullImg, rect2))
 
       (* Persistent glyph cache: frame 1 misses, frame 2 hits, bit-identical output *)
       val cache = FontRaster.createCache {maxEntries = 256, maxBytes = 1048576}
-      val cImg1 = DrawRaster.rasterizeWithCache (cache, book, opts72) richScene
+      val cImg1 = DrawRaster.rasterizeWithCache (cache, opts72) richScene
       val st1 = FontRaster.cacheStats cache
-      val cImg2 = DrawRaster.rasterizeWithCache (cache, book, opts72) richScene
+      val cImg2 = DrawRaster.rasterizeWithCache (cache, opts72) richScene
       val st2 = FontRaster.cacheStats cache
       val inkCount =
         Image.foldPixels (fn (_, _, (r, g, b, _), n) =>

@@ -23,10 +23,10 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Random numbers<br>(2)"]
+  a0["Testing<br>(2)"]
 ```
 
-## Random numbers
+## Testing
 
 ```mermaid
 flowchart TD

@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+FORMULA	signature			required	declared	lib/formula/formula_sig.sml
+Formula	structure	FORMULA		required	claimed	lib/formula/formula.sml

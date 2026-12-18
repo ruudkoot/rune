@@ -76,7 +76,7 @@ struct
     let
       val varSet =
         let
-          val tbl = StringTable.create (List.length varOrder * 2 + 4)
+          val tbl = StringTable.new (List.length varOrder * 2 + 4)
           val () =
             List.app (fn v =>
               if StringTable.member (tbl, v) then
@@ -123,7 +123,7 @@ struct
             else ()
 
           (* Verify every variable in varOrder appears in at least one atom *)
-          val covered = StringTable.create (List.length varOrder * 2 + 4)
+          val covered = StringTable.new (List.length varOrder * 2 + 4)
           val () =
             List.app (fn (atomVars, _, _, _) =>
               List.app (fn v =>
@@ -273,7 +273,7 @@ struct
         else ()
 
       val cmp = #compare ord
-      val arityTbl : int StringTable.table = StringTable.create 32
+      val arityTbl : int StringTable.table = StringTable.new 32
       val allKnownRev = ref ([] : string list)
 
       fun registerArity (pred : string, ar : int) : unit =
@@ -338,7 +338,7 @@ struct
       val modelPreds = ListSort.sortUnique String.compare (edbPreds @ idbPreds)
 
       (* Current relation map for all predicates *)
-      val relTbl : 'v trie StringTable.table = StringTable.create (List.length allKnownPreds * 2 + 8)
+      val relTbl : 'v trie StringTable.table = StringTable.new (List.length allKnownPreds * 2 + 8)
       val () =
         List.app (fn p =>
           StringTable.insert (relTbl, p,
@@ -371,9 +371,9 @@ struct
       else
         let
           (* Build IDB dependency graph: headPred -> bodyIdbPred *)
-          val posDepsTbl : string list StringTable.table = StringTable.create (List.length idbPreds * 2 + 4)
-          val negDepsTbl : string list StringTable.table = StringTable.create (List.length idbPreds * 2 + 4)
-          val allDepsTbl : string list StringTable.table = StringTable.create (List.length idbPreds * 2 + 4)
+          val posDepsTbl : string list StringTable.table = StringTable.new (List.length idbPreds * 2 + 4)
+          val negDepsTbl : string list StringTable.table = StringTable.new (List.length idbPreds * 2 + 4)
+          val allDepsTbl : string list StringTable.table = StringTable.new (List.length idbPreds * 2 + 4)
           val () =
             List.app (fn p =>
               (StringTable.insert (posDepsTbl, p, []);
@@ -400,7 +400,7 @@ struct
           val sccVec = Vector.fromList sccs
           val numSccs = Vector.length sccVec
 
-          val sccOfTbl : int StringTable.table = StringTable.create (List.length idbPreds * 2 + 4)
+          val sccOfTbl : int StringTable.table = StringTable.new (List.length idbPreds * 2 + 4)
           val () =
             Vector.appi (fn (sccIdx, preds) =>
               List.app (fn p => StringTable.insert (sccOfTbl, p, sccIdx)) preds) sccVec
@@ -521,9 +521,9 @@ struct
                   val constCounter = ref 0
                   val constVarsRev = ref ([] : string list)
                   val wcojAtomsRev = ref ([] : 'v atom list)
-                  val varAppearIdx = StringTable.create 16
-                  val varTotalDeg = StringTable.create 16
-                  val varDeltaDeg = StringTable.create 16
+                  val varAppearIdx = StringTable.new 16
+                  val varTotalDeg = StringTable.new 16
+                  val varDeltaDeg = StringTable.new 16
                   val nextAppIdx = ref 0
 
                   fun bumpTbl (tbl, k, d) =
@@ -633,7 +633,7 @@ struct
                       if RelWcojCore.trieSize candTrie = 0 then []
                       else
                         let
-                          val varRankTbl = StringTable.create (List.length varOrder * 2 + 4)
+                          val varRankTbl = StringTable.new (List.length varOrder * 2 + 4)
                           val () =
                             let
                               fun idxLoop (_, []) = ()
@@ -688,7 +688,7 @@ struct
               val sccPreds = Vector.sub (sccVec, sccIdx)
               val sccPredSet = StringSet.fromList sccPreds
               val sccRules = Array.sub (sccRulesArr, sccIdx)
-              val negCache : 'v vector vector StringTable.table = StringTable.create 16
+              val negCache : 'v vector vector StringTable.table = StringTable.new 16
 
               fun recLitIndices (r : 'v rule) : (int * string) list =
                 let
@@ -713,7 +713,7 @@ struct
                   end) ([], []) sccRules
 
               val deltaTbl : 'v vector list StringTable.table =
-                StringTable.create (List.length sccPreds * 2 + 4)
+                StringTable.new (List.length sccPreds * 2 + 4)
               val () =
                 List.app (fn p =>
                   StringTable.insert (deltaTbl, p, RelWcojCore.toTuples (getRel p))) sccPreds
@@ -728,7 +728,7 @@ struct
                           ("evalSemiNaive: maxIters (" ^ Int.toString maxIters ^ ") exceeded")
                       else ()
                     val accTbl : 'v vector list StringTable.table =
-                      StringTable.create (List.length sccPreds * 2 + 4)
+                      StringTable.new (List.length sccPreds * 2 + 4)
                     val () = List.app (fn p => StringTable.insert (accTbl, p, [])) sccPreds
                     val () =
                       List.app (fn r =>
@@ -772,9 +772,9 @@ struct
                       else ()
 
                     val deltaTries : 'v trie StringTable.table =
-                      StringTable.create (List.length sccPreds * 2 + 4)
+                      StringTable.new (List.length sccPreds * 2 + 4)
                     val nextAccTbl : 'v vector list StringTable.table =
-                      StringTable.create (List.length sccPreds * 2 + 4)
+                      StringTable.new (List.length sccPreds * 2 + 4)
                     val () =
                       List.app (fn p =>
                         let val dList = StringTable.lookup (deltaTbl, p)
@@ -962,7 +962,7 @@ struct
           (RelColInternal.RInt sVec, RelColInternal.RInt dVec) =>
             let
               val noNulls = RelCol.nullCount srcData = 0 andalso RelCol.nullCount dstData = 0
-              val idTbl : int IntTable.table = IntTable.create (Int.min (nr * 2, 65536) + 8)
+              val idTbl : int IntTable.table = IntTable.new (Int.min (nr * 2, 65536) + 8)
               val idToVal = DynArray.new (Int.min (nr * 2, 1024), 0)
               fun intern v =
                 case IntTable.find (idTbl, v) of
@@ -1025,7 +1025,7 @@ struct
         | (RelColInternal.RDate sVec, RelColInternal.RDate dVec) =>
             let
               val noNulls = RelCol.nullCount srcData = 0 andalso RelCol.nullCount dstData = 0
-              val idTbl : int IntTable.table = IntTable.create (Int.min (nr * 2, 65536) + 8)
+              val idTbl : int IntTable.table = IntTable.new (Int.min (nr * 2, 65536) + 8)
               val idToVal = DynArray.new (Int.min (nr * 2, 1024), 0)
               fun intern v =
                 case IntTable.find (idTbl, v) of
@@ -1094,7 +1094,7 @@ struct
               val dGet = RelColInternal.fastGetOpt dstCol dstData
 
               (* Hash buckets storing dense vertex IDs, backed by OrdHash *)
-              val valTbl : int list IntTable.table = IntTable.create (Int.min (nr * 2, 65536) + 8)
+              val valTbl : int list IntTable.table = IntTable.new (Int.min (nr * 2, 65536) + 8)
               val nextId = ref 0
               val valArrOpt : 'v DynArray.t option ref = ref NONE
 

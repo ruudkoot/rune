@@ -28,7 +28,7 @@ struct
   val orderGen : Binary.order Gen.gen =
     Gen.map (fn b => if b then Binary.BigEndian else Binary.LittleEndian) Gen.bool
 
-  fun showBytes v = Hex.encodeBytes v
+  fun showBytes v = Hex.encode v
   fun showW32 w = "0x" ^ Word32.toString w
   fun showOrd Binary.BigEndian = "BE"
     | showOrd Binary.LittleEndian = "LE"
@@ -268,8 +268,8 @@ struct
     Prop.forAllGen (bytesGen, showBytes) (fn v =>
       let
         val s = Byte.bytesToString v
-        val lo = Hex.fromBytes s
-        val hi = Hex.fromBytesUpper s
+        val lo = Hex.encodeString s
+        val hi = Hex.encodeStringUpper s
         val allDigits =
           List.all (fn i => Hex.isDigit (String.sub (lo, i)) andalso Hex.isDigit (String.sub (hi, i)))
             (List.tabulate (String.size lo, fn i => i))
@@ -278,12 +278,43 @@ struct
           String.size lo = 2 * String.size s
           andalso String.size hi = 2 * String.size s
           andalso allDigits
-          andalso Hex.encodeBytes v = lo
-          andalso Hex.encodeBytesUpper v = hi
-          andalso Hex.toBytes lo = SOME s
-          andalso Hex.toBytes hi = SOME s
-          andalso Hex.decodeBytes lo = SOME v
-          andalso Hex.decodeBytes hi = SOME v
+          andalso Hex.encode v = lo
+          andalso Hex.encodeUpper v = hi
+          andalso Hex.decodeString lo = SOME s
+          andalso Hex.decodeString hi = SOME s
+          andalso Hex.decode lo = SOME v
+          andalso Hex.decode hi = SOME v
+        )
+      end)
+
+  fun propLeb128RoundTrip () =
+    Prop.forAllGen
+      (Gen.pair (Gen.intRange (0, 200000000), Gen.bool),
+       fn (mag, neg) => (if neg then "-" else "") ^ Int.toString mag)
+      (fn (mag, neg) =>
+        let
+          val hi = IntInf.fromInt mag
+          val bigU = IntInf.+ (IntInf.<< (hi, 0w35), hi)
+          val bigS = if neg then IntInf.~ bigU else bigU
+          val encU = Leb128.encodeUnsigned bigU
+          val encS = Leb128.encodeSigned bigS
+        in
+          Prop.holds (
+            Leb128.decodeUnsigned (encU, 0) = SOME (bigU, Word8Vector.length encU)
+            andalso Leb128.decodeSigned (encS, 0) = SOME (bigS, Word8Vector.length encS)
+          )
+        end)
+
+  fun propPemRoundTrip () =
+    Prop.forAllGen (bytesGen, showBytes) (fn v =>
+      let
+        val pem = Pem.encode {label = "PROP TEST", headers = [("X-Key", "val")], bytes = v}
+        val dec = Pem.decode pem
+      in
+        Prop.holds (
+          #label dec = "PROP TEST"
+          andalso #headers dec = [("X-Key", "val")]
+          andalso #bytes dec = v
         )
       end)
 
@@ -296,7 +327,9 @@ struct
        Test.property "binary-float-f32-monotone-endian" propF32MonotoneAndEndian,
        Test.property "byte-buf-model-equivalence" propByteBufModel,
        Test.property "base64-roundtrip" propBase64RoundTrip,
-       Test.property "hex-roundtrip" propHexRoundTrip]
+       Test.property "hex-roundtrip" propHexRoundTrip,
+       Test.property "leb128-roundtrip" propLeb128RoundTrip,
+       Test.property "pem-roundtrip" propPemRoundTrip]
 end
 
 structure BinaryPropsMain = Main (struct val name = "binary/props" val tests = BinaryProps.tests end)

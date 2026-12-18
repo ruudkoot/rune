@@ -2,7 +2,8 @@
 
 The tests of HsLint, the independent check of rhc's types (the haskell98 roadmap's M16, D54; `lib/language/haskell`'s
 `hslint.build`), beside the expectations of `tests/hs/accept`, `tests/hs/lang` and `tests/hs/errors`, which it is held
-to as well. Their jobs are `hs/hslint/...` (`tests/runner/hslint.sml`; docs/testing.md, *HsLint*).
+to as well. Their jobs are `hs/hslint/...` (`tests/runner/hslint.sml`; docs/testing.md, *HsLint*). Each is of Haskell 98, the language `bin/rune-test` gives rhc (`RHC_LANGUAGE=haskell98`, the haskell2010 roadmap's D3;
+[docs/testing.md](../../../docs/testing.md), *rhc's tests*), where it names no other.
 
 ## Fixtures
 
@@ -31,7 +32,18 @@ mutants HK01 to HK05) fails a fixture's job.
 | `ambiguous` | An ambiguous type variable whose classes include no numeric one is not defaulted (4.3.4, R22): refused, by the checker too (HK03) |
 | `cycle` | A declaration group across a cycle of modules, each module's restricted binding fixed by itself (D30) |
 | `cyclefix` | A module of a cycle fixing another's monomorphic type: refused under `--cycle-default=module`, the default, and taken under `scc` (D30) |
+| `mptc` | The roadmap's M22: a class of two parameters with superclasses and a default method through them, instances found by matching, a context of a type other than a variable inferred, a constrained method, and overlapping instances whose methods use their own head (GHC's tc176); its records replayed, and refused by `dict super` and `super` with their faults (`hs/hslint/faults`) |
+| `flexdict` | The dictionary of an instance at a head not of Haskell 98's shape, the first record replay reads: refused by `dict inst` with its fault (M22) |
+| `overlapuse` | Two instances match a use, neither more specific with a pragma: refused, by the checker too (M22) |
+| `givenoverlap` | A given that could be the wanted once a variable is known keeps an instance from solving it (GHC's FailDueToGivenOverlapping): the variable ambiguous, refused, by the checker too (M22) |
+| `paterson` | An instance's context no smaller than its head, past the Paterson conditions without UndecidableInstances: refused, by the checker too (M22) |
+| `undecidable` | Under UndecidableInstances, a chain of instances past GHC's bound of 200: refused, by the checker too (M22) |
+| `fundeps` | The roadmap's M23: improvement by functional dependencies from an instance, from a signature's context, between two predicates of a binding, through a lifting instance, and in a local binding whose state type the outer one fixes; a method's type naming a class's variable that another determines; an instance's context with a variable its dependency determines |
+| `reuse` | The roadmap's M21b: instances that reuse a dictionary cast whole (D37), GND's at a newtype's field and DerivingVia's at a type written, and an instance that takes a default whose signature has a context of its own: replay holds each reused dictionary to HsLint's own representation, refused by `dict inst` with its fault, and the default's dictionaries to its context, refused by `dict tuple` with its fault (`hs/hslint/faults`) |
+| `mptcderive` | A class of two parameters named alone in a deriving clause under DeriveAnyClass, given one type where it takes two: refused, by the checker too (M21 with M22) |
+| `mptcreuse` | The roadmap's M21b with M22: deriving classes of several parameters, a clause giving the class its types before the data type: GND's `C [a]` with a variable of its own and DerivingVia's `Convert Bool`, each dictionary the representation's at the same types cast whole, and DeriveAnyClass's `Describe Bool`, its context its superclass's at the head |
 | `faults` | A program in which every rule of HsLint's comparison and of its replay has a claim or a record to check: its records replayed, held to its own expected dump by `--hslint-claims`, and refused by each rule with its fault (`hs/hslint/faults`) |
+| `scoped` | The roadmap's M24: a signature's variables rigid while its binding is checked, its `forall`'s in scope over a local signature and a pattern's, type arguments in the order the signature writes, an instance's signature with its head's variables in scope, and a method whose type does not mention its class's variable (ScopedTypeVariables, TypeApplications, InstanceSigs, AllowAmbiguousTypes) |
 | `report` | The Report's library, every module a program may import with the Prelude's 11-module cycle, as one unit: its unsigned values (E16's 7, and the overlay's own, `PreludeRuntime`'s `Handle` accessors among them) and the defaults its code chooses, among them `floatToDigits`'s (E16) |
 
 `hs/hslint/levels` builds each fixture the dump infers (`bin/rhc -o`) at level 2, with HsLint's checks, and at level 0:

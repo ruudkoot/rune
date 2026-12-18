@@ -153,7 +153,7 @@ struct
     let
       val ctx = List.foldl (fn (s, c) => Sha256.update (c, s)) Sha256.empty parts
     in
-      Hex.fromBytes (Sha256.finish ctx)
+      Hex.encodeString (Sha256.finish ctx)
     end
 
   fun canonCcyPair (b : Money.currency, q : Money.currency) : ccy_pair =
@@ -768,7 +768,7 @@ struct
 
   fun checkNoCurveCycle (recipes : yield_recipe StringMap.map, targetId : string, parentId : string) : unit =
     let
-      val maxSteps = StringMap.numItems recipes + 2
+      val maxSteps = StringMap.size recipes + 2
       fun walk (cur : string, steps : int) : unit =
         if cur = targetId then
           fail ("withBootstrappedProjectionCurve", "dependency cycle detected involving yield curve " ^ targetId)
@@ -902,7 +902,7 @@ struct
       | NONE =>
           let
             (* Build adjacency list sorted by deterministic hub preference (USD, EUR, lexicographic). *)
-            val edges = CcyPairMap.listItemsi (#fxSpots m)
+            val edges = CcyPairMap.toList (#fxSpots m)
             fun addAdj (adj, fromC, toC, mult) =
               let
                 val cur = case CcyMap.find (adj, fromC) of SOME xs => xs | NONE => []
@@ -1367,7 +1367,7 @@ struct
     let
       val dirtyY0 = StringSet.singleton initialDirtyYield
       val rebuilt0 = StringSet.singleton initialDirtyYield
-      val maxWaves = StringMap.numItems yRecs + 1
+      val maxWaves = StringMap.size yRecs + 1
 
       fun propagateProj (wave, ycs, dirtyY, rebuilt) =
         if wave > maxWaves then (ycs, dirtyY)

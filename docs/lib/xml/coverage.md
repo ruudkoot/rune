@@ -6,15 +6,16 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`XML`](sig/XML.md) | 27 | 27 | 100% | 14 | 14 |
+| [`XML`](sig/XML.md) | 39 | 39 | 100% | 26 | 26 |
 | [`XML_BUILD`](sig/XML_BUILD.md) | 22 | 22 | 100% | 21 | 21 |
 | [`XML_CONFIG`](sig/XML_CONFIG.md) | 45 | 45 | 100% | 34 | 34 |
-| [`XML_CURSOR`](sig/XML_CURSOR.md) | 30 | 30 | 100% | 29 | 29 |
-| [`XML_DTD`](sig/XML_DTD.md) | 11 | 11 | 100% | 3 | 3 |
+| [`XML_CURSOR`](sig/XML_CURSOR.md) | 40 | 40 | 100% | 39 | 39 |
+| [`XML_DOC`](sig/XML_DOC.md) | 25 | 25 | 100% | 22 | 22 |
+| [`XML_DTD`](sig/XML_DTD.md) | 16 | 16 | 100% | 6 | 6 |
 | [`XML_NAME`](sig/XML_NAME.md) | 16 | 16 | 100% | 12 | 12 |
-| [`XML_POS`](sig/XML_POS.md) | 8 | 8 | 100% | 2 | 2 |
-| [`XML_STREAM`](sig/XML_STREAM.md) | 25 | 25 | 100% | 17 | 17 |
-| **all** | 184 | 184 | 100% | 132 | 132 |
+| [`XML_POS`](sig/XML_POS.md) | 12 | 12 | 100% | 5 | 5 |
+| [`XML_STREAM`](sig/XML_STREAM.md) | 26 | 26 | 100% | 18 | 18 |
+| **all** | 241 | 241 | 100% | 183 | 183 |
 
 ## Members a signature describes
 
@@ -23,12 +24,17 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-8 structures have a page, with 184 members, of which 184 (100%) are described by a signature.
+11 structures have a page, with 254 members, of which 241 (94%) are described by a signature.
+
+| Structure | Members | Described |  |
+| --- | --- | --- | --- |
+| [`XmlCssCascade`](str/XmlCssCascade.md) | 4 | 0 | 0% |
+| [`XmlCssSelect`](str/XmlCssSelect.md) | 9 | 0 | 0% |
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 33 of them, in [`XML`](sig/XML.md) (5), [`XML_BUILD`](sig/XML_BUILD.md) (5), [`XML_CONFIG`](sig/XML_CONFIG.md) (1), [`XML_CURSOR`](sig/XML_CURSOR.md) (3), [`XML_DTD`](sig/XML_DTD.md) (1), [`XML_NAME`](sig/XML_NAME.md) (13), [`XML_POS`](sig/XML_POS.md) (3), [`XML_STREAM`](sig/XML_STREAM.md) (2).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 38 of them, in [`XML`](sig/XML.md) (8), [`XML_BUILD`](sig/XML_BUILD.md) (5), [`XML_CONFIG`](sig/XML_CONFIG.md) (1), [`XML_CURSOR`](sig/XML_CURSOR.md) (3), [`XML_DOC`](sig/XML_DOC.md) (1), [`XML_DTD`](sig/XML_DTD.md) (1), [`XML_NAME`](sig/XML_NAME.md) (13), [`XML_POS`](sig/XML_POS.md) (4), [`XML_STREAM`](sig/XML_STREAM.md) (2).
 
 ---
 

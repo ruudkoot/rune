@@ -1,10 +1,7 @@
-(* Internal helpers shared by Yaml and YamlDoc: atomic file write-and-rename
-   (temp file + Posix.IO.fsync + OS.FileSys.rename) and anchor/tag validation
-   (docs/plans/lib/yaml.md, D6/M4). *)
+(* Internal helpers shared by Yaml and YamlDoc: atomic file write-and-rename,
+   bounded reads (via lib/io FileIo), and anchor/tag validation. *)
 structure YamlInternal =
 struct
-  val tmpSeq = ref 0
-
   fun ioError (code : string, msg : string) =
     raise YamlPos.YamlError {
       category = YamlPos.Io,
@@ -14,55 +11,25 @@ struct
       context = NONE
     }
 
-  fun writeAllFd (fd : Posix.IO.file_desc, bytes : Word8Vector.vector) : unit =
-    let
-      val total = Word8Vector.length bytes
-      fun loop off =
-        if off >= total then ()
-        else
-          let
-            val sl = Word8VectorSlice.slice (bytes, off, NONE)
-            val wrote = Posix.IO.writeVec (fd, sl)
-          in
-            if wrote <= 0 then ioError ("IO02", "short write to file")
-            else loop (off + wrote)
-          end
-    in
-      loop 0
-    end
-
   fun atomicWriteBytes (path : string, bytes : Word8Vector.vector) : unit =
-    let
-      val seq = !tmpSeq
-      val () = tmpSeq := seq + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val tmpPath = path ^ ".yaml.tmp." ^ Int.toString pid ^ "." ^ Int.toString seq
-      val mode = Posix.FileSys.S.flags [
-        Posix.FileSys.S.irusr, Posix.FileSys.S.iwusr,
-        Posix.FileSys.S.irgrp, Posix.FileSys.S.iroth
-      ]
-      val fd =
-        Posix.FileSys.createf (
-          tmpPath,
-          Posix.FileSys.O_WRONLY,
-          Posix.FileSys.O.flags [Posix.FileSys.O.trunc, Posix.FileSys.O.excl],
-          mode
-        )
-        handle OS.SysErr (msg, _) => ioError ("IO03", "cannot create temp file " ^ tmpPath ^ ": " ^ msg)
-      fun cleanup () =
-        (Posix.IO.close fd handle _ => ();
-         OS.FileSys.remove tmpPath handle _ => ())
-      val () =
-        (writeAllFd (fd, bytes);
-         Posix.IO.fsync fd;
-         Posix.IO.close fd;
-         OS.FileSys.rename {old = tmpPath, new = path})
-        handle YamlPos.YamlError e => (cleanup (); raise YamlPos.YamlError e)
-             | OS.SysErr (msg, _) => (cleanup (); ioError ("IO04", "atomic write failed for " ^ path ^ ": " ^ msg))
-             | ex => (cleanup (); raise ex)
-    in
-      ()
-    end
+    FileIo.writeBytesAtomic (path, bytes)
+    handle IO.Io {name, ...} => ioError ("IO04", "atomic write failed for " ^ name)
+         | OS.SysErr (msg, _) => ioError ("IO04", "atomic write failed for " ^ path ^ ": " ^ msg)
+
+  fun readFileBytesBounded (limitOpt : int option, path : string) : Word8Vector.vector =
+    (case limitOpt of
+       SOME m => FileIo.readBytesBounded (IntInf.fromInt m, path)
+     | NONE => FileIo.readBytes path)
+    handle FileIo.FileTooLarge {limit, ...} =>
+             raise YamlPos.YamlError {
+               category = YamlPos.Limit,
+               code = "L001",
+               message = "input exceeds maxInputBytes limit (" ^ IntInf.toString limit ^ ")",
+               span = YamlPos.emptySpan,
+               context = SOME path
+             }
+         | IO.Io {name, ...} => ioError ("IO01", "cannot open file: " ^ name)
+         | OS.SysErr (msg, _) => ioError ("IO01", "cannot open file " ^ path ^ ": " ^ msg)
 
   fun isValidAnchorName (s : string) : bool =
     let

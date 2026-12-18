@@ -25,7 +25,7 @@ struct
      ("case", "alternatives of the scrutinee's type, that cover it and agree on their type"),
      ("con", "a constructor of a data type, given its types and fields"),
      ("prim", "a primitive of CorePrim, saturated"),
-     ("cast", "a cast into or out of a newtype at its head"),
+     ("cast", "a cast into or out of a newtype at its head, or of a dictionary to its class at a type of the same representation"),
      ("val", "a value of the top level of its type"),
      ("main", "main of type World -> (utuple World T)")]
 
@@ -256,6 +256,57 @@ struct
       SOME (_, {params, shape = NewT (_, field), ...}, args) => SOME (hd (instFields (params, args, [field])))
     | _ => NONE
 
+  (* t unfolded once where a newtype is at its head, given its parameters
+     (its field) or fewer (its field less the parameters it is not given,
+     where the field ends in them and names them nowhere else): the
+     unfolding of a whole dictionary's cast (D37) *)
+  fun unfoldAny (env : env, t) =
+    case spine t of
+      (TCon c, args) =>
+        (case CoreMap.find (#tycons (#g env), c) of
+           SOME {params, shape = NewT (_, field), ...} =>
+             if length args = length params then SOME (hd (instFields (params, args, [field])))
+             else if length args > length params then NONE
+             else
+               let
+                 val k = length args
+                 val missing = List.map #1 (List.drop (params, k))
+                 val (h, fargs) = spine field
+                 val j = length fargs - length missing
+                 fun isVar (TVar a, b) = a = b
+                   | isVar _ = false
+                 fun names t = List.exists (fn a => List.exists (fn b => a = b) missing) (freeTyVars t)
+               in
+                 if j < 0 then NONE
+                 else if ListPair.allEq isVar (List.drop (fargs, j), missing) andalso not (List.exists names (h :: List.take (fargs, j)))
+                 then SOME (substTy (ListPair.map (fn ((a, _), t) => (a, t)) (List.take (params, k), args), apply (h, List.take (fargs, j))))
+                 else NONE
+               end
+         | _ => NONE)
+    | _ => NONE
+
+  (* whether a and b have one representation: equal where each newtype at a
+     head that differs is unfolded (unfoldAny), a cycle of newtypes so far *)
+  fun sameRep (env : env, a, b) =
+    let
+      fun same (a, b, fuel) =
+        fuel > 0 andalso
+        (equalTy (a, b) orelse
+         (let val ((ha, xs), (hb, ys)) = (spine a, spine b)
+          in equalTy (ha, hb) andalso length xs = length ys andalso ListPair.all (fn (x, y) => same (x, y, fuel - 1)) (xs, ys) end)
+         orelse
+         (case unfoldAny (env, a) of
+            SOME a' => same (a', b, fuel - 1)
+          | NONE => (case unfoldAny (env, b) of SOME b' => same (a, b', fuel - 1) | NONE => false)))
+    in same (a, b, 50) end
+
+  (* the arguments of t where it is a class's dictionary, a data type of one
+     constructor named %dict:..., as desugaring makes a class's *)
+  fun dictOf (env : env, t) =
+    case dataOf (env, t) of
+      SOME (c, {shape = DataT [(k, _)], ...}, args) => if String.isPrefix "%dict:" k then SOME (c, args) else NONE
+    | _ => NONE
+
   fun isUnlifted (env : env, t) =
     case t of
       TUTuple _ => true
@@ -314,11 +365,14 @@ struct
           val () = case CoreMap.find (#tycons (#g env), tycon) of
                      SOME {shape = NewT _, ...} => breach (env, "con", c ^ " is a newtype's constructor: cast to " ^ tycon)
                    | _ => ()
-          val () = if length tys = length params then ()
-                   else breach (env, "con", c ^ " takes " ^ Int.toString (length params) ^ " types, and is given "
+          (* M25: an existential constructor takes its hidden types after its type's *)
+          val params' = params @ existentials (params, fields)
+          val () = if length tys = length params' then ()
+                   else breach (env, "con", c ^ " takes " ^ Int.toString (length params') ^ " types, and is given "
                                             ^ Int.toString (length tys))
-          val () = ListPair.app (fn ((a, k), t) => tyArg (env, "the parameter " ^ a ^ " of " ^ c, k) t) (params, tys)
-          val fs = instFields (params, tys, fields)
+          val () = ListPair.app (fn ((a, k), t) => tyArg (env, "the parameter " ^ a ^ " of " ^ c, k) t) (params', tys)
+          val fs = instFields (params', tys, fields)
+          val tys = List.take (tys, length params)
           val () = if length atoms = length fs then ()
                    else breach (env, "con", c ^ " has " ^ Int.toString (length fs) ^ " fields, and is given "
                                             ^ Int.toString (length atoms))
@@ -337,6 +391,20 @@ struct
           val () = if length atoms = params inst then ()
                    else breach (env, "prim", p ^ " takes " ^ Int.toString (params inst) ^ " arguments, and is given "
                                             ^ Int.toString (length atoms))
+          (* a tag's primitives: con_tag's type a data type, tag_con's one
+             whose constructors take no field, which Core to Mid makes a
+             table of *)
+          fun data t =
+            case dataOf (env, t) of
+              SOME (_, {shape = DataT cons, ...}, _) => cons
+            | _ => breach (env, "prim", p ^ " at " ^ ty t ^ ", which is no data type")
+          val () =
+            case (p, tys) of
+              ("con_tag", [t]) => ignore (data t)
+            | ("tag_con", [t]) =>
+                if List.all (fn (_, fs) => null fs) (data t) then ()
+                else breach (env, "prim", "tag_con at " ^ ty t ^ ", a constructor of which takes a field")
+            | _ => ()
         in applied (env, "prim", p) (pt, List.map TyArg tys @ List.map ValArg atoms) end
     | UTuple atoms => TUTuple (List.map (fn a => atomTy (env, a)) atoms)
     | Cast (e, t) =>
@@ -344,9 +412,20 @@ struct
           val () = lifted (env, "the type of a cast", "cast") t
           val te = stripEval (typeOf env e)
           fun to (a, b) = case unfold (env, a) of SOME u => equalTy (u, b) | NONE => false
+          (* into a newtype, a value more evaluated than its field, as sub
+             lets one stand for it: a worker's `!` result under IO's cast *)
+          fun into () = case unfold (env, t) of SOME u => sub (te, u) | NONE => false
+          (* D37: a whole dictionary, to its class at a type of the same
+             representation (GND, DerivingVia) *)
+          fun whole () =
+            case (dictOf (env, te), dictOf (env, t)) of
+              (SOME (c, xs), SOME (d, ys)) =>
+                c = d andalso length xs = length ys andalso ListPair.all (fn (x, y) => sameRep (env, x, y)) (xs, ys)
+            | _ => false
         in
-          if to (te, t) orelse to (t, te) then t
-          else breach (env, "cast", "a cast from " ^ ty te ^ " to " ^ ty t ^ " unfolds no newtype at its head")
+          if to (te, t) orelse to (t, te) orelse into () orelse whole () then t
+          else breach (env, "cast", "a cast from " ^ ty te ^ " to " ^ ty t ^ " unfolds no newtype at its head, nor is it a " ^
+                                    "dictionary's to its class at a type of its representation")
         end
 
   and caseOf env (scrut, b, alts) =
@@ -366,24 +445,59 @@ struct
         case dataOf (env, st) of
           SOME (c, {shape = DataT cons, params, ...}, args) =>
             let
+              (* the program's constructors, by name, each with its type
+                 (`declare` refused a name twice): k is one of c's if its
+                 type is c; and the alternatives seen, a set *)
+              fun fieldsOf k = case CoreMap.find (#cons (#g env), k) of
+                                 SOME {tycon, fields, ...} => if tycon = c then SOME fields else NONE
+                               | NONE => NONE
               fun one (AltCon (k, xs, rhs), seen) =
-                    (case List.find (fn (k', _) => k' = k) cons of
+                    (case fieldsOf k of
                        NONE => breach (env, "case", k ^ " is not a constructor of " ^ c)
-                     | SOME (_, fields) =>
+                     | SOME fields =>
                          let
+                           val () = if null (existentials (params, fields)) then ()
+                                    else breach (env, "case", "the alternative of " ^ k ^ ", an existential constructor, binds " ^
+                                                              "no type (AltConEx)")
                            val fs = instFields (params, args, fields)
-                           val () = if member (k, seen) then breach (env, "case", "two alternatives of " ^ k) else ()
+                           val () = if CoreMap.member (seen, k) then breach (env, "case", "two alternatives of " ^ k) else ()
                            val () = if length xs = length fs then ()
                                     else breach (env, "case", "the alternative of " ^ k ^ " binds " ^ Int.toString (length xs)
                                                              ^ " fields of " ^ Int.toString (length fs))
                            val env'' = ListPair.foldl (fn (x, f, env) => bindVal (env, x, f)) env' (xs, fs)
-                         in (typeOf env'' rhs, k :: seen) end)
+                         in (typeOf env'' rhs, CoreMap.insert (seen, k, ())) end)
+                | one (AltConEx (k, ts, xs, rhs), seen) =
+                    (* M25: the hidden types bound for the alternative, which its type may not have *)
+                    (case List.find (fn (k', _) => k' = k) cons of
+                       NONE => breach (env, "case", k ^ " is not a constructor of " ^ c)
+                     | SOME (_, fields) =>
+                         let
+                           val exs = existentials (params, fields)
+                           val () = if length ts = length exs then ()
+                                    else breach (env, "case", "the alternative of " ^ k ^ " binds " ^ Int.toString (length ts) ^
+                                                             " types of " ^ Int.toString (length exs))
+                           val fs = instFields (params @ exs, args @ List.map TVar ts, fields)
+                           val () = if CoreMap.member (seen, k) then breach (env, "case", "two alternatives of " ^ k) else ()
+                           val () = if length xs = length fs then ()
+                                    else breach (env, "case", "the alternative of " ^ k ^ " binds " ^ Int.toString (length xs)
+                                                             ^ " fields of " ^ Int.toString (length fs))
+                           val envT = ListPair.foldl (fn (a, (_, kk), env) => bindTy (env, a, kk)) env' (ts, exs)
+                           val env'' = ListPair.foldl (fn (x, f, env) => bindVal (env, x, f)) envT (xs, fs)
+                           val t = typeOf env'' rhs
+                           val () = if List.exists (fn a => member (a, ts)) (freeTyVars t) then
+                                      breach (env, "case", "the alternative of " ^ k ^ " is of type " ^ ty t ^
+                                                           ", which has a type the constructor hides (an escape)")
+                                    else ()
+                         in (t, CoreMap.insert (seen, k, ())) end)
                 | one (_, _) = breach (env, "case", "an alternative of a case on " ^ ty st ^ " is not a constructor's")
               val (ts, seen) = List.foldl (fn (a, (ts, seen)) => let val (t, seen) = one (a, seen) in (t :: ts, seen) end)
-                                          ([], []) heads
-              val missing = List.filter (fn (k, _) => not (member (k, seen))) cons
-              val () = if isSome default orelse null missing then ()
-                       else breach (env, "case", "the case on " ^ ty st ^ " has no alternative of " ^ #1 (hd missing))
+                                          ([], CoreMap.empty) heads
+              (* the first constructor, in the declaration's order, with no
+                 alternative, looked for only where there is no default *)
+              val () = if isSome default then ()
+                       else case List.find (fn (k, _) => not (CoreMap.member (seen, k))) cons of
+                              NONE => ()
+                            | SOME (k, _) => breach (env, "case", "the case on " ^ ty st ^ " has no alternative of " ^ k)
             in List.rev ts end
         | SOME (c, {shape = NewT _, ...}, _) => breach (env, "case", "a case on " ^ c ^ ", a newtype: cast it")
         | _ =>
@@ -408,10 +522,22 @@ struct
                                                 if equalTy (litTy l, st) then ()
                                                 else breach (env, "case", "the literal " ^ CoreText.showLit l ^ " is not of type " ^ k)))
                                       lits
-                    fun dups [] = ()
-                      | dups (l :: rest) = if member (l, rest) then breach (env, "case", "two alternatives of " ^ CoreText.showLit l)
-                                           else dups rest
-                    val () = dups lits
+                    (* the first literal with a twin after it: each
+                       literal's last place, by a name that tells literals
+                       apart, then one pass *)
+                    fun key l = case l of
+                                  LInt i => "i" ^ IntInf.toString i
+                                | LInteger i => "I" ^ IntInf.toString i
+                                | LChar c => "c" ^ Int.toString c
+                                | LDouble d => "d" ^ d
+                                | LFloat f => "f" ^ f
+                                | LStr x => "s" ^ x
+                    val last = #2 (List.foldl (fn (l, (i, m)) => (i + 1, CoreMap.insert (m, key l, i))) (0, CoreMap.empty) lits)
+                    fun dups (_, []) = ()
+                      | dups (i, l :: rest) =
+                          if valOf (CoreMap.find (last, key l)) > i then breach (env, "case", "two alternatives of " ^ CoreText.showLit l)
+                          else dups (i + 1, rest)
+                    val () = dups (0, lits)
                     val () = if isSome default orelse null heads then ()
                              else breach (env, "case", "a case on literals of " ^ k ^ " has no default alternative")
                   in List.map (fn (_, rhs) => typeOf env' rhs) pairs end
@@ -489,11 +615,15 @@ struct
       fun one d =
         case d of
           Data (t, ps, cs) =>
-            let val env = params (env0 (g, "in data " ^ t), ps)
-            in List.app (fn (c, fields) => List.app (fn f => case slot (env, "a field of " ^ c) f of
+            let val env0' = params (env0 (g, "in data " ^ t), ps)
+            in List.app (fn (c, fields) =>
+                           let val env = List.foldl (fn ((a, k), env) => bindTy (env, a, k)) env0' (existentials (ps, fields))
+                           in
+                           List.app (fn f => case slot (env, "a field of " ^ c) f of
                                                                 Star => ()
                                                               | k => breach (env, "kind", "a field of " ^ c ^ " is of kind " ^ showK k))
-                                                    fields) cs
+                                                    fields
+                           end) cs
             end
         | Newtype (t, ps, c, field) =>
             let val env = params (env0 (g, "in newtype " ^ t), ps)

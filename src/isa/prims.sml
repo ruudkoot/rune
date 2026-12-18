@@ -16,6 +16,11 @@ structure PrimIsa =
 struct
   open Isa
 
+  (* the raw-address family's heading, by which the generated
+     Prims.address tells its primitives, which the elaborator refuses to
+     every SML program (docs/ffi/addresses.md) *)
+  val addressGroup = "raw addresses (rhc's Core alone: the haskell2010 roadmap's D29; docs/ffi/addresses.md; runtime/address_prim.h)"
+
   val primitives : primitive list =
     List.concat
       [group "polymorphic"
@@ -948,7 +953,151 @@ struct
          {name = "shm_store32", arity = 3, ty = "int * int * Word32.word -> int", effects = anything,
           doc = "Atomic release 32-bit native-endian store at 4-byte-aligned off in mapped region token; 0 or ~1 with sys_errno."},
          {name = "shm_fence", arity = 1, ty = "unit -> unit", effects = anything,
-          doc = "Issue a sequential-consistency memory fence across shared-memory mappings."}]]
+          doc = "Issue a sequential-consistency memory fence across shared-memory mappings."}],
+       group "networking (NetSys; docs/plans/lib/net.md, Part A; runtime/sys/sys.h): each gives r >= 0 or ~e, with addresses in the layer's encoding and runs read or written in place (docs/bytecode.md)"
+        [{name = "net_socket", arity = 4, ty = "int * int * int * int -> int", effects = anything,
+          doc = "A socket of the domain, the kind and the protocol (IANA's number, 0 the kind's own), closed on exec; flags 1: non-blocking. The handle."},
+         {name = "net_socketpair", arity = 3, ty = "int * int * int -> int list", effects = anything,
+          doc = "Two connected sockets of the domain (unix) and the kind, with net_socket's flags: [a, b], or [~e]."},
+         {name = "net_nonblocking", arity = 2, ty = "int * int -> int", effects = anything,
+          doc = "Put a socket in non-blocking mode (1) or out of it (0), or only ask (~1): 1 or 0, what it was."},
+         {name = "net_bind", arity = 2, ty = "int * string -> int", effects = anything,
+          doc = "Give a socket an address."},
+         {name = "net_listen", arity = 2, ty = "int * int -> int", effects = anything,
+          doc = "Let a socket accept that many waiting connections."},
+         {name = "net_connect", arity = 2, ty = "int * string -> int", effects = anything,
+          doc = "Connect a socket to an address: 0, or ~EINPROGRESS where it goes on (net_connect_result says how it ended)."},
+         {name = "net_connect_result", arity = 1, ty = "int -> int", effects = anything,
+          doc = "How the connection a socket began ended: 0, or its error (SO_ERROR)."},
+         {name = "net_accept", arity = 3, ty = "int * int * bytearray -> int", effects = anything,
+          doc = "Take a connection (flags as net_socket's): the new socket; the peer's address written at the start of the array (Subscript below 112 bytes)."},
+         {name = "net_recv", arity = 5, ty = "int * bytearray * int * int * int -> int", effects = anything,
+          doc = "Receive into a run of a byte array with the flags: how many bytes, 0 at the end of the stream."},
+         {name = "net_send", arity = 5, ty = "int * string * int * int * int -> int", effects = anything,
+          doc = "Send a run of a string with the flags (and MSG_NOSIGNAL): how many bytes went."},
+         {name = "net_send_bytes", arity = 5, ty = "int * bytearray * int * int * int -> int", effects = anything,
+          doc = "The same from a run of a byte array."},
+         {name = "net_sendv", arity = 4, ty = "int * string list * int list * int -> int", effects = anything,
+          doc = "Send runs of strings in order as one call: the strings, then their runs as offset and length after one another (at most 1024)."},
+         {name = "net_recvfrom", arity = 6, ty = "int * bytearray * int * int * int * bytearray -> int", effects = anything,
+          doc = "Receive one datagram into a run, its source's address written at the start of the last array."},
+         {name = "net_sendto", arity = 6, ty = "int * string * int * int * int * string -> int", effects = anything,
+          doc = "Send a run of a string to an address."},
+         {name = "net_sendto_bytes", arity = 6, ty = "int * bytearray * int * int * int * string -> int", effects = anything,
+          doc = "The same from a run of a byte array."},
+         {name = "net_recvmsg", arity = 6, ty = "int * bytearray * int * int * int * bytearray -> int", effects = anything,
+          doc = "net_recvfrom with what the socket was asked to tell: the last array gets the length of what it gets (2), the source's address, then records of a type, a length (1) and the value: 1 the destination (the interface 4, the address), 2 the traffic class, 3 the hop limit, 4 the segment size of GRO (2), 5 the datagram was cut, 6 the control data was."},
+         {name = "net_sendmsg", arity = 5, ty = "int * string list * int list * int * string -> int", effects = anything,
+          doc = "Send runs of strings as one message, with the destination's address (the family 0: none) and records as net_recvmsg's (1 the source, 2 the traffic class, 4 the segment size of GSO)."},
+         {name = "net_recvmmsg", arity = 5, ty = "int * bytearray * int list * int * bytearray -> int", effects = anything,
+          doc = "Receive up to 64 datagrams into runs of a byte array (offset and length after one another): how many; the last array gets, for each, its length (4), 1 where it was cut (1), and its source's address."},
+         {name = "net_sendmmsg", arity = 5, ty = "int * string list * int list * int * string list -> int", effects = anything,
+          doc = "Send up to 64 datagrams, the runs of strings, each to its address (the family 0: the peer): how many went."},
+         {name = "net_shutdown", arity = 2, ty = "int * int -> int", effects = anything,
+          doc = "Stop receiving (0), sending (1) or both (2)."},
+         {name = "net_close", arity = 1, ty = "int -> int", effects = anything,
+          doc = "Close a socket."},
+         {name = "net_local", arity = 2, ty = "int * bytearray -> int", effects = anything,
+          doc = "The address of a socket, written at the start of the array: its length."},
+         {name = "net_peer", arity = 2, ty = "int * bytearray -> int", effects = anything,
+          doc = "The address at the other end, likewise."},
+         {name = "net_getopt", arity = 2, ty = "int * int -> int", effects = anything,
+          doc = "An option of a socket by NetSys's number (NetSys.Opt); ~ENOPROTOOPT where the system has none."},
+         {name = "net_setopt", arity = 3, ty = "int * int * int -> int", effects = anything,
+          doc = "Set one."},
+         {name = "net_setopt_bytes", arity = 3, ty = "int * int * string -> int", effects = anything,
+          doc = "Set one whose value is a record: a membership of a group (the interface 4, the group's address, a source's or the family 0), a device's name."},
+         {name = "net_getopt_bytes", arity = 3, ty = "int * int * bytearray -> int", effects = anything,
+          doc = "Read one whose value is a record into the array: TCP_INFO (the round trip and its variance in microseconds, 4 each, the congestion window in bytes 8, the segment's size 4, the segments sent again 4), the peer's process, user and group (4 each). Its length."},
+         {name = "net_wait", arity = 3, ty = "int * int * int -> int", effects = anything,
+          doc = "Wait until a socket is ready for the events (1 read, 2 write, 4 urgent) or the microseconds pass (~1: no limit): the events seen (also 8 hang-up, 16 error), 0 at the limit. The user's interrupt, caught, raises."},
+         {name = "net_poller_new", arity = 1, ty = "int -> int", effects = anything,
+          doc = "A poller, a set of sockets waited on together: epoll on Linux, poll elsewhere, WSAPoll on Windows; 1: the portable one."},
+         {name = "net_poller_ctl", arity = 4, ty = "int * int * int * int -> int", effects = anything,
+          doc = "Watch a socket for the events under a token (not negative); events 0 forgets it."},
+         {name = "net_poller_wait", arity = 3, ty = "int * bytearray * int -> int", effects = anything,
+          doc = "Wait at most the microseconds (~1: no limit) and write a record of 8 bytes for each socket ready (its token, then its events, big-endian) up to what the array holds: how many. The user's interrupt, caught, raises."},
+         {name = "net_poller_close", arity = 1, ty = "int -> int", effects = anything,
+          doc = "Free a poller."},
+         {name = "net_poller_backend", arity = 1, ty = "int -> int", effects = anything,
+          doc = "What a poller waits with: 0 epoll, 1 poll, 2 WSAPoll."},
+         {name = "net_resolve", arity = 5, ty = "string * string * int * int * int -> string", effects = anything,
+          doc = "getaddrinfo: the host, the service (\"\": none), the family (0 any, 1 IPv4, 2 IPv6), the kind (0 any, 1 stream, 2 datagram), flags (1 passive, 2 numeric host, 4 numeric service, 8 the families configured, 16 the canonical name). A status (4: 0, a code of the resolver's 1 to 9, or ~e), then how many (2), each one's kind (1), protocol (1) and address, then the canonical name (2 and its bytes)."},
+         {name = "net_nameinfo", arity = 2, ty = "string * int -> string", effects = anything,
+          doc = "getnameinfo of an address with flags (1 numeric host, 2 numeric service, 4 a name required, 8 datagram, 16 no domain): the status, then the host and the service (2 and the bytes each)."},
+         {name = "net_interfaces", arity = 1, ty = "unit -> string", effects = anything,
+          doc = "The interfaces: the status, how many (2), and each one's name (2 and the bytes), index (4), flags (4: 1 up, 2 running, 4 loopback, 8 multicast, 16 point-to-point, 32 broadcast), MTU (4), hardware address (1 and the bytes) and addresses (2, then each one's prefix length 1 and address)."},
+         {name = "net_if_index", arity = 1, ty = "string -> int", effects = anything,
+          doc = "The index of an interface by name; 0 where there is none."},
+         {name = "net_if_name", arity = 1, ty = "int -> string", effects = anything,
+          doc = "The name of an interface by index; \"\" where there is none."},
+         {name = "net_sendfile", arity = 4, ty = "int * int * int * int -> int", effects = anything,
+          doc = "Send up to n bytes of a file (its descriptor) from an offset by the system's own copy: how many went; ~ENOSYS where there is none."},
+         {name = "net_icmp_echo", arity = 4, ty = "string * string * int * bytearray -> int", effects = anything,
+          doc = "An echo of ICMP to the address with the payload, waiting at most the microseconds, where the system makes it itself (Windows): the array gets the round trip in microseconds (4), the hop limit (1) and the address that answered; its length. ~ENOSYS where a program makes it with a socket."},
+         {name = "net_stable_bytes", arity = 1, ty = "unit -> int", effects = anything,
+          doc = "The least length of a byte array that the collector never moves (its large objects'), ~1 where any may move."}],
+       (* Haskell's Int (the haskell2010 roadmap's D21, C with B2, and D22, B):
+          appended together, so that the fingerprint moved once for both;
+          SML makes none of them *)
+       group "int, wrapping, and its bits (Haskell's Int: the haskell2010 roadmap's D21 and D22; modulo 2^63, the int's bits, or 2^64 under RUNE_INT64)"
+        [{name = "int_add_wrap", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Addition modulo the int's bits: the low bits of the sum, in two's complement; never raises."},
+         {name = "int_sub_wrap", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Subtraction modulo the int's bits."},
+         {name = "int_mul_wrap", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Multiplication modulo the int's bits: the low bits of the product."},
+         {name = "int_neg_wrap", arity = 1, ty = "int -> int", effects = [],
+          doc = "Negation modulo the int's bits: the least int is its own negation."},
+         {name = "int_abs_wrap", arity = 1, ty = "int -> int", effects = [],
+          doc = "Absolute value modulo the int's bits: the least int's is the least int."},
+         {name = "int_quot_wrap", arity = 2, ty = "int * int -> int", effects = [Raises],
+          doc = "Truncating division; raises Div; the least int by ~1 is the least int."},
+         {name = "int_div_wrap", arity = 2, ty = "int * int -> int", effects = [Raises],
+          doc = "Floor division; raises Div; the least int by ~1 is the least int."},
+         {name = "intinf_to_int_wrap", arity = 1, ty = "IntInf.int -> int", effects = [],
+          doc = "An IntInf.int modulo the int's bits: the int of its low bits, in two's complement."},
+         {name = "int_andb", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Bitwise and of the two's complement bits."},
+         {name = "int_orb", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Bitwise or."},
+         {name = "int_xorb", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Bitwise exclusive or."},
+         {name = "int_notb", arity = 1, ty = "int -> int", effects = [],
+          doc = "Bitwise complement: ~1 - i."},
+         {name = "int_lsl", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Shift left by the count, modulo the int's bits; 0 for a count of the int's width or more, a negative count read as one (unsigned)."},
+         {name = "int_lsr", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Logical shift right of the int's bits: zeros fill; 0 for a count of the width or more, or a negative one."},
+         {name = "int_asr", arity = 2, ty = "int * int -> int", effects = [],
+          doc = "Arithmetic shift right: the sign fills; 0 or ~1, by the sign, for a count of the width or more, or a negative one."}],
+       (* Raw addresses for rhc's Core (the haskell2010 roadmap's D29, A;
+          docs/ffi/addresses.md): appended together, so that the fingerprint
+          moved once for the family; the elaborator refuses every one to SML
+          (Prims.address), so that only Mid text names them *)
+       group addressGroup
+        [{name = "address_peek_int", arity = 2, ty = "int * Word64.word -> int", effects = anything,
+          doc = "The integer of a type code (foreign's: 1 int8_t, 2 uint8_t, 3 int16_t, 4 uint16_t, 5 int32_t, 6 uint32_t) at an address, sign- or zero-extended. An address in the null page (below 4096), past the target's pointers, or whose bytes wrap is a fatal error, and so is another code; nothing else of the address is checked."},
+         {name = "address_peek_word64", arity = 2, ty = "int * Word64.word -> Word64.word", effects = anything,
+          doc = "The 64 bits of an int64_t (7) or a uint64_t (8) at an address, or a pointer (11), zero-extended; checked as address_peek_int."},
+         {name = "address_peek_real", arity = 2, ty = "int * Word64.word -> real", effects = anything,
+          doc = "A float (9), widened, or a double (10) at an address; checked as address_peek_int."},
+         {name = "address_poke_int", arity = 3, ty = "int * Word64.word * int -> unit", effects = anything,
+          doc = "Write the low bits of an integer at an address as a type code of 1 to 6 says; checked as address_peek_int."},
+         {name = "address_poke_word64", arity = 3, ty = "int * Word64.word * Word64.word -> unit", effects = anything,
+          doc = "Write a word as an int64_t (7), a uint64_t (8) or a pointer (11, of the target's width: a word past it is a fatal error); checked as address_peek_int."},
+         {name = "address_poke_real", arity = 3, ty = "int * Word64.word * real -> unit", effects = anything,
+          doc = "Write a real as a float (9), narrowed as C converts, or a double (10); checked as address_peek_int."},
+         {name = "address_peek_bytes", arity = 2, ty = "Word64.word * int -> string", effects = anything,
+          doc = "So many bytes at an address, copied into a string; raises Size past a string's longest; a negative length is a fatal error, and no bytes are no access."},
+         {name = "address_poke_bytes", arity = 2, ty = "Word64.word * string -> unit", effects = anything,
+          doc = "A string's bytes, copied to an address; the empty string is no access."},
+         {name = "address_of", arity = 1, ty = "Word64.word -> Word64.word", effects = anything,
+          doc = "The native address of a live foreign identity of a pointer kind (an allocation, a view, a pointer, a symbol, a callback's thunk, a handle); a fatal error for any other identity."},
+         {name = "address_adopt", arity = 1, ty = "Word64.word -> Word64.word", effects = anything,
+          doc = "A pointer identity of an address, of no extent known (one into a Rune allocation retains it, as a returned pointer does): what foreign's operation 8 prepares a call through a function pointer on; 0, which every operation refuses, where the registry gives none. An address in the null page or past the target's pointers is a fatal error."},
+         {name = "address_call", arity = 2, ty = "Word64.word * string -> bool * Word64.word * string * string * int * Word32.word", effects = anything,
+          doc = "foreign's operation 9 with addresses: a pointer argument's word is the address, and a pointer result's is too, where operation 9 puts an identity; no lease is taken and no identity made. The reply is foreign's."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and
@@ -956,6 +1105,11 @@ struct
      them, so they have no number and are in no fingerprint; they have no
      effect, and Simplify and Shake may drop one nothing uses
      (Prims.removable). A cast of its own, each by its origin, is checked
-     by its origin's rule (IrRules.cast), the program's unsafe_cast not *)
-  val compilerOwn = ["functor_cast", "functor_marker", "open_boxed", "open_layout", "dynamic_cast", "open_cast"]
+     by its origin's rule (IrRules.cast), the program's unsafe_cast not.
+     unreachable, of no argument and of any result, is a branch a front end
+     knows cannot happen, which Lower makes the raise of Match a failed
+     match is (D12 of the mid-proposals roadmap): it raises, so it is not
+     removable (compilerOwnRaises) *)
+  val compilerOwn = ["functor_cast", "functor_marker", "open_boxed", "open_layout", "dynamic_cast", "open_cast", "unreachable"]
+  val compilerOwnRaises = ["unreachable"]
 end

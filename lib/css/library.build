@@ -1,19 +1,54 @@
 (* The CSS library (docs/plans/lib/svg.md, M4 and M5): CSS Syntax Level 3,
    Values & Units Level 3/4, Selectors Level 3/4, Media Queries Level 4,
-   structured stylesheets, and Cascade Level 4 over Xml.document. *)
-requires collections unicode uri pretty color xml end
-exports (structure CssSyntax, signature CSS_SYNTAX, structure CssValue, signature CSS_VALUE, structure CssSelect, signature CSS_SELECT, structure CssMedia, signature CSS_MEDIA, structure CssSheet, signature CSS_SHEET, structure CssCascade, signature CSS_CASCADE)
+   structured stylesheets, DOM-agnostic `CssSelectFn`/`CssCascadeFn` functors
+   over `DOM_TREE`, bounded streaming (`CssStream`), lossless CST (`CssDoc`),
+   O(1) Huet zipper (`CssCursor`), and builder DSL (`CssBuild`). *)
+requires collections unicode pretty color source io end
+exports (structure CssPos, signature CSS_POS,
+         structure CssConfig, signature CSS_CONFIG,
+         structure CssSyntax, signature CSS_SYNTAX,
+         structure CssValue, signature CSS_VALUE,
+         structure CssSelect, signature CSS_SELECT,
+         signature DOM_TREE,
+         signature CSS_SELECT_DOM, functor CssSelectFn,
+         structure CssMedia, signature CSS_MEDIA,
+         structure CssSheet, signature CSS_SHEET,
+         structure CssBuild, signature CSS_BUILD,
+         structure CssDoc, signature CSS_DOC,
+         structure CssCursor, signature CSS_CURSOR,
+         structure CssStream, signature CSS_STREAM,
+         structure CssCascade, signature CSS_CASCADE,
+         signature CSS_CASCADE_DOM, functor CssCascadeFn)
 annotate "demand" in
+  css_pos_sig.sml
+  css_pos.sml
+  css_config_sig.sml
+  css_config.sml
   css_syntax_sig.sml
   css_syntax.sml
   css_value_sig.sml
   css_value.sml
   css_select_sig.sml
   css_select.sml
+  dom_tree_sig.sml
+  css_select_dom_sig.sml
+  css_select_fn.sml
   css_media_sig.sml
   css_media.sml
   css_sheet_sig.sml
   css_sheet.sml
+  css_build_sig.sml
+  css_build.sml
+  css_cst.sml
+  css_doc_sig.sml
+  css_doc.sml
+  css_cursor_sig.sml
+  css_cursor.sml
+  css_stream_sig.sml
+  css_stream.sml
+  css_cascade_core.sml
   css_cascade_sig.sml
   css_cascade.sml
+  css_cascade_dom_sig.sml
+  css_cascade_fn.sml
 end

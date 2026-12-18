@@ -17,7 +17,9 @@ struct
 
   type bin_doc = {
     source : Word8Vector.vector,
-    root : cst_node
+    root : cst_node,
+    inserted : int,
+    deleted : int
   }
 
   datatype pem_item =
@@ -35,15 +37,17 @@ struct
       DocBinary of bin_doc
     | DocPem of {
         originalLen : int,
-        items : pem_item list
+        items : pem_item list,
+        inserted : int,
+        deleted : int
       }
 
   type diff_stats = {
-    originalBytes : int,
-    emittedBytes : int,
-    untouchedBytes : int,
-    modifiedNodes : int,
-    ancestorLengthsRecomputed : int
+    totalBytes : int,
+    preservedBytes : int,
+    rewrittenNodes : int,
+    insertedNodes : int,
+    deletedNodes : int
   }
 
   fun cstFail (cat, code, msg, off) =
@@ -107,7 +111,7 @@ struct
         end
       val (rootNode, _) = parseNode 0
     in
-      {source = bytes, root = rootNode}
+      {source = bytes, root = rootNode, inserted = 0, deleted = 0}
     end
 
   fun cstFromTlv t =
@@ -152,30 +156,30 @@ struct
                  ByteBuf.pushBytes (buf, body))
           in ByteBuf.toVector buf end
 
-  fun emitBinary ({source, root} : bin_doc) = emitNode (source, root)
+  fun emitBinary ({source, root, ...} : bin_doc) = emitNode (source, root)
 
-  fun statsOfBinary (bd as {source, root} : bin_doc) : diff_stats =
+  fun statsOfBinary (bd as {root, inserted, deleted, ...} : bin_doc) : diff_stats =
     let
       val emitted = Word8Vector.length (emitBinary bd)
       fun walk nd =
         case nd of
-            CstPrim {raw = SOME (_, len), ...} => (len, 0, 0)
-          | CstPrim {raw = NONE, ...} => (0, 1, 0)
-          | CstConstr {raw = SOME (_, len), ...} => (len, 0, 0)
+            CstPrim {raw = SOME (_, len), ...} => (len, 0)
+          | CstPrim {raw = NONE, ...} => (0, 1)
+          | CstConstr {raw = SOME (_, len), ...} => (len, 0)
           | CstConstr {raw = NONE, children, ...} =>
               let
-                val (u, m, a) =
-                  List.foldl (fn (c, (u0, m0, a0)) =>
-                    let val (u1, m1, a1) = walk c
-                    in (u0 + u1, m0 + m1, a0 + a1) end) (0, 0, 0) children
-              in (u, m, a + 1) end
-      val (untouched, modified, ancestors) = walk root
+                val (u, r) =
+                  List.foldl (fn (c, (u0, r0)) =>
+                    let val (u1, r1) = walk c
+                    in (u0 + u1, r0 + r1) end) (0, 0) children
+              in (u, r + 1) end
+      val (preserved, rewritten) = walk root
     in
-      {originalBytes = Word8Vector.length source,
-       emittedBytes = emitted,
-       untouchedBytes = untouched,
-       modifiedNodes = modified,
-       ancestorLengthsRecomputed = ancestors}
+      {totalBytes = emitted,
+       preservedBytes = preserved,
+       rewrittenNodes = rewritten,
+       insertedNodes = inserted,
+       deletedNodes = deleted}
     end
 
   (* ---- Lossless Multi-Block PEM CST Parser & Emitter ---- *)
@@ -193,7 +197,7 @@ struct
   fun parsePem (cfg, text) : doc =
     let
       val n = size text
-      val strict = Asn1Config.pemMode cfg = Asn1Config.PemStrict
+      val strict = Asn1Config.pemModeOf cfg = Asn1Config.PemStrict
       val eol = detectLineEnding text
       (* Scan lines with exact byte offsets `[lineStart, lineEndWithEol)` *)
       fun scanLines i acc =
@@ -224,11 +228,11 @@ struct
         | parseOutside ((s, e, content) :: rest, trivStart, accRev) =
             let val trimmed = if strict then content else Ascii.trim content
             in
-              case Asn1Pem.parseBegin trimmed of
+              case Asn1Util.pemParseBegin trimmed of
                   NONE => parseOutside (rest, trivStart, accRev)
                 | SOME lbl =>
                     let
-                      val () = Asn1Pem.validateLabel (lbl, 1)
+                      val () = Asn1Util.pemValidateLabel (lbl, 1)
                       val accRev1 =
                         if trivStart < s then PemTrivia (String.substring (text, trivStart, s - trivStart)) :: accRev
                         else accRev
@@ -241,7 +245,7 @@ struct
         | parseInside ((s, e, content) :: rest, blkStart, lbl, hdrsRev, b64LinesRev, seenBody, accRev) =
             let val trimmed = if strict then content else Ascii.trim content
             in
-              case Asn1Pem.parseEnd trimmed of
+              case Asn1Util.pemParseEnd trimmed of
                   SOME endLbl =>
                     if endLbl <> lbl then
                       cstFail (Asn1Pos.Pem, "E_PEM_MISMATCH", "mismatched PEM END label", s)
@@ -254,7 +258,7 @@ struct
                               first :: _ :: _ => Int.max (4, size first)
                             | _ => 64
                         val blkEol = detectLineEnding rawText
-                        val blk = Asn1Pem.parseOne (cfg, rawText)
+                        val blk = Asn1Util.pemParseOne (cfg, rawText)
                         val binDoc = parseBinary (cfg, #bytes blk)
                         val entry = PemEntry {
                           label = lbl,
@@ -271,7 +275,7 @@ struct
                     if trimmed = "" then
                       parseInside (rest, blkStart, lbl, hdrsRev, b64LinesRev, seenBody, accRev)
                     else if not seenBody andalso not strict andalso String.isSubstring ":" trimmed then
-                      (case Asn1Pem.parseHeaderLine trimmed of
+                      (case Asn1Util.pemParseHeaderLine trimmed of
                            SOME kv => parseInside (rest, blkStart, lbl, kv :: hdrsRev, b64LinesRev, false, accRev)
                          | NONE => parseInside (rest, blkStart, lbl, hdrsRev, trimmed :: b64LinesRev, true, accRev))
                     else
@@ -281,7 +285,7 @@ struct
       val hasAny = List.exists (fn PemEntry _ => true | _ => false) items
       val () = if not hasAny then cstFail (Asn1Pos.Pem, "E_PEM_NONE", "no PEM block found", 0) else ()
     in
-      DocPem {originalLen = n, items = items}
+      DocPem {originalLen = n, items = items, inserted = 0, deleted = 0}
     end
 
   fun emitPemItem item =
@@ -296,7 +300,7 @@ struct
             }
             val bytes = emitBinary binDoc
           in
-            Asn1Pem.encodeBlock (emit, {label = label, headers = headers, bytes = bytes})
+            Asn1Util.pemEncodeBlock (emit, {label = label, headers = headers, bytes = bytes})
           end
 
   fun emitPem d =

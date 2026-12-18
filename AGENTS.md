@@ -465,7 +465,14 @@ keep these invariants:
   of the basis library as well (`rune --basis-check --library NAME` checks
   it). It may not use `_prim`,
   and what it exports is ASCII, so that a program in every mode can name it
-  (docs/build.md, *A library's build file*). The mechanism's tests are in
+  (docs/build.md, *A library's build file*). Nor may it take `allowAddress`,
+  the elaborator's wall around the raw-address primitives (the driver does
+  not read it from a library's build file): of the whole tree, only rhc's
+  door, `src/rhc/address.sml`, one unit of rhc's program build, is annotated
+  `allowAddress`, to hand Core's interpreter its address operations
+  (docs/ffi/addresses.md; the owner's rule, 2026-12-07). Annotating any
+  other unit with it, or copying the door, is refused in review, as
+  `--allow-prim` is. The mechanism's tests are in
   `tests/lib` (`make test-lib`), and a library's own tests, `tests/lib/NAME`, are suites on
   `lib/test/unit` (`Test`, `Expect`, `Main`; docs/lib/test/unit), whose
   `PASS`/`FAIL` lines both targets read. After a change to such a library,
@@ -483,14 +490,23 @@ keep these invariants:
   `make test-lib-hosts`, the host builds and `make check-cross` leave them
   out. The same Rune-only policy applies to `lib/geom3d`, `lib/math`,
   `lib/font`, `lib/draw`, `lib/calendar`, `lib/plot`, `lib/finance`,
-  `lib/logic`, `lib/realinf`, `lib/yaml`, `lib/toml`, `lib/markdown`, `lib/asn1`, `lib/ini`, `lib/sgml`, `lib/idna`, `lib/csv`, `lib/relation`, `lib/cube`, and their `RuneOnly` examples under
-  `examples/{font,draw,calendar,plot,finance,logic,realinf,yaml,toml,markdown,asn1,ini,sgml,idna,relation,cube}/`
+  `lib/logic`, `lib/realinf`, `lib/html`, `lib/yaml`, `lib/toml`, `lib/markdown/frontmatter`, `lib/asn1`, `lib/asn1/xer`, `lib/asn1/jer`, `lib/ini`, `lib/sgml`, `lib/archive`, `lib/zip`, `lib/arj`, `lib/lha`, `lib/7z`, `lib/tar`, `lib/crypto`, `lib/pki`, `lib/tls`, `lib/quic`, `lib/http`, `lib/zmtp`, `lib/jupyter`, `lib/xmldsig`, `lib/formula`, `lib/opc`, `lib/ooxml`, `lib/relaxng`, `lib/odf/package`, `lib/odf`, `lib/mathml`, `lib/rdf`, `lib/rdf/http`, `lib/rdf/sqlite`, `lib/sqlite`, `lib/csv`, `lib/relation`, `lib/cube`, `lib/svg/draw`, `lib/pdf/draw`, `lib/pdf/xmp`, `lib/riff`, `lib/ogg`, `lib/midi`, `lib/midi/net`, `lib/audio`, `lib/wav`, `lib/flac`, and their `RuneOnly` examples under
+  `examples/{font,draw,calendar,plot,finance,logic,realinf,html,yaml,toml,markdown,asn1,ini,sgml,zip,arj,lha,7z,tar,ooxml,relaxng,odf,crypto,pki,tls,quic,http,mathml,rdf,midi,audio,flac,sqlite,relation,cube,net}/`
   (`docs/plans/lib/plot.md`, D9; `docs/plans/lib/calendar.md`, D9;
   `docs/plans/lib/finance.md`, D11; `docs/plans/lib/logic.md`, D11;
-  `docs/plans/lib/realinf.md`, D13; `docs/plans/lib/yaml.md`, D9;
+  `docs/plans/lib/realinf.md`, D13; `docs/plans/lib/html.md`, D13;
+  `docs/plans/lib/yaml.md`, D9;
   `docs/plans/lib/toml.md`, D9; `docs/plans/lib/markdown.md`, D9;
   `docs/plans/lib/asn1.md`, D9; `docs/plans/lib/ini.md`, D9;
   `docs/plans/lib/sgml.md`, D1; `docs/plans/lib/idna.md`, D2;
+  `docs/plans/lib/zip.md`, D2; `docs/plans/lib/arj.md`, D2;
+  `docs/plans/lib/lha.md`, D2; `docs/plans/lib/7zip.md`, D2;
+  `docs/plans/lib/tar.md`, D2; `docs/plans/lib/ooxml.md`, D1;
+  `docs/plans/lib/relaxng.md`, D5; `docs/plans/lib/odf.md`, D3;
+  `docs/plans/lib/pki.md`, D3; `docs/plans/lib/tls.md`, D1;
+  `docs/plans/lib/http.md`, D1; `docs/plans/lib/mathml.md`, D1;
+  `docs/plans/lib/rdf.md`, D1; `docs/plans/lib/midi.md`, D1;
+  `docs/plans/lib/audio.md`, D4; `docs/plans/lib/flac.md`, D4;
   `docs/plans/lib/relation.md`, D2/D12; `docs/plans/lib/cube.md`, D1/D12): Rune alone
   builds and tests them (`make test-lib`), while `make test-lib-hosts`, the
   host builds, and `make check-cross` leave them out.
@@ -501,6 +517,11 @@ keep these invariants:
   (`make test-lib`, `make test-rprolog`), and other SML host compilers are not
   tested (`tests/runner/libhosts.sml`, `make test-lib-hosts`, the host builds,
   and `make check-cross` leave them out).
+  The same Rune-only rule applies to `lib/net` and `lib/net/sim`
+  (docs/plans/lib/net.md, D1 and Q1): Rune alone builds and tests them
+  (`make test-lib`), while `make test-lib-hosts`, the host builds, and `make
+  check-cross` leave them out; `lib/net/addr`, nested in `lib/net`, stays
+  portable to all six SML hosts and is in `tests/runner/libhosts.sml`.
   The same Rune-only rule applies to `lib/language/scheme` and rscheme
   (`rscheme.build`, `src/rscheme`) (docs/plans/language/scheme.md, D17): Rune
   alone builds and tests them (`make test-rscheme`), while `make test-lib-hosts`,

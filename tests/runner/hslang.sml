@@ -47,6 +47,19 @@ struct
      way ("register", "register", "bin/runevm"),
      way ("register-opt", "register", "bin/runevm --jit=all --jit-tier=2")]
 
+  (* gc-stress (the haskell2010 roadmap's G2: every tier and gc-stress), as
+     hs/core's E1 ways run Core's programs: a collection before every third
+     allocation, on both bytecodes, the register one at tier 2; nightly, in
+     98's suite and 2010's (`tiers`). Without hs/core's --gc-verify, whose
+     walk of the heap at each collection takes a program of the milestone's
+     slowest (0.3 s, std.text.prelude.types_roundtrip) past 150 s and
+     std.enum.succ past 600 s, where --gc-stress 3 alone takes them to 0.6
+     s and 29 s *)
+  val gcWays =
+    [way ("gc-stress", "register", "bin/runevm --jit=all --jit-tier=2 --gc-stress 3"),
+     way ("stack-gc-stress", "stack", "bin/runevm-stack --gc-stress 3")]
+  fun gcKind kind = List.exists (fn (w : Lang.way) => kind = "lang/" ^ #name w) gcWays
+
   (* The tiers (the roadmap's D56, B; the lead's ruling 45): a program of
      tests/hs/lang runs in make check in D56's three ways, with its two
      compiles and its check, unless tests/hs/lang-nightly.txt names it (a
@@ -75,13 +88,41 @@ struct
   fun sampled name = not (late name) andalso Word32.mod (fnv1a name, Word32.fromInt sampleOneIn) = 0w0
   fun sampleTags name = if sampled name then ["check", "nightly"] else ["nightly"]
   fun tagAll tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
+
+  (* The stack VM is the register VM's differential oracle (the owner,
+     2026-10-09), so a program's compile for it and its way `test` are in
+     the level milestone (`check`) one program in stackOneIn, by the same
+     hash as `sampled` (so its sample is in this one), and the rest are
+     nightly and the level campaign's (`campaign-only`); the register
+     compile, the ways `register` and `register-opt`, the check and the
+     refusals are the milestone's for every program. In every suite of
+     rhc's programs: 98's, 2010's and the extensions' *)
+  val stackOneIn = 8
+  (* the programs whose stack job a line of the levels names, a catalogued
+     fault's catcher, a mutant's cheapest or a pair of E3's (fault, catch,
+     pair: tests/runner/levels.tsv), stay in the milestone *)
+  val namedStack =
+    List.mapPartial
+      (fn l => case String.fields (fn c => c = #"\t") l of
+                 kind :: path :: _ =>
+                   if (kind = "fault" orelse kind = "catch" orelse kind = "pair")
+                      andalso (String.isSubstring "/compile/stack/" path orelse String.isSubstring "/lang/test/" path)
+                   then SOME (List.last (String.fields (fn c => c = #"/") path)) else NONE
+               | _ => NONE)
+      (lines (read (fromRoot "tests/runner/levels.tsv")))
+    handle _ => []
+  fun sampledIn n name = not (late name) andalso Word32.mod (fnv1a name, Word32.fromInt n) = 0w0
+  fun stackSampled name = sampledIn stackOneIn name orelse (not (late name) andalso List.exists (fn n => n = name) namedStack)
+  fun stackKind kind = kind = "compile/stack" orelse kind = "lang/test"
   fun tiers kind (p : Lang.program) =
+    if gcKind kind then ["nightly"] else
     case kind of
       "errors/typecheck" => ["nightly"]
     | "accept" => ["check"]
     | _ =>
         if String.isPrefix "errors/" kind then ["check"] @ (if sampled (#name p) then ["quick"] else [])
         else if late (#name p) then ["nightly"]
+        else if stackKind kind andalso not (stackSampled (#name p)) then ["nightly", "campaign-only"]
         else ["check"] @ (if kind = "lang/register" andalso sampled (#name p) then ["quick"] else [])
 
   (* A program's .vmargs, its words (Lang's header): the options of each
@@ -117,6 +158,14 @@ struct
      the Core simplifier and Sestoft's trees (D34) on both bytecodes *)
   val rhcFlags = case OS.Process.getEnv "RUNE_HS_RHC_FLAGS" of SOME f => if f = "" then "" else " " ^ f | NONE => ""
 
+  (* a permission refusal (NAME.err.perm) cannot be seen by root: its runs
+     (lang/WAY) need the capability unprivileged, and are skipped without
+     it, with that reason (the lead's ruling 32); its compiles and checks
+     need nothing *)
+  fun unprivileged kind (p : Lang.program) =
+    if String.isPrefix "lang/" kind andalso kind <> "lang/typecheck" andalso String.isSubstring ".err.perm" (#name p)
+    then ["unprivileged"] else []
+
   val rhc : Lang.suite =
     {group = "hs", lang = "tests/hs/lang", errors = "tests/hs/errors", accept = SOME "tests/hs/accept",
      suffixes = suffixes, mains = mains,
@@ -124,7 +173,7 @@ struct
      (* a program is refused before any code is made, so one compiler
         judges it *)
      errorCompilers = [("register", "bin/rhc", "hs")],
-     ways = rhcWays,
+     ways = rhcWays @ gcWays,
      out = fn compiler => "\"$RUNE_TEST_RUN\"/hs/c/" ^ compiler,
      (* each program in a directory of its own as prog.rbc, so that
         getProgName, the file's base name (the lead's ruling 33), is prog *)
@@ -133,11 +182,85 @@ struct
      typecheck = SOME "bin/rhc --typecheck-only", stackDone = false, components = fn _ => ["rhc"],
      compileTags = fn _ => ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
      wayTags = fn (w : Lang.way) => ["hs"],
-     (* a permission refusal (NAME.err.perm) cannot be seen by root: skipped
-        there, with that reason (the lead's ruling 32) *)
-     needs = fn (n : string) => Test.needs ["bin/rhc"] o Test.requires (if String.isSubstring ".err.perm" n then ["unprivileged"] else []),
-     wayNeeds = fn _ => fn t => t,
+     needs = fn (_ : string) => Test.needs ["bin/rhc"],
+     wayNeeds = fn _ => fn t => t, requires = unprivileged,
      selected = fn _ => fn _ => true, pending = HsConformance.pending, programTags = tiers}
+
+  (* ---- the 2010 suites (the haskell2010 roadmap's M1, D38 and D41): the
+     programs of tests/hs2010, group hs2010, and those of tests/hs that the
+     2010 table shares by clause id (HsConformance.shared2010), group
+     hs2010/shared, each compiled, checked and run by rhc with
+     --language=haskell2010 to the same siblings. Every job is listed and
+     pending until bin/rhc checks a 2010 Main (M10 and M12 give it a 2010
+     Prelude), and then while the rows it tests are Planned in
+     tests/hs2010/conformance.tsv
+     (HsConformance.pending2010). tests/hs2010's programs take the tiers of
+     98's; a shared program is checked (--typecheck-only) in make check and
+     compiled and run nightly, since make check runs it in 98 mode (D41).
+     From M13b to M6's snapshot of the 2010 library a program of
+     tests/hs2010/lang had its stack compile, the way test and its
+     --typecheck-only check nightly, since each compile read the 2010
+     library, 5.3 s of CPU a program; against the snapshot a compile is 2.5
+     s and a check 0.5 s, as 98's are, and the three are in make check
+     again (the haskell2010 roadmap's M6) *)
+  val rhc2010 = "bin/rhc --language=haskell2010"
+  (* 2010's programs and the extensions' have 98's tiers (`tiers`, with
+     its sample of the stack); of the programs of tests/hs that 2010's
+     table shares, the checks and the accepted are in the level milestone
+     one program in sharedOneIn, since the milestone checks every one of
+     them in 98 mode with the same checker, and the rest of them, with the
+     compiles and runs, are nightly (the haskell2010 roadmap's D41). So a
+     change to rhc is likely to fail the milestone quickly, and the level
+     campaign runs everything (the owner, 2026-12-14) *)
+  val sharedOneIn = 4
+  fun sharedTiers kind (p : Lang.program) =
+    if (kind = "accept" orelse String.isSuffix "/typecheck" kind) andalso sampledIn sharedOneIn (#name p) then ["check"]
+    else if kind = "accept" orelse String.isSuffix "/typecheck" kind then ["nightly", "campaign-only"]
+    else ["nightly"]
+  fun suite2010 (group, base, selected, programTags) : Lang.suite =
+    {group = group, lang = base ^ "/lang", errors = base ^ "/errors", accept = SOME (base ^ "/accept"),
+     suffixes = suffixes, mains = mains,
+     compilers = [("stack", rhc2010 ^ rhcFlags ^ " --target=stack", "hs"), ("register", rhc2010 ^ rhcFlags, "hs")],
+     errorCompilers = [("register", rhc2010, "hs")],
+     ways = rhcWays @ gcWays,
+     out = fn compiler => "\"$RUNE_TEST_RUN\"/" ^ group ^ "/c/" ^ compiler,
+     binary = fn name => name ^ "/prog.rbc", scratch = group ^ "/",
+     writer = "register", writerWay = "register",
+     typecheck = SOME (rhc2010 ^ " --typecheck-only"), stackDone = false, components = fn _ => ["rhc"],
+     compileTags = fn _ => ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
+     wayTags = fn (w : Lang.way) => ["hs"],
+     needs = fn (_ : string) => Test.needs ["bin/rhc"],
+     wayNeeds = fn _ => fn t => t, requires = unprivileged,
+     selected = selected, pending = HsConformance.pending2010, programTags = programTags}
+  val rhcOwn2010 = suite2010 ("hs2010", "tests/hs2010", fn _ => fn _ => true, tiers)
+  val rhcShared2010 =
+    suite2010 ("hs2010/shared", "tests/hs",
+               fn kind => fn name =>
+                 case List.find (fn (p : Lang.program) => #name p = name) (HsConformance.programsIn ("tests/hs/" ^ kind)) of
+                   SOME p => HsConformance.shared2010 kind p
+                 | NONE => false,
+               sharedTiers)
+
+  (* ---- the extensions' programs (the haskell2010 roadmap's track X):
+     tests/hs/ext, a suite of rhc's of the same kind, each program with the
+     names it asks for in its `.cargs` (-XNAME), in 98 mode until a 2010
+     program compiles (M12); no row of a table names them, and their tiers
+     are 98's *)
+  val rhcExt : Lang.suite =
+    {group = "hs/ext", lang = "tests/hs/ext/lang", errors = "tests/hs/ext/errors", accept = SOME "tests/hs/ext/accept",
+     suffixes = suffixes, mains = mains,
+     compilers = [("stack", "bin/rhc" ^ rhcFlags ^ " --target=stack", "hs"), ("register", "bin/rhc" ^ rhcFlags, "hs")],
+     errorCompilers = [("register", "bin/rhc", "hs")],
+     ways = rhcWays,
+     out = fn compiler => "\"$RUNE_TEST_RUN\"/hs-ext/c/" ^ compiler,
+     binary = fn name => name ^ "/prog.rbc", scratch = "hs-ext/",
+     writer = "register", writerWay = "register",
+     typecheck = SOME "bin/rhc --typecheck-only", stackDone = false, components = fn _ => ["rhc"],
+     compileTags = fn _ => ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
+     wayTags = fn (w : Lang.way) => ["hs"],
+     needs = fn (_ : string) => Test.needs ["bin/rhc"],
+     wayNeeds = fn _ => fn t => t, requires = unprivileged,
+     selected = fn _ => fn _ => true, pending = fn _ => NONE, programTags = tiers}
 
   val capabilities =
     [{name = "unprivileged", probe = "test \"$(id -u)\" -ne 0",
@@ -161,7 +284,8 @@ struct
      typecheck = SOME (stubCompile ^ " --typecheck-only"), stackDone = false, components = fn _ => ["rhc"],
      compileTags = fn _ => runnerTags, errorTags = fn _ => runnerTags, typecheckTags = runnerTags,
      wayTags = fn _ => runnerTags, needs = fn _ => fn t => t, wayNeeds = fn _ => fn t => t,
-     selected = fn _ => fn _ => true, pending = fn _ => NONE, programTags = fn _ => fn _ => []}
+     selected = fn _ => fn _ => true, pending = fn _ => NONE, requires = fn _ => fn _ => [],
+     programTags = fn _ => fn _ => []}
 
   (* a run of the silent VM: it passes only where the run's judge fails it
      for its output, and says so *)
@@ -434,6 +558,9 @@ struct
   fun tree () =
     Test.describe ""
       [Lang.tree rhc,
+       Lang.tree rhcOwn2010,
+       Lang.tree rhcShared2010,
+       Lang.tree rhcExt,
        Test.needs ["bin/rhc"] (tagged (["nightly", "hs"] @ components)
                                 (Test.describe "hs/jit" (List.map jit (Lang.programsOf (#lang rhc, suffixes, mains))))),
        (Test.requires ["jit"] o Test.needs ["bin/rhc"])

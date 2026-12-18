@@ -5,12 +5,12 @@
    line; its files in load order, in the form of lib/basis/library.build.
    It is written on lib/test/unit, for the tree of tests and the filters,
    and on lib/terminal, for the status line: *)
-requires collections test/unit terminal end
+requires collections json test/unit terminal end
 (* exports: what the library's clients use (tools/migrate; docs/build.md, Migrating a tree) *)
-exports (structure Cli, structure Components, structure Costs, structure Expectations, structure History,
+exports (structure Cli, structure Components, structure Costs, structure Expectations, structure TestHistory,
          structure Levels, structure Report, structure Requirements, structure Run, structure Scheduler, structure Shards,
          structure Supervisor,
-         signature CLI, signature COMPONENTS, signature COSTS, signature EXPECTATIONS, signature HISTORY,
+         signature CLI, signature COMPONENTS, signature COSTS, signature EXPECTATIONS, signature TEST_HISTORY,
          signature LEVELS, signature REPORT, signature REQUIREMENTS, signature RUN, signature SCHEDULER, signature SHARDS,
          signature SUPERVISOR)
 (* Rune's alone: it runs children through Subprocess and times them by

@@ -124,7 +124,7 @@ struct
           val data=encode (sorted,0,0,0,[])
           val json=dataJson data
       in if isSome bounds then Json.Object [("data",json)] else
-        let val id="tokens-" ^ Hex.fromBytes (Sha256.digest (Json.encode (Json.Array [Json.String uri,Json.String (#key options),json])))
+        let val id="tokens-" ^ Hex.encodeString (Sha256.digest (Json.encode (Json.Array [Json.String uri,Json.String (#key options),json])))
             val previous=if method<>"textDocument/semanticTokens/full/delta" then NONE else
               let val wanted=J.string (J.required (params,"previousResultId"))
               in List.find (fn entry:entry => #uri entry=uri andalso #key entry= #key options andalso #id entry=wanted) (!entries) end

@@ -543,35 +543,11 @@ struct
 
   (* ---- String & URI & Regex functions ---- *)
 
-  fun normalizeSpace (s : string) : string =
-    let
-      fun isWs c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
-      val n = size s
-      fun loop (i, inWs, started, acc) =
-        if i >= n then String.implode (List.rev acc)
-        else
-          let val c = String.sub (s, i)
-          in
-            if isWs c then loop (i + 1, true, started, acc)
-            else if inWs andalso started then loop (i + 1, false, true, c :: #" " :: acc)
-            else loop (i + 1, false, true, c :: acc)
-          end
-    in
-      loop (0, false, false, [])
-    end
+  val normalizeSpace = XdmAtomic.wsCollapse
 
-  fun upperCaseUnicode (s : string) : string =
-    let
-      val cps = Utf8.explode s
-      fun mapCp cp =
-        if cp = 0x00DF then [0x0053, 0x0053] (* sharp s -> SS *)
-        else [CodePoint.toUpper cp]
-    in
-      Utf8.implode (List.concat (List.map mapCp cps))
-    end
+  val upperCaseUnicode = CaseFold.toUpperString
 
-  fun lowerCaseUnicode (s : string) : string =
-    Utf8.implode (List.map CodePoint.toLower (Utf8.explode s))
+  val lowerCaseUnicode = CaseFold.toLowerString
 
   val encodeForUri = Uri.encodeForUri
 
@@ -2929,7 +2905,7 @@ struct
                let
                  val {duplicates, ...} = parseJsonOptions (SOME (reqMap (optsS, "fn:parse-json")))
                  val jv = Json.decode raw
-                   handle Json.Syntax (_, msg) => XPathAst.fail ("FOJS0001", "JSON syntax error: " ^ msg, NONE)
+                   handle JsonPos.JsonError e => XPathAst.fail ("FOJS0001", "JSON syntax error: " ^ #message e, NONE)
                in SOME (jsonValToXdm (duplicates, jv)) end)
       | ("json-doc", [u]) => callFn (ctx, "json-doc", [u, Xdm.singleton (Xdm.Map Xdm.mapEmpty)])
       | ("json-doc", [u, optsS]) =>
@@ -2947,7 +2923,7 @@ struct
                let
                  val {duplicates, ...} = parseJsonOptions (SOME (reqMap (optsS, "fn:json-to-xml")))
                  val jv = Json.decode raw
-                   handle Json.Syntax (_, msg) => XPathAst.fail ("FOJS0001", "JSON syntax error: " ^ msg, NONE)
+                   handle JsonPos.JsonError e => XPathAst.fail ("FOJS0001", "JSON syntax error: " ^ #message e, NONE)
                  val rootEl = jsonValToXmlNode (duplicates, NONE, jv)
                  val doc = Xdm.makeDocument {baseUri = NONE, children = [rootEl]}
                in SOME (Xdm.singleton (Xdm.Node doc)) end)

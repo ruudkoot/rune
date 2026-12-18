@@ -77,9 +77,9 @@ struct
 
       val sc =
         if !doneRef then
-          YamlScanner.newFromString (cfg, !encRef, CharBuf.contents initBuf)
+          YamlScanner.newFromString (cfg, !encRef, CharBuf.toString initBuf)
         else
-          YamlScanner.newPull (cfg, !encRef, CharBuf.contents initBuf, refillText)
+          YamlScanner.newPull (cfg, !encRef, CharBuf.toString initBuf, refillText)
     in
       {parser = YamlParser.new (cfg, sc), eof = ref false}
     end
@@ -94,10 +94,26 @@ struct
     end
 
   fun fromBinStream (cfg : YamlConfig.config) (ins : BinIO.instream) : reader =
-    fromChunks cfg (fn () =>
-      let val v = BinIO.inputN (ins, 16384) in
-        if Word8Vector.length v = 0 then NONE else SOME (Word8VectorSlice.full v)
-      end)
+    let
+      val maxB = Option.map IntInf.fromInt (#maxInputBytes (YamlConfig.limitsOf cfg))
+      val pb = PullBuf.fromInstream {instream = ins, chunkSize = 16384, maxBytes = maxB}
+    in
+      fromChunks cfg (fn () =>
+        let
+          val v =
+            PullBuf.takeUpTo (pb, 16384)
+            handle PullBuf.StreamLimitExceeded {limit} =>
+              raise YamlPos.YamlError {
+                category = YamlPos.Limit,
+                code = "L001",
+                message = "input exceeds maxInputBytes limit (" ^ IntInf.toString limit ^ ")",
+                span = {source = YamlConfig.sourceNameOf cfg, startPos = YamlPos.start, endPos = YamlPos.start},
+                context = NONE
+              }
+        in
+          if Word8Vector.length v = 0 then NONE else SOME (Word8VectorSlice.full v)
+        end)
+    end
 
   fun fromTextStream (cfg : YamlConfig.config) (ins : TextIO.instream) : reader =
     fromChunks cfg (fn () =>

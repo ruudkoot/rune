@@ -1,5 +1,5 @@
 - = = - marked: :reload! comes back here
-- loaded lib/collections, lib/unicode, lib/pretty, lib/digest, lib/regex, lib/json, lib/encoding, lib/idna, lib/uri, lib/entities, lib/xml, lib/rational, lib/binary, lib/calendar, lib/math, lib/random, lib/sqlite, lib/csv, lib/relation, lib/cube
+- loaded lib/collections, lib/unicode, lib/pretty, lib/checksum, lib/source, lib/binary, lib/io, lib/json, lib/encoding, lib/idna, lib/net/addr, lib/uri, lib/entities, lib/color, lib/css, lib/xml, lib/rational, lib/calendar, lib/math, lib/random, lib/regex, lib/sqlite, lib/csv, lib/relation, lib/cube
 - already loaded cube
 - val timeTbl = ┌─────┬────────┬─────────┐
               │ tid │ yr     │ qtr     │

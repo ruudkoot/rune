@@ -790,6 +790,24 @@ struct
           } "2026-12-08 09:30:00"))
     end
 
+  (* 8. RFC 9110 §5.6.7 HTTP-date formatting and parsing (IMF-fixdate, RFC 850, asctime) *)
+  fun httpDateTests () =
+    let
+      val inst = utcInst (1994, 11, 6, 8, 49, 37, 0)
+      val formatted = CalendarFormat.toHttpDate inst
+      val p1 = CalendarFormat.fromHttpDate "Sun, 06 Nov 1994 08:49:37 GMT"
+      val p2 = CalendarFormat.fromHttpDate "Sunday, 06-Nov-94 08:49:37 GMT"
+      val p3 = CalendarFormat.fromHttpDate "Sun Nov  6 08:49:37 1994"
+      val bad1 = CalendarFormat.fromHttpDate "Sun, 06 Nov 1994 08:49:37 UTC"
+      val bad2 = CalendarFormat.fromHttpDate "not-a-date"
+    in
+      check ("RFC 9110 IMF-fixdate format", formatted = "Sun, 06 Nov 1994 08:49:37 GMT");
+      check ("RFC 9110 fromHttpDate parses IMF-fixdate, RFC 850, and asctime",
+             p1 = SOME inst andalso p2 = SOME inst andalso p3 = SOME inst);
+      check ("RFC 9110 fromHttpDate rejects non-GMT / malformed dates",
+             bad1 = NONE andalso bad2 = NONE)
+    end
+
   val tests =
     Test.describe "calendar/recurrence_format"
       [Test.it "locale-tables" localeTablesTests,
@@ -797,6 +815,7 @@ struct
        Test.it "multi-calendar-and-buckets" multiCalendarAndBucketTests,
        Test.it "iso8601-codecs-and-examples" iso8601CodecTests,
        Test.it "rfc3339-and-rfc9557-ixdtf" rfc3339And9557Tests,
+       Test.it "http-date-rfc9110" httpDateTests,
        Test.it "leap-second-modes" leapSecondModeTests,
        Test.it "security-and-strictness" securityAndStrictnessTests]
 end

@@ -41,7 +41,7 @@ struct
       Word32.toInt (Word32.andb (mixed, mask))
     end
 
-  fun create hint =
+  fun new hint =
     {buckets = ref (Array.array (capForHint hint, Nil)), count = ref 0}
 
   fun size ({count, ...} : 'a table) = !count

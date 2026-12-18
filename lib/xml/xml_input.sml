@@ -12,13 +12,18 @@ struct
     standalone : bool option
   }
 
+  fun contextOf stack =
+    case stack of
+      [] => NONE
+    | xs => SOME ("in entity " ^ String.concatWith " -> " xs)
+
   fun mkError (cat, code, msg, source, pos, stack) =
     XmlPos.XmlError {
       category = cat,
       code = code,
       message = msg,
-      span = {source = source, startPos = pos, endPos = pos},
-      entityStack = stack
+      span = SourcePos.spanAt (source, pos),
+      context = contextOf stack
     }
 
   (* Validate XML [81] EncName ::= [A-Za-z] ([A-Za-z0-9._] | '-')* *)
@@ -208,7 +213,8 @@ struct
       val n = size s
       fun loop (i, line, col) =
         if i >= n then
-          {byteOffset = #byteOffset pos + startByteLen, line = line, column = col}
+          {byteOffset = IntInf.+ (#byteOffset pos, IntInf.fromInt startByteLen),
+           bitOffset = 0, line = line, column = col}
         else
           let val c = String.sub (s, i)
           in
@@ -259,12 +265,12 @@ struct
             if not (XmlName.isChar (ver, cp)) then
               raise mkError (XmlPos.WellFormedness, "WFC-CHAR",
                 "illegal XML character U+" ^ Int.fmt StringCvt.HEX cp,
-                source, {byteOffset = #byteOffset pos, line = curLine, column = curCol}, stack)
+                source, {byteOffset = #byteOffset pos, bitOffset = 0, line = curLine, column = curCol}, stack)
             else if XmlName.isRestrictedChar (ver, cp) then
               raise mkError (XmlPos.WellFormedness, "WFC-RESTRICTED-CHAR",
                 "XML 1.1 RestrictedChar U+" ^ Int.fmt StringCvt.HEX cp ^
                 " may appear only as a character reference",
-                source, {byteOffset = #byteOffset pos, line = curLine, column = curCol}, stack)
+                source, {byteOffset = #byteOffset pos, bitOffset = 0, line = curLine, column = curCol}, stack)
             else ()
 
           fun loop (i, segStart, pendCR, line, col) =
@@ -301,7 +307,7 @@ struct
                     NONE =>
                       raise mkError (XmlPos.Encoding, "ENC-UTF8",
                         "invalid UTF-8 byte sequence in XML input",
-                        source, {byteOffset = #byteOffset pos, line = line, column = col}, stack)
+                        source, {byteOffset = #byteOffset pos, bitOffset = 0, line = line, column = col}, stack)
                   | SOME (cp, len) =>
                       if ver = XmlName.V1_1 andalso (cp = 0x85 orelse cp = 0x2028) then
                         (emitSlice (segStart, i);
@@ -335,12 +341,15 @@ struct
     transportEnc : Encoding.scheme option,
     source : string option,
     stack : string list,
+    maxInputBytes : IntInf.int option,
+    inputBytes : IntInf.int,
     stage : stage
   }
 
-  fun init {kind, vmode, transportEnc, source, stack} : stream =
+  fun init {kind, vmode, transportEnc, source, stack, maxInputBytes} : stream =
     {kind = kind, vmode = vmode, extDocVer = NONE, transportEnc = transportEnc,
-     source = source, stack = stack, stage = Sniffing (Word8Vector.fromList [])}
+     source = source, stack = stack, maxInputBytes = maxInputBytes,
+     inputBytes = IntInf.fromInt 0, stage = Sniffing (Word8Vector.fromList [])}
 
   fun concatBytes (a : Word8Vector.vector, b : Word8VectorSlice.slice) : Word8Vector.vector =
     if Word8Vector.length a = 0 then Word8VectorSlice.vector b
@@ -500,13 +509,13 @@ struct
     Encoding.decodeChunk (dec, slice)
     handle Encoding.EncodingError {offset, message, ...} =>
       raise mkError (XmlPos.Encoding, "ENC-DECODE", message, source,
-        {byteOffset = offset, line = 1, column = 1}, stack)
+        {byteOffset = IntInf.fromInt offset, bitOffset = 0, line = 1, column = 1}, stack)
 
   fun finishDecodeSafe (dec, source, stack) =
     Encoding.finishDecode dec
     handle Encoding.EncodingError {offset, message, ...} =>
       raise mkError (XmlPos.Encoding, "ENC-DECODE", message, source,
-        {byteOffset = offset, line = 1, column = 1}, stack)
+        {byteOffset = IntInf.fromInt offset, bitOffset = 0, line = 1, column = 1}, stack)
 
   (* Feed raw bytes into the input stream. Returns:
        (SOME (decl, bodyText, declStartPos), updatedStream) once header is decided
@@ -548,7 +557,8 @@ struct
     in
       if not isEof andalso len < 4 then
         NeedMore {kind = kind, vmode = vmode, extDocVer = extDocVer, transportEnc = transportEnc,
-                  source = source, stack = stack, stage = Sniffing buf}
+                  source = source, stack = stack, maxInputBytes = #maxInputBytes st,
+                  inputBytes = #inputBytes st, stage = Sniffing buf}
       else
         let
           val bomInfo = Encoding.sniffBom (Word8VectorSlice.full buf)
@@ -619,7 +629,8 @@ struct
               case firstUnit of
                 SOME 0x3C =>
                   NeedMore {kind = kind, vmode = vmode, extDocVer = extDocVer, transportEnc = transportEnc,
-                            source = source, stack = stack, stage = Sniffing buf}
+                            source = source, stack = stack, maxInputBytes = #maxInputBytes st,
+                            inputBytes = #inputBytes st, stage = Sniffing buf}
               | _ =>
                   (* Definitely not an XMLDecl/TextDecl; proceed immediately! *)
                   let
@@ -634,9 +645,10 @@ struct
                       else (rawText, dec1)
                     val (normText, pendCR) =
                       normalizeAndValidateChunk (ver, false, rawText2, source, XmlPos.start, stack)
-                    val bodyPos = {byteOffset = bomLen, line = 1, column = 1}
+                    val bodyPos = {byteOffset = IntInf.fromInt bomLen, bitOffset = 0, line = 1, column = 1}
                     val st' = {kind = kind, vmode = vmode, extDocVer = extDocVer, transportEnc = transportEnc,
-                               source = source, stack = stack,
+                               source = source, stack = stack, maxInputBytes = #maxInputBytes st,
+                               inputBytes = #inputBytes st,
                                stage = Ready {dec = dec2, decl = decl, pendingCR = pendCR, version = ver}}
                   in
                     HeaderAndText {decl = decl, bodyStartPos = bodyPos, text = normText, stream = st'}
@@ -669,9 +681,10 @@ struct
                     else rawText
                   val (normText, pendCR) =
                     normalizeAndValidateChunk (ver, false, rawText2, source, XmlPos.start, stack)
-                  val bodyPos = {byteOffset = bomLen, line = 1, column = 1}
+                  val bodyPos = {byteOffset = IntInf.fromInt bomLen, bitOffset = 0, line = 1, column = 1}
                   val st' = {kind = kind, vmode = vmode, extDocVer = extDocVer, transportEnc = transportEnc,
-                             source = source, stack = stack,
+                             source = source, stack = stack, maxInputBytes = #maxInputBytes st,
+                             inputBytes = #inputBytes st,
                              stage = Ready {dec = dec1, decl = decl, pendingCR = pendCR, version = ver}}
                 in
                   HeaderAndText {decl = decl, bodyStartPos = bodyPos, text = normText, stream = st'}
@@ -708,7 +721,8 @@ struct
                           "unterminated XML/text declaration at EOF", source, XmlPos.start, stack)
                       else
                         NeedMore {kind = kind, vmode = vmode, extDocVer = extDocVer, transportEnc = transportEnc,
-                                  source = source, stack = stack, stage = Sniffing buf}
+                                  source = source, stack = stack, maxInputBytes = #maxInputBytes st,
+                                  inputBytes = #inputBytes st, stage = Sniffing buf}
                   | SOME (declStr, declUnits) =>
                       let
                         val (declInfo0, consumed) =
@@ -735,12 +749,13 @@ struct
                           if isEof then rawText ^ finishDecodeSafe (dec1, source, stack)
                           else rawText
                         val bodyPos =
-                          advancePosDecl ({byteOffset = bomLen, line = 1, column = 1},
+                          advancePosDecl ({byteOffset = IntInf.fromInt bomLen, bitOffset = 0, line = 1, column = 1},
                                           declStr, declByteLen)
                         val (normText, pendCR) =
                           normalizeAndValidateChunk (ver, false, rawText2, source, bodyPos, stack)
                         val st' = {kind = kind, vmode = vmode, extDocVer = extDocVer, transportEnc = transportEnc,
-                                   source = source, stack = stack,
+                                   source = source, stack = stack, maxInputBytes = #maxInputBytes st,
+                                   inputBytes = #inputBytes st,
                                    stage = Ready {dec = dec1, decl = declInfo, pendingCR = pendCR, version = ver}}
                       in
                         HeaderAndText {decl = declInfo, bodyStartPos = bodyPos, text = normText, stream = st'}
@@ -750,20 +765,39 @@ struct
         end
     end
 
-  fun feed (st : stream, slice : Word8VectorSlice.slice) : feed_out =
-    case #stage st of
-      Sniffing buf => trySniff (st, concatBytes (buf, slice), false)
-    | Ready {dec, decl, pendingCR, version} =>
-        let
-          val (rawText, dec1) = decodeSliceSafe (dec, slice, #source st, #stack st)
-          val (normText, pendCR1) =
-            normalizeAndValidateChunk (version, pendingCR, rawText, #source st, XmlPos.start, #stack st)
-          val st' = {kind = #kind st, vmode = #vmode st, extDocVer = #extDocVer st, transportEnc = #transportEnc st,
-                     source = #source st, stack = #stack st,
-                     stage = Ready {dec = dec1, decl = decl, pendingCR = pendCR1, version = version}}
-        in
-          MoreText {text = normText, stream = st'}
-        end
+  fun feed (st0 : stream, slice : Word8VectorSlice.slice) : feed_out =
+    let
+      val nextTotal = IntInf.+ (#inputBytes st0, IntInf.fromInt (Word8VectorSlice.length slice))
+      val () =
+        case #maxInputBytes st0 of
+          SOME lim =>
+            if IntInf.> (nextTotal, lim) then
+              raise mkError (XmlPos.Limit, "LIMIT-INPUT-BYTES",
+                "XML input length exceeded maxInputBytes limit",
+                #source st0, {byteOffset = nextTotal, bitOffset = 0, line = 0, column = 0}, #stack st0)
+            else ()
+        | NONE => ()
+      val st : stream = {
+        kind = #kind st0, vmode = #vmode st0, extDocVer = #extDocVer st0,
+        transportEnc = #transportEnc st0, source = #source st0, stack = #stack st0,
+        maxInputBytes = #maxInputBytes st0, inputBytes = nextTotal, stage = #stage st0
+      }
+    in
+      case #stage st of
+        Sniffing buf => trySniff (st, concatBytes (buf, slice), false)
+      | Ready {dec, decl, pendingCR, version} =>
+          let
+            val (rawText, dec1) = decodeSliceSafe (dec, slice, #source st, #stack st)
+            val (normText, pendCR1) =
+              normalizeAndValidateChunk (version, pendingCR, rawText, #source st, XmlPos.start, #stack st)
+            val st' = {kind = #kind st, vmode = #vmode st, extDocVer = #extDocVer st, transportEnc = #transportEnc st,
+                       source = #source st, stack = #stack st, maxInputBytes = #maxInputBytes st,
+                       inputBytes = nextTotal,
+                       stage = Ready {dec = dec1, decl = decl, pendingCR = pendCR1, version = version}}
+          in
+            MoreText {text = normText, stream = st'}
+          end
+    end
 
   fun finish (st : stream) : feed_out =
     case #stage st of
@@ -774,7 +808,8 @@ struct
           val (normText, _) =
             normalizeAndValidateChunk (version, pendingCR, tailRaw, #source st, XmlPos.start, #stack st)
           val st' = {kind = #kind st, vmode = #vmode st, extDocVer = #extDocVer st, transportEnc = #transportEnc st,
-                     source = #source st, stack = #stack st,
+                     source = #source st, stack = #stack st, maxInputBytes = #maxInputBytes st,
+                     inputBytes = #inputBytes st,
                      stage = Ready {dec = dec, decl = decl, pendingCR = false, version = version}}
         in
           MoreText {text = normText, stream = st'}
@@ -790,6 +825,7 @@ struct
       val st0 : stream = {
         kind = ExtDecl, vmode = vmode, extDocVer = SOME docVer,
         transportEnc = transportEnc, source = source, stack = stack,
+        maxInputBytes = NONE, inputBytes = IntInf.fromInt (Word8Vector.length bytes),
         stage = Sniffing (Word8Vector.fromList [])
       }
     in
@@ -800,10 +836,17 @@ struct
             "unexpected incomplete external entity sniff", source, XmlPos.start, stack)
     end
 
-  fun readAllBinStream (ins : BinIO.instream, closeAfter : bool) : Word8Vector.vector =
+  fun readAllBinStream (ins : BinIO.instream, closeAfter : bool, maxOpt : IntInf.int option,
+                        source : string option, stack : string list) : Word8Vector.vector =
     let
+      val pb = PullBuf.fromInstream {instream = ins, chunkSize = 16384, maxBytes = maxOpt}
       fun loop acc =
-        let val v = BinIO.inputN (ins, 16384)
+        let
+          val v = PullBuf.takeUpTo (pb, 16384)
+            handle PullBuf.StreamLimitExceeded {limit} =>
+              raise mkError (XmlPos.Limit, "LIMIT-INPUT-BYTES",
+                "XML external entity exceeded maxInputBytes limit of " ^ IntInf.toString limit ^ " bytes",
+                source, {byteOffset = limit, bitOffset = 0, line = 0, column = 0}, stack)
         in
           if Word8Vector.length v = 0 then Word8Vector.concat (List.rev acc)
           else loop (v :: acc)

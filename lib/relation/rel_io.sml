@@ -1253,7 +1253,7 @@ struct
 
   fun checkUniqueSchema (schema : RelCol.any_col list) : unit =
     let
-      val seen = StringTable.create (List.length schema * 2 + 4)
+      val seen = StringTable.new (List.length schema * 2 + 4)
     in
       List.app (fn c =>
         let val nm = RelCol.anyName c
@@ -1478,7 +1478,7 @@ struct
       val () = checkUniqueSchema schema
       val ncols = List.length schema
       val builders = Vector.fromList (List.map makeBuilder schema)
-      val colIndex : int StringTable.table = StringTable.create (ncols * 2 + 4)
+      val colIndex : int StringTable.table = StringTable.new (ncols * 2 + 4)
       val () =
         let
           fun idxLoop i =

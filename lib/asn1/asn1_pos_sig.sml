@@ -8,20 +8,11 @@
 signature ASN1_POS =
 sig
   (* A position in a binary or textual ASN.1 input stream. *)
-  type pos = {
-    byteOffset : int,
-    bitOffset : int,
-    line : int,
-    column : int
-  }
+  type pos = SourcePos.pos
 
   (* A source range between `startPos` and `endPos`, optionally tagged with
      a file, PEM label, or module name. *)
-  type span = {
-    source : string option,
-    startPos : pos,
-    endPos : pos
-  }
+  type span = SourcePos.span
 
   (* Classification of an ASN.1 error. *)
   datatype error_category =
@@ -45,20 +36,14 @@ sig
 
   (* A structured ASN.1 error carrying category, short machine code, human
      message, source span, and optional context note. *)
-  type error = {
-    category : error_category,
-    code : string,
-    message : string,
-    span : span,
-    context : string option
-  }
+  type error = error_category SourcePos.diagnostic
 
   (* Raised by ASN.1 decoders, encoders, schema compilers, validators, and editors. *)
   exception Asn1Error of error
 
   (* The initial position at byte offset 0, bit offset 0, line 1, column 1.
 
-     Example: `#byteOffset Asn1Pos.start = 0 andalso #line Asn1Pos.start = 1` *)
+     Example: `#line Asn1Pos.start = 1 andalso #column Asn1Pos.start = 1` *)
   val start : pos
 
   (* A synthetic empty span at `start` with no source name. *)
@@ -71,7 +56,7 @@ sig
   val bitSpan : string option * int * int -> span
 
   (* `formatPos p` formats text positions as `"line:column"` or binary offsets
-     as `"@0xHEX"` (with `":bit"` when `bitOffset > 0`).
+     via `SourcePos.formatPos`.
 
      Example: `Asn1Pos.formatPos Asn1Pos.start = "1:1"` *)
   val formatPos : pos -> string

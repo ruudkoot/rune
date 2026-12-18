@@ -1,12 +1,12 @@
 # signature DYN_ARRAY
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; **DYN_ARRAY**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; **DYN_ARRAY**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
+| Documentation | 21 of 21 entries documented |
 | Tests | not listed |
 | Source | [lib/collections/dyn\_array\_sig.sml](../../../../lib/collections/dyn_array_sig.sml) |
 
@@ -30,6 +30,8 @@ signature DYN_ARRAY =
 sig
   type 'a <a href="#type-t">t</a>
   val <a href="#val-new">new</a> : int * 'a -&gt; 'a t
+  val <a href="#val-fromlist">fromList</a> : 'a list -&gt; 'a t
+  val <a href="#val-fromvector">fromVector</a> : 'a vector -&gt; 'a t
   val <a href="#val-length">length</a> : 'a t -&gt; int
   val <a href="#val-isempty">isEmpty</a> : 'a t -&gt; bool
   val <a href="#val-sub">sub</a> : 'a t * int -&gt; 'a
@@ -42,7 +44,11 @@ sig
   val <a href="#val-tovector">toVector</a> : 'a t -&gt; 'a vector
   val <a href="#val-tolist">toList</a> : 'a t -&gt; 'a list
   val <a href="#val-app">app</a> : ('a -&gt; unit) -&gt; 'a t -&gt; unit
+  val <a href="#val-appi">appi</a> : (int * 'a -&gt; unit) -&gt; 'a t -&gt; unit
   val <a href="#val-foldl">foldl</a> : ('a * 'b -&gt; 'b) -&gt; 'b -&gt; 'a t -&gt; 'b
+  val <a href="#val-foldli">foldli</a> : (int * 'a * 'b -&gt; 'b) -&gt; 'b -&gt; 'a t -&gt; 'b
+  val <a href="#val-foldr">foldr</a> : ('a * 'b -&gt; 'b) -&gt; 'b -&gt; 'a t -&gt; 'b
+  val <a href="#val-peek">peek</a> : ('a -&gt; bool) -&gt; 'a t -&gt; 'a option
 end
 </pre>
 
@@ -63,6 +69,22 @@ val new : int * 'a -> 'a t
 `new (initialCap, dummy)` allocates an empty growable array with initial capacity `initialCap`.
 
 **Example** `let val a = DynArray.new (4, 0) in DynArray.push (a, 10); DynArray.sub (a, 0) = 10 end`
+
+### <a name="val-fromlist"></a>`fromList`
+
+```sml
+val fromList : 'a list -> 'a t
+```
+
+`fromList xs` constructs a growable array initialized with the elements of `xs`.
+
+### <a name="val-fromvector"></a>`fromVector`
+
+```sml
+val fromVector : 'a vector -> 'a t
+```
+
+`fromVector v` constructs a growable array initialized with the elements of `v`.
 
 ### <a name="val-length"></a>`length`
 
@@ -164,6 +186,14 @@ val app : ('a -> unit) -> 'a t -> unit
 
 `app f a` applies `f` to every active element in index order.
 
+### <a name="val-appi"></a>`appi`
+
+```sml
+val appi : (int * 'a -> unit) -> 'a t -> unit
+```
+
+`appi f a` applies `f (i, x)` to every active `(index, element)` pair in ascending order.
+
 ### <a name="val-foldl"></a>`foldl`
 
 ```sml
@@ -171,6 +201,30 @@ val foldl : ('a * 'b -> 'b) -> 'b -> 'a t -> 'b
 ```
 
 `foldl f init a` folds `f` left-to-right over active elements of `a`.
+
+### <a name="val-foldli"></a>`foldli`
+
+```sml
+val foldli : (int * 'a * 'b -> 'b) -> 'b -> 'a t -> 'b
+```
+
+`foldli f init a` folds `f` left-to-right over active `(index, element)` pairs of `a`.
+
+### <a name="val-foldr"></a>`foldr`
+
+```sml
+val foldr : ('a * 'b -> 'b) -> 'b -> 'a t -> 'b
+```
+
+`foldr f init a` folds `f` right-to-left over active elements of `a`.
+
+### <a name="val-peek"></a>`peek`
+
+```sml
+val peek : ('a -> bool) -> 'a t -> 'a option
+```
+
+`peek p a` returns the first active element of `a` satisfying `p`, or `NONE`.
 
 ---
 

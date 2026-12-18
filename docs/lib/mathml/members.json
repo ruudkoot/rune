@@ -1,0 +1,1203 @@
+{
+ "signatures": {
+  "MATHML_BUILD": {
+   "doc": "Ergonomic combinator DSL for programmatic authoring of Presentation MathML,\nContent MathML, Parallel Markup (`<semantics>`), and MathML 4.0 `intent`\nannotations.\n\n**See also** `MATHML_TYPES`, `MATHML_XML`, `MATHML_INTENT`\n\n",
+   "page": "sig/MATHML_BUILD.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "math",
+     "spec": "val math : MathmlTypes.display_mode -> MathmlTypes.node list -> MathmlTypes.document",
+     "doc": "`math display children` builds a `<math>` document with display mode `display`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-math"
+    },
+    {
+     "kind": "val",
+     "name": "mi",
+     "spec": "val mi : string -> MathmlTypes.node",
+     "doc": "`mi s` builds `<mi>s</mi>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-mi"
+    },
+    {
+     "kind": "val",
+     "name": "mn",
+     "spec": "val mn : string -> MathmlTypes.node",
+     "doc": "`mn s` builds `<mn>s</mn>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-mn"
+    },
+    {
+     "kind": "val",
+     "name": "mo",
+     "spec": "val mo : string -> MathmlTypes.node",
+     "doc": "`mo s` builds `<mo>s</mo>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-mo"
+    },
+    {
+     "kind": "val",
+     "name": "mtext",
+     "spec": "val mtext : string -> MathmlTypes.node",
+     "doc": "`mtext s` builds `<mtext>s</mtext>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-mtext"
+    },
+    {
+     "kind": "val",
+     "name": "mspace",
+     "spec": "val mspace : MathmlTypes.length -> MathmlTypes.node",
+     "doc": "`mspace width` builds `<mspace width=\"...\"/>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-mspace"
+    },
+    {
+     "kind": "val",
+     "name": "mrow",
+     "spec": "val mrow : MathmlTypes.node list -> MathmlTypes.node",
+     "doc": "`mrow children` builds `<mrow>...</mrow>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-mrow"
+    },
+    {
+     "kind": "val",
+     "name": "mfrac",
+     "spec": "val mfrac : MathmlTypes.node * MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`mfrac (num, den)` builds `<mfrac>num den</mfrac>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-mfrac"
+    },
+    {
+     "kind": "val",
+     "name": "msqrt",
+     "spec": "val msqrt : MathmlTypes.node list -> MathmlTypes.node",
+     "doc": "`msqrt children` builds `<msqrt>...</msqrt>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-msqrt"
+    },
+    {
+     "kind": "val",
+     "name": "mroot",
+     "spec": "val mroot : MathmlTypes.node * MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`mroot (base, index)` builds `<mroot>base index</mroot>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-mroot"
+    },
+    {
+     "kind": "val",
+     "name": "msub",
+     "spec": "val msub : MathmlTypes.node * MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`msub (base, sub)` builds `<msub>base sub</msub>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-msub"
+    },
+    {
+     "kind": "val",
+     "name": "msup",
+     "spec": "val msup : MathmlTypes.node * MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`msup (base, sup)` builds `<msup>base sup</msup>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-msup"
+    },
+    {
+     "kind": "val",
+     "name": "msubsup",
+     "spec": "val msubsup : MathmlTypes.node * MathmlTypes.node * MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`msubsup (base, sub, sup)` builds `<msubsup>base sub sup</msubsup>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-msubsup"
+    },
+    {
+     "kind": "val",
+     "name": "munder",
+     "spec": "val munder : MathmlTypes.node * MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`munder (base, under)` builds `<munder>base under</munder>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-munder"
+    },
+    {
+     "kind": "val",
+     "name": "mover",
+     "spec": "val mover : MathmlTypes.node * MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`mover (base, over)` builds `<mover>base over</mover>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-mover"
+    },
+    {
+     "kind": "val",
+     "name": "munderover",
+     "spec": "val munderover : MathmlTypes.node * MathmlTypes.node * MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`munderover (base, under, over)` builds `<munderover>base under over</munderover>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-munderover"
+    },
+    {
+     "kind": "val",
+     "name": "mfenced",
+     "spec": "val mfenced : {openDelim : string, closeDelim : string, separators : string} -> MathmlTypes.node list -> MathmlTypes.node",
+     "doc": "`mfenced {openDelim, closeDelim, separators} items` builds `<mfenced>...</mfenced>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-mfenced"
+    },
+    {
+     "kind": "val",
+     "name": "menclose",
+     "spec": "val menclose : MathmlTypes.enclosure_notation list -> MathmlTypes.node list -> MathmlTypes.node",
+     "doc": "`menclose notations children` builds `<menclose notation=\"...\">...</menclose>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-menclose"
+    },
+    {
+     "kind": "val",
+     "name": "mtable",
+     "spec": "val mtable : MathmlTypes.node list list -> MathmlTypes.node",
+     "doc": "`mtable rows` builds an `<mtable>` from a 2D list of cell nodes.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-mtable"
+    },
+    {
+     "kind": "val",
+     "name": "cnInt",
+     "spec": "val cnInt : IntInf.int -> MathmlTypes.node",
+     "doc": "`cnInt n` builds Content MathML `<cn type=\"integer\">n</cn>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-cnint"
+    },
+    {
+     "kind": "val",
+     "name": "cnReal",
+     "spec": "val cnReal : real -> MathmlTypes.node",
+     "doc": "`cnReal x` builds Content MathML `<cn>x</cn>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-cnreal"
+    },
+    {
+     "kind": "val",
+     "name": "ci",
+     "spec": "val ci : string -> MathmlTypes.node",
+     "doc": "`ci name` builds Content MathML `<ci>name</ci>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-ci"
+    },
+    {
+     "kind": "val",
+     "name": "csymbol",
+     "spec": "val csymbol : {cd : string, name : string} -> MathmlTypes.node",
+     "doc": "`csymbol {cd, name}` builds Strict Content MathML `<csymbol cd=\"cd\">name</csymbol>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-csymbol"
+    },
+    {
+     "kind": "val",
+     "name": "cbuiltin",
+     "spec": "val cbuiltin : string -> MathmlTypes.node",
+     "doc": "`cbuiltin name` builds Pragmatic Content MathML `<name/>` (e.g., `\"plus\"`, `\"sin\"`, `\"pi\"`).\n\n",
+     "page": "sig/MATHML_BUILD.md#val-cbuiltin"
+    },
+    {
+     "kind": "val",
+     "name": "capply",
+     "spec": "val capply : MathmlTypes.node * MathmlTypes.node list -> MathmlTypes.node",
+     "doc": "`capply (opNode, args)` builds Content MathML `<apply>opNode args...</apply>`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-capply"
+    },
+    {
+     "kind": "val",
+     "name": "semantics",
+     "spec": "val semantics : MathmlTypes.node * MathmlTypes.annotation list -> MathmlTypes.node",
+     "doc": "`semantics (body, annotations)` builds `<semantics>` parallel markup.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-semantics"
+    },
+    {
+     "kind": "val",
+     "name": "withIntent",
+     "spec": "val withIntent : string -> MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`withIntent intent node` attaches MathML 4.0 `intent=\"...\"` to `node`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-withintent"
+    },
+    {
+     "kind": "val",
+     "name": "withArg",
+     "spec": "val withArg : string -> MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`withArg argName node` attaches MathML 4.0 `arg=\"...\"` to `node`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-witharg"
+    },
+    {
+     "kind": "val",
+     "name": "withColor",
+     "spec": "val withColor : string -> MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`withColor color node` attaches `mathcolor=\"...\"` to `node`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-withcolor"
+    },
+    {
+     "kind": "val",
+     "name": "withVariant",
+     "spec": "val withVariant : MathmlOpDict.math_variant -> MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`withVariant v node` attaches `mathvariant=\"...\"` to `node`.\n\n",
+     "page": "sig/MATHML_BUILD.md#val-withvariant"
+    }
+   ]
+  },
+  "MATHML_CONTENT": {
+   "doc": "W3C MathML 3.0 Chapter 4 Content MathML engine: OpenMath 2.0 Content\nDictionary registry, cycle-safe `<share>` expansion, normative section 4.6\nPragmatic-to-Strict (`toStrict`) and Strict-to-Pragmatic (`fromStrict`)\nrewrites, W3C `ctop` Content-to-Presentation rendering (`toPresentation`),\nand algebraic Presentation-to-Content lifting.\n\n**See also** `MATHML_TYPES`, `MATHML_EVAL`, `MATHML_XML`\n\n",
+   "page": "sig/MATHML_CONTENT.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "openMathSymbol",
+     "spec": "val openMathSymbol : string -> (string * string) option",
+     "doc": "`openMathSymbol pragmaticName` returns the normative OpenMath 2.0 `(cd, name)` pair for MathML 3.0 Pragmatic element `pragmaticName`.\n\n**Example** `MathmlContent.openMathSymbol \"plus\" = SOME (\"arith1\", \"plus\")`\n\n",
+     "page": "sig/MATHML_CONTENT.md#val-openmathsymbol"
+    },
+    {
+     "kind": "val",
+     "name": "pragmaticName",
+     "spec": "val pragmaticName : string * string -> string option",
+     "doc": "`pragmaticName (cd, name)` maps an OpenMath 2.0 `(cd, name)` pair back to its MathML 3.0 Pragmatic element name, if one exists.\n\n**Example** `MathmlContent.pragmaticName (\"transc1\", \"sin\") = SOME \"sin\"`\n\n",
+     "page": "sig/MATHML_CONTENT.md#val-pragmaticname"
+    },
+    {
+     "kind": "val",
+     "name": "expandShares",
+     "spec": "val expandShares : MathmlLimits.limits -> MathmlTypes.document -> MathmlTypes.document",
+     "doc": "`expandShares limits doc` resolves all `<share href=\"#id\"/>` references in `doc` with cycle detection and `maxShareExpansions` cap.\n\n**Raises** `MathmlError.Error` (`ShareCycle`, `ContentError`, or `LimitExceeded`) on cycles, dangling targets, or exponential DAG bombs.\n\n",
+     "page": "sig/MATHML_CONTENT.md#val-expandshares"
+    },
+    {
+     "kind": "val",
+     "name": "toStrict",
+     "spec": "val toStrict : MathmlLimits.limits -> MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`toStrict limits node` applies the normative MathML 3.0 section 4.6 Pragmatic-to-Strict rewrite to `node`.\n\n",
+     "page": "sig/MATHML_CONTENT.md#val-tostrict"
+    },
+    {
+     "kind": "val",
+     "name": "documentToStrict",
+     "spec": "val documentToStrict : MathmlLimits.limits -> MathmlTypes.document -> MathmlTypes.document",
+     "doc": "`documentToStrict limits doc` expands `<share>` references and rewrites every Content MathML node in `doc` to Strict Content MathML.\n\n",
+     "page": "sig/MATHML_CONTENT.md#val-documenttostrict"
+    },
+    {
+     "kind": "val",
+     "name": "fromStrict",
+     "spec": "val fromStrict : MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`fromStrict node` converts Strict Content MathML (`<csymbol cd=\"...\">`, `<bind>`, etc.) back to idiomatic Pragmatic Content MathML where applicable.\n\n",
+     "page": "sig/MATHML_CONTENT.md#val-fromstrict"
+    },
+    {
+     "kind": "val",
+     "name": "toPresentation",
+     "spec": "val toPresentation : MathmlLimits.limits -> MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`toPresentation limits node` renders a Strict or Pragmatic Content MathML node into Presentation MathML following W3C `ctop` rules.\n\n",
+     "page": "sig/MATHML_CONTENT.md#val-topresentation"
+    },
+    {
+     "kind": "val",
+     "name": "documentToPresentation",
+     "spec": "val documentToPresentation : MathmlLimits.limits -> MathmlTypes.document -> MathmlTypes.document",
+     "doc": "`documentToPresentation limits doc` converts every Content MathML root expression in `doc` to Presentation MathML.\n\n",
+     "page": "sig/MATHML_CONTENT.md#val-documenttopresentation"
+    },
+    {
+     "kind": "val",
+     "name": "liftFromPresentation",
+     "spec": "val liftFromPresentation : MathmlTypes.node -> MathmlTypes.node option",
+     "doc": "`liftFromPresentation node` lifts common algebraic Presentation MathML (`<mi>`, `<mn>`, `<mfrac>`, `<msup>`, `<msqrt>`, `<mroot>`, infix `+ - * = < >`) into Content MathML.\n\n",
+     "page": "sig/MATHML_CONTENT.md#val-liftfrompresentation"
+    }
+   ]
+  },
+  "MATHML_CSS": {
+   "doc": "MathML Core CSS property registry and cascade defaults over `CssCascade`\n(docs/plans/lib/mathml.md).\n\n",
+   "page": "sig/MATHML_CSS.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "mathmlRegistry",
+     "spec": "val mathmlRegistry : CssCascade.registry",
+     "doc": "CSS property registry extending `CssCascade.coreRegistry` with MathML Core\ninherited styling properties (`math-style`, `math-shift`, `math-depth`,\n`direction`).\n\n**Example** `case CssCascade.lookupProperty (MathmlCss.mathmlRegistry, \"math-style\") of SOME s => #inherited s andalso #initial s = \"compact\" | NONE => false`\n\n",
+     "page": "sig/MATHML_CSS.md#val-mathmlregistry"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMathmlConfig",
+     "spec": "val defaultMathmlConfig : CssCascade.config",
+     "doc": "Default cascade configuration for MathML documents using `mathmlRegistry`.\n\n**Example** `not (Option.isSome (#importResolver MathmlCss.defaultMathmlConfig))`\n\n",
+     "page": "sig/MATHML_CSS.md#val-defaultmathmlconfig"
+    }
+   ]
+  },
+  "MATHML_DRAW": {
+   "doc": "Multi-backend renderer bridging `MathmlLayout` to `Draw.scene`,\n`Svg.document`, `Image.t` rasterization, `FontMath.math_box`, and downstream\nPDF 2.0 exporters.\n\n**See also** `MATHML_LAYOUT`, `DRAW`, `SVG_DRAW`, `DRAW_RASTER`\n\n",
+   "page": "sig/MATHML_DRAW.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "boxToDraw",
+     "spec": "val boxToDraw : {paddingPt : real, background : Color.t option} -> MathmlLayout.layout_box -> Draw.scene",
+     "doc": "`boxToDraw {paddingPt, background} box` converts a laid-out `MathmlLayout.layout_box` into a top-down `Draw.scene` preserving `Tagged` semantic IDs.\n\n",
+     "page": "sig/MATHML_DRAW.md#val-boxtodraw"
+    },
+    {
+     "kind": "val",
+     "name": "toDraw",
+     "spec": "val toDraw : FontBook.t * MathmlLayout.layout_config -> MathmlTypes.document -> Draw.scene",
+     "doc": "`toDraw (book, cfg) doc` lays out `doc` and builds a `Draw.scene` ready for `SvgDraw`, `DrawRaster`, or downstream PDF exporters.\n\n",
+     "page": "sig/MATHML_DRAW.md#val-todraw"
+    },
+    {
+     "kind": "val",
+     "name": "toSvg",
+     "spec": "val toSvg : FontBook.t * MathmlLayout.layout_config -> MathmlTypes.document -> Svg.document",
+     "doc": "`toSvg (book, cfg) doc` lays out `doc` and exports a self-contained SVG 2 `Svg.document`.\n\n",
+     "page": "sig/MATHML_DRAW.md#val-tosvg"
+    },
+    {
+     "kind": "val",
+     "name": "toImage",
+     "spec": "val toImage : FontBook.t * MathmlLayout.layout_config * {dpi : real, background : Color.t option} -> MathmlTypes.document -> Image.t",
+     "doc": "`toImage (book, cfg, {dpi, background}) doc` lays out and software-rasterizes `doc` into an `Image.t`.\n\n",
+     "page": "sig/MATHML_DRAW.md#val-toimage"
+    },
+    {
+     "kind": "val",
+     "name": "toFontMathBox",
+     "spec": "val toFontMathBox : MathmlLayout.layout_box -> FontMath.math_box",
+     "doc": "`toFontMathBox box` projects glyphs and rules from `box` into a `FontMath.math_box`.\n\n",
+     "page": "sig/MATHML_DRAW.md#val-tofontmathbox"
+    }
+   ]
+  },
+  "MATHML_ERROR": {
+   "doc": "Structured MathML parsing, validation, Content MathML, intent, layout, and\nevaluation errors.\n\n**See also** `MATHML_LIMITS`, `MATHML_TYPES`, `MATHML_VALIDATE`\n\n",
+   "page": "sig/MATHML_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "kind",
+     "spec": "datatype kind =\n    XmlError\n  | SchemaError\n  | AttributeError\n  | EntityError\n  | ContentError\n  | IntentError\n  | ShareCycle\n  | LayoutError\n  | EvalError\n  | LimitExceeded",
+     "doc": "Machine-distinguishable category of a MathML failure.\n\n",
+     "page": "sig/MATHML_ERROR.md#type-kind"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = {\n  kind : kind,\n  code : string,\n  span : XmlPos.span option,\n  message : string\n}",
+     "doc": "Diagnostic payload with error category, stable short code, optional XML source span, and message.\n\n",
+     "page": "sig/MATHML_ERROR.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of error",
+     "doc": "Raised on MathML parse, validation, intent, share-cycle, layout, evaluation, or resource-limit errors.\n\n",
+     "page": "sig/MATHML_ERROR.md#exn-error"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : kind * string * string -> 'a",
+     "doc": "`fail (kind, code, message)` raises `Error` with `span = NONE`.\n\n",
+     "page": "sig/MATHML_ERROR.md#val-fail"
+    },
+    {
+     "kind": "val",
+     "name": "failAt",
+     "spec": "val failAt : kind * string * XmlPos.span option * string -> 'a",
+     "doc": "`failAt (kind, code, span, message)` raises `Error` attached to XML source `span`.\n\n",
+     "page": "sig/MATHML_ERROR.md#val-failat"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : error -> string",
+     "doc": "`toString err` formats `err` as `\"[CODE] message\"`.\n\n**Example** `MathmlError.toString {kind = MathmlError.IntentError, code = \"MML-INTENT\", span = NONE, message = \"bad\"} = \"[MML-INTENT] bad\"`\n\n",
+     "page": "sig/MATHML_ERROR.md#val-tostring"
+    }
+   ]
+  },
+  "MATHML_EVAL": {
+   "doc": "Symbolic and certified multi-domain Content MathML evaluator bridging\n`lib/rational` (`Rational`), `lib/math` (`Complex`), `lib/realinf`\n(`RealBall` arbitrary-precision ball arithmetic), and boolean logic, plus\nsymbolic differentiation and algebraic simplification.\n\n**See also** `MATHML_CONTENT`, `MATHML_TYPES`, `RATIONAL`, `REAL_BALL`\n\n",
+   "page": "sig/MATHML_EVAL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value =\n    VBool of bool\n  | VInt of IntInf.int\n  | VRat of Rational.t\n  | VReal of real\n  | VComplex of Complex.t\n  | VBall of RealBall.t\n  | VVector of value list\n  | VMatrix of value list list\n  | VSet of value list",
+     "doc": "Evaluation result spanning exact integers/rationals, IEEE reals/complex, certified `RealBall`, vectors, matrices, sets, and booleans.\n\n",
+     "page": "sig/MATHML_EVAL.md#type-value"
+    },
+    {
+     "kind": "type",
+     "name": "eval_config",
+     "spec": "type eval_config = {\n  env : (string * value) list,\n  precisionBits : int,\n  limits : MathmlLimits.limits\n}",
+     "doc": "Evaluation configuration: variable environment, ball precision in bits (`0` \\= exact/IEEE mode, `> 0` \\= certified `RealBall` mode), and step cap.\n\n",
+     "page": "sig/MATHML_EVAL.md#type-eval_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : eval_config",
+     "doc": "Default evaluation configuration (empty environment, exact/IEEE mode, `MathmlLimits.defaults`).\n\n",
+     "page": "sig/MATHML_EVAL.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : eval_config -> MathmlTypes.node -> value",
+     "doc": "`eval cfg node` evaluates a Strict or Pragmatic Content MathML expression under `cfg`.\n\n**Raises** `MathmlError.Error` (`EvalError` or `LimitExceeded`) on unbound variables, domain errors, or step-budget breach.\n\n",
+     "page": "sig/MATHML_EVAL.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "evalBall",
+     "spec": "val evalBall : {env : (string * RealBall.t) list, precisionBits : int, limits : MathmlLimits.limits} -> MathmlTypes.node -> RealBall.t",
+     "doc": "`evalBall {env, precisionBits, limits} node` evaluates `node` directly into a certified `RealBall.t` enclosure at `precisionBits` bits of precision.\n\n",
+     "page": "sig/MATHML_EVAL.md#val-evalball"
+    },
+    {
+     "kind": "val",
+     "name": "toReal",
+     "spec": "val toReal : value -> real option",
+     "doc": "`toReal v` projects numeric `v` (`VInt`, `VRat`, `VReal`, `VBall`) to an IEEE `real` approximation.\n\n",
+     "page": "sig/MATHML_EVAL.md#val-toreal"
+    },
+    {
+     "kind": "val",
+     "name": "diff",
+     "spec": "val diff : {var : string} -> MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`diff {var} node` computes the symbolic derivative `d/d(var)` of Content MathML expression `node`.\n\n",
+     "page": "sig/MATHML_EVAL.md#val-diff"
+    },
+    {
+     "kind": "val",
+     "name": "simplify",
+     "spec": "val simplify : MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`simplify node` applies algebraic identities and constant folding to Content MathML expression `node`.\n\n",
+     "page": "sig/MATHML_EVAL.md#val-simplify"
+    }
+   ]
+  },
+  "MATHML_INTENT": {
+   "doc": "W3C MathML 4.0 `intent` and `arg` expression parser, `$ref` binding\nvalidator, Core Intent Properties, and ClearSpeak / SimpleSpeak accessible\nspeech synthesis.\n\n**See also** `MATHML_TYPES`, `MATHML_VALIDATE`\n\n",
+   "page": "sig/MATHML_INTENT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "intent_expr",
+     "spec": "datatype intent_expr =\n    Concept of {name : string, properties : string list}\n  | Literal of string\n  | ArgRef of {name : string, properties : string list}\n  | Apply of {head : intent_expr, args : intent_expr list, properties : string list}",
+     "doc": "Parsed W3C MathML 4.0 `intent` expression AST.\n\n",
+     "page": "sig/MATHML_INTENT.md#type-intent_expr"
+    },
+    {
+     "kind": "datatype",
+     "name": "speech_style",
+     "spec": "datatype speech_style = SimpleSpeak | ClearSpeak",
+     "doc": "Accessibility speech verbosity style for `toSpeech`.\n\n",
+     "page": "sig/MATHML_INTENT.md#type-speech_style"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : MathmlLimits.limits -> string -> intent_expr",
+     "doc": "`parseWith limits s` parses a MathML 4.0 `intent` attribute string under `limits`.\n\n**Raises** `MathmlError.Error` (`IntentError` or `LimitExceeded`) on malformed syntax or excessive nesting.\n\n",
+     "page": "sig/MATHML_INTENT.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> intent_expr",
+     "doc": "`parse s` parses a MathML 4.0 `intent` attribute string under `MathmlLimits.defaults`.\n\n**Example** `case MathmlIntent.parse \"power($x, 2)\" of MathmlIntent.Apply _ => true | _ => false`\n\n",
+     "page": "sig/MATHML_INTENT.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : intent_expr -> string",
+     "doc": "`toString expr` formats `expr` back to canonical MathML 4.0 `intent` syntax.\n\n**Example** `MathmlIntent.toString (MathmlIntent.parse \"open-interval($a, $b)\") = \"open-interval($a, $b)\"`\n\n",
+     "page": "sig/MATHML_INTENT.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "referencedArgs",
+     "spec": "val referencedArgs : intent_expr -> string list",
+     "doc": "`referencedArgs expr` returns all `$name` argument names referenced inside `expr` in left-to-right order.\n\n",
+     "page": "sig/MATHML_INTENT.md#val-referencedargs"
+    },
+    {
+     "kind": "val",
+     "name": "collectDeclaredArgs",
+     "spec": "val collectDeclaredArgs : MathmlTypes.node -> (string * MathmlTypes.node) list",
+     "doc": "`collectDeclaredArgs node` returns all `arg=\"...\"` attribute names declared on descendants of `node` (stopping at nested `intent` scopes).\n\n",
+     "page": "sig/MATHML_INTENT.md#val-collectdeclaredargs"
+    },
+    {
+     "kind": "val",
+     "name": "validateNode",
+     "spec": "val validateNode : MathmlLimits.limits -> MathmlTypes.node -> string list",
+     "doc": "`validateNode node` validates `intent` syntax and `$arg` bindings across `node`, returning diagnostic messages.\n\n",
+     "page": "sig/MATHML_INTENT.md#val-validatenode"
+    },
+    {
+     "kind": "val",
+     "name": "toSpeech",
+     "spec": "val toSpeech : {style : speech_style} -> MathmlTypes.node -> string",
+     "doc": "`toSpeech {style} node` synthesizes accessible natural-language speech text for `node`, honoring MathML 4.0 `intent`/`arg` expressions and Core Intent Properties.\n\n",
+     "page": "sig/MATHML_INTENT.md#val-tospeech"
+    },
+    {
+     "kind": "val",
+     "name": "documentToSpeech",
+     "spec": "val documentToSpeech : {style : speech_style} -> MathmlTypes.document -> string",
+     "doc": "`documentToSpeech {style} doc` synthesizes accessible speech for an entire MathML `document`.\n\n",
+     "page": "sig/MATHML_INTENT.md#val-documenttospeech"
+    }
+   ]
+  },
+  "MATHML_LATEX": {
+   "doc": "Bidirectional LaTeX math \\<-\\> W3C Presentation MathML converter bridging\n`lib/font`'s `FontMath.math_ast` and `lib/mathml`.\n\n**See also** `MATHML_TYPES`, `MATHML_BUILD`, `FONT_MATH`\n\n",
+   "page": "sig/MATHML_LATEX.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "fromFontMath",
+     "spec": "val fromFontMath : FontMath.math_ast -> MathmlTypes.node",
+     "doc": "`fromFontMath ast` converts a `FontMath.math_ast` into a Presentation MathML node.\n\n",
+     "page": "sig/MATHML_LATEX.md#val-fromfontmath"
+    },
+    {
+     "kind": "val",
+     "name": "toFontMath",
+     "spec": "val toFontMath : MathmlTypes.node -> FontMath.math_ast",
+     "doc": "`toFontMath node` converts a Presentation (or Content via `ctop`) MathML node into `FontMath.math_ast`.\n\n",
+     "page": "sig/MATHML_LATEX.md#val-tofontmath"
+    },
+    {
+     "kind": "val",
+     "name": "fromLatex",
+     "spec": "val fromLatex : {display : bool} -> string -> MathmlTypes.document",
+     "doc": "`fromLatex {display} src` parses LaTeX math source `src` into a W3C Presentation MathML `document`.\n\n**Raises** `MathmlError.Error` (`XmlError`) on LaTeX syntax errors.\n\n**Example** `case #body (MathmlLatex.fromLatex {display = true} \"\\\\frac{1}{2}\") of [MathmlTypes.Mfrac _] => true | _ => false`\n\n",
+     "page": "sig/MATHML_LATEX.md#val-fromlatex"
+    },
+    {
+     "kind": "val",
+     "name": "toLatex",
+     "spec": "val toLatex : MathmlTypes.document -> string",
+     "doc": "`toLatex doc` serializes a Presentation (or Content) MathML `document` into canonical LaTeX math syntax.\n\n**Example** `MathmlLatex.toLatex (MathmlLatex.fromLatex {display = false} \"\\\\frac{a}{b}\") = \"\\\\frac{a}{b}\"`\n\n",
+     "page": "sig/MATHML_LATEX.md#val-tolatex"
+    },
+    {
+     "kind": "val",
+     "name": "nodeToLatex",
+     "spec": "val nodeToLatex : MathmlTypes.node -> string",
+     "doc": "`nodeToLatex node` serializes a single MathML node into canonical LaTeX math syntax.\n\n",
+     "page": "sig/MATHML_LATEX.md#val-nodetolatex"
+    }
+   ]
+  },
+  "MATHML_LAYOUT": {
+   "doc": "W3C MathML Core and MathML 3.0 OpenType `MATH` layout engine built over\n`OpenTypeMath`, `FontBook`, `MathmlCss.mathmlRegistry`, and\n`MathmlOpDict`.\n\n**See also** `MATHML_DRAW`, `MATHML_TYPES`, `OPENTYPE_MATH`, `FONT_BOOK`\n\n",
+   "page": "sig/MATHML_LAYOUT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "layout_config",
+     "spec": "type layout_config = {\n  typeface : FontBook.typeface_pair,\n  fontSizePt : real,\n  maxWidthPt : real option,\n  cssSheets : CssSheet.t list,\n  defaultColor : Color.t,\n  limits : MathmlLimits.limits\n}",
+     "doc": "Configuration for laying out a MathML document.\n\n",
+     "page": "sig/MATHML_LAYOUT.md#type-layout_config"
+    },
+    {
+     "kind": "datatype",
+     "name": "prim",
+     "spec": "datatype prim =\n    LGlyph of {\n      font : OpenType.font,\n      glyphId : int,\n      codepoint : int option,\n      sizePt : real,\n      xPt : real,\n      yPt : real,\n      color : Color.t\n    }\n  | LRule of {\n      xPt : real,\n      yPt : real,\n      widthPt : real,\n      heightPt : real,\n      color : Color.t\n    }\n  | LPath of {\n      contours : Geom2d.segment list list,\n      stroke : DrawPath.stroke_style option,\n      strokeColor : Color.t option,\n      fillColor : Color.t option\n    }\n  | LBackground of {\n      xPt : real,\n      yPt : real,\n      widthPt : real,\n      heightPt : real,\n      color : Color.t\n    }\n  | LTag of {\n      nodeId : int,\n      role : string,\n      xPt : real,\n      yPt : real,\n      widthPt : real,\n      heightPt : real,\n      children : prim list\n    }",
+     "doc": "Positioned drawing primitive inside a `layout_box` in baseline-relative Y-up points.\n\n",
+     "page": "sig/MATHML_LAYOUT.md#type-prim"
+    },
+    {
+     "kind": "type",
+     "name": "layout_box",
+     "spec": "type layout_box = {\n  widthPt : real,\n  ascentPt : real,\n  descentPt : real,\n  italicCorrPt : real,\n  prims : prim list\n}",
+     "doc": "Measured MathML formula box aligned to baseline `y = 0` (Y-up points).\n\n",
+     "page": "sig/MATHML_LAYOUT.md#type-layout_box"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : layout_config",
+     "doc": "Default layout configuration (`FontBook.latinModernPair`, `12.0` pt, `Color.black`, `MathmlLimits.defaults`).\n\n",
+     "page": "sig/MATHML_LAYOUT.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "layout",
+     "spec": "val layout : FontBook.t * layout_config -> MathmlTypes.document -> layout_box",
+     "doc": "`layout (book, cfg) doc` measures and positions every Presentation, Content (via `ctop`), and elementary math element in `doc`.\n\n",
+     "page": "sig/MATHML_LAYOUT.md#val-layout"
+    },
+    {
+     "kind": "val",
+     "name": "layoutNode",
+     "spec": "val layoutNode : FontBook.t * layout_config * MathmlTypes.display_mode -> MathmlTypes.node -> layout_box",
+     "doc": "`layoutNode (book, cfg, display) node` lays out a single MathML node.\n\n",
+     "page": "sig/MATHML_LAYOUT.md#val-layoutnode"
+    }
+   ]
+  },
+  "MATHML_LIMITS": {
+   "doc": "Explicit memory, nesting, `<share>` DAG, table-cell, `<mstack>`, `intent`,\nand evaluation bounds enforced across `lib/mathml`.\n\n**See also** `MATHML_ERROR`, `MATHML_XML`, `MATHML_CONTENT`, `MATHML_EVAL`\n\n",
+   "page": "sig/MATHML_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxDepth : int,\n  maxNodes : int,\n  maxTokenChars : int,\n  maxShareExpansions : int,\n  maxTableCells : int,\n  maxMstackCells : int,\n  maxIntentDepth : int,\n  maxEvalSteps : int\n}",
+     "doc": "Resource-safety bounds defending against XML, `<share>` DAG, table-span, layout, and evaluation bombs.\n\n",
+     "page": "sig/MATHML_LIMITS.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaults",
+     "spec": "val defaults : limits",
+     "doc": "Production-safe defaults (`maxDepth = 128`, `maxNodes = 100000`, `maxShareExpansions = 1000`, `maxTableCells = 10000`, `maxEvalSteps = 100000`).\n\n**Example** `#maxDepth MathmlLimits.defaults = 128`\n\n",
+     "page": "sig/MATHML_LIMITS.md#val-defaults"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : limits",
+     "doc": "Tight limits suitable for untrusted public inputs and 16 MiB fixed-heap testing.\n\n**Example** `#maxNodes MathmlLimits.strict <= #maxNodes MathmlLimits.defaults`\n\n",
+     "page": "sig/MATHML_LIMITS.md#val-strict"
+    }
+   ]
+  },
+  "MATHML_OP_DICT": {
+   "doc": "W3C MathML 3.0 Appendix C and MathML Core Operator Dictionary, named\nmathspace resolution, and Unicode Mathematical Alphanumeric / Arabic\n`mathvariant` character transforms.\n\n**See also** `MATHML_TYPES`, `MATHML_LAYOUT`\n\n",
+   "page": "sig/MATHML_OP_DICT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "form",
+     "spec": "datatype form = Prefix | Infix | Postfix",
+     "doc": "Syntactic operator form (MathML 3.0 section 3.2.5.7).\n\n",
+     "page": "sig/MATHML_OP_DICT.md#type-form"
+    },
+    {
+     "kind": "datatype",
+     "name": "math_variant",
+     "spec": "datatype math_variant =\n    Normal\n  | Bold\n  | Italic\n  | BoldItalic\n  | DoubleStruck\n  | BoldFraktur\n  | Script\n  | BoldScript\n  | Fraktur\n  | SansSerif\n  | BoldSansSerif\n  | SansSerifItalic\n  | SansSerifBoldItalic\n  | Monospace\n  | Initial\n  | Tailed\n  | Looped\n  | Stretched",
+     "doc": "All 14 MathML 3.0 Latin/Greek/digit and 4 Arabic `mathvariant` values.\n\n",
+     "page": "sig/MATHML_OP_DICT.md#type-math_variant"
+    },
+    {
+     "kind": "type",
+     "name": "entry",
+     "spec": "type entry = {\n  operator : string,\n  form : form,\n  lspace : int,\n  rspace : int,\n  stretchy : bool,\n  symmetric : bool,\n  largeop : bool,\n  movablelimits : bool,\n  accent : bool,\n  fence : bool,\n  separator : bool\n}",
+     "doc": "Resolved Operator Dictionary entry (`lspace`/`rspace` in `1/18 em` units `0..7`).\n\n",
+     "page": "sig/MATHML_OP_DICT.md#type-entry"
+    },
+    {
+     "kind": "val",
+     "name": "lookup",
+     "spec": "val lookup : string * form -> entry option",
+     "doc": "`lookup (opText, form)` looks up an exact `(opText, form)` entry in the sorted Operator Dictionary.\n\n**Example** `case MathmlOpDict.lookup (\"+\", MathmlOpDict.Infix) of SOME e => #lspace e = 4 andalso #rspace e = 4 | NONE => false`\n\n",
+     "page": "sig/MATHML_OP_DICT.md#val-lookup"
+    },
+    {
+     "kind": "val",
+     "name": "lookupAny",
+     "spec": "val lookupAny : string -> entry list",
+     "doc": "`lookupAny opText` returns all entries (`Prefix`, `Infix`, `Postfix`) matching `opText`.\n\n",
+     "page": "sig/MATHML_OP_DICT.md#val-lookupany"
+    },
+    {
+     "kind": "val",
+     "name": "resolve",
+     "spec": "val resolve : string * form -> entry",
+     "doc": "`resolve (opText, form)` looks up `(opText, form)`, falling back per MathML Core to any matching form or the default infix entry (`lspace = 5, rspace = 5`).\n\n",
+     "page": "sig/MATHML_OP_DICT.md#val-resolve"
+    },
+    {
+     "kind": "val",
+     "name": "inferForm",
+     "spec": "val inferForm : {index : int, count : int} -> form",
+     "doc": "`inferForm {index, count}` determines operator form from its 0-based position `index` among `count` non-space-like siblings per MathML 3.0 section 3.2.5.7.\n\n**Example** `MathmlOpDict.inferForm {index = 0, count = 2} = MathmlOpDict.Prefix andalso MathmlOpDict.inferForm {index = 1, count = 3} = MathmlOpDict.Infix`\n\n",
+     "page": "sig/MATHML_OP_DICT.md#val-inferform"
+    },
+    {
+     "kind": "val",
+     "name": "mathspaceEm",
+     "spec": "val mathspaceEm : int -> real",
+     "doc": "`mathspaceEm n` converts integer mathspace `n` (`0..7`) into `em` units (`real n / 18.0`).\n\n**Example** `Real.== (MathmlOpDict.mathspaceEm 0, 0.0)`\n\n",
+     "page": "sig/MATHML_OP_DICT.md#val-mathspaceem"
+    },
+    {
+     "kind": "val",
+     "name": "namedSpaceEm",
+     "spec": "val namedSpaceEm : string -> real option",
+     "doc": "`namedSpaceEm name` resolves the 14 MathML 3.0 namedspace keywords (`veryverythinmathspace`..`veryverythickmathspace` and `negative*`) to `em` units.\n\n**Example** `case MathmlOpDict.namedSpaceEm \"mediummathspace\" of SOME v => Real.abs (v - 4.0 / 18.0) < 1e~6 | NONE => false`\n\n",
+     "page": "sig/MATHML_OP_DICT.md#val-namedspaceem"
+    },
+    {
+     "kind": "val",
+     "name": "parseVariant",
+     "spec": "val parseVariant : string -> math_variant option",
+     "doc": "`parseVariant s` parses a MathML `mathvariant` attribute string.\n\n**Example** `MathmlOpDict.parseVariant \"double-struck\" = SOME MathmlOpDict.DoubleStruck`\n\n",
+     "page": "sig/MATHML_OP_DICT.md#val-parsevariant"
+    },
+    {
+     "kind": "val",
+     "name": "variantToString",
+     "spec": "val variantToString : math_variant -> string",
+     "doc": "`variantToString v` formats `v` as its canonical MathML attribute value.\n\n**Example** `MathmlOpDict.variantToString MathmlOpDict.BoldItalic = \"bold-italic\"`\n\n",
+     "page": "sig/MATHML_OP_DICT.md#val-varianttostring"
+    },
+    {
+     "kind": "val",
+     "name": "transformCodePoint",
+     "spec": "val transformCodePoint : math_variant * int -> int",
+     "doc": "`transformCodePoint (v, cp)` maps Unicode scalar `cp` under `mathvariant` `v`.\n\nMaps Latin, Greek, and digit scalars into Unicode Mathematical Alphanumeric (`U+1D400..U+1D7FF`, respecting BMP holes) or Arabic Mathematical Alphabetic (`U+1EE00..U+1EEFF`) code points.\n\n",
+     "page": "sig/MATHML_OP_DICT.md#val-transformcodepoint"
+    },
+    {
+     "kind": "val",
+     "name": "applyVariant",
+     "spec": "val applyVariant : math_variant * string -> string",
+     "doc": "`applyVariant (v, text)` transforms every UTF-8 scalar in `text` under `mathvariant` `v`.\n\n**Example** `MathmlOpDict.applyVariant (MathmlOpDict.DoubleStruck, \"R\") = Utf8.encode 0x211D`\n\n",
+     "page": "sig/MATHML_OP_DICT.md#val-applyvariant"
+    }
+   ]
+  },
+  "MATHML_TYPES": {
+   "doc": "Complete W3C MathML 3.0 (Presentation, Strict &amp; Pragmatic Content, and\nParallel Markup), MathML Core, and MathML 4.0 abstract syntax tree, length\nunits, enclosure notations, and profile definitions.\n\n**See also** `MATHML_OP_DICT`, `MATHML_XML`, `MATHML_CONTENT`, `MATHML_VALIDATE`\n\n",
+   "page": "sig/MATHML_TYPES.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "nsMathml",
+     "spec": "val nsMathml : string",
+     "doc": "Normative W3C MathML namespace URI (`\"http://www.w3.org/1998/Math/MathML\"`).\n\n**Example** `MathmlTypes.nsMathml = \"http://www.w3.org/1998/Math/MathML\"`\n\n",
+     "page": "sig/MATHML_TYPES.md#val-nsmathml"
+    },
+    {
+     "kind": "datatype",
+     "name": "profile",
+     "spec": "datatype profile =\n    MathmlCore\n  | Mathml3Presentation\n  | Mathml3StrictContent\n  | Mathml3Full\n  | Mathml4",
+     "doc": "Specification profile controlling parsing, normalization, and validation.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-profile"
+    },
+    {
+     "kind": "datatype",
+     "name": "display_mode",
+     "spec": "datatype display_mode = Inline | Block",
+     "doc": "`<math display=\"...\">` block vs inline display mode.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-display_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "direction",
+     "spec": "datatype direction = Ltr | Rtl",
+     "doc": "Bidirectional layout direction (`dir=\"ltr\"` / `dir=\"rtl\"`).\n\n",
+     "page": "sig/MATHML_TYPES.md#type-direction"
+    },
+    {
+     "kind": "datatype",
+     "name": "overflow_mode",
+     "spec": "datatype overflow_mode = Linebreak | Scroll | Elide | Truncate | Scale",
+     "doc": "Linebreaking overflow mode on `<math overflow=\"...\">`.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-overflow_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "length",
+     "spec": "datatype length =\n    Em of real\n  | Ex of real\n  | Px of real\n  | In of real\n  | Cm of real\n  | Mm of real\n  | Pt of real\n  | Pc of real\n  | Percent of real\n  | NamedSpace of string\n  | Unitless of real",
+     "doc": "MathML length / unit expression (MathML 3.0 section 2.1.5.2).\n\n",
+     "page": "sig/MATHML_TYPES.md#type-length"
+    },
+    {
+     "kind": "datatype",
+     "name": "mpadded_ref",
+     "spec": "datatype mpadded_ref = RefWidth | RefHeight | RefDepth",
+     "doc": "`<mpadded>` pseudo-unit reference dimension.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-mpadded_ref"
+    },
+    {
+     "kind": "type",
+     "name": "mpadded_dim",
+     "spec": "type mpadded_dim = {\n  relative : int,\n  value : length,\n  refDim : mpadded_ref option\n}",
+     "doc": "`<mpadded>` signed absolute or relative dimension adjustment.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-mpadded_dim"
+    },
+    {
+     "kind": "datatype",
+     "name": "halign",
+     "spec": "datatype halign = AlignLeft | AlignCenter | AlignRight",
+     "doc": "Horizontal alignment used in `<mfrac>`, `<mtable>`, and `<mstack>`.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-halign"
+    },
+    {
+     "kind": "datatype",
+     "name": "valign",
+     "spec": "datatype valign = VAlignTop | VAlignBottom | VAlignCenter | VAlignBaseline | VAlignAxis",
+     "doc": "Vertical alignment used in `<mtable>`, `<mtr>`, and `<mtd>`.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-valign"
+    },
+    {
+     "kind": "datatype",
+     "name": "line_style",
+     "spec": "datatype line_style = LineNone | LineSolid | LineDashed",
+     "doc": "Border or grid line style (`none`, `solid`, `dashed`).\n\n",
+     "page": "sig/MATHML_TYPES.md#type-line_style"
+    },
+    {
+     "kind": "datatype",
+     "name": "enclosure_notation",
+     "spec": "datatype enclosure_notation =\n    EnclLongdiv\n  | EnclActuarial\n  | EnclPhasorangle\n  | EnclRadical\n  | EnclBox\n  | EnclRoundedbox\n  | EnclCircle\n  | EnclLeft\n  | EnclRight\n  | EnclTop\n  | EnclBottom\n  | EnclUpdiagonalstrike\n  | EnclDowndiagonalstrike\n  | EnclVerticalstrike\n  | EnclHorizontalstrike\n  | EnclNortheastarrow\n  | EnclMadruwb\n  | EnclUpdiagonalarrow\n  | EnclCustom of string",
+     "doc": "All 19 W3C MathML 3.0 `<menclose notation=\"...\">` values.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-enclosure_notation"
+    },
+    {
+     "kind": "datatype",
+     "name": "longdiv_style",
+     "spec": "datatype longdiv_style =\n    LdLeftTop\n  | LdStackedRightRight\n  | LdMediumStackedRightRight\n  | LdShortStackedRightRight\n  | LdRightTop\n  | LdLeftSlashRight\n  | LdLeftParenRight\n  | LdColonRightEqRight\n  | LdStackedLeftLeft\n  | LdStackedLeftLineTop",
+     "doc": "All 10 W3C MathML 3.0 section 3.6.2 `<mlongdiv longdivstyle=\"...\">` styles.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-longdiv_style"
+    },
+    {
+     "kind": "type",
+     "name": "common_attrs",
+     "spec": "type common_attrs = {\n  id : string option,\n  xref : string option,\n  class : string option,\n  style : string option,\n  href : string option,\n  dir : direction option,\n  mathcolor : string option,\n  mathbackground : string option,\n  mathsize : length option,\n  mathvariant : MathmlOpDict.math_variant option,\n  displaystyle : bool option,\n  scriptlevel : string option,\n  intent : string option,\n  arg : string option,\n  extraAttrs : (string * string) list\n}",
+     "doc": "Global &amp; presentation attributes shared across MathML elements.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-common_attrs"
+    },
+    {
+     "kind": "val",
+     "name": "emptyAttrs",
+     "spec": "val emptyAttrs : common_attrs",
+     "doc": "Empty default `common_attrs`.\n\n",
+     "page": "sig/MATHML_TYPES.md#val-emptyattrs"
+    },
+    {
+     "kind": "datatype",
+     "name": "token_part",
+     "spec": "datatype token_part =\n    TokText of string\n  | TokGlyph of {src : string option, alt : string, width : length option, height : length option, valign : length option}\n  | TokAlignMark of string",
+     "doc": "Embedded token inline content (`<mi>`, `<mn>`, `<mo>`, `<mtext>`, `<ms>`).\n\n",
+     "page": "sig/MATHML_TYPES.md#type-token_part"
+    },
+    {
+     "kind": "type",
+     "name": "mo_attrs",
+     "spec": "type mo_attrs = {\n  form : MathmlOpDict.form option,\n  fence : bool option,\n  separator : bool option,\n  lspace : length option,\n  rspace : length option,\n  stretchy : bool option,\n  symmetric : bool option,\n  maxsize : length option,\n  minsize : length option,\n  largeop : bool option,\n  movablelimits : bool option,\n  accent : bool option,\n  linebreak : string option\n}",
+     "doc": "`<mo>` operator-specific attributes overriding Operator Dictionary defaults.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-mo_attrs"
+    },
+    {
+     "kind": "val",
+     "name": "emptyMoAttrs",
+     "spec": "val emptyMoAttrs : mo_attrs",
+     "doc": "Empty default `mo_attrs`.\n\n",
+     "page": "sig/MATHML_TYPES.md#val-emptymoattrs"
+    },
+    {
+     "kind": "type",
+     "name": "mtable_attrs",
+     "spec": "type mtable_attrs = {\n  align : string option,\n  rowalign : valign list,\n  columnalign : halign list,\n  rowspacing : length list,\n  columnspacing : length list,\n  rowlines : line_style list,\n  columnlines : line_style list,\n  frame : line_style,\n  framespacing : (length * length) option,\n  equalrows : bool,\n  equalcolumns : bool,\n  displaystyle : bool option,\n  side : string option\n}",
+     "doc": "`<mtable>` formatting attributes.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-mtable_attrs"
+    },
+    {
+     "kind": "val",
+     "name": "emptyMtableAttrs",
+     "spec": "val emptyMtableAttrs : mtable_attrs",
+     "doc": "Empty default `mtable_attrs`.\n\n",
+     "page": "sig/MATHML_TYPES.md#val-emptymtableattrs"
+    },
+    {
+     "kind": "datatype",
+     "name": "cn_type",
+     "spec": "datatype cn_type =\n    CnInteger\n  | CnReal\n  | CnDouble\n  | CnHexDouble\n  | CnRational\n  | CnComplexCartesian\n  | CnComplexPolar\n  | CnENotation\n  | CnConstant\n  | CnCustom of string",
+     "doc": "`<cn>` Content MathML numeric type (Strict &amp; Pragmatic).\n\n",
+     "page": "sig/MATHML_TYPES.md#type-cn_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "annotation",
+     "spec": "datatype annotation =\n    AnnotationText of {encoding : string option, cd : string option, name : string option, src : string option, body : string}\n  | AnnotationXml of {encoding : string option, cd : string option, name : string option, src : string option, children : Xml.node list}",
+     "doc": "Annotation child of `<semantics>`.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-annotation"
+    },
+    {
+     "kind": "datatype",
+     "name": "node",
+     "spec": "datatype node =\n    Mi of {attrs : common_attrs, parts : token_part list}\n  | Mn of {attrs : common_attrs, parts : token_part list}\n  | Mo of {attrs : common_attrs, moAttrs : mo_attrs, parts : token_part list}\n  | Mtext of {attrs : common_attrs, parts : token_part list}\n  | Mspace of {attrs : common_attrs, width : length option, height : length option, depth : length option, linebreak : string option}\n  | Ms of {attrs : common_attrs, lquote : string option, rquote : string option, parts : token_part list}\n  | Mrow of {attrs : common_attrs, children : node list}\n  | Mfrac of {attrs : common_attrs, num : node, den : node, linethickness : length option, numalign : halign option, denomalign : halign option, bevelled : bool}\n  | Msqrt of {attrs : common_attrs, children : node list}\n  | Mroot of {attrs : common_attrs, base : node, index : node}\n  | Mstyle of {attrs : common_attrs, children : node list}\n  | Merror of {attrs : common_attrs, children : node list}\n  | Mpadded of {attrs : common_attrs, width : mpadded_dim option, height : mpadded_dim option, depth : mpadded_dim option, lspace : mpadded_dim option, voffset : mpadded_dim option, children : node list}\n  | Mphantom of {attrs : common_attrs, children : node list}\n  | Mfenced of {attrs : common_attrs, openDelim : string, closeDelim : string, separators : string, children : node list}\n  | Menclose of {attrs : common_attrs, notations : enclosure_notation list, children : node list}\n  | Msub of {attrs : common_attrs, base : node, sub : node, subscriptshift : length option}\n  | Msup of {attrs : common_attrs, base : node, sup : node, superscriptshift : length option}\n  | Msubsup of {attrs : common_attrs, base : node, sub : node, sup : node, subscriptshift : length option, superscriptshift : length option}\n  | Munder of {attrs : common_attrs, base : node, under : node, accentunder : bool option}\n  | Mover of {attrs : common_attrs, base : node, over : node, accent : bool option}\n  | Munderover of {attrs : common_attrs, base : node, under : node, over : node, accent : bool option, accentunder : bool option}\n  | Mmultiscripts of {attrs : common_attrs, base : node, postScripts : (node option * node option) list, preScripts : (node option * node option) list}\n  | Mtable of {attrs : common_attrs, tableAttrs : mtable_attrs, rows : mtable_row list}\n  | Maligngroup of {attrs : common_attrs, groupalign : string option}\n  | Malignmark of {attrs : common_attrs, edge : string option}\n  | Mstack of {attrs : common_attrs, stackalign : string option, charalign : string option, position : int option, children : node list}\n  | Mlongdiv of {attrs : common_attrs, longdivstyle : longdiv_style, divisor : node, result : node, stackRows : node list}\n  | Msgroup of {attrs : common_attrs, position : int option, shift : int option, children : node list}\n  | Msrow of {attrs : common_attrs, position : int option, children : node list}\n  | Mscarries of {attrs : common_attrs, position : int option, location : string option, crossout : string option, children : node list}\n  | Mscarry of {attrs : common_attrs, location : string option, crossout : string option, children : node list}\n  | Msline of {attrs : common_attrs, position : int option, length : int option, mslineThickness : length option}\n  | Maction of {attrs : common_attrs, actiontype : string, selection : int, children : node list}\n  | Cn of {attrs : common_attrs, cnType : cn_type, base : int option, parts : string list}\n  | Ci of {attrs : common_attrs, ciType : string option, name : string}\n  | Cs of {attrs : common_attrs, value : string}\n  | Csymbol of {attrs : common_attrs, cd : string option, name : string}\n  | Capply of {attrs : common_attrs, operator : node, qualifiers : content_qualifier list, args : node list}\n  | Cbind of {attrs : common_attrs, operator : node, bvars : bvar list, qualifiers : content_qualifier list, body : node}\n  | Cshare of {attrs : common_attrs, href : string}\n  | Cerror of {attrs : common_attrs, operator : node, args : node list}\n  | Cbytes of {attrs : common_attrs, data : Word8Vector.vector}\n  | Cbuiltin of {attrs : common_attrs, name : string}\n  | Ccontainer of {attrs : common_attrs, kind : string, qualifiers : content_qualifier list, items : node list}\n  | Semantics of {attrs : common_attrs, body : node, annotations : annotation list}\n  | RawElem of Xml.element",
+     "doc": "Unified MathML AST covering ALL 36 Presentation elements, Strict &amp; Pragmatic\nContent MathML, and `<semantics>` Parallel Markup.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-node"
+    },
+    {
+     "kind": "datatype",
+     "name": "mtable_row",
+     "spec": "datatype mtable_row =\n    Mtr of {attrs : common_attrs, cells : mtable_cell list}\n  | Mlabeledtr of {attrs : common_attrs, label : mtable_cell, cells : mtable_cell list}",
+     "doc": "Row element inside an `<mtable>` (`<mtr>` or `<mlabeledtr>`).\n\n",
+     "page": "sig/MATHML_TYPES.md#type-mtable_row"
+    },
+    {
+     "kind": "datatype",
+     "name": "mtable_cell",
+     "spec": "datatype mtable_cell =\n    Mtd of {attrs : common_attrs, rowspan : int, columnspan : int, rowalign : valign option, columnalign : halign option, children : node list}",
+     "doc": "Cell element (`<mtd>`) inside a table row.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-mtable_cell"
+    },
+    {
+     "kind": "datatype",
+     "name": "bvar",
+     "spec": "datatype bvar =\n    Bvar of {attrs : common_attrs, var : node, degree : node option}",
+     "doc": "Bound variable declaration (`<bvar>`) for Content MathML `<bind>` and `<apply>`.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-bvar"
+    },
+    {
+     "kind": "datatype",
+     "name": "content_qualifier",
+     "spec": "datatype content_qualifier =\n    QualBvar of bvar\n  | QualLowlimit of node\n  | QualUplimit of node\n  | QualDegree of node\n  | QualLogbase of node\n  | QualCondition of node\n  | QualDomainOfApp of node\n  | QualMomentAbout of node\n  | QualInterval of node * node",
+     "doc": "Qualifier child of a Pragmatic Content MathML `<apply>` or `<bind>`.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-content_qualifier"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  display : display_mode,\n  dir : direction option,\n  maxwidth : length option,\n  overflow : overflow_mode option,\n  alttext : string option,\n  altimg : string option,\n  cdgroup : string option,\n  attrs : common_attrs,\n  body : node list,\n  xmlDoc : Xml.document option\n}",
+     "doc": "Complete `<math>` document root.\n\n",
+     "page": "sig/MATHML_TYPES.md#type-document"
+    },
+    {
+     "kind": "val",
+     "name": "parseLength",
+     "spec": "val parseLength : string -> length option",
+     "doc": "`parseLength s` parses a MathML length (`em`, `ex`, `px`, `in`, `cm`, `mm`, `pt`, `pc`, `%`, namedspace, or unitless number).\n\n**Example** `case MathmlTypes.parseLength \"1.5em\" of SOME (MathmlTypes.Em _) => true | _ => false`\n\n",
+     "page": "sig/MATHML_TYPES.md#val-parselength"
+    },
+    {
+     "kind": "val",
+     "name": "formatLength",
+     "spec": "val formatLength : length -> string",
+     "doc": "`formatLength l` formats `l` back to canonical MathML syntax.\n\n",
+     "page": "sig/MATHML_TYPES.md#val-formatlength"
+    },
+    {
+     "kind": "val",
+     "name": "lengthToPt",
+     "spec": "val lengthToPt : {emPt : real, exPt : real, refPt : real} -> length -> real",
+     "doc": "`lengthToPt {emPt, exPt, refPt} l` resolves `l` into typographic points (`1 in = 72 pt`, `1 px = 0.75 pt`).\n\n",
+     "page": "sig/MATHML_TYPES.md#val-lengthtopt"
+    },
+    {
+     "kind": "val",
+     "name": "parseMpaddedDim",
+     "spec": "val parseMpaddedDim : string -> mpadded_dim option",
+     "doc": "`parseMpaddedDim s` parses a MathML `<mpadded>` pseudo-unit dimension (e.g., `\"+0.5em\"`, `\"2width\"`, `\"+1height\"`).\n\n",
+     "page": "sig/MATHML_TYPES.md#val-parsempaddeddim"
+    },
+    {
+     "kind": "val",
+     "name": "formatMpaddedDim",
+     "spec": "val formatMpaddedDim : mpadded_dim -> string",
+     "doc": "`formatMpaddedDim d` formats `d` as an `<mpadded>` attribute string.\n\n",
+     "page": "sig/MATHML_TYPES.md#val-formatmpaddeddim"
+    },
+    {
+     "kind": "val",
+     "name": "parseEnclosure",
+     "spec": "val parseEnclosure : string -> enclosure_notation",
+     "doc": "`parseEnclosure s` parses a single `<menclose>` notation keyword.\n\n",
+     "page": "sig/MATHML_TYPES.md#val-parseenclosure"
+    },
+    {
+     "kind": "val",
+     "name": "enclosureToString",
+     "spec": "val enclosureToString : enclosure_notation -> string",
+     "doc": "`enclosureToString e` formats an `<menclose>` notation keyword.\n\n",
+     "page": "sig/MATHML_TYPES.md#val-enclosuretostring"
+    },
+    {
+     "kind": "val",
+     "name": "parseLongdivStyle",
+     "spec": "val parseLongdivStyle : string -> longdiv_style",
+     "doc": "`parseLongdivStyle s` parses a `<mlongdiv longdivstyle=\"...\">` keyword.\n\n",
+     "page": "sig/MATHML_TYPES.md#val-parselongdivstyle"
+    },
+    {
+     "kind": "val",
+     "name": "longdivStyleToString",
+     "spec": "val longdivStyleToString : longdiv_style -> string",
+     "doc": "`longdivStyleToString s` formats a `longdiv_style` keyword.\n\n",
+     "page": "sig/MATHML_TYPES.md#val-longdivstyletostring"
+    },
+    {
+     "kind": "val",
+     "name": "tokenText",
+     "spec": "val tokenText : token_part list -> string",
+     "doc": "`tokenText parts` concatenates all text and `<mglyph alt>` segments in `parts`.\n\n",
+     "page": "sig/MATHML_TYPES.md#val-tokentext"
+    },
+    {
+     "kind": "val",
+     "name": "attrsOf",
+     "spec": "val attrsOf : node -> common_attrs",
+     "doc": "`attrsOf n` returns the `common_attrs` of `n` (or `emptyAttrs` for `RawElem`).\n\n",
+     "page": "sig/MATHML_TYPES.md#val-attrsof"
+    }
+   ]
+  },
+  "MATHML_VALIDATE": {
+   "doc": "Multi-profile W3C MathML validator combining embedded normative RELAX NG\nschemas (`lib/relaxng`) with semantic arity, `<share>` cycle, MathML 4.0\n`intent`/`$arg`, and unsafe-`href` checks.\n\n**See also** `MATHML_TYPES`, `MATHML_INTENT`, `RELAX_NG`\n\n",
+   "page": "sig/MATHML_VALIDATE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "severity",
+     "spec": "datatype severity = Error | Warning",
+     "doc": "Validation diagnostic severity.\n\n",
+     "page": "sig/MATHML_VALIDATE.md#type-severity"
+    },
+    {
+     "kind": "type",
+     "name": "diagnostic",
+     "spec": "type diagnostic = {\n  severity : severity,\n  code : string,\n  path : string,\n  message : string\n}",
+     "doc": "Structured validation diagnostic.\n\n",
+     "page": "sig/MATHML_VALIDATE.md#type-diagnostic"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : MathmlTypes.profile -> MathmlTypes.document -> diagnostic list",
+     "doc": "`validate profile doc` validates `doc` against `profile` (`MathmlCore`, `Mathml3Presentation`, `Mathml3StrictContent`, `Mathml3Full`, `Mathml4`).\n\n",
+     "page": "sig/MATHML_VALIDATE.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "validateXml",
+     "spec": "val validateXml : MathmlTypes.profile -> Xml.document -> diagnostic list",
+     "doc": "`validateXml profile xmlDoc` validates raw `xmlDoc` against the embedded RELAX NG schema for `profile` plus semantic checks.\n\n",
+     "page": "sig/MATHML_VALIDATE.md#val-validatexml"
+    },
+    {
+     "kind": "val",
+     "name": "isValid",
+     "spec": "val isValid : MathmlTypes.profile -> MathmlTypes.document -> bool",
+     "doc": "`isValid profile doc` returns `true` iff `validate profile doc` reports zero `Error` diagnostics.\n\n**Example** `MathmlValidate.isValid MathmlTypes.MathmlCore (MathmlXml.parse \"<math xmlns=\\\"http://www.w3.org/1998/Math/MathML\\\"><mfrac><mi>a</mi><mi>b</mi></mfrac></math>\")`\n\n",
+     "page": "sig/MATHML_VALIDATE.md#val-isvalid"
+    }
+   ]
+  },
+  "MATHML_XML": {
+   "doc": "W3C MathML 3.0, MathML Core, and MathML 4.0 XML parser, serializer,\nwhitespace normalizer, `<mfenced>` expander, and parallel-markup `id`/`xref`\nnavigator built over `lib/xml` and `lib/entities`.\n\n**See also** `MATHML_TYPES`, `MATHML_BUILD`, `XML`, `ENTITIES`\n\n",
+   "page": "sig/MATHML_XML.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "ns_mode",
+     "spec": "datatype ns_mode =\n    DefaultNamespace\n  | PrefixedNamespace of string\n  | NoNamespace",
+     "doc": "XML namespace emission mode for serialization.\n\n",
+     "page": "sig/MATHML_XML.md#type-ns_mode"
+    },
+    {
+     "kind": "type",
+     "name": "parse_options",
+     "spec": "type parse_options = {\n  limits : MathmlLimits.limits,\n  htmlEntities : bool,\n  normalizeWhitespace : bool\n}",
+     "doc": "Options controlling `parseWith`.\n\n",
+     "page": "sig/MATHML_XML.md#type-parse_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultParseOptions",
+     "spec": "val defaultParseOptions : parse_options",
+     "doc": "Default strict XML parsing options (`XmlConfig.W3cCatalog`, section 2.1.7 whitespace normalization enabled).\n\n",
+     "page": "sig/MATHML_XML.md#val-defaultparseoptions"
+    },
+    {
+     "kind": "val",
+     "name": "htmlParseOptions",
+     "spec": "val htmlParseOptions : parse_options",
+     "doc": "HTML5 / MathML Core fragment parsing options (pre-seeds all 2,125 `Entities.entries`).\n\n",
+     "page": "sig/MATHML_XML.md#val-htmlparseoptions"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : parse_options -> string -> MathmlTypes.document",
+     "doc": "`parseWith opts src` parses MathML XML string `src` under `opts`.\n\n**Raises** `MathmlError.Error` (`XmlError`, `AttributeError`, `LimitExceeded`) on malformed XML or resource breach.\n\n",
+     "page": "sig/MATHML_XML.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> MathmlTypes.document",
+     "doc": "`parse src` parses strict MathML XML string `src` under `defaultParseOptions`.\n\n**Example** `length (#body (MathmlXml.parse \"<math><mi>x</mi></math>\")) = 1`\n\n",
+     "page": "sig/MATHML_XML.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseHtmlFragment",
+     "spec": "val parseHtmlFragment : string -> MathmlTypes.document",
+     "doc": "`parseHtmlFragment src` parses a DTD-less HTML5 / MathML Core fragment resolving all 2,125 HTML5/MathML named character entities.\n\n",
+     "page": "sig/MATHML_XML.md#val-parsehtmlfragment"
+    },
+    {
+     "kind": "val",
+     "name": "parseXml",
+     "spec": "val parseXml : MathmlLimits.limits -> Xml.document -> MathmlTypes.document",
+     "doc": "`parseXml limits xmlDoc` converts a parsed `Xml.document` into a `MathmlTypes.document`.\n\n",
+     "page": "sig/MATHML_XML.md#val-parsexml"
+    },
+    {
+     "kind": "val",
+     "name": "parseElement",
+     "spec": "val parseElement : MathmlLimits.limits -> Xml.element -> MathmlTypes.node",
+     "doc": "`parseElement limits elem` parses a `<math>` or subexpression `Xml.element`.\n\n",
+     "page": "sig/MATHML_XML.md#val-parseelement"
+    },
+    {
+     "kind": "val",
+     "name": "toXml",
+     "spec": "val toXml : {namespaceMode : ns_mode} -> MathmlTypes.document -> Xml.document",
+     "doc": "`toXml {namespaceMode} doc` serializes `doc` into an `Xml.document`.\n\n",
+     "page": "sig/MATHML_XML.md#val-toxml"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : MathmlTypes.document -> string",
+     "doc": "`toString doc` serializes `doc` to compact XML with default MathML namespace.\n\n",
+     "page": "sig/MATHML_XML.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toPrettyString",
+     "spec": "val toPrettyString : int -> MathmlTypes.document -> string",
+     "doc": "`toPrettyString width doc` pretty-prints `doc` at column `width`.\n\n",
+     "page": "sig/MATHML_XML.md#val-toprettystring"
+    },
+    {
+     "kind": "val",
+     "name": "toHtmlString",
+     "spec": "val toHtmlString : MathmlTypes.document -> string",
+     "doc": "`toHtmlString doc` serializes `doc` as an HTML5-embeddable `<math>` fragment (without XML declaration or namespace clutter).\n\n",
+     "page": "sig/MATHML_XML.md#val-tohtmlstring"
+    },
+    {
+     "kind": "val",
+     "name": "expandMfenced",
+     "spec": "val expandMfenced : MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`expandMfenced node` recursively expands every `<mfenced>` element into its normative MathML 3.0 section 3.3.8.1 `<mrow>`/`<mo>` form.\n\n",
+     "page": "sig/MATHML_XML.md#val-expandmfenced"
+    },
+    {
+     "kind": "val",
+     "name": "findById",
+     "spec": "val findById : MathmlTypes.document * string -> MathmlTypes.node option",
+     "doc": "`findById (doc, id)` finds the first node in `doc` carrying `id = SOME id` (for parallel markup and `<share>` resolution).\n\n",
+     "page": "sig/MATHML_XML.md#val-findbyid"
+    },
+    {
+     "kind": "val",
+     "name": "resolveXref",
+     "spec": "val resolveXref : MathmlTypes.document * MathmlTypes.node -> MathmlTypes.node option",
+     "doc": "`resolveXref (doc, node)` follows `#xref` on `node` to its linked node in `doc`, if present.\n\n",
+     "page": "sig/MATHML_XML.md#val-resolvexref"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MathmlBuild": "MATHML_BUILD",
+  "MathmlContent": "MATHML_CONTENT",
+  "MathmlCss": "MATHML_CSS",
+  "MathmlDraw": "MATHML_DRAW",
+  "MathmlError": "MATHML_ERROR",
+  "MathmlEval": "MATHML_EVAL",
+  "MathmlIntent": "MATHML_INTENT",
+  "MathmlLatex": "MATHML_LATEX",
+  "MathmlLayout": "MATHML_LAYOUT",
+  "MathmlLimits": "MATHML_LIMITS",
+  "MathmlOpDict": "MATHML_OP_DICT",
+  "MathmlTypes": "MATHML_TYPES",
+  "MathmlValidate": "MATHML_VALIDATE",
+  "MathmlXml": "MATHML_XML"
+ }
+}

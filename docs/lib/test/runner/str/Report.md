@@ -1,6 +1,6 @@
 # structure Report
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; [Structures](../structures.md) &rsaquo; **Report**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **Report**
 
 |  |  |
 | --- | --- |

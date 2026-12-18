@@ -1,6 +1,6 @@
 # signature TERMINAL_SESSION
 
-[Terminal](../README.md) &rsaquo; Terminals &rsaquo; **TERMINAL_SESSION**
+[Terminal](../README.md) &rsaquo; Text and terminals &rsaquo; **TERMINAL_SESSION**
 
 |  |  |
 | --- | --- |

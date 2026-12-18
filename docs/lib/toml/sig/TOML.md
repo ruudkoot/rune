@@ -1,6 +1,6 @@
 # signature TOML
 
-[TOML](../README.md) &rsaquo; TOML &rsaquo; **TOML**
+[TOML](../README.md) &rsaquo; Data formats &rsaquo; **TOML**
 
 |  |  |
 | --- | --- |
@@ -278,7 +278,7 @@ val writeFile : TomlConfig.emit_config -> string -> value -> unit
 ```
 
 `writeFile opts path v` atomically writes `v` to `path` via sibling temp
-file, [`Posix.IO.fsync`](../../basis/sig/POSIX_IO.md#val-fsync), and [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename).
+file and atomic rename ([`FileIo.writeBytesAtomic`](../../io/sig/FILE_IO.md#val-writebytesatomic)).
 
 ### <a name="val-todoc"></a>`toDoc`
 

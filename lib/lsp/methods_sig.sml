@@ -1,6 +1,6 @@
 (* The pinned Language Server Protocol method and property inventory.
 
-   Area: Protocols *)
+   Area: Networking and protocols *)
 signature LSP_METHODS =
 sig
   (* Which peer sends a protocol message. *)

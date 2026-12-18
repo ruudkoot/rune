@@ -143,7 +143,7 @@ struct
                 (CharBuf.pushChar (buf, #"]");
                  scanBracketed (startSp, i + 2, line, col + 2, buf))
               else
-                (TokBracketed (CharBuf.contents buf), i + 1, line, col + 1)
+                (TokBracketed (CharBuf.toString buf), i + 1, line, col + 1)
             else
               let val (i', l', c') = adv (i, line, col)
               in
@@ -163,7 +163,7 @@ struct
                 (CharBuf.pushChar (buf, quoteChar);
                  scanQuoted (quoteChar, startSp, i + 2, line, col + 2, buf))
               else
-                (TokString (CharBuf.contents buf), i + 1, line, col + 1)
+                (TokString (CharBuf.toString buf), i + 1, line, col + 1)
             else
               let val (i', l', c') = adv (i, line, col)
               in

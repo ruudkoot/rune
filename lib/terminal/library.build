@@ -4,9 +4,9 @@
    lib/unicode, for UTF-8 and the widths of what it draws: *)
 requires collections unicode end
 (* exports: what the library's clients use (tools/migrate; docs/build.md, Migrating a tree) *)
-exports (structure Device, structure Emulator, structure History, structure Key, structure LineEdit,
+exports (structure Device, structure Emulator, structure PromptHistory, structure Key, structure LineEdit,
          structure PosixDevice, structure Style, structure TerminalSession, signature DEVICE,
-         signature EMULATOR, signature HISTORY, signature KEY, signature LINE_EDIT, signature STYLE,
+         signature EMULATOR, signature PROMPT_HISTORY, signature KEY, signature LINE_EDIT, signature STYLE,
          signature TERMINAL_SESSION, functor LineEditFn, functor TerminalSessionFn)
 (* A file that every compiler of tests/lib/run-hosts.sh builds is
    "demand"; one that names Rune's own Terminal is "host=no" as well. *)

@@ -1,0 +1,1 @@
+`==` is non-associative (infix 4), so `a == b == c` needs parentheses

@@ -43,9 +43,26 @@ struct
     fromString cfg (Substring.string ss)
 
   fun fromBinStream (cfg : IniConfig.config) (ins : BinIO.instream) : reader =
-    fromChunks cfg (fn () =>
-      let val chunk = BinIO.inputN (ins, 65536)
-      in if Word8Vector.length chunk = 0 then NONE else SOME (Word8VectorSlice.full chunk) end)
+    let
+      val maxB = Option.map IntInf.fromInt (#maxInputBytes (IniConfig.limitsOf cfg))
+      val pb = PullBuf.fromInstream {instream = ins, chunkSize = 65536, maxBytes = maxB}
+    in
+      fromChunks cfg (fn () =>
+        let
+          val chunk =
+            PullBuf.takeUpTo (pb, 65536)
+            handle PullBuf.StreamLimitExceeded {limit} =>
+              raise IniPos.IniError {
+                category = IniPos.Limit,
+                code = "L001",
+                message = "input size exceeds maxInputBytes (" ^ IntInf.toString limit ^ ")",
+                span = {source = IniConfig.sourceNameOf cfg, startPos = IniPos.start, endPos = IniPos.start},
+                context = NONE
+              }
+        in
+          if Word8Vector.length chunk = 0 then NONE else SOME (Word8VectorSlice.full chunk)
+        end)
+    end
 
   fun fromTextStream (cfg : IniConfig.config) (ins : TextIO.instream) : reader =
     fromChunks cfg (fn () =>

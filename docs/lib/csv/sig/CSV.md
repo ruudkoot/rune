@@ -1,6 +1,6 @@
 # signature CSV
 
-[Csv](../README.md) &rsaquo; Text &rsaquo; **CSV**
+[Csv](../README.md) &rsaquo; Text and terminals &rsaquo; **CSV**
 
 |  |  |
 | --- | --- |

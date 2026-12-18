@@ -5,16 +5,16 @@
    streams works without overflow or heap allocation. Line and column numbers
    are 1-based, with columns counted in Unicode scalar values.
 
-   Area: YAML *)
+   Area: Data formats *)
 signature YAML_POS =
 sig
-  (* A point in a YAML input stream: 0-based byte offset and 1-based line
-     and column. *)
-  type pos = {byteOffset : int, line : int, column : int}
+  (* A point in a YAML input stream: 0-based `IntInf.int` byte offset, 0 bit
+     offset, and 1-based line and column. *)
+  type pos = SourcePos.pos
 
   (* A source range between `startPos` and `endPos`, optionally tagged with
      a file or stream name. *)
-  type span = {source : string option, startPos : pos, endPos : pos}
+  type span = SourcePos.span
 
   (* Classification of a YAML error. *)
   datatype error_category =
@@ -36,13 +36,7 @@ sig
 
   (* A structured YAML error carrying category, short machine code, human
      message, source span, and optional context note. *)
-  type error = {
-    category : error_category,
-    code : string,
-    message : string,
-    span : span,
-    context : string option
-  }
+  type error = error_category SourcePos.diagnostic
 
   (* Raised by YAML parsers, schema resolvers, editors, combinators, and
      emitters. *)

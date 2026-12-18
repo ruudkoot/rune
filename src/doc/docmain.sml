@@ -33,11 +33,12 @@ struct
     \  --title TEXT    the title of the pages when the library has no README.md.\n\
     \                  A README.md that begins with a heading names the library,\n\
     \                  and that heading is the title; TEXT then has to be the same\n\
-    \  --overview DIR  write DIR/README.md, the overview of the libraries named\n\
-    \                  with --library-page, grouped by the Area of each\n\
-    \                  library's README.md, and stop; with --check, fail if\n\
-    \                  it is not what would be written. A library's row is the\n\
-    \                  heading of that file and its first paragraph\n\
+    \  --overview DIR  write DIR/README.md and DIR/index/*.md, the overview and\n\
+    \                  global identifier index of the libraries named with\n\
+    \                  --library-page, grouped by the Area of each library's\n\
+    \                  README.md, and stop; with --check, fail if they are not\n\
+    \                  what would be written. A library's row is the heading of\n\
+    \                  that file and its first paragraph\n\
     \  --library-page NAME [REL]\n\
     \                  one library of that overview: NAME as --library takes it,\n\
     \                  and REL the directory of its pages under DIR (NAME, when\n\
@@ -563,34 +564,50 @@ struct
          println ("runedoc: wrote the palette to " ^ dir); OS.Process.success)
     end
 
-  (* --overview: DIR/README.md, one row per --library-page. Unlike a library's
-     tree, this writes that one file and leaves the libraries' pages beside it. *)
+  (* --overview: DIR/README.md (one row per --library-page) and DIR/index/*.md
+     (one global index over all listed libraries). Unlike a library's tree,
+     this leaves the libraries' pages beside them untouched and prunes stale
+     files only inside DIR/index/. *)
   fun writeOverview (dir : string) : OS.Process.status =
     let
       val pages = !libraryPages
       val () = if List.null pages then raise Usage "--overview needs --library-page NAME" else ()
-      val text =
-        DocSite.librariesPage
+      val {readme, index} =
+        DocSite.overview
           (List.map (fn (name, rel) => {name = name, dir = directoryOf name, rel = rel}) pages)
         handle BasisManifest.Usage why => raise Usage why
       val status = report ()
-      val path = dir ^ "/README.md"
-      fun read p =
-        let val i = TextIO.openIn p in TextIO.inputAll i before TextIO.closeIn i end
-        handle IO.Io _ => ""
+      val readmePath = dir ^ "/README.md"
+      val indexDir = dir ^ "/index"
+      val totalFiles = 1 + List.length index
     in
       if not (OS.Process.isSuccess status) then status
       else if !check then
-        if read path = text then
-          (println ("runedoc: " ^ path ^ " is up to date"); OS.Process.success)
-        else
-          (eprintln ("runedoc: " ^ path ^ " is not what the sources give (run `make docs`)");
-           OS.Process.failure)
+        let
+          val readmeDiff =
+            case DocSite.readFile readmePath of
+              NONE => [readmePath ^ " is missing"]
+            | SOME t => if t = readme then [] else [readmePath ^ " is out of date"]
+          val differences = readmeDiff @ DocSite.check (indexDir, index)
+        in
+          case differences of
+            [] => (println ("runedoc: " ^ dir ^ " overview is up to date (" ^ Int.toString totalFiles ^ " files)");
+                   OS.Process.success)
+          | _ => (List.app eprintln differences;
+                  eprintln ("runedoc: " ^ dir ^ " overview is not what the sources give (run `make docs`)");
+                  OS.Process.failure)
+        end
       else
-        ((OS.FileSys.mkDir dir handle OS.SysErr _ => ());
-         if read path = text then ()
-         else let val outs = TextIO.openOut path in TextIO.output (outs, text); TextIO.closeOut outs end;
-         println ("runedoc: wrote " ^ path);
+        (DocSite.makeDirs dir;
+         DocSite.writeAtomic (readmePath, readme);
+         if List.null index then
+           if DocSite.isDir indexDir then
+             (DocSite.write (indexDir, []);
+              (OS.FileSys.rmDir indexDir handle OS.SysErr _ => ()))
+           else ()
+         else
+           DocSite.write (indexDir, index);
+         println ("runedoc: wrote " ^ Int.toString totalFiles ^ " overview files to " ^ dir);
          OS.Process.success)
     end
 

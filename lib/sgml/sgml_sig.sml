@@ -141,8 +141,8 @@ sig
   (* `toBytes wcfg enc d` serializes `d` and encodes it with `lib/encoding`. *)
   val toBytes : write_config -> Encoding.scheme -> document -> Word8Vector.vector
 
-  (* `writeFile wcfg path d` atomically persists `d` to `path` via temp file,
-     `Posix.IO.fsync`, and `OS.FileSys.rename`. *)
+  (* `writeFile wcfg path d` atomically persists `d` to `path` via
+     `FileIo.writeBytesAtomic`. *)
   val writeFile : write_config -> string -> document -> unit
 
   (* ---- Syntax-annotated Wadler-Lindig Pretty layout (`lib/pretty`) ---- *)

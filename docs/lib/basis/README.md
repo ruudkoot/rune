@@ -28,7 +28,7 @@ as optional, because a program that uses them is not bound to run on every
 implementation. Every optional part is there, [`Windows`](str/Windows.md) too, whose calls of
 the system answer on Windows only.
 
-[How to read these pages](../conventions.md) &middot; [the top-level environment](top-level.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [types that are one type](types.md) &middot; [readings of the specification](readings.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md) [y](index/y.md) [z](index/z.md) [symbols](index/symbols.md)
+[How to read these pages](../conventions.md) &middot; [the top-level environment](top-level.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [types that are one type](types.md) &middot; [readings of the specification](readings.md) &middot; [what is documented](coverage.md)
 
 ## Sequences
 
@@ -70,6 +70,7 @@ the system answer on Windows only.
 | [`NET_HOST_DB`](sig/NET_HOST_DB.md) | The host database: turning a host name into an address, and back. | optional |
 | [`NET_PROT_DB`](sig/NET_PROT_DB.md) | The protocol database: turning the name of a network protocol into its number, and back. | optional |
 | [`NET_SERV_DB`](sig/NET_SERV_DB.md) | The service database: turning the name of a network service into its port, and back. | optional |
+| [`NET_SYS`](sig/NET_SYS.md) | The system's networking calls as Rune's runtime makes them, for the networking library (lib/net; docs/plans/lib/net.md, Part A): sockets that are closed on exec from the start, data moved in place, addresses in one encoding whatever the system, options by Rune's numbers, and waits that the user's interrupt ends. | extension |
 | [`OS`](sig/OS.md) | The operating system: its errors, its file system, its paths, its processes and its I/O descriptors, gathered into one structure. | required |
 | [`OS_FILE_SYS`](sig/OS_FILE_SYS.md) | The file system: reading directories, moving about in them, and asking what a file is and when it changed. | required |
 | [`OS_IO`](sig/OS_IO.md) | Descriptors of open files, devices, pipes and sockets, and waiting until some of them are ready for input or output. | required |

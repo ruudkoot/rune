@@ -1,0 +1,9 @@
+(* Shared Microsoft RIFF/RIFX and EBU Tech 3306 RF64/ds64 chunked container
+   codec with LIST/INFO metadata over lib/binary and lib/encoding
+   (docs/plans/lib/audio.md, M1). Rune-only (D4). *)
+requires binary unicode encoding end
+exports (signature RIFF, structure Riff)
+annotate "demand" in
+  riff_sig.sml
+  riff.sml
+end

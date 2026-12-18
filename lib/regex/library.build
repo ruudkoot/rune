@@ -5,7 +5,6 @@
 requires collections unicode end
 exports (structure Regex, signature REGEX)
 annotate "demand" in
-  regex_unicode_data.sml
   regex_class.sml
   regex_ast.sml
   regex_vm.sml

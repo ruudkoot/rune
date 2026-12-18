@@ -39,7 +39,7 @@ struct
             ],
             unknownExtensions = []}),
           ("signatureAlgorithm", Asn1Codec.VOid (Asn1Oid.parse "1.2.840.113549.1.1.11")),
-          ("signatureValue", Asn1Codec.VBitString {bytes = valOf (Hex.decodeBytes "A1B2C3D4"), unusedBits = 0})
+          ("signatureValue", Asn1Codec.VBitString {bytes = valOf (Hex.decode "A1B2C3D4"), unusedBits = 0})
         ],
         unknownExtensions = []
       }
@@ -47,8 +47,8 @@ struct
       val pem = Asn1.encodePem {label = "CERTIFICATE", headers = [], bytes = der}
       val uper = Asn1Codec.transcode {target = tgt, from = Asn1Config.der, to = Asn1Config.forRule Asn1Config.Uper, bytes = der}
       val coer = Asn1Codec.transcode {target = tgt, from = Asn1Config.der, to = Asn1Config.forRule Asn1Config.Coer, bytes = der}
-      val jer = Json.encode (Asn1Codec.toJson tgt cert)
-      val xer = Xml.toString (Asn1Codec.toCanonicalXml tgt cert)
+      val jer = Json.encode (Asn1Jer.toJson tgt cert)
+      val xer = Xml.toString (Asn1Xer.toCanonicalXml tgt cert)
       val back = Asn1Codec.decodeDer tgt (Asn1Codec.transcode {
         target = tgt, from = Asn1Config.forRule Asn1Config.Uper, to = Asn1Config.der, bytes = uper})
     in

@@ -2,7 +2,7 @@
    for equational, rewrite, propositional, and lambda proofs, plus Graphviz DOT
    diagrams for FOL refutations, Kripke models, ROBDDs, and congruence graphs.
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature PROOF_EXPORT =
 sig
   (* `birkhoffToRocq spec` emits a self-contained Rocq/Coq 9.3.0 `.v` file checking `#proof spec`.

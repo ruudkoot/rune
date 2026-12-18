@@ -356,10 +356,10 @@
     },
     {
      "kind": "val",
-     "name": "Buffer.freeze",
-     "spec": "val freeze : buffer -> t",
-     "doc": "`freeze buf` turns `buf` into an immutable compact `Image.t`.\n\n**Example** `let val b = create {width = 1, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque} val () = setRgba8 (b, 0, 0, (0w99, 0w99, 0w99, 0w255)) in #1 (Image.getRgba8 (freeze b, 0, 0)) = 0w99 end`\n\n",
-     "page": "sig/IMAGE.md#val-buffer.freeze"
+     "name": "Buffer.withBuffer",
+     "spec": "val withBuffer : {\n  width : int, height : int, layout : pixel_layout,\n  colorSpace : color_space, alpha : alpha_mode\n} -> (buffer -> unit) -> t",
+     "doc": "`withBuffer spec f` allocates a zero-initialized mutable pixel buffer for `spec`, passes it to `f`, and returns the resulting immutable compact `Image.t`.\n\n**Raises** `ImageError` if any image descriptor invariant is violated.\n\n**Example** `let val img = withBuffer {width = 1, height = 1, layout = Gray8, colorSpace = SGray, alpha = Opaque} (fn b => setRgba8 (b, 0, 0, (0w99, 0w99, 0w99, 0w255))) in #1 (Image.getRgba8 (img, 0, 0)) = 0w99 end`\n\n",
+     "page": "sig/IMAGE.md#val-buffer.withbuffer"
     },
     {
      "kind": "val",
@@ -529,10 +529,80 @@
      "page": "sig/IMAGE_CONVERT.md#val-maxchanneldiff"
     }
    ]
+  },
+  "IMAGE_PROBE": {
+   "doc": "Codec-free O(1) raster header dimension prober (`lib/image`).\n\nInspects PNG IHDR, JPEG SOF, and TIFF IFD headers directly over `lib/binary`\nso `lib/ooxml` and `lib/odf` can query embedded image dimensions without\npulling in `lib/png`, `lib/jpeg`, or `lib/tiff`.\n\n",
+   "page": "sig/IMAGE_PROBE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "format",
+     "spec": "datatype format = FormatPng | FormatJpeg | FormatTiff",
+     "doc": "Recognized raster container format.\n\n",
+     "page": "sig/IMAGE_PROBE.md#type-format"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {\n  format : format,\n  width : int,\n  height : int,\n  dpiX : real option,\n  dpiY : real option\n}",
+     "doc": "Header metadata extracted without decompressing pixel data.\n\n",
+     "page": "sig/IMAGE_PROBE.md#type-info"
+    },
+    {
+     "kind": "val",
+     "name": "probe",
+     "spec": "val probe : Word8Vector.vector -> info option",
+     "doc": "`probe bytes` inspects the leading header bytes of `bytes`, returning `SOME info` if recognized, or `NONE`.\n\n**Example** `not (Option.isSome (ImageProbe.probe (Byte.stringToBytes \"not-an-image\")))`\n\n",
+     "page": "sig/IMAGE_PROBE.md#val-probe"
+    }
+   ]
+  },
+  "IMAGE_RESAMPLE": {
+   "doc": "High-quality raster image resampling (`lib/image`), symmetric with\n`AudioResample` in `lib/audio`.\n\nPerforms separable two-pass filtering in linear light\nwith premultiplied alpha so dark halos never bleed across transparent edges.\n\n",
+   "page": "sig/IMAGE_RESAMPLE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "filter",
+     "spec": "datatype filter =\n    Nearest\n  | Box\n  | Bilinear\n  | BicubicCatmullRom\n  | MitchellNetravali\n  | Lanczos3",
+     "doc": "Resampling reconstruction kernel.\n\n",
+     "page": "sig/IMAGE_RESAMPLE.md#type-filter"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  filter : filter,\n  linearLight : bool,\n  premultiplyAlpha : bool\n}",
+     "doc": "Resampling options controlling filter kernel, alpha handling, and linear-light processing.\n\n",
+     "page": "sig/IMAGE_RESAMPLE.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default high-quality resampling options (`Lanczos3`, linear light, premultiplied alpha).\n\n",
+     "page": "sig/IMAGE_RESAMPLE.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "resize",
+     "spec": "val resize : {width : int, height : int} -> Image.t -> Image.t",
+     "doc": "`resize {width, height} img` resizes `img` to `width x height` using `defaultOptions`.\n\nRaises `ImageError` (`InvalidDimensions`) if `width <= 0` or `height <= 0`.\n\n",
+     "page": "sig/IMAGE_RESAMPLE.md#val-resize"
+    },
+    {
+     "kind": "val",
+     "name": "resizeWith",
+     "spec": "val resizeWith : options -> {width : int, height : int} -> Image.t -> Image.t",
+     "doc": "`resizeWith opts {width, height} img` resizes `img` under `opts`.\n\n",
+     "page": "sig/IMAGE_RESAMPLE.md#val-resizewith"
+    }
+   ]
   }
  },
  "structures": {
   "Image": "IMAGE",
-  "ImageConvert": "IMAGE_CONVERT"
+  "ImageConvert": "IMAGE_CONVERT",
+  "ImageProbe": "IMAGE_PROBE",
+  "ImageResample": "IMAGE_RESAMPLE"
  }
 }

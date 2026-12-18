@@ -1,0 +1,232 @@
+(* run: alone *)
+(* JoinRec, a join point whose body jumps to it too: a loop (mid-proposals M4). No pass makes one yet, so these are
+   written here, and go through every pass at -O0 to -O2 (at lint level 3, each stage's Mid read back), to both
+   targets and to tier 2. Lower makes each a loop whose head is a block after its scope's and before its body's, and
+   carries round it, as parameters of the head, what its body reads of the variables bound before it; Simplify takes a
+   JoinRec its body never jumps to as a Join, and drops one its scope never jumps to.
+   gsum: a loop carrying an int (v101) and the parts of a tuple not made (v103, of which its body takes a field);
+   gbox: one carrying a value of a datatype whose fields alone it takes (v932, a decon not made, carried as the value
+   v931, whose tag LowShapes knows at the head, since the jump back passes it on unchanged);
+   greal: one carrying a real; gnest: one inside another, which the inner one's body jumps to, so that the inner one
+   carries what the outer one does (v301, read only by the outer one) as well as what it reads itself; ghandled: a
+   handler in a loop's body, its region and its handler each jumping back; gunder: a loop in a handler's region,
+   which a call in it leaves by a raise; gonce: one whose body never jumps back; gnever: one nothing jumps to (its body
+   would loop for ever); grefs: a ref read and set round a loop (Refs gives it to the loop's head as a value);
+   gwhole: a tuple not made that the loop needs whole, made where it is entered; gmk: a loop in a closure, which reads
+   what the closure captures. *)
+(datatype shape () (0 "Dot") (1 "Box" : int * int))
+(val gE : exncon (return (newexn "E")))
+(funs
+  (fn gputi ((v1 : string * int)) : unit "puti"
+    (let (v2 : string) (select 0 v1)
+    (let (v3 : int) (select 1 v1)
+    (let (v4 : string) (prim int_to_string v3 : int -> string)
+    (let (v5 : string) (prim string_concat v2 v4 : (string * string) -> string)
+    (let (v6 : string) (prim string_concat v5 "\n" : (string * string) -> string)
+    (return (prim print v6 : string -> unit)))))))))
+(funs
+  (fn gcheck ((v11 : int)) : int "check"
+    (let (v12 : bool) (prim poly_eq v11 3 : (int * int) -> bool)
+    (if v12
+      (let (v13 : exn) (mkexn gE v11)
+      (raise v13))
+      (return v11)))))
+(funs
+  (fn gsum ((v101 : int)) : int "sum"
+    (let (v102 : int) (prim int_mul v101 2 : (int * int) -> int)
+    (let (v103 : int * int) (tuple 3 v102)
+    (joinrec j1 ((v104 : int) (v105 : int))
+      (let (v106 : bool) (prim int_gt v104 v101 : (int * int) -> bool)
+      (if v106
+        (return v105)
+        (let (v107 : int) (select 1 v103)
+        (let (v108 : int) (prim int_add v107 3 : (int * int) -> int)
+        (let (v109 : int) (prim int_add v105 v104 : (int * int) -> int)
+        (let (v110 : int) (prim int_add v109 v108 : (int * int) -> int)
+        (let (v111 : int) (prim int_add v104 1 : (int * int) -> int)
+        (jump j1 v111 v110))))))))
+      (jump j1 1 0))))))
+(funs
+  (fn gbox ((v931 : shape)) : int "box"
+    (case v931
+      (1
+        (let (v932 : int * int) (decon 1 v931 : shape)
+        (joinrec j12 ((v933 : int) (v934 : int))
+          (let (v935 : bool) (prim int_gt v933 2 : (int * int) -> bool)
+          (if v935
+            (return v934)
+            (let (v936 : int) (select 0 v932)
+            (let (v937 : int) (select 1 v932)
+            (let (v938 : int) (prim int_mul v936 v937 : (int * int) -> int)
+            (let (v939 : int) (prim int_add v934 v938 : (int * int) -> int)
+            (let (v940 : int) (prim int_add v933 1 : (int * int) -> int)
+            (jump j12 v940 v939))))))))
+          (jump j12 0 0))))
+      (else (return 0)))))
+(funs
+  (fn greal ((v201 : real)) : string "real"
+    (let (v202 : real) (prim real_mul v201 0.5 : (real * real) -> real)
+    (joinrec j2 ((v203 : int) (v204 : real))
+      (let (v205 : bool) (prim int_lt v203 3 : (int * int) -> bool)
+      (if v205
+        (let (v206 : real) (prim real_add v204 v202 : (real * real) -> real)
+        (let (v207 : int) (prim int_add v203 1 : (int * int) -> int)
+        (jump j2 v207 v206)))
+        (return (prim real_to_string v204 : real -> string))))
+      (jump j2 0 v201)))))
+(funs
+  (fn gnest ((v301 : int)) : int "nest"
+    (let (v302 : int) (prim int_add v301 100 : (int * int) -> int)
+    (joinrec j3 ((v303 : int) (v304 : int))
+      (let (v305 : bool) (prim int_gt v303 v301 : (int * int) -> bool)
+      (if v305
+        (return v304)
+        (joinrec j4 ((v306 : int) (v307 : int))
+          (let (v308 : bool) (prim int_gt v306 v303 : (int * int) -> bool)
+          (if v308
+            (let (v309 : int) (prim int_add v303 1 : (int * int) -> int)
+            (jump j3 v309 v307))
+            (let (v310 : int) (prim int_mul v306 v302 : (int * int) -> int)
+            (let (v311 : int) (prim int_add v307 v310 : (int * int) -> int)
+            (let (v312 : int) (prim int_add v306 1 : (int * int) -> int)
+            (jump j4 v312 v311))))))
+          (jump j4 1 v304))))
+      (jump j3 1 0)))))
+(funs
+  (fn ghandled ((v401 : int)) : int "handled"
+    (joinrec j5 ((v402 : int) (v403 : int))
+      (let (v404 : bool) (prim int_gt v402 v401 : (int * int) -> bool)
+      (if v404
+        (return v403)
+        (let (v405 : int) (prim int_add v402 1 : (int * int) -> int)
+        (handle v406
+          (let (v407 : int) (app gcheck v402)
+          (let (v408 : int) (prim int_add v403 v407 : (int * int) -> int)
+          (jump j5 v405 v408)))
+          (let (v409 : int) (prim int_add v403 100 : (int * int) -> int)
+          (jump j5 v405 v409))))))
+      (jump j5 0 0))))
+(funs
+  (fn gunder ((v501 : int)) : int "under"
+    (handle v502
+      (joinrec j6 ((v503 : int))
+        (let (v504 : int) (app gcheck v503)
+        (let (v505 : int) (prim int_add v503 1 : (int * int) -> int)
+        (let (v506 : bool) (prim int_gt v505 v501 : (int * int) -> bool)
+        (if v506
+          (return v504)
+          (jump j6 v505)))))
+        (jump j6 0))
+      (let (v507 : exncon) (exncon v502)
+      (let (v508 : bool) (prim ptr_eq v507 gE : (exncon * exncon) -> bool)
+      (if v508
+        (let (v509 : int) (exnarg v502 : int)
+        (return (prim int_mul v509 1000 : (int * int) -> int)))
+        (raise v502)))))))
+(funs
+  (fn gonce ((v601 : bool)) : int "once"
+    (joinrec j7 ((v602 : int))
+      (return (prim int_mul v602 2 : (int * int) -> int))
+      (if v601
+        (jump j7 1)
+        (jump j7 2)))))
+(funs
+  (fn gnever ((v701 : int)) : int "never"
+    (joinrec j8 ((v702 : int))
+      (jump j8 v702)
+      (return v701))))
+(funs
+  (fn grefs ((v801 : int)) : int "refs"
+    (let (v802 : int ref) (prim ref_new 0 : int -> int ref)
+    (joinrec j9 ((v803 : int))
+      (let (v804 : bool) (prim int_gt v803 v801 : (int * int) -> bool)
+      (if v804
+        (return (prim ref_get v802 : int ref -> int))
+        (let (v805 : int) (prim ref_get v802 : int ref -> int)
+        (let (v806 : int) (prim int_add v805 v803 : (int * int) -> int)
+        (let (v807 : unit) (prim ref_set v802 v806 : (int ref * int) -> unit)
+        (let (v808 : int) (prim int_add v803 1 : (int * int) -> int)
+        (jump j9 v808)))))))
+      (jump j9 1)))))
+(funs
+  (fn gsnd ((v901 : int * int)) : int "snd"
+    (let (v902 : int) (select 0 v901)
+    (let (v903 : int) (select 1 v901)
+    (return (prim int_sub v903 v902 : (int * int) -> int))))))
+(funs
+  (fn gwhole ((v911 : int)) : int "whole"
+    (let (v912 : int * int) (tuple v911 50)
+    (joinrec j10 ((v913 : int))
+      (let (v914 : bool) (prim int_gt v913 2 : (int * int) -> bool)
+      (if v914
+        (return (app gsnd v912))
+        (let (v915 : int) (prim int_add v913 1 : (int * int) -> int)
+        (jump j10 v915))))
+      (jump j10 0)))))
+(funs
+  (fn gmk ((v921 : int)) : int -> int "mk"
+    (fun
+      (fn v922 ((v923 : int)) : int "add"
+        (joinrec j11 ((v924 : int) (v925 : int))
+          (let (v926 : bool) (prim int_gt v924 v923 : (int * int) -> bool)
+          (if v926
+            (return v925)
+            (let (v927 : int) (prim int_add v925 v921 : (int * int) -> int)
+            (let (v928 : int) (prim int_add v924 1 : (int * int) -> int)
+            (jump j11 v928 v927)))))
+          (jump j11 1 0)))
+      (return v922))))
+(do ()
+  (let (v1001 : int) (app gsum 4)
+  (let (v1002 : string * int) (tuple "sum " v1001)
+  (return (app gputi v1002)))))
+(do ()
+  (let (v1029 : int * int) (tuple 5 6)
+  (let (v1030 : shape) (con 1 v1029 : shape)
+  (let (v1031 : int) (app gbox v1030)
+  (let (v1032 : string * int) (tuple "box " v1031)
+  (return (app gputi v1032)))))))
+(do ()
+  (let (v1003 : string) (app greal 2.0)
+  (let (v1004 : string) (prim string_concat "real " v1003 : (string * string) -> string)
+  (let (v1005 : string) (prim string_concat v1004 "\n" : (string * string) -> string)
+  (return (prim print v1005 : string -> unit))))))
+(do ()
+  (let (v1006 : int) (app gnest 3)
+  (let (v1007 : string * int) (tuple "nest " v1006)
+  (return (app gputi v1007)))))
+(do ()
+  (let (v1008 : int) (app ghandled 5)
+  (let (v1009 : string * int) (tuple "handled " v1008)
+  (return (app gputi v1009)))))
+(do ()
+  (let (v1010 : int) (app gunder 5)
+  (let (v1011 : string * int) (tuple "under, raised " v1010)
+  (let (v1012 : unit) (app gputi v1011)
+  (let (v1013 : int) (app gunder 2)
+  (let (v1014 : string * int) (tuple "under, not raised " v1013)
+  (return (app gputi v1014))))))))
+(do ()
+  (let (v1015 : int) (app gonce (con0 1 : bool))
+  (let (v1016 : int) (app gonce (con0 0 : bool))
+  (let (v1017 : int) (prim int_mul v1015 10 : (int * int) -> int)
+  (let (v1018 : int) (prim int_add v1017 v1016 : (int * int) -> int)
+  (let (v1019 : string * int) (tuple "once " v1018)
+  (return (app gputi v1019))))))))
+(do ()
+  (let (v1020 : int) (app gnever 9)
+  (let (v1021 : string * int) (tuple "never " v1020)
+  (return (app gputi v1021)))))
+(do ()
+  (let (v1022 : int) (app grefs 4)
+  (let (v1023 : string * int) (tuple "refs " v1022)
+  (return (app gputi v1023)))))
+(do ()
+  (let (v1024 : int) (app gwhole 8)
+  (let (v1025 : string * int) (tuple "whole " v1024)
+  (return (app gputi v1025)))))
+(do ()
+  (let (v1026 : int -> int) (app gmk 7)
+  (let (v1027 : int) (app v1026 3)
+  (let (v1028 : string * int) (tuple "closure " v1027)
+  (return (app gputi v1028))))))

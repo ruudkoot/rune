@@ -1,6 +1,6 @@
 # signature CORE_RUNTIME
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **CORE_RUNTIME**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **CORE_RUNTIME**
 
 |  |  |
 | --- | --- |

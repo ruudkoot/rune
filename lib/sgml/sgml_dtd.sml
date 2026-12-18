@@ -41,7 +41,7 @@ struct
     SgmlDtdRep.wrap (SgmlDtdParse.parseStandaloneDtd (cfg, SgmlConfig.declOf cfg, src))
 
   fun doctypeName d = #doctypeName (SgmlDtdRep.unwrap d)
-  fun elements d = StringMap.listItems (#elements (SgmlDtdRep.unwrap d))
+  fun elements d = StringMap.values (#elements (SgmlDtdRep.unwrap d))
   fun lookupElement (d, gi) = StringMap.find (#elements (SgmlDtdRep.unwrap d), gi)
 
   fun attlistOf (d, gi) =
@@ -55,12 +55,12 @@ struct
       SgmlDtdParse.mergeAttlists (base, #allAttlist raw)
     end
 
-  fun generalEntities d = StringMap.listItems (#generalEntities (SgmlDtdRep.unwrap d))
-  fun parameterEntities d = StringMap.listItems (#parameterEntities (SgmlDtdRep.unwrap d))
+  fun generalEntities d = StringMap.values (#generalEntities (SgmlDtdRep.unwrap d))
+  fun parameterEntities d = StringMap.values (#parameterEntities (SgmlDtdRep.unwrap d))
   fun defaultEntity d = #defaultEntity (SgmlDtdRep.unwrap d)
-  fun notations d = StringMap.listItems (#notations (SgmlDtdRep.unwrap d))
-  fun shortrefMaps d = StringMap.listItems (#shortrefMaps (SgmlDtdRep.unwrap d))
+  fun notations d = StringMap.values (#notations (SgmlDtdRep.unwrap d))
+  fun shortrefMaps d = StringMap.values (#shortrefMaps (SgmlDtdRep.unwrap d))
   fun useMapOf (d, gi) = StringMap.find (#useMaps (SgmlDtdRep.unwrap d), gi)
-  fun linktypes d = StringMap.listItems (#linktypes (SgmlDtdRep.unwrap d))
+  fun linktypes d = StringMap.values (#linktypes (SgmlDtdRep.unwrap d))
   fun capacityTotals d = #capacityTotals (SgmlDtdRep.unwrap d)
 end

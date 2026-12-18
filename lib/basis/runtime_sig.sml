@@ -385,4 +385,11 @@ sig
 
      Example: `processors () >= 1 = true` *)
   val processors : unit -> int
+
+  (* `randomBytes n` returns `n` bytes of OS cryptographic randomness (`/dev/urandom` or Windows `RtlGenRandom`), or `""` when unavailable.
+
+     Raises: `Size` if `n < 0` or exceeds the maximum string size.
+
+     Example: `size (randomBytes 16) = 16` *)
+  val randomBytes : int -> string
 end

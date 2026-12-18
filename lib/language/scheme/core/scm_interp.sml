@@ -1045,7 +1045,7 @@ struct
       CharBuf.pushChar (buf, #"\"");
       Array.app pushOne arr;
       CharBuf.pushChar (buf, #"\"");
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun formatSchemeValue (mode : write_mode, v0 : value) : string =
@@ -1399,9 +1399,9 @@ struct
           val () = CharBuf.pushString (buf, Utf8.encode firstCp)
           fun loop () =
             case portPeekChar p of
-              NONE => CharBuf.contents buf
+              NONE => CharBuf.toString buf
             | SOME cp =>
-                if isDelim cp then CharBuf.contents buf
+                if isDelim cp then CharBuf.toString buf
                 else (
                   ignore (portReadChar p);
                   CharBuf.pushString (buf, Utf8.encode cp);
@@ -1469,7 +1469,7 @@ struct
           fun loop () =
             case portReadChar p of
               NONE => raise Fail "read: unterminated symbol literal"
-            | SOME 124 (* | *) => VSym (CharBuf.contents buf)
+            | SOME 124 (* | *) => VSym (CharBuf.toString buf)
             | SOME 92 (* \ *) =>
                 (case portReadChar p of
                    NONE => raise Fail "read: unterminated symbol escape"
@@ -2744,7 +2744,7 @@ struct
           ok (VOpaque (EPort {id = allocUid (), dir = PortOut, closed = ref false,
                               peeked = ref NONE, kind = PkStrOut (CharBuf.new 32)}))
       | ("get-output-string", [VOpaque (EPort {kind = PkStrOut buf, ...})]) =>
-          ok (VStr (Array.fromList (Utf8.explode (CharBuf.contents buf)), true))
+          ok (VStr (Array.fromList (Utf8.explode (CharBuf.toString buf)), true))
       | ("get-output-string", _) => err "expected string output port"
       | ("read-char", []) => evalPrimOp (vm, "read-char", [!(#curInPort vm)])
       | ("read-char", [VOpaque (EPort p)]) =>
@@ -3459,7 +3459,7 @@ struct
 
   fun createWithHooks (prog : C.program, cfg : config, hooks : runtime_hooks) : vm =
     let
-      val globals = StringTable.create 32
+      val globals = StringTable.new 32
       val () = registerGlobals (globals, #globals prog)
       val extraMap =
         List.foldl (fn ((nm, fnPrim), m) => StringMap.insert (m, nm, fnPrim))
@@ -3564,7 +3564,7 @@ struct
     IntMap.find (env, stamp)
 
   fun debugEnvBindings (env : debug_env) : (int * value) list =
-    IntMap.listItemsi env
+    IntMap.toList env
 
   fun setInterruptPollHook (vm : vm, ph : (unit -> unit) option) : unit = (
     #interruptPollHook vm := ph;

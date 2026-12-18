@@ -146,7 +146,7 @@ struct
       val aliasCount = ref 0
       val nodeCount = ref 0
       val byteCount = ref 0
-      val anchors : YamlNode.node StringTable.table = StringTable.create 16
+      val anchors : YamlNode.node StringTable.table = StringTable.new 16
 
       fun bumpNode (sp, bytes) =
         let

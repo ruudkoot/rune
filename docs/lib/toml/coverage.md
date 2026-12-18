@@ -12,10 +12,11 @@ documented when a comment describes it, alone or together with the entry before 
 | [`TOML_CURSOR`](sig/TOML_CURSOR.md) | 23 | 23 | 100% | 22 | 22 |
 | [`TOML_DATE_TIME`](sig/TOML_DATE_TIME.md) | 22 | 22 | 100% | 16 | 16 |
 | [`TOML_DOC`](sig/TOML_DOC.md) | 41 | 41 | 100% | 37 | 37 |
+| [`TOML_PATCH`](sig/TOML_PATCH.md) | 7 | 7 | 100% | 5 | 5 |
 | [`TOML_PATH`](sig/TOML_PATH.md) | 18 | 18 | 100% | 15 | 15 |
 | [`TOML_POS`](sig/TOML_POS.md) | 10 | 10 | 100% | 3 | 3 |
 | [`TOML_STREAM`](sig/TOML_STREAM.md) | 26 | 26 | 100% | 18 | 18 |
-| **all** | 221 | 221 | 100% | 176 | 176 |
+| **all** | 228 | 228 | 100% | 181 | 181 |
 
 ## Members a signature describes
 
@@ -24,12 +25,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-9 structures have a page, with 221 members, of which 221 (100%) are described by a signature.
+10 structures have a page, with 228 members, of which 228 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 14 of them, in [`TOML`](sig/TOML.md) (2), [`TOML_BUILD`](sig/TOML_BUILD.md) (3), [`TOML_CONFIG`](sig/TOML_CONFIG.md) (1), [`TOML_DATE_TIME`](sig/TOML_DATE_TIME.md) (2), [`TOML_DOC`](sig/TOML_DOC.md) (1), [`TOML_PATH`](sig/TOML_PATH.md) (2), [`TOML_POS`](sig/TOML_POS.md) (3).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 15 of them, in [`TOML`](sig/TOML.md) (2), [`TOML_BUILD`](sig/TOML_BUILD.md) (3), [`TOML_CONFIG`](sig/TOML_CONFIG.md) (1), [`TOML_DATE_TIME`](sig/TOML_DATE_TIME.md) (2), [`TOML_DOC`](sig/TOML_DOC.md) (1), [`TOML_PATCH`](sig/TOML_PATCH.md) (1), [`TOML_PATH`](sig/TOML_PATH.md) (2), [`TOML_POS`](sig/TOML_POS.md) (3).
 
 ---
 

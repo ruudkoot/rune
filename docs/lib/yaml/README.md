@@ -5,9 +5,9 @@ representation graph, typed Standard ML '97 data model with JSON and Calendar
 bridges, validating creation combinators, path expressions, lossless
 span-preserving CST minimal-diff document editor, and pure Huet zipper cursor.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [y](index/y.md) [z](index/z.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## YAML
+## Data formats
 
 | Signature |  |
 | --- | --- |
@@ -17,6 +17,7 @@ span-preserving CST minimal-diff document editor, and pure Huet zipper cursor.
 | [`YAML_CURSOR`](sig/YAML_CURSOR.md) | Pure functional Huet zipper over [`YamlDoc.doc`](sig/YAML_DOC.md#type-doc) and [`YamlDoc.stream`](sig/YAML_DOC.md#type-stream). |
 | [`YAML_DOC`](sig/YAML_DOC.md) | Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff updates of single- and multi-document YAML files. |
 | [`YAML_NODE`](sig/YAML_NODE.md) | Cycle-safe YAML 1.2.2 Representation Graph preserving tags, anchors, explicit aliases, presentation styles, directives, and source spans. |
+| [`YAML_PATCH`](sig/YAML_PATCH.md) | Structural patch and minimal diff (RFC 6902 and RFC 7396 semantics) over [`Yaml.value`](sig/YAML.md#type-value) and [`YamlPath.path`](sig/YAML_PATH.md#type-path). |
 | [`YAML_PATH`](sig/YAML_PATH.md) | Typed YAML path expressions supporting RFC 6901 JSON Pointer and dot/yq navigation syntax for querying and surgically updating YAML documents. |
 | [`YAML_POS`](sig/YAML_POS.md) | Source positions, spans, and structured diagnostics for YAML lexing, parsing, schema resolution, path lookup, lossless editing, and emission. |
 | [`YAML_SCHEMA`](sig/YAML_SCHEMA.md) | YAML 1.2.2 standard schemas (Failsafe, JSON, Core), opt-in YAML 1.1 type repository resolution, scalar/collection presentation styles, and safe plain-scalar quoting checks. |

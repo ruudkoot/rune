@@ -649,8 +649,8 @@ struct
     if List.null mapping then e
     else
       let
-        val fwd = StringTable.create (List.length mapping * 2 + 4)
-        val rev = StringTable.create (List.length mapping * 2 + 4)
+        val fwd = StringTable.new (List.length mapping * 2 + 4)
+        val rev = StringTable.new (List.length mapping * 2 + 4)
         val () =
           List.app (fn (oldN, newN) =>
             (StringTable.insert (fwd, oldN, newN);
@@ -676,8 +676,8 @@ struct
     if List.null mapping then e
     else
       let
-        val fwd = StringTable.create (List.length mapping * 2 + 4)
-        val rev = StringTable.create (List.length mapping * 2 + 4)
+        val fwd = StringTable.new (List.length mapping * 2 + 4)
+        val rev = StringTable.new (List.length mapping * 2 + 4)
         val () =
           List.app (fn (oldN, newN) =>
             (StringTable.insert (fwd, oldN, newN);

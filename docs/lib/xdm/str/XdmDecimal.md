@@ -1,6 +1,6 @@
 # structure XdmDecimal
 
-[XDM](../README.md) &rsaquo; XDM &rsaquo; [Structures](../structures.md) &rsaquo; **XdmDecimal**
+[XDM](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **XdmDecimal**
 
 |  |  |
 | --- | --- |

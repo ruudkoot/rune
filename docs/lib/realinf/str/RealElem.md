@@ -1,6 +1,6 @@
 # structure RealElem
 
-[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **RealElem**
+[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **RealElem**
 
 |  |  |
 | --- | --- |

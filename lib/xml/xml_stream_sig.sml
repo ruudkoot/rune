@@ -6,7 +6,7 @@
    emitted as bounded UTF-8 chunks unless `XmlConfig.withCoalesceText true`
    is set.
 
-   Area: XML *)
+   Area: XML and Web *)
 signature XML_STREAM =
 sig
   (* A namespace declaration (`xmlns="uri"` or `xmlns:p="uri"`).
@@ -135,6 +135,10 @@ sig
   (* `writerToBinStream opts outs` creates a streaming writer encoding output
      with `#encoding opts` and writing bytes to `outs`. *)
   val writerToBinStream : write_options -> BinIO.outstream -> writer
+
+  (* `writerToByteSink opts emitBytes` creates a streaming writer encoding
+     output with `#encoding opts` and passing byte slices to `emitBytes`. *)
+  val writerToByteSink : write_options -> (Word8VectorSlice.slice -> unit) -> writer
 
   (* `writeEvent (w, ev)` emits `ev` to `w`, validating well-formedness and
      escaping character data and attribute values losslessly.

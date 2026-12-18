@@ -1,0 +1,29 @@
+name	kind	signature	realisations	status	origin	source
+MIDI2	signature			required	declared	lib/midi/midi2_sig.sml
+MIDI_BUILD	signature			required	declared	lib/midi/midi_build_sig.sml
+MIDI_EDIT	signature			required	declared	lib/midi/midi_edit_sig.sml
+MIDI_ERROR	signature			required	declared	lib/midi/midi_error_sig.sml
+MIDI_GM	signature			required	declared	lib/midi/midi_gm_sig.sml
+MIDI_LIMITS	signature			required	declared	lib/midi/midi_limits_sig.sml
+MIDI_MSG	signature			required	declared	lib/midi/midi_msg_sig.sml
+MIDI_PROFILE	signature			required	declared	lib/midi/midi_profile_sig.sml
+MIDI_RIFF	signature			required	declared	lib/midi/midi_riff_sig.sml
+MIDI_SMF	signature			required	declared	lib/midi/midi_smf_sig.sml
+MIDI_SYSEX	signature			required	declared	lib/midi/midi_sysex_sig.sml
+MIDI_TEXT	signature			required	declared	lib/midi/midi_text_sig.sml
+MIDI_TIMELINE	signature			required	declared	lib/midi/midi_timeline_sig.sml
+MIDI_WIRE	signature			required	declared	lib/midi/midi_wire_sig.sml
+Midi2	structure	MIDI2		required	claimed	lib/midi/midi2.sml
+MidiBuild	structure	MIDI_BUILD		required	claimed	lib/midi/midi_build.sml
+MidiEdit	structure	MIDI_EDIT		required	claimed	lib/midi/midi_edit.sml
+MidiError	structure	MIDI_ERROR		required	claimed	lib/midi/midi_error.sml
+MidiGm	structure	MIDI_GM		required	claimed	lib/midi/midi_gm.sml
+MidiLimits	structure	MIDI_LIMITS		required	claimed	lib/midi/midi_limits.sml
+MidiMsg	structure	MIDI_MSG		required	claimed	lib/midi/midi_msg.sml
+MidiProfile	structure	MIDI_PROFILE		required	claimed	lib/midi/midi_profile.sml
+MidiRiff	structure	MIDI_RIFF		required	claimed	lib/midi/midi_riff.sml
+MidiSmf	structure	MIDI_SMF		required	claimed	lib/midi/midi_smf.sml
+MidiSysEx	structure	MIDI_SYSEX		required	claimed	lib/midi/midi_sysex.sml
+MidiText	structure	MIDI_TEXT		required	claimed	lib/midi/midi_text.sml
+MidiTimeline	structure	MIDI_TIMELINE		required	claimed	lib/midi/midi_timeline.sml
+MidiWire	structure	MIDI_WIRE		required	claimed	lib/midi/midi_wire.sml

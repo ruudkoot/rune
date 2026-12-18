@@ -19,8 +19,8 @@ struct
   fun height E = 0
     | height (T (h, _, _, _, _)) = h
 
-  fun numItems E = 0
-    | numItems (T (_, n, _, _, _)) = n
+  fun size E = 0
+    | size (T (_, n, _, _, _)) = n
 
   fun singleton x = T (1, 1, E, x, E)
 
@@ -29,7 +29,7 @@ struct
       val hl = height l
       val hr = height r
       val h = (if hl > hr then hl else hr) + 1
-      val n = numItems l + numItems r + 1
+      val n = size l + size r + 1
     in
       T (h, n, l, x, r)
     end
@@ -62,7 +62,7 @@ struct
                 | E => mk (l, x, r))
          | E => mk (l, x, r))
       else
-        T ((if hl > hr then hl else hr) + 1, numItems l + numItems r + 1, l, x, r)
+        T ((if hl > hr then hl else hr) + 1, size l + size r + 1, l, x, r)
     end
 
   fun removeMin (T (_, _, E, x, r)) = (x, r)
@@ -162,7 +162,7 @@ struct
       go s
     end
 
-  fun delete (s, x) =
+  fun remove (s, x) =
     let
       fun go E = raise Unchanged
         | go (T (_, _, l, x', r)) =
@@ -188,6 +188,14 @@ struct
 
   fun maxView E = NONE
     | maxView s = SOME (removeMax s)
+
+  fun first E = NONE
+    | first (T (_, _, E, x, _)) = SOME x
+    | first (T (_, _, l, _, _)) = first l
+
+  fun last E = NONE
+    | last (T (_, _, _, x, E)) = SOME x
+    | last (T (_, _, _, _, r)) = last r
 
   fun union (s1, s2) =
     let
@@ -308,6 +316,64 @@ struct
   fun toList s = foldr (fn (x, acc) => x :: acc) [] s
 
   fun fromList xs = List.foldl (fn (x, acc) => add (acc, x)) E xs
+
+  fun pushLeft (E, stk) = stk
+    | pushLeft (T (_, _, l, x, r), stk) = pushLeft (l, (x, r) :: stk)
+
+  fun equal (s1, s2) =
+    if size s1 <> size s2 then false
+    else
+      let
+        fun go ([], []) = true
+          | go ((x1, r1) :: k1, (x2, r2) :: k2) =
+              Key.compare (x1, x2) = EQUAL
+              andalso go (pushLeft (r1, k1), pushLeft (r2, k2))
+          | go _ = false
+      in
+        go (pushLeft (s1, []), pushLeft (s2, []))
+      end
+
+  fun compare (s1, s2) =
+    let
+      fun go ([], []) = EQUAL
+        | go ([], _ :: _) = LESS
+        | go (_ :: _, []) = GREATER
+        | go ((x1, r1) :: k1, (x2, r2) :: k2) =
+            (case Key.compare (x1, x2) of
+               EQUAL => go (pushLeft (r1, k1), pushLeft (r2, k2))
+             | ord => ord)
+    in
+      go (pushLeft (s1, []), pushLeft (s2, []))
+    end
+
+  fun disjoint (s1, s2) =
+    let
+      fun go ([], _) = true
+        | go (_, []) = true
+        | go (stk1 as (x1, r1) :: k1, stk2 as (x2, r2) :: k2) =
+            (case Key.compare (x1, x2) of
+               EQUAL => false
+             | LESS => go (pushLeft (r1, k1), stk2)
+             | GREATER => go (stk1, pushLeft (r2, k2)))
+    in
+      go (pushLeft (s1, []), pushLeft (s2, []))
+    end
+
+  fun exists p s =
+    let
+      fun go E = false
+        | go (T (_, _, l, x, r)) = go l orelse p x orelse go r
+    in
+      go s
+    end
+
+  fun all p s =
+    let
+      fun go E = true
+        | go (T (_, _, l, x, r)) = go l andalso p x andalso go r
+    in
+      go s
+    end
 end
 
 (* Ordered sets of `string` values.

@@ -1,6 +1,6 @@
 # signature CLI
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; **CLI**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; **CLI**
 
 |  |  |
 | --- | --- |
@@ -84,7 +84,7 @@ selected with it, and a run runs the tests tagged `always` as well.
 
 The level quick, and `--informed`, add every test that failed last
 time or whose verdict changed among its last five runs, by the history
-([`History.shaky`](../sig/HISTORY.md#val-shaky)).
+([`TestHistory.shaky`](../sig/TEST_HISTORY.md#val-shaky)).
 
 `--set FILE` keeps, of what is selected, the tests whose paths `FILE`
 lists, one to a line (`#` begins a comment line): a set of thousands

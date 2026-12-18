@@ -1,6 +1,6 @@
 # signature UNIVERSAL_ALGEBRA
 
-[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic &rsaquo; **UNIVERSAL_ALGEBRA**
+[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic and solvers &rsaquo; **UNIVERSAL_ALGEBRA**
 
 |  |  |
 | --- | --- |

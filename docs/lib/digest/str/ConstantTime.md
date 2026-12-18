@@ -1,12 +1,12 @@
 # structure ConstantTime
 
-[Digests](../README.md) &rsaquo; Digests &rsaquo; [Structures](../structures.md) &rsaquo; **ConstantTime**
+[Digests](../README.md) &rsaquo; Cryptography and digests &rsaquo; [Structures](../structures.md) &rsaquo; **ConstantTime**
 
 |  |  |
 | --- | --- |
 | Signature | [`CONSTANT_TIME`](../sig/CONSTANT_TIME.md) |
 | Status | required |
-| Members | 2 |
+| Members | 9 |
 | Tests | not listed |
 | Source | [lib/digest/constant\_time.sml](../../../../lib/digest/constant_time.sml) |
 
@@ -16,7 +16,8 @@
 structure ConstantTime :> CONSTANT_TIME
 ```
 
-ConstantTime: constant-time byte-sequence equality.
+ConstantTime: constant-time byte-sequence equality and branchless selection
+primitives (docs/plans/lib/pki.md, M1).
 
 ## Members
 
@@ -26,6 +27,13 @@ What each means is on [`CONSTANT_TIME`](../sig/CONSTANT_TIME.md); the types are 
 | --- | --- | --- |
 | val | [`equal`](../sig/CONSTANT_TIME.md#val-equal) | `string * string -> bool` |
 | val | [`equalBytes`](../sig/CONSTANT_TIME.md#val-equalbytes) | `Word8Vector.vector * Word8Vector.vector -> bool` |
+| val | [`isNonZeroInt`](../sig/CONSTANT_TIME.md#val-isnonzeroint) | `int -> int` |
+| val | [`isZeroByte`](../sig/CONSTANT_TIME.md#val-iszerobyte) | `Word8.word -> Word8.word` |
+| val | [`isZeroInt`](../sig/CONSTANT_TIME.md#val-iszeroint) | `int -> int` |
+| val | [`lessThanU32`](../sig/CONSTANT_TIME.md#val-lessthanu32) | `Word32.word * Word32.word -> Word32.word` |
+| val | [`selectByte`](../sig/CONSTANT_TIME.md#val-selectbyte) | `Word8.word * Word8.word * Word8.word -> Word8.word` |
+| val | [`selectWord32`](../sig/CONSTANT_TIME.md#val-selectword32) | `Word32.word * Word32.word * Word32.word -> Word32.word` |
+| val | [`selectWord64`](../sig/CONSTANT_TIME.md#val-selectword64) | `Word64.word * Word64.word * Word64.word -> Word64.word` |
 
 ---
 

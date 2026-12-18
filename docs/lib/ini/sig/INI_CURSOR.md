@@ -1,6 +1,6 @@
 # signature INI_CURSOR
 
-[INI](../README.md) &rsaquo; INI &rsaquo; **INI_CURSOR**
+[INI](../README.md) &rsaquo; Data formats &rsaquo; **INI_CURSOR**
 
 |  |  |
 | --- | --- |

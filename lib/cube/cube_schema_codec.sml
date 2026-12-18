@@ -1167,6 +1167,7 @@ struct
                             " bytes) exceeds maxSchemaBytes (" ^ Int.toString maxBytes ^ ")")
         else ()
       val xlimits : XmlConfig.limits = {
+        maxInputBytes = SOME maxBytes,
         maxElementDepth = SOME (#maxXmlDepth limits),
         maxEntityDepth = #maxEntityDepth XmlConfig.defaultLimits,
         maxEntityExpansions = #maxEntityExpansions XmlConfig.defaultLimits,

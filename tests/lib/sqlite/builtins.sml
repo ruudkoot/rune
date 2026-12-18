@@ -97,6 +97,17 @@ struct
         val () = check ("like/glob/likelihood/likely/unlikely/min/max",
           valEq (scalarQuery (db, "SELECT like('a%', 'Abc')"), SqliteValue.Int 1) andalso
           valEq (scalarQuery (db, "SELECT glob('a[0-9]*', 'a3z')"), SqliteValue.Int 1) andalso
+          valEq (scalarQuery (db, "SELECT '\195\169' LIKE '_'"), SqliteValue.Int 1) andalso
+          valEq (scalarQuery (db, "SELECT '\195\169' LIKE '__'"), SqliteValue.Int 0) andalso
+          valEq (scalarQuery (db, "SELECT '\240\159\152\128' LIKE '_'"), SqliteValue.Int 1) andalso
+          valEq (scalarQuery (db, "SELECT '\240\159\152\128' LIKE '____'"), SqliteValue.Int 0) andalso
+          valEq (scalarQuery (db, "SELECT '\195\169' GLOB '?'"), SqliteValue.Int 1) andalso
+          valEq (scalarQuery (db, "SELECT '\240\159\152\128' GLOB '?'"), SqliteValue.Int 1) andalso
+          valEq (scalarQuery (db, "SELECT '\240\159\152\128' GLOB '????'"), SqliteValue.Int 0) andalso
+          valEq (scalarQuery (db, "SELECT '\206\178' GLOB '[\206\177-\207\137]'"), SqliteValue.Int 1) andalso
+          valEq (scalarQuery (db, "SELECT '\206\145' GLOB '[\206\177-\207\137]'"), SqliteValue.Int 0) andalso
+          valEq (scalarQuery (db, "SELECT '\206\178' GLOB '[^\206\177-\207\137]'"), SqliteValue.Int 0) andalso
+          valEq (scalarQuery (db, "SELECT '\206\145' GLOB '[^\206\177-\207\137]'"), SqliteValue.Int 1) andalso
           valEq (scalarQuery (db, "SELECT likelihood(42, 0.5)"), SqliteValue.Int 42) andalso
           valEq (scalarQuery (db, "SELECT likely(42)"), SqliteValue.Int 42) andalso
           valEq (scalarQuery (db, "SELECT unlikely(42)"), SqliteValue.Int 42) andalso

@@ -1,6 +1,6 @@
 # signature LINE_EDIT
 
-[Terminal](../README.md) &rsaquo; Terminals &rsaquo; **LINE_EDIT**
+[Terminal](../README.md) &rsaquo; Text and terminals &rsaquo; **LINE_EDIT**
 
 |  |  |
 | --- | --- |
@@ -101,7 +101,7 @@ sig
   val <a href="#val-keepraw">keepRaw</a> : bool ref
   type <a href="#type-prompthook">promptHook</a> = unit -&gt; unit
   val <a href="#val-beforeprompt">beforePrompt</a> : promptHook ref
-  val <a href="#val-readline">readLine</a> : config * History.history option -&gt; result
+  val <a href="#val-readline">readLine</a> : config * PromptHistory.history option -&gt; result
   datatype <a href="#type-key_result">key_result</a> =
       <a href="#con-keyevent">KeyEvent</a> of Key.event
     | <a href="#con-keyinterrupted">KeyInterrupted</a>
@@ -457,7 +457,7 @@ translated, and echoed, before the editor can see it.
 ### <a name="val-readline"></a>`readLine`
 
 ```sml
-val readLine : config * History.history option -> result
+val readLine : config * PromptHistory.history option -> result
 ```
 
 `readLine (c, h)` reads an input at the terminal with the editor,

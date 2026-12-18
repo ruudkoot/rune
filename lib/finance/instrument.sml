@@ -312,7 +312,7 @@ struct
     let
       val len = Vector.length v
       fun go (i, seen) =
-        if i >= len then StringSet.numItems seen
+        if i >= len then StringSet.size seen
         else go (i + 1, StringSet.add (seen, Vector.sub (v, i)))
     in
       go (0, StringSet.empty)

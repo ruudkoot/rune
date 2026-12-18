@@ -8,7 +8,7 @@
    widened on each side by their own width, so that fields out of range and
    on its edges are drawn as often as fields in it; its year is any `int`.
 
-   Area: Property testing *)
+   Area: Testing *)
 signature DATE_ARB =
 sig
   (* The type of dates. *)
@@ -39,7 +39,7 @@ end
 
 (* The arbitraries of `IEEEReal`'s types, by the generator principle P12.
 
-   Area: Property testing *)
+   Area: Testing *)
 signature IEEE_REAL_ARB =
 sig
   (* The arbitrary of rounding modes, `IEEEReal.TO_NEAREST` the simplest. *)
@@ -58,7 +58,7 @@ end
 
 (* The arbitraries of the small datatypes and readers of the Basis Library.
 
-   Area: Property testing *)
+   Area: Testing *)
 signature BASIS_DATA_ARB =
 sig
   (* The arbitrary of buffer modes, `IO.NO_BUF` the simplest. *)

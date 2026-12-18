@@ -14,7 +14,7 @@
 
 ```sml
 signature JSON_DOC
-structure JsonDoc :> JSON_DOC
+structure JsonDoc : JSON_DOC
 ```
 
 | Implementation |  | Source |
@@ -366,7 +366,7 @@ val writeFile : string -> doc -> unit
 ```
 
 `writeFile path d` atomically writes `d` to `path` via a sibling temporary
-file, [`BinIO.flushOut`](../../basis/sig/IMPERATIVE_IO.md#val-flushout), and [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename).
+file and atomic rename ([`FileIo.writeBytesAtomic`](../../io/sig/FILE_IO.md#val-writebytesatomic)).
 
 ### <a name="val-updatefile"></a>`updateFile`
 

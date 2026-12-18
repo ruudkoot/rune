@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 65 of 65 entries documented |
+| Documentation | 75 of 75 entries documented |
 | Tests | not listed |
 | Source | [lib/geom2d/geom2d\_sig.sml](../../../../lib/geom2d/geom2d_sig.sml) |
 
@@ -99,16 +99,26 @@ sig
     | <a href="#con-segcubic">SegCubic</a> of point * point * point * point
     | <a href="#con-segarc">SegArc</a> of arc_endpoint
   val <a href="#val-origin">origin</a> : point
+  val <a href="#val-zerovec">zeroVec</a> : vec
   val <a href="#val-pt">pt</a> : real * real -&gt; point
   val <a href="#val-vec">vec</a> : real * real -&gt; vec
   val <a href="#val-addvec">addVec</a> : point * vec -&gt; point
+  val <a href="#val-subvec">subVec</a> : point * vec -&gt; point
   val <a href="#val-subpt">subPt</a> : point * point -&gt; vec
+  val <a href="#val-addvecs">addVecs</a> : vec * vec -&gt; vec
+  val <a href="#val-subvecs">subVecs</a> : vec * vec -&gt; vec
+  val <a href="#val-negvec">negVec</a> : vec -&gt; vec
   val <a href="#val-scalevec">scaleVec</a> : real * vec -&gt; vec
   val <a href="#val-dot">dot</a> : vec * vec -&gt; real
   val <a href="#val-cross">cross</a> : vec * vec -&gt; real
+  val <a href="#val-normsq">normSq</a> : vec -&gt; real
   val <a href="#val-norm">norm</a> : vec -&gt; real
+  val <a href="#val-normalize">normalize</a> : vec -&gt; vec
   val <a href="#val-dist">dist</a> : point * point -&gt; real
   val <a href="#val-lerppt">lerpPt</a> : real -&gt; point * point -&gt; point
+  val <a href="#val-emptybbox">emptyBBox</a> : bbox
+  val <a href="#val-pointbbox">pointBBox</a> : point -&gt; bbox
+  val <a href="#val-expandbbox">expandBBox</a> : bbox * point -&gt; bbox
   val <a href="#val-boxfrompoints">boxFromPoints</a> : point list -&gt; bbox
   val <a href="#val-boxfromrect">boxFromRect</a> : {<a href="#fld-boxfromrect.x">x</a> : real, <a href="#fld-boxfromrect.y">y</a> : real, <a href="#fld-boxfromrect.width">width</a> : real, <a href="#fld-boxfromrect.height">height</a> : real} -&gt; box
   val <a href="#val-unionbox">unionBox</a> : box * box -&gt; box
@@ -400,6 +410,16 @@ The origin point `(0.0, 0.0)`.
 
 **Example** `Real.== (#x origin, 0.0) andalso Real.== (#y origin, 0.0)`
 
+### <a name="val-zerovec"></a>`zeroVec`
+
+```sml
+val zeroVec : vec
+```
+
+The zero 2D vector `(0.0, 0.0)`.
+
+**Example** `Real.== (#dx zeroVec, 0.0) andalso Real.== (#dy zeroVec, 0.0)`
+
 ### <a name="val-pt"></a>`pt`
 
 ```sml
@@ -430,6 +450,16 @@ val addVec : point * vec -> point
 
 **Example** `Real.== (#x (addVec (pt (1.0, 2.0), vec (3.0, 4.0))), 4.0)`
 
+### <a name="val-subvec"></a>`subVec`
+
+```sml
+val subVec : point * vec -> point
+```
+
+`subVec (p, v)` translates point `p` by the negation of vector `v`.
+
+**Example** `Real.== (#x (subVec (pt (5.0, 4.0), vec (2.0, 1.0))), 3.0)`
+
 ### <a name="val-subpt"></a>`subPt`
 
 ```sml
@@ -439,6 +469,36 @@ val subPt : point * point -> vec
 `subPt (p1, p2)` is the displacement vector from `p2` to `p1`, `p1 - p2`.
 
 **Example** `Real.== (#dx (subPt (pt (5.0, 2.0), pt (2.0, 6.0))), 3.0)`
+
+### <a name="val-addvecs"></a>`addVecs`
+
+```sml
+val addVecs : vec * vec -> vec
+```
+
+`addVecs (u, v)` is the componentwise vector sum `u + v`.
+
+**Example** `Real.== (#dx (addVecs (vec (1.0, 2.0), vec (3.0, 4.0))), 4.0)`
+
+### <a name="val-subvecs"></a>`subVecs`
+
+```sml
+val subVecs : vec * vec -> vec
+```
+
+`subVecs (u, v)` is the componentwise vector difference `u - v`.
+
+**Example** `Real.== (#dy (subVecs (vec (5.0, 7.0), vec (1.0, 2.0))), 5.0)`
+
+### <a name="val-negvec"></a>`negVec`
+
+```sml
+val negVec : vec -> vec
+```
+
+`negVec v` negates both components of vector `v`.
+
+**Example** `Real.== (#dx (negVec (vec (3.0, ~4.0))), ~3.0)`
 
 ### <a name="val-scalevec"></a>`scaleVec`
 
@@ -470,6 +530,16 @@ val cross : vec * vec -> real
 
 **Example** `Real.== (cross (vec (1.0, 0.0), vec (0.0, 1.0)), 1.0)`
 
+### <a name="val-normsq"></a>`normSq`
+
+```sml
+val normSq : vec -> real
+```
+
+`normSq v` is the squared Euclidean length `dot (v, v)`.
+
+**Example** `Real.== (normSq (vec (3.0, 4.0)), 25.0)`
+
 ### <a name="val-norm"></a>`norm`
 
 ```sml
@@ -479,6 +549,16 @@ val norm : vec -> real
 `norm v` is the Euclidean length of vector `v`.
 
 **Example** `Real.== (norm (vec (3.0, 4.0)), 5.0)`
+
+### <a name="val-normalize"></a>`normalize`
+
+```sml
+val normalize : vec -> vec
+```
+
+`normalize v` returns the unit vector in the direction of `v`, or [`zeroVec`](#val-zerovec) when zero.
+
+**Example** `Real.abs (norm (normalize (vec (3.0, 4.0))) - 1.0) < 1.0e~12`
 
 ### <a name="val-dist"></a>`dist`
 
@@ -501,6 +581,36 @@ val lerpPt : real -> point * point -> point
 **Example** `Real.== (#x (lerpPt 0.25 (pt (0.0, 0.0), pt (8.0, 4.0))), 2.0)`
 
 ## Axis-aligned bounding boxes
+
+### <a name="val-emptybbox"></a>`emptyBBox`
+
+```sml
+val emptyBBox : bbox
+```
+
+The empty 2D bounding box [`EmptyBox`](#con-emptybox), left and right identity of [`unionBBox`](#val-unionbbox).
+
+**Example** `case emptyBBox of EmptyBox => true | Box _ => false`
+
+### <a name="val-pointbbox"></a>`pointBBox`
+
+```sml
+val pointBBox : point -> bbox
+```
+
+`pointBBox p` returns the degenerate [`Box`](#con-box) whose minimum and maximum corners both equal `p`.
+
+**Example** `case pointBBox (pt (1.0, 2.0)) of Box b => Real.== (#minX b, 1.0) andalso Real.== (#maxY b, 2.0) | EmptyBox => false`
+
+### <a name="val-expandbbox"></a>`expandBBox`
+
+```sml
+val expandBBox : bbox * point -> bbox
+```
+
+`expandBBox (bb, p)` returns the smallest [`bbox`](#type-bbox) containing both `bb` and point `p`.
+
+**Example** `case expandBBox (emptyBBox, pt (4.0, 5.0)) of Box b => Real.== (#maxX b, 4.0) | EmptyBox => false`
 
 ### <a name="val-boxfrompoints"></a>`boxFromPoints`
 

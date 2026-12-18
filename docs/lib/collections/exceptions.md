@@ -4,10 +4,10 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `CapacityExceeded`: [`reserve`](sig/CHAR_BUF.md#val-reserve) of CHAR_BUF, [`pushChar`](sig/CHAR_BUF.md#val-pushchar) of CHAR_BUF, [`pushString`](sig/CHAR_BUF.md#val-pushstring) of CHAR_BUF, [`pushSubstring`](sig/CHAR_BUF.md#val-pushsubstring) of CHAR_BUF
-- `Domain`: [`newBounded`](sig/CHAR_BUF.md#val-newbounded) of CHAR_BUF, [`sccInt`](sig/GRAPH.md#val-sccint) of GRAPH, [`topoSortInt`](sig/GRAPH.md#val-toposortint) of GRAPH, [`toIndex`](sig/HASH.md#val-toindex) of HASH
-- `NotFound`: [`lookup`](sig/HASH_TABLE.md#val-lookup) of HASH_TABLE, [`lookup`](sig/ORD_MAP.md#val-lookup) of ORD_MAP
-- `Subscript`: [`sortSlice`](sig/ARRAY_SORT.md#val-sortslice) of ARRAY_SORT, [`sortSliceInPlace`](sig/ARRAY_SORT.md#val-sortsliceinplace) of ARRAY_SORT, [`sub`](sig/DYN_ARRAY.md#val-sub) of DYN_ARRAY, [`update`](sig/DYN_ARRAY.md#val-update) of DYN_ARRAY, [`get`](sig/INTERN_TABLE.md#val-get) of INTERN_TABLE
+- `CapacityExceeded`: [`ensure`](sig/CHAR_BUF.md#val-ensure) of CHAR_BUF, [`reserve`](sig/CHAR_BUF.md#val-reserve) of CHAR_BUF, [`pushChar`](sig/CHAR_BUF.md#val-pushchar) of CHAR_BUF, [`pushString`](sig/CHAR_BUF.md#val-pushstring) of CHAR_BUF, [`pushSubstring`](sig/CHAR_BUF.md#val-pushsubstring) of CHAR_BUF
+- `Domain`: [`newBounded`](sig/CHAR_BUF.md#val-newbounded) of CHAR_BUF, [`sccInt`](sig/GRAPH.md#val-sccint) of GRAPH, [`topoSortInt`](sig/GRAPH.md#val-toposortint) of GRAPH, [`toIndex`](sig/HASH.md#val-toindex) of HASH, [`new`](sig/LRU_CACHE.md#val-new) of LRU_CACHE, [`insertWeighted`](sig/LRU_CACHE.md#val-insertweighted) of LRU_CACHE
+- `NotFound`: [`lookup`](sig/HASH_TABLE.md#val-lookup) of HASH_TABLE, [`lookup`](sig/INTERN_TABLE.md#val-lookup) of INTERN_TABLE, [`lookup`](sig/ORD_MAP.md#val-lookup) of ORD_MAP
+- `Subscript`: [`sortSlice`](sig/ARRAY_SORT.md#val-sortslice) of ARRAY_SORT, [`sortSliceInPlace`](sig/ARRAY_SORT.md#val-sortsliceinplace) of ARRAY_SORT, [`sub`](sig/CHAR_BUF.md#val-sub) of CHAR_BUF, [`sub`](sig/DYN_ARRAY.md#val-sub) of DYN_ARRAY, [`update`](sig/DYN_ARRAY.md#val-update) of DYN_ARRAY, [`get`](sig/INTERN_TABLE.md#val-get) of INTERN_TABLE
 
 ---
 

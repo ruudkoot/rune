@@ -33,7 +33,7 @@ struct
 
   fun validateColumns (cols : RelCol.col_data list) : int =
     let
-      val seen = StringTable.create (List.length cols * 2 + 4)
+      val seen = StringTable.new (List.length cols * 2 + 4)
       val lenOpt = ref (NONE : int option)
       val () =
         List.app (fn c =>
@@ -59,7 +59,7 @@ struct
 
   fun makeColLookup (cols : RelCol.col_data list) : string -> RelCol.col_data =
     let
-      val tbl = StringTable.create (List.length cols * 2 + 4)
+      val tbl = StringTable.new (List.length cols * 2 + 4)
       val () = List.app (fn c => StringTable.insert (tbl, RelCol.dataName c, c)) cols
     in
       fn nm =>
@@ -165,7 +165,7 @@ struct
     else
       let
         val kv = Vector.fromList keyCols
-        val tbl : int list IntTable.table = IntTable.create (Int.min (nrows * 2, 65536) + 8)
+        val tbl : int list IntTable.table = IntTable.new (Int.min (nrows * 2, 65536) + 8)
         val out = DynArray.new (Int.min (nrows, 64), 0)
         fun loop r =
           if r >= nrows then ()
@@ -212,7 +212,7 @@ struct
         case (#repr (RelColInternal.inspect kc), RelCol.nullCount kc) of
           (RelColInternal.RInt v, 0) =>
             let
-              val tbl : int IntTable.table = IntTable.create (Int.min (nrows * 2, 65536) + 8)
+              val tbl : int IntTable.table = IntTable.new (Int.min (nrows * 2, 65536) + 8)
               fun loop r =
                 if r >= nrows then ()
                 else
@@ -236,7 +236,7 @@ struct
             end
         | (RelColInternal.RDate v, 0) =>
             let
-              val tbl : int IntTable.table = IntTable.create (Int.min (nrows * 2, 65536) + 8)
+              val tbl : int IntTable.table = IntTable.new (Int.min (nrows * 2, 65536) + 8)
               fun loop r =
                 if r >= nrows then ()
                 else
@@ -260,7 +260,7 @@ struct
             end
         | (RelColInternal.RStrFlat v, 0) =>
             let
-              val tbl : int StringTable.table = StringTable.create (Int.min (nrows * 2, 65536) + 8)
+              val tbl : int StringTable.table = StringTable.new (Int.min (nrows * 2, 65536) + 8)
               fun loop r =
                 if r >= nrows then ()
                 else
@@ -285,7 +285,7 @@ struct
         | _ =>
             let
               val kv = Vector.fromList [kc]
-              val tbl : (int * int) list IntTable.table = IntTable.create (Int.min (nrows * 2, 65536) + 8)
+              val tbl : (int * int) list IntTable.table = IntTable.new (Int.min (nrows * 2, 65536) + 8)
               fun loop r =
                 if r >= nrows then ()
                 else
@@ -313,7 +313,7 @@ struct
     else
       let
         val kv = Vector.fromList keyCols
-        val tbl : (int * int) list IntTable.table = IntTable.create (Int.min (nrows * 2, 65536) + 8)
+        val tbl : (int * int) list IntTable.table = IntTable.new (Int.min (nrows * 2, 65536) + 8)
         val reps = DynArray.new (Int.min (nrows, 64), 0)
         val groupLists = DynArray.new (Int.min (nrows, 64), [] : int list)
         fun loop r =
@@ -492,7 +492,7 @@ struct
             case (#repr (RelColInternal.inspect lk), #repr (RelColInternal.inspect rk)) of
               (RelColInternal.RInt lv, RelColInternal.RInt rv) =>
                 let
-                  val tbl : int list IntTable.table = IntTable.create (Int.min (rN * 2, 65536) + 8)
+                  val tbl : int list IntTable.table = IntTable.new (Int.min (rN * 2, 65536) + 8)
                   val rHasNulls = RelCol.nullCount rk > 0
                   val lHasNulls = RelCol.nullCount lk > 0
                   fun build r =
@@ -518,7 +518,7 @@ struct
                 end
             | (RelColInternal.RDate lv, RelColInternal.RDate rv) =>
                 let
-                  val tbl : int list IntTable.table = IntTable.create (Int.min (rN * 2, 65536) + 8)
+                  val tbl : int list IntTable.table = IntTable.new (Int.min (rN * 2, 65536) + 8)
                   val rHasNulls = RelCol.nullCount rk > 0
                   val lHasNulls = RelCol.nullCount lk > 0
                   fun build r =
@@ -544,7 +544,7 @@ struct
                 end
             | (RelColInternal.RStrFlat lv, RelColInternal.RStrFlat rv) =>
                 let
-                  val tbl : int list StringTable.table = StringTable.create (Int.min (rN * 2, 65536) + 8)
+                  val tbl : int list StringTable.table = StringTable.new (Int.min (rN * 2, 65536) + 8)
                   val rHasNulls = RelCol.nullCount rk > 0
                   val lHasNulls = RelCol.nullCount lk > 0
                   fun build r =
@@ -571,7 +571,7 @@ struct
             | (RelColInternal.RStrDict {dict = ld, codes = lc},
                RelColInternal.RStrDict {dict = rd, codes = rc}) =>
                 let
-                  val tbl : int list StringTable.table = StringTable.create (Int.min (rN * 2, 65536) + 8)
+                  val tbl : int list StringTable.table = StringTable.new (Int.min (rN * 2, 65536) + 8)
                   val rHasNulls = RelCol.nullCount rk > 0
                   val lHasNulls = RelCol.nullCount lk > 0
                   fun build r =
@@ -598,7 +598,7 @@ struct
             | (RelColInternal.RReal lv, RelColInternal.RReal rv) =>
                 let
                   val tbl : (real * int list) list IntTable.table =
-                    IntTable.create (Int.min (rN * 2, 65536) + 8)
+                    IntTable.new (Int.min (rN * 2, 65536) + 8)
                   val rHasNulls = RelCol.nullCount rk > 0
                   val lHasNulls = RelCol.nullCount lk > 0
                   val cmpR = #compare OrdHash.realTotal
@@ -639,7 +639,7 @@ struct
                 end
             | _ =>
                 let
-                  val tbl : int list IntTable.table = IntTable.create (Int.min (rN * 2, 65536) + 8)
+                  val tbl : int list IntTable.table = IntTable.new (Int.min (rN * 2, 65536) + 8)
                   val rHasNulls = RelCol.nullCount rk > 0
                   val lHasNulls = RelCol.nullCount lk > 0
                   fun build r =
@@ -674,7 +674,7 @@ struct
             val lkv = Vector.fromList lKeyCols
             val rkv = Vector.fromList rKeyCols
             val nKeys = Vector.length lkv
-            val tbl : int list IntTable.table = IntTable.create (Int.min (rN * 2, 65536) + 8)
+            val tbl : int list IntTable.table = IntTable.new (Int.min (rN * 2, 65536) + 8)
             fun hasNullRow (kv, idx) =
               let
                 fun loop k =
@@ -921,7 +921,7 @@ struct
       val outAggCols = List.map RelExprInternal.Agg.outCol aggs
       val () =
         let
-          val seen = StringTable.create 16
+          val seen = StringTable.new 16
           val () = List.app (fn c => StringTable.insert (seen, RelCol.anyName c, ())) allKeyCols
           val () =
             List.app (fn c =>
@@ -1612,7 +1612,7 @@ struct
             val res = exec input
             val inCols = #cols res
             val lookup = makeColLookup inCols
-            val seenOut = StringTable.create 16
+            val seenOut = StringTable.new 16
             val outColsRaw =
               List.map (fn c =>
                 let
@@ -1652,7 +1652,7 @@ struct
             val res = exec input
             val inCols = #cols res
             val lookup = makeColLookup inCols
-            val seenOut = StringTable.create 16
+            val seenOut = StringTable.new 16
             val outColsRaw =
               List.map (fn nm =>
                 let
@@ -1717,7 +1717,7 @@ struct
             val res = exec inp
             val inCols = #cols res
             val _ = List.app (fn (oldN, _) => ignore (makeColLookup inCols oldN)) mapping
-            val tbl = StringTable.create (List.length mapping * 2 + 4)
+            val tbl = StringTable.new (List.length mapping * 2 + 4)
             val () = List.app (fn (oldN, newN) => StringTable.insert (tbl, oldN, newN)) mapping
             val outCols =
               List.map (fn c =>
@@ -1751,7 +1751,7 @@ struct
             val inCols = #cols res
             val nrows = nrowsOfCols inCols
             val lookup = makeColLookup inCols
-            val itemTbl = StringTable.create (List.length items * 2 + 4)
+            val itemTbl = StringTable.new (List.length items * 2 + 4)
             val evaled =
               List.map (fn ProjItem r =>
                 let
@@ -1947,7 +1947,7 @@ struct
                 val sUniq = distinctIndicesOn (rCols, rN)
                 val m = Vector.length sUniq
                 val rVec = Vector.fromList rCols
-                val sTbl : (int * int) list IntTable.table = IntTable.create (Int.min (m * 2, 65536) + 8)
+                val sTbl : (int * int) list IntTable.table = IntTable.new (Int.min (m * 2, 65536) + 8)
                 val () =
                   Vector.appi (fn (bId, rRow) =>
                     let
@@ -1970,7 +1970,7 @@ struct
                   end
 
                 val aVec = Vector.fromList aCols
-                val aTbl : (int * int) list IntTable.table = IntTable.create (Int.min (lN * 2, 65536) + 8)
+                val aTbl : (int * int) list IntTable.table = IntTable.new (Int.min (lN * 2, 65536) + 8)
                 val aReps = DynArray.new (Int.min (lN, 64), 0)
                 val aMatchedB = DynArray.new (Int.min (lN, 64), [] : int list)
 
@@ -2065,7 +2065,7 @@ struct
                 let
                   val lVec = Vector.fromList lCols
                   val rVec = Vector.fromList rAligned
-                  val rTbl : int list IntTable.table = IntTable.create (Int.min (rN * 2, 65536) + 8)
+                  val rTbl : int list IntTable.table = IntTable.new (Int.min (rN * 2, 65536) + 8)
                   fun buildR r =
                     if r >= rN then ()
                     else
@@ -2077,7 +2077,7 @@ struct
                         buildR (r + 1)
                       end
                   val () = buildR 0
-                  val lTbl : int list IntTable.table = IntTable.create (Int.min (lN * 2, 65536) + 8)
+                  val lTbl : int list IntTable.table = IntTable.new (Int.min (lN * 2, 65536) + 8)
                   val outDyn = DynArray.new (Int.min (lN, 64), 0)
                   fun probeL l =
                     if l >= lN then ()
@@ -2107,7 +2107,7 @@ struct
                 let
                   val lVec = Vector.fromList lCols
                   val rVec = Vector.fromList rAligned
-                  val rTbl : int list IntTable.table = IntTable.create (Int.min (rN * 2, 65536) + 8)
+                  val rTbl : int list IntTable.table = IntTable.new (Int.min (rN * 2, 65536) + 8)
                   fun buildR r =
                     if r >= rN then ()
                     else
@@ -2119,7 +2119,7 @@ struct
                         buildR (r + 1)
                       end
                   val () = buildR 0
-                  val lTbl : int list IntTable.table = IntTable.create (Int.min (lN * 2, 65536) + 8)
+                  val lTbl : int list IntTable.table = IntTable.new (Int.min (lN * 2, 65536) + 8)
                   val outDyn = DynArray.new (Int.min (lN, 64), 0)
                   fun probeL l =
                     if l >= lN then ()
@@ -2245,7 +2245,7 @@ struct
                   if RelColInternal.anyMatchesData (c, d) then d
                   else raise RelCol.TypeMismatch ("groupBy: type mismatch on '" ^ RelCol.anyName c ^ "'")
                 end) by
-            val seenOut = StringTable.create 16
+            val seenOut = StringTable.new 16
             val () = List.app (fn c => StringTable.insert (seenOut, RelCol.anyName c, ())) by
             val () =
               List.app (fn a =>
@@ -2271,7 +2271,7 @@ struct
             val inCols = #cols res
             val inN = nrowsOfCols inCols
             val lookup = makeColLookup inCols
-            val seenOut = StringTable.create 16
+            val seenOut = StringTable.new 16
             val () =
               List.app (fn a =>
                 let val nm = RelCol.anyName (RelExprInternal.Agg.outCol a)
@@ -2312,7 +2312,7 @@ struct
                         if RelColInternal.anyMatchesData (c, d) then ()
                         else raise RelCol.TypeMismatch ("GroupingSets: type mismatch on '" ^ RelCol.anyName c ^ "'")
                       end) allKeyCols
-                  val seenOut = StringTable.create 16
+                  val seenOut = StringTable.new 16
                   val () = List.app (fn c => StringTable.insert (seenOut, RelCol.anyName c, ())) allKeyCols
                   val () =
                     List.app (fn a =>

@@ -1,12 +1,12 @@
 # signature CODE_POINT
 
-[Unicode](../README.md) &rsaquo; Unicode &rsaquo; **CODE_POINT**
+[Unicode](../README.md) &rsaquo; Text and terminals &rsaquo; **CODE_POINT**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 10 of 10 entries documented |
+| Documentation | 11 of 11 entries documented |
 | Tests | not listed |
 | Source | [lib/unicode/code\_point\_sig.sml](../../../../lib/unicode/code_point_sig.sml) |
 
@@ -21,8 +21,8 @@ structure CodePoint :> CODE_POINT
 | --- | --- | --- |
 | [`CodePoint`](../str/CodePoint.md) |  | [lib/unicode/code\_point.sml](../../../../lib/unicode/code_point.sml) |
 
-Code points: the general category of each, and its simple case
-mappings, by the Unicode Character Database.
+Code points: the general category of each, its simple case mappings,
+and whether it is white space, by the Unicode Character Database.
 
 The general category sorts every code point into one of 30 categories,
 each in one of seven classes: letters, marks, numbers, punctuation,
@@ -34,10 +34,13 @@ letter where it has none, as those of CJK, Hebrew and Arabic.
 A simple case mapping maps a code point to one code point, its
 uppercase, lowercase or titlecase, or to itself where it has none. The
 full mappings of SpecialCasing.txt, which map one code point to
-several, as ß to SS, and depend on the language or the letters around,
+several, as U+00DF to SS, and depend on the language or the letters around,
 are not here; nor is case folding. The simple mappings are not
 inverses of each other: `toLower 0x130` is `0x69`, i, whose uppercase
-is I and not İ.
+is I and not U+0130.
+
+White space is the property White\_Space, which PropList.txt gives: the
+characters Unicode defines as white space, whatever their category.
 
 The data is that of the version [`version`](#val-version), and changes with it: a code
 point unassigned today may be a letter in a later version.
@@ -45,7 +48,8 @@ point unassigned today may be a letter in a later version.
 ## Contents
 
 [The general category](#the-general-category) &middot;
-[Simple case mappings](#simple-case-mappings)
+[Simple case mappings](#simple-case-mappings) &middot;
+[White space](#white-space)
 
 ## Interface
 
@@ -99,6 +103,7 @@ sig
   val <a href="#val-toupper">toUpper</a> : int -&gt; int
   val <a href="#val-tolower">toLower</a> : int -&gt; int
   val <a href="#val-totitle">toTitle</a> : int -&gt; int
+  val <a href="#val-iswhitespace">isWhiteSpace</a> : int -&gt; bool
 end
 </pre>
 
@@ -201,7 +206,7 @@ over ranges, built at the first use.
 
 **Example** `category 0x41 = UppercaseLetter andalso category 0x3BB = LowercaseLetter`
 
-**Example** `category 0x4E2D = OtherLetter andalso category 0x1C5 = TitlecaseLetter`, 中 and ǅ
+**Example** `category 0x4E2D = OtherLetter andalso category 0x1C5 = TitlecaseLetter`, U+4E2D and U+01C5
 
 **Example** `category 0x2B = MathSymbol andalso category 0x5F = ConnectorPunctuation`
 
@@ -283,11 +288,11 @@ mappings, built at the first use.
 
 **Example** `toUpper 0x61 = 0x41 andalso toUpper 0xFF = 0x178 andalso toUpper 0x41 = 0x41`
 
-**Example** `toUpper 0xDF = 0xDF`, ß, whose full uppercase is SS
+**Example** `toUpper 0xDF = 0xDF`, U+00DF, whose full uppercase is SS
 
-**Example** `toUpper 0x1C6 = 0x1C4 andalso toUpper 0x10D0 = 0x1C90`, ǆ and Georgian ა
+**Example** `toUpper 0x1C6 = 0x1C4 andalso toUpper 0x10D0 = 0x1C90`, U+01C6 and Georgian U+10D0
 
-**Counterexample** `toUpper (toLower 0x130) = 0x130`, İ, whose lowercase is i
+**Counterexample** `toUpper (toLower 0x130) = 0x130`, U+0130, whose lowercase is i
 
 ### <a name="val-tolower"></a>`toLower`
 
@@ -317,6 +322,32 @@ of its own, and the Georgian letters, which are their own titlecase.
 **Law** `toUpper (toTitle c) = toUpper c` (for every `c : int`)
 
 **Example** `toTitle 0x1C6 = 0x1C5 andalso toTitle 0x61 = 0x41 andalso toTitle 0x10D0 = 0x10D0`
+
+## White space
+
+### <a name="val-iswhitespace"></a>`isWhiteSpace`
+
+```sml
+val isWhiteSpace : int -> bool
+```
+
+`isWhiteSpace c` is the property White\_Space of the code point `c`:
+whether Unicode defines it as white space; false for an integer that
+is no code point.
+
+At 18.0.0 those are the space separators (Zs), the line separator
+U+2028 (Zl), the paragraph separator U+2029 (Zp), and six controls:
+tab, line feed, vertical tab, form feed, carriage return and next line,
+U+0085. The zero width space U+200B, a format character (Cf), is not
+white space.
+
+A binary search over ranges, built at the first use.
+
+**Example** `isWhiteSpace 0x20 andalso isWhiteSpace 0x9 andalso isWhiteSpace 0xA0 andalso isWhiteSpace 0x3000`
+
+**Example** `isWhiteSpace 0x85 andalso isWhiteSpace 0x2028 andalso isWhiteSpace 0x2029`, next line and the two separators
+
+**Example** `not (isWhiteSpace 0x200B) andalso not (isWhiteSpace 0x41) andalso not (isWhiteSpace ~1)`
 
 ---
 

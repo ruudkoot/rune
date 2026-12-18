@@ -1,7 +1,118 @@
 {
  "signatures": {
+  "CSS_BUILD": {
+   "doc": "Fluent CSS builder combinators constructing `CssSyntax.declaration`,\n`CssSelect.selector_list`, and structured `CssSheet.t` stylesheets.\n\n",
+   "page": "sig/CSS_BUILD.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "sel",
+     "spec": "val sel : string -> CssSelect.selector_list",
+     "doc": "`sel s` parses selector list `s`.\n\n**Raises** `CssPos.CssError` (`Selector`) if `s` is invalid.\n\n**Example** `CssSelect.toString (CssBuild.sel \"a > b.c\") = \"a > b.c\"`\n\n",
+     "page": "sig/CSS_BUILD.md#val-sel"
+    },
+    {
+     "kind": "val",
+     "name": "decl",
+     "spec": "val decl : string * string -> CssSyntax.declaration",
+     "doc": "`decl (name, value)` constructs a CSS declaration `name: value`.\n\n**Example** `#name (CssBuild.decl (\"color\", \"red\")) = \"color\"`\n\n",
+     "page": "sig/CSS_BUILD.md#val-decl"
+    },
+    {
+     "kind": "val",
+     "name": "importantDecl",
+     "spec": "val importantDecl : string * string -> CssSyntax.declaration",
+     "doc": "`importantDecl (name, value)` constructs an `!important` CSS declaration.\n\n",
+     "page": "sig/CSS_BUILD.md#val-importantdecl"
+    },
+    {
+     "kind": "val",
+     "name": "customProp",
+     "spec": "val customProp : string * string -> CssSyntax.declaration",
+     "doc": "`customProp (name, value)` constructs a `--*` custom property declaration.\n\n",
+     "page": "sig/CSS_BUILD.md#val-customprop"
+    },
+    {
+     "kind": "val",
+     "name": "decls",
+     "spec": "val decls : (string * string) list -> CssSyntax.declaration list",
+     "doc": "`decls pairs` constructs a list of declarations from `(name, value)` pairs.\n\n",
+     "page": "sig/CSS_BUILD.md#val-decls"
+    },
+    {
+     "kind": "val",
+     "name": "rule",
+     "spec": "val rule : string * CssSyntax.declaration list -> CssSheet.sheet_item",
+     "doc": "`rule (selector, ds)` builds a qualified `CssSheet.StyleRule` from `selector` and `ds`.\n\n**Raises** `CssPos.CssError` (`Selector`) if `selector` is invalid.\n\n",
+     "page": "sig/CSS_BUILD.md#val-rule"
+    },
+    {
+     "kind": "val",
+     "name": "ruleWith",
+     "spec": "val ruleWith : CssSelect.selector_list * CssSyntax.declaration list -> CssSheet.sheet_item",
+     "doc": "`ruleWith (sels, ds)` builds a qualified `CssSheet.StyleRule` from parsed `sels`.\n\n",
+     "page": "sig/CSS_BUILD.md#val-rulewith"
+    },
+    {
+     "kind": "val",
+     "name": "rules",
+     "spec": "val rules : (string * (string * string) list) list -> CssSheet.t",
+     "doc": "`rules pairs` constructs a `CssSheet.t` from `(selector, declarationPairs)` entries.\n\n**Raises** `CssPos.CssError` (`Selector`) if any selector is invalid.\n\n",
+     "page": "sig/CSS_BUILD.md#val-rules"
+    },
+    {
+     "kind": "val",
+     "name": "media",
+     "spec": "val media : string * CssSheet.sheet_item list -> CssSheet.sheet_item",
+     "doc": "`media (queryStr, items)` wraps `items` in a `@media` rule.\n\n",
+     "page": "sig/CSS_BUILD.md#val-media"
+    },
+    {
+     "kind": "val",
+     "name": "supports",
+     "spec": "val supports : string * CssSheet.sheet_item list -> CssSheet.sheet_item",
+     "doc": "`supports (condStr, items)` wraps `items` in a `@supports` rule.\n\n",
+     "page": "sig/CSS_BUILD.md#val-supports"
+    },
+    {
+     "kind": "val",
+     "name": "namespace",
+     "spec": "val namespace : string option * string -> CssSheet.sheet_item",
+     "doc": "`namespace (prefixOpt, uri)` constructs a `@namespace` rule.\n\n",
+     "page": "sig/CSS_BUILD.md#val-namespace"
+    },
+    {
+     "kind": "val",
+     "name": "importRule",
+     "spec": "val importRule : string * string option -> CssSheet.sheet_item",
+     "doc": "`importRule (uri, mediaOpt)` constructs an `@import` rule.\n\n",
+     "page": "sig/CSS_BUILD.md#val-importrule"
+    },
+    {
+     "kind": "val",
+     "name": "fontFace",
+     "spec": "val fontFace : CssSyntax.declaration list -> CssSheet.sheet_item",
+     "doc": "`fontFace ds` constructs a `@font-face` rule extracting standard descriptors.\n\n",
+     "page": "sig/CSS_BUILD.md#val-fontface"
+    },
+    {
+     "kind": "val",
+     "name": "keyframes",
+     "spec": "val keyframes : string * (string list * CssSyntax.declaration list) list -> CssSheet.sheet_item",
+     "doc": "`keyframes (name, stopsList)` constructs a `@keyframes` rule.\n\n",
+     "page": "sig/CSS_BUILD.md#val-keyframes"
+    },
+    {
+     "kind": "val",
+     "name": "sheet",
+     "spec": "val sheet : CssSheet.sheet_item list -> CssSheet.t",
+     "doc": "`sheet items` wraps a list of `CssSheet.sheet_item` values as a `CssSheet.t`.\n\n",
+     "page": "sig/CSS_BUILD.md#val-sheet"
+    }
+   ]
+  },
   "CSS_CASCADE": {
-   "doc": "CSS Cascading and Inheritance Level 4 engine with SVG 1.1/2 property\nregistry and cycle-checked `--*`/`var(...)` custom property resolution over\n`Xml.document`.\n\nImplements Level 4 origin, importance, specificity, and source-order sorting\n(including SVG presentation attributes below author stylesheets), `@media`,\n`@supports`, `@namespace`, opt-in `@import` (`NONE` denies external imports\nby default), shorthand expansion, inheritance, CSS-wide keywords, and\ndependency-graph cycle detection for CSS custom properties.\n\n",
+   "doc": "CSS Cascading and Inheritance Level 4 registries, configuration, computed\nstyle lookup, and dependency-checked `--*`/`var(...)` resolution.\n\nInstantiate `CssCascadeFn` over a `DOM_TREE` to cascade stylesheets over\nXML, HTML, SVG, or MathML documents.\n\n",
    "page": "sig/CSS_CASCADE.md",
    "members": [
     {
@@ -22,43 +133,50 @@
      "kind": "val",
      "name": "emptyRegistry",
      "spec": "val emptyRegistry : registry",
-     "doc": "An empty property registry containing no properties.\n\n**Example** `not (Option.isSome (lookupProperty (emptyRegistry, \"fill\")))`\n\n",
+     "doc": "An empty property registry containing no properties.\n\n**Example** `not (Option.isSome (CssCascade.lookupProperty (CssCascade.emptyRegistry, \"color\")))`\n\n",
      "page": "sig/CSS_CASCADE.md#val-emptyregistry"
     },
     {
      "kind": "val",
-     "name": "svgRegistry",
-     "spec": "val svgRegistry : registry",
-     "doc": "Built-in property registry covering SVG 1.1, SVG 2, and core CSS\npresentation properties with standard inheritance flags and initial values.\n\n**Example** `case lookupProperty (svgRegistry, \"fill\") of SOME s => #inherited s andalso #initial s = \"black\" | NONE => false`\n\n",
-     "page": "sig/CSS_CASCADE.md#val-svgregistry"
+     "name": "coreRegistry",
+     "spec": "val coreRegistry : registry",
+     "doc": "Core standard CSS property registry.\n\nCovers `color`, `background-color`, `display`, `visibility`, `opacity`,\n`font-*`, `margin-*`, `padding-*`, `border-*`, `width`, `height`,\n`overflow*`, and `transform*`.\n\n**Example** `case CssCascade.lookupProperty (CssCascade.coreRegistry, \"color\") of SOME s => #inherited s andalso #initial s = \"black\" | NONE => false`\n\n",
+     "page": "sig/CSS_CASCADE.md#val-coreregistry"
     },
     {
      "kind": "val",
      "name": "register",
      "spec": "val register : property_spec -> registry -> registry",
-     "doc": "`register spec reg` returns `reg` updated with `spec` (keyed by lowercase\n`#name spec`).\n\n**Example** `Option.isSome (lookupProperty (register {name = \"x-custom\", inherited = false, initial = \"0\"} emptyRegistry, \"X-Custom\"))`\n\n",
+     "doc": "`register spec reg` returns `reg` updated with `spec` (keyed by lowercase\n`#name spec`).\n\n**Example** `Option.isSome (CssCascade.lookupProperty (CssCascade.register {name = \"x-custom\", inherited = false, initial = \"0\"} CssCascade.emptyRegistry, \"X-Custom\"))`\n\n",
      "page": "sig/CSS_CASCADE.md#val-register"
+    },
+    {
+     "kind": "val",
+     "name": "registerAll",
+     "spec": "val registerAll : property_spec list -> registry -> registry",
+     "doc": "`registerAll specs reg` registers a list of `property_spec` records into `reg`.\n\n",
+     "page": "sig/CSS_CASCADE.md#val-registerall"
     },
     {
      "kind": "val",
      "name": "lookupProperty",
      "spec": "val lookupProperty : registry * string -> property_spec option",
-     "doc": "`lookupProperty (reg, name)` looks up `name` (ASCII case-insensitively) in\n`reg`.\n\n**Example** `case lookupProperty (svgRegistry, \"OPACITY\") of SOME s => not (#inherited s) andalso #initial s = \"1\" | NONE => false`\n\n",
+     "doc": "`lookupProperty (reg, name)` looks up `name` (ASCII case-insensitively) in\n`reg`.\n\n**Example** `case CssCascade.lookupProperty (CssCascade.coreRegistry, \"OPACITY\") of SOME s => not (#inherited s) andalso #initial s = \"1\" | NONE => false`\n\n",
      "page": "sig/CSS_CASCADE.md#val-lookupproperty"
     },
     {
      "kind": "type",
      "name": "config",
      "spec": "type config = {\n  registry : registry,\n  media : CssMedia.env,\n  matchEnv : CssSelect.match_env,\n  userAgentSheets : CssSheet.t list,\n  authorSheets : CssSheet.t list,\n  importResolver : (string -> string option) option,\n  presAttrNames : string list -> string list\n}",
-     "doc": "Configuration controlling cascading over an `Xml.document`.\n\n`authorSheets` are applied in order before embedded document `<style>`\nelements. `importResolver = NONE` denies all `@import` rules.\n`presAttrNames` filters an element's attribute local names to those\ntreated as low-priority presentation hints.\n\n",
+     "doc": "Configuration controlling cascading over a `DOM_TREE`.\n\n`authorSheets` are applied in order before embedded document `<style>`\nelements. `importResolver = NONE` denies all `@import` rules.\n`presAttrNames` filters an element's attribute local names to those\ntreated as low-priority presentation hints.\n\n",
      "page": "sig/CSS_CASCADE.md#type-config"
     },
     {
      "kind": "val",
-     "name": "defaultSvgConfig",
-     "spec": "val defaultSvgConfig : config",
-     "doc": "Default SVG cascade configuration with `svgRegistry` and `Deny` imports.\n\nUses `CssMedia.defaultEnv`, `CssSelect.defaultMatchEnv`, no external\nsheets, `importResolver = NONE`, and SVG presentation attribute filtering.\n\n**Example** `not (Option.isSome (#importResolver defaultSvgConfig))`\n\n",
-     "page": "sig/CSS_CASCADE.md#val-defaultsvgconfig"
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : config",
+     "doc": "Default CSS cascade configuration using `coreRegistry` and `NONE`\nimport resolver.\n\n**Example** `not (Option.isSome (#importResolver CssCascade.defaultConfig))`\n\n",
+     "page": "sig/CSS_CASCADE.md#val-defaultconfig"
     },
     {
      "kind": "type",
@@ -71,36 +189,473 @@
      "kind": "val",
      "name": "get",
      "spec": "val get : computed_style * string -> string option",
-     "doc": "`get (style, name)` returns the resolved value of standard CSS property\n`name` (ASCII case-insensitively), or custom property when `name` begins\nwith `\"--\"`.\n\n**Example** `get (Vector.sub (cascadeDocument defaultSvgConfig (Xml.parse \"<svg><rect fill=\\\"red\\\"/></svg>\"), 1), \"fill\") = SOME \"red\"`\n\n",
+     "doc": "`get (style, name)` returns the resolved value of standard CSS property\n`name` (ASCII case-insensitively), or custom property when `name` begins\nwith `\"--\"`.\n\n",
      "page": "sig/CSS_CASCADE.md#val-get"
     },
     {
      "kind": "val",
      "name": "getCustom",
      "spec": "val getCustom : computed_style * string -> string option",
-     "doc": "`getCustom (style, name)` returns the resolved value of custom property\n`name` (case-sensitively), or `NONE` if unset or invalidated by a cycle.\n\n**Example** `getCustom (Vector.sub (cascadeDocument defaultSvgConfig (Xml.parse \"<svg style=\\\"--k: 4px\\\"/>\"), 0), \"--k\") = SOME \"4px\"`\n\n",
+     "doc": "`getCustom (style, name)` returns the resolved value of custom property\n`name` (case-sensitively), or `NONE` if unset or invalidated by a cycle.\n\n",
      "page": "sig/CSS_CASCADE.md#val-getcustom"
+    },
+    {
+     "kind": "val",
+     "name": "allCustom",
+     "spec": "val allCustom : computed_style -> (string * string) list",
+     "doc": "`allCustom style` returns all resolved `(\"--name\", value)` custom\nproperty pairs in `style` in deterministic sorted order.\n\n",
+     "page": "sig/CSS_CASCADE.md#val-allcustom"
+    },
+    {
+     "kind": "val",
+     "name": "allProperties",
+     "spec": "val allProperties : computed_style -> (string * string) list",
+     "doc": "`allProperties style` returns all resolved `(propertyName, value)` pairs\nfor non-custom CSS properties in `style` in deterministic sorted order.\n\n",
+     "page": "sig/CSS_CASCADE.md#val-allproperties"
     },
     {
      "kind": "val",
      "name": "toList",
      "spec": "val toList : computed_style -> (string * string) list",
-     "doc": "`toList style` returns all resolved `(name, value)` pairs in `style` in\ndeterministic sorted order.\n\n**Example** `not (List.null (toList (Vector.sub (cascadeDocument defaultSvgConfig (Xml.parse \"<svg/>\"), 0))))`\n\n",
+     "doc": "`toList style` returns all resolved `(name, value)` pairs (custom and\nstandard) in `style` in deterministic sorted order.\n\n",
      "page": "sig/CSS_CASCADE.md#val-tolist"
     },
     {
      "kind": "val",
      "name": "resolveVars",
      "spec": "val resolveVars :\n  (string * string) list * CssSyntax.component_value list ->\n  CssSyntax.component_value list option",
-     "doc": "`resolveVars (customs, vals)` substitutes all `var(--name, fallback)`\ncalls in `vals` using `customs` with dependency-graph cycle detection.\n\nReturns `NONE` when a referenced variable is undefined without a fallback,\nparticipates in a dependency cycle without an outer fallback, or exceeds\nsubstitution safety limits.\n\n**Example** `Option.map CssSyntax.formatValues (resolveVars ([(\"--c\", \"red\")], CssSyntax.parseComponentValues \"var(--c)\")) = SOME \"red\"`\n\n",
+     "doc": "`resolveVars (customs, vals)` substitutes all `var(--name, fallback)`\ncalls in `vals` using `customs` with dependency-graph cycle detection.\n\nReturns `NONE` when a referenced variable is undefined without a fallback,\nparticipates in a dependency cycle without an outer fallback, or exceeds\nsubstitution safety limits.\n\n**Example** `Option.map CssSyntax.formatValues (CssCascade.resolveVars ([(\"--c\", \"red\")], CssSyntax.parseComponentValues \"var(--c)\")) = SOME \"red\"`\n\n",
      "page": "sig/CSS_CASCADE.md#val-resolvevars"
+    }
+   ]
+  },
+  "CSS_CASCADE_DOM": {
+   "doc": "DOM-parameterized CSS Cascading and Inheritance Level 4 engine produced by\n`CssCascadeFn`.\n\n",
+   "page": "sig/CSS_CASCADE_DOM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document",
+     "doc": "Immutable DOM document type from the adapted `DOM_TREE`.\n\n",
+     "page": "sig/CSS_CASCADE_DOM.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "elem_cursor",
+     "spec": "type elem_cursor",
+     "doc": "Positioned element cursor type from the adapted `DOM_TREE`.\n\n",
+     "page": "sig/CSS_CASCADE_DOM.md#type-elem_cursor"
     },
     {
      "kind": "val",
      "name": "cascadeDocument",
-     "spec": "val cascadeDocument : config -> Xml.document -> computed_style vector",
-     "doc": "`cascadeDocument cfg doc` computes the cascaded and inherited style for\nevery element in `doc`.\n\nResult indices match preorder element order in `XmlCursor` traversal.\n\n**Example** `Vector.length (cascadeDocument defaultSvgConfig (Xml.parse \"<svg><g><rect/></g></svg>\")) = 3`\n\n",
-     "page": "sig/CSS_CASCADE.md#val-cascadedocument"
+     "spec": "val cascadeDocument : CssCascade.config -> document -> CssCascade.computed_style vector",
+     "doc": "`cascadeDocument cfg doc` computes cascaded styles for every element in `doc`.\n\nStyles are returned in preorder document order (`Vector.sub` matches\nelement traversal order).\n\n",
+     "page": "sig/CSS_CASCADE_DOM.md#val-cascadedocument"
+    },
+    {
+     "kind": "val",
+     "name": "cascadeElement",
+     "spec": "val cascadeElement : CssCascade.config -> elem_cursor -> CssCascade.computed_style",
+     "doc": "`cascadeElement cfg cur` computes the cascaded and inherited style for\nsingle element `cur` along its ancestor chain from the document root.\n\n",
+     "page": "sig/CSS_CASCADE_DOM.md#val-cascadeelement"
+    }
+   ]
+  },
+  "CSS_CONFIG": {
+   "doc": "Configuration presets, DoS resource bounds, and formatting options for\n`lib/css` parsers, streaming decoders, and lossless CST editors.\n\n",
+   "page": "sig/CSS_CONFIG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_recovery",
+     "spec": "datatype error_recovery =\n    Lenient\n  | Strict",
+     "doc": "Policy for invalid selectors or malformed stylesheet constructs.\n\n",
+     "page": "sig/CSS_CONFIG.md#type-error_recovery"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxInputBytes : int option,\n  maxTokens : int option,\n  maxRules : int option,\n  maxDepth : int option,\n  maxSelectors : int option\n}",
+     "doc": "Configurable DoS and memory-safety resource bounds.\n\n",
+     "page": "sig/CSS_CONFIG.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "emit_config",
+     "spec": "type emit_config = {\n  indent : int,\n  width : int,\n  minify : bool,\n  lineEnding : string\n}",
+     "doc": "Formatting options for structured and streaming CSS serialization.\n\n",
+     "page": "sig/CSS_CONFIG.md#type-emit_config"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config",
+     "doc": "Abstract CSS parser, streaming, and CST configuration.\n\n",
+     "page": "sig/CSS_CONFIG.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : config",
+     "doc": "Default W3C lenient CSS configuration with safe resource bounds.\n\n",
+     "page": "sig/CSS_CONFIG.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : config",
+     "doc": "Strict configuration raising `CssPos.CssError` on invalid rules or selectors.\n\n",
+     "page": "sig/CSS_CONFIG.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Safe default resource bounds (`maxInputBytes`, `maxTokens`, `maxRules`, `maxDepth`, `maxSelectors`).\n\n",
+     "page": "sig/CSS_CONFIG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : limits",
+     "doc": "Unbounded resource configuration for trusted streaming inputs.\n\n",
+     "page": "sig/CSS_CONFIG.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEmit",
+     "spec": "val defaultEmit : emit_config",
+     "doc": "Default 2-space indented emission configuration (width 80, LF).\n\n",
+     "page": "sig/CSS_CONFIG.md#val-defaultemit"
+    },
+    {
+     "kind": "val",
+     "name": "compactEmit",
+     "spec": "val compactEmit : emit_config",
+     "doc": "Compact minified emission configuration (`minify = true`, `indent = 0`).\n\n",
+     "page": "sig/CSS_CONFIG.md#val-compactemit"
+    },
+    {
+     "kind": "val",
+     "name": "prettyEmit",
+     "spec": "val prettyEmit : emit_config",
+     "doc": "Indented pretty-print emission configuration (`indent = 2`, `width = 80`).\n\n",
+     "page": "sig/CSS_CONFIG.md#val-prettyemit"
+    },
+    {
+     "kind": "val",
+     "name": "withErrorRecovery",
+     "spec": "val withErrorRecovery : error_recovery -> config -> config",
+     "doc": "`withErrorRecovery r cfg` selects error recovery policy `r`.\n\n",
+     "page": "sig/CSS_CONFIG.md#val-witherrorrecovery"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : limits -> config -> config",
+     "doc": "`withLimits lim cfg` installs resource bounds `lim`.\n\n",
+     "page": "sig/CSS_CONFIG.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "withSourceName",
+     "spec": "val withSourceName : string option -> config -> config",
+     "doc": "`withSourceName name cfg` attaches an optional source filename or label for diagnostics.\n\n",
+     "page": "sig/CSS_CONFIG.md#val-withsourcename"
+    },
+    {
+     "kind": "val",
+     "name": "errorRecoveryOf",
+     "spec": "val errorRecoveryOf : config -> error_recovery",
+     "doc": "`errorRecoveryOf cfg` returns the error recovery policy of `cfg`.\n\n**Example** `CssConfig.errorRecoveryOf CssConfig.default = CssConfig.Lenient`\n\n",
+     "page": "sig/CSS_CONFIG.md#val-errorrecoveryof"
+    },
+    {
+     "kind": "val",
+     "name": "limitsOf",
+     "spec": "val limitsOf : config -> limits",
+     "doc": "`limitsOf cfg` returns the resource limits of `cfg`.\n\n",
+     "page": "sig/CSS_CONFIG.md#val-limitsof"
+    },
+    {
+     "kind": "val",
+     "name": "sourceNameOf",
+     "spec": "val sourceNameOf : config -> string option",
+     "doc": "`sourceNameOf cfg` returns the optional source label of `cfg`.\n\n",
+     "page": "sig/CSS_CONFIG.md#val-sourcenameof"
+    }
+   ]
+  },
+  "CSS_CURSOR": {
+   "doc": "Pure functional Huet zipper over `CssDoc.doc` providing O(1) rule,\nat-rule block, and declaration navigation with local lossless CST edits.\n\n",
+   "page": "sig/CSS_CURSOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor",
+     "doc": "Immutable zipper focused on a stylesheet item or declaration inside `CssDoc.doc`.\n\n",
+     "page": "sig/CSS_CURSOR.md#type-cursor"
+    },
+    {
+     "kind": "datatype",
+     "name": "focus_kind",
+     "spec": "datatype focus_kind =\n    FocusRule of CssSheet.style_rule\n  | FocusDecl of CssSyntax.declaration\n  | FocusAtBlock of CssSheet.sheet_item\n  | FocusOther of CssSheet.sheet_item",
+     "doc": "AST view of the node currently under focus.\n\n",
+     "page": "sig/CSS_CURSOR.md#type-focus_kind"
+    },
+    {
+     "kind": "val",
+     "name": "fromDoc",
+     "spec": "val fromDoc : CssDoc.doc -> cursor option",
+     "doc": "`fromDoc d` focuses on the first top-level rule in `d`, or `NONE` if empty.\n\n",
+     "page": "sig/CSS_CURSOR.md#val-fromdoc"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : cursor -> CssDoc.doc",
+     "doc": "`toDoc c` zips `c` back to the root and returns the updated lossless `CssDoc.doc`.\n\n",
+     "page": "sig/CSS_CURSOR.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "current",
+     "spec": "val current : cursor -> focus_kind",
+     "doc": "`current c` returns the AST view of the focused rule, at-block, or declaration.\n\n",
+     "page": "sig/CSS_CURSOR.md#val-current"
+    },
+    {
+     "kind": "val",
+     "name": "rawText",
+     "spec": "val rawText : cursor -> string",
+     "doc": "`rawText c` returns the current CSS source text of the focused item or declaration.\n\n",
+     "page": "sig/CSS_CURSOR.md#val-rawtext"
+    },
+    {
+     "kind": "val",
+     "name": "parent",
+     "spec": "val parent : cursor -> cursor option",
+     "doc": "`parent c` moves focus up to the enclosing rule or at-block, or `NONE` at top level.\n\n",
+     "page": "sig/CSS_CURSOR.md#val-parent"
+    },
+    {
+     "kind": "val",
+     "name": "root",
+     "spec": "val root : cursor -> cursor",
+     "doc": "`root c` moves focus to the first enclosing top-level rule.\n\n",
+     "page": "sig/CSS_CURSOR.md#val-root"
+    },
+    {
+     "kind": "val",
+     "name": "firstChild",
+     "spec": "val firstChild : cursor -> cursor option",
+     "doc": "`firstChild c` descends into the first nested rule (of `@media`/`@supports`)\nor first declaration (of a style rule), or `NONE`.\n\n",
+     "page": "sig/CSS_CURSOR.md#val-firstchild"
+    },
+    {
+     "kind": "val",
+     "name": "lastChild",
+     "spec": "val lastChild : cursor -> cursor option",
+     "doc": "`lastChild c` descends into the last nested rule or declaration, or `NONE`.\n\n",
+     "page": "sig/CSS_CURSOR.md#val-lastchild"
+    },
+    {
+     "kind": "val",
+     "name": "downIndex",
+     "spec": "val downIndex : cursor * int -> cursor option",
+     "doc": "`downIndex (c, i)` descends into 0-based (or negative from-end) child `i`, or `NONE`.\n\n",
+     "page": "sig/CSS_CURSOR.md#val-downindex"
+    },
+    {
+     "kind": "val",
+     "name": "nextSibling",
+     "spec": "val nextSibling : cursor -> cursor option",
+     "doc": "`nextSibling c` moves focus in O(1) to the next sibling rule or declaration.\n\n",
+     "page": "sig/CSS_CURSOR.md#val-nextsibling"
+    },
+    {
+     "kind": "val",
+     "name": "prevSibling",
+     "spec": "val prevSibling : cursor -> cursor option",
+     "doc": "`prevSibling c` moves focus in O(1) to the previous sibling rule or declaration.\n\n",
+     "page": "sig/CSS_CURSOR.md#val-prevsibling"
+    },
+    {
+     "kind": "val",
+     "name": "replaceDeclaration",
+     "spec": "val replaceDeclaration : string * string * bool -> cursor -> cursor",
+     "doc": "`replaceDeclaration (prop, valueText, important) c` replaces the focused declaration\nlosslessly while keeping untouched sibling declarations verbatim.\n\n**Raises** `CssPos.CssError` if `c` is not focused on a declaration.\n\n",
+     "page": "sig/CSS_CURSOR.md#val-replacedeclaration"
+    },
+    {
+     "kind": "val",
+     "name": "insertDeclarationAfter",
+     "spec": "val insertDeclarationAfter : CssSyntax.declaration -> cursor -> cursor",
+     "doc": "`insertDeclarationAfter d c` inserts declaration `d` immediately after the\nfocused declaration while keeping focus on the original declaration.\n\n**Raises** `CssPos.CssError` if `c` is not focused on a declaration.\n\n",
+     "page": "sig/CSS_CURSOR.md#val-insertdeclarationafter"
+    },
+    {
+     "kind": "val",
+     "name": "appendDeclaration",
+     "spec": "val appendDeclaration : CssSyntax.declaration -> cursor -> cursor",
+     "doc": "`appendDeclaration d c` appends declaration `d` to the focused style rule.\n\n**Raises** `CssPos.CssError` if `c` is not focused on a style rule.\n\n",
+     "page": "sig/CSS_CURSOR.md#val-appenddeclaration"
+    },
+    {
+     "kind": "val",
+     "name": "delete",
+     "spec": "val delete : cursor -> cursor option",
+     "doc": "`delete c` removes the focused item or declaration, returning focus on its\nparent container (or a sibling / `NONE` if the document becomes empty).\n\n",
+     "page": "sig/CSS_CURSOR.md#val-delete"
+    }
+   ]
+  },
+  "CSS_DOC": {
+   "doc": "Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff\nediting of CSS stylesheets (`CssDoc.toString (CssDoc.parse s) = s` on zero\nedits).\n\nUntouched rules, declarations, `/* ... */` comments, whitespace,\nindentation, CRLF/LF line endings, and custom formatting are preserved\nverbatim across surgical updates.\n\n",
+   "page": "sig/CSS_DOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "doc",
+     "spec": "type doc",
+     "doc": "Immutable lossless CSS stylesheet Concrete Syntax Tree.\n\n",
+     "page": "sig/CSS_DOC.md#type-doc"
+    },
+    {
+     "kind": "type",
+     "name": "diff_stats",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenNodes : int,\n  insertedNodes : int,\n  deletedNodes : int\n}",
+     "doc": "Uniform diff summary reporting preserved-vs-rewritten bytes and node counts.\n\n",
+     "page": "sig/CSS_DOC.md#type-diff_stats"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> doc",
+     "doc": "`parse s` parses a lossless CSS CST from `s` under `CssConfig.default`.\n\nSatisfies `toString (parse s) = s` verbatim on zero edits.\n\n**Example** `let val s = \"/* hdr */\\na { color: red; }\\n\" in CssDoc.toString (CssDoc.parse s) = s end`\n\n",
+     "page": "sig/CSS_DOC.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : CssConfig.config -> string -> doc",
+     "doc": "`parseWith cfg s` parses a lossless CSS CST under `cfg`.\n\n**Raises** `CssPos.CssError` on limit breach or strict syntax/selector errors.\n\n",
+     "page": "sig/CSS_DOC.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : CssConfig.config -> Word8Vector.vector -> doc",
+     "doc": "`parseBytes cfg bytes` parses a lossless CSS CST from UTF-8 `bytes`.\n\n",
+     "page": "sig/CSS_DOC.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : CssConfig.config -> string -> doc",
+     "doc": "`parseFile cfg path` reads and parses a CSS CST from `path` via `FileIo`.\n\n**Raises** `CssPos.CssError` on I/O, limit, or strict parse errors.\n\n",
+     "page": "sig/CSS_DOC.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "fromSheet",
+     "spec": "val fromSheet : CssConfig.emit_config -> CssSheet.t -> doc",
+     "doc": "`fromSheet emit sheet` constructs a fresh `doc` formatted according to `emit`.\n\n",
+     "page": "sig/CSS_DOC.md#val-fromsheet"
+    },
+    {
+     "kind": "val",
+     "name": "toSheet",
+     "spec": "val toSheet : doc -> CssSheet.t",
+     "doc": "`toSheet d` projects `d` into a structured `CssSheet.t`.\n\n",
+     "page": "sig/CSS_DOC.md#val-tosheet"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : doc -> string",
+     "doc": "`toString d` renders `d` to CSS text, copying untouched spans verbatim.\n\n",
+     "page": "sig/CSS_DOC.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : doc -> Word8Vector.vector",
+     "doc": "`toBytes d` renders `d` as UTF-8 bytes.\n\n",
+     "page": "sig/CSS_DOC.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "diffStats",
+     "spec": "val diffStats : doc -> diff_stats",
+     "doc": "`diffStats d` reports preserved-vs-rewritten byte and node counts for `d`.\n\n",
+     "page": "sig/CSS_DOC.md#val-diffstats"
+    },
+    {
+     "kind": "val",
+     "name": "ruleCount",
+     "spec": "val ruleCount : doc -> int",
+     "doc": "`ruleCount d` returns the number of top-level rule entries in `d`.\n\n",
+     "page": "sig/CSS_DOC.md#val-rulecount"
+    },
+    {
+     "kind": "val",
+     "name": "getRule",
+     "spec": "val getRule : doc * int -> CssSheet.sheet_item option",
+     "doc": "`getRule (d, idx)` returns the 0-based top-level `CssSheet.sheet_item`, or `NONE`.\n\n",
+     "page": "sig/CSS_DOC.md#val-getrule"
+    },
+    {
+     "kind": "val",
+     "name": "findRules",
+     "spec": "val findRules : doc * string -> int list",
+     "doc": "`findRules (d, selectorText)` returns 0-based indices of top-level style rules\nwhose formatted or source selector equals `selectorText`.\n\n",
+     "page": "sig/CSS_DOC.md#val-findrules"
+    },
+    {
+     "kind": "val",
+     "name": "setDeclaration",
+     "spec": "val setDeclaration : doc * int * string * string * bool -> doc",
+     "doc": "`setDeclaration (d, ruleIdx, prop, valueText, important)` updates or adds\ndeclaration `prop` in style rule `ruleIdx`.\n\nPreserves all other rules, declarations, comments, and whitespace verbatim.\n\n**Raises** `CssPos.CssError` (`Syntax`) if `ruleIdx` is out of range or not a style rule.\n\n",
+     "page": "sig/CSS_DOC.md#val-setdeclaration"
+    },
+    {
+     "kind": "val",
+     "name": "removeDeclaration",
+     "spec": "val removeDeclaration : doc * int * string -> doc",
+     "doc": "`removeDeclaration (d, ruleIdx, prop)` removes declaration `prop` from top-level\nstyle rule `ruleIdx`.\n\n",
+     "page": "sig/CSS_DOC.md#val-removedeclaration"
+    },
+    {
+     "kind": "val",
+     "name": "appendItem",
+     "spec": "val appendItem : doc * CssSheet.sheet_item -> doc",
+     "doc": "`appendItem (d, item)` appends a `CssSheet.sheet_item` to the end of `d`.\n\n",
+     "page": "sig/CSS_DOC.md#val-appenditem"
+    },
+    {
+     "kind": "val",
+     "name": "removeItem",
+     "spec": "val removeItem : doc * int -> doc",
+     "doc": "`removeItem (d, idx)` removes the 0-based top-level item `idx` from `d`.\n\n",
+     "page": "sig/CSS_DOC.md#val-removeitem"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> doc -> unit",
+     "doc": "`writeFile path d` atomically writes `d` to `path` via `FileIo.writeBytesAtomic`.\n\n",
+     "page": "sig/CSS_DOC.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "updateFile",
+     "spec": "val updateFile : CssConfig.config -> string -> (doc -> doc) -> diff_stats",
+     "doc": "`updateFile cfg path f` parses `path` under `cfg`, applies `f`, and commits atomically.\n\n",
+     "page": "sig/CSS_DOC.md#val-updatefile"
     }
    ]
   },
@@ -173,8 +728,84 @@
     }
    ]
   },
+  "CSS_POS": {
+   "doc": "Source positions, spans, and structured diagnostics for CSS Syntax,\nSelectors, Media Queries, Stylesheets, Streaming, and Lossless CSTs.\n\n",
+   "page": "sig/CSS_POS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "pos",
+     "spec": "type pos = SourcePos.pos",
+     "doc": "A point in a CSS text or byte stream (delegating to `SourcePos`).\n\n",
+     "page": "sig/CSS_POS.md#type-pos"
+    },
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = SourcePos.span",
+     "doc": "A source range between `startPos` and `endPos` with optional source label.\n\n",
+     "page": "sig/CSS_POS.md#type-span"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_category",
+     "spec": "datatype error_category =\n    Lexical\n  | Syntax\n  | Selector\n  | Media\n  | Limit\n  | Serialization\n  | Io",
+     "doc": "Classification of a CSS diagnostic.\n\n",
+     "page": "sig/CSS_POS.md#type-error_category"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = error_category SourcePos.diagnostic",
+     "doc": "Structured CSS error record.\n\n",
+     "page": "sig/CSS_POS.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "CssError",
+     "spec": "exception CssError of error",
+     "doc": "Raised by strict CSS parsers, streaming readers, selectors, and editors.\n\n",
+     "page": "sig/CSS_POS.md#exn-csserror"
+    },
+    {
+     "kind": "val",
+     "name": "start",
+     "spec": "val start : pos",
+     "doc": "Initial source position at line 1, column 1, byte offset 0.\n\n**Example** `#line CssPos.start = 1 andalso #column CssPos.start = 1`\n\n",
+     "page": "sig/CSS_POS.md#val-start"
+    },
+    {
+     "kind": "val",
+     "name": "emptySpan",
+     "spec": "val emptySpan : span",
+     "doc": "A synthetic empty span at `start` with no source label.\n\n",
+     "page": "sig/CSS_POS.md#val-emptyspan"
+    },
+    {
+     "kind": "val",
+     "name": "formatPos",
+     "spec": "val formatPos : pos -> string",
+     "doc": "`formatPos p` formats `p` as `\"line:column\"` or `\"byte N\"`.\n\n**Example** `CssPos.formatPos CssPos.start = \"1:1\"`\n\n",
+     "page": "sig/CSS_POS.md#val-formatpos"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : error -> string",
+     "doc": "`formatError e` formats `e` as a single human-readable diagnostic line.\n\n**Example** `CssPos.formatError {category = CssPos.Syntax, code = \"E_CSS\", message = \"unexpected token\", span = {source = SOME \"a.css\", startPos = CssPos.start, endPos = CssPos.start}, context = NONE} = \"a.css:1:1: [Syntax/E_CSS] unexpected token\"`\n\n",
+     "page": "sig/CSS_POS.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "formatErrorWithSource",
+     "spec": "val formatErrorWithSource : string * error -> string",
+     "doc": "`formatErrorWithSource (src, e)` formats `e` followed by the offending line and caret underline.\n\n",
+     "page": "sig/CSS_POS.md#val-formaterrorwithsource"
+    }
+   ]
+  },
   "CSS_SELECT": {
-   "doc": "CSS Selectors Level 3 and Level 4 parsing, specificity calculation,\nformatting, and DOM matching over `XmlCursor.cursor`.\n\nSupports namespace prefixes, ID and class selectors, all seven attribute\noperators with `i`/`s` case flags, `An+B` microsyntax, structural and\nfunctional pseudo-classes (`:is`, `:where`, `:not`, `:has`, `:nth-child`\nwith `of S`, `:lang`), combinators (``, `>`, `+`, `~`), and exact Level 4\n`(a, b, c)` specificity.\n\n",
+   "doc": "CSS Selectors Level 3 and Level 4 parsing, specificity calculation,\nformatting, and DOM-independent matching environments.\n\nSupports namespace prefixes, ID and class selectors, all seven attribute\noperators with `i`/`s` case flags, `An+B` microsyntax, structural and\nfunctional pseudo-classes (`:is`, `:where`, `:not`, `:has`, `:nth-child`\nwith `of S`, `:lang`), combinators (``, `>`, `+`, `~`), and exact Level 4\n`(a, b, c)` specificity. Instantiate `CssSelectFn` over a `DOM_TREE` to\nmatch and query documents.\n\n",
    "page": "sig/CSS_SELECT.md",
    "members": [
     {
@@ -309,27 +940,75 @@
      "spec": "val compareSpecificity : specificity * specificity -> order",
      "doc": "`compareSpecificity (s1, s2)` compares `s1` and `s2` lexicographically on\n`(a, b, c)`.\n\n**Example** `compareSpecificity ({a = 1, b = 0, c = 0}, {a = 0, b = 9, c = 9}) = GREATER`\n\n",
      "page": "sig/CSS_SELECT.md#val-comparespecificity"
+    }
+   ]
+  },
+  "CSS_SELECT_DOM": {
+   "doc": "DOM-parameterized CSS Selectors Level 3 and Level 4 matching and querying\nproduced by `CssSelectFn`.\n\n",
+   "page": "sig/CSS_SELECT_DOM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document",
+     "doc": "Immutable DOM document type from the adapted `DOM_TREE`.\n\n",
+     "page": "sig/CSS_SELECT_DOM.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "elem_cursor",
+     "spec": "type elem_cursor",
+     "doc": "Positioned element cursor type from the adapted `DOM_TREE`.\n\n",
+     "page": "sig/CSS_SELECT_DOM.md#type-elem_cursor"
     },
     {
      "kind": "val",
      "name": "matches",
-     "spec": "val matches : match_env -> selector_list * XmlCursor.cursor -> bool",
-     "doc": "`matches env (sels, cursor)` is whether the element focused by `cursor`\nmatches at least one complex selector in `sels` under `env`.\n\n**Example** `matches defaultMatchEnv (parse \"g > rect.hi\", hd (XmlCursor.childElements (XmlCursor.fromDocument (Xml.parse \"<g><rect class=\\\"hi\\\"/></g>\"))))`\n\n",
-     "page": "sig/CSS_SELECT.md#val-matches"
+     "spec": "val matches : CssSelect.match_env -> CssSelect.selector_list * elem_cursor -> bool",
+     "doc": "`matches env (sels, cur)` is `true` iff the element at `cur` matches at least\none complex selector in `sels` under `env`.\n\n",
+     "page": "sig/CSS_SELECT_DOM.md#val-matches"
     },
     {
      "kind": "val",
      "name": "queryAll",
-     "spec": "val queryAll : match_env -> selector_list * Xml.document -> XmlCursor.cursor list",
-     "doc": "`queryAll env (sels, doc)` returns cursors for every element in `doc`\nmatching `sels` under `env`, in preorder document order.\n\n**Example** `List.length (queryAll defaultMatchEnv (parse \"rect\", Xml.parse \"<svg><rect/><g><rect/></g></svg>\")) = 2`\n\n",
-     "page": "sig/CSS_SELECT.md#val-queryall"
+     "spec": "val queryAll : CssSelect.match_env -> CssSelect.selector_list * document -> elem_cursor list",
+     "doc": "`queryAll env (sels, doc)` returns cursors for every element in `doc`\nmatching `sels` under `env` in preorder document order.\n\n",
+     "page": "sig/CSS_SELECT_DOM.md#val-queryall"
     },
     {
      "kind": "val",
      "name": "queryFirst",
-     "spec": "val queryFirst : match_env -> selector_list * Xml.document -> XmlCursor.cursor option",
-     "doc": "`queryFirst env (sels, doc)` returns the first element in `doc` (in\npreorder document order) matching `sels`, or `NONE` if none match.\n\n**Example** `Option.isSome (queryFirst defaultMatchEnv (parse \"#x\", Xml.parse \"<svg><rect id=\\\"x\\\"/></svg>\"))`\n\n",
-     "page": "sig/CSS_SELECT.md#val-queryfirst"
+     "spec": "val queryFirst : CssSelect.match_env -> CssSelect.selector_list * document -> elem_cursor option",
+     "doc": "`queryFirst env (sels, doc)` returns the first matching element in `doc`\nin preorder order, or `NONE`.\n\n",
+     "page": "sig/CSS_SELECT_DOM.md#val-queryfirst"
+    },
+    {
+     "kind": "val",
+     "name": "queryAllFrom",
+     "spec": "val queryAllFrom : CssSelect.match_env -> CssSelect.selector_list * elem_cursor -> elem_cursor list",
+     "doc": "`queryAllFrom env (sels, cur)` returns cursors for every element in the\nsubtree rooted at `cur` matching `sels` in preorder order.\n\n",
+     "page": "sig/CSS_SELECT_DOM.md#val-queryallfrom"
+    },
+    {
+     "kind": "val",
+     "name": "queryFirstFrom",
+     "spec": "val queryFirstFrom : CssSelect.match_env -> CssSelect.selector_list * elem_cursor -> elem_cursor option",
+     "doc": "`queryFirstFrom env (sels, cur)` returns the first matching element in\nthe subtree rooted at `cur` in preorder order, or `NONE`.\n\n",
+     "page": "sig/CSS_SELECT_DOM.md#val-queryfirstfrom"
+    },
+    {
+     "kind": "val",
+     "name": "select",
+     "spec": "val select : string -> document -> elem_cursor list",
+     "doc": "`select selector doc` parses `selector` under `CssSelect.defaultMatchEnv`\nand returns all matching elements in `doc`.\n\n**Raises** `CssSelect.SelectorError` on malformed selector syntax.\n\n",
+     "page": "sig/CSS_SELECT_DOM.md#val-select"
+    },
+    {
+     "kind": "val",
+     "name": "selectFirst",
+     "spec": "val selectFirst : string -> document -> elem_cursor option",
+     "doc": "`selectFirst selector doc` parses `selector` under `CssSelect.defaultMatchEnv`\nand returns the first matching element in `doc`, or `NONE`.\n\n**Raises** `CssSelect.SelectorError` on malformed selector syntax.\n\n",
+     "page": "sig/CSS_SELECT_DOM.md#val-selectfirst"
     }
    ]
   },
@@ -399,6 +1078,145 @@
      "spec": "val pretty : int -> t -> string",
      "doc": "`pretty width sheet` pretty-prints `sheet` to target column width `width`\nusing `Pretty`.\n\n**Example** `List.length (parse (pretty 80 (parse \"@media screen { a { color: red; } }\"))) = 1`\n\n",
      "page": "sig/CSS_SHEET.md#val-pretty"
+    }
+   ]
+  },
+  "CSS_STREAM": {
+   "doc": "Bounded-memory O(depth) incremental streaming CSS parser, pure\n1-byte-chunk-invariant push decoder, and symmetric streaming CSS writer.\n\n",
+   "page": "sig/CSS_STREAM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "event",
+     "spec": "datatype event =\n    StartRule of {selectors : string}\n  | EndRule\n  | StartAtRule of {name : string, prelude : string}\n  | EndAtRule of {name : string}\n  | AtRuleStatement of {name : string, prelude : string}\n  | Declaration of {name : string, value : string, important : bool}",
+     "doc": "A streaming CSS rule or declaration event.\n\n",
+     "page": "sig/CSS_STREAM.md#type-event"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Pull reader holding O(depth) open rule frames backed by `PullBuf`.\n\n",
+     "page": "sig/CSS_STREAM.md#type-reader"
+    },
+    {
+     "kind": "type",
+     "name": "push_decoder",
+     "spec": "type push_decoder",
+     "doc": "Pure immutable incremental push decoder state.\n\n",
+     "page": "sig/CSS_STREAM.md#type-push_decoder"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Symmetric streaming CSS writer.\n\n",
+     "page": "sig/CSS_STREAM.md#type-writer"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : CssConfig.config -> string -> reader",
+     "doc": "`fromString cfg s` creates a streaming CSS reader over string `s`.\n\n",
+     "page": "sig/CSS_STREAM.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : CssConfig.config -> Word8Vector.vector -> reader",
+     "doc": "`fromBytes cfg bv` creates a streaming CSS reader over UTF-8 bytes `bv`.\n\n",
+     "page": "sig/CSS_STREAM.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromChunks",
+     "spec": "val fromChunks : CssConfig.config -> (unit -> Word8VectorSlice.slice option) -> reader",
+     "doc": "`fromChunks cfg nextChunk` creates a streaming reader pulling byte slices until `NONE`.\n\n",
+     "page": "sig/CSS_STREAM.md#val-fromchunks"
+    },
+    {
+     "kind": "val",
+     "name": "fromBinStream",
+     "spec": "val fromBinStream : CssConfig.config -> BinIO.instream -> reader",
+     "doc": "`fromBinStream cfg ins` creates a streaming reader over `BinIO.instream`.\n\n",
+     "page": "sig/CSS_STREAM.md#val-frombinstream"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : reader -> (event * CssPos.span) option",
+     "doc": "`next r` pulls the next `(event, span)` pair from `r`, or `NONE` at clean EOF.\n\n**Raises** `CssPos.CssError` on limit breach or strict syntax/selector errors.\n\n",
+     "page": "sig/CSS_STREAM.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : (event * CssPos.span * 'a -> 'a) -> 'a -> reader -> 'a",
+     "doc": "`fold f init r` folds `f` left-to-right over every `(event, span)` in `r`.\n\n",
+     "page": "sig/CSS_STREAM.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "app",
+     "spec": "val app : (event * CssPos.span -> unit) -> reader -> unit",
+     "doc": "`app f r` visits every `(event, span)` of `r` in order.\n\n",
+     "page": "sig/CSS_STREAM.md#val-app"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : reader -> (event * CssPos.span) list",
+     "doc": "`toList r` drains all remaining `(event, span)` pairs from `r` into a list.\n\n**Example** `List.length (CssStream.toList (CssStream.fromString CssConfig.default \"a { color: red; }\")) = 3`\n\n",
+     "page": "sig/CSS_STREAM.md#val-tolist"
+    },
+    {
+     "kind": "val",
+     "name": "pushDecoder",
+     "spec": "val pushDecoder : CssConfig.config -> push_decoder",
+     "doc": "`pushDecoder cfg` creates a fresh pure push decoder under `cfg`.\n\n",
+     "page": "sig/CSS_STREAM.md#val-pushdecoder"
+    },
+    {
+     "kind": "val",
+     "name": "feed",
+     "spec": "val feed : push_decoder * Word8VectorSlice.slice -> (event * CssPos.span) list * push_decoder",
+     "doc": "`feed (d, chunk)` consumes `chunk`, returning completed `(event, span)` pairs and the next state.\n\n**Raises** `CssPos.CssError` on limit breach or strict syntax/selector errors.\n\n",
+     "page": "sig/CSS_STREAM.md#val-feed"
+    },
+    {
+     "kind": "val",
+     "name": "finishPush",
+     "spec": "val finishPush : push_decoder -> (event * CssPos.span) list",
+     "doc": "`finishPush d` signals EOF and flushes any trailing blockless statement or declaration.\n\n**Raises** `CssPos.CssError` on strict mode unclosed blocks/strings.\n\n",
+     "page": "sig/CSS_STREAM.md#val-finishpush"
+    },
+    {
+     "kind": "val",
+     "name": "writerToSink",
+     "spec": "val writerToSink : CssConfig.config -> (Word8Vector.vector -> unit) -> writer",
+     "doc": "`writerToSink cfg sink` creates a streaming CSS writer emitting UTF-8 byte chunks to `sink`.\n\n",
+     "page": "sig/CSS_STREAM.md#val-writertosink"
+    },
+    {
+     "kind": "val",
+     "name": "writerToBinStream",
+     "spec": "val writerToBinStream : CssConfig.config -> BinIO.outstream -> writer",
+     "doc": "`writerToBinStream cfg outs` creates a streaming CSS writer targeting `BinIO.outstream`.\n\n",
+     "page": "sig/CSS_STREAM.md#val-writertobinstream"
+    },
+    {
+     "kind": "val",
+     "name": "writeEvent",
+     "spec": "val writeEvent : writer * event -> unit",
+     "doc": "`writeEvent (w, ev)` writes event `ev` to `w`.\n\n",
+     "page": "sig/CSS_STREAM.md#val-writeevent"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` validates balanced open rules/at-rules and finishes output.\n\n**Raises** `CssPos.CssError` (`Serialization`) if any rule or at-rule block remains unclosed.\n\n",
+     "page": "sig/CSS_STREAM.md#val-finishwriter"
     }
    ]
   },
@@ -693,13 +1511,132 @@
      "page": "sig/CSS_VALUE.md#val-expandshorthand"
     }
    ]
+  },
+  "DOM_TREE": {
+   "doc": "DOM tree adapter signature parameterizing `CssSelectFn` and `CssCascadeFn`\nover both XML and HTML documents,\neliminating 310 LOC of duplicated selector matching in `lib/html` and\nenabling full CSS Level 4 cascading on HTML documents (`lib/css`).\n\n",
+   "page": "sig/DOM_TREE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document",
+     "doc": "An immutable DOM document (XML or HTML).\n\n",
+     "page": "sig/DOM_TREE.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "elem_cursor",
+     "spec": "type elem_cursor",
+     "doc": "A positioned element cursor within a document.\n\n",
+     "page": "sig/DOM_TREE.md#type-elem_cursor"
+    },
+    {
+     "kind": "val",
+     "name": "asciiCaseInsensitiveNames",
+     "spec": "val asciiCaseInsensitiveNames : bool",
+     "doc": "Whether element tag names and attribute names match ASCII case-insensitively (HTML = `true`, XML = `false`).\n\n",
+     "page": "sig/DOM_TREE.md#val-asciicaseinsensitivenames"
+    },
+    {
+     "kind": "val",
+     "name": "rootElement",
+     "spec": "val rootElement : document -> elem_cursor option",
+     "doc": "`rootElement doc` returns the document element cursor, or `NONE`.\n\n",
+     "page": "sig/DOM_TREE.md#val-rootelement"
+    },
+    {
+     "kind": "val",
+     "name": "parent",
+     "spec": "val parent : elem_cursor -> elem_cursor option",
+     "doc": "`parent c` returns the parent element cursor of `c`, or `NONE` at the root element.\n\n",
+     "page": "sig/DOM_TREE.md#val-parent"
+    },
+    {
+     "kind": "val",
+     "name": "prevElementSibling",
+     "spec": "val prevElementSibling : elem_cursor -> elem_cursor option",
+     "doc": "`prevElementSibling c` returns the immediately preceding element sibling of `c`, or `NONE`.\n\n",
+     "page": "sig/DOM_TREE.md#val-prevelementsibling"
+    },
+    {
+     "kind": "val",
+     "name": "nextElementSibling",
+     "spec": "val nextElementSibling : elem_cursor -> elem_cursor option",
+     "doc": "`nextElementSibling c` returns the immediately following element sibling of `c`, or `NONE`.\n\n",
+     "page": "sig/DOM_TREE.md#val-nextelementsibling"
+    },
+    {
+     "kind": "val",
+     "name": "childElements",
+     "spec": "val childElements : elem_cursor -> elem_cursor list",
+     "doc": "`childElements c` returns all direct child element cursors of `c` in document order.\n\n",
+     "page": "sig/DOM_TREE.md#val-childelements"
+    },
+    {
+     "kind": "val",
+     "name": "localName",
+     "spec": "val localName : elem_cursor -> string",
+     "doc": "`localName c` returns the element's local name.\n\n",
+     "page": "sig/DOM_TREE.md#val-localname"
+    },
+    {
+     "kind": "val",
+     "name": "namespaceUri",
+     "spec": "val namespaceUri : elem_cursor -> string option",
+     "doc": "`namespaceUri c` returns the element's namespace URI, or `NONE`.\n\n",
+     "page": "sig/DOM_TREE.md#val-namespaceuri"
+    },
+    {
+     "kind": "val",
+     "name": "attributes",
+     "spec": "val attributes : elem_cursor -> (string option * string * string) list",
+     "doc": "`attributes c` returns `(namespaceUri, localName, value)` triples on `c`.\n\n",
+     "page": "sig/DOM_TREE.md#val-attributes"
+    },
+    {
+     "kind": "val",
+     "name": "isEmptyElement",
+     "spec": "val isEmptyElement : elem_cursor -> bool",
+     "doc": "`isEmptyElement c` is `true` iff `c` contains no child elements or non-empty text nodes (CSS `:empty`).\n\n",
+     "page": "sig/DOM_TREE.md#val-isemptyelement"
+    },
+    {
+     "kind": "val",
+     "name": "langOf",
+     "spec": "val langOf : elem_cursor -> string option",
+     "doc": "`langOf c` returns the effective BCP 47 language tag of `c` (`xml:lang` / `lang` inherited from ancestors), or `NONE`.\n\n",
+     "page": "sig/DOM_TREE.md#val-langof"
+    },
+    {
+     "kind": "val",
+     "name": "inlineStyle",
+     "spec": "val inlineStyle : elem_cursor -> string option",
+     "doc": "`inlineStyle c` returns the element's `style` attribute value, if any.\n\n",
+     "page": "sig/DOM_TREE.md#val-inlinestyle"
+    },
+    {
+     "kind": "val",
+     "name": "embeddedStyleTexts",
+     "spec": "val embeddedStyleTexts : document -> string list",
+     "doc": "`embeddedStyleTexts doc` returns the text contents of embedded `<style>` elements in document order.\n\n",
+     "page": "sig/DOM_TREE.md#val-embeddedstyletexts"
+    }
+   ]
   }
  },
  "structures": {
+  "CssBuild": "CSS_BUILD",
   "CssCascade": "CSS_CASCADE",
+  "CssCascadeFn": "CSS_CASCADE_DOM",
+  "CssConfig": "CSS_CONFIG",
+  "CssCursor": "CSS_CURSOR",
+  "CssDoc": "CSS_DOC",
   "CssMedia": "CSS_MEDIA",
+  "CssPos": "CSS_POS",
   "CssSelect": "CSS_SELECT",
+  "CssSelectFn": "CSS_SELECT_DOM",
   "CssSheet": "CSS_SHEET",
+  "CssStream": "CSS_STREAM",
   "CssSyntax": "CSS_SYNTAX",
   "CssValue": "CSS_VALUE"
  }

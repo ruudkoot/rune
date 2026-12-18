@@ -1,0 +1,34 @@
+an IPv4 address is 7 bytes: true
+the port is chosen: true
+the address is the loopback's: true
+listening: true
+nobody waiting to be accepted: true
+the connection is begun: true
+it becomes writable: true
+it was made: true
+the listener becomes readable: true
+the peer accepted is the client: true
+the client's peer is the listener's address: true
+nothing to read yet: true
+its error: again
+sent: 5
+received in place: ....hello...
+gathered: gathered
+peeking leaves the bytes: true
+bytes that can be read: true
+from an array's slice: back
+noDelay set: true
+no linger: true
+linger of 3 seconds reads 4
+a stream: true
+of IPv4: true
+no error waiting: true
+keepAlive off: true
+a read-only option is refused: true
+non-blocking: true
+made blocking, it was: true
+and is no longer: true
+a receive that does not wait: true
+after a half-close: 0
+the other way still works: still
+a closed socket: true

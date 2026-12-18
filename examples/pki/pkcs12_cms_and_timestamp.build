@@ -1,0 +1,4 @@
+libraries binary calendar asn1 crypto pki end
+files
+  pkcs12_cms_and_timestamp.sml
+end

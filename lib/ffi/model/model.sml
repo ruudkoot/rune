@@ -111,7 +111,7 @@ struct
       body={family="c",text=CLex.spelling(#body m),source= #location m}},storage=[],source= #location m})macros)
   type environment = declaration list StringTable.table
   fun index declarations =
-    let val entries : declaration list StringTable.table = StringTable.create (Int.max (32, List.length declarations))
+    let val entries : declaration list StringTable.table = StringTable.new (Int.max (32, List.length declarations))
         val ()=List.app(fn declaration:declaration=>
           let val name=key(#identity declaration)
           in StringTable.update(entries,name,fn NONE=>[declaration] | SOME xs=>declaration::xs) end)declarations

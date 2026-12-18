@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `Connection`: [`readConnection`](sig/JUPYTER.md#val-readconnection) of JUPYTER
+- `Connection`: [`readConnection`](sig/JUPYTER.md#val-readconnection) of JUPYTER, [`signWith`](sig/JUPYTER.md#val-signwith) of JUPYTER, [`encodeWith`](sig/JUPYTER.md#val-encodewith) of JUPYTER, [`decodeWith`](sig/JUPYTER.md#val-decodewith) of JUPYTER
 
 ---
 

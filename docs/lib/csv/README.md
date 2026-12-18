@@ -2,9 +2,9 @@
 
 Strict RFC 4180 CSV and TSV parser, writer, streaming fold, zero-copy `Substring` scanner, and schema inference over bounded DoS limits.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [c](index/c.md) [d](index/d.md) [f](index/f.md) [i](index/i.md) [o](index/o.md) [p](index/p.md) [s](index/s.md) [t](index/t.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Text
+## Text and terminals
 
 | Signature |  |
 | --- | --- |

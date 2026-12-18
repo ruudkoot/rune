@@ -218,7 +218,7 @@ struct
 
       fun refGroupSum (r : (int * int) RelIvm.zrel) =
         let
-          val tbl : int IntTable.table = IntTable.create 16
+          val tbl : int IntTable.table = IntTable.new 16
           val keysRef = ref ([] : int list)
           val () =
             List.app (fn ((k, v), w) =>
@@ -236,7 +236,7 @@ struct
 
       fun refGroupSumReal (r : (int * real) RelIvm.zrel) =
         let
-          val tbl : real IntTable.table = IntTable.create 16
+          val tbl : real IntTable.table = IntTable.new 16
           val keysRef = ref ([] : int list)
           val () =
             List.app (fn ((k, v), w) =>

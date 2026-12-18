@@ -4,7 +4,7 @@
    and `ExtendedInterpolation` (`${section:key}` / `${key}`, `$$` escape),
    with optional `[DEFAULT]` fallback and custom variable/environment hooks.
 
-   Area: INI *)
+   Area: Data formats *)
 signature INI_INTERP =
 sig
   (* A lookup callback resolving `(sectionOpt, key)` to a raw string value.

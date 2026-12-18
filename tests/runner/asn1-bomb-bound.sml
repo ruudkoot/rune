@@ -58,7 +58,7 @@ struct
       val b2 = raisesAsn1 [Asn1Pos.Limit] (fn () => Asn1.parseDer derNest)
 
       (* 3. 4 GiB length-claim OOM bomb inside 7 bytes *)
-      val lenClaimBomb = valOf (Hex.decodeBytes "0484FFFFFFFF00")
+      val lenClaimBomb = valOf (Hex.decode "0484FFFFFFFF00")
       val b3 = raisesAsn1 [Asn1Pos.Limit, Asn1Pos.Length] (fn () => Asn1.parseDer lenClaimBomb)
 
       (* 4. 64-octet length-of-length overflow bomb *)

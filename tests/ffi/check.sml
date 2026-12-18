@@ -18,7 +18,7 @@ struct
                 not (List.exists (fn s => s = "..") (String.fields (fn c => c = #"/") path)), "unsafe source path")
               val file = base ^ "/" ^ path
               val () = need (exists file, "missing original source " ^ path)
-          in need (Hex.fromBytes (Sha256.digest (read file)) = string (field "sha256" v),
+          in need (Hex.encodeString (Sha256.digest (read file)) = string (field "sha256" v),
                    "original source hash differs: " ^ path) end
     in List.app one files; say ("PASS ffi/sources: " ^ Int.toString (length files) ^ " original files\n") end
   fun inventories () =
@@ -48,7 +48,7 @@ struct
        say ("PASS ffi/requirements: " ^ Int.toString (length ids) ^ " delivery/test owners\n") end
   val directory = run ^ "/ffi/" ^ SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
   val commandNumber = ref 0
-  fun command name args =
+  fun execute name args =
     let val () = mkdirs directory
         val n = !commandNumber val () = commandNumber := n + 1
         val prefix = directory ^ "/" ^ name ^ "-" ^ Int.toString n
@@ -58,9 +58,27 @@ struct
         val start = Runtime.clock ()
         val status = Children.exec Subprocess.unlimited (fn e => e)
           {cmd = args, dir = SOME root, stdin = "", stdout = output, stderr = errors, timeout = 600}
-        val seconds = Time.toString (Time.- (Runtime.clock (), start))
-        val () = need (status = 0, name ^ " exited " ^ Int.toString status ^ ": " ^ read errors ^ read output)
-    in say ("PASS ffi/" ^ name ^ " (" ^ seconds ^ "s)\n"); read output end
+    in (status, read output, read errors, Time.toString (Time.- (Runtime.clock (), start))) end
+  fun command name args =
+    let val (status, output, errors, seconds) = execute name args
+        val () = need (status = 0, name ^ " exited " ^ Int.toString status ^ ": " ^ errors ^ output)
+    in say ("PASS ffi/" ^ name ^ " (" ^ seconds ^ "s)\n"); output end
+  (* A program that ends as at an uncaught exception escaping a callback,
+     having printed nothing (tests/ffi/escape.sml). *)
+  fun escapes name args =
+    let val (status, output, errors, seconds) = execute name args
+        val () = need (status = 1 andalso output = "" andalso
+          String.isSubstring "in a foreign callback" errors,
+          name ^ " exited " ^ Int.toString status ^ ", not 1 at an escaping exception: " ^ errors ^ output)
+    in say ("PASS ffi/" ^ name ^ " (" ^ seconds ^ "s)\n") end
+  (* A program that a fatal error stops at an address in the null page,
+     having printed nothing (tests/ffi/address-null.mid). *)
+  fun nullPage name args =
+    let val (status, output, errors, seconds) = execute name args
+        val () = need (status = 2 andalso output = "" andalso
+          String.isSubstring "is in the null page" errors,
+          name ^ " exited " ^ Int.toString status ^ ", not 2 at the null page: " ^ errors ^ output)
+    in say ("PASS ffi/" ^ name ^ " (" ^ seconds ^ "s)\n") end
   fun compiler name = String.tokens Char.isSpace (env (name, if name = "CC" then "cc" else
     if name = "WINCC" then "x86_64-w64-mingw32-gcc" else "i686-w64-mingw32-gcc"))
   val flags = ["-std=c17", "-Wall", "-Wextra", "-Werror", "-pedantic", "-Itests/ffi"]
@@ -111,7 +129,9 @@ struct
         val library = directory ^ "/subject.so"
         val bytecode = directory ^ "/calls"
         fun compile target source output = ignore(command ("compile-" ^ target ^ "-" ^ OS.Path.file source)
-          ([compilerRune,"--target=" ^ target] @ (if (source="tests/ffi/memory.sml" orelse source="tests/ffi/owner.sml") then ["--library","ffi/runtime"] else []) @ [source,"-o",output]))
+          ([compilerRune,"--target=" ^ target] @ (if (source="tests/ffi/memory.sml" orelse source="tests/ffi/owner.sml") then ["--library","ffi/marshal","--library","ffi/runtime"] else []) @
+           (if source="tests/ffi/escape.sml" then ["--allow-prim"] else []) @
+           (if String.isSuffix ".mid" source then ["--read-mid"] else []) @ [source,"-o",output]))
         fun calls vm options output subject =
           need(String.isSubstring "PASS foreign calls:" (command (OS.Path.file vm ^ "-calls")
             (vm :: options @ [output,subject])),"foreign call fixture did not finish")
@@ -124,6 +144,9 @@ struct
         fun owner vm options output subject =
           need(String.isSubstring "PASS explicit native owners:" (command (OS.Path.file vm ^ "-owner")
             (vm :: options @ [output,subject])),"native owner fixture did not finish")
+        fun addresses vm options output subject =
+          need(String.isSubstring "PASS raw addresses:" (command (OS.Path.file vm ^ "-addresses")
+            (vm :: options @ [output,subject])),"raw address fixture did not finish")
         fun lifecycle vm output =
           let val image=output ^ ".image"
           in need(String.isSubstring "saved closed state" (command "save-closed" [vm,output,library,image]),"save fixture");
@@ -145,7 +168,7 @@ struct
          let val bits=if mode="windows32" then "32" else "64"
              val cc=compiler(if bits="32" then "WINCC32" else "WINCC")
              val dll=directory ^ "/subject" ^ bits ^ ".dll"
-             val ()=ignore(command "compile-dll" (cc @ flags @ ["-shared","-Wl,--kill-at","tests/ffi/fixture.c","tests/ffi/variadic.c","tests/ffi/ownership.c","tests/ffi/callback-fixture.c","-o",dll]))
+             val ()=ignore(command "compile-dll" (cc @ flags @ ["-shared","-Wl,--kill-at","tests/ffi/fixture.c","tests/ffi/variadic.c","tests/ffi/ownership.c","tests/ffi/callback-fixture.c","tests/ffi/namespace.c","-o",dll]))
              fun winpath path=String.translate (fn #"\r" => "" | #"\n" => "" | c => str c) (command "windows-path" ["wslpath","-w",fromRoot path])
              val subject=winpath dll
              fun one(target,vm)=
@@ -157,6 +180,14 @@ struct
                    val ()=compile target "tests/ffi/owner.sml" ownerOutput
                    val callbackOutput=bytecode ^ target ^ "-callbacks.rbc"
                    val ()=compile target "tests/ffi/callbacks.sml" callbackOutput
+                   val escapeOutput=bytecode ^ target ^ "-escape.rbc"
+                   val ()=compile target "tests/ffi/escape.sml" escapeOutput
+                   val ()=escapes ("windows-escape-" ^ target) [vm,winpath escapeOutput,subject]
+                   val addressOutput=bytecode ^ target ^ "-address.rbc"
+                   val ()=compile target "tests/ffi/address.mid" addressOutput
+                   val nullOutput=bytecode ^ target ^ "-address-null.rbc"
+                   val ()=compile target "tests/ffi/address-null.mid" nullOutput
+                   val ()=nullPage ("windows-address-null-" ^ target) [vm,winpath nullOutput]
                    val staleOutput=bytecode ^ target ^ "-stale.rbc"
                    val ()=compile target "tests/ffi/stale-image.sml" staleOutput
                    val ()=staleImage vm (winpath staleOutput) subject (winpath(staleOutput ^ ".image"))
@@ -168,7 +199,8 @@ struct
                      in owner vm options (winpath ownerOutput) subject;
                         callbacks vm options (winpath callbackOutput) subject;
                         calls vm options (winpath output) subject;
-                        memory vm options (winpath bufferOutput) subject end
+                        memory vm options (winpath bufferOutput) subject;
+                        addresses vm options (winpath addressOutput) subject end
                in exercise [];
                   if target="registers" andalso bits="64" then
                     List.app exercise [["--jit=baseline","--jit-calls=1"],["--jit=opt","--jit-calls=1"]]
@@ -176,7 +208,7 @@ struct
          in one("stack",if bits="32" then "bin/runevm-stack32.exe" else "bin/runevm-stack.exe");
             one("registers",if bits="32" then "bin/runevm32.exe" else "bin/runevm.exe") end
        else
-         let val ()=ignore(command "compile-subject" (compiler "CC" @ flags @ ["-shared","-fPIC","tests/ffi/fixture.c","tests/ffi/variadic.c","tests/ffi/ownership.c","tests/ffi/callback-fixture.c","-pthread","-o",library]))
+         let val ()=ignore(command "compile-subject" (compiler "CC" @ flags @ ["-shared","-fPIC","tests/ffi/fixture.c","tests/ffi/variadic.c","tests/ffi/ownership.c","tests/ffi/callback-fixture.c","tests/ffi/namespace.c","-pthread","-o",library]))
              val ffiFlags=String.tokens Char.isSpace(command "runtime-pkg-config" ["pkg-config","--cflags","--libs","libffi"])
              val unit=directory ^ "/unit"
              val sanitize=if mode="asan" then ["-fsanitize=address,undefined","-fno-omit-frame-pointer"] else []
@@ -215,6 +247,15 @@ struct
                    val callbackOutput=bytecode ^ target ^ "-callbacks.rbc"
                    val ()=compile target "tests/ffi/callbacks.sml" callbackOutput
                    val ()=callbacks vm (options @ ["--gc-stress","7","--gc-verify"]) callbackOutput library
+                   val escapeOutput=bytecode ^ target ^ "-escape.rbc"
+                   val ()=compile target "tests/ffi/escape.sml" escapeOutput
+                   val ()=escapes ("escape-" ^ target) ([vm] @ options @ [escapeOutput,library])
+                   val addressOutput=bytecode ^ target ^ "-address.rbc"
+                   val ()=compile target "tests/ffi/address.mid" addressOutput
+                   val ()=addresses vm (options @ ["--gc-stress","7","--gc-verify"]) addressOutput library
+                   val nullOutput=bytecode ^ target ^ "-address-null.rbc"
+                   val ()=compile target "tests/ffi/address-null.mid" nullOutput
+                   val ()=nullPage ("address-null-" ^ target) ([vm] @ options @ [nullOutput])
                    val life=bytecode ^ target ^ "-life.rbc"
                in if mode="asan" then () else
                     (compile target "tests/ffi/lifecycle.sml" life;lifecycle vm life;
@@ -234,11 +275,23 @@ struct
                     (bytecode ^ "registers-owner.rbc") library) [["--jit=all"],["--jit=all","--jit-tier=2"]];
                   List.app(fn options=>callbacks "bin/runevm" (options @ ["--gc-stress","7","--gc-verify"])
                     (bytecode ^ "registers-callbacks.rbc") library) [["--jit=all"],["--jit=all","--jit-tier=2"]];
+                  List.app(fn options=>escapes "escape-jit" (["bin/runevm"] @ options @ [bytecode ^ "registers-escape.rbc",library]))
+                    [["--jit=all"],["--jit=all","--jit-tier=2"]];
+                  List.app(fn options=>addresses "bin/runevm" (options @ ["--gc-stress","7","--gc-verify"])
+                    (bytecode ^ "registers-address.rbc") library) [["--jit=all"],["--jit=all","--jit-tier=2"]];
+                  List.app(fn options=>nullPage "address-null-jit" (["bin/runevm"] @ options @ [bytecode ^ "registers-address-null.rbc"]))
+                    [["--jit=all"],["--jit=all","--jit-tier=2"]];
+                  ignore(command "compile-native-address" ["bin/runeopt",bytecode ^ "stack-address.rbc","-o",bytecode ^ "-native-address"]);
+                  need(String.isSubstring "PASS raw addresses:" (command "native-address" [bytecode ^ "-native-address",library]),"native raw address fixture");
+                  ignore(command "compile-native-address-null" ["bin/runeopt",bytecode ^ "stack-address-null.rbc","-o",bytecode ^ "-native-address-null"]);
+                  nullPage "native-address-null" [bytecode ^ "-native-address-null"];
                   ignore(command "shutdown-exit-jit" ["bin/runevm","--jit=all","--jit-tier=2",bytecode ^ "registers-shutdown.rbc",shutdownLibrary]);
                   ignore(command "compile-native-shutdown" ["bin/runeopt",bytecode ^ "stack-shutdown.rbc","-o",bytecode ^ "-native-shutdown"]);
                   ignore(command "native-shutdown" [bytecode ^ "-native-shutdown",shutdownLibrary]);
                   ignore(command "compile-native-stale" ["bin/runeopt",bytecode ^ "stack-stale.rbc","-o",bytecode ^ "-native-stale"]);
                   staleImage (bytecode ^ "-native-stale") "" library (bytecode ^ "-native-stale.image");
+                  ignore(command "compile-native-escape" ["bin/runeopt",bytecode ^ "stack-escape.rbc","-o",bytecode ^ "-native-escape"]);
+                  escapes "native-escape" [bytecode ^ "-native-escape",library];
                   ignore(command "compile-native-callbacks" ["bin/runeopt",bytecode ^ "stack-callbacks.rbc","-o",bytecode ^ "-native-callbacks"]);
                   need(String.isSubstring "PASS foreign callbacks:" (command "native-callbacks" [bytecode ^ "-native-callbacks",library]),"native callback fixture");
                   ignore(command "compile-native-calls" ["bin/runeopt",bytecode ^ "stack.rbc","-o",bytecode ^ "-native"]);

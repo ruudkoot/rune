@@ -72,7 +72,7 @@ struct
           in List.app (fn backend => List.app (reader backend) [512,128]) backends end
         val ()=List.app formatting writers
         val report=Json.Object [("checks",Json.String "pass"),("subprocesses",Json.Number (Int.toString (!(#sequence c)))),
-             ("bytecode_sha256",Json.String (Hex.fromBytes (Sha256.digest (CachePlant.binary bytecode)))),
+             ("bytecode_sha256",Json.String (Hex.encodeString (Sha256.digest (CachePlant.binary bytecode)))),
              ("counts",Json.Object (List.map (fn (mode,_) => (mode,Json.String (count mode))) backends)),("has_gmp",Json.Bool gmp),
              ("stress",Json.Bool (#stress c)),("vm_options",Json.String (String.concatWith " " (#vmOptions c)))]
         val ()=write (path c "report.json",Json.encode report ^ "\n")

@@ -499,6 +499,6 @@ struct
       val ctx3 = encInt (ctx2, #symCount s)
       val ctx4 = IntMap.foldli encSymbol ctx3 (#symsById s)
     in
-      Hex.fromBytes (Sha256.finish ctx4)
+      Hex.encodeString (Sha256.finish ctx4)
     end
 end

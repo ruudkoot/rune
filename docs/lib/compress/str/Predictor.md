@@ -1,12 +1,12 @@
 # structure Predictor
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; [Structures](../structures.md) &rsaquo; **Predictor**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; [Structures](../structures.md) &rsaquo; **Predictor**
 
 |  |  |
 | --- | --- |
 | Signature | [`PREDICTOR`](../sig/PREDICTOR.md) |
 | Status | required |
-| Members | 6 |
+| Members | 8 |
 | Tests | not listed |
 | Source | [lib/compress/predictor.sml](../../../../lib/compress/predictor.sml) |
 
@@ -28,9 +28,11 @@ What each means is on [`PREDICTOR`](../sig/PREDICTOR.md); the types are this str
 | datatype | [`kind`](../sig/PREDICTOR.md#type-kind) | `PredNone` &#124; `TiffHorizontal` &#124; `TiffFloat` &#124; `PngNone` &#124; `PngSub` &#124; `PngUp` &#124; `PngAverage` &#124; `PngPaeth` &#124; `PngOptimum` |
 | type | [`params`](../sig/PREDICTOR.md#type-params) | `{bitsPerComponent : int, colors : int, columns : int, kind : kind}` |
 | val | [`apply`](../sig/PREDICTOR.md#val-apply) | `params -> Word8Vector.vector -> Word8Vector.vector` |
+| val | [`filterPngRow`](../sig/PREDICTOR.md#val-filterpngrow) | `{best : Word8Array.array, bpp : int, cur : Word8Array.array, hasPrev : bool, kind : kind, out : Word8Array.array, outOff : int, prev : Word8Array.array, rowBytes : int, trial : Word8Array.array} -> unit` |
 | val | [`fromPdfCode`](../sig/PREDICTOR.md#val-frompdfcode) | `int -> kind option` |
 | val | [`toPdfCode`](../sig/PREDICTOR.md#val-topdfcode) | `kind -> int` |
 | val | [`unapply`](../sig/PREDICTOR.md#val-unapply) | `params -> Word8Vector.vector -> Word8Vector.vector` |
+| val | [`unfilterPngRow`](../sig/PREDICTOR.md#val-unfilterpngrow) | `{bpp : int, dst : Word8Array.array, hasPrev : bool, prev : Word8Array.array, rowBytes : int, src : Word8Vector.vector, srcOff : int} -> unit` |
 
 ---
 

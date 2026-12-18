@@ -12,7 +12,7 @@
      09c928886a178fca DerivedCoreProperties.txt
      0736451de439ae7b UnicodeData.txt
 
-   Area: Unicode *)
+   Area: Text and terminals *)
 structure UnicodeCaseFoldData =
 struct
   val version = "18.0.0"

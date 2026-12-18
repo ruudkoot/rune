@@ -8,7 +8,7 @@
    contains `real`, deterministic total `equal` and `compare` functions are
    provided explicitly.
 
-   Area: TOML *)
+   Area: Data formats *)
 signature TOML =
 sig
   (* A resolved TOML data value. *)
@@ -86,7 +86,7 @@ sig
   val encodeTable : TomlConfig.emit_config -> table -> string
 
   (* `writeFile opts path v` atomically writes `v` to `path` via sibling temp
-     file, `Posix.IO.fsync`, and `OS.FileSys.rename`. *)
+     file and atomic rename (`FileIo.writeBytesAtomic`). *)
   val writeFile : TomlConfig.emit_config -> string -> value -> unit
 
   (* `toDoc opts v` builds a syntax-annotated `Pretty.doc` for `v`. *)

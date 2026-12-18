@@ -1,6 +1,6 @@
 # signature HS_FIXITY
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_FIXITY**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_FIXITY**
 
 |  |  |
 | --- | --- |
@@ -45,6 +45,12 @@ staying a `PNegLit`. What is refused, each where the source has it:
   its operator, `x : xs +++ ys = ...` with `+++` tighter (4.4.3);
 - a negative literal as the left operand of an operator tighter than
   negation, in a pattern: `-1 :* x` (the grammar's `lpat`).
+
+A type's sequence of operators (TypeOperators, [`HsAst.TSeq`](../sig/HS_AST.md#con-tseq)) is made
+each operator applied to its operands, a constructor's `TCon` or a
+type variable's `TVar` in backquotes, by the same rules: no stage after
+this sees one. A type operator shares its fixity with the constructor
+of its name; a type variable's is `infixl 9`.
 
 ## Interface
 
@@ -94,7 +100,7 @@ val resolve : {fixityOf : HsAst.qname -> fixity option} -> HsAst.module
 of operators resolved, and the errors of resolution in source order.
 
 `fixityOf q` is the fixity of the operator named `q` in the renamed
-tree, `NONE` for the default.
+tree, a value's or a type's, `NONE` for the default.
 
 | Field | Type | Description |
 | --- | --- | --- |

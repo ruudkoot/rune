@@ -145,16 +145,16 @@ struct
       val badLead = "zz" ^ CharVector.tabulate (1048574, fn _ => #"0")
       val badEnd = CharVector.tabulate (1048574, fn _ => #"f") ^ "0g"
       val rejectOk =
-        Hex.decodeBytes odd2m = NONE
-        andalso Hex.decodeBytes badLead = NONE
-        andalso Hex.decodeBytes badEnd = NONE
-        andalso Hex.toBytes odd2m = NONE
-        andalso Hex.toBytes badLead = NONE
+        Hex.decode odd2m = NONE
+        andalso Hex.decode badLead = NONE
+        andalso Hex.decode badEnd = NONE
+        andalso Hex.decodeString odd2m = NONE
+        andalso Hex.decodeString badLead = NONE
 
       val payload = Word8Vector.tabulate (524288, fn i => Word8.fromInt ((i * 53 + 7) mod 256))
-      val enc = Hex.encodeBytes payload
+      val enc = Hex.encode payload
       val rtOk =
-        case Hex.decodeBytes enc of
+        case Hex.decode enc of
           SOME v => Word8Vector.length v = 524288 andalso v = payload
         | NONE => false
     in
@@ -202,7 +202,7 @@ struct
         andalso raisesCharCap (fn () => CharBuf.reserve (cb, 100000000))
         andalso raisesCharCap (fn () => CharBuf.pushString (cb, CharVector.tabulate (1024, fn _ => #"x")))
         andalso CharBuf.length cb = 5
-        andalso CharBuf.contents cb = "hello"
+        andalso CharBuf.toString cb = "hello"
       val fillOk =
         (CharBuf.pushString (cb, CharVector.tabulate (1019, fn _ => #"a"));
          CharBuf.length cb = 1024

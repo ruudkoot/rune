@@ -1,6 +1,6 @@
 # structure IniStream
 
-[INI](../README.md) &rsaquo; INI &rsaquo; [Structures](../structures.md) &rsaquo; **IniStream**
+[INI](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **IniStream**
 
 |  |  |
 | --- | --- |
@@ -27,20 +27,20 @@ What each means is on [`INI_STREAM`](../sig/INI_STREAM.md); the types are this s
 | type | [`push_decoder`](../sig/INI_STREAM.md#type-push_decoder) | *a type of its own* |
 | type | [`reader`](../sig/INI_STREAM.md#type-reader) | *a type of its own* |
 | type | [`writer`](../sig/INI_STREAM.md#type-writer) | *a type of its own* |
-| val | [`app`](../sig/INI_STREAM.md#val-app) | `(event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} -> unit) -> reader -> unit` |
-| val | [`feed`](../sig/INI_STREAM.md#val-feed) | `push_decoder * Word8VectorSlice.slice -> (event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}) list * push_decoder` |
-| val | [`finishPush`](../sig/INI_STREAM.md#val-finishpush) | `push_decoder -> (event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}) list` |
+| val | [`app`](../sig/INI_STREAM.md#val-app) | `(event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} -> unit) -> reader -> unit` |
+| val | [`feed`](../sig/INI_STREAM.md#val-feed) | `push_decoder * Word8VectorSlice.slice -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) list * push_decoder` |
+| val | [`finishPush`](../sig/INI_STREAM.md#val-finishpush) | `push_decoder -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) list` |
 | val | [`finishWriter`](../sig/INI_STREAM.md#val-finishwriter) | `writer -> unit` |
-| val | [`fold`](../sig/INI_STREAM.md#val-fold) | `(event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}} * 'a -> 'a) -> 'a -> reader -> 'a` |
+| val | [`fold`](../sig/INI_STREAM.md#val-fold) | `(event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} * 'a -> 'a) -> 'a -> reader -> 'a` |
 | val | [`fromBinStream`](../sig/INI_STREAM.md#val-frombinstream) | `IniConfig.config -> BinIO.instream -> reader` |
 | val | [`fromBytes`](../sig/INI_STREAM.md#val-frombytes) | `IniConfig.config -> Word8Vector.vector -> reader` |
 | val | [`fromChunks`](../sig/INI_STREAM.md#val-fromchunks) | `IniConfig.config -> (unit -> Word8VectorSlice.slice option) -> reader` |
 | val | [`fromString`](../sig/INI_STREAM.md#val-fromstring) | `IniConfig.config -> string -> reader` |
 | val | [`fromSubstring`](../sig/INI_STREAM.md#val-fromsubstring) | `IniConfig.config -> Substring.substring -> reader` |
 | val | [`fromTextStream`](../sig/INI_STREAM.md#val-fromtextstream) | `IniConfig.config -> TextIO.instream -> reader` |
-| val | [`next`](../sig/INI_STREAM.md#val-next) | `reader -> (event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}) option` |
+| val | [`next`](../sig/INI_STREAM.md#val-next) | `reader -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) option` |
 | val | [`pushDecoder`](../sig/INI_STREAM.md#val-pushdecoder) | `IniConfig.config -> push_decoder` |
-| val | [`toList`](../sig/INI_STREAM.md#val-tolist) | `reader -> (event * {endPos : {byteOffset : int, column : int, line : int}, source : string option, startPos : {byteOffset : int, column : int, line : int}}) list` |
+| val | [`toList`](../sig/INI_STREAM.md#val-tolist) | `reader -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) list` |
 | val | [`writeEvent`](../sig/INI_STREAM.md#val-writeevent) | `writer * event -> unit` |
 | val | [`writerToBinStream`](../sig/INI_STREAM.md#val-writertobinstream) | `{blankLineBetweenSections : bool, commentPrefix : char, delimiter : char, dialect : IniConfig.dialect, emitBom : bool, encoding : Encoding.scheme, indent : string, lineEnding : string, quoteValues : bool, sortKeys : bool, sortSections : bool, spaceAroundDelimiter : bool} -> BinIO.outstream -> writer` |
 | val | [`writerToSink`](../sig/INI_STREAM.md#val-writertosink) | `{blankLineBetweenSections : bool, commentPrefix : char, delimiter : char, dialect : IniConfig.dialect, emitBom : bool, encoding : Encoding.scheme, indent : string, lineEnding : string, quoteValues : bool, sortKeys : bool, sortSections : bool, spaceAroundDelimiter : bool} -> (string -> unit) -> writer` |

@@ -1,0 +1,2 @@
+Main.hs:7:18: error: the variable `p4` is not in scope
+status 1

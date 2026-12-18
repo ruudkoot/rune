@@ -7,7 +7,7 @@
    matrix, and exact rational comparison across integer, decimal, float and
    double values.
 
-   Area: XDM *)
+   Area: XML and Web *)
 signature XDM_ATOMIC =
 sig
   (* The XML Schema namespace URI (`"http://www.w3.org/2001/XMLSchema"`).
@@ -191,6 +191,18 @@ sig
 
      Raises: `CastError` (`FOCA0005` on `NaN`, `FODT0002` on zero). *)
   val divDuration : duration * real -> duration
+
+  (* `wsReplace s` applies XML Schema `whiteSpace="replace"` normalization,
+     mapping `#x9`, `#xA`, and `#xD` to `#x20`.
+
+     Example: `wsReplace "a\tb\nc\rd" = "a b c d"` *)
+  val wsReplace : string -> string
+
+  (* `wsCollapse s` applies XML Schema `whiteSpace="collapse"` normalization,
+     replacing XML whitespace with `#x20`, collapsing runs, and trimming edges.
+
+     Example: `wsCollapse "  a\t\n b  " = "a b"` *)
+  val wsCollapse : string -> string
 
   (* `negDuration d` negates both `months` and `seconds` of `d`. *)
   val negDuration : duration -> duration

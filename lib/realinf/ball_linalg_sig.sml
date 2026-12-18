@@ -1,7 +1,7 @@
 (* Certified arbitrary-precision real and complex dense linear algebra, plus
    arbitrary-precision LLL lattice reduction and PSLQ integer-relation finding.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature BALL_LINALG =
 sig
   (* ---- Types and exceptions ---- *)
@@ -20,7 +20,21 @@ sig
 
   (* ---- Real dense matrices ---- *)
 
-  (* `realMat rows` constructs a real ball matrix from non-empty rectangular row lists.
+  (* `realFromRows rows` constructs a real ball matrix from a non-empty vector of equal-length row vectors.
+
+     Raises: `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`.
+
+     Example: `realRows (realFromRows (Vector.fromList [Vector.fromList [RealBall.one, RealBall.zero]])) = 1` *)
+  val realFromRows : RealBall.t vector vector -> real_mat
+
+  (* `realFromLists rows` constructs a real ball matrix from non-empty rectangular row lists.
+
+     Raises: `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`.
+
+     Example: `realRows (realFromLists [[RealBall.one, RealBall.zero]]) = 1` *)
+  val realFromLists : RealBall.t list list -> real_mat
+
+  (* `realMat rows` constructs a real ball matrix from non-empty rectangular row lists (`realFromLists`).
 
      Raises: `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`.
 
@@ -103,7 +117,15 @@ sig
 
   (* ---- Complex dense matrices ---- *)
 
-  (* `complexMat rows` constructs a complex ball matrix from non-empty rectangular row lists. *)
+  (* `complexFromRows rows` constructs a complex ball matrix from a non-empty vector of equal-length row vectors.
+
+     Raises: `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`. *)
+  val complexFromRows : ComplexBall.t vector vector -> complex_mat
+
+  (* `complexFromLists rows` constructs a complex ball matrix from non-empty rectangular row lists. *)
+  val complexFromLists : ComplexBall.t list list -> complex_mat
+
+  (* `complexMat rows` constructs a complex ball matrix from non-empty rectangular row lists (`complexFromLists`). *)
   val complexMat : ComplexBall.t list list -> complex_mat
 
   (* `complexIdentity n` constructs the `n x n` exact complex identity matrix. *)

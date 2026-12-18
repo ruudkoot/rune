@@ -280,6 +280,47 @@ static int p_int_from_string(VM *vm) {
 static int p_int_to_char(VM *vm) { INT1("int_to_char"); if (x < 0 || x > 255) return raise_with(vm, 1, EXN_CHR); return ret(vm, 1, mk_char(x)); }
 static int p_int_to_real(VM *vm) { INT1("int_to_real"); return ret(vm, 1, mk_real((double)x)); }
 
+/* ---- an int modulo its bits, and its bits (Haskell's Int: the haskell2010
+   roadmap's D21 and D22): the arithmetic done on the 64 bits without a
+   sign, where it wraps, and the low bits kept (int_wrap, runtime/value.h);
+   no overflow, and a division by 0 Div. A shift's count is an int, read
+   without a sign: one of 64 or more, which a negative count is, shifts
+   every bit out, as one of the int's width does. */
+static int p_int_add_wrap(VM *vm) { INT2("int_add_wrap"); return ret(vm, 2, mk_int(int_wrap((uint64_t)x + (uint64_t)y))); }
+static int p_int_sub_wrap(VM *vm) { INT2("int_sub_wrap"); return ret(vm, 2, mk_int(int_wrap((uint64_t)x - (uint64_t)y))); }
+static int p_int_mul_wrap(VM *vm) { INT2("int_mul_wrap"); return ret(vm, 2, mk_int(int_wrap((uint64_t)x * (uint64_t)y))); }
+static int p_int_neg_wrap(VM *vm) { INT1("int_neg_wrap"); return ret(vm, 1, mk_int(int_wrap(0 - (uint64_t)x))); }
+static int p_int_abs_wrap(VM *vm) { INT1("int_abs_wrap"); return ret(vm, 1, mk_int(int_wrap(x < 0 ? 0 - (uint64_t)x : (uint64_t)x))); }
+/* by ~1, the negation, which the least int's quotient wraps to: C's
+   division would overflow there */
+static int p_int_quot_wrap(VM *vm) {
+    INT2("int_quot_wrap");
+    if (y == 0) return raise_with(vm, 2, EXN_DIV);
+    if (y == -1) return ret(vm, 2, mk_int(int_wrap(0 - (uint64_t)x)));
+    return ret(vm, 2, mk_int(x / y));
+}
+static int p_int_div_wrap(VM *vm) {
+    INT2("int_div_wrap");
+    if (y == 0) return raise_with(vm, 2, EXN_DIV);
+    if (y == -1) return ret(vm, 2, mk_int(int_wrap(0 - (uint64_t)x)));
+    int64_t q = x / y;
+    if ((x % y != 0) && ((x < 0) != (y < 0))) q--;
+    return ret(vm, 2, mk_int(q));
+}
+static int p_int_andb(VM *vm) { INT2("int_andb"); return ret(vm, 2, mk_int(x & y)); }
+static int p_int_orb(VM *vm) { INT2("int_orb"); return ret(vm, 2, mk_int(x | y)); }
+static int p_int_xorb(VM *vm) { INT2("int_xorb"); return ret(vm, 2, mk_int(x ^ y)); }
+static int p_int_notb(VM *vm) { INT1("int_notb"); return ret(vm, 1, mk_int(~x)); }
+static int p_int_lsl(VM *vm) { INT2("int_lsl"); return ret(vm, 2, mk_int(int_wrap((uint64_t)y >= 64 ? 0 : (uint64_t)x << y))); }
+static int p_int_lsr(VM *vm) { INT2("int_lsr"); return ret(vm, 2, mk_int(int_wrap((uint64_t)y >= 64 ? 0 : int_unsigned(x) >> y))); }
+/* the sign's mask around a shift without one, so that no right shift of a
+   negative number, which C leaves to the implementation, is asked for */
+static int p_int_asr(VM *vm) {
+    INT2("int_asr");
+    uint64_t sign = x < 0 ? UINT64_MAX : 0;
+    return ret(vm, 2, mk_int((int64_t)((((uint64_t)x ^ sign) >> ((uint64_t)y >= 64 ? 63 : y)) ^ sign)));
+}
+
 /* ================================================================ word */
 #define WORD2(name) uint64_t x = val_word(ARG(1)), y = val_word(ARG(0)); check_tag(vm, ARG(1), T_WORD, name); check_tag(vm, ARG(0), T_WORD, name)
 #define WORD1(name) uint64_t x = val_word(ARG(0)); check_tag(vm, ARG(0), T_WORD, name)
@@ -1730,43 +1771,51 @@ static int p_socket_unix_path(VM *vm) {
     return push_string_value(vm, path ? path : "");
 }
 
+/* an entry of a database, malloc'd by the system layer: pushed as its
+   strings, then freed */
+static int push_entry(VM *vm, char *packed, int arity) {
+    int r = push_strings(vm, packed ? packed : "", arity);
+    free(packed);
+    return r;
+}
 #define NETDB_NAME(name, call)                                  \
     static int p_##name(VM *vm) {                               \
         char *arg = c_string(vm, ARG(0), #name);                \
-        const char *packed = call(arg);                         \
+        char *packed = call(arg);                               \
         free(arg);                                              \
-        return push_strings(vm, packed ? packed : "", 1);       \
+        return push_entry(vm, packed, 1);                       \
     }
 NETDB_NAME(netdb_host_byname, sys_host_byname)
 NETDB_NAME(netdb_host_byaddr, sys_host_byaddr)
 NETDB_NAME(netdb_proto_byname, sys_proto_byname)
 
 static int p_netdb_hostname(VM *vm) {
-    const char *name = sys_hostname();
-    return push_string_value(vm, name ? name : "");
+    char *name = sys_hostname();
+    int r = push_string_value(vm, name ? name : "");
+    free(name);
+    return r;
 }
 
 static int p_netdb_proto_bynumber(VM *vm) {
     INT1("netdb_proto_bynumber");
-    const char *packed = sys_proto_bynumber((int)x);
-    return push_strings(vm, packed ? packed : "", 1);
+    return push_entry(vm, sys_proto_bynumber((int)x), 1);
 }
 
 static int p_netdb_serv_byname(VM *vm) {
     char *name = c_string(vm, ARG(1), "netdb_serv_byname");
     char *protocol = c_string(vm, ARG(0), "netdb_serv_byname");
-    const char *packed = sys_serv_byname(name, protocol);
+    char *packed = sys_serv_byname(name, protocol);
     free(name);
     free(protocol);
-    return push_strings(vm, packed ? packed : "", 2);
+    return push_entry(vm, packed, 2);
 }
 
 static int p_netdb_serv_byport(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "netdb_serv_byport");
     char *protocol = c_string(vm, ARG(0), "netdb_serv_byport");
-    const char *packed = sys_serv_byport((int)val_imm(ARG(1)), protocol);
+    char *packed = sys_serv_byport((int)val_imm(ARG(1)), protocol);
     free(protocol);
-    return push_strings(vm, packed ? packed : "", 2);
+    return push_entry(vm, packed, 2);
 }
 
 static int p_os_system(VM *vm) {
@@ -2347,7 +2396,7 @@ static void free_array(char **a) {
    is a second VM handed this one's state (runtime/image.c), which is written
    while the argument is still on the stack. */
 static int p_posix_fork(VM *vm) {
-    if (foreign_live(vm->foreign)) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
+    if (foreign_live(vm->foreign) || vm->addresses_used) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
     fflush(stdout);
     fflush(stderr);
     if (vm->gc_log) fflush(vm->gc_log);
@@ -2491,6 +2540,14 @@ static int p_os_desc_kind(VM *vm) {
     return ret(vm, 1, mk_int(fd < 0 ? -1 : sys_desc_kind(fd)));
 }
 
+/* the microseconds left of a wait of microseconds begun at start_ns (-1:
+   no limit), for a wait a signal ended that is begun again */
+static int64_t wait_left(int64_t microseconds, int64_t start_ns) {
+    if (microseconds < 0) return -1;
+    int64_t left = microseconds - (sys_clock_ns() - start_ns) / 1000;
+    return left < 0 ? 0 : left;
+}
+
 static int p_os_poll(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "os_poll");
     int64_t n = list_length(ARG(2));
@@ -2507,13 +2564,18 @@ static int p_os_poll(VM *vm) {
         wide_fds[i] = fds[i];
         wide_events[i] = events[i];
     }
-    int ready = sys_poll(wide_fds, wide_events, (int)n, val_imm(ARG(0)));
     /* the user's interrupt that ended the wait raised, as a read of a
-       terminal raises it (read_fd) */
-    if (ready < 0 && sys_errno() == EINTR && (vm->interrupt & 1) && !vm->interrupt_mask) {
-        free(fds); free(events); free(wide_fds); free(wide_events);
-        vm->sp -= 3;
-        return vm_interrupt(vm);
+       terminal raises it (read_fd); where it is masked, the wait goes on */
+    int64_t us = val_imm(ARG(0)), start = sys_clock_ns();
+    int ready;
+    for (;;) {
+        ready = sys_poll(wide_fds, wide_events, (int)n, wait_left(us, start));
+        if (ready >= 0 || sys_errno() != EINTR) break;
+        if ((vm->interrupt & 1) && !vm->interrupt_mask) {
+            free(fds); free(events); free(wide_fds); free(wide_events);
+            vm->sp -= 3;
+            return vm_interrupt(vm);
+        }
     }
     int64_t *out = malloc((size_t)(n > 0 ? n : 1) * sizeof *out);
     if (!out) vm_limit(vm, "out of memory");
@@ -3589,6 +3651,9 @@ static int p_intinf_to_int(VM *vm) {
     if (!fits || !int_fits_lang(i)) return raise_with(vm, 1, EXN_OVERFLOW);
     return ret(vm, 1, mk_int(i));
 }
+/* modulo the int's bits (the haskell2010 roadmap's D21): Haskell's
+   fromInteger at Int */
+static int p_intinf_to_int_wrap(VM *vm) { return ret(vm, 1, mk_int(int_wrap(vm_intinf_low64(vm, ARG(0), "intinf_to_int_wrap")))); }
 static int p_intinf_is_small(VM *vm) { return ret(vm, 1, mk_bool(vm_intinf_check_value(vm, ARG(0), 0, "intinf_is_small"))); }
 /* (negative, magnitude): a large value's own pair, or one made of an immediate */
 static int p_intinf_parts(VM *vm) {
@@ -3732,7 +3797,375 @@ static int p_shm_fence(VM *vm) {
     return ret(vm, 1, mk_unit());
 }
 
+/* ================================================================ networking (NetSys) */
+/* lib/basis/netsys.sml; runtime/sys/sys.h, Networking; docs/plans/lib/net.md.
+   Every call gives the system layer's r >= 0 or -e as it is. Data moves in
+   place: a byte array's bytes are handed to the system for the length of a
+   call that allocates nothing (docs/runtime.md, What C can hold), and the
+   waits, which block, hold no pointer into the heap. */
+static int net_int(VM *vm, Value v, const char *prim) {
+    check_tag(vm, v, T_INT, prim);
+    int64_t x = val_imm(v);
+    return x < INT_MIN ? INT_MIN : x > INT_MAX ? INT_MAX : (int)x;
+}
+/* the run [i, i + n) of a byte array or a string, or NULL for Subscript */
+static char *net_run(VM *vm, Value v, int kind, Value at, Value len, int64_t *n, const char *prim) {
+    Obj *o = check_obj(vm, v, kind, prim);
+    check_tag(vm, at, T_INT, prim);
+    check_tag(vm, len, T_INT, prim);
+    int64_t i = val_imm(at);
+    *n = val_imm(len);
+    if (!run_ok(i, *n, o)) return NULL;
+    return obj_bytes(o) + i;
+}
+/* a byte array to write an address or a record into: its bytes, and its
+   length in *cap */
+static char *net_out(VM *vm, Value v, int *cap, const char *prim) {
+    Obj *o = check_obj(vm, v, K_BYTES, prim);
+    uint64_t n = obj_length(o);
+    *cap = n > INT_MAX ? INT_MAX : (int)n;
+    return obj_bytes(o);
+}
+
+static int p_net_socket(VM *vm) {
+    int d = net_int(vm, ARG(3), "net_socket"), k = net_int(vm, ARG(2), "net_socket");
+    int p = net_int(vm, ARG(1), "net_socket"), f = net_int(vm, ARG(0), "net_socket");
+    return ret(vm, 4, mk_int(sys_net_socket(d, k, p, f)));
+}
+static int p_net_socketpair(VM *vm) {
+    int d = net_int(vm, ARG(2), "net_socketpair"), k = net_int(vm, ARG(1), "net_socketpair");
+    int f = net_int(vm, ARG(0), "net_socketpair");
+    int fds[2];
+    int r = sys_net_socketpair(d, k, f, fds);
+    int64_t out[2] = { r < 0 ? r : fds[0], fds[1] };
+    return push_int_list(vm, out, r < 0 ? 1 : 2, 3);
+}
+static int p_net_nonblocking(VM *vm) {
+    int h = net_int(vm, ARG(1), "net_nonblocking"), on = net_int(vm, ARG(0), "net_nonblocking");
+    return ret(vm, 2, mk_int(sys_net_nonblocking(h, on)));
+}
+#define NET_ADDR_PRIM(name, call)                                                       \
+    static int p_##name(VM *vm) {                                                       \
+        int h = net_int(vm, ARG(1), #name);                                             \
+        Obj *a = check_obj(vm, ARG(0), K_STRING, #name);                                \
+        uint64_t n = obj_length(a);                                                     \
+        return ret(vm, 2, mk_int(n > NET_ADDR_MAX ? -EINVAL : call(h, obj_bytes(a), (int)n))); \
+    }
+NET_ADDR_PRIM(net_bind, sys_net_bind)
+NET_ADDR_PRIM(net_connect, sys_net_connect)
+static int p_net_listen(VM *vm) {
+    int h = net_int(vm, ARG(1), "net_listen"), b = net_int(vm, ARG(0), "net_listen");
+    return ret(vm, 2, mk_int(sys_net_listen(h, b)));
+}
+static int p_net_connect_result(VM *vm) { return ret(vm, 1, mk_int(sys_net_connect_result(net_int(vm, ARG(0), "net_connect_result")))); }
+static int p_net_accept(VM *vm) {
+    int h = net_int(vm, ARG(2), "net_accept"), f = net_int(vm, ARG(1), "net_accept"), cap;
+    char *addr = net_out(vm, ARG(0), &cap, "net_accept");
+    if (cap < NET_ADDR_MAX) return raise_with(vm, 3, EXN_SUBSCRIPT);
+    return ret(vm, 3, mk_int(sys_net_accept(h, f, addr, cap)));
+}
+static int p_net_recv(VM *vm) {
+    int h = net_int(vm, ARG(4), "net_recv"), f = net_int(vm, ARG(0), "net_recv");
+    int64_t n;
+    char *buf = net_run(vm, ARG(3), K_BYTES, ARG(2), ARG(1), &n, "net_recv");
+    if (!buf) return raise_with(vm, 5, EXN_SUBSCRIPT);
+    return ret(vm, 5, mk_int(sys_net_recv(h, buf, n, f)));
+}
+static int net_send_from(VM *vm, int kind, const char *prim) {
+    int h = net_int(vm, ARG(4), prim), f = net_int(vm, ARG(0), prim);
+    int64_t n;
+    char *buf = net_run(vm, ARG(3), kind, ARG(2), ARG(1), &n, prim);
+    if (!buf) return raise_with(vm, 5, EXN_SUBSCRIPT);
+    return ret(vm, 5, mk_int(sys_net_send(h, buf, n, f)));
+}
+static int p_net_send(VM *vm) { return net_send_from(vm, K_STRING, "net_send"); }
+static int p_net_send_bytes(VM *vm) { return net_send_from(vm, K_BYTES, "net_send_bytes"); }
+
+/* The pieces of a gather: a list of strings and the list of their runs,
+   (offset, length) after one another. At most NET_PIECES; the arrays are
+   malloc's, and point into the heap for a call that allocates nothing.
+   0, -1 for Subscript. */
+#define NET_PIECES 1024
+static int net_pieces(VM *vm, Value strs, Value runs, const char ***bufs, int64_t **lens, int *count, const char *prim) {
+    int64_t n = list_length(strs), m = list_length(runs);
+    if (n < 0 || m < 0) vm_fatal(vm, "primitive %s: malformed list", prim);
+    if (m != 2 * n || n > NET_PIECES) return -1;
+    *bufs = malloc((size_t)(n ? n : 1) * sizeof **bufs);
+    *lens = malloc((size_t)(n ? n : 1) * sizeof **lens);
+    if (!*bufs || !*lens) vm_limit(vm, "out of memory");
+    for (int i = 0; i < (int)n; i++) {
+        Value s = list_head(strs), at = list_head(runs), len = list_head(list_tail(runs));
+        int64_t k;
+        char *p = net_run(vm, s, K_STRING, at, len, &k, prim);
+        if (!p) { free(*bufs); free(*lens); return -1; }
+        (*bufs)[i] = p;
+        (*lens)[i] = k;
+        strs = list_tail(strs);
+        runs = list_tail(list_tail(runs));
+    }
+    *count = (int)n;
+    return 0;
+}
+static int p_net_sendv(VM *vm) {
+    int h = net_int(vm, ARG(3), "net_sendv"), f = net_int(vm, ARG(0), "net_sendv"), count;
+    const char **bufs;
+    int64_t *lens;
+    if (net_pieces(vm, ARG(2), ARG(1), &bufs, &lens, &count, "net_sendv") != 0) return raise_with(vm, 4, EXN_SUBSCRIPT);
+    int64_t r = sys_net_sendv(h, bufs, lens, count, f);
+    free(bufs);
+    free(lens);
+    return ret(vm, 4, mk_int(r));
+}
+static int p_net_recvfrom(VM *vm) {
+    int h = net_int(vm, ARG(5), "net_recvfrom"), f = net_int(vm, ARG(1), "net_recvfrom"), cap, alen = 0;
+    int64_t n;
+    char *buf = net_run(vm, ARG(4), K_BYTES, ARG(3), ARG(2), &n, "net_recvfrom");
+    char *addr = net_out(vm, ARG(0), &cap, "net_recvfrom");
+    if (!buf || cap < NET_ADDR_MAX) return raise_with(vm, 6, EXN_SUBSCRIPT);
+    return ret(vm, 6, mk_int(sys_net_recvfrom(h, buf, n, f, addr, cap, &alen)));
+}
+static int net_sendto_from(VM *vm, int kind, const char *prim) {
+    int h = net_int(vm, ARG(5), prim), f = net_int(vm, ARG(1), prim);
+    int64_t n;
+    char *buf = net_run(vm, ARG(4), kind, ARG(3), ARG(2), &n, prim);
+    Obj *a = check_obj(vm, ARG(0), K_STRING, prim);
+    if (!buf) return raise_with(vm, 6, EXN_SUBSCRIPT);
+    uint64_t an = obj_length(a);
+    return ret(vm, 6, mk_int(an > NET_ADDR_MAX ? -EINVAL : sys_net_sendto(h, buf, n, f, obj_bytes(a), (int)an)));
+}
+static int p_net_sendto(VM *vm) { return net_sendto_from(vm, K_STRING, "net_sendto"); }
+static int p_net_sendto_bytes(VM *vm) { return net_sendto_from(vm, K_BYTES, "net_sendto_bytes"); }
+static int p_net_recvmsg(VM *vm) {
+    int h = net_int(vm, ARG(5), "net_recvmsg"), f = net_int(vm, ARG(1), "net_recvmsg"), cap, mlen = 0;
+    int64_t n;
+    char *buf = net_run(vm, ARG(4), K_BYTES, ARG(3), ARG(2), &n, "net_recvmsg");
+    char *meta = net_out(vm, ARG(0), &cap, "net_recvmsg");
+    if (!buf || cap < NET_ADDR_MAX + 2) return raise_with(vm, 6, EXN_SUBSCRIPT);
+    return ret(vm, 6, mk_int(sys_net_recvmsg(h, buf, n, f, meta, cap, &mlen)));
+}
+static int p_net_sendmsg(VM *vm) {
+    int h = net_int(vm, ARG(4), "net_sendmsg"), f = net_int(vm, ARG(1), "net_sendmsg"), count;
+    const char **bufs;
+    int64_t *lens;
+    Obj *meta = check_obj(vm, ARG(0), K_STRING, "net_sendmsg");
+    if (obj_length(meta) > 4096) return raise_with(vm, 5, EXN_SUBSCRIPT);
+    if (net_pieces(vm, ARG(3), ARG(2), &bufs, &lens, &count, "net_sendmsg") != 0) return raise_with(vm, 5, EXN_SUBSCRIPT);
+    int64_t r = sys_net_sendmsg(h, bufs, lens, count, f, obj_bytes(meta), (int)obj_length(meta));
+    free(bufs);
+    free(lens);
+    return ret(vm, 5, mk_int(r));
+}
+/* the runs of a batch, (offset, length) after one another, each in buf */
+static int p_net_recvmmsg(VM *vm) {
+    int h = net_int(vm, ARG(4), "net_recvmmsg"), f = net_int(vm, ARG(1), "net_recvmmsg"), cap;
+    Obj *buf = check_obj(vm, ARG(3), K_BYTES, "net_recvmmsg");
+    char *meta = net_out(vm, ARG(0), &cap, "net_recvmmsg");
+    int64_t m = list_length(ARG(2));
+    if (m < 0) vm_fatal(vm, "primitive net_recvmmsg: malformed list");
+    int count = (int)(m / 2);
+    int64_t offs[64], lens[64];
+    if (m % 2 != 0 || count < 1 || count > 64 || cap < count * (5 + NET_ADDR_MAX)) return raise_with(vm, 5, EXN_SUBSCRIPT);
+    Value runs = ARG(2);
+    for (int i = 0; i < count; i++) {
+        Value at = list_head(runs), len = list_head(list_tail(runs));
+        check_tag(vm, at, T_INT, "net_recvmmsg");
+        check_tag(vm, len, T_INT, "net_recvmmsg");
+        offs[i] = val_imm(at);
+        lens[i] = val_imm(len);
+        if (!run_ok(offs[i], lens[i], buf)) return raise_with(vm, 5, EXN_SUBSCRIPT);
+        runs = list_tail(list_tail(runs));
+    }
+    return ret(vm, 5, mk_int(sys_net_recvmmsg(h, obj_bytes(buf), offs, lens, count, f, meta, cap)));
+}
+static int p_net_sendmmsg(VM *vm) {
+    int h = net_int(vm, ARG(4), "net_sendmmsg"), f = net_int(vm, ARG(1), "net_sendmmsg"), count;
+    const char **bufs;
+    int64_t *lens;
+    if (net_pieces(vm, ARG(3), ARG(2), &bufs, &lens, &count, "net_sendmmsg") != 0) return raise_with(vm, 5, EXN_SUBSCRIPT);
+    int64_t na = list_length(ARG(0));
+    if (na != count || count < 1 || count > 64) { free(bufs); free(lens); return raise_with(vm, 5, EXN_SUBSCRIPT); }
+    const char *addrs[64];
+    int alens[64];
+    Value l = ARG(0);
+    for (int i = 0; i < count; i++) {
+        Obj *a = check_obj(vm, list_head(l), K_STRING, "net_sendmmsg");
+        uint64_t an = obj_length(a);
+        if (an > NET_ADDR_MAX) { free(bufs); free(lens); return ret(vm, 5, mk_int(-EINVAL)); }
+        addrs[i] = obj_bytes(a);
+        alens[i] = (int)an;
+        l = list_tail(l);
+    }
+    int r = sys_net_sendmmsg(h, bufs, lens, count, f, addrs, alens);
+    free(bufs);
+    free(lens);
+    return ret(vm, 5, mk_int(r));
+}
+static int p_net_shutdown(VM *vm) {
+    int h = net_int(vm, ARG(1), "net_shutdown"), how = net_int(vm, ARG(0), "net_shutdown");
+    return ret(vm, 2, mk_int(sys_net_shutdown(h, how)));
+}
+static int p_net_close(VM *vm) { return ret(vm, 1, mk_int(sys_net_close(net_int(vm, ARG(0), "net_close")))); }
+static int p_net_local(VM *vm) {
+    int h = net_int(vm, ARG(1), "net_local"), cap;
+    char *addr = net_out(vm, ARG(0), &cap, "net_local");
+    if (cap < NET_ADDR_MAX) return raise_with(vm, 2, EXN_SUBSCRIPT);
+    return ret(vm, 2, mk_int(sys_net_local(h, addr, cap)));
+}
+static int p_net_peer(VM *vm) {
+    int h = net_int(vm, ARG(1), "net_peer"), cap;
+    char *addr = net_out(vm, ARG(0), &cap, "net_peer");
+    if (cap < NET_ADDR_MAX) return raise_with(vm, 2, EXN_SUBSCRIPT);
+    return ret(vm, 2, mk_int(sys_net_peer(h, addr, cap)));
+}
+static int p_net_getopt(VM *vm) {
+    int h = net_int(vm, ARG(1), "net_getopt"), opt = net_int(vm, ARG(0), "net_getopt");
+    return ret(vm, 2, mk_int(sys_net_getopt(h, opt)));
+}
+static int p_net_setopt(VM *vm) {
+    int h = net_int(vm, ARG(2), "net_setopt"), opt = net_int(vm, ARG(1), "net_setopt");
+    check_tag(vm, ARG(0), T_INT, "net_setopt");
+    return ret(vm, 3, mk_int(sys_net_setopt(h, opt, val_imm(ARG(0)))));
+}
+static int p_net_setopt_bytes(VM *vm) {
+    int h = net_int(vm, ARG(2), "net_setopt_bytes"), opt = net_int(vm, ARG(1), "net_setopt_bytes");
+    Obj *v = check_obj(vm, ARG(0), K_STRING, "net_setopt_bytes");
+    if (obj_length(v) > 4096) return ret(vm, 3, mk_int(-EINVAL));
+    return ret(vm, 3, mk_int(sys_net_setopt_bytes(h, opt, obj_bytes(v), (int)obj_length(v))));
+}
+static int p_net_getopt_bytes(VM *vm) {
+    int h = net_int(vm, ARG(2), "net_getopt_bytes"), opt = net_int(vm, ARG(1), "net_getopt_bytes"), cap;
+    char *out = net_out(vm, ARG(0), &cap, "net_getopt_bytes");
+    return ret(vm, 3, mk_int(sys_net_getopt_bytes(h, opt, out, cap)));
+}
+
+/* A wait the user's interrupt ended raises it where the mask lets it, as a
+   read of a terminal does (read_fd); else it goes on with the time left. */
+static int p_net_wait(VM *vm) {
+    int h = net_int(vm, ARG(2), "net_wait"), ev = net_int(vm, ARG(1), "net_wait");
+    check_tag(vm, ARG(0), T_INT, "net_wait");
+    int64_t us = val_imm(ARG(0)), start = sys_clock_ns();
+    for (;;) {
+        int r = sys_net_wait(h, ev, wait_left(us, start));
+        if (r != -EINTR) return ret(vm, 3, mk_int(r));
+        if ((vm->interrupt & 1) && !vm->interrupt_mask) { vm->sp -= 3; return vm_interrupt(vm); }
+    }
+}
+static int p_net_poller_new(VM *vm) { return ret(vm, 1, mk_int(sys_net_poller_new(net_int(vm, ARG(0), "net_poller_new")))); }
+static int p_net_poller_ctl(VM *vm) {
+    int p = net_int(vm, ARG(3), "net_poller_ctl"), h = net_int(vm, ARG(2), "net_poller_ctl");
+    int ev = net_int(vm, ARG(1), "net_poller_ctl"), t = net_int(vm, ARG(0), "net_poller_ctl");
+    return ret(vm, 4, mk_int(sys_net_poller_ctl(p, h, ev, t)));
+}
+static int p_net_poller_wait(VM *vm) {
+    int p = net_int(vm, ARG(2), "net_poller_wait"), cap;
+    check_tag(vm, ARG(0), T_INT, "net_poller_wait");
+    int64_t us = val_imm(ARG(0)), start = sys_clock_ns();
+    (void)net_out(vm, ARG(1), &cap, "net_poller_wait");
+    char *records = malloc((size_t)(cap > 0 ? cap : 1));
+    if (!records) vm_limit(vm, "out of memory");
+    for (;;) {
+        /* the records are gathered outside the heap, which the wait must not
+           hold a pointer into, and copied in after */
+        int r = sys_net_poller_wait(p, records, cap, wait_left(us, start));
+        if (r != -EINTR) {
+            if (r > 0) memcpy(obj_bytes(val_ptr(ARG(1))), records, (size_t)r * 8);
+            free(records);
+            return ret(vm, 3, mk_int(r));
+        }
+        if ((vm->interrupt & 1) && !vm->interrupt_mask) { free(records); vm->sp -= 3; return vm_interrupt(vm); }
+    }
+}
+static int p_net_poller_close(VM *vm) { return ret(vm, 1, mk_int(sys_net_poller_close(net_int(vm, ARG(0), "net_poller_close")))); }
+static int p_net_poller_backend(VM *vm) { return ret(vm, 1, mk_int(sys_net_poller_backend(net_int(vm, ARG(0), "net_poller_backend")))); }
+
+/* an answer of the layer's, freed, as a string; a status of ENOMEM where
+   there was none */
+static int net_answer(VM *vm, char *answer, int n, int arity) {
+    static const char no_memory[4] = { (char)0xff, (char)0xff, (char)0xff, (char)(-ENOMEM & 0xff) };
+    Obj *s = answer ? vm_string_from(vm, answer, (uint32_t)n) : vm_string_from(vm, no_memory, 4);
+    free(answer);
+    return ret(vm, arity, mk_ptr(s));
+}
+/* a string argument as a C string, NULL where it holds a NUL (no such name) */
+static char *net_name(VM *vm, Value v, const char *prim) {
+    Obj *s = check_obj(vm, v, K_STRING, prim);
+    if (obj_length(s) && memchr(obj_bytes(s), 0, obj_length(s))) return NULL;
+    return c_string(vm, v, prim);
+}
+static int p_net_resolve(VM *vm) {
+    char *host = net_name(vm, ARG(4), "net_resolve"), *service = net_name(vm, ARG(3), "net_resolve");
+    int fam = net_int(vm, ARG(2), "net_resolve"), kind = net_int(vm, ARG(1), "net_resolve");
+    int flags = net_int(vm, ARG(0), "net_resolve"), n = 0;
+    static const char no_name[4] = { 0, 0, 0, 1 };
+    if (!host || !service) {
+        free(host); free(service);
+        return ret(vm, 5, mk_ptr(vm_string_from(vm, no_name, 4)));
+    }
+    char *answer = sys_net_resolve(host, service, fam, kind, flags, &n);
+    free(host);
+    free(service);
+    return net_answer(vm, answer, n, 5);
+}
+static int p_net_nameinfo(VM *vm) {
+    Obj *a = check_obj(vm, ARG(1), K_STRING, "net_nameinfo");
+    int flags = net_int(vm, ARG(0), "net_nameinfo"), n = 0;
+    char addr[NET_ADDR_MAX];
+    uint64_t an = obj_length(a);
+    if (an > NET_ADDR_MAX) an = 0;
+    memcpy(addr, obj_bytes(a), (size_t)an);
+    char *answer = sys_net_nameinfo(addr, (int)an, flags, &n);
+    return net_answer(vm, answer, n, 2);
+}
+static int p_net_interfaces(VM *vm) {
+    int n = 0;
+    char *answer = sys_net_interfaces(&n);
+    return net_answer(vm, answer, n, 1);
+}
+static int p_net_if_index(VM *vm) {
+    char *name = net_name(vm, ARG(0), "net_if_index");
+    int r = name ? sys_net_if_index(name) : 0;
+    free(name);
+    return ret(vm, 1, mk_int(r));
+}
+static int p_net_if_name(VM *vm) {
+    char *name = sys_net_if_name(net_int(vm, ARG(0), "net_if_name"));
+    Obj *s = vm_string_from(vm, name ? name : "", name ? (uint32_t)strlen(name) : 0);
+    free(name);
+    return ret(vm, 1, mk_ptr(s));
+}
+static int p_net_sendfile(VM *vm) {
+    int h = net_int(vm, ARG(3), "net_sendfile"), fd = net_int(vm, ARG(2), "net_sendfile");
+    check_tag(vm, ARG(1), T_INT, "net_sendfile");
+    check_tag(vm, ARG(0), T_INT, "net_sendfile");
+    return ret(vm, 4, mk_int(sys_net_sendfile(h, fd, val_imm(ARG(1)), val_imm(ARG(0)))));
+}
+/* the address and the payload copied out of the heap, for the wait */
+static int p_net_icmp_echo(VM *vm) {
+    Obj *a = check_obj(vm, ARG(3), K_STRING, "net_icmp_echo");
+    Obj *pl = check_obj(vm, ARG(2), K_STRING, "net_icmp_echo");
+    check_tag(vm, ARG(1), T_INT, "net_icmp_echo");
+    int cap;
+    (void)net_out(vm, ARG(0), &cap, "net_icmp_echo");
+    if (cap < 5 + NET_ADDR_MAX || obj_length(a) > NET_ADDR_MAX || obj_length(pl) > 65500) return raise_with(vm, 4, EXN_SUBSCRIPT);
+    char addr[NET_ADDR_MAX], out[5 + NET_ADDR_MAX];
+    int an = (int)obj_length(a), pn = (int)obj_length(pl);
+    char *payload = malloc((size_t)(pn ? pn : 1));
+    if (!payload) vm_limit(vm, "out of memory");
+    memcpy(addr, obj_bytes(a), (size_t)an);
+    memcpy(payload, obj_bytes(pl), (size_t)pn);
+    int r = sys_net_icmp_echo(addr, an, payload, pn, val_imm(ARG(1)), out, (int)sizeof out);
+    free(payload);
+    if (r > 0) memcpy(obj_bytes(val_ptr(ARG(0))), out, (size_t)r);
+    return ret(vm, 4, mk_int(r));
+}
+/* the least length of a byte array that the collector never moves: the
+   large-object space's, with a nursery; -1 where every object may move */
+static int p_net_stable_bytes(VM *vm) {
+    return ret(vm, 1, mk_int(vm->gc.nursery ? (int64_t)vm->gc.los_min : -1));
+}
+
 #include "foreign_prim.h"
+#include "address_prim.h"
 
 const PrimFn prim_table[PRIM__COUNT] = {
     RUNE_PRIM_LIST(PRIM_ENTRY)

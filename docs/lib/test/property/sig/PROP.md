@@ -1,6 +1,6 @@
 # signature PROP
 
-[Property testing](../README.md) &rsaquo; Property testing &rsaquo; **PROP**
+[Property testing](../README.md) &rsaquo; Testing &rsaquo; **PROP**
 
 |  |  |
 | --- | --- |

@@ -1,12 +1,12 @@
 # structure CharBuf
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; [Structures](../structures.md) &rsaquo; **CharBuf**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; [Structures](../structures.md) &rsaquo; **CharBuf**
 
 |  |  |
 | --- | --- |
 | Signature | [`CHAR_BUF`](../sig/CHAR_BUF.md) |
 | Status | required |
-| Members | 11 |
+| Members | 15 |
 | Tests | not listed |
 | Source | [lib/collections/char\_buf.sml](../../../../lib/collections/char_buf.sml) |
 
@@ -27,7 +27,8 @@ What each means is on [`CHAR_BUF`](../sig/CHAR_BUF.md); the types are this struc
 | type | [`t`](../sig/CHAR_BUF.md#type-t) | *a type of its own* |
 | exception | [`CapacityExceeded`](../sig/CHAR_BUF.md#exn-capacityexceeded) |  |
 | val | [`clear`](../sig/CHAR_BUF.md#val-clear) | `t -> unit` |
-| val | [`contents`](../sig/CHAR_BUF.md#val-contents) | `t -> string` |
+| val | [`ensure`](../sig/CHAR_BUF.md#val-ensure) | `t * int -> unit` |
+| val | [`isEmpty`](../sig/CHAR_BUF.md#val-isempty) | `t -> bool` |
 | val | [`length`](../sig/CHAR_BUF.md#val-length) | `t -> int` |
 | val | [`new`](../sig/CHAR_BUF.md#val-new) | `int -> t` |
 | val | [`newBounded`](../sig/CHAR_BUF.md#val-newbounded) | `{initial : int, maxLen : int} -> t` |
@@ -35,6 +36,9 @@ What each means is on [`CHAR_BUF`](../sig/CHAR_BUF.md); the types are this struc
 | val | [`pushString`](../sig/CHAR_BUF.md#val-pushstring) | `t * string -> unit` |
 | val | [`pushSubstring`](../sig/CHAR_BUF.md#val-pushsubstring) | `t * Substring.substring -> unit` |
 | val | [`reserve`](../sig/CHAR_BUF.md#val-reserve) | `t * int -> unit` |
+| val | [`sub`](../sig/CHAR_BUF.md#val-sub) | `t * int -> char` |
+| val | [`toString`](../sig/CHAR_BUF.md#val-tostring) | `t -> string` |
+| val | [`truncate`](../sig/CHAR_BUF.md#val-truncate) | `t * int -> unit` |
 
 ---
 

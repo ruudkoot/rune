@@ -1,6 +1,6 @@
 # structure Pretty
 
-[Pretty printing](../README.md) &rsaquo; Text &rsaquo; [Structures](../structures.md) &rsaquo; **Pretty**
+[Pretty printing](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **Pretty**
 
 |  |  |
 | --- | --- |

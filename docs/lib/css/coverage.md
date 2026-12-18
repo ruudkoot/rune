@@ -6,13 +6,22 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`CSS_CASCADE`](sig/CSS_CASCADE.md) | 14 | 14 | 100% | 7 | 7 |
+| [`CSS_BUILD`](sig/CSS_BUILD.md) | 15 | 15 | 100% | 15 | 15 |
+| [`CSS_CASCADE`](sig/CSS_CASCADE.md) | 16 | 16 | 100% | 9 | 9 |
+| [`CSS_CASCADE_DOM`](sig/CSS_CASCADE_DOM.md) | 4 | 4 | 100% | 2 | 2 |
+| [`CSS_CONFIG`](sig/CSS_CONFIG.md) | 17 | 17 | 100% | 6 | 6 |
+| [`CSS_CURSOR`](sig/CSS_CURSOR.md) | 17 | 17 | 100% | 15 | 15 |
+| [`CSS_DOC`](sig/CSS_DOC.md) | 20 | 20 | 100% | 18 | 18 |
 | [`CSS_MEDIA`](sig/CSS_MEDIA.md) | 9 | 9 | 100% | 4 | 4 |
-| [`CSS_SELECT`](sig/CSS_SELECT.md) | 22 | 22 | 100% | 8 | 8 |
+| [`CSS_POS`](sig/CSS_POS.md) | 10 | 10 | 100% | 3 | 3 |
+| [`CSS_SELECT`](sig/CSS_SELECT.md) | 19 | 19 | 100% | 5 | 5 |
+| [`CSS_SELECT_DOM`](sig/CSS_SELECT_DOM.md) | 9 | 9 | 100% | 7 | 7 |
 | [`CSS_SHEET`](sig/CSS_SHEET.md) | 9 | 9 | 100% | 4 | 4 |
+| [`CSS_STREAM`](sig/CSS_STREAM.md) | 19 | 19 | 100% | 15 | 15 |
 | [`CSS_SYNTAX`](sig/CSS_SYNTAX.md) | 18 | 18 | 100% | 10 | 10 |
 | [`CSS_VALUE`](sig/CSS_VALUE.md) | 22 | 22 | 100% | 12 | 12 |
-| **all** | 94 | 94 | 100% | 45 | 45 |
+| [`DOM_TREE`](sig/DOM_TREE.md) | 15 | 15 | 100% | 12 | 12 |
+| **all** | 219 | 219 | 100% | 137 | 137 |
 
 ## Members a signature describes
 
@@ -21,12 +30,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-6 structures have a page, with 94 members, of which 94 (100%) are described by a signature.
+12 structures have a page, with 191 members, of which 191 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 51 of them, in [`CSS_CASCADE`](sig/CSS_CASCADE.md) (10), [`CSS_MEDIA`](sig/CSS_MEDIA.md) (5), [`CSS_SELECT`](sig/CSS_SELECT.md) (9), [`CSS_SHEET`](sig/CSS_SHEET.md) (4), [`CSS_SYNTAX`](sig/CSS_SYNTAX.md) (10), [`CSS_VALUE`](sig/CSS_VALUE.md) (13).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 52 of them, in [`CSS_BUILD`](sig/CSS_BUILD.md) (2), [`CSS_CASCADE`](sig/CSS_CASCADE.md) (6), [`CSS_CONFIG`](sig/CSS_CONFIG.md) (1), [`CSS_DOC`](sig/CSS_DOC.md) (1), [`CSS_MEDIA`](sig/CSS_MEDIA.md) (5), [`CSS_POS`](sig/CSS_POS.md) (3), [`CSS_SELECT`](sig/CSS_SELECT.md) (6), [`CSS_SHEET`](sig/CSS_SHEET.md) (4), [`CSS_STREAM`](sig/CSS_STREAM.md) (1), [`CSS_SYNTAX`](sig/CSS_SYNTAX.md) (10), [`CSS_VALUE`](sig/CSS_VALUE.md) (13).
 
 ---
 

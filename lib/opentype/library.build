@@ -2,10 +2,11 @@
    sfnt/TTC containers, metrics/cmap/name/post/OS/2 tables, TrueType glyf and
    CFF/CFF2 Type 2 outline extraction and authoring, kern/GDEF/GSUB/GPOS/fvar
    layout queries, and deterministic TrueType/CFF subsetting. *)
-requires binary collections encoding unicode compress geom2d end
+requires binary collections encoding unicode geom2d end
 exports (structure OpenType, signature OPENTYPE,
          structure OpenTypeOutline, signature OPENTYPE_OUTLINE,
          structure OpenTypeLayout, signature OPENTYPE_LAYOUT,
+         structure OpenTypeMath, signature OPENTYPE_MATH,
          structure OpenTypeSubset, signature OPENTYPE_SUBSET)
 annotate "demand" in
   ot_bin.sml
@@ -18,6 +19,8 @@ annotate "demand" in
   opentype_outline.sml
   opentype_layout_sig.sml
   opentype_layout.sml
+  opentype_math_sig.sml
+  opentype_math.sml
   opentype_subset_sig.sml
   opentype_subset.sml
 end

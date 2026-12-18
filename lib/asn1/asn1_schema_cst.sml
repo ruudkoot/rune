@@ -10,16 +10,19 @@ struct
     cfg : Asn1Config.config,
     originalLen : int,
     untouchedBytes : int,
-    modifiedAssignments : int,
+    rewritten : int,
+    inserted : int,
+    deleted : int,
     text : string,
     modules : Asn1Schema.module_ast list
   }
 
   type diff_stats = {
-    originalBytes : int,
-    emittedBytes : int,
-    untouchedBytes : int,
-    modifiedAssignments : int
+    totalBytes : int,
+    preservedBytes : int,
+    rewrittenNodes : int,
+    insertedNodes : int,
+    deletedNodes : int
   }
 
   fun fail (code, msg) =
@@ -58,10 +61,10 @@ struct
       val mods = Asn1Schema.parseModules cfg src
     in
       {cfg = cfg, originalLen = size src, untouchedBytes = size src,
-       modifiedAssignments = 0, text = src, modules = mods}
+       rewritten = 0, inserted = 0, deleted = 0, text = src, modules = mods}
     end
 
-  fun splice (d : doc, startOff, endOff, replacement, bumpAssigns) : doc =
+  fun splice (d : doc, startOff, endOff, replacement, rewDelta, insDelta, delDelta) : doc =
     let
       val src = #text d
       val n = size src
@@ -73,7 +76,9 @@ struct
       val untouched' = Int.max (0, #untouchedBytes d - replacedLen)
     in
       {cfg = #cfg d, originalLen = #originalLen d, untouchedBytes = untouched',
-       modifiedAssignments = #modifiedAssignments d + bumpAssigns,
+       rewritten = #rewritten d + rewDelta,
+       inserted = #inserted d + insDelta,
+       deleted = #deleted d + delDelta,
        text = newText, modules = mods}
     end
 
@@ -387,7 +392,7 @@ struct
       let
         val suf =
           case #defaultVal c of
-              SOME v => " DEFAULT " ^ Asn1.pretty v
+              SOME v => " DEFAULT " ^ Asn1.pretty 80 v
             | NONE => if #optional c then " OPTIONAL" else ""
       in #name c ^ " " ^ renderType (#typ c) ^ suf end
 
@@ -398,7 +403,7 @@ struct
       val rhsStart = #startOff (Vector.sub (toks, #rhsStartIdx a))
       val rendered = renderType newTy
     in
-      splice (d, rhsStart, #endOff a, rendered, 1)
+      splice (d, rhsStart, #endOff a, rendered, 1, 0, 0)
     end
 
   fun addType (d : doc, modName, typeName, typ, commentOpt) =
@@ -408,7 +413,7 @@ struct
       val cmt = case commentOpt of SOME s => "-- " ^ s ^ eol | NONE => ""
       val body = cmt ^ typeName ^ " ::= " ^ renderType typ ^ eol ^ eol
     in
-      splice (d, #endStart ms, #endStart ms, eol ^ body, 1)
+      splice (d, #endStart ms, #endStart ms, eol ^ body, 0, 1, 0)
     end
 
   fun removeAssignment (d : doc, modName, name) =
@@ -428,22 +433,22 @@ struct
             else i
         in skipWs (#endOff a) end
     in
-      splice (d, #startOff a, e1, "", 1)
+      splice (d, #startOff a, e1, "", 0, 0, 1)
     end
 
   fun setValue (d : doc, modName, valName, typ, v) =
     let
       val (toks, ms) = findModule (#cfg d, #text d, modName)
       val eol = detectEol (#text d)
-      val valStr = Asn1.pretty v
+      val valStr = Asn1.pretty 80 v
     in
       case List.find (fn a => #name a = valName) (locateAssignments (toks, ms)) of
           SOME a =>
             let val rhsStart = #startOff (Vector.sub (toks, #rhsStartIdx a))
-            in splice (d, rhsStart, #endOff a, valStr, 1) end
+            in splice (d, rhsStart, #endOff a, valStr, 1, 0, 0) end
         | NONE =>
             let val line = valName ^ " " ^ renderType typ ^ " ::= " ^ valStr ^ eol
-            in splice (d, #endStart ms, #endStart ms, eol ^ line ^ eol, 1) end
+            in splice (d, #endStart ms, #endStart ms, eol ^ line ^ eol, 0, 1, 0) end
     end
 
   (* Insert a component inside a SEQUENCE/SET preserving exact indentation & inline comments! *)
@@ -466,7 +471,7 @@ struct
           val body =
             if asExtension then eol ^ fieldInd ^ "...," ^ eol ^ fieldInd ^ rendered ^ eol ^ indentAt (src, #startOff rbraceTok)
             else eol ^ fieldInd ^ rendered ^ eol ^ indentAt (src, #startOff rbraceTok)
-        in splice (d, #endOff (Vector.sub (toks, lb)), #startOff rbraceTok, body, 1) end
+        in splice (d, #endOff (Vector.sub (toks, lb)), #startOff rbraceTok, body, 0, 1, 0) end
       else
         let
           (* Last token inside `{ ... }` before `}` *)
@@ -489,7 +494,7 @@ struct
           val ellLine = if needsEllipsis then fieldInd ^ "...," ^ eol else ""
           val replacement = commaPrefix ^ restOfPrevLine ^ newlinePrefix ^ ellLine ^ fieldInd ^ rendered ^ eol
         in
-          splice (d, insertPos, afterLine, replacement, 1)
+          splice (d, insertPos, afterLine, replacement, 0, 1, 0)
         end
     end
 
@@ -530,7 +535,7 @@ struct
             else i
         in eatLine baseEnd end
     in
-      splice (d, cutStart, cutEnd, "", 1)
+      splice (d, cutStart, cutEnd, "", 0, 0, 1)
     end
 
   fun addImport (d : doc, modName, fromMod, symbol) =
@@ -542,13 +547,13 @@ struct
       case #importsSpan ms of
           NONE =>
             let val clause = eol ^ eol ^ "IMPORTS" ^ eol ^ "  " ^ symbol ^ " FROM " ^ fromMod ^ ";" ^ eol
-            in splice (d, #beginEnd ms, #beginEnd ms, clause, 1) end
+            in splice (d, #beginEnd ms, #beginEnd ms, clause, 0, 1, 0) end
         | SOME (iStart, iEnd) =>
             let
               (* Insert before the terminating `;` of IMPORTS *)
               val semiPos = iEnd - 1
               val insertion = eol ^ "  " ^ symbol ^ " FROM " ^ fromMod
-            in splice (d, semiPos, semiPos, insertion, 1) end
+            in splice (d, semiPos, semiPos, insertion, 0, 1, 0) end
     end
 
   fun setModuleTagging (d : doc, modName, mode) =
@@ -563,13 +568,14 @@ struct
           | Asn1Schema.AutomaticTags => " AUTOMATIC TAGS"
       val extStr = if hasExt then " EXTENSIBILITY IMPLIED" else ""
     in
-      splice (d, #tagsStart ms, #tagsEnd ms, tagStr ^ extStr ^ " ", 1)
+      splice (d, #tagsStart ms, #tagsEnd ms, tagStr ^ extStr ^ " ", 1, 0, 0)
     end
 
   fun diffStats (d : doc) : diff_stats = {
-    originalBytes = #originalLen d,
-    emittedBytes = size (#text d),
-    untouchedBytes = #untouchedBytes d,
-    modifiedAssignments = #modifiedAssignments d
+    totalBytes = size (#text d),
+    preservedBytes = #untouchedBytes d,
+    rewrittenNodes = #rewritten d,
+    insertedNodes = #inserted d,
+    deletedNodes = #deleted d
   }
 end

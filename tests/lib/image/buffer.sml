@@ -31,15 +31,21 @@ struct
       val () = Image.Buffer.setRgba8 (buf, 1, 1, (0w10, 0w20, 0w30, 0w200))
       val snap1 = Image.Buffer.snapshot buf
       val () = Image.Buffer.setRgba8 (buf, 1, 1, (0w99, 0w88, 0w77, 0w255))
-      val frozen = Image.Buffer.freeze buf
+      val snap2 = Image.Buffer.snapshot buf
       val () = Image.Buffer.setRgba8 (buf, 1, 1, (0w1, 0w2, 0w3, 0w4))
+      val scoped = Image.Buffer.withBuffer {
+        width = 2, height = 2, layout = Image.Rgba8,
+        colorSpace = Image.SRgb, alpha = Image.Unassociated
+      } (fn b => Image.Buffer.setRgba8 (b, 0, 1, (0w11, 0w22, 0w33, 0w44)))
     in
       check ("snapshot isolated from later mutation",
              Image.getRgba8 (snap1, 1, 1) = (0w10, 0w20, 0w30, 0w200));
-      check ("freeze isolated from later mutation",
-             Image.getRgba8 (frozen, 1, 1) = (0w99, 0w88, 0w77, 0w255));
+      check ("second snapshot isolated from later mutation",
+             Image.getRgba8 (snap2, 1, 1) = (0w99, 0w88, 0w77, 0w255));
       check ("buffer reflects latest mutation",
-             Image.Buffer.getRgba8 (buf, 1, 1) = (0w1, 0w2, 0w3, 0w4))
+             Image.Buffer.getRgba8 (buf, 1, 1) = (0w1, 0w2, 0w3, 0w4));
+      check ("withBuffer returns immutable snapshot",
+             Image.getRgba8 (scoped, 0, 1) = (0w11, 0w22, 0w33, 0w44))
     end
 
   fun testFromImageAndStridedSource () =
@@ -55,8 +61,8 @@ struct
       val () = check ("fromImage copies (1,1)", #1 (Image.Buffer.getRgba8 (buf, 1, 1)) = 0w40)
       val () = Image.Buffer.setRgba8 (buf, 0, 1, (0w77, 0w77, 0w77, 0w255))
       val () = check ("src untouched", #1 (Image.getRgba8 (src, 0, 1)) = 0w30)
-      val out = Image.Buffer.freeze buf
-      val () = check ("frozen updated", #1 (Image.getRgba8 (out, 0, 1)) = 0w77)
+      val out = Image.Buffer.snapshot buf
+      val () = check ("snapshot updated", #1 (Image.getRgba8 (out, 0, 1)) = 0w77)
     in
       ()
     end

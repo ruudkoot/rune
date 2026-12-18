@@ -112,7 +112,7 @@ struct
   fun qFind (m : 'v qmap, k : XmlName.qname) : 'v option = QMap.find (m, k)
   fun qMember (m : 'v qmap, k : XmlName.qname) : bool = QMap.member (m, k)
   fun qFold (f : XmlName.qname * 'v * 'a -> 'a) (init : 'a) (m : 'v qmap) : 'a = QMap.foldli f init m
-  fun qToList (m : 'v qmap) : (XmlName.qname * 'v) list = QMap.listItemsi m
+  fun qToList (m : 'v qmap) : (XmlName.qname * 'v) list = QMap.toList m
   fun qMerge (base : 'v qmap, extra : 'v qmap) : 'v qmap =
     QMap.unionWith (fn (_, v2) => v2) (base, extra)
 
@@ -124,47 +124,15 @@ struct
   fun trimXml (s : string) : string =
     Ascii.trimWith isXmlSpace s
 
-  fun wsReplace (s : string) : string =
-    CharVector.map (fn c => if isXmlSpace c then #" " else c) s
+  val wsReplace = XdmAtomic.wsReplace
 
-  fun wsCollapse (s : string) : string =
-    let
-      val n = size s
-      fun loop (i, inSpace, started, acc) =
-        if i >= n then String.implode (List.rev acc)
-        else
-          let val c = String.sub (s, i)
-          in
-            if isXmlSpace c then
-              loop (i + 1, started, started, acc)
-            else if inSpace then
-              loop (i + 1, false, true, c :: #" " :: acc)
-            else
-              loop (i + 1, false, true, c :: acc)
-          end
-    in
-      loop (0, false, false, [])
-    end
+  val wsCollapse = XdmAtomic.wsCollapse
 
   fun splitTokens (s : string) : string list =
     String.tokens isXmlSpace s
 
-  (* Count Unicode scalar values in a valid UTF-8 string. *)
-  fun utf8Length (s : string) : int =
-    let
-      val n = size s
-      fun loop (i, cnt) =
-        if i >= n then cnt
-        else
-          let val b = Char.ord (String.sub (s, i))
-          in
-            (* Continuation bytes have top two bits 10 (0x80..0xBF). *)
-            if b >= 128 andalso b < 192 then loop (i + 1, cnt)
-            else loop (i + 1, cnt + 1)
-          end
-    in
-      loop (0, 0)
-    end
+  (* Count Unicode scalar values in a UTF-8 string. *)
+  val utf8Length = Utf8.size
 
   (* ---- Core XSD 1.1 component types ---- *)
 

@@ -1,6 +1,6 @@
 # structure Rational
 
-[Rational numbers](../README.md) &rsaquo; Rational numbers &rsaquo; [Structures](../structures.md) &rsaquo; **Rational**
+[Rational numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Rational**
 
 |  |  |
 | --- | --- |

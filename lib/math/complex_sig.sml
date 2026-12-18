@@ -1,7 +1,7 @@
 (* Overflow-safe complex arithmetic, principal elementary functions, Lanczos
    complex Gamma, and Borwein complex Riemann Zeta.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature COMPLEX =
 sig
   (* A complex number `re + i * im` in rectangular Cartesian form. *)

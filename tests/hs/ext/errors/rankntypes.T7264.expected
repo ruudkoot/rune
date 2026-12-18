@@ -1,0 +1,1 @@
+an argument of `mmap` has the type `(forall r. r -> [Char]) -> Foo`, where the function, of type `(a -> b) -> Maybe a -> Maybe b`, takes another in `mkFoo2`

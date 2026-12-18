@@ -14,10 +14,8 @@ sig
   (* An immutable collection of TIFF/Exif metadata entries and its byte order. *)
   type t
 
-  (* Byte order of a serialized TIFF/Exif payload. *)
-  datatype byte_order =
-      LittleEndian (* Intel byte order ('II', 0x4949). *)
-    | BigEndian    (* Motorola byte order ('MM', 0x4D4D). *)
+  (* Byte order of a serialized TIFF/Exif payload (aliased to `Binary.order`). *)
+  datatype byte_order = datatype Binary.order
 
   (* Image File Directory (IFD) in which a metadata entry resides. *)
   datatype ifd_kind =
@@ -201,4 +199,22 @@ sig
 
      Example: `software (set (empty, {ifd = Ifd0, tag = 0x0131, value = Ascii "Rune 1.0"})) = SOME "Rune 1.0"` *)
   val software : t -> string option
+
+  (* ---- Shared TIFF 6.0 Field Codecs (used by `lib/tiff`) ---- *)
+
+  (* `fieldTypeSize fieldType` returns the byte width of one element of TIFF field type `fieldType` (`1..10`, `13`), or `NONE` if unknown.
+
+     Example: `fieldTypeSize 3 = SOME 2 andalso fieldTypeSize 5 = SOME 8 andalso fieldTypeSize 99 = NONE` *)
+  val fieldTypeSize : int -> int option
+
+  (* `decodeField order {fieldType, count, bytes, offset}` decodes `count` TIFF
+     field elements starting at `offset` in byte order `order`.
+
+     Returns `NONE` if `fieldType` is not in `{1..10, 13}`. *)
+  val decodeField : byte_order -> {fieldType : int, count : int, bytes : Word8Vector.vector, offset : int} -> value option
+
+  (* `encodeField order v` encodes `v` into its TIFF `(fieldType, count, bytes)` representation in byte order `order`.
+
+     Example: `decodeField LittleEndian {fieldType = 3, count = 1, bytes = #bytes (encodeField LittleEndian (Shorts (Vector.fromList [6]))), offset = 0} = SOME (Shorts (Vector.fromList [6]))` *)
+  val encodeField : byte_order -> value -> {fieldType : int, count : int, bytes : Word8Vector.vector}
 end

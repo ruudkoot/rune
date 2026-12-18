@@ -297,7 +297,7 @@ struct
           val outCmp = #compare outOrd
 
           val outTbl : ('c * w ref) list IntTable.table =
-            IntTable.create (Int.min (na + nb + 8, 65536))
+            IntTable.new (Int.min (na + nb + 8, 65536))
           val outEntries : ('c * w ref) list ref = ref []
 
           fun emit (c : 'c, w : w) : unit =
@@ -324,7 +324,7 @@ struct
           if na <= nb then
             let
               val idx : ('k * ('a * w) list) list IntTable.table =
-                IntTable.create (na * 2 + 8)
+                IntTable.new (na * 2 + 8)
               fun insertLeft (x, wx, ()) =
                 let
                   val k = leftKey x
@@ -362,7 +362,7 @@ struct
           else
             let
               val idx : ('k * ('b * w) list) list IntTable.table =
-                IntTable.create (nb * 2 + 8)
+                IntTable.new (nb * 2 + 8)
               fun insertRight (y, wy, ()) =
                 let
                   val k = rightKey y
@@ -724,7 +724,7 @@ struct
 
         val nDelta = RelIvmAvl.size (#tree dR) + RelIvmAvl.size (#tree dS)
         val outTbl : ('c * int ref) list IntTable.table =
-          IntTable.create (Int.min (nDelta * 4 + 8, 65536))
+          IntTable.new (Int.min (nDelta * 4 + 8, 65536))
         val outEntries : ('c * int ref) list ref = ref []
 
         fun emit (c : 'c, w : int) : unit =
@@ -1859,7 +1859,7 @@ struct
           val undoRef : undo_op list ref = ref []
 
           val touchedTbl : (int ref * real ref) IntTable.table =
-            IntTable.create (Int.min (nTotal * 2 + 8, 65536))
+            IntTable.new (Int.min (nTotal * 2 + 8, 65536))
           val touchedKeys : int list ref = ref []
 
           fun recordTouched (g : int, dc : int, ds : real) : unit =

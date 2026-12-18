@@ -1,6 +1,6 @@
 # structure Scheduler
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; [Structures](../structures.md) &rsaquo; **Scheduler**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **Scheduler**
 
 |  |  |
 | --- | --- |

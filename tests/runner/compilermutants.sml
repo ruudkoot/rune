@@ -154,7 +154,7 @@ struct
         fun loop ctx = let val b = BinIO.inputN (s, 65536)
                        in if Word8Vector.length b = 0 then ctx else loop (Sha256.update (ctx, Byte.bytesToString b)) end
         val ctx = loop Sha256.empty before BinIO.closeIn s
-    in String.substring (Hex.fromBytes (Sha256.finish ctx), 0, 16) end
+    in String.substring (Hex.encodeString (Sha256.finish ctx), 0, 16) end
     handle IO.Io _ => "-"
   (* the first line of a compile's or a run's standard error that says
      what went wrong *)
@@ -331,8 +331,9 @@ struct
   (* ---- a mutant *)
   (* a compiler with a mutant's edits, compiled by the good Rune from srcs,
      in order, into dir/out, with a copy in dir/src of each file the mutant
-     edits: Rune itself from its bootstrap's sources (build), and rhc from
-     rhc.plan's (HsMutants) *)
+     edits: Rune itself from its bootstrap's sources (build). Not rhc, whose
+     build file annotates a unit (allowAddress), which a list of files does
+     not carry: HsMutants.buildRhc builds it from rhc.build *)
   fun buildFrom {id, edits : CompilerMutantList.edit list, srcs, dir = d, out} : string option * string =
     let
       val () = (rmTree d; mkdirs (d ^ "/src"))
@@ -718,13 +719,16 @@ struct
     | ["cache-mutants-final"] => SOME (protect cacheFinal)
     | _ => NONE
 
-  fun job (name, args, after, memory) =
+  (* a job of a command of this file's, its verdict by judge (job's by its
+     FAIL lines) *)
+  fun judgedJob judge (name, args, after, memory) =
     Test.needs ["bin/rune", "bin/runevm", "bin/runevm-stack", "bin/rune.rbc", "bin/rune-incremental", "bin/rune-repl",
                 "bin/rune-repl.load.rbc"] (Test.it name
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 21600, cap = 0, cpus = 1, memory = memory,
-       pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree)
+       pools = [], exclusive = false, after = after, judge = judge} : Run.command Test.tree)
+  fun job x = judgedJob failLines x
   fun tree () =
     let
       val goods = List.map (fn p => "compiler-mutants/good-" ^ p) parts

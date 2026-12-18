@@ -1,0 +1,1448 @@
+{
+ "signatures": {
+  "MIDI2": {
+   "doc": "Complete MIDI 2.0 stack: Universal MIDI Packet (UMP, MMA M2-104-UM v1.1.2,\n32/64/96/128-bit packets), normative Appendix D value scaling &amp; bidirectional\nMIDI 1.0 \\<-\\> MIDI 2.0 translation, MIDI-CI (MMA M2-101-UM), and MIDI 2.0\nClip Files (`.midi2` `SMF2CLIP`, MMA M2-116-UM).\n\n**See also** `MIDI_MSG`, `MIDI_SMF`, `MIDI_SYSEX`, `JSON`\n\n",
+   "page": "sig/MIDI2.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "ump",
+     "spec": "datatype ump =\n    UmpNoop\n  | UmpJrClock of int\n  | UmpJrTimestamp of int\n  | UmpDctpq of int\n  | UmpDeltaClockstamp of int\n  | UmpSystem of {group : int, msg : MidiMsg.system_msg}\n  | UmpMidi1Channel of {group : int, msg : MidiMsg.channel_msg}\n  | UmpSysEx7 of {group : int, status : int, data : Word8Vector.vector}\n  | UmpMidi2NoteOff of {group : int, channel : int, key : int, attrType : int, velocity16 : int, attrData : int}\n  | UmpMidi2NoteOn of {group : int, channel : int, key : int, attrType : int, velocity16 : int, attrData : int}\n  | UmpMidi2PolyPressure of {group : int, channel : int, key : int, data32 : Word32.word}\n  | UmpMidi2ControlChange of {group : int, channel : int, controller : int, data32 : Word32.word}\n  | UmpMidi2ProgramChange of {group : int, channel : int, bankValid : bool, program : int, bankMsb : int, bankLsb : int}\n  | UmpMidi2ChannelPressure of {group : int, channel : int, data32 : Word32.word}\n  | UmpMidi2PitchBend of {group : int, channel : int, data32 : Word32.word}\n  | UmpMidi2PerNotePitchBend of {group : int, channel : int, key : int, data32 : Word32.word}\n  | UmpMidi2RegisteredController of {group : int, channel : int, bank : int, index : int, data32 : Word32.word}\n  | UmpMidi2AssignableController of {group : int, channel : int, bank : int, index : int, data32 : Word32.word}\n  | UmpMidi2PerNoteController of {group : int, channel : int, key : int, assignable : bool, index : int, data32 : Word32.word}\n  | UmpMidi2PerNoteManagement of {group : int, channel : int, key : int, detach : bool, reset : bool}\n  | UmpSysEx8 of {group : int, status : int, streamId : int, data : Word8Vector.vector}\n  | UmpFlexTempo of {group : int, tenNsPerQuarter : Word32.word}\n  | UmpFlexTimeSig of {group : int, numerator : int, denominator : int, num32nds : int}\n  | UmpFlexKeySig of {group : int, channel : int, sharpsFlats : int, tonicNote : int}\n  | UmpFlexText of {group : int, channel : int, format : int, status : int, text : string}\n  | UmpStartOfClip\n  | UmpEndOfClip\n  | UmpEndpointInfo of {numFunctionBlocks : int, midi2Capable : bool, midi1Capable : bool}\n  | UmpRaw of Word32.word list",
+     "doc": "Decoded Universal MIDI Packet (UMP, 1..4 big-endian 32-bit words).\n\n",
+     "page": "sig/MIDI2.md#type-ump"
+    },
+    {
+     "kind": "type",
+     "name": "clip_file",
+     "spec": "type clip_file = {\n  dctpq : int,\n  headerPackets : ump list,\n  events : {delta : int, packet : ump} list\n}",
+     "doc": "Complete MIDI 2.0 Clip File (`.midi2`, `SMF2CLIP` header + UMP packets).\n\n",
+     "page": "sig/MIDI2.md#type-clip_file"
+    },
+    {
+     "kind": "datatype",
+     "name": "ci_msg",
+     "spec": "datatype ci_msg =\n    CiDiscoveryRequest of {sourceMuid : int, manufacturer : MidiSysEx.manufacturer_id, family : int, model : int, version : Word8Vector.vector, ciCategory : int, maxSysEx : int}\n  | CiDiscoveryReply of {sourceMuid : int, destMuid : int, manufacturer : MidiSysEx.manufacturer_id, family : int, model : int, version : Word8Vector.vector, ciCategory : int, maxSysEx : int}\n  | CiProfileInquiry of {sourceMuid : int, destMuid : int, channel : int}\n  | CiProfileSet of {sourceMuid : int, destMuid : int, channel : int, enable : bool, profileId : Word8Vector.vector}\n  | CiPropertyExchange of {sourceMuid : int, destMuid : int, subId2 : int, requestId : int, header : Json.value, body : Json.value option}\n  | CiProtocolNegotiation of {sourceMuid : int, destMuid : int, subId2 : int, protocolType : int, version : int}",
+     "doc": "Decoded MIDI-CI (Capability Inquiry, MMA M2-101-UM) message.\n\n",
+     "page": "sig/MIDI2.md#type-ci_msg"
+    },
+    {
+     "kind": "val",
+     "name": "scale7To16",
+     "spec": "val scale7To16 : int -> int",
+     "doc": "`scale7To16 v` upscales a 7-bit MIDI 1.0 value (`0..127`) to 16-bit MIDI 2.0 (`0..65535`) preserving exact min, center (`64 -> 0x8000`), and max (`127 -> 0xFFFF`).\n\n**Example** `Midi2.scale7To16 0 = 0 andalso Midi2.scale7To16 64 = 0x8000 andalso Midi2.scale7To16 127 = 0xFFFF`\n\n",
+     "page": "sig/MIDI2.md#val-scale7to16"
+    },
+    {
+     "kind": "val",
+     "name": "downscale16To7",
+     "spec": "val downscale16To7 : int -> int",
+     "doc": "`downscale16To7 v` downscales a 16-bit MIDI 2.0 value to 7-bit (`v >> 9`).\n\n**Example** `Midi2.downscale16To7 (Midi2.scale7To16 99) = 99`\n\n",
+     "page": "sig/MIDI2.md#val-downscale16to7"
+    },
+    {
+     "kind": "val",
+     "name": "scale7To32",
+     "spec": "val scale7To32 : int -> Word32.word",
+     "doc": "`scale7To32 v` upscales a 7-bit MIDI 1.0 value (`0..127`) to 32-bit MIDI 2.0 preserving center `0x80000000` and max `0xFFFFFFFF`.\n\n**Example** `Midi2.scale7To32 64 = 0wx80000000 andalso Midi2.scale7To32 127 = 0wxFFFFFFFF`\n\n",
+     "page": "sig/MIDI2.md#val-scale7to32"
+    },
+    {
+     "kind": "val",
+     "name": "downscale32To7",
+     "spec": "val downscale32To7 : Word32.word -> int",
+     "doc": "`downscale32To7 w` downscales a 32-bit MIDI 2.0 value to 7-bit (`w >> 25`).\n\n",
+     "page": "sig/MIDI2.md#val-downscale32to7"
+    },
+    {
+     "kind": "val",
+     "name": "scale14To32",
+     "spec": "val scale14To32 : int -> Word32.word",
+     "doc": "`scale14To32 v` upscales a 14-bit MIDI 1.0 value (`0..16383`, center `8192`) to 32-bit MIDI 2.0.\n\n**Example** `Midi2.scale14To32 8192 = 0wx80000000 andalso Midi2.scale14To32 16383 = 0wxFFFFFFFF`\n\n",
+     "page": "sig/MIDI2.md#val-scale14to32"
+    },
+    {
+     "kind": "val",
+     "name": "downscale32To14",
+     "spec": "val downscale32To14 : Word32.word -> int",
+     "doc": "`downscale32To14 w` downscales a 32-bit MIDI 2.0 value to 14-bit (`w >> 18`).\n\n",
+     "page": "sig/MIDI2.md#val-downscale32to14"
+    },
+    {
+     "kind": "val",
+     "name": "umpWordCount",
+     "spec": "val umpWordCount : int -> int",
+     "doc": "`umpWordCount mt` returns the normative word count (`1`, `2`, `3`, or `4`) for 4-bit Message Type `mt`.\n\n**Example** `Midi2.umpWordCount 0x2 = 1 andalso Midi2.umpWordCount 0x4 = 2 andalso Midi2.umpWordCount 0xF = 4`\n\n",
+     "page": "sig/MIDI2.md#val-umpwordcount"
+    },
+    {
+     "kind": "val",
+     "name": "encodeUmp",
+     "spec": "val encodeUmp : ump -> Word32.word list",
+     "doc": "`encodeUmp pkt` encodes a UMP packet into its 1..4 big-endian 32-bit words.\n\n",
+     "page": "sig/MIDI2.md#val-encodeump"
+    },
+    {
+     "kind": "val",
+     "name": "encodeUmpBytes",
+     "spec": "val encodeUmpBytes : ump list -> Word8Vector.vector",
+     "doc": "`encodeUmpBytes pkts` encodes a UMP packet list into big-endian bytes.\n\n",
+     "page": "sig/MIDI2.md#val-encodeumpbytes"
+    },
+    {
+     "kind": "val",
+     "name": "decodeUmpBytes",
+     "spec": "val decodeUmpBytes : MidiLimits.limits -> Word8Vector.vector -> ump list",
+     "doc": "`decodeUmpBytes limits bytes` decodes a stream of UMP packets from big-endian bytes.\n\n",
+     "page": "sig/MIDI2.md#val-decodeumpbytes"
+    },
+    {
+     "kind": "val",
+     "name": "midi1ToUmp",
+     "spec": "val midi1ToUmp : {group : int, upgradeToMidi2 : bool} -> MidiMsg.wire_msg -> ump list",
+     "doc": "`midi1ToUmp {group, upgradeToMidi2} msg` translates a MIDI 1.0 wire message into UMP packet(s).\n\n",
+     "page": "sig/MIDI2.md#val-midi1toump"
+    },
+    {
+     "kind": "val",
+     "name": "umpToMidi1",
+     "spec": "val umpToMidi1 : ump -> MidiMsg.wire_msg list",
+     "doc": "`umpToMidi1 pkt` translates a UMP packet back into MIDI 1.0 wire message(s), if representable.\n\n",
+     "page": "sig/MIDI2.md#val-umptomidi1"
+    },
+    {
+     "kind": "val",
+     "name": "isClipFile",
+     "spec": "val isClipFile : Word8Vector.vector -> bool",
+     "doc": "`isClipFile bytes` returns `true` iff `bytes` begins with the 8-byte `\"SMF2CLIP\"` header.\n\n",
+     "page": "sig/MIDI2.md#val-isclipfile"
+    },
+    {
+     "kind": "val",
+     "name": "parseClipBytes",
+     "spec": "val parseClipBytes : MidiLimits.limits -> Word8Vector.vector -> clip_file",
+     "doc": "`parseClipBytes limits bytes` parses a `.midi2` Clip File into `clip_file`.\n\n",
+     "page": "sig/MIDI2.md#val-parseclipbytes"
+    },
+    {
+     "kind": "val",
+     "name": "encodeClipBytes",
+     "spec": "val encodeClipBytes : clip_file -> Word8Vector.vector",
+     "doc": "`encodeClipBytes clip` serializes `clip` to a `.midi2` (`SMF2CLIP`) binary buffer.\n\n",
+     "page": "sig/MIDI2.md#val-encodeclipbytes"
+    },
+    {
+     "kind": "val",
+     "name": "smfToClip",
+     "spec": "val smfToClip : {upgradeToMidi2 : bool} -> MidiSmf.smf -> clip_file",
+     "doc": "`smfToClip {upgradeToMidi2} smf` converts an SMF 1.0 file into a MIDI 2.0 Clip File.\n\n",
+     "page": "sig/MIDI2.md#val-smftoclip"
+    },
+    {
+     "kind": "val",
+     "name": "clipToSmf",
+     "spec": "val clipToSmf : clip_file -> MidiSmf.smf",
+     "doc": "`clipToSmf clip` converts a MIDI 2.0 Clip File back into a Standard MIDI File.\n\n",
+     "page": "sig/MIDI2.md#val-cliptosmf"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCi",
+     "spec": "val encodeCi : ci_msg -> Word8Vector.vector",
+     "doc": "`encodeCi msg` encodes a MIDI-CI message into a Universal Non-Real-Time SysEx payload (`7E 7F 0D ...`).\n\n",
+     "page": "sig/MIDI2.md#val-encodeci"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCi",
+     "spec": "val decodeCi : Word8Vector.vector -> ci_msg option",
+     "doc": "`decodeCi payload` decodes a MIDI-CI SysEx payload, returning `NONE` if not a MIDI-CI message.\n\n",
+     "page": "sig/MIDI2.md#val-decodeci"
+    }
+   ]
+  },
+  "MIDI_BUILD": {
+   "doc": "Fluent high-level MIDI composition DSL with exact `Rational.t` durations\n(whole, half, quarter, eighth, tuplets, dotted notes), sequential &amp; parallel\ncombinators, tempo/key/time signatures, and lyrics.\n\n**See also** `MIDI_SMF`, `MIDI_EDIT`, `MIDI_TIMELINE`, `RATIONAL`\n\n",
+   "page": "sig/MIDI_BUILD.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "music",
+     "spec": "datatype music =\n    Rest of Rational.t\n  | Note of {key : int, vel : int, dur : Rational.t}\n  | Chord of {keys : int list, vel : int, dur : Rational.t}\n  | Cc of {controller : int, value : int}\n  | Program of int\n  | PitchBend of int\n  | Tempo of real\n  | TimeSig of {numerator : int, denomExp : int}\n  | KeySig of {sharpsFlats : int, isMinor : bool}\n  | Lyric of string\n  | Marker of string\n  | Seq of music list\n  | Par of music list",
+     "doc": "Compositional musical fragment over exact `Rational.t` quarter-note durations.\n\n",
+     "page": "sig/MIDI_BUILD.md#type-music"
+    },
+    {
+     "kind": "val",
+     "name": "whole",
+     "spec": "val whole : Rational.t",
+     "doc": "Standard exact musical durations in quarter-note beats (`whole = 4`, `quarter = 1`, `tripletEighth = 1/3`).\n\n",
+     "page": "sig/MIDI_BUILD.md#val-whole"
+    },
+    {
+     "kind": "val",
+     "name": "half",
+     "spec": "val half : Rational.t",
+     "doc": "Half note duration (`2` quarter-note beats).\n\n",
+     "page": "sig/MIDI_BUILD.md#val-half"
+    },
+    {
+     "kind": "val",
+     "name": "quarter",
+     "spec": "val quarter : Rational.t",
+     "doc": "Quarter note duration (`1` quarter-note beat).\n\n",
+     "page": "sig/MIDI_BUILD.md#val-quarter"
+    },
+    {
+     "kind": "val",
+     "name": "eighth",
+     "spec": "val eighth : Rational.t",
+     "doc": "Eighth note duration (`1/2` quarter-note beat).\n\n",
+     "page": "sig/MIDI_BUILD.md#val-eighth"
+    },
+    {
+     "kind": "val",
+     "name": "sixteenth",
+     "spec": "val sixteenth : Rational.t",
+     "doc": "Sixteenth note duration (`1/4` quarter-note beat).\n\n",
+     "page": "sig/MIDI_BUILD.md#val-sixteenth"
+    },
+    {
+     "kind": "val",
+     "name": "tripletEighth",
+     "spec": "val tripletEighth : Rational.t",
+     "doc": "Triplet eighth note duration (`1/3` quarter-note beat).\n\n",
+     "page": "sig/MIDI_BUILD.md#val-tripleteighth"
+    },
+    {
+     "kind": "val",
+     "name": "dotted",
+     "spec": "val dotted : Rational.t -> Rational.t",
+     "doc": "`dotted d` scales duration `d` by `3/2`.\n\n**Example** `MidiBuild.dotted MidiBuild.quarter = Rational.make (IntInf.fromInt 3, IntInf.fromInt 2)`\n\n",
+     "page": "sig/MIDI_BUILD.md#val-dotted"
+    },
+    {
+     "kind": "val",
+     "name": "note",
+     "spec": "val note : int * int * Rational.t -> music",
+     "doc": "`note (key, vel, dur)` constructs a `Note`.\n\n",
+     "page": "sig/MIDI_BUILD.md#val-note"
+    },
+    {
+     "kind": "val",
+     "name": "chord",
+     "spec": "val chord : int list * int * Rational.t -> music",
+     "doc": "`chord (keys, vel, dur)` constructs a simultaneous `Chord`.\n\n",
+     "page": "sig/MIDI_BUILD.md#val-chord"
+    },
+    {
+     "kind": "val",
+     "name": "rest",
+     "spec": "val rest : Rational.t -> music",
+     "doc": "`rest dur` constructs a `Rest`.\n\n",
+     "page": "sig/MIDI_BUILD.md#val-rest"
+    },
+    {
+     "kind": "val",
+     "name": "seq",
+     "spec": "val seq : music list -> music",
+     "doc": "`seq ms` sequences fragments back-to-back.\n\n",
+     "page": "sig/MIDI_BUILD.md#val-seq"
+    },
+    {
+     "kind": "val",
+     "name": "par",
+     "spec": "val par : music list -> music",
+     "doc": "`par ms` overlays fragments starting at the same beat.\n\n",
+     "page": "sig/MIDI_BUILD.md#val-par"
+    },
+    {
+     "kind": "val",
+     "name": "loop",
+     "spec": "val loop : int * music -> music",
+     "doc": "`loop (n, m)` repeats `m` `n` times in sequence.\n\n",
+     "page": "sig/MIDI_BUILD.md#val-loop"
+    },
+    {
+     "kind": "val",
+     "name": "arpeggio",
+     "spec": "val arpeggio : int list * int * Rational.t -> music",
+     "doc": "`arpeggio (keys, vel, stepDur)` plays `keys` sequentially at `stepDur` intervals.\n\n",
+     "page": "sig/MIDI_BUILD.md#val-arpeggio"
+    },
+    {
+     "kind": "val",
+     "name": "durationBeats",
+     "spec": "val durationBeats : music -> Rational.t",
+     "doc": "`durationBeats m` returns the exact total beat length of `m`.\n\n",
+     "page": "sig/MIDI_BUILD.md#val-durationbeats"
+    },
+    {
+     "kind": "type",
+     "name": "track_spec",
+     "spec": "type track_spec = {\n  name : string,\n  channel : int,\n  program : int option,\n  music : music\n}",
+     "doc": "Track specification for `buildSmf`.\n\n",
+     "page": "sig/MIDI_BUILD.md#type-track_spec"
+    },
+    {
+     "kind": "val",
+     "name": "buildSmf",
+     "spec": "val buildSmf : {\n  ppqn : int,\n  bpm : real,\n  timeSig : {numerator : int, denomExp : int},\n  keySig : {sharpsFlats : int, isMinor : bool},\n  tracks : track_spec list\n} -> MidiSmf.smf",
+     "doc": "`buildSmf {ppqn, bpm, timeSig, keySig, tracks}` compiles track specs into a Format 1 (or Format 0 if single track) `MidiSmf.smf`.\n\n",
+     "page": "sig/MIDI_BUILD.md#val-buildsmf"
+    }
+   ]
+  },
+  "MIDI_EDIT": {
+   "doc": "Lossless surgical MIDI file updates, note-pair extraction/editing,\ntransposition, exact `Rational.t` quantization, Format 1 \\<-\\> Format 0 track\nmerging/splitting, and exact PPQN resampling.\n\n**See also** `MIDI_SMF`, `MIDI_TIMELINE`, `MIDI_BUILD`\n\n",
+   "page": "sig/MIDI_EDIT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "note_event",
+     "spec": "type note_event = {\n  track : int,\n  channel : int,\n  key : int,\n  onTick : IntInf.int,\n  durationTicks : IntInf.int,\n  onVelocity : int,\n  offVelocity : int\n}",
+     "doc": "High-level paired MIDI note event spanning `onTick .. onTick + durationTicks`.\n\n",
+     "page": "sig/MIDI_EDIT.md#type-note_event"
+    },
+    {
+     "kind": "val",
+     "name": "notesOfTrack",
+     "spec": "val notesOfTrack : int * MidiSmf.track -> note_event list",
+     "doc": "`notesOfTrack (trackIdx, trk)` pairs `NoteOn` and `NoteOff` (including vel-0 `NoteOn`) into `note_event` values sorted by `onTick`.\n\n",
+     "page": "sig/MIDI_EDIT.md#val-notesoftrack"
+    },
+    {
+     "kind": "val",
+     "name": "allNotes",
+     "spec": "val allNotes : MidiSmf.smf -> note_event list",
+     "doc": "`allNotes smf` extracts all paired notes across every track in `smf` sorted by `onTick`.\n\n",
+     "page": "sig/MIDI_EDIT.md#val-allnotes"
+    },
+    {
+     "kind": "val",
+     "name": "replaceTrackNotes",
+     "spec": "val replaceTrackNotes : int * note_event list * MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`replaceTrackNotes (trackIdx, notes, smf)` replaces only the note events in track `trackIdx`.\n\nPreserves all non-note events in `trackIdx` and leaves all other tracks\nbyte-identical.\n\n",
+     "page": "sig/MIDI_EDIT.md#val-replacetracknotes"
+    },
+    {
+     "kind": "val",
+     "name": "updateTrack",
+     "spec": "val updateTrack : int * (MidiSmf.track -> MidiSmf.track) * MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`updateTrack (idx, f, smf)` updates track `idx` via `f`, leaving every other track's `rawBytes` untouched.\n\n",
+     "page": "sig/MIDI_EDIT.md#val-updatetrack"
+    },
+    {
+     "kind": "val",
+     "name": "addTrack",
+     "spec": "val addTrack : MidiSmf.track * MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`addTrack (trk, smf)` appends `trk` to `smf` (promoting `Format0` to `Format1` if needed).\n\n",
+     "page": "sig/MIDI_EDIT.md#val-addtrack"
+    },
+    {
+     "kind": "val",
+     "name": "removeTrack",
+     "spec": "val removeTrack : int * MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`removeTrack (idx, smf)` removes track `idx` from `smf`.\n\n",
+     "page": "sig/MIDI_EDIT.md#val-removetrack"
+    },
+    {
+     "kind": "val",
+     "name": "setTrackName",
+     "spec": "val setTrackName : int * string * MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`setTrackName (idx, name, smf)` replaces or inserts `MetaText TrackName` at tick 0 of track `idx`.\n\n",
+     "page": "sig/MIDI_EDIT.md#val-settrackname"
+    },
+    {
+     "kind": "val",
+     "name": "setTempo",
+     "spec": "val setTempo : IntInf.int * real * MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`setTempo (tick, bpm, smf)` inserts or replaces a `MetaTempo` event at `tick` in track 0.\n\n",
+     "page": "sig/MIDI_EDIT.md#val-settempo"
+    },
+    {
+     "kind": "val",
+     "name": "setTimeSignature",
+     "spec": "val setTimeSignature : IntInf.int * {numerator : int, denomExp : int} * MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`setTimeSignature (tick, {numerator, denomExp}, smf)` inserts or replaces `MetaTimeSignature` at `tick` in track 0.\n\n",
+     "page": "sig/MIDI_EDIT.md#val-settimesignature"
+    },
+    {
+     "kind": "val",
+     "name": "setKeySignature",
+     "spec": "val setKeySignature : IntInf.int * {sharpsFlats : int, isMinor : bool} * MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`setKeySignature (tick, {sharpsFlats, isMinor}, smf)` inserts or replaces `MetaKeySignature` at `tick` in track 0.\n\n",
+     "page": "sig/MIDI_EDIT.md#val-setkeysignature"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : {semitones : int, skipPercussion : bool} -> MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`transpose {semitones, skipPercussion} smf` transposes all NoteOn/NoteOff/PolyPressure pitches (clamped `0..127`), skipping channel 9 when `skipPercussion = true`.\n\n",
+     "page": "sig/MIDI_EDIT.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "scaleVelocity",
+     "spec": "val scaleVelocity : {factor : real} -> MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`scaleVelocity {factor} smf` scales non-zero `NoteOn` velocities by `factor` (clamped `1..127`).\n\n",
+     "page": "sig/MIDI_EDIT.md#val-scalevelocity"
+    },
+    {
+     "kind": "val",
+     "name": "shiftTicks",
+     "spec": "val shiftTicks : IntInf.int -> MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`shiftTicks delta smf` shifts all track events by `delta` ticks (clamped at `>= 0`).\n\n",
+     "page": "sig/MIDI_EDIT.md#val-shiftticks"
+    },
+    {
+     "kind": "val",
+     "name": "quantize",
+     "spec": "val quantize : {gridBeats : Rational.t, swing : real, strength : real} -> MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`quantize {gridBeats, swing, strength} smf` snaps note onset ticks toward an exact `Rational.t` beat grid (`swing` in `0.0..0.5`, `strength` in `0.0..1.0`).\n\n",
+     "page": "sig/MIDI_EDIT.md#val-quantize"
+    },
+    {
+     "kind": "val",
+     "name": "crop",
+     "spec": "val crop : {startTick : IntInf.int, endTick : IntInf.int} -> MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`crop {startTick, endTick} smf` slices `smf` to `[startTick, endTick]` and rebases ticks to start at `0`.\n\n",
+     "page": "sig/MIDI_EDIT.md#val-crop"
+    },
+    {
+     "kind": "val",
+     "name": "concat",
+     "spec": "val concat : MidiSmf.smf * MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`concat (a, b)` concatenates two SMFs sequentially (resampling `b` to `a`'s PPQN if needed).\n\n",
+     "page": "sig/MIDI_EDIT.md#val-concat"
+    },
+    {
+     "kind": "val",
+     "name": "filterEvents",
+     "spec": "val filterEvents : (MidiSmf.track_event -> bool) -> MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`filterEvents pred smf` retains only track events satisfying `pred` (always preserving `MetaEndOfTrack`).\n\n",
+     "page": "sig/MIDI_EDIT.md#val-filterevents"
+    },
+    {
+     "kind": "val",
+     "name": "toFormat0",
+     "spec": "val toFormat0 : MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`toFormat0 smf` merges all tracks of `smf` into a single sorted Format 0 track via deterministic k-way merge.\n\n",
+     "page": "sig/MIDI_EDIT.md#val-toformat0"
+    },
+    {
+     "kind": "val",
+     "name": "toFormat1",
+     "spec": "val toFormat1 : MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`toFormat1 smf` splits a Format 0 SMF into a tempo/meta track 0 plus one Format 1 track per active MIDI channel.\n\n",
+     "page": "sig/MIDI_EDIT.md#val-toformat1"
+    },
+    {
+     "kind": "val",
+     "name": "resamplePpqn",
+     "spec": "val resamplePpqn : int -> MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`resamplePpqn newPpqn smf` rescales all tick timestamps to `Ppqn newPpqn` using exact `Rational.t` rounding.\n\n",
+     "page": "sig/MIDI_EDIT.md#val-resampleppqn"
+    },
+    {
+     "kind": "val",
+     "name": "thinControlChanges",
+     "spec": "val thinControlChanges : {minDeltaTicks : int} -> MidiSmf.smf -> MidiSmf.smf",
+     "doc": "`thinControlChanges {minDeltaTicks} smf` removes redundant consecutive CC updates on the same `(channel, controller)` closer than `minDeltaTicks`.\n\n",
+     "page": "sig/MIDI_EDIT.md#val-thincontrolchanges"
+    }
+   ]
+  },
+  "MIDI_ERROR": {
+   "doc": "Structured error kinds, byte/track/tick context, and exception helpers for `lib/midi`.\n\n**See also** `MIDI_LIMITS`, `MIDI_SMF`\n\n",
+   "page": "sig/MIDI_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "kind",
+     "spec": "datatype kind =\n    SyntaxError\n  | TruncatedInput\n  | InvalidVlq\n  | InvalidStatus\n  | InvalidDataByte\n  | InvalidChunk\n  | InvalidChecksum\n  | InvalidUmp\n  | InvalidClip\n  | InvalidEdit\n  | LimitExceeded\n  | IoError",
+     "doc": "Category of a MIDI parse, encode, edit, or protocol error.\n\n",
+     "page": "sig/MIDI_ERROR.md#type-kind"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = {\n  kind : kind,\n  code : string,\n  offset : int option,\n  track : int option,\n  message : string\n}",
+     "doc": "Detailed diagnostic payload carried by `Error`.\n\n",
+     "page": "sig/MIDI_ERROR.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of error",
+     "doc": "Raised on any MIDI parse, validation, edit, or limit failure.\n\n",
+     "page": "sig/MIDI_ERROR.md#exn-error"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : kind * string * string -> 'a",
+     "doc": "`fail (kind, code, msg)` raises `Error` without offset or track context.\n\n",
+     "page": "sig/MIDI_ERROR.md#val-fail"
+    },
+    {
+     "kind": "val",
+     "name": "failAt",
+     "spec": "val failAt : kind * string * int option * int option * string -> 'a",
+     "doc": "`failAt (kind, code, offset, track, msg)` raises `Error` with explicit byte offset and track index.\n\n",
+     "page": "sig/MIDI_ERROR.md#val-failat"
+    },
+    {
+     "kind": "val",
+     "name": "kindToString",
+     "spec": "val kindToString : kind -> string",
+     "doc": "`kindToString k` returns a lowercase name for `k`.\n\n**Example** `MidiError.kindToString MidiError.InvalidVlq = \"invalid-vlq\"`\n\n",
+     "page": "sig/MIDI_ERROR.md#val-kindtostring"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : error -> string",
+     "doc": "`toString e` formats `e` as a concise single-line diagnostic string.\n\n**Example** `MidiError.toString {kind = MidiError.InvalidVlq, code = \"MIDI-VLQ\", offset = SOME 12, track = NONE, message = \"overflow\"} = \"[MIDI-VLQ] @12 overflow\"`\n\n",
+     "page": "sig/MIDI_ERROR.md#val-tostring"
+    }
+   ]
+  },
+  "MIDI_GM": {
+   "doc": "General MIDI Level 1 (128 melodic programs, 16 instrument families, 47 drum\nkeys), General MIDI Level 2 bank catalog, and standard MIDI 1.0 Control\nChange (`0..127`) name tables.\n\n**See also** `MIDI_MSG`, `MIDI_SYSEX`\n\n",
+   "page": "sig/MIDI_GM.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "programName",
+     "spec": "val programName : int -> string option",
+     "doc": "`programName prog` returns the General MIDI 1 name of 0-based program `prog` (`0..127`).\n\n**Example** `MidiGm.programName 0 = SOME \"Acoustic Grand Piano\" andalso MidiGm.programName 40 = SOME \"Violin\"`\n\n",
+     "page": "sig/MIDI_GM.md#val-programname"
+    },
+    {
+     "kind": "val",
+     "name": "familyName",
+     "spec": "val familyName : int -> string option",
+     "doc": "`familyName prog` returns the GM1 instrument family name (`\"Piano\"`, `\"Strings\"`, etc.) for 0-based program `prog` (`0..127`).\n\n**Example** `MidiGm.familyName 0 = SOME \"Piano\"`\n\n",
+     "page": "sig/MIDI_GM.md#val-familyname"
+    },
+    {
+     "kind": "val",
+     "name": "percussionName",
+     "spec": "val percussionName : int -> string option",
+     "doc": "`percussionName note` returns the GM1 percussion instrument name on Channel 10 (0-based channel 9) for key `note` (`35..81`).\n\n**Example** `MidiGm.percussionName 36 = SOME \"Bass Drum 1\" andalso MidiGm.percussionName 38 = SOME \"Acoustic Snare\"`\n\n",
+     "page": "sig/MIDI_GM.md#val-percussionname"
+    },
+    {
+     "kind": "val",
+     "name": "gm2ProgramName",
+     "spec": "val gm2ProgramName : {bankMsb : int, bankLsb : int, program : int} -> string option",
+     "doc": "`gm2ProgramName {bankMsb, bankLsb, program}` returns the General MIDI Level 2 voice name (MSB `121` melodic / `120` percussion), falling back to GM1 when LSB is `0`.\n\n**Example** `MidiGm.gm2ProgramName {bankMsb = 121, bankLsb = 1, program = 0} = SOME \"Wide Acoustic Grand\"`\n\n",
+     "page": "sig/MIDI_GM.md#val-gm2programname"
+    },
+    {
+     "kind": "val",
+     "name": "controllerName",
+     "spec": "val controllerName : int -> string option",
+     "doc": "`controllerName cc` returns the standard MIDI 1.0 name for Control Change number `cc` (`0..127`).\n\n**Example** `MidiGm.controllerName 7 = SOME \"Channel Volume (MSB)\" andalso MidiGm.controllerName 64 = SOME \"Damper Pedal (Sustain)\"`\n\n",
+     "page": "sig/MIDI_GM.md#val-controllername"
+    },
+    {
+     "kind": "val",
+     "name": "percussionChannel",
+     "spec": "val percussionChannel : int",
+     "doc": "0-based General MIDI percussion channel (`9`, corresponding to 1-based Channel 10).\n\n",
+     "page": "sig/MIDI_GM.md#val-percussionchannel"
+    },
+    {
+     "kind": "val",
+     "name": "gm2MelodicBankMsb",
+     "spec": "val gm2MelodicBankMsb : int",
+     "doc": "GM2 melodic Bank Select MSB (`121` / `0x79`).\n\n",
+     "page": "sig/MIDI_GM.md#val-gm2melodicbankmsb"
+    },
+    {
+     "kind": "val",
+     "name": "gm2PercussionBankMsb",
+     "spec": "val gm2PercussionBankMsb : int",
+     "doc": "GM2 percussion Bank Select MSB (`120` / `0x78`).\n\n",
+     "page": "sig/MIDI_GM.md#val-gm2percussionbankmsb"
+    }
+   ]
+  },
+  "MIDI_LIMITS": {
+   "doc": "Explicit adversarial DoS and memory bounds for SMF, RIFF-RMID, wire stream,\nSysEx, MIDI 2.0 UMP, and `.midi2` Clip File codecs.\n\n**See also** `MIDI_ERROR`\n\n",
+   "page": "sig/MIDI_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxFileBytes : int,\n  maxTracks : int,\n  maxEventsPerTrack : int,\n  maxTotalEvents : int,\n  maxSysExBytes : int,\n  maxMetaBytes : int,\n  maxChunkBytes : int,\n  maxUnknownChunks : int,\n  maxUmpPackets : int,\n  maxRiffDepth : int\n}",
+     "doc": "Resource caps enforced across all `lib/midi` decoders and editors.\n\n",
+     "page": "sig/MIDI_LIMITS.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaults",
+     "spec": "val defaults : limits",
+     "doc": "Production defaults safe for untrusted `.mid`/`.rmi`/`.midi2` inputs.\n\n**Example** `#maxTracks MidiLimits.defaults >= 256`\n\n",
+     "page": "sig/MIDI_LIMITS.md#val-defaults"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : limits",
+     "doc": "Tight limits for untrusted endpoints and adversarial bomb testing.\n\n**Example** `#maxFileBytes MidiLimits.strict < #maxFileBytes MidiLimits.defaults`\n\n",
+     "page": "sig/MIDI_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "generous",
+     "spec": "val generous : limits",
+     "doc": "High-ceiling limits for trusted large orchestral scores.\n\n",
+     "page": "sig/MIDI_LIMITS.md#val-generous"
+    }
+   ]
+  },
+  "MIDI_MSG": {
+   "doc": "Complete MIDI 1.0 message model: Channel Voice, Channel Mode, System Common,\nSystem Real-Time, System Exclusive, all 16+ Standard MIDI File Meta Events,\n14-bit value packing, and pitch-name helpers.\n\n**See also** `MIDI_GM`, `MIDI_SYSEX`, `MIDI_WIRE`, `MIDI_SMF`\n\n",
+   "page": "sig/MIDI_MSG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "smpte_rate",
+     "spec": "datatype smpte_rate =\n    Fps24\n  | Fps25\n  | Fps29_97Drop\n  | Fps30",
+     "doc": "SMPTE frame-rate codes used in MTC and SMF SMPTE offset/division.\n\n",
+     "page": "sig/MIDI_MSG.md#type-smpte_rate"
+    },
+    {
+     "kind": "type",
+     "name": "smpte_time",
+     "spec": "type smpte_time = {\n  rate : smpte_rate,\n  hours : int,\n  minutes : int,\n  seconds : int,\n  frames : int,\n  subframes : int\n}",
+     "doc": "Decoded SMPTE timecode `(rate, hours, minutes, seconds, frames, subframes)`.\n\n",
+     "page": "sig/MIDI_MSG.md#type-smpte_time"
+    },
+    {
+     "kind": "datatype",
+     "name": "channel_msg",
+     "spec": "datatype channel_msg =\n    NoteOff of {channel : int, key : int, velocity : int}\n  | NoteOn of {channel : int, key : int, velocity : int}\n  | PolyPressure of {channel : int, key : int, pressure : int}\n  | ControlChange of {channel : int, controller : int, value : int}\n  | ProgramChange of {channel : int, program : int}\n  | ChannelPressure of {channel : int, pressure : int}\n  | PitchBend of {channel : int, value : int}",
+     "doc": "MIDI 1.0 Channel Voice and Channel Mode messages (`0x80..0xEF`).\n\n",
+     "page": "sig/MIDI_MSG.md#type-channel_msg"
+    },
+    {
+     "kind": "datatype",
+     "name": "system_msg",
+     "spec": "datatype system_msg =\n    MtcQuarterFrame of {msgType : int, nibble : int}\n  | SongPosition of int\n  | SongSelect of int\n  | TuneRequest\n  | TimingClock\n  | Start\n  | Continue\n  | Stop\n  | ActiveSensing\n  | SystemReset",
+     "doc": "MIDI 1.0 System Common (`0xF1..0xF6`) and System Real-Time (`0xF8..0xFF`) messages.\n\n",
+     "page": "sig/MIDI_MSG.md#type-system_msg"
+    },
+    {
+     "kind": "datatype",
+     "name": "wire_msg",
+     "spec": "datatype wire_msg =\n    ChannelMsg of channel_msg\n  | SystemMsg of system_msg\n  | SysEx of Word8Vector.vector",
+     "doc": "Complete MIDI 1.0 wire message.\n\n",
+     "page": "sig/MIDI_MSG.md#type-wire_msg"
+    },
+    {
+     "kind": "datatype",
+     "name": "text_kind",
+     "spec": "datatype text_kind =\n    TextEvent\n  | Copyright\n  | TrackName\n  | InstrumentName\n  | Lyric\n  | Marker\n  | CuePoint\n  | ProgramName\n  | DeviceName",
+     "doc": "Standard MIDI File text-bearing meta event kinds (`0x01..0x09`).\n\n",
+     "page": "sig/MIDI_MSG.md#type-text_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "meta_event",
+     "spec": "datatype meta_event =\n    MetaSequenceNumber of int option\n  | MetaText of {kind : text_kind, raw : Word8Vector.vector, text : string}\n  | MetaChannelPrefix of int\n  | MetaPort of int\n  | MetaEndOfTrack\n  | MetaTempo of int\n  | MetaSmpteOffset of smpte_time\n  | MetaTimeSignature of {\n      numerator : int,\n      denomExp : int,\n      clocksPerClick : int,\n      thirtySecondsPerQuarter : int\n    }\n  | MetaKeySignature of {sharpsFlats : int, isMinor : bool}\n  | MetaSequencerSpecific of Word8Vector.vector\n  | MetaUnknown of {tag : int, data : Word8Vector.vector}",
+     "doc": "Complete Standard MIDI File Meta Event (`0xFF tag len data`).\n\n",
+     "page": "sig/MIDI_MSG.md#type-meta_event"
+    },
+    {
+     "kind": "datatype",
+     "name": "smf_event",
+     "spec": "datatype smf_event =\n    SmfChannel of channel_msg\n  | SmfSysEx of Word8Vector.vector\n  | SmfEscape of Word8Vector.vector\n  | SmfMeta of meta_event",
+     "doc": "Standard MIDI File track event payload (`MTrk`).\n\n",
+     "page": "sig/MIDI_MSG.md#type-smf_event"
+    },
+    {
+     "kind": "val",
+     "name": "pitchBendCenter",
+     "spec": "val pitchBendCenter : int",
+     "doc": "`pitchBendCenter` is the 14-bit neutral pitch-bend value (`8192`).\n\n",
+     "page": "sig/MIDI_MSG.md#val-pitchbendcenter"
+    },
+    {
+     "kind": "val",
+     "name": "pack14",
+     "spec": "val pack14 : {msb : int, lsb : int} -> int",
+     "doc": "`pack14 {msb, lsb}` combines two 7-bit bytes into an unsigned 14-bit integer (`0..16383`).\n\n**Example** `MidiMsg.pack14 {msb = 64, lsb = 0} = 8192`\n\n",
+     "page": "sig/MIDI_MSG.md#val-pack14"
+    },
+    {
+     "kind": "val",
+     "name": "unpack14",
+     "spec": "val unpack14 : int -> {msb : int, lsb : int}",
+     "doc": "`unpack14 v` splits an unsigned 14-bit integer into `{msb, lsb}` (each `0..127`).\n\n**Example** `MidiMsg.unpack14 8192 = {msb = 64, lsb = 0}`\n\n",
+     "page": "sig/MIDI_MSG.md#val-unpack14"
+    },
+    {
+     "kind": "val",
+     "name": "signedPitchBend",
+     "spec": "val signedPitchBend : int -> int",
+     "doc": "`signedPitchBend v` converts unsigned 14-bit pitch bend (`0..16383`) to signed (`~8192..8191`).\n\n**Example** `MidiMsg.signedPitchBend 8192 = 0`\n\n",
+     "page": "sig/MIDI_MSG.md#val-signedpitchbend"
+    },
+    {
+     "kind": "val",
+     "name": "unsignedPitchBend",
+     "spec": "val unsignedPitchBend : int -> int",
+     "doc": "`unsignedPitchBend s` converts signed pitch bend (`~8192..8191`) to unsigned (`0..16383`).\n\n",
+     "page": "sig/MIDI_MSG.md#val-unsignedpitchbend"
+    },
+    {
+     "kind": "val",
+     "name": "bpmToMicros",
+     "spec": "val bpmToMicros : real -> int",
+     "doc": "`bpmToMicros bpm` converts beats-per-minute to SMF microseconds per quarter note.\n\n**Example** `MidiMsg.bpmToMicros 120.0 = 500000`\n\n",
+     "page": "sig/MIDI_MSG.md#val-bpmtomicros"
+    },
+    {
+     "kind": "val",
+     "name": "microsToBpm",
+     "spec": "val microsToBpm : int -> real",
+     "doc": "`microsToBpm us` converts SMF microseconds per quarter note to beats-per-minute.\n\n",
+     "page": "sig/MIDI_MSG.md#val-microstobpm"
+    },
+    {
+     "kind": "val",
+     "name": "noteName",
+     "spec": "val noteName : int -> string option",
+     "doc": "`noteName key` formats MIDI key number `0..127` as scientific pitch name (`C4 = 60`).\n\n**Example** `MidiMsg.noteName 60 = SOME \"C4\" andalso MidiMsg.noteName 69 = SOME \"A4\"`\n\n",
+     "page": "sig/MIDI_MSG.md#val-notename"
+    },
+    {
+     "kind": "val",
+     "name": "parseNoteName",
+     "spec": "val parseNoteName : string -> int option",
+     "doc": "`parseNoteName s` parses scientific pitch names (`\"C4\"`, `\"F#3\"`, `\"Bb5\"`, `\"C-1\"`) into MIDI key `0..127`.\n\n**Example** `MidiMsg.parseNoteName \"C4\" = SOME 60 andalso MidiMsg.parseNoteName \"Bb3\" = SOME 58`\n\n",
+     "page": "sig/MIDI_MSG.md#val-parsenotename"
+    },
+    {
+     "kind": "val",
+     "name": "keySignatureName",
+     "spec": "val keySignatureName : {sharpsFlats : int, isMinor : bool} -> string",
+     "doc": "`keySignatureName {sharpsFlats, isMinor}` returns the human-readable key name (e.g. `\"C major\"`, `\"A minor\"`, `\"Bb major\"`).\n\n**Example** `MidiMsg.keySignatureName {sharpsFlats = 0, isMinor = false} = \"C major\"`\n\n",
+     "page": "sig/MIDI_MSG.md#val-keysignaturename"
+    },
+    {
+     "kind": "val",
+     "name": "isNoteOff",
+     "spec": "val isNoteOff : channel_msg -> bool",
+     "doc": "`isNoteOff msg` returns `true` for `NoteOff` OR `NoteOn` with `velocity = 0`.\n\n",
+     "page": "sig/MIDI_MSG.md#val-isnoteoff"
+    },
+    {
+     "kind": "val",
+     "name": "channelOf",
+     "spec": "val channelOf : channel_msg -> int",
+     "doc": "`channelOf msg` returns the 0-based channel (`0..15`) of `msg`.\n\n",
+     "page": "sig/MIDI_MSG.md#val-channelof"
+    },
+    {
+     "kind": "val",
+     "name": "statusByte",
+     "spec": "val statusByte : channel_msg -> Word8.word",
+     "doc": "`statusByte msg` returns the MIDI 1.0 status byte (`0x80..0xEF`) of `msg`.\n\n",
+     "page": "sig/MIDI_MSG.md#val-statusbyte"
+    },
+    {
+     "kind": "val",
+     "name": "textKindTag",
+     "spec": "val textKindTag : text_kind -> int",
+     "doc": "`textKindTag k` returns the SMF meta tag byte (`0x01..0x09`) of `k`.\n\n",
+     "page": "sig/MIDI_MSG.md#val-textkindtag"
+    },
+    {
+     "kind": "val",
+     "name": "textKindFromTag",
+     "spec": "val textKindFromTag : int -> text_kind option",
+     "doc": "`textKindFromTag tag` maps SMF meta tag `0x01..0x09` to `SOME text_kind`.\n\n",
+     "page": "sig/MIDI_MSG.md#val-textkindfromtag"
+    },
+    {
+     "kind": "val",
+     "name": "metaText",
+     "spec": "val metaText : text_kind * string -> meta_event",
+     "doc": "`metaText (kind, s)` builds a UTF-8 `MetaText` meta event.\n\n",
+     "page": "sig/MIDI_MSG.md#val-metatext"
+    },
+    {
+     "kind": "val",
+     "name": "smpteRateFps",
+     "spec": "val smpteRateFps : smpte_rate -> real",
+     "doc": "`smpteRateFps r` returns the nominal frame rate of `r` (`24.0`, `25.0`, `29.97`, `30.0`).\n\n",
+     "page": "sig/MIDI_MSG.md#val-smpteratefps"
+    },
+    {
+     "kind": "val",
+     "name": "isValidChannelMsg",
+     "spec": "val isValidChannelMsg : channel_msg -> bool",
+     "doc": "`isValidChannelMsg msg` checks that channel (`0..15`) and all data values are in valid MIDI 1.0 ranges.\n\n",
+     "page": "sig/MIDI_MSG.md#val-isvalidchannelmsg"
+    }
+   ]
+  },
+  "MIDI_PROFILE": {
+   "doc": "Stateful MIDI 1.0 Registered Parameter Number (RPN), Non-Registered Parameter\nNumber (NRPN), and MIDI Polyphonic Expression (MPE, MMA 2018) state machines.\n\n**See also** `MIDI_MSG`, `MIDI_WIRE`\n\n",
+   "page": "sig/MIDI_PROFILE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "param_event",
+     "spec": "datatype param_event =\n    RpnPitchBendSensitivity of {channel : int, semitones : int, cents : int}\n  | RpnFineTuning of {channel : int, value14 : int}\n  | RpnCoarseTuning of {channel : int, semitones : int}\n  | RpnTuningProgram of {channel : int, program : int}\n  | RpnTuningBank of {channel : int, bank : int}\n  | RpnModDepthRange of {channel : int, value14 : int}\n  | RpnMpeConfig of {channel : int, memberChannels : int}\n  | RpnRaw of {channel : int, msb : int, lsb : int, dataMsb : int, dataLsb : int option}\n  | NrpnRaw of {channel : int, msb : int, lsb : int, dataMsb : int, dataLsb : int option}",
+     "doc": "Decoded RPN / NRPN parameter update emitted by the parameter decoder.\n\n",
+     "page": "sig/MIDI_PROFILE.md#type-param_event"
+    },
+    {
+     "kind": "type",
+     "name": "param_state",
+     "spec": "type param_state",
+     "doc": "Immutable per-channel RPN/NRPN decoder state across all 16 MIDI channels.\n\n",
+     "page": "sig/MIDI_PROFILE.md#type-param_state"
+    },
+    {
+     "kind": "val",
+     "name": "newParamState",
+     "spec": "val newParamState : unit -> param_state",
+     "doc": "`newParamState ()` initializes clean RPN/NRPN state across channels `0..15`.\n\n",
+     "page": "sig/MIDI_PROFILE.md#val-newparamstate"
+    },
+    {
+     "kind": "val",
+     "name": "feedParam",
+     "spec": "val feedParam : param_state * MidiMsg.channel_msg -> param_state * param_event option",
+     "doc": "`feedParam (st, msg)` processes a `ControlChange` message, returning `(st', SOME param_event)` when Data Entry updates the selected RPN/NRPN.\n\n",
+     "page": "sig/MIDI_PROFILE.md#val-feedparam"
+    },
+    {
+     "kind": "val",
+     "name": "encodeRpn",
+     "spec": "val encodeRpn : {\n  channel : int,\n  msb : int,\n  lsb : int,\n  dataMsb : int,\n  dataLsb : int option,\n  sendNull : bool\n} -> MidiMsg.channel_msg list",
+     "doc": "`encodeRpn {channel, msb, lsb, dataMsb, dataLsb, sendNull}` emits the CC sequence (`101`, `100`, `6`, optional `38`, optional RPN Null `127/127`).\n\n",
+     "page": "sig/MIDI_PROFILE.md#val-encoderpn"
+    },
+    {
+     "kind": "val",
+     "name": "encodeNrpn",
+     "spec": "val encodeNrpn : {\n  channel : int,\n  msb : int,\n  lsb : int,\n  dataMsb : int,\n  dataLsb : int option,\n  sendNull : bool\n} -> MidiMsg.channel_msg list",
+     "doc": "`encodeNrpn {channel, msb, lsb, dataMsb, dataLsb, sendNull}` emits the NRPN CC sequence (`99`, `98`, `6`, optional `38`, optional RPN Null).\n\n",
+     "page": "sig/MIDI_PROFILE.md#val-encodenrpn"
+    },
+    {
+     "kind": "val",
+     "name": "encodePitchBendSensitivity",
+     "spec": "val encodePitchBendSensitivity : {channel : int, semitones : int, cents : int} -> MidiMsg.channel_msg list",
+     "doc": "`encodePitchBendSensitivity {channel, semitones, cents}` builds the RPN `0,0` CC sequence.\n\n",
+     "page": "sig/MIDI_PROFILE.md#val-encodepitchbendsensitivity"
+    },
+    {
+     "kind": "datatype",
+     "name": "mpe_zone",
+     "spec": "datatype mpe_zone = LowerZone | UpperZone",
+     "doc": "MPE Zone selector (`LowerZone` master channel `0`, `UpperZone` master channel `15`).\n\n",
+     "page": "sig/MIDI_PROFILE.md#type-mpe_zone"
+    },
+    {
+     "kind": "type",
+     "name": "mpe_state",
+     "spec": "type mpe_state",
+     "doc": "Immutable MPE configuration and polyphonic channel voice allocator state.\n\n",
+     "page": "sig/MIDI_PROFILE.md#type-mpe_state"
+    },
+    {
+     "kind": "val",
+     "name": "newMpe",
+     "spec": "val newMpe : {lowerMembers : int, upperMembers : int} -> mpe_state",
+     "doc": "`newMpe {lowerMembers, upperMembers}` initializes MPE zones (`0..15` member channels; Lower + Upper `<= 14`).\n\n",
+     "page": "sig/MIDI_PROFILE.md#val-newmpe"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMpeConfig",
+     "spec": "val encodeMpeConfig : mpe_zone * int -> MidiMsg.channel_msg list",
+     "doc": "`encodeMpeConfig (zone, memberCount)` builds the MPE Configuration Message (MCM, RPN `0,6`) on the zone's master channel.\n\n",
+     "page": "sig/MIDI_PROFILE.md#val-encodempeconfig"
+    },
+    {
+     "kind": "val",
+     "name": "memberChannels",
+     "spec": "val memberChannels : mpe_state * mpe_zone -> int list",
+     "doc": "`memberChannels (st, zone)` returns the list of 0-based member channels active in `zone`.\n\n",
+     "page": "sig/MIDI_PROFILE.md#val-memberchannels"
+    },
+    {
+     "kind": "val",
+     "name": "allocateVoice",
+     "spec": "val allocateVoice : mpe_state * mpe_zone * int -> mpe_state * int option",
+     "doc": "`allocateVoice (st, zone, key)` allocates an MPE member channel for `key`, returning `(st', SOME channel)` or `(st, NONE)` if `zone` is disabled.\n\n",
+     "page": "sig/MIDI_PROFILE.md#val-allocatevoice"
+    },
+    {
+     "kind": "val",
+     "name": "releaseVoice",
+     "spec": "val releaseVoice : mpe_state * int * int -> mpe_state",
+     "doc": "`releaseVoice (st, channel, key)` marks `(channel, key)` inactive for reuse by `allocateVoice`.\n\n",
+     "page": "sig/MIDI_PROFILE.md#val-releasevoice"
+    }
+   ]
+  },
+  "MIDI_RIFF": {
+   "doc": "Microsoft RIFF-RMID (`.rmi`) container reader and writer with `LIST`/`INFO`\nmetadata tags, lossless extra chunk preservation, and unified SMF/RMID\nauto-detection.\n\n**See also** `MIDI_SMF`, `MIDI_EDIT`\n\n",
+   "page": "sig/MIDI_RIFF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "riff_info",
+     "spec": "type riff_info = Riff.info",
+     "doc": "RIFF `LIST`/`INFO` metadata fields carried by `.rmi` files (aliased to `Riff.info`).\n\n",
+     "page": "sig/MIDI_RIFF.md#type-riff_info"
+    },
+    {
+     "kind": "type",
+     "name": "rmid",
+     "spec": "type rmid = {\n  smf : MidiSmf.smf,\n  info : riff_info,\n  extraChunks : MidiSmf.raw_chunk list\n}",
+     "doc": "Complete RIFF-RMID document wrapping an `MidiSmf.smf` plus `INFO` and extra chunks.\n\n",
+     "page": "sig/MIDI_RIFF.md#type-rmid"
+    },
+    {
+     "kind": "val",
+     "name": "emptyInfo",
+     "spec": "val emptyInfo : riff_info",
+     "doc": "Empty `riff_info` record.\n\n",
+     "page": "sig/MIDI_RIFF.md#val-emptyinfo"
+    },
+    {
+     "kind": "val",
+     "name": "isRmid",
+     "spec": "val isRmid : Word8Vector.vector -> bool",
+     "doc": "`isRmid bytes` returns `true` iff `bytes` starts with a `RIFF....RMID` header.\n\n",
+     "page": "sig/MIDI_RIFF.md#val-isrmid"
+    },
+    {
+     "kind": "val",
+     "name": "parseRmid",
+     "spec": "val parseRmid : MidiSmf.parse_options -> Word8Vector.vector -> rmid",
+     "doc": "`parseRmid opts bytes` parses a RIFF-RMID container into `rmid`.\n\n",
+     "page": "sig/MIDI_RIFF.md#val-parsermid"
+    },
+    {
+     "kind": "val",
+     "name": "encodeRmid",
+     "spec": "val encodeRmid : MidiSmf.write_options -> rmid -> Word8Vector.vector",
+     "doc": "`encodeRmid opts doc` serializes `doc` into a compliant `RIFF`/`RMID` binary buffer.\n\n",
+     "page": "sig/MIDI_RIFF.md#val-encodermid"
+    },
+    {
+     "kind": "val",
+     "name": "parseAny",
+     "spec": "val parseAny : MidiSmf.parse_options -> Word8Vector.vector -> MidiSmf.smf",
+     "doc": "`parseAny opts bytes` auto-detects and parses either a raw `.mid` SMF or a `.rmi` RIFF-RMID file into `MidiSmf.smf`.\n\n",
+     "page": "sig/MIDI_RIFF.md#val-parseany"
+    }
+   ]
+  },
+  "MIDI_SMF": {
+   "doc": "Standard MIDI File (SMF 1.0 Formats 0, 1, and 2) binary reader, streaming\ntrack event decoder, and lossless writer with PPQN &amp; SMPTE divisions,\nRunning Status, multi-packet SysEx, `lib/encoding` text decoding, and\nunknown chunk preservation.\n\n**See also** `MIDI_MSG`, `MIDI_RIFF`, `MIDI_TIMELINE`, `MIDI_EDIT`\n\n",
+   "page": "sig/MIDI_SMF.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "smf_format",
+     "spec": "datatype smf_format =\n    Format0\n  | Format1\n  | Format2",
+     "doc": "Standard MIDI File format type (`MThd` format field).\n\n",
+     "page": "sig/MIDI_SMF.md#type-smf_format"
+    },
+    {
+     "kind": "datatype",
+     "name": "division",
+     "spec": "datatype division =\n    Ppqn of int\n  | Smpte of {rate : MidiMsg.smpte_rate, ticksPerFrame : int}",
+     "doc": "Header time division (`MThd` division word).\n\n",
+     "page": "sig/MIDI_SMF.md#type-division"
+    },
+    {
+     "kind": "type",
+     "name": "track_event",
+     "spec": "type track_event = {\n  delta : int,\n  tick : IntInf.int,\n  event : MidiMsg.smf_event\n}",
+     "doc": "Timestamped track event carrying delta ticks, absolute tick, and payload.\n\n",
+     "page": "sig/MIDI_SMF.md#type-track_event"
+    },
+    {
+     "kind": "type",
+     "name": "track",
+     "spec": "type track = {\n  events : track_event list,\n  rawBytes : Word8Vector.vector option\n}",
+     "doc": "Parsed SMF `MTrk` track retaining raw source bytes for lossless surgical edits.\n\n",
+     "page": "sig/MIDI_SMF.md#type-track"
+    },
+    {
+     "kind": "type",
+     "name": "raw_chunk",
+     "spec": "type raw_chunk = {\n  fourcc : string,\n  data : Word8Vector.vector\n}",
+     "doc": "Preserved non-`MTrk` chunk inside an SMF file.\n\n",
+     "page": "sig/MIDI_SMF.md#type-raw_chunk"
+    },
+    {
+     "kind": "type",
+     "name": "smf",
+     "spec": "type smf = {\n  format : smf_format,\n  division : division,\n  tracks : track list,\n  extraChunks : raw_chunk list\n}",
+     "doc": "Complete Standard MIDI File representation.\n\n",
+     "page": "sig/MIDI_SMF.md#type-smf"
+    },
+    {
+     "kind": "datatype",
+     "name": "parse_mode",
+     "spec": "datatype parse_mode = Strict | Lenient",
+     "doc": "Parsing strictness mode (`Strict` enforces spec; `Lenient` recovers real-world `.mid` quirks).\n\n",
+     "page": "sig/MIDI_SMF.md#type-parse_mode"
+    },
+    {
+     "kind": "type",
+     "name": "parse_options",
+     "spec": "type parse_options = {\n  mode : parse_mode,\n  textEncoding : Encoding.scheme option,\n  limits : MidiLimits.limits\n}",
+     "doc": "Options controlling SMF binary parsing.\n\n",
+     "page": "sig/MIDI_SMF.md#type-parse_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  runningStatus : bool,\n  ensureEndOfTrack : bool\n}",
+     "doc": "Options controlling SMF binary encoding.\n\n",
+     "page": "sig/MIDI_SMF.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultParseOptions",
+     "spec": "val defaultParseOptions : parse_options",
+     "doc": "Default lenient parse options (`Lenient`, auto text encoding, `MidiLimits.defaults`).\n\n",
+     "page": "sig/MIDI_SMF.md#val-defaultparseoptions"
+    },
+    {
+     "kind": "val",
+     "name": "strictParseOptions",
+     "spec": "val strictParseOptions : parse_options",
+     "doc": "Strict specification parse options (`Strict`, UTF-8, `MidiLimits.defaults`).\n\n",
+     "page": "sig/MIDI_SMF.md#val-strictparseoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default write options (`runningStatus = true`, `ensureEndOfTrack = true`).\n\n",
+     "page": "sig/MIDI_SMF.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : parse_options -> Word8Vector.vector -> smf",
+     "doc": "`parseBytes opts bytes` parses an SMF binary buffer into `smf`.\n\n",
+     "page": "sig/MIDI_SMF.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : parse_options -> string -> smf",
+     "doc": "`parseFile opts path` reads and parses SMF file `path`.\n\n",
+     "page": "sig/MIDI_SMF.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "encodeBytes",
+     "spec": "val encodeBytes : write_options -> smf -> Word8Vector.vector",
+     "doc": "`encodeBytes opts smf` serializes `smf` to a Standard MIDI File binary vector.\n\n",
+     "page": "sig/MIDI_SMF.md#val-encodebytes"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : write_options -> string -> smf -> unit",
+     "doc": "`writeFile opts path smf` writes `smf` to file `path`.\n\n",
+     "page": "sig/MIDI_SMF.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "streamTrackEvents",
+     "spec": "val streamTrackEvents : parse_options -> Word8Vector.vector -> (track_event -> unit) -> unit",
+     "doc": "`streamTrackEvents opts trackPayload emit` streams events from one raw `MTrk` payload in O(1) memory.\n\n",
+     "page": "sig/MIDI_SMF.md#val-streamtrackevents"
+    },
+    {
+     "kind": "val",
+     "name": "makeTrack",
+     "spec": "val makeTrack : track_event list -> track",
+     "doc": "`makeTrack events` constructs a track from absolute-tick-sorted or delta-encoded `events` (clearing cached raw bytes).\n\n",
+     "page": "sig/MIDI_SMF.md#val-maketrack"
+    },
+    {
+     "kind": "val",
+     "name": "recomputeDeltas",
+     "spec": "val recomputeDeltas : track_event list -> track_event list",
+     "doc": "`recomputeDeltas events` recomputes delta ticks from monotonic `tick` fields, sorting ties stably.\n\n",
+     "page": "sig/MIDI_SMF.md#val-recomputedeltas"
+    },
+    {
+     "kind": "val",
+     "name": "recomputeTicks",
+     "spec": "val recomputeTicks : track_event list -> track_event list",
+     "doc": "`recomputeTicks events` recomputes cumulative `tick` fields from `delta` fields.\n\n",
+     "page": "sig/MIDI_SMF.md#val-recomputeticks"
+    }
+   ]
+  },
+  "MIDI_SYSEX": {
+   "doc": "MIDI 1.0 System Exclusive codecs: 1- &amp; 3-byte Manufacturer IDs, Universal\nNon-Real-Time (`0x7E`) &amp; Real-Time (`0x7F`) SysEx (Identity, GM1/GM2/GS/XG\nReset, Master Volume/Balance/Tuning, MTC Full Frame &amp; Quarter-Frame\nassembler, MMC, MTS microtonal tuning with XOR checksum, MSC, and SDS).\n\n**See also** `MIDI_MSG`, `MIDI_WIRE`, `MIDI_TIMELINE`\n\n",
+   "page": "sig/MIDI_SYSEX.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "manufacturer_id",
+     "spec": "datatype manufacturer_id =\n    MfrShort of int\n  | MfrExtended of int * int\n  | UniversalNonRealTime\n  | UniversalRealTime",
+     "doc": "MIDI Manufacturer ID (`0x01..0x7D`, 3-byte extended `0x00 xx yy`, or Universal `0x7E`/`0x7F`).\n\n",
+     "page": "sig/MIDI_SYSEX.md#type-manufacturer_id"
+    },
+    {
+     "kind": "datatype",
+     "name": "mmc_cmd",
+     "spec": "datatype mmc_cmd =\n    MmcStop\n  | MmcPlay\n  | MmcDeferredPlay\n  | MmcFastForward\n  | MmcRewind\n  | MmcRecordStrobe\n  | MmcRecordExit\n  | MmcRecordPause\n  | MmcPause\n  | MmcEject\n  | MmcChase\n  | MmcReset\n  | MmcLocate of MidiMsg.smpte_time\n  | MmcUnknown of int * Word8Vector.vector",
+     "doc": "MIDI Machine Control (MMC) command codes (`7F dev 06 cmd`).\n\n",
+     "page": "sig/MIDI_SYSEX.md#type-mmc_cmd"
+    },
+    {
+     "kind": "type",
+     "name": "mts_entry",
+     "spec": "type mts_entry = {\n  semitone : int,\n  fraction : int\n}",
+     "doc": "One MIDI Tuning Standard (MTS) 3-byte pitch entry (`semitone`, `cents` in `0..16383` \\= `1/16384` semitone; `0x7F 0x7F 0x7F` \\= no change).\n\n",
+     "page": "sig/MIDI_SYSEX.md#type-mts_entry"
+    },
+    {
+     "kind": "datatype",
+     "name": "decoded",
+     "spec": "datatype decoded =\n    IdentityRequest of {deviceId : int}\n  | IdentityReply of {\n      deviceId : int,\n      manufacturer : manufacturer_id,\n      family : int,\n      member : int,\n      version : Word8Vector.vector\n    }\n  | Gm1SystemOn of {deviceId : int}\n  | GmSystemOff of {deviceId : int}\n  | Gm2SystemOn of {deviceId : int}\n  | RolandGsReset\n  | YamahaXgSystemOn\n  | MasterVolume of {deviceId : int, value : int}\n  | MasterBalance of {deviceId : int, value : int}\n  | MasterFineTuning of {deviceId : int, value : int}\n  | MasterCoarseTuning of {deviceId : int, semitones : int}\n  | MtcFullFrame of {deviceId : int, time : MidiMsg.smpte_time}\n  | Mmc of {deviceId : int, cmd : mmc_cmd}\n  | MtsSingleNote of {\n      realtime : bool,\n      deviceId : int,\n      program : int,\n      changes : (int * mts_entry) list\n    }\n  | MtsBulkDump of {\n      deviceId : int,\n      program : int,\n      name : string,\n      entries : mts_entry vector\n    }\n  | MtsScaleOctave1Byte of {\n      realtime : bool,\n      deviceId : int,\n      channelMask : int,\n      offsetsCents : int vector\n    }\n  | Msc of {deviceId : int, format : int, command : int, data : Word8Vector.vector}\n  | VendorSysEx of {manufacturer : manufacturer_id, data : Word8Vector.vector}",
+     "doc": "Decoded Universal &amp; Vendor SysEx message.\n\n",
+     "page": "sig/MIDI_SYSEX.md#type-decoded"
+    },
+    {
+     "kind": "type",
+     "name": "mtc_assembler",
+     "spec": "type mtc_assembler",
+     "doc": "Stateful 8-message MIDI Time Code (MTC) Quarter-Frame assembler.\n\n",
+     "page": "sig/MIDI_SYSEX.md#type-mtc_assembler"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : Word8Vector.vector -> decoded",
+     "doc": "`decode payload` decodes a SysEx payload (without leading `0xF0` or trailing `0xF7`).\n\n",
+     "page": "sig/MIDI_SYSEX.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : decoded -> Word8Vector.vector",
+     "doc": "`encode msg` encodes `msg` into a SysEx payload (without leading `0xF0` or trailing `0xF7`).\n\n",
+     "page": "sig/MIDI_SYSEX.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "manufacturerName",
+     "spec": "val manufacturerName : manufacturer_id -> string option",
+     "doc": "`manufacturerName m` returns the known MMA manufacturer name for `m`, if recognized.\n\n**Example** `MidiSysEx.manufacturerName (MidiSysEx.MfrShort 0x41) = SOME \"Roland\"`\n\n",
+     "page": "sig/MIDI_SYSEX.md#val-manufacturername"
+    },
+    {
+     "kind": "val",
+     "name": "mtsEntryToHz",
+     "spec": "val mtsEntryToHz : mts_entry -> real",
+     "doc": "`mtsEntryToHz entry` converts an MTS tuning entry to frequency in Hz (`A4 = 440.0` Hz).\n\n**Example** `Real.abs (MidiSysEx.mtsEntryToHz {semitone = 69, fraction = 0} - 440.0) < 1e~9`\n\n",
+     "page": "sig/MIDI_SYSEX.md#val-mtsentrytohz"
+    },
+    {
+     "kind": "val",
+     "name": "hzToMtsEntry",
+     "spec": "val hzToMtsEntry : real -> mts_entry",
+     "doc": "`hzToMtsEntry hz` encodes a positive frequency in Hz into its nearest 3-byte MTS tuning entry.\n\n",
+     "page": "sig/MIDI_SYSEX.md#val-hztomtsentry"
+    },
+    {
+     "kind": "val",
+     "name": "newMtcAssembler",
+     "spec": "val newMtcAssembler : unit -> mtc_assembler",
+     "doc": "`newMtcAssembler ()` returns an initial empty MTC Quarter-Frame assembler.\n\n",
+     "page": "sig/MIDI_SYSEX.md#val-newmtcassembler"
+    },
+    {
+     "kind": "val",
+     "name": "feedMtcQuarterFrame",
+     "spec": "val feedMtcQuarterFrame : mtc_assembler * {msgType : int, nibble : int} -> mtc_assembler * MidiMsg.smpte_time option",
+     "doc": "`feedMtcQuarterFrame (asm, {msgType, nibble})` feeds one `0xF1` Quarter-Frame message, returning `(asm', SOME time)` once a full 8-piece frame is assembled.\n\n",
+     "page": "sig/MIDI_SYSEX.md#val-feedmtcquarterframe"
+    }
+   ]
+  },
+  "MIDI_TEXT": {
+   "doc": "Lossless text and structured interchange for Standard MIDI Files:\nJohn Walker `midicsv` (`midicsv`/`csvmidi` compatible), JSON (`lib/json`),\nMMA MIDI-XML (`lib/xml`), and `lib/pretty` annotated score dumps.\n\n**See also** `MIDI_SMF`, `MIDI_TIMELINE`, `JSON`, `XML`, `PRETTY`\n\n",
+   "page": "sig/MIDI_TEXT.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "toMidiCsv",
+     "spec": "val toMidiCsv : MidiSmf.smf -> string",
+     "doc": "`toMidiCsv smf` serializes `smf` in canonical John Walker `midicsv` CSV format.\n\n",
+     "page": "sig/MIDI_TEXT.md#val-tomidicsv"
+    },
+    {
+     "kind": "val",
+     "name": "fromMidiCsv",
+     "spec": "val fromMidiCsv : string -> MidiSmf.smf",
+     "doc": "`fromMidiCsv s` parses `midicsv` CSV text back into a `MidiSmf.smf`.\n\n",
+     "page": "sig/MIDI_TEXT.md#val-frommidicsv"
+    },
+    {
+     "kind": "val",
+     "name": "toJson",
+     "spec": "val toJson : MidiSmf.smf -> Json.value",
+     "doc": "`toJson smf` converts `smf` into a structured `Json.value` AST.\n\n",
+     "page": "sig/MIDI_TEXT.md#val-tojson"
+    },
+    {
+     "kind": "val",
+     "name": "fromJson",
+     "spec": "val fromJson : Json.value -> MidiSmf.smf",
+     "doc": "`fromJson v` reconstructs a `MidiSmf.smf` from a `Json.value` produced by `toJson`.\n\n",
+     "page": "sig/MIDI_TEXT.md#val-fromjson"
+    },
+    {
+     "kind": "val",
+     "name": "toXml",
+     "spec": "val toXml : MidiSmf.smf -> Xml.document",
+     "doc": "`toXml smf` converts `smf` into an MMA Standard MIDI File `Xml.document`.\n\n",
+     "page": "sig/MIDI_TEXT.md#val-toxml"
+    },
+    {
+     "kind": "val",
+     "name": "fromXml",
+     "spec": "val fromXml : Xml.document -> MidiSmf.smf",
+     "doc": "`fromXml doc` reconstructs a `MidiSmf.smf` from a MIDI-XML `Xml.document`.\n\n",
+     "page": "sig/MIDI_TEXT.md#val-fromxml"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : int -> MidiSmf.smf -> string",
+     "doc": "`toPretty width smf` renders a human-readable tabular dump of `smf` with bar:beat:tick timestamps, note names, and GM instrument/controller labels.\n\n",
+     "page": "sig/MIDI_TEXT.md#val-topretty"
+    }
+   ]
+  },
+  "MIDI_TIMELINE": {
+   "doc": "Exact `Rational.t` musical timeline, piecewise-linear tempo &amp; time-signature\nmap across PPQN and SMPTE SMF files, and equal-temperament / MTS microtonal\nfrequency conversion.\n\n**See also** `MIDI_SMF`, `MIDI_SYSEX`, `MIDI_EDIT`, `RATIONAL`\n\n",
+   "page": "sig/MIDI_TIMELINE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "tempo_point",
+     "spec": "type tempo_point = {\n  tick : IntInf.int,\n  microsPerQuarter : int,\n  atMicros : IntInf.int\n}",
+     "doc": "A tempo change entry on the timeline (`microsPerQuarter`, `atTick`, cumulative `atMicros`).\n\n",
+     "page": "sig/MIDI_TIMELINE.md#type-tempo_point"
+    },
+    {
+     "kind": "type",
+     "name": "timesig_point",
+     "spec": "type timesig_point = {\n  tick : IntInf.int,\n  numerator : int,\n  denomExp : int,\n  bar : int\n}",
+     "doc": "A time-signature change entry on the timeline.\n\n",
+     "page": "sig/MIDI_TIMELINE.md#type-timesig_point"
+    },
+    {
+     "kind": "type",
+     "name": "keysig_point",
+     "spec": "type keysig_point = {\n  tick : IntInf.int,\n  sharpsFlats : int,\n  isMinor : bool\n}",
+     "doc": "A key-signature change entry on the timeline.\n\n",
+     "page": "sig/MIDI_TIMELINE.md#type-keysig_point"
+    },
+    {
+     "kind": "type",
+     "name": "timeline",
+     "spec": "type timeline",
+     "doc": "Immutable compiled musical timeline extracted from an SMF.\n\n",
+     "page": "sig/MIDI_TIMELINE.md#type-timeline"
+    },
+    {
+     "kind": "val",
+     "name": "fromSmf",
+     "spec": "val fromSmf : MidiSmf.smf -> timeline",
+     "doc": "`fromSmf smf` builds a compiled tempo, time-signature, and key-signature timeline from `smf`.\n\n",
+     "page": "sig/MIDI_TIMELINE.md#val-fromsmf"
+    },
+    {
+     "kind": "val",
+     "name": "division",
+     "spec": "val division : timeline -> MidiSmf.division",
+     "doc": "`division tl` returns the header time division of `tl`.\n\n",
+     "page": "sig/MIDI_TIMELINE.md#val-division"
+    },
+    {
+     "kind": "val",
+     "name": "tempoPoints",
+     "spec": "val tempoPoints : timeline -> tempo_point list",
+     "doc": "`tempoPoints tl` returns all tempo segments in ascending tick order.\n\n",
+     "page": "sig/MIDI_TIMELINE.md#val-tempopoints"
+    },
+    {
+     "kind": "val",
+     "name": "timeSigPoints",
+     "spec": "val timeSigPoints : timeline -> timesig_point list",
+     "doc": "`timeSigPoints tl` returns all time-signature segments in ascending tick order.\n\n",
+     "page": "sig/MIDI_TIMELINE.md#val-timesigpoints"
+    },
+    {
+     "kind": "val",
+     "name": "keySigPoints",
+     "spec": "val keySigPoints : timeline -> keysig_point list",
+     "doc": "`keySigPoints tl` returns all key-signature changes in ascending tick order.\n\n",
+     "page": "sig/MIDI_TIMELINE.md#val-keysigpoints"
+    },
+    {
+     "kind": "val",
+     "name": "totalTicks",
+     "spec": "val totalTicks : timeline -> IntInf.int",
+     "doc": "`totalTicks tl` returns the maximum tick across all tracks of the source SMF.\n\n",
+     "page": "sig/MIDI_TIMELINE.md#val-totalticks"
+    },
+    {
+     "kind": "val",
+     "name": "tickToMicros",
+     "spec": "val tickToMicros : timeline * IntInf.int -> IntInf.int",
+     "doc": "`tickToMicros (tl, tick)` converts `tick` to exact wall-clock microseconds using the piecewise-linear tempo map (or SMPTE rate).\n\n",
+     "page": "sig/MIDI_TIMELINE.md#val-ticktomicros"
+    },
+    {
+     "kind": "val",
+     "name": "tickToSeconds",
+     "spec": "val tickToSeconds : timeline * IntInf.int -> real",
+     "doc": "`tickToSeconds (tl, tick)` converts `tick` to wall-clock seconds.\n\n",
+     "page": "sig/MIDI_TIMELINE.md#val-ticktoseconds"
+    },
+    {
+     "kind": "val",
+     "name": "secondsToTick",
+     "spec": "val secondsToTick : timeline * real -> IntInf.int",
+     "doc": "`secondsToTick (tl, secs)` inverts the tempo map to find the nearest tick at `secs` seconds.\n\n",
+     "page": "sig/MIDI_TIMELINE.md#val-secondstotick"
+    },
+    {
+     "kind": "val",
+     "name": "durationSeconds",
+     "spec": "val durationSeconds : timeline -> real",
+     "doc": "`durationSeconds tl` returns the total playback duration of the SMF in seconds.\n\n",
+     "page": "sig/MIDI_TIMELINE.md#val-durationseconds"
+    },
+    {
+     "kind": "val",
+     "name": "tickToBeat",
+     "spec": "val tickToBeat : timeline * IntInf.int -> Rational.t",
+     "doc": "`tickToBeat (tl, tick)` converts `tick` to exact quarter-note beats as a `Rational.t` (for PPQN divisions).\n\n",
+     "page": "sig/MIDI_TIMELINE.md#val-ticktobeat"
+    },
+    {
+     "kind": "val",
+     "name": "beatToTick",
+     "spec": "val beatToTick : timeline * Rational.t -> IntInf.int",
+     "doc": "`beatToTick (tl, beat)` converts exact quarter-note `beat` to its nearest integer tick.\n\n",
+     "page": "sig/MIDI_TIMELINE.md#val-beattotick"
+    },
+    {
+     "kind": "val",
+     "name": "tickToBarBeatTick",
+     "spec": "val tickToBarBeatTick : timeline * IntInf.int -> {bar : int, beat : int, tick : int}",
+     "doc": "`tickToBarBeatTick (tl, tick)` computes 1-based `(bar, beat)` plus remaining tick offset within that beat.\n\n",
+     "page": "sig/MIDI_TIMELINE.md#val-ticktobarbeattick"
+    },
+    {
+     "kind": "val",
+     "name": "tempoAt",
+     "spec": "val tempoAt : timeline * IntInf.int -> int",
+     "doc": "`tempoAt (tl, tick)` returns the active microseconds-per-quarter-note at `tick` (default `500000` \\= 120 BPM).\n\n",
+     "page": "sig/MIDI_TIMELINE.md#val-tempoat"
+    },
+    {
+     "kind": "val",
+     "name": "noteToHz",
+     "spec": "val noteToHz : {a4Hz : real, tuning : MidiSysEx.mts_entry vector option} -> int -> real",
+     "doc": "`noteToHz {a4Hz, tuning} key` computes the frequency in Hz for MIDI key `0..127` (equal temperament or optional 128-entry MTS tuning table).\n\n**Example** `Real.abs (MidiTimeline.noteToHz {a4Hz = 440.0, tuning = NONE} 69 - 440.0) < 1e~9`\n\n",
+     "page": "sig/MIDI_TIMELINE.md#val-notetohz"
+    }
+   ]
+  },
+  "MIDI_WIRE": {
+   "doc": "Sans-I/O 1-byte-chunk-invariant MIDI 1.0 wire stream parser and serializer\nwith Running Status, mid-message/mid-SysEx Real-Time interleaving, and\nSysEx length caps.\n\n**See also** `MIDI_MSG`, `MIDI_SYSEX`, `MIDI_PROFILE`\n\n",
+   "page": "sig/MIDI_WIRE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "parser",
+     "spec": "type parser",
+     "doc": "Immutable streaming MIDI 1.0 wire parser state.\n\n",
+     "page": "sig/MIDI_WIRE.md#type-parser"
+    },
+    {
+     "kind": "val",
+     "name": "newParser",
+     "spec": "val newParser : MidiLimits.limits -> parser",
+     "doc": "`newParser limits` initializes a fresh MIDI 1.0 wire parser with SysEx size cap `#maxSysExBytes limits`.\n\n",
+     "page": "sig/MIDI_WIRE.md#val-newparser"
+    },
+    {
+     "kind": "val",
+     "name": "feed",
+     "spec": "val feed : parser * Word8VectorSlice.slice -> parser * MidiMsg.wire_msg list",
+     "doc": "`feed (p, slice)` parses any complete messages from `slice`, returning `(p', messages)`.\n\nPreserves Running Status and SysEx assembly across arbitrary chunk boundaries\nand mid-message Real-Time bytes (`0xF8..0xFF`).\n\n**Raises** `MidiError.Error` (`LimitExceeded`) if a SysEx exceeds `#maxSysExBytes`.\n\n",
+     "page": "sig/MIDI_WIRE.md#val-feed"
+    },
+    {
+     "kind": "val",
+     "name": "parseBytes",
+     "spec": "val parseBytes : MidiLimits.limits -> Word8Vector.vector -> MidiMsg.wire_msg list",
+     "doc": "`parseBytes limits bytes` parses all MIDI 1.0 wire messages from `bytes`.\n\n",
+     "page": "sig/MIDI_WIRE.md#val-parsebytes"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMsg",
+     "spec": "val encodeMsg : MidiMsg.wire_msg -> Word8Vector.vector",
+     "doc": "`encodeMsg msg` serializes a single `MidiMsg.wire_msg` to MIDI 1.0 wire bytes.\n\n",
+     "page": "sig/MIDI_WIRE.md#val-encodemsg"
+    },
+    {
+     "kind": "val",
+     "name": "encodeStream",
+     "spec": "val encodeStream : {runningStatus : bool} -> MidiMsg.wire_msg list -> Word8Vector.vector",
+     "doc": "`encodeStream {runningStatus} msgs` serializes `msgs` to wire bytes, optionally compressing consecutive identical channel statuses with Running Status.\n\n",
+     "page": "sig/MIDI_WIRE.md#val-encodestream"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Midi2": "MIDI2",
+  "MidiBuild": "MIDI_BUILD",
+  "MidiEdit": "MIDI_EDIT",
+  "MidiError": "MIDI_ERROR",
+  "MidiGm": "MIDI_GM",
+  "MidiLimits": "MIDI_LIMITS",
+  "MidiMsg": "MIDI_MSG",
+  "MidiProfile": "MIDI_PROFILE",
+  "MidiRiff": "MIDI_RIFF",
+  "MidiSmf": "MIDI_SMF",
+  "MidiSysEx": "MIDI_SYSEX",
+  "MidiText": "MIDI_TEXT",
+  "MidiTimeline": "MIDI_TIMELINE",
+  "MidiWire": "MIDI_WIRE"
+ }
+}

@@ -1,6 +1,6 @@
 # signature COEFF_FIELD
 
-[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic &rsaquo; **COEFF_FIELD**
+[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic and solvers &rsaquo; **COEFF_FIELD**
 
 |  |  |
 | --- | --- |

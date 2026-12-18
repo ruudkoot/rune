@@ -1,0 +1,1581 @@
+{
+ "signatures": {
+  "ODF": {
+   "doc": "Unified OASIS OpenDocument Format (`lib/odf`) convenience facade:\nauto-detection, summary inspection, plain-text extraction across `.odt`/\n`.ods`/`.odp`/`.odg` and Flat XML `.fodt`/`.fods`/`.fodp`/`.fodg`,\nFlat XML conversion, and `Pretty.doc` rendering.\n\n",
+   "page": "sig/ODF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "summary",
+     "spec": "type summary = {\n  kind : OdfNs.doc_kind,\n  version : OdfNs.odf_version,\n  mimeType : string,\n  isFlatXml : bool,\n  isEncrypted : bool,\n  entryCount : int,\n  title : string option,\n  creator : string option\n}",
+     "doc": "High-level summary of an ODF file or package.\n\n",
+     "page": "sig/ODF.md#type-summary"
+    },
+    {
+     "kind": "val",
+     "name": "detectKind",
+     "spec": "val detectKind : Word8Vector.vector -> OdfNs.doc_kind option",
+     "doc": "`detectKind bv` inspects bytes `bv` (ZIP or Flat XML) and returns its `OdfNs.doc_kind`.\n\n",
+     "page": "sig/ODF.md#val-detectkind"
+    },
+    {
+     "kind": "val",
+     "name": "summarize",
+     "spec": "val summarize : OdfPackage.package -> summary",
+     "doc": "`summarize pkg` returns a high-level `summary` of `pkg`.\n\n",
+     "page": "sig/ODF.md#val-summarize"
+    },
+    {
+     "kind": "val",
+     "name": "extractText",
+     "spec": "val extractText : OdfPackage.package -> string",
+     "doc": "`extractText pkg` dispatches on `OdfPackage.kindOf pkg` and extracts readable plain text.\n\n",
+     "page": "sig/ODF.md#val-extracttext"
+    },
+    {
+     "kind": "val",
+     "name": "toFlatXml",
+     "spec": "val toFlatXml : OdfPackage.package -> Xml.document",
+     "doc": "`toFlatXml pkg` converts `pkg` into a single Flat XML ODF document.\n\n",
+     "page": "sig/ODF.md#val-toflatxml"
+    },
+    {
+     "kind": "val",
+     "name": "fromFlatXml",
+     "spec": "val fromFlatXml : Xml.document -> OdfPackage.package",
+     "doc": "`fromFlatXml doc` converts a Flat XML ODF document into an `OdfPackage.package`.\n\n",
+     "page": "sig/ODF.md#val-fromflatxml"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : OdfPackage.package -> unit Pretty.doc",
+     "doc": "`toPretty pkg` renders a concise `lib/pretty` summary of `pkg`.\n\n",
+     "page": "sig/ODF.md#val-topretty"
+    }
+   ]
+  },
+  "ODF_CHART": {
+   "doc": "OASIS ODF Part 3 section 11 Charts (`<office:chart>` / `.odc` / `Object N/`).\n\n",
+   "page": "sig/ODF_CHART.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "series",
+     "spec": "type series = {\n  label : string option,\n  valuesRange : string option,\n  values : real list,\n  styleName : string option\n}",
+     "doc": "One plotted data series inside a chart plot area.\n\n",
+     "page": "sig/ODF_CHART.md#type-series"
+    },
+    {
+     "kind": "type",
+     "name": "chart",
+     "spec": "type chart = {\n  chartClass : string,\n  title : string option,\n  subtitle : string option,\n  categories : string list,\n  series : series list,\n  raw : Xml.document option\n}",
+     "doc": "Parsed ODF chart document model.\n\n",
+     "page": "sig/ODF_CHART.md#type-chart"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : Xml.document -> chart",
+     "doc": "`parse doc` parses an ODF `<office:document-content>` containing `<office:chart>`.\n\n",
+     "page": "sig/ODF_CHART.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "write",
+     "spec": "val write : OdfNs.odf_version -> chart -> Xml.document",
+     "doc": "`write ver ch` emits a schema-valid ODF `<office:document-content>` chart with embedded local data table.\n\n",
+     "page": "sig/ODF_CHART.md#val-write"
+    },
+    {
+     "kind": "val",
+     "name": "updateSeriesValues",
+     "spec": "val updateSeriesValues : {seriesIdx : int, values : real list} -> chart -> chart",
+     "doc": "`updateSeriesValues {seriesIdx, values} ch` replaces the numeric values of 0-based `seriesIdx` in `ch`.\n\n",
+     "page": "sig/ODF_CHART.md#val-updateseriesvalues"
+    }
+   ]
+  },
+  "ODF_DATA_STYLE": {
+   "doc": "ODF Part 3 section 16.29 `number:*` Data Style Compiler and Formatter\n(numbers, currency, percentages, dates, times, booleans, and text).\n\n",
+   "page": "sig/ODF_DATA_STYLE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "data_style",
+     "spec": "type data_style",
+     "doc": "One compiled ODF `number:*` data style.\n\n",
+     "page": "sig/ODF_DATA_STYLE.md#type-data_style"
+    },
+    {
+     "kind": "type",
+     "name": "registry",
+     "spec": "type registry",
+     "doc": "Registry of named data styles parsed from styles.xml and content.xml.\n\n",
+     "page": "sig/ODF_DATA_STYLE.md#type-registry"
+    },
+    {
+     "kind": "val",
+     "name": "emptyRegistry",
+     "spec": "val emptyRegistry : registry",
+     "doc": "Empty data style registry.\n\n**Example** `not (isSome (find (emptyRegistry, \"N0\")))`\n\n",
+     "page": "sig/ODF_DATA_STYLE.md#val-emptyregistry"
+    },
+    {
+     "kind": "val",
+     "name": "parseRegistry",
+     "spec": "val parseRegistry : {stylesXml : Xml.document option, contentXml : Xml.document option} -> registry",
+     "doc": "`parseRegistry {stylesXml, contentXml}` parses all `number:*-style` elements from styles.xml and content.xml.\n\n",
+     "page": "sig/ODF_DATA_STYLE.md#val-parseregistry"
+    },
+    {
+     "kind": "val",
+     "name": "find",
+     "spec": "val find : registry * string -> data_style option",
+     "doc": "`find (reg, name)` looks up data style `name` in `reg`.\n\n",
+     "page": "sig/ODF_DATA_STYLE.md#val-find"
+    },
+    {
+     "kind": "val",
+     "name": "formatNumber",
+     "spec": "val formatNumber : data_style -> real -> string",
+     "doc": "`formatNumber ds x` formats floating-point number `x` according to `ds` (number, currency, or percentage).\n\n",
+     "page": "sig/ODF_DATA_STYLE.md#val-formatnumber"
+    },
+    {
+     "kind": "val",
+     "name": "formatDate",
+     "spec": "val formatDate : data_style -> DateTime.plain -> string",
+     "doc": "`formatDate ds p` formats plain date-time `p` according to `ds`.\n\n",
+     "page": "sig/ODF_DATA_STYLE.md#val-formatdate"
+    },
+    {
+     "kind": "val",
+     "name": "formatDuration",
+     "spec": "val formatDuration : data_style -> DateTime.duration -> string",
+     "doc": "`formatDuration ds d` formats duration `d` according to `ds`.\n\n",
+     "page": "sig/ODF_DATA_STYLE.md#val-formatduration"
+    },
+    {
+     "kind": "val",
+     "name": "formatBool",
+     "spec": "val formatBool : data_style -> bool -> string",
+     "doc": "`formatBool ds b` formats boolean `b` according to `ds`.\n\n",
+     "page": "sig/ODF_DATA_STYLE.md#val-formatbool"
+    }
+   ]
+  },
+  "ODF_DRAW": {
+   "doc": "OASIS ODF Part 3 section 10 Drawing Shapes and 3D Scenes (`draw:*`, `dr3d:*`),\nbridging `svg:d` to `lib/svg` `SvgPath` / `lib/geom2d`, `dr3d:scene` to\n`lib/geom3d`, and raster images to `lib/png`/`lib/jpeg`/`lib/tiff`.\n\n",
+   "page": "sig/ODF_DRAW.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "box_mm",
+     "spec": "type box_mm = {x : real, y : real, width : real, height : real}",
+     "doc": "Axis-aligned shape bounding box in millimeters.\n\n",
+     "page": "sig/ODF_DRAW.md#type-box_mm"
+    },
+    {
+     "kind": "datatype",
+     "name": "shape",
+     "spec": "datatype shape =\n    Rect of {name : string option, styleName : string option, box : box_mm, text : string option, raw : Xml.element option}\n  | Ellipse of {name : string option, styleName : string option, box : box_mm, text : string option, raw : Xml.element option}\n  | Line of {name : string option, x1 : real, y1 : real, x2 : real, y2 : real, raw : Xml.element option}\n  | Path of {name : string option, box : box_mm, viewBox : string option, svgD : string, segs : Geom2d.segment list, raw : Xml.element option}\n  | CustomShape of {name : string option, box : box_mm, shapeType : string option, text : string option, raw : Xml.element option}\n  | Frame of {\n      name : string option,\n      styleName : string option,\n      presentationClass : string option,\n      box : box_mm,\n      text : string option,\n      imageHref : string option,\n      objectHref : string option,\n      tableXml : Xml.element option,\n      raw : Xml.element option\n    }\n  | Group of {name : string option, children : shape list, raw : Xml.element option}\n  | Scene3d of {name : string option, box : box_mm, cameraPos : Geom3d.vec3 option, raw : Xml.element}\n  | OtherShape of Xml.element",
+     "doc": "Typed ODF drawing / presentation shape.\n\n",
+     "page": "sig/ODF_DRAW.md#type-shape"
+    },
+    {
+     "kind": "val",
+     "name": "parseShapes",
+     "spec": "val parseShapes : Xml.element -> shape list",
+     "doc": "`parseShapes container` parses all `draw:*` and `dr3d:*` child shapes of `container`.\n\n",
+     "page": "sig/ODF_DRAW.md#val-parseshapes"
+    },
+    {
+     "kind": "val",
+     "name": "extractShapeText",
+     "spec": "val extractShapeText : shape -> string",
+     "doc": "`extractShapeText sh` extracts all plain text contained in `sh` (recursing into groups).\n\n",
+     "page": "sig/ODF_DRAW.md#val-extractshapetext"
+    },
+    {
+     "kind": "val",
+     "name": "probeImageMm",
+     "spec": "val probeImageMm : Word8Vector.vector -> {\n  mediaType : string,\n  extension : string,\n  widthMm : real,\n  heightMm : real\n} option",
+     "doc": "`probeImageMm bytes` inspects PNG, JPEG, or TIFF bytes and returns media type,\nfile extension, and natural size in millimeters (assuming 96 DPI).\n\n",
+     "page": "sig/ODF_DRAW.md#val-probeimagemm"
+    }
+   ]
+  },
+  "ODF_FORMULA": {
+   "doc": "OASIS ODF Part 4 Recalculated Formula (OpenFormula `of:=...`) lexer, parser,\nAST, serializer, relative address shifter, Excel A1 syntax converter, and\npure-SML evaluator with configurable `<table:null-date>`.\n\n",
+   "page": "sig/ODF_FORMULA.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cell_ref",
+     "spec": "type cell_ref = {\n  sheet : string option,\n  sheetAbs : bool,\n  col : int,\n  row : int,\n  colAbs : bool,\n  rowAbs : bool\n}",
+     "doc": "A 1-based cell reference with optional sheet name and absolute flags.\n\n",
+     "page": "sig/ODF_FORMULA.md#type-cell_ref"
+    },
+    {
+     "kind": "datatype",
+     "name": "area_ref",
+     "spec": "datatype area_ref =\n    SingleCell of cell_ref\n  | CellRange of {topLeft : cell_ref, bottomRight : cell_ref}",
+     "doc": "Single cell or rectangular range reference.\n\n",
+     "page": "sig/ODF_FORMULA.md#type-area_ref"
+    },
+    {
+     "kind": "datatype",
+     "name": "formula_error",
+     "spec": "datatype formula_error =\n    ErrDiv0 | ErrValue | ErrRef | ErrName | ErrNum | ErrNA | ErrNull | ErrCode of int",
+     "doc": "OpenFormula evaluation error values.\n\n",
+     "page": "sig/ODF_FORMULA.md#type-formula_error"
+    },
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value =\n    VEmpty\n  | VNum of real\n  | VStr of string\n  | VBool of bool\n  | VErr of formula_error\n  | VArray of value list list",
+     "doc": "OpenFormula runtime value.\n\n",
+     "page": "sig/ODF_FORMULA.md#type-value"
+    },
+    {
+     "kind": "datatype",
+     "name": "expr",
+     "spec": "datatype expr =\n    ENum of real\n  | EStr of string\n  | EBool of bool\n  | EErr of formula_error\n  | ERef of area_ref\n  | EName of string\n  | EArray of expr list list\n  | EUnary of string * expr\n  | EBinary of string * expr * expr\n  | EPostfix of string * expr\n  | ECall of string * expr list\n  | EMissingArg",
+     "doc": "OpenFormula expression AST.\n\n",
+     "page": "sig/ODF_FORMULA.md#type-expr"
+    },
+    {
+     "kind": "exception",
+     "name": "FormulaError",
+     "spec": "exception FormulaError of {offset : int, message : string}",
+     "doc": "Raised on lexical or syntactic errors in OpenFormula or Excel A1 formulas.\n\n",
+     "page": "sig/ODF_FORMULA.md#exn-formulaerror"
+    },
+    {
+     "kind": "type",
+     "name": "eval_env",
+     "spec": "type eval_env = {\n  currentSheet : string,\n  currentCell : {row : int, col : int},\n  nullDate : CivilDate.t,\n  resolveCell : string * int * int -> value,\n  resolveName : string -> expr option\n}",
+     "doc": "Evaluation environment with configurable ODF `<table:null-date>` (`1899-12-30` default, no Lotus bug).\n\n",
+     "page": "sig/ODF_FORMULA.md#type-eval_env"
+    },
+    {
+     "kind": "val",
+     "name": "defaultNullDate",
+     "spec": "val defaultNullDate : CivilDate.t",
+     "doc": "ODF default null-date epoch (`1899-12-30`, no Lotus 1900 leap-year bug).\n\n**Example** `CivilDate.toYmd defaultNullDate = {year = 1899, month = 12, day = 30}`\n\n",
+     "page": "sig/ODF_FORMULA.md#val-defaultnulldate"
+    },
+    {
+     "kind": "val",
+     "name": "colToLetters",
+     "spec": "val colToLetters : int -> string",
+     "doc": "`colToLetters col` converts 1-based column index to A1 letters (`1 -> \"A\"`, `27 -> \"AA\"`).\n\n**Example** `colToLetters 1 = \"A\" andalso colToLetters 27 = \"AA\"`\n\n",
+     "page": "sig/ODF_FORMULA.md#val-coltoletters"
+    },
+    {
+     "kind": "val",
+     "name": "lettersToCol",
+     "spec": "val lettersToCol : string -> int option",
+     "doc": "`lettersToCol s` parses A1 column letters into a 1-based column index.\n\n**Example** `lettersToCol \"AA\" = SOME 27`\n\n",
+     "page": "sig/ODF_FORMULA.md#val-letterstocol"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> expr",
+     "doc": "`parse src` parses an OpenFormula string (with optional `of:=` or `=` prefix).\n\n**Example** `case parse \"of:=SUM([.A1:.A3])\" of ECall (\"SUM\", [_]) => true | _ => false`\n\n",
+     "page": "sig/ODF_FORMULA.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : expr -> string",
+     "doc": "`toString e` serializes `e` into canonical OpenFormula syntax (`of:=...`).\n\n**Example** `toString (parse \"of:=SUM([.A1:.B2])\") = \"of:=SUM([.A1:.B2])\"`\n\n",
+     "page": "sig/ODF_FORMULA.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toExcelA1",
+     "spec": "val toExcelA1 : expr -> string",
+     "doc": "`toExcelA1 e` converts an OpenFormula AST into Excel A1 formula syntax (without leading `=`).\n\n**Example** `toExcelA1 (parse \"of:=SUM([.A1:.A5];10)\") = \"SUM(A1:A5,10)\"`\n\n",
+     "page": "sig/ODF_FORMULA.md#val-toexcela1"
+    },
+    {
+     "kind": "val",
+     "name": "fromExcelA1",
+     "spec": "val fromExcelA1 : string -> expr",
+     "doc": "`fromExcelA1 src` parses an Excel A1 formula (with optional leading `=`) into an OpenFormula AST.\n\n**Example** `toString (fromExcelA1 \"SUM(A1:B2, 5)\") = \"of:=SUM([.A1:.B2];5)\"`\n\n",
+     "page": "sig/ODF_FORMULA.md#val-fromexcela1"
+    },
+    {
+     "kind": "val",
+     "name": "shift",
+     "spec": "val shift : {dRow : int, dCol : int} -> expr -> expr",
+     "doc": "`shift {dRow, dCol} e` shifts all non-absolute cell references in `e` by `(dRow, dCol)`.\n\n",
+     "page": "sig/ODF_FORMULA.md#val-shift"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : eval_env -> expr -> value",
+     "doc": "`eval env e` evaluates OpenFormula expression `e` under `env`.\n\n**Example** `case eval {currentSheet = \"Sheet1\", currentCell = {row = 1, col = 1}, nullDate = defaultNullDate, resolveCell = fn _ => VEmpty, resolveName = fn _ => NONE} (parse \"of:=1+2*3\") of VNum r => Real.== (r, 7.0) | _ => false`\n\n",
+     "page": "sig/ODF_FORMULA.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "dateToSerial",
+     "spec": "val dateToSerial : CivilDate.t -> CivilDate.t -> real",
+     "doc": "`dateToSerial nullDate d` converts civil date `d` to an ODF day serial relative to `nullDate`.\n\n",
+     "page": "sig/ODF_FORMULA.md#val-datetoserial"
+    },
+    {
+     "kind": "val",
+     "name": "serialToDate",
+     "spec": "val serialToDate : CivilDate.t -> real -> CivilDate.t",
+     "doc": "`serialToDate nullDate serial` converts an ODF day serial back to a `CivilDate.t`.\n\n",
+     "page": "sig/ODF_FORMULA.md#val-serialtodate"
+    },
+    {
+     "kind": "val",
+     "name": "errorToString",
+     "spec": "val errorToString : formula_error -> string",
+     "doc": "`errorToString e` formats a `formula_error` as `#DIV/0!`, `#VALUE!`, etc.\n\n**Example** `errorToString ErrDiv0 = \"#DIV/0!\"`\n\n",
+     "page": "sig/ODF_FORMULA.md#val-errortostring"
+    }
+   ]
+  },
+  "ODF_MATH": {
+   "doc": "W3C MathML 2.0/3.0 Presentation Markup embedded in ODF (`Object N/content.xml`\nor `.odf`), delegating directly onto `lib/mathml` `MathmlTypes.document`.\n\n",
+   "page": "sig/ODF_MATH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "mathml",
+     "spec": "type mathml = MathmlTypes.document",
+     "doc": "Alias for `MathmlTypes.document`.\n\n",
+     "page": "sig/ODF_MATH.md#type-mathml"
+    },
+    {
+     "kind": "val",
+     "name": "parseDocument",
+     "spec": "val parseDocument : Xml.document -> MathmlTypes.document",
+     "doc": "`parseDocument doc` parses a MathML `<math>` XML document into `MathmlTypes.document`.\n\n",
+     "page": "sig/ODF_MATH.md#val-parsedocument"
+    },
+    {
+     "kind": "val",
+     "name": "writeDocument",
+     "spec": "val writeDocument : MathmlTypes.document -> Xml.document",
+     "doc": "`writeDocument m` serializes `MathmlTypes.document` into a W3C MathML 2.0/3.0 `Xml.document`.\n\n",
+     "page": "sig/ODF_MATH.md#val-writedocument"
+    },
+    {
+     "kind": "val",
+     "name": "toPlainText",
+     "spec": "val toPlainText : MathmlTypes.document -> string",
+     "doc": "`toPlainText m` extracts a readable plain-text approximation of `m`.\n\n**Example** `OdfMath.toPlainText (OdfMath.fromLatex \"\\\\frac{a}{b}\") = \"(a)/(b)\"`\n\n",
+     "page": "sig/ODF_MATH.md#val-toplaintext"
+    },
+    {
+     "kind": "val",
+     "name": "toFontMath",
+     "spec": "val toFontMath : MathmlTypes.document -> FontMath.math_ast",
+     "doc": "`toFontMath m` converts Presentation MathML `m` into `lib/font`'s `FontMath.math_ast`.\n\n",
+     "page": "sig/ODF_MATH.md#val-tofontmath"
+    },
+    {
+     "kind": "val",
+     "name": "fromFontMath",
+     "spec": "val fromFontMath : FontMath.math_ast -> MathmlTypes.document",
+     "doc": "`fromFontMath ast` converts `FontMath.math_ast` into `MathmlTypes.document`.\n\n",
+     "page": "sig/ODF_MATH.md#val-fromfontmath"
+    },
+    {
+     "kind": "val",
+     "name": "fromLatex",
+     "spec": "val fromLatex : string -> MathmlTypes.document",
+     "doc": "`fromLatex src` parses LaTeX math `src` via `lib/mathml` into `MathmlTypes.document`.\n\n**Example** `case #body (OdfMath.fromLatex \"\\\\frac{1}{2}\") of [MathmlTypes.Mfrac _] => true | _ => false`\n\n",
+     "page": "sig/ODF_MATH.md#val-fromlatex"
+    }
+   ]
+  },
+  "ODF_ODP": {
+   "doc": "OASIS ODF Part 3 Presentations (`.odp`, `.otp`, `.fodp`) and Drawings\n(`.odg`, `.otg`, `.fodg`): `<draw:page>` reader, Master Pages, vector shapes\nvia `OdfDraw`/`lib/svg`, speaker notes, SMIL transitions, RELAX-NG-valid\ncreation, and lossless surgical editor.\n\n",
+   "page": "sig/ODF_ODP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "deck",
+     "spec": "type deck",
+     "doc": "An opened ODF presentation or drawing document.\n\n",
+     "page": "sig/ODF_ODP.md#type-deck"
+    },
+    {
+     "kind": "type",
+     "name": "editor",
+     "spec": "type editor",
+     "doc": "A mutable surgical lossless edit session over an `.odp` or `.odg` document.\n\n",
+     "page": "sig/ODF_ODP.md#type-editor"
+    },
+    {
+     "kind": "type",
+     "name": "page",
+     "spec": "type page = {\n  index : int,\n  name : string,\n  masterPageName : string option,\n  layoutName : string option,\n  shapes : OdfDraw.shape list,\n  notes : string option,\n  transition : string option\n}",
+     "doc": "One parsed `<draw:page>` slide or drawing page.\n\n",
+     "page": "sig/ODF_ODP.md#type-page"
+    },
+    {
+     "kind": "val",
+     "name": "fromPackage",
+     "spec": "val fromPackage : OdfPackage.package -> deck",
+     "doc": "`fromPackage pkg` wraps an opened `OdfPackage.package` as a presentation/drawing deck.\n\n",
+     "page": "sig/ODF_ODP.md#val-frompackage"
+    },
+    {
+     "kind": "val",
+     "name": "openBytes",
+     "spec": "val openBytes : Word8Vector.vector -> deck",
+     "doc": "`openBytes bv` opens an `.odp`/`.odg`/`.fodp`/`.fodg` deck from `bv`.\n\n",
+     "page": "sig/ODF_ODP.md#val-openbytes"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> deck",
+     "doc": "`openFile path` opens an `.odp`/`.odg`/`.fodp`/`.fodg` deck from `path`.\n\n",
+     "page": "sig/ODF_ODP.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : deck -> unit",
+     "doc": "`close d` closes the underlying package.\n\n",
+     "page": "sig/ODF_ODP.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "packageOf",
+     "spec": "val packageOf : deck -> OdfPackage.package",
+     "doc": "`packageOf d` returns the underlying `OdfPackage.package`.\n\n",
+     "page": "sig/ODF_ODP.md#val-packageof"
+    },
+    {
+     "kind": "val",
+     "name": "isDrawing",
+     "spec": "val isDrawing : deck -> bool",
+     "doc": "`isDrawing d` is `true` for `.odg`/`.fodg` graphics documents and `false` for `.odp`/`.fodp` presentations.\n\n",
+     "page": "sig/ODF_ODP.md#val-isdrawing"
+    },
+    {
+     "kind": "val",
+     "name": "styleSheet",
+     "spec": "val styleSheet : deck -> OdfStyle.style_sheet",
+     "doc": "`styleSheet d` returns the combined `OdfStyle.style_sheet`.\n\n",
+     "page": "sig/ODF_ODP.md#val-stylesheet"
+    },
+    {
+     "kind": "val",
+     "name": "pages",
+     "spec": "val pages : deck -> page list",
+     "doc": "`pages d` returns all `<draw:page>` slides or drawing pages in order.\n\n",
+     "page": "sig/ODF_ODP.md#val-pages"
+    },
+    {
+     "kind": "val",
+     "name": "pageCount",
+     "spec": "val pageCount : deck -> int",
+     "doc": "`pageCount d` returns the number of pages/slides.\n\n",
+     "page": "sig/ODF_ODP.md#val-pagecount"
+    },
+    {
+     "kind": "val",
+     "name": "extractText",
+     "spec": "val extractText : deck -> string",
+     "doc": "`extractText d` extracts plain text across all pages/slides and speaker notes.\n\n",
+     "page": "sig/ODF_ODP.md#val-extracttext"
+    },
+    {
+     "kind": "val",
+     "name": "createPresentationEditor",
+     "spec": "val createPresentationEditor : {version : OdfNs.odf_version} -> editor",
+     "doc": "`createPresentationEditor {version}` creates a new RELAX-NG-valid `.odp` presentation editor.\n\n",
+     "page": "sig/ODF_ODP.md#val-createpresentationeditor"
+    },
+    {
+     "kind": "val",
+     "name": "createDrawingEditor",
+     "spec": "val createDrawingEditor : {version : OdfNs.odf_version} -> editor",
+     "doc": "`createDrawingEditor {version}` creates a new RELAX-NG-valid `.odg` drawing editor.\n\n",
+     "page": "sig/ODF_ODP.md#val-createdrawingeditor"
+    },
+    {
+     "kind": "val",
+     "name": "editDeck",
+     "spec": "val editDeck : deck -> editor",
+     "doc": "`editDeck d` opens a lossless surgical editor over `d`.\n\n",
+     "page": "sig/ODF_ODP.md#val-editdeck"
+    },
+    {
+     "kind": "val",
+     "name": "editBytes",
+     "spec": "val editBytes : Word8Vector.vector -> editor",
+     "doc": "`editBytes bv` opens a surgical editor over raw `.odp`/`.odg` bytes `bv`.\n\n",
+     "page": "sig/ODF_ODP.md#val-editbytes"
+    },
+    {
+     "kind": "val",
+     "name": "editFile",
+     "spec": "val editFile : string -> editor",
+     "doc": "`editFile path` opens a surgical editor over `.odp`/`.odg` file `path`.\n\n",
+     "page": "sig/ODF_ODP.md#val-editfile"
+    },
+    {
+     "kind": "val",
+     "name": "closeEditor",
+     "spec": "val closeEditor : editor -> unit",
+     "doc": "`closeEditor ed` closes the editor.\n\n",
+     "page": "sig/ODF_ODP.md#val-closeeditor"
+    },
+    {
+     "kind": "val",
+     "name": "packageEditor",
+     "spec": "val packageEditor : editor -> OdfPackage.editor",
+     "doc": "`packageEditor ed` returns the underlying `OdfPackage.editor`.\n\n",
+     "page": "sig/ODF_ODP.md#val-packageeditor"
+    },
+    {
+     "kind": "val",
+     "name": "addBlankPage",
+     "spec": "val addBlankPage : editor -> string -> int",
+     "doc": "`addBlankPage ed name` appends an empty `<draw:page>` and returns its 0-based index.\n\n",
+     "page": "sig/ODF_ODP.md#val-addblankpage"
+    },
+    {
+     "kind": "val",
+     "name": "addTitleAndBodySlide",
+     "spec": "val addTitleAndBodySlide : editor -> {name : string, title : string, bullets : string list, notes : string option} -> int",
+     "doc": "`addTitleAndBodySlide ed {name, title, bullets, notes}` appends a title+body presentation slide and returns its 0-based index.\n\n",
+     "page": "sig/ODF_ODP.md#val-addtitleandbodyslide"
+    },
+    {
+     "kind": "val",
+     "name": "clonePage",
+     "spec": "val clonePage : editor -> {pageIdx : int, newName : string} -> int",
+     "doc": "`clonePage ed {pageIdx, newName}` clones 0-based page `pageIdx` and appends it as `newName`.\n\n",
+     "page": "sig/ODF_ODP.md#val-clonepage"
+    },
+    {
+     "kind": "val",
+     "name": "removePage",
+     "spec": "val removePage : editor -> int -> bool",
+     "doc": "`removePage ed pageIdx` removes 0-based page `pageIdx`.\n\n",
+     "page": "sig/ODF_ODP.md#val-removepage"
+    },
+    {
+     "kind": "val",
+     "name": "reorderPages",
+     "spec": "val reorderPages : editor -> int list -> unit",
+     "doc": "`reorderPages ed newOrder` reorders pages by 0-based index permutation `newOrder`.\n\n",
+     "page": "sig/ODF_ODP.md#val-reorderpages"
+    },
+    {
+     "kind": "val",
+     "name": "setSlideNotes",
+     "spec": "val setSlideNotes : editor -> {pageIdx : int, notes : string} -> bool",
+     "doc": "`setSlideNotes ed {pageIdx, notes}` sets speaker notes on 0-based slide `pageIdx`.\n\n",
+     "page": "sig/ODF_ODP.md#val-setslidenotes"
+    },
+    {
+     "kind": "val",
+     "name": "replaceText",
+     "spec": "val replaceText : editor -> {find : string, replace : string} -> int",
+     "doc": "`replaceText ed {find, replace}` replaces all occurrences of `find` with `replace` across all pages.\n\n",
+     "page": "sig/ODF_ODP.md#val-replacetext"
+    },
+    {
+     "kind": "val",
+     "name": "addRectShape",
+     "spec": "val addRectShape : editor -> {pageIdx : int, name : string, box : OdfDraw.box_mm, text : string option} -> bool",
+     "doc": "`addRectShape ed {pageIdx, name, box, text}` appends a `<draw:rect>` shape onto `pageIdx`.\n\n",
+     "page": "sig/ODF_ODP.md#val-addrectshape"
+    },
+    {
+     "kind": "val",
+     "name": "addPathShape",
+     "spec": "val addPathShape : editor -> {pageIdx : int, name : string, box : OdfDraw.box_mm, viewBox : string, svgD : string} -> bool",
+     "doc": "`addPathShape ed {pageIdx, name, box, viewBox, svgD}` appends a `<draw:path>` with `svg:d` onto `pageIdx`.\n\n",
+     "page": "sig/ODF_ODP.md#val-addpathshape"
+    },
+    {
+     "kind": "val",
+     "name": "addImage",
+     "spec": "val addImage : editor -> {pageIdx : int, box : OdfDraw.box_mm, bytes : Word8Vector.vector} -> string option",
+     "doc": "`addImage ed {pageIdx, box, bytes}` embeds PNG/JPEG/TIFF bytes under `Pictures/` and appends a `<draw:frame>` onto `pageIdx`.\n\n",
+     "page": "sig/ODF_ODP.md#val-addimage"
+    },
+    {
+     "kind": "val",
+     "name": "commitToBytes",
+     "spec": "val commitToBytes : OdfPackage.write_options -> editor -> Word8Vector.vector",
+     "doc": "`commitToBytes opts ed` commits `ed` to `.odp`/`.odg` ZIP bytes.\n\n",
+     "page": "sig/ODF_ODP.md#val-committobytes"
+    },
+    {
+     "kind": "val",
+     "name": "commitToFile",
+     "spec": "val commitToFile : OdfPackage.write_options -> editor -> string -> unit",
+     "doc": "`commitToFile opts ed path` writes `ed` to `path`.\n\n",
+     "page": "sig/ODF_ODP.md#val-committofile"
+    },
+    {
+     "kind": "val",
+     "name": "commitAtomic",
+     "spec": "val commitAtomic : OdfPackage.write_options -> editor -> string -> unit",
+     "doc": "`commitAtomic opts ed path` atomically replaces `path`.\n\n",
+     "page": "sig/ODF_ODP.md#val-commitatomic"
+    },
+    {
+     "kind": "val",
+     "name": "commitToFlatXml",
+     "spec": "val commitToFlatXml : editor -> Xml.document",
+     "doc": "`commitToFlatXml ed` serializes `ed` as Flat XML `.fodp`/`.fodg`.\n\n",
+     "page": "sig/ODF_ODP.md#val-committoflatxml"
+    }
+   ]
+  },
+  "ODF_ODS": {
+   "doc": "OASIS ODF Part 3 Spreadsheets (`.ods`, `.ots`, `.fods`): all 8\n`office:value-type`s, bounded repetition defense, `<table:null-date>`,\nnamed expressions, OpenFormula evaluation with cycle detection,\nRELAX-NG-valid creation, and lossless surgical updating with automatic\n`table:number-rows-repeated` / `table:number-columns-repeated` splitting.\n\n",
+   "page": "sig/ODF_ODS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "workbook",
+     "spec": "type workbook",
+     "doc": "An opened ODF spreadsheet workbook.\n\n",
+     "page": "sig/ODF_ODS.md#type-workbook"
+    },
+    {
+     "kind": "type",
+     "name": "editor",
+     "spec": "type editor",
+     "doc": "A mutable lossless surgical edit session over an ODF spreadsheet.\n\n",
+     "page": "sig/ODF_ODS.md#type-editor"
+    },
+    {
+     "kind": "datatype",
+     "name": "cell_value",
+     "spec": "datatype cell_value =\n    CellEmpty\n  | CellFloat of real\n  | CellPercentage of real\n  | CellCurrency of {amount : real, currency : string}\n  | CellDate of string\n  | CellTime of DateTime.duration\n  | CellBool of bool\n  | CellString of string",
+     "doc": "Typed ODF cell value covering all 8 `office:value-type` kinds.\n\n",
+     "page": "sig/ODF_ODS.md#type-cell_value"
+    },
+    {
+     "kind": "type",
+     "name": "cell",
+     "spec": "type cell = {\n  row : int,\n  col : int,\n  value : cell_value,\n  formula : string option,\n  displayText : string,\n  styleName : string option,\n  colSpan : int,\n  rowSpan : int,\n  annotation : string option\n}",
+     "doc": "One parsed spreadsheet cell at 1-based `(row, col)`.\n\n",
+     "page": "sig/ODF_ODS.md#type-cell"
+    },
+    {
+     "kind": "type",
+     "name": "sheet_info",
+     "spec": "type sheet_info = {\n  index : int,\n  name : string,\n  protected : bool\n}",
+     "doc": "Sheet metadata summary.\n\n",
+     "page": "sig/ODF_ODS.md#type-sheet_info"
+    },
+    {
+     "kind": "type",
+     "name": "named_expr",
+     "spec": "type named_expr = {\n  name : string,\n  expression : string,\n  baseCell : string option\n}",
+     "doc": "Named expression or named range (`<table:named-expressions>`).\n\n",
+     "page": "sig/ODF_ODS.md#type-named_expr"
+    },
+    {
+     "kind": "type",
+     "name": "read_limits",
+     "spec": "type read_limits = {\n  maxExpandedCells : int,\n  maxExpandedRows : int\n}",
+     "doc": "Limits protecting against 17-billion-cell repetition bombs.\n\n",
+     "page": "sig/ODF_ODS.md#type-read_limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadLimits",
+     "spec": "val defaultReadLimits : read_limits",
+     "doc": "Default safe spreadsheet expansion limits.\n\n**Example** `#maxExpandedCells defaultReadLimits > 0`\n\n",
+     "page": "sig/ODF_ODS.md#val-defaultreadlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromPackage",
+     "spec": "val fromPackage : OdfPackage.package -> workbook",
+     "doc": "`fromPackage pkg` wraps an opened `OdfPackage.package` as a workbook.\n\n",
+     "page": "sig/ODF_ODS.md#val-frompackage"
+    },
+    {
+     "kind": "val",
+     "name": "openBytes",
+     "spec": "val openBytes : Word8Vector.vector -> workbook",
+     "doc": "`openBytes bv` opens an `.ods` or `.fods` workbook from `bv`.\n\n",
+     "page": "sig/ODF_ODS.md#val-openbytes"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> workbook",
+     "doc": "`openFile path` opens an `.ods` or `.fods` workbook from `path`.\n\n",
+     "page": "sig/ODF_ODS.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : workbook -> unit",
+     "doc": "`close wb` closes the underlying package.\n\n",
+     "page": "sig/ODF_ODS.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "packageOf",
+     "spec": "val packageOf : workbook -> OdfPackage.package",
+     "doc": "`packageOf wb` returns the underlying `OdfPackage.package`.\n\n",
+     "page": "sig/ODF_ODS.md#val-packageof"
+    },
+    {
+     "kind": "val",
+     "name": "nullDateOf",
+     "spec": "val nullDateOf : workbook -> CivilDate.t",
+     "doc": "`nullDateOf wb` returns the workbook's `<table:null-date>` epoch (default `1899-12-30`).\n\n",
+     "page": "sig/ODF_ODS.md#val-nulldateof"
+    },
+    {
+     "kind": "val",
+     "name": "sheets",
+     "spec": "val sheets : workbook -> sheet_info list",
+     "doc": "`sheets wb` returns metadata for all worksheets in order.\n\n",
+     "page": "sig/ODF_ODS.md#val-sheets"
+    },
+    {
+     "kind": "val",
+     "name": "sheetNames",
+     "spec": "val sheetNames : workbook -> string list",
+     "doc": "`sheetNames wb` returns worksheet names in order.\n\n",
+     "page": "sig/ODF_ODS.md#val-sheetnames"
+    },
+    {
+     "kind": "val",
+     "name": "namedExpressions",
+     "spec": "val namedExpressions : workbook -> named_expr list",
+     "doc": "`namedExpressions wb` returns all workbook-level `<table:named-range>` and `<table:named-expression>` entries.\n\n",
+     "page": "sig/ODF_ODS.md#val-namedexpressions"
+    },
+    {
+     "kind": "val",
+     "name": "styleSheet",
+     "spec": "val styleSheet : workbook -> OdfStyle.style_sheet",
+     "doc": "`styleSheet wb` returns the combined `OdfStyle.style_sheet`.\n\n",
+     "page": "sig/ODF_ODS.md#val-stylesheet"
+    },
+    {
+     "kind": "val",
+     "name": "dataStyles",
+     "spec": "val dataStyles : workbook -> OdfDataStyle.registry",
+     "doc": "`dataStyles wb` returns the compiled `OdfDataStyle.registry`.\n\n",
+     "page": "sig/ODF_ODS.md#val-datastyles"
+    },
+    {
+     "kind": "val",
+     "name": "readSheetCellsWith",
+     "spec": "val readSheetCellsWith : read_limits -> workbook * string -> cell list",
+     "doc": "`readSheetCellsWith limits (wb, sheetName)` reads all non-empty cells of `sheetName` safely under `limits`.\n\n",
+     "page": "sig/ODF_ODS.md#val-readsheetcellswith"
+    },
+    {
+     "kind": "val",
+     "name": "readSheetCells",
+     "spec": "val readSheetCells : workbook * string -> cell list",
+     "doc": "`readSheetCells (wb, sheetName)` reads all non-empty cells of `sheetName` under `defaultReadLimits`.\n\n",
+     "page": "sig/ODF_ODS.md#val-readsheetcells"
+    },
+    {
+     "kind": "val",
+     "name": "readCell",
+     "spec": "val readCell : workbook * string * int * int -> cell option",
+     "doc": "`readCell (wb, sheetName, row, col)` reads the cell at 1-based `(row, col)` (returning `NONE` if empty).\n\n",
+     "page": "sig/ODF_ODS.md#val-readcell"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateCell",
+     "spec": "val evaluateCell : workbook * string * int * int -> OdfFormula.value",
+     "doc": "`evaluateCell (wb, sheetName, row, col)` evaluates the cell's OpenFormula (or returns its literal value) with cycle detection.\n\n",
+     "page": "sig/ODF_ODS.md#val-evaluatecell"
+    },
+    {
+     "kind": "val",
+     "name": "extractText",
+     "spec": "val extractText : workbook -> string",
+     "doc": "`extractText wb` extracts tab/newline-separated plain text of all sheets.\n\n",
+     "page": "sig/ODF_ODS.md#val-extracttext"
+    },
+    {
+     "kind": "val",
+     "name": "createEditor",
+     "spec": "val createEditor : {version : OdfNs.odf_version} -> editor",
+     "doc": "`createEditor {version}` creates a new RELAX-NG-valid ODF spreadsheet editor.\n\n",
+     "page": "sig/ODF_ODS.md#val-createeditor"
+    },
+    {
+     "kind": "val",
+     "name": "editWorkbook",
+     "spec": "val editWorkbook : workbook -> editor",
+     "doc": "`editWorkbook wb` opens a lossless surgical editor over `wb`.\n\n",
+     "page": "sig/ODF_ODS.md#val-editworkbook"
+    },
+    {
+     "kind": "val",
+     "name": "editBytes",
+     "spec": "val editBytes : Word8Vector.vector -> editor",
+     "doc": "`editBytes bv` opens a surgical editor over `.ods`/`.fods` bytes `bv`.\n\n",
+     "page": "sig/ODF_ODS.md#val-editbytes"
+    },
+    {
+     "kind": "val",
+     "name": "editFile",
+     "spec": "val editFile : string -> editor",
+     "doc": "`editFile path` opens a surgical editor over `.ods`/`.fods` file `path`.\n\n",
+     "page": "sig/ODF_ODS.md#val-editfile"
+    },
+    {
+     "kind": "val",
+     "name": "closeEditor",
+     "spec": "val closeEditor : editor -> unit",
+     "doc": "`closeEditor ed` closes the editor.\n\n",
+     "page": "sig/ODF_ODS.md#val-closeeditor"
+    },
+    {
+     "kind": "val",
+     "name": "packageEditor",
+     "spec": "val packageEditor : editor -> OdfPackage.editor",
+     "doc": "`packageEditor ed` returns the underlying `OdfPackage.editor`.\n\n",
+     "page": "sig/ODF_ODS.md#val-packageeditor"
+    },
+    {
+     "kind": "val",
+     "name": "addSheet",
+     "spec": "val addSheet : editor -> string -> unit",
+     "doc": "`addSheet ed name` appends a new empty worksheet named `name`.\n\n",
+     "page": "sig/ODF_ODS.md#val-addsheet"
+    },
+    {
+     "kind": "val",
+     "name": "renameSheet",
+     "spec": "val renameSheet : editor -> {from : string, to : string} -> bool",
+     "doc": "`renameSheet ed {from, to}` renames worksheet `from` to `to`.\n\n",
+     "page": "sig/ODF_ODS.md#val-renamesheet"
+    },
+    {
+     "kind": "val",
+     "name": "removeSheet",
+     "spec": "val removeSheet : editor -> string -> bool",
+     "doc": "`removeSheet ed name` deletes worksheet `name`.\n\n",
+     "page": "sig/ODF_ODS.md#val-removesheet"
+    },
+    {
+     "kind": "val",
+     "name": "setCell",
+     "spec": "val setCell : editor -> {sheet : string, row : int, col : int, value : cell_value} -> unit",
+     "doc": "`setCell ed {sheet, row, col, value}` sets 1-based `(row, col)` to `value`, automatically splitting any repeated rows or columns.\n\n",
+     "page": "sig/ODF_ODS.md#val-setcell"
+    },
+    {
+     "kind": "val",
+     "name": "setFormula",
+     "spec": "val setFormula : editor -> {sheet : string, row : int, col : int, formula : string, cachedValue : cell_value option} -> unit",
+     "doc": "`setFormula ed {sheet, row, col, formula, cachedValue}` sets an OpenFormula (`of:=...`) and optional cached value at `(row, col)`.\n\n",
+     "page": "sig/ODF_ODS.md#val-setformula"
+    },
+    {
+     "kind": "val",
+     "name": "clearCell",
+     "spec": "val clearCell : editor -> {sheet : string, row : int, col : int} -> unit",
+     "doc": "`clearCell ed {sheet, row, col}` clears `(row, col)` to empty.\n\n",
+     "page": "sig/ODF_ODS.md#val-clearcell"
+    },
+    {
+     "kind": "val",
+     "name": "addComment",
+     "spec": "val addComment : editor -> {sheet : string, row : int, col : int, creator : string, text : string} -> unit",
+     "doc": "`addComment ed {sheet, row, col, creator, text}` attaches an `<office:annotation>` comment to `(row, col)`.\n\n",
+     "page": "sig/ODF_ODS.md#val-addcomment"
+    },
+    {
+     "kind": "val",
+     "name": "setNamedRange",
+     "spec": "val setNamedRange : editor -> {name : string, range : string, baseCell : string} -> unit",
+     "doc": "`setNamedRange ed {name, range, baseCell}` adds or updates a `<table:named-range>` entry.\n\n",
+     "page": "sig/ODF_ODS.md#val-setnamedrange"
+    },
+    {
+     "kind": "val",
+     "name": "recalculate",
+     "spec": "val recalculate : editor -> int",
+     "doc": "`recalculate ed` evaluates all OpenFormula cells across all sheets and refreshes their cached values and display text.\n\n",
+     "page": "sig/ODF_ODS.md#val-recalculate"
+    },
+    {
+     "kind": "val",
+     "name": "commitToBytes",
+     "spec": "val commitToBytes : OdfPackage.write_options -> editor -> Word8Vector.vector",
+     "doc": "`commitToBytes opts ed` commits `ed` to ODF `.ods` bytes.\n\n",
+     "page": "sig/ODF_ODS.md#val-committobytes"
+    },
+    {
+     "kind": "val",
+     "name": "commitToFile",
+     "spec": "val commitToFile : OdfPackage.write_options -> editor -> string -> unit",
+     "doc": "`commitToFile opts ed path` writes `ed` to `path`.\n\n",
+     "page": "sig/ODF_ODS.md#val-committofile"
+    },
+    {
+     "kind": "val",
+     "name": "commitAtomic",
+     "spec": "val commitAtomic : OdfPackage.write_options -> editor -> string -> unit",
+     "doc": "`commitAtomic opts ed path` atomically replaces `path`.\n\n",
+     "page": "sig/ODF_ODS.md#val-commitatomic"
+    },
+    {
+     "kind": "val",
+     "name": "commitToFlatXml",
+     "spec": "val commitToFlatXml : editor -> Xml.document",
+     "doc": "`commitToFlatXml ed` serializes `ed` as Flat XML `.fods`.\n\n",
+     "page": "sig/ODF_ODS.md#val-committoflatxml"
+    }
+   ]
+  },
+  "ODF_ODS_STREAM": {
+   "doc": "Constant-memory (\\$O(1)\\$) streaming `.ods` spreadsheet reader and writer.\n\nStreams arbitrarily large `.ods` files via 4 KiB chunked `Zip.streamEntry`\n\\-\\> `XmlStream.pushDecoder` (never expanding trailing empty repeated rows or\ncells, enforcing `maxExpandedCells` against repetition bombs) and writes\nhuge `.ods` workbooks directly via `XmlStream.writerToByteSink` \\-\\> `ZipStream`\nwith entry-0 `mimetype` at exact byte offset 30.\n\n",
+   "page": "sig/ODF_ODS_STREAM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "stream_cell",
+     "spec": "type stream_cell = {\n  col : int,\n  value : OdfOds.cell_value,\n  formula : string option,\n  displayText : string\n}",
+     "doc": "One streamed spreadsheet cell at 1-based `col`.\n\n",
+     "page": "sig/ODF_ODS_STREAM.md#type-stream_cell"
+    },
+    {
+     "kind": "type",
+     "name": "stream_row",
+     "spec": "type stream_row = {\n  sheetName : string,\n  row : int,\n  cells : stream_cell list\n}",
+     "doc": "One streamed spreadsheet row (1-based `row`).\n\n",
+     "page": "sig/ODF_ODS_STREAM.md#type-stream_row"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Mutable constant-memory streaming `.ods` writer.\n\n",
+     "page": "sig/ODF_ODS_STREAM.md#type-writer"
+    },
+    {
+     "kind": "type",
+     "name": "sheet_writer",
+     "spec": "type sheet_writer",
+     "doc": "Active streaming worksheet handle inside a `writer`.\n\n",
+     "page": "sig/ODF_ODS_STREAM.md#type-sheet_writer"
+    },
+    {
+     "kind": "val",
+     "name": "foldRows",
+     "spec": "val foldRows : OdfOds.read_limits -> OdfPackage.package -> (stream_row * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldRows lim pkg f init` streams every non-empty row across all sheets of `pkg` in \\$O(1)\\$ memory.\n\n",
+     "page": "sig/ODF_ODS_STREAM.md#val-foldrows"
+    },
+    {
+     "kind": "val",
+     "name": "appRows",
+     "spec": "val appRows : OdfOds.read_limits -> OdfPackage.package -> (stream_row -> unit) -> unit",
+     "doc": "`appRows lim pkg f` streams every non-empty row across all sheets of `pkg` to `f`.\n\n",
+     "page": "sig/ODF_ODS_STREAM.md#val-approws"
+    },
+    {
+     "kind": "val",
+     "name": "writeToFile",
+     "spec": "val writeToFile : {version : OdfNs.odf_version, zipOptions : Zip.write_options} -> string -> writer",
+     "doc": "`writeToFile {version, zipOptions} path` opens a constant-memory streaming `.ods` writer to `path`.\n\n",
+     "page": "sig/ODF_ODS_STREAM.md#val-writetofile"
+    },
+    {
+     "kind": "val",
+     "name": "writeToBytes",
+     "spec": "val writeToBytes : {version : OdfNs.odf_version, zipOptions : Zip.write_options} -> writer * (unit -> Word8Vector.vector)",
+     "doc": "`writeToBytes {version, zipOptions}` creates an in-memory streaming `.ods` writer and finalizer.\n\n",
+     "page": "sig/ODF_ODS_STREAM.md#val-writetobytes"
+    },
+    {
+     "kind": "val",
+     "name": "beginSheet",
+     "spec": "val beginSheet : writer -> string -> sheet_writer",
+     "doc": "`beginSheet w name` opens a new `<table:table>` worksheet in `w` and returns its `sheet_writer`.\n\n",
+     "page": "sig/ODF_ODS_STREAM.md#val-beginsheet"
+    },
+    {
+     "kind": "val",
+     "name": "writeRow",
+     "spec": "val writeRow : sheet_writer -> OdfOds.cell_value list -> unit",
+     "doc": "`writeRow sw cells` streams one `<table:table-row>` of typed cell values into `sw`.\n\n",
+     "page": "sig/ODF_ODS_STREAM.md#val-writerow"
+    },
+    {
+     "kind": "val",
+     "name": "endSheet",
+     "spec": "val endSheet : sheet_writer -> unit",
+     "doc": "`endSheet sw` closes the active worksheet.\n\n",
+     "page": "sig/ODF_ODS_STREAM.md#val-endsheet"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` closes content.xml, writes `META-INF/manifest.xml`, and finalizes the `.ods` ZIP archive.\n\n",
+     "page": "sig/ODF_ODS_STREAM.md#val-finishwriter"
+    }
+   ]
+  },
+  "ODF_ODT": {
+   "doc": "OASIS ODF Part 3 Text Documents (`.odt`, `.ott`, `.fodt`, `.odm`):\nexact section 6.1.2 `<text:s>`/`<text:tab/>`/`<text:line-break/>` whitespace\ncodec, rich block reader, RELAX-NG-valid creator, and preservation-first\nlossless surgical editor over `OdfPackage.editor`.\n\n",
+   "page": "sig/ODF_ODT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document",
+     "doc": "An opened ODF text document.\n\n",
+     "page": "sig/ODF_ODT.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "editor",
+     "spec": "type editor",
+     "doc": "A mutable surgical lossless edit session over an ODF text document.\n\n",
+     "page": "sig/ODF_ODT.md#type-editor"
+    },
+    {
+     "kind": "type",
+     "name": "table_cell",
+     "spec": "type table_cell = {\n  text : string,\n  colSpan : int,\n  rowSpan : int,\n  styleName : string option\n}",
+     "doc": "One cell inside an ODF `<table:table>`.\n\n",
+     "page": "sig/ODF_ODT.md#type-table_cell"
+    },
+    {
+     "kind": "datatype",
+     "name": "block",
+     "spec": "datatype block =\n    Heading of {level : int, text : string, styleName : string option}\n  | Paragraph of {text : string, styleName : string option}\n  | ListBlock of {items : string list, styleName : string option}\n  | TableBlock of {name : string option, rows : table_cell list list}\n  | SectionBlock of {name : string, blocks : block list}\n  | OtherBlock of Xml.element",
+     "doc": "Top-level block inside `<office:text>`.\n\n",
+     "page": "sig/ODF_ODT.md#type-block"
+    },
+    {
+     "kind": "type",
+     "name": "note",
+     "spec": "type note = {\n  id : string option,\n  isEndnote : bool,\n  citation : string option,\n  text : string\n}",
+     "doc": "A parsed `<text:note>` footnote or endnote.\n\n",
+     "page": "sig/ODF_ODT.md#type-note"
+    },
+    {
+     "kind": "type",
+     "name": "annotation",
+     "spec": "type annotation = {\n  creator : string option,\n  date : string option,\n  text : string\n}",
+     "doc": "A parsed `<office:annotation>` comment.\n\n",
+     "page": "sig/ODF_ODT.md#type-annotation"
+    },
+    {
+     "kind": "type",
+     "name": "tracked_change",
+     "spec": "type tracked_change = {\n  id : string,\n  kind : string,\n  creator : string option,\n  date : string option\n}",
+     "doc": "A parsed `<text:changed-region>` tracked change.\n\n",
+     "page": "sig/ODF_ODT.md#type-tracked_change"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWhitespaceNodes",
+     "spec": "val decodeWhitespaceNodes : Xml.node list -> string",
+     "doc": "`decodeWhitespaceNodes nodes` decodes ODF section 6.1.2 text nodes,\n`<text:s>`, `<text:tab/>`, and `<text:line-break/>` into plain text.\n\n**Example** `decodeWhitespaceNodes (encodeWhitespaceNodes \"a   b\\tc\\nd\") = \"a   b\\tc\\nd\"`\n\n",
+     "page": "sig/ODF_ODT.md#val-decodewhitespacenodes"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWhitespaceNodes",
+     "spec": "val encodeWhitespaceNodes : string -> Xml.node list",
+     "doc": "`encodeWhitespaceNodes s` encodes plain text `s` into ODF section 6.1.2\nXML nodes using `<text:s text:c=\"...\"/>`, `<text:tab/>`, and `<text:line-break/>`.\n\n",
+     "page": "sig/ODF_ODT.md#val-encodewhitespacenodes"
+    },
+    {
+     "kind": "val",
+     "name": "fromPackage",
+     "spec": "val fromPackage : OdfPackage.package -> document",
+     "doc": "`fromPackage pkg` wraps an opened `OdfPackage.package` as a text document.\n\n",
+     "page": "sig/ODF_ODT.md#val-frompackage"
+    },
+    {
+     "kind": "val",
+     "name": "openBytes",
+     "spec": "val openBytes : Word8Vector.vector -> document",
+     "doc": "`openBytes bv` opens an `.odt` or `.fodt` document from `bv`.\n\n",
+     "page": "sig/ODF_ODT.md#val-openbytes"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> document",
+     "doc": "`openFile path` opens an `.odt` or `.fodt` document from `path`.\n\n",
+     "page": "sig/ODF_ODT.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : document -> unit",
+     "doc": "`close doc` closes the underlying package.\n\n",
+     "page": "sig/ODF_ODT.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "packageOf",
+     "spec": "val packageOf : document -> OdfPackage.package",
+     "doc": "`packageOf doc` returns the underlying `OdfPackage.package`.\n\n",
+     "page": "sig/ODF_ODT.md#val-packageof"
+    },
+    {
+     "kind": "val",
+     "name": "styleSheet",
+     "spec": "val styleSheet : document -> OdfStyle.style_sheet",
+     "doc": "`styleSheet doc` returns the combined `OdfStyle.style_sheet`.\n\n",
+     "page": "sig/ODF_ODT.md#val-stylesheet"
+    },
+    {
+     "kind": "val",
+     "name": "bodyBlocks",
+     "spec": "val bodyBlocks : document -> block list",
+     "doc": "`bodyBlocks doc` returns all top-level blocks in `<office:text>`.\n\n",
+     "page": "sig/ODF_ODT.md#val-bodyblocks"
+    },
+    {
+     "kind": "val",
+     "name": "headers",
+     "spec": "val headers : document -> string list",
+     "doc": "`headers doc` extracts plain text of master-page headers from styles.xml.\n\n",
+     "page": "sig/ODF_ODT.md#val-headers"
+    },
+    {
+     "kind": "val",
+     "name": "footers",
+     "spec": "val footers : document -> string list",
+     "doc": "`footers doc` extracts plain text of master-page footers from styles.xml.\n\n",
+     "page": "sig/ODF_ODT.md#val-footers"
+    },
+    {
+     "kind": "val",
+     "name": "notes",
+     "spec": "val notes : document -> note list",
+     "doc": "`notes doc` extracts all footnotes and endnotes in content.xml.\n\n",
+     "page": "sig/ODF_ODT.md#val-notes"
+    },
+    {
+     "kind": "val",
+     "name": "annotations",
+     "spec": "val annotations : document -> annotation list",
+     "doc": "`annotations doc` extracts all `<office:annotation>` comments.\n\n",
+     "page": "sig/ODF_ODT.md#val-annotations"
+    },
+    {
+     "kind": "val",
+     "name": "trackedChanges",
+     "spec": "val trackedChanges : document -> tracked_change list",
+     "doc": "`trackedChanges doc` extracts all `<text:changed-region>` records.\n\n",
+     "page": "sig/ODF_ODT.md#val-trackedchanges"
+    },
+    {
+     "kind": "val",
+     "name": "userFields",
+     "spec": "val userFields : document -> (string * string) list",
+     "doc": "`userFields doc` returns all `(name, value)` pairs from `<text:user-field-decls>`.\n\n",
+     "page": "sig/ODF_ODT.md#val-userfields"
+    },
+    {
+     "kind": "val",
+     "name": "extractText",
+     "spec": "val extractText : document -> string",
+     "doc": "`extractText doc` extracts full document plain text in reading order.\n\n",
+     "page": "sig/ODF_ODT.md#val-extracttext"
+    },
+    {
+     "kind": "val",
+     "name": "createEditor",
+     "spec": "val createEditor : {version : OdfNs.odf_version} -> editor",
+     "doc": "`createEditor {version}` creates a new RELAX-NG-valid ODF text document editor.\n\n",
+     "page": "sig/ODF_ODT.md#val-createeditor"
+    },
+    {
+     "kind": "val",
+     "name": "editDocument",
+     "spec": "val editDocument : document -> editor",
+     "doc": "`editDocument doc` opens a lossless surgical editor over `doc`.\n\n",
+     "page": "sig/ODF_ODT.md#val-editdocument"
+    },
+    {
+     "kind": "val",
+     "name": "editBytes",
+     "spec": "val editBytes : Word8Vector.vector -> editor",
+     "doc": "`editBytes bv` opens a lossless surgical editor over raw `.odt`/`.fodt` bytes `bv`.\n\n",
+     "page": "sig/ODF_ODT.md#val-editbytes"
+    },
+    {
+     "kind": "val",
+     "name": "editFile",
+     "spec": "val editFile : string -> editor",
+     "doc": "`editFile path` opens a lossless surgical editor over `.odt`/`.fodt` file `path`.\n\n",
+     "page": "sig/ODF_ODT.md#val-editfile"
+    },
+    {
+     "kind": "val",
+     "name": "closeEditor",
+     "spec": "val closeEditor : editor -> unit",
+     "doc": "`closeEditor ed` closes the editor.\n\n",
+     "page": "sig/ODF_ODT.md#val-closeeditor"
+    },
+    {
+     "kind": "val",
+     "name": "packageEditor",
+     "spec": "val packageEditor : editor -> OdfPackage.editor",
+     "doc": "`packageEditor ed` exposes the underlying `OdfPackage.editor` for metadata/signing/encryption.\n\n",
+     "page": "sig/ODF_ODT.md#val-packageeditor"
+    },
+    {
+     "kind": "val",
+     "name": "appendHeading",
+     "spec": "val appendHeading : editor -> {level : int, text : string, styleName : string option} -> unit",
+     "doc": "`appendHeading ed {level, text, styleName}` appends `<text:h>` to `<office:text>`.\n\n",
+     "page": "sig/ODF_ODT.md#val-appendheading"
+    },
+    {
+     "kind": "val",
+     "name": "appendParagraph",
+     "spec": "val appendParagraph : editor -> {text : string, styleName : string option} -> unit",
+     "doc": "`appendParagraph ed {text, styleName}` appends `<text:p>` with section 6.1.2 whitespace encoding.\n\n",
+     "page": "sig/ODF_ODT.md#val-appendparagraph"
+    },
+    {
+     "kind": "val",
+     "name": "appendList",
+     "spec": "val appendList : editor -> {items : string list, styleName : string option} -> unit",
+     "doc": "`appendList ed {items, styleName}` appends a `<text:list>` block.\n\n",
+     "page": "sig/ODF_ODT.md#val-appendlist"
+    },
+    {
+     "kind": "val",
+     "name": "appendTable",
+     "spec": "val appendTable : editor -> {name : string, rows : string list list} -> unit",
+     "doc": "`appendTable ed {name, rows}` appends a `<table:table>` block.\n\n",
+     "page": "sig/ODF_ODT.md#val-appendtable"
+    },
+    {
+     "kind": "val",
+     "name": "setTableCellText",
+     "spec": "val setTableCellText : editor -> {tableIdx : int, row : int, col : int, text : string} -> bool",
+     "doc": "`setTableCellText ed {tableIdx, row, col, text}` surgically updates one cell (0-based) inside a table.\n\n",
+     "page": "sig/ODF_ODT.md#val-settablecelltext"
+    },
+    {
+     "kind": "val",
+     "name": "replaceText",
+     "spec": "val replaceText : editor -> {find : string, replace : string} -> int",
+     "doc": "`replaceText ed {find, replace}` replaces all occurrences of `find` with `replace` across body paragraphs/headings/tables, returning replacement count.\n\n",
+     "page": "sig/ODF_ODT.md#val-replacetext"
+    },
+    {
+     "kind": "val",
+     "name": "setUserField",
+     "spec": "val setUserField : editor -> {name : string, value : string} -> unit",
+     "doc": "`setUserField ed {name, value}` sets or adds a `<text:user-field-decl>` and updates matching `<text:user-field-get>` elements.\n\n",
+     "page": "sig/ODF_ODT.md#val-setuserfield"
+    },
+    {
+     "kind": "val",
+     "name": "addImage",
+     "spec": "val addImage : editor -> {bytes : Word8Vector.vector, widthMm : real option, heightMm : real option, caption : string option} -> string",
+     "doc": "`addImage ed {bytes, widthMm, heightMm, caption}` embeds a PNG/JPEG/TIFF image under `Pictures/` and appends a `<draw:frame>` paragraph.\n\n",
+     "page": "sig/ODF_ODT.md#val-addimage"
+    },
+    {
+     "kind": "val",
+     "name": "addMath",
+     "spec": "val addMath : editor -> {formula : OdfMath.mathml, widthMm : real, heightMm : real} -> string",
+     "doc": "`addMath ed {formula, widthMm, heightMm}` embeds a MathML formula subdocument (`Object N/content.xml`) and appends a `<draw:frame>` paragraph.\n\n",
+     "page": "sig/ODF_ODT.md#val-addmath"
+    },
+    {
+     "kind": "val",
+     "name": "addAnnotation",
+     "spec": "val addAnnotation : editor -> {creator : string, date : string option, text : string} -> unit",
+     "doc": "`addAnnotation ed {creator, date, text}` appends an `<office:annotation>` paragraph.\n\n",
+     "page": "sig/ODF_ODT.md#val-addannotation"
+    },
+    {
+     "kind": "val",
+     "name": "addFootnote",
+     "spec": "val addFootnote : editor -> {id : string, citation : string, text : string} -> unit",
+     "doc": "`addFootnote ed {id, citation, text}` appends a footnote inside a paragraph.\n\n",
+     "page": "sig/ODF_ODT.md#val-addfootnote"
+    },
+    {
+     "kind": "val",
+     "name": "setHeader",
+     "spec": "val setHeader : editor -> string -> unit",
+     "doc": "`setHeader ed text` sets the default master-page header text in styles.xml.\n\n",
+     "page": "sig/ODF_ODT.md#val-setheader"
+    },
+    {
+     "kind": "val",
+     "name": "setFooter",
+     "spec": "val setFooter : editor -> string -> unit",
+     "doc": "`setFooter ed text` sets the default master-page footer text in styles.xml.\n\n",
+     "page": "sig/ODF_ODT.md#val-setfooter"
+    },
+    {
+     "kind": "val",
+     "name": "acceptAllChanges",
+     "spec": "val acceptAllChanges : editor -> unit",
+     "doc": "`acceptAllChanges ed` accepts all tracked insertions and removes tracked deletions.\n\n",
+     "page": "sig/ODF_ODT.md#val-acceptallchanges"
+    },
+    {
+     "kind": "val",
+     "name": "rejectAllChanges",
+     "spec": "val rejectAllChanges : editor -> unit",
+     "doc": "`rejectAllChanges ed` removes tracked insertions and restores tracked deletions.\n\n",
+     "page": "sig/ODF_ODT.md#val-rejectallchanges"
+    },
+    {
+     "kind": "val",
+     "name": "commitToBytes",
+     "spec": "val commitToBytes : OdfPackage.write_options -> editor -> Word8Vector.vector",
+     "doc": "`commitToBytes opts ed` commits `ed` to ODF `.odt` bytes.\n\n",
+     "page": "sig/ODF_ODT.md#val-committobytes"
+    },
+    {
+     "kind": "val",
+     "name": "commitToFile",
+     "spec": "val commitToFile : OdfPackage.write_options -> editor -> string -> unit",
+     "doc": "`commitToFile opts ed path` writes `ed` to `path`.\n\n",
+     "page": "sig/ODF_ODT.md#val-committofile"
+    },
+    {
+     "kind": "val",
+     "name": "commitAtomic",
+     "spec": "val commitAtomic : OdfPackage.write_options -> editor -> string -> unit",
+     "doc": "`commitAtomic opts ed path` atomically replaces `path`.\n\n",
+     "page": "sig/ODF_ODT.md#val-commitatomic"
+    },
+    {
+     "kind": "val",
+     "name": "commitToFlatXml",
+     "spec": "val commitToFlatXml : editor -> Xml.document",
+     "doc": "`commitToFlatXml ed` serializes `ed` as Flat XML `.fodt`.\n\n",
+     "page": "sig/ODF_ODT.md#val-committoflatxml"
+    }
+   ]
+  },
+  "ODF_STYLE": {
+   "doc": "ODF Part 3 sections 16-20 Style Registry, Inheritance Cascade\n(`default-style -> parent-style -> automatic-style`), Master Pages,\nPage Layouts, List Styles, and Font Face Declarations.\n\n",
+   "page": "sig/ODF_STYLE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "style_family",
+     "spec": "datatype style_family =\n    FamParagraph | FamText | FamSection | FamTable | FamTableColumn\n  | FamTableRow | FamTableCell | FamGraphic | FamPresentation\n  | FamDrawingPage | FamChart | FamRuby | FamOther of string",
+     "doc": "ODF `style:family` categories.\n\n",
+     "page": "sig/ODF_STYLE.md#type-style_family"
+    },
+    {
+     "kind": "type",
+     "name": "text_props",
+     "spec": "type text_props = {\n  fontName : string option,\n  fontSizePt : real option,\n  bold : bool option,\n  italic : bool option,\n  underline : string option,\n  strike : string option,\n  color : Color.t option,\n  backgroundColor : Color.t option,\n  language : string option,\n  country : string option\n}",
+     "doc": "Resolved text formatting properties (`<style:text-properties>`).\n\n",
+     "page": "sig/ODF_STYLE.md#type-text_props"
+    },
+    {
+     "kind": "type",
+     "name": "para_props",
+     "spec": "type para_props = {\n  align : string option,\n  marginTopPt : real option,\n  marginBottomPt : real option,\n  marginLeftPt : real option,\n  marginRightPt : real option,\n  textIndentPt : real option,\n  lineHeight : string option,\n  breakBefore : string option,\n  keepWithNext : bool option,\n  backgroundColor : Color.t option\n}",
+     "doc": "Resolved paragraph formatting properties (`<style:paragraph-properties>`).\n\n",
+     "page": "sig/ODF_STYLE.md#type-para_props"
+    },
+    {
+     "kind": "type",
+     "name": "page_layout",
+     "spec": "type page_layout = {\n  name : string,\n  widthMm : real,\n  heightMm : real,\n  landscape : bool,\n  marginTopMm : real,\n  marginBottomMm : real,\n  marginLeftMm : real,\n  marginRightMm : real\n}",
+     "doc": "Parsed `<style:page-layout>` geometry in millimeters.\n\n",
+     "page": "sig/ODF_STYLE.md#type-page_layout"
+    },
+    {
+     "kind": "type",
+     "name": "master_page",
+     "spec": "type master_page = {\n  name : string,\n  pageLayoutName : string option,\n  nextStyleName : string option,\n  headerXml : Xml.element option,\n  footerXml : Xml.element option\n}",
+     "doc": "Parsed `<style:master-page>` entry with optional header/footer XML.\n\n",
+     "page": "sig/ODF_STYLE.md#type-master_page"
+    },
+    {
+     "kind": "type",
+     "name": "style_def",
+     "spec": "type style_def = {\n  name : string,\n  displayName : string option,\n  family : style_family,\n  parentStyleName : string option,\n  dataStyleName : string option,\n  masterPageName : string option,\n  isDefault : bool,\n  isAutomatic : bool,\n  textProps : text_props,\n  paraProps : para_props,\n  raw : Xml.element option\n}",
+     "doc": "One named, automatic, or default `<style:style>` / `<style:default-style>` definition.\n\n",
+     "page": "sig/ODF_STYLE.md#type-style_def"
+    },
+    {
+     "kind": "type",
+     "name": "style_sheet",
+     "spec": "type style_sheet",
+     "doc": "Combined immutable stylesheet indexed across styles.xml and content.xml.\n\n",
+     "page": "sig/ODF_STYLE.md#type-style_sheet"
+    },
+    {
+     "kind": "val",
+     "name": "emptyTextProps",
+     "spec": "val emptyTextProps : text_props",
+     "doc": "Empty text properties record.\n\n",
+     "page": "sig/ODF_STYLE.md#val-emptytextprops"
+    },
+    {
+     "kind": "val",
+     "name": "emptyParaProps",
+     "spec": "val emptyParaProps : para_props",
+     "doc": "Empty paragraph properties record.\n\n",
+     "page": "sig/ODF_STYLE.md#val-emptyparaprops"
+    },
+    {
+     "kind": "val",
+     "name": "emptyStyleSheet",
+     "spec": "val emptyStyleSheet : style_sheet",
+     "doc": "Empty stylesheet with no styles, page layouts, or master pages.\n\n**Example** `null (pageLayouts emptyStyleSheet) andalso null (masterPages emptyStyleSheet)`\n\n",
+     "page": "sig/ODF_STYLE.md#val-emptystylesheet"
+    },
+    {
+     "kind": "val",
+     "name": "parseStyleSheet",
+     "spec": "val parseStyleSheet : {stylesXml : Xml.document option, contentXml : Xml.document option} -> style_sheet",
+     "doc": "`parseStyleSheet {stylesXml, contentXml}` parses all styles, default styles,\npage layouts, and master pages from styles.xml and content.xml.\n\n",
+     "page": "sig/ODF_STYLE.md#val-parsestylesheet"
+    },
+    {
+     "kind": "val",
+     "name": "findStyle",
+     "spec": "val findStyle : style_sheet * style_family * string -> style_def option",
+     "doc": "`findStyle (sheet, fam, name)` looks up a named or automatic style in family `fam`.\n\n",
+     "page": "sig/ODF_STYLE.md#val-findstyle"
+    },
+    {
+     "kind": "val",
+     "name": "resolveTextProps",
+     "spec": "val resolveTextProps : style_sheet * style_family * string option -> text_props",
+     "doc": "`resolveTextProps (sheet, fam, nameOpt)` resolves the full inheritance cascade\n`default-style -> parent-style* -> style` for text properties.\n\n",
+     "page": "sig/ODF_STYLE.md#val-resolvetextprops"
+    },
+    {
+     "kind": "val",
+     "name": "resolveParaProps",
+     "spec": "val resolveParaProps : style_sheet * string option -> para_props",
+     "doc": "`resolveParaProps (sheet, nameOpt)` resolves the full inheritance cascade\nfor paragraph properties.\n\n",
+     "page": "sig/ODF_STYLE.md#val-resolveparaprops"
+    },
+    {
+     "kind": "val",
+     "name": "pageLayouts",
+     "spec": "val pageLayouts : style_sheet -> page_layout list",
+     "doc": "`pageLayouts sheet` returns all parsed `<style:page-layout>` definitions.\n\n",
+     "page": "sig/ODF_STYLE.md#val-pagelayouts"
+    },
+    {
+     "kind": "val",
+     "name": "masterPages",
+     "spec": "val masterPages : style_sheet -> master_page list",
+     "doc": "`masterPages sheet` returns all parsed `<style:master-page>` definitions.\n\n",
+     "page": "sig/ODF_STYLE.md#val-masterpages"
+    },
+    {
+     "kind": "val",
+     "name": "familyToString",
+     "spec": "val familyToString : style_family -> string",
+     "doc": "`familyToString f` formats `f` as its ODF `style:family` attribute string.\n\n**Example** `familyToString FamParagraph = \"paragraph\"`\n\n",
+     "page": "sig/ODF_STYLE.md#val-familytostring"
+    }
+   ]
+  },
+  "ODF_VALIDATE": {
+   "doc": "Three-tier OASIS ODF validator:\n\\- Tier 1: Package (`mimetype` offset 30, `META-INF/manifest.xml`, encryption, XMLDSig/XAdES)\n\\- Tier 2: Semantic &amp; security audit (external `xlink:href` links, StarBasic/Python macros, event listeners)\n\\- Tier 3: Direct pure-SML OASIS ODF RELAX NG schema validation via `lib/relaxng` (`RelaxNg.schema`)\n\n",
+   "page": "sig/ODF_VALIDATE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "severity",
+     "spec": "datatype severity = Error | Warning | Info",
+     "doc": "Diagnostic severity.\n\n",
+     "page": "sig/ODF_VALIDATE.md#type-severity"
+    },
+    {
+     "kind": "type",
+     "name": "diagnostic",
+     "spec": "type diagnostic = {\n  severity : severity,\n  code : string,\n  entry : string option,\n  message : string\n}",
+     "doc": "One validation diagnostic.\n\n",
+     "page": "sig/ODF_VALIDATE.md#type-diagnostic"
+    },
+    {
+     "kind": "type",
+     "name": "report",
+     "spec": "type report = {\n  valid : bool,\n  diagnostics : diagnostic list\n}",
+     "doc": "Full validation report.\n\n",
+     "page": "sig/ODF_VALIDATE.md#type-report"
+    },
+    {
+     "kind": "type",
+     "name": "security_audit",
+     "spec": "type security_audit = {\n  isEncrypted : bool,\n  hasMacros : bool,\n  macroEntries : string list,\n  externalLinks : string list,\n  signatures : XmlDsig.verify_result list\n}",
+     "doc": "Security audit summary of an ODF package.\n\n",
+     "page": "sig/ODF_VALIDATE.md#type-security_audit"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : OdfPackage.package -> report",
+     "doc": "`validate pkg` runs Tier 1 (package/manifest/signatures) and Tier 2 (semantic) validation on `pkg`.\n\n",
+     "page": "sig/ODF_VALIDATE.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "validateWithRelaxNg",
+     "spec": "val validateWithRelaxNg : {\n  contentSchema : RelaxNg.schema option,\n  manifestSchema : RelaxNg.schema option\n} -> OdfPackage.package -> report",
+     "doc": "`validateWithRelaxNg {contentSchema, manifestSchema} pkg` runs Tiers 1 &amp; 2\nplus Tier 3 direct pure-SML RELAX NG schema validation via `lib/relaxng`.\n\n",
+     "page": "sig/ODF_VALIDATE.md#val-validatewithrelaxng"
+    },
+    {
+     "kind": "val",
+     "name": "auditSecurity",
+     "spec": "val auditSecurity : OdfPackage.package -> security_audit",
+     "doc": "`auditSecurity pkg` inspects encryption, embedded `Basic/`/`Scripts/` macros, external `xlink:href` links, and XMLDSig/XAdES signatures.\n\n",
+     "page": "sig/ODF_VALIDATE.md#val-auditsecurity"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Odf": "ODF",
+  "OdfChart": "ODF_CHART",
+  "OdfDataStyle": "ODF_DATA_STYLE",
+  "OdfDraw": "ODF_DRAW",
+  "OdfFormula": "ODF_FORMULA",
+  "OdfMath": "ODF_MATH",
+  "OdfOdp": "ODF_ODP",
+  "OdfOds": "ODF_ODS",
+  "OdfOdsStream": "ODF_ODS_STREAM",
+  "OdfOdt": "ODF_ODT",
+  "OdfStyle": "ODF_STYLE",
+  "OdfValidate": "ODF_VALIDATE"
+ }
+}

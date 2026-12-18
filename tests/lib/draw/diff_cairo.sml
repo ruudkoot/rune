@@ -67,7 +67,6 @@ struct
   fun testCairoDifferential () =
     let
       val dir = mkTempDir "rune-draw-cairo"
-      val book = FontBook.default ()
 
       (* Case 1: Filled cubic Bezier shape *)
       val bezContours =
@@ -76,7 +75,7 @@ struct
             P.cubicTo (G.pt (10.0, 85.0), G.pt (10.0, 25.0), G.pt (60.0, 12.0)) (
               P.cubicTo (G.pt (110.0, 25.0), G.pt (110.0, 85.0), G.pt (60.0, 108.0)) (
                 P.moveTo (G.pt (60.0, 12.0)) P.empty))))
-      val img1 = DrawRaster.rasterize (book, opts72) {
+      val img1 = DrawRaster.rasterize opts72 {
         widthPt = 120.0, heightPt = 120.0, background = SOME Color.white,
         root = Draw.Fill {contours = bezContours, rule = Draw.NonZero,
                           paint = Draw.Solid (Color.fromRgb8 (25, 70, 180))}
@@ -85,12 +84,12 @@ struct
 
       (* Case 2a & 2b: 5-point star NonZero vs EvenOdd *)
       val starC = P.polygon (Vector.fromList (starPts (60.0, 60.0, 48.0)))
-      val img2nz = DrawRaster.rasterize (book, opts72) {
+      val img2nz = DrawRaster.rasterize opts72 {
         widthPt = 120.0, heightPt = 120.0, background = SOME Color.white,
         root = Draw.Fill {contours = starC, rule = Draw.NonZero,
                           paint = Draw.Solid (Color.fromRgb8 (200, 30, 50))}
       }
-      val img2eo = DrawRaster.rasterize (book, opts72) {
+      val img2eo = DrawRaster.rasterize opts72 {
         widthPt = 120.0, heightPt = 120.0, background = SOME Color.white,
         root = Draw.Fill {contours = starC, rule = Draw.EvenOdd,
                           paint = Draw.Solid (Color.fromRgb8 (200, 30, 50))}
@@ -104,7 +103,7 @@ struct
       val zig3 = P.polyline (Vector.fromList [G.pt (15.0, 85.0), G.pt (45.0, 72.0), G.pt (75.0, 85.0)])
       val dashCurve = [[G.SegCubic (G.pt (15.0, 110.0), G.pt (45.0, 92.0), G.pt (85.0, 128.0), G.pt (115.0, 108.0))]]
       val acuteMiter = P.polyline (Vector.fromList [G.pt (90.0, 20.0), G.pt (115.0, 35.0), G.pt (90.0, 42.0)])
-      val img3 = DrawRaster.rasterize (book, opts72) {
+      val img3 = DrawRaster.rasterize opts72 {
         widthPt = 130.0, heightPt = 130.0, background = SOME Color.white,
         root = Draw.Group [
           Draw.Stroke {contours = zig1,
@@ -127,7 +126,7 @@ struct
       val () = writeBytes (dir ^ "/c3_strokes.rgba", Image.toCompactBytes img3)
 
       (* Case 4: Linear & radial gradients (InterpSrgb matches Cairo sRGB gradient ramp) *)
-      val img4 = DrawRaster.rasterize (book, opts72) {
+      val img4 = DrawRaster.rasterize opts72 {
         widthPt = 120.0, heightPt = 120.0, background = SOME Color.white,
         root = Draw.Group [
           Draw.Fill {
@@ -156,7 +155,7 @@ struct
       val () = writeBytes (dir ^ "/c4_gradients.rgba", Image.toCompactBytes img4)
 
       (* Case 5: Alpha compositing on transparent canvas (exact alpha parity + linear RGB check) *)
-      val img5 = DrawRaster.rasterize (book, opts72) {
+      val img5 = DrawRaster.rasterize opts72 {
         widthPt = 100.0, heightPt = 100.0, background = NONE,
         root = Draw.Group [
           Draw.Fill {contours = P.rect {minX = 15.0, minY = 15.0, maxX = 75.0, maxY = 75.0},
@@ -170,7 +169,7 @@ struct
       val () = writeBytes (dir ^ "/c5_alpha.rgba", Image.toCompactBytes img5)
 
       (* Case 6: Circular Clip over diagonal bars *)
-      val img6 = DrawRaster.rasterize (book, opts72) {
+      val img6 = DrawRaster.rasterize opts72 {
         widthPt = 100.0, heightPt = 100.0, background = SOME Color.white,
         root = Draw.Clip {
           contours = P.circle (G.pt (50.0, 50.0), 38.0),

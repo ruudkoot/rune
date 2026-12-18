@@ -111,7 +111,8 @@ struct
       val boundarySpace = ref BoundaryStrip
 
       fun curPos () : XmlPos.pos = {
-        byteOffset = !pos,
+        byteOffset = IntInf.fromInt (!pos),
+        bitOffset = 0,
         line = !line,
         column = !col
       }

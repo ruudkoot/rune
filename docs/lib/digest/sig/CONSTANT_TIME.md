@@ -1,12 +1,12 @@
 # signature CONSTANT_TIME
 
-[Digests](../README.md) &rsaquo; Digests &rsaquo; **CONSTANT_TIME**
+[Digests](../README.md) &rsaquo; Cryptography and digests &rsaquo; **CONSTANT_TIME**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 2 of 2 entries documented |
+| Documentation | 9 of 9 entries documented |
 | Tests | not listed |
 | Source | [lib/digest/constant\_time\_sig.sml](../../../../lib/digest/constant_time_sig.sml) |
 
@@ -19,9 +19,10 @@ structure ConstantTime :> CONSTANT_TIME
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ConstantTime`](../str/ConstantTime.md) | ConstantTime: constant-time byte-sequence equality. | [lib/digest/constant\_time.sml](../../../../lib/digest/constant_time.sml) |
+| [`ConstantTime`](../str/ConstantTime.md) | ConstantTime: constant-time byte-sequence equality and branchless selection primitives (docs/plans/lib/pki.md, M1). | [lib/digest/constant\_time.sml](../../../../lib/digest/constant_time.sml) |
 
-Constant-time byte-sequence comparison avoiding early-exit timing leaks.
+Constant-time byte-sequence comparison and branchless selection primitives
+avoiding early-exit and secret-dependent branch timing leaks.
 
 ## Interface
 
@@ -30,6 +31,13 @@ signature CONSTANT_TIME =
 sig
   val <a href="#val-equal">equal</a> : string * string -&gt; bool
   val <a href="#val-equalbytes">equalBytes</a> : Word8Vector.vector * Word8Vector.vector -&gt; bool
+  val <a href="#val-iszerobyte">isZeroByte</a> : Word8.word -&gt; Word8.word
+  val <a href="#val-iszeroint">isZeroInt</a> : int -&gt; int
+  val <a href="#val-isnonzeroint">isNonZeroInt</a> : int -&gt; int
+  val <a href="#val-selectbyte">selectByte</a> : Word8.word * Word8.word * Word8.word -&gt; Word8.word
+  val <a href="#val-selectword32">selectWord32</a> : Word32.word * Word32.word * Word32.word -&gt; Word32.word
+  val <a href="#val-selectword64">selectWord64</a> : Word64.word * Word64.word * Word64.word -&gt; Word64.word
+  val <a href="#val-lessthanu32">lessThanU32</a> : Word32.word * Word32.word -&gt; Word32.word
 end
 </pre>
 
@@ -50,6 +58,76 @@ val equalBytes : Word8Vector.vector * Word8Vector.vector -> bool
 ```
 
 `equalBytes (a, b)` tests [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector) equality inspecting every byte when lengths match.
+
+### <a name="val-iszerobyte"></a>`isZeroByte`
+
+```sml
+val isZeroByte : Word8.word -> Word8.word
+```
+
+`isZeroByte b` returns `0w1` if `b = 0w0`, else `0w0`, without secret-dependent branches.
+
+**Example** `ConstantTime.isZeroByte 0w0 = 0w1 andalso ConstantTime.isZeroByte 0w7 = 0w0`
+
+### <a name="val-iszeroint"></a>`isZeroInt`
+
+```sml
+val isZeroInt : int -> int
+```
+
+`isZeroInt n` returns `1` if `n = 0`, else `0` without secret-dependent branches.
+
+**Example** `ConstantTime.isZeroInt 0 = 1 andalso ConstantTime.isZeroInt 5 = 0`
+
+### <a name="val-isnonzeroint"></a>`isNonZeroInt`
+
+```sml
+val isNonZeroInt : int -> int
+```
+
+`isNonZeroInt n` returns `1` if `n <> 0`, else `0`.
+
+**Example** `ConstantTime.isNonZeroInt 0 = 0 andalso ConstantTime.isNonZeroInt 3 = 1`
+
+### <a name="val-selectbyte"></a>`selectByte`
+
+```sml
+val selectByte : Word8.word * Word8.word * Word8.word -> Word8.word
+```
+
+`selectByte (cond, a, b)` returns `a` when `cond = 0w1` and `b` when `cond = 0w0`.
+
+**Example** `ConstantTime.selectByte (0w1, 0wxAA, 0wx55) = 0wxAA andalso ConstantTime.selectByte (0w0, 0wxAA, 0wx55) = 0wx55`
+
+### <a name="val-selectword32"></a>`selectWord32`
+
+```sml
+val selectWord32 : Word32.word * Word32.word * Word32.word -> Word32.word
+```
+
+`selectWord32 (cond, a, b)` returns `a` when `cond = 0w1` and `b` when `cond = 0w0`.
+
+**Example** `ConstantTime.selectWord32 (0w1, 0w10, 0w20) = 0w10`
+
+### <a name="val-selectword64"></a>`selectWord64`
+
+```sml
+val selectWord64 : Word64.word * Word64.word * Word64.word -> Word64.word
+```
+
+`selectWord64 (cond, a, b)` returns `a` when `cond = 0w1` and `b` when `cond = 0w0`.
+
+**Example** `ConstantTime.selectWord64 (0w0, 0w10, 0w20) = 0w20`
+
+### <a name="val-lessthanu32"></a>`lessThanU32`
+
+```sml
+val lessThanU32 : Word32.word * Word32.word -> Word32.word
+```
+
+`lessThanU32 (a, b)` returns `0w1` if unsigned `a < b`, else `0w0`.
+
+**Example** `ConstantTime.lessThanU32 (0w3, 0w5) = 0w1 andalso ConstantTime.lessThanU32 (0w5, 0w5) = 0w0`
 
 ---
 

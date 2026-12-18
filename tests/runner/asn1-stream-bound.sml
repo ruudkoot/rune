@@ -33,17 +33,17 @@ struct
         if !sentChunks < targetChunks then
           (sentChunks := !sentChunks + 1;
            totalBytes := !totalBytes + chunkLen;
-           SOME chunkBytes)
+           SOME (Word8VectorSlice.full chunkBytes))
         else NONE
 
       val cfg = Asn1Config.withLimits Asn1Config.unlimited Asn1Config.cer
       val r = Asn1Stream.fromChunks cfg refill
       val (starts, prims, bytesSeen) =
         Asn1Stream.fold
-          (fn (Asn1Stream.StartConstructed _, (s, p, b)) => (s + 1, p, b)
-            | (Asn1Stream.Primitive {bytes, ...}, (s, p, b)) => (s, p + 1, b + Word8Vector.length bytes)
-            | (Asn1Stream.PrimitiveChunk {bytes, ...}, (s, p, b)) => (s, p + 1, b + Word8Vector.length bytes)
-            | (_, acc) => acc)
+          (fn (Asn1Stream.StartConstructed _, _, (s, p, b)) => (s + 1, p, b)
+            | (Asn1Stream.Primitive {bytes, ...}, _, (s, p, b)) => (s, p + 1, b + Word8Vector.length bytes)
+            | (Asn1Stream.PrimitiveChunk {bytes, ...}, _, (s, p, b)) => (s, p + 1, b + Word8Vector.length bytes)
+            | (_, _, acc) => acc)
           (0, 0, 0) r
       val expectedRecords = targetChunks * recsPerChunk
       val ok =

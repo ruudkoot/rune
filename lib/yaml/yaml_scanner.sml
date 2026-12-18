@@ -95,7 +95,7 @@ struct
   }
 
   fun curPos (s : state) : YamlPos.pos =
-    {byteOffset = #baseOffset s + #pos s, line = #line s, column = #col s}
+    {byteOffset = IntInf.fromInt (#baseOffset s + #pos s), bitOffset = 0, line = #line s, column = #col s}
 
   fun mkSpan (src : string option, p1 : YamlPos.pos, p2 : YamlPos.pos) : YamlPos.span =
     {source = src, startPos = p1, endPos = p2}
@@ -976,7 +976,7 @@ struct
                   val endP = curPos (!(#st sc))
                   val () =
                     if #reportComments (!(#st sc)) then
-                      pushToken (sc, (Comment {text = CharBuf.contents cb, inline = isInline},
+                      pushToken (sc, (Comment {text = CharBuf.toString cb, inline = isInline},
                                       mkSpan (#source s, startP, endP)))
                     else ()
                 in
@@ -1024,7 +1024,7 @@ struct
             scanName ()
           end
       val () = scanName ()
-      val dirName = CharBuf.contents nameCb
+      val dirName = CharBuf.toString nameCb
       val () =
         if String.size dirName = 0 then
           scanError (!(#st sc), YamlPos.Directive, "D001", "empty directive name after '%'")
@@ -1058,7 +1058,7 @@ struct
               SOME c => if Ascii.isDigit c then (forwardAscii (sc, 1); CharBuf.pushChar (cb, c); loop ()) else ()
             | NONE => ()
           val () = loop ()
-          val s = CharBuf.contents cb
+          val s = CharBuf.toString cb
         in
           if String.size s = 0 then
             scanError (!(#st sc), YamlPos.Directive, "D003", "expected decimal digits in %YAML directive")
@@ -1129,7 +1129,7 @@ struct
               in
                 scanHandle ()
               end
-          val handleName = CharBuf.contents hCb
+          val handleName = CharBuf.toString hCb
           val () =
             if not (isBlankAt (sc, 0)) then
               scanError (!(#st sc), YamlPos.Directive, "D011", "expected whitespace after %TAG handle")
@@ -1144,7 +1144,7 @@ struct
                 scanPrefix ()
               end
           val () = scanPrefix ()
-          val prefix = CharBuf.contents pCb
+          val prefix = CharBuf.toString pCb
           val () =
             if String.size prefix = 0 then
               scanError (!(#st sc), YamlPos.Directive, "D012", "empty prefix in %TAG directive")
@@ -1186,7 +1186,7 @@ struct
               end
           end
       val () = loop ()
-      val name = CharBuf.contents cb
+      val name = CharBuf.toString cb
       val () =
         if String.size name = 0 then
           scanError (!(#st sc), if isAnchor then YamlPos.Anchor else YamlPos.Alias, "A001",
@@ -1218,7 +1218,7 @@ struct
       val n = String.size s
       val cb = CharBuf.new n
       fun loop i =
-        if i >= n then CharBuf.contents cb
+        if i >= n then CharBuf.toString cb
         else if String.sub (s, i) = #"%" then
           if i + 2 >= n then
             scanError (!(#st sc), YamlPos.Tag, "T001", "incomplete percent-escape in tag")
@@ -1258,7 +1258,7 @@ struct
                 else scanError (!(#st sc), YamlPos.Tag, "T003", "invalid character in verbatim tag")
             | NONE => scanError (!(#st sc), YamlPos.Tag, "T004", "unterminated verbatim tag")
           val () = loop ()
-          val uri = CharBuf.contents cb
+          val uri = CharBuf.toString cb
           val () =
             if String.size uri = 0 orelse uri = "!" orelse uri = "+" then
               scanError (!(#st sc), YamlPos.Tag, "T005", "empty or invalid verbatim tag")
@@ -1293,7 +1293,7 @@ struct
                   else scanError (!(#st sc), YamlPos.Tag, "T007", "invalid character in tag")
               | NONE => ()
           val () = scanFirst ()
-          val part1 = CharBuf.contents cb
+          val part1 = CharBuf.toString cb
           val (handleName, rawSuffix) =
             if !sawBang then
               let
@@ -1313,7 +1313,7 @@ struct
                         else scanError (!(#st sc), YamlPos.Tag, "T007", "invalid character in tag suffix")
                     | NONE => ()
                 val () = scanSuf ()
-                val suf = CharBuf.contents sCb
+                val suf = CharBuf.toString sCb
                 val () =
                   if String.size suf = 0 then
                     scanError (!(#st sc), YamlPos.Tag, "T009", "empty suffix after tag handle")
@@ -1447,7 +1447,7 @@ struct
       val indentN = !contentIndent
       val outCb = CharBuf.new 64
       val trailingBreaks = CharBuf.new 16
-      val () = pushScalarStr (sc, trailingBreaks, CharBuf.contents leadingBreaks)
+      val () = pushScalarStr (sc, trailingBreaks, CharBuf.toString leadingBreaks)
       val hadContent = ref false
       val prevMoreIndented = ref false
       val prevLineBreak = ref ""
@@ -1491,7 +1491,7 @@ struct
                 val isMoreIndented =
                   isFolded andalso (peekByteAt (sc, 0) = 0x20 orelse peekByteAt (sc, 0) = 0x09)
                 (* Flush pending breaks before this content line *)
-                val tb = CharBuf.contents trailingBreaks
+                val tb = CharBuf.toString trailingBreaks
                 val () = CharBuf.clear trailingBreaks
                 val () =
                   if not (!hadContent) then
@@ -1549,14 +1549,14 @@ struct
             (if !hadContent then
                pushScalarStr (sc, outCb, if String.size (!prevLineBreak) > 0 then !prevLineBreak else "\n")
              else ();
-             pushScalarStr (sc, outCb, CharBuf.contents trailingBreaks))
+             pushScalarStr (sc, outCb, CharBuf.toString trailingBreaks))
 
       val endP = curPos (!(#st sc))
       val () = if #column endP > 1 then setLastEndedWithSpace (sc, true) else ()
       val style = if isFolded then YamlSchema.Folded else YamlSchema.Literal
     in
       pushToken (sc, (Scalar {
-        value = CharBuf.contents outCb,
+        value = CharBuf.toString outCb,
         style = style,
         chomp = !chomp,
         plainImplicit = false,
@@ -1622,7 +1622,7 @@ struct
 
       fun flushSpaces () =
         if CharBuf.length spacesCb > 0 then
-          (pushScalarStr (sc, outCb, CharBuf.contents spacesCb); CharBuf.clear spacesCb)
+          (pushScalarStr (sc, outCb, CharBuf.toString spacesCb); CharBuf.clear spacesCb)
         else ()
 
       fun checkQuotedLineIndent () =
@@ -1672,7 +1672,7 @@ struct
           val () = skipFollowing ()
         in
           if !extraBreaks = 0 then pushScalarChar (sc, outCb, #" ")
-          else pushScalarStr (sc, outCb, CharBuf.contents breaksCb)
+          else pushScalarStr (sc, outCb, CharBuf.toString breaksCb)
         end
 
       fun loop () =
@@ -1776,7 +1776,7 @@ struct
         else ()
     in
       pushToken (sc, (Scalar {
-        value = CharBuf.contents outCb,
+        value = CharBuf.toString outCb,
         style = if isDouble then YamlSchema.DoubleQuoted else YamlSchema.SingleQuoted,
         chomp = YamlSchema.Clip,
         plainImplicit = false,
@@ -1828,8 +1828,8 @@ struct
                       in
                         if CharBuf.length breaksCb > 0 orelse CharBuf.length spacesCb > 0 then
                           let
-                            val brks = CharBuf.contents breaksCb
-                            val spcs = CharBuf.contents spacesCb
+                            val brks = CharBuf.toString breaksCb
+                            val spcs = CharBuf.toString spacesCb
                             val () = CharBuf.clear breaksCb
                             val () = CharBuf.clear spacesCb
                           in
@@ -1857,8 +1857,8 @@ struct
                           let val (_, bytes) = forwardCp sc in
                             if CharBuf.length breaksCb > 0 orelse CharBuf.length spacesCb > 0 then
                               let
-                                val brks = CharBuf.contents breaksCb
-                                val spcs = CharBuf.contents spacesCb
+                                val brks = CharBuf.toString breaksCb
+                                val spcs = CharBuf.toString spacesCb
                                 val () = CharBuf.clear breaksCb
                                 val () = CharBuf.clear spacesCb
                               in
@@ -1942,7 +1942,7 @@ struct
         else ()
     in
       pushToken (sc, (Scalar {
-        value = CharBuf.contents outCb,
+        value = CharBuf.toString outCb,
         style = YamlSchema.Plain,
         chomp = YamlSchema.Clip,
         plainImplicit = true,

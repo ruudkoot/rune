@@ -1,6 +1,6 @@
 # structure Shards
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; [Structures](../structures.md) &rsaquo; **Shards**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **Shards**
 
 |  |  |
 | --- | --- |

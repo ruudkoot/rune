@@ -12,7 +12,7 @@ intro.ns.tycls	1.4	An identifier must not name both a type constructor and a cla
 intro.ns.free	1.4	These are the only constraints: Int may be a module, a class and a constructor in one scope	static	accept	a program doing so, with the Prelude's type Int hidden, compiles	hand	Supported		
 lex.notation	2.1	Notational conventions for the lexical syntax; whitespace explicit, no implicit space between juxtaposed symbols	lex	none	metalanguage; the productions below are the rows. Nothing to meet (ruling 49): metalanguage, the notation of the productions; the lexical rows hold rhc to the productions written in it.	hand	Supported		
 lex.unicode.charset	2.1	Haskell uses the Unicode character set	lex	run	a non-ASCII character in a string literal has its code point at run time	hand	Supported		
-lex.unicode.properties	2.1	The syntax depends on properties of Unicode characters as defined by the Unicode consortium	lex	run	uniSmall, uniLarge, uniSymbol, uniDigit, uniWhite are each decided by the character's general category; one test character per class	hand	Supported		
+lex.unicode.properties	2.1	The syntax depends on properties of Unicode characters as defined by the Unicode consortium	lex	run	uniSmall, uniLarge, uniSymbol, uniDigit are each decided by the character's general category, and uniWhite by the property White_Space (R159); one test character per class	hand	Supported		
 lex.unicode.newversions	2.1	Compilers are expected to use new versions of Unicode as they appear	lex	run	an expectation with no version or date; reference [11] says 3.0; rhc must pin one; see readings.md. E9's test was none; ruling 49 makes it a run (tests/hs/lang/lex.unicode.encoding): rhc follows Unicode 18.0.0, lib/unicode's version, so letters new in Unicode 16.0 are letters to the lexer and to Char (R5 in readings.md).	hand	Supported	R5	
 lex.unicode.encoding	2.1	The Report never says how source text is encoded as bytes	lex	run	a silence, not a clause: rhc must choose; see readings.md. E9's test was none; ruling 49 makes it a run (tests/hs/lang/lex.unicode.encoding): rhc reads its source text as UTF-8 (R5 in readings.md).	hand	Supported	R5	
 lex.program	2.2	program -> {lexeme | whitespace}	lex	accept	any mix of lexemes and whitespace tokenises	hand	Supported		
@@ -41,7 +41,7 @@ lex.white.newline.ff	2.2	formfeed is a newline	lex	accept	layout treats the next
 lex.white.vertab	2.2	a vertical tab is whitechar	lex	accept	separates lexemes; 9.3 does not say how it moves the column: see readings.md	hand	Supported	R4	
 lex.white.space	2.2	a space is whitechar	lex	accept	token dump	hand	Supported		
 lex.white.tab	2.2	a horizontal tab is whitechar	lex	accept	token dump	hand	Supported		
-lex.white.uniwhite	2.2	uniWhite: any Unicode character defined as whitespace is whitechar	lex	accept	U+00A0 and U+2003 between lexemes; "defined as whitespace" is not a category: see readings.md	hand	Supported	R4	
+lex.white.uniwhite	2.2	uniWhite: any Unicode character defined as whitespace is whitechar	lex	accept	U+00A0 and U+2003 between lexemes; "defined as whitespace" is not a category but Unicode's property White_Space, which adds U+0085, U+2028 and U+2029, none a newline, and every space separator between lexemes: see readings.md	hand	Supported	R4 R159	
 lex.delimiter	2.2	Any kind of whitespace is a proper delimiter for lexemes	lex	accept	`case` and `x` split by each whitechar and by a comment	hand	Supported		
 lex.munch.rule	2.2	Maximal munch: at each point the longest lexeme satisfying the production is read	lex	accept	token dump on the cases below	hand	Supported		
 lex.munch.cases	2.2	case is reserved, cases is not	lex	accept	`cases` is a varid and may be bound	hand	Supported		
@@ -359,7 +359,7 @@ exp.op.paren	3.2	Parentheses convert an operator symbol to an ordinary identifie
 exp.op.paren.foldr	3.2	foldr (*) 1 xs is equivalent to foldr (\x y -> x*y) 1 xs	dynamic	run	value	hand	Supported		
 exp.op.nofixity.paren	3.2	An operator in parentheses is an ordinary identifier, so its fixity has no effect	syntax	run	f (+) (*) parses as an application of three	hand	Supported		
 tr.lit.int	3.2	The integer literal i is equivalent to fromInteger i	dynamic	run	user Num instance sees the call; see readings.md: read literally the identity does not terminate, as i on the right is an Integer constant the kernel must hold	hand	Supported	R14	
-tr.lit.float	3.2	The floating literal f is equivalent to fromRational (n Ratio.% d)	dynamic	run	user Fractional instance sees the call; see readings.md: Ratio.% is not in the Prelude though 3 says free names are	hand	Supported	R14	
+tr.lit.float	3.2	The floating literal f is equivalent to fromRational (n Ratio.% d)	dynamic	run	user Fractional instance sees the call; see readings.md: Ratio.% is not in the Prelude though 3 says free names are	hand	Supported	R14 R162	
 tr.lit.float.exact	3.2	n and d are chosen so that n/d = f, exactly	dynamic	run	(0.1 :: Rational) == 1 % 10; a literal of many digits keeps them all at Rational	hand	Supported		
 exp.lit.int.value	3.2	An integer literal denotes an Integer value before conversion, of any size	dynamic	run	a literal past 2^64 at Integer, its exact digits	hand	Supported		
 exp.lit.int.anybase	3.2	Octal and hexadecimal literals are integer literals and convert the same way	dynamic	run	0o17 and 0xF at a user Num instance	hand	Supported		
@@ -1222,14 +1222,14 @@ prog.main.name	5	A program must contain a module called Main	module	reject	link 
 prog.main.export	5	Module Main must export the value main	module	reject	module Main () where main = return (): refused	hand	Supported		
 prog.main.defined	5	Module Main must have a main in scope to export	module	reject	module Main (main) where x = 1: refused	hand	Supported		
 prog.main.imported	5	main need only be exported by Main, so it may be imported and re-exported	module	accept	module Main (main) where import M (main); see readings.md, the text says export, not define	hand	Supported	R33	
-prog.main.type	5	main must have type IO t for some type t	static	reject	main :: Int; main = 1: refused	hand	Supported		
+prog.main.type	5	main must have type IO t for some type t	static	reject	main :: Int; main = 1: refused	hand	Supported	R160	
 prog.main.type.any	5	The t of IO t is any type	static	accept	main :: IO Int; main = return 3	hand	Supported		
 prog.main.type.poly	5	A main of polymorphic type IO a instantiates to IO t	static	accept	main :: IO a; main = ioError (userError "x"); the exit status shows it ran	hand	Supported		
 prog.main.value	5	The value of a program is main in Main; executing the program performs that computation	dynamic	run	output of a main that prints	hand	Supported		
 prog.main.discard	5	The result of main, of type t, is discarded	dynamic	run	main = return undefined exits with success; nothing forces the result	hand	Supported		
 mod.def.entity	5	An entity is a value, type or class defined in, imported into or exported from a module	module	none	a definition of a term; tested through the rows that use it. Nothing to meet (ruling 49): the definition of a term; the module rows that use it hold rhc to it.	hand	Supported		
 mod.import.reference	5	Modules reference other modules by explicit import declarations	module	accept	a two-module program	hand	Supported		
-mod.recursive	5	Modules may be mutually recursive	module	accept	two modules importing each other compile as one program and run; see readings.md for what 5.7 allows an implementation to demand	hand	Supported	R28 R29	
+mod.recursive	5	Modules may be mutually recursive	module	accept	two modules importing each other compile as one program and run; see readings.md for what 5.7 allows an implementation to demand	hand	Supported	R28 R29 R161	
 mod.recursive.types	5	Mutual recursion covers types and classes as well as values	module	accept	a data type in A uses a type of B and the reverse	hand	Supported		
 mod.recursive.instances	5	Mutual recursion covers instances, each module seeing the other's	module	accept	A defines a class, B an instance A's code uses through the cycle	hand	Supported		
 mod.notfirstclass	5	Modules are not first-class values	module	reject	a module name used as an expression is refused: a conid with no constructor of that name	hand	Supported		
@@ -1308,6 +1308,7 @@ mod.exp.module.mod3	5.2	In that example what came from Mod3 is not exported	modu
 mod.exp.module.notimported	5.2	It is an error to use module M unless M bears the list or is imported by an import declaration	module	reject	module X (module N) where with no import of N: refused	hand	Supported		
 mod.exp.module.anyimport	5.2	The import naming M may be qualified or unqualified	module	accept	module X (module N) where import qualified N: accepted, with an empty set	hand	Supported		
 mod.exp.module.alias	5.2	The M of module M is matched against qualifiers, which an as clause sets	module	accept	import N as Q; module X (module Q); see readings.md for module N there	hand	Supported	R30	
+mod.exp.module.cycle	5.2	In a cycle whose modules export each other by module M, module M names what the least solution of the cycle's exports gives: an entity no module of it defines or imports from outside, which each would export only because another does, is not exported	module	reject	A (module B, a) and B (module A, b) import each other, C defines c, Main imports A and C qualified and uses c: refused, c not in scope; see readings.md	hand	Supported	R161	
 mod.exp.cumulative	5.2	Export lists are cumulative: the set exported is the union over the items	module	accept	an item repeated, and T with T(..) together, compile	hand	Supported		
 mod.exp.howexported	5.2	It makes no difference to an importer how an entity was exported	module	run	field f exported as f, T(f), T(..) and module M: one importer compiles against each	hand	Supported		
 mod.exp.distinct	5.2	The unqualified names of the entities exported must all be distinct within their namespace	module	reject	the invalid module A ( C.f, C.g, g, module B ): refused	hand	Supported		
@@ -1631,7 +1632,7 @@ std.enum.inst.char	6.3.4	Char's instance is chapter 8's: enumFromTo 'a' 'z' is t
 std.enum.num.succ	6.3.4	For Int, Integer, Float and Double succ adds 1 and pred subtracts 1	prelude	run	on each type	hand	Supported		
 std.enum.num.conv	6.3.4	fromEnum and toEnum convert between the type and Int	prelude	run	on each type	hand	Supported		
 std.enum.num.float.digits	6.3.4	For Float and Double the digits after the point may be lost	prelude	run	fromEnum 2.5 is 2 by chapter 8	hand	Supported		
-std.enum.num.toolarge	6.3.4	What fromEnum returns for a value too large for Int is implementation-dependent	prelude	none	left open: rhc documents its choice. Met through named rows' programs (ruling 49): rhc's choice is R81's, fromEnum of a value beyond Int an error, std.enum.bounded.fromenum's program.	hand	Supported		
+std.enum.num.toolarge	6.3.4	What fromEnum returns for a value too large for Int is implementation-dependent	prelude	none	left open: rhc documents its choice. Met through named rows' programs (ruling 49): rhc's choice is R81's, fromEnum of a value beyond Int its low bits (D21's Int modulo 2^63), std.enum.bounded.fromenum's program.	hand	Supported		
 std.enum.int.from	6.3.4	enumFrom e1 is [e1,e1+1,e1+2,...] for Int and Integer	prelude	run	take 3 [1..]; at Int the bound of enumFrom applies: see readings.md	hand	Supported	R40	
 std.enum.int.then	6.3.4	enumFromThen e1 e2 is [e1,e1+i,e1+2i,...] with i = e2-e1	prelude	run	take 3 [1,3..]	hand	Supported		
 std.enum.int.then.zero	6.3.4	The increment may be zero: all elements are the same	prelude	run	take 3 [1,1..]	hand	Supported		
@@ -1687,9 +1688,9 @@ std.num.lia	6.4	The default floating point operations do not conform to LIA stan
 std.int.range	6.4	Int covers at least [-2^29, 2^29-1]	prelude	run	minBound <= -2^29 and maxBound >= 2^29-1	hand	Supported		
 std.int.bounded	6.4	maxBound and minBound give the exact range of Int	prelude	run	arithmetic reaches them	hand	Supported		
 std.integer.arbitrary	6.4	Integer is arbitrary precision	prelude	run	2^1000 prints exactly	hand	Supported		
-std.float.ieee	6.4	Float is implementation-defined; it is desirable that it be at least IEEE single	prelude	run	floatDigits and floatRange at Float; 'desirable' binds nobody, a choice to record	hand	Supported		
+std.float.ieee	6.4	Float is implementation-defined; it is desirable that it be at least IEEE single	prelude	run	floatDigits and floatRange at Float; 'desirable' binds nobody, a choice to record	hand	Supported	R162	
 std.double.ieee	6.4	Double should cover IEEE double	prelude	run	floatDigits and floatRange at Double	hand	Supported		
-std.num.exceptional	6.4	The results of exceptional conditions on fixed-precision types are undefined: error, truncation or a special value	prelude	none	left open: rhc documents its choice, one row per condition in its deviations. Met through named rows' programs (ruling 49): rhc's choices are an error for Int's overflow (D22's checked Int, R81 and R93: std.enum.bounded.fromenum's and def.pick.first's programs) and IEEE's special values for Float and Double (R78: std.sign.abs_ieee's).	hand	Supported		
+std.num.exceptional	6.4	The results of exceptional conditions on fixed-precision types are undefined: error, truncation or a special value	prelude	none	left open: rhc documents its choice, one row per condition in its deviations. Met through named rows' programs (ruling 49): rhc's choices are the value modulo 2^63 for Int's overflow (the haskell2010 roadmap's D21, R81 and R93: std.enum.bounded.fromenum's and def.pick.first's programs) and IEEE's special values for Float and Double (R78: std.sign.abs_ieee's).	hand	Supported		
 std.num.table.integer	6.4	Table 6.1: Integer is in Integral	prelude	run	a use of quot	hand	Supported		
 std.num.table.int	6.4	Int is in Integral	prelude	run	a use of quot	hand	Supported		
 std.num.table.ratio	6.4	(Integral a) => Ratio a is in RealFrac	library	run	truncate of a ratio	hand	Supported		
@@ -2898,7 +2899,7 @@ lib.r.numeric.digs.just	14.1	digs = Just d shows at most d digits after the deci
 lib.r.numeric.signed.float	14.1	The three functions show signed RealFloat values	library	run	negative values and negative zero	hand	Supported		
 lib.r.numeric.floattodigits.value	14.1	floatToDigits b r = ([d1..dn],e) has r = 0.d1...dn * b^e	library	run	reconstruct in Rational on a sample	hand	Supported	R151	
 lib.r.numeric.floattodigits.n	14.1	n >= 0	library	run	on a sample with zero	hand	Supported		
-lib.r.numeric.floattodigits.d1	14.1	d1 /= 0 when n > 0	library	run	on a sample	hand	Supported		
+lib.r.numeric.floattodigits.d1	14.1	d1 /= 0 when n > 0	library	run	on a sample	hand	Supported	R163	
 lib.r.numeric.floattodigits.range	14.1	0 <= di <= b-1	library	run	on a sample in bases 2, 10, 16	hand	Supported		
 lib.r.numeric.readsigned	14.2	readSigned reads a signed Real value given a reader for an unsigned one	library	run	`readSigned readDec "-3 x"`	hand	Supported		
 lib.r.numeric.readint	14.2	readInt base isdig d2i reads an unsigned Integral in an arbitrary base	library	run	base 3 sample	hand	Supported		
@@ -2912,7 +2913,7 @@ lib.r.numeric.fromrat	14.3	fromRat converts a Rational into any RealFloat type	l
 lib.r.numeric.showintatbase.neg	14.4	showIntAtBase is an error on a negative number	library	run	exits as error	hand	Supported		
 lib.r.numeric.nan	14.4	NaN and infinities are shown as "NaN", "Infinity", "-Infinity"	library	run	from formatRealFloat	hand	Supported		
 lib.r.numeric.floattodigits.zero	14.4	floatToDigits _ 0 = ([],0)	library	run	exact	hand	Supported		
-lib.r.numeric.floattodigits.shortest	14.4	The code is the shortest-uniquely-identifying digit generation of its citation	library	run	`show 0.1` is "0.1" at Float and Double	hand	Supported	R157	
+lib.r.numeric.floattodigits.shortest	14.4	The code is the shortest-uniquely-identifying digit generation of its citation	library	run	`show 0.1` is "0.1" at Float and Double	hand	Supported	R157 R163	
 lib.r.numeric.readfloat.special	14.4	readFloat reads "NaN" and "Infinity"	library	run	from the code	hand	Supported		
 lib.numeric.fromrat	14.4	fromRat has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
 lib.numeric.fromratp	14.4	fromRat' has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
@@ -2939,7 +2940,7 @@ lib.numeric.showfloat	14.4	showFloat has its Report type and its Report definiti
 lib.numeric.data.ffformat	14.4	type FFFormat is declared as the Report gives it	library	accept	constructors, deriving and kinds used by a test program	generated	Supported		
 lib.numeric.formatrealfloat	14.4	formatRealFloat has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
 lib.numeric.roundto	14.4	roundTo has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
-lib.numeric.floattodigits	14.4	floatToDigits has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
+lib.numeric.floattodigits	14.4	floatToDigits has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported	R163	
 lib.numeric.readfloat	14.4	readFloat has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
 lib.numeric.lexdigits	14.4	lexDigits has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
 lib.numeric.nonnull	14.4	nonnull has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
@@ -3109,7 +3110,7 @@ lib.r.list.by.maximum	17.6	maximumBy is the By variant of maximum; the empty lis
 lib.r.list.by.minimum	17.6	minimumBy is the By variant of minimum; the empty list is an error	library	run	exact and an error exit	hand	Supported		
 lib.r.list.by.assume	17.6	A By predicate is assumed to define an equivalence, or a total ordering	library	none	an assumption on the caller. Nothing to meet (ruling 49): an assumption on the caller.	hand	Supported		
 lib.r.list.noelemby	17.6	The library does not provide elemBy, nor By variants of elemIndex, elemIndices, isPrefixOf, isSuffixOf	library	reject	`import List (elemBy)` is refused	hand	Supported		
-lib.r.list.generic.length	17.7	genericLength is a generalised length, typed Integral a => [b] -> a here though 4.5.5 types it Num a	library	run	at Integer and Int: see readings.md	hand	Supported	R48	
+lib.r.list.generic.length	17.7	genericLength is a generalised length, typed Num a => [b] -> a as 4.5.5 types it, though 17 types it Integral a	library	run	at Integer and Int, and at Rational, Double and Float: see readings.md	hand	Supported	R48	
 lib.r.list.generic.take	17.7	genericTake generalises take, and takes a negative count as 0	library	run	the definition of erratum September 2008, an entry of the overlay (D37); see readings.md	hand	Supported	R48	
 lib.r.list.generic.drop	17.7	genericDrop generalises drop, and takes a negative count as 0	library	run	the definition of erratum September 2008	hand	Supported		
 lib.r.list.generic.splitat	17.7	genericSplitAt generalises splitAt, and takes a negative count as 0	library	run	the definition of erratum September 2008	hand	Supported		
@@ -3152,7 +3153,7 @@ lib.list.insert	17.9	insert has its Report type and its Report definition's mean
 lib.list.insertby	17.9	insertBy has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
 lib.list.maximumby	17.9	maximumBy has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
 lib.list.minimumby	17.9	minimumBy has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
-lib.list.genericlength	17.9	genericLength has its Report type and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
+lib.list.genericlength	17.9	genericLength has its Report type, 4.5.5's (R48), and its Report definition's meaning	library	run	differential against the literal definition on sample values, with bottom probes for its strictness	generated	Supported		
 lib.list.generictake	17.9	genericTake has its Report type and its Report definition's meaning	library	run	differential against the definition of erratum September 2008 on sample values, with bottom probes for its strictness	generated	Supported		
 lib.list.genericdrop	17.9	genericDrop has its Report type and its Report definition's meaning	library	run	differential against the definition of erratum September 2008 on sample values, with bottom probes for its strictness	generated	Supported		
 lib.list.genericsplitat	17.9	genericSplitAt has its Report type and its Report definition's meaning	library	run	differential against the definition of erratum September 2008 on sample values, with bottom probes for its strictness	generated	Supported		

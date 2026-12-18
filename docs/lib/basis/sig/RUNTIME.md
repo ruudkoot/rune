@@ -6,8 +6,8 @@
 | --- | --- |
 | Status | extension |
 | Implementations | 1 |
-| Documentation | 22 of 22 entries documented |
-| Tests | 53 checks of 19 entries |
+| Documentation | 23 of 23 entries documented |
+| Tests | 56 checks of 20 entries |
 | Source | [lib/basis/runtime\_sig.sml](../../../../lib/basis/runtime_sig.sml) |
 
 ## Synopsis
@@ -71,6 +71,7 @@ sig
   val <a href="#val-version">version</a> : string
   val <a href="#val-clock">clock</a> : unit -&gt; Time.time
   val <a href="#val-processors">processors</a> : unit -&gt; int
+  val <a href="#val-randombytes">randomBytes</a> : int -&gt; string
 end
 </pre>
 
@@ -680,6 +681,24 @@ On Linux it counts the processors of the program's affinity mask, as
 <details><summary>Tests (1)</summary>
 
 For `Runtime`, in [tests/basis/runtime.sml](../../../../tests/basis/runtime.sml): `at-least-one`
+
+</details>
+
+### <a name="val-randombytes"></a>`randomBytes`
+
+```sml
+val randomBytes : int -> string
+```
+
+`randomBytes n` returns `n` bytes of OS cryptographic randomness (`/dev/urandom` or Windows `RtlGenRandom`), or `""` when unavailable.
+
+**Raises** [`Size`](../sig/GENERAL.md#exn-size) if `n < 0` or exceeds the maximum string size.
+
+**Example** `size (randomBytes 16) = 16`
+
+<details><summary>Tests (3)</summary>
+
+For `Runtime`, in [tests/basis/runtime.sml](../../../../tests/basis/runtime.sml): `zero-is-empty` &middot; `length-and-entropy` &middot; `negative-raises-Size` (raises)
 
 </details>
 

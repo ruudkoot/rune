@@ -138,9 +138,23 @@
     },
     {
      "kind": "val",
+     "name": "realFromRows",
+     "spec": "val realFromRows : RealBall.t vector vector -> real_mat",
+     "doc": "`realFromRows rows` constructs a real ball matrix from a non-empty vector of equal-length row vectors.\n\n**Raises** `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`.\n\n**Example** `realRows (realFromRows (Vector.fromList [Vector.fromList [RealBall.one, RealBall.zero]])) = 1`\n\n",
+     "page": "sig/BALL_LINALG.md#val-realfromrows"
+    },
+    {
+     "kind": "val",
+     "name": "realFromLists",
+     "spec": "val realFromLists : RealBall.t list list -> real_mat",
+     "doc": "`realFromLists rows` constructs a real ball matrix from non-empty rectangular row lists.\n\n**Raises** `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`.\n\n**Example** `realRows (realFromLists [[RealBall.one, RealBall.zero]]) = 1`\n\n",
+     "page": "sig/BALL_LINALG.md#val-realfromlists"
+    },
+    {
+     "kind": "val",
      "name": "realMat",
      "spec": "val realMat : RealBall.t list list -> real_mat",
-     "doc": "`realMat rows` constructs a real ball matrix from non-empty rectangular row lists.\n\n**Raises** `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`.\n\n**Example** `realRows (realIdentity 3) = 3 andalso realCols (realIdentity 3) = 3`\n\n",
+     "doc": "`realMat rows` constructs a real ball matrix from non-empty rectangular row lists (`realFromLists`).\n\n**Raises** `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`.\n\n**Example** `realRows (realIdentity 3) = 3 andalso realCols (realIdentity 3) = 3`\n\n",
      "page": "sig/BALL_LINALG.md#val-realmat"
     },
     {
@@ -313,9 +327,23 @@
     },
     {
      "kind": "val",
+     "name": "complexFromRows",
+     "spec": "val complexFromRows : ComplexBall.t vector vector -> complex_mat",
+     "doc": "`complexFromRows rows` constructs a complex ball matrix from a non-empty vector of equal-length row vectors.\n\n**Raises** `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`.\n\n",
+     "page": "sig/BALL_LINALG.md#val-complexfromrows"
+    },
+    {
+     "kind": "val",
+     "name": "complexFromLists",
+     "spec": "val complexFromLists : ComplexBall.t list list -> complex_mat",
+     "doc": "`complexFromLists rows` constructs a complex ball matrix from non-empty rectangular row lists.\n\n",
+     "page": "sig/BALL_LINALG.md#val-complexfromlists"
+    },
+    {
+     "kind": "val",
      "name": "complexMat",
      "spec": "val complexMat : ComplexBall.t list list -> complex_mat",
-     "doc": "`complexMat rows` constructs a complex ball matrix from non-empty rectangular row lists.\n\n",
+     "doc": "`complexMat rows` constructs a complex ball matrix from non-empty rectangular row lists (`complexFromLists`).\n\n",
      "page": "sig/BALL_LINALG.md#val-complexmat"
     },
     {

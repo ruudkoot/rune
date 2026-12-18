@@ -19,13 +19,6 @@
      "page": "sig/JSON.md#type-role"
     },
     {
-     "kind": "exception",
-     "name": "Syntax",
-     "spec": "exception Syntax of int * string",
-     "doc": "What `decode` raises: the byte offset where the text stops being JSON,\nand what is wrong there.\n\n",
-     "page": "sig/JSON.md#exn-syntax"
-    },
-    {
      "kind": "val",
      "name": "maxDepth",
      "spec": "val maxDepth : int",
@@ -36,21 +29,21 @@
      "kind": "val",
      "name": "decode",
      "spec": "val decode : string -> value",
-     "doc": "`decode s` is the value the JSON text `s` is.\n\n**Raises** `Syntax` if `s` is not one JSON value with only blanks around\nit, or nests deeper than `maxDepth`.\n\n**Example** `Json.decode \" [1, \\\"two\\\", null] \" = Json.Array [Json.Number \"1\", Json.String \"two\", Json.Null]`\n\n",
+     "doc": "`decode s` is the value the JSON text `s` is.\n\n**Raises** `JsonPos.JsonError` if `s` is not one JSON value with only blanks\naround it, or nests deeper than `maxDepth`.\n\n**Example** `Json.decode \" [1, \\\"two\\\", null] \" = Json.Array [Json.Number \"1\", Json.String \"two\", Json.Null]`\n\n",
      "page": "sig/JSON.md#val-decode"
     },
     {
      "kind": "val",
      "name": "encode",
      "spec": "val encode : value -> string",
-     "doc": "`encode v` is `v` written as compact JSON text: no blank between\ntokens, `\"`, `\\` and the control characters escaped, the rest of the\nUTF-8 of strings left as it is.\n\nA byte of a string that is not part of its UTF-8 is written as the\ncharacter of the same number, `\\u00XX`, as Latin-1 would read it: JSON\ntext holds characters, not bytes, and so a file name or a message in\nanother encoding can still be written.\n\n**Raises** `Domain` if a `Number` is not a number of the RFC's grammar.\n\n**Example** `Json.encode (Json.Object [(\"a\", Json.Array [Json.Bool true, Json.String \"\\n\"])]) = \"{\\\"a\\\":[true,\\\"\\\\n\\\"]}\"`\n\n**Example** `Json.encode (Json.String \"caf\\233\") = \"\\\"caf\\\\u00E9\\\"\"`\n\n",
+     "doc": "`encode v` is `v` written as compact JSON text: no blank between\ntokens, `\"`, `\\` and the control characters escaped, the rest of the\nUTF-8 of strings left as it is.\n\nA byte of a string that is not part of its UTF-8 is written as the\ncharacter of the same number, `\\u00XX`, as Latin-1 would read it: JSON\ntext holds characters, not bytes, and so a file name or a message in\nanother encoding can still be written.\n\n**Raises** `JsonPos.JsonError` (`Serialization`) if a `Number` is not a\nnumber of the RFC's grammar.\n\n**Example** `Json.encode (Json.Object [(\"a\", Json.Array [Json.Bool true, Json.String \"\\n\"])]) = \"{\\\"a\\\":[true,\\\"\\\\n\\\"]}\"`\n\n**Example** `Json.encode (Json.String \"caf\\233\") = \"\\\"caf\\\\u00E9\\\"\"`\n\n",
      "page": "sig/JSON.md#val-encode"
     },
     {
      "kind": "val",
      "name": "encodeIndented",
      "spec": "val encodeIndented : int -> value -> string",
-     "doc": "`encodeIndented n v` is `v` written as JSON text with each element and\nmember on a line of its own, indented by `n` blanks a level.\n\n**Raises** `Domain` where `encode` would.\n\n**Example** `Json.encodeIndented 2 (Json.Array [Json.Null]) = \"[\\n  null\\n]\"`\n\n",
+     "doc": "`encodeIndented n v` is `v` written as JSON text with each element and\nmember on a line of its own, indented by `n` blanks a level.\n\n**Raises** `JsonPos.JsonError` (`Serialization`) where `encode` would.\n\n**Example** `Json.encodeIndented 2 (Json.Array [Json.Null]) = \"[\\n  null\\n]\"`\n\n",
      "page": "sig/JSON.md#val-encodeindented"
     },
     {
@@ -162,7 +155,7 @@
      "kind": "val",
      "name": "writeFile",
      "spec": "val writeFile : JsonConfig.emit_config -> string -> value -> unit",
-     "doc": "`writeFile opts path v` atomically writes `v` to `path` via a sibling\ntemporary file, `BinIO.flushOut`, and `OS.FileSys.rename`.\n\n",
+     "doc": "`writeFile opts path v` atomically writes `v` to `path` via a sibling\ntemporary file and atomic rename (`FileIo.writeBytesAtomic`).\n\n",
      "page": "sig/JSON.md#val-writefile"
     },
     {
@@ -459,6 +452,13 @@
     },
     {
      "kind": "val",
+     "name": "defaultEmit",
+     "spec": "val defaultEmit : emit_config",
+     "doc": "Default JSON emission options (alias for `compactEmit`).\n\n",
+     "page": "sig/JSON_CONFIG.md#val-defaultemit"
+    },
+    {
+     "kind": "val",
      "name": "compactEmit",
      "spec": "val compactEmit : emit_config",
      "doc": "Compact RFC 8259 emission options (`indent = NONE`).\n\n",
@@ -698,14 +698,14 @@
      "kind": "val",
      "name": "insertAfterArray",
      "spec": "val insertAfterArray : Json.value -> cursor -> cursor",
-     "doc": "`insertAfterArray v c` inserts `v` immediately after the focused array element.\n\n",
+     "doc": "`insertAfterArray v c` inserts `v` immediately after the focused array\nelement while keeping focus on the original element.\n\n",
      "page": "sig/JSON_CURSOR.md#val-insertafterarray"
     },
     {
      "kind": "val",
      "name": "insertAfterKey",
      "spec": "val insertAfterKey : string * Json.value -> cursor -> cursor",
-     "doc": "`insertAfterKey (k, v) c` inserts `(k, v)` immediately after the focused\nobject member.\n\n",
+     "doc": "`insertAfterKey (k, v) c` inserts `(k, v)` immediately after the focused\nobject member while keeping focus on the original member.\n\n",
      "page": "sig/JSON_CURSOR.md#val-insertafterkey"
     },
     {
@@ -949,7 +949,7 @@
      "kind": "val",
      "name": "writeFile",
      "spec": "val writeFile : string -> doc -> unit",
-     "doc": "`writeFile path d` atomically writes `d` to `path` via a sibling temporary\nfile, `BinIO.flushOut`, and `OS.FileSys.rename`.\n\n",
+     "doc": "`writeFile path d` atomically writes `d` to `path` via a sibling temporary\nfile and atomic rename (`FileIo.writeBytesAtomic`).\n\n",
      "page": "sig/JSON_DOC.md#val-writefile"
     },
     {
@@ -1027,68 +1027,6 @@
      "spec": "val diffMergePatch : Json.value * Json.value -> Json.value",
      "doc": "`diffMergePatch (beforeDoc, afterDoc)` computes an RFC 7396 merge patch\ntransforming `beforeDoc` into `afterDoc`.\n\nNote that RFC 7396 uses `null` to delete object keys, so object members\nwhose value is `null` in `afterDoc` cannot be represented as kept keys.\n\n",
      "page": "sig/JSON_PATCH.md#val-diffmergepatch"
-    }
-   ]
-  },
-  "JSON_PATH": {
-   "doc": "RFC 9535 JSONPath (February 2024) query compiler and evaluator supporting\nchild/index/slice/wildcard/union/recursive-descent selectors, typed filter\nexpressions, RFC 9485 I-Regexp `match`/`search` via `lib/regex`, built-in\nfunctions, and RFC 9535 normalized paths.\n\n",
-   "page": "sig/JSON_PATH.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "query",
-     "spec": "type query",
-     "doc": "A compiled RFC 9535 JSONPath query.\n\n",
-     "page": "sig/JSON_PATH.md#type-query"
-    },
-    {
-     "kind": "type",
-     "name": "node",
-     "spec": "type node = {normalizedPath : string, value : Json.value}",
-     "doc": "A matched node paired with its RFC 9535 section 2.7 normalized path.\n\n",
-     "page": "sig/JSON_PATH.md#type-node"
-    },
-    {
-     "kind": "val",
-     "name": "parse",
-     "spec": "val parse : string -> query",
-     "doc": "`parse s` compiles an RFC 9535 JSONPath query string (must begin with `$`).\n\n**Raises** `JsonPos.JsonError` (`Path`) on syntax or filter type errors.\n\n**Example** `JsonPath.query (JsonPath.parse \"$.a[1]\", Json.Object [(\"a\", Json.Array [Json.int 10, Json.int 20])]) = [Json.int 20]`\n\n",
-     "page": "sig/JSON_PATH.md#val-parse"
-    },
-    {
-     "kind": "val",
-     "name": "toString",
-     "spec": "val toString : query -> string",
-     "doc": "`toString q` returns the canonical source form of `q`.\n\n",
-     "page": "sig/JSON_PATH.md#val-tostring"
-    },
-    {
-     "kind": "val",
-     "name": "query",
-     "spec": "val query : query * Json.value -> Json.value list",
-     "doc": "`query (q, doc)` evaluates `q` against `doc` and returns matched values.\n\n",
-     "page": "sig/JSON_PATH.md#val-query"
-    },
-    {
-     "kind": "val",
-     "name": "queryNodes",
-     "spec": "val queryNodes : query * Json.value -> node list",
-     "doc": "`queryNodes (q, doc)` evaluates `q` against `doc` and returns matched nodes\nwith their RFC 9535 normalized paths (`$['a'][1]`).\n\n",
-     "page": "sig/JSON_PATH.md#val-querynodes"
-    },
-    {
-     "kind": "val",
-     "name": "queryFirst",
-     "spec": "val queryFirst : query * Json.value -> Json.value option",
-     "doc": "`queryFirst (q, doc)` returns the first matched value, or `NONE`.\n\n",
-     "page": "sig/JSON_PATH.md#val-queryfirst"
-    },
-    {
-     "kind": "val",
-     "name": "exists",
-     "spec": "val exists : query * Json.value -> bool",
-     "doc": "`exists (q, doc)` is `true` iff `q` matches at least one node in `doc`.\n\n",
-     "page": "sig/JSON_PATH.md#val-exists"
     }
    ]
   },
@@ -1224,14 +1162,14 @@
     {
      "kind": "type",
      "name": "pos",
-     "spec": "type pos = {byteOffset : int, line : int, column : int}",
-     "doc": "A point in a JSON input stream: 0-based byte offset and 1-based line\nand column.\n\n",
+     "spec": "type pos = SourcePos.pos",
+     "doc": "A point in a JSON input stream: 0-based `IntInf.int` byte offset, 0 bit\noffset, and 1-based line and column.\n\n",
      "page": "sig/JSON_POS.md#type-pos"
     },
     {
      "kind": "type",
      "name": "span",
-     "spec": "type span = {source : string option, startPos : pos, endPos : pos}",
+     "spec": "type span = SourcePos.span",
      "doc": "A source range between `startPos` and `endPos`, optionally tagged with\na file or stream name.\n\n",
      "page": "sig/JSON_POS.md#type-span"
     },
@@ -1245,7 +1183,7 @@
     {
      "kind": "type",
      "name": "error",
-     "spec": "type error = {\n  category : error_category,\n  code : string,\n  message : string,\n  span : span,\n  context : string option\n}",
+     "spec": "type error = error_category SourcePos.diagnostic",
      "doc": "A structured JSON error carrying category, short machine code, human\nmessage, source span, and optional context note.\n\n",
      "page": "sig/JSON_POS.md#type-error"
     },
@@ -1496,7 +1434,6 @@
   "JsonCursor": "JSON_CURSOR",
   "JsonDoc": "JSON_DOC",
   "JsonPatch": "JSON_PATCH",
-  "JsonPath": "JSON_PATH",
   "JsonPointer": "JSON_POINTER",
   "JsonPos": "JSON_POS",
   "JsonStream": "JSON_STREAM"

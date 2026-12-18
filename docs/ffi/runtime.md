@@ -81,7 +81,10 @@ callback entry is provided.
 
 The native registry belongs to one VM. A process-wide atomic identity
 allocator never reuses identities, including across different VMs. SML
-contains identities and liveness tombstones, never native addresses.
+contains identities and liveness tombstones, never native addresses: rhc's
+Core alone holds raw addresses, through a family of primitives the
+elaborator refuses to SML but in a unit annotated `allowAddress`, rhc's door
+([raw addresses](addresses.md)).
 Libraries retain symbols; symbols retain prepared calls; native pointer
 results retain their library. Views retain their source allocation or view.
 Release rejects stale resources, active prepared calls, leased arguments
@@ -116,11 +119,42 @@ Bindings interpret success and failure using their sidecars. Calling a
 native deallocator can change current native error state without changing
 the previously returned capture.
 
+## The program's namespace, C variables and function pointers
+
+`openProgram` opens the running program's own namespace as a library
+resource, for a C entity named with no library, as Haskell 2010's foreign
+imports name one (the haskell2010 roadmap's D27, G02). Each system layer
+answers `sys_library_program`: POSIX with `dlopen(NULL)`, whose symbols are
+the executable's and those of the libraries of global scope, the ones loaded
+at start-up among them and the ones `openLibrary` opened (with local scope)
+not; Windows with a marker that `sys_library_symbol` resolves in the
+executable and then in every module loaded at that moment, in load order,
+`openLibrary`'s included, none of them held by the namespace; and `SYS=none`
+with `ENOSYS`. The executable exports nothing it was not linked to export,
+and a function a C library keeps in its static part, as glibc keeps `atexit`
+in `libc_nonshared.a`, is in no namespace the loader sees.
+
+A symbol is storage too: `read`, `write` and `view` take it with no extent
+known, as a pointer native code returned, so a C variable named by its symbol
+can be read and written (G06). Only a view made of it has bounds.
+
+`prepare` and `prepareVariadic` take as the function a symbol, a pointer
+native code returned (a function pointer from a call, or one a callback was
+given), or a callback (G07). A callback is called by its own fixed signature
+alone, which preparation checks, and it is entered during the call made to
+it as during any native call. The prepared call retains its function, so the
+function's identity cannot be released before the call. A call prepared on a
+pointer a callback borrowed is retired with it when the callback returns. A
+call through a callback or through a pointer into Rune's storage has no
+library; one through a symbol or a returned pointer retains its library as
+before.
+
 ## Images, processes and interactive use
 
-Saving, restoring into a VM, or forking with live foreign resources fails
-with `EBUSY` before opening/truncating an image or flushing/changing process
-state. Closed SML tombstones can enter portable images and remain stale
+Saving, restoring into a VM, or forking with live foreign resources, or
+once a primitive of the raw-address family has run, fails with `EBUSY`
+before opening/truncating an image or flushing/changing process state.
+Closed SML tombstones can enter portable images and remain stale
 after restore in another process. The restored VM starts with an empty
 native registry. Native `runeopt` programs use the same primitive and rules.
 REPL code can use the Basis bridge, but must explicitly release resources

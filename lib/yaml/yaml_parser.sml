@@ -931,7 +931,7 @@ struct
       val n = String.size s
       val cb = CharBuf.new n
       fun loop i =
-        if i >= n then CharBuf.contents cb
+        if i >= n then CharBuf.toString cb
         else
           let val c = String.sub (s, i) in
             (case c of
@@ -953,7 +953,7 @@ struct
       val n = String.size s
       val cb = CharBuf.new n
       fun loop i =
-        if i >= n then CharBuf.contents cb
+        if i >= n then CharBuf.toString cb
         else if String.sub (s, i) = #"\\" andalso i + 1 < n then
           let val c = String.sub (s, i + 1) in
             (case c of
@@ -1013,7 +1013,7 @@ struct
         | Comment _ => ()
     in
       List.app one evs;
-      CharBuf.contents cb
+      CharBuf.toString cb
     end
 
   fun parseTestEvents (text : string) : event list =
@@ -1063,7 +1063,7 @@ struct
       fun parseLine (lineNo, raw, acc) =
         let
           val line = stripCr raw
-          val p = {byteOffset = 0, line = lineNo, column = 1}
+          val p : YamlPos.pos = {byteOffset = IntInf.fromInt 0, bitOffset = 0, line = lineNo, column = 1}
           val sp = {source = NONE, startPos = p, endPos = p}
         in
           if String.size line = 0 then acc

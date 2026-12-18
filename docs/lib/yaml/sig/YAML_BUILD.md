@@ -1,6 +1,6 @@
 # signature YAML_BUILD
 
-[YAML](../README.md) &rsaquo; YAML &rsaquo; **YAML_BUILD**
+[YAML](../README.md) &rsaquo; Data formats &rsaquo; **YAML_BUILD**
 
 |  |  |
 | --- | --- |

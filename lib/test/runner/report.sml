@@ -16,7 +16,7 @@ struct
                 kept : string list, command : string, rerun : string}
 
   type report = {reader : reader, events : TextIO.outstream, eventsPath : string, total : int,
-                 started : Time.time, done : int ref, failed : int ref, counts : (string * int) list ref,
+                 started : Time.time, done : int ref, failed : int ref, counts : int StringMap.map ref,
                  cpu : Time.time ref, slowest : (Time.time * string) list ref, lastDraw : Time.time ref,
                  lastBeat : Time.time ref, running : int ref, color : bool,
                  failures : (string * string * string * string list) list ref,
@@ -38,7 +38,7 @@ struct
   fun start {reader, events, total, about} =
     let
       val r = {reader = reader, events = TextIO.openOut events, eventsPath = events, total = total,
-               started = Runtime.clock (), done = ref 0, failed = ref 0, counts = ref [], cpu = ref Time.zeroTime,
+               started = Runtime.clock (), done = ref 0, failed = ref 0, counts = ref StringMap.empty, cpu = ref Time.zeroTime,
                slowest = ref [], lastDraw = ref Time.zeroTime, lastBeat = ref (Runtime.clock ()), running = ref 0,
                color = reader = Terminal andalso Style.enabled (Style.Auto, true), failures = ref [], all = ref []}
       val () = case about of
@@ -87,11 +87,10 @@ struct
   fun test (r : report, e : ended) =
     let
       val {path, suite, tags, verdict, reason, wall, user, system, peakResident, outputBytes, kept, command, rerun} = e
-      fun bump [] = [(verdict, 1)]
-        | bump ((v, n) :: rest) = if v = verdict then (v, n + 1) :: rest else (v, n) :: bump rest
+      val prevCount = getOpt (StringMap.find (!(#counts r), verdict), 0)
     in
       #done r := !(#done r) + 1;
-      #counts r := bump (!(#counts r));
+      #counts r := StringMap.insert (!(#counts r), verdict, prevCount + 1);
       #cpu r := Time.+ (!(#cpu r), Time.+ (user, system));
       #slowest r := top5 ((wall, path), !(#slowest r));
       #all r := (suite, path, verdict, reason, Time.toReal wall) :: !(#all r);
@@ -178,7 +177,7 @@ struct
     let
       val wall = Time.- (Runtime.clock (), #started r)
       val busy = if Time.toReal wall > 0.0 then 100.0 * Time.toReal (!(#cpu r)) / (Time.toReal wall * real cpus) else 0.0
-      val counts = String.concatWith ", " (List.map (fn (v, n) => Int.toString n ^ " " ^ v) (!(#counts r)))
+      val counts = String.concatWith ", " (List.map (fn (v, n) => Int.toString n ^ " " ^ v) (StringMap.toList (!(#counts r))))
       (* a run that was interrupted did not pass, whatever it ran *)
       val incomplete = !(#done r) < #total r
       val ok = !(#failed r) = 0 andalso not incomplete

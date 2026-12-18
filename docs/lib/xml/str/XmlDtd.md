@@ -1,12 +1,12 @@
 # structure XmlDtd
 
-[XML](../README.md) &rsaquo; XML &rsaquo; [Structures](../structures.md) &rsaquo; **XmlDtd**
+[XML](../README.md) &rsaquo; XML and Web &rsaquo; [Structures](../structures.md) &rsaquo; **XmlDtd**
 
 |  |  |
 | --- | --- |
 | Signature | [`XML_DTD`](../sig/XML_DTD.md) |
 | Status | required |
-| Members | 11 |
+| Members | 16 |
 | Tests | not listed |
 | Source | [lib/xml/xml\_dtd.sml](../../../../lib/xml/xml_dtd.sml) |
 
@@ -23,15 +23,20 @@ What each means is on [`XML_DTD`](../sig/XML_DTD.md); the types are this structu
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`attr_type`](../sig/XML_DTD.md#type-attr_type) | `CData` &#124; `Id` &#124; `IdRef` &#124; `IdRefs` &#124; `Entity` &#124; `Entities` &#124; `Nmtoken` &#124; `Nmtokens` &#124; `NotationAttr` &#124; `Enumeration` |
+| datatype | [`compile_result`](../sig/XML_DTD.md#type-compile_result) | `DfaOk` &#124; `DfaAmbiguous` &#124; `DfaTooLarge` |
 | datatype | [`content_particle`](../sig/XML_DTD.md#type-content_particle) | `NameCp` &#124; `ChoiceCp` &#124; `SeqCp` &#124; `OptCp` &#124; `StarCp` &#124; `PlusCp` |
 | datatype | [`content_spec`](../sig/XML_DTD.md#type-content_spec) | `EmptySpec` &#124; `AnySpec` &#124; `MixedSpec` &#124; `ChildrenSpec` |
 | datatype | [`default_decl`](../sig/XML_DTD.md#type-default_decl) | `Required` &#124; `Implied` &#124; `Default` &#124; `Fixed` |
+| type | [`dfa`](../sig/XML_DTD.md#type-dfa) | `{accepting : bool vector, numStates : int, transitions : int StringMap.map vector}` |
 | type | [`dtd`](../sig/XML_DTD.md#type-dtd) | *a type of its own* |
 | type | [`notation_info`](../sig/XML_DTD.md#type-notation_info) | `{baseUri : string option, name : string, publicId : string option, systemId : string option}` |
 | type | [`unparsed_entity_info`](../sig/XML_DTD.md#type-unparsed_entity_info) | `{baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string}` |
 | val | [`allDeclarationsProcessed`](../sig/XML_DTD.md#val-alldeclarationsprocessed) | `dtd -> bool` |
+| val | [`compileGlushkov`](../sig/XML_DTD.md#val-compileglushkov) | `{maxStates : int option, nullableTok : string option, particle : content_particle} -> compile_result` |
 | val | [`empty`](../sig/XML_DTD.md#val-empty) | `dtd` |
+| val | [`isAcceptingDfa`](../sig/XML_DTD.md#val-isacceptingdfa) | `dfa * int -> bool` |
 | val | [`notations`](../sig/XML_DTD.md#val-notations) | `dtd -> notation_info list` |
+| val | [`stepDfa`](../sig/XML_DTD.md#val-stepdfa) | `dfa * int * string -> int option` |
 | val | [`unparsedEntities`](../sig/XML_DTD.md#val-unparsedentities) | `dtd -> unparsed_entity_info list` |
 
 ---

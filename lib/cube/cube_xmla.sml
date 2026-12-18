@@ -276,6 +276,7 @@ struct
                            " bytes) exceeds maxSchemaBytes (" ^ Int.toString maxBytes ^ ")")
         else ()
       val xlimits : XmlConfig.limits = {
+        maxInputBytes = SOME maxBytes,
         maxElementDepth = SOME (#maxXmlDepth limits),
         maxEntityDepth = #maxEntityDepth XmlConfig.defaultLimits,
         maxEntityExpansions = #maxEntityExpansions XmlConfig.defaultLimits,
@@ -471,7 +472,7 @@ struct
                        loop (nextI, false))
                   end
           val () = loop (0, true)
-          val res = CharBuf.contents buf
+          val res = CharBuf.toString buf
         in
           if XmlName.isNCName res then res else "_x005F_" ^ res
         end
@@ -484,7 +485,7 @@ struct
         val n = String.size s
         val buf = CharBuf.new n
         fun loop i =
-          if i >= n then CharBuf.contents buf
+          if i >= n then CharBuf.toString buf
           else if i + 6 < n
                   andalso String.sub (s, i) = #"_"
                   andalso (String.sub (s, i + 1) = #"x" orelse String.sub (s, i + 1) = #"X")

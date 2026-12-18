@@ -17,7 +17,10 @@ the signature names and no others.
 | [`Xml`](str/Xml.md) | :> | [`XML`](sig/XML.md) |  |  | [lib/xml/xml.sml](../../../lib/xml/xml.sml) |
 | [`XmlBuild`](str/XmlBuild.md) | :> | [`XML_BUILD`](sig/XML_BUILD.md) |  |  | [lib/xml/xml\_build.sml](../../../lib/xml/xml_build.sml) |
 | [`XmlConfig`](str/XmlConfig.md) | :> | [`XML_CONFIG`](sig/XML_CONFIG.md) |  |  | [lib/xml/xml\_config.sml](../../../lib/xml/xml_config.sml) |
+| [`XmlCssCascade`](str/XmlCssCascade.md) |  | *none* |  | an application of `CssCascadeFn` | [lib/xml/xml\_css.sml](../../../lib/xml/xml_css.sml) |
+| [`XmlCssSelect`](str/XmlCssSelect.md) |  | *none* |  | an application of `CssSelectFn` | [lib/xml/xml\_css.sml](../../../lib/xml/xml_css.sml) |
 | [`XmlCursor`](str/XmlCursor.md) | :> | [`XML_CURSOR`](sig/XML_CURSOR.md) |  |  | [lib/xml/xml\_cursor.sml](../../../lib/xml/xml_cursor.sml) |
+| [`XmlDoc`](str/XmlDoc.md) | :> | [`XML_DOC`](sig/XML_DOC.md) |  |  | [lib/xml/xml\_doc.sml](../../../lib/xml/xml_doc.sml) |
 | [`XmlDtd`](str/XmlDtd.md) | : | [`XML_DTD`](sig/XML_DTD.md) |  |  | [lib/xml/xml\_dtd.sml](../../../lib/xml/xml_dtd.sml) |
 | [`XmlName`](str/XmlName.md) | :> | [`XML_NAME`](sig/XML_NAME.md) |  |  | [lib/xml/xml\_name.sml](../../../lib/xml/xml_name.sml) |
 | [`XmlPos`](str/XmlPos.md) | :> | [`XML_POS`](sig/XML_POS.md) |  |  | [lib/xml/xml\_pos.sml](../../../lib/xml/xml_pos.sml) |

@@ -8,7 +8,7 @@
    and `|` combine, `!` binding tightest and `|` loosest, and parentheses
    group. The empty filter selects every test.
 
-   Area: Unit testing *)
+   Area: Testing *)
 signature TEST_FILTER =
 sig
   (* A filter. *)

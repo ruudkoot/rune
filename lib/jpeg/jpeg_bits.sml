@@ -93,9 +93,11 @@ struct
   (* ---- ITU-T T.81 MSB-first byte-stuffed entropy bit reader ---- *)
 
   type bit_reader = {
-    data : Word8Vector.vector,
-    len : int,
+    data : Word8Vector.vector ref,
+    len : int ref,
     pos : int ref,
+    baseOffset : int ref,
+    refill : (unit -> Word8Vector.vector option) option,
     bitBuf : word ref,
     bitCount : int ref,
     marker : int ref,
@@ -104,9 +106,11 @@ struct
   }
 
   fun brNew (data : Word8Vector.vector, startPos : int) : bit_reader = {
-    data = data,
-    len = Word8Vector.length data,
+    data = ref data,
+    len = ref (Word8Vector.length data),
     pos = ref startPos,
+    baseOffset = ref 0,
+    refill = NONE,
     bitBuf = ref 0w0,
     bitCount = ref 0,
     marker = ref 0,
@@ -114,16 +118,57 @@ struct
     eof = ref false
   }
 
+  fun brFromStream (initData : Word8Vector.vector, refillFn : unit -> Word8Vector.vector option) : bit_reader = {
+    data = ref initData,
+    len = ref (Word8Vector.length initData),
+    pos = ref 0,
+    baseOffset = ref 0,
+    refill = SOME refillFn,
+    bitBuf = ref 0w0,
+    bitCount = ref 0,
+    marker = ref 0,
+    markerPos = ref 0,
+    eof = ref false
+  }
+
   fun brMarker (br : bit_reader) : int = !(#marker br)
   fun brMarkerPos (br : bit_reader) : int = !(#markerPos br)
-  fun brPos (br : bit_reader) : int = !(#pos br)
+  fun brPos (br : bit_reader) : int = !(#baseOffset br) + !(#pos br)
   fun brBitCount (br : bit_reader) : int = !(#bitCount br)
   fun brEof (br : bit_reader) : bool = !(#eof br)
 
+  fun brEnsureData (br : bit_reader) : bool =
+    let
+      val posRef = #pos br
+      val lenRef = #len br
+    in
+      if !posRef < !lenRef then true
+      else
+        case #refill br of
+          NONE => false
+        | SOME refillFn =>
+            let
+              fun pull () =
+                case refillFn () of
+                  NONE => false
+                | SOME chunk =>
+                    if Word8Vector.length chunk = 0 then pull ()
+                    else (
+                      #baseOffset br := !(#baseOffset br) + !lenRef;
+                      #data br := chunk;
+                      #len br := Word8Vector.length chunk;
+                      #pos br := 0;
+                      true
+                    )
+            in
+              pull ()
+            end
+    end
+
   fun fillBits (br : bit_reader) : unit =
     let
-      val data = #data br
-      val len = #len br
+      val dataRef = #data br
+      val lenRef = #len br
       val posRef = #pos br
       val bufRef = #bitBuf br
       val cntRef = #bitCount br
@@ -141,18 +186,19 @@ struct
           cntRef := bc + 8
         end
 
-      fun skipFFs (p : int, ffStart : int) : unit =
-        if p >= len then (
-          posRef := len;
+      fun skipFFs (ffStart : int) : unit =
+        if not (brEnsureData br) then (
           eofRef := true
         ) else
-          let val b2 = u8 (data, p)
+          let
+            val p = !posRef
+            val b2 = u8 (!dataRef, p)
           in
-            if b2 = 0xFF then skipFFs (p + 1, ffStart)
-            else if b2 = 0x00 then (
-              (* Byte-stuffed literal 0xFF inside entropy data.
-                 Note: T.81 allows multiple 0xFF before a marker, whereas
-                 0xFF 0x00 is stuffed 0xFF. *)
+            if b2 = 0xFF then (
+              posRef := p + 1;
+              skipFFs ffStart
+            ) else if b2 = 0x00 then (
+              (* Byte-stuffed literal 0xFF inside entropy data. *)
               posRef := p + 1;
               pushByte 0xFF;
               loop ()
@@ -165,20 +211,21 @@ struct
 
       and loop () : unit =
         if !cntRef > 22 orelse !mkRef <> 0 orelse !eofRef then ()
+        else if not (brEnsureData br) then
+          eofRef := true
         else
-          let val p = !posRef
+          let
+            val p = !posRef
+            val b = u8 (!dataRef, p)
           in
-            if p >= len then eofRef := true
-            else
-              let val b = u8 (data, p)
-              in
-                if b <> 0xFF then (
-                  posRef := p + 1;
-                  pushByte b;
-                  loop ()
-                ) else
-                  skipFFs (p + 1, p)
-              end
+            if b <> 0xFF then (
+              posRef := p + 1;
+              pushByte b;
+              loop ()
+            ) else (
+              posRef := p + 1;
+              skipFFs (!(#baseOffset br) + p)
+            )
           end
     in
       loop ()
@@ -272,12 +319,11 @@ struct
       val mkRef = #marker br
       val mkPosRef = #markerPos br
       val posRef = #pos br
-      val data = #data br
-      val len = #len br
+      val dataRef = #data br
       val bc = !cntRef
       val () =
         if bc >= 8 then
-          fail (EInvalidRestartMarker, SOME (!posRef),
+          fail (EInvalidRestartMarker, SOME (brPos br),
                 "expected restart marker RST" ^ Int.toString (expectedRst mod 8)
                 ^ " but unread entropy bytes remain")
         else ()
@@ -286,29 +332,32 @@ struct
         if !mkRef <> 0 then ()
         else
           let
-            val p0 = !posRef
+            val p0Abs = brPos br
             val () =
-              if p0 >= len then
-                fail (ETruncatedData, SOME p0, "truncated stream expecting restart marker")
-              else if u8 (data, p0) <> 0xFF then
-                fail (EInvalidRestartMarker, SOME p0,
+              if not (brEnsureData br) then
+                fail (ETruncatedData, SOME p0Abs, "truncated stream expecting restart marker")
+              else if u8 (!dataRef, !posRef) <> 0xFF then
+                fail (EInvalidRestartMarker, SOME p0Abs,
                       "expected 0xFF for restart marker RST" ^ Int.toString (expectedRst mod 8))
-              else ()
-            fun skip p =
-              if p >= len then
-                fail (ETruncatedData, SOME p, "truncated stream after 0xFF expecting restart marker")
               else
-                let val b = u8 (data, p)
+                posRef := !posRef + 1
+            fun skip () =
+              if not (brEnsureData br) then
+                fail (ETruncatedData, SOME (brPos br), "truncated stream after 0xFF expecting restart marker")
+              else
+                let
+                  val p = !posRef
+                  val b = u8 (!dataRef, p)
                 in
-                  if b = 0xFF then skip (p + 1)
+                  posRef := p + 1;
+                  if b = 0xFF then skip ()
                   else (
-                    posRef := p + 1;
                     mkRef := b;
-                    mkPosRef := p0
+                    mkPosRef := p0Abs
                   )
                 end
           in
-            skip (p0 + 1)
+            skip ()
           end
       val got = !mkRef
     in
@@ -349,9 +398,10 @@ struct
   fun finishScan (br : bit_reader) : (int * int * int) option * int =
     let
       val mk = !(#marker br)
+      val p = brPos br
     in
-      if mk <> 0 then (SOME (!(#markerPos br), mk, !(#pos br)), !(#pos br))
-      else (NONE, !(#pos br))
+      if mk <> 0 then (SOME (!(#markerPos br), mk, p), p)
+      else (NONE, p)
     end
 
   (* ---- ITU-T T.81 MSB-first byte-stuffed entropy bit writer ---- *)

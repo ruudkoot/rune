@@ -1,6 +1,6 @@
 (* Persistent AVL ordered maps with deterministic ascending key order and O(1) size.
 
-   Area: Data structures and binary *)
+   Area: Data structures, binary, and I/O *)
 signature ORD_MAP =
 sig
   (* The map's key type. *)
@@ -22,7 +22,7 @@ sig
 
   (* `singleton (k, v)` is the one-entry map binding `k` to `v`.
 
-     Example: `StringMap.numItems (StringMap.singleton ("a", 1)) = 1` *)
+     Example: `StringMap.size (StringMap.singleton ("a", 1)) = 1` *)
   val singleton : key * 'a -> 'a map
 
   (* `insert (m, k, v)` binds `k` to `v` in `m`, replacing any prior binding.
@@ -68,17 +68,17 @@ sig
   (* `lastWhere p m` finds the greatest key where monotonic predicate `p` is `true` in O(log n). *)
   val lastWhere : (key -> bool) -> 'a map -> key option
 
-  (* `numItems m` returns the number of bindings in `m` in O(1) time. *)
-  val numItems : 'a map -> int
+  (* `size m` returns the number of bindings in `m` in O(1) time. *)
+  val size : 'a map -> int
 
-  (* `listItems m` returns all bound values in ascending key order. *)
-  val listItems : 'a map -> 'a list
+  (* `values m` returns all bound values in ascending key order. *)
+  val values : 'a map -> 'a list
 
-  (* `listItemsi m` returns all `(key, value)` bindings in ascending key order. *)
-  val listItemsi : 'a map -> (key * 'a) list
+  (* `toList m` returns all `(key, value)` bindings in ascending key order. *)
+  val toList : 'a map -> (key * 'a) list
 
-  (* `listKeys m` returns all keys in ascending order. *)
-  val listKeys : 'a map -> key list
+  (* `keys m` returns all keys in ascending order. *)
+  val keys : 'a map -> key list
 
   (* `foldl f init m` folds `f` over values from least to greatest key. *)
   val foldl : ('a * 'b -> 'b) -> 'b -> 'a map -> 'b
@@ -127,4 +127,16 @@ sig
 
   (* `fromList kvs` builds a map from `kvs` with later duplicate keys overriding earlier ones. *)
   val fromList : (key * 'a) list -> 'a map
+
+  (* `equal eqV (m1, m2)` is `true` iff `m1` and `m2` have the same keys and `eqV` holds on every pair of bound values. *)
+  val equal : ('a * 'a -> bool) -> 'a map * 'a map -> bool
+
+  (* `collate cmpV (m1, m2)` compares `m1` and `m2` lexicographically in ascending key order using `cmpV` on values. *)
+  val collate : ('a * 'a -> order) -> 'a map * 'a map -> order
+
+  (* `exists p m` is `true` iff `p v` holds for at least one bound value `v` in `m`. *)
+  val exists : ('a -> bool) -> 'a map -> bool
+
+  (* `all p m` is `true` iff `p v` holds for every bound value `v` in `m`. *)
+  val all : ('a -> bool) -> 'a map -> bool
 end

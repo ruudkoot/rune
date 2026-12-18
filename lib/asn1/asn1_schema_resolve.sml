@@ -392,7 +392,7 @@ struct
 
   fun compile (cfg, moduleList) : schema =
     let
-      val maxExp = getOpt (#maxSchemaExpansion (Asn1Config.limits cfg), 16384)
+      val maxExp = getOpt (#maxSchemaExpansion (Asn1Config.limitsOf cfg), 16384)
       val budget = ref maxExp
       (* Pass 1: index raw module definitions *)
       fun indexMod (m : P.module_ast) : compiled_module =
@@ -437,7 +437,7 @@ struct
                 List.app (fn (tName, _) =>
                   if not (isSome (StringMap.find (#params cm, tName))) then
                     checkAliasCycle (rawMods, mName, tName)
-                  else ()) (StringMap.listItemsi (#types cm))) order
+                  else ()) (StringMap.toList (#types cm))) order
       val resolvedMods =
         List.foldl (fn (mName, acc) =>
           let
@@ -451,7 +451,7 @@ struct
                 else
                   let val rty = resolveType (cfg, rawMods, mName, dt, ei, budget, [], ty)
                   in StringMap.insert (tMap, tName, rty) end)
-                StringMap.empty (StringMap.listItemsi (#types cm))
+                StringMap.empty (StringMap.toList (#types cm))
             val cm' : compiled_module = {
               ast = #ast cm, types = ts', params = #params cm, values = #values cm,
               classes = #classes cm, objects = #objects cm,
@@ -469,7 +469,7 @@ struct
   fun typeNames (s : schema, modName) =
     case StringMap.find (#modules s, modName) of
         NONE => []
-      | SOME cm => List.map #1 (StringMap.listItemsi (#types cm))
+      | SOME cm => List.map #1 (StringMap.toList (#types cm))
 
   fun splitQualified name =
     let

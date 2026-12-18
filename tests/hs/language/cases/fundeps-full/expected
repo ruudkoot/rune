@@ -1,0 +1,2 @@
+Main.hs:14:1: error: an instance that breaks the Coverage Condition of the functional dependency at `[a] -> [b]` of `F`, which is not full, even with the class's others of its left side (Sulzmann et al. 2007, Def. 13 and 18-21), is not supported by rhc: its improvement may not be confluent (D35)
+status 1

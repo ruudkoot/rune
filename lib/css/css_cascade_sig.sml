@@ -1,14 +1,10 @@
-(* CSS Cascading and Inheritance Level 4 engine with SVG 1.1/2 property
-   registry and cycle-checked `--*`/`var(...)` custom property resolution over
-   `Xml.document`.
+(* CSS Cascading and Inheritance Level 4 registries, configuration, computed
+   style lookup, and dependency-checked `--*`/`var(...)` resolution.
 
-   Implements Level 4 origin, importance, specificity, and source-order sorting
-   (including SVG presentation attributes below author stylesheets), `@media`,
-   `@supports`, `@namespace`, opt-in `@import` (`NONE` denies external imports
-   by default), shorthand expansion, inheritance, CSS-wide keywords, and
-   dependency-graph cycle detection for CSS custom properties.
+   Instantiate `CssCascadeFn` over a `DOM_TREE` to cascade stylesheets over
+   XML, HTML, SVG, or MathML documents.
 
-   Area: Text and terminals *)
+   Area: XML and Web *)
 signature CSS_CASCADE =
 sig
   (* ---- Property registry ---- *)
@@ -27,30 +23,36 @@ sig
 
   (* An empty property registry containing no properties.
 
-     Example: `not (Option.isSome (lookupProperty (emptyRegistry, "fill")))` *)
+     Example: `not (Option.isSome (CssCascade.lookupProperty (CssCascade.emptyRegistry, "color")))` *)
   val emptyRegistry : registry
 
-  (* Built-in property registry covering SVG 1.1, SVG 2, and core CSS
-     presentation properties with standard inheritance flags and initial values.
+  (* Core standard CSS property registry.
 
-     Example: `case lookupProperty (svgRegistry, "fill") of SOME s => #inherited s andalso #initial s = "black" | NONE => false` *)
-  val svgRegistry : registry
+     Covers `color`, `background-color`, `display`, `visibility`, `opacity`,
+     `font-*`, `margin-*`, `padding-*`, `border-*`, `width`, `height`,
+     `overflow*`, and `transform*`.
+
+     Example: `case CssCascade.lookupProperty (CssCascade.coreRegistry, "color") of SOME s => #inherited s andalso #initial s = "black" | NONE => false` *)
+  val coreRegistry : registry
 
   (* `register spec reg` returns `reg` updated with `spec` (keyed by lowercase
      `#name spec`).
 
-     Example: `Option.isSome (lookupProperty (register {name = "x-custom", inherited = false, initial = "0"} emptyRegistry, "X-Custom"))` *)
+     Example: `Option.isSome (CssCascade.lookupProperty (CssCascade.register {name = "x-custom", inherited = false, initial = "0"} CssCascade.emptyRegistry, "X-Custom"))` *)
   val register : property_spec -> registry -> registry
+
+  (* `registerAll specs reg` registers a list of `property_spec` records into `reg`. *)
+  val registerAll : property_spec list -> registry -> registry
 
   (* `lookupProperty (reg, name)` looks up `name` (ASCII case-insensitively) in
      `reg`.
 
-     Example: `case lookupProperty (svgRegistry, "OPACITY") of SOME s => not (#inherited s) andalso #initial s = "1" | NONE => false` *)
+     Example: `case CssCascade.lookupProperty (CssCascade.coreRegistry, "OPACITY") of SOME s => not (#inherited s) andalso #initial s = "1" | NONE => false` *)
   val lookupProperty : registry * string -> property_spec option
 
   (* ---- Cascade configuration ---- *)
 
-  (* Configuration controlling cascading over an `Xml.document`.
+  (* Configuration controlling cascading over a `DOM_TREE`.
 
      `authorSheets` are applied in order before embedded document `<style>`
      elements. `importResolver = NONE` denies all `@import` rules.
@@ -66,13 +68,11 @@ sig
     presAttrNames : string list -> string list
   }
 
-  (* Default SVG cascade configuration with `svgRegistry` and `Deny` imports.
+  (* Default CSS cascade configuration using `coreRegistry` and `NONE`
+     import resolver.
 
-     Uses `CssMedia.defaultEnv`, `CssSelect.defaultMatchEnv`, no external
-     sheets, `importResolver = NONE`, and SVG presentation attribute filtering.
-
-     Example: `not (Option.isSome (#importResolver defaultSvgConfig))` *)
-  val defaultSvgConfig : config
+     Example: `not (Option.isSome (#importResolver CssCascade.defaultConfig))` *)
+  val defaultConfig : config
 
   (* ---- Computed styles and variable substitution ---- *)
 
@@ -82,21 +82,23 @@ sig
 
   (* `get (style, name)` returns the resolved value of standard CSS property
      `name` (ASCII case-insensitively), or custom property when `name` begins
-     with `"--"`.
-
-     Example: `get (Vector.sub (cascadeDocument defaultSvgConfig (Xml.parse "<svg><rect fill=\"red\"/></svg>"), 1), "fill") = SOME "red"` *)
+     with `"--"`. *)
   val get : computed_style * string -> string option
 
   (* `getCustom (style, name)` returns the resolved value of custom property
-     `name` (case-sensitively), or `NONE` if unset or invalidated by a cycle.
-
-     Example: `getCustom (Vector.sub (cascadeDocument defaultSvgConfig (Xml.parse "<svg style=\"--k: 4px\"/>"), 0), "--k") = SOME "4px"` *)
+     `name` (case-sensitively), or `NONE` if unset or invalidated by a cycle. *)
   val getCustom : computed_style * string -> string option
 
-  (* `toList style` returns all resolved `(name, value)` pairs in `style` in
-     deterministic sorted order.
+  (* `allCustom style` returns all resolved `("--name", value)` custom
+     property pairs in `style` in deterministic sorted order. *)
+  val allCustom : computed_style -> (string * string) list
 
-     Example: `not (List.null (toList (Vector.sub (cascadeDocument defaultSvgConfig (Xml.parse "<svg/>"), 0))))` *)
+  (* `allProperties style` returns all resolved `(propertyName, value)` pairs
+     for non-custom CSS properties in `style` in deterministic sorted order. *)
+  val allProperties : computed_style -> (string * string) list
+
+  (* `toList style` returns all resolved `(name, value)` pairs (custom and
+     standard) in `style` in deterministic sorted order. *)
   val toList : computed_style -> (string * string) list
 
   (* `resolveVars (customs, vals)` substitutes all `var(--name, fallback)`
@@ -106,16 +108,8 @@ sig
      participates in a dependency cycle without an outer fallback, or exceeds
      substitution safety limits.
 
-     Example: `Option.map CssSyntax.formatValues (resolveVars ([("--c", "red")], CssSyntax.parseComponentValues "var(--c)")) = SOME "red"` *)
+     Example: `Option.map CssSyntax.formatValues (CssCascade.resolveVars ([("--c", "red")], CssSyntax.parseComponentValues "var(--c)")) = SOME "red"` *)
   val resolveVars :
     (string * string) list * CssSyntax.component_value list ->
     CssSyntax.component_value list option
-
-  (* `cascadeDocument cfg doc` computes the cascaded and inherited style for
-     every element in `doc`.
-
-     Result indices match preorder element order in `XmlCursor` traversal.
-
-     Example: `Vector.length (cascadeDocument defaultSvgConfig (Xml.parse "<svg><g><rect/></g></svg>")) = 3` *)
-  val cascadeDocument : config -> Xml.document -> computed_style vector
 end

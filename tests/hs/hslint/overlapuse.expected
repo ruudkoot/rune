@@ -1,0 +1,1 @@
+REFUSED tests/hs/hslint/overlapuse.hs:17:1: the instances C Int a and C a Bool overlap at C Int Bool, and neither is more specific with a pragma that lets it stand for the other (OVERLAPPING, OVERLAPPABLE, OVERLAPS)

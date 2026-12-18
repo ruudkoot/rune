@@ -1866,13 +1866,13 @@ struct
                 keyCols : RelCol.any_col list, fds : FdSet.t, rejectNaN : bool} : table_meta =
     let
       val nc = Vector.length colNames
-      val colMap = StringTable.create (nc * 2 + 4)
+      val colMap = StringTable.new (nc * 2 + 4)
       val () =
         Vector.appi (fn (i, nm) =>
           if StringTable.member (colMap, nm) then
             raise Rel.SchemaError ("RelOltp: duplicate column name '" ^ nm ^ "'")
           else StringTable.insert (colMap, nm, i)) colNames
-      val keySeen = StringTable.create (List.length keyCols * 2 + 4)
+      val keySeen = StringTable.new (List.length keyCols * 2 + 4)
       val keyPairs =
         List.map (fn kc =>
           let

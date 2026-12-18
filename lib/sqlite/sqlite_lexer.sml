@@ -149,7 +149,7 @@ struct
                     (CharBuf.pushChar (buf, quote);
                      loop (j + 2, jln, jcl + 2))
                   else
-                    (CharBuf.contents buf, j + 1, jln, jcl + 1)
+                    (CharBuf.toString buf, j + 1, jln, jcl + 1)
                 else
                   let val (nj, njln, njcl) = advanceChar (c, j, jln, jcl)
                   in
@@ -171,7 +171,7 @@ struct
               let val c = charAt j
               in
                 if c = #"]" then
-                  (CharBuf.contents buf, j + 1, jln, jcl + 1)
+                  (CharBuf.toString buf, j + 1, jln, jcl + 1)
                 else
                   let val (nj, njln, njcl) = advanceChar (c, j, jln, jcl)
                   in
@@ -193,9 +193,9 @@ struct
               let val c = charAt j
               in
                 if c = #"'" then
-                  let val s = CharBuf.contents buf
+                  let val s = CharBuf.toString buf
                   in
-                    case Hex.decodeBytes s of
+                    case Hex.decode s of
                       SOME v => (v, j + 1, jln, jcl + 1)
                     | NONE =>
                         lexError (startOff, startLine, startCol,

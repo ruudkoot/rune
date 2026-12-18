@@ -32,7 +32,7 @@ struct
     if cp < 128 then
       if cp >= 65 andalso cp <= 90 then [cp + 32] else [cp]
     else if removeDiacritics <= 0 then
-      [CodePoint.toLower cp]
+      [CaseFold.foldCodePoint cp]
     else
       let
         val decomp = Normalize.nfdList [cp]
@@ -43,7 +43,7 @@ struct
             not (isCombiningDiacritic1 c)
         val filtered = List.filter keep decomp
       in
-        List.map CodePoint.toLower filtered
+        List.map CaseFold.foldCodePoint filtered
       end
 
   fun unicode61Tokenizer {removeDiacritics : int, tokenChars : string, separators : string} : tokenizer =
@@ -74,7 +74,7 @@ struct
               (CharBuf.clear buf; acc)
             else
               let
-                val txt = CharBuf.contents buf
+                val txt = CharBuf.toString buf
                 val () = CharBuf.clear buf
               in
                 {text = txt, startByte = startB, endByte = endB, colocated = false} :: acc
@@ -129,7 +129,7 @@ struct
               (CharBuf.clear buf; acc)
             else
               let
-                val txt = CharBuf.contents buf
+                val txt = CharBuf.toString buf
                 val () = CharBuf.clear buf
               in
                 {text = txt, startByte = startB, endByte = endB, colocated = false} :: acc
@@ -384,7 +384,7 @@ struct
             else
               let
                 val (cp, w) = Utf8.next (s, i)
-                val cp' = if caseSensitive then cp else CodePoint.toLower cp
+                val cp' = if caseSensitive then cp else CaseFold.foldCodePoint cp
               in
                 collect (i + w, (cp', i, i + w) :: acc)
               end
@@ -408,41 +408,10 @@ struct
       {name = "trigram", tokenize = tokenize}
     end
 
-  (* ---- Big-Endian SQLite Varint Codec (1..9 bytes) ---- *)
+  (* ---- Big-Endian SQLite Varint Codec (shared via SqliteFormat) ---- *)
 
   fun putVarint64 (buf : ByteBuf.t, w : Word64.word) : unit =
-    if w <= 0wx7F then
-      ByteBuf.pushIntByte (buf, Word64.toInt w)
-    else if w > 0wxFFFFFFFFFFFFFF then
-      let
-        fun emit (k, shift) =
-          if k = 8 then
-            ByteBuf.pushIntByte (buf, Word64.toInt (Word64.andb (w, 0wxFF)))
-          else
-            let
-              val part = Word64.toInt (Word64.andb (Word64.>> (w, Word.fromInt shift), 0wx7F))
-            in
-              ByteBuf.pushIntByte (buf, part + 128);
-              emit (k + 1, shift - 7)
-            end
-      in
-        emit (0, 57)
-      end
-    else
-      let
-        fun collect (v, acc) =
-          if v <= 0wx7F then (Word64.toInt v) :: acc
-          else
-            let val low = Word64.toInt (Word64.andb (v, 0wx7F))
-            in collect (Word64.>> (v, 0w7), low :: acc)
-            end
-        val bytes = collect (w, [])
-        fun emit [] = ()
-          | emit [b] = ByteBuf.pushIntByte (buf, b)
-          | emit (b :: rest) = (ByteBuf.pushIntByte (buf, b + 128); emit rest)
-      in
-        emit bytes
-      end
+    ByteBuf.pushBytes (buf, SqliteFormat.encodeVarint w)
 
   fun putVarintInt (buf : ByteBuf.t, n : int) : unit =
     putVarint64 (buf, Word64.fromInt n)
@@ -451,24 +420,8 @@ struct
     putVarint64 (buf, Word64.fromLargeInt (Int64.toLarge n))
 
   fun getVarint64 (v : Word8Vector.vector, i : int) : Word64.word * int =
-    let
-      val len = Word8Vector.length v
-      fun loop (k, acc) =
-        if i + k >= len then (acc, len)
-        else
-          let
-            val b = Word8.toInt (Word8Vector.sub (v, i + k))
-          in
-            if k = 8 then
-              (Word64.orb (Word64.<< (acc, 0w8), Word64.fromInt b), i + 9)
-            else if b < 128 then
-              (Word64.orb (Word64.<< (acc, 0w7), Word64.fromInt b), i + k + 1)
-            else
-              loop (k + 1, Word64.orb (Word64.<< (acc, 0w7), Word64.fromInt (b - 128)))
-          end
-    in
-      loop (0, 0w0)
-    end
+    SqliteFormat.decodeVarint (v, i)
+    handle SqliteFormat.FormatError _ => (0w0, Word8Vector.length v)
 
   fun getVarintInt (v : Word8Vector.vector, i : int) : int * int =
     let val (w, nextI) = getVarint64 (v, i)
@@ -491,7 +444,7 @@ struct
         else CharBuf.pushChar (buf, c)) s
       val () = CharBuf.pushChar (buf, #"\"")
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun trimQuotes (s : string) : string =
@@ -1340,11 +1293,11 @@ struct
               let
                 val buf = CharBuf.new 16
                 fun scanS j =
-                  if j >= n then (CharBuf.contents buf, j)
+                  if j >= n then (CharBuf.toString buf, j)
                   else if at j = #"\"" then
                     if j + 1 < n andalso at (j + 1) = #"\"" then
                       (CharBuf.pushChar (buf, #"\""); scanS (j + 2))
-                    else (CharBuf.contents buf, j + 1)
+                    else (CharBuf.toString buf, j + 1)
                   else (CharBuf.pushChar (buf, at j); scanS (j + 1))
                 val (s, nextI) = scanS (i + 1)
               in
@@ -1752,7 +1705,7 @@ struct
           mergeTermLists (acc, readSegment (execSql, qData, det, seg)))
           [] orderedSegs
       val pendList =
-        List.map (fn (k, ds) => (k, ListSort.sort cmpEntry ds)) (StringMap.listItemsi (#entries pending))
+        List.map (fn (k, ds) => (k, ListSort.sort cmpEntry ds)) (StringMap.toList (#entries pending))
     in
       mergeTermLists (diskMerged, pendList)
     end
@@ -1803,7 +1756,7 @@ struct
           val segid = nextSegmentId hdr
           val termList =
             List.map (fn (k, ds) =>
-              (k, ListSort.sort cmpEntry ds)) (StringMap.listItemsi (#entries p))
+              (k, ListSort.sort cmpEntry ds)) (StringMap.toList (#entries p))
           val () =
             case writeNewSegment (execSql, qData, qIdx, pgsz, #detail cfg, segid, termList) of
               NONE => ()
@@ -2133,7 +2086,7 @@ struct
             if c < List.length colWeights then List.nth (colWeights, c) else 1.0
           fun sumPhrase ((_, pm), acc) =
             let
-              val df = Real.fromInt (RowMap.numItems pm)
+              val df = Real.fromInt (RowMap.size pm)
               val idf = Real.max (1e~6, Math.ln ((nDocs - df + 0.5) / (df + 0.5)))
               val tf =
                 case RowMap.find (pm, rowid) of
@@ -2241,7 +2194,7 @@ struct
              loop (eB, rest))
     in
       loop (0, spans);
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun renderSnippet (tok : tokenizer, text : string, phrases : {terms : {term : string, prefix : bool} list, initial : bool} list,
@@ -2265,7 +2218,7 @@ struct
               val inWin = List.filter (fn (sB, eB, _) => sB >= wStart andalso eB <= wEnd) spans
               val distinctP = List.foldl (fn ((_, _, p), s) => IntSet.add (s, p)) IntSet.empty inWin
             in
-              (IntSet.numItems distinctP * 1000 + List.length inWin, wStart, wEnd, inWin)
+              (IntSet.size distinctP * 1000 + List.length inWin, wStart, wEnd, inWin)
             end
           fun findBest (i, bestScore, bestTuple) =
             if i + k > nToks then (bestScore, bestTuple)
@@ -2297,7 +2250,7 @@ struct
       val wildN = if isGlob then #"*" else #"%"
       fun splitLit (i, curBuf, acc) =
         if i >= n then
-          let val s = CharBuf.contents curBuf
+          let val s = CharBuf.toString curBuf
           in List.rev (if String.size s > 0 then s :: acc else acc)
           end
         else
@@ -2305,7 +2258,7 @@ struct
           in
             if c = wild1 orelse c = wildN orelse (isGlob andalso c = #"[") then
               let
-                val s = CharBuf.contents curBuf
+                val s = CharBuf.toString curBuf
                 val () = CharBuf.clear curBuf
                 val nextI =
                   if isGlob andalso c = #"[" then
@@ -2564,7 +2517,7 @@ struct
                       DocPresent (r, _) => RowMap.insert (a, r, ())
                     | DocDelete r => RowMap.remove (a, r)) acc ds) RowMap.empty allTerms
               in
-                RowMap.listKeys s
+                RowMap.keys s
               end
 
       fun fetchDocsize (rowid : Int64.int) : int list =
@@ -2647,7 +2600,7 @@ struct
           val newCols = #colDeltas p
           val () = ignore (execSql ("INSERT OR REPLACE INTO " ^ qData ^ "(id, block) VALUES (1, ?)",
                                     [SqliteValue.Blob (encodeTotals (newDocs, newCols))]))
-          val termList = List.map (fn (k, ds) => (k, ListSort.sort cmpEntry ds)) (StringMap.listItemsi (#entries p))
+          val termList = List.map (fn (k, ds) => (k, ListSort.sort cmpEntry ds)) (StringMap.toList (#entries p))
           val hdr = readIndexHeader (execSql, qData)
           val newLevels =
             case writeNewSegment (execSql, qData, qIdx, pgsz, #detail cfg, 1, termList) of
@@ -2945,7 +2898,7 @@ struct
                             NONE => []
                           | SOME _ => [targetRid]
                         end
-                      else RowMap.listKeys matchedMap
+                      else RowMap.keys matchedMap
                     val weights =
                       case execSql ("SELECT v FROM " ^ qConfig ^ " WHERE k = 'rank'", []) of
                         [[SqliteValue.Text rSpec]] =>
@@ -3013,7 +2966,7 @@ struct
                           end) QMatchAll trigrams
                         val (matchedMap, _) = evalQuery (#detail cfg, nCols, termMap, fetchAllRowids, NONE, q)
                       in
-                        List.map (fn r => (r, fetchContentRow r, NONE)) (RowMap.listKeys matchedMap)
+                        List.map (fn r => (r, fetchContentRow r, NONE)) (RowMap.keys matchedMap)
                       end
                   end
                 else
@@ -3142,11 +3095,11 @@ struct
               let
                 val buf = CharBuf.new 16
                 fun scanS j =
-                  if j >= n then (CharBuf.contents buf, j)
+                  if j >= n then (CharBuf.toString buf, j)
                   else if at j = #"\"" then
                     if j + 1 < n andalso at (j + 1) = #"\"" then
                       (CharBuf.pushChar (buf, #"\""); scanS (j + 2))
-                    else (CharBuf.contents buf, j + 1)
+                    else (CharBuf.toString buf, j + 1)
                   else (CharBuf.pushChar (buf, at j); scanS (j + 1))
                 val (s, i1) = scanS (i + 1)
                 val (isPfx, i2) =
@@ -3275,7 +3228,7 @@ struct
              emit (eB, rest))
     in
       emit (0, spans);
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun highlightText (tok : SqliteFts5.tokenizer, text : string, queryStr : string,
@@ -3302,7 +3255,7 @@ struct
               val inWin = List.filter (fn (sB, eB, _) => sB >= wStart andalso eB <= wEnd) spans
               val distinctP = List.foldl (fn ((_, _, p), s) => IntSet.add (s, p)) IntSet.empty inWin
             in
-              (IntSet.numItems distinctP * 1000 + List.length inWin, wStart, wEnd, inWin)
+              (IntSet.size distinctP * 1000 + List.length inWin, wStart, wEnd, inWin)
             end
           fun findBest (i, bestTuple as (bestSc, _, _, _)) =
             if i + k > nToks then bestTuple
@@ -3378,7 +3331,7 @@ struct
             if c = #"\"" then CharBuf.pushString (buf, "\"\"") else CharBuf.pushChar (buf, c)) s
           val () = CharBuf.pushChar (buf, #"\"")
         in
-          CharBuf.contents buf
+          CharBuf.toString buf
         end
 
       fun getV64 (v, i) =
@@ -3636,7 +3589,7 @@ struct
                         IntMap.unionWith (fn (c1, c2) => c1 @ c2) (a, im)
                       else a) IntMap.empty termDocMaps
                   end
-              val df = IntMap.numItems matchingMap
+              val df = IntMap.size matchingMap
               val colCounts = Option.getOpt (IntMap.find (matchingMap, Int64.toInt rowid), [])
             in
               (df, colCounts)
@@ -3653,7 +3606,7 @@ struct
                   let
                     val common = List.foldl (fn (m, a) =>
                       IntMap.interWith (fn (x, _) => x) (a, m)) m0 restM
-                    val df = IntMap.numItems common
+                    val df = IntMap.size common
                     val colCounts = Option.getOpt (IntMap.find (common, Int64.toInt rowid), [])
                   in
                     (df, colCounts)

@@ -34,8 +34,8 @@ struct
       print (TomlDoc.toString d4);
       print ("\n=== DiffStats: totalBytes=" ^ Int.toString (#totalBytes stats)
              ^ " preservedBytes=" ^ Int.toString (#preservedBytes stats)
-             ^ " rewritten=" ^ Int.toString (#rewrittenItems stats)
-             ^ " inserted=" ^ Int.toString (#insertedItems stats) ^ " ===\n")
+             ^ " rewritten=" ^ Int.toString (#rewrittenNodes stats)
+             ^ " inserted=" ^ Int.toString (#insertedNodes stats) ^ " ===\n")
     end
 end
 

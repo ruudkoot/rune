@@ -2,7 +2,7 @@
 (* M12 performance benchmark suite for lib/ini (run at -O2 --count).
    Workloads:
      1. IniStream.fold over a 1,500-section (~100 KiB) multi-section INI stream
-     2. Ini.parseWith IniConfig.git + Ini.toString round-trip over 400 sections
+     2. Ini.parseWith IniConfig.git + Ini.encode round-trip over 400 sections
      3. Ini.resolveWith ExtendedInterpolation over 200 interpolated entries
      4. IniDoc surgical 1-key update + uncommentKey on a 500-section commented
         php.ini-shaped file (> 99% verbatim byte preservation) *)
@@ -51,7 +51,7 @@ struct
       (* 2. Git parse + encode over 400 sections *)
       val gitSrc = makeGitIni 400
       val gitDoc = Ini.parseWith IniConfig.git gitSrc
-      val gitOut = Ini.toString gitDoc
+      val gitOut = Ini.encode gitDoc
       val () = check ("bench.git 400 sections round-trip",
         List.length (Ini.sections gitDoc) = 400 andalso String.size gitOut > 10000)
 
@@ -70,7 +70,7 @@ struct
       val st = IniDoc.diffStats d2
       val pct = (#preservedBytes st * 1000) div Int.max (1, #totalBytes st)
       val () = check ("bench.cst > 99% verbatim bytes",
-        #rewrittenItems st = 2 andalso pct >= 990
+        #rewrittenNodes st = 2 andalso pct >= 990
         andalso IniDoc.get (d2, IniPath.parse "service_250.limit") = SOME "512M")
       val () =
         print ("BENCH ini: streamSecs=" ^ Int.toString secs

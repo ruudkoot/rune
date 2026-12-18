@@ -7,7 +7,9 @@
    * Join points: `Join (j, params, body, scope)` binds a label that `scope`
      jumps to, in tail position only, and that no function captures. The
      rest of a match where a rule fails is one without parameters; the rest
-     of an expression that branches, one with.
+     of an expression that branches, one with. `JoinRec` is one whose body
+     may jump to it too, a loop (mid-proposals D3, M4): its label is in
+     scope in its body and its scope.
    * Functions take a list of parameters; the calling convention (M8) makes
      them n-ary, and until then each takes one.
    * The top level is a list of definitions, not one term nested once per
@@ -67,6 +69,7 @@ struct
       Let of var * scheme * rhs * exp
     | Fun of fundef list * exp            (* functions, which may call each other *)
     | Join of label * (var * Ty.ty) list * exp * exp  (* label, parameters, body, scope *)
+    | JoinRec of label * (var * Ty.ty) list * exp * exp  (* the same, its body in its label's scope *)
     | Jump of label * atom list
     | If of atom * exp * exp
     | Handle of exp * var * exp           (* body, the variable bound to the exception, handler *)
@@ -95,6 +98,23 @@ struct
     case params of
       [(_, t)] => Ty.arrow (t, result)
     | _ => Ty.arrow (Ty.tuple (List.map #2 params), result)
+
+  (* What a pass puts in the place of a use of a variable at types ts,
+     where the variable is bound to the atom a (a Let of an atom, a
+     parameter given an argument): a, at those types after its own. A
+     variable is used at types only where its binder abstracts over some,
+     which one a pass replaces does not but through its type, a forall
+     (rank-N types: D37 (b) of the haskell2010 roadmap): a is then a
+     polymorphic value, a variable or a global at fewer types than it
+     abstracts over, and the use's types are the rest. *)
+  fun instAtom (a : atom, ts : Ty.ty list) : atom =
+    case (ts, a) of
+      ([], _) => a
+    | (_, Var (x, us)) => Var (x, us @ ts)
+    | (_, Global (g, us)) => Global (g, us @ ts)
+    | (_, Const _) => Error.bug "Mid.instAtom: a constant given types"
+    | (_, Con0 _) => Error.bug "Mid.instAtom: a constructor given types"
+    | (_, Unit) => Error.bug "Mid.instAtom: () given types"
 
   (* ---- the parts of a step and of an expression ---- *)
 
@@ -257,6 +277,7 @@ struct
           Let (_, _, r, b) => go (b, #rhs f (r, acc))
         | Fun (fs, b) => go (b, List.foldl (#fundef f) acc fs)
         | Join (_, _, body, sc) => go (sc, go (body, acc))
+        | JoinRec (_, _, body, sc) => go (sc, go (body, acc))
         | Jump (j, xs) => #jump f (j, List.foldl (#atom f) acc xs)
         | If (a, t, e') => go (e', go (t, #atom f (a, acc)))
         | Handle (a, _, h) => go (h, go (a, acc))
@@ -278,6 +299,7 @@ struct
           Let (_, _, r, b) => (f r; go b)
         | Fun (fs, b) => (List.app (fn (g : fundef) => go (#body g)) fs; go b)
         | Join (_, _, body, sc) => (go body; go sc)
+        | JoinRec (_, _, body, sc) => (go body; go sc)
         | Jump _ => ()
         | If (_, t, e') => (go t; go e')
         | Handle (a, _, h) => (go a; go h)
@@ -297,6 +319,7 @@ struct
           Let (_, _, r, b) => p r orelse go b
         | Fun (fs, b) => List.exists (fn (g : fundef) => go (#body g)) fs orelse go b
         | Join (_, _, body, sc) => go body orelse go sc
+        | JoinRec (_, _, body, sc) => go body orelse go sc
         | Jump _ => false
         | If (_, t, e') => go t orelse go e'
         | Handle (a, _, h) => go a orelse go h
@@ -330,6 +353,7 @@ struct
           Let (x, (tvs, t), r, b) => let val s' = bind (s, tvs) in Let (x, (tvs, ty (s', t)), rhs s' r, exp s b) end
         | Fun (fs, b) => Fun (List.map (fundef s) fs, exp s b)
         | Join (j, ps, body, sc) => Join (j, List.map (fn (x, t) => (x, ty (s, t))) ps, exp s body, exp s sc)
+        | JoinRec (j, ps, body, sc) => JoinRec (j, List.map (fn (x, t) => (x, ty (s, t))) ps, exp s body, exp s sc)
         | Jump (j, xs) => Jump (j, List.map (atom s) xs)
         | If (c, t, e') => If (atom s c, exp s t, exp s e')
         | Handle (a, x, h) => Handle (exp s a, x, exp s h)
@@ -388,6 +412,7 @@ struct
           Let (_, (tvs, t), r, b) => (let val s' = bind (s, tvs) in ty (s', t); rhs s' r end; exp s b)
         | Fun (fs, b) => (List.app (fundef s) fs; exp s b)
         | Join (_, ps, body, sc) => (List.app (fn (_, t) => ty (s, t)) ps; exp s body; exp s sc)
+        | JoinRec (_, ps, body, sc) => (List.app (fn (_, t) => ty (s, t)) ps; exp s body; exp s sc)
         | Jump (_, xs) => List.app (atom s) xs
         | If (c, t, e') => (atom s c; exp s t; exp s e')
         | Handle (a, _, h) => (exp s a; exp s h)
@@ -416,6 +441,7 @@ struct
       Let (_, _, _, b) => 1 + sizeOfExp b
     | Fun (fs, b) => List.foldl (fn (f, n) => n + sizeOfExp (#body f)) (1 + sizeOfExp b) fs
     | Join (_, _, b, s) => 1 + sizeOfExp b + sizeOfExp s
+    | JoinRec (_, _, b, s) => 1 + sizeOfExp b + sizeOfExp s
     | Jump _ => 1
     | If (_, t, f) => 1 + sizeOfExp t + sizeOfExp f
     | Handle (a, _, h) => 1 + sizeOfExp a + sizeOfExp h
@@ -434,6 +460,7 @@ struct
       Let (_, _, _, b) => 1 + weightOfExp b
     | Fun (fs, b) => List.foldl (fn (f, n) => n + weightOfExp (#body f)) (1 + weightOfExp b) fs
     | Join (_, _, b, s) => 1 + weightOfExp b + weightOfExp s
+    | JoinRec (_, _, b, s) => 1 + weightOfExp b + weightOfExp s
     | Jump _ => 1
     | If (_, t, f) => 1 + weightOfExp t + weightOfExp f
     | Handle (a, _, h) => 1 + weightOfExp a + weightOfExp h

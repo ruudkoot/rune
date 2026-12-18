@@ -14,7 +14,7 @@ struct
 
   fun failAt (src, off, line, col, cat, code, msg) =
     let
-      val p = {byteOffset = off, line = line, column = col}
+      val p : IniPos.pos = {byteOffset = IntInf.fromInt off, bitOffset = 0, line = line, column = col}
     in
       raise mkError (cat, code, msg, {source = src, startPos = p, endPos = p}, NONE)
     end
@@ -91,13 +91,13 @@ struct
 
   fun bomBytes (scheme : Encoding.scheme) : Word8Vector.vector =
     case scheme of
-      Encoding.Utf8 => Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF]
-    | Encoding.Utf16 => Word8Vector.fromList [0wxFE, 0wxFF]
-    | Encoding.Utf16BE => Word8Vector.fromList [0wxFE, 0wxFF]
-    | Encoding.Utf16LE => Word8Vector.fromList [0wxFF, 0wxFE]
-    | Encoding.Utf32 => Word8Vector.fromList [0wx00, 0wx00, 0wxFE, 0wxFF]
-    | Encoding.Utf32BE => Word8Vector.fromList [0wx00, 0wx00, 0wxFE, 0wxFF]
-    | Encoding.Utf32LE => Word8Vector.fromList [0wxFF, 0wxFE, 0wx00, 0wx00]
+      Encoding.Utf8 => Encoding.bomBytes Encoding.BomUtf8
+    | Encoding.Utf16 => Encoding.bomBytes Encoding.BomUtf16BE
+    | Encoding.Utf16BE => Encoding.bomBytes Encoding.BomUtf16BE
+    | Encoding.Utf16LE => Encoding.bomBytes Encoding.BomUtf16LE
+    | Encoding.Utf32 => Encoding.bomBytes Encoding.BomUtf32BE
+    | Encoding.Utf32BE => Encoding.bomBytes Encoding.BomUtf32BE
+    | Encoding.Utf32LE => Encoding.bomBytes Encoding.BomUtf32LE
     | _ => Word8Vector.fromList []
 
   fun bomToScheme (b : Encoding.bom) : Encoding.scheme =
@@ -303,71 +303,24 @@ struct
       (t1 ^ t2, info)
     end
 
-  (* ---- Atomic POSIX file I/O helpers ---- *)
-  val tmpSeq = ref 0
-
+  (* ---- Atomic file I/O helpers (via FileIo) ---- *)
   fun ioErr (code, msg) =
     raise mkError (IniPos.Io, code, msg, IniPos.emptySpan, NONE)
 
-  fun readFileBytes (path : string) : Word8Vector.vector =
-    let
-      val ins =
-        BinIO.openIn path
-        handle IO.Io {name, ...} => ioErr ("IO01", "cannot open file: " ^ name)
-      val bytes =
-        (BinIO.inputAll ins before BinIO.closeIn ins)
-        handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
-    in
-      bytes
-    end
+  fun readFileBytesBounded (limitOpt : int option, path : string) : Word8Vector.vector =
+    (case limitOpt of
+       SOME m => FileIo.readBytesBounded (IntInf.fromInt m, path)
+     | NONE => FileIo.readBytes path)
+    handle FileIo.FileTooLarge {limit, ...} =>
+             raise mkError (IniPos.Limit, "L001", "input size exceeds maxInputBytes (" ^ IntInf.toString limit ^ ")", IniPos.emptySpan, SOME path)
+         | IO.Io {name, ...} => ioErr ("IO01", "cannot open file: " ^ name)
+         | OS.SysErr (msg, _) => ioErr ("IO01", "cannot open file " ^ path ^ ": " ^ msg)
 
-  fun writeAllFd (fd : Posix.IO.file_desc, bytes : Word8Vector.vector) : unit =
-    let
-      val len = Word8Vector.length bytes
-      fun loop off =
-        if off >= len then ()
-        else
-          let
-            val slice = Word8VectorSlice.slice (bytes, off, NONE)
-            val wrote = Posix.IO.writeVec (fd, slice)
-          in
-            if wrote <= 0 then ioErr ("IO02", "short write to file")
-            else loop (off + wrote)
-          end
-    in
-      loop 0
-    end
+  fun readFileBytes (path : string) : Word8Vector.vector =
+    readFileBytesBounded (NONE, path)
 
   fun atomicWriteBytes (path : string, bytes : Word8Vector.vector) : unit =
-    let
-      val seq = !tmpSeq
-      val () = tmpSeq := seq + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val tmpPath = path ^ ".ini.tmp." ^ Int.toString pid ^ "." ^ Int.toString seq
-      val mode = Posix.FileSys.S.flags [
-        Posix.FileSys.S.irusr, Posix.FileSys.S.iwusr,
-        Posix.FileSys.S.irgrp, Posix.FileSys.S.iroth
-      ]
-      val fd =
-        Posix.FileSys.createf (
-          tmpPath,
-          Posix.FileSys.O_WRONLY,
-          Posix.FileSys.O.flags [Posix.FileSys.O.trunc, Posix.FileSys.O.excl],
-          mode
-        )
-        handle OS.SysErr (msg, _) => ioErr ("IO03", "cannot create temp file " ^ tmpPath ^ ": " ^ msg)
-      fun cleanup () =
-        (Posix.IO.close fd handle _ => ();
-         OS.FileSys.remove tmpPath handle _ => ())
-      val () =
-        (writeAllFd (fd, bytes);
-         Posix.IO.fsync fd;
-         Posix.IO.close fd;
-         OS.FileSys.rename {old = tmpPath, new = path})
-        handle IniPos.IniError e => (cleanup (); raise IniPos.IniError e)
-             | OS.SysErr (msg, _) => (cleanup (); ioErr ("IO04", "atomic write failed for " ^ path ^ ": " ^ msg))
-             | ex => (cleanup (); raise ex)
-    in
-      ()
-    end
+    FileIo.writeBytesAtomic (path, bytes)
+    handle IO.Io {name, ...} => ioErr ("IO04", "atomic write failed for " ^ name)
+         | OS.SysErr (msg, _) => ioErr ("IO04", "atomic write failed for " ^ path ^ ": " ^ msg)
 end

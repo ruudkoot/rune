@@ -1,6 +1,6 @@
 # signature MODAL
 
-[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic &rsaquo; **MODAL**
+[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic and solvers &rsaquo; **MODAL**
 
 |  |  |
 | --- | --- |

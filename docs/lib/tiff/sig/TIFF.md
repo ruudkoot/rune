@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 23 of 23 entries documented |
+| Documentation | 38 of 38 entries documented |
 | Tests | not listed |
 | Source | [lib/tiff/tiff\_sig.sml](../../../../lib/tiff/tiff_sig.sml) |
 
@@ -38,16 +38,15 @@ metadata, and cycle-safe pre-allocation limits.
 [Types](#types) &middot;
 [Default configuration values](#default-configuration-values) &middot;
 [Inspection and decoding](#inspection-and-decoding) &middot;
-[Encoding](#encoding)
+[Encoding](#encoding) &middot;
+[File I/O and lossless metadata editing](#file-io-and-lossless-metadata-editing)
 
 ## Interface
 
 <pre>
 signature TIFF =
 sig
-  datatype <a href="#type-byte_order">byte_order</a> =
-      <a href="#con-littleendian">LittleEndian</a>
-    | <a href="#con-bigendian">BigEndian</a>
+  datatype <a href="#type-byte_order">byte_order</a> = datatype Binary.order
   datatype <a href="#type-compression">compression</a> =
       <a href="#con-uncompressed">Uncompressed</a>
     | <a href="#con-ccitt1d">Ccitt1D</a>
@@ -102,6 +101,13 @@ sig
     <a href="#fld-limits.maxpages">maxPages</a> : int,
     <a href="#fld-limits.maxmetadatabytes">maxMetadataBytes</a> : int
   }
+  type <a href="#type-metadata">metadata</a> = {
+    <a href="#fld-metadata.dpi">dpi</a> : {x : real, y : real} option,
+    <a href="#fld-metadata.orientation">orientation</a> : int option,
+    <a href="#fld-metadata.exif">exif</a> : Exif.t option,
+    <a href="#fld-metadata.icc">icc</a> : Icc.profile option,
+    <a href="#fld-metadata.extratags">extraTags</a> : raw_tag list
+  }
   type <a href="#type-encode_options">encode_options</a> = {
     <a href="#fld-encode_options.byteorder">byteOrder</a> : byte_order,
     <a href="#fld-encode_options.bigtiff">bigTiff</a> : bool,
@@ -141,6 +147,20 @@ sig
   val <a href="#val-encode">encode</a> : Image.t -&gt; Word8Vector.vector
   val <a href="#val-encodewith">encodeWith</a> : encode_options -&gt; Image.t -&gt; Word8Vector.vector
   val <a href="#val-encodedocument">encodeDocument</a> : (encode_options * Image.t) list -&gt; Word8Vector.vector
+  val <a href="#val-inspectheadersfile">inspectHeadersFile</a> : string -&gt; page_info vector
+  val <a href="#val-decodefile">decodeFile</a> : string -&gt; Image.t
+  val <a href="#val-decodefilewithlimits">decodeFileWithLimits</a> : limits -&gt; string -&gt; Image.t
+  val <a href="#val-decodedocumentfile">decodeDocumentFile</a> : string -&gt; document
+  val <a href="#val-decodedocumentfilewithlimits">decodeDocumentFileWithLimits</a> : limits -&gt; string -&gt; document
+  val <a href="#val-writefile">writeFile</a> : string -&gt; Image.t -&gt; unit
+  val <a href="#val-writefilewith">writeFileWith</a> : encode_options -&gt; string -&gt; Image.t -&gt; unit
+  val <a href="#val-writeatomic">writeAtomic</a> : string -&gt; Image.t -&gt; unit
+  val <a href="#val-writeatomicwith">writeAtomicWith</a> : encode_options -&gt; string -&gt; Image.t -&gt; unit
+  val <a href="#val-writedocumentfile">writeDocumentFile</a> : string -&gt; (encode_options * Image.t) list -&gt; unit
+  val <a href="#val-writedocumentatomic">writeDocumentAtomic</a> : string -&gt; (encode_options * Image.t) list -&gt; unit
+  val <a href="#val-updatemetadata">updateMetadata</a> : (metadata -&gt; metadata) -&gt; Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-updatemetadatafile">updateMetadataFile</a> : (metadata -&gt; metadata) -&gt; string -&gt; unit
+  val <a href="#val-updatemetadataatomic">updateMetadataAtomic</a> : (metadata -&gt; metadata) -&gt; string -&gt; unit
 end
 </pre>
 
@@ -149,17 +169,10 @@ end
 ### <a name="type-byte_order"></a>`byte_order`
 
 ```sml
-datatype byte_order =
-    LittleEndian
-  | BigEndian
+datatype byte_order = datatype Binary.order
 ```
 
 Byte order of a TIFF or BigTIFF binary container.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-littleendian"></a>`LittleEndian` |  | Intel byte order ('II', 0x4949). |
-| <a name="con-bigendian"></a>`BigEndian` |  | Motorola byte order ('MM', 0x4D4D). |
 
 ### <a name="type-compression"></a>`compression`
 
@@ -337,6 +350,28 @@ Pre-allocation resource bounds enforced during TIFF inspection and decoding.
 | <a name="fld-limits.maxpixels"></a>`maxPixels` | `int` |  |
 | <a name="fld-limits.maxpages"></a>`maxPages` | `int` |  |
 | <a name="fld-limits.maxmetadatabytes"></a>`maxMetadataBytes` | `int` |  |
+
+### <a name="type-metadata"></a>`metadata`
+
+```sml
+type metadata = {
+  dpi : {x : real, y : real} option,
+  orientation : int option,
+  exif : Exif.t option,
+  icc : Icc.profile option,
+  extraTags : raw_tag list
+}
+```
+
+Page-level TIFF metadata updated losslessly by [`updateMetadata`](#val-updatemetadata).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-metadata.dpi"></a>`dpi` | `{x : real, y : real} option` |  |
+| <a name="fld-metadata.orientation"></a>`orientation` | `int option` |  |
+| <a name="fld-metadata.exif"></a>`exif` | `Exif.t option` |  |
+| <a name="fld-metadata.icc"></a>`icc` | `Icc.profile option` |  |
+| <a name="fld-metadata.extratags"></a>`extraTags` | `raw_tag list` |  |
 
 ### <a name="type-encode_options"></a>`encode_options`
 
@@ -559,6 +594,128 @@ val encodeDocument : (encode_options * Image.t) list -> Word8Vector.vector
 Uses the first page's `byteOrder` and emits BigTIFF if any page specifies `bigTiff = true`, while applying each page's own compression, predictor, storage, and metadata options independently.
 
 **Raises** [`TiffError`](#exn-tifferror) if `pages` is empty or any page's options are invalid.
+
+## File I/O and lossless metadata editing
+
+### <a name="val-inspectheadersfile"></a>`inspectHeadersFile`
+
+```sml
+val inspectHeadersFile : string -> page_info vector
+```
+
+`inspectHeadersFile path` reads every IFD header in `path` via [`ByteSource.fromFile`](../../io/sig/BYTE_SOURCE.md#val-fromfile) in O(IFDs) without reading strip or tile pixel payloads.
+
+### <a name="val-decodefile"></a>`decodeFile`
+
+```sml
+val decodeFile : string -> Image.t
+```
+
+`decodeFile path` reads `path` and decodes its first page using [`defaultLimits`](#val-defaultlimits).
+
+### <a name="val-decodefilewithlimits"></a>`decodeFileWithLimits`
+
+```sml
+val decodeFileWithLimits : limits -> string -> Image.t
+```
+
+`decodeFileWithLimits lim path` reads `path` and decodes its first page under explicit `lim`.
+
+### <a name="val-decodedocumentfile"></a>`decodeDocumentFile`
+
+```sml
+val decodeDocumentFile : string -> document
+```
+
+`decodeDocumentFile path` reads `path` and decodes every page and metadata using [`defaultLimits`](#val-defaultlimits).
+
+### <a name="val-decodedocumentfilewithlimits"></a>`decodeDocumentFileWithLimits`
+
+```sml
+val decodeDocumentFileWithLimits : limits -> string -> document
+```
+
+`decodeDocumentFileWithLimits lim path` reads `path` and decodes every page and metadata under explicit `lim`.
+
+### <a name="val-writefile"></a>`writeFile`
+
+```sml
+val writeFile : string -> Image.t -> unit
+```
+
+`writeFile path img` encodes `img` with [`defaultEncodeOptions`](#val-defaultencodeoptions) and writes it to `path`.
+
+### <a name="val-writefilewith"></a>`writeFileWith`
+
+```sml
+val writeFileWith : encode_options -> string -> Image.t -> unit
+```
+
+`writeFileWith opts path img` encodes `img` with `opts` and writes it to `path`.
+
+### <a name="val-writeatomic"></a>`writeAtomic`
+
+```sml
+val writeAtomic : string -> Image.t -> unit
+```
+
+`writeAtomic path img` encodes `img` with [`defaultEncodeOptions`](#val-defaultencodeoptions) and writes it atomically to `path` via [`FileIo.withAtomicFile`](../../io/sig/FILE_IO.md#val-withatomicfile).
+
+### <a name="val-writeatomicwith"></a>`writeAtomicWith`
+
+```sml
+val writeAtomicWith : encode_options -> string -> Image.t -> unit
+```
+
+`writeAtomicWith opts path img` encodes `img` with `opts` and writes it atomically to `path` via [`FileIo.withAtomicFile`](../../io/sig/FILE_IO.md#val-withatomicfile).
+
+### <a name="val-writedocumentfile"></a>`writeDocumentFile`
+
+```sml
+val writeDocumentFile : string -> (encode_options * Image.t) list -> unit
+```
+
+`writeDocumentFile path pages` encodes a multi-page document and writes it to `path`.
+
+### <a name="val-writedocumentatomic"></a>`writeDocumentAtomic`
+
+```sml
+val writeDocumentAtomic : string -> (encode_options * Image.t) list -> unit
+```
+
+`writeDocumentAtomic path pages` encodes a multi-page document and writes it atomically to `path`.
+
+### <a name="val-updatemetadata"></a>`updateMetadata`
+
+```sml
+val updateMetadata : (metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector
+```
+
+`updateMetadata f bytes` updates IFD0 metadata in `bytes` without
+recompressing strip or tile pixel data.
+
+Updates `dpi`, `orientation`, `exif`, `icc`, and `extraTags` across any
+page.
+
+**Raises** [`TiffError`](#exn-tifferror) if `bytes` has invalid IFDs/offsets or if updated metadata values (such as DPI or orientation) are invalid.
+
+**Example** `let val img = Image.fromBytes {width = 2, height = 2, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w1, 0w2, 0w3, 0w4]} val b0 = encode img val b1 = updateMetadata (fn m => {dpi = SOME {x = 300.0, y = 300.0}, orientation = SOME 6, exif = #exif m, icc = #icc m, extraTags = #extraTags m}) b0 val doc = decodeDocument b1 in #orientation (#info (Vector.sub (#pages doc, 0))) = SOME 6 andalso Option.isSome (#dpi (Vector.sub (#pages doc, 0))) end`
+
+### <a name="val-updatemetadatafile"></a>`updateMetadataFile`
+
+```sml
+val updateMetadataFile : (metadata -> metadata) -> string -> unit
+```
+
+`updateMetadataFile f path` updates IFD0 metadata in `path` without recompressing pixel data and writes back to `path`.
+
+### <a name="val-updatemetadataatomic"></a>`updateMetadataAtomic`
+
+```sml
+val updateMetadataAtomic : (metadata -> metadata) -> string -> unit
+```
+
+`updateMetadataAtomic f path` updates IFD0 metadata in `path` without recompressing pixel data and replaces `path` atomically.
 
 ---
 

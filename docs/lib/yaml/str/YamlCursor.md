@@ -1,6 +1,6 @@
 # structure YamlCursor
 
-[YAML](../README.md) &rsaquo; YAML &rsaquo; [Structures](../structures.md) &rsaquo; **YamlCursor**
+[YAML](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **YamlCursor**
 
 |  |  |
 | --- | --- |

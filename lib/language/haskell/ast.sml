@@ -17,6 +17,13 @@ struct
 
   datatype qop = VarOp of name | ConOp of name
 
+  datatype kind = K of ann * kind_
+  and kind_ =
+      KStar
+    | KFun of kind * kind
+    | KParen of kind
+    | KCon of name
+
   datatype ty = T of ann * ty_
   and ty_ =
       TVar of name
@@ -26,6 +33,14 @@ struct
     | TList of ty
     | TTuple of ty list
     | TParen of ty
+    | TSig of ty * kind
+    | TForall of name list * ty option * ty
+    | TSeq of tyitem list
+  and tyitem = TA of ty | TO of qop
+
+  datatype binder =
+      Bare of name
+    | Kinded of ann * name * kind
 
   datatype pat = P of ann * pat_
   and pat_ =
@@ -40,12 +55,18 @@ struct
     | PParen of pat
     | PAs of name * pat
     | PLazy of pat
+    | PBang of pat
     | PNPlusK of name * lit
     | PSeq of patitem list
     | PJux of pat list
+    | PPun
+    | PRecWild
+    | PSig of pat * ty
+    | PView of exp * pat
+    | POr of pat list
   and patitem = PA of pat | PO of qop
 
-  datatype exp = E of ann * exp_
+  and exp = E of ann * exp_
   and exp_ =
       EVar of name
     | ECon of name
@@ -67,6 +88,17 @@ struct
     | ERecCon of name * (name * exp) list
     | ERecUpd of exp * (name * exp) list
     | ESig of exp * ty option * ty
+    | ELamCase of alt list
+    | ELamCases of alt list
+    | ETupleSec of exp option list
+    | EParComp of exp * stmt list list
+    | EPostfixSec of exp * qop
+    | EPrefixNeg of exp
+    | EPun
+    | ERecWild
+    | ETyApp of exp * ty option
+    | EMultiIf of guard list
+    | EQualDo of string * stmt list
   and expitem = EA of exp | EO of qop | ENeg
   and stmt = S of ann * stmt_
   and stmt_ =
@@ -78,7 +110,7 @@ struct
   and rhs_ =
       Plain of exp * decl list option
     | Guarded of guard list * decl list option
-  and guard = Guard of ann * exp * exp
+  and guard = Guard of ann * stmt list * exp
   and funlhs = F of ann * funlhs_
   and funlhs_ =
       FPrefix of name * pat list
@@ -87,23 +119,32 @@ struct
   and decl = D of ann * decl_
   and decl_ =
       DSig of name list * ty option * ty
+    | DDefaultSig of name list * ty option * ty
     | DFixity of fixity * lit option * qop list
     | DFun of funlhs * rhs
     | DPat of pat * rhs
-    | DType of name * name list * ty
-    | DData of ty option * name * name list * constr list * deriv option
-    | DNewtype of ty option * name * name list * constr * deriv option
-    | DClass of ty option * name * name * decl list option
-    | DInstance of ty option * name * ty * decl list option
+    | DType of name * binder list * ty
+    | DKindSig of name list * kind
+    | DData of ty option * name * binder list * constr list * deriv list
+    | DNewtype of ty option * name * binder list * constr * deriv list
+    | DClass of ty option * name * (binder list * fundep list) * decl list option
+    | DInstance of overlap option * ty option * name * ty list * decl list option
     | DDefault of ty list
+    | DForeign of {export : bool, callconv : name, safety : name option, entity : lit option, var : name, ty : ty}
+    | DDeriving of strategy option * ty option * name * ty list * ty
   and fixity = Infix | Infixl | Infixr
+  and overlap = Overlappable | Overlapping | Overlaps | Incoherent
+  and fundep = FunDep of name list * name list
   and constr = C of ann * constr_
   and constr_ =
-      CPlain of name * (bool * ty) list
-    | CInfix of (bool * ty) * name * (bool * ty)
+      CPlain of name * (strictness * ty) list
+    | CInfix of (strictness * ty) * name * (strictness * ty)
     | CRec of name * field list
-  and field = Field of ann * name list * bool * ty
-  and deriv = Deriv of ann * bool * name list
+    | CEx of name list * ty option * constr
+  and field = Field of ann * name list * strictness * ty
+  and strictness = Strict | Lazy | Unmarked
+  and strategy = Stock | Newtype | Anyclass | Via of ty
+  and deriv = Deriv of ann * strategy option * bool * (name * ty list) list
 
   datatype entity = Ent of ann * entity_
   and entity_ =
@@ -140,4 +181,9 @@ struct
   fun spanOfPat (P ({span, ...}, _)) = span
   fun spanOfTy (T ({span, ...}, _)) = span
   fun spanOfDecl (D ({span, ...}, _)) = span
+
+  fun binderName (Bare n) = n
+    | binderName (Kinded (_, n, _)) = n
+  fun binderKind (Bare _) = NONE
+    | binderKind (Kinded (_, _, k)) = SOME k
 end

@@ -131,7 +131,7 @@ struct
     {name = newName, deltas = #deltas sc}
 
   fun deltaCount (sc : scenario) : int =
-    CoordMap.numItems (#deltas sc)
+    CoordMap.size (#deltas sc)
 
   fun lookupDelta (sc : scenario, coord : leaf_coord) : CubeVal.cell_val =
     case CoordMap.find (#deltas sc, normalizeCoord coord) of
@@ -139,7 +139,7 @@ struct
     | NONE => CubeVal.Empty
 
   fun allDeltas (sc : scenario) : (leaf_coord * CubeVal.cell_val) list =
-    CoordMap.listItemsi (#deltas sc)
+    CoordMap.toList (#deltas sc)
 
   (* ---- Numeric Extraction for Allocation ---- *)
 
@@ -514,7 +514,7 @@ struct
     let
       val allKeysMap =
         CoordMap.unionWith (fn (v1, _) => v1) (#deltas scA, #deltas scB)
-      val keys = CoordMap.listKeys allKeysMap
+      val keys = CoordMap.keys allKeysMap
 
       val colMeasure = RelCol.string "measure"
       val colCoords = RelCol.string "coords"

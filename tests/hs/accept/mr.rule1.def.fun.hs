@@ -2,8 +2,8 @@
 -- Report 4.5.5: function bindings and signed simple pattern bindings are unrestricted, unconstrained variables are
 -- generalised, a signature restores len's overloading, [(n,s)] = reads t is monomorphic and fixed by its use, a
 -- non-simple binding takes a monomorphic or unconstrained signature, nested bindings see their whole scope.
--- genericLength is 4.5.5's, at Num a => [b] -> a: List's is Integral a => [b] -> a (R48), at which len :: Double
--- does not type.
+-- genericLength is 4.5.5's, at Num a => [b] -> a, written out as it was while List's was chapter 17's, Integral
+-- a => [b] -> a, at which len :: Double does not type (List's took 4.5.5's type in 98 mode, R48).
 module Main (main) where
 
 genericLength :: Num a => [b] -> a

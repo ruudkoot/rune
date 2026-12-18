@@ -1,0 +1,25 @@
+(* Shared pure Standard ML archive foundation (docs/plans/lib/arj.md;
+   docs/plans/lib/lib-refactor2.md, M7):
+   Zip-Slip and symlink/hardlink-jail path hygiene, MS-DOS / NTFS / Unix
+   timestamp bridges to lib/calendar, safe filesystem extraction and directory
+   packing primitives, shared resource limit validators, and tabular listing
+   formatting shared by lib/zip, lib/arj, lib/lha, lib/7z, and lib/tar.
+   I/O abstractions live in lib/io. *)
+requires collections unicode calendar pretty end
+exports (signature ARCHIVE_PATH, structure ArchivePath,
+         signature ARCHIVE_TIME, structure ArchiveTime,
+         signature ARCHIVE_FS, structure ArchiveFs,
+         signature ARCHIVE_LIMITS, structure ArchiveLimits,
+         signature ARCHIVE_PRETTY, structure ArchivePretty)
+annotate "demand" in
+  archive_path_sig.sml
+  archive_path.sml
+  archive_time_sig.sml
+  archive_time.sml
+  archive_fs_sig.sml
+  archive_fs.sml
+  archive_limits_sig.sml
+  archive_limits.sml
+  archive_pretty_sig.sml
+  archive_pretty.sml
+end

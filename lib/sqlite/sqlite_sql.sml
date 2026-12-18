@@ -62,7 +62,7 @@ struct
         else CharBuf.pushChar (buf, c)) s
       val () = CharBuf.pushChar (buf, #"\"")
     in
-      CharBuf.contents buf
+      CharBuf.toString buf
     end
 
   fun isSimpleUnquotedIdent (s : string) : bool =

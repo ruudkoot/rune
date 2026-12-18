@@ -1,6 +1,6 @@
 # signature IEEE_REAL_ARB
 
-[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Property testing &rsaquo; **IEEE_REAL_ARB**
+[Property testing: the Basis Library's arbitraries](../README.md) &rsaquo; Testing &rsaquo; **IEEE_REAL_ARB**
 
 |  |  |
 | --- | --- |

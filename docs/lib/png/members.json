@@ -28,7 +28,7 @@
     {
      "kind": "type",
      "name": "cicp",
-     "spec": "type cicp = {\n  primaries : int,\n  transfer : int,\n  matrix : int,\n  fullRange : bool\n}",
+     "spec": "type cicp = Icc.cicp_info",
      "doc": "Coding-independent code points carried in a PNG-3 `cICP` chunk (ITU-T H.273).\n\n",
      "page": "sig/PNG.md#type-cicp"
     },
@@ -241,11 +241,193 @@
      "spec": "val encodeAnimation : encode_options -> {\n  numPlays : int,\n  trimSubRects : bool,\n  frames : {delayNum : int, delayDen : int, image : Image.t} vector\n} -> Word8Vector.vector",
      "doc": "`encodeAnimation opts {numPlays, trimSubRects, frames}` encodes an APNG animation datastream (`acTL`, `fcTL`, `IDAT`, `fdAT`).\n\nAll frames must share identical canvas dimensions. When `trimSubRects` is true, frames after frame 0 are trimmed to the minimal bounding rectangle changed relative to the preceding frame with `DisposeNone` and `BlendSource`.\n\n**Raises** `PngError` (`InvalidApng`) if `frames` is empty, frame dimensions differ, `numPlays < 0`, or delay values fall outside `0..65535`.\n\n**Example** `let val f0 = Image.fromBytes {width = 2, height = 1, layout = Image.Rgba8, colorSpace = Image.SRgb, alpha = Image.Unassociated, bytes = Word8Vector.fromList [0w1, 0w2, 0w3, 0w255, 0w4, 0w5, 0w6, 0w255]} val f1 = Image.fromBytes {width = 2, height = 1, layout = Image.Rgba8, colorSpace = Image.SRgb, alpha = Image.Unassociated, bytes = Word8Vector.fromList [0w1, 0w2, 0w3, 0w255, 0w9, 0w8, 0w7, 0w255]} val bytes = encodeAnimation defaultEncodeOptions {numPlays = 0, trimSubRects = true, frames = Vector.fromList [{delayNum = 1, delayDen = 10, image = f0}, {delayNum = 1, delayDen = 10, image = f1}]} val out = coalesceAnimation (decodeDocument bytes) in Vector.length out = 2 andalso Image.getRgba8 (#image (Vector.sub (out, 1)), 1, 0) = (0w9, 0w8, 0w7, 0w255) end`\n\n",
      "page": "sig/PNG.md#val-encodeanimation"
+    },
+    {
+     "kind": "val",
+     "name": "inspectHeaderFile",
+     "spec": "val inspectHeaderFile : string -> header_info",
+     "doc": "`inspectHeaderFile path` validates the PNG signature and `IHDR` chunk at the start of `path` in O(1) without reading `IDAT`.\n\n**Raises** `PngError` on malformed PNG headers or `IO.Io` on file read failure.\n\n",
+     "page": "sig/PNG.md#val-inspectheaderfile"
+    },
+    {
+     "kind": "val",
+     "name": "decodeFile",
+     "spec": "val decodeFile : string -> Image.t",
+     "doc": "`decodeFile path` reads `path` and decodes its default image using `defaultLimits`.\n\n",
+     "page": "sig/PNG.md#val-decodefile"
+    },
+    {
+     "kind": "val",
+     "name": "decodeFileWithLimits",
+     "spec": "val decodeFileWithLimits : limits -> string -> Image.t",
+     "doc": "`decodeFileWithLimits limits path` reads `path` and decodes its default image enforcing `limits`.\n\n",
+     "page": "sig/PNG.md#val-decodefilewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocumentFile",
+     "spec": "val decodeDocumentFile : string -> document",
+     "doc": "`decodeDocumentFile path` reads `path` and decodes the full PNG-3 / APNG document using `defaultLimits`.\n\n",
+     "page": "sig/PNG.md#val-decodedocumentfile"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocumentFileWithLimits",
+     "spec": "val decodeDocumentFileWithLimits : limits -> string -> document",
+     "doc": "`decodeDocumentFileWithLimits limits path` reads `path` and decodes the full PNG-3 / APNG document enforcing `limits`.\n\n",
+     "page": "sig/PNG.md#val-decodedocumentfilewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> Image.t -> unit",
+     "doc": "`writeFile path img` encodes `img` with `defaultEncodeOptions` and writes it to `path`.\n\n",
+     "page": "sig/PNG.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFileWith",
+     "spec": "val writeFileWith : encode_options -> string -> Image.t -> unit",
+     "doc": "`writeFileWith opts path img` encodes `img` with `opts` and writes it to `path`.\n\n",
+     "page": "sig/PNG.md#val-writefilewith"
+    },
+    {
+     "kind": "val",
+     "name": "writeAtomic",
+     "spec": "val writeAtomic : string -> Image.t -> unit",
+     "doc": "`writeAtomic path img` encodes `img` with `defaultEncodeOptions` and writes it atomically to `path` via `FileIo.withAtomicFile`.\n\n",
+     "page": "sig/PNG.md#val-writeatomic"
+    },
+    {
+     "kind": "val",
+     "name": "writeAtomicWith",
+     "spec": "val writeAtomicWith : encode_options -> string -> Image.t -> unit",
+     "doc": "`writeAtomicWith opts path img` encodes `img` with `opts` and writes it atomically to `path` via `FileIo.withAtomicFile`.\n\n",
+     "page": "sig/PNG.md#val-writeatomicwith"
+    },
+    {
+     "kind": "val",
+     "name": "updateMetadata",
+     "spec": "val updateMetadata : (metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`updateMetadata f bytes` updates ancillary metadata chunks in `bytes` by applying `f` without decompressing or recompressing `IDAT`/`fdAT` pixel payloads.\n\n**Raises** `PngError` if `bytes` fails PNG validation or if the resulting metadata contains invalid chunk fields.\n\n**Example** `let val img = Image.fromBytes {width = 1, height = 1, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w1, 0w2, 0w3]} val b0 = encode img val b1 = updateMetadata (fn m => {cicp = #cicp m, iccp = #iccp m, srgbIntent = #srgbIntent m, chrm = #chrm m, gamma = #gamma m, mdcv = #mdcv m, clli = #clli m, exif = #exif m, phys = #phys m, time = #time m, sbit = #sbit m, background = #background m, trnsKey = #trnsKey m, texts = [{keyword = \"Title\", text = \"Hi\", compressed = false, languageTag = NONE, translatedKeyword = NONE}], rawChunks = #rawChunks m}) b0 val doc = decodeDocument b1 in length (#texts (#metadata doc)) = 1 andalso Image.toCompactBytes (#image doc) = Word8Vector.fromList [0w1, 0w2, 0w3] end`\n\n",
+     "page": "sig/PNG.md#val-updatemetadata"
+    },
+    {
+     "kind": "val",
+     "name": "updateMetadataFile",
+     "spec": "val updateMetadataFile : (metadata -> metadata) -> string -> unit",
+     "doc": "`updateMetadataFile f path` updates ancillary metadata in `path` without recompressing pixel data and writes the result back to `path`.\n\n",
+     "page": "sig/PNG.md#val-updatemetadatafile"
+    },
+    {
+     "kind": "val",
+     "name": "updateMetadataAtomic",
+     "spec": "val updateMetadataAtomic : (metadata -> metadata) -> string -> unit",
+     "doc": "`updateMetadataAtomic f path` updates ancillary metadata in `path` without recompressing pixel data and replaces `path` atomically.\n\n",
+     "page": "sig/PNG.md#val-updatemetadataatomic"
+    }
+   ]
+  },
+  "PNG_STREAM": {
+   "doc": "Constant-memory scanline-streaming PNG-3 file reader and writer.\n\nStreams sequential PNG images row-by-row in O(width) memory without\nbuffering full uncompressed canvases or `IDAT` payloads. Interlaced Adam7\ninputs are decoded seamlessly on `openReader` and yielded in strips.\n\n**See also** `PNG`, `IMAGE`\n\n",
+   "page": "sig/PNG_STREAM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Streaming PNG file reader positioned at the image scanlines.\n\n",
+     "page": "sig/PNG_STREAM.md#type-reader"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Streaming PNG file writer supporting incremental scanline strip writes.\n\n",
+     "page": "sig/PNG_STREAM.md#type-writer"
+    },
+    {
+     "kind": "val",
+     "name": "openReader",
+     "spec": "val openReader : Png.limits -> string -> reader",
+     "doc": "`openReader limits path` opens a PNG file, validates its signature, `IHDR`, and pre-`IDAT` metadata without loading `IDAT`, and returns a streaming `reader`.\n\n**Raises** `Png.PngError` on malformed headers, ordering errors, or limit violations.\n\n",
+     "page": "sig/PNG_STREAM.md#val-openreader"
+    },
+    {
+     "kind": "val",
+     "name": "readerHeader",
+     "spec": "val readerHeader : reader -> Png.header_info",
+     "doc": "`readerHeader r` returns the `Png.header_info` parsed when `r` was opened.\n\n",
+     "page": "sig/PNG_STREAM.md#val-readerheader"
+    },
+    {
+     "kind": "val",
+     "name": "readerMetadata",
+     "spec": "val readerMetadata : reader -> Png.metadata",
+     "doc": "`readerMetadata r` returns the pre-`IDAT` `Png.metadata` parsed when `r` was opened.\n\n",
+     "page": "sig/PNG_STREAM.md#val-readermetadata"
+    },
+    {
+     "kind": "val",
+     "name": "rowsRemaining",
+     "spec": "val rowsRemaining : reader -> int",
+     "doc": "`rowsRemaining r` returns the number of unread scanline rows left in `r`.\n\n",
+     "page": "sig/PNG_STREAM.md#val-rowsremaining"
+    },
+    {
+     "kind": "val",
+     "name": "readRows",
+     "spec": "val readRows : reader * int -> Image.t option",
+     "doc": "`readRows (r, maxRows)` reads up to `maxRows` scanline rows from `r` into a compact `Image.t`, returning `NONE` at end-of-image.\n\n**Raises** `Domain` if `maxRows <= 0`, or `Png.PngError` on malformed `IDAT`/ZLIB/CRC data.\n\n**Example** `let val img = Image.fromBytes {width = 2, height = 3, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (18, Word8.fromInt)} val p = \"/tmp/rune_png_stream_ex.png\" val () = Png.writeFile p img val r = openReader Png.defaultLimits p val s1 = readRows (r, 2) val s2 = readRows (r, 2) val s3 = readRows (r, 2) val () = closeReader r val () = OS.FileSys.remove p handle _ => () in Option.isSome s1 andalso Image.height (Option.valOf s1) = 2 andalso Option.isSome s2 andalso Image.height (Option.valOf s2) = 1 andalso not (Option.isSome s3) end`\n\n",
+     "page": "sig/PNG_STREAM.md#val-readrows"
+    },
+    {
+     "kind": "val",
+     "name": "closeReader",
+     "spec": "val closeReader : reader -> unit",
+     "doc": "`closeReader r` closes the underlying binary file handle (idempotent).\n\n",
+     "page": "sig/PNG_STREAM.md#val-closereader"
+    },
+    {
+     "kind": "val",
+     "name": "foldRows",
+     "spec": "val foldRows : Png.limits -> {path : string, stripHeight : int} -> (Image.t * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldRows limits {path, stripHeight} f init` folds `f (strip, acc)` over every non-empty horizontal strip of `path` and always closes the file.\n\n",
+     "page": "sig/PNG_STREAM.md#val-foldrows"
+    },
+    {
+     "kind": "val",
+     "name": "openWriter",
+     "spec": "val openWriter : {\n  path : string,\n  width : int,\n  height : int,\n  layout : Image.pixel_layout,\n  colorSpace : Image.color_space,\n  alpha : Image.alpha_mode,\n  options : Png.encode_options\n} -> writer",
+     "doc": "`openWriter spec` opens `path` for streaming sequential PNG output of dimensions `width x height`.\n\nWrites the PNG signature, `IHDR`, and pre-`IDAT` metadata chunks immediately.\n\n**Raises** `Png.PngError` if dimensions are non-positive or `#interlace (#options spec)` is true.\n\n**Example** `let val p = \"/tmp/rune_png_stream_wr.png\" val strip = Image.fromBytes {width = 2, height = 1, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w10, 0w20]} val w = openWriter {path = p, width = 2, height = 2, layout = Image.Gray8, colorSpace = Image.SGray, alpha = Image.Opaque, options = Png.defaultEncodeOptions} val () = writeRows (w, strip) val () = writeRows (w, strip) val () = closeWriter w val img = Png.decodeFile p val () = OS.FileSys.remove p handle _ => () in Image.height img = 2 andalso Image.width img = 2 end`\n\n",
+     "page": "sig/PNG_STREAM.md#val-openwriter"
+    },
+    {
+     "kind": "val",
+     "name": "writeRows",
+     "spec": "val writeRows : writer * Image.t -> unit",
+     "doc": "`writeRows (w, strip)` appends all scanline rows of `strip` to `w`.\n\n**Raises** `Png.PngError` if `strip` width differs from `w`, remaining height is exceeded, or `w` is closed.\n\n",
+     "page": "sig/PNG_STREAM.md#val-writerows"
+    },
+    {
+     "kind": "val",
+     "name": "rowsWritten",
+     "spec": "val rowsWritten : writer -> int",
+     "doc": "`rowsWritten w` returns the total scanline rows written to `w` so far.\n\n",
+     "page": "sig/PNG_STREAM.md#val-rowswritten"
+    },
+    {
+     "kind": "val",
+     "name": "closeWriter",
+     "spec": "val closeWriter : writer -> unit",
+     "doc": "`closeWriter w` finishes the ZLIB stream, writes any remaining `IDAT` and `IEND` chunks, and closes `w`.\n\n**Raises** `Png.PngError` (`TruncatedData`) if fewer than `height` rows were written before closing.\n\n",
+     "page": "sig/PNG_STREAM.md#val-closewriter"
     }
    ]
   }
  },
  "structures": {
-  "Png": "PNG"
+  "Png": "PNG",
+  "PngStream": "PNG_STREAM"
  }
 }

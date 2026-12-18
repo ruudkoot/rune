@@ -90,7 +90,7 @@ struct
           Hash.combine (0wx11, Hash.combine (Hash.word32 hi, Hash.word32 lo))
         end
     | SqliteValue.Real r =>
-        let val bs = PackReal64Big.toBytes r
+        let val bs = BinaryFloat.encodeF64 (Binary.BigEndian, r)
         in Hash.combine (0wx22, Hash.bytes bs)
         end
     | SqliteValue.Text s => Hash.combine (0wx33, Hash.string s)
@@ -494,7 +494,7 @@ struct
          customTaggedMkOpt : (string -> (unit -> tagged_agg_acc) option) option) : tagged_agg_acc =
     let
       val distinctSeen : unit CanonTable.table option =
-        if #distinct spec then SOME (CanonTable.create 16) else NONE
+        if #distinct spec then SOME (CanonTable.new 16) else NONE
 
       fun isNewDistinct (vs : (SqliteValue.value * bool) list) : bool =
         case distinctSeen of
@@ -1684,7 +1684,7 @@ struct
               (init := true;
                closeSub ();
                let
-                 val tbl = CanonTable.create 16
+                 val tbl = CanonTable.new 16
                  val dedupRev = ref []
                in
                  List.app (fn it =>
@@ -2140,7 +2140,7 @@ struct
                matched : bool ref}
 
             val built = ref false
-            val hashTbl : build_entry list CanonTable.table = CanonTable.create 64
+            val hashTbl : build_entry list CanonTable.table = CanonTable.new 64
             val buildEntriesRev : build_entry list ref = ref []
             val curLeftRow : SqliteValue.value vector option ref = ref NONE
             val curMatches : build_entry list ref = ref []
@@ -2415,44 +2415,13 @@ struct
                        if off64 >= 1048576 orelse lim64 >= 1048576 - off64 then 1048576
                        else lim64 + off64
                      val cap = Int64.toInt cap64
-                     (* Bounded max-heap of size cap *)
-                     val heap = Array.array (Int.max (1, cap), (Vector.fromList [], Vector.fromList []))
-                     val sz = ref 0
-                     fun siftUp i =
-                       if i <= 0 then ()
-                       else
-                         let
-                           val p = (i - 1) div 2
-                           val ci = Array.sub (heap, i)
-                           val cp = Array.sub (heap, p)
-                         in
-                           if pairCmp (ci, cp) = GREATER then
-                             (Array.update (heap, i, cp);
-                              Array.update (heap, p, ci);
-                              siftUp p)
-                           else ()
-                         end
-                     fun siftDown i n =
-                       let
-                         val l = 2 * i + 1
-                         val r = 2 * i + 2
-                         val best1 =
-                           if l < n andalso pairCmp (Array.sub (heap, l), Array.sub (heap, i)) = GREATER then l
-                           else i
-                         val best =
-                           if r < n andalso pairCmp (Array.sub (heap, r), Array.sub (heap, best1)) = GREATER then r
-                           else best1
-                       in
-                         if best <> i then
-                           let
-                             val tmp = Array.sub (heap, i)
-                           in
-                             Array.update (heap, i, Array.sub (heap, best));
-                             Array.update (heap, best, tmp);
-                             siftDown best n
-                           end
-                         else ()
-                       end
+                     (* Bounded max-heap via PriorityQueue with inverted comparator *)
+                     fun revPairCmp (a, b) =
+                       case pairCmp (a, b) of
+                         LESS => GREATER
+                       | GREATER => LESS
+                       | EQUAL => EQUAL
+                     val pq = PriorityQueue.new revPairCmp
                      fun pull () =
                        (checkProg ();
                         case #step ch () of
@@ -2460,26 +2429,26 @@ struct
                         | SOME row =>
                             let
                               val entry = (evalSortKeys row, row)
-                              val n = !sz
                             in
-                              if n < cap then
-                                (Array.update (heap, n, entry);
-                                 sz := n + 1;
-                                 siftUp n)
-                              else if cap > 0 andalso pairCmp (entry, Array.sub (heap, 0)) = LESS then
-                                (Array.update (heap, 0, entry);
-                                 siftDown 0 cap)
-                              else ();
+                              if PriorityQueue.size pq < cap then
+                                PriorityQueue.push (pq, entry)
+                              else
+                                (case PriorityQueue.peek pq of
+                                   SOME top =>
+                                     if cap > 0 andalso pairCmp (entry, top) = LESS then
+                                       ignore (PriorityQueue.replaceTop (pq, entry))
+                                     else ()
+                                 | NONE => ());
                               pull ()
                             end)
                      val () = pull ()
-                     val n = !sz
-                     val kept = Array.tabulate (n, fn i => Array.sub (heap, i))
-                     val () = ArraySort.sort pairCmp kept
+                     val keptDesc = PriorityQueue.toSortedList pq
+                     val keptVec = Vector.fromList (List.rev keptDesc)
+                     val n = Vector.length keptVec
                      val offInt = Int64.toInt (Int64.min (off64, Int64.fromInt n))
                      val remLen = Int.max (0, n - offInt)
                    in
-                     outArr := Array.tabulate (remLen, fn i => #2 (Array.sub (kept, offInt + i)))
+                     outArr := Array.tabulate (remLen, fn i => #2 (Vector.sub (keptVec, offInt + i)))
                    end
                end)
 
@@ -2519,7 +2488,7 @@ struct
                keyVals : SqliteValue.value vector,
                accs : tagged_agg_acc vector}
 
-            val groupTbl : group_state CanonTable.table = CanonTable.create 32
+            val groupTbl : group_state CanonTable.table = CanonTable.new 32
             val groupsRev : group_state list ref = ref []
             val built = ref false
             val outRows : group_state list ref = ref []
@@ -2797,7 +2766,7 @@ struct
       | P.Distinct {child, cols} =>
           let
             val ch = openOp (ctx, outerEnv, cteStore, child)
-            val seen : unit CanonTable.table = CanonTable.create 64
+            val seen : unit CanonTable.table = CanonTable.new 64
             val colls = Vector.fromList (List.map (fn (c : P.out_col) =>
               Option.getOpt (#collation c, "BINARY")) cols)
             fun canonRow (r : SqliteValue.value vector) : SqliteValue.value vector =
@@ -2830,8 +2799,8 @@ struct
           let
             val lCur = openOp (ctx, outerEnv, cteStore, left)
             val rCur = openOp (ctx, outerEnv, cteStore, right)
-            val seen : unit CanonTable.table = CanonTable.create 64
-            val rightSet : unit CanonTable.table = CanonTable.create 64
+            val seen : unit CanonTable.table = CanonTable.new 64
+            val rightSet : unit CanonTable.table = CanonTable.new 64
             val builtRight = ref false
             val onRight = ref false
             val colls = Vector.fromList (List.map (fn (c : P.out_col) =>
@@ -3012,7 +2981,7 @@ struct
             val bCur = openOp (ctx, outerEnv, stepStore, baseOp)
             val sCur = openOp (ctx, outerEnv, stepStore, stepOp)
 
-            val seen : unit CanonTable.table = CanonTable.create 64
+            val seen : unit CanonTable.table = CanonTable.new 64
             val cache = DynArray.new (32, Vector.fromList [])
             val workRev : SqliteValue.value vector list ref = ref []
             (* phase: 0 = pulling base, 1 = pulling step, 2 = done *)

@@ -95,14 +95,14 @@ struct
              in
                if attrSetIsEmpty (FdSet.setInter (written1, deps2)) then
                  let
-                   val overTbl = StringTable.create (List.length items * 2 + 4)
+                   val overTbl = StringTable.new (List.length items * 2 + 4)
                    val () = List.app (fn it as ProjItem r => StringTable.insert (overTbl, RelCol.anyName (#outCol r), it)) items
                    val replaced1 =
                      List.map (fn it as ProjItem r =>
                        case StringTable.find (overTbl, RelCol.anyName (#outCol r)) of
                          SOME it' => it'
                        | NONE => it) items1
-                   val written1Tbl = StringTable.create (List.length items1 * 2 + 4)
+                   val written1Tbl = StringTable.new (List.length items1 * 2 + 4)
                    val () = List.app (fn ProjItem r => StringTable.insert (written1Tbl, RelCol.anyName (#outCol r), ())) items1
                    val extra2 =
                      List.filter (fn ProjItem r => not (StringTable.member (written1Tbl, RelCol.anyName (#outCol r)))) items
@@ -486,7 +486,7 @@ struct
             | SOME req =>
                 let
                   val inv = List.map (fn (a, b) => (b, a)) mapping
-                  val tbl = StringTable.create (List.length inv * 2 + 4)
+                  val tbl = StringTable.new (List.length inv * 2 + 4)
                   val () = List.app (fn (newN, oldN) => StringTable.insert (tbl, newN, oldN)) inv
                   fun mapBack nm = case StringTable.find (tbl, nm) of SOME x => x | NONE => nm
                 in
@@ -1102,7 +1102,7 @@ struct
             | _ => NONE
 
           (* Union-Find over (atomIdx, srcCol) pairs appearing in eqs *)
-          val keyTbl = StringTable.create (List.length eqs * 4 + 8)
+          val keyTbl = StringTable.new (List.length eqs * 4 + 8)
           val nodesDyn = DynArray.new (32, (0, ""))
           val parentDyn = DynArray.new (32, 0)
 
@@ -1395,8 +1395,8 @@ struct
                     (* Emit core WcojNode with all columns needed by outCols or ear joins, then attach ears via JoinInner *)
                     let
                       val neededCoreColsRev = ref ([] : {name : string, atomIdx : int, srcCol : string, origAtom : int} list)
-                      val usedNames = StringTable.create 16
-                      val origToWcojName = StringTable.create 16
+                      val usedNames = StringTable.new 16
+                      val origToWcojName = StringTable.new 16
 
                       fun ensureCoreCol (origA, srcCol, preferredName) =
                         let val key = keyStr (origA, srcCol)

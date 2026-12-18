@@ -5,7 +5,7 @@ struct
   type target = Asn1CodecTypes.target
 
   fun decode cfg target bytes =
-    case Asn1Config.rule cfg of
+    case Asn1Config.ruleOf cfg of
         Asn1Config.Der => Asn1CodecX690.decode (cfg, target, bytes)
       | Asn1Config.Ber => Asn1CodecX690.decode (cfg, target, bytes)
       | Asn1Config.Cer => Asn1CodecX690.decode (cfg, target, bytes)
@@ -15,12 +15,12 @@ struct
       | Asn1Config.Cuper => Asn1CodecPer.decode (cfg, {aligned = false, canonical = true}, target, bytes)
       | Asn1Config.Aper => Asn1CodecPer.decode (cfg, {aligned = true, canonical = false}, target, bytes)
       | Asn1Config.Caper => Asn1CodecPer.decode (cfg, {aligned = true, canonical = true}, target, bytes)
-      | Asn1Config.Xer => Asn1CodecXer.decodeBytes (target, bytes)
-      | Asn1Config.Cxer => Asn1CodecXer.decodeBytes (target, bytes)
-      | Asn1Config.Jer => Asn1CodecJer.decodeBytes (target, bytes)
+      | Asn1Config.Xer => Asn1CodecTypes.codecFail (Asn1Pos.Xer, "E_CODEC_SPLIT", "XER codec moved to lib/asn1/xer (use Asn1Xer.decode)")
+      | Asn1Config.Cxer => Asn1CodecTypes.codecFail (Asn1Pos.Xer, "E_CODEC_SPLIT", "CXER codec moved to lib/asn1/xer (use Asn1Xer.decode)")
+      | Asn1Config.Jer => Asn1CodecTypes.codecFail (Asn1Pos.Jer, "E_CODEC_SPLIT", "JER codec moved to lib/asn1/jer (use Asn1Jer.decode)")
 
   fun encode cfg target v =
-    case Asn1Config.rule cfg of
+    case Asn1Config.ruleOf cfg of
         Asn1Config.Der => Asn1CodecX690.encode (cfg, target, v)
       | Asn1Config.Ber => Asn1CodecX690.encode (cfg, target, v)
       | Asn1Config.Cer => Asn1CodecX690.encode (cfg, target, v)
@@ -30,9 +30,9 @@ struct
       | Asn1Config.Cuper => Asn1CodecPer.encode ({aligned = false, canonical = true}, target, v)
       | Asn1Config.Aper => Asn1CodecPer.encode ({aligned = true, canonical = false}, target, v)
       | Asn1Config.Caper => Asn1CodecPer.encode ({aligned = true, canonical = true}, target, v)
-      | Asn1Config.Xer => Asn1CodecXer.encodeBytes (false, target, v)
-      | Asn1Config.Cxer => Asn1CodecXer.encodeBytes (true, target, v)
-      | Asn1Config.Jer => Asn1CodecJer.encodeBytes (target, v)
+      | Asn1Config.Xer => Asn1CodecTypes.codecFail (Asn1Pos.Xer, "E_CODEC_SPLIT", "XER codec moved to lib/asn1/xer (use Asn1Xer.encode)")
+      | Asn1Config.Cxer => Asn1CodecTypes.codecFail (Asn1Pos.Xer, "E_CODEC_SPLIT", "CXER codec moved to lib/asn1/xer (use Asn1Xer.encodeCanonical)")
+      | Asn1Config.Jer => Asn1CodecTypes.codecFail (Asn1Pos.Jer, "E_CODEC_SPLIT", "JER codec moved to lib/asn1/jer (use Asn1Jer.encode)")
 
   fun decodeDer t b = decode Asn1Config.der t b
   fun encodeDer t v = encode Asn1Config.der t v
@@ -54,13 +54,6 @@ struct
   fun encodeAper t v = encode (Asn1Config.forRule Asn1Config.Aper) t v
   fun decodeCaper t b = decode (Asn1Config.forRule Asn1Config.Caper) t b
   fun encodeCaper t v = encode (Asn1Config.forRule Asn1Config.Caper) t v
-
-  fun toXml t v = Asn1CodecXer.toXml (false, t, v)
-  fun toCanonicalXml t v = Asn1CodecXer.toXml (true, t, v)
-  fun fromXml t doc = Asn1CodecXer.fromXml (t, doc)
-
-  fun toJson t v = Asn1CodecJer.toJson (t, v)
-  fun fromJson t j = Asn1CodecJer.fromJson (t, j)
 
   fun transcode {target, from, to, bytes} =
     encode to target (decode from target bytes)

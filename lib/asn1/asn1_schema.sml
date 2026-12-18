@@ -21,7 +21,7 @@ struct
   type effective_bounds = Asn1SchemaResolve.effective_bounds
 
   fun parseModules cfg text = Asn1SchemaParse.parseModules (cfg, text)
-  fun parseFile cfg path = parseModules (Asn1Config.withSource (SOME path) cfg) (Asn1Util.readAllText path)
+  fun parseFile cfg path = parseModules (Asn1Config.withSourceName (SOME path) cfg) (Asn1Util.readAllText path)
   fun compile cfg mods = Asn1SchemaResolve.compile (cfg, mods)
   fun compileString cfg text = compile cfg (parseModules cfg text)
   fun compileFiles cfg paths =

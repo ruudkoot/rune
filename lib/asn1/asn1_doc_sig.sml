@@ -14,11 +14,11 @@ sig
 
   (* Summary of byte preservation across surgical edits. *)
   type diff_stats = {
-    originalBytes : int,
-    emittedBytes : int,
-    untouchedBytes : int,
-    modifiedNodes : int,
-    ancestorLengthsRecomputed : int
+    totalBytes : int,
+    preservedBytes : int,
+    rewrittenNodes : int,
+    insertedNodes : int,
+    deletedNodes : int
   }
 
   (* ---- Parsing ---- *)
@@ -29,8 +29,8 @@ sig
   (* `parseBer bytes` parses general BER (preserving definite and indefinite lengths). *)
   val parseBer : Word8Vector.vector -> doc
 
-  (* `parseBytesWith cfg bytes` parses binary DER/BER/CER under `cfg`. *)
-  val parseBytesWith : Asn1Config.config -> Word8Vector.vector -> doc
+  (* `parseBytes cfg bytes` parses binary DER/BER/CER under `cfg`. *)
+  val parseBytes : Asn1Config.config -> Word8Vector.vector -> doc
 
   (* `parsePem text` parses a single or multi-block PEM bundle losslessly. *)
   val parsePem : string -> doc
@@ -122,12 +122,12 @@ sig
 
   (* ---- Atomic File Persistence ---- *)
 
-  (* `writeFile (path, d)` writes `d` (binary or PEM) atomically via temp, `fsync`, and `rename`. *)
-  val writeFile : string * doc -> unit
+  (* `writeFile path d` writes `d` (binary or PEM) atomically via `FileIo.writeBytesAtomic` / `FileIo.writeTextAtomic`. *)
+  val writeFile : string -> doc -> unit
 
-  (* `updateFile (cfg, path, f)` parses binary `path`, applies `f`, and atomically commits. *)
-  val updateFile : Asn1Config.config * string * (doc -> doc) -> diff_stats
+  (* `updateFile cfg path f` parses binary `path`, applies `f`, and atomically commits. *)
+  val updateFile : Asn1Config.config -> string -> (doc -> doc) -> diff_stats
 
-  (* `updatePemFile (cfg, path, f)` parses PEM `path`, applies `f`, and atomically commits. *)
-  val updatePemFile : Asn1Config.config * string * (doc -> doc) -> diff_stats
+  (* `updatePemFile cfg path f` parses PEM `path`, applies `f`, and atomically commits. *)
+  val updatePemFile : Asn1Config.config -> string -> (doc -> doc) -> diff_stats
 end

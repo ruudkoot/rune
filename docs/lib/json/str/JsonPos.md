@@ -24,7 +24,7 @@ What each means is on [`JSON_POS`](../sig/JSON_POS.md); the types are this struc
 | --- | --- | --- |
 | type | [`error`](../sig/JSON_POS.md#type-error) | `{category : error_category, code : string, context : string option, message : string, span : span}` |
 | datatype | [`error_category`](../sig/JSON_POS.md#type-error_category) | `Lexical` &#124; `Syntax` &#124; `Utf8` &#124; `DuplicateKey` &#124; `DialectError` &#124; `Limit` &#124; `Pointer` &#124; `Patch` &#124; `PatchTestFailed` &#124; `Path` &#124; `Canonical` &#124; `Serialization` &#124; `Io` |
-| type | [`pos`](../sig/JSON_POS.md#type-pos) | `{byteOffset : int, column : int, line : int}` |
+| type | [`pos`](../sig/JSON_POS.md#type-pos) | `{bitOffset : int, byteOffset : IntInf.int, column : int, line : int}` |
 | type | [`span`](../sig/JSON_POS.md#type-span) | `{endPos : pos, source : string option, startPos : pos}` |
 | exception | [`JsonError`](../sig/JSON_POS.md#exn-jsonerror) | `of error` |
 | val | [`emptySpan`](../sig/JSON_POS.md#val-emptyspan) | `span` |

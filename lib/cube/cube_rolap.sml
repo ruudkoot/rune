@@ -1978,7 +1978,7 @@ struct
                                       end
                                     else
                                       let
-                                        val tbl : int IntTable.table = IntTable.create (Int.max (16, List.length intPairs * 2))
+                                        val tbl : int IntTable.table = IntTable.new (Int.max (16, List.length intPairs * 2))
                                         val () = List.app (fn (k, id) => IntTable.insert (tbl, k, id)) intPairs
                                         val col = RelCol.int pcFkName
                                       in
@@ -1994,7 +1994,7 @@ struct
                               end
                           | (SOME pairs, RelCol.KString) =>
                               let
-                                val tbl : int StringTable.table = StringTable.create (Int.max (16, List.length pairs * 2))
+                                val tbl : int StringTable.table = StringTable.new (Int.max (16, List.length pairs * 2))
                                 val () = List.app (fn (k, id) =>
                                   StringTable.insert (tbl,
                                     case k of CubeDim.KString s => s | _ => CubeDim.memberKeyToString k, id)) pairs
@@ -2079,7 +2079,7 @@ struct
                                           end
                                         else
                                           let
-                                            val tbl : int IntTable.table = IntTable.create (Int.max (16, List.length intPairs * 2))
+                                            val tbl : int IntTable.table = IntTable.new (Int.max (16, List.length intPairs * 2))
                                             val () = List.app (fn (k, id) => IntTable.insert (tbl, k, id)) intPairs
                                             val col = RelCol.int fkName
                                           in
@@ -2125,7 +2125,7 @@ struct
                                       end
                                     else
                                       let
-                                        val tbl : int StringTable.table = StringTable.create (Int.max (16, List.length strPairs * 2))
+                                        val tbl : int StringTable.table = StringTable.new (Int.max (16, List.length strPairs * 2))
                                         val () = List.app (fn (ks, id) => StringTable.insert (tbl, ks, id)) strPairs
                                       in
                                         if hasN then
@@ -3057,7 +3057,7 @@ struct
                   val c' =
                     CoordIntMap.foldli (fn (coordIds, sSet, mp) =>
                       insertCell (mp, #name m, ListPair.zip (roleNames, coordIds),
-                                  countToCellVal (prec, StringSet.numItems sSet)))
+                                  countToCellVal (prec, StringSet.size sSet)))
                       cacheAcc (!targetSetsRef)
                 in
                   (c', addStats (statsAcc, st))

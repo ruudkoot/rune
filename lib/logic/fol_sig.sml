@@ -2,7 +2,7 @@
    TPTP CNF/FOF subset codec, pure binary resolution, and Given-Clause Ordered
    Resolution & Superposition with independently checkable refutation DAGs.
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature FOL =
 sig
   (* First-order atomic formula: predicate application or built-in equality. *)

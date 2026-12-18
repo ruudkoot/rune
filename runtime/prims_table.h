@@ -451,6 +451,73 @@ enum Prim {
   PRIM_shm_load32 = 445,
   PRIM_shm_store32 = 446,
   PRIM_shm_fence = 447,
+  PRIM_net_socket = 448,
+  PRIM_net_socketpair = 449,
+  PRIM_net_nonblocking = 450,
+  PRIM_net_bind = 451,
+  PRIM_net_listen = 452,
+  PRIM_net_connect = 453,
+  PRIM_net_connect_result = 454,
+  PRIM_net_accept = 455,
+  PRIM_net_recv = 456,
+  PRIM_net_send = 457,
+  PRIM_net_send_bytes = 458,
+  PRIM_net_sendv = 459,
+  PRIM_net_recvfrom = 460,
+  PRIM_net_sendto = 461,
+  PRIM_net_sendto_bytes = 462,
+  PRIM_net_recvmsg = 463,
+  PRIM_net_sendmsg = 464,
+  PRIM_net_recvmmsg = 465,
+  PRIM_net_sendmmsg = 466,
+  PRIM_net_shutdown = 467,
+  PRIM_net_close = 468,
+  PRIM_net_local = 469,
+  PRIM_net_peer = 470,
+  PRIM_net_getopt = 471,
+  PRIM_net_setopt = 472,
+  PRIM_net_setopt_bytes = 473,
+  PRIM_net_getopt_bytes = 474,
+  PRIM_net_wait = 475,
+  PRIM_net_poller_new = 476,
+  PRIM_net_poller_ctl = 477,
+  PRIM_net_poller_wait = 478,
+  PRIM_net_poller_close = 479,
+  PRIM_net_poller_backend = 480,
+  PRIM_net_resolve = 481,
+  PRIM_net_nameinfo = 482,
+  PRIM_net_interfaces = 483,
+  PRIM_net_if_index = 484,
+  PRIM_net_if_name = 485,
+  PRIM_net_sendfile = 486,
+  PRIM_net_icmp_echo = 487,
+  PRIM_net_stable_bytes = 488,
+  PRIM_int_add_wrap = 489,
+  PRIM_int_sub_wrap = 490,
+  PRIM_int_mul_wrap = 491,
+  PRIM_int_neg_wrap = 492,
+  PRIM_int_abs_wrap = 493,
+  PRIM_int_quot_wrap = 494,
+  PRIM_int_div_wrap = 495,
+  PRIM_intinf_to_int_wrap = 496,
+  PRIM_int_andb = 497,
+  PRIM_int_orb = 498,
+  PRIM_int_xorb = 499,
+  PRIM_int_notb = 500,
+  PRIM_int_lsl = 501,
+  PRIM_int_lsr = 502,
+  PRIM_int_asr = 503,
+  PRIM_address_peek_int = 504,
+  PRIM_address_peek_word64 = 505,
+  PRIM_address_peek_real = 506,
+  PRIM_address_poke_int = 507,
+  PRIM_address_poke_word64 = 508,
+  PRIM_address_poke_real = 509,
+  PRIM_address_peek_bytes = 510,
+  PRIM_address_poke_bytes = 511,
+  PRIM_address_of = 512,
+  PRIM_address_adopt = 513,
+  PRIM_address_call = 514,
   PRIM__COUNT
 };
 
@@ -903,6 +970,73 @@ static const char *const prim_names[] = {
   "shm_load32",
   "shm_store32",
   "shm_fence",
+  "net_socket",
+  "net_socketpair",
+  "net_nonblocking",
+  "net_bind",
+  "net_listen",
+  "net_connect",
+  "net_connect_result",
+  "net_accept",
+  "net_recv",
+  "net_send",
+  "net_send_bytes",
+  "net_sendv",
+  "net_recvfrom",
+  "net_sendto",
+  "net_sendto_bytes",
+  "net_recvmsg",
+  "net_sendmsg",
+  "net_recvmmsg",
+  "net_sendmmsg",
+  "net_shutdown",
+  "net_close",
+  "net_local",
+  "net_peer",
+  "net_getopt",
+  "net_setopt",
+  "net_setopt_bytes",
+  "net_getopt_bytes",
+  "net_wait",
+  "net_poller_new",
+  "net_poller_ctl",
+  "net_poller_wait",
+  "net_poller_close",
+  "net_poller_backend",
+  "net_resolve",
+  "net_nameinfo",
+  "net_interfaces",
+  "net_if_index",
+  "net_if_name",
+  "net_sendfile",
+  "net_icmp_echo",
+  "net_stable_bytes",
+  "int_add_wrap",
+  "int_sub_wrap",
+  "int_mul_wrap",
+  "int_neg_wrap",
+  "int_abs_wrap",
+  "int_quot_wrap",
+  "int_div_wrap",
+  "intinf_to_int_wrap",
+  "int_andb",
+  "int_orb",
+  "int_xorb",
+  "int_notb",
+  "int_lsl",
+  "int_lsr",
+  "int_asr",
+  "address_peek_int",
+  "address_peek_word64",
+  "address_peek_real",
+  "address_poke_int",
+  "address_poke_word64",
+  "address_poke_real",
+  "address_peek_bytes",
+  "address_poke_bytes",
+  "address_of",
+  "address_adopt",
+  "address_call",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1354,6 +1488,73 @@ static const unsigned char prim_arity[] = {
   2,
   3,
   1,
+  4,
+  3,
+  2,
+  2,
+  2,
+  2,
+  1,
+  3,
+  5,
+  5,
+  5,
+  4,
+  6,
+  6,
+  6,
+  6,
+  5,
+  5,
+  5,
+  2,
+  1,
+  2,
+  2,
+  2,
+  3,
+  3,
+  3,
+  3,
+  1,
+  4,
+  3,
+  1,
+  1,
+  5,
+  2,
+  1,
+  1,
+  1,
+  4,
+  4,
+  1,
+  2,
+  2,
+  2,
+  1,
+  1,
+  2,
+  2,
+  1,
+  2,
+  2,
+  2,
+  1,
+  2,
+  2,
+  2,
+  2,
+  2,
+  2,
+  3,
+  3,
+  3,
+  2,
+  2,
+  1,
+  1,
+  2,
 };
 
 /* what each primitive's result is (the representations of
@@ -1808,6 +2009,73 @@ static const unsigned char prim_result[] = {
   0,
   1,
   8,
+  1,
+  7,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  6,
+  6,
+  6,
+  1,
+  6,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  1,
+  10,
+  3,
+  8,
+  8,
+  8,
+  6,
+  8,
+  10,
+  10,
+  0,
 };
 
 #define RUNE_PRIM_LIST(X) \
@@ -2258,6 +2526,73 @@ static const unsigned char prim_result[] = {
   X(shm_write) \
   X(shm_load32) \
   X(shm_store32) \
-  X(shm_fence)
+  X(shm_fence) \
+  X(net_socket) \
+  X(net_socketpair) \
+  X(net_nonblocking) \
+  X(net_bind) \
+  X(net_listen) \
+  X(net_connect) \
+  X(net_connect_result) \
+  X(net_accept) \
+  X(net_recv) \
+  X(net_send) \
+  X(net_send_bytes) \
+  X(net_sendv) \
+  X(net_recvfrom) \
+  X(net_sendto) \
+  X(net_sendto_bytes) \
+  X(net_recvmsg) \
+  X(net_sendmsg) \
+  X(net_recvmmsg) \
+  X(net_sendmmsg) \
+  X(net_shutdown) \
+  X(net_close) \
+  X(net_local) \
+  X(net_peer) \
+  X(net_getopt) \
+  X(net_setopt) \
+  X(net_setopt_bytes) \
+  X(net_getopt_bytes) \
+  X(net_wait) \
+  X(net_poller_new) \
+  X(net_poller_ctl) \
+  X(net_poller_wait) \
+  X(net_poller_close) \
+  X(net_poller_backend) \
+  X(net_resolve) \
+  X(net_nameinfo) \
+  X(net_interfaces) \
+  X(net_if_index) \
+  X(net_if_name) \
+  X(net_sendfile) \
+  X(net_icmp_echo) \
+  X(net_stable_bytes) \
+  X(int_add_wrap) \
+  X(int_sub_wrap) \
+  X(int_mul_wrap) \
+  X(int_neg_wrap) \
+  X(int_abs_wrap) \
+  X(int_quot_wrap) \
+  X(int_div_wrap) \
+  X(intinf_to_int_wrap) \
+  X(int_andb) \
+  X(int_orb) \
+  X(int_xorb) \
+  X(int_notb) \
+  X(int_lsl) \
+  X(int_lsr) \
+  X(int_asr) \
+  X(address_peek_int) \
+  X(address_peek_word64) \
+  X(address_peek_real) \
+  X(address_poke_int) \
+  X(address_poke_word64) \
+  X(address_poke_real) \
+  X(address_peek_bytes) \
+  X(address_poke_bytes) \
+  X(address_of) \
+  X(address_adopt) \
+  X(address_call)
 
 #endif

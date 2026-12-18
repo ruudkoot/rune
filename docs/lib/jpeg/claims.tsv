@@ -1,3 +1,5 @@
 name	kind	signature	realisations	status	origin	source
 JPEG	signature			required	declared	lib/jpeg/jpeg_sig.sml
+JPEG_STREAM	signature			required	declared	lib/jpeg/jpeg_stream_sig.sml
 Jpeg	structure	JPEG		required	claimed	lib/jpeg/jpeg.sml
+JpegStream	structure	JPEG_STREAM		required	claimed	lib/jpeg/jpeg_stream.sml

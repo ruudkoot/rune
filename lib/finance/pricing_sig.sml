@@ -3,7 +3,7 @@
    and contract-lowered Monte Carlo, plus fixed-income, swap, CDS, and option
    analytics.
 
-   Area: Finance *)
+   Area: Mathematics, time, and finance *)
 signature PRICING =
 sig
   (* Maximum `(spaceNodes * timeSteps)` cell cap (`5000000`) and single-axis node cap (`50000`) for 1D PDE grids. *)

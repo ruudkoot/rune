@@ -1,12 +1,12 @@
 # signature CHAR_BUF
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; **CHAR_BUF**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; **CHAR_BUF**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 11 of 11 entries documented |
+| Documentation | 15 of 15 entries documented |
 | Tests | not listed |
 | Source | [lib/collections/char\_buf\_sig.sml](../../../../lib/collections/char_buf_sig.sml) |
 
@@ -33,12 +33,16 @@ sig
   val <a href="#val-new">new</a> : int -&gt; t
   val <a href="#val-newbounded">newBounded</a> : {<a href="#fld-newbounded.initial">initial</a> : int, <a href="#fld-newbounded.maxlen">maxLen</a> : int} -&gt; t
   val <a href="#val-length">length</a> : t -&gt; int
+  val <a href="#val-isempty">isEmpty</a> : t -&gt; bool
+  val <a href="#val-sub">sub</a> : t * int -&gt; char
+  val <a href="#val-ensure">ensure</a> : t * int -&gt; unit
   val <a href="#val-reserve">reserve</a> : t * int -&gt; unit
   val <a href="#val-pushchar">pushChar</a> : t * char -&gt; unit
   val <a href="#val-pushstring">pushString</a> : t * string -&gt; unit
   val <a href="#val-pushsubstring">pushSubstring</a> : t * Substring.substring -&gt; unit
+  val <a href="#val-truncate">truncate</a> : t * int -&gt; unit
   val <a href="#val-clear">clear</a> : t -&gt; unit
-  val <a href="#val-contents">contents</a> : t -&gt; string
+  val <a href="#val-tostring">toString</a> : t -&gt; string
 end
 </pre>
 
@@ -66,7 +70,7 @@ val new : int -> t
 
 `new initialCap` allocates an unbounded character buffer with initial capacity `initialCap`.
 
-**Example** `let val b = CharBuf.new 16 in CharBuf.pushString (b, "hi"); CharBuf.pushChar (b, #"!"); CharBuf.contents b = "hi!" end`
+**Example** `let val b = CharBuf.new 16 in CharBuf.pushString (b, "hi"); CharBuf.pushChar (b, #"!"); CharBuf.toString b = "hi!" end`
 
 ### <a name="val-newbounded"></a>`newBounded`
 
@@ -76,7 +80,7 @@ val newBounded : {initial : int, maxLen : int} -> t
 
 `newBounded {initial, maxLen}` allocates a buffer capped at `maxLen` characters.
 
-**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `maxLen < 0`.
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `maxLen < 0` or `initial < 0`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -90,6 +94,34 @@ val length : t -> int
 ```
 
 `length b` returns the number of characters currently buffered in `b`.
+
+### <a name="val-isempty"></a>`isEmpty`
+
+```sml
+val isEmpty : t -> bool
+```
+
+`isEmpty b` is `true` iff `length b = 0`.
+
+### <a name="val-sub"></a>`sub`
+
+```sml
+val sub : t * int -> char
+```
+
+`sub (b, i)` returns the character at index `i`.
+
+**Raises** [`Subscript`](../../basis/sig/GENERAL.md#exn-subscript) if `i < 0` or `i >= length b`.
+
+### <a name="val-ensure"></a>`ensure`
+
+```sml
+val ensure : t * int -> unit
+```
+
+`ensure (b, minCap)` ensures total backing capacity is at least `minCap`.
+
+**Raises** [`CapacityExceeded`](#exn-capacityexceeded) if `minCap` exceeds the buffer's limit.
 
 ### <a name="val-reserve"></a>`reserve`
 
@@ -131,6 +163,14 @@ val pushSubstring : t * Substring.substring -> unit
 
 **Raises** [`CapacityExceeded`](#exn-capacityexceeded) if the buffer's limit would be exceeded.
 
+### <a name="val-truncate"></a>`truncate`
+
+```sml
+val truncate : t * int -> unit
+```
+
+`truncate (b, n)` shrinks `length b` to `n` (clamped to `[0, length b]`).
+
 ### <a name="val-clear"></a>`clear`
 
 ```sml
@@ -139,13 +179,13 @@ val clear : t -> unit
 
 `clear b` resets `length b` to `0` while keeping backing storage.
 
-### <a name="val-contents"></a>`contents`
+### <a name="val-tostring"></a>`toString`
 
 ```sml
-val contents : t -> string
+val toString : t -> string
 ```
 
-`contents b` extracts the buffered characters as an immutable `string`.
+`toString b` extracts the buffered characters as an immutable `string`.
 
 ---
 

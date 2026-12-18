@@ -16,7 +16,7 @@ struct
            | NONE => #localName (#name e))) cursors
 
   fun queryIds (env, selStr, doc) =
-    idsOf (CssSelect.queryAll env (CssSelect.parse selStr, doc))
+    idsOf (XmlCssSelect.queryAll env (CssSelect.parse selStr, doc))
 
   fun raisesSelectorError s =
     (ignore (CssSelect.parse s); false)
@@ -104,7 +104,7 @@ struct
              andalso queryIds (env, "[data-role$=\"Top\"]", doc) = ["r1"]
              andalso queryIds (env, "[data-role*=\"r-T\"]", doc) = ["r1"]);
       check ("queryFirst returns first preorder match",
-             case CssSelect.queryFirst env (CssSelect.parse "rect", doc) of
+             case XmlCssSelect.queryFirst env (CssSelect.parse "rect", doc) of
                SOME c => idsOf [c] = ["r1"]
              | NONE => false)
     end

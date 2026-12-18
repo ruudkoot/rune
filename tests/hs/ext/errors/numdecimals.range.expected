@@ -1,0 +1,1 @@
+no instance of `Fractional` for `Integer`, which a literal needs in `main`

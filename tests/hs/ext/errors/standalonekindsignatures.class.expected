@@ -1,0 +1,1 @@
+the kind signature of `C`: a class's kind ends in that of constraints, which rhc has no name for (Data.Kind's `Constraint`), so rhc reads no kind signature of a class

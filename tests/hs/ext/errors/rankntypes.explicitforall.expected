@@ -1,0 +1,1 @@
+`forall` inside a type, where only a signature's type may begin with it: a type of higher rank

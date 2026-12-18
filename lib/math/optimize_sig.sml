@@ -1,6 +1,6 @@
 (* 1D root-finding and unconstrained nonlinear optimization: Brent, Levenberg-Marquardt, and Nelder-Mead.
 
-   Area: Mathematics *)
+   Area: Mathematics, time, and finance *)
 signature OPTIMIZE =
 sig
   (* Raised when a bracket is invalid, an objective returns NaN/Inf, or iteration fails to converge. *)

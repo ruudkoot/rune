@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+MD_FRONTMATTER	signature			required	declared	lib/markdown/frontmatter/md_frontmatter_sig.sml
+MdFrontmatter	structure	MD_FRONTMATTER		required	claimed	lib/markdown/frontmatter/md_frontmatter.sml

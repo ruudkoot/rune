@@ -1,6 +1,6 @@
 (* Index-based and sequence binary search over sorted ranges, vectors, and arrays.
 
-   Area: Data structures and binary *)
+   Area: Data structures, binary, and I/O *)
 signature BINARY_SEARCH =
 sig
   (* `partitionPoint pred (lo, hi)` finds the least `i` in `[lo, hi]` where `pred i` is `false`.

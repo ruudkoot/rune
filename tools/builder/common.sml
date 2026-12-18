@@ -63,7 +63,7 @@ struct
       (cleanTree root)
   fun hash file=
     let val input=BinIO.openIn file
-        fun loop state=let val block=BinIO.inputN (input,65536) in if Word8Vector.length block=0 then Hex.fromBytes (Sha256.finish state)
+        fun loop state=let val block=BinIO.inputN (input,65536) in if Word8Vector.length block=0 then Hex.encodeString (Sha256.finish state)
                         else loop (Sha256.update (state,Byte.bytesToString block)) end
     in loop Sha256.empty before BinIO.closeIn input end
   fun copy source target=

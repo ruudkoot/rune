@@ -1,12 +1,12 @@
 # signature HS_TYPES
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; **HS_TYPES**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_TYPES**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 43 of 43 entries documented |
+| Documentation | 53 of 53 entries documented |
 | Tests | not listed |
 | Source | [lib/language/haskell/types\_sig.sml](../../../../../lib/language/haskell/types_sig.sml) |
 
@@ -54,10 +54,11 @@ sig
     | <a href="#con-tmeta">TMeta</a> of meta ref
     | <a href="#con-tgen">TGen</a> of int
     | <a href="#con-trigid">TRigid</a> of rigid
+    | <a href="#con-tforall">TForall</a> of (rigid * kind) list * {cls : string, tys : ty list} list * ty
   and <a href="#type-meta">meta</a> =
       <a href="#con-free">Free</a> of {<a href="#fld-free.id">id</a> : int, <a href="#fld-free.level">level</a> : int, <a href="#fld-free.home">home</a> : string}
     | <a href="#con-link">Link</a> of ty
-  type <a href="#type-pred">pred</a> = {<a href="#fld-pred.cls">cls</a> : string, <a href="#fld-pred.ty">ty</a> : ty}
+  type <a href="#type-pred">pred</a> = {<a href="#fld-pred.cls">cls</a> : string, <a href="#fld-pred.tys">tys</a> : ty list}
   type <a href="#type-scheme">scheme</a> = {<a href="#fld-scheme.vars">vars</a> : int, <a href="#fld-scheme.ctx">ctx</a> : pred list, <a href="#fld-scheme.ty">ty</a> : ty}
   val <a href="#val-unitcon">unitCon</a> : string
   val <a href="#val-listcon">listCon</a> : string
@@ -73,9 +74,17 @@ sig
   val <a href="#val-newmeta">newMeta</a> : int * string -&gt; ty
   val <a href="#val-renumber">renumber</a> : int -&gt; unit
   val <a href="#val-numberfrom">numberFrom</a> : int -&gt; unit
+  val <a href="#val-newbound">newBound</a> : string -&gt; rigid
+  val <a href="#val-substrigid">substRigid</a> : (int * ty) list * ty -&gt; ty
+  val <a href="#val-freshen">freshen</a> : ty -&gt; ty
+  val <a href="#val-impredicativeat">impredicativeAt</a> : ty -&gt; string option
+  val <a href="#val-isforall">isForall</a> : ty -&gt; bool
+  val <a href="#val-hasforall">hasForall</a> : ty -&gt; bool
+  val <a href="#val-rigidin">rigidIn</a> : int list * ty -&gt; bool
   val <a href="#val-repr">repr</a> : ty -&gt; ty
   val <a href="#val-zonk">zonk</a> : ty -&gt; ty
   val <a href="#val-metas">metas</a> : ty -&gt; meta ref list
+  val <a href="#val-predmetas">predMetas</a> : pred -&gt; meta ref list
   val <a href="#val-metaid">metaId</a> : meta ref -&gt; int
   val <a href="#val-metalevel">metaLevel</a> : meta ref -&gt; int
   val <a href="#val-metahome">metaHome</a> : meta ref -&gt; string
@@ -85,8 +94,10 @@ sig
   val <a href="#val-unify">unify</a> : (meta ref * ty -&gt; unit) -&gt; ty * ty -&gt; unit
   val <a href="#val-instantiate">instantiate</a> : scheme * int * string -&gt; ty list * pred list * ty
   val <a href="#val-substgen">substGen</a> : ty list * ty -&gt; ty
+  val <a href="#val-mappred">mapPred</a> : (ty -&gt; ty) -&gt; pred -&gt; pred
   val <a href="#val-nameofkey">nameOfKey</a> : string -&gt; string
   val <a href="#val-show">show</a> : ty -&gt; string
+  val <a href="#val-showarg">showArg</a> : ty -&gt; string
   val <a href="#val-showpred">showPred</a> : pred -&gt; string
   val <a href="#val-showscheme">showScheme</a> : scheme -&gt; string
 end
@@ -191,9 +202,16 @@ datatype ty =
   | TMeta of meta ref
   | TGen of int
   | TRigid of rigid
+  | TForall of (rigid * kind) list * {cls : string, tys : ty list} list * ty
 ```
 
 A type. `TGen i` is the `i`th variable a scheme binds.
+
+`TForall (vs, ps, t)` is a polytype under RankNTypes (the haskell2010
+roadmap's M26), `forall vs. ps => t`: its variables, each with its
+kind, are rigid variables of its own ([`newBound`](#val-newbound)), which its context
+and type name; it stands where a type of higher rank has one, never
+for a unification variable (no impredicative type).
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -202,6 +220,7 @@ A type. `TGen i` is the `i`th variable a scheme binds.
 | <a name="con-tmeta"></a>`TMeta` | `meta ref` |  |
 | <a name="con-tgen"></a>`TGen` | `int` |  |
 | <a name="con-trigid"></a>`TRigid` | `rigid` |  |
+| <a name="con-tforall"></a>`TForall` | `(rigid * kind) list * {cls : string, tys : ty list} list * ty` |  |
 
 ### <a name="type-meta"></a>`meta`
 
@@ -225,15 +244,16 @@ home module, or linked to the type it was solved as.
 ### <a name="type-pred"></a>`pred`
 
 ```sml
-type pred = {cls : string, ty : ty}
+type pred = {cls : string, tys : ty list}
 ```
 
-A predicate, `C t`: a class, by the key of its entity, and a type.
+A predicate, `C t1 ... tn`: a class, by the key of its entity, and its
+arguments, one for each of the class's parameters (one in Haskell 98).
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-pred.cls"></a>`cls` | `string` |  |
-| <a name="fld-pred.ty"></a>`ty` | `ty` |  |
+| <a name="fld-pred.tys"></a>`tys` | `ty list` |  |
 
 ### <a name="type-scheme"></a>`scheme`
 
@@ -369,6 +389,71 @@ number from `n`, whatever came before.
 
 The caller sees that no variable it numbered at or past `n` stands.
 
+### <a name="val-newbound"></a>`newBound`
+
+```sml
+val newBound : string -> rigid
+```
+
+`newBound name` is a fresh variable for a polytype to bind: its number
+below zero, apart from every rigid variable the checker makes.
+
+### <a name="val-substrigid"></a>`substRigid`
+
+```sml
+val substRigid : (int * ty) list * ty -> ty
+```
+
+`substRigid (s, t)` replaces each rigid variable of `t` that `s`
+numbers by its type there.
+
+### <a name="val-freshen"></a>`freshen`
+
+```sml
+val freshen : ty -> ty
+```
+
+`freshen t` is `t` with each `forall`'s variables made afresh (M26).
+
+### <a name="val-impredicativeat"></a>`impredicativeAt`
+
+```sml
+val impredicativeAt : ty -> string option
+```
+
+`impredicativeAt t` is where `t` gives a polytype as a type's
+argument (M26).
+
+It is the key of the type constructor other than the arrow that `t`
+gives a type with `forall` in it as an argument, which
+ImpredicativeTypes would allow, if there is one, "" for a type
+variable applied to it.
+
+### <a name="val-isforall"></a>`isForall`
+
+```sml
+val isForall : ty -> bool
+```
+
+`isForall t` holds where `t` is a polytype at its head.
+
+### <a name="val-hasforall"></a>`hasForall`
+
+```sml
+val hasForall : ty -> bool
+```
+
+`hasForall t` holds where `t` has a polytype anywhere.
+
+### <a name="val-rigidin"></a>`rigidIn`
+
+```sml
+val rigidIn : int list * ty -> bool
+```
+
+`rigidIn (ids, t)` holds where `t` names a rigid variable numbered in
+`ids`.
+
 ### <a name="val-repr"></a>`repr`
 
 ```sml
@@ -392,6 +477,15 @@ val metas : ty -> meta ref list
 ```
 
 `metas t` is the unsolved variables of `t`, each once, in order.
+
+### <a name="val-predmetas"></a>`predMetas`
+
+```sml
+val predMetas : pred -> meta ref list
+```
+
+`predMetas p` is the unsolved variables of the predicate `p`'s
+arguments, each once, in order.
 
 ### <a name="val-metaid"></a>`metaId`
 
@@ -449,6 +543,10 @@ val unify : (meta ref * ty -> unit) -> ty * ty -> unit
 
 `unify watch (a, b)` makes `a` and `b` one type, solving variables.
 
+Two polytypes are one where, their variables renamed alike, their
+kinds, contexts and types are; a variable outside them is never
+solved to a type that names their variables.
+
 On each variable it solves, `watch` is told it and the type.
 
 **Raises** [`Mismatch`](#exn-mismatch) where the types differ, and [`Occurs`](#exn-occurs) where a
@@ -471,6 +569,15 @@ val substGen : ty list * ty -> ty
 
 `substGen (ts, t)` replaces `TGen i` by the `i`th of `ts`.
 
+### <a name="val-mappred"></a>`mapPred`
+
+```sml
+val mapPred : (ty -> ty) -> pred -> pred
+```
+
+`mapPred f p` is the predicate `p` with `f` applied to each of its
+arguments.
+
 ### <a name="val-nameofkey"></a>`nameOfKey`
 
 ```sml
@@ -491,13 +598,23 @@ val show : ty -> string
 Its unsolved variables are named `t1`, `t2` and on by their numbers,
 a rigid variable by its name as written.
 
+### <a name="val-showarg"></a>`showArg`
+
+```sml
+val showArg : ty -> string
+```
+
+`showArg t` is `t` as an argument of a predicate writes it: in
+parentheses where it is an application.
+
 ### <a name="val-showpred"></a>`showPred`
 
 ```sml
 val showPred : pred -> string
 ```
 
-`showPred p` is the predicate `p` as a context writes it.
+`showPred p` is the predicate `p` as a context writes it: an argument
+that is an application in parentheses.
 
 ### <a name="val-showscheme"></a>`showScheme`
 

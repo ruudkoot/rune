@@ -2,15 +2,16 @@
 
 CommonMark 0.31.2, full GitHub Flavored Markdown 0.29 (tables, strikethrough,
 task lists, extended autolinks, and disallowed raw-HTML tagfilter), and opt-in
-YAML/TOML/JSON frontmatter, footnotes, heading IDs, math, GitHub alerts, smart
-punctuation, and definition lists: bounded-memory streaming, context-safe
-Markdown emission, HTML/XML/JSON/`Pretty` rendering, validating builders,
-structural paths, lossless CST minimal-diff updating with native `YamlDoc` and
-`TomlDoc` frontmatter bridges, and a pure Huet zipper cursor.
+YAML/TOML/JSON frontmatter extraction, footnotes, heading IDs, math, GitHub
+alerts, smart punctuation, and definition lists: bounded-memory streaming,
+context-safe Markdown emission, HTML/XML/`Pretty` rendering, validating
+builders, structural paths, lossless CST minimal-diff updating, and a pure Huet
+zipper cursor. Typed YAML/TOML/JSON frontmatter bridges (`YamlDoc`, `TomlDoc`,
+`JsonDoc`) and JSON AST export live in `lib/markdown/frontmatter`.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [w](index/w.md) [y](index/y.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Markdown
+## Text and terminals
 
 | Signature |  |
 | --- | --- |

@@ -61,7 +61,7 @@ struct
         if List.null cols then
           raise Rel.SchemaError (ctx ^ ": column list cannot be empty")
         else ()
-      val seen = StringTable.create (List.length cols * 2 + 4)
+      val seen = StringTable.new (List.length cols * 2 + 4)
     in
       List.map (fn c =>
         let
@@ -978,7 +978,7 @@ struct
                   (SOME byBindings, SOME aggBindings) =>
                     let
                       val outBindings = byBindings @ aggBindings
-                      val seen = StringTable.create (List.length outBindings * 2 + 4)
+                      val seen = StringTable.new (List.length outBindings * 2 + 4)
                       val unique =
                         List.all (fn b =>
                           if StringTable.member (seen, #outName b) then false
@@ -1117,7 +1117,7 @@ struct
                 wrapSubquery q
               else
                 q
-            val seen = StringTable.create (List.length keepNames * 2 + 4)
+            val seen = StringTable.new (List.length keepNames * 2 + 4)
             fun lookupAll [] acc = SOME (List.rev acc)
               | lookupAll (nm :: rest) acc =
                   if StringTable.member (seen, nm) then NONE
@@ -1368,8 +1368,8 @@ struct
       fun resolveIndices (st : Sqlite.stmt) : int vector =
         let
           val nRes = Sqlite.columnCount st
-          val exactTbl = StringTable.create (nRes * 2 + 4)
-          val lowerTbl = StringTable.create (nRes * 2 + 4)
+          val exactTbl = StringTable.new (nRes * 2 + 4)
+          val lowerTbl = StringTable.new (nRes * 2 + 4)
           fun fill i =
             if i >= nRes then ()
             else

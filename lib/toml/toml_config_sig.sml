@@ -4,7 +4,7 @@
    `config` is abstract so future options (such as custom diagnostic hooks or
    future TOML revisions) can be added without breaking SML '97 callers.
 
-   Area: TOML *)
+   Area: Data formats *)
 signature TOML_CONFIG =
 sig
   (* Target TOML specification version. *)

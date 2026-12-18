@@ -92,7 +92,7 @@ struct
   datatype parsed = Parsed of Json.value | Unparsed of string
 
   fun decode text =
-    case (Parsed (Json.decode text) handle Json.Syntax (_, why) => Unparsed why) of
+    case (Parsed (Json.decode text) handle JsonPos.JsonError e => Unparsed (#message e)) of
       Unparsed why => [Invalid ({code = parseError, message = "Parse error: " ^ why, data = NONE}, NONE)]
     | Parsed (Json.Array []) => [bad ("an empty batch", NONE)]
     | Parsed (Json.Array vs) => map fromJson vs

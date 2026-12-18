@@ -1,0 +1,45 @@
+(* Pure Standard ML '97 cryptographic primitives (docs/plans/lib/pki.md, M2-M3):
+   fail-closed OS CSPRNG + NIST SP 800-90A HMAC_DRBG (CryptoRandom), word-table
+   FIPS 197 AES-128/192/256 with ECB/CBC/CTR/GCM/CCM/KW (Aes), RFC 8439
+   ChaCha20-Poly1305 & XChaCha20 (ChaCha20), 5-suite TLS 1.3 AEAD facade
+   (CryptoAead), Argon2/scrypt (Kdf), quarantined legacy ciphers
+   DES/3DES/RC2/RC4/Blowfish (LegacyCipher), arbitrary-precision modular
+   arithmetic & prime generation (BigIntCrypto), RFC 8017 RSA
+   keygen/PKCS#1v1.5/PSS/OAEP (Rsa), and Jacobian P-256/P-384/P-521/secp256k1 +
+   X25519/X448 + Ed25519/Ed448 + RFC 7919 FFDHE (Ec). *)
+requires binary digest end
+exports (signature CRYPTO_ERROR, structure CryptoError,
+         signature CRYPTO_HASH, structure CryptoHash,
+         signature CRYPTO_RANDOM, structure CryptoRandom,
+         signature AES, structure Aes,
+         signature CHACHA20, structure ChaCha20,
+         signature CRYPTO_AEAD, structure CryptoAead,
+         signature KDF, structure Kdf,
+         signature LEGACY_CIPHER, structure LegacyCipher,
+         signature BIGINT_CRYPTO, structure BigIntCrypto,
+         signature RSA, structure Rsa,
+         signature EC, structure Ec)
+annotate "demand" in
+  crypto_error_sig.sml
+  crypto_error.sml
+  crypto_hash_sig.sml
+  crypto_hash.sml
+  crypto_random_sig.sml
+  crypto_random.sml
+  aes_sig.sml
+  aes.sml
+  chacha20_sig.sml
+  chacha20.sml
+  crypto_aead_sig.sml
+  crypto_aead.sml
+  kdf_sig.sml
+  kdf.sml
+  legacy_cipher_sig.sml
+  legacy_cipher.sml
+  bigint_crypto_sig.sml
+  bigint_crypto.sml
+  rsa_sig.sml
+  rsa.sml
+  ec_sig.sml
+  ec.sml
+end

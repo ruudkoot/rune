@@ -4,8 +4,8 @@
    instead, which only a run of every test may write, since a test missing
    from it would look cheap (HOL4's rule).
 
-   Area: Running tests *)
-signature HISTORY =
+   Area: Testing *)
+signature TEST_HISTORY =
 sig
   (* A test's record: its path, its last wall times, its last verdict, how
      often its verdict changed, and its last verdicts.

@@ -2,7 +2,7 @@
    + TC1 (Annex J) + TC2 (Annex K WebSGML) streaming, validation, OASIS TR 9401
    catalogs, grove-ready ADT, ESIS/RAST/XML/Pretty bridges, validating builders,
    structural paths, lossless minimal-diff CST updating, and pure Huet zipper. *)
-requires collections unicode encoding uri entities pretty xml end
+requires collections unicode encoding uri entities pretty source io xml end
 exports (structure SgmlPos, signature SGML_POS,
          structure SgmlDecl, signature SGML_DECL,
          structure SgmlCatalog, signature SGML_CATALOG,

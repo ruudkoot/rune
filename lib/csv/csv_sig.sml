@@ -1,7 +1,7 @@
 (* Strict RFC 4180 CSV and TSV parser, serializer, streaming row fold,
    zero-copy byte-slice column scanner, and automatic column-type inference.
 
-   Area: Text *)
+   Area: Text and terminals *)
 signature CSV =
 sig
   (* ---- Types & Exceptions ---- *)

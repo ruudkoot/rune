@@ -33,6 +33,40 @@ struct
   val int_to_char = Char.chr
   val int_to_real = Real.fromInt
 
+  (* ---- an int modulo its bits, and its bits (Haskell's Int: the haskell2010
+     roadmap's D21 and D22), which no file of lib/basis binds: the bits are the
+     host int's precision, 63 where it has none, and the arithmetic is done
+     in the host's IntInf, which a host whose int is 31 bits reads large
+     numbers in ---- *)
+  local
+    val bits = getOpt (Int.precision, 63)
+    val two = IntInf.fromInt 2
+    val modulus = IntInf.pow (two, bits)
+    val half = IntInf.pow (two, bits - 1)
+    fun wrap (i : IntInf.int) =
+      let val r = IntInf.mod (i, modulus)
+      in IntInf.toInt (if IntInf.>= (r, half) then IntInf.- (r, modulus) else r) end
+    val big = IntInf.fromInt
+    (* a count of the width or more, or a negative one, shifts every bit out *)
+    fun out (n : int) = n < 0 orelse n >= bits
+  in
+    fun int_add_wrap (a, b) = wrap (IntInf.+ (big a, big b))
+    fun int_sub_wrap (a, b) = wrap (IntInf.- (big a, big b))
+    fun int_mul_wrap (a, b) = wrap (IntInf.* (big a, big b))
+    fun int_neg_wrap a = wrap (IntInf.~ (big a))
+    fun int_abs_wrap a = wrap (IntInf.abs (big a))
+    fun int_quot_wrap (a, b) = wrap (IntInf.quot (big a, big b))
+    fun int_div_wrap (a, b) = wrap (IntInf.div (big a, big b))
+    fun intinf_to_int_wrap (i : IntInf.int) = wrap i
+    fun int_andb (a, b) = IntInf.toInt (IntInf.andb (big a, big b))
+    fun int_orb (a, b) = IntInf.toInt (IntInf.orb (big a, big b))
+    fun int_xorb (a, b) = IntInf.toInt (IntInf.xorb (big a, big b))
+    fun int_notb a = IntInf.toInt (IntInf.notb (big a))
+    fun int_lsl (a, n) = if out n then 0 else wrap (IntInf.<< (big a, Word.fromInt n))
+    fun int_lsr (a, n) = if out n then 0 else wrap (IntInf.~>> (IntInf.mod (big a, modulus), Word.fromInt n))
+    fun int_asr (a, n) = if out n then (if a < 0 then ~1 else 0) else IntInf.toInt (IntInf.~>> (big a, Word.fromInt n))
+  end
+
   (* ---- word ---- *)
   val word_add = Word.+
   val word_sub = Word.-
@@ -1667,6 +1701,20 @@ struct
      queries, have no implementation on a host's portable primitive shim. *)
   fun foreign_callback _ = unsupported (false, (0w0 : Word64.word), "host has no Rune VM foreign callback bridge", 38, (0w0 : Word32.word))
   fun foreign _ = unsupported (false, (0w0 : Word64.word), "", "host has no Rune VM foreign bridge", 38, (0w0 : Word32.word))
+  (* The raw-address family (docs/ffi/addresses.md) is rhc's Core's alone,
+     which the elaborator refuses to SML: no host runs it. *)
+  fun address_peek_int (_ : int, _ : Word64.word) : int = raise Fail "address_peek_int: rhc's Core's alone"
+  fun address_peek_word64 (_ : int, _ : Word64.word) : Word64.word = raise Fail "address_peek_word64: rhc's Core's alone"
+  fun address_peek_real (_ : int, _ : Word64.word) : real = raise Fail "address_peek_real: rhc's Core's alone"
+  fun address_poke_int (_ : int, _ : Word64.word, _ : int) : unit = raise Fail "address_poke_int: rhc's Core's alone"
+  fun address_poke_word64 (_ : int, _ : Word64.word, _ : Word64.word) : unit = raise Fail "address_poke_word64: rhc's Core's alone"
+  fun address_poke_real (_ : int, _ : Word64.word, _ : real) : unit = raise Fail "address_poke_real: rhc's Core's alone"
+  fun address_peek_bytes (_ : Word64.word, _ : int) : string = raise Fail "address_peek_bytes: rhc's Core's alone"
+  fun address_poke_bytes (_ : Word64.word, _ : string) : unit = raise Fail "address_poke_bytes: rhc's Core's alone"
+  fun address_of (_ : Word64.word) : Word64.word = raise Fail "address_of: rhc's Core's alone"
+  fun address_adopt (_ : Word64.word) : Word64.word = raise Fail "address_adopt: rhc's Core's alone"
+  fun address_call (_ : Word64.word, _ : string) : bool * Word64.word * string * string * int * Word32.word =
+    raise Fail "address_call: rhc's Core's alone"
 
   (* Shm is Rune's alone (host=no); the host primitive shim reports ENOSYS. *)
   fun shm_map (_ : int, _ : int, _ : int, _ : bool) = unsupported ~1
@@ -1676,5 +1724,55 @@ struct
   fun shm_load32 (_ : int, _ : int) : Word32.word = unsupported (0w0 : Word32.word)
   fun shm_store32 (_ : int, _ : int, _ : Word32.word) = unsupported ~1
   fun shm_fence () = unsupported ()
+
+  (* NetSys is Rune's alone (host=no): each call answers ~ENOSYS, which it
+     carries in its result rather than in sys_errno. *)
+  fun noNet () = ~(posix_const "ENOSYS")
+  fun noNetAnswer () =
+    let val e = posix_const "ENOSYS"
+        val w = Word32.fromInt (~e)
+        fun byte k = Char.chr (Word32.toInt (Word32.andb (Word32.>> (w, Word.fromInt k), 0wxff)))
+    in String.implode [byte 24, byte 16, byte 8, byte 0] end
+  fun net_socket (_ : int, _ : int, _ : int, _ : int) = noNet ()
+  fun net_socketpair (_ : int, _ : int, _ : int) : int list = [noNet ()]
+  fun net_nonblocking (_ : int, _ : int) = noNet ()
+  fun net_bind (_ : int, _ : string) = noNet ()
+  fun net_listen (_ : int, _ : int) = noNet ()
+  fun net_connect (_ : int, _ : string) = noNet ()
+  fun net_connect_result (_ : int) = noNet ()
+  fun net_accept (_ : int, _ : int, _ : bytearray) = noNet ()
+  fun net_recv (_ : int, _ : bytearray, _ : int, _ : int, _ : int) = noNet ()
+  fun net_send (_ : int, _ : string, _ : int, _ : int, _ : int) = noNet ()
+  fun net_send_bytes (_ : int, _ : bytearray, _ : int, _ : int, _ : int) = noNet ()
+  fun net_sendv (_ : int, _ : string list, _ : int list, _ : int) = noNet ()
+  fun net_recvfrom (_ : int, _ : bytearray, _ : int, _ : int, _ : int, _ : bytearray) = noNet ()
+  fun net_sendto (_ : int, _ : string, _ : int, _ : int, _ : int, _ : string) = noNet ()
+  fun net_sendto_bytes (_ : int, _ : bytearray, _ : int, _ : int, _ : int, _ : string) = noNet ()
+  fun net_recvmsg (_ : int, _ : bytearray, _ : int, _ : int, _ : int, _ : bytearray) = noNet ()
+  fun net_sendmsg (_ : int, _ : string list, _ : int list, _ : int, _ : string) = noNet ()
+  fun net_recvmmsg (_ : int, _ : bytearray, _ : int list, _ : int, _ : bytearray) = noNet ()
+  fun net_sendmmsg (_ : int, _ : string list, _ : int list, _ : int, _ : string list) = noNet ()
+  fun net_shutdown (_ : int, _ : int) = noNet ()
+  fun net_close (_ : int) = noNet ()
+  fun net_local (_ : int, _ : bytearray) = noNet ()
+  fun net_peer (_ : int, _ : bytearray) = noNet ()
+  fun net_getopt (_ : int, _ : int) = noNet ()
+  fun net_setopt (_ : int, _ : int, _ : int) = noNet ()
+  fun net_setopt_bytes (_ : int, _ : int, _ : string) = noNet ()
+  fun net_getopt_bytes (_ : int, _ : int, _ : bytearray) = noNet ()
+  fun net_wait (_ : int, _ : int, _ : int) = noNet ()
+  fun net_poller_new (_ : int) = noNet ()
+  fun net_poller_ctl (_ : int, _ : int, _ : int, _ : int) = noNet ()
+  fun net_poller_wait (_ : int, _ : bytearray, _ : int) = noNet ()
+  fun net_poller_close (_ : int) = noNet ()
+  fun net_poller_backend (_ : int) = noNet ()
+  fun net_resolve (_ : string, _ : string, _ : int, _ : int, _ : int) = noNetAnswer ()
+  fun net_nameinfo (_ : string, _ : int) = noNetAnswer ()
+  fun net_interfaces () = noNetAnswer ()
+  fun net_if_index (_ : string) = 0
+  fun net_if_name (_ : int) = ""
+  fun net_sendfile (_ : int, _ : int, _ : int, _ : int) = noNet ()
+  fun net_icmp_echo (_ : string, _ : string, _ : int, _ : bytearray) = noNet ()
+  fun net_stable_bytes () = ~1
 
 end

@@ -49,7 +49,7 @@ struct
   fun hash file=
     let val stream=BinIO.openIn file
         fun loop state=let val bytes=BinIO.inputN (stream,65536)
-                       in if Word8Vector.length bytes=0 then Hex.fromBytes (Sha256.finish state)
+                       in if Word8Vector.length bytes=0 then Hex.encodeString (Sha256.finish state)
                           else loop (Sha256.update (state,Byte.bytesToString bytes)) end
         val digest=(loop Sha256.empty handle e => (BinIO.closeIn stream;raise e))
     in BinIO.closeIn stream;digest end

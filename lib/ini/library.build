@@ -5,7 +5,7 @@
    bridges, validating creation combinators, path expressions, lossless
    span-preserving CST minimal-diff document editor, and pure Huet zipper
    cursor. *)
-requires collections unicode encoding pretty json end
+requires collections unicode encoding pretty json source io end
 exports (structure IniPos, signature INI_POS,
          structure IniConfig, signature INI_CONFIG,
          structure IniStream, signature INI_STREAM,

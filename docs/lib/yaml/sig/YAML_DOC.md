@@ -1,6 +1,6 @@
 # signature YAML_DOC
 
-[YAML](../README.md) &rsaquo; YAML &rsaquo; **YAML_DOC**
+[YAML](../README.md) &rsaquo; Data formats &rsaquo; **YAML_DOC**
 
 |  |  |
 | --- | --- |
@@ -55,7 +55,8 @@ sig
     <a href="#fld-diff_stats.totalbytes">totalBytes</a> : int,
     <a href="#fld-diff_stats.preservedbytes">preservedBytes</a> : int,
     <a href="#fld-diff_stats.rewrittennodes">rewrittenNodes</a> : int,
-    <a href="#fld-diff_stats.toucheddocuments">touchedDocuments</a> : int
+    <a href="#fld-diff_stats.insertednodes">insertedNodes</a> : int,
+    <a href="#fld-diff_stats.deletednodes">deletedNodes</a> : int
   }
   val <a href="#val-parse">parse</a> : string -&gt; doc
   val <a href="#val-parsewith">parseWith</a> : YamlConfig.config -&gt; string -&gt; doc
@@ -153,7 +154,8 @@ type diff_stats = {
   totalBytes : int,
   preservedBytes : int,
   rewrittenNodes : int,
-  touchedDocuments : int
+  insertedNodes : int,
+  deletedNodes : int
 }
 ```
 
@@ -164,7 +166,8 @@ Diff summary reporting how much of the original source stayed verbatim.
 | <a name="fld-diff_stats.totalbytes"></a>`totalBytes` | `int` |  |
 | <a name="fld-diff_stats.preservedbytes"></a>`preservedBytes` | `int` |  |
 | <a name="fld-diff_stats.rewrittennodes"></a>`rewrittenNodes` | `int` |  |
-| <a name="fld-diff_stats.toucheddocuments"></a>`touchedDocuments` | `int` |  |
+| <a name="fld-diff_stats.insertednodes"></a>`insertedNodes` | `int` |  |
+| <a name="fld-diff_stats.deletednodes"></a>`deletedNodes` | `int` |  |
 
 ## Parsing &amp; construction
 
@@ -588,7 +591,7 @@ val writeFile : string -> stream -> unit
 ```
 
 `writeFile path strm` atomically writes `strm` to `path` via sibling temp
-file, [`Posix.IO.fsync`](../../basis/sig/POSIX_IO.md#val-fsync), and [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename).
+file and atomic rename ([`FileIo.writeBytesAtomic`](../../io/sig/FILE_IO.md#val-writebytesatomic)).
 
 ### <a name="val-updatefile"></a>`updateFile`
 

@@ -444,7 +444,7 @@ struct
 
   fun exprToString (e : expr) : string =
     let val buf = CharBuf.new 64
-    in pushExpr (buf, e); CharBuf.contents buf
+    in pushExpr (buf, e); CharBuf.toString buf
     end
 
   (* ---- Clauses, Queries, Statements & Scripts ---- *)
@@ -564,7 +564,7 @@ struct
 
   fun queryToString (q : select_query) : string =
     let val buf = CharBuf.new 128
-    in pushSelectQuery (buf, q); CharBuf.contents buf
+    in pushSelectQuery (buf, q); CharBuf.toString buf
     end
 
   fun allocToString (a : alloc_mode) : string =
@@ -614,7 +614,7 @@ struct
 
   fun stmtToString (s : statement) : string =
     let val buf = CharBuf.new 128
-    in pushStatement (buf, s); CharBuf.contents buf
+    in pushStatement (buf, s); CharBuf.toString buf
     end
 
   fun pushScriptStmts (buf : CharBuf.t, stmts : script_stmt list) : unit =
@@ -679,7 +679,7 @@ struct
 
   fun scriptToString (stmts : script_stmt list) : string =
     let val buf = CharBuf.new 128
-    in pushScriptStmts (buf, stmts); CharBuf.contents buf
+    in pushScriptStmts (buf, stmts); CharBuf.toString buf
     end
 
   (* ---- Pretty Document Layout ---- *)
@@ -698,12 +698,12 @@ struct
 
   fun withItemDoc (w : with_item) : unit Pretty.doc =
     let val buf = CharBuf.new 64
-    in pushWithItem (buf, w); safeText (CharBuf.contents buf)
+    in pushWithItem (buf, w); safeText (CharBuf.toString buf)
     end
 
   fun axisDoc (a : axis_spec) : unit Pretty.doc =
     let val buf = CharBuf.new 64
-    in pushAxis (buf, a); safeText (CharBuf.contents buf)
+    in pushAxis (buf, a); safeText (CharBuf.toString buf)
     end
 
   fun queryToDoc (SelectQuery {withItems, axes, from, whereSlicer, cellProps}) : unit Pretty.doc =
@@ -777,7 +777,7 @@ struct
         let
           fun assignDoc a =
             let val buf = CharBuf.new 64
-            in pushAssign (buf, a); safeText (CharBuf.contents buf)
+            in pushAssign (buf, a); safeText (CharBuf.toString buf)
             end
           fun sepAssigns [] = []
             | sepAssigns [x] = [assignDoc x]

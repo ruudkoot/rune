@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+PDF_XMP	signature			required	declared	lib/pdf/xmp/pdf_xmp_sig.sml
+PdfXmp	structure	PDF_XMP		required	claimed	lib/pdf/xmp/pdf_xmp.sml

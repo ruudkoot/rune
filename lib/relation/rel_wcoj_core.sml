@@ -551,7 +551,7 @@ struct
   fun buildVarRankTable (vars : string list) : int StringTable.table * string vector =
     let
       val vVec = Vector.fromList vars
-      val tbl = StringTable.create (Vector.length vVec * 2 + 4)
+      val tbl = StringTable.new (Vector.length vVec * 2 + 4)
       val () =
         Vector.appi (fn (i, v) =>
           case StringTable.find (tbl, v) of
@@ -1211,7 +1211,7 @@ struct
         Vector.tabulate (nAtoms, fn i =>
           let
             val {cols, ...} = Vector.sub (atomArr, i)
-            val tbl = StringTable.create (List.length cols * 2 + 4)
+            val tbl = StringTable.new (List.length cols * 2 + 4)
             val () = List.app (fn c => StringTable.insert (tbl, RelCol.dataName c, c)) cols
           in
             tbl
@@ -1995,7 +1995,7 @@ struct
 
       (* Output columns: varOrder variables first (from first atom defining each var),
          followed by any extra payload columns not in varOrder. *)
-      val varSourceTbl = StringTable.create (List.length varOrder * 2 + 4)
+      val varSourceTbl = StringTable.new (List.length varOrder * 2 + 4)
       val payloadColsRev = ref ([] : {name : string, atomIdx : int, srcCol : string} list)
       val () =
         let

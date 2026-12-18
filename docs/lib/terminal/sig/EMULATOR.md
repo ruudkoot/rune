@@ -1,6 +1,6 @@
 # signature EMULATOR
 
-[Terminal](../README.md) &rsaquo; Terminals &rsaquo; **EMULATOR**
+[Terminal](../README.md) &rsaquo; Text and terminals &rsaquo; **EMULATOR**
 
 |  |  |
 | --- | --- |

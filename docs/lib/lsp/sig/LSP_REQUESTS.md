@@ -1,6 +1,6 @@
 # signature LSP_REQUESTS
 
-[Language Server Protocol](../README.md) &rsaquo; Protocols &rsaquo; **LSP_REQUESTS**
+[Language Server Protocol](../README.md) &rsaquo; Networking and protocols &rsaquo; **LSP_REQUESTS**
 
 |  |  |
 | --- | --- |

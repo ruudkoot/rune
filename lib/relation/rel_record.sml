@@ -25,7 +25,7 @@ struct
 
   fun checkUniqueFieldNames (fields : 'r field list) : unit =
     let
-      val seen = StringTable.create (List.length fields * 2 + 4)
+      val seen = StringTable.new (List.length fields * 2 + 4)
     in
       List.app (fn Field {col, ...} =>
         let val nm = RelCol.anyName col

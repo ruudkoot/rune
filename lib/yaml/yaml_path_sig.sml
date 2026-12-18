@@ -1,7 +1,7 @@
 (* Typed YAML path expressions supporting RFC 6901 JSON Pointer and dot/yq
    navigation syntax for querying and surgically updating YAML documents.
 
-   Area: YAML *)
+   Area: Data formats *)
 signature YAML_PATH =
 sig
   (* A single navigation step in a YAML path. *)

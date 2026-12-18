@@ -48,7 +48,7 @@ struct
       val n = String.size folded
       val buf = CharBuf.new n
       fun go (i, inWs) =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (folded, i) in
             if isAsciiWhite c then
@@ -110,7 +110,7 @@ struct
       val n = String.size s
       val buf = CharBuf.new n
       fun go i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i) in
             if c = #"\\" andalso i + 1 < n andalso isAsciiPunct (String.sub (s, i + 1)) then
@@ -165,7 +165,7 @@ struct
       val n = String.size folded
       val buf = CharBuf.new n
       fun go i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (folded, i) in
             if c = #" " orelse c = #"-" then

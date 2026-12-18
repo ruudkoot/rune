@@ -1,7 +1,7 @@
 (* Unboxed 63-bit Rata Die proleptic Gregorian civil dates, ISO-8601 week dates,
    astronomical Julian Day Numbers, and calendar-relative period arithmetic.
 
-   Area: Date and time *)
+   Area: Mathematics, time, and finance *)
 signature CIVIL_DATE =
 sig
   (* Calendar-agnostic civil day represented as an unboxed 63-bit Rata Die integer.

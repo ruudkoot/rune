@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure JsonDoc :> JSON_DOC
+structure JsonDoc : JSON_DOC
 ```
 
 ## Members

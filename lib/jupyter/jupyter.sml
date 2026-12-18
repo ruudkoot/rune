@@ -18,15 +18,37 @@ struct
   fun str (name, v) = case field (name, v) of SOME (Json.String s) => SOME s | _ => NONE
   fun int (name, v) = Option.mapPartial Json.toInt (field (name, v))
 
+  fun lowerAscii s =
+    String.map (fn c => if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c) s
+
+  fun macPartsFor (scheme : string) ({key, parts} : {key : Word8Vector.vector, parts : Word8Vector.vector list}) : Word8Vector.vector =
+    case lowerAscii scheme of
+      "hmac-sha256" => HmacSha256.macParts {key = key, parts = parts}
+    | "hmac-sha512" => HmacSha512.macParts {key = key, parts = parts}
+    | "hmac-sha384" => HmacSha384.macParts {key = key, parts = parts}
+    | "hmac-sha224" => HmacSha224.macParts {key = key, parts = parts}
+    | "hmac-sha1" => HmacSha1.macParts {key = key, parts = parts}
+    | "hmac-md5" => HmacMd5.macParts {key = key, parts = parts}
+    | "hmac-sha3-256" => HmacSha3_256.macParts {key = key, parts = parts}
+    | "hmac-sha3-512" => HmacSha3_512.macParts {key = key, parts = parts}
+    | _ => raise Connection ("unsupported signature_scheme: " ^ scheme)
+
+  fun validateScheme (scheme : string) : string =
+    let val norm = lowerAscii scheme in
+      ignore (macPartsFor norm {key = Byte.stringToBytes "", parts = []});
+      norm
+    end
+
   fun readConnection text =
     let
-      val v = Json.decode text handle Json.Syntax (_, why) => raise Connection ("not JSON: " ^ why)
+      val v = Json.decode text handle JsonPos.JsonError e => raise Connection ("not JSON: " ^ #message e)
       fun need (f, name) = case f (name, v) of SOME x => x | NONE => raise Connection ("no " ^ name)
+      val scheme = validateScheme (getOpt (str ("signature_scheme", v), "hmac-sha256"))
     in
       {transport = getOpt (str ("transport", v), "tcp"), ip = getOpt (str ("ip", v), "127.0.0.1"),
        shell = need (int, "shell_port"), iopub = need (int, "iopub_port"), stdin = need (int, "stdin_port"),
        control = need (int, "control_port"), heartbeat = need (int, "hb_port"), key = getOpt (str ("key", v), ""),
-       scheme = getOpt (str ("signature_scheme", v), "hmac-sha256")}
+       scheme = scheme}
     end
 
   fun headerJson ({msgId, session, username, date, msgType, version} : header) =
@@ -40,43 +62,69 @@ struct
               date = getOpt (str ("date", v), ""), msgType = t, version = getOpt (str ("version", v), "")}
     | _ => NONE
 
-  fun sign (key, parts) =
-    if key = "" then "" else Hex.fromBytes (HmacSha256.macParts {key = key, parts = parts})
+  fun signWith (scheme, key, parts) =
+    let val norm = validateScheme scheme in
+      if key = "" then ""
+      else Hex.encode (macPartsFor norm {key = Byte.stringToBytes key, parts = List.map Byte.stringToBytes parts})
+    end
+
+  fun sign (key, parts) = signWith ("hmac-sha256", key, parts)
 
   val delimiter = "<IDS|MSG>"
 
-  fun encode key ({identities, header, parent, metadata, content, buffers} : message) =
-    let val parts = map Json.encode [headerJson header, parent, metadata, content]
-    in identities @ [delimiter, sign (key, parts)] @ parts @ buffers end
+  fun encodeWith (scheme, key) ({identities, header, parent, metadata, content, buffers} : message) =
+    let val parts = map Json.encode [headerJson header, parent, metadata, content] in
+      identities @ [delimiter, signWith (scheme, key, parts)] @ parts @ buffers
+    end
 
-  fun decode key parts =
+  fun encode key m = encodeWith ("hmac-sha256", key) m
+
+  fun verifySignature (scheme, key, signedHex, parts) : bool =
+    let val norm = validateScheme scheme in
+      if key = "" then true
+      else
+        case Hex.decode signedHex of
+          NONE => false
+        | SOME got =>
+            let val expected = macPartsFor norm {key = Byte.stringToBytes key, parts = List.map Byte.stringToBytes parts} in
+              ConstantTime.equalBytes (got, expected)
+            end
+    end
+
+  fun decodeWith (scheme, key) parts =
     let
+      val _ = validateScheme scheme
       fun split ([], _) = NONE
         | split (x :: rest, ids) = if x = delimiter then SOME (rev ids, rest) else split (rest, x :: ids)
     in
       case split (parts, []) of
         SOME (ids, signed :: h :: p :: m :: c :: buffers) =>
-          if key <> "" andalso not (HmacSha256.equal (signed, sign (key, [h, p, m, c]))) then NONE
+          if not (verifySignature (scheme, key, signed, [h, p, m, c])) then NONE
           else
             ((case (headerOf (Json.decode h), Json.decode p, Json.decode m, Json.decode c) of
                 (SOME header, parent, metadata, content) =>
                   SOME {identities = ids, header = header, parent = parent, metadata = metadata, content = content,
                         buffers = buffers}
               | _ => NONE)
-             handle Json.Syntax _ => NONE)
+             handle JsonPos.JsonError _ => NONE)
       | _ => NONE
     end
+
+  fun decode key parts = decodeWith ("hmac-sha256", key) parts
 
   type kernel = {connection : connection, shell : Zmtp.socket, control : Zmtp.socket, stdin : Zmtp.socket,
                  iopub : Zmtp.socket, heartbeat : Zmtp.socket, session : string, count : int ref, serial : int ref}
 
   fun bind (c : connection) =
     let
-      fun at (k, p) = Zmtp.bind (k, {host = #ip c, port = p})
+      val scheme = validateScheme (#scheme c)
+      val c' = {transport = #transport c, ip = #ip c, shell = #shell c, iopub = #iopub c, stdin = #stdin c,
+                control = #control c, heartbeat = #heartbeat c, key = #key c, scheme = scheme}
+      fun at (k, p) = Zmtp.bind (k, {host = #ip c', port = p})
       val now = Time.toMilliseconds (Time.now ())
     in
-      {connection = c, shell = at (Zmtp.Router, #shell c), control = at (Zmtp.Router, #control c),
-       stdin = at (Zmtp.Router, #stdin c), iopub = at (Zmtp.Pub, #iopub c), heartbeat = at (Zmtp.Rep, #heartbeat c),
+      {connection = c', shell = at (Zmtp.Router, #shell c'), control = at (Zmtp.Router, #control c'),
+       stdin = at (Zmtp.Router, #stdin c'), iopub = at (Zmtp.Pub, #iopub c'), heartbeat = at (Zmtp.Rep, #heartbeat c'),
        session = "rune-" ^ LargeInt.toString now, count = ref 0, serial = ref 0}
     end
 
@@ -90,23 +138,26 @@ struct
       date = date (), msgType = msgType, version = "5.4"})
 
   fun reply (k : kernel, socket, parent : message, msgType, content) =
-    Zmtp.send (socket, encode (#key (#connection k))
-                              {identities = #identities parent, header = header (k, msgType),
-                               parent = headerJson (#header parent), metadata = Json.Object [],
-                               content = content, buffers = []})
+    let val c = #connection k in
+      Zmtp.send (socket, encodeWith (#scheme c, #key c)
+                                    {identities = #identities parent, header = header (k, msgType),
+                                     parent = headerJson (#header parent), metadata = Json.Object [],
+                                     content = content, buffers = []})
+    end
 
   fun publish (k : kernel, parent : message) (msgType, content) =
-    Zmtp.send (#iopub k, encode (#key (#connection k))
-                                {identities = [msgType], header = header (k, msgType),
-                                 parent = headerJson (#header parent), metadata = Json.Object [],
-                                 content = content, buffers = []})
+    let val c = #connection k in
+      Zmtp.send (#iopub k, encodeWith (#scheme c, #key c)
+                                      {identities = [msgType], header = header (k, msgType),
+                                       parent = headerJson (#header parent), metadata = Json.Object [],
+                                       content = content, buffers = []})
+    end
 
   fun status (k, parent, s) = publish (k, parent) ("status", Json.Object [("execution_state", Json.String s)])
 
   (* what is queued written, and the heartbeat answered, without waiting *)
   fun idle (k : kernel) () =
-    let fun beat () = case Zmtp.receive (#heartbeat k) of SOME m => (Zmtp.send (#heartbeat k, m); beat ()) | NONE => ()
-    in
+    let fun beat () = case Zmtp.receive (#heartbeat k) of SOME m => (Zmtp.send (#heartbeat k, m); beat ()) | NONE => () in
       ignore (Zmtp.wait ([#heartbeat k], SOME Time.zeroTime));
       beat ();
       List.app (fn s => Zmtp.flush (s, SOME Time.zeroTime)) [#iopub k, #heartbeat k]
@@ -119,8 +170,10 @@ struct
       SOME (Json.Bool false) => NONE
     | _ =>
         let
-          val key = #key (#connection k)
-          val () = Zmtp.send (#stdin k, encode key
+          val c = #connection k
+          val scheme = #scheme c
+          val key = #key c
+          val () = Zmtp.send (#stdin k, encodeWith (scheme, key)
                                 {identities = #identities parent, header = header (k, "input_request"),
                                  parent = headerJson (#header parent), metadata = Json.Object [],
                                  content = Json.Object [("prompt", Json.String prompt), ("password", Json.Bool password)],
@@ -130,7 +183,7 @@ struct
              idle k ();
              case Zmtp.receive (#stdin k) of
                SOME parts =>
-                 (case decode key parts of
+                 (case decodeWith (scheme, key) parts of
                     SOME r =>
                       if #msgType (#header r) = "input_reply" then
                         (case field ("value", #content r) of SOME (Json.String v) => SOME v | _ => NONE)
@@ -143,7 +196,9 @@ struct
 
   fun serve (k : kernel, {info, respond}) =
     let
-      val key = #key (#connection k)
+      val c = #connection k
+      val scheme = #scheme c
+      val key = #key c
       val sockets = [#shell k, #control k, #stdin k, #heartbeat k, #iopub k]
       (* a shutdown that came on the control channel while the shell's
          request was handled, and whether a control request is being
@@ -190,7 +245,7 @@ struct
         case Zmtp.receive (#control k) of
           NONE => ()
         | SOME parts =>
-            ((case decode key parts of
+            ((case decodeWith (scheme, key) parts of
                 SOME m => if one (#control k, m) then stopping := true else ()
               | NONE => ());
              control ())
@@ -198,14 +253,15 @@ struct
         case Zmtp.receive socket of
           NONE => false
         | SOME parts =>
-            (case decode key parts of
+            (case decodeWith (scheme, key) parts of
                SOME m => one (socket, m) orelse requests socket
              | NONE => requests socket)
       fun loop () =
         (ignore (Zmtp.wait (sockets, NONE));
          (* the heartbeat comes back as it came *)
-         let fun beat () = case Zmtp.receive (#heartbeat k) of SOME m => (Zmtp.send (#heartbeat k, m); beat ()) | NONE => ()
-         in beat () end;
+         let fun beat () = case Zmtp.receive (#heartbeat k) of SOME m => (Zmtp.send (#heartbeat k, m); beat ()) | NONE => () in
+           beat ()
+         end;
          if requests (#control k) orelse requests (#shell k) orelse !stopping then
            List.app (fn s => Zmtp.flush (s, SOME (Time.fromSeconds 2))) [#shell k, #control k, #iopub k]
          else loop ())

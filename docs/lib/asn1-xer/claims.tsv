@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+ASN1_XER	signature			required	declared	lib/asn1/xer/asn1_xer_sig.sml
+Asn1Xer	structure	ASN1_XER		required	claimed	lib/asn1/xer/asn1_xer.sml

@@ -21,6 +21,9 @@
 # scm/unit/store, each one test before (884034fc44's run cut the second off at its run's limit, and its CPU
 # was a floor). The runner's own small tests no run measured (runner/levels, runner/shards,
 # expectations/lib-quick) are in the base.
+# hs2010's lines (the haskell2010 roadmap's suites, which master's runs lack): the lead's runs of 2026-12-14 at
+# 40fb68ad91 (the milestone, then the campaign, -j 8 at load 40), their CPU scaled by 1/1.61, what that
+# milestone's CPU (17,979.5 s) was of the file's prediction of it (11,186.5 s).
 budget	11500.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly with no line of their own and
@@ -59,6 +62,7 @@ suite	hs-lazy-ports	0	0.0	25	154.1
 suite	hs-mutants	1	0.5	1	0.5
 suite	hs-oracles	0	0.0	56	0.0
 suite	hs-rhc-corpus	0	0.0	21	7.4
+suite	hs2010	1499	813.6	5246	2892.6
 suite	incremental	159	338.7	157	331.9
 suite	intinf	5	5.8	5	5.8
 suite	ir	72	78.4	72	78.4
@@ -414,19 +418,7 @@ slow	hs/compile/register/lib.r.numeric.showsigned_text	4.4
 slow	hs/compile/register/lib.r.random.genrange.lt	4.6
 slow	hs/compile/register/pre.text.reads	4.9
 slow	hs/compile/register/std.text.prelude.types_roundtrip	4.1
-slow	hs/compile/stack/lib.array.array_literal	5.1
-slow	hs/compile/stack/lib.complex.inst.numcomplexa_methods	8.9
-slow	hs/compile/stack/lib.complex.realpart_literal	4.1
-slow	hs/compile/stack/lib.io.data.iomode_derived	7.9
-slow	hs/compile/stack/lib.io.try_literal	4.1
-slow	hs/compile/stack/lib.ix.inst.ixchar_methods	4.5
 slow	hs/compile/stack/lib.numeric.showsigned_literal	6.4
-slow	hs/compile/stack/lib.r.list.generic.length_text	4.1
-slow	hs/compile/stack/lib.r.numeric.nan_ieee	4.1
-slow	hs/compile/stack/lib.r.numeric.showsigned_text	4.4
-slow	hs/compile/stack/lib.r.random.genrange.lt	4.1
-slow	hs/compile/stack/pre.text.reads	4.7
-slow	hs/compile/stack/std.text.prelude.types_roundtrip	4.4
 slow	hs/conformance/faults	8.3
 slow	hs/core/@generated	36.0
 slow	hs/core/vm/nest2	4.2
@@ -469,19 +461,7 @@ slow	hs/lang/register/lib.r.numeric.showsigned_text	0.1
 slow	hs/lang/register/lib.r.random.genrange.lt	0.1
 slow	hs/lang/register/pre.text.reads	0.1
 slow	hs/lang/register/std.text.prelude.types_roundtrip	0.0
-slow	hs/lang/test/lib.array.array_literal	0.1
-slow	hs/lang/test/lib.complex.inst.numcomplexa_methods	0.1
-slow	hs/lang/test/lib.complex.realpart_literal	0.1
-slow	hs/lang/test/lib.io.data.iomode_derived	0.0
-slow	hs/lang/test/lib.io.try_literal	0.0
-slow	hs/lang/test/lib.ix.inst.ixchar_methods	0.0
 slow	hs/lang/test/lib.numeric.showsigned_literal	0.3
-slow	hs/lang/test/lib.r.list.generic.length_text	0.1
-slow	hs/lang/test/lib.r.numeric.nan_ieee	0.0
-slow	hs/lang/test/lib.r.numeric.showsigned_text	0.1
-slow	hs/lang/test/lib.r.random.genrange.lt	0.1
-slow	hs/lang/test/pre.text.reads	0.1
-slow	hs/lang/test/std.text.prelude.types_roundtrip	0.0
 slow	hs/library/bottomwrite	16.0
 slow	hs/library/compile	9.5
 slow	hs/library/devicefull	7.1
@@ -604,6 +584,22 @@ slow	hs/units/verify-order	13.8
 slow	hs/units/verify-scopes	9.2
 slow	hs/units/warm	8.8
 slow	hs/units/warm-whole	6.6
+slow	hs2010/compile/register/lib.datacomplex.inst.numcomplexa_methods	4.2
+slow	hs2010/compile/register/lib.dataint.inst.numint8_narrow	5.9
+slow	hs2010/compile/register/lib.dataix.class.ix.h2010_qualified	4.5
+slow	hs2010/compile/register/lib.numeric.showsigned.h2010_literal	5.4
+slow	hs2010/compile/register/lib.r.dataarray.bounds.lowhigh_text	4.0
+slow	hs2010/compile/register/lib.systemio.withfile_closed	4.6
+slow	hs2010/conformance/faults	24.9
+slow	hs2010/guards/arms	5.5
+slow	hs2010/guards/bottoms	4.5
+slow	hs2010/guards/fallthrough	7.4
+slow	hs2010/guards/lifted	4.6
+slow	hs2010/guards/sestoft	4.3
+slow	hs2010/guards/table	62.6
+slow	hs2010/guards/where	7.8
+slow	hs2010/library/chars	38.8
+slow	hs2010/library/compile	7.7
 slow	incremental/@faults	14.2
 slow	incremental/@mutate-short	49.2
 slow	incremental/@mutate-v1	81.7

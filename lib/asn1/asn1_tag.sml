@@ -106,17 +106,11 @@ struct
         Word8Vector.fromList [Word8.orb (prefix, Word8.fromInt (IntInf.toInt (#number t)))]
       else
         let
-          fun split k acc =
-            let
-              val (q, r) = IntInf.quotRem (k, base128)
-              val w = Word8.fromInt (IntInf.toInt r)
-              val acc' = if null acc then [w] else Word8.orb (0wx80, w) :: acc
-            in
-              if q = zero then acc' else split q acc'
-            end
-          val lead = Word8.orb (prefix, 0wx1F)
+          val b = ByteBuf.new 8
+          val () = ByteBuf.pushByte (b, Word8.orb (prefix, 0wx1F))
+          val () = ByteBuf.pushVlqBE (b, #number t)
         in
-          Word8Vector.fromList (lead :: split (#number t) [])
+          ByteBuf.toVector b
         end
     end
 

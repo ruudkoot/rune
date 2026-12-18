@@ -1,12 +1,12 @@
 # structure HsTypes
 
-[Haskell 98 front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsTypes**
+[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsTypes**
 
 |  |  |
 | --- | --- |
 | Signature | [`HS_TYPES`](../sig/HS_TYPES.md) |
 | Status | required |
-| Members | 43 |
+| Members | 53 |
 | Tests | not listed |
 | Source | [lib/language/haskell/types.sml](../../../../../lib/language/haskell/types.sml) |
 
@@ -25,10 +25,10 @@ What each means is on [`HS_TYPES`](../sig/HS_TYPES.md); the types are this struc
 | datatype | [`kind`](../sig/HS_TYPES.md#type-kind) | `KStar` &#124; `KFun` &#124; `KVar` |
 | datatype | [`kvar`](../sig/HS_TYPES.md#type-kvar) | `KFree` &#124; `KLink` |
 | datatype | [`meta`](../sig/HS_TYPES.md#type-meta) | `Free` &#124; `Link` |
-| type | [`pred`](../sig/HS_TYPES.md#type-pred) | `{cls : string, ty : ty}` |
+| type | [`pred`](../sig/HS_TYPES.md#type-pred) | `{cls : string, tys : ty list}` |
 | type | [`rigid`](../sig/HS_TYPES.md#type-rigid) | `{id : int, name : string}` |
 | type | [`scheme`](../sig/HS_TYPES.md#type-scheme) | `{ctx : pred list, ty : ty, vars : int}` |
-| datatype | [`ty`](../sig/HS_TYPES.md#type-ty) | `TCon` &#124; `TAp` &#124; `TMeta` &#124; `TGen` &#124; `TRigid` |
+| datatype | [`ty`](../sig/HS_TYPES.md#type-ty) | `TCon` &#124; `TAp` &#124; `TMeta` &#124; `TGen` &#124; `TRigid` &#124; `TForall` |
 | exception | [`KindMismatch`](../sig/HS_TYPES.md#exn-kindmismatch) | `of kind * kind` |
 | exception | [`Mismatch`](../sig/HS_TYPES.md#exn-mismatch) | `of ty * ty` |
 | exception | [`Occurs`](../sig/HS_TYPES.md#exn-occurs) | `of ty * ty` |
@@ -37,27 +37,37 @@ What each means is on [`HS_TYPES`](../sig/HS_TYPES.md); the types are this struc
 | val | [`builtinKind`](../sig/HS_TYPES.md#val-builtinkind) | `string -> kind option` |
 | val | [`defaultKind`](../sig/HS_TYPES.md#val-defaultkind) | `kind -> kind` |
 | val | [`fn_`](../sig/HS_TYPES.md#val-fn_) | `ty * ty -> ty` |
+| val | [`freshen`](../sig/HS_TYPES.md#val-freshen) | `ty -> ty` |
+| val | [`hasForall`](../sig/HS_TYPES.md#val-hasforall) | `ty -> bool` |
+| val | [`impredicativeAt`](../sig/HS_TYPES.md#val-impredicativeat) | `ty -> string option` |
 | val | [`instantiate`](../sig/HS_TYPES.md#val-instantiate) | `scheme * int * string -> ty list * pred list * ty` |
+| val | [`isForall`](../sig/HS_TYPES.md#val-isforall) | `ty -> bool` |
 | val | [`kindRepr`](../sig/HS_TYPES.md#val-kindrepr) | `kind -> kind` |
 | val | [`list`](../sig/HS_TYPES.md#val-list) | `ty -> ty` |
 | val | [`listCon`](../sig/HS_TYPES.md#val-listcon) | `string` |
+| val | [`mapPred`](../sig/HS_TYPES.md#val-mappred) | `(ty -> ty) -> pred -> pred` |
 | val | [`metaHome`](../sig/HS_TYPES.md#val-metahome) | `meta ref -> string` |
 | val | [`metaId`](../sig/HS_TYPES.md#val-metaid) | `meta ref -> int` |
 | val | [`metaLevel`](../sig/HS_TYPES.md#val-metalevel) | `meta ref -> int` |
 | val | [`metas`](../sig/HS_TYPES.md#val-metas) | `ty -> meta ref list` |
 | val | [`nameOfKey`](../sig/HS_TYPES.md#val-nameofkey) | `string -> string` |
+| val | [`newBound`](../sig/HS_TYPES.md#val-newbound) | `string -> rigid` |
 | val | [`newKind`](../sig/HS_TYPES.md#val-newkind) | `unit -> kind` |
 | val | [`newMeta`](../sig/HS_TYPES.md#val-newmeta) | `int * string -> ty` |
 | val | [`numberFrom`](../sig/HS_TYPES.md#val-numberfrom) | `int -> unit` |
+| val | [`predMetas`](../sig/HS_TYPES.md#val-predmetas) | `pred -> meta ref list` |
 | val | [`renumber`](../sig/HS_TYPES.md#val-renumber) | `int -> unit` |
 | val | [`repr`](../sig/HS_TYPES.md#val-repr) | `ty -> ty` |
+| val | [`rigidIn`](../sig/HS_TYPES.md#val-rigidin) | `int list * ty -> bool` |
 | val | [`setLevel`](../sig/HS_TYPES.md#val-setlevel) | `meta ref * int -> unit` |
 | val | [`show`](../sig/HS_TYPES.md#val-show) | `ty -> string` |
+| val | [`showArg`](../sig/HS_TYPES.md#val-showarg) | `ty -> string` |
 | val | [`showKind`](../sig/HS_TYPES.md#val-showkind) | `kind -> string` |
 | val | [`showPred`](../sig/HS_TYPES.md#val-showpred) | `pred -> string` |
 | val | [`showScheme`](../sig/HS_TYPES.md#val-showscheme) | `scheme -> string` |
 | val | [`spine`](../sig/HS_TYPES.md#val-spine) | `ty -> ty * ty list` |
 | val | [`substGen`](../sig/HS_TYPES.md#val-substgen) | `ty list * ty -> ty` |
+| val | [`substRigid`](../sig/HS_TYPES.md#val-substrigid) | `(int * ty) list * ty -> ty` |
 | val | [`tuple`](../sig/HS_TYPES.md#val-tuple) | `ty list -> ty` |
 | val | [`tupleCon`](../sig/HS_TYPES.md#val-tuplecon) | `int -> string` |
 | val | [`unify`](../sig/HS_TYPES.md#val-unify) | `(meta ref * ty -> unit) -> ty * ty -> unit` |

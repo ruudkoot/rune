@@ -134,12 +134,12 @@ struct
   val maxIntDiv256 : int =
     case Int.maxInt of
       SOME m => m div 256
-    | NONE => 2147483647 div 256
+    | NONE => 8388607
 
   val maxIntMod256 : int =
     case Int.maxInt of
       SOME m => m mod 256
-    | NONE => 2147483647 mod 256
+    | NONE => 255
 
   fun readBEUint (v : Word8Vector.vector, off : int, width : int, defaultVal : int) : int =
     if width = 0 then defaultVal
@@ -884,7 +884,7 @@ struct
     let
       val startXref = PdfLex.bufLength b
       val allEntries =
-        IntMap.listItemsi
+        IntMap.toList
           (IntMap.insert (IntMap.fromList sortedEntries,
                           xrefObjNum, XrefInUse {offset = startXref, gen = 0}))
       val sizeVal = xrefObjNum + 1
@@ -1090,7 +1090,7 @@ struct
         if deterministicId then SOME (computeDeterministicId (PdfLex.bufToVector b))
         else NONE
 
-      val sortedEntries = IntMap.listItemsi (!xrefMapRef)
+      val sortedEntries = IntMap.toList (!xrefMapRef)
     in
       if useXrefStream then
         let val xrefObjNum = !nextAuxNumRef
@@ -1124,7 +1124,7 @@ struct
       (* Deduplicate & sort modifiedRefs by ascending objNum via IntMap *)
       val refMap =
         List.foldl (fn (r, m) => IntMap.insert (m, #objNum r, r)) IntMap.empty modifiedRefs
-      val sortedRefs = IntMap.listItems refMap
+      val sortedRefs = IntMap.values refMap
 
       val deltaMapRef : xref_entry IntMap.map ref = ref IntMap.empty
       val maxNumRef : int ref = ref (Int.max (origSize - 1, 0))
@@ -1148,7 +1148,7 @@ struct
           end) sortedRefs
 
       val newSize = Int.max (origSize, !maxNumRef + 1)
-      val sortedDelta = IntMap.listItemsi (!deltaMapRef)
+      val sortedDelta = IntMap.toList (!deltaMapRef)
     in
       if useXrefStream then
         let val xrefObjNum = newSize

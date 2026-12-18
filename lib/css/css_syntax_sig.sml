@@ -6,7 +6,7 @@
    tree construction, declaration-list error recovery, and `!important`
    parsing. All numeric formatters emit ASCII `-` rather than SML `~`.
 
-   Area: Text and terminals *)
+   Area: XML and Web *)
 signature CSS_SYNTAX =
 sig
   (* ---- Tokens and spans ---- *)

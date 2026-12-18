@@ -1,6 +1,6 @@
 # signature COMPONENTS
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; **COMPONENTS**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; **COMPONENTS**
 
 |  |  |
 | --- | --- |

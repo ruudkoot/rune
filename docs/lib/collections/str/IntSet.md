@@ -1,12 +1,12 @@
 # structure IntSet
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; [Structures](../structures.md) &rsaquo; **IntSet**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; [Structures](../structures.md) &rsaquo; **IntSet**
 
 |  |  |
 | --- | --- |
 | Signature | [`ORD_SET`](../sig/ORD_SET.md) |
 | Status | required |
-| Members | 21 |
+| Members | 28 |
 | Tests | not listed |
 | Source | [lib/collections/ord\_set.sml](../../../../lib/collections/ord_set.sml) |
 
@@ -27,22 +27,29 @@ What each means is on [`ORD_SET`](../sig/ORD_SET.md); the types are this structu
 | type | [`item`](../sig/ORD_SET.md#type-item) | `int` |
 | type | [`set`](../sig/ORD_SET.md#type-set) | *a type of its own* |
 | val | [`add`](../sig/ORD_SET.md#val-add) | `set * int -> set` |
+| val | [`all`](../sig/ORD_SET.md#val-all) | `(int -> bool) -> set -> bool` |
 | val | [`app`](../sig/ORD_SET.md#val-app) | `(int -> unit) -> set -> unit` |
-| val | [`delete`](../sig/ORD_SET.md#val-delete) | `set * int -> set` |
+| val | [`compare`](../sig/ORD_SET.md#val-compare) | `set * set -> order` |
 | val | [`difference`](../sig/ORD_SET.md#val-difference) | `set * set -> set` |
+| val | [`disjoint`](../sig/ORD_SET.md#val-disjoint) | `set * set -> bool` |
 | val | [`empty`](../sig/ORD_SET.md#val-empty) | `set` |
+| val | [`equal`](../sig/ORD_SET.md#val-equal) | `set * set -> bool` |
+| val | [`exists`](../sig/ORD_SET.md#val-exists) | `(int -> bool) -> set -> bool` |
 | val | [`filter`](../sig/ORD_SET.md#val-filter) | `(int -> bool) -> set -> set` |
+| val | [`first`](../sig/ORD_SET.md#val-first) | `set -> int option` |
 | val | [`foldl`](../sig/ORD_SET.md#val-foldl) | `(int * 'a -> 'a) -> 'a -> set -> 'a` |
 | val | [`foldr`](../sig/ORD_SET.md#val-foldr) | `(int * 'a -> 'a) -> 'a -> set -> 'a` |
 | val | [`fromList`](../sig/ORD_SET.md#val-fromlist) | `int list -> set` |
 | val | [`intersection`](../sig/ORD_SET.md#val-intersection) | `set * set -> set` |
 | val | [`isEmpty`](../sig/ORD_SET.md#val-isempty) | `set -> bool` |
 | val | [`isSubset`](../sig/ORD_SET.md#val-issubset) | `set * set -> bool` |
+| val | [`last`](../sig/ORD_SET.md#val-last) | `set -> int option` |
 | val | [`maxView`](../sig/ORD_SET.md#val-maxview) | `set -> (int * set) option` |
 | val | [`member`](../sig/ORD_SET.md#val-member) | `set * int -> bool` |
 | val | [`minView`](../sig/ORD_SET.md#val-minview) | `set -> (int * set) option` |
-| val | [`numItems`](../sig/ORD_SET.md#val-numitems) | `set -> int` |
+| val | [`remove`](../sig/ORD_SET.md#val-remove) | `set * int -> set` |
 | val | [`singleton`](../sig/ORD_SET.md#val-singleton) | `int -> set` |
+| val | [`size`](../sig/ORD_SET.md#val-size) | `set -> int` |
 | val | [`toList`](../sig/ORD_SET.md#val-tolist) | `set -> int list` |
 | val | [`union`](../sig/ORD_SET.md#val-union) | `set * set -> set` |
 

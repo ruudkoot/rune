@@ -1,6 +1,6 @@
 # signature REQUIREMENTS
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; **REQUIREMENTS**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; **REQUIREMENTS**
 
 |  |  |
 | --- | --- |

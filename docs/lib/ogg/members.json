@@ -1,0 +1,146 @@
+{
+ "signatures": {
+  "OGG": {
+   "doc": "IETF RFC 3533 Ogg page/packet framing (`OggS`) and shared Vorbis Comment\nUTF-8 metadata codec over `lib/binary`, `lib/unicode`, and `lib/compress`.\n\nShared identically by `lib/flac` (native `VORBIS_COMMENT` and RFC 9639\nsection 10 Ogg FLAC) and future Ogg audio codecs.\n\n**See also** `CRC32`, `BINARY`, `UTF8`\n\n",
+   "page": "sig/OGG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "page",
+     "spec": "type page = {\n  continued : bool,\n  bos : bool,\n  eos : bool,\n  granulePos : IntInf.int,\n  serial : Word32.word,\n  pageSeq : Word32.word,\n  segments : Word8Vector.vector list\n}",
+     "doc": "One RFC 3533 Ogg page (`OggS`).\n\n",
+     "page": "sig/OGG.md#type-page"
+    },
+    {
+     "kind": "type",
+     "name": "packet",
+     "spec": "type packet = {\n  serial : Word32.word,\n  granulePos : IntInf.int,\n  bos : bool,\n  eos : bool,\n  data : Word8Vector.vector\n}",
+     "doc": "Complete logical Ogg packet reassembled across one or more segments/pages.\n\n",
+     "page": "sig/OGG.md#type-packet"
+    },
+    {
+     "kind": "type",
+     "name": "vorbis_comment",
+     "spec": "type vorbis_comment = {\n  vendor : string,\n  comments : (string * string) list\n}",
+     "doc": "Shared Xiph Vorbis Comment UTF-8 metadata block (little-endian framing).\n\n",
+     "page": "sig/OGG.md#type-vorbis_comment"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  verifyCrc : bool,\n  maxPages : int,\n  maxPacketBytes : int\n}",
+     "doc": "Resource limits enforced while parsing Ogg streams.\n\n",
+     "page": "sig/OGG.md#type-limits"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidCapture\n  | BadCrc\n  | TruncatedData\n  | InvalidComment\n  | LimitExceeded",
+     "doc": "Diagnostic categories carried by `OggError`.\n\n",
+     "page": "sig/OGG.md#type-error_code"
+    },
+    {
+     "kind": "exception",
+     "name": "OggError",
+     "spec": "exception OggError of {code : error_code, offset : int option, message : string}",
+     "doc": "Raised on malformed Ogg pages, CRC failures, malformed comments, or limit violations.\n\n",
+     "page": "sig/OGG.md#exn-oggerror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default Ogg parsing limits (CRC verification enabled, 1,048,576 pages, 64 MiB max packet).\n\n**Example** `#verifyCrc defaultLimits`\n\n",
+     "page": "sig/OGG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "emptyComment",
+     "spec": "val emptyComment : vorbis_comment",
+     "doc": "Empty `vorbis_comment` with vendor `\"Rune lib/ogg\"` and empty comment list.\n\n",
+     "page": "sig/OGG.md#val-emptycomment"
+    },
+    {
+     "kind": "val",
+     "name": "isOgg",
+     "spec": "val isOgg : Word8Vector.vector -> bool",
+     "doc": "`isOgg bytes` returns `true` iff `bytes` starts with `\"OggS\"`.\n\n**Example** `isOgg (Byte.stringToBytes \"OggS\\000\") andalso not (isOgg (Byte.stringToBytes \"fLaC\"))`\n\n",
+     "page": "sig/OGG.md#val-isogg"
+    },
+    {
+     "kind": "val",
+     "name": "decodePages",
+     "spec": "val decodePages : limits -> Word8Vector.vector -> page list",
+     "doc": "`decodePages limits bytes` decodes every Ogg page in `bytes`, checking `\"OggS\"`, version 0, and CRC-32 when enabled.\n\n**Raises** `OggError` on malformed pages, CRC failure, or limit violations.\n\n",
+     "page": "sig/OGG.md#val-decodepages"
+    },
+    {
+     "kind": "val",
+     "name": "encodePage",
+     "spec": "val encodePage : page -> Word8Vector.vector",
+     "doc": "`encodePage page` serializes one RFC 3533 Ogg page with computed Ogg CRC-32.\n\n",
+     "page": "sig/OGG.md#val-encodepage"
+    },
+    {
+     "kind": "val",
+     "name": "decodePackets",
+     "spec": "val decodePackets : limits -> Word8Vector.vector -> packet list",
+     "doc": "`decodePackets limits bytes` decodes all Ogg pages and reassembles logical packets across segment/page boundaries.\n\n",
+     "page": "sig/OGG.md#val-decodepackets"
+    },
+    {
+     "kind": "val",
+     "name": "encodePackets",
+     "spec": "val encodePackets : {serial : Word32.word, packets : (IntInf.int * Word8Vector.vector) list} -> Word8Vector.vector",
+     "doc": "`encodePackets {serial, packets}` packs `(granulePos, data)` packets into compliant RFC 3533 Ogg pages with BOS on page 0 and EOS on the final page.\n\n**Example** `let val raw = encodePackets {serial = 0w1, packets = [(IntInf.fromInt 0, Byte.stringToBytes \"hdr\"), (IntInf.fromInt 100, Byte.stringToBytes \"body\")]} val pkts = decodePackets defaultLimits raw in length pkts = 2 andalso Byte.bytesToString (#data (hd pkts)) = \"hdr\" end`\n\n",
+     "page": "sig/OGG.md#val-encodepackets"
+    },
+    {
+     "kind": "val",
+     "name": "parseVorbisComment",
+     "spec": "val parseVorbisComment : Word8Vector.vector -> vorbis_comment",
+     "doc": "`parseVorbisComment bytes` decodes a little-endian Vorbis Comment payload (used in FLAC metadata block type 4, Vorbis, and Opus).\n\n**Raises** `OggError` (`InvalidComment` or `TruncatedData`) on malformed lengths.\n\n",
+     "page": "sig/OGG.md#val-parsevorbiscomment"
+    },
+    {
+     "kind": "val",
+     "name": "encodeVorbisComment",
+     "spec": "val encodeVorbisComment : vorbis_comment -> Word8Vector.vector",
+     "doc": "`encodeVorbisComment vc` serializes `vc` into canonical little-endian Vorbis Comment bytes.\n\n**Example** `let val vc = {vendor = \"Rune\", comments = [(\"TITLE\", \"Aria\"), (\"ARTIST\", \"Bach\")]} in parseVorbisComment (encodeVorbisComment vc) = vc end`\n\n",
+     "page": "sig/OGG.md#val-encodevorbiscomment"
+    },
+    {
+     "kind": "val",
+     "name": "findTag",
+     "spec": "val findTag : string * vorbis_comment -> string option",
+     "doc": "`findTag (name, vc)` performs ASCII case-insensitive lookup of the first tag matching `name`.\n\n**Example** `findTag (\"title\", {vendor = \"v\", comments = [(\"TITLE\", \"Nocturne\")]}) = SOME \"Nocturne\"`\n\n",
+     "page": "sig/OGG.md#val-findtag"
+    },
+    {
+     "kind": "val",
+     "name": "findAllTags",
+     "spec": "val findAllTags : string * vorbis_comment -> string list",
+     "doc": "`findAllTags (name, vc)` returns all tag values matching `name` (ASCII case-insensitive) in order.\n\n",
+     "page": "sig/OGG.md#val-findalltags"
+    },
+    {
+     "kind": "val",
+     "name": "setTag",
+     "spec": "val setTag : string * string * vorbis_comment -> vorbis_comment",
+     "doc": "`setTag (name, value, vc)` replaces all tags matching `name` (case-insensitive) with a single `(name, value)` entry.\n\n",
+     "page": "sig/OGG.md#val-settag"
+    },
+    {
+     "kind": "val",
+     "name": "removeTag",
+     "spec": "val removeTag : string * vorbis_comment -> vorbis_comment",
+     "doc": "`removeTag (name, vc)` removes all tags matching `name` (ASCII case-insensitive).\n\n",
+     "page": "sig/OGG.md#val-removetag"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Ogg": "OGG"
+ }
+}

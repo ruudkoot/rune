@@ -1,6 +1,6 @@
 # signature XSD
 
-[XML Schema](../README.md) &rsaquo; XML Schema &rsaquo; **XSD**
+[XML Schema](../README.md) &rsaquo; XML and Web &rsaquo; **XSD**
 
 |  |  |
 | --- | --- |

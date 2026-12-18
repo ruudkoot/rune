@@ -1,0 +1,4 @@
+libraries binary rational riff midi ogg audio flac end
+files
+  midi_synth_to_flac.sml
+end

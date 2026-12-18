@@ -17,7 +17,8 @@ struct
       val facts : LowLint.results =
         {global = fn f => IntMap.find (globals, f), fields = fn g => IntMap.find (!Lower.slotFuns, g),
          slots = fn n => getOpt (IntMap.find (!Lower.slotGlobals, n), []), needed = Lower.needed,
-         sum = fn g => Option.map Lower.sumsOf (IntMap.find (!Lower.sumFuns, g))}
+         sum = fn g => Option.map Lower.sumsOf (IntMap.find (!Lower.sumFuns, g)),
+         area = !Lower.areaOn, places = Lower.placesOf}
     in
       Pass.checkAt ("results", 0) (LowLint.results facts) low;
       low
@@ -28,11 +29,12 @@ struct
   fun roundTrip (key : string) (p : Mid.program) : unit = Pass.checkAt (key ^ "-roundtrip", 3) MidText.roundTrip p
 
   (* The stage that makes Mid, from a front end's IR or from its text:
-     MidLint at the boundary, level 1, and Mid's text read back -- from
-     level 1 with --mid-roundtrip, and at level 3 *)
+     MidLint at the boundary, level 1, with the value restriction
+     (MidLint.checkHandedOver), and Mid's text read back -- from level 1
+     with --mid-roundtrip, and at level 3 *)
   fun midStage (showIn : ('a -> string) option) (f : 'a -> Mid.program) : 'a -> Mid.program =
     Pass.stage {name = "mid", showIn = showIn, show = MidText.show,
-                check = fn p => (Pass.checkAt ("mid", 1) MidLint.check p;
+                check = fn p => (Pass.checkAt ("mid", 1) MidLint.checkHandedOver p;
                                  Pass.checkAt ("mid-roundtrip", if !CompilerSettings.midRoundTrip then 1 else 3) MidText.roundTrip p),
                 size = Mid.size}
                (fn x => Fault.mid ("mid", f x))
@@ -54,7 +56,10 @@ struct
 
   (* An optional pass on Mid (docs/ir.md): its name for the options, the
      level it runs from, what else must hold where it runs, and the pass.
-     Each is linted at level 2 and read back at level 3 as a stage of Mid. *)
+     Each is linted at level 2 and read back at level 3 as a stage of Mid;
+     the program after those of handedOver is still what the front ends
+     hand over, held to the value restriction (MidLint.checkHandedOver) *)
+  val handedOver = ["expand"]
   type midPass = {name : string, from : int, gate : unit -> bool, run : Mid.program -> Mid.program}
   fun pass (name : string, run : Mid.program -> Mid.program) : midPass =
     {name = name, from = 1, gate = fn () => true, run = run}
@@ -71,10 +76,18 @@ struct
     case List.find (fn (_, n, _) => n = name) parts of
       SOME (_, _, from) => Pass.enabled (name, from)
     | NONE => Error.bug ("no part " ^ name)
-  (* what Simplify and Lower are told to do besides *)
+  (* what Simplify and Lower are told to do besides: the parts the levels
+     and --passes enable, and the settings of the optional optimisations
+     (MidOptions, lib/compiler/settings.sml), which this reads for them so
+     that no pass reads a global of a front end's *)
   fun simplifyOptions () : Simplify.options =
-    {inline = partEnabled "inline", specialise = partEnabled "specialise", equality = partEnabled "equality"}
-  fun lowerOptions () : {results : bool} = {results = partEnabled "results" andalso !Pass.whole}
+    {inline = partEnabled "inline", specialise = partEnabled "specialise", equality = partEnabled "equality",
+     loopify = #loopify (!MidOptions.current)}
+  (* results' values go through the VM's return area on the register
+     target (Results.areaOn; mid-proposals M6); a setting of MidOptions for
+     Lower would come in here *)
+  fun lowerOptions () : {results : bool, area : bool} =
+    {results = partEnabled "results" andalso !Pass.whole, area = !CompilerSettings.target = "registers"}
 
   (* The passes on Mid that any front end may run, in order, each where it
      is enabled (Pass.enabled, --passes). A client makes its own list with
@@ -135,7 +148,9 @@ struct
         if Pass.enabled (name, from) andalso gate () then
           (passed := true;
            Pass.stage {name = name, showIn = SOME MidText.show, show = MidText.show,
-                       check = fn p => (Pass.lintAt name MidLint.check p; roundTrip name p), size = Mid.size}
+                       check = fn p => (Pass.lintAt name (if List.exists (fn n => n = name) handedOver then MidLint.checkHandedOver
+                                                          else MidLint.check) p;
+                                        roundTrip name p), size = Mid.size}
                       (fn m => Fault.mid (name, run m)) m)
         else m
       val () = functorBodies ()

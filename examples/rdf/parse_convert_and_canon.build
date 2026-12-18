@@ -1,0 +1,4 @@
+libraries rdf end
+files
+  parse_convert_and_canon.sml
+end

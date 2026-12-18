@@ -15,13 +15,14 @@ and bounded ZLIB decompression (`Zlib.decompressWithLimit`), normative PNG-3
 APNG decoding, canvas coalescing (`coalesceAnimation`), and dirty-rectangle
 encoding (`encodeAnimation`).
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [m](index/m.md) [p](index/p.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## Graphics
 
 | Signature |  |
 | --- | --- |
 | [`PNG`](sig/PNG.md) | W3C Portable Network Graphics (PNG) Third Edition reader, O(1) header inspector, writer, metadata codec, and APNG animation decoder/encoder. |
+| [`PNG_STREAM`](sig/PNG_STREAM.md) | Constant-memory scanline-streaming PNG-3 file reader and writer. |
 
 ---
 

@@ -1,6 +1,6 @@
 # signature HASH_KEY
 
-[Collections](../README.md) &rsaquo; Data structures and binary &rsaquo; **HASH_KEY**
+[Collections](../README.md) &rsaquo; Data structures, binary, and I/O &rsaquo; **HASH_KEY**
 
 |  |  |
 | --- | --- |

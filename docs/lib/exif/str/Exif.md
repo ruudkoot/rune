@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`EXIF`](../sig/EXIF.md) |
 | Status | required |
-| Members | 25 |
+| Members | 28 |
 | Tests | not listed |
 | Source | [lib/exif/exif.sml](../../../../lib/exif/exif.sml) |
 
@@ -22,18 +22,21 @@ What each means is on [`EXIF`](../sig/EXIF.md); the types are this structure's o
 
 |  | Member | Is |
 | --- | --- | --- |
-| datatype | [`byte_order`](../sig/EXIF.md#type-byte_order) | `LittleEndian` &#124; `BigEndian` |
+| datatype | [`byte_order`](../sig/EXIF.md#type-byte_order) | `BigEndian` &#124; `LittleEndian` |
 | type | [`entry`](../sig/EXIF.md#type-entry) | `{ifd : ifd_kind, tag : int, value : value}` |
 | datatype | [`error_code`](../sig/EXIF.md#type-error_code) | `InvalidHeader` &#124; `InvalidByteOrder` &#124; `InvalidOffset` &#124; `CyclicIfd` &#124; `LimitExceeded` &#124; `TruncatedData` &#124; `InvalidApp1Prefix` |
 | datatype | [`ifd_kind`](../sig/EXIF.md#type-ifd_kind) | `Ifd0` &#124; `Ifd1` &#124; `ExifIfd` &#124; `GpsIfd` &#124; `InteropIfd` |
 | type | [`t`](../sig/EXIF.md#type-t) | *a type of its own* |
 | datatype | [`value`](../sig/EXIF.md#type-value) | `Bytes` &#124; `Ascii` &#124; `Shorts` &#124; `Longs` &#124; `Rationals` &#124; `SBytes` &#124; `Undefined` &#124; `SShorts` &#124; `SLongs` &#124; `SRationals` |
 | exception | [`ExifError`](../sig/EXIF.md#exn-exiferror) | `of {code : error_code, message : string, offset : int option}` |
-| val | [`byteOrder`](../sig/EXIF.md#val-byteorder) | `t -> byte_order` |
+| val | [`byteOrder`](../sig/EXIF.md#val-byteorder) | `t -> Binary.order` |
 | val | [`dateTimeOriginal`](../sig/EXIF.md#val-datetimeoriginal) | `t -> string option` |
+| val | [`decodeField`](../sig/EXIF.md#val-decodefield) | `Binary.order -> {bytes : Word8Vector.vector, count : int, fieldType : int, offset : int} -> value option` |
 | val | [`dpi`](../sig/EXIF.md#val-dpi) | `t -> {x : real, y : real} option` |
 | val | [`empty`](../sig/EXIF.md#val-empty) | `t` |
+| val | [`encodeField`](../sig/EXIF.md#val-encodefield) | `Binary.order -> value -> {bytes : Word8Vector.vector, count : int, fieldType : int}` |
 | val | [`entries`](../sig/EXIF.md#val-entries) | `t -> entry list` |
+| val | [`fieldTypeSize`](../sig/EXIF.md#val-fieldtypesize) | `int -> int option` |
 | val | [`lookup`](../sig/EXIF.md#val-lookup) | `t * ifd_kind * int -> value option` |
 | val | [`make`](../sig/EXIF.md#val-make) | `t -> string option` |
 | val | [`model`](../sig/EXIF.md#val-model) | `t -> string option` |
@@ -45,8 +48,8 @@ What each means is on [`EXIF`](../sig/EXIF.md); the types are this structure's o
 | val | [`setDpi`](../sig/EXIF.md#val-setdpi) | `t * {x : real, y : real} -> t` |
 | val | [`setOrientation`](../sig/EXIF.md#val-setorientation) | `t * int -> t` |
 | val | [`software`](../sig/EXIF.md#val-software) | `t -> string option` |
-| val | [`toApp1Bytes`](../sig/EXIF.md#val-toapp1bytes) | `byte_order -> t -> Word8Vector.vector` |
-| val | [`toBytes`](../sig/EXIF.md#val-tobytes) | `byte_order -> t -> Word8Vector.vector` |
+| val | [`toApp1Bytes`](../sig/EXIF.md#val-toapp1bytes) | `Binary.order -> t -> Word8Vector.vector` |
+| val | [`toBytes`](../sig/EXIF.md#val-tobytes) | `Binary.order -> t -> Word8Vector.vector` |
 
 ---
 

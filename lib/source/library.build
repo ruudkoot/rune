@@ -1,0 +1,8 @@
+(* Portable source positions, spans, and structured diagnostic rendering
+   shared across data formats, markup, and language front ends
+   (docs/plans/lib/lib-refactor2.md). *)
+exports (signature SOURCE_POS, structure SourcePos)
+annotate "demand" in
+  source_pos_sig.sml
+  source_pos.sml
+end

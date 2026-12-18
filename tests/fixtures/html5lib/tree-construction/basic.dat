@@ -1,0 +1,266 @@
+#data
+<!DOCTYPE html><html><head></head><body><p>hello</p></body></html>
+#errors
+#document
+| <!DOCTYPE html>
+| <html>
+|   <head>
+|   <body>
+|     <p>
+|       "hello"
+
+#data
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"><html><body><p>quirks</p></body></html>
+#errors
+#document
+| <!DOCTYPE html "-//W3C//DTD HTML 4.01 Transitional//EN" "">
+| <html>
+|   <head>
+|   <body>
+|     <p>
+|       "quirks"
+
+#data
+<b><p>x</b>y</p>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <b>
+|     <p>
+|       <b>
+|         "x"
+|       "y"
+
+#data
+<table>foo<tr><td>bar</td></tr></table>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     "foo"
+|     <table>
+|       <tbody>
+|         <tr>
+|           <td>
+|             "bar"
+
+#data
+<svg viewBox="0 0 10 10"><path d="M0 0"/></svg>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <svg svg>
+|       viewBox="0 0 10 10"
+|       <svg path>
+|         d="M0 0"
+
+#data
+<math definitionURL="http://example.com"><mi>x</mi></math>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <math math>
+|       definitionURL="http://example.com"
+|       <math mi>
+|         "x"
+
+#data
+<template><div>content</div></template>
+#errors
+#document
+| <html>
+|   <head>
+|     <template>
+|       content
+|         <div>
+|           "content"
+|   <body>
+
+#data
+<div>test</div>
+#errors
+#document-fragment
+body
+#document
+| <div>
+|   "test"
+
+#data
+<tr><td>cell</td></tr>
+#errors
+#document-fragment
+table
+#document
+| <tbody>
+|   <tr>
+|     <td>
+|       "cell"
+
+#data
+<path d="M0 0"/>
+#errors
+#document-fragment
+svg svg
+#document
+| <svg path>
+|   d="M0 0"
+
+#data
+<mi>x</mi>
+#errors
+#document-fragment
+math math
+#document
+| <math mi>
+|   "x"
+
+#data
+<noscript><p>script off</p></noscript>
+#errors
+#script-off
+#document
+| <html>
+|   <head>
+|     <noscript>
+|   <body>
+|     <p>
+|       "script off"
+
+#data
+<noscript><p>script on</p></noscript>
+#errors
+#script-on
+#document
+| <html>
+|   <head>
+|     <noscript>
+|       "<p>script on</p>"
+|   <body>
+
+#data
+<svg><title><b>x</b></title></svg>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <svg svg>
+|       <svg title>
+|         <b>
+|           "x"
+
+#data
+<math><mi><![CDATA[x<y]]></mi></math>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <math math>
+|       <math mi>
+|         "x<y"
+
+#data
+<div><![CDATA[x]]></div>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <div>
+|       <!-- [CDATA[x]] -->
+
+#data
+<svg><foreignObject><style>a<b</style></foreignObject></svg>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <svg svg>
+|       <svg foreignObject>
+|         <style>
+|           "a<b"
+
+#data
+<path/><title><b>t</b></title>
+#errors
+#document-fragment
+svg path
+#document
+| <svg path>
+| <svg title>
+|   <b>
+|     "t"
+
+#data
+<select><button><selectedcontent></selectedcontent></button><option>A</option><option selected><b>B</b></option></select>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <select>
+|       <button>
+|         <selectedcontent>
+|           <b>
+|             "B"
+|       <option>
+|         "A"
+|       <option>
+|         selected=""
+|         <b>
+|           "B"
+
+#data
+<?php echo 1;?><p>x<?c d?>
+#errors
+#document
+| <?php echo 1;>
+| <html>
+|   <head>
+|   <body>
+|     <p>
+|       "x"
+|       <?c d>
+
+#data
+<?xml version="1.0"?><p>
+#errors
+#document
+| <!-- ?xml version="1.0"? -->
+| <html>
+|   <head>
+|   <body>
+|     <p>
+
+#data
+<table><?t d?><tr><td>x</table>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <table>
+|       <?t d>
+|       <tbody>
+|         <tr>
+|           <td>
+|             "x"
+
+#data
+<?a b?>x<?c ?>
+#errors
+#document-fragment
+div
+#document
+| <?a b>
+| "x"
+| <?c >

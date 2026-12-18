@@ -16,7 +16,7 @@ and bidirectional `lib/xml` bridges ([`Sgml`](str/Sgml.md)), validating combinat
 ([`SgmlBuild`](str/SgmlBuild.md)), structural paths ([`SgmlPath`](str/SgmlPath.md)), a lossless minimal-diff CST
 updater ([`SgmlDoc`](str/SgmlDoc.md)), and a pure Huet zipper cursor ([`SgmlCursor`](str/SgmlCursor.md)).
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [b](index/b.md) [c](index/c.md) [d](index/d.md) [e](index/e.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [p](index/p.md) [q](index/q.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
 ## XML and Web
 
@@ -31,7 +31,7 @@ updater ([`SgmlDoc`](str/SgmlDoc.md)), and a pure Huet zipper cursor ([`SgmlCurs
 | [`SGML_DOC`](sig/SGML_DOC.md) | Lossless span-preserving Concrete Syntax Tree (CST) for surgical minimal-diff updating of SGML files. |
 | [`SGML_DTD`](sig/SGML_DTD.md) | Full ISO 8879 DTD &amp; LPD representation: element content models (including AND `&`, inclusions `+(...)`, exclusions `-(...)`, RANK, DATATAG), all 15 attribute types &amp; 6 defaults (`#CURRENT`, `#CONREF`, `DATA`, `#NOTATION`), all entity kinds, notations, SHORTREF/USEMAP, and LINKTYPEs. |
 | [`SGML_PATH`](sig/SGML_PATH.md) | Structural addressing over SGML trees and lossless CST documents: `#id` (`nameloc`), `/gi[n]/@attr`, concurrent instance `^(dtd)/...`, and 1-based integer `treeloc` coordinates for future HyTime/DSSSL alignment. |
-| [`SGML_POS`](sig/SGML_POS.md) | Source positions, spans, and structured diagnostics for ISO 8879 SGML. |
+| [`SGML_POS`](sig/SGML_POS.md) | Source positions, spans, and structured diagnostics for ISO 8879 SGML (delegating to `SourcePos`). |
 | [`SGML_STREAM`](sig/SGML_STREAM.md) | Bounded-memory streaming ISO 8879 SGML pull reader, pure 1-byte-chunk- invariant push decoder, and syntax-aware streaming writer. |
 
 ---

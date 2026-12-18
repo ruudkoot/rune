@@ -3,7 +3,7 @@
    Unfailing Completion (Bachmair-Dershowitz-Plaisted), and Peterson-Stickel
    AC-Completion, with verifiable equational proof chains.
 
-   Area: Logic *)
+   Area: Logic and solvers *)
 signature COMPLETION =
 sig
   (* Resource bounds preventing runaway completion on non-convergent theories. *)

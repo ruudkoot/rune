@@ -29,10 +29,6 @@ sig
     | CommentRole
     | PunctRole
 
-  (* What `decode` raises: the byte offset where the text stops being JSON,
-     and what is wrong there. *)
-  exception Syntax of int * string
-
   (* How deeply arrays and objects may nest in a text `decode` reads.
 
      Example: `Json.maxDepth = 512` *)
@@ -42,8 +38,8 @@ sig
 
   (* `decode s` is the value the JSON text `s` is.
 
-     Raises: `Syntax` if `s` is not one JSON value with only blanks around
-     it, or nests deeper than `maxDepth`.
+     Raises: `JsonPos.JsonError` if `s` is not one JSON value with only blanks
+     around it, or nests deeper than `maxDepth`.
 
      Example: `Json.decode " [1, \"two\", null] " = Json.Array [Json.Number "1", Json.String "two", Json.Null]` *)
   val decode : string -> value
@@ -57,7 +53,8 @@ sig
      text holds characters, not bytes, and so a file name or a message in
      another encoding can still be written.
 
-     Raises: `Domain` if a `Number` is not a number of the RFC's grammar.
+     Raises: `JsonPos.JsonError` (`Serialization`) if a `Number` is not a
+     number of the RFC's grammar.
 
      Example: `Json.encode (Json.Object [("a", Json.Array [Json.Bool true, Json.String "\n"])]) = "{\"a\":[true,\"\\n\"]}"`
 
@@ -67,7 +64,7 @@ sig
   (* `encodeIndented n v` is `v` written as JSON text with each element and
      member on a line of its own, indented by `n` blanks a level.
 
-     Raises: `Domain` where `encode` would.
+     Raises: `JsonPos.JsonError` (`Serialization`) where `encode` would.
 
      Example: `Json.encodeIndented 2 (Json.Array [Json.Null]) = "[\n  null\n]"` *)
   val encodeIndented : int -> value -> string
@@ -144,7 +141,7 @@ sig
   val encodeSeq : value list -> string
 
   (* `writeFile opts path v` atomically writes `v` to `path` via a sibling
-     temporary file, `BinIO.flushOut`, and `OS.FileSys.rename`. *)
+     temporary file and atomic rename (`FileIo.writeBytesAtomic`). *)
   val writeFile : JsonConfig.emit_config -> string -> value -> unit
 
   (* `toDoc opts v` builds a syntax-annotated `Pretty.doc` for `v`. *)

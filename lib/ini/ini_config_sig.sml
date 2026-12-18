@@ -5,7 +5,7 @@
    `config` is abstract so future dialect options can be added without
    breaking SML '97 callers.
 
-   Area: INI *)
+   Area: Data formats *)
 signature INI_CONFIG =
 sig
   (* Named dialect presets covering major real-world INI specifications. *)

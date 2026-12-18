@@ -1,7 +1,7 @@
 (* Twelve human and astronomical calendar systems with lossless Rata Die
    interchange and chronologically ordered temporal buckets for pivot tables.
 
-   Area: Date and time *)
+   Area: Mathematics, time, and finance *)
 signature CALENDAR_SYSTEM =
 sig
   (* Corporate fiscal year and retail 4-4-5 accounting calendar rules. *)

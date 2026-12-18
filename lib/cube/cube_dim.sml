@@ -1809,7 +1809,7 @@ struct
                           (CharBuf.pushChar (buf, #"]"); scanB (j + 2))
                         else
                           let
-                            val seg = if isKey then SegKey (CharBuf.contents buf) else SegName (CharBuf.contents buf)
+                            val seg = if isKey then SegKey (CharBuf.toString buf) else SegName (CharBuf.toString buf)
                             val nextI = j + 1
                           in
                             if nextI >= n then SOME (List.rev (seg :: acc))

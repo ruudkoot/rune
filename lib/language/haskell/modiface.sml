@@ -17,16 +17,29 @@ struct
 
   (* ---- canonical text ---- *)
 
-  fun ty t =
+  (* a polytype (M26) with its variables by their places, innermost first,
+     so that its text is the same however its variables were numbered *)
+  fun tyIn bound t =
     case t of
       T.TCon k => k
-    | T.TAp (a, b) => "(" ^ ty a ^ " " ^ ty b ^ ")"
+    | T.TAp (a, b) => "(" ^ tyIn bound a ^ " " ^ tyIn bound b ^ ")"
     | T.TGen i => "#" ^ Int.toString i
-    | T.TMeta (ref (T.Link t')) => ty t'
+    | T.TMeta (ref (T.Link t')) => tyIn bound t'
     | T.TMeta (ref (T.Free {id, ...})) => "?" ^ Int.toString id
-    | T.TRigid {name, ...} => "!" ^ name
+    | T.TRigid {id, name} =>
+        (case List.find (fn (i, _) => i = id) (ListPair.zip (bound, List.tabulate (length bound, fn i => i))) of
+           SOME (_, k) => "%" ^ Int.toString k
+         | NONE => "!" ^ name)
+    | T.TForall (vs, ps, b) =>
+        let val bound' = List.rev (List.map (fn ({id, ...}, _) => id) vs) @ bound
+        in
+          "(forall " ^ String.concatWith " " (List.map (fn (_, k) => T.showKind (T.defaultKind k)) vs) ^ ". (" ^
+          String.concatWith ", " (List.map (predIn bound') ps) ^ ") => " ^ tyIn bound' b ^ ")"
+        end
+  and predIn bound ({cls, tys} : T.pred) = String.concat (cls :: List.map (fn t => " " ^ tyIn bound t) tys)
+  fun ty t = tyIn [] t
 
-  fun pred ({cls, ty = t} : T.pred) = cls ^ " " ^ ty t
+  fun pred p = predIn [] p
   fun context ps = "(" ^ String.concatWith ", " (List.map pred ps) ^ ")"
   fun scheme ({vars, ctx, ty = t} : T.scheme) = "forall " ^ Int.toString vars ^ ". " ^ context ctx ^ " => " ^ ty t
   fun kind k = T.showKind (T.defaultKind k)
@@ -42,7 +55,7 @@ struct
     | T.TAp (a, b) => mentionsTy a @ mentionsTy b
     | T.TMeta (ref (T.Link t')) => mentionsTy t'
     | _ => []
-  fun mentionsPreds ps = List.concat (List.map (fn {cls, ty = t} => cls :: mentionsTy t) ps)
+  fun mentionsPreds ps = List.concat (List.map (fn {cls, tys} => cls :: List.concat (List.map mentionsTy tys)) ps)
   fun mentionsScheme ({ctx, ty = t, ...} : T.scheme) = mentionsPreds ctx @ mentionsTy t
 
   (* an item: its key, the keys of its members (a type's constructors and
@@ -54,7 +67,11 @@ struct
       val fix = List.foldl (fn ((k, f), m) => M.insert (m, k, f)) M.empty fixities
       fun fixOf k = fixityText (M.find (fix, k))
       val values = List.foldl (fn ((k, s), m) => M.insert (m, k, s)) M.empty (#values checked)
-      fun valueText k = case M.find (values, k) of SOME s => scheme s | NONE => "(no type)"
+      (* a value whose variables a type argument may name, by their order
+         (the haskell2010 roadmap's M24), which a client's `@` depends on *)
+      val spec = List.foldl (fn (k, m) => M.insert (m, k, ())) M.empty (#specified checked)
+      fun specOf k = if M.member (spec, k) then " specified" else ""
+      fun valueText k = (case M.find (values, k) of SOME s => scheme s | NONE => "(no type)") ^ specOf k
       fun valueMentions k = case M.find (values, k) of SOME s => mentionsScheme s | NONE => []
       val cons = List.foldl (fn ((k, c), m) => M.insert (m, k, c)) M.empty (#cons checked)
       val fieldsOf =
@@ -96,18 +113,31 @@ struct
           (* a default, which an instance elsewhere that leaves the method
              out is made of (build-cache-issues.md, issue 25) *)
           fun defaultOf m = if List.exists (fn d => d = m) (#defaults c) then " default" else ""
+          (* and the default's own signature (DefaultSignatures), where it
+             has one *)
+          fun defaultSigOf m = case M.find (methods, m ^ " default") of SOME {scheme = s, ...} => " :: " ^ scheme s | NONE => ""
           val methodLines =
             List.map (fn m =>
                         "  method " ^ m ^ " " ^
-                        (case M.find (methods, m) of SOME {scheme = s, ...} => scheme s | NONE => valueText m) ^ fixOf m
-                        ^ defaultOf m)
+                        (case M.find (methods, m) of SOME {scheme = s, ...} => scheme s ^ specOf m | NONE => valueText m) ^ fixOf m
+                        ^ defaultOf m ^ defaultSigOf m)
               (#methods c)
+          (* a class of one parameter whose superclasses are at it, as
+             Haskell 98's, by its superclasses' names *)
+          val simple = length (#kinds c) = 1 andalso
+                       List.all (fn {tys, ...} => case tys of [T.TGen 0] => true | _ => false) (#supers c)
+          val supers = if simple then HsClasses.superNames c else List.map pred (#supers c)
         in
           {key = k, members = #methods c,
            text = String.concatWith "\n"
-                    (("class " ^ k ^ " " ^ kind (#kind c) ^ " (" ^ String.concatWith ", " (#supers c) ^ ")" ^ fixOf k)
+                    (("class " ^ k ^ " " ^ String.concatWith " " (List.map kind (#kinds c)) ^
+                      " (" ^ String.concatWith ", " supers ^ ")" ^ fixOf k ^
+                      (* its functional dependencies by their places (M23) *)
+                      String.concat (List.map (fn (xs, ys) => " | " ^ String.concatWith " " (List.map Int.toString xs) ^ " -> " ^
+                                                               String.concatWith " " (List.map Int.toString ys))
+                                       (#fundeps c)))
                      :: methodLines),
-           mentions = #supers c @
+           mentions = mentionsPreds (#supers c) @
                       List.concat (List.map (fn m => case M.find (methods, m) of SOME {scheme = s, ...} => mentionsScheme s
                                                                                 | NONE => valueMentions m) (#methods c))}
         end
@@ -117,15 +147,23 @@ struct
                     M.empty (tys @ clss)
       val vals =
         List.mapPartial (fn (k, s) => if M.member (owned, k) then NONE
-                                      else SOME {key = k, members = [], text = "value " ^ k ^ " " ^ scheme s ^ fixOf k,
+                                      else SOME {key = k, members = [], text = "value " ^ k ^ " " ^ scheme s ^ specOf k ^ fixOf k,
                                                  mentions = mentionsScheme s})
           (#values checked)
       val insts =
         List.map (fn (i : HsClasses.instance) =>
                     {key = #id i, members = [],
                      text = "instance " ^ #id i ^ " " ^ #cls i ^ " " ^ #tycon i ^ " " ^ Int.toString (#vars i) ^ " " ^
-                            context (#ctx i) ^ (if #derived i then " derived" else ""),
-                     mentions = #cls i :: #tycon i :: mentionsPreds (#ctx i)})
+                            (if #tycon i = "" then "[" ^ String.concatWith ", " (List.map ty (#head i)) ^ "] " else "") ^
+                            context (#ctx i) ^ (if #derived i then " derived" else "") ^
+                            (case #overlap i of
+                               HsClasses.Exclusive => ""
+                             | HsClasses.Overlappable => " overlappable"
+                             | HsClasses.Overlapping => " overlapping"
+                             | HsClasses.Overlaps => " overlaps"
+                             | HsClasses.Incoherent => " incoherent"),
+                     mentions = #cls i :: (if #tycon i = "" then List.concat (List.map mentionsTy (#head i)) else [#tycon i]) @
+                                mentionsPreds (#ctx i)})
           (#instances checked)
     in
       tys @ clss @ vals @ insts
@@ -136,13 +174,18 @@ struct
 
   (* ---- fingerprints by recursive group ---- *)
 
-  fun sortStrings xs =
-    let
-      fun insert (x, []) = [x]
-        | insert (x, y :: ys) = if String.< (x, y) then x :: y :: ys else y :: insert (x, ys)
-    in
-      List.foldl insert [] xs
-    end
+  (* strings in order, by merging *)
+  fun sortStrings [] = []
+    | sortStrings [x] = [x]
+    | sortStrings xs =
+        let
+          fun merge ([], ys) = ys
+            | merge (xs, []) = xs
+            | merge (x :: xs, y :: ys) = if String.<= (x, y) then x :: merge (xs, y :: ys) else y :: merge (x :: xs, ys)
+          val half = length xs div 2
+        in
+          merge (sortStrings (List.take (xs, half)), sortStrings (List.drop (xs, half)))
+        end
 
   fun fingerprints hash (ts, external) =
     let

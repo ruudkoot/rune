@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+WAV	signature			required	declared	lib/wav/wav_sig.sml
+WAV_STREAM	signature			required	declared	lib/wav/wav_stream_sig.sml
+Wav	structure	WAV		required	claimed	lib/wav/wav.sml
+WavStream	structure	WAV_STREAM		required	claimed	lib/wav/wav_stream.sml

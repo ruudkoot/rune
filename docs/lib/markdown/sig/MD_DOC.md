@@ -1,12 +1,12 @@
 # signature MD_DOC
 
-[Markdown](../README.md) &rsaquo; Markdown &rsaquo; **MD_DOC**
+[Markdown](../README.md) &rsaquo; Text and terminals &rsaquo; **MD_DOC**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 43 of 43 entries documented |
+| Documentation | 39 of 39 entries documented |
 | Tests | not listed |
 | Source | [lib/markdown/md\_doc\_sig.sml](../../../../lib/markdown/md_doc_sig.sml) |
 
@@ -14,7 +14,7 @@
 
 ```sml
 signature MD_DOC
-structure MdDoc :> MD_DOC
+structure MdDoc : MD_DOC
 ```
 
 | Implementation |  | Source |
@@ -32,7 +32,7 @@ byte-for-byte verbatim (`MdDoc.toString (MdDoc.parse s) = s`).
 
 [Parsing &amp; construction](#parsing--construction) &middot;
 [Projection &amp; inspection](#projection--inspection) &middot;
-[Lossless frontmatter edits (direct YamlDoc &amp; TomlDoc bridges)](#lossless-frontmatter-edits-direct-yamldoc--tomldoc-bridges) &middot;
+[Frontmatter editing primitives](#frontmatter-editing-primitives) &middot;
 [Surgical block &amp; heading-section updates](#surgical-block--heading-section-updates) &middot;
 [Task list, table, link &amp; TOC surgical helpers](#task-list-table-link--toc-surgical-helpers) &middot;
 [Rendering &amp; atomic file persistence](#rendering--atomic-file-persistence)
@@ -46,10 +46,9 @@ sig
   type <a href="#type-diff_stats">diff_stats</a> = {
     <a href="#fld-diff_stats.totalbytes">totalBytes</a> : int,
     <a href="#fld-diff_stats.preservedbytes">preservedBytes</a> : int,
-    <a href="#fld-diff_stats.rewrittenblocks">rewrittenBlocks</a> : int,
-    <a href="#fld-diff_stats.insertedblocks">insertedBlocks</a> : int,
-    <a href="#fld-diff_stats.deletedblocks">deletedBlocks</a> : int,
-    <a href="#fld-diff_stats.frontmattertouched">frontmatterTouched</a> : bool
+    <a href="#fld-diff_stats.rewrittennodes">rewrittenNodes</a> : int,
+    <a href="#fld-diff_stats.insertednodes">insertedNodes</a> : int,
+    <a href="#fld-diff_stats.deletednodes">deletedNodes</a> : int
   }
   val <a href="#val-parse">parse</a> : string -&gt; doc
   val <a href="#val-parsewith">parseWith</a> : MdConfig.config -&gt; string -&gt; doc
@@ -58,14 +57,10 @@ sig
   val <a href="#val-fromast">fromAst</a> : MdConfig.emit_config -&gt; MdAst.document -&gt; doc
   val <a href="#val-toast">toAst</a> : doc -&gt; MdAst.document
   val <a href="#val-frontmatter">frontmatter</a> : doc -&gt; MdAst.frontmatter option
-  val <a href="#val-yamlfrontmatter">yamlFrontmatter</a> : doc -&gt; Yaml.value option
-  val <a href="#val-tomlfrontmatter">tomlFrontmatter</a> : doc -&gt; Toml.value option
-  val <a href="#val-jsonfrontmatter">jsonFrontmatter</a> : doc -&gt; Json.value option
   val <a href="#val-blockcount">blockCount</a> : doc -&gt; int
   val <a href="#val-blockat">blockAt</a> : doc * int -&gt; MdAst.block option
   val <a href="#val-toc">toc</a> : doc -&gt; MdAst.toc_entry list
-  val <a href="#val-updateyamlfrontmatter">updateYamlFrontmatter</a> : doc * (YamlDoc.doc -&gt; YamlDoc.doc) -&gt; doc
-  val <a href="#val-updatetomlfrontmatter">updateTomlFrontmatter</a> : doc * (TomlDoc.doc -&gt; TomlDoc.doc) -&gt; doc
+  val <a href="#val-updatefrontmatterraw">updateFrontmatterRaw</a> : doc * MdAst.fm_kind * (string -&gt; string * int) -&gt; doc
   val <a href="#val-setfrontmatter">setFrontmatter</a> : doc * MdAst.frontmatter -&gt; doc
   val <a href="#val-deletefrontmatter">deleteFrontmatter</a> : doc -&gt; doc
   val <a href="#val-setblock">setBlock</a> : doc * int * MdAst.block -&gt; doc
@@ -109,10 +104,9 @@ An immutable lossless CST for a Markdown document.
 type diff_stats = {
   totalBytes : int,
   preservedBytes : int,
-  rewrittenBlocks : int,
-  insertedBlocks : int,
-  deletedBlocks : int,
-  frontmatterTouched : bool
+  rewrittenNodes : int,
+  insertedNodes : int,
+  deletedNodes : int
 }
 ```
 
@@ -122,10 +116,9 @@ Diff summary reporting how much of the original source stayed verbatim.
 | --- | --- | --- |
 | <a name="fld-diff_stats.totalbytes"></a>`totalBytes` | `int` |  |
 | <a name="fld-diff_stats.preservedbytes"></a>`preservedBytes` | `int` |  |
-| <a name="fld-diff_stats.rewrittenblocks"></a>`rewrittenBlocks` | `int` |  |
-| <a name="fld-diff_stats.insertedblocks"></a>`insertedBlocks` | `int` |  |
-| <a name="fld-diff_stats.deletedblocks"></a>`deletedBlocks` | `int` |  |
-| <a name="fld-diff_stats.frontmattertouched"></a>`frontmatterTouched` | `bool` |  |
+| <a name="fld-diff_stats.rewrittennodes"></a>`rewrittenNodes` | `int` |  |
+| <a name="fld-diff_stats.insertednodes"></a>`insertedNodes` | `int` |  |
+| <a name="fld-diff_stats.deletednodes"></a>`deletedNodes` | `int` |  |
 
 ## Parsing &amp; construction
 
@@ -193,30 +186,6 @@ val frontmatter : doc -> MdAst.frontmatter option
 
 `frontmatter d` returns the raw frontmatter record of `d`, if present.
 
-### <a name="val-yamlfrontmatter"></a>`yamlFrontmatter`
-
-```sml
-val yamlFrontmatter : doc -> Yaml.value option
-```
-
-`yamlFrontmatter d` parses `d`'s YAML frontmatter into a [`Yaml.value`](../../yaml/sig/YAML.md#type-value), or `NONE`.
-
-### <a name="val-tomlfrontmatter"></a>`tomlFrontmatter`
-
-```sml
-val tomlFrontmatter : doc -> Toml.value option
-```
-
-`tomlFrontmatter d` parses `d`'s TOML frontmatter into a [`Toml.value`](../../toml/sig/TOML.md#type-value), or `NONE`.
-
-### <a name="val-jsonfrontmatter"></a>`jsonFrontmatter`
-
-```sml
-val jsonFrontmatter : doc -> Json.value option
-```
-
-`jsonFrontmatter d` parses `d`'s JSON frontmatter into a [`Json.value`](../../json/sig/JSON.md#type-value), or `NONE`.
-
 ### <a name="val-blockcount"></a>`blockCount`
 
 ```sml
@@ -241,29 +210,21 @@ val toc : doc -> MdAst.toc_entry list
 
 `toc d` extracts deduplicated TOC entries from `d`.
 
-## Lossless frontmatter edits (direct YamlDoc &amp; TomlDoc bridges)
+## Frontmatter editing primitives
 
-### <a name="val-updateyamlfrontmatter"></a>`updateYamlFrontmatter`
-
-```sml
-val updateYamlFrontmatter : doc * (YamlDoc.doc -> YamlDoc.doc) -> doc
-```
-
-`updateYamlFrontmatter (d, f)` applies lossless [`YamlDoc`](../../yaml/str/YamlDoc.md) edit `f` to `d`'s
-`---` YAML frontmatter, preserving frontmatter comments and 100% of body bytes.
-
-**Raises** [`MdPos.MdError`](../sig/MD_POS.md#exn-mderror) (`Frontmatter`) if `d` lacks YAML frontmatter.
-
-### <a name="val-updatetomlfrontmatter"></a>`updateTomlFrontmatter`
+### <a name="val-updatefrontmatterraw"></a>`updateFrontmatterRaw`
 
 ```sml
-val updateTomlFrontmatter : doc * (TomlDoc.doc -> TomlDoc.doc) -> doc
+val updateFrontmatterRaw : doc * MdAst.fm_kind * (string -> string * int) -> doc
 ```
 
-`updateTomlFrontmatter (d, f)` applies lossless [`TomlDoc`](../../toml/str/TomlDoc.md) edit `f` to `d`'s
-`+++` TOML frontmatter, preserving frontmatter comments and 100% of body bytes.
+`updateFrontmatterRaw (d, kind, f)` transforms `d`'s frontmatter of `kind`,
+preserving fences and 100% of body bytes.
 
-**Raises** [`MdPos.MdError`](../sig/MD_POS.md#exn-mderror) (`Frontmatter`) if `d` lacks TOML frontmatter.
+`f` receives the existing frontmatter body string and returns
+`(newBody, preservedBodyBytes)` for diff statistics.
+
+**Raises** [`MdPos.MdError`](../sig/MD_POS.md#exn-mderror) (`Frontmatter`) if `d` lacks frontmatter of `kind`.
 
 ### <a name="val-setfrontmatter"></a>`setFrontmatter`
 
@@ -480,8 +441,8 @@ val diffStats : doc -> diff_stats
 val writeFile : string -> doc -> unit
 ```
 
-`writeFile path d` atomically writes `d` to `path` via sibling temp file,
-[`Posix.IO.fsync`](../../basis/sig/POSIX_IO.md#val-fsync), and [`OS.FileSys.rename`](../../basis/sig/OS_FILE_SYS.md#val-rename).
+`writeFile path d` atomically writes `d` to `path` via sibling temp file
+and atomic rename ([`FileIo.writeBytesAtomic`](../../io/sig/FILE_IO.md#val-writebytesatomic)).
 
 ### <a name="val-updatefile"></a>`updateFile`
 

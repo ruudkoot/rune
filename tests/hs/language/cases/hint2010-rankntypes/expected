@@ -1,0 +1,3 @@
+Main.hs:7:18: error: expected `,` or `)` in a type in parentheses, found `.`
+hint: `RankNTypes` would allow it: {-# LANGUAGE RankNTypes #-} or -XRankNTypes
+status 1

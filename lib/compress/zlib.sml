@@ -94,4 +94,149 @@ struct
 
   fun decompress v =
     decompressWithLimit (SOME Deflate.defaultMaxOutput) v
+
+  (* ---- Constant-Memory Streaming ZLIB ---- *)
+
+  datatype inf_stage = InfHdr | InfBody | InfTrailer | InfDone
+
+  type inflater = {
+    stage : inf_stage ref,
+    hdrBuf : Word8Array.array,
+    hdrLen : int ref,
+    trlBuf : Word8Array.array,
+    trlLen : int ref,
+    defl : DeflateStream.inflater,
+    adler : Word32.word ref,
+    totalIn : int ref
+  }
+
+  fun newInflater {maxOutput} : inflater = {
+    stage = ref InfHdr,
+    hdrBuf = Word8Array.array (2, 0w0),
+    hdrLen = ref 0,
+    trlBuf = Word8Array.array (4, 0w0),
+    trlLen = ref 0,
+    defl = DeflateStream.newInflater {maxOutput = maxOutput, deflate64 = false},
+    adler = ref Adler32.init,
+    totalIn = ref 0
+  }
+
+  fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
+    let
+      val len = Word8VectorSlice.length sl
+      val outAcc = ref ([] : Word8Vector.vector list)
+      fun step pos =
+        if pos >= len then pos
+        else
+          case !(#stage inf) of
+            InfDone => pos
+          | InfHdr =>
+              let
+                val b = Word8VectorSlice.sub (sl, pos)
+                val hl = !(#hdrLen inf)
+                val () = Word8Array.update (#hdrBuf inf, hl, b)
+                val () = #hdrLen inf := hl + 1
+                val () = #totalIn inf := !(#totalIn inf) + 1
+              in
+                if hl + 1 = 2 then
+                  let
+                    val cmf = Word8.toInt (Word8Array.sub (#hdrBuf inf, 0))
+                    val flg = Word8.toInt (Word8Array.sub (#hdrBuf inf, 1))
+                    val cm = cmf mod 16
+                    val cinfo = cmf div 16
+                    val fdict = (flg div 32) mod 2
+                  in
+                    if cm <> 8 then fail ("ZLIB-HEADER", "unsupported zlib compression method", 0)
+                    else if cinfo > 7 then fail ("ZLIB-HEADER", "invalid zlib window size", 0)
+                    else if (cmf * 256 + flg) mod 31 <> 0 then fail ("ZLIB-HEADER", "invalid zlib header checksum", 1)
+                    else if fdict = 1 then fail ("ZLIB-FDICT", "preset zlib dictionary is not supported", 1)
+                    else (#stage inf := InfBody; step (pos + 1))
+                  end
+                else step (pos + 1)
+              end
+          | InfBody =>
+              let
+                val sub = Word8VectorSlice.subslice (sl, pos, NONE)
+                val {out, consumed, finished} = DeflateStream.inflateChunk (#defl inf, sub)
+                val () = if Word8Vector.length out > 0 then
+                           (#adler inf := Adler32.updateSlice (!(#adler inf), Word8VectorSlice.full out);
+                            outAcc := out :: !outAcc)
+                         else ()
+                val () = #totalIn inf := !(#totalIn inf) + consumed
+              in
+                if finished then (#stage inf := InfTrailer; step (pos + consumed))
+                else pos + consumed
+              end
+          | InfTrailer =>
+              let
+                val b = Word8VectorSlice.sub (sl, pos)
+                val tl = !(#trlLen inf)
+                val () = Word8Array.update (#trlBuf inf, tl, b)
+                val () = #trlLen inf := tl + 1
+                val () = #totalIn inf := !(#totalIn inf) + 1
+              in
+                if tl + 1 = 4 then
+                  let
+                    val tv = Word8Array.vector (#trlBuf inf)
+                    val exp = Binary.getU32BE (tv, 0)
+                  in
+                    if !(#adler inf) <> exp then
+                      fail ("ZLIB-CHECKSUM", "zlib Adler-32 checksum mismatch", !(#totalIn inf) - 4)
+                    else (#stage inf := InfDone; pos + 1)
+                  end
+                else step (pos + 1)
+              end
+      val consumed = step 0
+    in
+      {out = Word8Vector.concat (List.rev (!outAcc)), consumed = consumed, finished = !(#stage inf) = InfDone}
+    end
+
+  fun finishInflate (inf : inflater) =
+    if !(#stage inf) = InfDone then ()
+    else fail ("TRUNCATED", "truncated zlib stream", !(#totalIn inf))
+
+  type deflater = {
+    hdrSent : bool ref,
+    level : Deflate.level,
+    defl : DeflateStream.deflater,
+    adler : Word32.word ref,
+    done : bool ref
+  }
+
+  fun newDeflater level : deflater = {
+    hdrSent = ref false,
+    level = level,
+    defl = DeflateStream.newDeflater level,
+    adler = ref Adler32.init,
+    done = ref false
+  }
+
+  fun zlibHeaderBytes level =
+    let
+      val cmf = 120
+      val flevel = case level of Deflate.Store => 0 | Deflate.Fast => 1 | Deflate.Default => 2 | Deflate.Best => 3
+      val flgBase = flevel * 64
+      val rem = (cmf * 256 + flgBase) mod 31
+      val flg = flgBase + (if rem = 0 then 0 else 31 - rem)
+    in Word8Vector.fromList [Word8.fromInt cmf, Word8.fromInt flg] end
+
+  fun deflateChunk (d : deflater, sl : Word8VectorSlice.slice) =
+    if !(#done d) then fail ("ZLIB-FINISHED", "zlib deflater already finished", 0)
+    else
+      let
+        val hdr = if !(#hdrSent d) then Word8Vector.fromList [] else (#hdrSent d := true; zlibHeaderBytes (#level d))
+        val () = if Word8VectorSlice.length sl > 0 then #adler d := Adler32.updateSlice (!(#adler d), sl) else ()
+        val body = DeflateStream.deflateChunk (#defl d, sl)
+      in if Word8Vector.length hdr = 0 then body else Word8Vector.concat [hdr, body] end
+
+  fun finishDeflate (d : deflater) =
+    if !(#done d) then fail ("ZLIB-FINISHED", "zlib deflater already finished", 0)
+    else
+      let
+        val () = #done d := true
+        val hdr = if !(#hdrSent d) then Word8Vector.fromList [] else (#hdrSent d := true; zlibHeaderBytes (#level d))
+        val tail = DeflateStream.finishDeflate (#defl d)
+        val trl = ByteBuf.new 4
+        val () = ByteBuf.pushU32BE (trl, !(#adler d))
+      in Word8Vector.concat [hdr, tail, ByteBuf.toVector trl] end
 end

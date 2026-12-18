@@ -1,6 +1,6 @@
 # signature REAL_CONST
 
-[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics &rsaquo; **REAL_CONST**
+[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **REAL_CONST**
 
 |  |  |
 | --- | --- |

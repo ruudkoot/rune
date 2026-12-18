@@ -29,6 +29,7 @@ struct
   fun main () =
     let
       val tightLim : SgmlConfig.limits = {
+        maxInputBytes = SOME 65536,
         maxElementDepth = SOME 32,
         maxEntityDepth = SOME 16,
         maxEntityExpansions = SOME 500,
@@ -155,13 +156,31 @@ struct
       val badCtrl = "<!DOCTYPE d [<!ELEMENT d - - (#PCDATA)>]><d>bad\007char</d>"
       val b16 = raisesSgml [SgmlPos.Lexical] (fn () => Sgml.parse badCtrl)
 
+      (* 17. Oversized input exceeding maxInputBytes *)
+      val capLim : SgmlConfig.limits = {
+        maxInputBytes = SOME 512,
+        maxElementDepth = SOME 32,
+        maxEntityDepth = SOME 16,
+        maxEntityExpansions = SOME 500,
+        maxExpandedBytes = SOME 4096,
+        maxAttributes = SOME 32,
+        maxTokenBytes = SOME 2048,
+        maxDtdStates = SOME 128,
+        maxSubdocDepth = SOME 4,
+        maxConcurInstances = SOME 2,
+        maxCatalogDepth = SOME 8
+      }
+      val capCfg = SgmlConfig.withLimits capLim SgmlConfig.webSgml
+      val oversized = "<d>" ^ repeatStr ("a", 1024) ^ "</d>"
+      val b17 = raisesSgml [SgmlPos.Limit] (fn () => Sgml.parseWith capCfg oversized)
+
       val results = [
         ("1_ge_bomb", b1), ("2_pe_bomb", b2), ("3_entity_cycles", b3),
         ("4_shortref_loop", b4), ("5_default_loop", b5), ("6_and_model_bomb", b6),
         ("7_elem_depth", b7), ("8_omittag_cycle", b8), ("9_subdoc_depth", b9),
         ("10_concur_flood", b10), ("11_giant_tokens", b11), ("12_attr_flood", b12),
         ("13_catalog_cycle", b13), ("14_xxe_deny", b14), ("15_bad_encoding", b15),
-        ("16_non_sgml_ctrl", b16)
+        ("16_non_sgml_ctrl", b16), ("17_input_bytes", b17)
       ]
       val fails = List.filter (fn (_, ok) => not ok) results
       val passedCount = length results - length fails

@@ -145,7 +145,7 @@ struct
         val _ = emitElem
         val _ = emitPI
       in
-        CharBuf.contents out
+        CharBuf.toString out
       end
     end
 end

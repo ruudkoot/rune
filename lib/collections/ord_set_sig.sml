@@ -1,6 +1,6 @@
 (* Persistent AVL ordered sets with deterministic ascending order and O(1) cardinality.
 
-   Area: Data structures and binary *)
+   Area: Data structures, binary, and I/O *)
 signature ORD_SET =
 sig
   (* The element type stored in the set. *)
@@ -28,8 +28,8 @@ sig
   (* `member (s, x)` is `true` iff `x` belongs to `s`. *)
   val member : set * item -> bool
 
-  (* `delete (s, x)` removes `x` from `s` (unchanged if absent). *)
-  val delete : set * item -> set
+  (* `remove (s, x)` removes `x` from `s` (unchanged if absent). *)
+  val remove : set * item -> set
 
   (* `minView s` removes and returns the least element and remaining set, or `NONE`. *)
   val minView : set -> (item * set) option
@@ -37,8 +37,14 @@ sig
   (* `maxView s` removes and returns the greatest element and remaining set, or `NONE`. *)
   val maxView : set -> (item * set) option
 
-  (* `numItems s` returns the cardinality of `s` in O(1) time. *)
-  val numItems : set -> int
+  (* `first s` returns the least element of `s`, or `NONE` if empty. *)
+  val first : set -> item option
+
+  (* `last s` returns the greatest element of `s`, or `NONE` if empty. *)
+  val last : set -> item option
+
+  (* `size s` returns the cardinality of `s` in O(1) time. *)
+  val size : set -> int
 
   (* `union (s1, s2)` returns the set union of `s1` and `s2`. *)
   val union : set * set -> set
@@ -69,4 +75,19 @@ sig
 
   (* `fromList xs` builds a set containing all elements of `xs`. *)
   val fromList : item list -> set
+
+  (* `equal (s1, s2)` is `true` iff `s1` and `s2` contain the same elements. *)
+  val equal : set * set -> bool
+
+  (* `compare (s1, s2)` compares `s1` and `s2` lexicographically in ascending element order. *)
+  val compare : set * set -> order
+
+  (* `disjoint (s1, s2)` is `true` iff `s1` and `s2` have no elements in common. *)
+  val disjoint : set * set -> bool
+
+  (* `exists p s` is `true` iff `p x` holds for at least one element `x` in `s`. *)
+  val exists : (item -> bool) -> set -> bool
+
+  (* `all p s` is `true` iff `p x` holds for every element `x` in `s`. *)
+  val all : (item -> bool) -> set -> bool
 end

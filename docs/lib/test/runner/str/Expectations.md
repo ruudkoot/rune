@@ -1,6 +1,6 @@
 # structure Expectations
 
-[Running tests](../README.md) &rsaquo; Running tests &rsaquo; [Structures](../structures.md) &rsaquo; **Expectations**
+[Running tests](../README.md) &rsaquo; Testing &rsaquo; [Structures](../structures.md) &rsaquo; **Expectations**
 
 |  |  |
 | --- | --- |

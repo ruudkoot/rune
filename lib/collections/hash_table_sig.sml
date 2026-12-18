@@ -3,7 +3,7 @@
    Omits bucket-order traversal by design so hash layouts never leak into
    deterministic outputs across builds or hosts.
 
-   Area: Data structures and binary *)
+   Area: Data structures, binary, and I/O *)
 signature HASH_TABLE =
 sig
   (* The table's key type. *)
@@ -15,10 +15,10 @@ sig
   (* Raised by `lookup` when a key is absent. *)
   exception NotFound
 
-  (* `create hint` allocates an empty table sized for roughly `hint` entries.
+  (* `new hint` allocates an empty table sized for roughly `hint` entries.
 
-     Example: `let val t = StringTable.create 16 in StringTable.insert (t, "k", 7); StringTable.find (t, "k") = SOME 7 end` *)
-  val create : int -> 'a table
+     Example: `let val t = StringTable.new 16 in StringTable.insert (t, "k", 7); StringTable.find (t, "k") = SOME 7 end` *)
+  val new : int -> 'a table
 
   (* `size t` returns the number of live entries in `t`. *)
   val size : 'a table -> int

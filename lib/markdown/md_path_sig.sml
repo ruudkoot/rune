@@ -1,7 +1,7 @@
 (* Structural Markdown document path expressions supporting heading-section
    paths, block/table/list/task indices, and typed selectors.
 
-   Area: Markdown *)
+   Area: Text and terminals *)
 signature MD_PATH =
 sig
   (* A single navigation step in a Markdown document path. *)

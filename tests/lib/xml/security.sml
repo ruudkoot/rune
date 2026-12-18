@@ -31,6 +31,7 @@ struct
       fun nest 0 = "<x/>"
         | nest n = "<a>" ^ nest (n - 1) ^ "</a>"
       val smallLim = {
+        maxInputBytes = SOME 4096,
         maxElementDepth = SOME 16,
         maxEntityDepth = SOME 4,
         maxEntityExpansions = SOME 10,
@@ -41,6 +42,8 @@ struct
       }
       val cfg = XmlConfig.withLimits smallLim XmlConfig.default
     in
+      expectCat ("maxInputBytes", XmlPos.Limit,
+        fn () => Xml.parseWith cfg ("<a>" ^ String.implode (List.tabulate (5000, fn _ => #"a")) ^ "</a>"));
       expectCat ("maxElementDepth", XmlPos.Limit, fn () => Xml.parse (nest 600));
       expectCat ("maxAttributes", XmlPos.Limit, fn () => Xml.parseWith cfg "<a b=\"1\" c=\"2\" d=\"3\" e=\"4\"/>");
       expectCat ("maxTokenBytes", XmlPos.Limit,

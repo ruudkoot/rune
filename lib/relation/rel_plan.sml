@@ -244,7 +244,7 @@ struct
 
   fun collectUniqueGroupingCols (sets : RelCol.any_col list list) : RelCol.any_col list =
     let
-      val seen = StringTable.create 16
+      val seen = StringTable.new 16
       val acc = ref ([] : RelCol.any_col list)
       val () =
         List.app (fn s =>
@@ -295,7 +295,7 @@ struct
         | Rename (mapping, inp) =>
             let
               val sch = infer inp
-              val tbl = StringTable.create (List.length mapping * 2 + 4)
+              val tbl = StringTable.new (List.length mapping * 2 + 4)
               val () = List.app (fn (oldN, newN) => StringTable.insert (tbl, oldN, newN)) mapping
             in
               List.map (fn (n, k) =>
@@ -316,7 +316,7 @@ struct
         | WithCols {items, input} =>
             let
               val sch = infer input
-              val itemTbl = StringTable.create (List.length items * 2 + 4)
+              val itemTbl = StringTable.new (List.length items * 2 + 4)
               val () =
                 List.app (fn ProjItem r =>
                   StringTable.insert (itemTbl, RelCol.anyName (#outCol r), SOME (RelCol.anyKind (#outCol r)))) items

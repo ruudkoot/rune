@@ -129,16 +129,16 @@ struct
      strictStrings = #strictStrings c, utcTimePivot = #utcTimePivot c,
      limits = lim, source = #source c}
 
-  fun withSource src (c : config) : config =
+  fun withSourceName src (c : config) : config =
     {rule = #rule c, trailing = #trailing c, pemMode = #pemMode c,
      strictStrings = #strictStrings c, utcTimePivot = #utcTimePivot c,
      limits = #limits c, source = src}
 
-  fun rule (c : config) = #rule c
-  fun trailing (c : config) = #trailing c
-  fun pemMode (c : config) = #pemMode c
-  fun strictStrings (c : config) = #strictStrings c
-  fun utcTimePivot (c : config) = #utcTimePivot c
-  fun limits (c : config) = #limits c
-  fun source (c : config) = #source c
+  fun ruleOf (c : config) = #rule c
+  fun trailingOf (c : config) = #trailing c
+  fun pemModeOf (c : config) = #pemMode c
+  fun strictStringsOf (c : config) = #strictStrings c
+  fun utcTimePivotOf (c : config) = #utcTimePivot c
+  fun limitsOf (c : config) = #limits c
+  fun sourceNameOf (c : config) = #source c
 end

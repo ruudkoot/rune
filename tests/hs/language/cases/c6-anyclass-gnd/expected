@@ -1,0 +1,3 @@
+default
+Main.hs:7:29: warning: `C` is derived for `N` by the anyclass strategy: DeriveAnyClass and GeneralizedNewtypeDeriving are both on, and with no strategy named DeriveAnyClass's is taken, as GHC takes it; DerivingStrategies names one (C6)
+status 0

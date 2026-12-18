@@ -7,7 +7,7 @@
    times, frequencies, resolutions, URLs, colors (via `Color`), numeric lists,
    and shorthand expansion for SVG and core CSS properties.
 
-   Area: Text and terminals *)
+   Area: XML and Web *)
 signature CSS_VALUE =
 sig
   (* ---- Units and CSS-wide keywords ---- *)

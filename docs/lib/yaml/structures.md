@@ -20,6 +20,7 @@ the signature names and no others.
 | [`YamlCursor`](str/YamlCursor.md) | :> | [`YAML_CURSOR`](sig/YAML_CURSOR.md) |  |  | [lib/yaml/yaml\_cursor.sml](../../../lib/yaml/yaml_cursor.sml) |
 | [`YamlDoc`](str/YamlDoc.md) | :> | [`YAML_DOC`](sig/YAML_DOC.md) |  |  | [lib/yaml/yaml\_doc.sml](../../../lib/yaml/yaml_doc.sml) |
 | [`YamlNode`](str/YamlNode.md) | :> | [`YAML_NODE`](sig/YAML_NODE.md) |  |  | [lib/yaml/yaml\_node.sml](../../../lib/yaml/yaml_node.sml) |
+| [`YamlPatch`](str/YamlPatch.md) | :> | [`YAML_PATCH`](sig/YAML_PATCH.md) |  |  | [lib/yaml/yaml\_patch.sml](../../../lib/yaml/yaml_patch.sml) |
 | [`YamlPath`](str/YamlPath.md) | :> | [`YAML_PATH`](sig/YAML_PATH.md) |  |  | [lib/yaml/yaml\_path.sml](../../../lib/yaml/yaml_path.sml) |
 | [`YamlPos`](str/YamlPos.md) | :> | [`YAML_POS`](sig/YAML_POS.md) |  |  | [lib/yaml/yaml\_pos.sml](../../../lib/yaml/yaml_pos.sml) |
 | [`YamlSchema`](str/YamlSchema.md) | :> | [`YAML_SCHEMA`](sig/YAML_SCHEMA.md) |  |  | [lib/yaml/yaml\_schema.sml](../../../lib/yaml/yaml_schema.sml) |

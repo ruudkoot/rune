@@ -1,6 +1,6 @@
 # Language Server Protocol
 
-<!-- Area: Protocols -->
+<!-- Area: Networking and protocols -->
 
 LSP 3.18 common wire values over `lib/jsonrpc`: one-message envelopes,
 portable signed/unsigned integer bounds, positions/ranges, UTF-8 text and

@@ -216,6 +216,18 @@ struct
            Gen.triple (genColorToken, genColorToken, genColorToken))
       fun showSix ((c1, c2, c3), (c4, c5, c6)) =
         String.concatWith "," [c1, c2, c3, c4, c5, c6]
+      val presCfg : CssCascade.config = {
+        registry = CssCascade.registerAll [
+          {name = "fill", inherited = true, initial = "black"},
+          {name = "stroke", inherited = true, initial = "none"}
+        ] CssCascade.coreRegistry,
+        media = #media CssCascade.defaultConfig,
+        matchEnv = #matchEnv CssCascade.defaultConfig,
+        userAgentSheets = [],
+        authorSheets = [],
+        importResolver = NONE,
+        presAttrNames = List.filter (fn n => n = "fill" orelse n = "stroke")
+      }
     in
       runProp ("cascade-monotonicity", 250,
         Prop.forAllGen (genSix, showSix) (fn ((cPres, cType, cClass), (cId, cInline, cImp)) =>
@@ -226,7 +238,7 @@ struct
                 val doc = Xml.parse
                   ("<svg><style>" ^ css ^ "</style><rect id=\"t\" class=\"c\" fill=\""
                    ^ cPres ^ "\"" ^ stAttr ^ "/></svg>")
-                val styles = CssCascade.cascadeDocument CssCascade.defaultSvgConfig doc
+                val styles = XmlCssCascade.cascadeDocument presCfg doc
               in
                 CssCascade.get (Vector.sub (styles, 2), "fill")
               end

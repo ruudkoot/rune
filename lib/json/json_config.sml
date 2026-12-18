@@ -99,6 +99,8 @@ struct
     lineEnding = "\n"
   }
 
+  val defaultEmit : emit_config = compactEmit
+
   val prettyEmit : emit_config = {
     indent = SOME 2,
     width = 80,

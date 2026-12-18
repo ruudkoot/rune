@@ -15,7 +15,7 @@ struct
       val ()=mkdirs path val ()=OS.FileSys.remove reservation
     in path end
   val commands=ref([]:Json.value list)
-  fun hash path=Hex.fromBytes(Sha256.digest(read path))
+  fun hash path=Hex.encodeString(Sha256.digest(read path))
   fun command environment name arguments=
     let val prefix=directory ^ "/" ^ name val started=Runtime.clock()
         val status=Children.exec Subprocess.unlimited environment {cmd=arguments,dir=SOME root,stdin="",

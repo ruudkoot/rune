@@ -10,9 +10,9 @@ Unicode General Categories use `lib/unicode`, while `CaseFolding` (simple and
 common folds) and Unicode `Blocks` tables are embedded as lazily decoded packed
 tables.
 
-[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md) &middot; index: [a](index/a.md) [c](index/c.md) [d](index/d.md) [f](index/f.md) [i](index/i.md) [m](index/m.md) [n](index/n.md) [r](index/r.md) [s](index/s.md) [t](index/t.md) [x](index/x.md)
+[How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Regular expressions
+## XML and Web
 
 | Signature |  |
 | --- | --- |

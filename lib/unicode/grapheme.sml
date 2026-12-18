@@ -5,7 +5,7 @@
    run of regional indicators before (GB12, GB13), whether the text before
    is an Extended_Pictographic, its Extend marks and a ZWJ (GB11), and
    whether it is an Indic linker and its extenders (GB9c, which Unicode 18
-   made \p{InCB=Linker} \p{InCB=Extend}* × \p{InCB=Consonant}: no consonant
+   made \p{InCB=Linker} \p{InCB=Extend}* x \p{InCB=Consonant}: no consonant
    is needed before the linker any more). *)
 
 (* Implements: GRAPHEME *)

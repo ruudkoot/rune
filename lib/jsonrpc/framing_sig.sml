@@ -6,7 +6,7 @@
    bytes to the messages they complete and the reader that holds the rest,
    so a message may come in any number of reads.
 
-   Area: Data formats *)
+   Area: Networking and protocols *)
 signature FRAMING =
 sig
   (* How messages are framed: one to a line (a newline ends each, and a

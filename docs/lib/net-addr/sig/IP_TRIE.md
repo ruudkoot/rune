@@ -1,0 +1,155 @@
+# signature IP_TRIE
+
+[Network addresses](../README.md) &rsaquo; Networking and protocols &rsaquo; **IP_TRIE**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 9 of 9 entries documented |
+| Tests | not listed |
+| Source | [lib/net/addr/ip\_trie\_sig.sml](../../../../lib/net/addr/ip_trie_sig.sml) |
+
+## Synopsis
+
+```sml
+signature IP_TRIE
+structure IpTrie :> IP_TRIE
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`IpTrie`](../str/IpTrie.md) | IpTrie: a PATRICIA trie of prefixes for each version. | [lib/net/addr/ip\_trie.sml](../../../../lib/net/addr/ip_trie.sml) |
+
+Maps from prefixes to values, with the longest-prefix match of routing
+tables: the most specific prefix that holds an address. For routes,
+tables of the networks of countries or of autonomous systems, and lists
+of blocked networks.
+
+A map is a value: [`insert`](#val-insert) and [`remove`](#val-remove) make a new one and leave the old
+as it was. It is a binary trie whose paths without a branch are one
+node (PATRICIA, D. R. Morrison, 1968), one for each version, so that
+finding a prefix or the prefixes that hold an address takes as many
+steps as there are prefixes on its path, at most the bits of the
+address, whatever the size of the map.
+
+## Interface
+
+<pre>
+signature IP_TRIE =
+sig
+  type 'a <a href="#type-t">t</a>
+  val <a href="#val-empty">empty</a> : 'a t
+  val <a href="#val-insert">insert</a> : 'a t * IpPrefix.t * 'a -&gt; 'a t
+  val <a href="#val-remove">remove</a> : 'a t * IpPrefix.t -&gt; 'a t
+  val <a href="#val-find">find</a> : 'a t * IpPrefix.t -&gt; 'a option
+  val <a href="#val-longestmatch">longestMatch</a> : 'a t * IpAddr.t -&gt; (IpPrefix.t * 'a) option
+  val <a href="#val-matches">matches</a> : 'a t * IpAddr.t -&gt; (IpPrefix.t * 'a) list
+  val <a href="#val-foldl">foldl</a> : (IpPrefix.t * 'a * 'b -&gt; 'b) -&gt; 'b -&gt; 'a t -&gt; 'b
+  val <a href="#val-size">size</a> : 'a t -&gt; int
+end
+</pre>
+
+### <a name="type-t"></a>`t`
+
+```sml
+type 'a t
+```
+
+A map from prefixes to values of type `'a`.
+
+### <a name="val-empty"></a>`empty`
+
+```sml
+val empty : 'a t
+```
+
+The map with no prefix.
+
+**Example** `size empty = 0`
+
+### <a name="val-insert"></a>`insert`
+
+```sml
+val insert : 'a t * IpPrefix.t * 'a -> 'a t
+```
+
+`insert (m, p, v)` is `m` with `p` mapped to `v`, in place of what
+`p` was mapped to before.
+
+**Example** `find (insert (insert (empty, valOf (IpPrefix.fromString "10.0.0.0/8"), 1), valOf (IpPrefix.fromString "10.0.0.0/8"), 2), valOf (IpPrefix.fromString "10.0.0.0/8")) = SOME 2`
+
+### <a name="val-remove"></a>`remove`
+
+```sml
+val remove : 'a t * IpPrefix.t -> 'a t
+```
+
+`remove (m, p)` is `m` without `p`, and `m` when it has no `p`.
+
+**Example** `size (remove (insert (empty, valOf (IpPrefix.fromString "::/0"), ()), valOf (IpPrefix.fromString "::/0"))) = 0`
+
+### <a name="val-find"></a>`find`
+
+```sml
+val find : 'a t * IpPrefix.t -> 'a option
+```
+
+`find (m, p)` is what `p` itself is mapped to, and `NONE` when it is
+not in `m`, whatever prefixes `m` has that hold it.
+
+**Example** `find (insert (empty, valOf (IpPrefix.fromString "10.0.0.0/8"), 1), valOf (IpPrefix.fromString "10.0.0.0/16")) = NONE`
+
+### <a name="val-longestmatch"></a>`longestMatch`
+
+```sml
+val longestMatch : 'a t * IpAddr.t -> (IpPrefix.t * 'a) option
+```
+
+`longestMatch (m, a)` is the longest prefix of `m` that holds `a`, with
+what it is mapped to, and `NONE` when none holds it.
+
+**Example** `Option.map #2 (longestMatch (insert (insert (empty, valOf (IpPrefix.fromString "10.0.0.0/8"), "wide"), valOf (IpPrefix.fromString "10.1.0.0/16"), "narrow"), IpAddr.v4 (0w10, 0w1, 0w2, 0w3))) = SOME "narrow"`
+
+### <a name="val-matches"></a>`matches`
+
+```sml
+val matches : 'a t * IpAddr.t -> (IpPrefix.t * 'a) list
+```
+
+`matches (m, a)` is every prefix of `m` that holds `a`, with what it is
+mapped to, the longest first: the first is `longestMatch (m, a)`.
+
+**Example** `List.map #2 (matches (insert (insert (empty, valOf (IpPrefix.fromString "10.0.0.0/8"), 8), valOf (IpPrefix.fromString "10.1.0.0/16"), 16), IpAddr.v4 (0w10, 0w1, 0w2, 0w3))) = [16, 8]`
+
+### <a name="val-foldl"></a>`foldl`
+
+```sml
+val foldl : (IpPrefix.t * 'a * 'b -> 'b) -> 'b -> 'a t -> 'b
+```
+
+`foldl f init m` folds `f` over the prefixes of `m` and their values
+in the order of [`IpPrefix.compare`](../sig/IP_PREFIX.md#val-compare).
+
+The IPv4 prefixes come first, and a prefix before the prefixes inside
+it.
+
+**Example** `foldl (fn (p, _, acc) => acc @ [IpPrefix.toString p]) [] (insert (insert (empty, valOf (IpPrefix.fromString "10.1.0.0/16"), ()), valOf (IpPrefix.fromString "10.0.0.0/8"), ())) = ["10.0.0.0/8", "10.1.0.0/16"]`
+
+### <a name="val-size"></a>`size`
+
+```sml
+val size : 'a t -> int
+```
+
+`size m` is the number of prefixes of `m`.
+
+**Complexity** constant time.
+
+## See also
+
+[`IP_PREFIX`](../sig/IP_PREFIX.md), [`IP_SET`](../sig/IP_SET.md)
+
+---
+
+<sub>Generated by runedoc from lib/net/addr/ip\_trie\_sig.sml; do not edit.</sub>

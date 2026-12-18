@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 50 requirements between the 20 files become 20 arrows.
+library and not a wall of lines: the 47 requirements between the 18 files become 18 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Data formats<br>(20)"]
+  a0["Data formats<br>(18)"]
 ```
 
 ## Data formats
@@ -44,12 +44,10 @@ flowchart TD
   n11["JsonPointer"]
   n12(["JSON_PATCH"])
   n13["JsonPatch"]
-  n14(["JSON_PATH"])
-  n15["JsonPath"]
-  n16(["JSON_DOC"])
-  n17["JsonDoc"]
-  n18(["JSON_CURSOR"])
-  n19["JsonCursor"]
+  n14(["JSON_DOC"])
+  n15["JsonDoc"]
+  n16(["JSON_CURSOR"])
+  n17["JsonCursor"]
   n1 --> n0
   n3 --> n2
   n4 --> n3
@@ -64,12 +62,10 @@ flowchart TD
   n11 --> n10
   n12 --> n11
   n13 --> n12
-  n14 --> n7
+  n14 --> n13
   n15 --> n14
-  n16 --> n13
+  n16 --> n15
   n17 --> n16
-  n18 --> n17
-  n19 --> n18
 ```
 
 ---

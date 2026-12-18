@@ -28,7 +28,7 @@ struct
   (* ---- Injective Rocq Identifier Sanitization ---- *)
 
   fun hexByte (n : int) : string =
-    Hex.fromBytes (String.str (Char.chr (n mod 256)))
+    Hex.encodeString (String.str (Char.chr (n mod 256)))
 
   (* Strictly injective encoding into [A-Za-z0-9_]+:
      alnum -> itself; '_' -> "__"; any other byte -> "_xHH". *)
@@ -1681,7 +1681,7 @@ struct
           SOME nm => nm
         | NONE => "x" ^ Int.toString v
 
-      val seen : int BddNodeTable.table = BddNodeTable.create 32
+      val seen : int BddNodeTable.table = BddNodeTable.new 32
       val nextId : int ref = ref 2
       val out : string list ref = ref ([] : string list)
       val emittedFalse : bool ref = ref false

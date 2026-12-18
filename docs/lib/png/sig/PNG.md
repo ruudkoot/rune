@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 34 of 34 entries documented |
+| Documentation | 46 of 46 entries documented |
 | Tests | not listed |
 | Source | [lib/png/png\_sig.sml](../../../../lib/png/png_sig.sml) |
 
@@ -37,7 +37,8 @@ color-space precedence (`cICP > iCCP > sRGB > cHRM+gAMA`), HDR/WCG chunks
 [Types](#types) &middot;
 [Defaults](#defaults) &middot;
 [Non-decoding header inspection and decoding](#non-decoding-header-inspection-and-decoding) &middot;
-[Encoding (static PNG-3 and APNG)](#encoding-static-png-3-and-apng)
+[Encoding (static PNG-3 and APNG)](#encoding-static-png-3-and-apng) &middot;
+[File I/O and lossless metadata editing](#file-io-and-lossless-metadata-editing)
 
 ## Interface
 
@@ -58,12 +59,7 @@ sig
   datatype <a href="#type-blend_op">blend_op</a> =
       <a href="#con-blendsource">BlendSource</a>
     | <a href="#con-blendover">BlendOver</a>
-  type <a href="#type-cicp">cicp</a> = {
-    <a href="#fld-cicp.primaries">primaries</a> : int,
-    <a href="#fld-cicp.transfer">transfer</a> : int,
-    <a href="#fld-cicp.matrix">matrix</a> : int,
-    <a href="#fld-cicp.fullrange">fullRange</a> : bool
-  }
+  type <a href="#type-cicp">cicp</a> = Icc.cicp_info
   type <a href="#type-mdcv">mdcv</a> = {
     <a href="#fld-mdcv.rx">rx</a> : real,
     <a href="#fld-mdcv.ry">ry</a> : real,
@@ -204,6 +200,18 @@ sig
     <a href="#fld-encodeanimation.trimsubrects">trimSubRects</a> : bool,
     <a href="#fld-encodeanimation.frames">frames</a> : {delayNum : int, delayDen : int, image : Image.t} vector
   } -&gt; Word8Vector.vector
+  val <a href="#val-inspectheaderfile">inspectHeaderFile</a> : string -&gt; header_info
+  val <a href="#val-decodefile">decodeFile</a> : string -&gt; Image.t
+  val <a href="#val-decodefilewithlimits">decodeFileWithLimits</a> : limits -&gt; string -&gt; Image.t
+  val <a href="#val-decodedocumentfile">decodeDocumentFile</a> : string -&gt; document
+  val <a href="#val-decodedocumentfilewithlimits">decodeDocumentFileWithLimits</a> : limits -&gt; string -&gt; document
+  val <a href="#val-writefile">writeFile</a> : string -&gt; Image.t -&gt; unit
+  val <a href="#val-writefilewith">writeFileWith</a> : encode_options -&gt; string -&gt; Image.t -&gt; unit
+  val <a href="#val-writeatomic">writeAtomic</a> : string -&gt; Image.t -&gt; unit
+  val <a href="#val-writeatomicwith">writeAtomicWith</a> : encode_options -&gt; string -&gt; Image.t -&gt; unit
+  val <a href="#val-updatemetadata">updateMetadata</a> : (metadata -&gt; metadata) -&gt; Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-updatemetadatafile">updateMetadataFile</a> : (metadata -&gt; metadata) -&gt; string -&gt; unit
+  val <a href="#val-updatemetadataatomic">updateMetadataAtomic</a> : (metadata -&gt; metadata) -&gt; string -&gt; unit
 end
 </pre>
 
@@ -267,22 +275,10 @@ APNG frame compositing operator applied when rendering a sub-frame onto the canv
 ### <a name="type-cicp"></a>`cicp`
 
 ```sml
-type cicp = {
-  primaries : int,
-  transfer : int,
-  matrix : int,
-  fullRange : bool
-}
+type cicp = Icc.cicp_info
 ```
 
 Coding-independent code points carried in a PNG-3 `cICP` chunk (ITU-T H.273).
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-cicp.primaries"></a>`primaries` | `int` | Color primaries code point (e.g. `1` sRGB/BT.709, `9` BT.2020, `12` Display P3). |
-| <a name="fld-cicp.transfer"></a>`transfer` | `int` | Transfer characteristics code point (e.g. `8` linear, `13` sRGB, `16` PQ, `18` HLG). |
-| <a name="fld-cicp.matrix"></a>`matrix` | `int` | Matrix coefficients code point (`0` \= identity RGB, mandated by PNG-3). |
-| <a name="fld-cicp.fullrange"></a>`fullRange` | `bool` | True for full-range sample coding, false for narrow range. |
 
 ### <a name="type-mdcv"></a>`mdcv`
 
@@ -849,6 +845,110 @@ All frames must share identical canvas dimensions. When `trimSubRects` is true, 
 | <a name="fld-encodeanimation.numplays"></a>`numPlays` | `int` |  |
 | <a name="fld-encodeanimation.trimsubrects"></a>`trimSubRects` | `bool` |  |
 | <a name="fld-encodeanimation.frames"></a>`frames` | `{delayNum : int, delayDen : int, image : Image.t} vector` |  |
+
+## File I/O and lossless metadata editing
+
+### <a name="val-inspectheaderfile"></a>`inspectHeaderFile`
+
+```sml
+val inspectHeaderFile : string -> header_info
+```
+
+`inspectHeaderFile path` validates the PNG signature and `IHDR` chunk at the start of `path` in O(1) without reading `IDAT`.
+
+**Raises** [`PngError`](#exn-pngerror) on malformed PNG headers or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file read failure.
+
+### <a name="val-decodefile"></a>`decodeFile`
+
+```sml
+val decodeFile : string -> Image.t
+```
+
+`decodeFile path` reads `path` and decodes its default image using [`defaultLimits`](#val-defaultlimits).
+
+### <a name="val-decodefilewithlimits"></a>`decodeFileWithLimits`
+
+```sml
+val decodeFileWithLimits : limits -> string -> Image.t
+```
+
+`decodeFileWithLimits limits path` reads `path` and decodes its default image enforcing `limits`.
+
+### <a name="val-decodedocumentfile"></a>`decodeDocumentFile`
+
+```sml
+val decodeDocumentFile : string -> document
+```
+
+`decodeDocumentFile path` reads `path` and decodes the full PNG-3 / APNG document using [`defaultLimits`](#val-defaultlimits).
+
+### <a name="val-decodedocumentfilewithlimits"></a>`decodeDocumentFileWithLimits`
+
+```sml
+val decodeDocumentFileWithLimits : limits -> string -> document
+```
+
+`decodeDocumentFileWithLimits limits path` reads `path` and decodes the full PNG-3 / APNG document enforcing `limits`.
+
+### <a name="val-writefile"></a>`writeFile`
+
+```sml
+val writeFile : string -> Image.t -> unit
+```
+
+`writeFile path img` encodes `img` with [`defaultEncodeOptions`](#val-defaultencodeoptions) and writes it to `path`.
+
+### <a name="val-writefilewith"></a>`writeFileWith`
+
+```sml
+val writeFileWith : encode_options -> string -> Image.t -> unit
+```
+
+`writeFileWith opts path img` encodes `img` with `opts` and writes it to `path`.
+
+### <a name="val-writeatomic"></a>`writeAtomic`
+
+```sml
+val writeAtomic : string -> Image.t -> unit
+```
+
+`writeAtomic path img` encodes `img` with [`defaultEncodeOptions`](#val-defaultencodeoptions) and writes it atomically to `path` via [`FileIo.withAtomicFile`](../../io/sig/FILE_IO.md#val-withatomicfile).
+
+### <a name="val-writeatomicwith"></a>`writeAtomicWith`
+
+```sml
+val writeAtomicWith : encode_options -> string -> Image.t -> unit
+```
+
+`writeAtomicWith opts path img` encodes `img` with `opts` and writes it atomically to `path` via [`FileIo.withAtomicFile`](../../io/sig/FILE_IO.md#val-withatomicfile).
+
+### <a name="val-updatemetadata"></a>`updateMetadata`
+
+```sml
+val updateMetadata : (metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector
+```
+
+`updateMetadata f bytes` updates ancillary metadata chunks in `bytes` by applying `f` without decompressing or recompressing `IDAT`/`fdAT` pixel payloads.
+
+**Raises** [`PngError`](#exn-pngerror) if `bytes` fails PNG validation or if the resulting metadata contains invalid chunk fields.
+
+**Example** `let val img = Image.fromBytes {width = 1, height = 1, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w1, 0w2, 0w3]} val b0 = encode img val b1 = updateMetadata (fn m => {cicp = #cicp m, iccp = #iccp m, srgbIntent = #srgbIntent m, chrm = #chrm m, gamma = #gamma m, mdcv = #mdcv m, clli = #clli m, exif = #exif m, phys = #phys m, time = #time m, sbit = #sbit m, background = #background m, trnsKey = #trnsKey m, texts = [{keyword = "Title", text = "Hi", compressed = false, languageTag = NONE, translatedKeyword = NONE}], rawChunks = #rawChunks m}) b0 val doc = decodeDocument b1 in length (#texts (#metadata doc)) = 1 andalso Image.toCompactBytes (#image doc) = Word8Vector.fromList [0w1, 0w2, 0w3] end`
+
+### <a name="val-updatemetadatafile"></a>`updateMetadataFile`
+
+```sml
+val updateMetadataFile : (metadata -> metadata) -> string -> unit
+```
+
+`updateMetadataFile f path` updates ancillary metadata in `path` without recompressing pixel data and writes the result back to `path`.
+
+### <a name="val-updatemetadataatomic"></a>`updateMetadataAtomic`
+
+```sml
+val updateMetadataAtomic : (metadata -> metadata) -> string -> unit
+```
+
+`updateMetadataAtomic f path` updates ancillary metadata in `path` without recompressing pixel data and replaces `path` atomically.
 
 ---
 

@@ -233,7 +233,7 @@ struct
             let val uri=V.bytes(V.field(report,"uri"))
                 val json=V.unjson(V.field(report,"report"))
                 val reportId=case Json.member("resultId",json) of SOME(Json.String id)=>id
-                  | _=>Hex.fromBytes(Sha256.digest(Json.encode json))
+                  | _=>Hex.encodeString(Sha256.digest(Json.encode json))
                 val prior=List.find(fn item:publication=> #uri item=uri)(!published)
                 val same=case prior of SOME item=> #generation item=generation andalso #reportId item=reportId | NONE=>false
                 val revision=case D.snapshot(documents,uri) of SOME snapshot=> #revision snapshot | NONE=>0

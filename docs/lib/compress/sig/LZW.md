@@ -1,12 +1,12 @@
 # signature LZW
 
-[Compression](../README.md) &rsaquo; Compression &rsaquo; **LZW**
+[Compression](../README.md) &rsaquo; Compression and archives &rsaquo; **LZW**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 4 of 4 entries documented |
+| Documentation | 7 of 7 entries documented |
 | Tests | not listed |
 | Source | [lib/compress/lzw\_sig.sml](../../../../lib/compress/lzw_sig.sml) |
 
@@ -27,6 +27,10 @@ Implements TIFF 6.0 (Tag 5) and PDF LZWDecode (ISO 32000-2 section 7.4.4)
 with configurable `earlyChange` width transitions, Clear (256), EOI (257),
 KwKwK handling, and bounded output against decompression bombs.
 
+## Contents
+
+[Unix \`compress\` \`.Z\` (\`1F 9D\` LSB-First 9..16-Bit LZW)](#unix-compress-z-1f-9d-lsb-first-916-bit-lzw)
+
 ## Interface
 
 <pre>
@@ -36,6 +40,9 @@ sig
   val <a href="#val-defaultoptions">defaultOptions</a> : options
   val <a href="#val-compress">compress</a> : {<a href="#fld-compress.earlychange">earlyChange</a> : bool} -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decompress">decompress</a> : options -&gt; Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-isunixcompress">isUnixCompress</a> : Word8Vector.vector -&gt; bool
+  val <a href="#val-compressunix">compressUnix</a> : {<a href="#fld-compressunix.maxbits">maxBits</a> : int} -&gt; Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-decompressunix">decompressUnix</a> : {<a href="#fld-decompressunix.maxoutput">maxOutput</a> : IntInf.int option} -&gt; Word8Vector.vector -&gt; Word8Vector.vector
 end
 </pre>
 
@@ -99,6 +106,48 @@ explicit EOI and multiple Clear codes.
 invalid codes (`"LZW-CODE"`), or exceeded `maxOutput` (`"OUTPUT-LIMIT"`).
 
 **Example** `decompress {earlyChange = false, maxOutput = SOME 64} (compress {earlyChange = false} (Byte.stringToBytes "ABABABABAB")) = Byte.stringToBytes "ABABABABAB"`
+
+## Unix \`compress\` \`.Z\` (\`1F 9D\` LSB-First 9..16-Bit LZW)
+
+### <a name="val-isunixcompress"></a>`isUnixCompress`
+
+```sml
+val isUnixCompress : Word8Vector.vector -> bool
+```
+
+`isUnixCompress data` is `true` iff `data` begins with Unix [`compress`](#val-compress) `.Z` magic `1F 9D`.
+
+### <a name="val-compressunix"></a>`compressUnix`
+
+```sml
+val compressUnix : {maxBits : int} -> Word8Vector.vector -> Word8Vector.vector
+```
+
+`compressUnix {maxBits} data` encodes `data` in Unix [`compress`](#val-compress) `.Z` (`1F 9D` LSB-first 9..16-bit block-mode LZW) format.
+
+**Raises** [`Deflate.CompressError`](../sig/DEFLATE.md#exn-compresserror) with `"LZW-PARAM"` if `maxBits < 9` or `maxBits > 16`.
+
+**Example** `decompressUnix {maxOutput = SOME (IntInf.fromInt 1024)} (compressUnix {maxBits = 16} (Byte.stringToBytes "unix compress .Z unix compress .Z")) = Byte.stringToBytes "unix compress .Z unix compress .Z"`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-compressunix.maxbits"></a>`maxBits` | `int` |  |
+
+### <a name="val-decompressunix"></a>`decompressUnix`
+
+```sml
+val decompressUnix : {maxOutput : IntInf.int option} -> Word8Vector.vector -> Word8Vector.vector
+```
+
+`decompressUnix {maxOutput} data` decodes a Unix [`compress`](#val-compress) `.Z` (`1F 9D`) stream bounded by `maxOutput`.
+
+**Raises** [`Deflate.CompressError`](../sig/DEFLATE.md#exn-compresserror) on invalid headers (`"LZW-HEADER"`),
+invalid codes (`"LZW-CODE"`), negative limit (`"INVALID-LIMIT"`), or
+`"OUTPUT-LIMIT"`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-decompressunix.maxoutput"></a>`maxOutput` | `IntInf.int option` |  |
 
 ---
 

@@ -5,7 +5,7 @@
    character reference fallback and optional BOM, and the `xml`, `xhtml`,
    `html` (4.01 and 5.0), `text`, `json` and `adaptive` output methods.
 
-   Area: XDM *)
+   Area: XML and Web *)
 signature XDM_SERIALIZE =
 sig
   (* The six W3C Serialization 3.1 output methods. *)

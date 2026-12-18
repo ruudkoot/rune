@@ -31,7 +31,7 @@ struct
       val buf = CharBuf.new (String.size s + 4)
       val n = String.size s
       fun loop i =
-        if i >= n then CharBuf.contents buf
+        if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i)
           in
@@ -1025,7 +1025,7 @@ struct
               val len = String.size pat
               val buf = CharBuf.new (len + String.size nm)
               fun loop i =
-                if i >= len then CharBuf.contents buf
+                if i >= len then CharBuf.toString buf
                 else
                   let val c = String.sub (pat, i)
                   in

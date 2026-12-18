@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 44 requirements between the 18 files become 21 arrows.
+library and not a wall of lines: the 38 requirements between the 18 files become 20 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -40,14 +40,14 @@ flowchart TD
   n7["SvgStyle"]
   n8(["SVG"])
   n9["Svg"]
-  n10(["SVG_BUILD"])
-  n11["SvgBuild"]
-  n12(["SVG_EDIT"])
-  n13["SvgEdit"]
-  n14(["SVG_VALIDATE"])
-  n15["SvgValidate"]
-  n16(["SVG_DRAW"])
-  n17["SvgDraw"]
+  n10(["SVG_CSS"])
+  n11["SvgCss"]
+  n12(["SVG_BUILD"])
+  n13["SvgBuild"]
+  n14(["SVG_EDIT"])
+  n15["SvgEdit"]
+  n16(["SVG_VALIDATE"])
+  n17["SvgValidate"]
   n1 --> n0
   n3 --> n2
   n3 --> n1
@@ -59,16 +59,15 @@ flowchart TD
   n8 --> n7
   n8 --> n5
   n9 --> n8
-  n10 --> n9
   n11 --> n10
+  n11 --> n9
   n12 --> n9
   n13 --> n12
   n14 --> n9
   n15 --> n14
+  n15 --> n11
   n16 --> n9
   n17 --> n16
-  n17 --> n11
-  n17 --> n13
 ```
 
 ---
