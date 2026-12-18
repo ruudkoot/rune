@@ -87,7 +87,7 @@ list in another order is a compiler no test has seen.
 What a front end may say of the optimisations from Mid down, besides the
 level and `--passes`, is one record, `MidOptions`
 (`lib/compiler/settings.sml`), the same for every front end that compiles
-to Mid: Rune, `rhc`, `rscheme` and `rprolog`. Its value,
+to Mid: Rune, `rhc`, `rscheme`, `rprolog` and `rlisp`. Its value,
 `MidOptions.current`, starts at `MidOptions.default`. Each front end's
 parser hands an argument it does not know to `MidOptions.option`, which
 sets the field the flag names, refuses a value it does not know with the
@@ -95,8 +95,8 @@ text the front end prints (`--loopify requires off, auto or on, not
 always`), or says the argument is not its; each front end's `--help` takes
 the flags' lines from `MidOptions.help`, set out from its own column; and
 every store key holds `MidOptions.settings ()` (Rune's
-`UnitCache.settings`, `RhcStoreConfig.settings`, and `rscheme`'s and
-`rprolog`'s `codeSettings`): the fields that are not their defaults, so a
+`UnitCache.settings`, `RhcStoreConfig.settings`, and `rscheme`'s,
+`rprolog`'s and `rlisp`'s `codeSettings`): the fields that are not their defaults, so a
 store filled at the defaults is the store it was. The passes read none of
 it: `MidPipeline` gives each what it needs through its own options
 (`simplifyOptions`; a field for `Lower` would go through `lowerOptions`).
@@ -113,8 +113,8 @@ wants a row for each.
 
 A setting that acts on a whole program acts where a front end compiles
 one: Rune without `--units`, `rhc`'s link, and `rprolog --standalone`;
-`rscheme` compiles a program a unit at a time, so `--loopify` changes
-none of its code today, though its key holds it.
+`rscheme` and `rlisp` compile a program a unit at a time, so `--loopify` changes
+none of their code today, though their keys hold it.
 
 ### Levels
 

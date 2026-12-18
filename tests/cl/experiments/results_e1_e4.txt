@@ -1,0 +1,135 @@
+# Real Measured Benchmark Results: E1-E4 (Milestone M2, settling D19-D22)
+# Date: 2026-12-10
+# Host: Linux x86_64
+# External Common Lisp Oracles:
+#   - SBCL 2.2.9 (/usr/bin/sbcl --noinform --non-interactive --load)
+#   - GNU CLISP 2.49.93+ (/usr/bin/clisp -ansi -q -norc)
+# Rune VM Memory Cap: --heap-limit 536870912 (512 MiB) on every invocation
+# Timing Method: median wall time (ms) across 3 runs;
+#                VM --count from runevm --jit=opt --count / runevm-stack --count;
+#                GCs from rt_collections () and per-kernel ns/ins from rt_clock_ns / rt_instructions.
+# Verification: -O2 == -O0 == runevm-stack == runeopt == sbcl == clisp, --lint=2 passed,
+#               cross-variant checksum parity OK.
+
+========================================================================
+EXPERIMENT E1: Local BLOCK/TAGBODY Lowering vs. Mid.Handle (Settles D19)
+========================================================================
+Workload: loop(20k)x50 + nested block(4)x200k + escape return-from x50k + unwind-protect/handler-bind/signal x50k
+Checksum (all 3 variants, -O2, -O0, stack, runeopt, sbcl, clisp): 37507200000
+
+Variant                       | Tier2 wall | Tier2 ins  | Bytes alloc | Objects   | GCs | Tier1   | Tier0    | Stack (ins)           | runeopt (native)
+------------------------------|------------|------------|-------------|-----------|-----|---------|----------|-----------------------|-----------------
+e1_join_fun (Join+Fun+Handle) |    16.18ms | 26,523,963 | 13,601,672B |   625,076 |  12 | 27.05ms | 124.82ms | 194.28ms (42,948,147) | 49.62ms
+e1_fun_loop (CFG Fun+FunCont) |    21.42ms | 41,676,163 | 13,601,672B |   625,076 |  12 | 33.74ms | 165.71ms | 233.46ms (61,851,597) | 59.86ms
+e1_handle_all (Handle/Raise)  |    24.65ms | 39,675,865 | 26,404,896B | 1,225,227 |  25 | 38.11ms | 224.71ms | 319.20ms (63,601,149) | 88.56ms
+
+Per-kernel Tier-2 breakdown (ns / instructions):
+  e1_join_fun:   loop=2.64ms (12.50M) | block= 1.72ms ( 5.10M) | escape=2.71ms (3.30M) | unwind=4.48ms (5.63M)
+  e1_fun_loop:   loop=5.76ms (28.00M) | block= 1.70ms ( 4.75M) | escape=1.97ms (3.30M) | unwind=5.80ms (5.63M)
+  e1_handle_all: loop=3.20ms (12.50M) | block=10.61ms (18.25M) | escape=1.55ms (3.30M) | unwind=3.92ms (5.63M)
+
+External Common Lisp Oracles (ref_e1.lisp, identical workload, median wall ms incl. startup):
+  sbcl 2.2.9:            75.24ms (checksum=37507200000)
+  clisp 2.49.93 (-ansi): 73614.62ms (checksum=37507200000)
+
+-> Decision D19: Hybrid direct-style lowering in ClToMid:
+   (1) Local BLOCK/RETURN-FROM (escapes = false) -> Mid.Join / Mid.Jump (0 heap bytes, 6.18x faster
+       wall and 3.58x fewer ins than Mid.Handle/Mid.Raise on nested blocks, avoiding -O0 closure
+       allocation of Mid.Fun exit continuations);
+   (2) Local TAGBODY/GO -> direct per-tag tail-recursive local Mid.Fun functions (2.24x fewer
+       loop ins than tag-id state-machine dispatch in e1_fun_loop);
+   (3) Escaping RETURN-FROM/GO, CATCH/THROW, and UNWIND-PROTECT -> Mid.Handle / Mid.Raise with
+       live-extent cell, while HANDLER-BIND/RESTART-BIND/SIGNAL run non-unwinding on the native stack.
+
+========================================================================
+EXPERIMENT E2: ClVal Hot-Path Layout & Binary32 Rounding Cost (Settles D20)
+========================================================================
+Workload: fib(30) + sumdf(100k) + sumsf(100k) + nrev(30)x1000 + deriv x10000 + eq-id 200k
+Checksum (all 5 variants, -O2, -O0, stack, runeopt, sbcl, clisp): 10007062312
+
+Variant                              | Tier2 wall | Tier2 ins   | Bytes alloc  | Objects    | GCs | Tier1    | Tier0    | Stack (ins)            | runeopt
+-------------------------------------|------------|-------------|--------------|------------|-----|----------|----------|------------------------|---------
+e2_flat_lazy_ref (Flat+2ref+Lazy+r32)|    54.64ms |  76,326,756 | 144,266,104B |  8,334,075 | 137 |  85.64ms | 484.87ms | 492.02ms (119,435,756) | 154.58ms
+e2_flat_eager_ref (Flat+2ref+Eager)  |    54.58ms |  86,037,066 | 155,186,536B |  8,334,078 | 147 |  95.95ms | 514.37ms | 591.52ms (134,416,292) | 176.81ms
+e2_flat_eager_arr (Flat+2arr+Eager)  |    76.90ms |  92,497,162 | 133,345,792B |  6,969,030 | 127 | 121.67ms | 534.99ms | 603.59ms (144,971,532) | 185.51ms
+e2_flat_bf32 (Flat+2ref+Lazy+BinF32) |    74.43ms |  86,177,645 | 144,266,136B |  8,334,076 | 137 | 109.92ms | 599.87ms | 615.55ms (135,694,353) | 220.41ms
+e2_nested (Num(cl_real)+2arr+Eager)  |   136.30ms | 107,966,168 | 201,167,256B | 11,207,872 | 191 | 141.71ms | 739.86ms | 768.52ms (171,670,691) | 212.68ms
+
+Per-kernel Tier-2 breakdown (ns / instructions):
+  e2_flat_lazy_ref:  fib=23.72ms (45.77M) | sumdf=1.15ms (1.30M) | sumsf= 7.37ms ( 1.50M) | nrev= 7.89ms ( 5.70M) | deriv=20.19ms (18.05M) | eq=1.42ms (4.00M)
+  e2_flat_eager_ref: fib=25.47ms (45.77M) | sumdf=1.58ms (1.30M) | sumsf= 6.11ms ( 1.50M) | nrev= 6.38ms ( 8.49M) | deriv=19.66ms (24.57M) | eq=1.01ms (4.40M)
+  e2_flat_eager_arr: fib=25.13ms (45.77M) | sumdf=1.53ms (1.30M) | sumsf= 7.57ms ( 1.50M) | nrev=16.07ms (10.41M) | deriv=35.99ms (29.11M) | eq=1.02ms (4.40M)
+  e2_flat_bf32:      fib=19.70ms (45.77M) | sumdf=1.04ms (1.30M) | sumsf=15.85ms (11.35M) | nrev= 5.96ms ( 5.70M) | deriv=16.37ms (18.05M) | eq=1.08ms (4.00M)
+  e2_nested:         fib=47.35ms (60.58M) | sumdf=1.03ms (1.60M) | sumsf= 3.20ms ( 1.80M) | nrev=21.90ms (10.47M) | deriv=46.15ms (29.11M) | eq=1.04ms (4.40M)
+
+External Common Lisp Oracles (ref_e2.lisp, identical workload, median wall ms incl. startup):
+  sbcl 2.2.9:            190.79ms (checksum=10007062312)
+  clisp 2.49.93 (-ansi): 6367.58ms (checksum=10007062312)
+
+-> Decision D20:
+   (1) Flat Fixnum, SFloat, and DFloat constructors directly on cl_val (nested Num costs +41.5%
+       Tier-2 ins, +39.4% allocated bytes, +54 GCs, and 2.49x slower wall time);
+   (2) Cons as 2 refs (cl_val ref * cl_val ref) rather than 2-slot array (2-slot array slows
+       car/cdr-heavy deriv by 1.83x in Tier 2 due to array allocation and bounds checks);
+   (3) Lazy obj_id assigned on demand via GC-safe side table on eq/eql hashing & cycles (eager
+       obj_id costs +12.7% ins, +10.92 MB, and +10 GCs across normal consing);
+   (4) Use VM primitive real_to_single (via Basis Real32.fromLarge) for SINGLE-FLOAT arithmetic
+       rounding (7.57x fewer ins and 2.15x faster than pure-SML BinaryFloat rounding on sumsf),
+       retaining lib/binary BinaryFloat for binary32 stream I/O.
+
+========================================================================
+EXPERIMENT E3: Multiple-Values Return Protocol (Settles D21)
+========================================================================
+Workload: single-value sum(200k)x5 + floor(i+17,7)x200k + gethash(val,found-p)x200k + values4(i)x50k
+Checksum (all 3 variants, -O2, -O0, stack, runeopt, sbcl, clisp): 107874357148
+
+Variant                                | Tier2 wall | Tier2 ins  | Bytes alloc | Objects   | GCs | Tier1   | Tier0    | Stack (ins)          | runeopt
+---------------------------------------|------------|------------|-------------|-----------|-----|---------|----------|----------------------|--------
+e3_mv_carrier (MultiVal vector)        |    31.29ms | 24,200,770 | 37,601,712B | 1,800,067 |  35 | 54.29ms | 143.09ms | 171.61ms (41,251,157)| 57.29ms
+e3_mv_sidebuf (Primary + mv_buf)       |    15.25ms | 26,600,779 |  8,002,024B |   500,070 |   7 | 27.52ms | 112.24ms | 161.49ms (40,701,166)| 35.59ms
+e3_mv_fused (Primary + mv_buf + fuse)  |    10.34ms | 15,150,772 |      1,712B |        67 |   0 | 22.67ms |  74.32ms |  91.02ms (24,051,159)| 28.24ms
+
+Per-kernel Tier-2 breakdown (ns / instructions):
+  e3_mv_carrier: sum1=1.52ms (8.00M) | floor2=12.49ms (6.80M) | gethash2=12.05ms (6.60M) | mv4=3.88ms (2.80M)
+  e3_mv_sidebuf: sum1=1.51ms (8.00M) | floor2= 3.53ms (7.40M) | gethash2= 2.53ms (7.60M) | mv4=1.93ms (3.60M)
+  e3_mv_fused:   sum1=2.88ms (8.00M) | floor2= 2.09ms (3.00M) | gethash2= 0.93ms (4.15M) | mv4=0.31ms (0.95M)
+
+External Common Lisp Oracles (ref_e3.lisp, identical workload, median wall ms incl. startup):
+  sbcl 2.2.9:            118.57ms (checksum=107874357148)
+  clisp 2.49.93 (-ansi): 3701.35ms (checksum=107874357148)
+
+-> Decision D21: Direct primary cl_val return + global (mv_count : int ref, mv_buf : cl_val array)
+   side-buffer paired with ClOpt MV fusion for known multiple-value-bind / nth-value sites:
+   single-value calls pay zero MV overhead; unfused multi-value calls cut heap allocation by
+   -78.7% (-29.6 MB, 5x fewer GCs) and run 2.05x faster in Tier 2 than MultiVal vector carriers;
+   MV fusion eliminates virtually all heap allocation (1,712 B, 0 GCs) and cuts Tier-2 wall by 3.03x.
+
+========================================================================
+EXPERIMENT E4: SPECIAL Binding & CLOS Dispatch Cache (Settles D22)
+========================================================================
+Workload: Gabriel stak(18,12,6)x10 + CLOS 2-arg collide mono(200k) + CLOS 2-arg collide poly4(200k)
+Checksum (all 3 variants, -O2, -O0, stack, runeopt, sbcl, clisp): 9500070
+
+Variant                              | Tier2 wall | Tier2 ins   | Bytes alloc | Objects   | GCs | Tier1    | Tier0     | Stack (ins)            | runeopt
+-------------------------------------|------------|-------------|-------------|-----------|-----|----------|-----------|------------------------|---------
+e4_deep_mono1 (Deep alist + 1-IC)    |   116.40ms | 293,589,676 | 70,667,344B | 2,308,380 |  67 | 331.53ms | 1363.98ms | 1520.34ms (467,286,688)| 425.54ms
+e4_shallow_mono1 (Shallow + 1-IC)    |    20.90ms |  35,943,634 |  9,602,208B |   400,097 |   9 |  37.02ms |  195.31ms |  293.88ms ( 66,617,109)|  87.51ms
+e4_shallow_pic4 (Shallow + 4-PIC)    |    25.79ms |  34,643,782 |  9,602,408B |   400,099 |   9 |  40.06ms |  197.34ms |  220.61ms ( 59,317,447)|  59.36ms
+
+Per-kernel Tier-2 breakdown (ns / instructions):
+  e4_deep_mono1:    stak=121.53ms (273.39M) | clos_mono=4.80ms (7.00M) | clos_poly4=6.04ms (13.20M)
+  e4_shallow_mono1: stak=  9.85ms ( 15.74M) | clos_mono=3.66ms (7.00M) | clos_poly4=4.45ms (13.20M)
+  e4_shallow_pic4:  stak= 13.78ms ( 15.74M) | clos_mono=4.48ms (7.80M) | clos_poly4=4.68ms (11.10M)
+
+External Common Lisp Oracles (ref_e4.lisp, identical workload, median wall ms incl. startup):
+  sbcl 2.2.9:            162.98ms (checksum=9500070)
+  clisp 2.49.93 (-ansi): 16634.20ms (checksum=9500070)
+
+-> Decision D22:
+   (1) Shallow-bound sym.val ref with dynamic unwind trail on SPECIAL variables (17.4x fewer
+       stak instructions, 8.8–12.3x faster wall time, and 0 stak heap allocations vs. 61.1 MB /
+       58 GCs for deep alist);
+   (2) 4-entry polymorphic class-wrapper inline cache (PIC4) with method-table fallback for CLOS
+       generic functions (hits 100% on both monomorphic and 4-way polymorphic sites, cutting
+       4-way polymorphic dispatch instructions by -15.9% over 1-entry MIC1 while cutting
+       runevm-stack wall by 24.9% and runeopt native wall by 32.2%).

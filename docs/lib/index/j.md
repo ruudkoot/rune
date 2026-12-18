@@ -1,6 +1,6 @@
 # Index: J
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [d](d.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) **j** [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [d](d.md) [ea-eo](ea-eo.md) [ep-ez](ep-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) **j** [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `jacobiP` (val): [REAL_INF](../realinf/sig/REAL_INF.md#val-jacobip) (`realinf`), [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-jacobip) (`realinf`)
 - `jacobiTheta` (val): [COMPLEX_INF](../realinf/sig/COMPLEX_INF.md#val-jacobitheta) (`realinf`), [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-jacobitheta) (`realinf`)
@@ -20,7 +20,7 @@
 - `JInput` (con): [FOL](../logic/sig/FOL.md#con-jinput) (`logic`)
 - `JL` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-jl) (`unicode`)
 - `job` (type): [SCHEDULER](../test/runner/sig/SCHEDULER.md#type-job) (`test/runner`)
-- `join` (val): [CORE_UNITS](../language/haskell/sig/CORE_UNITS.md#val-join) (`language/haskell`), [HS_LINT](../language/haskell/sig/HS_LINT.md#val-join) (`language/haskell`), [HS_SOURCE](../language/haskell/sig/HS_SOURCE.md#val-join) (`language/haskell`), [OPTION](../basis/sig/OPTION.md#val-join) (`basis`), [PL_SOURCE](../language/prolog/sig/PL_SOURCE.md#val-join) (`language/prolog`), [SCM_SOURCE](../language/scheme/sig/SCM_SOURCE.md#val-join) (`language/scheme`), [UDP](../net/sig/UDP.md#val-join) (`net`)
+- `join` (val): [CL_SOURCE](../language/lisp/sig/CL_SOURCE.md#val-join) (`language/lisp`), [CORE_UNITS](../language/haskell/sig/CORE_UNITS.md#val-join) (`language/haskell`), [HS_LINT](../language/haskell/sig/HS_LINT.md#val-join) (`language/haskell`), [HS_SOURCE](../language/haskell/sig/HS_SOURCE.md#val-join) (`language/haskell`), [OPTION](../basis/sig/OPTION.md#val-join) (`basis`), [PL_SOURCE](../language/prolog/sig/PL_SOURCE.md#val-join) (`language/prolog`), [SCM_SOURCE](../language/scheme/sig/SCM_SOURCE.md#val-join) (`language/scheme`), [UDP](../net/sig/UDP.md#val-join) (`net`)
 - `Opt.join` (val): [NET_SYS](../basis/sig/NET_SYS.md#val-opt.join) (`basis`)
 - `join_kind` (type): [REL_PLAN](../relation/sig/REL_PLAN.md#type-join_kind) (`relation`), [SQLITE_SQL](../sqlite/sig/SQLITE_SQL.md#type-join_kind) (`sqlite`)
 - `join_state` (type): [REL_IVM](../relation/sig/REL_IVM.md#type-join_state) (`relation`)

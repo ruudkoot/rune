@@ -1,0 +1,163 @@
+(* Experiment E3c: Primary + (mv_count, mv_buf) Side-Buffer WITH ClOpt MV Fusion.
+   Known multiple-value-bind over floor/gethash/values4 fuses directly via
+   continuation / unboxed join without touching mv_buf or mv_count!
+   Used with E3a/E3b to settle D21. *)
+
+(datatype clval ()
+  (0 "Nil")
+  (1 "T")
+  (2 "Fixnum" : int))
+
+(val gNil : clval (return (con0 0 : clval)))
+(val gT : clval (return (con0 1 : clval)))
+
+(funs
+  (fn gtoInt ((v1_v : clval)) : int "to_int"
+    (case v1_v
+      (2 (return (decon 2 v1_v : clval)))
+      (else (return 0))))
+
+  (* Kernel 1: Single-value sum(200k) x 5 — zero MV overhead *)
+  (fn gsum1 ((v3_i : int) (v3_n : int) (v3_acc : int)) : clval "sum_1val"
+    (let (v3_done : bool) (prim int_gt v3_i v3_n : (int * int) -> bool)
+    (if v3_done
+      (return (con 2 v3_acc : clval))
+      (let (v3_acc1 : int) (prim int_add v3_acc v3_i : (int * int) -> int)
+      (let (v3_i1 : int) (prim int_add v3_i 1 : (int * int) -> int)
+      (return (app gsum1 v3_i1 v3_n v3_acc1)))))))
+
+  (fn grunSum ((v4_rep : int) (v4_acc : int)) : int "run_sum"
+    (let (v4_done : bool) (prim int_le v4_rep 0 : (int * int) -> bool)
+    (if v4_done
+      (return v4_acc)
+      (let (v4_res : clval) (app gsum1 1 200000 0)
+      (let (v4_vi : int) (app gtoInt v4_res)
+      (let (v4_s : int) (prim int_add v4_acc v4_vi : (int * int) -> int)
+      (let (v4_rep1 : int) (prim int_sub v4_rep 1 : (int * int) -> int)
+      (return (app grunSum v4_rep1 v4_s)))))))))
+
+  (* Kernel 2: Fused 2-value floor(a, b) via direct continuation *)
+  (fn grunFloor ((v6_i : int) (v6_n : int) (v6_acc : int)) : int "run_floor"
+    (let (v6_done : bool) (prim int_gt v6_i v6_n : (int * int) -> bool)
+    (if v6_done
+      (return v6_acc)
+      (let (v6_num : int) (prim int_add v6_i 17 : (int * int) -> int)
+      (let (v6_q : int) (prim int_div v6_num 7 : (int * int) -> int)
+      (let (v6_r : int) (prim int_mod v6_num 7 : (int * int) -> int)
+      (let (v6_qr : int) (prim int_add v6_q v6_r : (int * int) -> int)
+      (let (v6_s : int) (prim int_add v6_acc v6_qr : (int * int) -> int)
+      (let (v6_i1 : int) (prim int_add v6_i 1 : (int * int) -> int)
+      (return (app grunFloor v6_i1 v6_n v6_s)))))))))))
+
+  (* Kernel 3: Fused 2-value gethash(key, tbl) via join/jump *)
+  (fn grunGethash ((v8_i : int) (v8_n : int) (v8_tbl : int array) (v8_acc : int)) : int "run_gethash"
+    (let (v8_done : bool) (prim int_gt v8_i v8_n : (int * int) -> bool)
+    (if v8_done
+      (return v8_acc)
+      (let (v8_idx : int) (prim int_mod v8_i 32 : (int * int) -> int)
+      (let (v8_slot : int) (prim array_sub v8_tbl v8_idx : (int array * int) -> int)
+      (let (v8_found : bool) (prim int_ge v8_slot 0 : (int * int) -> bool)
+      (join jgh ((v8_add : int))
+        (let (v8_s : int) (prim int_add v8_acc v8_add : (int * int) -> int)
+        (let (v8_i1 : int) (prim int_add v8_i 1 : (int * int) -> int)
+        (return (app grunGethash v8_i1 v8_n v8_tbl v8_s))))
+      (if v8_found
+        (jump jgh v8_slot)
+        (jump jgh 1)))))))))
+
+  (* Kernel 4: Fused 4-value values4(i) *)
+  (fn grunMV4 ((v10_i : int) (v10_n : int) (v10_acc : int)) : int "run_mv4"
+    (let (v10_done : bool) (prim int_gt v10_i v10_n : (int * int) -> bool)
+    (if v10_done
+      (return v10_acc)
+      (let (v10_a : int) (prim int_add v10_i 1 : (int * int) -> int)
+      (let (v10_b : int) (prim int_add v10_i 2 : (int * int) -> int)
+      (let (v10_c : int) (prim int_add v10_i 3 : (int * int) -> int)
+      (let (v10_d : int) (prim int_add v10_i 4 : (int * int) -> int)
+      (let (v10_s01 : int) (prim int_add v10_a v10_b : (int * int) -> int)
+      (let (v10_s23 : int) (prim int_add v10_c v10_d : (int * int) -> int)
+      (let (v10_sum : int) (prim int_add v10_s01 v10_s23 : (int * int) -> int)
+      (let (v10_acc1 : int) (prim int_add v10_acc v10_sum : (int * int) -> int)
+      (let (v10_next : int) (prim int_add v10_i 1 : (int * int) -> int)
+      (return (app grunMV4 v10_next v10_n v10_acc1))))))))))))))
+
+  (fn ginitTbl ((v11_tbl : int array) (v11_i : int)) : unit "init_tbl"
+    (let (v11_done : bool) (prim int_ge v11_i 32 : (int * int) -> bool)
+    (if v11_done
+      (return ())
+      (let (v11_rem : int) (prim int_mod v11_i 2 : (int * int) -> int)
+      (let (v11_even : bool) (prim imm_eq v11_rem 0 : (int * int) -> bool)
+      (join jv ((v11_v : int))
+        (let (v11_u : unit) (prim array_update v11_tbl v11_i v11_v : (int array * int * int) -> unit)
+        (let (v11_i1 : int) (prim int_add v11_i 1 : (int * int) -> int)
+        (return (app ginitTbl v11_tbl v11_i1))))
+      (if v11_even
+        (let (v11_m : int) (prim int_mul v11_i 10 : (int * int) -> int)
+        (jump jv v11_m))
+        (jump jv ~1))))))))
+
+  (fn gprintKV ((v12_k : string) (v12_v : int)) : unit "print_kv"
+    (let (v12_s1 : string) (prim int_to_string v12_v : int -> string)
+    (let (v12_s2 : string) (prim string_concat v12_k v12_s1 : (string * string) -> string)
+    (let (v12_s3 : string) (prim string_concat v12_s2 "\n" : (string * string) -> string)
+    (return (prim print v12_s3 : string -> unit))))))
+)
+
+(val gMain : unit
+  (let (v13_G0 : int) (prim rt_collections () : unit -> int)
+  (let (v13_tbl : int array) (prim array_new 32 ~1 : (int * int) -> int array)
+  (let (v13_u0 : unit) (app ginitTbl v13_tbl 0)
+
+  (let (v13_SI0 : int) (prim rt_instructions () : unit -> int)
+  (let (v13_ST0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v13_C1 : int) (app grunSum 5 0)
+  (let (v13_ST1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v13_SI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (v13_FI0 : int) (prim rt_instructions () : unit -> int)
+  (let (v13_FT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v13_C2 : int) (app grunFloor 1 200000 0)
+  (let (v13_FT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v13_FI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (v13_GI0 : int) (prim rt_instructions () : unit -> int)
+  (let (v13_GT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v13_C3 : int) (app grunGethash 1 200000 v13_tbl 0)
+  (let (v13_GT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v13_GI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (v13_MI0 : int) (prim rt_instructions () : unit -> int)
+  (let (v13_MT0 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v13_C4 : int) (app grunMV4 1 50000 0)
+  (let (v13_MT1 : int) (prim rt_clock_ns () : unit -> int)
+  (let (v13_MI1 : int) (prim rt_instructions () : unit -> int)
+
+  (let (v13_G1 : int) (prim rt_collections () : unit -> int)
+  (let (v13_GCs : int) (prim int_sub v13_G1 v13_G0 : (int * int) -> int)
+
+  (let (v13_S12 : int) (prim int_add v13_C1 v13_C2 : (int * int) -> int)
+  (let (v13_S34 : int) (prim int_add v13_C3 v13_C4 : (int * int) -> int)
+  (let (v13_Chk : int) (prim int_add v13_S12 v13_S34 : (int * int) -> int)
+
+  (let (v13_SDT : int) (prim int_sub v13_ST1 v13_ST0 : (int * int) -> int)
+  (let (v13_SDI : int) (prim int_sub v13_SI1 v13_SI0 : (int * int) -> int)
+  (let (v13_FDT : int) (prim int_sub v13_FT1 v13_FT0 : (int * int) -> int)
+  (let (v13_FDI : int) (prim int_sub v13_FI1 v13_FI0 : (int * int) -> int)
+  (let (v13_GDT : int) (prim int_sub v13_GT1 v13_GT0 : (int * int) -> int)
+  (let (v13_GDI : int) (prim rt_instructions () : unit -> int)
+  (let (v13_GDI2 : int) (prim int_sub v13_GDI v13_GI0 : (int * int) -> int)
+  (let (v13_MDT : int) (prim int_sub v13_MT1 v13_MT0 : (int * int) -> int)
+  (let (v13_MDI : int) (prim int_sub v13_MI1 v13_MI0 : (int * int) -> int)
+
+  (let (v13_P0 : unit) (prim print "=== E3c: Side-Buffer + MV Fusion ===\n" : string -> unit)
+  (let (v13_P1 : unit) (app gprintKV "checksum=" v13_Chk)
+  (let (v13_P2 : unit) (app gprintKV "gcs=" v13_GCs)
+  (let (v13_P3 : unit) (app gprintKV "sum1_ns=" v13_SDT)
+  (let (v13_P4 : unit) (app gprintKV "sum1_ins=" v13_SDI)
+  (let (v13_P5 : unit) (app gprintKV "floor2_ns=" v13_FDT)
+  (let (v13_P6 : unit) (app gprintKV "floor2_ins=" v13_FDI)
+  (let (v13_P7 : unit) (app gprintKV "gethash2_ns=" v13_GDT)
+  (let (v13_P8 : unit) (app gprintKV "gethash2_ins=" v13_GDI2)
+  (let (v13_P9 : unit) (app gprintKV "mv4_ns=" v13_MDT)
+  (return (app gprintKV "mv4_ins=" v13_MDI)))))))))))))))))))))))))))))))))))))))))))))))))
+)

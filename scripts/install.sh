@@ -71,6 +71,7 @@ libdir=$destdir$prefix/lib/rune
 rhclibdir=$destdir$prefix/lib/rhc
 rprologlibdir=$destdir$prefix/lib/rprolog
 rschemelibdir=$destdir$prefix/lib/rscheme
+rlisplibdir=$destdir$prefix/lib/rlisp
 mandir=$destdir$prefix/share/man/man1
 bashdir=$destdir$prefix/share/bash-completion/completions
 zshdir=$destdir$prefix/share/zsh/site-functions
@@ -84,7 +85,7 @@ if [ "$uninstall" = 1 ]; then
         "$bindir/runeopt" "$bindir/runeopt-mlton" "$bindir/runeopt-smlnj-legacy" \
         "$bindir/runeopt-smlnj-dev" "$bindir/runeopt-polyml" "$bindir/runeopt-mlkit" \
         "$bindir/runeffi" "$bindir/runeffi-mlton" "$bindir/runeffi-polyml" \
-        "$bindir/rhc" "$bindir/rprolog" "$bindir/rscheme" \
+        "$bindir/rhc" "$bindir/rprolog" "$bindir/rscheme" "$bindir/rlisp" \
         "$bindir/rune-repl" "$bindir/rune-dap" "$bindir/rune-kernel"
   [ -d "$libdir" ] && chmod -R u+w "$libdir"   # the frozen Basis is read-only
   rm -rf "$libdir"
@@ -94,6 +95,8 @@ if [ "$uninstall" = 1 ]; then
   rm -rf "$rprologlibdir"
   [ -d "$rschemelibdir" ] && chmod -R u+w "$rschemelibdir"
   rm -rf "$rschemelibdir"
+  [ -d "$rlisplibdir" ] && chmod -R u+w "$rlisplibdir"
+  rm -rf "$rlisplibdir"
   rm -f "$mandir/rune.1" "$mandir/runevm-stack.1" "$mandir/runevm.1" "$mandir/runedoc.1" "$mandir/runeopt.1"
   rm -f "$bashdir/rune" "$bashdir/runedoc" "$bashdir/runeopt"
   rm -f "$zshdir/_rune" "$zshdir/_runevm" "$zshdir/_runedoc" "$zshdir/_runeopt"
@@ -387,6 +390,82 @@ if [ -e "$root/bin/rscheme.rbc" ] && [ -e "$root/share/rscheme/r7rs/scheme/base.
   rscheme=rscheme
 fi
 
+# rlisp, the Common Lisp compiler and interpreter, when it is built (make rlisp),
+# with its Common Lisp library, frozen SML support, eval, stdlib, and snapshot layers.
+rlisp=""
+if [ -e "$root/bin/rlisp.rbc" ] && [ -e "$root/share/rlisp/ansi/boot.lisp" ]; then
+  [ -d "$rlisplibdir" ] && chmod -R u+w "$rlisplibdir"
+  rm -rf "$rlisplibdir"
+  mkdir -p "$rlisplibdir"
+  copy "$root/bin/rlisp.rbc" "$rlisplibdir/rlisp.rbc" 644
+  (cd "$root/share/rlisp" && find . ! -path . \( -name '.*' -o -name MLB -o -name __pycache__ -o -name node_modules \) -prune -o -type f ! -name '.*' ! -name '*.rbc' ! -name '*.tmp-*' -print | sed 's|^\./||' | sort) | while IFS= read -r f; do
+    mkdir -p "$(dirname "$rlisplibdir/$f")"
+    copy "$root/share/rlisp/$f" "$rlisplibdir/$f" 644
+  done
+  if [ -d "$root/bin/rlisp.support.layer" ]; then
+    mkdir -p "$rlisplibdir/rlisp.support.layer"
+    for sub in registers stack; do
+      if [ -d "$root/bin/rlisp.support.layer/$sub" ]; then
+        cp -R "$root/bin/rlisp.support.layer/$sub" "$rlisplibdir/rlisp.support.layer/$sub"
+      fi
+    done
+    find "$rlisplibdir/rlisp.support.layer" -type f \( -name '.*' -o -name '*.tmp-*' \) -exec rm -f {} +
+    for u in "$rlisplibdir/rlisp.support.layer"/*/units; do
+      [ -f "$u" ] || continue
+      sed 's|.*/||' "$u" > "$u.tmp" && mv "$u.tmp" "$u"
+    done
+    find "$rlisplibdir/rlisp.support.layer" -type f -exec chmod 444 {} +
+  fi
+  if [ -d "$root/bin/rlisp.eval.layer" ]; then
+    mkdir -p "$rlisplibdir/rlisp.eval.layer"
+    for sub in registers stack; do
+      if [ -d "$root/bin/rlisp.eval.layer/$sub" ]; then
+        cp -R "$root/bin/rlisp.eval.layer/$sub" "$rlisplibdir/rlisp.eval.layer/$sub"
+      fi
+    done
+    find "$rlisplibdir/rlisp.eval.layer" -type f \( -name '.*' -o -name '*.tmp-*' \) -exec rm -f {} +
+    for u in "$rlisplibdir/rlisp.eval.layer"/*/units; do
+      [ -f "$u" ] || continue
+      sed 's|.*/||' "$u" > "$u.tmp" && mv "$u.tmp" "$u"
+    done
+    find "$rlisplibdir/rlisp.eval.layer" -type f -exec chmod 444 {} +
+  fi
+  if [ -d "$root/bin/rlisp.stdlib.layer" ]; then
+    mkdir -p "$rlisplibdir/rlisp.stdlib.layer"
+    (cd "$root/bin/rlisp.stdlib.layer" && find . ! -path . -name '.*' -prune -o -type f ! -name '.*' ! -name '*.tmp-*' -print | sed 's|^\./||' | sort) | while IFS= read -r f; do
+      mkdir -p "$(dirname "$rlisplibdir/rlisp.stdlib.layer/$f")"
+      copy "$root/bin/rlisp.stdlib.layer/$f" "$rlisplibdir/rlisp.stdlib.layer/$f" 444
+    done
+    for u in "$rlisplibdir/rlisp.stdlib.layer"/*/units; do
+      [ -f "$u" ] || continue
+      chmod u+w "$u"
+      sed 's|.*/||' "$u" > "$u.tmp" && mv "$u.tmp" "$u"
+      chmod 444 "$u"
+    done
+  fi
+  if [ -d "$root/bin/rlisp.layer" ]; then
+    for cfg in "$root/bin/rlisp.layer"/*; do
+      [ -d "$cfg" ] && [ ! -L "$cfg" ] || continue
+      name=${cfg##*/}
+      case "$name" in memo|steps|.*) continue ;; esac
+      (cd "$cfg" && find . -type f ! -name '*.tmp-*' -print | sed 's|^\./||' | sort) | while IFS= read -r f; do
+        mkdir -p "$(dirname "$rlisplibdir/rlisp.layer/$name/$f")"
+        copy "$cfg/$f" "$rlisplibdir/rlisp.layer/$name/$f" 444
+      done
+    done
+  fi
+  printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
+    'l="$d/../lib/rlisp"' \
+    '[ -d "$l/rlisp.layer" ] && set -- --snapshot "$l/rlisp.layer" "$@"' \
+    '[ -d "$l/rlisp.stdlib.layer" ] && set -- --stdlib "$l/rlisp.stdlib.layer" "$@"' \
+    '[ -d "$l/rlisp.eval.layer" ] && set -- --eval-support "$l/rlisp.eval.layer" "$@"' \
+    '[ -d "$l/rlisp.support.layer" ] && set -- --support "$l/rlisp.support.layer" "$@"' \
+    "exec \"\$d/runevm\" --heap-size $heap \"\$l/rlisp.rbc\" --share \"\$l\" \"\$@\"" \
+    > "$bindir/rlisp"
+  chmod 755 "$bindir/rlisp"
+  rlisp=rlisp
+fi
+
 # runedoc, when it is built (Rune-only).
 doc=""
 if [ -e "$root/bin/runedoc.rbc" ]; then
@@ -505,7 +584,7 @@ if [ -n "$opt" ]; then
   copy "$root/share/completions/_runeopt" "$zshdir/_runeopt" 644
 fi
 
-echo "installed $installed${doc:+, runedoc}${opt:+, runeopt}${rhc:+, rhc}${rprolog:+, rprolog}${rscheme:+, rscheme}${repl:+, $repl}, runevm and runevm-stack in $prefix/bin, the basis library in $prefix/lib/rune"
+echo "installed $installed${doc:+, runedoc}${opt:+, runeopt}${rhc:+, rhc}${rprolog:+, rprolog}${rscheme:+, rscheme}${rlisp:+, rlisp}${repl:+, $repl}, runevm and runevm-stack in $prefix/bin, the basis library in $prefix/lib/rune"
 if sml=$(sml_for_host "$host"); then
   echo "note: rune-$host runs with $sml"
 fi

@@ -25,6 +25,7 @@ struct
     | command ["scenario-dist-ffi"] = SOME (protect DistChecks.ffiArchives)
     | command ["scenario-dist-rhc"] = SOME (protect DistChecks.rhcArchives)
     | command ["scenario-dist-rscheme"] = SOME (protect DistChecks.rschemeArchives)
+    | command ["scenario-dist-rlisp"] = SOME (protect DistChecks.rlispArchives)
     | command ["scenario-dist-metadata"] = SOME (protect DistChecks.rejectedMetadata)
     | command ["scenario-dist-installer"] = SOME (protect DistChecks.installer)
     | command ["scenario-dist-frozen"] = SOME (protect DistChecks.frozen)
@@ -50,7 +51,7 @@ struct
     @ (case args of
          c :: rest =>
            if String.isPrefix "scenario-dist" c
-           then ["bin/rhc", "bin/rscheme", "bin/rprolog", "bin/rune-repl", "bin/runeffi", "bin/runedoc", "bin/runeopt"]
+           then ["bin/rhc", "bin/rscheme", "bin/rlisp", "bin/rprolog", "bin/rune-repl", "bin/runeffi", "bin/runedoc", "bin/runeopt"]
            else if String.isPrefix "scenario-vscode" c then ["bin/runelsp.rbc", "bin/dist/runevm"]
            else if c = "scenario-install"
            then ["bin/rune-repl", "bin/rune-dap", "bin/rune-kernel"]
@@ -116,6 +117,7 @@ struct
               change of rhc's selects it (--component rhc, --changed) *)
            tagged ["component:rhc"] (job "rhc" ["scenario-dist-rhc"] ["scenarios/dist/prepare"] []),
            job "rscheme" ["scenario-dist-rscheme"] ["scenarios/dist/prepare"] [],
+           job "rlisp" ["scenario-dist-rlisp"] ["scenarios/dist/prepare"] [],
            job "metadata" ["scenario-dist-metadata"] ["scenarios/dist/prepare"] [],
            job "installer" ["scenario-dist-installer"] ["scenarios/dist/archives"] [],
            job "frozen" ["scenario-dist-frozen"] ["scenarios/dist/prepare"] [],
@@ -123,7 +125,7 @@ struct
            job "faults" ["scenario-archive-faults"] [] []]),
            tagged ["test-windows", "nightly", "windows", "vm"]
              (Test.requires ["windows-installer"]
-               (job "windows" ["scenario-dist-windows"] ["scenarios/dist/archives", "scenarios/dist/rhc", "scenarios/dist/rscheme"] []))]))
+               (job "windows" ["scenario-dist-windows"] ["scenarios/dist/archives", "scenarios/dist/rhc", "scenarios/dist/rscheme", "scenarios/dist/rlisp"] []))]))
         val vscode=tagged ["check","test-vscode","component:build","component:lsp","component:dist"]
           (Test.describe "vscode"
             [job "staging" ["scenario-vscode-stage"] [] [],

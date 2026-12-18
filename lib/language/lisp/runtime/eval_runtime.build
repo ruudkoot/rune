@@ -1,0 +1,22 @@
+libraries
+  collections
+  binary
+  unicode
+  digest
+  rational
+  math
+  bdd
+  random
+end
+
+use runtime.build
+use ../pkg/pkg.build
+use ../syntax/syntax.build
+use ../core/core.build
+use ../expand/expand.build
+
+files
+  cl_eval_bridge_sig.sml
+  cl_eval_bridge.sml
+  eval_entry.sml
+end

@@ -1,0 +1,10 @@
+(* Lisp-2 symbol descriptors and full ANSI Common Lisp Chapter 11 packages
+   for rlisp (docs/plans/language/lisp.md, M3).
+   Uses only collections and unicode provided by the parent build; zero
+   dependency on syntax, core, or runtime. *)
+files
+  cl_sym_sig.sml
+  cl_sym.sml
+  cl_package_sig.sml
+  cl_package.sml
+end

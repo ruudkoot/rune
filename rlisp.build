@@ -1,0 +1,32 @@
+(* rlisp, the ANSI Common Lisp compiler and interpreter
+   (docs/plans/language/lisp.md): its front end, ClCore IR, macroexpander,
+   runtime support layer, and stdlib manifest from lib/language/lisp, the
+   back-end layer from Mid on in lib/compiler/mid.build (which that library
+   names it a friend to use), 100% direct-style ClCore-to-Mid lowering in
+   lib/language/lisp/lower/lower.build, and its driver under src/rlisp.
+   src/rlisp/config.sml, rlisp's own version and identity, is written by
+   `scripts/gen-version.sh --config rlisp.plan src/rlisp/config.sml` so edits
+   to rlisp change its store identity independently of rune's.
+   Rune alone builds it (D17). *)
+libraries language/lisp unicode rational math bdd random collections binary digest terminal pretty end
+src/rlisp/config.sml
+use lib/compiler/mid.build
+use lib/language/lisp/lower/lower.build
+files
+  src/rlisp/options.sml
+  src/rlisp/iface.sml
+  src/rlisp/store.sml
+  src/rlisp/units.sml
+  src/rlisp/repl/repl_front.sml
+  src/rlisp/repl/repl_scan.sml
+  src/rlisp/repl/repl_session.sml
+  src/rlisp/repl/repl_highlight.sml
+  src/rlisp/repl/repl_complete.sml
+  src/rlisp/repl/repl_print.sml
+  src/rlisp/repl/repl_debug.sml
+  src/rlisp/repl/repl_commands.sml
+  src/rlisp/repl/repl_loop.sml
+  src/rlisp/driver.sml
+  src/rlisp/main.sml
+end
+src/main/rlisp-main.sml

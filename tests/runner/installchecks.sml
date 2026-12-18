@@ -26,10 +26,10 @@ struct
   fun execute dir label working input args =
     let val output = dir ^ "/" ^ label ^ ".out"
         val errors = dir ^ "/" ^ label ^ ".err"
-        val status = Children.exec {addressSpace = NONE, cpuTime = SOME 600,
+        val status = Children.exec {addressSpace = NONE, cpuTime = SOME 1800,
                                     fileSize = SOME (1024 * 1024 * 1024), core = SOME 0}
            (unsetEnv ["FORCE_COLOR", "CLICOLOR_FORCE"])
-           {cmd = args, dir = SOME working, stdin = input, stdout = output, stderr = errors, timeout = 600}
+           {cmd = args, dir = SOME working, stdin = input, stdout = output, stderr = errors, timeout = 1800}
     in {status = status, output = read output, errors = read errors} : Scenarios.result end
   fun installed name () =
     let val dir = run ^ "/install-checks/" ^ name
@@ -66,6 +66,7 @@ struct
         val () = need (not (List.exists (fn path =>
           String.isSubstring "/.cm/" path orelse String.isSubstring "/.rune/" path orelse String.isSubstring "/.rhc/" path
           orelse String.isSubstring "/.rprolog/" path orelse String.isSubstring "/.rscheme/" path
+          orelse String.isSubstring "/.rlisp/" path
           orelse String.isSubstring "/MLB/" path orelse String.isSubstring "/__pycache__/" path) (files (prefix ^ "/lib"))),
           "installed libraries contain build or cache artifacts")
         val versionLine = valOf (List.find (String.isPrefix "#define RUNE_VERSION ") (lines (read (fromRoot "runtime/version.h"))))
@@ -140,6 +141,20 @@ struct
         val () = need (String.isSubstring "cached" (#errors scmCompiled) orelse String.isSubstring "cached" (#output scmCompiled),
                        "installed rscheme did not take R7RS library units from rscheme.layer")
         val () = Scenarios.output (command "rscheme-run" "" [bin ^ "/runevm", "hello-scm.rbc"]) "42\n"
+        val () = need (exists (bin ^ "/rlisp") andalso exists (prefix ^ "/lib/rlisp/rlisp.rbc")
+                       andalso isDir (prefix ^ "/lib/rlisp/rlisp.support.layer")
+                       andalso isDir (prefix ^ "/lib/rlisp/rlisp.eval.layer")
+                       andalso isDir (prefix ^ "/lib/rlisp/rlisp.stdlib.layer")
+                       andalso isDir (prefix ^ "/lib/rlisp/rlisp.layer"),
+                       "installed rlisp launcher, bytecode, or layers are missing")
+        val () = Scenarios.output (command "rlisp-eval" "" [bin ^ "/rlisp", "--no-store", "-e", "(+ 20 22)"]) "42\n"
+        val () = Scenarios.output (command "rlisp-ext" ""
+          [bin ^ "/rlisp", "--ext=mop", "--no-store", "-e", "(class-name (find-class 'standard-class))"]) "STANDARD-CLASS\n"
+        val () = write (work ^ "/hello-cl.lisp", "(format t \"~D~%\" (+ 20 22))\n")
+        val () = Scenarios.success (command "rlisp-compile" ""
+          [bin ^ "/rlisp", "--show-units", "--store", dir ^ "/rlisp-own-store", "hello-cl.lisp", "-o", "hello-cl.rbc"])
+        val () = Scenarios.bytecode (work ^ "/hello-cl.rbc")
+        val () = Scenarios.output (command "rlisp-run" "" [bin ^ "/runevm", "hello-cl.rbc"]) "42\n"
         val () = Scenarios.success (install true)
         val () = need (null (files stage), "uninstall left staged files")
     in say ("PASS install/" ^ name ^ "\n") end

@@ -173,6 +173,14 @@ share/rscheme/*	rscheme
 src/main/rscheme-main.sml	rscheme
 tests/scm/*	rscheme
 tests/runner/scm*	rscheme
+rlisp.build	rlisp
+rlisp.plan	rlisp
+src/rlisp/*	rlisp
+lib/language/lisp/*	rlisp
+share/rlisp/*	rlisp
+src/main/rlisp-main.sml	rlisp
+tests/cl/*	rlisp
+tests/runner/cl*	rlisp
 
 # ---- the tools: the language server, runedoc, the REPL and its protocols
 runelsp.build	lsp

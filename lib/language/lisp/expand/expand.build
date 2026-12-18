@@ -1,0 +1,14 @@
+(* ANSI Common Lisp lambda-list compiler, macroexpander, and invariant checker
+   for rlisp (docs/plans/language/lisp.md, M5).
+   Depends on pkg.build, syntax.build, and core.build. *)
+use ../pkg/pkg.build
+use ../syntax/syntax.build
+use ../core/core.build
+files
+  cl_lambda_list_sig.sml
+  cl_lambda_list.sml
+  cl_expand_sig.sml
+  cl_expand.sml
+  cl_expand_lint_sig.sml
+  cl_expand_lint.sml
+end

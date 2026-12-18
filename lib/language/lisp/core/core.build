@@ -1,0 +1,14 @@
+(* ClCore IR, S-expression codec, static validator, RLF1 FASL codec, and
+   direct-style reference interpreter (docs/plans/language/lisp.md, M6). *)
+files
+  cl_core_sig.sml
+  cl_core.sml
+  cl_core_text_sig.sml
+  cl_core_text.sml
+  cl_core_lint_sig.sml
+  cl_core_lint.sml
+  cl_fasl_sig.sml
+  cl_fasl.sml
+  cl_interp_sig.sml
+  cl_interp.sml
+end

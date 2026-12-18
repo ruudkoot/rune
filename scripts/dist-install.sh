@@ -105,6 +105,7 @@ libdir=$prefix/lib/rune
 rhclibdir=$prefix/lib/rhc
 rprologlibdir=$prefix/lib/rprolog
 rschemelibdir=$prefix/lib/rscheme
+rlisplibdir=$prefix/lib/rlisp
 [ -d "$libdir" ] && chmod -R u+w "$libdir"
 rm -rf "$libdir"
 [ -d "$rhclibdir" ] && chmod -R u+w "$rhclibdir"
@@ -113,6 +114,8 @@ rm -rf "$rhclibdir"
 rm -rf "$rprologlibdir"
 [ -d "$rschemelibdir" ] && chmod -R u+w "$rschemelibdir"
 rm -rf "$rschemelibdir"
+[ -d "$rlisplibdir" ] && chmod -R u+w "$rlisplibdir"
+rm -rf "$rlisplibdir"
 mkdir -p "$bindir" "$libdir"
 cp -R "$root/lib/rune/." "$libdir/"
 if [ -d "$root/lib/rhc" ]; then
@@ -126,6 +129,10 @@ fi
 if [ -d "$root/lib/rscheme" ]; then
   mkdir -p "$rschemelibdir"
   cp -R "$root/lib/rscheme/." "$rschemelibdir/"
+fi
+if [ -d "$root/lib/rlisp" ]; then
+  mkdir -p "$rlisplibdir"
+  cp -R "$root/lib/rlisp/." "$rlisplibdir/"
 fi
 cp "$src" "$bindir/runevm"
 chmod 755 "$bindir/runevm"
@@ -188,12 +195,24 @@ if [ -f "$rschemelibdir/rscheme.rbc" ]; then
     > "$bindir/rscheme"
   chmod 755 "$bindir/rscheme"
 fi
+if [ -f "$rlisplibdir/rlisp.rbc" ]; then
+  printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
+    'l="$d/../lib/rlisp"' \
+    '[ -d "$l/rlisp.layer" ] && set -- --snapshot "$l/rlisp.layer" "$@"' \
+    '[ -d "$l/rlisp.stdlib.layer" ] && set -- --stdlib "$l/rlisp.stdlib.layer" "$@"' \
+    '[ -d "$l/rlisp.eval.layer" ] && set -- --eval-support "$l/rlisp.eval.layer" "$@"' \
+    '[ -d "$l/rlisp.support.layer" ] && set -- --support "$l/rlisp.support.layer" "$@"' \
+    "exec \"\$d/runevm\" --heap-size $heap \"\$l/rlisp.rbc\" --share \"\$l\" \"\$@\"" \
+    > "$bindir/rlisp"
+  chmod 755 "$bindir/rlisp"
+fi
 
 tmp=$(mktemp)
 set -- "$bindir" "$libdir"
 [ -d "$rhclibdir" ] && set -- "$@" "$rhclibdir"
 [ -d "$rprologlibdir" ] && set -- "$@" "$rprologlibdir"
 [ -d "$rschemelibdir" ] && set -- "$@" "$rschemelibdir"
+[ -d "$rlisplibdir" ] && set -- "$@" "$rlisplibdir"
 find "$@" -type f ! -name DISTMANIFEST | while IFS= read -r file; do
   case "$file" in
     "$prefix"/*) printf '%s\n' "${file#"$prefix"/}" ;;

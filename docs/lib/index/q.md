@@ -1,6 +1,6 @@
 # Index: Q
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [d](d.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) **q** [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [d](d.md) [ea-eo](ea-eo.md) [ep-ez](ep-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) **q** [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `Q` (con): [CSS_VALUE](../css/sig/CSS_VALUE.md#con-q) (`css`)
 - `QCONID` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-qconid) (`language/haskell`)
@@ -51,6 +51,7 @@
 - `Quarantine` (con): [EXPECTATIONS](../test/runner/sig/EXPECTATIONS.md#con-quarantine) (`test/runner`)
 - `Quarantined` (con): [EXPECTATIONS](../test/runner/sig/EXPECTATIONS.md#con-quarantined) (`test/runner`)
 - `quarter` (val): [CIVIL_DATE](../calendar/sig/CIVIL_DATE.md#val-quarter) (`calendar`), [MIDI_BUILD](../midi/sig/MIDI_BUILD.md#val-quarter) (`midi`)
+- `quasiquoteSym` (val): [CL_READER](../language/lisp/sig/CL_READER.md#val-quasiquotesym) (`language/lisp`)
 - `quat` (type): [GEOM3D](../geom3d/sig/GEOM3D.md#type-quat) (`geom3d`)
 - `quatConj` (val): [GEOM3D](../geom3d/sig/GEOM3D.md#val-quatconj) (`geom3d`)
 - `quatFromAxisAngle` (val): [GEOM3D](../geom3d/sig/GEOM3D.md#val-quatfromaxisangle) (`geom3d`)

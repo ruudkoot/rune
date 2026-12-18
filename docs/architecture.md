@@ -505,6 +505,63 @@ integer scope sets and `ScmCoreText` transformers) and prebuilt into
 *rscheme's tests*) and `tests/lib/{unicode,rational}` (`make test-lib`;
 `unicode.case-fold` also runs across all six SML hosts in `make test-lib-hosts`).
 
+## rlisp
+
+rlisp, the ANSI Common Lisp compiler (26 ANSI X3.226-1994 chapters, 978
+`COMMON-LISP` symbols, and CLOS/AMOP) with five opt-in extensions
+(`--ext=mop`, `gray-streams`, `pln`, `extensible-sequences`, `os`, or
+`--extensions=modern`; `bordeaux-threads` and weak references are deferred)
+and built-in interactive REPL and restart-driven
+condition debugger ([rlisp.md](rlisp.md) for its use), is a fourth second-class
+language front end in the style of rhc, rprolog, and rscheme, built by Rune
+alone (`rlisp.build`, D17 of [plans/language/lisp.md](plans/language/lisp.md)):
+
+```text
+FILE.lisp ──► ClReader, ClReadtable ──► ClExpand ──► ClLibrary ──► ClCore ──► ClToMid ──► Mid ──► MidPipeline
+              UTF-8, readtables,        defmacro,    ANSI CL /     direct-    direct      MidLint (Rune's passes,
+              dispatch macros,          symbol/comp  opt-in ext    style IR,  lowering    MidText  Lower, a target,
+              sharp-eq (#n=/#n#),       macros,      stdlib &      ClCoreText                      Link.unitCode)
+              package-qualified syms    closures     packages      ClCoreLint                            ▲
+                                                                   ClInterp                              │
+                                                                   bin/rlisp.support.layer (always) ─────┤
+                                                                   bin/rlisp.eval.layer (eval/compile) ─┤
+                                                                   bin/rlisp.stdlib.layer (CL units) ────┘
+```
+
+**Where it joins.** Like rhc, rprolog, and rscheme, rlisp meets Rune's compiler
+at Mid (D3) through `lib/compiler/mid.build` (with `rlisp.build` and
+`tests/cl/abi/support_abi.build` listed in `friends` of
+`lib/compiler/library.build`) and a `Config` of its own (`src/rlisp/config.sml`
+over `rlisp.plan`), with **zero changes** to `Mid`, `Low`, the bytecodes, or
+the VM. Its `ClCore` IR and lowering are 100% direct-style using Rune's native
+closures and prompt/abort handlers (D1, D2).
+
+**The front end, `ClCore` IR, and driver.** `lib/language/lisp` holds the
+reusable Common Lisp compiler library in layered sub-builds (`library.build`):
+`pkg/pkg.build` (`ClSym`, `ClPackage`), `syntax/syntax.build` (`ClSource`,
+`ClReadtable`, `ClReader`, `ClPrint`), `core/core.build` (`ClCore`,
+`ClCoreText`, `ClCoreLint`, `ClFasl`, `ClInterp`), `expand/expand.build`
+(`ClLambdaList`, `ClExpand`, `ClExpandLint`), `runtime/runtime.build` (`ClVal`,
+`ClNum`, `ClEqual`, `ClSpecial`, `ClControl`, `ClArray`, `ClHashtab`,
+`ClSubtype`, `ClClosRt`, `ClPathname`, `ClStream`, `ClPrims`, `ClSupport`), and
+`library/cl_library.sml` (`ClLibrary`). `lower/lower.build` (`ClToMid`,
+`ClSupportAbi`) is used directly by friend build `rlisp.build` alongside
+`src/rlisp` (`ClOptions`, `ClIface`, `ClStore`, `ClUnits`, `ClDriver`,
+`ClMain`, and `src/rlisp/repl/*`). Common Lisp ANSI chapters and opt-in
+extension sources live under `share/rlisp/` (`ansi/` and `ext/`).
+
+**Four-layer packaging, snapshot, and units.** `make rlisp` precompiles
+`lib/language/lisp/runtime/support_entry.sml` into `bin/rlisp.support.layer`
+(`registers/` and `stack/`), precompiles `eval_runtime.build` into
+delta-filtered `bin/rlisp.eval.layer`, precompiles the `share/rlisp/ansi/*`
+stdlib units (`bin/rlisp.stdlib.layer` with `.cli` interfaces, `.rbu` objects,
+`base.rbl`/`base_eval.rbl` link manifests, and `stdlib.manifest`), and freezes
+cross-config unit entries into `bin/rlisp.layer`
+([units.md](units.md), *rlisp's units*).
+
+**Tests** are `tests/cl` (`make test-rlisp`; [testing.md](testing.md),
+*rlisp's tests*) and `tests/lib/{unicode,rational}` (`make test-lib`).
+
 ## Adding a language feature (checklist)
 
 1. Lexer/parser/AST as needed; elaboration (types + annotations); translation

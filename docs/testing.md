@@ -395,6 +395,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`, the old names of
 | `hs` | rhc's tests (*rhc's tests* below): its programs, round trips and conformance table, and the runner's own checks of that machinery |
 | `test-rprolog` | rprolog's tests (*rprolog's tests* below): unit suites, interactive REPL and debugger suites, support-layer ABI, ISO 13211-1..4 conformance, SWI-parity extensions, and conformance-table audit |
 | `test-rscheme` | rscheme's tests (*rscheme's tests* below): unit suites, support-layer ABI, interactive REPL and debugger suites, five-standard conformance suites, opt-in 18-SRFI suite, differential oracle runs, and conformance-table audit |
+| `test-rlisp` | rlisp's tests (*rlisp's tests* below): unit suites, support-layer ABI, interactive REPL and restart-debugger suites, ANSI Common Lisp, CLOS/AMOP, and opt-in extension conformance suites, differential oracle runs, and conformance-table audit |
 
 The profiles `vm`, `windows` and `portability` hold, almost all of them,
 tests the tag `check` does not, which the level campaign runs; `library`
@@ -530,7 +531,7 @@ tracked path matches. The components are:
 | `lang` | the programs of `tests/lang` and `tests/errors` and their files of expectations |
 | `basis`, `runtime`, `runtime/gc`, `runtime/register`, `runtime/jit`, `runtime/stack` | the Basis and its tests; the VM and its parts |
 | `opt-native`, `isa` | runeopt and native code; the description of the instruction sets |
-| `rhc`, `rprolog`, `rscheme` | each language: `src/NAME`, `lib/language/...`, `share/NAME`, its build file and its tests |
+| `rhc`, `rprolog`, `rscheme`, `rlisp` | each language: `src/NAME`, `lib/language/...`, `share/NAME`, its build file and its tests |
 | `lsp`, `doc`, `repl`, `ffi`, `perf`, `dist`, `hosts`, `windows` | the language server, runedoc and the documents, the REPL and its protocols, the foreign functions, the measurements, the distribution, the other compilers, Windows |
 | `test`, `runner` | `lib/test/unit` and `lib/test/property`; `lib/test/runner` |
 | each library | `lib/NAME` with a `library.build`, its tests and examples, by its name (`json`, `xml`, `terminal`, ...) |
@@ -597,7 +598,8 @@ generated programs of functors, `functors/*`, below;
 `incremental/*`; `tests/runner/protocols.sml`), and rhc's (`hs/*`, *rhc's
 tests* below; `tests/runner/hslang.sml`, `tests/runner/hsroundtrip.sml`,
 `tests/runner/hsconformance.sml`), and rprolog's (`pl/*`, *rprolog's tests*
-below), and rscheme's (`scm/*`, *rscheme's tests* below). Scenario and protocol policy
+below), and rscheme's (`scm/*`, *rscheme's tests* below), and rlisp's (`cl/*`,
+*rlisp's tests* below). Scenario and protocol policy
 is Standard ML. Heap, benchmark, native, terminal and low-level checks also
 have individual SML jobs. Make builds prerequisites; the three retained
 compatibility jobs for generated docs, benchmark coverage and ISA checks
@@ -3143,6 +3145,58 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   `E5`–`E7`; `bin/rune-external scmconf` runs external Scheme conformance and
   benchmark suites (`r4rs`, `r5rs`, `r6rs`, `r7rs`, `srfi`, `bench`, `all`).
 
+## rlisp's tests
+
+rlisp, the ANSI Common Lisp compiler and interactive REPL/debugger
+([rlisp.md](rlisp.md); [plans/language/lisp.md](plans/language/lisp.md)),
+has its suites under `tests/cl` (`tests/runner/clchecks.sml`) and shares reusable
+library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rlisp`
+(the tag `check`, with exhaustive engine/JIT stress and differential host oracle
+runs in `nightly`) and `make test-lib`:
+
+* **Compiler, runtime, subtypep, and store unit suites (`tests/cl/unit/`):**
+  `pkg_tests.sml` (packages, nicknames, package-local nicknames, shadowing,
+  export/use conflicts), `syntax_tests.sml` (readtables, dispatch macros, `#n=`/
+  `#n#` circular reader, numeric syntax, round-trip printer), `core_tests.sml`
+  (`ClCoreText`, `ClCoreLint`, `ClFasl`, direct-style `ClInterp` TCO/closures/
+  `tagbody`/`go`/`block`/`return-from`/`unwind-protect`), `expand_tests.sml`
+  (`defmacro`, compiler macros, symbol macros, destructuring lambda lists),
+  `runtime_tests.sml` (numeric tower, vectors/arrays, hashtables, pathnames,
+  streams, conditions/restarts), `subtypep_tests.sml` (`subtypep` / `typep`
+  subtyping lattice and `upgraded-array-element-type`), `lower_tests.sml`
+  (`ClToMid` direct lowering across `ClInterp`, `runevm`, `runevm-stack`, and
+  `runeopt`, with `@short` in `check`), `eval_layer_tests.sml` (on-demand
+  `bin/rlisp.eval.layer` linking for runtime `eval`/`compile`/`load`), and
+  `store_tests.sml` (`ClStore`, `.rlf` FASLs, `--verify-store`, `--whole` vs.
+  4-layer cache equivalence, with `@short` in `check`).
+* **Support-layer ABI verifier (`tests/cl/abi/support_abi.sml`):** Constructs
+  `ClVal.cl_val` values in SML and round-trips them across `Link.unitCode`
+  into compiled Common Lisp `Mid` code on both `bin/runevm` and
+  `bin/runevm-stack`.
+* **Interactive REPL and debugger suites (`tests/cl/repl/`):**
+  `repl_emulator.sml` drives headless `Emulator` over `LineEdit`, `ReplScan`,
+  `ReplHighlight`, `ReplComplete`, `ReplPrint`, `ReplCommands`, and `ReplDebug`;
+  `repl_transcript.sml` (with `@short` in `nightlyOnly`) tests `--basic` transcripts,
+  `,commands`, `*`/`**`/`***`/`/`/`+` history variables, restart-driven
+  condition debugger sub-REPLs (`,r`, `,bt`, `,eval`), and `*package*` prompts
+  (`CL-USER> `, `[1] Debug> `);
+  `repl_pty.sml` (gated on `pty`) exercises raw-mode PTY editing, `Ctrl-C`
+  interrupts, and debugger prompts.
+* **ANSI, CLOS, AMOP, opt-in extensions, and differential oracles:**
+  `tests/cl/{ansi,clos,mop,ext}/` run `@interp` smoke checks in `check`, and in
+  `nightly` enforce output agreement across `ClInterp`, `runevm` (Tiers 0/2,
+  `--jit=all`, `--jit-stress`, `--deopt-stress`), `-O0` vs. `-O2`, `runevm-stack`,
+  `runeopt` native code, and `--whole` vs. the 4-layer store, plus live
+  differential checks (`cl/oracles/*`, `nightly` + `host:{sbcl,clisp,ecl}`)
+  against `sbcl`, GNU `clisp -ansi`, and optional `ecl`.
+* **Conformance table, readings, and external runner (`tests/cl/`, `bin/rune-external clconf`):**
+  `cl/conformance-audit` validates `tests/cl/conformance.tsv`,
+  `tests/cl/deviations.tsv`, and `tests/cl/readings.md` (26 ANSI CL chapters,
+  978 `COMMON-LISP` symbols, AMOP, and 5 opt-in extensions);
+  `bin/rune-external clconf` runs external Common Lisp conformance and
+  benchmark suites (`--conformance`, `--oracles`, `--bench`, `--all`,
+  including Paul Dietz's `ansi-test` under `corpus/ansi-test` / `--dir DIR`).
+
 ## The three oracles
 
 **The output.** A program under `tests/` runs with `--checked` and its
@@ -4217,7 +4271,7 @@ Failure snapshots keep source order, edits and both diagnostics. `plant`
 manufactures stale or old-version cache entries independently of Rune.
 
 `bin/rune-external regression DIR`, `benchmark [OPTIONS]`, `probe DIR...`,
-`plconf [DIR]`, and `scmconf [OPTIONS]` run externally provisioned corpora. The regression route preserves expected
+`plconf [DIR]`, `scmconf [OPTIONS]`, and `clconf [OPTIONS]` run externally provisioned corpora. The regression route preserves expected
 exception text and skips; benchmark mode retains prepare, explicit count
 updates, data staging and VM options. Results use the common SML supervisor
 and receipts, with original program verdict lines printed after collection.

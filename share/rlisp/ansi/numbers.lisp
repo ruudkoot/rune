@@ -1,0 +1,757 @@
+;;;; ANSI Common Lisp Chapter 12: Numbers (M14).
+;;;; Loaded after types.lisp / setf.lisp.
+
+(in-package "COMMON-LISP")
+
+;;; ---- Standard Numeric Constants (CLHS §12.2, R1, R2) ----
+
+(defconstant most-positive-fixnum 4611686018427387903)
+(defconstant most-negative-fixnum -4611686018427387904)
+(defconstant pi 3.141592653589793d0)
+
+(defconstant short-float-epsilon 5.960465e-8)
+(defconstant short-float-negative-epsilon 2.9802326e-8)
+(defconstant most-positive-short-float 3.4028235e38)
+(defconstant least-positive-short-float 1.4012985e-45)
+(defconstant least-positive-normalized-short-float 1.1754944e-38)
+(defconstant most-negative-short-float -3.4028235e38)
+(defconstant least-negative-short-float -1.4012985e-45)
+(defconstant least-negative-normalized-short-float -1.1754944e-38)
+
+(defconstant single-float-epsilon 5.960465e-8)
+(defconstant single-float-negative-epsilon 2.9802326e-8)
+(defconstant most-positive-single-float 3.4028235e38)
+(defconstant least-positive-single-float 1.4012985e-45)
+(defconstant least-positive-normalized-single-float 1.1754944e-38)
+(defconstant most-negative-single-float -3.4028235e38)
+(defconstant least-negative-single-float -1.4012985e-45)
+(defconstant least-negative-normalized-single-float -1.1754944e-38)
+
+(defconstant double-float-epsilon 1.1102230246251568d-16)
+(defconstant double-float-negative-epsilon 5.551115123125784d-17)
+(defconstant most-positive-double-float 1.7976931348623157d308)
+(defconstant least-positive-double-float 4.9406564584124654d-324)
+(defconstant least-positive-normalized-double-float 2.2250738585072014d-308)
+(defconstant most-negative-double-float -1.7976931348623157d308)
+(defconstant least-negative-double-float -4.9406564584124654d-324)
+(defconstant least-negative-normalized-double-float -2.2250738585072014d-308)
+
+(defconstant long-float-epsilon 1.1102230246251568d-16)
+(defconstant long-float-negative-epsilon 5.551115123125784d-17)
+(defconstant most-positive-long-float 1.7976931348623157d308)
+(defconstant least-positive-long-float 4.9406564584124654d-324)
+(defconstant least-positive-normalized-long-float 2.2250738585072014d-308)
+(defconstant most-negative-long-float -1.7976931348623157d308)
+(defconstant least-negative-long-float -4.9406564584124654d-324)
+(defconstant least-negative-normalized-long-float -2.2250738585072014d-308)
+
+;;; ---- BOOLE Operation Constants ----
+
+(defconstant boole-clr 0)
+(defconstant boole-set 1)
+(defconstant boole-1 2)
+(defconstant boole-2 3)
+(defconstant boole-c1 4)
+(defconstant boole-c2 5)
+(defconstant boole-and 6)
+(defconstant boole-ior 7)
+(defconstant boole-xor 8)
+(defconstant boole-eqv 9)
+(defconstant boole-nand 10)
+(defconstant boole-nor 11)
+(defconstant boole-andc1 12)
+(defconstant boole-andc2 13)
+(defconstant boole-orc1 14)
+(defconstant boole-orc2 15)
+
+;;; ---- First-class wrappers for core numeric PrimOps ----
+
+(defun * (&rest numbers)
+  (labels ((lp (xs acc)
+             (if (null xs) acc (lp (cdr xs) (* acc (car xs))))))
+    (lp numbers 1)))
+
+(defun / (number &rest more-numbers)
+  (if (null more-numbers)
+      (/ 1 number)
+      (labels ((lp (xs acc)
+                 (if (null xs) acc (lp (cdr xs) (/ acc (car xs))))))
+        (lp more-numbers number))))
+
+(defun 1+ (number) (1+ number))
+(defun 1- (number) (1- number))
+
+(defun = (number &rest more-numbers)
+  (labels ((lp (xs)
+             (if (null xs)
+                 t
+                 (if (= number (car xs))
+                     (lp (cdr xs))
+                     nil))))
+    (lp more-numbers)))
+
+(defun /= (number &rest more-numbers)
+  (let ((all (cons number more-numbers)))
+    (labels ((no-dup (x rest)
+               (if (null rest)
+                   t
+                   (and (not (= x (car rest))) (no-dup x (cdr rest)))))
+             (lp (xs)
+               (if (null xs)
+                   t
+                   (and (no-dup (car xs) (cdr xs)) (lp (cdr xs))))))
+      (lp all))))
+
+(defun < (number &rest more-numbers)
+  (labels ((lp (prev xs)
+             (if (null xs)
+                 t
+                 (and (< prev (car xs)) (lp (car xs) (cdr xs))))))
+    (lp number more-numbers)))
+
+(defun > (number &rest more-numbers)
+  (labels ((lp (prev xs)
+             (if (null xs)
+                 t
+                 (and (> prev (car xs)) (lp (car xs) (cdr xs))))))
+    (lp number more-numbers)))
+
+(defun <= (number &rest more-numbers)
+  (labels ((lp (prev xs)
+             (if (null xs)
+                 t
+                 (and (<= prev (car xs)) (lp (car xs) (cdr xs))))))
+    (lp number more-numbers)))
+
+(defun >= (number &rest more-numbers)
+  (labels ((lp (prev xs)
+             (if (null xs)
+                 t
+                 (and (>= prev (car xs)) (lp (car xs) (cdr xs))))))
+    (lp number more-numbers)))
+
+(defun zerop (number) (zerop number))
+(defun plusp (real) (plusp real))
+(defun minusp (real) (minusp real))
+(defun evenp (integer) (evenp integer))
+(defun oddp (integer) (oddp integer))
+
+(defun numerator (rational) (numerator rational))
+(defun denominator (rational) (denominator rational))
+(defun realpart (number) (realpart number))
+(defun imagpart (number) (imagpart number))
+(defun complex (realpart &optional (imagpart 0)) (complex realpart imagpart))
+(defun float (number &optional prototype)
+  (if prototype (float number prototype) (float number)))
+(defun rational (number) (rational number))
+(defun rationalize (number) (rationalize number))
+
+(defun floor (number &optional (divisor 1)) (floor number divisor))
+(defun ceiling (number &optional (divisor 1)) (ceiling number divisor))
+(defun truncate (number &optional (divisor 1)) (truncate number divisor))
+(defun round (number &optional (divisor 1)) (round number divisor))
+(defun mod (number divisor) (mod number divisor))
+(defun rem (number divisor) (rem number divisor))
+
+(defun ash (integer count) (ash integer count))
+(defun logand (&rest integers)
+  (labels ((lp (xs acc)
+             (if (null xs) acc (lp (cdr xs) (logand acc (car xs))))))
+    (lp integers -1)))
+(defun logior (&rest integers)
+  (labels ((lp (xs acc)
+             (if (null xs) acc (lp (cdr xs) (logior acc (car xs))))))
+    (lp integers 0)))
+(defun logxor (&rest integers)
+  (labels ((lp (xs acc)
+             (if (null xs) acc (lp (cdr xs) (logxor acc (car xs))))))
+    (lp integers 0)))
+(defun lognot (integer) (lognot integer))
+
+(defun sqrt (number) (sqrt number))
+(defun exp (number) (exp number))
+(defun log (number &optional base)
+  (if base
+      (/ (log number) (log base))
+      (log number)))
+(defun expt (base-number power-number) (expt base-number power-number))
+(defun sin (radians) (sin radians))
+(defun cos (radians) (cos radians))
+(defun tan (radians) (tan radians))
+
+;;; ---- Contagion-aware MAX, MIN, ABS, SIGNUM, CONJUGATE, CIS, PHASE ----
+
+(defun %neg-zero-p (x)
+  (or (eql x -0.0f0) (eql x -0.0d0)))
+
+(defun max (real &rest more-reals)
+  (unless (realp real)
+    (error 'type-error :datum real :expected-type 'real))
+  (let ((best real))
+    (dolist (x more-reals best)
+      (setq best (max best x)))))
+
+(defun min (real &rest more-reals)
+  (unless (realp real)
+    (error 'type-error :datum real :expected-type 'real))
+  (let ((best real))
+    (dolist (x more-reals best)
+      (setq best (min best x)))))
+
+(defun abs (number)
+  (abs number))
+
+(defun signum (number)
+  (unless (numberp number)
+    (error 'type-error :datum number :expected-type 'number))
+  (cond
+    ((complexp number)
+     (if (zerop number)
+         number
+         (/ number (abs number))))
+    ((zerop number) number)
+    ((> number 0)
+     (cond ((double-float-p number) 1.0d0)
+           ((single-float-p number) 1.0f0)
+           (t 1)))
+    (t
+     (cond ((double-float-p number) -1.0d0)
+           ((single-float-p number) -1.0f0)
+           (t -1)))))
+
+(defun conjugate (number)
+  (unless (numberp number)
+    (error 'type-error :datum number :expected-type 'number))
+  (if (complexp number)
+      (complex (realpart number) (- (imagpart number)))
+      number))
+
+(defun cis (radians)
+  (unless (realp radians)
+    (error 'type-error :datum radians :expected-type 'real))
+  (complex (cos radians) (sin radians)))
+
+;;; ---- Float Inspection & FFLOOR/FCEILING/FTRUNCATE/FROUND ----
+
+(defun float-radix (float)
+  (unless (floatp float)
+    (error 'type-error :datum float :expected-type 'float))
+  2)
+
+(defun float-digits (float)
+  (cond ((double-float-p float) 53)
+        ((single-float-p float) 24)
+        (t (error 'type-error :datum float :expected-type 'float))))
+
+(defun float-sign (float1 &optional (float2 nil float2-p))
+  (unless (floatp float1)
+    (error 'type-error :datum float1 :expected-type 'float))
+  (let ((neg (or (< float1 0) (%neg-zero-p float1))))
+    (if float2-p
+        (progn
+          (unless (floatp float2)
+            (error 'type-error :datum float2 :expected-type 'float))
+          (let ((mag (abs float2)))
+            (if neg (- mag) mag)))
+        (if (double-float-p float1)
+            (if neg -1.0d0 1.0d0)
+            (if neg -1.0f0 1.0f0)))))
+
+(defun scale-float (float integer)
+  (unless (floatp float)
+    (error 'type-error :datum float :expected-type 'float))
+  (unless (integerp integer)
+    (error 'type-error :datum integer :expected-type 'integer))
+  (cond
+    ((= float 0) float)
+    ((= integer 0) float)
+    (t
+     (let ((two (if (double-float-p float) 2.0d0 2.0f0))
+           (half (if (double-float-p float) 0.5d0 0.5f0))
+           (res float)
+           (k integer))
+       (tagbody
+        lp
+          (cond
+            ((>= k 64)
+             (setq res (* res (expt two 64)))
+             (setq k (- k 64))
+             (go lp))
+            ((<= k -64)
+             (setq res (* res (expt half 64)))
+             (setq k (+ k 64))
+             (go lp))
+            ((> k 0)
+             (setq res (* res (expt two k))))
+            ((< k 0)
+             (setq res (* res (expt half (- k)))))))
+       res))))
+
+(defun decode-float (float)
+  (unless (floatp float)
+    (error 'type-error :datum float :expected-type 'float))
+  (let ((sgn (float-sign float)))
+    (if (= float 0)
+        (values (if (double-float-p float) 0.0d0 0.0f0) 0 sgn)
+        (let ((m (abs float))
+              (e 0)
+              (half (if (double-float-p float) 0.5d0 0.5f0))
+              (one (if (double-float-p float) 1.0d0 1.0f0)))
+          (tagbody
+           up
+             (when (< m half)
+               (setq m (* m 2))
+               (setq e (1- e))
+               (go up))
+           dn
+             (when (>= m one)
+               (setq m (* m half))
+               (setq e (1+ e))
+               (go dn)))
+          (values m e sgn)))))
+
+(defun integer-decode-float (float)
+  (unless (floatp float)
+    (error 'type-error :datum float :expected-type 'float))
+  (let ((sgn (if (or (< float 0) (%neg-zero-p float)) -1 1)))
+    (if (= float 0)
+        (values 0 0 sgn)
+        (let* ((is-df (double-float-p float))
+               (digits (if is-df 53 24))
+               (min-exp (if is-df -1074 -149)))
+          (multiple-value-bind (m e _s) (decode-float float)
+            (declare (ignore _s))
+            (let ((exp-out (- e digits)))
+              (if (< exp-out min-exp)
+                  (let* ((shift (- e min-exp))
+                         (mant (truncate (scale-float m shift))))
+                    (values mant min-exp sgn))
+                  (let ((mant (truncate (scale-float m digits))))
+                    (values mant exp-out sgn)))))))))
+
+(defun float-precision (float)
+  (unless (floatp float)
+    (error 'type-error :datum float :expected-type 'float))
+  (if (= float 0)
+      0
+      (multiple-value-bind (mant _e _s) (integer-decode-float float)
+        (declare (ignore _e _s))
+        (integer-length mant))))
+
+(defun %fround-wrap (q r number divisor)
+  (let* ((is-df (or (double-float-p number) (double-float-p divisor)))
+         (fq (if is-df (float q 0.0d0) (float q 0.0f0)))
+         (neg-quot (or (and (or (< number 0) (%neg-zero-p number)) (> divisor 0))
+                       (and (or (> number 0) (and (= number 0) (not (%neg-zero-p number)))) (< divisor 0)))))
+    (values (if (and (= q 0) neg-quot)
+                (if is-df -0.0d0 -0.0f0)
+                fq)
+            r)))
+
+(defun ffloor (number &optional (divisor 1))
+  (multiple-value-bind (q r) (floor number divisor)
+    (%fround-wrap q r number divisor)))
+
+(defun fceiling (number &optional (divisor 1))
+  (multiple-value-bind (q r) (ceiling number divisor)
+    (%fround-wrap q r number divisor)))
+
+(defun ftruncate (number &optional (divisor 1))
+  (multiple-value-bind (q r) (truncate number divisor)
+    (%fround-wrap q r number divisor)))
+
+(defun fround (number &optional (divisor 1))
+  (multiple-value-bind (q r) (round number divisor)
+    (%fround-wrap q r number divisor)))
+
+;;; ---- GCD, LCM, ISQRT ----
+
+(defun %gcd2 (a b)
+  (let ((x (if (< a 0) (- a) a))
+        (y (if (< b 0) (- b) b)))
+    (tagbody
+     lp
+       (when (/= y 0)
+         (let ((r (rem x y)))
+           (setq x y)
+           (setq y r)
+           (go lp))))
+    x))
+
+(defun gcd (&rest integers)
+  (let ((acc 0))
+    (dolist (n integers acc)
+      (setq acc (gcd acc n)))))
+
+(defun lcm (&rest integers)
+  (let ((acc 1))
+    (dolist (n integers acc)
+      (setq acc (lcm acc n)))))
+
+(defun isqrt (natural)
+  (unless (and (integerp natural) (>= natural 0))
+    (error 'type-error :datum natural :expected-type '(integer 0 *)))
+  (if (= natural 0)
+      0
+      (let* ((len (integer-length natural))
+             (x (ash 1 (1+ (truncate len 2)))))
+        (tagbody
+         lp
+           (let ((y (truncate (+ x (truncate natural x)) 2)))
+             (when (< y x)
+               (setq x y)
+               (go lp))))
+        x)))
+
+;;; ---- Transcendental & Hyperbolic Functions (Native ClNum with CLHS §12.1.5.3 Branch Cuts) ----
+
+(defun atan (number1 &optional (number2 nil number2-p))
+  (if number2-p
+      (atan number1 number2)
+      (atan number1)))
+
+(defun phase (number)
+  (cond
+    ((complexp number) (atan (imagpart number) (realpart number)))
+    ((realp number) (atan 0 number))
+    (t (error 'type-error :datum number :expected-type 'number))))
+
+(defun asin (number) (asin number))
+(defun acos (number) (acos number))
+(defun sinh (number) (sinh number))
+(defun cosh (number) (cosh number))
+(defun tanh (number) (tanh number))
+(defun asinh (number) (asinh number))
+(defun acosh (number) (acosh number))
+(defun atanh (number) (atanh number))
+
+;;; ---- Bitwise & Byte Operations ----
+
+(defun boole (op integer1 integer2)
+  (unless (and (integerp op) (>= op 0) (<= op 15))
+    (error 'type-error :datum op :expected-type '(integer 0 15)))
+  (unless (integerp integer1)
+    (error 'type-error :datum integer1 :expected-type 'integer))
+  (unless (integerp integer2)
+    (error 'type-error :datum integer2 :expected-type 'integer))
+  (case op
+    (0 0)
+    (1 -1)
+    (2 integer1)
+    (3 integer2)
+    (4 (lognot integer1))
+    (5 (lognot integer2))
+    (6 (logand integer1 integer2))
+    (7 (logior integer1 integer2))
+    (8 (logxor integer1 integer2))
+    (9 (lognot (logxor integer1 integer2)))
+    (10 (lognot (logand integer1 integer2)))
+    (11 (lognot (logior integer1 integer2)))
+    (12 (logand (lognot integer1) integer2))
+    (13 (logand integer1 (lognot integer2)))
+    (14 (logior (lognot integer1) integer2))
+    (15 (logior integer1 (lognot integer2)))))
+
+(defun logeqv (&rest integers)
+  (if (null integers)
+      -1
+      (progn
+        (unless (integerp (car integers))
+          (error 'type-error :datum (car integers) :expected-type 'integer))
+        (labels ((lp (xs acc)
+                   (if (null xs)
+                       acc
+                       (lp (cdr xs) (lognot (logxor acc (car xs)))))))
+          (lp (cdr integers) (car integers))))))
+
+(defun lognand (integer1 integer2)
+  (lognot (logand integer1 integer2)))
+
+(defun lognor (integer1 integer2)
+  (lognot (logior integer1 integer2)))
+
+(defun logandc1 (integer1 integer2)
+  (logand (lognot integer1) integer2))
+
+(defun logandc2 (integer1 integer2)
+  (logand integer1 (lognot integer2)))
+
+(defun logorc1 (integer1 integer2)
+  (logior (lognot integer1) integer2))
+
+(defun logorc2 (integer1 integer2)
+  (logior integer1 (lognot integer2)))
+
+(defun logtest (integer1 integer2)
+  (not (= 0 (logand integer1 integer2))))
+
+(defun logbitp (index integer)
+  (logbitp index integer))
+
+(defun logcount (integer)
+  (unless (integerp integer)
+    (error 'type-error :datum integer :expected-type 'integer))
+  (let ((x (if (< integer 0) (lognot integer) integer))
+        (cnt 0))
+    (tagbody
+     lp
+       (when (> x 0)
+         (when (= (logand x 1) 1)
+           (setq cnt (1+ cnt)))
+         (setq x (ash x -1))
+         (go lp)))
+    cnt))
+
+(defun integer-length (integer)
+  (integer-length integer))
+
+(defun byte (size position)
+  (unless (and (integerp size) (>= size 0))
+    (error 'type-error :datum size :expected-type '(integer 0 *)))
+  (unless (and (integerp position) (>= position 0))
+    (error 'type-error :datum position :expected-type '(integer 0 *)))
+  (cons size position))
+
+(defun byte-size (bytespec)
+  (car bytespec))
+
+(defun byte-position (bytespec)
+  (cdr bytespec))
+
+(defun %byte-mask (size)
+  (1- (ash 1 size)))
+
+(defun ldb (bytespec integer)
+  (let ((sz (byte-size bytespec))
+        (pos (byte-position bytespec)))
+    (logand (ash integer (- pos)) (%byte-mask sz))))
+
+(defun ldb-test (bytespec integer)
+  (not (= 0 (ldb bytespec integer))))
+
+(defun mask-field (bytespec integer)
+  (let ((sz (byte-size bytespec))
+        (pos (byte-position bytespec)))
+    (logand integer (ash (%byte-mask sz) pos))))
+
+(defun dpb (newbyte bytespec integer)
+  (let* ((sz (byte-size bytespec))
+         (pos (byte-position bytespec))
+         (m (%byte-mask sz))
+         (fmask (ash m pos))
+         (fval (ash (logand newbyte m) pos)))
+    (logior (logand integer (lognot fmask)) fval)))
+
+(defun deposit-field (newbyte bytespec integer)
+  (let* ((sz (byte-size bytespec))
+         (pos (byte-position bytespec))
+         (fmask (ash (%byte-mask sz) pos)))
+    (logior (logand integer (lognot fmask)) (logand newbyte fmask))))
+
+(define-setf-expander ldb (bytespec int &environment env)
+  (multiple-value-bind (temps vals stores store-form access-form)
+      (get-setf-expansion int env)
+    (let ((btemp (gensym "BYTESPEC"))
+          (store (gensym "NEW"))
+          (stemp (car stores)))
+      (values (cons btemp temps)
+              (cons bytespec vals)
+              (list store)
+              `(let ((,stemp (dpb ,store ,btemp ,access-form)))
+                 ,store-form
+                 ,store)
+              `(ldb ,btemp ,access-form)))))
+
+(define-setf-expander mask-field (bytespec int &environment env)
+  (multiple-value-bind (temps vals stores store-form access-form)
+      (get-setf-expansion int env)
+    (let ((btemp (gensym "BYTESPEC"))
+          (store (gensym "NEW"))
+          (stemp (car stores)))
+      (values (cons btemp temps)
+              (cons bytespec vals)
+              (list store)
+              `(let ((,stemp (deposit-field ,store ,btemp ,access-form)))
+                 ,store-form
+                 ,store)
+              `(mask-field ,btemp ,access-form)))))
+
+;;; ---- Random State & RANDOM (Native V.RandomState) ----
+
+(defvar *random-state* (make-random-state t))
+
+(defun random-state-p (object)
+  (random-state-p object))
+
+(defun make-random-state (&optional (state nil state-p))
+  (if state-p
+      (make-random-state state)
+      (make-random-state)))
+
+(defun random (limit &optional (random-state nil random-state-p))
+  (if random-state-p
+      (random limit random-state)
+      (random limit)))
+
+(defun %num-parse-error (msg)
+  (if (fboundp 'make-condition)
+      (error (funcall (fdefinition 'make-condition) 'parse-error))
+      (error msg)))
+
+(defun parse-integer (string &key (start 0) end (radix 10) junk-allowed)
+  (unless (stringp string)
+    (error 'type-error :datum string :expected-type 'string))
+  (unless (and (integerp radix) (>= radix 2) (<= radix 36))
+    (error 'type-error :datum radix :expected-type '(integer 2 36)))
+  (let* ((len (length string))
+         (s (if (< start 0) 0 start))
+         (e (if end (min end len) len))
+         (i s)
+         (sign 1)
+         (acc 0)
+         (saw-digit nil))
+    (labels ((ws-code-p (c)
+               (or (= c 32) (= c 9) (= c 10) (= c 13) (= c 12)))
+             (digit-val (c)
+               (cond
+                 ((and (>= c 48) (<= c 57)) (- c 48))
+                 ((and (>= c 65) (<= c 90)) (+ 10 (- c 65)))
+                 ((and (>= c 97) (<= c 122)) (+ 10 (- c 97)))
+                 (t nil))))
+      (tagbody
+       skip-ws
+         (when (< i e)
+           (when (ws-code-p (char-code (char string i)))
+             (setq i (1+ i))
+             (go skip-ws))))
+      (when (< i e)
+        (let ((c (char-code (char string i))))
+          (cond
+            ((= c 43) (setq i (1+ i)))
+            ((= c 45) (setq sign -1) (setq i (1+ i))))))
+      (tagbody
+       read-digits
+         (when (< i e)
+           (let ((dv (digit-val (char-code (char string i)))))
+             (when (and dv (< dv radix))
+               (setq saw-digit t)
+               (setq acc (+ (* acc radix) dv))
+               (setq i (1+ i))
+               (go read-digits)))))
+      (unless saw-digit
+        (if junk-allowed
+            (return-from parse-integer (values nil i))
+            (%num-parse-error "parse-integer: no digits")))
+      (unless junk-allowed
+        (let ((j i))
+          (tagbody
+           tail-ws
+             (when (< j e)
+               (if (ws-code-p (char-code (char string j)))
+                   (progn (setq j (1+ j)) (go tail-ws))
+                   (%num-parse-error "parse-integer: trailing junk"))))
+          (setq i j)))
+      (values (* sign acc) i))))
+
+;;; Register Chapter 12 functions in *%fdef-alist*
+(setq *%fdef-alist*
+      (list* (cons '* #'*)
+             (cons 'rationalp (lambda (x) (rationalp x)))
+             (cons 'parse-integer #'parse-integer)
+             (cons '/ #'/)
+             (cons '1+ #'1+)
+             (cons '1- #'1-)
+             (cons '= #'=)
+             (cons '/= #'/=)
+             (cons '< #'<)
+             (cons '> #'>)
+             (cons '<= #'<=)
+             (cons '>= #'>=)
+             (cons 'zerop #'zerop)
+             (cons 'plusp #'plusp)
+             (cons 'minusp #'minusp)
+             (cons 'evenp #'evenp)
+             (cons 'oddp #'oddp)
+             (cons 'max #'max)
+             (cons 'min #'min)
+             (cons 'abs #'abs)
+             (cons 'signum #'signum)
+             (cons 'conjugate #'conjugate)
+             (cons 'phase #'phase)
+             (cons 'cis #'cis)
+             (cons 'numerator #'numerator)
+             (cons 'denominator #'denominator)
+             (cons 'realpart #'realpart)
+             (cons 'imagpart #'imagpart)
+             (cons 'complex #'complex)
+             (cons 'float #'float)
+             (cons 'rational #'rational)
+             (cons 'rationalize #'rationalize)
+             (cons 'floor #'floor)
+             (cons 'ceiling #'ceiling)
+             (cons 'truncate #'truncate)
+             (cons 'round #'round)
+             (cons 'ffloor #'ffloor)
+             (cons 'fceiling #'fceiling)
+             (cons 'ftruncate #'ftruncate)
+             (cons 'fround #'fround)
+             (cons 'mod #'mod)
+             (cons 'rem #'rem)
+             (cons 'gcd #'gcd)
+             (cons 'lcm #'lcm)
+             (cons 'isqrt #'isqrt)
+             (cons 'sqrt #'sqrt)
+             (cons 'exp #'exp)
+             (cons 'log #'log)
+             (cons 'expt #'expt)
+             (cons 'sin #'sin)
+             (cons 'cos #'cos)
+             (cons 'tan #'tan)
+             (cons 'asin #'asin)
+             (cons 'acos #'acos)
+             (cons 'atan #'atan)
+             (cons 'sinh #'sinh)
+             (cons 'cosh #'cosh)
+             (cons 'tanh #'tanh)
+             (cons 'asinh #'asinh)
+             (cons 'acosh #'acosh)
+             (cons 'atanh #'atanh)
+             (cons 'boole #'boole)
+             (cons 'ash #'ash)
+             (cons 'logand #'logand)
+             (cons 'logior #'logior)
+             (cons 'logxor #'logxor)
+             (cons 'logeqv #'logeqv)
+             (cons 'lognand #'lognand)
+             (cons 'lognor #'lognor)
+             (cons 'logandc1 #'logandc1)
+             (cons 'logandc2 #'logandc2)
+             (cons 'logorc1 #'logorc1)
+             (cons 'logorc2 #'logorc2)
+             (cons 'lognot #'lognot)
+             (cons 'logtest #'logtest)
+             (cons 'logbitp #'logbitp)
+             (cons 'logcount #'logcount)
+             (cons 'integer-length #'integer-length)
+             (cons 'byte #'byte)
+             (cons 'byte-size #'byte-size)
+             (cons 'byte-position #'byte-position)
+             (cons 'ldb #'ldb)
+             (cons 'ldb-test #'ldb-test)
+             (cons 'mask-field #'mask-field)
+             (cons 'dpb #'dpb)
+             (cons 'deposit-field #'deposit-field)
+             (cons 'decode-float #'decode-float)
+             (cons 'scale-float #'scale-float)
+             (cons 'float-radix #'float-radix)
+             (cons 'float-sign #'float-sign)
+             (cons 'float-digits #'float-digits)
+             (cons 'float-precision #'float-precision)
+             (cons 'integer-decode-float #'integer-decode-float)
+             (cons 'random #'random)
+             (cons 'make-random-state #'make-random-state)
+             (cons 'random-state-p #'random-state-p)
+             *%fdef-alist*))
+(cl::$set-fdefinition 'rationalp (lambda (x) (rationalp x)))
+
+(in-package "COMMON-LISP-USER")

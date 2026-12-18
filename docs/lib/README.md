@@ -5,7 +5,7 @@ directory of `lib/` with a library.build, documented from the signatures it is
 built from. A program asks for one by name, `rune --library NAME`; the Basis
 Library is what every program starts with.
 
-Index: [a](index/a.md) [b](index/b.md) [ca-cn](index/ca-cn.md) [co-cz](index/co-cz.md) [d](index/d.md) [ea-en](index/ea-en.md) [eo-ez](index/eo-ez.md) [f](index/f.md) [g](index/g.md) [h](index/h.md) [i](index/i.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [pa-pk](index/pa-pk.md) [pl-pz](index/pl-pz.md) [q](index/q.md) [ra-re](index/ra-re.md) [rf-rz](index/rf-rz.md) [sa-si](index/sa-si.md) [sj-sz](index/sj-sz.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md) [y](index/y.md) [z](index/z.md) [symbols](index/symbols.md)
+Index: [a](index/a.md) [b](index/b.md) [ca-cn](index/ca-cn.md) [co-cz](index/co-cz.md) [d](index/d.md) [ea-eo](index/ea-eo.md) [ep-ez](index/ep-ez.md) [fa-fn](index/fa-fn.md) [fo-fz](index/fo-fz.md) [g](index/g.md) [h](index/h.md) [ia-in](index/ia-in.md) [io-iz](index/io-iz.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [pa-pj](index/pa-pj.md) [pk-pz](index/pk-pz.md) [q](index/q.md) [ra-re](index/ra-re.md) [rf-rz](index/rf-rz.md) [sa-si](index/sa-si.md) [sj-sz](index/sj-sz.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md) [y](index/y.md) [z](index/z.md) [symbols](index/symbols.md)
 
 ## The Basis Library
 
@@ -203,6 +203,7 @@ Index: [a](index/a.md) [b](index/b.md) [ca-cn](index/ca-cn.md) [co-cz](index/co-
 | [Haskell front end](language/haskell/README.md) `language/haskell` | This library is the front end and the intermediate language of rhc, the compiler of Haskell 2010 and Haskell 98 of the haskell98 and haskell2010 roadmaps. Rune alone builds it (the haskell98 roadmap's D42): the other SML systems may compile it, and nothing holds them to it. |
 | [Prolog front end and WAM-lite compiler](language/prolog/README.md) `language/prolog` | This library is the front end, WAM-lite intermediate representation, clause compiler, and runtime support layer of `rprolog`, the ISO Prolog compiler with SWI-Prolog extensions planned in `docs/plans/language/prolog.md`. Rune alone builds it (decision D17, matching `rhc` D42). |
 | [Scheme front end, core IR, hygienic expander, and runtime support](language/scheme/README.md) `language/scheme` | This library is the front end, core intermediate representation, Flatt sets-of-scopes hygienic macro expander, and runtime support layer of `rscheme`, the multi-standard Scheme compiler and interpreter planned in `docs/plans/language/scheme.md`. Rune alone builds it (decision D17, matching `rhc` and `rprolog`). |
+| [Common Lisp front end, direct-style core IR, expander, and runtime support](language/lisp/README.md) `language/lisp` | This library is the front end, direct-style intermediate representation, macroexpander, runtime support layer, and standard library manifest manager of `rlisp`, the ANSI Common Lisp compiler and interpreter planned in `docs/plans/language/lisp.md`. Rune alone builds it. |
 
 ## Foreign interfaces
 

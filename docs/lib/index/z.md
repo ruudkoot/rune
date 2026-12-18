@@ -1,6 +1,6 @@
 # Index: Z
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [d](d.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [f](f.md) [g](g.md) [h](h.md) [i](i.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [d](d.md) [ea-eo](ea-eo.md) [ep-ez](ep-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
 
 - `ZapfDingbats` (con): [PDF_FONT](../pdf/sig/PDF_FONT.md#con-zapfdingbats) (`pdf`)
 - `zar` (val): [MONEY](../finance/sig/MONEY.md#val-zar) (`finance`)
@@ -13,6 +13,7 @@
 - `zeroDuration` (val): [DATE_TIME](../calendar/sig/DATE_TIME.md#val-zeroduration) (`calendar`)
 - `ZeroLen` (con): [CSS_VALUE](../css/sig/CSS_VALUE.md#con-zerolen) (`css`)
 - `ZeroOrderHold` (con): [AUDIO_RESAMPLE](../audio/sig/AUDIO_RESAMPLE.md#con-zeroorderhold) (`audio`)
+- `zerop` (val): [CL_NUM](../language/lisp/sig/CL_NUM.md#val-zerop) (`language/lisp`)
 - `zeroPeriod` (val): [CIVIL_DATE](../calendar/sig/CIVIL_DATE.md#val-zeroperiod) (`calendar`)
 - `zeroPoly` (val): [GROEBNER](../logic/sig/GROEBNER.md#val-zeropoly) (`logic`)
 - `zeroRate` (val): [YIELD_CURVE](../finance/sig/YIELD_CURVE.md#val-zerorate) (`finance`)

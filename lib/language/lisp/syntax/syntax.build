@@ -1,0 +1,15 @@
+(* Source spans, programmable ANSI Common Lisp readtables, full Chapter 2/23
+   reader, and base printer for rlisp (docs/plans/language/lisp.md, M4).
+   Depends on pkg.build plus collections, unicode, binary, rational, and math
+   provided by the parent build. *)
+use ../pkg/pkg.build
+files
+  cl_source_sig.sml
+  cl_source.sml
+  cl_readtable_sig.sml
+  cl_readtable.sml
+  cl_reader_sig.sml
+  cl_reader.sml
+  cl_print_sig.sml
+  cl_print.sml
+end
