@@ -1,6 +1,6 @@
 # Rune
 
-**Rune** compiles two languages to one bytecode:
+**Rune** compiles five languages to one bytecode:
 
 * **Standard ML '97**, as defined by
   [*The Definition of Standard ML (Revised)*](https://smlfamily.github.io/sml97-defn.pdf),
@@ -8,9 +8,12 @@
 * **Haskell 2010** and **Haskell 98**, as defined by
   [*Haskell 2010 Language Report*](https://www.haskell.org/onlinereport/haskell2010/) and
   [*Haskell 98 Language and Libraries: The Revised Report*](https://www.haskell.org/onlinereport/),
-  with **rhc**.
+  with **rhc**;
+* **ISO Prolog** (ISO/IEC 13211-1..4, with opt-in SWI-Prolog extensions), with **rprolog**;
+* **Scheme** (R7RS-small, R6RS, R5RS, R4RS and IEEE Std 1178-1990, with opt-in SRFIs), with **rscheme**;
+* **ANSI Common Lisp** (ANSI INCITS 226-1994 / CLHS, with opt-in modern extensions), with **rlisp**.
 
-Both compilers are written in Standard ML. Rune builds unchanged with **MLton**, **Poly/ML**, **SML/NJ** and **MLKit**, and compiles itself. The bytecode runs on a virtual
+All five compilers are written in Standard ML. Rune builds unchanged with **MLton**, **Poly/ML**, **SML/NJ** and **MLKit**, and compiles itself. The bytecode runs on a virtual
 machine in C, which compiles the code that gets hot to machine code as the
 program runs. Its generational garbage collector comes in two kinds, chosen
 per run: a throughput collector, the default, and a low-pause collector that
@@ -25,6 +28,9 @@ make hosts    # once: the Rune release stage 0 starts from, under ~/.local/rune-
 make          # the compiler bin/rune and the VM bin/runevm
 make repl     # the REPL, bin/rune-repl
 make rhc      # the Haskell compiler, bin/rhc (Haskell 2010; 98 by --language=haskell98)
+make rprolog  # the ISO Prolog compiler and REPL, bin/rprolog
+make rscheme  # the Scheme compiler and REPL, bin/rscheme (R7RS-small; --language=r6rs|r5rs|r4rs|ieee)
+make rlisp    # the ANSI Common Lisp compiler and REPL, bin/rlisp
 make check    # the tests of a milestone, with no other host
 make hosts HOSTS=all && make check-hosts   # the SML hosts, and the tests that compare with them
 ```
@@ -63,16 +69,55 @@ $ bin/runevm hello.rbc
 Hello, world!
 ```
 
+ISO Prolog (strict ISO by default; `--extensions=swi` for SWI-Prolog extensions),
+run on rprolog's interpreter (or its interactive REPL, `bin/rprolog`) or compiled
+to the same bytecode:
+
+```
+$ bin/rprolog examples/hello.pl -g main
+Hello, world!
+true.
+$ bin/rprolog examples/hello.pl -g main -o hello.rbc
+$ bin/runevm hello.rbc
+Hello, world!
+true.
+```
+
+Scheme (R7RS-small by default; `--language=r6rs|r5rs|r4rs|ieee` for other
+standards), run on rscheme's interpreter (or its interactive REPL, `bin/rscheme`)
+or compiled to the same bytecode:
+
+```
+$ bin/rscheme examples/hello.scm
+Hello, world!
+$ bin/rscheme examples/hello.scm -o hello.rbc
+$ bin/runevm hello.rbc
+Hello, world!
+```
+
+ANSI Common Lisp (strict ANSI by default; `--extensions=modern` for AMOP, Gray
+streams, package-local nicknames, extensible sequences and OS utilities), run on
+rlisp's interpreter (or its interactive REPL, `bin/rlisp`) or compiled to the
+same bytecode:
+
+```
+$ bin/rlisp examples/hello.lisp
+Hello, world!
+$ bin/rlisp examples/hello.lisp -o hello.rbc
+$ bin/runevm hello.rbc
+Hello, world!
+```
+
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `src/` | the programs built on it: `rune`, the REPL, rhc's driver, `runedoc`, `runeopt`, `runeffi`, the language server, the Jupyter kernel and the debug adapter; `src/isa/` describes the instruction sets and the primitives |
-| `lib/` | the Basis Library (`lib/basis/`) and the other libraries, among them rhc's front end (`lib/language/haskell/`) |
+| `src/` | the programs built on it: `rune`, the REPL, `rhc`, `rprolog`, `rscheme` and `rlisp`'s drivers (and the built-in REPLs of `rprolog`, `rscheme` and `rlisp`), `runedoc`, `runeopt`, `runeffi`, the language server, the Jupyter kernel and the debug adapter; `src/isa/` describes the instruction sets and the primitives |
+| `lib/` | the Basis Library (`lib/basis/`) and the other libraries, among them the language front ends (`lib/language/haskell/`, `prolog/`, `scheme/`, `lisp/`) |
 | `lib/compiler/` | the compiler as a library: front end, elaboration, the intermediate representations and their passes, the back ends, units and builds |
 | `runtime/` | the VM in C: the shared runtime and its collector (`gc/`), the register VM and its JIT (`register/`), the stack VM (`stack/`), and what native programs link (`native/`) |
-| `share/` | man pages, shell completions, and rhc's libraries: the Haskell 2010 and Haskell 98 Reports' Prelude and libraries (`share/rhc/haskell2010/` and `share/rhc/haskell98/`, each under its Report's notice), the runtime layer both take (`share/rhc/runtime/`) and the C profiles of `Foreign` (`share/rhc/ffi/`) |
-| `tests/` | the suites, run by `bin/rune-test`: `lang/` and `errors/` the language, `basis/` the Basis Library, `hs/` rhc (its third-party corpus under its own licences, `hs/corpus/README.md`), `perf/` benchmarks with budgets |
+| `share/` | man pages, shell completions, and the language libraries: rhc's Haskell 2010 and Haskell 98 Reports' Prelude, libraries, runtime layer and `Foreign` C profiles (`share/rhc/`), rprolog's ISO and SWI libraries (`share/rprolog/`), rscheme's standard and SRFI libraries (`share/rscheme/`), and rlisp's ANSI and extension libraries (`share/rlisp/`) |
+| `tests/` | the suites, run by `bin/rune-test`: `lang/` and `errors/` the language, `basis/` the Basis Library, `hs/` rhc (its third-party corpus under its own licences, `hs/corpus/README.md`), `pl/` rprolog, `scm/` rscheme, `cl/` rlisp, `perf/` benchmarks with budgets |
 | `examples/` | small programs, and `benchmarks/`, the benchmark catalogue |
 | `ffi/` | original C headers, target ABI profiles and binding policy for Runeffi |
 | `editors/vscode/` | the VS Code extension of the language server |
@@ -98,6 +143,9 @@ Hello, world!
 * [Calling C: generating foreign bindings](docs/ffi/generation.md), and [installing Runeffi](docs/ffi/release.md)
 * [Performance against the other SML systems](docs/performance.md)
 * [rhc, the Haskell 2010 and Haskell 98 compiler](docs/rhc.md)
+* [rprolog, the ISO Prolog compiler and REPL](docs/rprolog.md)
+* [rscheme, the multi-standard Scheme compiler and REPL](docs/rscheme.md)
+* [rlisp, the ANSI Common Lisp compiler and REPL](docs/rlisp.md)
 
 **Editors and other front ends**
 
