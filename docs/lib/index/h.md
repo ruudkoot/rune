@@ -135,7 +135,7 @@
 - `headElement` (val): [HTML](../html/sig/HTML.md#val-headelement) (`html`)
 - `Header` (con): [CSV_STREAM](../csv/sig/CSV_STREAM.md#con-header) (`csv`), [RDF_PATCH](../rdf/sig/RDF_PATCH.md#con-header) (`rdf`)
 - `Header` (exn): [FRAMING](../jsonrpc/sig/FRAMING.md#exn-header) (`jsonrpc`)
-- `header` (type): [GZIP](../compress/sig/GZIP.md#type-header) (`compress`), [JUPYTER](../jupyter/sig/JUPYTER.md#type-header) (`jupyter`), [LHA_FORMAT](../lha/sig/LHA_FORMAT.md#type-header) (`lha`), [TAR_FORMAT](../tar/sig/TAR_FORMAT.md#type-header) (`tar`), [ZLIB](../compress/sig/ZLIB.md#type-header) (`compress`)
+- `header` (type): [BINFMT_ELF](../binfmt/sig/BINFMT_ELF.md#type-header) (`binfmt`), [BINFMT_MACHO](../binfmt/sig/BINFMT_MACHO.md#type-header) (`binfmt`), [GZIP](../compress/sig/GZIP.md#type-header) (`compress`), [JUPYTER](../jupyter/sig/JUPYTER.md#type-header) (`jupyter`), [LHA_FORMAT](../lha/sig/LHA_FORMAT.md#type-header) (`lha`), [TAR_FORMAT](../tar/sig/TAR_FORMAT.md#type-header) (`tar`), [ZLIB](../compress/sig/ZLIB.md#type-header) (`compress`)
 - `header` (val): [HTML_BUILD](../html/sig/HTML_BUILD.md#val-header) (`html`)
 - `header_field` (type): [HTTP_HPACK](../http/sig/HTTP_HPACK.md#type-header_field) (`http`)
 - `header_info` (type): [FLAC](../flac/sig/FLAC.md#type-header_info) (`flac`), [JPEG](../jpeg/sig/JPEG.md#type-header_info) (`jpeg`), [PNG](../png/sig/PNG.md#type-header_info) (`png`), [RIFF](../riff/sig/RIFF.md#type-header_info) (`riff`), [WAV](../wav/sig/WAV.md#type-header_info) (`wav`)

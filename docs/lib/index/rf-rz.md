@@ -50,6 +50,9 @@
 - `RInstrText` (con): [OOXML_DOCX](../ooxml/sig/OOXML_DOCX.md#con-rinstrtext) (`ooxml`)
 - `RInt` (con): [CL_INTERP](../language/lisp/sig/CL_INTERP.md#con-rint) (`language/lisp`), [SCM_INTERP](../language/scheme/sig/SCM_INTERP.md#con-rint) (`language/scheme`)
 - `RiscV` (con): [BCJ](../compress/sig/BCJ.md#con-riscv) (`compress`)
+- `RiscV32` (con): [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#con-riscv32) (`binfmt`)
+- `RiscV64` (con): [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#con-riscv64) (`binfmt`)
+- `RiscVCall` (con): [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#con-riscvcall) (`binfmt`)
 - `risingFactorial` (val): [COMPLEX_INF](../realinf/sig/COMPLEX_INF.md#val-risingfactorial) (`realinf`), [REAL_INF](../realinf/sig/REAL_INF.md#val-risingfactorial) (`realinf`)
 - `risingFactorialComplex` (val): [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-risingfactorialcomplex) (`realinf`)
 - `risingFactorialReal` (val): [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-risingfactorialreal) (`realinf`)
@@ -454,9 +457,11 @@
 - `RUNTIME` (sig): [`basis`](../basis/sig/RUNTIME.md)
 - `Runtime` (str): [`basis`](../basis/str/Runtime.md)
 - `runtime_env` (type): [PL_BUILTINS](../language/prolog/sig/PL_BUILTINS.md#type-runtime_env) (`language/prolog`)
+- `runtime_function` (type): [BINFMT_PE](../binfmt/sig/BINFMT_PE.md#type-runtime_function) (`binfmt`)
 - `runtime_hooks` (type): [CL_INTERP](../language/lisp/sig/CL_INTERP.md#type-runtime_hooks) (`language/lisp`), [SCM_INTERP](../language/scheme/sig/SCM_INTERP.md#type-runtime_hooks) (`language/scheme`)
 - `runUntil` (val): [NET_LOOP](../net/sig/NET_LOOP.md#val-rununtil) (`net`)
 - `rup_proof` (type): [SAT](../logic/sig/SAT.md#type-rup_proof) (`logic`)
+- `rvaToOffset` (val): [BINFMT_PE](../binfmt/sig/BINFMT_PE.md#val-rvatooffset) (`binfmt`)
 
 ---
 

@@ -156,7 +156,12 @@ struct
      {build="examples/html/scrape/scrape.build",libraries=["html","css","uri"],sources=["examples/html/scrape/main.sml"],gate=RuneOnly},
      {build="examples/html/sanitize/sanitize.build",libraries=["html"],sources=["examples/html/sanitize/main.sml"],gate=RuneOnly},
      {build="examples/html/transform/transform.build",libraries=["html","uri"],sources=["examples/html/transform/main.sml"],gate=RuneOnly},
-     {build="examples/html/validate/validate.build",libraries=["html"],sources=["examples/html/validate/main.sml"],gate=RuneOnly}]
+     {build="examples/html/validate/validate.build",libraries=["html"],sources=["examples/html/validate/main.sml"],gate=RuneOnly},
+     {build="examples/binfmt/inspect_self_binary.build",libraries=["binary","json","binfmt"],sources=["examples/binfmt/inspect_self_binary.sml"],gate=RuneOnly},
+     {build="examples/binfmt/emit_and_link_elf_object.build",libraries=["binary","binfmt"],sources=["examples/binfmt/emit_and_link_elf_object.sml"],gate=RuneOnly},
+     {build="examples/binfmt/cross_platform_objects.build",libraries=["binary","binfmt"],sources=["examples/binfmt/cross_platform_objects.sml"],gate=RuneOnly},
+     {build="examples/binfmt/mini_linker_and_relocator.build",libraries=["binary","binfmt"],sources=["examples/binfmt/mini_linker_and_relocator.sml"],gate=RuneOnly},
+     {build="examples/binfmt/dwarf_debugger_lookup.build",libraries=["binary","binfmt"],sources=["examples/binfmt/dwarf_debugger_lookup.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=
