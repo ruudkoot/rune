@@ -59,6 +59,15 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
   arithmetic (`elt*`, `algToBasis`, `basisToAlg`, `charPoly`, `ideal*`), and
   relative polynomial/Gram reduction (`polRed`, `polRedAbs`, `polRedBest`,
   `lllGram`).
+- [`Bnr`](str/Bnr.md) ([`BNR`](sig/BNR.md)): Ray class groups `Cl_m(K)` and computational Class Field
+  Theory (`init`, `bnf`, `modulus`, `group`, `classNo`, `classNoList`,
+  `isPrincipal`), conductors, discriminants, Galois actions, and characters
+  (`conductor`, `conductorOfChar`, `isConductor`, `disc`, `discList`,
+  `charList`, `galoisApply`, `galoisMatrix`, `isGalois`, `map`, `compositum`),
+  abelian class field construction combining Kummer extensions ([`Rnf.kummer`](sig/RNF.md#val-kummer))
+  and Rank-1 Stark units over totally real base fields (`classField`, `stark`,
+  `starkUnit`), Hecke L-values `L(1, chi)` (`l1`), Artin root numbers
+  (`rootNumber`), and Grunwald-Wang cyclic extensions (`grunwaldWang`).
 
 \#\# Quick start
 
@@ -85,6 +94,7 @@ val sols = Thue.solve (th, IntInf.fromInt 1, NONE)
 | Signature |  |
 | --- | --- |
 | [`BNF`](sig/BNF.md) | Buchmann's subexponential class group and fundamental unit group engine (`bnf`), unconditional GRH-free certification (`bnfcertify`), principal ideal testing, S-units, norm equations, and Dedekind zeta Dirichlet coefficients. |
+| [`BNR`](sig/BNR.md) | Ray class groups and computational Class Field Theory (`bnr`): conductors, class numbers, discriminant enumeration, Kummer &amp; Stark class-field construction, Hecke L-values `L(1, chi)`, root numbers, Stark units, and Grunwald-Wang extensions. |
 | [`IDEAL`](sig/IDEAL.md) | Fractional and integral ideals of `O_K`: HNF and two-element forms, arithmetic, prime decomposition, CRT, `(O_K / I)^*`, Galois inertia, and enumeration. |
 | [`NF`](sig/NF.md) | Algebraic number fields `K = Q[x]/(T(x))`: maximal orders, discriminants, `polred*` reduction, element arithmetic, `modpr`, factoring, and subfields. |
 | [`QUAD_FIELD`](sig/QUAD_FIELD.md) | Specialized quadratic number field operations: discriminants, fundamental units, regulators, class groups via binary quadratic forms, Hilbert class fields, and ray class fields of quadratic fields. |

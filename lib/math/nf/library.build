@@ -12,7 +12,8 @@ exports (signature NF, structure Nf,
          signature BNF, structure Bnf,
          signature QUAD_FIELD, structure QuadField,
          signature THUE, structure Thue,
-         signature RNF, structure Rnf)
+         signature RNF, structure Rnf,
+         signature BNR, structure Bnr)
 annotate "demand" in
   nf_sig.sml
   nf.sml
@@ -26,4 +27,6 @@ annotate "demand" in
   thue.sml
   rnf_sig.sml
   rnf.sml
+  bnr_sig.sml
+  bnr.sml
 end

@@ -61,6 +61,15 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
   arithmetic (`elt*`, `algToBasis`, `basisToAlg`, `charPoly`, `ideal*`), and
   relative polynomial/Gram reduction (`polRed`, `polRedAbs`, `polRedBest`,
   `lllGram`).
+- `Bnr` (`BNR`): Ray class groups `Cl_m(K)` and computational Class Field
+  Theory (`init`, `bnf`, `modulus`, `group`, `classNo`, `classNoList`,
+  `isPrincipal`), conductors, discriminants, Galois actions, and characters
+  (`conductor`, `conductorOfChar`, `isConductor`, `disc`, `discList`,
+  `charList`, `galoisApply`, `galoisMatrix`, `isGalois`, `map`, `compositum`),
+  abelian class field construction combining Kummer extensions (`Rnf.kummer`)
+  and Rank-1 Stark units over totally real base fields (`classField`, `stark`,
+  `starkUnit`), Hecke L-values `L(1, chi)` (`l1`), Artin root numbers
+  (`rootNumber`), and Grunwald-Wang cyclic extensions (`grunwaldWang`).
 
 ## Quick start
 

@@ -167,6 +167,194 @@
     }
    ]
   },
+  "BNR": {
+   "doc": "Ray class groups and computational Class Field Theory (`bnr`): conductors,\nclass numbers, discriminant enumeration, Kummer &amp; Stark class-field\nconstruction, Hecke L-values `L(1, chi)`, root numbers, Stark units, and\nGrunwald-Wang extensions.\n\n**Equivalents** PARI/GP `bnrinit`, `bnrconductor`, `bnrconductorofchar`,\n`bnrisconductor`, `bnrclassno`, `bnrclassnolist`, `bnrdisc`, `bnrdisclist`,\n`bnrclassfield`, `bnrcompositum`, `bnrgaloisapply`, `bnrgaloismatrix`,\n`bnrisgalois`, `bnrisprincipal`, `bnrmap`, `bnrchar`, `bnrL1`,\n`bnrrootnumber`, `bnrstark`, `bnrstarkunit`, `nfgrunwaldwang`.\n\n",
+   "page": "sig/BNR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Ray class group structure `Cl_m(K)` for base `Bnf.t` and modulus `m`.\n\n",
+     "page": "sig/BNR.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "ray_char",
+     "spec": "type ray_char = AbelianGroup.char_elem",
+     "doc": "Character on the ray class group `Cl_m(K)`.\n\n",
+     "page": "sig/BNR.md#type-ray_char"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : Bnf.t * Ideal.modulus * bool -> t",
+     "doc": "`init (baseBnf, modl, computeGens)` computes the ray class group `Cl_modl(K)`.\n\n**Equivalents** PARI/GP `bnrinit`.\n\n",
+     "page": "sig/BNR.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "bnf",
+     "spec": "val bnf : t -> Bnf.t",
+     "doc": "`bnf r` returns the underlying `Bnf.t`.\n\n",
+     "page": "sig/BNR.md#val-bnf"
+    },
+    {
+     "kind": "val",
+     "name": "modulus",
+     "spec": "val modulus : t -> Ideal.modulus",
+     "doc": "`modulus r` returns the defining modulus `(f, arch)`.\n\n",
+     "page": "sig/BNR.md#val-modulus"
+    },
+    {
+     "kind": "val",
+     "name": "group",
+     "spec": "val group : t -> AbelianGroup.t",
+     "doc": "`group r` returns the finite abelian ray class group `Cl_m(K)`.\n\n**Equivalents** PARI/GP `.clgp`, `.no`, `.cyc`, `.gen`.\n\n",
+     "page": "sig/BNR.md#val-group"
+    },
+    {
+     "kind": "val",
+     "name": "classNo",
+     "spec": "val classNo : Bnf.t * Ideal.modulus * AbelianGroup.subgroup option -> IntInf.int",
+     "doc": "`classNo (baseBnf, modl, subOpt)` computes `|Cl_modl(K) / sub|` efficiently without full generators.\n\n**Equivalents** PARI/GP `bnrclassno`.\n\n",
+     "page": "sig/BNR.md#val-classno"
+    },
+    {
+     "kind": "val",
+     "name": "classNoList",
+     "spec": "val classNoList : Bnf.t * (Ideal.t * Ideal.bid) list vector -> IntInf.int list vector",
+     "doc": "`classNoList (baseBnf, idealsWithBid)` computes ray class numbers for every modulus in `idealsWithBid`.\n\n**Equivalents** PARI/GP `bnrclassnolist`.\n\n",
+     "page": "sig/BNR.md#val-classnolist"
+    },
+    {
+     "kind": "val",
+     "name": "isPrincipal",
+     "spec": "val isPrincipal : t * Ideal.t -> {coords : IntInf.int list, generator : Nf.elt option}",
+     "doc": "`isPrincipal (r, idl)` returns ray class coordinates and optional totally-positive congruent generator.\n\n**Equivalents** PARI/GP `bnrisprincipal`.\n\n",
+     "page": "sig/BNR.md#val-isprincipal"
+    },
+    {
+     "kind": "val",
+     "name": "conductor",
+     "spec": "val conductor : t * AbelianGroup.subgroup option -> Ideal.modulus",
+     "doc": "`conductor (r, subOpt)` computes the exact conductor modulus of the class field corresponding to `subOpt`.\n\n**Equivalents** PARI/GP `bnrconductor`.\n\n",
+     "page": "sig/BNR.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "conductorOfChar",
+     "spec": "val conductorOfChar : t * ray_char -> Ideal.modulus",
+     "doc": "`conductorOfChar (r, chi)` computes the exact conductor of ray class character `chi`.\n\n**Equivalents** PARI/GP `bnrconductorofchar`.\n\n",
+     "page": "sig/BNR.md#val-conductorofchar"
+    },
+    {
+     "kind": "val",
+     "name": "isConductor",
+     "spec": "val isConductor : t * AbelianGroup.subgroup option -> bool",
+     "doc": "`isConductor (r, subOpt)` returns `true` iff `modulus r` equals the exact conductor of `subOpt`.\n\n**Equivalents** PARI/GP `bnrisconductor`.\n\n",
+     "page": "sig/BNR.md#val-isconductor"
+    },
+    {
+     "kind": "val",
+     "name": "disc",
+     "spec": "val disc : t * AbelianGroup.subgroup option -> {degree : IntInf.int, r1 : int, absDisc : IntInf.int}",
+     "doc": "`disc (r, subOpt)` returns `(degree, r1, absDisc)` of the class field corresponding to `subOpt`.\n\n**Equivalents** PARI/GP `bnrdisc`.\n\n",
+     "page": "sig/BNR.md#val-disc"
+    },
+    {
+     "kind": "val",
+     "name": "discList",
+     "spec": "val discList : Bnf.t * int * bool vector option -> {modulus : Ideal.modulus, degree : IntInf.int, absDisc : IntInf.int} list",
+     "doc": "`discList (baseBnf, bound, archMask)` enumerates conductors and discriminants of abelian extensions of `K` with `N(f) <= bound`.\n\n**Equivalents** PARI/GP `bnrdisclist`.\n\n",
+     "page": "sig/BNR.md#val-disclist"
+    },
+    {
+     "kind": "val",
+     "name": "charList",
+     "spec": "val charList : t * AbelianGroup.subgroup * (Nf.elt * Rational.t) list option -> ray_char list",
+     "doc": "`charList (r, subgroup, valsOpt)` lists all ray class characters trivial on `subgroup` (matching `valsOpt` on extra generators).\n\n**Equivalents** PARI/GP `bnrchar`.\n\n",
+     "page": "sig/BNR.md#val-charlist"
+    },
+    {
+     "kind": "val",
+     "name": "galoisApply",
+     "spec": "val galoisApply : t * RatPoly.t * Ideal.t -> IntInf.int list",
+     "doc": "`galoisApply (r, auto, x)` applies a base-field automorphism `auto` to an ideal/ray element.\n\n**Equivalents** PARI/GP `bnrgaloisapply`.\n\n",
+     "page": "sig/BNR.md#val-galoisapply"
+    },
+    {
+     "kind": "val",
+     "name": "galoisMatrix",
+     "spec": "val galoisMatrix : t * RatPoly.t -> IntMat.t",
+     "doc": "`galoisMatrix (r, auto)` returns the integer matrix of `auto` acting on `Cl_m(K)`.\n\n**Equivalents** PARI/GP `bnrgaloismatrix`.\n\n",
+     "page": "sig/BNR.md#val-galoismatrix"
+    },
+    {
+     "kind": "val",
+     "name": "isGalois",
+     "spec": "val isGalois : t * AbelianGroup.subgroup -> bool",
+     "doc": "`isGalois (r, subgroup)` tests whether the class field for `subgroup` is Galois over `Q`.\n\n**Equivalents** PARI/GP `bnrisgalois`.\n\n",
+     "page": "sig/BNR.md#val-isgalois"
+    },
+    {
+     "kind": "val",
+     "name": "map",
+     "spec": "val map : t * t -> IntMat.t",
+     "doc": "`map (r1, r2)` computes the canonical projection homomorphism `Cl_{m1}(K) -> Cl_{m2}(K)` (`m2 | m1`).\n\n**Equivalents** PARI/GP `bnrmap`.\n\n",
+     "page": "sig/BNR.md#val-map"
+    },
+    {
+     "kind": "val",
+     "name": "compositum",
+     "spec": "val compositum : t * AbelianGroup.subgroup * t * AbelianGroup.subgroup -> t * AbelianGroup.subgroup",
+     "doc": "`compositum (r1, s1, r2, s2)` computes the subgroup of the LCM ray class group giving the compositum of two abelian extensions.\n\n**Equivalents** PARI/GP `bnrcompositum`.\n\n",
+     "page": "sig/BNR.md#val-compositum"
+    },
+    {
+     "kind": "val",
+     "name": "classField",
+     "spec": "val classField : t * AbelianGroup.subgroup option -> Nf.elt PolyCtx.poly list",
+     "doc": "`classField (r, subOpt)` computes relative (or absolute) defining polynomials for the abelian class field of `subOpt` via Kummer + Stark.\n\n**Equivalents** PARI/GP `bnrclassfield`.\n\n",
+     "page": "sig/BNR.md#val-classfield"
+    },
+    {
+     "kind": "val",
+     "name": "l1",
+     "spec": "val l1 : int -> t * AbelianGroup.subgroup option -> (ray_char * ComplexBall.t) list",
+     "doc": "`l1 prec (r, subOpt)` evaluates `L(1, chi)` for all non-trivial characters trivial on `subOpt` via `LSeries`.\n\n**Equivalents** PARI/GP `bnrL1`.\n\n",
+     "page": "sig/BNR.md#val-l1"
+    },
+    {
+     "kind": "val",
+     "name": "rootNumber",
+     "spec": "val rootNumber : int -> t * ray_char -> ComplexBall.t",
+     "doc": "`rootNumber prec (r, chi)` computes the Artin root number `W(chi)` (`|W(chi)| = 1`) of ray class character `chi`.\n\n**Equivalents** PARI/GP `bnrrootnumber`.\n\n",
+     "page": "sig/BNR.md#val-rootnumber"
+    },
+    {
+     "kind": "val",
+     "name": "stark",
+     "spec": "val stark : int -> t * AbelianGroup.subgroup option -> IntPoly.t list",
+     "doc": "`stark prec (r, subOpt)` computes defining polynomials of real abelian extensions of totally real `K` via Stark's conjecture.\n\n**Equivalents** PARI/GP `bnrstark`.\n\n",
+     "page": "sig/BNR.md#val-stark"
+    },
+    {
+     "kind": "val",
+     "name": "starkUnit",
+     "spec": "val starkUnit : int -> t * AbelianGroup.subgroup option -> RealBall.t list",
+     "doc": "`starkUnit prec (r, subOpt)` computes the numerical Stark unit(s) for totally real `K` and `subOpt`.\n\n**Equivalents** PARI/GP `bnrstarkunit`.\n\n",
+     "page": "sig/BNR.md#val-starkunit"
+    },
+    {
+     "kind": "val",
+     "name": "grunwaldWang",
+     "spec": "val grunwaldWang : {baseNf : Nf.t, localExps : (Nf.prime_ideal * int) list, degree : int} -> Nf.elt PolyCtx.poly",
+     "doc": "`grunwaldWang {baseNf, localExps, degree}` constructs a cyclic extension of `baseNf` of given `degree` matching prescribed local degrees at finite primes.\n\n**Equivalents** PARI/GP `nfgrunwaldwang`.\n\n",
+     "page": "sig/BNR.md#val-grunwaldwang"
+    }
+   ]
+  },
   "IDEAL": {
    "doc": "Fractional and integral ideals of `O_K`: HNF and two-element forms,\narithmetic, prime decomposition, CRT, `(O_K / I)^*`, Galois inertia, and\nenumeration.\n\nSupports ideal HNF/two-element representations, Dedekind-Kummer and\nBuchmann-Lenstra prime decomposition (`idealprimedec`), ideal factorization,\nChinese remainder theorem, ray-modulus unit groups `(O_K / m)^*` (`idealstar`\n/ `ideallog`), principal units, Frobenius and higher ramification groups, LLL\nreduction, and bounded-norm enumeration.\n\n**Equivalents** PARI/GP `idealhnf`, `idealtwoelt`, `idealfromgens`, `nfisideal`,\n`idealadd`, `idealaddtoone`, `idealmul`, `idealdiv`, `idealinv`, `idealpow`,\n`idealintersect`, `idealnorm`, `idealnumden`, `idealval`, `idealcoprime`,\n`idealchinese`, `idealappr`, `idealprimedec`, `idealfactor`,\n`idealfactorback`, `idealismaximal`, `idealispower`, `idealmin`, `idealred`,\n`idealredmodpower`, `idealstar`, `ideallog`, `idealprincipalunits`,\n`idealfrobenius`, `idealramgroups`, `ideallist`, `ideallistarch`,\n`idealdown`.\n\n",
    "page": "sig/IDEAL.md",
@@ -1488,6 +1676,7 @@
  },
  "structures": {
   "Bnf": "BNF",
+  "Bnr": "BNR",
   "Ideal": "IDEAL",
   "Nf": "NF",
   "QuadField": "QUAD_FIELD",
